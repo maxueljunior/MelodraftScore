@@ -64,7 +64,11 @@
 // Item L2k11: "place" lines outside the Latin blocks too (placedHere): the Latin ligatures ("ﬁ", "ﬀ", "ﬃ") as Selawik's
 // letters, each placed on its own where that has more of Segoe UI's ink, "♯", and in bold Greek and Cyrillic, which the
 // page drew with DejaVu Sans's regular glyph (as item L2k18's: one glyph of a free font, mostly the bold of Noto Sans,
-// Inter or Fira Sans, where Segoe UI Bold has its ink). Some 750 characters more in bold: the run takes about an hour.
+// Inter or Fira Sans, where Segoe UI Bold has its ink). Some 750 characters more in bold.
+// Item L2k24: Greek and Cyrillic in regular and light too, so (some 740 more in each). The placing made faster (placeParts:
+// a part's score by its runs of cells over a running sum; rasterCells: each row with the segments near it; each target's
+// cells, each drawing and each overlap made once), with the same places: the run takes some 13 minutes (6 before this
+// item's characters, against over an hour).
 //   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows; downloads
 //   Noto Sans, Inter and Fira Sans from the npm registry into .cache/leve/deps/segoe-parts the first time)
 import { createHash } from 'node:crypto';
@@ -313,10 +317,19 @@ function rasterCells(segments, r) {
   if (!segments.length) return cells;
   let [low, high] = [Infinity, -Infinity];
   for (const s of segments) [low, high] = [Math.min(low, s[1], s[3]), Math.max(high, s[1], s[3])];
-  for (let row = Math.floor((low + 2048) / r); row <= Math.ceil((high + 2048) / r); row += 1) {
+  // (item L2k24: each row looks only at the segments whose height reaches near it, in their order)
+  const first = Math.floor((low + 2048) / r);
+  const last = Math.ceil((high + 2048) / r);
+  const near = Array.from({ length: last - first + 1 }, () => []);
+  for (const s of segments) {
+    const from = Math.max(first, Math.floor((Math.min(s[1], s[3]) + 2048) / r) - 1);
+    const to = Math.min(last, Math.ceil((Math.max(s[1], s[3]) + 2048) / r) + 1);
+    for (let row = from; row <= to; row += 1) near[row - first].push(s);
+  }
+  for (let row = first; row <= last; row += 1) {
     const cy = (row + 0.5) * r - 2048;
     const crossings = [];
-    for (const [x1, y1, x2, y2] of segments) {
+    for (const [x1, y1, x2, y2] of near[row - first]) {
       if ((y1 <= cy && y2 > cy) || (y2 <= cy && y1 > cy)) crossings.push([x1 + ((cy - y1) / (y2 - y1)) * (x2 - x1), y2 > y1 ? 1 : -1]);
     }
     crossings.sort((a, b) => a[0] - b[0]);
@@ -331,6 +344,24 @@ function rasterCells(segments, r) {
   }
   return cells;
 }
+
+// (item L2k24: the same search, faster: a target's cells kept by grid (targetCells), each grid's array kept and filled
+// again (freeGrid), and a shift's score summed by the part's runs of cells in a row over a running sum of the grid,
+// not cell by cell; the same sums and choices, so the same places)
+const targetCellsKept = new WeakMap();
+function targetCells(target, r) {
+  let byGrid = targetCellsKept.get(target);
+  if (!byGrid) targetCellsKept.set(target, (byGrid = new Map()));
+  if (!byGrid.has(r)) byGrid.set(r, rasterCells(target, r));
+  return byGrid.get(r);
+}
+const freeGrids = new Map();
+function freeGrid(r) {
+  const side = GRID / r;
+  if (!freeGrids.has(r)) freeGrids.set(r, new Int8Array(side * side));
+  return freeGrids.get(r).fill(-1);
+}
+let runningSum = new Int32Array(1 << 16);
 
 /** Item L2k7: where to move each part of Selawik's drawing of a character (its glyphs and their components, as
  *  segments) so it is where Segoe UI's glyph (`target`) has the ink, in font units: the parts one by one, the biggest
@@ -356,24 +387,41 @@ function placeParts(target, parts, fixed, wide = false) {
       ];
   for (const [r, reach] of passes) {
     const side = GRID / r;
-    const free = new Int8Array(side * side).fill(-1);
-    for (const c of rasterCells(target, r)) free[c] = 1;
+    const cellCount = side * side;
+    const free = freeGrid(r);
+    for (const c of targetCells(target, r)) free[c] = 1;
     for (const i of order) {
       const moved = (dx, dy) => parts[i].map(([x1, y1, x2, y2]) => [x1 + dx, y1 + dy, x2 + dx, y2 + dy]);
       if (i === 0 && fixed) {
         for (const c of rasterCells(moved(...fixed), r)) free[c] = -1;
         continue;
       }
-      const own = Int32Array.from(rasterCells(parts[i], r));
+      const own = rasterCells(parts[i], r);
       const [bx, by] = [Math.round(moves[i][0] / r), Math.round(moves[i][1] / r)];
+      // (the part's cells as runs of consecutive indices, and the running sum of the grid over every index a shift
+      // takes them to, a cell out of the grid as -1)
+      const runs = [];
+      for (let k = 0; k < own.length; k += 1) {
+        if (k && own[k] === own[k - 1] + 1) runs[runs.length - 1] = own[k];
+        else runs.push(own[k], own[k]);
+      }
+      let [low, high] = [Infinity, -Infinity];
+      for (const c of own) [low, high] = [Math.min(low, c), Math.max(high, c)];
+      low += (by - reach) * side + bx - reach;
+      high += (by + reach) * side + bx + reach;
+      if (own.length) {
+        if (runningSum.length < high - low + 2) runningSum = new Int32Array(high - low + 2);
+        runningSum[0] = 0;
+        for (let x = low; x <= high; x += 1) runningSum[x - low + 1] = runningSum[x - low] + (x >= 0 && x < cellCount ? free[x] : -1);
+      }
       let best = -Infinity;
       let at = [bx, by];
       for (let sy = by - reach; sy <= by + reach; sy += 1) {
         for (let sx = bx - reach; sx <= bx + reach; sx += 1) {
           // (the grid is wide enough that no part gets near its sides: a cell out of it is off the target's ink)
-          const shift = sy * side + sx;
+          const shift = sy * side + sx - low;
           let score = 0;
-          for (const c of own) score += free[c + shift] ?? -1;
+          for (let k = 0; k < runs.length; k += 2) score += runningSum[runs[k + 1] + shift + 1] - runningSum[runs[k] + shift];
           // the nearest of equal ones
           score -= 1e-6 * (Math.abs(sx) + Math.abs(sy)) * r;
           if (score > best) [best, at] = [score, [sx, sy]];
@@ -394,12 +442,23 @@ const segmentsBox = (segments) =>
 
 /** Item L2k9: how much of two drawings' ink is the same (segments, in font units), from 0 to 1: the cells of a grid of 8
  *  units both fill, over those either fills. */
+// (item L2k24: the first drawing's cells kept as a map of the grid, and each pair's result kept)
+const overlapKept = new WeakMap();
 function overlap(a, b) {
-  const one = new Set(rasterCells(a, 8));
-  const two = rasterCells(b, 8);
-  let both = 0;
-  for (const c of two) if (one.has(c)) both += 1;
-  return both / (one.size + two.length - both || 1);
+  let kept = overlapKept.get(a);
+  if (!kept) {
+    const map = new Uint8Array((GRID / 8) ** 2);
+    let size = 0;
+    for (const c of rasterCells(a, 8)) if (!map[c]) [map[c], size] = [1, size + 1];
+    overlapKept.set(a, (kept = { map, size, results: new WeakMap() }));
+  }
+  if (!kept.results.has(b)) {
+    const two = rasterCells(b, 8);
+    let both = 0;
+    for (const c of two) if (kept.map[c]) both += 1;
+    kept.results.set(b, both / (kept.size + two.length - both || 1));
+  }
+  return kept.results.get(b);
 }
 
 /** Item L2k9: the marks Selawik has not that its other glyphs draw, moved where Segoe UI has the mark's ink: the dot
@@ -422,13 +481,14 @@ const LIGATURES = /^[ﬀ-ﬆ]$/u;
  *  ligatures, "♯" (the engine's font for it, Campania or DejaVu Sans by the text's script, has not its ink where Segoe
  *  UI's is: Campania's GPOS moves it 100 units on) and, in bold, Greek and Cyrillic (the page drew them with DejaVu
  *  Sans's regular glyph, as the web prototype does: its Qt imitates a bold only under 64 pixels, and the texts are laid
- *  out at 1200 dpi). */
-const placedHere = (c, weight) =>
+ *  out at 1200 dpi). Item L2k24: and Greek and Cyrillic in regular and light too, which the page drew with DejaVu Sans's
+ *  glyph at its origin (as one glyph of a free font of the weight, where Segoe UI has its ink). */
+const placedHere = (c) =>
   c <= 0x24f ||
   (c >= 0x1e00 && c <= 0x1eff) ||
   LIGATURES.test(String.fromCodePoint(c)) ||
   c === 0x266f ||
-  (weight === 'bold' && /^[\p{sc=Greek}\p{sc=Cyrillic}]$/u.test(String.fromCodePoint(c)));
+  /^[\p{sc=Greek}\p{sc=Cyrillic}]$/u.test(String.fromCodePoint(c));
 /** Item L2k15: the characters of the Latin blocks without a decomposition that Selawik's glyphs draw as their letter and
  *  what tells it apart (a stroke as the hyphen, the en dash, the macron or the combining short or long stroke overlay; a
  *  hook as a quotation mark, the comma or the cedilla; the parts of a digraph or ligature; "ǀ" and "ǃ" as "|" and "!"),
@@ -513,6 +573,12 @@ const PIECES_LATER = {
   'Ỉ': '=I,noto:̉@s0.7 =I,noto:̉@s0.75 =I,noto:̉@s0.8',
   'ỻ': 'l,l,-@s1.4x1 l,l,–@s1.2x1 l,l,̵',
   'Ɨ': 'I,-@s0.8x1 I,-@s0.7x1 I,̵@s0.8x1 I,̵@s0.7x1',
+  // Item L2k24: Cyrillic and Greek letters no free font's glyph draws near Segoe UI's: "Ј" and "Ϳ" as the "J" lowered onto
+  // the baseline (as "Ɉ"; Segoe UI's has no descender), "ѷ" as the "v" with the arm of the "r" (Segoe UI's has a hook on
+  // its right arm) and its double grave as two graves (.cache/leve/l2k24/far.png; "ѵ", "ѹ", "ꙇ", "Ꙇ" so were not nearer).
+  'Ј': 'J@s1x0.76 J@s1.05x0.76 J@s1.1x0.76',
+  'Ϳ': 'J@s1x0.76 J@s1.05x0.76 J@s1.1x0.76',
+  'ѷ': 'v,r,̀̀ v@s1.15x1,̀̀ v,r,̀,̀',
   'Ƒ': 'F,¸',
   'Ƭ': "T,'",
   'Ƴ': 'Y,‘',
@@ -1211,7 +1277,14 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     /** a drawing of the font's glyph (`groups`, each a group of its simple glyphs [glyph, x, y, scale] in the file's
      *  units, moved as one), each point first at (sx x, sy y) (item L2k20's `scale`, [sx, 0, 0, sy]; none for none):
      *  its groups placed where Segoe UI has the ink, and its parts as they are written, in units of 2048 */
+    // (item L2k24: each drawing made once: the first loop's are made again in item L2k20's)
+    const drawings = new Map();
     const drawing = (letter, font, groups, scale) => {
+      const key = `${letter} ${JSON.stringify(groups)} ${scale}`;
+      if (!drawings.has(key)) drawings.set(key, newDrawing(letter, font, groups, scale));
+      return drawings.get(key);
+    };
+    const newDrawing = (letter, font, groups, scale) => {
       const k = 2048 / font.info.upem;
       const s = multiply([k, 0, 0, k], scale);
       const drawn = groups.map((group) => group.flatMap(([g, x, y, m]) => outlineSegments(font, g, ...apply(s, x, y), multiply(s, m))));

@@ -406,11 +406,12 @@ describe('segoeParts', () => {
     // (item L2k17) 15, 12 and 15 with a part turned, mirrored or scaled; and (item L2k18) 48, 58 and 47 of those still
     // drawn whole in another font, as one glyph of DejaVu Sans, Noto Sans or Inter moved, and (item L2k20) 52, 59 and 50
     // with Fira Sans too, a glyph scaled or a composite's glyphs each placed; and (item L2k11) the 6 ligatures Selawik's
-    // letters draw, "♯" and "ﬅ" in each weight, and 740 Greek and Cyrillic letters in bold
+    // letters draw, "♯" and "ﬅ" in each weight, and 740 Greek and Cyrillic letters in bold (item L2k24: 741, and 739 in
+    // regular and in light)
     expect([places('selawk.ttf').size, places('selawkb.ttf').size, places('selawkl.ttf').size]).toEqual([
-      160 + 174 + 54 + 15 + 52 + 8,
-      167 + 174 + 49 + 12 + 59 + 8 + 740,
-      171 + 174 + 56 + 15 + 50 + 8,
+      160 + 174 + 54 + 15 + 52 + 8 + 739,
+      167 + 174 + 49 + 12 + 59 + 8 + 741,
+      171 + 174 + 56 + 15 + 50 + 8 + 739,
     ]);
     // "ố": Selawik's "ô" (its "o" and circumflex) and the acute, which Segoe UI puts on the circumflex's right and not
     // above it; "ǎ": the "a" 8 units to the left, as Segoe UI's first component
@@ -595,18 +596,18 @@ describe('the "other" characters drawn as Selawik’s parts', () => {
 
   it('cuts the engine’s piece where its characters are drawn as parts, in the text’s own font', () => {
     const partsOf = (f: DrawFont, ch: string) => segoeDrawnAsParts(regular, ch) && f === segoe;
-    // "AạЖe": "ạЖ" measured as Segoe UI's glyphs, drawn in DejaVu Sans by the engine's piece
-    const pieces = textPieces({ text: 'AạЖe', runs: [[0, 1, ''], [1, 2, dejaVu, 0, 0, 3], [3, 1, '', 0, 0, 2]] }, segoe, partsOf);
+    // "AạԱe": "ạԱ" measured as Segoe UI's glyphs, drawn in DejaVu Sans by the engine's piece
+    const pieces = textPieces({ text: 'AạԱe', runs: [[0, 1, ''], [1, 2, dejaVu, 0, 0, 3], [3, 1, '', 0, 0, 2]] }, segoe, partsOf);
     expect(pieces.map((p) => [p.text, p.font.family, p.segoe ? p.segoe.next : null, Boolean(p.joined), Boolean(p.parts)])).toEqual([
       ['A', 'Segoe UI', null, false, false],
-      ['ạ', 'Segoe UI', 'Ж', true, true],
-      ['Ж', dejaVu, 'e', true, false],
+      ['ạ', 'Segoe UI', 'Ա', true, true],
+      ['Ա', dejaVu, 'e', true, false],
       ['e', 'Segoe UI', null, true, false],
     ]);
     expect(pieces[0].next).toBe('ạ');
     // as before without partsOf, or with no character drawn so
     expect(textPieces({ text: 'ạ', runs: [[0, 1, dejaVu, 0, 0, 1]] }, segoe).map((p) => p.font.family)).toEqual([dejaVu]);
-    expect(textPieces({ text: 'Ж', runs: [[0, 1, dejaVu, 0, 0, 1]] }, segoe, partsOf).map((p) => p.font.family)).toEqual([dejaVu]);
+    expect(textPieces({ text: 'Ա', runs: [[0, 1, dejaVu, 0, 0, 1]] }, segoe, partsOf).map((p) => p.font.family)).toEqual([dejaVu]);
   });
 });
 
@@ -976,23 +977,37 @@ describe('the ligatures, "♯" and the bold Greek and Cyrillic nearer Segoe UI�
     }
   });
 
-  it('draws Greek and Cyrillic in bold with a bold glyph, and in regular and light as before', () => {
-    const boldOthers = [...others('selawkb.ttf').keys()].filter((c) => /^[\p{sc=Greek}\p{sc=Cyrillic}]$/u.test(c));
-    expect(boldOthers.length).toBeGreaterThan(500);
-    const drawn = boldOthers.filter((c) => segoeParts(bold, c));
-    expect(drawn.length / boldOthers.length).toBeGreaterThan(0.9);
-    for (const c of 'ΤΑΨωΓГораДЖ') {
-      const parts = segoeParts(bold, c)!.parts;
-      expect(parts.every((p) => p.file && boldFiles.includes(p.file)), c).toBe(true);
-      expect(segoeParts(regular, c), c).toBeUndefined();
-      expect(segoeParts(light, c), c).toBeUndefined();
+  // (item L2k24: and in regular and light, with a glyph of the weight's free fonts or DejaVu Sans's moved; Armenian and
+  // Georgian as before)
+  it('draws Greek and Cyrillic with a glyph of the weight', () => {
+    const weights: [string, Map<string, number>, string][] = [
+      ['selawk.ttf', regular, 'Regular'],
+      ['selawkb.ttf', bold, 'Bold'],
+      ['selawkl.ttf', light, 'Light'],
+    ];
+    for (const [file, pairs, weight] of weights) {
+      const files = ['NotoSans', 'Inter', 'FiraSans'].map((f) => `fonts/segoe-parts/${f}-${weight}.ttf`);
+      const scripts = [...others(file).keys()].filter((c) => /^[\p{sc=Greek}\p{sc=Cyrillic}]$/u.test(c));
+      expect(scripts.length, file).toBeGreaterThan(500);
+      const drawn = scripts.filter((c) => segoeParts(pairs, c));
+      expect(drawn.length / scripts.length, file).toBeGreaterThan(0.9);
+      for (const c of 'ΤΑΨωГораДЖ') {
+        const parts = segoeParts(pairs, c)!.parts;
+        expect(parts.every((p) => !p.file || p.file === 'fonts/dejavu/DejaVuSans.ttf' || files.includes(p.file)), `${file} ${c}`).toBe(true);
+      }
+      for (const c of 'Աა') expect(segoeParts(pairs, c), `${file} ${c}`).toBeUndefined();
+      // the cut files have their glyphs
+      for (const cut of files) {
+        const ids = drawn.flatMap((ch) => segoeParts(pairs, ch)!.parts.filter((p) => p.file === cut).map((p) => p.id));
+        const outlines = trueTypeOutlines(readFileSync(cut.replace('fonts/segoe-parts/', 'tools/leve/engine/fonts/segoe-parts/')), ids);
+        for (const id of ids) expect(outlines.get(id)?.length, `${cut} ${id}`).toBeGreaterThan(0);
+      }
     }
-    // the cut files have their glyphs
-    for (const file of boldFiles) {
-      const ids = drawn.flatMap((ch) => segoeParts(bold, ch)!.parts.filter((p) => p.file === file).map((p) => p.id));
-      const outlines = trueTypeOutlines(readFileSync(file.replace('fonts/segoe-parts/', 'tools/leve/engine/fonts/segoe-parts/')), ids);
-      for (const id of ids) expect(outlines.get(id)?.length, `${file} ${id}`).toBeGreaterThan(0);
-    }
+    // in bold, with a bold glyph (item L2k11)
+    for (const c of 'ΤΑΨωΓГораДЖ') expect(segoeParts(bold, c)!.parts.every((p) => p.file && boldFiles.includes(p.file)), c).toBe(true);
+    // "Ј" and "Ϳ" as Selawik's "J" lowered onto the baseline (Segoe UI's has no descender), "ѷ" as its "v", "r" and graves
+    for (const c of 'ЈͿ') expect(segoeParts(bold, c)!.parts.map((p) => [p.file, p.m?.[3]]), c).toEqual([[undefined, 0.76]]);
+    expect(segoeParts(bold, 'ѷ')!.parts.every((p) => !p.file)).toBe(true);
   });
 
   it('downloads the bold file for a page with bold Greek or Cyrillic', () => {
