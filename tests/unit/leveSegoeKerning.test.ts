@@ -964,7 +964,8 @@ describe('the ligatures, "♯" and the bold Greek and Cyrillic nearer Segoe UI�
   const regular = segoePairs(table, 'fonts/selawik/selawk.ttf');
   const bold = segoePairs(table, 'fonts/selawik/selawkb.ttf');
   const light = segoePairs(table, 'fonts/selawik/selawkl.ttf');
-  const boldFiles = ['fonts/segoe-parts/NotoSans-Bold.ttf', 'fonts/segoe-parts/Inter-Bold.ttf', 'fonts/segoe-parts/FiraSans-Bold.ttf'];
+  // (item L2k30: the files cut to Greek and Cyrillic)
+  const boldFiles = ['NotoSans', 'Inter', 'FiraSans'].map((f) => `fonts/segoe-parts/${f}-GreekCyrillic-Bold.ttf`);
 
   it('draws the ligatures with Selawik’s letters and "♯" with one glyph, in every weight', () => {
     for (const pairs of [regular, bold, light]) {
@@ -988,7 +989,7 @@ describe('the ligatures, "♯" and the bold Greek and Cyrillic nearer Segoe UI�
       ['selawkl.ttf', light, 'Light'],
     ];
     for (const [file, pairs, weight] of weights) {
-      const files = ['NotoSans', 'Inter', 'FiraSans'].map((f) => `fonts/segoe-parts/${f}-${weight}.ttf`);
+      const files = ['NotoSans', 'Inter', 'FiraSans'].map((f) => `fonts/segoe-parts/${f}-GreekCyrillic-${weight}.ttf`);
       const scripts = [...others(file).keys()].filter((c) => /^[\p{sc=Greek}\p{sc=Cyrillic}]$/u.test(c));
       expect(scripts.length, file).toBeGreaterThan(500);
       const drawn = scripts.filter((c) => segoeParts(pairs, c));
@@ -1153,5 +1154,95 @@ describe('the ligatures, "♯" and the bold Greek and Cyrillic nearer Segoe UI�
     expect(glyphs.length).toBe(2);
     expect(glyphs[0].parts).toBe(2);
     expect(glyphs[0].raw).toBe(segoeAdvance(regular, 'ﬁ'));
+  });
+});
+
+// Item L2k30: Noto Sans, Inter and Fira Sans cut apart by the script of the characters their glyphs draw (a Greek text
+// downloaded Noto Sans's IPA too: 52 to 58 KB with Brotli): the Latin blocks', "♯" and the ligatures' in the file they
+// were in, Greek and Cyrillic, the IPA and the signs each in a file of their own
+describe('the free fonts’ files cut apart by script', () => {
+  const weights = [
+    ['selawk.ttf', 'Regular'],
+    ['selawkb.ttf', 'Bold'],
+    ['selawkl.ttf', 'Light'],
+  ] as const;
+  const latinBlocks = /^[\u0000-ɏḀ-ỿﬀ-ﬆ♯]$/u;
+  const scriptOf = (c: string) =>
+    /^[\p{sc=Greek}\p{sc=Cyrillic}]$/u.test(c) ? 'GreekCyrillic' : latinBlocks.test(c) ? '' : /^\p{sc=Latin}$/u.test(c) ? 'IPA' : 'Signs';
+  const cutOf = /^fonts\/segoe-parts\/(NotoSans|Inter|FiraSans)-(?:(GreekCyrillic|IPA|Signs)-)?(Regular|Bold|Light)\.ttf$/;
+
+  it('draws each character with the file of its script, which has its glyphs', () => {
+    for (const [file, weight] of weights) {
+      const pairs = segoePairs(table, `fonts/selawik/${file}`);
+      const byFile = new Map<string, number[]>();
+      for (const c of others(file).keys()) {
+        for (const p of segoeParts(pairs, c)?.parts ?? []) {
+          const cut = p.file ? cutOf.exec(p.file) : null;
+          if (!cut) continue;
+          expect([cut[2] ?? '', cut[3]], `${file} ${c}`).toEqual([scriptOf(c), weight]);
+          byFile.set(p.file!, [...(byFile.get(p.file!) ?? []), p.id]);
+        }
+      }
+      // all twelve files of the weight, each with the glyphs its characters draw
+      expect(byFile.size, file).toBe(12);
+      for (const [cut, ids] of byFile) {
+        const outlines = trueTypeOutlines(readFileSync(cut.replace('fonts/segoe-parts/', 'tools/leve/engine/fonts/segoe-parts/')), ids);
+        for (const id of ids) expect(outlines.get(id)?.length, `${cut} ${id}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('downloads only the files of a text’s scripts', () => {
+    const font: DrawFont = { family: 'Segoe UI', pointSize: 10, weight: 50, italic: false };
+    const page = (text: string): DrawPage =>
+      ({ states: { 0: { font } }, item: { datas: [{ state: 0, texts: [{ text }] }], children: [] } }) as unknown as DrawPage;
+    const byChar = segoePartFilesByChar(segoePairs(table, 'fonts/selawik/selawk.ttf'));
+    const of = (f: DrawFont) => (f.family === 'Segoe UI' ? byChar : null);
+    const scripts = (text: string) => [...new Set(segoePartFilesOfPage(page(text), of).map((f) => cutOf.exec(f)?.[2] ?? f))].sort();
+    expect(scripts('ΤΑ Гора Δέλτα Жизнь')).toEqual(['GreekCyrillic']);
+    expect(scripts('ɐʃᴀꜥ')).toEqual(['IPA']);
+    expect(scripts('→ ∞ ‖ №')).toEqual(['Signs']);
+    for (const c of ['NotoSans', 'Inter', 'FiraSans']) expect(segoePartFace(`fonts/segoe-parts/${c}-IPA-Bold.ttf`)?.bold, c).toBe(true);
+  });
+
+  // The SVG takes the points as FreeType hints them, and Noto Sans and Inter (no instructions) with its autohinter,
+  // which measures the font on the letters of its blue strings in the file's cmap: the four files of each have the
+  // same, or a glyph moved by up to half a unit of 1200 dpi
+  it('keeps in each file of a font without instructions the letters FreeType’s autohinter measures', () => {
+    const tables = (b: Buffer) => {
+      const t = new Map<string, number>();
+      for (let i = 0; i < b.readUInt16BE(4); i++) t.set(b.toString('latin1', 12 + 16 * i, 16 + 16 * i), b.readUInt32BE(20 + 16 * i));
+      return t;
+    };
+    const characters = (b: Buffer) => {
+      const at = tables(b).get('cmap')!;
+      const found = new Set<number>();
+      for (let i = 0; i < b.readUInt16BE(at + 2); i++) {
+        const o = at + b.readUInt32BE(at + 8 + i * 8);
+        if (b.readUInt16BE(o) === 4) {
+          const s = b.readUInt16BE(o + 6) / 2;
+          for (let k = 0; k < s; k++) {
+            const [end, start] = [b.readUInt16BE(o + 14 + k * 2), b.readUInt16BE(o + 16 + s * 2 + k * 2)];
+            const [delta, range] = [b.readInt16BE(o + 16 + s * 4 + k * 2), b.readUInt16BE(o + 16 + s * 6 + k * 2)];
+            for (let c = start; c <= end && c !== 0xffff; c++) {
+              const g = range ? b.readUInt16BE(o + 16 + s * 6 + k * 2 + range + (c - start) * 2) : c;
+              if (g && (g + delta) & 0xffff) found.add(c);
+            }
+          }
+        }
+      }
+      return found;
+    };
+    const measured = new Set([...'THEZOCQSLUfijkdbhxzroescpqgjyuoΓΒΕΖΘΟΩΔΞβθδζλξαειοπστωγημρφχψБВЕПЗОСЭШхпншезосруф'].map((c) => c.codePointAt(0)!));
+    for (const family of ['NotoSans', 'Inter', 'FiraSans']) {
+      for (const weight of ['Regular', 'Bold', 'Light']) {
+        const files = ['', 'GreekCyrillic-', 'IPA-', 'Signs-'].map((s) => readFileSync(`tools/leve/engine/fonts/segoe-parts/${family}-${s}${weight}.ttf`));
+        expect(tables(files[0]).has('fpgm'), family).toBe(family === 'FiraSans');
+        if (family === 'FiraSans') continue;
+        const letters = files.map((b) => [...characters(b)].filter((c) => measured.has(c)).sort((x, y) => x - y).join());
+        expect(new Set(letters).size, `${family} ${weight}`).toBe(1);
+        expect(letters[0].length, `${family} ${weight}`).toBeGreaterThan(0);
+      }
+    }
   });
 });

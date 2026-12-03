@@ -76,7 +76,10 @@
 // Item L2k26: the rest of the "other" characters too (placedHere): Armenian, Georgian, IPA and the signs, as item L2k24's
 // Greek and Cyrillic, with Noto Sans Armenian and Noto Sans Georgian of the weight for their scripts; a sign the engine
 // may take from a font before DejaVu Sans (Bravura, Bravura Text, Campania: beforeDejaVu) with "e", as item L2k25's.
-// Some 1160 characters more in each weight: the run takes some 2 hours.
+// Some 1160 characters more in each weight: the run took some 2 hours.
+// Item L2k30: the placing faster again with the same places (rasterRuns: a drawing's cells as runs, never listed one by
+// one; placeParts: the running sums only across the columns a shift reaches), and Noto Sans, Inter and Fira Sans each
+// cut apart by script (SCRIPT_CUTS). The run takes some 7 minutes (some 19 before, on its own).
 //   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows; downloads
 //   Noto Sans, Inter, Fira Sans, Noto Sans Armenian and Noto Sans Georgian from the npm registry into
 //   .cache/leve/deps/segoe-parts the first time)
@@ -318,12 +321,15 @@ function outlineSegments(font, id, ox, oy, m) {
 }
 
 /** Item L2k7: the cells of a grid of `r` units from (-2048, -2048), 6144 units a side, whose centres the segments fill
- *  (nonzero, as TrueType), each as its index (row × side + column). */
+ *  (nonzero, as TrueType), each as its index (row × side + column). Item L2k30: as runs of consecutive indices, each
+ *  its first and last, one after another (the cells row by row, each pair of crossings' from left to right, and a new
+ *  run where a cell is not the one before plus 1, as placeParts made them from the list of cells): no list of the
+ *  cells, which at 2 units has some 100,000 for a letter. */
 const GRID = 6144;
-function rasterCells(segments, r) {
+function rasterRuns(segments, r) {
   const side = GRID / r;
-  const cells = [];
-  if (!segments.length) return cells;
+  const runs = [];
+  if (!segments.length) return runs;
   let [low, high] = [Infinity, -Infinity];
   for (const s of segments) [low, high] = [Math.min(low, s[1], s[3]), Math.max(high, s[1], s[3])];
   // (item L2k24: each row looks only at the segments whose height reaches near it, in their order)
@@ -345,32 +351,48 @@ function rasterCells(segments, r) {
     let winding = 0;
     for (let k = 0; k + 1 < crossings.length; k += 1) {
       winding += crossings[k][1];
-      if (!winding) continue;
-      for (let col = Math.ceil((crossings[k][0] + 2048) / r - 0.5); (col + 0.5) * r - 2048 < crossings[k + 1][0]; col += 1) {
-        if (col >= 0 && col < side && row >= 0 && row < side) cells.push(row * side + col);
-      }
+      if (!winding || row < 0 || row >= side) continue;
+      // (the columns from the first whose centre is not before the crossing to the last whose centre is before the next
+      // one, found with the same sums as a column at a time; those in the grid)
+      const [x, next] = [crossings[k][0], crossings[k + 1][0]];
+      const start = Math.ceil((x + 2048) / r - 0.5);
+      let end = Math.max(start, Math.ceil((next + 2048) / r - 0.5));
+      while (end > start && !((end - 1 + 0.5) * r - 2048 < next)) end -= 1;
+      while ((end + 0.5) * r - 2048 < next) end += 1;
+      const [from, to] = [Math.max(start, 0), Math.min(end - 1, side - 1)];
+      if (from > to) continue;
+      if (runs.length && runs[runs.length - 1] + 1 === row * side + from) runs[runs.length - 1] = row * side + to;
+      else runs.push(row * side + from, row * side + to);
     }
   }
-  return cells;
+  return runs;
 }
+/** Item L2k30: how many cells runs have (rasterRuns's) */
+const cellsIn = (runs) => {
+  let count = 0;
+  for (let k = 0; k < runs.length; k += 2) count += runs[k + 1] - runs[k] + 1;
+  return count;
+};
 
-// (item L2k24: the same search, faster: a target's cells kept by grid (targetCells), each grid's array kept and filled
+// (item L2k24: the same search, faster: a target's cells kept by grid (targetRuns), each grid's array kept and filled
 // again (freeGrid), and a shift's score summed by the part's runs of cells in a row over a running sum of the grid,
 // not cell by cell; the same sums and choices, so the same places)
-const targetCellsKept = new WeakMap();
-function targetCells(target, r) {
-  let byGrid = targetCellsKept.get(target);
-  if (!byGrid) targetCellsKept.set(target, (byGrid = new Map()));
-  if (!byGrid.has(r)) byGrid.set(r, rasterCells(target, r));
+const targetRunsKept = new WeakMap();
+function targetRuns(target, r) {
+  let byGrid = targetRunsKept.get(target);
+  if (!byGrid) targetRunsKept.set(target, (byGrid = new Map()));
+  if (!byGrid.has(r)) byGrid.set(r, rasterRuns(target, r));
   return byGrid.get(r);
 }
+// (item L2k30: each grid's array kept all -1 between searches, the target's cells put back after each pass, and not
+// filled again: at 2 units it has 9.4 million cells)
 const freeGrids = new Map();
 function freeGrid(r) {
   const side = GRID / r;
-  if (!freeGrids.has(r)) freeGrids.set(r, new Int8Array(side * side));
-  return freeGrids.get(r).fill(-1);
+  if (!freeGrids.has(r)) freeGrids.set(r, new Int8Array(side * side).fill(-1));
+  return freeGrids.get(r);
 }
-let runningSum = new Int32Array(1 << 16);
+let rowSums = new Int32Array(1 << 16);
 
 /** Item L2k7: where to move each part of Selawik's drawing of a character (its glyphs and their components, as
  *  segments) so it is where Segoe UI's glyph (`target`) has the ink, in font units: the parts one by one, the biggest
@@ -380,7 +402,7 @@ let runningSum = new Int32Array(1 << 16);
  *  in 32 first, then in 16, 4 and 2 around that (a mark below drawn by one above, a dot below by the full stop). */
 function placeParts(target, parts, fixed, wide = false) {
   const moves = parts.map((_, i) => (i === 0 && fixed ? fixed : [0, 0]));
-  const sizes = parts.map((p) => rasterCells(p, 16).length);
+  const sizes = parts.map((p) => cellsIn(rasterRuns(p, 16)));
   const order = parts.map((_, i) => i).sort((a, b) => (fixed && (a === 0 || b === 0) ? (a === 0 ? -1 : 1) : sizes[b] - sizes[a] || a - b));
   const passes = wide
     ? [
@@ -398,47 +420,88 @@ function placeParts(target, parts, fixed, wide = false) {
     const side = GRID / r;
     const cellCount = side * side;
     const free = freeGrid(r);
-    for (const c of targetCells(target, r)) free[c] = 1;
+    // (item L2k30: each run of cells set at once)
+    const targetHere = targetRuns(target, r);
+    for (let k = 0; k < targetHere.length; k += 2) free.fill(1, targetHere[k], targetHere[k + 1] + 1);
+    const taken = (runs) => {
+      for (let k = 0; k < runs.length; k += 2) free.fill(-1, runs[k], runs[k + 1] + 1);
+    };
     for (const i of order) {
       const moved = (dx, dy) => parts[i].map(([x1, y1, x2, y2]) => [x1 + dx, y1 + dy, x2 + dx, y2 + dy]);
       if (i === 0 && fixed) {
-        for (const c of rasterCells(moved(...fixed), r)) free[c] = -1;
+        taken(rasterRuns(moved(...fixed), r));
         continue;
       }
-      const own = rasterCells(parts[i], r);
       const [bx, by] = [Math.round(moves[i][0] / r), Math.round(moves[i][1] / r)];
-      // (the part's cells as runs of consecutive indices, and the running sum of the grid over every index a shift
-      // takes them to, a cell out of the grid as -1)
-      const runs = [];
-      for (let k = 0; k < own.length; k += 1) {
-        if (k && own[k] === own[k - 1] + 1) runs[runs.length - 1] = own[k];
-        else runs.push(own[k], own[k]);
+      // (the part's cells as runs of consecutive indices: a shift's score is the sum of the grid over the indices it
+      // takes each run to, a cell out of the grid as -1)
+      const runs = rasterRuns(parts[i], r);
+      // (item L2k30: those sums from a running sum of each row the shifts reach, across only the columns they reach, and
+      // not of every index between the first and the last, which at 2 units is the grid's whole width for each row; where
+      // a shift takes a run out of those columns, or the run goes across a row, summed index by index: the same sums)
+      const count = runs.length / 2;
+      let [rowLow, rowHigh, colLow, colHigh] = [Infinity, -Infinity, Infinity, -Infinity];
+      for (let k = 0; k < runs.length; k += 2) {
+        const row = Math.floor(runs[k] / side);
+        [rowLow, rowHigh] = [Math.min(rowLow, row), Math.max(rowHigh, row)];
+        [colLow, colHigh] = [Math.min(colLow, runs[k] - row * side), Math.max(colHigh, runs[k + 1] - row * side)];
       }
-      let [low, high] = [Infinity, -Infinity];
-      for (const c of own) [low, high] = [Math.min(low, c), Math.max(high, c)];
-      low += (by - reach) * side + bx - reach;
-      high += (by + reach) * side + bx + reach;
-      if (own.length) {
-        if (runningSum.length < high - low + 2) runningSum = new Int32Array(high - low + 2);
-        runningSum[0] = 0;
-        for (let x = low; x <= high; x += 1) runningSum[x - low + 1] = runningSum[x - low] + (x >= 0 && x < cellCount ? free[x] : -1);
+      const firstRow = rowLow + by - reach;
+      const firstCol = Math.max(0, colLow + bx - reach);
+      const lastCol = Math.min(side - 1, colHigh + bx + reach);
+      const stride = Math.max(0, lastCol - firstCol + 1) + 1;
+      const rows = rowHigh + by + reach - firstRow + 1;
+      // (each run's first and last index in the row sums, for the shift (0, 0): a shift (sx, sy) adds sy rows and sx)
+      const starts = new Int32Array(count);
+      const ends = new Int32Array(count);
+      const fromCols = new Int32Array(count);
+      const toCols = new Int32Array(count);
+      if (count) {
+        if (rowSums.length < rows * stride) rowSums = new Int32Array(rows * stride);
+        for (let k = 0; k < rows; k += 1) {
+          const row = firstRow + k;
+          const base = k * stride;
+          rowSums[base] = 0;
+          if (row >= 0 && row < side) for (let x = 1; x < stride; x += 1) rowSums[base + x] = rowSums[base + x - 1] + free[row * side + firstCol + x - 1];
+          else for (let x = 1; x < stride; x += 1) rowSums[base + x] = -x;
+        }
+        for (let k = 0; k < count; k += 1) {
+          const row = Math.floor(runs[2 * k] / side);
+          fromCols[k] = runs[2 * k] - row * side;
+          toCols[k] = runs[2 * k + 1] - row * side;
+          starts[k] = (row - firstRow) * stride - firstCol + fromCols[k];
+          ends[k] = (row - firstRow) * stride - firstCol + toCols[k] + 1;
+        }
       }
+      // (every shift keeps every run in those columns where they were not cut to the grid's)
+      const inside = colLow + bx - reach >= 0 && colHigh + bx + reach <= side - 1;
+      const indexBy = (from, to) => {
+        let sum = 0;
+        for (let x = from; x <= to; x += 1) sum += x >= 0 && x < cellCount ? free[x] : -1;
+        return sum;
+      };
       let best = -Infinity;
       let at = [bx, by];
       for (let sy = by - reach; sy <= by + reach; sy += 1) {
         for (let sx = bx - reach; sx <= bx + reach; sx += 1) {
-          // (the grid is wide enough that no part gets near its sides: a cell out of it is off the target's ink)
-          const shift = sy * side + sx - low;
+          const shift = sy * stride + sx;
           let score = 0;
-          for (let k = 0; k < runs.length; k += 2) score += runningSum[runs[k + 1] + shift + 1] - runningSum[runs[k] + shift];
+          if (inside) for (let k = 0; k < count; k += 1) score += rowSums[ends[k] + shift] - rowSums[starts[k] + shift];
+          else {
+            for (let k = 0; k < count; k += 1) {
+              if (fromCols[k] + sx >= firstCol && toCols[k] + sx <= lastCol) score += rowSums[ends[k] + shift] - rowSums[starts[k] + shift];
+              else score += indexBy(runs[2 * k] + sy * side + sx, runs[2 * k + 1] + sy * side + sx);
+            }
+          }
           // the nearest of equal ones
           score -= 1e-6 * (Math.abs(sx) + Math.abs(sy)) * r;
           if (score > best) [best, at] = [score, [sx, sy]];
         }
       }
       moves[i] = [at[0] * r, at[1] * r];
-      for (const c of rasterCells(moved(...moves[i]), r)) free[c] = -1;
+      taken(rasterRuns(moved(...moves[i]), r));
     }
+    taken(targetHere);
   }
   return moves.map((m, i) => (i === 0 && fixed ? m : m.map((v) => (Math.abs(v) < 8 ? 0 : v))));
 }
@@ -458,14 +521,15 @@ function overlap(a, b) {
   if (!kept) {
     const map = new Uint8Array((GRID / 8) ** 2);
     let size = 0;
-    for (const c of rasterCells(a, 8)) if (!map[c]) [map[c], size] = [1, size + 1];
+    const one = rasterRuns(a, 8);
+    for (let k = 0; k < one.length; k += 2) for (let c = one[k]; c <= one[k + 1]; c += 1) if (!map[c]) [map[c], size] = [1, size + 1];
     overlapKept.set(a, (kept = { map, size, results: new WeakMap() }));
   }
   if (!kept.results.has(b)) {
-    const two = rasterCells(b, 8);
+    const two = rasterRuns(b, 8);
     let both = 0;
-    for (const c of two) if (kept.map[c]) both += 1;
-    kept.results.set(b, both / (kept.size + two.length - both || 1));
+    for (let k = 0; k < two.length; k += 2) for (let c = two[k]; c <= two[k + 1]; c += 1) if (kept.map[c]) both += 1;
+    kept.results.set(b, both / (kept.size + cellsIn(two) - both || 1));
   }
   return kept.results.get(b);
 }
@@ -699,6 +763,31 @@ const PART_FONTS = [
   ['q', 'light', 'notoGeorgian', '300Light/NotoSansGeorgian_300Light.ttf', 'NotoSansGeorgian-Light.ttf', /^\p{sc=Georgian}$/u],
 ];
 const partsDir = 'tools/leve/engine/fonts/segoe-parts';
+/** Item L2k30: each file of PART_FONTS for every script (Noto Sans, Inter and Fira Sans) cut apart by the script of the
+ *  characters its glyphs draw, so that a text downloads only the glyphs of its own (a Greek text took the IPA's, 52 to
+ *  58 KB of Noto Sans with Brotli): the Latin blocks, the ligatures and "♯" keep the file and its letter; Greek and
+ *  Cyrillic, the IPA (the Latin letters outside the Latin blocks) and the rest (the signs, and the Armenian ligatures
+ *  "ﬓ-ﬗ") each have a file and letters of their own: [the name in the file's, which characters, the letters in the
+ *  order of PART_FONTS's first nine (n b l i j k f g h)]. */
+const SCRIPT_CUTS = [
+  ['GreekCyrillic', (c) => /^[\p{sc=Greek}\p{sc=Cyrillic}]$/u.test(String.fromCodePoint(c)), 'NBLIJKFGH'],
+  ['IPA', (c) => !placedBefore(c) && /^\p{sc=Latin}$/u.test(String.fromCodePoint(c)), 'rstuvwxyz'],
+  ['Signs', (c) => !placedBefore(c) && !/^\p{sc=Latin}$/u.test(String.fromCodePoint(c)), 'RSTUVWXYZ'],
+];
+const CUT_BASES = 'nblijkfgh';
+/** Item L2k30: the SVG takes a glyph's points as FreeType hints them (ft.ts), and a TrueType font without instructions
+ *  (Noto Sans, Inter) with its autohinter, which measures its blue zones and stems on these characters of the file's
+ *  cmap (the Latin, Greek and Cyrillic letters and the sub- and superscripts of FreeType's blue strings and standard
+ *  characters): each file cut by script of such a font keeps those the file of all the scripts has, so that every
+ *  glyph is hinted as before (without them, 59 glyphs came out up to half a unit of 1200 dpi away in the SVG). */
+const AUTOHINT_CHARACTERS =
+  'THEZOCQSLUfijkdbhxzroescpqgjyuo₀₃₅₇₈₁₂ᵢⱼₕₖₗₐₑₒₓₙₛₜₘ⁰³⁵⁷ᵀᴴᴱᴼ¹²ᴸᵁᵇᵈᵏʰʲᶠⁱᵉᵒʳˢˣᶜᶻᵖʸᵍΓΒΕΖΘΟΩΔΞβθδζλξαειοπστωγημρφχψБВЕПЗОСЭШхпншезосруф';
+/** Item L2k30: the letter a part of PART_FONTS's file `letter` is written with in the "place" line of `c` */
+const cutLetter = (letter, c) => {
+  const at = letter.length === 1 ? CUT_BASES.indexOf(letter) : -1;
+  const cut = at < 0 ? undefined : SCRIPT_CUTS.find(([, test]) => test(c));
+  return cut ? cut[2][at] : letter;
+};
 /** Item L2k25: DejaVu Sans cut to the glyphs of the "place" lines whose character the engine draws in another font
  *  than DejaVu Sans, so not where the page has the whole file (engineDrawsInDejaVu): [letter, file in segoe-parts, its
  *  licence there (DejaVu Sans's, from MuseScore's fonts)]. "d" stays for the others. */
@@ -763,7 +852,7 @@ const partFonts = PART_FONTS.map(([letter, weight, key, path, file, only]) => {
   return [letter, weight, hb.open(bytes), file, trueType(bytes), Boolean(PART_PACKAGES[key][4]), only];
 });
 /** Item L2k18: the glyphs of each file of PART_FONTS the "place" lines use, by its letter */
-const partGlyphs = new Map(PART_FONTS.map(([letter]) => [letter, new Set()]));
+const partGlyphs = new Map([...PART_FONTS.map(([letter]) => letter), ...SCRIPT_CUTS.flatMap(([, , letters]) => [...letters])].map((letter) => [letter, new Set()]));
 const WEIGHTS = [
   ['regular', 'segoeui.ttf', 'selawk.ttf'],
   ['bold', 'segoeuib.ttf', 'selawkb.ttf'],
@@ -1286,12 +1375,15 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     otherDistances.push([far(before), better ? far(placed) : far(before)]);
     if (!better) continue;
     // (item L2k17: a part with a scale, its [a, b, c, d] after its place)
-    // (item L2k16: a part of PART_FONTS's file with its letter, its glyph kept in the cut file)
+    // (item L2k16: a part of PART_FONTS's file with its letter, its glyph kept in the cut file; item L2k30: the letter
+    // of the file cut to the character's script)
     const letterOf = (font, id) => {
       if (font === dejaVu) return 'd';
       const f = partFonts.find((q) => q[2] === font);
-      if (f) partGlyphs.get(f[0]).add(id);
-      return f ? f[0] : '';
+      if (!f) return '';
+      const letter = cutLetter(f[0], c);
+      partGlyphs.get(letter).add(id);
+      return letter;
     };
     const parts = groups.flatMap((g, i) => g.map(([id, x, y, font, m]) => ` ${letterOf(font, id)}${id} ${x + moves[i][0]} ${y + moves[i][1]}${m ? ` ${m.join(' ')}` : ''}`));
     if (groups.some((g) => g.some((p) => p[3] === dejaVu))) withDejaVu.push(t);
@@ -1466,7 +1558,8 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     wholeDistances.push([farBefore, best ? best.far : farBefore]);
     if (!best) continue;
     // (item L2k25: DejaVu Sans's glyph of a character the engine draws in another font, of the cut file)
-    const letter = best.letter === 'd' && !engineDrawsInDejaVu(c) ? DEJAVU_CUT[0] : best.letter;
+    // (item L2k30: PART_FONTS's, of the file cut to the character's script)
+    const letter = best.letter === 'd' && !engineDrawsInDejaVu(c) ? DEJAVU_CUT[0] : cutLetter(best.letter, c);
     if (letter === DEJAVU_CUT[0]) for (const [g] of best.parts) dejaVuCutGlyphs.add(g);
     else if (letter && letter !== 'd') for (const [g] of best.parts) partGlyphs.get(letter).add(g);
     wholeBy.set(letter, (wholeBy.get(letter) ?? '') + t);
@@ -1536,7 +1629,8 @@ const txt =
   `# place in units of 2048 whatever the file's em; item L2k20: "f", "g" or "h", of Fira Sans regular, bold or light;\n` +
   `# item L2k25: "e", of DejaVu Sans cut to the glyphs of the characters the engine draws in another font, as "♯";\n` +
   `# item L2k26: "a", "c" or "m", of Noto Sans Armenian regular, bold or light, and "o", "p" or "q", of Noto Sans\n` +
-  `# Georgian).\n` +
+  `# Georgian; item L2k30: "N", "B", "L", "I", "J", "K", "F", "G" or "H", the same file cut to Greek and Cyrillic,\n` +
+  `# "r", "s", "t", "u", "v", "w", "x", "y" or "z" to the IPA, and "R" to "Z" so to the signs).\n` +
   `# Do not edit.\n` +
   engineText;
 // Item L2k18: each file of PART_FONTS cut to the glyphs the "place" lines use (HarfBuzz's subset: each glyph keeps its
@@ -1544,10 +1638,22 @@ const txt =
 const outputs = [
   [out, ts],
   [engineOut, txt],
-  ...PART_FONTS.map(([letter, , , , file], i) => {
-    const cut = partFonts[i][2].subset([...partGlyphs.get(letter)].sort((a, b) => a - b));
-    if (!cut) throw new Error(`${file}: HarfBuzz could not cut it`);
-    return [join(partsDir, file), cut];
+  // (item L2k30: and each of the first nine cut apart by script, "NotoSans-GreekCyrillic-Regular.ttf"; a font without
+  // instructions with the glyphs of AUTOHINT_CHARACTERS the file of all the scripts would have had in its cmap)
+  ...PART_FONTS.flatMap(([letter, , key, path, file], i) => {
+    const at = CUT_BASES.indexOf(letter);
+    const files = [[letter, file], ...(at < 0 ? [] : SCRIPT_CUTS.map(([name, , letters]) => [letters[at], file.replace(/-([A-Za-z]+\.ttf)$/, `-${name}-$1`)]))];
+    const font = partFonts[i][2];
+    let alike = [];
+    if (at >= 0 && !fontTable(partPackages[key].get(path), 'fpgm')) {
+      const all = font.subset([...new Set(files.flatMap(([l]) => [...partGlyphs.get(l)]))].sort((a, b) => a - b));
+      alike = [...trueType(all).map].filter(([c]) => AUTOHINT_CHARACTERS.includes(String.fromCodePoint(c))).map(([, g]) => g);
+    }
+    return files.map(([cutLetter, cutFile]) => {
+      const cut = font.subset([...new Set([...partGlyphs.get(cutLetter), ...alike])].sort((a, b) => a - b));
+      if (!cut) throw new Error(`${cutFile}: HarfBuzz could not cut it`);
+      return [join(partsDir, cutFile), cut];
+    });
   }),
   ...Object.entries(PART_PACKAGES).map(([key, [, , , licence]]) => [join(partsDir, licence), partPackages[key].get('LICENSE_FONT').toString('utf8')]),
   // (item L2k25: and DejaVu Sans cut so, with its licence)

@@ -137,6 +137,13 @@ export function reversedContours(outline: number[]): number[] {
   return out;
 }
 
+/** Item L2k30: the files of Noto Sans, Inter and Fira Sans, regular, bold and light, cut to a script ("GreekCyrillic",
+ *  "IPA" or "Signs": segoe-kerning.mjs's SCRIPT_CUTS), by their letters in that order. */
+function segoeScriptCuts(script: string, letters: string): Record<string, string> {
+  const files = ['NotoSans', 'Inter', 'FiraSans'].flatMap((family) => ['Regular', 'Bold', 'Light'].map((weight) => `fonts/segoe-parts/${family}-${script}-${weight}.ttf`));
+  return Object.fromEntries([...letters].map((letter, k) => [letter, files[k]]));
+}
+
 /** Item L2k14: the files a part can be a glyph of besides Selawik, by the letter before its glyph in a "place" line
  *  ("d706"): DejaVu Sans, the font the engine draws those characters with (fonts/fallback.txt). In segoePairs's
  *  numbers, a part's glyph plus 65536 times the file's place here (from 1). Item L2k18: and the free fonts whose one
@@ -146,7 +153,9 @@ export function reversedContours(outline: number[]): number[] {
  *  "Ƽ"; a glyph of these files also scaled to Segoe UI's box, or a composite's glyphs each placed on its own). Item
  *  L2k25: and DejaVu Sans cut to the glyphs of the characters the engine draws in another font ("♯" from Bravura, "ﬅ"
  *  from Bravura Text, in a Latin text), downloaded as those files: "d" draws only where the page has the whole file.
- *  Item L2k26: and Noto Sans Armenian and Noto Sans Georgian, regular, bold and light, for those scripts. */
+ *  Item L2k26: and Noto Sans Armenian and Noto Sans Georgian, regular, bold and light, for those scripts. Item L2k30:
+ *  and Noto Sans, Inter and Fira Sans each cut apart by the script of the characters their glyphs draw (segoeScriptCuts),
+ *  so that a Greek text does not download the IPA's: the Latin blocks', "♯" and the ligatures' keep "n" to "h". */
 const SEGOE_PART_FILES: Record<string, string> = {
   d: 'fonts/dejavu/DejaVuSans.ttf',
   n: 'fonts/segoe-parts/NotoSans-Regular.ttf',
@@ -165,6 +174,9 @@ const SEGOE_PART_FILES: Record<string, string> = {
   o: 'fonts/segoe-parts/NotoSansGeorgian-Regular.ttf',
   p: 'fonts/segoe-parts/NotoSansGeorgian-Bold.ttf',
   q: 'fonts/segoe-parts/NotoSansGeorgian-Light.ttf',
+  ...segoeScriptCuts('GreekCyrillic', 'NBLIJKFGH'),
+  ...segoeScriptCuts('IPA', 'rstuvwxyz'),
+  ...segoeScriptCuts('Signs', 'RSTUVWXYZ'),
 };
 const SEGOE_PART_LETTERS = Object.keys(SEGOE_PART_FILES);
 
@@ -766,11 +778,9 @@ interface FaceInfo {
   /** Item L2k2: Segoe UI's kerning, for a file of Selawik (segoePairs). */
   kerning?: Map<string, number>;
   /** Item L2k7: each character whose drawing the table moves where Segoe UI's glyph has its ink (segoeParts), with its
-   *  parts' outlines from the file, which the canvas fills in their places (fillAsSegoe). */
-  places?: Map<string, CanvasPart[]>;
-  /** Item L2k14: `places` made again, where a character waits for the file of another font one of its parts is a
-   *  glyph of (canvasPlaces's `waits`), when such a file is noted. */
-  again?: () => void;
+   *  parts' outlines from the file, which the canvas fills in their places (fillAsSegoe). Item L2k30: made per
+   *  character when first asked for (CanvasPlaces). */
+  places?: CanvasPlaces;
 }
 
 /** Item L2k7: a part of a character's drawing (SegoePart) as the canvas fills it: its place and its glyph's outline
@@ -891,50 +901,70 @@ function outlineBox(outline: number[]): [number, number, number, number] | null 
 
 /** Item L2k7: each character whose drawing a file's table moves (segoeParts), with its parts' outlines from the file;
  *  none where the file lacks a part's glyph. Item L2k14: a part of another file (SegoePart's `file`) from that file
- *  as noted (partFiles); `waits` says whether a character was left out because that file was not noted yet. */
-function canvasPlaces(file: Uint8Array, kerning: Map<string, number>): { places: Map<string, CanvasPart[]>; waits: boolean } | undefined {
-  const placed = new Map<string, SegoePart[]>();
-  for (const key of kerning.keys()) {
-    if (key.length !== 1 + (key.codePointAt(1)! > 0xffff ? 2 : 1) || key[0] !== SEGOE_PLACE) continue;
-    const ch = key.slice(1);
-    placed.set(ch, segoeParts(kerning, ch)!.parts);
+ *  as noted (partFiles); a character waiting for that file is left out until it is noted. Item L2k30: made per
+ *  character the first time it is asked for, and kept: before, every character of the table at once (some 3000 by
+ *  weight), and all again each time a file of another font came (`segoe-scripts` opened with 297 MB, 215 before). */
+class CanvasPlaces {
+  private readonly made = new Map<string, CanvasPart[] | null>();
+  private readonly file: Uint8Array;
+  private readonly kerning: Map<string, number>;
+  constructor(file: Uint8Array, kerning: Map<string, number>) {
+    this.file = file;
+    this.kerning = kerning;
   }
-  if (!placed.size) return undefined;
-  const all = [...placed.values()].flat();
-  const outlines = new Map<string, Map<number, number[]>>();
-  // (item L2k18: in units of 2048, the places', from a file of another em: Noto Sans's 1000)
-  const ems = new Map<string, number>();
-  for (const source of new Set(all.map((p) => p.file ?? ''))) {
-    const bytes = source ? partFiles.get(source) : file;
-    if (!bytes) continue;
-    outlines.set(source, trueTypeOutlines(bytes, [...new Set(all.filter((p) => (p.file ?? '') === source).map((p) => p.id))]));
-    ems.set(source, unitsPerEm(bytes));
+
+  has(ch: string): boolean {
+    return this.get(ch) !== undefined;
   }
-  const outlineOf = (p: SegoePart) => {
-    const outline = outlines.get(p.file ?? '')?.get(p.id);
-    const k = SEGOE_UPEM / (ems.get(p.file ?? '') || SEGOE_UPEM);
+
+  get(ch: string): CanvasPart[] | undefined {
+    const kept = this.made.get(ch);
+    if (kept !== undefined) return kept ?? undefined;
+    // (a key of one character only, as segoePairs writes them)
+    const parts = ch.length === (ch.codePointAt(0)! > 0xffff ? 2 : 1) ? segoeParts(this.kerning, ch)?.parts : undefined;
+    const outlines = parts?.map((p) => this.outlineOf(p));
+    if (!parts || !outlines!.every((o) => o)) {
+      // (not kept while it waits for a file not noted yet)
+      if (!parts?.some((p) => p.file && !partFiles.has(p.file))) this.made.set(ch, null);
+      return undefined;
+    }
+    const made = parts.map((p, k) => {
+      // (item L2k17: a part with a scale, its outline scaled)
+      const outline = p.m ? scaledOutline(outlines![k]!, p.m, (v) => v) : outlines![k]!;
+      return { x: p.x, y: p.y, outline, box: outlineBox(outline) };
+    });
+    this.made.set(ch, made);
+    return made;
+  }
+
+  private outlineOf(p: SegoePart): number[] | undefined {
+    const bytes = p.file ? partFiles.get(p.file) : this.file;
+    if (!bytes) return undefined;
+    const outline = fileOutlines(bytes, p.id);
+    // (item L2k18: in units of 2048, the places', from a file of another em: Noto Sans's 1000)
+    const k = SEGOE_UPEM / (unitsPerEm(bytes) || SEGOE_UPEM);
     return outline && k !== 1 ? scaledOutline(outline, [k, 0, 0, k], (v) => v) : outline;
-  };
-  const places = new Map<string, CanvasPart[]>();
-  let waits = false;
-  for (const [ch, parts] of placed) {
-    if (parts.every((p) => outlineOf(p))) {
-      places.set(
-        ch,
-        parts.map((p) => {
-          // (item L2k17: a part with a scale, its outline scaled)
-          const outline = p.m ? scaledOutline(outlineOf(p)!, p.m, (v) => v) : outlineOf(p)!;
-          return { x: p.x, y: p.y, outline, box: outlineBox(outline) };
-        }),
-      );
-    } else if (parts.some((p) => p.file && !partFiles.has(p.file))) waits = true;
   }
-  return { places, waits };
+}
+
+/** Item L2k30: a glyph's outline of a file (trueTypeOutlines), read once per file and glyph. */
+const outlinesOfFile = new WeakMap<Uint8Array, Map<number, number[] | undefined>>();
+function fileOutlines(bytes: Uint8Array, id: number): number[] | undefined {
+  let byId = outlinesOfFile.get(bytes);
+  if (!byId) outlinesOfFile.set(bytes, (byId = new Map()));
+  if (!byId.has(id)) byId.set(id, trueTypeOutlines(bytes, [id]).get(id));
+  return byId.get(id);
+}
+
+/** Item L2k30: whether a file's table moves any character's drawing (a "place" line for it). */
+function anyPlace(kerning: Map<string, number>): boolean {
+  for (const key of kerning.keys()) if (key[0] === SEGOE_PLACE && key.length === 1 + (key.codePointAt(1)! > 0xffff ? 2 : 1)) return true;
+  return false;
 }
 
 /** Item L2k14: the files of other fonts that parts of a character's drawing are glyphs of (SEGOE_PART_FILES), as the
- *  canvas was given them (noteFace, the regular upright file): the faces whose characters wait for one (FaceInfo's
- *  `again`) take their outlines from it once it comes. Kept only for these files (DejaVu Sans, when a score uses it). */
+ *  canvas was given them (noteFace, the regular upright file): the characters that wait for one (CanvasPlaces) take
+ *  their outlines from it once it comes. Kept only for these files (DejaVu Sans, when a score uses it). */
 const partFiles = new Map<string, Uint8Array>();
 const faces = new Map<string, FaceInfo>();
 const faceKey = (family: string, bold: boolean, italic: boolean): string => `${bold ? 'b' : ''}${italic ? 'i' : ''}|${family}`;
@@ -955,26 +985,15 @@ export function noteFace(family: string, bold: boolean, italic: boolean, file: U
   } catch {
     // a table out of the file: as a usual font
   }
-  const placed = kerning?.size ? canvasPlaces(file, kerning) : undefined;
   const info: FaceInfo = {
     cff: view.byteLength >= 4 && view.getUint32(0) === 0x4f54544f,
     noFakeBold: weightClass >= 700 || fixedPitch,
     ...(kerning?.size ? { kerning } : {}),
-    ...(placed?.places.size ? { places: placed.places } : {}),
+    ...(kerning?.size && anyPlace(kerning) ? { places: new CanvasPlaces(file, kerning) } : {}),
   };
-  // Item L2k14: characters with a part of a file not noted yet are drawn as they were until it is
-  if (placed?.waits && kerning) {
-    info.again = () => {
-      const now = canvasPlaces(file, kerning)!;
-      if (now.places.size) info.places = now.places;
-      if (!now.waits) delete info.again;
-    };
-  }
   faces.set(faceKey(family, bold, italic), info);
-  if (!bold && !italic && Object.values(SEGOE_PART_FILES).includes(family)) {
-    partFiles.set(family, file);
-    for (const face of faces.values()) face.again?.();
-  }
+  // Item L2k14: characters with a part of a file not noted yet are drawn as they were until it is (CanvasPlaces)
+  if (!bold && !italic && Object.values(SEGOE_PART_FILES).includes(family)) partFiles.set(family, file);
   // A family may now be drawn from another file (a whole font after its cut copy, item L2f): the screen's masks again.
   forgetTextMasks();
 }
@@ -1282,7 +1301,7 @@ function kerningOf(font: DrawFont): Map<string, number> | null {
 /** Item L2k7: the characters a text in `font` is drawn with moved where Segoe UI's glyph has their ink (FaceInfo's
  *  `places`), or null: only from the very file the browser draws it with (not a bold it imitates from the regular),
  *  and not in an italic (imitated: the engine measures those characters in another font). */
-function placesOf(font: DrawFont): Map<string, CanvasPart[]> | null {
+function placesOf(font: DrawFont): CanvasPlaces | null {
   return font.italic ? null : (faces.get(faceKey(font.family, cssWeight(font) >= 600, false))?.places ?? null);
 }
 
