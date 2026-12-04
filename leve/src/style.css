@@ -1296,6 +1296,27 @@ body.mnemonics .menubar u {
 #progress-dlg {
   width: min(460px, calc(100vw - 32px));
 }
+/* Item L9f2: Quiálteras > Outro... (tupletDialog.ts): the ratio, then the number and the bracket side by side */
+#tuplet-dlg {
+  width: min(420px, calc(100vw - 32px));
+}
+#tuplet-dlg .dlg-sec + .dlg-sec {
+  margin-top: 20px;
+}
+.dlg-ratio {
+  gap: 10px;
+}
+.dlg-ratio input {
+  width: 6em;
+}
+.dlg-tuplet-formats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 24px;
+}
+.dlg-tuplet-formats .dlg-field {
+  margin: 0;
+}
 #progress-dlg .dlg-text {
   min-height: 1.45em;
   margin: 0 0 10px;
@@ -1916,6 +1937,7 @@ body.mnemonics .menubar u {
   #ask-dlg,
   #error-dlg,
   #progress-dlg,
+  #tuplet-dlg,
   #parts-dlg {
     width: 100vw;
     height: 100dvh;
@@ -1927,7 +1949,8 @@ body.mnemonics .menubar u {
      inset 0, where "auto" would stretch it to the whole screen) */
   #ask-dlg,
   #error-dlg,
-  #progress-dlg {
+  #progress-dlg,
+  #tuplet-dlg {
     height: fit-content;
     margin: auto 0 0;
     border-top: 1px solid var(--ink);

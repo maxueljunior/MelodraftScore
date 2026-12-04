@@ -771,7 +771,10 @@ export type EngineResult = {
   /** Item L9c: `done`, the action was enabled and done; `announce`, what the screen reader is told (MuseScore's English:
    *  "Input by note name mode", "Normal mode", or ''); `edit`, as 'brailleKeys' gives it: when the action changed the
    *  score (the op to keep: ['edit', …]), or its layouts laid out pages. Item L9f: `error`, the error the desktop shows
-   *  in a dialog of its own (interactive()->error), by its English title ("Cannot create tuplet"), or ''. */
+   *  in a dialog of its own (interactive()->error), by its English title ("Cannot create tuplet"), or ''. Item L9f2:
+   *  `dialog`, the dialog the desktop opens (interactive()->open) with what it needs: "othertupletdialog <number>
+   *  <bracket>" (the style's tuplet number and bracket types, as the enums' values), or ''; `warnings`, the windows the
+   *  action showed with MessageBox::warning ("Cannot create tuplet with ratio 7/6 for duration 1/2"), in English. */
   action: {
     done: boolean;
     selection: { selection: SelectionState; play: PlayState | null };
@@ -779,6 +782,8 @@ export type EngineResult = {
     edit: { op: PartOp | null; shown: ShownNotation } | null;
     errors: string[];
     error: string;
+    dialog: string;
+    warnings: OpenWarning[];
   };
   /** Item L9h: null where there is no place for a note (or out of note input). */
   shadowNote: ShadowNote | null;

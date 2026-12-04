@@ -4064,7 +4064,9 @@ static std::string actionState(Score* score, const char* view)
 //! selection as leve_selection gives it (with the note input's cursor and the toolbar's buttons marked, "bar"),
 //! "errors": the errors to show now, "announce": what the desktop tells the screen reader (MuseScore's English text,
 //! "Input by note name mode" or "Normal mode"; "" for nothing), "error": the error the desktop shows in a dialog of its
-//! own (item L9f: interactive()->error, by its English title, "Cannot create tuplet"; "" for none), "pages": what the
+//! own (item L9f: interactive()->error, by its English title, "Cannot create tuplet"; "" for none), "dialog": the dialog
+//! the desktop opens (item L9f2: "othertupletdialog <number> <bracket>"; "" for none), "warnings": the windows it
+//! showed with MessageBox::warning ([{"title", "text"}]), "pages": what the
 //! page draws again (item L9b: the pages the layouts laid out since it was last told, or "all", pagesLaidOutJson)},
 //! and when an action other than Undo and
 //! Redo edited, "saved": what it read besides the score. The page keeps that action as ['edit', saved, code, args] in
@@ -4084,6 +4086,7 @@ char* leve_action(const char* code, const char* args, const char* view, const ch
     const bool mayEdit = leve::actionMayEdit(action);
     const std::string saved = mayEdit ? actionState(score, view) : std::string();
     const auto before = undoPlace();
+    const size_t warned = MessageBox::shownWarnings().size();
     leve::ActionOut out;
     bool done = false;
     if (undoOrRedo) {
@@ -4099,10 +4102,19 @@ char* leve_action(const char* code, const char* args, const char* view, const ch
     }
     const std::string shown = errorsShown();
     const bool edited = undoPlace() != before;
+    // Item L9f2: the windows the edit showed with MessageBox::warning ("Cannot create tuplet with ratio 7/6 for duration
+    // 1/2": Score::addTuplet), as the ones at opening (leve_open_warnings): [{"title", "text"}], in English
+    std::string warnings;
+    const auto& shownWarnings = MessageBox::shownWarnings();
+    for (size_t k = warned; k < shownWarnings.size(); ++k) {
+        warnings += (warnings.empty() ? "" : ",") + std::string("{\"title\": ") + jsonText(String::fromStdString(shownWarnings[k].first))
+                    + ", \"text\": " + jsonText(String::fromStdString(shownWarnings[k].second)) + "}";
+    }
     std::string reply = std::string("{\"done\": ") + (done ? "true" : "false") + ", \"edited\": " + (edited ? "true" : "false")
                         + ", \"selection\": " + selectionJson(out.click) + ", \"errors\": [" + shown + "], \"announce\": "
                         + jsonText(String::fromStdString(out.announce)) + ", \"error\": " + jsonText(String::fromStdString(out.error))
-                        + ", \"pages\": " + pagesLaidOutJson();
+                        + ", \"dialog\": " + jsonText(String::fromStdString(out.dialog)) + ", \"warnings\": [" + warnings
+                        + "], \"pages\": " + pagesLaidOutJson();
     if (edited && mayEdit) {
         reply += ", \"saved\": " + jsonText(String::fromStdString(saved));
     }

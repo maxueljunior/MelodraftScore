@@ -1,0 +1,8 @@
+[
+  { "name": "5 in the time of 4 on a note", "keys": "bar:1 n 4 c d e f esc left left left other:5:4:0:0 esc" },
+  { "name": "the ratio shown with a bracket on a bar rest", "keys": "bar:3 other:3:2:1:1 esc" },
+  { "name": "no number and no bracket on each note of a range", "keys": "bar:5 n 4 c d e f esc shift+left shift+left other:3:2:2:2 esc" },
+  { "name": "7 in the time of 4 on a half note", "keys": "bar:9 n 6 c d esc left other:7:4:0:2 esc" },
+  { "name": "11 in the time of 8 with the ratio and no bracket on a bar rest in 6/8", "keys": "bar:77 other:11:8:1:2 esc" },
+  { "name": "a tuplet in note input", "keys": "bar:13 n 4 other:5:4:0:1 c d e f g esc" }
+]

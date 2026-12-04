@@ -41,6 +41,10 @@ struct ActionOut {
     //! Item L9f: the error the desktop shows in a dialog of its own (interactive()->error, not an MsError), by its
     //! English title ("Cannot create tuplet"); "" for none
     std::string error;
+    //! Item L9f2: the dialog the desktop opens (interactive()->open) and what the page needs to fill it: "othertupletdialog
+    //! <number> <bracket>" (musescore://notation/othertupletdialog; TupletDialog::defaultToStyleSettings, the style's
+    //! tupletNumberType and tupletBracketType as the enums' values); "" for none
+    std::string dialog;
     //! Item L9g: whether the action put the selection on MuseScore's clipboard (copySelection), and what it put there:
     //! the MIME type (Selection::mimeType), a line break, and the data (Selection::mimeData), as "action://notation/paste"
     //! takes it back in `args`

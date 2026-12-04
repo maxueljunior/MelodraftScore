@@ -12,7 +12,8 @@
 // Item L9f: the 25 tuplet scenarios of tuplets.json in order on base.mscz (Ctrl+2 to Ctrl+9, every other one by the
 // toolbar's tuplet menu) give tuplets.golden.json's bars and tuplets.recorded.mscz's .mscx. Item L9g: the 14 scenarios
 // of tools/engine-probe/keys/scenarios.json (Delete, Ctrl+C, Ctrl+X and Ctrl+V among them; and Backspace for Delete),
-// each in a page of its own on base.mscz, give the .mscx the real app saved (tests/fixtures/edit-keys/).
+// each in a page of its own on base.mscz, give the .mscx the real app saved (tests/fixtures/edit-keys/). Item L9f2: the 6
+// scenarios of tuplets-custom.json (Tuplets > Other...: the dialog filled and OK) give the .mscx the prototype saved.
 //   node tools/leve/check-note-input-app.mjs [<dist>] [--viewport=1600x1000] [--headed] [<scenario name>…]
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -301,6 +302,63 @@ if (!wanted.length) {
   tupletsDump = await third.evaluate(() => window.leveDump());
 }
 
+// Item L9f2: Tuplets > Other... (tuplets-custom.json: `other:<actual>:<normal>:<number>:<bracket>`) in order on base.mscz,
+// the dialog opened from the toolbar's tuplet menu where the toolbar shows and from the Menu > Add > Tuplets on a phone,
+// its spin boxes typed, its radio buttons chosen and OK clicked: the .mscx the prototype saved for the same
+// (tuplets-custom.prototype.mscz, tools/leve/run-prototype-keys.mjs)
+let customDump = null;
+let customDialogs = 0;
+if (!wanted.length) {
+  console.log('Tuplets > Other... in order on base.mscz (item L9f2)');
+  const fourth = await browser.newPage({ locale: 'en-US', viewport: { width, height } });
+  fourth.on('pageerror', (error) => fail(`page error: ${error.message}`));
+  await fourth.addInitScript(() => localStorage.setItem('notavia-playback', JSON.stringify({ hearWhenEditing: false })));
+  await fourth.goto(server.url);
+  await fourth.waitForSelector('body[data-engine="ready"]', { timeout: 120000 });
+  await fourth.locator('#file').setInputFiles(join(fixtures, 'base.mscz'));
+  await fourth.waitForFunction(() => document.querySelector('#score')?.dataset.state === 'shown', null, { timeout: 120000 });
+  await fourth.locator('#score').focus();
+  const pressFourth = async (key) => {
+    await fourth.keyboard.press(key);
+    await fourth.evaluate(() => window.leveIdle());
+  };
+  const dialog = fourth.locator('#tuplet-dlg');
+  const customButton = fourth.locator('#notes [data-note="tuplet"]');
+  for (const step of JSON.parse(readFileSync(join(fixtures, 'tuplets-custom.json'), 'utf8'))) {
+    for (const key of step.keys.split(' ')) {
+      if (key.startsWith('bar:')) {
+        await pressFourth('Escape');
+        await pressFourth('Escape');
+        await pressFourth('Control+Home');
+        for (let i = 1; i < Number(key.slice(4)); i += 1) await pressFourth('Control+ArrowRight');
+      } else if (key.startsWith('other:')) {
+        const [, actual, normal, number, bracket] = key.split(':');
+        if (await customButton.isVisible()) {
+          await customButton.click();
+        } else {
+          await fourth.locator('#menu1').click();
+          await fourth.getByRole('menuitem', { name: 'Add' }).first().click();
+          await fourth.getByRole('menuitem', { name: /^Tuplets/ }).first().click();
+        }
+        await fourth.getByRole('menuitem', { name: /^Other/ }).first().click();
+        await dialog.waitFor();
+        await dialog.getByRole('spinbutton').first().fill(actual);
+        await dialog.getByRole('spinbutton').nth(1).fill(normal);
+        await dialog.locator(`[data-tuplet="number${number}"]`).check();
+        await dialog.locator(`[data-tuplet="bracket${bracket}"]`).check();
+        await dialog.getByRole('button', { name: 'OK' }).click();
+        await dialog.waitFor({ state: 'detached' });
+        await fourth.evaluate(() => window.leveIdle());
+        customDialogs += 1;
+      } else await pressFourth(keyOf(key));
+    }
+    await pressFourth('Escape');
+    console.log(`  ${step.name}  [${step.keys}]`);
+  }
+  if (await fourth.locator('dialog[open]').count()) fail('a dialog is open after the custom tuplets');
+  customDump = await fourth.evaluate(() => window.leveDump());
+}
+
 // Item L9g: the 14 scenarios of tools/engine-probe/keys/scenarios.json, each pressed on base.mscz in a page of its own
 // (as run-real.ps1 in the real app, each in a new process), and "delete-note" once more with Backspace for Delete
 const editScenarios = JSON.parse(readFileSync(join(root, 'tools/engine-probe/keys/scenarios.json'), 'utf8'));
@@ -384,6 +442,21 @@ if (tupletsDump) {
     fail(`the tuplets: the .mscx differs from the real app's from line ${at + 1}: ${JSON.stringify(want.slice(at, at + 3))} and ${JSON.stringify(got.slice(at, at + 3))}`);
   }
 }
+// Item L9f2: the custom tuplets' .mscx as the prototype's
+let customMscx = null;
+if (customDump) {
+  const mainMscx = (entries) => {
+    const name = Object.keys(entries).find((entry) => entry.endsWith('.mscx') && !entry.includes('/'));
+    return Buffer.from(entries[name]).toString('utf8').replace(/<eid>[^<]*<\/eid>/g, '<eid/>').replace(/<linkedTo>[^<]*<\/linkedTo>/g, '<linkedTo/>');
+  };
+  const want = mainMscx(unzipSync(readFileSync(join(fixtures, 'tuplets-custom.prototype.mscz')))).split('\n');
+  const got = mainMscx(unzipSync(Buffer.from(customDump.mscz, 'base64'))).split('\n');
+  customMscx = want.join('\n') === got.join('\n');
+  if (!customMscx) {
+    const at = want.findIndex((line, i) => line !== got[i]);
+    fail(`the custom tuplets: the .mscx differs from the prototype's from line ${at + 1}: ${JSON.stringify(want.slice(at, at + 3))} and ${JSON.stringify(got.slice(at, at + 3))}`);
+  }
+}
 // Item L9g: each scenario's .mscx as the real app saved it (tests/fixtures/edit-keys/)
 let editSame = null;
 if (editDumps.length) {
@@ -412,6 +485,8 @@ console.log(
     tupletsAsTheRealApp: tupletsSame,
     tupletsMscxAsTheRealApp: tupletsMscx,
     tupletsByMenu: byMenu,
+    customTupletsMscxAsThePrototype: customMscx,
+    customTupletDialogs: customDialogs,
     editKeysAsTheRealApp: editSame === null ? null : `${editSame} of ${editDumps.length}`,
     keysSeconds,
     notes: times.length,

@@ -2,7 +2,10 @@
 // another into the prototype (the whole MuseScore Studio 4.7.6 in WebAssembly, with Qt), on one score, in a real
 // browser, and keeps what Ctrl+S saves: the score the light version's tools/leve/check-note-input.mjs compares its own
 // with. As tools/engine-probe/keys/run-web.mjs (which takes its own scenarios), by the keyboard only: `bar:N` is Esc,
-// Esc, Ctrl+Home and Ctrl+Right N-1 times. Expects `npm run dev:wasm` on port 8091.
+// Esc, Ctrl+Home and Ctrl+Right N-1 times. Item L9f2: `other:<actual>:<normal>:<number>:<bracket>` is the note input
+// toolbar's tuplet menu > Other... and the "Create tuplet" dialog filled by the mouse (the menu and the dialog have no
+// key for it; the spin boxes by typing; <number> 0 Number, 1 Ratio, 2 None; <bracket> 0 Auto, 1 Bracket, 2 None) and
+// OK, at 1600x1000. Expects `npm run dev:wasm` on port 8091.
 //   node tools/leve/run-prototype-keys.mjs <scenarios.json> <base.mscz> <out.mscz>
 import { chromium } from '@playwright/test';
 import { copyFileSync, readFileSync } from 'node:fs';
@@ -38,9 +41,31 @@ const press = async (token) => {
   await page.keyboard.press(toPlaywright(token));
   await page.waitForTimeout(300);
 };
+/** Item L9f2: the tuplet menu of the toolbar > Other..., the dialog filled and OK (places in a 1600x1000 window) */
+const customTuplet = async (token) => {
+  const [, actual, normal, number, bracket] = token.split(':');
+  await page.mouse.click(843, 130);
+  await page.waitForTimeout(800);
+  await page.mouse.click(862, 421);
+  await page.waitForTimeout(1500);
+  for (const [x, value] of [[738, actual], [830, normal]]) {
+    await page.mouse.click(x, 393, { clickCount: 3 });
+    await page.keyboard.press('Control+a');
+    await page.keyboard.type(value);
+    await page.waitForTimeout(150);
+  }
+  await page.mouse.click(683, 493 + 27 * Number(number));
+  await page.mouse.click(814, 493 + 27 * Number(bracket));
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${out}.dialog-${actual}-${normal}-${number}-${bracket}.png` });
+  await page.mouse.click(721, 595);
+  await page.waitForTimeout(800);
+};
 for (const step of steps) {
   for (const token of step.keys.split(' ').filter(Boolean)) {
-    if (token.startsWith('bar:')) {
+    if (token.startsWith('other:')) {
+      await customTuplet(token);
+    } else if (token.startsWith('bar:')) {
       await press('esc');
       await press('esc');
       await press('ctrl+home');

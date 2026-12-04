@@ -126,10 +126,10 @@ function makeSession() {
   return {
     ops,
     times,
-    action(code, view = '') {
+    action(code, view = '', custom = '') {
       const start = performance.now();
       // Item L9g: a paste takes the clipboard, and its change is kept with it
-      const args = code === 'action://notation/paste' ? clipboard : '';
+      const args = code === 'action://notation/paste' ? clipboard : custom;
       const reply = json(call('leve_action', 'number', ['string', 'string', 'string', 'string'], [code, args, view, '-']));
       times.push([code, performance.now() - start]);
       if (!reply) throw new Error(`leve_action does not know ${code}`);
@@ -586,6 +586,93 @@ if (!wanted.length) {
     fail(`a tuplet on a 1024th: ${JSON.stringify({ done: tooShort.done, edited: tooShort.edited, error: tooShort.error })}`);
   } else {
     console.log('  nothing selected: the tuplets off; on a 1024th: "Cannot create tuplet", nothing changed');
+  }
+}
+
+// Item L9f2: Quiálteras > Outro..., the "Create tuplet" dialog (tuplets-custom.json: `other:<actual>:<normal>:<number>:
+// <bracket>` is the action "tuplet-dialog", which answers with the dialog to open and the style's number and bracket, and
+// then "custom-tuplet" with what the dialog gives, "<actual> <normal> <number> <bracket>"; the prototype's Qt dialog
+// was given the same by its keys, tuplets-custom.prototype.mscz, tools/leve/run-prototype-keys.mjs), pressed one after
+// another on base.mscz against the .mscx the prototype saved; and the dialog's answers
+if (!wanted.length) {
+  console.log('Tuplets > Other... on base.mscz (item L9f2)');
+  const steps = JSON.parse(readFileSync(join(fixtures, 'tuplets-custom.json'), 'utf8'));
+  leve.open(base);
+  const opened = saved();
+  const session = makeSession();
+  const SELECT = { right: 'notation-move-right', 'shift+right': 'select-next-chord', 'shift+left': 'select-prev-chord', 'ctrl+home': 'first-element', 'ctrl+right': 'notation-move-right-quickly' };
+  const select = (code) => {
+    if (!session.select(code)) fail(`${code} did nothing`);
+  };
+  let dialogs = 0;
+  for (const step of steps) {
+    for (const key of step.keys.split(' ')) {
+      if (key.startsWith('bar:')) {
+        session.action('action://notation/cancel');
+        session.action('action://notation/cancel');
+        select(SELECT['ctrl+home']);
+        for (let k = 1; k < Number(key.slice(4)); k += 1) select(SELECT['ctrl+right']);
+        continue;
+      }
+      if (SELECT[key]) {
+        select(SELECT[key]);
+        continue;
+      }
+      if (key.startsWith('other:')) {
+        const [, actual, normal, number, bracket] = key.split(':');
+        const before = saved();
+        const open = session.action('tuplet-dialog');
+        // The dialog starts from the style's number and bracket (the score's: 0 and 0, Number and Auto)
+        if (!open.done || open.edited || open.dialog !== 'othertupletdialog 0 0' || differing(saved(), before).length) {
+          fail(`${step.name}: tuplet-dialog gave ${JSON.stringify({ done: open.done, edited: open.edited, dialog: open.dialog })}`);
+        }
+        const reply = session.action('custom-tuplet', '', [actual, normal, number, bracket].join(' '));
+        if (!reply.done || !reply.edited || reply.error || reply.dialog) fail(`${step.name}: ${key}: done ${reply.done}, edited ${reply.edited}, error "${reply.error}"`);
+        dialogs += 1;
+        continue;
+      }
+      const code = codeOf(key);
+      if (!session.action(code).done) fail(`${step.name}: ${key} was not enabled`);
+    }
+    console.log(`  ${step.name}  [${step.keys}]`);
+  }
+  const direct = saved();
+  const prototype = mainMscx(unzipSync(readFileSync(join(fixtures, 'tuplets-custom.prototype.mscz'))));
+  if (sameMscx('the custom tuplets', prototype, mainMscx(direct))) console.log(`  the .mscx as the prototype's (${prototype.split('\n').length} lines, the <eid>s apart), ${dialogs} dialogs`);
+  undoRedoReplay(session, base, opened, direct);
+
+  // The dialog's answers out of the cases: off with nothing selected (noteOrRestSelected); an args it does not take does
+  // nothing (the page gives numbers of 1 to 9999 and the enums' values); a ratio at the edges is taken; a 1024th selected
+  // gives "Cannot create tuplet" and nothing changes
+  session.action('action://notation/cancel');
+  session.action('action://notation/cancel');
+  const off = json(call('leve_actions_enabled', 'number', ['string'], ['tuplet-dialog custom-tuplet']));
+  if (Object.values(off).some(Boolean) || session.action('tuplet-dialog').done) fail(`with nothing selected the dialog is on: ${JSON.stringify(off)}`);
+  // A ratio that gives no note value (3 in the time of 5): Score::addTuplet's MessageBox::warning, which the engine hands
+  // to the page ("warnings", in English: the prototype aborts on it, so this follows the source), and nothing changes
+  // (the first bar selected: each of its notes and rests warns)
+  session.click(0);
+  const beforeNoValue = saved();
+  const noValue = session.action('custom-tuplet', '', '3 5 0 0');
+  const titles = noValue.warnings.map((w) => w.title);
+  if (!noValue.done || noValue.edited || !titles.length || titles.some((title) => !/^Cannot create tuplet with ratio 3\/5 for duration \d+\/\d+$/.test(title))
+    || differing(saved(), beforeNoValue).length) {
+    fail(`a ratio with no note value: ${JSON.stringify({ done: noValue.done, edited: noValue.edited, warnings: noValue.warnings })}`);
+  } else {
+    console.log(`  3 in the time of 5: not done, ${titles.length} warnings ("${titles[0]}"), nothing changed`);
+  }
+  session.action('action://notation/cancel');
+  session.action('action://notation/cancel');
+  session.click(30);
+  for (const code of ['note-input-by-note-name', 'pad-note-1024', 'note-c', 'action://notation/cancel']) session.action(code);
+  const still = saved();
+  const wrong = ['', '3 2', '0 2 0 0', '3 0 0 0', '10000 2 0 0', '3 2 3 0', '3 2 0 3', '3 2 0 -1', 'a b c d'].filter((args) => session.action('custom-tuplet', '', args).done);
+  if (wrong.length || differing(saved(), still).length) fail(`custom-tuplet took ${JSON.stringify(wrong)}`);
+  const tooShort = session.action('custom-tuplet', '', '3 2 0 0');
+  if (!tooShort.done || tooShort.edited || tooShort.error !== 'Cannot create tuplet' || differing(saved(), still).length) {
+    fail(`a custom tuplet on a 1024th: ${JSON.stringify({ done: tooShort.done, edited: tooShort.edited, error: tooShort.error })}`);
+  } else {
+    console.log('  nothing selected: off; arguments out of range: not done; on a 1024th: "Cannot create tuplet", nothing changed');
   }
 }
 

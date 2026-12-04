@@ -65,6 +65,10 @@ const char CUT[] = "action://notation/cut";
 const char PASTE[] = "action://notation/paste";
 const char PUT_NOTE[] = "put-note";
 const char REMOVE_NOTE[] = "remove-note";
+//! Item L9f2: registerAction("custom-tuplet", &Controller::putTuplet, &Controller::noteOrRestSelected): the dialog's choice
+const char CUSTOM_TUPLET[] = "custom-tuplet";
+//! Item L9f2: registerAction("tuplet-dialog", &Controller::openTupletOtherDialog, &Controller::noteOrRestSelected)
+const char TUPLET_DIALOG[] = "tuplet-dialog";
 
 //! Item L9e: the tie, the slur and the duration doubled and halved
 bool tieSlurOrDurationOf(const std::string& code)
@@ -643,16 +647,8 @@ void addTupletToSelectedChordRests(Score* score, const TupletOptions& options)
 
 //! Item L9f: NotationActionController::putTuplet(int tupletCount) and putTuplet(const TupletOptions&). The error the
 //! desktop shows (interactive()->error) goes to the page by its English title, as the announcements do.
-void putTuplet(Score* score, int tupletCount, leve::ActionOut& out)
+void putTuplet(Score* score, const TupletOptions& options, leve::ActionOut& out)
 {
-    TupletOptions options;
-    options.ratio.setNumerator(tupletCount);
-    options.ratio.setDenominator(2);
-    options.autoBaseLen = true;
-    // get the bracket type from score style settings
-    options.bracketType = static_cast<TupletBracketType>(score->style().styleV(Sid::tupletBracketType).toInt());
-    options.numberType = static_cast<TupletNumberType>(score->style().styleV(Sid::tupletNumberType).toInt());
-
     if (!canAddTupletToSelectedChordRests(score)) {
         //! interactive()->error(trc("notation", "Cannot create tuplet"), trc("notation", "Note value is too short"))
         out.error = "Cannot create tuplet";
@@ -664,6 +660,45 @@ void putTuplet(Score* score, int tupletCount, leve::ActionOut& out)
     } else {
         addTupletToSelectedChordRests(score, options);
     }
+}
+
+void putTuplet(Score* score, int tupletCount, leve::ActionOut& out)
+{
+    TupletOptions options;
+    options.ratio.setNumerator(tupletCount);
+    options.ratio.setDenominator(2);
+    options.autoBaseLen = true;
+    // get the bracket type from score style settings
+    options.bracketType = static_cast<TupletBracketType>(score->style().styleV(Sid::tupletBracketType).toInt());
+    options.numberType = static_cast<TupletNumberType>(score->style().styleV(Sid::tupletNumberType).toInt());
+    putTuplet(score, options, out);
+}
+
+//! Item L9f2: TupletDialog::apply (src/notationscene/widgets/tupletdialog.cpp): the ratio of its two spin boxes (1 to
+//! 9999 each), and the number and the bracket of its radio buttons, dispatched as "custom-tuplet" with these options
+//! (autoBaseLen stays false: the denominator is the one chosen). The page's args: "actual normal number bracket", the
+//! number (0 number, 1 ratio, 2 none) and the bracket (0 auto, 1 bracket, 2 none) as the enums' values. False when the
+//! args are not that.
+bool customTuplet(Score* score, const std::string& args, leve::ActionOut& out)
+{
+    std::istringstream in(args);
+    int actual = 0;
+    int normal = 0;
+    int number = -1;
+    int bracket = -1;
+    in >> actual >> normal >> number >> bracket;
+    if (in.fail() || actual < 1 || actual > 9999 || normal < 1 || normal > 9999 || number < 0
+        || number > static_cast<int>(TupletNumberType::NO_TEXT) || bracket < 0
+        || bracket > static_cast<int>(TupletBracketType::SHOW_NO_BRACKET)) {
+        return false;
+    }
+
+    TupletOptions options;
+    options.ratio = Fraction(actual, normal);
+    options.numberType = static_cast<TupletNumberType>(number);
+    options.bracketType = static_cast<TupletBracketType>(bracket);
+    putTuplet(score, options, out);
+    return true;
 }
 
 //! Item L9g: MuseScore's clipboard as the page's worker keeps it ("<MIME type>\n<data>", ActionOut's clipboard), for
@@ -982,7 +1017,8 @@ bool leve::actionKnown(const std::string& code)
     return code == UNDO || code == REDO || code == NOTE_INPUT || code == BY_NOTE_NAME || code == CANCEL || code == DELETE_SELECTION
            || code == MOVE_LEFT || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type) || pitchOf(code) >= 0
            || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == COPY || code == CUT || code == PASTE
-           || code == PUT_NOTE || code == REMOVE_NOTE;
+           || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET
+           || code == TUPLET_DIALOG;
 }
 
 bool leve::actionMayEdit(const std::string& code)
@@ -991,7 +1027,7 @@ bool leve::actionMayEdit(const std::string& code)
     AccidentalType type;
     return code == DELETE_SELECTION || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type)
            || pitchOf(code) >= 0 || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == CUT
-           || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE;
+           || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET;
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -1021,7 +1057,7 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         //! noteInputActionAllowed: not on a tablature (isTablatureStaff)
         return score->inputState().staffGroup() != StaffGroup::TAB;
     }
-    if (tupletOf(code) > 0) {
+    if (tupletOf(code) > 0 || code == CUSTOM_TUPLET || code == TUPLET_DIALOG) {
         //! noteOrRestSelected
         return noteInputNoteOrRestSelected(score);
     }
@@ -1096,6 +1132,13 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         doubleNoteInputDuration(score, code == HALF_DURATION);
     } else if (tuplet > 0) {
         putTuplet(score, tuplet, out);
+    } else if (code == CUSTOM_TUPLET) {
+        done = customTuplet(score, args, out);
+    } else if (code == TUPLET_DIALOG) {
+        //! NotationActionController::openTupletOtherDialog: the page opens the dialog, which starts from the style's
+        //! number and bracket (TupletDialog::defaultToStyleSettings)
+        out.dialog = "othertupletdialog " + std::to_string(score->style().styleV(Sid::tupletNumberType).toInt()) + " "
+                     + std::to_string(score->style().styleV(Sid::tupletBracketType).toInt());
     } else if (code == COPY) {
         copySelection(score, out);
     } else if (code == CUT) {

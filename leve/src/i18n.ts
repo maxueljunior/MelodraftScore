@@ -230,6 +230,8 @@ const en = {
   // The engine's warnings (MessageBox::warning, item L4l), in English: translated by engineText.
   importCapella: 'Import Capella',
   importFailed: 'Import failed: %1',
+  // Item L9f2: Score::addTuplet's window for a ratio that gives no note value (7/6 on a half note)
+  tupletBadRatio: 'Cannot create tuplet with ratio %1 for duration %2',
   engineFailed: 'The engine did not start: %1',
   notAScore: '%1 is not a score file Notavia opens. It opens MuseScore files (.mscz, .mscx), MusicXML (.musicxml, .xml, .mxl), Guitar Pro, MEI and TablEdit.',
   formatNotYet: '%1 cannot be opened yet: Notavia does not open %2 files yet.',
@@ -655,6 +657,7 @@ const pt: Record<Key, string> = {
   ok: 'OK',
   importCapella: 'Importar Capella',
   importFailed: 'A importação falhou: %1',
+  tupletBadRatio: 'Não é possível criar quiáltera com relação %1 para a duração %2',
   engineFailed: 'O motor não iniciou: %1',
   notAScore: '%1 não é um arquivo de partitura que o Notavia abre. Ele abre arquivos do MuseScore (.mscz, .mscx), MusicXML (.musicxml, .xml, .mxl), Guitar Pro, MEI e TablEdit.',
   formatNotYet: 'Ainda não é possível abrir %1: o Notavia ainda não abre arquivos %2.',
@@ -957,7 +960,7 @@ export const menuTitle = (entry: MenuEntry): string => (locale ? (menuTitles.get
 export const actionTitle = (code: string): string => pick(ACTIONS[code], (l) => l.actions[code]);
 
 /** The engine's messages, in English as MuseScore's source has them, with their message key. */
-const ENGINE_TEXTS: Key[] = ['importCapella', 'importFailed', 'errUnknown', 'errBadFormat', 'errUnknownType', 'errOld300', 'errCorrupted', 'errCriticallyCorrupted'];
+const ENGINE_TEXTS: Key[] = ['importCapella', 'importFailed', 'tupletBadRatio', 'errUnknown', 'errBadFormat', 'errUnknownType', 'errOld300', 'errCorrupted', 'errCriticallyCorrupted'];
 
 /** engravingerrors.h's Err codes the desktop picks its window by (ProjectActionsController::shouldRetryLoadAfterError
  *  and warnProjectCannotBeOpened), item L4o3. */
@@ -991,12 +994,14 @@ export const supportForumUrl = (): string => (lang.startsWith('en') ? 'https://m
  *  Any other text stays in English. */
 export function engineText(text: string): string {
   for (const key of ENGINE_TEXTS) {
-    const [before, after] = en[key].split('%1');
-    if (after === undefined) {
-      if (text === before) return t(key);
-    } else if (text.length >= before.length + after.length && text.startsWith(before) && text.endsWith(after)) {
-      return t(key, text.slice(before.length, text.length - after.length));
+    // The English with its %1 and %2 (item L9f2: two) each standing for any text
+    const parts = en[key].split(/%[12]/);
+    if (parts.length === 1) {
+      if (text === parts[0]) return t(key);
+      continue;
     }
+    const found = new RegExp('^' + parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([\\s\\S]*?)') + '$').exec(text);
+    if (found) return t(key, ...found.slice(1));
   }
   return text;
 }

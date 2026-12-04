@@ -7092,6 +7092,89 @@ test.describe('light version', () => {
     await expect(undo).toHaveAttribute('title', /Digitar nota/);
   });
 
+  // Item L9f2: Tuplets > Other... (the toolbar's tuplet menu and Add > Tuplets): the "Create tuplet" dialog with the ratio
+  // 3/2 and the style's number and bracket, the ratio kept to 1 to 9999, OK doing the tuplet chosen, Cancel and Esc doing
+  // nothing, and the window for a ratio that gives no note value (that the .mscx of 6 scenarios is the prototype's,
+  // tools/leve/check-note-input*.mjs check)
+  test('Tuplets > Other...: the dialog with the ratio, number and bracket, Cancel and Esc, and a ratio with no note value', async ({ page }) => {
+    await start(page);
+    const status = page.locator('#status');
+    const button = (code: string) => page.locator(`#notes [data-note="${code}"]`);
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const dialog = page.locator('#tuplet-dlg');
+    const actual = dialog.getByRole('spinbutton').first();
+    const normal = dialog.getByRole('spinbutton').nth(1);
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    // Off with nothing selected, and says why
+    await button('tuplet').click();
+    const other = page.getByRole('menuitem', { name: /^Outro/ });
+    await expect(other).toHaveAttribute('aria-disabled', 'true');
+    await expect(other).toHaveAttribute('title', /nota ou pausa/);
+    await page.keyboard.press('Escape');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Nota; Altura: G5');
+    // The toolbar's menu: the dialog, as MuseScore's (3 / 2, Number, Auto), the ratio's first box focused
+    await button('tuplet').click();
+    await page.getByRole('menuitem', { name: /^Outro/ }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Criar quiáltera' })).toBeVisible();
+    await expect(actual).toHaveValue('3');
+    await expect(normal).toHaveValue('2');
+    await expect(actual).toBeFocused();
+    await expect(dialog.locator('[data-tuplet="number0"]')).toBeChecked();
+    await expect(dialog.locator('[data-tuplet="bracket0"]')).toBeChecked();
+    await expect(dialog.getByRole('radiogroup')).toHaveCount(2);
+    // A spin box keeps to 1 to 9999 (QSpinBox), Enter in it is OK
+    await actual.fill('0');
+    await actual.blur();
+    await expect(actual).toHaveValue('1');
+    await normal.fill('20000');
+    await normal.blur();
+    await expect(normal).toHaveValue('9999');
+    // Cancel does nothing, and the focus goes back to the score
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(undo).not.toHaveAttribute('title', /Adicionar quiáltera/);
+    await expect(page.locator('#score')).toBeFocused();
+    // Add > Tuplets > Other..., Esc does nothing
+    await page.getByRole('menuitem', { name: 'Adicionar' }).click();
+    await page.getByRole('menuitem', { name: /^Quiálteras/ }).hover();
+    await page.getByRole('menuitem', { name: /^Outro/ }).click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(undo).not.toHaveAttribute('title', /Adicionar quiáltera/);
+    // 5 / 4, Ratio and Bracket, with OK
+    await button('tuplet').click();
+    await page.getByRole('menuitem', { name: /^Outro/ }).click();
+    await actual.fill('5');
+    await normal.fill('4');
+    await dialog.locator('[data-tuplet="number1"]').check();
+    await dialog.locator('[data-tuplet="bracket1"]').check();
+    await page.screenshot({ path: 'test-results/tuplet-dialog.png' });
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(undo).toHaveAttribute('title', /Adicionar quiáltera/);
+    await page.keyboard.press('Control+z');
+    await expect(undo).not.toHaveAttribute('title', /Adicionar quiáltera/);
+    // A ratio with no note value (3 in the time of 5): Score::addTuplet's window, and nothing changed
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await button('tuplet').click();
+    await page.getByRole('menuitem', { name: /^Outro/ }).click();
+    await normal.fill('5');
+    await actual.press('Enter');
+    const warning = page.locator('#ask-dlg');
+    await expect(warning).toBeVisible();
+    await expect(warning.getByRole('heading')).toHaveText(/^Não é possível criar quiáltera com relação 3\/5 para a duração \d+\/\d+$/);
+    await warning.getByRole('button', { name: 'OK' }).click();
+    await expect(warning).toHaveCount(0);
+    await expect(undo).not.toHaveAttribute('title', /Adicionar quiáltera/);
+  });
+
   // Item L9g: Ctrl+C on a note of one tab and Ctrl+V on a rest of another (MuseScore's clipboard is the engine worker's),
   // the paste done again when the engine let the tab go and it comes back (its change kept with the clipboard), Ctrl+X
   // and Backspace, and Edit > Copy and Paste (that the 14 scenarios give the real app's .mscx, tools/leve/

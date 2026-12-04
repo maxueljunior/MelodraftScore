@@ -670,6 +670,7 @@ const MS_MESSAGES = {
   ok: ['global', 'OK'],
   importCapella: ['iex_capella', 'Import Capella'],
   importFailed: ['iex_capella', 'Import failed: %1'],
+  tupletBadRatio: ['engraving', 'Cannot create tuplet with ratio %1 for duration %2'],
   exportTitle: ['project/export', 'Export'],
   selectParts: ['project/export', 'Select parts to export'],
   mainScore: ['project/export', 'Main score'],
@@ -1187,7 +1188,53 @@ export const DIALOG_TEXTS: { dontShowAgain: InLanguages; ok: InLanguages } = ${J
 })};
 `;
 
+// Item L9f2: the texts of the "Create tuplet" dialog (TupletDialog, tupletdialog.ui: the desktop's "Other..." of the tuplets),
+// in every language, by their place in the dialog. The two "None" differ by their comment (no tuplet number style, no
+// tuplet bracket style), so they are read with it, as Qt does (context, source and comment).
+const outTuplet = 'leve/src/tupletData.ts';
+const tupletUi = readFileSync(join(ms, 'src/notationscene/widgets/tupletdialog.ui'), 'utf8');
+const tupletCodes = { pt: 'pt_BR', es: 'es', fr: 'fr', de: 'de', ja: 'ja', zh: 'zh_CN' };
+const tupletTranslations = Object.fromEntries(
+  Object.entries(tupletCodes).map(([l, code]) => {
+    const file = readFileSync(join(ms, `share/locale/musescore_${code}.ts`), 'utf8');
+    const context = file.match(/<context>\s*<name>TupletDialog<\/name>([\s\S]*?)<\/context>/)?.[1] ?? '';
+    const found = new Map();
+    for (const msg of context.matchAll(/<message>([\s\S]*?)<\/message>/g)) {
+      const source = msg[1].match(/<source>([\s\S]*?)<\/source>/);
+      const comment = msg[1].match(/<comment>([\s\S]*?)<\/comment>/);
+      const tr = msg[1].match(/<translation([^>]*?)(?:\/>|>([\s\S]*?)<\/translation>)/);
+      if (source && tr && !/unfinished|obsolete|vanished/.test(tr[1]) && tr[2]?.trim()) found.set(`${entity(source[1])}\u0000${comment ? entity(comment[1]) : ''}`, entity(tr[2]));
+    }
+    return [l, found];
+  }),
+);
+const tupletText = (en, comment = '') => {
+  const string = comment ? `<string comment="${comment}">${en}</string>` : `<string>${en}</string>`;
+  if (!tupletUi.includes(string)) throw new Error(`no ${string} in tupletdialog.ui`);
+  return { en, ...Object.fromEntries(Object.keys(tupletCodes).map((l) => [l, tupletTranslations[l].get(`${en}\u0000${comment}`) ?? en])) };
+};
+const tupletDialog = {
+  title: tupletText('Create tuplet'),
+  type: tupletText('Type'),
+  ratio: tupletText('Ratio:'),
+  format: tupletText('Format'),
+  number: tupletText('Number'),
+  numberRatio: tupletText('Ratio'),
+  numberNone: tupletText('None', 'no tuplet number style'),
+  bracket: tupletText('Bracket'),
+  bracketAuto: tupletText('Auto'),
+  bracketNone: tupletText('None', 'no tuplet bracket style'),
+};
+const tupletDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L9f2: the texts of the "Create tuplet" dialog (TupletDialog, src/notationscene/widgets/tupletdialog.ui), in every
+// language of the app (MuseScore's own translation; a text it has not translated is in English, as in the app).
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export const TUPLET_DIALOG: Record<'title' | 'type' | 'ratio' | 'format' | 'number' | 'numberRatio' | 'numberNone' | 'bracket' | 'bracketAuto' | 'bracketNone', InLanguages> = ${JSON.stringify(tupletDialog)};
+`;
+
 const outputs = {
+  [outTuplet]: tupletDataText,
   [out]: text,
   [outActions]: actionsText,
   [outPrefs]: prefsText,

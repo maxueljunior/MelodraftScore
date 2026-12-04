@@ -2407,6 +2407,8 @@ async function handle(data: EngineRequest): Promise<void> {
           errors: string[];
           announce: string;
           error: string;
+          dialog: string;
+          warnings: { title: string; text: string }[];
           pages: number[] | 'all';
           saved?: string;
           clipboard?: string;
@@ -2435,6 +2437,8 @@ async function handle(data: EngineRequest): Promise<void> {
             edit,
             errors: parsed.errors,
             error: parsed.error,
+            dialog: parsed.dialog,
+            warnings: parsed.warnings,
           },
         });
         break;

@@ -9,6 +9,7 @@ import { EngineClient, engineCancelled, engineDownloadFailed, engineReadError, e
 import { addFont } from './fonts';
 import { ACTIONS, NOTE_INPUT_BAR, UNDO_TITLES } from './actionData';
 import { errorsState, showActionError, showErrors } from './editErrors';
+import { openTupletDialog, parseTupletDialog } from './tupletDialog';
 import { loadStatusTexts } from './statusTexts';
 import { action, actionTitle, cannotReadText, criticallyCorrupted, engineText, lang, langTag, localizeMenus, menuTitle, pick, plain, supportForumUrl, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
@@ -3181,7 +3182,7 @@ function showNoteBar(): void {
  *  first in shortcuts.xml), which is what they do on the note input toolbar: there they leave the score alone. */
 const PITCH_COMMANDS = ['pitch-up', 'pitch-down', 'pitch-up-octave', 'pitch-down-octave'];
 /** Item L9f: the tuplets' actions, on in note input or with a note or rest selected (noteOrRestSelected). */
-const TUPLET_COMMANDS = ['duplet', 'triplet', 'quadruplet', 'quintuplet', 'sextuplet', 'septuplet', 'octuplet', 'nonuplet'];
+const TUPLET_COMMANDS = ['duplet', 'triplet', 'quadruplet', 'quintuplet', 'sextuplet', 'septuplet', 'octuplet', 'nonuplet', 'tuplet-dialog'];
 /** The note input's actions the app has (leve_action, item L9a), by their codes. */
 const NOTE_COMMANDS = new Set([
   'note-input',
@@ -3236,6 +3237,14 @@ function noteAction(code: string, args?: string): Promise<void> {
     else if (result.announce === 'Normal mode') tell(t('normalMode'));
     showErrors(result.errors);
     showActionError(result.error);
+    // Item L9f2: the windows an edit shows (Score::addTuplet: a ratio that gives no note value), as the ones at opening
+    if (result.warnings.length) {
+      const { ask } = await import('./dialog');
+      for (const { title, text } of result.warnings) await ask(engineText(title), engineText(text), [{ label: t('ok'), value: 'ok', primary: true }]);
+    }
+    // Item L9f2: Quiálteras > Outro...: the dialog, which does "custom-tuplet" with its choice
+    const tuplet = parseTupletDialog(result.dialog);
+    if (tuplet) await openTupletDialog(tuplet, (chosen) => void noteAction('custom-tuplet', chosen));
   });
   selectionQueue = run.catch(() => {});
   return run.catch((error: unknown) => console.error('action:', error));
