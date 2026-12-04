@@ -369,7 +369,9 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // Item L9e: Score::cmdToggleTie, a tie taken off the selection
   'Remove tie',
   // Item L9g: NotationInteraction::pasteSelection (a cut is a copy and "Delete")
-  'Paste'];
+  'Paste',
+  // Item L9h: NotationNoteInput::removeNote, the right button in note input (putNote is "Enter note")
+  'Delete note'];
 const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
 const notationSrc = [
   ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp', 'notationnoteinput.cpp', 'notationinteraction.cpp'].map((file) =>

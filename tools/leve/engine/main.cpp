@@ -53,6 +53,7 @@
 #include "engraving/dom/harmony.h"
 #include "engraving/dom/pitchspelling.h"
 #include "engraving/dom/note.h"
+#include "engraving/dom/shadownote.h"
 #include "engraving/dom/symbol.h"
 #include "engraving/dom/trill.h"
 #include "engraving/dom/tuplet.h"
@@ -4177,6 +4178,168 @@ char* leve_action_state()
 {
     Score* score = drawnScore();
     return copyText(score && leve::noteInputMode(score) ? actionState(score, nullptr) : std::string());
+}
+
+//! Item L9h: the shadow note of the note input with the mouse at (x, y) on page `page` of the notation shown, in the
+//! units of leve_page_json (NotationViewInputController::hoverMoveEvent: NotationInteraction::showShadowNoteForPosition),
+//! drawn as NotationInteraction::paint draws it over the score (TDraw's ShadowNote), in the form of leve_page_json on
+//! that page, with "shadow": [x, y, w, h], the rectangle it is drawn in (NotationInteraction::shadowNoteRect), "at":
+//! [x, y], where its notehead is drawn, and "sym", the notehead's symbol (SymId), all in that page's units. Null out
+//! of note input, or where there is no place for a note. In the part "edit" (leve_action). Freed with leve_free.
+char* leve_action_shadow(int page, double x, double y)
+{
+    Score* score = drawnScore();
+    if (!score || page < 0 || page >= static_cast<int>(score->npages())) {
+        return nullptr;
+    }
+    ShadowNote* shadow = score->shadowNote();
+    if (!leve::noteInputMode(score)) {
+        shadow->setVisible(false);
+        return nullptr;
+    }
+    const Page* p = score->pages().at(page);
+    const double toEngine = mu::engraving::DPI / DrawData::CANVAS_DPI;
+    if (!leve::shadowNoteShow(score, p->pos() + PointF(x * toEngine, y * toEngine)) || !shadow->isValid()) {
+        return nullptr;
+    }
+
+    std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
+    {
+        //! As leve_selection_page_json: the page's painter (Paint::paintScore for leve_page_json), and the canvas's
+        //! point the shadow note is at taken to the page's
+        Painter painter(provider, "leve");
+        painter.setAntialiasing(true);
+        const SizeF size = p->ldata()->bbox().size() / mu::engraving::DPI;
+        painter.setViewport(RectF(0.0, 0.0, std::lrint(size.width() * DrawData::CANVAS_DPI), std::lrint(size.height() * DrawData::CANVAS_DPI)));
+        painter.setWindow(RectF(0.0, 0.0, std::lrint(size.width() * mu::engraving::DPI), std::lrint(size.height() * mu::engraving::DPI)));
+        painter.beginObject("page_" + std::to_string(page));
+        painter.translate(-p->pos());
+        rendering::PaintOptions opt;
+        opt.isPrinting = false;
+        score->renderer()->drawItem(shadow, &painter, opt);
+        painter.endObject();
+    }
+
+    //! NotationInteraction::shadowNoteRect
+    RectF rect = shadow->canvasBoundingRect();
+    double penWidth = shadow->style().styleMM(Sid::stemWidth);
+    if (shadow->ledgerLinesVisible()) {
+        penWidth = std::max(penWidth, double(shadow->style().styleMM(Sid::ledgerLineWidth)));
+    }
+    penWidth *= shadow->mag();
+    rect.adjust(-penWidth, -penWidth, penWidth, penWidth);
+    rect.translate(-p->pos());
+    const PointF at = shadow->pos() - p->pos();
+
+    textsDrawn(*provider->drawData(), provider->drawData()->item);
+    ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
+    const double scale = DrawData::CANVAS_DPI / mu::engraving::DPI;
+    const std::string head = "{\"shadow\": [" + std::to_string(rect.x() * scale) + ", " + std::to_string(rect.y() * scale) + ", "
+                             + std::to_string(rect.width() * scale) + ", " + std::to_string(rect.height() * scale) + "], \"at\": ["
+                             + std::to_string(at.x() * scale) + ", " + std::to_string(at.y() * scale) + "], \"sym\": "
+                             + std::to_string(static_cast<int>(shadow->noteheadSymbol())) + ", ";
+    const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
+    return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
+}
+
+//! Item L9h, for the tools: the notes of the notation shown, as JSON: [{"page", "x", "y": the middle of its notehead,
+//! "at": [x, y] where the notehead is drawn, "sym": its symbol (SymId), "pad": the action of its duration ("pad-note-4",
+//! "note-breve"…), "dots", "voice", "staff", "why": "" for a note alone in its chord with nothing a click that
+//! replaces its chord would not put back (no accidental, tie, tuplet, grace note, articulation, other notehead, stem
+//! direction, line from or to it, lyrics or other element on it, or beam mode), else what it has}], in the units of leve_page_json. In the part "edit".
+char* leve_action_heads()
+{
+    Score* score = drawnScore();
+    if (!score) {
+        return nullptr;
+    }
+    const double scale = DrawData::CANVAS_DPI / mu::engraving::DPI;
+    static const std::pair<DurationType, const char*> pads[] = {
+        { DurationType::V_LONG, "note-longa" }, { DurationType::V_BREVE, "note-breve" }, { DurationType::V_WHOLE, "pad-note-1" },
+        { DurationType::V_HALF, "pad-note-2" }, { DurationType::V_QUARTER, "pad-note-4" }, { DurationType::V_EIGHTH, "pad-note-8" },
+        { DurationType::V_16TH, "pad-note-16" }, { DurationType::V_32ND, "pad-note-32" }, { DurationType::V_64TH, "pad-note-64" },
+        { DurationType::V_128TH, "pad-note-128" }, { DurationType::V_256TH, "pad-note-256" }, { DurationType::V_512TH, "pad-note-512" },
+        { DurationType::V_1024TH, "pad-note-1024" },
+    };
+    std::string reply;
+    for (const Page* page : score->pages()) {
+        for (const System* system : page->systems()) {
+            for (const MeasureBase* mb : system->measures()) {
+                if (!mb->isMeasure()) {
+                    continue;
+                }
+                for (const Segment* s = toMeasure(mb)->first(SegmentType::ChordRest); s; s = s->next(SegmentType::ChordRest)) {
+                    for (EngravingItem* e : s->elist()) {
+                        if (!e || !e->isChord()) {
+                            continue;
+                        }
+                        const Chord* chord = toChord(e);
+                        const char* pad = "";
+                        for (const auto& [type, code] : pads) {
+                            if (chord->durationType().type() == type) {
+                                pad = code;
+                            }
+                        }
+                        for (const Note* note : chord->notes()) {
+                            std::string why;
+                            const auto add = [&why](const char* what) { why += why.empty() ? what : std::string(" ") + what; };
+                            if (chord->notes().size() > 1) {
+                                add("chord");
+                            }
+                            if (note->accidental()) {
+                                add("accidental");
+                            }
+                            if (note->tieFor() || note->tieBack()) {
+                                add("tie");
+                            }
+                            if (chord->tuplet()) {
+                                add("tuplet");
+                            }
+                            if (chord->isGrace() || !chord->graceNotes().empty()) {
+                                add("grace");
+                            }
+                            if (!chord->articulations().empty()) {
+                                add("articulation");
+                            }
+                            if (note->headGroup() != NoteHeadGroup::HEAD_NORMAL || note->headType() != NoteHeadType::HEAD_AUTO) {
+                                add("notehead");
+                            }
+                            if (chord->stemDirection() != DirectionV::AUTO) {
+                                add("stem");
+                            }
+                            if (!*pad) {
+                                add("duration");
+                            }
+                            // What hangs on the chord or the note: a slur, glissando or other line from or to it,
+                            // lyrics, fingering, a chord line…, a beam mode of its own
+                            bool spanner = !note->spannerFor().empty() || !note->spannerBack().empty();
+                            for (const auto& [tick, sp] : score->spanner()) {
+                                spanner = spanner || sp->startElement() == chord || sp->endElement() == chord;
+                            }
+                            if (spanner) {
+                                add("spanner");
+                            }
+                            if (!chord->lyrics().empty() || !chord->el().empty() || !note->el().empty()) {
+                                add("element");
+                            }
+                            if (chord->beamMode() != BeamMode::AUTO) {
+                                add("beam");
+                            }
+                            const RectF box = note->pageBoundingRect();
+                            const PointF at = note->pagePos();
+                            reply += std::string(reply.empty() ? "" : ", ") + "{\"page\": " + std::to_string(page->pageNumber()) + ", \"x\": "
+                                     + std::to_string(box.center().x() * scale) + ", \"y\": " + std::to_string(box.center().y() * scale)
+                                     + ", \"at\": [" + std::to_string(at.x() * scale) + ", " + std::to_string(at.y() * scale) + "], \"sym\": "
+                                     + std::to_string(static_cast<int>(note->noteHead())) + ", \"pad\": \"" + pad + "\", \"dots\": "
+                                     + std::to_string(chord->dots()) + ", \"voice\": " + std::to_string(chord->voice()) + ", \"staff\": "
+                                     + std::to_string(chord->staffIdx()) + ", \"why\": \"" + why + "\"}";
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return copyText("[" + reply + "]");
 }
 
 //! A group of system markings of one kind on a staff (item L5l5, layoutpanelutils.h's SystemObjectsGroup).

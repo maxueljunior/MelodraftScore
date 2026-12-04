@@ -17,8 +17,9 @@
  * ("double-duration", W, and "half-duration", Q). Item L9f: the tuplets ("duplet" to "nonuplet", Ctrl+2 to Ctrl+9: in
  * note input at the input position, otherwise on each chord or rest selected). Item L9g: copy, cut and paste
  * ("action://notation/copy", "cut" and "paste"), with MuseScore's clipboard kept by the page's worker (ActionOut's
- * clipboard, and the paste's `args`). Undo and Redo are the engine's (main.cpp, leve_action), which keeps the score's
- * parts.
+ * clipboard, and the paste's `args`). Item L9h: the click of the note input ("put-note", with Shift replacing the
+ * chord and with Ctrl inserting, and "remove-note", the right button) and the shadow note that follows the mouse.
+ * Undo and Redo are the engine's (main.cpp, leve_action), which keeps the score's parts.
  */
 #pragma once
 
@@ -61,7 +62,14 @@ bool actionMayEdit(const std::string& code);
 bool actionEnabled(mu::engraving::Score* score, const std::string& code);
 
 //! The action `code` on the notation `score` (with `args`: for "action://notation/paste" the clipboard, as ActionOut's
-//! clipboard gave it, "" for an empty one; none for the others), when it is one of here but Undo and Redo, and
-//! enabled. False otherwise.
+//! clipboard gave it, "" for an empty one; item L9h: for "put-note" and "remove-note" the click, "page x y" in the
+//! units of leve_page_json, then for "put-note" "replace insert", 1 or 0; none for the others), when it is one of here
+//! but Undo and Redo, and enabled. False otherwise.
 bool action(mu::engraving::Score* score, const std::string& code, const std::string& args, ActionOut& out);
+
+//! Item L9h: NotationInteraction::showShadowNoteForPosition: the score's shadow note (Score::shadowNote) for the note
+//! input at `pos`, a point of the canvas, as the mouse moves over the score (NotationViewInputController::
+//! hoverMoveEvent): where the note would go, its line, the input's duration, accidental and articulations, in the
+//! voice's highlight color, laid out. False, and hidden, where there is no place for a note.
+bool shadowNoteShow(mu::engraving::Score* score, const muse::PointF& pos);
 }

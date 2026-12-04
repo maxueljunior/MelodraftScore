@@ -2560,6 +2560,8 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   const selection = result.selection;
   selectionShown = selection;
   view.setSelection(selection);
+  // Item L9h: out of note input there is no shadow note (NotationInteraction: hideShadowNote on the state's change)
+  if (!inNoteInput()) hideShadow();
   showNoteBar();
   if (result.play) showPlay(result.play);
   // The mixer shows the tracks muted outside a range (PlaybackController::updateSoloMuteStates)
@@ -2742,6 +2744,11 @@ function sendLasso(step: LassoStep, start = false): void {
 desk.addEventListener('pointerdown', (event) => {
   lastPointerTouch = event.pointerType === 'touch';
   if (pressed) clearTimeout(pressed.timer);
+  // Item L9h: in note input the mouse writes instead (NotationViewInputController::mousePressEvent)
+  if (event.isPrimary && noteClick(event)) {
+    pressed = null;
+    return;
+  }
   if (!event.isPrimary || event.button !== 0 || !current || app.dataset.area !== 'score') {
     pressed = null;
     return;
@@ -2814,8 +2821,14 @@ desk.addEventListener('pointercancel', () => {
   if (pressed?.lasso === 'on') view.setLasso(null);
   pressed = null;
 });
-// The browser's menu of a finger held: the hold makes a range instead
+// The browser's menu of a finger held: the hold makes a range instead. Item L9h: nor after the right button took a
+// note out in note input (m_ignoreNextMouseContextMenuEvent)
 desk.addEventListener('contextmenu', (event) => {
+  if (noteRightClicked) {
+    noteRightClicked = false;
+    event.preventDefault();
+    return;
+  }
   if (lastPointerTouch && (event.target as HTMLElement).closest?.('.pages')) event.preventDefault();
 });
 desk.addEventListener('pointerup', (event) => {
@@ -2854,6 +2867,99 @@ desk.addEventListener('pointerup', (event) => {
   lastClick = { time: now, x: event.clientX, y: event.clientY, at, touch: press.touch };
   void selectRequest('select', { ...at, width: hitWidth(press.touch), modifiers, playing: lastPlay.status === 'running' });
 });
+
+// --- Writing with the mouse (item L9h): in note input a click puts a note where it is, as the desktop's
+// NotationViewInputController::handleClickInNoteInputMode ("put-note": Shift replaces the chord, Ctrl inserts), the
+// right button takes it out ("remove-note"), and the shadow note follows the mouse (hoverMoveEvent:
+// showShadowNoteForPosition). The finger is item L9i's.
+
+/** Whether the notation shown is in note input (the toolbar marks "note-input", NotationUiActions::actionChecked). */
+function inNoteInput(): boolean {
+  return !!selectionShown?.bar?.checked.includes('note-input');
+}
+
+/** The right button took a note out: the browser's menu that follows is not shown. */
+let noteRightClicked = false;
+
+/** A press of the mouse (or a pen) on the pages in note input: its note put or taken out, on the press, as the
+ *  desktop's mousePressEvent. True when it was one (the selection's click does not follow); between the pages the
+ *  desktop's putNote finds no place, and nothing happens. */
+function noteClick(event: PointerEvent): boolean {
+  if (event.pointerType === 'touch' || !current || app.dataset.area !== 'score' || !inNoteInput()) return false;
+  // (the middle button moves the canvas, on the desktop too)
+  if (event.button !== 0 && event.button !== 2) return false;
+  // (not the scroll bars)
+  if (!(event.target as HTMLElement).closest?.('.pages')) return false;
+  if (event.button === 2) noteRightClicked = true;
+  const at = view.pointAt(event.clientX, event.clientY);
+  if (!at) return true;
+  const where = `${at.page} ${at.x} ${at.y}`;
+  if (event.button === 2) void noteAction('remove-note', where);
+  else void noteAction('put-note', `${where} ${event.shiftKey ? 1 : 0} ${event.ctrlKey || event.metaKey ? 1 : 0}`);
+  return true;
+}
+
+/** The actions after which the desktop hides the shadow note (NotationNoteInput::padNote and addNote). */
+const SHADOW_HIDERS = /^(pad-|note-breve$|note-longa$|note-[a-g]$|chord-[a-g]$)/;
+/** Where the mouse asks for the shadow note next, while one request is on its way (one at a time, one a frame at most,
+ *  the last place wins). */
+let shadowWanted: { page: number; x: number; y: number } | null = null;
+let shadowBusy = false;
+/** Counts the hides: a shadow note asked before one is not shown. */
+let shadowGeneration = 0;
+
+function hideShadow(): void {
+  shadowGeneration += 1;
+  shadowWanted = null;
+  if (view.shadowShown) view.setShadow(null);
+}
+
+function hoverShadow(event: PointerEvent): void {
+  if (event.pointerType === 'touch' || !current || app.dataset.area !== 'score' || !inNoteInput() || touches.size) {
+    hideShadow();
+    return;
+  }
+  const at = (event.target as HTMLElement).closest?.('.pages') ? view.pointAt(event.clientX, event.clientY) : null;
+  if (!at) {
+    hideShadow();
+    return;
+  }
+  shadowWanted = at;
+  if (shadowBusy) return;
+  shadowBusy = true;
+  requestAnimationFrame(sendShadow);
+}
+
+function sendShadow(): void {
+  const at = shadowWanted;
+  const score = current;
+  const generation = shadowGeneration;
+  shadowWanted = null;
+  if (!at || !score) {
+    shadowBusy = false;
+    return;
+  }
+  const run = selectionQueue.then(async () => {
+    if (score !== current || generation !== shadowGeneration) return;
+    await currentInEngine();
+    if (score !== current) return;
+    const shadow = await engine.request('shadowNote', at);
+    if (shadow) await fontsReady(shadow.fonts);
+    if (score === current && generation === shadowGeneration && inNoteInput()) view.setShadow(shadow);
+  });
+  selectionQueue = run.catch(() => {});
+  void run
+    .catch((error: unknown) => console.error('shadow note:', error))
+    .finally(() => {
+      shadowBusy = false;
+      if (!shadowWanted) return;
+      shadowBusy = true;
+      requestAnimationFrame(sendShadow);
+    });
+}
+
+desk.addEventListener('pointermove', hoverShadow);
+desk.addEventListener('pointerleave', hideShadow);
 
 let pageFrame = 0;
 function showPage(): void {
@@ -3055,7 +3161,7 @@ let actionsUsed = false;
 
 /** An action of the note input, by its MuseScore code (leve_action), in turn with the selection's requests: the pages
  *  it changed drawn again (item L9b), then its selection, the toolbar, what the screen reader hears and its errors. */
-function noteAction(code: string): Promise<void> {
+function noteAction(code: string, args?: string): Promise<void> {
   const score = current;
   actionsUsed = true;
   const run = selectionQueue.then(async () => {
@@ -3063,9 +3169,12 @@ function noteAction(code: string): Promise<void> {
     await giveStatusTexts();
     await currentInEngine();
     if (score !== current) return;
-    const result = await engine.request('action', { code, view: view.noteInputView(), errors: errorsState() });
+    const result = await engine.request('action', { code, args, view: view.noteInputView(), errors: errorsState() });
     if (score !== current) return;
     if (result.edit) notationEdited(score, result.edit.op, result.edit.shown);
+    // Item L9h: a duration chosen and a note added by its name hide the shadow note until the mouse moves again
+    // (NotationNoteInput::padNote and addNote: hideShadowNote)
+    if (SHADOW_HIDERS.test(code)) hideShadow();
     applySelection(result.selection);
     // What the desktop says to the screen reader (NotationNoteInput: the method's name, "Normal mode")
     if (result.announce === 'Input by note name mode') tell(t('inputByNoteNameMode'));

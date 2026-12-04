@@ -2439,6 +2439,20 @@ async function handle(data: EngineRequest): Promise<void> {
         });
         break;
       }
+      case 'shadowNote': {
+        // Item L9h: the note input's shadow note under the mouse (leve_action_shadow, in the part "edit")
+        if (!engine || !opened) throw new Error('no score is open');
+        await loadPart('edit');
+        const json = text(engine.ccall('leve_action_shadow', 'number', ['number', 'number', 'number'], [data.page, data.x, data.y]));
+        if (json === null) {
+          reply({ id: data.id, ok: true, result: null });
+          break;
+        }
+        const { result, transfer } = await drawnFrom(json);
+        const rect = (result.page as DrawPage & { shadow: [number, number, number, number] }).shadow;
+        reply({ id: data.id, ok: true, result: { ...result, index: data.page, rect } }, transfer);
+        break;
+      }
       case 'braillePreferences':
         // Kept for when the panel starts; the panel started hears of it now
         if (engine && brailleStarted) await brailleReady(data.prefs);

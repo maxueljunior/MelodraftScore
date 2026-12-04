@@ -7106,6 +7106,58 @@ test.describe('light version', () => {
     await page.keyboard.press('Escape');
   });
 
+  // Item L9h: in note input the shadow note follows the mouse, a click puts a note on the line clicked ("put-note"), the
+  // right button takes it out ("remove-note"), and out of note input there is no shadow note (that Shift+click on each
+  // notehead with its duration saves the same .mscx, at two zooms, tools/leve/check-note-click.mjs checks)
+  test('writing with the mouse: the shadow note under it, a click puts a note, the right button takes it out', async ({ page }) => {
+    await start(page);
+    const status = page.locator('#status');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const shadow = page.locator('.shadow-note');
+    await openShort(page, 'tests/fixtures/note-input/base.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Pausa');
+    const cursor = page.locator('.input-cursor');
+    await page.keyboard.press('n');
+    await expect(cursor).toBeVisible();
+    // The middle of the note input cursor: the first beat, on the staff's middle line (B4 in the treble clef)
+    const box = (await cursor.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x - 4, y);
+    await page.mouse.move(x, y);
+    await expect(shadow).toBeVisible();
+    const drawn = await shadow.evaluate((c: HTMLCanvasElement) => {
+      const data = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+      return data.some((v, i) => i % 4 === 3 && v > 0);
+    });
+    expect(drawn).toBe(true);
+    // A duration chosen hides it until the mouse moves (NotationNoteInput::padNote)
+    await page.keyboard.press('6');
+    await expect(shadow).toBeHidden();
+    await page.mouse.move(x, y + 1);
+    await expect(shadow).toBeVisible();
+    await page.keyboard.press('5');
+    await page.mouse.click(x, y);
+    await expect(undo).toHaveAttribute('title', /Digitar nota/);
+    await expect(status).toContainText('B4');
+    // The right button takes it out ("Delete note": a rest there again)
+    await page.mouse.click(x, y, { button: 'right' });
+    await expect(undo).toHaveAttribute('title', /Excluir nota/);
+    await page.keyboard.press('Control+z');
+    await expect(undo).toHaveAttribute('title', /Digitar nota/);
+    // Escape ends the note input, and the shadow note goes
+    await page.mouse.move(x, y);
+    await expect(shadow).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(cursor).toBeHidden();
+    await expect(shadow).toBeHidden();
+    await page.mouse.move(x, y - 1);
+    await expect(shadow).toBeHidden();
+  });
+
   // Item L9c: a tab the engine let go (item L7g) comes back in the note input the actions left (leve_action_state,
   // then leve_action_replay with no action), and the next letter goes on from there
   test('a tab the engine let go comes back in the note input of the toolbar\'s keys, the next note after the last', async ({ page }) => {

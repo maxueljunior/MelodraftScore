@@ -173,6 +173,13 @@ export interface DrawnPage {
   fonts: PageFont[];
 }
 
+/** Item L9h: the note input's shadow note (NotationInteraction::paint's ShadowNote), drawn in the units of the draw
+ *  commands of the page it is on: `rect`, [x, y, width, height], what it covers (NotationInteraction::shadowNoteRect). */
+export interface ShadowNote extends DrawnPage {
+  index: number;
+  rect: [number, number, number, number];
+}
+
 export interface EngineStats {
   /** The engine's memory (its WebAssembly heap). */
   wasmHeapBytes: number;
@@ -688,6 +695,9 @@ export type EngineRequest =
   /** Item L9c: an action of MuseScore by its code (leve_action): the note input's (N, the durations, the letters, Esc,
    *  Delete). `view` and `errors` as 'brailleKeys' takes them. The first downloads the engine's part "edit". */
   | { id: number; type: 'action'; code: string; args?: string; view: string; errors: string }
+  /** Item L9h: the shadow note of the note input with the mouse at x, y of page `page`, in the units of the page's draw
+   *  commands (leve_action_shadow). The first downloads the engine's part "edit". */
+  | { id: number; type: 'shadowNote'; page: number; x: number; y: number }
   /** The mixer panel's channels (leve_mixer). Needs no audio. */
   | { id: number; type: 'mixer' }
   /** A change made in the mixer panel (leve_mixer_set): the channel's id, the field and its value. */
@@ -770,6 +780,8 @@ export type EngineResult = {
     errors: string[];
     error: string;
   };
+  /** Item L9h: null where there is no place for a note (or out of note input). */
+  shadowNote: ShadowNote | null;
   /** `selection`: when the cursor was on an element, which is selected, as 'select' answers; else null. */
   brailleCursor: { braille: BrailleText; selection: { selection: SelectionState; play: PlayState | null } | null };
   /** null for keys that do nothing (in navigation mode, only the moves do something). */

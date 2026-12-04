@@ -781,6 +781,12 @@ input {
   border-left-color: #c31989;
   background: rgb(195 25 137 / 19.6%);
 }
+/* The note input's shadow note under the mouse (item L9h: NotationInteraction::paint's ShadowNote), drawn by the
+   engine in the voice's highlight color. */
+.shadow-note {
+  position: absolute;
+  pointer-events: none;
+}
 /* The lasso of Shift and a drag (item L5j2, TDraw::draw(Lasso)): 2 screen pixels in the selection color, the lasso
    color's fill (#00323200, transparent). */
 .sel-lasso {

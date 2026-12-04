@@ -5,30 +5,42 @@
  */
 #include "leveedit.h"
 
+#include <algorithm>
 #include <cstring>
+#include <set>
+#include <sstream>
 #include <utility>
 #include <vector>
 
+#include "draw/types/drawdata.h"
 #include "engraving/dom/accidental.h"
 #include "engraving/dom/barline.h"
 #include "engraving/dom/chord.h"
+#include "engraving/dom/drumset.h"
 #include "engraving/dom/factory.h"
 #include "engraving/dom/input.h"
+#include "engraving/dom/instrument.h"
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/mscore.h"
 #include "engraving/dom/navigate.h"
 #include "engraving/dom/note.h"
+#include "engraving/dom/page.h"
+#include "engraving/dom/part.h"
+#include "engraving/dom/rest.h"
 #include "engraving/dom/score.h"
 #include "engraving/dom/segment.h"
 #include "engraving/dom/select.h"
+#include "engraving/dom/shadownote.h"
 #include "engraving/dom/slur.h"
+#include "engraving/dom/staff.h"
 #include "engraving/dom/spanner.h"
 #include "engraving/dom/tie.h"
 #include "engraving/dom/tuplet.h"
 #include "engraving/dom/utils.h"
 #include "engraving/editing/undo.h"
 #include "engraving/infrastructure/imimedata.h"
+#include "engraving/rendering/iscorerenderer.h"
 #include "engraving/style/style.h"
 
 #include "levenoteinput.h"
@@ -51,6 +63,8 @@ const char HALF_DURATION[] = "half-duration";
 const char COPY[] = "action://notation/copy";
 const char CUT[] = "action://notation/cut";
 const char PASTE[] = "action://notation/paste";
+const char PUT_NOTE[] = "put-note";
+const char REMOVE_NOTE[] = "remove-note";
 
 //! Item L9e: the tie, the slur and the duration doubled and halved
 bool tieSlurOrDurationOf(const std::string& code)
@@ -733,6 +747,232 @@ void pasteSelection(Score* score, const std::string& clipboard, leve::ActionOut&
 
     seekAndPlaySelectedElement(score, out);
 }
+
+//! Item L9h: where a click of the note input is, from the `args` of "put-note" and "remove-note": "page x y" in the
+//! units of leve_page_json on the page `page` of the notation (as leve_select takes a click), and for "put-note" then
+//! "replace insert" (Shift and Ctrl held: 1 or 0), as the point of the canvas NotationViewInputController gives
+//! (m_view->toLogical). False when the page is not there.
+bool clickOf(const Score* score, const std::string& args, PointF& pos, bool* replace = nullptr, bool* insert = nullptr)
+{
+    std::istringstream in(args);
+    int page = -1;
+    double x = 0.0;
+    double y = 0.0;
+    int shift = 0;
+    int ctrl = 0;
+    in >> page >> x >> y >> shift >> ctrl;
+    if (page < 0 || page >= static_cast<int>(score->npages())) {
+        return false;
+    }
+    const double scale = DPI / muse::draw::DrawData::CANVAS_DPI;
+    pos = score->pages().at(page)->pos() + PointF(x * scale, y * scale);
+    if (replace) {
+        *replace = shift != 0;
+    }
+    if (insert) {
+        *insert = ctrl != 0;
+    }
+    return true;
+}
+
+//! Item L9h: NotationActionController::putNote and NotationNoteInput::putNote ("Enter note": Score::putNote, the
+//! click's note on the line clicked, added to the chord there or taken out of it, the chord replaced with Shift,
+//! inserted with Ctrl), then seekAndPlaySelectedElement when it put one. (By note name there is no input note to set
+//! up, shouldSetupInputNote.)
+void putNote(Score* score, const PointF& pos, bool replace, bool insert, leve::ActionOut& out)
+{
+    score->startCmd(TranslatableString("undoableAction", "Enter note"));
+    const muse::Ret ret = score->putNote(pos, replace, insert);
+    score->endCmd();
+    leve::noteInputSelectionNotify(score);
+
+    leve::checkAndShowError();
+
+    if (ret) {
+        seekAndPlaySelectedElement(score, out);
+    }
+}
+
+//! Item L9h: NotationActionController::removeNote and NotationNoteInput::removeNote ("Delete note": Score::putNote with
+//! the rest mode the other way, so the chord clicked becomes a rest of the input's duration), then seekSelectedElement
+void removeNote(Score* score, const PointF& pos, leve::ActionOut& out)
+{
+    InputState& inputState = score->inputState();
+    const bool restMode = inputState.rest();
+
+    score->startCmd(TranslatableString("undoableAction", "Delete note"));
+    inputState.setRest(!restMode);
+    score->putNote(pos, false, false);
+    inputState.setRest(restMode);
+    score->endCmd();
+    leve::noteInputSelectionNotify(score);
+
+    leve::checkAndShowError();
+
+    seekAndPlaySelectedElement(score, out, false);
+}
+
+//! Item L9h: QColor::lighter(135), which EngravingConfiguration::highlightSelectionColor takes of the voice's color: in
+//! HSV with 16 bits a channel (QColor::toHsv), the value 135% (past the top, the saturation less by as much), and back
+//! to RGB (QColor::toRgb), in float as Qt 6 does
+Color lighter135(const Color& color)
+{
+    const auto round = [](float v) { return v >= 0.0f ? int(v + 0.5f) : int(v - 0.5f); };
+    const float r = color.red() * 257 / 65535.0f;
+    const float g = color.green() * 257 / 65535.0f;
+    const float b = color.blue() * 257 / 65535.0f;
+    const float max = std::max(r, std::max(g, b));
+    const float min = std::min(r, std::min(g, b));
+    const float delta = max - min;
+    int hue = 65535;
+    int saturation = 0;
+    unsigned value = static_cast<unsigned>(round(max * 65535));
+    if (delta != 0.0f) {
+        saturation = round((delta / max) * 65535);
+        float h = r == max ? (g - b) / delta : g == max ? 2.0f + (b - r) / delta : 4.0f + (r - g) / delta;
+        h *= 60.0f;
+        if (h < 0.0f) {
+            h += 360.0f;
+        }
+        hue = round(h * 100.0f);
+    }
+    value = (135 * value) / 100;
+    if (value > 65535) {
+        saturation -= static_cast<int>(value - 65535);
+        if (saturation < 0) {
+            saturation = 0;
+        }
+        value = 65535;
+    }
+    int out[3];
+    if (saturation == 0 || hue == 65535) {
+        out[0] = out[1] = out[2] = static_cast<int>(value);
+    } else {
+        const float h = hue == 36000 ? 0.0f : hue / 6000.0f;
+        const float s = saturation / 65535.0f;
+        const float v = value / 65535.0f;
+        const int i = int(h);
+        const float f = h - i;
+        const float p = v * (1.0f - s);
+        const float q = v * (1.0f - s * f);
+        const float t = v * (1.0f - s * (1.0f - f));
+        const float rgb[6][3] = { { v, t, p }, { q, v, p }, { p, v, t }, { p, q, v }, { t, p, v }, { v, p, q } };
+        for (int k = 0; k < 3; ++k) {
+            out[k] = round(rgb[i % 6][k] * 65535);
+        }
+    }
+    //! QColor::red() and the others: qt_div_257
+    const auto div257 = [](int x) { return (x - (x >> 8) + 0x80) >> 8; };
+    return Color(div257(out[0]), div257(out[1]), div257(out[2]), color.alpha());
+}
+}
+
+bool leve::shadowNoteShow(Score* score, const PointF& pos)
+{
+    //! NotationInteraction::showShadowNoteForPosition
+    const InputState& inputState = score->inputState();
+    ShadowNote& shadowNote = *score->shadowNote();
+
+    Position position;
+    if (!score->getPosition(&position, pos, inputState.voice())) {
+        shadowNote.setVisible(false);
+        return false;
+    }
+
+    const TDuration duration = inputState.duration();
+    const AccidentalType accidentalType = inputState.accidentalType();
+    const std::set<SymId> articulationIds = inputState.articulationIds();
+
+    //! NotationInteraction::doShowShadowNote
+    const Staff* staff = score->staff(position.staffIdx);
+
+    Segment* segment = position.segment;
+    double segmentSkylineTopY = 0;
+    double segmentSkylineBottomY = 0;
+
+    Segment* shadowNoteActualSegment = position.segment->prev1enabled();
+    if (shadowNoteActualSegment) {
+        segment = shadowNoteActualSegment;
+        segmentSkylineTopY = shadowNoteActualSegment->elementsTopOffsetFromSkyline(position.staffIdx);
+        segmentSkylineBottomY = shadowNoteActualSegment->elementsBottomOffsetFromSkyline(position.staffIdx);
+    }
+
+    const Fraction tick = segment->tick();
+    const double mag = staff->staffMag(tick);
+
+    const Instrument* instr = staff->part()->instrument(tick);
+
+    // in any empty measure, pos will be right next to barline
+    // so pad this by barNoteDistance
+    const double relX = position.pos.x() - position.segment->measure()->canvasPos().x();
+    position.pos.rx() -= std::min(relX - double(score->style().styleMM(Sid::barNoteDistance)) * mag, 0.0);
+
+    NoteHeadGroup noteheadGroup = NoteHeadGroup::HEAD_NORMAL;
+    const NoteHeadType noteHead = duration.headType();
+
+    const int line = position.line;
+    voice_idx_t voice = 0;
+    int drumNotePitch = -1;
+
+    if (instr->useDrumset()) {
+        const Drumset* ds = instr->drumset();
+
+        const int noteInputPitch = inputState.drumNote();
+
+        if (ds->isValid(noteInputPitch) && ds->line(noteInputPitch) == line) {
+            noteheadGroup = ds->noteHead(noteInputPitch);
+            voice = ds->voice(noteInputPitch);
+            drumNotePitch = noteInputPitch;
+        } else {
+            const int pitch = ds->defaultPitchForLine(line);
+            if (ds->isValid(pitch)) {
+                noteheadGroup = ds->noteHead(pitch);
+                voice = ds->voice(pitch);
+                drumNotePitch = pitch;
+            }
+            if (drumNotePitch < 0) {
+                shadowNote.setVisible(false);
+                return false;
+            }
+        }
+    } else {
+        voice = inputState.voice();
+    }
+
+    shadowNote.setVisible(true);
+    shadowNote.mutldata()->setMag(mag);
+    shadowNote.setTick(tick);
+    shadowNote.setStaffIdx(position.staffIdx);
+    shadowNote.setVoice(voice);
+    shadowNote.setLineIndex(line);
+
+    //! NotationConfiguration::noteInputPreviewColor is by default its selectionColor: then the voice's highlight color
+    //! (EngravingConfiguration::highlightSelectionColor: the voice's selection color made lighter)
+    shadowNote.setColor(lighter135(shadowNote.configuration()->selectionColor(voice)));
+
+    SymId symNotehead;
+
+    if (inputState.rest()) {
+        Rest* rest = Factory::createRest(gpaletteScore->dummy()->segment(), duration.type());
+        rest->setTicks(duration.fraction());
+        symNotehead = rest->getSymbol(duration.type(), 0, staff->lines(position.segment->tick()));
+        shadowNote.setState(symNotehead, duration, true, segmentSkylineTopY, segmentSkylineBottomY);
+        delete rest;
+    } else {
+        if (NoteHeadGroup::HEAD_CUSTOM == noteheadGroup) {
+            symNotehead = instr->drumset()->noteHeads(drumNotePitch, noteHead);
+        } else {
+            symNotehead = Note::noteHead(0, noteheadGroup, noteHead);
+        }
+
+        shadowNote.setState(symNotehead, duration, false, segmentSkylineTopY, segmentSkylineBottomY, accidentalType, articulationIds);
+    }
+
+    score->renderer()->layoutItem(&shadowNote);
+
+    shadowNote.setPos(position.pos);
+
+    return true;
 }
 
 bool leve::actionKnown(const std::string& code)
@@ -741,7 +981,8 @@ bool leve::actionKnown(const std::string& code)
     AccidentalType type;
     return code == UNDO || code == REDO || code == NOTE_INPUT || code == BY_NOTE_NAME || code == CANCEL || code == DELETE_SELECTION
            || code == MOVE_LEFT || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type) || pitchOf(code) >= 0
-           || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == COPY || code == CUT || code == PASTE;
+           || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == COPY || code == CUT || code == PASTE
+           || code == PUT_NOTE || code == REMOVE_NOTE;
 }
 
 bool leve::actionMayEdit(const std::string& code)
@@ -750,7 +991,7 @@ bool leve::actionMayEdit(const std::string& code)
     AccidentalType type;
     return code == DELETE_SELECTION || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type)
            || pitchOf(code) >= 0 || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == CUT
-           || code == PASTE;
+           || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE;
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -864,6 +1105,18 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     } else if (code == PASTE) {
         //! NotationActionController::pasteSelection(PastingType::Default)
         pasteSelection(score, args, out);
+    } else if (code == PUT_NOTE || code == REMOVE_NOTE) {
+        //! Item L9h: the click of the note input (NotationViewInputController::handleClickInNoteInputMode)
+        PointF pos;
+        bool replace = false;
+        bool insert = false;
+        if (!clickOf(score, args, pos, &replace, &insert)) {
+            done = false;
+        } else if (code == PUT_NOTE) {
+            putNote(score, pos, replace, insert, out);
+        } else {
+            removeNote(score, pos, out);
+        }
     }
 
     click.changed = before.changed(score->selection());

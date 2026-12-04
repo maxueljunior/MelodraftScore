@@ -3,7 +3,7 @@
 // own canvas; a bigger one (from 400% on a computer, item L2c) only in the piece of it around the view, on a canvas laid
 // over the page, drawn again as the view scrolls past it. Zooming redraws at the new size.
 import { drawPage, loadImages, makeTextMasks, type DrawPage } from './draw';
-import type { LassoRect, LoopMarker, PageSize, PlayCursor, SelectionState } from './protocol';
+import type { LassoRect, LoopMarker, PageSize, PlayCursor, SelectionState, ShadowNote } from './protocol';
 
 /** CSS pixels per engine unit at 100%: the engine's unit is 1/360 inch, CSS has 96 pixels per inch. */
 export const CSS_PX_PER_UNIT = 96 / 360;
@@ -87,6 +87,10 @@ export class ScoreView {
   /** The lasso (item L5j2), laid over the pages, in the units of the page where it started (item L5j3). */
   private readonly lassoEl = Object.assign(document.createElement('div'), { className: 'sel-lasso', hidden: true });
   private lasso: { page: number; x1: number; y1: number; x2: number; y2: number } | null = null;
+  /** The note input's shadow note (item L9h: NotationInteraction::paint's ShadowNote), drawn on a canvas of its own
+   *  over the page it is on, so the mouse moving draws only it. */
+  private readonly shadowEl = Object.assign(document.createElement('canvas'), { className: 'shadow-note', hidden: true });
+  private shadow: ShadowNote | null = null;
 
   private readonly scroller: HTMLElement;
   private readonly load: (index: number) => Promise<DrawPage>;
@@ -195,6 +199,52 @@ export class ScoreView {
     this.inputEl.hidden = true;
     this.lasso = null;
     this.lassoEl.hidden = true;
+    this.setShadow(null);
+  }
+
+  /** Shows the note input's shadow note (item L9h), or hides it with null. */
+  setShadow(shadow: ShadowNote | null): void {
+    this.shadow = shadow;
+    this.placeShadow();
+  }
+
+  get shadowShown(): boolean {
+    return !this.shadowEl.hidden;
+  }
+
+  /** TDraw's ShadowNote, as the engine drew it, at the pixels of the page under it. */
+  private placeShadow(): void {
+    const shadow = this.shadow;
+    const slot = shadow ? this.slots[shadow.index] : undefined;
+    const canvas = this.shadowEl;
+    if (!shadow || !slot) {
+      canvas.hidden = true;
+      canvas.width = 0;
+      canvas.height = 0;
+      return;
+    }
+    if (canvas.parentElement !== this.pages) this.pages.append(canvas);
+    const css = CSS_PX_PER_UNIT * this.zoomValue;
+    const scale = css * devicePixelRatio;
+    const [x, y, w, h] = shadow.rect;
+    // Whole pixels of the page's canvas, so the shadow note lies on the page's pixel grid
+    const left = Math.floor(x * scale);
+    const top = Math.floor(y * scale);
+    canvas.width = Math.max(1, Math.ceil((x + w) * scale) - left);
+    canvas.height = Math.max(1, Math.ceil((y + h) * scale) - top);
+    const style = canvas.style;
+    style.left = `${slot.canvas.offsetLeft + left / devicePixelRatio}px`;
+    style.top = `${slot.canvas.offsetTop + top / devicePixelRatio}px`;
+    style.width = `${canvas.width / devicePixelRatio}px`;
+    style.height = `${canvas.height / devicePixelRatio}px`;
+    const ctx = canvas.getContext('2d')!;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!drawPage(ctx, shadow.page, scale, left, top, scale, false, MASK_BUDGET_MS)) {
+      void makeTextMasks().then(() => {
+        if (this.shadow === shadow) this.placeShadow();
+      });
+    }
+    canvas.hidden = false;
   }
 
   /** The selection changed (item L5j): the pages it was or is on are drawn again with it, and the range's outline moves. */
@@ -499,6 +549,7 @@ export class ScoreView {
     this.placeLoop();
     this.placeRange();
     this.placeInput();
+    this.placeShadow();
   }
 
   /** The engine laid the score out again (as after a video export, item L6g): each page is asked for again. Item L9b:
@@ -528,6 +579,7 @@ export class ScoreView {
   private redrawAll(): void {
     for (const slot of this.slots) slot.drawnScale = 0;
     this.schedule();
+    this.placeShadow();
     matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => this.redrawAll(), { once: true });
   }
 
