@@ -61,7 +61,7 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 **Feitos:** a lista e o que cada um entregou estão em `docs/LEVE-REGISTRO.md`.
 
-*Ordem (revista em 2026-12-04): a entrada de notas inteira (L9h a L9j, L9f2, L9r, L5r2, L9k; o desenho de base e as provas estão nas seções L9 e L9a do registro), o celular (L7h, L5u) e o L8, que fecha o lançamento com o usuário.*
+*Ordem (revista em 2026-12-04): a entrada de notas inteira (L9h a L9j, L9f2, L9r, L5r2, L9k), a partitura nova e os compassos (L10a, L10b; o desenho de base e as provas estão nas seções L9 e L9a do registro), o celular (L7h, L5u) e o L8, que fecha o lançamento com o usuário.*
 
 - [ ] **L9h. Escrever pelo clique [Opus]**: na entrada de notas o clique põe a nota (Shift troca, Ctrl insere) e o botão direito a tira, como `handleClickInNoteInputMode`; a nota-sombra segue o mouse. Pronto: no navegador, em dois zooms, Shift+clique em cada cabeça de nota com a duração dela deixa o `.mscx` igual; a nota-sombra com o desenho da nota posta.
 - [ ] **L9i. Escrever pelo toque [Opus]**: a barra adaptada ao toque (no celular, embaixo, com as letras C a B, as setas e a oitava, apagar, desfazer e refazer); o toque põe a nota como o clique, arrastar rola, o dedo segurado a tira. Pronto: com toque, em 820×1180 e 390×844, os cenários do L9a e do L9d pela barra dão `golden.json`; capturas.
@@ -70,6 +70,8 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 - [ ] **L9r. O resto da entrada de notas [Opus]**: por duração (M), ritmo, re-altura, tempo real e inserir; intervalos (Alt+número), articulações (Shift+S, V, N, O), virar, enarmonia, repetir, colar metade, dobro e especial, trocar; "Personalizar barra" e Preferências > Entrada de notas; tablatura e percussão; as setas sobre letra, texto e articulação (L9d); as alças da ligadura posta por S numa nota e da ligadura de valor com saltos (L9e); colar de outra janela; a lista das ações está no registro, L9g2. O primeiro agente faz uma parte e divide o resto em itens logo abaixo, cada um com a sua marca (as partes de tela, como "Personalizar barra" e as Preferências, podem ser [Sonnet]).
 - [ ] **L5r2. Entrada de notas pelo MIDI [Opus]**: as teclas na entrada de notas, Reprodução > Habilitar entrada MIDI e Tom de entrada MIDI, e Preferências > Entrada de notas > Dispositivos MIDI (detalhe: registro, "Depois do lançamento: o detalhe dos itens").
 - [ ] **L9k. Teclado de piano [Opus]**: Visualizar > Teclado de piano (P): as teclas escrevem notas pelo caminho do MIDI (L5r2) e mostram a seleção. Pronto: o `.mscx` igual ao da mesma sequência pelo MIDI, nas três telas (detalhe: registro, L9g2).
+- [ ] **L10a. Nova partitura [Opus]**: Arquivo > Novo (Ctrl+N), o "+" das abas e o botão do início, com o assistente.
+- [ ] **L10b. Compassos, quadros e imagem [Opus]**: Adicionar > Compassos, Quadros e Imagem; separar, juntar, remover trecho e compassos vazios.
 - [ ] **L7h. Os limites das abas guardadas num aparelho de verdade (com o usuário) [Opus]**: no PC, uma `triumph` guardada custa 2,9 MB no motor e uma `goldberg` 99 MB; a aba solta volta em 0,65 a 2,4 s (guardada, 0,12 s). Num Android pelo USB (`adb forward tcp:9222 localabstract:chrome_devtools_remote`, `adb reverse tcp:4174 tcp:4174`), `measure-switch.mjs --cdp=http://localhost:9222`; acertar `ENGINE_SCORES` e `ENGINE_BUDGET_MB` (L7g).
 - [ ] **L5u. Blocos de áudio num celular de verdade (com o usuário) [Opus]**: no PC, nenhum bloco atrasado; com o áudio 6 vezes mais lento (emulado), atrasos desde o primeiro bloco (L5i). Android pelo USB, o `adb` como no L7h, e `measure-app.mjs --play --blocks --control --seconds=40 --cdp=http://localhost:9222`.
 - [ ] **L8. Fechar o primeiro lançamento (com o usuário):** mostrar o que abre, toca, exporta e escreve, com as medidas, e combinar onde publicar.
@@ -78,8 +80,6 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
-- [ ] **L10a. Nova partitura [Opus]**: Arquivo > Novo (Ctrl+N), o "+" das abas e o botão do início, com o assistente.
-- [ ] **L10b. Compassos, quadros e imagem [Opus]**: Adicionar > Compassos, Quadros e Imagem; separar, juntar, remover trecho e compassos vazios.
 - [ ] **L10c. Texto na partitura [Opus]**: o modo de editar texto e Adicionar > Texto (título, texto de pauta e de sistema, dinâmica, ensaio, andamento).
 - [ ] **L10d. Linhas [Opus]**: crescendo, diminuendo, oitavas e linha ancorada em nota.
 - [ ] **L10e. Letras [Opus]**: Adicionar > Letras (Ctrl+L) e Copiar letras.
@@ -130,6 +130,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - 2026-12-03 (usuário): lançar o mais rápido possível. O primeiro lançamento é abrir, ver, tocar e exportar, e escrever notas (o L9 planeja); depois vêm a medição no celular (L7h, L5u) e o L8. Os acabamentos e o MIDI (L5r2) vão para "Depois do lançamento", sem sair do escopo. Troca a ordem de 2026-11-17 e de 2026-12-01.
 - 2026-12-04 (usuário): a entrada de notas tem de estar completa no primeiro lançamento: o L9f2, o L9r e o L5r2 (MIDI) entram na fila do lançamento, antes do celular. O L9b2 e o L9c2 (velocidade) ficam depois.
 - 2026-12-04 (usuário): itens que o Sonnet 5.5 faz bem rodam com ele, no esforço high (marca [Sonnet], regra 9).
+- 2026-12-04 (usuário): a partitura nova (L10a) e os compassos (L10b) entram no lançamento, depois da entrada de notas, para escrever uma música do zero.
 - 2026-12-04 (usuário, L9g2): a auditoria dos menus pôs na fila toda função sem item: as que faltavam viraram o L9k (lançamento) e o L10a a L10t, no começo de "Depois do lançamento"; Novo e Compassos ficam lá, mas sem eles o app não escreve do zero (ver o relatório do L9g2).
 
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e seis decisões antigas do usuário, de itens já feitos, na seção "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
