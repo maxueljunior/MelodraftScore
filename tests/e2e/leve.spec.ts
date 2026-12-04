@@ -6917,6 +6917,54 @@ test.describe('light version', () => {
     await expect(tip).toBeHidden();
   });
 
+  // Item L9d: the rests, the accidentals, the pitch, the chord and the voices, by their keys, the toolbar and Add > Notes
+  // (that the 12 scenarios of item L9d give the real app's bars, tools/leve/check-note-input-app.mjs checks)
+  test('the note input keys of L9d: the arrows, an accidental, the voices, the rest and Shift and a letter, on a selection and in note input', async ({ page }) => {
+    await start(page);
+    const status = page.locator('#status');
+    const button = (code: string) => page.locator(`#notes [data-note="${code}"]`);
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Nota; Altura: G5');
+    for (const code of ['pad-rest', 'flat2', 'flat', 'nat', 'sharp', 'sharp2', 'voice-1', 'voice-2']) {
+      await expect(button(code)).toHaveAttribute('aria-disabled', 'false');
+    }
+    // On the selected note: Up a semitone, Ctrl+Down an octave, the flat ("-"), each one change to undo
+    await page.keyboard.press('ArrowUp');
+    await expect(undo).toHaveAttribute('title', /Alterar altura/);
+    await expect(status).not.toContainText('Altura: G5');
+    await page.keyboard.press('Control+z');
+    await expect(status).toContainText('Altura: G5');
+    await page.keyboard.press('Control+ArrowDown');
+    await expect(status).toContainText('Altura: G4');
+    await page.keyboard.press('-');
+    await expect(undo).toHaveAttribute('title', /Alternar acidente/);
+    await expect(status).toContainText('Altura: G♭4');
+    // In note input: the voice marked (Ctrl+Alt+2), the rest (0), a note and Shift+E on it, the sharp on the toolbar
+    await page.keyboard.press('n');
+    await page.keyboard.press('Control+Alt+2');
+    await expect(button('voice-2')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Control+Alt+1');
+    await expect(button('voice-1')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('0');
+    await expect(undo).toHaveAttribute('title', /Inserir pausa/);
+    await expect(status).toContainText('Pausa');
+    await page.keyboard.press('c');
+    await page.keyboard.press('Shift+E');
+    await expect(undo).toHaveAttribute('title', /Adicionar nota ao acorde/);
+    await button('sharp').click();
+    await expect(button('sharp')).toHaveAttribute('aria-pressed', 'true');
+    // Add > Notes > Add G to chord, on the toolbar's "Add"
+    await button('add').click();
+    await page.getByRole('menuitem', { name: /^Notas/ }).hover();
+    await page.getByRole('menuitem', { name: /^Adicionar G ao acorde/ }).click();
+    await expect(status).toContainText('Altura: G');
+    await expect(undo).toHaveAttribute('title', /Adicionar nota ao acorde/);
+  });
+
   // Item L9c: a tab the engine let go (item L7g) comes back in the note input the actions left (leve_action_state,
   // then leve_action_replay with no action), and the next letter goes on from there
   test('a tab the engine let go comes back in the note input of the toolbar\'s keys, the next note after the last', async ({ page }) => {

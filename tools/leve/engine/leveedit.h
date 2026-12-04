@@ -10,7 +10,10 @@
  * Here: "note-input" (the pencil), "note-input-by-note-name" (N), "action://notation/cancel" (Esc), the durations
  * ("pad-note-1" to "pad-note-1024", "note-breve", "note-longa") and dots ("pad-dot" to "pad-dot4"), the letters
  * ("note-a" to "note-g"), "action://notation/delete", and the selection's moves (leve::selectionAction, as
- * "notation-move-left"). Undo and Redo are the engine's (main.cpp, leve_action), which keeps the score's parts.
+ * "notation-move-left"). Item L9d: the rests ("rest", the 0, and "pad-rest", the toolbar's), the accidentals ("flat2",
+ * "flat", "nat", "sharp", "sharp2"), the pitch ("pitch-up", "pitch-down", "pitch-up-octave", "pitch-down-octave"), the
+ * notes added to the chord ("chord-a" to "chord-g") and the voices ("voice-1" to "voice-4"). Undo and Redo are the
+ * engine's (main.cpp, leve_action), which keeps the score's parts.
  */
 #pragma once
 

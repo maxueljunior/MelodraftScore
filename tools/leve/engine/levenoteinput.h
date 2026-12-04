@@ -102,6 +102,13 @@ void noteInputSetAccidental(mu::engraving::Score* score, mu::engraving::Accident
 //! NotationNoteInput::setCurrentVoice
 void noteInputSetVoice(mu::engraving::Score* score, mu::engraving::voice_idx_t voice);
 
+//! Item L9d: NotationInteraction::toggleAccidentalForSelection ("Toggle accidental": the selection's notes get the
+//! accidental, or lose it when all have it already), with a selection
+void noteInputToggleAccidentalForSelection(mu::engraving::Score* score, mu::engraving::AccidentalType type);
+
+//! Item L9d: NotationInteraction::changeSelectedElementsVoice ("Change voice"), with a selection
+void noteInputChangeVoice(mu::engraving::Score* score, mu::engraving::voice_idx_t voice);
+
 //! NotationNoteInput::addTuplet, with TupletOptions' number and bracket (a number, a bracket where needed)
 void noteInputAddTuplet(mu::engraving::Score* score, const mu::engraving::Fraction& ratio);
 

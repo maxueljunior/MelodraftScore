@@ -704,6 +704,55 @@ void leve::noteInputSetAccidental(Score* score, AccidentalType type)
     checkAndShowError();
 }
 
+void leve::noteInputToggleAccidentalForSelection(Score* score, AccidentalType type)
+{
+    //! NotationInteraction::toggleAccidentalForSelection
+    if (score->selection().isNone()) {
+        return;
+    }
+
+    bool accidentalAlreadyAdded = false;
+    for (const EngravingItem* item : score->selection().elements()) {
+        if (!item->isNote()) {
+            continue;
+        }
+
+        if (toNote(item)->accidentalType() != type) {
+            accidentalAlreadyAdded = false;
+            break;
+        }
+
+        accidentalAlreadyAdded = true;
+    }
+
+    startEdit(score, TranslatableString("undoableAction", "Toggle accidental"));
+
+    if (accidentalAlreadyAdded) {
+        score->changeAccidental(AccidentalType::NONE);
+    } else {
+        score->changeAccidental(type);
+    }
+
+    apply(score);
+}
+
+void leve::noteInputChangeVoice(Score* score, voice_idx_t voice)
+{
+    //! NotationInteraction::changeSelectedElementsVoice
+    if (score->selection().isNone()) {
+        return;
+    }
+
+    //! (isVoiceIndexValid: below VOICES)
+    if (voice >= VOICES) {
+        return;
+    }
+
+    startEdit(score, TranslatableString("undoableAction", "Change voice"));
+    score->changeSelectedElementsVoice(voice);
+    apply(score);
+}
+
 void leve::noteInputSetVoice(Score* score, voice_idx_t voice)
 {
     InputState& inputState = score->inputState();

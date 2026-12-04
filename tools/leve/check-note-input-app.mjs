@@ -1,5 +1,5 @@
-// Checks the note input in the app (item L9c of docs/LEVE.md) against the real app MuseScore Studio 4.7.6: the 22
-// scenarios of item L9a (tools/leve/check-note-input.mjs does them in Node, by the engine's functions) pressed on the
+// Checks the note input in the app (items L9c and L9d of docs/LEVE.md) against the real app MuseScore Studio 4.7.6: the
+// 34 scenarios of items L9a and L9d (tools/leve/check-note-input.mjs does them in Node, by the engine's functions) pressed on the
 // keyboard in the page built (`npm run build:leve`), in Chromium. As docs/LEVE-REGISTRO.md's L9, decision 13, says:
 // recorded.mscz opened, and for each scenario its bars selected and deleted (the bar rests of base.mscz again), then
 // its keys, and Esc. The bars are reached with the keyboard too: Esc, Esc, Ctrl+Home, Right and Ctrl+Right to the bar
@@ -36,8 +36,15 @@ const L9A = [
   'undo', 'delete a selection', 'off-beat notes', '3/4 quarter', '3/4 eighth', '6/8 eighth', '6/8 quarter', '6/8 dotted quarter',
   '2/4 quarter', '2/4 eighth', 'bass clef',
 ];
-const scenarios = allScenarios.filter((s) => L9A.includes(s.name) && (!wanted.length || wanted.includes(s.name)));
-if (!wanted.length && scenarios.length !== 22) throw new Error(`${scenarios.length} scenarios, not 22`);
+/** Item L9d: the 12 whose keys are the rests (0), the accidentals, the arrows up and down (with Ctrl an octave), Shift
+ *  and a letter (the chord) and the voices (Ctrl+Alt+2) */
+const L9D = [
+  'rests', 'rest durations', 'sharp and flat', 'chords', 'chord note below', 'octave up and down', 'semitones',
+  'accidental then repeat in the bar', 'key signature applies', 'accidental ends with the bar', 'second voice',
+  'second voice from beat 3',
+];
+const scenarios = allScenarios.filter((s) => (L9A.includes(s.name) || L9D.includes(s.name)) && (!wanted.length || wanted.includes(s.name)));
+if (!wanted.length && scenarios.length !== 34) throw new Error(`${scenarios.length} scenarios, not 34`);
 
 /** The recorder's keys as Playwright presses them (the app's shortcuts are MuseScore's: shortcuts.xml) */
 function keyOf(key) {
@@ -46,6 +53,15 @@ function keyOf(key) {
   if (key === 'left') return 'ArrowLeft';
   if (key === 'ctrl+z') return 'Control+z';
   if (key === 'delete') return 'Delete';
+  // Item L9d (the accidentals on the number pad, as the recorder pressed them; the natural is "=")
+  if (key === '0') return '0';
+  if (key === 'num+') return 'NumpadAdd';
+  if (key === 'num-') return 'NumpadSubtract';
+  if (key === 'nat') return 'Equal';
+  if (/^shift\+[a-g]$/.test(key)) return `Shift+${key.slice(-1).toUpperCase()}`;
+  if (key === 'up' || key === 'down') return `Arrow${key[0].toUpperCase()}${key.slice(1)}`;
+  if (key === 'ctrl+up' || key === 'ctrl+down') return `Control+Arrow${key[5].toUpperCase()}${key.slice(6)}`;
+  if (/^ctrl\+alt\+[1-4]$/.test(key)) return `Control+Alt+Digit${key.slice(-1)}`;
   throw new Error(`no key for ${key}`);
 }
 
@@ -147,6 +163,9 @@ for (const scenario of scenarios) {
       const code = ['pad-note-64', 'pad-note-32', 'pad-note-16', 'pad-note-8', 'pad-note-4', 'pad-note-2', 'pad-note-1'][Number(key) - 1];
       if ((await page.locator(`#notes [data-note="${code}"]`).getAttribute('aria-pressed')) !== 'true') fail(`after ${key} the toolbar does not mark ${code}`);
     }
+    // Item L9d: the voice's button marked
+    if (key === 'ctrl+alt+2' && (await page.locator('#notes [data-note="voice-2"]').getAttribute('aria-pressed')) !== 'true') fail('after Ctrl+Alt+2 the toolbar does not mark voice 2');
+    if (key === 'num+' && (await page.locator('#notes [data-note="sharp"]').getAttribute('aria-pressed')) !== 'true') fail('after + the toolbar does not mark the sharp');
   }
   await press('Escape');
   if (await page.locator('.input-cursor').isVisible()) fail('Esc did not end the note input');

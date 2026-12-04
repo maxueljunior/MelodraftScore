@@ -3016,6 +3016,9 @@ function showNoteBar(): void {
   noteTip.hidden = tipHidden || !inInput;
 }
 
+/** Item L9d: the pitch's actions (the arrows up and down). Their keys are also the navigation's (nav-up and nav-down,
+ *  first in shortcuts.xml), which is what they do on the note input toolbar: there they leave the score alone. */
+const PITCH_COMMANDS = ['pitch-up', 'pitch-down', 'pitch-up-octave', 'pitch-down-octave'];
 /** The note input's actions the app has (leve_action, item L9a), by their codes. */
 const NOTE_COMMANDS = new Set([
   'note-input',
@@ -3026,6 +3029,17 @@ const NOTE_COMMANDS = new Set([
   'pad-dot',
   ...'abcdefg'.split('').map((letter) => `note-${letter}`),
   'action://notation/delete',
+  // Item L9d: the rests, the accidentals, the pitch, the notes added to the chord and the voices
+  'rest',
+  'pad-rest',
+  'flat2',
+  'flat',
+  'nat',
+  'sharp',
+  'sharp2',
+  ...PITCH_COMMANDS,
+  ...'abcdefg'.split('').map((letter) => `chord-${letter}`),
+  ...['1', '2', '3', '4'].map((n) => `voice-${n}`),
 ]);
 /** Whether an action made the engine download its part "edit" (then Escape is its action too). */
 let actionsUsed = false;
@@ -3407,7 +3421,11 @@ const QT_KEYS: Record<string, string> = {
 };
 
 function shortcutOf(event: KeyboardEvent): string {
-  const key = event.key === ' ' ? 'Space' : event.key.length === 1 ? event.key.toUpperCase() : (QT_KEYS[event.key] ?? event.key);
+  let key = event.key === ' ' ? 'Space' : event.key.length === 1 ? event.key.toUpperCase() : (QT_KEYS[event.key] ?? event.key);
+  // Item L9d: Ctrl+Alt is AltGr on Windows, which types another character on many layouts (Ctrl+Alt+2 is "²" on a
+  // Brazilian keyboard); the voices' keys (Ctrl+Alt+1 to 4) are Qt's by the key pressed, so the digit is the key's own
+  const digit = /^Digit(\d)$/.exec(event.code);
+  if (digit && event.ctrlKey && event.altKey) key = digit[1];
   const parts: string[] = [];
   if (event.ctrlKey || event.metaKey) parts.push('Ctrl');
   if (event.altKey) parts.push('Alt');
@@ -3467,6 +3485,8 @@ document.addEventListener('keydown', (event) => {
     // A notation shortcut works with the score in focus (item L5j2), not in a panel or a text box; item L9c: and on
     // the note input toolbar, as the desktop's startNoteInputAllowed lets it
     if (command.notation && !onScore) return false;
+    // Item L9d: on the note input toolbar the arrows up and down are the navigation's (nav-up, nav-down)
+    if (PITCH_COMMANDS.includes(code) && noteBar.parentElement!.contains(target)) return false;
     return !command.enabled || command.enabled();
   });
   if (!code) return;

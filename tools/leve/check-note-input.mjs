@@ -1,4 +1,4 @@
-// Checks the actions that write the score (item L9a of docs/LEVE.md) against the real app MuseScore Studio 4.7.6:
+// Checks the actions that write the score (items L9a and L9d of docs/LEVE.md) against the real app MuseScore Studio 4.7.6:
 // tests/fixtures/note-input/ holds what the real app gave for each scenario of keys (golden.json, the bars of its
 // MusicXML export as describe.mjs describes them; tools/record-note-input.ps1 pressed the keys of scenarios.json one
 // scenario after another on base.mscz, which became recorded.mscz). The octave of a letter comes from the note before
@@ -12,7 +12,10 @@
 // 3. the score opened again with the actions that edited done again (leve_action_replay, as the page keeps them in its
 //    changes, ['edit', saved, code, args], and Undo as ['undo']) saves the same file.
 // And: the note input from the view without a selection (item L3f4), done again the same; a tab kept and shown again
-// stays in note input (item L7f); and the actions load the engine's part "edit" and not the Braille panel's.
+// stays in note input (item L7f); the actions load the engine's part "edit" and not the Braille panel's; and (item L9d)
+// the keys of tools/engine-probe/keys/editor/touchbar-real.txt and touchbar-redo-real.txt on real-wizard.mscz save the
+// .mscx the real app saved (tests/fixtures/editor/real-touchbar.mscz and real-touchbar-redo.mscz, the <eid>s apart),
+// also undone, redone and done again in the score opened anew.
 //   node tools/leve/check-note-input.mjs [<scenario name>…]
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -36,9 +39,16 @@ const L9A = [
   'undo', 'delete a selection', 'off-beat notes', '3/4 quarter', '3/4 eighth', '6/8 eighth', '6/8 quarter', '6/8 dotted quarter',
   '2/4 quarter', '2/4 eighth', 'bass clef',
 ];
+/** Item L9d: the 12 whose keys are the rests (0), the accidentals, the pitch (the arrows, with Ctrl an octave), Shift and
+ *  a letter (the chord) and the voices (Ctrl+Alt+2) */
+const L9D = [
+  'rests', 'rest durations', 'sharp and flat', 'chords', 'chord note below', 'octave up and down', 'semitones',
+  'accidental then repeat in the bar', 'key signature applies', 'accidental ends with the bar', 'second voice',
+  'second voice from beat 3',
+];
 const wanted = process.argv.slice(2);
-const scenarios = allScenarios.filter((s) => L9A.includes(s.name) && (!wanted.length || wanted.includes(s.name)));
-if (!wanted.length && scenarios.length !== 22) throw new Error(`${scenarios.length} scenarios, not 22`);
+const scenarios = allScenarios.filter((s) => (L9A.includes(s.name) || L9D.includes(s.name)) && (!wanted.length || wanted.includes(s.name)));
+if (!wanted.length && scenarios.length !== 34) throw new Error(`${scenarios.length} scenarios, not 34`);
 
 /** The recorder's keys as the actions shortcuts.xml gives them (docs/LEVE-REGISTRO.md, L9, decision 13) */
 const DURATIONS = ['pad-note-64', 'pad-note-32', 'pad-note-16', 'pad-note-8', 'pad-note-4', 'pad-note-2', 'pad-note-1', 'note-breve', 'note-longa'];
@@ -51,6 +61,16 @@ function codeOf(key) {
   if (key === 'left') return 'notation-move-left';
   if (key === 'ctrl+z') return 'action://notation/undo';
   if (key === 'delete') return 'action://notation/delete';
+  // Item L9d
+  if (key === '0') return 'rest';
+  if (key === 'num+') return 'sharp';
+  if (key === 'num-') return 'flat';
+  if (key === 'nat') return 'nat';
+  if (/^shift\+[a-g]$/.test(key)) return `chord-${key.slice(-1)}`;
+  if (key === 'up' || key === 'down') return `pitch-${key}`;
+  if (key === 'ctrl+up' || key === 'ctrl+down') return `pitch-${key.slice(5)}-octave`;
+  if (/^ctrl\+alt\+[1-4]$/.test(key)) return `voice-${key.slice(-1)}`;
+  if (key === 'ctrl+y') return 'action://notation/redo';
   throw new Error(`no action for the key ${key}`);
 }
 
@@ -92,8 +112,12 @@ function makeSession() {
       if (reply.errors.length) console.log(`    (${code}: errors ${reply.errors.join(', ')})`);
       return reply;
     },
-    click(measure, modifiers = 0) {
-      return json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [measure, 0, modifiers]));
+    click(measure, modifiers = 0, staff = 0) {
+      return json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [measure, staff, modifiers]));
+    },
+    /** A selection action (item L5j2), as the page sends the arrows it has not made note input actions */
+    select(code) {
+      return json(call('leve_select_action', 'number', ['string'], [code]));
     },
   };
 }
@@ -163,6 +187,7 @@ for (const scenario of scenarios) {
     }
     const code = codeOf(key);
     const dotBefore = reply?.selection.bar.checked.includes('pad-dot');
+    const markedBefore = reply?.selection.bar.checked ?? [];
     reply = session.action(code);
     if (!reply.done) fail(`${code} was not enabled`);
     const { checked } = reply.selection.bar;
@@ -180,8 +205,14 @@ for (const scenario of scenarios) {
     }
     if (code.startsWith('pad-note-') && (!checked.includes(code) || checked.includes('pad-dot'))) fail(`after ${code} the toolbar marks ${JSON.stringify(checked)}`);
     if (code === 'pad-dot' && checked.includes('pad-dot') === dotBefore) fail(`the dot's button did not change: ${JSON.stringify(checked)}`);
-    if (/^note-[a-g]$/.test(code)) {
+    // Item L9d: in note input an accidental marks its button, or unmarks it pressed again (Score::toggleAccidental); a
+    // voice marks its own
+    if (/^(flat2?|nat|sharp2?)$/.test(code) && checked.includes(code) === markedBefore.includes(code)) fail(`${code}'s button did not change: ${JSON.stringify(checked)}`);
+    if (/^voice-\d$/.test(code) && !checked.includes(code)) fail(`after ${code} the toolbar marks ${JSON.stringify(checked)}`);
+    if (/^(note|chord)-[a-g]$/.test(code) || code === 'rest' || /^pitch-/.test(code)) {
       if (!reply.edited) fail(`${code} did not edit`);
+    }
+    if (/^note-[a-g]$/.test(code)) {
       noteTimes.push(session.times.at(-1)[1]);
     }
   }
@@ -255,6 +286,72 @@ if (!wanted.length) {
   const diff = differing(saved(), direct);
   if (diff.length) fail(`done again, ${diff.join(', ')} differ`);
   else console.log(`  started on page 1, E entered at the start of bar 1 (${first.join(', ')}), and done again the same`);
+}
+
+// Item L9d: the keys the real app was given on real-wizard.mscz (tools/engine-probe/keys/editor/*-real.txt; its click is
+// on the first rest of the flute, the first staff), here as actions (the arrows left and right as the page sends them:
+// Left is leve_action's, Right the selection's), against the .mscx it saved; and that file undone to the start, redone
+// to the end and done again in the score opened anew
+if (!wanted.length) {
+  const editor = join(root, 'tests/fixtures/editor');
+  const wizard = join(editor, 'real-wizard.mscz');
+  /** The main .mscx of a saved score, as tools/engine-probe/keys/compare.mjs compares them (the <eid>s and <linkedTo>s
+   *  are random in both apps) */
+  const mainMscx = (entries) => {
+    const name = Object.keys(entries).find((entry) => entry.endsWith('.mscx') && !entry.includes('/'));
+    return Buffer.from(entries[name]).toString('utf8').replace(/<eid>[^<]*<\/eid>/g, '<eid/>').replace(/<linkedTo>[^<]*<\/linkedTo>/g, '<linkedTo/>');
+  };
+  for (const name of ['touchbar', 'touchbar-redo']) {
+    const keys = readFileSync(join(root, `tools/engine-probe/keys/editor/${name}-real.txt`), 'utf8').trim().split(/\s+/);
+    console.log(`real-${name}.mscz  [${keys.join(' ')}]`);
+    leve.open(wizard);
+    const opened = saved();
+    const session = makeSession();
+    for (const step of keys) {
+      const [kind, value] = [step.slice(0, step.indexOf(':')), step.slice(step.indexOf(':') + 1)];
+      if (kind === 'wait' || kind === 'shot' || value === 'ctrl+s') continue;
+      if (kind === 'click') {
+        session.click(0, 4);
+        continue;
+      }
+      for (const key of kind === 'type' && value.length > 1 ? value.split('') : [value]) {
+        if (key === 'right') {
+          if (!session.select('notation-move-right')) fail('Right did nothing');
+          continue;
+        }
+        const reply = session.action(codeOf(key));
+        if (!reply.done) fail(`${key} was not enabled`);
+      }
+    }
+    const direct = saved();
+    const real = mainMscx(unzipSync(readFileSync(join(editor, `real-${name}.mscz`))));
+    const ours = mainMscx(direct);
+    if (ours !== real) {
+      const a = real.split('\n');
+      const b = ours.split('\n');
+      const at = a.findIndex((line, i) => line !== b[i]);
+      fail(`the .mscx differs from the real app's from line ${at + 1}: ${JSON.stringify(a.slice(at, at + 3))} and ${JSON.stringify(b.slice(at, at + 3))}`);
+    } else {
+      console.log(`  the .mscx as the real app's (${real.split('\n').length} lines, the <eid>s apart)`);
+    }
+    // (the changes on the undo stack: each change and Redo one more, each Undo one less)
+    const edits = session.ops.reduce((n, op) => n + (op[0] === 'undo' ? -1 : 1), 0);
+    let undone = 0;
+    while (session.action('action://notation/undo').done) undone += 1;
+    const diffStart = differing(saved(), opened);
+    let redone = 0;
+    while (session.action('action://notation/redo').done) redone += 1;
+    const diffEnd = differing(saved(), direct);
+    if (undone !== redone || undone !== edits) fail(`${edits} changes on the stack, ${undone} undone and ${redone} redone`);
+    if (diffStart.length) fail(`undone, ${diffStart.join(', ')} differ from the file opened`);
+    if (diffEnd.length) fail(`redone, ${diffEnd.join(', ')} differ from the file the keys left`);
+    if (!diffStart.length && !diffEnd.length) console.log(`  ${undone} changes undone: the file opened; redone: the file the keys left`);
+    leve.open(wizard);
+    replay(session.ops);
+    const diffAgain = differing(saved(), direct);
+    if (diffAgain.length) fail(`done again, ${diffAgain.join(', ')} differ from the file the keys left`);
+    else console.log(`  opened again with its ${session.ops.length} changes done again (the Undo and the Redo too): the same file`);
+  }
 }
 
 const loaded = Object.keys(engine.leveParts.loaded).sort();
