@@ -38,7 +38,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   panelOptions: 'Plus d’options',
   notYet: 'Pas encore disponible',
   notYetOf: '%1 : pas encore disponible',
-  panelEmpty: 'Pas encore disponible. Pour l’instant, cette version ouvre et affiche des partitions ; l’écriture viendra ensuite.',
+  panelEmpty: 'Pas encore disponible. Pour écrire des notes, utilisez la barre de saisie des notes, au-dessus de la partition.',
   zoom: 'Zoom',
   zoomBox: 'Pourcentage de zoom',
   pageOf: 'Page %1 sur %2',
@@ -140,6 +140,9 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   brInput: 'Saisie des notes par Six touches',
   brInputHint: 'Saisie par six touches : F, D, S et J, K, L sont les points 1, 2, 3 et 4, 5, 6 d’une cellule braille ; appuyez ensemble sur les points d’une cellule, et la note, le silence ou l’intervalle qu’elle écrit est saisi dans la partition. Espace avec F, D ou S choisit le groupe de durées ; Plus et Moins doublent et divisent par deux la durée ; Suppr supprime. N revient à la navigation.',
   brTuplet: 'Division irrégulière %1',
+  noteInputTip: 'Choisissez une durée dans la barre ou avec les touches 1 à 9, puis tapez la lettre de la note, de A à G. Échap termine la saisie des notes.',
+  noteInputTipHide: 'Masquer cette astuce',
+  noteInputNoParts: 'La partition n’a aucun instrument sur lequel écrire.',
 };
 
 const notes: Record<NoteKey, string> = {

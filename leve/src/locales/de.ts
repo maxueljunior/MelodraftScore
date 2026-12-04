@@ -38,7 +38,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   panelOptions: 'Weitere Optionen',
   notYet: 'Noch nicht verfügbar',
   notYetOf: '%1: noch nicht verfügbar',
-  panelEmpty: 'Noch nicht verfügbar. Vorerst öffnet und zeigt diese Version Partituren; das Schreiben kommt später.',
+  panelEmpty: 'Noch nicht verfügbar. Noten schreiben Sie mit der Noteneingabe-Leiste über der Partitur.',
   zoom: 'Zoom',
   zoomBox: 'Zoom in Prozent',
   pageOf: 'Seite %1 von %2',
@@ -140,6 +140,9 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   brInput: 'Sechs-Tasten Eingabemodus',
   brInputHint: 'Sechs-Tasten-Eingabe: F, D, S und J, K, L sind die Punkte 1, 2, 3 und 4, 5, 6 einer Braillezelle; drücken Sie die Punkte einer Zelle zusammen, und die Note, Pause oder das Intervall, das sie schreibt, wird in die Partitur eingegeben. Leertaste mit F, D oder S wählt die Gruppe der Notenwerte; Plus und Minus verdoppeln und halbieren den Notenwert; Entf löscht. N geht zurück zur Navigation.',
   brTuplet: 'N-Tole %1',
+  noteInputTip: 'Wählen Sie eine Dauer in der Leiste oder mit den Tasten 1 bis 9 und tippen Sie dann den Buchstaben der Note, A bis G. Esc beendet die Noteneingabe.',
+  noteInputTipHide: 'Diesen Tipp ausblenden',
+  noteInputNoParts: 'Die Partitur hat keine Instrumente, in die geschrieben werden kann.',
 };
 
 const locale: Locale = {

@@ -6851,6 +6851,104 @@ test.describe('light version', () => {
     expect((await draws()).slice(1)).toEqual([0, 0]);
   });
 
+  // Item L9c: the note input by MuseScore's actions (leve_action), from its keys, its toolbar and Add > Notes (that the
+  // 22 scenarios of item L9a pressed on the keyboard give the real app's bars, tools/leve/check-note-input-app.mjs checks)
+  test('the note input toolbar and keys: N, a duration, letters, the buttons marked, the cursor, Undo, Add > Notes, Esc', async ({ page }) => {
+    await start(page);
+    const status = page.locator('#status');
+    const cursor = page.locator('.input-cursor');
+    const button = (code: string) => page.locator(`#notes [data-note="${code}"]`);
+    const tip = page.locator('#note-tip');
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    const tab = page.getByRole('tab', { name: /mixer/ });
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Nota; Altura: G5');
+    await expect(button('note-input-by-note-name')).toHaveAttribute('aria-pressed', 'false');
+    // What the app has not got yet is off, and says so
+    await expect(button('tie')).toHaveAttribute('aria-disabled', 'true');
+    await expect(button('tie')).toHaveAttribute('aria-description', 'Ainda não disponível');
+    await expect(cursor).toBeHidden();
+    await expect(tip).toBeHidden();
+
+    // N: the note input, by note name; then a quarter and C
+    await page.keyboard.press('n');
+    await expect(cursor).toBeVisible();
+    await expect(button('note-input-by-note-name')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#toast')).toContainText('Inserir por nome da nota');
+    await expect(tip).toBeVisible();
+    await page.keyboard.press('5');
+    await expect(button('pad-note-4')).toHaveAttribute('aria-pressed', 'true');
+    await expect(tab).not.toContainText('*');
+    await page.keyboard.press('c');
+    await expect(status).toContainText('Altura: C');
+    await expect(status).toContainText('Semínima');
+    await expect(tab).toContainText('*');
+    // The half on the toolbar (the focus stays on the score), then D
+    await button('pad-note-2').click();
+    await expect(button('pad-note-2')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button('pad-note-4')).toHaveAttribute('aria-pressed', 'false');
+    await page.keyboard.press('d');
+    await expect(status).toContainText('Altura: D');
+    await expect(status).toContainText('Mínima');
+    // Undo: the D goes
+    await page.keyboard.press('Control+z');
+    await expect(page.locator('#toast')).toContainText('Desfeito: Digitar nota');
+    // Add > Notes > E, on the toolbar's "Add"
+    await button('add').click();
+    await page.getByRole('menuitem', { name: /^Notas/ }).hover();
+    await page.getByRole('menuitem', { name: /^E\b/ }).click();
+    await expect(status).toContainText('Altura: E');
+    // Esc ends it; the tip hidden stays hidden
+    await page.locator('#score').focus();
+    await page.keyboard.press('Escape');
+    await expect(cursor).toBeHidden();
+    await expect(page.locator('#toast')).toContainText('Modo normal');
+    await expect(button('note-input-by-note-name')).toHaveAttribute('aria-pressed', 'false');
+    await expect(tip).toBeHidden();
+    await page.keyboard.press('n');
+    await expect(tip).toBeVisible();
+    await page.locator('#note-tip-hide').click();
+    await expect(tip).toBeHidden();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('n');
+    await expect(cursor).toBeVisible();
+    await expect(tip).toBeHidden();
+  });
+
+  // Item L9c: a tab the engine let go (item L7g) comes back in the note input the actions left (leve_action_state,
+  // then leve_action_replay with no action), and the next letter goes on from there
+  test('a tab the engine let go comes back in the note input of the toolbar\'s keys, the next note after the last', async ({ page }) => {
+    await start(page);
+    const status = page.locator('#status');
+    const cursor = page.locator('.input-cursor');
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    const tab = page.getByRole('tab', { name: /mixer/ });
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Nota; Altura: G5');
+    for (const key of ['n', '5', 'c', 'd']) await page.keyboard.press(key);
+    await expect(status).toContainText('Altura: D');
+    await expect(status).toContainText('Batida: 2');
+    const at = await cursor.getAttribute('style');
+    const { scoresRead } = await heldScores(page);
+    await openShort(page, 'tests/fixtures/playback/tempo.mscz');
+    await expect(cursor).toBeHidden();
+    await page.evaluate(() => (window as unknown as { leveDropKept(): Promise<void> }).leveDropKept());
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(cursor).toBeVisible({ timeout: 30_000 });
+    await expect(cursor).toHaveAttribute('style', at!);
+    expect(await heldScores(page)).toEqual({ scoresRead: scoresRead + 2, scoresKept: 1 });
+    await expect(page.locator('#notes [data-note="pad-note-4"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#score').focus();
+    await page.keyboard.press('e');
+    await expect(status).toContainText('Altura: E');
+    await expect(status).toContainText('Batida: 3');
+  });
+
   // Item L7f: each tab keeps its note input, as each desktop window keeps its own. In mixer.mscz: N, the octave mark,
   // C4 and a tie waiting for its next note; another tab, which has its own panel (no note input, then its own); back:
   // still in note input, the cursor and the panel where they were, and the next C4 is tied to the first, as in the

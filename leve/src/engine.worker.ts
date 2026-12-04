@@ -2349,14 +2349,61 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: JSON.parse(text(e.ccall('leve_braille', 'number', ['number'], [data.change])) ?? 'null') as BrailleText });
         break;
       }
-      case 'brailleState':
-        // Item L7g: only once the panel started (its part is there); a score it never saw is in no note input of its
-        reply({ id: data.id, ok: true, result: engine && opened && brailleStarted ? (text(engine.ccall('leve_braille_state', 'number')) ?? '') : '' });
+      case 'noteInputState': {
+        // Item L7g: the panel's, only once it started (its part is there); a score it never saw is in no note input of
+        // its. Item L9c: else the actions', once one loaded the part "edit" (a score no action reached is in none).
+        let saved = '';
+        if (engine && opened && brailleStarted) saved = text(engine.ccall('leve_braille_state', 'number')) ?? '';
+        if (engine && opened && !saved && engine.leveParts.loaded.edit) saved = text(engine.ccall('leve_action_state', 'number')) ?? '';
+        reply({ id: data.id, ok: true, result: saved });
         break;
-      case 'brailleResume': {
+      }
+      case 'noteInputResume': {
         if (!engine || !opened) throw new Error('no score is open');
-        const e = await brailleReady(braillePrefs);
-        reply({ id: data.id, ok: true, result: e.ccall('leve_braille_resume', 'number', ['string'], [data.saved]) === 1 });
+        // The panel's keeps its own lines (leve::brailleSave's "P"); the actions' only the selection and the input state
+        if (data.saved.includes('\nP ')) {
+          const e = await brailleReady(braillePrefs);
+          reply({ id: data.id, ok: true, result: e.ccall('leve_braille_resume', 'number', ['string'], [data.saved]) === 1 });
+        } else {
+          await loadPart('edit');
+          reply({ id: data.id, ok: true, result: engine.ccall('leve_action_replay', 'number', ['string', 'string', 'string'], [data.saved, '', '']) === 1 });
+        }
+        break;
+      }
+      case 'action': {
+        if (!engine || !opened) throw new Error('no score is open');
+        await loadPart('edit');
+        const json = text(
+          engine.ccall('leve_action', 'number', ['string', 'string', 'string', 'string'], [data.code, data.args ?? '', data.view, data.errors]),
+        );
+        if (json === null) throw new Error(`no action ${data.code}`);
+        const parsed = JSON.parse(json) as {
+          done: boolean;
+          edited: boolean;
+          selection: SelectionState;
+          errors: string[];
+          announce: string;
+          pages: number[] | 'all';
+          saved?: string;
+        };
+        // Item L9a: an action that changed the score is kept to be done again (Undo and Redo as the parts' are), and
+        // item L9b: the pages its layouts laid out are drawn again (also when it did not change the score)
+        const op: PartOp | null = !parsed.edited
+          ? null
+          : data.code === 'action://notation/undo'
+            ? ['undo']
+            : data.code === 'action://notation/redo'
+              ? ['redo']
+              : parsed.saved !== undefined
+                ? ['edit', parsed.saved, data.code, data.args ?? '']
+                : null;
+        const pages = parsed.pages;
+        const edit = op ? { op, shown: redrawn(pages) } : pages === 'all' || pages.length ? { op: null, shown: redrawn(pages) } : null;
+        reply({
+          id: data.id,
+          ok: true,
+          result: { done: parsed.done, selection: brailleSelection(parsed.selection), announce: parsed.announce, edit, errors: parsed.errors },
+        });
         break;
       }
       case 'braillePreferences':

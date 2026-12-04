@@ -37,7 +37,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   panelOptions: '更多选项',
   notYet: '暂不可用',
   notYetOf: '%1：暂不可用',
-  panelEmpty: '暂不可用。目前此版本可以打开和显示乐谱；编写功能稍后推出。',
+  panelEmpty: '暂不可用。可使用乐谱上方的音符输入工具栏输入音符。',
   zoom: '缩放',
   zoomBox: '缩放百分比',
   pageOf: '第 %1 页，共 %2 页',
@@ -139,6 +139,9 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   brInput: '六键输入模式',
   brInputHint: '六键输入：F、D、S 和 J、K、L 是盲文单元的点 1、2、3 和 4、5、6；同时按下一个单元的点，它所写的音符、休止符或音程就会输入到乐谱中。空格加 F、D 或 S 选择时值组；Plus 和 Minus 将时值加倍和减半；Delete 删除。N 返回导航。',
   brTuplet: '连音 %1',
+  noteInputTip: '在工具栏上或用 1 到 9 键选择时值，然后输入音符的字母 (A 到 G)。按 Esc 结束音符输入。',
+  noteInputTipHide: '隐藏此提示',
+  noteInputNoParts: '此乐谱没有可以书写的乐器。',
 };
 
 const locale: Locale = {

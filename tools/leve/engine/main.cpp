@@ -4161,6 +4161,16 @@ char* leve_actions_enabled(const char* codes)
     return copyText("{" + reply + "}");
 }
 
+//! Item L9c: what the notation shown keeps of its note input, as leve_action keeps it before an action (the selection
+//! and the input state), while it is in note input; "" when it is not. The page keeps it when the engine opens another
+//! score, for when the engine lets this one go and opens it again: leve_action_replay with it and the code "" puts the
+//! note input back as it was (item L7g does the same for the Braille panel's, leve_braille_state).
+char* leve_action_state()
+{
+    Score* score = drawnScore();
+    return copyText(score && leve::noteInputMode(score) ? actionState(score, nullptr) : std::string());
+}
+
 //! A group of system markings of one kind on a staff (item L5l5, layoutpanelutils.h's SystemObjectsGroup).
 struct SystemGroup {
     ElementType type = ElementType::INVALID;

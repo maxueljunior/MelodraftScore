@@ -64,6 +64,14 @@
 <symbol id="i-tenuto" viewBox="0 0 20 20"><path d="M5 10h10" stroke-width="2"/></symbol>
 <symbol id="i-marcato" viewBox="0 0 20 20"><path d="M5 15l5-10 5 10"/></symbol>
 <symbol id="i-tuplet" viewBox="0 0 20 20"><path d="M3 9V5.500h4M17 9V5.500h-4"/><text x="10" y="17" font-size="10" font-weight="800" text-anchor="middle" fill="currentColor" stroke="none">3</text></symbol>
+<symbol id="i-n32" viewBox="0 0 20 20"><ellipse cx="7.6" cy="15" rx="3" ry="2.1" transform="rotate(-22 7.6 15)" fill="currentColor"/><path d="M10.3 14.5V2.5c0 2.2 3.6 2.6 3.2 5.4M10.3 5.5c0 2.2 3.6 2.6 3.2 5.4M10.3 8.5c0 2.2 3.6 2.6 3.2 5.4"/></symbol>
+<symbol id="i-n64" viewBox="0 0 20 20"><ellipse cx="7.6" cy="15" rx="3" ry="2.1" transform="rotate(-22 7.6 15)" fill="currentColor"/><path d="M10.3 14.5V2.5c0 1.8 3.4 2.2 3 4.4M10.3 4.8c0 1.8 3.4 2.2 3 4.4M10.3 7.1c0 1.8 3.4 2.2 3 4.4M10.3 9.4c0 1.8 3.4 2.2 3 4.4"/></symbol>
+<symbol id="i-adot" viewBox="0 0 20 20"><ellipse cx="7.6" cy="15" rx="3" ry="2.1" transform="rotate(-22 7.6 15)" fill="currentColor"/><path d="M10.3 14.5V3"/><circle cx="15.4" cy="14.2" r="1.7" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-flat2" viewBox="0 0 20 20"><path d="M4.5 2.5V16c2-.8 4.6-2.6 4.6-4.6 0-2-2.6-2-4.6.3M11 2.5V16c2-.8 4.6-2.6 4.6-4.6 0-2-2.6-2-4.6.3"/></symbol>
+<symbol id="i-sharp2" viewBox="0 0 20 20"><path d="M6.5 6.5l7 7M13.5 6.5l-7 7" stroke-width="1.8"/><path d="M4 4h3.6v3.6H4zM12.4 4H16v3.6h-3.6zM4 12.4h3.6V16H4zM12.4 12.4H16V16h-3.6z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-stacc" viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.2" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-flip" viewBox="0 0 20 20"><path d="M7 3v14M4 6l3-3 3 3M13 17V3M10 14l3 3 3-3"/></symbol>
+<symbol id="i-dcursor" viewBox="0 0 20 20"><ellipse cx="11.6" cy="15" rx="3" ry="2.1" transform="rotate(-22 11.6 15)" fill="currentColor"/><path d="M14.3 14.5V3M4.5 3.5v13M3 3.5h3M3 16.5h3"/></symbol>
 </defs></svg>
     <div class="app" id="app" data-area="home">
       <header class="head dark">
@@ -109,7 +117,7 @@
               <span class="vh" data-t="tempo"></span><svg class="i" aria-hidden="true"><use href="#i-n4" /></svg><span id="play-bpm">= –</span><span class="speed-pct" id="play-pct" hidden></span>
             </button>
           </div>
-          <button class="b ic p-only" type="button" data-a="note-input" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-pencil" /></svg></button>
+          <button class="b ic p-only" type="button" data-a="note-input" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-pencil" /></svg></button>
         </div>
         <div class="undo score-only" role="toolbar" data-t-label="undoRedo">
           <button class="b ic" type="button" data-a="action://notation/undo" aria-disabled="true"><svg class="i" aria-hidden="true"><use href="#i-undo" /></svg></button>
@@ -122,31 +130,13 @@
         </button>
       </div>
 
+      <!-- The note input toolbar (item L9c): its buttons are MuseScore's (NOTE_INPUT_BAR, actionData.ts), made by main.ts -->
       <div class="note score-only">
-        <div class="notes" role="toolbar" data-t-label="noteInput">
-          <button class="b ic" type="button" data-a="note-input" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-pencil" /></svg></button><span class="sep"></span>
-          <button class="b ic" type="button" data-a="pad-note-16" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-n16" /></svg></button>
-          <button class="b ic" type="button" data-a="pad-note-8" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-n8" /></svg></button>
-          <button class="b ic" type="button" data-a="pad-note-4" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-n4" /></svg></button>
-          <button class="b ic" type="button" data-a="pad-note-2" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-n2" /></svg></button>
-          <button class="b ic" type="button" data-a="pad-note-1" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-n1" /></svg></button>
-          <button class="b ic" type="button" data-a="pad-dot" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-dot" /></svg></button>
-          <button class="b ic" type="button" data-a="pad-rest" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-rest" /></svg></button><span class="sep"></span>
-          <button class="b ic" type="button" data-a="sharp" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-sharp" /></svg></button>
-          <button class="b ic" type="button" data-a="flat" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-flat" /></svg></button>
-          <button class="b ic" type="button" data-a="nat" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-nat" /></svg></button><span class="sep"></span>
-          <button class="b ic" type="button" data-a="tie" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-tie" /></svg></button>
-          <button class="b ic" type="button" data-a="add-slur" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-slur" /></svg></button><span class="sep"></span>
-          <button class="b ic" type="button" data-a="add-sforzato" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-accent" /></svg></button>
-          <button class="b ic" type="button" data-a="add-tenuto" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-tenuto" /></svg></button>
-          <button class="b ic" type="button" data-a="add-marcato" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-marcato" /></svg></button><span class="sep"></span>
-          <button class="b ic" type="button" data-a="triplet" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-tuplet" /></svg></button><span class="sep"></span>
-          <button class="b ic voice" type="button" data-a="voice-1" data-unavailable>1</button>
-          <button class="b ic voice" type="button" data-a="voice-2" data-unavailable>2</button>
-          <button class="b ic voice" type="button" data-a="voice-3" data-unavailable>3</button>
-          <button class="b ic voice" type="button" data-a="voice-4" data-unavailable>4</button><span class="sep"></span>
-          <button class="b ic" type="button" data-a="customize-toolbar" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-more" /></svg></button>
-        </div>
+        <div class="notes" role="toolbar" data-t-label="noteInput" id="notes"></div>
+        <p class="note-tip" id="note-tip" hidden>
+          <span data-t="noteInputTip"></span>
+          <button class="b ic" type="button" id="note-tip-hide" data-t-label="noteInputTipHide" data-t-title="noteInputTipHide"><svg class="i" aria-hidden="true"><use href="#i-close" /></svg></button>
+        </p>
       </div>
 
       <nav class="rail score-only" id="rail" data-t-label="panels">

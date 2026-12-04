@@ -164,7 +164,7 @@ const en = {
   panelOptions: 'More options',
   notYet: 'Not available yet',
   notYetOf: '%1: not available yet',
-  panelEmpty: 'Not available yet. For now this version opens and shows scores; writing comes later.',
+  panelEmpty: 'Not available yet. To write notes, use the note input toolbar above the score.',
   pageView: 'Page view',
   zoom: 'Zoom',
   zoomBox: 'Zoom percentage',
@@ -497,6 +497,13 @@ const en = {
   brInput: 'Six-key input mode',
   brInputHint: 'Six-key input: F, D, S and J, K, L are the dots 1, 2, 3 and 4, 5, 6 of a braille cell; press a cell’s dots together, and the note, rest or interval it writes is entered in the score. Space with F, D or S chooses the group of durations; Plus and Minus double and halve the duration; Delete deletes. N goes back to navigation.',
   brTuplet: 'Tuplet %1',
+  // Item L9c: the note input. MuseScore's "Input by note name mode" and "Normal mode" (noteInputMethod), what the screen
+  // reader hears; the tip under the toolbar while in note input, and why the toolbar's buttons are off
+  inputByNoteNameMode: 'Input by note name mode',
+  normalMode: 'Normal mode',
+  noteInputTip: 'Choose a duration on the toolbar or with the keys 1 to 9, then type the note’s letter, A to G. Esc ends note input.',
+  noteInputTipHide: 'Hide this tip',
+  noteInputNoParts: 'The score has no instruments to write on.',
   // Edit > Preferences (item L4e): the texts MuseScore's dialog has are in preferencesData.ts; these are the app's
 };
 type Key = keyof typeof en;
@@ -585,7 +592,7 @@ const pt: Record<Key, string> = {
   panelOptions: 'Mais opções',
   notYet: 'Ainda não disponível',
   notYetOf: '%1: ainda não disponível',
-  panelEmpty: 'Ainda não disponível. Por enquanto esta versão abre e mostra partituras; escrever vem depois.',
+  panelEmpty: 'Ainda não disponível. Para escrever notas, use a barra de entrada de notas, acima da partitura.',
   pageView: 'Visão de página',
   zoom: 'Zoom',
   zoomBox: 'Porcentagem do zoom',
@@ -900,6 +907,11 @@ const pt: Record<Key, string> = {
   brInput: 'Modo de entrada de seis teclas',
   brInputHint: 'Entrada de seis teclas: F, D, S e J, K, L são os pontos 1, 2, 3 e 4, 5, 6 de uma cela braille; aperte juntos os pontos de uma cela, e a nota, a pausa ou o intervalo que ela escreve entra na partitura. Espaço com F, D ou S escolhe o grupo de durações; Mais e Menos dobram e reduzem à metade a duração; Delete exclui. N volta à navegação.',
   brTuplet: 'Quiáltera %1',
+  inputByNoteNameMode: 'Inserir por nome da nota',
+  normalMode: 'Modo normal',
+  noteInputTip: 'Escolha a duração na barra ou com as teclas 1 a 9 e digite a letra da nota, de A a G. Esc termina a inserção de notas.',
+  noteInputTipHide: 'Ocultar esta dica',
+  noteInputNoParts: 'A partitura não tem instrumentos onde escrever.',
 };
 
 /** The message `key`, with %1, %2… replaced by `args`. */

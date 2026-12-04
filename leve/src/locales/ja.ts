@@ -37,7 +37,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   panelOptions: 'その他のオプション',
   notYet: 'まだ利用できません',
   notYetOf: '%1：まだ利用できません',
-  panelEmpty: 'まだ利用できません。今のところ、このバージョンはスコアを開いて表示します。書き込みは今後対応します。',
+  panelEmpty: 'まだ利用できません。音符はスコアの上の音符入力ツールバーで入力できます。',
   zoom: 'ズーム',
   zoomBox: 'ズーム率',
   pageOf: '%1 / %2 ページ',
@@ -139,6 +139,9 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   brInput: '6キー入力モード',
   brInputHint: '6キー入力: F、D、S と J、K、L が点字セルの点 1、2、3 と 4、5、6 です。セルの点を同時に押すと、そのセルが表す音符、休符、音程がスコアに入力されます。Space と F、D、S で音価のグループを選び、Plus と Minus で音価を倍と半分にし、Delete で削除します。N でナビゲーションに戻ります。',
   brTuplet: '%1 連符',
+  noteInputTip: 'ツールバーまたはキー 1～9 で音価を選び、音符の文字 (A～G) を入力します。Esc で音符入力を終了します。',
+  noteInputTipHide: 'このヒントを隠す',
+  noteInputNoParts: 'このスコアには書き込める楽器がありません。',
 };
 
 const locale: Locale = {

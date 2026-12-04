@@ -505,6 +505,9 @@ export interface SelectionState {
   /** Item L3f2: the note input cursor (NoteInputCursor::paint), in the same units, with the input's voice (its
    *  selection color fills it) and the width of its left line; null out of note input. */
   input?: [page: number, x: number, y: number, w: number, h: number, voice: number, line: number] | null;
+  /** Item L9a: the note input toolbar (NoteInputBarModel::updateState): `allowed`, its buttons are on (the score has
+   *  parts, isInputAllowed); `checked`, the codes of the buttons marked. */
+  bar?: { allowed: boolean; checked: string[] };
 }
 
 /** Item L3f: what the Braille panel shows (NotationBraille's brailleInfo): the selected measure in braille, and where
@@ -674,11 +677,16 @@ export type EngineRequest =
    *  L3f4: `view`, where the note input starts without a selection (ScoreView.noteInputView), and `errors`, what the
    *  page shows of the edits' errors (editErrors.ts, errorsState). */
   | { id: number; type: 'brailleKeys'; keys: string; view: string; errors: string }
-  /** Item L7g: the note input of the notation shown as text (leve_braille_state), kept when the engine opens another
-   *  score: '' when it is not in note input (or the panel never started). */
-  | { id: number; type: 'brailleState' }
-  /** Item L7g: the score opened again (the engine let it go) back in that note input (leve_braille_resume). */
-  | { id: number; type: 'brailleResume'; saved: string }
+  /** Item L7g: the note input of the notation shown as text, kept when the engine opens another score: with the Braille
+   *  panel started, its own and the six-key input's (leve_braille_state); else, item L9c, as the actions keep it
+   *  (leve_action_state, once an action loaded the part "edit"); '' when it is not in note input. */
+  | { id: number; type: 'noteInputState' }
+  /** Item L7g: the score opened again (the engine let it go) back in that note input (leve_braille_resume; item L9c:
+   *  leve_action_replay with the code ""). */
+  | { id: number; type: 'noteInputResume'; saved: string }
+  /** Item L9c: an action of MuseScore by its code (leve_action): the note input's (N, the durations, the letters, Esc,
+   *  Delete). `view` and `errors` as 'brailleKeys' takes them. The first downloads the engine's part "edit". */
+  | { id: number; type: 'action'; code: string; args?: string; view: string; errors: string }
   /** The mixer panel's channels (leve_mixer). Needs no audio. */
   | { id: number; type: 'mixer' }
   /** A change made in the mixer panel (leve_mixer_set): the channel's id, the field and its value. */
@@ -747,8 +755,18 @@ export type EngineResult = {
   playElement: null;
   braille: BrailleText;
   braillePreferences: null;
-  brailleState: string;
-  brailleResume: boolean;
+  noteInputState: string;
+  noteInputResume: boolean;
+  /** Item L9c: `done`, the action was enabled and done; `announce`, what the screen reader is told (MuseScore's English:
+   *  "Input by note name mode", "Normal mode", or ''); `edit`, as 'brailleKeys' gives it: when the action changed the
+   *  score (the op to keep: ['edit', …]), or its layouts laid out pages. */
+  action: {
+    done: boolean;
+    selection: { selection: SelectionState; play: PlayState | null };
+    announce: string;
+    edit: { op: PartOp | null; shown: ShownNotation } | null;
+    errors: string[];
+  };
   /** `selection`: when the cursor was on an element, which is selected, as 'select' answers; else null. */
   brailleCursor: { braille: BrailleText; selection: { selection: SelectionState; play: PlayState | null } | null };
   /** null for keys that do nothing (in navigation mode, only the moves do something). */

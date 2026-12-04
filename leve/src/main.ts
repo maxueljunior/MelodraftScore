@@ -7,7 +7,8 @@
 import { loadImages, qimageDpi, type DrawPage } from './draw';
 import { EngineClient, engineCancelled, engineDownloadFailed, engineReadError, engineRestarted } from './engineClient';
 import { addFont } from './fonts';
-import { ACTIONS, UNDO_TITLES } from './actionData';
+import { ACTIONS, NOTE_INPUT_BAR, UNDO_TITLES } from './actionData';
+import { errorsState, showErrors } from './editErrors';
 import { loadStatusTexts } from './statusTexts';
 import { action, actionTitle, cannotReadText, criticallyCorrupted, engineText, lang, langTag, localizeMenus, menuTitle, pick, plain, supportForumUrl, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
@@ -248,7 +249,8 @@ interface OpenScore {
   /** The selection of the notation shown when the engine opened another score (item L5j2: leve_selection_save). */
   selection?: string;
   /** Item L7g: its note input then, with the Braille panel's six-key input (leve_braille_state; none when it was not in
-   *  note input): the score the engine lets go comes back in it, as the one the engine keeps does (item L7f). */
+   *  note input): the score the engine lets go comes back in it, as the one the engine keeps does (item L7f). Item L9c:
+   *  or as the actions keep it (leve_action_state), without the panel. */
   noteInput?: string;
 }
 const scores: OpenScore[] = [];
@@ -702,7 +704,7 @@ async function openInEngine(score: OpenScore): Promise<void> {
   // the same elements are found in the same places
   if (score.selection) await engine.request('selectionRestore', { saved: score.selection }).catch(() => false);
   // And its note input, with the Braille panel's six-key input (item L7g), as a score the engine kept comes back
-  if (noteInput) await engine.request('brailleResume', { saved: noteInput }).catch(() => false);
+  if (noteInput) await engine.request('noteInputResume', { saved: noteInput }).catch(() => false);
 }
 
 /** What the page keeps of the score the engine has open when another opens or comes back, for when the engine lets
@@ -710,7 +712,7 @@ async function openInEngine(score: OpenScore): Promise<void> {
 async function keepLeaving(score: OpenScore): Promise<void> {
   await keepMixer(score);
   score.selection = (await engine.request('selectionSave', {}).catch(() => '')) || undefined;
-  score.noteInput = (await engine.request('brailleState', {}).catch(() => '')) || undefined;
+  score.noteInput = (await engine.request('noteInputState', {}).catch(() => '')) || undefined;
 }
 
 /** The mixer of the score the engine has open, kept when it changed: for when the engine lets that score go and opens
@@ -948,9 +950,14 @@ function samePages(score: OpenScore, result: ShownNotation): boolean {
 function undoRedo(redo: boolean): void {
   const score = current;
   if (!score || !(redo ? score.parts.redo : score.parts.undo)) return;
-  void partsAction(score, [redo ? 'redo' : 'undo']).then((result) => {
-    if (result) tell(undoTitle(redo, redo ? result.parts.undo : result.parts.redo, true));
-  });
+  // Item L9c: in turn with the note input's actions and the selection's requests (the keys' order), by the engine's
+  // leve_undo, the function leve_action's Undo and Redo call (item L9a); the selection after it is asked for again
+  const run = selectionQueue.then(() =>
+    partsAction(score, [redo ? 'redo' : 'undo']).then((result) => {
+      if (result) tell(undoTitle(redo, redo ? result.parts.undo : result.parts.redo, true));
+    }),
+  );
+  selectionQueue = run.catch(() => {});
 }
 
 /** Edit > Undo's and Redo's titles: "Undo ‘Rename part’", or "Undo" with nothing to undo (AppMenuModel::
@@ -1964,8 +1971,9 @@ function setAreaButtons(): void {
     button.setAttribute('aria-disabled', String(off));
     button.title = go === 'publish' ? t('publishNotYet') : off ? t('noScoreOpen') : '';
   }
-  // Undo and Redo follow the score shown and its undo stack
+  // Undo and Redo follow the score shown and its undo stack, the note input toolbar its selection (item L9c)
   showUndo();
+  showNoteBar();
 }
 
 for (const button of $$<HTMLButtonElement>('[data-area-go]')) {
@@ -2552,6 +2560,7 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   const selection = result.selection;
   selectionShown = selection;
   view.setSelection(selection);
+  showNoteBar();
   if (result.play) showPlay(result.play);
   // The mixer shows the tracks muted outside a range (PlaybackController::updateSoloMuteStates)
   if (panel === 'mixer') void mixer?.refresh();
@@ -2595,6 +2604,7 @@ function selectRequest<T extends 'select' | 'selectClear' | 'selection' | 'selec
 /** The notation shown changed (another tab, a part, a change of the layout): its selection, as it is. */
 function refreshSelection(): void {
   selectionShown = null;
+  showNoteBar();
   // (the status bar shows the notation's line now: its selection's text goes over it)
   selectionInfo = '';
   void selectRequest('selection', {});
@@ -2859,6 +2869,191 @@ function showPage(): void {
 }
 desk.addEventListener('scroll', showPage, { passive: true });
 
+// --- The note input (item L9c): MuseScore's actions by their codes (leve_action, item L9a), from the note input
+// toolbar, the shortcuts and Add > Notes; each answers the selection with the note input's cursor and the toolbar's
+// buttons marked (NoteInputBarModel::updateState), and the pages to draw again (item L9b).
+
+/** The toolbar's icons (NotationUiActions' IconCodes, drawn in the app's stroke set). */
+const NOTE_ICONS: Record<string, string> = {
+  'note-input-by-note-name': 'i-pencil',
+  'note-input-by-duration': 'i-dcursor',
+  'pad-note-64': 'i-n64',
+  'pad-note-32': 'i-n32',
+  'pad-note-16': 'i-n16',
+  'pad-note-8': 'i-n8',
+  'pad-note-4': 'i-n4',
+  'pad-note-2': 'i-n2',
+  'pad-note-1': 'i-n1',
+  'pad-dot': 'i-adot',
+  'pad-rest': 'i-rest',
+  flat2: 'i-flat2',
+  flat: 'i-flat',
+  nat: 'i-nat',
+  sharp: 'i-sharp',
+  sharp2: 'i-sharp2',
+  tie: 'i-tie',
+  'add-slur': 'i-slur',
+  'add-marcato': 'i-marcato',
+  'add-sforzato': 'i-accent',
+  'add-tenuto': 'i-tenuto',
+  'add-staccato': 'i-stacc',
+  tuplet: 'i-tuplet',
+  flip: 'i-flip',
+  add: 'i-plus',
+  'customize-toolbar': 'i-cog',
+};
+/** The toolbar's buttons that open a menu (NoteInputBarModel: the tuplets and "Add"), and the one after it. */
+const NOTE_MENUS = new Set(['tuplet', 'add']);
+const noteBar = $('#notes');
+const noteTip = $('#note-tip');
+const noteButtons = new Map<string, HTMLButtonElement>();
+/** The tip is shown once in note input, until it is hidden; hidden, it does not come back (PRODUCT.md, "Didática"). */
+const TIP_STORE = 'leve.noteInputTipHidden';
+let tipHidden = (() => {
+  try {
+    return localStorage.getItem(TIP_STORE) === '1';
+  } catch {
+    return false;
+  }
+})();
+
+function buildNoteBar(): void {
+  const separator = () => noteBar.append(Object.assign(document.createElement('span'), { className: 'sep' }));
+  const add = (code: string) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = /^voice-\d$/.test(code) ? 'b ic voice' : 'b ic';
+    button.dataset.note = code;
+    if (code === 'add') {
+      const title = plain(t('menuAdd'));
+      button.setAttribute('aria-label', title);
+      button.title = title;
+    } else {
+      button.dataset.a = code;
+    }
+    if (NOTE_MENUS.has(code)) {
+      button.setAttribute('aria-haspopup', 'menu');
+      button.setAttribute('aria-expanded', 'false');
+    } else if (code !== 'customize-toolbar') {
+      button.setAttribute('aria-pressed', 'false');
+    }
+    const icon = NOTE_ICONS[code];
+    if (icon) button.innerHTML = `<svg class="i" aria-hidden="true"><use href="#${icon}" /></svg>`;
+    else button.textContent = code.slice(-1);
+    // A click leaves the focus where it was, as the desktop's toolbar buttons do (they take no focus from the mouse):
+    // the letters typed next go to the score
+    button.addEventListener('mousedown', (event) => event.preventDefault());
+    noteBar.append(button);
+    noteButtons.set(code, button);
+  };
+  for (const entry of NOTE_INPUT_BAR) {
+    if (entry === 0) separator();
+    else add(entry);
+  }
+  // NoteInputBarModel::makeAddItem, and the toolbar's customize button (NoteInputBar.qml)
+  separator();
+  add('add');
+  add('customize-toolbar');
+  translate(noteBar);
+  for (const [code, button] of noteButtons) {
+    if (NOTE_MENUS.has(code)) continue;
+    button.addEventListener('click', () => {
+      const command = COMMANDS[code];
+      if (!command) tell(t('notYetOf', button.getAttribute('aria-label') ?? ''));
+      else if (command.enabled?.() === false) tell(command.why?.() ?? t('notYet'));
+      else command.run();
+    });
+    // What the app has not got yet says so, as the menus do
+    if (!NOTE_COMMANDS.has(code)) {
+      button.setAttribute('aria-disabled', 'true');
+      button.setAttribute('aria-description', t('notYet'));
+      button.title = `${button.title}: ${t('notYet')}`;
+    }
+  }
+  const menuOf = (code: string) => () => {
+    const entry = noteInputMenus?.find((menu) => menu.c === code);
+    return entry && Array.isArray(entry.sub) ? toNodes(entry.sub) : [];
+  };
+  for (const code of NOTE_MENUS) {
+    const button = noteButtons.get(code)!;
+    menuButton(button, () => button.getAttribute('aria-label') ?? '', menuOf(code));
+  }
+  // The phone's pencil in the playback toolbar (until the touch toolbar, item L9i): Note input
+  for (const pencil of $$('.tp [data-a="note-input"]')) {
+    pencil.addEventListener('mousedown', (event) => event.preventDefault());
+    pencil.addEventListener('click', () => {
+      const command = COMMANDS['note-input'];
+      if (command.enabled?.() === false) tell(command.why?.() ?? t('notYet'));
+      else command.run();
+    });
+  }
+  // (the tip's button takes no focus either: the keys typed next still go to the score)
+  $('#note-tip-hide').addEventListener('mousedown', (event) => event.preventDefault());
+  $('#note-tip-hide').addEventListener('click', () => {
+    tipHidden = true;
+    try {
+      localStorage.setItem(TIP_STORE, '1');
+    } catch {
+      // no storage here: hidden until the page loads again
+    }
+    showNoteBar();
+  });
+}
+
+/** The toolbar as the engine's last answer says (NoteInputBarModel::updateState): its buttons on while the score has
+ *  parts (isInputAllowed), marked as the note input's state or the selection; and the tip while in note input. */
+function showNoteBar(): void {
+  const shown = !!current && app.dataset.area === 'score';
+  const bar = shown ? selectionShown?.bar : undefined;
+  const allowed = shown && (bar?.allowed ?? true);
+  for (const [code, button] of noteButtons) {
+    const has = NOTE_COMMANDS.has(code) || NOTE_MENUS.has(code);
+    button.setAttribute('aria-disabled', String(!allowed || !has));
+    if (button.hasAttribute('aria-pressed')) button.setAttribute('aria-pressed', String(!!bar?.checked.includes(code)));
+  }
+  const inInput = shown && !!selectionShown?.input;
+  for (const pencil of $$('.tp [data-a="note-input"]')) pencil.setAttribute('aria-pressed', String(inInput));
+  noteTip.hidden = tipHidden || !inInput;
+}
+
+/** The note input's actions the app has (leve_action, item L9a), by their codes. */
+const NOTE_COMMANDS = new Set([
+  'note-input',
+  'note-input-by-note-name',
+  ...['1024', '512', '256', '128', '64', '32', '16', '8', '4', '2', '1'].map((n) => `pad-note-${n}`),
+  'note-breve',
+  'note-longa',
+  'pad-dot',
+  ...'abcdefg'.split('').map((letter) => `note-${letter}`),
+  'action://notation/delete',
+]);
+/** Whether an action made the engine download its part "edit" (then Escape is its action too). */
+let actionsUsed = false;
+
+/** An action of the note input, by its MuseScore code (leve_action), in turn with the selection's requests: the pages
+ *  it changed drawn again (item L9b), then its selection, the toolbar, what the screen reader hears and its errors. */
+function noteAction(code: string): Promise<void> {
+  const score = current;
+  actionsUsed = true;
+  const run = selectionQueue.then(async () => {
+    if (!score || score !== current) return;
+    await giveStatusTexts();
+    await currentInEngine();
+    if (score !== current) return;
+    const result = await engine.request('action', { code, view: view.noteInputView(), errors: errorsState() });
+    if (score !== current) return;
+    if (result.edit) notationEdited(score, result.edit.op, result.edit.shown);
+    applySelection(result.selection);
+    // What the desktop says to the screen reader (NotationNoteInput: the method's name, "Normal mode")
+    if (result.announce === 'Input by note name mode') tell(t('inputByNoteNameMode'));
+    else if (result.announce === 'Normal mode') tell(t('normalMode'));
+    showErrors(result.errors);
+  });
+  selectionQueue = run.catch(() => {});
+  return run.catch((error: unknown) => console.error('action:', error));
+}
+buildNoteBar();
+
 // --- Switched-off controls: they show where each thing goes, and say it is not there yet
 
 for (const el of $$<HTMLElement>('[data-unavailable]')) {
@@ -2965,6 +3160,14 @@ const withSelection = (code: string): Command => ({
 });
 const panelCommand = (name: string): Command => ({ ...needsScore, run: () => togglePanel(name, true), checked: () => panel === name });
 const barCommand = (flag: string): Command => ({ ...needsScore, run: () => app.classList.toggle(flag), checked: () => !app.classList.contains(flag) });
+/** The note input's actions (item L9c, leve_action): on with a score shown that has parts (NoteInputBarModel::
+ *  isInputAllowed; the engine's conditions past that, leve::actionEnabled, it checks itself). */
+const noteCommand = (code: string): Command => ({
+  enabled: () => needsScore.enabled() && selectionShown?.bar?.allowed !== false,
+  why: () => (needsScore.enabled() ? t('noteInputNoParts') : t('noScoreOpen')),
+  run: () => void noteAction(code),
+  notation: true,
+});
 const COMMANDS: Record<string, Command> = {
   'file-open': { run: () => void pickFile() },
   'file-close': { run: () => void closeScore(), enabled: () => !!current, why: () => t('noScoreOpen') },
@@ -3066,6 +3269,11 @@ const COMMANDS: Record<string, Command> = {
   zoomin: { ...needsScore, run: () => stepZoom(1) },
   zoomout: { ...needsScore, run: () => stepZoom(-1) },
   zoom100: { ...needsScore, run: () => setZoom(100) },
+  // The note input (item L9c): the toolbar's, Add > Notes and their keys; Note input is checked while on
+  ...Object.fromEntries([...NOTE_COMMANDS].map((code) => [code, noteCommand(code)])),
+  'note-input': { ...noteCommand('note-input'), checked: () => !!selectionShown?.input },
+  // Edit > Delete and Del (NotationActionController: on with a selection)
+  'action://notation/delete': { ...noteCommand('action://notation/delete'), enabled: () => needsScore.enabled() && !!selectionShown && !selectionShown.none },
 };
 
 /** The note on a shortcut the browser keeps for itself in this window, or undefined (item L3e). */
@@ -3122,9 +3330,12 @@ function toNode(entry: MenuEntry): MenuItem {
 // The menu bar: its eight titles now, its items when first opened (menuData.ts is downloaded on its own).
 let menuData: MenuEntry[] | null = null;
 let playbackSettingsData: (MenuEntry | 0)[] | null = null;
+/** The note input toolbar's menus (item L9c): its tuplet button's and "Add"'s. */
+let noteInputMenus: MenuEntry[] | null = null;
 const menuDataReady = import('./menuData').then((m) => {
   playbackSettingsData = m.PLAYBACK_SETTINGS;
-  localizeMenus(m.MENUS, m.PLAYBACK_SETTINGS);
+  noteInputMenus = m.NOTE_INPUT_MENUS;
+  localizeMenus(m.MENUS, m.PLAYBACK_SETTINGS, m.NOTE_INPUT_MENUS);
   return (menuData = m.MENUS);
 });
 const TOP = ['menuFile', 'menuEdit', 'menuView', 'menuAdd', 'menuFormat', 'menuTools', 'menuPlugins', 'menuHelp'] as const;
@@ -3175,11 +3386,12 @@ document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement) keyboardLock?.unlock?.();
 });
 
-// Redo is Qt's QKeySequence::Redo, which on Windows is also Ctrl+Y.
-const SHORTCUTS: Record<string, string> = { 'Ctrl+=': 'zoomin', 'Ctrl+Y': 'action://notation/redo' };
+// Redo is Qt's QKeySequence::Redo, which on Windows is also Ctrl+Y. A key can have more than one action (item L9c,
+// decision 7 of L9): the first one on in its context is done, as the desktop's ShortcutsController does.
+const SHORTCUTS: Record<string, string[]> = { 'Ctrl+=': ['zoomin'], 'Ctrl+Y': ['action://notation/redo'] };
 for (const code of Object.keys(COMMANDS)) {
   const shortcut = ACTIONS[code]?.k;
-  if (shortcut) SHORTCUTS[shortcut] = code;
+  if (shortcut) (SHORTCUTS[shortcut] ??= []).push(code);
 }
 
 /** The browser's names of keys that Qt's key sequences (shortcuts.xml) name otherwise (item L5j2: the arrows). */
@@ -3227,28 +3439,40 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   // The "escape" action (NotationActionController::resetState): with a selection, it goes (item L5j)
-  // (in note input, it ends the note input: item L3f2)
+  // (in note input, it ends the note input: item L3f2). Item L9c: once the actions are used, it is theirs
+  // (action://notation/cancel), in turn with them
+  const target = event.target as Node;
+  const onScore = target === document.body || desk.contains(target) || noteBar.parentElement!.contains(target);
+  if (event.key === 'Escape' && !typing && current && app.dataset.area === 'score' && actionsUsed && onScore) {
+    event.preventDefault();
+    void noteAction('action://notation/cancel');
+    return;
+  }
   if (event.key === 'Escape' && !typing && selectionShown && (!selectionShown.none || selectionShown.input) && current && app.dataset.area === 'score') {
     event.preventDefault();
     void selectRequest('selectClear', {});
     return;
   }
   const shortcut = shortcutOf(event);
-  const code = SHORTCUTS[shortcut];
-  if (!code) return;
+  const codes = SHORTCUTS[shortcut];
+  if (!codes) return;
   // A key without Ctrl or a function key is typing when a text box has focus.
   if (typing && !event.ctrlKey && !event.metaKey && !/^F\d+$/.test(event.key)) return;
-  // Undo and Redo in a text box are the box's own
-  if (typing && code.startsWith('action://notation/')) return;
   // Space on a button or a tab presses it; it plays from anywhere else, as in MuseScore with the score in focus.
   if (shortcut === 'Space' && (event.target as HTMLElement).closest?.('button, a, select, summary, [role="tab"], [role="menuitem"]')) return;
-  const command = COMMANDS[code];
-  // A notation shortcut works with the score in focus (item L5j2), not in a panel, a toolbar or a text box
-  if (command.notation && !(event.target === document.body || desk.contains(event.target as Node))) return;
-  if (command.enabled && !command.enabled()) return;
+  const code = codes.find((code) => {
+    const command = COMMANDS[code];
+    // Undo and Redo in a text box are the box's own
+    if (typing && code.startsWith('action://notation/')) return false;
+    // A notation shortcut works with the score in focus (item L5j2), not in a panel or a text box; item L9c: and on
+    // the note input toolbar, as the desktop's startNoteInputAllowed lets it
+    if (command.notation && !onScore) return false;
+    return !command.enabled || command.enabled();
+  });
+  if (!code) return;
   event.preventDefault();
   closeMenus();
-  command.run();
+  COMMANDS[code].run();
 });
 document.addEventListener('keyup', (event) => {
   if (event.key !== 'Alt' || !altAlone) return;
@@ -3310,5 +3534,14 @@ Object.assign(window, {
   leveDropKept: async () => {
     await switching;
     for (const key of [...engineKept]) heldByEngine((await engine.request('drop', { key })).held);
+  },
+  // Item L9c: once every key pressed so far has its answer (the actions, the selection's requests and the tab
+  // switches), for tools/leve/check-note-input-app.mjs
+  leveIdle: async () => {
+    for (;;) {
+      const queues = [selectionQueue, switching];
+      await Promise.all(queues);
+      if (queues[0] === selectionQueue && queues[1] === switching) return;
+    }
   },
 });

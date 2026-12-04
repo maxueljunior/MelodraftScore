@@ -37,7 +37,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   panelOptions: 'Más opciones',
   notYet: 'Aún no disponible',
   notYetOf: '%1: aún no disponible',
-  panelEmpty: 'Aún no disponible. Por ahora esta versión abre y muestra partituras; escribir llegará después.',
+  panelEmpty: 'Aún no disponible. Para escribir notas, use la barra de entrada de notas, encima de la partitura.',
   zoom: 'Zoom',
   zoomBox: 'Porcentaje de zoom',
   pageOf: 'Página %1 de %2',
@@ -139,6 +139,9 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   brInput: 'Modo de entrada de seis teclas',
   brInputHint: 'Entrada de seis teclas: F, D, S y J, K, L son los puntos 1, 2, 3 y 4, 5, 6 de una celda braille; pulse juntos los puntos de una celda, y la nota, el silencio o el intervalo que escribe se introduce en la partitura. Espacio con F, D o S elige el grupo de duraciones; Más y Menos duplican y reducen a la mitad la duración; Supr elimina. N vuelve a la navegación.',
   brTuplet: 'Valor irregular %1',
+  noteInputTip: 'Elija una duración en la barra o con las teclas 1 a 9 y escriba la letra de la nota, de A a G. Esc termina la introducción de notas.',
+  noteInputTipHide: 'Ocultar este consejo',
+  noteInputNoParts: 'La partitura no tiene instrumentos en los que escribir.',
 };
 
 const locale: Locale = {

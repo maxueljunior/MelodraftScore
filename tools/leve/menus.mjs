@@ -201,6 +201,9 @@ for (const sc of scText.matchAll(/<SC>([\s\S]*?)<\/SC>/g)) {
 }
 // The menu's undo and redo are the notation's; their shortcuts are set on the app-wide actions they stand for.
 const SHORTCUT_OF = { 'action://notation/undo': 'action://undo', 'action://notation/redo': 'action://redo' };
+// The keys of the notation's Delete (item L9c): the app-wide action's, which the notation's stands for
+// (NotationActionController registers action://notation/delete for it); its menu item shows none, as above.
+const KEY_OF = { ...SHORTCUT_OF, 'action://notation/delete': 'action://delete' };
 
 function build(node, inAppMenu = true) {
   if (node === '-') return 0;
@@ -240,6 +243,50 @@ const playbackSettings = [
   '-', 'repeat', 'play-chord-symbols', 'toggle-hear-playback-when-editing', 'pan', 'countin', '-', 'loop-in', 'loop-out',
 ].map((node) => build(node, false));
 
+// The note input toolbar (item L9c): its buttons and their order, as NotationUiActions::defaultNoteInputBarConfig
+// lists them (src/notationscene/internal/notationuiactions.cpp; the ones it shows, "" a separator), then the "Add"
+// button (NoteInputBarModel::makeAddItem); and the menus of its tuplet button and of "Add" (makeTupletItems,
+// makeAddItems), each checked against noteinputbarmodel.cpp.
+const uiActionsSource = readFileSync(join(ms, 'src/notationscene/internal/notationuiactions.cpp'), 'utf8');
+const barStart = uiActionsSource.indexOf('NotationUiActions::defaultNoteInputBarConfig()');
+const barConfig = uiActionsSource.slice(barStart, uiActionsSource.indexOf('};', barStart));
+const noteInputBar = [...barConfig.matchAll(/\{\s*"([^"]*)"\s*,\s*(true|false)\s*\}/g)]
+  .filter((m) => m[2] === 'true')
+  .map((m) => (m[1] ? m[1] : 0));
+if (noteInputBar.length < 30 || !noteInputBar.includes('pad-note-4')) throw new Error('defaultNoteInputBarConfig was not found');
+const barModel = readFileSync(join(ms, 'src/notationscene/qml/MuseScore/NotationScene/noteinputbarmodel.cpp'), 'utf8');
+const NOTE_INPUT_MENUS = [
+  sub('tuplet', 'action', 'Tuplet', ['duplet', 'triplet', 'quadruplet', 'quintuplet', 'sextuplet', 'septuplet', 'octuplet', 'nonuplet', 'tuplet-dialog']),
+  sub('add', 'global', 'Add', [
+    sub('add-notes', 'notation', 'Notes', ['note-c', 'note-d', 'note-e', 'note-f', 'note-g', 'note-a', 'note-b', '-', 'chord-c', 'chord-d', 'chord-e', 'chord-f', 'chord-g', 'chord-a', 'chord-b']),
+    sub('add-intervals', 'notation', 'Intervals', [
+      'interval1', 'interval2', 'interval3', 'interval4', 'interval5', 'interval6', 'interval7', 'interval8', 'interval9', 'interval10', '-',
+      'interval-2', 'interval-3', 'interval-4', 'interval-5', 'interval-6', 'interval-7', 'interval-8', 'interval-9', 'interval-10',
+    ]),
+    sub('add-measures', 'notation', 'Measures', [
+      'insert-measure', 'append-measure', '-', 'insert-measures', 'insert-measures-after-selection', '-', 'insert-measures-at-start-of-score', 'append-measures',
+    ]),
+    sub('add-frames', 'notation', 'Frames', [
+      'insert-hbox', 'insert-vbox', 'insert-textframe', 'insert-fretframe', '-',
+      sub('add-frames-append', 'notation', 'Insert at end of score', ['append-hbox', 'append-vbox', 'append-textframe', 'append-fretframe']),
+    ]),
+    sub('add-text', 'notation', 'Text', [
+      'title-text', 'subtitle-text', 'composer-text', 'poet-text', 'part-text', '-', 'system-text', 'staff-text', 'add-dynamic',
+      'expression-text', 'rehearsalmark-text', 'instrument-change-text', 'fingering-text', '-', 'sticking-text', 'chord-text',
+      'roman-numeral-text', 'nashville-number-text', 'lyrics', 'figured-bass', 'tempo',
+    ]),
+    sub('add-lines', 'notation', 'Lines', ['add-slur', 'add-hairpin', 'add-hairpin-reverse', 'add-8va', 'add-8vb', 'add-noteline']),
+    sub('add-chords', 'notation', 'Chords and fretboard diagrams', [
+      'chord-text', 'add-fretboard-diagram', '-', ['insert-fretframe', 'notation', 'Fretboard diagram legend'],
+    ]),
+  ]),
+];
+for (const text of ['makeMenuItem("tuplet-dialog")', 'TranslatableString("global", "Add")', 'TranslatableString("notation", "Chords and fretboard diagrams")',
+  'makeMenuItem("add-noteline")', 'makeMenuItem("insert-fretframe", TranslatableString("notation", "Fretboard diagram legend"))']) {
+  if (!barModel.includes(text)) throw new Error(`${text} is not in noteinputbarmodel.cpp`);
+}
+const noteInputMenus = NOTE_INPUT_MENUS.map((node) => build(node, false));
+
 // The actions the toolbars, the panels' rail and the status bar show, and the commands the page runs by their
 // shortcut (File > Save, Save as, Save a copy), by the code MuseScore gives them.
 const TOOLBAR = [
@@ -255,14 +302,18 @@ const TOOLBAR = [
   'next-segment-element', 'prev-segment-element', 'select-next-chord', 'select-prev-chord', 'select-next-measure',
   'select-prev-measure', 'select-staff-above', 'select-staff-below', 'select-begin-line', 'select-end-line',
   'select-begin-score', 'select-end-score', 'notation-select-all',
-];
+  // The note input toolbar's buttons (item L9c), and the keys of note input: the letters (Add > Notes), the durations
+  // the toolbar does not show, and Delete
+  ...noteInputBar.filter((code) => code),
+  'note-c', 'note-d', 'note-e', 'note-f', 'note-g', 'note-a', 'note-b', 'note-breve', 'note-longa', 'action://notation/delete',
+].filter((code, index, list) => list.indexOf(code) === index);
 const actionX = {};
 const actions = Object.fromEntries(
   TOOLBAR.map((code) => {
     const title = titles.get(code);
     if (!title) throw new Error(`no title for ${code}`);
     const item = { en: title.en, pt: title.pt };
-    const k = shortcuts.get(SHORTCUT_OF[code] ?? code);
+    const k = shortcuts.get(KEY_OF[code] ?? code);
     if (k) item.k = k;
     actionX[code] = title.x;
     return [code, item];
@@ -324,6 +375,10 @@ const actionsText = `// Written by tools/leve/menus.mjs from the MuseScore Studi
 // The titles (en, pt, with & before the letter that opens it from the keyboard) and shortcuts (k) of the actions
 // on the toolbars, the panels' rail and the status bar, and of the commands run by their shortcut.
 export const ACTIONS: Record<string, { en: string; pt: string; k?: string }> = ${JSON.stringify(actions)};
+
+/** The note input toolbar's buttons in order, 0 a separator (NotationUiActions::defaultNoteInputBarConfig, the ones it
+ *  shows); the "Add" button comes after them. */
+export const NOTE_INPUT_BAR: (string | 0)[] = ${JSON.stringify(noteInputBar)};
 
 /** Undo and Redo with the name of the change (%1), and the names of the changes the engine undoes (by their English
  *  name, as the engine gives them). */
@@ -541,6 +596,9 @@ const MS_MESSAGES = {
   save: ['global', 'Save'],
   playback: ['appshell', 'Playback controls'],
   noteInput: ['appshell', 'Note input'],
+  // Item L9c: what the desktop tells the screen reader when the note input starts and ends (NotationNoteInput)
+  inputByNoteNameMode: ['noteInputMethod', 'Input by note name mode'],
+  normalMode: ['noteInputMethod', 'Normal mode'],
   tempo: ['engraving', 'Tempo'],
   pause: ['action', 'Pause'],
   speed: ['playback', 'Speed'],
@@ -818,6 +876,7 @@ const localeTexts = Object.fromEntries(
     };
     walk(data);
     walk(playbackSettings);
+    walk(noteInputMenus);
     const localeData = {
       menus,
       actions: Object.fromEntries(Object.entries(actionX).map(([code, x]) => [code, x[l]])),
@@ -859,6 +918,9 @@ export const MENUS: MenuEntry[] = ${JSON.stringify(data)};
 
 /** The playback toolbar's "Playback settings" menu (PlaybackToolBarModel::updateActions). */
 export const PLAYBACK_SETTINGS: (MenuEntry | 0)[] = ${JSON.stringify(playbackSettings)};
+
+/** The note input toolbar's menus (item L9c): its tuplet button's and its "Add" button's (NoteInputBarModel). */
+export const NOTE_INPUT_MENUS: MenuEntry[] = ${JSON.stringify(noteInputMenus)};
 `;
 
 // The Layout panel's staff names (item L5l2): Staff::staffName is the user name of the staff's clef (TConv's
