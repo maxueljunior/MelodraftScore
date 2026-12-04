@@ -62,7 +62,7 @@ void noteInputFollowSelection(mu::engraving::Score* score);
 bool noteInputSelectionNotify(mu::engraving::Score* score);
 
 //! Item L9a: the score's input state as text (InputState, its elements by their places in the score, as selectionSave
-//! keeps them; all of it but the slur), and put back in the score opened anew the same way: what the Braille panel's
+//! keeps them; item L9e: the slur by its tick, track and place among the slurs there), and put back in the score opened anew the same way: what the Braille panel's
 //! keys and the actions keep with what they read besides the score (brailleSave's "I" line, leve_action's "saved").
 std::string noteInputStateSave(mu::engraving::Score* score);
 void noteInputStateRestore(mu::engraving::Score* score, const std::string& saved);

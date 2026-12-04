@@ -1,4 +1,4 @@
-// Checks the actions that write the score (items L9a and L9d of docs/LEVE.md) against the real app MuseScore Studio 4.7.6:
+// Checks the actions that write the score (items L9a, L9d and L9e of docs/LEVE.md) against the real app MuseScore Studio 4.7.6:
 // tests/fixtures/note-input/ holds what the real app gave for each scenario of keys (golden.json, the bars of its
 // MusicXML export as describe.mjs describes them; tools/record-note-input.ps1 pressed the keys of scenarios.json one
 // scenario after another on base.mscz, which became recorded.mscz). The octave of a letter comes from the note before
@@ -46,9 +46,11 @@ const L9D = [
   'accidental then repeat in the bar', 'key signature applies', 'accidental ends with the bar', 'second voice',
   'second voice from beat 3',
 ];
+/** Item L9e: the 2 whose key is the tie (T) */
+const L9E = ['tie', 'tie a chord'];
 const wanted = process.argv.slice(2);
-const scenarios = allScenarios.filter((s) => (L9A.includes(s.name) || L9D.includes(s.name)) && (!wanted.length || wanted.includes(s.name)));
-if (!wanted.length && scenarios.length !== 34) throw new Error(`${scenarios.length} scenarios, not 34`);
+const scenarios = allScenarios.filter((s) => [...L9A, ...L9D, ...L9E].includes(s.name) && (!wanted.length || wanted.includes(s.name)));
+if (!wanted.length && (scenarios.length !== 36 || allScenarios.length !== 36)) throw new Error(`${scenarios.length} scenarios, not 36`);
 
 /** The recorder's keys as the actions shortcuts.xml gives them (docs/LEVE-REGISTRO.md, L9, decision 13) */
 const DURATIONS = ['pad-note-64', 'pad-note-32', 'pad-note-16', 'pad-note-8', 'pad-note-4', 'pad-note-2', 'pad-note-1', 'note-breve', 'note-longa'];
@@ -71,6 +73,11 @@ function codeOf(key) {
   if (key === 'ctrl+up' || key === 'ctrl+down') return `pitch-${key.slice(5)}-octave`;
   if (/^ctrl\+alt\+[1-4]$/.test(key)) return `voice-${key.slice(-1)}`;
   if (key === 'ctrl+y') return 'action://notation/redo';
+  // Item L9e
+  if (key === 't') return 'tie';
+  if (key === 's') return 'add-slur';
+  if (key === 'w') return 'double-duration';
+  if (key === 'q') return 'half-duration';
   throw new Error(`no action for the key ${key}`);
 }
 
@@ -209,7 +216,7 @@ for (const scenario of scenarios) {
     // voice marks its own
     if (/^(flat2?|nat|sharp2?)$/.test(code) && checked.includes(code) === markedBefore.includes(code)) fail(`${code}'s button did not change: ${JSON.stringify(checked)}`);
     if (/^voice-\d$/.test(code) && !checked.includes(code)) fail(`after ${code} the toolbar marks ${JSON.stringify(checked)}`);
-    if (/^(note|chord)-[a-g]$/.test(code) || code === 'rest' || /^pitch-/.test(code)) {
+    if (/^(note|chord)-[a-g]$/.test(code) || code === 'rest' || /^pitch-/.test(code) || code === 'tie') {
       if (!reply.edited) fail(`${code} did not edit`);
     }
     if (/^note-[a-g]$/.test(code)) {
@@ -352,6 +359,112 @@ if (!wanted.length) {
     if (diffAgain.length) fail(`done again, ${diffAgain.join(', ')} differ from the file the keys left`);
     else console.log(`  opened again with its ${session.ops.length} changes done again (the Undo and the Redo too): the same file`);
   }
+}
+
+/** The main .mscx of a saved score, as tools/engine-probe/keys/compare.mjs compares them (the <eid>s and <linkedTo>s
+ *  are random in both apps) */
+const mainMscx = (entries) => {
+  const name = Object.keys(entries).find((entry) => entry.endsWith('.mscx') && !entry.includes('/'));
+  return Buffer.from(entries[name]).toString('utf8').replace(/<eid>[^<]*<\/eid>/g, '<eid/>').replace(/<linkedTo>[^<]*<\/linkedTo>/g, '<linkedTo/>');
+};
+function sameMscx(label, real, ours) {
+  if (ours === real) return true;
+  const a = real.split('\n');
+  const b = ours.split('\n');
+  const at = a.findIndex((line, i) => line !== b[i]);
+  fail(`${label}: the .mscx differs from line ${at + 1}: ${JSON.stringify(a.slice(at, at + 3))} and ${JSON.stringify(b.slice(at, at + 3))}`);
+  return false;
+}
+/** Undo to the file opened, Redo to the end, and the score opened again with the changes done again: the same files */
+function undoRedoReplay(session, file, opened, direct) {
+  const edits = session.ops.reduce((n, op) => n + (op[0] === 'undo' ? -1 : 1), 0);
+  let undone = 0;
+  while (session.action('action://notation/undo').done) undone += 1;
+  const diffStart = differing(saved(), opened);
+  let redone = 0;
+  while (session.action('action://notation/redo').done) redone += 1;
+  const diffEnd = differing(saved(), direct);
+  if (undone !== redone || undone !== edits) fail(`${edits} changes on the stack, ${undone} undone and ${redone} redone`);
+  if (diffStart.length) fail(`undone, ${diffStart.join(', ')} differ from the file opened`);
+  if (diffEnd.length) fail(`redone, ${diffEnd.join(', ')} differ from the file the keys left`);
+  if (!diffStart.length && !diffEnd.length) console.log(`  ${undone} changes undone: the file opened; redone: the file the keys left`);
+  leve.open(file);
+  replay(session.ops);
+  const diffAgain = differing(saved(), direct);
+  if (diffAgain.length) fail(`done again, ${diffAgain.join(', ')} differ from the file the keys left`);
+  else console.log(`  opened again with its ${session.ops.length} changes done again (the Undo and the Redo too): the same file`);
+}
+
+// Item L9e: the 36 scenarios one after another on base.mscz, as the recorder pressed them (tools/record-note-input.ps1:
+// Esc, Esc, the bar found, the keys, Esc), save the .mscx the real app saved (recorded.mscz, the <eid>s apart)
+if (!wanted.length) {
+  console.log('the 36 scenarios in order on base.mscz (item L9e)');
+  leve.open(base);
+  const opened = saved();
+  const session = makeSession();
+  const go = (bar) => {
+    session.action('action://notation/cancel');
+    session.action('action://notation/cancel');
+    session.click(bar - 1);
+  };
+  for (const scenario of allScenarios) {
+    go(scenario.bar);
+    for (const key of scenario.keys.split(' ')) {
+      if (key.startsWith('find:')) go(Number(key.slice(5)));
+      else if (!session.action(codeOf(key)).done) fail(`${scenario.name}: ${key} was not enabled`);
+    }
+    session.action('action://notation/cancel');
+  }
+  const direct = saved();
+  const real = mainMscx(unzipSync(readFileSync(recorded)));
+  if (sameMscx('in order', real, mainMscx(direct))) console.log(`  the .mscx as recorded.mscz's (${real.split('\n').length} lines, the <eid>s apart)`);
+  undoRedoReplay(session, base, opened, direct);
+}
+
+// Item L9e: the slur, the tie and the dot on a selection, and the duration doubled and halved (slurs.json, one after
+// another on base.mscz; `bar:N` is Esc, Esc, Ctrl+Home and Ctrl+Right N-1 times), against the .mscx the prototype saved
+// with the same keys (slurs.prototype.mscz, tools/leve/run-prototype-keys.mjs); the toolbar marks the input's slur
+if (!wanted.length) {
+  console.log('the slurs, the ties and the dots on a selection, and W and Q, on base.mscz (item L9e)');
+  const steps = JSON.parse(readFileSync(join(fixtures, 'slurs.json'), 'utf8'));
+  leve.open(base);
+  const opened = saved();
+  const session = makeSession();
+  const SELECT = { right: 'notation-move-right', 'shift+right': 'select-next-chord', 'shift+left': 'select-prev-chord', 'ctrl+home': 'first-element', 'ctrl+right': 'notation-move-right-quickly' };
+  const select = (code) => {
+    if (!session.select(code)) fail(`${code} did nothing`);
+  };
+  for (const step of steps) {
+    let slurs = 0;
+    for (const key of step.keys.split(' ')) {
+      if (key.startsWith('bar:')) {
+        session.action('action://notation/cancel');
+        session.action('action://notation/cancel');
+        select(SELECT['ctrl+home']);
+        for (let k = 1; k < Number(key.slice(4)); k += 1) select(SELECT['ctrl+right']);
+        continue;
+      }
+      if (SELECT[key]) {
+        select(SELECT[key]);
+        continue;
+      }
+      const code = codeOf(key);
+      const reply = session.action(code);
+      if (!reply.done) fail(`${step.name}: ${key} was not enabled`);
+      const { checked } = reply.selection.bar;
+      if (code === 'add-slur' && checked.includes('note-input')) {
+        // In note input S starts the slur that follows the notes, and ends it pressed again (updateSlurState)
+        slurs += 1;
+        if (checked.includes('add-slur') !== (slurs % 2 === 1)) fail(`${step.name}: after S number ${slurs} the toolbar marks ${JSON.stringify(checked)}`);
+      }
+      if (['tie', 'pad-dot', 'double-duration', 'half-duration'].includes(code) && !checked.includes('note-input') && !reply.edited) fail(`${step.name}: ${key} did not edit`);
+    }
+    console.log(`  ${step.name}  [${step.keys}]`);
+  }
+  const direct = saved();
+  const prototype = mainMscx(unzipSync(readFileSync(join(fixtures, 'slurs.prototype.mscz'))));
+  if (sameMscx('the slurs', prototype, mainMscx(direct))) console.log(`  the .mscx as the prototype's (${prototype.split('\n').length} lines, the <eid>s apart)`);
+  undoRedoReplay(session, base, opened, direct);
 }
 
 const loaded = Object.keys(engine.leveParts.loaded).sort();

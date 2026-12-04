@@ -1,0 +1,12 @@
+[
+  { "name": "slur follows the notes, S ends it", "keys": "bar:1 n 5 c s d e s f esc" },
+  { "name": "slur over the barline, Esc ends it", "keys": "bar:3 n 5 c d s e f g a esc" },
+  { "name": "slur on a range", "keys": "bar:5 n 5 c d e f esc left left left shift+right shift+right s esc" },
+  { "name": "tie on a selected note", "keys": "bar:7 n 5 c c e e esc left left left t esc" },
+  { "name": "tie on a range", "keys": "bar:9 n 5 d d d d esc shift+left shift+left shift+left t esc" },
+  { "name": "dot on a selected note", "keys": "bar:11 n 5 c d e f esc left left left . esc" },
+  { "name": "dot on a range", "keys": "bar:13 n 4 c d e f g a b c esc shift+left shift+left . esc" },
+  { "name": "double and halve in note input", "keys": "bar:15 n 5 w c q d q e w f esc" },
+  { "name": "double and halve a selection", "keys": "bar:18 n 4 c d e f esc left left left w right q esc" },
+  { "name": "slur on a selected note", "keys": "bar:20 n 5 c d e f esc left left left s" }
+]

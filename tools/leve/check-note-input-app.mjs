@@ -1,16 +1,19 @@
-// Checks the note input in the app (items L9c and L9d of docs/LEVE.md) against the real app MuseScore Studio 4.7.6: the
-// 34 scenarios of items L9a and L9d (tools/leve/check-note-input.mjs does them in Node, by the engine's functions) pressed on the
+// Checks the note input in the app (items L9c, L9d and L9e of docs/LEVE.md) against the real app MuseScore Studio 4.7.6:
+// the 36 scenarios (tools/leve/check-note-input.mjs does them in Node, by the engine's functions) pressed on the
 // keyboard in the page built (`npm run build:leve`), in Chromium. As docs/LEVE-REGISTRO.md's L9, decision 13, says:
 // recorded.mscz opened, and for each scenario its bars selected and deleted (the bar rests of base.mscz again), then
 // its keys, and Esc. The bars are reached with the keyboard too: Esc, Esc, Ctrl+Home, Right and Ctrl+Right to the bar
 // (the recorder's `find:N`), and Ctrl+Shift+Right over its bars before Delete. The scenarios' bars are apart, so they
 // run one after the other on the same score. Then the score is saved (window.leveDump), opened in the engine in Node,
 // and each scenario's bars, exported in MusicXML and described by describe.mjs, are golden.json's.
-// Also the time of a note: from the letter's keydown to its page drawn again (a canvas's data-drawn set).
+// Also the time of a note: from the letter's keydown to its page drawn again (a canvas's data-drawn set). Item L9e: and
+// the slurs, the ties and dots on a selection and W and Q of slurs.json pressed on base.mscz (`bar:N` is Esc, Esc,
+// Ctrl+Home and Ctrl+Right N-1 times) save the .mscx the prototype saved with the same keys (slurs.prototype.mscz).
 //   node tools/leve/check-note-input-app.mjs [<dist>] [--viewport=1600x1000] [--headed] [<scenario name>…]
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { unzipSync } from 'fflate';
 import { JSDOM } from 'jsdom';
 import { chromium } from 'playwright';
 import { describeBar } from '../../tests/fixtures/note-input/describe.mjs';
@@ -43,12 +46,18 @@ const L9D = [
   'accidental then repeat in the bar', 'key signature applies', 'accidental ends with the bar', 'second voice',
   'second voice from beat 3',
 ];
-const scenarios = allScenarios.filter((s) => (L9A.includes(s.name) || L9D.includes(s.name)) && (!wanted.length || wanted.includes(s.name)));
-if (!wanted.length && scenarios.length !== 34) throw new Error(`${scenarios.length} scenarios, not 34`);
+/** Item L9e: the 2 whose key is the tie (T) */
+const L9E = ['tie', 'tie a chord'];
+const scenarios = allScenarios.filter((s) => [...L9A, ...L9D, ...L9E].includes(s.name) && (!wanted.length || wanted.includes(s.name)));
+if (!wanted.length && scenarios.length !== 36) throw new Error(`${scenarios.length} scenarios, not 36`);
 
 /** The recorder's keys as Playwright presses them (the app's shortcuts are MuseScore's: shortcuts.xml) */
 function keyOf(key) {
   if (/^[1-9.a-gn]$/.test(key)) return key;
+  // Item L9e: the tie, the slur, W and Q, and the selection's arrows
+  if (/^[stwq]$/.test(key)) return key;
+  if (key === 'right') return 'ArrowRight';
+  if (key === 'shift+left' || key === 'shift+right') return `Shift+Arrow${key[6].toUpperCase()}${key.slice(7)}`;
   if (key === 'esc') return 'Escape';
   if (key === 'left') return 'ArrowLeft';
   if (key === 'ctrl+z') return 'Control+z';
@@ -182,6 +191,45 @@ const undoTitle = await page.locator('.undo [data-a="action://notation/undo"]').
 const dump = await page.evaluate(() => window.leveDump());
 const times = (await page.evaluate(() => window.leveNoteTimes)).sort((a, b) => a - b);
 const replies = (await page.evaluate(() => window.leveReplyTimes)).sort((a, b) => a - b);
+
+// Item L9e: slurs.json on base.mscz, in a page of its own
+let slursDump = null;
+if (!wanted.length) {
+  console.log('the slurs, the ties and the dots on a selection, and W and Q, on base.mscz (item L9e)');
+  const second = await browser.newPage({ locale: 'en-US', viewport: { width, height } });
+  second.on('pageerror', (error) => fail(`page error: ${error.message}`));
+  await second.addInitScript(() => localStorage.setItem('notavia-playback', JSON.stringify({ hearWhenEditing: false })));
+  await second.goto(server.url);
+  await second.waitForSelector('body[data-engine="ready"]', { timeout: 120000 });
+  await second.locator('#file').setInputFiles(join(fixtures, 'base.mscz'));
+  await second.waitForFunction(() => document.querySelector('#score')?.dataset.state === 'shown', null, { timeout: 120000 });
+  await second.locator('#score').focus();
+  const pressOn = async (key) => {
+    await second.keyboard.press(key);
+    await second.evaluate(() => window.leveIdle());
+  };
+  const slurButton = () => second.locator('#notes [data-note="add-slur"]').getAttribute('aria-pressed');
+  for (const step of JSON.parse(readFileSync(join(fixtures, 'slurs.json'), 'utf8'))) {
+    let slurs = 0;
+    for (const key of step.keys.split(' ')) {
+      if (key.startsWith('bar:')) {
+        await pressOn('Escape');
+        await pressOn('Escape');
+        await pressOn('Control+Home');
+        for (let k = 1; k < Number(key.slice(4)); k += 1) await pressOn('Control+ArrowRight');
+        continue;
+      }
+      await pressOn(keyOf(key));
+      // In note input S starts the slur that follows the notes (its button marked), and ends it pressed again
+      if (key === 's' && (await second.locator('.input-cursor').isVisible())) {
+        slurs += 1;
+        if ((await slurButton()) !== String(slurs % 2 === 1)) fail(`${step.name}: after S number ${slurs} the slur's button is ${await slurButton()}`);
+      }
+    }
+    console.log(`  ${step.name}  [${step.keys}]`);
+  }
+  slursDump = await second.evaluate(() => window.leveDump());
+}
 await browser.close();
 await server.close();
 
@@ -198,12 +246,28 @@ for (const scenario of scenarios) {
   if (JSON.stringify(got) !== JSON.stringify(want)) fail(`${scenario.name}: the bars are ${JSON.stringify(got)}, the real app's ${JSON.stringify(want)}`);
   else same += 1;
 }
+// Item L9e: the slurs' score as the prototype's (the main .mscx, the <eid>s and <linkedTo>s apart, as compare.mjs)
+let slursSame = null;
+if (slursDump) {
+  const mainMscx = (entries) => {
+    const name = Object.keys(entries).find((entry) => entry.endsWith('.mscx') && !entry.includes('/'));
+    return Buffer.from(entries[name]).toString('utf8').replace(/<eid>[^<]*<\/eid>/g, '<eid/>').replace(/<linkedTo>[^<]*<\/linkedTo>/g, '<linkedTo/>');
+  };
+  const want = mainMscx(unzipSync(readFileSync(join(fixtures, 'slurs.prototype.mscz')))).split('\n');
+  const got = mainMscx(unzipSync(Buffer.from(slursDump.mscz, 'base64'))).split('\n');
+  slursSame = want.join('\n') === got.join('\n');
+  if (!slursSame) {
+    const at = want.findIndex((line, i) => line !== got[i]);
+    fail(`the slurs: the .mscx differs from the prototype's from line ${at + 1}: ${JSON.stringify(want.slice(at, at + 3))} and ${JSON.stringify(got.slice(at, at + 3))}`);
+  }
+}
 const median = times.length ? times[times.length >> 1] : NaN;
 console.log(
   JSON.stringify({
     viewport: `${width}x${height}`,
     scenarios: scenarios.length,
     asTheRealApp: same,
+    slursAsThePrototype: slursSame,
     keysSeconds,
     notes: times.length,
     noteMs: { median: Math.round(median * 10) / 10, min: Math.round((times[0] ?? NaN) * 10) / 10, max: Math.round((times.at(-1) ?? NaN) * 10) / 10 },

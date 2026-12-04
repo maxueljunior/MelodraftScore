@@ -10,11 +10,21 @@
 #include <vector>
 
 #include "engraving/dom/accidental.h"
+#include "engraving/dom/barline.h"
+#include "engraving/dom/chord.h"
+#include "engraving/dom/factory.h"
 #include "engraving/dom/input.h"
 #include "engraving/dom/masterscore.h"
+#include "engraving/dom/measure.h"
 #include "engraving/dom/mscore.h"
+#include "engraving/dom/navigate.h"
+#include "engraving/dom/note.h"
 #include "engraving/dom/score.h"
+#include "engraving/dom/segment.h"
 #include "engraving/dom/select.h"
+#include "engraving/dom/slur.h"
+#include "engraving/dom/tie.h"
+#include "engraving/dom/utils.h"
 #include "engraving/editing/undo.h"
 
 #include "levenoteinput.h"
@@ -30,6 +40,16 @@ const char NOTE_INPUT[] = "note-input";
 const char BY_NOTE_NAME[] = "note-input-by-note-name";
 const char MOVE_LEFT[] = "notation-move-left";
 const char REST[] = "rest";
+const char TIE[] = "tie";
+const char SLUR[] = "add-slur";
+const char DOUBLE_DURATION[] = "double-duration";
+const char HALF_DURATION[] = "half-duration";
+
+//! Item L9e: the tie, the slur and the duration doubled and halved
+bool tieSlurOrDurationOf(const std::string& code)
+{
+    return code == TIE || code == SLUR || code == DOUBLE_DURATION || code == HALF_DURATION;
+}
 
 //! NotationActionController::init's registerPadNoteAction: the durations, the dots and the rest (item L9d)
 bool padOf(const std::string& code, Pad& pad)
@@ -291,6 +311,232 @@ void changeVoice(Score* score, voice_idx_t voice, leve::ActionOut& out)
         leve::noteInputChangeVoice(score, voice);
     }
 }
+
+//! Item L9e: NotationActionController::addTie
+void addTie(Score* score, leve::ActionOut& out)
+{
+    if (leve::noteInputMode(score)) {
+        //! NotationNoteInput::addTie (Score::cmdAddTie makes its change itself; what the undo stack's stackChanged does
+        //! after it, noteInputSelectionNotify)
+        score->cmdAddTie();
+        leve::noteInputSelectionNotify(score);
+        leve::checkAndShowError();
+        seekAndPlaySelectedElement(score, out);
+        return;
+    }
+
+    //! NotationInteraction::addTieToSelection (Score::cmdToggleTie makes its change itself)
+    Tie* newTie = score->cmdToggleTie();
+    leve::noteInputSelectionNotify(score);
+
+    if (newTie && newTie->tieJumpPoints() && newTie->tieJumpPoints()->size() > 1) {
+        //! selectAndStartEditIfNeeded: its front segment selected (the app edits no element yet: item L9r)
+        EngravingItem* element = newTie->segmentsEmpty() ? static_cast<EngravingItem*>(newTie) : newTie->frontSegment();
+        score->select(element, SelectType::SINGLE, 0);
+        leve::noteInputSelectionNotify(score);
+    }
+}
+
+//! Item L9e: NotationNoteInput::addSlur: the input's slur, which the notes entered next make longer (Score::cmdAddPitch
+//! and putNote), its front segment drawn selected
+void noteInputAddSlur(Score* score, Slur* slur)
+{
+    score->inputState().setSlur(slur);
+
+    if (slur) {
+        const std::vector<SpannerSegment*>& slurSpannerSegments = slur->spannerSegments();
+        if (!slurSpannerSegments.empty()) {
+            slurSpannerSegments.front()->setSelected(true);
+        }
+    }
+}
+
+//! Item L9e: NotationInteraction::doAddSlur(firstItem, secondItem, slurTemplate)
+void doAddSlur(Score* score, EngravingItem* firstItem, EngravingItem* secondItem, const Slur* slurTemplate)
+{
+    ChordRest* firstChordRest = nullptr;
+    ChordRest* secondChordRest = nullptr;
+
+    Measure* meas = firstItem ? firstItem->findMeasure() : nullptr;
+    bool header = meas && meas->header() && firstItem->tick() == meas->tick() && !firstItem->isChordRest();
+
+    if (firstItem && secondItem
+        && ((firstItem->isBarLine() != secondItem->isBarLine()) || (header && secondItem->isChordRest()))) {
+        const bool outgoing = firstItem->isChordRest();
+        const EngravingItem* otherElement = outgoing ? secondItem : firstItem;
+        ChordRest* cr = outgoing ? toChordRest(firstItem) : toChordRest(secondItem);
+
+        // Check that cr and otherElement are part of the same repeat section
+        Segment* seg1 = toSegment(firstItem->findAncestor(ElementType::SEGMENT));
+        Segment* seg2 = toSegment(secondItem->findAncestor(ElementType::SEGMENT));
+
+        bool differentRepeatSegments = segmentsAreInDifferentRepeatSegments(seg1, seg2);
+        bool validBarline = isValidBarLineForRepeatSection(seg1, seg2);
+
+        if (!cr || (!header && (differentRepeatSegments && !validBarline))) {
+            return;
+        }
+
+        Slur* partialSlur = slurTemplate ? slurTemplate->clone() : Factory::createSlur(score->dummy());
+        if (outgoing) {
+            partialSlur->undoSetOutgoing(true);
+            firstChordRest = toChordRest(cr);
+            const Measure* endMeas = otherElement->findMeasure();
+            ChordRest* endCr = endMeas->lastChordRest(otherElement->track());
+            secondChordRest = endCr;
+        } else {
+            partialSlur->undoSetIncoming(true);
+            secondChordRest = toChordRest(cr);
+            const Measure* startMeas = otherElement->findMeasure();
+            if (otherElement->isBarLine()) {
+                if (toBarLine(otherElement)->barLineType() == BarLineType::END_REPEAT) {
+                    startMeas = startMeas->nextMeasure();
+                }
+            }
+            ChordRest* startCr = startMeas->firstChordRest(otherElement->track());
+            firstChordRest = startCr;
+        }
+        slurTemplate = partialSlur;
+    } else {
+        firstChordRest = toChordRest(firstItem);
+        secondChordRest = toChordRest(secondItem);
+    }
+
+    Slur* slur = firstChordRest->slur(secondChordRest);
+    if (!slur || slur->slurDirection() != DirectionV::AUTO) {
+        slur = score->addSlur(firstChordRest, secondChordRest, slurTemplate);
+    }
+    //! (a hammer-on or pull-off replacing the slur: not "add-slur"'s)
+
+    if (leve::noteInputMode(score)) {
+        noteInputAddSlur(score, slur);
+    } else if (!secondItem) {
+        SlurSegment* segment = slur->frontSegment();
+        //! select({ segment }, SelectType::SINGLE), and startEditGrip(segment, Grip::END): the app edits no element's
+        //! grips yet (item L9r)
+        score->select(segment, SelectType::SINGLE, 0);
+    }
+}
+
+//! Item L9e: NotationInteraction::doAddSlur(slurTemplate), with no template ("Add slur": NotationInteraction::startEdit
+//! and apply)
+void doAddSlur(Score* score)
+{
+    const Slur* slurTemplate = nullptr;
+    score->startCmd(TranslatableString("undoableAction", "Add slur"));
+
+    ChordRest* firstChordRest = nullptr;
+    ChordRest* secondChordRest = nullptr;
+    const auto& sel = score->selection();
+    auto el = sel.uniqueElements();
+
+    if (sel.isRange()) {
+        track_idx_t startTrack = staff2track(sel.staffStart());
+        track_idx_t endTrack = staff2track(sel.staffEnd());
+        for (track_idx_t track = startTrack; track < endTrack; ++track) {
+            firstChordRest = nullptr;
+            secondChordRest = nullptr;
+            for (EngravingItem* e : el) {
+                if (e->track() != track) {
+                    continue;
+                }
+                if (e->isNote()) {
+                    e = toNote(e)->chord();
+                }
+                if (!e->isChord()) {
+                    continue;
+                }
+                ChordRest* cr = toChordRest(e);
+                if (!firstChordRest || firstChordRest->tick() > cr->tick()) {
+                    firstChordRest = cr;
+                }
+                if (!secondChordRest || secondChordRest->tick() < cr->tick()) {
+                    secondChordRest = cr;
+                }
+            }
+
+            bool firstCrTrill = firstChordRest && firstChordRest->isChord() && toChord(firstChordRest)->isTrillCueNote();
+            bool secondCrTrill = secondChordRest && secondChordRest->isChord() && toChord(secondChordRest)->isTrillCueNote();
+
+            if (firstChordRest && (firstChordRest != secondChordRest)
+                && !(firstCrTrill || secondCrTrill)) {
+                doAddSlur(score, firstChordRest, secondChordRest, slurTemplate);
+            }
+        }
+    } else if (sel.isSingle()) {
+        if (sel.element()->isNote() && !toNote(sel.element())->isTrillCueNote()) {
+            doAddSlur(score, toNote(sel.element())->chord(), nullptr, slurTemplate);
+        }
+        //! (a slur segment selected: only a hammer-on or pull-off's)
+    } else {
+        EngravingItem* firstItem = nullptr;
+        EngravingItem* secondItem = nullptr;
+        for (EngravingItem* e : el) {
+            if (e->isNote()) {
+                e = toNote(e)->chord();
+            }
+
+            Measure* meas = e->findMeasure();
+            bool header = meas && meas->header() && e->tick() == meas->tick();
+
+            if (!e->isChord() && !e->isBarLine() && !header) {
+                continue;
+            }
+
+            if (!firstItem || e->isBefore(firstItem)) {
+                firstItem = e;
+            }
+            if (!secondItem || secondItem->isBefore(e)) {
+                secondItem = e;
+            }
+        }
+
+        if (firstChordRest == secondItem && (!firstItem || firstItem->isChordRest())) {
+            ChordRestNavigateOptions options;
+            options.disableOverRepeats = true;
+            secondItem = nextChordRest(toChordRest(firstItem), options);
+        }
+
+        bool firstCrTrill = firstItem && firstItem->isChord() && toChord(firstItem)->isTrillCueNote();
+        bool secondCrTrill = secondItem && secondItem->isChord() && toChord(secondItem)->isTrillCueNote();
+
+        if (firstItem && secondItem && (firstItem->isChordRest() || secondItem->isChordRest()) && !(firstCrTrill || secondCrTrill)) {
+            doAddSlur(score, firstItem, secondItem, slurTemplate);
+        }
+    }
+
+    score->endCmd();
+    leve::noteInputSelectionNotify(score);
+}
+
+//! Item L9e: NotationActionController::addSlur
+void addSlur(Score* score)
+{
+    if (leve::noteInputMode(score) && score->inputState().slur()) {
+        //! NotationNoteInput::resetSlur
+        Slur* slur = score->inputState().slur();
+        score->deselect(slur);
+        noteInputAddSlur(score, nullptr);
+        return;
+    }
+
+    //! NotationInteraction::addSlurToSelection
+    if (score->selection().isNone()) {
+        return;
+    }
+    doAddSlur(score);
+}
+
+//! Item L9e: NotationActionController::doubleNoteInputDuration and halveNoteInputDuration
+void doubleNoteInputDuration(Score* score, bool halve)
+{
+    if (leve::noteInputMode(score)) {
+        leve::noteInputDoubleDuration(score, halve);
+    } else {
+        //! NotationInteraction::increaseDecreaseDuration(-1 or 1, false)
+        leve::noteInputIncDecDuration(score, halve ? 1 : -1, false);
+    }
+}
 }
 
 bool leve::actionKnown(const std::string& code)
@@ -299,7 +545,7 @@ bool leve::actionKnown(const std::string& code)
     AccidentalType type;
     return code == UNDO || code == REDO || code == NOTE_INPUT || code == BY_NOTE_NAME || code == CANCEL || code == DELETE_SELECTION
            || code == MOVE_LEFT || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type) || pitchOf(code) >= 0
-           || voiceOf(code) >= 0;
+           || voiceOf(code) >= 0 || tieSlurOrDurationOf(code);
 }
 
 bool leve::actionMayEdit(const std::string& code)
@@ -307,7 +553,7 @@ bool leve::actionMayEdit(const std::string& code)
     Pad pad;
     AccidentalType type;
     return code == DELETE_SELECTION || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type)
-           || pitchOf(code) >= 0 || voiceOf(code) >= 0;
+           || pitchOf(code) >= 0 || voiceOf(code) >= 0 || tieSlurOrDurationOf(code);
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -337,8 +583,9 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         //! noteInputActionAllowed: not on a tablature (isTablatureStaff)
         return score->inputState().staffGroup() != StaffGroup::TAB;
     }
-    //! note-input and note-input-by-note-name (startNoteInputAllowed), cancel, the pads, the accidentals, the rest and
-    //! the voices (isNotationPage) and the arrows (isNotEditingOrHasPopup): no element is being edited in the app
+    //! note-input and note-input-by-note-name (startNoteInputAllowed), cancel, the pads, the accidentals, the rest, the
+    //! voices, the tie, the slur and the duration doubled and halved (isNotationPage) and the arrows
+    //! (isNotEditingOrHasPopup): no element is being edited in the app
     return true;
 }
 
@@ -399,6 +646,12 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         done = movePitch(score, pitch % 2 == 0, pitch >= 2, out);
     } else if (voice >= 0) {
         changeVoice(score, static_cast<voice_idx_t>(voice), out);
+    } else if (code == TIE) {
+        addTie(score, out);
+    } else if (code == SLUR) {
+        addSlur(score);
+    } else if (code == DOUBLE_DURATION || code == HALF_DURATION) {
+        doubleNoteInputDuration(score, code == HALF_DURATION);
     }
 
     click.changed = before.changed(score->selection());

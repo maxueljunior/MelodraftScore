@@ -310,6 +310,8 @@ const TOOLBAR = [
   // (Shift and the letter, Add > Notes)
   'rest', 'pitch-up', 'pitch-down', 'pitch-up-octave', 'pitch-down-octave', 'chord-c', 'chord-d', 'chord-e', 'chord-f', 'chord-g',
   'chord-a', 'chord-b',
+  // Item L9e: the duration doubled and halved (W and Q)
+  'double-duration', 'half-duration',
 ].filter((code, index, list) => list.indexOf(code) === index);
 const actionX = {};
 const actions = Object.fromEntries(
@@ -351,7 +353,9 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // The actions that write the score (item L9a): NotationNoteInput::padNote and NotationInteraction::toggleDotsForSelection
   'Pad note', 'Toggle augmentation dots',
   // Item L9d: NotationInteraction::toggleAccidentalForSelection and changeSelectedElementsVoice
-  'Toggle accidental', 'Change voice'];
+  'Toggle accidental', 'Change voice',
+  // Item L9e: Score::cmdToggleTie, a tie taken off the selection
+  'Remove tie'];
 const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
 const notationSrc = [
   ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp', 'notationnoteinput.cpp', 'notationinteraction.cpp'].map((file) =>

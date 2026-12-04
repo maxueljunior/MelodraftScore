@@ -3040,6 +3040,11 @@ const NOTE_COMMANDS = new Set([
   ...PITCH_COMMANDS,
   ...'abcdefg'.split('').map((letter) => `chord-${letter}`),
   ...['1', '2', '3', '4'].map((n) => `voice-${n}`),
+  // Item L9e: the tie (T), the slur (S; Add > Lines > Slur) and the duration doubled and halved (W and Q)
+  'tie',
+  'add-slur',
+  'double-duration',
+  'half-duration',
 ]);
 /** Whether an action made the engine download its part "edit" (then Escape is its action too). */
 let actionsUsed = false;

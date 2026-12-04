@@ -360,6 +360,18 @@ std::string leve::noteInputStateSave(Score* score)
         out << " " << v.pitch << " " << v.velocityOverride << " " << v.tpc1 << " " << v.tpc2 << " " << v.fret << " " << v.string << " "
             << static_cast<int>(v.headGroup);
     }
+    //! Item L9e: the input's slur (the slur action's, which the notes entered next make longer), when there is one: "L",
+    //! its tick, its track and its place among the score's slurs of that tick and track (Score::spanner)
+    if (const Slur* slur = is.slur()) {
+        int place = 0;
+        const auto range = score->spanner().equal_range(slur->tick().ticks());
+        for (auto it = range.first; it != range.second && it->second != slur; ++it) {
+            if (it->second->isSlur() && it->second->track() == slur->track()) {
+                ++place;
+            }
+        }
+        out << " L " << slur->tick().ticks() << " " << slur->track() << " " << place;
+    }
     return out.str();
 }
 
@@ -419,8 +431,24 @@ void leve::noteInputStateRestore(Score* score, const std::string& saved)
     is.setAccidentalType(static_cast<AccidentalType>(accidental));
     is.setArticulationIds(articulations);
     is.setNotes(notes);
-    //! (the input's slur is the slur action's, which the app has not got)
-    is.setSlur(nullptr);
+    //! Item L9e: the input's slur, as NotationNoteInput::addSlur sets it (its front segment drawn selected)
+    Slur* slur = nullptr;
+    std::string tag;
+    int slurTick = 0;
+    long long slurTrack = 0;
+    int place = 0;
+    if (i >> tag && tag == "L" && i >> slurTick >> slurTrack >> place) {
+        const auto range = score->spanner().equal_range(slurTick);
+        for (auto it = range.first; it != range.second && !slur; ++it) {
+            if (it->second->isSlur() && static_cast<long long>(it->second->track()) == slurTrack && place-- == 0) {
+                slur = toSlur(it->second);
+            }
+        }
+    }
+    is.setSlur(slur);
+    if (slur && !slur->spannerSegments().empty()) {
+        slur->spannerSegments().front()->setSelected(true);
+    }
 }
 
 void leve::noteInputPadNote(Score* score, Pad pad)

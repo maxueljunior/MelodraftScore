@@ -12,8 +12,10 @@
  * ("note-a" to "note-g"), "action://notation/delete", and the selection's moves (leve::selectionAction, as
  * "notation-move-left"). Item L9d: the rests ("rest", the 0, and "pad-rest", the toolbar's), the accidentals ("flat2",
  * "flat", "nat", "sharp", "sharp2"), the pitch ("pitch-up", "pitch-down", "pitch-up-octave", "pitch-down-octave"), the
- * notes added to the chord ("chord-a" to "chord-g") and the voices ("voice-1" to "voice-4"). Undo and Redo are the
- * engine's (main.cpp, leve_action), which keeps the score's parts.
+ * notes added to the chord ("chord-a" to "chord-g") and the voices ("voice-1" to "voice-4"). Item L9e: the tie ("tie",
+ * T), the slur ("add-slur", S: in note input it follows the notes entered next) and the duration doubled and halved
+ * ("double-duration", W, and "half-duration", Q). Undo and Redo are the engine's (main.cpp, leve_action), which keeps
+ * the score's parts.
  */
 #pragma once
 

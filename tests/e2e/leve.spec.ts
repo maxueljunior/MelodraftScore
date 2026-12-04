@@ -6867,8 +6867,8 @@ test.describe('light version', () => {
     await expect(status).toContainText('Nota; Altura: G5');
     await expect(button('note-input-by-note-name')).toHaveAttribute('aria-pressed', 'false');
     // What the app has not got yet is off, and says so
-    await expect(button('tie')).toHaveAttribute('aria-disabled', 'true');
-    await expect(button('tie')).toHaveAttribute('aria-description', 'Ainda não disponível');
+    await expect(button('add-marcato')).toHaveAttribute('aria-disabled', 'true');
+    await expect(button('add-marcato')).toHaveAttribute('aria-description', 'Ainda não disponível');
     await expect(cursor).toBeHidden();
     await expect(tip).toBeHidden();
 
@@ -6963,6 +6963,53 @@ test.describe('light version', () => {
     await page.getByRole('menuitem', { name: /^Adicionar G ao acorde/ }).click();
     await expect(status).toContainText('Altura: G');
     await expect(undo).toHaveAttribute('title', /Adicionar nota ao acorde/);
+  });
+
+  // Item L9e: the dot, W, Q, T and S on a selected note, the slur that follows the notes in note input (its button) and
+  // Add > Lines > Slur (that the keys give the real app's and the prototype's .mscx, tools/leve/check-note-input*.mjs
+  // check)
+  test('the note input keys of L9e: the dot, W, Q, T and S on a selection, the slur in note input and Add > Lines > Slur', async ({ page }) => {
+    await start(page);
+    const status = page.locator('#status');
+    const button = (code: string) => page.locator(`#notes [data-note="${code}"]`);
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Nota; Altura: G5');
+    for (const code of ['tie', 'add-slur', 'pad-dot']) await expect(button(code)).toHaveAttribute('aria-disabled', 'false');
+    // On the selected note, each key one change to undo
+    for (const [key, name] of [
+      ['.', /Alternar pontos de aumento/],
+      ['w', /Aumentar duração/],
+      ['q', /Diminuir duração/],
+      ['t', /ligadura de prolongamento/],
+      ['s', /Adicionar ligadura de expressão/],
+    ] as const) {
+      await page.keyboard.press(key);
+      await expect(undo).toHaveAttribute('title', name);
+      await page.keyboard.press('Control+z');
+      await expect(undo).not.toHaveAttribute('title', name);
+    }
+    // In note input the slur's button starts the slur that follows the notes, and ends it
+    await page.keyboard.press('n');
+    await page.keyboard.press('c');
+    await button('add-slur').click();
+    await expect(button('add-slur')).toHaveAttribute('aria-pressed', 'true');
+    await expect(undo).toHaveAttribute('title', /Adicionar ligadura de expressão/);
+    await page.keyboard.press('d');
+    await expect(undo).toHaveAttribute('title', /Digitar nota/);
+    await expect(button('add-slur')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('s');
+    await expect(button('add-slur')).toHaveAttribute('aria-pressed', 'false');
+    // Add > Lines > Slur, on the toolbar's "Add", on the note selected after Esc
+    await page.keyboard.press('Escape');
+    await expect(status).toContainText('Nota');
+    await button('add').click();
+    await page.getByRole('menuitem', { name: /^Linhas/ }).hover();
+    await page.getByRole('menuitem', { name: /^Ligadura de expressão/ }).click();
+    await expect(undo).toHaveAttribute('title', /Adicionar ligadura de expressão/);
   });
 
   // Item L9c: a tab the engine let go (item L7g) comes back in the note input the actions left (leve_action_state,
