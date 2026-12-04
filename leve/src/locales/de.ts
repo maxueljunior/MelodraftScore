@@ -143,6 +143,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   noteInputTip: 'Wählen Sie eine Dauer in der Leiste oder mit den Tasten 1 bis 9 und tippen Sie dann den Buchstaben der Note, A bis G. Esc beendet die Noteneingabe.',
   noteInputTipHide: 'Diesen Tipp ausblenden',
   noteInputNoParts: 'Die Partitur hat keine Instrumente, in die geschrieben werden kann.',
+  tupletNeedsNoteRest: 'Wählen Sie zuerst eine Note oder Pause aus, oder starten Sie die Noteneingabe.',
 };
 
 const locale: Locale = {

@@ -142,6 +142,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   noteInputTip: 'Elija una duración en la barra o con las teclas 1 a 9 y escriba la letra de la nota, de A a G. Esc termina la introducción de notas.',
   noteInputTipHide: 'Ocultar este consejo',
   noteInputNoParts: 'La partitura no tiene instrumentos en los que escribir.',
+  tupletNeedsNoteRest: 'Seleccione primero una nota o un silencio, o inicie la introducción de notas.',
 };
 
 const locale: Locale = {

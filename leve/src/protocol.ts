@@ -506,8 +506,9 @@ export interface SelectionState {
    *  selection color fills it) and the width of its left line; null out of note input. */
   input?: [page: number, x: number, y: number, w: number, h: number, voice: number, line: number] | null;
   /** Item L9a: the note input toolbar (NoteInputBarModel::updateState): `allowed`, its buttons are on (the score has
-   *  parts, isInputAllowed); `checked`, the codes of the buttons marked. */
-  bar?: { allowed: boolean; checked: string[] };
+   *  parts, isInputAllowed); `checked`, the codes of the buttons marked. Item L9f: `noteRest`, in note input or a note
+   *  or rest selected (NotationActionController::noteOrRestSelected, which enables the tuplets). */
+  bar?: { allowed: boolean; checked: string[]; noteRest?: boolean };
 }
 
 /** Item L3f: what the Braille panel shows (NotationBraille's brailleInfo): the selected measure in braille, and where
@@ -759,13 +760,15 @@ export type EngineResult = {
   noteInputResume: boolean;
   /** Item L9c: `done`, the action was enabled and done; `announce`, what the screen reader is told (MuseScore's English:
    *  "Input by note name mode", "Normal mode", or ''); `edit`, as 'brailleKeys' gives it: when the action changed the
-   *  score (the op to keep: ['edit', …]), or its layouts laid out pages. */
+   *  score (the op to keep: ['edit', …]), or its layouts laid out pages. Item L9f: `error`, the error the desktop shows
+   *  in a dialog of its own (interactive()->error), by its English title ("Cannot create tuplet"), or ''. */
   action: {
     done: boolean;
     selection: { selection: SelectionState; play: PlayState | null };
     announce: string;
     edit: { op: PartOp | null; shown: ShownNotation } | null;
     errors: string[];
+    error: string;
   };
   /** `selection`: when the cursor was on an element, which is selected, as 'select' answers; else null. */
   brailleCursor: { braille: BrailleText; selection: { selection: SelectionState; play: PlayState | null } | null };

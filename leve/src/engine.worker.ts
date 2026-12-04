@@ -2383,6 +2383,7 @@ async function handle(data: EngineRequest): Promise<void> {
           selection: SelectionState;
           errors: string[];
           announce: string;
+          error: string;
           pages: number[] | 'all';
           saved?: string;
         };
@@ -2402,7 +2403,14 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({
           id: data.id,
           ok: true,
-          result: { done: parsed.done, selection: brailleSelection(parsed.selection), announce: parsed.announce, edit, errors: parsed.errors },
+          result: {
+            done: parsed.done,
+            selection: brailleSelection(parsed.selection),
+            announce: parsed.announce,
+            edit,
+            errors: parsed.errors,
+            error: parsed.error,
+          },
         });
         break;
       }

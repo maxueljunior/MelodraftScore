@@ -24,8 +24,10 @@
 #include "engraving/dom/select.h"
 #include "engraving/dom/slur.h"
 #include "engraving/dom/tie.h"
+#include "engraving/dom/tuplet.h"
 #include "engraving/dom/utils.h"
 #include "engraving/editing/undo.h"
+#include "engraving/style/style.h"
 
 #include "levenoteinput.h"
 
@@ -49,6 +51,19 @@ const char HALF_DURATION[] = "half-duration";
 bool tieSlurOrDurationOf(const std::string& code)
 {
     return code == TIE || code == SLUR || code == DOUBLE_DURATION || code == HALF_DURATION;
+}
+
+//! Item L9f: registerAction("duplet", [this]() { putTuplet(2); })… to "nonuplet" (putTuplet(9)): the count, or 0
+int tupletOf(const std::string& code)
+{
+    static const char* const tuplets[] = { "duplet", "triplet", "quadruplet", "quintuplet", "sextuplet", "septuplet", "octuplet",
+                                           "nonuplet" };
+    for (int k = 0; k < 8; ++k) {
+        if (code == tuplets[k]) {
+            return k + 2;
+        }
+    }
+    return 0;
 }
 
 //! NotationActionController::init's registerPadNoteAction: the durations, the dots and the rest (item L9d)
@@ -537,6 +552,100 @@ void doubleNoteInputDuration(Score* score, bool halve)
         leve::noteInputIncDecDuration(score, halve ? 1 : -1, false);
     }
 }
+
+//! Item L9f: TupletOptions (notationtypes.h), as NotationActionController::putTuplet(int tupletCount) fills it
+struct TupletOptions {
+    Fraction ratio;
+    TupletNumberType numberType = TupletNumberType::SHOW_NUMBER;
+    TupletBracketType bracketType = TupletBracketType::AUTO_BRACKET;
+    bool autoBaseLen = false;
+};
+
+//! Item L9f: NotationInteraction::canAddTupletToSelectedChordRests
+bool canAddTupletToSelectedChordRests(const Score* score)
+{
+    for (ChordRest* chordRest : score->getSelectedChordRests()) {
+        if (chordRest->isGrace() || (chordRest->isChord() && toChord(chordRest)->isTrillCueNote())) {
+            continue;
+        }
+
+        if (chordRest->durationType() < TDuration(DurationType::V_512TH)
+            && chordRest->durationType() != TDuration(DurationType::V_MEASURE)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+//! Item L9f: NotationNoteInput::addTuplet ("Add tuplet": startEdit and apply). The Braille panel's (levenoteinput.cpp,
+//! leve::noteInputAddTuplet) gives its own ratio and the default number and bracket; this one takes the options.
+void addTupletInNoteInput(Score* score, const TupletOptions& options)
+{
+    const InputState& inputState = score->inputState();
+
+    score->startCmd(TranslatableString("undoableAction", "Add tuplet"));
+    score->expandVoice();
+    ChordRest* chordRest = inputState.cr();
+    if (chordRest) {
+        Fraction ratio = options.ratio;
+        if (options.autoBaseLen) {
+            ratio.setDenominator(Tuplet::computeTupletDenominator(ratio.numerator(), inputState.ticks()));
+        }
+        score->changeCRlen(chordRest, inputState.duration());
+        score->addTuplet(chordRest, ratio, options.numberType, options.bracketType);
+    }
+    score->endCmd();
+    leve::noteInputSelectionNotify(score);
+}
+
+//! Item L9f: NotationInteraction::addTupletToSelectedChordRests ("Add tuplet")
+void addTupletToSelectedChordRests(Score* score, const TupletOptions& options)
+{
+    if (score->selection().isNone()) {
+        return;
+    }
+
+    score->startCmd(TranslatableString("undoableAction", "Add tuplet"));
+
+    for (ChordRest* chordRest : score->getSelectedChordRests()) {
+        if (!chordRest->isGrace() && !(chordRest->isChord() && toChord(chordRest)->isTrillCueNote())) {
+            Fraction ratio = options.ratio;
+            if (options.autoBaseLen) {
+                ratio.setDenominator(Tuplet::computeTupletDenominator(ratio.numerator(), chordRest->ticks()));
+            }
+            score->addTuplet(chordRest, ratio, options.numberType, options.bracketType);
+        }
+    }
+
+    score->endCmd();
+    leve::noteInputSelectionNotify(score);
+}
+
+//! Item L9f: NotationActionController::putTuplet(int tupletCount) and putTuplet(const TupletOptions&). The error the
+//! desktop shows (interactive()->error) goes to the page by its English title, as the announcements do.
+void putTuplet(Score* score, int tupletCount, leve::ActionOut& out)
+{
+    TupletOptions options;
+    options.ratio.setNumerator(tupletCount);
+    options.ratio.setDenominator(2);
+    options.autoBaseLen = true;
+    // get the bracket type from score style settings
+    options.bracketType = static_cast<TupletBracketType>(score->style().styleV(Sid::tupletBracketType).toInt());
+    options.numberType = static_cast<TupletNumberType>(score->style().styleV(Sid::tupletNumberType).toInt());
+
+    if (!canAddTupletToSelectedChordRests(score)) {
+        //! interactive()->error(trc("notation", "Cannot create tuplet"), trc("notation", "Note value is too short"))
+        out.error = "Cannot create tuplet";
+        return;
+    }
+
+    if (leve::noteInputMode(score)) {
+        addTupletInNoteInput(score, options);
+    } else {
+        addTupletToSelectedChordRests(score, options);
+    }
+}
 }
 
 bool leve::actionKnown(const std::string& code)
@@ -545,7 +654,7 @@ bool leve::actionKnown(const std::string& code)
     AccidentalType type;
     return code == UNDO || code == REDO || code == NOTE_INPUT || code == BY_NOTE_NAME || code == CANCEL || code == DELETE_SELECTION
            || code == MOVE_LEFT || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type) || pitchOf(code) >= 0
-           || voiceOf(code) >= 0 || tieSlurOrDurationOf(code);
+           || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0;
 }
 
 bool leve::actionMayEdit(const std::string& code)
@@ -553,7 +662,7 @@ bool leve::actionMayEdit(const std::string& code)
     Pad pad;
     AccidentalType type;
     return code == DELETE_SELECTION || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type)
-           || pitchOf(code) >= 0 || voiceOf(code) >= 0 || tieSlurOrDurationOf(code);
+           || pitchOf(code) >= 0 || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0;
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -583,6 +692,10 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         //! noteInputActionAllowed: not on a tablature (isTablatureStaff)
         return score->inputState().staffGroup() != StaffGroup::TAB;
     }
+    if (tupletOf(code) > 0) {
+        //! noteOrRestSelected
+        return noteInputNoteOrRestSelected(score);
+    }
     //! note-input and note-input-by-note-name (startNoteInputAllowed), cancel, the pads, the accidentals, the rest, the
     //! voices, the tie, the slur and the duration doubled and halved (isNotationPage) and the arrows
     //! (isNotEditingOrHasPopup): no element is being edited in the app
@@ -611,6 +724,7 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     const int note = noteOf(code, &chord);
     const int pitch = pitchOf(code);
     const int voice = voiceOf(code);
+    const int tuplet = tupletOf(code);
     bool done = true;
     if (code == NOTE_INPUT) {
         toggleNoteInput(score, out);
@@ -652,6 +766,8 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         addSlur(score);
     } else if (code == DOUBLE_DURATION || code == HALF_DURATION) {
         doubleNoteInputDuration(score, code == HALF_DURATION);
+    } else if (tuplet > 0) {
+        putTuplet(score, tuplet, out);
     }
 
     click.changed = before.changed(score->selection());

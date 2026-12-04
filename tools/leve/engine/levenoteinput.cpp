@@ -712,7 +712,16 @@ std::string leve::noteInputBarJson(const Score* score)
     for (const char* code : checked) {
         list += std::string(list.empty() ? "\"" : ", \"") + code + "\"";
     }
-    return std::string("{\"allowed\": ") + (allowed ? "true" : "false") + ", \"checked\": [" + list + "]}";
+    return std::string("{\"allowed\": ") + (allowed ? "true" : "false") + ", \"checked\": [" + list + "], \"noteRest\": "
+           + (allowed && noteInputNoteOrRestSelected(score) ? "true" : "false") + "}";
+}
+
+bool leve::noteInputNoteOrRestSelected(const Score* score)
+{
+    if (noteInputMode(score)) {
+        return true;
+    }
+    return score && score->selection().elementsSelected({ ElementType::NOTE, ElementType::REST });
 }
 
 void leve::noteInputAddNote(Score* score, const NoteInputParams& params, bool currentChord)

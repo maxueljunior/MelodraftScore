@@ -1,4 +1,4 @@
-// Checks the actions that write the score (items L9a, L9d and L9e of docs/LEVE.md) against the real app MuseScore Studio 4.7.6:
+// Checks the actions that write the score (items L9a, L9d, L9e and L9f of docs/LEVE.md) against the real app MuseScore Studio 4.7.6:
 // tests/fixtures/note-input/ holds what the real app gave for each scenario of keys (golden.json, the bars of its
 // MusicXML export as describe.mjs describes them; tools/record-note-input.ps1 pressed the keys of scenarios.json one
 // scenario after another on base.mscz, which became recorded.mscz). The octave of a letter comes from the note before
@@ -15,7 +15,8 @@
 // stays in note input (item L7f); the actions load the engine's part "edit" and not the Braille panel's; and (item L9d)
 // the keys of tools/engine-probe/keys/editor/touchbar-real.txt and touchbar-redo-real.txt on real-wizard.mscz save the
 // .mscx the real app saved (tests/fixtures/editor/real-touchbar.mscz and real-touchbar-redo.mscz, the <eid>s apart),
-// also undone, redone and done again in the score opened anew.
+// also undone, redone and done again in the score opened anew. Item L9f: the 25 tuplet scenarios (tuplets.json) the same
+// way on tuplets.recorded.mscz, and in order on base.mscz its .mscx; the tuplets on a selection against the prototype.
 //   node tools/leve/check-note-input.mjs [<scenario name>…]
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -51,6 +52,14 @@ const L9E = ['tie', 'tie a chord'];
 const wanted = process.argv.slice(2);
 const scenarios = allScenarios.filter((s) => [...L9A, ...L9D, ...L9E].includes(s.name) && (!wanted.length || wanted.includes(s.name)));
 if (!wanted.length && (scenarios.length !== 36 || allScenarios.length !== 36)) throw new Error(`${scenarios.length} scenarios, not 36`);
+/** Item L9f: the 25 tuplet scenarios the real app was given on base.mscz (tuplets.json), which became
+ *  tuplets.recorded.mscz, and their bars (tuplets.golden.json) */
+const tupletsRecorded = join(fixtures, 'tuplets.recorded.mscz');
+const tupletGolden = JSON.parse(readFileSync(join(fixtures, 'tuplets.golden.json'), 'utf8'));
+const allTuplets = JSON.parse(readFileSync(join(fixtures, 'tuplets.json'), 'utf8'));
+const tupletScenarios = allTuplets.filter((s) => !wanted.length || wanted.includes(s.name));
+if (allTuplets.length !== 25) throw new Error(`${allTuplets.length} tuplet scenarios, not 25`);
+const TUPLETS = ['duplet', 'triplet', 'quadruplet', 'quintuplet', 'sextuplet', 'septuplet', 'octuplet', 'nonuplet'];
 
 /** The recorder's keys as the actions shortcuts.xml gives them (docs/LEVE-REGISTRO.md, L9, decision 13) */
 const DURATIONS = ['pad-note-64', 'pad-note-32', 'pad-note-16', 'pad-note-8', 'pad-note-4', 'pad-note-2', 'pad-note-1', 'note-breve', 'note-longa'];
@@ -78,6 +87,8 @@ function codeOf(key) {
   if (key === 's') return 'add-slur';
   if (key === 'w') return 'double-duration';
   if (key === 'q') return 'half-duration';
+  // Item L9f: Ctrl+2 to Ctrl+9
+  if (/^ctrl\+[2-9]$/.test(key)) return TUPLETS[Number(key.slice(-1)) - 2];
   throw new Error(`no action for the key ${key}`);
 }
 
@@ -167,9 +178,12 @@ function replay(ops) {
 }
 
 const noteTimes = [];
-for (const scenario of scenarios) {
+/** One scenario on `file` (the score its keys were recorded into) with its bars deleted, against `want` (its bars in
+ *  the real app's golden file). `lettersEdit` false: a letter may leave the score as it was, as in the real app (item
+ *  L9f: on tuplets.recorded.mscz the octaves climb from the notes before, and a note above the top one is not entered) */
+function checkScenario(scenario, file, want, lettersEdit = true) {
   console.log(`${scenario.name}  [${scenario.keys}]`);
-  leve.open(recorded);
+  leve.open(file);
   const opened = saved();
   const session = makeSession();
   // Its bars deleted: the range selected (a click, and Shift+click on the last) and Delete
@@ -216,9 +230,11 @@ for (const scenario of scenarios) {
     // voice marks its own
     if (/^(flat2?|nat|sharp2?)$/.test(code) && checked.includes(code) === markedBefore.includes(code)) fail(`${code}'s button did not change: ${JSON.stringify(checked)}`);
     if (/^voice-\d$/.test(code) && !checked.includes(code)) fail(`after ${code} the toolbar marks ${JSON.stringify(checked)}`);
-    if (/^(note|chord)-[a-g]$/.test(code) || code === 'rest' || /^pitch-/.test(code) || code === 'tie') {
+    if ((lettersEdit && /^(note|chord)-[a-g]$/.test(code)) || /^chord-[a-g]$/.test(code) || code === 'rest' || /^pitch-/.test(code) || code === 'tie' || TUPLETS.includes(code)) {
       if (!reply.edited) fail(`${code} did not edit`);
     }
+    // Item L9f: in note input a tuplet keeps the note input, with no error
+    if (TUPLETS.includes(code) && (reply.error || !checked.includes('note-input'))) fail(`after ${code}: error "${reply.error}", ${JSON.stringify(checked)}`);
     if (/^note-[a-g]$/.test(code)) {
       noteTimes.push(session.times.at(-1)[1]);
     }
@@ -232,7 +248,6 @@ for (const scenario of scenarios) {
 
   // 1. The bars, against the real app's
   const got = bars(scenario.bar, scenario.bars);
-  const want = golden[scenario.name];
   if (JSON.stringify(got) !== JSON.stringify(want)) {
     fail(`the bars are ${JSON.stringify(got)}, the real app's ${JSON.stringify(want)}`);
   } else {
@@ -259,7 +274,7 @@ for (const scenario of scenarios) {
   // to the end (each kept as ['undo'] and ['redo'], as the page keeps them)
   const keysOps = session.ops.slice(0, session.ops.length - undone - redone);
   for (const [label, ops] of [['its changes', keysOps], ['its changes, the Undo and the Redo', session.ops]]) {
-    leve.open(recorded);
+    leve.open(file);
     replay(ops);
     const again = saved();
     const diffAgain = differing(again, direct);
@@ -267,6 +282,10 @@ for (const scenario of scenarios) {
     else console.log(`  opened again with ${label} done again (${ops.length}): the same file${eidsDiffer(again, direct) ? ' (the <eid>s apart)' : ', byte for byte'}`);
   }
 }
+for (const scenario of scenarios) checkScenario(scenario, recorded, golden[scenario.name]);
+// Item L9f: the tuplets, each on tuplets.recorded.mscz with its bars deleted
+if (tupletScenarios.length) console.log('the tuplets (item L9f), each on tuplets.recorded.mscz with its bars deleted');
+for (const scenario of tupletScenarios) checkScenario(scenario, tupletsRecorded, tupletGolden[scenario.name], false);
 
 // Item L3f4: N without a selection starts where the view is (its page's first note or rest); a letter pressed out of
 // note input without a selection starts it there too, and enters the note; done again, the same
@@ -467,6 +486,96 @@ if (!wanted.length) {
   undoRedoReplay(session, base, opened, direct);
 }
 
+// Item L9f: the 25 tuplet scenarios one after another on base.mscz, as the recorder pressed them, save the .mscx the
+// real app saved (tuplets.recorded.mscz, the <eid>s apart), and each scenario's bars are tuplets.golden.json's
+if (!wanted.length) {
+  console.log('the 25 tuplet scenarios in order on base.mscz (item L9f)');
+  leve.open(base);
+  const opened = saved();
+  const session = makeSession();
+  const go = (bar) => {
+    session.action('action://notation/cancel');
+    session.action('action://notation/cancel');
+    session.click(bar - 1);
+  };
+  for (const scenario of allTuplets) {
+    go(scenario.bar);
+    for (const key of scenario.keys.split(' ')) {
+      if (key.startsWith('find:')) go(Number(key.slice(5)));
+      else if (!session.action(codeOf(key)).done) fail(`${scenario.name}: ${key} was not enabled`);
+    }
+    session.action('action://notation/cancel');
+  }
+  const direct = saved();
+  let same = 0;
+  for (const scenario of allTuplets) {
+    const got = bars(scenario.bar, scenario.bars);
+    if (JSON.stringify(got) !== JSON.stringify(tupletGolden[scenario.name])) fail(`in order, ${scenario.name}: the bars are ${JSON.stringify(got)}`);
+    else same += 1;
+  }
+  console.log(`  the bars as tuplets.golden.json's: ${same} of ${allTuplets.length}`);
+  const real = mainMscx(unzipSync(readFileSync(tupletsRecorded)));
+  if (sameMscx('the tuplets in order', real, mainMscx(direct))) console.log(`  the .mscx as tuplets.recorded.mscz's (${real.split('\n').length} lines, the <eid>s apart)`);
+  undoRedoReplay(session, base, opened, direct);
+}
+
+// Item L9f: the tuplets on a selection, out of note input (NotationInteraction::addTupletToSelectedChordRests), pressed
+// one after another on base.mscz (tuplets-selection.json, as slurs.json), against the .mscx the prototype saved with
+// the same keys (tuplets-selection.prototype.mscz, tools/leve/run-prototype-keys.mjs); and the error of a value too
+// short (a 1024th selected: "Cannot create tuplet", nothing changed), which the prototype's keys cannot enter
+if (!wanted.length) {
+  console.log('the tuplets on a selection, on base.mscz (item L9f)');
+  const steps = JSON.parse(readFileSync(join(fixtures, 'tuplets-selection.json'), 'utf8'));
+  leve.open(base);
+  const opened = saved();
+  const session = makeSession();
+  const SELECT = { right: 'notation-move-right', 'shift+right': 'select-next-chord', 'shift+left': 'select-prev-chord', 'ctrl+home': 'first-element', 'ctrl+right': 'notation-move-right-quickly' };
+  const select = (code) => {
+    if (!session.select(code)) fail(`${code} did nothing`);
+  };
+  for (const step of steps) {
+    for (const key of step.keys.split(' ')) {
+      if (key.startsWith('bar:')) {
+        session.action('action://notation/cancel');
+        session.action('action://notation/cancel');
+        select(SELECT['ctrl+home']);
+        for (let k = 1; k < Number(key.slice(4)); k += 1) select(SELECT['ctrl+right']);
+        continue;
+      }
+      if (SELECT[key]) {
+        select(SELECT[key]);
+        continue;
+      }
+      const code = codeOf(key);
+      const reply = session.action(code);
+      if (!reply.done) fail(`${step.name}: ${key} was not enabled`);
+      if (TUPLETS.includes(code) && (!reply.edited || reply.error || reply.selection.bar.checked.includes('note-input'))) {
+        fail(`${step.name}: ${key} out of note input: edited ${reply.edited}, error "${reply.error}"`);
+      }
+    }
+    console.log(`  ${step.name}  [${step.keys}]`);
+  }
+  const direct = saved();
+  const prototype = mainMscx(unzipSync(readFileSync(join(fixtures, 'tuplets-selection.prototype.mscz'))));
+  if (sameMscx('the tuplets on a selection', prototype, mainMscx(direct))) console.log(`  the .mscx as the prototype's (${prototype.split('\n').length} lines, the <eid>s apart)`);
+  undoRedoReplay(session, base, opened, direct);
+
+  // Without a note or rest selected the tuplets are off (noteOrRestSelected); a 1024th selected cannot take one
+  session.action('action://notation/cancel');
+  session.action('action://notation/cancel');
+  const off = json(call('leve_actions_enabled', 'number', ['string'], [TUPLETS.join(' ')]));
+  if (Object.values(off).some(Boolean) || session.action('triplet').done) fail(`with nothing selected the tuplets are on: ${JSON.stringify(off)}`);
+  session.click(30);
+  for (const code of ['note-input-by-note-name', 'pad-note-1024', 'note-c', 'action://notation/cancel']) session.action(code);
+  const before = saved();
+  const tooShort = session.action('triplet');
+  if (!tooShort.done || tooShort.edited || tooShort.error !== 'Cannot create tuplet' || differing(saved(), before).length) {
+    fail(`a tuplet on a 1024th: ${JSON.stringify({ done: tooShort.done, edited: tooShort.edited, error: tooShort.error })}`);
+  } else {
+    console.log('  nothing selected: the tuplets off; on a 1024th: "Cannot create tuplet", nothing changed');
+  }
+}
+
 const loaded = Object.keys(engine.leveParts.loaded).sort();
 console.log(`parts loaded: ${loaded.join(', ')}`);
 if (!loaded.includes('edit') || loaded.includes('braille')) fail('the actions did not load the part "edit" alone (without "braille")');
@@ -474,5 +583,5 @@ noteTimes.sort((a, b) => a - b);
 if (noteTimes.length) {
   console.log(`a letter (leve_action, with the layout): median ${noteTimes[noteTimes.length >> 1].toFixed(1)} ms, at most ${noteTimes.at(-1).toFixed(1)} ms (${noteTimes.length} notes)`);
 }
-console.log(failures ? `${failures} failures` : `all ${scenarios.length} scenarios as the real app's`);
+console.log(failures ? `${failures} failures` : `all ${scenarios.length + tupletScenarios.length} scenarios as the real app's`);
 process.exit(failures ? 1 : 0);

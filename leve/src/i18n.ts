@@ -504,6 +504,7 @@ const en = {
   noteInputTip: 'Choose a duration on the toolbar or with the keys 1 to 9, then type the note’s letter, A to G. Esc ends note input.',
   noteInputTipHide: 'Hide this tip',
   noteInputNoParts: 'The score has no instruments to write on.',
+  tupletNeedsNoteRest: 'Select a note or rest first, or start note input.',
   // Edit > Preferences (item L4e): the texts MuseScore's dialog has are in preferencesData.ts; these are the app's
 };
 type Key = keyof typeof en;
@@ -912,6 +913,7 @@ const pt: Record<Key, string> = {
   noteInputTip: 'Escolha a duração na barra ou com as teclas 1 a 9 e digite a letra da nota, de A a G. Esc termina a inserção de notas.',
   noteInputTipHide: 'Ocultar esta dica',
   noteInputNoParts: 'A partitura não tem instrumentos onde escrever.',
+  tupletNeedsNoteRest: 'Selecione antes uma nota ou pausa, ou comece a entrada de notas.',
 };
 
 /** The message `key`, with %1, %2… replaced by `args`. */

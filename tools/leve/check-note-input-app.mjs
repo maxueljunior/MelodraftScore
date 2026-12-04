@@ -9,6 +9,8 @@
 // Also the time of a note: from the letter's keydown to its page drawn again (a canvas's data-drawn set). Item L9e: and
 // the slurs, the ties and dots on a selection and W and Q of slurs.json pressed on base.mscz (`bar:N` is Esc, Esc,
 // Ctrl+Home and Ctrl+Right N-1 times) save the .mscx the prototype saved with the same keys (slurs.prototype.mscz).
+// Item L9f: the 25 tuplet scenarios of tuplets.json in order on base.mscz (Ctrl+2 to Ctrl+9, every other one by the
+// toolbar's tuplet menu) give tuplets.golden.json's bars and tuplets.recorded.mscz's .mscx.
 //   node tools/leve/check-note-input-app.mjs [<dist>] [--viewport=1600x1000] [--headed] [<scenario name>…]
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -71,6 +73,8 @@ function keyOf(key) {
   if (key === 'up' || key === 'down') return `Arrow${key[0].toUpperCase()}${key.slice(1)}`;
   if (key === 'ctrl+up' || key === 'ctrl+down') return `Control+Arrow${key[5].toUpperCase()}${key.slice(6)}`;
   if (/^ctrl\+alt\+[1-4]$/.test(key)) return `Control+Alt+Digit${key.slice(-1)}`;
+  // Item L9f: the tuplets
+  if (/^ctrl\+[2-9]$/.test(key)) return `Control+${key.slice(-1)}`;
   throw new Error(`no key for ${key}`);
 }
 
@@ -230,6 +234,57 @@ if (!wanted.length) {
   }
   slursDump = await second.evaluate(() => window.leveDump());
 }
+
+// Item L9f: the 25 tuplet scenarios of tuplets.json one after another on base.mscz, as the recorder pressed them (go()
+// as above for `find:N`); every other tuplet chosen from the toolbar's tuplet menu with the mouse, where the toolbar
+// shows (on a phone it is hidden: there all by Ctrl+2 to Ctrl+9)
+let tupletsDump = null;
+const allTuplets = JSON.parse(readFileSync(join(fixtures, 'tuplets.json'), 'utf8'));
+const TUPLET_NAMES = ['Duplet', 'Triplet', 'Quadruplet', 'Quintuplet', 'Sextuplet', 'Septuplet', 'Octuplet', 'Nonuplet'];
+let byMenu = 0;
+if (!wanted.length) {
+  console.log('the 25 tuplet scenarios in order on base.mscz (item L9f)');
+  const third = await browser.newPage({ locale: 'en-US', viewport: { width, height } });
+  third.on('pageerror', (error) => fail(`page error: ${error.message}`));
+  await third.addInitScript(() => localStorage.setItem('notavia-playback', JSON.stringify({ hearWhenEditing: false })));
+  await third.goto(server.url);
+  await third.waitForSelector('body[data-engine="ready"]', { timeout: 120000 });
+  await third.locator('#file').setInputFiles(join(fixtures, 'base.mscz'));
+  await third.waitForFunction(() => document.querySelector('#score')?.dataset.state === 'shown', null, { timeout: 120000 });
+  await third.locator('#score').focus();
+  const pressOn = async (key) => {
+    await third.keyboard.press(key);
+    await third.evaluate(() => window.leveIdle());
+  };
+  const goOn = async (bar) => {
+    await pressOn('Escape');
+    await pressOn('Escape');
+    await pressOn('Control+Home');
+    await pressOn('ArrowRight');
+    for (let i = 1; i < bar; i += 1) await pressOn('Control+ArrowRight');
+    await pressOn('Control+Shift+ArrowRight');
+  };
+  const tupletButton = third.locator('#notes [data-note="tuplet"]');
+  let count = 0;
+  for (const scenario of allTuplets) {
+    await goOn(scenario.bar);
+    for (const key of scenario.keys.split(' ')) {
+      if (key.startsWith('find:')) await goOn(Number(key.slice(5)));
+      else if (/^ctrl\+[2-9]$/.test(key) && (count++ % 2 === 1) && (await tupletButton.isVisible())) {
+        // The toolbar's tuplet menu, with the mouse: the keys after it still go to the score
+        await tupletButton.click();
+        await third.getByRole('menuitem', { name: new RegExp(`^${TUPLET_NAMES[Number(key.slice(-1)) - 2]}`) }).click();
+        await third.evaluate(() => window.leveIdle());
+        byMenu += 1;
+      } else await pressOn(keyOf(key));
+    }
+    await pressOn('Escape');
+    if (await third.locator('.input-cursor').isVisible()) fail(`${scenario.name}: Esc did not end the note input`);
+    console.log(`  ${scenario.name}  [${scenario.keys}]`);
+  }
+  if (await third.locator('dialog[open]').count()) fail('a dialog is open after the tuplets');
+  tupletsDump = await third.evaluate(() => window.leveDump());
+}
 await browser.close();
 await server.close();
 
@@ -261,6 +316,33 @@ if (slursDump) {
     fail(`the slurs: the .mscx differs from the prototype's from line ${at + 1}: ${JSON.stringify(want.slice(at, at + 3))} and ${JSON.stringify(got.slice(at, at + 3))}`);
   }
 }
+// Item L9f: the tuplets' bars as tuplets.golden.json's, and the .mscx as tuplets.recorded.mscz's (the real app's)
+let tupletsSame = null;
+let tupletsMscx = null;
+if (tupletsDump) {
+  const tupletGolden = JSON.parse(readFileSync(join(fixtures, 'tuplets.golden.json'), 'utf8'));
+  leve.engine.FS.writeFile('/work/tuplets.mscz', Buffer.from(tupletsDump.mscz, 'base64'));
+  if (leve.call('leve_open', 'number', ['string'], ['/work/tuplets.mscz']) !== 1) throw new Error('the tuplets saved do not open');
+  const tdoc = new window.DOMParser().parseFromString(leve.musicXml(), 'application/xml');
+  const tmeasures = Array.from(tdoc.getElementsByTagName('part')[0].getElementsByTagName('measure'));
+  tupletsSame = 0;
+  for (const scenario of allTuplets) {
+    const got = tmeasures.slice(scenario.bar - 1, scenario.bar - 1 + scenario.bars).map(describeBar);
+    if (JSON.stringify(got) !== JSON.stringify(tupletGolden[scenario.name])) fail(`${scenario.name}: the bars are ${JSON.stringify(got)}, the real app's ${JSON.stringify(tupletGolden[scenario.name])}`);
+    else tupletsSame += 1;
+  }
+  const mainMscx = (entries) => {
+    const name = Object.keys(entries).find((entry) => entry.endsWith('.mscx') && !entry.includes('/'));
+    return Buffer.from(entries[name]).toString('utf8').replace(/<eid>[^<]*<\/eid>/g, '<eid/>').replace(/<linkedTo>[^<]*<\/linkedTo>/g, '<linkedTo/>');
+  };
+  const want = mainMscx(unzipSync(readFileSync(join(fixtures, 'tuplets.recorded.mscz')))).split('\n');
+  const got = mainMscx(unzipSync(Buffer.from(tupletsDump.mscz, 'base64'))).split('\n');
+  tupletsMscx = want.join('\n') === got.join('\n');
+  if (!tupletsMscx) {
+    const at = want.findIndex((line, i) => line !== got[i]);
+    fail(`the tuplets: the .mscx differs from the real app's from line ${at + 1}: ${JSON.stringify(want.slice(at, at + 3))} and ${JSON.stringify(got.slice(at, at + 3))}`);
+  }
+}
 const median = times.length ? times[times.length >> 1] : NaN;
 console.log(
   JSON.stringify({
@@ -268,6 +350,9 @@ console.log(
     scenarios: scenarios.length,
     asTheRealApp: same,
     slursAsThePrototype: slursSame,
+    tupletsAsTheRealApp: tupletsSame,
+    tupletsMscxAsTheRealApp: tupletsMscx,
+    tupletsByMenu: byMenu,
     keysSeconds,
     notes: times.length,
     noteMs: { median: Math.round(median * 10) / 10, min: Math.round((times[0] ?? NaN) * 10) / 10, max: Math.round((times.at(-1) ?? NaN) * 10) / 10 },

@@ -4062,8 +4062,10 @@ static std::string actionState(Score* score, const char* view)
 //! else {"done": it was enabled and done (leve::actionEnabled), "edited": the undo stack moved, "selection": the
 //! selection as leve_selection gives it (with the note input's cursor and the toolbar's buttons marked, "bar"),
 //! "errors": the errors to show now, "announce": what the desktop tells the screen reader (MuseScore's English text,
-//! "Input by note name mode" or "Normal mode"; "" for nothing), "pages": what the page draws again (item L9b: the pages
-//! the layouts laid out since it was last told, or "all", pagesLaidOutJson)}, and when an action other than Undo and
+//! "Input by note name mode" or "Normal mode"; "" for nothing), "error": the error the desktop shows in a dialog of its
+//! own (item L9f: interactive()->error, by its English title, "Cannot create tuplet"; "" for none), "pages": what the
+//! page draws again (item L9b: the pages the layouts laid out since it was last told, or "all", pagesLaidOutJson)},
+//! and when an action other than Undo and
 //! Redo edited, "saved": what it read besides the score. The page keeps that action as ['edit', saved, code, args] in
 //! the changes done again when the score opens again (leve_action_replay), and Undo and Redo as ['undo'] and ['redo'].
 char* leve_action(const char* code, const char* args, const char* view, const char* errors)
@@ -4096,7 +4098,8 @@ char* leve_action(const char* code, const char* args, const char* view, const ch
     const bool edited = undoPlace() != before;
     std::string reply = std::string("{\"done\": ") + (done ? "true" : "false") + ", \"edited\": " + (edited ? "true" : "false")
                         + ", \"selection\": " + selectionJson(out.click) + ", \"errors\": [" + shown + "], \"announce\": "
-                        + jsonText(String::fromStdString(out.announce)) + ", \"pages\": " + pagesLaidOutJson();
+                        + jsonText(String::fromStdString(out.announce)) + ", \"error\": " + jsonText(String::fromStdString(out.error))
+                        + ", \"pages\": " + pagesLaidOutJson();
     if (edited && mayEdit) {
         reply += ", \"saved\": " + jsonText(String::fromStdString(saved));
     }

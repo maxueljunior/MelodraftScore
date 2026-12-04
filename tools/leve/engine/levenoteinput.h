@@ -79,6 +79,10 @@ void noteInputToggleDots(mu::engraving::Score* score, mu::engraving::Pad dots);
 //! the selection, the input's slur, the voice, the articulations and the rest.
 std::string noteInputBarJson(const mu::engraving::Score* score);
 
+//! Item L9f: NotationActionController::noteOrRestSelected, which enables the tuplets: in note input, or a note or a rest
+//! selected (NOTE_REST_TYPES). The toolbar's JSON says it too ("noteRest"), for the page's menus.
+bool noteInputNoteOrRestSelected(const mu::engraving::Score* score);
+
 //! Item L3f4: NotationInteraction::checkAndShowError, where the note input and the deleting call it (addNote,
 //! setAccidental, double and halve the duration, deleteSelection): MScoreErrorsController::checkAndShowMScoreError's
 //! part that is the engine's. The error MScore::_error holds, unless none or the one of the dialog open, is reset and,

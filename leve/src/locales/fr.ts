@@ -143,6 +143,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   noteInputTip: 'Choisissez une durée dans la barre ou avec les touches 1 à 9, puis tapez la lettre de la note, de A à G. Échap termine la saisie des notes.',
   noteInputTipHide: 'Masquer cette astuce',
   noteInputNoParts: 'La partition n’a aucun instrument sur lequel écrire.',
+  tupletNeedsNoteRest: 'Sélectionnez d’abord une note ou un silence, ou commencez la saisie de notes.',
 };
 
 const notes: Record<NoteKey, string> = {

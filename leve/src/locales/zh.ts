@@ -142,6 +142,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   noteInputTip: '在工具栏上或用 1 到 9 键选择时值，然后输入音符的字母 (A 到 G)。按 Esc 结束音符输入。',
   noteInputTipHide: '隐藏此提示',
   noteInputNoParts: '此乐谱没有可以书写的乐器。',
+  tupletNeedsNoteRest: '请先选择一个音符或休止符，或开始音符输入。',
 };
 
 const locale: Locale = {

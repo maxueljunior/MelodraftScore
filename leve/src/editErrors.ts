@@ -1,6 +1,6 @@
 // The edits' errors (item L3f4): what NotationInteraction::checkAndShowError shows when an edit could not be done
 // (MScoreErrorsController::checkAndShowMScoreError). The engine gives the error's name (MScore::errorToString) after
-// the edits that look for one (for now the Braille panel's Delete and six-key input); the page shows it in the desktop's
+// the edits that look for one (the Braille panel's keys and the actions); the page shows it in the desktop's
 // info dialog: the error's title and message (errorData.ts, downloaded with the first error), "Don't show this message
 // again" and OK. The errors checked there are kept in this browser (NotationConfiguration::needToShowMScoreError).
 import { button, makeDialog } from './dialog';
@@ -35,6 +35,31 @@ let dialogOpen = '';
  *  show again, by their names. */
 export function errorsState(): string {
   return [dialogOpen || '-', ...hiddenErrors()].join(' ');
+}
+
+/** Item L9f: an error an action shows in a dialog of its own (the desktop's interactive()->error: its title, its message
+ *  and OK, without "Don't show this message again"), by the English title the engine gives ("Cannot create tuplet"). */
+export function showActionError(title: string): void {
+  if (!title) return;
+  void import('./errorData').then(({ ACTION_ERRORS, DIALOG_TEXTS }) => {
+    const texts = ACTION_ERRORS[title];
+    if (!texts) return;
+    const dialog = makeDialog('error-dlg', texts.title[lang]);
+    dialog.el.setAttribute('role', 'alertdialog');
+    const p = document.createElement('p');
+    p.className = 'dlg-text';
+    p.id = 'error-dlg-action';
+    p.textContent = texts.message[lang];
+    dialog.body.append(p);
+    dialog.el.setAttribute('aria-describedby', p.id);
+    const ok = button(DIALOG_TEXTS.ok[lang], 'btn primary');
+    ok.addEventListener('click', () => dialog.el.close());
+    dialog.foot.append(ok);
+    dialog.el.addEventListener('close', () => dialog.el.remove());
+    document.body.append(dialog.el);
+    dialog.el.showModal();
+    ok.focus();
+  });
 }
 
 /** Shows the errors the engine gave (in order, each over the one before, as the desktop opens each dialog without

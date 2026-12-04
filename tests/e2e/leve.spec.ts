@@ -7012,6 +7012,44 @@ test.describe('light version', () => {
     await expect(undo).toHaveAttribute('title', /Adicionar ligadura de expressão/);
   });
 
+  // Item L9f: the tuplets by Ctrl+3 on a selected note, off with nothing selected, and from the toolbar's tuplet menu in
+  // note input, the keys after it still going to the score (that the 25 scenarios give the real app's .mscx,
+  // tools/leve/check-note-input*.mjs check)
+  test('the tuplets: Ctrl+3 on a selection, off with nothing selected, and the toolbar\'s tuplet menu in note input', async ({ page }) => {
+    await start(page);
+    const status = page.locator('#status');
+    const button = (code: string) => page.locator(`#notes [data-note="${code}"]`);
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Nota; Altura: G5');
+    await page.keyboard.press('Control+3');
+    await expect(undo).toHaveAttribute('title', /Adicionar quiáltera/);
+    await page.keyboard.press('Control+z');
+    await expect(undo).not.toHaveAttribute('title', /Adicionar quiáltera/);
+    // Nothing selected: the menu's tuplets are off, and say why
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(status).not.toContainText('Nota');
+    await button('tuplet').click();
+    const triplet = page.getByRole('menuitem', { name: /^Tercina/ });
+    await expect(triplet).toHaveAttribute('aria-disabled', 'true');
+    await expect(triplet).toHaveAttribute('title', /nota ou pausa/);
+    await page.keyboard.press('Escape');
+    // In note input, the quintuplet from the menu, then a letter typed goes to the score
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('n');
+    await button('tuplet').click();
+    await page.getByRole('menuitem', { name: /^Quintina/ }).click();
+    await expect(undo).toHaveAttribute('title', /Adicionar quiáltera/);
+    await page.keyboard.press('c');
+    await expect(undo).toHaveAttribute('title', /Digitar nota/);
+  });
+
   // Item L9c: a tab the engine let go (item L7g) comes back in the note input the actions left (leve_action_state,
   // then leve_action_replay with no action), and the next letter goes on from there
   test('a tab the engine let go comes back in the note input of the toolbar\'s keys, the next note after the last', async ({ page }) => {

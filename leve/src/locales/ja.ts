@@ -142,6 +142,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   noteInputTip: 'ツールバーまたはキー 1～9 で音価を選び、音符の文字 (A～G) を入力します。Esc で音符入力を終了します。',
   noteInputTipHide: 'このヒントを隠す',
   noteInputNoParts: 'このスコアには書き込める楽器がありません。',
+  tupletNeedsNoteRest: '先に音符か休符を選択するか、音符入力を開始してください。',
 };
 
 const locale: Locale = {

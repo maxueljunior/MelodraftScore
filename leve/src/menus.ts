@@ -80,6 +80,9 @@ function icon(name: string): SVGSVGElement {
 interface Owner {
   /** The element focus goes back to when the menu closes. */
   anchor: HTMLElement;
+  /** Item L9f: where focus goes back instead, when the menu was opened by a button that took no focus from the mouse
+   *  (the note input toolbar's, as the desktop's: the keys typed after a choice still go to the score). */
+  returnTo?: HTMLElement;
   /** Left and Right at the top level move through the menu bar. */
   bar?: MenuBar;
   onClose?: () => void;
@@ -91,7 +94,7 @@ const open: Popup[] = [];
 export function closeMenus(restore = false): void {
   const first = open[0];
   while (open.length) open.pop()!.remove();
-  if (restore && first) first.owner.anchor.focus();
+  if (restore && first) (first.owner.returnTo ?? first.owner.anchor).focus();
 }
 
 export const menusOpen = (): boolean => open.length > 0;
@@ -393,12 +396,13 @@ class Popup {
 export function openMenu(
   nodes: MenuNode[],
   anchor: HTMLElement,
-  options: { label: string; side?: 'below' | 'above'; focus?: 'first' | 'last' | 'none'; bar?: MenuBar; onClose?: () => void },
+  options: { label: string; side?: 'below' | 'above'; focus?: 'first' | 'last' | 'none'; bar?: MenuBar; onClose?: () => void; returnTo?: HTMLElement },
 ): void {
   closeMenus();
   anchor.setAttribute('aria-expanded', 'true');
   const popup = new Popup(nodes, {
     anchor,
+    returnTo: options.returnTo,
     bar: options.bar,
     onClose: () => {
       anchor.setAttribute('aria-expanded', 'false');
@@ -413,10 +417,14 @@ export function openMenu(
 
 /** A button that opens a menu on click, Enter, Space, Down (first item) and Up (last item). */
 export function menuButton(button: HTMLElement, label: () => string, nodes: () => MenuNode[], side: 'below' | 'above' = 'below'): void {
-  const show = (focus: 'first' | 'last' | 'none') => openMenu(nodes(), button, { label: label(), side, focus });
+  const show = (focus: 'first' | 'last' | 'none', returnTo?: HTMLElement) => openMenu(nodes(), button, { label: label(), side, focus, returnTo });
   button.addEventListener('click', (event) => {
     if (button.getAttribute('aria-expanded') === 'true') closeMenus();
-    else show((event as PointerEvent).pointerType === 'mouse' ? 'none' : 'first');
+    else if ((event as PointerEvent).pointerType === 'mouse') {
+      // (a button that kept the focus where it was gives it back there)
+      const focused = document.activeElement;
+      show('none', focused instanceof HTMLElement && focused !== button && focused !== document.body ? focused : undefined);
+    } else show('first');
   });
   button.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {

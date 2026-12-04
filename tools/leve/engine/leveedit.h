@@ -14,7 +14,8 @@
  * "flat", "nat", "sharp", "sharp2"), the pitch ("pitch-up", "pitch-down", "pitch-up-octave", "pitch-down-octave"), the
  * notes added to the chord ("chord-a" to "chord-g") and the voices ("voice-1" to "voice-4"). Item L9e: the tie ("tie",
  * T), the slur ("add-slur", S: in note input it follows the notes entered next) and the duration doubled and halved
- * ("double-duration", W, and "half-duration", Q). Undo and Redo are the engine's (main.cpp, leve_action), which keeps
+ * ("double-duration", W, and "half-duration", Q). Item L9f: the tuplets ("duplet" to "nonuplet", Ctrl+2 to Ctrl+9: in
+ * note input at the input position, otherwise on each chord or rest selected). Undo and Redo are the engine's (main.cpp, leve_action), which keeps
  * the score's parts.
  */
 #pragma once
@@ -34,6 +35,9 @@ namespace leve {
 struct ActionOut {
     SelectionClick click;
     std::string announce;
+    //! Item L9f: the error the desktop shows in a dialog of its own (interactive()->error, not an MsError), by its
+    //! English title ("Cannot create tuplet"); "" for none
+    std::string error;
 };
 
 //! Whether `code` is one of the actions here (Undo and Redo too)

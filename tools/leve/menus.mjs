@@ -312,6 +312,8 @@ const TOOLBAR = [
   'chord-a', 'chord-b',
   // Item L9e: the duration doubled and halved (W and Q)
   'double-duration', 'half-duration',
+  // Item L9f: the tuplets (Ctrl+2 to Ctrl+9; the triplet is the toolbar's already)
+  'duplet', 'quadruplet', 'quintuplet', 'sextuplet', 'septuplet', 'octuplet', 'nonuplet',
 ].filter((code, index, list) => list.indexOf(code) === index);
 const actionX = {};
 const actions = Object.fromEntries(
@@ -1142,6 +1144,16 @@ for (const m of errorsSource.matchAll(/case MsError::(\w+):((?:(?!case MsError::
 if (Object.keys(errorTexts).length !== errorNames.size - 1) throw new Error('mscoreerrorscontroller.cpp has not got a text for every MsError');
 const standardDialog = readFileSync(join(ms, 'src/framework/ui/qml/Muse/Ui/Dialogs/StandardDialogPanel.qml'), 'utf8');
 if (!standardDialog.includes('qsTrc("global", "Don’t show this message again")')) throw new Error('no "Don’t show this message again" in StandardDialogPanel.qml');
+// Item L9f: the errors the actions show in a dialog of their own (interactive()->error(title, message), with OK only),
+// by their English title, as the engine gives it (leveedit.cpp)
+const actionController = readFileSync(join(ms, 'src/notationscene/internal/notationactioncontroller.cpp'), 'utf8');
+const actionErrors = {};
+for (const [title, message] of [['Cannot create tuplet', 'Note value is too short']]) {
+  if (!actionController.includes(`interactive()->error(muse::trc("notation", "${title}"), muse::trc("notation", "${message}"))`)) {
+    throw new Error(`no error "${title}" in notationactioncontroller.cpp`);
+  }
+  actionErrors[title] = { title: inLanguages('notation', title), message: inLanguages('notation', message) };
+}
 const errorsText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // The edits' errors (item L3f4): each MsError's title and message as MScoreErrorsController::checkAndShowMScoreError
 // shows them (src/notation/internal/mscoreerrorscontroller.cpp), by MScore::errorToString's name, and the info dialog's
@@ -1150,6 +1162,10 @@ const errorsText = `// Written by tools/leve/menus.mjs from the MuseScore Studio
 type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
 
 export const ERROR_TEXTS: Record<string, { title: InLanguages; message?: InLanguages }> = ${JSON.stringify(errorTexts)};
+
+/** Item L9f: the errors an action shows in a dialog of its own (interactive()->error: the title, the message and OK), by
+ *  the English title the engine gives (NotationActionController). */
+export const ACTION_ERRORS: Record<string, { title: InLanguages; message: InLanguages }> = ${JSON.stringify(actionErrors)};
 
 export const DIALOG_TEXTS: { dontShowAgain: InLanguages; ok: InLanguages } = ${JSON.stringify({
   dontShowAgain: inLanguages('global', 'Don’t show this message again'),

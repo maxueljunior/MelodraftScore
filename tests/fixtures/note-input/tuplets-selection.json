@@ -1,0 +1,9 @@
+[
+  { "name": "triplet on a selected note", "keys": "bar:1 n 4 c d e f esc left left left ctrl+3 esc" },
+  { "name": "quintuplet on a bar rest", "keys": "bar:3 ctrl+5 esc" },
+  { "name": "triplet on each note of a range", "keys": "bar:5 n 4 c d e f esc shift+left shift+left ctrl+3 esc" },
+  { "name": "duplet on a dotted note", "keys": "bar:7 n 4 . c 5 d 4 e esc left left ctrl+2 esc" },
+  { "name": "sextuplet on a half note", "keys": "bar:9 n 6 c d esc left ctrl+6 esc" },
+  { "name": "septuplet on a selected rest", "keys": "bar:11 n 5 c 0 0 0 0 0 0 0 esc left left left ctrl+7 esc" },
+  { "name": "duplet on a bar rest in 6/8", "keys": "bar:77 ctrl+2 esc" }
+]

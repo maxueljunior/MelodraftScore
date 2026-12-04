@@ -8,7 +8,7 @@ import { loadImages, qimageDpi, type DrawPage } from './draw';
 import { EngineClient, engineCancelled, engineDownloadFailed, engineReadError, engineRestarted } from './engineClient';
 import { addFont } from './fonts';
 import { ACTIONS, NOTE_INPUT_BAR, UNDO_TITLES } from './actionData';
-import { errorsState, showErrors } from './editErrors';
+import { errorsState, showActionError, showErrors } from './editErrors';
 import { loadStatusTexts } from './statusTexts';
 import { action, actionTitle, cannotReadText, criticallyCorrupted, engineText, lang, langTag, localizeMenus, menuTitle, pick, plain, supportForumUrl, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
@@ -3019,6 +3019,8 @@ function showNoteBar(): void {
 /** Item L9d: the pitch's actions (the arrows up and down). Their keys are also the navigation's (nav-up and nav-down,
  *  first in shortcuts.xml), which is what they do on the note input toolbar: there they leave the score alone. */
 const PITCH_COMMANDS = ['pitch-up', 'pitch-down', 'pitch-up-octave', 'pitch-down-octave'];
+/** Item L9f: the tuplets' actions, on in note input or with a note or rest selected (noteOrRestSelected). */
+const TUPLET_COMMANDS = ['duplet', 'triplet', 'quadruplet', 'quintuplet', 'sextuplet', 'septuplet', 'octuplet', 'nonuplet'];
 /** The note input's actions the app has (leve_action, item L9a), by their codes. */
 const NOTE_COMMANDS = new Set([
   'note-input',
@@ -3045,6 +3047,8 @@ const NOTE_COMMANDS = new Set([
   'add-slur',
   'double-duration',
   'half-duration',
+  // Item L9f: the tuplets (Ctrl+2 to Ctrl+9, the toolbar's tuplet menu and Add > Tuplets)
+  ...TUPLET_COMMANDS,
 ]);
 /** Whether an action made the engine download its part "edit" (then Escape is its action too). */
 let actionsUsed = false;
@@ -3067,6 +3071,7 @@ function noteAction(code: string): Promise<void> {
     if (result.announce === 'Input by note name mode') tell(t('inputByNoteNameMode'));
     else if (result.announce === 'Normal mode') tell(t('normalMode'));
     showErrors(result.errors);
+    showActionError(result.error);
   });
   selectionQueue = run.catch(() => {});
   return run.catch((error: unknown) => console.error('action:', error));
@@ -3291,6 +3296,17 @@ const COMMANDS: Record<string, Command> = {
   // The note input (item L9c): the toolbar's, Add > Notes and their keys; Note input is checked while on
   ...Object.fromEntries([...NOTE_COMMANDS].map((code) => [code, noteCommand(code)])),
   'note-input': { ...noteCommand('note-input'), checked: () => !!selectionShown?.input },
+  // Item L9f: the tuplets, on in note input or with a note or rest selected (NotationActionController::noteOrRestSelected)
+  ...Object.fromEntries(
+    TUPLET_COMMANDS.map((code) => {
+      const command = noteCommand(code);
+      const parts = () => command.enabled!();
+      return [
+        code,
+        { ...command, enabled: () => parts() && !!selectionShown?.bar?.noteRest, why: () => (parts() ? t('tupletNeedsNoteRest') : command.why!()) },
+      ];
+    }),
+  ),
   // Edit > Delete and Del (NotationActionController: on with a selection)
   'action://notation/delete': { ...noteCommand('action://notation/delete'), enabled: () => needsScore.enabled() && !!selectionShown && !selectionShown.none },
 };
