@@ -28,7 +28,9 @@
 //    the files of the desktop in Brazilian Portuguese. 16. Imported files with those names (L5l12), against the
 //    desktop's in Brazilian Portuguese. 17. The score marked open (L5l13). 18. The other texts of reading a file in that
 //    language (L5l14): Guitar Pro's, and the instruments of a file of MuseScore 1. 19. The staff type in the Layout
-//    panel (L5l8): a guitar to tablature and a drum kit to other types, against the desktop's files.
+//    panel (L5l8): a guitar to tablature and a drum kit to other types, against the desktop's files. 22. What plays
+//    after writing (L9j): what the audio engine is sent after notes are written, undone, redone, deleted and pasted,
+//    against what the score saved and opened anew plays.
 //   node tools/leve/check-playback.mjs
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -1284,6 +1286,200 @@ const wrongSelection = selectionChecks.filter(([, got, want]) => got !== want);
 for (const [name, got, want] of wrongSelection) fail(`selection: ${name}: ${got}, should be ${want}`);
 if (!wrongSelection.length) {
   console.log('selection: a range mutes the tracks outside it, the loop goes from the range, Escape takes it away, and the left marker goes to the selected note, as MuseScore\'s code does');
+}
+
+// 22. Item L9j: what plays after writing. The model made at the first "play" stays while the score is edited, and
+// follows each change (PlaybackModel's changesChannel); the next "play" sends the changed tracks (togglePlay's
+// sendEventsForChangedTracks), and while it plays each change goes at once (onPlaybackStatusChanged). leve_play_probe is
+// that path without an audio engine: what each track would have in the audio engine (the events it was added with,
+// replaced by each sending of its main stream). After each step, those events (every note with its times, pitch,
+// dynamic and tick, the other events and the dynamics) must be the ones the score saved and opened anew plays (a second
+// engine's leve_play_dump, a model made from the file). The steps: the 36 note input scenarios of
+// tests/fixtures/note-input/scenarios.json one after another on base.mscz (every other one written while it plays), the
+// 25 tuplet scenarios the same way, the 14 edit scenarios of tools/engine-probe/keys/scenarios.json (Undo, Redo, Delete,
+// copy, cut and paste; each on base.mscz opened anew), each then undone to the start and redone, and triumph.mscz (a
+// range copied and pasted, deleted, notes written, Undo and Redo).
+const afterSave = await startEngine({ quiet: true });
+const afterSaveText = (pointer) => {
+  const value = afterSave.engine.UTF8ToString(pointer);
+  afterSave.call('leve_free', null, ['number'], [pointer]);
+  return value;
+};
+const probe = (step) => {
+  const pointer = leve.call('leve_play_probe', 'number', ['string'], [step]);
+  if (!pointer) throw new Error(`leve_play_probe("${step}") could not`);
+  return JSON.parse(text(pointer));
+};
+let editClipboard = '';
+const editAction = (code) => {
+  const args = code === 'action://notation/paste' ? editClipboard : '';
+  const reply = JSON.parse(text(leve.call('leve_action', 'number', ['string', 'string', 'string', 'string'], [code, args, '', '-'])) ?? 'null');
+  if (!reply) throw new Error(`leve_action does not know ${code}`);
+  if (typeof reply.clipboard === 'string') editClipboard = reply.clipboard;
+  return reply;
+};
+const EDIT_DURATIONS = ['pad-note-64', 'pad-note-32', 'pad-note-16', 'pad-note-8', 'pad-note-4', 'pad-note-2', 'pad-note-1', 'note-breve', 'note-longa'];
+const EDIT_TUPLETS = ['duplet', 'triplet', 'quadruplet', 'quintuplet', 'sextuplet', 'septuplet', 'octuplet', 'nonuplet'];
+const EDIT_SELECT = { 'ctrl+home': 'first-element', right: 'notation-move-right', 'ctrl+right': 'notation-move-right-quickly', 'shift+left': 'select-prev-chord', 'ctrl+a': 'notation-select-all' };
+// The recorder's keys as MuseScore's actions (tools/leve/check-note-input.mjs, codeOf)
+const keyCode = (key) =>
+  ({ n: 'note-input-by-note-name', '.': 'pad-dot', esc: 'action://notation/cancel', left: 'notation-move-left', 'ctrl+z': 'action://notation/undo', delete: 'action://notation/delete', 0: 'rest', 'num+': 'sharp', 'num-': 'flat', nat: 'nat', 'ctrl+y': 'action://notation/redo', t: 'tie', s: 'add-slur', w: 'double-duration', q: 'half-duration', 'ctrl+shift+z': 'action://notation/redo', 'ctrl+c': 'action://notation/copy', 'ctrl+x': 'action://notation/cut', 'ctrl+v': 'action://notation/paste', backspace: 'action://notation/delete' })[key] ??
+  (/^[1-9]$/.test(key) ? EDIT_DURATIONS[Number(key) - 1]
+    : /^[a-g]$/.test(key) ? `note-${key}`
+    : /^shift\+[a-g]$/.test(key) ? `chord-${key.slice(-1)}`
+    : key === 'up' || key === 'down' ? `pitch-${key}`
+    : key === 'ctrl+up' || key === 'ctrl+down' ? `pitch-${key.slice(5)}-octave`
+    : /^ctrl\+alt\+[1-4]$/.test(key) ? `voice-${key.slice(-1)}`
+    : /^ctrl\+[2-9]$/.test(key) ? EDIT_TUPLETS[Number(key.slice(-1)) - 2]
+    : null);
+const pressKeys = (keys, label) => {
+  for (const key of keys.split(' ').filter(Boolean)) {
+    if (key.startsWith('find:')) {
+      editAction('action://notation/cancel');
+      editAction('action://notation/cancel');
+      selectMeasure(Number(key.slice(5)) - 1, 0);
+    } else if (EDIT_SELECT[key]) {
+      leve.call('leve_free', null, ['number'], [leve.call('leve_select_action', 'number', ['string'], [EDIT_SELECT[key]])]);
+    } else {
+      const code = keyCode(key);
+      if (!code) throw new Error(`${label}: no action for the key ${key}`);
+      editAction(code);
+    }
+  }
+};
+const sentStats = { steps: 0, notes: 0, sendings: 0, playing: 0, twice: 0, twiceSteps: new Set() };
+const sentWrong = [];
+/** The tracks the probe holds against those of the score saved and opened anew, by part and instrument */
+function compareSent(label) {
+  const sent = probe('dump');
+  if (leve.call('leve_save_mscz', 'number', ['string'], ['/work/l9j.mscz']) !== 1) throw new Error(`${label}: could not save`);
+  afterSave.engine.FS.writeFile('/work/l9j.mscz', leve.engine.FS.readFile('/work/l9j.mscz'));
+  if (afterSave.call('leve_open', 'number', ['string'], ['/work/l9j.mscz']) !== 1) throw new Error(`${label}: could not open the saved score`);
+  const fresh = JSON.parse(afterSaveText(afterSave.call('leve_play_dump', 'number')));
+  const keyOf = (t) => `${t.part}:${t.instrument}`;
+  // (the model's tracks without playback data are not added to the audio engine: doAddTrack)
+  const wantTracks = fresh.tracks.filter((t) => t.in);
+  const got = new Map(sent.tracks.map((t) => [keyOf(t), t]));
+  sentStats.steps += 1;
+  if (wantTracks.length !== sent.tracks.length) sentWrong.push(`${label}: ${sent.tracks.length} tracks sent, ${wantTracks.length} in the score opened anew`);
+  if (Math.abs(sent.total - fresh.total) > 1e-6) sentWrong.push(`${label}: total ${sent.total}, the score opened anew ${fresh.total}`);
+  for (const want of wantTracks) {
+    const track = got.get(keyOf(want));
+    if (!track) {
+      sentWrong.push(`${label}: no track ${keyOf(want)} sent`);
+      continue;
+    }
+    sentStats.notes += track.notes.length;
+    sentStats.sendings += track.sent;
+    for (const field of ['notes', 'other', 'dynamics']) {
+      const a = JSON.stringify(track[field]);
+      const b = JSON.stringify(want[field]);
+      if (a === b) continue;
+      // MuseScore 4.7.6's own: PlaybackModel::clearExpiredEvents removes a change's events from the time of its
+      // whole tick (ScoreChanges' ticks are ints), so the event of a tuplet note whose tick was rounded up stays and
+      // is made again: the same note sent twice. The desktop sends the same (the same code); counted, not a difference.
+      if (field === 'notes') {
+        const once = track.notes.filter((note, i) => i === 0 || JSON.stringify(note) !== JSON.stringify(track.notes[i - 1]));
+        if (JSON.stringify(once) === b) {
+          sentStats.twice = Math.max(sentStats.twice, track.notes.length - once.length);
+          sentStats.twiceSteps.add(label.replace(/ \(while it plays\)$/, ''));
+          continue;
+        }
+      }
+      const at = track[field].findIndex((x, i) => JSON.stringify(x) !== JSON.stringify(want[field][i]));
+      sentWrong.push(`${label}: ${want.instrument} ${field}: ${track[field].length} sent, ${want[field].length} in the score opened anew; first different at ${at}: ${JSON.stringify(track[field][at])} and ${JSON.stringify(want[field][at])}`);
+    }
+  }
+}
+/** A step written as the score stands (`playing` false: then "play" sends it) or while it plays */
+function sentStep(label, playing, edit) {
+  if (playing) {
+    probe('play');
+    sentStats.playing += 1;
+  }
+  edit();
+  if (!playing) probe('play');
+  compareSent(`${label}${playing ? ' (while it plays)' : ''}`);
+  probe('stop');
+}
+const noteBase = join(root, 'tests/fixtures/note-input/base.mscz');
+for (const [file, label] of [['scenarios.json', 'note input'], ['tuplets.json', 'tuplets']]) {
+  leve.open(noteBase);
+  probe('start');
+  JSON.parse(readFileSync(join(root, 'tests/fixtures/note-input', file), 'utf8')).forEach((scenario, i) => {
+    sentStep(`${label}: ${scenario.name}`, i % 2 === 1, () => {
+      pressKeys(`find:${scenario.bar} ${scenario.keys}`, scenario.name);
+      editAction('action://notation/cancel');
+    });
+  });
+}
+for (const scenario of JSON.parse(readFileSync(join(root, 'tools/engine-probe/keys/scenarios.json'), 'utf8'))) {
+  leve.open(noteBase);
+  editClipboard = '';
+  probe('start');
+  sentStep(`edit: ${scenario.name}`, false, () => pressKeys(scenario.keys, scenario.name));
+  sentStep(`edit: ${scenario.name}, undone to the start`, true, () => {
+    while (editAction('action://notation/undo').done);
+  });
+  sentStep(`edit: ${scenario.name}, redone`, false, () => {
+    while (editAction('action://notation/redo').done);
+  });
+}
+leve.open(join(root, 'tests/fixtures/canvas/triumph.mscz'));
+probe('start');
+sentStep('triumph: bars 1 to 3 of the first staff copied to bar 5', false, () => {
+  selectMeasure(0, 0);
+  selectMeasure(2, 0, 1);
+  editAction('action://notation/copy');
+  selectMeasure(4, 0);
+  editAction('action://notation/paste');
+});
+sentStep('triumph: bars 10 and 11 deleted', true, () => {
+  selectMeasure(9, 0);
+  selectMeasure(10, 0, 1);
+  editAction('action://notation/delete');
+});
+sentStep('triumph: notes written from the first note of bar 7', false, () => {
+  selectMeasure(6, 0, 4);
+  pressKeys('n 4 c d 5 e shift+g up f num+ g t esc', 'triumph');
+});
+sentStep('triumph: two undone', true, () => {
+  editAction('action://notation/undo');
+  editAction('action://notation/undo');
+});
+sentStep('triumph: one redone', false, () => editAction('action://notation/redo'));
+// Two instruments: mixer.mscz (a flute and a cello)
+leve.open(join(root, 'tests/fixtures/playback/mixer.mscz'));
+probe('start');
+sentStep("mixer: the flute's bar 1 pasted on the cello's bar 2", false, () => {
+  selectMeasure(0, 0);
+  editAction('action://notation/copy');
+  selectMeasure(1, 1);
+  editAction('action://notation/paste');
+});
+sentStep("mixer: the flute's bar 3 deleted", true, () => {
+  selectMeasure(2, 0);
+  editAction('action://notation/delete');
+});
+sentStep("mixer: a chord and notes on the cello's bar 4", false, () => {
+  selectMeasure(3, 1, 4);
+  pressKeys('n 5 c shift+e d e esc', 'mixer');
+});
+sentStep('mixer: all undone', true, () => {
+  while (editAction('action://notation/undo').done);
+});
+sentStep('mixer: all redone', false, () => {
+  while (editAction('action://notation/redo').done);
+});
+for (const line of sentWrong) fail(`what plays after writing: ${line}`);
+if (!sentWrong.length) {
+  console.log(
+    `what plays after writing: in ${sentStats.steps} steps (${sentStats.playing} written while it plays), the events each track has (${sentStats.notes} notes, ` +
+      `${sentStats.sendings} sendings of the main streams) are those of the score saved and opened anew` +
+      (sentStats.twice
+        ? `; but for notes sent twice (at most ${sentStats.twice} at a time) in ${sentStats.twiceSteps.size} steps (tuplet notes at a tick rounded up, which MuseScore's PlaybackModel does not clear: the desktop's own)`
+        : ''),
+  );
 }
 
 process.exit(failed ? 1 : 0);

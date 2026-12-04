@@ -706,6 +706,15 @@ public:
         setupModel(*m_model);
         m_model->load(score);
         updateTotalPlayTime();
+        //! Item L9j: the model follows the score's changes (PlaybackModel::load's changesChannel: an edit, an undo, a
+        //! paste), and NotationPlayback::init's tracksDataChanged updates the total play time with them
+        m_model->tracksDataChanged().onReceive(this, [this](const InstrumentTrackIdSet&) {
+            const double before = m_totalPlayTime;
+            updateTotalPlayTime();
+            if (m_totalPlayTime != before) {
+                leve_play_changed();
+            }
+        });
 
         const uint64_t generation = m_generation;
         m_playback->addSequence().onResolve(this, [this, generation](const TrackSequenceId& sequenceId) {
@@ -1609,6 +1618,7 @@ private:
             if (status != PlaybackStatus::Stopped) {
                 m_resumePaused = false;
             }
+            onPlaybackStatusChanged();
             leve_play_changed();
         });
 
@@ -1616,6 +1626,20 @@ private:
 
         //! The loop may have been switched on before the score's sequence was made (the first "play").
         updateLoop();
+    }
+
+    //! Item L9j: PlaybackController::onPlaybackStatusChanged. While it plays, a change of the score goes to the audio
+    //! engine at once; else when the next "play" starts (togglePlay's sendEventsForChangedTracks). (No track has an
+    //! online sound here.)
+    void onPlaybackStatusChanged()
+    {
+        if (!m_model) {
+            return;
+        }
+        const bool playing = isPlaying();
+        for (const auto& pair : m_instrumentTrackIdMap) {
+            m_model->setSendEventsOnScoreChange(pair.first, playing);
+        }
     }
 
 public:
@@ -2270,6 +2294,51 @@ private:
 
 LevePlayback* s_playback = nullptr;
 
+//! Item L9j, for tools/leve/check-playback.mjs: the live path without an audio engine (leve::playbackProbe). A model
+//! made as LevePlayback::load makes it at the first "play", kept while the score is edited, and what each of its
+//! tracks would have in the audio engine: the events it is added with (doAddTrack's PlaybackData), replaced by each
+//! sending of its main stream (the audio engine's EventSequencer::updateMainStreamEvents).
+struct PlaybackProbe : public async::Asyncable {
+    struct Track {
+        mpe::PlaybackEventsMap events;
+        mpe::DynamicLevelLayers dynamics;
+        int sent = 0;
+    };
+
+    MasterScore* score = nullptr;
+    std::unique_ptr<PlaybackModel> model;
+    std::map<InstrumentTrackId, Track> tracks;
+
+    //! (the tracks doAddTrack adds)
+    void add(const InstrumentTrackId& trackId)
+    {
+        if (!trackId.isValid()) {
+            return;
+        }
+        mpe::PlaybackData data = model->resolveTrackPlaybackData(trackId);
+        if (!data.isValid()) {
+            return;
+        }
+        Track& track = tracks[trackId];
+        track.events = data.originEvents;
+        track.dynamics = data.dynamics;
+        data.mainStream.onReceive(this, [this, trackId](const mpe::PlaybackEventsMap& events, const mpe::DynamicLevelLayers& dynamics) {
+            Track& received = tracks[trackId];
+            received.events = events;
+            received.dynamics = dynamics;
+            received.sent++;
+        });
+    }
+
+    void setPlaying(bool playing)
+    {
+        for (const auto& pair : tracks) {
+            model->setSendEventsOnScoreChange(pair.first, playing);
+        }
+    }
+};
+std::unique_ptr<PlaybackProbe> s_probe;
+
 std::string jsonString(const std::string& text)
 {
     static const char* hex = "0123456789abcdef";
@@ -2408,6 +2477,7 @@ void leve::playbackScoreClosing()
     //! The loop is the open score's (NotationPlayback): it goes with it, and so does the part shown.
     s_loop = LoopState();
     s_viewScore = nullptr;
+    s_probe = nullptr;
     if (s_playback) {
         s_playback->scoreClosing();
         playbackPump();
@@ -3441,6 +3511,101 @@ std::string leve::playbackState(MasterScore* score)
     return (s_playback ? s_playback : &idle)->state(score);
 }
 
+//! A track's events as the tools compare them: "notes", per note its start and length in microseconds, nominal and
+//! after the articulations, the MIDI pitch, the dynamic level and the tick it starts at, in the order of the events;
+//! "other", the other events (text articulations, sound presets, syllables, controllers: [timestamp, kind]); and
+//! "dynamics", [layer, timestamp, level] (item L9j)
+static std::string eventsJson(MasterScore* score, const mpe::PlaybackEventsMap& events, const mpe::DynamicLevelLayers& dynamics)
+{
+    std::string notes;
+    std::string other;
+    for (const auto& pair : events) {
+        for (const mpe::PlaybackEvent& event : pair.second) {
+            if (!std::holds_alternative<mpe::NoteEvent>(event)) {
+                other += std::string(other.empty() ? "" : ", ") + "[" + std::to_string(pair.first) + ", "
+                         + std::to_string(event.index()) + "]";
+                continue;
+            }
+            const mpe::NoteEvent& note = std::get<mpe::NoteEvent>(event);
+            const mpe::ArrangementContext& a = note.arrangementCtx();
+            const int midiPitch = note.pitchCtx().nominalPitchLevel / mpe::PITCH_LEVEL_STEP + mpe::ZERO_PITCH_LEVEL_MIDI_EQUIVALENT;
+            score->setExpandRepeats(s_settings.playRepeats);
+            const int utick = score->utime2utick(a.nominalTimestamp / 1000000.0);
+            notes += std::string(notes.empty() ? "" : ", ") + "[" + std::to_string(a.nominalTimestamp) + ", "
+                     + std::to_string(a.nominalDuration) + ", " + std::to_string(a.actualTimestamp) + ", "
+                     + std::to_string(a.actualDuration) + ", " + std::to_string(midiPitch) + ", "
+                     + std::to_string(note.expressionCtx().nominalDynamicLevel) + ", " + std::to_string(utick) + "]";
+        }
+    }
+    std::string levels;
+    for (const auto& [layer, map] : dynamics) {
+        for (const auto& [at, level] : map) {
+            levels += std::string(levels.empty() ? "" : ", ") + "[" + std::to_string(layer) + ", " + std::to_string(at) + ", "
+                      + std::to_string(level) + "]";
+        }
+    }
+    return "\"notes\": [" + notes + "], \"other\": [" + other + "], \"dynamics\": [" + levels + "]";
+}
+
+//! Item L9j, for tools/leve/check-playback.mjs: what the live path sends the audio engine while the score is edited,
+//! without one (PlaybackProbe). `step`: "start", the model of the open score made as the first "play" makes it (the
+//! playback settings as they are), its tracks added; "play", as the "play" that starts it (togglePlay's
+//! sendEventsForChangedTracks, then onPlaybackStatusChanged while it runs: each change is sent at once); "stop", as it
+//! stops (the changes wait for the next "play"); "dump", what each track has, as playbackDump gives the tracks ({"tracks":
+//! [{"part", "instrument", "sent": main stream sendings, "notes", "other", "dynamics"}], "total"}). The probe goes when
+//! the score closes. Returns "" for a step it cannot do.
+std::string leve::playbackProbe(MasterScore* score, const std::string& step)
+{
+    if (!score) {
+        return std::string();
+    }
+    if (step == "start") {
+        registerProfiles();
+        s_probe = std::make_unique<PlaybackProbe>();
+        PlaybackProbe* probe = s_probe.get();
+        probe->score = score;
+        probe->model = std::make_unique<PlaybackModel>(nullptr);
+        setupModel(*probe->model);
+        probe->model->load(score);
+        for (const InstrumentTrackId& trackId : probe->model->existingTrackIdSet()) {
+            probe->add(trackId);
+        }
+        //! (LevePlayback::setupSequenceTracks: the tracks of an instrument added or removed later)
+        probe->model->trackAdded().onReceive(probe, [probe](const InstrumentTrackId& trackId) {
+            probe->add(trackId);
+        });
+        probe->model->trackRemoved().onReceive(probe, [probe](const InstrumentTrackId& trackId) {
+            probe->tracks.erase(trackId);
+        });
+        return "{}";
+    }
+    if (!s_probe || s_probe->score != score) {
+        return std::string();
+    }
+    if (step == "play") {
+        s_probe->model->sendEventsForChangedTracks();
+        s_probe->setPlaying(true);
+        return "{}";
+    }
+    if (step == "stop") {
+        s_probe->setPlaying(false);
+        return "{}";
+    }
+    if (step != "dump") {
+        return std::string();
+    }
+    std::string json = "{\"tracks\": [";
+    bool first = true;
+    for (const auto& [trackId, track] : s_probe->tracks) {
+        json += std::string(first ? "" : ", ") + "{\"part\": \"" + std::to_string(trackId.partId.toUint64()) + "\", \"instrument\": \""
+                + trackId.instrumentId.toStdString() + "\", \"sent\": " + std::to_string(track.sent) + ", "
+                + eventsJson(score, track.events, track.dynamics) + "}";
+        first = false;
+    }
+    return json + "], \"total\": " + std::to_string(score->utick2utime(score->repeatList(s_settings.playRepeats).ticks()) + PLAYBACK_TAIL_SECS)
+           + "}";
+}
+
 //! For tools/leve/check-playback.mjs: the notes PlaybackModel makes for the score, as the audio engine gets them
 //! (one list per track; per note its start and length in microseconds, nominal and after the articulations,
 //! the MIDI pitch, the dynamic level and the tick it starts at), and the articulation profiles as they were read.
@@ -3493,27 +3658,7 @@ std::string leve::playbackDump(MasterScore* score)
         if (params != sent.end()) {
             json += ", \"in\": " + inputParamsJson(params->second.in) + ", \"out\": " + outputParamsJson(params->second.out);
         }
-        json += ", \"notes\": [";
-        bool firstNote = true;
-        for (const auto& pair : data.originEvents) {
-            for (const mpe::PlaybackEvent& event : pair.second) {
-                if (!std::holds_alternative<mpe::NoteEvent>(event)) {
-                    continue;
-                }
-                const mpe::NoteEvent& note = std::get<mpe::NoteEvent>(event);
-                const mpe::ArrangementContext& a = note.arrangementCtx();
-                const int midiPitch = note.pitchCtx().nominalPitchLevel / mpe::PITCH_LEVEL_STEP + mpe::ZERO_PITCH_LEVEL_MIDI_EQUIVALENT;
-                score->setExpandRepeats(s_settings.playRepeats);
-                const int utick = score->utime2utick(a.nominalTimestamp / 1000000.0);
-                json += firstNote ? "" : ", ";
-                firstNote = false;
-                json += "[" + std::to_string(a.nominalTimestamp) + ", " + std::to_string(a.nominalDuration)
-                        + ", " + std::to_string(a.actualTimestamp) + ", " + std::to_string(a.actualDuration)
-                        + ", " + std::to_string(midiPitch) + ", " + std::to_string(note.expressionCtx().nominalDynamicLevel)
-                        + ", " + std::to_string(utick) + "]";
-            }
-        }
-        json += "]}";
+        json += ", " + eventsJson(score, data.originEvents, data.dynamics) + "}";
     }
     json += "], \"total\": "
             + std::to_string(score->utick2utime(score->repeatList(s_settings.playRepeats).ticks()) + PLAYBACK_TAIL_SECS);

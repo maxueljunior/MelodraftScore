@@ -6435,6 +6435,16 @@ char* leve_play_dump()
     return copyString(leve::playbackDump(s_score));
 }
 
+//! Item L9j: what the playback sends the audio engine while the open score is edited, with no audio engine
+//! (leveplayback.h, playbackProbe), for tools/leve/check-playback.mjs: `step` "start", "play", "stop" or "dump". Returns
+//! JSON, or null for a step it cannot do. The caller frees the result with leve_free.
+char* leve_play_probe(const char* step)
+{
+    const std::string json = leve::playbackProbe(s_score, step ? step : "");
+    leve::playbackPump();
+    return json.empty() ? nullptr : copyString(json);
+}
+
 //! The SoundFont programs the open score's tracks may ask for (leveplayback.h), so the page downloads only those
 //! parts of the sound font. Needs no audio. The caller frees the result with leve_free.
 char* leve_play_sounds()

@@ -6918,6 +6918,47 @@ test.describe('light version', () => {
     await expect(tip).toBeHidden();
   });
 
+  // Item L9j: the note written is heard (seekAndPlaySelectedElement), and Play after writing plays the new notes (the
+  // model made at the first Play follows the score: PlaybackModel's changesChannel, sent at the next Play); undone, the
+  // rests are silent again (tools/leve/check-playback.mjs, part 22, compares every note sent with the score saved)
+  test('what was written is heard, and Play after writing plays the new notes; undone, silence again', async ({ page }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    await start(page);
+    // 100 bars of rests: the first Play, before writing, is silent
+    await openShort(page, 'tests/fixtures/note-input/base.mscz');
+    await playAndWait(page);
+    expect(await loudestOver(page, 1500)).toBeLessThan(0.0005);
+    await page.getByRole('button', { name: 'Pausar' }).click();
+    await expect(page.locator('body')).not.toHaveAttribute('data-play', 'running');
+    const heard = async () => ((await page.evaluate(() => (window as unknown as { leveStats(): Promise<{ elementsHeard: number }> }).leveStats())) as { elementsHeard: number }).elementsHeard;
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('n');
+    await page.keyboard.press('5');
+    const before = await heard();
+    // Each note written is heard
+    await page.keyboard.press('c');
+    await expect.poll(heard).toBe(before + 1);
+    expect(await loudestOver(page, 600)).toBeGreaterThan(0.005);
+    for (const letter of ['d', 'e', 'f']) await page.keyboard.press(letter);
+    await expect.poll(heard).toBe(before + 4);
+    await page.keyboard.press('Escape');
+    // Play from the start: the four notes sound
+    await page.getByRole('button', { name: 'Rebobinar' }).click();
+    await playAndWait(page);
+    expect(await loudestOver(page, 1500)).toBeGreaterThan(0.005);
+    await page.getByRole('button', { name: 'Pausar' }).click();
+    await expect(page.locator('body')).not.toHaveAttribute('data-play', 'running');
+    // The four undone: Play from the start is silent again
+    await page.locator('#score').focus();
+    for (let i = 0; i < 4; i += 1) await page.keyboard.press('Control+z');
+    await expect(page.getByRole('tab', { name: /base/ })).not.toContainText('*');
+    await page.waitForTimeout(1500);
+    await page.getByRole('button', { name: 'Rebobinar' }).click();
+    await playAndWait(page);
+    expect(await loudestOver(page, 2000)).toBeLessThan(0.0005);
+  });
+
   // Item L9d: the rests, the accidentals, the pitch, the chord and the voices, by their keys, the toolbar and Add > Notes
   // (that the 12 scenarios of item L9d give the real app's bars, tools/leve/check-note-input-app.mjs checks)
   test('the note input keys of L9d: the arrows, an accidental, the voices, the rest and Shift and a letter, on a selection and in note input', async ({ page }) => {

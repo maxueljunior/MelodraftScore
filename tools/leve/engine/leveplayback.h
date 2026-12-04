@@ -200,6 +200,10 @@ std::string playbackState(mu::engraving::MasterScore* score);
 //! The notes the score plays and the articulation profiles as read, as JSON, for tools/leve/check-playback.mjs.
 std::string playbackDump(mu::engraving::MasterScore* score);
 
+//! Item L9j: what the live path sends the audio engine while the score is edited, without one, for
+//! tools/leve/check-playback.mjs (`step`: "start", "play", "stop" or "dump"; leveplayback.cpp says each).
+std::string playbackProbe(mu::engraving::MasterScore* score, const std::string& step);
+
 //! The SoundFont programs each track of the score may ask for in the audio engine, as JSON, so the page downloads
 //! those parts of the sound font first: [{"sound": the saved sound's id, "programs": [[bank, program]], "channels"}].
 std::string playbackSounds(mu::engraving::MasterScore* score);
