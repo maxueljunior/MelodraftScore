@@ -614,6 +614,69 @@ input {
   font-weight: 800;
   font-size: 14px;
 }
+/* Item L9i: the touch keys, on a row of their own under the toolbar on a touch screen (on a phone the toolbar goes to
+   the bottom, while there is a selection or note input). The notes are bold letters, as the voices are
+   numerals; the chord key marks the letters with a plus while on. */
+.keys,
+.tip-touch {
+  display: none;
+}
+.keys {
+  flex: 1 0 100%;
+  border-top: 1px solid var(--rule);
+  min-width: 0;
+}
+.kgroup {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.kgroup + .kgroup {
+  border-left: 1px solid var(--rule);
+}
+.keys .b {
+  flex: 1 1 0;
+  min-width: var(--hit);
+  height: 48px;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.keys .key {
+  font-weight: 800;
+  font-size: 17px;
+  font-variation-settings: 'wdth' 90;
+}
+.keys[data-chord] .key::before {
+  content: '+';
+  font-weight: 600;
+  margin-right: 1px;
+}
+.kundo {
+  display: none !important;
+}
+/* (on a touch screen they stay, so that a selection does not move the score down; on a phone the whole toolbar comes
+   up at the bottom with a selection, below) */
+@media (pointer: coarse), (max-width: 600px) {
+  .keys {
+    display: flex;
+  }
+  .tip-keys {
+    display: none;
+  }
+  .tip-touch {
+    display: inline;
+  }
+}
+/* A finger leaves no hover behind: the keys show the press itself instead */
+@media (hover: none) {
+  .keys .b:hover:not([aria-pressed='true']) {
+    background: none;
+    color: inherit;
+  }
+  .keys .b:active:not([aria-disabled='true']) {
+    background: var(--rule);
+  }
+}
 
 /* The rail and the panel */
 .rail {
@@ -2007,11 +2070,12 @@ body.mnemonics .menubar u {
   }
 }
 
-/* Phone: the rail becomes the bottom bar; no note input bar and no status bar */
+/* Phone: the rail becomes the bottom bar; no status bar; the note input bar, with the touch keys, comes up over the
+   rail while there is a selection or note input (item L9i) */
 @media (max-width: 600px) {
   .t-only,
   .head .areas,
-  .note,
+  .app:not([data-writing]) .note,
   .stat,
   .tool .title-sel,
   .tool .undo,
@@ -2033,7 +2097,41 @@ body.mnemonics .menubar u {
       'head' auto
       'tool' auto
       'desk' minmax(0, 1fr)
+      'note' auto
       'rail' auto / minmax(0, 1fr);
+  }
+  .note {
+    padding: 0;
+    border-bottom: 0;
+    border-top: 1px solid var(--ink);
+  }
+  .notes {
+    padding: 0 4px;
+  }
+  .keys {
+    flex-wrap: wrap;
+  }
+  .kgroup {
+    flex-basis: 100%;
+  }
+  .kgroup + .kgroup {
+    border-left: 0;
+    border-top: 1px solid var(--rule);
+  }
+  /* Nine keys a row: the width of the phone shared */
+  .keys .b {
+    min-width: 0;
+  }
+  .kundo {
+    display: inline-flex !important;
+  }
+  .note-tip {
+    padding-left: 10px;
+  }
+  /* (over the keys, a message would hide them: it shows above the score's bottom instead) */
+  body:has(.app[data-writing]) .toast {
+    bottom: auto;
+    top: 116px;
   }
   .app[data-area='home'] {
     grid-template:

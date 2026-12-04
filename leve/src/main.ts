@@ -2703,8 +2703,10 @@ interface Press {
   lasso: 'maybe' | 'on' | 'no' | null;
   /** The point it started at, on its page */
   at: { page: number; x: number; y: number } | null;
-  /** The finger was held: its range was made */
+  /** The finger was held: its range was made (item L9i: in note input, its note taken out) */
   held: boolean;
+  /** Item L9i: a finger in note input, which writes: a tap puts a note, held it takes one out */
+  write: boolean;
   /** The lasso's first step went to the engine */
   lassoSent: boolean;
   /** Where the pointer was last (item L5j3: the lasso follows a scroll too) */
@@ -2764,6 +2766,7 @@ desk.addEventListener('pointerdown', (event) => {
     lasso: event.shiftKey && !touch && onPage ? 'maybe' : null,
     at: onPage,
     held: false,
+    write: touch && inNoteInput(),
     lassoSent: false,
     last: { x: event.clientX, y: event.clientY },
     timer: 0,
@@ -2774,7 +2777,9 @@ desk.addEventListener('pointerdown', (event) => {
       if (pressed !== press || press.moved || pinch || touches.size > 1) return;
       press.held = true;
       navigator.vibrate?.(10);
-      void selectRequest('select', { ...onPage, width: hitWidth(true), modifiers: 1, playing: lastPlay.status === 'running' });
+      // Item L9i: in note input the finger held takes the note there out, as the desktop's right button
+      if (press.write) void noteAction('remove-note', `${onPage.page} ${onPage.x} ${onPage.y}`);
+      else void selectRequest('select', { ...onPage, width: hitWidth(true), modifiers: 1, playing: lastPlay.status === 'running' });
     }, LONG_PRESS_MS);
   }
 });
@@ -2846,6 +2851,13 @@ desk.addEventListener('pointerup', (event) => {
   // A click only: not a drag, a scroll or two fingers zooming, a finger held, and on the pages (not on the scroll bars)
   if (!press || event.pointerId !== press.id || press.moved || press.held || pinch || touches.size > 0 || !current) return;
   if (!(event.target as HTMLElement).closest?.('.pages')) return;
+  // Item L9i: in note input a tap puts a note where the finger went down, as the desktop's click (put-note, no Shift
+  // nor Ctrl); on the release, since a finger that moves scrolls instead. Between the pages it does nothing.
+  if (press.write) {
+    lastClick = null;
+    if (press.at && inNoteInput()) void noteAction('put-note', `${press.at.page} ${press.at.x} ${press.at.y} 0 0`);
+    return;
+  }
   const modifiers = (event.shiftKey ? 1 : 0) | (event.ctrlKey || event.metaKey ? 2 : 0);
   const at = view.pointAt(event.clientX, event.clientY);
   if (!at) {
@@ -2871,7 +2883,7 @@ desk.addEventListener('pointerup', (event) => {
 // --- Writing with the mouse (item L9h): in note input a click puts a note where it is, as the desktop's
 // NotationViewInputController::handleClickInNoteInputMode ("put-note": Shift replaces the chord, Ctrl inserts), the
 // right button takes it out ("remove-note"), and the shadow note follows the mouse (hoverMoveEvent:
-// showShadowNoteForPosition). The finger is item L9i's.
+// showShadowNoteForPosition). The finger (item L9i) writes on its release, in the selection's pointer handlers above.
 
 /** Whether the notation shown is in note input (the toolbar marks "note-input", NotationUiActions::actionChecked). */
 function inNoteInput(): boolean {
@@ -3013,6 +3025,23 @@ const NOTE_MENUS = new Set(['tuplet', 'add']);
 const noteBar = $('#notes');
 const noteTip = $('#note-tip');
 const noteButtons = new Map<string, HTMLButtonElement>();
+/** Item L9i: the touch keys, and their chord key: while on, a letter adds its note to the chord (Shift and the
+ *  letter, chord-c to chord-b), until it is pressed again or the toolbar goes. */
+const noteKeys = $('#note-keys');
+const chordKey = $<HTMLButtonElement>('#chord-mode');
+let chordMode = false;
+
+function setChordMode(on: boolean): void {
+  chordMode = on;
+  chordKey.setAttribute('aria-pressed', String(on));
+  noteKeys.toggleAttribute('data-chord', on);
+  for (const key of noteKeys.querySelectorAll<HTMLButtonElement>('[data-key]')) {
+    key.dataset.a = `${on ? 'chord' : 'note'}-${key.dataset.key}`;
+    const { title, shortcut } = action(key.dataset.a);
+    key.setAttribute('aria-label', title);
+    key.title = shortcut ? `${title} (${shortcut})` : title;
+  }
+}
 /** The tip is shown once in note input, until it is hidden; hidden, it does not come back (PRODUCT.md, "Didática"). */
 const TIP_STORE = 'leve.noteInputTipHidden';
 let tipHidden = (() => {
@@ -3084,11 +3113,28 @@ function buildNoteBar(): void {
     const button = noteButtons.get(code)!;
     menuButton(button, () => button.getAttribute('aria-label') ?? '', menuOf(code));
   }
-  // The phone's pencil in the playback toolbar (until the touch toolbar, item L9i): Note input
+  // The phone's pencil in the playback toolbar: Note input (the toolbar shows at the bottom once there is a selection
+  // or note input, item L9i)
   for (const pencil of $$('.tp [data-a="note-input"]')) {
     pencil.addEventListener('mousedown', (event) => event.preventDefault());
     pencil.addEventListener('click', () => {
       const command = COMMANDS['note-input'];
+      if (command.enabled?.() === false) tell(command.why?.() ?? t('notYet'));
+      else command.run();
+    });
+  }
+  // Item L9i: the touch keys do what their keys do (a letter, with the chord key on Shift and the letter), by the same
+  // commands; Undo and Redo are the toolbar's (undoButtons, below)
+  for (const button of noteKeys.querySelectorAll<HTMLButtonElement>('button')) {
+    button.addEventListener('mousedown', (event) => event.preventDefault());
+    if (button === chordKey) {
+      button.addEventListener('click', () => setChordMode(!chordMode));
+      continue;
+    }
+    if (/^action:\/\/notation\/(undo|redo)$/.test(button.dataset.a ?? '')) continue;
+    button.addEventListener('click', () => {
+      const code = button.dataset.key ? `${chordMode ? 'chord' : 'note'}-${button.dataset.key}` : button.dataset.a!;
+      const command = COMMANDS[code];
       if (command.enabled?.() === false) tell(command.why?.() ?? t('notYet'));
       else command.run();
     });
@@ -3120,6 +3166,15 @@ function showNoteBar(): void {
   const inInput = shown && !!selectionShown?.input;
   for (const pencil of $$('.tp [data-a="note-input"]')) pencil.setAttribute('aria-pressed', String(inInput));
   noteTip.hidden = tipHidden || !inInput;
+  // Item L9i: on a phone the toolbar, with the touch keys, while there is a selection or note input (style.css); the
+  // keys' notes, rest, arrows and Delete on as the toolbar's buttons are (Undo and Redo have their own state)
+  const writing = inInput || (shown && !!selectionShown && !selectionShown.none);
+  if (app.hasAttribute('data-writing') !== writing) {
+    app.toggleAttribute('data-writing', writing);
+    resetToolbars();
+  }
+  if (!writing && chordMode) setChordMode(false);
+  for (const key of noteKeys.querySelectorAll<HTMLButtonElement>('button:not(.kundo)')) key.setAttribute('aria-disabled', String(!allowed));
 }
 
 /** Item L9d: the pitch's actions (the arrows up and down). Their keys are also the navigation's (nav-up and nav-down,

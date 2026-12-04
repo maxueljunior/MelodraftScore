@@ -4243,7 +4243,7 @@ test.describe('light version', () => {
     await page.locator('#rail').getByRole('button', { name: 'Layout' }).click();
     const panel = page.getByRole('complementary', { name: 'Layout' });
     const names = () => panel.locator('.ly-list .ly-name').allTextContents();
-    const undo = page.locator('[data-a="action://notation/undo"]');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
     const centre = async (name: string) => {
       // The name of a row (the top system markings' is not a button)
       const box = (await panel.locator('.ly-name').getByText(name, { exact: true }).first().boundingBox())!;
@@ -5653,8 +5653,8 @@ test.describe('light version', () => {
     await start(page);
     await openShort(page, 'tests/fixtures/editor/real-wizard.mscz');
     const scoreTab = page.locator('.tab:not(.part) [role="tab"]').first();
-    const undo = page.locator('[data-a="action://notation/undo"]');
-    const redo = page.locator('[data-a="action://notation/redo"]');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const redo = page.locator('.undo [data-a="action://notation/redo"]');
     await expect(undo).toHaveAttribute('aria-disabled', 'true');
     await expect(undo).toHaveAttribute('title', 'Desfazer (Ctrl+Z)');
     await expect(redo).toHaveAttribute('aria-disabled', 'true');
@@ -7148,7 +7148,10 @@ test.describe('light version', () => {
     await expect(undo).toHaveAttribute('title', /Excluir nota/);
     await page.keyboard.press('Control+z');
     await expect(undo).toHaveAttribute('title', /Digitar nota/);
-    // Escape ends the note input, and the shadow note goes
+    // Escape ends the note input, and the shadow note goes (the mouse moved once the undo's selection is shown: a
+    // selection that comes after the move hides the shadow until the next one, as the desktop does)
+    await page.evaluate(() => (window as unknown as { leveIdle(): Promise<void> }).leveIdle());
+    await page.mouse.move(x, y + 1);
     await page.mouse.move(x, y);
     await expect(shadow).toBeVisible();
     await page.keyboard.press('Escape');
@@ -7156,6 +7159,87 @@ test.describe('light version', () => {
     await expect(shadow).toBeHidden();
     await page.mouse.move(x, y - 1);
     await expect(shadow).toBeHidden();
+  });
+
+  // Item L9i: on a phone's touch screen the note input toolbar comes up at the bottom with the touch keys while there is
+  // a selection or note input; a letter writes, the chord key makes the letters add to the chord, a tap on the staff
+  // puts a note as a click does, the finger held takes it out, a drag scrolls and writes nothing, and the keys' Undo
+  // undoes (that the 36 scenarios by the buttons give the real app's bars, and the finger the engine's put-note and
+  // remove-note, on a tablet and a phone, tools/leve/check-note-touch.mjs checks)
+  test('writing by touch on a phone: the touch keys at the bottom, a tap puts a note, the finger held takes it out', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    await start(page);
+    await openShort(page, 'tests/fixtures/note-input/base.mscz');
+    const status = page.locator('#status');
+    const keys = page.locator('#note-keys');
+    const undo = keys.locator('[data-a="action://notation/undo"]');
+    const cursor = page.locator('.input-cursor');
+    const desk = page.locator('#score');
+    // Nothing selected: no toolbar at the bottom, the pencil only
+    await expect(page.locator('#notes')).toBeHidden();
+    await expect(keys).toBeHidden();
+    await desk.focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(keys).toBeVisible();
+    await expect(page.locator('#notes')).toBeVisible();
+    const deskBox = (await desk.boundingBox())!;
+    const keysBox = (await keys.boundingBox())!;
+    expect(keysBox.y).toBeGreaterThan(deskBox.y + deskBox.height - 1);
+    // N by the pencil; the tip speaks of the finger
+    await page.locator('.tp [data-a="note-input"]').tap();
+    await expect(cursor).toBeVisible();
+    await expect(page.locator('#note-tip .tip-touch')).toBeVisible();
+    await expect(page.locator('#note-tip .tip-keys')).toBeHidden();
+    await page.locator('#notes [data-note="pad-note-4"]').tap();
+    await keys.locator('[data-key="c"]').tap();
+    await expect(status).toContainText('C5');
+    await expect(undo).toHaveAttribute('aria-label', /Digitar nota/);
+    // The chord key: the letters add to the chord, until it is pressed again
+    const chord = page.locator('#chord-mode');
+    await chord.tap();
+    await expect(chord).toHaveAttribute('aria-pressed', 'true');
+    await expect(keys.locator('[data-key="e"]')).toHaveAttribute('aria-label', 'Adicionar E ao acorde');
+    await keys.locator('[data-key="e"]').tap();
+    await expect(status).toContainText('E5');
+    await chord.tap();
+    await expect(keys.locator('[data-key="e"]')).toHaveAttribute('aria-label', 'E');
+    // A tap on the staff: the cursor's middle line (B4), on the second beat
+    const box = (await cursor.boundingBox())!;
+    const at = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+    await page.touchscreen.tap(at.x, at.y);
+    await expect(status).toContainText('B4');
+    await expect(undo).toHaveAttribute('aria-label', /Digitar nota/);
+    // The finger held there takes it out ("Delete note")
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+    await page.waitForTimeout(700);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(undo).toHaveAttribute('aria-label', /Excluir nota/);
+    // A drag scrolls the score, and writes nothing
+    const top = await desk.evaluate((d) => d.scrollTop);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 500 }] });
+    for (let i = 1; i <= 10; i++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y: 500 - i * 25 }] });
+      await page.waitForTimeout(16);
+    }
+    // (held still before it is lifted: a fling would take the next tap to stop it)
+    await page.waitForTimeout(300);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => desk.evaluate((d) => d.scrollTop)).toBeGreaterThan(top);
+    await page.waitForTimeout(300);
+    await expect(undo).toHaveAttribute('aria-label', /Excluir nota/);
+    // The keys' Undo
+    await undo.tap();
+    await expect(undo).toHaveAttribute('aria-label', /Digitar nota/);
+    // The pencil ends the note input; with nothing selected the toolbar goes down again
+    await page.locator('.tp [data-a="note-input"]').tap();
+    await expect(cursor).toBeHidden();
+    await desk.focus();
+    await page.keyboard.press('Escape');
+    await expect(keys).toBeHidden();
+    await context.close();
   });
 
   // Item L9c: a tab the engine let go (item L7g) comes back in the note input the actions left (leve_action_state,

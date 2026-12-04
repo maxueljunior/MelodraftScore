@@ -141,6 +141,9 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   brTuplet: '%1 連符',
   noteInputTip: 'ツールバーまたはキー 1～9 で音価を選び、音符の文字 (A～G) を入力します。Esc で音符入力を終了します。',
   noteInputTipHide: 'このヒントを隠す',
+  noteKeys: '音符入力キー',
+  chordMode: '和音に追加',
+  noteInputTipTouch: 'ツールバーで音価を選び、音符の文字 (C～B) か、五線の置きたい位置をタップします。音符を長押しすると削除します。鉛筆で音符入力を終了します。',
   noteInputNoParts: 'このスコアには書き込める楽器がありません。',
   tupletNeedsNoteRest: '先に音符か休符を選択するか、音符入力を開始してください。',
 };

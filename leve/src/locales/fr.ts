@@ -142,6 +142,9 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   brTuplet: 'Division irrégulière %1',
   noteInputTip: 'Choisissez une durée dans la barre ou avec les touches 1 à 9, puis tapez la lettre de la note, de A à G. Échap termine la saisie des notes.',
   noteInputTipHide: 'Masquer cette astuce',
+  noteKeys: 'Touches de saisie des notes',
+  chordMode: 'Ajouter à l’accord',
+  noteInputTipTouch: 'Choisissez une durée dans la barre, puis touchez la lettre de la note, de C à B, ou touchez la portée à l’endroit voulu ; maintenez le doigt sur une note pour la supprimer. Le crayon termine la saisie des notes.',
   noteInputNoParts: 'La partition n’a aucun instrument sur lequel écrire.',
   tupletNeedsNoteRest: 'Sélectionnez d’abord une note ou un silence, ou commencez la saisie de notes.',
 };

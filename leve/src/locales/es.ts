@@ -141,6 +141,9 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   brTuplet: 'Valor irregular %1',
   noteInputTip: 'Elija una duración en la barra o con las teclas 1 a 9 y escriba la letra de la nota, de A a G. Esc termina la introducción de notas.',
   noteInputTipHide: 'Ocultar este consejo',
+  noteKeys: 'Teclas de introducción de notas',
+  chordMode: 'Añadir al acorde',
+  noteInputTipTouch: 'Elija una duración en la barra y toque la letra de la nota, de C a B, o toque el pentagrama donde va; mantenga pulsada una nota para eliminarla. El lápiz termina la introducción de notas.',
   noteInputNoParts: 'La partitura no tiene instrumentos en los que escribir.',
   tupletNeedsNoteRest: 'Seleccione primero una nota o un silencio, o inicie la introducción de notas.',
 };

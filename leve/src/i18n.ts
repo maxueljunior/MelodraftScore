@@ -503,6 +503,10 @@ const en = {
   normalMode: 'Normal mode',
   noteInputTip: 'Choose a duration on the toolbar or with the keys 1 to 9, then type the note’s letter, A to G. Esc ends note input.',
   noteInputTipHide: 'Hide this tip',
+  // Item L9i: the touch keys (a toolbar), their chord key, and the tip on a touch screen
+  noteKeys: 'Note input keys',
+  chordMode: 'Add to chord',
+  noteInputTipTouch: 'Choose a duration on the toolbar, then tap the note’s letter, C to B, or tap the staff where it goes; hold a note to delete it. The pencil ends note input.',
   noteInputNoParts: 'The score has no instruments to write on.',
   tupletNeedsNoteRest: 'Select a note or rest first, or start note input.',
   // Edit > Preferences (item L4e): the texts MuseScore's dialog has are in preferencesData.ts; these are the app's
@@ -912,6 +916,9 @@ const pt: Record<Key, string> = {
   normalMode: 'Modo normal',
   noteInputTip: 'Escolha a duração na barra ou com as teclas 1 a 9 e digite a letra da nota, de A a G. Esc termina a inserção de notas.',
   noteInputTipHide: 'Ocultar esta dica',
+  noteKeys: 'Teclas da entrada de notas',
+  chordMode: 'Adicionar ao acorde',
+  noteInputTipTouch: 'Escolha a duração na barra e toque na letra da nota, de C a B, ou toque na pauta onde ela vai; segure uma nota para apagá-la. O lápis termina a inserção de notas.',
   noteInputNoParts: 'A partitura não tem instrumentos onde escrever.',
   tupletNeedsNoteRest: 'Selecione antes uma nota ou pausa, ou comece a entrada de notas.',
 };

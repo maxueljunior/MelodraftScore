@@ -141,6 +141,9 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   brTuplet: '连音 %1',
   noteInputTip: '在工具栏上或用 1 到 9 键选择时值，然后输入音符的字母 (A 到 G)。按 Esc 结束音符输入。',
   noteInputTipHide: '隐藏此提示',
+  noteKeys: '音符输入键',
+  chordMode: '添加到和弦',
+  noteInputTipTouch: '在工具栏上选择时值，然后点按音符的字母 (C 到 B)，或点按五线谱上要放音符的位置；按住一个音符可将其删除。点按铅笔结束音符输入。',
   noteInputNoParts: '此乐谱没有可以书写的乐器。',
   tupletNeedsNoteRest: '请先选择一个音符或休止符，或开始音符输入。',
 };
