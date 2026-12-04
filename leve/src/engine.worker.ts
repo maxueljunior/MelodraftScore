@@ -668,6 +668,25 @@ function text(pointer: number): string | null {
   return value;
 }
 
+/** Item L9g: `value` as a C string in the engine's heap for `use`, then freed. ccall puts a "string" argument on the
+ *  stack (1 MB), and the clipboard a paste takes (a whole score copied) can be larger. */
+function onHeap<T>(e: Engine, value: string, use: (pointer: number) => T): T {
+  const bytes = new TextEncoder().encode(value);
+  const pointer = e.ccall('malloc', 'number', ['number'], [bytes.length + 1]);
+  if (!pointer) throw new Error('no memory for an argument');
+  e.HEAPU8.set(bytes, pointer);
+  e.HEAPU8[pointer + bytes.length] = 0;
+  try {
+    return use(pointer);
+  } finally {
+    e.ccall('free', null, ['number'], [pointer]);
+  }
+}
+
+/** Item L9g: MuseScore's clipboard (what NotationInteraction::copySelection puts on the system's): the engine's last
+ *  copy or cut, "<MIME type>\n<data>", for every score this worker's engine opens (the app's tabs); "" before any. */
+let clipboard = '';
+
 /** A page's draw commands: for the page's canvas (`canvas`, item L9b), as if nothing were selected (the selection is
  *  drawn over it), or else as the desktop exports it, with the selection there is. */
 function pageJson(index: number, canvas = false): string {
@@ -1066,7 +1085,8 @@ function partOp(op: PartOp, brailleMode = 0): number {
     case 'braille':
       return n('leve_braille_replay', op[1], op[2], brailleMode, op[4] ?? -1, op[5] ?? -1, op[6] ?? '');
     case 'edit':
-      return n('leve_action_replay', op[1], op[2], op[3]);
+      // (item L9g: a paste's arguments are the clipboard, which can be larger than the stack)
+      return onHeap(e, op[3], (args) => e.ccall('leve_action_replay', 'number', ['string', 'string', 'number'], [op[1], op[2], args]));
   }
 }
 
@@ -2373,8 +2393,11 @@ async function handle(data: EngineRequest): Promise<void> {
       case 'action': {
         if (!engine || !opened) throw new Error('no score is open');
         await loadPart('edit');
-        const json = text(
-          engine.ccall('leve_action', 'number', ['string', 'string', 'string', 'string'], [data.code, data.args ?? '', data.view, data.errors]),
+        // Item L9g: a paste takes the clipboard, which the engine's copy and cut give
+        const args = data.code === 'action://notation/paste' ? clipboard : (data.args ?? '');
+        const e = engine;
+        const json = onHeap(e, args, (pointer) =>
+          text(e.ccall('leve_action', 'number', ['string', 'number', 'string', 'string'], [data.code, pointer, data.view, data.errors])),
         );
         if (json === null) throw new Error(`no action ${data.code}`);
         const parsed = JSON.parse(json) as {
@@ -2386,7 +2409,9 @@ async function handle(data: EngineRequest): Promise<void> {
           error: string;
           pages: number[] | 'all';
           saved?: string;
+          clipboard?: string;
         };
+        if (parsed.clipboard !== undefined) clipboard = parsed.clipboard;
         // Item L9a: an action that changed the score is kept to be done again (Undo and Redo as the parts' are), and
         // item L9b: the pages its layouts laid out are drawn again (also when it did not change the score)
         const op: PartOp | null = !parsed.edited
@@ -2396,7 +2421,7 @@ async function handle(data: EngineRequest): Promise<void> {
             : data.code === 'action://notation/redo'
               ? ['redo']
               : parsed.saved !== undefined
-                ? ['edit', parsed.saved, data.code, data.args ?? '']
+                ? ['edit', parsed.saved, data.code, args]
                 : null;
         const pages = parsed.pages;
         const edit = op ? { op, shown: redrawn(pages) } : pages === 'all' || pages.length ? { op: null, shown: redrawn(pages) } : null;

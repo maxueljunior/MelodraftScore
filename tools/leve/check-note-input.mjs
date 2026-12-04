@@ -17,6 +17,8 @@
 // .mscx the real app saved (tests/fixtures/editor/real-touchbar.mscz and real-touchbar-redo.mscz, the <eid>s apart),
 // also undone, redone and done again in the score opened anew. Item L9f: the 25 tuplet scenarios (tuplets.json) the same
 // way on tuplets.recorded.mscz, and in order on base.mscz its .mscx; the tuplets on a selection against the prototype.
+// Item L9g: the 14 scenarios of tools/engine-probe/keys/scenarios.json (Delete, copy, cut and paste among them) against
+// the .mscx the real app saved (tests/fixtures/edit-keys/).
 //   node tools/leve/check-note-input.mjs [<scenario name>…]
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -89,6 +91,12 @@ function codeOf(key) {
   if (key === 'q') return 'half-duration';
   // Item L9f: Ctrl+2 to Ctrl+9
   if (/^ctrl\+[2-9]$/.test(key)) return TUPLETS[Number(key.slice(-1)) - 2];
+  // Item L9g: Redo's other key (QKeySequence::Redo), copy, cut and paste, and Delete's other key
+  if (key === 'ctrl+shift+z') return 'action://notation/redo';
+  if (key === 'ctrl+c') return 'action://notation/copy';
+  if (key === 'ctrl+x') return 'action://notation/cut';
+  if (key === 'ctrl+v') return 'action://notation/paste';
+  if (key === 'backspace') return 'action://notation/delete';
   throw new Error(`no action for the key ${key}`);
 }
 
@@ -109,6 +117,8 @@ const text = (pointer) => {
 const json = (pointer) => JSON.parse(text(pointer) ?? 'null');
 const { window } = new JSDOM('');
 
+/** MuseScore's clipboard, as the page's worker keeps it (item L9g): the last copy or cut, for every score opened */
+let clipboard = '';
 /** The page's side of an action: leve_action, and the change kept to be done again when it edited */
 function makeSession() {
   const ops = [];
@@ -118,14 +128,17 @@ function makeSession() {
     times,
     action(code, view = '') {
       const start = performance.now();
-      const reply = json(call('leve_action', 'number', ['string', 'string', 'string', 'string'], [code, '', view, '-']));
+      // Item L9g: a paste takes the clipboard, and its change is kept with it
+      const args = code === 'action://notation/paste' ? clipboard : '';
+      const reply = json(call('leve_action', 'number', ['string', 'string', 'string', 'string'], [code, args, view, '-']));
       times.push([code, performance.now() - start]);
       if (!reply) throw new Error(`leve_action does not know ${code}`);
+      if (typeof reply.clipboard === 'string') clipboard = reply.clipboard;
       if (reply.edited) {
         if (code === 'action://notation/undo') ops.push(['undo']);
         else if (code === 'action://notation/redo') ops.push(['redo']);
         else if (typeof reply.saved !== 'string') fail(`${code} edited without "saved"`);
-        else ops.push(['edit', reply.saved, code, '']);
+        else ops.push(['edit', reply.saved, code, args]);
       }
       if (reply.errors.length) console.log(`    (${code}: errors ${reply.errors.join(', ')})`);
       return reply;
@@ -576,6 +589,71 @@ if (!wanted.length) {
   }
 }
 
+// Item L9g: the 14 scenarios of tools/engine-probe/keys/scenarios.json (saving, Undo and Redo, Esc, Delete, copy, cut
+// and paste, Ctrl+A), each on base.mscz opened anew, as tools/engine-probe/keys/run-real.ps1 pressed them in the real
+// app (and run-web.mjs in the prototype, the same in 14 of 14): the .mscx the real app saved (tests/fixtures/edit-keys/,
+// the <eid>s and <linkedTo>s apart, as compare.mjs compares them); and each undone, redone and done again in the score
+// opened anew, the paste with the clipboard it took
+const editScenarios = JSON.parse(readFileSync(join(root, 'tools/engine-probe/keys/scenarios.json'), 'utf8'));
+const editWanted = editScenarios.filter((s) => !wanted.length || wanted.includes(s.name));
+if (editScenarios.length !== 14) throw new Error(`${editScenarios.length} scenarios in keys/scenarios.json, not 14`);
+let editSame = 0;
+if (editWanted.length) console.log('the 14 scenarios of tools/engine-probe/keys/scenarios.json on base.mscz (item L9g)');
+for (const scenario of editWanted) {
+  console.log(`  ${scenario.name}  [${scenario.keys}]`);
+  leve.open(base);
+  const opened = saved();
+  const session = makeSession();
+  clipboard = '';
+  const SELECT = {
+    'ctrl+home': 'first-element',
+    right: 'notation-move-right',
+    'ctrl+right': 'notation-move-right-quickly',
+    'shift+left': 'select-prev-chord',
+    'ctrl+a': 'notation-select-all',
+  };
+  for (const key of scenario.keys.split(' ').filter(Boolean)) {
+    if (SELECT[key]) {
+      if (!session.select(SELECT[key])) fail(`${key} did nothing`);
+      continue;
+    }
+    const code = codeOf(key);
+    const enabled = json(call('leve_actions_enabled', 'number', ['string'], [code]))[code];
+    const reply = session.action(code);
+    // (Delete with nothing selected and Undo with nothing to undo are off, as the page's keys then)
+    if (reply.done !== enabled) fail(`${key}: done ${reply.done}, enabled ${enabled}`);
+    if (!enabled && !(key === 'delete' && reply.selection.none) && key !== 'ctrl+z') fail(`${key} was not enabled`);
+    if ((code === 'action://notation/copy' || code === 'action://notation/cut') && !reply.clipboard) fail(`${key} put nothing on the clipboard`);
+    if ((code === 'action://notation/cut' || code === 'action://notation/paste') && !reply.edited) fail(`${key} did not edit`);
+  }
+  const direct = saved();
+  const real = mainMscx(unzipSync(readFileSync(join(root, 'tests/fixtures/edit-keys', `${scenario.name}.mscz`))));
+  if (sameMscx(scenario.name, real, mainMscx(direct))) {
+    editSame += 1;
+    console.log(`    the .mscx as the real app's (${real.split('\n').length} lines, the <eid>s apart)`);
+  }
+  // Undo to the file opened, Redo back to where the keys left it (some scenarios leave changes to redo), and the score
+  // opened again with the changes kept done again (with the scenario's Undo and Redo, as the page keeps them)
+  const keysOps = [...session.ops];
+  const edits = keysOps.reduce((n, op) => n + (op[0] === 'undo' ? -1 : 1), 0);
+  let undone = 0;
+  while (session.action('action://notation/undo').done) undone += 1;
+  const diffStart = differing(saved(), opened);
+  for (let k = 0; k < edits; k += 1) if (!session.action('action://notation/redo').done) fail('Redo did nothing');
+  const diffEnd = differing(saved(), direct);
+  if (undone !== edits) fail(`${edits} changes on the stack, ${undone} undone`);
+  if (diffStart.length) fail(`undone, ${diffStart.join(', ')} differ from the file opened`);
+  if (diffEnd.length) fail(`redone, ${diffEnd.join(', ')} differ from the file the keys left`);
+  leve.open(base);
+  replay(keysOps);
+  const diffAgain = differing(saved(), direct);
+  if (diffAgain.length) fail(`done again, ${diffAgain.join(', ')} differ from the file the keys left`);
+  if (!diffStart.length && !diffEnd.length && !diffAgain.length) {
+    console.log(`    ${edits} changes undone: the file opened; redone and done again in the score opened anew (${keysOps.length}): the file the keys left`);
+  }
+}
+if (editWanted.length) console.log(`  ${editSame} of ${editWanted.length} as the real app's`);
+
 const loaded = Object.keys(engine.leveParts.loaded).sort();
 console.log(`parts loaded: ${loaded.join(', ')}`);
 if (!loaded.includes('edit') || loaded.includes('braille')) fail('the actions did not load the part "edit" alone (without "braille")');
@@ -583,5 +661,5 @@ noteTimes.sort((a, b) => a - b);
 if (noteTimes.length) {
   console.log(`a letter (leve_action, with the layout): median ${noteTimes[noteTimes.length >> 1].toFixed(1)} ms, at most ${noteTimes.at(-1).toFixed(1)} ms (${noteTimes.length} notes)`);
 }
-console.log(failures ? `${failures} failures` : `all ${scenarios.length + tupletScenarios.length} scenarios as the real app's`);
+console.log(failures ? `${failures} failures` : `all ${scenarios.length + tupletScenarios.length + editWanted.length} scenarios as the real app's`);
 process.exit(failures ? 1 : 0);

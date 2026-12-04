@@ -23,10 +23,12 @@
 #include "engraving/dom/segment.h"
 #include "engraving/dom/select.h"
 #include "engraving/dom/slur.h"
+#include "engraving/dom/spanner.h"
 #include "engraving/dom/tie.h"
 #include "engraving/dom/tuplet.h"
 #include "engraving/dom/utils.h"
 #include "engraving/editing/undo.h"
+#include "engraving/infrastructure/imimedata.h"
 #include "engraving/style/style.h"
 
 #include "levenoteinput.h"
@@ -46,6 +48,9 @@ const char TIE[] = "tie";
 const char SLUR[] = "add-slur";
 const char DOUBLE_DURATION[] = "double-duration";
 const char HALF_DURATION[] = "half-duration";
+const char COPY[] = "action://notation/copy";
+const char CUT[] = "action://notation/cut";
+const char PASTE[] = "action://notation/paste";
 
 //! Item L9e: the tie, the slur and the duration doubled and halved
 bool tieSlurOrDurationOf(const std::string& code)
@@ -646,6 +651,88 @@ void putTuplet(Score* score, int tupletCount, leve::ActionOut& out)
         addTupletToSelectedChordRests(score, options);
     }
 }
+
+//! Item L9g: MuseScore's clipboard as the page's worker keeps it ("<MIME type>\n<data>", ActionOut's clipboard), for
+//! Score::cmdPaste as the desktop gives it the system's (QMimeDataAdapter): one format, or none when it is empty
+class ClipboardMimeData : public IMimeData
+{
+public:
+    explicit ClipboardMimeData(const std::string& clipboard)
+    {
+        const size_t lineEnd = clipboard.find('\n');
+        if (lineEnd == std::string::npos) {
+            return;
+        }
+        m_type = clipboard.substr(0, lineEnd);
+        m_data = muse::ByteArray(clipboard.data() + lineEnd + 1, clipboard.size() - lineEnd - 1);
+    }
+
+    std::vector<std::string> formats() const override
+    {
+        return m_type.empty() ? std::vector<std::string>() : std::vector<std::string> { m_type };
+    }
+
+    bool hasFormat(const std::string& mimeType) const override { return !m_type.empty() && mimeType == m_type; }
+    muse::ByteArray data(const std::string& mimeType) const override { return hasFormat(mimeType) ? m_data : muse::ByteArray(); }
+    //! (an image comes only from another program: item L9r)
+    bool hasImage() const override { return false; }
+    std::shared_ptr<muse::draw::Pixmap> imageData() const override { return nullptr; }
+
+private:
+    std::string m_type;
+    muse::ByteArray m_data;
+};
+
+//! Item L9g: NotationInteraction::copySelection (no text is edited in the app): the selection's MIME data into `out`,
+//! for the page's worker to keep as the clipboard (QApplication::clipboard()->setMimeData)
+void copySelection(Score* score, leve::ActionOut& out)
+{
+    //! NotationSelection::canCopy
+    if (score->selection().isNone() || !score->selection().canCopy()) {
+        leve::checkAndShowError();
+        return;
+    }
+
+    //! NotationSelection::qMimeData
+    const String mimeType = score->selection().mimeType();
+    if (mimeType.isEmpty()) {
+        return;
+    }
+    const muse::ByteArray data = score->selection().mimeData();
+    out.copied = true;
+    out.clipboard = mimeType.toStdString() + "\n" + std::string(reinterpret_cast<const char*>(data.constData()), data.size());
+}
+
+//! Item L9g: NotationInteraction::pasteSelection(scale 1) ("Paste": startEdit, then apply or rollback), with the
+//! clipboard the page's worker keeps, and NotationActionController::pasteSelection's seekAndPlaySelectedElement
+//! (DONT_PLAY_CHORD)
+void pasteSelection(Score* score, const std::string& clipboard, leve::ActionOut& out)
+{
+    score->startCmd(TranslatableString("undoableAction", "Paste"));
+
+    const ClipboardMimeData mimeData(clipboard);
+    const bool succeeded = score->cmdPaste(&mimeData, nullptr, Fraction(1, 1));
+
+    if (succeeded) {
+        score->endCmd();
+        leve::noteInputSelectionNotify(score);
+        if (EngravingItem* pastedElement = score->selection().element()) {
+            //! selectAndStartEditIfNeeded: a spanner's front segment selected (the app edits no element yet, so none
+            //! starts editing: needStartEditingAfterSelecting, item L9r)
+            if (pastedElement->isSpanner() && !toSpanner(pastedElement)->segmentsEmpty()) {
+                pastedElement = toSpanner(pastedElement)->frontSegment();
+            }
+            score->select(pastedElement, SelectType::SINGLE, 0);
+            leve::noteInputSelectionNotify(score);
+        }
+    } else {
+        score->endCmd(true);
+    }
+
+    leve::checkAndShowError();
+
+    seekAndPlaySelectedElement(score, out);
+}
 }
 
 bool leve::actionKnown(const std::string& code)
@@ -654,7 +741,7 @@ bool leve::actionKnown(const std::string& code)
     AccidentalType type;
     return code == UNDO || code == REDO || code == NOTE_INPUT || code == BY_NOTE_NAME || code == CANCEL || code == DELETE_SELECTION
            || code == MOVE_LEFT || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type) || pitchOf(code) >= 0
-           || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0;
+           || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == COPY || code == CUT || code == PASTE;
 }
 
 bool leve::actionMayEdit(const std::string& code)
@@ -662,7 +749,8 @@ bool leve::actionMayEdit(const std::string& code)
     Pad pad;
     AccidentalType type;
     return code == DELETE_SELECTION || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type)
-           || pitchOf(code) >= 0 || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0;
+           || pitchOf(code) >= 0 || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == CUT
+           || code == PASTE;
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -684,7 +772,7 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         return false;
     }
 
-    if (code == DELETE_SELECTION) {
+    if (code == DELETE_SELECTION || code == COPY || code == CUT) {
         //! hasSelection
         return !score->selection().isNone();
     }
@@ -697,14 +785,13 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         return noteInputNoteOrRestSelected(score);
     }
     //! note-input and note-input-by-note-name (startNoteInputAllowed), cancel, the pads, the accidentals, the rest, the
-    //! voices, the tie, the slur and the duration doubled and halved (isNotationPage) and the arrows
+    //! voices, the tie, the slur, the duration doubled and halved and the paste (isNotationPage) and the arrows
     //! (isNotEditingOrHasPopup): no element is being edited in the app
     return true;
 }
 
 bool leve::action(Score* score, const std::string& code, const std::string& args, ActionOut& out)
 {
-    (void)args;
     if (!score || code == UNDO || code == REDO || !actionEnabled(score, code)) {
         return false;
     }
@@ -768,6 +855,15 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         doubleNoteInputDuration(score, code == HALF_DURATION);
     } else if (tuplet > 0) {
         putTuplet(score, tuplet, out);
+    } else if (code == COPY) {
+        copySelection(score, out);
+    } else if (code == CUT) {
+        //! NotationActionController::cutSelection
+        copySelection(score, out);
+        noteInputDeleteSelection(score);
+    } else if (code == PASTE) {
+        //! NotationActionController::pasteSelection(PastingType::Default)
+        pasteSelection(score, args, out);
     }
 
     click.changed = before.changed(score->selection());

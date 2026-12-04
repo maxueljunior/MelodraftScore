@@ -10,7 +10,9 @@
 // the slurs, the ties and dots on a selection and W and Q of slurs.json pressed on base.mscz (`bar:N` is Esc, Esc,
 // Ctrl+Home and Ctrl+Right N-1 times) save the .mscx the prototype saved with the same keys (slurs.prototype.mscz).
 // Item L9f: the 25 tuplet scenarios of tuplets.json in order on base.mscz (Ctrl+2 to Ctrl+9, every other one by the
-// toolbar's tuplet menu) give tuplets.golden.json's bars and tuplets.recorded.mscz's .mscx.
+// toolbar's tuplet menu) give tuplets.golden.json's bars and tuplets.recorded.mscz's .mscx. Item L9g: the 14 scenarios
+// of tools/engine-probe/keys/scenarios.json (Delete, Ctrl+C, Ctrl+X and Ctrl+V among them; and Backspace for Delete),
+// each in a page of its own on base.mscz, give the .mscx the real app saved (tests/fixtures/edit-keys/).
 //   node tools/leve/check-note-input-app.mjs [<dist>] [--viewport=1600x1000] [--headed] [<scenario name>…]
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -75,6 +77,19 @@ function keyOf(key) {
   if (/^ctrl\+alt\+[1-4]$/.test(key)) return `Control+Alt+Digit${key.slice(-1)}`;
   // Item L9f: the tuplets
   if (/^ctrl\+[2-9]$/.test(key)) return `Control+${key.slice(-1)}`;
+  // Item L9g: the keys of tools/engine-probe/keys/scenarios.json
+  const L9G = {
+    'ctrl+home': 'Control+Home',
+    'ctrl+right': 'Control+ArrowRight',
+    'ctrl+y': 'Control+y',
+    'ctrl+shift+z': 'Control+Shift+Z',
+    'ctrl+c': 'Control+c',
+    'ctrl+x': 'Control+x',
+    'ctrl+v': 'Control+v',
+    'ctrl+a': 'Control+a',
+    backspace: 'Backspace',
+  };
+  if (L9G[key]) return L9G[key];
   throw new Error(`no key for ${key}`);
 }
 
@@ -285,6 +300,32 @@ if (!wanted.length) {
   if (await third.locator('dialog[open]').count()) fail('a dialog is open after the tuplets');
   tupletsDump = await third.evaluate(() => window.leveDump());
 }
+
+// Item L9g: the 14 scenarios of tools/engine-probe/keys/scenarios.json, each pressed on base.mscz in a page of its own
+// (as run-real.ps1 in the real app, each in a new process), and "delete-note" once more with Backspace for Delete
+const editScenarios = JSON.parse(readFileSync(join(root, 'tools/engine-probe/keys/scenarios.json'), 'utf8'));
+const editDumps = [];
+if (!wanted.length) {
+  console.log('the 14 scenarios of tools/engine-probe/keys/scenarios.json on base.mscz (item L9g)');
+  const runs = [...editScenarios, { name: 'delete-note', keys: editScenarios.find((s) => s.name === 'delete-note').keys.replace('delete', 'backspace'), by: 'Backspace' }];
+  for (const scenario of runs) {
+    const tab = await browser.newPage({ locale: 'en-US', viewport: { width, height } });
+    tab.on('pageerror', (error) => fail(`page error: ${error.message}`));
+    await tab.addInitScript(() => localStorage.setItem('notavia-playback', JSON.stringify({ hearWhenEditing: false })));
+    await tab.goto(server.url);
+    await tab.waitForSelector('body[data-engine="ready"]', { timeout: 120000 });
+    await tab.locator('#file').setInputFiles(join(fixtures, 'base.mscz'));
+    await tab.waitForFunction(() => document.querySelector('#score')?.dataset.state === 'shown', null, { timeout: 120000 });
+    await tab.locator('#score').focus();
+    for (const key of scenario.keys.split(' ').filter(Boolean)) {
+      await tab.keyboard.press(keyOf(key));
+      await tab.evaluate(() => window.leveIdle());
+    }
+    console.log(`  ${scenario.name}${scenario.by ? ` (by ${scenario.by})` : ''}  [${scenario.keys}]`);
+    editDumps.push({ name: scenario.name, by: scenario.by, mscz: (await tab.evaluate(() => window.leveDump())).mscz });
+    await tab.close();
+  }
+}
 await browser.close();
 await server.close();
 
@@ -343,6 +384,24 @@ if (tupletsDump) {
     fail(`the tuplets: the .mscx differs from the real app's from line ${at + 1}: ${JSON.stringify(want.slice(at, at + 3))} and ${JSON.stringify(got.slice(at, at + 3))}`);
   }
 }
+// Item L9g: each scenario's .mscx as the real app saved it (tests/fixtures/edit-keys/)
+let editSame = null;
+if (editDumps.length) {
+  const mainMscx = (entries) => {
+    const name = Object.keys(entries).find((entry) => entry.endsWith('.mscx') && !entry.includes('/'));
+    return Buffer.from(entries[name]).toString('utf8').replace(/<eid>[^<]*<\/eid>/g, '<eid/>').replace(/<linkedTo>[^<]*<\/linkedTo>/g, '<linkedTo/>');
+  };
+  editSame = 0;
+  for (const { name, by, mscz } of editDumps) {
+    const want = mainMscx(unzipSync(readFileSync(join(root, 'tests/fixtures/edit-keys', `${name}.mscz`)))).split('\n');
+    const got = mainMscx(unzipSync(Buffer.from(mscz, 'base64'))).split('\n');
+    if (want.join('\n') === got.join('\n')) editSame += 1;
+    else {
+      const at = want.findIndex((line, i) => line !== got[i]);
+      fail(`${name}${by ? ` (by ${by})` : ''}: the .mscx differs from the real app's from line ${at + 1}: ${JSON.stringify(want.slice(at, at + 3))} and ${JSON.stringify(got.slice(at, at + 3))}`);
+    }
+  }
+}
 const median = times.length ? times[times.length >> 1] : NaN;
 console.log(
   JSON.stringify({
@@ -353,6 +412,7 @@ console.log(
     tupletsAsTheRealApp: tupletsSame,
     tupletsMscxAsTheRealApp: tupletsMscx,
     tupletsByMenu: byMenu,
+    editKeysAsTheRealApp: editSame === null ? null : `${editSame} of ${editDumps.length}`,
     keysSeconds,
     notes: times.length,
     noteMs: { median: Math.round(median * 10) / 10, min: Math.round((times[0] ?? NaN) * 10) / 10, max: Math.round((times.at(-1) ?? NaN) * 10) / 10 },

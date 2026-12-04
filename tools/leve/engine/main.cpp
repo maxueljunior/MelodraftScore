@@ -4068,6 +4068,8 @@ static std::string actionState(Score* score, const char* view)
 //! and when an action other than Undo and
 //! Redo edited, "saved": what it read besides the score. The page keeps that action as ['edit', saved, code, args] in
 //! the changes done again when the score opens again (leve_action_replay), and Undo and Redo as ['undo'] and ['redo'].
+//! Item L9g: when the action copied (copy and cut), "clipboard": what it put on MuseScore's clipboard, which the page's
+//! worker keeps and gives "action://notation/paste" as its `args` (so the paste kept to be done again has its data).
 char* leve_action(const char* code, const char* args, const char* view, const char* errors)
 {
     Score* score = drawnScore();
@@ -4102,6 +4104,9 @@ char* leve_action(const char* code, const char* args, const char* view, const ch
                         + ", \"pages\": " + pagesLaidOutJson();
     if (edited && mayEdit) {
         reply += ", \"saved\": " + jsonText(String::fromStdString(saved));
+    }
+    if (out.copied) {
+        reply += ", \"clipboard\": " + jsonText(String::fromStdString(out.clipboard));
     }
     return copyText(reply + "}");
 }

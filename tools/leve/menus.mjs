@@ -203,7 +203,15 @@ for (const sc of scText.matchAll(/<SC>([\s\S]*?)<\/SC>/g)) {
 const SHORTCUT_OF = { 'action://notation/undo': 'action://undo', 'action://notation/redo': 'action://redo' };
 // The keys of the notation's Delete (item L9c): the app-wide action's, which the notation's stands for
 // (NotationActionController registers action://notation/delete for it); its menu item shows none, as above.
-const KEY_OF = { ...SHORTCUT_OF, 'action://notation/delete': 'action://delete' };
+// Item L9g: the same for Cut, Copy and Paste (ApplicationActionController's doGlobalCut, doGlobalCopy and doGlobalPaste
+// dispatch the notation's).
+const KEY_OF = {
+  ...SHORTCUT_OF,
+  'action://notation/delete': 'action://delete',
+  'action://notation/cut': 'action://cut',
+  'action://notation/copy': 'action://copy',
+  'action://notation/paste': 'action://paste',
+};
 
 function build(node, inAppMenu = true) {
   if (node === '-') return 0;
@@ -314,6 +322,8 @@ const TOOLBAR = [
   'double-duration', 'half-duration',
   // Item L9f: the tuplets (Ctrl+2 to Ctrl+9; the triplet is the toolbar's already)
   'duplet', 'quadruplet', 'quintuplet', 'sextuplet', 'septuplet', 'octuplet', 'nonuplet',
+  // Item L9g: cut, copy and paste (Ctrl+X, Ctrl+C and Ctrl+V)
+  'action://notation/cut', 'action://notation/copy', 'action://notation/paste',
 ].filter((code, index, list) => list.indexOf(code) === index);
 const actionX = {};
 const actions = Object.fromEntries(
@@ -357,7 +367,9 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // Item L9d: NotationInteraction::toggleAccidentalForSelection and changeSelectedElementsVoice
   'Toggle accidental', 'Change voice',
   // Item L9e: Score::cmdToggleTie, a tie taken off the selection
-  'Remove tie'];
+  'Remove tie',
+  // Item L9g: NotationInteraction::pasteSelection (a cut is a copy and "Delete")
+  'Paste'];
 const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
 const notationSrc = [
   ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp', 'notationnoteinput.cpp', 'notationinteraction.cpp'].map((file) =>

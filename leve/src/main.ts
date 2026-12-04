@@ -3309,6 +3309,15 @@ const COMMANDS: Record<string, Command> = {
   ),
   // Edit > Delete and Del (NotationActionController: on with a selection)
   'action://notation/delete': { ...noteCommand('action://notation/delete'), enabled: () => needsScore.enabled() && !!selectionShown && !selectionShown.none },
+  // Item L9g: Edit > Cut, Copy and Paste and Ctrl+X, Ctrl+C and Ctrl+V (NotationActionController: cut and copy on with
+  // a selection, paste on the score's page); MuseScore's clipboard is the engine worker's, the same in every tab
+  ...Object.fromEntries(
+    ['action://notation/cut', 'action://notation/copy'].map((code) => [
+      code,
+      { ...noteCommand(code), enabled: () => needsScore.enabled() && !!selectionShown && !selectionShown.none },
+    ]),
+  ),
+  'action://notation/paste': noteCommand('action://notation/paste'),
 };
 
 /** The note on a shortcut the browser keeps for itself in this window, or undefined (item L3e). */
@@ -3422,8 +3431,13 @@ document.addEventListener('fullscreenchange', () => {
 });
 
 // Redo is Qt's QKeySequence::Redo, which on Windows is also Ctrl+Y. A key can have more than one action (item L9c,
-// decision 7 of L9): the first one on in its context is done, as the desktop's ShortcutsController does.
-const SHORTCUTS: Record<string, string[]> = { 'Ctrl+=': ['zoomin'], 'Ctrl+Y': ['action://notation/redo'] };
+// decision 7 of L9): the first one on in its context is done, as the desktop's ShortcutsController does. Item L9g:
+// shortcuts.xml gives action://delete two keys, Del (actionData.ts keeps the first) and Backspace.
+const SHORTCUTS: Record<string, string[]> = {
+  'Ctrl+=': ['zoomin'],
+  'Ctrl+Y': ['action://notation/redo'],
+  Backspace: ['action://notation/delete'],
+};
 for (const code of Object.keys(COMMANDS)) {
   const shortcut = ACTIONS[code]?.k;
   if (shortcut) (SHORTCUTS[shortcut] ??= []).push(code);

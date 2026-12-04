@@ -1445,7 +1445,8 @@ test.describe('light version', () => {
     await expect(undo).toBeFocused();
     await expect(undo).toHaveAttribute('aria-disabled', 'true');
     await expect(undo).toHaveAttribute('aria-description', 'Abra uma partitura primeiro.');
-    await expect(menu.getByRole('menuitem', { name: 'Recortar' })).toHaveAttribute('aria-description', 'Ainda não disponível');
+    await expect(menu.getByRole('menuitem', { name: 'Recortar' })).toHaveAttribute('aria-description', 'Abra uma partitura primeiro.');
+    await expect(menu.getByRole('menuitem', { name: /^Colar metade/ })).toHaveAttribute('aria-description', 'Ainda não disponível');
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await expect(page.getByRole('menuitem', { name: 'Editar' })).toBeFocused();
@@ -7048,6 +7049,61 @@ test.describe('light version', () => {
     await expect(undo).toHaveAttribute('title', /Adicionar quiáltera/);
     await page.keyboard.press('c');
     await expect(undo).toHaveAttribute('title', /Digitar nota/);
+  });
+
+  // Item L9g: Ctrl+C on a note of one tab and Ctrl+V on a rest of another (MuseScore's clipboard is the engine worker's),
+  // the paste done again when the engine let the tab go and it comes back (its change kept with the clipboard), Ctrl+X
+  // and Backspace, and Edit > Copy and Paste (that the 14 scenarios give the real app's .mscx, tools/leve/
+  // check-note-input*.mjs check)
+  test('copy, cut and paste: Ctrl+C in one tab and Ctrl+V in another, done again when the tab comes back, Ctrl+X, Backspace and the Edit menu', async ({ page }) => {
+    await start(page);
+    const status = page.locator('#status');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Nota; Altura: G5');
+    await page.keyboard.press('Control+c');
+    // Another tab: its first rest, and the note pasted on it
+    await openShort(page, 'tests/fixtures/note-input/base.mscz');
+    const baseTab = page.getByRole('tab', { name: /base/ });
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Pausa');
+    await page.keyboard.press('Control+v');
+    await expect(undo).toHaveAttribute('title', /Colar/);
+    await expect(status).toContainText('Altura: G5');
+    // The engine lets the tab go (another shown), and it comes back with the paste done again
+    await page.getByRole('tab', { name: /mixer/ }).click();
+    await page.evaluate(() => (window as unknown as { leveDropKept(): Promise<void> }).leveDropKept());
+    await baseTab.click();
+    await expect(baseTab).toHaveAttribute('aria-selected', 'true');
+    await expect(undo).toHaveAttribute('title', /Colar/, { timeout: 30_000 });
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Altura: G5');
+    // Ctrl+X takes it off (a copy and "Delete"), and Edit > Paste puts it back; Backspace deletes it again
+    await page.keyboard.press('Control+x');
+    await expect(status).toContainText('Pausa');
+    await expect(undo).not.toHaveAttribute('title', /Colar/);
+    await page.getByRole('menuitem', { name: 'Editar' }).click();
+    await page.getByRole('menuitem', { name: 'Colar', exact: true }).click();
+    await expect(undo).toHaveAttribute('title', /Colar/);
+    await expect(status).toContainText('Altura: G5');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Backspace');
+    await expect(status).toContainText('Pausa');
+    // Nothing selected: Edit > Cut and Copy are off, Paste is on
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.getByRole('menuitem', { name: 'Editar' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Copiar', exact: true })).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByRole('menuitem', { name: 'Recortar', exact: true })).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByRole('menuitem', { name: 'Colar', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape');
   });
 
   // Item L9c: a tab the engine let go (item L7g) comes back in the note input the actions left (leve_action_state,

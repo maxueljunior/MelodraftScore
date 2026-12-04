@@ -15,8 +15,10 @@
  * notes added to the chord ("chord-a" to "chord-g") and the voices ("voice-1" to "voice-4"). Item L9e: the tie ("tie",
  * T), the slur ("add-slur", S: in note input it follows the notes entered next) and the duration doubled and halved
  * ("double-duration", W, and "half-duration", Q). Item L9f: the tuplets ("duplet" to "nonuplet", Ctrl+2 to Ctrl+9: in
- * note input at the input position, otherwise on each chord or rest selected). Undo and Redo are the engine's (main.cpp, leve_action), which keeps
- * the score's parts.
+ * note input at the input position, otherwise on each chord or rest selected). Item L9g: copy, cut and paste
+ * ("action://notation/copy", "cut" and "paste"), with MuseScore's clipboard kept by the page's worker (ActionOut's
+ * clipboard, and the paste's `args`). Undo and Redo are the engine's (main.cpp, leve_action), which keeps the score's
+ * parts.
  */
 #pragma once
 
@@ -38,6 +40,11 @@ struct ActionOut {
     //! Item L9f: the error the desktop shows in a dialog of its own (interactive()->error, not an MsError), by its
     //! English title ("Cannot create tuplet"); "" for none
     std::string error;
+    //! Item L9g: whether the action put the selection on MuseScore's clipboard (copySelection), and what it put there:
+    //! the MIME type (Selection::mimeType), a line break, and the data (Selection::mimeData), as "action://notation/paste"
+    //! takes it back in `args`
+    bool copied = false;
+    std::string clipboard;
 };
 
 //! Whether `code` is one of the actions here (Undo and Redo too)
@@ -53,7 +60,8 @@ bool actionMayEdit(const std::string& code);
 //! the page's: here only what the engine knows (no element is being edited in the app).
 bool actionEnabled(mu::engraving::Score* score, const std::string& code);
 
-//! The action `code` on the notation `score` (with `args`, none yet), when it is one of here but Undo and Redo, and
+//! The action `code` on the notation `score` (with `args`: for "action://notation/paste" the clipboard, as ActionOut's
+//! clipboard gave it, "" for an empty one; none for the others), when it is one of here but Undo and Redo, and
 //! enabled. False otherwise.
 bool action(mu::engraving::Score* score, const std::string& code, const std::string& args, ActionOut& out);
 }
