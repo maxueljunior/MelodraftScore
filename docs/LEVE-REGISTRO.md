@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l, L6l2, L6l3, L6l4, L6i, L5v, L5w, L6j, L6j2, L6j3, L6j4, L2h, L2h2, L2h3, L2h4, L2u (fechado sem mudar o motor), L2u2, L2u3, L2u4, L5l, L5l2, L5l3, L5l4, L5l5, L5l6, L5l10 (com o L5q), L5l11, L5l12, L5l13, L5l14, L5l16, L5l15, L5l17, L5l8, L5l7, L5l9, L3k, L5r, L5j, L5j2, L5j3, L3f (o painel que lê e navega; a entrada em Braille virou L3f2 e as Preferências > Braille, L3f3), L3f2 (a entrada de seis teclas; os avisos e o começo sem seleção viraram L3f4). L3f3, L3f4, L6m, L6o, L7e, L7f, L7g, L7i, L7k, L7l, L7j, L7n, L7o, L7m, L7m2, L7m3, L7p, L7m4, L7m5, L7m6, L4o, L4o2, L4o3, L3q, L3q2, L3q3, L3q4, L4w7 (a máscara colorida; as sobras de 7 e 2 pixels explicadas, sem mudança), L4z2 (o hífen suave, os separadores, o tailandês e as índicas no textArea; viraram L4z3 e L4z4), L4z3 (o `<text>` na fonte inteira, como caminhos na tela), L4z4 (a palavra índica larga demais, quebrada nas sílabas), L4z5 (todo `<text>` de uma imagem SVG como caminhos na tela, na fonte do app), L4t (PBM, PGM, PPM, XBM, XPM e o primeiro ícone de um ICO decodificados como o Qt; a WebP sem desenho, como no app; virou L4t2). L4t2 (o SVG sem `viewBox`, `width` nem `height` com o tamanho do desenho, medido na página como o `QSvgNode::bounds`; virou L4t3). L4w8 (o resto da imagem SVG no SVG exportado: o pincel, a caneta e a opacidade do pintor do Qt no `<image>` e nos caminhos, a `<polyline>`, o polígono par-ímpar e o retângulo da camada como o `decoratedInternalBounds`; viraram L4w10, L4w11, L4t4 e L4z6). L4w9 (a imagem SVG sem o recorte no `viewBox` na tela, no PNG, no vídeo e na impressão, como o Qt a desenha; virou L4w12). L4t3 (o SVG sem `viewBox` com uma linha vazia, uma `<image>` sem tamanho, um `<svg>` aninhado e a imagem só de uma parte aberta depois, medidos como no app; virou L4t5). L4t5 (o texto sem `font-family` no SVG sem `viewBox`, medido na Segoe UI do pintor dos limites com a Selawik; viraram L4t6 e L4t7). L4t6 (o texto de uma imagem SVG sem `font-family` ou `font-size` desenhado na fonte do pintor da partitura, no tamanho pelo dpi do aparelho, no SVG, no PDF, no PNG, na tela e no vídeo; viraram L4t8 e L4t9). L4t7 (o kerning da Segoe UI numa tabela só de números, na medida do texto em Segoe UI de uma imagem SVG; virou L2k2). L2k2 (o kerning da Segoe UI nos textos da partitura, no motor e no desenho, com a mesma tabela; virou L2k3). L2k3 (a tinta da Segoe UI nos textos da partitura, no motor, na mesma tabela; viraram L2k4 e L4t10). L2k4 (os caracteres que a Segoe UI tem e a Selawik compõe, como "ĉ", "ǎ" e "ố", medidos como o glifo da Segoe UI e desenhados como a composição da Selawik; viraram L2k5, L2k6 e L2k7). L2k5 (os caracteres que a Segoe UI tem e a Selawik nem compõe, como "ĸ", "ơ" e "ạ", medidos como o glifo da Segoe UI e desenhados na fonte do protótipo, no avanço dela; viraram L2k8 e L2k9). L2k6 (os 3 caracteres que a Selawik tem com outro avanço que a Segoe UI, "ľ", e "ö" e "ď" no negrito, medidos como o glifo da Segoe UI). L2k7 (os acentos e o gancho que a Selawik compõe, desenhados onde a Segoe UI tem a tinta; virou L2k10). L2k10 (as partes movidas do L2k7 também na impressão, com o texto selecionável). L2k8 (os caracteres da Segoe UI fora do latim, grego, cirílico, armênio, georgiano, IPA, sinais e setas, medidos como o glifo dela, com os pares; virou L2k11 e L2k12). L2k9 (os caracteres do latim que a Selawik nem compõe, como "ạ", "ợ" e "ǆ", desenhados com a base e os acentos da Selawik onde a Segoe UI tem a tinta; viraram L2k14 e L2k15). L2k14 (o gancho acima e a breve invertida, como "ả", "ở" e "ȃ", desenhados com a base da Selawik e o acento da DejaVu Sans onde a Segoe UI tem a tinta; virou L2k16). L2k15 (as letras do latim sem decomposição, como "ƀ", "Ƈ", "ǀ" e "ȸ", desenhadas com a letra da Selawik e um traço, um gancho ou a outra letra onde a Segoe UI tem a tinta; viraram L2k17 e L2k18). L2k17 (as letras com uma peça da Selawik girada, espelhada ou menor, como "ǝ", "Ǝ" e "ª", e com a "/" dela, como "Ɇ", no PDF, no SVG, no canvas e na impressão; virou L2k19). L2k18 (as letras do latim que nenhuma peça da Selawik desenha mais perto, como "Ʒ", "ĸ", "ẞ" e "Ỽ", com um glifo da DejaVu Sans, da Noto Sans ou da Inter, movido onde a Segoe UI tem a tinta; virou L2k20). L2k20 (as letras do latim que essas fontes ainda não aproximavam, como "ẞ", "ƽ", "Ɉ" e "ẛ", com a Fira Sans, com o glifo em escala até a caixa da Segoe UI ou com as peças de um glifo composto cada uma no seu lugar; virou L2k21). L2k21 (o "ȴ" e o "Ɉ" com as peças da Selawik, uma em escala diferente na largura e na altura: o "l" esticado e um "o" achatado para o laço, o "J" baixado até a linha de base e o traço). L2k19 (o traço de "Ⱥ", "Ȼ", "ȼ" e "Ⱦ" como a "/" da Selawik mais longa e menos inclinada, com a mesma grossura, e o "Ɛ" e o "ƹ" como o "3" espelhado mais largo; no SVG e na impressão, a peça espelhada não apaga mais a tinta da letra; virou L2k22). L2k22 (as peças do L2k9 e do L2k15 ainda longe da Segoe UI: o mácron da Selawik mais curto e as marcas onde a Segoe UI tem as dela, "ŉ" com o apóstrofo e o "n" separados, "Ǉ Ǌ" com o "J" baixado, letras em escala, o gancho retroflexo como a vírgula embaixo espelhada; no PDF, o texto do caractere começa na parte que está na linha; virou L2k23). L2k23 (o "Ɋ" como o "O" mais estreito e o "ȷ" espelhado, a haste e o gancho, e o gancho fino do "ƴ" light como o agudo da Selawik; das letras do latim, só "Ỉ ỉ" do L2k16 passam de 100). L2k16 ("ỉ" e "Ỉ" com o "ı" sem ponto ou o "I" da Selawik e o gancho acima da Noto Sans do peso, menor, onde a Segoe UI tem o dela; as 295 letras do latim a até 100 da caixa da tinta da Segoe UI nos três pesos). L2k11 (o grego e o cirílico do negrito num glifo negrito da Noto Sans, da Inter ou da Fira Sans onde a Segoe UI Bold tem a tinta, "ﬀ ﬁ ﬂ ﬃ ﬄ ﬆ" com as letras da Selawik e "ﬅ" e "♯" com um glifo movido; no impresso, um caractere sem tinta longe do avanço da Segoe UI posto no avanço dela). L2k24 (o gerador da tabela da Segoe UI dez vezes mais rápido, com a mesma saída; o grego e o cirílico do regular e do light num glifo do peso da Noto Sans, da Inter, da Fira Sans ou da DejaVu Sans movido onde a Segoe UI tem a tinta; "Ј", "Ϳ" e "ѷ" do negrito com as peças da Selawik). L2k25 (o "♯" e o "ﬅ" de um texto latino em Segoe UI com o glifo da DejaVu Sans de um arquivo cortado de 2,2 KB, sem baixar a DejaVu Sans inteira). L2k26 (o armênio, o georgiano, o IPA e os sinais da Segoe UI num glifo do peso da Noto Sans, da Noto Sans Armenian, da Noto Sans Georgian, da Inter, da Fira Sans ou da DejaVu Sans movido onde a Segoe UI tem a tinta; "H₂O" e "⅛" de um texto latino com o arquivo cortado do L2k25). L2k29 (o armênio, o georgiano, o IPA e os sinais da Segoe UI que passavam de 100 com o glifo em escala de 0,4 a 2,5: "❶-❿", "●", as letras de tom, "Ւ"). L2k30 (os arquivos cortados da Noto Sans, da Inter e da Fira Sans separados por escrita, com as letras que o autohinter da FreeType mede; a tela faz cada caractere só quando o pede; o gerador em 7 min). L2k31 (o resto da Segoe UI fora do grego e do cirílico que passava de 100, com o glifo posto na caixa dela; "ↇ ↈ" da Noto Sans Symbols e "♣ ♠" da Noto Sans Symbols 2; os espaços do texto do PDF e do impresso mais perto dos do app). L2k32 ("ꟷ ꞽ Լ ᶉ" com peças da Selawik e o gancho da Noto Sans; o copta com a Noto Sans Coptic; as causas dos espaços que o impresso ainda junta). L2k33 ("Ϧ" com peças da Selawik, "₯" e "Զ" com o glifo da DejaVu Sans e peças da Selawik, todos a até 40 da caixa da Segoe UI). L2k34 (no impresso, os caracteres sem tinta nos avanços do PDF do app: a linha 5 de `segoe-rest` com os espaços do app no xpdf e no Poppler). L2k35 (sem mudança no app: o "ზშწⴕⴡႰႢ" que o xpdf junta no impresso fica como diferença conhecida, por decisão do usuário). L2k27 (o grego e o cirílico da Segoe UI a até 100 nos três pesos: os passos de escala do L2k29 e do L2k31 também para eles, e peças para "υ" e o estigma). L9 (o plano de escrever notas: os itens L9a a L9j e o L9r, sem código). L9a (as ações de escrever no motor, `leve_action`: os 22 cenários iguais ao app real). L9b (desenhar só o que mudou: o motor diz as páginas que os layouts refizeram, e a página troca só esses desenhos; uma nota em metade do tempo). L9c (a entrada de notas no app: a barra do MuseScore, as teclas e Adicionar > Notas pelo `leve_action`; os 22 cenários pelo teclado iguais ao app real). L9d (pausas, acidentes, alturas, acordes e vozes pelo `leve_action`, na barra, nas teclas e em Adicionar > Notas; os 34 cenários iguais ao app real, no Node e pelo teclado, e `real-touchbar` e `real-touchbar-redo` com o mesmo `.mscx`). L9e (ligaduras de valor e de expressão, o ponto numa seleção, W e Q pelo `leve_action`, na barra, nas teclas e em Adicionar > Linhas; os 36 cenários na ordem sobre `base.mscz` dão o `.mscx` de `recorded.mscz`, e a ligadura de expressão o do protótipo). L9f (as quiálteras pelo `leve_action`, Ctrl+2 a Ctrl+9, o menu de quiálteras da barra e Adicionar > Quiálteras, na entrada de notas e numa seleção; os 25 cenários iguais ao app real e, na ordem sobre `base.mscz`, o `.mscx` de `tuplets.recorded.mscz`; as quiálteras numa seleção iguais ao protótipo). L9g (apagar, copiar, recortar e colar pelo `leve_action`, com a área de transferência do MuseScore no worker, entre as abas; Del, Backspace, Ctrl+C, Ctrl+X, Ctrl+V e o menu Editar; os 14 cenários de `keys/scenarios.json` com o `.mscx` do app real). Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l, L6l2, L6l3, L6l4, L6i, L5v, L5w, L6j, L6j2, L6j3, L6j4, L2h, L2h2, L2h3, L2h4, L2u (fechado sem mudar o motor), L2u2, L2u3, L2u4, L5l, L5l2, L5l3, L5l4, L5l5, L5l6, L5l10 (com o L5q), L5l11, L5l12, L5l13, L5l14, L5l16, L5l15, L5l17, L5l8, L5l7, L5l9, L3k, L5r, L5j, L5j2, L5j3, L3f (o painel que lê e navega; a entrada em Braille virou L3f2 e as Preferências > Braille, L3f3), L3f2 (a entrada de seis teclas; os avisos e o começo sem seleção viraram L3f4). L3f3, L3f4, L6m, L6o, L7e, L7f, L7g, L7i, L7k, L7l, L7j, L7n, L7o, L7m, L7m2, L7m3, L7p, L7m4, L7m5, L7m6, L4o, L4o2, L4o3, L3q, L3q2, L3q3, L3q4, L4w7 (a máscara colorida; as sobras de 7 e 2 pixels explicadas, sem mudança), L4z2 (o hífen suave, os separadores, o tailandês e as índicas no textArea; viraram L4z3 e L4z4), L4z3 (o `<text>` na fonte inteira, como caminhos na tela), L4z4 (a palavra índica larga demais, quebrada nas sílabas), L4z5 (todo `<text>` de uma imagem SVG como caminhos na tela, na fonte do app), L4t (PBM, PGM, PPM, XBM, XPM e o primeiro ícone de um ICO decodificados como o Qt; a WebP sem desenho, como no app; virou L4t2). L4t2 (o SVG sem `viewBox`, `width` nem `height` com o tamanho do desenho, medido na página como o `QSvgNode::bounds`; virou L4t3). L4w8 (o resto da imagem SVG no SVG exportado: o pincel, a caneta e a opacidade do pintor do Qt no `<image>` e nos caminhos, a `<polyline>`, o polígono par-ímpar e o retângulo da camada como o `decoratedInternalBounds`; viraram L4w10, L4w11, L4t4 e L4z6). L4w9 (a imagem SVG sem o recorte no `viewBox` na tela, no PNG, no vídeo e na impressão, como o Qt a desenha; virou L4w12). L4t3 (o SVG sem `viewBox` com uma linha vazia, uma `<image>` sem tamanho, um `<svg>` aninhado e a imagem só de uma parte aberta depois, medidos como no app; virou L4t5). L4t5 (o texto sem `font-family` no SVG sem `viewBox`, medido na Segoe UI do pintor dos limites com a Selawik; viraram L4t6 e L4t7). L4t6 (o texto de uma imagem SVG sem `font-family` ou `font-size` desenhado na fonte do pintor da partitura, no tamanho pelo dpi do aparelho, no SVG, no PDF, no PNG, na tela e no vídeo; viraram L4t8 e L4t9). L4t7 (o kerning da Segoe UI numa tabela só de números, na medida do texto em Segoe UI de uma imagem SVG; virou L2k2). L2k2 (o kerning da Segoe UI nos textos da partitura, no motor e no desenho, com a mesma tabela; virou L2k3). L2k3 (a tinta da Segoe UI nos textos da partitura, no motor, na mesma tabela; viraram L2k4 e L4t10). L2k4 (os caracteres que a Segoe UI tem e a Selawik compõe, como "ĉ", "ǎ" e "ố", medidos como o glifo da Segoe UI e desenhados como a composição da Selawik; viraram L2k5, L2k6 e L2k7). L2k5 (os caracteres que a Segoe UI tem e a Selawik nem compõe, como "ĸ", "ơ" e "ạ", medidos como o glifo da Segoe UI e desenhados na fonte do protótipo, no avanço dela; viraram L2k8 e L2k9). L2k6 (os 3 caracteres que a Selawik tem com outro avanço que a Segoe UI, "ľ", e "ö" e "ď" no negrito, medidos como o glifo da Segoe UI). L2k7 (os acentos e o gancho que a Selawik compõe, desenhados onde a Segoe UI tem a tinta; virou L2k10). L2k10 (as partes movidas do L2k7 também na impressão, com o texto selecionável). L2k8 (os caracteres da Segoe UI fora do latim, grego, cirílico, armênio, georgiano, IPA, sinais e setas, medidos como o glifo dela, com os pares; virou L2k11 e L2k12). L2k9 (os caracteres do latim que a Selawik nem compõe, como "ạ", "ợ" e "ǆ", desenhados com a base e os acentos da Selawik onde a Segoe UI tem a tinta; viraram L2k14 e L2k15). L2k14 (o gancho acima e a breve invertida, como "ả", "ở" e "ȃ", desenhados com a base da Selawik e o acento da DejaVu Sans onde a Segoe UI tem a tinta; virou L2k16). L2k15 (as letras do latim sem decomposição, como "ƀ", "Ƈ", "ǀ" e "ȸ", desenhadas com a letra da Selawik e um traço, um gancho ou a outra letra onde a Segoe UI tem a tinta; viraram L2k17 e L2k18). L2k17 (as letras com uma peça da Selawik girada, espelhada ou menor, como "ǝ", "Ǝ" e "ª", e com a "/" dela, como "Ɇ", no PDF, no SVG, no canvas e na impressão; virou L2k19). L2k18 (as letras do latim que nenhuma peça da Selawik desenha mais perto, como "Ʒ", "ĸ", "ẞ" e "Ỽ", com um glifo da DejaVu Sans, da Noto Sans ou da Inter, movido onde a Segoe UI tem a tinta; virou L2k20). L2k20 (as letras do latim que essas fontes ainda não aproximavam, como "ẞ", "ƽ", "Ɉ" e "ẛ", com a Fira Sans, com o glifo em escala até a caixa da Segoe UI ou com as peças de um glifo composto cada uma no seu lugar; virou L2k21). L2k21 (o "ȴ" e o "Ɉ" com as peças da Selawik, uma em escala diferente na largura e na altura: o "l" esticado e um "o" achatado para o laço, o "J" baixado até a linha de base e o traço). L2k19 (o traço de "Ⱥ", "Ȼ", "ȼ" e "Ⱦ" como a "/" da Selawik mais longa e menos inclinada, com a mesma grossura, e o "Ɛ" e o "ƹ" como o "3" espelhado mais largo; no SVG e na impressão, a peça espelhada não apaga mais a tinta da letra; virou L2k22). L2k22 (as peças do L2k9 e do L2k15 ainda longe da Segoe UI: o mácron da Selawik mais curto e as marcas onde a Segoe UI tem as dela, "ŉ" com o apóstrofo e o "n" separados, "Ǉ Ǌ" com o "J" baixado, letras em escala, o gancho retroflexo como a vírgula embaixo espelhada; no PDF, o texto do caractere começa na parte que está na linha; virou L2k23). L2k23 (o "Ɋ" como o "O" mais estreito e o "ȷ" espelhado, a haste e o gancho, e o gancho fino do "ƴ" light como o agudo da Selawik; das letras do latim, só "Ỉ ỉ" do L2k16 passam de 100). L2k16 ("ỉ" e "Ỉ" com o "ı" sem ponto ou o "I" da Selawik e o gancho acima da Noto Sans do peso, menor, onde a Segoe UI tem o dela; as 295 letras do latim a até 100 da caixa da tinta da Segoe UI nos três pesos). L2k11 (o grego e o cirílico do negrito num glifo negrito da Noto Sans, da Inter ou da Fira Sans onde a Segoe UI Bold tem a tinta, "ﬀ ﬁ ﬂ ﬃ ﬄ ﬆ" com as letras da Selawik e "ﬅ" e "♯" com um glifo movido; no impresso, um caractere sem tinta longe do avanço da Segoe UI posto no avanço dela). L2k24 (o gerador da tabela da Segoe UI dez vezes mais rápido, com a mesma saída; o grego e o cirílico do regular e do light num glifo do peso da Noto Sans, da Inter, da Fira Sans ou da DejaVu Sans movido onde a Segoe UI tem a tinta; "Ј", "Ϳ" e "ѷ" do negrito com as peças da Selawik). L2k25 (o "♯" e o "ﬅ" de um texto latino em Segoe UI com o glifo da DejaVu Sans de um arquivo cortado de 2,2 KB, sem baixar a DejaVu Sans inteira). L2k26 (o armênio, o georgiano, o IPA e os sinais da Segoe UI num glifo do peso da Noto Sans, da Noto Sans Armenian, da Noto Sans Georgian, da Inter, da Fira Sans ou da DejaVu Sans movido onde a Segoe UI tem a tinta; "H₂O" e "⅛" de um texto latino com o arquivo cortado do L2k25). L2k29 (o armênio, o georgiano, o IPA e os sinais da Segoe UI que passavam de 100 com o glifo em escala de 0,4 a 2,5: "❶-❿", "●", as letras de tom, "Ւ"). L2k30 (os arquivos cortados da Noto Sans, da Inter e da Fira Sans separados por escrita, com as letras que o autohinter da FreeType mede; a tela faz cada caractere só quando o pede; o gerador em 7 min). L2k31 (o resto da Segoe UI fora do grego e do cirílico que passava de 100, com o glifo posto na caixa dela; "ↇ ↈ" da Noto Sans Symbols e "♣ ♠" da Noto Sans Symbols 2; os espaços do texto do PDF e do impresso mais perto dos do app). L2k32 ("ꟷ ꞽ Լ ᶉ" com peças da Selawik e o gancho da Noto Sans; o copta com a Noto Sans Coptic; as causas dos espaços que o impresso ainda junta). L2k33 ("Ϧ" com peças da Selawik, "₯" e "Զ" com o glifo da DejaVu Sans e peças da Selawik, todos a até 40 da caixa da Segoe UI). L2k34 (no impresso, os caracteres sem tinta nos avanços do PDF do app: a linha 5 de `segoe-rest` com os espaços do app no xpdf e no Poppler). L2k35 (sem mudança no app: o "ზშწⴕⴡႰႢ" que o xpdf junta no impresso fica como diferença conhecida, por decisão do usuário). L2k27 (o grego e o cirílico da Segoe UI a até 100 nos três pesos: os passos de escala do L2k29 e do L2k31 também para eles, e peças para "υ" e o estigma). L9 (o plano de escrever notas: os itens L9a a L9j e o L9r, sem código). L9a (as ações de escrever no motor, `leve_action`: os 22 cenários iguais ao app real). L9b (desenhar só o que mudou: o motor diz as páginas que os layouts refizeram, e a página troca só esses desenhos; uma nota em metade do tempo). L9c (a entrada de notas no app: a barra do MuseScore, as teclas e Adicionar > Notas pelo `leve_action`; os 22 cenários pelo teclado iguais ao app real). L9d (pausas, acidentes, alturas, acordes e vozes pelo `leve_action`, na barra, nas teclas e em Adicionar > Notas; os 34 cenários iguais ao app real, no Node e pelo teclado, e `real-touchbar` e `real-touchbar-redo` com o mesmo `.mscx`). L9e (ligaduras de valor e de expressão, o ponto numa seleção, W e Q pelo `leve_action`, na barra, nas teclas e em Adicionar > Linhas; os 36 cenários na ordem sobre `base.mscz` dão o `.mscx` de `recorded.mscz`, e a ligadura de expressão o do protótipo). L9f (as quiálteras pelo `leve_action`, Ctrl+2 a Ctrl+9, o menu de quiálteras da barra e Adicionar > Quiálteras, na entrada de notas e numa seleção; os 25 cenários iguais ao app real e, na ordem sobre `base.mscz`, o `.mscx` de `tuplets.recorded.mscz`; as quiálteras numa seleção iguais ao protótipo). L9g (apagar, copiar, recortar e colar pelo `leve_action`, com a área de transferência do MuseScore no worker, entre as abas; Del, Backspace, Ctrl+C, Ctrl+X, Ctrl+V e o menu Editar; os 14 cenários de `keys/scenarios.json` com o `.mscx` do app real). L9g2 (a auditoria dos menus: a tabela dos 210 itens, das barras, dos painéis, das Preferências e das ações sem menu; 1 item novo no lançamento, L9k, e 20 em "Depois do lançamento", L10a a L10t). Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -4060,6 +4060,378 @@ Os do item: regular "ꙮ" 329 → 21, "ὖ" 224 → 69, "ϛ" 173 → 34, "Ϛ" 13
 
 **Testes:** `npm test` 1018 passaram e 1 pulado (igual); `npm run build:leve` sem erros; `npm run test:leve` 133 de 133 (um novo; o do menu pelo teclado confere agora "Colar metade" como "Ainda não disponível", no lugar de Recortar).
 
+## L9g2. Auditoria dos menus (2026-12-04)
+
+**Pronto.** Os 210 itens dos oito menus (`leve/src/menuData.ts`; com os 8 títulos de topo são os 218 de `docs/LEVE.md`), os botões das barras, os painéis, as páginas de Preferências e as 285 ações de `notationuiactions.cpp` que não estão em menu foram conferidos contra o app leve e a fila. Dos 210 itens: **49 funcionam**, **1 em parte** (Preferências), **140 não funcionam** e 20 são submenus (a coluna "Funciona" de um submenu resume os itens dele). Nenhuma função ficou sem item: entram **1 item no lançamento (L9k)** e **20 em "Depois do lançamento" (L10a a L10t)**, e o L9r, o L5r2 e o L9f2 cobrem o resto, como as tabelas dizem. Só leitura e escrita da fila: nenhum código mudou, nada foi compilado nem testado.
+
+**Como foi conferido.** Um item de menu funciona aqui se tem entrada em `COMMANDS` (`leve/src/main.ts`: arquivo, partes, imprimir, Preferências, Desfazer e Refazer, os painéis Layout, Mixer e Braille, as barras, tocar e suas opções, as ações de seleção, `NOTE_COMMANDS` e `TUPLET_COMMANDS` da entrada de notas, Recortar, Copiar, Colar e Apagar); sem entrada, `itemFor` o desliga com "Ainda não disponível" (`menus.ts`). Os botões da barra de entrada de notas (`NOTE_INPUT_BAR` de `actionData.ts`) seguem `NOTE_COMMANDS`; os do trilho de painéis abrem o painel, e só Layout, Mixer e Braille têm conteúdo (os outros mostram `panelEmpty`: "Ainda não disponível"); `data-unavailable` marca os outros botões desligados de `leve/index.html`. As ações sem item de menu vieram de `notationuiactions.cpp` do 4.7.6 (`git show v4.7.6:...`); as barras e o que a barra de status faz no app, de `notationstatusbarmodel.cpp`. "Sim" é: o app leve faz a ação do MuseScore; "não": ainda não (o item de menu está desligado ou o painel abre vazio).
+
+### Os 210 itens dos menus
+
+**Arquivo**
+
+| Item | Ação (atalho) | Funciona | Item |
+|---|---|---|---|
+| Novo... | file-new (Ctrl+N) | não | L10a |
+| Abrir... | file-open (Ctrl+O) | sim | — |
+| Abrir recentes | menu-file-open | sim | — |
+| Fechar | file-close (Ctrl+W) | sim | — |
+| Salvar | file-save (Ctrl+S) | sim | — |
+| Salvar como... | file-save-as (Ctrl+Shift+S) | sim | — |
+| Salvar na nuvem... | file-save-to-cloud | não | L10p |
+| Salvar outros | menu-save-other | parte | — |
+| Salvar outros > Salvar uma cópia… | file-save-a-copy | sim | — |
+| Salvar outros > Salvar seleção… | file-save-selection | não | L10o |
+| Publicar online | menu-publish-online | não | — |
+| Publicar online > Publicar no MuseScore.com… | file-publish | não | L10p |
+| Publicar online > Compartilhe no Audio.com… | file-share-audio | não | L10p |
+| Convert file… | file-convert-to-score | não | L10p |
+| Exportar… | file-export | sim | — |
+| Propriedades do projeto | project-properties | não | L10o |
+| Partes… | parts | sim | — |
+| Imprimir… | print (Ctrl+P) | sim | — |
+| Sair | quit (Ctrl+Q) | não | L10o |
+
+**Editar**
+
+| Item | Ação (atalho) | Funciona | Item |
+|---|---|---|---|
+| Desfazer | undo (Ctrl+Z) | sim | — |
+| Refazer | redo (Ctrl+Shift+Z) | sim | — |
+| Histórico | toggle-undo-history-panel | não | L10i |
+| Recortar | cut | sim | — |
+| Copiar | copy | sim | — |
+| Colar | paste | sim | — |
+| Colar metade da duração | notation-paste-half (Ctrl+Shift+Q) | não | L9r |
+| Colar dobro da duração | notation-paste-double (Ctrl+Shift+W) | não | L9r |
+| Trocar com a área de transferência | notation-swap (Ctrl+Shift+X) | não | L9r |
+| Deletar | delete | sim | — |
+| Selecionar tudo | notation-select-all (Ctrl+A) | sim | — |
+| Selecionar seção | notation-select-section | sim | — |
+| Encontrar / Ir para | find (Ctrl+F) | não | L10i |
+| Preferências… | preference-dialog | parcial | 7 de 15 páginas: L9r, L5r2, L10p, L10r |
+
+**Visualizar**
+
+| Item | Ação (atalho) | Funciona | Item |
+|---|---|---|---|
+| Tela cheia | fullscreen (F11) | sim | — |
+| Paletas | toggle-palettes (F9) | não | L10g |
+| Paleta principal | masterpalette (Shift+F9) | não | L10g |
+| Layout | toggle-instruments (F7) | sim | — |
+| Propriedades | inspector (F8) | não | L10h |
+| Filtro de seleção | toggle-selection-filter | não | L10i |
+| Histórico | toggle-undo-history-panel | não | L10i |
+| Navegador | toggle-navigator | não | L10n |
+| Braille | toggle-braille-panel (Alt+F11) | sim | — |
+| Linha do tempo | toggle-timeline (F12) | não | L10n |
+| Mixer | toggle-mixer (F10) | sim | — |
+| Teclado de piano | toggle-piano-keyboard (P) | não | L9k |
+| Percussão | toggle-percussion-panel (O) | não | L9r |
+| Configuração de reprodução | playback-setup | não | L10s |
+| Barra de ferramentas | menu-toolbars | sim | — |
+| Barra de ferramentas > Controles de reprodução | toggle-transport | sim | — |
+| Barra de ferramentas > Inserção de notas | toggle-noteinput | sim | — |
+| Barra de ferramentas > Barra de status | toggle-statusbar | sim | — |
+| Áreas de trabalho | menu-workspaces | não | L10s |
+| Exibir | menu-show | não | — |
+| Exibir > Exibir invisíveis | show-invisible | não | L10m |
+| Exibir > Exibir formatação | show-unprintable | não | L10m |
+| Exibir > Exibir quadros | show-frames | não | L10m |
+| Exibir > Exibir margens da página | show-pageborders | não | L10m |
+| Exibir > Marcar compassos irregulares | show-irregular | não | L10m |
+| Exibir > Exibir sound flags | show-soundflags | não | L10m |
+| Restaurar o layout padrão | dock-restore-default-layout | sim | — |
+
+**Adicionar**
+
+| Item | Ação (atalho) | Funciona | Item |
+|---|---|---|---|
+| Notas | menu-notes | sim | — |
+| Notas > Inserção de notas | note-input | sim | — |
+| Notas > C | note-c (C) | sim | — |
+| Notas > D | note-d (D) | sim | — |
+| Notas > E | note-e (E) | sim | — |
+| Notas > F | note-f (F) | sim | — |
+| Notas > G | note-g (G) | sim | — |
+| Notas > A | note-a (A) | sim | — |
+| Notas > B | note-b (B) | sim | — |
+| Notas > Adicionar C ao acorde | chord-c (Shift+C) | sim | — |
+| Notas > Adicionar D ao acorde | chord-d (Shift+D) | sim | — |
+| Notas > Adicionar E ao acorde | chord-e (Shift+E) | sim | — |
+| Notas > Adicionar F ao acorde | chord-f (Shift+F) | sim | — |
+| Notas > Adicionar G ao acorde | chord-g (Shift+G) | sim | — |
+| Notas > Adicionar A ao acorde | chord-a (Shift+A) | sim | — |
+| Notas > Adicionar B ao acorde | chord-b (Shift+B) | sim | — |
+| Intervalos | menu-intervals | não | — |
+| Intervalos > Uníssono | interval1 (Alt+1) | não | L9r |
+| Intervalos > Segunda acima | interval2 (Alt+2) | não | L9r |
+| Intervalos > Terça acima | interval3 (Alt+3) | não | L9r |
+| Intervalos > Quarta acima | interval4 (Alt+4) | não | L9r |
+| Intervalos > Quinta acima | interval5 (Alt+5) | não | L9r |
+| Intervalos > Sexta acima | interval6 (Alt+6) | não | L9r |
+| Intervalos > Sétima acima | interval7 (Alt+7) | não | L9r |
+| Intervalos > Oitava acima | interval8 (Alt+8) | não | L9r |
+| Intervalos > Nona acima | interval9 (Alt+9) | não | L9r |
+| Intervalos > Décima acima | interval10 (Alt+0) | não | L9r |
+| Intervalos > Segunda abaixo | interval-2 (Alt+Shift+2) | não | L9r |
+| Intervalos > Terça abaixo | interval-3 (Alt+Shift+3) | não | L9r |
+| Intervalos > Quarta abaixo | interval-4 (Alt+Shift+4) | não | L9r |
+| Intervalos > Quinta abaixo | interval-5 (Alt+Shift+5) | não | L9r |
+| Intervalos > Sexta abaixo | interval-6 (Alt+Shift+6) | não | L9r |
+| Intervalos > Sétima abaixo | interval-7 (Alt+Shift+7) | não | L9r |
+| Intervalos > Oitava abaixo | interval-8 (Alt+Shift+8) | não | L9r |
+| Intervalos > Nona abaixo | interval-9 (Alt+Shift+9) | não | L9r |
+| Intervalos > Décima abaixo | interval-10 (Alt+Shift+0) | não | L9r |
+| Quiálteras | menu-tuplets | parte | — |
+| Quiálteras > Duína | duplet (Ctrl+2) | sim | — |
+| Quiálteras > Tercina | triplet (Ctrl+3) | sim | — |
+| Quiálteras > Quartina | quadruplet (Ctrl+4) | sim | — |
+| Quiálteras > Quintina | quintuplet (Ctrl+5) | sim | — |
+| Quiálteras > Sextina | sextuplet (Ctrl+6) | sim | — |
+| Quiálteras > Septina | septuplet (Ctrl+7) | sim | — |
+| Quiálteras > Octina | octuplet (Ctrl+8) | sim | — |
+| Quiálteras > Nonina | nonuplet (Ctrl+9) | sim | — |
+| Quiálteras > Outro... | tuplet-dialog | não | L9f2 |
+| Compassos | menu-measures | não | — |
+| Compassos > Inserir um compasso antes da seleção | insert-measure (Ins) | não | L10b |
+| Compassos > Inserir um compasso no final da partitura | append-measure (Ctrl+B) | não | L10b |
+| Compassos > Inserir antes da seleção... | insert-measures (Ctrl+Ins) | não | L10b |
+| Compassos > Inserir após seleção... | insert-measures-after-selection | não | L10b |
+| Compassos > Inserir no início da pauta... | insert-measures-at-start-of-score | não | L10b |
+| Compassos > Inserir no fim da pauta... | append-measures (Alt+Shift+B) | não | L10b |
+| Quadros | menu-frames | não | — |
+| Quadros > Inserir quadro horizontal | insert-hbox | não | L10b |
+| Quadros > Inserir quadro vertical | insert-vbox | não | L10b |
+| Quadros > Inserir quadro de texto | insert-textframe | não | L10b |
+| Quadros > Inserir legenda do diagrama de acorde | insert-fretframe | não | L10f |
+| Quadros > Inserir no final da partitura | menu-frames-append | não | — |
+| Quadros > Inserir no final da partitura > Quadro horizontal | append-hbox | não | L10b |
+| Quadros > Inserir no final da partitura > Quadro vertical | append-vbox | não | L10b |
+| Quadros > Inserir no final da partitura > Quadro de texto | append-textframe | não | L10b |
+| Quadros > Inserir no final da partitura > Legenda do diagrama de acorde | append-fretframe | não | L10f |
+| Texto | menu-text | não | — |
+| Texto > Título | title-text | não | L10c |
+| Texto > Subtítulo | subtitle-text | não | L10c |
+| Texto > Compositor | composer-text | não | L10c |
+| Texto > Letrista | poet-text | não | L10c |
+| Texto > Nome da parte | part-text | não | L10c |
+| Texto > Texto de sistema | system-text (Ctrl+Shift+T) | não | L10c |
+| Texto > Texto de pauta | staff-text (Ctrl+T) | não | L10c |
+| Texto > Dinâmica | add-dynamic (Ctrl+D) | não | L10c |
+| Texto > Texto de expressão | expression-text (Ctrl+E) | não | L10c |
+| Texto > Marcação de ensaio | rehearsalmark-text (Ctrl+M) | não | L10c |
+| Texto > Mudança de instrumento | instrument-change-text | não | L10c |
+| Texto > Digitação | fingering-text | não | L10f |
+| Texto > Sticking | sticking-text | não | L10f |
+| Texto > Cifra | chord-text (Ctrl+K) | não | L10f |
+| Texto > Análise por números romanos | roman-numeral-text | não | L10f |
+| Texto > Número Nashville | nashville-number-text | não | L10f |
+| Texto > Letras | lyrics (Ctrl+L) | não | L10e |
+| Texto > Baixo contínuo | figured-bass (Ctrl+G) | não | L10f |
+| Texto > Marcação de andamento | tempo (Alt+Shift+T) | não | L10c |
+| Linhas | menu-lines | parte | — |
+| Linhas > Ligadura de expressão | add-slur (S) | sim | — |
+| Linhas > Crescendo | add-hairpin (Shift+,) | não | L10d |
+| Linhas > Diminuendo | add-hairpin-reverse (Shift+.) | não | L10d |
+| Linhas > Oitava acima | add-8va | não | L10d |
+| Linhas > Oitava abaixo | add-8vb | não | L10d |
+| Linhas > Linha ancorada em nota | add-noteline | não | L10d |
+| Acordes e diagramas de acorde | menu-chord-and-frets | não | — |
+| Acordes e diagramas de acorde > Cifra | chord-text (Ctrl+K) | não | L10f |
+| Acordes e diagramas de acorde > Adicionar diagrama de acorde | add-fretboard-diagram | não | L10f |
+| Acordes e diagramas de acorde > Legenda do diagrama de acorde | insert-fretframe | não | L10f |
+
+**Formatar**
+
+| Item | Ação (atalho) | Funciona | Item |
+|---|---|---|---|
+| Estilo... | edit-style | não | L10j |
+| Definições da página… | page-settings | não | L10k |
+| Compassos por sistema… | measures-per-system | não | L10k |
+| Espaçamento | menu-stretch | não | — |
+| Espaçamento > Aumentar extensão do layout | stretch+ (}) | não | L10k |
+| Espaçamento > Diminuir extensão do layout | stretch- ({) | não | L10k |
+| Espaçamento > Redefinir extensão do layout | reset-stretch | não | L10k |
+| Redefinir substituições de estilo de texto | reset-text-style-overrides | não | L10k |
+| Redefinir barras | reset-beammode | não | L10k |
+| Redefinir formas e posições | reset (Ctrl+R) | não | L10k |
+| Redefinir toda a partitura para o layout padrão | reset-to-default-layout | não | L10k |
+| Carregar estilo… | load-style | não | L10j |
+| Salvar estilo… | save-style | não | L10j |
+
+**Ferramentas**
+
+| Item | Ação (atalho) | Funciona | Item |
+|---|---|---|---|
+| Transpor… | transpose | não | L10l |
+| Explodir | explode | não | L10l |
+| Implodir | implode | não | L10l |
+| Converter cifras | realize-chord-symbols | não | L10f |
+| Vozes | menu-voices | não | — |
+| Vozes > Trocar vozes 1-2 | voice-x12 | não | L10l |
+| Vozes > Trocar vozes 1-3 | voice-x13 | não | L10l |
+| Vozes > Trocar vozes 1-4 | voice-x14 | não | L10l |
+| Vozes > Trocar vozes 2-3 | voice-x23 | não | L10l |
+| Vozes > Trocar vozes 2-4 | voice-x24 | não | L10l |
+| Vozes > Trocar vozes 3-4 | voice-x34 | não | L10l |
+| Compassos | menu-tools-measures | não | — |
+| Compassos > Separar compasso antes da nota/pausa selecionada | split-measure | não | L10b |
+| Compassos > Juntar compassos selecionados | join-measures | não | L10b |
+| Remover o trecho selecionado | time-delete (Ctrl+Del) | não | L10b |
+| Preencher com barras | slash-fill | não | L10l |
+| Adicionar ou remover notação rítmica em barras | slash-rhythm | não | L10l |
+| Reescrever alturas com sustenidos | pitch-spell-sharps | não | L10l |
+| Reescrever alturas com bemóis | pitch-spell-flats | não | L10l |
+| Ortografia de enarmonia | menu-enharmonic-spelling | não | — |
+| Ortografia de enarmonia > Alterar grafia enarmônica (concerto e tom transposto) | enh-both (J) | não | L9r |
+| Ortografia de enarmonia > Alterar grafia enarmônica (somente no modo de tom atual) | enh-current (Ctrl+J) | não | L9r |
+| Ortografia de enarmonia > Otimizar grafia enarmônica | pitch-spell | não | L10l |
+| Reagrupar rítmos | reset-groupings | não | L10l |
+| Reordenar marcação de ensaio | resequence-rehearsal-marks | não | L10c |
+| Copiar letras para a área de transferência | copy-lyrics-to-clipboard | não | L10e |
+| Remover compassos vazios no final da partitura | del-empty-measures | não | L10b |
+
+**Plugins**
+
+| Item | Ação (atalho) | Funciona | Item |
+|---|---|---|---|
+| Gerenciar plugins... | manage-plugins | não | L10q |
+
+**Ajuda**
+
+| Item | Ação (atalho) | Funciona | Item |
+|---|---|---|---|
+| Verificar atualizações | check-update | não | L10t |
+| Manual online | online-handbook | sim | — |
+| Pedir ajuda | ask-help | não | L10t |
+| Diagnóstico | menu-diagnostic | não | — |
+| Diagnóstico > Guardar arquivos de diagnóstico | diagnostic-save-diagnostic-files | não | L10t |
+| Diagnóstico > Recarregar cache de reprodução | playback-reload-cache | não | L10t |
+| Diagnóstico > Sistema | menu-system | não | — |
+| Diagnóstico > Sistema > Exibir caminhos... | diagnostic-show-paths | não | L10t |
+| Diagnóstico > Sistema > Exibir informações gráficas… | diagnostic-show-graphicsinfo | não | L10t |
+| Diagnóstico > Sistema > Exibir profiler… | diagnostic-show-profiler | não | L10t |
+| Sobre o MuseScore Studio… | about-musescore | não | L10t |
+| Sobre o Qt | about-qt | não | L10t |
+| Sobre o MusicXML | about-musicxml | não | L10t |
+| Declaração de acessibilidade | accessibility-statement | não | L10t |
+| Reverter para as configurações de fábrica | revert-factory | não | L10t |
+
+### As barras, os painéis e as telas (fora dos menus)
+
+| Onde | Botão ou função | Funciona | Item |
+|---|---|---|---|
+| Cabeçalho | Início, Partitura (áreas) | sim | — |
+| Cabeçalho | Publicar (área) | não | L10p |
+| Abas | abas, lista de partes, título (menu de partes) | sim | — |
+| Abas e Início | "+" e "Nova partitura" (`file-new`) | não | L10a |
+| Reprodução | voltar ao início, tocar, laço, metrônomo, tempo e velocidade, leitura do tempo e do compasso | sim | — |
+| Reprodução > Configurações | repetições, cifras, ouvir ao editar, panorâmica, contagem, marcas de laço | sim | — |
+| Reprodução > Configurações | Habilitar entrada MIDI, Tom de entrada MIDI (escrito e soante) | não | L5r2 |
+| Desfazer e Refazer, Imprimir, Exportar | os quatro botões | sim | — |
+| Entrada de notas | método por nome (N), durações 64 a 1, ponto, pausa, 5 acidentes, ligadura de valor, ligadura de expressão, quiálteras (menu), vozes 1 e 2 | sim | — |
+| Entrada de notas | "Outro..." do menu de quiálteras | não | L9f2 |
+| Entrada de notas | método por duração e o menu dos outros métodos, marcato, acento, tenuto, staccato, virar, "Personalizar barra" | não | L9r |
+| Entrada de notas > Adicionar (+) | Notas, Linhas > Ligadura | sim | — |
+| Entrada de notas > Adicionar (+) | Intervalos | não | L9r |
+| Entrada de notas > Adicionar (+) | Compassos, Quadros | não | L10b |
+| Entrada de notas > Adicionar (+) | Texto | não | L10c (letras L10e, cifras L10f) |
+| Entrada de notas > Adicionar (+) | Linhas (as outras), Acordes e diagramas | não | L10d, L10f |
+| Entrada de notas | clique e toque na partitura, nota-sombra | não | L9h, L9i |
+| Trilho de painéis | Layout, Mixer, Braille | sim | — |
+| Trilho de painéis | Paletas, Propriedades, Filtro de seleção | não | L10g, L10h, L10i |
+| Trilho de painéis | Teclado de piano, Linha do tempo | não | L9k, L10n |
+| Painel > "Mais opções" | do Mixer e do Layout | sim | — |
+| Painel > "Mais opções" | dos outros painéis | não | o item de cada painel |
+| Barra de status | texto do leitor de tela, página, zoom (−, +, campo) | sim | — |
+| Barra de status | visão de página (botão), lista de zoom (largura, página inteira, duas páginas), tom de concerto | não | L10m |
+| Barra de status | área de trabalho | não | L10s |
+| Início | recentes, busca, "Abrir outro...", arrastar um arquivo | sim | — |
+| Início | Plugins (página) | não | L10q |
+| Início | Aprender (página) | não | L10t |
+
+**Preferências** (`PreferencesModel`: 15 páginas). Funcionam: Geral, Tela (Canvas), Partitura, Áudio e MIDI, Vídeo, Importar, Braille (7). Não funcionam: Aparência, Atalhos, Pastas, Avançado e o salvamento automático de Salvar e publicar (L10r); a nuvem de Salvar e publicar (L10p); Inserção de notas e Percussão (L9r); Mapeamento MIDI (L5r2). Os campos desligados das páginas que existem (início do programa, tela de boas-vindas, limitar a rolagem, proximidade da seleção, procurar o FFmpeg) são do L10r.
+
+### As ações do MuseScore sem item de menu
+
+As 285 ações de `notationuiactions.cpp` fora dos menus, por família (as ações dos menus estão nas tabelas de cima).
+
+| Família (exemplos) | Funciona | Item |
+|---|---|---|
+| Seleção e navegação do L5j2: elemento seguinte e anterior, primeiro e último, acorde e compasso seguinte, selecionar até o começo e o fim, pauta acima e abaixo, nota do acorde (`up-chord`...), segmento | sim | — |
+| Entrada de notas do L9a ao L9g: durações de 1024 a breve e longa, ponto, pausa, letras, notas no acorde, acidentes, alturas e oitavas, vozes 1 a 4, `chord-*`, ligadura, `add-slur`, `double-duration`, `half-duration`, quiálteras, Esc, Delete, Backspace, copiar, recortar, colar, `zoomin`, `zoomout`, `zoom100` | sim | — |
+| Pôr e tirar a nota pelo clique (`put-note`, `remove-note`) | não | L9h |
+| Os outros métodos e a entrada: `note-input-by-duration`, `-rhythm`, `-repitch`, `-realtime-auto`, `-realtime-manual`, `-timewise`, `realtime-advance`, `toggle-insert-mode`, `insert-a` a `insert-g` | não | L9r |
+| Notas: `chord-tie`, `lv`, `pad-dot2` a `pad-dot4`, `inc-duration-dotted`, `dec-duration-dotted`, `extend-to-next-note`, `repeat-sel`, `flip`, `flip-horizontally`, `mirror-note`, `full-measure-rest`, `pitch-up-diatonic` e `pitch-down-diatonic` (e `-alterations`), `transpose-up`, `transpose-down`, `move-up`, `move-down`, `cross-staff-beaming`, `voice-assignment-*`, `notation-paste-special` | não | L9r |
+| Tablatura: `fret-0` a `fret-14`, `string-above`, `string-below`, `edit-strings`, `pad-note-*-TAB`, `rest-TAB` | não | L9r |
+| Articulações, ornamentos e arcadas (`add-marcato`, `add-sforzato`, `add-tenuto`, `add-staccato` já na barra; `add-trill`, `add-turn*`, `add-mordent`, `add-haydn`, `add-shake*`, `add-tremblement*`, `add-prall-mordent`, `add-up-bow`, `add-down-bow`), apojaturas (8), barras (`beam-*`, 9), parênteses e chaves (3), claves (`clef-violin`, `clef-bass`), acidentes depois (`*-post`), curvas de guitarra (9) | não (as 4 da barra: L9r) | L9r, L10g |
+| Visibilidade e posição: `toggle-visible`, `set-visible`, `unset-visible`, `toggle-autoplace`, `autoplace-enabled`, `toggle-snap-to-previous`, `toggle-snap-to-next`; as propriedades por diálogo (`staff-properties`, `staff-text-properties`, `system-text-properties`, `measure-properties`, `insert-staff-type-change`) | não | L10h |
+| Navegação que falta: `next-track`, `prev-track`, `next-frame`, `prev-frame`, `next-system`, `prev-system`, `top-staff`, `empty-trailing-measure`, `page-prev`, `page-next`, `page-top`, `page-end`, `scr-prev`, `scr-next`, `get-location`, `edit-element`; selecionar semelhantes (`select-similar*`, `select-dialog`); o menu de contexto da partitura (`notation-context-menu`, `notation-popup-menu`) | não | L10i |
+| Texto: `text-b`, `text-i`, `text-u`, `text-s`, `text-sub`, `text-sup`, `next-word`, `next-text-element`, `prev-text-element`; letras: `next-lyric-verse`, `prev-lyric-verse`, `next-syllable`, `add-melisma`, `add-lyric-verse`; cifras e baixo cifrado: `advance-*`, `next-beat-TEXT`, `prev-beat-TEXT`; imagem e quadro de texto: `add-image`, `frame-text` | não | L10c, L10e, L10f, L10b |
+| Estilo: `reset-style`, `toggle-mmrest`, `toggle-hide-empty` | não | L10j |
+| Quebras e travas: `system-break`, `page-break`, `section-break`, `apply-system-lock`, `make-into-system`, `move-measure-to-prev-system`, `move-measure-to-next-system`, `toggle-score-lock`, `toggle-system-lock` | não | L10k |
+| Visão: `view-mode-page`, `-float`, `-continuous`, `-single`, `zoom-page-width`, `zoom-whole-page`, `zoom-two-pages`, `concert-pitch` (da barra de status) | não | L10m |
+| Repetições: `unroll-repeats` | não | L10l |
+| Ajuda: `help` (F1) | não | L10t |
+| Depuração do motor (`show-element-bounding-rects`, `show-skylines`, `check-for-score-corruptions` e as outras 9 de `s_engravingDebuggingActions`) | não | nenhum: só com o modo de desenvolvedor (`devModeEnabled`); não estão nos menus do app distribuído (decisão 3) |
+
+### O detalhe dos itens novos
+
+O que cada um entrega, o "pronto" e por onde começar. Todos seguem o desenho de base do L9 (uma entrada só para as ações do MuseScore, `leve_action`, e a mudança guardada para refazer) e a regra 2 (igual se prova comparando: o `.mscx` do app real ou do protótipo, e as capturas em 1600×1000, 820×1180 e 390×844 nas telas). Um item grande demais para uma sessão faz a primeira parte e divide o resto em itens logo abaixo (regra de "Fila").
+
+**No lançamento**
+- **L9k. Teclado de piano [Opus]** (depois do L5r2): Visualizar > Teclado de piano (P), o `PianoKeyboardPanel`: as teclas mostram as notas da seleção e, tocadas, escrevem notas pelo mesmo caminho do MIDI (`PianoKeyboardController` chama `NotationMidiInput::onMidiEventReceived`) e soam. Pronto: no navegador, clicar teclas na entrada de notas dá o mesmo `.mscx` que a mesma sequência pelo MIDI (casos de `keys/midi-check.mjs` do L5r2), com o toque também, nas três telas; oitava e rolagem.
+
+**Depois do lançamento** (por ordem: a Nova partitura e o editar a partitura primeiro)
+- **L10a. Nova partitura [Opus]**: `NewScoreDialog` (`src/project/qml/MuseScore/Project`): instrumentos (o diálogo do L5l), tonalidade, fórmula de compasso, andamento, número de compassos, anacruse, título e compositor; cria a partitura no motor como `NotationProject::createNew`, com os estilos padrão do L3h e L3j. Pronto: o `.mscx` de três escolhas (um instrumento; coro e piano em 3/4 em sol maior; uma banda) igual ao do protótipo ou do app real; Ctrl+N (o Chrome guarda a tecla: L3e), o "+" das abas e o botão do início.
+- **L10b. Compassos, quadros e imagem [Opus]**: Adicionar > Compassos (Ins, Ctrl+B, Ctrl+Ins, Alt+Shift+B e os pedidos de quantos: `InsertMeasuresPopup`), Quadros (horizontal, vertical, de texto, legenda de diagrama de acorde; antes da seleção e no fim), `add-image`, `frame-text`, Ferramentas > Compassos (separar antes da nota, juntar), Remover o trecho selecionado (Ctrl+Del), Remover compassos vazios no final. Pronto: cada ação, o `.mscx` igual ao do protótipo ou app real, desfazer e refazer.
+- **L10c. Texto na partitura [Opus]**: o modo de editar texto (cursor, digitar, Esc, F2, Enter e duplo clique, `text-b` a `text-sup`, `next-word`, `next-text-element`) e Adicionar > Texto: Título, Subtítulo, Compositor, Letrista, Nome da parte (no quadro vertical, L10b), Texto de sistema (Ctrl+Shift+T), de pauta (Ctrl+T), Dinâmica (Ctrl+D), de expressão (Ctrl+E), Marcação de ensaio (Ctrl+M), Mudança de instrumento, Marcação de andamento (Alt+Shift+T); Ferramentas > Reordenar marcação de ensaio. Pronto: cada texto, com o texto digitado e o desenho, igual ao do app real.
+- **L10d. Linhas [Opus]**: Adicionar > Linhas: Crescendo (Shift+,), Diminuendo (Shift+.), Oitava acima e abaixo, Linha ancorada em nota, com as alças de ajuste e as teclas de estender (a ligadura já existe, L9e).
+- **L10e. Letras [Opus]**: Adicionar > Letras (Ctrl+L): o modo de letras (espaço, hífen, Enter, setas, versos, extensão: `next-lyric-verse`, `next-syllable`, `add-melisma`, `add-lyric-verse`) e Ferramentas > Copiar letras para a área de transferência; depende do L10c.
+- **L10f. Cifras, baixo cifrado, digitação e diagramas [Opus]**: Cifra (Ctrl+K), Números romanos, Número Nashville, Baixo contínuo (Ctrl+G), Digitação, Sticking e as teclas de avançar (`advance-*`, `next-beat-TEXT`), Adicionar diagrama de acorde, Legenda (`insert-fretframe`, `append-fretframe`) e Ferramentas > Converter cifras; depende do L10c.
+- **L10g. Paletas [Opus]**: o painel Paletas (F9) com as paletas padrão (`palettecreator.cpp`), a busca e a Paleta principal (Shift+F9); aplicar uma célula a uma seleção ou intervalo, pelo clique e pelo arrasto (`applyPaletteElement`, no motor); e as ações das mesmas células: ornamentos (14), arcadas, apojaturas (8), barras (9), parênteses e chaves, claves, acidentes depois e curvas de guitarra. O primeiro agente faz o painel e uma família, e divide o resto.
+- **L10h. Propriedades [Opus]**: o Inspetor (F8: as seções por tipo de elemento, `src/inspector`), visibilidade (V, `set-visible`), posicionamento automático, "encaixar" no anterior e no seguinte, e os diálogos de propriedades da pauta, do compasso e dos textos. Divide por família de elemento.
+- **L10i. Histórico, Encontrar, navegação e filtro de seleção [Opus]**: o painel Histórico (`UndoHistoryPanel`: a lista da pilha de desfazer e ir a qualquer passo), Encontrar / Ir para (Ctrl+F), o Filtro de seleção (`NotationSelectionFilter`: vozes, elementos e notas no acorde, valendo na seleção, no copiar, no colar e no apagar), selecionar semelhantes e "Mais…", o menu de contexto da partitura, e as teclas de navegar por sistema, quadro, faixa e página.
+- **L10j. Estilo [Opus]**: Formatar > Estilo (`EditStyle`, ~20 páginas: cada uma é um item do estilo, igual ao app), Carregar e Salvar estilo, `reset-style`, pausas de vários compassos e esconder pautas vazias. Divide por página.
+- **L10k. Página, sistemas e quebras [Opus]**: Definições da página (`PageSettings`), Compassos por sistema, Espaçamento (`{`, `}`, redefinir), as quatro redefinições do menu Formatar (Ctrl+R), as quebras de sistema, página e seção, e as travas de sistema.
+- **L10l. Ferramentas [Opus]**: Transpor (`TransposeDialog`, por tonalidade e por intervalo, e `transpose-up` e `transpose-down`), Explodir, Implodir, Vozes (trocar, 6), Preencher com barras, Notação rítmica em barras, Reescrever alturas com sustenidos e bemóis, Otimizar enarmonia, Reagrupar ritmos, Desenrolar repetições.
+- **L10m. Exibir, zoom e tom de concerto [Opus]**: Visualizar > Exibir (invisíveis, formatação, quadros, margens, compassos irregulares, sound flags: o motor desenha com cada opção), a visão de página, flutuante e contínua (horizontal e vertical), a lista de zoom da barra de status (largura da página, página inteira, duas páginas) e o tom de concerto.
+- **L10n. Navegador e Linha do tempo [Opus]**: o Navegador (a partitura em miniatura com a área à vista: clicar e arrastar rola) e a Linha do tempo (F12, as linhas de andamento, ensaio, repetições, armaduras e fórmulas).
+- **L10o. Arquivo: o resto [Opus]**: Propriedades do projeto (`ProjectPropertiesDialog`: as meta tags), Salvar seleção (uma partitura nova com a seleção) e Sair (no navegador: fecha as partituras, com a pergunta de salvar, e volta ao início; não fecha a aba).
+- **L10p. Contas, nuvem e publicar (com o usuário) [Opus]**: a decisão de 2026-11-20 (contas opcionais, partituras no servidor do usuário, compartilhar por link, editar junto): Salvar na nuvem, Publicar no MuseScore.com e Compartilhar no Audio.com (viram o "Compartilhar" do Notavia), Converter arquivo (`file-convert-to-score`: no MuseScore é um serviço online dele), a área Publicar e a parte da nuvem de Preferências > Salvar e publicar. O primeiro agente planeja e devolve as perguntas ao usuário (servidor, entrada por e-mail ou Google).
+- **L10q. Plugins [Opus]**: Plugins > Gerenciar plugins e Início > Plugins (`PluginsPage`). Os plugins do MuseScore são QML e usam a API dele: ver o que dá para rodar numa página (a API em JavaScript, sem o QML?); se a escolha mudar o que o usuário vê, devolver a pergunta.
+- **L10r. Preferências restantes [Sonnet]**: Aparência (tema, cores, fonte da interface, papel e fundo da partitura), Atalhos (trocar, redefinir, importar e exportar; `SHORTCUTS` de `main.ts` guarda uma lista por tecla), Pastas (ver o que cabe no navegador), Avançado (a lista das configurações), o salvamento automático de Salvar e publicar, e os campos desligados das páginas que existem (L3g).
+- **L10s. Configuração de reprodução e Áreas de trabalho [Sonnet]**: Visualizar > Configuração de reprodução (`soundprofilesdialog`: o perfil de som; aqui só o que vem com o app), Áreas de trabalho (Básico, Avançado e as do usuário: criar, trocar, apagar; guardam painéis, barras e paletas; `src/framework/workspace`) e o seletor da barra de status. As áreas dependem do L10g.
+- **L10t. Ajuda e Sobre [Sonnet]**: Verificar atualizações (o app se atualiza sozinho: mostrar a versão), Pedir ajuda, Diagnóstico (arquivos de diagnóstico, recarregar o cache de reprodução, caminhos, informações gráficas, profiler), Sobre o MuseScore Studio, o Qt e o MusicXML (o texto de cada um; o app leve não usa o Qt), Declaração de acessibilidade, Reverter para as configurações de fábrica (como Preferências > Redefinir), F1 e a página Aprender.
+
+**O que os itens que já estavam na fila passam a cobrir:**
+- **L9r**: o painel Percussão (O), Intervalos (Alt+número), colar metade, dobro, especial e trocar, enarmonia (J e Ctrl+J), as articulações da barra (marcato, acento, tenuto, staccato), virar (X), "Personalizar barra", e as ações da tabela "As ações do MuseScore sem item de menu" marcadas L9r (os outros métodos de entrada, as notas, a tablatura). Preferências > Inserção de notas e Percussão.
+- **L5r2**: também Reprodução > Habilitar entrada MIDI e Tom de entrada MIDI, e Preferências > Mapeamento MIDI.
+- **L9f2**: o "Outro..." do menu de quiálteras, `tuplet-dialog` e `custom-tuplet`.
+
+**Decisões:**
+1. **Entrada de notas** (o que vai na fila do lançamento) é o que a barra de entrada de notas, as teclas dela e os menus que ela abre fazem com notas, pausas, alturas, durações e ligaduras (Adicionar > Notas, Intervalos, Quiálteras e a ligadura), Editar > Recortar, Copiar, Colar e a família (colar metade, dobro, trocar) e o que escreve notas pelo MIDI (o teclado de piano usa o mesmo caminho). O resto, inclusive os compassos, o Novo, texto e linhas, é "Depois do lançamento".
+2. **A ordem**: os itens novos ficam no começo de "Depois do lançamento", antes dos acabamentos (L2k36 em diante): uma função que falta pesa mais que uma diferença de pixels. A decisão de 2026-12-01 (os acabamentos seguem igualando) continua valendo; só a ordem muda.
+3. **A depuração do motor** (`show-skylines` e as outras do `s_engravingDebuggingActions`) só aparece nos menus com o modo de desenvolvedor (`devModeEnabled`, `appmenumodel.cpp`): não está no app 4.7.6 distribuído e não ganhou item. Se o usuário quiser, vira um item.
+4. **Serviços do MuseScore.com** (publicar, o áudio no Audio.com, converter arquivo, a nuvem) não existem fora da conta dele: viram um item só (L10p), pelo desenho de contas e compartilhar de 2026-11-20.
+5. **Sair** não fecha a aba do navegador (o app não consegue, e o usuário perderia o que está aberto); fecha as partituras e volta ao início (L10o).
+6. **Novo e Compassos ficam depois do lançamento**, mas o usuário deve saber que sem eles o app não escreve uma partitura do zero: ver o relatório do item.
+7. Os itens só de tela, com prova pronta ou de pouca superfície, ficaram [Sonnet] (L10r, L10s, L10t); os que mudam a partitura pelo motor, [Opus].
+8. O espaço de `docs/LEVE.md` (25,2 KB, e 20 itens novos): na fila cada item novo tem uma linha, e o detalhe está aqui; seis decisões antigas, de itens já feitos, vieram para a seção abaixo, com o texto igual.
+
+## Decisões do usuário movidas de `docs/LEVE.md` em 2026-12-04
+
+O texto como estava, para `docs/LEVE.md` caber em 25 KB (item L9g2; a de contas, de 2026-11-20, só encurtada lá); valem como antes.
+
+- 2026-11-16 (usuário): som mais leve primeiro (L5d e L5h à frente da fila; fonte de som menor, que muda o som, só se ele pedir).
+- 2026-11-19 (usuário): o app leve passa a usar a paleta nova do Notavia, "Cobalto e tangerina" (a mesma da landing, em `DESIGN.md`), no lugar do teal e amarelo (item L3l).
+- 2026-11-20 (usuário): a Arial Narrow usa a Liberation Sans Narrow, mesmo com a licença GPL-2 com exceção de fonte (o app já é GPL-3); as outras fontes seguem só com licenças livres como a SIL OFL (item L2l).
+- 2026-11-22 (usuário): os acabamentos de imagem SVG dentro da partitura (L4w7, L4z2, L4t e o que se dividir deles) vão para o fim da fila, sem sair do escopo (hoje em "Depois do lançamento").
+- 2026-11-28 (usuário): os itens que pedem um celular de verdade (L7h e L5u) vão para o fim da fila, logo antes do L8, para medir tudo no aparelho de uma vez; o trabalho segue sozinho com os outros.
+- 2026-12-03 (usuário): no impresso, o "ზშწⴕⴡႰႢ" de `segoe-far` que o xpdf junta (a Leland em Type3 pelo Chromium) fica como diferença conhecida, como o "∕"; não vira item novo (L2k35).
+- 2026-11-20 (usuário): contas opcionais. Sem conta, o app segue como hoje (convidado); com conta, as partituras ficam na nuvem, em qualquer aparelho, e o convidado que cria a conta leva o que já fez. Entrar sem senha: link por e-mail ou conta do Google. Compartilhar: link para ver e ouvir sem conta, fazer uma cópia, editar junto e página pública. Guardado no servidor próprio do usuário (perguntar os detalhes dele ao planejar). Entra depois do L8, como uma das próximas fatias. Mais tarde, anúncios de afiliados (Mercado Livre, Amazon, Shopee): saber o instrumento da pessoa pelos instrumentos das partituras e por uma pergunta opcional ao criar a conta, com aviso e opção de desligar (LGPD).
+
 ## Depois do lançamento: o detalhe dos itens (movido de `docs/LEVE.md` em 2026-12-03)
 
 O texto de cada item como estava na fila, para `docs/LEVE.md` caber em 25 KB (item L9). Lá cada um ficou com o nome e uma linha.
@@ -4079,6 +4451,8 @@ O texto de cada item como estava na fila, para `docs/LEVE.md` caber em 25 KB (it
 - **L2h5. O stem darkening dos textos de menos de 2 pontos [Opus]**: o FreeType do app engrossa o glifo CFF no tamanho do texto a 1200 dpi, e só abaixo de uns 2 pt isso muda o PNG (L2h3). Pede o contorno dos glifos (`ft.ts`).
 - **L2h6. O texto girado e o "3" itálico [Opus]**: depois do L2h4, o "gliss." girado de `triumph` difere do PNG do app em 0,17 (120 dpi) e 0,31 (300 dpi) da tinta, e o "3" itálico da FreeSerif em 0,51 e 0,26. Ver como o Qt desenha o glifo girado e o itálico.
 - **L5r2. Entrada de notas pelo MIDI [Opus]**, quando houver escrever notas: as teclas na entrada de notas (`addNoteToScore`, `startNoteInputIfNeed`, velocidade, duração, tempo real) e Preferências > Entrada de notas > Dispositivos MIDI (hoje nos padrões). Casos `notes`, `start`, `disabled` e `preview-off` de `keys/midi-check.mjs`; a prévia de som é do L5r.
+- **L9b2. Menos páginas redesenhadas pelas linhas entre páginas [Opus]**: o L9b lista também as páginas das outras partes de toda linha (spanner) de uma página refeita; só o glissando, a curva de guitarra e a linha de nota são refeitos inteiros (`updateLineAttachPoints`). Em `Brassed_Up`, 903 de 1765 páginas listadas sem mudança; a nota em 2 páginas em 24 de 30.
+- **L9c2. Uma nota mais rápida no navegador [Opus]**: da tecla ao desenho, mediana 63 ms (`check-note-input-app.mjs`), dos quais 12,5 ms até a resposta do worker; o resto é pedir o JSON da página e desenhá-la inteira. Medir onde vai e cortar.
 
 ## Onde estamos: os números (movido de `docs/LEVE.md` em 2026-12-03)
 
