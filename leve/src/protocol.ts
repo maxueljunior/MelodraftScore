@@ -694,7 +694,7 @@ export type EngineRequest =
   | { id: number; type: 'noteInputResume'; saved: string }
   /** Item L9c: an action of MuseScore by its code (leve_action): the note input's (N, the durations, the letters, Esc,
    *  Delete). `view` and `errors` as 'brailleKeys' takes them. The first downloads the engine's part "edit". */
-  | { id: number; type: 'action'; code: string; args?: string; view: string; errors: string }
+  | { id: number; type: 'action'; code: string; args?: string; view: string; errors: string; clipboard?: string }
   /** Item L9h: the shadow note of the note input with the mouse at x, y of page `page`, in the units of the page's draw
    *  commands (leve_action_shadow). The first downloads the engine's part "edit". */
   | { id: number; type: 'shadowNote'; page: number; x: number; y: number }
@@ -784,6 +784,8 @@ export type EngineResult = {
     error: string;
     dialog: string;
     warnings: OpenWarning[];
+    /** Item L9r4: what a copy, a cut or a swap put on MuseScore's clipboard ("<MIME type>\n<data>"), for the system's */
+    copied?: string;
   };
   /** Item L9h: null where there is no place for a note (or out of note input). */
   shadowNote: ShadowNote | null;

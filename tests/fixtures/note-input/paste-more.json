@@ -1,0 +1,9 @@
+[
+  { "name": "paste half duration of a range", "keys": "bar:1 n 5 c d e f esc shift+left shift+left shift+left ctrl+c bar:3 ctrl+shift+q esc" },
+  { "name": "paste double duration of a range", "keys": "bar:5 n 5 c d esc shift+left ctrl+c bar:7 ctrl+shift+w esc" },
+  { "name": "paste half and double duration of a note", "keys": "bar:9 n 5 g esc ctrl+c bar:11 ctrl+shift+q right ctrl+shift+w esc" },
+  { "name": "paste special by the eighth of note input", "keys": "bar:13 n 4 c d e f esc shift+left shift+left shift+left ctrl+c bar:15 do:notation-paste-special esc" },
+  { "name": "paste special by the half of note input", "keys": "bar:17 n 6 esc bar:13 shift+right shift+right ctrl+c bar:19 do:notation-paste-special esc" },
+  { "name": "swap a range with the clipboard", "keys": "bar:21 n 5 c d e f esc shift+left shift+left shift+left ctrl+c bar:23 n 5 g a b c esc shift+left shift+left shift+left ctrl+shift+x esc" },
+  { "name": "swap a note with the clipboard", "keys": "bar:27 n 5 e esc ctrl+c bar:3 ctrl+shift+x esc" }
+]

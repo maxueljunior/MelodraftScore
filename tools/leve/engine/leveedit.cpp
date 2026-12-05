@@ -66,6 +66,12 @@ const char HALF_DURATION[] = "half-duration";
 const char COPY[] = "action://notation/copy";
 const char CUT[] = "action://notation/cut";
 const char PASTE[] = "action://notation/paste";
+//! Item L9r4: registerAction("notation-paste-half", ... PastingType::Half), "-double" and "-special" (isNotationPage),
+//! and registerAction("notation-swap", &Interaction::swapSelection, &Controller::hasSelection)
+const char PASTE_HALF[] = "notation-paste-half";
+const char PASTE_DOUBLE[] = "notation-paste-double";
+const char PASTE_SPECIAL[] = "notation-paste-special";
+const char SWAP[] = "notation-swap";
 const char PUT_NOTE[] = "put-note";
 const char REMOVE_NOTE[] = "remove-note";
 //! Item L9f2: registerAction("custom-tuplet", &Controller::putTuplet, &Controller::noteOrRestSelected): the dialog's choice
@@ -897,12 +903,14 @@ void copySelection(Score* score, leve::ActionOut& out)
 //! Item L9g: NotationInteraction::pasteSelection(scale 1) ("Paste": startEdit, then apply or rollback), with the
 //! clipboard the page's worker keeps, and NotationActionController::pasteSelection's seekAndPlaySelectedElement
 //! (DONT_PLAY_CHORD)
-void pasteSelection(Score* score, const std::string& clipboard, leve::ActionOut& out)
+//! (item L9r4: with the scale of NotationActionController::resolvePastingScale, and swapSelection's without the seek)
+void pasteSelection(Score* score, const std::string& clipboard, leve::ActionOut& out, const Fraction& scale = Fraction(1, 1),
+                    bool seekAndPlay = true)
 {
     score->startCmd(TranslatableString("undoableAction", "Paste"));
 
     const ClipboardMimeData mimeData(clipboard);
-    const bool succeeded = score->cmdPaste(&mimeData, nullptr, Fraction(1, 1));
+    const bool succeeded = score->cmdPaste(&mimeData, nullptr, scale);
 
     if (succeeded) {
         score->endCmd();
@@ -922,7 +930,49 @@ void pasteSelection(Score* score, const std::string& clipboard, leve::ActionOut&
 
     leve::checkAndShowError();
 
-    seekAndPlaySelectedElement(score, out);
+    if (seekAndPlay) {
+        seekAndPlaySelectedElement(score, out);
+    }
+}
+
+//! Item L9r4: NotationActionController::resolvePastingScale (Default, Half, Double; Special by the note input's duration)
+Fraction pastingScale(Score* score, const std::string& code)
+{
+    if (code == PASTE_HALF) {
+        return Fraction(1, 2);
+    }
+    if (code == PASTE_DOUBLE) {
+        return Fraction(2, 1);
+    }
+    Fraction scale(1, 1);
+    if (code == PASTE_SPECIAL) {
+        const Fraction duration = score->inputState().duration().fraction();
+        if (duration.isValid() && !duration.isZero()) {
+            scale = duration * 4;
+            scale.reduce();
+        }
+    }
+    return scale;
+}
+
+//! Item L9r4: NotationInteraction::swapSelection: the selection's data kept, the clipboard pasted (no seek nor sound:
+//! pasteSelection of the interaction), and the old selection on the clipboard, with the MIME type of the selection then;
+//! then registerAction's seekSelectedElement (PlayMode::NoPlay)
+void swapSelection(Score* score, const std::string& clipboard, leve::ActionOut& out)
+{
+    //! NotationSelection::canCopy (no error shown)
+    if (score->selection().isNone() || !score->selection().canCopy()) {
+        return;
+    }
+    const muse::ByteArray oldSelection = score->selection().mimeData();
+
+    pasteSelection(score, clipboard, out, Fraction(1, 1), false);
+
+    const String mimeType = score->selection().mimeType();
+    out.copied = true;
+    out.clipboard = mimeType.toStdString() + "\n"
+                    + std::string(reinterpret_cast<const char*>(oldSelection.constData()), oldSelection.size());
+    seekAndPlaySelectedElement(score, out, false);
 }
 
 //! Item L9r: NotationInteraction::startEdit and apply (Score::startCmd and endCmd, then what the undo stack's
@@ -1563,6 +1613,12 @@ static bool l9r3Action(const std::string& code)
     return noteToolOf(code) != NoteTool::NONE;
 }
 
+//! Item L9r4: the pastes with a scale, and the swap
+static bool l9r4Action(const std::string& code)
+{
+    return code == PASTE_HALF || code == PASTE_DOUBLE || code == PASTE_SPECIAL || code == SWAP;
+}
+
 bool leve::actionKnown(const std::string& code)
 {
     Pad pad;
@@ -1571,7 +1627,7 @@ bool leve::actionKnown(const std::string& code)
            || code == MOVE_LEFT || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type) || pitchOf(code) >= 0
            || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == COPY || code == CUT || code == PASTE
            || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET
-           || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code);
+           || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code) || l9r4Action(code);
 }
 
 bool leve::actionMayEdit(const std::string& code)
@@ -1581,7 +1637,7 @@ bool leve::actionMayEdit(const std::string& code)
     return code == DELETE_SELECTION || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type)
            || pitchOf(code) >= 0 || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == CUT
            || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET || l9rAction(code)
-           || code == REALTIME_ADVANCE || l9r3Action(code);
+           || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code);
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -1605,7 +1661,7 @@ bool leve::actionEnabled(Score* score, const std::string& code)
 
     //! (item L9r3: flip-horizontally, move-up and move-down too)
     const NoteTool tool = noteToolOf(code);
-    if (code == DELETE_SELECTION || code == COPY || code == CUT || code == FLIP || tool == NoteTool::FLIP_HORIZONTALLY
+    if (code == DELETE_SELECTION || code == COPY || code == CUT || code == FLIP || code == SWAP || tool == NoteTool::FLIP_HORIZONTALLY
         || tool == NoteTool::MOVE_UP || tool == NoteTool::MOVE_DOWN) {
         //! hasSelection
         return !score->selection().isNone();
@@ -1722,6 +1778,11 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     } else if (code == PASTE) {
         //! NotationActionController::pasteSelection(PastingType::Default)
         pasteSelection(score, args, out);
+    } else if (code == PASTE_HALF || code == PASTE_DOUBLE || code == PASTE_SPECIAL) {
+        //! Item L9r4: NotationActionController::pasteSelection(PastingType::Half, Double and Special)
+        pasteSelection(score, args, out, pastingScale(score, code));
+    } else if (code == SWAP) {
+        swapSelection(score, args, out);
     } else if (interval != 0) {
         addIntervalToSelectedNotes(score, interval, out);
     } else if (articulationOf(code, articulation)) {

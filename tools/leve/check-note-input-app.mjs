@@ -113,6 +113,9 @@ function keyOf(key) {
     'shift+right': 'Shift+ArrowRight',
   };
   if (L9R3[key]) return L9R3[key];
+  // Item L9r4: paste half and double duration, and swap
+  const L9R4 = { 'ctrl+shift+q': 'Control+Shift+Q', 'ctrl+shift+w': 'Control+Shift+W', 'ctrl+shift+x': 'Control+Shift+X' };
+  if (L9R4[key]) return L9R4[key];
   throw new Error(`no key for ${key}`);
 }
 
@@ -372,9 +375,11 @@ if (!wanted.length) {
 // ones without a key (`do:`) by window.leveCommand
 const moreDumps = {};
 if (!wanted.length) {
-  for (const [stepsFile, baseFile] of [['notes-more', 'base.mscz'], ['piano-tools', 'piano-base.mscz']]) {
+  // (item L9r4: paste-more.json with the system's clipboard allowed, so its copies and pastes go through it, clipboard.ts)
+  for (const [stepsFile, baseFile] of [['notes-more', 'base.mscz'], ['piano-tools', 'piano-base.mscz'], ['paste-more', 'base.mscz']]) {
     console.log(`the other actions on notes, ${stepsFile}.json (item L9r3)`);
-    const more = await browser.newPage({ locale: 'en-US', viewport: { width, height } });
+    const systemClipboard = stepsFile === 'paste-more' ? ['clipboard-read', 'clipboard-write'] : [];
+    const more = await (await browser.newContext({ locale: 'en-US', viewport: { width, height }, permissions: systemClipboard })).newPage();
     more.on('pageerror', (error) => fail(`page error: ${error.message}`));
     await more.addInitScript(() => localStorage.setItem('notavia-playback', JSON.stringify({ hearWhenEditing: false })));
     await more.goto(server.url);
@@ -408,6 +413,16 @@ if (!wanted.length) {
       console.log(`  ${step.name}  [${step.keys}]`);
     }
     moreDumps[stepsFile] = await more.evaluate(() => window.leveDump());
+    // Item L9r4: the last swap's old selection is on the system's clipboard, in the app's format
+    if (systemClipboard.length) {
+      const onSystem = await more.evaluate(async () => {
+        const items = await navigator.clipboard.read();
+        const item = items.find((one) => one.types.includes('web application/x-notavia-musescore'));
+        return item ? (await (await item.getType('web application/x-notavia-musescore')).text()).split(String.fromCharCode(10))[0] : null;
+      });
+      if (!onSystem) fail('paste-more: nothing of the app on the system clipboard');
+      else console.log(`  the system clipboard has the app's copy (${onSystem})`);
+    }
   }
 }
 

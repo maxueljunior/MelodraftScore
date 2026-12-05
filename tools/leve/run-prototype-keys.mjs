@@ -25,6 +25,8 @@ const browser = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
 });
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, acceptDownloads: true });
+// Item L9r4: copy and paste through the system's clipboard, as run-web.mjs
+await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://localhost:8091' });
 await context.addInitScript(() => {
   delete window.showSaveFilePicker;
   window.showSaveFilePicker = undefined;

@@ -340,6 +340,9 @@ const TOOLBAR = [
   'flip-horizontally', 'mirror-note', 'full-measure-rest', 'pitch-up-diatonic', 'pitch-down-diatonic', 'pitch-up-diatonic-alterations',
   'pitch-down-diatonic-alterations', 'transpose-up', 'transpose-down', 'move-up', 'move-down', 'voice-assignment-all-in-instrument',
   'voice-assignment-all-in-staff',
+  // Item L9r4: paste half and double duration (Ctrl+Shift+Q and Ctrl+Shift+W), paste special (no key, in no menu) and swap
+  // with the clipboard (Ctrl+Shift+X)
+  'notation-paste-half', 'notation-paste-double', 'notation-paste-special', 'notation-swap',
 ].filter((code, index, list) => list.indexOf(code) === index);
 const actionX = {};
 const actions = Object.fromEntries(

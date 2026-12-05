@@ -686,6 +686,14 @@ function onHeap<T>(e: Engine, value: string, use: (pointer: number) => T): T {
 /** Item L9g: MuseScore's clipboard (what NotationInteraction::copySelection puts on the system's): the engine's last
  *  copy or cut, "<MIME type>\n<data>", for every score this worker's engine opens (the app's tabs); "" before any. */
 let clipboard = '';
+/** Item L9r4: the actions that paste MuseScore's clipboard (and the swap, which also puts the old selection on it) */
+const TAKES_CLIPBOARD = new Set([
+  'action://notation/paste',
+  'notation-paste-half',
+  'notation-paste-double',
+  'notation-paste-special',
+  'notation-swap',
+]);
 
 /** A page's draw commands: for the page's canvas (`canvas`, item L9b), as if nothing were selected (the selection is
  *  drawn over it), or else as the desktop exports it, with the selection there is. */
@@ -2393,8 +2401,11 @@ async function handle(data: EngineRequest): Promise<void> {
       case 'action': {
         if (!engine || !opened) throw new Error('no score is open');
         await loadPart('edit');
-        // Item L9g: a paste takes the clipboard, which the engine's copy and cut give
-        const args = data.code === 'action://notation/paste' ? clipboard : (data.args ?? '');
+        // Item L9g: a paste takes the clipboard, which the engine's copy and cut give. Item L9r4: also the pastes with a
+        // scale and the swap; the page gives the system's clipboard when it could read it (another window's copy), and
+        // then it is MuseScore's clipboard here too, as the desktop has only the system's
+        if (TAKES_CLIPBOARD.has(data.code) && data.clipboard !== undefined) clipboard = data.clipboard;
+        const args = TAKES_CLIPBOARD.has(data.code) ? clipboard : (data.args ?? '');
         const e = engine;
         const json = onHeap(e, args, (pointer) =>
           text(e.ccall('leve_action', 'number', ['string', 'number', 'string', 'string'], [data.code, pointer, data.view, data.errors])),
@@ -2439,6 +2450,7 @@ async function handle(data: EngineRequest): Promise<void> {
             error: parsed.error,
             dialog: parsed.dialog,
             warnings: parsed.warnings,
+            copied: parsed.clipboard,
           },
         });
         break;

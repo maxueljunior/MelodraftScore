@@ -123,6 +123,9 @@ function codeOf(key) {
     'ctrl+alt+0': 'voice-assignment-all-in-instrument', 'ctrl+alt+-': 'voice-assignment-all-in-staff',
   };
   if (TOOLS[key]) return TOOLS[key];
+  // Item L9r4: paste half and double duration, and swap with the clipboard (paste special by `do:`)
+  const PASTES_BY_KEY = { 'ctrl+shift+q': 'notation-paste-half', 'ctrl+shift+w': 'notation-paste-double', 'ctrl+shift+x': 'notation-swap' };
+  if (PASTES_BY_KEY[key]) return PASTES_BY_KEY[key];
   throw new Error(`no action for the key ${key}`);
 }
 
@@ -143,6 +146,8 @@ const text = (pointer) => {
 const json = (pointer) => JSON.parse(text(pointer) ?? 'null');
 const { window } = new JSDOM('');
 
+/** The actions that take the clipboard (engine.worker.ts: TAKES_CLIPBOARD) */
+const PASTES = new Set(['action://notation/paste', 'notation-paste-half', 'notation-paste-double', 'notation-paste-special', 'notation-swap']);
 /** MuseScore's clipboard, as the page's worker keeps it (item L9g): the last copy or cut, for every score opened */
 let clipboard = '';
 /** The page's side of an action: leve_action, and the change kept to be done again when it edited */
@@ -154,8 +159,9 @@ function makeSession() {
     times,
     action(code, view = '', custom = '') {
       const start = performance.now();
-      // Item L9g: a paste takes the clipboard, and its change is kept with it
-      const args = code === 'action://notation/paste' ? clipboard : custom;
+      // Item L9g: a paste takes the clipboard, and its change is kept with it (item L9r4: also the pastes with a scale
+      // and the swap, as the worker gives them)
+      const args = PASTES.has(code) ? clipboard : custom;
       const reply = json(call('leve_action', 'number', ['string', 'string', 'string', 'string'], [code, args, view, '-']));
       times.push([code, performance.now() - start]);
       if (!reply) throw new Error(`leve_action does not know ${code}`);
@@ -852,6 +858,8 @@ for (const [stepsFile, baseFile, wantTitles] of [
   ['notes-more', base, ['Add tie', 'Toggle laissez vibrer', 'Pad note', 'Toggle augmentation dots', 'Increase duration', 'Decrease duration',
     'Extend to next note', 'Mirror notehead', 'Enter full-measure rest', 'Change pitch', 'Transpose diatonically', 'Transpose semitone']],
   ['piano-tools', join(fixtures, 'piano-base.mscz'), ['Move chord/rest to staff', 'Change voice assignment', 'Flip horizontally']],
+  // Item L9r4: paste half, double and special, and swap with the clipboard (paste-more.json; all are "Paste")
+  ['paste-more', base, ['Paste']],
 ]) {
   if (wanted.length) break;
   console.log(`the other actions on notes, ${stepsFile}.json (item L9r3)`);
@@ -897,6 +905,49 @@ if (!wanted.length) {
   if (off['flip-horizontally'] || off['move-up'] || off['move-down'] || !off.lv || !off['chord-tie'] || !off['transpose-up'] || !off['mirror-note']) {
     fail(`item L9r3 with nothing selected: ${JSON.stringify(off)}`);
   } else console.log('  with nothing selected: flip horizontally and the staff above and below off, the others on');
+  // Item L9r4: and swap off (hasSelection), the pastes on (isNotationPage); with nothing selected a paste does nothing and
+  // says "No destination to paste" (Score::cmdPaste: MsError::NO_DEST)
+  const swap = json(call('leve_actions_enabled', 'number', ['string'], ['notation-swap notation-paste-half notation-paste-double notation-paste-special']));
+  if (swap['notation-swap'] || !swap['notation-paste-half'] || !swap['notation-paste-double'] || !swap['notation-paste-special']) {
+    fail(`item L9r4 with nothing selected: ${JSON.stringify(swap)}`);
+  } else console.log('  with nothing selected: swap off, the pastes on');
+  const session = makeSession();
+  const before = saved();
+  const reply = session.action('notation-paste-half');
+  if (reply.edited || differing(before, saved()).length) fail('item L9r4: a paste with nothing selected changed the score');
+  else console.log(`  a paste with nothing selected changes nothing (errors: ${reply.errors.join(', ') || 'none'})`);
+  // Item L9r4: after a swap the clipboard has the old selection (swapSelection: its MIME data, with the type of the
+  // selection then), the same as a copy of it just before; and a paste of it puts the old notes back. (The prototype
+  // can't show this: Qt for WebAssembly puts on the browser's clipboard only what a copy key gives, so its Ctrl+V after
+  // a swap pastes the copy from before; paste-more.json does no paste after a swap.)
+  const bar = (n) => {
+    session.action('action://notation/cancel');
+    session.action('action://notation/cancel');
+    session.select('first-element');
+    for (let k = 1; k < n; k += 1) session.select('notation-move-right-quickly');
+  };
+  const enter = (n, letters) => {
+    bar(n);
+    for (const code of ['note-input', 'pad-note-4', ...letters.map((l) => `note-${l}`), 'action://notation/cancel']) session.action(code);
+    for (let k = 1; k < letters.length; k += 1) session.select('select-prev-chord');
+  };
+  const musicXmlNotes = (n) => JSON.stringify(bars(n, 1));
+  enter(1, ['c', 'd', 'e', 'f']);
+  const first = musicXmlNotes(1);
+  session.action('action://notation/copy');
+  const copied = clipboard;
+  enter(3, ['g', 'a', 'b', 'c']);
+  const third = musicXmlNotes(3);
+  session.action('action://notation/copy');
+  const old = clipboard;
+  clipboard = copied;
+  const swapped = session.action('notation-swap');
+  const afterSwap = clipboard;
+  bar(5);
+  session.action('action://notation/paste');
+  if (afterSwap !== old || !swapped.edited) fail('item L9r4: after a swap the clipboard is not the old selection');
+  else if (musicXmlNotes(3) !== first || musicXmlNotes(5) !== third) fail(`item L9r4: swap and paste: ${musicXmlNotes(3)} / ${musicXmlNotes(5)}`);
+  else console.log(`  after a swap the clipboard has the old selection (${old.slice(0, old.indexOf('\n'))}), and Ctrl+V pastes it`);
 }
 
 // Item L9g: the 14 scenarios of tools/engine-probe/keys/scenarios.json (saving, Undo and Redo, Esc, Delete, copy, cut

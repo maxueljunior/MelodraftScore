@@ -1446,7 +1446,9 @@ test.describe('light version', () => {
     await expect(undo).toHaveAttribute('aria-disabled', 'true');
     await expect(undo).toHaveAttribute('aria-description', 'Abra uma partitura primeiro.');
     await expect(menu.getByRole('menuitem', { name: 'Recortar' })).toHaveAttribute('aria-description', 'Abra uma partitura primeiro.');
-    await expect(menu.getByRole('menuitem', { name: /^Colar metade/ })).toHaveAttribute('aria-description', 'Ainda não disponível');
+    // (item L9r4: Paste half duration is there now; the History panel not yet, item L10i)
+    await expect(menu.getByRole('menuitem', { name: /^Colar metade/ })).toHaveAttribute('aria-description', 'Abra uma partitura primeiro.');
+    await expect(menu.getByRole('menuitemcheckbox', { name: /^Histórico/ })).toHaveAttribute('aria-description', 'Ainda não disponível');
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await expect(page.getByRole('menuitem', { name: 'Editar' })).toBeFocused();
@@ -7377,6 +7379,54 @@ test.describe('light version', () => {
     await expect(page.getByRole('menuitem', { name: 'Recortar', exact: true })).toHaveAttribute('aria-disabled', 'true');
     await expect(page.getByRole('menuitem', { name: 'Colar', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
     await page.keyboard.press('Escape');
+  });
+
+  // Item L9r4: a note copied in one window of the app and pasted in another through the system's clipboard, with half
+  // (Ctrl+Shift+Q) and double (Ctrl+Shift+W) duration, swapped (Ctrl+Shift+X) and the old one pasted in the first window;
+  // the Edit menu's items (that the .mscx of 7 scenarios is the prototype's, tools/leve/check-note-input*.mjs check)
+  test('paste half and double duration and swap, from one window of the app to another by the system clipboard', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', permissions: ['clipboard-read', 'clipboard-write'] });
+    const [first, second] = [await context.newPage(), await context.newPage()];
+    const idle = (page: Page) => page.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
+    const press = async (page: Page, ...keys: string[]) => {
+      await page.bringToFront();
+      for (const key of keys) {
+        await page.keyboard.press(key);
+        await idle(page);
+      }
+    };
+    for (const page of [first, second]) {
+      await start(page);
+      await openShort(page, 'tests/fixtures/note-input/base.mscz');
+      await page.locator('#score').focus();
+    }
+    // The first window: a quarter C copied
+    await press(first, 'Control+Home', 'ArrowRight', 'n', '5', 'c', 'Escape');
+    await expect(first.locator('#status')).toContainText('Altura: C5; Duração: Semínima');
+    await press(first, 'Control+c');
+    // The second: half duration on its first rest, and double on the next
+    const status = second.locator('#status');
+    const undo = second.locator('.undo [data-a="action://notation/undo"]');
+    await press(second, 'Control+Home', 'ArrowRight', 'Control+Shift+Q');
+    await expect(undo).toHaveAttribute('title', /Colar/);
+    await expect(status).toContainText('Altura: C5; Duração: Colcheia');
+    await press(second, 'ArrowRight', 'Control+Shift+W');
+    await expect(status).toContainText('Altura: C5; Duração: Mínima');
+    // Swap: the eighth takes the quarter's place, and goes to the clipboard, which the first window pastes
+    await press(second, 'Control+Home', 'ArrowRight', 'Control+Shift+X');
+    await expect(status).toContainText('Altura: C5; Duração: Semínima');
+    await press(first, 'ArrowRight');
+    await expect(first.locator('#status')).toContainText('Pausa');
+    await press(first, 'Control+v');
+    await expect(first.locator('#status')).toContainText('Altura: C5; Duração: Colcheia');
+    // Edit: the pastes on, Swap off with nothing selected
+    await press(second, 'Escape', 'Escape');
+    await second.getByRole('menuitem', { name: 'Editar' }).click();
+    await expect(second.getByRole('menuitem', { name: /^Colar metade da duração/ })).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(second.getByRole('menuitem', { name: /^Colar dobro da duração/ })).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(second.getByRole('menuitem', { name: /^Trocar com a área de transferência/ })).toHaveAttribute('aria-disabled', 'true');
+    await second.keyboard.press('Escape');
+    await context.close();
   });
 
   // Item L9h: in note input the shadow note follows the mouse, a click puts a note on the line clicked ("put-note"), the

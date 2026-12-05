@@ -10,6 +10,7 @@ import { addFont } from './fonts';
 import { ACTIONS, NOTE_INPUT_BAR, UNDO_TITLES } from './actionData';
 import { errorsState, showActionError, showErrors } from './editErrors';
 import { openTupletDialog, parseTupletDialog } from './tupletDialog';
+import { putOnSystemClipboard, readSystemClipboard } from './clipboard';
 import { loadStatusTexts } from './statusTexts';
 import { action, actionTitle, cannotReadText, criticallyCorrupted, engineText, lang, langTag, localizeMenus, menuTitle, pick, plain, supportForumUrl, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
@@ -3266,6 +3267,8 @@ const NOTE_COMMANDS = new Set([
   // (Ctrl+Alt+0 and Ctrl+Alt+-); the ones without a key are run by their code (window.leveCommand)
   ...NOTE_TOOLS,
 ]);
+/** The actions that paste MuseScore's clipboard (item L9g; item L9r4: with a scale, and the swap). */
+const PASTES = ['action://notation/paste', 'notation-paste-half', 'notation-paste-double', 'notation-paste-special', 'notation-swap'];
 /** Whether an action made the engine download its part "edit" (then Escape is its action too). */
 let actionsUsed = false;
 
@@ -3279,7 +3282,11 @@ function noteAction(code: string, args?: string): Promise<void> {
     await giveStatusTexts();
     await currentInEngine();
     if (score !== current) return;
-    const result = await engine.request('action', { code, args, view: view.noteInputView(), errors: errorsState() });
+    // Item L9r4: a paste takes the system's clipboard where it can be read (a copy in another window), and a copy, a cut
+    // and a swap put theirs on it (clipboard.ts)
+    const clipboard = PASTES.includes(code) ? await readSystemClipboard() : undefined;
+    const result = await engine.request('action', { code, args, view: view.noteInputView(), errors: errorsState(), clipboard });
+    if (result.copied !== undefined) void putOnSystemClipboard(result.copied);
     if (score !== current) return;
     if (result.edit) notationEdited(score, result.edit.op, result.edit.shown);
     // Item L9h: a duration chosen and a note added by its name hide the shadow note until the mouse moves again
@@ -3558,6 +3565,11 @@ const COMMANDS: Record<string, Command> = {
     ]),
   ),
   'action://notation/paste': noteCommand('action://notation/paste'),
+  // Item L9r4: Edit > Paste half duration (Ctrl+Shift+Q) and Paste double duration (Ctrl+Shift+W), and paste special (in
+  // no menu and without a key: by its code), on the score's page as Paste (isNotationPage); Edit > Swap with clipboard
+  // (Ctrl+Shift+X), on with a selection (hasSelection)
+  ...Object.fromEntries(['notation-paste-half', 'notation-paste-double', 'notation-paste-special'].map((code) => [code, noteCommand(code)])),
+  'notation-swap': { ...noteCommand('notation-swap'), enabled: () => needsScore.enabled() && !!selectionShown && !selectionShown.none },
 };
 
 /** The note on a shortcut the browser keeps for itself in this window, or undefined (item L3e). */
