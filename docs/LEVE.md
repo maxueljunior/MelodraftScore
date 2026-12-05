@@ -64,7 +64,7 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 *Ordem (revista em 2026-12-04): a entrada de notas inteira (L9r7 a L9r12, L5r2, L9k), a partitura nova e os compassos (L10a, L10b; o desenho de base e as provas estão nas seções L9 e L9a do registro), o celular (L7h, L5u) e o L8, que fecha o lançamento com o usuário.*
 
 *O resto da entrada de notas (o que já foi feito e o detalhe de cada item: registro, L9r a L9r6):*
-- [ ] **L9r7. "Personalizar barra" e Preferências > Inserção de notas [Sonnet]**: com os ícones dos botões escondidos dos métodos (ritmo, re-altura, tempo real e inserir; L9r2).
+- [ ] **L9r13. Preferências da entrada de notas no motor [Opus]**: ligar o que Preferências > Inserção de notas mostra desligado: acidentes e pontos na nota anterior, cursor sobre a pauta, dinâmicas em todas as vozes, cifras de braço automáticas, cores das notas fora da faixa e dobras de guitarra (`NotationConfiguration`, `EngravingConfiguration`).
 - [ ] **L9r8. A prévia e o som da entrada por duração [Opus]**: a nota-sombra da altura escolhida no cursor (`drawInputPreview`) e a nota ouvida ao escolher a letra e as setas (`isPlayPreviewNotesInInputByDuration`); o clique do metrônomo do avanço em tempo real (detalhe: registro, L9r2).
 - [ ] **L9r9. Colar imagem e texto de outro programa [Opus]**: `Score::cmdPaste` com `hasImage` (a imagem solta sobre cada elemento; o `saveAsPng` do motor leve não faz nada) e o texto na edição de texto (`pasteIntoTextEdit`, com o L10c); pelo evento `paste` do navegador (detalhe: registro, L9r4).
 - [ ] **L9r10. O painel Percussão [Opus]**: Visualizar > Percussão (O), os blocos, Personalizar kit, a nota-sombra e o menu dela, Preferências > Percussão (L9r5).

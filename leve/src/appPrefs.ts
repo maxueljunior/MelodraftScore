@@ -1,4 +1,4 @@
-// Edit > Preferences > General, Canvas, Score, Audio & MIDI and Braille (items L3g, L3h, L3j, L3i, L5l, L5r and L3f3 of
+// Edit > Preferences > General, Canvas, Score, Audio & MIDI, Braille and Note input (items L3g, L3h, L3j, L3i, L5l, L5r, L3f3 and L9r7 of
 // docs/LEVE.md): the settings of those pages that the app uses, kept in this browser with the desktop's defaults
 // (languagesconfiguration.cpp, notationconfiguration.cpp, engravingconfiguration.cpp, audioconfiguration.cpp,
 // brailleconfiguration.cpp). The page reads them when they are
@@ -46,7 +46,13 @@ export interface AppPrefs {
   /** score/braille/intervalDirection, Braille > "Interval direction" (BrailleIntervalDirection): 0 Auto (by the clef),
    *  1 Up, 2 Down, how the six-key input reads the intervals it enters. */
   brailleIntervalDirection: 0 | 1 | 2;
+  /** score/defaultNoteInputMethod, Note input > "Default input mode" (notationconfiguration.cpp, by note name by
+   *  default): the method N and the toolbar's pencil start (item L9r7). */
+  defaultNoteInputMethod: NoteInputMethod;
 }
+
+/** The two methods the page offers (NoteInputPreferencesModel::noteInputMethods). */
+export type NoteInputMethod = 'by-note-name' | 'by-duration';
 
 export const APP_DEFAULTS: Readonly<AppPrefs> = {
   language: 'system',
@@ -62,6 +68,7 @@ export const APP_DEFAULTS: Readonly<AppPrefs> = {
   midiOutputDevice: '-1',
   brailleTable: 'Unified English uncontracted braille [en-ueb-g1.ctb]',
   brailleIntervalDirection: 0,
+  defaultNoteInputMethod: 'by-note-name',
 };
 
 const STORE = 'leve.prefs.app';
@@ -81,6 +88,8 @@ export const SETTINGS_STORES = [
   'notavia-mixer',
   'notavia-sound-flags-warning',
   'leve.prefs.mscoreErrors',
+  // the note input toolbar's buttons (toolbarConfig.ts's TOOLBAR_STORE, item L9r7)
+  'leve.toolbar.noteInput',
 ];
 
 /** The settings as kept, or the defaults (also when the browser keeps nothing for this site). */
@@ -107,6 +116,7 @@ export function loadAppPrefs(): AppPrefs {
     if (typeof kept.midiOutputDevice === 'string') prefs.midiOutputDevice = kept.midiOutputDevice;
     if (typeof kept.brailleTable === 'string' && /\[[^\]]+\]/.test(kept.brailleTable)) prefs.brailleTable = kept.brailleTable;
     if ([0, 1, 2].includes(kept.brailleIntervalDirection as number)) prefs.brailleIntervalDirection = kept.brailleIntervalDirection!;
+    if (kept.defaultNoteInputMethod === 'by-note-name' || kept.defaultNoteInputMethod === 'by-duration') prefs.defaultNoteInputMethod = kept.defaultNoteInputMethod;
   } catch {
     // no storage here: the defaults
   }

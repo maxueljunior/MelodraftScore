@@ -261,12 +261,14 @@ const playbackSettings = [
 const uiActionsSource = readFileSync(join(ms, 'src/notationscene/internal/notationuiactions.cpp'), 'utf8');
 const barStart = uiActionsSource.indexOf('NotationUiActions::defaultNoteInputBarConfig()');
 const barConfig = uiActionsSource.slice(barStart, uiActionsSource.indexOf('};', barStart));
-const noteInputBar = [...barConfig.matchAll(/\{\s*"([^"]*)"\s*,\s*(true|false)\s*\}/g)]
-  .filter((m) => m[2] === 'true')
-  .map((m) => (m[1] ? m[1] : 0));
+// Item L9r7: all of them, the hidden ones too, which "Customize toolbar" shows (NoteInputBarCustomiseModel)
+const noteInputBarConfig = [...barConfig.matchAll(/\{\s*"([^"]*)"\s*,\s*(true|false)\s*\}/g)].map((m) => [m[1], m[2] === 'true']);
+const noteInputBar = noteInputBarConfig.filter(([, show]) => show).map(([code]) => (code ? code : 0));
 if (noteInputBar.length < 30 || !noteInputBar.includes('pad-note-4')) throw new Error('defaultNoteInputBarConfig was not found');
 const barModel = readFileSync(join(ms, 'src/notationscene/qml/MuseScore/NotationScene/noteinputbarmodel.cpp'), 'utf8');
 const NOTE_INPUT_MENUS = [
+  // (item L9r7: the hidden cross-staff beaming button, with makeCrossStaffBeamingItems' menu)
+  sub('cross-staff-beaming', 'action', 'Cross-staff beaming', ['move-up', 'move-down']),
   sub('tuplet', 'action', 'Tuplet', ['duplet', 'triplet', 'quadruplet', 'quintuplet', 'sextuplet', 'septuplet', 'octuplet', 'nonuplet', 'tuplet-dialog']),
   sub('add', 'global', 'Add', [
     sub('add-notes', 'notation', 'Notes', ['note-c', 'note-d', 'note-e', 'note-f', 'note-g', 'note-a', 'note-b', '-', 'chord-c', 'chord-d', 'chord-e', 'chord-f', 'chord-g', 'chord-a', 'chord-b']),
@@ -292,7 +294,7 @@ const NOTE_INPUT_MENUS = [
     ]),
   ]),
 ];
-for (const text of ['makeMenuItem("tuplet-dialog")', 'TranslatableString("global", "Add")', 'TranslatableString("notation", "Chords and fretboard diagrams")',
+for (const text of ['makeMenuItem("tuplet-dialog")', 'makeMenuItem("move-down")', 'TranslatableString("global", "Add")', 'TranslatableString("notation", "Chords and fretboard diagrams")',
   'makeMenuItem("add-noteline")', 'makeMenuItem("insert-fretframe", TranslatableString("notation", "Fretboard diagram legend"))']) {
   if (!barModel.includes(text)) throw new Error(`${text} is not in noteinputbarmodel.cpp`);
 }
@@ -315,7 +317,7 @@ const TOOLBAR = [
   'select-begin-score', 'select-end-score', 'notation-select-all',
   // The note input toolbar's buttons (item L9c), and the keys of note input: the letters (Add > Notes), the durations
   // the toolbar does not show, and Delete
-  ...noteInputBar.filter((code) => code),
+  ...noteInputBarConfig.map(([code]) => code).filter((code) => code),
   'note-c', 'note-d', 'note-e', 'note-f', 'note-g', 'note-a', 'note-b', 'note-breve', 'note-longa', 'action://notation/delete',
   // Item L9d: the rest (0), the pitch (the arrows up and down, and with Ctrl an octave) and the notes added to the chord
   // (Shift and the letter, Add > Notes)
@@ -443,9 +445,9 @@ const actionsText = `// Written by tools/leve/menus.mjs from the MuseScore Studi
 // on the toolbars, the panels' rail and the status bar, and of the commands run by their shortcut.
 export const ACTIONS: Record<string, { en: string; pt: string; k?: string }> = ${JSON.stringify(actions)};
 
-/** The note input toolbar's buttons in order, 0 a separator (NotationUiActions::defaultNoteInputBarConfig, the ones it
- *  shows); the "Add" button comes after them. */
-export const NOTE_INPUT_BAR: (string | 0)[] = ${JSON.stringify(noteInputBar)};
+/** The note input toolbar's buttons in order, each with whether it is shown, "" a separator
+ *  (NotationUiActions::defaultNoteInputBarConfig, which "Customize toolbar" changes); "Add" comes after those shown. */
+export const NOTE_INPUT_BAR: [string, boolean][] = ${JSON.stringify(noteInputBarConfig)};
 
 /** Undo and Redo with the name of the change (%1), and the names of the changes the engine undoes (by their English
  *  name, as the engine gives them). */
@@ -480,7 +482,10 @@ const prefsSources = ['PreferencesDialog.qml', 'importpreferencesmodel.cpp', 'in
   // the Audio device's error (item L3k)
   'commonaudioapiconfigurationmodel.cpp',
   // Braille (item L3f3)
-  'internal/BrailleSection.qml', 'internal/BrailleAdvancedSection.qml', 'braillepreferencesmodel.cpp']
+  'internal/BrailleSection.qml', 'internal/BrailleAdvancedSection.qml', 'braillepreferencesmodel.cpp',
+  // Note input (item L9r7)
+  'internal/NoteInput/NoteInputSection.qml', 'internal/NoteInput/MidiInputSection.qml', 'internal/NoteInput/NotePreviewSection.qml',
+  'internal/NoteInput/VoiceAssignmentSection.qml', 'internal/NoteInput/FretboardDiagramsSection.qml', 'internal/NoteInput/NoteColorsSection.qml']
   .map((file) => readFileSync(join(prefsDir, file), 'utf8'))
   .join('\n')
   .concat(prefsModel, readFileSync(join(ms, 'src/framework/global/internal/interactive.cpp'), 'utf8'), readFileSync(join(ms, 'src/notation/notationtypes.h'), 'utf8'),
@@ -574,6 +579,40 @@ const PREFS_TEXTS = {
   brailleAuto: ['preferences', 'Auto'],
   brailleUp: ['preferences', 'Up'],
   brailleDown: ['preferences', 'Down'],
+  // Note input (NoteInputPreferencesPage.qml and its sections, item L9r7)
+  noteInputSection: ['preferences', 'Note input'],
+  defaultInputMode: ['preferences', 'Default input mode'],
+  applyAccidentals: ['preferences', 'Apply accidentals, augmentation dots, and articulations'],
+  toNextNote: ['preferences', 'To next note entered'],
+  toPreviousNote: ['preferences', 'To previous note entered'],
+  durationCursor: ['preferences', 'Input by duration mode cursor'],
+  aboveStaff: ['preferences', 'Above staff'],
+  onStaff: ['preferences', 'On staff'],
+  midiDevices: ['preferences', 'MIDI devices'],
+  enableMidiInput: ['preferences', 'Enable MIDI input'],
+  startOnKey: ['preferences', 'When pressing a key, begin note input at the selected measure, note, or rest'],
+  realtimeModes: ['preferences', 'Real-time input modes'],
+  advanceOnRelease: ['preferences', 'Advance to next note on key release'],
+  delayBetweenNotes: ['preferences', 'Delay between notes'],
+  ms: ['global', 'ms'],
+  notePreview: ['preferences', 'Note preview'],
+  hearPlayback: ['preferences', 'Hear playback when adding, editing, and selecting notes'],
+  playbackDuration: ['preferences', 'Playback duration'],
+  playChordEditing: ['preferences', 'Play chord when editing'],
+  playChordSymbols: ['preferences', 'Play chord symbols and Nashville numbers'],
+  playWhenPitch: ['preferences', 'Play when setting pitch (input by duration mode only)'],
+  playWithDynamics: ['preferences', 'Play preview notes with score dynamics'],
+  playMidiInput: ['preferences', 'Play MIDI input'],
+  playMidiVelocity: ['preferences', 'Play MIDI notes with velocity and duration during note input'],
+  voiceAssignment: ['preferences', 'Voice assignment'],
+  dynamicsAffect: ['preferences', 'When entered, dynamics and hairpins should affect'],
+  allVoices: ['preferences', 'All voices on the instrument'],
+  onlyVoice: ['preferences', 'Only the voice they are applied to'],
+  fretboardDiagrams: ['preferences', 'Fretboard diagrams'],
+  neverAutofill: ['preferences', 'Never autofill fretboard diagrams when changing chord symbols'],
+  noteColors: ['preferences', 'Note colors'],
+  colorOutside: ['preferences', 'Color notes outside of usable pitch range'],
+  colorBends: ['preferences', 'Color guitar bends and hammer-ons/pull-offs outside of playable range'],
 };
 /** The app in English (US) shows MuseScore's en_US translation, which renames a few of the source's texts (the
  *  Audio & MIDI page's "Playback quality" is "Sound equalizer" there; the other pages' texts are the same in both).
@@ -673,6 +712,12 @@ const MS_MESSAGES = {
   realtimeAutoMode: ['noteInputMethod', 'Metronome real-time input mode'],
   realtimeManualMode: ['noteInputMethod', 'Pedal real-time input mode'],
   timewiseMode: ['noteInputMethod', 'Insert mode (grow measures)'],
+  // Item L9r7: the "Customize toolbar" popup (NoteInputBarCustomisePopup.qml, CustomiseControlPanel.qml, noteinputbarcustomisemodel.cpp)
+  customizeActions: ['notation', 'Customization actions'],
+  addSeparatorLine: ['notation', 'Add separator line'],
+  separatorLine: ['notation', 'Separator line'],
+  moveUp: ['notation', 'Move up'],
+  moveDown: ['notation', 'Move down'],
   tempo: ['engraving', 'Tempo'],
   pause: ['action', 'Pause'],
   speed: ['playback', 'Speed'],

@@ -147,6 +147,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   noteInputTipTouch: 'Choisissez une durée dans la barre, puis touchez la lettre de la note, de C à B, ou touchez la portée à l’endroit voulu ; maintenez le doigt sur une note pour la supprimer. Le crayon termine la saisie des notes.',
   noteInputNoParts: 'La partition n’a aucun instrument sur lequel écrire.',
   tupletNeedsNoteRest: 'Sélectionnez d’abord une note ou un silence, ou commencez la saisie de notes.',
+  customizeLead: 'Cochez les boutons à afficher dans la barre de saisie des notes et déplacez-les avec les flèches. Les changements s’appliquent aussitôt.',
 };
 
 const notes: Record<NoteKey, string> = {
@@ -179,6 +180,7 @@ const notes: Record<NoteKey, string> = {
   prefsMuteHidden: 'S’applique quand vous masquez ou affichez un instrument dans le panneau Disposition ; une partition s’ouvre avec son mélangeur tel qu’il a été enregistré.',
   prefsBrailleLead: 'La table traduit les paroles et les textes que montre le panneau Braille, à partir de la prochaine mesure qu’il montre. La direction des intervalles est la façon dont la saisie à six touches lit les intervalles d’un accord : « Automatique » suit la clé (vers le bas dans les clés de sol et les clés d’ut jusqu’à la clé d’ut troisième ; vers le haut dans les autres, comme les clés de fa et d’ut quatrième).',
   prefsBrailleOff: 'Ces options sont celles du panneau Braille : affichez-le pour les modifier.',
+  prefsNoteInputLead: 'Le mode de saisie par défaut vaut pour « Saisie des notes » (dans le menu Ajouter > Notes, et le crayon sur téléphone) ; N lance toujours la saisie par nom de note. « %1 » agit aussitôt. Les autres réglages de cette page ne sont pas encore disponibles.',
 };
 
 /** French typography (DESIGN.md): a no-break space before : ; ? ! and », and after «, so the mark never starts a line. */

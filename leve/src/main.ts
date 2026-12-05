@@ -7,7 +7,8 @@
 import { loadImages, qimageDpi, type DrawPage } from './draw';
 import { EngineClient, engineCancelled, engineDownloadFailed, engineReadError, engineRestarted } from './engineClient';
 import { addFont } from './fonts';
-import { ACTIONS, NOTE_INPUT_BAR, UNDO_TITLES } from './actionData';
+import { ACTIONS, UNDO_TITLES } from './actionData';
+import { loadBar, saveBar, shownButtons, type BarItem } from './toolbarConfig';
 import { errorsState, showActionError, showErrors } from './editErrors';
 import { openTupletDialog, parseTupletDialog } from './tupletDialog';
 import { putOnSystemClipboard, readSystemClipboard } from './clipboard';
@@ -1424,7 +1425,12 @@ const preferencesHost: PreferencesHost = {
   },
   // Braille > "Show braille panel" (item L3f3): the desktop's setting that View > Braille also turns on and off
   braillePanel: () => panel === 'braille',
-  applied(prefs, braillePanel) {
+  hearWhenEditing: () => playSettings.hearWhenEditing,
+  applied(prefs, braillePanel, hear) {
+    if (hear !== playSettings.hearWhenEditing) {
+      playSettings.hearWhenEditing = hear;
+      savePlaySettings();
+    }
     const brailleChanged = prefs.brailleTable !== appPrefs.brailleTable || prefs.brailleIntervalDirection !== appPrefs.brailleIntervalDirection;
     appPrefs = prefs;
     midiChosen = {};
@@ -1445,6 +1451,11 @@ const preferencesHost: PreferencesHost = {
     sendLowPass();
     Object.assign(playSettings, PLAY_DEFAULTS);
     view.follow = playSettings.pan;
+    // The note input toolbar's buttons back to the default configuration (item L9r7)
+    barItems = loadBar();
+    buildNoteBar();
+    showNoteBar();
+    resetToolbars();
     void engine.request('playCommand', { command: 'settings', value: settingsFlags() }).then((state) => current && showPlay(state), () => {});
     mixer?.resetView();
     // score/braille/*: the table and the direction back to their defaults, and the panel, off by default, closed
@@ -3027,10 +3038,27 @@ const NOTE_ICONS: Record<string, string> = {
   tuplet: 'i-tuplet',
   flip: 'i-flip',
   add: 'i-plus',
+  // Item L9r7: the buttons the toolbar hides until "Customize toolbar" shows them
+  'note-input-rhythm': 'i-m-rhythm',
+  'note-input-repitch': 'i-m-repitch',
+  'note-input-realtime-auto': 'i-m-rt-auto',
+  'note-input-realtime-manual': 'i-m-rt-pedal',
+  'note-input-timewise': 'i-m-insert',
+  'pad-note-1024': 'i-n1024',
+  'pad-note-512': 'i-n512',
+  'pad-note-256': 'i-n256',
+  'pad-note-128': 'i-n128',
+  'note-breve': 'i-breve',
+  'note-longa': 'i-longa',
+  'pad-dot2': 'i-adot2',
+  'pad-dot3': 'i-adot3',
+  'pad-dot4': 'i-adot4',
+  lv: 'i-lv',
+  'cross-staff-beaming': 'i-cross',
   'customize-toolbar': 'i-cog',
 };
 /** The toolbar's buttons that open a menu (NoteInputBarModel: the tuplets and "Add"), and the one after it. */
-const NOTE_MENUS = new Set(['tuplet', 'add']);
+const NOTE_MENUS = new Set(['cross-staff-beaming', 'tuplet', 'add']);
 const noteBar = $('#notes');
 const noteTip = $('#note-tip');
 const noteButtons = new Map<string, HTMLButtonElement>();
@@ -3061,13 +3089,22 @@ let tipHidden = (() => {
   }
 })();
 
+/** The toolbar's configuration (item L9r7): Customize toolbar changes it, and it is kept. */
+let barItems: BarItem[] = loadBar();
+
+/** The buttons of the toolbar as the configuration has them (NoteInputBarModel::load): the ones shown, then "Add" and the
+ *  customize button. Drawn again when the configuration changes. */
 function buildNoteBar(): void {
+  noteBar.replaceChildren();
+  noteButtons.clear();
   const separator = () => noteBar.append(Object.assign(document.createElement('span'), { className: 'sep' }));
   const add = (code: string) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = /^voice-\d$/.test(code) ? 'b ic voice' : 'b ic';
     button.dataset.note = code;
+    // (one tab stop for the toolbar, set by resetToolbars)
+    button.tabIndex = -1;
     if (code === 'add') {
       const title = plain(t('menuAdd'));
       button.setAttribute('aria-label', title);
@@ -3090,7 +3127,7 @@ function buildNoteBar(): void {
     noteBar.append(button);
     noteButtons.set(code, button);
   };
-  for (const entry of NOTE_INPUT_BAR) {
+  for (const entry of shownButtons(barItems)) {
     if (entry === 0) separator();
     else add(entry);
   }
@@ -3101,6 +3138,11 @@ function buildNoteBar(): void {
   translate(noteBar);
   for (const [code, button] of noteButtons) {
     if (NOTE_MENUS.has(code)) continue;
+    if (code === 'customize-toolbar') {
+      button.setAttribute('aria-haspopup', 'dialog');
+      button.addEventListener('click', () => void openCustomize());
+      continue;
+    }
     button.addEventListener('click', () => {
       const command = COMMANDS[code];
       if (!command) tell(t('notYetOf', button.getAttribute('aria-label') ?? ''));
@@ -3108,7 +3150,7 @@ function buildNoteBar(): void {
       else command.run();
     });
     // What the app has not got yet says so, as the menus do
-    if (!NOTE_COMMANDS.has(code)) {
+    if (!NOTE_COMMANDS.has(code) && code !== 'customize-toolbar') {
       button.setAttribute('aria-disabled', 'true');
       button.setAttribute('aria-description', t('notYet'));
       button.title = `${button.title}: ${t('notYet')}`;
@@ -3119,9 +3161,33 @@ function buildNoteBar(): void {
     return entry && Array.isArray(entry.sub) ? toNodes(entry.sub) : [];
   };
   for (const code of NOTE_MENUS) {
-    const button = noteButtons.get(code)!;
+    // (the cross-staff beaming's button is hidden until Customize toolbar shows it)
+    const button = noteButtons.get(code);
+    if (!button) continue;
     menuButton(button, () => button.getAttribute('aria-label') ?? '', menuOf(code));
   }
+}
+
+/** What Customize toolbar opens (item L9r7), downloaded when first used. */
+async function openCustomize(): Promise<void> {
+  const { openCustomizeToolbar } = await import('./customizeToolbar');
+  openCustomizeToolbar({
+    // (the button is drawn again with the toolbar)
+    anchor: () => noteButtons.get('customize-toolbar')!,
+    items: barItems,
+    icon: (code) => (NOTE_ICONS[code] ? { symbol: NOTE_ICONS[code] } : { text: code.slice(-1) }),
+    changed(items) {
+      barItems = items;
+      saveBar(items);
+      buildNoteBar();
+      showNoteBar();
+      resetToolbars();
+    },
+  });
+}
+
+/** The toolbar's other parts, set up once: the phone's pencil, the touch keys and the tip. */
+function setupNoteKeys(): void {
   // The phone's pencil in the playback toolbar: Note input (the toolbar shows at the bottom once there is a selection
   // or note input, item L9i)
   for (const pencil of $$('.tp [data-a="note-input"]')) {
@@ -3168,8 +3234,9 @@ function showNoteBar(): void {
   const bar = shown ? selectionShown?.bar : undefined;
   const allowed = shown && (bar?.allowed ?? true);
   for (const [code, button] of noteButtons) {
-    const has = NOTE_COMMANDS.has(code) || NOTE_MENUS.has(code);
-    button.setAttribute('aria-disabled', String(!allowed || !has));
+    // (the customize button is always on, as in MuseScore: it has no state)
+    const has = NOTE_COMMANDS.has(code) || NOTE_MENUS.has(code) || code === 'customize-toolbar';
+    button.setAttribute('aria-disabled', String(code === 'customize-toolbar' ? false : !allowed || !has));
     if (button.hasAttribute('aria-pressed')) button.setAttribute('aria-pressed', String(!!bar?.checked.includes(code)));
   }
   const inInput = shown && !!selectionShown?.input;
@@ -3332,6 +3399,7 @@ function noteAction(code: string, args?: string): Promise<void> {
   return run.catch((error: unknown) => console.error('action:', error));
 }
 buildNoteBar();
+setupNoteKeys();
 
 // --- Switched-off controls: they show where each thing goes, and say it is not there yet
 
@@ -3382,13 +3450,14 @@ function showUndo(): void {
 // width and the area, so the tab stop is set again then.
 const toolbarResets: (() => void)[] = [];
 function setupToolbar(bar: HTMLElement): void {
-  const all = [...bar.querySelectorAll<HTMLButtonElement>('button')];
-  const visible = () => all.filter((b) => b.offsetParent !== null);
-  for (const b of all) b.tabIndex = -1;
+  // (the buttons of a toolbar can change: the note input toolbar's, item L9r7)
+  const buttons = () => [...bar.querySelectorAll<HTMLButtonElement>('button')];
+  const visible = () => buttons().filter((b) => b.offsetParent !== null);
+  for (const b of buttons()) b.tabIndex = -1;
   toolbarResets.push(() => {
     const shown = visible();
     if (shown.some((b) => b.tabIndex === 0)) return;
-    for (const b of all) b.tabIndex = b === shown[0] ? 0 : -1;
+    for (const b of buttons()) b.tabIndex = b === shown[0] ? 0 : -1;
   });
   bar.addEventListener('keydown', (event) => {
     const list = visible();
@@ -3400,7 +3469,7 @@ function setupToolbar(bar: HTMLElement): void {
     else if (event.key === 'End') j = list.length - 1;
     else return;
     event.preventDefault();
-    for (const b of all) b.tabIndex = -1;
+    for (const b of buttons()) b.tabIndex = -1;
     list[j].tabIndex = 0;
     list[j].focus();
   });
@@ -3554,7 +3623,12 @@ const COMMANDS: Record<string, Command> = {
   zoom100: { ...needsScore, run: () => setZoom(100) },
   // The note input (item L9c): the toolbar's, Add > Notes and their keys; Note input is checked while on
   ...Object.fromEntries([...NOTE_COMMANDS].map((code) => [code, noteCommand(code)])),
-  'note-input': { ...noteCommand('note-input'), checked: () => !!selectionShown?.input },
+  // Preferences > Note input > "Default input mode" (item L9r7): the method that N and the pencil start
+  'note-input': {
+    ...noteCommand('note-input'),
+    run: () => void noteAction(!inNoteInput() && appPrefs.defaultNoteInputMethod === 'by-duration' ? 'note-input-by-duration' : 'note-input'),
+    checked: () => !!selectionShown?.input,
+  },
   // Item L9f: the tuplets, on in note input or with a note or rest selected (NotationActionController::noteOrRestSelected)
   ...Object.fromEntries(
     TUPLET_COMMANDS.map((code) => {

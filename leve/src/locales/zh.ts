@@ -146,6 +146,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   noteInputTipTouch: '在工具栏上选择时值，然后点按音符的字母 (C 到 B)，或点按五线谱上要放音符的位置；按住一个音符可将其删除。点按铅笔结束音符输入。',
   noteInputNoParts: '此乐谱没有可以书写的乐器。',
   tupletNeedsNoteRest: '请先选择一个音符或休止符，或开始音符输入。',
+  customizeLead: '勾选要显示在音符输入工具栏上的按钮，并用箭头调整顺序。更改会立即生效。',
 };
 
 const locale: Locale = {
@@ -181,6 +182,7 @@ const locale: Locale = {
     prefsMuteHidden: '在“版面”面板中隐藏或显示乐器时生效；乐谱打开时，混音器保持保存时的状态。',
     prefsBrailleLead: '点字表用于翻译盲文面板显示的歌词和文本，从它显示的下一个小节开始生效。音程方向决定六键输入如何读取和弦的音程：“自动”跟随谱号（高音谱号和直到中音谱号的C谱号向下；其他谱号向上，如低音谱号和次中音谱号）。',
     prefsBrailleOff: '这些选项属于盲文面板：显示该面板后即可更改。',
+    prefsNoteInputLead: '默认输入模式用于“音符输入”（“添加 > 音符”菜单，以及手机上的铅笔）；N 始终按音名开始输入。“%1”立即生效。本页的其他设置暂不可用。',
   },
 };
 export default locale;

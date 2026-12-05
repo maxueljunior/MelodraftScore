@@ -1,6 +1,6 @@
 // Edit > Preferences (items L4e, L3g, L3h, L3j and L3i of docs/LEVE.md): MuseScore Studio's PreferencesDialog
 // (PreferencesDialog.qml, PreferencesModel), in the app's dialog style. The pages are listed in MuseScore's order; each
-// page whose functions exist here is a function in PAGES below (General, Canvas, Score, Audio & MIDI, Video, Import, Braille), and the others
+// page whose functions exist here is a function in PAGES below (General, Canvas, Note input, Score, Audio & MIDI, Video, Import, Braille), and the others
 // stay in the list, switched off, saying so. Inside a page, a section whose function does not exist yet is drawn switched off, with the reason.
 // The settings change a copy, OK keeps it (PreferencesModel::apply) and Cancel, Esc or the cross drop it
 // (rollbackSettings); "Reset preferences" asks first and puts the defaults back at once, as resetFactorySettings does,
@@ -10,7 +10,7 @@ import { APP_DEFAULTS, SETTINGS_STORES, loadAppPrefs, saveAppPrefs, startLanguag
 import { DEFAULT_OUTPUT, canChooseOutput, type AudioOutputs, type OutputDevice } from './audioOutputs';
 import { NONE_DEVICE, type MidiDevices } from './midiDevices';
 import { ask, button, makeDialog } from './dialog';
-import { lang, locale, pick, t } from './i18n';
+import { action, lang, locale, pick, t } from './i18n';
 import { IMPORT_DEFAULTS, OVERTURE_CHARSETS, loadImportPrefs, saveImportPrefs, type ImportPrefs } from './importPrefs';
 import { BRAILLE_TABLES, LANGUAGES, PREFERENCE_PAGES, PREFERENCE_TEXTS, SHORTEST_NOTES } from './preferencesData';
 
@@ -49,6 +49,7 @@ const NOTES = {
     prefsMuteHidden: 'It acts when you hide or show an instrument in the Layout panel; a score opens with its mixer as it was saved.',
     prefsBrailleLead: 'The table translates the lyrics and texts the Braille panel shows, from the next measure it shows. The interval direction is how the six-key input reads the intervals of a chord: “Auto” follows the clef (down in the treble clefs and in the C clefs up to alto; up in the others, such as bass and tenor).',
     prefsBrailleOff: 'These options work with the Braille panel: show it to change them.',
+    prefsNoteInputLead: 'The default input mode is used by the Note input item (in the Add > Notes menu, and the pencil on a phone); N always starts input by note name. “%1” works at once. The other settings of this page are not available yet.',
   },
   pt: {
     prefsImportLead: 'Estas configurações valem quando você abre um arquivo de outro programa, como MusicXML, MIDI ou MEI. Uma partitura já aberta fica como foi aberta.',
@@ -80,6 +81,7 @@ const NOTES = {
     prefsMuteHidden: 'Vale quando você oculta ou exibe um instrumento no painel Layout; uma partitura abre com o mixer como foi salvo.',
     prefsBrailleLead: 'A tabela traduz a letra e os textos que o painel Braille mostra, a partir do próximo compasso que ele mostrar. A direção dos intervalos é como a entrada de seis teclas lê os intervalos de um acorde: “Automático” segue a clave (para baixo nas claves de sol e nas de dó até a de contralto; para cima nas outras, como as de fá e de tenor).',
     prefsBrailleOff: 'Estas opções são do painel Braille: mostre o painel para mudá-las.',
+    prefsNoteInputLead: 'O modo de inserção padrão vale para o item “Inserção de notas” (no menu Adicionar > Notas, e o lápis no celular); N sempre começa por nome da nota. “%1” vale na hora. As outras configurações desta página ainda não estão disponíveis.',
   },
 } as const;
 export type NoteKey = keyof (typeof NOTES)['en'];
@@ -95,6 +97,8 @@ interface Draft {
   app: AppPrefs;
   /** Braille > "Show braille panel" (score/braille/status): the panel shown, as View > Braille shows it. */
   braillePanel: boolean;
+  /** Note input > "Hear playback when adding, editing, and selecting notes" (the Playback settings' item too). */
+  hear: boolean;
 }
 
 /** What the app does when the settings change: OK kept them, or "Reset preferences" removed them all. */
@@ -114,8 +118,10 @@ export interface PreferencesHost {
   cancelled(): void;
   /** Whether the Braille panel is shown (Braille > "Show braille panel", item L3f3). */
   braillePanel(): boolean;
-  /** OK kept the settings; `braillePanel`, the Braille panel to show or not. */
-  applied(app: AppPrefs, braillePanel: boolean): void;
+  /** Whether a note is heard when it is added, edited or selected (item L5j2). */
+  hearWhenEditing(): boolean;
+  /** OK kept the settings; `braillePanel`, the Braille panel to show or not, and `hear` the note heard or not. */
+  applied(app: AppPrefs, braillePanel: boolean, hear: boolean): void;
   reset(): void;
 }
 
@@ -823,11 +829,85 @@ const braillePage: Page = {
   },
 };
 
+/** Preferences > Note input (NoteInputPreferencesPage.qml, item L9r7), its sections in MuseScore's order. The default input
+ *  mode (N and the toolbar's pencil start it) and "Hear playback when adding, editing, and selecting notes" work; the
+ *  rest is drawn with the desktop's defaults, switched off, until its function is here (the MIDI input, the preview's
+ *  other options, the accidentals' side, the cursor above or on the staff, the voices dynamics apply to, the fretboard
+ *  diagrams and the colors of notes out of range). */
+const noteInputPage: Page = {
+  build(panel, draft) {
+    lead(panel, n('prefsNoteInputLead', tr('hearPlayback')));
+    const off = (...controls: HTMLElement[]) => {
+      const box = document.createElement('div');
+      box.className = 'prefs-disabled';
+      box.append(...controls, offNote(t('notYet')));
+      return box;
+    };
+
+    const input = section(tr('noteInputSection'));
+    input.append(
+      combo(
+        tr('defaultInputMode'),
+        [
+          { value: 'by-note-name', text: action('note-input-by-note-name').title },
+          { value: 'by-duration', text: action('note-input-by-duration').title },
+        ],
+        draft.app.defaultNoteInputMethod,
+        (value) => (draft.app.defaultNoteInputMethod = value as AppPrefs['defaultNoteInputMethod']),
+      ),
+      off(
+        combo(tr('applyAccidentals'), [{ value: '0', text: tr('toNextNote') }, { value: '1', text: tr('toPreviousNote') }], '0'),
+        combo(tr('durationCursor'), [{ value: '0', text: tr('aboveStaff') }, { value: '1', text: tr('onStaff') }], '0'),
+      ),
+    );
+
+    // MidiInputSection (item L5r2): the MIDI keyboard's note input is not here yet
+    const midi = section(tr('midiDevices'));
+    midi.append(
+      off(
+        checkbox(tr('enableMidiInput'), true),
+        checkbox(tr('startOnKey'), true),
+        checkbox(tr('advanceOnRelease'), true),
+        numberField(tr('delayBetweenNotes'), 750, { min: 0, max: 10000, step: 50, unit: tr('ms') }).el,
+      ),
+    );
+
+    const preview = section(tr('notePreview'));
+    preview.append(
+      checkbox(tr('hearPlayback'), draft.hear, (on) => (draft.hear = on)),
+      off(
+        numberField(tr('playbackDuration'), 500, { min: 0, max: 10000, step: 50, unit: tr('ms') }).el,
+        checkbox(tr('playChordEditing'), true),
+        checkbox(tr('playChordSymbols'), true),
+        checkbox(tr('playWhenPitch'), true),
+        checkbox(tr('playWithDynamics'), true),
+        checkbox(tr('playMidiInput'), true),
+        checkbox(tr('playMidiVelocity'), true),
+      ),
+    );
+
+    const voices = section(tr('voiceAssignment'));
+    const dynamics = document.createElement('p');
+    dynamics.className = 'dlg-text';
+    dynamics.textContent = tr('dynamicsAffect');
+    voices.append(off(dynamics, radios([{ value: 1, text: tr('allVoices') }, { value: 0, text: tr('onlyVoice') }], 1)));
+
+    const fretboard = section(tr('fretboardDiagrams'));
+    fretboard.append(off(checkbox(tr('neverAutofill'), false)));
+
+    const colors = section(tr('noteColors'));
+    colors.append(off(checkbox(tr('colorOutside'), true), checkbox(tr('colorBends'), true)));
+
+    panel.append(input, midi, preview, voices, fretboard, colors);
+  },
+};
+
 /** The pages that exist here, by PreferencesModel's id. The others wait for their functions: docs/LEVE-REGISTRO.md,
  *  item L3g, says which. */
 const PAGES: Record<string, Page> = {
   general: generalPage,
   canvas: canvasPage,
+  'note-input': noteInputPage,
   score: scorePage,
   'audio-midi': audioMidiPage,
   video: videoPage,
@@ -839,7 +919,7 @@ const PAGES: Record<string, Page> = {
 export function showPreferences(opener: HTMLElement | null, host: PreferencesHost): void {
   if (document.getElementById('prefs-dlg')) return;
   const dialog = makeDialog('prefs-dlg', tr('title'));
-  let draft: Draft = { import: loadImportPrefs(), app: loadAppPrefs(), braillePanel: host.braillePanel() };
+  let draft: Draft = { import: loadImportPrefs(), app: loadAppPrefs(), braillePanel: host.braillePanel(), hear: host.hearWhenEditing() };
   if (!PAGES[lastPage]) lastPage = 'general';
 
   const layout = document.createElement('div');
@@ -927,7 +1007,7 @@ export function showPreferences(opener: HTMLElement | null, host: PreferencesHos
           // no storage here: nothing was kept
         }
       }
-      draft = { import: { ...IMPORT_DEFAULTS }, app: { ...APP_DEFAULTS }, braillePanel: false };
+      draft = { import: { ...IMPORT_DEFAULTS }, app: { ...APP_DEFAULTS }, braillePanel: false, hear: true };
       host.reset();
       show(lastPage);
     });
@@ -940,7 +1020,7 @@ export function showPreferences(opener: HTMLElement | null, host: PreferencesHos
       return;
     }
     kept = true;
-    host.applied(draft.app, draft.braillePanel);
+    host.applied(draft.app, draft.braillePanel, draft.hear);
     dialog.el.close();
   });
   dialog.foot.append(reset, dialog.cancel, ok);

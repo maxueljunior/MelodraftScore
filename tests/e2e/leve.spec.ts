@@ -6869,9 +6869,8 @@ test.describe('light version', () => {
     await page.keyboard.press('ArrowRight');
     await expect(status).toContainText('Nota; Altura: G5');
     await expect(button('note-input-by-note-name')).toHaveAttribute('aria-pressed', 'false');
-    // What the app has not got yet is off, and says so
-    await expect(button('customize-toolbar')).toHaveAttribute('aria-disabled', 'true');
-    await expect(button('customize-toolbar')).toHaveAttribute('aria-description', 'Ainda não disponível');
+    // Customize toolbar is always on (it has no state, item L9r7)
+    await expect(button('customize-toolbar')).toHaveAttribute('aria-disabled', 'false');
     await expect(cursor).toBeHidden();
     await expect(tip).toBeHidden();
 
@@ -8421,5 +8420,161 @@ test.describe('light version', () => {
     expect(await scrollLeft()).toBe(far);
     await (await setting(page, 'Panorâmica automática da partitura')).click();
     await expect.poll(scrollLeft, { timeout: 4000 }).toBeLessThan(far - 500);
+  });
+
+  // Item L9r7: "Customize toolbar" (NoteInputBarCustomiseModel): every button the toolbar can have, shown or hidden and in
+  // order, kept; the hidden ones (the methods, the long durations, the dots, laissez vibrer, the cross-staff beaming and the
+  // voices 3 and 4) with their icons; and the "Note input" page of Preferences, whose default input mode is what N starts.
+  test('Customize toolbar shows, hides and orders the toolbar\'s buttons, kept; Preferences > Note input sets the default mode', async ({ page }) => {
+    await start(page);
+    const status = page.locator('#status');
+    const bar = page.locator('#notes');
+    const button = (code: string) => bar.locator(`[data-note="${code}"]`);
+    const order = () => bar.locator('button').evaluateAll((list) => list.map((el) => (el as HTMLElement).dataset.note));
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Nota; Altura: G5');
+
+    // The default configuration: none of the hidden buttons
+    const hidden = ['note-input-rhythm', 'pad-note-1024', 'note-breve', 'pad-dot2', 'lv', 'cross-staff-beaming', 'voice-3'];
+    for (const code of hidden) await expect(button(code)).toHaveCount(0);
+    const before = await order();
+    expect(before.slice(0, 3)).toEqual(['note-input-by-note-name', 'note-input-by-duration', 'pad-note-64']);
+
+    const pop = page.locator('#cust-pop');
+    await button('customize-toolbar').click();
+    await expect(pop).toBeVisible();
+    await expect(pop.getByRole('heading', { name: 'Personalizar barra de ferramentas' })).toBeVisible();
+    const rows = pop.getByRole('option');
+    await expect(rows).toHaveCount(51);
+    await expect(pop.locator('li.cust-sep')).toHaveCount(7);
+    // (the first rows: the two methods shown, the five hidden ones)
+    await expect(rows.nth(2)).toHaveAttribute('aria-checked', 'false');
+    await expect(rows.nth(0)).toHaveAttribute('aria-checked', 'true');
+    const row = (code: string) => pop.locator(`li[data-code="${code}"]`);
+    // Only a separator line can be removed; "Add" and the moves need a selection
+    const tool = (name: string) => pop.getByRole('button', { name });
+    for (const name of ['Excluir', 'Mover para cima', 'Mover para baixo', 'Adicionar linha separadora']) await expect(tool(name)).toHaveAttribute('aria-disabled', 'true');
+
+    // The box shows a hidden button on the toolbar, with its icon; the keyboard does it too (arrows and Space)
+    for (const code of hidden) {
+      await row(code).locator('.cust-box').click();
+      await expect(row(code)).toHaveAttribute('aria-checked', 'true');
+      await expect(button(code)).toHaveCount(1);
+    }
+    const icons = await Promise.all(hidden.slice(0, 6).map((code) => button(code).locator('use').getAttribute('href')));
+    expect(icons).toEqual(['#i-m-rhythm', '#i-n1024', '#i-breve', '#i-adot2', '#i-lv', '#i-cross']);
+    await expect(button('voice-3')).toHaveText('3');
+    await row('pad-note-1024').click();
+    await page.keyboard.press('Space');
+    await expect(button('pad-note-1024')).toHaveCount(0);
+    await page.keyboard.press('Space');
+    await expect(button('pad-note-1024')).toHaveCount(1);
+
+    // Moves: the rhythm button, selected, goes up past the two methods; and a separator line is put before a button
+    await row('note-input-rhythm').click();
+    await expect(tool('Mover para cima')).not.toHaveAttribute('aria-disabled', 'true');
+    await tool('Mover para cima').click();
+    await tool('Mover para cima').click();
+    await expect.poll(async () => (await order()).slice(0, 3)).toEqual(['note-input-rhythm', 'note-input-by-note-name', 'note-input-by-duration']);
+    await tool('Mover para baixo').click();
+    await tool('Mover para baixo').click();
+    await expect.poll(async () => (await order()).slice(0, 3)).toEqual(['note-input-by-note-name', 'note-input-by-duration', 'note-input-rhythm']);
+    const separators = () => bar.locator('.sep').count();
+    const sepsBefore = await separators();
+    await row('pad-dot2').click();
+    await expect(tool('Adicionar linha separadora')).not.toHaveAttribute('aria-disabled', 'true');
+    await tool('Adicionar linha separadora').click();
+    await expect(pop.locator('li.cust-sep')).toHaveCount(8);
+    await expect.poll(separators).toBe(sepsBefore + 1);
+    // the new line, selected, can be removed; a button cannot
+    await expect(tool('Excluir')).toHaveAttribute('aria-disabled', 'true');
+    await pop.locator('li.cust-sep').nth(3).click();
+    await expect(tool('Excluir')).not.toHaveAttribute('aria-disabled', 'true');
+    await tool('Excluir').click();
+    await expect(pop.locator('li.cust-sep')).toHaveCount(7);
+    await expect(rows).toHaveCount(51);
+    await page.screenshot({ path: 'test-results/l9r7-customize.png' });
+
+    // Esc closes it, the focus goes back to where it was (the score: a click on the toolbar takes none); the toolbar's buttons work: the rhythm method starts note input
+    await page.keyboard.press('Escape');
+    await expect(pop).toBeHidden();
+    await expect(page.locator('#score')).toBeFocused();
+    await button('note-input-rhythm').click();
+    await expect(page.locator('#toast')).toContainText('Modo de inserção apenas por ritmo');
+    await expect(button('note-input-rhythm')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.input-cursor')).toBeVisible();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Escape');
+
+    // Kept: loaded again, the toolbar has them in this order
+    const shown = await order();
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    expect(await order()).toEqual(shown);
+    expect(JSON.parse((await page.evaluate(() => localStorage.getItem('leve.toolbar.noteInput'))) ?? '[]')).toHaveLength(51);
+
+    // Preferences > Note input: its sections; the default input mode and hearing playback work, the rest is off
+    const openPrefs = async () => {
+      await page.getByRole('menuitem', { name: 'Editar' }).click();
+      await page.getByRole('menuitem', { name: 'Preferências…' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Preferências' });
+      await dialog.getByRole('tab', { name: 'Inserção de notas' }).click();
+      return dialog;
+    };
+    let dialog = await openPrefs();
+    const method = dialog.getByRole('combobox', { name: 'Default input mode' });
+    const hear = dialog.getByRole('checkbox', { name: /Ouvir reprodução ao adicionar/ });
+    await expect(method.locator('option')).toHaveText(['Inserir por nome da nota', 'Inserir por duração']);
+    await expect(method).toHaveValue('by-note-name');
+    await expect(hear).toBeChecked();
+    await expect(dialog.getByRole('checkbox', { name: 'Habilitar entrada MIDI' })).toBeDisabled();
+    await expect(dialog.getByRole('combobox', { name: 'Input by duration mode cursor' })).toBeDisabled();
+    await expect(dialog.getByRole('heading', { name: 'Pré-visualização da nota' })).toBeVisible();
+    await page.screenshot({ path: 'test-results/l9r7-prefs.png' });
+    // Cancel keeps nothing
+    await method.selectOption('by-duration');
+    await hear.uncheck();
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    dialog = await openPrefs();
+    await expect(method).toHaveValue('by-note-name');
+    await expect(hear).toBeChecked();
+    // OK: Note input (not N, which is by note name) now starts input by duration, and a note clicked is not heard
+    await method.selectOption('by-duration');
+    await hear.uncheck();
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    const kept = JSON.parse((await page.evaluate(() => localStorage.getItem('leve.prefs.app'))) ?? '{}');
+    expect(kept.defaultNoteInputMethod).toBe('by-duration');
+    expect(JSON.parse((await page.evaluate(() => localStorage.getItem('notavia-playback'))) ?? '{}').hearWhenEditing).toBe(false);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await page.evaluate(() => (window as unknown as { leveCommand(code: string): void }).leveCommand('note-input'));
+    await expect(page.locator('#toast')).toContainText('Modo de inserção por duração');
+    await expect(button('note-input-by-duration')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button('note-input-by-note-name')).toHaveAttribute('aria-pressed', 'false');
+    await page.keyboard.press('n');
+    await expect(button('note-input-by-note-name')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.input-cursor')).toBeHidden();
+    await page.evaluate(() => (window as unknown as { leveCommand(code: string): void }).leveCommand('note-input'));
+    await expect(button('note-input-by-duration')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.input-cursor')).toBeHidden();
+
+    // "Reset preferences" puts the default mode, hearing and the default toolbar back
+    dialog = await openPrefs();
+    await dialog.getByRole('button', { name: 'Redefinir preferências' }).click();
+    await page.getByRole('dialog', { name: /Tem certeza/ }).getByRole('button', { name: 'Redefinir' }).click();
+    await expect(method).toHaveValue('by-note-name');
+    await expect(hear).toBeChecked();
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    expect(await order()).toEqual(before);
+    await page.evaluate(() => (window as unknown as { leveCommand(code: string): void }).leveCommand('note-input'));
+    await expect(button('note-input-by-note-name')).toHaveAttribute('aria-pressed', 'true');
   });
 });

@@ -2271,3 +2271,136 @@ body.mnemonics .menubar u {
     white-space: pre;
   }
 }
+
+/* Item L9r7: "Customize toolbar" (customizeToolbar.ts), a popover under the toolbar's last button: the operations,
+   then every button the toolbar can have, each with a box that shows or hides it. On a phone it is a sheet at the
+   bottom of the page. */
+.pop.cust {
+  inset: auto;
+  margin: 0;
+  width: 340px;
+  max-width: calc(100vw - 16px);
+  padding: 12px 12px 8px;
+  display: none;
+}
+.pop.cust:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cust-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+}
+.cust-tools {
+  display: flex;
+  gap: 4px;
+}
+.cust-tools .btn {
+  flex: 1 1 auto;
+  padding: 0 10px;
+}
+.cust-tools .b.ic {
+  border: 1px solid var(--ink);
+  flex: none;
+  width: var(--hit);
+}
+.cust-lead {
+  margin: 0;
+  color: var(--ink-soft);
+}
+.cust-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(52dvh, 420px);
+  overflow-y: auto;
+  border: 1px solid var(--rule);
+  background: #fff;
+}
+.cust-list:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.cust-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--hit);
+  padding: 0 10px;
+  cursor: pointer;
+}
+.cust-list li + li {
+  border-top: 1px solid var(--rule);
+}
+.cust-list li[aria-selected='true'] {
+  background: var(--jacket);
+  color: var(--on-jacket);
+}
+.cust-list li.active {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.cust-list li.cust-sep {
+  justify-content: center;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.cust-list li.cust-sep[aria-selected='true'] {
+  color: var(--on-jacket);
+}
+.cust-box {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border: 2px solid currentColor;
+  background: #fff;
+  color: var(--ink);
+}
+.cust-box .i {
+  width: 16px;
+  height: 16px;
+  visibility: hidden;
+}
+.cust-list li[aria-checked='true'] .cust-box {
+  background: var(--ink);
+  color: #fff;
+}
+.cust-list li[aria-checked='true'] .cust-box .i {
+  visibility: visible;
+}
+.cust-list li[aria-selected='true'] .cust-box {
+  border-color: #fff;
+}
+.cust-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  flex: none;
+  font-weight: 800;
+}
+.cust-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .pop.cust {
+    left: 8px !important;
+    right: 8px;
+    top: auto !important;
+    bottom: 8px;
+    width: auto;
+    max-height: calc(100dvh - 16px);
+  }
+  .cust-list {
+    max-height: 50dvh;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cust-list li {
+    transition: background-color 0.15s;
+  }
+}

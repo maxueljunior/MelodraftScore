@@ -147,6 +147,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   noteInputTipTouch: 'Wählen Sie eine Dauer in der Leiste und tippen Sie dann auf den Buchstaben der Note, C bis B, oder auf die Stelle im Notensystem; halten Sie eine Note gedrückt, um sie zu löschen. Der Stift beendet die Noteneingabe.',
   noteInputNoParts: 'Die Partitur hat keine Instrumente, in die geschrieben werden kann.',
   tupletNeedsNoteRest: 'Wählen Sie zuerst eine Note oder Pause aus, oder starten Sie die Noteneingabe.',
+  customizeLead: 'Markieren Sie die Schaltflächen, die in der Noteneingabeleiste erscheinen, und verschieben Sie sie mit den Pfeilen. Änderungen gelten sofort.',
 };
 
 const locale: Locale = {
@@ -182,6 +183,7 @@ const locale: Locale = {
     prefsMuteHidden: 'Gilt, wenn Sie ein Instrument im Bedienfeld Layout aus- oder einblenden; eine Partitur öffnet sich mit dem Mischpult, wie es gespeichert wurde.',
     prefsBrailleLead: 'Die Tabelle übersetzt die Liedtexte und Texte, die das Braille-Bedienfeld zeigt, ab dem nächsten Takt, den es zeigt. Die Intervallrichtung bestimmt, wie die Sechs-Tasten-Eingabe die Intervalle eines Akkords liest: „Autom.“ folgt dem Schlüssel (abwärts in den Violinschlüsseln und den C-Schlüsseln bis zum Altschlüssel; aufwärts in den anderen, etwa Bass- und Tenorschlüssel).',
     prefsBrailleOff: 'Diese Optionen gehören zum Braille-Bedienfeld: Blenden Sie es ein, um sie zu ändern.',
+    prefsNoteInputLead: 'Der Standard-Eingabemodus gilt für den Eintrag „Noteneingabe“ (im Menü Hinzufügen > Noten und mit dem Stift auf dem Smartphone); N startet immer die Eingabe nach Notennamen. „%1“ gilt sofort. Die anderen Einstellungen dieser Seite sind noch nicht verfügbar.',
   },
 };
 export default locale;

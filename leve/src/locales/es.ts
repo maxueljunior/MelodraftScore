@@ -146,6 +146,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   noteInputTipTouch: 'Elija una duración en la barra y toque la letra de la nota, de C a B, o toque el pentagrama donde va; mantenga pulsada una nota para eliminarla. El lápiz termina la introducción de notas.',
   noteInputNoParts: 'La partitura no tiene instrumentos en los que escribir.',
   tupletNeedsNoteRest: 'Seleccione primero una nota o un silencio, o inicie la introducción de notas.',
+  customizeLead: 'Marque los botones que aparecen en la barra de entrada de notas y muévalos con las flechas. Los cambios se aplican al instante.',
 };
 
 const locale: Locale = {
@@ -181,6 +182,7 @@ const locale: Locale = {
     prefsMuteHidden: 'Actúa cuando oculta o muestra un instrumento en el panel Diseño; una partitura se abre con su mezclador tal como se guardó.',
     prefsBrailleLead: 'La tabla traduce la letra y los textos que muestra el panel Braille, a partir del próximo compás que muestre. La dirección de los intervalos es cómo la entrada de seis teclas lee los intervalos de un acorde: «Automáticamente» sigue la clave (hacia abajo en las claves de sol y en las de do hasta la de contralto; hacia arriba en las demás, como las de fa y de tenor).',
     prefsBrailleOff: 'Estas opciones son del panel Braille: muéstrelo para cambiarlas.',
+    prefsNoteInputLead: 'El modo de entrada predeterminado vale para «Entrada de notas» (en el menú Añadir > Notas y con el lápiz en el móvil); N siempre inicia la entrada por nombre de nota. «%1» funciona al instante. Los demás ajustes de esta página aún no están disponibles.',
   },
 };
 export default locale;
