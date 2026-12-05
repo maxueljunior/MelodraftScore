@@ -116,6 +116,11 @@ function keyOf(key) {
   // Item L9r4: paste half and double duration, and swap
   const L9R4 = { 'ctrl+shift+q': 'Control+Shift+Q', 'ctrl+shift+w': 'Control+Shift+W', 'ctrl+shift+x': 'Control+Shift+X' };
   if (L9R4[key]) return L9R4[key];
+  // Item L9r5: the frets by letters (H, J and K besides A to G), the tablature's durations (Shift and a digit's key) and
+  // its rest
+  if (/^[hk]$/.test(key)) return key;
+  if (/^shift\+\d$/.test(key)) return `Shift+Digit${key.slice(-1)}`;
+  if (key === ';') return 'Semicolon';
   throw new Error(`no key for ${key}`);
 }
 
@@ -376,7 +381,9 @@ if (!wanted.length) {
 const moreDumps = {};
 if (!wanted.length) {
   // (item L9r4: paste-more.json with the system's clipboard allowed, so its copies and pastes go through it, clipboard.ts)
-  for (const [stepsFile, baseFile] of [['notes-more', 'base.mscz'], ['piano-tools', 'piano-base.mscz'], ['paste-more', 'base.mscz']]) {
+  for (const [stepsFile, baseFile] of [['notes-more', 'base.mscz'], ['piano-tools', 'piano-base.mscz'], ['paste-more', 'base.mscz'],
+    // (item L9r5: the tablature and the percussion, by their keys)
+    ['tab-input', 'tab-base.mscz'], ['drum-input', 'drum-base.mscz']]) {
     console.log(`the other actions on notes, ${stepsFile}.json (item L9r3)`);
     const systemClipboard = stepsFile === 'paste-more' ? ['clipboard-read', 'clipboard-write'] : [];
     const more = await (await browser.newContext({ locale: 'en-US', viewport: { width, height }, permissions: systemClipboard })).newPage();

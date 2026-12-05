@@ -1,0 +1,9 @@
+[
+  { "name": "frets on strings", "keys": "bar:1 n 5 3 right down 2 right down 0 right up up 1 esc" },
+  { "name": "a chord and a fret of two digits", "keys": "bar:2 n 4 0 down 2 down 2 right 1 2 esc" },
+  { "name": "the frets by letters", "keys": "bar:3 n 5 a right c right h right k esc" },
+  { "name": "the durations of the tablature", "keys": "bar:4 n shift+6 5 right shift+4 7 right 7 esc" },
+  { "name": "a rest on the tablature", "keys": "bar:5 n 5 ; right 3 esc" },
+  { "name": "an octave and the string", "keys": "bar:6 n 5 down down 2 ctrl+up right ctrl+down esc" },
+  { "name": "the pitch out of note input", "keys": "bar:7 n 5 3 esc up up down" }
+]

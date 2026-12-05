@@ -1,0 +1,8 @@
+[
+  { "name": "drums by their letters", "keys": "bar:1 n 5 a b a b esc" },
+  { "name": "drums added to the chord", "keys": "bar:2 n 4 c shift+a c c shift+b c esc" },
+  { "name": "a drum inserted", "keys": "bar:3 n 5 f f f left left ctrl+shift+e esc" },
+  { "name": "a drum out of note input", "keys": "bar:4 b g esc" },
+  { "name": "the pitch of a drum", "keys": "bar:5 n 5 d up down down esc" },
+  { "name": "drums by duration", "keys": "bar:6 m b 5 5 g 4 esc" }
+]

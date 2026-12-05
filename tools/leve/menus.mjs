@@ -174,10 +174,13 @@ for (const file of files) {
     const found = [];
     const t = body.match(new RegExp(String.raw`TranslatableString\(\s*${cString}\s*,\s*${cString}`));
     if (t) found.push([t.index, () => words(unescape(t[1]), unescape(t[2]))]);
-    for (const w of body.matchAll(/\b(\w+)(?:\.arg\((\w+)\))?/g)) {
+    // (item L9r5: or with a number, fret_X_TAB.arg(0), or a text, X_TAB.arg(TranslatableString("action", "Rest")))
+    const argText = String.raw`TranslatableString\(\s*${cString}\s*,\s*${cString}\s*\)`;
+    for (const w of body.matchAll(new RegExp(String.raw`\b(\w+)(?:\.arg\((?:(\w+)|${argText})\))?`, 'g'))) {
       const base = strings.get(w[1]);
       if (!base) continue;
-      const arg = w[2] && strings.get(w[2]);
+      const number = w[2] && /^\d+$/.test(w[2]) ? { en: w[2], pt: w[2], x: mapX(() => w[2]) } : undefined;
+      const arg = w[3] !== undefined ? words(unescape(w[3]), unescape(w[4])) : number ?? (w[2] && strings.get(w[2]));
       found.push([
         w.index,
         () => (arg ? { en: base.en.replace('%1', arg.en), pt: base.pt.replace('%1', arg.pt), x: mapX((l) => base.x[l].replace('%1', arg.x[l])) } : base),
@@ -343,6 +346,9 @@ const TOOLBAR = [
   // Item L9r4: paste half and double duration (Ctrl+Shift+Q and Ctrl+Shift+W), paste special (no key, in no menu) and swap
   // with the clipboard (Ctrl+Shift+X)
   'notation-paste-half', 'notation-paste-double', 'notation-paste-special', 'notation-swap',
+  // Item L9r5: the tablature's keys (the frets 0 to 13, registered up to MAX_FRET; the strings; its durations and rest)
+  ...Array.from({ length: 14 }, (_, n) => `fret-${n}`), 'string-above', 'string-below',
+  ...['1', '2', '4', '8', '16', '32', '64', '128', '256', '512', '1024'].map((n) => `pad-note-${n}-TAB`), 'rest-TAB',
 ].filter((code, index, list) => list.indexOf(code) === index);
 const actionX = {};
 const actions = Object.fromEntries(
@@ -400,7 +406,9 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // transposeDiatonicAlterations, transposeSemitone, moveChordRestToStaff, changeSelectedElementsVoiceAssignment) and
   // NotationActionController (mirror-note and full-measure-rest)
   'Toggle laissez vibrer', 'Extend to next note', 'Flip horizontally', 'Mirror notehead', 'Enter full-measure rest',
-  'Transpose diatonically', 'Transpose semitone', 'Move chord/rest to staff', 'Change voice assignment'];
+  'Transpose diatonically', 'Transpose semitone', 'Move chord/rest to staff', 'Change voice assignment',
+  // Item L9r5: NotationInteraction::addFret (the frets of the tablature)
+  'Enter note at fret %1'];
 const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
 const notationSrc = [
   ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp', 'notationnoteinput.cpp', 'notationinteraction.cpp', 'notationmidiinput.cpp'].map((file) =>

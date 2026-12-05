@@ -6,6 +6,7 @@
 #include "levenoteinput.h"
 
 #include <algorithm>
+#include <set>
 #include <sstream>
 
 #include "engraving/dom/articulation.h"
@@ -921,8 +922,37 @@ std::string leve::noteInputBarJson(const Score* score)
     for (const char* code : checked) {
         list += std::string(list.empty() ? "\"" : ", \"") + code + "\"";
     }
+    //! Item L9r5: whether the input's staff is a tablature (NotationActionController::isTablatureStaff, and the
+    //! shortcut contexts of UiContextResolver::isShortcutContextAllowed with the note input's state), and the keys of the
+    //! input's drumset (NotationViewInputController::tryPercussionShortcut: Drumset::pitchForShortcut, the first pitch
+    //! with the key), which the page tries before the shortcuts
+    std::string drums;
+    if (allowed) {
+        if (const Drumset* drumset = score->inputState().drumset()) {
+            std::set<std::string> seen;
+            for (int pitch = 0; pitch < DRUM_INSTRUMENTS; ++pitch) {
+                if (!drumset->isValid(pitch) || drumset->drum(pitch).shortcut.isEmpty()) {
+                    continue;
+                }
+                const std::string key = drumset->drum(pitch).shortcut.toStdString();
+                if (!seen.insert(key).second) {
+                    continue;
+                }
+                std::string quoted;
+                for (char c : key) {
+                    if (c == '"' || c == '\\') {
+                        quoted += '\\';
+                    }
+                    quoted += c;
+                }
+                drums += std::string(drums.empty() ? "" : ", ") + "\"" + quoted + "\": " + std::to_string(pitch);
+            }
+        }
+    }
+    const bool tab = allowed && score->inputState().staffGroup() == StaffGroup::TAB;
     return std::string("{\"allowed\": ") + (allowed ? "true" : "false") + ", \"checked\": [" + list + "], \"noteRest\": "
-           + (allowed && noteInputNoteOrRestSelected(score) ? "true" : "false") + "}";
+           + (allowed && noteInputNoteOrRestSelected(score) ? "true" : "false") + ", \"tab\": " + (tab ? "true" : "false")
+           + ", \"drums\": {" + drums + "}}";
 }
 
 bool leve::noteInputNoteOrRestSelected(const Score* score)

@@ -2913,8 +2913,9 @@ function noteClick(event: PointerEvent): boolean {
   return true;
 }
 
-/** The actions after which the desktop hides the shadow note (NotationNoteInput::padNote and addNote). */
-const SHADOW_HIDERS = /^(pad-|note-breve$|note-longa$|note-[a-g]$|chord-[a-g]$|insert-[a-g]$)/;
+/** The actions after which the desktop hides the shadow note (NotationNoteInput::padNote and addNote; item L9r5: and
+ *  the percussion's keys, "note-action"). */
+const SHADOW_HIDERS = /^(pad-|note-breve$|note-longa$|note-[a-g]$|chord-[a-g]$|insert-[a-g]$|note-action$)/;
 /** Where the mouse asks for the shadow note next, while one request is on its way (one at a time, one a frame at most,
  *  the last place wins). */
 let shadowWanted: { page: number; x: number; y: number } | null = null;
@@ -3214,6 +3215,18 @@ const NOTE_TOOLS = [
   'pitch-down-diatonic-alterations', 'transpose-up', 'transpose-down', 'voice-assignment-all-in-instrument',
   'voice-assignment-all-in-staff', 'flip-horizontally', 'move-up', 'move-down',
 ];
+/** Item L9r5: the tablature's actions (NotationActionController, "// TAB"): the frets (fret-0 to fret-13, MAX_FRET), the
+ *  strings, its durations and its rest */
+const TAB_DURATIONS = ['1', '2', '4', '8', '16', '32', '64', '128', '256', '512', '1024'];
+const TAB_COMMANDS = [
+  ...Array.from({ length: 14 }, (_, n) => `fret-${n}`),
+  'string-above',
+  'string-below',
+  ...TAB_DURATIONS.map((n) => `pad-note-${n}-TAB`),
+  'rest-TAB',
+];
+/** Item L9r5: the actions whose keys are the tablature's too, out of it (CTX_NOTATION_NOT_NOTE_INPUT_STAFF_TAB) */
+const NOT_TAB_COMMANDS = ['pitch-up', 'pitch-down', 'rest', 'note-longa', 'note-breve', ...TAB_DURATIONS.map((n) => `pad-note-${n}`)];
 /** The note input's actions the app has (leve_action, item L9a), by their codes. */
 const NOTE_COMMANDS = new Set([
   'note-input',
@@ -3266,6 +3279,8 @@ const NOTE_COMMANDS = new Set([
   // the alterations kept, the semitones, the staff above and below (Ctrl+Shift+Up and Down) and the voice assignment
   // (Ctrl+Alt+0 and Ctrl+Alt+-); the ones without a key are run by their code (window.leveCommand)
   ...NOTE_TOOLS,
+  // Item L9r5: the tablature's
+  ...TAB_COMMANDS,
 ]);
 /** The actions that paste MuseScore's clipboard (item L9g; item L9r4: with a scale, and the swap). */
 const PASTES = ['action://notation/paste', 'notation-paste-half', 'notation-paste-double', 'notation-paste-special', 'notation-swap'];
@@ -3400,6 +3415,10 @@ interface Command {
   label?: () => string;
   /** A notation shortcut (item L5j2): its key works with the score in focus (UiCtxProjectFocused), not in a panel. */
   notation?: true;
+  /** Item L9r5: the shortcut's context (UiContextResolver::isShortcutContextAllowed): 'tab' only in note input on a
+   *  tablature (CTX_NOTATION_NOTE_INPUT_STAFF_TAB), 'notTab' not there (CTX_NOTATION_NOT_NOTE_INPUT_STAFF_TAB); a key's
+   *  'tab' actions come before its 'notTab' ones, and those before the others (NotationShortcutContextPriority). */
+  ctx?: 'tab' | 'notTab';
 }
 const needsScore ={ enabled: () => !!current && app.dataset.area === 'score', why: () => t('noScoreOpen') };
 /** Edit > Undo and Redo: on while the score shown has a change to undo or redo (NotationActionController). */
@@ -3570,7 +3589,39 @@ const COMMANDS: Record<string, Command> = {
   // (Ctrl+Shift+X), on with a selection (hasSelection)
   ...Object.fromEntries(['notation-paste-half', 'notation-paste-double', 'notation-paste-special'].map((code) => [code, noteCommand(code)])),
   'notation-swap': { ...noteCommand('notation-swap'), enabled: () => needsScore.enabled() && !!selectionShown && !selectionShown.none },
+  // Item L9r5: the tablature's keys (0 to 9 and A to K the frets, Up and Down the strings, Shift and a digit its
+  // durations, ";" its rest), in note input on a tablature; the frets, the strings and the durations on while the input's
+  // staff is a tablature (NotationActionController::isTablatureStaff)
+  ...Object.fromEntries(
+    TAB_COMMANDS.map((code) => {
+      const command = noteCommand(code);
+      const onTab = code !== 'rest-TAB';
+      return [code, { ...command, ctx: 'tab' as const, enabled: () => command.enabled!() && (!onTab || !!selectionShown?.bar?.tab) }];
+    }),
+  ),
+  // (and the keys they share are the others' out of it: the durations, the rest and the pitch)
+  ...Object.fromEntries(
+    NOT_TAB_COMMANDS.map((code) => [code, { ...noteCommand(code), ctx: 'notTab' as const }]),
+  ),
+  // Item L9r5: the letters (Add > Notes, the chord's and the inserted ones) are off on a tablature (noteInputActionAllowed)
+  ...Object.fromEntries(
+    ['note', 'chord', 'insert'].flatMap((kind) =>
+      'abcdefg'.split('').map((letter) => {
+        const code = `${kind}-${letter}`;
+        const command = noteCommand(code);
+        return [code, { ...command, enabled: () => command.enabled!() && !selectionShown?.bar?.tab }];
+      }),
+    ),
+  ),
 };
+/** Item L9r5: the shortcut contexts of the note input on a tablature (Command.ctx), as the page knows its state: in
+ *  note input (selectionShown.input) and the input's staff a tablature (the engine's bar.tab). */
+function shortcutAllowed(command: Command): boolean {
+  if (!command.ctx) return true;
+  const onTab = !!selectionShown?.input && !!selectionShown?.bar?.tab;
+  return command.ctx === 'tab' ? onTab : !onTab;
+}
+const CTX_PRIORITY = { tab: 0, notTab: 1 } as const;
 
 /** The note on a shortcut the browser keeps for itself in this window, or undefined (item L3e). */
 function shortcutNote(shortcut?: string): string | undefined {
@@ -3691,6 +3742,9 @@ const SHORTCUTS: Record<string, string[]> = {
   Backspace: ['action://notation/delete'],
   // Item L9r3: the full-measure rest's other key
   'Ctrl+Shift+Backspace': ['full-measure-rest'],
+  // Item L9r5: the frets' other keys (A to K, without I) and the tablature's durations' (the number pad's digits)
+  ...Object.fromEntries('ABCDEFGHJK'.split('').map((letter, fret) => [letter, [`fret-${fret}`]])),
+  ...Object.fromEntries(['128', '64', '32', '16', '8', '4', '2', '1'].map((n, digit) => [`Num+${digit}`, [`pad-note-${n}-TAB`]])),
 };
 for (const code of Object.keys(COMMANDS)) {
   const shortcut = ACTIONS[code]?.k;
@@ -3723,12 +3777,15 @@ function shortcutOf(event: KeyboardEvent): string {
   // another character on a Mac): the digit is the key's own, and Shift is named
   const altDigit = !!digit && event.altKey && !event.ctrlKey && !event.metaKey;
   if (altDigit) key = digit[1];
+  // Item L9r5: the tablature's durations are Shift and a digit (Shift+5 types "%"): the digit is the key's own
+  const shiftDigit = !!digit && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
+  if (shiftDigit) key = digit[1];
   const parts: string[] = [];
   if (event.ctrlKey || event.metaKey) parts.push('Ctrl');
   if (event.altKey) parts.push('Alt');
   // Shift is part of typing + on most keyboards, so it is not named with it.
   if (event.shiftKey && key !== '+' && key.length > 1) parts.push('Shift');
-  else if (event.shiftKey && (/^[A-Z]$/.test(key) || altDigit)) parts.push('Shift');
+  else if (event.shiftKey && (/^[A-Z]$/.test(key) || altDigit || shiftDigit)) parts.push('Shift');
   parts.push(key);
   return parts.join('+');
 }
@@ -3771,24 +3828,55 @@ document.addEventListener('keydown', (event) => {
     void selectRequest('selectClear', {});
     return;
   }
-  const shortcut = shortcutOf(event);
-  const codes = SHORTCUTS[shortcut];
-  if (!codes) return;
-  // A key without Ctrl or a function key is typing when a text box has focus.
-  if (typing && !event.ctrlKey && !event.metaKey && !/^F\d+$/.test(event.key)) return;
-  // Space on a button or a tab presses it; it plays from anywhere else, as in MuseScore with the score in focus.
-  if (shortcut === 'Space' && (event.target as HTMLElement).closest?.('button, a, select, summary, [role="tab"], [role="menuitem"]')) return;
-  const code = codes.find((code) => {
+  // Item L9r5: a key of the input's drumset writes its drum (NotationViewInputController::tryPercussionShortcut, before
+  // the shortcuts): alone the next chord, with Shift added to the chord, with Ctrl+Shift inserted
+  const drums = selectionShown?.bar?.drums;
+  if (drums && !typing && onScore && current && app.dataset.area === 'score' && !event.altKey) {
+    const ctrl = event.ctrlKey || event.metaKey;
+    const mode = event.shiftKey ? (ctrl ? 2 : 1) : ctrl ? -1 : 0;
+    const digit = /^Digit(\d)$/.exec(event.code)?.[1];
+    const key = digit ?? (event.key.length === 1 ? event.key.toUpperCase() : event.key);
+    const pitch = drums[key];
+    if (mode >= 0 && pitch !== undefined && noteCommand('note-action').enabled!()) {
+      event.preventDefault();
+      closeMenus();
+      void noteAction('note-action', `${pitch} ${mode}`);
+      return;
+    }
+  }
+  const plain = shortcutOf(event);
+  // Item L9r5: a digit of the number pad is Qt's "Num+" key first (the tablature's durations), then the digit's own
+  const numpad = /^Numpad\d$/.test(event.code) ? `Num+${plain}` : '';
+  const usable = (code: string) => {
     const command = COMMANDS[code];
     // Undo and Redo in a text box are the box's own
     if (typing && code.startsWith('action://notation/')) return false;
     // A notation shortcut works with the score in focus (item L5j2), not in a panel or a text box; item L9c: and on
     // the note input toolbar, as the desktop's startNoteInputAllowed lets it
     if (command.notation && !onScore) return false;
-    // Item L9d: on the note input toolbar the arrows up and down are the navigation's (nav-up, nav-down)
-    if (PITCH_COMMANDS.includes(code) && noteBar.parentElement!.contains(target)) return false;
+    // Item L9d: on the note input toolbar the arrows up and down are the navigation's (nav-up, nav-down); item L9r5:
+    // and the strings'
+    if ((PITCH_COMMANDS.includes(code) || code === 'string-above' || code === 'string-below') && noteBar.parentElement!.contains(target)) return false;
+    // Item L9r5: the shortcut's context
+    if (!shortcutAllowed(command)) return false;
     return !command.enabled || command.enabled();
-  });
+  };
+  /** The first action of a key that is on, by its context's priority */
+  const pick = (shortcut: string) => {
+    const codes = SHORTCUTS[shortcut];
+    if (!codes) return undefined;
+    const rank = (code: string) => {
+      const ctx = COMMANDS[code].ctx;
+      return ctx ? CTX_PRIORITY[ctx] : 2;
+    };
+    return [...codes].sort((a, b) => rank(a) - rank(b)).find(usable);
+  };
+  if (!SHORTCUTS[plain] && !(numpad && SHORTCUTS[numpad])) return;
+  // A key without Ctrl or a function key is typing when a text box has focus.
+  if (typing && !event.ctrlKey && !event.metaKey && !/^F\d+$/.test(event.key)) return;
+  // Space on a button or a tab presses it; it plays from anywhere else, as in MuseScore with the score in focus.
+  if (plain === 'Space' && (event.target as HTMLElement).closest?.('button, a, select, summary, [role="tab"], [role="menuitem"]')) return;
+  const code = (numpad && pick(numpad)) || pick(plain);
   if (!code) return;
   event.preventDefault();
   closeMenus();

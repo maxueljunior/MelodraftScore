@@ -898,6 +898,97 @@ for (const [stepsFile, baseFile, wantTitles] of [
   else console.log(`  the undo names: ${[...titles].join(', ')}`);
   undoRedoReplay(session, baseFile, opened, direct);
 }
+// Item L9r5: the tablature (tab-input.json on tab-base.mscz, an electric guitar's tablature) and the percussion
+// (drum-input.json on drum-base.mscz, a drum set), against the .mscx the prototype saved with the same keys. A key is
+// the action of its context, as the app's shortcuts (UiContextResolver::isShortcutContextAllowed): in note input on a
+// tablature the digits and A to K are the frets, Up and Down the strings, Shift and a digit its durations and ";" its
+// rest; a letter of the drumset is its drum (tryPercussionShortcut: "note-action", alone, with Shift or Ctrl+Shift)
+const TAB_DURATIONS = { 7: '1', 6: '2', 5: '4', 4: '8', 3: '16', 2: '32', 1: '64', 0: '128' };
+for (const [stepsFile, baseFile, wantTitles] of [
+  ['tab-input', join(fixtures, 'tab-base.mscz'), ['Enter note at fret 3', 'Enter note at fret 2', 'Enter rest', 'Change pitch']],
+  ['drum-input', join(fixtures, 'drum-base.mscz'), ['Enter note', 'Add note to chord', 'Insert note', 'Change pitch', 'Pad note']],
+]) {
+  if (wanted.length) break;
+  console.log(`the tablature and the percussion, ${stepsFile}.json (item L9r5)`);
+  const steps = JSON.parse(readFileSync(join(fixtures, `${stepsFile}.json`), 'utf8'));
+  leve.open(baseFile);
+  const opened = saved();
+  const session = makeSession();
+  const SELECT = { right: 'notation-move-right', left: 'notation-move-left', 'ctrl+home': 'first-element', 'ctrl+right': 'notation-move-right-quickly' };
+  const select = (code) => {
+    if (!session.select(code)) fail(`${code} did nothing`);
+  };
+  const titles = new Set();
+  let state = json(call('leve_selection', 'number', [], []));
+  for (const step of steps) {
+    for (const key of step.keys.split(' ')) {
+      if (key.startsWith('bar:')) {
+        session.action('action://notation/cancel');
+        session.action('action://notation/cancel');
+        select(SELECT['ctrl+home']);
+        for (let k = 1; k < Number(key.slice(4)); k += 1) select(SELECT['ctrl+right']);
+        state = json(call('leve_selection', 'number', [], []));
+        continue;
+      }
+      const bar = state.bar ?? {};
+      const onTab = !!state.input && !!bar.tab;
+      const drumKey = /^(ctrl\+shift\+|shift\+)?([a-z])$/.exec(key);
+      const drum = drumKey && bar.drums?.[drumKey[2].toUpperCase()];
+      let code;
+      let args = '';
+      if (drum !== undefined && drum !== null) {
+        code = 'note-action';
+        args = `${drum} ${drumKey[1] === 'shift+' ? 1 : drumKey[1] ? 2 : 0}`;
+      } else if (onTab && /^\d$/.test(key)) code = `fret-${key}`;
+      else if (onTab && /^[a-k]$/.test(key)) code = `fret-${'abcdefghjk'.indexOf(key)}`;
+      else if (onTab && /^shift\+\d$/.test(key)) code = `pad-note-${TAB_DURATIONS[key.slice(-1)]}-TAB`;
+      else if (onTab && key === ';') code = 'rest-TAB';
+      else if (onTab && (key === 'up' || key === 'down')) code = key === 'up' ? 'string-above' : 'string-below';
+      else if (key === 'left' && state.input) code = 'notation-move-left';
+      else if (SELECT[key]) {
+        select(SELECT[key]);
+        state = json(call('leve_selection', 'number', [], []));
+        continue;
+      } else code = codeOf(key);
+      const reply = session.action(code, '', args);
+      if (!reply.done) fail(`${step.name}: ${key} (${code}) was not enabled`);
+      if (reply.edited) titles.add(json(call('leve_parts', 'number', [], [])).undo);
+      state = json(call('leve_selection', 'number', [], []));
+    }
+    console.log(`  ${step.name}  [${step.keys}]`);
+  }
+  const direct = saved();
+  const prototype = mainMscx(unzipSync(readFileSync(join(fixtures, `${stepsFile}.prototype.mscz`))));
+  if (sameMscx(stepsFile, prototype, mainMscx(direct))) console.log(`  the .mscx as the prototype's (${prototype.split('\n').length} lines, the <eid>s apart)`);
+  if (wantTitles.some((title) => !titles.has(title))) fail(`the undo names: ${JSON.stringify([...titles])}`);
+  else console.log(`  the undo names: ${[...titles].join(', ')}`);
+  undoRedoReplay(session, baseFile, opened, direct);
+}
+// Item L9r5: the tablature's actions are off out of a tablature (isTablatureStaff), the letters on it
+// (noteInputActionAllowed), and a "note-action" with wrong args does nothing
+if (!wanted.length) {
+  leve.open(base);
+  const session = makeSession();
+  session.click(0);
+  const off = json(call('leve_actions_enabled', 'number', ['string'], ['fret-0 fret-13 fret-14 string-above pad-note-4-TAB rest-TAB note-c']));
+  if (off['fret-0'] || off['fret-13'] || off['fret-14'] || off['string-above'] || off['pad-note-4-TAB'] || !off['rest-TAB'] || !off['note-c']) {
+    fail(`item L9r5 on a standard staff: ${JSON.stringify(off)}`);
+  } else console.log('  on a standard staff: the frets, the strings and the tablature durations off, its rest and the letters on');
+  leve.open(join(fixtures, 'tab-base.mscz'));
+  makeSession().click(0);
+  const on = json(call('leve_actions_enabled', 'number', ['string'], ['fret-0 fret-13 string-below pad-note-1024-TAB note-c chord-c insert-c']));
+  if (!on['fret-0'] || !on['fret-13'] || !on['string-below'] || !on['pad-note-1024-TAB'] || on['note-c'] || on['chord-c'] || on['insert-c']) {
+    fail(`item L9r5 on a tablature: ${JSON.stringify(on)}`);
+  } else console.log('  on a tablature: the frets, the strings and its durations on, the letters off');
+  leve.open(join(fixtures, 'drum-base.mscz'));
+  const drums = makeSession();
+  drums.click(0);
+  const before = saved();
+  const bad = ['', '38', '38 3', '200 0', 'x 0'].map((args) => drums.action('note-action', '', args));
+  if (bad.some((reply) => reply.done || reply.edited) || differing(before, saved()).length) fail('item L9r5: a note-action with wrong args did something');
+  else console.log('  a note-action with wrong args does nothing');
+}
+
 // Item L9r3: with nothing selected flip horizontally and the staff above and below are off (hasSelection)
 if (!wanted.length) {
   leve.open(base);

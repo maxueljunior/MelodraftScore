@@ -36,6 +36,8 @@
 #include "engraving/dom/shadownote.h"
 #include "engraving/dom/slur.h"
 #include "engraving/dom/staff.h"
+#include "engraving/dom/stafftype.h"
+#include "engraving/dom/stringdata.h"
 #include "engraving/dom/spanner.h"
 #include "engraving/dom/tie.h"
 #include "engraving/dom/tuplet.h"
@@ -257,6 +259,45 @@ int voiceOf(const std::string& code)
     return code.size() == 7 && code.compare(0, 6, "voice-") == 0 && code[6] >= '1' && code[6] <= '4' ? code[6] - '1' : -1;
 }
 
+//! Item L9r5: the tablature's actions (NotationActionController::init, "// TAB"): registerAction("string-above",
+//! &Controller::move, MoveDirection::Up, false, &Controller::isTablatureStaff) and "string-below";
+//! registerAction("rest-TAB", &Interaction::putRestToSelection); and registerAction("note-action",
+//! &Controller::handleNoteAction), the percussion's keys (NotationViewInputController::tryPercussionShortcut dispatches
+//! it with the drum's pitch and the adding mode: args "pitch mode", 0 the next chord, 1 the current chord, 2 inserted)
+const char STRING_ABOVE[] = "string-above";
+const char STRING_BELOW[] = "string-below";
+const char REST_TAB[] = "rest-TAB";
+const char NOTE_ACTION[] = "note-action";
+
+//! Item L9r5: for (int i = 0; i < MAX_FRET; ++i) registerAction("fret-" + std::to_string(i), addFret(i),
+//! &Controller::isTablatureStaff) (notationtypes.h: MAX_FRET = 14): the fret, or -1
+int fretOf(const std::string& code)
+{
+    constexpr int MAX_FRET = 14;
+    if (code.size() < 6 || code.size() > 7 || code.compare(0, 5, "fret-") != 0) {
+        return -1;
+    }
+    int fret = 0;
+    for (size_t k = 5; k < code.size(); ++k) {
+        if (code[k] < '0' || code[k] > '9' || (k == 5 && code[k] == '0' && code.size() > 6)) {
+            return -1;
+        }
+        fret = fret * 10 + (code[k] - '0');
+    }
+    return fret < MAX_FRET ? fret : -1;
+}
+
+//! Item L9r5: registerTabPadNoteAction("pad-note-1-TAB", Pad::NOTE1)… to "pad-note-1024-TAB" (isTablatureStaff)
+bool tabPadOf(const std::string& code, Pad& pad)
+{
+    static const std::string suffix = "-TAB";
+    if (code.size() <= suffix.size() || code.compare(code.size() - suffix.size(), suffix.size(), suffix) != 0
+        || code.compare(0, 9, "pad-note-") != 0) {
+        return false;
+    }
+    return padOf(code.substr(0, code.size() - suffix.size()), pad);
+}
+
 //! What NotationInteraction::select compares to notify selectionChanged: the elements, the state and the range
 struct Before {
     std::vector<EngravingItem*> elements;
@@ -386,6 +427,49 @@ void handleNoteAction(Score* score, int note, bool chord, leve::ActionOut& out, 
     seekAndPlaySelectedElement(score, out);
 }
 
+//! Item L9r5: NotationActionController::handleNoteAction(const ActionData&), as the percussion's keys dispatch
+//! "note-action" (NotationViewInputController::tryPercussionShortcut: NoteInputParams with the drum's pitch, and the
+//! adding mode): args "pitch mode" (0 NextChord, 1 CurrentChord, 2 InsertChord). False when the args are not those.
+bool handleDrumNoteAction(Score* score, const std::string& args, leve::ActionOut& out)
+{
+    std::istringstream in(args);
+    int pitch = -1;
+    int mode = -1;
+    if (!(in >> pitch >> mode) || pitch < 0 || pitch > 127 || mode < 0 || mode > 2) {
+        return false;
+    }
+
+    startNoteInput(score, out);
+
+    NoteInputParams params;
+    params.drumPitch = pitch;
+
+    if (mode == 0 && score->inputState().usingNoteEntryMethod(NoteEntryMethod::BY_DURATION)) {
+        //! NotationNoteInput::setRestMode(false) and setInputNote (the note heard: the page's, item L9r8)
+        score->inputState().setRest(false);
+        leve::noteInputSetInputNote(score, params);
+        return true;
+    }
+
+    leve::noteInputAddNote(score, params, mode == 1, mode == 2);
+    //! NotationNoteInput::addNote's showItem(state().cr())
+    out.click.show = score->inputState().cr();
+
+    seekAndPlaySelectedElement(score, out);
+    return true;
+}
+
+//! Item L9r5: NotationActionController::addFret and NotationInteraction::addFret ("Enter note at fret %1":
+//! Score::cmdAddFret, the fret on the input's string), then seekAndPlaySelectedElement
+void addFret(Score* score, int fret, leve::ActionOut& out)
+{
+    score->startCmd(TranslatableString("undoableAction", "Enter note at fret %1").arg(fret));
+    score->cmdAddFret(fret);
+    score->endCmd();
+    leve::noteInputSelectionNotify(score);
+    seekAndPlaySelectedElement(score, out);
+}
+
 //! Item L9d: NotationActionController::toggleAccidental
 void toggleAccidental(Score* score, AccidentalType type, leve::ActionOut& out)
 {
@@ -442,6 +526,38 @@ void putRestToSelection(Score* score, leve::ActionOut& out)
     seekAndPlaySelectedElement(score, out, false);
 }
 
+//! Item L9r5: NotationInteraction::moveStringSelection: the input's string, the one above or below (the tablature
+//! drawn upside down the other way), and the note on it in the input's chord selected
+void moveStringSelection(Score* score, bool up)
+{
+    InputState& is = score->inputState();
+    Staff* staff = score->staff(track2staff(is.track()));
+    int instrStrgs = static_cast<int>(staff->part()->stringData(is.tick(), staff->idx())->strings());
+    int delta = (staff->staffType(is.tick())->upsideDown() ? -1 : 1);
+
+    if (up) {
+        delta = -delta;
+    }
+
+    int strg = is.string() + delta;
+    if (strg >= 0 && strg < instrStrgs && strg != is.string()) {
+        is.setString(strg);
+
+        const ChordRest* chordRest = is.cr();
+        if (chordRest && chordRest->isChord()) {
+            const Chord* chord = toChord(chordRest);
+
+            for (Note* note : chord->notes()) {
+                if (note->string() == strg) {
+                    score->select(note, SelectType::SINGLE, 0);
+                    leve::noteInputSelectionNotify(score);
+                }
+            }
+        }
+        //! (notifyAboutNoteInputStateChanged: the page's, from the action's answer)
+    }
+}
+
 //! Item L9d: NotationActionController::move(MoveDirection::Up or Down, quickly): what the app can move of it
 bool movePitch(Score* score, bool up, bool quickly, leve::ActionOut& out)
 {
@@ -466,8 +582,13 @@ bool movePitch(Score* score, bool up, bool quickly, leve::ActionOut& out)
         return true;
     }
     if (leve::noteInputMode(score) && score->inputState().staffGroup() == StaffGroup::TAB) {
-        //! movePitch by octave and moveSelection(String): the app has no tablature input yet (item L9r)
-        return false;
+        //! Item L9r5: NotationInteraction::movePitch by octave (quickly), then moveSelection(MoveSelectionType::String),
+        //! and nothing sought
+        if (quickly) {
+            leve::noteInputMovePitch(score, up, UpDownMode::OCTAVE);
+        }
+        moveStringSelection(score, up);
+        return true;
     }
     if (score->selection().isNone()) {
         //! selectFirstElement(false), as the "first-element" action
@@ -1619,6 +1740,21 @@ static bool l9r4Action(const std::string& code)
     return code == PASTE_HALF || code == PASTE_DOUBLE || code == PASTE_SPECIAL || code == SWAP;
 }
 
+//! Item L9r5: the tablature's (the frets, the strings, its durations and its rest) and the percussion's keys
+static bool l9r5Action(const std::string& code)
+{
+    Pad pad;
+    return fretOf(code) >= 0 || code == STRING_ABOVE || code == STRING_BELOW || tabPadOf(code, pad) || code == REST_TAB
+           || code == NOTE_ACTION;
+}
+
+//! Item L9r5: the ones on only when the input's staff is a tablature (NotationActionController::isTablatureStaff)
+static bool tablatureAction(const std::string& code)
+{
+    Pad pad;
+    return fretOf(code) >= 0 || code == STRING_ABOVE || code == STRING_BELOW || tabPadOf(code, pad);
+}
+
 bool leve::actionKnown(const std::string& code)
 {
     Pad pad;
@@ -1627,7 +1763,7 @@ bool leve::actionKnown(const std::string& code)
            || code == MOVE_LEFT || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type) || pitchOf(code) >= 0
            || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == COPY || code == CUT || code == PASTE
            || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET
-           || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code) || l9r4Action(code);
+           || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code) || l9r4Action(code) || l9r5Action(code);
 }
 
 bool leve::actionMayEdit(const std::string& code)
@@ -1637,7 +1773,7 @@ bool leve::actionMayEdit(const std::string& code)
     return code == DELETE_SELECTION || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type)
            || pitchOf(code) >= 0 || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == CUT
            || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET || l9rAction(code)
-           || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code);
+           || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code) || l9r5Action(code);
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -1669,6 +1805,10 @@ bool leve::actionEnabled(Score* score, const std::string& code)
     if (noteOf(code) >= 0) {
         //! noteInputActionAllowed: not on a tablature (isTablatureStaff)
         return score->inputState().staffGroup() != StaffGroup::TAB;
+    }
+    if (tablatureAction(code)) {
+        //! Item L9r5: isTablatureStaff
+        return score->inputState().staffGroup() == StaffGroup::TAB;
     }
     if (tupletOf(code) > 0 || code == CUSTOM_TUPLET || code == TUPLET_DIALOG) {
         //! noteOrRestSelected
@@ -1711,10 +1851,26 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     SymId articulation = SymId::noSym;
     NoteEntryMethod method = NoteEntryMethod::UNKNOWN;
     const NoteTool tool = noteToolOf(code);
+    const int fret = fretOf(code);
     bool done = true;
     if (tool != NoteTool::NONE) {
         //! Item L9r3
         noteTool(score, tool, out);
+    } else if (fret >= 0) {
+        //! Item L9r5: the frets
+        addFret(score, fret, out);
+    } else if (code == STRING_ABOVE || code == STRING_BELOW) {
+        //! Item L9r5: NotationActionController::move(MoveDirection::Up or Down, false)
+        done = movePitch(score, code == STRING_ABOVE, false, out);
+    } else if (tabPadOf(code, pad)) {
+        //! Item L9r5: registerTabPadNoteAction's padNote
+        padNote(score, pad, out);
+    } else if (code == REST_TAB) {
+        //! Item L9r5: NotationInteraction::putRestToSelection
+        putRestToSelection(score, out);
+    } else if (code == NOTE_ACTION) {
+        //! Item L9r5: the percussion's keys
+        done = handleDrumNoteAction(score, args, out);
     } else if (code == NOTE_INPUT) {
         toggleNoteInput(score, out);
     } else if (methodOf(code, method)) {

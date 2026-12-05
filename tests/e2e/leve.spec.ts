@@ -7243,6 +7243,52 @@ test.describe('light version', () => {
     expect(await command('move-down')).toBe(false);
   });
 
+  // Item L9r5: in note input on a tablature the digits and A to K are the frets, Up and Down the strings, Shift and a
+  // digit its durations and ";" its rest; out of it the arrows change the pitch again. On a drum set its letters are its
+  // drums, with Shift added to the chord (that the .mscx of 13 scenarios is the prototype's, check-note-input*.mjs check)
+  test('the tablature and the percussion by their keys', async ({ page }) => {
+    await start(page);
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const idle = () => page.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
+    const command = (code: string) => page.evaluate((c) => (window as unknown as { leveCommand: (code: string) => boolean }).leveCommand(c), code);
+    await openShort(page, 'tests/fixtures/note-input/tab-base.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await idle();
+    await page.keyboard.press('n');
+    await idle();
+    expect(await command('note-c')).toBe(false);
+    const steps: [string, RegExp][] = [
+      ['3', /3/],
+      ['ArrowDown', /3/],
+      ['2', /2/],
+      ['ArrowRight', /2/],
+      ['Shift+Digit6', /2/],
+      ['5', /5/],
+      ['ArrowRight', /5/],
+      ['h', /7/],
+      ['ArrowRight', /7/],
+      ['Semicolon', /Inserir pausa/],
+      ['Escape', /Inserir pausa/],
+      ['ArrowUp', /Mudar posição vertical/],
+    ];
+    for (const [key, title] of steps) {
+      await page.keyboard.press(key);
+      await idle();
+      await expect(undo).toHaveAttribute('title', title);
+    }
+    await openShort(page, 'tests/fixtures/note-input/drum-base.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('Control+ArrowRight');
+    await idle();
+    for (const [key, title] of [['b', /Digitar nota/], ['Shift+A', /Adicionar nota ao acorde/], ['Escape', /Adicionar nota ao acorde/]] as const) {
+      await page.keyboard.press(key);
+      await idle();
+      await expect(undo).toHaveAttribute('title', title);
+    }
+  });
+
   // Item L9f2: Tuplets > Other... (the toolbar's tuplet menu and Add > Tuplets): the "Create tuplet" dialog with the ratio
   // 3/2 and the style's number and bracket, the ratio kept to 1 to 9999, OK doing the tuplet chosen, Cancel and Esc doing
   // nothing, and the window for a ratio that gives no note value (that the .mscx of 6 scenarios is the prototype's,
