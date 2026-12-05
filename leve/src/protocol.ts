@@ -515,8 +515,9 @@ export interface SelectionState {
   /** Item L9a: the note input toolbar (NoteInputBarModel::updateState): `allowed`, its buttons are on (the score has
    *  parts, isInputAllowed); `checked`, the codes of the buttons marked. Item L9f: `noteRest`, in note input or a note
    *  or rest selected (NotationActionController::noteOrRestSelected, which enables the tuplets). Item L9r5: `tab`, the
-   *  input's staff is a tablature (isTablatureStaff); `drums`, the keys of the input's drumset and their pitches. */
-  bar?: { allowed: boolean; checked: string[]; noteRest?: boolean; tab?: boolean; drums?: Record<string, number> };
+   *  input's staff is a tablature (isTablatureStaff); `drums`, the keys of the input's drumset and their pitches. Item
+   *  L9r6: `text`, the element selected is a text, which Left and Right nudge (an edit, so an action). */
+  bar?: { allowed: boolean; checked: string[]; noteRest?: boolean; tab?: boolean; drums?: Record<string, number>; text?: boolean };
 }
 
 /** Item L3f: what the Braille panel shows (NotationBraille's brailleInfo): the selected measure in braille, and where

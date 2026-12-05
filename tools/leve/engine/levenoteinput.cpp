@@ -950,9 +950,13 @@ std::string leve::noteInputBarJson(const Score* score)
         }
     }
     const bool tab = allowed && score->inputState().staffGroup() == StaffGroup::TAB;
+    //! Item L9r6: whether the element selected is a text, which Left and Right nudge (NotationActionController::move),
+    //! so the page sends them as an action
+    const EngravingItem* selected = score->selection().element();
+    const bool text = selected && selected->isTextBase();
     return std::string("{\"allowed\": ") + (allowed ? "true" : "false") + ", \"checked\": [" + list + "], \"noteRest\": "
            + (allowed && noteInputNoteOrRestSelected(score) ? "true" : "false") + ", \"tab\": " + (tab ? "true" : "false")
-           + ", \"drums\": {" + drums + "}}";
+           + ", \"drums\": {" + drums + "}, \"text\": " + (text ? "true" : "false") + "}";
 }
 
 bool leve::noteInputNoteOrRestSelected(const Score* score)

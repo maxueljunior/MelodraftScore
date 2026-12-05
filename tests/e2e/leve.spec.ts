@@ -7289,6 +7289,52 @@ test.describe('light version', () => {
     }
   });
 
+  // Item L9r6: with a lyric selected Up and Down move it to the verse above or below; with a text or an articulation the
+  // arrows nudge it (Left and Right too on a text, which then stays selected), and on an articulation Right moves the
+  // selection (that the .mscx of 6 scenarios is the prototype's, check-note-input*.mjs check)
+  test('the arrows on a lyric, a text and an articulation', async ({ page }) => {
+    await start(page);
+    const status = page.locator('#status');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const idle = () => page.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
+    const press = async (key: string, times = 1) => {
+      for (let k = 0; k < times; k += 1) {
+        await page.keyboard.press(key);
+        await idle();
+      }
+    };
+    await openShort(page, 'tests/fixtures/note-input/text-base.mscz');
+    await page.locator('#score').focus();
+    // The clef, the key and time signatures, the note, its lyric
+    await press('Control+Home');
+    await press('Alt+ArrowRight', 4);
+    await expect(status).toContainText('la');
+    await press('ArrowDown');
+    await expect(undo).toHaveAttribute('title', /Mover letra/);
+    // The staff text of bar 3: nudged by the four arrows, and still selected
+    await press('Escape');
+    await press('Control+Home');
+    await press('Control+ArrowRight', 2);
+    await press('Alt+ArrowRight');
+    await expect(status).toContainText('dolce');
+    await press('ArrowRight');
+    await expect(undo).toHaveAttribute('title', /Ajustar elemento/);
+    await press('Control+ArrowLeft');
+    await press('ArrowUp');
+    // (the status bar tells the edit; the text is still selected: the next element is its note's neighbor)
+    await press('Alt+ArrowRight');
+    await expect(status).toContainText(/D5.*Compasso: 3/);
+    // An articulation: Up nudges it; Right moves the selection (MuseScore's moveSelection, to its note)
+    await press('Escape');
+    await press('Control+Home');
+    await press('Control+ArrowRight', 6);
+    await press('Alt+ArrowRight');
+    await press('ArrowUp');
+    await expect(undo).toHaveAttribute('title', /Ajustar elemento/);
+    await press('ArrowRight');
+    await expect(status).toContainText(/Nota; Altura: C5.*Compasso: 7/);
+  });
+
   // Item L9f2: Tuplets > Other... (the toolbar's tuplet menu and Add > Tuplets): the "Create tuplet" dialog with the ratio
   // 3/2 and the style's number and bracket, the ratio kept to 1 to 9999, OK doing the tuplet chosen, Cancel and Esc doing
   // nothing, and the window for a ratio that gives no note value (that the .mscx of 6 scenarios is the prototype's,

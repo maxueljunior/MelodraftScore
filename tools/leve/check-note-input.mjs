@@ -964,6 +964,61 @@ for (const [stepsFile, baseFile, wantTitles] of [
   else console.log(`  the undo names: ${[...titles].join(', ')}`);
   undoRedoReplay(session, baseFile, opened, direct);
 }
+// Item L9r6: the arrows on a lyric (Up and Down its verse, moveLyrics), a text and an articulation (nudge), text-
+// arrows.json on text-base.mscz, against the .mscx the prototype saved with the same keys. Alt+Right and Alt+Left are
+// next-element and prev-element; Left and Right (with Ctrl or not) are an action on a text selected, as the page sends
+// them (the selection's "bar"."text"), else the selection's
+if (!wanted.length) {
+  const stepsFile = 'text-arrows';
+  const baseFile = join(fixtures, 'text-base.mscz');
+  console.log(`the arrows on lyrics, texts and articulations, ${stepsFile}.json (item L9r6)`);
+  const steps = JSON.parse(readFileSync(join(fixtures, `${stepsFile}.json`), 'utf8'));
+  leve.open(baseFile);
+  const opened = saved();
+  const session = makeSession();
+  const SELECT = {
+    'alt+right': 'next-element',
+    'alt+left': 'prev-element',
+    right: 'notation-move-right',
+    left: 'notation-move-left',
+    'ctrl+right': 'notation-move-right-quickly',
+    'ctrl+left': 'notation-move-left-quickly',
+  };
+  const titles = new Set();
+  let state = json(call('leve_selection', 'number', [], []));
+  for (const step of steps) {
+    for (const key of step.keys.split(' ')) {
+      if (key.startsWith('bar:')) {
+        session.action('action://notation/cancel');
+        session.action('action://notation/cancel');
+        session.select('first-element');
+        for (let k = 1; k < Number(key.slice(4)); k += 1) session.select('notation-move-right-quickly');
+        state = json(call('leve_selection', 'number', [], []));
+        continue;
+      }
+      const sideways = /^(ctrl\+)?(left|right)$/.test(key);
+      if (SELECT[key] && !(sideways && state.bar?.text)) {
+        if (!session.select(SELECT[key])) fail(`${key} did nothing`);
+        state = json(call('leve_selection', 'number', [], []));
+        continue;
+      }
+      const code = SELECT[key] ?? codeOf(key);
+      const reply = session.action(code);
+      if (!reply.done) fail(`${step.name}: ${key} (${code}) was not enabled`);
+      if (reply.edited) titles.add(json(call('leve_parts', 'number', [], [])).undo);
+      state = json(call('leve_selection', 'number', [], []));
+    }
+    console.log(`  ${step.name}  [${step.keys}]`);
+  }
+  const direct = saved();
+  const prototype = mainMscx(unzipSync(readFileSync(join(fixtures, `${stepsFile}.prototype.mscz`))));
+  if (sameMscx(stepsFile, prototype, mainMscx(direct))) console.log(`  the .mscx as the prototype's (${prototype.split('\n').length} lines, the <eid>s apart)`);
+  const wantTitles = ['Move lyrics', 'Nudge element', 'Change pitch'];
+  if (wantTitles.some((title) => !titles.has(title))) fail(`the undo names: ${JSON.stringify([...titles])}`);
+  else console.log(`  the undo names: ${[...titles].join(', ')}`);
+  undoRedoReplay(session, baseFile, opened, direct);
+}
+
 // Item L9r5: the tablature's actions are off out of a tablature (isTablatureStaff), the letters on it
 // (noteInputActionAllowed), and a "note-action" with wrong args does nothing
 if (!wanted.length) {

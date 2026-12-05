@@ -2675,12 +2675,18 @@ async function hearNow(score: OpenScore, asked: number): Promise<void> {
 }
 
 /** A selection action of the keyboard (item L5j2), by its MuseScore code. While the score plays, Right and Left (with
- *  Ctrl or not) move the playback by a beat or a measure (NotationActionController::move). */
+ *  Ctrl or not) move the playback by a beat or a measure (NotationActionController::move); item L9r6: on a text
+ *  selected they nudge it, an edit (leve_action). */
 function selectAction(code: string): void {
   if (!current) return;
-  if (lastPlay.status === 'running' && /^notation-move-(right|left)/.test(code)) {
+  const sideways = /^notation-move-(right|left)/.test(code);
+  if (lastPlay.status === 'running' && sideways) {
     const step = code.includes('right') ? 1 : -1;
     void sendPlay('seek-beat', code.endsWith('-quickly') ? 2 * step : step);
+    return;
+  }
+  if (sideways && selectionShown?.bar?.text) {
+    void noteAction(code);
     return;
   }
   void selectRequest('selectAction', { code });

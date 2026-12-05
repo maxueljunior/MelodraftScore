@@ -408,7 +408,9 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   'Toggle laissez vibrer', 'Extend to next note', 'Flip horizontally', 'Mirror notehead', 'Enter full-measure rest',
   'Transpose diatonically', 'Transpose semitone', 'Move chord/rest to staff', 'Change voice assignment',
   // Item L9r5: NotationInteraction::addFret (the frets of the tablature)
-  'Enter note at fret %1'];
+  'Enter note at fret %1',
+  // Item L9r6: NotationInteraction::moveLyrics and nudge (the arrows on a lyric, a text or an articulation)
+  'Move lyrics', 'Nudge element'];
 const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
 const notationSrc = [
   ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp', 'notationnoteinput.cpp', 'notationinteraction.cpp', 'notationmidiinput.cpp'].map((file) =>

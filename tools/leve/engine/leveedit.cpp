@@ -22,6 +22,7 @@
 #include "engraving/dom/factory.h"
 #include "engraving/dom/input.h"
 #include "engraving/dom/instrument.h"
+#include "engraving/dom/lyrics.h"
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/mscore.h"
@@ -60,6 +61,11 @@ const char CANCEL[] = "action://notation/cancel";
 const char DELETE_SELECTION[] = "action://notation/delete";
 const char NOTE_INPUT[] = "note-input";
 const char MOVE_LEFT[] = "notation-move-left";
+//! Item L9r6: registerAction("notation-move-right", &Controller::move, MoveDirection::Right, false) and the others: on a
+//! text selected they nudge it (NotationInteraction::nudge), else they are the selection's (leve::selectionAction)
+const char MOVE_RIGHT[] = "notation-move-right";
+const char MOVE_LEFT_QUICKLY[] = "notation-move-left-quickly";
+const char MOVE_RIGHT_QUICKLY[] = "notation-move-right-quickly";
 const char REST[] = "rest";
 const char TIE[] = "tie";
 const char SLUR[] = "add-slur";
@@ -558,6 +564,9 @@ void moveStringSelection(Score* score, bool up)
     }
 }
 
+void moveLyrics(Score* score, bool up);
+void nudgeElement(Score* score, char direction, bool quickly);
+
 //! Item L9d: NotationActionController::move(MoveDirection::Up or Down, quickly): what the app can move of it
 bool movePitch(Score* score, bool up, bool quickly, leve::ActionOut& out)
 {
@@ -569,11 +578,19 @@ bool movePitch(Score* score, bool up, bool quickly, leve::ActionOut& out)
     }
 
     const EngravingItem* selectedElement = score->selection().element();
-    if (selectedElement && (selectedElement->isLyrics() || selectedElement->isTextBase() || selectedElement->isArticulationFamily())) {
-        //! moveLyrics and nudge: the app does not edit lyrics, texts nor articulations yet (item L9r)
-        return false;
+    if (selectedElement && ((!quickly && selectedElement->isLyrics()) || selectedElement->isTextBase()
+                            || selectedElement->isArticulationFamily())) {
+        //! Item L9r6: NotationInteraction::moveLyrics (the verse above or below) and nudge (with Ctrl, a lyric too),
+        //! then seekAndPlaySelectedElement(playChord false)
+        if (!quickly && selectedElement->isLyrics()) {
+            moveLyrics(score, up);
+        } else {
+            nudgeElement(score, up ? 'u' : 'd', quickly);
+        }
+        seekAndPlaySelectedElement(score, out);
+        return true;
     }
-    //! (nudgeAnchors: the app has no grip editing)
+    //! (nudgeAnchors: the app has no grip editing yet, item L9r12)
     if (leve::noteInputMode(score) && score->inputState().usingNoteEntryMethod(NoteEntryMethod::BY_DURATION)) {
         //! Item L9r2: NotationActionController::moveInputNotes (setRestMode(false); the notes heard: the page's, item
         //! L9r8), and nothing sought
@@ -1105,6 +1122,41 @@ void execute(Score* score, const char* name, Change change)
     change();
     score->endCmd();
     leve::noteInputSelectionNotify(score);
+}
+
+//! Item L9r6: NotationInteraction::moveLyrics ("Move lyrics": Score::cmdMoveLyrics, the verse above or below)
+void moveLyrics(Score* score, bool up)
+{
+    EngravingItem* el = score->selection().element();
+    if (!el || !el->isLyrics()) {
+        return;
+    }
+    execute(score, "Move lyrics", [&]() { score->cmdMoveLyrics(toLyrics(el), up ? DirectionV::UP : DirectionV::DOWN); });
+}
+
+//! Item L9r6: NotationInteraction::nudge ("Nudge element"): the offset of the text or articulation selected moved by
+//! MScore::nudgeStep spatiums (nudgeStep10 quickly), unstyled; `direction` 'l', 'r', 'u' or 'd' (notifyAboutDragChanged:
+//! the page draws again)
+void nudgeElement(Score* score, char direction, bool quickly)
+{
+    EngravingItem* el = score->selection().element();
+    if (!el || !(el->isTextBase() || el->isArticulationFamily())) {
+        return;
+    }
+    const double step = (quickly ? MScore::nudgeStep10 : MScore::nudgeStep) * el->spatium();
+    //! (as the desktop's switch: the offset minus the step to the left and up, plus it to the right and down)
+    PointF offset;
+    switch (direction) {
+    case 'l': offset = el->offset() - PointF(step, 0.0);
+        break;
+    case 'r': offset = el->offset() + PointF(step, 0.0);
+        break;
+    case 'u': offset = el->offset() - PointF(0.0, step);
+        break;
+    default: offset = el->offset() + PointF(0.0, step);
+        break;
+    }
+    execute(score, "Nudge element", [&]() { el->undoChangeProperty(Pid::OFFSET, offset, PropertyFlags::UNSTYLED); });
 }
 
 //! Item L9r: NotationInteraction::addIntervalToSelectedNotes ("Add interval"), with the registerAction's
@@ -1713,6 +1765,12 @@ bool leve::shadowNoteShow(Score* score, const PointF& pos)
     return true;
 }
 
+//! Item L9r6: Left and Right, with Ctrl or not (NotationActionController::move, MoveDirection::Left and Right)
+static bool sidewaysOf(const std::string& code)
+{
+    return code == MOVE_LEFT || code == MOVE_RIGHT || code == MOVE_LEFT_QUICKLY || code == MOVE_RIGHT_QUICKLY;
+}
+
 //! Item L9r: the intervals, the four articulations, flip, the enharmonic spellings and repeat
 static bool l9rAction(const std::string& code)
 {
@@ -1760,7 +1818,7 @@ bool leve::actionKnown(const std::string& code)
     Pad pad;
     AccidentalType type;
     return code == UNDO || code == REDO || code == NOTE_INPUT || l9r2Action(code) || code == CANCEL || code == DELETE_SELECTION
-           || code == MOVE_LEFT || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type) || pitchOf(code) >= 0
+           || sidewaysOf(code) || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type) || pitchOf(code) >= 0
            || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == COPY || code == CUT || code == PASTE
            || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET
            || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code) || l9r4Action(code) || l9r5Action(code);
@@ -1770,7 +1828,7 @@ bool leve::actionMayEdit(const std::string& code)
 {
     Pad pad;
     AccidentalType type;
-    return code == DELETE_SELECTION || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type)
+    return code == DELETE_SELECTION || sidewaysOf(code) || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type)
            || pitchOf(code) >= 0 || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == CUT
            || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET || l9rAction(code)
            || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code) || l9r5Action(code);
@@ -1830,8 +1888,12 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         return false;
     }
 
-    if (code == MOVE_LEFT) {
-        //! NotationActionController::move(MoveDirection::Left, false): the selection's (item L5j2)
+    //! NotationActionController::move(MoveDirection::Left and Right): the selection's (item L5j2), but on a text
+    //! selected (item L9r6: selectedElement->isTextBase(), interaction->nudge). (The playback's beats while it plays and
+    //! the text's navigation while it is edited are the page's.)
+    const EngravingItem* selected = score->selection().element();
+    const bool nudgeSideways = sidewaysOf(code) && selected && selected->isTextBase();
+    if (sidewaysOf(code) && !nudgeSideways) {
         return selectionAction(score, code, out.click);
     }
 
@@ -1853,7 +1915,12 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     const NoteTool tool = noteToolOf(code);
     const int fret = fretOf(code);
     bool done = true;
-    if (tool != NoteTool::NONE) {
+    if (nudgeSideways) {
+        //! Item L9r6: nudge, then seekAndPlaySelectedElement(playChord false)
+        const bool quickly = code == MOVE_LEFT_QUICKLY || code == MOVE_RIGHT_QUICKLY;
+        nudgeElement(score, code == MOVE_LEFT || code == MOVE_LEFT_QUICKLY ? 'l' : 'r', quickly);
+        seekAndPlaySelectedElement(score, out);
+    } else if (tool != NoteTool::NONE) {
         //! Item L9r3
         noteTool(score, tool, out);
     } else if (fret >= 0) {

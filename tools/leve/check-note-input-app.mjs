@@ -121,6 +121,9 @@ function keyOf(key) {
   if (/^[hk]$/.test(key)) return key;
   if (/^shift\+\d$/.test(key)) return `Shift+Digit${key.slice(-1)}`;
   if (key === ';') return 'Semicolon';
+  // Item L9r6: the next and previous element, and Left with Ctrl
+  const L9R6 = { 'alt+right': 'Alt+ArrowRight', 'alt+left': 'Alt+ArrowLeft', 'ctrl+left': 'Control+ArrowLeft' };
+  if (L9R6[key]) return L9R6[key];
   throw new Error(`no key for ${key}`);
 }
 
@@ -383,7 +386,9 @@ if (!wanted.length) {
   // (item L9r4: paste-more.json with the system's clipboard allowed, so its copies and pastes go through it, clipboard.ts)
   for (const [stepsFile, baseFile] of [['notes-more', 'base.mscz'], ['piano-tools', 'piano-base.mscz'], ['paste-more', 'base.mscz'],
     // (item L9r5: the tablature and the percussion, by their keys)
-    ['tab-input', 'tab-base.mscz'], ['drum-input', 'drum-base.mscz']]) {
+    ['tab-input', 'tab-base.mscz'], ['drum-input', 'drum-base.mscz'],
+    // (item L9r6: the arrows on lyrics, texts and articulations)
+    ['text-arrows', 'text-base.mscz']]) {
     console.log(`the other actions on notes, ${stepsFile}.json (item L9r3)`);
     const systemClipboard = stepsFile === 'paste-more' ? ['clipboard-read', 'clipboard-write'] : [];
     const more = await (await browser.newContext({ locale: 'en-US', viewport: { width, height }, permissions: systemClipboard })).newPage();

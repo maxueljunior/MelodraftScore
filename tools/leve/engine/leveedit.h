@@ -19,6 +19,8 @@
  * ("action://notation/copy", "cut" and "paste"), with MuseScore's clipboard kept by the page's worker (ActionOut's
  * clipboard, and the paste's `args`). Item L9h: the click of the note input ("put-note", with Shift replacing the
  * chord and with Ctrl inserting, and "remove-note", the right button) and the shadow note that follows the mouse.
+ * Item L9r6: the arrows on a lyric (Up and Down, its verse), a text or an articulation (nudged): "pitch-up" and the
+ * others, and "notation-move-left" and "-right" (with "-quickly") on a text.
  * Undo and Redo are the engine's (main.cpp, leve_action), which keeps the score's parts.
  */
 #pragma once

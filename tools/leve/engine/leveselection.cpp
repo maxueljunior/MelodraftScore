@@ -1086,7 +1086,7 @@ bool leve::selectionAction(Score* score, const std::string& code, SelectionClick
         } else {
             const EngravingItem* selected = score->selection().element();
             if (selected && selected->isTextBase()) {
-                //! interaction->nudge: an edit (not in the app yet)
+                //! interaction->nudge: an edit, which the page sends as leve_action (item L9r6)
                 seek = false;
             } else {
                 if (score->selection().isNone()) {

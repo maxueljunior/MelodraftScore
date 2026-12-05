@@ -1,0 +1,8 @@
+[
+  { "name": "lyrics to the verse below and back", "keys": "bar:1 alt+right alt+right alt+right alt+right down down up alt+right alt+right down alt+right alt+right up esc" },
+  { "name": "a lyric nudged with Ctrl and to the sides", "keys": "bar:9 alt+right ctrl+down ctrl+up ctrl+up right right ctrl+left alt+right up esc" },
+  { "name": "a staff text nudged", "keys": "bar:3 alt+right up up right ctrl+right ctrl+up left down esc" },
+  { "name": "a dynamic nudged", "keys": "bar:5 alt+right down ctrl+down ctrl+left right esc" },
+  { "name": "articulations nudged", "keys": "bar:7 alt+right up up ctrl+down alt+right down ctrl+up esc" },
+  { "name": "Right on an articulation moves the selection", "keys": "bar:7 alt+right alt+right alt+right alt+right right up left down esc" }
+]
