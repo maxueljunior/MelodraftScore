@@ -184,6 +184,12 @@ void playbackMidiInput(mu::engraving::MasterScore* score, const std::vector<uint
 //! instrument's off stream. Only while the audio engine runs; `score` is the open score.
 void playbackPlayElement(mu::engraving::MasterScore* score, const mu::engraving::EngravingItem* element);
 
+//! Item L9r8: PlaybackController::playNotes with the input state's notes of `shown` (the notation shown: `score` or
+//! one of its parts), as the note input by duration hears the pitch chosen; and PlaybackController::playMetronome, the
+//! metronome's click at a raw tick (the real-time advance by the pedal). Only while the audio engine runs.
+void playbackPlayInputNotes(mu::engraving::MasterScore* score, mu::engraving::Score* shown);
+void playbackPlayMetronome(mu::engraving::MasterScore* score, int tick);
+
 //! Whether the page shows the mixer's meters (MixerChannelItem's VolumePressureMeter). While on, each channel's
 //! signal changes from the audio engine go to Module.onMeter(channel id, left dBFS, right dBFS); the first time
 //! for a track, it subscribes to them (MixerPanelModel). Needs no audio: with none yet, it waits for the tracks.

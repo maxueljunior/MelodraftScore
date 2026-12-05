@@ -108,9 +108,20 @@ interface PlaySettings {
   pan: boolean;
   /** "Hear playback when editing" (PlaybackConfiguration::playNotesWhenEditing, item L5j2): the note clicked is heard. */
   hearWhenEditing: boolean;
+  /** Item L9r8: "Play when setting pitch (input by duration mode only)" (NotationConfiguration::
+   *  isPlayPreviewNotesInInputByDuration): the pitch chosen by a letter or the arrows is heard. */
+  previewByDuration: boolean;
 }
 const PLAY_STORE = 'notavia-playback';
-const PLAY_DEFAULTS: Readonly<PlaySettings> = { metronome: false, countIn: false, repeats: true, chordSymbols: true, pan: true, hearWhenEditing: true };
+const PLAY_DEFAULTS: Readonly<PlaySettings> = {
+  metronome: false,
+  countIn: false,
+  repeats: true,
+  chordSymbols: true,
+  pan: true,
+  hearWhenEditing: true,
+  previewByDuration: true,
+};
 const playSettings: PlaySettings = { ...PLAY_DEFAULTS };
 try {
   const kept = JSON.parse(localStorage.getItem(PLAY_STORE) ?? '{}') as Partial<PlaySettings>;
@@ -1426,9 +1437,11 @@ const preferencesHost: PreferencesHost = {
   // Braille > "Show braille panel" (item L3f3): the desktop's setting that View > Braille also turns on and off
   braillePanel: () => panel === 'braille',
   hearWhenEditing: () => playSettings.hearWhenEditing,
-  applied(prefs, braillePanel, hear) {
-    if (hear !== playSettings.hearWhenEditing) {
+  previewByDuration: () => playSettings.previewByDuration,
+  applied(prefs, braillePanel, hear, preview) {
+    if (hear !== playSettings.hearWhenEditing || preview !== playSettings.previewByDuration) {
       playSettings.hearWhenEditing = hear;
+      playSettings.previewByDuration = preview;
       savePlaySettings();
     }
     const brailleChanged = prefs.brailleTable !== appPrefs.brailleTable || prefs.brailleIntervalDirection !== appPrefs.brailleIntervalDirection;
@@ -2575,6 +2588,7 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   view.setSelection(selection);
   // Item L9h: out of note input there is no shadow note (NotationInteraction: hideShadowNote on the state's change)
   if (!inNoteInput()) hideShadow();
+  showInputPreview();
   showNoteBar();
   if (result.play) showPlay(result.play);
   // The mixer shows the tracks muted outside a range (PlaybackController::updateSoloMuteStates)
@@ -2591,6 +2605,30 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   // NotationInteraction::showItem, when "Pan score automatically" is on (NotationConfiguration::isAutomaticallyPanEnabled)
   if (selection.show && playSettings.pan) view.showRect(...selection.show);
   if (selection.play) hearSelected();
+}
+
+/** Counts the previews asked (item L9r8): only the last one asked is shown. */
+let previewGeneration = 0;
+
+/** Item L9r8: NotationInteraction::paint draws the note input's preview by duration (drawInputPreview: the input's
+ *  notes at the cursor, in the voice's highlight color) while the note input is by duration; asked again after each
+ *  selection shown (each action shows one), as the desktop draws it again with the score. */
+function showInputPreview(): void {
+  previewGeneration += 1;
+  const byDuration = inNoteInput() && !!selectionShown?.bar?.checked.includes('note-input-by-duration');
+  if (!byDuration || !current) {
+    if (view.previewShown) view.setPreview(null);
+    return;
+  }
+  const generation = previewGeneration;
+  const score = current;
+  engine.request('inputPreview', {}).then(
+    async (preview) => {
+      if (preview) await fontsReady(preview.fonts);
+      if (score === current && generation === previewGeneration) view.setPreview(preview);
+    },
+    (error: unknown) => console.error('input preview:', error),
+  );
 }
 
 /** One selection request at a time, in order, for the score shown when it was asked. Gives the reply, or null when
@@ -2650,13 +2688,51 @@ let hearAsked = 0;
  *  element is heard once it and the score's sounds are ready (item L5j3): if it is still the one to hear (the engine
  *  forgets it at the next click or action, or once heard) and it is not too late. */
 function hearSelected(): void {
-  if (!playSettings.hearWhenEditing || !current) return;
+  if (!playSettings.hearWhenEditing) return;
+  hear(() => engine.request('playElement', {}));
+}
+
+/** Item L9r8: PlaybackController::playNotes with the input's notes (NotationActionController::handleNoteAction and
+ *  moveInputNotes in the note input by duration), with "Hear playback when editing" (playElements) and "Play when
+ *  setting pitch" (isPlayPreviewNotesInInputByDuration) on. */
+function hearInputNotes(): void {
+  if (!playSettings.hearWhenEditing || !playSettings.previewByDuration) return;
+  hear(() => engine.request('playInputNotes', {}));
+}
+
+/** Item L9r8: NotationMidiInput::doRealtimeAdvance by the pedal: enableMetronome (the metronome switched on when it is
+ *  off), the click at the input's tick (PlaybackController::playMetronome, which hears no "Hear playback" setting), and
+ *  disableMetronome 500 ms later, which switches it off again when the advance switched it on. */
+let metronomeSwitchedOn = false;
+let metronomeOffTimer = 0;
+function realtimeClick(tick: number): void {
+  if (!current) return;
+  const switchOn = !lastPlay.metronome;
+  if (switchOn) metronomeSwitchedOn = true;
+  // (the click after the metronome is on: the worker takes the requests in order)
+  void (switchOn ? sendPlay('metronome') : Promise.resolve()).then(() => hear(() => engine.request('playMetronome', { tick })));
+  if (metronomeSwitchedOn) {
+    clearTimeout(metronomeOffTimer);
+    metronomeOffTimer = window.setTimeout(() => {
+      metronomeOffTimer = 0;
+      if (!metronomeSwitchedOn) return;
+      metronomeSwitchedOn = false;
+      if (lastPlay.metronome) void sendPlay('metronome');
+    }, 500);
+  }
+}
+
+/** What PlaybackController sends to the instruments' off stream (`request`), heard now; with no audio engine, the
+ *  user's action starts it and it is heard once ready, as hearSelected. */
+function hear(request: () => Promise<unknown>): void {
+  if (!current) return;
   const asked = performance.now();
   const score = current;
   if (!audio) {
     const activated = (navigator as { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive ?? true;
     if (!activated) return;
     hearAsked = asked;
+    hearRequest = request;
     if (hearWaiting) return;
     hearWaiting = true;
     void holdingAudio(async () => {
@@ -2665,21 +2741,23 @@ function hearSelected(): void {
       } finally {
         hearWaiting = false;
       }
-      await hearNow(score, hearAsked);
+      await hearNow(score, hearAsked, hearRequest);
     });
     return;
   }
-  void holdingAudio(() => hearNow(score, asked));
+  void holdingAudio(() => hearNow(score, asked, request));
 }
+/** The last thing asked to be heard while the audio engine starts. */
+let hearRequest: () => Promise<unknown> = () => Promise.resolve();
 
-async function hearNow(score: OpenScore, asked: number): Promise<void> {
+async function hearNow(score: OpenScore, asked: number, request: () => Promise<unknown>): Promise<void> {
   const output = audio;
   if (!output || score !== current) return;
   try {
     await currentInEngine();
     if (!lastPlay.loaded) await output.ensureSounds();
     if (score !== current || performance.now() - asked > HEAR_LATE_MS) return;
-    await engine.request('playElement', {});
+    await request();
   } catch {
     // not heard
   }
@@ -3381,6 +3459,9 @@ function noteAction(code: string, args?: string): Promise<void> {
     // (NotationNoteInput::padNote and addNote: hideShadowNote)
     if (SHADOW_HIDERS.test(code)) hideShadow();
     applySelection(result.selection);
+    // Item L9r8: the pitch chosen in the note input by duration heard, and the real-time advance's metronome click
+    if (result.playInput) hearInputNotes();
+    if (result.metronome !== undefined) realtimeClick(result.metronome);
     // What the desktop says to the screen reader (NotationNoteInput: the method's name, "Normal mode")
     const announced = result.announce && ANNOUNCED[result.announce];
     if (announced) tell(t(announced));

@@ -6960,6 +6960,96 @@ test.describe('light version', () => {
     expect(await loudestOver(page, 2000)).toBeLessThan(0.0005);
   });
 
+  // Item L9r8: by duration the input's pitch is drawn at the cursor (drawInputPreview) and heard as it is chosen by a
+  // letter or an arrow ("Play when setting pitch", Preferences > Note input), and the real-time advance by the pedal
+  // clicks the metronome, switched on for 500 ms (tools/leve/check-input-preview.mjs compares the preview's line and the
+  // pitch heard with the note written)
+  test('by duration: the pitch chosen drawn at the cursor and heard; the real-time advance clicks the metronome', async ({ page }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    await start(page);
+    await openShort(page, 'tests/fixtures/note-input/base.mscz');
+    await playAndWait(page);
+    await page.getByRole('button', { name: 'Pausar' }).click();
+    await expect(page.locator('body')).not.toHaveAttribute('data-play', 'running');
+    type Stats = { inputNotesHeard: number; metronomeClicks: number; elementsHeard: number };
+    const stats = () => page.evaluate(() => (window as unknown as { leveStats(): Promise<Stats> }).leveStats()) as Promise<Stats>;
+    const idle = () => page.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
+    const preview = page.locator('canvas.input-preview');
+    const cursor = page.locator('.input-cursor');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('m');
+    await expect(cursor).toBeVisible();
+    // The preview at the cursor, drawn
+    await expect(preview).toBeVisible();
+    const box = async () => (await preview.boundingBox())!;
+    const inCursor = async () => {
+      const [p, c] = [await box(), (await cursor.boundingBox())!];
+      return p.x < c.x + c.width + 20 && p.x + p.width > c.x - 20;
+    };
+    expect(await inCursor()).toBe(true);
+    const drawn = () => preview.evaluate((canvas: HTMLCanvasElement) => {
+      const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+      let ink = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 0) ink += 1;
+      return ink;
+    });
+    expect(await drawn()).toBeGreaterThan(20);
+    // A letter: heard, and the preview moves to its line; Up: heard again, a step higher
+    const heard = (await stats()).inputNotesHeard;
+    await page.keyboard.press('c');
+    await expect.poll(async () => (await stats()).inputNotesHeard).toBe(heard + 1);
+    expect(await loudestOver(page, 600)).toBeGreaterThan(0.005);
+    await idle();
+    const atC = (await box()).y;
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(async () => (await stats()).inputNotesHeard).toBe(heard + 2);
+    await expect.poll(async () => (await box()).y).toBeLessThan(atC);
+    // The duration enters it: the note written heard (as before), not the preview; the preview goes on to the next place
+    const elements = (await stats()).elementsHeard;
+    const x = (await box()).x;
+    await page.keyboard.press('5');
+    await expect.poll(async () => (await stats()).elementsHeard).toBe(elements + 1);
+    expect((await stats()).inputNotesHeard).toBe(heard + 2);
+    await expect.poll(async () => (await box()).x).toBeGreaterThan(x);
+    // Preferences > Note input > "Play when setting pitch" off: the letter is not heard, the preview still drawn
+    await page.keyboard.press('Escape');
+    await page.getByRole('menuitem', { name: 'Editar' }).click();
+    await page.getByRole('menuitem', { name: /Preferências/ }).click();
+    await page.getByRole('tab', { name: 'Inserção de notas' }).click();
+    const whenPitch = page.getByRole('checkbox', { name: /Reproduzir ao definir a altura/ });
+    await expect(whenPitch).toBeChecked();
+    await expect(whenPitch).toBeEnabled();
+    await whenPitch.uncheck();
+    await page.getByRole('button', { name: 'OK' }).click();
+    await expect(page.getByRole('dialog', { name: 'Preferências' })).toBeHidden();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await idle();
+    await page.keyboard.press('m');
+    await expect(page.getByRole('button', { name: 'Inserir por duração' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(preview).toBeVisible();
+    await page.keyboard.press('d');
+    await idle();
+    await page.waitForTimeout(300);
+    expect((await stats()).inputNotesHeard).toBe(heard + 2);
+    // Out of the note input by duration there is no preview
+    await page.keyboard.press('Escape');
+    await expect(preview).toBeHidden();
+    // The real-time advance by the pedal: the metronome's click, the metronome on for a moment, then off again
+    const metronome = page.getByRole('button', { name: 'Metrônomo' });
+    await expect(metronome).toHaveAttribute('aria-pressed', 'false');
+    await page.keyboard.press('Control+Home');
+    await page.evaluate(() => (window as unknown as { leveCommand: (code: string) => boolean }).leveCommand('note-input-realtime-manual'));
+    await idle();
+    await expect(preview).toBeHidden();
+    const clicks = (await stats()).metronomeClicks;
+    await page.keyboard.press('NumpadEnter');
+    await expect.poll(async () => (await stats()).metronomeClicks).toBe(clicks + 1);
+    expect(await loudestOver(page, 400)).toBeGreaterThan(0.005);
+    await expect(metronome).toHaveAttribute('aria-pressed', 'false');
+  });
+
   // Item L9d: the rests, the accidentals, the pitch, the chord and the voices, by their keys, the toolbar and Add > Notes
   // (that the 12 scenarios of item L9d give the real app's bars, tools/leve/check-note-input-app.mjs checks)
   test('the note input keys of L9d: the arrows, an accidental, the voices, the rest and Shift and a letter, on a selection and in note input', async ({ page }) => {

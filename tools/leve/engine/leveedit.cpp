@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <climits>
+#include <cstdlib>
 #include <cstring>
 #include <set>
 #include <sstream>
@@ -40,6 +42,7 @@
 #include "engraving/dom/stafftype.h"
 #include "engraving/dom/stringdata.h"
 #include "engraving/dom/spanner.h"
+#include "engraving/dom/system.h"
 #include "engraving/dom/tie.h"
 #include "engraving/dom/tuplet.h"
 #include "engraving/dom/utils.h"
@@ -419,9 +422,11 @@ void handleNoteAction(Score* score, int note, bool chord, leve::ActionOut& out, 
 
     //! Item L9r2: by duration a letter (NoteAddingMode::NextChord) is the note the next duration enters
     if (!chord && !insert && score->inputState().usingNoteEntryMethod(NoteEntryMethod::BY_DURATION)) {
-        //! NotationNoteInput::setRestMode(false) and setInputNote (the note heard: the page's, item L9r8)
+        //! NotationNoteInput::setRestMode(false) and setInputNote, then the input's notes heard (item L9r8: playNotes,
+        //! with isPlayPreviewNotesInInputByDuration: the page's)
         score->inputState().setRest(false);
         leve::noteInputSetInputNote(score, params);
+        out.playInput = true;
         return;
     }
 
@@ -451,9 +456,10 @@ bool handleDrumNoteAction(Score* score, const std::string& args, leve::ActionOut
     params.drumPitch = pitch;
 
     if (mode == 0 && score->inputState().usingNoteEntryMethod(NoteEntryMethod::BY_DURATION)) {
-        //! NotationNoteInput::setRestMode(false) and setInputNote (the note heard: the page's, item L9r8)
+        //! NotationNoteInput::setRestMode(false) and setInputNote, then the input's notes heard (item L9r8)
         score->inputState().setRest(false);
         leve::noteInputSetInputNote(score, params);
+        out.playInput = true;
         return true;
     }
 
@@ -592,10 +598,11 @@ bool movePitch(Score* score, bool up, bool quickly, leve::ActionOut& out)
     }
     //! (nudgeAnchors: the app has no grip editing yet, item L9r12)
     if (leve::noteInputMode(score) && score->inputState().usingNoteEntryMethod(NoteEntryMethod::BY_DURATION)) {
-        //! Item L9r2: NotationActionController::moveInputNotes (setRestMode(false); the notes heard: the page's, item
-        //! L9r8), and nothing sought
+        //! Item L9r2: NotationActionController::moveInputNotes (setRestMode(false); item L9r8: the input's notes heard),
+        //! and nothing sought
         score->inputState().setRest(false);
         leve::noteInputMoveInputNotes(score, up, quickly ? UpDownMode::OCTAVE : UpDownMode::DIATONIC);
+        out.playInput = true;
         return true;
     }
     if (leve::noteInputMode(score) && score->inputState().staffGroup() == StaffGroup::TAB) {
@@ -1477,9 +1484,10 @@ void noteTool(Score* score, NoteTool tool, leve::ActionOut& out)
         //! NotationActionController::movePitchDiatonic
         const bool up = tool == NoteTool::PITCH_UP_DIATONIC;
         if (leve::noteInputMode(score) && score->inputState().usingNoteEntryMethod(NoteEntryMethod::BY_DURATION)) {
-            //! moveInputNotes (setRestMode(false); the notes heard: the page's, item L9r8)
+            //! moveInputNotes (setRestMode(false); item L9r8: the input's notes heard)
             score->inputState().setRest(false);
             leve::noteInputMoveInputNotes(score, up, UpDownMode::DIATONIC);
+            out.playInput = true;
             return;
         }
         leve::noteInputMovePitch(score, up, UpDownMode::DIATONIC);
@@ -1657,23 +1665,24 @@ Color lighter135(const Color& color)
 }
 }
 
-bool leve::shadowNoteShow(Score* score, const PointF& pos)
-{
-    //! NotationInteraction::showShadowNoteForPosition
-    const InputState& inputState = score->inputState();
-    ShadowNote& shadowNote = *score->shadowNote();
-
+namespace {
+//! NotationInteraction::ShadowNoteParams
+struct ShadowNoteParams {
+    TDuration duration;
+    AccidentalType accidentalType = AccidentalType::NONE;
+    std::set<SymId> articulationIds;
     Position position;
-    if (!score->getPosition(&position, pos, inputState.voice())) {
-        shadowNote.setVisible(false);
-        return false;
-    }
+};
 
-    const TDuration duration = inputState.duration();
-    const AccidentalType accidentalType = inputState.accidentalType();
-    const std::set<SymId> articulationIds = inputState.articulationIds();
+//! NotationInteraction::doShowShadowNote
+bool doShowShadowNote(Score* score, ShadowNote& shadowNote, ShadowNoteParams& params)
+{
+    Position& position = params.position;
+    const InputState& inputState = score->inputState();
+    const TDuration& duration = params.duration;
+    const AccidentalType accidentalType = params.accidentalType;
+    const std::set<SymId>& articulationIds = params.articulationIds;
 
-    //! NotationInteraction::doShowShadowNote
     const Staff* staff = score->staff(position.staffIdx);
 
     Segment* segment = position.segment;
@@ -1763,6 +1772,185 @@ bool leve::shadowNoteShow(Score* score, const PointF& pos)
     shadowNote.setPos(position.pos);
 
     return true;
+}
+
+//! NotationInteraction's accidentalType (for previewNotes): the accidental the input note would get at `line`
+AccidentalType previewAccidentalType(const InputState& is, const NoteVal& nval, int line)
+{
+    if (is.rest()) {
+        return AccidentalType::NONE;
+    }
+
+    AccidentalVal accVal = AccidentalVal::NATURAL;
+    if (is.accidentalType() != AccidentalType::NONE) {
+        accVal = Accidental::subtype2value(is.accidentalType());
+    } else {
+        accVal = mu::engraving::noteValToAccidentalVal(nval, is.staff(), is.tick());
+    }
+
+    bool error = false;
+    const AccidentalVal existingAccVal = is.segment()->measure()->findAccidental(is.segment(), is.staffIdx(), line, error);
+
+    if (!error && accVal != existingAccVal) {
+        AccidentalType type = Accidental::value2subtype(accVal);
+        if (type == AccidentalType::NONE) {
+            type = AccidentalType::NATURAL;
+        }
+
+        return type;
+    }
+
+    return AccidentalType::NONE;
+}
+
+//! NotationInteraction::previewNotes
+std::vector<ShadowNoteParams> previewNotes(Score* score)
+{
+    std::vector<ShadowNoteParams> result;
+
+    const InputState& is = score->inputState();
+    if (!is.isValid()) {
+        return result;
+    }
+
+    Segment* segment = is.segment();
+    const staff_idx_t staffIdx = is.staffIdx();
+    const Staff* staff = score->staff(staffIdx);
+    const System* system = segment->system();
+    const SysStaff* sysStaff = system ? system->staff(staffIdx) : nullptr;
+    const Measure* measure = segment->measure();
+
+    if (!staff || !sysStaff || !measure) {
+        return result;
+    }
+
+    const Fraction tick = is.tick();
+    const PointF measurePos = measure->canvasPos();
+    const double lineDist = staff->staffType(tick)->lineDistance().val()
+                            * (staff->isTabStaff(tick) ? 1 : .5)
+                            * staff->staffMag(tick)
+                            * score->style().spatium();
+
+    NoteValList nvals;
+    if (is.rest()) {
+        nvals.push_back(NoteVal());
+    } else {
+        nvals = is.notes();
+    }
+
+    ShadowNoteParams params;
+    params.duration = is.rest() ? is.duration() : TDuration();
+    params.position.segment = segment;
+    params.position.staffIdx = staffIdx;
+
+    result.reserve(nvals.size());
+
+    for (const NoteVal& nval : nvals) {
+        const int line = mu::engraving::noteValToLine(nval, staff, tick);
+        const double y = sysStaff->y() + line * lineDist;
+
+        params.accidentalType = previewAccidentalType(is, nval, line);
+        params.position.line = line;
+        params.position.pos = PointF(segment->x(), y) + measurePos;
+
+        result.push_back(params);
+    }
+
+    std::sort(result.begin(), result.end(), [](const ShadowNoteParams& p1, const ShadowNoteParams& p2) {
+        return p1.position.line < p2.position.line;
+    });
+
+    return result;
+}
+}
+
+bool leve::shadowNoteShow(Score* score, const PointF& pos)
+{
+    //! NotationInteraction::showShadowNoteForPosition
+    const InputState& inputState = score->inputState();
+    ShadowNote& shadowNote = *score->shadowNote();
+
+    ShadowNoteParams params;
+    if (!score->getPosition(&params.position, pos, inputState.voice())) {
+        shadowNote.setVisible(false);
+        return false;
+    }
+
+    params.duration = inputState.duration();
+    params.accidentalType = inputState.accidentalType();
+    params.articulationIds = inputState.articulationIds();
+
+    return doShowShadowNote(score, shadowNote, params);
+}
+
+std::vector<ShadowNote*> leve::inputPreviewNotes(Score* score)
+{
+    std::vector<ShadowNote*> drawn;
+    //! NotationInteraction::shouldDrawInputPreview
+    if (!leve::noteInputMode(score) || !score->inputState().usingNoteEntryMethod(NoteEntryMethod::BY_DURATION)) {
+        return drawn;
+    }
+
+    //! NotationInteraction::drawInputPreview
+    std::vector<ShadowNoteParams> paramsList = previewNotes(score);
+    if (paramsList.empty()) {
+        return drawn;
+    }
+
+    std::vector<ShadowNote*> previewList;
+    previewList.reserve(paramsList.size());
+
+    const InputState& is = score->inputState();
+
+    for (ShadowNoteParams& params : paramsList) {
+        ShadowNote* preview = new ShadowNote(score);
+        doShowShadowNote(score, *preview, params);
+        previewList.push_back(preview);
+    }
+
+    const bool isUp = !is.rest() && previewList.front()->computeUp();
+    bool isLeft = isUp;
+    int prevLine = INT_MAX;
+
+    auto correctNotePositionIfNeed = [&](ShadowNote* note) {
+        if (paramsList.size() == 1) {
+            return;
+        }
+
+        const bool conflict = std::abs(prevLine - note->lineIndex()) < 2;
+        prevLine = note->lineIndex();
+
+        if (conflict || (isUp != isLeft)) {
+            isLeft = !isLeft;
+        }
+
+        if (isUp == isLeft) {
+            return;
+        }
+
+        const RectF noteheadBbox = note->symBbox(note->noteheadSymbol());
+
+        if (isLeft) {
+            note->move(PointF(-noteheadBbox.width(), 0.));
+        } else {
+            note->move(PointF(noteheadBbox.width(), 0.));
+        }
+    };
+
+    //! (each drawn as it is moved: here they are given in that order)
+    if (isUp) {
+        for (auto it = previewList.rbegin(); it != previewList.rend(); ++it) {
+            correctNotePositionIfNeed(*it);
+            drawn.push_back(*it);
+        }
+    } else {
+        for (auto it = previewList.begin(); it != previewList.end(); ++it) {
+            correctNotePositionIfNeed(*it);
+            drawn.push_back(*it);
+        }
+    }
+
+    return drawn;
 }
 
 //! Item L9r6: Left and Right, with Ctrl or not (NotationActionController::move, MoveDirection::Left and Right)
@@ -1949,10 +2137,12 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
                               score->inputState().usingNoteEntryMethod(NoteEntryMethod::TIMEWISE) ? NoteEntryMethod::BY_NOTE_NAME
                               : NoteEntryMethod::TIMEWISE, out);
     } else if (code == REALTIME_ADVANCE) {
-        //! Item L9r2: NotationMidiInput::onRealtimeAdvance. By the pedal, doRealtimeAdvance (the metronome's click: the
-        //! page's, item L9r8); by the metronome it starts and stops the clock that advances (item L9r8); in the other
+        //! Item L9r2: NotationMidiInput::onRealtimeAdvance. By the pedal, doRealtimeAdvance: item L9r8, the metronome's
+        //! click at the input's tick before the advance (playMetronome; enableMetronome and disableMetronome 500 ms
+        //! later: the page's); by the metronome it starts and stops the clock that advances (item L5r2); in the other
         //! methods nothing
         if (score->inputState().usingNoteEntryMethod(NoteEntryMethod::REALTIME_MANUAL)) {
+            out.metronomeTick = score->inputState().tick().ticks();
             leve::noteInputRealtimeAdvance(score);
         }
     } else if (code == CANCEL) {

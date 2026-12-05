@@ -91,6 +91,10 @@ export class ScoreView {
    *  over the page it is on, so the mouse moving draws only it. */
   private readonly shadowEl = Object.assign(document.createElement('canvas'), { className: 'shadow-note', hidden: true });
   private shadow: ShadowNote | null = null;
+  /** The note input's preview by duration (item L9r8: NotationInteraction::drawInputPreview), the input's notes at the
+   *  cursor, drawn by the engine as the shadow note is, on a canvas of its own. */
+  private readonly previewEl = Object.assign(document.createElement('canvas'), { className: 'shadow-note input-preview', hidden: true });
+  private preview: ShadowNote | null = null;
 
   private readonly scroller: HTMLElement;
   private readonly load: (index: number) => Promise<DrawPage>;
@@ -199,24 +203,43 @@ export class ScoreView {
     this.inputEl.hidden = true;
     this.lasso = null;
     this.lassoEl.hidden = true;
-    this.setShadow(null);
+    this.preview = null;
+    this.shadow = null;
+    this.placeShadow();
   }
 
   /** Shows the note input's shadow note (item L9h), or hides it with null. */
   setShadow(shadow: ShadowNote | null): void {
     this.shadow = shadow;
-    this.placeShadow();
+    this.placeOverlay(this.shadowEl, () => this.shadow);
   }
 
   get shadowShown(): boolean {
     return !this.shadowEl.hidden;
   }
 
-  /** TDraw's ShadowNote, as the engine drew it, at the pixels of the page under it. */
+  /** Shows the note input's preview by duration (item L9r8: NotationInteraction::drawInputPreview), or hides it with
+   *  null. */
+  setPreview(preview: ShadowNote | null): void {
+    this.preview = preview;
+    this.placeOverlay(this.previewEl, () => this.preview);
+  }
+
+  get previewShown(): boolean {
+    return !this.previewEl.hidden;
+  }
+
+  /** The shadow note and the preview at the zoom and the pages' places now. */
   private placeShadow(): void {
-    const shadow = this.shadow;
+    this.placeOverlay(this.shadowEl, () => this.shadow);
+    this.placeOverlay(this.previewEl, () => this.preview);
+  }
+
+  /** TDraw's ShadowNote, as the engine drew it, at the pixels of the page under it (`now` gives the one to show, which
+   *  may change while the text masks are made). */
+  private placeOverlay(canvas: HTMLCanvasElement, now: () => ShadowNote | null): void {
+    const shadow = now();
     const slot = shadow ? this.slots[shadow.index] : undefined;
-    const canvas = this.shadowEl;
     if (!shadow || !slot) {
       canvas.hidden = true;
       canvas.width = 0;
@@ -241,7 +264,7 @@ export class ScoreView {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     if (!drawPage(ctx, shadow.page, scale, left, top, scale, false, MASK_BUDGET_MS)) {
       void makeTextMasks().then(() => {
-        if (this.shadow === shadow) this.placeShadow();
+        if (now() === shadow) this.placeOverlay(canvas, now);
       });
     }
     canvas.hidden = false;

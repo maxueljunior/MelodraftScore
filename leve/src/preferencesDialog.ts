@@ -49,7 +49,7 @@ const NOTES = {
     prefsMuteHidden: 'It acts when you hide or show an instrument in the Layout panel; a score opens with its mixer as it was saved.',
     prefsBrailleLead: 'The table translates the lyrics and texts the Braille panel shows, from the next measure it shows. The interval direction is how the six-key input reads the intervals of a chord: “Auto” follows the clef (down in the treble clefs and in the C clefs up to alto; up in the others, such as bass and tenor).',
     prefsBrailleOff: 'These options work with the Braille panel: show it to change them.',
-    prefsNoteInputLead: 'The default input mode is used by the Note input item (in the Add > Notes menu, and the pencil on a phone); N always starts input by note name. “%1” works at once. The other settings of this page are not available yet.',
+    prefsNoteInputLead: 'The default input mode is used by the Note input item (in the Add > Notes menu, and the pencil on a phone); N always starts input by note name. “%1” and “%2” work at once. The other settings of this page are not available yet.',
   },
   pt: {
     prefsImportLead: 'Estas configurações valem quando você abre um arquivo de outro programa, como MusicXML, MIDI ou MEI. Uma partitura já aberta fica como foi aberta.',
@@ -81,7 +81,7 @@ const NOTES = {
     prefsMuteHidden: 'Vale quando você oculta ou exibe um instrumento no painel Layout; uma partitura abre com o mixer como foi salvo.',
     prefsBrailleLead: 'A tabela traduz a letra e os textos que o painel Braille mostra, a partir do próximo compasso que ele mostrar. A direção dos intervalos é como a entrada de seis teclas lê os intervalos de um acorde: “Automático” segue a clave (para baixo nas claves de sol e nas de dó até a de contralto; para cima nas outras, como as de fá e de tenor).',
     prefsBrailleOff: 'Estas opções são do painel Braille: mostre o painel para mudá-las.',
-    prefsNoteInputLead: 'O modo de inserção padrão vale para o item “Inserção de notas” (no menu Adicionar > Notas, e o lápis no celular); N sempre começa por nome da nota. “%1” vale na hora. As outras configurações desta página ainda não estão disponíveis.',
+    prefsNoteInputLead: 'O modo de inserção padrão vale para o item “Inserção de notas” (no menu Adicionar > Notas, e o lápis no celular); N sempre começa por nome da nota. “%1” e “%2” valem na hora. As outras configurações desta página ainda não estão disponíveis.',
   },
 } as const;
 export type NoteKey = keyof (typeof NOTES)['en'];
@@ -99,6 +99,8 @@ interface Draft {
   braillePanel: boolean;
   /** Note input > "Hear playback when adding, editing, and selecting notes" (the Playback settings' item too). */
   hear: boolean;
+  /** Item L9r8: Note input > "Play when setting pitch (input by duration mode only)". */
+  preview: boolean;
 }
 
 /** What the app does when the settings change: OK kept them, or "Reset preferences" removed them all. */
@@ -120,8 +122,11 @@ export interface PreferencesHost {
   braillePanel(): boolean;
   /** Whether a note is heard when it is added, edited or selected (item L5j2). */
   hearWhenEditing(): boolean;
-  /** OK kept the settings; `braillePanel`, the Braille panel to show or not, and `hear` the note heard or not. */
-  applied(app: AppPrefs, braillePanel: boolean, hear: boolean): void;
+  /** Whether the pitch chosen in the note input by duration is heard (item L9r8). */
+  previewByDuration(): boolean;
+  /** OK kept the settings; `braillePanel`, the Braille panel to show or not, `hear` the note heard or not, and
+   *  `preview` the pitch chosen by duration heard or not. */
+  applied(app: AppPrefs, braillePanel: boolean, hear: boolean, preview: boolean): void;
   reset(): void;
 }
 
@@ -830,13 +835,14 @@ const braillePage: Page = {
 };
 
 /** Preferences > Note input (NoteInputPreferencesPage.qml, item L9r7), its sections in MuseScore's order. The default input
- *  mode (N and the toolbar's pencil start it) and "Hear playback when adding, editing, and selecting notes" work; the
+ *  mode (N and the toolbar's pencil start it), "Hear playback when adding, editing, and selecting notes" and (item
+ *  L9r8) "Play when setting pitch (input by duration mode only)" work; the
  *  rest is drawn with the desktop's defaults, switched off, until its function is here (the MIDI input, the preview's
  *  other options, the accidentals' side, the cursor above or on the staff, the voices dynamics apply to, the fretboard
  *  diagrams and the colors of notes out of range). */
 const noteInputPage: Page = {
   build(panel, draft) {
-    lead(panel, n('prefsNoteInputLead', tr('hearPlayback')));
+    lead(panel, n('prefsNoteInputLead', tr('hearPlayback'), tr('playWhenPitch')));
     const off = (...controls: HTMLElement[]) => {
       const box = document.createElement('div');
       box.className = 'prefs-disabled';
@@ -872,14 +878,24 @@ const noteInputPage: Page = {
       ),
     );
 
+    // NotePreviewSection: "Play when setting pitch" works (item L9r8), enabled while "Hear playback" is on, as the
+    // desktop's (enabled: root.playNotesWhenEditing)
     const preview = section(tr('notePreview'));
+    const whenPitch = checkbox(tr('playWhenPitch'), draft.preview, (on) => (draft.preview = on));
+    const hearChanged = (on: boolean) => {
+      whenPitch.querySelector('input')!.disabled = !on;
+      whenPitch.classList.toggle('prefs-disabled', !on);
+    };
     preview.append(
-      checkbox(tr('hearPlayback'), draft.hear, (on) => (draft.hear = on)),
+      checkbox(tr('hearPlayback'), draft.hear, (on) => {
+        draft.hear = on;
+        hearChanged(on);
+      }),
+      whenPitch,
       off(
         numberField(tr('playbackDuration'), 500, { min: 0, max: 10000, step: 50, unit: tr('ms') }).el,
         checkbox(tr('playChordEditing'), true),
         checkbox(tr('playChordSymbols'), true),
-        checkbox(tr('playWhenPitch'), true),
         checkbox(tr('playWithDynamics'), true),
         checkbox(tr('playMidiInput'), true),
         checkbox(tr('playMidiVelocity'), true),
@@ -898,6 +914,7 @@ const noteInputPage: Page = {
     const colors = section(tr('noteColors'));
     colors.append(off(checkbox(tr('colorOutside'), true), checkbox(tr('colorBends'), true)));
 
+    hearChanged(draft.hear);
     panel.append(input, midi, preview, voices, fretboard, colors);
   },
 };
@@ -919,7 +936,10 @@ const PAGES: Record<string, Page> = {
 export function showPreferences(opener: HTMLElement | null, host: PreferencesHost): void {
   if (document.getElementById('prefs-dlg')) return;
   const dialog = makeDialog('prefs-dlg', tr('title'));
-  let draft: Draft = { import: loadImportPrefs(), app: loadAppPrefs(), braillePanel: host.braillePanel(), hear: host.hearWhenEditing() };
+  let draft: Draft = { import: loadImportPrefs(), app: loadAppPrefs(), braillePanel: host.braillePanel(),
+    hear: host.hearWhenEditing(),
+    preview: host.previewByDuration(),
+  };
   if (!PAGES[lastPage]) lastPage = 'general';
 
   const layout = document.createElement('div');
@@ -1007,7 +1027,7 @@ export function showPreferences(opener: HTMLElement | null, host: PreferencesHos
           // no storage here: nothing was kept
         }
       }
-      draft = { import: { ...IMPORT_DEFAULTS }, app: { ...APP_DEFAULTS }, braillePanel: false, hear: true };
+      draft = { import: { ...IMPORT_DEFAULTS }, app: { ...APP_DEFAULTS }, braillePanel: false, hear: true, preview: true };
       host.reset();
       show(lastPage);
     });
@@ -1020,7 +1040,7 @@ export function showPreferences(opener: HTMLElement | null, host: PreferencesHos
       return;
     }
     kept = true;
-    host.applied(draft.app, draft.braillePanel, draft.hear);
+    host.applied(draft.app, draft.braillePanel, draft.hear, draft.preview);
     dialog.el.close();
   });
   dialog.foot.append(reset, dialog.cancel, ok);

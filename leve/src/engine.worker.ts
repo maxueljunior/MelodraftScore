@@ -1844,6 +1844,9 @@ let metersOn = false;
 let audioMessages = 0;
 /** The elements heard with the audio engine there (item L5j2: 'playElement'), for the browser test. */
 let elementsHeard = 0;
+/** Item L9r8: the input's notes heard ('playInputNotes') and the metronome's clicks ('playMetronome'). */
+let inputNotesHeard = 0;
+let metronomeClicks = 0;
 let signalMessages = 0;
 const meterLevels = new Map<string, [number, number]>();
 const meterChanged = new Set<string>();
@@ -2051,6 +2054,8 @@ function stats(): EngineStats {
     audioMessages,
     signalMessages,
     elementsHeard,
+    inputNotesHeard,
+    metronomeClicks,
     engineParts: engine ? Object.keys(engine.leveParts.loaded) : [],
     lateParts: engine ? engine.leveParts.late.slice() : [],
     enginesReplaced: brokenEngines.length,
@@ -2423,6 +2428,8 @@ async function handle(data: EngineRequest): Promise<void> {
           pages: number[] | 'all';
           saved?: string;
           clipboard?: string;
+          playInput?: boolean;
+          metronome?: number;
         };
         if (parsed.clipboard !== undefined) clipboard = parsed.clipboard;
         // Item L9a: an action that changed the score is kept to be done again (Undo and Redo as the parts' are), and
@@ -2451,6 +2458,8 @@ async function handle(data: EngineRequest): Promise<void> {
             dialog: parsed.dialog,
             warnings: parsed.warnings,
             copied: parsed.clipboard,
+            playInput: parsed.playInput,
+            metronome: parsed.metronome,
           },
         });
         break;
@@ -2469,6 +2478,37 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: { ...result, index: data.page, rect } }, transfer);
         break;
       }
+      case 'inputPreview': {
+        // Item L9r8: the note input's preview by duration (leve_action_preview, in the part "edit")
+        if (!engine || !opened) throw new Error('no score is open');
+        await loadPart('edit');
+        const json = text(engine.ccall('leve_action_preview', 'number', []));
+        if (json === null) {
+          reply({ id: data.id, ok: true, result: null });
+          break;
+        }
+        const { result, transfer } = await drawnFrom(json);
+        const drawn = result.page as DrawPage & { preview: [number, number, number, number]; page: number };
+        reply({ id: data.id, ok: true, result: { ...result, index: drawn.page, rect: drawn.preview } }, transfer);
+        break;
+      }
+      case 'playInputNotes':
+        if (!engine || !opened) throw new Error('no score is open');
+        // (nothing to hear before the audio engine is linked, as 'playElement')
+        if (playing) {
+          engine.ccall('leve_play_input_notes', null);
+          inputNotesHeard += 1;
+        }
+        reply({ id: data.id, ok: true, result: null });
+        break;
+      case 'playMetronome':
+        if (!engine || !opened) throw new Error('no score is open');
+        if (playing) {
+          engine.ccall('leve_play_metronome', null, ['number'], [data.tick]);
+          metronomeClicks += 1;
+        }
+        reply({ id: data.id, ok: true, result: null });
+        break;
       case 'braillePreferences':
         // Kept for when the panel starts; the panel started hears of it now
         if (engine && brailleStarted) await brailleReady(data.prefs);

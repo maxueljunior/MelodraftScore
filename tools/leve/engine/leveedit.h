@@ -26,11 +26,13 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "leveselection.h"
 
 namespace mu::engraving {
 class Score;
+class ShadowNote;
 }
 
 namespace leve {
@@ -52,6 +54,13 @@ struct ActionOut {
     //! takes it back in `args`
     bool copied = false;
     std::string clipboard;
+    //! Item L9r8: the input state's notes are to be heard (PlaybackController::playNotes with the input's notes, staff
+    //! and segment, as NotationActionController::handleNoteAction and moveInputNotes do by duration with "Play when
+    //! setting pitch" on: the page's setting)
+    bool playInput = false;
+    //! Item L9r8: the metronome's click at this raw tick (NotationMidiInput::doRealtimeAdvance: PlaybackController::
+    //! playMetronome, with the metronome on for 500 ms by the pedal: enableMetronome), or -1
+    int metronomeTick = -1;
 };
 
 //! Whether `code` is one of the actions here (Undo and Redo too)
@@ -78,4 +87,10 @@ bool action(mu::engraving::Score* score, const std::string& code, const std::str
 //! hoverMoveEvent): where the note would go, its line, the input's duration, accidental and articulations, in the
 //! voice's highlight color, laid out. False, and hidden, where there is no place for a note.
 bool shadowNoteShow(mu::engraving::Score* score, const muse::PointF& pos);
+
+//! Item L9r8: NotationInteraction::drawInputPreview, which NotationInteraction::paint draws while the note input is by
+//! duration (shouldDrawInputPreview): a shadow note for each note of the input state (previewNotes: on the input
+//! segment, the input note's line, the accidental it would get; a rest for a rest), laid out and moved aside as
+//! drawInputPreview moves them, in the order it draws them. Empty when there is none. The caller deletes them.
+std::vector<mu::engraving::ShadowNote*> inputPreviewNotes(mu::engraving::Score* score);
 }

@@ -18,6 +18,7 @@
 
 #include <emscripten.h>
 
+#include "global/containers.h"
 #include "global/async/asyncable.h"
 #include "global/async/processevents.h"
 #include "global/modularity/ioc.h"
@@ -517,6 +518,40 @@ void registerProfiles()
     }
 }
 
+//! Item L9r8: PlaybackController::playNotes(state.notes(), state.staffIdx(), state.segment()) with the input state of
+//! `shown`, through PlaybackController::playElements (what isPlayable: notes) with PlayParams' defaults (the note play
+//! duration, 500 ms, NotationConfiguration::notePlayDurationMilliseconds; the sound flushed): a note of each NoteVal in
+//! a chord of their own on the input segment, given to the instrument's off stream, then deleted.
+void triggerInputNotes(PlaybackModel& model, Score* shown)
+{
+    const InputState& is = shown->inputState();
+    Segment* seg = is.segment();
+    if (!seg || is.notes().empty()) {
+        return;
+    }
+    Chord* chord = Factory::createChord(seg);
+    chord->setParent(seg);
+    std::vector<const EngravingItem*> elements;
+    elements.reserve(is.notes().size());
+    for (const NoteVal& nval : is.notes()) {
+        Note* note = Factory::createNote(chord);
+        note->setParent(chord);
+        note->setStaffIdx(is.staffIdx());
+        note->setNval(nval);
+        elements.push_back(note);
+    }
+    std::vector<const EngravingItem*> playable;
+    for (const EngravingItem* element : elements) {
+        if (element->isPlayable()) {
+            playable.push_back(element);
+        }
+    }
+    constexpr mpe::duration_t duration = 500 * 1000;
+    model.triggerEventsForItems(playable, duration, true);
+    delete chord;
+    muse::DeleteAll(elements);
+}
+
 //! Item L5v: the sides of the links to audio engines the page let go. Never destroyed: a WebRpcChannel's members go
 //! in an order in which its streams, going last, would write into the map of their handlers already gone.
 std::vector<std::shared_ptr<void> > s_retired;
@@ -864,6 +899,49 @@ public:
         }
         constexpr mpe::duration_t duration = 500 * 1000;
         m_model->triggerEventsForItems({ element }, duration, true);
+        async::processMessages();
+    }
+
+    //! Item L9r8: PlaybackController::playNotes with the input state's notes, staff and segment of `shown` (the
+    //! notation shown, a part or `score`), as NotationActionController::handleNoteAction and moveInputNotes ask for
+    //! them in the note input by duration: a note of each, in a chord of their own on the input segment, heard as
+    //! playElement hears (PlayParams' defaults: 500 ms, the sound flushed).
+    void playInputNotes(MasterScore* score, Score* shown)
+    {
+        if (!score || !shown || !isAudioStarted()) {
+            return;
+        }
+        //! (another score playing keeps playing: its tab is not the one shown)
+        if (m_score && m_score != score && m_player && m_player->playbackStatus() == PlaybackStatus::Running) {
+            return;
+        }
+        const InputState& is = shown->inputState();
+        if (!is.segment() || is.notes().empty()) {
+            return;
+        }
+        load(score);
+        if (!m_loaded || !m_model) {
+            return;
+        }
+        triggerInputNotes(*m_model, shown);
+        async::processMessages();
+    }
+
+    //! Item L9r8: PlaybackController::playMetronome (PlaybackModel::triggerMetronome): the metronome's click at the raw
+    //! tick `tick`, as NotationMidiInput::doRealtimeAdvance asks for it
+    void playMetronome(MasterScore* score, int tick)
+    {
+        if (!score || tick < 0 || !isAudioStarted()) {
+            return;
+        }
+        if (m_score && m_score != score && m_player && m_player->playbackStatus() == PlaybackStatus::Running) {
+            return;
+        }
+        load(score);
+        if (!m_loaded || !m_model) {
+            return;
+        }
+        m_model->triggerMetronome(tick);
         async::processMessages();
     }
 
@@ -2303,6 +2381,12 @@ struct PlaybackProbe : public async::Asyncable {
         mpe::PlaybackEventsMap events;
         mpe::DynamicLevelLayers dynamics;
         int sent = 0;
+        //! Item L9r8: the last sending of its off stream (the notes heard while editing, the metronome's click), how
+        //! many there were, and whether the last flushed the sound
+        mpe::PlaybackEventsMap offEvents;
+        mpe::DynamicLevelLayers offDynamics;
+        int offSent = 0;
+        bool offFlush = false;
     };
 
     MasterScore* score = nullptr;
@@ -2327,6 +2411,14 @@ struct PlaybackProbe : public async::Asyncable {
             received.events = events;
             received.dynamics = dynamics;
             received.sent++;
+        });
+        data.offStream.onReceive(this, [this, trackId](const mpe::PlaybackEventsMap& events, const mpe::DynamicLevelLayers& dynamics,
+                                                       bool flush) {
+            Track& received = tracks[trackId];
+            received.offEvents = events;
+            received.offDynamics = dynamics;
+            received.offFlush = flush;
+            received.offSent++;
         });
     }
 
@@ -2663,6 +2755,20 @@ void leve::playbackPlayElement(MasterScore* score, const EngravingItem* element)
 {
     if (s_playback) {
         s_playback->playElement(score, element);
+    }
+}
+
+void leve::playbackPlayInputNotes(MasterScore* score, Score* shown)
+{
+    if (s_playback) {
+        s_playback->playInputNotes(score, shown);
+    }
+}
+
+void leve::playbackPlayMetronome(MasterScore* score, int tick)
+{
+    if (s_playback) {
+        s_playback->playMetronome(score, tick);
     }
 }
 
@@ -3553,7 +3659,9 @@ static std::string eventsJson(MasterScore* score, const mpe::PlaybackEventsMap& 
 //! sendEventsForChangedTracks, then onPlaybackStatusChanged while it runs: each change is sent at once); "stop", as it
 //! stops (the changes wait for the next "play"); "dump", what each track has, as playbackDump gives the tracks ({"tracks":
 //! [{"part", "instrument", "sent": main stream sendings, "notes", "other", "dynamics"}], "total"}). The probe goes when
-//! the score closes. Returns "" for a step it cannot do.
+//! the score closes. Returns "" for a step it cannot do. Item L9r8: "input" and "metronome <tick>", what the note input
+//! by duration and the real-time advance send to the off streams (playbackPlayInputNotes, playbackPlayMetronome), and
+//! in "dump" each track's off stream: "offSent" sendings, "offFlush" whether the last flushed, "off" its events.
 std::string leve::playbackProbe(MasterScore* score, const std::string& step)
 {
     if (!score) {
@@ -3591,6 +3699,18 @@ std::string leve::playbackProbe(MasterScore* score, const std::string& step)
         s_probe->setPlaying(false);
         return "{}";
     }
+    //! Item L9r8: "input", the input state's notes heard (playbackPlayInputNotes, on the score's own input state);
+    //! "metronome <tick>", the metronome's click (playbackPlayMetronome)
+    if (step == "input") {
+        triggerInputNotes(*s_probe->model, score);
+        async::processMessages();
+        return "{}";
+    }
+    if (step.rfind("metronome ", 0) == 0) {
+        s_probe->model->triggerMetronome(std::atoi(step.c_str() + 10));
+        async::processMessages();
+        return "{}";
+    }
     if (step != "dump") {
         return std::string();
     }
@@ -3599,7 +3719,9 @@ std::string leve::playbackProbe(MasterScore* score, const std::string& step)
     for (const auto& [trackId, track] : s_probe->tracks) {
         json += std::string(first ? "" : ", ") + "{\"part\": \"" + std::to_string(trackId.partId.toUint64()) + "\", \"instrument\": \""
                 + trackId.instrumentId.toStdString() + "\", \"sent\": " + std::to_string(track.sent) + ", "
-                + eventsJson(score, track.events, track.dynamics) + "}";
+                + eventsJson(score, track.events, track.dynamics) + ", \"offSent\": " + std::to_string(track.offSent)
+                + ", \"offFlush\": " + (track.offFlush ? "true" : "false") + ", \"off\": {"
+                + eventsJson(score, track.offEvents, track.offDynamics) + "}}";
         first = false;
     }
     return json + "], \"total\": " + std::to_string(score->utick2utime(score->repeatList(s_settings.playRepeats).ticks()) + PLAYBACK_TAIL_SECS)

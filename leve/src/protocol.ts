@@ -194,6 +194,9 @@ export interface EngineStats {
   signalMessages: number;
   /** The selected elements the page asked to hear with the audio engine there (item L5j2). */
   elementsHeard: number;
+  /** Item L9r8: the input's notes heard and the metronome's clicks, with the audio engine there. */
+  inputNotesHeard: number;
+  metronomeClicks: number;
   /** The engine's parts loaded so far (item L4d), and those the engine had to wait for (none, when the worker
    *  loaded each before it was needed). */
   engineParts: string[];
@@ -700,6 +703,13 @@ export type EngineRequest =
   /** Item L9h: the shadow note of the note input with the mouse at x, y of page `page`, in the units of the page's draw
    *  commands (leve_action_shadow). The first downloads the engine's part "edit". */
   | { id: number; type: 'shadowNote'; page: number; x: number; y: number }
+  /** Item L9r8: the note input's preview by duration (NotationInteraction::drawInputPreview: leve_action_preview), the
+   *  input's notes drawn at the cursor, on the page it is on; null out of the note input by duration. */
+  | { id: number; type: 'inputPreview' }
+  /** Item L9r8: the input's notes heard (leve_play_input_notes) and the metronome's click at a raw tick
+   *  (leve_play_metronome), with the audio engine there. */
+  | { id: number; type: 'playInputNotes' }
+  | { id: number; type: 'playMetronome'; tick: number }
   /** The mixer panel's channels (leve_mixer). Needs no audio. */
   | { id: number; type: 'mixer' }
   /** A change made in the mixer panel (leve_mixer_set): the channel's id, the field and its value. */
@@ -788,9 +798,17 @@ export type EngineResult = {
     warnings: OpenWarning[];
     /** Item L9r4: what a copy, a cut or a swap put on MuseScore's clipboard ("<MIME type>\n<data>"), for the system's */
     copied?: string;
+    /** Item L9r8: the input's notes are to be heard ('playInputNotes'): the pitch chosen in the note input by duration. */
+    playInput?: boolean;
+    /** Item L9r8: the metronome's click at this raw tick ('playMetronome'): the real-time advance by the pedal. */
+    metronome?: number;
   };
   /** Item L9h: null where there is no place for a note (or out of note input). */
   shadowNote: ShadowNote | null;
+  /** Item L9r8: null out of the note input by duration. */
+  inputPreview: ShadowNote | null;
+  playInputNotes: null;
+  playMetronome: null;
   /** `selection`: when the cursor was on an element, which is selected, as 'select' answers; else null. */
   brailleCursor: { braille: BrailleText; selection: { selection: SelectionState; play: PlayState | null } | null };
   /** null for keys that do nothing (in navigation mode, only the moves do something). */

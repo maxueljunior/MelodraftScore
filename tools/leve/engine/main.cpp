@@ -4073,6 +4073,8 @@ static std::string actionState(Score* score, const char* view)
 //! the changes done again when the score opens again (leve_action_replay), and Undo and Redo as ['undo'] and ['redo'].
 //! Item L9g: when the action copied (copy and cut), "clipboard": what it put on MuseScore's clipboard, which the page's
 //! worker keeps and gives "action://notation/paste" as its `args` (so the paste kept to be done again has its data).
+//! Item L9r8: "playInput": true when the input state's notes are to be heard (leve_play_input_notes), and "metronome":
+//! the raw tick of the metronome's click (leve_play_metronome), when the action asks for them.
 char* leve_action(const char* code, const char* args, const char* view, const char* errors)
 {
     Score* score = drawnScore();
@@ -4120,6 +4122,13 @@ char* leve_action(const char* code, const char* args, const char* view, const ch
     }
     if (out.copied) {
         reply += ", \"clipboard\": " + jsonText(String::fromStdString(out.clipboard));
+    }
+    //! Item L9r8: the input's notes to hear (leve_play_input_notes) and the metronome's click (leve_play_metronome)
+    if (out.playInput) {
+        reply += ", \"playInput\": true";
+    }
+    if (out.metronomeTick >= 0) {
+        reply += ", \"metronome\": " + std::to_string(out.metronomeTick);
     }
     return copyText(reply + "}");
 }
@@ -4250,6 +4259,77 @@ char* leve_action_shadow(int page, double x, double y)
                              + std::to_string(rect.width() * scale) + ", " + std::to_string(rect.height() * scale) + "], \"at\": ["
                              + std::to_string(at.x() * scale) + ", " + std::to_string(at.y() * scale) + "], \"sym\": "
                              + std::to_string(static_cast<int>(shadow->noteheadSymbol())) + ", ";
+    const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
+    return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
+}
+
+//! Item L9r8: the note input's preview by duration (NotationInteraction::drawInputPreview, leve::inputPreviewNotes),
+//! drawn as NotationInteraction::paint draws it over the score, in the form of leve_page_json on the page of the input
+//! segment, with "page": that page's index, "preview": [x, y, w, h], the rectangle the notes are drawn in (each one's
+//! NotationInteraction::shadowNoteRect, together), and "notes": [{"at": [x, y], "sym", "line"}], where each notehead (or
+//! rest) is drawn, its symbol (SymId) and its line, in the order drawn, all in that page's units. Null out of the note
+//! input by duration, or with nothing to draw. In the part "edit". Freed with leve_free.
+char* leve_action_preview()
+{
+    Score* score = drawnScore();
+    if (!score) {
+        return nullptr;
+    }
+    std::vector<ShadowNote*> notes = leve::inputPreviewNotes(score);
+    const Segment* segment = score->inputState().segment();
+    const Page* p = segment && segment->system() ? segment->system()->page() : nullptr;
+    const std::vector<Page*>& pages = score->pages();
+    const auto found = p ? std::find(pages.begin(), pages.end(), p) : pages.end();
+    if (notes.empty() || found == pages.end()) {
+        muse::DeleteAll(notes);
+        return nullptr;
+    }
+    const int page = static_cast<int>(found - pages.begin());
+
+    std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
+    {
+        //! As leve_action_shadow
+        Painter painter(provider, "leve");
+        painter.setAntialiasing(true);
+        const SizeF size = p->ldata()->bbox().size() / mu::engraving::DPI;
+        painter.setViewport(RectF(0.0, 0.0, std::lrint(size.width() * DrawData::CANVAS_DPI), std::lrint(size.height() * DrawData::CANVAS_DPI)));
+        painter.setWindow(RectF(0.0, 0.0, std::lrint(size.width() * mu::engraving::DPI), std::lrint(size.height() * mu::engraving::DPI)));
+        painter.beginObject("page_" + std::to_string(page));
+        painter.translate(-p->pos());
+        rendering::PaintOptions opt;
+        opt.isPrinting = false;
+        for (ShadowNote* note : notes) {
+            score->renderer()->drawItem(note, &painter, opt);
+        }
+        painter.endObject();
+    }
+
+    const double scale = DrawData::CANVAS_DPI / mu::engraving::DPI;
+    RectF area;
+    std::string list;
+    for (const ShadowNote* note : notes) {
+        //! NotationInteraction::shadowNoteRect
+        RectF rect = note->canvasBoundingRect();
+        double penWidth = note->style().styleMM(Sid::stemWidth);
+        if (note->ledgerLinesVisible()) {
+            penWidth = std::max(penWidth, double(note->style().styleMM(Sid::ledgerLineWidth)));
+        }
+        penWidth *= note->mag();
+        rect.adjust(-penWidth, -penWidth, penWidth, penWidth);
+        area = area.united(rect);
+        const PointF at = note->pos() - p->pos();
+        list += (list.empty() ? "" : ", ") + std::string("{\"at\": [") + std::to_string(at.x() * scale) + ", "
+                + std::to_string(at.y() * scale) + "], \"sym\": " + std::to_string(static_cast<int>(note->noteheadSymbol()))
+                + ", \"line\": " + std::to_string(note->lineIndex()) + "}";
+    }
+    area.translate(-p->pos());
+    muse::DeleteAll(notes);
+
+    textsDrawn(*provider->drawData(), provider->drawData()->item);
+    ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
+    const std::string head = "{\"page\": " + std::to_string(page) + ", \"preview\": [" + std::to_string(area.x() * scale) + ", "
+                             + std::to_string(area.y() * scale) + ", " + std::to_string(area.width() * scale) + ", "
+                             + std::to_string(area.height() * scale) + "], \"notes\": [" + list + "], ";
     const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
     return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
 }
@@ -6359,6 +6439,23 @@ void leve_play_selection()
 void leve_play_element()
 {
     leve::playbackPlayElement(s_score, leve::selectionToPlay(drawnScore()));
+    leve::playbackPump();
+}
+
+//! Item L9r8: the input state's notes of the notation shown heard (leveplayback.h, playbackPlayInputNotes), as the note
+//! input by duration hears the pitch chosen (leve_action's "playInput"). The page asks only with "Hear playback when
+//! editing" and "Play when setting pitch" on.
+void leve_play_input_notes()
+{
+    leve::playbackPlayInputNotes(s_score, drawnScore());
+    leve::playbackPump();
+}
+
+//! Item L9r8: the metronome's click at the raw tick `tick` (leveplayback.h, playbackPlayMetronome; leve_action's
+//! "metronome")
+void leve_play_metronome(int tick)
+{
+    leve::playbackPlayMetronome(s_score, tick);
     leve::playbackPump();
 }
 
