@@ -91,6 +91,13 @@ function keyOf(key) {
     backspace: 'Backspace',
   };
   if (L9G[key]) return L9G[key];
+  // Item L9r: the intervals (Alt and the digit's key, with Shift below), the articulations, flip, the enharmonic
+  // spellings and repeat
+  if (/^alt\+\d$/.test(key)) return `Alt+Digit${key.slice(-1)}`;
+  if (/^alt\+shift\+\d$/.test(key)) return `Alt+Shift+Digit${key.slice(-1)}`;
+  if (/^shift\+[svno]$/.test(key)) return `Shift+${key.slice(-1).toUpperCase()}`;
+  if (/^[xjr]$/.test(key)) return key;
+  if (key === 'ctrl+j') return 'Control+j';
   throw new Error(`no key for ${key}`);
 }
 
@@ -249,6 +256,52 @@ if (!wanted.length) {
     console.log(`  ${step.name}  [${step.keys}]`);
   }
   slursDump = await second.evaluate(() => window.leveDump());
+}
+
+// Item L9r: notes-tools.json on base.mscz, in a page of its own: the intervals by Alt and a digit, the articulations and
+// flip by the toolbar's buttons where the toolbar shows (on a phone by their keys), the rest by the keys
+let toolsDump = null;
+let toolsByButton = 0;
+if (!wanted.length) {
+  console.log('intervals, articulations, flip, enharmonic spelling and repeat on base.mscz (item L9r)');
+  const fourth = await browser.newPage({ locale: 'en-US', viewport: { width, height } });
+  fourth.on('pageerror', (error) => fail(`page error: ${error.message}`));
+  await fourth.addInitScript(() => localStorage.setItem('notavia-playback', JSON.stringify({ hearWhenEditing: false })));
+  await fourth.goto(server.url);
+  await fourth.waitForSelector('body[data-engine="ready"]', { timeout: 120000 });
+  await fourth.locator('#file').setInputFiles(join(fixtures, 'base.mscz'));
+  await fourth.waitForFunction(() => document.querySelector('#score')?.dataset.state === 'shown', null, { timeout: 120000 });
+  await fourth.locator('#score').focus();
+  const pressOn = async (key) => {
+    await fourth.keyboard.press(key);
+    await fourth.evaluate(() => window.leveIdle());
+  };
+  const BUTTONS = { 'shift+o': 'add-marcato', 'shift+v': 'add-sforzato', 'shift+n': 'add-tenuto', 'shift+s': 'add-staccato', x: 'flip' };
+  for (const step of JSON.parse(readFileSync(join(fixtures, 'notes-tools.json'), 'utf8'))) {
+    for (const key of step.keys.split(' ')) {
+      if (key.startsWith('bar:')) {
+        await pressOn('Escape');
+        await pressOn('Escape');
+        await pressOn('Control+Home');
+        for (let k = 1; k < Number(key.slice(4)); k += 1) await pressOn('Control+ArrowRight');
+        continue;
+      }
+      const button = BUTTONS[key] && fourth.locator(`#notes [data-note="${BUTTONS[key]}"]`);
+      if (button && (await button.isVisible())) {
+        await button.click();
+        await fourth.evaluate(() => window.leveIdle());
+        toolsByButton += 1;
+        // In note input an articulation is the next notes', its button marked
+        if (key !== 'x' && (await fourth.locator('.input-cursor').isVisible()) && (await button.getAttribute('aria-pressed')) !== 'true') {
+          fail(`${step.name}: ${key} in note input, the button not marked`);
+        }
+        continue;
+      }
+      await pressOn(keyOf(key));
+    }
+    console.log(`  ${step.name}  [${step.keys}]`);
+  }
+  toolsDump = await fourth.evaluate(() => window.leveDump());
 }
 
 // Item L9f: the 25 tuplet scenarios of tuplets.json one after another on base.mscz, as the recorder pressed them (go()
@@ -457,6 +510,21 @@ if (customDump) {
     fail(`the custom tuplets: the .mscx differs from the prototype's from line ${at + 1}: ${JSON.stringify(want.slice(at, at + 3))} and ${JSON.stringify(got.slice(at, at + 3))}`);
   }
 }
+// Item L9r: the intervals, articulations, flip, enharmonics and repeat as the prototype's
+let toolsMscx = null;
+if (toolsDump) {
+  const mainMscx = (entries) => {
+    const name = Object.keys(entries).find((entry) => entry.endsWith('.mscx') && !entry.includes('/'));
+    return Buffer.from(entries[name]).toString('utf8').replace(/<eid>[^<]*<\/eid>/g, '<eid/>').replace(/<linkedTo>[^<]*<\/linkedTo>/g, '<linkedTo/>');
+  };
+  const want = mainMscx(unzipSync(readFileSync(join(fixtures, 'notes-tools.prototype.mscz')))).split('\n');
+  const got = mainMscx(unzipSync(Buffer.from(toolsDump.mscz, 'base64'))).split('\n');
+  toolsMscx = want.join('\n') === got.join('\n');
+  if (!toolsMscx) {
+    const at = want.findIndex((line, i) => line !== got[i]);
+    fail(`the intervals and the rest: the .mscx differs from the prototype's from line ${at + 1}: ${JSON.stringify(want.slice(at, at + 3))} and ${JSON.stringify(got.slice(at, at + 3))}`);
+  }
+}
 // Item L9g: each scenario's .mscx as the real app saved it (tests/fixtures/edit-keys/)
 let editSame = null;
 if (editDumps.length) {
@@ -488,6 +556,8 @@ console.log(
     customTupletsMscxAsThePrototype: customMscx,
     customTupletDialogs: customDialogs,
     editKeysAsTheRealApp: editSame === null ? null : `${editSame} of ${editDumps.length}`,
+    notesToolsMscxAsThePrototype: toolsMscx,
+    notesToolsByButton: toolsByButton,
     keysSeconds,
     notes: times.length,
     noteMs: { median: Math.round(median * 10) / 10, min: Math.round((times[0] ?? NaN) * 10) / 10, max: Math.round((times.at(-1) ?? NaN) * 10) / 10 },

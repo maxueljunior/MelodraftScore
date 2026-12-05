@@ -6,6 +6,7 @@
 #include "leveedit.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <set>
 #include <sstream>
@@ -14,6 +15,7 @@
 
 #include "draw/types/drawdata.h"
 #include "engraving/dom/accidental.h"
+#include "engraving/dom/articulation.h"
 #include "engraving/dom/barline.h"
 #include "engraving/dom/chord.h"
 #include "engraving/dom/drumset.h"
@@ -41,6 +43,7 @@
 #include "engraving/editing/undo.h"
 #include "engraving/infrastructure/imimedata.h"
 #include "engraving/rendering/iscorerenderer.h"
+#include "engraving/rw/xmlreader.h"
 #include "engraving/style/style.h"
 
 #include "levenoteinput.h"
@@ -69,6 +72,48 @@ const char REMOVE_NOTE[] = "remove-note";
 const char CUSTOM_TUPLET[] = "custom-tuplet";
 //! Item L9f2: registerAction("tuplet-dialog", &Controller::openTupletOtherDialog, &Controller::noteOrRestSelected)
 const char TUPLET_DIALOG[] = "tuplet-dialog";
+//! Item L9r: registerAction("flip", &Interaction::flipSelection, &Controller::hasSelection)
+const char FLIP[] = "flip";
+//! Item L9r: registerAction("enh-both", &Interaction::changeEnharmonicSpelling, true) and "enh-current" (false)
+const char ENH_BOTH[] = "enh-both";
+const char ENH_CURRENT[] = "enh-current";
+//! Item L9r: registerAction("repeat-sel", &Controller::repeatSelection)
+const char REPEAT_SELECTION[] = "repeat-sel";
+
+//! Item L9r: registerAction("interval" + std::to_string(i), &Interaction::addIntervalToSelectedNotes, i, PlayMode::PlayChord)
+//! for each i of MIN_NOTES_INTERVAL (-10) to MAX_NOTES_INTERVAL (10) that isNotesIntervalValid (not 0 nor -1): the
+//! interval, or 0
+int intervalOf(const std::string& code)
+{
+    if (code.compare(0, 8, "interval") != 0 || code.size() < 9 || code.size() > 11) {
+        return 0;
+    }
+    const std::string number = code.substr(8);
+    const bool negative = number[0] == '-';
+    const std::string digits = negative ? number.substr(1) : number;
+    if (digits.empty() || digits.size() > 2 || digits[0] == '0' || !std::all_of(digits.begin(), digits.end(), ::isdigit)) {
+        return 0;
+    }
+    const int interval = (negative ? -1 : 1) * std::stoi(digits);
+    return interval >= -10 && interval <= 10 && interval != 0 && interval != -1 ? interval : 0;
+}
+
+//! Item L9r: registerAction("add-marcato", [this]() { toggleArticulation(SymbolId::articMarcatoAbove); })… (the four of
+//! the note input toolbar: Shift+O, Shift+V, Shift+N and Shift+S)
+bool articulationOf(const std::string& code, SymId& id)
+{
+    static const std::pair<const char*, SymId> articulations[] = {
+        { "add-marcato", SymId::articMarcatoAbove }, { "add-sforzato", SymId::articAccentAbove },
+        { "add-tenuto", SymId::articTenutoAbove }, { "add-staccato", SymId::articStaccatoAbove },
+    };
+    for (const auto& [name, symbol] : articulations) {
+        if (code == name) {
+            id = symbol;
+            return true;
+        }
+    }
+    return false;
+}
 
 //! Item L9e: the tie, the slur and the duration doubled and halved
 bool tieSlurOrDurationOf(const std::string& code)
@@ -783,6 +828,242 @@ void pasteSelection(Score* score, const std::string& clipboard, leve::ActionOut&
     seekAndPlaySelectedElement(score, out);
 }
 
+//! Item L9r: NotationInteraction::startEdit and apply (Score::startCmd and endCmd, then what the undo stack's
+//! stackChanged does, noteInputSelectionNotify)
+template<typename Change>
+void execute(Score* score, const char* name, Change change)
+{
+    score->startCmd(TranslatableString("undoableAction", name));
+    change();
+    score->endCmd();
+    leve::noteInputSelectionNotify(score);
+}
+
+//! Item L9r: NotationInteraction::addIntervalToSelectedNotes ("Add interval"), with the registerAction's
+//! seekSelectedElement and playSelectedElement (PlayMode::PlayChord)
+void addIntervalToSelectedNotes(Score* score, int interval, leve::ActionOut& out)
+{
+    std::vector<Note*> notes;
+
+    if (score->selection().isRange()) {
+        const bool hasMultiNoteChords = score->selection().rangeContainsMultiNoteChords();
+        for (const ChordRest* chordRest : score->getSelectedChordRests()) {
+            if (!chordRest->isChord()) {
+                continue;
+            }
+            const Chord* chord = toChord(chordRest);
+            const std::vector<Note*> nl = chord->notes();
+            if (interval > 0) {
+                for (size_t noteIdx = nl.size(); noteIdx > 0; --noteIdx) {
+                    if (score->selectionFilter().canSelectNoteIdx(noteIdx - 1, nl.size(), hasMultiNoteChords)) {
+                        notes.push_back(nl.at(noteIdx - 1));
+                        break;
+                    }
+                }
+            } else {
+                for (size_t noteIdx = 0; noteIdx < nl.size(); ++noteIdx) {
+                    if (score->selectionFilter().canSelectNoteIdx(noteIdx, nl.size(), hasMultiNoteChords)) {
+                        notes.push_back(nl.at(noteIdx));
+                        break;
+                    }
+                }
+            }
+        }
+    } else {
+        notes = score->selection().noteList();
+    }
+
+    if (notes.empty()) {
+        MScore::setError(MsError::NO_NOTE_SELECTED);
+        leve::checkAndShowError();
+        return;
+    }
+
+    execute(score, "Add interval", [&]() { score->addInterval(interval, notes); });
+    seekAndPlaySelectedElement(score, out);
+}
+
+//! Item L9r: NotationInteraction::notesHaveActiculation
+bool notesHaveArticulation(const std::vector<Note*>& notes, SymId articulationSymbolId)
+{
+    for (Note* note : notes) {
+        std::set<SymId> chordArticulations = note->chord()->articulationSymbolIds();
+        chordArticulations = flipArticulations(chordArticulations, PlacementV::ABOVE);
+        chordArticulations = splitArticulations(chordArticulations);
+
+        if (chordArticulations.find(articulationSymbolId) == chordArticulations.end()) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+//! Item L9r: NotationActionController::toggleArticulation: in note input the input's articulation
+//! (NotationNoteInput::setArticulation), otherwise NotationInteraction::toggleArticulationForSelection ("Toggle
+//! articulation")
+void toggleArticulation(Score* score, SymId articulationSymbolId, leve::ActionOut& out)
+{
+    if (score->selection().isNone()) {
+        //! (startNoteInputAllowed: the page's, see leveedit.h)
+        startNoteInput(score, out);
+    }
+
+    //! (NotationConfiguration::addAccidentalDotsArticulationsToNextNoteEntered: on by default)
+    if (leve::noteInputMode(score)) {
+        InputState& inputState = score->inputState();
+        inputState.setArticulationIds(updateArticulations(inputState.articulationIds(), articulationSymbolId,
+                                                          ArticulationsUpdateMode::Remove));
+        leve::checkAndShowError();
+        return;
+    }
+
+    //! NotationInteraction::toggleArticulationForSelection
+    if (score->selection().isNone()) {
+        return;
+    }
+    std::vector<Note*> notes = score->selection().noteList();
+    if (notes.empty()) {
+        // no notes, but maybe they have an articulation selected. we should use that chord
+        EngravingItem* e = score->selection().element();
+        if (e && e->isArticulationFamily()) {
+            Chord* c = toChord(toArticulation(e)->explicitParent());
+            if (c) {
+                notes.insert(notes.begin(), c->notes().begin(), c->notes().end());
+            }
+        }
+    }
+
+    const ArticulationsUpdateMode updateMode = notesHaveArticulation(notes, articulationSymbolId)
+                                               ? ArticulationsUpdateMode::Remove : ArticulationsUpdateMode::Insert;
+
+    std::set<Chord*> chords;
+    for (Note* note : notes) {
+        if (note->isTrillCueNote()) {
+            return;
+        }
+        chords.insert(note->chord());
+    }
+
+    execute(score, "Toggle articulation", [&]() {
+        for (Chord* chord : chords) {
+            chord->updateArticulations({ articulationSymbolId }, updateMode);
+        }
+    });
+}
+
+//! Item L9r: NotationInteraction::repeatSelection (NotationActionController::repeatSelection seeks and plays after it)
+void interactionRepeatSelection(Score* score, leve::ActionOut& out)
+{
+    const Selection& selection = score->selection();
+    if (score->noteEntryMode() && selection.isSingle()) {
+        // Single selections require special handling in note entry mode...
+        EngravingItem* el = selection.element();
+        if (!el || score->inputState().endOfScore()) {
+            return;
+        }
+        Chord* c = nullptr;
+        if (el->isNote()) {
+            c = toNote(el)->chord();
+        } else if (el->isRest()) {
+            Segment* prevSegment = toRest(el)->segment()->prev1WithElemsOnTrack(el->track());
+
+            // Looking for the previous Chord
+            while (prevSegment) {
+                if (prevSegment->element(el->track())->isChord()) {
+                    c = toChord(prevSegment->element(el->track()));
+                    break;
+                }
+                prevSegment = prevSegment->prev1WithElemsOnTrack(el->track());
+            }
+        }
+        if (c) {
+            execute(score, "Repeat selection", [&]() {
+                for (Note* note : c->notes()) {
+                    NoteVal nval = note->noteVal();
+                    score->addPitch(nval, note != c->notes()[0]);
+                }
+            });
+        }
+        return;
+    }
+
+    //! NOTE: Ideally we would use our copy-paste logic for this case, but this isn't
+    //! fully compatible with list selections right now...
+    if (selection.isList() && !selection.noteList().empty()) {
+        // Only "single-tick" list selections are currently supported...
+        if (selection.tickStart() != selection.tickEnd()) {
+            MScore::setError(MsError::CANNOT_REPEAT_SELECTION);
+            leve::checkAndShowError();
+            return;
+        }
+        score->startCmd(TranslatableString("undoableAction", "Repeat selection"));
+        if (!score->cmdRepeatListSelection()) {
+            score->endCmd(true);
+            MScore::setError(MsError::CANNOT_REPEAT_SELECTION);
+            return;
+        }
+        score->endCmd();
+        leve::noteInputSelectionNotify(score);
+        return;
+    }
+
+    // If a list selection with no notes is a rest, convert to a range selection
+    if (selection.isList()) {
+        ChordRest* cr = score->getSelectedChordRest();
+        if (!cr) {
+            MScore::setError(MsError::CANNOT_REPEAT_SELECTION);
+            leve::checkAndShowError();
+            return;
+        }
+        score->select(cr, SelectType::RANGE);
+    }
+
+    // Use copy-paste logic for range selections... (NotationSelection::canCopy)
+    if (!selection.isRange() || !selection.canCopy()) {
+        MScore::setError(MsError::CANNOT_REPEAT_SELECTION);
+        leve::checkAndShowError();
+        return;
+    }
+
+    const muse::ByteArray mimeData = selection.mimeData();
+    XmlReader xml(mimeData);
+    const staff_idx_t dStaff = selection.staffStart();
+    Segment* endSegment = selection.endSegment();
+
+    if (endSegment && endSegment->segmentType() != SegmentType::ChordRest) {
+        endSegment = endSegment->next1(SegmentType::ChordRest);
+    }
+    if (!endSegment) {
+        return;
+    }
+    for (track_idx_t track = staff2track(dStaff); track < staff2track(dStaff + 1); ++track) {
+        EngravingItem* e = endSegment->element(track);
+        if (!e) {
+            continue;
+        }
+        score->startCmd(TranslatableString("undoableAction", "Repeat selection"));
+        ChordRest* cr = toChordRest(e);
+        if (!score->pasteStaff(xml, cr->segment(), cr->staffIdx())) {
+            score->endCmd(true);
+            leve::checkAndShowError();
+            return;
+        }
+        score->endCmd();
+        leve::noteInputSelectionNotify(score);
+
+        //! showItem(cr)
+        out.click.show = cr;
+        break;
+    }
+}
+
+void repeatSelection(Score* score, leve::ActionOut& out)
+{
+    interactionRepeatSelection(score, out);
+    seekAndPlaySelectedElement(score, out);
+}
+
 //! Item L9h: where a click of the note input is, from the `args` of "put-note" and "remove-note": "page x y" in the
 //! units of leve_page_json on the page `page` of the notation (as leve_select takes a click), and for "put-note" then
 //! "replace insert" (Shift and Ctrl held: 1 or 0), as the point of the canvas NotationViewInputController gives
@@ -1010,6 +1291,14 @@ bool leve::shadowNoteShow(Score* score, const PointF& pos)
     return true;
 }
 
+//! Item L9r: the intervals, the four articulations, flip, the enharmonic spellings and repeat
+static bool l9rAction(const std::string& code)
+{
+    SymId id;
+    return intervalOf(code) != 0 || articulationOf(code, id) || code == FLIP || code == ENH_BOTH || code == ENH_CURRENT
+           || code == REPEAT_SELECTION;
+}
+
 bool leve::actionKnown(const std::string& code)
 {
     Pad pad;
@@ -1018,7 +1307,7 @@ bool leve::actionKnown(const std::string& code)
            || code == MOVE_LEFT || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type) || pitchOf(code) >= 0
            || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == COPY || code == CUT || code == PASTE
            || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET
-           || code == TUPLET_DIALOG;
+           || code == TUPLET_DIALOG || l9rAction(code);
 }
 
 bool leve::actionMayEdit(const std::string& code)
@@ -1027,7 +1316,7 @@ bool leve::actionMayEdit(const std::string& code)
     AccidentalType type;
     return code == DELETE_SELECTION || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type)
            || pitchOf(code) >= 0 || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == CUT
-           || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET;
+           || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET || l9rAction(code);
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -1049,7 +1338,7 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         return false;
     }
 
-    if (code == DELETE_SELECTION || code == COPY || code == CUT) {
+    if (code == DELETE_SELECTION || code == COPY || code == CUT || code == FLIP) {
         //! hasSelection
         return !score->selection().isNone();
     }
@@ -1089,6 +1378,8 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     const int pitch = pitchOf(code);
     const int voice = voiceOf(code);
     const int tuplet = tupletOf(code);
+    const int interval = intervalOf(code);
+    SymId articulation = SymId::noSym;
     bool done = true;
     if (code == NOTE_INPUT) {
         toggleNoteInput(score, out);
@@ -1148,6 +1439,20 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     } else if (code == PASTE) {
         //! NotationActionController::pasteSelection(PastingType::Default)
         pasteSelection(score, args, out);
+    } else if (interval != 0) {
+        addIntervalToSelectedNotes(score, interval, out);
+    } else if (articulationOf(code, articulation)) {
+        toggleArticulation(score, articulation, out);
+    } else if (code == FLIP) {
+        //! NotationInteraction::flipSelection ("Flip direction"), then seekSelectedElement (PlayMode::NoPlay)
+        execute(score, "Flip direction", [&]() { score->cmdFlip(); });
+        seekAndPlaySelectedElement(score, out, false);
+    } else if (code == ENH_BOTH || code == ENH_CURRENT) {
+        //! NotationInteraction::changeEnharmonicSpelling ("Change enharmonic spelling"), then seekSelectedElement
+        execute(score, "Change enharmonic spelling", [&]() { score->changeEnharmonicSpelling(code == ENH_BOTH); });
+        seekAndPlaySelectedElement(score, out, false);
+    } else if (code == REPEAT_SELECTION) {
+        repeatSelection(score, out);
     } else if (code == PUT_NOTE || code == REMOVE_NOTE) {
         //! Item L9h: the click of the note input (NotationViewInputController::handleClickInNoteInputMode)
         PointF pos;

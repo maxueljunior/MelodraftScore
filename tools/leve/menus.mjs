@@ -324,6 +324,10 @@ const TOOLBAR = [
   'duplet', 'quadruplet', 'quintuplet', 'sextuplet', 'septuplet', 'octuplet', 'nonuplet',
   // Item L9g: cut, copy and paste (Ctrl+X, Ctrl+C and Ctrl+V)
   'action://notation/cut', 'action://notation/copy', 'action://notation/paste',
+  // Item L9r: the intervals (Alt+number, Add > Intervals), flip (X), the enharmonic spellings (J and Ctrl+J) and repeat (R);
+  // the four articulations are the toolbar's already
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, -2, -3, -4, -5, -6, -7, -8, -9, -10].map((n) => `interval${n}`),
+  'flip', 'enh-both', 'enh-current', 'repeat-sel',
 ].filter((code, index, list) => list.indexOf(code) === index);
 const actionX = {};
 const actions = Object.fromEntries(
@@ -371,7 +375,10 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // Item L9g: NotationInteraction::pasteSelection (a cut is a copy and "Delete")
   'Paste',
   // Item L9h: NotationNoteInput::removeNote, the right button in note input (putNote is "Enter note")
-  'Delete note'];
+  'Delete note',
+  // Item L9r: NotationInteraction::addIntervalToSelectedNotes, toggleArticulationForSelection, flipSelection,
+  // changeEnharmonicSpelling and repeatSelection
+  'Add interval', 'Toggle articulation', 'Flip direction', 'Change enharmonic spelling', 'Repeat selection'];
 const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
 const notationSrc = [
   ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp', 'notationnoteinput.cpp', 'notationinteraction.cpp'].map((file) =>

@@ -216,6 +216,42 @@ if (run('notes')) {
   report('the 22 scenarios, Undo to the start and Redo to the end');
 }
 
+// --- 1b. Item L9r: the intervals, articulations, flip, enharmonic spellings and repeat (notes-tools.json) on base.mscz
+
+const TOOLS = {
+  'alt+': (d) => `interval${Number(d) || 10}`,
+  'alt+shift+': (d) => `interval-${Number(d) || 10}`,
+};
+const TOOL_KEYS = { 'shift+o': 'add-marcato', 'shift+v': 'add-sforzato', 'shift+n': 'add-tenuto', 'shift+s': 'add-staccato', x: 'flip', j: 'enh-both', 'ctrl+j': 'enh-current', r: 'repeat-sel', up: 'pitch-up', down: 'pitch-down' };
+const TOOL_SELECT = { right: 'notation-move-right', 'shift+right': 'select-next-chord', 'shift+left': 'select-prev-chord', 'ctrl+home': 'first-element', 'ctrl+right': 'notation-move-right-quickly' };
+if (run('tools')) {
+  console.log('1b. the intervals, articulations, flip, enharmonics and repeat of item L9r on base.mscz, by leve_action');
+  leve.open(join(fixtures, 'base.mscz'));
+  showWhole();
+  /** A selection action (item L5j2): no layout, the page draws nothing again */
+  const select = (code) => {
+    json(call('leve_select_action', 'number', ['string'], [code]));
+    check(code, told ? [] : undefined, false);
+  };
+  for (const step of JSON.parse(readFileSync(join(fixtures, 'notes-tools.json'), 'utf8'))) {
+    for (const key of step.keys.split(' ')) {
+      if (key.startsWith('bar:')) {
+        action('action://notation/cancel');
+        action('action://notation/cancel');
+        select(TOOL_SELECT['ctrl+home']);
+        for (let k = 1; k < Number(key.slice(4)); k += 1) select(TOOL_SELECT['ctrl+right']);
+      } else if (TOOL_SELECT[key]) select(TOOL_SELECT[key]);
+      else if (/^shift\+[a-g]$/.test(key)) action(`chord-${key.slice(-1)}`);
+      else if (/^alt\+shift\+\d$/.test(key)) action(TOOLS['alt+shift+'](key.slice(-1)));
+      else if (/^alt\+\d$/.test(key)) action(TOOLS['alt+'](key.slice(-1)));
+      else action(TOOL_KEYS[key] ?? codeOf(key));
+    }
+  }
+  while (action('action://notation/undo').done);
+  while (action('action://notation/redo').done);
+  report('the 13 scenarios of notes-tools.json, Undo to the start and Redo to the end');
+}
+
 // --- 2. The Braille panel's keys
 
 // The six keys: F D S J K L are the dots 1 to 6 (as .cache/leve/l7n/check.mjs)

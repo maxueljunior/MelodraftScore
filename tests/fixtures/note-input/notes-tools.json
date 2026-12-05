@@ -1,0 +1,15 @@
+[
+  { "name": "intervals above and below a selected note", "keys": "bar:1 n 5 c d e f esc left left left alt+3 right alt+shift+3 right alt+8 esc" },
+  { "name": "intervals in note input", "keys": "bar:3 n 5 c alt+3 alt+5 d alt+shift+6 e alt+2 f esc" },
+  { "name": "interval above on a range", "keys": "bar:5 n 5 c shift+e d e f esc shift+left shift+left shift+left alt+4 esc" },
+  { "name": "interval below on a range", "keys": "bar:7 n 5 c shift+e d e esc shift+left shift+left alt+shift+5 esc" },
+  { "name": "articulations on selected notes", "keys": "bar:9 n 5 c d e f esc left left left shift+s right shift+v right shift+n right shift+o esc" },
+  { "name": "an articulation twice", "keys": "bar:11 n 5 c d esc shift+s shift+s left shift+v shift+o esc" },
+  { "name": "articulations in note input", "keys": "bar:13 n 5 shift+s c d shift+v shift+n e f esc" },
+  { "name": "articulation on a range", "keys": "bar:15 n 5 c d e f esc shift+left shift+left shift+left shift+n esc" },
+  { "name": "flip a note and a range", "keys": "bar:17 n 5 c d e f esc left x shift+left shift+left x esc" },
+  { "name": "enharmonic spelling", "keys": "bar:19 n 5 c up d down f up g esc j left j left ctrl+j left ctrl+j ctrl+j esc" },
+  { "name": "repeat in note input", "keys": "bar:21 n 5 c r d shift+f r r esc" },
+  { "name": "repeat a range", "keys": "bar:23 n 4 c d e esc shift+left shift+left r esc" },
+  { "name": "repeat a selected chord note", "keys": "bar:25 n 5 c shift+e esc r esc" }
+]

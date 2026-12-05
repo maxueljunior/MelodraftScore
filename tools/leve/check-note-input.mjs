@@ -97,6 +97,16 @@ function codeOf(key) {
   if (key === 'ctrl+x') return 'action://notation/cut';
   if (key === 'ctrl+v') return 'action://notation/paste';
   if (key === 'backspace') return 'action://notation/delete';
+  // Item L9r: the intervals (Alt+1 to Alt+9 and Alt+0, and with Shift below), the four articulations, flip, the
+  // enharmonic spellings and repeat
+  if (/^alt\+\d$/.test(key)) return `interval${Number(key.slice(-1)) || 10}`;
+  if (/^alt\+shift\+\d$/.test(key)) return `interval-${Number(key.slice(-1)) || 10}`;
+  const ARTICULATIONS = { 'shift+o': 'add-marcato', 'shift+v': 'add-sforzato', 'shift+n': 'add-tenuto', 'shift+s': 'add-staccato' };
+  if (ARTICULATIONS[key]) return ARTICULATIONS[key];
+  if (key === 'x') return 'flip';
+  if (key === 'j') return 'enh-both';
+  if (key === 'ctrl+j') return 'enh-current';
+  if (key === 'r') return 'repeat-sel';
   throw new Error(`no action for the key ${key}`);
 }
 
@@ -673,6 +683,78 @@ if (!wanted.length) {
     fail(`a custom tuplet on a 1024th: ${JSON.stringify({ done: tooShort.done, edited: tooShort.edited, error: tooShort.error })}`);
   } else {
     console.log('  nothing selected: off; arguments out of range: not done; on a 1024th: "Cannot create tuplet", nothing changed');
+  }
+}
+
+// Item L9r: the intervals (Alt+number), the four articulations (Shift+S, V, N and O), flip (X), the enharmonic
+// spellings (J and Ctrl+J) and repeat (R), on a selection and in note input (notes-tools.json, as slurs.json), one after
+// another on base.mscz against the .mscx the prototype saved with the same keys (notes-tools.prototype.mscz,
+// tools/leve/run-prototype-keys.mjs); the toolbar marks the input's articulations; the errors with nothing to act on
+if (!wanted.length) {
+  console.log('intervals, articulations, flip, enharmonic spelling and repeat on base.mscz (item L9r)');
+  const steps = JSON.parse(readFileSync(join(fixtures, 'notes-tools.json'), 'utf8'));
+  leve.open(base);
+  const opened = saved();
+  const session = makeSession();
+  const SELECT = { right: 'notation-move-right', 'shift+right': 'select-next-chord', 'shift+left': 'select-prev-chord', 'ctrl+home': 'first-element', 'ctrl+right': 'notation-move-right-quickly' };
+  const select = (code) => {
+    if (!session.select(code)) fail(`${code} did nothing`);
+  };
+  const EDITING = /^(interval|flip|enh-|repeat-sel)/;
+  const titles = new Set();
+  for (const step of steps) {
+    for (const key of step.keys.split(' ')) {
+      if (key.startsWith('bar:')) {
+        session.action('action://notation/cancel');
+        session.action('action://notation/cancel');
+        select(SELECT['ctrl+home']);
+        for (let k = 1; k < Number(key.slice(4)); k += 1) select(SELECT['ctrl+right']);
+        continue;
+      }
+      if (SELECT[key]) {
+        select(SELECT[key]);
+        continue;
+      }
+      const code = codeOf(key);
+      const reply = session.action(code);
+      if (!reply.done) fail(`${step.name}: ${key} was not enabled`);
+      const inInput = reply.selection.bar.checked.includes('note-input');
+      if (EDITING.test(code) && !reply.edited) fail(`${step.name}: ${key} did not edit`);
+      if (code.startsWith('add-') && !inInput && !reply.edited) fail(`${step.name}: ${key} did not edit`);
+      // In note input an articulation is the next notes' (InputState::articulationIds), marked on the toolbar
+      if (code.startsWith('add-') && inInput && (reply.edited || !reply.selection.bar.checked.includes(code))) {
+        fail(`${step.name}: ${key} in note input: edited ${reply.edited}, the toolbar marks ${JSON.stringify(reply.selection.bar.checked)}`);
+      }
+      if (reply.edited) titles.add(json(call('leve_parts', 'number', [], [])).undo);
+    }
+    console.log(`  ${step.name}  [${step.keys}]`);
+  }
+  const direct = saved();
+  const prototype = mainMscx(unzipSync(readFileSync(join(fixtures, 'notes-tools.prototype.mscz'))));
+  if (sameMscx('the intervals, articulations, flip, enharmonics and repeat', prototype, mainMscx(direct))) {
+    console.log(`  the .mscx as the prototype's (${prototype.split('\n').length} lines, the <eid>s apart)`);
+  }
+  const wantTitles = ['Add interval', 'Enter note', 'Toggle articulation', 'Flip direction', 'Change enharmonic spelling', 'Repeat selection'];
+  if (wantTitles.some((title) => !titles.has(title))) fail(`the undo names: ${JSON.stringify([...titles])}`);
+  else console.log(`  the undo names: ${[...titles].join(', ')}`);
+  undoRedoReplay(session, base, opened, direct);
+
+  // Flip is off without a selection (hasSelection); repeat with nothing selected is MuseScore's error
+  // CANNOT_REPEAT_SELECTION, and an interval with no note selected (a bar rest) NO_NOTE_SELECTED, nothing changed
+  session.action('action://notation/cancel');
+  session.action('action://notation/cancel');
+  const off = json(call('leve_actions_enabled', 'number', ['string'], ['flip interval3 repeat-sel enh-both add-staccato']));
+  if (off.flip || !off.interval3 || !off['repeat-sel'] || !off['enh-both'] || !off['add-staccato'] || session.action('flip').done) {
+    fail(`with nothing selected: ${JSON.stringify(off)}`);
+  }
+  const still = saved();
+  const repeat = session.action('repeat-sel');
+  session.click(40);
+  const interval = session.action('interval3');
+  if (differing(saved(), still).length || interval.edited || !interval.errors.includes('NO_NOTE_SELECTED') || repeat.edited || !repeat.errors.includes('CANNOT_REPEAT_SELECTION')) {
+    fail(`a bar rest selected: interval ${JSON.stringify({ edited: interval.edited, errors: interval.errors })}, repeat ${JSON.stringify({ edited: repeat.edited, errors: repeat.errors })}`);
+  } else {
+    console.log(`  nothing selected: flip off; an interval on a bar rest: ${interval.errors.join(', ')}; repeat with nothing selected: ${repeat.errors.join(', ')}, nothing changed`);
   }
 }
 

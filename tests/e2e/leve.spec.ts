@@ -6868,8 +6868,8 @@ test.describe('light version', () => {
     await expect(status).toContainText('Nota; Altura: G5');
     await expect(button('note-input-by-note-name')).toHaveAttribute('aria-pressed', 'false');
     // What the app has not got yet is off, and says so
-    await expect(button('add-marcato')).toHaveAttribute('aria-disabled', 'true');
-    await expect(button('add-marcato')).toHaveAttribute('aria-description', 'Ainda não disponível');
+    await expect(button('customize-toolbar')).toHaveAttribute('aria-disabled', 'true');
+    await expect(button('customize-toolbar')).toHaveAttribute('aria-description', 'Ainda não disponível');
     await expect(cursor).toBeHidden();
     await expect(tip).toBeHidden();
 
@@ -7090,6 +7090,55 @@ test.describe('light version', () => {
     await expect(undo).toHaveAttribute('title', /Adicionar quiáltera/);
     await page.keyboard.press('c');
     await expect(undo).toHaveAttribute('title', /Digitar nota/);
+  });
+
+  // Item L9r: Alt and a digit (an interval, not a menu's letter), the toolbar's articulation and flip, J and R on a
+  // selected note, Add > Intervals, flip off with nothing selected (that the .mscx of 13 scenarios is the prototype's,
+  // tools/leve/check-note-input*.mjs check)
+  test('intervals, articulations, flip, enharmonic spelling and repeat on a selected note', async ({ page }) => {
+    await start(page);
+    const status = page.locator('#status');
+    const button = (code: string) => page.locator(`#notes [data-note="${code}"]`);
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Nota; Altura: G5');
+    for (const code of ['add-staccato', 'add-marcato', 'flip']) await expect(button(code)).toHaveAttribute('aria-disabled', 'false');
+    for (const [key, name] of [
+      ['Alt+Digit3', /Adicionar intervalo/],
+      ['Alt+Shift+Digit5', /Adicionar intervalo/],
+      ['Shift+S', /Alternar articulação/],
+      ['x', /Inverter direção/],
+      ['j', /grafia enarmônica/],
+      ['r', /Repetir seleção/],
+    ] as const) {
+      await page.keyboard.press(key);
+      await expect(undo).toHaveAttribute('title', name);
+      await page.keyboard.press('Control+z');
+      await expect(undo).not.toHaveAttribute('title', name);
+    }
+    // Alt and a digit opened no menu
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await button('add-marcato').click();
+    await expect(undo).toHaveAttribute('title', /Alternar articulação/);
+    await button('flip').click();
+    await expect(undo).toHaveAttribute('title', /Inverter direção/);
+    // Add > Intervals on the toolbar's "Add"
+    await button('add').click();
+    await page.getByRole('menuitem', { name: /^Intervalos/ }).hover();
+    await page.getByRole('menuitem', { name: /^Terça acima/ }).click();
+    await expect(undo).toHaveAttribute('title', /Adicionar intervalo/);
+    // Nothing selected: flip does nothing (hasSelection)
+    await page.locator('#score').focus();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(status).not.toContainText('Nota');
+    await button('flip').click();
+    await page.keyboard.press('x');
+    await page.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
+    await expect(undo).toHaveAttribute('title', /Adicionar intervalo/);
   });
 
   // Item L9f2: Tuplets > Other... (the toolbar's tuplet menu and Add > Tuplets): the "Create tuplet" dialog with the ratio

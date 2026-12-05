@@ -3183,6 +3183,8 @@ function showNoteBar(): void {
 const PITCH_COMMANDS = ['pitch-up', 'pitch-down', 'pitch-up-octave', 'pitch-down-octave'];
 /** Item L9f: the tuplets' actions, on in note input or with a note or rest selected (noteOrRestSelected). */
 const TUPLET_COMMANDS = ['duplet', 'triplet', 'quadruplet', 'quintuplet', 'sextuplet', 'septuplet', 'octuplet', 'nonuplet', 'tuplet-dialog'];
+/** Item L9r: the intervals above (interval1 to interval10) and below (interval-2 to interval-10) */
+const INTERVAL_COMMANDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, -2, -3, -4, -5, -6, -7, -8, -9, -10].map((n) => `interval${n}`);
 /** The note input's actions the app has (leve_action, item L9a), by their codes. */
 const NOTE_COMMANDS = new Set([
   'note-input',
@@ -3211,6 +3213,17 @@ const NOTE_COMMANDS = new Set([
   'half-duration',
   // Item L9f: the tuplets (Ctrl+2 to Ctrl+9, the toolbar's tuplet menu and Add > Tuplets)
   ...TUPLET_COMMANDS,
+  // Item L9r: the intervals (Alt+number and Add > Intervals), the toolbar's four articulations (Shift+O, V, N and S),
+  // flip (X), the enharmonic spellings (J and Ctrl+J) and repeat (R)
+  ...INTERVAL_COMMANDS,
+  'add-marcato',
+  'add-sforzato',
+  'add-tenuto',
+  'add-staccato',
+  'flip',
+  'enh-both',
+  'enh-current',
+  'repeat-sel',
 ]);
 /** Whether an action made the engine download its part "edit" (then Escape is its action too). */
 let actionsUsed = false;
@@ -3480,6 +3493,8 @@ const COMMANDS: Record<string, Command> = {
       ];
     }),
   ),
+  // Item L9r: flip, on with a selection (NotationActionController::hasSelection)
+  flip: { ...noteCommand('flip'), enabled: () => needsScore.enabled() && !!selectionShown && !selectionShown.none },
   // Edit > Delete and Del (NotationActionController: on with a selection)
   'action://notation/delete': { ...noteCommand('action://notation/delete'), enabled: () => needsScore.enabled() && !!selectionShown && !selectionShown.none },
   // Item L9g: Edit > Cut, Copy and Paste and Ctrl+X, Ctrl+C and Ctrl+V (NotationActionController: cut and copy on with
@@ -3634,12 +3649,16 @@ function shortcutOf(event: KeyboardEvent): string {
   // Brazilian keyboard); the voices' keys (Ctrl+Alt+1 to 4) are Qt's by the key pressed, so the digit is the key's own
   const digit = /^Digit(\d)$/.exec(event.code);
   if (digit && event.ctrlKey && event.altKey) key = digit[1];
+  // Item L9r: the intervals' keys are Alt and a digit, with Shift below (Alt+Shift+2 types "@", and Alt and a digit
+  // another character on a Mac): the digit is the key's own, and Shift is named
+  const altDigit = !!digit && event.altKey && !event.ctrlKey && !event.metaKey;
+  if (altDigit) key = digit[1];
   const parts: string[] = [];
   if (event.ctrlKey || event.metaKey) parts.push('Ctrl');
   if (event.altKey) parts.push('Alt');
   // Shift is part of typing + on most keyboards, so it is not named with it.
   if (event.shiftKey && key !== '+' && key.length > 1) parts.push('Shift');
-  else if (event.shiftKey && /^[A-Z]$/.test(key)) parts.push('Shift');
+  else if (event.shiftKey && (/^[A-Z]$/.test(key) || altDigit)) parts.push('Shift');
   parts.push(key);
   return parts.join('+');
 }
@@ -3653,7 +3672,8 @@ document.addEventListener('keydown', (event) => {
   altAlone = false;
   if (event.defaultPrevented || (event.target as HTMLElement).closest?.('.pop, dialog')) return;
   const typing = (event.target as HTMLElement).matches?.('input, textarea');
-  if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.length === 1 && !narrow.matches) {
+  // (Item L9r: Alt and a digit is an interval, not a menu's letter)
+  if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.length === 1 && !/^Digit\d$/.test(event.code) && !narrow.matches) {
     if (menuData && menuBar.openByMnemonic(event.key)) {
       document.body.classList.add('mnemonics');
       event.preventDefault();
