@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "engraving/dom/durationtype.h"
+#include "engraving/dom/input.h"
 #include "engraving/types/fraction.h"
 #include "engraving/types/types.h"
 
@@ -50,7 +51,21 @@ void noteInputSetView(const NoteInputView& view);
 //! resolveNoteInputStartPosition chooses it), the input state from the selection (updateInputState), a quarter when it
 //! has no duration. False when there is nowhere to start. Item L9a: `started`, when given, is where it started (the
 //! element the desktop shows, NotationInteraction::showItem).
-bool noteInputStart(mu::engraving::Score* score, const mu::engraving::EngravingItem** started = nullptr);
+bool noteInputStart(mu::engraving::Score* score, const mu::engraving::EngravingItem** started = nullptr,
+                    mu::engraving::NoteEntryMethod method = mu::engraving::NoteEntryMethod::BY_NOTE_NAME);
+
+//! Item L9r2: NotationNoteInput::startNoteInput(method) takes the method (by note name where the staff has not got it:
+//! by duration on a tablature) and sets the input note up by duration and rhythm (setupInputNote: the selected note's,
+//! or the middle line's); setNoteInputMethod changes it in note input
+void noteInputSetMethod(mu::engraving::Score* score, mu::engraving::NoteEntryMethod method);
+//! Item L9r2: NotationNoteInput::setInputNote (a letter by duration: the note the next duration enters), moveInputNotes
+//! (the arrows by duration), and setupInputNote after a note entered (by duration and rhythm only)
+void noteInputSetInputNote(mu::engraving::Score* score, const mu::engraving::NoteInputParams& params);
+void noteInputMoveInputNotes(mu::engraving::Score* score, bool up, mu::engraving::UpDownMode mode);
+void noteInputSetupInputNote(mu::engraving::Score* score);
+//! Item L9r2: NotationMidiInput::doRealtimeAdvance's change ("Realtime advance": Score::realtimeAdvance; without MIDI
+//! keys held, a rest)
+void noteInputRealtimeAdvance(mu::engraving::Score* score);
 
 //! Item L9a: NotationNoteInput's listener of NotationInteraction::selectionChanged: out of note input the input state
 //! follows the selection (updateInputState). (In note input by note name it has nothing to do; by duration and rhythm,
@@ -98,7 +113,8 @@ void noteInputEnd(mu::engraving::Score* score);
 
 //! NotationNoteInput::addNote: the note at the input position (`currentChord`: added to the chord before it, "Add note
 //! to chord"; otherwise the next chord, "Enter note")
-void noteInputAddNote(mu::engraving::Score* score, const mu::engraving::NoteInputParams& params, bool currentChord);
+void noteInputAddNote(mu::engraving::Score* score, const mu::engraving::NoteInputParams& params, bool currentChord,
+                      bool insert = false);
 
 //! NotationNoteInput::setAccidental (Score::toggleAccidental)
 void noteInputSetAccidental(mu::engraving::Score* score, mu::engraving::AccidentalType type);

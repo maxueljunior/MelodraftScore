@@ -2913,7 +2913,7 @@ function noteClick(event: PointerEvent): boolean {
 }
 
 /** The actions after which the desktop hides the shadow note (NotationNoteInput::padNote and addNote). */
-const SHADOW_HIDERS = /^(pad-|note-breve$|note-longa$|note-[a-g]$|chord-[a-g]$)/;
+const SHADOW_HIDERS = /^(pad-|note-breve$|note-longa$|note-[a-g]$|chord-[a-g]$|insert-[a-g]$)/;
 /** Where the mouse asks for the shadow note next, while one request is on its way (one at a time, one a frame at most,
  *  the last place wins). */
 let shadowWanted: { page: number; x: number; y: number } | null = null;
@@ -3185,6 +3185,27 @@ const PITCH_COMMANDS = ['pitch-up', 'pitch-down', 'pitch-up-octave', 'pitch-down
 const TUPLET_COMMANDS = ['duplet', 'triplet', 'quadruplet', 'quintuplet', 'sextuplet', 'septuplet', 'octuplet', 'nonuplet', 'tuplet-dialog'];
 /** Item L9r: the intervals above (interval1 to interval10) and below (interval-2 to interval-10) */
 const INTERVAL_COMMANDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, -2, -3, -4, -5, -6, -7, -8, -9, -10].map((n) => `interval${n}`);
+/** Item L9r2: the note input methods (NotationActionController::toggleNoteInputMethod), and the name of each that the
+ *  screen reader hears when it starts (nameOfNoteInputMethod, the engine's `announce`) */
+const NOTE_METHODS = [
+  'note-input-by-note-name',
+  'note-input-by-duration',
+  'note-input-rhythm',
+  'note-input-repitch',
+  'note-input-realtime-auto',
+  'note-input-realtime-manual',
+  'note-input-timewise',
+];
+const ANNOUNCED: Record<string, Parameters<typeof t>[0]> = {
+  'Input by note name mode': 'inputByNoteNameMode',
+  'Input by duration mode': 'inputByDurationMode',
+  'Re-pitch existing notes mode': 'repitchMode',
+  'Rhythm-only input mode': 'rhythmMode',
+  'Metronome real-time input mode': 'realtimeAutoMode',
+  'Pedal real-time input mode': 'realtimeManualMode',
+  'Insert mode (grow measures)': 'timewiseMode',
+  'Normal mode': 'normalMode',
+};
 /** The note input's actions the app has (leve_action, item L9a), by their codes. */
 const NOTE_COMMANDS = new Set([
   'note-input',
@@ -3224,6 +3245,13 @@ const NOTE_COMMANDS = new Set([
   'enh-both',
   'enh-current',
   'repeat-sel',
+  // Item L9r2: the other methods (by duration, M; re-pitch, Ctrl+Shift+I; rhythm, real-time and insert, whose buttons
+  // the toolbar hides until "Customize toolbar" shows them, item L9r7), Insert/overwrite (Ctrl+I), the real-time
+  // advance (Enter on the number pad) and the notes inserted (Ctrl+Shift and the letter)
+  ...NOTE_METHODS,
+  'toggle-insert-mode',
+  'realtime-advance',
+  ...'abcdefg'.split('').map((letter) => `insert-${letter}`),
 ]);
 /** Whether an action made the engine download its part "edit" (then Escape is its action too). */
 let actionsUsed = false;
@@ -3246,8 +3274,8 @@ function noteAction(code: string, args?: string): Promise<void> {
     if (SHADOW_HIDERS.test(code)) hideShadow();
     applySelection(result.selection);
     // What the desktop says to the screen reader (NotationNoteInput: the method's name, "Normal mode")
-    if (result.announce === 'Input by note name mode') tell(t('inputByNoteNameMode'));
-    else if (result.announce === 'Normal mode') tell(t('normalMode'));
+    const announced = result.announce && ANNOUNCED[result.announce];
+    if (announced) tell(t(announced));
     showErrors(result.errors);
     showActionError(result.error);
     // Item L9f2: the windows an edit shows (Score::addTuplet: a ratio that gives no note value), as the ones at opening
@@ -3495,6 +3523,11 @@ const COMMANDS: Record<string, Command> = {
   ),
   // Item L9r: flip, on with a selection (NotationActionController::hasSelection)
   flip: { ...noteCommand('flip'), enabled: () => needsScore.enabled() && !!selectionShown && !selectionShown.none },
+  // Item L9r2: the real-time advance, on in note input (NotationActionController::isNoteInputMode)
+  'realtime-advance': (() => {
+    const command = noteCommand('realtime-advance');
+    return { ...command, enabled: () => command.enabled!() && !!selectionShown?.input };
+  })(),
   // Edit > Delete and Del (NotationActionController: on with a selection)
   'action://notation/delete': { ...noteCommand('action://notation/delete'), enabled: () => needsScore.enabled() && !!selectionShown && !selectionShown.none },
   // Item L9g: Edit > Cut, Copy and Paste and Ctrl+X, Ctrl+C and Ctrl+V (NotationActionController: cut and copy on with
@@ -3645,6 +3678,8 @@ const QT_KEYS: Record<string, string> = {
 
 function shortcutOf(event: KeyboardEvent): string {
   let key = event.key === ' ' ? 'Space' : event.key.length === 1 ? event.key.toUpperCase() : (QT_KEYS[event.key] ?? event.key);
+  // Item L9r2: Qt's Enter is the number pad's (the real-time advance), and Return the main one
+  if (event.key === 'Enter' && event.code !== 'NumpadEnter') key = 'Return';
   // Item L9d: Ctrl+Alt is AltGr on Windows, which types another character on many layouts (Ctrl+Alt+2 is "²" on a
   // Brazilian keyboard); the voices' keys (Ctrl+Alt+1 to 4) are Qt's by the key pressed, so the digit is the key's own
   const digit = /^Digit(\d)$/.exec(event.code);
@@ -3782,6 +3817,14 @@ Object.assign(window, {
   leveDropKept: async () => {
     await switching;
     for (const key of [...engineKept]) heldByEngine((await engine.request('drop', { key })).held);
+  },
+  // Item L9r2: a command run as its button or menu item runs it, for the actions without a key whose buttons the
+  // toolbar hides (rhythm, real-time and insert), for tools/leve/check-note-input-app.mjs
+  leveCommand: (code: string) => {
+    const command = COMMANDS[code];
+    if (!command || command.enabled?.() === false) return false;
+    command.run();
+    return true;
   },
   // Item L9c: once every key pressed so far has its answer (the actions, the selection's requests and the tab
   // switches), for tools/leve/check-note-input-app.mjs

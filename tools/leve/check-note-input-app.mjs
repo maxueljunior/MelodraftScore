@@ -98,6 +98,12 @@ function keyOf(key) {
   if (/^shift\+[svno]$/.test(key)) return `Shift+${key.slice(-1).toUpperCase()}`;
   if (/^[xjr]$/.test(key)) return key;
   if (key === 'ctrl+j') return 'Control+j';
+  // Item L9r2: by duration, re-pitch, Insert/overwrite, the notes inserted and the real-time advance
+  if (key === 'm') return 'm';
+  if (key === 'ctrl+shift+i') return 'Control+Shift+I';
+  if (key === 'ctrl+i') return 'Control+i';
+  if (/^ctrl\+shift\+[a-g]$/.test(key)) return `Control+Shift+${key.slice(-1).toUpperCase()}`;
+  if (key === 'numenter') return 'NumpadEnter';
   throw new Error(`no key for ${key}`);
 }
 
@@ -302,6 +308,54 @@ if (!wanted.length) {
     console.log(`  ${step.name}  [${step.keys}]`);
   }
   toolsDump = await fourth.evaluate(() => window.leveDump());
+}
+
+// Item L9r2: note-methods.json on base.mscz, in a page of its own: by duration (M; the toolbar's button where it shows),
+// re-pitch, Insert/overwrite, the notes inserted and the real-time advance by their keys, and the methods without a key
+// (`do:`) as their hidden buttons would run them (window.leveCommand); the toolbar marks the method
+let methodsDump = null;
+let methodsByButton = 0;
+if (!wanted.length) {
+  console.log('the other note input methods on base.mscz (item L9r2)');
+  const fifth = await browser.newPage({ locale: 'en-US', viewport: { width, height } });
+  fifth.on('pageerror', (error) => fail(`page error: ${error.message}`));
+  await fifth.addInitScript(() => localStorage.setItem('notavia-playback', JSON.stringify({ hearWhenEditing: false })));
+  await fifth.goto(server.url);
+  await fifth.waitForSelector('body[data-engine="ready"]', { timeout: 120000 });
+  await fifth.locator('#file').setInputFiles(join(fixtures, 'base.mscz'));
+  await fifth.waitForFunction(() => document.querySelector('#score')?.dataset.state === 'shown', null, { timeout: 120000 });
+  await fifth.locator('#score').focus();
+  const pressOn = async (key) => {
+    await fifth.keyboard.press(key);
+    await fifth.evaluate(() => window.leveIdle());
+  };
+  const byDuration = fifth.locator('#notes [data-note="note-input-by-duration"]');
+  for (const step of JSON.parse(readFileSync(join(fixtures, 'note-methods.json'), 'utf8'))) {
+    for (const key of step.keys.split(' ')) {
+      if (key.startsWith('bar:')) {
+        await pressOn('Escape');
+        await pressOn('Escape');
+        await pressOn('Control+Home');
+        for (let k = 1; k < Number(key.slice(4)); k += 1) await pressOn('Control+ArrowRight');
+        continue;
+      }
+      if (key.startsWith('do:')) {
+        if (!(await fifth.evaluate((code) => window.leveCommand(code), key.slice(3)))) fail(`${step.name}: ${key} was not enabled`);
+        await fifth.evaluate(() => window.leveIdle());
+      } else if (key === 'm' && (await byDuration.isVisible())) {
+        await byDuration.click();
+        await fifth.evaluate(() => window.leveIdle());
+        methodsByButton += 1;
+        if ((await fifth.locator('.input-cursor').isVisible()) && (await byDuration.getAttribute('aria-pressed')) !== 'true') {
+          fail(`${step.name}: by duration on, its button not marked`);
+        }
+      } else {
+        await pressOn(keyOf(key));
+      }
+    }
+    console.log(`  ${step.name}  [${step.keys}]`);
+  }
+  methodsDump = await fifth.evaluate(() => window.leveDump());
 }
 
 // Item L9f: the 25 tuplet scenarios of tuplets.json one after another on base.mscz, as the recorder pressed them (go()
@@ -525,6 +579,21 @@ if (toolsDump) {
     fail(`the intervals and the rest: the .mscx differs from the prototype's from line ${at + 1}: ${JSON.stringify(want.slice(at, at + 3))} and ${JSON.stringify(got.slice(at, at + 3))}`);
   }
 }
+// Item L9r2: the other methods as the prototype's
+let methodsMscx = null;
+if (methodsDump) {
+  const mainMscx = (entries) => {
+    const name = Object.keys(entries).find((entry) => entry.endsWith('.mscx') && !entry.includes('/'));
+    return Buffer.from(entries[name]).toString('utf8').replace(/<eid>[^<]*<\/eid>/g, '<eid/>').replace(/<linkedTo>[^<]*<\/linkedTo>/g, '<linkedTo/>');
+  };
+  const want = mainMscx(unzipSync(readFileSync(join(fixtures, 'note-methods.prototype.mscz')))).split('\n');
+  const got = mainMscx(unzipSync(Buffer.from(methodsDump.mscz, 'base64'))).split('\n');
+  methodsMscx = want.join('\n') === got.join('\n');
+  if (!methodsMscx) {
+    const at = want.findIndex((line, i) => line !== got[i]);
+    fail(`the methods: the .mscx differs from the prototype's from line ${at + 1}: ${JSON.stringify(want.slice(at, at + 3))} and ${JSON.stringify(got.slice(at, at + 3))}`);
+  }
+}
 // Item L9g: each scenario's .mscx as the real app saved it (tests/fixtures/edit-keys/)
 let editSame = null;
 if (editDumps.length) {
@@ -558,6 +627,8 @@ console.log(
     editKeysAsTheRealApp: editSame === null ? null : `${editSame} of ${editDumps.length}`,
     notesToolsMscxAsThePrototype: toolsMscx,
     notesToolsByButton: toolsByButton,
+    noteMethodsMscxAsThePrototype: methodsMscx,
+    noteMethodsByButton: methodsByButton,
     keysSeconds,
     notes: times.length,
     noteMs: { median: Math.round(median * 10) / 10, min: Math.round((times[0] ?? NaN) * 10) / 10, max: Math.round((times.at(-1) ?? NaN) * 10) / 10 },

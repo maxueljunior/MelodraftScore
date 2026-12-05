@@ -107,6 +107,14 @@ function codeOf(key) {
   if (key === 'j') return 'enh-both';
   if (key === 'ctrl+j') return 'enh-current';
   if (key === 'r') return 'repeat-sel';
+  // Item L9r2: by duration (M), re-pitch (Ctrl+Shift+I), Insert/overwrite (Ctrl+I), the notes inserted (Ctrl+Shift and
+  // the letter), the real-time advance (Enter on the number pad), and `do:<code>` an action without a key
+  if (key === 'm') return 'note-input-by-duration';
+  if (key === 'ctrl+shift+i') return 'note-input-repitch';
+  if (key === 'ctrl+i') return 'toggle-insert-mode';
+  if (/^ctrl\+shift\+[a-g]$/.test(key)) return `insert-${key.slice(-1)}`;
+  if (key === 'numenter') return 'realtime-advance';
+  if (key.startsWith('do:')) return key.slice(3);
   throw new Error(`no action for the key ${key}`);
 }
 
@@ -756,6 +764,77 @@ if (!wanted.length) {
   } else {
     console.log(`  nothing selected: flip off; an interval on a bar rest: ${interval.errors.join(', ')}; repeat with nothing selected: ${repeat.errors.join(', ')}, nothing changed`);
   }
+}
+
+// Item L9r2: the other note input methods (note-methods.json, as notes-tools.json): by duration (M), re-pitch
+// (Ctrl+Shift+I), rhythm and real-time (`do:`, no key), the real-time advance (Enter on the number pad), insert
+// (Ctrl+I and the method) and the notes inserted (Ctrl+Shift and the letter), against the .mscx the prototype saved
+// with the same keys (note-methods.prototype.mscz); the toolbar marks the method, the screen reader hears its name
+if (!wanted.length) {
+  console.log('the other note input methods on base.mscz (item L9r2)');
+  const steps = JSON.parse(readFileSync(join(fixtures, 'note-methods.json'), 'utf8'));
+  leve.open(base);
+  const opened = saved();
+  const session = makeSession();
+  const SELECT = { right: 'notation-move-right', left: 'notation-move-left', 'ctrl+home': 'first-element', 'ctrl+right': 'notation-move-right-quickly' };
+  const select = (code) => {
+    if (!session.select(code)) fail(`${code} did nothing`);
+  };
+  const METHODS = ['note-input-by-note-name', 'note-input-by-duration', 'note-input-rhythm', 'note-input-repitch', 'note-input-realtime-auto', 'note-input-realtime-manual', 'note-input-timewise'];
+  const titles = new Set();
+  const announced = new Set();
+  for (const step of steps) {
+    for (const key of step.keys.split(' ')) {
+      if (key.startsWith('bar:')) {
+        session.action('action://notation/cancel');
+        session.action('action://notation/cancel');
+        select(SELECT['ctrl+home']);
+        for (let k = 1; k < Number(key.slice(4)); k += 1) select(SELECT['ctrl+right']);
+        continue;
+      }
+      // (in note input Left and Right move the input, as notation-move-left does)
+      if (SELECT[key] && key !== 'left') {
+        select(SELECT[key]);
+        continue;
+      }
+      const code = codeOf(key);
+      const reply = session.action(code);
+      if (!reply.done) fail(`${step.name}: ${key} was not enabled`);
+      if (reply.announce) announced.add(reply.announce);
+      const { checked } = reply.selection.bar;
+      const method = METHODS.find((m) => checked.includes(m));
+      if (METHODS.includes(code) && checked.includes('note-input') && method !== code) fail(`${step.name}: after ${key} the toolbar marks ${method}`);
+      if (reply.edited) titles.add(json(call('leve_parts', 'number', [], [])).undo);
+    }
+    console.log(`  ${step.name}  [${step.keys}]`);
+  }
+  const direct = saved();
+  const prototype = mainMscx(unzipSync(readFileSync(join(fixtures, 'note-methods.prototype.mscz'))));
+  if (sameMscx('the note input methods', prototype, mainMscx(direct))) {
+    console.log(`  the .mscx as the prototype's (${prototype.split('\n').length} lines, the <eid>s apart)`);
+  }
+  const wantTitles = ['Enter note', 'Pad note', 'Add note to chord', 'Insert note', 'Realtime advance', 'Enter rest'];
+  if (wantTitles.some((title) => !titles.has(title))) fail(`the undo names: ${JSON.stringify([...titles])}`);
+  else console.log(`  the undo names: ${[...titles].join(', ')}`);
+  const wantNames = ['Input by duration mode', 'Re-pitch existing notes mode', 'Rhythm-only input mode', 'Pedal real-time input mode', 'Metronome real-time input mode', 'Insert mode (grow measures)', 'Normal mode'];
+  if (wantNames.some((name) => !announced.has(name))) fail(`the methods' names heard: ${JSON.stringify([...announced])}`);
+  else console.log(`  the names heard: ${[...announced].join(', ')}`);
+  undoRedoReplay(session, base, opened, direct);
+
+  // The real-time advance is off out of note input (isNoteInputMode), and does nothing by note name
+  session.action('action://notation/cancel');
+  session.action('action://notation/cancel');
+  const off = json(call('leve_actions_enabled', 'number', ['string'], ['realtime-advance note-input-rhythm toggle-insert-mode insert-c']));
+  if (off['realtime-advance'] || !off['note-input-rhythm'] || !off['toggle-insert-mode'] || !off['insert-c'] || session.action('realtime-advance').done) {
+    fail(`out of note input: ${JSON.stringify(off)}`);
+  }
+  const still = saved();
+  session.click(40);
+  session.action('note-input-by-note-name');
+  const byName = session.action('realtime-advance');
+  session.action('action://notation/cancel');
+  if (!byName.done || byName.edited || differing(saved(), still).length) fail(`the real-time advance by note name: ${JSON.stringify({ done: byName.done, edited: byName.edited })}`);
+  else console.log('  out of note input the real-time advance is off; by note name it does nothing');
 }
 
 // Item L9g: the 14 scenarios of tools/engine-probe/keys/scenarios.json (saving, Undo and Redo, Esc, Delete, copy, cut

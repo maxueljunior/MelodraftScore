@@ -7141,6 +7141,62 @@ test.describe('light version', () => {
     await expect(undo).toHaveAttribute('title', /Adicionar intervalo/);
   });
 
+  // Item L9r2: by duration (M and the toolbar's button: the letter chooses the note, the duration enters it), the
+  // name the screen reader hears, Insert/overwrite (Ctrl+I), a note inserted (Ctrl+Shift and the letter), re-pitch
+  // (Ctrl+Shift+I) and the real-time advance (Enter on the number pad: off out of note input, the main Enter not it)
+  // (that the .mscx of 14 scenarios is the prototype's, tools/leve/check-note-input*.mjs check)
+  test('the note input methods: by duration, insert, re-pitch and the real-time advance', async ({ page }) => {
+    await start(page);
+    const button = (code: string) => page.locator(`#notes [data-note="${code}"]`);
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const toast = page.locator('#toast');
+    const idle = () => page.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    const before = await undo.getAttribute('title');
+    // M: by duration, its button marked and its name heard; the letter enters nothing, the duration does
+    await page.keyboard.press('m');
+    await expect(button('note-input-by-duration')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button('note-input-by-note-name')).toHaveAttribute('aria-pressed', 'false');
+    await expect(toast).toHaveText('Modo de inserção por duração');
+    await page.keyboard.press('c');
+    await idle();
+    await expect(undo).toHaveAttribute('title', before ?? '');
+    await page.keyboard.press('5');
+    await expect(undo).toHaveAttribute('title', /Nota de pad/);
+    // The button again ends the note input
+    await button('note-input-by-duration').click();
+    await expect(button('note-input-by-duration')).toHaveAttribute('aria-pressed', 'false');
+    await expect(toast).toHaveText('Modo normal');
+    // Out of note input the real-time advance is off: Enter on the number pad does nothing
+    await page.keyboard.press('NumpadEnter');
+    await idle();
+    await expect(undo).toHaveAttribute('title', /Nota de pad/);
+    // Ctrl+I: insert; Ctrl+Shift and a letter inserts a note
+    await page.keyboard.press('Control+i');
+    await expect(toast).toHaveText('Modo de inserção (expandir compassos)');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+Shift+E');
+    await expect(undo).toHaveAttribute('title', /Inserir nota/);
+    await page.keyboard.press('Escape');
+    // Ctrl+Shift+I: re-pitch, a letter changes the note there
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('Control+Shift+I');
+    await expect(toast).toHaveText('Modo de redefinição de alturas de notas existentes');
+    await page.keyboard.press('d');
+    await expect(undo).toHaveAttribute('title', /Digitar nota/);
+    // The real-time advance in note input by the pedal (no key: as its hidden button)
+    await page.evaluate(() => (window as unknown as { leveCommand: (code: string) => boolean }).leveCommand('note-input-realtime-manual'));
+    await idle();
+    await page.keyboard.press('Enter');
+    await idle();
+    await expect(undo).toHaveAttribute('title', /Digitar nota/);
+    await page.keyboard.press('NumpadEnter');
+    await expect(undo).toHaveAttribute('title', /Avanço em tempo real/);
+  });
+
   // Item L9f2: Tuplets > Other... (the toolbar's tuplet menu and Add > Tuplets): the "Create tuplet" dialog with the ratio
   // 3/2 and the style's number and bracket, the ratio kept to 1 to 9999, OK doing the tuplet chosen, Cancel and Esc doing
   // nothing, and the window for a ratio that gives no note value (that the .mscx of 6 scenarios is the prototype's,

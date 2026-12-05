@@ -503,6 +503,13 @@ const en = {
   // reader hears; the tip under the toolbar while in note input, and why the toolbar's buttons are off
   inputByNoteNameMode: 'Input by note name mode',
   normalMode: 'Normal mode',
+  // Item L9r2: the other methods' names (nameOfNoteInputMethod)
+  inputByDurationMode: 'Input by duration mode',
+  repitchMode: 'Re-pitch existing notes mode',
+  rhythmMode: 'Rhythm-only input mode',
+  realtimeAutoMode: 'Metronome real-time input mode',
+  realtimeManualMode: 'Pedal real-time input mode',
+  timewiseMode: 'Insert mode (grow measures)',
   noteInputTip: 'Choose a duration on the toolbar or with the keys 1 to 9, then type the note’s letter, A to G. Esc ends note input.',
   noteInputTipHide: 'Hide this tip',
   // Item L9i: the touch keys (a toolbar), their chord key, and the tip on a touch screen
@@ -917,6 +924,12 @@ const pt: Record<Key, string> = {
   brTuplet: 'Quiáltera %1',
   inputByNoteNameMode: 'Inserir por nome da nota',
   normalMode: 'Modo normal',
+  inputByDurationMode: 'Modo de inserção por duração',
+  repitchMode: 'Modo de redefinição de alturas de notas existentes',
+  rhythmMode: 'Modo de inserção apenas por ritmo',
+  realtimeAutoMode: 'Modo de inserção em tempo real (metrônomo)',
+  realtimeManualMode: 'Modo de inserção em tempo real (pedal)',
+  timewiseMode: 'Modo de inserção (expandir compassos)',
   noteInputTip: 'Escolha a duração na barra ou com as teclas 1 a 9 e digite a letra da nota, de A a G. Esc termina a inserção de notas.',
   noteInputTipHide: 'Ocultar esta dica',
   noteKeys: 'Teclas da entrada de notas',

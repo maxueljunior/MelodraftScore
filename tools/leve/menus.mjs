@@ -328,6 +328,11 @@ const TOOLBAR = [
   // the four articulations are the toolbar's already
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, -2, -3, -4, -5, -6, -7, -8, -9, -10].map((n) => `interval${n}`),
   'flip', 'enh-both', 'enh-current', 'repeat-sel',
+  // Item L9r2: the other note input methods (M, Ctrl+Shift+I; the others have no key, and their buttons are hidden in
+  // the toolbar's default configuration), Insert/overwrite (Ctrl+I), the real-time advance (Enter on the number pad)
+  // and the notes inserted (Ctrl+Shift and the letter)
+  'note-input-rhythm', 'note-input-repitch', 'note-input-realtime-auto', 'note-input-realtime-manual', 'note-input-timewise',
+  'toggle-insert-mode', 'realtime-advance', 'insert-c', 'insert-d', 'insert-e', 'insert-f', 'insert-g', 'insert-a', 'insert-b',
 ].filter((code, index, list) => list.indexOf(code) === index);
 const actionX = {};
 const actions = Object.fromEntries(
@@ -378,10 +383,12 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   'Delete note',
   // Item L9r: NotationInteraction::addIntervalToSelectedNotes, toggleArticulationForSelection, flipSelection,
   // changeEnharmonicSpelling and repeatSelection
-  'Add interval', 'Toggle articulation', 'Flip direction', 'Change enharmonic spelling', 'Repeat selection'];
+  'Add interval', 'Toggle articulation', 'Flip direction', 'Change enharmonic spelling', 'Repeat selection',
+  // Item L9r2: NotationNoteInput::addNote with NoteAddingMode::InsertChord, and NotationMidiInput::doRealtimeAdvance
+  'Insert note', 'Realtime advance'];
 const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
 const notationSrc = [
-  ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp', 'notationnoteinput.cpp', 'notationinteraction.cpp'].map((file) =>
+  ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp', 'notationnoteinput.cpp', 'notationinteraction.cpp', 'notationmidiinput.cpp'].map((file) =>
     join('src/notation/internal', file),
   ),
   'src/braille/internal/notationbraille.cpp',
@@ -632,6 +639,13 @@ const MS_MESSAGES = {
   // Item L9c: what the desktop tells the screen reader when the note input starts and ends (NotationNoteInput)
   inputByNoteNameMode: ['noteInputMethod', 'Input by note name mode'],
   normalMode: ['noteInputMethod', 'Normal mode'],
+  // Item L9r2: the other methods' names (nameOfNoteInputMethod)
+  inputByDurationMode: ['noteInputMethod', 'Input by duration mode'],
+  repitchMode: ['noteInputMethod', 'Re-pitch existing notes mode'],
+  rhythmMode: ['noteInputMethod', 'Rhythm-only input mode'],
+  realtimeAutoMode: ['noteInputMethod', 'Metronome real-time input mode'],
+  realtimeManualMode: ['noteInputMethod', 'Pedal real-time input mode'],
+  timewiseMode: ['noteInputMethod', 'Insert mode (grow measures)'],
   tempo: ['engraving', 'Tempo'],
   pause: ['action', 'Pause'],
   speed: ['playback', 'Speed'],

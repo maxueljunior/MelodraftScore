@@ -56,7 +56,6 @@ const char REDO[] = "action://notation/redo";
 const char CANCEL[] = "action://notation/cancel";
 const char DELETE_SELECTION[] = "action://notation/delete";
 const char NOTE_INPUT[] = "note-input";
-const char BY_NOTE_NAME[] = "note-input-by-note-name";
 const char MOVE_LEFT[] = "notation-move-left";
 const char REST[] = "rest";
 const char TIE[] = "tie";
@@ -79,6 +78,45 @@ const char ENH_BOTH[] = "enh-both";
 const char ENH_CURRENT[] = "enh-current";
 //! Item L9r: registerAction("repeat-sel", &Controller::repeatSelection)
 const char REPEAT_SELECTION[] = "repeat-sel";
+//! Item L9r2: registerAction("realtime-advance", &Controller::realtimeAdvance, &Controller::isNoteInputMode) and
+//! registerAction("toggle-insert-mode", toggleNoteInputInsert, isNotEditingElement)
+const char REALTIME_ADVANCE[] = "realtime-advance";
+const char TOGGLE_INSERT_MODE[] = "toggle-insert-mode";
+
+//! Item L9r2: registerNoteInputAction("note-input-by-note-name", NoteInputMethod::BY_NOTE_NAME)… (toggleNoteInputMethod,
+//! startNoteInputAllowed)
+bool methodOf(const std::string& code, NoteEntryMethod& method)
+{
+    static const std::pair<const char*, NoteEntryMethod> methods[] = {
+        { "note-input-by-note-name", NoteEntryMethod::BY_NOTE_NAME }, { "note-input-by-duration", NoteEntryMethod::BY_DURATION },
+        { "note-input-rhythm", NoteEntryMethod::RHYTHM }, { "note-input-repitch", NoteEntryMethod::REPITCH },
+        { "note-input-realtime-auto", NoteEntryMethod::REALTIME_AUTO },
+        { "note-input-realtime-manual", NoteEntryMethod::REALTIME_MANUAL }, { "note-input-timewise", NoteEntryMethod::TIMEWISE },
+    };
+    for (const auto& [name, m] : methods) {
+        if (code == name) {
+            method = m;
+            return true;
+        }
+    }
+    return false;
+}
+
+//! Item L9r2: nameOfNoteInputMethod, what the desktop tells the screen reader when the note input starts
+const char* nameOfNoteInputMethod(NoteEntryMethod method)
+{
+    switch (method) {
+    case NoteEntryMethod::BY_NOTE_NAME: return "Input by note name mode";
+    case NoteEntryMethod::BY_DURATION: return "Input by duration mode";
+    case NoteEntryMethod::REPITCH: return "Re-pitch existing notes mode";
+    case NoteEntryMethod::RHYTHM: return "Rhythm-only input mode";
+    case NoteEntryMethod::REALTIME_AUTO: return "Metronome real-time input mode";
+    case NoteEntryMethod::REALTIME_MANUAL: return "Pedal real-time input mode";
+    case NoteEntryMethod::TIMEWISE: return "Insert mode (grow measures)";
+    default: break;
+    }
+    return "Unknown note input mode";
+}
 
 //! Item L9r: registerAction("interval" + std::to_string(i), &Interaction::addIntervalToSelectedNotes, i, PlayMode::PlayChord)
 //! for each i of MIN_NOTES_INTERVAL (-10) to MAX_NOTES_INTERVAL (10) that isNotesIntervalValid (not 0 nor -1): the
@@ -155,11 +193,13 @@ bool padOf(const std::string& code, Pad& pad)
 
 //! registerNoteAction("note-c", NoteName::C)…: the NoteName (notationtypes.h: C = 0 to B = 6), or -1. Item L9d: and
 //! registerNoteAction("chord-c", NoteName::C, NoteAddingMode::CurrentChord)…, with `chord` true
-int noteOf(const std::string& code, bool* chord = nullptr)
+int noteOf(const std::string& code, bool* chord = nullptr, bool* insert = nullptr)
 {
     static const char names[] = "cdefgab";
     const bool isChord = code.compare(0, 6, "chord-") == 0;
-    if (code.size() != (isChord ? 7 : 6) || (!isChord && code.compare(0, 5, "note-") != 0)) {
+    //! Item L9r2: registerNoteAction("insert-c", NoteName::C, NoteAddingMode::InsertChord)…, with `insert` true
+    const bool isInsert = code.compare(0, 7, "insert-") == 0;
+    if (code.size() != (isChord ? 7 : isInsert ? 8 : 6) || (!isChord && !isInsert && code.compare(0, 5, "note-") != 0)) {
         return -1;
     }
     const char* at = std::strchr(names, code.back());
@@ -168,6 +208,9 @@ int noteOf(const std::string& code, bool* chord = nullptr)
     }
     if (chord) {
         *chord = isChord;
+    }
+    if (insert) {
+        *insert = isInsert;
     }
     return static_cast<int>(at - names);
 }
@@ -231,12 +274,13 @@ struct Before {
 
 //! NotationNoteInput::startNoteInput(configuration()->defaultNoteInputMethod(): by note name), with what it shows
 //! (showItem) and says (nameOfNoteInputMethod). Nothing when in note input already.
-void startNoteInput(Score* score, leve::ActionOut& out)
+void startNoteInput(Score* score, leve::ActionOut& out, NoteEntryMethod method = NoteEntryMethod::BY_NOTE_NAME)
 {
     const EngravingItem* started = nullptr;
-    if (leve::noteInputStart(score, &started)) {
+    if (leve::noteInputStart(score, &started, method)) {
         out.click.show = started;
-        out.announce = "Input by note name mode";
+        //! (the name of the method asked for, as the desktop's, also when the staff has it not)
+        out.announce = nameOfNoteInputMethod(method);
     }
 }
 
@@ -251,6 +295,20 @@ void toggleNoteInput(Score* score, leve::ActionOut& out)
     }
     startNoteInput(score, out);
 }
+
+//! Item L9r2: NotationActionController::toggleNoteInputMethod
+void toggleNoteInputMethod(Score* score, NoteEntryMethod method, leve::ActionOut& out)
+{
+    if (!leve::noteInputMode(score)) {
+        startNoteInput(score, out, method);
+    } else if (score->inputState().usingNoteEntryMethod(method)) {
+        toggleNoteInput(score, out);
+    } else {
+        leve::noteInputSetMethod(score, method);
+    }
+}
+
+void seekAndPlaySelectedElement(Score* score, leve::ActionOut& out, bool play = true);
 
 //! NotationActionController::padNote
 void padNote(Score* score, Pad pad, leve::ActionOut& out)
@@ -269,12 +327,17 @@ void padNote(Score* score, Pad pad, leve::ActionOut& out)
     }
 
     leve::noteInputPadNote(score, pad);
-    //! (by duration and rhythm only, which the app has not got: seekAndPlaySelectedElement)
+
+    //! Item L9r2: by duration and rhythm the duration enters the note
+    const InputState& is = score->inputState();
+    if (is.usingNoteEntryMethod(NoteEntryMethod::BY_DURATION) || is.usingNoteEntryMethod(NoteEntryMethod::RHYTHM)) {
+        seekAndPlaySelectedElement(score, out);
+    }
 }
 
 //! NotationActionController::seekAndPlaySelectedElement: the selected element heard where the playback goes (the loop
 //! on, it does not go: seekUnlessLoop). Item L9d: `play` false, seekSelectedElement alone.
-void seekAndPlaySelectedElement(Score* score, leve::ActionOut& out, bool play = true)
+void seekAndPlaySelectedElement(Score* score, leve::ActionOut& out, bool play)
 {
     const EngravingItem* element = score->selection().element();
     if (element) {
@@ -291,7 +354,7 @@ void seekAndPlaySelectedElement(Score* score, leve::ActionOut& out, bool play = 
 
 //! NotationActionController::handleNoteAction(note, NoteAddingMode::NextChord), by note name. Item L9d: and with
 //! NoteAddingMode::CurrentChord (`chord`), the note added to the chord before the input position
-void handleNoteAction(Score* score, int note, bool chord, leve::ActionOut& out)
+void handleNoteAction(Score* score, int note, bool chord, leve::ActionOut& out, bool insert = false)
 {
     startNoteInput(score, out);
 
@@ -300,7 +363,16 @@ void handleNoteAction(Score* score, int note, bool chord, leve::ActionOut& out)
         return;
     }
 
-    leve::noteInputAddNote(score, params, chord);
+    //! Item L9r2: by duration a letter (NoteAddingMode::NextChord) is the note the next duration enters
+    if (!chord && !insert && score->inputState().usingNoteEntryMethod(NoteEntryMethod::BY_DURATION)) {
+        //! NotationNoteInput::setRestMode(false) and setInputNote (the note heard: the page's, item L9r8)
+        score->inputState().setRest(false);
+        leve::noteInputSetInputNote(score, params);
+        return;
+    }
+
+    //! (NoteAddingMode::InsertChord, item L9r2: "insert-c"… "Insert note")
+    leve::noteInputAddNote(score, params, chord, insert);
     //! NotationNoteInput::addNote's showItem(state().cr())
     out.click.show = score->inputState().cr();
 
@@ -339,9 +411,26 @@ void putRestToSelection(Score* score, leve::ActionOut& out)
     }
 
     //! NotationInteraction::putRest (its change ends in Score::cmdEnterRest: what the undo stack's stackChanged does after
-    //! it, noteInputSelectionNotify)
-    leve::noteInputPutRest(score, is.duration());
-    leve::noteInputSelectionNotify(score);
+    //! it, noteInputSelectionNotify). Item L9r2: by duration and rhythm a rest pad (NotationNoteInput::padNote), in
+    //! re-pitch a rest of the chord's duration (a measure rest: the input goes on)
+    if (is.usingNoteEntryMethod(NoteEntryMethod::BY_DURATION) || is.usingNoteEntryMethod(NoteEntryMethod::RHYTHM)) {
+        leve::noteInputPadNote(score, Pad::REST);
+    } else if (is.usingNoteEntryMethod(NoteEntryMethod::REPITCH)) {
+        if (ChordRest* cr = is.cr()) {
+            const TDuration duration = cr->durationType();
+            if (duration.isValid() && !duration.isZero()) {
+                if (duration.isMeasure()) {
+                    is.moveToNextInputPos();
+                } else {
+                    leve::noteInputPutRest(score, duration);
+                    leve::noteInputSelectionNotify(score);
+                }
+            }
+        }
+    } else {
+        leve::noteInputPutRest(score, is.duration());
+        leve::noteInputSelectionNotify(score);
+    }
     //! (registerAction with an interaction's function: seekSelectedElement after it)
     seekAndPlaySelectedElement(score, out, false);
 }
@@ -361,7 +450,14 @@ bool movePitch(Score* score, bool up, bool quickly, leve::ActionOut& out)
         //! moveLyrics and nudge: the app does not edit lyrics, texts nor articulations yet (item L9r)
         return false;
     }
-    //! (nudgeAnchors: the app has no grip editing; moveInputNotes: no note input by duration)
+    //! (nudgeAnchors: the app has no grip editing)
+    if (leve::noteInputMode(score) && score->inputState().usingNoteEntryMethod(NoteEntryMethod::BY_DURATION)) {
+        //! Item L9r2: NotationActionController::moveInputNotes (setRestMode(false); the notes heard: the page's, item
+        //! L9r8), and nothing sought
+        score->inputState().setRest(false);
+        leve::noteInputMoveInputNotes(score, up, quickly ? UpDownMode::OCTAVE : UpDownMode::DIATONIC);
+        return true;
+    }
     if (leve::noteInputMode(score) && score->inputState().staffGroup() == StaffGroup::TAB) {
         //! movePitch by octave and moveSelection(String): the app has no tablature input yet (item L9r)
         return false;
@@ -1101,6 +1197,10 @@ void putNote(Score* score, const PointF& pos, bool replace, bool insert, leve::A
     const muse::Ret ret = score->putNote(pos, replace, insert);
     score->endCmd();
     leve::noteInputSelectionNotify(score);
+    //! Item L9r2: by duration and rhythm, the input note again
+    if (ret) {
+        leve::noteInputSetupInputNote(score);
+    }
 
     leve::checkAndShowError();
 
@@ -1299,11 +1399,18 @@ static bool l9rAction(const std::string& code)
            || code == REPEAT_SELECTION;
 }
 
+//! Item L9r2: the methods, Insert/overwrite and the real-time advance (the notes inserted are noteOf's)
+static bool l9r2Action(const std::string& code)
+{
+    NoteEntryMethod method;
+    return methodOf(code, method) || code == TOGGLE_INSERT_MODE || code == REALTIME_ADVANCE;
+}
+
 bool leve::actionKnown(const std::string& code)
 {
     Pad pad;
     AccidentalType type;
-    return code == UNDO || code == REDO || code == NOTE_INPUT || code == BY_NOTE_NAME || code == CANCEL || code == DELETE_SELECTION
+    return code == UNDO || code == REDO || code == NOTE_INPUT || l9r2Action(code) || code == CANCEL || code == DELETE_SELECTION
            || code == MOVE_LEFT || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type) || pitchOf(code) >= 0
            || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == COPY || code == CUT || code == PASTE
            || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET
@@ -1316,7 +1423,8 @@ bool leve::actionMayEdit(const std::string& code)
     AccidentalType type;
     return code == DELETE_SELECTION || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type)
            || pitchOf(code) >= 0 || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == CUT
-           || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET || l9rAction(code);
+           || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET || l9rAction(code)
+           || code == REALTIME_ADVANCE;
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -1350,7 +1458,11 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         //! noteOrRestSelected
         return noteInputNoteOrRestSelected(score);
     }
-    //! note-input and note-input-by-note-name (startNoteInputAllowed), cancel, the pads, the accidentals, the rest, the
+    if (code == REALTIME_ADVANCE) {
+        //! Item L9r2: isNoteInputMode
+        return noteInputMode(score);
+    }
+    //! note-input and the methods (startNoteInputAllowed; item L9r2: toggle-insert-mode, isNotEditingElement), cancel, the pads, the accidentals, the rest, the
     //! voices, the tie, the slur, the duration doubled and halved and the paste (isNotationPage) and the arrows
     //! (isNotEditingOrHasPopup): no element is being edited in the app
     return true;
@@ -1374,24 +1486,31 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     Pad pad = Pad::NOTE4;
     AccidentalType accidental = AccidentalType::NONE;
     bool chord = false;
-    const int note = noteOf(code, &chord);
+    bool insert = false;
+    const int note = noteOf(code, &chord, &insert);
     const int pitch = pitchOf(code);
     const int voice = voiceOf(code);
     const int tuplet = tupletOf(code);
     const int interval = intervalOf(code);
     SymId articulation = SymId::noSym;
+    NoteEntryMethod method = NoteEntryMethod::UNKNOWN;
     bool done = true;
     if (code == NOTE_INPUT) {
         toggleNoteInput(score, out);
-    } else if (code == BY_NOTE_NAME) {
-        //! NotationActionController::toggleNoteInputMethod(NoteInputMethod::BY_NOTE_NAME)
-        if (!noteInputMode(score)) {
-            startNoteInput(score, out);
-        } else if (score->inputState().usingNoteEntryMethod(NoteEntryMethod::BY_NOTE_NAME)) {
-            toggleNoteInput(score, out);
-        } else {
-            //! NotationNoteInput::setNoteInputMethod (by note name sets no input note up)
-            score->inputState().setNoteEntryMethod(NoteEntryMethod::BY_NOTE_NAME);
+    } else if (methodOf(code, method)) {
+        //! NotationActionController::toggleNoteInputMethod (item L9r2: each method)
+        toggleNoteInputMethod(score, method, out);
+    } else if (code == TOGGLE_INSERT_MODE) {
+        //! Item L9r2: NotationActionController::toggleNoteInputInsert
+        toggleNoteInputMethod(score,
+                              score->inputState().usingNoteEntryMethod(NoteEntryMethod::TIMEWISE) ? NoteEntryMethod::BY_NOTE_NAME
+                              : NoteEntryMethod::TIMEWISE, out);
+    } else if (code == REALTIME_ADVANCE) {
+        //! Item L9r2: NotationMidiInput::onRealtimeAdvance. By the pedal, doRealtimeAdvance (the metronome's click: the
+        //! page's, item L9r8); by the metronome it starts and stops the clock that advances (item L9r8); in the other
+        //! methods nothing
+        if (score->inputState().usingNoteEntryMethod(NoteEntryMethod::REALTIME_MANUAL)) {
+            leve::noteInputRealtimeAdvance(score);
         }
     } else if (code == CANCEL) {
         //! NotationActionController::resetState (what plays stops: the page's)
@@ -1403,7 +1522,7 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     } else if (padOf(code, pad)) {
         padNote(score, pad, out);
     } else if (note >= 0) {
-        handleNoteAction(score, note, chord, out);
+        handleNoteAction(score, note, chord, out, insert);
     } else if (code == DELETE_SELECTION) {
         //! NotationInteraction::deleteSelection
         noteInputDeleteSelection(score);

@@ -1,0 +1,16 @@
+[
+  { "name": "by duration: the letter, then the duration", "keys": "bar:1 m c 5 d 5 e 4 4 esc" },
+  { "name": "by duration: arrows, octave and rest", "keys": "bar:3 m 5 up 5 ctrl+up 4 0 5 down 6 esc" },
+  { "name": "by duration: chord", "keys": "bar:6 m c 5 shift+e shift+g d 6 esc" },
+  { "name": "by duration: dot", "keys": "bar:8 m f 5 . 5 g 4 esc" },
+  { "name": "by duration, by note name and back", "keys": "bar:10 m c 5 n d 5 m m e 5 esc" },
+  { "name": "re-pitch existing notes", "keys": "bar:12 n 5 c c c c esc bar:12 ctrl+shift+i e f shift+a g 0 esc" },
+  { "name": "re-pitch a rest", "keys": "bar:14 n 4 c 0 d 0 esc bar:14 ctrl+shift+i 0 a b esc" },
+  { "name": "rhythm from a selected note", "keys": "bar:16 n 5 g esc bar:16 do:note-input-rhythm 5 5 4 4 6 esc" },
+  { "name": "rhythm on a rest", "keys": "bar:18 do:note-input-rhythm 4 4 0 5 esc" },
+  { "name": "real-time by the pedal", "keys": "bar:20 do:note-input-realtime-manual 5 do:realtime-advance do:realtime-advance c 7 d esc" },
+  { "name": "real-time by the metronome: the letters", "keys": "bar:23 do:note-input-realtime-auto 5 c 7 d esc" },
+  { "name": "insert mode", "keys": "bar:26 n 5 c d e f esc bar:26 ctrl+i right 4 g a ctrl+i b esc" },
+  { "name": "insert a note", "keys": "bar:28 n 5 c d esc left ctrl+shift+e ctrl+shift+f esc" },
+  { "name": "insert mode from the method", "keys": "bar:30 n 5 c d esc bar:30 do:note-input-timewise 4 e f do:note-input-timewise esc" }
+]

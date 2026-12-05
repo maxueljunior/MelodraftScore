@@ -10,6 +10,7 @@
 
 #include "engraving/dom/articulation.h"
 #include "engraving/dom/chord.h"
+#include "engraving/dom/drumset.h"
 #include "engraving/dom/hook.h"
 #include "engraving/dom/input.h"
 #include "engraving/dom/masterscore.h"
@@ -18,6 +19,7 @@
 #include "engraving/dom/note.h"
 #include "engraving/dom/page.h"
 #include "engraving/dom/part.h"
+#include "engraving/dom/pitchspelling.h"
 #include "engraving/dom/instrument.h"
 #include "engraving/dom/rest.h"
 #include "engraving/dom/segment.h"
@@ -42,6 +44,97 @@ namespace {
 void updateInputState(Score* score)
 {
     score->inputState().update(score->selection());
+}
+
+//! Item L9r2: noteInputMethodAvailable (by duration is not on a tablature)
+bool noteInputMethodAvailable(NoteEntryMethod method, const Staff* staff, const Fraction& tick)
+{
+    if (method == NoteEntryMethod::BY_DURATION) {
+        return staff && !staff->isTabStaff(tick);
+    }
+    return true;
+}
+
+//! Item L9r2: NotationNoteInput::shouldSetupInputNote
+bool shouldSetupInputNote(const Score* score)
+{
+    const InputState& is = score->inputState();
+    return is.usingNoteEntryMethod(NoteEntryMethod::BY_DURATION) || is.usingNoteEntryMethod(NoteEntryMethod::RHYTHM);
+}
+
+//! Item L9r2: NotationNoteInput::noteValForLine
+NoteVal noteValForLine(Score* score, int line)
+{
+    const InputState& is = score->inputState();
+    Position pos;
+    pos.segment = is.segment();
+    pos.staffIdx = is.staffIdx();
+    pos.line = line;
+    bool error = false;
+    return score->noteValForPosition(pos, is.accidentalType(), error);
+}
+
+//! Item L9r2: NotationNoteInput::setupInputNote: the selected note's, or the middle line's (a tablature's top string's
+//! open fret, a drumset's note)
+void setupInputNote(Score* score)
+{
+    InputState& is = score->inputState();
+    const EngravingItem* selectedItem = score->selection().element();
+
+    if (selectedItem && selectedItem->isNote()) {
+        is.setNotes({ toNote(selectedItem)->noteVal() });
+        return;
+    }
+
+    const Fraction tick = is.tick();
+    Staff* staff = is.staff();
+    if (!staff) {
+        return;
+    }
+    NoteVal nval;
+
+    if (staff->isTabStaff(tick)) {
+        if (const StringData* stringData = staff->part()->stringData(tick, is.staffIdx())) {
+            nval.fret = 0;
+            nval.string = is.string();
+            nval.pitch = stringData->getPitch(nval.string, nval.fret, staff);
+        }
+    } else if (staff->isDrumStaff(tick)) {
+        if (const Drumset* drumset = is.drumset()) {
+            nval.pitch = is.drumNote();
+
+            if (nval.pitch < 0) {
+                nval.pitch = drumset->nextPitch(nval.pitch);
+            }
+
+            if (drumset->isValid(nval.pitch)) {
+                nval.headGroup = drumset->noteHead(nval.pitch);
+            }
+        }
+    } else {
+        nval = noteValForLine(score, staff->middleLine(tick));
+    }
+
+    if (nval.pitch > 0) {
+        is.setNotes({ nval });
+    }
+}
+
+//! Item L9r2: NotationNoteInput::setInputNotes
+void setInputNotes(Score* score, const NoteValList& notes)
+{
+    InputState& is = score->inputState();
+    if (is.notes() == notes) {
+        return;
+    }
+    if (!notes.empty()) {
+        if (const Drumset* drumset = is.drumset()) {
+            const int pitch = notes.front().pitch;
+            is.setDrumNote(pitch);
+            is.setVoice(drumset->voice(pitch));
+        }
+    }
+    is.setNotes(notes);
 }
 
 //! The view (noteInputSetView), as m_getViewRectFunc gives it
@@ -255,7 +348,7 @@ bool leve::noteInputMode(const Score* score)
     return score && score->inputState().noteEntryMode();
 }
 
-bool leve::noteInputStart(Score* score, const EngravingItem** started)
+bool leve::noteInputStart(Score* score, const EngravingItem** started, NoteEntryMethod method)
 {
     if (!score || noteInputMode(score)) {
         return false;
@@ -285,10 +378,20 @@ bool leve::noteInputStart(Score* score, const EngravingItem** started)
 
     is.setRest(false);
     is.setNoteEntryMode(true);
-    //! (BY_NOTE_NAME is there on every staff, and needs no input note: shouldSetupInputNote is false)
-    is.setNoteEntryMethod(NoteEntryMethod::BY_NOTE_NAME);
 
     const Staff* staff = score->staff(is.track() / VOICES);
+
+    //! Item L9r2: the method asked for, when the staff has it (by note name otherwise), and its input note
+    if (noteInputMethodAvailable(method, staff, is.tick())) {
+        is.setNoteEntryMethod(method);
+    } else {
+        is.setNoteEntryMethod(NoteEntryMethod::BY_NOTE_NAME);
+    }
+
+    if (shouldSetupInputNote(score)) {
+        setupInputNote(score);
+    }
+
     if (staff && staff->staffType(is.tick())->group() == StaffGroup::TAB) {
         int strg = 0;                           // assume topmost string as current string
         // if entering note entry with a note selected and the note has a string
@@ -323,9 +426,115 @@ void leve::noteInputEnd(Score* score)
 
 void leve::noteInputFollowSelection(Score* score)
 {
-    if (score && !noteInputMode(score)) {
-        updateInputState(score);
+    if (!score) {
+        return;
     }
+    if (!noteInputMode(score)) {
+        updateInputState(score);
+    } else if (shouldSetupInputNote(score)) {
+        //! Item L9r2: by duration and rhythm, the input note set up again on another staff
+        const InputState& is = score->inputState();
+        if (track2staff(is.prevTrack()) != is.staffIdx()) {
+            setupInputNote(score);
+        }
+    }
+}
+
+void leve::noteInputSetMethod(Score* score, NoteEntryMethod method)
+{
+    InputState& is = score->inputState();
+    if (is.usingNoteEntryMethod(method)) {
+        return;
+    }
+    if (!noteInputMethodAvailable(method, is.staff(), is.tick())) {
+        return;
+    }
+    is.setNoteEntryMethod(method);
+    if (shouldSetupInputNote(score)) {
+        setupInputNote(score);
+    }
+}
+
+void leve::noteInputSetInputNote(Score* score, const NoteInputParams& params)
+{
+    InputState& is = score->inputState();
+    if (!is.isValid()) {
+        return;
+    }
+    const Staff* staff = is.staff();
+    const Fraction tick = is.tick();
+
+    NoteVal nval;
+    if (staff->isDrumStaff(tick)) {
+        const Drumset* drumset = is.drumset();
+        if (drumset && drumset->isValid(params.drumPitch)) {
+            nval.pitch = params.drumPitch;
+            nval.headGroup = drumset->noteHead(params.drumPitch);
+        }
+    } else {
+        nval = noteValForLine(score, relStep(params.step, staff->clef(tick)));
+    }
+
+    if (nval.pitch > 0) {
+        setInputNotes(score, { nval });
+    }
+}
+
+void leve::noteInputMoveInputNotes(Score* score, bool up, UpDownMode mode)
+{
+    InputState& is = score->inputState();
+    if (!is.isValid()) {
+        return;
+    }
+
+    is.setAccidentalType(AccidentalType::NONE);
+
+    const Staff* staff = is.staff();
+    const Fraction tick = is.tick();
+
+    NoteValList notes;
+    for (const NoteVal& val : is.notes()) {
+        NoteVal newVal;
+
+        if (staff->isDrumStaff(tick)) {
+            if (const Drumset* drumset = is.drumset()) {
+                newVal.pitch = up ? drumset->nextPitch(val.pitch) : drumset->prevPitch(val.pitch);
+
+                if (drumset->isValid(newVal.pitch)) {
+                    newVal.headGroup = drumset->noteHead(newVal.pitch);
+                    notes.push_back(newVal);
+                }
+            }
+            continue;
+        }
+
+        switch (mode) {
+        case UpDownMode::CHROMATIC:
+            newVal.pitch = val.pitch + (up ? 1 : -1);
+            break;
+        case UpDownMode::DIATONIC: {
+            const int oldLine = noteValToLine(val, staff, tick);
+            const int newLine = oldLine + (up ? -1 : 1);
+            newVal = noteValForLine(score, newLine);
+        } break;
+        case UpDownMode::OCTAVE:
+            newVal = val;
+            newVal.pitch += up ? PITCH_DELTA_OCTAVE : -PITCH_DELTA_OCTAVE;
+            break;
+        }
+
+        newVal.pitch = clampPitch(newVal.pitch);
+        notes.push_back(newVal);
+    }
+
+    setInputNotes(score, notes);
+}
+
+void leve::noteInputRealtimeAdvance(Score* score)
+{
+    startEdit(score, TranslatableString("undoableAction", "Realtime advance"));
+    score->realtimeAdvance(true);
+    apply(score);
 }
 
 bool leve::noteInputSelectionNotify(Score* score)
@@ -724,14 +933,25 @@ bool leve::noteInputNoteOrRestSelected(const Score* score)
     return score && score->selection().elementsSelected({ ElementType::NOTE, ElementType::REST });
 }
 
-void leve::noteInputAddNote(Score* score, const NoteInputParams& params, bool currentChord)
+void leve::noteInputAddNote(Score* score, const NoteInputParams& params, bool currentChord, bool insert)
 {
     startEdit(score, currentChord ? TranslatableString("undoableAction", "Add note to chord")
+              : insert ? TranslatableString("undoableAction", "Insert note")
               : TranslatableString("undoableAction", "Enter note"));
-    score->cmdAddPitch(params, currentChord, false);
+    score->cmdAddPitch(params, currentChord, insert);
     apply(score);
 
+    //! Item L9r2: by duration and rhythm, the input note again
+    noteInputSetupInputNote(score);
+
     checkAndShowError();
+}
+
+void leve::noteInputSetupInputNote(Score* score)
+{
+    if (shouldSetupInputNote(score)) {
+        setupInputNote(score);
+    }
 }
 
 void leve::noteInputSetAccidental(Score* score, AccidentalType type)

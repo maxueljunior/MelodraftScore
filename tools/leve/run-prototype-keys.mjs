@@ -5,7 +5,9 @@
 // Esc, Ctrl+Home and Ctrl+Right N-1 times. Item L9f2: `other:<actual>:<normal>:<number>:<bracket>` is the note input
 // toolbar's tuplet menu > Other... and the "Create tuplet" dialog filled by the mouse (the menu and the dialog have no
 // key for it; the spin boxes by typing; <number> 0 Number, 1 Ratio, 2 None; <bracket> 0 Auto, 1 Bracket, 2 None) and
-// OK, at 1600x1000. Expects `npm run dev:wasm` on port 8091.
+// OK, at 1600x1000. Item L9r2: `do:<code>` dispatches the action <code> (the app's dispatcher, as its toolbar button
+// does: for the note input methods without a key, whose buttons the toolbar hides), and `numenter` is Enter on the
+// number pad. Expects `npm run dev:wasm` on port 8091.
 //   node tools/leve/run-prototype-keys.mjs <scenarios.json> <base.mscz> <out.mscz>
 import { chromium } from '@playwright/test';
 import { copyFileSync, readFileSync } from 'node:fs';
@@ -14,7 +16,7 @@ import { basename } from 'node:path';
 const [scenarioFile, base, out] = process.argv.slice(2);
 const steps = JSON.parse(readFileSync(scenarioFile, 'utf8'));
 
-const KEY_NAMES = { ctrl: 'Control', shift: 'Shift', alt: 'Alt', esc: 'Escape', delete: 'Delete', left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', home: 'Home', end: 'End' };
+const KEY_NAMES = { ctrl: 'Control', shift: 'Shift', alt: 'Alt', esc: 'Escape', delete: 'Delete', left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', home: 'Home', end: 'End', numenter: 'NumpadEnter' };
 const toPlaywright = (token) => token.split('+').map((part) => KEY_NAMES[part] ?? part).join('+');
 
 // Real Chrome, as run-web.mjs
@@ -65,6 +67,9 @@ for (const step of steps) {
   for (const token of step.keys.split(' ').filter(Boolean)) {
     if (token.startsWith('other:')) {
       await customTuplet(token);
+    } else if (token.startsWith('do:')) {
+      await page.evaluate((code) => window.muapi.Module.ccall('dispatchAction', null, ['string'], [code]), token.slice(3));
+      await page.waitForTimeout(300);
     } else if (token.startsWith('bar:')) {
       await press('esc');
       await press('esc');
