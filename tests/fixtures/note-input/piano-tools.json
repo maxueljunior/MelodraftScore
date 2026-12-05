@@ -1,0 +1,6 @@
+[
+  { "name": "a note to the staff below and back", "keys": "bar:1 n 5 c d e f esc left left ctrl+shift+down left ctrl+shift+down ctrl+shift+up esc" },
+  { "name": "a range to the staff below", "keys": "bar:3 n 5 c d e f esc shift+left shift+left shift+left ctrl+shift+down esc" },
+  { "name": "the voice assignment of a dynamic", "keys": "bar:7 shift+right ctrl+alt+- esc bar:9 shift+right ctrl+alt+- ctrl+alt+0 esc" },
+  { "name": "flip a hairpin", "keys": "bar:11 shift+right alt+x esc" }
+]

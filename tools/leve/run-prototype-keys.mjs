@@ -16,7 +16,7 @@ import { basename } from 'node:path';
 const [scenarioFile, base, out] = process.argv.slice(2);
 const steps = JSON.parse(readFileSync(scenarioFile, 'utf8'));
 
-const KEY_NAMES = { ctrl: 'Control', shift: 'Shift', alt: 'Alt', esc: 'Escape', delete: 'Delete', left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', home: 'Home', end: 'End', numenter: 'NumpadEnter' };
+const KEY_NAMES = { ctrl: 'Control', shift: 'Shift', alt: 'Alt', esc: 'Escape', delete: 'Delete', left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', home: 'Home', end: 'End', numenter: 'NumpadEnter', backspace: 'Backspace' };
 const toPlaywright = (token) => token.split('+').map((part) => KEY_NAMES[part] ?? part).join('+');
 
 // Real Chrome, as run-web.mjs

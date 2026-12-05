@@ -115,6 +115,14 @@ function codeOf(key) {
   if (/^ctrl\+shift\+[a-g]$/.test(key)) return `insert-${key.slice(-1)}`;
   if (key === 'numenter') return 'realtime-advance';
   if (key.startsWith('do:')) return key.slice(3);
+  // Item L9r3: the other actions on notes by their keys (the ones without a key by `do:`)
+  const TOOLS = {
+    'shift+w': 'inc-duration-dotted', 'shift+q': 'dec-duration-dotted', 'alt+w': 'extend-to-next-note', 'alt+x': 'flip-horizontally',
+    'shift+x': 'mirror-note', 'ctrl+shift+backspace': 'full-measure-rest', 'ctrl+shift+delete': 'full-measure-rest',
+    'alt+shift+up': 'pitch-up-diatonic', 'alt+shift+down': 'pitch-down-diatonic', 'ctrl+shift+up': 'move-up', 'ctrl+shift+down': 'move-down',
+    'ctrl+alt+0': 'voice-assignment-all-in-instrument', 'ctrl+alt+-': 'voice-assignment-all-in-staff',
+  };
+  if (TOOLS[key]) return TOOLS[key];
   throw new Error(`no action for the key ${key}`);
 }
 
@@ -835,6 +843,60 @@ if (!wanted.length) {
   session.action('action://notation/cancel');
   if (!byName.done || byName.edited || differing(saved(), still).length) fail(`the real-time advance by note name: ${JSON.stringify({ done: byName.done, edited: byName.edited })}`);
   else console.log('  out of note input the real-time advance is off; by note name it does nothing');
+}
+
+// Item L9r3: the other actions on notes (notes-more.json on base.mscz, and piano-tools.json on piano-base.mscz, a piano
+// with a dynamic and a hairpin: the staff above and below, the voice assignment and flip horizontally), as notes-tools.json,
+// against the .mscx the prototype saved with the same keys (notes-more.prototype.mscz, piano-tools.prototype.mscz)
+for (const [stepsFile, baseFile, wantTitles] of [
+  ['notes-more', base, ['Add tie', 'Toggle laissez vibrer', 'Pad note', 'Toggle augmentation dots', 'Increase duration', 'Decrease duration',
+    'Extend to next note', 'Mirror notehead', 'Enter full-measure rest', 'Change pitch', 'Transpose diatonically', 'Transpose semitone']],
+  ['piano-tools', join(fixtures, 'piano-base.mscz'), ['Move chord/rest to staff', 'Change voice assignment', 'Flip horizontally']],
+]) {
+  if (wanted.length) break;
+  console.log(`the other actions on notes, ${stepsFile}.json (item L9r3)`);
+  const steps = JSON.parse(readFileSync(join(fixtures, `${stepsFile}.json`), 'utf8'));
+  leve.open(baseFile);
+  const opened = saved();
+  const session = makeSession();
+  const SELECT = { right: 'notation-move-right', 'shift+right': 'select-next-chord', 'shift+left': 'select-prev-chord', 'ctrl+home': 'first-element', 'ctrl+right': 'notation-move-right-quickly' };
+  const select = (code) => {
+    if (!session.select(code)) fail(`${code} did nothing`);
+  };
+  const titles = new Set();
+  for (const step of steps) {
+    for (const key of step.keys.split(' ')) {
+      if (key.startsWith('bar:')) {
+        session.action('action://notation/cancel');
+        session.action('action://notation/cancel');
+        select(SELECT['ctrl+home']);
+        for (let k = 1; k < Number(key.slice(4)); k += 1) select(SELECT['ctrl+right']);
+        continue;
+      }
+      if (SELECT[key]) {
+        select(SELECT[key]);
+        continue;
+      }
+      const reply = session.action(codeOf(key));
+      if (!reply.done) fail(`${step.name}: ${key} was not enabled`);
+      if (reply.edited) titles.add(json(call('leve_parts', 'number', [], [])).undo);
+    }
+    console.log(`  ${step.name}  [${step.keys}]`);
+  }
+  const direct = saved();
+  const prototype = mainMscx(unzipSync(readFileSync(join(fixtures, `${stepsFile}.prototype.mscz`))));
+  if (sameMscx(stepsFile, prototype, mainMscx(direct))) console.log(`  the .mscx as the prototype's (${prototype.split('\n').length} lines, the <eid>s apart)`);
+  if (wantTitles.some((title) => !titles.has(title))) fail(`the undo names: ${JSON.stringify([...titles])}`);
+  else console.log(`  the undo names: ${[...titles].join(', ')}`);
+  undoRedoReplay(session, baseFile, opened, direct);
+}
+// Item L9r3: with nothing selected flip horizontally and the staff above and below are off (hasSelection)
+if (!wanted.length) {
+  leve.open(base);
+  const off = json(call('leve_actions_enabled', 'number', ['string'], ['flip-horizontally move-up move-down lv chord-tie transpose-up mirror-note']));
+  if (off['flip-horizontally'] || off['move-up'] || off['move-down'] || !off.lv || !off['chord-tie'] || !off['transpose-up'] || !off['mirror-note']) {
+    fail(`item L9r3 with nothing selected: ${JSON.stringify(off)}`);
+  } else console.log('  with nothing selected: flip horizontally and the staff above and below off, the others on');
 }
 
 // Item L9g: the 14 scenarios of tools/engine-probe/keys/scenarios.json (saving, Undo and Redo, Esc, Delete, copy, cut

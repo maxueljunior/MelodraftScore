@@ -7197,6 +7197,50 @@ test.describe('light version', () => {
     await expect(undo).toHaveAttribute('title', /Avanço em tempo real/);
   });
 
+  // Item L9r3: the other actions on notes by their keys: Shift+X, Alt+Shift+Up, Ctrl+Shift+Down (a piano's staff below),
+  // Alt++ (Alt and a key no menu opens by is its shortcut), Shift+W, Ctrl+Shift+Backspace, Alt+X on a hairpin and
+  // Ctrl+Alt+- on a dynamic; with nothing selected the staff below is off (that the .mscx of 17 scenarios is the
+  // prototype's, tools/leve/check-note-input*.mjs check)
+  test('the other actions on notes by their keys', async ({ page }) => {
+    await start(page);
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const idle = () => page.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
+    const command = (code: string) => page.evaluate((c) => (window as unknown as { leveCommand: (code: string) => boolean }).leveCommand(c), code);
+    await openShort(page, 'tests/fixtures/note-input/piano-base.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    for (const key of ['n', '5', 'c', 'd', 'Escape', 'ArrowLeft']) {
+      await page.keyboard.press(key);
+      await idle();
+    }
+    const steps: [string, RegExp][] = [
+      ['Shift+X', /Espelhar cabeça da nota/],
+      ['Alt+Shift+ArrowUp', /Alterar altura/],
+      ['Control+Shift+ArrowDown', /Mover acorde\/pausa para pauta/],
+      ['Alt+Shift+Equal', /Adicionar ligadura de prolongamento/],
+      ['Shift+W', /Aumentar duração/],
+    ];
+    for (const [key, title] of steps) {
+      await page.keyboard.press(key);
+      await expect(undo).toHaveAttribute('title', title);
+    }
+    await expect(page.locator('#menubar [role="menu"]:visible')).toHaveCount(0);
+    // The hairpin of bars 11 and 12, the dynamic of bar 7 and the rests of bars 5 and 6 (a full-measure rest), in a range
+    for (const [bar, key, title] of [[11, 'Alt+x', /Inverter horizontalmente/], [7, 'Control+Alt+Minus', /Mudar voz/], [5, 'Control+Shift+Backspace', /Inserir compasso de espera completo/]] as const) {
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Control+Home');
+      for (let k = 1; k < bar; k += 1) await page.keyboard.press('Control+ArrowRight');
+      await page.keyboard.press('Shift+ArrowRight');
+      await idle();
+      await page.keyboard.press(key);
+      await expect(undo).toHaveAttribute('title', title);
+    }
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await idle();
+    expect(await command('move-down')).toBe(false);
+  });
+
   // Item L9f2: Tuplets > Other... (the toolbar's tuplet menu and Add > Tuplets): the "Create tuplet" dialog with the ratio
   // 3/2 and the style's number and bracket, the ratio kept to 1 to 9999, OK doing the tuplet chosen, Cancel and Esc doing
   // nothing, and the window for a ratio that gives no note value (that the .mscx of 6 scenarios is the prototype's,

@@ -1,0 +1,15 @@
+[
+  { "name": "tied note added to a chord", "keys": "bar:1 n 5 c d esc left do:chord-tie esc" },
+  { "name": "tied note added in note input", "keys": "bar:3 n 5 c do:chord-tie e esc" },
+  { "name": "laissez vibrer on a selection and in note input", "keys": "bar:5 n 5 c d esc do:lv left do:lv do:lv esc bar:7 n 5 c do:lv d esc" },
+  { "name": "double and triple dots in note input", "keys": "bar:9 n 4 do:pad-dot2 c 5 do:pad-dot3 d esc" },
+  { "name": "triple and quadruple dots on a selection", "keys": "bar:11 n 5 c d e f esc left left left do:pad-dot3 right do:pad-dot4 esc" },
+  { "name": "duration dotted up and down", "keys": "bar:13 n 5 c d e f esc left left left shift+w right shift+q esc bar:15 n 5 c shift+w d esc" },
+  { "name": "extend to the next note", "keys": "bar:17 n 5 c 0 0 d esc left left left alt+w esc" },
+  { "name": "mirror a notehead", "keys": "bar:19 n 5 c d esc shift+x left shift+x shift+x esc" },
+  { "name": "full-measure rest", "keys": "bar:21 n 4 0 0 0 0 esc bar:21 ctrl+shift+backspace esc bar:23 n 5 0 0 0 0 esc bar:23 n ctrl+shift+backspace esc" },
+  { "name": "diatonic pitch", "keys": "bar:25 n 5 c d e esc alt+shift+up left alt+shift+down alt+shift+down esc bar:27 m 5 alt+shift+up 5 alt+shift+down alt+shift+down 5 esc" },
+  { "name": "diatonic pitch keeping the alterations", "keys": "bar:29 n 5 c up d down e esc do:pitch-up-diatonic-alterations left do:pitch-down-diatonic-alterations esc" },
+  { "name": "transpose a semitone", "keys": "bar:31 n 5 c d e f esc do:transpose-up left do:transpose-down do:transpose-down esc" },
+  { "name": "on a range", "keys": "bar:33 n 5 c 0 d e esc left shift+left shift+left alt+w alt+shift+up do:transpose-up shift+q esc" }
+]

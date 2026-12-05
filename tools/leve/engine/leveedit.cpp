@@ -40,6 +40,7 @@
 #include "engraving/dom/tie.h"
 #include "engraving/dom/tuplet.h"
 #include "engraving/dom/utils.h"
+#include "engraving/editing/transpose.h"
 #include "engraving/editing/undo.h"
 #include "engraving/infrastructure/imimedata.h"
 #include "engraving/rendering/iscorerenderer.h"
@@ -1160,6 +1161,156 @@ void repeatSelection(Score* score, leve::ActionOut& out)
     seekAndPlaySelectedElement(score, out);
 }
 
+//! Item L9r3: the other actions on notes, as NotationActionController registers them: the change ("what the undo stack
+//! names it") and after it seekSelectedElement, and playSelectedElement where it is PlayMode::PlayNote
+enum class NoteTool : char {
+    NONE, CHORD_TIE, LAISSEZ_VIB, INC_DURATION_DOTTED, DEC_DURATION_DOTTED, EXTEND_TO_NEXT_NOTE, FLIP_HORIZONTALLY, MIRROR_NOTE,
+    FULL_MEASURE_REST, PITCH_UP_DIATONIC, PITCH_DOWN_DIATONIC, PITCH_UP_DIATONIC_ALTERATIONS, PITCH_DOWN_DIATONIC_ALTERATIONS,
+    TRANSPOSE_UP, TRANSPOSE_DOWN, MOVE_UP, MOVE_DOWN, VOICE_ASSIGNMENT_INSTRUMENT, VOICE_ASSIGNMENT_STAFF,
+};
+
+NoteTool noteToolOf(const std::string& code)
+{
+    static const std::pair<const char*, NoteTool> tools[] = {
+        { "chord-tie", NoteTool::CHORD_TIE }, { "lv", NoteTool::LAISSEZ_VIB },
+        { "inc-duration-dotted", NoteTool::INC_DURATION_DOTTED }, { "dec-duration-dotted", NoteTool::DEC_DURATION_DOTTED },
+        { "extend-to-next-note", NoteTool::EXTEND_TO_NEXT_NOTE }, { "flip-horizontally", NoteTool::FLIP_HORIZONTALLY },
+        { "mirror-note", NoteTool::MIRROR_NOTE }, { "full-measure-rest", NoteTool::FULL_MEASURE_REST },
+        { "pitch-up-diatonic", NoteTool::PITCH_UP_DIATONIC }, { "pitch-down-diatonic", NoteTool::PITCH_DOWN_DIATONIC },
+        { "pitch-up-diatonic-alterations", NoteTool::PITCH_UP_DIATONIC_ALTERATIONS },
+        { "pitch-down-diatonic-alterations", NoteTool::PITCH_DOWN_DIATONIC_ALTERATIONS },
+        { "transpose-up", NoteTool::TRANSPOSE_UP }, { "transpose-down", NoteTool::TRANSPOSE_DOWN },
+        { "move-up", NoteTool::MOVE_UP }, { "move-down", NoteTool::MOVE_DOWN },
+        { "voice-assignment-all-in-instrument", NoteTool::VOICE_ASSIGNMENT_INSTRUMENT },
+        { "voice-assignment-all-in-staff", NoteTool::VOICE_ASSIGNMENT_STAFF },
+    };
+    for (const auto& [name, tool] : tools) {
+        if (code == name) {
+            return tool;
+        }
+    }
+    return NoteTool::NONE;
+}
+
+//! Item L9r3: NotationInteraction's asChordRest (moveChordRestToStaff)
+ChordRest* asChordRest(EngravingItem* e)
+{
+    if (e && e->isNote()) {
+        return toNote(e)->chord();
+    } else if (e && e->isChordRest()) {
+        return toChordRest(e);
+    }
+    return nullptr;
+}
+
+void noteTool(Score* score, NoteTool tool, leve::ActionOut& out)
+{
+    const bool selected = !score->selection().isNone();
+    bool play = false;
+    switch (tool) {
+    case NoteTool::CHORD_TIE:
+        //! NotationActionController::chordTie: in note input as the tie (NotationNoteInput::addTie), otherwise
+        //! NotationInteraction::addTiedNoteToChord (Score::cmdAddTie(true) makes its change itself)
+        if (leve::noteInputMode(score)) {
+            addTie(score, out);
+        } else {
+            score->cmdAddTie(true);
+            leve::noteInputSelectionNotify(score);
+        }
+        return;
+    case NoteTool::LAISSEZ_VIB:
+        //! NotationActionController::addLaissezVib: NotationNoteInput::addLaissezVib in note input, otherwise
+        //! NotationInteraction::addLaissezVibToSelection (Score::cmdToggleLaissezVib makes its change itself)
+        score->cmdToggleLaissezVib();
+        leve::noteInputSelectionNotify(score);
+        if (leve::noteInputMode(score)) {
+            leve::checkAndShowError();
+            seekAndPlaySelectedElement(score, out);
+        }
+        return;
+    case NoteTool::INC_DURATION_DOTTED:
+    case NoteTool::DEC_DURATION_DOTTED:
+        //! NotationInteraction::increaseDecreaseDuration(-1 or 1, true)
+        leve::noteInputIncDecDuration(score, tool == NoteTool::INC_DURATION_DOTTED ? -1 : 1, true);
+        break;
+    case NoteTool::EXTEND_TO_NEXT_NOTE:
+        if (selected) {
+            execute(score, "Extend to next note", [&]() { score->cmdExtendToNextNote(); });
+        }
+        break;
+    case NoteTool::FLIP_HORIZONTALLY:
+        if (selected) {
+            execute(score, "Flip horizontally", [&]() { score->cmdFlipHorizontally(); });
+        }
+        break;
+    case NoteTool::MIRROR_NOTE:
+        execute(score, "Mirror notehead", [&]() { score->cmdMirrorNoteHead(); });
+        break;
+    case NoteTool::FULL_MEASURE_REST:
+        execute(score, "Enter full-measure rest", [&]() { score->cmdFullMeasureRest(); });
+        break;
+    case NoteTool::PITCH_UP_DIATONIC:
+    case NoteTool::PITCH_DOWN_DIATONIC: {
+        //! NotationActionController::movePitchDiatonic
+        const bool up = tool == NoteTool::PITCH_UP_DIATONIC;
+        if (leve::noteInputMode(score) && score->inputState().usingNoteEntryMethod(NoteEntryMethod::BY_DURATION)) {
+            //! moveInputNotes (setRestMode(false); the notes heard: the page's, item L9r8)
+            score->inputState().setRest(false);
+            leve::noteInputMoveInputNotes(score, up, UpDownMode::DIATONIC);
+            return;
+        }
+        leve::noteInputMovePitch(score, up, UpDownMode::DIATONIC);
+        seekAndPlaySelectedElement(score, out);
+        return;
+    }
+    case NoteTool::PITCH_UP_DIATONIC_ALTERATIONS:
+    case NoteTool::PITCH_DOWN_DIATONIC_ALTERATIONS:
+        //! NotationInteraction::transposeDiatonicAlterations (PlayMode::PlayNote)
+        execute(score, "Transpose diatonically", [&]() {
+            Transpose::transposeDiatonicAlterations(score, tool == NoteTool::PITCH_UP_DIATONIC_ALTERATIONS ? TransposeDirection::UP
+                                                    : TransposeDirection::DOWN);
+        });
+        play = true;
+        break;
+    case NoteTool::TRANSPOSE_UP:
+    case NoteTool::TRANSPOSE_DOWN:
+        //! NotationInteraction::transposeSemitone (PlayMode::PlayNote)
+        execute(score, "Transpose semitone", [&]() { Transpose::transposeSemitone(score, tool == NoteTool::TRANSPOSE_UP ? 1 : -1); });
+        play = true;
+        break;
+    case NoteTool::MOVE_UP:
+    case NoteTool::MOVE_DOWN:
+        //! NotationInteraction::moveChordRestToStaff
+        execute(score, "Move chord/rest to staff", [&]() {
+            for (EngravingItem* e : score->selection().uniqueElements()) {
+                ChordRest* cr = asChordRest(e);
+                if (cr != nullptr) {
+                    if (tool == NoteTool::MOVE_UP) {
+                        score->moveUp(cr);
+                    } else {
+                        score->moveDown(cr);
+                    }
+                }
+            }
+        });
+        break;
+    case NoteTool::VOICE_ASSIGNMENT_INSTRUMENT:
+    case NoteTool::VOICE_ASSIGNMENT_STAFF:
+        //! NotationInteraction::changeSelectedElementsVoiceAssignment
+        if (selected) {
+            execute(score, "Change voice assignment", [&]() {
+                score->changeSelectedElementsVoiceAssignment(tool == NoteTool::VOICE_ASSIGNMENT_INSTRUMENT
+                                                             ? VoiceAssignment::ALL_VOICE_IN_INSTRUMENT
+                                                             : VoiceAssignment::ALL_VOICE_IN_STAFF);
+            });
+        }
+        break;
+    case NoteTool::NONE:
+        return;
+    }
+    seekAndPlaySelectedElement(score, out, play);
+}
+
 //! Item L9h: where a click of the note input is, from the `args` of "put-note" and "remove-note": "page x y" in the
 //! units of leve_page_json on the page `page` of the notation (as leve_select takes a click), and for "put-note" then
 //! "replace insert" (Shift and Ctrl held: 1 or 0), as the point of the canvas NotationViewInputController gives
@@ -1406,6 +1557,12 @@ static bool l9r2Action(const std::string& code)
     return methodOf(code, method) || code == TOGGLE_INSERT_MODE || code == REALTIME_ADVANCE;
 }
 
+//! Item L9r3: the other actions on notes (noteToolOf)
+static bool l9r3Action(const std::string& code)
+{
+    return noteToolOf(code) != NoteTool::NONE;
+}
+
 bool leve::actionKnown(const std::string& code)
 {
     Pad pad;
@@ -1414,7 +1571,7 @@ bool leve::actionKnown(const std::string& code)
            || code == MOVE_LEFT || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type) || pitchOf(code) >= 0
            || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == COPY || code == CUT || code == PASTE
            || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET
-           || code == TUPLET_DIALOG || l9rAction(code);
+           || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code);
 }
 
 bool leve::actionMayEdit(const std::string& code)
@@ -1424,7 +1581,7 @@ bool leve::actionMayEdit(const std::string& code)
     return code == DELETE_SELECTION || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type)
            || pitchOf(code) >= 0 || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == CUT
            || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET || l9rAction(code)
-           || code == REALTIME_ADVANCE;
+           || code == REALTIME_ADVANCE || l9r3Action(code);
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -1446,7 +1603,10 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         return false;
     }
 
-    if (code == DELETE_SELECTION || code == COPY || code == CUT || code == FLIP) {
+    //! (item L9r3: flip-horizontally, move-up and move-down too)
+    const NoteTool tool = noteToolOf(code);
+    if (code == DELETE_SELECTION || code == COPY || code == CUT || code == FLIP || tool == NoteTool::FLIP_HORIZONTALLY
+        || tool == NoteTool::MOVE_UP || tool == NoteTool::MOVE_DOWN) {
         //! hasSelection
         return !score->selection().isNone();
     }
@@ -1494,8 +1654,12 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     const int interval = intervalOf(code);
     SymId articulation = SymId::noSym;
     NoteEntryMethod method = NoteEntryMethod::UNKNOWN;
+    const NoteTool tool = noteToolOf(code);
     bool done = true;
-    if (code == NOTE_INPUT) {
+    if (tool != NoteTool::NONE) {
+        //! Item L9r3
+        noteTool(score, tool, out);
+    } else if (code == NOTE_INPUT) {
         toggleNoteInput(score, out);
     } else if (methodOf(code, method)) {
         //! NotationActionController::toggleNoteInputMethod (item L9r2: each method)

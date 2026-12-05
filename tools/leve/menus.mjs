@@ -333,6 +333,13 @@ const TOOLBAR = [
   // and the notes inserted (Ctrl+Shift and the letter)
   'note-input-rhythm', 'note-input-repitch', 'note-input-realtime-auto', 'note-input-realtime-manual', 'note-input-timewise',
   'toggle-insert-mode', 'realtime-advance', 'insert-c', 'insert-d', 'insert-e', 'insert-f', 'insert-g', 'insert-a', 'insert-b',
+  // Item L9r3: the other actions on notes (the tie to a chord, Alt++; laissez vibrer; the double, triple and quadruple
+  // dots; Shift+W and Shift+Q; Alt+W; Alt+X; Shift+X; Ctrl+Shift+Del; Alt+Shift+Up and Down; the alterations kept and the
+  // semitones, without a key; Ctrl+Shift+Up and Down; Ctrl+Alt+0 and Ctrl+Alt+-)
+  'chord-tie', 'lv', 'pad-dot2', 'pad-dot3', 'pad-dot4', 'inc-duration-dotted', 'dec-duration-dotted', 'extend-to-next-note',
+  'flip-horizontally', 'mirror-note', 'full-measure-rest', 'pitch-up-diatonic', 'pitch-down-diatonic', 'pitch-up-diatonic-alterations',
+  'pitch-down-diatonic-alterations', 'transpose-up', 'transpose-down', 'move-up', 'move-down', 'voice-assignment-all-in-instrument',
+  'voice-assignment-all-in-staff',
 ].filter((code, index, list) => list.indexOf(code) === index);
 const actionX = {};
 const actions = Object.fromEntries(
@@ -385,13 +392,20 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // changeEnharmonicSpelling and repeatSelection
   'Add interval', 'Toggle articulation', 'Flip direction', 'Change enharmonic spelling', 'Repeat selection',
   // Item L9r2: NotationNoteInput::addNote with NoteAddingMode::InsertChord, and NotationMidiInput::doRealtimeAdvance
-  'Insert note', 'Realtime advance'];
+  'Insert note', 'Realtime advance',
+  // Item L9r3: Score::cmdToggleLaissezVib, NotationInteraction (extendToNextNote, flipSelectionHorizontally,
+  // transposeDiatonicAlterations, transposeSemitone, moveChordRestToStaff, changeSelectedElementsVoiceAssignment) and
+  // NotationActionController (mirror-note and full-measure-rest)
+  'Toggle laissez vibrer', 'Extend to next note', 'Flip horizontally', 'Mirror notehead', 'Enter full-measure rest',
+  'Transpose diatonically', 'Transpose semitone', 'Move chord/rest to staff', 'Change voice assignment'];
 const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
 const notationSrc = [
   ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp', 'notationnoteinput.cpp', 'notationinteraction.cpp', 'notationmidiinput.cpp'].map((file) =>
     join('src/notation/internal', file),
   ),
   'src/braille/internal/notationbraille.cpp',
+  // (item L9r3: mirror-note and full-measure-rest)
+  'src/notationscene/internal/notationactioncontroller.cpp',
   'src/engraving/editing/edit.cpp',
   ...['instrumentsettingsmodel.cpp', 'staffsettingsmodel.cpp', 'systemobjectslayersettingsmodel.cpp'].map((file) => join(settingsModels, file)),
 ].map((file) => readFileSync(join(ms, file), 'utf8')).join('');

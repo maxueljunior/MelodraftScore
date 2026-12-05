@@ -104,6 +104,15 @@ function keyOf(key) {
   if (key === 'ctrl+i') return 'Control+i';
   if (/^ctrl\+shift\+[a-g]$/.test(key)) return `Control+Shift+${key.slice(-1).toUpperCase()}`;
   if (key === 'numenter') return 'NumpadEnter';
+  // Item L9r3: the other actions on notes
+  const L9R3 = {
+    'shift+w': 'Shift+W', 'shift+q': 'Shift+Q', 'alt+w': 'Alt+w', 'alt+x': 'Alt+x', 'shift+x': 'Shift+X',
+    'ctrl+shift+backspace': 'Control+Shift+Backspace', 'ctrl+shift+delete': 'Control+Shift+Delete',
+    'alt+shift+up': 'Alt+Shift+ArrowUp', 'alt+shift+down': 'Alt+Shift+ArrowDown', 'ctrl+shift+up': 'Control+Shift+ArrowUp',
+    'ctrl+shift+down': 'Control+Shift+ArrowDown', 'ctrl+alt+0': 'Control+Alt+Digit0', 'ctrl+alt+-': 'Control+Alt+Minus',
+    'shift+right': 'Shift+ArrowRight',
+  };
+  if (L9R3[key]) return L9R3[key];
   throw new Error(`no key for ${key}`);
 }
 
@@ -358,6 +367,50 @@ if (!wanted.length) {
   methodsDump = await fifth.evaluate(() => window.leveDump());
 }
 
+// Item L9r3: notes-more.json on base.mscz and piano-tools.json on piano-base.mscz, each in a page of its own, by their
+// keys (Alt++ for the tied note added to the chord where the scenario runs it by its code, once, on the first), and the
+// ones without a key (`do:`) by window.leveCommand
+const moreDumps = {};
+if (!wanted.length) {
+  for (const [stepsFile, baseFile] of [['notes-more', 'base.mscz'], ['piano-tools', 'piano-base.mscz']]) {
+    console.log(`the other actions on notes, ${stepsFile}.json (item L9r3)`);
+    const more = await browser.newPage({ locale: 'en-US', viewport: { width, height } });
+    more.on('pageerror', (error) => fail(`page error: ${error.message}`));
+    await more.addInitScript(() => localStorage.setItem('notavia-playback', JSON.stringify({ hearWhenEditing: false })));
+    await more.goto(server.url);
+    await more.waitForSelector('body[data-engine="ready"]', { timeout: 120000 });
+    await more.locator('#file').setInputFiles(join(fixtures, baseFile));
+    await more.waitForFunction(() => document.querySelector('#score')?.dataset.state === 'shown', null, { timeout: 120000 });
+    await more.locator('#score').focus();
+    const pressOn = async (key) => {
+      await more.keyboard.press(key);
+      await more.evaluate(() => window.leveIdle());
+    };
+    let byPlus = false;
+    for (const step of JSON.parse(readFileSync(join(fixtures, `${stepsFile}.json`), 'utf8'))) {
+      for (const key of step.keys.split(' ')) {
+        if (key.startsWith('bar:')) {
+          await pressOn('Escape');
+          await pressOn('Escape');
+          await pressOn('Control+Home');
+          for (let k = 1; k < Number(key.slice(4)); k += 1) await pressOn('Control+ArrowRight');
+        } else if (key === 'do:chord-tie' && !byPlus) {
+          // Alt++ (Shift and = on a US keyboard)
+          byPlus = true;
+          await pressOn('Alt+Shift+Equal');
+        } else if (key.startsWith('do:')) {
+          if (!(await more.evaluate((code) => window.leveCommand(code), key.slice(3)))) fail(`${step.name}: ${key} was not enabled`);
+          await more.evaluate(() => window.leveIdle());
+        } else {
+          await pressOn(keyOf(key));
+        }
+      }
+      console.log(`  ${step.name}  [${step.keys}]`);
+    }
+    moreDumps[stepsFile] = await more.evaluate(() => window.leveDump());
+  }
+}
+
 // Item L9f: the 25 tuplet scenarios of tuplets.json one after another on base.mscz, as the recorder pressed them (go()
 // as above for `find:N`); every other tuplet chosen from the toolbar's tuplet menu with the mouse, where the toolbar
 // shows (on a phone it is hidden: there all by Ctrl+2 to Ctrl+9)
@@ -594,6 +647,21 @@ if (methodsDump) {
     fail(`the methods: the .mscx differs from the prototype's from line ${at + 1}: ${JSON.stringify(want.slice(at, at + 3))} and ${JSON.stringify(got.slice(at, at + 3))}`);
   }
 }
+// Item L9r3: the other actions on notes as the prototype's
+const moreMscx = {};
+for (const [stepsFile, dump] of Object.entries(moreDumps)) {
+  const mainMscx = (entries) => {
+    const name = Object.keys(entries).find((entry) => entry.endsWith('.mscx') && !entry.includes('/'));
+    return Buffer.from(entries[name]).toString('utf8').replace(/<eid>[^<]*<\/eid>/g, '<eid/>').replace(/<linkedTo>[^<]*<\/linkedTo>/g, '<linkedTo/>');
+  };
+  const want = mainMscx(unzipSync(readFileSync(join(fixtures, `${stepsFile}.prototype.mscz`)))).split('\n');
+  const got = mainMscx(unzipSync(Buffer.from(dump.mscz, 'base64'))).split('\n');
+  moreMscx[stepsFile] = want.join('\n') === got.join('\n');
+  if (!moreMscx[stepsFile]) {
+    const at = want.findIndex((line, i) => line !== got[i]);
+    fail(`${stepsFile}: the .mscx differs from the prototype's from line ${at + 1}: ${JSON.stringify(want.slice(at, at + 3))} and ${JSON.stringify(got.slice(at, at + 3))}`);
+  }
+}
 // Item L9g: each scenario's .mscx as the real app saved it (tests/fixtures/edit-keys/)
 let editSame = null;
 if (editDumps.length) {
@@ -629,6 +697,7 @@ console.log(
     notesToolsByButton: toolsByButton,
     noteMethodsMscxAsThePrototype: methodsMscx,
     noteMethodsByButton: methodsByButton,
+    notesMoreMscxAsThePrototype: moreMscx,
     keysSeconds,
     notes: times.length,
     noteMs: { median: Math.round(median * 10) / 10, min: Math.round((times[0] ?? NaN) * 10) / 10, max: Math.round((times.at(-1) ?? NaN) * 10) / 10 },

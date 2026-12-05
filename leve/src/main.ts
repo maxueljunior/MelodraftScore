@@ -3206,6 +3206,13 @@ const ANNOUNCED: Record<string, Parameters<typeof t>[0]> = {
   'Insert mode (grow measures)': 'timewiseMode',
   'Normal mode': 'normalMode',
 };
+/** Item L9r3: the other actions on notes; the last three are on with a selection (NotationActionController::hasSelection) */
+const NOTE_TOOLS = [
+  'chord-tie', 'lv', 'pad-dot2', 'pad-dot3', 'pad-dot4', 'inc-duration-dotted', 'dec-duration-dotted', 'extend-to-next-note',
+  'mirror-note', 'full-measure-rest', 'pitch-up-diatonic', 'pitch-down-diatonic', 'pitch-up-diatonic-alterations',
+  'pitch-down-diatonic-alterations', 'transpose-up', 'transpose-down', 'voice-assignment-all-in-instrument',
+  'voice-assignment-all-in-staff', 'flip-horizontally', 'move-up', 'move-down',
+];
 /** The note input's actions the app has (leve_action, item L9a), by their codes. */
 const NOTE_COMMANDS = new Set([
   'note-input',
@@ -3252,6 +3259,12 @@ const NOTE_COMMANDS = new Set([
   'toggle-insert-mode',
   'realtime-advance',
   ...'abcdefg'.split('').map((letter) => `insert-${letter}`),
+  // Item L9r3: the other actions on notes: the tied note added to the chord (Alt++), laissez vibrer, the double to
+  // quadruple dots, the duration dotted (Shift+W and Shift+Q), extend to the next note (Alt+W), flip horizontally (Alt+X),
+  // mirror the notehead (Shift+X), the full-measure rest (Ctrl+Shift+Del), the diatonic pitch (Alt+Shift+Up and Down), with
+  // the alterations kept, the semitones, the staff above and below (Ctrl+Shift+Up and Down) and the voice assignment
+  // (Ctrl+Alt+0 and Ctrl+Alt+-); the ones without a key are run by their code (window.leveCommand)
+  ...NOTE_TOOLS,
 ]);
 /** Whether an action made the engine download its part "edit" (then Escape is its action too). */
 let actionsUsed = false;
@@ -3521,8 +3534,14 @@ const COMMANDS: Record<string, Command> = {
       ];
     }),
   ),
-  // Item L9r: flip, on with a selection (NotationActionController::hasSelection)
-  flip: { ...noteCommand('flip'), enabled: () => needsScore.enabled() && !!selectionShown && !selectionShown.none },
+  // Item L9r: flip, on with a selection (NotationActionController::hasSelection); item L9r3: flip horizontally and the
+  // staff above and below too
+  ...Object.fromEntries(
+    ['flip', 'flip-horizontally', 'move-up', 'move-down'].map((code) => [
+      code,
+      { ...noteCommand(code), enabled: () => needsScore.enabled() && !!selectionShown && !selectionShown.none },
+    ]),
+  ),
   // Item L9r2: the real-time advance, on in note input (NotationActionController::isNoteInputMode)
   'realtime-advance': (() => {
     const command = noteCommand('realtime-advance');
@@ -3658,6 +3677,8 @@ const SHORTCUTS: Record<string, string[]> = {
   'Ctrl+=': ['zoomin'],
   'Ctrl+Y': ['action://notation/redo'],
   Backspace: ['action://notation/delete'],
+  // Item L9r3: the full-measure rest's other key
+  'Ctrl+Shift+Backspace': ['full-measure-rest'],
 };
 for (const code of Object.keys(COMMANDS)) {
   const shortcut = ACTIONS[code]?.k;
@@ -3684,6 +3705,8 @@ function shortcutOf(event: KeyboardEvent): string {
   // Brazilian keyboard); the voices' keys (Ctrl+Alt+1 to 4) are Qt's by the key pressed, so the digit is the key's own
   const digit = /^Digit(\d)$/.exec(event.code);
   if (digit && event.ctrlKey && event.altKey) key = digit[1];
+  // (item L9r3: and Ctrl+Alt+-, all the voices on the staff)
+  if (event.code === 'Minus' && event.ctrlKey && event.altKey) key = '-';
   // Item L9r: the intervals' keys are Alt and a digit, with Shift below (Alt+Shift+2 types "@", and Alt and a digit
   // another character on a Mac): the digit is the key's own, and Shift is named
   const altDigit = !!digit && event.altKey && !event.ctrlKey && !event.metaKey;
@@ -3707,13 +3730,15 @@ document.addEventListener('keydown', (event) => {
   altAlone = false;
   if (event.defaultPrevented || (event.target as HTMLElement).closest?.('.pop, dialog')) return;
   const typing = (event.target as HTMLElement).matches?.('input, textarea');
-  // (Item L9r: Alt and a digit is an interval, not a menu's letter)
+  // (Item L9r: Alt and a digit is an interval, not a menu's letter; item L9r3: Alt and a key no menu opens by, as
+  // Alt+W, Alt+X and Alt++, is its shortcut)
   if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.length === 1 && !/^Digit\d$/.test(event.code) && !narrow.matches) {
     if (menuData && menuBar.openByMnemonic(event.key)) {
       document.body.classList.add('mnemonics');
       event.preventDefault();
+      return;
     }
-    return;
+    if (!SHORTCUTS[shortcutOf(event)]) return;
   }
   if (event.key === 'Escape' && narrow.matches && panel && app.dataset.area === 'score') {
     $<HTMLButtonElement>('#panel-close').click();
