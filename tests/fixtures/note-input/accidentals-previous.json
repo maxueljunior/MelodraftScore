@@ -1,0 +1,7 @@
+[
+  { "name": "accidentals to the previous note", "keys": "bar:1 n 5 c do:sharp d do:flat e do:sharp do:sharp esc" },
+  { "name": "dots to the previous note", "keys": "bar:3 n 5 c . d . . esc" },
+  { "name": "articulations to the previous note", "keys": "bar:5 n 5 c shift+s d shift+v shift+v esc" },
+  { "name": "the input from a note selected keeps no accidental", "keys": "bar:7 n 5 c do:sharp esc n d esc" },
+  { "name": "by duration", "keys": "bar:9 m c 5 do:sharp . e 5 esc" }
+]

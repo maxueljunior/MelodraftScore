@@ -182,7 +182,7 @@ const locale: Locale = {
     prefsMuteHidden: 'Actúa cuando oculta o muestra un instrumento en el panel Diseño; una partitura se abre con su mezclador tal como se guardó.',
     prefsBrailleLead: 'La tabla traduce la letra y los textos que muestra el panel Braille, a partir del próximo compás que muestre. La dirección de los intervalos es cómo la entrada de seis teclas lee los intervalos de un acorde: «Automáticamente» sigue la clave (hacia abajo en las claves de sol y en las de do hasta la de contralto; hacia arriba en las demás, como las de fa y de tenor).',
     prefsBrailleOff: 'Estas opciones son del panel Braille: muéstrelo para cambiarlas.',
-    prefsNoteInputLead: 'El modo de entrada predeterminado vale para «Entrada de notas» (en el menú Añadir > Notas y con el lápiz en el móvil); N siempre inicia la entrada por nombre de nota. «%1» y «%2» funcionan al instante. Los demás ajustes de esta página aún no están disponibles.',
+    prefsNoteInputLead: 'El modo de entrada predeterminado vale para «Entrada de notas» (en el menú Añadir > Notas y con el lápiz en el móvil); N siempre inicia la entrada por nombre de nota. Los demás ajustes funcionan al instante. Escribir notas con un teclado MIDI y el cursor de la entrada por duración sobre el pentagrama aún no están disponibles.',
   },
 };
 export default locale;

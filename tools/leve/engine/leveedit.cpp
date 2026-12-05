@@ -53,6 +53,7 @@
 #include "engraving/rw/xmlreader.h"
 #include "engraving/style/style.h"
 
+#include "leveconfiguration.h"
 #include "levenoteinput.h"
 
 using namespace mu::engraving;
@@ -376,8 +377,8 @@ void padNote(Score* score, Pad pad, leve::ActionOut& out)
     }
 
     if (pad >= Pad::DOT && pad <= Pad::DOT4) {
-        //! (NotationConfiguration::addAccidentalDotsArticulationsToNextNoteEntered: on by default)
-        if (!leve::noteInputMode(score)) {
+        //! (item L9r13: NotationConfiguration::addAccidentalDotsArticulationsToNextNoteEntered)
+        if (!leve::noteInputMode(score) || !leve::noteInputSettings.addAccidentalDotsArticulationsToNextNoteEntered) {
             leve::noteInputToggleDots(score, pad);
             return;
         }
@@ -490,8 +491,8 @@ void toggleAccidental(Score* score, AccidentalType type, leve::ActionOut& out)
         startNoteInput(score, out);
     }
 
-    //! (NotationConfiguration::addAccidentalDotsArticulationsToNextNoteEntered: on by default)
-    if (leve::noteInputMode(score)) {
+    //! (item L9r13: NotationConfiguration::addAccidentalDotsArticulationsToNextNoteEntered)
+    if (leve::noteInputMode(score) && leve::noteInputSettings.addAccidentalDotsArticulationsToNextNoteEntered) {
         //! NotationNoteInput::setAccidental
         leve::noteInputSetAccidental(score, type);
     } else {
@@ -1236,8 +1237,8 @@ void toggleArticulation(Score* score, SymId articulationSymbolId, leve::ActionOu
         startNoteInput(score, out);
     }
 
-    //! (NotationConfiguration::addAccidentalDotsArticulationsToNextNoteEntered: on by default)
-    if (leve::noteInputMode(score)) {
+    //! (item L9r13: NotationConfiguration::addAccidentalDotsArticulationsToNextNoteEntered)
+    if (leve::noteInputMode(score) && leve::noteInputSettings.addAccidentalDotsArticulationsToNextNoteEntered) {
         InputState& inputState = score->inputState();
         inputState.setArticulationIds(updateArticulations(inputState.articulationIds(), articulationSymbolId,
                                                           ArticulationsUpdateMode::Remove));

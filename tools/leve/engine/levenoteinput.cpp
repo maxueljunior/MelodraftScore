@@ -34,17 +34,24 @@
 #include "engraving/dom/tuplet.h"
 #include "engraving/dom/utils.h"
 
+#include "leveconfiguration.h"
 #include "leveselection.h"
 
 using namespace muse;
 using namespace mu::engraving;
 
 namespace {
-//! NotationNoteInput::updateInputState: the input state from the selection. ("Add accidental, dots and articulations to
-//! the next note entered" is on by default, NotationConfiguration: what InputState::update gives is kept.)
+//! NotationNoteInput::updateInputState: the input state from the selection. Item L9r13: with accidentals, dots and
+//! articulations applied to the previous note entered (NotationConfiguration), the input's are cleared.
 void updateInputState(Score* score)
 {
-    score->inputState().update(score->selection());
+    InputState& is = score->inputState();
+    is.update(score->selection());
+    if (!leve::noteInputSettings.addAccidentalDotsArticulationsToNextNoteEntered) {
+        is.setAccidentalType(AccidentalType::NONE);
+        is.setDots(0);
+        is.setArticulationIds({});
+    }
 }
 
 //! Item L9r2: noteInputMethodAvailable (by duration is not on a tablature)

@@ -388,12 +388,17 @@ if (!wanted.length) {
     // (item L9r5: the tablature and the percussion, by their keys)
     ['tab-input', 'tab-base.mscz'], ['drum-input', 'drum-base.mscz'],
     // (item L9r6: the arrows on lyrics, texts and articulations)
-    ['text-arrows', 'text-base.mscz']]) {
+    ['text-arrows', 'text-base.mscz'],
+    // (item L9r13: with Preferences > Note input's "To previous note entered", as the browser keeps it)
+    ['accidentals-previous', 'base.mscz']]) {
     console.log(`the other actions on notes, ${stepsFile}.json (item L9r3)`);
     const systemClipboard = stepsFile === 'paste-more' ? ['clipboard-read', 'clipboard-write'] : [];
     const more = await (await browser.newContext({ locale: 'en-US', viewport: { width, height }, permissions: systemClipboard })).newPage();
     more.on('pageerror', (error) => fail(`page error: ${error.message}`));
     await more.addInitScript(() => localStorage.setItem('notavia-playback', JSON.stringify({ hearWhenEditing: false })));
+    if (stepsFile === 'accidentals-previous') {
+      await more.addInitScript(() => localStorage.setItem('leve.prefs.app', JSON.stringify({ applyToNextNote: false })));
+    }
     await more.goto(server.url);
     await more.waitForSelector('body[data-engine="ready"]', { timeout: 120000 });
     await more.locator('#file').setInputFiles(join(fixtures, baseFile));

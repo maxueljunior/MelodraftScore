@@ -49,6 +49,37 @@ export interface AppPrefs {
   /** score/defaultNoteInputMethod, Note input > "Default input mode" (notationconfiguration.cpp, by note name by
    *  default): the method N and the toolbar's pencil start (item L9r7). */
   defaultNoteInputMethod: NoteInputMethod;
+  /** Item L9r13: the rest of Note input that the engine uses (leve_note_input_prefs), with the desktop's defaults (all
+   *  on, 500 ms): score/addAccidentalDotsArticulationsToNextNoteEntered ("Apply accidentals, augmentation dots, and
+   *  articulations" to the next note entered, else to the previous one); the note heard's "Playback duration" in ms
+   *  and "Play chord when editing", "Play chord symbols and Nashville numbers", "Play preview notes with score
+   *  dynamics" (PlaybackConfiguration, NotationConfiguration); "Dynamics and hairpins affect" all voices in the
+   *  instrument (EngravingConfiguration::dynamicsApplyToAllVoices); fretboard diagrams autofilled when a chord symbol
+   *  changes (autoUpdateFretboardDiagrams, the opposite of "Never autofill"); and the two "Note colors" (score/note/
+   *  warnPitchRange and warnGuitarBends). */
+  applyToNextNote: boolean;
+  notePlayDuration: number;
+  playChordWhenEditing: boolean;
+  playChordSymbolWhenEditing: boolean;
+  playPreviewWithScoreDynamics: boolean;
+  dynamicsApplyToAllVoices: boolean;
+  autoUpdateFretboardDiagrams: boolean;
+  colorNotesOutsideRange: boolean;
+  warnGuitarBends: boolean;
+}
+
+/** The flags leve_note_input_prefs takes for the settings of item L9r13 (main.cpp), added up. */
+export function noteInputFlags(prefs: AppPrefs): number {
+  return (
+    (prefs.applyToNextNote ? 1 : 0) +
+    (prefs.dynamicsApplyToAllVoices ? 2 : 0) +
+    (prefs.autoUpdateFretboardDiagrams ? 4 : 0) +
+    (prefs.colorNotesOutsideRange ? 8 : 0) +
+    (prefs.warnGuitarBends ? 16 : 0) +
+    (prefs.playChordWhenEditing ? 32 : 0) +
+    (prefs.playChordSymbolWhenEditing ? 64 : 0) +
+    (prefs.playPreviewWithScoreDynamics ? 128 : 0)
+  );
 }
 
 /** The two methods the page offers (NoteInputPreferencesModel::noteInputMethods). */
@@ -69,7 +100,28 @@ export const APP_DEFAULTS: Readonly<AppPrefs> = {
   brailleTable: 'Unified English uncontracted braille [en-ueb-g1.ctb]',
   brailleIntervalDirection: 0,
   defaultNoteInputMethod: 'by-note-name',
+  applyToNextNote: true,
+  notePlayDuration: 500,
+  playChordWhenEditing: true,
+  playChordSymbolWhenEditing: true,
+  playPreviewWithScoreDynamics: true,
+  dynamicsApplyToAllVoices: true,
+  autoUpdateFretboardDiagrams: true,
+  colorNotesOutsideRange: true,
+  warnGuitarBends: true,
 };
+
+/** The settings of item L9r13 that are on or off. */
+const NOTE_INPUT_SWITCHES = [
+  'applyToNextNote',
+  'playChordWhenEditing',
+  'playChordSymbolWhenEditing',
+  'playPreviewWithScoreDynamics',
+  'dynamicsApplyToAllVoices',
+  'autoUpdateFretboardDiagrams',
+  'colorNotesOutsideRange',
+  'warnGuitarBends',
+] as const;
 
 const STORE = 'leve.prefs.app';
 
@@ -117,6 +169,11 @@ export function loadAppPrefs(): AppPrefs {
     if (typeof kept.brailleTable === 'string' && /\[[^\]]+\]/.test(kept.brailleTable)) prefs.brailleTable = kept.brailleTable;
     if ([0, 1, 2].includes(kept.brailleIntervalDirection as number)) prefs.brailleIntervalDirection = kept.brailleIntervalDirection!;
     if (kept.defaultNoteInputMethod === 'by-note-name' || kept.defaultNoteInputMethod === 'by-duration') prefs.defaultNoteInputMethod = kept.defaultNoteInputMethod;
+    for (const key of NOTE_INPUT_SWITCHES) if (typeof kept[key] === 'boolean') prefs[key] = kept[key];
+    // (IncrementalPropertyControl: 0 to 10000 ms, NotePreviewSection)
+    if (typeof kept.notePlayDuration === 'number' && kept.notePlayDuration >= 0 && kept.notePlayDuration <= 10000) {
+      prefs.notePlayDuration = Math.round(kept.notePlayDuration);
+    }
   } catch {
     // no storage here: the defaults
   }

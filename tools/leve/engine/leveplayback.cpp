@@ -64,6 +64,7 @@
 
 #include "levearticulationprofiles.h"
 #include "leveaudiosettings.h"
+#include "leveconfiguration.h"
 #include "leveselection.h"
 
 using namespace muse;
@@ -299,7 +300,7 @@ void setupModel(PlaybackModel& model)
 {
     model.setPlayRepeats(s_settings.playRepeats);
     model.setPlayChordSymbols(s_settings.playChordSymbols);
-    model.setUseScoreDynamicsForOffstreamPlayback(true);
+    model.setUseScoreDynamicsForOffstreamPlayback(leve::noteInputSettings.playPreviewNotesWithScoreDynamics);
     model.setIsMetronomeEnabled(s_settings.metronome);
 }
 
@@ -518,10 +519,38 @@ void registerProfiles()
     }
 }
 
+//! PlaybackController::playElements with PlayParams' defaults (the sound flushed), "Play notes when editing" on (the
+//! page asks only then): what isPlayable, but not a chord without "Play chord when editing" nor a chord symbol without
+//! "Play chord symbols and Nashville numbers", for the note play duration (NotationConfiguration::
+//! notePlayDurationMilliseconds); the score's dynamics or not as "Play preview notes with score dynamics" says
+//! (NotationPlayback sets it on the model when it changes). Item L9r13: those settings are Preferences > Note input's.
+void triggerForEditing(PlaybackModel& model, const std::vector<const EngravingItem*>& elements)
+{
+    const leve::NoteInputSettings& settings = leve::noteInputSettings;
+    if (model.useScoreDynamicsForOffstreamPlayback() != settings.playPreviewNotesWithScoreDynamics) {
+        model.setUseScoreDynamicsForOffstreamPlayback(settings.playPreviewNotesWithScoreDynamics);
+    }
+    std::vector<const EngravingItem*> playable;
+    playable.reserve(elements.size());
+    for (const EngravingItem* element : elements) {
+        if (!element || !element->isPlayable()) {
+            continue;
+        }
+        if (element->isChord() && !settings.playChordWhenEditing) {
+            continue;
+        }
+        if (element->isHarmony() && !settings.playHarmonyWhenEditing) {
+            continue;
+        }
+        playable.push_back(element);
+    }
+    const mpe::duration_t duration = static_cast<mpe::duration_t>(settings.notePlayDurationMilliseconds) * 1000;
+    model.triggerEventsForItems(playable, duration, true);
+}
+
 //! Item L9r8: PlaybackController::playNotes(state.notes(), state.staffIdx(), state.segment()) with the input state of
-//! `shown`, through PlaybackController::playElements (what isPlayable: notes) with PlayParams' defaults (the note play
-//! duration, 500 ms, NotationConfiguration::notePlayDurationMilliseconds; the sound flushed): a note of each NoteVal in
-//! a chord of their own on the input segment, given to the instrument's off stream, then deleted.
+//! `shown`, through PlaybackController::playElements (triggerForEditing): a note of each NoteVal in a chord of their own
+//! on the input segment, given to the instrument's off stream, then deleted.
 void triggerInputNotes(PlaybackModel& model, Score* shown)
 {
     const InputState& is = shown->inputState();
@@ -540,14 +569,7 @@ void triggerInputNotes(PlaybackModel& model, Score* shown)
         note->setNval(nval);
         elements.push_back(note);
     }
-    std::vector<const EngravingItem*> playable;
-    for (const EngravingItem* element : elements) {
-        if (element->isPlayable()) {
-            playable.push_back(element);
-        }
-    }
-    constexpr mpe::duration_t duration = 500 * 1000;
-    model.triggerEventsForItems(playable, duration, true);
+    triggerForEditing(model, elements);
     delete chord;
     muse::DeleteAll(elements);
 }
@@ -880,10 +902,8 @@ public:
         async::processMessages();
     }
 
-    //! Item L5j2: PlaybackController::playElements for one element, with "Play notes when editing" on (the page asks
-    //! only then), "Play chord when editing" and "Play chord symbol when editing" at their defaults (on) and the
-    //! default duration of a note heard (NotationConfiguration::notePlayDurationMilliseconds, 500), the sound flushed
-    //! (PlayParams). Only while the audio engine runs and has the score's tracks, as the MIDI keys (midiInput).
+    //! Item L5j2: PlaybackController::playElements for one element (triggerForEditing: item L9r13, with Preferences >
+    //! Note input's settings). Only while the audio engine runs and has the score's tracks, as the MIDI keys (midiInput).
     void playElement(MasterScore* score, const EngravingItem* element)
     {
         if (!score || !element || !isAudioStarted() || !element->isPlayable()) {
@@ -897,8 +917,7 @@ public:
         if (!m_loaded || !m_model) {
             return;
         }
-        constexpr mpe::duration_t duration = 500 * 1000;
-        m_model->triggerEventsForItems({ element }, duration, true);
+        triggerForEditing(*m_model, { element });
         async::processMessages();
     }
 
@@ -3708,6 +3727,35 @@ std::string leve::playbackProbe(MasterScore* score, const std::string& step)
     }
     if (step.rfind("metronome ", 0) == 0) {
         s_probe->model->triggerMetronome(std::atoi(step.c_str() + 10));
+        async::processMessages();
+        return "{}";
+    }
+    //! Item L9r13: "element chord", "element note" and "element harmony", the score's first chord, note or chord symbol
+    //! heard as a selected element is (playbackPlayElement: triggerForEditing)
+    if (step.rfind("element ", 0) == 0) {
+        const std::string kind = step.substr(8);
+        const EngravingItem* found = nullptr;
+        for (Segment* seg = score->firstSegment(SegmentType::ChordRest); seg && !found; seg = seg->next1(SegmentType::ChordRest)) {
+            if (kind == "harmony") {
+                for (EngravingItem* annotation : seg->annotations()) {
+                    if (annotation->isHarmony()) {
+                        found = annotation;
+                        break;
+                    }
+                }
+                continue;
+            }
+            for (EngravingItem* e : seg->elist()) {
+                if (e && e->isChord()) {
+                    found = kind == "note" ? static_cast<EngravingItem*>(toChord(e)->upNote()) : e;
+                    break;
+                }
+            }
+        }
+        if (!found) {
+            return std::string();
+        }
+        triggerForEditing(*s_probe->model, { found });
         async::processMessages();
         return "{}";
     }

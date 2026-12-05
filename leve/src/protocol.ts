@@ -710,6 +710,9 @@ export type EngineRequest =
    *  (leve_play_metronome), with the audio engine there. */
   | { id: number; type: 'playInputNotes' }
   | { id: number; type: 'playMetronome'; tick: number }
+  /** Item L9r13: Preferences > Note input's settings the engine uses (leve_note_input_prefs: appPrefs.ts's
+   *  noteInputFlags, and the playback duration in ms), kept by the worker for an engine that starts again. */
+  | { id: number; type: 'noteInputPrefs'; flags: number; duration: number }
   /** The mixer panel's channels (leve_mixer). Needs no audio. */
   | { id: number; type: 'mixer' }
   /** A change made in the mixer panel (leve_mixer_set): the channel's id, the field and its value. */
@@ -809,6 +812,9 @@ export type EngineResult = {
   inputPreview: ShadowNote | null;
   playInputNotes: null;
   playMetronome: null;
+  /** Item L9r13: `redraw`, the score is drawn otherwise (a color of the notes changed): the view asks for its pages
+   *  again. */
+  noteInputPrefs: { redraw: boolean };
   /** `selection`: when the cursor was on an element, which is selected, as 'select' answers; else null. */
   brailleCursor: { braille: BrailleText; selection: { selection: SelectionState; play: PlayState | null } | null };
   /** null for keys that do nothing (in navigation mode, only the moves do something). */

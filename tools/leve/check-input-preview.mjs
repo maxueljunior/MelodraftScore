@@ -11,6 +11,8 @@
 //     beat further at each advance, and the click (leve_play_probe "metronome <tick>": PlaybackModel::triggerMetronome)
 //     goes to the metronome's off stream, flushed, at once (timestamp 0, as renderMetronome does), with the downbeat's
 //     sound on the bar's first beat and the beat's on the others.
+//  4. Item L9r13: Preferences > Note input's settings (leve_note_input_prefs): the playback duration, the chord, the
+//     chord symbols and the score's dynamics heard or not; a note color changed says the score is drawn otherwise.
 //   node tools/leve/check-input-preview.mjs [<score.mscz>]
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -183,6 +185,71 @@ if (action('note-input-by-note-name').metronome !== undefined) fail('a method sa
 const byName = action('note-c');
 if (byName.playInput) fail('by note name, a letter said playInput');
 if (preview()) fail('a preview by note name');
+
+// 4. Item L9r13: Preferences > Note input's settings (leve_note_input_prefs). The note heard for the "Playback
+// duration"; a chord heard only with "Play chord when editing", a chord symbol only with "Play chord symbols and
+// Nashville numbers", and the score's dynamics with "Play preview notes with score dynamics" (PlaybackController::
+// playElements, the probe's "element <kind>" as a selected element is heard).
+const ALL_ON = 255;
+const prefs = (flags, duration = 500) => call('leve_note_input_prefs', 'number', ['number', 'number'], [flags, duration]);
+/** What `step` sent to an off stream: the tracks that got a sending, with their last one */
+const heardBy = (step) => {
+  const before = offOf();
+  const reply = probe(step);
+  const after = offOf();
+  return { reply, sent: [...after.entries()].filter(([key, t]) => t.offSent > (before.get(key)?.offSent ?? 0)).map(([, t]) => t) };
+};
+prefs(ALL_ON, 1200);
+action('action://notation/cancel');
+text(call('leve_select_measure', 'number', ['number', 'number', 'number'], [8, 0, 4]));
+action('note-input-by-duration');
+action('note-e');
+const longer = heardBy('input').sent[0]?.off.notes[0];
+if (longer?.[1] !== 1200000) fail(`with a playback duration of 1200 ms the note was heard for ${longer?.[1]} µs`);
+else console.log('the playback duration: the note heard for 1 200 000 µs with 1200 ms');
+prefs(ALL_ON);
+action('action://notation/cancel');
+for (const [kind, flag, what] of [['chord', 32, 'Play chord when editing'], ['note', 32, 'a note with "Play chord when editing" off']]) {
+  prefs(ALL_ON - flag);
+  const off = heardBy(`element ${kind}`).sent.length;
+  prefs(ALL_ON);
+  const on = heardBy(`element ${kind}`).sent.length;
+  const wantOff = kind === 'chord' ? 0 : 1;
+  if (off !== wantOff || on !== 1) fail(`${what}: ${on} sendings on, ${off} off`);
+  else console.log(`${what}: heard ${on ? 'on' : 'not on'}, ${off ? 'heard' : 'not heard'} off`);
+}
+// The score's dynamics: text-base.mscz's bar 5 starts with an f (generate-text-base.mjs)
+leve.open(join(root, 'tests/fixtures/note-input/text-base.mscz'));
+probe('start');
+text(call('leve_select_measure', 'number', ['number', 'number', 'number'], [4, 0, 4]));
+const levels = {};
+for (const [flags, name] of [[ALL_ON, 'on'], [ALL_ON - 128, 'off']]) {
+  prefs(flags);
+  const before = offOf();
+  probe('element note');
+  const sent = [...offOf().entries()].filter(([key, t]) => t.offSent > (before.get(key)?.offSent ?? 0))[0]?.[1];
+  levels[name] = { dynamics: sent?.off.dynamics.length, level: sent?.off.notes[0]?.[5] };
+}
+prefs(ALL_ON);
+if (!(levels.on.dynamics > 0) || levels.off.dynamics !== 0) fail(`with score dynamics: ${JSON.stringify(levels)}`);
+else console.log(`with score dynamics: ${levels.on.dynamics} dynamic level sent with the note (level ${levels.on.level}), none without (level ${levels.off.level})`);
+// A chord symbol (a Band-in-a-Box import's chords, as MusicXML)
+leve.open(join(root, 'tests/fixtures/bb-import/chords.SGU.musicxml'));
+probe('start');
+const harmony = {};
+for (const [flags, name] of [[ALL_ON, 'on'], [ALL_ON - 64, 'off']]) {
+  prefs(flags);
+  const { reply, sent } = heardBy('element harmony');
+  harmony[name] = reply ? sent.length : null;
+}
+prefs(ALL_ON);
+if (harmony.on !== 1 || harmony.off !== 0) fail(`a chord symbol heard: ${JSON.stringify(harmony)}`);
+else console.log('a chord symbol: heard with "Play chord symbols and Nashville numbers", not without');
+// The colors (MScore::warnPitchRange, warnGuitarBends): a change says the score is drawn otherwise, and no change does
+// not. (The page draws the score as printed, isPrinting, so it shows no warning colors yet: item L9r15.)
+const colorSays = [prefs(ALL_ON - 8), prefs(ALL_ON - 8), prefs(ALL_ON - 16 - 8), prefs(ALL_ON)];
+if (JSON.stringify(colorSays) !== '[1,0,1,1]') fail(`leve_note_input_prefs said ${JSON.stringify(colorSays)} for the colors changed`);
+else console.log('the note colors: a change says the score is drawn otherwise, no change does not');
 
 console.log(failures ? `${failures} failures` : 'all as expected');
 process.exit(failures ? 1 : 0);

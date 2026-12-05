@@ -6152,6 +6152,33 @@ int leve_set_default_styles(const char* scoreStyle, const char* partStyle)
     return 1;
 }
 
+//! Item L9r13: Preferences > Note input's settings the engine uses, as the page keeps them, given when the engine starts
+//! and each time OK keeps them. `flags`, added up: 1 "Apply accidentals, augmentation dots, and articulations" to the
+//! next note entered (else to the previous), 2 dynamics and hairpins affect all voices in the instrument
+//! (EngravingConfiguration::dynamicsApplyToAllVoices), 4 fretboard diagrams autofilled (autoUpdateFretboardDiagrams,
+//! the opposite of "Never autofill"), 8 notes outside of the usable pitch range colored (MScore::warnPitchRange), 16
+//! guitar bends and hammer-ons/pull-offs outside of the playable range colored (MScore::warnGuitarBends), 32 "Play chord
+//! when editing", 64 "Play chord symbols and Nashville numbers", 128 "Play preview notes with score dynamics";
+//! `playDurationMs` the "Playback duration". Returns 1 when the score is drawn otherwise (one of the colors changed:
+//! the page asks for its pages again, as the desktop's view repaints), else 0.
+int leve_note_input_prefs(int flags, int playDurationMs)
+{
+    leve::NoteInputSettings& settings = leve::noteInputSettings;
+    settings.addAccidentalDotsArticulationsToNextNoteEntered = flags & 1;
+    s_configuration->setDynamicsApplyToAllVoices(flags & 2);
+    s_configuration->setAutoUpdateFretboardDiagrams(flags & 4);
+    const bool warnPitchRange = flags & 8;
+    const bool warnGuitarBends = flags & 16;
+    const bool redraw = warnPitchRange != MScore::warnPitchRange || warnGuitarBends != MScore::warnGuitarBends;
+    MScore::warnPitchRange = warnPitchRange;
+    MScore::warnGuitarBends = warnGuitarBends;
+    settings.playChordWhenEditing = flags & 32;
+    settings.playHarmonyWhenEditing = flags & 64;
+    settings.playPreviewNotesWithScoreDynamics = flags & 128;
+    settings.notePlayDurationMilliseconds = std::max(0, playDurationMs);
+    return redraw ? 1 : 0;
+}
+
 //! Test only (tools/leve/check-imports.mjs --test-options): the MIDI import operations MuseScore's tests set for a
 //! file, for the MIDI files opened after it (LeveMidiReader::applyTestOperations); empty for none, as in the app.
 void leve_set_midi_test_operations(const char* operations)

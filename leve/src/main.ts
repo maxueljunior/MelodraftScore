@@ -38,7 +38,7 @@ import {
   type WrittenFile,
 } from './protocol';
 import type { FileKind, OpenedFile } from './saving';
-import { loadAppPrefs, startPartStyle, startScoreStyle } from './appPrefs';
+import { loadAppPrefs, noteInputFlags, startPartStyle, startScoreStyle } from './appPrefs';
 import { importOptions } from './importPrefs';
 import { giveInstrumentTexts, importsWithNames } from './instrumentTexts';
 import type { PreferencesHost } from './preferencesDialog';
@@ -346,6 +346,17 @@ let appPrefs = loadAppPrefs();
 const sendLowPass = () =>
   void engine.request('playCommand', { command: 'soundfont-lowpass', value: appPrefs.useSoundFontLowPassFilter ? 1 : 0 }).catch(() => {});
 sendLowPass();
+/** Item L9r13: Preferences > Note input's settings the engine uses go to it as it starts and each time OK keeps them
+ *  (or "Reset preferences" removes them), as the desktop's settings tell NotationConfiguration's listeners: a color of
+ *  the notes changed draws the score again, as the desktop's view repaints. */
+const sendNoteInputPrefs = () =>
+  void engine.request('noteInputPrefs', { flags: noteInputFlags(appPrefs), duration: appPrefs.notePlayDuration }).then(
+    ({ redraw }) => {
+      if (redraw && current) view.reload();
+    },
+    () => {},
+  );
+sendNoteInputPrefs();
 /** The pages lie in a column: with "Vertical", and always on a tablet or phone (the stylesheet). */
 const pagesInColumn = () => appPrefs.vertical || narrow.matches;
 function showOrientation(): void {
@@ -1449,6 +1460,7 @@ const preferencesHost: PreferencesHost = {
     midiChosen = {};
     showOrientation();
     sendLowPass();
+    sendNoteInputPrefs();
     if (brailleChanged) braille?.preferencesChanged();
     if (braillePanel !== (panel === 'braille')) setPanel(braillePanel ? 'braille' : null);
   },
@@ -1462,6 +1474,7 @@ const preferencesHost: PreferencesHost = {
     midi.connectPreferred();
     showOrientation();
     sendLowPass();
+    sendNoteInputPrefs();
     Object.assign(playSettings, PLAY_DEFAULTS);
     view.follow = playSettings.pan;
     // The note input toolbar's buttons back to the default configuration (item L9r7)

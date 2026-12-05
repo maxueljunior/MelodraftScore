@@ -49,7 +49,7 @@ const NOTES = {
     prefsMuteHidden: 'It acts when you hide or show an instrument in the Layout panel; a score opens with its mixer as it was saved.',
     prefsBrailleLead: 'The table translates the lyrics and texts the Braille panel shows, from the next measure it shows. The interval direction is how the six-key input reads the intervals of a chord: “Auto” follows the clef (down in the treble clefs and in the C clefs up to alto; up in the others, such as bass and tenor).',
     prefsBrailleOff: 'These options work with the Braille panel: show it to change them.',
-    prefsNoteInputLead: 'The default input mode is used by the Note input item (in the Add > Notes menu, and the pencil on a phone); N always starts input by note name. “%1” and “%2” work at once. The other settings of this page are not available yet.',
+    prefsNoteInputLead: 'The default input mode is used by the Note input item (in the Add > Notes menu, and the pencil on a phone); N always starts input by note name. The other settings work at once. Entering notes from a MIDI keyboard and the input by duration cursor above the staff are not available yet.',
   },
   pt: {
     prefsImportLead: 'Estas configurações valem quando você abre um arquivo de outro programa, como MusicXML, MIDI ou MEI. Uma partitura já aberta fica como foi aberta.',
@@ -81,7 +81,7 @@ const NOTES = {
     prefsMuteHidden: 'Vale quando você oculta ou exibe um instrumento no painel Layout; uma partitura abre com o mixer como foi salvo.',
     prefsBrailleLead: 'A tabela traduz a letra e os textos que o painel Braille mostra, a partir do próximo compasso que ele mostrar. A direção dos intervalos é como a entrada de seis teclas lê os intervalos de um acorde: “Automático” segue a clave (para baixo nas claves de sol e nas de dó até a de contralto; para cima nas outras, como as de fá e de tenor).',
     prefsBrailleOff: 'Estas opções são do painel Braille: mostre o painel para mudá-las.',
-    prefsNoteInputLead: 'O modo de inserção padrão vale para o item “Inserção de notas” (no menu Adicionar > Notas, e o lápis no celular); N sempre começa por nome da nota. “%1” e “%2” valem na hora. As outras configurações desta página ainda não estão disponíveis.',
+    prefsNoteInputLead: 'O modo de inserção padrão vale para o item “Inserção de notas” (no menu Adicionar > Notas, e o lápis no celular); N sempre começa por nome da nota. As outras configurações valem na hora. Escrever notas com um teclado MIDI e o cursor da inserção por duração acima da pauta ainda não estão disponíveis.',
   },
 } as const;
 export type NoteKey = keyof (typeof NOTES)['en'];
@@ -835,14 +835,13 @@ const braillePage: Page = {
 };
 
 /** Preferences > Note input (NoteInputPreferencesPage.qml, item L9r7), its sections in MuseScore's order. The default input
- *  mode (N and the toolbar's pencil start it), "Hear playback when adding, editing, and selecting notes" and (item
- *  L9r8) "Play when setting pitch (input by duration mode only)" work; the
- *  rest is drawn with the desktop's defaults, switched off, until its function is here (the MIDI input, the preview's
- *  other options, the accidentals' side, the cursor above or on the staff, the voices dynamics apply to, the fretboard
- *  diagrams and the colors of notes out of range). */
+ *  mode (N and the toolbar's pencil start it), "Hear playback when adding, editing, and selecting notes", (item L9r8)
+ *  "Play when setting pitch (input by duration mode only)" and (item L9r13) the rest the engine uses (appPrefs.ts)
+ *  work; the MIDI input's (item L5r2) and the input by duration's cursor above the staff (item L9r14) are drawn with
+ *  the desktop's defaults, switched off, until their functions are here. */
 const noteInputPage: Page = {
   build(panel, draft) {
-    lead(panel, n('prefsNoteInputLead', tr('hearPlayback'), tr('playWhenPitch')));
+    lead(panel, n('prefsNoteInputLead'));
     const off = (...controls: HTMLElement[]) => {
       const box = document.createElement('div');
       box.className = 'prefs-disabled';
@@ -861,10 +860,14 @@ const noteInputPage: Page = {
         draft.app.defaultNoteInputMethod,
         (value) => (draft.app.defaultNoteInputMethod = value as AppPrefs['defaultNoteInputMethod']),
       ),
-      off(
-        combo(tr('applyAccidentals'), [{ value: '0', text: tr('toNextNote') }, { value: '1', text: tr('toPreviousNote') }], '0'),
-        combo(tr('durationCursor'), [{ value: '0', text: tr('aboveStaff') }, { value: '1', text: tr('onStaff') }], '0'),
+      combo(
+        tr('applyAccidentals'),
+        [{ value: '0', text: tr('toNextNote') }, { value: '1', text: tr('toPreviousNote') }],
+        draft.app.applyToNextNote ? '0' : '1',
+        (value) => (draft.app.applyToNextNote = value === '0'),
       ),
+      // (item L9r14: the ruler above the staff, NotationRuler, is not here yet; the cursor is always on the staff)
+      off(combo(tr('durationCursor'), [{ value: '0', text: tr('aboveStaff') }, { value: '1', text: tr('onStaff') }], '0')),
     );
 
     // MidiInputSection (item L5r2): the MIDI keyboard's note input is not here yet
@@ -878,41 +881,55 @@ const noteInputPage: Page = {
       ),
     );
 
-    // NotePreviewSection: "Play when setting pitch" works (item L9r8), enabled while "Hear playback" is on, as the
-    // desktop's (enabled: root.playNotesWhenEditing)
+    // NotePreviewSection (items L9r8 and L9r13): the options under "Hear playback" are enabled while it is on, as the
+    // desktop's (enabled: root.playNotesWhenEditing); the MIDI input's wait for it (item L5r2)
     const preview = section(tr('notePreview'));
-    const whenPitch = checkbox(tr('playWhenPitch'), draft.preview, (on) => (draft.preview = on));
+    const duration = numberField(tr('playbackDuration'), draft.app.notePlayDuration, { min: 0, max: 10000, step: 50, unit: tr('ms') }, (value) => {
+      draft.app.notePlayDuration = value;
+    });
+    const underHear = [
+      duration.el,
+      checkbox(tr('playChordEditing'), draft.app.playChordWhenEditing, (on) => (draft.app.playChordWhenEditing = on)),
+      checkbox(tr('playChordSymbols'), draft.app.playChordSymbolWhenEditing, (on) => (draft.app.playChordSymbolWhenEditing = on)),
+      checkbox(tr('playWhenPitch'), draft.preview, (on) => (draft.preview = on)),
+      checkbox(tr('playWithDynamics'), draft.app.playPreviewWithScoreDynamics, (on) => (draft.app.playPreviewWithScoreDynamics = on)),
+    ];
     const hearChanged = (on: boolean) => {
-      whenPitch.querySelector('input')!.disabled = !on;
-      whenPitch.classList.toggle('prefs-disabled', !on);
+      for (const control of underHear) {
+        control.querySelector('input')!.disabled = !on;
+        control.classList.toggle('prefs-disabled', !on);
+      }
     };
     preview.append(
       checkbox(tr('hearPlayback'), draft.hear, (on) => {
         draft.hear = on;
         hearChanged(on);
       }),
-      whenPitch,
-      off(
-        numberField(tr('playbackDuration'), 500, { min: 0, max: 10000, step: 50, unit: tr('ms') }).el,
-        checkbox(tr('playChordEditing'), true),
-        checkbox(tr('playChordSymbols'), true),
-        checkbox(tr('playWithDynamics'), true),
-        checkbox(tr('playMidiInput'), true),
-        checkbox(tr('playMidiVelocity'), true),
-      ),
+      ...underHear,
+      off(checkbox(tr('playMidiInput'), true), checkbox(tr('playMidiVelocity'), true)),
     );
 
+    // VoiceAssignmentSection: what a dynamic or a hairpin added applies to (setInitialTrackAndVoiceAssignment)
     const voices = section(tr('voiceAssignment'));
     const dynamics = document.createElement('p');
     dynamics.className = 'dlg-text';
     dynamics.textContent = tr('dynamicsAffect');
-    voices.append(off(dynamics, radios([{ value: 1, text: tr('allVoices') }, { value: 0, text: tr('onlyVoice') }], 1)));
+    voices.append(
+      dynamics,
+      radios([{ value: 1, text: tr('allVoices') }, { value: 0, text: tr('onlyVoice') }], draft.app.dynamicsApplyToAllVoices ? 1 : 0, (value) => {
+        draft.app.dynamicsApplyToAllVoices = value === 1;
+      }),
+    );
 
+    // FretboardDiagramsSection: checked is !autoUpdateFretboardDiagrams
     const fretboard = section(tr('fretboardDiagrams'));
-    fretboard.append(off(checkbox(tr('neverAutofill'), false)));
+    fretboard.append(checkbox(tr('neverAutofill'), !draft.app.autoUpdateFretboardDiagrams, (on) => (draft.app.autoUpdateFretboardDiagrams = !on)));
 
     const colors = section(tr('noteColors'));
-    colors.append(off(checkbox(tr('colorOutside'), true), checkbox(tr('colorBends'), true)));
+    colors.append(
+      checkbox(tr('colorOutside'), draft.app.colorNotesOutsideRange, (on) => (draft.app.colorNotesOutsideRange = on)),
+      checkbox(tr('colorBends'), draft.app.warnGuitarBends, (on) => (draft.app.warnGuitarBends = on)),
+    );
 
     hearChanged(draft.hear);
     panel.append(input, midi, preview, voices, fretboard, colors);

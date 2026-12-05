@@ -8667,4 +8667,73 @@ test.describe('light version', () => {
     await page.evaluate(() => (window as unknown as { leveCommand(code: string): void }).leveCommand('note-input'));
     await expect(button('note-input-by-note-name')).toHaveAttribute('aria-pressed', 'true');
   });
+
+  // Item L9r13: the rest of Preferences > Note input that the engine uses (leve_note_input_prefs), kept and given to it:
+  // the accidental applied to the previous note entered, the note colors kept (not drawn yet: item L9r15), and the
+  // options under "Hear playback" enabled with it (tools/leve/check-note-input.mjs compares the .mscx with the
+  // prototype's, and check-input-preview.mjs what is heard)
+  test('Preferences > Note input: the accidental to the previous note, the note colors and the preview options', async ({ page }) => {
+    await start(page);
+    await openShort(page, 'tests/fixtures/note-input/base.mscz');
+    const openPrefs = async () => {
+      await page.getByRole('menuitem', { name: 'Editar' }).click();
+      await page.getByRole('menuitem', { name: 'Preferências…' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Preferências' });
+      await dialog.getByRole('tab', { name: 'Inserção de notas' }).click();
+      return dialog;
+    };
+    let dialog = await openPrefs();
+    const apply = dialog.getByRole('combobox', { name: 'Apply accidentals, augmentation dots, and articulations' });
+    const hear = dialog.getByRole('checkbox', { name: /Ouvir reprodução ao adicionar/ });
+    const duration = dialog.getByRole('spinbutton', { name: /Playback duration/ });
+    const chord = dialog.getByRole('checkbox', { name: 'Tocar cifra durante a edição' });
+    const colorOutside = dialog.getByRole('checkbox', { name: 'Colorir notas fora da tessitura' });
+    await expect(apply).toBeEnabled();
+    await expect(apply).toHaveValue('0');
+    await expect(duration).toHaveValue('500');
+    await expect(chord).toBeChecked();
+    await expect(colorOutside).toBeChecked();
+    await expect(dialog.getByRole('radio', { name: 'Todas as vozes no instrumento' })).toBeChecked();
+    await expect(dialog.getByRole('checkbox', { name: /Nunca preencher automaticamente/ })).not.toBeChecked();
+    await expect(dialog.getByRole('checkbox', { name: 'Habilitar entrada MIDI' })).toBeDisabled();
+    await expect(dialog.getByRole('combobox', { name: 'Input by duration mode cursor' })).toBeDisabled();
+    // "Hear playback" off switches the options under it off, as the desktop's
+    await hear.uncheck();
+    await expect(duration).toBeDisabled();
+    await expect(chord).toBeDisabled();
+    await hear.check();
+    await expect(duration).toBeEnabled();
+    await apply.selectOption('1');
+    await duration.fill('800');
+    await duration.blur();
+    await chord.uncheck();
+    await colorOutside.uncheck();
+    await page.screenshot({ path: 'test-results/l9r13-prefs.png' });
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    const kept = JSON.parse((await page.evaluate(() => localStorage.getItem('leve.prefs.app'))) ?? '{}');
+    expect(kept).toMatchObject({ applyToNextNote: false, notePlayDuration: 800, playChordWhenEditing: false, colorNotesOutsideRange: false });
+
+    // The sharp after a note goes to it: C sharp entered
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('n');
+    await page.keyboard.press('5');
+    await page.keyboard.press('c');
+    await page.keyboard.press('NumpadAdd');
+    await page.keyboard.press('d');
+    await page.keyboard.press('Escape');
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([name]) => name.endsWith('.mscx') && !name.includes('/'))![1];
+    await expect.poll(async () => (await mscx()).match(/<Accidental>\s*<subtype>accidentalSharp<\/subtype>/g)?.length ?? 0).toBe(1);
+
+    // Kept after the page is loaded again
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    dialog = await openPrefs();
+    await expect(apply).toHaveValue('1');
+    await expect(duration).toHaveValue('800');
+    await expect(chord).not.toBeChecked();
+    await expect(colorOutside).not.toBeChecked();
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  });
 });

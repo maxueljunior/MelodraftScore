@@ -7,13 +7,25 @@
 // key for it; the spin boxes by typing; <number> 0 Number, 1 Ratio, 2 None; <bracket> 0 Auto, 1 Bracket, 2 None) and
 // OK, at 1600x1000. Item L9r2: `do:<code>` dispatches the action <code> (the app's dispatcher, as its toolbar button
 // does: for the note input methods without a key, whose buttons the toolbar hides), and `numenter` is Enter on the
-// number pad. Expects `npm run dev:wasm` on port 8091.
-//   node tools/leve/run-prototype-keys.mjs <scenarios.json> <base.mscz> <out.mscz>
+// number pad. Item L9r13: `--ini=<section>/<key>=<value>` (as many as wanted) is a line of the app's settings
+// (MuseScore4.ini, which the prototype keeps in the browser) before it starts, as Preferences would have kept it: for
+// example --ini=score/addAccidentalDotsArticulationsToNextNoteEntered=false. Expects `npm run dev:wasm` on port 8091.
+//   node tools/leve/run-prototype-keys.mjs <scenarios.json> <base.mscz> <out.mscz> [--ini=…]
 import { chromium } from '@playwright/test';
 import { copyFileSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 
-const [scenarioFile, base, out] = process.argv.slice(2);
+const [scenarioFile, base, out] = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
+/** The settings' lines by section, as QSettings writes them ("[score]", "key=value") */
+const iniSections = new Map();
+for (const arg of process.argv.slice(2).filter((a) => a.startsWith('--ini='))) {
+  const [path, value] = arg.slice(6).split('=');
+  const slash = path.indexOf('/');
+  const section = path.slice(0, slash);
+  if (!iniSections.has(section)) iniSections.set(section, []);
+  iniSections.get(section).push(`${path.slice(slash + 1).replaceAll('/', '\\')}=${value}`);
+}
+const iniText = [...iniSections].map(([section, lines]) => `[${section}]\n${lines.join('\n')}\n`).join('');
 const steps = JSON.parse(readFileSync(scenarioFile, 'utf8'));
 
 const KEY_NAMES = { ctrl: 'Control', shift: 'Shift', alt: 'Alt', esc: 'Escape', delete: 'Delete', left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', home: 'Home', end: 'End', numenter: 'NumpadEnter', backspace: 'Backspace' };
@@ -31,6 +43,13 @@ await context.addInitScript(() => {
   delete window.showSaveFilePicker;
   window.showSaveFilePicker = undefined;
 });
+// (item L9r13: as tools/engine-probe/keys/canvas-check.mjs gives the app its settings)
+if (iniText) {
+  await context.addInitScript((text) => {
+    const key = 'kept-file:/home/web_user/.config/MuseScore/MuseScore4.ini';
+    if (!localStorage.getItem(key)) localStorage.setItem(key, text);
+  }, iniText);
+}
 const page = await context.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));

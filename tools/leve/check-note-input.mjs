@@ -854,16 +854,23 @@ if (!wanted.length) {
 // Item L9r3: the other actions on notes (notes-more.json on base.mscz, and piano-tools.json on piano-base.mscz, a piano
 // with a dynamic and a hairpin: the staff above and below, the voice assignment and flip horizontally), as notes-tools.json,
 // against the .mscx the prototype saved with the same keys (notes-more.prototype.mscz, piano-tools.prototype.mscz)
-for (const [stepsFile, baseFile, wantTitles] of [
+/** Item L9r13: Preferences > Note input's settings at the desktop's defaults (leve_note_input_prefs: all on) */
+const NOTE_INPUT_FLAGS = 255;
+for (const [stepsFile, baseFile, wantTitles, prefs] of [
   ['notes-more', base, ['Add tie', 'Toggle laissez vibrer', 'Pad note', 'Toggle augmentation dots', 'Increase duration', 'Decrease duration',
     'Extend to next note', 'Mirror notehead', 'Enter full-measure rest', 'Change pitch', 'Transpose diatonically', 'Transpose semitone']],
   ['piano-tools', join(fixtures, 'piano-base.mscz'), ['Move chord/rest to staff', 'Change voice assignment', 'Flip horizontally']],
   // Item L9r4: paste half, double and special, and swap with the clipboard (paste-more.json; all are "Paste")
   ['paste-more', base, ['Paste']],
+  // Item L9r13: Preferences > Note input's "Apply accidentals, augmentation dots, and articulations" "To previous note
+  // entered" (leve_note_input_prefs without the flag 1; the prototype with
+  // --ini=score/addAccidentalDotsArticulationsToNextNoteEntered=false)
+  ['accidentals-previous', base, ['Enter note', 'Toggle accidental', 'Toggle augmentation dots', 'Toggle articulation'], NOTE_INPUT_FLAGS - 1],
 ]) {
   if (wanted.length) break;
   console.log(`the other actions on notes, ${stepsFile}.json (item L9r3)`);
   const steps = JSON.parse(readFileSync(join(fixtures, `${stepsFile}.json`), 'utf8'));
+  call('leve_note_input_prefs', 'number', ['number', 'number'], [prefs ?? NOTE_INPUT_FLAGS, 500]);
   leve.open(baseFile);
   const opened = saved();
   const session = makeSession();
@@ -897,6 +904,7 @@ for (const [stepsFile, baseFile, wantTitles] of [
   if (wantTitles.some((title) => !titles.has(title))) fail(`the undo names: ${JSON.stringify([...titles])}`);
   else console.log(`  the undo names: ${[...titles].join(', ')}`);
   undoRedoReplay(session, baseFile, opened, direct);
+  call('leve_note_input_prefs', 'number', ['number', 'number'], [NOTE_INPUT_FLAGS, 500]);
 }
 // Item L9r5: the tablature (tab-input.json on tab-base.mscz, an electric guitar's tablature) and the percussion
 // (drum-input.json on drum-base.mscz, a drum set), against the .mscx the prototype saved with the same keys. A key is

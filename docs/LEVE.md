@@ -64,7 +64,8 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 *Ordem (revista em 2026-12-04): a entrada de notas inteira (L9r7 a L9r12, L5r2, L9k), a partitura nova e os compassos (L10a, L10b; o desenho de base e as provas estão nas seções L9 e L9a do registro), o celular (L7h, L5u) e o L8, que fecha o lançamento com o usuário.*
 
 *O resto da entrada de notas (o que já foi feito e o detalhe de cada item: registro, L9r a L9r6):*
-- [ ] **L9r13. Preferências da entrada de notas no motor [Opus]**: ligar o que Preferências > Inserção de notas mostra desligado: acidentes e pontos na nota anterior, cursor sobre a pauta, dinâmicas em todas as vozes, cifras de braço automáticas, cores das notas fora da faixa e dobras de guitarra, e o resto da prévia: a duração da nota ouvida, tocar o acorde, as cifras e com as dinâmicas da partitura (`NotationConfiguration`, `EngravingConfiguration`, `PlaybackConfiguration`; o MIDI fica no L5r2).
+- [ ] **L9r14. A régua da entrada por duração [Opus]**: Preferências > Inserção de notas > "Cursor do modo por duração" "Acima da pauta", o padrão (`NotationRuler`: as marcas dos tempos e o ícone `DURATION_CURSOR` acima da pauta; hoje o cursor fica sempre na pauta). Detalhe: registro, L9r13.
+- [ ] **L9r15. As cores de aviso na tela [Opus]**: as notas fora da tessitura e as dobras de guitarra coloridas (`MScore::warnPitchRange`, `warnGuitarBends`, já ligadas pelas Preferências, L9r13): `leve_page_json` desenha a página como impressa (`isPrinting`), sem as cores; desenhar sem isso só os avisos, provado pelos comandos de desenho.
 - [ ] **L9r9. Colar imagem e texto de outro programa [Opus]**: `Score::cmdPaste` com `hasImage` (a imagem solta sobre cada elemento; o `saveAsPng` do motor leve não faz nada) e o texto na edição de texto (`pasteIntoTextEdit`, com o L10c); pelo evento `paste` do navegador (detalhe: registro, L9r4).
 - [ ] **L9r10. O painel Percussão [Opus]**: Visualizar > Percussão (O), os blocos, Personalizar kit, a nota-sombra e o menu dela, Preferências > Percussão (L9r5).
 - [ ] **L9r11. Editar cordas e o toque da tablatura [Opus]**: `edit-strings` e os trastes e cordas no celular.
@@ -81,10 +82,10 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
-- [ ] **L10c. Texto na partitura [Opus]**: o modo de editar texto e Adicionar > Texto (título, texto de pauta e de sistema, dinâmica, ensaio, andamento).
-- [ ] **L10d. Linhas [Opus]**: crescendo, diminuendo, oitavas e linha ancorada em nota.
+- [ ] **L10c. Texto na partitura [Opus]**: o modo de editar texto e Adicionar > Texto (título, texto de pauta e de sistema, dinâmica, ensaio, andamento). Provar também "Dinâmicas afetam" (L9r13) pelo `.mscx`.
+- [ ] **L10d. Linhas [Opus]**: crescendo, diminuendo, oitavas e linha ancorada em nota. Provar também "Dinâmicas afetam" nos crescendos (L9r13).
 - [ ] **L10e. Letras [Opus]**: Adicionar > Letras (Ctrl+L) e Copiar letras.
-- [ ] **L10f. Cifras, baixo cifrado, digitação e diagramas [Opus]**: Adicionar > Texto e Acordes, Converter cifras.
+- [ ] **L10f. Cifras, baixo cifrado, digitação e diagramas [Opus]**: Adicionar > Texto e Acordes, Converter cifras. Provar também "Nunca preencher os diagramas" (L9r13).
 - [ ] **L10g. Paletas [Opus]**: o painel (F9), a Paleta principal, aplicar uma célula; ornamentos, barras, claves.
 - [ ] **L10h. Propriedades [Opus]**: o Inspetor (F8), visibilidade e os diálogos de propriedades.
 - [ ] **L10i. Histórico, Encontrar, navegação e filtro de seleção [Opus]**: os dois painéis, Ctrl+F, selecionar semelhantes, menu de contexto.

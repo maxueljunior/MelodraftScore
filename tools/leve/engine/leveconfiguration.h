@@ -68,12 +68,14 @@ public:
     void setSelectionColor(voice_idx_t, Color) override {}
     muse::async::Channel<voice_idx_t, Color> selectionColorChanged() const override { return m_voiceColorChanged; }
 
-    bool dynamicsApplyToAllVoices() const override { return true; }
-    void setDynamicsApplyToAllVoices(bool) override {}
+    //! Item L9r13: Preferences > Note input's "Dynamics and hairpins affect" and "Never autofill fretboard diagrams"
+    //! (on by default), set by leve_note_input_prefs
+    bool dynamicsApplyToAllVoices() const override { return m_dynamicsApplyToAllVoices; }
+    void setDynamicsApplyToAllVoices(bool v) override { m_dynamicsApplyToAllVoices = v; }
     muse::async::Channel<bool> dynamicsApplyToAllVoicesChanged() const override { return m_boolChanged; }
 
-    bool autoUpdateFretboardDiagrams() const override { return true; }
-    void setAutoUpdateFretboardDiagrams(bool) override {}
+    bool autoUpdateFretboardDiagrams() const override { return m_autoUpdateFretboardDiagrams; }
+    void setAutoUpdateFretboardDiagrams(bool v) override { m_autoUpdateFretboardDiagrams = v; }
     muse::async::Channel<bool> autoUpdateFretboardDiagramsChanged() const override { return m_boolChanged; }
 
     Color formattingColor() const override { return "#C31989"; }
@@ -132,5 +134,24 @@ private:
     DebuggingOptions m_debuggingOptions;
     bool m_multiVoice = false;
     int m_maxScaledImageDim = 4096;
+    bool m_dynamicsApplyToAllVoices = true;
+    bool m_autoUpdateFretboardDiagrams = true;
 };
+
+//! Item L9r13: the settings of Preferences > Note input that NotationConfiguration and PlaybackConfiguration keep, with
+//! the desktop's defaults (notationconfiguration.cpp, playbackconfiguration.cpp). The page sets them
+//! (leve_note_input_prefs) when the engine starts and when OK keeps them.
+struct NoteInputSettings {
+    //! score/addAccidentalDotsArticulationsToNextNoteEntered: "Apply accidentals, augmentation dots, and articulations"
+    //! to the next note entered (true) or to the previous one (false)
+    bool addAccidentalDotsArticulationsToNextNoteEntered = true;
+    //! application/playback/playChordWhenEditing, playHarmonyWhenEditing (PlaybackController::playElements)
+    bool playChordWhenEditing = true;
+    bool playHarmonyWhenEditing = true;
+    //! application/playback/playPreviewNotesWithScoreDynamics (PlaybackModel::setUseScoreDynamicsForOffstreamPlayback)
+    bool playPreviewNotesWithScoreDynamics = true;
+    //! "Playback duration" (NotationConfiguration::notePlayDurationMilliseconds)
+    int notePlayDurationMilliseconds = 500;
+};
+inline NoteInputSettings noteInputSettings;
 }
