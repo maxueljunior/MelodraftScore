@@ -545,6 +545,13 @@ export interface BrailleText {
  *  changed (an edit, an undo), 2 another notation is shown or the score opened again, 3 nothing (the panel opened). */
 export type BrailleChange = 0 | 1 | 2 | 3;
 
+/** Item L9r11: an instrument's strings, as Edit strings shows them (EditStringData): its frets, and its strings from the
+ *  lowest, each [pitch, open (1 or 0), startFret, useFlat (1 or 0)]. */
+export interface StringsData {
+  frets: number;
+  strings: [pitch: number, open: 0 | 1, startFret: number, useFlat: 0 | 1][];
+}
+
 export type EngineRequest =
   /** `log`: the engine's own log goes to the browser's console (the page's address ends in #log). `scoreStyle` and
    *  `partStyle`: Preferences > Score's "Style for full score" and "Style for parts" as the page was loaded with
@@ -721,6 +728,9 @@ export type EngineRequest =
   /** Item L9r10: the Percussion panel's pads for the drumset of the note input's state (leve_action_percussion); null
    *  without one. The first downloads the engine's part "edit". */
   | { id: number; type: 'percussion' }
+  /** Item L9r11: what Edit strings starts from: the strings and frets of the instrument of the string tunings selected
+   *  (leve_action_strings); null without one. */
+  | { id: number; type: 'editStrings' }
   /** Item L9r8: the input's notes heard (leve_play_input_notes) and the metronome's click at a raw tick
    *  (leve_play_metronome), with the audio engine there. */
   | { id: number; type: 'playInputNotes' }
@@ -820,6 +830,8 @@ export type EngineResult = {
     playInput?: boolean;
     /** Item L9r8: the metronome's click at this raw tick ('playMetronome'): the real-time advance by the pedal. */
     metronome?: number;
+    /** Item L9r11: the action changed the score outside the undo stack (Edit strings' OK), which marks it not saved. */
+    outsideStack?: boolean;
   };
   /** Item L9h: null where there is no place for a note (or out of note input). */
   shadowNote: ShadowNote | null;
@@ -829,6 +841,7 @@ export type EngineResult = {
   inputRuler: ShadowNote | null;
   /** Item L9r10: null without a drumset (the panel is disabled). */
   percussion: PercussionPads | null;
+  editStrings: StringsData | null;
   playInputNotes: null;
   playMetronome: null;
   /** Item L9r13: `redraw`, the score is drawn otherwise (a color of the notes changed): the view asks for its pages

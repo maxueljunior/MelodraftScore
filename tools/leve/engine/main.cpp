@@ -4109,7 +4109,8 @@ char* leve_action(const char* code, const char* args, const char* view, const ch
         leve::noteInputSetView({});
     }
     const std::string shown = errorsShown();
-    const bool edited = undoPlace() != before;
+    //! (item L9r11: or it changed the score outside the undo stack)
+    const bool edited = undoPlace() != before || out.outsideStack;
     // Item L9f2: the windows the edit showed with MessageBox::warning ("Cannot create tuplet with ratio 7/6 for duration
     // 1/2": Score::addTuplet), as the ones at opening (leve_open_warnings): [{"title", "text"}], in English
     std::string warnings;
@@ -4135,6 +4136,10 @@ char* leve_action(const char* code, const char* args, const char* view, const ch
     }
     if (out.metronomeTick >= 0) {
         reply += ", \"metronome\": " + std::to_string(out.metronomeTick);
+    }
+    //! Item L9r11: the change is not on the undo stack (the page marks the score not saved itself)
+    if (out.outsideStack) {
+        reply += ", \"outsideStack\": true";
     }
     return copyText(reply + "}");
 }
@@ -4179,7 +4184,7 @@ int leve_action_replay(const char* saved, const char* code, const char* args)
     const bool done = leve::action(score, code, args ? args : "", out);
     leve::noteInputSetView({});
     leve::errorsTake();
-    return done && undoPlace() != before ? 1 : 0;
+    return done && (undoPlace() != before || out.outsideStack) ? 1 : 0;
 }
 
 //! Item L9a: whether each action of `codes` (separated by spaces) is enabled on the notation shown, as the desktop's
@@ -4573,6 +4578,13 @@ char* leve_action_percussion()
     }
     s_statusScope = false;
     return copyText("{\"columns\": " + std::to_string(columns) + ", \"pads\": [" + list + "]}");
+}
+
+//! Item L9r11: what Edit strings (EditStringData) starts from: the strings and frets of the instrument of the string
+//! tunings selected, as leve::editStringsJson gives them ("null" without one). In the part "edit". Freed with leve_free.
+char* leve_action_strings()
+{
+    return copyText(leve::editStringsJson(drawnScore()));
 }
 
 //! A group of system markings of one kind on a staff (item L5l5, layoutpanelutils.h's SystemObjectsGroup).

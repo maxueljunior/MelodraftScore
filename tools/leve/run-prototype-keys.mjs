@@ -10,7 +10,9 @@
 // number pad. Item L9r13: `--ini=<section>/<key>=<value>` (as many as wanted) is a line of the app's settings
 // (MuseScore4.ini, which the prototype keeps in the browser) before it starts, as Preferences would have kept it: for
 // example --ini=score/addAccidentalDotsArticulationsToNextNoteEntered=false. Item L9r9: `image` puts
-// tests/fixtures/note-input/paste-image.png on the system's clipboard, as another program's copy. Expects
+// tests/fixtures/note-input/paste-image.png on the system's clipboard, as another program's copy. Item L9r11:
+// `click:<x>:<y>` and `dblclick:<x>:<y>` the mouse at a place of the 1600x1000 window, `type:<text>` typed, and
+// `shot:<name>` a screenshot next to <out.mscz>. Expects
 // `npm run dev:wasm` on port 8091.
 //   node tools/leve/run-prototype-keys.mjs <scenarios.json> <base.mscz> <out.mscz> [--ini=…]
 import { chromium } from '@playwright/test';
@@ -30,7 +32,7 @@ for (const arg of process.argv.slice(2).filter((a) => a.startsWith('--ini='))) {
 const iniText = [...iniSections].map(([section, lines]) => `[${section}]\n${lines.join('\n')}\n`).join('');
 const steps = JSON.parse(readFileSync(scenarioFile, 'utf8'));
 
-const KEY_NAMES = { ctrl: 'Control', shift: 'Shift', alt: 'Alt', esc: 'Escape', delete: 'Delete', left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', home: 'Home', end: 'End', numenter: 'NumpadEnter', backspace: 'Backspace' };
+const KEY_NAMES = { ctrl: 'Control', shift: 'Shift', alt: 'Alt', esc: 'Escape', delete: 'Delete', left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', home: 'Home', end: 'End', numenter: 'NumpadEnter', backspace: 'Backspace', enter: 'Enter' };
 const toPlaywright = (token) => token.split('+').map((part) => KEY_NAMES[part] ?? part).join('+');
 
 // Real Chrome, as run-web.mjs
@@ -93,6 +95,22 @@ for (const step of steps) {
     } else if (token.startsWith('do:')) {
       await page.evaluate((code) => window.muapi.Module.ccall('dispatchAction', null, ['string'], [code]), token.slice(3));
       await page.waitForTimeout(300);
+    } else if (token.startsWith('click:')) {
+      // Item L9r11: a click at x:y of the 1600x1000 window (what the keys can't do: a string tunings selected by the
+      // mouse, which the desktop's Edit strings needs, NotationSelection::lastElementHit; the dialog's buttons), with
+      // `dblclick:` a double click
+      const [, x, y] = token.split(':');
+      await page.mouse.click(Number(x), Number(y));
+      await page.waitForTimeout(600);
+    } else if (token.startsWith('dblclick:')) {
+      const [, x, y] = token.split(':');
+      await page.mouse.dblclick(Number(x), Number(y));
+      await page.waitForTimeout(600);
+    } else if (token.startsWith('type:')) {
+      await page.keyboard.type(token.slice(5));
+      await page.waitForTimeout(300);
+    } else if (token.startsWith('shot:')) {
+      await page.screenshot({ path: `${out}.${token.slice(5)}.png` });
     } else if (token === 'image') {
       // Item L9r9: an image copied in another program: tests/fixtures/note-input/paste-image.png on the system's clipboard
       await page.evaluate(async (bytes) => {

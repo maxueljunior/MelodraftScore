@@ -961,6 +961,9 @@ const MS_MESSAGES = {
   layoutExpandAll: ['layoutpanel', 'Expand all instruments'],
   layoutCollapseAll: ['layoutpanel', 'Collapse all instruments'],
   menuBack: ['global', 'Back'],
+  // Item L9r11: the Inspector's section of a string tunings (StringTuningsSettingsModel, StringTuningsSettings.qml)
+  frettedInstruments: ['inspector', 'Fretted instruments'],
+  editStrings: ['inspector', 'Edit strings'],
 };
 // The English of i18n.ts, to check the list above against.
 const i18nText = readFileSync('leve/src/i18n.ts', 'utf8');
@@ -1335,8 +1338,64 @@ type InLanguages = { en: string; pt: string; es: string; fr: string; de: string;
 export const TUPLET_DIALOG: Record<'title' | 'type' | 'ratio' | 'format' | 'number' | 'numberRatio' | 'numberNone' | 'bracket' | 'bracketAuto' | 'bracketNone', InLanguages> = ${JSON.stringify(tupletDialog)};
 `;
 
+// Item L9r11: the texts of Edit strings (EditStringData: editstringdata.ui and editstringdata.cpp) and of its note
+// selection (EditPitch: editpitch.ui), in every language, each checked in the file that has it.
+const outStrings = 'leve/src/stringsData.ts';
+const contextTranslations = (name) =>
+  Object.fromEntries(
+    Object.entries(tupletCodes).map(([l, code]) => {
+      const file = readFileSync(join(ms, `share/locale/musescore_${code}.ts`), 'utf8');
+      const found = new Map();
+      for (const context of file.matchAll(/<context>\s*<name>([^<]*)<\/name>([\s\S]*?)<\/context>/g)) {
+        if (context[1] !== name) continue;
+        for (const msg of context[2].matchAll(/<message>([\s\S]*?)<\/message>/g)) {
+          const source = msg[1].match(/<source>([\s\S]*?)<\/source>/);
+          const tr = msg[1].match(/<translation([^>]*?)(?:\/>|>([\s\S]*?)<\/translation>)/);
+          if (source && tr && !/unfinished|obsolete|vanished/.test(tr[1]) && tr[2]?.trim()) found.set(entity(source[1]), entity(tr[2]));
+        }
+      }
+      return [l, found];
+    }),
+  );
+const stringsSources = {
+  EditStringDataBase: readFileSync(join(ms, 'src/notationscene/widgets/editstringdata.ui'), 'utf8'),
+  'notation/editstringdata': readFileSync(join(ms, 'src/notationscene/widgets/editstringdata.cpp'), 'utf8'),
+  EditPitchBase: readFileSync(join(ms, 'src/notationscene/widgets/editpitch.ui'), 'utf8'),
+};
+const stringsTranslations = Object.fromEntries(Object.keys(stringsSources).map((name) => [name, contextTranslations(name)]));
+const stringsText = (context, en) => {
+  const source = stringsSources[context];
+  if (!source.includes(`>${en}<`) && !source.includes(`"${en}"`)) throw new Error(`no "${en}" in the ${context} source`);
+  return { en, ...Object.fromEntries(Object.keys(tupletCodes).map((l) => [l, stringsTranslations[context][l].get(en) ?? en])) };
+};
+const ALWAYS_OPEN_TIP =
+  '<b>Always open</b><br>On tablature staves, fret positions other than ‘0’ cannot be entered on strings marked ‘always open’. Useful for instruments with strings that are not on the fretboard, such as the theorbo.';
+const stringsDialog = {
+  title: stringsText('EditStringDataBase', 'String data'),
+  tuning: stringsText('EditStringDataBase', 'Default strings tuning:'),
+  newString: stringsText('EditStringDataBase', 'New string…'),
+  editString: stringsText('EditStringDataBase', 'Edit string…'),
+  deleteString: stringsText('EditStringDataBase', 'Delete string'),
+  frets: stringsText('EditStringDataBase', 'Number of frets:'),
+  alwaysOpen: stringsText('notation/editstringdata', 'Always open'),
+  pitch: stringsText('notation/editstringdata', 'Pitch'),
+  alwaysOpenTip: stringsText('notation/editstringdata', ALWAYS_OPEN_TIP),
+  noteTitle: stringsText('EditPitchBase', 'Note selection'),
+  selectNote: stringsText('EditPitchBase', 'Select note:'),
+  octaves: [9, 8, 7, 6, 5, 4, 3, 2, 1, 0, -1].map((n) => stringsText('EditPitchBase', `Octave ${n}`)),
+};
+const stringsDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L9r11: the texts of Edit strings (EditStringData, src/notationscene/widgets/editstringdata.ui and .cpp) and of its
+// note selection (EditPitch, editpitch.ui), in every language of the app (MuseScore's own translation; a text it has not
+// translated is in English, as in the app). \`octaves\`: the note selection's rows, "Octave 9" to "Octave -1".
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export const STRINGS_DIALOG: Record<'title' | 'tuning' | 'newString' | 'editString' | 'deleteString' | 'frets' | 'alwaysOpen' | 'pitch' | 'alwaysOpenTip' | 'noteTitle' | 'selectNote', InLanguages> & { octaves: InLanguages[] } = ${JSON.stringify(stringsDialog)};
+`;
+
 const outputs = {
   [outTuplet]: tupletDataText,
+  [outStrings]: stringsDataText,
   [out]: text,
   [outActions]: actionsText,
   [outPrefs]: prefsText,

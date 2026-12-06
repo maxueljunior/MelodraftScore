@@ -66,7 +66,15 @@ struct ActionOut {
     //! Item L9r8: the metronome's click at this raw tick (NotationMidiInput::doRealtimeAdvance: PlaybackController::
     //! playMetronome, with the metronome on for 500 ms by the pedal: enableMetronome), or -1
     int metronomeTick = -1;
+    //! Item L9r11: the action changed the score outside the undo stack (Edit strings' OK: the desktop's ChangeStringData
+    //! with no command open), so the page keeps it to be done again though the undo stack did not move
+    bool outsideStack = false;
 };
+
+//! Item L9r11: what Edit strings starts from (EditStringData's strings and frets): the instrument of the string tunings
+//! selected, as {"frets", "strings": [[pitch, open (1 or 0), startFret, useFlat (1 or 0)], …] from the lowest string},
+//! or "null" without one
+std::string editStringsJson(const mu::engraving::Score* score);
 
 //! Whether `code` is one of the actions here (Undo and Redo too)
 bool actionKnown(const std::string& code);

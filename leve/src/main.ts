@@ -2376,7 +2376,7 @@ function showBraille(): void {
 
 function showMixer(): void {
   const open = panel === 'mixer';
-  panelEmpty.hidden = open || panel === 'layout' || panel === 'braille' || panel === 'percussion';
+  panelEmpty.hidden = open || panel === 'layout' || panel === 'braille' || panel === 'percussion' || (panel === 'properties' && !propsSection.hidden);
   if (mixer) mixer.el.hidden = !open;
   mixer?.show(open && document.visibilityState === 'visible');
   panelMore.setAttribute('aria-disabled', String(!open && panel !== 'layout'));
@@ -2437,10 +2437,60 @@ document.addEventListener('visibilitychange', () => {
   watchAudioIdle();
 });
 
+// Item L9r11: the Properties panel (the desktop's Inspector, item L10h) has so far one section: a string tunings
+// selected shows "Fretted instruments" with "Edit strings" (StringTuningsSettings.qml), which does "edit-strings"
+const propsSection = document.createElement('section');
+propsSection.className = 'props-sec';
+propsSection.hidden = true;
+propsSection.setAttribute('aria-labelledby', 'props-strings-title');
+{
+  const title = document.createElement('h3');
+  title.id = 'props-strings-title';
+  title.dataset.t = 'frettedInstruments';
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.className = 'btn props-wide';
+  edit.id = 'props-edit-strings';
+  edit.dataset.t = 'editStrings';
+  edit.addEventListener('click', () => COMMANDS['edit-strings'].run());
+  propsSection.append(title, edit);
+  translate(propsSection);
+  panelBody.append(propsSection);
+}
+/** What the Properties panel shows for the selection: the string tunings' section when one is selected. */
+let propsAsked = 0;
+async function showProperties(): Promise<void> {
+  const ask = ++propsAsked;
+  let strings = false;
+  if (panel === 'properties' && current && selectionShown && !selectionShown.none) {
+    await currentInEngine();
+    strings = !!(await engine.request('editStrings', {}).catch(() => null));
+  }
+  if (ask !== propsAsked) return;
+  propsSection.hidden = !(panel === 'properties' && strings);
+  panelEmpty.hidden = panel !== 'properties' ? panelEmpty.hidden : strings;
+}
+
+/** Item L9r11: "edit-strings" (NotationActionController::openEditStringsDialog): the dialog on the instrument of the
+ *  string tunings selected, and its OK done as the action, with what it kept. */
+async function openStringsDialog(): Promise<void> {
+  const score = current;
+  if (!score) return;
+  await currentInEngine();
+  const data = await engine.request('editStrings', {}).catch(() => null);
+  if (!data || score !== current) return;
+  const opener = document.activeElement as HTMLElement | null;
+  const { openEditStrings } = await import('./editStrings');
+  await openEditStrings(data, (args) => void noteAction('edit-strings', args));
+  opener?.focus?.();
+}
+
 function showPanel(): void {
   if (panel) app.dataset.panel = panel;
   else delete app.dataset.panel;
   panelEl.hidden = !panel;
+  if (panel !== 'properties') propsSection.hidden = true;
+  else void showProperties();
   showMixer();
   showLayout();
   showBraille();
@@ -2657,6 +2707,8 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   if (panel === 'braille' && selection.changed && !fromBraille) braille?.selectionChanged();
   // Item L9r10: the Percussion panel follows the note input's state (PercussionPanelModel: noteInput's stateChanged)
   if (panel === 'percussion' && selection.changed) void percussion?.refresh();
+  // Item L9r11: the Properties panel shows the section of a string tunings selected
+  if (panel === 'properties' && selection.changed) void showProperties();
   // Item L5j2: the selection said in the status bar, as the desktop's (NotationStatusBarModel's accessibilityInfo); the
   // line keeps what it said before until there is a selection to say
   if (selection.info !== selectionInfo) {
@@ -3416,6 +3468,22 @@ function showNoteBar(): void {
     resetToolbars();
   }
   if (!writing && chordMode) setChordMode(false);
+  // Item L9r11: in note input on a tablature the keys are the frets and the strings (the keyboard's contexts,
+  // shortcutAllowed), with no chord key: the string moved to and a fret add a note to the chord there
+  const onTab = inInput && !!bar?.tab;
+  if (noteKeys.hasAttribute('data-tab') !== onTab) {
+    noteKeys.toggleAttribute('data-tab', onTab);
+    if (onTab && chordMode) setChordMode(false);
+    for (const [button, code] of [
+      [$<HTMLButtonElement>('#key-up'), onTab ? 'string-above' : 'pitch-up'],
+      [$<HTMLButtonElement>('#key-down'), onTab ? 'string-below' : 'pitch-down'],
+    ] as const) {
+      button.dataset.a = code;
+      const { title, shortcut } = action(code);
+      button.setAttribute('aria-label', title);
+      button.title = shortcut ? `${title} (${shortcut})` : title;
+    }
+  }
   for (const key of noteKeys.querySelectorAll<HTMLButtonElement>('button:not(.kundo)')) key.setAttribute('aria-disabled', String(!allowed));
 }
 
@@ -3543,6 +3611,15 @@ function noteAction(code: string, args?: string, pasted?: string): Promise<void>
     if (result.copied !== undefined) void putOnSystemClipboard(result.copied);
     if (score !== current) return;
     if (result.edit) notationEdited(score, result.edit.op, result.edit.shown);
+    // Item L9r11: Edit strings changed the score outside the undo stack: not saved, as the mixer's changes mark it (the
+    // desktop leaves its "not saved" as it was, decision 2 of L9r11)
+    if (result.outsideStack) {
+      score.changedOutsideStack = true;
+      if (!score.needSave) {
+        score.needSave = true;
+        renderTabs();
+      }
+    }
     // Item L9h: a duration chosen and a note added by its name hide the shadow note until the mouse moves again
     // (NotationNoteInput::padNote and addNote: hideShadowNote)
     if (SHADOW_HIDERS.test(code)) hideShadow();
@@ -3838,6 +3915,8 @@ const COMMANDS: Record<string, Command> = {
   // no menu and without a key: by its code), on the score's page as Paste (isNotationPage); Edit > Swap with clipboard
   // (Ctrl+Shift+X), on with a selection (hasSelection)
   ...Object.fromEntries(['notation-paste-half', 'notation-paste-double', 'notation-paste-special'].map((code) => [code, noteCommand(code)])),
+  // Item L9r11: Edit strings, from the Properties panel's string tunings
+  'edit-strings': { ...needsScore, run: () => void openStringsDialog() },
   'notation-swap': { ...noteCommand('notation-swap'), enabled: () => needsScore.enabled() && !!selectionShown && !selectionShown.none },
   // Item L9r5: the tablature's keys (0 to 9 and A to K the frets, Up and Down the strings, Shift and a digit its
   // durations, ";" its rest), in note input on a tablature; the frets, the strings and the durations on while the input's

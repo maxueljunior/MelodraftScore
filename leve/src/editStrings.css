@@ -1,0 +1,127 @@
+/* Edit strings and its note selection (editStrings.ts, item L9r11), downloaded with them. The tokens are style.css's. */
+#strings-dlg {
+  width: min(440px, calc(100vw - 32px));
+}
+#pitch-dlg {
+  width: min(720px, calc(100vw - 32px));
+}
+.str-label {
+  margin: 0 0 8px;
+  font-weight: 700;
+}
+/* The strings, from the highest: "Always open" and the pitch; the row selected in the app's cobalt */
+.str-table {
+  width: 100%;
+  border: 1px solid var(--ink);
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.str-table th {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--ink);
+  background: var(--paper);
+  font-size: 12px;
+  font-weight: 800;
+  text-align: left;
+}
+.str-table th.str-open,
+.str-table td.str-open {
+  width: 8.5em;
+  text-align: center;
+}
+.str-table td {
+  padding: 0;
+  border-top: 1px solid var(--rule);
+}
+.str-table input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  vertical-align: middle;
+  accent-color: var(--jacket);
+}
+.str-table td.str-open {
+  height: var(--hit);
+}
+.str-name {
+  width: 100%;
+  min-height: var(--hit);
+  padding: 0 10px;
+  justify-content: flex-start;
+  font-weight: 650;
+}
+.str-table tr[aria-selected='true'] td {
+  background: var(--jacket);
+  color: var(--on-jacket);
+}
+.str-table tr[aria-selected='true'] .str-name {
+  color: var(--on-jacket);
+}
+.str-table tr[aria-selected='true'] input {
+  accent-color: var(--sticker);
+}
+.str-hint {
+  max-width: 60ch;
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+.str-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.str-frets {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+.str-frets label {
+  font-weight: 700;
+}
+/* The note selection: an octave a row, a note a column; on a narrow screen it scrolls sideways */
+.pitch-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--ink);
+}
+.pitch-grid {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.pitch-grid th {
+  padding: 4px 6px;
+  background: var(--paper);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.pitch-grid tbody th {
+  position: sticky;
+  left: 0;
+  text-align: left;
+  border-right: 1px solid var(--ink);
+}
+.pitch-grid td {
+  padding: 0;
+  border: 1px solid var(--rule);
+}
+.pitch-cell {
+  min-width: 44px;
+  min-height: var(--hit);
+  padding: 0 4px;
+  font-size: 12px;
+}
+#pitch-dlg .pitch-cell[aria-selected='true'],
+#pitch-dlg .pitch-cell[aria-selected='true']:hover {
+  background: var(--jacket);
+  color: var(--on-jacket);
+}
+@media (pointer: coarse) {
+  .str-name,
+  .str-table td.str-open,
+  .pitch-cell {
+    min-height: 44px;
+  }
+}

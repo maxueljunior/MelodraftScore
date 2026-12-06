@@ -46,12 +46,14 @@
 #include "engraving/dom/staff.h"
 #include "engraving/dom/stafftype.h"
 #include "engraving/dom/stringdata.h"
+#include "engraving/dom/stringtunings.h"
 #include "engraving/dom/spanner.h"
 #include "engraving/dom/system.h"
 #include "engraving/dom/tie.h"
 #include "engraving/dom/timesig.h"
 #include "engraving/dom/tuplet.h"
 #include "engraving/dom/utils.h"
+#include "engraving/editing/editpart.h"
 #include "engraving/editing/transpose.h"
 #include "engraving/editing/undo.h"
 #include "engraving/infrastructure/imimedata.h"
@@ -313,6 +315,75 @@ bool tabPadOf(const std::string& code, Pad& pad)
         return false;
     }
     return padOf(code.substr(0, code.size() - suffix.size()), pad);
+}
+
+//! Item L9r11: registerAction("edit-strings", &Controller::openEditStringsDialog), which opens EditStringData
+//! (musescore://notation/editstrings) and which the Inspector's "Edit strings" of a string tunings dispatches
+//! (StringTuningsSettingsModel::editStrings). The page shows the dialog (leve::editStringsJson gives what it starts from)
+//! and does the action with what its OK keeps (args: "frets;pitch,open,startFret,useFlat;…", from the lowest string)
+const char EDIT_STRINGS[] = "edit-strings";
+
+//! EditStringData::initStringsData: the instrument of the first string tunings among the selected elements (its part's
+//! at its tick, muse::findLessOrEqual), or null
+Instrument* editStringsInstrument(const Score* score)
+{
+    const StringTunings* stringTunings = nullptr;
+    for (const EngravingItem* element : score->selection().elements()) {
+        if (element && element->isStringTunings()) {
+            stringTunings = toStringTunings(element);
+            break;
+        }
+    }
+    if (!stringTunings || !stringTunings->staff()) {
+        return nullptr;
+    }
+    const InstrumentList& list = stringTunings->staff()->part()->instruments();
+    auto it = list.upper_bound(stringTunings->tick().ticks());
+    if (it == list.begin()) {
+        return nullptr;
+    }
+    return (--it)->second;
+}
+
+//! Item L9r11: EditStringData::accept with what the dialog kept: StringData(frets, strings), and lastHit->score()->
+//! undo(new ChangeStringData(m_instrument, newStringData)), with no command open: the undo stack does it at once and
+//! keeps nothing (UndoStack::pushAndPerform), so Undo does not take it back and nothing is laid out. False for args
+//! that are not the dialog's.
+bool editStrings(Score* score, const std::string& args, leve::ActionOut& out)
+{
+    Instrument* instrument = editStringsInstrument(score);
+    if (!instrument) {
+        return false;
+    }
+    std::istringstream in(args);
+    std::string field;
+    if (!std::getline(in, field, ';')) {
+        return false;
+    }
+    char* end = nullptr;
+    const long frets = std::strtol(field.c_str(), &end, 10);
+    //! (the spin box's range: QSpinBox's minimum 0 and maximum 99)
+    if (end == field.c_str() || *end || frets < 0 || frets > 99) {
+        return false;
+    }
+    std::vector<instrString> strings;
+    while (std::getline(in, field, ';')) {
+        int pitch = 0;
+        int open = 0;
+        int startFret = 0;
+        int useFlat = 0;
+        char rest = 0;
+        if (std::sscanf(field.c_str(), "%d,%d,%d,%d%c", &pitch, &open, &startFret, &useFlat, &rest) != 4 || pitch < 0 || pitch > 127) {
+            return false;
+        }
+        instrString string(pitch, open != 0, startFret);
+        string.useFlat = useFlat != 0;
+        strings.push_back(string);
+    }
+    StringData newStringData(static_cast<int>(frets), strings);
+    score->undo(new ChangeStringData(instrument, newStringData));
+    out.outsideStack = true;
+    return true;
 }
 
 //! What NotationInteraction::select compares to notify selectionChanged: the elements, the state and the range
@@ -2218,6 +2289,21 @@ static bool tablatureAction(const std::string& code)
     return fretOf(code) >= 0 || code == STRING_ABOVE || code == STRING_BELOW || tabPadOf(code, pad);
 }
 
+std::string leve::editStringsJson(const Score* score)
+{
+    const Instrument* instrument = score ? editStringsInstrument(score) : nullptr;
+    if (!instrument) {
+        return "null";
+    }
+    const StringData* data = instrument->stringData();
+    std::string strings;
+    for (const instrString& string : data->stringList()) {
+        strings += std::string(strings.empty() ? "" : ", ") + "[" + std::to_string(string.pitch) + ", " + (string.open ? "1" : "0") + ", "
+                   + std::to_string(string.startFret) + ", " + (string.useFlat ? "1" : "0") + "]";
+    }
+    return "{\"frets\": " + std::to_string(data->frets()) + ", \"strings\": [" + strings + "]}";
+}
+
 bool leve::actionKnown(const std::string& code)
 {
     Pad pad;
@@ -2226,7 +2312,8 @@ bool leve::actionKnown(const std::string& code)
            || sidewaysOf(code) || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type) || pitchOf(code) >= 0
            || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == COPY || code == CUT || code == PASTE
            || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET
-           || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code) || l9r4Action(code) || l9r5Action(code);
+           || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code) || l9r4Action(code) || l9r5Action(code)
+           || code == EDIT_STRINGS;
 }
 
 bool leve::actionMayEdit(const std::string& code)
@@ -2236,7 +2323,7 @@ bool leve::actionMayEdit(const std::string& code)
     return code == DELETE_SELECTION || sidewaysOf(code) || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type)
            || pitchOf(code) >= 0 || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == CUT
            || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET || l9rAction(code)
-           || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code) || l9r5Action(code);
+           || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code) || l9r5Action(code) || code == EDIT_STRINGS;
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -2280,6 +2367,11 @@ bool leve::actionEnabled(Score* score, const std::string& code)
     if (code == REALTIME_ADVANCE) {
         //! Item L9r2: isNoteInputMode
         return noteInputMode(score);
+    }
+    if (code == EDIT_STRINGS) {
+        //! Item L9r11: the desktop's action is on with a score open (CTX_NOTATION_OPENED) and its dialog changes the
+        //! instrument of a string tunings selected (EditStringData::initStringsData): the page's dialog asks for one
+        return editStringsInstrument(score) != nullptr;
     }
     //! note-input and the methods (startNoteInputAllowed; item L9r2: toggle-insert-mode, isNotEditingElement), cancel, the pads, the accidentals, the rest, the
     //! voices, the tie, the slur, the duration doubled and halved and the paste (isNotationPage) and the arrows
@@ -2343,6 +2435,9 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     } else if (code == NOTE_ACTION) {
         //! Item L9r5: the percussion's keys
         done = handleDrumNoteAction(score, args, out);
+    } else if (code == EDIT_STRINGS) {
+        //! Item L9r11: Edit strings' OK
+        done = editStrings(score, args, out);
     } else if (code == NOTE_INPUT) {
         toggleNoteInput(score, out);
     } else if (methodOf(code, method)) {

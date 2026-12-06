@@ -7425,6 +7425,109 @@ test.describe('light version', () => {
     await expect(page.locator('.perc-pad[data-pitch]')).toHaveCount(0);
   });
 
+  // Item L9r11: a string tunings selected, the Properties panel shows "Fretted instruments" with Edit strings, whose
+  // dialog lists the instrument's strings from the highest; New string… asks for a pitch (the note selection, from
+  // middle C), Cancel changes nothing, and OK keeps the strings and frets changed, outside the undo stack (the score
+  // not saved, Undo still off). On a phone, in note input on a tablature the touch keys are the frets and the strings
+  // (that the .mscx is the prototype's, and the args, the undo and the replay, tools/leve/check-edit-strings.mjs checks)
+  test('Edit strings from the Properties panel, and the frets and strings on the touch keys', async ({ page, browser }) => {
+    await start(page);
+    const idle = () => page.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
+    await openShort(page, 'tests/fixtures/note-input/strings-base.mscz');
+    await page.locator('#rail [data-panel="properties"]').click();
+    const section = page.locator('.props-sec');
+    await expect(section).toBeHidden();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('Control+ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
+    await idle();
+    for (let k = 0; k < 6 && !(await section.isVisible()); k += 1) {
+      await page.keyboard.press('Alt+ArrowRight');
+      await idle();
+    }
+    await expect(section.locator('h3')).toHaveText('Instrumentos de cordas trastejadas');
+    const edit = page.locator('#props-edit-strings');
+    await expect(edit).toHaveText('Editar cordas');
+    await edit.click();
+    const dialog = page.locator('#strings-dlg');
+    await expect(dialog.locator('h2')).toHaveText('Dados da corda');
+    const rows = dialog.locator('tbody tr');
+    await expect(rows).toHaveCount(6);
+    await expect(rows.first().locator('.str-name')).toHaveText('E4');
+    await expect(rows.last().locator('.str-name')).toHaveText('E2');
+    await expect(rows.first()).toHaveAttribute('aria-selected', 'true');
+    await expect(dialog.locator('#strings-dlg-frets')).toHaveValue('24');
+    // New string…: the note selection from middle C; Down an octave lower, Enter chooses; the string goes below the
+    // one selected
+    await dialog.getByRole('button', { name: 'Nova corda...' }).click();
+    const pitches = page.locator('#pitch-dlg');
+    await expect(pitches.locator('h2')).toHaveText('Seleção de nota');
+    await expect(pitches.locator('.pitch-cell[aria-selected="true"]')).toHaveText('C4');
+    await page.keyboard.press('ArrowDown');
+    await expect(pitches.locator('.pitch-cell[aria-selected="true"]')).toHaveText('C3');
+    await page.keyboard.press('Enter');
+    await expect(pitches).toHaveCount(0);
+    await expect(rows).toHaveCount(7);
+    await expect(rows.nth(1).locator('.str-name')).toHaveText('C3');
+    // Cancel: nothing changed
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page).not.toHaveTitle(/^\*/);
+    // OK: the high E always open, the low E deleted, 20 frets
+    await edit.click();
+    await rows.first().locator('input').check();
+    await rows.last().locator('.str-name').click();
+    await dialog.getByRole('button', { name: 'Excluir corda' }).click();
+    await expect(rows).toHaveCount(5);
+    await dialog.locator('#strings-dlg-frets').fill('20');
+    await dialog.locator('#strings-ok').click();
+    await expect(dialog).toHaveCount(0);
+    await idle();
+    await expect(page).toHaveTitle(/^\*/);
+    await expect(page.locator('.undo [data-a="action://notation/undo"]')).toHaveAttribute('aria-disabled', 'true');
+    await edit.click();
+    await expect(rows).toHaveCount(5);
+    await expect(rows.first().locator('input')).toBeChecked();
+    await expect(rows.last().locator('.str-name')).toHaveText('A2');
+    await expect(dialog.locator('#strings-dlg-frets')).toHaveValue('20');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+
+    // A phone: in note input on a tablature the frets and the strings take the letters' place
+    const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const phone = await context.newPage();
+    await start(phone);
+    await openShort(phone, 'tests/fixtures/note-input/tab-base.mscz');
+    const phoneIdle = () => phone.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
+    const keys = phone.locator('#note-keys');
+    const undo = keys.locator('[data-a="action://notation/undo"]');
+    await phone.locator('#score').focus();
+    await phone.keyboard.press('Control+Home');
+    await phone.keyboard.press('ArrowRight');
+    await phoneIdle();
+    await expect(keys.locator('[data-key="c"]')).toBeVisible();
+    await phone.locator('.tp [data-a="note-input"]').tap();
+    await phoneIdle();
+    await expect(keys).toHaveAttribute('data-tab', '');
+    await expect(keys.locator('[data-key="c"]')).toBeHidden();
+    await expect(phone.locator('#chord-mode')).toBeHidden();
+    await keys.locator('[data-a="fret-3"]').tap();
+    await phoneIdle();
+    await expect(undo).toHaveAttribute('aria-label', /3/);
+    await expect(phone.locator('#key-down')).toHaveAttribute('data-a', 'string-below');
+    await phone.locator('#key-down').tap();
+    await keys.locator('[data-a="fret-2"]').tap();
+    await phoneIdle();
+    await expect(undo).toHaveAttribute('aria-label', /2/);
+    // Out of note input the letters and the pitch arrows again
+    await phone.locator('.tp [data-a="note-input"]').tap();
+    await phoneIdle();
+    await expect(keys).not.toHaveAttribute('data-tab', '');
+    await expect(phone.locator('#key-down')).toHaveAttribute('data-a', 'pitch-down');
+    await context.close();
+  });
+
   // Item L9r6: with a lyric selected Up and Down move it to the verse above or below; with a text or an articulation the
   // arrows nudge it (Left and Right too on a text, which then stays selected), and on an articulation Right moves the
   // selection (that the .mscx of 6 scenarios is the prototype's, check-note-input*.mjs check)

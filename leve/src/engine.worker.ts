@@ -2434,6 +2434,7 @@ async function handle(data: EngineRequest): Promise<void> {
           clipboard?: string;
           playInput?: boolean;
           metronome?: number;
+          outsideStack?: boolean;
         };
         if (parsed.clipboard !== undefined) clipboard = parsed.clipboard;
         // Item L9a: an action that changed the score is kept to be done again (Undo and Redo as the parts' are), and
@@ -2464,6 +2465,7 @@ async function handle(data: EngineRequest): Promise<void> {
             copied: parsed.clipboard,
             playInput: parsed.playInput,
             metronome: parsed.metronome,
+            outsideStack: parsed.outsideStack,
           },
         });
         break;
@@ -2515,6 +2517,14 @@ async function handle(data: EngineRequest): Promise<void> {
         if (!engine || !opened) throw new Error('no score is open');
         await loadPart('edit');
         const json = text(engine.ccall('leve_action_percussion', 'number', []));
+        reply({ id: data.id, ok: true, result: json === null ? null : JSON.parse(json) });
+        break;
+      }
+      case 'editStrings': {
+        // Item L9r11: what Edit strings starts from (leve_action_strings, in the part "edit")
+        if (!engine || !opened) throw new Error('no score is open');
+        await loadPart('edit');
+        const json = text(engine.ccall('leve_action_strings', 'number', []));
         reply({ id: data.id, ok: true, result: json === null ? null : JSON.parse(json) });
         break;
       }

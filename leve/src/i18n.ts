@@ -488,6 +488,9 @@ const en = {
   instReplaceHelp: 'Choose the instrument that takes the place of %1, then OK (or a double click).',
   instNone: 'No instrument is called “%1”.',
   menuBack: 'Back',
+  // Item L9r11: the Inspector's section of a string tunings (StringTuningsSettings.qml): MuseScore's texts (inspector)
+  frettedInstruments: 'Fretted instruments',
+  editStrings: 'Edit strings',
   browserKey: 'In a browser tab the browser keeps %1 for itself. It works here in full screen (%2, F11) or with Notavia installed as an app (the browser’s Install button, in the address bar).',
   // The Percussion panel (percussion.ts, item L9r10): MuseScore's texts (appshell and notation/percussion)
   percussion: 'Percussion',
@@ -928,6 +931,8 @@ const pt: Record<Key, string> = {
   instReplaceHelp: 'Escolha o instrumento que fica no lugar de %1 e depois OK (ou um clique duplo).',
   instNone: 'Nenhum instrumento se chama “%1”.',
   menuBack: 'Voltar',
+  frettedInstruments: 'Instrumentos de cordas trastejadas',
+  editStrings: 'Editar cordas',
   browserKey: 'Numa aba, o navegador fica com %1 para ele. Aqui o atalho funciona em tela cheia (%2, F11) ou com o Notavia instalado como app (o botão Instalar do navegador, na barra de endereço).',
   // The Percussion panel (percussion.ts, item L9r10): MuseScore's texts (appshell and notation/percussion)
   percussion: 'Percussão',

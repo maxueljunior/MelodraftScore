@@ -161,7 +161,22 @@
         <!-- Item L9i: on a touch screen, the keys a keyboard would press: the notes C to B, the rest (0), the chord (Shift),
              the arrows, the octave, Delete, and on a phone (where the toolbar is at the bottom) Undo and Redo -->
         <div class="keys" role="toolbar" data-t-label="noteKeys" id="note-keys">
-          <div class="kgroup">
+          <!-- Item L9r11: in note input on a tablature, the frets 0 to 9 (two digits make 10 to 13) and its rest (";")
+               take the letters' place, and the arrows up and down are the strings' (string-above and -below) -->
+          <div class="kgroup kfrets">
+            <button class="b key" type="button" data-a="fret-0">0</button>
+            <button class="b key" type="button" data-a="fret-1">1</button>
+            <button class="b key" type="button" data-a="fret-2">2</button>
+            <button class="b key" type="button" data-a="fret-3">3</button>
+            <button class="b key" type="button" data-a="fret-4">4</button>
+            <button class="b key" type="button" data-a="fret-5">5</button>
+            <button class="b key" type="button" data-a="fret-6">6</button>
+            <button class="b key" type="button" data-a="fret-7">7</button>
+            <button class="b key" type="button" data-a="fret-8">8</button>
+            <button class="b key" type="button" data-a="fret-9">9</button>
+            <button class="b ic" type="button" data-a="rest-TAB"><svg class="i" aria-hidden="true"><use href="#i-rest" /></svg></button>
+          </div>
+          <div class="kgroup knotes">
             <button class="b key" type="button" data-key="c" data-a="note-c">C</button>
             <button class="b key" type="button" data-key="d" data-a="note-d">D</button>
             <button class="b key" type="button" data-key="e" data-a="note-e">E</button>
@@ -174,8 +189,8 @@
           </div>
           <div class="kgroup">
             <button class="b ic" type="button" data-a="notation-move-left"><svg class="i" aria-hidden="true"><use href="#i-left" /></svg></button>
-            <button class="b ic" type="button" data-a="pitch-up"><svg class="i" aria-hidden="true"><use href="#i-up" /></svg></button>
-            <button class="b ic" type="button" data-a="pitch-down"><svg class="i" aria-hidden="true"><use href="#i-down" /></svg></button>
+            <button class="b ic" type="button" id="key-up" data-a="pitch-up"><svg class="i" aria-hidden="true"><use href="#i-up" /></svg></button>
+            <button class="b ic" type="button" id="key-down" data-a="pitch-down"><svg class="i" aria-hidden="true"><use href="#i-down" /></svg></button>
             <button class="b ic" type="button" data-a="notation-move-right"><svg class="i" aria-hidden="true"><use href="#i-right" /></svg></button>
             <button class="b ic" type="button" data-a="pitch-up-octave"><svg class="i" aria-hidden="true"><use href="#i-octup" /></svg></button>
             <button class="b ic" type="button" data-a="pitch-down-octave"><svg class="i" aria-hidden="true"><use href="#i-octdown" /></svg></button>

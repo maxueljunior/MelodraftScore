@@ -646,6 +646,12 @@ input {
   font-size: 17px;
   font-variation-settings: 'wdth' 90;
 }
+/* Item L9r11: on a tablature the frets take the letters' place */
+.keys:not([data-tab]) .kfrets,
+.keys[data-tab] .knotes,
+.keys[data-tab] #chord-mode {
+  display: none;
+}
 .keys[data-chord] .key::before {
   content: '+';
   font-weight: 600;
@@ -2403,4 +2409,21 @@ body.mnemonics .menubar u {
   .cust-list li {
     transition: background-color 0.15s;
   }
+}
+/* Item L9r11: the Properties panel's section of a string tunings (the desktop's Inspector: "Fretted instruments") */
+.props-sec[hidden] {
+  display: none;
+}
+.props-sec h3 {
+  margin: 0 0 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.props-wide {
+  width: 100%;
+  justify-content: center;
 }
