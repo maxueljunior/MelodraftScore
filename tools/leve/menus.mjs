@@ -1524,8 +1524,26 @@ export const KIT_DIALOG: Record<${Object.keys(kitDialog).map((k) => `'${k}'`).jo
 export const KIT_HEADS: (InLanguages & { xml: string })[] = ${JSON.stringify(kitHeads)};
 `;
 
+// Item L9r19: the texts of the "Edit grid" dialog (EditGridSizeDialog.qml: qsTrc("notation", ...) and the unit, qsTrc("global",
+// "sp")), in every language, by their place in the dialog.
+const outGrid = 'leve/src/gridData.ts';
+const gridDialog = {
+  title: inLanguages('notation', 'Edit grid'),
+  horizontal: inLanguages('notation', 'Horizontal grid:'),
+  vertical: inLanguages('notation', 'Vertical grid:'),
+  sp: inLanguages('global', 'sp'),
+};
+const gridDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L9r19: the texts of the "Edit grid" dialog (EditGridSizeDialog.qml), in every language of the app (MuseScore's own
+// translation; a text it has not translated is in English, as in the app).
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export const GRID_DIALOG: Record<'title' | 'horizontal' | 'vertical' | 'sp', InLanguages> = ${JSON.stringify(gridDialog)};
+`;
+
 const outputs = {
   [outTuplet]: tupletDataText,
+  [outGrid]: gridDataText,
   [outStrings]: stringsDataText,
   [outKit]: kitDataText,
   [out]: text,

@@ -6898,6 +6898,14 @@ int leve_note_input_prefs(int flags, int playDurationMs)
     return redraw ? 1 : 0;
 }
 
+//! Item L9r19: the Inspector's "Configure grid" > Edit grid (NotationConfiguration::setGridSize): the grid of the
+//! elements and grips is 1 / `horizontal` and 1 / `vertical` of a space (1 to 20; 2 at first, NotationConfiguration::init)
+void leve_set_grid(int horizontal, int vertical)
+{
+    MScore::setHRaster(std::clamp(horizontal, 1, 20));
+    MScore::setVRaster(std::clamp(vertical, 1, 20));
+}
+
 //! Test only (tools/leve/check-imports.mjs --test-options): the MIDI import operations MuseScore's tests set for a
 //! file, for the MIDI files opened after it (LeveMidiReader::applyTestOperations); empty for none, as in the app.
 void leve_set_midi_test_operations(const char* operations)

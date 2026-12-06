@@ -81,6 +81,11 @@ export interface AppPrefs {
   percussionPanelAutoShowMode: PercussionAutoShowMode;
   autoClosePercussionPanel: boolean;
   useNewPercussionPanel: boolean;
+  /** Item L9r19: the grid of the Inspector's "Configure grid" > Edit grid (ui/application/raster/horizontal and
+   *  vertical, 1 to 20, 2 by default): the elements and grips move by at least 1 / N of a space (MScore::hRaster and
+   *  vRaster, leve_set_grid). */
+  gridHorizontal: number;
+  gridVertical: number;
 }
 
 /** PercussionPanelAutoShowMode (notationscenetypes.h): UNPITCHED_STAFF, UNPITCHED_STAFF_NOTE_INPUT, NEVER. */
@@ -132,6 +137,8 @@ export const APP_DEFAULTS: Readonly<AppPrefs> = {
   percussionPanelAutoShowMode: 0,
   autoClosePercussionPanel: true,
   useNewPercussionPanel: true,
+  gridHorizontal: 2,
+  gridVertical: 2,
 };
 
 /** The settings of items L9r13 and L9r14 that are on or off. */
@@ -197,6 +204,10 @@ export function loadAppPrefs(): AppPrefs {
     if ([0, 1, 2].includes(kept.brailleIntervalDirection as number)) prefs.brailleIntervalDirection = kept.brailleIntervalDirection!;
     if (kept.defaultNoteInputMethod === 'by-note-name' || kept.defaultNoteInputMethod === 'by-duration') prefs.defaultNoteInputMethod = kept.defaultNoteInputMethod;
     if ([0, 1, 2].includes(kept.percussionPanelAutoShowMode as number)) prefs.percussionPanelAutoShowMode = kept.percussionPanelAutoShowMode!;
+    // (EditGridSizeDialog.qml: 1 to 20 in whole numbers)
+    for (const key of ['gridHorizontal', 'gridVertical'] as const) {
+      if (Number.isInteger(kept[key]) && kept[key]! >= 1 && kept[key]! <= 20) prefs[key] = kept[key]!;
+    }
     for (const key of NOTE_INPUT_SWITCHES) if (typeof kept[key] === 'boolean') prefs[key] = kept[key];
     // (IncrementalPropertyControl: 0 to 10000 ms, NotePreviewSection)
     if (typeof kept.notePlayDuration === 'number' && kept.notePlayDuration >= 0 && kept.notePlayDuration <= 10000) {

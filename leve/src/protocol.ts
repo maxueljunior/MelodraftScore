@@ -859,6 +859,9 @@ export type EngineRequest =
   /** Item L9r13: Preferences > Note input's settings the engine uses (leve_note_input_prefs: appPrefs.ts's
    *  noteInputFlags, and the playback duration in ms), kept by the worker for an engine that starts again. */
   | { id: number; type: 'noteInputPrefs'; flags: number; duration: number }
+  /** Item L9r19: the grid of the Edit grid dialog (leve_set_grid: 1 / N of a space, horizontal and vertical), kept by the
+   *  worker for an engine that starts again. */
+  | { id: number; type: 'grid'; horizontal: number; vertical: number }
   /** The mixer panel's channels (leve_mixer). Needs no audio. */
   | { id: number; type: 'mixer' }
   /** A change made in the mixer panel (leve_mixer_set): the channel's id, the field and its value. */
@@ -976,6 +979,7 @@ export type EngineResult = {
   /** Item L9r13: `redraw`, the score is drawn otherwise (a color of the notes changed): the view asks for its pages
    *  again. */
   noteInputPrefs: { redraw: boolean };
+  grid: null;
   /** `selection`: when the cursor was on an element, which is selected, as 'select' answers; else null. */
   brailleCursor: { braille: BrailleText; selection: { selection: SelectionState; play: PlayState | null } | null };
   /** null for keys that do nothing (in navigation mode, only the moves do something). */

@@ -7688,6 +7688,83 @@ test.describe('light version', () => {
     await expect(grips).toHaveCount(0);
   });
 
+  // Item L9r19: Edit grid (the page command "edit-grid-size", which the Inspector's "Configure grid" will call): the two
+  // spin boxes at 1 / 2 sp, kept to 1 to 20, Cancel and Esc keeping the grid, OK keeping it (also after the page loads
+  // again) and changing the least a grip moves by with the arrow keys (the .mscx of the same keys: the prototype's
+  // default, tools/leve/check-note-input*.mjs)
+  test('Edit grid: the dialog, its range, Cancel, OK, and the arrows moving a grip by the grid', async ({ page }) => {
+    await start(page);
+    const dialog = page.locator('#grid-dlg');
+    const horizontal = page.locator('#grid-horizontal');
+    const vertical = page.locator('#grid-vertical');
+    const grips = page.locator('.edit-grips .grip');
+    const idle = () => page.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
+    const press = async (key: string, times = 1) => {
+      for (let k = 0; k < times; k += 1) {
+        await page.keyboard.press(key);
+        await idle();
+      }
+    };
+    const open = async () => {
+      await page.evaluate(() => (window as unknown as { leveCommand: (code: string) => boolean }).leveCommand('edit-grid-size'));
+      await expect(dialog).toBeVisible();
+    };
+    await openShort(page, 'tests/fixtures/note-input/base.mscz');
+    await page.locator('#score').focus();
+    await press('Control+Home');
+    for (const key of ['n', '5', 'c', 'd', 'e', 'Escape', 'ArrowLeft', 'ArrowLeft', 's']) await press(key);
+    await expect(grips).toHaveCount(6);
+    // the end grip, one arrow to the right: half a space at first (the grid at 1 / 2)
+    const gripX = async () => (await grips.nth(1).boundingBox())!.x;
+    const x0 = await gripX();
+    await press('ArrowRight');
+    const half = (await gripX()) - x0;
+    expect(half).toBeGreaterThan(1);
+
+    await open();
+    await expect(horizontal).toHaveValue('2');
+    await expect(vertical).toHaveValue('2');
+    await expect(dialog.locator('h2')).toHaveText('Editar grade');
+    // Cancel keeps it; so does Esc
+    await horizontal.fill('20');
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(dialog).toHaveCount(0);
+    await open();
+    await expect(horizontal).toHaveValue('2');
+    await horizontal.fill('20');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    // the range: 1 to 20, whole numbers, and the last value for what is not a number
+    await open();
+    await horizontal.fill('99');
+    await horizontal.blur();
+    await expect(horizontal).toHaveValue('20');
+    await vertical.fill('0');
+    await vertical.blur();
+    await expect(vertical).toHaveValue('1');
+    await vertical.fill('');
+    await vertical.blur();
+    await expect(vertical).toHaveValue('1');
+    await vertical.fill('4');
+    await page.locator('#grid-ok').click();
+    await expect(dialog).toHaveCount(0);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('leve.prefs.app') ?? '{}'))).toMatchObject({ gridHorizontal: 20, gridVertical: 4 });
+    // the same arrow now moves the grip by 0.1 space (the key's step), a fifth of half a space (the grip's places are whole pixels: less than 0.6 of it)
+    const x1 = await gripX();
+    await page.locator('#score').focus();
+    await press('ArrowRight');
+    const fine = (await gripX()) - x1;
+    expect(fine).toBeGreaterThan(0);
+    expect(fine).toBeLessThan(half * 0.6);
+    // kept after the page loads again
+    await page.reload();
+    await page.waitForFunction(() => 'leveCommand' in window);
+
+    await open();
+    await expect(horizontal).toHaveValue('20');
+    await expect(vertical).toHaveValue('4');
+  });
+
   // Item L9f2: Tuplets > Other... (the toolbar's tuplet menu and Add > Tuplets): the "Create tuplet" dialog with the ratio
   // 3/2 and the style's number and bracket, the ratio kept to 1 to 9999, OK doing the tuplet chosen, Cancel and Esc doing
   // nothing, and the window for a ratio that gives no note value (that the .mscx of 6 scenarios is the prototype's,

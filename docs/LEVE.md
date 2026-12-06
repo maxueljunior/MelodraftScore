@@ -64,7 +64,7 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 *Ordem (revista em 2026-12-04): a entrada de notas inteira (L9r19, L5r2, L9k), a partitura nova e os compassos (L10a, L10b; o desenho de base e as provas estão nas seções L9 e L9a do registro), o celular (L7h, L5u) e o L8, que fecha o lançamento com o usuário.*
 
 *O resto da entrada de notas (o que já foi feito e o detalhe de cada item: registro, L9r a L9r6):*
-- [ ] **L9r19. O arrastar das alças pelo protótipo e a grade [Sonnet]**: um passo de arrastar no `run-prototype-keys.mjs` e o `.mscx` de um arrastar de alça; o diálogo da grade, que muda o passo das setas na alça (registro, L9r12).
+- [ ] **L9r19b. O arrastar das alças pelo protótipo [Sonnet]**: com o build do protótipo (`npm run dev:wasm`), rodar um cenário com `drag:` no `run-prototype-keys.mjs` em `base.mscz`, salvar o `.prototype.mscz` em `tests/fixtures/note-input/` e igualar o `.mscx` ao do `check-note-input.mjs` (registro, L9r12 e L9r19). "Ajustar à grade" vai com o Inspetor (L10h).
 - [ ] **L5r2. Entrada de notas pelo MIDI [Opus]**: as teclas MIDI na entrada de notas, os itens MIDI de Reprodução e das Preferências, e o tempo real com as teclas seguradas (detalhe: registro, "Depois do lançamento: o detalhe dos itens", e L9r2).
 - [ ] **L9k. Teclado de piano [Opus]**: Visualizar > Teclado de piano (P): as teclas escrevem notas pelo caminho do MIDI (L5r2) e mostram a seleção. Pronto: o `.mscx` igual ao da mesma sequência pelo MIDI, nas três telas (detalhe: registro, L9g2).
 - [ ] **L10a. Nova partitura [Opus]**: Arquivo > Novo (Ctrl+N), o "+" das abas e o botão do início, com o assistente.

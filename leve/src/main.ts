@@ -358,6 +358,10 @@ const sendNoteInputPrefs = () =>
     () => {},
   );
 sendNoteInputPrefs();
+/** Item L9r19: the grid of Edit grid goes to the engine as it starts and each time it is kept or reset. */
+const sendGrid = () =>
+  void engine.request('grid', { horizontal: appPrefs.gridHorizontal, vertical: appPrefs.gridVertical }).catch(() => {});
+sendGrid();
 /** The pages lie in a column: with "Vertical", and always on a tablet or phone (the stylesheet). */
 const pagesInColumn = () => appPrefs.vertical || narrow.matches;
 function showOrientation(): void {
@@ -1471,6 +1475,7 @@ const preferencesHost: PreferencesHost = {
     showOrientation();
     sendLowPass();
     sendNoteInputPrefs();
+    sendGrid();
     showInputRuler();
     if (brailleChanged) braille?.preferencesChanged();
     if (braillePanel !== (panel === 'braille')) setPanel(braillePanel ? 'braille' : null);
@@ -1492,6 +1497,7 @@ const preferencesHost: PreferencesHost = {
     showOrientation();
     sendLowPass();
     sendNoteInputPrefs();
+    sendGrid();
     showInputRuler();
     Object.assign(playSettings, PLAY_DEFAULTS);
     view.follow = playSettings.pan;
@@ -4133,6 +4139,17 @@ const noteCommand = (code: string): Command => ({
   notation: true,
 });
 const COMMANDS: Record<string, Command> = {
+  // Item L9r19: Edit grid, which the Inspector's "Configure grid" opens (item L10h)
+  'edit-grid-size': {
+    run: () =>
+      void import('./gridDialog').then(({ openGridDialog }) =>
+        openGridDialog({ horizontal: appPrefs.gridHorizontal, vertical: appPrefs.gridVertical }, (size) => {
+          appPrefs = { ...appPrefs, gridHorizontal: size.horizontal, gridVertical: size.vertical };
+          saveAppPrefs(appPrefs);
+          sendGrid();
+        }),
+      ),
+  },
   'file-open': { run: () => void pickFile() },
   'file-close': { run: () => void closeScore(), enabled: () => !!current, why: () => t('noScoreOpen') },
   'file-save': { ...needsScore, run: () => void save('save') },

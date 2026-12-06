@@ -1417,6 +1417,25 @@ body.mnemonics .menubar u {
 .dlg-tuplet-formats .dlg-field {
   margin: 0;
 }
+/* Item L9r19: Edit grid (gridDialog.ts): each grid's label, then "1 / N sp" */
+#grid-dlg {
+  width: min(340px, calc(100vw - 32px));
+}
+.dlg-grid-row {
+  justify-content: space-between;
+  gap: 16px;
+}
+.dlg-grid-row + .dlg-grid-row {
+  margin-top: 12px;
+}
+.dlg-grid-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dlg-grid-control input {
+  width: 4.5em;
+}
 #progress-dlg .dlg-text {
   min-height: 1.45em;
   margin: 0 0 10px;

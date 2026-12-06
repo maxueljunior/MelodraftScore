@@ -596,6 +596,8 @@ const appCommands = new Map<PlayCommand, number>();
 /** Item L9r13: Preferences > Note input's settings (leve_note_input_prefs: flags and duration), given again to a new
  *  engine. */
 let noteInputPrefs: [number, number] | null = null;
+/** Item L9r19: the grid of Edit grid (leve_set_grid), given again to a new engine. */
+let gridSize: [number, number] | null = null;
 /** The memory of each engine that broke, to see that it is let go. */
 const brokenEngines: WeakRef<ArrayBufferLike>[] = [];
 /** The worker's end of the link to the audio engine (playInit). */
@@ -654,6 +656,7 @@ async function restart(): Promise<void> {
     const e = await startEngine(files);
     for (const [command, value] of appCommands) e.ccall('leve_play_command', null, ['string', 'number'], [command, value]);
     if (noteInputPrefs) e.ccall('leve_note_input_prefs', 'number', ['number', 'number'], noteInputPrefs);
+    if (gridSize) e.ccall('leve_set_grid', null, ['number', 'number'], gridSize);
     engine = e;
     startAgain = null;
     if (metersOn) {
@@ -2649,6 +2652,12 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: { redraw } });
         break;
       }
+      case 'grid':
+        if (!engine) throw new Error('the engine has not started');
+        gridSize = [data.horizontal, data.vertical];
+        engine.ccall('leve_set_grid', null, ['number', 'number'], gridSize);
+        reply({ id: data.id, ok: true, result: null });
+        break;
       case 'playDrum':
         // Item L9r17: a pad heard in the Percussion panel's Preview mode (nothing before the audio engine is linked)
         if (!engine || !opened) throw new Error('no score is open');
