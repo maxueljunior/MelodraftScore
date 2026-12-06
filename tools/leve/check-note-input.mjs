@@ -1101,6 +1101,96 @@ if (!wanted.length) {
   undoRedoReplay(session, baseFile, opened, direct);
 }
 
+// Item L9r12: the editing of a slur by its grips (startEditGrip after S on a note, startEditElement after selecting it,
+// the keys while it is edited: editElement and handleKeyPress), slur-grips.json on base.mscz against the .mscx the
+// prototype saved with the same keys. While the selection has grips the arrows (with Shift, Ctrl or not), Tab, Shift+Tab
+// and Home are "edit-key", as the page sends them; otherwise as slurs.json's and text-arrows.json's
+if (!wanted.length) {
+  const stepsFile = 'slur-grips';
+  console.log(`the grips of a slur, ${stepsFile}.json (item L9r12)`);
+  const steps = JSON.parse(readFileSync(join(fixtures, `${stepsFile}.json`), 'utf8'));
+  leve.open(base);
+  const opened = saved();
+  const session = makeSession();
+  const SELECT = { right: 'notation-move-right', 'alt+right': 'next-element', 'alt+left': 'prev-element' };
+  const titles = new Set();
+  const selection = () => json(call('leve_selection', 'number', [], []));
+  let state = selection();
+  let grips = 0;
+  for (const step of steps) {
+    for (const key of step.keys.split(' ')) {
+      if (key.startsWith('bar:')) {
+        session.action('action://notation/cancel');
+        session.action('action://notation/cancel');
+        session.select('first-element');
+        for (let k = 1; k < Number(key.slice(4)); k += 1) session.select('notation-move-right-quickly');
+        state = selection();
+        continue;
+      }
+      const edit = /^((?:ctrl\+)?(?:shift\+)?)(left|right|up|down)$/.exec(key);
+      const editKey = edit
+        ? `${edit[2]} ${(edit[1].includes('shift') ? 1 : 0) | (edit[1].includes('ctrl') ? 2 : 0)}`
+        : key === 'tab' ? 'tab 0' : key === 'shift+tab' ? 'backtab 0' : key === 'home' ? 'home 0' : '';
+      if (state.grips && editKey) {
+        const reply = session.action('edit-key', '', editKey);
+        if (!reply.done) fail(`${step.name}: ${key} (edit-key) was not enabled`);
+        if (reply.edited) titles.add(json(call('leve_parts', 'number', [], [])).undo);
+        state = reply.selection;
+        grips += 1;
+        continue;
+      }
+      if (SELECT[key]) {
+        if (!session.select(SELECT[key])) fail(`${key} did nothing`);
+        state = selection();
+        continue;
+      }
+      const code = codeOf(key);
+      const reply = session.action(code);
+      if (!reply.done) fail(`${step.name}: ${key} (${code}) was not enabled`);
+      if (code === 'add-slur' && !reply.selection.bar.checked.includes('note-input') && reply.selection.grips?.cur !== 1) {
+        fail(`${step.name}: S on a note does not edit its end grip: ${JSON.stringify(reply.selection.grips)}`);
+      }
+      state = selection();
+    }
+    console.log(`  ${step.name}  [${step.keys}]`);
+  }
+  const direct = saved();
+  const prototype = mainMscx(unzipSync(readFileSync(join(fixtures, `${stepsFile}.prototype.mscz`))));
+  if (sameMscx(stepsFile, prototype, mainMscx(direct))) console.log(`  the .mscx as the prototype's (${prototype.split('\n').length} lines, the <eid>s apart)`);
+  if (!titles.has('Keystroke edit')) fail(`the undo names: ${JSON.stringify([...titles])}`);
+  else console.log(`  ${grips} keys on the grips; the undo names: ${[...titles].join(', ')}`);
+  undoRedoReplay(session, base, opened, direct);
+
+  // A press on a grip makes it the current one; a drag of the end grip moves it (one change, "Drag element(s)"); Esc
+  // ends the editing and keeps the slur selected, a second Esc clears the selection
+  session.action('action://notation/cancel');
+  session.action('action://notation/cancel');
+  session.select('first-element');
+  for (let k = 1; k < 12; k += 1) session.select('notation-move-right-quickly');
+  for (const code of ['note-input-by-note-name', 'pad-note-8', 'note-c', 'note-d', 'note-e', 'action://notation/cancel', 'notation-move-left', 'notation-move-left', 'add-slur']) session.action(code);
+  let g = selection().grips;
+  if (!g || g.cur !== 1 || g.points.length !== 6 || !g.slur) fail(`the grips after S: ${JSON.stringify(g)}`);
+  else {
+    const before = saved();
+    let reply = session.action('edit-grip', '', `5 1.5 0 ${g.page} ${g.points[5][0]} ${g.points[5][1]}`);
+    if (!reply.done || reply.edited || reply.selection.grips?.cur !== 5) fail(`a press on the middle grip: ${JSON.stringify(reply.selection.grips)}`);
+    const [x, y] = g.points[1];
+    reply = session.action('edit-drag', '', `1 1.5 0 ${g.page} ${x} ${y} ${g.page} ${x + 10} ${y - 20} ${g.page} ${x + 20} ${y - 40}`);
+    if (!reply.done || !reply.edited) fail('the drag of the end grip did not edit');
+    const undo = json(call('leve_parts', 'number', [], [])).undo;
+    g = reply.selection.grips;
+    if (undo !== 'Drag element(s)' || !g || g.cur !== 1 || Math.abs(g.points[1][0] - x - 20) > 1 || Math.abs(g.points[1][1] - y + 40) > 1) {
+      fail(`the drag of the end grip: ${undo}, ${JSON.stringify(g)}`);
+    } else console.log(`  a grip pressed, the end grip dragged ("${undo}"), to where the pointer went`);
+    if (saved() === before) fail('the drag did not change the score');
+    reply = session.action('action://notation/cancel');
+    if (reply.selection.grips || reply.selection.none) fail('Esc on a grip edited does not keep the slur selected without grips');
+    reply = session.action('action://notation/cancel');
+    if (!reply.selection.none) fail('the second Esc does not clear the selection');
+    else console.log('  Esc ends the editing, the slur still selected; a second Esc clears the selection');
+  }
+}
+
 // Item L9r5: the tablature's actions are off out of a tablature (isTablatureStaff), the letters on it
 // (noteInputActionAllowed), and a "note-action" with wrong args does nothing
 if (!wanted.length) {

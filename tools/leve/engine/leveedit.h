@@ -21,6 +21,12 @@
  * chord and with Ctrl inserting, and "remove-note", the right button) and the shadow note that follows the mouse.
  * Item L9r6: the arrows on a lyric (Up and Down, its verse), a text or an articulation (nudged): "pitch-up" and the
  * others, and "notation-move-left" and "-right" (with "-quickly") on a text.
+ * Item L9r12: the editing of an element by its grips (NotationInteraction's m_editData: startEditElement, startEditGrip,
+ * endEditElement, editElement and handleKeyPress, nudgeAnchors, and the drag of a grip, startDrag, drag and endDrag), as
+ * S on a note, a tie through a jump and the selection of a slur, a line and the others that need it start it
+ * (needStartEditingAfterSelecting). The view's events have codes of their own here, which MuseScore's dispatcher has not
+ * (the desktop's view calls the interaction): "edit-key" (a key while editing: NotationViewInputController::keyPressEvent),
+ * "edit-grip" (a press on a grip: mousePress_considerGrip) and "edit-drag" (a grip dragged).
  * Undo and Redo are the engine's (main.cpp, leve_action), which keeps the score's parts.
  */
 #pragma once
@@ -33,6 +39,7 @@
 #include "leveselection.h"
 
 namespace mu::engraving {
+class EngravingItem;
 class Score;
 class ShadowNote;
 }
@@ -114,4 +121,31 @@ std::vector<mu::engraving::ShadowNote*> inputPreviewNotes(mu::engraving::Score* 
 //! input's place (CurrentPosition), in the input voice's selection color, painted with `painter` in the canvas's
 //! coordinates. Gives the rectangle painted (in the canvas's coordinates), empty when nothing was painted.
 muse::RectF paintInputRuler(const mu::engraving::Score* score, muse::draw::Painter& painter);
+
+//! Item L9r12: whether an element of `score` is being edited (NotationInteraction::isEditingElement), and by a grip
+//! (isGripEditStarted). The element edited is always the one selected: once it is not (another selection, or it went
+//! with an undo or a layout), the editing is over.
+bool editing(const mu::engraving::Score* score);
+bool editGripStarted(const mu::engraving::Score* score);
+
+//! Item L9r12: NotationInteraction::startEditElement (by its default grip for an element with grips), endEditElement
+//! and endEditGrip (a click on the element edited, not on a grip: the editing goes on without a grip)
+void editStart(mu::engraving::Score* score, mu::engraving::EngravingItem* element);
+void editEnd(mu::engraving::Score* score);
+void editEndGrip(mu::engraving::Score* score);
+
+//! Item L9r12: what the desktop does after selecting `element` alone by a click or by Alt and an arrow (handleLeftClick,
+//! moveElementSelection): it starts editing it when it is one that asks for it (needStartEditingAfterSelecting)
+void editAfterSelecting(mu::engraving::Score* score, mu::engraving::EngravingItem* element);
+
+//! Item L9r12: the grips NotationInteraction::drawGripPoints draws for the element edited, as JSON in the units of
+//! leve_page_json on its page: {"page", "points": [[x, y], …] (its gripsPositions), "cur": the current grip or -1,
+//! "slur": the grips are a slur's or a tie's (EditModeRenderer draws the line through them), "lines": [[x1, y1, x2,
+//! y2], …] (the anchor lines, updateGripAnchorLines)}; "null" when no element with grips is edited.
+std::string editGripsJson(mu::engraving::Score* score);
+
+//! Item L9r12: the editing as leve_action keeps it before an action ("G <grip>\n", -1 for none, or "" when nothing is
+//! edited), and put back on the element selected in the score opened anew the same way ("" ends any editing)
+void editSave(const mu::engraving::Score* score, std::string& state);
+void editRestore(mu::engraving::Score* score, const std::string& grip);
 }

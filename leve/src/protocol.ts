@@ -529,6 +529,19 @@ export interface SelectionState {
    *  input's staff is a tablature (isTablatureStaff); `drums`, the keys of the input's drumset and their pitches. Item
    *  L9r6: `text`, the element selected is a text, which Left and Right nudge (an edit, so an action). */
   bar?: { allowed: boolean; checked: string[]; noteRest?: boolean; tab?: boolean; drums?: Record<string, number>; text?: boolean };
+  /** Item L9r12: the grips of the element edited (NotationInteraction::drawGripPoints), null when none is. */
+  grips?: GripsState | null;
+}
+
+/** Item L9r12: the grips of the element edited, in the units of the page's draw commands on `page`: each grip's
+ *  center, the current one (-1 for none), whether they are a slur's or a tie's (the line through them is drawn), and
+ *  the anchor lines [x1, y1, x2, y2]. */
+export interface GripsState {
+  page: number;
+  points: [x: number, y: number][];
+  cur: number;
+  slur: boolean;
+  lines: [x1: number, y1: number, x2: number, y2: number][];
 }
 
 /** Item L3f: what the Braille panel shows (NotationBraille's brailleInfo): the selected measure in braille, and where

@@ -34,6 +34,7 @@
 #include "engraving/dom/stafflines.h"
 #include "engraving/dom/system.h"
 
+#include "leveedit.h"
 #include "levenoteinput.h"
 
 using namespace muse;
@@ -252,9 +253,15 @@ struct SelectionBefore {
     }
 };
 
-//! NotationInteraction::doSelect, without editing (and its Ctrl+click, as the modifier it reads from the keyboard)
+//! NotationInteraction::doSelect, without editing a text (and its Ctrl+click, as the modifier it reads from the
+//! keyboard)
 void doSelect(Score* score, const std::vector<EngravingItem*>& elements, SelectType type, staff_idx_t staffIndex, bool ctrl)
 {
+    //! Item L9r12: needEndElementEditing, endEditElement
+    if (leve::editing(score) && (elements.size() != 1 || elements.front() != score->selection().element())) {
+        leve::editEnd(score);
+    }
+
     if (elements.size() == 1 && type == SelectType::ADD && ctrl) {
         if (score->selection().isRange()) {
             score->selection().setState(SelState::LIST);
@@ -632,6 +639,9 @@ leve::SelectionClick leve::selectionClickOn(Score* score, EngravingItem* hit, si
     const bool ctrl = modifiers & Ctrl;
     const bool shift = modifiers & Shift;
 
+    //! Item L9r12: mousePress_considerGrip, a press not on a grip (the page sends those apart): endEditGrip
+    leve::editEndGrip(score);
+
     //! mousePress_considerSelect
     bool shouldSelectOnRelease = false;
     if (hit) {
@@ -695,10 +705,17 @@ leve::SelectionClick leve::selectionClickOn(Score* score, EngravingItem* hit, si
         out.play = hit;
     }
     s_play = out.play;
+    //! Item L9r12: and, alone selected, edited when it asks for it (startEditElement; one already edited goes on
+    //! without a grip)
+    if (hit && hit->selected()) {
+        leve::editAfterSelecting(score, hit);
+    }
 
     //! mouseReleaseEvent, the click ending where it started: with neither Ctrl nor Shift alone, a click on nothing
     //! clears the selection; then handleLeftClickRelease (no modifier): the selection made on release
     if (modifiers != Ctrl && modifiers != Shift && !hit) {
+        //! (item L9r12: mousePressEvent's "End editing", no element hit)
+        leve::editEnd(score);
         if (!score->selection().isNone()) {
             score->deselectAll();
             out.changed = true;
@@ -715,6 +732,10 @@ leve::SelectionClick leve::selectionClickOn(Score* score, EngravingItem* hit, si
 bool leve::selectionClear(Score* score)
 {
     s_play = nullptr;
+    //! Item L9r12: NotationInteraction::clearSelection ends the editing first
+    if (score) {
+        leve::editEnd(score);
+    }
     if (!score || score->selection().isNone()) {
         return false;
     }
@@ -841,7 +862,10 @@ const EngravingItem* moveElementSelection(Score* score, bool left)
     if (!toEl) {
         return nullptr;
     }
+    //! Item L9r12: the editing ended, and started on an element that asks for it (needStartEditingAfterSelecting)
+    leve::editEnd(score);
     selectItems(score, { toEl }, SelectType::REPLACE);
+    leve::editAfterSelecting(score, toEl);
     return toEl;
 }
 

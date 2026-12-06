@@ -850,6 +850,11 @@ int leve_init()
     StaffType::initStaffTypes(s_configuration->defaultColor());
 
     s_engravingModule->onInit(IApplication::RunMode::ConsoleApp);
+    //! Item L9r12: NotationConfiguration::init: the grid of View > "Configure grid" (ui/application/raster/horizontal
+    //! and vertical, DEFAULT_GRID_SIZE_SPATIUM 2: a half spatium), which the keys on a grip edited move by at least
+    //! (NotationInteraction::nudgeDistance); the app has no such dialog yet, the default it is
+    MScore::setHRaster(2);
+    MScore::setVRaster(2);
 
     return 1;
 }
@@ -2980,7 +2985,9 @@ static std::string selectionJson(leve::SelectionClick click)
            + ", \"count\": " + std::to_string(selection.elements().size()) + ", \"changed\": " + (click.changed ? "true" : "false")
            + ", \"pages\": [" + pageList + "], \"rects\": [" + rects + "], \"pen\": " + std::to_string(pen) + ", \"play\": "
            + (click.play ? "true" : "false") + ", \"show\": " + show + ", \"info\": " + jsonText(String::fromStdString(info))
-           + ", \"input\": " + input + ", \"bar\": " + leve::noteInputBarJson(score) + "}";
+           + ", \"input\": " + input + ", \"bar\": " + leve::noteInputBarJson(score)
+           //! Item L9r12: the grips of the element edited (NotationInteraction::drawGripPoints)
+           + ", \"grips\": " + leve::editGripsJson(const_cast<Score*>(score)) + "}";
 }
 
 //! A left click on page `page` at (x, y), in the units of leve_page_json, `width` the hit width in the same units
@@ -4060,6 +4067,8 @@ static std::string actionState(Score* score, const char* view)
     if (view && *view) {
         state += std::string("V ") + view + "\n";
     }
+    //! Item L9r12: "G " the grip of the element edited (leve::editSave)
+    leve::editSave(score, state);
     return state;
 }
 
@@ -4158,6 +4167,7 @@ int leve_action_replay(const char* saved, const char* code, const char* args)
     std::string selection;
     std::string input;
     std::string view;
+    std::string grip;
     for (std::string line; std::getline(lines, line);) {
         if (line.rfind("S ", 0) == 0) {
             selection = line.substr(2);
@@ -4165,6 +4175,8 @@ int leve_action_replay(const char* saved, const char* code, const char* args)
             input = line.substr(2);
         } else if (line.rfind("V ", 0) == 0) {
             view = line.substr(2);
+        } else if (line.rfind("G ", 0) == 0) {
+            grip = line.substr(2);
         }
     }
     if (selection.empty()) {
@@ -4174,6 +4186,8 @@ int leve_action_replay(const char* saved, const char* code, const char* args)
         return 0;
     }
     leve::noteInputStateRestore(score, input);
+    //! Item L9r12: the element edited, by its grip, or none
+    leve::editRestore(score, grip);
     if (!*code) {
         return 1;
     }

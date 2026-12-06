@@ -2694,6 +2694,8 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   // (item L9r14: the ruler instead of the note input cursor, before the cursor is placed)
   view.rulerMode = rulerWanted();
   view.setSelection(selection);
+  // Item L9r12: the grips of the element edited
+  if (!gripPressed) view.setGrips(selection.grips ?? null);
   // Item L9h: out of note input there is no shadow note (NotationInteraction: hideShadowNote on the state's change)
   if (!inNoteInput()) hideShadow();
   showInputPreview();
@@ -2993,6 +2995,11 @@ desk.addEventListener('pointerdown', (event) => {
     return;
   }
   const touch = event.pointerType === 'touch';
+  // Item L9r12: a press on a grip of the element edited (mousePress_considerGrip), dragged or not
+  if (gripPress(event, touch)) {
+    pressed = null;
+    return;
+  }
   const onPage = (event.target as HTMLElement).closest?.('.pages') ? view.pointAt(event.clientX, event.clientY) : null;
   const press: Press = {
     id: event.pointerId,
@@ -3116,6 +3123,87 @@ desk.addEventListener('pointerup', (event) => {
   lastClick = { time: now, x: event.clientX, y: event.clientY, at, touch: press.touch };
   void selectRequest('select', { ...at, width: hitWidth(press.touch), modifiers, playing: lastPlay.status === 'running' });
 });
+
+// --- The grips of the element edited (item L9r12): a press on one makes it the current grip (NotationViewInputController::
+// mousePress_considerGrip: startEditGrip), and a drag moves it (NotationInteraction::startDrag, drag and endDrag, one
+// change, "Drag element(s)"): the grip follows the pointer on the screen, and the engine gets the press and the points
+// the pointer went through when it is let go. Shift drags only up and down, Ctrl only sideways, as on the desktop.
+
+interface GripPress {
+  id: number;
+  index: number;
+  page: number;
+  x: number;
+  y: number;
+  touch: boolean;
+  moved: boolean;
+  modifiers: number;
+  points: { x: number; y: number }[];
+}
+let gripPressed: GripPress | null = null;
+
+function gripPress(event: PointerEvent, touch: boolean): boolean {
+  const grips = view.gripsShown;
+  if (!grips || inNoteInput() || !(event.target as HTMLElement).closest?.('.pages')) return false;
+  const index = view.gripAt(event.clientX, event.clientY, touch ? 2 : 1);
+  if (index < 0) return false;
+  const at = view.pointOnPage(grips.page, event.clientX, event.clientY);
+  gripPressed = {
+    id: event.pointerId,
+    index,
+    page: grips.page,
+    x: event.clientX,
+    y: event.clientY,
+    touch,
+    moved: false,
+    modifiers: (event.shiftKey ? 1 : 0) | (event.ctrlKey || event.metaKey ? 2 : 0),
+    points: [at],
+  };
+  desk.setPointerCapture(event.pointerId);
+  event.preventDefault();
+  lastClick = null;
+  return true;
+}
+
+desk.addEventListener('pointermove', (event) => {
+  const press = gripPressed;
+  if (!press || event.pointerId !== press.id) return;
+  if (!press.moved && Math.hypot(event.clientX - press.x, event.clientY - press.y) <= (press.touch ? 10 : 4)) return;
+  press.moved = true;
+  const to = view.pointOnPage(press.page, event.clientX, event.clientY);
+  press.points.push(to);
+  const [x0, y0] = view.gripsShown?.points[press.index] ?? [to.x, to.y];
+  const start = press.points[0];
+  // (the constraint of Shift and Ctrl, DragMode::OnlyY and OnlyX)
+  view.setGripDrag({
+    index: press.index,
+    x: press.modifiers & 1 ? x0 : x0 + to.x - start.x,
+    y: press.modifiers & 2 && !(press.modifiers & 1) ? y0 : y0 + to.y - start.y,
+  });
+});
+const endGripPress = (event: PointerEvent, cancel: boolean) => {
+  const press = gripPressed;
+  if (!press || event.pointerId !== press.id) return;
+  gripPressed = null;
+  if (cancel) {
+    view.setGripDrag(null);
+    return;
+  }
+  const points = press.points.map((p) => `${press.page} ${p.x} ${p.y}`).join(' ');
+  const args = `${press.index} ${hitWidth(false)} ${press.modifiers} ${points}`;
+  void noteAction(press.moved ? 'edit-drag' : 'edit-grip', args);
+};
+desk.addEventListener('pointerup', (event) => endGripPress(event, false));
+desk.addEventListener('pointercancel', (event) => endGripPress(event, true));
+// A finger on a grip drags it instead of scrolling
+desk.addEventListener(
+  'touchstart',
+  (event) => {
+    const touch = event.touches[0];
+    if (event.touches.length === 1 && touch && view.gripsShown && view.gripAt(touch.clientX, touch.clientY, 2) >= 0) event.preventDefault();
+  },
+  { passive: false },
+);
 
 // --- Writing with the mouse (item L9h): in note input a click puts a note where it is, as the desktop's
 // NotationViewInputController::handleClickInNoteInputMode ("put-note": Shift replaces the chord, Ctrl inserts), the
@@ -4147,6 +4235,29 @@ document.addEventListener('keydown', (event) => {
   // (action://notation/cancel), in turn with them
   const target = event.target as Node;
   const onScore = target === document.body || desk.contains(target) || noteBar.parentElement!.contains(target);
+  // Item L9r12: while an element is edited, the keys its editing takes (NotationViewInputController's
+  // ShortcutOverride: isEditAllowed) go to it (keyPressEvent: editElement), not to the shortcuts: the arrows but with
+  // Alt, Tab and Shift+Tab, and Home on a slur's or a tie's grip
+  const grips = selectionShown?.grips;
+  if (grips && !typing && current && app.dataset.area === 'score' && (desk.contains(target) || target === document.body)) {
+    const arrow = /^Arrow(Left|Right|Up|Down)$/.exec(event.key)?.[1]?.toLowerCase();
+    const mods = (event.shiftKey ? 1 : 0) | (event.ctrlKey || event.metaKey ? 2 : 0);
+    let key = '';
+    if (arrow && !event.altKey) key = arrow;
+    else if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) key = event.shiftKey ? 'backtab' : 'tab';
+    else if (event.key === 'Home' && !mods && !event.altKey && grips.slur && grips.cur >= 0) key = 'home';
+    if (key) {
+      event.preventDefault();
+      closeMenus();
+      void noteAction('edit-key', `${key} ${key === 'tab' || key === 'backtab' ? 0 : mods}`);
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      void noteAction('action://notation/cancel');
+      return;
+    }
+  }
   if (event.key === 'Escape' && !typing && current && app.dataset.area === 'score' && actionsUsed && onScore) {
     event.preventDefault();
     void noteAction('action://notation/cancel');

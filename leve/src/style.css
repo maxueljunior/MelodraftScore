@@ -864,6 +864,36 @@ input {
   border: 2px solid #0065bf;
   pointer-events: none;
 }
+/* The grips of the element edited (item L9r12, EditModeRenderer and NotationInteraction::drawAnchorLines): squares of
+   8 screen pixels in the score's black, the current one filled in scoreGreyColor (#a0a0a4); a slur's line through its
+   grips in scoreGreyColor; the anchor lines dotted, 2 pixels, in formattingColor (#c31989). The page takes the presses
+   (scoreView's gripAt). */
+.edit-grips {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+.edit-grips .grip {
+  fill: none;
+  stroke: #000;
+  stroke-width: 1;
+}
+.edit-grips .grip.current {
+  fill: #a0a0a4;
+}
+.edit-grips .grip-line {
+  fill: none;
+  stroke: #a0a0a4;
+  stroke-width: 1;
+}
+.edit-grips .anchor-line {
+  stroke: #c31989;
+  stroke-width: 2;
+  stroke-dasharray: 2 4;
+}
+.edit-grips .anchor-dot {
+  fill: #c31989;
+}
 /* A finger held on a page makes a range (item L5j2): not the browser's callout nor a text selection */
 .pages {
   -webkit-touch-callout: none;

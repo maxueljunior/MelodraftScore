@@ -53,7 +53,9 @@
 #include "engraving/dom/timesig.h"
 #include "engraving/dom/tuplet.h"
 #include "engraving/dom/utils.h"
+#include "engraving/editing/editdata.h"
 #include "engraving/editing/editpart.h"
+#include "engraving/editing/mscoreview.h"
 #include "engraving/editing/transpose.h"
 #include "engraving/editing/undo.h"
 #include "engraving/infrastructure/imimedata.h"
@@ -110,6 +112,10 @@ const char REPEAT_SELECTION[] = "repeat-sel";
 //! registerAction("toggle-insert-mode", toggleNoteInputInsert, isNotEditingElement)
 const char REALTIME_ADVANCE[] = "realtime-advance";
 const char TOGGLE_INSERT_MODE[] = "toggle-insert-mode";
+//! Item L9r12: the view's events on an element edited (see leveedit.h)
+const char EDIT_KEY[] = "edit-key";
+const char EDIT_GRIP[] = "edit-grip";
+const char EDIT_DRAG[] = "edit-drag";
 
 //! Item L9r2: registerNoteInputAction("note-input-by-note-name", NoteInputMethod::BY_NOTE_NAME)… (toggleNoteInputMethod,
 //! startNoteInputAllowed)
@@ -652,6 +658,415 @@ void moveStringSelection(Score* score, bool up)
 void moveLyrics(Score* score, bool up);
 void nudgeElement(Score* score, char direction, bool quickly);
 
+// --- Item L9r12: the editing of an element by its grips, as NotationInteraction keeps it (m_editData)
+
+void startEditGrip(Score* score, EngravingItem* element, Grip grip);
+void startEditElement(Score* score, EngravingItem* element);
+
+//! ScoreCallbacks, the view the engraving asks while an element is edited (EditData::view): the element near a point
+//! (MuseScoreView::elementNear, within the proximity the last drag set, NotationInteraction::startDrag), and the element
+//! edited changed (a slur's anchor moved to another system: changeEditElement)
+class EditView : public MuseScoreView
+{
+public:
+    void dataChanged(const RectF&) override {}
+    void updateAll() override {}
+    void drawBackground(muse::draw::Painter*, const RectF&) const override {}
+    double selectionProximity() const override { return m_proximity; }
+    void changeEditElement(EngravingItem* newElement) override;
+    //! (setDropTarget, the note under a slur's end grip drawn as a drop target, is only a color on the screen: not here)
+
+    double m_proximity = 0.0;
+};
+
+EditView s_editView;
+//! NotationInteraction::m_editData, and the score of the element edited
+EditData s_editData(&s_editView);
+Score* s_editScore = nullptr;
+
+//! The editing is over without asking the element (it may be gone)
+void forgetEdit()
+{
+    s_editData.clear();
+    s_editScore = nullptr;
+}
+
+//! Whether an element of `score` is edited: the element edited is the one selected (NotationInteraction's editing
+//! ends when the selection changes, needEndElementEditing, and when the element is destroyed, onElementDestroyed: a
+//! destroyed element leaves the selection, Score::onElementDestruction)
+bool editValid(const Score* score)
+{
+    if (!s_editData.element) {
+        return false;
+    }
+    if (s_editScore != score) {
+        //! (another notation is shown: the one edited may be closed)
+        forgetEdit();
+        return false;
+    }
+    const std::vector<EngravingItem*>& selected = score->selection().elements();
+    if (std::find(selected.begin(), selected.end(), s_editData.element) == selected.end()) {
+        //! (endEdit: the time anchors a line's grip showed hidden)
+        const_cast<Score*>(score)->hideAnchors();
+        forgetEdit();
+        return false;
+    }
+    return true;
+}
+
+//! NotationInteraction::doEndEditElement
+void doEndEditElement()
+{
+    if (s_editData.element) {
+        s_editData.element->endEdit(s_editData);
+    }
+    s_editData.clear();
+    s_editScore = nullptr;
+}
+
+//! NotationInteraction::drawGripPoints: the grips' rectangles around their positions, in the canvas (a paint sets them
+//! on the desktop, before any key or drag reads them; their size is the view's, which only the page's hit takes)
+void updateGripRects()
+{
+    EngravingItem* element = s_editData.element;
+    s_editData.grips = element->gripsCount();
+    s_editData.grip.resize(s_editData.grips);
+    constexpr double GRIP_SIZE = 1.0;
+    const RectF rect(-GRIP_SIZE / 2, -GRIP_SIZE / 2, GRIP_SIZE, GRIP_SIZE);
+    const EngravingItem* page = element->findAncestor(ElementType::PAGE);
+    const PointF pageOffset = page ? page->pos() : element->pos();
+    for (RectF& gripRect : s_editData.grip) {
+        gripRect = rect.translated(pageOffset);
+    }
+    if (s_editData.grips) {
+        element->updateGrips(s_editData);
+    }
+}
+
+//! NotationInteraction::startEditGrip(element, grip)
+void startEditGrip(Score* score, EngravingItem* element, Grip grip)
+{
+    if (s_editData.element == element && s_editData.curGrip == grip) {
+        return;
+    }
+    s_editScore = score;
+    s_editView.setScore(score);
+    s_editData.element = element;
+    s_editData.curGrip = grip;
+    //! (updateGripAnchorLines: editGripsJson's)
+    s_editData.element->startEdit(s_editData);
+}
+
+//! NotationInteraction::startEditElement, without the text editing (item L10c)
+void startEditElement(Score* score, EngravingItem* element)
+{
+    if (!element || !element->isEditable() || element->isTextBase()) {
+        return;
+    }
+    if (editValid(score)) {
+        return;
+    }
+    if (element->hasGrips() && !element->isImage()) {
+        startEditGrip(score, element, element->defaultGrip());
+    } else {
+        s_editScore = score;
+        s_editView.setScore(score);
+        element->startEdit(s_editData);
+        s_editData.element = element;
+    }
+}
+
+//! NotationInteraction::changeEditElement. The app also selects the new element: the editing here lasts while its
+//! element is selected (editValid), and the old one may be gone with the layout
+void EditView::changeEditElement(EngravingItem* newElement)
+{
+    if (!newElement || s_editData.element == newElement) {
+        return;
+    }
+    Score* score = s_editScore;
+    const Grip currentGrip = s_editData.curGrip;
+    const bool gripEditStarted = s_editData.element && currentGrip != Grip::NO_GRIP;
+    doEndEditElement();
+    if (!score) {
+        return;
+    }
+    score->select(newElement, SelectType::SINGLE, 0);
+    if (gripEditStarted) {
+        startEditGrip(score, newElement, currentGrip);
+    } else {
+        startEditElement(score, newElement);
+    }
+}
+
+//! NotationInteraction's nudgeDistance(editData) and nudgeDistance(editData, raster)
+double nudgeDistance(const EditData& editData, double raster)
+{
+    const double spatium = editData.element->spatium();
+    double distance = spatium * MScore::nudgeStep;
+    if (editData.element->isBeam()) {
+        distance = (editData.modifiers & ControlModifier) ? spatium : (editData.modifiers & AltModifier) ? spatium * 4 : spatium * 0.25;
+    } else if (editData.modifiers & ControlModifier) {
+        distance = spatium * MScore::nudgeStep10;
+    } else if (editData.modifiers & AltModifier) {
+        distance = spatium * MScore::nudgeStep50;
+    }
+    if (raster > 0) {
+        raster = editData.element->spatium() / raster;
+        if (distance < raster) {
+            distance = raster;
+        }
+    }
+    return distance;
+}
+
+//! The grip moved by `delta`, or the element when no grip is current (handleKeyPress and nudgeAnchors), in a change
+//! named `name`
+void nudgeGrip(Score* score, const PointF& delta, double hRaster, double vRaster, const char* name)
+{
+    EngravingItem* element = s_editData.element;
+    s_editData.delta = delta;
+    s_editData.evtDelta = s_editData.moveDelta = s_editData.delta;
+    s_editData.hRaster = hRaster != 0.0;
+    s_editData.vRaster = vRaster != 0.0;
+    s_editData.isEditMode = true;
+
+    score->startCmd(TranslatableString("undoableAction", name));
+    if (s_editData.curGrip != Grip::NO_GRIP && int(s_editData.curGrip) < s_editData.grips) {
+        s_editData.pos = s_editData.grip[int(s_editData.curGrip)].center() + s_editData.delta;
+        element->startDragGrip(s_editData);
+        element->dragGrip(s_editData);
+        element->endDragGrip(s_editData);
+    } else {
+        element->startDrag(s_editData);
+        element->drag(s_editData);
+        element->endDrag(s_editData);
+    }
+    score->endCmd();
+    leve::noteInputSelectionNotify(score);
+}
+
+//! NotationInteraction::nudgeAnchors ("Nudge"): NotationActionController::move on an element whose grip is edited;
+//! `direction` 'l', 'r', 'u' or 'd'
+void nudgeAnchors(Score* score, char direction)
+{
+    updateGripRects();
+    //! getVRaster and getHRaster: the grid (MScore's, main.cpp), a quarter spatium on a barline, none on a lyrics line
+    const EngravingItem* element = s_editData.element;
+    const double raster = element->isBarLine() ? 4.0 : element->isLyricsLineSegment() ? 0.0 : -1.0;
+    const double vRaster = raster >= 0 ? raster : MScore::vRaster();
+    const double hRaster = raster >= 0 ? raster : MScore::hRaster();
+    PointF delta;
+    switch (direction) {
+    case 'l': delta = PointF(-nudgeDistance(s_editData, hRaster), 0);
+        break;
+    case 'r': delta = PointF(nudgeDistance(s_editData, hRaster), 0);
+        break;
+    case 'u': delta = PointF(0, -nudgeDistance(s_editData, vRaster));
+        break;
+    default: delta = PointF(0, nudgeDistance(s_editData, vRaster));
+        break;
+    }
+    nudgeGrip(score, delta, hRaster, vRaster, "Nudge");
+}
+
+//! NotationInteraction::editElement and handleKeyPress for a key while an element is edited (the arrows, Tab and
+//! Shift+Tab, Home: what isEditAllowed lets through), `args` "<key> <modifiers>": the key "left", "right", "up",
+//! "down", "tab", "backtab" or "home", the modifiers 1 Shift, 2 Ctrl and 4 Alt. False when nothing is edited.
+bool editKey(Score* score, const std::string& args)
+{
+    if (!editValid(score)) {
+        return false;
+    }
+    std::istringstream in(args);
+    std::string name;
+    int mods = 0;
+    in >> name >> mods;
+    static const std::map<std::string, int> KEYS = {
+        { "left", Key_Left }, { "right", Key_Right }, { "up", Key_Up }, { "down", Key_Down }, { "tab", Key_Tab },
+        { "backtab", Key_Backtab }, { "home", Key_Home },
+    };
+    const auto found = KEYS.find(name);
+    if (found == KEYS.end()) {
+        return false;
+    }
+    const int key = found->second;
+    KeyboardModifiers modifiers = NoModifier;
+    if (mods & 1) {
+        modifiers |= ShiftModifier;
+    }
+    if (mods & 2) {
+        modifiers |= ControlModifier;
+    }
+    if (mods & 4) {
+        modifiers |= AltModifier;
+    }
+    const bool arrow = key == Key_Left || key == Key_Right || key == Key_Up || key == Key_Down;
+
+    EngravingItem* editElem = s_editData.element;
+    s_editData.modifiers = modifiers;
+    s_editData.key = key;
+    s_editData.s = String();
+    updateGripRects();
+
+    //! needStartEditGrip
+    if (editElem->hasGrips() && s_editData.curGrip == Grip::NO_GRIP && arrow) {
+        s_editData.curGrip = editElem->defaultGrip();
+    }
+
+    //! handleKeyPress: "Keystroke edit", the element's own edit first (a slur's end moved by Shift and an arrow, Home)
+    score->startCmd(TranslatableString("undoableAction", "Keystroke edit"));
+    if (editElem->edit(s_editData)) {
+        score->endCmd();
+        leve::noteInputSelectionNotify(score);
+        return true;
+    }
+    score->endCmd(true);
+
+    if (modifiers & AltModifier) {
+        return true;
+    }
+
+    const double vRaster = editElem->isBeam() ? 4 : MScore::vRaster();
+    const double hRaster = editElem->isBeam() ? 4 : MScore::hRaster();
+    PointF delta;
+    switch (key) {
+    case Key_Tab:
+        if (editElem->hasGrips()) {
+            editElem->nextGrip(s_editData);
+        }
+        return true;
+    case Key_Backtab:
+        if (editElem->hasGrips()) {
+            editElem->prevGrip(s_editData);
+        }
+        return true;
+    case Key_Left:
+        delta = PointF(-nudgeDistance(s_editData, hRaster), 0);
+        break;
+    case Key_Right:
+        delta = PointF(nudgeDistance(s_editData, hRaster), 0);
+        break;
+    case Key_Up:
+        delta = PointF(0, -nudgeDistance(s_editData, vRaster));
+        break;
+    case Key_Down:
+        delta = PointF(0, nudgeDistance(s_editData, vRaster));
+        break;
+    default:
+        return true;
+    }
+    nudgeGrip(score, delta, hRaster, vRaster, "Keystroke edit");
+    return true;
+}
+
+//! A point of the page given as "page x y" (the units of leve_page_json), in the canvas, as clickOf
+bool canvasPointOf(const Score* score, std::istringstream& in, PointF& pos)
+{
+    int page = -1;
+    double x = 0.0;
+    double y = 0.0;
+    if (!(in >> page >> x >> y) || page < 0 || page >= static_cast<int>(score->npages())) {
+        return false;
+    }
+    const double scale = DPI / muse::draw::DrawData::CANVAS_DPI;
+    pos = score->pages().at(page)->pos() + PointF(x * scale, y * scale);
+    return true;
+}
+
+//! A press on a grip of the element edited, and the drag that may follow (NotationViewInputController::
+//! mousePress_considerGrip: startEditGrip; then NotationInteraction::startDrag, drag for each move of the mouse and
+//! endDrag, "Drag element(s)"), `args` "<grip> <proximity> <modifiers> <page x y of the press> [<page x y> …]": the
+//! grip pressed, the proximity of the view (NotationConfiguration::selectionProximity's half, in the units of
+//! leve_page_json), the modifiers as editKey's, and the points the mouse went through. With only the press, the grip
+//! becomes the current one. False when nothing is edited or the grip is not the element's.
+bool editDrag(Score* score, const std::string& args, bool* dragged)
+{
+    *dragged = false;
+    if (!editValid(score)) {
+        return false;
+    }
+    std::istringstream in(args);
+    int grip = -1;
+    double proximity = 0.0;
+    int mods = 0;
+    in >> grip >> proximity >> mods;
+    std::vector<PointF> points;
+    for (PointF pos; canvasPointOf(score, in, pos);) {
+        points.push_back(pos);
+    }
+    if (grip < 0 || grip >= s_editData.element->gripsCount() || points.empty()) {
+        return false;
+    }
+    startEditGrip(score, s_editData.element, Grip(grip));
+    if (points.size() < 2) {
+        return true;
+    }
+    *dragged = true;
+
+    KeyboardModifiers modifiers = NoModifier;
+    if (mods & 1) {
+        modifiers |= ShiftModifier;
+    }
+    if (mods & 2) {
+        modifiers |= ControlModifier;
+    }
+    if (mods & 4) {
+        modifiers |= AltModifier;
+    }
+
+    //! startDrag
+    s_editData.modifiers = modifiers;
+    score->startCmd(TranslatableString("undoableAction", "Drag element(s)", nullptr, 1));
+    s_editView.m_proximity = proximity * DPI / muse::draw::DrawData::CANVAS_DPI;
+    updateGripRects();
+    s_editData.element->startDragGrip(s_editData);
+
+    //! drag, at each point (NotationViewInputController::mouseMoveEvent: Shift drags only up and down, Ctrl only
+    //! sideways; the element offset, startDragElements', the selected element's; the grid off)
+    EditData dragData(&s_editView);
+    const PointF beginMove = points.front();
+    const PointF elementOffset = s_editData.element->offset();
+    dragData.pos = beginMove;
+    for (size_t k = 1; k < points.size(); ++k) {
+        const PointF toPos = points[k];
+        const PointF normalizedBegin = beginMove - elementOffset;
+        PointF delta = toPos - normalizedBegin;
+        PointF evtDelta = toPos - dragData.pos;
+        PointF moveDelta = delta - elementOffset;
+        if (mods & 1) {
+            delta.setX(dragData.delta.x());
+            moveDelta.setX(dragData.moveDelta.x());
+            evtDelta.setX(0.0);
+        } else if (mods & 2) {
+            delta.setY(dragData.delta.y());
+            moveDelta.setY(dragData.moveDelta.y());
+            evtDelta.setY(0.0);
+        }
+        dragData.lastPos = dragData.pos;
+        dragData.hRaster = false;
+        dragData.vRaster = false;
+        dragData.delta = delta;
+        dragData.moveDelta = moveDelta;
+        dragData.evtDelta = evtDelta;
+        dragData.pos = toPos;
+        dragData.modifiers = modifiers;
+        dragData.isEditMode = true;
+        dragData.curGrip = s_editData.curGrip;
+        dragData.delta = evtDelta;
+        dragData.moveDelta = dragData.delta - elementOffset;
+        dragData.addData(s_editData.getData(s_editData.element));
+        s_editData.element->dragGrip(dragData);
+        score->update();
+    }
+
+    //! endDrag (doEndDrag, apply)
+    s_editData.element->endDragGrip(s_editData);
+    s_editData.element->endEdit(s_editData);
+    score->endCmd();
+    leve::noteInputSelectionNotify(score);
+    return true;
+}
+
 //! Item L9d: NotationActionController::move(MoveDirection::Up or Down, quickly): what the app can move of it
 bool movePitch(Score* score, bool up, bool quickly, leve::ActionOut& out)
 {
@@ -675,7 +1090,12 @@ bool movePitch(Score* score, bool up, bool quickly, leve::ActionOut& out)
         seekAndPlaySelectedElement(score, out);
         return true;
     }
-    //! (nudgeAnchors: the app has no grip editing yet, item L9r12)
+    if (selectedElement && selectedElement->hasGrips() && leve::editGripStarted(score)) {
+        //! Item L9r12: NotationInteraction::nudgeAnchors, then seekAndPlaySelectedElement(playChord false)
+        nudgeAnchors(score, up ? 'u' : 'd');
+        seekAndPlaySelectedElement(score, out);
+        return true;
+    }
     if (leve::noteInputMode(score) && score->inputState().usingNoteEntryMethod(NoteEntryMethod::BY_DURATION)) {
         //! Item L9r2: NotationActionController::moveInputNotes (setRestMode(false); item L9r8: the input's notes heard),
         //! and nothing sought
@@ -740,10 +1160,13 @@ void addTie(Score* score, leve::ActionOut& out)
     leve::noteInputSelectionNotify(score);
 
     if (newTie && newTie->tieJumpPoints() && newTie->tieJumpPoints()->size() > 1) {
-        //! selectAndStartEditIfNeeded: its front segment selected (the app edits no element yet: item L9r)
+        //! selectAndStartEditIfNeeded: its front segment selected, and edited (item L9r12)
         EngravingItem* element = newTie->segmentsEmpty() ? static_cast<EngravingItem*>(newTie) : newTie->frontSegment();
         score->select(element, SelectType::SINGLE, 0);
         leve::noteInputSelectionNotify(score);
+        if (element->needStartEditingAfterSelecting()) {
+            startEditElement(score, element);
+        }
     }
 }
 
@@ -822,9 +1245,9 @@ void doAddSlur(Score* score, EngravingItem* firstItem, EngravingItem* secondItem
         noteInputAddSlur(score, slur);
     } else if (!secondItem) {
         SlurSegment* segment = slur->frontSegment();
-        //! select({ segment }, SelectType::SINGLE), and startEditGrip(segment, Grip::END): the app edits no element's
-        //! grips yet (item L9r)
+        //! select({ segment }, SelectType::SINGLE), and startEditGrip(segment, Grip::END) (item L9r12)
         score->select(segment, SelectType::SINGLE, 0);
+        startEditGrip(score, segment, Grip::END);
     }
 }
 
@@ -2289,6 +2712,109 @@ static bool tablatureAction(const std::string& code)
     return fretOf(code) >= 0 || code == STRING_ABOVE || code == STRING_BELOW || tabPadOf(code, pad);
 }
 
+bool leve::editing(const Score* score)
+{
+    return score && editValid(score);
+}
+
+bool leve::editGripStarted(const Score* score)
+{
+    return editing(score) && s_editData.curGrip != Grip::NO_GRIP;
+}
+
+void leve::editStart(Score* score, EngravingItem* element)
+{
+    startEditElement(score, element);
+}
+
+void leve::editEnd(Score* score)
+{
+    //! NotationInteraction::endEditElement (no text edited, no drag going on: the page's drag is one action)
+    if (!editing(score)) {
+        return;
+    }
+    doEndEditElement();
+}
+
+void leve::editEndGrip(Score* score)
+{
+    if (editGripStarted(score)) {
+        s_editData.curGrip = Grip::NO_GRIP;
+    }
+}
+
+void leve::editAfterSelecting(Score* score, EngravingItem* element)
+{
+    if (element && score->selection().element() == element && element->needStartEditingAfterSelecting()) {
+        startEditElement(score, element);
+    }
+}
+
+std::string leve::editGripsJson(Score* score)
+{
+    if (!editing(score)) {
+        return "null";
+    }
+    EngravingItem* element = s_editData.element;
+    const EngravingItem* pageItem = element->findAncestor(ElementType::PAGE);
+    const std::vector<Page*>& pages = score->pages();
+    const auto found = pageItem ? std::find(pages.begin(), pages.end(), pageItem) : pages.end();
+    if (element->gripsCount() == 0 || found == pages.end()) {
+        return "null";
+    }
+    const PointF pageOffset = pageItem->pos();
+    const double scale = muse::draw::DrawData::CANVAS_DPI / DPI;
+    std::string points;
+    for (const PointF& p : element->gripsPositions(s_editData)) {
+        points += std::string(points.empty() ? "" : ", ") + "[" + std::to_string(p.x() * scale) + ", " + std::to_string(p.y() * scale) + "]";
+    }
+    //! updateGripAnchorLines: those of the current grip, else of the default one, but a line from a point to itself
+    const Grip anchorLinesGrip = s_editData.curGrip == Grip::NO_GRIP ? element->defaultGrip() : s_editData.curGrip;
+    std::string lines;
+    for (const LineF& line : element->gripAnchorLines(anchorLinesGrip)) {
+        if (line.p1() == line.p2()) {
+            continue;
+        }
+        const LineF l = line.translated(-pageOffset);
+        lines += std::string(lines.empty() ? "" : ", ") + "[" + std::to_string(l.p1().x() * scale) + ", " + std::to_string(l.p1().y() * scale)
+                 + ", " + std::to_string(l.p2().x() * scale) + ", " + std::to_string(l.p2().y() * scale) + "]";
+    }
+    //! (EditModeRenderer::drawItem: those it draws with drawSlurTieSegment)
+    const bool slur = element->isSlurTieSegment() || element->isLaissezVibSegment() || element->isPartialTieSegment()
+                      || element->isHammerOnPullOffSegment() || element->isTappingHalfSlurSegment();
+    return "{\"page\": " + std::to_string(found - pages.begin()) + ", \"points\": [" + points + "], \"cur\": "
+           + std::to_string(static_cast<int>(s_editData.curGrip)) + ", \"slur\": " + (slur ? "true" : "false")
+           + ", \"lines\": [" + lines + "]}";
+}
+
+void leve::editSave(const Score* score, std::string& state)
+{
+    if (editing(score)) {
+        state += "G " + std::to_string(static_cast<int>(s_editData.curGrip)) + "\n";
+    }
+}
+
+void leve::editRestore(Score* score, const std::string& grip)
+{
+    EngravingItem* element = score->selection().element();
+    if (grip.empty() || !element) {
+        editEnd(score);
+        return;
+    }
+    if (editing(score) && s_editData.element != element) {
+        doEndEditElement();
+    }
+    const int index = std::atoi(grip.c_str());
+    if (index >= 0 && index < element->gripsCount()) {
+        startEditGrip(score, element, Grip(index));
+    } else {
+        startEditElement(score, element);
+        if (editing(score)) {
+            s_editData.curGrip = Grip::NO_GRIP;
+        }
+    }
+}
+
 std::string leve::editStringsJson(const Score* score)
 {
     const Instrument* instrument = score ? editStringsInstrument(score) : nullptr;
@@ -2313,7 +2839,7 @@ bool leve::actionKnown(const std::string& code)
            || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == COPY || code == CUT || code == PASTE
            || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET
            || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code) || l9r4Action(code) || l9r5Action(code)
-           || code == EDIT_STRINGS;
+           || code == EDIT_STRINGS || code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG;
 }
 
 bool leve::actionMayEdit(const std::string& code)
@@ -2323,7 +2849,8 @@ bool leve::actionMayEdit(const std::string& code)
     return code == DELETE_SELECTION || sidewaysOf(code) || code == REST || padOf(code, pad) || noteOf(code) >= 0 || accidentalOf(code, type)
            || pitchOf(code) >= 0 || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == CUT
            || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET || l9rAction(code)
-           || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code) || l9r5Action(code) || code == EDIT_STRINGS;
+           || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code) || l9r5Action(code) || code == EDIT_STRINGS
+           || code == EDIT_KEY || code == EDIT_DRAG;
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -2368,6 +2895,10 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         //! Item L9r2: isNoteInputMode
         return noteInputMode(score);
     }
+    if (code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG) {
+        //! Item L9r12: while an element is edited
+        return editing(score);
+    }
     if (code == EDIT_STRINGS) {
         //! Item L9r11: the desktop's action is on with a score open (CTX_NOTATION_OPENED) and its dialog changes the
         //! instrument of a string tunings selected (EditStringData::initStringsData): the page's dialog asks for one
@@ -2390,7 +2921,9 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     //! the text's navigation while it is edited are the page's.)
     const EngravingItem* selected = score->selection().element();
     const bool nudgeSideways = sidewaysOf(code) && selected && selected->isTextBase();
-    if (sidewaysOf(code) && !nudgeSideways) {
+    //! Item L9r12: on an element whose grip is edited, NotationInteraction::nudgeAnchors
+    const bool nudgeGripSideways = sidewaysOf(code) && !nudgeSideways && selected && selected->hasGrips() && editGripStarted(score);
+    if (sidewaysOf(code) && !nudgeSideways && !nudgeGripSideways) {
         return selectionAction(score, code, out.click);
     }
 
@@ -2416,6 +2949,10 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         //! Item L9r6: nudge, then seekAndPlaySelectedElement(playChord false)
         const bool quickly = code == MOVE_LEFT_QUICKLY || code == MOVE_RIGHT_QUICKLY;
         nudgeElement(score, code == MOVE_LEFT || code == MOVE_LEFT_QUICKLY ? 'l' : 'r', quickly);
+        seekAndPlaySelectedElement(score, out);
+    } else if (nudgeGripSideways) {
+        //! Item L9r12: nudgeAnchors, then seekAndPlaySelectedElement(playChord false)
+        nudgeAnchors(score, code == MOVE_LEFT || code == MOVE_LEFT_QUICKLY ? 'l' : 'r');
         seekAndPlaySelectedElement(score, out);
     } else if (tool != NoteTool::NONE) {
         //! Item L9r3
@@ -2458,12 +2995,25 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
             leve::noteInputRealtimeAdvance(score);
         }
     } else if (code == CANCEL) {
-        //! NotationActionController::resetState (what plays stops: the page's)
+        //! NotationActionController::resetState (what plays stops: the page's). Item L9r12: a grip edited ends its
+        //! editing, the element left selected; an element edited without a grip ends it, and the selection goes
         if (noteInputMode(score)) {
             toggleNoteInput(score, out);
-        } else if (!score->selection().isNone()) {
-            selectionClear(score);
+        } else if (editGripStarted(score)) {
+            editEnd(score);
+        } else {
+            editEnd(score);
+            if (!score->selection().isNone()) {
+                selectionClear(score);
+            }
         }
+    } else if (code == EDIT_KEY) {
+        //! Item L9r12: a key while an element is edited (NotationViewInputController::keyPressEvent: editElement)
+        done = editKey(score, args);
+    } else if (code == EDIT_GRIP || code == EDIT_DRAG) {
+        //! Item L9r12: a press on a grip, and its drag
+        bool dragged = false;
+        done = editDrag(score, args, &dragged);
     } else if (padOf(code, pad)) {
         padNote(score, pad, out);
     } else if (note >= 0) {

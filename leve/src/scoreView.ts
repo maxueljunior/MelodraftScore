@@ -3,10 +3,12 @@
 // own canvas; a bigger one (from 400% on a computer, item L2c) only in the piece of it around the view, on a canvas laid
 // over the page, drawn again as the view scrolls past it. Zooming redraws at the new size.
 import { drawPage, loadImages, makeTextMasks, type DrawPage } from './draw';
-import type { LassoRect, LoopMarker, PageSize, PlayCursor, SelectionState, ShadowNote } from './protocol';
+import type { GripsState, LassoRect, LoopMarker, PageSize, PlayCursor, SelectionState, ShadowNote } from './protocol';
 
 /** CSS pixels per engine unit at 100%: the engine's unit is 1/360 inch, CSS has 96 pixels per inch. */
 export const CSS_PX_PER_UNIT = 96 / 360;
+/** Item L9r12: a grip's size on the screen (NotationInteraction::drawGripPoints' DEFAULT_GRIP_SIZE), in CSS pixels. */
+const GRIP_SIZE = 8;
 /** The most pixels a page drawn whole may take (16 MB of memory). A bigger page is drawn by pieces (item L2c). */
 const WHOLE_PAGE_PIXELS = 4_000_000;
 /** A piece reaches this share of the view past each side of it, so what scrolls in is drawn already; it is drawn
@@ -101,6 +103,12 @@ export class ScoreView {
   private readonly rulerEl = Object.assign(document.createElement('canvas'), { className: 'shadow-note input-ruler', hidden: true });
   private ruler: ShadowNote | null = null;
   private rulerWanted = false;
+  /** Item L9r12: the grips of the element edited (NotationInteraction::drawGripPoints and drawAnchorLines), drawn over
+   *  its page in screen pixels, as the desktop draws them at any zoom. */
+  private readonly gripsEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  private grips: GripsState | null = null;
+  /** A grip being dragged: its index and where it is now, in page units (the engine moves it when the drag ends). */
+  private gripDrag: { index: number; x: number; y: number } | null = null;
 
   private readonly scroller: HTMLElement;
   private readonly load: (index: number) => Promise<DrawPage>;
@@ -213,6 +221,99 @@ export class ScoreView {
     this.ruler = null;
     this.shadow = null;
     this.placeShadow();
+    this.grips = null;
+    this.gripDrag = null;
+    this.placeGrips();
+  }
+
+  /** Item L9r12: shows the grips of the element edited, or hides them with null. */
+  setGrips(grips: GripsState | null): void {
+    this.grips = grips;
+    this.gripDrag = null;
+    this.placeGrips();
+  }
+
+  get gripsShown(): GripsState | null {
+    return this.grips;
+  }
+
+  /** Item L9r12: the grip under a point of the screen (NotationInteraction::isHitGrip: the grip's square grown by half
+   *  its size on each side, `grow` times larger for a finger), or -1. */
+  gripAt(clientX: number, clientY: number, grow = 1): number {
+    const grips = this.grips;
+    const slot = grips ? this.slots[grips.page] : undefined;
+    if (!grips || !slot) return -1;
+    const scale = CSS_PX_PER_UNIT * this.zoomValue;
+    const r = slot.canvas.getBoundingClientRect();
+    const half = GRIP_SIZE * grow;
+    for (let i = 0; i < grips.points.length; i++) {
+      const [x, y] = grips.points[i];
+      if (Math.abs(clientX - (r.left + x * scale)) <= half && Math.abs(clientY - (r.top + y * scale)) <= half) return i;
+    }
+    return -1;
+  }
+
+  /** Item L9r12: a grip dragged to a point (page units of the grips' page) is drawn there until the engine answers;
+   *  null puts it back. */
+  setGripDrag(drag: { index: number; x: number; y: number } | null): void {
+    this.gripDrag = drag;
+    this.placeGrips();
+  }
+
+  /** The grips as EditModeRenderer draws them: squares of 8 screen pixels with the score's black pen, the current one
+   *  filled in scoreGreyColor; for a slur or a tie, the line through its grips in scoreGreyColor first; and the anchor
+   *  lines, dotted 2 pixels wide in formattingColor, with a dot of 4 pixels at each end. */
+  private placeGrips(): void {
+    const grips = this.grips;
+    const slot = grips ? this.slots[grips.page] : undefined;
+    const svg = this.gripsEl;
+    if (!grips || !slot || !grips.points.length) {
+      svg.style.display = 'none';
+      svg.replaceChildren();
+      return;
+    }
+    if (svg.parentElement !== this.pages) {
+      svg.setAttribute('class', 'edit-grips');
+      svg.setAttribute('aria-hidden', 'true');
+      this.pages.append(svg);
+    }
+    const scale = CSS_PX_PER_UNIT * this.zoomValue;
+    const width = slot.size.width * scale;
+    const height = slot.size.height * scale;
+    svg.style.left = `${slot.canvas.offsetLeft}px`;
+    svg.style.top = `${slot.canvas.offsetTop}px`;
+    svg.setAttribute('width', String(width));
+    svg.setAttribute('height', String(height));
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    const points = grips.points.map(([x, y], i): [number, number] =>
+      this.gripDrag?.index === i ? [this.gripDrag.x * scale, this.gripDrag.y * scale] : [x * scale, y * scale],
+    );
+    const ns = 'http://www.w3.org/2000/svg';
+    const make = (name: string, attrs: Record<string, string | number>): SVGElement => {
+      const el = document.createElementNS(ns, name);
+      for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, String(value));
+      return el;
+    };
+    const children: SVGElement[] = [];
+    for (const [x1, y1, x2, y2] of grips.lines) {
+      const [a, b, c, d] = [x1 * scale, y1 * scale, x2 * scale, y2 * scale];
+      children.push(make('line', { x1: a, y1: b, x2: c, y2: d, class: 'anchor-line' }));
+      children.push(make('circle', { cx: a, cy: b, r: 4, class: 'anchor-dot' }));
+      children.push(make('circle', { cx: c, cy: d, r: 4, class: 'anchor-dot' }));
+    }
+    if (grips.slur && points.length >= 6) {
+      // START, BEZIER1, SHOULDER, BEZIER2, END, DRAG and back to START
+      const order = [0, 2, 3, 4, 1, 5, 0];
+      children.push(make('polyline', { points: order.map((i) => points[i].map((v) => v.toFixed(2)).join(',')).join(' '), class: 'grip-line' }));
+    }
+    points.forEach(([x, y], i) => {
+      // Half a pixel off, so the 1-pixel pen lies on whole pixels
+      const left = Math.round(x - GRIP_SIZE / 2) + 0.5;
+      const top = Math.round(y - GRIP_SIZE / 2) + 0.5;
+      children.push(make('rect', { x: left, y: top, width: GRIP_SIZE, height: GRIP_SIZE, class: i === grips.cur ? 'grip current' : 'grip' }));
+    });
+    svg.replaceChildren(...children);
+    svg.style.display = '';
   }
 
   /** Shows the note input's shadow note (item L9h), or hides it with null. */
@@ -605,6 +706,7 @@ export class ScoreView {
     this.placeRange();
     this.placeInput();
     this.placeShadow();
+    this.placeGrips();
   }
 
   /** The engine laid the score out again (as after a video export, item L6g): each page is asked for again. Item L9b:

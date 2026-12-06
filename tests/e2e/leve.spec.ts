@@ -7574,6 +7574,62 @@ test.describe('light version', () => {
     await expect(status).toContainText(/Nota; Altura: C5.*Compasso: 7/);
   });
 
+  // Item L9r12: S on a note out of note input edits the slur by its end grip (six grips drawn, the end one filled); the
+  // arrows move the grip ("Editar acionamento de tecla"), Tab goes to the next grip, a drag of the end grip moves it ("Arrastar
+  // elemento"), Esc ends the editing with the slur still selected (that the .mscx of 4 scenarios is the prototype's,
+  // tools/leve/check-note-input*.mjs check)
+  test('the grips of a slur: S on a note, the keys, a drag and Esc', async ({ page }) => {
+    await start(page);
+    const status = page.locator('#status');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const grips = page.locator('.edit-grips .grip');
+    const idle = () => page.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
+    const press = async (key: string, times = 1) => {
+      for (let k = 0; k < times; k += 1) {
+        await page.keyboard.press(key);
+        await idle();
+      }
+    };
+    await openShort(page, 'tests/fixtures/note-input/base.mscz');
+    await page.locator('#score').focus();
+    await press('Control+Home');
+    for (const key of ['n', '5', 'c', 'd', 'e', 'Escape', 'ArrowLeft', 'ArrowLeft', 's']) await press(key);
+    await expect(grips).toHaveCount(6);
+    await expect(page.locator('.edit-grips .grip.current')).toHaveCount(1);
+    await expect(page.locator('.edit-grips .grip-line')).toHaveCount(1);
+    await expect(status).toContainText('Ligadura');
+    await press('ArrowUp');
+    await expect(undo).toHaveAttribute('title', /Editar acionamento de tecla/);
+    // Tab: the next grip is the current one (the end is the second, BEZIER1 the third)
+    await expect(grips.nth(1)).toHaveClass(/current/);
+    await press('Tab');
+    await expect(grips.nth(2)).toHaveClass(/current/);
+    // The end grip dragged by the mouse: the grip pressed (the first whose area holds the press, findGrip) becomes the
+    // current one and goes where the pointer went
+    const boxes = await grips.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect));
+    const box = boxes[1];
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 10, y - 10, { steps: 3 });
+    await page.mouse.move(x + 20, y - 20, { steps: 3 });
+    await page.mouse.up();
+    await idle();
+    await expect(undo).toHaveAttribute('title', /Arrastar elemento/);
+    const current = await grips.evaluateAll((els) => els.findIndex((el) => el.classList.contains('current')));
+    expect(current).toBe(1);
+    const moved = await grips.nth(current).boundingBox();
+    expect(Math.abs(moved!.x - boxes[current].x - 20)).toBeLessThan(3);
+    expect(Math.abs(moved!.y - boxes[current].y + 20)).toBeLessThan(3);
+    // Esc: no grips; a second Esc clears the selection (that the first keeps the slur selected, check-note-input.mjs
+    // checks in the engine)
+    await press('Escape');
+    await expect(grips).toHaveCount(0);
+    await press('Escape');
+    await expect(grips).toHaveCount(0);
+  });
+
   // Item L9f2: Tuplets > Other... (the toolbar's tuplet menu and Add > Tuplets): the "Create tuplet" dialog with the ratio
   // 3/2 and the style's number and bracket, the ratio kept to 1 to 9999, OK doing the tuplet chosen, Cancel and Esc doing
   // nothing, and the window for a ratio that gives no note value (that the .mscx of 6 scenarios is the prototype's,

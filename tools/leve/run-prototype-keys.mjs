@@ -32,7 +32,7 @@ for (const arg of process.argv.slice(2).filter((a) => a.startsWith('--ini='))) {
 const iniText = [...iniSections].map(([section, lines]) => `[${section}]\n${lines.join('\n')}\n`).join('');
 const steps = JSON.parse(readFileSync(scenarioFile, 'utf8'));
 
-const KEY_NAMES = { ctrl: 'Control', shift: 'Shift', alt: 'Alt', esc: 'Escape', delete: 'Delete', left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', home: 'Home', end: 'End', numenter: 'NumpadEnter', backspace: 'Backspace', enter: 'Enter' };
+const KEY_NAMES = { ctrl: 'Control', shift: 'Shift', alt: 'Alt', esc: 'Escape', delete: 'Delete', left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', home: 'Home', end: 'End', numenter: 'NumpadEnter', backspace: 'Backspace', enter: 'Enter', tab: 'Tab' };
 const toPlaywright = (token) => token.split('+').map((part) => KEY_NAMES[part] ?? part).join('+');
 
 // Real Chrome, as run-web.mjs

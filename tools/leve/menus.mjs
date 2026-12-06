@@ -412,7 +412,9 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // Item L9r5: NotationInteraction::addFret (the frets of the tablature)
   'Enter note at fret %1',
   // Item L9r6: NotationInteraction::moveLyrics and nudge (the arrows on a lyric, a text or an articulation)
-  'Move lyrics', 'Nudge element'];
+  'Move lyrics', 'Nudge element',
+  // Item L9r12: the grips (handleKeyPress, nudgeAnchors, and startDrag with one element: its plural, n 1)
+  'Keystroke edit', 'Nudge', 'Drag element(s)'];
 const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
 const notationSrc = [
   ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp', 'notationnoteinput.cpp', 'notationinteraction.cpp', 'notationmidiinput.cpp'].map((file) =>
@@ -425,20 +427,37 @@ const notationSrc = [
   ...['instrumentsettingsmodel.cpp', 'staffsettingsmodel.cpp', 'systemobjectslayersettingsmodel.cpp'].map((file) => join(settingsModels, file)),
 ].map((file) => readFileSync(join(ms, file), 'utf8')).join('');
 for (const name of UNDOABLE) {
-  if (!notationSrc.includes(`TranslatableString("undoableAction", "${name}")`)) throw new Error(`"${name}" is not an undoable action of the notation`);
+  // (item L9r12: a name with a number, "Drag element(s)", has more arguments)
+  const call = `TranslatableString("undoableAction", "${name}"`;
+  if (!notationSrc.includes(`${call})`) && !notationSrc.includes(`${call}, nullptr, `)) throw new Error(`"${name}" is not an undoable action of the notation`);
 }
 for (const text of ['"Undo ‘%1’"', '"Redo ‘%1’"']) {
   if (!appMenu.includes(text)) throw new Error(`${text} is not in appmenumodel.cpp`);
 }
+// Item L9r12: a name with a number ("Drag element(s)", a <message numerus="yes">, which readTranslation skips) as the
+// desktop shows it for one element: the first <numerusform> of each translation (en_US's in English; without one, the
+// source's text)
+const numerusNames = (code) => {
+  const text = readFileSync(join(ms, `share/locale/musescore_${code}.ts`), 'utf8');
+  const map = new Map();
+  for (const msg of text.matchAll(/<message numerus="yes">([\s\S]*?)<\/message>/g)) {
+    const source = msg[1].match(/<source>([\s\S]*?)<\/source>/);
+    const first = msg[1].match(/<translation(?![^>]*(?:unfinished|obsolete|vanished))[^>]*>\s*<numerusform>([\s\S]*?)<\/numerusform>/);
+    if (source && first && first[1].trim()) map.set(entity(source[1]), entity(first[1]));
+  }
+  return map;
+};
+const numerusUndo = Object.fromEntries(['en_US', 'pt_BR', ...Object.values(LOCALES)].map((code) => [code, numerusNames(code)]));
+const undoName = (code, name, fallback) => numerusUndo[code].get(name) ?? fallback();
 const undoTitles = {
   undo: { en: 'Undo ‘%1’', pt: ptOf('action', 'Undo ‘%1’') },
   redo: { en: 'Redo ‘%1’', pt: ptOf('action', 'Redo ‘%1’') },
-  names: Object.fromEntries(UNDOABLE.map((name) => [name, { en: name, pt: ptOf('undoableAction', name) }])),
+  names: Object.fromEntries(UNDOABLE.map((name) => [name, { en: undoName('en_US', name, () => name), pt: undoName('pt_BR', name, () => ptOf('undoableAction', name)) }])),
 };
 const undoX = mapX((l) => ({
   undo: xOf('action', 'Undo ‘%1’')[l],
   redo: xOf('action', 'Redo ‘%1’')[l],
-  names: Object.fromEntries(UNDOABLE.map((name) => [name, xOf('undoableAction', name)[l]])),
+  names: Object.fromEntries(UNDOABLE.map((name) => [name, undoName(LOCALES[l], name, () => xOf('undoableAction', name)[l])])),
 }));
 const actionsText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // The titles (en, pt, with & before the letter that opens it from the keyboard) and shortcuts (k) of the actions

@@ -1,0 +1,6 @@
+[
+  { "name": "S on a note: its end grip nudged, then its end moved by Shift", "keys": "bar:1 n 5 c d e f esc left left left s right right up shift+right shift+right esc" },
+  { "name": "Tab through the grips, nudged with Ctrl, Home", "keys": "bar:3 n 5 c d e f esc left left left s tab tab down down tab ctrl+right home tab shift+tab up esc" },
+  { "name": "a slur selected by Alt+Right, by its middle grip", "keys": "bar:5 n 5 c s d e s f esc left left left alt+right ctrl+right ctrl+down right shift+left esc" },
+  { "name": "a slur's start moved back by Shift, its end a measure on by Ctrl+Shift", "keys": "bar:8 n 5 c d e f g a esc left left left s shift+tab shift+left shift+left tab ctrl+shift+right esc" }
+]

@@ -124,6 +124,9 @@ function keyOf(key) {
   // Item L9r6: the next and previous element, and Left with Ctrl
   const L9R6 = { 'alt+right': 'Alt+ArrowRight', 'alt+left': 'Alt+ArrowLeft', 'ctrl+left': 'Control+ArrowLeft' };
   if (L9R6[key]) return L9R6[key];
+  // Item L9r12: the keys on the grips of a slur edited
+  const L9R12 = { tab: 'Tab', 'shift+tab': 'Shift+Tab', home: 'Home', 'ctrl+shift+left': 'Control+Shift+ArrowLeft', 'ctrl+shift+right': 'Control+Shift+ArrowRight' };
+  if (L9R12[key]) return L9R12[key];
   throw new Error(`no key for ${key}`);
 }
 
@@ -389,6 +392,8 @@ if (!wanted.length) {
     ['tab-input', 'tab-base.mscz'], ['drum-input', 'drum-base.mscz'],
     // (item L9r6: the arrows on lyrics, texts and articulations)
     ['text-arrows', 'text-base.mscz'],
+    // (item L9r12: the grips of a slur, by their keys)
+    ['slur-grips', 'base.mscz'],
     // (item L9r13: with Preferences > Note input's "To previous note entered", as the browser keeps it)
     ['accidentals-previous', 'base.mscz']]) {
     console.log(`the other actions on notes, ${stepsFile}.json (item L9r3)`);
