@@ -2536,6 +2536,9 @@ char* leve_page_json(int page, int canvas)
         opt.isSetViewport = true;
         opt.isMultiPage = false;
         opt.isPrinting = true;
+        //! Item L9r15: the canvas has the warning colors of the desktop's (notes outside of the range, guitar bends;
+        //! Preferences > Note input), and nothing else of a page painted out of printing; an export has none
+        opt.showWarnings = canvas != 0;
 
         renderer->paintScore(&painter, score, opt);
     }

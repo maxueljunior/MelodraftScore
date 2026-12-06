@@ -246,7 +246,7 @@ prefs(ALL_ON);
 if (harmony.on !== 1 || harmony.off !== 0) fail(`a chord symbol heard: ${JSON.stringify(harmony)}`);
 else console.log('a chord symbol: heard with "Play chord symbols and Nashville numbers", not without');
 // The colors (MScore::warnPitchRange, warnGuitarBends): a change says the score is drawn otherwise, and no change does
-// not. (The page draws the score as printed, isPrinting, so it shows no warning colors yet: item L9r15.)
+// not. (The colors themselves, on the page's canvas: check-warning-colors.mjs, item L9r15.)
 const colorSays = [prefs(ALL_ON - 8), prefs(ALL_ON - 8), prefs(ALL_ON - 16 - 8), prefs(ALL_ON)];
 if (JSON.stringify(colorSays) !== '[1,0,1,1]') fail(`leve_note_input_prefs said ${JSON.stringify(colorSays)} for the colors changed`);
 else console.log('the note colors: a change says the score is drawn otherwise, no change does not');

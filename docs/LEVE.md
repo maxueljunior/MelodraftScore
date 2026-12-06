@@ -64,7 +64,6 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 *Ordem (revista em 2026-12-04): a entrada de notas inteira (L9r7 a L9r12, L5r2, L9k), a partitura nova e os compassos (L10a, L10b; o desenho de base e as provas estão nas seções L9 e L9a do registro), o celular (L7h, L5u) e o L8, que fecha o lançamento com o usuário.*
 
 *O resto da entrada de notas (o que já foi feito e o detalhe de cada item: registro, L9r a L9r6):*
-- [ ] **L9r15. As cores de aviso na tela [Opus]**: as notas fora da tessitura e as dobras de guitarra coloridas (`MScore::warnPitchRange`, `warnGuitarBends`, já ligadas pelas Preferências, L9r13): `leve_page_json` desenha a página como impressa (`isPrinting`), sem as cores; desenhar sem isso só os avisos, provado pelos comandos de desenho.
 - [ ] **L9r9. Colar imagem e texto de outro programa [Opus]**: `Score::cmdPaste` com `hasImage` (a imagem solta sobre cada elemento; o `saveAsPng` do motor leve não faz nada) e o texto na edição de texto (`pasteIntoTextEdit`, com o L10c); pelo evento `paste` do navegador (detalhe: registro, L9r4).
 - [ ] **L9r10. O painel Percussão [Opus]**: Visualizar > Percussão (O), os blocos, Personalizar kit, a nota-sombra e o menu dela, Preferências > Percussão (L9r5).
 - [ ] **L9r11. Editar cordas e o toque da tablatura [Opus]**: `edit-strings` e os trastes e cordas no celular.
@@ -99,6 +98,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - [ ] **L10r. Preferências restantes [Sonnet]**: Aparência, Atalhos, Pastas, Avançado e o salvamento automático.
 - [ ] **L10s. Configuração de reprodução e Áreas de trabalho [Sonnet]**: o diálogo, as áreas e o seletor da barra de status.
 - [ ] **L10t. Ajuda e Sobre [Sonnet]**: atualizações, diagnóstico, Sobre, acessibilidade, F1, configurações de fábrica e Aprender.
+- [ ] **L9r16. Os outros avisos coloridos da tela [Opus]**: a nota que a harpa não toca pelo diagrama de pedais (`TDraw` da nota) e a cifra mal escrita (`Harmony::curColor`), que o MuseScore também só pinta fora da impressão; pelo `showWarnings` do L9r15. Os de Visualizar > Exibir (traste em conflito, compasso irregular) vão com o L10m.
 - [ ] **L2k36. Os espaços do grego e do cirílico de `segoe-greek` no `pdftotext` [Opus]**: linhas que o xpdf junta ou separa diferente do app.
 - [ ] **L2k28. O "♭" e o "♮" num texto em Segoe UI [Opus]**: a fonte do Windows que o app usa para eles, e os avanços.
 - [ ] **L2k12. O peso da tabela da Segoe UI [Opus]**: 123 KB com Brotli; baixar a parte fora do latim só quando usada.

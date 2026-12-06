@@ -1,0 +1,65 @@
+Light version (item L9r15): the warning colors on a page painted as printed. The light version paints its canvas as
+printed (leve_page_json: ScorePaintOptions::isPrinting), so that what is invisible, the breaks, the frames and the
+other marks of the desktop's editor stay off the page (Visualizar > Exibir is item L10m). The desktop paints its canvas
+out of printing, and colors there the notes outside of the instrument's range (MScore::warnPitchRange) and the guitar
+bends and hammer-ons/pull-offs outside of the playable range (MScore::warnGuitarBends), each by Preferences > Note
+input. PaintOptions::showWarnings gives these two colors to a page painted as printed: the light version's canvas
+sets it, an export and printing do not, and nothing else changes.
+
+diff --git a/src/engraving/rendering/paintoptions.h b/src/engraving/rendering/paintoptions.h
+--- a/src/engraving/rendering/paintoptions.h
++++ b/src/engraving/rendering/paintoptions.h
+@@ -26,5 +26,8 @@
+ {
+     bool isPrinting = false;
+     bool invertColors = false;
++    // Light version (item L9r15): the warning colors of the screen (MScore::warnPitchRange, warnGuitarBends) on a page
++    // painted as printed, as the light version paints its canvas
++    bool showWarnings = false;
+ };
+ }
+diff --git a/src/engraving/rendering/score/tdraw.cpp b/src/engraving/rendering/score/tdraw.cpp
+--- a/src/engraving/rendering/score/tdraw.cpp
++++ b/src/engraving/rendering/score/tdraw.cpp
+@@ -2366,7 +2366,7 @@
+         }
+         // warn if pitch extends usable range of instrument
+         // by coloring the notehead
+-        if (item->chord() && item->chord()->segment() && item->staff() && !opt.isPrinting
++        if (item->chord() && item->chord()->segment() && item->staff() && (!opt.isPrinting || opt.showWarnings)
+             && MScore::warnPitchRange && !item->staff()->isDrumStaff(item->chord()->tick())) {
+             const Instrument* in = item->part()->instrument(item->chord()->tick());
+             int i = item->ppitch();
+diff --git a/src/engraving/dom/guitarbend.cpp b/src/engraving/dom/guitarbend.cpp
+--- a/src/engraving/dom/guitarbend.cpp
++++ b/src/engraving/dom/guitarbend.cpp
+@@ -1007,7 +1007,7 @@
+ 
+ Color GuitarBend::curColor(const rendering::PaintOptions& opt) const
+ {
+-    if (!opt.isPrinting && MScore::warnGuitarBends) {
++    if ((!opt.isPrinting || opt.showWarnings) && MScore::warnGuitarBends) {
+         if (m_isInvalid) {
+             return selected() ? configuration()->criticalSelectedColor() : configuration()->criticalColor();
+         }
+diff --git a/src/engraving/dom/hammeronpulloff.cpp b/src/engraving/dom/hammeronpulloff.cpp
+--- a/src/engraving/dom/hammeronpulloff.cpp
++++ b/src/engraving/dom/hammeronpulloff.cpp
+@@ -52,7 +52,7 @@
+ 
+ Color HammerOnPullOffSegment::curColor(const rendering::PaintOptions& opt) const
+ {
+-    if (!opt.isPrinting && MScore::warnGuitarBends && !isValid()) {
++    if ((!opt.isPrinting || opt.showWarnings) && MScore::warnGuitarBends && !isValid()) {
+         return selected() ? configuration()->criticalSelectedColor() : configuration()->criticalColor();
+     }
+ 
+@@ -311,7 +311,7 @@
+ 
+ Color HammerOnPullOffText::curColor(const rendering::PaintOptions& opt) const
+ {
+-    if (!isValid() && MScore::warnGuitarBends && !opt.isPrinting) {
++    if (!isValid() && MScore::warnGuitarBends && (!opt.isPrinting || opt.showWarnings)) {
+         return selected() ? configuration()->criticalSelectedColor() : configuration()->criticalColor();
+     }
+ 
