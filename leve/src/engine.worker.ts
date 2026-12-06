@@ -1851,6 +1851,8 @@ let elementsHeard = 0;
 /** Item L9r8: the input's notes heard ('playInputNotes') and the metronome's clicks ('playMetronome'). */
 let inputNotesHeard = 0;
 let metronomeClicks = 0;
+/** Item L9r17: the drums heard by the Percussion panel's Preview mode ('playDrum'). */
+let drumsHeard = 0;
 let signalMessages = 0;
 const meterLevels = new Map<string, [number, number]>();
 const meterChanged = new Set<string>();
@@ -2060,6 +2062,7 @@ function stats(): EngineStats {
     elementsHeard,
     inputNotesHeard,
     metronomeClicks,
+    drumsHeard,
     engineParts: engine ? Object.keys(engine.leveParts.loaded) : [],
     lateParts: engine ? engine.leveParts.late.slice() : [],
     enginesReplaced: brokenEngines.length,
@@ -2546,6 +2549,15 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: { redraw } });
         break;
       }
+      case 'playDrum':
+        // Item L9r17: a pad heard in the Percussion panel's Preview mode (nothing before the audio engine is linked)
+        if (!engine || !opened) throw new Error('no score is open');
+        if (playing) {
+          engine.ccall('leve_play_drum', null, ['number'], [data.pitch]);
+          drumsHeard += 1;
+        }
+        reply({ id: data.id, ok: true, result: null });
+        break;
       case 'playMetronome':
         if (!engine || !opened) throw new Error('no score is open');
         if (playing) {

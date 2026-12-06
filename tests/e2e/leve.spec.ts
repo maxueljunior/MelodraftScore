@@ -7398,7 +7398,7 @@ test.describe('light version', () => {
     await idle();
     const snare = page.locator('.perc-pad[data-pitch="38"]');
     await expect(snare.locator('.perc-name')).toHaveText('Caixa Acústica');
-    await expect(snare).toHaveAttribute('aria-description', /MIDI 38/);
+    await expect(snare).toHaveAttribute('aria-description', /MIDI D2/);
     await snare.click();
     await idle();
     await expect(undo).toHaveAttribute('title', /Digitar nota/);
@@ -7414,8 +7414,29 @@ test.describe('light version', () => {
     await page.keyboard.press('Enter');
     await idle();
     await expect(undo).toHaveAttribute('title', /Digitar nota/);
-    // Preview, Layout and Customize kit are not here yet
+    // Customize kit is not here yet (L9r18)
     await expect(page.locator('.perc-tool', { hasText: 'Customizar kit' })).toHaveAttribute('aria-disabled', 'true');
+    // Item L9r17: Preview plays and writes nothing; Layout > 6 columns, a pad's menu > Delete pad, each undone
+    const written = await undo.getAttribute('title');
+    await page.locator('.perc-tool', { hasText: 'Visualização' }).click();
+    await snare.click();
+    await idle();
+    await expect(undo).toHaveAttribute('title', written!);
+    await page.locator('.perc-tool', { hasText: 'Escrever' }).click();
+    await page.locator('.perc-tool', { hasText: 'Layout' }).click();
+    await page.locator('.pop[role="menu"] [role^="menuitem"]', { hasText: '8 colunas' }).click();
+    await page.locator('.pop[role="menu"] [role^="menuitem"]', { hasText: /^6$/ }).click();
+    await idle();
+    await expect(page.locator('.perc-grid')).toHaveAttribute('style', /--perc-columns: 6/);
+    await expect(undo).toHaveAttribute('title', /Editar bateria/);
+    await snare.click({ button: 'right' });
+    await page.locator('.pop[role="menu"] [role^="menuitem"]', { hasText: 'Excluir pad' }).click();
+    await idle();
+    await expect(snare).toHaveCount(0);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await idle();
+    await expect(snare).toHaveCount(1);
     // A pitched staff: no pads
     await openShort(page, 'tests/fixtures/note-input/base.mscz');
     await page.locator('#score').focus();

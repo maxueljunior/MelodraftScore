@@ -2329,6 +2329,17 @@ function showPercussion(): void {
         void noteAction('note-action', `${pitch} ${mode}`);
         return true;
       },
+      // Item L9r17: PercussionPanelModel::playPitch (PlaybackController::playElements, with "Hear playback when editing"
+      // on; the first press starts the audio engine, as a click on a note does)
+      play: (pitch) => {
+        if (!current || !playSettings.hearWhenEditing) return;
+        hear(() => engine.request('playDrum', { pitch }));
+      },
+      // Item L9r17: NotationParts::replaceDrumset ("Edit drumset"), then the pads as they are now
+      change: async (args) => {
+        await noteAction('percussion-drumset', args);
+        await percussion?.refresh();
+      },
       tell,
     });
     panelBody.append(percussion.el);

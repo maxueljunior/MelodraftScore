@@ -4526,49 +4526,12 @@ char* leve_action_percussion()
         return nullptr;
     }
     const InputState& is = score->inputState();
-    const Drumset* inputDrumset = is.drumset();
-    if (!inputDrumset) {
+    Drumset drumset;
+    std::vector<int> pads;
+    if (!leve::percussionPads(score, drumset, pads)) {
         return nullptr;
     }
-    Drumset drumset = *inputDrumset;
     const int columns = static_cast<int>(drumset.percussionPanelColumns());
-    if (columns <= 0) {
-        return nullptr;
-    }
-
-    std::map<int, int> placed; // index -> pitch
-    std::vector<int> toAppend;
-    for (int pitch = 0; pitch < DRUM_INSTRUMENTS; ++pitch) {
-        if (!drumset.isValid(pitch)) {
-            continue;
-        }
-        const int row = drumset.panelRow(pitch);
-        const int column = drumset.panelColumn(pitch);
-        if (column >= columns || row < 0 || column < 0) {
-            toAppend.push_back(pitch);
-            continue;
-        }
-        placed[row * columns + column] = pitch;
-    }
-    int requiredSize = placed.empty() ? 0 : placed.rbegin()->first + 1;
-    for (int pitch : toAppend) {
-        DrumInstrument& drum = drumset.drum(pitch);
-        drum.panelRow = requiredSize / columns;
-        drum.panelColumn = requiredSize % columns;
-        placed[requiredSize++] = pitch;
-    }
-    requiredSize = ((requiredSize + columns - 1) / columns) * columns;
-    std::vector<int> pads(requiredSize, -1);
-    for (const auto& [index, pitch] : placed) {
-        pads[index] = pitch;
-    }
-    //! removeEmptyRows: an empty row goes, but the first
-    for (int row = static_cast<int>(pads.size()) / columns - 1; row >= 0; --row) {
-        const bool empty = std::all_of(pads.begin() + row * columns, pads.begin() + (row + 1) * columns, [](int p) { return p < 0; });
-        if (empty && pads.size() / columns > 1) {
-            pads.erase(pads.begin() + row * columns, pads.begin() + (row + 1) * columns);
-        }
-    }
 
     //! PercussionPanelModel::setDrumset: the instrument takes the places load gave
     const Staff* staff = is.staff();
@@ -6642,6 +6605,14 @@ void leve_play_element()
 void leve_play_input_notes()
 {
     leve::playbackPlayInputNotes(s_score, drawnScore());
+    leve::playbackPump();
+}
+
+//! Item L9r17: the drum of `pitch` heard, as a pad of the Percussion panel's Preview mode plays it (leveplayback.h,
+//! playbackPlayDrum). The page asks only with "Hear playback when editing" on (PlaybackController::playElements).
+void leve_play_drum(int pitch)
+{
+    leve::playbackPlayDrum(s_score, drawnScore(), pitch);
     leve::playbackPump();
 }
 

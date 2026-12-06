@@ -38,6 +38,7 @@
 
 #include "engraving/compat/dummyelement.h"
 #include "engraving/dom/chord.h"
+#include "engraving/dom/drumset.h"
 #include "engraving/dom/factory.h"
 #include "engraving/dom/input.h"
 #include "engraving/dom/instrument.h"
@@ -943,6 +944,48 @@ public:
             return;
         }
         triggerInputNotes(*m_model, shown);
+        async::processMessages();
+    }
+
+    //! Item L9r17: PercussionPanelModel::playPitch, a pad pressed in the Percussion panel's Preview mode: the drum
+    //! note PercussionUtilities::getDrumNoteForPreview makes for `pitch` of the input state's drumset (a quarter chord
+    //! with the drum's note, line, notehead and voice), on the input segment and track, heard by playElements.
+    void playDrum(MasterScore* score, Score* shown, int pitch)
+    {
+        if (!score || !shown || !isAudioStarted()) {
+            return;
+        }
+        if (m_score && m_score != score && m_player && m_player->playbackStatus() == PlaybackStatus::Running) {
+            return;
+        }
+        const InputState& is = shown->inputState();
+        const Drumset* drumset = is.drumset();
+        Segment* seg = is.segment();
+        if (!drumset || !seg || pitch < 0 || pitch >= DRUM_INSTRUMENTS || !drumset->isValid(pitch)) {
+            return;
+        }
+        load(score);
+        if (!m_loaded || !m_model) {
+            return;
+        }
+        const int voice = drumset->voice(pitch);
+        Chord* chord = Factory::createChord(seg);
+        chord->setDurationType(DurationType::V_QUARTER);
+        chord->setStemDirection(drumset->stemDirection(pitch));
+        chord->setTrack(voice);
+        Note* note = Factory::createNote(chord);
+        note->setParent(chord);
+        note->setTrack(voice);
+        note->setPitch(pitch);
+        note->setTpcFromPitch();
+        note->setLine(drumset->line(pitch));
+        note->setHeadGroup(drumset->noteHead(pitch));
+        chord->add(note);
+        //! (chord->setParent(inputState.segment()); chord->setTrack(inputState.track()), which its note takes too)
+        chord->setParent(seg);
+        chord->setTrack(is.track());
+        triggerForEditing(*m_model, { chord });
+        delete chord;
         async::processMessages();
     }
 
@@ -2781,6 +2824,13 @@ void leve::playbackPlayInputNotes(MasterScore* score, Score* shown)
 {
     if (s_playback) {
         s_playback->playInputNotes(score, shown);
+    }
+}
+
+void leve::playbackPlayDrum(MasterScore* score, Score* shown, int pitch)
+{
+    if (s_playback) {
+        s_playback->playDrum(score, shown, pitch);
     }
 }
 

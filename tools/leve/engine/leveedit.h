@@ -39,6 +39,7 @@
 #include "leveselection.h"
 
 namespace mu::engraving {
+class Drumset;
 class EngravingItem;
 class Score;
 class ShadowNote;
@@ -82,6 +83,12 @@ struct ActionOut {
 //! selected, as {"frets", "strings": [[pitch, open (1 or 0), startFret, useFlat (1 or 0)], …] from the lowest string},
 //! or "null" without one
 std::string editStringsJson(const mu::engraving::Score* score);
+
+//! Item L9r10 (moved here by L9r17): the Percussion panel's grid for the note input's drumset (NoteInputState::
+//! drumset), as PercussionPanelPadListModel::load and removeEmptyRows make it: `drumset` the drumset with the places load
+//! gave the drums without one, and `pads` the pitch at each place, row by row (-1 for an empty pad). False without a
+//! drumset.
+bool percussionPads(const mu::engraving::Score* score, mu::engraving::Drumset& drumset, std::vector<int>& pads);
 
 //! Whether `code` is one of the actions here (Undo and Redo too)
 bool actionKnown(const std::string& code);

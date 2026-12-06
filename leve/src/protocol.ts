@@ -205,6 +205,8 @@ export interface EngineStats {
   /** Item L9r8: the input's notes heard and the metronome's clicks, with the audio engine there. */
   inputNotesHeard: number;
   metronomeClicks: number;
+  /** Item L9r17: the drums the Percussion panel's Preview mode heard, with the audio engine there. */
+  drumsHeard: number;
   /** The engine's parts loaded so far (item L4d), and those the engine had to wait for (none, when the worker
    *  loaded each before it was needed). */
   engineParts: string[];
@@ -748,6 +750,9 @@ export type EngineRequest =
    *  (leve_play_metronome), with the audio engine there. */
   | { id: number; type: 'playInputNotes' }
   | { id: number; type: 'playMetronome'; tick: number }
+  /** Item L9r17: the drum of `pitch` of the input's drumset heard, a pad in the Percussion panel's Preview mode
+   *  (leve_play_drum), with the audio engine there. */
+  | { id: number; type: 'playDrum'; pitch: number }
   /** Item L9r13: Preferences > Note input's settings the engine uses (leve_note_input_prefs: appPrefs.ts's
    *  noteInputFlags, and the playback duration in ms), kept by the worker for an engine that starts again. */
   | { id: number; type: 'noteInputPrefs'; flags: number; duration: number }
@@ -857,6 +862,7 @@ export type EngineResult = {
   editStrings: StringsData | null;
   playInputNotes: null;
   playMetronome: null;
+  playDrum: null;
   /** Item L9r13: `redraw`, the score is drawn otherwise (a color of the notes changed): the view asks for its pages
    *  again. */
   noteInputPrefs: { redraw: boolean };

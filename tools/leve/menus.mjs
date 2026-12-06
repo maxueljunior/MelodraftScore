@@ -414,7 +414,9 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // Item L9r6: NotationInteraction::moveLyrics and nudge (the arrows on a lyric, a text or an articulation)
   'Move lyrics', 'Nudge element',
   // Item L9r12: the grips (handleKeyPress, nudgeAnchors, and startDrag with one element: its plural, n 1)
-  'Keystroke edit', 'Nudge', 'Drag element(s)'];
+  'Keystroke edit', 'Nudge', 'Drag element(s)',
+  // Item L9r17: NotationParts::replaceDrumset (the Percussion panel's Layout menu, Edit layout and each pad's menu)
+  'Edit drumset'];
 const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
 const notationSrc = [
   ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp', 'notationnoteinput.cpp', 'notationinteraction.cpp', 'notationmidiinput.cpp'].map((file) =>
@@ -759,6 +761,31 @@ const MS_MESSAGES = {
   percMidi: ['notation/percussion', 'MIDI %1'],
   percShortcut: ['notation/percussion', 'Shortcut %1'],
   percEmptyPad: ['notation/percussion', 'Empty pad'],
+  // Item L9r17: the Layout menu (PercussionPanelModel::layoutMenuItems), Edit layout (PercussionPanel.qml), each pad's
+  // menu (PercussionPanelPadModel::contextMenuItems) and its shortcut's dialog (EditPercussionShortcutDialog.qml,
+  // EditShortcutDialogContent.qml and editpercussionshortcutmodel.cpp)
+  percPadNames: ['notation/percussion', 'Pad names'],
+  percNotationPreview: ['notation/percussion', 'Notation preview'],
+  percColumns: ['notation/percussion', '%1 columns'],
+  percEditLayout: ['notation/percussion', 'Edit layout'],
+  percFinishEditing: ['notation/percussion', 'Finish editing'],
+  percResetLayout: ['notation/percussion', 'Reset layout'],
+  percAddRow: ['notation/percussion', 'Add row'],
+  percDeletePad: ['notation/percussion', 'Delete pad'],
+  percRow: ['notation/percussion', 'Row %1'],
+  percColumn: ['notation/percussion', 'Column %1'],
+  percOptions: ['notation/percussion', 'options'],
+  percDefineShortcut: ['shortcuts', 'Define keyboard shortcut…'],
+  scEnterShortcut: ['shortcuts', 'Enter shortcut'],
+  scDefinePercussion: ['shortcuts', 'Define percussion keyboard shortcut'],
+  scOld: ['shortcuts', 'Old shortcut:'],
+  scNew: ['shortcuts', 'New shortcut:'],
+  scTypeToSet: ['shortcuts', 'Type to set shortcut'],
+  scAssignedTo: ['shortcuts', 'This shortcut is already assigned to: <b>%1</b>'],
+  scReassign: ['shortcuts', 'Reassign shortcut for <b>%1</b>'],
+  scSureAssign: ['shortcuts', 'Are you sure you want to assign it to <b>%1</b> instead?'],
+  scNoLongerRun: ['shortcuts', 'When this instrument is selected, <b>%1</b> will no longer run <b>%2</b>.'],
+  clear: ['global', 'Clear'],
   pageView: ['action', 'Page view'],
   scores: ['appshell', 'Scores'],
   plugins: ['appshell', 'Plugins'],

@@ -27,6 +27,7 @@
 #include "engraving/dom/drumset.h"
 #include "engraving/dom/factory.h"
 #include "engraving/dom/input.h"
+#include "engraving/dom/instrtemplate.h"
 #include "engraving/dom/instrument.h"
 #include "engraving/dom/lyrics.h"
 #include "engraving/dom/masterscore.h"
@@ -389,6 +390,193 @@ bool editStrings(Score* score, const std::string& args, leve::ActionOut& out)
     StringData newStringData(static_cast<int>(frets), strings);
     score->undo(new ChangeStringData(instrument, newStringData));
     out.outsideStack = true;
+    return true;
+}
+
+//! Item L9r17: what the Percussion panel changes in its drumset (PercussionPanelModel), done with
+//! NotationParts::replaceDrumset (undoable: "Edit drumset"). The desktop has no action code for them (they are the
+//! panel's menus); the page sends "percussion-drumset" with args, one of:
+//! - "columns N": the Layout menu's "N columns" (setColumns)
+//! - "layout p p …": Edit layout's "Finish editing" (finishEditing), with the pitch at each place of the grid (-1 for an
+//!   empty pad), row by row, in the drumset's columns; a drum of the drumset not there was deleted (deleteRow)
+//! - "delete P": a pad's "Delete pad" (onDeletePadRequested)
+//! - "shortcut P K": a pad's "Define keyboard shortcut…" saved (onDefinePadShortcutRequested: K the new shortcut, "" when
+//!   cleared; another drum with K loses its own, EditPercussionShortcutModel::conflictDrumPitch)
+//! - "reset": the Layout menu's "Reset layout" (resetLayout, the instrument's template's drumset: no MuseSampler here)
+const char PERCUSSION_DRUMSET[] = "percussion-drumset";
+
+//! PercussionPanelModel::getCurrentInstrumentAndPart: the input state's staff's part, and its instrument at the input
+//! segment
+Instrument* percussionInstrument(const Score* score, Part** part)
+{
+    const InputState& is = score->inputState();
+    const Staff* staff = is.staff();
+    Part* p = staff ? staff->part() : nullptr;
+    if (part) {
+        *part = p;
+    }
+    return p && is.segment() ? p->instrument(is.segment()->tick()) : nullptr;
+}
+
+//! PercussionPanelPadListModel::constructDefaultLayout(defaultDrumset), on the panel's drumset `current` in `columns`
+Drumset percussionDefaultLayout(const Drumset& current, int columns, const Drumset& defaultDrumset)
+{
+    Drumset defaultLayout = current;
+    defaultLayout.setPercussionPanelColumns(defaultDrumset.percussionPanelColumns());
+    int highestIndex = -1;
+    std::vector<int> noTemplateFound;
+    for (int pitch = 0; pitch < DRUM_INSTRUMENTS; ++pitch) {
+        if (defaultDrumset.isValid(pitch) && !defaultLayout.isValid(pitch)) {
+            // Pitch was deleted - restore it...
+            defaultLayout.drum(pitch) = defaultDrumset.drum(pitch);
+            continue;
+        }
+        if (!defaultDrumset.isValid(pitch) || defaultLayout.name(pitch) != defaultDrumset.name(pitch)) {
+            //! (also a pitch with no drum in either, as the desktop's loop: it takes a place too, though nothing shows it)
+            noTemplateFound.push_back(pitch);
+            continue;
+        }
+        const int templateRow = defaultDrumset.drum(pitch).panelRow;
+        const int templateColumn = defaultDrumset.drum(pitch).panelColumn;
+        defaultLayout.drum(pitch).panelRow = templateRow;
+        defaultLayout.drum(pitch).panelColumn = templateColumn;
+        //! (numColumns(): the panel's columns, not the template's, as the desktop's)
+        const int modelIndex = templateRow * columns + templateColumn;
+        if (modelIndex > highestIndex) {
+            highestIndex = modelIndex;
+        }
+    }
+    for (int pitch : noTemplateFound) {
+        ++highestIndex;
+        defaultLayout.drum(pitch).panelRow = highestIndex / columns;
+        defaultLayout.drum(pitch).panelColumn = highestIndex % columns;
+    }
+    return defaultLayout;
+}
+
+//! Item L9r17: "percussion-drumset" (see above). False for args that are not the panel's, or when nothing changes.
+bool percussionDrumset(Score* score, const std::string& args)
+{
+    Part* part = nullptr;
+    Instrument* inst = percussionInstrument(score, &part);
+    Drumset panel;
+    std::vector<int> pads;
+    if (!inst || !inst->drumset() || !part || !leve::percussionPads(score, panel, pads)) {
+        return false;
+    }
+    const int columns = static_cast<int>(panel.percussionPanelColumns());
+    std::istringstream in(args);
+    std::string op;
+    in >> op;
+    Drumset updated = panel;
+    if (op == "columns") {
+        //! setColumns, from the menu's 4, 6, 8, 12, 16, 20 and 24 (layoutMenuItems)
+        int numColumns = 0;
+        static const std::set<int> menu { 4, 6, 8, 12, 16, 20, 24 };
+        if (!(in >> numColumns) || !menu.count(numColumns) || numColumns == columns) {
+            return false;
+        }
+        for (int pitch = 0; pitch < DRUM_INSTRUMENTS; ++pitch) {
+            if (!updated.isValid(pitch)) {
+                continue;
+            }
+            DrumInstrument& drum = updated.drum(pitch);
+            const int index = drum.panelRow * columns + drum.panelColumn;
+            drum.panelRow = index / numColumns;
+            drum.panelColumn = index % numColumns;
+        }
+        updated.setPercussionPanelColumns(numColumns);
+    } else if (op == "layout") {
+        //! finishEditing: removeEmptyRows, then each pad's row and column (and its shortcut, which a move keeps)
+        std::vector<int> list;
+        std::set<int> seen;
+        for (int pitch = 0; in >> pitch;) {
+            if (pitch != -1 && (!panel.isValid(pitch) || !seen.insert(pitch).second)) {
+                return false;
+            }
+            list.push_back(pitch);
+        }
+        if (!in.eof() || list.empty() || list.size() % columns != 0) {
+            return false;
+        }
+        for (int row = static_cast<int>(list.size()) / columns - 1; row >= 0; --row) {
+            const bool empty = std::all_of(list.begin() + row * columns, list.begin() + (row + 1) * columns, [](int p) { return p < 0; });
+            if (empty && list.size() / columns > 1) {
+                list.erase(list.begin() + row * columns, list.begin() + (row + 1) * columns);
+            }
+        }
+        for (int pitch = 0; pitch < DRUM_INSTRUMENTS; ++pitch) {
+            //! (deleteRow: the drums of a row deleted go from the drumset)
+            if (updated.isValid(pitch) && !seen.count(pitch)) {
+                updated.setDrum(pitch, DrumInstrument());
+            }
+        }
+        for (size_t i = 0; i < list.size(); ++i) {
+            if (list[i] < 0) {
+                continue;
+            }
+            DrumInstrument& drum = updated.drum(list[i]);
+            drum.panelRow = static_cast<int>(i) / columns;
+            drum.panelColumn = static_cast<int>(i) % columns;
+        }
+        //! ("Return if nothing changed after edit": the instrument's drumset is the panel's, PercussionPanelModel::
+        //! setDrumset, which leve_action_percussion does too)
+        if (updated == panel) {
+            return false;
+        }
+    } else if (op == "delete") {
+        int pitch = -1;
+        if (!(in >> pitch) || !panel.isValid(pitch)) {
+            return false;
+        }
+        updated.setDrum(pitch, DrumInstrument());
+    } else if (op == "shortcut") {
+        int pitch = -1;
+        if (!(in >> pitch) || !panel.isValid(pitch)) {
+            return false;
+        }
+        std::string key;
+        std::getline(in, key);
+        if (!key.empty() && key[0] == ' ') {
+            key.erase(0, 1);
+        }
+        const String shortcut = String::fromStdString(key);
+        //! EditPercussionShortcutModel::trySave: nothing when the shortcut is the same, or cleared when there was none
+        if (panel.shortcut(pitch) == shortcut) {
+            return false;
+        }
+        updated.drum(pitch).shortcut = shortcut;
+        //! PercussionUtilities::editPercussionShortcut: the conflicting drum's shortcut cleared
+        for (int other = 0; other < DRUM_INSTRUMENTS && !shortcut.isEmpty(); ++other) {
+            if (other != pitch && updated.isValid(other) && updated.shortcut(other) == shortcut) {
+                updated.drum(other).shortcut.clear();
+                break;
+            }
+        }
+    } else if (op == "reset") {
+        //! standardDefaultDrumset: InstrumentsRepository::instrumentTemplate(inst->id())'s drumset
+        const InstrumentTemplate* instTemplate = searchTemplate(inst->id());
+        if (!instTemplate || !instTemplate->drumset) {
+            return false;
+        }
+        updated = percussionDefaultLayout(panel, columns, *instTemplate->drumset);
+        //! ("Nothing changed after reset...")
+        if (updated == panel) {
+            return false;
+        }
+    } else {
+        return false;
+    }
+
+    //! NotationParts::replaceDrumset(key, updatedDrumset): each instrument of the part with the instrument's id
+    const String id = inst->id();
+    score->startCmd(TranslatableString("undoableAction", "Edit drumset"));
+    for (const auto& [tick, instrument] : part->instruments()) {
+        if (instrument && instrument->drumset() && instrument->id() == id) {
+            EditPart::replaceDrumset(score, part, Fraction::fromTicks(tick), updated);
+        }
+    }
+    score->endCmd();
     return true;
 }
 
@@ -2830,6 +3018,53 @@ std::string leve::editStringsJson(const Score* score)
     return "{\"frets\": " + std::to_string(data->frets()) + ", \"strings\": [" + strings + "]}";
 }
 
+bool leve::percussionPads(const Score* score, Drumset& drumset, std::vector<int>& pads)
+{
+    const Drumset* inputDrumset = score ? score->inputState().drumset() : nullptr;
+    if (!inputDrumset) {
+        return false;
+    }
+    drumset = *inputDrumset;
+    const int columns = static_cast<int>(drumset.percussionPanelColumns());
+    if (columns <= 0) {
+        return false;
+    }
+    std::map<int, int> placed; // index -> pitch
+    std::vector<int> toAppend;
+    for (int pitch = 0; pitch < DRUM_INSTRUMENTS; ++pitch) {
+        if (!drumset.isValid(pitch)) {
+            continue;
+        }
+        const int row = drumset.panelRow(pitch);
+        const int column = drumset.panelColumn(pitch);
+        if (column >= columns || row < 0 || column < 0) {
+            toAppend.push_back(pitch);
+            continue;
+        }
+        placed[row * columns + column] = pitch;
+    }
+    int requiredSize = placed.empty() ? 0 : placed.rbegin()->first + 1;
+    for (int pitch : toAppend) {
+        DrumInstrument& drum = drumset.drum(pitch);
+        drum.panelRow = requiredSize / columns;
+        drum.panelColumn = requiredSize % columns;
+        placed[requiredSize++] = pitch;
+    }
+    requiredSize = ((requiredSize + columns - 1) / columns) * columns;
+    pads.assign(requiredSize, -1);
+    for (const auto& [index, pitch] : placed) {
+        pads[index] = pitch;
+    }
+    //! removeEmptyRows: an empty row goes, but the first
+    for (int row = static_cast<int>(pads.size()) / columns - 1; row >= 0; --row) {
+        const bool empty = std::all_of(pads.begin() + row * columns, pads.begin() + (row + 1) * columns, [](int p) { return p < 0; });
+        if (empty && pads.size() / columns > 1) {
+            pads.erase(pads.begin() + row * columns, pads.begin() + (row + 1) * columns);
+        }
+    }
+    return true;
+}
+
 bool leve::actionKnown(const std::string& code)
 {
     Pad pad;
@@ -2839,7 +3074,7 @@ bool leve::actionKnown(const std::string& code)
            || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == COPY || code == CUT || code == PASTE
            || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET
            || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code) || l9r4Action(code) || l9r5Action(code)
-           || code == EDIT_STRINGS || code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG;
+           || code == EDIT_STRINGS || code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG || code == PERCUSSION_DRUMSET;
 }
 
 bool leve::actionMayEdit(const std::string& code)
@@ -2850,7 +3085,7 @@ bool leve::actionMayEdit(const std::string& code)
            || pitchOf(code) >= 0 || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == CUT
            || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET || l9rAction(code)
            || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code) || l9r5Action(code) || code == EDIT_STRINGS
-           || code == EDIT_KEY || code == EDIT_DRAG;
+           || code == EDIT_KEY || code == EDIT_DRAG || code == PERCUSSION_DRUMSET;
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -2903,6 +3138,11 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         //! Item L9r11: the desktop's action is on with a score open (CTX_NOTATION_OPENED) and its dialog changes the
         //! instrument of a string tunings selected (EditStringData::initStringsData): the page's dialog asks for one
         return editStringsInstrument(score) != nullptr;
+    }
+    if (code == PERCUSSION_DRUMSET) {
+        //! Item L9r17: the panel is enabled (PercussionPanelModel::enabled: a drumset) and its instrument has one
+        const Instrument* inst = percussionInstrument(score, nullptr);
+        return score->inputState().drumset() && inst && inst->drumset();
     }
     //! note-input and the methods (startNoteInputAllowed; item L9r2: toggle-insert-mode, isNotEditingElement), cancel, the pads, the accidentals, the rest, the
     //! voices, the tie, the slur, the duration doubled and halved and the paste (isNotationPage) and the arrows
@@ -2975,6 +3215,9 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     } else if (code == EDIT_STRINGS) {
         //! Item L9r11: Edit strings' OK
         done = editStrings(score, args, out);
+    } else if (code == PERCUSSION_DRUMSET) {
+        //! Item L9r17: the Percussion panel's Layout menu, Edit layout and each pad's menu
+        done = percussionDrumset(score, args);
     } else if (code == NOTE_INPUT) {
         toggleNoteInput(score, out);
     } else if (methodOf(code, method)) {

@@ -12,7 +12,8 @@
 // example --ini=score/addAccidentalDotsArticulationsToNextNoteEntered=false. Item L9r9: `image` puts
 // tests/fixtures/note-input/paste-image.png on the system's clipboard, as another program's copy. Item L9r11:
 // `click:<x>:<y>` and `dblclick:<x>:<y>` the mouse at a place of the 1600x1000 window, `type:<text>` typed, and
-// `shot:<name>` a screenshot next to <out.mscz>. Expects
+// `shot:<name>` a screenshot next to <out.mscz>. Item L9r17: `drag:<x1>:<y1>:<x2>:<y2>` the mouse pressed at one place, moved
+// to the other in steps and let go (the Percussion panel's Edit layout), and `wait:<ms>` a pause. Expects
 // `npm run dev:wasm` on port 8091.
 //   node tools/leve/run-prototype-keys.mjs <scenarios.json> <base.mscz> <out.mscz> [--ini=…]
 import { chromium } from '@playwright/test';
@@ -105,6 +106,17 @@ for (const step of steps) {
     } else if (token.startsWith('dblclick:')) {
       const [, x, y] = token.split(':');
       await page.mouse.dblclick(Number(x), Number(y));
+      await page.waitForTimeout(600);
+    } else if (token.startsWith('wait:')) {
+      await page.waitForTimeout(Number(token.slice(5)));
+    } else if (token.startsWith('drag:')) {
+      const [, x1, y1, x2, y2] = token.split(':').map(Number);
+      await page.mouse.move(x1, y1);
+      await page.mouse.down();
+      await page.mouse.move(x1 + 10, y1 + 10, { steps: 3 });
+      await page.mouse.move(x2, y2, { steps: 12 });
+      await page.waitForTimeout(200);
+      await page.mouse.up();
       await page.waitForTimeout(600);
     } else if (token.startsWith('type:')) {
       await page.keyboard.type(token.slice(5));

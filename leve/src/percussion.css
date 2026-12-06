@@ -140,10 +140,128 @@
   background: none;
   box-shadow: none;
 }
+.perc-empty-pad:hover {
+  background: none;
+}
+/* Item L9r17: Finish editing takes the modes' place in Edit layout, in the accent as the desktop's */
+.perc-finish {
+  background: var(--jacket);
+  color: var(--on-jacket);
+}
+.perc-finish:hover {
+  background: var(--jacket-deep);
+}
+/* Edit layout: a delete button for each row on the left, the pads, Add row after the last row */
+.perc-area {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  width: max-content;
+}
+.perc-rows {
+  display: grid;
+  grid-auto-rows: 76px;
+  gap: 6px;
+  align-self: flex-start;
+}
+.perc-row-cell {
+  display: flex;
+  align-items: center;
+}
+.perc-add-row {
+  height: 76px;
+  white-space: nowrap;
+}
+.perc.editing .perc-pad {
+  outline: 2px solid var(--jacket);
+  outline-offset: 2px;
+  cursor: grab;
+  touch-action: none;
+}
+.perc.editing .perc-pad:focus-visible {
+  outline: 3px solid var(--ink);
+}
+.perc.editing .perc-pad:active:not(.perc-slot) {
+  background: #fff;
+  color: var(--ink);
+}
+.perc.editing .perc-slot {
+  cursor: default;
+}
+/* A swap under way: only its two places keep the outline (showEditOutline); the first one shows where the pad left,
+   the other the pad that would come (the SWAP_TARGET state) */
+.perc.swapping .perc-pad {
+  outline-color: transparent;
+}
+.perc.swapping .perc-pad.swap-origin {
+  outline: 2px dashed var(--jacket);
+  background: var(--paper);
+}
+.perc.swapping .perc-pad.swap-target {
+  outline: 2px solid var(--jacket);
+  background: var(--paper);
+  cursor: grabbing;
+}
+/* The pad's shortcut: "Enter shortcut" (EditShortcutDialogContent) */
+.perc-shortcut .dlg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 34rem;
+}
+.perc-sc-head {
+  margin: 0;
+  font-weight: 700;
+  font-size: 15px;
+}
+.perc-sc-info {
+  margin: 0;
+  min-height: 1.4em;
+}
+.perc-sc-fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.perc-sc-fields input {
+  height: var(--hit);
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+}
+.perc-sc-fields input:disabled {
+  border-color: var(--rule);
+  background: var(--paper);
+  color: var(--ink-soft);
+}
+.perc-sc-fields .perc-sc-new {
+  border: 2px solid var(--jacket);
+  caret-color: transparent;
+}
+.perc-sc-fields .perc-sc-new:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: 2px;
+}
+.perc-sc-fields .perc-sc-new::placeholder {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
 @media (pointer: coarse) {
   .perc-grid {
     grid-template-columns: repeat(var(--perc-columns, 8), 96px);
     grid-auto-rows: 88px;
+  }
+  .perc-rows {
+    grid-auto-rows: 88px;
+  }
+  .perc-add-row {
+    height: 88px;
   }
 }
 /* On a computer the panel widens to the kit's eight columns, as the desktop's panel spans the window under the score;

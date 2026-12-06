@@ -190,6 +190,10 @@ void playbackPlayElement(mu::engraving::MasterScore* score, const mu::engraving:
 void playbackPlayInputNotes(mu::engraving::MasterScore* score, mu::engraving::Score* shown);
 void playbackPlayMetronome(mu::engraving::MasterScore* score, int tick);
 
+//! Item L9r17: PercussionPanelModel::playPitch, the drum of `pitch` of the input state's drumset of `shown` heard (the
+//! Percussion panel's Preview mode). Only while the audio engine runs.
+void playbackPlayDrum(mu::engraving::MasterScore* score, mu::engraving::Score* shown, int pitch);
+
 //! Whether the page shows the mixer's meters (MixerChannelItem's VolumePressureMeter). While on, each channel's
 //! signal changes from the audio engine go to Module.onMeter(channel id, left dBFS, right dBFS); the first time
 //! for a track, it subscribes to them (MixerPanelModel). Needs no audio: with none yet, it waits for the tracks.
