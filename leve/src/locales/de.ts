@@ -183,7 +183,7 @@ const locale: Locale = {
     prefsMuteHidden: 'Gilt, wenn Sie ein Instrument im Bedienfeld Layout aus- oder einblenden; eine Partitur öffnet sich mit dem Mischpult, wie es gespeichert wurde.',
     prefsBrailleLead: 'Die Tabelle übersetzt die Liedtexte und Texte, die das Braille-Bedienfeld zeigt, ab dem nächsten Takt, den es zeigt. Die Intervallrichtung bestimmt, wie die Sechs-Tasten-Eingabe die Intervalle eines Akkords liest: „Autom.“ folgt dem Schlüssel (abwärts in den Violinschlüsseln und den C-Schlüsseln bis zum Altschlüssel; aufwärts in den anderen, etwa Bass- und Tenorschlüssel).',
     prefsBrailleOff: 'Diese Optionen gehören zum Braille-Bedienfeld: Blenden Sie es ein, um sie zu ändern.',
-    prefsNoteInputLead: 'Der Standard-Eingabemodus gilt für den Eintrag „Noteneingabe“ (im Menü Hinzufügen > Noten und mit dem Stift auf dem Smartphone); N startet immer die Eingabe nach Notennamen. Die anderen Einstellungen gelten sofort. Noten mit einem MIDI-Keyboard eingeben und der Cursor der Eingabe nach Dauer über dem System sind noch nicht verfügbar.',
+    prefsNoteInputLead: 'Der Standard-Eingabemodus gilt für den Eintrag „Noteneingabe“ (im Menü Hinzufügen > Noten und mit dem Stift auf dem Smartphone); N startet immer die Eingabe nach Notennamen. Die anderen Einstellungen gelten sofort. Noten mit einem MIDI-Keyboard eingeben ist noch nicht verfügbar.',
   },
 };
 export default locale;

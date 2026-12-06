@@ -28,11 +28,16 @@
 #include <string>
 #include <vector>
 
+#include "draw/types/geometry.h"
+
 #include "leveselection.h"
 
 namespace mu::engraving {
 class Score;
 class ShadowNote;
+}
+namespace muse::draw {
+class Painter;
 }
 
 namespace leve {
@@ -93,4 +98,12 @@ bool shadowNoteShow(mu::engraving::Score* score, const muse::PointF& pos);
 //! segment, the input note's line, the accidental it would get; a rest for a rest), laid out and moved aside as
 //! drawInputPreview moves them, in the order it draws them. Empty when there is none. The caller deletes them.
 std::vector<mu::engraving::ShadowNote*> inputPreviewNotes(mu::engraving::Score* score);
+
+//! Item L9r14: NotationRuler::paint, which AbstractNotationPaintView::paint draws instead of the note input cursor while
+//! the note input is by duration and Preferences > Note input > "Input by duration cursor" is "Above staff"
+//! (useNoteInputCursorInInputByDuration off, the default): over the input's measure, 2 spatium above its staff, a mark
+//! for each beat and half beat of the time signature (MainBeat and Subdivision) and the DURATION_CURSOR icon at the
+//! input's place (CurrentPosition), in the input voice's selection color, painted with `painter` in the canvas's
+//! coordinates. Gives the rectangle painted (in the canvas's coordinates), empty when nothing was painted.
+muse::RectF paintInputRuler(const mu::engraving::Score* score, muse::draw::Painter& painter);
 }

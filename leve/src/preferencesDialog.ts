@@ -49,7 +49,7 @@ const NOTES = {
     prefsMuteHidden: 'It acts when you hide or show an instrument in the Layout panel; a score opens with its mixer as it was saved.',
     prefsBrailleLead: 'The table translates the lyrics and texts the Braille panel shows, from the next measure it shows. The interval direction is how the six-key input reads the intervals of a chord: “Auto” follows the clef (down in the treble clefs and in the C clefs up to alto; up in the others, such as bass and tenor).',
     prefsBrailleOff: 'These options work with the Braille panel: show it to change them.',
-    prefsNoteInputLead: 'The default input mode is used by the Note input item (in the Add > Notes menu, and the pencil on a phone); N always starts input by note name. The other settings work at once. Entering notes from a MIDI keyboard and the input by duration cursor above the staff are not available yet.',
+    prefsNoteInputLead: 'The default input mode is used by the Note input item (in the Add > Notes menu, and the pencil on a phone); N always starts input by note name. The other settings work at once. Entering notes from a MIDI keyboard is not available yet.',
   },
   pt: {
     prefsImportLead: 'Estas configurações valem quando você abre um arquivo de outro programa, como MusicXML, MIDI ou MEI. Uma partitura já aberta fica como foi aberta.',
@@ -81,7 +81,7 @@ const NOTES = {
     prefsMuteHidden: 'Vale quando você oculta ou exibe um instrumento no painel Layout; uma partitura abre com o mixer como foi salvo.',
     prefsBrailleLead: 'A tabela traduz a letra e os textos que o painel Braille mostra, a partir do próximo compasso que ele mostrar. A direção dos intervalos é como a entrada de seis teclas lê os intervalos de um acorde: “Automático” segue a clave (para baixo nas claves de sol e nas de dó até a de contralto; para cima nas outras, como as de fá e de tenor).',
     prefsBrailleOff: 'Estas opções são do painel Braille: mostre o painel para mudá-las.',
-    prefsNoteInputLead: 'O modo de inserção padrão vale para o item “Inserção de notas” (no menu Adicionar > Notas, e o lápis no celular); N sempre começa por nome da nota. As outras configurações valem na hora. Escrever notas com um teclado MIDI e o cursor da inserção por duração acima da pauta ainda não estão disponíveis.',
+    prefsNoteInputLead: 'O modo de inserção padrão vale para o item “Inserção de notas” (no menu Adicionar > Notas, e o lápis no celular); N sempre começa por nome da nota. As outras configurações valem na hora. Escrever notas com um teclado MIDI ainda não está disponível.',
   },
 } as const;
 export type NoteKey = keyof (typeof NOTES)['en'];
@@ -837,8 +837,8 @@ const braillePage: Page = {
 /** Preferences > Note input (NoteInputPreferencesPage.qml, item L9r7), its sections in MuseScore's order. The default input
  *  mode (N and the toolbar's pencil start it), "Hear playback when adding, editing, and selecting notes", (item L9r8)
  *  "Play when setting pitch (input by duration mode only)" and (item L9r13) the rest the engine uses (appPrefs.ts)
- *  work; the MIDI input's (item L5r2) and the input by duration's cursor above the staff (item L9r14) are drawn with
- *  the desktop's defaults, switched off, until their functions are here. */
+ *  and (item L9r14) the input by duration's cursor work; the MIDI input's (item L5r2) are drawn with the desktop's
+ *  defaults, switched off, until their functions are here. */
 const noteInputPage: Page = {
   build(panel, draft) {
     lead(panel, n('prefsNoteInputLead'));
@@ -866,8 +866,13 @@ const noteInputPage: Page = {
         draft.app.applyToNextNote ? '0' : '1',
         (value) => (draft.app.applyToNextNote = value === '0'),
       ),
-      // (item L9r14: the ruler above the staff, NotationRuler, is not here yet; the cursor is always on the staff)
-      off(combo(tr('durationCursor'), [{ value: '0', text: tr('aboveStaff') }, { value: '1', text: tr('onStaff') }], '0')),
+      // (item L9r14: "Above staff" draws the ruler, NotationRuler, and "On staff" the note input cursor)
+      combo(
+        tr('durationCursor'),
+        [{ value: '0', text: tr('aboveStaff') }, { value: '1', text: tr('onStaff') }],
+        draft.app.useNoteInputCursorInInputByDuration ? '1' : '0',
+        (value) => (draft.app.useNoteInputCursorInInputByDuration = value === '1'),
+      ),
     );
 
     // MidiInputSection (item L5r2): the MIDI keyboard's note input is not here yet

@@ -6975,7 +6975,8 @@ test.describe('light version', () => {
     const stats = () => page.evaluate(() => (window as unknown as { leveStats(): Promise<Stats> }).leveStats()) as Promise<Stats>;
     const idle = () => page.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
     const preview = page.locator('canvas.input-preview');
-    const cursor = page.locator('.input-cursor');
+    // (item L9r14: by duration the ruler above the staff stands for the cursor, by default)
+    const cursor = page.locator('canvas.input-ruler');
     await page.locator('#score').focus();
     await page.keyboard.press('Control+Home');
     await page.keyboard.press('m');
@@ -8622,7 +8623,7 @@ test.describe('light version', () => {
     await expect(method).toHaveValue('by-note-name');
     await expect(hear).toBeChecked();
     await expect(dialog.getByRole('checkbox', { name: 'Habilitar entrada MIDI' })).toBeDisabled();
-    await expect(dialog.getByRole('combobox', { name: 'Input by duration mode cursor' })).toBeDisabled();
+    await expect(dialog.getByRole('combobox', { name: 'Input by duration mode cursor' })).toHaveValue('0');
     await expect(dialog.getByRole('heading', { name: 'Pré-visualização da nota' })).toBeVisible();
     await page.screenshot({ path: 'test-results/l9r7-prefs.png' });
     // Cancel keeps nothing
@@ -8696,7 +8697,7 @@ test.describe('light version', () => {
     await expect(dialog.getByRole('radio', { name: 'Todas as vozes no instrumento' })).toBeChecked();
     await expect(dialog.getByRole('checkbox', { name: /Nunca preencher automaticamente/ })).not.toBeChecked();
     await expect(dialog.getByRole('checkbox', { name: 'Habilitar entrada MIDI' })).toBeDisabled();
-    await expect(dialog.getByRole('combobox', { name: 'Input by duration mode cursor' })).toBeDisabled();
+    await expect(dialog.getByRole('combobox', { name: 'Input by duration mode cursor' })).toHaveValue('0');
     // "Hear playback" off switches the options under it off, as the desktop's
     await hear.uncheck();
     await expect(duration).toBeDisabled();
@@ -8735,5 +8736,69 @@ test.describe('light version', () => {
     await expect(chord).not.toBeChecked();
     await expect(colorOutside).not.toBeChecked();
     await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  });
+
+  // Item L9r14: the note input by duration shows its ruler above the staff (NotationRuler: the beats' marks and the
+  // DURATION_CURSOR icon, drawn by the engine, leve_action_ruler) instead of the note input cursor, by default; "On
+  // staff" (Preferences > Note input > "Input by duration mode cursor") shows the cursor again
+  test('the ruler of the note input by duration, and "Input by duration mode cursor"', async ({ page }) => {
+    await start(page);
+    await openShort(page, 'tests/fixtures/note-input/base.mscz');
+    const ruler = page.locator('canvas.input-ruler');
+    const cursor = page.locator('.input-cursor');
+    const preview = page.locator('canvas.input-preview');
+    const ink = () =>
+      ruler.evaluate((canvas: HTMLCanvasElement) => {
+        const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+        let n = 0;
+        for (let i = 3; i < data.length; i += 4) if (data[i] > 0) n += 1;
+        return n;
+      });
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    // By note name: the cursor, no ruler
+    await page.keyboard.press('n');
+    await expect(cursor).toBeVisible();
+    await expect(ruler).toBeHidden();
+    // By duration: the ruler, drawn above the staff (above the preview, which is on it), and no cursor
+    await page.keyboard.press('m');
+    await expect(ruler).toBeVisible();
+    await expect(cursor).toBeHidden();
+    await expect(preview).toBeVisible();
+    await expect.poll(ink).toBeGreaterThan(50);
+    const [r, p] = [(await ruler.boundingBox())!, (await preview.boundingBox())!];
+    expect(r.y + r.height).toBeLessThan(p.y + p.height);
+    expect(r.y).toBeLessThan(p.y);
+    // A note entered: the icon moves on with the input, a beat on
+    const pixels = () => ruler.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+    const before = await pixels();
+    await page.keyboard.press('5');
+    await page.keyboard.press('c');
+    await page.keyboard.press('5');
+    await expect.poll(pixels).not.toBe(before);
+    await page.screenshot({ path: 'test-results/l9r14-ruler.png' });
+    await page.keyboard.press('Escape');
+    await expect(ruler).toBeHidden();
+    await expect(cursor).toBeHidden();
+
+    // "On staff": by duration shows the cursor; kept
+    await page.getByRole('menuitem', { name: 'Editar' }).click();
+    await page.getByRole('menuitem', { name: 'Preferências…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Preferências' });
+    await dialog.getByRole('tab', { name: 'Inserção de notas' }).click();
+    const where = dialog.getByRole('combobox', { name: 'Input by duration mode cursor' });
+    await expect(where).toBeEnabled();
+    await expect(where).toHaveValue('0');
+    await where.selectOption('1');
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    const kept = JSON.parse((await page.evaluate(() => localStorage.getItem('leve.prefs.app'))) ?? '{}');
+    expect(kept.useNoteInputCursorInInputByDuration).toBe(true);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('m');
+    await expect(cursor).toBeVisible();
+    await expect(ruler).toBeHidden();
+    await page.keyboard.press('Escape');
   });
 });

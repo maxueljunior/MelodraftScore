@@ -706,6 +706,10 @@ export type EngineRequest =
   /** Item L9r8: the note input's preview by duration (NotationInteraction::drawInputPreview: leve_action_preview), the
    *  input's notes drawn at the cursor, on the page it is on; null out of the note input by duration. */
   | { id: number; type: 'inputPreview' }
+  /** Item L9r14: the ruler of the note input by duration (NotationRuler::paint: leve_action_ruler), the marks of the
+   *  beats and the DURATION_CURSOR icon above the input's staff, on the page it is on; null out of the note input by
+   *  duration. */
+  | { id: number; type: 'inputRuler' }
   /** Item L9r8: the input's notes heard (leve_play_input_notes) and the metronome's click at a raw tick
    *  (leve_play_metronome), with the audio engine there. */
   | { id: number; type: 'playInputNotes' }
@@ -810,6 +814,8 @@ export type EngineResult = {
   shadowNote: ShadowNote | null;
   /** Item L9r8: null out of the note input by duration. */
   inputPreview: ShadowNote | null;
+  /** Item L9r14: null out of the note input by duration. */
+  inputRuler: ShadowNote | null;
   playInputNotes: null;
   playMetronome: null;
   /** Item L9r13: `redraw`, the score is drawn otherwise (a color of the notes changed): the view asks for its pages

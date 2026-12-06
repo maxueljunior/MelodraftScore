@@ -406,6 +406,9 @@ static void initFonts()
     fdb->addFont(FontDataKey(u"MScoreTabulature"), ":/fonts/mscoreTab.ttf");
     fdb->addFont(FontDataKey(u"MscoreBC"), ":/fonts/mscore-BC.ttf");
     fdb->addFont(FontDataKey(u"Campania"), ":/fonts/campania/Campania.otf");
+    //! Item L9r14: the desktop's icon font (UiModule's, UiConfiguration::iconsFontFamily), for the DURATION_CURSOR of
+    //! the note input by duration's ruler (leve_action_ruler); a score's texts do not ask for it
+    fdb->addFont(FontDataKey(u"MusescoreIcon"), ":/fonts/musescoreicon/MusescoreIcon.ttf");
 
     //! Not in the desktop app, which finds these in Windows (item L2j): Arial and Times New Roman, which the app
     //! can't bring, measured and drawn with Liberation Sans and Liberation Serif (SIL OFL, made with the same
@@ -4330,6 +4333,58 @@ char* leve_action_preview()
     const std::string head = "{\"page\": " + std::to_string(page) + ", \"preview\": [" + std::to_string(area.x() * scale) + ", "
                              + std::to_string(area.y() * scale) + ", " + std::to_string(area.width() * scale) + ", "
                              + std::to_string(area.height() * scale) + "], \"notes\": [" + list + "], ";
+    const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
+    return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
+}
+
+//! Item L9r14: the ruler of the note input by duration (NotationRuler::paint, leve::paintInputRuler), which the page
+//! draws instead of the note input cursor while "Input by duration cursor" is "Above staff", drawn as
+//! AbstractNotationPaintView::paint draws it over the score, in the form of leve_page_json on the page of the input
+//! segment, with "page": that page's index and "ruler": [x, y, w, h], the rectangle it is drawn in, in that page's
+//! units. Null out of the note input by duration, or with nothing to draw. In the part "edit". Freed with leve_free.
+char* leve_action_ruler()
+{
+    Score* score = drawnScore();
+    if (!score) {
+        return nullptr;
+    }
+    const Segment* segment = score->inputState().segment();
+    const Page* p = segment && segment->system() ? segment->system()->page() : nullptr;
+    const std::vector<Page*>& pages = score->pages();
+    const auto found = p ? std::find(pages.begin(), pages.end(), p) : pages.end();
+    if (found == pages.end()) {
+        return nullptr;
+    }
+    const int page = static_cast<int>(found - pages.begin());
+
+    std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
+    RectF area;
+    {
+        //! As leve_action_shadow
+        Painter painter(provider, "leve");
+        painter.setAntialiasing(true);
+        const SizeF size = p->ldata()->bbox().size() / mu::engraving::DPI;
+        painter.setViewport(RectF(0.0, 0.0, std::lrint(size.width() * DrawData::CANVAS_DPI), std::lrint(size.height() * DrawData::CANVAS_DPI)));
+        painter.setWindow(RectF(0.0, 0.0, std::lrint(size.width() * mu::engraving::DPI), std::lrint(size.height() * mu::engraving::DPI)));
+        painter.beginObject("page_" + std::to_string(page));
+        painter.translate(-p->pos());
+        area = leve::paintInputRuler(score, painter);
+        painter.endObject();
+    }
+    if (area.isEmpty()) {
+        return nullptr;
+    }
+    //! The page draws the ruler cut to this rectangle (its canvas), whose bottom is the marks' and the icon's: as Qt cuts
+    //! a text drawn in a rectangle to it (qt_format_text, without Qt::TextDontClip), the icon's stem, which passes its
+    //! baseline by 0.13 em, ends with the marks there
+    area.translate(-p->pos());
+
+    textsDrawn(*provider->drawData(), provider->drawData()->item);
+    ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
+    const double scale = DrawData::CANVAS_DPI / mu::engraving::DPI;
+    const std::string head = "{\"page\": " + std::to_string(page) + ", \"ruler\": [" + std::to_string(area.x() * scale) + ", "
+                             + std::to_string(area.y() * scale) + ", " + std::to_string(area.width() * scale) + ", "
+                             + std::to_string(area.height() * scale) + "], ";
     const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
     return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
 }

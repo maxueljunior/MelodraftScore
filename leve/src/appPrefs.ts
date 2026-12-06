@@ -66,6 +66,10 @@ export interface AppPrefs {
   autoUpdateFretboardDiagrams: boolean;
   colorNotesOutsideRange: boolean;
   warnGuitarBends: boolean;
+  /** ui/canvas/useNoteInputCursorInInputByDuration, Note input > "Input by duration cursor" (off by default: "Above
+   *  staff"): the note input by duration shows the note input cursor on the staff instead of its ruler above the staff
+   *  (NotationRuler, item L9r14). */
+  useNoteInputCursorInInputByDuration: boolean;
 }
 
 /** The flags leve_note_input_prefs takes for the settings of item L9r13 (main.cpp), added up. */
@@ -109,9 +113,10 @@ export const APP_DEFAULTS: Readonly<AppPrefs> = {
   autoUpdateFretboardDiagrams: true,
   colorNotesOutsideRange: true,
   warnGuitarBends: true,
+  useNoteInputCursorInInputByDuration: false,
 };
 
-/** The settings of item L9r13 that are on or off. */
+/** The settings of items L9r13 and L9r14 that are on or off. */
 const NOTE_INPUT_SWITCHES = [
   'applyToNextNote',
   'playChordWhenEditing',
@@ -121,6 +126,7 @@ const NOTE_INPUT_SWITCHES = [
   'autoUpdateFretboardDiagrams',
   'colorNotesOutsideRange',
   'warnGuitarBends',
+  'useNoteInputCursorInInputByDuration',
 ] as const;
 
 const STORE = 'leve.prefs.app';

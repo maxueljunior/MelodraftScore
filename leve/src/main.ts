@@ -1461,6 +1461,7 @@ const preferencesHost: PreferencesHost = {
     showOrientation();
     sendLowPass();
     sendNoteInputPrefs();
+    showInputRuler();
     if (brailleChanged) braille?.preferencesChanged();
     if (braillePanel !== (panel === 'braille')) setPanel(braillePanel ? 'braille' : null);
   },
@@ -1475,6 +1476,7 @@ const preferencesHost: PreferencesHost = {
     showOrientation();
     sendLowPass();
     sendNoteInputPrefs();
+    showInputRuler();
     Object.assign(playSettings, PLAY_DEFAULTS);
     view.follow = playSettings.pan;
     // The note input toolbar's buttons back to the default configuration (item L9r7)
@@ -2598,10 +2600,13 @@ type SelectionReply = { selection: SelectionState; play: PlayState | null };
 function applySelection(result: SelectionReply, fromBraille = false): void {
   const selection = result.selection;
   selectionShown = selection;
+  // (item L9r14: the ruler instead of the note input cursor, before the cursor is placed)
+  view.rulerMode = rulerWanted();
   view.setSelection(selection);
   // Item L9h: out of note input there is no shadow note (NotationInteraction: hideShadowNote on the state's change)
   if (!inNoteInput()) hideShadow();
   showInputPreview();
+  showInputRuler();
   showNoteBar();
   if (result.play) showPlay(result.play);
   // The mixer shows the tracks muted outside a range (PlaybackController::updateSoloMuteStates)
@@ -2641,6 +2646,33 @@ function showInputPreview(): void {
       if (score === current && generation === previewGeneration) view.setPreview(preview);
     },
     (error: unknown) => console.error('input preview:', error),
+  );
+}
+
+/** Counts the rulers asked (item L9r14): only the last one asked is shown. */
+let rulerGeneration = 0;
+
+/** Item L9r14: AbstractNotationPaintView::paint draws the ruler (NotationRuler) instead of the note input cursor while
+ *  the note input is by duration and Preferences > Note input > "Input by duration cursor" is "Above staff". */
+const rulerWanted = (): boolean =>
+  inNoteInput() && !!selectionShown?.bar?.checked.includes('note-input-by-duration') && !appPrefs.useNoteInputCursorInInputByDuration;
+
+/** Item L9r14: the ruler of the note input by duration, asked again after each selection shown, as the preview. */
+function showInputRuler(): void {
+  rulerGeneration += 1;
+  view.rulerMode = rulerWanted();
+  if (!view.rulerMode || !current) {
+    if (view.rulerShown) view.setRuler(null);
+    return;
+  }
+  const generation = rulerGeneration;
+  const score = current;
+  engine.request('inputRuler', {}).then(
+    async (ruler) => {
+      if (ruler) await fontsReady(ruler.fonts);
+      if (score === current && generation === rulerGeneration && view.rulerMode) view.setRuler(ruler);
+    },
+    (error: unknown) => console.error('input ruler:', error),
   );
 }
 

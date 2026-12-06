@@ -95,6 +95,12 @@ export class ScoreView {
    *  cursor, drawn by the engine as the shadow note is, on a canvas of its own. */
   private readonly previewEl = Object.assign(document.createElement('canvas'), { className: 'shadow-note input-preview', hidden: true });
   private preview: ShadowNote | null = null;
+  /** The ruler of the note input by duration (item L9r14: NotationRuler::paint), drawn by the engine on a canvas of its
+   *  own; while it is wanted (`rulerMode`), the note input cursor is not shown, as AbstractNotationPaintView::paint
+   *  draws one or the other. */
+  private readonly rulerEl = Object.assign(document.createElement('canvas'), { className: 'shadow-note input-ruler', hidden: true });
+  private ruler: ShadowNote | null = null;
+  private rulerWanted = false;
 
   private readonly scroller: HTMLElement;
   private readonly load: (index: number) => Promise<DrawPage>;
@@ -204,6 +210,7 @@ export class ScoreView {
     this.lasso = null;
     this.lassoEl.hidden = true;
     this.preview = null;
+    this.ruler = null;
     this.shadow = null;
     this.placeShadow();
   }
@@ -229,10 +236,34 @@ export class ScoreView {
     return !this.previewEl.hidden;
   }
 
-  /** The shadow note and the preview at the zoom and the pages' places now. */
+  /** Item L9r14: whether the note input by duration shows its ruler above the staff instead of the note input cursor
+   *  (Preferences > Note input > "Input by duration cursor": "Above staff"). */
+  set rulerMode(on: boolean) {
+    if (on === this.rulerWanted) return;
+    this.rulerWanted = on;
+    if (!on) this.setRuler(null);
+    this.placeInput();
+  }
+
+  get rulerMode(): boolean {
+    return this.rulerWanted;
+  }
+
+  /** Shows the ruler of the note input by duration (item L9r14), or hides it with null. */
+  setRuler(ruler: ShadowNote | null): void {
+    this.ruler = ruler;
+    this.placeOverlay(this.rulerEl, () => this.ruler);
+  }
+
+  get rulerShown(): boolean {
+    return !this.rulerEl.hidden;
+  }
+
+  /** The shadow note, the preview and the ruler at the zoom and the pages' places now. */
   private placeShadow(): void {
     this.placeOverlay(this.shadowEl, () => this.shadow);
     this.placeOverlay(this.previewEl, () => this.preview);
+    this.placeOverlay(this.rulerEl, () => this.ruler);
   }
 
   /** TDraw's ShadowNote, as the engine drew it, at the pixels of the page under it (`now` gives the one to show, which
@@ -450,7 +481,8 @@ export class ScoreView {
   private placeInput(): void {
     const input = this.input;
     const slot = input ? this.slots[input[0]] : undefined;
-    if (!input || !slot) {
+    // (item L9r14: the ruler is drawn instead of the cursor)
+    if (!input || !slot || this.rulerWanted) {
       this.inputEl.hidden = true;
       return;
     }

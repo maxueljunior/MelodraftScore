@@ -10,12 +10,16 @@
 #include <climits>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <set>
 #include <sstream>
 #include <utility>
 #include <vector>
 
+#include "draw/fontmetrics.h"
+#include "draw/painter.h"
 #include "draw/types/drawdata.h"
+#include "draw/types/font.h"
 #include "engraving/dom/accidental.h"
 #include "engraving/dom/articulation.h"
 #include "engraving/dom/barline.h"
@@ -37,6 +41,7 @@
 #include "engraving/dom/segment.h"
 #include "engraving/dom/select.h"
 #include "engraving/dom/shadownote.h"
+#include "engraving/dom/sig.h"
 #include "engraving/dom/slur.h"
 #include "engraving/dom/staff.h"
 #include "engraving/dom/stafftype.h"
@@ -44,6 +49,7 @@
 #include "engraving/dom/spanner.h"
 #include "engraving/dom/system.h"
 #include "engraving/dom/tie.h"
+#include "engraving/dom/timesig.h"
 #include "engraving/dom/tuplet.h"
 #include "engraving/dom/utils.h"
 #include "engraving/editing/transpose.h"
@@ -1952,6 +1958,169 @@ std::vector<ShadowNote*> leve::inputPreviewNotes(Score* score)
     }
 
     return drawn;
+}
+
+namespace {
+//! NotationRuler::LineType
+enum class RulerLine {
+    CurrentPosition,
+    MainBeat,
+    Subdivision,
+};
+
+//! NotationRuler::lineType
+RulerLine rulerLineType(int lineTicks, int inputTicks, size_t lineIdx)
+{
+    if (lineTicks == inputTicks) {
+        return RulerLine::CurrentPosition;
+    }
+
+    return lineIdx % 2 == 0 ? RulerLine::MainBeat : RulerLine::Subdivision;
+}
+
+//! NotationRuler::paintLine; gives the rectangle painted
+muse::RectF paintRulerLine(muse::draw::Painter& painter, RulerLine type, const muse::PointF& point, double spatium, voice_idx_t voiceIdx,
+                           const Score* score)
+{
+    using namespace muse::draw;
+    muse::RectF rect;
+    //! (NotationConfiguration::selectionColor: the engraving's)
+    Color color = score->shadowNote()->configuration()->selectionColor(voiceIdx);
+
+    switch (type) {
+    case RulerLine::CurrentPosition:
+        rect.setHeight(spatium * 4.);
+        rect.setWidth(spatium * 2.);
+        rect.setX(point.x() - rect.width() / 2);
+        color.setAlpha(192);
+        break;
+    case RulerLine::MainBeat:
+        rect.setHeight(spatium * 2.);
+        rect.setWidth(spatium / 6.);
+        rect.setX(point.x());
+        color.setAlpha(192);
+        break;
+    case RulerLine::Subdivision:
+        rect.setHeight(spatium);
+        rect.setWidth(spatium / 6.);
+        rect.setX(point.x());
+        color.setAlpha(128);
+        break;
+    }
+
+    rect.setY(point.y() - rect.height());
+
+    if (type == RulerLine::CurrentPosition) {
+        //! (UiConfiguration::iconsFontFamily, "MusescoreIcon")
+        Font font(u"MusescoreIcon", Font::Type::Icon);
+        font.setPointSizeF(spatium / 6.);
+
+        painter.setPen(color);
+        painter.setFont(font);
+        //! drawText(rect, AlignHCenter | AlignBottom, DURATION_CURSOR): the page's text commands are drawn at a point
+        //! (draw.ts), so the point Qt's alignment gives: the advance centred, the baseline the descent above the bottom
+        const muse::String icon(muse::Char(static_cast<char16_t>(0xF492)));
+        const FontMetrics metrics(font);
+        painter.drawText(muse::PointF(rect.center().x() - metrics.horizontalAdvance(icon) / 2, rect.bottom() - metrics.descent()), icon);
+    } else {
+        painter.fillRect(rect, color);
+    }
+    return rect;
+}
+}
+
+muse::RectF leve::paintInputRuler(const Score* score, muse::draw::Painter& painter)
+{
+    muse::RectF painted;
+    const InputState& state = score->inputState();
+    //! AbstractNotationPaintView::paint: usingNoteInputMethod(BY_DURATION), in note input
+    if (!leve::noteInputMode(score) || !state.usingNoteEntryMethod(NoteEntryMethod::BY_DURATION)) {
+        return painted;
+    }
+
+    //! NotationRuler::paint
+    if (!state.isValid()) {
+        return painted;
+    }
+
+    const Staff* staff = state.staff();
+    const Segment* currSegment = state.segment();
+    const System* system = currSegment->system();
+    const Measure* measure = currSegment->measure();
+    const SysStaff* sysStaff = system ? system->staff(state.staffIdx()) : nullptr;
+    const TimeSig* timeSig = staff ? staff->timeSig(state.tick()) : nullptr;
+
+    if (!measure || !sysStaff || !timeSig) {
+        return painted;
+    }
+
+    const muse::PointF measurePos = measure->canvasPos();
+    const int inputTicks = state.tick().ticks();
+    const int measureTicks = measure->tick().ticks();
+    const int ticksBeat = mu::engraving::ticks_beat(timeSig->denominator());
+    const int subdivisionTicks = ticksBeat / 2;
+
+    std::map<size_t, const Segment*> lineToSegment;
+
+    for (const Segment& segment : measure->segments()) {
+        if (!segment.isChordRestType()) {
+            continue;
+        }
+
+        const int segmentTicks = segment.tick().ticks();
+        if (segmentTicks % subdivisionTicks != 0) {
+            continue; // this segment does not correspond to any line
+        }
+
+        const size_t line = (segmentTicks - measureTicks) / subdivisionTicks;
+        lineToSegment[line] = &segment;
+    }
+
+    const size_t lineCount = timeSig->numerator() * 2;
+    const double spatium = staff->score()->style().spatium();
+    const double aboveStaffSpacing = spatium * 2;
+    const double lineY = measurePos.y() + sysStaff->y() - aboveStaffSpacing;
+
+    size_t prevAccurateLine = muse::nidx;
+    bool currentPositionPainted = false;
+
+    for (size_t i = 0; i < lineCount; ++i) {
+        const int lineTicks = measureTicks + subdivisionTicks * static_cast<int>(i);
+        double lineX = 0.0;
+
+        auto it = lineToSegment.find(i);
+        if (it != lineToSegment.end()) {
+            lineX = measurePos.x() + it->second->x();
+            prevAccurateLine = i;
+        } else if (prevAccurateLine != muse::nidx) {
+            auto prevIt = lineToSegment.find(prevAccurateLine);
+            auto nextIt = std::next(prevIt);
+
+            if (nextIt != lineToSegment.end()) {
+                const size_t dist = nextIt->first - prevIt->first;
+                const double segmentWidth = (nextIt->second->x() - prevIt->second->x()) / static_cast<double>(dist);
+                lineX = measurePos.x() + prevIt->second->x() + segmentWidth * (i % dist);
+            } else {
+                const size_t dist = lineCount - prevIt->first;
+                const double segmentWidth = (measure->width() - prevIt->second->x()) / static_cast<double>(dist);
+                lineX = measurePos.x() + prevIt->second->x() + segmentWidth * (i % dist);
+            }
+        } else {
+            //! (UNREACHABLE there)
+            continue;
+        }
+
+        const RulerLine type = rulerLineType(lineTicks, inputTicks, i);
+        painted = painted.united(paintRulerLine(painter, type, muse::PointF(lineX, lineY), spatium, state.voice(), score));
+        currentPositionPainted |= type == RulerLine::CurrentPosition;
+    }
+
+    if (!currentPositionPainted) {
+        const double lineX = measurePos.x() + currSegment->x();
+        painted = painted.united(paintRulerLine(painter, RulerLine::CurrentPosition, muse::PointF(lineX, lineY), spatium, state.voice(),
+                                                score));
+    }
+    return painted;
 }
 
 //! Item L9r6: Left and Right, with Ctrl or not (NotationActionController::move, MoveDirection::Left and Right)
