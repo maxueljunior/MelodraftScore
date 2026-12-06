@@ -61,10 +61,9 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 **Feitos:** a lista e o que cada um entregou estão em `docs/LEVE-REGISTRO.md`.
 
-*Ordem (revista em 2026-12-04): a entrada de notas inteira (L9r19, L5r2, L9k), a partitura nova e os compassos (L10a, L10b; o desenho de base e as provas estão nas seções L9 e L9a do registro), o celular (L7h, L5u) e o L8, que fecha o lançamento com o usuário.*
+*Ordem (revista em 2026-12-04): a entrada de notas inteira (L5r2, L9k), a partitura nova e os compassos (L10a, L10b; o desenho de base e as provas estão nas seções L9 e L9a do registro), o celular (L7h, L5u) e o L8, que fecha o lançamento com o usuário.*
 
 *O resto da entrada de notas (o que já foi feito e o detalhe de cada item: registro, L9r a L9r6):*
-- [ ] **L9r19b. O arrastar das alças pelo protótipo [Sonnet]**: com o build do protótipo (`npm run dev:wasm`), rodar um cenário com `drag:` no `run-prototype-keys.mjs` em `base.mscz`, salvar o `.prototype.mscz` em `tests/fixtures/note-input/` e igualar o `.mscx` ao do `check-note-input.mjs` (registro, L9r12 e L9r19). "Ajustar à grade" vai com o Inspetor (L10h).
 - [ ] **L5r2. Entrada de notas pelo MIDI [Opus]**: as teclas MIDI na entrada de notas, os itens MIDI de Reprodução e das Preferências, e o tempo real com as teclas seguradas (detalhe: registro, "Depois do lançamento: o detalhe dos itens", e L9r2).
 - [ ] **L9k. Teclado de piano [Opus]**: Visualizar > Teclado de piano (P): as teclas escrevem notas pelo caminho do MIDI (L5r2) e mostram a seleção. Pronto: o `.mscx` igual ao da mesma sequência pelo MIDI, nas três telas (detalhe: registro, L9g2).
 - [ ] **L10a. Nova partitura [Opus]**: Arquivo > Novo (Ctrl+N), o "+" das abas e o botão do início, com o assistente.
@@ -77,6 +76,7 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
+- [ ] **L9r19b. O arrastar das alças pelo protótipo [Sonnet]**: com o build do protótipo (`npm run dev:wasm`), rodar um cenário com `drag:` no `run-prototype-keys.mjs` em `base.mscz`, salvar o `.prototype.mscz` em `tests/fixtures/note-input/` e igualar o `.mscx` ao do `check-note-input.mjs` (registro, L9r12 e L9r19). "Ajustar à grade" vai com o Inspetor (L10h).
 - [ ] **L10c. Texto na partitura [Opus]**: o modo de editar texto e Adicionar > Texto (título, texto de pauta e de sistema, dinâmica, ensaio, andamento). Provar também "Dinâmicas afetam" (L9r13) pelo `.mscx`. E colar texto de outro programa no texto editado (`pasteIntoTextEdit`, a sílaba na letra; o evento `paste` do L9r9).
 - [ ] **L10d. Linhas [Opus]**: crescendo, diminuendo, oitavas e linha ancorada em nota. Provar também "Dinâmicas afetam" nos crescendos (L9r13).
 - [ ] **L10e. Letras [Opus]**: Adicionar > Letras (Ctrl+L) e Copiar letras.
@@ -130,6 +130,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - 2026-12-04 (usuário): itens que o Sonnet 5.5 faz bem rodam com ele, no esforço high (marca [Sonnet], regra 9).
 - 2026-12-04 (usuário): a partitura nova (L10a) e os compassos (L10b) entram no lançamento, depois da entrada de notas, para escrever uma música do zero.
 - 2026-12-05 (usuário): para gastar o mínimo, todo agente Opus 5.5 roda no esforço medium, também os itens [Fable] e as retentativas; os [Sonnet] seguem com o Sonnet 5.5, no esforço medium. Troca os esforços da regra 9.
+- 2026-12-06 (usuário): o L9r19b (o arrastar das alças comparado com o protótipo) vai para "Depois do lançamento": não há build do protótipo nesta máquina, e o arrastar já está conferido pelo código do MuseScore.
 - 2026-12-06 (usuário): todo agente pode mudar o que for preciso junto com a skill impeccable, e nunca deixa um defeito ir adiante: os avisos da impeccable e os defeitos achados são corrigidos no próprio item (regra 4).
 - 2026-12-04 (usuário, L9g2): a auditoria dos menus pôs na fila toda função sem item: as que faltavam viraram o L9k (lançamento) e o L10a a L10t, no começo de "Depois do lançamento"; Novo e Compassos ficam lá, mas sem eles o app não escreve do zero (ver o relatório do L9g2).
 
