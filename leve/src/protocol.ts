@@ -205,7 +205,31 @@ export interface DrumPreview extends DrawnPage {
  *  noteheads), staff line, voice (0 to 3), stem direction (0 auto, 1 up, 2 down), shortcut]. */
 export interface KitData {
   pitch: number;
-  drums: [string, string, string, number, number, number, string][];
+  drums: KitDrum[];
+}
+/** Item L9r21: a drum also has its noteheads of the four types (whole, half, quarter, double whole: SMuFL names). */
+export type KitDrum = [string, string, string, number, number, number, string, [string, string, string, string]];
+
+/** Item L9r21: what Customize kit's Load… read (leve_action_kit_load): `old` when the file is of another version and
+ *  the reading stopped (the drumset left cleared), the file's `version`, and the drums, as KitData's. */
+export interface KitLoaded {
+  old: boolean;
+  version: string;
+  drums: KitDrum[];
+}
+
+/** Item L9r21: Edit noteheads' lists (leve_action_kit_noteheads): the noteheads in the dialog's order, [SMuFL name,
+ *  name in the app's language], their icons one under the other (`icons`: [size, count]) drawn in `page`, and the four
+ *  noteheads of each notehead group, by its XML tag. */
+export interface KitNoteheads extends DrawnPage {
+  icons: [number, number];
+  syms: [string, string][];
+  groups: Record<string, [string, string, string, string]>;
+}
+
+/** Item L9r21: Customize kit's picture of the drum (leve_action_kit_example), one unit to one pixel of `size`. */
+export interface KitExample extends DrawnPage {
+  size: [number, number];
 }
 
 export interface EngineStats {
@@ -772,6 +796,26 @@ export type EngineRequest =
   /** Item L9r18: what Customize kit starts from: the drumset of the note input's instrument (leve_action_kit); null
    *  without one. */
   | { id: number; type: 'kit' }
+  /** Item L9r21: Customize kit's Load… of the drumset file `xml` on the dialog's drumset (`args`, as "percussion-drumset
+   *  kit"'s), past the version's warning when `force` (leve_action_kit_load); its Save as… (leve_action_kit_save: the
+   *  file of the instrument's drumset); Edit noteheads' lists with their icons of `size` pixels in `color`
+   *  (leve_action_kit_noteheads); and the picture of the drum (leve_action_kit_example). */
+  | { id: number; type: 'kitLoad'; args: string; xml: string; force: boolean }
+  | { id: number; type: 'kitSave' }
+  | { id: number; type: 'kitNoteheads'; size: number; color: string }
+  | {
+      id: number;
+      type: 'kitExample';
+      pitch: number;
+      line: number;
+      head: string;
+      voice: number;
+      stem: number;
+      quarter: string;
+      width: number;
+      height: number;
+      color: string;
+    }
   /** Item L9r8: the input's notes heard (leve_play_input_notes) and the metronome's click at a raw tick
    *  (leve_play_metronome), with the audio engine there. */
   | { id: number; type: 'playInputNotes' }
@@ -888,6 +932,10 @@ export type EngineResult = {
   drumPreviews: DrumPreview[];
   editStrings: StringsData | null;
   kit: KitData | null;
+  kitLoad: KitLoaded | null;
+  kitSave: string | null;
+  kitNoteheads: KitNoteheads | null;
+  kitExample: KitExample | null;
   playInputNotes: null;
   playMetronome: null;
   playDrum: null;

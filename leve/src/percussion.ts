@@ -18,7 +18,7 @@ import type { EngineClient } from './engineClient';
 import { ACTIONS } from './actionData';
 import { actionTitle, plain, t } from './i18n';
 import { closeMenus, menuButton, openMenu, type MenuNode } from './menus';
-import type { DrumPreview, PercussionPads } from './protocol';
+import type { DrumPreview, PageFont, PercussionPads } from './protocol';
 
 export interface PercussionHost {
   engine: EngineClient;
@@ -37,6 +37,8 @@ export interface PercussionHost {
   /** Item L9r20: the notation previews of the drums `pitches`, in pads of `width` by `height` pixels with `lines` staff
    *  lines, their fonts ready. */
   previews(pitches: number[], width: number, height: number, lines: number): Promise<DrumPreview[]>;
+  /** Item L9r21: the fonts of a drawing made ready on the page (Customize kit's icons and picture). */
+  fontsReady(fonts: PageFont[]): Promise<void>;
   tell(text: string): void;
 }
 

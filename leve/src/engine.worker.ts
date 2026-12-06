@@ -52,6 +52,7 @@ import {
   type MetersEvent,
   type MixerState,
   type DrumPreview,
+  type KitNoteheads,
   type OpenedScore,
   type OpenWarning,
   type PageFont,
@@ -2556,6 +2557,58 @@ async function handle(data: EngineRequest): Promise<void> {
         await loadPart('edit');
         const json = text(engine.ccall('leve_action_kit', 'number', []));
         reply({ id: data.id, ok: true, result: json === null ? null : JSON.parse(json) });
+        break;
+      }
+      case 'kitLoad': {
+        // Item L9r21: Customize kit's Load… (leve_action_kit_load, in the part "edit")
+        if (!engine || !opened) throw new Error('no score is open');
+        await loadPart('edit');
+        const json = text(
+          engine.ccall('leve_action_kit_load', 'number', ['string', 'string', 'number'], [data.args, data.xml, data.force ? 1 : 0]),
+        );
+        reply({ id: data.id, ok: true, result: json === null ? null : JSON.parse(json) });
+        break;
+      }
+      case 'kitSave': {
+        // Item L9r21: Customize kit's Save as… (leve_action_kit_save, in the part "edit")
+        if (!engine || !opened) throw new Error('no score is open');
+        await loadPart('edit');
+        reply({ id: data.id, ok: true, result: text(engine.ccall('leve_action_kit_save', 'number', [])) });
+        break;
+      }
+      case 'kitNoteheads': {
+        // Item L9r21: Edit noteheads' lists and icons (leve_action_kit_noteheads, in the part "edit"; the SMuFL ranges
+        // downloaded first)
+        if (!engine) throw new Error('the engine has not started');
+        await Promise.all([loadPart('edit'), loadAhead(['fonts/smufl/ranges.json'])]);
+        const json = text(engine.ccall('leve_action_kit_noteheads', 'number', ['number', 'string'], [data.size, data.color]));
+        if (json === null) {
+          reply({ id: data.id, ok: true, result: null });
+          break;
+        }
+        const { result, transfer } = await drawnFrom(json);
+        const drawn = result.page as DrawPage & Pick<KitNoteheads, 'icons' | 'syms' | 'groups'>;
+        reply({ id: data.id, ok: true, result: { ...result, icons: drawn.icons, syms: drawn.syms, groups: drawn.groups } }, transfer);
+        break;
+      }
+      case 'kitExample': {
+        // Item L9r21: Customize kit's picture of the drum (leve_action_kit_example, in the part "edit")
+        if (!engine) throw new Error('the engine has not started');
+        await loadPart('edit');
+        const json = text(
+          engine.ccall(
+            'leve_action_kit_example',
+            'number',
+            ['number', 'number', 'string', 'number', 'number', 'string', 'number', 'number', 'string'],
+            [data.pitch, data.line, data.head, data.voice, data.stem, data.quarter, data.width, data.height, data.color],
+          ),
+        );
+        if (json === null) {
+          reply({ id: data.id, ok: true, result: null });
+          break;
+        }
+        const { result, transfer } = await drawnFrom(json);
+        reply({ id: data.id, ok: true, result: { ...result, size: [data.width, data.height] } }, transfer);
         break;
       }
       case 'playInputNotes':

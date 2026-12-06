@@ -1446,6 +1446,7 @@ const outKit = 'leve/src/kitData.ts';
 const kitSources = {
   CustomizeKitDialog: readFileSync(join(ms, 'src/palette/widgets/customizekitdialog.ui'), 'utf8'),
   shortcuts: readFileSync(join(ms, 'src/palette/widgets/customizekitdialog.cpp'), 'utf8'),
+  palette: readFileSync(join(ms, 'src/palette/widgets/customizekitdialog.cpp'), 'utf8'),
   // (the dialog's Apply is QDialogButtonBox's; the app's word for it is the desktop's own button, IInteractive's)
   global: readFileSync(join(ms, 'src/framework/global/internal/interactive.cpp'), 'utf8'),
   'engraving/noteheadgroup': readFileSync(join(ms, 'src/engraving/types/typesconv.cpp'), 'utf8'),
@@ -1478,6 +1479,15 @@ const kitDialog = {
   saveAs: kitText('CustomizeKitDialog', 'Save as…'),
   none: kitText('shortcuts', 'None'),
   apply: kitText('global', 'Apply'),
+  // Item L9r21: Edit noteheads' four lists, and Load… and Save as… (the file's kind and the warning of load)
+  quarter: kitText('CustomizeKitDialog', 'Quarter note'),
+  half: kitText('CustomizeKitDialog', 'Half note'),
+  whole: kitText('CustomizeKitDialog', 'Whole note'),
+  doubleWhole: kitText('CustomizeKitDialog', 'Double whole note'),
+  drumsetFile: kitText('palette', 'MuseScore drumset file'),
+  tooOld: kitText('palette', 'Drumset file too old'),
+  tooOldText: kitText('palette', 'MuseScore Studio may not be able to load this drumset file.'),
+  ignore: kitText('global', 'Ignore'),
 };
 // noteHeadNames ("Sol" and "Alt. Brevis" left out, as the dialog does), each with its XML tag and its name
 const KIT_HEADS = ['NORMAL', 'CROSS', 'PLUS', 'XCIRCLE', 'WITHX', 'TRIANGLE_UP', 'TRIANGLE_DOWN', 'SLASH', 'SLASHED1', 'SLASHED2', 'DIAMOND',

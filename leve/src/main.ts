@@ -2354,6 +2354,8 @@ function showPercussion(): void {
         await Promise.all(list.map((preview) => fontsReady(preview.fonts)));
         return list;
       },
+      // Item L9r21: the fonts of Customize kit's drawings (the noteheads' icons and the drum's picture)
+      fontsReady: (list) => fontsReady(list).then(() => {}),
       tell,
     });
     panelBody.append(percussion.el);

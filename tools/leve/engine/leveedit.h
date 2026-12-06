@@ -90,6 +90,19 @@ std::string editStringsJson(const mu::engraving::Score* score);
 //! drumset.
 bool percussionPads(const mu::engraving::Score* score, mu::engraving::Drumset& drumset, std::vector<int>& pads);
 
+//! Item L9r21: Customize kit's drumsets while its dialog is open: kitKeep the one it started from (m_originDrumset; and
+//! no Load… yet), kitKeepLoaded the one Load… read (m_editedDrumset after it)
+void kitKeep(const mu::engraving::Drumset& origin);
+void kitKeepLoaded(const mu::engraving::Drumset& loaded);
+
+//! Items L9r18 and L9r21: Customize kit's m_editedDrumset (or m_originDrumset) from `args`: a first line "kit" (on the
+//! instrument's drumset now), "kit origin" (on m_originDrumset, kitKeep's) or "kit loaded" (on the one Load… read,
+//! kitKeepLoaded's), then the dialog's fields of each drum it changed, a line each:
+//! "pitch\thead\tline\tvoice\tstem\tshortcut\tnoteheads\tname" (head: the group's XML tag, "" for none, "custom" for its
+//! own noteheads; noteheads: the SMuFL names of the drum's whole, half, quarter and double whole noteheads, by spaces).
+//! The rest (variants and places) is the base's. False for args that are not these, or without the instrument.
+bool kitDrumset(const mu::engraving::Score* score, const std::string& args, mu::engraving::Drumset& out);
+
 //! Whether `code` is one of the actions here (Undo and Redo too)
 bool actionKnown(const std::string& code);
 

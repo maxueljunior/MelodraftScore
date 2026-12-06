@@ -63,6 +63,7 @@
 #include "engraving/rendering/iscorerenderer.h"
 #include "engraving/rw/xmlreader.h"
 #include "engraving/style/style.h"
+#include "engraving/types/symnames.h"
 #include "engraving/types/typesconv.h"
 
 #include "leveconfiguration.h"
@@ -404,7 +405,7 @@ bool editStrings(Score* score, const std::string& args, leve::ActionOut& out)
 //! - "shortcut P K": a pad's "Define keyboard shortcut…" saved (onDefinePadShortcutRequested: K the new shortcut, "" when
 //!   cleared; another drum with K loses its own, EditPercussionShortcutModel::conflictDrumPitch)
 //! - "reset": the Layout menu's "Reset layout" (resetLayout, the instrument's template's drumset: no MuseSampler here)
-//! - "kit" and a line for each drum: item L9r18, Customize kit's changes (see below)
+//! - "kit" and a line for each drum: item L9r18, Customize kit's changes (leve::kitDrumset)
 const char PERCUSSION_DRUMSET[] = "percussion-drumset";
 
 //! PercussionPanelModel::getCurrentInstrumentAndPart: the input state's staff's part, and its instrument at the input
@@ -556,52 +557,9 @@ bool percussionDrumset(Score* score, const std::string& args)
             }
         }
     } else if (op == "kit") {
-        //! Item L9r18: Customize kit's valueChanged and cancel (replaceDrumset with m_editedDrumset, or m_originDrumset): the
-        //! instrument's drumset with the dialog's fields of the drums the dialog changed, one line each:
-        //! "pitch\thead\tline\tvoice\tstem\tshortcut\tname" (head: the group's XML tag, "" for none, "custom" for its own
-        //! noteheads, kept). The rest (the noteheads, variants and places) is the instrument's. As the desktop, done even
-        //! when nothing changes (each change of the dialog is an "Edit drumset").
-        updated = *inst->drumset();
-        std::string line;
-        std::getline(in, line);
-        bool any = false;
-        while (std::getline(in, line)) {
-            std::vector<std::string> field;
-            for (size_t from = 0;;) {
-                const size_t tab = line.find('\t', from);
-                field.push_back(line.substr(from, tab == std::string::npos ? std::string::npos : tab - from));
-                if (tab == std::string::npos) {
-                    break;
-                }
-                from = tab + 1;
-            }
-            if (field.size() != 7) {
-                return false;
-            }
-            char* end = nullptr;
-            const long pitch = std::strtol(field[0].c_str(), &end, 10);
-            const long staffLine = std::strtol(field[2].c_str(), nullptr, 10);
-            const long voice = std::strtol(field[3].c_str(), nullptr, 10);
-            const long stem = std::strtol(field[4].c_str(), nullptr, 10);
-            if (*end || pitch < 0 || pitch >= DRUM_INSTRUMENTS || voice < 0 || voice >= static_cast<long>(VOICES) || stem < 0 || stem > 2) {
-                return false;
-            }
-            DrumInstrument& drum = updated.drum(static_cast<int>(pitch));
-            if (field[1].empty()) {
-                drum.notehead = NoteHeadGroup::HEAD_INVALID;
-            } else if (field[1] == "custom") {
-                drum.notehead = NoteHeadGroup::HEAD_CUSTOM;
-            } else {
-                drum.notehead = TConv::fromXml(AsciiStringView(field[1].c_str()), NoteHeadGroup::HEAD_NORMAL);
-            }
-            drum.line = static_cast<int>(staffLine);
-            drum.voice = static_cast<int>(voice);
-            drum.stemDirection = DirectionV(stem);
-            drum.shortcut = String::fromStdString(field[5]);
-            drum.name = String::fromStdString(field[6]);
-            any = true;
-        }
-        if (!any) {
+        //! Item L9r18: Customize kit's valueChanged and cancel (replaceDrumset with m_editedDrumset, or m_originDrumset).
+        //! As the desktop, done even when nothing changes (each change of the dialog is an "Edit drumset").
+        if (!leve::kitDrumset(score, args, updated)) {
             return false;
         }
     } else if (op == "reset") {
@@ -3114,6 +3072,89 @@ bool leve::percussionPads(const Score* score, Drumset& drumset, std::vector<int>
         }
     }
     return true;
+}
+
+namespace {
+//! Item L9r21: Customize kit's m_originDrumset (kept by leve_action_kit) and the drumset its Load… read (kept by
+//! leve_action_kit_load), while the dialog is open
+Drumset s_kitOrigin;
+Drumset s_kitLoaded;
+}
+
+void leve::kitKeep(const Drumset& origin)
+{
+    s_kitOrigin = origin;
+    s_kitLoaded = Drumset();
+}
+
+void leve::kitKeepLoaded(const Drumset& loaded)
+{
+    s_kitLoaded = loaded;
+}
+
+bool leve::kitDrumset(const Score* score, const std::string& args, Drumset& out)
+{
+    std::istringstream in(args);
+    std::string first;
+    std::getline(in, first);
+    const bool origin = first == "kit origin";
+    const bool loaded = first == "kit loaded";
+    if (!origin && !loaded && first != "kit") {
+        return false;
+    }
+    const Instrument* inst = percussionInstrument(score, nullptr);
+    if (!inst || !inst->drumset()) {
+        return false;
+    }
+    out = origin ? s_kitOrigin : loaded ? s_kitLoaded : *inst->drumset();
+    std::string line;
+    bool any = false;
+    while (std::getline(in, line)) {
+        std::vector<std::string> field;
+        for (size_t from = 0;;) {
+            const size_t tab = line.find('\t', from);
+            field.push_back(line.substr(from, tab == std::string::npos ? std::string::npos : tab - from));
+            if (tab == std::string::npos) {
+                break;
+            }
+            from = tab + 1;
+        }
+        if (field.size() != 8) {
+            return false;
+        }
+        char* end = nullptr;
+        const long pitch = std::strtol(field[0].c_str(), &end, 10);
+        const long staffLine = std::strtol(field[2].c_str(), nullptr, 10);
+        const long voice = std::strtol(field[3].c_str(), nullptr, 10);
+        const long stem = std::strtol(field[4].c_str(), nullptr, 10);
+        if (*end || pitch < 0 || pitch >= DRUM_INSTRUMENTS || voice < 0 || voice >= static_cast<long>(VOICES) || stem < 0 || stem > 2) {
+            return false;
+        }
+        DrumInstrument& drum = out.drum(static_cast<int>(pitch));
+        if (field[1].empty()) {
+            drum.notehead = NoteHeadGroup::HEAD_INVALID;
+        } else if (field[1] == "custom") {
+            drum.notehead = NoteHeadGroup::HEAD_CUSTOM;
+        } else {
+            drum.notehead = TConv::fromXml(AsciiStringView(field[1].c_str()), NoteHeadGroup::HEAD_NORMAL);
+        }
+        drum.line = static_cast<int>(staffLine);
+        drum.voice = static_cast<int>(voice);
+        drum.stemDirection = DirectionV(stem);
+        drum.shortcut = String::fromStdString(field[5]);
+        //! (the noteheads of the four types, by their SMuFL names: noSym for "")
+        std::istringstream heads(field[6]);
+        std::string sym;
+        for (int type = 0; type < int(NoteHeadType::HEAD_TYPES); ++type) {
+            if (!std::getline(heads, sym, ' ')) {
+                return false;
+            }
+            drum.noteheads[type] = sym.empty() || sym == "-" ? SymId::noSym : SymNames::symIdByName(AsciiStringView(sym.c_str()));
+        }
+        drum.name = String::fromStdString(field[7]);
+        any = true;
+    }
+    return any || origin || loaded;
 }
 
 bool leve::actionKnown(const std::string& code)

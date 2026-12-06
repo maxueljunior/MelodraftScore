@@ -8,7 +8,9 @@
 // and so is the number of "Edit drumset" in the undo stack (one each time the desktop calls replaceDrumset). Then Undo
 // takes them all back; Cancel after a change puts the drumset back (cancel: one more "Edit drumset"); Esc after a
 // change keeps it (reject). The prototype's Percussion panel does not answer clicks in the WebAssembly window (decision
-// 1 of L9r17), so the steps are checked against the desktop's code. Usage: node tools/leve/check-customize-kit.mjs
+// 1 of L9r17), so the steps are checked against the desktop's code. Item L9r21: the drum's picture, Edit noteheads
+// (checked, a notehead chosen, applied by Apply), Save as… (the .drm file), Load… (a file changed, and one of an older
+// version with its warning) and Cancel after them. Usage: node tools/leve/check-customize-kit.mjs
 // [dist-leve] [--viewport=1600x1000] [--shot=file.png] [--save=out.mscz]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -34,7 +36,14 @@ const fail = (message) => {
 
 const server = await serve(dist, { compress: false, port: 0 });
 const browser = await chromium.launch({ headless: !args.includes('--headed') });
-const page = await browser.newPage({ locale: 'en-US', viewport: { width, height } });
+const page = await browser.newPage({ locale: 'en-US', viewport: { width, height }, acceptDownloads: true });
+// (Load… and Save as… through the file input and a download: the browser's own file dialogs cannot be answered here)
+await page.addInitScript(() => {
+  delete window.showSaveFilePicker;
+  delete window.showOpenFilePicker;
+  delete Window.prototype.showSaveFilePicker;
+  delete Window.prototype.showOpenFilePicker;
+});
 page.on('pageerror', (error) => fail(`page error: ${error.message}`));
 await page.goto(server.url);
 await page.waitForSelector('body[data-engine="ready"]', { timeout: 120000 });
@@ -75,6 +84,18 @@ const drumset = (mscz) => {
   return drums;
 };
 const saved = async () => drumset(Buffer.from((await page.evaluate(() => window.leveDump())).mscz, 'base64'));
+/** Item L9r21: each drum's head and its own noteheads (whole, half, quarter, breve; none when it has none), as saved */
+const savedHeads = async () => {
+  const entries = unzipSync(Buffer.from((await page.evaluate(() => window.leveDump())).mscz, 'base64'));
+  const name = Object.keys(entries).find((entry) => entry.endsWith('.mscx') && !entry.includes('/'));
+  const instrument = /<Instrument[^>]*>[\s\S]*?<\/Instrument>/.exec(Buffer.from(entries[name]).toString('utf8'))?.[0] ?? '';
+  const drums = {};
+  for (const m of instrument.matchAll(/<Drum pitch="(\d+)">([\s\S]*?)<\/Drum>/g)) {
+    const heads = /<noteheads>([\s\S]*?)<\/noteheads>/.exec(m[2])?.[1] ?? '';
+    drums[m[1]] = [/<head>([^<]*)<\/head>/.exec(m[2])?.[1] ?? '', ['whole', 'half', 'quarter', 'breve'].map((t) => new RegExp(`<${t}>([^<]*)</${t}>`).exec(heads)?.[1]).filter(Boolean)];
+  }
+  return drums;
+};
 const original = drumset(readFileSync(join(fixtures, 'drum-base.mscz')));
 const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 const differences = (got, want) =>
@@ -192,7 +213,120 @@ while (/Edit drumset/.test((await undoTitle()) ?? '') && more < 10) {
 }
 if (more !== 3) fail(`${more} "Edit drumset" after Cancel and Esc, not 3`);
 
-console.log(JSON.stringify({ viewport: `${width}x${height}`, drums: Object.keys(got).length, drumsetAsTheCode: asTheCode, undone, afterCancelAndEsc: more }));
+// Item L9r21. The drum's picture (drumNote): drawn for a drum, empty for a pitch without one
+const inked = () =>
+  page.$eval(`${dlg} .kit-example`, (canvas) => {
+    const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    let count = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 128) count += 1;
+    return count;
+  });
+const settle = async () => {
+  await idle();
+  await page.waitForTimeout(250);
+  await idle();
+};
+await open();
+await pick(38);
+await settle();
+const snareInk = await inked();
+if (snareInk < 40) fail(`the snare's picture has ${snareInk} inked pixels`);
+if ((await page.locator(`${dlg} .kit-example`).getAttribute('aria-label')) !== 'Acoustic Snare') fail('the picture is not named Acoustic Snare');
+await pick(60);
+await settle();
+if ((await inked()) !== 0) fail('a pitch without a drum has a picture');
+
+// Edit noteheads: off at first for a drum of a group, its lists off; its lists hold the dialog's noteheads (the 33
+// primary ones first); checked, the notehead group is Custom and off, the group's noteheads are the drum's own
+// (applied: an "Edit drumset"); the quarter list's Home (the first notehead, X ornate) draws the picture again, and is
+// applied by Apply
+await pick(38);
+await settle();
+if (await page.locator('#kit-custom').isChecked()) fail('Edit noteheads is checked for the snare');
+if (!(await page.locator('#kit-nh2').isDisabled())) fail('the quarter list is on while Edit noteheads is not checked');
+const quarterText = async () => (await page.locator('#kit-nh2 .kit-pick-text').textContent()) ?? '';
+if ((await quarterText()) !== 'Black notehead') fail(`the quarter list shows "${await quarterText()}" for the snare`);
+await page.locator('#kit-custom').check();
+await settle();
+if ((await page.locator('#kit-head').inputValue()) !== 'custom') fail('the notehead group is not Custom once Edit noteheads is checked');
+if (!(await page.locator('#kit-head').isDisabled())) fail('the notehead group is on while Edit noteheads is checked');
+await page.locator('#kit-nh2').click();
+const options = await page.$$eval('#kit-nh2-list [role="option"]', (list) => list.map((o) => o.textContent));
+if (options.length < 100 || options[0] !== 'Ornate X notehead') fail(`the quarter list has ${options.length} noteheads, the first "${options[0]}"`);
+const selectedOption = await page.$eval('#kit-nh2-list [aria-selected="true"]', (o) => o.textContent).catch(() => '');
+if (selectedOption !== 'Black notehead') fail(`the list open has "${selectedOption}" selected`);
+await page.keyboard.press('Escape');
+if (!(await page.locator(dlg).count())) fail("the list's Esc closed the dialog");
+const customDrum = (drums) => drums[38];
+let afterCheck = await savedHeads();
+if (JSON.stringify(customDrum(afterCheck)) !== JSON.stringify(['normal', ['noteheadWhole', 'noteheadHalf', 'noteheadBlack', 'noteheadDoubleWhole']]))
+  fail(`checked, the snare saved is ${JSON.stringify(customDrum(afterCheck))}`);
+const inkBefore = await inked();
+await page.locator('#kit-nh2').focus();
+await page.keyboard.press('Home');
+await settle();
+if ((await quarterText()) !== 'Ornate X notehead') fail(`Home chose "${await quarterText()}"`);
+if ((await inked()) === inkBefore) fail('the picture was not drawn again with the X ornate notehead');
+afterCheck = await savedHeads();
+if (customDrum(afterCheck)[1][2] !== 'noteheadBlack') fail('the quarter list was applied before Apply');
+await page.locator(`${dlg} .btn`, { hasText: 'Apply' }).click();
+await settle();
+afterCheck = await savedHeads();
+if (customDrum(afterCheck)[1][2] !== 'noteheadXOrnate') fail(`after Apply the snare's quarter notehead is ${customDrum(afterCheck)[1][2]}`);
+
+// Save as…: the drumset file of the dialog's drumset (as a download here: the browser's save dialog is not used)
+const downloaded = page.waitForEvent('download');
+await page.locator(`${dlg} .btn`, { hasText: 'Save as…' }).click();
+const drm = readFileSync(await (await downloaded).path(), 'utf8');
+if (!/^<\?xml version="1.0" encoding="UTF-8"\?>\s*<museScore version="4\.70">/.test(drm)) fail(`the drumset file starts ${drm.slice(0, 80)}`);
+const fileSnare = /<Drum pitch="38">[\s\S]*?<\/Drum>/.exec(drm)?.[0] ?? '';
+if (!/<head>normal<\/head>\s*<noteheads>\s*<whole>noteheadWhole<\/whole>\s*<half>noteheadHalf<\/half>\s*<quarter>noteheadXOrnate<\/quarter>\s*<breve>noteheadDoubleWhole<\/breve>/.test(fileSnare))
+  fail(`the file's snare is ${fileSnare}`);
+const fileDrums = [...drm.matchAll(/<Drum pitch="(\d+)">/g)].length;
+if (fileDrums !== Object.keys(original).length) fail(`the file has ${fileDrums} drums`);
+
+// Load…: a file with the snare renamed and the bass drum's line 8: the list made again and its first row selected,
+// nothing applied until the next change (Apply applies the whole drumset read)
+const loadFile = async (text) => {
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator(`${dlg} .btn`, { hasText: 'Load…' }).click();
+  await (await chooser).setFiles({ name: 'kit.drm', mimeType: 'application/xml', buffer: Buffer.from(text) });
+};
+const changedFile = drm.replace('<name>Acoustic Snare</name>', '<name>Snare X</name>').replace(/(<Drum pitch="36">[\s\S]*?<line>)[^<]*/, '$18');
+const beforeLoad = await savedHeads();
+await loadFile(changedFile);
+await page.waitForFunction(() => document.querySelector('#kit-dlg tr[data-pitch="38"] .kit-c3')?.textContent === 'Snare X', null, { timeout: 10000 }).catch(() => {});
+if ((await row(38).locator('.kit-c3').textContent()) !== 'Snare X') fail('the list does not have the name loaded');
+const firstLoaded = await page.$eval(`${dlg} tr[aria-selected="true"]`, (tr) => Number(tr.dataset.pitch));
+const firstRow = await page.$eval(`${dlg} tbody tr`, (tr) => Number(tr.dataset.pitch));
+if (firstLoaded !== firstRow) fail(`after Load… the row ${firstLoaded} is selected, not the first (${firstRow})`);
+await settle();
+if (JSON.stringify(await savedHeads()) !== JSON.stringify(beforeLoad)) fail('Load… applied the drumset before a change');
+await page.locator(`${dlg} .btn`, { hasText: 'Apply' }).click();
+await settle();
+const afterLoad = await saved();
+if (afterLoad[38][5] !== 'Snare X' || afterLoad[36][1] !== 8) fail(`after Apply the snare is ${JSON.stringify(afterLoad[38])}, the bass drum ${JSON.stringify(afterLoad[36])}`);
+
+// A file of another version: "Drumset file too old"; Ignore reads it
+await loadFile(changedFile.replace('<museScore version="4.70">', '<museScore version="3.02">').replace('<name>Snare X</name>', '<name>Snare Y</name>'));
+await page.waitForSelector('#ask-dlg', { timeout: 10000 });
+const askText = await page.locator('#ask-dlg').textContent();
+if (!/Drumset file too old/.test(askText ?? '')) fail(`the warning says ${askText}`);
+await page.locator('#ask-dlg .btn', { hasText: 'Ignore' }).click();
+await page.waitForFunction(() => document.querySelector('#kit-dlg tr[data-pitch="38"] .kit-c3')?.textContent === 'Snare Y', null, { timeout: 10000 }).catch(() => {});
+if ((await row(38).locator('.kit-c3').textContent()) !== 'Snare Y') fail('Ignore did not read the old file');
+if (shot) {
+  await pick(38);
+  await settle();
+  await page.screenshot({ path: shot.replace(/\.png$/, '-noteheads.png') });
+}
+// Cancel: the drumset the dialog opened with (the file's)
+await page.locator(`${dlg} .dlg-foot .btn`, { hasText: 'Cancel' }).click();
+await settle();
+if (!same(await saved(), original) || JSON.stringify((await savedHeads())[38]) !== JSON.stringify(['normal', []]))
+  fail(`after Cancel the drumset differs: ${differences(await saved(), original)} ${JSON.stringify((await savedHeads())[38])}`);
+
+console.log(JSON.stringify({ viewport: `${width}x${height}`, drums: Object.keys(got).length, drumsetAsTheCode: asTheCode, undone, afterCancelAndEsc: more, snareInk, noteheads: options.length }));
 await browser.close();
 await server.close();
 console.log(failures ? `${failures} failures` : "Customize kit saved the drumset the desktop's code gives");

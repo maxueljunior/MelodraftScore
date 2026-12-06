@@ -103,6 +103,9 @@
 #include "engraving/infrastructure/mscreader.h"
 #include "engraving/infrastructure/mscwriter.h"
 #include "engraving/rw/inoutdata.h"
+#include "engraving/rw/xmlreader.h"
+#include "engraving/rw/xmlwriter.h"
+#include "engraving/types/constants.h"
 #include "engraving/infrastructure/smufl.h"
 #include "engraving/internal/engravingfontsprovider.h"
 #include "engraving/rendering/iscorerenderer.h"
@@ -4700,34 +4703,310 @@ char* leve_action_drum_preview(int pitch, double width, double height, int lines
 //! pitches, valid or not: [name, translatedName, the notehead group's XML tag ("" for none, "custom" for its own
 //! noteheads), line, voice, stem direction (0 auto, 1 up, 2 down), shortcut]]}; null without a drumset. In the part
 //! "edit". Freed with leve_free.
-char* leve_action_kit()
+//! Item L9r21: each drum also has its noteheads of the four types (whole, half, quarter, double whole; their SMuFL
+//! names), and the drumset is kept as m_originDrumset (leve::kitKeep).
+static std::string kitDrumsJson(const Drumset& drumset)
 {
-    Score* score = drawnScore();
-    if (!score) {
-        return nullptr;
-    }
-    const InputState& is = score->inputState();
-    const Staff* staff = is.staff();
-    const Part* part = staff ? staff->part() : nullptr;
-    const Instrument* instrument = part && is.segment() ? part->instrument(is.segment()->tick()) : nullptr;
-    const Drumset* drumset = instrument && instrument->useDrumset() ? instrument->drumset() : nullptr;
-    if (!drumset) {
-        return nullptr;
-    }
-    const EngravingItem* context = score->selection().element();
-    const int pitch = context && context->isNote() ? toNote(context)->pitch() : -1;
     //! (the names translated as the Percussion panel's, with the context "engraving/drumset")
     s_statusScope = true;
     std::string drums;
     for (int p = 0; p < DRUM_INSTRUMENTS; ++p) {
-        const DrumInstrument& drum = drumset->drum(p);
+        const DrumInstrument& drum = drumset.drum(p);
         const std::string head = drum.notehead == NoteHeadGroup::HEAD_INVALID ? std::string() : std::string(TConv::toXml(drum.notehead).ascii());
-        drums += std::string(drums.empty() ? "" : ", ") + "[" + jsonText(drum.name) + ", " + jsonText(drumset->translatedName(p)) + ", \""
+        std::string heads;
+        for (int type = 0; type < int(NoteHeadType::HEAD_TYPES); ++type) {
+            heads += std::string(type ? ", \"" : "\"") + SymNames::nameForSymId(drum.noteheads[type]).ascii() + "\"";
+        }
+        drums += std::string(drums.empty() ? "" : ", ") + "[" + jsonText(drum.name) + ", " + jsonText(drumset.translatedName(p)) + ", \""
                  + head + "\", " + std::to_string(drum.line) + ", " + std::to_string(drum.voice) + ", "
-                 + std::to_string(static_cast<int>(drum.stemDirection)) + ", " + jsonText(drum.shortcut) + "]";
+                 + std::to_string(static_cast<int>(drum.stemDirection)) + ", " + jsonText(drum.shortcut) + ", [" + heads + "]]";
     }
     s_statusScope = false;
-    return copyText("{\"pitch\": " + std::to_string(pitch) + ", \"drums\": [" + drums + "]}");
+    return "[" + drums + "]";
+}
+
+static const Drumset* kitInstrumentDrumset(const Score* score)
+{
+    const InputState& is = score->inputState();
+    const Staff* staff = is.staff();
+    const Part* part = staff ? staff->part() : nullptr;
+    const Instrument* instrument = part && is.segment() ? part->instrument(is.segment()->tick()) : nullptr;
+    return instrument && instrument->useDrumset() ? instrument->drumset() : nullptr;
+}
+
+char* leve_action_kit()
+{
+    Score* score = drawnScore();
+    const Drumset* drumset = score ? kitInstrumentDrumset(score) : nullptr;
+    if (!drumset) {
+        return nullptr;
+    }
+    leve::kitKeep(*drumset);
+    const EngravingItem* context = score->selection().element();
+    const int pitch = context && context->isNote() ? toNote(context)->pitch() : -1;
+    return copyText("{\"pitch\": " + std::to_string(pitch) + ", \"drums\": " + kitDrumsJson(*drumset) + "}");
+}
+
+//! Item L9r21: Customize kit's Load… (CustomizeKitDialog::load) of the drumset file `xml` (.drm), on the dialog's
+//! m_editedDrumset, which `args` gives as leve::kitDrumset reads them: it is cleared (Drumset::clear), and the file's
+//! drums and panel columns read into it. A file of another version than this app's (Constants::MSC_VERSION_STR) stops
+//! there unless `force` (the desktop's warning "Drumset file too old", answered with Ignore), with the drumset left
+//! cleared, as the desktop leaves it. The drumset is kept (leve::kitKeepLoaded) for "kit loaded". As JSON: {"old": true
+//! when it stopped, "version": the file's, "drums": as leve_action_kit's (the drumset cleared when it stopped)}; null
+//! for args that are not the dialog's. In the part "edit". Freed with leve_free.
+char* leve_action_kit_load(const char* args, const char* xml, int force)
+{
+    Score* score = drawnScore();
+    Drumset edited;
+    if (!score || !args || !xml || !leve::kitDrumset(score, args, edited)) {
+        return nullptr;
+    }
+    edited.clear();
+    XmlReader e(ByteArray(xml, std::strlen(xml)));
+    std::string version;
+    bool old = false;
+    while (!old && e.readNextStartElement()) {
+        if (e.name() == "museScore") {
+            version = e.attribute("version").toStdString();
+            if (e.attribute("version") != Constants::MSC_VERSION_STR && !force) {
+                old = true;
+                break;
+            }
+            while (e.readNextStartElement()) {
+                if (e.name() == "Drum") {
+                    edited.loadDrum(e);
+                } else if (e.name() == "percussionPanelColumns") {
+                    edited.setPercussionPanelColumns(e.readInt());
+                } else {
+                    e.unknown();
+                }
+            }
+        }
+    }
+    leve::kitKeepLoaded(edited);
+    return copyText(std::string("{\"old\": ") + (old ? "true" : "false") + ", \"version\": " + jsonText(String::fromStdString(version))
+                    + ", \"drums\": " + kitDrumsJson(edited) + "}");
+}
+
+//! Item L9r21: Customize kit's Save as… (CustomizeKitDialog::save): the drumset file (.drm) of the instrument's drumset,
+//! which the page has just made the dialog's m_editedDrumset (valueChanged). Null without it. In the part "edit".
+//! Freed with leve_free.
+char* leve_action_kit_save()
+{
+    Score* score = drawnScore();
+    const Drumset* drumset = score ? kitInstrumentDrumset(score) : nullptr;
+    if (!drumset) {
+        return nullptr;
+    }
+    muse::io::Buffer buffer;
+    buffer.open(muse::io::IODevice::WriteOnly);
+    XmlWriter xml(&buffer);
+    xml.startDocument();
+    xml.startElement("museScore", { { "version", Constants::MSC_VERSION_STR } });
+    drumset->save(xml);
+    xml.endElement();
+    xml.flush();
+    const ByteArray data = buffer.data();
+    return copyText(std::string(reinterpret_cast<const char*>(data.constData()), data.size()));
+}
+
+//! Item L9r21: the noteheads of Customize kit's "Edit noteheads" (the lists of the four types: wholeCmb, halfCmb,
+//! quarterCmb and doubleWholeCmb), in the dialog's order (primaryNoteheads, then the SMuFL ranges validNoteheadRanges
+//! without the parentheses, the null notehead and those already there), each with its icon as SymbolIcon::generateIcon
+//! draws it: the symbol of the fallback music font in `color` (the theme's FONT_PRIMARY_COLOR), centred in `size` by
+//! `size` pixels at the scale 0.3 or less, the icons one under the other. In the form of leve_page_json, with "icons":
+//! [size, the number of icons] and "syms": [[SMuFL name, SymNames::translatedUserNameForSymId], …];
+//! also "groups": {the XML tag of each notehead group of the dialog: the SMuFL names of its four noteheads (whole, half,
+//! quarter, double whole), Note::noteHead(0, group, type)}. In the part "edit". Freed with leve_free.
+char* leve_action_kit_noteheads(double size, const char* color)
+{
+    if (size <= 0 || !color) {
+        return nullptr;
+    }
+    static const std::vector<String> validNoteheadRanges = {
+        u"Noteheads", u"Round and square noteheads", u"Slash noteheads", u"Shape note noteheads", u"Shape note noteheads supplement",
+        u"Techniques noteheads"
+    };
+    static const std::set<SymId> excludedSyms = {
+        SymId::noteheadParenthesisLeft, SymId::noteheadParenthesisRight, SymId::noteheadParenthesis, SymId::noteheadNull,
+    };
+    static const std::vector<SymId> primaryNoteheads = {
+        SymId::noteheadXOrnate, SymId::noteheadXBlack, SymId::noteheadXHalf, SymId::noteheadXWhole, SymId::noteheadXDoubleWhole,
+        SymId::noteheadSlashedBlack1, SymId::noteheadSlashedHalf1, SymId::noteheadSlashedWhole1, SymId::noteheadSlashedDoubleWhole1,
+        SymId::noteheadSlashedBlack2, SymId::noteheadSlashedHalf2, SymId::noteheadSlashedWhole2, SymId::noteheadSlashedDoubleWhole2,
+        SymId::noteheadSquareBlack, SymId::noteheadMoonBlack, SymId::noteheadTriangleUpRightBlack, SymId::noteheadTriangleDownBlack,
+        SymId::noteheadTriangleUpBlack, SymId::noteheadTriangleLeftBlack, SymId::noteheadTriangleRoundDownBlack, SymId::noteheadDiamondBlack,
+        SymId::noteheadDiamondHalf, SymId::noteheadDiamondWhole, SymId::noteheadDiamondDoubleWhole, SymId::noteheadRoundWhiteWithDot,
+        SymId::noteheadVoidWithX, SymId::noteheadHalfWithX, SymId::noteheadWholeWithX, SymId::noteheadDoubleWholeWithX,
+        SymId::noteheadLargeArrowUpBlack, SymId::noteheadLargeArrowUpHalf, SymId::noteheadLargeArrowUpWhole,
+        SymId::noteheadLargeArrowUpDoubleWhole
+    };
+    std::vector<SymId> syms = primaryNoteheads;
+    for (const String& range : validNoteheadRanges) {
+        auto found = Smufl::smuflRanges().find(range);
+        if (found == Smufl::smuflRanges().end()) {
+            continue;
+        }
+        for (SymId symId : found->second) {
+            if (!excludedSyms.count(symId) && std::find(primaryNoteheads.begin(), primaryNoteheads.end(), symId) == primaryNoteheads.end()) {
+                syms.push_back(symId);
+            }
+        }
+    }
+
+    const IEngravingFontPtr font = s_engravingFonts->fallbackFont();
+    const double count = static_cast<double>(syms.size());
+    std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
+    {
+        Painter painter(provider, "leve");
+        painter.setAntialiasing(true);
+        const double toEngine = mu::engraving::DPI / DrawData::CANVAS_DPI;
+        painter.setViewport(RectF(0.0, 0.0, size, size * count));
+        painter.setWindow(RectF(0.0, 0.0, size * toEngine, size * count * toEngine));
+        painter.beginObject("kit_noteheads");
+        painter.scale(toEngine, toEngine);
+        const double defaultScale = 0.3;
+        for (size_t i = 0; i < syms.size(); ++i) {
+            //! SymbolIcon::generateIcon
+            painter.save();
+            painter.translate(0.0, size * static_cast<double>(i));
+            const RectF bbox = font->bbox(syms[i], 1);
+            const double actualSymbolScale = std::min(size / bbox.width(), size / bbox.height());
+            const double mag = std::min(defaultScale, actualSymbolScale);
+            const double xStShift = (size - mag * bbox.width()) / 2 - mag * bbox.left();
+            const double yStShift = (size - mag * bbox.height()) / 2 - mag * bbox.top();
+            painter.setPen(Color::fromString(color));
+            painter.setBrush(Color::transparent);
+            font->draw(syms[i], &painter, mag, PointF(xStShift, yStShift));
+            painter.restore();
+        }
+        painter.endObject();
+    }
+
+    //! (the names as the lists show them, SymNames::translatedUserNameForSymId: in the app's language, with the status
+    //! bar's texts, which have the context "engraving/sym")
+    std::string list;
+    s_statusScope = true;
+    for (SymId id : syms) {
+        list += std::string(list.empty() ? "[" : ", [") + "\"" + SymNames::nameForSymId(id).ascii() + "\", "
+                + jsonText(SymNames::translatedUserNameForSymId(id)) + "]";
+    }
+    s_statusScope = false;
+    std::string groups;
+    static const NoteHeadGroup dialogGroups[] = {
+        NoteHeadGroup::HEAD_NORMAL, NoteHeadGroup::HEAD_CROSS, NoteHeadGroup::HEAD_PLUS, NoteHeadGroup::HEAD_XCIRCLE,
+        NoteHeadGroup::HEAD_WITHX, NoteHeadGroup::HEAD_TRIANGLE_UP, NoteHeadGroup::HEAD_TRIANGLE_DOWN, NoteHeadGroup::HEAD_SLASH,
+        NoteHeadGroup::HEAD_SLASHED1, NoteHeadGroup::HEAD_SLASHED2, NoteHeadGroup::HEAD_DIAMOND, NoteHeadGroup::HEAD_DIAMOND_OLD,
+        NoteHeadGroup::HEAD_CIRCLED, NoteHeadGroup::HEAD_CIRCLED_LARGE, NoteHeadGroup::HEAD_LARGE_ARROW, NoteHeadGroup::HEAD_DO,
+        NoteHeadGroup::HEAD_RE, NoteHeadGroup::HEAD_MI, NoteHeadGroup::HEAD_FA, NoteHeadGroup::HEAD_LA, NoteHeadGroup::HEAD_TI,
+        NoteHeadGroup::HEAD_SWISS_RUDIMENTS_FLAM, NoteHeadGroup::HEAD_SWISS_RUDIMENTS_DOUBLE
+    };
+    for (NoteHeadGroup group : dialogGroups) {
+        std::string heads;
+        for (int type = 0; type < int(NoteHeadType::HEAD_TYPES); ++type) {
+            heads += std::string(type ? ", \"" : "\"") + SymNames::nameForSymId(Note::noteHead(0, group, NoteHeadType(type))).ascii() + "\"";
+        }
+        groups += std::string(groups.empty() ? "" : ", ") + "\"" + TConv::toXml(group).ascii() + "\": [" + heads + "]";
+    }
+
+    textsDrawn(*provider->drawData(), provider->drawData()->item);
+    ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
+    const std::string head = "{\"icons\": [" + std::to_string(size) + ", " + std::to_string(syms.size()) + "], \"syms\": [" + list
+                             + "], \"groups\": {" + groups + "}, ";
+    const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
+    return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
+}
+
+//! Item L9r21: Customize kit's picture of the drum (drumNote, CustomizeKitDialog::updateExample) for the pitch `pitch`
+//! with the dialog's fields (`line`, the notehead group's XML tag `head` or "custom", `voice`, `stem` 0 auto, 1 up, 2
+//! down) and the quarter notehead of quarterCmb (`quarter`, a SMuFL name; "" for none): its chord, drawn as the
+//! PaletteWidget draws its one cell (paintEvent: no staff, centred in the cell of `width` by `height` pixels at the
+//! palette's spatium, in `color`, the theme's FONT_PRIMARY_COLOR). In the form of leve_page_json, with "example":
+//! [width, height]. In the part "edit". Freed with leve_free.
+char* leve_action_kit_example(int pitch, int line, const char* head, int voice, int stem, const char* quarter, double width, double height,
+                              const char* color)
+{
+    if (!gpaletteScore || !head || !quarter || !color || width <= 0 || height <= 0 || pitch < 0 || pitch >= DRUM_INSTRUMENTS
+        || voice < 0 || voice >= static_cast<int>(VOICES) || stem < 0 || stem > 2) {
+        return nullptr;
+    }
+    rendering::single::SingleRenderer render;
+    const NoteHeadGroup nh = std::string(head) == "custom" ? NoteHeadGroup::HEAD_CUSTOM
+                             : TConv::fromXml(AsciiStringView(head), NoteHeadGroup::HEAD_NORMAL);
+    const DirectionV dir = DirectionV(stem);
+    const bool up = (DirectionV::UP == dir) || (DirectionV::AUTO == dir && line > 4);
+    std::shared_ptr<Chord> chord = Factory::makeChord(gpaletteScore->dummy()->segment());
+    chord->setDurationType(DurationType::V_QUARTER);
+    chord->setStemDirection(dir);
+    chord->setTrack(voice);
+    chord->setIsUiItem(true);
+    Note* note = Factory::createNote(chord.get());
+    note->setParent(chord.get());
+    note->setTrack(voice);
+    note->setPitch(pitch);
+    note->setTpcFromPitch();
+    note->setLine(line);
+    note->setPos(0.0, gpaletteScore->style().spatium() * .5 * line);
+    note->setHeadType(NoteHeadType::HEAD_QUARTER);
+    note->setHeadGroup(nh);
+    //! (quarterCmb->currentData(): none, for an empty list, is 0, noSym)
+    note->mutldata()->cachedNoteheadSym.set_value(*quarter ? SymNames::symIdByName(AsciiStringView(quarter)) : SymId::noSym);
+    chord->add(note);
+    Stem* stemItem = Factory::createStem(chord.get());
+    stemItem->setParent(chord.get());
+    stemItem->setBaseLength(up ? -3.0_sp : 3.0_sp);
+    render.layoutItem(stemItem);
+    chord->add(stemItem);
+
+    std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
+    {
+        Painter painter(provider, "leve");
+        painter.setAntialiasing(true);
+        const double toEngine = mu::engraving::DPI / DrawData::CANVAS_DPI;
+        painter.setViewport(RectF(0.0, 0.0, width, height));
+        painter.setWindow(RectF(0.0, 0.0, width * toEngine, height * toEngine));
+        painter.beginObject("kit_example");
+        painter.scale(toEngine, toEngine);
+
+        //! PaletteWidget::paintEvent, one cell: the palette's spatium (PaletteConfiguration::paletteSpatium, 1.764 mm at 96
+        //! DPI), mag and scaling 1, no staff (drawStaff false) and no offsets
+        constexpr double DPMM_DISPLAY = 96.0 / 25.4;
+        const double spatium = gpaletteScore->style().spatium();
+        const double magS = 1.764 * DPMM_DISPLAY;
+        const double cellMag = magS / spatium;
+        render.layoutItem(chord.get());
+        painter.save();
+        painter.scale(cellMag, cellMag);
+        const double gw = width / cellMag;
+        const double gh = height / cellMag;
+        const double sy = (gh - chord->height()) * .5 - chord->ldata()->bbox().y();
+        const double sx = (gw - chord->width()) * .5 - chord->ldata()->bbox().x();
+        painter.translate(sx, sy);
+        const Color paint = Color::fromString(color);
+        painter.setPen(Pen(paint));
+        //! EngravingItemPreviewPainter::paintItem, without the elements' colors
+        chord->scanElements([&](EngravingItem* item) {
+            painter.save();
+            painter.translate(item->pos());
+            const Color colorBackup = item->getProperty(Pid::COLOR).value<Color>();
+            const Color frameColorBackup = item->getProperty(Pid::FRAME_FG_COLOR).value<Color>();
+            item->setProperty(Pid::COLOR, paint);
+            item->setProperty(Pid::FRAME_FG_COLOR, paint);
+            rendering::PaintOptions opt;
+            render.drawItem(item, &painter, opt);
+            item->setProperty(Pid::COLOR, colorBackup);
+            item->setProperty(Pid::FRAME_FG_COLOR, frameColorBackup);
+            painter.restore();
+        });
+        painter.restore();
+        painter.endObject();
+    }
+
+    textsDrawn(*provider->drawData(), provider->drawData()->item);
+    ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
+    const std::string drawnHead = "{\"example\": [" + std::to_string(width) + ", " + std::to_string(height) + "], ";
+    const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
+    return copyText(drawnHead + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
 }
 
 //! Item L9r11: what Edit strings (EditStringData) starts from: the strings and frets of the instrument of the string
