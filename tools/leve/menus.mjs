@@ -506,7 +506,9 @@ const prefsSources = ['PreferencesDialog.qml', 'importpreferencesmodel.cpp', 'in
   'internal/BrailleSection.qml', 'internal/BrailleAdvancedSection.qml', 'braillepreferencesmodel.cpp',
   // Note input (item L9r7)
   'internal/NoteInput/NoteInputSection.qml', 'internal/NoteInput/MidiInputSection.qml', 'internal/NoteInput/NotePreviewSection.qml',
-  'internal/NoteInput/VoiceAssignmentSection.qml', 'internal/NoteInput/FretboardDiagramsSection.qml', 'internal/NoteInput/NoteColorsSection.qml']
+  'internal/NoteInput/VoiceAssignmentSection.qml', 'internal/NoteInput/FretboardDiagramsSection.qml', 'internal/NoteInput/NoteColorsSection.qml',
+  // Percussion (item L9r22)
+  'PercussionPreferencesPage.qml', 'percussionpreferencesmodel.cpp']
   .map((file) => readFileSync(join(prefsDir, file), 'utf8'))
   .join('\n')
   .concat(prefsModel, readFileSync(join(ms, 'src/framework/global/internal/interactive.cpp'), 'utf8'), readFileSync(join(ms, 'src/notation/notationtypes.h'), 'utf8'),
@@ -634,6 +636,15 @@ const PREFS_TEXTS = {
   noteColors: ['preferences', 'Note colors'],
   colorOutside: ['preferences', 'Color notes outside of usable pitch range'],
   colorBends: ['preferences', 'Color guitar bends and hammer-ons/pull-offs outside of playable range'],
+  // Percussion (PercussionPreferencesPage.qml, PercussionPreferencesModel::autoShowModes, item L9r22)
+  percTriggering: ['notation/percussion', 'Triggering the percussion panel'],
+  percOpenAuto: ['notation/percussion', 'Open the panel automatically'],
+  percWhenSelected: ['notation/percussion', 'When an unpitched percussion staff is selected'],
+  percWhenInput: ['notation/percussion', 'When inputting notation on an unpitched percussion staff'],
+  percNever: ['notation/percussion', 'Never'],
+  percCloseAuto: ['notation/percussion', 'Close the panel automatically'],
+  legacyPanel: ['preferences', 'Legacy panel'],
+  useLegacyPanel: ['notation/percussion', 'Use legacy percussion panel'],
 };
 /** The app in English (US) shows MuseScore's en_US translation, which renames a few of the source's texts (the
  *  Audio & MIDI page's "Playback quality" is "Sound equalizer" there; the other pages' texts are the same in both).

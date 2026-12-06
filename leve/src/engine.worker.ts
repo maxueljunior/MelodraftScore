@@ -70,6 +70,7 @@ import {
   type RasterizedMessage,
   type RasterizeEvent,
   type ResManifest,
+  type ShadowNote,
   type VideoPlan,
   type WriteFormat,
   type WrittenFile,
@@ -2485,8 +2486,8 @@ async function handle(data: EngineRequest): Promise<void> {
           break;
         }
         const { result, transfer } = await drawnFrom(json);
-        const rect = (result.page as DrawPage & { shadow: [number, number, number, number] }).shadow;
-        reply({ id: data.id, ok: true, result: { ...result, index: data.page, rect } }, transfer);
+        const { shadow: rect, at, drum } = result.page as DrawPage & Pick<ShadowNote, 'at' | 'drum'> & { shadow: [number, number, number, number] };
+        reply({ id: data.id, ok: true, result: { ...result, index: data.page, rect, at, drum: drum ?? null } }, transfer);
         break;
       }
       case 'inputPreview': {

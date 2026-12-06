@@ -408,6 +408,38 @@ bool editStrings(Score* score, const std::string& args, leve::ActionOut& out)
 //! - "kit" and a line for each drum: item L9r18, Customize kit's changes (leve::kitDrumset)
 const char PERCUSSION_DRUMSET[] = "percussion-drumset";
 
+//! Item L9r22: the drum the note input writes, chosen without writing. The desktop has no action code for it either;
+//! the page sends "drum-note" with args "P" (the shadow note's popup, PercussionNotePopupContentModel::prevDrumNote and
+//! nextDrumNote: NotationNoteInput::setDrumNote) or "P V" (a drum clicked in the legacy panel,
+//! DrumsetPalette::drumNoteClicked: setCurrentTrack to the voice V of the input's staff, then setDrumNote).
+const char DRUM_NOTE[] = "drum-note";
+
+//! Item L9r22: "drum-note" (see above). False for args that are not a drum of the input's drumset.
+bool drumNote(Score* score, const std::string& args)
+{
+    InputState& is = score->inputState();
+    const Drumset* ds = is.drumset();
+    std::istringstream in(args);
+    int pitch = -1;
+    int voice = -1;
+    if (!ds || !(in >> pitch) || pitch < 0 || pitch >= DRUM_INSTRUMENTS || !ds->isValid(pitch)) {
+        return false;
+    }
+    if (in >> voice) {
+        if (voice < 0 || voice >= static_cast<int>(VOICES) || is.track() == muse::nidx) {
+            return false;
+        }
+        //! NotationNoteInput::setCurrentTrack
+        is.setTrack((is.track() / VOICES) * VOICES + static_cast<track_idx_t>(voice));
+    }
+    //! NotationNoteInput::setDrumNote
+    if (is.drumNote() != pitch) {
+        is.setDrumNote(pitch);
+        leve::noteInputSetupInputNote(score);
+    }
+    return true;
+}
+
 //! PercussionPanelModel::getCurrentInstrumentAndPart: the input state's staff's part, and its instrument at the input
 //! segment
 Instrument* percussionInstrument(const Score* score, Part** part)
@@ -3166,7 +3198,8 @@ bool leve::actionKnown(const std::string& code)
            || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == COPY || code == CUT || code == PASTE
            || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET
            || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code) || l9r4Action(code) || l9r5Action(code)
-           || code == EDIT_STRINGS || code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG || code == PERCUSSION_DRUMSET;
+           || code == EDIT_STRINGS || code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG || code == PERCUSSION_DRUMSET
+           || code == DRUM_NOTE;
 }
 
 bool leve::actionMayEdit(const std::string& code)
@@ -3235,6 +3268,10 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         //! Item L9r17: the panel is enabled (PercussionPanelModel::enabled: a drumset) and its instrument has one
         const Instrument* inst = percussionInstrument(score, nullptr);
         return score->inputState().drumset() && inst && inst->drumset();
+    }
+    if (code == DRUM_NOTE) {
+        //! Item L9r22: in note input, with the input's drumset (the popup and the legacy panel are there only then)
+        return noteInputMode(score) && score->inputState().drumset();
     }
     //! note-input and the methods (startNoteInputAllowed; item L9r2: toggle-insert-mode, isNotEditingElement), cancel, the pads, the accidentals, the rest, the
     //! voices, the tie, the slur, the duration doubled and halved and the paste (isNotationPage) and the arrows
@@ -3310,6 +3347,9 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     } else if (code == PERCUSSION_DRUMSET) {
         //! Item L9r17: the Percussion panel's Layout menu, Edit layout and each pad's menu
         done = percussionDrumset(score, args);
+    } else if (code == DRUM_NOTE) {
+        //! Item L9r22: the shadow note's popup and the legacy panel
+        done = drumNote(score, args);
     } else if (code == NOTE_INPUT) {
         toggleNoteInput(score, out);
     } else if (methodOf(code, method)) {

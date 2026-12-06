@@ -7470,11 +7470,15 @@ test.describe('light version', () => {
     await page.locator('.perc-tool', { hasText: 'Layout' }).click();
     await page.locator('.pop[role="menu"] [role^="menuitem"]', { hasText: 'Nomes dos pads' }).click();
     await expect(snare.locator('.perc-name')).toHaveText('Caixa Acústica');
-    // A pitched staff: no pads
+    // A pitched staff: no pads. Item L9r22: with nothing on a percussion staff selected the panel closes by itself
+    // (Preferences > Percussion's "Close the panel automatically"), and opened again it says so (that it opens and
+    // closes as the desktop's for each setting, and the shadow note's popup, check-percussion-auto.mjs checks)
     await openShort(page, 'tests/fixtures/note-input/base.mscz');
     await page.locator('#score').focus();
     await page.keyboard.press('Control+Home');
     await idle();
+    await expect(page.locator('#rail [data-panel="percussion"]')).toHaveAttribute('aria-expanded', 'false');
+    await page.keyboard.press('o');
     await expect(page.locator('.perc-empty')).toBeVisible();
     await expect(page.locator('.perc-pad[data-pitch]')).toHaveCount(0);
   });

@@ -181,6 +181,7 @@ const notes: Record<NoteKey, string> = {
   prefsBrailleLead: 'La table traduit les paroles et les textes que montre le panneau Braille, à partir de la prochaine mesure qu’il montre. La direction des intervalles est la façon dont la saisie à six touches lit les intervalles d’un accord : « Automatique » suit la clé (vers le bas dans les clés de sol et les clés d’ut jusqu’à la clé d’ut troisième ; vers le haut dans les autres, comme les clés de fa et d’ut quatrième).',
   prefsBrailleOff: 'Ces options sont celles du panneau Braille : affichez-le pour les modifier.',
   prefsNoteInputLead: 'Le mode de saisie par défaut vaut pour « Saisie des notes » (dans le menu Ajouter > Notes, et le crayon sur téléphone) ; N lance toujours la saisie par nom de note. Les autres réglages agissent aussitôt. La saisie des notes au clavier MIDI n’est pas encore disponible.',
+  prefsPercussionLead: 'Le panneau s’ouvre et se ferme tout seul pendant que vous sélectionnez et saisissez des notes, selon le choix ci-dessous. Sur une tablette ou un téléphone, il ne s’ouvre pas tout seul, pour ne pas couvrir la partition : ouvrez-le depuis la barre latérale.',
 };
 
 /** French typography (DESIGN.md): a no-break space before : ; ? ! and », and after «, so the mark never starts a line. */

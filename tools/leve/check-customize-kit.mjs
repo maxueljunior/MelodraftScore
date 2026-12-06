@@ -37,6 +37,8 @@ const fail = (message) => {
 const server = await serve(dist, { compress: false, port: 0 });
 const browser = await chromium.launch({ headless: !args.includes('--headed') });
 const page = await browser.newPage({ locale: 'en-US', viewport: { width, height }, acceptDownloads: true });
+// (item L9r22: the panel opened and closed by hand here, not by itself: Preferences > Percussion's "Never")
+await page.addInitScript(() => localStorage.getItem('leve.prefs.app') || localStorage.setItem('leve.prefs.app', JSON.stringify({ percussionPanelAutoShowMode: 2 })));
 // (Load… and Save as… through the file input and a download: the browser's own file dialogs cannot be answered here)
 await page.addInitScript(() => {
   delete window.showSaveFilePicker;

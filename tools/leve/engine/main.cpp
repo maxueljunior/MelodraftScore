@@ -4281,14 +4281,50 @@ char* leve_action_shadow(int page, double x, double y)
     rect.adjust(-penWidth, -penWidth, penWidth, penWidth);
     rect.translate(-p->pos());
     const PointF at = shadow->pos() - p->pos();
+    const double scale = DrawData::CANVAS_DPI / mu::engraving::DPI;
+
+    //! Item L9r22: what the shadow note's popup shows on an unpitched percussion staff (ShadowNotePopupModel::canOpen,
+    //! PercussionNotePopupContentModel): "drum", with the drum's pitch (currentDrumPitch), its name (Drumset::name, not
+    //! translated, as there) and key ("" for none), the pitches the popup's previous and next buttons choose
+    //! (prevDrumNote and nextDrumNote: the drums on the same line, wrapping around; -1 when there is no other one,
+    //! shouldShowButtons), and "head", the notehead's rectangle (updateItemRect: symBbox of the notehead at the shadow
+    //! note), which the popup is placed beside. Null on another staff.
+    std::string drum = "null";
+    const Instrument* drumInstrument = shadow->staff() && shadow->staff()->isDrumStaff(shadow->tick()) && shadow->part()
+                                       ? shadow->part()->instrument(shadow->tick()) : nullptr;
+    if (const Drumset* ds = drumInstrument ? drumInstrument->drumset() : nullptr) {
+        const int line = shadow->lineIndex();
+        const int inputPitch = score->inputState().drumNote();
+        const int pitch = ds->isValid(inputPitch) && ds->line(inputPitch) == line ? inputPitch : ds->defaultPitchForLine(line);
+        if (pitch >= 0 && pitch < DRUM_INSTRUMENTS) {
+            const int drumLine = ds->line(pitch);
+            int prev = -1;
+            int next = -1;
+            for (int step = 1; step < DRUM_INSTRUMENTS; ++step) {
+                const int down = (pitch - step + DRUM_INSTRUMENTS) % DRUM_INSTRUMENTS;
+                if (prev < 0 && ds->isValid(down) && ds->line(down) == drumLine) {
+                    prev = down;
+                }
+                const int up = (pitch + step) % DRUM_INSTRUMENTS;
+                if (next < 0 && ds->isValid(up) && ds->line(up) == drumLine) {
+                    next = up;
+                }
+            }
+            RectF head = shadow->symBbox(shadow->noteheadSymbol());
+            head.translate(shadow->canvasPos() - p->pos());
+            drum = "{\"pitch\": " + std::to_string(pitch) + ", \"name\": " + jsonText(ds->name(pitch)) + ", \"shortcut\": "
+                   + jsonText(ds->shortcut(pitch)) + ", \"prev\": " + std::to_string(prev) + ", \"next\": " + std::to_string(next)
+                   + ", \"head\": [" + std::to_string(head.x() * scale) + ", " + std::to_string(head.y() * scale) + ", "
+                   + std::to_string(head.width() * scale) + ", " + std::to_string(head.height() * scale) + "]}";
+        }
+    }
 
     textsDrawn(*provider->drawData(), provider->drawData()->item);
     ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
-    const double scale = DrawData::CANVAS_DPI / mu::engraving::DPI;
     const std::string head = "{\"shadow\": [" + std::to_string(rect.x() * scale) + ", " + std::to_string(rect.y() * scale) + ", "
                              + std::to_string(rect.width() * scale) + ", " + std::to_string(rect.height() * scale) + "], \"at\": ["
                              + std::to_string(at.x() * scale) + ", " + std::to_string(at.y() * scale) + "], \"sym\": "
-                             + std::to_string(static_cast<int>(shadow->noteheadSymbol())) + ", ";
+                             + std::to_string(static_cast<int>(shadow->noteheadSymbol())) + ", \"drum\": " + drum + ", ";
     const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
     return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
 }

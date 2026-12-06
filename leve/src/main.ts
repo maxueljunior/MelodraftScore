@@ -33,6 +33,7 @@ import {
   type PlayCommand,
   type PlayState,
   type SelectionState,
+  type ShadowNote,
   type ShownNotation,
   type WriteFormat,
   type WrittenFile,
@@ -1456,7 +1457,10 @@ const preferencesHost: PreferencesHost = {
       savePlaySettings();
     }
     const brailleChanged = prefs.brailleTable !== appPrefs.brailleTable || prefs.brailleIntervalDirection !== appPrefs.brailleIntervalDirection;
+    // (item L9r22: percussionPanelAutoShowModeChanged updates the Percussion panel)
+    const autoShowChanged = prefs.percussionPanelAutoShowMode !== appPrefs.percussionPanelAutoShowMode;
     appPrefs = prefs;
+    if (autoShowChanged && selectionShown) updatePercussionPanelVisibility(selectionShown, true);
     midiChosen = {};
     showOrientation();
     sendLowPass();
@@ -2363,6 +2367,44 @@ function showPercussion(): void {
   });
 }
 
+// Item L9r22: the Percussion panel opened and closed by itself, as NotationPageModel::doUpdatePercussionPanelVisibility
+// does on each change of the selection or of the note input's state, of the notation shown, and of Preferences >
+// Percussion. Here one panel is open at a time: the panel it took the place of comes back when it closes it (on the
+// desktop the Percussion panel is at the bottom and the others stay). On a tablet or a phone the panel covers the
+// score, so it does not open by itself there (decision 2 of L9r22).
+/** The panel the Percussion panel took the place of when it opened by itself, while it is open. */
+let percussionReplaced: { was: string | null } | null = null;
+/** What the panel was last updated for: the notation shown and whether it was in note input. */
+let percussionWatched: { serial: number | null; input: boolean } = { serial: null, input: false };
+
+/** Opens or closes the Percussion panel as the desktop would for `selection`; true when it opened it. `force`: the
+ *  preferences changed. */
+function updatePercussionPanelVisibility(selection: SelectionState, force = false): boolean {
+  const serial = shownNotationSerial();
+  const input = inNoteInput();
+  const changed = force || selection.changed || serial !== percussionWatched.serial || input !== percussionWatched.input;
+  percussionWatched = { serial, input };
+  if (!changed) return false;
+  // "If the user is entering percussion notes with the piano keyboard": nothing
+  if (panel === 'piano') return false;
+  const mode = appPrefs.percussionPanelAutoShowMode;
+  if (serial === null || mode === 2) return false;
+  const autoClose = appPrefs.autoClosePercussionPanel;
+  const open = !(mode === 1 && !input) && !selection.none && !!selection.bar?.drumSel;
+  if (!open) {
+    if (autoClose && panel === 'percussion') {
+      const back = percussionReplaced?.was ?? null;
+      percussionReplaced = null;
+      setPanel(back && PANELS[back] ? back : null);
+    }
+    return false;
+  }
+  if (panel === 'percussion' || narrow.matches) return false;
+  percussionReplaced = { was: panel };
+  setPanel('percussion');
+  return true;
+}
+
 // The Braille panel (braille.ts, item L3f), downloaded when it first opens, with the engine's braille part and the
 // liblouis tables.
 let braille: import('./braille').Braille | null = null;
@@ -2536,6 +2578,8 @@ function showPanel(): void {
 }
 
 function setPanel(name: string | null, focus = false): void {
+  // (item L9r22: another panel chosen, the Percussion panel no longer gives its place back)
+  if (name !== 'percussion') percussionReplaced = null;
   panel = name;
   showPanel();
   if (focus && name && narrow.matches) $<HTMLButtonElement>('#panel-close').focus();
@@ -2734,8 +2778,9 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   // The Braille panel follows the selection (item L3f: NotationBraille::doBraille, on selectionChanged); a change the
   // panel itself made came back with its text already
   if (panel === 'braille' && selection.changed && !fromBraille) braille?.selectionChanged();
-  // Item L9r10: the Percussion panel follows the note input's state (PercussionPanelModel: noteInput's stateChanged)
-  if (panel === 'percussion' && selection.changed) void percussion?.refresh();
+  // Item L9r22: the Percussion panel opened and closed by itself (opened, it shows the state already); item L9r10: the
+  // panel follows the note input's state (PercussionPanelModel: noteInput's stateChanged)
+  if (!updatePercussionPanelVisibility(selection) && panel === 'percussion' && selection.changed) void percussion?.refresh();
   // Item L9r11: the Properties panel shows the section of a string tunings selected
   if (panel === 'properties' && selection.changed) void showProperties();
   // Item L5j2: the selection said in the status bar, as the desktop's (NotationStatusBarModel's accessibilityInfo); the
@@ -3272,10 +3317,16 @@ let shadowWanted: { page: number; x: number; y: number } | null = null;
 let shadowBusy = false;
 /** Counts the hides: a shadow note asked before one is not shown. */
 let shadowGeneration = 0;
+/** Item L9r22: the shadow note shown now (with its drum), null when none is. */
+let shadowShown: ShadowNote | null = null;
+/** Item L9r22: whether Shift is held, as the last key or mouse event said. */
+let shiftHeld = false;
 
 function hideShadow(): void {
   shadowGeneration += 1;
   shadowWanted = null;
+  shadowShown = null;
+  showDrumPopup(false);
   if (view.shadowShown) view.setShadow(null);
 }
 
@@ -3289,6 +3340,15 @@ function hoverShadow(event: PointerEvent): void {
     hideShadow();
     return;
   }
+  // Item L9r22: with the popup open, the shadow note keeps its x (NotationViewInputController::hoverMoveEvent: "prevents
+  // the popup from jumping horizontally to other input positions"); with Shift held, the popup shows
+  if (!drumPopup.hidden && shadowShown?.at && shadowShown.index === at.page) at.x = shadowShown.at[0];
+  shiftHeld = event.shiftKey;
+  askShadow(at);
+}
+
+/** The shadow note asked at `at` (the last place wins). */
+function askShadow(at: { page: number; x: number; y: number }): void {
   shadowWanted = at;
   if (shadowBusy) return;
   shadowBusy = true;
@@ -3310,7 +3370,11 @@ function sendShadow(): void {
     if (score !== current) return;
     const shadow = await engine.request('shadowNote', at);
     if (shadow) await fontsReady(shadow.fonts);
-    if (score === current && generation === shadowGeneration && inNoteInput()) view.setShadow(shadow);
+    if (score === current && generation === shadowGeneration && inNoteInput()) {
+      view.setShadow(shadow);
+      shadowShown = shadow;
+      showDrumPopup(shiftHeld);
+    }
   });
   selectionQueue = run.catch(() => {});
   void run
@@ -3325,6 +3389,103 @@ function sendShadow(): void {
 
 desk.addEventListener('pointermove', hoverShadow);
 desk.addEventListener('pointerleave', hideShadow);
+
+// --- Item L9r22: the shadow note's popup on an unpitched percussion staff (ShadowNotePopup and
+// PercussionNotePopupContent): with Shift held (NotationViewInputController: keyPressEvent of Shift and hoverMoveEvent
+// with Shift call updateShadowNotePopupVisibility; another key, or Shift let go, hides it), beside the shadow note's
+// notehead, the drum's name and key, and with other drums on the same line, the buttons that choose the previous and
+// the next of them ("drum-note"), the shadow note drawn again where it is.
+
+const drumPopup = document.createElement('div');
+drumPopup.className = 'drum-popup';
+drumPopup.hidden = true;
+// (the desktop's popup takes no focus and has no navigation: the mouse's helper; the keys have the drums' shortcuts)
+drumPopup.setAttribute('aria-hidden', 'true');
+const drumPrev = document.createElement('button');
+const drumNext = document.createElement('button');
+const drumName = document.createElement('b');
+const drumKey = document.createElement('span');
+{
+  const buttons = document.createElement('span');
+  buttons.className = 'dp-buttons';
+  for (const [button, path] of [
+    [drumPrev, 'M10 4 6 8l4 4'],
+    [drumNext, 'M6 4l4 4-4 4'],
+  ] as const) {
+    button.type = 'button';
+    button.tabIndex = -1;
+    button.className = 'dp-button';
+    button.innerHTML = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    buttons.append(button);
+  }
+  const label = document.createElement('span');
+  label.className = 'dp-label';
+  drumKey.className = 'dp-key';
+  label.append(drumName, drumKey);
+  drumPopup.append(buttons, label);
+}
+// A press on the popup is not a click on the score (the desktop's popup is a window of its own), nor its hover
+for (const type of ['pointerdown', 'pointermove', 'pointerup'] as const) {
+  drumPopup.addEventListener(type, (event) => {
+    event.stopPropagation();
+    if (type === 'pointerdown') event.preventDefault();
+  });
+}
+/** prevDrumNote and nextDrumNote: the input's drum, then the shadow note shown again where it is
+ *  (showShadowNoteForPosition(shadowNote->pos())). */
+function stepDrum(next: boolean): void {
+  const shadow = shadowShown;
+  const drum = shadow?.drum;
+  const pitch = drum ? (next ? drum.next : drum.prev) : -1;
+  if (!shadow?.at || pitch < 0) return;
+  void noteAction('drum-note', String(pitch));
+  askShadow({ page: shadow.index, x: shadow.at[0], y: shadow.at[1] });
+}
+drumPrev.addEventListener('click', () => stepDrum(false));
+drumNext.addEventListener('click', () => stepDrum(true));
+
+/** updateShadowNotePopupVisibility: shown when asked, with a shadow note on an unpitched percussion staff
+ *  (ShadowNotePopupModel::canOpen); placed as ShadowNotePopup::updatePosition places it, at the right of the notehead
+ *  by half its width, and centered on it. */
+function showDrumPopup(show: boolean): void {
+  const shadow = shadowShown;
+  const drum = shadow?.drum;
+  const box = show && shadow && drum ? view.pageBox(shadow.index, drum.head) : null;
+  if (!box || !shadow || !drum) {
+    drumPopup.hidden = true;
+    return;
+  }
+  const buttons = drum.prev >= 0;
+  drumPrev.parentElement!.hidden = !buttons;
+  drumName.textContent = drum.name;
+  drumKey.textContent = drum.shortcut ? `(${drum.shortcut})` : '';
+  drumKey.hidden = !drum.shortcut;
+  if (drumPopup.parentElement !== view.pages) view.pages.append(drumPopup);
+  drumPopup.hidden = false;
+  drumPopup.style.left = `${box.left + box.width * 1.5}px`;
+  drumPopup.style.top = `${box.top + box.height / 2 - drumPopup.offsetHeight / 2}px`;
+}
+document.addEventListener(
+  'keydown',
+  (event) => {
+    shiftHeld = event.shiftKey;
+    showDrumPopup(event.key === 'Shift');
+  },
+  true,
+);
+document.addEventListener(
+  'keyup',
+  (event) => {
+    if (event.key !== 'Shift') return;
+    shiftHeld = false;
+    showDrumPopup(false);
+  },
+  true,
+);
+window.addEventListener('blur', () => {
+  shiftHeld = false;
+  showDrumPopup(false);
+});
 
 let pageFrame = 0;
 function showPage(): void {

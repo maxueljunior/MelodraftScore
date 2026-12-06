@@ -961,9 +961,33 @@ std::string leve::noteInputBarJson(const Score* score)
     //! so the page sends them as an action
     const EngravingItem* selected = score->selection().element();
     const bool text = selected && selected->isTextBase();
+    //! Item L9r22: NotationPageModel::doUpdatePercussionPanelVisibility's test of the selection: something selected,
+    //! and all of it on unpitched percussion (a range: each part of its staves has a drum staff, Part::hasDrumStaff, as
+    //! NotationSelectionRange::selectedParts lists them; else each element's staff is a drum staff at its tick); and
+    //! doUpdateDrumsetPanelVisibility's, the note input's drumset (the legacy panel opens in note input with one)
+    const Selection& selection = score->selection();
+    bool drumSel = !selection.isNone();
+    if (drumSel && selection.isRange()) {
+        for (staff_idx_t i = selection.staffStart(); i < selection.staffEnd() && drumSel; ++i) {
+            const Staff* staff = score->staff(i);
+            if (staff && staff->part() && !staff->part()->hasDrumStaff()) {
+                drumSel = false;
+            }
+        }
+    } else if (drumSel) {
+        for (const EngravingItem* e : selection.elements()) {
+            const Staff* staff = e->staff();
+            if (!staff || !staff->isDrumStaff(e->tick())) {
+                drumSel = false;
+                break;
+            }
+        }
+    }
+    const bool kit = score->inputState().drumset() != nullptr;
     return std::string("{\"allowed\": ") + (allowed ? "true" : "false") + ", \"checked\": [" + list + "], \"noteRest\": "
            + (allowed && noteInputNoteOrRestSelected(score) ? "true" : "false") + ", \"tab\": " + (tab ? "true" : "false")
-           + ", \"drums\": {" + drums + "}, \"text\": " + (text ? "true" : "false") + "}";
+           + ", \"drums\": {" + drums + "}, \"text\": " + (text ? "true" : "false") + ", \"drumSel\": " + (drumSel ? "true" : "false")
+           + ", \"kit\": " + (kit ? "true" : "false") + "}";
 }
 
 bool leve::noteInputNoteOrRestSelected(const Score* score)

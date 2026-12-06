@@ -73,7 +73,18 @@ export interface AppPrefs {
   /** ui/percussionPanelUseNotationPreview (NotationSceneConfiguration, off by default): the Percussion panel's Layout >
    *  "Notation preview", each pad showing its drum's note on a staff instead of its name (item L9r20). */
   percussionPanelUseNotationPreview: boolean;
+  /** Preferences > Percussion (PercussionPreferencesPage.qml, NotationSceneConfiguration, item L9r22): "Open the panel
+   *  automatically" (ui/percussionPanelAutoShowMode, PercussionPanelAutoShowMode: 0 when an unpitched percussion staff
+   *  is selected, the default; 1 when inputting notation on one; 2 never), "Close the panel automatically"
+   *  (ui/autoClosePercussionPanel, on by default) and "Use legacy percussion panel" (the opposite of
+   *  ui/useNewPercussionPanel, on by default). */
+  percussionPanelAutoShowMode: PercussionAutoShowMode;
+  autoClosePercussionPanel: boolean;
+  useNewPercussionPanel: boolean;
 }
+
+/** PercussionPanelAutoShowMode (notationscenetypes.h): UNPITCHED_STAFF, UNPITCHED_STAFF_NOTE_INPUT, NEVER. */
+export type PercussionAutoShowMode = 0 | 1 | 2;
 
 /** The flags leve_note_input_prefs takes for the settings of item L9r13 (main.cpp), added up. */
 export function noteInputFlags(prefs: AppPrefs): number {
@@ -118,6 +129,9 @@ export const APP_DEFAULTS: Readonly<AppPrefs> = {
   warnGuitarBends: true,
   useNoteInputCursorInInputByDuration: false,
   percussionPanelUseNotationPreview: false,
+  percussionPanelAutoShowMode: 0,
+  autoClosePercussionPanel: true,
+  useNewPercussionPanel: true,
 };
 
 /** The settings of items L9r13 and L9r14 that are on or off. */
@@ -132,6 +146,8 @@ const NOTE_INPUT_SWITCHES = [
   'warnGuitarBends',
   'useNoteInputCursorInInputByDuration',
   'percussionPanelUseNotationPreview',
+  'autoClosePercussionPanel',
+  'useNewPercussionPanel',
 ] as const;
 
 const STORE = 'leve.prefs.app';
@@ -180,6 +196,7 @@ export function loadAppPrefs(): AppPrefs {
     if (typeof kept.brailleTable === 'string' && /\[[^\]]+\]/.test(kept.brailleTable)) prefs.brailleTable = kept.brailleTable;
     if ([0, 1, 2].includes(kept.brailleIntervalDirection as number)) prefs.brailleIntervalDirection = kept.brailleIntervalDirection!;
     if (kept.defaultNoteInputMethod === 'by-note-name' || kept.defaultNoteInputMethod === 'by-duration') prefs.defaultNoteInputMethod = kept.defaultNoteInputMethod;
+    if ([0, 1, 2].includes(kept.percussionPanelAutoShowMode as number)) prefs.percussionPanelAutoShowMode = kept.percussionPanelAutoShowMode!;
     for (const key of NOTE_INPUT_SWITCHES) if (typeof kept[key] === 'boolean') prefs[key] = kept[key];
     // (IncrementalPropertyControl: 0 to 10000 ms, NotePreviewSection)
     if (typeof kept.notePlayDuration === 'number' && kept.notePlayDuration >= 0 && kept.notePlayDuration <= 10000) {

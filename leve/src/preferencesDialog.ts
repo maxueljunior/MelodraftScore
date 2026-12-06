@@ -1,6 +1,6 @@
 // Edit > Preferences (items L4e, L3g, L3h, L3j and L3i of docs/LEVE.md): MuseScore Studio's PreferencesDialog
 // (PreferencesDialog.qml, PreferencesModel), in the app's dialog style. The pages are listed in MuseScore's order; each
-// page whose functions exist here is a function in PAGES below (General, Canvas, Note input, Score, Audio & MIDI, Video, Import, Braille), and the others
+// page whose functions exist here is a function in PAGES below (General, Canvas, Note input, Score, Audio & MIDI, Video, Percussion, Import, Braille), and the others
 // stay in the list, switched off, saying so. Inside a page, a section whose function does not exist yet is drawn switched off, with the reason.
 // The settings change a copy, OK keeps it (PreferencesModel::apply) and Cancel, Esc or the cross drop it
 // (rollbackSettings); "Reset preferences" asks first and puts the defaults back at once, as resetFactorySettings does,
@@ -50,6 +50,7 @@ const NOTES = {
     prefsBrailleLead: 'The table translates the lyrics and texts the Braille panel shows, from the next measure it shows. The interval direction is how the six-key input reads the intervals of a chord: “Auto” follows the clef (down in the treble clefs and in the C clefs up to alto; up in the others, such as bass and tenor).',
     prefsBrailleOff: 'These options work with the Braille panel: show it to change them.',
     prefsNoteInputLead: 'The default input mode is used by the Note input item (in the Add > Notes menu, and the pencil on a phone); N always starts input by note name. The other settings work at once. Entering notes from a MIDI keyboard is not available yet.',
+    prefsPercussionLead: 'The panel opens and closes by itself as you select and enter notes, as chosen below. On a tablet or a phone it does not open by itself, so that it does not cover the score: open it from the side bar.',
   },
   pt: {
     prefsImportLead: 'Estas configurações valem quando você abre um arquivo de outro programa, como MusicXML, MIDI ou MEI. Uma partitura já aberta fica como foi aberta.',
@@ -82,6 +83,7 @@ const NOTES = {
     prefsBrailleLead: 'A tabela traduz a letra e os textos que o painel Braille mostra, a partir do próximo compasso que ele mostrar. A direção dos intervalos é como a entrada de seis teclas lê os intervalos de um acorde: “Automático” segue a clave (para baixo nas claves de sol e nas de dó até a de contralto; para cima nas outras, como as de fá e de tenor).',
     prefsBrailleOff: 'Estas opções são do painel Braille: mostre o painel para mudá-las.',
     prefsNoteInputLead: 'O modo de inserção padrão vale para o item “Inserção de notas” (no menu Adicionar > Notas, e o lápis no celular); N sempre começa por nome da nota. As outras configurações valem na hora. Escrever notas com um teclado MIDI ainda não está disponível.',
+    prefsPercussionLead: 'O painel abre e fecha sozinho conforme você seleciona e escreve notas, como escolhido abaixo. No tablet e no celular ele não abre sozinho, para não cobrir a partitura: abra-o pela barra lateral.',
   },
 } as const;
 export type NoteKey = keyof (typeof NOTES)['en'];
@@ -941,6 +943,51 @@ const noteInputPage: Page = {
   },
 };
 
+/** Preferences > Percussion (PercussionPreferencesPage.qml, PercussionPreferencesModel, item L9r22): "Triggering the
+ *  percussion panel", switched off while the legacy panel is used (enabled: useNewPercussionPanel), with "Close the panel
+ *  automatically" off and unchecked under "Never" (enabled and checked: !neverAutoShow); then "Legacy panel". The pad
+ *  swap options are commented out in MuseScore too. The legacy panel (Drumset tools) is not here yet (item L9r23): its
+ *  switch is drawn as the desktop's default, switched off. */
+const percussionPage: Page = {
+  build(panel, draft) {
+    lead(panel, n('prefsPercussionLead'));
+    const trigger = section(tr('percTriggering'));
+    const open = document.createElement('p');
+    open.className = 'dlg-text';
+    open.textContent = tr('percOpenAuto');
+    const modes = radios(
+      [
+        { value: 0, text: tr('percWhenSelected') },
+        { value: 1, text: tr('percWhenInput') },
+        { value: 2, text: tr('percNever') },
+      ],
+      draft.app.percussionPanelAutoShowMode,
+      (value) => {
+        draft.app.percussionPanelAutoShowMode = value as AppPrefs['percussionPanelAutoShowMode'];
+        closeEnabled();
+      },
+    );
+    modes.setAttribute('aria-label', tr('percOpenAuto'));
+    const close = checkbox(tr('percCloseAuto'), draft.app.autoClosePercussionPanel, (on) => (draft.app.autoClosePercussionPanel = on));
+    const closeInput = close.querySelector('input')!;
+    function closeEnabled(): void {
+      const never = draft.app.percussionPanelAutoShowMode === 2;
+      closeInput.disabled = never;
+      closeInput.checked = !never && draft.app.autoClosePercussionPanel;
+      close.classList.toggle('prefs-disabled', never);
+    }
+    trigger.append(open, modes, close);
+    closeEnabled();
+
+    const legacy = section(tr('legacyPanel'));
+    const box = document.createElement('div');
+    box.className = 'prefs-disabled';
+    box.append(checkbox(tr('useLegacyPanel'), !draft.app.useNewPercussionPanel), offNote(t('notYet')));
+    legacy.append(box);
+    panel.append(trigger, legacy);
+  },
+};
+
 /** The pages that exist here, by PreferencesModel's id. The others wait for their functions: docs/LEVE-REGISTRO.md,
  *  item L3g, says which. */
 const PAGES: Record<string, Page> = {
@@ -950,6 +997,7 @@ const PAGES: Record<string, Page> = {
   score: scorePage,
   'audio-midi': audioMidiPage,
   video: videoPage,
+  percussion: percussionPage,
   import: importPage,
   braille: braillePage,
 };

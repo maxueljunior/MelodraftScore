@@ -326,6 +326,15 @@ export class ScoreView {
     return !this.shadowEl.hidden;
   }
 
+  /** Item L9r22: a rectangle of page `index`, in its units, in CSS pixels of the pages' box (where the shadow note is
+   *  laid), or null when the page is not there. */
+  pageBox(index: number, [x, y, w, h]: [number, number, number, number]): { left: number; top: number; width: number; height: number } | null {
+    const slot = this.slots[index];
+    if (!slot) return null;
+    const css = CSS_PX_PER_UNIT * this.zoomValue;
+    return { left: slot.canvas.offsetLeft + x * css, top: slot.canvas.offsetTop + y * css, width: w * css, height: h * css };
+  }
+
   /** Shows the note input's preview by duration (item L9r8: NotationInteraction::drawInputPreview), or hides it with
    *  null. */
   setPreview(preview: ShadowNote | null): void {

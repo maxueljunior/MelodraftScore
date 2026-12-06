@@ -178,6 +178,22 @@ export interface DrawnPage {
 export interface ShadowNote extends DrawnPage {
   index: number;
   rect: [number, number, number, number];
+  /** Item L9r22: where the shadow note's notehead is drawn ([x, y], leve_action_shadow's "at"; the preview and the
+   *  ruler have none), and on an unpitched percussion staff what its popup shows (ShadowNotePopup): the drum's pitch,
+   *  name and key, the pitches its previous and next buttons choose (-1 without other drums on the line) and `head`,
+   *  the notehead's rectangle, [x, y, width, height]. */
+  at?: [number, number];
+  drum?: ShadowDrum | null;
+}
+
+/** Item L9r22: the drum of a shadow note on an unpitched percussion staff (PercussionNotePopupContentModel). */
+export interface ShadowDrum {
+  pitch: number;
+  name: string;
+  shortcut: string;
+  prev: number;
+  next: number;
+  head: [number, number, number, number];
 }
 
 /** Item L9r10: the Percussion panel's grid (PercussionPanelPadListModel): `columns` places in a row, and each place,
@@ -573,8 +589,10 @@ export interface SelectionState {
    *  parts, isInputAllowed); `checked`, the codes of the buttons marked. Item L9f: `noteRest`, in note input or a note
    *  or rest selected (NotationActionController::noteOrRestSelected, which enables the tuplets). Item L9r5: `tab`, the
    *  input's staff is a tablature (isTablatureStaff); `drums`, the keys of the input's drumset and their pitches. Item
-   *  L9r6: `text`, the element selected is a text, which Left and Right nudge (an edit, so an action). */
-  bar?: { allowed: boolean; checked: string[]; noteRest?: boolean; tab?: boolean; drums?: Record<string, number>; text?: boolean };
+   *  L9r6: `text`, the element selected is a text, which Left and Right nudge (an edit, so an action). Item L9r22:
+   *  `drumSel`, something is selected and all of it is on unpitched percussion (NotationPageModel::
+   *  doUpdatePercussionPanelVisibility's test), and `kit`, the note input's state has a drumset. */
+  bar?: { allowed: boolean; checked: string[]; noteRest?: boolean; tab?: boolean; drums?: Record<string, number>; text?: boolean; drumSel?: boolean; kit?: boolean };
   /** Item L9r12: the grips of the element edited (NotationInteraction::drawGripPoints), null when none is. */
   grips?: GripsState | null;
 }

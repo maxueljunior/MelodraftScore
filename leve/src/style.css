@@ -856,6 +856,62 @@ input {
   position: absolute;
   pointer-events: none;
 }
+/* The shadow note's popup on an unpitched percussion staff (item L9r22: ShadowNotePopup, PercussionNotePopupContent):
+   a row 24 pixels high, without arrow nor drop shadow, the two buttons of 16 pixels and the drum's name in bold with its
+   key at 80%, at the right of the notehead. */
+.drum-popup {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+  padding: 0;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  user-select: none;
+}
+.drum-popup[hidden],
+.drum-popup .dp-buttons[hidden],
+.drum-popup .dp-key[hidden] {
+  display: none;
+}
+.drum-popup .dp-buttons {
+  display: flex;
+  gap: 2px;
+  height: 100%;
+}
+.drum-popup .dp-button {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.drum-popup .dp-button:hover {
+  background: var(--rule);
+}
+.drum-popup .dp-button:active {
+  background: var(--ink);
+  color: var(--card);
+}
+.drum-popup .dp-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+}
+.drum-popup .dp-key {
+  opacity: 0.8;
+}
 /* The lasso of Shift and a drag (item L5j2, TDraw::draw(Lasso)): 2 screen pixels in the selection color, the lasso
    color's fill (#00323200, transparent). */
 .sel-lasso {
@@ -1829,7 +1885,8 @@ body.mnemonics .menubar u {
 .prefs-file input:disabled,
 .prefs-file .btn:disabled,
 .dlg .prefs-disabled select:disabled,
-.prefs-disabled .dlg-check {
+.prefs-disabled .dlg-check,
+.dlg-check.prefs-disabled {
   opacity: 0.4;
   cursor: default;
 }
