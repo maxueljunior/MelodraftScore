@@ -188,6 +188,14 @@ export interface PercussionPads {
   pads: ({ pitch: number; name: string; shortcut: string } | null)[];
 }
 
+/** Item L9r18: what Customize kit starts from (leve_action_kit): the pitch of the note selected (-1 for none) and, for
+ *  each of the 128 pitches, the drum: [name, translated name, notehead group's XML tag ("" for none, "custom" for its own
+ *  noteheads), staff line, voice (0 to 3), stem direction (0 auto, 1 up, 2 down), shortcut]. */
+export interface KitData {
+  pitch: number;
+  drums: [string, string, string, number, number, number, string][];
+}
+
 export interface EngineStats {
   /** The engine's memory (its WebAssembly heap). */
   wasmHeapBytes: number;
@@ -746,6 +754,9 @@ export type EngineRequest =
   /** Item L9r11: what Edit strings starts from: the strings and frets of the instrument of the string tunings selected
    *  (leve_action_strings); null without one. */
   | { id: number; type: 'editStrings' }
+  /** Item L9r18: what Customize kit starts from: the drumset of the note input's instrument (leve_action_kit); null
+   *  without one. */
+  | { id: number; type: 'kit' }
   /** Item L9r8: the input's notes heard (leve_play_input_notes) and the metronome's click at a raw tick
    *  (leve_play_metronome), with the audio engine there. */
   | { id: number; type: 'playInputNotes' }
@@ -860,6 +871,7 @@ export type EngineResult = {
   /** Item L9r10: null without a drumset (the panel is disabled). */
   percussion: PercussionPads | null;
   editStrings: StringsData | null;
+  kit: KitData | null;
   playInputNotes: null;
   playMetronome: null;
   playDrum: null;

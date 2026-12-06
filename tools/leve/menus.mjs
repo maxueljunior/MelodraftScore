@@ -1439,9 +1439,71 @@ type InLanguages = { en: string; pt: string; es: string; fr: string; de: string;
 export const STRINGS_DIALOG: Record<'title' | 'tuning' | 'newString' | 'editString' | 'deleteString' | 'frets' | 'alwaysOpen' | 'pitch' | 'alwaysOpenTip' | 'noteTitle' | 'selectNote', InLanguages> & { octaves: InLanguages[] } = ${JSON.stringify(stringsDialog)};
 `;
 
+// Item L9r18: the texts of Customize kit (CustomizeKitDialog: customizekitdialog.ui and .cpp), with the notehead groups
+// of its list (noteHeadNames, named by TConv::translatedUserName: typesconv.cpp), in every language, each checked in the
+// file that has it.
+const outKit = 'leve/src/kitData.ts';
+const kitSources = {
+  CustomizeKitDialog: readFileSync(join(ms, 'src/palette/widgets/customizekitdialog.ui'), 'utf8'),
+  shortcuts: readFileSync(join(ms, 'src/palette/widgets/customizekitdialog.cpp'), 'utf8'),
+  // (the dialog's Apply is QDialogButtonBox's; the app's word for it is the desktop's own button, IInteractive's)
+  global: readFileSync(join(ms, 'src/framework/global/internal/interactive.cpp'), 'utf8'),
+  'engraving/noteheadgroup': readFileSync(join(ms, 'src/engraving/types/typesconv.cpp'), 'utf8'),
+  engraving: readFileSync(join(ms, 'src/engraving/types/typesconv.cpp'), 'utf8'),
+};
+const kitTranslations = Object.fromEntries(Object.keys(kitSources).map((name) => [name, contextTranslations(name)]));
+const kitText = (context, en) => {
+  const source = kitSources[context];
+  if (!source.includes(`>${en}<`) && !source.includes(`"${en}"`)) throw new Error(`no "${en}" in the ${context} source`);
+  return { en, ...Object.fromEntries(Object.keys(tupletCodes).map((l) => [l, kitTranslations[context][l].get(en) ?? en])) };
+};
+const kitDialog = {
+  title: kitText('CustomizeKitDialog', 'Customize kit'),
+  number: kitText('CustomizeKitDialog', 'No.'),
+  note: kitText('CustomizeKitDialog', 'Note'),
+  shortcut: kitText('CustomizeKitDialog', 'Shortcut'),
+  name: kitText('CustomizeKitDialog', 'Name'),
+  nameLabel: kitText('CustomizeKitDialog', 'Name:'),
+  namePlaceholder: kitText('CustomizeKitDialog', 'Enter a name to enable pitch editing'),
+  noteheadGroup: kitText('CustomizeKitDialog', 'Notehead group:'),
+  editNoteheads: kitText('CustomizeKitDialog', 'Edit noteheads'),
+  defaultVoice: kitText('CustomizeKitDialog', 'Default voice:'),
+  staffLine: kitText('CustomizeKitDialog', 'Staff line:'),
+  shortcutLabel: kitText('CustomizeKitDialog', 'Shortcut:'),
+  stemDirection: kitText('CustomizeKitDialog', 'Stem direction:'),
+  auto: kitText('CustomizeKitDialog', 'Auto'),
+  up: kitText('CustomizeKitDialog', 'Up'),
+  down: kitText('CustomizeKitDialog', 'Down'),
+  load: kitText('CustomizeKitDialog', 'Load…'),
+  saveAs: kitText('CustomizeKitDialog', 'Save as…'),
+  none: kitText('shortcuts', 'None'),
+  apply: kitText('global', 'Apply'),
+};
+// noteHeadNames ("Sol" and "Alt. Brevis" left out, as the dialog does), each with its XML tag and its name
+const KIT_HEADS = ['NORMAL', 'CROSS', 'PLUS', 'XCIRCLE', 'WITHX', 'TRIANGLE_UP', 'TRIANGLE_DOWN', 'SLASH', 'SLASHED1', 'SLASHED2', 'DIAMOND',
+  'DIAMOND_OLD', 'CIRCLED', 'CIRCLED_LARGE', 'LARGE_ARROW', 'DO', 'RE', 'MI', 'FA', 'LA', 'TI', 'SWISS_RUDIMENTS_FLAM', 'SWISS_RUDIMENTS_DOUBLE', 'CUSTOM'];
+const kitNames = kitSources.shortcuts.match(/NoteHeadGroup noteHeadNames\[\] = \{([\s\S]*?)\};/)?.[1].match(/HEAD_\w+/g) ?? [];
+if (kitNames.join() !== KIT_HEADS.map((h) => `HEAD_${h}`).join()) throw new Error(`customizekitdialog.cpp's noteHeadNames are not ${KIT_HEADS.join()}`);
+const kitHeads = KIT_HEADS.map((head) => {
+  const item = kitSources.engraving.match(new RegExp(`\\{ NoteHeadGroup::HEAD_${head},\\s*"([^"]+)",\\s*muse::TranslatableString\\("([^"]+)",\\s*"([^"]+)"\\) \\}`));
+  if (!item) throw new Error(`no HEAD_${head} in typesconv.cpp`);
+  return { xml: item[1], ...kitText(item[2], item[3]) };
+});
+const kitDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L9r18: the texts of Customize kit (CustomizeKitDialog, src/palette/widgets/customizekitdialog.ui and .cpp) and its
+// notehead groups (noteHeadNames: the XML tag and TConv::translatedUserName), in every language of the app (MuseScore's own
+// translation; a text it has not translated is in English, as in the app).
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export const KIT_DIALOG: Record<${Object.keys(kitDialog).map((k) => `'${k}'`).join(' | ')}, InLanguages> = ${JSON.stringify(kitDialog)};
+
+export const KIT_HEADS: (InLanguages & { xml: string })[] = ${JSON.stringify(kitHeads)};
+`;
+
 const outputs = {
   [outTuplet]: tupletDataText,
   [outStrings]: stringsDataText,
+  [outKit]: kitDataText,
   [out]: text,
   [outActions]: actionsText,
   [outPrefs]: prefsText,

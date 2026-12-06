@@ -8,7 +8,7 @@
 // layout, where the pads are swapped by dragging or by the keyboard, rows added and deleted (PercussionPanel.qml), until
 // Finish editing (finishEditing); and each pad's menu (contextMenuItems: Define keyboard shortcut…, Delete pad). What
 // changes the drumset is the engine's "percussion-drumset" (NotationParts::replaceDrumset, undoable). Notation preview
-// and Customize kit are not here yet (items after L9r17).
+// is not here yet (item L9r20). Item L9r18: Customize kit opens its dialog (customizeKit.ts, downloaded then).
 import './percussion.css';
 import { ask, button as dialogButton, makeDialog } from './dialog';
 import type { EngineClient } from './engineClient';
@@ -135,10 +135,9 @@ export class Percussion {
     this.layoutButton.setAttribute('aria-expanded', 'false');
     menuButton(this.layoutButton, () => t('percLayout'), () => this.layoutMenu());
     this.kitButton = button(t('percCustomizeKit'));
-    this.kitButton.setAttribute('aria-disabled', 'true');
-    this.kitButton.setAttribute('aria-description', t('notYet'));
-    this.kitButton.title = t('notYet');
-    this.kitButton.addEventListener('click', () => host.tell(t('notYetOf', t('percCustomizeKit'))));
+    this.kitButton.setAttribute('aria-haspopup', 'dialog');
+    // customizeKit (dispatch "customize-kit": the dialog on the input's drumset)
+    this.kitButton.addEventListener('click', () => void import('./customizeKit').then(({ openCustomizeKit }) => openCustomizeKit(host, this.kitButton)));
     const side = document.createElement('div');
     side.className = 'perc-side';
     side.append(this.layoutButton, this.kitButton);
@@ -655,7 +654,7 @@ function applicationShortcuts(): { shortcut: string; title: string }[] {
 /** EditPercussionShortcutDialog with EditShortcutDialogContent and EditPercussionShortcutModel: the old shortcut, the
  *  key pressed as the new one, what else has it, Clear, Cancel and Save. Gives the shortcut to save ('' when cleared),
  *  or null when nothing is to change (Cancel, Esc, the same shortcut, or a conflict's warning cancelled). */
-function shortcutDialog(pad: NonNullable<Pad>, drums: NonNullable<Pad>[], opener: HTMLElement): Promise<string | null> {
+export function shortcutDialog(pad: NonNullable<Pad>, drums: NonNullable<Pad>[], opener: HTMLElement): Promise<string | null> {
   return new Promise((resolve) => {
     const dialog = makeDialog('perc-shortcut-dlg', t('scEnterShortcut'));
     dialog.el.classList.add('perc-shortcut');

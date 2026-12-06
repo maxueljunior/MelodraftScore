@@ -2531,6 +2531,14 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: json === null ? null : JSON.parse(json) });
         break;
       }
+      case 'kit': {
+        // Item L9r18: what Customize kit starts from (leve_action_kit, in the part "edit")
+        if (!engine || !opened) throw new Error('no score is open');
+        await loadPart('edit');
+        const json = text(engine.ccall('leve_action_kit', 'number', []));
+        reply({ id: data.id, ok: true, result: json === null ? null : JSON.parse(json) });
+        break;
+      }
       case 'playInputNotes':
         if (!engine || !opened) throw new Error('no score is open');
         // (nothing to hear before the audio engine is linked, as 'playElement')

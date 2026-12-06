@@ -7414,8 +7414,28 @@ test.describe('light version', () => {
     await page.keyboard.press('Enter');
     await idle();
     await expect(undo).toHaveAttribute('title', /Digitar nota/);
-    // Customize kit is not here yet (L9r18)
-    await expect(page.locator('.perc-tool', { hasText: 'Customizar kit' })).toHaveAttribute('aria-disabled', 'true');
+    // Item L9r18: Customize kit: a change applied at once ("Editar bateria"), Cancel puts the drumset back (that the
+    // drumset saved is the desktop code's, check-customize-kit.mjs checks)
+    await page.locator('.perc-tool', { hasText: 'Customizar kit' }).click();
+    const kit = page.locator('#kit-dlg');
+    await expect(kit.locator('h2')).toHaveText('Customizar kit');
+    await expect(kit.locator('tbody tr')).toHaveCount(128);
+    await kit.locator('tr[data-pitch="38"]').click();
+    await expect(kit.locator('#kit-name')).toHaveValue('Caixa Acústica');
+    await expect(kit.locator('#kit-shortcut')).toHaveText('B');
+    const beforeKit = await undo.getAttribute('title');
+    await kit.locator('#kit-stem').selectOption({ label: 'Embaixo' });
+    await idle();
+    await expect(undo).toHaveAttribute('title', /Editar bateria/);
+    await kit.getByRole('button', { name: 'Cancelar' }).click();
+    await idle();
+    await expect(kit).toHaveCount(0);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await idle();
+    await page.keyboard.press('Control+z');
+    await idle();
+    await expect(undo).toHaveAttribute('title', beforeKit!);
     // Item L9r17: Preview plays and writes nothing; Layout > 6 columns, a pad's menu > Delete pad, each undone
     const written = await undo.getAttribute('title');
     await page.locator('.perc-tool', { hasText: 'Visualização' }).click();

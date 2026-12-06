@@ -1,0 +1,192 @@
+/* Customize kit (customizeKit.ts, item L9r18), downloaded with it. The tokens are style.css's. */
+#kit-dlg {
+  width: min(820px, calc(100vw - 32px));
+}
+#kit-dlg .dlg-body {
+  display: flex;
+  min-height: 0;
+}
+/* The pitches' list on the left and the fields of the one selected on the right; on a narrow screen, one above the other */
+.kit-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 24px;
+  width: 100%;
+  min-height: 0;
+}
+.kit-list {
+  height: min(440px, calc(100dvh - 220px));
+  min-height: 200px;
+  overflow: auto;
+  border: 1px solid var(--ink);
+  background: #fff;
+  overscroll-behavior: contain;
+}
+.kit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.kit-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0;
+  border-bottom: 1px solid var(--ink);
+  background: var(--paper);
+  text-align: left;
+}
+.kit-sort {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 6px 0 10px;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.kit-sort .i {
+  width: 14px;
+  height: 14px;
+  opacity: 0;
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.kit-sort.on .i {
+  opacity: 1;
+  transform: rotate(180deg);
+}
+.kit-sort.on.desc .i {
+  transform: none;
+}
+.kit-table td {
+  height: 32px;
+  padding: 0 10px;
+  border-top: 1px solid var(--rule);
+  white-space: nowrap;
+  cursor: default;
+}
+.kit-table .kit-c0 {
+  width: 3.6em;
+}
+.kit-table .kit-c1 {
+  width: 4.4em;
+}
+.kit-table .kit-c2 {
+  width: 5.2em;
+}
+.kit-table td.kit-c0,
+.kit-table td.kit-c1 {
+  color: var(--ink-soft);
+}
+.kit-table td.kit-c3 {
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 650;
+}
+.kit-table tbody tr:nth-child(even) td {
+  background: var(--paper);
+}
+.kit-table tbody tr:hover td {
+  background: rgb(43 76 196 / 8%);
+}
+.kit-table tbody tr[aria-selected='true'] td {
+  background: var(--jacket);
+  color: var(--on-jacket);
+}
+.kit-table tbody tr:focus {
+  outline: none;
+}
+.kit-table tbody tr:focus-visible td {
+  box-shadow: inset 0 2px 0 var(--sticker), inset 0 -2px 0 var(--sticker);
+}
+/* The fields: each label above its control */
+.kit-form {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+.kit-field {
+  display: grid;
+  gap: 6px;
+}
+.kit-field label {
+  font-weight: 700;
+}
+.kit-form.off .kit-field:not(:first-child) label {
+  color: var(--ink-soft);
+}
+.kit-field input {
+  height: var(--hit);
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.kit-field input::placeholder {
+  color: var(--ink-soft);
+}
+.kit-field input[type='number'] {
+  width: 7.5em;
+}
+#kit-dlg select:disabled,
+.kit-field input:disabled {
+  border-color: var(--rule);
+  background-color: var(--paper);
+  color: var(--ink-soft);
+  cursor: default;
+}
+.kit-shortcut {
+  justify-self: start;
+  min-width: 7.5em;
+}
+.kit-custom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--hit);
+  color: var(--ink-soft);
+}
+.kit-custom input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.kit-left {
+  display: flex;
+  gap: 8px;
+  margin-right: auto;
+}
+@media (max-width: 640px) {
+  #kit-dlg .dlg-body {
+    display: block;
+  }
+  .kit-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .kit-list {
+    height: 38dvh;
+  }
+  .kit-left {
+    width: 100%;
+  }
+}
+@media (pointer: coarse) {
+  .kit-table td {
+    height: 44px;
+  }
+  .kit-sort {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kit-sort .i {
+    transition: none;
+  }
+}

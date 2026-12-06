@@ -4557,6 +4557,42 @@ char* leve_action_percussion()
     return copyText("{\"columns\": " + std::to_string(columns) + ", \"pads\": [" + list + "]}");
 }
 
+//! Item L9r18: what Customize kit (CustomizeKitDialog) starts from: the drumset of the instrument of the note input's
+//! state (initDrumsetAndKey, without the desktop's hit context: the Percussion panel's instrument), as JSON:
+//! {"pitch": the pitch of the note selected (loadPitchesList's contextItem), or -1, "drums": [one for each of the 128
+//! pitches, valid or not: [name, translatedName, the notehead group's XML tag ("" for none, "custom" for its own
+//! noteheads), line, voice, stem direction (0 auto, 1 up, 2 down), shortcut]]}; null without a drumset. In the part
+//! "edit". Freed with leve_free.
+char* leve_action_kit()
+{
+    Score* score = drawnScore();
+    if (!score) {
+        return nullptr;
+    }
+    const InputState& is = score->inputState();
+    const Staff* staff = is.staff();
+    const Part* part = staff ? staff->part() : nullptr;
+    const Instrument* instrument = part && is.segment() ? part->instrument(is.segment()->tick()) : nullptr;
+    const Drumset* drumset = instrument && instrument->useDrumset() ? instrument->drumset() : nullptr;
+    if (!drumset) {
+        return nullptr;
+    }
+    const EngravingItem* context = score->selection().element();
+    const int pitch = context && context->isNote() ? toNote(context)->pitch() : -1;
+    //! (the names translated as the Percussion panel's, with the context "engraving/drumset")
+    s_statusScope = true;
+    std::string drums;
+    for (int p = 0; p < DRUM_INSTRUMENTS; ++p) {
+        const DrumInstrument& drum = drumset->drum(p);
+        const std::string head = drum.notehead == NoteHeadGroup::HEAD_INVALID ? std::string() : std::string(TConv::toXml(drum.notehead).ascii());
+        drums += std::string(drums.empty() ? "" : ", ") + "[" + jsonText(drum.name) + ", " + jsonText(drumset->translatedName(p)) + ", \""
+                 + head + "\", " + std::to_string(drum.line) + ", " + std::to_string(drum.voice) + ", "
+                 + std::to_string(static_cast<int>(drum.stemDirection)) + ", " + jsonText(drum.shortcut) + "]";
+    }
+    s_statusScope = false;
+    return copyText("{\"pitch\": " + std::to_string(pitch) + ", \"drums\": [" + drums + "]}");
+}
+
 //! Item L9r11: what Edit strings (EditStringData) starts from: the strings and frets of the instrument of the string
 //! tunings selected, as leve::editStringsJson gives them ("null" without one). In the part "edit". Freed with leve_free.
 char* leve_action_strings()
