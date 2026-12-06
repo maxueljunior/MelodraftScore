@@ -7611,6 +7611,67 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L9r9: an image copied in another program pastes on the element selected, by Ctrl+V (the browser's paste event)
+  // and by Edit > Paste (the system's clipboard), saved in the .mscz as the PNG pasted; Undo takes it out (that the .mscx
+  // of 3 scenarios is the prototype's, tools/leve/check-note-input.mjs checks)
+  test('an image copied in another program pastes on the note and on the rest selected', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', permissions: ['clipboard-read', 'clipboard-write'] });
+    const page = await context.newPage();
+    const idle = () => page.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
+    const status = page.locator('#status');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    await start(page);
+    await openShort(page, 'tests/fixtures/note-input/base.mscz');
+    await page.locator('#score').focus();
+    for (const key of ['Control+Home', 'ArrowRight', 'n', '5', 'c', 'Escape']) await page.keyboard.press(key);
+    await expect(status).toContainText('Altura: C5; Duração: Semínima');
+    const png = [...readFileSync('tests/fixtures/note-input/paste-image.png')];
+    const copyImage = () =>
+      page.evaluate(async (bytes) => {
+        const blob = new Blob([new Uint8Array(bytes)], { type: 'image/png' });
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      }, png);
+    const images = async () => {
+      const { files } = await dumpOf(page);
+      const pictures = Object.keys(files).filter((name) => name.startsWith('Pictures/'));
+      const size = pictures.map((name) => {
+        const bytes = Buffer.from(files[name], 'latin1');
+        return `${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`;
+      });
+      const main = Object.keys(files).find((name) => !name.includes('/') && name.endsWith('.mscx'))!;
+      return { count: (files[main].match(/<Image>/g) ?? []).length, size };
+    };
+    await copyImage();
+    await page.evaluate(() =>
+      document.addEventListener('paste', (event) => {
+        (window as unknown as { pastedTypes: string[] }).pastedTypes = [...(event.clipboardData?.items ?? [])].map((item) => `${item.kind} ${item.type}`);
+      }, { capture: true, once: true }),
+    );
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+v');
+    await idle();
+    await expect(undo).toHaveAttribute('title', /Colar/);
+    // (Ctrl+V let the browser fire its paste event, with the image)
+    expect(await page.evaluate(() => (window as unknown as { pastedTypes?: string[] }).pastedTypes)).toContain('file image/png');
+    expect(await images()).toEqual({ count: 1, size: ['60x40'] });
+    // Edit > Paste on the next rest: the image from the system's clipboard
+    await page.locator('#score').focus();
+    await page.keyboard.press('Escape');
+    for (const key of ['Control+Home', 'ArrowRight', 'ArrowRight']) await page.keyboard.press(key);
+    await expect(status).toContainText('Pausa');
+    await page.getByRole('menuitem', { name: 'Editar' }).click();
+    await page.getByRole('menuitem', { name: 'Colar', exact: true }).click();
+    await idle();
+    await expect.poll(async () => (await images()).count).toBe(2);
+    // Undo takes both out
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    await idle();
+    await expect.poll(async () => (await images()).count).toBe(0);
+    await context.close();
+  });
+
   // Item L9h: in note input the shadow note follows the mouse, a click puts a note on the line clicked ("put-note"), the
   // right button takes it out ("remove-note"), and out of note input there is no shadow note (that Shift+click on each
   // notehead with its duration saves the same .mscx, at two zooms, tools/leve/check-note-click.mjs checks)

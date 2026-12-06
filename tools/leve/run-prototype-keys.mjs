@@ -9,7 +9,9 @@
 // does: for the note input methods without a key, whose buttons the toolbar hides), and `numenter` is Enter on the
 // number pad. Item L9r13: `--ini=<section>/<key>=<value>` (as many as wanted) is a line of the app's settings
 // (MuseScore4.ini, which the prototype keeps in the browser) before it starts, as Preferences would have kept it: for
-// example --ini=score/addAccidentalDotsArticulationsToNextNoteEntered=false. Expects `npm run dev:wasm` on port 8091.
+// example --ini=score/addAccidentalDotsArticulationsToNextNoteEntered=false. Item L9r9: `image` puts
+// tests/fixtures/note-input/paste-image.png on the system's clipboard, as another program's copy. Expects
+// `npm run dev:wasm` on port 8091.
 //   node tools/leve/run-prototype-keys.mjs <scenarios.json> <base.mscz> <out.mscz> [--ini=…]
 import { chromium } from '@playwright/test';
 import { copyFileSync, readFileSync } from 'node:fs';
@@ -90,6 +92,13 @@ for (const step of steps) {
       await customTuplet(token);
     } else if (token.startsWith('do:')) {
       await page.evaluate((code) => window.muapi.Module.ccall('dispatchAction', null, ['string'], [code]), token.slice(3));
+      await page.waitForTimeout(300);
+    } else if (token === 'image') {
+      // Item L9r9: an image copied in another program: tests/fixtures/note-input/paste-image.png on the system's clipboard
+      await page.evaluate(async (bytes) => {
+        const blob = new Blob([new Uint8Array(bytes)], { type: 'image/png' });
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      }, [...readFileSync(new URL('../../tests/fixtures/note-input/paste-image.png', import.meta.url))]);
       await page.waitForTimeout(300);
     } else if (token.startsWith('bar:')) {
       await press('esc');

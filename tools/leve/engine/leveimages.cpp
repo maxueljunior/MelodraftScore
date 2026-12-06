@@ -517,8 +517,14 @@ IPaintProviderPtr LeveImageProvider::painterForImage(std::shared_ptr<Pixmap>)
     return nullptr;
 }
 
-void LeveImageProvider::saveAsPng(std::shared_ptr<Pixmap>, io::IODevice*)
+void LeveImageProvider::saveAsPng(std::shared_ptr<Pixmap> px, io::IODevice* device)
 {
+    //! Item L9r9: Score::cmdPaste saves the image pasted from another program as PNG; its Pixmap keeps the PNG the
+    //! page made of the browser's paste event (leveedit.cpp's ClipboardMimeData), so it is written as it is. The
+    //! thumbnail's Pixmap has no bytes (no painter here), so nothing is written for it, as before.
+    if (px && device && !px->data().empty()) {
+        device->write(px->data());
+    }
 }
 
 // --- SVG images (item L4r)

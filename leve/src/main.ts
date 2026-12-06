@@ -11,7 +11,7 @@ import { ACTIONS, UNDO_TITLES } from './actionData';
 import { loadBar, saveBar, shownButtons, type BarItem } from './toolbarConfig';
 import { errorsState, showActionError, showErrors } from './editErrors';
 import { openTupletDialog, parseTupletDialog } from './tupletDialog';
-import { putOnSystemClipboard, readSystemClipboard } from './clipboard';
+import { imageClipboard, pastedImage, putOnSystemClipboard, readSystemClipboard, systemClipboardCurrent } from './clipboard';
 import { loadStatusTexts } from './statusTexts';
 import { action, actionTitle, cannotReadText, criticallyCorrupted, engineText, lang, langTag, localizeMenus, menuTitle, pick, plain, supportForumUrl, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
@@ -3485,7 +3485,7 @@ let actionsUsed = false;
 
 /** An action of the note input, by its MuseScore code (leve_action), in turn with the selection's requests: the pages
  *  it changed drawn again (item L9b), then its selection, the toolbar, what the screen reader hears and its errors. */
-function noteAction(code: string, args?: string): Promise<void> {
+function noteAction(code: string, args?: string, pasted?: string): Promise<void> {
   const score = current;
   actionsUsed = true;
   const run = selectionQueue.then(async () => {
@@ -3494,8 +3494,8 @@ function noteAction(code: string, args?: string): Promise<void> {
     await currentInEngine();
     if (score !== current) return;
     // Item L9r4: a paste takes the system's clipboard where it can be read (a copy in another window), and a copy, a cut
-    // and a swap put theirs on it (clipboard.ts)
-    const clipboard = PASTES.includes(code) ? await readSystemClipboard() : undefined;
+    // and a swap put theirs on it (clipboard.ts). Item L9r9: `pasted` is what the browser's paste event gave (an image)
+    const clipboard = PASTES.includes(code) ? (pasted ?? (await readSystemClipboard())) : undefined;
     const result = await engine.request('action', { code, args, view: view.noteInputView(), errors: errorsState(), clipboard });
     if (result.copied !== undefined) void putOnSystemClipboard(result.copied);
     if (score !== current) return;
@@ -4084,9 +4084,40 @@ document.addEventListener('keydown', (event) => {
   if (plain === 'Space' && (event.target as HTMLElement).closest?.('button, a, select, summary, [role="tab"], [role="menuitem"]')) return;
   const code = (numpad && pick(numpad)) || pick(plain);
   if (!code) return;
-  event.preventDefault();
   closeMenus();
+  if (code === PASTE && !typing) {
+    // Item L9r9: Ctrl+V lets the browser fire its paste event, which brings an image copied in another program; where
+    // the browser fires none (no element to paste into), the paste runs as before, after this key
+    pasteByKey = true;
+    setTimeout(() => {
+      if (!pasteByKey) return;
+      pasteByKey = false;
+      COMMANDS[PASTE].run();
+    });
+    return;
+  }
+  event.preventDefault();
   COMMANDS[code].run();
+});
+const PASTE = 'action://notation/paste';
+/** Item L9r9: Ctrl+V was pressed and its paste event has not come yet */
+let pasteByKey = false;
+// Item L9r9: the browser's paste event (Ctrl+V, or the browser's own Paste): an image copied in another program pastes
+// as on the desktop (NotationInteraction::pasteSelection, Score::cmdPaste with hasImage: on each element selected);
+// anything else is the paste of before (MuseScore's clipboard, clipboard.ts). A text box or a dialog keeps its own.
+document.addEventListener('paste', (event) => {
+  const byKey = pasteByKey;
+  pasteByKey = false;
+  const target = event.target as HTMLElement;
+  if (target.closest?.('.pop, dialog') || target.matches?.('input, textarea, [contenteditable="true"]')) return;
+  if (!byKey && !(current && app.dataset.area === 'score' && COMMANDS[PASTE].enabled?.() !== false)) return;
+  event.preventDefault();
+  const image = systemClipboardCurrent() ? pastedImage(event.clipboardData) : undefined;
+  if (!image) {
+    COMMANDS[PASTE].run();
+    return;
+  }
+  void imageClipboard(image).then((pasted) => noteAction(PASTE, undefined, pasted ?? ''));
 });
 document.addEventListener('keyup', (event) => {
   if (event.key !== 'Alt' || !altAlone) return;

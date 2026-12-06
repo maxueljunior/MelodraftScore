@@ -9,8 +9,60 @@
  * carries both, as the engine worker keeps it: "<MIME type>\n<data>"). Reading it needs the "clipboard-read" permission
  * (the browser asks once). Where the browser has no custom formats, refuses, or the last copy here could not be put
  * on the system's clipboard, the paste takes the engine worker's clipboard (item L9g: the last copy in this window).
- * An image or a text from another program is item L9r9.
+ *
+ * Item L9r9: an image copied in another program pastes as on the desktop (Score::cmdPaste with QMimeData::hasImage: the
+ * image saved as PNG and dropped on each element selected). Ctrl+V takes it from the browser's paste event (no
+ * permission needed; main.ts), and the other pastes from the system's clipboard as above (an "image/png" item when
+ * there is no MuseScore data). It goes to the engine as MuseScore's clipboard does, "image/png\n<base64 of the PNG>"
+ * (leveedit.cpp's ClipboardMimeData), so Undo, Redo and a tab opened again replay it. A text from another program
+ * pastes only into a text being edited (pasteIntoTextEdit), which is item L10c.
  */
+
+/** The MIME type the engine takes an image pasted from another program by (ClipboardMimeData::IMAGE_FORMAT). */
+export const IMAGE_FORMAT = 'image/png';
+
+/** The bytes of `blob` in base64. */
+async function base64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return btoa(binary);
+}
+
+/** An image from another program as the engine's clipboard ("image/png\n<base64>"): a PNG as it is, another format the
+ *  browser decodes saved as PNG, as Qt saves the clipboard's image (QImageProvider::saveAsPng); undefined when the
+ *  browser can't decode it. */
+export async function imageClipboard(blob: Blob): Promise<string | undefined> {
+  let png: Blob | null = blob;
+  if (blob.type !== IMAGE_FORMAT) {
+    try {
+      const bitmap = await createImageBitmap(blob);
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, IMAGE_FORMAT));
+    } catch {
+      return undefined;
+    }
+  }
+  return png ? `${IMAGE_FORMAT}\n${await base64(png)}` : undefined;
+}
+
+/** The first image of a paste event's data (a file of an image type), or undefined. */
+export function pastedImage(data: DataTransfer | null): File | undefined {
+  for (const item of data?.items ?? []) {
+    if (item.kind === 'file' && item.type.startsWith('image/')) return item.getAsFile() ?? undefined;
+  }
+  return undefined;
+}
+
+/** Whether the system's clipboard can hold what is to be pasted: false after a copy here that did not reach it (then
+ *  an image there is older than that copy, and the paste takes the worker's, as readSystemClipboard does). */
+export function systemClipboardCurrent(): boolean {
+  return lastWriteOk;
+}
 
 export const CLIPBOARD_FORMAT = 'web application/x-notavia-musescore';
 
@@ -51,6 +103,10 @@ export async function readSystemClipboard(): Promise<string | undefined> {
     const items = await navigator.clipboard.read();
     for (const item of items) {
       if (item.types.includes(CLIPBOARD_FORMAT)) return await (await item.getType(CLIPBOARD_FORMAT)).text();
+    }
+    // Item L9r9: an image from another program (Score::cmdPaste: MuseScore's formats first, then hasImage)
+    for (const item of items) {
+      if (item.types.includes(IMAGE_FORMAT)) return (await imageClipboard(await item.getType(IMAGE_FORMAT))) ?? '';
     }
     return '';
   } catch {

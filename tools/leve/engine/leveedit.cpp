@@ -60,6 +60,7 @@
 #include "engraving/style/style.h"
 
 #include "leveconfiguration.h"
+#include "leveimages.h"
 #include "levenoteinput.h"
 
 using namespace mu::engraving;
@@ -1014,6 +1015,11 @@ public:
         }
         m_type = clipboard.substr(0, lineEnd);
         m_data = muse::ByteArray(clipboard.data() + lineEnd + 1, clipboard.size() - lineEnd - 1);
+        if (m_type == IMAGE_FORMAT) {
+            //! Item L9r9: an image from another program (QMimeData::hasImage), which the page gives as a PNG in base64
+            const std::string png = fromBase64(clipboard.substr(lineEnd + 1));
+            m_image = muse::ByteArray(png.data(), png.size());
+        }
     }
 
     std::vector<std::string> formats() const override
@@ -1023,13 +1029,54 @@ public:
 
     bool hasFormat(const std::string& mimeType) const override { return !m_type.empty() && mimeType == m_type; }
     muse::ByteArray data(const std::string& mimeType) const override { return hasFormat(mimeType) ? m_data : muse::ByteArray(); }
-    //! (an image comes only from another program: item L9r)
-    bool hasImage() const override { return false; }
-    std::shared_ptr<muse::draw::Pixmap> imageData() const override { return nullptr; }
+    //! Item L9r9: an image comes only from another program; QMimeDataAdapter::imageData gives Qt's image, here a
+    //! Pixmap that keeps the PNG's bytes (LeveImageProvider::createPixmap), which saveAsPng writes back
+    bool hasImage() const override { return !m_image.empty(); }
+    std::shared_ptr<muse::draw::Pixmap> imageData() const override
+    {
+        return hasImage() ? leve::LeveImageProvider().createPixmap(m_image) : nullptr;
+    }
+
+    //! Item L9r9: the page's MIME type for an image pasted from another program ("image/png\n<base64 of the PNG>")
+    static constexpr const char* IMAGE_FORMAT = "image/png";
 
 private:
+    //! QByteArray::fromBase64, as leveaudiosettings.cpp's: the standard alphabet, other characters skipped, '=' ends it
+    static std::string fromBase64(const std::string& text)
+    {
+        std::string result;
+        unsigned int buffer = 0;
+        int bits = 0;
+        for (const char c : text) {
+            int v;
+            if (c >= 'A' && c <= 'Z') {
+                v = c - 'A';
+            } else if (c >= 'a' && c <= 'z') {
+                v = c - 'a' + 26;
+            } else if (c >= '0' && c <= '9') {
+                v = c - '0' + 52;
+            } else if (c == '+') {
+                v = 62;
+            } else if (c == '/') {
+                v = 63;
+            } else if (c == '=') {
+                break;
+            } else {
+                continue;
+            }
+            buffer = (buffer << 6) | static_cast<unsigned int>(v);
+            bits += 6;
+            if (bits >= 8) {
+                bits -= 8;
+                result.push_back(static_cast<char>((buffer >> bits) & 0xFF));
+            }
+        }
+        return result;
+    }
+
     std::string m_type;
     muse::ByteArray m_data;
+    muse::ByteArray m_image;
 };
 
 //! Item L9g: NotationInteraction::copySelection (no text is edited in the app): the selection's MIME data into `out`,

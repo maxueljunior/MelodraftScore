@@ -1,0 +1,5 @@
+[
+  { "name": "an image from another program on a note", "keys": "bar:1 n 5 c esc image ctrl+v esc" },
+  { "name": "an image from another program on a rest", "keys": "bar:3 image ctrl+v esc" },
+  { "name": "an image from another program on each chord of a range", "keys": "bar:5 n 5 c d e esc shift+left shift+left image ctrl+v esc" }
+]

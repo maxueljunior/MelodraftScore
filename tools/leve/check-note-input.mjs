@@ -440,11 +440,12 @@ function sameMscx(label, real, ours) {
   return false;
 }
 /** Undo to the file opened, Redo to the end, and the score opened again with the changes done again: the same files */
-function undoRedoReplay(session, file, opened, direct) {
+function undoRedoReplay(session, file, opened, direct, undoneExtra = null) {
   const edits = session.ops.reduce((n, op) => n + (op[0] === 'undo' ? -1 : 1), 0);
   let undone = 0;
   while (session.action('action://notation/undo').done) undone += 1;
-  const diffStart = differing(saved(), opened);
+  // (item L9r9: `undoneExtra`, the entries the file undone may have besides the file opened)
+  const diffStart = differing(saved(), opened).filter((entry) => !undoneExtra?.test(entry));
   let redone = 0;
   while (session.action('action://notation/redo').done) redone += 1;
   const diffEnd = differing(saved(), direct);
@@ -905,6 +906,79 @@ for (const [stepsFile, baseFile, wantTitles, prefs] of [
   else console.log(`  the undo names: ${[...titles].join(', ')}`);
   undoRedoReplay(session, baseFile, opened, direct);
   call('leve_note_input_prefs', 'number', ['number', 'number'], [NOTE_INPUT_FLAGS, 500]);
+}
+// Item L9r9: an image copied in another program and pasted (paste-image.json on base.mscz: on a note, a rest and each
+// chord of a range; `image` is paste-image.png on the clipboard, as the page gives it: "image/png\n<base64>"), against
+// the .mscx the prototype saved with the same keys and the same PNG on the system's clipboard. Qt saves the image again
+// as PNG with its own encoder (QImageProvider::saveAsPng), so the picture's bytes and their MD4, which names it
+// (<path>), differ: they are compared apart, the picture by its size in pixels
+if (!wanted.length) {
+  console.log('an image from another program pasted, paste-image.json (item L9r9)');
+  const steps = JSON.parse(readFileSync(join(fixtures, 'paste-image.json'), 'utf8'));
+  const png = readFileSync(join(fixtures, 'paste-image.png'));
+  leve.open(base);
+  const opened = saved();
+  const session = makeSession();
+  const SELECT = { 'shift+left': 'select-prev-chord', 'ctrl+home': 'first-element', 'ctrl+right': 'notation-move-right-quickly' };
+  const select = (code) => {
+    if (!session.select(code)) fail(`${code} did nothing`);
+  };
+  const titles = new Set();
+  for (const step of steps) {
+    for (const key of step.keys.split(' ')) {
+      if (key.startsWith('bar:')) {
+        session.action('action://notation/cancel');
+        session.action('action://notation/cancel');
+        select(SELECT['ctrl+home']);
+        for (let k = 1; k < Number(key.slice(4)); k += 1) select(SELECT['ctrl+right']);
+        continue;
+      }
+      if (key === 'image') {
+        clipboard = `image/png\n${png.toString('base64')}`;
+        continue;
+      }
+      if (SELECT[key]) {
+        select(SELECT[key]);
+        continue;
+      }
+      const reply = session.action(codeOf(key));
+      if (!reply.done) fail(`${step.name}: ${key} was not enabled`);
+      if (reply.edited) titles.add(json(call('leve_parts', 'number', [], [])).undo);
+    }
+    console.log(`  ${step.name}  [${step.keys}]`);
+  }
+  const direct = saved();
+  const prototypeFiles = unzipSync(readFileSync(join(fixtures, 'paste-image.prototype.mscz')));
+  const pictureOf = (files) => Object.keys(files).filter((name) => name.startsWith('Pictures/'));
+  const [ourPicture] = pictureOf(direct);
+  const [theirPicture] = pictureOf(prototypeFiles);
+  const pathless = (mscx) => mscx.replace(/<path>[0-9a-f]{32}\.<\/path>/g, '<path/>');
+  const images = (mainMscx(direct).match(/<Image>/g) ?? []).length;
+  if (sameMscx('paste-image', pathless(mainMscx(prototypeFiles)), pathless(mainMscx(direct)))) {
+    console.log(`  the .mscx as the prototype's (${mainMscx(direct).split('\n').length} lines, ${images} images; the <eid>s and the pictures' names apart)`);
+  }
+  const ihdr = (bytes) => (bytes ? `${Buffer.from(bytes).readUInt32BE(16)}x${Buffer.from(bytes).readUInt32BE(20)}` : 'none');
+  const md4Name = `${ourPicture?.slice(9)}`;
+  if (pictureOf(direct).length !== 1 || pictureOf(prototypeFiles).length !== 1) fail(`the pictures: ${pictureOf(direct)} and ${pictureOf(prototypeFiles)}`);
+  else if (Buffer.compare(Buffer.from(direct[ourPicture]), png) !== 0) fail('the picture saved is not the PNG pasted');
+  else if (ihdr(direct[ourPicture]) !== ihdr(prototypeFiles[theirPicture])) fail(`the picture's size: ${ihdr(direct[ourPicture])}, the prototype's ${ihdr(prototypeFiles[theirPicture])}`);
+  else if (!mainMscx(direct).includes(`<path>${md4Name}</path>`) || !md4Name.endsWith('.')) fail(`the images' <path> is not the picture's name ${md4Name}`);
+  else console.log(`  the picture: the PNG pasted, ${ihdr(direct[ourPicture])} as the prototype's, named by its MD4 and "." (${md4Name})`);
+  if (!titles.has('Paste') || titles.size !== 2) fail(`the undo names: ${JSON.stringify([...titles])}`);
+  else console.log(`  the undo names: ${[...titles].join(', ')}`);
+  // Undone, the .mscx is the file opened's, but the picture stays in the .mscz (and in container.xml), as on the desktop:
+  // an image taken out keeps its parent, and ImageStoreItem::isUsed asks only that (MscSaver writes every picture used)
+  undoRedoReplay(session, base, opened, direct, /^(Pictures\/|META-INF\/container\.xml$)/);
+  // Something else from another program (a text, no image) pastes nothing, as Score::cmdPaste ("Unsupported MIME data")
+  clipboard = 'text/plain\nsome text';
+  session.action('action://notation/cancel');
+  select(SELECT['ctrl+home']);
+  select(SELECT['ctrl+right']);
+  const before = saved();
+  const textPaste = session.action('action://notation/paste');
+  if (textPaste.edited || differing(saved(), before).length) fail('a text pasted out of a text edit changed the score');
+  else console.log('  a text from another program pastes nothing out of a text being edited');
+  clipboard = '';
 }
 // Item L9r5: the tablature (tab-input.json on tab-base.mscz, an electric guitar's tablature) and the percussion
 // (drum-input.json on drum-base.mscz, a drum set), against the .mscx the prototype saved with the same keys. A key is
