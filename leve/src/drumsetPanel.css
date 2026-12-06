@@ -1,0 +1,100 @@
+/* Drumset tools, the legacy percussion panel (drumsetPanel.ts, item L9r23), downloaded with it. A band under the score
+   (the desktop's dock at the bottom, 64 pixels high): the drum chosen and Customize kit, then the cells. The tokens are
+   style.css's. */
+.drumset {
+  grid-area: drum;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 64px;
+  padding: 0 8px 0 12px;
+  background: var(--card);
+  border-top: 1px solid var(--ink);
+  min-width: 0;
+}
+.drumset[hidden] {
+  display: none;
+}
+.drumset-side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 128px;
+}
+.drumset-name {
+  height: 20px;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.drumset-kit {
+  justify-content: center;
+  height: 28px;
+  font-size: 13px;
+  font-weight: 700;
+}
+/* The cells in one row; a kit wider than the band scrolls sideways (the desktop's wraps them into rows that scroll) */
+.drumset-cells {
+  flex: 1 1 auto;
+  display: flex;
+  height: 62px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--rule);
+  background: #fff;
+  scrollbar-color: var(--ink-soft) transparent;
+  scrollbar-width: thin;
+}
+.drumset-cell {
+  position: relative;
+  flex: none;
+  border-right: 1px solid var(--rule);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.drumset-cell:hover {
+  background: rgb(31 62 158 / 10%);
+}
+/* The cell selected: the selection's color at half strength (PaletteWidget::paintEvent) */
+.drumset-cell[aria-selected='true'] {
+  background: rgb(31 62 158 / 28%);
+}
+.drumset-cell:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: -2px;
+}
+.drumset-chord {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.drumset-tag {
+  position: absolute;
+  top: 1px;
+  left: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink-soft);
+  pointer-events: none;
+}
+@media (max-width: 600px) {
+  .drumset {
+    gap: 8px;
+    padding: 0 4px 0 8px;
+  }
+  .drumset-side {
+    width: 104px;
+  }
+}

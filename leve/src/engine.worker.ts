@@ -51,6 +51,7 @@ import {
   type StaffSettings,
   type MetersEvent,
   type MixerState,
+  type DrumCell,
   type DrumPreview,
   type KitNoteheads,
   type OpenedScore,
@@ -2542,6 +2543,24 @@ async function handle(data: EngineRequest): Promise<void> {
           transfer.push(...drawn.transfer);
         }
         reply({ id: data.id, ok: true, result: previews }, transfer);
+        break;
+      }
+      case 'drumCells': {
+        // Item L9r23: the legacy percussion panel's cells (DrumsetPalette::updateDrumset: the drums in the order of the
+        // pitches; leve_action_drum_cell, in the part "edit")
+        if (!engine || !opened) throw new Error('no score is open');
+        await loadPart('edit');
+        const cells: DrumCell[] = [];
+        const transfer: Transferable[] = [];
+        for (let pitch = 0; pitch < 128; pitch++) {
+          const json = text(engine.ccall('leve_action_drum_cell', 'number', ['number', 'number', 'number'], [pitch, data.width, data.height]));
+          if (json === null) continue;
+          const drawn = await drawnFrom(json);
+          const meta = drawn.result.page as DrawPage & Pick<DrumCell, 'name' | 'shortcut' | 'voice' | 'look'>;
+          cells.push({ ...drawn.result, pitch, name: meta.name, shortcut: meta.shortcut, voice: meta.voice, look: meta.look, size: [data.width, data.height] });
+          transfer.push(...drawn.transfer);
+        }
+        reply({ id: data.id, ok: true, result: cells }, transfer);
         break;
       }
       case 'editStrings': {

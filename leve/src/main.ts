@@ -1459,8 +1459,14 @@ const preferencesHost: PreferencesHost = {
     const brailleChanged = prefs.brailleTable !== appPrefs.brailleTable || prefs.brailleIntervalDirection !== appPrefs.brailleIntervalDirection;
     // (item L9r22: percussionPanelAutoShowModeChanged updates the Percussion panel)
     const autoShowChanged = prefs.percussionPanelAutoShowMode !== appPrefs.percussionPanelAutoShowMode;
+    // (item L9r23: useNewPercussionPanelChanged updates both panels and the Percussion panel's action)
+    const legacyChanged = prefs.useNewPercussionPanel !== appPrefs.useNewPercussionPanel;
     appPrefs = prefs;
-    if (autoShowChanged && selectionShown) updatePercussionPanelVisibility(selectionShown, true);
+    if ((autoShowChanged || legacyChanged) && selectionShown) updatePercussionPanelVisibility(selectionShown, true);
+    if (legacyChanged) {
+      showPercussionChoice();
+      updateDrumsetPanelVisibility();
+    }
     midiChosen = {};
     showOrientation();
     sendLowPass();
@@ -1476,6 +1482,10 @@ const preferencesHost: PreferencesHost = {
     appPrefs = loadAppPrefs();
     // (item L9r20: the Percussion panel's Notation preview back to pad names)
     percussion?.preferencesChanged();
+    // (item L9r23: the Percussion panel used again, not the legacy one)
+    showPercussionChoice();
+    if (selectionShown) updatePercussionPanelVisibility(selectionShown, true);
+    updateDrumsetPanelVisibility();
     // [io] inputDeviceId and outputDeviceId back to their defaults: the first input, and no output
     midiChosen = {};
     midi.connectPreferred();
@@ -2302,6 +2312,8 @@ function refreshPanels(): void {
   if (panel === 'layout') void layout?.refresh();
   if (panel === 'braille') braille?.notationChanged();
   if (panel === 'percussion') void percussion?.refresh();
+  // (item L9r23: the legacy panel follows the notation shown)
+  updateDrumsetPanelVisibility();
 }
 
 // The Percussion panel (percussion.ts, item L9r10), downloaded when it first opens: the pads of the note input's
@@ -2319,13 +2331,7 @@ function showPercussion(): void {
   percussionLoading ??= import('./percussion').then(({ Percussion }) => {
     percussion = new Percussion({
       engine,
-      ready: async () => {
-        if (!current) return false;
-        // (the drums' names in the app's language: Drumset::translatedName, with the status bar's texts)
-        await giveStatusTexts();
-        await currentInEngine();
-        return true;
-      },
+      ready: drumsReady,
       // PercussionPanelModel::writePitch: "note-action" with the drum's pitch and the adding mode
       write: (pitch, mode) => {
         if (!noteCommand('note-action').enabled!()) {
@@ -2367,6 +2373,77 @@ function showPercussion(): void {
   });
 }
 
+/** The engine has the score shown, with the drums' names in the app's language (Drumset::translatedName, with the
+ *  status bar's texts); false with none shown. */
+async function drumsReady(): Promise<boolean> {
+  if (!current) return false;
+  await giveStatusTexts();
+  await currentInEngine();
+  return true;
+}
+
+// Item L9r23: Drumset tools, the legacy percussion panel (drumsetPanel.ts), downloaded when it first opens. As
+// NotationPageModel::doUpdateDrumsetPanelVisibility, it is open while the note input is on with a drumset and
+// Preferences > Percussion > "Use legacy percussion panel" is on; it has no button to open or close it (the desktop's
+// dock is not closable and is in no menu). It is a band under the score, on every screen.
+let drumset: import('./drumsetPanel').DrumsetPanel | null = null;
+let drumsetLoading: Promise<void> | null = null;
+let drumsetOpen = false;
+function updateDrumsetPanelVisibility(): void {
+  const open = !appPrefs.useNewPercussionPanel && !!current && app.dataset.area === 'score' && inNoteInput() && !!selectionShown?.bar?.kit;
+  if (open === drumsetOpen) {
+    // (DrumsetPanelView: on each change of the note input's state the drumset is looked at again)
+    if (open) void drumset?.refresh();
+    return;
+  }
+  drumsetOpen = open;
+  if (drumset) drumset.el.hidden = !open;
+  if (!open) {
+    drumset?.clear();
+    return;
+  }
+  if (drumset) {
+    void drumset.refresh();
+    return;
+  }
+  drumsetLoading ??= import('./drumsetPanel').then(({ DrumsetPanel }) => {
+    drumset = new DrumsetPanel({
+      engine,
+      ready: drumsReady,
+      change: async (args) => {
+        await noteAction('percussion-drumset', args);
+      },
+      fontsReady: (list) => fontsReady(list).then(() => {}),
+      cells: async (width, height) => {
+        if (!(await drumsReady())) return [];
+        const list = await engine.request('drumCells', { width, height });
+        await Promise.all(list.map((cell) => fontsReady(cell.fonts)));
+        return list;
+      },
+      // DrumsetPalette::drumNoteClicked (setCurrentTrack and setDrumNote) and updateDrumset (setDrumNote)
+      choose: (pitch, voice) => void noteAction('drum-note', voice === null ? String(pitch) : `${pitch} ${voice}`),
+      // PaletteWidget::applyElementAtIndex (NotationInteraction::applyPaletteElement)
+      apply: (pitch, shift) => void noteAction('drum-apply', `${pitch} ${shift ? 1 : 0}`),
+      // DrumsetPalette::previewSound (PlaybackController::playElements, with "Hear playback when editing" on)
+      play: (pitch) => {
+        if (!current || !playSettings.hearWhenEditing) return;
+        hear(() => engine.request('playDrum', { pitch }));
+      },
+    });
+    drumset.el.classList.add('score-only');
+    drumset.el.hidden = !drumsetOpen;
+    app.append(drumset.el);
+    if (drumsetOpen) void drumset.refresh();
+  });
+}
+
+/** Item L9r23: the Percussion panel is not used while the legacy panel is (ApplicationUiActions::actionEnabled of
+ *  toggle-percussion-panel: useNewPercussionPanel); its rail button is off then. */
+function showPercussionChoice(): void {
+  const button = $<HTMLButtonElement>('#rail [data-panel="percussion"]');
+  button.disabled = !appPrefs.useNewPercussionPanel;
+}
+
 // Item L9r22: the Percussion panel opened and closed by itself, as NotationPageModel::doUpdatePercussionPanelVisibility
 // does on each change of the selection or of the note input's state, of the notation shown, and of Preferences >
 // Percussion. Here one panel is open at a time: the panel it took the place of comes back when it closes it (on the
@@ -2387,6 +2464,15 @@ function updatePercussionPanelVisibility(selection: SelectionState, force = fals
   if (!changed) return false;
   // "If the user is entering percussion notes with the piano keyboard": nothing
   if (panel === 'piano') return false;
+  // Item L9r23: "This should never be open when the old drumset panel is in use..."
+  if (!appPrefs.useNewPercussionPanel) {
+    if (panel === 'percussion') {
+      const back = percussionReplaced?.was ?? null;
+      percussionReplaced = null;
+      setPanel(back && PANELS[back] ? back : null);
+    }
+    return false;
+  }
   const mode = appPrefs.percussionPanelAutoShowMode;
   if (serial === null || mode === 2) return false;
   const autoClose = appPrefs.autoClosePercussionPanel;
@@ -2586,6 +2672,7 @@ function setPanel(name: string | null, focus = false): void {
 }
 const togglePanel = (name: string, focus = false) => setPanel(panel === name ? null : name, focus);
 
+showPercussionChoice();
 for (const button of $$<HTMLButtonElement>('#rail [data-panel]')) {
   const { title, shortcut } = action(button.dataset.code!);
   button.title = shortcut ? `${title} (${shortcut})` : title;
@@ -2642,6 +2729,7 @@ menuButton(
       (button): MenuItem => ({
         label: t(PANELS[button.dataset.panel!]),
         checked: panel === button.dataset.panel,
+        disabled: button.disabled,
         run: () => togglePanel(button.dataset.panel!, true),
       }),
     ),
@@ -2781,6 +2869,8 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   // Item L9r22: the Percussion panel opened and closed by itself (opened, it shows the state already); item L9r10: the
   // panel follows the note input's state (PercussionPanelModel: noteInput's stateChanged)
   if (!updatePercussionPanelVisibility(selection) && panel === 'percussion' && selection.changed) void percussion?.refresh();
+  // Item L9r23: Drumset tools opened and closed by itself, and following the note input's state
+  updateDrumsetPanelVisibility();
   // Item L9r11: the Properties panel shows the section of a string tunings selected
   if (panel === 'properties' && selection.changed) void showProperties();
   // Item L5j2: the selection said in the status bar, as the desktop's (NotationStatusBarModel's accessibilityInfo); the
@@ -4084,7 +4174,8 @@ const COMMANDS: Record<string, Command> = {
   'toggle-piano-keyboard': panelCommand('piano'),
   'toggle-timeline': panelCommand('timeline'),
   'toggle-braille-panel': panelCommand('braille'),
-  'toggle-percussion-panel': panelCommand('percussion'),
+  // (item L9r23: off while the legacy panel is used)
+  'toggle-percussion-panel': { ...panelCommand('percussion'), enabled: () => needsScore.enabled() && appPrefs.useNewPercussionPanel },
   'toggle-transport': barCommand('no-tp'),
   'toggle-noteinput': barCommand('no-note'),
   'toggle-statusbar': barCommand('no-stat'),

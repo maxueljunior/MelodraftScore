@@ -231,6 +231,7 @@ input {
     'tool tool tool' auto
     'note note note' auto
     'rail panel desk' minmax(0, 1fr)
+    'rail panel drum' auto
     'stat stat stat' auto / 80px 300px minmax(0, 1fr);
 }
 .app[data-area='score']:not([data-panel]) {
@@ -243,7 +244,7 @@ input {
     'rail main' minmax(0, 1fr) / 80px minmax(0, 1fr);
 }
 .app.no-note {
-  grid-template-rows: auto auto 0 minmax(0, 1fr) auto;
+  grid-template-rows: auto auto 0 minmax(0, 1fr) auto auto;
 }
 .app.no-note .note,
 .app.no-tp .tp,
@@ -714,6 +715,13 @@ input {
 }
 .rb:focus-visible {
   outline-offset: -3px;
+}
+/* (item L9r23: the Percussion panel's button while the legacy panel is used) */
+.rb:disabled {
+  opacity: 0.4;
+  cursor: default;
+  background: none;
+  color: inherit;
 }
 .rail hr {
   border: 0;
@@ -1422,15 +1430,19 @@ body.mnemonics .menubar u {
   border: 1px solid var(--ink);
   background: var(--card);
 }
+/* (the fill grows by its scale, set by saving.ts, and not by its width: no layout at each step) */
 .dlg-progress > span {
   position: absolute;
   inset: 0 auto 0 0;
-  width: 0;
+  width: 100%;
   background: var(--jacket);
-  transition: width 0.2s var(--ease);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.2s var(--ease);
 }
 .dlg-progress[data-busy] > span {
   width: 30%;
+  transform: none;
   transition: none;
   animation: dlg-progress 1.2s var(--ease) infinite;
 }
@@ -2213,6 +2225,7 @@ body.mnemonics .menubar u {
       'head' auto
       'tool' auto
       'desk' minmax(0, 1fr)
+      'drum' auto
       'note' auto
       'rail' auto / minmax(0, 1fr);
   }

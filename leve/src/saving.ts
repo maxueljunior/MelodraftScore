@@ -456,12 +456,12 @@ function openProgress(title: string): ExportProgress & { close(): void } {
       if (fraction === null) {
         bar.removeAttribute('aria-valuenow');
         bar.dataset.busy = '';
-        fill.style.width = '';
+        fill.style.transform = '';
       } else {
         const percent = Math.round(Math.min(1, Math.max(0, fraction)) * 100);
         bar.setAttribute('aria-valuenow', String(percent));
         delete bar.dataset.busy;
-        fill.style.width = `${percent}%`;
+        fill.style.transform = `scaleX(${percent / 100})`;
       }
     },
     close() {

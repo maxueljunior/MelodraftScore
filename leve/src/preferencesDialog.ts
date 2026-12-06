@@ -946,8 +946,8 @@ const noteInputPage: Page = {
 /** Preferences > Percussion (PercussionPreferencesPage.qml, PercussionPreferencesModel, item L9r22): "Triggering the
  *  percussion panel", switched off while the legacy panel is used (enabled: useNewPercussionPanel), with "Close the panel
  *  automatically" off and unchecked under "Never" (enabled and checked: !neverAutoShow); then "Legacy panel". The pad
- *  swap options are commented out in MuseScore too. The legacy panel (Drumset tools) is not here yet (item L9r23): its
- *  switch is drawn as the desktop's default, switched off. */
+ *  swap options are commented out in MuseScore too. Item L9r23: "Use legacy percussion panel" (ui/useNewPercussionPanel
+ *  off) uses Drumset tools (drumsetPanel.ts) instead of the Percussion panel. */
 const percussionPage: Page = {
   build(panel, draft) {
     lead(panel, n('prefsPercussionLead'));
@@ -979,11 +979,20 @@ const percussionPage: Page = {
     trigger.append(open, modes, close);
     closeEnabled();
 
+    // (the section above is off while the legacy panel is used: autoShowSection's enabled)
+    function triggerEnabled(): void {
+      const legacyOn = !draft.app.useNewPercussionPanel;
+      trigger.classList.toggle('prefs-disabled', legacyOn);
+      for (const control of trigger.querySelectorAll('input')) control.disabled = legacyOn || (control === closeInput && draft.app.percussionPanelAutoShowMode === 2);
+    }
     const legacy = section(tr('legacyPanel'));
-    const box = document.createElement('div');
-    box.className = 'prefs-disabled';
-    box.append(checkbox(tr('useLegacyPanel'), !draft.app.useNewPercussionPanel), offNote(t('notYet')));
-    legacy.append(box);
+    legacy.append(
+      checkbox(tr('useLegacyPanel'), !draft.app.useNewPercussionPanel, (on) => {
+        draft.app.useNewPercussionPanel = !on;
+        triggerEnabled();
+      }),
+    );
+    triggerEnabled();
     panel.append(trigger, legacy);
   },
 };

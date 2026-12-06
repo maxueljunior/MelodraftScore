@@ -4733,6 +4733,107 @@ char* leve_action_drum_preview(int pitch, double width, double height, int lines
     return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
 }
 
+//! Item L9r23: a cell of the legacy percussion panel (Drumset tools, DrumsetPalette::updateDrumset) for the drum `pitch`
+//! of the note input's drumset: the chord of PercussionUtilities::getDrumNoteForPreview, drawn as PaletteWidget::
+//! paintEvent draws a cell of that palette (mag 0.8, the palette's spatium and scaling 1, no staff, centred in the cell
+//! of `width` by `height` pixels, with the elements' own colors: DrumsetPanelView::updateColors' useElementColors, so
+//! the marked note is in its voice's color), with its name (translatedName, as the status bar's texts), shortcut (the
+//! cell's tag), voice and "look" (what the drawing is made of: line, notehead group, stem direction and notehead, so the
+//! page knows when the drumset changed). In the form of leve_page_json, with "cell": [width, height]. Null without the
+//! drum. In the
+//! part "edit". Freed with leve_free.
+char* leve_action_drum_cell(int pitch, double width, double height)
+{
+    Score* score = drawnScore();
+    const Drumset* drumset = score ? score->inputState().drumset() : nullptr;
+    if (!drumset || pitch < 0 || pitch >= DRUM_INSTRUMENTS || !drumset->isValid(pitch) || width <= 0 || height <= 0 || !gpaletteScore) {
+        return nullptr;
+    }
+    rendering::single::SingleRenderer render;
+
+    //! PercussionUtilities::getDrumNoteForPreview
+    const double paletteSpatium = gpaletteScore->style().spatium();
+    const int line = drumset->line(pitch);
+    const NoteHeadGroup noteHead = drumset->noteHead(pitch);
+    const int voice = drumset->voice(pitch);
+    const DirectionV dir = drumset->stemDirection(pitch);
+    const bool up = dir == DirectionV::UP ? true : dir == DirectionV::DOWN ? false : line > 4;
+
+    std::shared_ptr<Chord> chord = Factory::makeChord(gpaletteScore->dummy()->segment());
+    chord->setDurationType(DurationType::V_QUARTER);
+    chord->setStemDirection(dir);
+    chord->setIsUiItem(true);
+    chord->setTrack(voice);
+
+    Note* note = Factory::createNote(chord.get());
+    note->setMark(true);
+    note->setParent(chord.get());
+    note->setTrack(voice);
+    note->setPitch(pitch);
+    note->setTpcFromPitch();
+    note->setLine(line);
+    note->setPos(0.0, paletteSpatium * .5 * line);
+    note->setHeadGroup(noteHead);
+    const SymId noteheadSym = noteHead == NoteHeadGroup::HEAD_CUSTOM
+                              ? drumset->noteHeads(pitch, NoteHeadType::HEAD_QUARTER)
+                              : note->noteHead(true, noteHead, NoteHeadType::HEAD_QUARTER);
+    note->mutldata()->cachedNoteheadSym.set_value(noteheadSym);
+    chord->add(note);
+
+    Stem* stem = Factory::createStem(chord.get());
+    stem->setParent(chord.get());
+    stem->setBaseLength(up ? -3.0_sp : 3.0_sp);
+    render.layoutItem(stem);
+    chord->add(stem);
+
+    std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
+    {
+        Painter painter(provider, "leve");
+        painter.setAntialiasing(true);
+        const double toEngine = mu::engraving::DPI / DrawData::CANVAS_DPI;
+        painter.setViewport(RectF(0.0, 0.0, width, height));
+        painter.setWindow(RectF(0.0, 0.0, width * toEngine, height * toEngine));
+        painter.beginObject("drum_cell_" + std::to_string(pitch));
+        painter.scale(toEngine, toEngine);
+
+        //! PaletteWidget::paintEvent, one cell: magS is PaletteConfiguration::paletteSpatium (1.764 mm at 96 DPI) times
+        //! the palette's mag (DrumsetPalette: 0.8) and scaling (1); the cell's mag 1.0
+        constexpr double DPMM_DISPLAY = 96.0 / 25.4;
+        const double magS = 1.764 * DPMM_DISPLAY * 0.8;
+        const double cellMag = magS / paletteSpatium;
+        render.layoutItem(chord.get());
+        painter.save();
+        painter.scale(cellMag, cellMag);
+        const double gw = width / cellMag;
+        const double gh = height / cellMag;
+        const double sy = (gh - chord->height()) * .5 - chord->ldata()->bbox().y();
+        const double sx = (gw - chord->width()) * .5 - chord->ldata()->bbox().x();
+        painter.translate(sx, sy);
+        //! EngravingItemPreviewPainter::paintItem with useElementColors: each element in its own color
+        chord->scanElements([&](EngravingItem* item) {
+            painter.save();
+            painter.translate(item->pos());
+            rendering::PaintOptions opt;
+            render.drawItem(item, &painter, opt);
+            painter.restore();
+        });
+        painter.restore();
+        painter.endObject();
+    }
+
+    s_statusScope = true;
+    const std::string name = jsonText(drumset->translatedName(pitch));
+    s_statusScope = false;
+    textsDrawn(*provider->drawData(), provider->drawData()->item);
+    ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
+    const std::string head = "{\"cell\": [" + std::to_string(width) + ", " + std::to_string(height) + "], \"name\": " + name
+                             + ", \"shortcut\": " + jsonText(drumset->shortcut(pitch)) + ", \"voice\": " + std::to_string(voice)
+                             + ", \"look\": \"" + std::to_string(line) + " " + std::to_string(static_cast<int>(noteHead)) + " "
+                             + std::to_string(static_cast<int>(dir)) + " " + std::to_string(static_cast<int>(noteheadSym)) + "\", ";
+    const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
+    return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
+}
+
 //! Item L9r18: what Customize kit (CustomizeKitDialog) starts from: the drumset of the instrument of the note input's
 //! state (initDrumsetAndKey, without the desktop's hit context: the Percussion panel's instrument), as JSON:
 //! {"pitch": the pitch of the note selected (loadPitchesList's contextItem), or -1, "drums": [one for each of the 128

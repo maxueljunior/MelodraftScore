@@ -216,6 +216,18 @@ export interface DrumPreview extends DrawnPage {
   size: [number, number];
 }
 
+/** Item L9r23: a cell of the legacy percussion panel (DrumsetPalette, leve_action_drum_cell): the drum's chord drawn
+ *  as the palette draws it, one unit to one pixel of `size`; its pitch, name (translated), shortcut (the cell's tag),
+ *  voice (0 to 3) and `look`, what the drawing is made of. */
+export interface DrumCell extends DrawnPage {
+  pitch: number;
+  name: string;
+  shortcut: string;
+  voice: number;
+  look: string;
+  size: [number, number];
+}
+
 /** Item L9r18: what Customize kit starts from (leve_action_kit): the pitch of the note selected (-1 for none) and, for
  *  each of the 128 pitches, the drum: [name, translated name, notehead group's XML tag ("" for none, "custom" for its own
  *  noteheads), staff line, voice (0 to 3), stem direction (0 auto, 1 up, 2 down), shortcut]. */
@@ -808,6 +820,9 @@ export type EngineRequest =
   /** Item L9r20: the notation previews of the drums `pitches` of the input's drumset, in pads of `width` by `height`
    *  pixels with `lines` staff lines (leve_action_drum_preview); a drum the drumset has not is left out. */
   | { id: number; type: 'drumPreviews'; pitches: number[]; width: number; height: number; lines: number }
+  /** Item L9r23: the cells of the legacy percussion panel (Drumset tools), one for each drum of the input's drumset in
+   *  the order of the pitches, each drawn in `width` by `height` pixels (leve_action_drum_cell). */
+  | { id: number; type: 'drumCells'; width: number; height: number }
   /** Item L9r11: what Edit strings starts from: the strings and frets of the instrument of the string tunings selected
    *  (leve_action_strings); null without one. */
   | { id: number; type: 'editStrings' }
@@ -948,6 +963,7 @@ export type EngineResult = {
   /** Item L9r10: null without a drumset (the panel is disabled). */
   percussion: PercussionPads | null;
   drumPreviews: DrumPreview[];
+  drumCells: DrumCell[];
   editStrings: StringsData | null;
   kit: KitData | null;
   kitLoad: KitLoaded | null;

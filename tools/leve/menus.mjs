@@ -769,6 +769,9 @@ const MS_MESSAGES = {
   percLayout: ['notation/percussion', 'Layout'],
   percCustomizeKit: ['notation/percussion', 'Customize kit'],
   percNoDrumset: ['notation/percussion', 'Select an unpitched percussion staff to see available sounds'],
+  // Item L9r23: the legacy panel, Drumset tools (NotationPage.qml's drumsetPanel, DrumsetPanel.qml)
+  drumsetTools: ['appshell', 'Drumset tools'],
+  drumsetCustomizeKit: ['palette', 'Customize kit'],
   percMidi: ['notation/percussion', 'MIDI %1'],
   percShortcut: ['notation/percussion', 'Shortcut %1'],
   percEmptyPad: ['notation/percussion', 'Empty pad'],

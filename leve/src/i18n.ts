@@ -499,6 +499,9 @@ const en = {
   percLayout: 'Layout',
   percCustomizeKit: 'Customize kit',
   percNoDrumset: 'Select an unpitched percussion staff to see available sounds',
+  // Item L9r23: the legacy panel, Drumset tools (NotationPage.qml's drumsetPanel, DrumsetPanel.qml)
+  drumsetTools: 'Drumset tools',
+  drumsetCustomizeKit: 'Customize kit',
   percMidi: 'MIDI %1',
   percShortcut: 'Shortcut %1',
   percEmptyPad: 'Empty pad',
@@ -963,6 +966,8 @@ const pt: Record<Key, string> = {
   percLayout: 'Layout',
   percCustomizeKit: 'Customizar kit',
   percNoDrumset: 'Selecione uma pauta de percussão sem afinação para ver os sons disponíveis',
+  drumsetTools: 'Ferramentas de Bateria',
+  drumsetCustomizeKit: 'Customizar kit',
   percMidi: 'MIDI %1',
   percShortcut: 'Atalho %1',
   percEmptyPad: 'Pad vazio',

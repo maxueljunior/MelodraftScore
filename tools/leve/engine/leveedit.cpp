@@ -414,7 +414,13 @@ const char PERCUSSION_DRUMSET[] = "percussion-drumset";
 //! DrumsetPalette::drumNoteClicked: setCurrentTrack to the voice V of the input's staff, then setDrumNote).
 const char DRUM_NOTE[] = "drum-note";
 
+//! Item L9r23: a drum of the legacy panel (Drumset tools, DrumsetPalette) double-clicked: the PaletteWidget applies its
+//! cell's chord (PaletteWidget::applyElementAtIndex, NotationInteraction::applyPaletteElement, "Apply palette element:
+//! Chord"). The page sends "drum-apply" with args "P" or "P 1" (with Shift: the drum added to the chord).
+const char DRUM_APPLY[] = "drum-apply";
+
 //! Item L9r22: "drum-note" (see above). False for args that are not a drum of the input's drumset.
+//! Item L9r23: "-1" alone too, the drum note DrumsetPalette::updateDrumset sets with no cell selected
 bool drumNote(Score* score, const std::string& args)
 {
     InputState& is = score->inputState();
@@ -422,6 +428,13 @@ bool drumNote(Score* score, const std::string& args)
     std::istringstream in(args);
     int pitch = -1;
     int voice = -1;
+    if (ds && args == "-1") {
+        if (is.drumNote() != -1) {
+            is.setDrumNote(-1);
+            leve::noteInputSetupInputNote(score);
+        }
+        return true;
+    }
     if (!ds || !(in >> pitch) || pitch < 0 || pitch >= DRUM_INSTRUMENTS || !ds->isValid(pitch)) {
         return false;
     }
@@ -2387,6 +2400,98 @@ void removeNote(Score* score, const PointF& pos, leve::ActionOut& out)
     seekAndPlaySelectedElement(score, out, false);
 }
 
+//! Item L9r23: "drum-apply" (see DRUM_APPLY). NotationInteraction::applyPaletteElement with the cell's chord
+//! (PercussionUtilities::getDrumNoteForPreview: the drum's pitch, notehead group, voice and stem direction; what the drop
+//! reads of it) on a list selection, its drum staff branch (applyPaletteElementToList: isEntryDrumStaff and a chord):
+//! without Shift the chord rest of the input's track at the input segment or before it (expandVoice), else the first
+//! element selected; its up note when a chord; applyDropPaletteElement (acceptDrop and drop, as a drag and drop: Note::
+//! drop and Rest::drop of a chord); nothing heard; the input goes on in that track. False for args that are not a drum of
+//! the input's drumset.
+bool drumApply(Score* score, const std::string& args, leve::ActionOut& out)
+{
+    InputState& is = score->inputState();
+    const Drumset* ds = is.drumset();
+    std::istringstream in(args);
+    int pitch = -1;
+    int shift = 0;
+    if (!ds || !(in >> pitch) || pitch < 0 || pitch >= DRUM_INSTRUMENTS || !ds->isValid(pitch)) {
+        return false;
+    }
+    in >> shift;
+    const Selection sel = score->selection();
+    if (sel.isNone()) {
+        return false;
+    }
+    const Staff* staff = score->staff(track2staff(is.track()));
+    if (!staff || staff->staffType(is.tick())->group() != StaffGroup::PERCUSSION) {
+        return false;
+    }
+
+    Chord* chord = Factory::createChord(score->dummy()->segment());
+    chord->setDurationType(DurationType::V_QUARTER);
+    chord->setStemDirection(ds->stemDirection(pitch));
+    chord->setTrack(ds->voice(pitch));
+    Note* note = Factory::createNote(chord);
+    note->setParent(chord);
+    note->setTrack(ds->voice(pitch));
+    note->setPitch(pitch);
+    note->setTpcFromPitch();
+    note->setLine(ds->line(pitch));
+    note->setHeadGroup(ds->noteHead(pitch));
+    chord->add(note);
+
+    score->startCmd(TranslatableString("undoableAction", "Apply palette element: %1").arg(chord->typeUserName()));
+    if (sel.isList()) {
+        EngravingItem* e = nullptr;
+        if (!shift) {
+            if (is.segment()) {
+                Segment* seg = is.segment();
+                while (seg) {
+                    if (seg->element(is.track())) {
+                        break;
+                    }
+                    seg = seg->prev(SegmentType::ChordRest);
+                }
+                if (seg) {
+                    is.setSegment(seg);
+                } else {
+                    is.setSegment(is.segment()->measure()->first(SegmentType::ChordRest));
+                }
+            }
+            score->expandVoice();
+            e = is.cr();
+        }
+        if (!e) {
+            e = sel.elements().front();
+        }
+        if (e) {
+            if (e->isChord()) {
+                e = toChord(e)->upNote();
+            }
+            const track_idx_t track = e->track();
+            EditData dropData(&s_editView);
+            dropData.modifiers = shift ? ShiftModifier : NoModifier;
+            dropData.dropElement = chord;
+            dropData.track = track;
+            if (e->acceptDrop(dropData)) {
+                //! (the drop deletes the chord)
+                e->drop(dropData);
+                chord = nullptr;
+            }
+            score->setPlayNote(false);
+            score->setPlayChord(false);
+            is.setTrack(track);
+        }
+    }
+    delete chord;
+    score->setSelectionChanged(true);
+    score->endCmd();
+    leve::noteInputSelectionNotify(score);
+    leve::checkAndShowError();
+    out.click.show = is.cr();
+    return true;
+}
+
 //! Item L9h: QColor::lighter(135), which EngravingConfiguration::highlightSelectionColor takes of the voice's color: in
 //! HSV with 16 bits a channel (QColor::toHsv), the value 135% (past the top, the saturation less by as much), and back
 //! to RGB (QColor::toRgb), in float as Qt 6 does
@@ -3199,7 +3304,7 @@ bool leve::actionKnown(const std::string& code)
            || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET
            || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code) || l9r4Action(code) || l9r5Action(code)
            || code == EDIT_STRINGS || code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG || code == PERCUSSION_DRUMSET
-           || code == DRUM_NOTE;
+           || code == DRUM_NOTE || code == DRUM_APPLY;
 }
 
 bool leve::actionMayEdit(const std::string& code)
@@ -3210,7 +3315,7 @@ bool leve::actionMayEdit(const std::string& code)
            || pitchOf(code) >= 0 || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == CUT
            || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET || l9rAction(code)
            || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code) || l9r5Action(code) || code == EDIT_STRINGS
-           || code == EDIT_KEY || code == EDIT_DRAG || code == PERCUSSION_DRUMSET;
+           || code == EDIT_KEY || code == EDIT_DRAG || code == PERCUSSION_DRUMSET || code == DRUM_APPLY;
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -3269,7 +3374,7 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         const Instrument* inst = percussionInstrument(score, nullptr);
         return score->inputState().drumset() && inst && inst->drumset();
     }
-    if (code == DRUM_NOTE) {
+    if (code == DRUM_NOTE || code == DRUM_APPLY) {
         //! Item L9r22: in note input, with the input's drumset (the popup and the legacy panel are there only then)
         return noteInputMode(score) && score->inputState().drumset();
     }
@@ -3350,6 +3455,9 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     } else if (code == DRUM_NOTE) {
         //! Item L9r22: the shadow note's popup and the legacy panel
         done = drumNote(score, args);
+    } else if (code == DRUM_APPLY) {
+        //! Item L9r23: a drum of the legacy panel double-clicked
+        done = drumApply(score, args, out);
     } else if (code == NOTE_INPUT) {
         toggleNoteInput(score, out);
     } else if (methodOf(code, method)) {
