@@ -127,6 +127,11 @@ void playbackPutBack(const std::shared_ptr<PlaybackKept>& kept);
 //! effect), and the master output ("master").
 std::string playbackMixer(mu::engraving::MasterScore* score);
 
+//! Item L9r20: the Percussion panel's sound title (PercussionPanelModel::updateSoundTitle) for the track of `part`'s
+//! instrument at `tick`: its sound's name, after its pack's or its category's when they differ ("MS Basic", or "MS
+//! Basic: Standard" for a preset); "" without one.
+std::string playbackSoundTitle(const mu::engraving::Part* part, int tick);
+
 //! A change made in the mixer panel: `channel` is a channel's "id"; `field` is "volume" (dB), "balance" (-1 to 1),
 //! "mute" or "solo" (1 or 0), "send<n>" (0 to 1) or "send<n>-on" (1 or 0). It is kept as the score's (and saved with
 //! it), and the audio engine gets it at once if the score's tracks are there. False for a channel the score has not.

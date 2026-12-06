@@ -7457,6 +7457,19 @@ test.describe('light version', () => {
     await page.keyboard.press('Control+z');
     await idle();
     await expect(snare).toHaveCount(1);
+    // Item L9r20: the sound title, and Layout > Notation preview: each pad's note on a staff, its name as its tooltip
+    // (that the drawing is the desktop code's, check-percussion-preview.mjs checks)
+    await expect(page.locator('.perc-sound')).toHaveText('MS Basic');
+    await page.locator('.perc-tool', { hasText: 'Layout' }).click();
+    await page.locator('.pop[role="menu"] [role^="menuitem"]', { hasText: 'Preview de notação' }).click();
+    await expect(snare.locator('canvas.perc-preview')).toHaveCount(1);
+    await expect(snare).toHaveAttribute('title', 'Caixa Acústica');
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { levePercussionPreviews: () => unknown[] }).levePercussionPreviews().length))
+      .toBeGreaterThan(0);
+    await page.locator('.perc-tool', { hasText: 'Layout' }).click();
+    await page.locator('.pop[role="menu"] [role^="menuitem"]', { hasText: 'Nomes dos pads' }).click();
+    await expect(snare.locator('.perc-name')).toHaveText('Caixa Acústica');
     // A pitched staff: no pads
     await openShort(page, 'tests/fixtures/note-input/base.mscz');
     await page.locator('#score').focus();

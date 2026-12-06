@@ -106,6 +106,8 @@
 #include "engraving/infrastructure/smufl.h"
 #include "engraving/internal/engravingfontsprovider.h"
 #include "engraving/rendering/iscorerenderer.h"
+#include "engraving/rendering/single/singlerenderer.h"
+#include "engraving/dom/stem.h"
 #include "engraving/style/defaultstyle.h"
 #include "engraving/dom/stafftype.h"
 #include "engraving/types/typesconv.h"
@@ -4550,11 +4552,146 @@ char* leve_action_percussion()
             list += "null";
             continue;
         }
+        //! (item L9r20: "look", what the notation preview is drawn from, so the page knows when to ask for it again)
+        const std::string look = std::to_string(drumset.line(pitch)) + " " + std::to_string(static_cast<int>(drumset.noteHead(pitch))) + " "
+                                 + std::to_string(drumset.voice(pitch)) + " " + std::to_string(static_cast<int>(drumset.stemDirection(pitch)))
+                                 + " " + std::to_string(static_cast<int>(drumset.noteHeads(pitch, NoteHeadType::HEAD_QUARTER)));
         list += "{\"pitch\": " + std::to_string(pitch) + ", \"name\": " + jsonText(drumset.translatedName(pitch)) + ", \"shortcut\": "
-                + jsonText(drumset.shortcut(pitch)) + "}";
+                + jsonText(drumset.shortcut(pitch)) + ", \"look\": \"" + look + "\"}";
     }
     s_statusScope = false;
-    return copyText("{\"columns\": " + std::to_string(columns) + ", \"pads\": [" + list + "]}");
+    //! Item L9r20: the staff lines of the notation preview (notationPreviewNumStaffLines: the input staff's at the
+    //! input's tick) and the sound title (updateSoundTitle, for the instrument's track: currentTrackId)
+    const int lines = staff ? staff->lines(is.tick()) : 0;
+    const std::string sound = is.segment() ? leve::playbackSoundTitle(part, is.segment()->tick().ticks()) : std::string();
+    return copyText("{\"columns\": " + std::to_string(columns) + ", \"lines\": " + std::to_string(lines) + ", \"sound\": "
+                    + jsonText(String::fromStdString(sound)) + ", \"pads\": [" + list + "]}");
+}
+
+//! Item L9r20: the Percussion panel's notation preview of the drum `pitch` of the note input's drumset, drawn as the
+//! desktop draws it in the pad (PercussionPanelPadContent's PaintedEngravingItem): the chord of
+//! PercussionUtilities::getDrumNoteForPreview, painted by EngravingItemPreviewPainter::paintPreview with the spatium
+//! 6.25, the staff lines of the input staff (`lines`) and the default color (black) in a rectangle of `width` by
+//! `height` of the desktop's pixels, which are the units of the drawing (as leve_page_json's: the page draws it with 1
+//! unit to 1 pixel). In the form of leve_page_json, with "preview": [width, height]. Null without the drum. In the part
+//! "edit". Freed with leve_free.
+char* leve_action_drum_preview(int pitch, double width, double height, int lines)
+{
+    Score* score = drawnScore();
+    const Drumset* drumset = score ? score->inputState().drumset() : nullptr;
+    if (!drumset || !drumset->isValid(pitch) || width <= 0 || height <= 0 || !gpaletteScore) {
+        return nullptr;
+    }
+    rendering::single::SingleRenderer render;
+
+    //! PercussionUtilities::getDrumNoteForPreview
+    const double paletteSpatium = gpaletteScore->style().spatium();
+    const int line = drumset->line(pitch);
+    const NoteHeadGroup noteHead = drumset->noteHead(pitch);
+    const int voice = drumset->voice(pitch);
+    const DirectionV dir = drumset->stemDirection(pitch);
+    const bool up = dir == DirectionV::UP ? true : dir == DirectionV::DOWN ? false : line > 4;
+
+    std::shared_ptr<Chord> chord = Factory::makeChord(gpaletteScore->dummy()->segment());
+    chord->setDurationType(DurationType::V_QUARTER);
+    chord->setStemDirection(dir);
+    chord->setIsUiItem(true);
+    chord->setTrack(voice);
+
+    Note* note = Factory::createNote(chord.get());
+    note->setMark(true);
+    note->setParent(chord.get());
+    note->setTrack(voice);
+    note->setPitch(pitch);
+    note->setTpcFromPitch();
+    note->setLine(line);
+    note->setPos(0.0, paletteSpatium * .5 * line);
+    note->setHeadGroup(noteHead);
+    const SymId noteheadSym = noteHead == NoteHeadGroup::HEAD_CUSTOM
+                              ? drumset->noteHeads(pitch, NoteHeadType::HEAD_QUARTER)
+                              : note->noteHead(true, noteHead, NoteHeadType::HEAD_QUARTER);
+    note->mutldata()->cachedNoteheadSym.set_value(noteheadSym);
+    chord->add(note);
+
+    Stem* stem = Factory::createStem(chord.get());
+    stem->setParent(chord.get());
+    stem->setBaseLength(up ? -3.0_sp : 3.0_sp);
+    render.layoutItem(stem);
+    chord->add(stem);
+
+    std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
+    {
+        //! The pixels to the page's units as leve_page_json draws a page (its viewport in the canvas's units, its window
+        //! in the engraving's), and then the desktop's painter in its pixels
+        Painter painter(provider, "leve");
+        painter.setAntialiasing(true);
+        const double toEngine = mu::engraving::DPI / DrawData::CANVAS_DPI;
+        painter.setViewport(RectF(0.0, 0.0, width, height));
+        painter.setWindow(RectF(0.0, 0.0, width * toEngine, height * toEngine));
+        painter.beginObject("drum_" + std::to_string(pitch));
+        painter.scale(toEngine, toEngine);
+
+        //! EngravingItemPreviewPainter::paintPreview (PaintedEngravingItem::paintNotationPreview's parameters)
+        const double spatium = 6.25;
+        const Color color = Color::BLACK;
+        const RectF rect(0.0, 0.0, width, height);
+        painter.save();
+        painter.setPen(color);
+        PointF rectOrigin = rect.center();
+        if (lines > 0) {
+            //! paintStaff
+            painter.save();
+            Color staffLinesColor(color);
+            staffLinesColor.setAlpha(127);
+            Pen pen(staffLinesColor);
+            pen.setWidthF(DefaultStyle::defaultStyle().styleS(Sid::staffLineWidth).val() * spatium);
+            painter.setPen(pen);
+            const double staffHeight = spatium * (lines - 1);
+            const double topLineDist = rect.center().y() - (staffHeight / 2.0);
+            constexpr double margin = 3.0;
+            const double x1 = rect.left() + margin;
+            const double x2 = rect.right() - margin;
+            double y = topLineDist;
+            for (int i = 0; i < lines; ++i) {
+                painter.drawLine(LineF(x1, y, x2, y));
+                y += spatium;
+            }
+            painter.restore();
+            rectOrigin.setY(topLineDist);
+        }
+        painter.translate(rectOrigin);
+        const double sizeRatio = spatium / paletteSpatium;
+        painter.scale(sizeRatio, sizeRatio);
+        render.layoutItem(chord.get());
+        PointF elementOrigin = chord->ldata()->bbox().center();
+        if (lines > 0) {
+            elementOrigin.setY(0.0);
+        }
+        painter.translate(-elementOrigin);
+
+        //! paintItem: each element of the chord in the color
+        chord->scanElements([&](EngravingItem* item) {
+            painter.save();
+            painter.translate(item->pos());
+            const Color colorBackup = item->getProperty(Pid::COLOR).value<Color>();
+            const Color frameColorBackup = item->getProperty(Pid::FRAME_FG_COLOR).value<Color>();
+            item->setProperty(Pid::COLOR, color);
+            item->setProperty(Pid::FRAME_FG_COLOR, color);
+            rendering::PaintOptions opt;
+            render.drawItem(item, &painter, opt);
+            item->setProperty(Pid::COLOR, colorBackup);
+            item->setProperty(Pid::FRAME_FG_COLOR, frameColorBackup);
+            painter.restore();
+        });
+        painter.restore();
+        painter.endObject();
+    }
+
+    textsDrawn(*provider->drawData(), provider->drawData()->item);
+    ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
+    const std::string head = "{\"preview\": [" + std::to_string(width) + ", " + std::to_string(height) + "], ";
+    const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
+    return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
 }
 
 //! Item L9r18: what Customize kit (CustomizeKitDialog) starts from: the drumset of the instrument of the note input's

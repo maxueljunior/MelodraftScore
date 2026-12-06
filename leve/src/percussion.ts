@@ -7,15 +7,18 @@
 // a pad plays its drum (playPitch); the Layout menu (layoutMenuItems: the columns, Edit layout, Reset layout); Edit
 // layout, where the pads are swapped by dragging or by the keyboard, rows added and deleted (PercussionPanel.qml), until
 // Finish editing (finishEditing); and each pad's menu (contextMenuItems: Define keyboard shortcut…, Delete pad). What
-// changes the drumset is the engine's "percussion-drumset" (NotationParts::replaceDrumset, undoable). Notation preview
-// is not here yet (item L9r20). Item L9r18: Customize kit opens its dialog (customizeKit.ts, downloaded then).
+// changes the drumset is the engine's "percussion-drumset" (NotationParts::replaceDrumset, undoable). Item L9r18:
+// Customize kit opens its dialog (customizeKit.ts, downloaded then). Item L9r20: Layout > Notation preview (each pad
+// shows its drum's note on a staff, PaintedEngravingItem with getDrumNoteForPreview, drawn by the engine) and the
+// title of the instrument's sound above the pads (soundTitle).
 import './percussion.css';
 import { ask, button as dialogButton, makeDialog } from './dialog';
+import { drawPage } from './draw';
 import type { EngineClient } from './engineClient';
 import { ACTIONS } from './actionData';
 import { actionTitle, plain, t } from './i18n';
 import { closeMenus, menuButton, openMenu, type MenuNode } from './menus';
-import type { PercussionPads } from './protocol';
+import type { DrumPreview, PercussionPads } from './protocol';
 
 export interface PercussionHost {
   engine: EngineClient;
@@ -28,8 +31,20 @@ export interface PercussionHost {
   play(pitch: number): void;
   /** Item L9r17: changes the drumset ("percussion-drumset" with `args`), and resolves once done. */
   change(args: string): Promise<void>;
+  /** Item L9r20: Layout's "Notation preview" (PercussionPanelModel::useNotationPreview, a setting of the app). */
+  notationPreview(): boolean;
+  setNotationPreview(on: boolean): void;
+  /** Item L9r20: the notation previews of the drums `pitches`, in pads of `width` by `height` pixels with `lines` staff
+   *  lines, their fonts ready. */
+  previews(pitches: number[], width: number, height: number, lines: number): Promise<DrumPreview[]>;
   tell(text: string): void;
 }
+
+/** The size of the pad's preview, in pixels (PercussionPanelPad: a 100-pixel pad less its two borders of 4 pixels, and
+ *  the 24-pixel foot under its 1-pixel line). The pad here has its own size; the preview keeps the desktop's, cut to it
+ *  and centred, so the notes, the stems and the ledger lines are where the desktop draws them. */
+const PREVIEW_WIDTH = 92;
+const PREVIEW_HEIGHT = 67;
 
 type Pad = PercussionPads['pads'][number];
 /** PanelMode::Mode */
@@ -107,6 +122,13 @@ export class Percussion {
   private swapFrom = -1;
   private swapByKeyboard = false;
   private swapTo = -1;
+  /** Item L9r20: the sound title (soundTitleLabel, with its AUDIO icon) */
+  private readonly sound: HTMLElement;
+  private readonly soundText: HTMLElement;
+  /** Item L9r20: the previews drawn for the drumset shown (`previewsFor`: its pads and staff lines), by pitch */
+  private previewList = new Map<number, DrumPreview>();
+  private previewsFor = '';
+  private previewsAsked = '';
 
   private readonly host: PercussionHost;
 
@@ -148,6 +170,19 @@ export class Percussion {
     this.empty.className = 'empty perc-empty';
     this.empty.textContent = t('percNoDrumset');
 
+    // The instrument's sound, at the right above the pads (PercussionPanel.qml's soundTitleIcon and soundTitleLabel)
+    this.sound = document.createElement('p');
+    this.sound.className = 'perc-sound';
+    const speaker = document.createElementNS(NS, 'svg');
+    speaker.setAttribute('class', 'i');
+    speaker.setAttribute('viewBox', '0 0 20 20');
+    speaker.setAttribute('aria-hidden', 'true');
+    const cone = document.createElementNS(NS, 'path');
+    cone.setAttribute('d', 'M3 7.5h3l4.5-3.5v12L6 12.5H3zM13.5 7.5a3.5 3.5 0 0 1 0 5M15.5 5a7 7 0 0 1 0 10');
+    speaker.append(cone);
+    this.soundText = document.createElement('span');
+    this.sound.append(speaker, this.soundText);
+
     this.scroller = document.createElement('div');
     this.scroller.className = 'perc-scroll';
     this.area = document.createElement('div');
@@ -166,7 +201,7 @@ export class Percussion {
     this.area.append(this.rowDeletes, this.grid, this.addRow);
     this.scroller.append(this.area);
 
-    this.el.append(bar, this.empty, this.scroller);
+    this.el.append(bar, this.empty, this.sound, this.scroller);
     // Esc ends Edit layout (PercussionPanelModel::eventFilter), and cancels a keyboard swap first
     this.el.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || this.mode !== 'edit') return;
@@ -237,10 +272,10 @@ export class Percussion {
   private layoutMenu(): MenuNode[] {
     const pads = this.shown;
     const columns = pads?.columns ?? 8;
+    const preview = this.host.notationPreview();
     return [
-      { label: t('percPadNames'), checked: true, run: () => {} },
-      // (the notation preview of each pad, PaintedEngravingItem, is not here yet)
-      { label: t('percNotationPreview'), checked: false, disabled: true, hint: t('notYet') },
+      { label: t('percPadNames'), checked: !preview, run: () => this.setNotationPreview(false) },
+      { label: t('percNotationPreview'), checked: preview, run: () => this.setNotationPreview(true) },
       'sep',
       {
         label: t('percColumns', columns),
@@ -249,6 +284,68 @@ export class Percussion {
       { label: this.mode === 'edit' ? t('percFinishEditing') : t('percEditLayout'), run: () => (this.mode === 'edit' ? void this.finishEditing() : this.startEditing()) },
       { label: t('percResetLayout'), run: () => void this.resetLayout() },
     ];
+  }
+
+  /** PercussionPanelModel::setUseNotationPreview */
+  private setNotationPreview(on: boolean): void {
+    if (on === this.host.notationPreview()) return;
+    this.host.setNotationPreview(on);
+    this.render();
+  }
+
+  /** The previews drawn now (for the tools). */
+  drawnPreviews(): DrumPreview[] {
+    return this.host.notationPreview() ? [...this.previewList.values()] : [];
+  }
+
+  /** The setting changed elsewhere (Preferences' reset): the pads drawn as it says now. */
+  preferencesChanged(): void {
+    this.render();
+  }
+
+  /** Item L9r20: each pad's preview drawn in its canvas, asked from the engine for the drumset shown once (again when
+   *  its pads or its staff lines change). */
+  private showPreviews(): void {
+    const pads = this.shown;
+    if (!pads || !this.host.notationPreview()) return;
+    const pitches = [...new Set(pads.pads.filter((pad): pad is NonNullable<Pad> => !!pad).map((pad) => pad.pitch))];
+    const key = JSON.stringify([pads.lines, pads.pads.map((pad) => pad && [pad.pitch, pad.look])]);
+    if (key === this.previewsFor) {
+      this.drawPreviews();
+      return;
+    }
+    if (key === this.previewsAsked) return;
+    this.previewsAsked = key;
+    this.host.previews(pitches, PREVIEW_WIDTH, PREVIEW_HEIGHT, pads.lines).then(
+      (list) => {
+        if (this.previewsAsked !== key) return;
+        this.previewsAsked = '';
+        this.previewsFor = key;
+        this.previewList = new Map(list.map((preview) => [preview.pitch, preview]));
+        this.drawPreviews();
+      },
+      (error: unknown) => {
+        if (this.previewsAsked === key) this.previewsAsked = '';
+        console.error('percussion previews:', error);
+      },
+    );
+  }
+
+  /** PaintedEngravingItem: the preview in the pad's canvas, the desktop's 92 by 67 pixels centred in it */
+  private drawPreviews(): void {
+    const ratio = devicePixelRatio;
+    for (const canvas of this.grid.querySelectorAll<HTMLCanvasElement>('canvas.perc-preview')) {
+      const preview = this.previewList.get(Number(canvas.dataset.pitch));
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      if (!preview || !width || !height) continue;
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+      const ctx = canvas.getContext('2d')!;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const [w, h] = preview.size;
+      drawPage(ctx, preview.page, ratio, Math.round(((w - width) / 2) * ratio), Math.round(((h - height) / 2) * ratio));
+    }
   }
 
   /** PercussionPanelModel::setColumns (an edit under way is dropped first) */
@@ -357,8 +454,13 @@ export class Percussion {
     this.el.classList.toggle('off', !enabled);
     this.el.classList.toggle('editing', editing);
     this.el.classList.toggle('swapping', this.swapFrom >= 0);
+    const notation = this.host.notationPreview();
+    this.el.classList.toggle('notation', notation);
     this.empty.hidden = enabled;
     this.scroller.hidden = !enabled;
+    // (soundTitleLabel: shown with a drumset and a title)
+    this.sound.hidden = !pads?.sound;
+    this.soundText.textContent = pads?.sound ?? '';
     // (the desktop's buttons are enabled with a drumset: PercussionPanelModel::enabled; Customize kit not in Edit layout)
     for (const control of [this.writeButton, this.previewButton, this.finishButton, this.layoutButton]) control.disabled = !enabled;
     this.kitButton.disabled = !enabled || editing;
@@ -406,6 +508,7 @@ export class Percussion {
       }
     }
     if (hadFocus) this.slotAt(this.focusIndex)?.focus();
+    if (notation) this.showPreviews();
   }
 
   /** One place of the grid: a pad, or an empty place (a button only in Edit layout) */
@@ -448,9 +551,24 @@ export class Percussion {
     const details = [pad.shortcut ? t('percShortcut', pad.shortcut) : '', t('percMidi', pitchName(pad.pitch))].filter(Boolean).join(', ');
     b.setAttribute('aria-description', editing ? `${details}, ${where}` : details);
     b.setAttribute('aria-keyshortcuts', 'Shift+F10');
-    const name = document.createElement('span');
-    name.className = 'perc-name';
-    name.textContent = pad.name;
+    let name: HTMLElement;
+    if (this.host.notationPreview()) {
+      // Item L9r20: the drum's note on a staff instead of its name (PercussionPanelPadContent: notationPreview), and the
+      // name as the pad's tooltip (ui.tooltip.show with padName) and accessible name
+      const canvas = document.createElement('canvas');
+      canvas.className = 'perc-preview';
+      canvas.dataset.pitch = String(pad.pitch);
+      canvas.setAttribute('aria-hidden', 'true');
+      name =document.createElement('span');
+      name.className = 'perc-name perc-name-preview';
+      name.append(canvas);
+      b.setAttribute('aria-label', pad.name);
+      b.title = pad.name;
+    } else {
+      name = document.createElement('span');
+      name.className = 'perc-name';
+      name.textContent = pad.name;
+    }
     // The pad's foot, as the desktop's: its shortcut and its MIDI note; a press on it opens the pad's menu
     const foot = document.createElement('span');
     foot.className = 'perc-foot';
@@ -654,7 +772,8 @@ function applicationShortcuts(): { shortcut: string; title: string }[] {
 /** EditPercussionShortcutDialog with EditShortcutDialogContent and EditPercussionShortcutModel: the old shortcut, the
  *  key pressed as the new one, what else has it, Clear, Cancel and Save. Gives the shortcut to save ('' when cleared),
  *  or null when nothing is to change (Cancel, Esc, the same shortcut, or a conflict's warning cancelled). */
-export function shortcutDialog(pad: NonNullable<Pad>, drums: NonNullable<Pad>[], opener: HTMLElement): Promise<string | null> {
+type Drum = Pick<NonNullable<Pad>, 'pitch' | 'name' | 'shortcut'>;
+export function shortcutDialog(pad: Drum, drums: Drum[], opener: HTMLElement): Promise<string | null> {
   return new Promise((resolve) => {
     const dialog = makeDialog('perc-shortcut-dlg', t('scEnterShortcut'));
     dialog.el.classList.add('perc-shortcut');

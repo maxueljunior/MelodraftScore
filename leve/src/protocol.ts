@@ -185,7 +185,19 @@ export interface ShadowNote extends DrawnPage {
  *  keyboard shortcut. */
 export interface PercussionPads {
   columns: number;
-  pads: ({ pitch: number; name: string; shortcut: string } | null)[];
+  /** Item L9r20: the input staff's lines (notationPreviewNumStaffLines) and the sound title (soundTitle, '' for none). */
+  lines: number;
+  sound: string;
+  /** (`look`, item L9r20: what the drum's notation preview is drawn from: line, notehead group, voice, stem direction
+   *  and its own quarter notehead) */
+  pads: ({ pitch: number; name: string; shortcut: string; look: string } | null)[];
+}
+
+/** Item L9r20: the notation preview of a pad (leve_action_drum_preview), drawn in the pad's pixels: one unit of its
+ *  draw commands is one pixel of the `size`, [width, height]. */
+export interface DrumPreview extends DrawnPage {
+  pitch: number;
+  size: [number, number];
 }
 
 /** Item L9r18: what Customize kit starts from (leve_action_kit): the pitch of the note selected (-1 for none) and, for
@@ -751,6 +763,9 @@ export type EngineRequest =
   /** Item L9r10: the Percussion panel's pads for the drumset of the note input's state (leve_action_percussion); null
    *  without one. The first downloads the engine's part "edit". */
   | { id: number; type: 'percussion' }
+  /** Item L9r20: the notation previews of the drums `pitches` of the input's drumset, in pads of `width` by `height`
+   *  pixels with `lines` staff lines (leve_action_drum_preview); a drum the drumset has not is left out. */
+  | { id: number; type: 'drumPreviews'; pitches: number[]; width: number; height: number; lines: number }
   /** Item L9r11: what Edit strings starts from: the strings and frets of the instrument of the string tunings selected
    *  (leve_action_strings); null without one. */
   | { id: number; type: 'editStrings' }
@@ -870,6 +885,7 @@ export type EngineResult = {
   inputRuler: ShadowNote | null;
   /** Item L9r10: null without a drumset (the panel is disabled). */
   percussion: PercussionPads | null;
+  drumPreviews: DrumPreview[];
   editStrings: StringsData | null;
   kit: KitData | null;
   playInputNotes: null;

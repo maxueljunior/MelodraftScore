@@ -38,7 +38,7 @@ import {
   type WrittenFile,
 } from './protocol';
 import type { FileKind, OpenedFile } from './saving';
-import { loadAppPrefs, noteInputFlags, startPartStyle, startScoreStyle } from './appPrefs';
+import { loadAppPrefs, noteInputFlags, saveAppPrefs, startPartStyle, startScoreStyle } from './appPrefs';
 import { importOptions } from './importPrefs';
 import { giveInstrumentTexts, importsWithNames } from './instrumentTexts';
 import type { PreferencesHost } from './preferencesDialog';
@@ -1470,6 +1470,8 @@ const preferencesHost: PreferencesHost = {
     outputDevice = null;
     void playTo(null).catch(() => {});
     appPrefs = loadAppPrefs();
+    // (item L9r20: the Percussion panel's Notation preview back to pad names)
+    percussion?.preferencesChanged();
     // [io] inputDeviceId and outputDeviceId back to their defaults: the first input, and no output
     midiChosen = {};
     midi.connectPreferred();
@@ -2339,6 +2341,18 @@ function showPercussion(): void {
       change: async (args) => {
         await noteAction('percussion-drumset', args);
         await percussion?.refresh();
+      },
+      // Item L9r20: Layout > "Notation preview" (ui/percussionPanelUseNotationPreview, kept with the preferences) and the
+      // pads' previews, with their fonts ready
+      notationPreview: () => appPrefs.percussionPanelUseNotationPreview,
+      setNotationPreview: (on) => {
+        appPrefs = { ...appPrefs, percussionPanelUseNotationPreview: on };
+        saveAppPrefs(appPrefs);
+      },
+      previews: async (pitches, width, height, lines) => {
+        const list = await engine.request('drumPreviews', { pitches, width, height, lines });
+        await Promise.all(list.map((preview) => fontsReady(preview.fonts)));
+        return list;
       },
       tell,
     });
@@ -4433,6 +4447,8 @@ Object.assign(window, {
     command.run();
     return true;
   },
+  // Item L9r20: the Percussion panel's notation previews drawn now, for tools/leve/check-percussion-preview.mjs
+  levePercussionPreviews: () => percussion?.drawnPreviews() ?? [],
   // Item L9c: once every key pressed so far has its answer (the actions, the selection's requests and the tab
   // switches), for tools/leve/check-note-input-app.mjs
   leveIdle: async () => {

@@ -70,6 +70,9 @@ export interface AppPrefs {
    *  staff"): the note input by duration shows the note input cursor on the staff instead of its ruler above the staff
    *  (NotationRuler, item L9r14). */
   useNoteInputCursorInInputByDuration: boolean;
+  /** ui/percussionPanelUseNotationPreview (NotationSceneConfiguration, off by default): the Percussion panel's Layout >
+   *  "Notation preview", each pad showing its drum's note on a staff instead of its name (item L9r20). */
+  percussionPanelUseNotationPreview: boolean;
 }
 
 /** The flags leve_note_input_prefs takes for the settings of item L9r13 (main.cpp), added up. */
@@ -114,6 +117,7 @@ export const APP_DEFAULTS: Readonly<AppPrefs> = {
   colorNotesOutsideRange: true,
   warnGuitarBends: true,
   useNoteInputCursorInInputByDuration: false,
+  percussionPanelUseNotationPreview: false,
 };
 
 /** The settings of items L9r13 and L9r14 that are on or off. */
@@ -127,6 +131,7 @@ const NOTE_INPUT_SWITCHES = [
   'colorNotesOutsideRange',
   'warnGuitarBends',
   'useNoteInputCursorInInputByDuration',
+  'percussionPanelUseNotationPreview',
 ] as const;
 
 const STORE = 'leve.prefs.app';

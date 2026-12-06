@@ -3009,6 +3009,34 @@ static std::string mixerSoundJson(const AudioInputParams& in)
            + ", \"bank\": " + std::to_string(bank) + ", \"program\": " + std::to_string(program) + "}";
 }
 
+std::string leve::playbackSoundTitle(const Part* part, int tick)
+{
+    //! PercussionPanelModel::currentTrackId: the part's instrument at the input's tick
+    if (!part) {
+        return std::string();
+    }
+    const InstrumentTrackId id { part->id(), part->instrumentId(Fraction::fromTicks(tick)) };
+    if (!id.isValid()) {
+        return std::string();
+    }
+    //! updateSoundTitle, with the track's sound as the mixer shows it (a track not given one yet: the one the audio
+    //! engine will give it, as the desktop's has by the time its panel shows)
+    const AudioInputParams in = mixerTrackInput(id);
+    const String name = audioSourceName(in);
+    if (name.empty()) {
+        return std::string();
+    }
+    const String pack = audioSourcePackName(in);
+    if (!pack.empty() && pack != name) {
+        return (pack + u": " + name).toStdString();
+    }
+    const String category = audioSourceCategoryName(in);
+    if (!category.empty() && category != name) {
+        return (category + u": " + name).toStdString();
+    }
+    return name.toStdString();
+}
+
 std::string leve::playbackMixer(MasterScore* score)
 {
     if (!score) {

@@ -51,6 +51,7 @@ import {
   type StaffSettings,
   type MetersEvent,
   type MixerState,
+  type DrumPreview,
   type OpenedScore,
   type OpenWarning,
   type PageFont,
@@ -2521,6 +2522,24 @@ async function handle(data: EngineRequest): Promise<void> {
         await loadPart('edit');
         const json = text(engine.ccall('leve_action_percussion', 'number', []));
         reply({ id: data.id, ok: true, result: json === null ? null : JSON.parse(json) });
+        break;
+      }
+      case 'drumPreviews': {
+        // Item L9r20: each pad's notation preview (leve_action_drum_preview, in the part "edit")
+        if (!engine || !opened) throw new Error('no score is open');
+        await loadPart('edit');
+        const previews: DrumPreview[] = [];
+        const transfer: Transferable[] = [];
+        for (const pitch of data.pitches) {
+          const json = text(
+            engine.ccall('leve_action_drum_preview', 'number', ['number', 'number', 'number', 'number'], [pitch, data.width, data.height, data.lines]),
+          );
+          if (json === null) continue;
+          const drawn = await drawnFrom(json);
+          previews.push({ ...drawn.result, pitch, size: [data.width, data.height] });
+          transfer.push(...drawn.transfer);
+        }
+        reply({ id: data.id, ok: true, result: previews }, transfer);
         break;
       }
       case 'editStrings': {
