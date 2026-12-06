@@ -180,6 +180,14 @@ export interface ShadowNote extends DrawnPage {
   rect: [number, number, number, number];
 }
 
+/** Item L9r10: the Percussion panel's grid (PercussionPanelPadListModel): `columns` places in a row, and each place,
+ *  row by row, null when empty, or the drum: its MIDI pitch, its name (translated as the status bar's texts) and its
+ *  keyboard shortcut. */
+export interface PercussionPads {
+  columns: number;
+  pads: ({ pitch: number; name: string; shortcut: string } | null)[];
+}
+
 export interface EngineStats {
   /** The engine's memory (its WebAssembly heap). */
   wasmHeapBytes: number;
@@ -710,6 +718,9 @@ export type EngineRequest =
    *  beats and the DURATION_CURSOR icon above the input's staff, on the page it is on; null out of the note input by
    *  duration. */
   | { id: number; type: 'inputRuler' }
+  /** Item L9r10: the Percussion panel's pads for the drumset of the note input's state (leve_action_percussion); null
+   *  without one. The first downloads the engine's part "edit". */
+  | { id: number; type: 'percussion' }
   /** Item L9r8: the input's notes heard (leve_play_input_notes) and the metronome's click at a raw tick
    *  (leve_play_metronome), with the audio engine there. */
   | { id: number; type: 'playInputNotes' }
@@ -816,6 +827,8 @@ export type EngineResult = {
   inputPreview: ShadowNote | null;
   /** Item L9r14: null out of the note input by duration. */
   inputRuler: ShadowNote | null;
+  /** Item L9r10: null without a drumset (the panel is disabled). */
+  percussion: PercussionPads | null;
   playInputNotes: null;
   playMetronome: null;
   /** Item L9r13: `redraw`, the score is drawn otherwise (a color of the notes changed): the view asks for its pages

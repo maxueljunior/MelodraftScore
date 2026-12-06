@@ -2510,6 +2510,14 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: { ...result, index: drawn.page, rect: drawn.ruler } }, transfer);
         break;
       }
+      case 'percussion': {
+        // Item L9r10: the Percussion panel's pads (leve_action_percussion, in the part "edit")
+        if (!engine || !opened) throw new Error('no score is open');
+        await loadPart('edit');
+        const json = text(engine.ccall('leve_action_percussion', 'number', []));
+        reply({ id: data.id, ok: true, result: json === null ? null : JSON.parse(json) });
+        break;
+      }
       case 'playInputNotes':
         if (!engine || !opened) throw new Error('no score is open');
         // (nothing to hear before the audio engine is linked, as 'playElement')

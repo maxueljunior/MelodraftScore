@@ -2214,7 +2214,7 @@ document.addEventListener('drop', (event) => {
 
 // --- Panels
 
-const PANELS: Record<string, 'palettes' | 'layout' | 'properties' | 'selectionFilter' | 'mixer' | 'pianoKeyboard' | 'timeline' | 'braille'> = {
+const PANELS: Record<string, 'palettes' | 'layout' | 'properties' | 'selectionFilter' | 'mixer' | 'pianoKeyboard' | 'timeline' | 'braille' | 'percussion'> = {
   palettes: 'palettes',
   layout: 'layout',
   properties: 'properties',
@@ -2223,6 +2223,7 @@ const PANELS: Record<string, 'palettes' | 'layout' | 'properties' | 'selectionFi
   piano: 'pianoKeyboard',
   timeline: 'timeline',
   braille: 'braille',
+  percussion: 'percussion',
 };
 /** MuseScore opens the palettes at first; on a tablet or phone the panel would cover the score, so none is open. */
 let panel: string | null = narrow.matches ? null : 'palettes';
@@ -2294,6 +2295,45 @@ function refreshPanels(): void {
   if (panel === 'mixer') void mixer?.refresh();
   if (panel === 'layout') void layout?.refresh();
   if (panel === 'braille') braille?.notationChanged();
+  if (panel === 'percussion') void percussion?.refresh();
+}
+
+// The Percussion panel (percussion.ts, item L9r10), downloaded when it first opens: the pads of the note input's
+// drumset, which write their drums as the drumset's keys do.
+let percussion: import('./percussion').Percussion | null = null;
+let percussionLoading: Promise<void> | null = null;
+function showPercussion(): void {
+  const open = panel === 'percussion';
+  if (percussion) percussion.el.hidden = !open;
+  if (!open) return;
+  if (percussion) {
+    void percussion.refresh();
+    return;
+  }
+  percussionLoading ??= import('./percussion').then(({ Percussion }) => {
+    percussion = new Percussion({
+      engine,
+      ready: async () => {
+        if (!current) return false;
+        // (the drums' names in the app's language: Drumset::translatedName, with the status bar's texts)
+        await giveStatusTexts();
+        await currentInEngine();
+        return true;
+      },
+      // PercussionPanelModel::writePitch: "note-action" with the drum's pitch and the adding mode
+      write: (pitch, mode) => {
+        if (!noteCommand('note-action').enabled!()) {
+          tell(noteCommand('note-action').why!());
+          return false;
+        }
+        void noteAction('note-action', `${pitch} ${mode}`);
+        return true;
+      },
+      tell,
+    });
+    panelBody.append(percussion.el);
+    showPercussion();
+  });
 }
 
 // The Braille panel (braille.ts, item L3f), downloaded when it first opens, with the engine's braille part and the
@@ -2336,7 +2376,7 @@ function showBraille(): void {
 
 function showMixer(): void {
   const open = panel === 'mixer';
-  panelEmpty.hidden = open || panel === 'layout' || panel === 'braille';
+  panelEmpty.hidden = open || panel === 'layout' || panel === 'braille' || panel === 'percussion';
   if (mixer) mixer.el.hidden = !open;
   mixer?.show(open && document.visibilityState === 'visible');
   panelMore.setAttribute('aria-disabled', String(!open && panel !== 'layout'));
@@ -2404,6 +2444,7 @@ function showPanel(): void {
   showMixer();
   showLayout();
   showBraille();
+  showPercussion();
   if (panel) {
     $('#panel-title').textContent = t(PANELS[panel]);
     panelEl.setAttribute('aria-label', t(PANELS[panel]));
@@ -2614,6 +2655,8 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   // The Braille panel follows the selection (item L3f: NotationBraille::doBraille, on selectionChanged); a change the
   // panel itself made came back with its text already
   if (panel === 'braille' && selection.changed && !fromBraille) braille?.selectionChanged();
+  // Item L9r10: the Percussion panel follows the note input's state (PercussionPanelModel: noteInput's stateChanged)
+  if (panel === 'percussion' && selection.changed) void percussion?.refresh();
   // Item L5j2: the selection said in the status bar, as the desktop's (NotationStatusBarModel's accessibilityInfo); the
   // line keeps what it said before until there is a selection to say
   if (selection.info !== selectionInfo) {
@@ -3688,6 +3731,7 @@ const COMMANDS: Record<string, Command> = {
   'toggle-piano-keyboard': panelCommand('piano'),
   'toggle-timeline': panelCommand('timeline'),
   'toggle-braille-panel': panelCommand('braille'),
+  'toggle-percussion-panel': panelCommand('percussion'),
   'toggle-transport': barCommand('no-tp'),
   'toggle-noteinput': barCommand('no-note'),
   'toggle-statusbar': barCommand('no-stat'),

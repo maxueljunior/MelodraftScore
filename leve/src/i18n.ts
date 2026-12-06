@@ -489,6 +489,16 @@ const en = {
   instNone: 'No instrument is called “%1”.',
   menuBack: 'Back',
   browserKey: 'In a browser tab the browser keeps %1 for itself. It works here in full screen (%2, F11) or with Notavia installed as an app (the browser’s Install button, in the address bar).',
+  // The Percussion panel (percussion.ts, item L9r10): MuseScore's texts (appshell and notation/percussion)
+  percussion: 'Percussion',
+  percWrite: 'Write',
+  percPreview: 'Preview',
+  percLayout: 'Layout',
+  percCustomizeKit: 'Customize kit',
+  percNoDrumset: 'Select an unpitched percussion staff to see available sounds',
+  percMidi: 'MIDI %1',
+  percShortcut: 'Shortcut %1',
+  percEmptyPad: 'Empty pad',
   // The Braille panel (braille.ts, item L3f): MuseScore's "Braille" and "Navigation mode" (braille/view)
   braille: 'Braille',
   brNavigation: 'Navigation mode',
@@ -919,6 +929,16 @@ const pt: Record<Key, string> = {
   instNone: 'Nenhum instrumento se chama “%1”.',
   menuBack: 'Voltar',
   browserKey: 'Numa aba, o navegador fica com %1 para ele. Aqui o atalho funciona em tela cheia (%2, F11) ou com o Notavia instalado como app (o botão Instalar do navegador, na barra de endereço).',
+  // The Percussion panel (percussion.ts, item L9r10): MuseScore's texts (appshell and notation/percussion)
+  percussion: 'Percussão',
+  percWrite: 'Escrever',
+  percPreview: 'Visualização',
+  percLayout: 'Layout',
+  percCustomizeKit: 'Customizar kit',
+  percNoDrumset: 'Selecione uma pauta de percussão sem afinação para ver os sons disponíveis',
+  percMidi: 'MIDI %1',
+  percShortcut: 'Atalho %1',
+  percEmptyPad: 'Pad vazio',
   // The Braille panel (braille.ts, item L3f): MuseScore's "Braille" and "Navigation mode" (braille/view)
   braille: 'Braille',
   brNavigation: 'Modo de navegação',

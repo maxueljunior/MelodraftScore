@@ -1,0 +1,155 @@
+/* The Percussion panel (percussion.ts), downloaded with it when the panel first opens. The tokens are style.css's. */
+.perc {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100%;
+}
+/* The toolbar: the two modes as one switch, then Layout and Customize kit */
+.perc-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.perc-modes {
+  display: flex;
+  border: 1px solid var(--ink);
+}
+.perc-modes .b + .b {
+  border-left: 1px solid var(--ink);
+}
+.perc-side {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.perc-tool {
+  font-weight: 700;
+  font-size: 13px;
+}
+.perc-modes .b[aria-pressed='true'] {
+  background: var(--jacket);
+  color: var(--on-jacket);
+}
+.perc-modes .b[aria-pressed='true']:hover {
+  background: var(--jacket-deep);
+}
+.perc-tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+  background: none;
+  color: inherit;
+}
+.perc-empty {
+  margin: 4px 0 0;
+}
+/* The pads, in the drumset's rows and columns; a kit wider than the panel scrolls sideways inside it */
+.perc-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  margin: 0 -2px;
+  padding: 2px 2px 8px;
+  scrollbar-color: var(--ink-soft) transparent;
+  scrollbar-width: thin;
+}
+.perc-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--perc-columns, 8), 76px);
+  grid-auto-rows: 76px;
+  gap: 6px;
+  width: max-content;
+}
+.perc-pad {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid var(--ink);
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgb(13 17 32 / 10%);
+  transition: background-color 0.15s, box-shadow 0.15s;
+  touch-action: manipulation;
+}
+.perc-pad:hover {
+  background: var(--paper);
+}
+.perc-pad:active {
+  background: var(--jacket);
+  color: var(--on-jacket);
+  box-shadow: none;
+}
+.perc-pad:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: 2px;
+}
+.perc-name {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 4px 3px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+/* The pad's foot, as the desktop's: its shortcut on the left, its MIDI note on the right, under a line of the accent */
+.perc-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  height: 22px;
+  flex: none;
+  padding: 0 6px;
+  border-top: 2px solid var(--jacket);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+.perc-pad:active .perc-foot {
+  color: var(--on-jacket-soft);
+  border-top-color: var(--on-jacket);
+}
+.perc-key {
+  font-weight: 800;
+  color: var(--ink);
+}
+.perc-pad:active .perc-key {
+  color: var(--on-jacket);
+}
+.perc-midi {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.perc-midi .i {
+  width: 13px;
+  height: 13px;
+}
+.perc-empty-pad {
+  border: 1px dashed var(--rule);
+  background: none;
+  box-shadow: none;
+}
+@media (pointer: coarse) {
+  .perc-grid {
+    grid-template-columns: repeat(var(--perc-columns, 8), 96px);
+    grid-auto-rows: 88px;
+  }
+}
+/* On a computer the panel widens to the kit's eight columns, as the desktop's panel spans the window under the score;
+   on a tablet and a phone it keeps their width, and the pads scroll */
+@media (min-width: 1101px) and (pointer: fine) {
+  .app[data-area='score'][data-panel='percussion'] {
+    grid-template-columns: 80px min(680px, 45vw) minmax(0, 1fr);
+  }
+}

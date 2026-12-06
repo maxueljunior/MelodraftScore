@@ -4492,6 +4492,89 @@ char* leve_action_heads()
     return copyText("[" + reply + "]");
 }
 
+//! Item L9r10: the Percussion panel's pads (PercussionPanelModel and PercussionPanelPadListModel), for the drumset of
+//! the note input's state (NoteInputState::drumset: the input staff's instrument at the input segment), as JSON:
+//! {"columns": the drumset's percussionPanelColumns, "pads": [null for an empty pad, or {"pitch", "name": the drum's
+//! translatedName, "shortcut"}], one for each place of the grid, row by row}; null without a drumset (the panel is
+//! disabled). The places are PercussionPanelPadListModel::load's (a drum without a row and column, or with a column out
+//! of the grid, goes after the last one; two drums at one place, the higher pitch stays) and then removeEmptyRows; as
+//! PercussionPanelModel::setDrumset, the drums placed by load are written back to the instrument (Instrument::
+//! setDrumset, outside the undo stack). In the part "edit". Freed with leve_free.
+char* leve_action_percussion()
+{
+    Score* score = drawnScore();
+    if (!score) {
+        return nullptr;
+    }
+    const InputState& is = score->inputState();
+    const Drumset* inputDrumset = is.drumset();
+    if (!inputDrumset) {
+        return nullptr;
+    }
+    Drumset drumset = *inputDrumset;
+    const int columns = static_cast<int>(drumset.percussionPanelColumns());
+    if (columns <= 0) {
+        return nullptr;
+    }
+
+    std::map<int, int> placed; // index -> pitch
+    std::vector<int> toAppend;
+    for (int pitch = 0; pitch < DRUM_INSTRUMENTS; ++pitch) {
+        if (!drumset.isValid(pitch)) {
+            continue;
+        }
+        const int row = drumset.panelRow(pitch);
+        const int column = drumset.panelColumn(pitch);
+        if (column >= columns || row < 0 || column < 0) {
+            toAppend.push_back(pitch);
+            continue;
+        }
+        placed[row * columns + column] = pitch;
+    }
+    int requiredSize = placed.empty() ? 0 : placed.rbegin()->first + 1;
+    for (int pitch : toAppend) {
+        DrumInstrument& drum = drumset.drum(pitch);
+        drum.panelRow = requiredSize / columns;
+        drum.panelColumn = requiredSize % columns;
+        placed[requiredSize++] = pitch;
+    }
+    requiredSize = ((requiredSize + columns - 1) / columns) * columns;
+    std::vector<int> pads(requiredSize, -1);
+    for (const auto& [index, pitch] : placed) {
+        pads[index] = pitch;
+    }
+    //! removeEmptyRows: an empty row goes, but the first
+    for (int row = static_cast<int>(pads.size()) / columns - 1; row >= 0; --row) {
+        const bool empty = std::all_of(pads.begin() + row * columns, pads.begin() + (row + 1) * columns, [](int p) { return p < 0; });
+        if (empty && pads.size() / columns > 1) {
+            pads.erase(pads.begin() + row * columns, pads.begin() + (row + 1) * columns);
+        }
+    }
+
+    //! PercussionPanelModel::setDrumset: the instrument takes the places load gave
+    const Staff* staff = is.staff();
+    Part* part = staff ? staff->part() : nullptr;
+    Instrument* instrument = part && is.segment() ? part->instrument(is.segment()->tick()) : nullptr;
+    if (instrument && instrument->drumset() && *instrument->drumset() != drumset) {
+        instrument->setDrumset(&drumset);
+    }
+
+    //! (the drums' names with the status bar's translation, which has the context "engraving/drumset")
+    s_statusScope = true;
+    std::string list;
+    for (int pitch : pads) {
+        list += list.empty() ? "" : ", ";
+        if (pitch < 0) {
+            list += "null";
+            continue;
+        }
+        list += "{\"pitch\": " + std::to_string(pitch) + ", \"name\": " + jsonText(drumset.translatedName(pitch)) + ", \"shortcut\": "
+                + jsonText(drumset.shortcut(pitch)) + "}";
+    }
+    s_statusScope = false;
+    return copyText("{\"columns\": " + std::to_string(columns) + ", \"pads\": [" + list + "]}");
+}
+
 //! A group of system markings of one kind on a staff (item L5l5, layoutpanelutils.h's SystemObjectsGroup).
 struct SystemGroup {
     ElementType type = ElementType::INVALID;

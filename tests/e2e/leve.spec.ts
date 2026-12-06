@@ -7379,6 +7379,52 @@ test.describe('light version', () => {
     }
   });
 
+  // Item L9r10: View > Percussion (O) shows the pads of the selected drum set, each with its drum's name, key and MIDI
+  // note; a click writes its drum (with Shift added to the chord), Enter on a pad too, and the arrows move between the
+  // pads; on a pitched staff it says to select a percussion staff (that the pads write the .mscx the prototype saved
+  // for the drums' keys, check-percussion-panel.mjs checks)
+  test('the Percussion panel writes the drums of its pads', async ({ page }) => {
+    await start(page);
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const idle = () => page.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
+    await openShort(page, 'tests/fixtures/note-input/drum-base.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('o');
+    await expect(page.locator('#panel-title')).toHaveText('Percussão');
+    await expect(page.locator('#rail [data-panel="percussion"]')).toHaveAttribute('aria-expanded', 'true');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('Control+ArrowRight');
+    await idle();
+    const snare = page.locator('.perc-pad[data-pitch="38"]');
+    await expect(snare.locator('.perc-name')).toHaveText('Caixa Acústica');
+    await expect(snare).toHaveAttribute('aria-description', /MIDI 38/);
+    await snare.click();
+    await idle();
+    await expect(undo).toHaveAttribute('title', /Digitar nota/);
+    await expect(page.locator('.input-cursor')).toBeVisible();
+    await page.locator('.perc-pad[data-pitch="36"]').click({ modifiers: ['Shift'] });
+    await idle();
+    await expect(undo).toHaveAttribute('title', /Adicionar nota ao acorde/);
+    // The keyboard: Enter writes the pad in focus, the arrows go to the next pad
+    await snare.focus();
+    await page.keyboard.press('ArrowRight');
+    const next = page.locator('.perc-pad:focus');
+    await expect(next).not.toHaveAttribute('data-pitch', '38');
+    await page.keyboard.press('Enter');
+    await idle();
+    await expect(undo).toHaveAttribute('title', /Digitar nota/);
+    // Preview, Layout and Customize kit are not here yet
+    await expect(page.locator('.perc-tool', { hasText: 'Customizar kit' })).toHaveAttribute('aria-disabled', 'true');
+    // A pitched staff: no pads
+    await openShort(page, 'tests/fixtures/note-input/base.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await idle();
+    await expect(page.locator('.perc-empty')).toBeVisible();
+    await expect(page.locator('.perc-pad[data-pitch]')).toHaveCount(0);
+  });
+
   // Item L9r6: with a lyric selected Up and Down move it to the verse above or below; with a text or an articulation the
   // arrows nudge it (Left and Right too on a text, which then stays selected), and on an articulation Right moves the
   // selection (that the .mscx of 6 scenarios is the prototype's, check-note-input*.mjs check)
