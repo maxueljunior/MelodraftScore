@@ -27,11 +27,15 @@
  * (needStartEditingAfterSelecting). The view's events have codes of their own here, which MuseScore's dispatcher has not
  * (the desktop's view calls the interaction): "edit-key" (a key while editing: NotationViewInputController::keyPressEvent),
  * "edit-grip" (a press on a grip: mousePress_considerGrip) and "edit-drag" (a grip dragged).
+ * Item L5r2: a MIDI keyboard's keys (NotationMidiInput), with codes of their own too: "midi-input" (one 20 ms batch of
+ * its messages: args "flags messages", see leveedit.cpp's midiInput) and "midi-realtime-advance" (the real-time advance
+ * of the page's clocks: args "allowRests writtenPitch").
  * Undo and Redo are the engine's (main.cpp, leve_action), which keeps the score's parts.
  */
 #pragma once
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "draw/types/geometry.h"
@@ -41,6 +45,7 @@
 namespace mu::engraving {
 class Drumset;
 class EngravingItem;
+class Note;
 class Score;
 class ShadowNote;
 }
@@ -102,6 +107,9 @@ void kitKeepLoaded(const mu::engraving::Drumset& loaded);
 //! own noteheads; noteheads: the SMuFL names of the drum's whole, half, quarter and double whole noteheads, by spaces).
 //! The rest (variants and places) is the base's. False for args that are not these, or without the instrument.
 bool kitDrumset(const mu::engraving::Score* score, const std::string& args, mu::engraving::Drumset& out);
+
+//! Item L5r2: the notes the last "midi-input" entered, each with its key's velocity, in order (for leve_play_midi_input)
+const std::vector<std::pair<mu::engraving::Note*, int> >& midiNotesEntered();
 
 //! Whether `code` is one of the actions here (Undo and Redo too)
 bool actionKnown(const std::string& code);

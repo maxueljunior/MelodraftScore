@@ -39,12 +39,13 @@ import {
   type WrittenFile,
 } from './protocol';
 import type { FileKind, OpenedFile } from './saving';
-import { loadAppPrefs, noteInputFlags, saveAppPrefs, startPartStyle, startScoreStyle } from './appPrefs';
+import { type AppPrefs, loadAppPrefs, noteInputFlags, saveAppPrefs, startPartStyle, startScoreStyle } from './appPrefs';
 import { importOptions } from './importPrefs';
 import { giveInstrumentTexts, importsWithNames } from './instrumentTexts';
 import type { PreferencesHost } from './preferencesDialog';
 import { AudioOutputs, canChooseOutput, keepOutput, keptOutput, setContextSink, sinkOf, type OutputDevice } from './audioOutputs';
 import { MidiDevices } from './midiDevices';
+import { MidiNoteInput, type MidiActionResult, type NoteInputMethodCode } from './midiInput';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 
@@ -765,6 +766,8 @@ function activate(score: OpenScore): Promise<void> {
       desk.dataset.state = 'opening';
       await openInEngine(score);
     }
+    // (item L5r2: the real time's clocks are the score's, as each score has its NotationMidiInput)
+    if (current !== score) midiNoteInput.reset();
     current = score;
     score.used = ++shownCount;
     if (!score.zoom) {
@@ -870,6 +873,7 @@ function changeParts<R extends ShownNotation>(
     if (current !== score || !wasInEngine) {
       if (current && current !== score) current.scroll = [desk.scrollLeft, desk.scrollTop];
       if (!wasInEngine) await openInEngine(score);
+      if (current !== score) midiNoteInput.reset();
       current = score;
       score.used = ++shownCount;
     }
@@ -1127,15 +1131,15 @@ audioOutputs.onChange(() => {
 if (outputDevice) void audioOutputs.watch();
 
 // Preferences > Audio & MIDI > MIDI input and MIDI output (item L5r, midiDevices.ts): the browser's MIDI devices,
-// connected as the desktop's MidiInputOutputController connects them. A keyboard's keys are heard on the first staff's
-// instrument while the audio engine runs (NotationMidiInput's sound preview: the app has no note input yet), and what
-// the audio engine plays also goes to the MIDI output chosen.
+// connected as the desktop's MidiInputOutputController connects them. A keyboard's keys write notes in the note input
+// and are heard (item L5r2, midiInput.ts: NotationMidiInput), and what the audio engine plays also goes to the MIDI
+// output chosen.
 /** The devices chosen in Preferences while it is open, before OK keeps them (the desktop's settings transaction:
  *  connected at once, put back by Cancel). */
 let midiChosen: { input?: string; output?: string } = {};
 const midi = new MidiDevices(navigator, {
   preferred: () => ({ input: midiChosen.input ?? appPrefs.midiInputDevice, output: midiChosen.output ?? appPrefs.midiOutputDevice }),
-  onInput: (messages) => midiInput(messages),
+  onInput: (messages) => void midiNoteInput.keys(messages),
   onOutputOpen: (open) => audio?.setMidiOutputOpen(open),
   log: LOG ? (text) => console.log(text) : undefined,
 });
@@ -1143,10 +1147,11 @@ void midi.start();
 /** The keys go to the engine one batch after the other. */
 let midiSending: Promise<void> = Promise.resolve();
 
-/** A keyboard's keys, one batch. With no audio engine, a key pressed starts it, as Play does (the browser lets the sound
- *  start once the page was clicked or typed in); the keys before it is ready are not heard. Each batch starts again the
- *  wait before the audio engine goes (item L5v). */
-function midiInput(messages: number[]): void {
+/** A keyboard's keys heard, one batch (leve_play_midi_input; item L5r2: `flags`, midiInput.ts's MIDI_PLAY_*). With no
+ *  audio engine, a key pressed starts it, as Play does (the browser lets the sound start once the page was clicked or
+ *  typed in); the keys before it is ready are not heard. Each batch starts again the wait before the audio engine goes
+ *  (item L5v). */
+function midiSound(messages: number[], flags: number): void {
   if (!current) return;
   if (!audio) {
     const keyDown = messages.some((m) => (m & 0xf0) === 0x90 && (m >>> 16) & 0x7f);
@@ -1161,7 +1166,7 @@ function midiInput(messages: number[]): void {
       await currentInEngine();
       // The score's sounds first, before the audio engine has its tracks (as any playback command)
       if (!lastPlay.loaded) await output.ensureSounds();
-      const state = await engine.request('midiInput', { messages });
+      const state = await engine.request('midiInput', { messages, flags });
       if (state.loaded !== lastPlay.loaded || state.status !== lastPlay.status) showPlay(state);
     } catch {
       // a key not heard
@@ -1416,6 +1421,13 @@ function togglePan(): void {
 function toggleHearWhenEditing(): void {
   playSettings.hearWhenEditing = !playSettings.hearWhenEditing;
   savePlaySettings();
+}
+
+/** Item L5r2: Playback > Enable MIDI input and MIDI input pitch: the setting changed and kept at once, as the desktop's
+ *  (NotationConfiguration::setIsMidiInputEnabled and setMidiUseWrittenPitch). */
+function setMidiPref(change: Partial<Pick<AppPrefs, 'midiInputEnabled' | 'midiUseWrittenPitch'>>): void {
+  appPrefs = { ...appPrefs, ...change };
+  saveAppPrefs(appPrefs);
 }
 
 /** Edit > Preferences (preferencesDialog.ts): OK kept the settings, or "Reset preferences" removed every setting the
@@ -1890,6 +1902,7 @@ function dropScore(score: OpenScore): void {
     void engine.request('drop', { key: score.key }).then((held) => heldByEngine(held.held), () => {});
   }
   if (score === current) {
+    midiNoteInput.reset();
     current = null;
     const next = scores[Math.min(at, scores.length - 1)];
     if (next) {
@@ -3015,22 +3028,55 @@ function hearInputNotes(): void {
  *  disableMetronome 500 ms later, which switches it off again when the advance switched it on. */
 let metronomeSwitchedOn = false;
 let metronomeOffTimer = 0;
+/** The metronome switched on for the real time (the click waits for it: the worker takes the requests in order). */
+let metronomeSwitching: Promise<unknown> = Promise.resolve();
+/** NotationMidiInput::enableMetronome: on when it is off, and then this switched it on (m_shouldDisableMetronome). */
+function enableRealtimeMetronome(): void {
+  clearTimeout(metronomeOffTimer);
+  metronomeOffTimer = 0;
+  if (!current || lastPlay.metronome || metronomeSwitchedOn) return;
+  metronomeSwitchedOn = true;
+  metronomeSwitching = sendPlay('metronome');
+}
+/** NotationMidiInput::disableMetronome: off again only when the real time switched it on. */
+function disableRealtimeMetronome(): void {
+  clearTimeout(metronomeOffTimer);
+  metronomeOffTimer = 0;
+  if (!metronomeSwitchedOn) return;
+  metronomeSwitchedOn = false;
+  if (lastPlay.metronome) void sendPlay('metronome');
+}
+/** PlaybackController::playMetronome at the raw tick `tick`. */
+function realtimeMetronomeClick(tick: number): void {
+  if (!current) return;
+  void metronomeSwitching.then(() => hear(() => engine.request('playMetronome', { tick })));
+}
 function realtimeClick(tick: number): void {
   if (!current) return;
-  const switchOn = !lastPlay.metronome;
-  if (switchOn) metronomeSwitchedOn = true;
-  // (the click after the metronome is on: the worker takes the requests in order)
-  void (switchOn ? sendPlay('metronome') : Promise.resolve()).then(() => hear(() => engine.request('playMetronome', { tick })));
-  if (metronomeSwitchedOn) {
-    clearTimeout(metronomeOffTimer);
-    metronomeOffTimer = window.setTimeout(() => {
-      metronomeOffTimer = 0;
-      if (!metronomeSwitchedOn) return;
-      metronomeSwitchedOn = false;
-      if (lastPlay.metronome) void sendPlay('metronome');
-    }, 500);
-  }
+  enableRealtimeMetronome();
+  realtimeMetronomeClick(tick);
+  if (metronomeSwitchedOn) metronomeOffTimer = window.setTimeout(disableRealtimeMetronome, 500);
 }
+
+// Item L5r2: a MIDI keyboard's keys in the note input (midiInput.ts), and the automatic real time's clocks. Shift held
+// adds the key to the chord before (QGuiApplication::queryKeyboardModifiers: item L9r22's shiftHeld).
+const NOTE_INPUT_METHODS: NoteInputMethodCode[] = ['by-note-name', 'by-duration', 'rhythm', 'repitch', 'realtime-auto', 'realtime-manual', 'timewise'];
+const midiNoteInput = new MidiNoteInput({
+  settings: () => ({ ...appPrefs, hearWhenEditing: playSettings.hearWhenEditing, previewByDuration: playSettings.previewByDuration }),
+  method: () => {
+    if (!inNoteInput()) return null;
+    const checked = selectionShown?.bar?.checked ?? [];
+    return NOTE_INPUT_METHODS.find((m) => checked.includes(`note-input-${m}`)) ?? 'by-note-name';
+  },
+  noteOrRestSelected: () => !!selectionShown?.bar?.noteRest,
+  shift: () => shiftHeld,
+  action: (code, args) => noteAction(code, args, undefined, true),
+  play: (messages, flags) => midiSound(messages, flags),
+  playInputNotes: () => hearInputNotes(),
+  enableMetronome: enableRealtimeMetronome,
+  disableMetronome: disableRealtimeMetronome,
+  click: realtimeMetronomeClick,
+});
 
 /** What PlaybackController sends to the instruments' off stream (`request`), heard now; with no audio engine, the
  *  user's action starts it and it is heard once ready, as hearSelected. */
@@ -3967,21 +4013,23 @@ const PASTES = ['action://notation/paste', 'notation-paste-half', 'notation-past
 let actionsUsed = false;
 
 /** An action of the note input, by its MuseScore code (leve_action), in turn with the selection's requests: the pages
- *  it changed drawn again (item L9b), then its selection, the toolbar, what the screen reader hears and its errors. */
-function noteAction(code: string, args?: string, pasted?: string): Promise<void> {
+ *  it changed drawn again (item L9b), then its selection, the toolbar, what the screen reader hears and its errors.
+ *  Item L5r2: with `midi` (the MIDI keys' actions, midiInput.ts), what it heard and clicked is left to the caller, which
+ *  gets the result; null when it was not done (no score). */
+function noteAction(code: string, args?: string, pasted?: string, midi = false): Promise<MidiActionResult | null> {
   const score = current;
   actionsUsed = true;
-  const run = selectionQueue.then(async () => {
-    if (!score || score !== current) return;
+  const run = selectionQueue.then(async (): Promise<MidiActionResult | null> => {
+    if (!score || score !== current) return null;
     await giveStatusTexts();
     await currentInEngine();
-    if (score !== current) return;
+    if (score !== current) return null;
     // Item L9r4: a paste takes the system's clipboard where it can be read (a copy in another window), and a copy, a cut
     // and a swap put theirs on it (clipboard.ts). Item L9r9: `pasted` is what the browser's paste event gave (an image)
     const clipboard = PASTES.includes(code) ? (pasted ?? (await readSystemClipboard())) : undefined;
     const result = await engine.request('action', { code, args, view: view.noteInputView(), errors: errorsState(), clipboard });
     if (result.copied !== undefined) void putOnSystemClipboard(result.copied);
-    if (score !== current) return;
+    if (score !== current) return null;
     if (result.edit) notationEdited(score, result.edit.op, result.edit.shown);
     // Item L9r11: Edit strings changed the score outside the undo stack: not saved, as the mixer's changes mark it (the
     // desktop leaves its "not saved" as it was, decision 2 of L9r11)
@@ -3997,8 +4045,8 @@ function noteAction(code: string, args?: string, pasted?: string): Promise<void>
     if (SHADOW_HIDERS.test(code)) hideShadow();
     applySelection(result.selection);
     // Item L9r8: the pitch chosen in the note input by duration heard, and the real-time advance's metronome click
-    if (result.playInput) hearInputNotes();
-    if (result.metronome !== undefined) realtimeClick(result.metronome);
+    if (result.playInput && !midi) hearInputNotes();
+    if (result.metronome !== undefined && !midi) realtimeClick(result.metronome);
     // What the desktop says to the screen reader (NotationNoteInput: the method's name, "Normal mode")
     const announced = result.announce && ANNOUNCED[result.announce];
     if (announced) tell(t(announced));
@@ -4012,9 +4060,13 @@ function noteAction(code: string, args?: string, pasted?: string): Promise<void>
     // Item L9f2: Quiálteras > Outro...: the dialog, which does "custom-tuplet" with its choice
     const tuplet = parseTupletDialog(result.dialog);
     if (tuplet) await openTupletDialog(tuplet, (chosen) => void noteAction('custom-tuplet', chosen));
+    return { done: result.done, playInput: result.playInput, metronome: result.metronome };
   });
   selectionQueue = run.catch(() => {});
-  return run.catch((error: unknown) => console.error('action:', error));
+  return run.catch((error: unknown) => {
+    console.error('action:', error);
+    return null;
+  });
 }
 buildNoteBar();
 setupNoteKeys();
@@ -4280,10 +4332,21 @@ const COMMANDS: Record<string, Command> = {
     ]),
   ),
   // Item L9r2: the real-time advance, on in note input (NotationActionController::isNoteInputMode)
+  // Item L5r2: in the automatic real time it starts and stops the clock (NotationMidiInput::onRealtimeAdvance); by the
+  // pedal at the MIDI input's pitch
   'realtime-advance': (() => {
     const command = noteCommand('realtime-advance');
-    return { ...command, enabled: () => command.enabled!() && !!selectionShown?.input };
+    return {
+      ...command,
+      enabled: () => command.enabled!() && !!selectionShown?.input,
+      run: () => void (midiNoteInput.toggleRealtime() || noteAction('realtime-advance', midiNoteInput.realtimeAdvanceArgs())),
+    };
   })(),
+  // Item L5r2: Playback > Enable MIDI input and MIDI input pitch (PlaybackController::toggleMidiInput and
+  // setMidiUseWrittenPitch), kept with Preferences > Note input's
+  'midi-on': { run: () => setMidiPref({ midiInputEnabled: !appPrefs.midiInputEnabled }), checked: () => appPrefs.midiInputEnabled },
+  'midi-input-written-pitch': { run: () => setMidiPref({ midiUseWrittenPitch: true }), checked: () => appPrefs.midiUseWrittenPitch },
+  'midi-input-sounding-pitch': { run: () => setMidiPref({ midiUseWrittenPitch: false }), checked: () => !appPrefs.midiUseWrittenPitch },
   // Edit > Delete and Del (NotationActionController: on with a selection)
   'action://notation/delete': { ...noteCommand('action://notation/delete'), enabled: () => needsScore.enabled() && !!selectionShown && !selectionShown.none },
   // Item L9g: Edit > Cut, Copy and Paste and Ctrl+X, Ctrl+C and Ctrl+V (NotationActionController: cut and copy on with
@@ -4718,6 +4781,8 @@ Object.assign(window, {
     command.run();
     return true;
   },
+  // Item L5r2: whether a command's menu item is checked (null for one that is never), for check-midi-input-app.mjs
+  leveCommandChecked: (code: string) => COMMANDS[code]?.checked?.() ?? null,
   // Item L9r20: the Percussion panel's notation previews drawn now, for tools/leve/check-percussion-preview.mjs
   levePercussionPreviews: () => percussion?.drawnPreviews() ?? [],
   // Item L9c: once every key pressed so far has its answer (the actions, the selection's requests and the tab

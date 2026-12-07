@@ -115,6 +115,10 @@ const char REPEAT_SELECTION[] = "repeat-sel";
 //! registerAction("toggle-insert-mode", toggleNoteInputInsert, isNotEditingElement)
 const char REALTIME_ADVANCE[] = "realtime-advance";
 const char TOGGLE_INSERT_MODE[] = "toggle-insert-mode";
+//! Item L5r2: the page's own codes for NotationMidiInput (leveedit.h): a MIDI keyboard's batch, and the real-time advance
+//! of the page's clocks
+const char MIDI_INPUT[] = "midi-input";
+const char MIDI_REALTIME_ADVANCE[] = "midi-realtime-advance";
 //! Item L9r12: the view's events on an element edited (see leveedit.h)
 const char EDIT_KEY[] = "edit-key";
 const char EDIT_GRIP[] = "edit-grip";
@@ -734,6 +738,208 @@ void seekAndPlaySelectedElement(Score* score, leve::ActionOut& out, bool play)
     leve::selectionHear(element, out.click);
     score->setPlayChord(false);
     score->setPlayNote(false);
+}
+
+//! Item L5r2: the notes the last "midi-input" entered, with their keys' velocities, for the sound (leve_play_midi_input)
+std::vector<std::pair<Note*, int> > s_midiNotes;
+//! Item L5r2: NotationMidiInput::m_holdingNotesInInputByDuration, of the score whose keys are held (the desktop has one
+//! NotationMidiInput for each score open), and the input notes they made: a score opened where another was (the same
+//! address) does not take them
+const Score* s_holdingNotesInInputByDuration = nullptr;
+NoteValList s_heldInputNotes;
+
+//! Item L5r2: the args of "midi-input": the flags (MIDI_INPUT_* of the page's midiInput.ts, added up), then the batch's
+//! messages packed as WinMM gives them (status | data1 << 8 | data2 << 16), separated by commas
+enum MidiInputFlag {
+    MIDI_WRITTEN_PITCH = 1,
+    MIDI_START_NOTE_INPUT = 2,
+    MIDI_DEFAULT_BY_DURATION = 4,
+    MIDI_SHIFT = 8,
+};
+bool midiInputArgs(const std::string& args, int& flags, std::vector<uint32_t>& messages)
+{
+    std::istringstream in(args);
+    std::string list;
+    if (!(in >> flags)) {
+        return false;
+    }
+    in >> list;
+    for (const char* p = list.c_str(); *p;) {
+        char* end = nullptr;
+        const unsigned long value = std::strtoul(p, &end, 10);
+        if (end == p) {
+            return false;
+        }
+        messages.push_back(static_cast<uint32_t>(value));
+        p = *end == ',' ? end + 1 : end;
+    }
+    return true;
+}
+
+//! Item L5r2: a channel message's kind as muse::midi::Event gives it after toMIDI20: a note on of velocity 0 is a note off
+enum class MidiKind {
+    NoteOn,
+    NoteOff,
+    Controller,
+    Other,
+};
+MidiKind midiKindOf(uint32_t message)
+{
+    const int status = message & 0xF0;
+    if (status == 0x90) {
+        return ((message >> 16) & 0x7F) ? MidiKind::NoteOn : MidiKind::NoteOff;
+    }
+    if (status == 0x80) {
+        return MidiKind::NoteOff;
+    }
+    return status == 0xB0 || status == 0xE0 ? MidiKind::Controller : MidiKind::Other;
+}
+
+bool realtimeMethod(const Score* score)
+{
+    const InputState& is = score->inputState();
+    return is.usingNoteEntryMethod(NoteEntryMethod::REALTIME_AUTO) || is.usingNoteEntryMethod(NoteEntryMethod::REALTIME_MANUAL);
+}
+
+//! Item L5r2: NotationMidiInput::addNoteToScore: the key's note at the input position ("Enter note": Score::addMidiPitch,
+//! in the chord before it while other keys are held, or with Shift); a key released in real time takes its note (and
+//! its tie) back from the chord at the input position. The note entered, or null.
+Note* addNoteToScore(Score* score, uint32_t message, bool released, int flags)
+{
+    MidiInputEvent inputEv;
+    inputEv.pitch = (message >> 8) & 0x7F;
+    inputEv.velocity = (message >> 16) & 0x7F;
+
+    score->activeMidiPitches().remove_if([&inputEv](const MidiInputEvent& val) { return inputEv.pitch == val.pitch; });
+
+    const InputState& is = score->inputState();
+    if (!is.noteEntryMode() || !is.isValid()) {
+        return nullptr;
+    }
+
+    score->startCmd(TranslatableString("undoableAction", "Enter note"));
+    Note* note = nullptr;
+    if (released) {
+        if (realtimeMethod(score) && is.cr() && is.cr()->isChord()) {
+            if (Note* n = toChord(is.cr())->findNote(inputEv.pitch)) {
+                score->deleteItem(n->tieBack());
+                score->deleteItem(n);
+            }
+        }
+    } else {
+        inputEv.chord = !score->activeMidiPitches().empty();
+        //! holding shift while inputting midi will add the new pitch to the prior existing chord
+        if (flags & MIDI_SHIFT) {
+            EngravingItem* cr = is.lastSegment() ? is.lastSegment()->element(is.track()) : nullptr;
+            if (cr && cr->isChord()) {
+                inputEv.chord = true;
+            }
+        }
+        note = score->addMidiPitch(inputEv.pitch, inputEv.chord, flags & MIDI_WRITTEN_PITCH);
+        score->activeMidiPitches().push_back(inputEv);
+    }
+    score->endCmd();
+    leve::noteInputSelectionNotify(score);
+    return note;
+}
+
+//! Item L5r2: NotationMidiInput::doProcessEvents, the score's part (the sound is leve_play_midi_input's, the real-time
+//! clocks and the metronome the page's): startNoteInputIfNeed (a key pressed with a note or rest selected starts the note
+//! input, by the default method, with "When pressing a key, begin note input…" on); by duration the keys held are the
+//! input's notes (addNoteEventsToInputState: "playInput" to hear them); in the other methods each key is entered
+//! (addNoteToScore), what the input shows is shown (showItem) and the playback goes to the first note (seekElement).
+//! Out of note input nothing (the sound preview).
+bool midiInput(Score* score, const std::string& args, leve::ActionOut& out)
+{
+    int flags = 0;
+    std::vector<uint32_t> messages;
+    if (!midiInputArgs(args, flags, messages)) {
+        return false;
+    }
+    s_midiNotes.clear();
+    if (score->noStaves() || messages.empty()) {
+        return true;
+    }
+
+    //! startNoteInputIfNeed
+    if (!leve::noteInputMode(score) && (flags & MIDI_START_NOTE_INPUT)
+        && leve::noteInputNoteOrRestSelected(score)
+        && std::any_of(messages.begin(), messages.end(), [](uint32_t m) { return midiKindOf(m) == MidiKind::NoteOn; })) {
+        //! dispatch("note-input"): NotationActionController::toggleNoteInput, by the default method
+        if (flags & MIDI_DEFAULT_BY_DURATION) {
+            toggleNoteInputMethod(score, NoteEntryMethod::BY_DURATION, out);
+        } else {
+            toggleNoteInput(score, out);
+        }
+    }
+    if (!leve::noteInputMode(score)) {
+        return true;
+    }
+
+    InputState& is = score->inputState();
+    if (is.usingNoteEntryMethod(NoteEntryMethod::BY_DURATION)) {
+        //! addNoteEventsToInputState
+        const staff_idx_t staffIdx = is.staffIdx();
+        NoteValList notesOn;
+        if (s_holdingNotesInInputByDuration == score && s_heldInputNotes == is.notes()) {
+            notesOn = is.notes();
+        }
+        for (const uint32_t message : messages) {
+            const MidiKind kind = midiKindOf(message);
+            if (kind == MidiKind::NoteOn) {
+                NoteVal nval = score->noteVal((message >> 8) & 0x7F, staffIdx, flags & MIDI_WRITTEN_PITCH);
+                nval.velocityOverride = (message >> 16) & 0x7F;
+                notesOn.push_back(nval);
+                s_holdingNotesInInputByDuration = score;
+            } else if (kind == MidiKind::NoteOff) {
+                s_holdingNotesInInputByDuration = nullptr;
+            }
+        }
+        if (!notesOn.empty() && notesOn != is.notes()) {
+            //! setRestMode(false), setInputNotes, and the notes heard (playNotes)
+            is.setRest(false);
+            leve::noteInputSetInputNotes(score, notesOn);
+            out.playInput = true;
+        }
+        s_heldInputNotes = is.notes();
+        return true;
+    }
+
+    for (const uint32_t message : messages) {
+        const MidiKind kind = midiKindOf(message);
+        if (kind != MidiKind::NoteOn && kind != MidiKind::NoteOff) {
+            continue;
+        }
+        if (Note* note = addNoteToScore(score, message, kind == MidiKind::NoteOff, flags)) {
+            s_midiNotes.push_back({ note, static_cast<int>((message >> 16) & 0x7F) });
+        }
+    }
+    if (is.cr()) {
+        out.click.show = is.cr();
+    }
+    if (!s_midiNotes.empty()) {
+        out.click.seekTick = s_midiNotes.front().first->tick().ticks();
+    }
+    return true;
+}
+
+//! Item L5r2: NotationMidiInput::doRealtimeAdvance, as the page's clocks call it (the automatic real time's, and the
+//! first key's): args "allowRests writtenPitch" (1 or 0). Nothing, and false, out of the real-time methods and note
+//! input, or without keys held when rests are not allowed (the page then stops its clock and the metronome); else the
+//! metronome's click at the input's tick ("metronome") and "Realtime advance" (Score::realtimeAdvance, the keys held
+//! tied on).
+bool midiRealtimeAdvance(Score* score, const std::string& args, leve::ActionOut& out)
+{
+    std::istringstream in(args);
+    int allowRests = 1;
+    int written = 1;
+    in >> allowRests >> written;
+    if (!realtimeMethod(score) || !leve::noteInputMode(score) || (!allowRests && score->activeMidiPitches().empty())) {
+        return false;
+    }
+    out.metronomeTick = score->inputState().tick().ticks();
+    leve::noteInputRealtimeAdvance(score, written != 0);
+    return true;
 }
 
 //! NotationActionController::handleNoteAction(note, NoteAddingMode::NextChord), by note name. Item L9d: and with
@@ -3304,7 +3510,12 @@ bool leve::actionKnown(const std::string& code)
            || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET
            || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code) || l9r4Action(code) || l9r5Action(code)
            || code == EDIT_STRINGS || code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG || code == PERCUSSION_DRUMSET
-           || code == DRUM_NOTE || code == DRUM_APPLY;
+           || code == DRUM_NOTE || code == DRUM_APPLY || code == MIDI_INPUT || code == MIDI_REALTIME_ADVANCE;
+}
+
+const std::vector<std::pair<Note*, int> >& leve::midiNotesEntered()
+{
+    return s_midiNotes;
 }
 
 bool leve::actionMayEdit(const std::string& code)
@@ -3315,7 +3526,8 @@ bool leve::actionMayEdit(const std::string& code)
            || pitchOf(code) >= 0 || voiceOf(code) >= 0 || tieSlurOrDurationOf(code) || tupletOf(code) > 0 || code == CUT
            || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET || l9rAction(code)
            || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code) || l9r5Action(code) || code == EDIT_STRINGS
-           || code == EDIT_KEY || code == EDIT_DRAG || code == PERCUSSION_DRUMSET || code == DRUM_APPLY;
+           || code == EDIT_KEY || code == EDIT_DRAG || code == PERCUSSION_DRUMSET || code == DRUM_APPLY || code == MIDI_INPUT
+           || code == MIDI_REALTIME_ADVANCE;
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -3356,7 +3568,7 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         //! noteOrRestSelected
         return noteInputNoteOrRestSelected(score);
     }
-    if (code == REALTIME_ADVANCE) {
+    if (code == REALTIME_ADVANCE || code == MIDI_REALTIME_ADVANCE) {
         //! Item L9r2: isNoteInputMode
         return noteInputMode(score);
     }
@@ -3473,10 +3685,15 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         //! click at the input's tick before the advance (playMetronome; enableMetronome and disableMetronome 500 ms
         //! later: the page's); by the metronome it starts and stops the clock that advances (item L5r2); in the other
         //! methods nothing
+        //! (item L5r2: args "0" for the MIDI input's sounding pitch, Playback > MIDI input pitch)
         if (score->inputState().usingNoteEntryMethod(NoteEntryMethod::REALTIME_MANUAL)) {
             out.metronomeTick = score->inputState().tick().ticks();
-            leve::noteInputRealtimeAdvance(score);
+            leve::noteInputRealtimeAdvance(score, args != "0");
         }
+    } else if (code == MIDI_INPUT) {
+        done = midiInput(score, args, out);
+    } else if (code == MIDI_REALTIME_ADVANCE) {
+        done = midiRealtimeAdvance(score, args, out);
     } else if (code == CANCEL) {
         //! NotationActionController::resetState (what plays stops: the page's). Item L9r12: a grip edited ends its
         //! editing, the element left selected; an element edited without a grip ends it, and the selection goes

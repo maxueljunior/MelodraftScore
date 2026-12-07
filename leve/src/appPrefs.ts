@@ -86,6 +86,21 @@ export interface AppPrefs {
    *  vRaster, leve_set_grid). */
   gridHorizontal: number;
   gridVertical: number;
+  /** Item L5r2, a MIDI keyboard's keys (NotationMidiInput, midiInput.ts), with the desktop's defaults:
+   *  io/midi/enableInput, Playback > "Enable MIDI input" and Note input > MIDI devices (on: without it the keys do
+   *  nothing, MidiInputOutputController); io/midi/useWrittenPitch, Playback > "MIDI input pitch" (written, else
+   *  sounding); score/startNoteInputAtSelectionWhenPressingMidiKey, "When pressing a key, begin note input at the
+   *  selected measure, note, or rest" (on); io/midi/advanceOnRelease, "Advance to next note on key release" (on: the
+   *  MIDI mappings' setting, MidiRemote, item L5r3); io/midi/realtimeDelay, "Delay between notes" in the real-time
+   *  methods (750 ms); score/note/playOnMidiInput, "Play MIDI input" (on); and io/midi/
+   *  useMidiVelocityAndDurationDuringNoteInput, "Play MIDI notes with velocity and duration during note input" (on). */
+  midiInputEnabled: boolean;
+  midiUseWrittenPitch: boolean;
+  startNoteInputOnMidiKey: boolean;
+  advanceOnRelease: boolean;
+  realtimeDelay: number;
+  playNotesOnMidiInput: boolean;
+  useMidiVelocityAndDuration: boolean;
 }
 
 /** PercussionPanelAutoShowMode (notationscenetypes.h): UNPITCHED_STAFF, UNPITCHED_STAFF_NOTE_INPUT, NEVER. */
@@ -139,6 +154,13 @@ export const APP_DEFAULTS: Readonly<AppPrefs> = {
   useNewPercussionPanel: true,
   gridHorizontal: 2,
   gridVertical: 2,
+  midiInputEnabled: true,
+  midiUseWrittenPitch: true,
+  startNoteInputOnMidiKey: true,
+  advanceOnRelease: true,
+  realtimeDelay: 750,
+  playNotesOnMidiInput: true,
+  useMidiVelocityAndDuration: true,
 };
 
 /** The settings of items L9r13 and L9r14 that are on or off. */
@@ -155,6 +177,13 @@ const NOTE_INPUT_SWITCHES = [
   'percussionPanelUseNotationPreview',
   'autoClosePercussionPanel',
   'useNewPercussionPanel',
+  // (item L5r2)
+  'midiInputEnabled',
+  'midiUseWrittenPitch',
+  'startNoteInputOnMidiKey',
+  'advanceOnRelease',
+  'playNotesOnMidiInput',
+  'useMidiVelocityAndDuration',
 ] as const;
 
 const STORE = 'leve.prefs.app';
@@ -212,6 +241,10 @@ export function loadAppPrefs(): AppPrefs {
     // (IncrementalPropertyControl: 0 to 10000 ms, NotePreviewSection)
     if (typeof kept.notePlayDuration === 'number' && kept.notePlayDuration >= 0 && kept.notePlayDuration <= 10000) {
       prefs.notePlayDuration = Math.round(kept.notePlayDuration);
+    }
+    // (item L5r2: IncrementalPropertyControlWithTitle, 0 to 10000 ms as the page's other delays)
+    if (typeof kept.realtimeDelay === 'number' && kept.realtimeDelay >= 0 && kept.realtimeDelay <= 10000) {
+      prefs.realtimeDelay = Math.round(kept.realtimeDelay);
     }
   } catch {
     // no storage here: the defaults

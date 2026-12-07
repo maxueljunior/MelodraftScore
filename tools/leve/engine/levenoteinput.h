@@ -64,8 +64,11 @@ void noteInputSetInputNote(mu::engraving::Score* score, const mu::engraving::Not
 void noteInputMoveInputNotes(mu::engraving::Score* score, bool up, mu::engraving::UpDownMode mode);
 void noteInputSetupInputNote(mu::engraving::Score* score);
 //! Item L9r2: NotationMidiInput::doRealtimeAdvance's change ("Realtime advance": Score::realtimeAdvance; without MIDI
-//! keys held, a rest)
-void noteInputRealtimeAdvance(mu::engraving::Score* score);
+//! keys held, a rest; item L5r2: the keys held tied on, at their written pitch or, with `allowTransposition` false,
+//! their sounding pitch)
+void noteInputRealtimeAdvance(mu::engraving::Score* score, bool allowTransposition = true);
+//! Item L5r2: NotationNoteInput::setInputNotes (the MIDI keys held by duration)
+void noteInputSetInputNotes(mu::engraving::Score* score, const mu::engraving::NoteValList& notes);
 
 //! Item L9a: NotationNoteInput's listener of NotationInteraction::selectionChanged: out of note input the input state
 //! follows the selection (updateInputState). (In note input by note name it has nothing to do; by duration and rhythm,

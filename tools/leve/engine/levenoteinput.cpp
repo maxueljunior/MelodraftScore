@@ -538,11 +538,16 @@ void leve::noteInputMoveInputNotes(Score* score, bool up, UpDownMode mode)
     setInputNotes(score, notes);
 }
 
-void leve::noteInputRealtimeAdvance(Score* score)
+void leve::noteInputRealtimeAdvance(Score* score, bool allowTransposition)
 {
     startEdit(score, TranslatableString("undoableAction", "Realtime advance"));
-    score->realtimeAdvance(true);
+    score->realtimeAdvance(allowTransposition);
     apply(score);
+}
+
+void leve::noteInputSetInputNotes(Score* score, const NoteValList& notes)
+{
+    setInputNotes(score, notes);
 }
 
 bool leve::noteInputSelectionNotify(Score* score)

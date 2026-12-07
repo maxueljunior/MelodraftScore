@@ -4074,7 +4074,33 @@ static std::string actionState(Score* score, const char* view)
     }
     //! Item L9r12: "G " the grip of the element edited (leve::editSave)
     leve::editSave(score, state);
+    //! Item L5r2: "M " the MIDI keys held (Score::activeMidiPitches: "pitch:velocity:chord" by spaces), which the MIDI
+    //! keys and the real-time advance read
+    const std::list<MidiInputEvent>& held = score->activeMidiPitches();
+    if (!held.empty()) {
+        state += "M";
+        for (const MidiInputEvent& ev : held) {
+            state += " " + std::to_string(ev.pitch) + ":" + std::to_string(ev.velocity) + ":" + (ev.chord ? "1" : "0");
+        }
+        state += "\n";
+    }
     return state;
+}
+
+//! Item L5r2: the MIDI keys held as actionState keeps them ("" for none)
+static void midiPitchesRestore(Score* score, const std::string& saved)
+{
+    std::list<MidiInputEvent>& held = score->activeMidiPitches();
+    held.clear();
+    std::istringstream in(saved);
+    for (std::string key; in >> key;) {
+        MidiInputEvent ev;
+        int chord = 0;
+        if (std::sscanf(key.c_str(), "%d:%d:%d", &ev.pitch, &ev.velocity, &chord) == 3) {
+            ev.chord = chord != 0;
+            held.push_back(ev);
+        }
+    }
 }
 
 //! Item L9a: an action of MuseScore by its code, on the notation shown, as NotationActionController does it when the
@@ -4173,8 +4199,11 @@ int leve_action_replay(const char* saved, const char* code, const char* args)
     std::string input;
     std::string view;
     std::string grip;
+    std::string held;
     for (std::string line; std::getline(lines, line);) {
-        if (line.rfind("S ", 0) == 0) {
+        if (line.rfind("M ", 0) == 0) {
+            held = line.substr(2);
+        } else if (line.rfind("S ", 0) == 0) {
             selection = line.substr(2);
         } else if (line.rfind("I ", 0) == 0) {
             input = line.substr(2);
@@ -4193,6 +4222,8 @@ int leve_action_replay(const char* saved, const char* code, const char* args)
     leve::noteInputStateRestore(score, input);
     //! Item L9r12: the element edited, by its grip, or none
     leve::editRestore(score, grip);
+    //! Item L5r2: the MIDI keys held then
+    midiPitchesRestore(score, held);
     if (!*code) {
         return 1;
     }
@@ -7221,7 +7252,9 @@ void leve_play_metronome(int tick)
     leve::playbackPump();
 }
 
-void leve_play_midi_input(const char* messages)
+//! Item L5r2: `flags`, leveplayback.h's MidiPlayFlag added up; in note input the notes are those the action
+//! "midi-input" entered (leve::midiNotesEntered, in the part "edit", which that action loaded)
+void leve_play_midi_input(const char* messages, int flags)
 {
     std::vector<uint32_t> list;
     for (const char* p = messages; p && *p;) {
@@ -7233,7 +7266,8 @@ void leve_play_midi_input(const char* messages)
         list.push_back(static_cast<uint32_t>(value));
         p = *end == ',' ? end + 1 : end;
     }
-    leve::playbackMidiInput(s_score, list);
+    static const std::vector<std::pair<Note*, int> > none;
+    leve::playbackMidiInput(s_score, list, flags, (flags & leve::MIDI_PLAY_NOTE_INPUT) ? leve::midiNotesEntered() : none);
     leve::playbackPump();
 }
 

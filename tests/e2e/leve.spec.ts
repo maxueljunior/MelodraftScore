@@ -9023,7 +9023,8 @@ test.describe('light version', () => {
     await expect(method.locator('option')).toHaveText(['Inserir por nome da nota', 'Inserir por duração']);
     await expect(method).toHaveValue('by-note-name');
     await expect(hear).toBeChecked();
-    await expect(dialog.getByRole('checkbox', { name: 'Habilitar entrada MIDI' })).toBeDisabled();
+    // (item L5r2: the MIDI devices work, on by default)
+    await expect(dialog.getByRole('checkbox', { name: 'Habilitar entrada MIDI' })).toBeChecked();
     await expect(dialog.getByRole('combobox', { name: 'Input by duration mode cursor' })).toHaveValue('0');
     await expect(dialog.getByRole('heading', { name: 'Pré-visualização da nota' })).toBeVisible();
     await page.screenshot({ path: 'test-results/l9r7-prefs.png' });
@@ -9097,13 +9098,19 @@ test.describe('light version', () => {
     await expect(colorOutside).toBeChecked();
     await expect(dialog.getByRole('radio', { name: 'Todas as vozes no instrumento' })).toBeChecked();
     await expect(dialog.getByRole('checkbox', { name: /Nunca preencher automaticamente/ })).not.toBeChecked();
-    await expect(dialog.getByRole('checkbox', { name: 'Habilitar entrada MIDI' })).toBeDisabled();
+    await expect(dialog.getByRole('checkbox', { name: 'Habilitar entrada MIDI' })).toBeEnabled();
+    const playMidi = dialog.getByRole('checkbox', { name: 'Reproduzir entrada MIDI' });
+    await expect(playMidi).toBeChecked();
     await expect(dialog.getByRole('combobox', { name: 'Input by duration mode cursor' })).toHaveValue('0');
     // "Hear playback" off switches the options under it off, as the desktop's
     await hear.uncheck();
     await expect(duration).toBeDisabled();
     await expect(chord).toBeDisabled();
+    // (item L5r2: and "Play MIDI input", shown unchecked, as NoteInputPreferencesPage)
+    await expect(playMidi).toBeDisabled();
+    await expect(playMidi).not.toBeChecked();
     await hear.check();
+    await expect(playMidi).toBeChecked();
     await expect(duration).toBeEnabled();
     await apply.selectOption('1');
     await duration.fill('800');

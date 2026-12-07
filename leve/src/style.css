@@ -1881,6 +1881,51 @@ body.mnemonics .menubar u {
 .prefs-sec + .prefs-sec {
   margin-top: 26px;
 }
+/* Item L5r2: ExpandableBlank ("Real-time input modes"), a title that opens the settings under it, closed at first */
+.prefs-expand {
+  margin: 4px 0;
+}
+.prefs-expand > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--hit);
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+.prefs-expand > summary::-webkit-details-marker {
+  display: none;
+}
+.prefs-expand > summary::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin: 0 3px 2px 4px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.prefs-expand[open] > summary::before {
+  transform: rotate(45deg);
+}
+.prefs-expand > :not(summary) {
+  margin-left: 24px;
+}
+.prefs-expand > .prefs-num {
+  display: block;
+}
+.prefs-expand.prefs-disabled > summary,
+.prefs-num.prefs-disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  .prefs-expand > summary::before {
+    transition: none;
+  }
+}
 /* ComboBoxWithTitle: the title, then the choice at a column's width */
 .prefs-combo {
   display: flex;

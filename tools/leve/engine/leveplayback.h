@@ -29,6 +29,7 @@
 namespace mu::engraving {
 class EngravingItem;
 class MasterScore;
+class Note;
 class Part;
 class Score;
 struct SettingsCompat;
@@ -182,7 +183,19 @@ void playbackSelectionChanged(mu::engraving::MasterScore* score);
 //! (status | data1 << 8 | data2 << 16): NotationMidiInput's sound preview outside note input (each key heard on the
 //! first staff's instrument while it is held, and the modulation wheel, the sustain pedal and the pitch bend). Only
 //! while the audio engine runs; `score` is the open score.
-void playbackMidiInput(mu::engraving::MasterScore* score, const std::vector<uint32_t>& messages);
+//! Item L5r2: the rest of NotationMidiInput::doProcessEvents' sound, by `flags` (MidiPlayFlag added up): the notes heard
+//! at all ("Hear playback when editing" and "Play MIDI input": PlaybackController::playElements' isMidi), in note input
+//! the notes `entered` (leve::midiNotesEntered) instead of a preview note of each key, there with "Play MIDI notes with
+//! velocity and duration" the key's velocity until its release (else the note heard as an edit is), and the MIDI input's
+//! written pitch. The keys' releases and the controllers are heard either way.
+enum MidiPlayFlag {
+    MIDI_PLAY_NOTES = 1,
+    MIDI_PLAY_NOTE_INPUT = 2,
+    MIDI_PLAY_VELOCITY_AND_DURATION = 4,
+    MIDI_PLAY_WRITTEN_PITCH = 8,
+};
+void playbackMidiInput(mu::engraving::MasterScore* score, const std::vector<uint32_t>& messages, int flags,
+                       const std::vector<std::pair<mu::engraving::Note*, int> >& entered);
 
 //! Item L5j2: PlaybackController::playElements for one element (the note clicked, the chord moved to), with the
 //! desktop's defaults ("Play chord when editing" and "Play chord symbol when editing" on, 500 ms): its events go to its

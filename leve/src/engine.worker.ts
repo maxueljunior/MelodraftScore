@@ -2290,7 +2290,7 @@ async function handle(data: EngineRequest): Promise<void> {
       case 'midiInput':
         if (!engine || !opened) throw new Error('no score is open');
         // (nothing to hear before the audio engine is linked, which loaded the playback code)
-        if (playing) engine.ccall('leve_play_midi_input', null, ['string'], [data.messages.map((m) => m >>> 0).join(',')]);
+        if (playing) engine.ccall('leve_play_midi_input', null, ['string', 'number'], [data.messages.map((m) => m >>> 0).join(','), data.flags]);
         reply({ id: data.id, ok: true, result: playState() });
         break;
       case 'exportAudio':

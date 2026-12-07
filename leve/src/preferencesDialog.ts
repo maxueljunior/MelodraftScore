@@ -41,7 +41,7 @@ const NOTES = {
     prefsOutputNone: 'This browser always plays through the system’s default output. Choosing another output works in Chrome and Edge.',
     prefsBufferNote: 'The browser chooses the buffer size.',
     prefsBufferBrowser: 'Chosen by the browser',
-    prefsMidiLead: 'The keys you play on the MIDI input sound with the score’s first instrument (the first key starts the sound), and what the score plays also goes to the MIDI output. Entering notes from a MIDI keyboard is not available yet.',
+    prefsMidiLead: 'The keys you play on the MIDI input sound with the score’s first instrument (the first key starts the sound), and what the score plays also goes to the MIDI output. In note input the keys write notes (Edit > Preferences > Note input).',
     prefsMidiAsk: 'The browser asks before a site can use MIDI devices: allow it to choose yours here.',
     prefsMidiDenied: 'This site is not allowed to use MIDI devices. You can allow it in the site’s settings, from the address bar.',
     prefsMidiNone: 'This browser does not give sites MIDI devices (Safari, also on the iPhone and iPad). They work in Chrome, Edge and Firefox.',
@@ -49,7 +49,7 @@ const NOTES = {
     prefsMuteHidden: 'It acts when you hide or show an instrument in the Layout panel; a score opens with its mixer as it was saved.',
     prefsBrailleLead: 'The table translates the lyrics and texts the Braille panel shows, from the next measure it shows. The interval direction is how the six-key input reads the intervals of a chord: “Auto” follows the clef (down in the treble clefs and in the C clefs up to alto; up in the others, such as bass and tenor).',
     prefsBrailleOff: 'These options work with the Braille panel: show it to change them.',
-    prefsNoteInputLead: 'The default input mode is used by the Note input item (in the Add > Notes menu, and the pencil on a phone); N always starts input by note name. The other settings work at once. Entering notes from a MIDI keyboard is not available yet.',
+    prefsNoteInputLead: 'The default input mode is used by the Note input item (in the Add > Notes menu, and the pencil on a phone); N always starts input by note name. The other settings work at once.',
     prefsPercussionLead: 'The panel opens and closes by itself as you select and enter notes, as chosen below. On a tablet or a phone it does not open by itself, so that it does not cover the score: open it from the side bar.',
   },
   pt: {
@@ -74,7 +74,7 @@ const NOTES = {
     prefsOutputNone: 'Este navegador sempre toca pela saída padrão do sistema. Escolher outra saída funciona no Chrome e no Edge.',
     prefsBufferNote: 'O tamanho do buffer é escolhido pelo navegador.',
     prefsBufferBrowser: 'Escolhido pelo navegador',
-    prefsMidiLead: 'As teclas tocadas na entrada MIDI soam com o primeiro instrumento da partitura (a primeira tecla liga o som), e o que a partitura toca vai também para a saída MIDI. Escrever notas com um teclado MIDI ainda não está disponível.',
+    prefsMidiLead: 'As teclas tocadas na entrada MIDI soam com o primeiro instrumento da partitura (a primeira tecla liga o som), e o que a partitura toca vai também para a saída MIDI. Na inserção de notas as teclas escrevem notas (Editar > Preferências > Inserção de notas).',
     prefsMidiAsk: 'O navegador pede permissão antes de um site usar dispositivos MIDI: permita para escolher os seus aqui.',
     prefsMidiDenied: 'Este site não tem permissão para usar dispositivos MIDI. Você pode dar a permissão nas configurações do site, pela barra de endereço.',
     prefsMidiNone: 'Este navegador não dá dispositivos MIDI aos sites (o Safari, também no iPhone e no iPad). Eles funcionam no Chrome, no Edge e no Firefox.',
@@ -82,7 +82,7 @@ const NOTES = {
     prefsMuteHidden: 'Vale quando você oculta ou exibe um instrumento no painel Layout; uma partitura abre com o mixer como foi salvo.',
     prefsBrailleLead: 'A tabela traduz a letra e os textos que o painel Braille mostra, a partir do próximo compasso que ele mostrar. A direção dos intervalos é como a entrada de seis teclas lê os intervalos de um acorde: “Automático” segue a clave (para baixo nas claves de sol e nas de dó até a de contralto; para cima nas outras, como as de fá e de tenor).',
     prefsBrailleOff: 'Estas opções são do painel Braille: mostre o painel para mudá-las.',
-    prefsNoteInputLead: 'O modo de inserção padrão vale para o item “Inserção de notas” (no menu Adicionar > Notas, e o lápis no celular); N sempre começa por nome da nota. As outras configurações valem na hora. Escrever notas com um teclado MIDI ainda não está disponível.',
+    prefsNoteInputLead: 'O modo de inserção padrão vale para o item “Inserção de notas” (no menu Adicionar > Notas, e o lápis no celular); N sempre começa por nome da nota. As outras configurações valem na hora.',
     prefsPercussionLead: 'O painel abre e fecha sozinho conforme você seleciona e escreve notas, como escolhido abaixo. No tablet e no celular ele não abre sozinho, para não cobrir a partitura: abra-o pela barra lateral.',
   },
 } as const;
@@ -839,17 +839,11 @@ const braillePage: Page = {
 /** Preferences > Note input (NoteInputPreferencesPage.qml, item L9r7), its sections in MuseScore's order. The default input
  *  mode (N and the toolbar's pencil start it), "Hear playback when adding, editing, and selecting notes", (item L9r8)
  *  "Play when setting pitch (input by duration mode only)" and (item L9r13) the rest the engine uses (appPrefs.ts)
- *  and (item L9r14) the input by duration's cursor work; the MIDI input's (item L5r2) are drawn with the desktop's
- *  defaults, switched off, until their functions are here. */
+ *  and (item L9r14) the input by duration's cursor work; item L5r2: MIDI devices and the two of MIDI under Note preview
+ *  (midiInput.ts). */
 const noteInputPage: Page = {
   build(panel, draft) {
     lead(panel, n('prefsNoteInputLead'));
-    const off = (...controls: HTMLElement[]) => {
-      const box = document.createElement('div');
-      box.className = 'prefs-disabled';
-      box.append(...controls, offNote(t('notYet')));
-      return box;
-    };
 
     const input = section(tr('noteInputSection'));
     input.append(
@@ -877,15 +871,32 @@ const noteInputPage: Page = {
       ),
     );
 
-    // MidiInputSection (item L5r2): the MIDI keyboard's note input is not here yet
+    // MidiInputSection (item L5r2): the toggle, then what it switches on (enabled: root.midiInputEnabled), the real-time
+    // modes in a block closed at first (ExpandableBlank, isExpanded: false)
     const midi = section(tr('midiDevices'));
+    const delay = numberField(tr('delayBetweenNotes'), draft.app.realtimeDelay, { min: 0, max: 10000, step: 50, unit: tr('ms') }, (value) => {
+      draft.app.realtimeDelay = value;
+    });
+    const realtime = document.createElement('details');
+    realtime.className = 'prefs-expand';
+    const realtimeTitle = document.createElement('summary');
+    realtimeTitle.textContent = tr('realtimeModes');
+    // (a block switched off does not open, as the desktop's)
+    realtimeTitle.addEventListener('click', (event) => {
+      if (!draft.app.midiInputEnabled) event.preventDefault();
+    });
+    realtime.append(
+      realtimeTitle,
+      checkbox(tr('advanceOnRelease'), draft.app.advanceOnRelease, (on) => (draft.app.advanceOnRelease = on)),
+      delay.el,
+    );
+    const underMidi = [checkbox(tr('startOnKey'), draft.app.startNoteInputOnMidiKey, (on) => (draft.app.startNoteInputOnMidiKey = on)), realtime];
     midi.append(
-      off(
-        checkbox(tr('enableMidiInput'), true),
-        checkbox(tr('startOnKey'), true),
-        checkbox(tr('advanceOnRelease'), true),
-        numberField(tr('delayBetweenNotes'), 750, { min: 0, max: 10000, step: 50, unit: tr('ms') }).el,
-      ),
+      checkbox(tr('enableMidiInput'), draft.app.midiInputEnabled, (on) => {
+        draft.app.midiInputEnabled = on;
+        midiChanged();
+      }),
+      ...underMidi,
     );
 
     // NotePreviewSection (items L9r8 and L9r13): the options under "Hear playback" are enabled while it is on, as the
@@ -901,11 +912,31 @@ const noteInputPage: Page = {
       checkbox(tr('playWhenPitch'), draft.preview, (on) => (draft.preview = on)),
       checkbox(tr('playWithDynamics'), draft.app.playPreviewWithScoreDynamics, (on) => (draft.app.playPreviewWithScoreDynamics = on)),
     ];
+    // (item L5r2: "Play MIDI input" enabled with MIDI input and "Hear playback" on, and shown unchecked while off;
+    // "…velocity and duration…" enabled with "Hear playback" and "Play MIDI input" both on: NoteInputPreferencesPage)
+    const playMidi = checkbox(tr('playMidiInput'), draft.app.playNotesOnMidiInput, (on) => {
+      draft.app.playNotesOnMidiInput = on;
+      midiChanged();
+    });
+    const playVelocity = checkbox(tr('playMidiVelocity'), draft.app.useMidiVelocityAndDuration, (on) => (draft.app.useMidiVelocityAndDuration = on));
+    const setEnabled = (control: HTMLElement, on: boolean) => {
+      for (const input of control.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')) input.disabled = !on;
+      control.classList.toggle('prefs-disabled', !on);
+    };
+    const setShown = (control: HTMLElement, checked: boolean) => (control.querySelector('input')!.checked = checked);
+    function midiChanged(): void {
+      for (const control of [...underMidi, delay.el]) setEnabled(control, draft.app.midiInputEnabled);
+      if (draft.app.midiInputEnabled) realtimeTitle.removeAttribute('aria-disabled');
+      else realtimeTitle.setAttribute('aria-disabled', 'true');
+      const playMidiOn = draft.app.midiInputEnabled && draft.hear;
+      setEnabled(playMidi, playMidiOn);
+      setShown(playMidi, playMidiOn && draft.app.playNotesOnMidiInput);
+      setEnabled(playVelocity, draft.hear && playMidiOn && draft.app.playNotesOnMidiInput);
+      setShown(playVelocity, playMidiOn && draft.app.useMidiVelocityAndDuration);
+    }
     const hearChanged = (on: boolean) => {
-      for (const control of underHear) {
-        control.querySelector('input')!.disabled = !on;
-        control.classList.toggle('prefs-disabled', !on);
-      }
+      for (const control of underHear) setEnabled(control, on);
+      midiChanged();
     };
     preview.append(
       checkbox(tr('hearPlayback'), draft.hear, (on) => {
@@ -913,7 +944,8 @@ const noteInputPage: Page = {
         hearChanged(on);
       }),
       ...underHear,
-      off(checkbox(tr('playMidiInput'), true), checkbox(tr('playMidiVelocity'), true)),
+      playMidi,
+      playVelocity,
     );
 
     // VoiceAssignmentSection: what a dynamic or a hairpin added applies to (setInitialTrackAndVoiceAssignment)
