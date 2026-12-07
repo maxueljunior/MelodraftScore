@@ -1577,10 +1577,76 @@ export const PIANO_TEXTS: Record<${Object.keys(pianoTexts).map((k) => `'${k}'`).
 export const PIANO_OCTAVES: InLanguages[] = ${JSON.stringify(pianoOctaves)};
 `;
 
+// Item L5r3: Preferences > MIDI mappings (MidiDeviceMappingPage.qml, its panels, EditMidiMappingDialog.qml, the models
+// and RemoteEvent::name), in every language, each text checked in the file that has it; the actions in
+// allMidiActions's order (mididevicemappingmodel.cpp), titled as MidiDeviceMappingModel::midiMappingToObject titles them
+// (the action's description, else its title) with their IconCode; and the pitch names of RemoteEvent::name
+// (muse::pitchToString: the sharps, with the octave, qtrc("global/pitchName")), for 0 to 127, in English and in each
+// language whose names differ.
+const outMidiMapping = 'leve/src/midiMappingData.ts';
+const midiRemoteDir = join(ms, 'src/framework/midiremote');
+const midiRemoteSources = ['qml/Muse/MidiRemote/MidiDeviceMappingPage.qml', 'qml/Muse/MidiRemote/EditMidiMappingDialog.qml',
+  'qml/Muse/MidiRemote/internal/MidiMappingTopPanel.qml', 'qml/Muse/MidiRemote/internal/MidiMappingBottomPanel.qml',
+  'qml/Muse/MidiRemote/mididevicemappingmodel.cpp', 'qml/Muse/MidiRemote/editmidimappingmodel.cpp', 'midiremotetypes.h']
+  .map((file) => readFileSync(join(midiRemoteDir, file), 'utf8'))
+  .join('\n');
+const midiText = (ctx, en) => {
+  if (!midiRemoteSources.includes(`"${ctx}", "${cQuote(en)}"`)) throw new Error(`"${en}" is not in the MIDI mappings' source`);
+  return inLanguages(ctx, en);
+};
+const midiMappingTexts = {
+  remoteControl: midiText('shortcuts', 'MIDI remote control'),
+  action: midiText('shortcuts', 'action'),
+  status: midiText('shortcuts', 'status'),
+  assign: midiText('shortcuts', 'Assign MIDI mapping…'),
+  clear: midiText('global', 'Clear'),
+  clearAll: midiText('global', 'Clear all'),
+  inactive: midiText('shortcuts', 'Inactive'),
+  note: midiText('shortcuts', 'Note %1'),
+  cc: midiText('shortcuts', 'CC %1'),
+  pressKey: midiText('shortcuts', 'Press a key or adjust a control on your MIDI device to assign it to this action.'),
+  mapping: midiText('shortcuts', 'MIDI mapping:'),
+  waiting: midiText('shortcuts', 'Waiting…'),
+  add: midiText('global', 'Add'),
+};
+const mappingModel = readFileSync(join(midiRemoteDir, 'qml/Muse/MidiRemote/mididevicemappingmodel.cpp'), 'utf8');
+const midiActionCodes = [...(mappingModel.match(/ActionCodeList allMidiActions\(\)\s*\{\s*return\s*\{([\s\S]*?)\};/)?.[1] ?? '').matchAll(new RegExp(cString, 'g'))].map((m) => unescape(m[1]));
+if (midiActionCodes.length !== 19) throw new Error(`mididevicemappingmodel.cpp: ${midiActionCodes.length} MIDI actions, not 19`);
+const uiActionBodies = files.map((file) => readFileSync(file, 'utf8')).join('\n');
+const midiMappingActions = midiActionCodes.map((code) => {
+  const named = [...uiActionBodies.matchAll(new RegExp(String.raw`ActionCode\s+(\w+)\s*(?:\(|=)\s*"${code.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}"`, 'g'))].map((m) => m[1]);
+  const start = [`UiAction("${code}"`, ...named.map((name) => `UiAction(${name},`)].map((s) => uiActionBodies.indexOf(s)).find((i) => i >= 0);
+  if (start === undefined) throw new Error(`no UiAction for ${code}`);
+  const body = uiActionBodies.slice(start + 9, uiActionBodies.indexOf('UiAction(', start + 9));
+  const [title, description] = [...body.matchAll(new RegExp(String.raw`TranslatableString\(\s*${cString}\s*,\s*${cString}\s*\)`, 'g'))].map((m) => [unescape(m[1]), unescape(m[2])]);
+  const icon = body.match(/IconCode::Code::(\w+)/)?.[1];
+  if (!title || !icon) throw new Error(`no title or icon for ${code}`);
+  return { code, icon, title: inLanguages(...(description && description[1] ? description : title)) };
+});
+const SHARPS = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+if (!readFileSync(join(ms, 'src/framework/global/utils.cpp'), 'utf8').includes('QT_TRANSLATE_NOOP("global/noteName", "A♯")')) throw new Error('utils.cpp has not got its sharps');
+const pitchNamesAll = Array.from({ length: 128 }, (_, p) => pitchName(`${SHARPS[p % 12]}${Math.floor(p / 12) - 1}`));
+const pitchNames = { en: pitchNamesAll.map((n) => n.en) };
+for (const l of ['pt', ...Object.keys(LOCALES)]) if (pitchNamesAll.some((n) => n[l] !== n.en)) pitchNames[l] = pitchNamesAll.map((n) => n[l]);
+const midiMappingDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L5r3: the texts of Preferences > MIDI mappings and its Assign dialog (MidiDeviceMappingPage.qml,
+// EditMidiMappingDialog.qml, RemoteEvent::name), the actions it lists (allMidiActions, titled as the page titles them, with
+// their IconCode), and the pitch names of "Note %1" (muse::pitchToString), in every language of the app (MuseScore's own
+// translation; a text it has not translated is in English, as in the app; PITCH_NAMES has the languages whose names differ).
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export const MIDI_MAPPING_TEXTS: Record<${Object.keys(midiMappingTexts).map((k) => `'${k}'`).join(' | ')}, InLanguages> = ${JSON.stringify(midiMappingTexts)};
+
+export const MIDI_MAPPING_ACTIONS: { code: string; icon: string; title: InLanguages }[] = ${JSON.stringify(midiMappingActions)};
+
+export const PITCH_NAMES: Partial<Record<keyof InLanguages, string[]>> & { en: string[] } = ${JSON.stringify(pitchNames)};
+`;
+
 const outputs = {
   [outTuplet]: tupletDataText,
   [outGrid]: gridDataText,
   [outPiano]: pianoDataText,
+  [outMidiMapping]: midiMappingDataText,
   [outStrings]: stringsDataText,
   [outKit]: kitDataText,
   [out]: text,

@@ -1,6 +1,6 @@
 // Edit > Preferences (items L4e, L3g, L3h, L3j and L3i of docs/LEVE.md): MuseScore Studio's PreferencesDialog
 // (PreferencesDialog.qml, PreferencesModel), in the app's dialog style. The pages are listed in MuseScore's order; each
-// page whose functions exist here is a function in PAGES below (General, Canvas, Note input, Score, Audio & MIDI, Video, Percussion, Import, Braille), and the others
+// page whose functions exist here is a function in PAGES below (General, Canvas, Note input, Score, Audio & MIDI, MIDI mappings, Video, Percussion, Import, Braille), and the others
 // stay in the list, switched off, saying so. Inside a page, a section whose function does not exist yet is drawn switched off, with the reason.
 // The settings change a copy, OK keeps it (PreferencesModel::apply) and Cancel, Esc or the cross drop it
 // (rollbackSettings); "Reset preferences" asks first and puts the defaults back at once, as resetFactorySettings does,
@@ -9,6 +9,8 @@
 import { APP_DEFAULTS, SETTINGS_STORES, loadAppPrefs, saveAppPrefs, startLanguage, startPartStyle, startScoreStyle, type AppPrefs, type ZoomType } from './appPrefs';
 import { DEFAULT_OUTPUT, canChooseOutput, type AudioOutputs, type OutputDevice } from './audioOutputs';
 import { NONE_DEVICE, type MidiDevices } from './midiDevices';
+import { buildMidiMappingPage, word as mappingWord } from './midiMappingPage';
+import type { MidiMapping, MidiRemote } from './midiRemote';
 import { ask, button, makeDialog } from './dialog';
 import { action, lang, locale, pick, t } from './i18n';
 import { IMPORT_DEFAULTS, OVERTURE_CHARSETS, loadImportPrefs, saveImportPrefs, type ImportPrefs } from './importPrefs';
@@ -51,6 +53,7 @@ const NOTES = {
     prefsBrailleOff: 'These options work with the Braille panel: show it to change them.',
     prefsNoteInputLead: 'The default input mode is used by the Note input item (in the Add > Notes menu, and the pencil on a phone); N always starts input by note name. The other settings work at once.',
     prefsPercussionLead: 'The panel opens and closes by itself as you select and enter notes, as chosen below. On a tablet or a phone it does not open by itself, so that it does not cover the score: open it from the side bar.',
+    prefsMidiMappingLead: 'A key or a control of your MIDI keyboard can run one of these actions instead of writing a note: select the action, choose “%1”, then press the key or move the control. The mappings work while “%2” is on (Playback menu), from when you choose OK.',
   },
   pt: {
     prefsImportLead: 'Estas configurações valem quando você abre um arquivo de outro programa, como MusicXML, MIDI ou MEI. Uma partitura já aberta fica como foi aberta.',
@@ -84,6 +87,7 @@ const NOTES = {
     prefsBrailleOff: 'Estas opções são do painel Braille: mostre o painel para mudá-las.',
     prefsNoteInputLead: 'O modo de inserção padrão vale para o item “Inserção de notas” (no menu Adicionar > Notas, e o lápis no celular); N sempre começa por nome da nota. As outras configurações valem na hora.',
     prefsPercussionLead: 'O painel abre e fecha sozinho conforme você seleciona e escreve notas, como escolhido abaixo. No tablet e no celular ele não abre sozinho, para não cobrir a partitura: abra-o pela barra lateral.',
+    prefsMidiMappingLead: 'Uma tecla ou um controle do seu teclado MIDI pode fazer uma destas ações em vez de escrever uma nota: selecione a ação, escolha “%1” e aperte a tecla ou mexa no controle. Os mapeamentos valem com “%2” ligado (menu Reprodução), a partir do OK.',
   },
 } as const;
 export type NoteKey = keyof (typeof NOTES)['en'];
@@ -103,6 +107,8 @@ interface Draft {
   hear: boolean;
   /** Item L9r8: Note input > "Play when setting pitch (input by duration mode only)". */
   preview: boolean;
+  /** Item L5r3: MIDI mappings' list (the 19 actions), once the page was shown; OK keeps it (MidiDeviceMappingModel::apply). */
+  mappings?: MidiMapping[];
 }
 
 /** What the app does when the settings change: OK kept them, or "Reset preferences" removed them all. */
@@ -118,6 +124,8 @@ export interface PreferencesHost {
   midi: MidiDevices;
   /** A MIDI device chosen in the box: connected at once, kept by OK, put back by Cancel. */
   selectMidiDevice(kind: 'input' | 'output', id: string): void;
+  /** Preferences > MIDI mappings' mappings (item L5r3). */
+  midiRemote: MidiRemote;
   /** The dialog closed without OK. */
   cancelled(): void;
   /** Whether the Braille panel is shown (Braille > "Show braille panel", item L3f3). */
@@ -1029,6 +1037,33 @@ const percussionPage: Page = {
   },
 };
 
+/** Preferences > MIDI mappings (MidiDeviceMappingPreferencesPage.qml, item L5r3): midiMappingPage.ts; "MIDI remote
+ *  control" is a setting (io/midi/useRemoteControl), the list the dialog's copy until OK. */
+const midiMappingPage: Page = {
+  build(panel, draft, host) {
+    const midi = host.midi;
+    buildMidiMappingPage(panel, {
+      get mappings() {
+        return draft.mappings;
+      },
+      set mappings(list) {
+        draft.mappings = list;
+      },
+      useRemoteControl: draft.app.midiUseRemoteControl,
+      setUseRemoteControl(on) {
+        draft.app.midiUseRemoteControl = on;
+        this.useRemoteControl = on;
+      },
+      remote: host.midiRemote,
+      midi,
+      lead: n('prefsMidiMappingLead', mappingWord('assign'), tr('enableMidiInput')),
+      midiNote: () =>
+        midi.state === 'denied' ? n('prefsMidiDenied') : midi.state === 'unsupported' ? n('prefsMidiNone') : midi.state === 'error' ? n('prefsMidiError') : '',
+      noDevice: tr('noDevice'),
+    });
+  },
+};
+
 /** The pages that exist here, by PreferencesModel's id. The others wait for their functions: docs/LEVE-REGISTRO.md,
  *  item L3g, says which. */
 const PAGES: Record<string, Page> = {
@@ -1037,6 +1072,7 @@ const PAGES: Record<string, Page> = {
   'note-input': noteInputPage,
   score: scorePage,
   'audio-midi': audioMidiPage,
+  'midi-device-mapping': midiMappingPage,
   video: videoPage,
   percussion: percussionPage,
   import: importPage,
@@ -1146,7 +1182,8 @@ export function showPreferences(opener: HTMLElement | null, host: PreferencesHos
   const ok = button(tr('ok'), 'btn primary');
   let kept = false;
   ok.addEventListener('click', () => {
-    if (!saveImportPrefs(draft.import) || !saveAppPrefs(draft.app)) {
+    // (item L5r3: the MIDI mappings, when the page was shown, as the desktop's pages apply)
+    if (!saveImportPrefs(draft.import) || !saveAppPrefs(draft.app) || (draft.mappings && !host.midiRemote.set(draft.mappings))) {
       note.textContent = n('prefsNotKept');
       return;
     }

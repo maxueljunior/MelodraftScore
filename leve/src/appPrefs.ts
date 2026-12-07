@@ -101,6 +101,9 @@ export interface AppPrefs {
   realtimeDelay: number;
   playNotesOnMidiInput: boolean;
   useMidiVelocityAndDuration: boolean;
+  /** Item L5r3: io/midi/useRemoteControl, Preferences > MIDI mappings > "MIDI remote control" (MidiConfiguration, on):
+   *  only greys the page's list and buttons, as on the desktop (MidiRemote::process does not read it). */
+  midiUseRemoteControl: boolean;
   /** Item L9k: the piano keyboard's View > number of keys (pianoKeyboard/numberOfKeys, NotationSceneConfiguration: 128,
    *  88, 61, 49 or 25; 88 by default). */
   pianoKeyboardNumberOfKeys: number;
@@ -164,6 +167,7 @@ export const APP_DEFAULTS: Readonly<AppPrefs> = {
   realtimeDelay: 750,
   playNotesOnMidiInput: true,
   useMidiVelocityAndDuration: true,
+  midiUseRemoteControl: true,
   pianoKeyboardNumberOfKeys: 88,
 };
 
@@ -188,6 +192,8 @@ const NOTE_INPUT_SWITCHES = [
   'advanceOnRelease',
   'playNotesOnMidiInput',
   'useMidiVelocityAndDuration',
+  // (item L5r3)
+  'midiUseRemoteControl',
 ] as const;
 
 const STORE = 'leve.prefs.app';
@@ -209,6 +215,9 @@ export const SETTINGS_STORES = [
   'leve.prefs.mscoreErrors',
   // the note input toolbar's buttons (toolbarConfig.ts's TOOLBAR_STORE, item L9r7)
   'leve.toolbar.noteInput',
+  // Preferences > MIDI mappings (midiRemote.ts's MIDI_MAPPINGS_STORE, item L5r3: the desktop's Reset preferences removes
+  // midi_mappings.xml)
+  'leve.midiMappings',
 ];
 
 /** The settings as kept, or the defaults (also when the browser keeps nothing for this site). */

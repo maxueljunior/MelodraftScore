@@ -114,6 +114,9 @@ export interface MidiHooks {
   preferred(): { input: string; output: string };
   /** A keyboard's messages, one batch. */
   onInput(messages: number[]): void;
+  /** Item L5r3: MidiInputOutputController::onMidiEventReceived asks MidiRemote first, at once, for each message: true
+   *  when a MIDI mapping took it (its action run), and then it goes no further. */
+  remote?(packed: number): boolean;
   /** An output was opened (true) or closed: the audio engine sends what it plays only while one is open. */
   onOutputOpen(open: boolean): void;
   /** Lines for the console (with #log). */
@@ -135,6 +138,8 @@ export class MidiDevices {
   private queue: number[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private readonly listeners = new Set<() => void>();
+  /** Item L5r3: who listens to the port's messages themselves (the Assign dialog: EditMidiMappingModel). */
+  private readonly messageListeners = new Set<(packed: number) => void>();
   private readonly nav: Navigator;
   private readonly hooks: MidiHooks;
 
@@ -363,9 +368,26 @@ export class MidiDevices {
     return true;
   }
 
-  /** A message from the keyboard listened to: kept for the next batch (NotationMidiInput's queue). */
+  /** Item L5r3: `listener` is given each channel message of the input connected, as it comes (midiInPort's
+   *  eventReceived); returns what stops it. */
+  onMessage(listener: (packed: number) => void): () => void {
+    this.messageListeners.add(listener);
+    return () => this.messageListeners.delete(listener);
+  }
+
+  /** The name of the input connected, "" for none (EditMidiMappingModel::deviceName; "No device" is the caller's). */
+  inputName(): string {
+    return this.inputs.find((d) => d.id === this.inputId)?.name ?? '';
+  }
+
+  /** A message from the keyboard listened to: given to MidiRemote first (item L5r3), else kept for the next batch
+   *  (NotationMidiInput's queue). */
   private received(data: Uint8Array | null): void {
-    for (const packed of packChannelMessages(data)) if (acceptedByInput(packed)) this.queue.push(packed);
+    for (const packed of packChannelMessages(data)) {
+      for (const listener of [...this.messageListeners]) listener(packed);
+      if (!acceptedByInput(packed) || this.hooks.remote?.(packed)) continue;
+      this.queue.push(packed);
+    }
     if (!this.queue.length || this.timer !== null) return;
     this.timer = setTimeout(() => {
       this.timer = null;

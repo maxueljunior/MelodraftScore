@@ -48,6 +48,7 @@ import type { PreferencesHost } from './preferencesDialog';
 import { AudioOutputs, canChooseOutput, keepOutput, keptOutput, setContextSink, sinkOf, type OutputDevice } from './audioOutputs';
 import { MidiDevices } from './midiDevices';
 import { MidiNoteInput, type MidiActionResult, type NoteInputMethodCode } from './midiInput';
+import { MIDI_MAPPINGS_STORE, MidiRemote } from './midiRemote';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 
@@ -1139,9 +1140,21 @@ if (outputDevice) void audioOutputs.watch();
 /** The devices chosen in Preferences while it is open, before OK keeps them (the desktop's settings transaction:
  *  connected at once, put back by Cancel). */
 let midiChosen: { input?: string; output?: string } = {};
+/** Item L5r3: Preferences > MIDI mappings (midiRemote.ts), asked first for each message while "Enable MIDI input" is
+ *  on (MidiInputOutputController); a mapped key or control runs its action as the dispatcher does (on when its
+ *  command is), and goes no further. Another window of the app that keeps new mappings is followed. */
+const midiRemote = new MidiRemote();
+window.addEventListener('storage', (event) => {
+  if (event.key === MIDI_MAPPINGS_STORE || event.key === null) midiRemote.read();
+});
+function runRemoteAction(code: string): void {
+  const command = COMMANDS[code];
+  if (command && command.enabled?.() !== false) command.run();
+}
 const midi = new MidiDevices(navigator, {
   preferred: () => ({ input: midiChosen.input ?? appPrefs.midiInputDevice, output: midiChosen.output ?? appPrefs.midiOutputDevice }),
   onInput: (messages) => void midiNoteInput.keys(messages),
+  remote: (packed) => appPrefs.midiInputEnabled && midiRemote.process(packed, appPrefs.advanceOnRelease, runRemoteAction),
   onOutputOpen: (open) => audio?.setMidiOutputOpen(open),
   log: LOG ? (text) => console.log(text) : undefined,
 });
@@ -1455,6 +1468,8 @@ const preferencesHost: PreferencesHost = {
   // Audio & MIDI > MIDI input and MIDI output (item L5r): connected at once, kept by OK, put back by Cancel, as the
   // desktop's settings transaction does (MidiInputOutputController connects a device when its setting changes)
   midi,
+  // Preferences > MIDI mappings (item L5r3)
+  midiRemote,
   selectMidiDevice(kind, id) {
     midiChosen[kind] = id;
     midi.choose(kind, id);
@@ -1507,6 +1522,8 @@ const preferencesHost: PreferencesHost = {
     showPercussionChoice();
     if (selectionShown) updatePercussionPanelVisibility(selectionShown, true);
     updateDrumsetPanelVisibility();
+    // (item L5r3: MidiDeviceMappingModel::reset, resetMidiMappings: no MIDI mapping, its store already removed)
+    midiRemote.reset();
     // [io] inputDeviceId and outputDeviceId back to their defaults: the first input, and no output
     midiChosen = {};
     midi.connectPreferred();

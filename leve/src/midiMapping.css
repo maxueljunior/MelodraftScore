@@ -1,0 +1,227 @@
+/* Edit > Preferences > MIDI mappings (midiMappingPage.ts, item L5r3), downloaded with the Preferences dialog. The tokens
+   are style.css's; the list is drawn as Customize kit's (customizeKit.css): headers on paper that sort, rows striped,
+   the selected ones in cobalt. The page fills the dialog's height and the list scrolls, as the desktop's
+   (contentFillsAvailableHeight), with the buttons under it. */
+.prefs-main:has(.mm-page) {
+  display: flex;
+  flex-direction: column;
+}
+.prefs-page:has(> .mm-page) {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.mm-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.mm-page .prefs-lead {
+  margin-bottom: 14px;
+}
+.mm-top span {
+  font-weight: 700;
+}
+.mm-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 220px;
+  margin-top: 10px;
+  border: 1px solid var(--ink);
+  background: #fff;
+}
+.mm-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(7.5em, 0.55fr);
+  border-bottom: 1px solid var(--ink);
+  background: var(--paper);
+}
+.mm-sort {
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 6px 0 12px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-variation-settings: 'wdth' 120;
+  white-space: nowrap;
+}
+/* (the Latin Tracking Rule: no spaced capitals in Japanese and Chinese) */
+.mm-sort:lang(ja),
+.mm-sort:lang(zh) {
+  letter-spacing: 0;
+}
+.mm-sort .i {
+  width: 14px;
+  height: 14px;
+  opacity: 0;
+  transition: transform 0.16s var(--ease);
+}
+.mm-sort.on .i {
+  opacity: 1;
+  transform: rotate(180deg);
+}
+.mm-sort.on.desc .i {
+  transform: none;
+}
+.mm-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.mm-rows:focus {
+  outline: none;
+}
+.mm-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(7.5em, 0.55fr);
+  align-items: center;
+  min-height: var(--hit);
+  border-bottom: 1px solid var(--rule);
+  cursor: default;
+  user-select: none;
+}
+.mm-row:nth-child(even) {
+  background: var(--paper);
+}
+.mm-row:hover {
+  background: color-mix(in srgb, var(--jacket) 8%, transparent);
+}
+.mm-row[aria-selected='true'] {
+  background: var(--jacket);
+  color: var(--on-jacket);
+}
+.mm-rows:focus-visible .mm-row[data-current] {
+  box-shadow: inset 0 2px 0 var(--sticker), inset 0 -2px 0 var(--sticker);
+}
+.mm-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 4px 12px;
+  overflow-wrap: anywhere;
+}
+.mm-name .i {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.mm-status {
+  padding: 4px 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.mm-status[data-inactive] {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+.mm-row[aria-selected='true'] .mm-status {
+  color: inherit;
+}
+.mm-list.prefs-disabled {
+  opacity: 0.4;
+}
+.mm-list.prefs-disabled .mm-row {
+  cursor: default;
+}
+.mm-list.prefs-disabled .mm-row:hover {
+  background: none;
+}
+.mm-list.prefs-disabled .mm-row:nth-child(even):hover {
+  background: var(--paper);
+}
+.mm-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.mm-buttons .btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* Phone: Assign takes the first row, Clear and Clear all share the second */
+@media (max-width: 600px) {
+  .mm-buttons .btn {
+    flex: 1 1 0;
+  }
+  .mm-buttons .btn:first-child {
+    flex-basis: 100%;
+  }
+}
+/* The Assign dialog (EditMidiMappingDialog, 538 wide): the action with its icon, what to do, and the field that shows the
+   key or control pressed */
+#mm-dlg {
+  width: min(578px, calc(100vw - 32px));
+}
+.mm-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+}
+.mm-action .i {
+  width: 20px;
+  height: 20px;
+}
+.mm-action strong {
+  font-weight: 800;
+}
+.mm-press {
+  margin: 18px 0 0;
+  color: var(--ink);
+}
+.mm-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 18px;
+}
+.mm-field span {
+  font-weight: 700;
+}
+.mm-field input {
+  flex: 1 1 16em;
+  min-width: 0;
+  height: var(--hit);
+  padding: 0 10px;
+  border: 2px solid var(--jacket);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+}
+.mm-field input:focus-visible {
+  outline: 2px solid var(--sticker);
+  outline-offset: 2px;
+}
+.mm-why:empty {
+  display: none;
+}
+/* Phone: a sheet at the bottom, as tall as it needs, as the app's other short dialogs (style.css, #tuplet-dlg) */
+@media (max-width: 600px) {
+  #mm-dlg {
+    width: 100vw;
+    height: fit-content;
+    max-height: 100dvh;
+    margin: auto 0 0;
+    border: 0;
+    border-top: 1px solid var(--ink);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mm-sort .i {
+    transition: none;
+  }
+}

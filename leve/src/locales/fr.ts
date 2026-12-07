@@ -182,6 +182,7 @@ const notes: Record<NoteKey, string> = {
   prefsBrailleOff: 'Ces options sont celles du panneau Braille : affichez-le pour les modifier.',
   prefsNoteInputLead: 'Le mode de saisie par défaut vaut pour « Saisie des notes » (dans le menu Ajouter > Notes, et le crayon sur téléphone) ; N lance toujours la saisie par nom de note. Les autres réglages agissent aussitôt. La saisie des notes au clavier MIDI n’est pas encore disponible.',
   prefsPercussionLead: 'Le panneau s’ouvre et se ferme tout seul pendant que vous sélectionnez et saisissez des notes, selon le choix ci-dessous. Sur une tablette ou un téléphone, il ne s’ouvre pas tout seul, pour ne pas couvrir la partition : ouvrez-le depuis la barre latérale.',
+  prefsMidiMappingLead: 'Une touche ou un contrôle de votre clavier MIDI peut lancer l’une de ces actions au lieu d’écrire une note : sélectionnez l’action, choisissez « %1 », puis appuyez sur la touche ou bougez le contrôle. Les assignations fonctionnent tant que « %2 » est activé (menu Lecture), dès que vous choisissez OK.',
 };
 
 /** French typography (DESIGN.md): a no-break space before : ; ? ! and », and after «, so the mark never starts a line. */

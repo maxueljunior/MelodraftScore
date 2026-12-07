@@ -185,6 +185,7 @@ const locale: Locale = {
     prefsBrailleOff: 'Diese Optionen gehören zum Braille-Bedienfeld: Blenden Sie es ein, um sie zu ändern.',
     prefsNoteInputLead: 'Der Standard-Eingabemodus gilt für den Eintrag „Noteneingabe“ (im Menü Hinzufügen > Noten und mit dem Stift auf dem Smartphone); N startet immer die Eingabe nach Notennamen. Die anderen Einstellungen gelten sofort. Noten mit einem MIDI-Keyboard eingeben ist noch nicht verfügbar.',
     prefsPercussionLead: 'Das Bedienfeld öffnet und schließt sich von selbst, während Sie Noten auswählen und eingeben, wie unten gewählt. Auf einem Tablet oder Smartphone öffnet es sich nicht von selbst, damit es die Partitur nicht verdeckt: Öffnen Sie es über die Seitenleiste.',
+    prefsMidiMappingLead: 'Eine Taste oder ein Regler Ihres MIDI-Keyboards kann statt eine Note zu schreiben eine dieser Aktionen ausführen: Wählen Sie die Aktion aus, dann „%1“, und drücken Sie die Taste oder bewegen Sie den Regler. Die Zuordnungen gelten, solange „%2“ eingeschaltet ist (Menü Wiedergabe), ab dem Klick auf OK.',
   },
 };
 export default locale;

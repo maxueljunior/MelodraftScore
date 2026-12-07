@@ -184,6 +184,7 @@ const locale: Locale = {
     prefsBrailleOff: 'Estas opciones son del panel Braille: muéstrelo para cambiarlas.',
     prefsNoteInputLead: 'El modo de entrada predeterminado vale para «Entrada de notas» (en el menú Añadir > Notas y con el lápiz en el móvil); N siempre inicia la entrada por nombre de nota. Los demás ajustes funcionan al instante. Escribir notas con un teclado MIDI aún no está disponible.',
     prefsPercussionLead: 'El panel se abre y se cierra solo mientras selecciona e introduce notas, según lo elegido abajo. En una tableta o un teléfono no se abre solo, para no tapar la partitura: ábralo desde la barra lateral.',
+    prefsMidiMappingLead: 'Una tecla o un control de su teclado MIDI puede hacer una de estas acciones en lugar de escribir una nota: seleccione la acción, elija «%1» y pulse la tecla o mueva el control. Las asignaciones funcionan mientras «%2» está activado (menú Reproducción), desde que elige Aceptar.',
   },
 };
 export default locale;
