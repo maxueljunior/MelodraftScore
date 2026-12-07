@@ -9209,4 +9209,74 @@ test.describe('light version', () => {
     await expect(ruler).toBeHidden();
     await page.keyboard.press('Escape');
   });
+  // Item L10a: File > New. The home's New score, the tabs' "+" and Ctrl+N open the New score dialog; Cancel makes
+  // nothing; its two pages make a score that is not saved, named by its title, and saved as the real app saves it.
+  test('File > New: the New score dialog makes a score as the desktop makes it', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'en-US', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page, 'Ready.');
+    expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /newScore/.test(r.name)))).toBe(false);
+    const dialog = page.getByRole('dialog', { name: 'New score' });
+    await page.getByRole('button', { name: 'New score' }).click();
+    await expect(dialog).toBeVisible();
+    // The first page: "Choose instruments", the search first, Next and Done off with no instrument
+    await expect(dialog.getByRole('tab', { name: 'Choose instruments' })).toHaveAttribute('aria-selected', 'true');
+    await expect(dialog.getByRole('searchbox')).toBeFocused();
+    await expect(dialog.getByRole('button', { name: 'Next' })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Done' })).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('tab')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'New score' }).click();
+    await dialog.getByRole('searchbox').fill('flute');
+    await dialog.getByRole('listbox', { name: 'Instruments' }).locator('.inst-row', { has: page.locator('.inst-name', { hasText: /^Flute$/ }) }).dblclick();
+    await expect(dialog.getByRole('listbox', { name: 'Your score' }).locator('.inst-name')).toHaveText(['Flute']);
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    // The second page: AdditionalInfoModel's defaults, the hints of the empty texts
+    await expect(dialog.getByRole('heading', { name: 'Additional score information' })).toBeFocused();
+    await expect(dialog.getByRole('radio', { name: 'Major', exact: true })).toHaveAttribute('aria-checked', 'true');
+    await expect(dialog.locator('.ns-key option:checked')).toHaveText('C major');
+    await expect(dialog.getByRole('checkbox', { name: 'Show tempo marking on my score' })).not.toBeChecked();
+    await expect(dialog.getByRole('radio', { name: 'Quarter note', exact: true })).toBeDisabled();
+    await expect(dialog.getByRole('spinbutton', { name: 'Initial number of measures' })).toHaveValue('32');
+    await expect(dialog.getByLabel('Title', { exact: true })).toHaveAttribute('placeholder', 'Untitled score');
+    await dialog.getByLabel('Title', { exact: true }).fill('Minha flauta');
+    await dialog.getByLabel('Composer', { exact: true }).fill('Ana Souza');
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown');
+    await expect(page.getByRole('tab', { name: /^Minha flauta ./ })).toHaveText('*Minha flauta');
+    await expect(page).toHaveTitle('*Minha flauta – Notavia');
+    // Saved: the name is the title, and the .mscx and the style are the real app's
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    expect(download.suggestedFilename()).toBe('Minha flauta.mscz');
+    const clean = (xml: string) =>
+      xml
+        .replace(/<eid>[^<]*<\/eid>/g, '')
+        .replace(/<metaTag name="creationDate">[^<]*<\/metaTag>/, '')
+        .replace(/<metaTag name="platform">[^<]*<\/metaTag>/, '');
+    const ours = unzipSync(readFileSync(await download.path()));
+    const real = unzipSync(readFileSync('tests/fixtures/new-score/real-flute.mscz'));
+    const mscx = (files: Record<string, Uint8Array>) => clean(strFromU8(files[Object.keys(files).find((f) => f.endsWith('.mscx') && !f.includes('/'))!]));
+    expect(mscx(ours)).toBe(mscx(real));
+    expect(strFromU8(ours['score_style.mss'])).toBe(strFromU8(real['score_style.mss']));
+    await expect(page.getByRole('tab', { name: 'Minha flauta', exact: true })).toBeVisible();
+
+    // The tabs' "+" and Ctrl+N open it too
+    await page.locator('#tabs [data-a="file-new"]').click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+N');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await context.close();
+  });
 });

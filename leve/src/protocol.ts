@@ -672,6 +672,9 @@ export type EngineRequest =
       import?: ImportOptions;
       askNames?: boolean;
       key?: number;
+      /** Item L10a: File > New's options (NewScoreOptions as JSON): the engine makes that new score
+       *  (leve_new_score) instead of reading `bytes`, which are empty; `name` is the title with ".mscz". */
+      newScore?: string;
     }
   /** Item L7e: the score the engine kept under `key` is the one open again, as it was (the one open before is kept
    *  under its key). Answers null when the engine has it not (it started again): the page opens it again. */

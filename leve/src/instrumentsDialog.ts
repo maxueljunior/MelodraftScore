@@ -75,13 +75,24 @@ function selectRow(selected: number[], row: number, event: MouseEvent | Keyboard
   return [row];
 }
 
+/** Item L10a: File > New's second page (newScore.ts), shown after Next: its content, and where the keyboard goes. */
+export interface NewScorePage {
+  el: HTMLElement;
+  focus(): void;
+  /** The dialog's texts, MuseScore's (newScoreData.ts) */
+  words: { title: string; choose: string; template: string; back: string; next: string; done: string };
+}
+
 /** Opens the dialog. With `replace` (an instrument's id and name), it chooses one instrument ("Select instrument") and
  *  gives its template's id; else it gives the list of "Your score". null when it was cancelled. The keyboard goes back
- *  to `opener` when it closes. */
+ *  to `opener` when it closes. With `newScore` (item L10a), it is the New score dialog (NewScoreDialog.qml): its first
+ *  page chooses the instruments of a new score (from none, in the first order), Next and Back go to `newScore`'s page
+ *  and back, and Done, on either, gives the list. */
 export function showInstrumentsDialog(
   catalog: InstrumentsCatalog,
   opener: HTMLElement | null,
   replace?: { instrument: string; name: string },
+  newScore?: NewScorePage,
 ): Promise<InstrumentsChoice | string | null> {
   const single = !!replace;
   // The arrow, in the stroke of the Layout panel's icons (which the panel puts in the page)
@@ -92,8 +103,9 @@ export function showInstrumentsDialog(
     );
   }
   return new Promise((resolve) => {
-    const dialog = makeDialog('inst-dlg', t(single ? 'instSelect' : 'instAddRemove'));
+    const dialog = makeDialog('inst-dlg', newScore ? newScore.words.title : t(single ? 'instSelect' : 'instAddRemove'));
     dialog.el.classList.add('dlg-inst');
+    dialog.el.classList.toggle('new-score', !!newScore);
     dialog.el.classList.toggle('single', single);
     let result: InstrumentsChoice | string | null = null;
 
@@ -196,7 +208,10 @@ export function showInstrumentsDialog(
     let orderIndex = 0;
     let items: ScoreItem[] = [];
     let picked: ScoreItem[] = [];
-    if (!single) {
+    if (newScore) {
+      // NewScoreModel: no instruments yet, the repository's first order (Orchestra), and the custom one after them
+      if (!orders.some((order) => order.id === catalog.custom.id)) orders.push(catalog.custom);
+    } else if (!single) {
       items = catalog.parts.map((part) => ({
         id: part.instrument,
         part: part.part,
@@ -399,15 +414,60 @@ export function showInstrumentsDialog(
 
     if (single) cols.append(familyCol, instCol);
     else cols.append(familyCol, instCol, addCol, scoreCol, movesCol);
-    dialog.body.append(help, cols);
+    let nextButton: HTMLButtonElement | null = null;
 
     // The description of the instrument selected, then Cancel and OK
     const description = document.createElement('p');
     description.className = 'dlg-where inst-desc';
     description.setAttribute('aria-live', 'polite');
-    const ok = button(t('ok'), 'btn primary');
+    const ok = button(newScore ? newScore.words.done : t('ok'), 'btn primary');
     ok.addEventListener('click', () => submit());
-    dialog.foot.append(description, dialog.cancel, ok);
+
+    if (newScore) {
+      // NewScoreDialog: the first page (ChooseInstrumentsAndTemplatesPage, its tab "Choose instruments"; "Create from
+      // template" is item L10a2), Next to the second (ScoreInfoPage) and Back, and Done on both
+      const first = document.createElement('div');
+      first.className = 'ns-page';
+      const tabs = document.createElement('div');
+      tabs.className = 'ns-tabs';
+      tabs.setAttribute('role', 'tablist');
+      const chooseTab = button(newScore.words.choose, 'ns-tab');
+      chooseTab.setAttribute('role', 'tab');
+      chooseTab.setAttribute('aria-selected', 'true');
+      const templateTab = button(newScore.words.template, 'ns-tab');
+      templateTab.setAttribute('role', 'tab');
+      templateTab.setAttribute('aria-selected', 'false');
+      templateTab.setAttribute('aria-disabled', 'true');
+      templateTab.title = t('notYet');
+      templateTab.addEventListener('click', () => {
+        description.textContent = t('notYetOf', newScore.words.template);
+      });
+      tabs.append(chooseTab, templateTab);
+      // (no help line: ChooseInstrumentsPage has none, and the Instruments dialog's speaks of its OK)
+      first.append(tabs, cols);
+      newScore.el.classList.add('ns-page');
+      newScore.el.hidden = true;
+      dialog.body.append(first, newScore.el);
+      const back = button(newScore.words.back, 'btn');
+      const next = button(newScore.words.next, 'btn');
+      const showPage = (second: boolean) => {
+        first.hidden = second;
+        newScore.el.hidden = !second;
+        back.hidden = !second;
+        next.hidden = second;
+        description.textContent = '';
+        if (second) newScore.focus();
+        else (searchBox.value ? searchBox : instList.querySelector<HTMLElement>('[tabindex="0"]') ?? searchBox).focus();
+      };
+      back.hidden = true;
+      back.addEventListener('click', () => showPage(false));
+      next.addEventListener('click', () => items.length && showPage(true));
+      nextButton = next;
+      dialog.foot.append(description, dialog.cancel, back, next, ok);
+    } else {
+      dialog.body.append(help, cols);
+      dialog.foot.append(description, dialog.cancel, ok);
+    }
 
     function submit() {
       if (single) {
@@ -476,6 +536,7 @@ export function showInstrumentsDialog(
       upButton.disabled = !rows.length || rows[0] <= 0;
       downButton.disabled = !rows.length || rows[rows.length - 1] >= items.length - 1;
       ok.disabled = single ? chosen.length !== 1 : !items.length;
+      if (nextButton) nextButton.disabled = !items.length;
     }
 
     /** A list's rows (a listbox: one stop for Tab, the arrows move and select, Shift with them a range). */
@@ -560,8 +621,9 @@ export function showInstrumentsDialog(
     render();
     document.body.append(dialog.el);
     dialog.el.showModal();
-    // onNavigationActivateRequested: the family list first; on a phone, the search
-    (matchMedia('(max-width: 760px)').matches ? searchBox : groupList.querySelector<HTMLElement>('[tabindex="0"]'))?.focus();
+    // onNavigationActivateRequested: the family list first; on a phone, the search. Item L10a: New score's first page
+    // starts in the search (InstrumentsView's search field takes the focus there)
+    (newScore || matchMedia('(max-width: 760px)').matches ? searchBox : groupList.querySelector<HTMLElement>('[tabindex="0"]'))?.focus();
   });
 }
 

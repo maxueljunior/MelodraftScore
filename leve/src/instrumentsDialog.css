@@ -114,7 +114,7 @@
 .inst-solo {
   height: calc(var(--hit) - 6px);
   padding: 0 10px;
-  font-size: 12px;
+  font-size: 13px;
 }
 /* The arrow between the lists, in the middle of their height */
 .inst-arrow,

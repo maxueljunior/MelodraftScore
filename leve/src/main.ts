@@ -223,7 +223,7 @@ interface OpenScore {
    *  or after the engine broke): the file first opened (its bytes, name and, for an .mscx, its folder's files), also
    *  after a save, with `partOps` done on it again in order. So the undo stack comes back whole, and with the desktop's
    *  clean state, where the score was opened (item L7c). */
-  source: { bytes: ArrayBuffer; name: string; folder?: WrittenFile[]; import?: ImportOptions };
+  source: { bytes: ArrayBuffer; name: string; folder?: WrittenFile[]; import?: ImportOptions; newScore?: string };
   /** Where File > Save writes again: the file chosen in the browser's save dialog, or the score's uncompressed
    *  folder (saved or opened here) and its main file's name. Neither before the first save (and never where the
    *  browser downloads). */
@@ -607,6 +607,77 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
   }
 }
 
+let creating = false;
+/** File > New (item L10a: ProjectActionsController::newProject): the New score dialog (newScore.ts), then the score it
+ *  describes made by the engine (NotationProject::createNew) in a tab of its own, not saved (Save asks where, with the
+ *  title as the name), its name the title (NotationProject::displayName). The tab is made again from the same options
+ *  when the engine has let it go (`source.newScore`), with what was done since. */
+async function newScore(): Promise<void> {
+  if (creating) return;
+  creating = true;
+  /** this call is the one making a score now */
+  let mine = true;
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  try {
+    await ready;
+    // The names in the app's language (item L5l11), as the Instruments dialog
+    await giveInstrumentTexts(engine).catch(() => {});
+    const catalog = await engine.request('instruments', {});
+    const { showNewScoreDialog } = await import('./newScore');
+    // (the dialog is modal: while it is open nothing opens another; its close event comes a moment after it is gone)
+    creating = mine = false;
+    const chosen = await showNewScoreDialog(catalog, opener);
+    if (!chosen || creating) return;
+    creating = mine = true;
+    const name = `${chosen.title}.mscz`;
+    setStatus(t('opening', chosen.title));
+    desk.dataset.state = 'opening';
+    const before = inEngineScore();
+    if (before) await keepLeaving(before);
+    const key = nextKey++;
+    await fitEngine({ key } as OpenScore);
+    parkingOpen();
+    const opened = await engine.request('open', { name, bytes: new ArrayBuffer(0), newScore: chosen.options, key });
+    if ('needsNames' in opened) throw new Error(`could not make ${name}`);
+    heldByEngine(opened.held);
+    const score: OpenScore = {
+      id: `new\u0000${Date.now()}\u0000${key}`,
+      key,
+      used: 0,
+      name,
+      title: chosen.title,
+      shown: opened.displayName,
+      bytes: new ArrayBuffer(0),
+      bytesName: name,
+      source: { bytes: new ArrayBuffer(0), name, newScore: chosen.options },
+      sizes: opened.pageSizes,
+      mainSizes: opened.mainSizes,
+      parts: opened.parts,
+      partOps: [],
+      views: new Map(),
+      workTitle: opened.workTitle,
+      zoom: 0,
+      scroll: [0, 0],
+      thumbDone: false,
+      // NotationProject::createNew: a new score is not saved (markAsUnsaved), outside the undo stack
+      needSave: true,
+      changedOutsideStack: true,
+    };
+    scores.push(score);
+    toast.textContent = '';
+    await activate(score);
+    if (current === score) desk.focus({ preventScroll: true });
+  } catch (error) {
+    if (!current) desk.dataset.state = 'error';
+    const text = t('openFailed', t('newScore'), error instanceof Error ? error.message : String(error));
+    setStatus(text);
+    tell(text);
+    if (current) reopenCurrent();
+  } finally {
+    if (mine) creating = false;
+  }
+}
+
 /** The engine no longer has the tab shown open (it put it aside to read a file that did not open, item L7e, or the
  *  engine broke and a clean one took its place, item L4k): it comes back, from the scores the engine kept, or opened
  *  again with its parts and its undo stack (partOps), where it was scrolled. */
@@ -727,6 +798,8 @@ async function openInEngine(score: OpenScore): Promise<void> {
       mixer: score.mixer,
       folder: score.source.folder,
       import: score.source.import,
+      // Item L10a: a score made by File > New is made again from its options
+      newScore: score.source.newScore,
       // Its parts as they were: opened, closed, their mute and solo, and the one shown (item L7), with what was undone
       // and redone (item L7c).
       parts: { ops: score.partOps, view: score.parts.view, mixer: score.partsMixer },
@@ -4180,6 +4253,11 @@ for (const el of $$<HTMLElement>('[data-unavailable]')) {
   });
 }
 
+// Item L10a: the tabs' "+" and the home's New score: File > New
+for (const button of $$<HTMLButtonElement>('[data-a="file-new"], [data-new-score]')) {
+  button.addEventListener('click', () => COMMANDS['file-new'].run());
+}
+
 // The Export buttons of the toolbar (and of the band, on a phone), and the toolbar's Print.
 for (const button of $$<HTMLButtonElement>('[data-a="file-export"], [data-a="print"], #parts-open')) {
   button.addEventListener('click', () => {
@@ -4298,6 +4376,8 @@ const COMMANDS: Record<string, Command> = {
         }),
       ),
   },
+  // Item L10a: File > New, the tabs' "+" and the home's New score
+  'file-new': { run: () => void newScore() },
   'file-open': { run: () => void pickFile() },
   'file-close': { run: () => void closeScore(), enabled: () => !!current, why: () => t('noScoreOpen') },
   'file-save': { ...needsScore, run: () => void save('save') },

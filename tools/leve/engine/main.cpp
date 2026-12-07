@@ -71,6 +71,8 @@
 #include "engraving/dom/lyrics.h"
 #include "engraving/dom/ornament.h"
 #include "engraving/dom/tapping.h"
+#include "engraving/dom/tempotext.h"
+#include "engraving/dom/sig.h"
 #include "engraving/dom/tie.h"
 #include "engraving/dom/timesig.h"
 #include "engraving/types/symnames.h"
@@ -627,6 +629,8 @@ static void startParts()
 static bool s_openMixerChanged = false;
 //! Whether opening the score marked it open (leve_open_marked_open, item L5l13)
 static bool s_openMarkedOpen = false;
+//! Whether the score open was made by File > New (leve_new_score, item L10a), not read from a file
+static bool s_newScore = false;
 
 //! GlobalContext::setCurrentProject, after the desktop reads a file: the notation shown is the score's, which becomes
 //! open (doSetCurrentNotation, Notation::setIsOpen), so the saved file has its <open>1</open> and a change in a part
@@ -1075,7 +1079,9 @@ int leve_instruments_translate(const char* path)
 //! fixes, and the layout. It does not apply the style migration the desktop offers for scores from before version 4.
 static void brailleChainForget();
 
-int leve_open(const char* path)
+//! The score open goes, before another is read or made (leve_open, leve_new_score): its playback, selection and parts,
+//! with the instrument list loaded and the warnings and errors of the last reading cleared.
+static void forgetOpenScore()
 {
     //! (item L7i: keys pressed after it go on from no keys before)
     brailleChainForget();
@@ -1093,6 +1099,7 @@ int leve_open(const char* path)
     s_partFolders.clear();
     s_openMixerChanged = false;
     s_openMarkedOpen = false;
+    s_newScore = false;
     //! A score imported from another format has no mixer: the desktop's defaults (ProjectAudioSettings::makeDefault).
     leve::playbackSetAudioSettings(ByteArray(), nullptr);
 
@@ -1102,6 +1109,11 @@ int leve_open(const char* path)
     MessageBox::shownWarnings().clear();
     s_openError.clear();
     s_openErrorCode = 0;
+}
+
+int leve_open(const char* path)
+{
+    forgetOpenScore();
 
     io::path_t filePath(path);
     std::string suffix = io::suffix(filePath);
@@ -3631,6 +3643,7 @@ struct KeptScore {
     std::vector<Excerpt*> potential;
     std::vector<Excerpt*> rows;
     io::path_t openedFile;
+    bool newScore = false;
     std::shared_ptr<leve::PlaybackKept> playback;
 };
 std::map<int, KeptScore> s_kept;
@@ -3666,6 +3679,8 @@ int leve_score_park(int key)
     s_rows.clear();
     kept.openedFile = s_openedFile;
     s_openedFile = io::path_t();
+    kept.newScore = s_newScore;
+    s_newScore = false;
     s_exportScore = nullptr;
     s_exportPart = nullptr;
     s_openMixerChanged = false;
@@ -3691,6 +3706,7 @@ int leve_score_resume(int key)
     s_potential = std::move(kept.potential);
     s_rows = std::move(kept.rows);
     s_openedFile = kept.openedFile;
+    s_newScore = kept.newScore;
     leve::playbackPutBack(kept.playback);
     s_kept.erase(it);
     return 1;
@@ -6406,6 +6422,7 @@ static void sortDialogParts(Score* score, const std::vector<DialogInstrument>& l
 //! soloists set, the staves sorted, the brackets and bar lines; then in each part, the instruments gone removed and the
 //! staves sorted. Then the parts left (MasterNotation::updateExcerpts) and each removed instrument's tracks leave the
 //! mixer. Returns 1, or 0 when the list could not be read.
+static void insertDialogParts(std::vector<DialogInstrument>& list, const KeyList& keyList);
 int leve_parts_set(const char* json)
 {
     if (!s_score || !json) {
@@ -6472,7 +6489,50 @@ int leve_parts_set(const char* json)
         }
     }
 
-    //! insertNewParts
+    insertDialogParts(list, keyList);
+
+    //! updateSoloist, sortParts, setBracketsAndBarlines
+    for (const DialogInstrument& row : list) {
+        if (row.existing && row.soloist != row.part->soloist()) {
+            s_score->undo(new SetSoloist(row.part, row.soloist));
+        }
+    }
+    sortDialogParts(s_score, list);
+    s_score->setBracketsAndBarlines();
+
+    //! Each part notation the master notation had: the instruments gone, its staves sorted as its parts are
+    for (Excerpt* excerpt : s_notation) {
+        Score* score = excerpt->excerptScore();
+        if (!score) {
+            continue;
+        }
+        std::vector<Part*> gone;
+        for (Part* part : score->parts()) {
+            if (muse::contains(removedIds, part->id())) {
+                gone.push_back(part);
+            }
+        }
+        if (!gone.empty()) {
+            EditPart::removeParts(score, gone);
+        }
+        sortPartsAsTheyAre(score);
+        score->setBracketsAndBarlines();
+    }
+    s_score->endCmd();
+    updateExcerpts();
+    syncTracks();
+    loadRows();
+    if (s_viewPart && !muse::contains(s_notation, s_viewPart)) {
+        showPart(nullptr);
+    }
+    return 1;
+}
+
+//! NotationParts::insertNewParts, for leve_parts_set and leve_new_score: each new row of `list` (its `templ`) becomes a
+//! part of s_score at its row's index, made from a copy of the template, named "<name> <n>" when the score has several,
+//! with its staves and the key signatures of `keyList`.
+static void insertDialogParts(std::vector<DialogInstrument>& list, const KeyList& keyList)
+{
     size_t partIdx = 0;
     for (DialogInstrument& row : list) {
         if (row.existing) {
@@ -6516,41 +6576,220 @@ int leve_parts_set(const char* json)
         row.part = part;
         ++partIdx;
     }
+}
 
-    //! updateSoloist, sortParts, setBracketsAndBarlines
-    for (const DialogInstrument& row : list) {
-        if (row.existing && row.soloist != row.part->soloist()) {
-            s_score->undo(new SetSoloist(row.part, row.soloist));
+//! MasterNotation::applyOptions's tempo marking (item L10a): its text and its quarter notes per minute, for the New
+//! score dialog's beat (0 whole, 1 half, 2 quarter, 3 eighth, 4 16th) and dot.
+static void newScoreTempo(MasterScore* score, int beat, bool withDot, double bpm)
+{
+    String text { u"<sym>metNoteQuarterUp</sym> = %1" };
+    double qpm = bpm;
+    switch (beat) {
+    case 0:
+        text = u"<sym>metNoteWhole</sym> = %1";
+        qpm *= 4.0;
+        break;
+    case 1:
+        text = withDot ? u"<sym>metNoteHalfUp</sym><sym>space</sym><sym>metAugmentationDot</sym> = %1" : u"<sym>metNoteHalfUp</sym> = %1";
+        qpm *= withDot ? 3.0 : 2.0;
+        break;
+    case 2:
+        if (withDot) {
+            text = u"<sym>metNoteQuarterUp</sym><sym>space</sym><sym>metAugmentationDot</sym> = %1";
+            qpm *= 1.5;
+        }
+        break;
+    case 3:
+        text = withDot ? u"<sym>metNote8thUp</sym><sym>space</sym><sym>metAugmentationDot</sym> = %1" : u"<sym>metNote8thUp</sym> = %1";
+        qpm *= withDot ? 0.75 : 0.5;
+        break;
+    case 4:
+        text = withDot ? u"<sym>metNote16thUp</sym><sym>space</sym><sym>metAugmentationDot</sym> = %1" : u"<sym>metNote16thUp</sym> = %1";
+        qpm *= withDot ? 0.375 : 0.25;
+        break;
+    default:
+        break;
+    }
+    Segment* seg = score->firstMeasure()->first(SegmentType::ChordRest);
+    TempoText* tt = new TempoText(seg);
+    tt->setXmlText(text.arg(bpm));
+    tt->setTempo(qpm / 60.0);
+    tt->setFollowText(true);
+    tt->setTrack(0);
+    seg->add(tt);
+    for (Staff* staff : score->systemObjectStaves()) {
+        TempoText* linkedTt = toTempoText(tt->linkedClone());
+        linkedTt->setScore(score);
+        linkedTt->setTrack(staff->idx() * VOICES);
+        seg->add(linkedTt);
+    }
+}
+
+//! File > New (item L10a): a new score made as the desktop makes one from the New score dialog's first tab
+//! (NewScoreModel::createScore, NotationProject::createNew and MasterNotation::setupNewScore and applyOptions, without
+//! a template), which becomes the score open, as leve_open's. `json` is what the dialog gives: {"title", "subtitle",
+//! "composer", "lyricist", "copyright", "instruments": [{"instrument": the template's id, "soloist"}], "order": the
+//! score order's id, "customized", "key": the concert key (-7 to 7), "atonal", "timesig": [numerator, denominator],
+//! "timesigType" (TimeSigType: 0 a fraction, 1 common time, 2 cut time), "measures", "pickup": [numerator, denominator]
+//! or null, "tempo": {"bpm", "beat" (newScoreTempo), "dot"} or null}. With the undo stack locked, as the desktop's, so
+//! nothing of it can be undone. Returns 1, or 0 when the options could not be read.
+int leve_new_score(const char* json)
+{
+    if (!json) {
+        return 0;
+    }
+    forgetOpenScore();
+    const JsonObject root = JsonDocument::fromJson(ByteArray(json)).rootObject();
+    const JsonArray rows = root.value("instruments").toArray();
+    std::vector<DialogInstrument> list;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        const JsonObject row = rows.at(i).toObject();
+        DialogInstrument item;
+        item.soloist = row.value("soloist").toBool();
+        item.templ = repositoryTemplate(row.value("instrument").toString());
+        if (!item.templ) {
+            return 0;
+        }
+        list.push_back(item);
+    }
+    ScoreOrder order;
+    const String orderId = root.value("order").toString();
+    for (const ScoreOrder& known : instrumentOrders) {
+        if (known.id == orderId) {
+            order = known;
         }
     }
-    sortDialogParts(s_score, list);
-    s_score->setBracketsAndBarlines();
+    order.customized = root.value("customized").toBool();
+    const JsonArray timesigPair = root.value("timesig").toArray();
+    const Fraction timesig(timesigPair.size() == 2 ? timesigPair.at(0).toInt() : 4, timesigPair.size() == 2 ? timesigPair.at(1).toInt() : 4);
+    const JsonArray pickupPair = root.value("pickup").toArray();
+    const bool withPickup = pickupPair.size() == 2;
+    const Fraction pickup = withPickup ? Fraction(pickupPair.at(0).toInt(), pickupPair.at(1).toInt()) : Fraction(1, 4);
+    const int measures = std::clamp(root.value("measures").toInt(), 1, 9999);
+    if (!timesig.isValid() || timesig.numerator() <= 0 || (withPickup && (!pickup.isValid() || pickup.numerator() <= 0))) {
+        return 0;
+    }
 
-    //! Each part notation the master notation had: the instruments gone, its staves sorted as its parts are
-    for (Excerpt* excerpt : s_notation) {
-        Score* score = excerpt->excerptScore();
-        if (!score) {
+    //! NotationProject::createNew: the path is the title, or "Untitled score"; then the meta tags (setupScoreMetaTags)
+    const String title = root.value("title").toString();
+    std::shared_ptr<EngravingProject> project = EngravingProject::create(nullptr);
+    project->setFileInfoProvider(std::make_shared<LocalFileInfoProvider>(io::path_t(title.isEmpty() ? String(u"Untitled score") : title)));
+    MasterScore* score = project->masterScore();
+    static const std::pair<const char*, const char16_t*> tags[] = {
+        { "title", u"workTitle" }, { "subtitle", u"subtitle" }, { "composer", u"composer" }, { "lyricist", u"lyricist" },
+        { "copyright", u"copyright" },
+    };
+    for (const auto& [key, tag] : tags) {
+        const String value = root.value(key).toString();
+        if (!value.isEmpty()) {
+            score->setMetaTag(String(tag), value);
+        }
+    }
+    s_project = project;
+    s_score = score;
+
+    //! MasterNotation::setupNewScore, with the undo stack locked
+    score->undoStack()->setLocked(true);
+    EditPart::setScoreOrder(score, order);
+    insertDialogParts(list, score->keyList());
+    sortDialogParts(score, list);
+    score->setBracketsAndBarlines();
+    score->checkChordList();
+    score->updateSwing();
+    score->updateCapo();
+
+    //! applyOptions: createMeasures
+    score->checkChordList();
+    score->sigmap()->add(0, timesig);
+    KeySigEvent keySigEvent;
+    if (root.value("atonal").toBool()) {
+        keySigEvent.setCustom(true);
+        keySigEvent.setMode(KeyMode::NONE);
+    } else {
+        keySigEvent.setConcertKey(Key(std::clamp(root.value("key").toInt(), int(Key::MIN), int(Key::MAX))));
+    }
+    for (Staff* staff : score->staves()) {
+        staff->keyList()->clear();
+    }
+    const TimeSigType timesigType = TimeSigType(std::clamp(root.value("timesigType").toInt(), 0, int(TimeSigType::CUT_TRIPLE)));
+    for (int i = 0; i < (withPickup ? measures + 1 : measures); ++i) {
+        MeasureBase* measureBase = score->insertMeasure();
+        Measure* measure = measureBase && measureBase->isMeasure() ? toMeasure(measureBase) : nullptr;
+        if (!measure) {
+            break;
+        }
+        measure->setTimesig(timesig);
+        if (i > 0) {
+            measure->setTicks(timesig);
             continue;
         }
-        std::vector<Part*> gone;
-        for (Part* part : score->parts()) {
-            if (muse::contains(removedIds, part->id())) {
-                gone.push_back(part);
+        measure->setIrregular(withPickup);
+        measure->adjustToLen(withPickup ? pickup : timesig);
+        TimeSig* ts = Factory::createTimeSig(score->dummy()->segment());
+        ts->setSig(timesig, timesigType);
+        score->cmdAddTimeSig(measure, 0, ts, false);
+        for (Staff* staff : score->staves()) {
+            score->undoChangeKeySig(staff, measure->tick(), keySigEvent);
+        }
+    }
+
+    //! The title frame, with the texts given
+    const String subtitle = score->metaTag(u"subtitle");
+    const String composer = score->metaTag(u"composer");
+    const String lyricist = score->metaTag(u"lyricist");
+    if (!title.isEmpty() || !subtitle.isEmpty() || !composer.isEmpty() || !lyricist.isEmpty()) {
+        MeasureBase* first = score->measures()->first();
+        VBox* nvb = nullptr;
+        if (first && !first->isVBox()) {
+            nvb = Factory::createTitleVBox(score->dummy()->system());
+            nvb->setTick(Fraction(0, 1));
+            nvb->setNext(first);
+            score->measures()->add(nvb);
+        }
+        auto setText = [score](TextStyleType type, const String& text) {
+            TextBase* item = score->getText(type);
+            if (!item) {
+                item = score->addText(type);
             }
+            if (item) {
+                item->setPlainText(text);
+            }
+        };
+        if (!title.isEmpty()) {
+            setText(TextStyleType::TITLE, title);
         }
-        if (!gone.empty()) {
-            EditPart::removeParts(score, gone);
+        if (!subtitle.isEmpty()) {
+            setText(TextStyleType::SUBTITLE, subtitle);
         }
-        sortPartsAsTheyAre(score);
-        score->setBracketsAndBarlines();
+        if (!composer.isEmpty()) {
+            setText(TextStyleType::COMPOSER, composer);
+        }
+        if (!lyricist.isEmpty()) {
+            setText(TextStyleType::LYRICIST, lyricist);
+        }
+        if (nvb) {
+            nvb->manageExclusionFromParts(false);
+        }
     }
-    s_score->endCmd();
-    updateExcerpts();
-    syncTracks();
-    loadRows();
-    if (s_viewPart && !muse::contains(s_notation, s_viewPart)) {
-        showPart(nullptr);
+
+    const JsonObject tempo = root.value("tempo").toObject();
+    if (tempo.contains("bpm")) {
+        newScoreTempo(score, tempo.value("beat").toInt(), tempo.value("dot").toBool(), std::clamp(tempo.value("bpm").toInt(), 20, 400));
     }
+    score->setUpTempoMap();
+    score->autoUpdateSpatium();
+    {
+        ScoreLoad sl;
+        for (Score* s : score->scoreList()) {
+            s->doLayout();
+        }
+    }
+    score->undoStack()->setLocked(false);
+
+    s_newScore = true;
+    startParts();
+    s_openMixerChanged = syncTracks(true);
+    showScoreFirst();
     return 1;
 }
 
@@ -7024,6 +7263,10 @@ static void writeProjectExtras(MscWriter& writer)
             reader = nullptr;
         }
     }
+    //! A part without view settings in the file opened (one made here, item L7a), and a new score (item L10a:
+    //! NotationProject::createNew, viewState()->makeDefault), have the desktop's first ones (NotationViewState::write
+    //! of a notation in page view).
+    static const ByteArray defaultView("{\n    \"notation\": {\n        \"viewMode\": \"page\"\n    }\n}\n");
     if (reader) {
         ByteArray thumbnail = reader->readThumbnailFile();
         if (!thumbnail.empty()) {
@@ -7033,11 +7276,11 @@ static void writeProjectExtras(MscWriter& writer)
         if (!view.empty()) {
             writer.writeViewSettingsJsonFile(view);
         }
+    } else if (s_newScore) {
+        writer.writeViewSettingsJsonFile(defaultView);
     }
     //! Each part's view settings, then its mute and solo, in the order of the desktop's notations
-    //! (NotationProject::writeProject). A part without view settings in the file opened (one made here, item L7a)
-    //! has the desktop's first ones (NotationViewState::write of a notation in page view).
-    static const ByteArray defaultView("{\n    \"notation\": {\n        \"viewMode\": \"page\"\n    }\n}\n");
+    //! (NotationProject::writeProject).
     for (const Excerpt* excerpt : s_notation) {
         const io::path_t prefix = u"Excerpts/" + excerpt->fileName() + u"/";
         auto folder = s_partFolders.find(excerpt);

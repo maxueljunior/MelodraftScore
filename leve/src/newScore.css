@@ -1,0 +1,260 @@
+/* File > New (newScore.ts, item L10a), downloaded with it. The frame is the Instruments dialog's (#inst-dlg, in its
+   New score mode); the tokens and the fields are style.css's (.dlg). */
+
+/* The first page's tabs: Choose instruments and Create from template (item L10a2) */
+.ns-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.ns-tab {
+  min-height: var(--hit);
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.ns-tab:hover {
+  color: var(--ink);
+}
+.ns-tab[aria-selected='true'] {
+  border-bottom-color: var(--jacket);
+  color: var(--jacket-deep);
+}
+.ns-tab[aria-disabled='true'] {
+  cursor: default;
+  color: color-mix(in srgb, var(--ink-soft) 70%, transparent);
+}
+.ns-tab:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: -2px;
+}
+.ns-page[hidden] {
+  display: none;
+}
+#inst-dlg.new-score .dlg-body {
+  min-height: min(560px, calc(100dvh - 190px));
+}
+
+/* The second page: Additional score information */
+.ns-heading {
+  margin: 0 0 16px;
+  font-size: 20px;
+  font-weight: 800;
+  font-variation-settings: 'wdth' 100;
+  outline: none;
+}
+.ns-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.ns-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--rule);
+  background: #fff;
+}
+.ns-group legend {
+  padding: 0 6px;
+  margin-left: -6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variation-settings: 'wdth' 112;
+}
+html:is(:lang(ja), :lang(zh)) .ns-group legend {
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+.ns-group .dlg-check {
+  min-height: 32px;
+  line-height: 1.3;
+}
+
+/* Major and Minor: a two-way switch over the keys */
+.ns-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--ink);
+}
+.ns-seg button {
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.ns-seg button + button {
+  border-left: 1px solid var(--ink);
+}
+.ns-seg button:hover:not([aria-checked='true']) {
+  background: var(--paper);
+}
+.ns-seg button[aria-checked='true'] {
+  background: var(--ink);
+  color: #fff;
+}
+.ns-seg button:focus-visible,
+.ns-note:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: 2px;
+}
+
+/* A fraction: numerator / denominator */
+.ns-fraction {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ns-fraction input {
+  width: 4.2em;
+}
+.dlg .ns-fraction select {
+  width: 5.2em;
+}
+.ns-slash {
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+.ns-indent {
+  padding-left: 28px;
+}
+.ns-radio {
+  min-height: 36px;
+}
+.ns-group input[type='number'],
+.ns-text {
+  height: var(--hit);
+  padding: 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.ns-group input[type='number'] {
+  width: 6em;
+}
+.ns-group input[type='number']:hover:not(:disabled),
+.ns-text:hover {
+  background-color: var(--paper);
+}
+.ns-group input:disabled,
+.dlg .ns-group select:disabled {
+  border-color: var(--rule);
+  color: var(--ink-soft);
+  background-color: var(--card);
+  cursor: default;
+}
+.ns-group input:focus-visible,
+.ns-group select:focus-visible,
+.ns-text:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: 1px;
+}
+
+/* The tempo's notes: one choice in a row, as the desktop's popup */
+.ns-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.ns-note {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+}
+.ns-note[aria-checked='true'] {
+  border-color: var(--jacket);
+  background: color-mix(in srgb, var(--jacket) 16%, transparent);
+  color: var(--jacket-deep);
+}
+.ns-note .ns-dot {
+  position: absolute;
+  right: 1px;
+  bottom: 9px;
+  width: 12px;
+  height: 12px;
+}
+.ns-bpm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ns-label {
+  margin-top: 4px;
+  font-weight: 700;
+}
+.ns-hint {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* General score info: title and composer, subtitle and lyricist, copyright across */
+.ns-general {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 20px;
+  margin-top: 18px;
+  padding-top: 6px;
+  border-top: 1px solid var(--rule);
+}
+.ns-copyright {
+  grid-column: 1 / -1;
+}
+.ns-text {
+  width: 100%;
+  min-width: 0;
+}
+textarea.ns-text {
+  height: auto;
+  min-height: calc(var(--hit) * 1.6);
+  padding: 8px 10px;
+  line-height: 1.4;
+  resize: vertical;
+}
+.ns-text::placeholder {
+  color: var(--ink-soft);
+}
+
+/* Tablet: the options two by two */
+@media (max-width: 1100px) {
+  .ns-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Phone: one column */
+@media (max-width: 760px) {
+  .ns-options,
+  .ns-general {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ns-tabs {
+    overflow-x: auto;
+  }
+  .ns-tab {
+    flex: none;
+  }
+  #inst-dlg.new-score .dlg-foot {
+    flex-wrap: wrap;
+  }
+}

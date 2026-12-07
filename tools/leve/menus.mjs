@@ -1642,7 +1642,78 @@ export const MIDI_MAPPING_ACTIONS: { code: string; icon: string; title: InLangua
 export const PITCH_NAMES: Partial<Record<keyof InLanguages, string[]>> & { en: string[] } = ${JSON.stringify(pitchNames)};
 `;
 
+// Item L10a: the texts of File > New (NewScoreDialog.qml, ChooseInstrumentsAndTemplatesPage.qml, ScoreInfoPage.qml and
+// its views; AdditionalInfoModel's keys, time signatures and tempo notes), in every language, each checked in the file
+// that has it; the keys in AdditionalInfoModel::keySignatureList's order (major and minor, the key's number).
+const outNewScore = 'leve/src/newScoreData.ts';
+const newScoreDir = join(ms, 'src/project/qml/MuseScore/Project');
+const newScoreSources = ['NewScoreDialog.qml', ...readdirSync(join(newScoreDir, 'internal/NewScore')).map((f) => `internal/NewScore/${f}`)]
+  .filter((file) => /\.(qml|cpp)$/.test(file))
+  .map((file) => readFileSync(join(newScoreDir, file), 'utf8'))
+  .join('\n');
+const newScoreText = (ctx, en) => {
+  if (!newScoreSources.includes(`"${ctx}", "${cQuote(en)}"`)) throw new Error(`"${en}" is not in the New score dialog's source`);
+  return inLanguages(ctx, en);
+};
+const newScoreTexts = {
+  title: newScoreText('project', 'New score'),
+  choose: newScoreText('project/newscore', 'Choose instruments'),
+  template: newScoreText('project/newscore', 'Create from template'),
+  additional: newScoreText('project/newscore', 'Additional score information'),
+  options: newScoreText('project/newscore', 'Score options'),
+  general: newScoreText('project/newscore', 'General score info'),
+  key: newScoreText('project/newscore', 'Key signature'),
+  timesig: newScoreText('project/newscore', 'Time signature'),
+  tempo: newScoreText('project/newscore', 'Tempo'),
+  measures: newScoreText('project/newscore', 'Measures'),
+  major: newScoreText('project/newscore', 'Major'),
+  minor: newScoreText('project/newscore', 'Minor'),
+  showTempo: newScoreText('project/newscore', 'Show tempo marking on my score'),
+  pickup: newScoreText('project/newscore', 'Create pickup measure'),
+  count: newScoreText('project/newscore', 'Initial number of measures'),
+  hint: newScoreText('project/newscore', 'Hint: You can also add & delete measures after you have created your score'),
+  scoreTitle: newScoreText('project', 'Title'),
+  untitled: newScoreText('project', 'Untitled score'),
+  composer: newScoreText('project', 'Composer'),
+  composerDefault: newScoreText('project', 'Composer / arranger'),
+  subtitle: newScoreText('project', 'Subtitle'),
+  lyricist: newScoreText('project', 'Lyricist'),
+  copyright: newScoreText('project', 'Copyright'),
+  back: newScoreText('global', 'Back'),
+  next: newScoreText('global', 'Next'),
+  done: newScoreText('global', 'Done'),
+  common: inLanguages('engraving/timesig', 'Common time'),
+  cut: inLanguages('engraving/timesig', 'Cut time'),
+};
+if (!newScoreSources.includes('muse::qtrc("engraving/timesig", "Common time")')) throw new Error('additionalinfomodel.cpp has not got its time signatures');
+const keyListSource = newScoreSources.slice(newScoreSources.indexOf('QVariantList AdditionalInfoModel::keySignatureList()'));
+const keyPairs = [...keyListSource.slice(0, keyListSource.indexOf('};')).matchAll(/KeySignature\(muse::qtrc\("project\/newscore", "([^"]+)"\), muse::qtrc\("project\/newscore", "([^"]+)"\),\s*IconCode::Code::\w+, Key::(\w+)\)/g)];
+if (keyPairs.length !== 16) throw new Error(`additionalinfomodel.cpp: ${keyPairs.length} keys, not 16`);
+const KEY_NUMBERS = { C_B: -7, G_B: -6, D_B: -5, A_B: -4, E_B: -3, B_B: -2, F: -1, C: 0, G: 1, D: 2, A: 3, E: 4, B: 5, F_S: 6, C_S: 7 };
+const newScoreKeys = keyPairs.map(([, major, minor, key]) => ({
+  key: KEY_NUMBERS[key] ?? 0,
+  atonal: major === 'Open/Atonal',
+  major: inLanguages('project/newscore', major),
+  minor: inLanguages('project/newscore', minor),
+}));
+if (newScoreKeys.filter((k) => k.atonal).length !== 1) throw new Error('additionalinfomodel.cpp has not got its Open/Atonal key');
+const tempoNames = ['16th note', 'Dotted 16th note', 'Eighth note', 'Dotted eighth note', 'Quarter note', 'Dotted quarter note', 'Half note', 'Dotted half note', 'Whole note', 'Dotted whole note'];
+const newScoreTempo = Object.fromEntries(tempoNames.map((en) => [en, newScoreText('project/newscore', en)]));
+const newScoreDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L10a: the texts of File > New (NewScoreDialog.qml and its pages), its keys (AdditionalInfoModel::keySignatureList:
+// the key's number, and its major and minor names) and its tempo notes' names, in every language of the app (MuseScore's
+// own translation; a text it has not translated is in English, as in the app).
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export const NEW_SCORE_TEXTS: Record<${Object.keys(newScoreTexts).map((k) => `'${k}'`).join(' | ')}, InLanguages> = ${JSON.stringify(newScoreTexts)};
+
+export const NEW_SCORE_KEYS: { key: number; atonal: boolean; major: InLanguages; minor: InLanguages }[] = ${JSON.stringify(newScoreKeys)};
+
+export const NEW_SCORE_TEMPO: Record<${tempoNames.map((k) => `'${k}'`).join(' | ')}, InLanguages> = ${JSON.stringify(newScoreTempo)};
+`;
+
 const outputs = {
+  [outNewScore]: newScoreDataText,
   [outTuplet]: tupletDataText,
   [outGrid]: gridDataText,
   [outPiano]: pianoDataText,

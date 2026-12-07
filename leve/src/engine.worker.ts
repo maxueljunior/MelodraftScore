@@ -910,12 +910,14 @@ async function openScore(
   parts?: PartsKept,
   prefs?: ImportOptions,
   key = 0,
+  newScore?: string,
 ): Promise<OpenedScore & HeldScores> {
   if (!engine) throw new Error('the engine has not started');
   // The score open is kept under its key (item L7e); a copy of this one the engine still keeps goes
   park();
   if (key) dropScore(key);
   removeAll(SCORE_DIR);
+  if (newScore !== undefined) return makeScore(name, newScore, mixer, parts, key);
   if (prefs) setImportOptions(prefs);
   const suffix = suffixOf(name);
   if (!OPEN_SUFFIXES.includes(suffix)) throw new Error(`.${suffix} files do not open yet`);
@@ -970,6 +972,33 @@ async function openScore(
   const displayName = await displayNameOf(name, new Uint8Array(bytes), name);
   opened = { key, file, pageCount: 0, firstPage: null, workTitle };
   const main = mainSizes();
+  await putBack(parts, mixer, () => engine!.ccall('leve_open', 'number', ['string'], [file]) === 1, name);
+  return { ...shown(), workTitle, mainSizes: main, warnings, mixerChanged, markedOpen, displayName, held: held() };
+}
+
+/** Item L10a: File > New. The engine makes the new score of `options` (the page's NewScoreOptions as JSON,
+ *  leve_new_score), as the desktop's New score dialog does, and it is the score open, as one opened from a file. Named
+ *  `name` (its title with ".mscz"); a tab that comes back is made again from the same options, with what was done. */
+async function makeScore(name: string, options: string, mixer?: string, parts?: PartsKept, key = 0): Promise<OpenedScore & HeldScores> {
+  const e = engine!;
+  // What making it reads: the instrument list and the orders, the default text font, the chord list (checkChordList)
+  await Promise.all([loadAhead([...OPEN_FILES, CHORD_LIST]), mixer ? loadPart('playback') : null]);
+  scoresRead += 1;
+  const make = () => e.ccall('leve_new_score', 'number', ['string'], [options]) === 1;
+  if (!make()) throw new Error(`could not make ${name}`);
+  const markedOpen = e.ccall('leve_open_marked_open', 'number') === 1;
+  const workTitle = text(e.ccall('leve_meta_tag', 'number', ['string'], ['workTitle'])) ?? '';
+  opened = { key, file: '', pageCount: 0, firstPage: null, workTitle };
+  const main = mainSizes();
+  await putBack(parts, mixer, make, name);
+  // NotationProject::displayName of a new score: its title (the dialog gives "Untitled score" for none)
+  return { ...shown(), workTitle, mainSizes: main, warnings: [], mixerChanged: false, markedOpen, displayName: workTitle || name.replace(/\.mscz$/, ''), held: held() };
+}
+
+/** A score opened again (`parts`: what the page kept of it, item L7) gets back what was done to it, then its mixer;
+ *  `again` opens or makes it once more from the start, for keys that must each be done with their own layout. */
+async function putBack(parts: PartsKept | undefined, mixer: string | undefined, again: () => boolean, name: string): Promise<void> {
+  const e = engine!;
   // The parts as the page left them (item L7): opened and closed again in the same order, their mute and solo, and
   // the one shown. A new score shows itself (a score from before version 4 opens with its parts' tabs open).
   // The mixer changed while the score was open before comes back in place of the file's, after those changes (which
@@ -985,17 +1014,16 @@ async function openScore(
   if (parts && !replayOps(parts.ops, true)) {
     // Item L7i: a key done again with one layout did not change the score as when it was pressed (the one layout may
     // have made another undo stack): the score is opened again and the keys done again each with its layout, as before
-    if (engine.ccall('leve_open', 'number', ['string'], [file]) !== 1) throw new Error(`could not open ${name}`);
+    if (!again()) throw new Error(`could not open ${name}`);
     keysDoneAgainAlone += 1;
     replayOps(parts.ops, false);
   }
-  if (braille || edits) engine.ccall('leve_note_input_end_all', null);
-  if (mixer) engine.ccall('leve_mixer_restore', null, ['string'], [mixer]);
+  if (braille || edits) e.ccall('leve_note_input_end_all', null);
+  if (mixer) e.ccall('leve_mixer_restore', null, ['string'], [mixer]);
   if (parts) {
-    parts.mixer?.forEach((json, index) => json && engine!.ccall('leve_part_mixer_restore', null, ['number', 'string'], [index, json]));
-    engine.ccall('leve_view', 'number', ['number'], [parts.view]);
+    parts.mixer?.forEach((json, index) => json && e.ccall('leve_part_mixer_restore', null, ['number', 'string'], [index, json]));
+    e.ccall('leve_view', 'number', ['number'], [parts.view]);
   }
-  return { ...shown(), workTitle, mainSizes: main, warnings, mixerChanged, markedOpen, displayName, held: held() };
 }
 
 function partsState(): PartsState {
@@ -2138,7 +2166,7 @@ async function handle(data: EngineRequest): Promise<void> {
           reply({ id: data.id, ok: true, result: { needsNames: true } });
           break;
         }
-        reply({ id: data.id, ok: true, result: await openScore(data.name, data.bytes, data.mixer, data.folder, data.parts, data.import, data.key) });
+        reply({ id: data.id, ok: true, result: await openScore(data.name, data.bytes, data.mixer, data.folder, data.parts, data.import, data.key, data.newScore) });
         break;
       case 'use':
         reply({ id: data.id, ok: true, result: useScore(data.key) });
@@ -2228,7 +2256,8 @@ async function handle(data: EngineRequest): Promise<void> {
         break;
       }
       case 'instruments':
-        if (!engine || !opened) throw new Error('no score is open');
+        // Item L10a: also with no score, for File > New
+        if (!engine) throw new Error('the engine has not started');
         reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_instruments', 'number')) ?? '{}') as InstrumentsCatalog });
         break;
       case 'scoreOrders':
