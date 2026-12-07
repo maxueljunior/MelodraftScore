@@ -232,6 +232,7 @@ input {
     'note note note' auto
     'rail panel desk' minmax(0, 1fr)
     'rail panel drum' auto
+    'rail panel piano' auto
     'stat stat stat' auto / 80px 300px minmax(0, 1fr);
 }
 .app[data-area='score']:not([data-panel]) {
@@ -244,7 +245,7 @@ input {
     'rail main' minmax(0, 1fr) / 80px minmax(0, 1fr);
 }
 .app.no-note {
-  grid-template-rows: auto auto 0 minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto 0 minmax(0, 1fr) auto auto auto;
 }
 .app.no-note .note,
 .app.no-tp .tp,
@@ -1306,11 +1307,11 @@ body.mnemonics .menubar u {
   margin: 4px 0;
 }
 
-/* Messages */
+/* Messages: over the bands under the score (--dock, their height: Drumset tools and the piano keyboard) */
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 48px;
+  bottom: calc(48px + var(--dock, 0px));
   z-index: 30;
   max-width: min(520px, calc(100vw - 32px));
   padding: 10px 14px;
@@ -1331,7 +1332,7 @@ body.mnemonics .menubar u {
 .slow-open {
   position: fixed;
   left: 50%;
-  bottom: 48px;
+  bottom: calc(48px + var(--dock, 0px));
   z-index: 31;
   width: min(480px, calc(100vw - 32px));
   display: grid;
@@ -2290,6 +2291,7 @@ body.mnemonics .menubar u {
       'tool' auto
       'desk' minmax(0, 1fr)
       'drum' auto
+      'piano' auto
       'note' auto
       'rail' auto / minmax(0, 1fr);
   }
@@ -2383,7 +2385,7 @@ body.mnemonics .menubar u {
   }
   .toast,
   .slow-open {
-    bottom: 76px;
+    bottom: calc(76px + var(--dock, 0px));
   }
 }
 

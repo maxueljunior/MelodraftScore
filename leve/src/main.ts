@@ -34,11 +34,13 @@ import {
   type PlayState,
   type SelectionState,
   type ShadowNote,
+  type PianoKeys,
   type ShownNotation,
   type WriteFormat,
   type WrittenFile,
 } from './protocol';
 import type { FileKind, OpenedFile } from './saving';
+import type { PianoMarks } from './pianoLayout';
 import { type AppPrefs, loadAppPrefs, noteInputFlags, saveAppPrefs, startPartStyle, startScoreStyle } from './appPrefs';
 import { importOptions } from './importPrefs';
 import { giveInstrumentTexts, importsWithNames } from './instrumentTexts';
@@ -1497,6 +1499,8 @@ const preferencesHost: PreferencesHost = {
     outputDevice = null;
     void playTo(null).catch(() => {});
     appPrefs = loadAppPrefs();
+    // (item L9k: the piano keyboard back to 88 keys)
+    piano?.numberOfKeysChanged();
     // (item L9r20: the Percussion panel's Notation preview back to pad names)
     percussion?.preferencesChanged();
     // (item L9r23: the Percussion panel used again, not the legacy one)
@@ -2249,13 +2253,12 @@ document.addEventListener('drop', (event) => {
 
 // --- Panels
 
-const PANELS: Record<string, 'palettes' | 'layout' | 'properties' | 'selectionFilter' | 'mixer' | 'pianoKeyboard' | 'timeline' | 'braille' | 'percussion'> = {
+const PANELS: Record<string, 'palettes' | 'layout' | 'properties' | 'selectionFilter' | 'mixer' | 'timeline' | 'braille' | 'percussion'> = {
   palettes: 'palettes',
   layout: 'layout',
   properties: 'properties',
   selection: 'selectionFilter',
   mixer: 'mixer',
-  piano: 'pianoKeyboard',
   timeline: 'timeline',
   braille: 'braille',
   percussion: 'percussion',
@@ -2452,8 +2455,73 @@ function updateDrumsetPanelVisibility(): void {
     drumset.el.classList.add('score-only');
     drumset.el.hidden = !drumsetOpen;
     app.append(drumset.el);
+    // (item L9k: the messages stay over the band)
+    dockWatch.observe(drumset.el);
     if (drumsetOpen) void drumset.refresh();
   });
+}
+
+// Item L9k: View > Piano keyboard (pianoKeyboard.ts), a band under the score as the desktop's dock at the bottom, beside
+// whichever panel is open; downloaded when it first opens. Its keys go to the notation's MIDI input as a MIDI keyboard's
+// (midiInput.ts: MidiNoteInput.pianoKey), and it marks the selection's notes and the notes a MIDI key entered
+// (PianoKeyboardController, which follows them while the panel is closed too).
+let piano: import('./pianoKeyboard').PianoKeyboard | null = null;
+/** The height of the bands under the score shown (Drumset tools and the piano keyboard), which the messages stay over
+ *  (style.css's --dock). */
+const dockWatch = new ResizeObserver(() => {
+  let height = 0;
+  for (const band of [drumset?.el, piano?.el]) if (band && !band.hidden) height += band.offsetHeight;
+  document.documentElement.style.setProperty('--dock', `${height}px`);
+});
+let pianoLoading: Promise<void> | null = null;
+let pianoOpen = false;
+let pianoMarks: PianoMarks = { keys: new Set(), other: new Set(), fromMidi: false };
+/** The selection's keys last marked: a selection state with other keys marks them (selectionChanged). */
+let pianoSelectionKeys = '';
+const pianoButton = $<HTMLButtonElement>('#rail-piano');
+function setPianoOpen(open: boolean): void {
+  pianoOpen = open;
+  pianoButton.setAttribute('aria-expanded', String(open));
+  if (piano) {
+    piano.el.hidden = !open;
+    if (open) piano.refresh();
+    else piano.release();
+    return;
+  }
+  if (!open) return;
+  pianoLoading ??= import('./pianoKeyboard').then(({ PianoKeyboard }) => {
+    piano = new PianoKeyboard({
+      key: (key, pressed) => midiNoteInput.pianoKey(key, pressed),
+      numberOfKeys: () => appPrefs.pianoKeyboardNumberOfKeys,
+      setNumberOfKeys: (count) => {
+        appPrefs = { ...appPrefs, pianoKeyboardNumberOfKeys: count };
+        saveAppPrefs(appPrefs);
+        piano?.numberOfKeysChanged();
+      },
+      close: () => {
+        setPianoOpen(false);
+        pianoButton.focus();
+      },
+    });
+    piano.setMarks(pianoMarks);
+    piano.el.hidden = !pianoOpen;
+    app.append(piano.el);
+    dockWatch.observe(piano.el);
+    pianoButton.setAttribute('aria-controls', 'piano');
+    if (pianoOpen) piano.refresh();
+  });
+}
+/** PianoKeyboardController::updateNotesKeys: the keys of `keys` by "MIDI input pitch" (written or sounding), marked as
+ *  a MIDI key's (`fromMidi`, notesReceived) or as the selection's. */
+function setPianoMarks(keys: PianoKeys, fromMidi: boolean): void {
+  const written = appPrefs.midiUseWrittenPitch;
+  pianoMarks = { keys: new Set(written ? keys[0] : keys[2]), other: new Set(written ? keys[1] : keys[3]), fromMidi };
+  piano?.setMarks(pianoMarks);
+}
+{
+  const { title, shortcut } = action('toggle-piano-keyboard');
+  pianoButton.title = shortcut ? `${title} (${shortcut})` : title;
+  pianoButton.addEventListener('click', () => setPianoOpen(!pianoOpen));
 }
 
 /** Item L9r23: the Percussion panel is not used while the legacy panel is (ApplicationUiActions::actionEnabled of
@@ -2482,7 +2550,7 @@ function updatePercussionPanelVisibility(selection: SelectionState, force = fals
   percussionWatched = { serial, input };
   if (!changed) return false;
   // "If the user is entering percussion notes with the piano keyboard": nothing
-  if (panel === 'piano') return false;
+  if (pianoOpen) return false;
   // Item L9r23: "This should never be open when the old drumset panel is in use..."
   if (!appPrefs.useNewPercussionPanel) {
     if (panel === 'percussion') {
@@ -2890,6 +2958,15 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   if (!updatePercussionPanelVisibility(selection) && panel === 'percussion' && selection.changed) void percussion?.refresh();
   // Item L9r23: Drumset tools opened and closed by itself, and following the note input's state
   updateDrumsetPanelVisibility();
+  // Item L9k: the piano keyboard marks the selection's notes (PianoKeyboardController: selectionChanged; with nothing
+  // selected it keeps what it marked)
+  if (selection.piano) {
+    const keys = JSON.stringify(selection.piano);
+    if (selection.changed || keys !== pianoSelectionKeys) {
+      pianoSelectionKeys = keys;
+      setPianoMarks(selection.piano, false);
+    }
+  }
   // Item L9r11: the Properties panel shows the section of a string tunings selected
   if (panel === 'properties' && selection.changed) void showProperties();
   // Item L5j2: the selection said in the status bar, as the desktop's (NotationStatusBarModel's accessibilityInfo); the
@@ -3076,6 +3153,8 @@ const midiNoteInput = new MidiNoteInput({
   enableMetronome: enableRealtimeMetronome,
   disableMetronome: disableRealtimeMetronome,
   click: realtimeMetronomeClick,
+  // Item L9k: the notes the keys entered, marked on the piano keyboard (notesReceived)
+  received: (keys) => setPianoMarks(keys, true),
 });
 
 /** What PlaybackController sends to the instruments' off stream (`request`), heard now; with no audio engine, the
@@ -4060,7 +4139,7 @@ function noteAction(code: string, args?: string, pasted?: string, midi = false):
     // Item L9f2: Quiálteras > Outro...: the dialog, which does "custom-tuplet" with its choice
     const tuplet = parseTupletDialog(result.dialog);
     if (tuplet) await openTupletDialog(tuplet, (chosen) => void noteAction('custom-tuplet', chosen));
-    return { done: result.done, playInput: result.playInput, metronome: result.metronome };
+    return { done: result.done, playInput: result.playInput, metronome: result.metronome, midiKeys: result.midiKeys };
   });
   selectionQueue = run.catch(() => {});
   return run.catch((error: unknown) => {
@@ -4240,7 +4319,7 @@ const COMMANDS: Record<string, Command> = {
   inspector: panelCommand('properties'),
   'toggle-selection-filter': panelCommand('selection'),
   'toggle-mixer': panelCommand('mixer'),
-  'toggle-piano-keyboard': panelCommand('piano'),
+  'toggle-piano-keyboard': { ...needsScore, run: () => setPianoOpen(!pianoOpen), checked: () => pianoOpen },
   'toggle-timeline': panelCommand('timeline'),
   'toggle-braille-panel': panelCommand('braille'),
   // (item L9r23: off while the legacy panel is used)
@@ -4783,6 +4862,11 @@ Object.assign(window, {
   },
   // Item L5r2: whether a command's menu item is checked (null for one that is never), for check-midi-input-app.mjs
   leveCommandChecked: (code: string) => COMMANDS[code]?.checked?.() ?? null,
+  // Item L9k: the piano keyboard's key `key` (where to press it, null when not shown) and what it marks, for
+  // tools/leve/check-piano-keyboard-app.mjs
+  levePianoKey: (key: number) => piano?.keyPoint(key) ?? null,
+  levePianoOverview: (key: number) => piano?.overviewPoint(key) ?? null,
+  levePianoState: () => piano?.state() ?? null,
   // Item L9r20: the Percussion panel's notation previews drawn now, for tools/leve/check-percussion-preview.mjs
   levePercussionPreviews: () => percussion?.drawnPreviews() ?? [],
   // Item L9c: once every key pressed so far has its answer (the actions, the selection's requests and the tab

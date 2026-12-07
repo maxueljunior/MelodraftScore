@@ -2907,6 +2907,39 @@ static const Page* pageOf(const EngravingItem* item)
     return page ? toPage(page) : nullptr;
 }
 
+//! Item L9k: the keys the piano keyboard marks for `notes` (PianoKeyboardController::updateNotesKeys: the notes, and the
+//! other notes of their chords), as [[the notes' written pitches], [their chords' written pitches], [the notes' sounding
+//! pitches], [their chords' sounding pitches]]: the page takes the written or the sounding ones by "MIDI input pitch"
+//! (midiUseWrittenPitch). Pitches outside the 128 keys are left out.
+static std::string pianoKeysJson(const std::vector<const Note*>& notes)
+{
+    std::set<int> keys[4];
+    for (const Note* note : notes) {
+        keys[0].insert(note->epitch());
+        keys[2].insert(note->ppitch());
+        if (const Chord* chord = note->chord()) {
+            for (const Note* other : chord->notes()) {
+                keys[1].insert(other->epitch());
+                keys[3].insert(other->ppitch());
+            }
+        }
+    }
+    std::string json = "[";
+    for (int k = 0; k < 4; ++k) {
+        json += k ? ", [" : "[";
+        bool first = true;
+        for (const int key : keys[k]) {
+            if (key < 0 || key > 127) {
+                continue;
+            }
+            json += (first ? "" : ", ") + std::to_string(key);
+            first = false;
+        }
+        json += "]";
+    }
+    return json + "]";
+}
+
 //! The selection of the notation shown, as JSON: {"none", "range", "count", "pages": the pages with a selected
 //! element or a piece of the range, "rects": [[page, x, y, w, h], ...] the range's area (NotationSelectionRange::
 //! boundingArea), "pen": the least width of its outline (NotationInteraction::drawSelectionRange: 0.2 spatium)}, in
@@ -2984,6 +3017,13 @@ static std::string selectionJson(leve::SelectionClick click)
                 + std::to_string(cursor.rect.height() * scale) + ", " + std::to_string(cursor.voice) + ", "
                 + std::to_string(cursor.line * scale) + "]";
     }
+    //! Item L9k: the keys the piano keyboard marks for the selection's notes (NotationSelection::notes: Selection::
+    //! noteList); null with nothing selected (the keyboard keeps the keys it marked)
+    std::string piano = "null";
+    if (!selection.isNone()) {
+        const std::vector<Note*> list = selection.noteList();
+        piano = pianoKeysJson(std::vector<const Note*>(list.begin(), list.end()));
+    }
     //! Item L9a: the note input toolbar's buttons marked (NoteInputBarModel::updateState, which follows the selection and
     //! the note input), {"allowed", "checked"}
     return std::string("{\"none\": ") + (selection.isNone() ? "true" : "false") + ", \"range\": " + (selection.isRange() ? "true" : "false")
@@ -2992,7 +3032,7 @@ static std::string selectionJson(leve::SelectionClick click)
            + (click.play ? "true" : "false") + ", \"show\": " + show + ", \"info\": " + jsonText(String::fromStdString(info))
            + ", \"input\": " + input + ", \"bar\": " + leve::noteInputBarJson(score)
            //! Item L9r12: the grips of the element edited (NotationInteraction::drawGripPoints)
-           + ", \"grips\": " + leve::editGripsJson(const_cast<Score*>(score)) + "}";
+           + ", \"grips\": " + leve::editGripsJson(const_cast<Score*>(score)) + ", \"piano\": " + piano + "}";
 }
 
 //! A left click on page `page` at (x, y), in the units of leve_page_json, `width` the hit width in the same units
@@ -4176,6 +4216,14 @@ char* leve_action(const char* code, const char* args, const char* view, const ch
     }
     if (out.metronomeTick >= 0) {
         reply += ", \"metronome\": " + std::to_string(out.metronomeTick);
+    }
+    //! Item L9k: the notes a MIDI key entered (NotationMidiInput's notesReceived), which the piano keyboard marks
+    if (done && action == "midi-input" && !leve::midiNotesEntered().empty()) {
+        std::vector<const Note*> notes;
+        for (const auto& [note, velocity] : leve::midiNotesEntered()) {
+            notes.push_back(note);
+        }
+        reply += ", \"midiKeys\": " + pianoKeysJson(notes);
     }
     //! Item L9r11: the change is not on the undo stack (the page marks the score not saved itself)
     if (out.outsideStack) {

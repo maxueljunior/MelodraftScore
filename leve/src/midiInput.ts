@@ -3,8 +3,10 @@
 // (PROCESS_INTERVAL); the engine does the score's part (the action "midi-input" of leveedit.cpp: the note input started
 // by a key, the keys held as the input's notes by duration, each key entered in the other methods) and the sound
 // (leve_play_midi_input), and here are the clocks of the real-time methods (m_realtimeTimer, m_extendNoteTimer) and the
-// metronome they switch on and off. Item L9k's piano keyboard writes its notes by the same way: `keys` with its
-// messages, as PianoKeyboardController calls NotationMidiInput::onMidiEventReceived.
+// metronome they switch on and off. Item L9k: the piano keyboard writes its notes by the same way (`pianoKey`, as
+// PianoKeyboardController calls NotationMidiInput::onMidiEventReceived, in batches of 20 ms too), and is told the notes
+// the keys entered or previewed (`received`, NotationMidiInput::notesReceived).
+import type { PianoKeys } from './protocol';
 
 /** The flags of the action "midi-input" (leveedit.cpp's MidiInputFlag). */
 export const MIDI_INPUT_WRITTEN_PITCH = 1;
@@ -37,6 +39,8 @@ export interface MidiActionResult {
   done: boolean;
   playInput?: boolean;
   metronome?: number;
+  /** Item L9k: the notes the keys entered, as the piano keyboard marks them. */
+  midiKeys?: PianoKeys;
 }
 
 /** The note input's methods as the toolbar marks them. */
@@ -61,7 +65,15 @@ export interface MidiInputHooks {
   enableMetronome(): void;
   disableMetronome(): void;
   click(tick: number): void;
+  /** Item L9k: NotationMidiInput::notesReceived, the notes a batch entered (or, out of note input, the keys previewed:
+   *  makePreviewNote), for the piano keyboard. */
+  received?(keys: PianoKeys): void;
 }
+
+/** NotationMidiInput's PROCESS_INTERVAL: the piano keyboard's messages of 20 ms go to the engine together. */
+const PROCESS_INTERVAL = 20;
+/** PianoKeyboardController::sendNoteOn's velocity. */
+export const PIANO_VELOCITY = 80;
 
 const isNoteOn = (m: number) => (m & 0xf0) === 0x90 && ((m >>> 16) & 0x7f) > 0;
 
@@ -71,6 +83,11 @@ export class MidiNoteInput {
   /** m_allowRealtimeRests: false while a key held is being extended (its rests would end it) */
   private allowRealtimeRests = false;
   private readonly hooks: MidiInputHooks;
+  /** The batches one after the other: a batch is processed with the note input's state the one before left. */
+  private processing: Promise<void> = Promise.resolve();
+  /** Item L9k: the piano keyboard's messages not yet sent, and the timer that sends them. */
+  private pianoQueue: number[] = [];
+  private pianoTimer: ReturnType<typeof setTimeout> | 0 = 0;
 
   constructor(hooks: MidiInputHooks) {
     this.hooks = hooks;
@@ -87,10 +104,31 @@ export class MidiNoteInput {
   }
 
   /** NotationMidiInput::onMidiEventReceived and doProcessEvents: one batch of packed MIDI 1.0 channel messages
-   *  (status | data1 << 8 | data2 << 16), in order. Without "Enable MIDI input" nothing (MidiInputOutputController). */
-  async keys(messages: number[]): Promise<void> {
+   *  (status | data1 << 8 | data2 << 16), in order, after the batches before it. Without "Enable MIDI input" nothing
+   *  (MidiInputOutputController), but for the piano keyboard's (`piano`), which the desktop sends to the notation's
+   *  MIDI input itself. */
+  keys(messages: number[], piano = false): Promise<void> {
+    const run = this.processing.then(() => this.process(messages, piano));
+    this.processing = run.catch(() => {});
+    return run;
+  }
+
+  /** Item L9k: PianoKeyboardController::sendNoteOn (velocity 80) and sendNoteOff, `pressed` true or false, a batch of
+   *  20 ms after the first one, as NotationMidiInput::onMidiEventReceived queues them. */
+  pianoKey(key: number, pressed: boolean): void {
+    this.pianoQueue.push(pressed ? 0x90 | (key << 8) | (PIANO_VELOCITY << 16) : 0x80 | (key << 8));
+    if (this.pianoTimer) return;
+    this.pianoTimer = setTimeout(() => {
+      this.pianoTimer = 0;
+      const batch = this.pianoQueue;
+      this.pianoQueue = [];
+      void this.keys(batch, true);
+    }, PROCESS_INTERVAL);
+  }
+
+  private async process(messages: number[], piano: boolean): Promise<void> {
     const s = this.hooks.settings();
-    if (!s.midiInputEnabled || !messages.length) return;
+    if ((!s.midiInputEnabled && !piano) || !messages.length) return;
     let result: MidiActionResult | null = null;
     // startNoteInputIfNeed and the note input: the engine's (the action loads the part "edit" only when needed)
     const keyDown = messages.some(isNoteOn);
@@ -99,6 +137,16 @@ export class MidiNoteInput {
     }
     const method = this.hooks.method();
     const written = s.midiUseWrittenPitch ? MIDI_PLAY_WRITTEN_PITCH : 0;
+
+    // Item L9k: notesReceived, by note name and in the other methods the notes entered, out of note input the keys
+    // previewed (by duration nothing: addNoteEventsToInputState)
+    if (method !== 'by-duration') {
+      if (result?.midiKeys) this.hooks.received?.(result.midiKeys);
+      else if (!method) {
+        const keys = messages.filter(isNoteOn).map((m) => (m >>> 8) & 0x7f);
+        if (keys.length) this.hooks.received?.([keys, keys, keys, keys]);
+      }
+    }
 
     if (method === 'by-duration') {
       // addNoteEventsToInputState: PlaybackController::playNotes, with "Play when setting pitch" (not "Play MIDI input");
@@ -187,6 +235,9 @@ export class MidiNoteInput {
 
   /** The score closed or another shown: the clocks stop. */
   reset(): void {
+    clearTimeout(this.pianoTimer);
+    this.pianoTimer = 0;
+    this.pianoQueue = [];
     this.stopRealtime();
     clearTimeout(this.extendNoteTimer);
     this.extendNoteTimer = 0;

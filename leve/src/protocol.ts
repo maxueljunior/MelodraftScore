@@ -607,7 +607,13 @@ export interface SelectionState {
   bar?: { allowed: boolean; checked: string[]; noteRest?: boolean; tab?: boolean; drums?: Record<string, number>; text?: boolean; drumSel?: boolean; kit?: boolean };
   /** Item L9r12: the grips of the element edited (NotationInteraction::drawGripPoints), null when none is. */
   grips?: GripsState | null;
+  /** Item L9k: the keys the piano keyboard marks for the selection's notes; null with nothing selected. */
+  piano?: PianoKeys | null;
 }
+
+/** Item L9k: the keys the piano keyboard marks for some notes (PianoKeyboardController::updateNotesKeys): the notes'
+ *  written pitches, the written pitches of the other notes of their chords, then the same two by sounding pitch. */
+export type PianoKeys = [written: number[], writtenChords: number[], sounding: number[], soundingChords: number[]];
 
 /** Item L9r12: the grips of the element edited, in the units of the page's draw commands on `page`: each grip's
  *  center, the current one (-1 for none), whether they are a slur's or a tie's (the line through them is drawn), and
@@ -958,6 +964,9 @@ export type EngineResult = {
     metronome?: number;
     /** Item L9r11: the action changed the score outside the undo stack (Edit strings' OK), which marks it not saved. */
     outsideStack?: boolean;
+    /** Item L9k: the notes a MIDI key entered ("midi-input": NotationMidiInput's notesReceived), as the piano keyboard
+     *  marks them (PianoKeys). */
+    midiKeys?: PianoKeys;
   };
   /** Item L9h: null where there is no place for a note (or out of note input). */
   shadowNote: ShadowNote | null;

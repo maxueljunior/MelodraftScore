@@ -61,6 +61,7 @@ import {
   type PartOp,
   type PartsKept,
   type PartsState,
+  type PianoKeys,
   type ShownNotation,
   type BrailleIndex,
   type BraillePrefs,
@@ -2445,6 +2446,7 @@ async function handle(data: EngineRequest): Promise<void> {
           playInput?: boolean;
           metronome?: number;
           outsideStack?: boolean;
+          midiKeys?: PianoKeys;
         };
         if (parsed.clipboard !== undefined) clipboard = parsed.clipboard;
         // Item L9a: an action that changed the score is kept to be done again (Undo and Redo as the parts' are), and
@@ -2476,6 +2478,7 @@ async function handle(data: EngineRequest): Promise<void> {
             playInput: parsed.playInput,
             metronome: parsed.metronome,
             outsideStack: parsed.outsideStack,
+            midiKeys: parsed.midiKeys,
           },
         });
         break;

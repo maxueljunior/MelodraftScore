@@ -1541,9 +1541,46 @@ type InLanguages = { en: string; pt: string; es: string; fr: string; de: string;
 export const GRID_DIALOG: Record<'title' | 'horizontal' | 'vertical' | 'sp', InLanguages> = ${JSON.stringify(gridDialog)};
 `;
 
+// Item L9k: the texts of the piano keyboard (PianoKeyboardPanelContextMenuModel::makeViewMenu: TranslatableString(
+// "notation", ...)) and its octave labels (PianoKeyboardView::paintWhiteKeys: qtrc("global/pitchName", "C4")), in every
+// language, each checked in the file that has it.
+const outPiano = 'leve/src/pianoData.ts';
+const pianoMenuSource = readFileSync(join(ms, 'src/notationscene/qml/MuseScore/NotationScene/pianokeyboard/pianokeyboardpanelcontextmenumodel.cpp'), 'utf8');
+const pianoViewSource = readFileSync(join(ms, 'src/notationscene/qml/MuseScore/NotationScene/pianokeyboard/pianokeyboardview.cpp'), 'utf8');
+if (!pianoViewSource.includes('muse::qtrc("global/pitchName", octaveLabel.c_str())')) throw new Error('pianokeyboardview.cpp has not got its octave labels');
+const pianoText = (en) => {
+  if (!pianoMenuSource.includes(`TranslatableString("notation", "${en}")`)) throw new Error(`no "${en}" in pianokeyboardpanelcontextmenumodel.cpp`);
+  return inLanguages('notation', en);
+};
+// (the octave labels are untranslated in some languages: the English, as qtrc gives it, without counting it missing)
+const pitchName = (en) => ({ en, pt: pt.get(`global/pitchName\u0000${en}`) ?? en, ...xOf('global/pitchName', en) });
+const pianoTexts = {
+  view: pianoText('View'),
+  large: pianoText('Large'),
+  normal: pianoText('Normal'),
+  small: pianoText('Small'),
+  keys128: pianoText('128 keys (full)'),
+  keys88: pianoText('88 keys (piano)'),
+  keys61: pianoText('61 keys'),
+  keys49: pianoText('49 keys'),
+  keys25: pianoText('25 keys'),
+};
+const pianoOctaves = [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => pitchName(`C${n}`));
+const pianoDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L9k: the texts of the piano keyboard's menu (PianoKeyboardPanelContextMenuModel) and its octave labels, "C-1" to
+// "C9" (PianoKeyboardView: qtrc("global/pitchName")), in every language of the app (MuseScore's own translation; a text
+// it has not translated is in English, as in the app).
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export const PIANO_TEXTS: Record<${Object.keys(pianoTexts).map((k) => `'${k}'`).join(' | ')}, InLanguages> = ${JSON.stringify(pianoTexts)};
+
+export const PIANO_OCTAVES: InLanguages[] = ${JSON.stringify(pianoOctaves)};
+`;
+
 const outputs = {
   [outTuplet]: tupletDataText,
   [outGrid]: gridDataText,
+  [outPiano]: pianoDataText,
   [outStrings]: stringsDataText,
   [outKit]: kitDataText,
   [out]: text,

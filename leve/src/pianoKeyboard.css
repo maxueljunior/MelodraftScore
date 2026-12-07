@@ -1,0 +1,69 @@
+/* View > Piano keyboard (pianoKeyboard.ts, item L9k), downloaded with it. A band under the score (the desktop's dock at
+   the bottom): a head with the panel's name, the whole keyboard small (the part shown outlined; a press or a drag moves
+   it) and the panel's menu and close, then the keys. The tokens are style.css's. */
+.piano {
+  grid-area: piano;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--card);
+  border-top: 1px solid var(--ink);
+}
+.piano[hidden] {
+  display: none;
+}
+.piano-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: calc(var(--hit) + 4px);
+  padding: 0 4px 0 14px;
+}
+.piano-head h2 {
+  flex: none;
+  margin: 0 8px 0 0;
+  font-size: 16px;
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+  white-space: nowrap;
+}
+.piano-overview {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 640px;
+  height: 18px;
+  margin-right: auto;
+  cursor: pointer;
+  touch-action: none;
+}
+/* The keys: as high as the desktop's at the Normal width (128 pixels and the spacing), less on a phone */
+.piano-keys {
+  display: block;
+  width: 100%;
+  height: 132px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: pointer;
+}
+.piano-keys:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+@media (pointer: coarse) {
+  .piano-overview {
+    height: 28px;
+  }
+}
+@media (max-width: 600px) {
+  .piano-head {
+    padding-left: 10px;
+  }
+  .piano-head h2 {
+    margin-right: 4px;
+  }
+  .piano-keys {
+    height: 104px;
+  }
+}
