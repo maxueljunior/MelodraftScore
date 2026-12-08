@@ -47,9 +47,19 @@ export interface BlockFigures {
   /** The counts, from the first block with sound. */
   blocks: number;
   /** Blocks that ended 20 ms or more behind the audio clock (against the block most on time), and how many times a
-   *  run of them began. */
+   *  run of them began. Item L5u: the audio clock does not catch up after such a jump (Safari), so the probe measures
+   *  again from there, as after a stop: each jump is one late block, and the ones after it are on time again. */
   late: number;
   lateTimes: number;
+  /** Item L5u: the last late blocks (up to 20), each with when it was: `atS`, the seconds of audio since the first
+   *  block with sound; `behindMs`, how far behind; `at`, the worklet's Date.now at its end (the page's clock too);
+   *  `waited`, the messages that held the audio thread since the block before (see `held`). */
+  episodes: { atS: number; behindMs: number; at: number; waited: { what: string; ms: number }[] }[];
+  /** Item L5u: the last messages (up to 20) that held the audio thread 20 ms or more between two blocks: the page's
+   *  (`what` is their type: the sound font read, its pieces put in place) and the engine worker's ("rpc": tracks added,
+   *  sounds chosen), with `ms` and `at` (Date.now at their end), and `jumpMs`, how much the audio clock fell behind
+   *  across them (unknown before the first block with sound): none where a browser skips the frames it missed. */
+  held: { what: string; ms: number; at: number; jumpMs?: number }[];
   /** Blocks that took 3 ms or more to make. */
   slow: number;
   /** The worst block behind, and the slowest one's time, since the last message (the page keeps the worst). */
@@ -71,14 +81,48 @@ export function measureBlocks(listener: (seen: BlockFigures) => void): void {
 /** Item L7i: the probe of tools/leve/measure-app.mjs (blockProbe, item L5i), joined to the worklet's script, which then
  *  tells the page what it counted (on the worklet's own port) every 100 blocks and at each late block. The clock is
  *  the worklet's Date.now (whole milliseconds). A jump of more than a second is the audio clock stopped by the
- *  system, not a late block: the count goes on from there. */
-const BLOCK_PROBE = `
+ *  system, not a late block: the count goes on from there. Item L5u: so does a late block (20 ms or more behind): on
+ *  the iPhone the audio clock never caught up after one, and every block after it counted as late (76,316 "in 2
+ *  times"); now each is one late block, kept in `episodes` with when it came, and the probe measures from there. A
+ *  browser that catches up (blocks closer together after a late one) takes the measure back down by itself. */
+export const BLOCK_PROBE = `
 {
   const process = MuseDriverProcessor.prototype.process;
-  const seen = { run: Math.random(), blocks: 0, late: 0, lateTimes: 0, worstBehindMs: 0, slow: 0, worstBlockMs: 0, busyMs: 0, stops: 0, sampleRate };
+  const seen = { run: Math.random(), blocks: 0, late: 0, lateTimes: 0, episodes: [], held: [], worstBehindMs: 0, slow: 0, worstBlockMs: 0, busyMs: 0, stops: 0, sampleRate };
+  const timed = (what, handle, self, event) => {
+    const from = Date.now();
+    try {
+      return handle.call(self, event);
+    } finally {
+      const end = Date.now();
+      if (end - from >= 20) {
+        const entry = { what: what(event), ms: end - from, at: end };
+        seen.held.push(entry);
+        if (seen.held.length > 20) seen.held.shift();
+        between.push(entry);
+      }
+    }
+  };
+  /** The messages that held the thread since the last block, and the last block's gap. */
+  let between = [];
+  let lastGap = null;
+  const onMessageFromMain = MuseDriverProcessor.prototype.onMessageFromMain;
+  MuseDriverProcessor.prototype.onMessageFromMain = function (event) {
+    return timed((e) => String((e.data && e.data.type) || 'page'), onMessageFromMain, this, event);
+  };
+  const init = MuseDriverProcessor.prototype.init;
+  MuseDriverProcessor.prototype.init = function (data) {
+    init.call(this, data);
+    const port = typeof MuseAudio !== 'undefined' && MuseAudio.mainPort;
+    if (port && port.onmessage) {
+      const listen = port.onmessage;
+      port.onmessage = (event) => timed(() => 'rpc', listen, port, event);
+    }
+  };
   let onTime = Infinity;
   let sounding = false;
   let wasLate = false;
+  let firstFrame = 0;
   MuseDriverProcessor.prototype.process = function (inputs, outputs, parameters) {
     const start = Date.now();
     const result = process.call(this, inputs, outputs, parameters);
@@ -86,9 +130,19 @@ const BLOCK_PROBE = `
     if (!sounding) {
       const out = outputs[0] && outputs[0][0];
       for (let i = 0; out && i < out.length && !sounding; i += 1) sounding = out[i] > 1e-3 || out[i] < -1e-3;
-      if (!sounding) return result;
+      if (!sounding) {
+        between = [];
+        return result;
+      }
+      firstFrame = currentFrame;
     }
     const gap = end - (currentFrame / sampleRate) * 1000;
+    // (how much the audio clock fell behind across a message that held the thread: none where the browser skips the
+    // frames it missed, all of it where it does not)
+    const waited = between;
+    between = [];
+    if (waited.length && lastGap !== null) waited[waited.length - 1].jumpMs = Math.round(gap - lastGap);
+    lastGap = gap;
     if (gap < onTime) onTime = gap;
     let behind = gap - onTime;
     if (behind > 1000) {
@@ -104,6 +158,9 @@ const BLOCK_PROBE = `
     if (late) {
       seen.late += 1;
       if (!wasLate) seen.lateTimes += 1;
+      seen.episodes.push({ atS: Math.round(((currentFrame - firstFrame) / sampleRate) * 10) / 10, behindMs: Math.round(behind * 10) / 10, at: end, waited: waited.map(({ what, ms }) => ({ what, ms })) });
+      if (seen.episodes.length > 20) seen.episodes.shift();
+      onTime = gap;
     }
     wasLate = late;
     if (behind > seen.worstBehindMs) seen.worstBehindMs = Math.round(behind * 10) / 10;

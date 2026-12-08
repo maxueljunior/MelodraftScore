@@ -308,6 +308,7 @@ if (location.hash === '#medir') {
       usedMB: engineUsedMB,
       scoresLimit: ENGINE_SCORES,
       budgetMB: (window as unknown as { leveEngineBudgetMB?: number }).leveEngineBudgetMB ?? ENGINE_BUDGET_MB,
+      position: `${lastPlay.status === 'running' ? 'tocando' : lastPlay.status === 'paused' ? 'em pausa' : 'parado'}, ${formatTime(lastPlay.secs ?? 0)}, compasso ${lastPlay.measure ?? 1}.${lastPlay.beat ?? 1}`,
     }));
   });
 }
@@ -457,6 +458,7 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     tell(text);
     return;
   }
+  measure?.doing(`abrindo ${name}`);
   const already = scores.find((s) => s.id === id);
   if (already) {
     await activate(already);
@@ -800,6 +802,7 @@ let openingAgain: OpenScore | null = null;
 
 async function openInEngine(score: OpenScore): Promise<void> {
   const started = performance.now();
+  measure?.doing('o motor abrindo uma aba');
   await openInEngineNow(score);
   // (item L7i: the engine's time to come back to a tab, with #medir)
   measure?.switched(openedAgain ? 'again' : 'kept', performance.now() - started);
@@ -1384,6 +1387,7 @@ function formatTime(secs: number): string {
 function showPlay(state: PlayState): void {
   // The metronome's channel in the mixer shows whether it sounds.
   if (panel === 'mixer' && (state.metronome !== lastPlay.metronome || state.countIn !== lastPlay.countIn)) void mixer?.refresh();
+  if (measure && state.status !== lastPlay.status) measure.doing(state.status === 'running' ? 'Tocar' : state.status === 'paused' ? 'Pausar' : 'Parar');
   lastPlay = state;
   const running = state.status === 'running';
   // The wait before the audio engine goes starts when it stops playing (item L5v).
@@ -1393,30 +1397,45 @@ function showPlay(state: PlayState): void {
   } else if (!audioIdleTimer) {
     watchAudioIdle();
   }
-  $('#loop').setAttribute('aria-pressed', String(!!state.loop));
-  $('#metronome').setAttribute('aria-pressed', String(!!state.metronome));
-  view.setLoop(state.loopIn ?? null, state.loopOut ?? null);
-  document.body.dataset.play = state.status;
-  playButton.querySelector('use')!.setAttribute('href', running ? '#i-pause' : '#i-play');
+  // Item L5u: while playing this comes up to 60 times a second, and the position is all that changes most times: the
+  // rest is written only when it changes (each write lays the status bar out again, which a phone feels).
   const { title, shortcut } = action('play');
-  const label = running ? t('pause') : title;
-  playButton.setAttribute('aria-label', label);
-  playButton.title = shortcut ? `${label} (${shortcut})` : label;
-  // PlaybackController::isPlayAllowed: off while every instrument of the notation shown is hidden (item L5l)
-  const allowed = state.allowed !== false;
-  playButton.setAttribute('aria-disabled', String(!allowed));
-  if (!allowed) playButton.title = t('playNoVisible');
-  $('#play-time').textContent = formatTime(state.secs ?? 0);
-  $('#play-pos').textContent = `${state.measure ?? 1}.${state.beat ?? 1}`;
-  $('#play-bpm').textContent = `= ${state.bpm ?? '–'}`;
+  const shown = `${running}|${state.loop}|${state.metronome}|${state.allowed}|${title}|${shortcut}`;
+  // (the view's loop markers: a score opened again in the view has none until told)
+  view.setLoop(state.loopIn ?? null, state.loopOut ?? null);
+  if (shown !== playShown) {
+    playShown = shown;
+    $('#loop').setAttribute('aria-pressed', String(!!state.loop));
+    $('#metronome').setAttribute('aria-pressed', String(!!state.metronome));
+    playButton.querySelector('use')!.setAttribute('href', running ? '#i-pause' : '#i-play');
+    const label = running ? t('pause') : title;
+    playButton.setAttribute('aria-label', label);
+    playButton.title = shortcut ? `${label} (${shortcut})` : label;
+    // PlaybackController::isPlayAllowed: off while every instrument of the notation shown is hidden (item L5l)
+    const allowed = state.allowed !== false;
+    playButton.setAttribute('aria-disabled', String(!allowed));
+    if (!allowed) playButton.title = t('playNoVisible');
+  }
+  if (document.body.dataset.play !== state.status) document.body.dataset.play = state.status;
+  setText($('#play-time'), formatTime(state.secs ?? 0));
+  setText($('#play-pos'), `${state.measure ?? 1}.${state.beat ?? 1}`);
+  setText($('#play-bpm'), `= ${state.bpm ?? '–'}`);
   const percent = Math.round((state.multiplier ?? 1) * 100);
   const pct = $('#play-pct');
-  pct.textContent = `${percent}%`;
+  setText(pct, `${percent}%`);
   pct.hidden = percent === 100;
-  if (document.activeElement !== speedNum) speedNum.value = String(percent);
-  speedRange.value = String(percent);
+  if (document.activeElement !== speedNum && speedNum.value !== String(percent)) speedNum.value = String(percent);
+  if (speedRange.value !== String(percent)) speedRange.value = String(percent);
   $<HTMLButtonElement>('#speed-reset').disabled = percent === 100;
   view.setCursor(running ? (state.cursor ?? null) : null);
+  if (running && state.cursor) measure?.cursorMoved();
+}
+
+/** What showPlay last wrote of the play button and the loop (item L5u: written again only when it changes). */
+let playShown = '';
+/** Writes a text only when it changes (item L5u). */
+function setText(element: HTMLElement, text: string): void {
+  if (element.textContent !== text) element.textContent = text;
 }
 
 async function sendPlay(command: PlayCommand, value?: number): Promise<void> {
@@ -1469,7 +1488,12 @@ async function doStartAudio(): Promise<boolean> {
     // (item L7i: with #medir, the worklet counts the blocks of audio that come late)
     if (location.hash === '#medir') measureBlocks((seen) => measure?.blocks(seen));
     const midiOut = { open: () => midi.outputOpen(), send: (messages: number[]) => void midi.send(messages) };
+    let lastStep = '';
     const output = new AudioOutput(context, engine, new URL('.', document.baseURI).href, files, LOG, (progress) => {
+      // (item L5u: #medir says what the page did before a late block of audio)
+      const step = progress.step === 'soundFont' ? (progress.received === progress.total ? 'sons baixados' : 'baixando sons') : progress.step;
+      if (measure && step !== lastStep) measure.doing(step === 'starting' ? 'iniciando o som' : step === 'sons baixados' || step === 'baixando sons' ? step : 'preparando o som');
+      lastStep = step;
       if (progress.step === 'soundFont') {
         // Only the sounds the score uses come: a few MB, so one decimal below 10.
         const digits = progress.total < 10e6 ? 1 : 0;

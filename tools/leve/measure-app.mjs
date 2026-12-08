@@ -197,6 +197,10 @@ async function watchTargets(page, onAudioLog) {
 // "late" is 20 ms or more ("lateTimes": how many times it began). "Slow" is a block that took 3 ms or more to make.
 // Headless Chromium in a virtual machine is late by itself (a worklet that only writes a sine: up to 61 ms behind,
 // docs/EVIDENCE.md, section 9, item L5h): compare runs, and trust "slow" and the samples decoded by notes more.
+// Item L5u: a late block makes the probe measure from there, as the page's probe (audio.ts, BLOCK_PROBE): Safari's
+// audio clock does not catch up after one, and every block after it counted as late; "episodes" keeps the last 20
+// (the seconds of audio since the first block with sound, how far behind, and Date.now). Chromium catches up after a
+// late block, and the measure comes back down with it, so its numbers are the same as before.
 // "busyMs" (item L5i) adds up the time each block took (whole milliseconds, so right on average over many), and
 // "firstBlockMs" is the first block with sound's. `--audio-slow=N` (item L5i, any system) makes the worklet's own
 // work N times longer, as on a processor N times slower: after each block, a busy loop of N - 1 times what the block
@@ -204,10 +208,11 @@ async function watchTargets(page, onAudioLog) {
 const blockProbe = (processor, tag) => `
 {
   const process = ${processor}.prototype.process;
-  const seen = { blocks: 0, slow: 0, worstBlockMs: 0, worstBlockAt: 0, late: 0, lateTimes: 0, worstBehindMs: 0, busyMs: 0, firstBlockMs: null, sampleRate };
+  const seen = { blocks: 0, slow: 0, worstBlockMs: 0, worstBlockAt: 0, late: 0, lateTimes: 0, episodes: [], worstBehindMs: 0, busyMs: 0, firstBlockMs: null, sampleRate };
   let onTime = Infinity;
   let sounding = false;
   let wasLate = false;
+  let firstFrame = 0;
   const slower = ${audioSlow};
   let loopsPerMs = 0;
   const spin = (loops) => {
@@ -234,6 +239,7 @@ const blockProbe = (processor, tag) => `
       const out = outputs[0][0];
       for (let i = 0; i < out.length && !sounding; i += 1) sounding = out[i] > 1e-3 || out[i] < -1e-3;
       if (!sounding) return result;
+      firstFrame = currentFrame;
     }
     const gap = end - (currentFrame / sampleRate) * 1000;
     if (gap < onTime) onTime = gap;
@@ -249,6 +255,9 @@ const blockProbe = (processor, tag) => `
     if (behind >= 20) {
       seen.late += 1;
       if (!wasLate) seen.lateTimes += 1;
+      seen.episodes.push({ atS: Math.round(((currentFrame - firstFrame) / sampleRate) * 10) / 10, behindMs: Math.round(behind * 10) / 10, at: end });
+      if (seen.episodes.length > 20) seen.episodes.shift();
+      onTime = gap;
     }
     wasLate = behind >= 20;
     if (behind > seen.worstBehindMs) seen.worstBehindMs = Math.round(behind * 10) / 10;

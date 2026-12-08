@@ -86,6 +86,16 @@
   margin: 0;
   text-wrap: pretty;
 }
+/* Item L5u: a long value (a late block of audio, with what the page did then) under its name, across the panel. */
+.mz-list .mz-wide {
+  grid-column: 1 / -1;
+}
+.mz-list dt.mz-wide {
+  margin-top: 4px;
+}
+.mz-list dd.mz-wide {
+  margin-bottom: 4px;
+}
 .mz-actions {
   display: flex;
   flex-wrap: wrap;

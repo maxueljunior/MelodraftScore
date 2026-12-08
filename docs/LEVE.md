@@ -61,11 +61,9 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 **Feitos:** a lista e o que cada um entregou estão em `docs/LEVE-REGISTRO.md`.
 
-*Ordem (revista em 2026-12-08): a medição no iPhone está pronta (L7i) e as abas medidas lá (L7h); agora o som no iPhone (L5u) e o L8, que fecha o lançamento.*
+*Ordem (revista em 2026-12-08): a medição no iPhone está pronta (L7i), as abas (L7h) e o som (L5u) medidos lá; agora a nova medida do som (L5u2) e o L8, que fecha o lançamento.*
 
-- [ ] **L5u. Blocos de áudio no iPhone (com o usuário) [Opus]**: pelo L7i (roteiro: registro, L7i); medidas: registro, L7h (iPhone) e L9r11 (PC). Corrigir:
-  a sonda que conta todo bloco como atrasado depois de um salto do relógio (76.316 "em 2 vezes", o áudio ocupado só 7,4%);
-  os dois atrasos de 427 e 644 ms; e o cursor que demora a passar entre as notas ao tocar.
+- [ ] **L5u2. O som e o cursor no iPhone, de novo (com o usuário) [Opus]**: o usuário mede com o painel novo (registro, L5u, o fim). Se os atrasos forem o recado das faixas antes do som (no PC, 126 a 170 ms ao tocar depois de trocar de aba), fechar sem mudar; se houver recado durante o som, tirá-lo do fio do áudio; se a linha "Cursor ao tocar" passar de uns 20 ms, ver o desenho.
 - [ ] **L8. Fechar o primeiro lançamento (com o usuário):** mostrar o que abre, toca, exporta e escreve, com as medidas, e combinar onde publicar.
 
 ### Depois do lançamento

@@ -800,10 +800,15 @@ input {
   justify-content: flex-start;
 }
 /* The playback cursor: a bar over the system that sounds, as tall as the system (the engine gives its place). */
+/* Item L5u: placed by a transform on a layer of its own (scoreView.ts, placeCursor): moving it while playing does not
+   lay the pages out nor paint them again. */
 .play-cursor {
   position: absolute;
+  top: 0;
+  left: 0;
   background: rgb(31 62 158 / 62%);
   pointer-events: none;
+  will-change: transform;
 }
 /* The loop's markers (LoopMarker::paint): a line over the system, with a triangle at its top pointing into the loop. */
 .loop-mark {

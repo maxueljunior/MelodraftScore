@@ -6,6 +6,10 @@
 // no performance.memory, so the memory test is opening scores in tabs until the page reloads, and what the page had
 // just before is kept in sessionStorage, which a reload keeps.
 //
+// Item L5u: each late block of audio is told apart, with when it came and what the page and the audio thread did then
+// (the messages that held the audio thread, the page's steps, the frames it took long to draw), and how often the
+// playback cursor moved and the screen drew while playing.
+//
 // Downloaded only with #medir (main.ts imports it then). In Portuguese only: it is a tool for the user's measurements
 // (items L7h and L5u), not a part of the app (decision in docs/LEVE-REGISTRO.md, item L7i).
 import './measure.css';
@@ -20,6 +24,8 @@ export interface TabsNow {
   usedMB: number;
   scoresLimit: number;
   budgetMB: number;
+  /** Item L5u: where the playback is ("tocando, 00:12.3, compasso 5.2"), for a late block of audio. */
+  position: string;
 }
 
 export interface Measure {
@@ -30,6 +36,11 @@ export interface Measure {
   /** The engine broke and a clean one took its place. */
   restarted(): void;
   blocks(seen: BlockFigures): void;
+  /** Item L5u: the playback cursor moved (showPlay, while playing). */
+  cursorMoved(): void;
+  /** Item L5u: what the page is doing now (Play, a score opened, the sound font downloaded), told by main.ts; a late
+   *  block of audio says what came just before it. */
+  doing(what: string): void;
 }
 
 /** The audio counts that add up (the worst values are kept apart, page-side). */
@@ -50,7 +61,48 @@ interface Counts {
   /** The most tabs open at once, and the engine's memory at most. */
   maxTabs: number;
   maxUsedMB: number;
+  /** Item L5u: each late block of audio, numbered and described when the page heard of it (the first 6 and the last 6),
+   *  and how many came. */
+  episodes: Episode[];
+  episodesSeen: number;
+  /** Item L5u: the cursor's moves and the screen's frames while playing: how many, their time in all, the longest
+   *  (ms). A pause of more than a second between two moves is a stop, not a slow move. */
+  moves: Frames;
+  frames: Frames;
+  /** Item L5u: the messages that held the audio thread 20 ms or more (BlockFigures.held), and the longest. */
+  held: number;
+  heldWorst: BlockFigures['held'][number] | null;
 }
+
+/** Item L5u: what each message that held the audio thread was (audio_worklet_processor.js, sound-parts-worklet.js). */
+const HELD: Record<string, string> = {
+  SOUND_FONT_DATA: 'lendo a fonte de som',
+  LEVE_SOUND_FONT_PARTS: 'pondo sons novos na fonte',
+  rpc: 'um recado do motor (faixas e sons da partitura)',
+};
+/** A message that held the audio thread: what, how long, and how much the audio clock fell behind across it (none
+ *  where the browser skips the frames it missed; unknown before the first block with sound). */
+const heldText = (entry: { what: string; ms: number; jumpMs?: number }) =>
+  `${number(entry.ms)} ms, ${HELD[entry.what] ?? entry.what}${entry.jumpMs === undefined ? '' : `; o relógio do áudio atrasou ${number(entry.jumpMs)} ms`}`;
+
+/** Item L5u: a late block of audio, its number, and where the playback was when the page heard of it. */
+interface Episode {
+  n: number;
+  episode: BlockFigures['episodes'][number];
+  position: string;
+}
+
+interface Frames {
+  count: number;
+  totalMs: number;
+  worstMs: number;
+}
+const noFrames = (): Frames => ({ count: 0, totalMs: 0, worstMs: 0 });
+const addFrame = (frames: Frames, ms: number) => {
+  frames.count += 1;
+  frames.totalMs += ms;
+  frames.worstMs = Math.max(frames.worstMs, ms);
+};
 
 interface Kept {
   loads: number;
@@ -71,6 +123,12 @@ const fresh = (): Counts => ({
   worstBlockMs: 0,
   maxTabs: 0,
   maxUsedMB: 0,
+  episodes: [],
+  episodesSeen: 0,
+  moves: noFrames(),
+  frames: noFrames(),
+  held: 0,
+  heldWorst: null,
 });
 /** a + b × sign, count by count. */
 const add = (a: Sums, b: Sums, sign = 1): Sums => Object.fromEntries(SUMS.map((name) => [name, a[name] + sign * b[name]])) as Sums;
@@ -165,14 +223,29 @@ export function startMeasure(now: () => TabsNow): Measure {
           ? `${number(audio.blocks)} (${seconds(audioMs)} de som)`
           : 'nenhum ainda: toque a partitura',
       ],
-      ['Atrasados', audio.blocks ? `${number(audio.late)}, em ${plural(audio.lateTimes, 'vez', 'vezes')}; o pior ${number(counts.worstBehindMs, 1)} ms atrás` : '—'],
+      ['Atrasos', audio.blocks ? `${number(audio.late)}; o pior ${number(counts.worstBehindMs, 1)} ms atrás` : '—'],
+      ...counts.episodes.map((episode): [string, string] => [`Atraso ${episode.n}`, describe(episode)]),
       [
         'O bloco mais lento',
         audio.blocks
           ? `${number(counts.worstBlockMs)} ms; ${number(audio.slow)} com 3 ms ou mais; ocupado ${number(audioMs ? (audio.busyMs / audioMs) * 100 : 0, 1)}%`
           : '—',
       ],
+      [
+        'Áudio parado por recados',
+        counts.held && counts.heldWorst
+          ? `${plural(counts.held, 'vez', 'vezes')} de 20 ms ou mais; o mais longo ${heldText(counts.heldWorst)}`
+          : audio.blocks
+            ? 'nenhuma vez'
+            : '—',
+      ],
       ['Som parado pelo sistema', audio.blocks ? plural(audio.stops, 'vez', 'vezes') : '—'],
+      [
+        'Cursor ao tocar',
+        counts.moves.count
+          ? `${plural(counts.moves.count, 'movimento', 'movimentos')}, um a cada ${number(counts.moves.totalMs / counts.moves.count)} ms (o pior ${number(counts.moves.worstMs)} ms); a tela, um quadro a cada ${number(counts.frames.totalMs / Math.max(1, counts.frames.count))} ms (o pior ${number(counts.frames.worstMs)} ms)`
+          : '—',
+      ],
     ];
   };
 
@@ -188,7 +261,7 @@ export function startMeasure(now: () => TabsNow): Measure {
     const rows = lines();
     const audio = audioAll();
     const tabs = now();
-    sum.textContent = `${plural(tabs.tabs, 'aba', 'abas')}, ${number(tabs.open + tabs.kept)} no motor · ${audio.blocks ? plural(audio.late, 'atrasado', 'atrasados') : 'sem som'}`;
+    sum.textContent = `${plural(tabs.tabs, 'aba', 'abas')}, ${number(tabs.open + tabs.kept)} no motor · ${audio.blocks ? plural(audio.late, 'atraso', 'atrasos') : 'sem som'}`;
     if (!body.hidden) {
       list.replaceChildren(
         ...rows.flatMap(([name, value]) => {
@@ -196,6 +269,8 @@ export function startMeasure(now: () => TabsNow): Measure {
           term.textContent = name;
           const detail = document.createElement('dd');
           detail.textContent = value;
+          // (a long one, as a late block's story, under its name, across the panel)
+          if (value.length > 90) term.className = detail.className = 'mz-wide';
           return [term, detail];
         }),
       );
@@ -251,15 +326,66 @@ export function startMeasure(now: () => TabsNow): Measure {
   window.setInterval(show, 1000);
   show();
 
+  // Item L5u: what the page did lately (Date.now, the worklet's clock too), for the late blocks of audio: what main.ts
+  // tells, the page hidden or shown, and the frames the page took long to draw (Safari has no long tasks API).
+  const did: { at: number; what: string }[] = [];
+  const doing = (what: string) => {
+    did.push({ at: Date.now(), what });
+    if (did.length > 80) did.shift();
+    // (the cursor waits at the start for the sound to start: its moves count from the third after Tocar)
+    if (what === 'Tocar') movesToSkip = 2;
+  };
+  let lastFrame = 0;
+  document.addEventListener('visibilitychange', () => {
+    doing(document.hidden ? 'a página ficou escondida' : 'a página voltou à tela');
+    // (the time hidden is not a frame)
+    lastFrame = 0;
+    lastMove = 0;
+  });
+  let lastMove = 0;
+  let movesToSkip = 0;
+  const frame = (time: number) => {
+    const ms = time - lastFrame;
+    if (lastFrame && !document.hidden) {
+      if (ms >= 100) doing(`a tela parada ${number(ms)} ms`);
+      if (document.body.dataset.play === 'running' && ms < 1000) addFrame(counts.frames, ms);
+    }
+    lastFrame = time;
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+
+  /** A late block of audio: when, what the audio thread waited for (the messages it handled since the block before),
+   *  and what the page did from 2 s before it to 1 s after (described each time it is shown: what came after it is
+   *  known only later, as Tocar, which the page shows once the audio engine has the score's tracks). */
+  const describe = ({ episode, position }: Episode) => {
+    const from = episode.at - episode.behindMs;
+    const near = did
+      .filter((entry) => entry.at >= from - 2000 && entry.at <= episode.at + 1000)
+      .slice(0, 6)
+      .map((entry) => `${entry.what} (${entry.at < from ? `${seconds(from - entry.at)} antes` : entry.at <= episode.at ? 'durante' : `${seconds(entry.at - episode.at)} depois`})`);
+    return [
+      `${number(episode.behindMs, 1)} ms, aos ${seconds(episode.atS * 1000)} de som, às ${new Date(episode.at).toLocaleTimeString('pt-BR')}`,
+      episode.waited?.length ? `o áudio esperou: ${episode.waited.map(heldText).join(', ')}` : 'o áudio não esperou recado',
+      `a página: ${near.length ? near.join(', ') : 'nada registrado'}`,
+      position,
+    ].join('; ');
+  };
+  /** The late blocks already described (the worklet sends its last 20 each time; Zerar does not forget them). */
+  const described = new Set<string>();
+
   return {
     dropped() {
       counts.drops += 1;
+      doing('o motor soltou uma partitura');
     },
     switched(kind, ms) {
       (kind === 'kept' ? counts.backKept : counts.backAgain).push(ms);
+      doing(kind === 'kept' ? 'voltou a uma aba guardada' : 'abriu de novo uma aba solta');
     },
     restarted() {
       counts.restarts += 1;
+      doing('o motor reiniciou');
     },
     blocks(seen) {
       const run = counts.audio;
@@ -268,6 +394,30 @@ export function startMeasure(now: () => TabsNow): Measure {
       counts.audio = { ...seen };
       counts.worstBehindMs = Math.max(counts.worstBehindMs, seen.worstBehindMs);
       counts.worstBlockMs = Math.max(counts.worstBlockMs, seen.worstBlockMs);
+      for (const episode of seen.episodes ?? []) {
+        const key = `${seen.run} ${episode.at} ${episode.behindMs}`;
+        if (described.has(key)) continue;
+        described.add(key);
+        counts.episodesSeen += 1;
+        counts.episodes.push({ n: counts.episodesSeen, episode, position: now().position });
+        // (the first ones and the last ones)
+        if (counts.episodes.length > 12) counts.episodes.splice(6, 1);
+      }
+      for (const entry of seen.held ?? []) {
+        const key = `${seen.run} ${entry.at} ${entry.what}`;
+        // (the audio engine starting is not while it plays)
+        if (described.has(key) || entry.what === 'INITIALIZE_DRIVER') continue;
+        described.add(key);
+        counts.held += 1;
+        if (!counts.heldWorst || entry.ms > counts.heldWorst.ms) counts.heldWorst = { ...entry };
+      }
     },
+    cursorMoved() {
+      const time = performance.now();
+      if (movesToSkip) movesToSkip -= 1;
+      else if (lastMove && time - lastMove < 1000) addFrame(counts.moves, time - lastMove);
+      lastMove = time;
+    },
+    doing,
   };
 }

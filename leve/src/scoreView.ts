@@ -64,6 +64,10 @@ export class ScoreView {
   /** The playback cursor: a bar over the page it is on, shown while the score plays. */
   private readonly cursorEl = document.createElement('div');
   private cursor: PlayCursor | null = null;
+  /** Item L5u: where the cursor is drawn, in CSS pixels inside the pages, and its size as last written: it moves by a
+   *  transform (the compositor's, without laying the page out or painting it again, up to 60 times a second while
+   *  playing), and following it reads these numbers instead of the element's offsets (which would lay it out). */
+  private cursorBox = { left: 0, top: 0, width: '', height: '' };
   /** When the user last scrolled by hand: the view does not follow the cursor right after. */
   private userScrolled = 0;
   /** The view follows the cursor (MuseScore's "Pan score automatically"). */
@@ -643,16 +647,16 @@ export class ScoreView {
     if (!cursor || !this.follow || this.cursorEl.hidden || performance.now() - this.userScrolled < 2500) return;
     // MuseScore pans the score so the cursor stays in view; here the view jumps to it when it is outside.
     const s = this.scroller;
-    const c = this.cursorEl;
-    const left = c.offsetLeft;
-    const top = c.offsetTop;
+    const { left, top } = this.cursorBox;
+    const width = parseFloat(this.cursorBox.width);
+    const height = parseFloat(this.cursorBox.height);
     const marginX = Math.min(48, s.clientWidth / 8);
-    if (left < s.scrollLeft + marginX || left + c.offsetWidth > s.scrollLeft + s.clientWidth - marginX) {
+    if (left < s.scrollLeft + marginX || left + width > s.scrollLeft + s.clientWidth - marginX) {
       s.scrollLeft = left - s.clientWidth * 0.15;
     }
-    if (top < s.scrollTop || top + c.offsetHeight > s.scrollTop + s.clientHeight) {
+    if (top < s.scrollTop || top + height > s.scrollTop + s.clientHeight) {
       // The whole system when it fits; its top otherwise.
-      s.scrollTop = c.offsetHeight < s.clientHeight ? top - (s.clientHeight - c.offsetHeight) / 2 : top - 16;
+      s.scrollTop = height < s.clientHeight ? top - (s.clientHeight - height) / 2 : top - 16;
     }
   }
 
@@ -665,10 +669,15 @@ export class ScoreView {
     if (this.cursorEl.parentElement !== this.pages) this.pages.append(this.cursorEl);
     const scale = CSS_PX_PER_UNIT * this.zoomValue;
     const style = this.cursorEl.style;
-    style.left = `${slot.canvas.offsetLeft + this.cursor.x * scale}px`;
-    style.top = `${slot.canvas.offsetTop + this.cursor.y * scale}px`;
-    style.width = `${Math.max(2, this.cursor.w * scale)}px`;
-    style.height = `${this.cursor.h * scale}px`;
+    const box = this.cursorBox;
+    box.left = slot.canvas.offsetLeft + this.cursor.x * scale;
+    box.top = slot.canvas.offsetTop + this.cursor.y * scale;
+    style.transform = `translate(${box.left}px, ${box.top}px)`;
+    // (the size changes only with the system or the zoom: written only then)
+    const width = `${Math.max(2, this.cursor.w * scale)}px`;
+    const height = `${this.cursor.h * scale}px`;
+    if (width !== box.width) style.width = box.width = width;
+    if (height !== box.height) style.height = box.height = height;
     this.cursorEl.hidden = false;
   }
 
