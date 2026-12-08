@@ -67,6 +67,7 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
+- [ ] **L12. Os atalhos que o navegador toma [Opus]**: Ctrl+N, Ctrl+T, Ctrl+W, Ctrl+Shift+N e outros não chegam à página numa aba comum. Conferir quais atalhos do MuseScore o Chrome, o Edge e o Safari do iPhone tomam, e se o app instalado os libera; para esses, um atalho com Alt a mais, mostrado no menu, mantendo o Ctrl (decisão do usuário, 2026-12-08).
 - [ ] **L9r19b. O arrastar das alças pelo protótipo [Sonnet]**: com o build do protótipo (`npm run dev:wasm`), o cenário `drag:` do `run-prototype-keys.mjs` em `base.mscz` e o `.mscx` igual ao do `check-note-input.mjs` (registro, L9r12 e L9r19); "Ajustar à grade" vai com o L10h.
 - [ ] **L10c2. A formatação do texto editado [Opus]**: a barra de texto (negrito, itálico, sublinhado, tachado, sobrescrito, subscrito, fonte e tamanho, `text-b` e os outros) e os Caracteres especiais (F2), com o `.mscx` igual ao do app real (`tools/leve/text-real.ps1`, registro L10c).
 - [ ] **L10c3. O resto do texto editado [Opus]**: o popup das dinâmicas (Ctrl+D) e as dinâmicas nas pontas do crescendo, a mudança de instrumento (pede o instrumento), a navegação entre textos (Tab, o Espaço do dedilhado e do sticking), e o texto editado ao trocar de aba (hoje a edição é esquecida sem juntar as mudanças numa só; registro L10c).
@@ -119,6 +120,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - 2026-12-05 (usuário): para gastar o mínimo, todo agente Opus 5.5 roda no esforço medium, também os itens [Fable] e as retentativas; os [Sonnet] seguem com o Sonnet 5.5, no esforço medium. Troca os esforços da regra 9.
 - 2026-12-08 (usuário, L8): o primeiro lançamento é publicado no Cloudflare Pages, com a conta do usuário (ele faz o login).
 - 2026-12-08 (usuário): o usuário só tem iPhone. A medição em aparelho de verdade (L7h, L5u) é no iPhone, com os números mostrados pela própria página (L7i), e não num Android pelo USB.
+- 2026-12-08 (usuário): os atalhos do MuseScore que o navegador toma (Ctrl+N e outros) ganham também uma versão com Alt, mostrada no menu, e o Ctrl continua valendo (L12). Publicar até o L10c antes de anunciar aos usuários; depois, o usuário decide os próximos passos.
 - 2026-12-06 (usuário): o L9r19b (o arrastar das alças comparado com o protótipo) vai para "Depois do lançamento": não há build do protótipo nesta máquina, e o arrastar já está conferido pelo código do MuseScore.
 - 2026-12-06 (usuário): todo agente pode mudar o que for preciso junto com a skill impeccable, e nunca deixa um defeito ir adiante: os avisos da impeccable e os defeitos achados são corrigidos no próprio item (regra 4).
 
