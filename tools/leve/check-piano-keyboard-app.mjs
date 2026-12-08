@@ -5,6 +5,8 @@
 //   once on the piano keyboard (opened by P, or by its rail button on a touch screen; the keys pressed with the mouse, or
 //   with a finger on a touch screen, the keys not shown reached by the overview): the two .mscx equal, and equal to the
 //   real app's (tests/fixtures/midi/notes, item 2e4a);
+// - item L9k2: in note input the mouse over a key shows its shadow note at the input's place, the same as the mouse
+//   over the score at that line draws (C♯5 on C5's line), hidden off the keys and out of note input; not by a finger;
 // - the keys marked: a key entered is marked as a MIDI key's, a note selected as the selection's;
 // - with Playback > Enable MIDI input off the piano keyboard still writes (the desktop sends its keys to the notation's
 //   MIDI input itself): a key with a note selected starts the note input and enters it;
@@ -153,10 +155,64 @@ for (const pitch of [72, 74, 76, 78]) await playKey(pitch);
 const entered = await state();
 if (entered.pressed !== null) fail(`a key is still pressed (${entered.pressed})`);
 if (!entered.fromMidi || entered.keys.join() !== '78') fail(`the key entered is not marked as a MIDI key's: ${JSON.stringify(entered)}`);
+const results = {};
+// 2b. Item L9k2: the mouse over a key in note input shows the key's shadow note (showShadowNoteForMidiPitch) at the
+// input's place, drawn as the mouse over the score at its notehead draws it (showShadowNoteForPosition); a key of the
+// same line, the same; off the keys, hidden; a finger has no hover
+const shadowNow = async () => {
+  await page.waitForTimeout(80);
+  await idle();
+  return page.evaluate(() => window.leveShadow());
+};
+if (touch) {
+  if (await shadowNow()) fail('a finger on a key showed a shadow note');
+  results.shadow = 'none by the finger';
+} else {
+  const hoverKey = async (pitch) => {
+    const point = await page.evaluate((k) => window.levePianoKey(k), pitch);
+    if (!point) return null;
+    await page.mouse.move(point.x, point.y - 4);
+    return shadowNow();
+  };
+  const e5 = await hoverKey(76);
+  if (!e5?.point) fail('the mouse over E5 showed no shadow note');
+  else {
+    const c5 = await hoverKey(72);
+    const cSharp5 = await hoverKey(73);
+    if (!c5 || !cSharp5 || c5.at.join() !== cSharp5.at.join()) fail(`C5 and C♯5 are not on the same line: ${c5?.at} ${cSharp5?.at}`);
+    if (c5 && c5.at[1] <= e5.at[1]) fail(`C5's shadow note is not under E5's: ${c5.at} ${e5.at}`);
+    if (c5 && c5.at[0] !== e5.at[0]) fail(`the shadow notes are not at the same place: ${c5.at} ${e5.at}`);
+    // The mouse over the score at E5's notehead: the same shadow note
+    await hoverKey(76);
+    await page.mouse.move(e5.point.x + 1, e5.point.y);
+    const byMouse = await shadowNow();
+    // (but the page's index, which only the pitch's reply has)
+    const unpaged = (s) => s?.replace(/^\{"page":\d+,/, '{');
+    if (!byMouse || unpaged(byMouse.drawn) !== unpaged(e5.drawn)) fail(`the piano key's shadow note is not the score's at its place: ${byMouse?.at} ${e5.at}`);
+    if (shot) {
+      await hoverKey(76);
+      await page.screenshot({ path: shot.replace(/\.png$/, '-shadow.png') });
+    }
+    // Off the keys (the piano's title), hidden
+    const title = await page.locator('#piano-title').boundingBox();
+    await hoverKey(74);
+    await page.mouse.move(title.x + 4, title.y + 4);
+    if (await shadowNow()) fail('the shadow note stayed after the mouse left the keys');
+    results.shadow = byMouse && unpaged(byMouse.drawn) === unpaged(e5.drawn) ? "E5's, as the mouse over the score draws it" : 'differ';
+  }
+}
 if (shot) await page.screenshot({ path: shot });
 await key('Escape');
+if (!touch) {
+  // Out of note input the keys show none
+  const point = await page.evaluate(() => window.levePianoKey(76));
+  if (point) {
+    await page.mouse.move(point.x, point.y - 4);
+    if (await shadowNow()) fail('a shadow note out of note input');
+    await page.mouse.move(point.x, point.y - 30);
+  }
+}
 const byPiano = await saved();
-const results = {};
 const fromMidi = differences(byMidi, byPiano);
 if (fromMidi.length) fail(`piano keyboard and MIDI keyboard: ${fromMidi.length} lines differ (${fromMidi.slice(0, 4).join('; ')})`);
 const fromReal = differences(real, byPiano);

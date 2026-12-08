@@ -67,6 +67,8 @@ export const keyName = (key: number): string =>
 export interface PianoHost {
   /** A key pressed (true) or released: MidiNoteInput.pianoKey. */
   key(key: number, pressed: boolean): void;
+  /** Item L9k2: the key under the mouse changed (null: none), PianoKeyboardController::setHoveredKey. */
+  hover(key: number | null): void;
   /** pianoKeyboard/numberOfKeys, kept with the preferences. */
   numberOfKeys(): number;
   setNumberOfKeys(count: number): void;
@@ -86,6 +88,8 @@ export class PianoKeyboard {
   private readonly more: HTMLButtonElement;
   private marks: PianoMarks = { keys: new Set(), other: new Set(), fromMidi: false };
   private pressed: number | null = null;
+  /** Item L9k2: the key under the mouse (PianoKeyboardController's m_hoveredKey). */
+  private hovered: number | null = null;
   private scaling = NORMAL_KEY_WIDTH_SCALING;
   private offset = 0;
   private layout: KeyLayout = layoutKeys(21, 88, 1, 0);
@@ -145,6 +149,10 @@ export class PianoKeyboard {
     this.keysEl.addEventListener('pointerup', (event) => this.up(event));
     this.keysEl.addEventListener('pointercancel', (event) => this.up(event));
     this.keysEl.addEventListener('lostpointercapture', (event) => this.up(event));
+    // Item L9k2: the mouse leaving the keys (PianoKeyboardView::hoverLeaveEvent); a finger has no hover
+    this.keysEl.addEventListener('pointerleave', (event) => {
+      if (event.pointerType !== 'touch' && this.pressing === null) this.setHovered(null);
+    });
     this.keysEl.addEventListener('wheel', (event) => this.wheel(event), { passive: false });
     this.keysEl.addEventListener('keydown', (event) => this.keyDown(event));
     this.keysEl.addEventListener('keyup', (event) => this.keyUp(event));
@@ -187,9 +195,10 @@ export class PianoKeyboard {
     this.relayout();
   }
 
-  /** The band hidden: a key still held is released. */
+  /** The band hidden: a key still held is released, and the mouse is no longer over a key. */
   release(): void {
     this.setPressed(null);
+    this.setHovered(null);
     this.pressing = null;
     this.touches.clear();
     this.pinch = null;
@@ -211,9 +220,9 @@ export class PianoKeyboard {
     if (!rect || !box.width || !this.layout.width) return null;
     return { x: box.left + ((rect.x + rect.w / 2) / this.layout.width) * box.width, y: box.top + box.height / 2 };
   }
-  state(): { pressed: number | null; keys: number[]; other: number[]; fromMidi: boolean; scaling: number; count: number } {
+  state(): { pressed: number | null; hovered: number | null; keys: number[]; other: number[]; fromMidi: boolean; scaling: number; count: number } {
     const sorted = (s: Set<number>) => [...s].sort((a, b) => a - b);
-    return { pressed: this.pressed, keys: sorted(this.marks.keys), other: sorted(this.marks.other), fromMidi: this.marks.fromMidi, scaling: this.scaling, count: this.count };
+    return { pressed: this.pressed, hovered: this.hovered, keys: sorted(this.marks.keys), other: sorted(this.marks.other), fromMidi: this.marks.fromMidi, scaling: this.scaling, count: this.count };
   }
 
   private menu(): MenuNode[] {
@@ -284,6 +293,14 @@ export class PianoKeyboard {
     this.draw();
   }
 
+  /** PianoKeyboardController::setHoveredKey: only a change goes on (the same key again does nothing, also after a
+   *  press of it). */
+  private setHovered(key: number | null): void {
+    if (key === this.hovered) return;
+    this.hovered = key;
+    this.host.hover(key);
+  }
+
   private keyOf(event: PointerEvent): number | null {
     const box = this.keysEl.getBoundingClientRect();
     return keyAt(this.layout, event.clientX - box.left - this.offset, event.clientY - box.top - this.top);
@@ -322,6 +339,9 @@ export class PianoKeyboard {
       return;
     }
     if (event.pointerId === this.pressing) this.setPressed(this.keyOf(event));
+    // Item L9k2: PianoKeyboardView::hoverMoveEvent, the mouse (or a pen) over the keys with no button held (Qt gives no
+    // hover to a view that grabbed the mouse); a finger has no hover
+    else if (event.pointerType !== 'touch' && this.pressing === null && !event.buttons) this.setHovered(this.keyOf(event));
   }
 
   private up(event: PointerEvent): void {

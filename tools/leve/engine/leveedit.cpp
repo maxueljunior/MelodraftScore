@@ -3223,6 +3223,44 @@ bool leve::shadowNoteShow(Score* score, const PointF& pos)
     return doShowShadowNote(score, shadowNote, params);
 }
 
+bool leve::shadowNoteShowForMidiPitch(Score* score, int pitch)
+{
+    //! NotationInteraction::showShadowNoteForMidiPitch
+    const InputState& inputState = score->inputState();
+    ShadowNote& shadowNote = *score->shadowNote();
+
+    Segment* inputSegment = inputState.segment();
+    const Staff* inputStaff = inputState.staff();
+    //! (the desktop reads the segment's tick before it looks whether there is one)
+    const Fraction tick = inputSegment ? inputSegment->tick() : Fraction();
+    if (pitch < 0 || pitch > 127 || !inputSegment || !inputStaff || !tick.isValid() || inputStaff->isDrumStaff(tick)
+        || inputStaff->isTabStaff(tick) || !inputSegment->system()) {
+        //! NOTE: Not yet compatible with drum or tab staves...
+        shadowNote.setVisible(false);
+        return false;
+    }
+
+    const double mag = inputStaff->staffMag(tick);
+    const double lineDist = inputStaff->staffType(tick)->lineDistance().val()
+                            * 0.5 * mag * score->style().spatium();
+
+    const int octave = pitch / 12;
+    const int line = octave * 7 + mu::engraving::pitch2step(pitch);
+    const ClefType clef = inputStaff->clef(tick);
+    const int rLine = mu::engraving::relStep(line, clef);
+
+    const double xPos = inputSegment->canvasPos().x();
+    const double yPos = inputSegment->system()->staffCanvasYpage(inputStaff->idx()) + rLine * lineDist;
+
+    ShadowNoteParams params;
+    params.duration = inputState.duration();
+    params.accidentalType = inputState.accidentalType();
+    params.articulationIds = inputState.articulationIds();
+    params.position = Position { inputSegment, inputStaff->idx(), rLine, INVALID_FRET_INDEX, PointF(xPos, yPos) };
+
+    return doShowShadowNote(score, shadowNote, params);
+}
+
 std::vector<ShadowNote*> leve::inputPreviewNotes(Score* score)
 {
     std::vector<ShadowNote*> drawn;

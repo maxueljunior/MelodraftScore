@@ -339,6 +339,16 @@ export class ScoreView {
     return { left: slot.canvas.offsetLeft + x * css, top: slot.canvas.offsetTop + y * css, width: w * css, height: h * css };
   }
 
+  /** Item L9k2: the point of the window at (x, y) of page `index`, in the units of its draw commands (pointAt's
+   *  inverse), null when the page has no place. */
+  clientPoint(index: number, x: number, y: number): { x: number; y: number } | null {
+    const slot = this.slots[index];
+    if (!slot) return null;
+    const css = CSS_PX_PER_UNIT * this.zoomValue;
+    const box = slot.canvas.getBoundingClientRect();
+    return { x: box.left + x * css, y: box.top + y * css };
+  }
+
   /** Shows the note input's preview by duration (item L9r8: NotationInteraction::drawInputPreview), or hides it with
    *  null. */
   setPreview(preview: ShadowNote | null): void {

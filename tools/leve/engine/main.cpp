@@ -4358,28 +4358,12 @@ char* leve_action_state()
     return copyText(score && leve::noteInputMode(score) ? actionState(score, nullptr) : std::string());
 }
 
-//! Item L9h: the shadow note of the note input with the mouse at (x, y) on page `page` of the notation shown, in the
-//! units of leve_page_json (NotationViewInputController::hoverMoveEvent: NotationInteraction::showShadowNoteForPosition),
-//! drawn as NotationInteraction::paint draws it over the score (TDraw's ShadowNote), in the form of leve_page_json on
-//! that page, with "shadow": [x, y, w, h], the rectangle it is drawn in (NotationInteraction::shadowNoteRect), "at":
-//! [x, y], where its notehead is drawn, and "sym", the notehead's symbol (SymId), all in that page's units. Null out
-//! of note input, or where there is no place for a note. In the part "edit" (leve_action). Freed with leve_free.
-char* leve_action_shadow(int page, double x, double y)
+//! Item L9h: the score's shadow note, shown, drawn on the page `p` (index `page`) of the notation shown in the form of
+//! leve_page_json, with leve_action_shadow's "shadow", "at", "sym" and "drum" (item L9k2: shared by
+//! leve_action_shadow_pitch, which puts `first` before them).
+static char* shadowNoteJson(Score* score, const Page* p, int page, const std::string& first)
 {
-    Score* score = drawnScore();
-    if (!score || page < 0 || page >= static_cast<int>(score->npages())) {
-        return nullptr;
-    }
     ShadowNote* shadow = score->shadowNote();
-    if (!leve::noteInputMode(score)) {
-        shadow->setVisible(false);
-        return nullptr;
-    }
-    const Page* p = score->pages().at(page);
-    const double toEngine = mu::engraving::DPI / DrawData::CANVAS_DPI;
-    if (!leve::shadowNoteShow(score, p->pos() + PointF(x * toEngine, y * toEngine)) || !shadow->isValid()) {
-        return nullptr;
-    }
 
     std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
     {
@@ -4448,12 +4432,68 @@ char* leve_action_shadow(int page, double x, double y)
 
     textsDrawn(*provider->drawData(), provider->drawData()->item);
     ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
-    const std::string head = "{\"shadow\": [" + std::to_string(rect.x() * scale) + ", " + std::to_string(rect.y() * scale) + ", "
+    const std::string head = "{" + first + "\"shadow\": [" + std::to_string(rect.x() * scale) + ", " + std::to_string(rect.y() * scale) + ", "
                              + std::to_string(rect.width() * scale) + ", " + std::to_string(rect.height() * scale) + "], \"at\": ["
                              + std::to_string(at.x() * scale) + ", " + std::to_string(at.y() * scale) + "], \"sym\": "
                              + std::to_string(static_cast<int>(shadow->noteheadSymbol())) + ", \"drum\": " + drum + ", ";
     const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
     return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
+}
+
+//! Item L9h: the shadow note of the note input with the mouse at (x, y) on page `page` of the notation shown, in the
+//! units of leve_page_json (NotationViewInputController::hoverMoveEvent: NotationInteraction::showShadowNoteForPosition),
+//! drawn as NotationInteraction::paint draws it over the score (TDraw's ShadowNote), in the form of leve_page_json on
+//! that page, with "shadow": [x, y, w, h], the rectangle it is drawn in (NotationInteraction::shadowNoteRect), "at":
+//! [x, y], where its notehead is drawn, and "sym", the notehead's symbol (SymId), all in that page's units. Null out
+//! of note input, or where there is no place for a note. In the part "edit" (leve_action). Freed with leve_free.
+char* leve_action_shadow(int page, double x, double y)
+{
+    Score* score = drawnScore();
+    if (!score || page < 0 || page >= static_cast<int>(score->npages())) {
+        return nullptr;
+    }
+    ShadowNote* shadow = score->shadowNote();
+    if (!leve::noteInputMode(score)) {
+        shadow->setVisible(false);
+        return nullptr;
+    }
+    const Page* p = score->pages().at(page);
+    const double toEngine = mu::engraving::DPI / DrawData::CANVAS_DPI;
+    if (!leve::shadowNoteShow(score, p->pos() + PointF(x * toEngine, y * toEngine)) || !shadow->isValid()) {
+        return nullptr;
+    }
+    return shadowNoteJson(score, p, page, "");
+}
+
+//! Item L9k2: the shadow note of the note input for the MIDI pitch `pitch`, as the mouse passes over a key of the
+//! piano keyboard in note input (PianoKeyboardController::setHoveredKey: NotationInteraction::showShadowNoteForMidiPitch:
+//! at the input's segment and staff, the pitch's line by the clef), drawn as leve_action_shadow draws it, with "page":
+//! the index of the page it is on first. Null out of note input, without an input segment, or on a drum or tablature
+//! staff (where the desktop hides it). In the part "edit". Freed with leve_free.
+char* leve_action_shadow_pitch(int pitch)
+{
+    Score* score = drawnScore();
+    if (!score) {
+        return nullptr;
+    }
+    ShadowNote* shadow = score->shadowNote();
+    if (!leve::noteInputMode(score)) {
+        shadow->setVisible(false);
+        return nullptr;
+    }
+    if (!leve::shadowNoteShowForMidiPitch(score, pitch) || !shadow->isValid()) {
+        return nullptr;
+    }
+    const Segment* segment = score->inputState().segment();
+    const Page* p = segment && segment->system() ? segment->system()->page() : nullptr;
+    const std::vector<Page*>& pages = score->pages();
+    const auto found = p ? std::find(pages.begin(), pages.end(), p) : pages.end();
+    if (found == pages.end()) {
+        shadow->setVisible(false);
+        return nullptr;
+    }
+    const int page = static_cast<int>(found - pages.begin());
+    return shadowNoteJson(score, p, page, "\"page\": " + std::to_string(page) + ", ");
 }
 
 //! Item L9r8: the note input's preview by duration (NotationInteraction::drawInputPreview, leve::inputPreviewNotes),

@@ -141,6 +141,12 @@ bool action(mu::engraving::Score* score, const std::string& code, const std::str
 //! voice's highlight color, laid out. False, and hidden, where there is no place for a note.
 bool shadowNoteShow(mu::engraving::Score* score, const muse::PointF& pos);
 
+//! Item L9k2: NotationInteraction::showShadowNoteForMidiPitch: the score's shadow note for the MIDI pitch `pitch` at the
+//! note input's segment and staff, as the mouse passes over a key of the piano keyboard (PianoKeyboardController::
+//! setHoveredKey): the pitch's line by the staff's clef, the input's duration, accidental and articulations. False, and
+//! hidden, without an input segment or on a drum or tablature staff ("not yet compatible", as there).
+bool shadowNoteShowForMidiPitch(mu::engraving::Score* score, int pitch);
+
 //! Item L9r8: NotationInteraction::drawInputPreview, which NotationInteraction::paint draws while the note input is by
 //! duration (shouldDrawInputPreview): a shadow note for each note of the input state (previewNotes: on the input
 //! segment, the input note's line, the accidental it would get; a rest for a rest), laid out and moved aside as

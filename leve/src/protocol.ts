@@ -835,6 +835,10 @@ export type EngineRequest =
   /** Item L9h: the shadow note of the note input with the mouse at x, y of page `page`, in the units of the page's draw
    *  commands (leve_action_shadow). The first downloads the engine's part "edit". */
   | { id: number; type: 'shadowNote'; page: number; x: number; y: number }
+  /** Item L9k2: the shadow note of the note input for the MIDI pitch `pitch` (a key of the piano keyboard under the
+   *  mouse: showShadowNoteForMidiPitch, leve_action_shadow_pitch), on the page of the input's segment; null out of note
+   *  input and on a drum or tablature staff. The first downloads the engine's part "edit". */
+  | { id: number; type: 'shadowPitch'; pitch: number }
   /** Item L9r8: the note input's preview by duration (NotationInteraction::drawInputPreview: leve_action_preview), the
    *  input's notes drawn at the cursor, on the page it is on; null out of the note input by duration. */
   | { id: number; type: 'inputPreview' }
@@ -992,6 +996,8 @@ export type EngineResult = {
   };
   /** Item L9h: null where there is no place for a note (or out of note input). */
   shadowNote: ShadowNote | null;
+  /** Item L9k2: null without a place for it (as 'shadowNote'). */
+  shadowPitch: ShadowNote | null;
   /** Item L9r8: null out of the note input by duration. */
   inputPreview: ShadowNote | null;
   /** Item L9r14: null out of the note input by duration. */

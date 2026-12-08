@@ -2604,6 +2604,21 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: { ...result, index: data.page, rect, at, drum: drum ?? null } }, transfer);
         break;
       }
+      case 'shadowPitch': {
+        // Item L9k2: the shadow note of a piano key under the mouse (leve_action_shadow_pitch, in the part "edit"), on
+        // the page leve_action_shadow_pitch names
+        if (!engine || !opened) throw new Error('no score is open');
+        await loadPart('edit');
+        const json = text(engine.ccall('leve_action_shadow_pitch', 'number', ['number'], [data.pitch]));
+        if (json === null) {
+          reply({ id: data.id, ok: true, result: null });
+          break;
+        }
+        const { result, transfer } = await drawnFrom(json);
+        const drawn = result.page as DrawPage & Pick<ShadowNote, 'at' | 'drum'> & { shadow: [number, number, number, number]; page: number };
+        reply({ id: data.id, ok: true, result: { ...result, index: drawn.page, rect: drawn.shadow, at: drawn.at, drum: drawn.drum ?? null } }, transfer);
+        break;
+      }
       case 'inputPreview': {
         // Item L9r8: the note input's preview by duration (leve_action_preview, in the part "edit")
         if (!engine || !opened) throw new Error('no score is open');

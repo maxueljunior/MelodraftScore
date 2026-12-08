@@ -2737,6 +2737,7 @@ function setPianoOpen(open: boolean): void {
   pianoLoading ??= import('./pianoKeyboard').then(({ PianoKeyboard }) => {
     piano = new PianoKeyboard({
       key: (key, pressed) => midiNoteInput.pianoKey(key, pressed),
+      hover: (key) => pianoHover(key),
       numberOfKeys: () => appPrefs.pianoKeyboardNumberOfKeys,
       setNumberOfKeys: (count) => {
         appPrefs = { ...appPrefs, pianoKeyboardNumberOfKeys: count };
@@ -3781,8 +3782,8 @@ function noteClick(event: PointerEvent): boolean {
  *  the percussion's keys, "note-action"). */
 const SHADOW_HIDERS = /^(pad-|note-breve$|note-longa$|note-[a-g]$|chord-[a-g]$|insert-[a-g]$|note-action$)/;
 /** Where the mouse asks for the shadow note next, while one request is on its way (one at a time, one a frame at most,
- *  the last place wins). */
-let shadowWanted: { page: number; x: number; y: number } | null = null;
+ *  the last place wins); item L9k2: or the pitch of the piano key under the mouse. */
+let shadowWanted: { page: number; x: number; y: number } | { pitch: number } | null = null;
 let shadowBusy = false;
 /** Counts the hides: a shadow note asked before one is not shown. */
 let shadowGeneration = 0;
@@ -3817,7 +3818,7 @@ function hoverShadow(event: PointerEvent): void {
 }
 
 /** The shadow note asked at `at` (the last place wins). */
-function askShadow(at: { page: number; x: number; y: number }): void {
+function askShadow(at: { page: number; x: number; y: number } | { pitch: number }): void {
   shadowWanted = at;
   if (shadowBusy) return;
   shadowBusy = true;
@@ -3837,7 +3838,7 @@ function sendShadow(): void {
     if (score !== current || generation !== shadowGeneration) return;
     await currentInEngine();
     if (score !== current) return;
-    const shadow = await engine.request('shadowNote', at);
+    const shadow = 'pitch' in at ? await engine.request('shadowPitch', at) : await engine.request('shadowNote', at);
     if (shadow) await fontsReady(shadow.fonts);
     if (score === current && generation === shadowGeneration && inNoteInput()) {
       view.setShadow(shadow);
@@ -3858,6 +3859,15 @@ function sendShadow(): void {
 
 desk.addEventListener('pointermove', hoverShadow);
 desk.addEventListener('pointerleave', hideShadow);
+
+/** Item L9k2: PianoKeyboardController::setHoveredKey, the key under the mouse changed (null: none): in note input, the
+ *  shadow note of its pitch at the input's place (showShadowNoteForMidiPitch), or hidden (hideShadowNote); out of it,
+ *  nothing. */
+function pianoHover(key: number | null): void {
+  if (!current || app.dataset.area !== 'score' || !inNoteInput()) return;
+  if (key === null) hideShadow();
+  else askShadow({ pitch: key });
+}
 
 // --- Item L9r22: the shadow note's popup on an unpitched percussion staff (ShadowNotePopup and
 // PercussionNotePopupContent): with Shift held (NotationViewInputController: keyPressEvent of Shift and hoverMoveEvent
@@ -5269,6 +5279,13 @@ Object.assign(window, {
   levePianoKey: (key: number) => piano?.keyPoint(key) ?? null,
   levePianoOverview: (key: number) => piano?.overviewPoint(key) ?? null,
   levePianoState: () => piano?.state() ?? null,
+  // Item L9k2: the shadow note shown now (its page, where its notehead is, its draw commands) and the point of the
+  // window at its notehead, null when none is, for tools/leve/check-piano-keyboard-app.mjs
+  leveShadow: () => {
+    const shadow = shadowShown;
+    if (!shadow?.at) return null;
+    return { index: shadow.index, at: shadow.at, drawn: JSON.stringify(shadow.page), point: view.clientPoint(shadow.index, shadow.at[0], shadow.at[1]) };
+  },
   // Item L9r20: the Percussion panel's notation previews drawn now, for tools/leve/check-percussion-preview.mjs
   levePercussionPreviews: () => percussion?.drawnPreviews() ?? [],
   // Item L9c: once every key pressed so far has its answer (the actions, the selection's requests and the tab
