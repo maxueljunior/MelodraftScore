@@ -63,8 +63,9 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 *Ordem (revista em 2026-12-04): a partitura nova (L10a), os compassos (L10b) e o guia da primeira partitura (L11) estão feitos; agora o celular (L7h, L5u) e o L8, que fecha o lançamento com o usuário.*
 
-- [ ] **L7h. Os limites das abas guardadas num aparelho de verdade (com o usuário) [Opus]**: medir num Android pelo USB e acertar `ENGINE_SCORES` e `ENGINE_BUDGET_MB` (L7g). As medidas no PC e os comandos: registro, L9r11, "Detalhe movido de docs/LEVE.md".
-- [ ] **L5u. Blocos de áudio num celular de verdade (com o usuário) [Opus]**: medir os blocos atrasados num Android pelo USB (L5i). As medidas no PC e os comandos: registro, L9r11, "Detalhe movido de docs/LEVE.md".
+- [ ] **L7i. Preparar a medição no iPhone [Opus]** (decisão do usuário em 2026-12-08: só há iPhone, sem Android): a página mostra na tela, com `#medir` no endereço, os blocos de áudio atrasados (L5i) e as abas guardadas e soltas (L7g); o app servido pela rede local para o iPhone abrir (o Safari pede https para o AudioWorklet e o service worker: resolver); um roteiro curto, em português simples, do que o usuário faz no iPhone. Pronto: conferido no PC pelo endereço da rede local, e o roteiro no relatório.
+- [ ] **L7h. Os limites das abas guardadas no iPhone (com o usuário) [Opus]**: pelo L7i, abrir partituras em abas até o Safari recarregar a página, e acertar `ENGINE_SCORES` e `ENGINE_BUDGET_MB` (L7g). As medidas no PC: registro, L9r11, "Detalhe movido de docs/LEVE.md".
+- [ ] **L5u. Blocos de áudio no iPhone (com o usuário) [Opus]**: pelo L7i, contar os blocos atrasados ao tocar (L5i). As medidas no PC: registro, L9r11, "Detalhe movido de docs/LEVE.md".
 - [ ] **L8. Fechar o primeiro lançamento (com o usuário):** mostrar o que abre, toca, exporta e escreve, com as medidas, e combinar onde publicar.
 
 ### Depois do lançamento
@@ -128,6 +129,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - 2026-12-04 (usuário): itens que o Sonnet 5.5 faz bem rodam com ele, no esforço high (marca [Sonnet], regra 9).
 - 2026-12-04 (usuário): a partitura nova (L10a) e os compassos (L10b) entram no lançamento, depois da entrada de notas, para escrever uma música do zero.
 - 2026-12-05 (usuário): para gastar o mínimo, todo agente Opus 5.5 roda no esforço medium, também os itens [Fable] e as retentativas; os [Sonnet] seguem com o Sonnet 5.5, no esforço medium. Troca os esforços da regra 9.
+- 2026-12-08 (usuário): o usuário só tem iPhone. A medição em aparelho de verdade (L7h, L5u) é no iPhone, com os números mostrados pela própria página (L7i), e não num Android pelo USB.
 - 2026-12-07 (usuário, L11a): mockups do guia aprovados; véu leve, Próximo sempre ativo, faixa do Início com ×; o guia é completo (título, tom e compasso, durações e pausa, alturas e oitava, compassos), não só o mínimo de 7 passos.
 - 2026-12-07 (usuário): antes do lançamento entra um guia em balões que ensina, passo a passo, a criar a primeira partitura (L11). Abre sozinho na primeira visita, pode ser pulado, e pode ser aberto de novo quantas vezes o usuário quiser. Antes de construir, mockups feitos com a impeccable vão ao usuário para aprovar (L11a).
 - 2026-12-06 (usuário): o L9r19b (o arrastar das alças comparado com o protótipo) vai para "Depois do lançamento": não há build do protótipo nesta máquina, e o arrastar já está conferido pelo código do MuseScore.
