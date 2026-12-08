@@ -6,6 +6,7 @@
 // (rollbackSettings); "Reset preferences" asks first and puts the defaults back at once, as resetFactorySettings does,
 // for everything the app keeps as the desktop keeps its settings (SETTINGS_STORES). Downloaded the first time the
 // dialog opens.
+import { setAccept } from './fileAccept';
 import { APP_DEFAULTS, SETTINGS_STORES, loadAppPrefs, saveAppPrefs, startLanguage, startPartStyle, startScoreStyle, type AppPrefs, type ZoomType } from './appPrefs';
 import { DEFAULT_OUTPUT, canChooseOutput, type AudioOutputs, type OutputDevice } from './audioOutputs';
 import { NONE_DEVICE, type MidiDevices } from './midiDevices';
@@ -452,7 +453,7 @@ function filePicker(
     clear.disabled = !file;
     const picker = document.createElement('input');
     picker.type = 'file';
-    picker.accept = '.mss';
+    setAccept(picker, ['mss']);
     picker.hidden = true;
     picker.setAttribute('aria-label', `${pick.dialogTitle} (${tr('styleFilter')} (*.mss))`);
     choose.addEventListener('click', () => picker.click());
@@ -732,7 +733,7 @@ const importPage: Page = {
     choose.title = tr('chooseStyle');
     const picker = document.createElement('input');
     picker.type = 'file';
-    picker.accept = '.mss';
+    setAccept(picker, ['mss']);
     picker.hidden = true;
     picker.setAttribute('aria-label', `${tr('chooseStyle')} (${tr('styleFilter')} (*.mss))`);
     const filePart = (on: boolean) => {

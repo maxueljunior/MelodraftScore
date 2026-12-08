@@ -7,6 +7,7 @@
 // (valueChanged: NotationParts::replaceDrumset, "Edit drumset"), and so are OK and Apply; Cancel puts the drumset back
 // as it was (cancel); Esc and the close cross close it as it is (reject). A name typed is kept when another pitch is
 // selected or something else changes. Load… reads a drumset file (.drm) into the dialog, Save as… writes one.
+import { setAccept } from './fileAccept';
 import './customizeKit.css';
 import { ask, button, makeDialog } from './dialog';
 import { drawPage } from './draw';
@@ -843,7 +844,7 @@ export async function openCustomizeKit(host: KitHost, opener: HTMLElement | null
     return new Promise((resolve) => {
       const input = document.createElement('input');
       input.type = 'file';
-      input.accept = '.drm';
+      setAccept(input, ['drm']);
       input.hidden = true;
       dialog.el.append(input);
       input.addEventListener('change', () => {

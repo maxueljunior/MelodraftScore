@@ -6,6 +6,7 @@
 // place, switched off. Started by boot.ts once the texts of the app's language are here.
 import { loadImages, qimageDpi, type DrawPage } from './draw';
 import { EngineClient, engineCancelled, engineDownloadFailed, engineReadError, engineRestarted } from './engineClient';
+import { setAccept } from './fileAccept';
 import { addFont } from './fonts';
 import { ACTIONS, UNDO_TITLES } from './actionData';
 import { loadBar, saveBar, shownButtons, type BarItem } from './toolbarConfig';
@@ -365,8 +366,8 @@ const titleOf = (name: string) => {
   const suffix = suffixOf(name);
   return suffix ? name.slice(0, -suffix.length - 1) : name;
 };
-// The device's file picker offers only the files the engine opens.
-fileInput.accept = OPEN_SUFFIXES.map((suffix) => `.${suffix}`).join(',');
+// The device's file picker offers only the files the engine opens (every file on iOS, which greys out .mscz).
+setAccept(fileInput, OPEN_SUFFIXES);
 
 /** Preferences > General and Canvas (item L3g): the default zoom, the mouse's zoom precision, the pages' orientation. */
 let appPrefs = loadAppPrefs();
