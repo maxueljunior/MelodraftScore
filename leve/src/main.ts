@@ -3206,7 +3206,8 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   if (!gripPressed) view.setGrips(selection.grips ?? null);
   // Item L10c: the text edited (EditModeRenderer::drawTextBase), and the box its keys are typed in
   view.setTextEdit(selection.text ?? null);
-  followTextEdit(view.textInput, !!selection.text);
+  // (item L10c2: not while the text bar's font or size is typed in)
+  if (!textBar.contains(document.activeElement)) followTextEdit(view.textInput, !!selection.text);
   // Item L9h: out of note input there is no shadow note (NotationInteraction: hideShadowNote on the state's change)
   if (!inNoteInput()) hideShadow();
   showInputPreview();
@@ -4317,6 +4318,62 @@ function showNoteBar(): void {
     }
   }
   for (const key of noteKeys.querySelectorAll<HTMLButtonElement>('button:not(.kundo)')) key.setAttribute('aria-disabled', String(!allowed));
+  showTextBar();
+}
+
+// --- Item L10c2: the text bar. While a text is edited it takes the note input toolbar's place and shows the format of
+// the text selected, or of what the cursor types next (the Properties panel's text section, TextSettingsModel): the
+// font and the size, which it sets as the panel does (the engine's text-font and text-size), and text-b to text-sup.
+// Its buttons leave the focus in the box typed in, so that the typing goes on (and a phone's keyboard stays up).
+const textBar = $('#text-bar');
+const textFont = $<HTMLInputElement>('#text-font');
+const textSize = $<HTMLInputElement>('#text-size');
+
+function showTextBar(): void {
+  const text = current && app.dataset.area === 'score' ? selectionShown?.text : undefined;
+  app.toggleAttribute('data-texting', !!text);
+  textBar.hidden = !text;
+  if (!text) return;
+  const format = text.format;
+  for (const button of textBar.querySelectorAll<HTMLButtonElement>('button[data-a]')) {
+    button.setAttribute('aria-pressed', String(!!format && TEXT_FORMATS[button.dataset.a!](format)));
+  }
+  if (document.activeElement !== textFont) textFont.value = format?.family ?? '';
+  if (document.activeElement !== textSize) textSize.value = format?.size ? String(format.size) : '';
+}
+
+for (const button of textBar.querySelectorAll<HTMLButtonElement>('button[data-a]')) {
+  button.addEventListener('mousedown', (event) => event.preventDefault());
+  button.addEventListener('click', () => COMMANDS[button.dataset.a!].run());
+}
+for (const [input, code] of [
+  [textFont, 'text-font'],
+  [textSize, 'text-size'],
+] as const) {
+  // A value typed is kept when the box is left (Enter goes back to the text; Esc too, without it)
+  input.addEventListener('change', () => {
+    const value = input.value.trim();
+    const format = selectionShown?.text?.format;
+    if (!value || !format || value === (code === 'text-font' ? format.family : String(format.size))) return;
+    if (code === 'text-size' && !(Number(value) >= 1 && Number(value) <= 99)) {
+      input.value = format.size ? String(format.size) : '';
+      return;
+    }
+    void noteAction(code, value);
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape') showTextBarValue(input);
+    if (selectionShown?.text) view.textInput.focus({ preventScroll: true });
+    else input.blur();
+  });
+}
+/** The box's value as the text has it (Esc: the value typed dropped) */
+function showTextBarValue(input: HTMLInputElement): void {
+  const format = selectionShown?.text?.format;
+  input.value = input === textFont ? (format?.family ?? '') : format?.size ? String(format.size) : '';
 }
 
 /** Item L9d: the pitch's actions (the arrows up and down). Their keys are also the navigation's (nav-up and nav-down,
@@ -4397,6 +4454,16 @@ const TEXT_COMMANDS = [
   'rehearsalmark-text',
   'tempo',
 ];
+/** Item L10c2: the formatting of the text edited (registerAction("text-b", &Interaction::toggleBold, &Controller::isEditingText)
+ *  and the others), and what each shows pressed: the format's style bit, or its vertical alignment */
+const TEXT_FORMATS: Record<string, (format: { style: number; valign: number }) => boolean> = {
+  'text-b': ({ style }) => style > 0 && (style & 1) !== 0,
+  'text-i': ({ style }) => style > 0 && (style & 2) !== 0,
+  'text-u': ({ style }) => style > 0 && (style & 4) !== 0,
+  'text-s': ({ style }) => style > 0 && (style & 8) !== 0,
+  'text-sub': ({ valign }) => valign === 2,
+  'text-sup': ({ valign }) => valign === 1,
+};
 /** The note input's actions the app has (leve_action, item L9a), by their codes. */
 const NOTE_COMMANDS = new Set([
   'note-input',
@@ -4637,7 +4704,7 @@ interface Command {
   /** Item L9r5: the shortcut's context (UiContextResolver::isShortcutContextAllowed): 'tab' only in note input on a
    *  tablature (CTX_NOTATION_NOTE_INPUT_STAFF_TAB), 'notTab' not there (CTX_NOTATION_NOT_NOTE_INPUT_STAFF_TAB); a key's
    *  'tab' actions come before its 'notTab' ones, and those before the others (NotationShortcutContextPriority). */
-  ctx?: 'tab' | 'notTab';
+  ctx?: 'tab' | 'notTab' | 'text';
 }
 const needsScore ={ enabled: () => !!current && app.dataset.area === 'score', why: () => t('noScoreOpen') };
 /** Edit > Undo and Redo: on while the score shown has a change to undo or redo (NotationActionController). */
@@ -4801,6 +4868,19 @@ const COMMANDS: Record<string, Command> = {
       ];
     }),
   ),
+  // Item L10c2: the formatting of the text edited, on while one is (isEditingText), its keys before the others' (Ctrl+I
+  // is also Insert/overwrite)
+  ...Object.fromEntries(
+    Object.entries(TEXT_FORMATS).map(([code, pressed]) => [
+      code,
+      {
+        ...noteCommand(code),
+        ctx: 'text' as const,
+        enabled: () => needsScore.enabled() && !!selectionShown?.text,
+        checked: () => !!selectionShown?.text?.format && pressed(selectionShown.text.format),
+      },
+    ]),
+  ),
   // Preferences > Note input > "Default input mode" (item L9r7): the method that N and the pencil start
   'note-input': {
     ...noteCommand('note-input'),
@@ -4889,10 +4969,12 @@ const COMMANDS: Record<string, Command> = {
  *  note input (selectionShown.input) and the input's staff a tablature (the engine's bar.tab). */
 function shortcutAllowed(command: Command): boolean {
   if (!command.ctx) return true;
+  // Item L10c2: CTX_NOTATION_TEXT_EDITING
+  if (command.ctx === 'text') return !!selectionShown?.text;
   const onTab = !!selectionShown?.input && !!selectionShown?.bar?.tab;
   return command.ctx === 'tab' ? onTab : !onTab;
 }
-const CTX_PRIORITY = { tab: 0, notTab: 1 } as const;
+const CTX_PRIORITY = { text: 0, tab: 0, notTab: 1 } as const;
 
 /** The note on a shortcut the browser keeps for itself in this window, or undefined (item L3e; item L12: and the Alt
  *  one that works here instead). */

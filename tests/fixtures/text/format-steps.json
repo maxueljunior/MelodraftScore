@@ -1,0 +1,9 @@
+[
+  {"name": "bold typed, then plain again", "keys": ["find:1", "staff-text", "type:a", "text-b", "type:bold", "text-b", "type:plain", "esc"]},
+  {"name": "italic on the text selected", "keys": ["find:2", "staff-text", "type:word", "shift+home", "text-i", "end", "esc"]},
+  {"name": "underline and strikethrough typed", "keys": ["find:3", "staff-text", "text-u", "type:u", "text-u", "text-s", "type:s", "text-s", "type:n", "esc"]},
+  {"name": "subscript, then superscript", "keys": ["find:4", "staff-text", "type:x", "text-sub", "type:2", "text-sup", "type:3", "text-sup", "type:y", "esc"]},
+  {"name": "bold on all of an expression (Ctrl+A)", "keys": ["find:5", "expression-text", "type:espr", "ctrl+a", "text-b", "esc"]},
+  {"name": "bold taken off part of a bold text", "keys": ["find:6", "staff-text", "text-b", "type:abcd", "left", "shift+left", "text-b", "esc"]},
+  {"name": "Undo after a format while typing", "keys": ["find:7", "staff-text", "type:ab", "text-b", "type:c", "ctrl+z", "esc"]}
+]

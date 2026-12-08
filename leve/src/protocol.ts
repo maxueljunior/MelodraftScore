@@ -657,6 +657,11 @@ export interface TextEditState {
   frameColor: string;
   harmony: boolean;
   lyrics: boolean;
+  /** Item L10c2: the format of the text selected, or the cursor's (TextBase::getProperty: the selected fragments'), as
+   *  the text bar shows it: the FontStyle's bits (1 bold, 2 italic, 4 underline, 8 strikethrough; -1 when they differ),
+   *  the family ("" when they differ), the size in points (0 when they differ) and the vertical alignment (0 normal, 1
+   *  superscript, 2 subscript, -1 when they differ) */
+  format?: { style: number; family: string; size: number; valign: number };
 }
 
 /** Item L3f: what the Braille panel shows (NotationBraille's brailleInfo): the selected measure in braille, and where

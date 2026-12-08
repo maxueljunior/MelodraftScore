@@ -4,7 +4,9 @@
 // saved after the same step by tools/leve/text-real.ps1 (tests/fixtures/text/sNN.mscz), without the <eid>s. Then Undo to
 // the start, Redo to the end, and the score opened again with the changes kept done again (leve_action_replay). And
 // "Dynamics affect" (Preferences > Note input, item L9r13), all voices and this voice only: tests/fixtures/text/
-// dynamics-steps.json against tests/fixtures/text/aNN.mscz and vNN.mscz.
+// dynamics-steps.json against tests/fixtures/text/aNN.mscz and vNN.mscz. Item L10c2: the formatting (text-b to text-sup)
+// of tests/fixtures/text/format-steps.json against fNN.mscz, undone, redone and done again; and the font and the size
+// (text-font, text-size), which the real app sets only in its Properties panel, by what they write.
 //   node tools/leve/check-text.mjs [--write <folder>]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -22,6 +24,8 @@ const OTHER_PROGRAM = 'text/plain\ncolado de fora';
 const QT = { backspace: 0x01000003, left: 0x01000012, right: 0x01000014, home: 0x01000010, end: 0x01000011, enter: 0x01000004 };
 const CODES = new Set(['staff-text', 'system-text', 'expression-text', 'rehearsalmark-text', 'tempo', 'add-dynamic', 'title-text',
   'subtitle-text', 'composer-text', 'poet-text', 'part-text']);
+/** Item L10c2: the formatting's actions, run by their codes as the text bar and the shortcuts run them */
+const FORMAT = new Set(['text-b', 'text-i', 'text-u', 'text-s', 'text-sub', 'text-sup']);
 
 let failures = 0;
 const fail = (message) => {
@@ -88,6 +92,9 @@ function runStep(step, name) {
     } else if (!started && step.none && token !== 'esc') {
       // (no text edited: the keys typed are the score's, as nothing here)
     } else if (token === 'esc') act('action://notation/cancel');
+    else if (FORMAT.has(token)) act(token);
+    else if (token.startsWith('font:')) act('text-font', token.slice(5).replaceAll('%20', ' '));
+    else if (token.startsWith('size:')) act('text-size', token.slice(5));
     else if (token === 'notation-move-right') json(call('leve_select_action', 'number', ['string'], [token]));
     else if (token === 'enter') key(QT.enter, 0, '\r');
     else if (token === 'ctrl+a') key(0x41, 2);
@@ -119,31 +126,39 @@ function compare(steps, prefix) {
   return last;
 }
 
-leve.open(SCORE);
-const opened = mainOf(saved());
-const last = compare(JSON.parse(readFileSync(join(fixtures, 'steps.json'), 'utf8')), 's');
+/** The steps of a file against the real app's scores, then Undo to the start and Redo to the end, and the score opened
+ *  again with the changes kept done again */
+function checkSteps(file, prefix) {
+  ops = [];
+  leve.open(SCORE);
+  const opened = mainOf(saved());
+  const last = compare(JSON.parse(readFileSync(join(fixtures, file), 'utf8')), prefix);
 
-// Undo to the start and Redo to the end
-const kept = ops.slice();
-let undos = 0;
-while (act('action://notation/undo').done) undos += 1;
-if (mainOf(saved()) !== opened) fail('undone to the start, the score is not the one opened');
-else console.log(`undo ${undos} times: the score opened`);
-for (let i = 0; i < undos; i++) act('action://notation/redo');
-if (mainOf(saved()) !== last) fail("redone to the end, the score is not the last step's");
-else console.log(`redo ${undos} times: the last step's`);
+  // Undo to the start and Redo to the end
+  const kept = ops.slice();
+  let undos = 0;
+  while (act('action://notation/undo').done) undos += 1;
+  if (mainOf(saved()) !== opened) fail('undone to the start, the score is not the one opened');
+  else console.log(`undo ${undos} times: the score opened`);
+  for (let i = 0; i < undos; i++) act('action://notation/redo');
+  if (mainOf(saved()) !== last) fail("redone to the end, the score is not the last step's");
+  else console.log(`redo ${undos} times: the last step's`);
 
-// The score opened again, the changes kept done again (as engine.worker.ts does them: leve_undo for ['undo'])
-leve.open(SCORE);
-for (const op of kept) {
-  const ok = op[0] === 'undo' || op[0] === 'redo'
-    ? call('leve_undo', 'number', ['number'], [op[0] === 'undo' ? 1 : 0])
-    : call('leve_action_replay', 'number', ['string', 'string', 'string'], [op[1], op[2], op[3]]);
-  if (ok !== 1) fail(`${op[2] ?? op[0]} done again did not edit`);
+  // The score opened again, the changes kept done again (as engine.worker.ts does them: leve_undo for ['undo'])
+  leve.open(SCORE);
+  for (const op of kept) {
+    const ok = op[0] === 'undo' || op[0] === 'redo'
+      ? call('leve_undo', 'number', ['number'], [op[0] === 'undo' ? 1 : 0])
+      : call('leve_action_replay', 'number', ['string', 'string', 'string'], [op[1], op[2], op[3]]);
+    if (ok !== 1) fail(`${op[2] ?? op[0]} done again did not edit`);
+  }
+  call('leve_action_replay', 'number', ['string', 'string', 'string'], ['S \n', '', '']);
+  const again = mainOf(saved());
+  if (again !== last) fail(`opened again with the changes done again, the score is not the last step's: ${firstDifference(again, last)}`);
+  else console.log(`opened again, ${kept.length} changes done again: the last step's`);
 }
-call('leve_action_replay', 'number', ['string', 'string', 'string'], ['S \n', '', '']);
-if (mainOf(saved()) !== last) fail("opened again with the changes done again, the score is not the last step's");
-else console.log(`opened again, ${kept.length} changes done again: the last step's`);
+checkSteps('steps.json', 's');
+checkSteps('format-steps.json', 'f');
 
 // Item L9r13's "Dynamics affect" (Preferences > Note input): all voices (the default, prefix a) and this voice only
 // (leve_note_input_prefs with all but 2, prefix v), against the real app with [score] dynamicsApplyToAllVoices=false
@@ -154,6 +169,23 @@ for (const [prefix, flags] of [['a', 255], ['v', 255 - 2]]) {
   compare(DYNAMICS, prefix);
 }
 call('leve_note_input_prefs', 'number', ['number', 'number'], [255, 500]);
+
+// Item L10c2: the font and the size (the Properties panel's, AbstractInspectorModel::setPropertyValue on the text edited)
+// for what is typed next and for the text selected, and the format the text bar shows (the selection's "text.format")
+leve.open(SCORE);
+runStep({ keys: ['find:1', 'staff-text', 'type:a', 'size:14', 'type:big', 'font:FreeSerif', 'type:serif'] }, 'font');
+const bold = act('text-b').selection.text?.format;
+if (bold?.style !== 1 || bold.family !== 'FreeSerif' || bold.size !== 14) fail(`the format after text-b: ${JSON.stringify(bold)}`);
+act('text-b');
+key(QT.home, 1);
+const mixed = act('text-i').selection.text?.format;
+if (mixed?.family !== '' || mixed.size !== 0 || mixed.style !== 2 || mixed.valign !== 0) fail(`the format of a mixed selection: ${JSON.stringify(mixed)}`);
+act('text-size', '200');
+act('action://notation/cancel');
+const fonts = mainOf(saved()).match(/<StaffText>[\s\S]*?<\/StaffText>/g)?.at(-1) ?? '';
+const written = '<italic>1</italic> <text><i>a<font size="14"/>big<font face="FreeSerif"/>serif</i></text>';
+if (!fonts.replace(/\s+/g, ' ').includes(written)) fail(`the font and the size: ${fonts.replace(/\s+/g, ' ')}`);
+else console.log('font and size: <font size="14"/> and <font face="FreeSerif"/> written, a size of 200 refused');
 
 // Add > Text with nothing selected says why (MsError::NO_NOTE_REST_SELECTED), and a frame's text needs a frame
 leve.open(SCORE);

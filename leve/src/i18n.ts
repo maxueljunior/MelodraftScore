@@ -496,6 +496,9 @@ const en = {
   // Item L9r11: the Inspector's section of a string tunings (StringTuningsSettings.qml): MuseScore's texts (inspector)
   frettedInstruments: 'Fretted instruments',
   editStrings: 'Edit strings',
+  textBar: 'Text',
+  textFont: 'Font',
+  textSize: 'Size',
   browserKeyAlt: 'In a browser tab the browser keeps %1 for itself: here it is %2. %1 works in full screen (%3, F11) or with Notavia installed as an app (the browser’s Install button, in the address bar).',
   browserKey: 'In a browser tab the browser keeps %1 for itself. It works here in full screen (%2, F11) or with Notavia installed as an app (the browser’s Install button, in the address bar).',
   // The Percussion panel (percussion.ts, item L9r10): MuseScore's texts (appshell and notation/percussion)
@@ -968,6 +971,9 @@ const pt: Record<Key, string> = {
   menuBack: 'Voltar',
   frettedInstruments: 'Instrumentos de cordas trastejadas',
   editStrings: 'Editar cordas',
+  textBar: 'Texto',
+  textFont: 'Fonte',
+  textSize: 'Tamanho',
   browserKeyAlt: 'Numa aba, o navegador fica com %1 para ele: aqui o atalho é %2. O %1 funciona em tela cheia (%3, F11) ou com o Notavia instalado como app (o botão Instalar do navegador, na barra de endereço).',
   browserKey: 'Numa aba, o navegador fica com %1 para ele. Aqui o atalho funciona em tela cheia (%2, F11) ou com o Notavia instalado como app (o botão Instalar do navegador, na barra de endereço).',
   // The Percussion panel (percussion.ts, item L9r10): MuseScore's texts (appshell and notation/percussion)

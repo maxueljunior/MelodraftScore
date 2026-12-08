@@ -591,6 +591,75 @@ input {
   scrollbar-width: none;
   min-width: 0;
 }
+/* Item L10c2: while a text is edited, its bar takes the note input toolbar's place (and the touch keys'): the font, the
+   size, then the style and the script, each group set apart by a rule */
+.app[data-texting] .notes,
+.app[data-texting] .keys,
+.app[data-texting] .note-tip {
+  display: none !important;
+}
+.textbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.textbar input {
+  height: var(--hit);
+  padding: 0 8px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  min-width: 0;
+}
+.textbar input:hover {
+  background-color: var(--paper);
+}
+.textbar input:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: 1px;
+}
+.tb-font {
+  width: 13em;
+  flex: 0 1 auto;
+}
+.tb-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  color: var(--ink-soft);
+}
+.tb-size input {
+  width: 4.5em;
+  font-variant-numeric: tabular-nums;
+}
+.tb-group {
+  display: inline-flex;
+  flex: none;
+  padding-left: 8px;
+  border-left: 1px solid var(--rule);
+}
+/* (on a phone, two rows: the font and the size, then the buttons) */
+@media (max-width: 600px) {
+  .textbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+    padding: 6px 4px 0 8px;
+  }
+  .tb-font {
+    width: auto;
+  }
+  .tb-group {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
 /* Item L9c: in note input, until hidden, what to do next, on a line of its own under the buttons */
 .note-tip {
   flex: 1 0 100%;

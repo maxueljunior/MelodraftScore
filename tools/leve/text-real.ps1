@@ -1,9 +1,10 @@
 # Item L10c (the text editing and Add > Text): the real MuseScore Studio 4.7.6 does the steps of
 # tests/fixtures/text/steps.json (or of -steps) on tests/fixtures/note-input/recorded.mscz in one run, and saves the score
 # after each step with File > Save as to <outDir>\<prefix>NN.mscz. The app starts with tests/fixtures/text/shortcuts.xml
-# (the default keys, plus Ctrl+Alt+Shift and a letter for the frame's texts, which have none). Before the run the
-# system clipboard gets "colado de fora" (a text copied in another program). "find:N" selects measure N (Esc, Esc,
-# Ctrl+F, the number, Enter); "type:" and "text:" type (play-real.ps1); a code of $keys is its key; anything else a key.
+# (the default keys, plus Ctrl+Alt+Shift and a letter for the frame's texts and, item L10c2, text-s, text-sub and
+# text-sup, which have none). Before the run the system clipboard gets "colado de fora" (a text copied in another
+# program). "find:N" selects measure N (Esc, Esc, Ctrl+F, the number, Enter); "type:" and "text:" type
+# (play-real.ps1); a code of $keys is its key; anything else a key.
 #   text-real.ps1 <outDir> [-steps <steps.json>] [-prefix s] [-ini <extra ini lines>]
 param($outDir, $steps = $null, $prefix = 's', [string[]]$ini = @())
 $ErrorActionPreference = 'Stop'
@@ -16,6 +17,9 @@ $keys = @{
   'tempo' = 'alt+shift+t'; 'add-dynamic' = 'ctrl+d'; 'title-text' = 'ctrl+alt+shift+w'; 'subtitle-text' = 'ctrl+alt+shift+y'
   'composer-text' = 'ctrl+alt+shift+u'; 'poet-text' = 'ctrl+alt+shift+o'; 'part-text' = 'ctrl+alt+shift+r'
   'notation-move-right' = 'right'
+  # Item L10c2: the formatting (Ctrl+B, Ctrl+I, Ctrl+U; the others have Ctrl+Alt+Shift and a letter in shortcuts.xml)
+  'text-b' = 'ctrl+b'; 'text-i' = 'ctrl+i'; 'text-u' = 'ctrl+u'; 'text-s' = 'ctrl+alt+shift+c'; 'text-sub' = 'ctrl+alt+shift+e'
+  'text-sup' = 'ctrl+alt+shift+l'
 }
 if (-not $steps) { $steps = "$root\tests\fixtures\text\steps.json" }
 $list = (Get-Content $steps -Raw | ConvertFrom-Json)

@@ -351,6 +351,8 @@ const TOOLBAR = [
   // Item L9r5: the tablature's keys (the frets 0 to 13, registered up to MAX_FRET; the strings; its durations and rest)
   ...Array.from({ length: 14 }, (_, n) => `fret-${n}`), 'string-above', 'string-below',
   ...['1', '2', '4', '8', '16', '32', '64', '128', '256', '512', '1024'].map((n) => `pad-note-${n}-TAB`), 'rest-TAB',
+  // Item L10c2: the formatting of the text edited (Ctrl+B, Ctrl+I and Ctrl+U; the others have no key)
+  'text-b', 'text-i', 'text-u', 'text-s', 'text-sub', 'text-sup',
 ].filter((code, index, list) => list.indexOf(code) === index);
 const actionX = {};
 const actions = Object.fromEntries(
@@ -1050,6 +1052,10 @@ const MS_MESSAGES = {
   // Item L9r11: the Inspector's section of a string tunings (StringTuningsSettingsModel, StringTuningsSettings.qml)
   frettedInstruments: ['inspector', 'Fretted instruments'],
   editStrings: ['inspector', 'Edit strings'],
+  // Item L10c2: the text bar, the Properties panel's text section (TextInspectorView.qml)
+  textBar: ['inspector', 'Text'],
+  textFont: ['inspector', 'Font'],
+  textSize: ['inspector', 'Size'],
 };
 // The English of i18n.ts, to check the list above against.
 const i18nText = readFileSync('leve/src/i18n.ts', 'utf8');

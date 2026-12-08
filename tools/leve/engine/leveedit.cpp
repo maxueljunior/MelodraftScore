@@ -40,6 +40,7 @@
 #include "engraving/dom/note.h"
 #include "engraving/dom/page.h"
 #include "engraving/dom/part.h"
+#include "engraving/dom/property.h"
 #include "engraving/dom/rest.h"
 #include "engraving/dom/score.h"
 #include "engraving/dom/segment.h"
@@ -3633,9 +3634,11 @@ std::string leve::editGripsJson(Score* score)
 
 void leve::editSave(const Score* score, std::string& state)
 {
-    //! Item L10c: a text edited, "G T <startUndoIdx> <row> <column> <selectLine> <selectColumn> <oldXmlText>" (its
-    //! TextEditData, the cursor without the input method's preedit, and the text before the editing, its backslashes and
-    //! line breaks escaped by a backslash, "\n" for a line break)
+    //! Item L10c: a text edited, "G T <startUndoIdx> <row> <column> <selectLine> <selectColumn> <style> <valign> <size>
+    //! <family> <oldXmlText>" (its TextEditData, the cursor without the input method's preedit; item L10c2: the cursor's
+    //! format, which text-b and the others change for what is typed next, the family with "%" and spaces as "%25" and
+    //! "%20"; and the text before the editing, its backslashes and line breaks escaped by a backslash, "\n" for a line
+    //! break)
     if (::textEditing(score)) {
         const TextBase* text = toTextBase(s_editData.element);
         const TextEditData* ted = static_cast<const TextEditData*>(s_editData.getData(text).get());
@@ -3652,9 +3655,17 @@ void leve::editSave(const Score* score, std::string& state)
                 old += c;
             }
         }
+        const CharFormat* format = cursor->format();
+        std::string family;
+        for (char c : format->fontFamily().toStdString()) {
+            family += c == '%' ? std::string("%25") : c == ' ' ? std::string("%20") : std::string(1, c);
+        }
+        char size[32];
+        std::snprintf(size, sizeof(size), "%.17g", format->fontSize());
         state += "G T " + std::to_string(ted->startUndoIdx) + " " + std::to_string(cursor->row()) + " " + std::to_string(column) + " "
                  + std::to_string(cursor->selectLine()) + " " + std::to_string(cursor->hasSelection() ? cursor->selectColumn() : column)
-                 + " " + old + "\n";
+                 + " " + std::to_string(static_cast<int>(format->style())) + " " + std::to_string(static_cast<int>(format->valign())) + " "
+                 + size + " " + (family.empty() ? std::string("%") : family) + " " + old + "\n";
         return;
     }
     if (editing(score)) {
@@ -3674,8 +3685,20 @@ void leve::editRestore(Score* score, const std::string& grip)
         std::istringstream in(grip.substr(2));
         int startUndoIdx = 0;
         size_t row = 0, column = 0, selectLine = 0, selectColumn = 0;
-        in >> startUndoIdx >> row >> column >> selectLine >> selectColumn;
+        int style = 0, valign = 0;
+        double size = 0;
+        std::string familyText;
+        in >> startUndoIdx >> row >> column >> selectLine >> selectColumn >> style >> valign >> size >> familyText;
         in.get();
+        std::string family;
+        for (size_t k = 0; k < familyText.size(); ++k) {
+            if (familyText[k] == '%' && k + 2 < familyText.size()) {
+                family += static_cast<char>(std::strtol(familyText.substr(k + 1, 2).c_str(), nullptr, 16));
+                k += 2;
+            } else if (familyText[k] != '%') {
+                family += familyText[k];
+            }
+        }
         std::string rest;
         std::getline(in, rest);
         std::string old;
@@ -3711,6 +3734,11 @@ void leve::editRestore(Score* score, const std::string& grip)
         cursor->setSelectLine(selectLine);
         cursor->setSelectColumn(selectColumn);
         cursor->updateCursorFormat();
+        //! (item L10c2: the format text-b and the others gave what is typed next)
+        cursor->format()->setStyle(static_cast<FontStyle>(style));
+        cursor->format()->setValign(static_cast<VerticalAlignment>(valign));
+        cursor->format()->setFontSize(size);
+        cursor->format()->setFontFamily(String::fromUtf8(family.c_str()));
         return;
     }
     if (::textEditing(score)) {
@@ -3925,10 +3953,44 @@ bool textEditCode(const std::string& code)
     return code == TEXT_KEY || code == TEXT_INPUT || code == TEXT_PREEDIT || code == TEXT_CLICK || code == TEXT_SELECT;
 }
 
+//! Item L10c2: the formatting of the text edited. registerAction("text-b", &Interaction::toggleBold,
+//! &Controller::isEditingText) and text-i, text-u, text-s (the font's style), text-sub and text-sup (its vertical
+//! alignment); and the page's "text-font" and "text-size" (`args` the family, or the size in points), the Properties
+//! panel's font and size on the text edited (TextSettingsModel's FONT_FACE and FONT_SIZE items)
+const char TEXT_FONT[] = "text-font";
+const char TEXT_SIZE[] = "text-size";
+bool textFormatOf(const std::string& code, FontStyle& style, VerticalAlignment& align)
+{
+    static const std::pair<const char*, FontStyle> styles[] = {
+        { "text-b", FontStyle::Bold }, { "text-i", FontStyle::Italic }, { "text-u", FontStyle::Underline }, { "text-s", FontStyle::Strike },
+    };
+    style = FontStyle::Normal;
+    align = VerticalAlignment::AlignNormal;
+    for (const auto& [name, s] : styles) {
+        if (code == name) {
+            style = s;
+            return true;
+        }
+    }
+    if (code == "text-sub" || code == "text-sup") {
+        align = code == "text-sub" ? VerticalAlignment::AlignSubScript : VerticalAlignment::AlignSuperScript;
+        return true;
+    }
+    return code == TEXT_FONT || code == TEXT_SIZE;
+}
+
+bool textFormatCode(const std::string& code)
+{
+    FontStyle style;
+    VerticalAlignment align;
+    return textFormatOf(code, style, align);
+}
+
 bool l10cAction(const std::string& code)
 {
     TextStyleType type;
-    return textStyleOf(code, type) || textEditCode(code) || code == EDIT_ELEMENT || code == EDIT_TEXT || code == ADD_DYNAMIC;
+    return textStyleOf(code, type) || textEditCode(code) || textFormatCode(code) || code == EDIT_ELEMENT || code == EDIT_TEXT
+           || code == ADD_DYNAMIC;
 }
 
 //! The actions of L10c that may change the score (the others only start the editing or move its cursor, which the next
@@ -3936,7 +3998,7 @@ bool l10cAction(const std::string& code)
 bool l10cMayEdit(const std::string& code)
 {
     TextStyleType type;
-    return textStyleOf(code, type) || code == ADD_DYNAMIC || code == TEXT_KEY || code == TEXT_INPUT;
+    return textStyleOf(code, type) || code == ADD_DYNAMIC || code == TEXT_KEY || code == TEXT_INPUT || textFormatCode(code);
 }
 
 //! NotationInteraction::isTextEditingStarted
@@ -4412,12 +4474,95 @@ void pasteText(Score* score, const std::string& clipboard)
     leve::checkAndShowError();
 }
 
+//! Item L10c2: the formatting of the text edited (textFormatOf's codes). NotationInteraction::toggleFontStyle ("Format
+//! text": the style the selection has, or the cursor's, with the one asked for switched) and toggleVerticalAlignment
+//! (the subscript or superscript, or back to normal when it is that already); and for the font and the size,
+//! AbstractInspectorModel::setPropertyValue on the text ("Edit %1", the property unstyled). TextBase::undoChangeProperty
+//! applies them to the text selected, or to what the cursor types next.
+bool textFormat(Score* score, const std::string& code, const std::string& args)
+{
+    FontStyle style;
+    VerticalAlignment align;
+    textFormatOf(code, style, align);
+    TextBase* text = toTextBase(s_editData.element);
+    if (code == TEXT_FONT || code == TEXT_SIZE) {
+        const Pid pid = code == TEXT_FONT ? Pid::FONT_FACE : Pid::FONT_SIZE;
+        PropertyValue value;
+        if (pid == Pid::FONT_FACE) {
+            if (args.empty()) {
+                return false;
+            }
+            value = String::fromUtf8(args.c_str());
+        } else {
+            char* end = nullptr;
+            const double size = std::strtod(args.c_str(), &end);
+            //! (the Properties panel's size box: 1 to 99 points, IncrementalPropertyControl in TextSettings.qml)
+            if (end == args.c_str() || !(size >= 1.0 && size <= 99.0)) {
+                return false;
+            }
+            value = size;
+        }
+        PropertyFlags ps = text->propertyFlags(pid);
+        if (ps == PropertyFlags::STYLED) {
+            ps = PropertyFlags::UNSTYLED;
+        }
+        score->startCmd(TranslatableString("undoableAction", "Edit %1").arg(propertyUserName(pid)));
+        text->undoChangeProperty(pid, value, ps);
+        score->endCmd();
+    } else if (style != FontStyle::Normal) {
+        const int currentStyle = text->getProperty(Pid::FONT_STYLE).toInt();
+        score->startCmd(TranslatableString("undoableAction", "Format text"));
+        text->undoChangeProperty(Pid::FONT_STYLE, PropertyValue::fromValue(currentStyle ^ static_cast<int>(style)),
+                                 PropertyFlags::UNSTYLED);
+        score->endCmd();
+    } else {
+        const int ialign = static_cast<int>(align);
+        const int currentAlign = text->getProperty(Pid::TEXT_SCRIPT_ALIGN).toInt();
+        score->startCmd(align == VerticalAlignment::AlignSubScript ? TranslatableString("undoableAction", "Toggle subscript")
+                        : TranslatableString("undoableAction", "Toggle superscript"));
+        text->undoChangeProperty(Pid::TEXT_SCRIPT_ALIGN,
+                                 PropertyValue::fromValue(currentAlign == ialign ? static_cast<int>(VerticalAlignment::AlignNormal) : ialign),
+                                 PropertyFlags::UNSTYLED);
+        score->endCmd();
+    }
+    leve::noteInputSelectionNotify(score);
+    return true;
+}
+
 //! The color as "#rrggbb"
 std::string colorText(const Color& color)
 {
     char text[8];
     std::snprintf(text, sizeof(text), "#%02x%02x%02x", color.red(), color.green(), color.blue());
     return text;
+}
+
+//! Item L10c2: the format of the text edited, as the Properties panel's text section shows it (TextSettingsModel's
+//! FONT_FACE, FONT_SIZE, FONT_STYLE and TEXT_SCRIPT_ALIGN, TextBase::getProperty: the selected fragments' format, or
+//! the cursor's): "style" the FontStyle's bits (-1 when they differ), "family" ("" when they differ), "size" (0 when
+//! they differ) and "valign" (0 normal, 1 superscript, 2 subscript, -1 when they differ)
+std::string textFormatJson(const TextBase* text)
+{
+    const int style = text->getProperty(Pid::FONT_STYLE).toInt();
+    const String family = text->getProperty(Pid::FONT_FACE).value<String>();
+    const double size = text->getProperty(Pid::FONT_SIZE).toReal();
+    const int valign = text->getProperty(Pid::TEXT_SCRIPT_ALIGN).toInt();
+    std::string familyJson = "\"";
+    if (family != TextBase::UNDEFINED_FONT_FAMILY) {
+        for (const char c : family.toStdString()) {
+            if (c == '"' || c == '\\') {
+                familyJson += '\\';
+            }
+            if (static_cast<unsigned char>(c) >= 0x20) {
+                familyJson += c;
+            }
+        }
+    }
+    familyJson += "\"";
+    char sizeText[32];
+    std::snprintf(sizeText, sizeof(sizeText), "%g", size <= 0.0 ? 0.0 : size);
+    return "{\"style\": " + std::to_string(style) + ", \"family\": " + familyJson + ", \"size\": " + sizeText + ", \"valign\": "
+           + std::to_string(valign) + "}";
 }
 
 std::string rectJson(const RectF& r, double scale)
@@ -4517,7 +4662,7 @@ std::string leve::editTextJson(Score* score)
            + "], \"color\": \"" + colorText(text->curColor(opt)) + "\", \"selectionColor\": \""
            + colorText(text->configuration()->selectionColor()) + "\", \"frameColor\": \""
            + colorText(text->configuration()->frameColor()) + "\", \"harmony\": " + (text->isHarmony() ? "true" : "false")
-           + ", \"lyrics\": " + (text->isLyrics() ? "true" : "false") + "}";
+           + ", \"lyrics\": " + (text->isLyrics() ? "true" : "false") + ", \"format\": " + textFormatJson(text) + "}";
 }
 
 bool leve::actionKnown(const std::string& code)
@@ -4593,8 +4738,8 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         //! Item L9r2: isNoteInputMode
         return noteInputMode(score);
     }
-    if (textEditCode(code)) {
-        //! Item L10c: while a text is edited
+    if (textEditCode(code) || textFormatCode(code)) {
+        //! Item L10c: while a text is edited (item L10c2: the formatting too, isEditingText)
         return ::textEditing(score);
     }
     if (code == ADD_DYNAMIC) {
@@ -4669,6 +4814,9 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         }
         if (code == TEXT_SELECT) {
             return textSelect(score, args);
+        }
+        if (textFormatCode(code)) {
+            return textFormat(score, code, args);
         }
         if (code != EDIT_ELEMENT && code != EDIT_TEXT) {
             endEditText(score);

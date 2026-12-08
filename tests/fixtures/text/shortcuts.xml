@@ -866,12 +866,15 @@
     </SC>
   <SC>
     <key>text-s</key>
+    <seq>Ctrl+Alt+Shift+C</seq>
     </SC>
   <SC>
     <key>text-sub</key>
+    <seq>Ctrl+Alt+Shift+E</seq>
     </SC>
   <SC>
     <key>text-sup</key>
+    <seq>Ctrl+Alt+Shift+L</seq>
     </SC>
   <SC>
     <key>text-u</key>

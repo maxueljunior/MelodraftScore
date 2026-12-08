@@ -81,6 +81,12 @@
 <symbol id="i-octup" viewBox="0 0 20 20"><path d="M5.5 10l4.5-4.5 4.5 4.5M5.5 15l4.5-4.5 4.5 4.5"/></symbol>
 <symbol id="i-octdown" viewBox="0 0 20 20"><path d="M5.5 5l4.5 4.5L14.5 5M5.5 10l4.5 4.5 4.5-4.5"/></symbol>
 <symbol id="i-del" viewBox="0 0 20 20"><path d="M7.5 5H17v10H7.5L3 10zM10 7.5l5 5M15 7.5l-5 5"/></symbol>
+<symbol id="i-bold" viewBox="0 0 20 20"><path d="M6 4h4.8a3 3 0 0 1 0 6H6zM6 10h5.6a3 3 0 0 1 0 6H6z" stroke-width="2.2"/></symbol>
+<symbol id="i-italic" viewBox="0 0 20 20"><path d="M9 4h6M5 16h6M12 4L8 16"/></symbol>
+<symbol id="i-under" viewBox="0 0 20 20"><path d="M6 3.5V9a4 4 0 0 0 8 0V3.5M4.5 17h11"/></symbol>
+<symbol id="i-strike" viewBox="0 0 20 20"><path d="M13.8 5.6C13 4.6 11.7 4 10 4 7.8 4 6.3 5.1 6.3 6.7c0 1.2.8 2 2.6 2.6M3.5 10.5h13M12.9 12.6c.4.5.6 1 .6 1.5 0 1.8-1.6 2.9-3.9 2.9-1.8 0-3.2-.6-4-1.7"/></symbol>
+<symbol id="i-sub" viewBox="0 0 20 20"><path d="M3 5l7 8M10 5l-7 8M12.6 13.3c.3-.8.9-1.3 1.8-1.3s1.6.6 1.6 1.4c0 1.4-3.4 2.3-3.4 4.1H16"/></symbol>
+<symbol id="i-sup" viewBox="0 0 20 20"><path d="M3 7l7 8M10 7l-7 8M12.6 4.3c.3-.8.9-1.3 1.8-1.3s1.6.6 1.6 1.4c0 1.4-3.4 2.3-3.4 4.1H16"/></symbol>
 <symbol id="i-chord" viewBox="0 0 20 20"><ellipse cx="7.4" cy="14.6" rx="2.7" ry="1.9" transform="rotate(-22 7.4 14.6)" fill="currentColor"/><ellipse cx="7.4" cy="10" rx="2.7" ry="1.9" transform="rotate(-22 7.4 10)" fill="currentColor"/><path d="M9.9 14.1V3.5M15 3v5M12.5 5.5h5"/></symbol>
 <symbol id="i-n128" viewBox="0 0 20 20"><ellipse cx="7.6" cy="15" rx="3" ry="2.1" transform="rotate(-22 7.6 15)" fill="currentColor"/><path d="M10.3 14.5V1.5M10.3 1.60c0 1.1 2.8 1.4 2.5 3M10.3 3.25c0 1.1 2.8 1.4 2.5 3M10.3 4.90c0 1.1 2.8 1.4 2.5 3M10.3 6.55c0 1.1 2.8 1.4 2.5 3M10.3 8.20c0 1.1 2.8 1.4 2.5 3"/></symbol>
 <symbol id="i-n256" viewBox="0 0 20 20"><ellipse cx="7.6" cy="15" rx="3" ry="2.1" transform="rotate(-22 7.6 15)" fill="currentColor"/><path d="M10.3 14.5V1.5M10.3 1.60c0 1.1 2.8 1.4 2.5 3M10.3 3.25c0 1.1 2.8 1.4 2.5 3M10.3 4.90c0 1.1 2.8 1.4 2.5 3M10.3 6.55c0 1.1 2.8 1.4 2.5 3M10.3 8.20c0 1.1 2.8 1.4 2.5 3M10.3 9.85c0 1.1 2.8 1.4 2.5 3"/></symbol>
@@ -159,6 +165,46 @@
       <!-- The note input toolbar (item L9c): its buttons are MuseScore's (NOTE_INPUT_BAR, actionData.ts), made by main.ts -->
       <div class="note score-only">
         <div class="notes" role="toolbar" data-t-label="noteInput" id="notes"></div>
+        <!-- Item L10c2: while a text is edited, its formatting (the Properties panel's text section in MuseScore: the font,
+             the size, text-b to text-s, text-sub and text-sup) takes the note input toolbar's place -->
+        <div class="textbar" role="toolbar" data-t-label="textBar" id="text-bar" hidden>
+          <input class="tb-font" id="text-font" list="text-fonts" autocomplete="off" spellcheck="false" data-t-label="textFont" data-t-title="textFont" />
+          <datalist id="text-fonts">
+            <option value="Edwin"></option>
+            <option value="FreeSerif"></option>
+            <option value="FreeSans"></option>
+            <option value="Campania"></option>
+            <option value="Arial"></option>
+            <option value="Arial Narrow"></option>
+            <option value="Calibri"></option>
+            <option value="Cambria"></option>
+            <option value="Courier New"></option>
+            <option value="Segoe UI"></option>
+            <option value="Times New Roman"></option>
+            <option value="Leland Text"></option>
+            <option value="Bravura Text"></option>
+            <option value="Petaluma Text"></option>
+            <option value="MuseJazz Text"></option>
+            <option value="MScore Text"></option>
+            <option value="Gootville Text"></option>
+            <option value="Finale Maestro Text"></option>
+            <option value="Finale Broadway Text"></option>
+          </datalist>
+          <span class="tb-size">
+            <input id="text-size" type="number" min="1" max="99" step="0.5" inputmode="decimal" data-t-label="textSize" data-t-title="textSize" />
+            <span aria-hidden="true">pt</span>
+          </span>
+          <span class="tb-group">
+            <button class="b ic" type="button" data-a="text-b" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-bold" /></svg></button>
+            <button class="b ic" type="button" data-a="text-i" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-italic" /></svg></button>
+            <button class="b ic" type="button" data-a="text-u" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-under" /></svg></button>
+            <button class="b ic" type="button" data-a="text-s" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-strike" /></svg></button>
+          </span>
+          <span class="tb-group">
+            <button class="b ic" type="button" data-a="text-sub" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-sub" /></svg></button>
+            <button class="b ic" type="button" data-a="text-sup" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-sup" /></svg></button>
+          </span>
+        </div>
         <!-- Item L9i: on a touch screen, the keys a keyboard would press: the notes C to B, the rest (0), the chord (Shift),
              the arrows, the octave, Delete, and on a phone (where the toolbar is at the bottom) Undo and Redo -->
         <div class="keys" role="toolbar" data-t-label="noteKeys" id="note-keys">

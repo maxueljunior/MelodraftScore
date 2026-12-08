@@ -9681,6 +9681,84 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
   });
 
+  // Item L10c2: while a text is edited, the text bar takes the note input toolbar's place: Ctrl+B and its buttons format
+  // what is typed next (the focus stays in the text), the font and the size go back to the text with Enter, and the
+  // bar shows the format at the cursor. On the three screens, with nothing cut off. (That the .mscx of each format is
+  // the real app's, tools/leve/check-text.mjs checks.)
+  test('The text bar: bold, italic, the font and the size of the text edited', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/note-input/recorded.mscz');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(2, { timeout: 60_000 });
+    const textOf = async () => {
+      const { files } = await dumpOf(page);
+      const mscx = files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!];
+      return [...mscx.matchAll(/<StaffText>[\s\S]*?<text>([\s\S]*?)<\/text>/g)].map((m) => m[1]);
+    };
+    const bar = page.locator('#text-bar');
+    const input = page.locator('.text-edit-input');
+    const button = (code: string) => bar.locator(`[data-a="${code}"]`);
+    await expect(bar).toBeHidden();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+t');
+    await expect(bar).toBeVisible();
+    await expect(page.locator('#notes')).toBeHidden();
+    await expect(button('text-b')).toHaveAttribute('title', 'Negrito (Ctrl+B)');
+    await expect(page.locator('#text-font')).toHaveValue('Edwin');
+    await expect(page.locator('#text-size')).toHaveValue('10');
+    await page.keyboard.type('a');
+    await page.keyboard.press('Control+b');
+    await expect(button('text-b')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.type('bold');
+    await page.keyboard.press('Control+b');
+    await expect(button('text-b')).toHaveAttribute('aria-pressed', 'false');
+    await button('text-i').click();
+    await expect(button('text-i')).toHaveAttribute('aria-pressed', 'true');
+    await expect(input).toBeFocused();
+    await page.keyboard.type('it');
+    await button('text-i').click();
+    await page.locator('#text-font').fill('FreeSerif');
+    await page.locator('#text-font').press('Enter');
+    await expect(input).toBeFocused();
+    await page.keyboard.type('f');
+    await page.locator('#text-size').fill('14');
+    await page.locator('#text-size').press('Enter');
+    await expect(input).toBeFocused();
+    await page.keyboard.type('g');
+    await expect(page.locator('#text-font')).toHaveValue('FreeSerif');
+    await expect(page.locator('#text-size')).toHaveValue('14');
+    await page.keyboard.press('Escape');
+    await expect(bar).toBeHidden();
+    await expect(page.locator('#notes')).toBeVisible();
+    await expect.poll(textOf).toEqual(['a<b>bold</b><i>it</i><font face="FreeSerif"/>f<font size="14"/>g']);
+
+    // On the three screens the bar shows whole (on a phone in two rows, at the bottom)
+    for (const size of [{ width: 1600, height: 1000 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      if (await page.locator('#panel-close').isVisible()) await page.locator('#panel-close').click();
+      await page.locator('#score').focus();
+      await page.keyboard.press('Control+Home');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Control+t');
+      await expect(bar).toBeVisible();
+      await page.screenshot({ path: `test-results/text-bar-${size.width}.png` });
+      expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      for (const code of ['text-b', 'text-i', 'text-u', 'text-s', 'text-sub', 'text-sup']) {
+        const box = (await button(code).boundingBox())!;
+        expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+      }
+      await page.keyboard.press('Escape');
+      await expect(bar).toBeHidden();
+    }
+    expect(errors).toEqual([]);
+  });
+
   // Item L11: the guide "Your first score", walked through to the end on the three screens: it opens by itself on the
   // first visit, each step points at its element and waits for it to be done (the keys on a computer, the fingers on a
   // tablet and a phone), up to the score saved and exported; then it does not open by itself again, and Help opens it.
