@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Item L8: with a 404.html, Cloudflare Pages answers 404 to an address it does not have (a file of an older
+     version, asked by a tab opened before a new one was published), instead of sending index.html in its place. -->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#1f3e9e" />
+    <title>Notavia: página não encontrada</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <style>
+      body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 24px; box-sizing: border-box;
+        font: 17px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #0d1120; background: #eeeae0; }
+      main { max-width: 30em; }
+      h1 { font-size: 24px; line-height: 1.25; margin: 0 0 8px; }
+      p { margin: 0 0 4px; color: #3c4256; }
+      a { display: inline-flex; align-items: center; min-height: 44px; margin-top: 20px; padding: 0 18px; color: #0d1120;
+        font-weight: 700; text-decoration: none; background: #ff7a33; border: 1px solid #ec6420; border-radius: 6px; }
+      a:hover { background: #ec6420; }
+      a:focus-visible { outline: 2px solid #1f3e9e; outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Página não encontrada</h1>
+      <p>Este endereço não existe no Notavia. Se o app estava aberto numa aba antiga, abra de novo.</p>
+      <p lang="en">This address does not exist in Notavia. If the app was open in an old tab, open it again.</p>
+      <a href="/">Abrir o Notavia</a>
+    </main>
+  </body>
+</html>
