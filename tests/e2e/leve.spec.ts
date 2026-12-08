@@ -3849,8 +3849,9 @@ test.describe('light version', () => {
     await expect(page.locator('.pop[aria-label="Menu"]')).toBeHidden();
     const fileBox = (await file.boundingBox())!;
     expect([fileBox.x, fileBox.y]).toEqual([menuBox.x, menuBox.y]);
-    // Ctrl+W is Chrome's in a tab: the item says where it works.
-    await expect(file.getByRole('menuitem', { name: 'Fechar' })).toHaveAttribute('aria-description', /Ctrl\+W.*Tela cheia, F11.*instalado como app/);
+    // Ctrl+W is Chrome's in a tab: the item shows Ctrl+Alt+W (item L12), and says where Ctrl+W works.
+    await expect(file.getByRole('menuitem', { name: 'Fechar' })).toHaveAttribute('aria-description', /Ctrl\+W.*Ctrl\+Alt\+W.*Tela cheia, F11.*instalado como app/);
+    await expect(file.getByRole('menuitem', { name: 'Fechar' }).locator('.k')).toHaveText('Ctrl+Alt+W');
     await expect(file.getByRole('menuitem', { name: 'Abrir...' })).not.toHaveAttribute('aria-description', /.+/);
     await file.getByRole('menuitem', { name: 'Voltar: Menu' }).tap();
     await expect(file).toHaveCount(0);
@@ -3861,6 +3862,52 @@ test.describe('light version', () => {
     expect(toast.transform).toMatch(/^matrix\(1, 0, 0, 1, -?[\d.]+, 0\)$/);
     expect(toast.transition).toContain('0.2s');
     await context.close();
+  });
+
+  // Item L12: the shortcuts a browser tab keeps (Ctrl+N, Ctrl+W, Ctrl+T...) are shown with Alt added in the menus and the
+  // tooltips, and work so; Ctrl still works (where the browser gives it), and Ctrl and a digit has no note (it reaches
+  // the page, measured). A Ctrl+Alt letter is the key's own, whatever character it types (AltGr).
+  test('a shortcut the browser keeps: the menu shows it with Alt, and Ctrl+Alt+N and Ctrl+N both work', async ({ page }) => {
+    await start(page);
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    const file = page.getByRole('menu', { name: 'Arquivo' });
+    const fileNew = file.getByRole('menuitem', { name: 'Novo...' });
+    await expect(fileNew.locator('.k')).toHaveText('Ctrl+Alt+N');
+    await expect(fileNew.locator('.k')).toHaveClass(/kept/);
+    await expect(fileNew).toHaveAttribute('aria-description', /^Numa aba, o navegador fica com Ctrl\+N para ele: aqui o atalho é Ctrl\+Alt\+N\. O Ctrl\+N funciona/);
+    await expect(file.getByRole('menuitem', { name: 'Abrir...' }).locator('.k')).toHaveText('Ctrl+O');
+    await page.keyboard.press('Escape');
+    await expect(file).toHaveCount(0);
+    await expect(page.locator('#tabs [data-a="file-new"]')).toHaveAttribute('title', /\(Ctrl\+Alt\+N\)$/);
+    const dialog = page.getByRole('dialog', { name: 'Nova partitura' });
+    // (the dialog's close event, which gives the focus back, comes a moment after it is hidden)
+    const closed = () => page.waitForFunction(() => !document.activeElement?.closest('dialog'));
+    await page.keyboard.press('Control+Alt+KeyN');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await closed();
+    // AltGr+N typing "ń" (a Polish keyboard) is Ctrl+Alt+N too, on the score
+    await page.evaluate(() => {
+      for (const type of ['keydown', 'keyup']) {
+        document.body.dispatchEvent(new KeyboardEvent(type, { key: 'ń', code: 'KeyN', ctrlKey: true, altKey: true, bubbles: true, cancelable: true }));
+      }
+    });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await closed();
+    await page.keyboard.press('Control+N');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await closed();
+    // Add > Tuplets: Ctrl+2 reaches the page, so no note
+    await page.getByRole('menuitem', { name: 'Adicionar' }).click();
+    await page.getByRole('menu', { name: 'Adicionar' }).getByRole('menuitem', { name: 'Quiálteras' }).click();
+    const duplet = page.getByRole('menu', { name: 'Quiálteras' }).getByRole('menuitem').first();
+    await expect(duplet.locator('.k')).toHaveText('Ctrl+2');
+    await expect(duplet.locator('.k')).not.toHaveClass(/kept/);
   });
 
   test('plays a score: sound comes out, the cursor moves, Space pauses, the speed changes the tempo', async ({ page }) => {

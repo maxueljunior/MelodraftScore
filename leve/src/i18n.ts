@@ -4,6 +4,7 @@
 // in a file of their own, downloaded before the page starts only by who uses it (locales/<code>.ts): MuseScore's own
 // translation of its texts (locales/<code>.data.ts, written by tools/leve/menus.mjs) and the app's messages by hand.
 import { ACTIONS } from './actionData';
+import { shownShortcut } from './browserKeys';
 import { startLanguage } from './appPrefs';
 import type { MenuEntry } from './menuData';
 import type { NoteKey } from './preferencesDialog';
@@ -495,6 +496,7 @@ const en = {
   // Item L9r11: the Inspector's section of a string tunings (StringTuningsSettings.qml): MuseScore's texts (inspector)
   frettedInstruments: 'Fretted instruments',
   editStrings: 'Edit strings',
+  browserKeyAlt: 'In a browser tab the browser keeps %1 for itself: here it is %2. %1 works in full screen (%3, F11) or with Notavia installed as an app (the browser’s Install button, in the address bar).',
   browserKey: 'In a browser tab the browser keeps %1 for itself. It works here in full screen (%2, F11) or with Notavia installed as an app (the browser’s Install button, in the address bar).',
   // The Percussion panel (percussion.ts, item L9r10): MuseScore's texts (appshell and notation/percussion)
   percussion: 'Percussion',
@@ -966,6 +968,7 @@ const pt: Record<Key, string> = {
   menuBack: 'Voltar',
   frettedInstruments: 'Instrumentos de cordas trastejadas',
   editStrings: 'Editar cordas',
+  browserKeyAlt: 'Numa aba, o navegador fica com %1 para ele: aqui o atalho é %2. O %1 funciona em tela cheia (%3, F11) ou com o Notavia instalado como app (o botão Instalar do navegador, na barra de endereço).',
   browserKey: 'Numa aba, o navegador fica com %1 para ele. Aqui o atalho funciona em tela cheia (%2, F11) ou com o Notavia instalado como app (o botão Instalar do navegador, na barra de endereço).',
   // The Percussion panel (percussion.ts, item L9r10): MuseScore's texts (appshell and notation/percussion)
   percussion: 'Percussão',
@@ -1130,9 +1133,10 @@ export function engineText(text: string): string {
  *  ("開く…(&O)", "文件 (&F)"), goes with its brackets and the space before them. */
 export const plain = (title: string): string => title.replace(/\s*\(&[^&]\)/g, '').replace(/&(.)/g, '$1');
 
-/** A MuseScore action's title in the app's language, and its shortcut. */
+/** A MuseScore action's title in the app's language, and its shortcut (in a tab, the Alt one of a key the browser
+ *  keeps: item L12). */
 export function action(code: string): { title: string; shortcut?: string } {
-  return { title: plain(actionTitle(code)), shortcut: ACTIONS[code].k };
+  return { title: plain(actionTitle(code)), shortcut: shownShortcut(ACTIONS[code].k) };
 }
 
 /** Fills the page's texts: data-t (text), data-t-label (aria-label), data-t-title (title) take a message key;

@@ -132,6 +132,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   instNone: 'Ningún instrumento se llama «%1».',
   mxNoSounds: 'No se pudieron listar los sonidos: esta copia de la aplicación no tiene sonido.',
   mxFxOn: '%1: activado',
+  browserKeyAlt: 'En una pestaña, el navegador se queda con %1: aquí el atajo es %2. %1 funciona en pantalla completa (%3, F11) o con Notavia instalado como aplicación (el botón Instalar del navegador, en la barra de direcciones).',
   browserKey: 'En una pestaña, el navegador se queda con %1. Aquí funciona en pantalla completa (%2, F11) o con Notavia instalado como aplicación (el botón Instalar del navegador, en la barra de direcciones).',
   // The Braille panel (braille.ts, item L3f): MuseScore's "Braille" and "Navigation mode" (braille/view)
   braille: 'Braille',

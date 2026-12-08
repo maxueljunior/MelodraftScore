@@ -132,6 +132,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   instNone: '没有名为“%1”的乐器。',
   mxNoSounds: '无法列出声音：此应用副本没有声音。',
   mxFxOn: '%1：开启',
+  browserKeyAlt: '在浏览器标签页中，浏览器会自己保留 %1：在这里请使用 %2。%1 可以在全屏模式（%3，F11）下使用，或者将 Notavia 安装为应用后使用（浏览器地址栏中的“安装”按钮）。',
   browserKey: '在浏览器标签页中，浏览器会自己保留 %1。在这里，它可以在全屏模式（%2，F11）下使用，或者将 Notavia 安装为应用后使用（浏览器地址栏中的“安装”按钮）。',
   // The Braille panel (braille.ts, item L3f): MuseScore's "Braille" and "Navigation mode" (braille/view)
   braille: '盲文',

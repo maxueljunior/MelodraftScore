@@ -9,6 +9,7 @@ import { EngineClient, engineCancelled, engineDownloadFailed, engineReadError, e
 import { setAccept } from './fileAccept';
 import { addFont } from './fonts';
 import { ACTIONS, UNDO_TITLES } from './actionData';
+import { altShortcut, BROWSER_KEYS, browserKeeps, shownShortcut, viaAlt } from './browserKeys';
 import { loadBar, saveBar, shownButtons, type BarItem } from './toolbarConfig';
 import { errorsState, showActionError, showErrors } from './editErrors';
 import { openTupletDialog, parseTupletDialog } from './tupletDialog';
@@ -4893,19 +4894,24 @@ function shortcutAllowed(command: Command): boolean {
 }
 const CTX_PRIORITY = { tab: 0, notTab: 1 } as const;
 
-/** The note on a shortcut the browser keeps for itself in this window, or undefined (item L3e). */
+/** The note on a shortcut the browser keeps for itself in this window, or undefined (item L3e; item L12: and the Alt
+ *  one that works here instead). */
 function shortcutNote(shortcut?: string): string | undefined {
   const kept = shortcut?.split(/;\s*/).find((s) => BROWSER_KEYS.test(s));
-  if (!kept || document.fullscreenElement || appWindow.matches) return undefined;
-  return t('browserKey', kept, `${plain(t('menuView'))} > ${plain(actionTitle('fullscreen'))}`);
+  if (!kept || !browserKeeps()) return undefined;
+  const fullScreen = `${plain(t('menuView'))} > ${plain(actionTitle('fullscreen'))}`;
+  const alt = altShortcut(kept);
+  return alt ? t('browserKeyAlt', kept, alt, fullScreen) : t('browserKey', kept, fullScreen);
 }
 
 /** A command as a menu item, with MuseScore's title and shortcut. */
 const commandItem = (code: string): MenuItem => itemFor(code, actionTitle(code), ACTIONS[code].k);
 
-function itemFor(code: string, label: string, shortcut?: string, checkable = false): MenuItem {
+function itemFor(code: string, label: string, mscShortcut?: string, checkable = false): MenuItem {
   const command = COMMANDS[code];
-  const note = shortcutNote(shortcut);
+  const note = shortcutNote(mscShortcut);
+  // Item L12: in a tab, the menu shows the Alt shortcut of a key the browser keeps (Ctrl+Alt+N), the note says Ctrl+N's
+  const shortcut = shownShortcut(mscShortcut);
   if (!command) return { label, shortcut, shortcutNote: note, disabled: true, hint: t('notYet'), checked: checkable ? false : undefined };
   const enabled = command.enabled?.() ?? true;
   return {
@@ -5003,16 +5009,16 @@ menuButton($('#menu1'), () => t('menu'), () =>
 
 // --- Shortcuts (MuseScore's: shortcuts.xml), and Alt for the menus
 
-// The shortcuts a browser tab never gives the page: Chrome's reserved commands (new window, new tab, close, the tabs;
-// IsReservedCommandOrKey in browser_command_controller.cc). They reach the page in full screen and in the window of
-// an installed app, where Chrome reserves none. The menus say so next to them (shortcutNote).
-const BROWSER_KEYS = /^Ctrl\+(N|T|W|Tab|PgUp|PgDown|F4|[1-9]|Shift\+(N|T|W|Tab))$/;
-const appWindow = matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay), (display-mode: minimal-ui), (display-mode: fullscreen)');
+// The shortcuts a browser tab never gives the page (BROWSER_KEYS, browserKeys.ts: Chrome's reserved commands, new
+// window, new tab, close, the tabs). They reach the page in full screen and in the window of an installed app, where
+// Chrome reserves none; in a tab, item L12, each also works with Alt added (Ctrl+Alt+N), which the menus show, and the
+// note next to it says so (shortcutNote).
 
 // View > Full screen (F11), as the prototype does it (item 2f2, fullscreen.js): before asking for full screen, the
 // keys Chrome keeps are locked (Keyboard Lock API), so in full screen they reach the app; a short Esc too (held down,
-// it leaves full screen). Tab stays unlocked: locking it would also take Alt+Tab from the system.
-const LOCKED_KEYS = ['Escape', 'KeyN', 'KeyT', 'KeyW', 'PageUp', 'PageDown', ...'123456789'.split('').map((d) => `Digit${d}`)];
+// it leaves full screen). Tab stays unlocked: locking it would also take Alt+Tab from the system. (Item L12: Ctrl and a
+// digit reach a tab's page, measured: they need no lock.)
+const LOCKED_KEYS = ['Escape', 'KeyN', 'KeyT', 'KeyW', 'PageUp', 'PageDown'];
 type KeyboardLock = { lock?: (codes: string[]) => Promise<void>; unlock?: () => void };
 const keyboardLock = (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard;
 function toggleFullScreen(): void {
@@ -5079,6 +5085,10 @@ function shortcutOf(event: KeyboardEvent): string {
   if (digit && event.ctrlKey && event.altKey) key = digit[1];
   // (item L9r3: and Ctrl+Alt+-, all the voices on the staff)
   if (event.code === 'Minus' && event.ctrlKey && event.altKey) key = '-';
+  // Item L12: and a letter with Ctrl+Alt is the key's own too (Ctrl+Alt+W is "?" on a Brazilian keyboard, measured;
+  // Cmd+Option and a letter types an accent on a Mac), as Qt names it: the browser keys' Alt alternative, Ctrl+Alt+L
+  const letter = /^Key([A-Z])$/.exec(event.code);
+  if (letter && (event.ctrlKey || event.metaKey) && event.altKey) key = letter[1];
   // Item L9r: the intervals' keys are Alt and a digit, with Shift below (Alt+Shift+2 types "@", and Alt and a digit
   // another character on a Mac): the digit is the key's own, and Shift is named
   const altDigit = !!digit && event.altKey && !event.ctrlKey && !event.metaKey;
@@ -5106,6 +5116,8 @@ document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || (event.target as HTMLElement).closest?.('.pop, dialog')) return;
   // (item L10c: not the box of the text edited, whose other keys are the shortcuts)
   const typing = (event.target as HTMLElement).matches?.('input, textarea') && event.target !== view.textInput;
+  // Item L12: in a text box, AltGr (Ctrl+Alt on Windows) and a letter that types another character ("ń") is typing
+  if (typing && event.ctrlKey && event.altKey && /^Key[A-Z]$/.test(event.code) && [...event.key].length === 1 && event.key.toUpperCase() !== event.code.slice(3)) return;
   // (Item L9r: Alt and a digit is an interval, not a menu's letter; item L9r3: Alt and a key no menu opens by, as
   // Alt+W, Alt+X and Alt++, is its shortcut)
   if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.length === 1 && !/^Digit\d$/.test(event.code) && !narrow.matches) {
@@ -5174,7 +5186,8 @@ document.addEventListener('keydown', (event) => {
       return;
     }
   }
-  const plain = shortcutOf(event);
+  // Item L12: Ctrl+Alt+N is Ctrl+N, a key the browser keeps in a tab (browserKeys.ts)
+  const plain = viaAlt(shortcutOf(event), (key) => !!SHORTCUTS[key]);
   // Item L9r5: a digit of the number pad is Qt's "Num+" key first (the tablature's durations), then the digit's own
   const numpad = /^Numpad\d$/.test(event.code) ? `Num+${plain}` : '';
   const usable = (code: string) => {
