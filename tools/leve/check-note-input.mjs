@@ -1163,29 +1163,36 @@ if (!wanted.length) {
 
   // A press on a grip makes it the current one; a drag of the end grip moves it (one change, "Drag element(s)"); Esc
   // ends the editing and keeps the slur selected, a second Esc clears the selection
-  session.action('action://notation/cancel');
-  session.action('action://notation/cancel');
-  session.select('first-element');
-  for (let k = 1; k < 12; k += 1) session.select('notation-move-right-quickly');
-  for (const code of ['note-input-by-note-name', 'pad-note-8', 'note-c', 'note-d', 'note-e', 'action://notation/cancel', 'notation-move-left', 'notation-move-left', 'add-slur']) session.action(code);
+  // (a score of its own: the prototype's drag was on base.mscz as it is)
+  leve.open(base);
+  const drag = makeSession();
+  drag.action('action://notation/cancel');
+  drag.action('action://notation/cancel');
+  drag.select('first-element');
+  for (let k = 1; k < 12; k += 1) drag.select('notation-move-right-quickly');
+  for (const code of ['note-input-by-note-name', 'pad-note-4', 'note-c', 'note-d', 'note-e', 'action://notation/cancel', 'notation-move-left', 'notation-move-left', 'add-slur']) drag.action(code);
   let g = selection().grips;
   if (!g || g.cur !== 1 || g.points.length !== 6 || !g.slur) fail(`the grips after S: ${JSON.stringify(g)}`);
   else {
     const before = saved();
-    let reply = session.action('edit-grip', '', `5 1.5 0 ${g.page} ${g.points[5][0]} ${g.points[5][1]}`);
+    let reply = drag.action('edit-grip', '', `5 1.5 0 ${g.page} ${g.points[5][0]} ${g.points[5][1]}`);
     if (!reply.done || reply.edited || reply.selection.grips?.cur !== 5) fail(`a press on the middle grip: ${JSON.stringify(reply.selection.grips)}`);
     const [x, y] = g.points[1];
-    reply = session.action('edit-drag', '', `1 1.5 0 ${g.page} ${x} ${y} ${g.page} ${x + 10} ${y - 20} ${g.page} ${x + 20} ${y - 40}`);
+    reply = drag.action('edit-drag', '', `1 1.5 0 ${g.page} ${x} ${y} ${g.page} ${x + 36} ${y - 72} ${g.page} ${x + 72} ${y - 144}`);
     if (!reply.done || !reply.edited) fail('the drag of the end grip did not edit');
     const undo = json(call('leve_parts', 'number', [], [])).undo;
     g = reply.selection.grips;
-    if (undo !== 'Drag element(s)' || !g || g.cur !== 1 || Math.abs(g.points[1][0] - x - 20) > 1 || Math.abs(g.points[1][1] - y + 40) > 1) {
+    if (undo !== 'Drag element(s)' || !g || g.cur !== 1 || Math.abs(g.points[1][0] - x - 72) > 1 || Math.abs(g.points[1][1] - y + 144) > 1) {
       fail(`the drag of the end grip: ${undo}, ${JSON.stringify(g)}`);
     } else console.log(`  a grip pressed, the end grip dragged ("${undo}"), to where the pointer went`);
     if (saved() === before) fail('the drag did not change the score');
-    reply = session.action('action://notation/cancel');
+    // Item L9r19b: the prototype dragged the same grip with the mouse (slur-drag.json, 20 px right and 40 up at 100%:
+    // a page unit is 1 / 3.6 of a pixel there) and saved slur-drag.prototype.mscz: the same .mscx
+    const slurDrag = mainMscx(unzipSync(readFileSync(join(fixtures, 'slur-drag.prototype.mscz'))));
+    if (sameMscx('the slur grip dragged', slurDrag, mainMscx(saved()))) console.log(`  the .mscx as the prototype's after the mouse drag (${slurDrag.split('\n').length} lines, the <eid>s apart)`);
+    reply = drag.action('action://notation/cancel');
     if (reply.selection.grips || reply.selection.none) fail('Esc on a grip edited does not keep the slur selected without grips');
-    reply = session.action('action://notation/cancel');
+    reply = drag.action('action://notation/cancel');
     if (!reply.selection.none) fail('the second Esc does not clear the selection');
     else console.log('  Esc ends the editing, the slur still selected; a second Esc clears the selection');
   }
