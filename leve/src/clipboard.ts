@@ -16,7 +16,14 @@
  * there is no MuseScore data). It goes to the engine as MuseScore's clipboard does, "image/png\n<base64 of the PNG>"
  * (leveedit.cpp's ClipboardMimeData), so Undo, Redo and a tab opened again replay it. A text from another program
  * pastes only into a text being edited (pasteIntoTextEdit), which is item L10c.
+ *
+ * Item L10c: a copy of the text edited puts its rich text (TextEditData::mimeRichTextFormat) in the custom format and its
+ * plain text as text/plain (QMimeData::setText), so another program pastes the text; and a paste into the text edited
+ * takes the rich text of a copy made here, or else the plain text of another program's (pasteIntoTextEdit).
  */
+
+/** The MIME type of a text's copy (TextEditData::mimeRichTextFormat). */
+export const RICH_TEXT_FORMAT = 'application/musescore/richtext';
 
 /** The MIME type the engine takes an image pasted from another program by (ClipboardMimeData::IMAGE_FORMAT). */
 export const IMAGE_FORMAT = 'image/png';
@@ -81,15 +88,47 @@ function supported(): boolean {
 let lastWriteOk = true;
 
 /** A copy, a cut or a swap: what it put on MuseScore's clipboard, on the system's too. */
-export async function putOnSystemClipboard(clipboard: string): Promise<void> {
+export async function putOnSystemClipboard(clipboard: string, plainText?: string): Promise<void> {
   lastWriteOk = false;
-  if (!supported()) return;
+  lastPlainText = plainText ?? null;
+  lastRichText = plainText === undefined ? null : clipboard;
+  if (!supported()) {
+    // (item L10c: the plain text at least, where the browser writes text)
+    if (plainText !== undefined) await navigator.clipboard?.writeText?.(plainText).catch(() => {});
+    return;
+  }
   try {
     const blob = new Blob([clipboard], { type: CLIPBOARD_FORMAT.slice(4) });
-    await navigator.clipboard.write([new ClipboardItem({ [CLIPBOARD_FORMAT]: blob })]);
+    const items: Record<string, Blob> = { [CLIPBOARD_FORMAT]: blob };
+    if (plainText !== undefined) items['text/plain'] = new Blob([plainText], { type: 'text/plain' });
+    await navigator.clipboard.write([new ClipboardItem(items)]);
     lastWriteOk = true;
   } catch {
     // (no permission, or the page has no focus: the paste takes the worker's)
+  }
+}
+
+/** Item L10c: the last copy of a text here, rich and plain (null when the last copy was not a text's). */
+let lastPlainText: string | null = null;
+let lastRichText: string | null = null;
+
+/** Item L10c: what a paste into the text edited takes from the browser's paste event's plain text: the rich text of the
+ *  copy made here when it is that copy's text, or else the plain text (as the engine takes them: the MIME type, a line
+ *  break and the data). */
+export function textPasted(plain: string): string {
+  return lastRichText !== null && plain === lastPlainText ? lastRichText : `text/plain\n${plain}`;
+}
+
+/** Item L10c: Edit > Paste into the text edited: a text's copy (here or in another window) as the system's clipboard
+ *  has it, or else its plain text; undefined when it can't be read (then the worker's). */
+export async function readTextClipboard(): Promise<string | undefined> {
+  const ours = await readSystemClipboard();
+  if (ours?.startsWith(`${RICH_TEXT_FORMAT}\n`)) return ours;
+  try {
+    const plain = await navigator.clipboard.readText();
+    return textPasted(plain);
+  } catch {
+    return ours;
   }
 }
 

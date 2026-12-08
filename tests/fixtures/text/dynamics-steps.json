@@ -1,0 +1,4 @@
+[
+  { "name": "dynamic on the second note of measure 1", "keys": ["find:1", "notation-move-right", "add-dynamic", "type:mf", "esc"] },
+  { "name": "expression on the second note of measure 3", "keys": ["find:3", "notation-move-right", "expression-text", "type:dolce", "esc"] }
+]

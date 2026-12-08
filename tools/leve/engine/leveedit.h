@@ -35,6 +35,10 @@
  * for it: ActionOut's dialog "selectmeasurescount"), Add > Frames ("insert-" and "append-" "hbox", "vbox", "textframe" and
  * "fretframe"), Tools > Measures ("split-measure", "join-measures"), "time-delete", "del-empty-measures" and Add > Image
  * ("add-image": without `args` the dialog "addimage", the file to choose; with them "<name>\n<base64 of its bytes>").
+ * Item L10c: Add > Text ("title-text" and the others of leveedit.cpp's textStyleOf, "add-dynamic"), "edit-element"
+ * and "edit-text" (args "" or "page x y"), and the text edited by the view's events, with codes of their own: "text-key",
+ * "text-input", "text-preedit", "text-click" and "text-select" (see leveedit.cpp); Esc, copy, cut, paste and delete do
+ * the text's part of theirs while a text is edited.
  * Undo and Redo are the engine's (main.cpp, leve_action), which keeps the score's parts.
  */
 #pragma once
@@ -49,6 +53,7 @@
 
 namespace mu::engraving {
 class Drumset;
+class EditData;
 class EngravingItem;
 class Note;
 class Score;
@@ -77,6 +82,10 @@ struct ActionOut {
     //! takes it back in `args`
     bool copied = false;
     std::string clipboard;
+    //! Item L10c: a copy of the text edited (NotationInteraction::copySelection while a text is edited), whose plain
+    //! text (TextEditData::selectedPlainText) goes on the system clipboard too, as QMimeData::setText
+    bool textCopied = false;
+    std::string plainText;
     //! Item L9r8: the input state's notes are to be heard (PlaybackController::playNotes with the input's notes, staff
     //! and segment, as NotationActionController::handleNoteAction and moveInputNotes do by duration with "Play when
     //! setting pitch" on: the page's setting)
@@ -187,4 +196,24 @@ std::string editGripsJson(mu::engraving::Score* score);
 //! edited), and put back on the element selected in the score opened anew the same way ("" ends any editing)
 void editSave(const mu::engraving::Score* score, std::string& state);
 void editRestore(mu::engraving::Score* score, const std::string& grip);
+
+//! Item L10c: whether a text of `score` is being edited (NotationInteraction::isTextEditingStarted), and whether an
+//! element is one whose text the desktop edits (textEditingAllowed: an editable text or text frame)
+bool textEditing(const mu::engraving::Score* score);
+bool textEditingAllowed(const mu::engraving::EngravingItem* element);
+
+//! Item L10c: NotationInteraction::startEditText(element, pos) (the cursor at `pos`, a point of the canvas; a null
+//! point keeps it), changeTextCursorPosition and selectText (a word, or all), on the text edited
+void editStartText(mu::engraving::Score* score, mu::engraving::EngravingItem* element, const muse::PointF& pos);
+void editTextClick(mu::engraving::Score* score, const muse::PointF& pos);
+void editSelectText(mu::engraving::Score* score, bool all);
+
+//! Item L10c: the edit data Undo and Redo take while a text is edited (m_undoStack->undo(&m_editData)), or null
+mu::engraving::EditData* textEditData(const mu::engraving::Score* score);
+
+//! Item L10c: what EditModeRenderer::drawTextBase draws for the text edited, as JSON in the units of leve_page_json on
+//! its page: {"page", "box": the text's rectangle, "frame": the frame (a spatium around it), "cursor": [x, y, w, h] or
+//! null with a selection, "selection": [[x, y, w, h], ...] (a rectangle a line), "color": the cursor's,
+//! "selectionColor", "frameColor", "harmony", "lyrics"}; "null" when no text is edited
+std::string editTextJson(mu::engraving::Score* score);
 }

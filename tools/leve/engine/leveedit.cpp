@@ -23,6 +23,7 @@
 #include "engraving/dom/accidental.h"
 #include "engraving/dom/articulation.h"
 #include "engraving/dom/barline.h"
+#include "engraving/dom/box.h"
 #include "engraving/dom/chord.h"
 #include "engraving/dom/drumset.h"
 #include "engraving/dom/factory.h"
@@ -30,6 +31,7 @@
 #include "engraving/dom/input.h"
 #include "engraving/dom/instrtemplate.h"
 #include "engraving/dom/instrument.h"
+#include "engraving/dom/linkedobjects.h"
 #include "engraving/dom/lyrics.h"
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/measure.h"
@@ -59,6 +61,7 @@
 #include "engraving/editing/editpart.h"
 #include "engraving/editing/mscoreview.h"
 #include "engraving/editing/splitjoinmeasure.h"
+#include "engraving/editing/textedit.h"
 #include "engraving/editing/transpose.h"
 #include "engraving/editing/undo.h"
 #include "engraving/infrastructure/imimedata.h"
@@ -1120,6 +1123,9 @@ void nudgeElement(Score* score, char direction, bool quickly);
 
 void startEditGrip(Score* score, EngravingItem* element, Grip grip);
 void startEditElement(Score* score, EngravingItem* element);
+//! (item L10c's text editing, below)
+bool textEditing(const Score* score);
+void startEditText(Score* score, EngravingItem* element, const PointF& cursorPos);
 
 //! ScoreCallbacks, the view the engraving asks while an element is edited (EditData::view): the element near a point
 //! (MuseScoreView::elementNear, within the proximity the last drag set, NotationInteraction::startDrag), and the element
@@ -3627,6 +3633,30 @@ std::string leve::editGripsJson(Score* score)
 
 void leve::editSave(const Score* score, std::string& state)
 {
+    //! Item L10c: a text edited, "G T <startUndoIdx> <row> <column> <selectLine> <selectColumn> <oldXmlText>" (its
+    //! TextEditData, the cursor without the input method's preedit, and the text before the editing, its backslashes and
+    //! line breaks escaped by a backslash, "\n" for a line break)
+    if (::textEditing(score)) {
+        const TextBase* text = toTextBase(s_editData.element);
+        const TextEditData* ted = static_cast<const TextEditData*>(s_editData.getData(text).get());
+        const TextCursor* cursor = ted->cursor();
+        const size_t preedit = s_editData.preeditString.size();
+        const size_t column = cursor->column() >= preedit ? cursor->column() - preedit : 0;
+        std::string old;
+        for (char c : ted->oldXmlText.toStdString()) {
+            if (c == '\\') {
+                old += "\\\\";
+            } else if (c == '\n') {
+                old += "\\n";
+            } else {
+                old += c;
+            }
+        }
+        state += "G T " + std::to_string(ted->startUndoIdx) + " " + std::to_string(cursor->row()) + " " + std::to_string(column) + " "
+                 + std::to_string(cursor->selectLine()) + " " + std::to_string(cursor->hasSelection() ? cursor->selectColumn() : column)
+                 + " " + old + "\n";
+        return;
+    }
     if (editing(score)) {
         state += "G " + std::to_string(static_cast<int>(s_editData.curGrip)) + "\n";
     }
@@ -3638,6 +3668,53 @@ void leve::editRestore(Score* score, const std::string& grip)
     if (grip.empty() || !element) {
         editEnd(score);
         return;
+    }
+    //! Item L10c: the text edited, as editSave kept it
+    if (grip.rfind("T ", 0) == 0) {
+        std::istringstream in(grip.substr(2));
+        int startUndoIdx = 0;
+        size_t row = 0, column = 0, selectLine = 0, selectColumn = 0;
+        in >> startUndoIdx >> row >> column >> selectLine >> selectColumn;
+        in.get();
+        std::string rest;
+        std::getline(in, rest);
+        std::string old;
+        for (size_t k = 0; k < rest.size(); ++k) {
+            if (rest[k] == '\\' && k + 1 < rest.size()) {
+                ++k;
+                old += rest[k] == 'n' ? '\n' : rest[k];
+            } else {
+                old += rest[k];
+            }
+        }
+        if (!element->isTextBase()) {
+            editEnd(score);
+            return;
+        }
+        if (!::textEditing(score) || s_editData.element != element) {
+            if (editing(score)) {
+                doEndEditElement();
+            }
+            ::startEditText(score, element, PointF());
+        }
+        TextBase* text = toTextBase(element);
+        TextEditData* ted = static_cast<TextEditData*>(s_editData.getData(text).get());
+        if (!ted) {
+            return;
+        }
+        ted->startUndoIdx = startUndoIdx;
+        ted->oldXmlText = String::fromUtf8(old.c_str());
+        s_editData.preeditString.clear();
+        TextCursor* cursor = ted->cursor();
+        cursor->setRow(row);
+        cursor->setColumn(column);
+        cursor->setSelectLine(selectLine);
+        cursor->setSelectColumn(selectColumn);
+        cursor->updateCursorFormat();
+        return;
+    }
+    if (::textEditing(score)) {
+        doEndEditElement();
     }
     if (editing(score) && s_editData.element != element) {
         doEndEditElement();
@@ -3798,6 +3875,651 @@ bool leve::kitDrumset(const Score* score, const std::string& args, Drumset& out)
     return any || origin || loaded;
 }
 
+// --- Item L10c: the text editing, as NotationInteraction keeps it in m_editData (startEditText, editElement on a text,
+// editText, endEditText, changeTextCursorPosition, selectText, and the text's part of copySelection, deleteSelection and
+// pasteSelection), and Add > Text (NotationActionController::addText, NotationInteraction::addTextToItem and addText)
+
+namespace mu::engraving {
+//! main.cpp's (patch 0048's hook): the pages laid out, for the page to draw again; a preedit is laid out by
+//! layoutText1 only (NotationInteraction::editText), which no layout of the score tells of
+void levePagesLaidOut(const Score* score, size_t first, size_t end, bool all);
+}
+
+namespace {
+//! The page's own codes for the view's events on a text edited (leveedit.h)
+const char TEXT_KEY[] = "text-key";
+const char TEXT_INPUT[] = "text-input";
+const char TEXT_PREEDIT[] = "text-preedit";
+const char TEXT_CLICK[] = "text-click";
+const char TEXT_SELECT[] = "text-select";
+//! registerAction("edit-element", &Controller::startEditSelectedElement) and "edit-text" (startEditSelectedText)
+const char EDIT_ELEMENT[] = "edit-element";
+const char EDIT_TEXT[] = "edit-text";
+//! registerAction("add-dynamic", &Interaction::toggleDynamicPopup, &Controller::noteOrRestSelected)
+const char ADD_DYNAMIC[] = "add-dynamic";
+
+//! registerAction("title-text", [this]() { addText(TextStyleType::TITLE); }) and the others of Add > Text that the app
+//! has (instrument-change-text asks for an instrument first, and fingering, sticking, the chord symbols and lyrics move
+//! between notes as they are typed: not yet, docs/LEVE.md)
+bool textStyleOf(const std::string& code, TextStyleType& type)
+{
+    static const std::pair<const char*, TextStyleType> codes[] = {
+        { "title-text", TextStyleType::TITLE }, { "subtitle-text", TextStyleType::SUBTITLE },
+        { "composer-text", TextStyleType::COMPOSER }, { "poet-text", TextStyleType::LYRICIST },
+        { "part-text", TextStyleType::INSTRUMENT_EXCERPT }, { "frame-text", TextStyleType::FRAME },
+        { "system-text", TextStyleType::SYSTEM }, { "staff-text", TextStyleType::STAFF },
+        { "expression-text", TextStyleType::EXPRESSION }, { "rehearsalmark-text", TextStyleType::REHEARSAL_MARK },
+        { "tempo", TextStyleType::TEMPO },
+    };
+    for (const auto& [name, style] : codes) {
+        if (code == name) {
+            type = style;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool textEditCode(const std::string& code)
+{
+    return code == TEXT_KEY || code == TEXT_INPUT || code == TEXT_PREEDIT || code == TEXT_CLICK || code == TEXT_SELECT;
+}
+
+bool l10cAction(const std::string& code)
+{
+    TextStyleType type;
+    return textStyleOf(code, type) || textEditCode(code) || code == EDIT_ELEMENT || code == EDIT_TEXT || code == ADD_DYNAMIC;
+}
+
+//! The actions of L10c that may change the score (the others only start the editing or move its cursor, which the next
+//! one keeps with the editing: editSave)
+bool l10cMayEdit(const std::string& code)
+{
+    TextStyleType type;
+    return textStyleOf(code, type) || code == ADD_DYNAMIC || code == TEXT_KEY || code == TEXT_INPUT;
+}
+
+//! NotationInteraction::isTextEditingStarted
+bool textEditing(const Score* score)
+{
+    if (!editValid(score)) {
+        return false;
+    }
+    const EngravingItem* element = s_editData.element;
+    return element->isTextBase() && toTextBase(element)->cursor() && toTextBase(element)->cursor()->editing();
+}
+
+//! NotationInteraction::textEditingAllowed
+bool textEditingAllowed(const EngravingItem* element)
+{
+    return element && element->isEditable() && (element->isTextBase() || element->isTBox());
+}
+
+//! notationinteraction.cpp's bindCursorPosToText
+PointF bindCursorPosToText(const PointF& cursorPos, const EngravingItem* text)
+{
+    if (cursorPos.isNull() || !text || !text->isTextBase()) {
+        return PointF();
+    }
+    const RectF bbox = text->canvasBoundingRect();
+    return PointF(cursorPos.x() < bbox.left() ? bbox.left() : cursorPos.x() >= bbox.right() ? bbox.right() - 1 : cursorPos.x(),
+                  cursorPos.y() < bbox.top() ? bbox.top() : cursorPos.y() >= bbox.bottom() ? bbox.bottom() - 1 : cursorPos.y());
+}
+
+//! NotationInteraction::endEditText (and endEditElement on a text): the text's changes become one (TextBase::endEdit)
+void endEditText(Score* score)
+{
+    if (!textEditing(score)) {
+        return;
+    }
+    doEndEditElement();
+    leve::noteInputSelectionNotify(score);
+}
+
+//! NotationInteraction::startEditText(element, cursorPos): a text frame's text, selected alone, the cursor where the
+//! point is (none: TextBase::startEdit keeps it where it was)
+void startEditText(Score* score, EngravingItem* element, const PointF& cursorPos)
+{
+    if (!element) {
+        return;
+    }
+    if (element->isTBox()) {
+        element = toTBox(element)->text();
+    }
+    //! (select's needEndTextEditing: another text edited ends first)
+    if (textEditing(score) && s_editData.element != element) {
+        endEditText(score);
+    }
+    if (element != score->selection().element() || score->selection().elements().size() != 1) {
+        score->select(element, SelectType::SINGLE, 0);
+        leve::noteInputSelectionNotify(score);
+    }
+    s_editData.clear();
+    s_editScore = score;
+    s_editView.setScore(score);
+    s_editData.element = element;
+    s_editData.startMove = bindCursorPosToText(cursorPos, element);
+    element->startEdit(s_editData);
+}
+
+//! NotationInteraction::startEditText(TextBase*), after adding a text: the editing of before ended, the text (or its
+//! copy on the measure rest of a part) selected, and the cursor at its end
+void startEditNewText(Score* score, TextBase* text)
+{
+    if (textEditing(score)) {
+        endEditText(score);
+    } else {
+        doEndEditElement();
+    }
+    score->select(text, SelectType::SINGLE, 0);
+    //! ScoreView::cmdAddText
+    Measure* measure = text->findMeasure();
+    if (measure && measure->hasMMRest() && text->links()) {
+        Measure* mmRest = measure->mmRest();
+        for (EngravingObject* link : *text->links()) {
+            TextBase* linkedText = toTextBase(link);
+            if (text != linkedText && linkedText->findMeasure() == mmRest) {
+                text = linkedText;
+                break;
+            }
+        }
+    }
+    startEditText(score, text, PointF());
+    text->cursor()->moveCursorToEnd();
+}
+
+//! notationtypes.h's isVerticalBoxTextStyle
+bool isVerticalBoxTextStyle(TextStyleType type)
+{
+    return type == TextStyleType::TITLE || type == TextStyleType::SUBTITLE || type == TextStyleType::COMPOSER
+           || type == TextStyleType::LYRICIST || type == TextStyleType::INSTRUMENT_EXCERPT;
+}
+
+//! NotationInteraction::scoreHasMeasure
+bool scoreHasMeasure(const Score* score)
+{
+    const Page* page = score->pages().empty() ? nullptr : score->pages().front();
+    return page && !page->systems().empty() && !page->systems().front()->measures().empty();
+}
+
+//! NotationInteraction::canAddTextToItem (for the text styles the app adds)
+bool canAddTextToItem(TextStyleType type, const EngravingItem* item)
+{
+    if (isVerticalBoxTextStyle(type)) {
+        return item && item->isVBox();
+    }
+    if (type == TextStyleType::FRAME) {
+        return item && item->isBox();
+    }
+    static const std::set<TextStyleType> needSelectNoteOrRestTypes {
+        TextStyleType::SYSTEM, TextStyleType::STAFF, TextStyleType::DYNAMICS, TextStyleType::EXPRESSION,
+        TextStyleType::REHEARSAL_MARK, TextStyleType::INSTRUMENT_CHANGE, TextStyleType::FINGERING,
+        TextStyleType::LH_GUITAR_FINGERING, TextStyleType::RH_GUITAR_FINGERING, TextStyleType::STRING_NUMBER,
+        TextStyleType::STICKING, TextStyleType::HARMONY_A, TextStyleType::HARMONY_ROMAN, TextStyleType::HARMONY_NASHVILLE,
+        TextStyleType::LYRICS_ODD, TextStyleType::TEMPO,
+    };
+    if (needSelectNoteOrRestTypes.count(type)) {
+        static const std::set<ElementType> requiredElementTypes {
+            ElementType::NOTE, ElementType::REST, ElementType::MMREST, ElementType::MEASURE_REPEAT, ElementType::CHORD,
+        };
+        return item && requiredElementTypes.count(item->type());
+    }
+    return true;
+}
+
+//! NotationInteraction::addText(type, item): "Add text", then showItem and the editing started (with the word of a
+//! rehearsal mark or a tempo selected)
+void addTextTo(Score* score, TextStyleType type, EngravingItem* item, leve::ActionOut& out)
+{
+    if (leve::noteInputMode(score)) {
+        leve::noteInputEnd(score);
+    }
+    score->startCmd(TranslatableString("undoableAction", "Add text"));
+    TextBase* text = score->addText(type, item);
+    if (!text) {
+        score->endCmd(true);
+        return;
+    }
+    //! (an instrument change asks for its instrument first: not one of the app's styles yet)
+    if (text->hasVoiceAssignmentProperties()) {
+        text->setInitialTrackAndVoiceAssignment(item->track(), false);
+    }
+    score->endCmd();
+    leve::noteInputSelectionNotify(score);
+    out.click.show = text;
+    startEditNewText(score, text);
+    if (text->isRehearsalMark() || text->isTempoText()) {
+        text->cursor()->selectWord();
+    }
+}
+
+//! NotationInteraction::addTextToItem
+void addTextToItem(Score* score, TextStyleType type, EngravingItem* item, leve::ActionOut& out)
+{
+    if (!scoreHasMeasure(score)) {
+        return;
+    }
+    if (!canAddTextToItem(type, item)) {
+        MScore::setError(MsError::NO_NOTE_REST_SELECTED);
+        leve::checkAndShowError();
+        return;
+    }
+    addTextTo(score, type, item, out);
+}
+
+//! NotationActionController::addText: the item is the range's first element (NotationSelectionRange::
+//! rangeStartSegment's firstElementForNavigation on its first staff) or the context item (the element selected, or else
+//! the one the last click hit); the styles of a vertical frame go to the first one when the item is none
+//! (addTextToTopFrame)
+void addText(Score* score, TextStyleType type, leve::ActionOut& out)
+{
+    EngravingItem* item = nullptr;
+    const Selection& selection = score->selection();
+    if (selection.isRange()) {
+        Segment* startSegment = selection.startSegment();
+        if (startSegment && !startSegment->enabled()) {
+            startSegment = startSegment->next1MMenabled();
+        }
+        if (startSegment && !startSegment->measure()->system()) {
+            const Measure* mmr = startSegment->measure()->coveringMMRestOrThis();
+            startSegment = !mmr || mmr->system() ? nullptr : mmr->first(SegmentType::ChordRest);
+        }
+        item = startSegment ? startSegment->firstElementForNavigation(selection.staffStart()) : nullptr;
+    } else {
+        item = selection.element();
+        if (!item) {
+            item = leve::hitContext(score);
+        }
+    }
+    if (isVerticalBoxTextStyle(type) && (!item || !item->isVBox())) {
+        addTextTo(score, type, nullptr, out);
+        return;
+    }
+    addTextToItem(score, type, item, out);
+}
+
+//! NotationInteraction::toggleDynamicPopup on a note or a rest: a dynamic there, edited (DynamicPopup, the popup of the
+//! dynamics shown while it is edited, and the dynamics at a hairpin's ends are not in the app yet)
+void addDynamic(Score* score, leve::ActionOut& out)
+{
+    EngravingItem* element = score->selection().element();
+    if (!element || element->isHairpinSegment()) {
+        return;
+    }
+    addTextToItem(score, TextStyleType::DYNAMICS, element, out);
+}
+
+//! NotationActionController::startEditSelectedElement and startEditSelectedText, `args` "" or "page x y" (the point of
+//! the click that started it, as leve_page_json's units): a text is edited (startEditText), and edit-element edits any
+//! other element as by its grips (startEditElement). The instrument name's Staff properties, the popups and the
+//! header and footer's Style dialog are not in the app yet.
+bool startEditSelected(Score* score, const std::string& args, bool anyElement)
+{
+    EngravingItem* element = score->selection().element();
+    if (!element) {
+        return false;
+    }
+    PointF pos;
+    std::istringstream in(args);
+    if (!args.empty() && !canvasPointOf(score, in, pos)) {
+        return false;
+    }
+    if (textEditingAllowed(element)) {
+        if (!textEditing(score) || s_editData.element != (element->isTBox() ? toTBox(element)->text() : element)) {
+            startEditText(score, element, pos);
+        }
+        return true;
+    }
+    if (anyElement) {
+        startEditElement(score, element);
+    }
+    return true;
+}
+
+KeyboardModifiers modifiersOf(int mods)
+{
+    KeyboardModifiers modifiers = NoModifier;
+    if (mods & 1) {
+        modifiers |= ShiftModifier;
+    }
+    if (mods & 2) {
+        modifiers |= ControlModifier;
+    }
+    if (mods & 4) {
+        modifiers |= AltModifier;
+    }
+    if (mods & 8) {
+        modifiers |= KeypadModifier;
+    }
+    return modifiers;
+}
+
+//! NotationInteraction::editElement and handleKeyPress for a key on the text edited (doTextEdit, with the straight
+//! quotes made curly in a change of their own), `args` "<Qt key> <modifiers> <text>": the key's code (Qt::Key), the
+//! modifiers (1 Shift, 2 Ctrl, 4 Alt, 8 the number pad) and the text it types (QKeyEvent::text, "" for none). A key the
+//! text does not take moves it, as handleKeyPress does after (the arrows).
+bool textKey(Score* score, const std::string& args)
+{
+    if (!textEditing(score)) {
+        return false;
+    }
+    const size_t first = args.find(' ');
+    const size_t second = first == std::string::npos ? std::string::npos : args.find(' ', first + 1);
+    if (second == std::string::npos) {
+        return false;
+    }
+    const int key = std::atoi(args.substr(0, first).c_str());
+    const int mods = std::atoi(args.substr(first + 1, second - first - 1).c_str());
+    const String typed = String::fromUtf8(args.substr(second + 1).c_str());
+
+    TextBase* text = toTextBase(s_editData.element);
+    s_editData.modifiers = modifiersOf(mods);
+    s_editData.key = key;
+    s_editData.s = typed;
+
+    //! editElement: Enter ends a chord symbol's editing
+    if (text->isHarmony() && (key == Key_Return || key == Key_Enter)) {
+        endEditText(score);
+        return true;
+    }
+
+    //! doTextEdit
+    score->startCmd(TranslatableString("undoableAction", "Keystroke edit"));
+    if (text->edit(s_editData)) {
+        score->endCmd();
+        const bool singleQuote = typed == u"'";
+        const bool doubleQuote = typed == u"\"";
+        if ((singleQuote || doubleQuote) && textEditing(score)) {
+            TextEditData* ted = static_cast<TextEditData*>(s_editData.getData(text).get());
+            TextCursor* cursor = ted ? ted->cursor() : nullptr;
+            if (cursor) {
+                bool useCloseQuote = false;
+                const int row = static_cast<int>(cursor->row());
+                const int col = static_cast<int>(cursor->column());
+                if (col > 1) {
+                    const String prev = cursor->extractText(row, col - 2, row, col - 1);
+                    useCloseQuote = !prev.isEmpty() && !prev.front().isSpace();
+                }
+                score->startCmd(TranslatableString("undoableAction", "Keystroke edit"));
+                cursor->movePosition(TextCursor::MoveOperation::Left);
+                score->undo(new RemoveText(cursor, typed), &s_editData);
+                //! (muse::mtrc("notation", …): the engine has no translations, the English marks)
+                const String replacement = singleQuote ? (useCloseQuote ? u"’" : u"‘") : (useCloseQuote ? u"”" : u"“");
+                text->insertText(s_editData, replacement);
+                score->endCmd();
+            }
+        }
+        leve::noteInputSelectionNotify(score);
+        return true;
+    }
+    score->endCmd(true);
+
+    //! handleKeyPress: the element's own edit again ("Keystroke edit", rolled back), then the arrows move it
+    if (mods & 4) {
+        return true;
+    }
+    const double vRaster = MScore::vRaster();
+    const double hRaster = MScore::hRaster();
+    PointF delta;
+    switch (key) {
+    case Key_Left:
+        delta = PointF(-nudgeDistance(s_editData, hRaster), 0);
+        break;
+    case Key_Right:
+        delta = PointF(nudgeDistance(s_editData, hRaster), 0);
+        break;
+    case Key_Up:
+        delta = PointF(0, -nudgeDistance(s_editData, vRaster));
+        break;
+    case Key_Down:
+        delta = PointF(0, nudgeDistance(s_editData, vRaster));
+        break;
+    default:
+        return true;
+    }
+    updateGripRects();
+    nudgeGrip(score, delta, hRaster, vRaster, "Keystroke edit");
+    return true;
+}
+
+//! NotationInteraction::editText (TextBase::inputTransition): the input method's text, `commit` the text it gives for
+//! good ("Edit text") or else `preedit`, what it shows while composing, in the text without a change of the undo stack
+void textInputMethod(Score* score, const String& commit, const String& preedit)
+{
+    TextBase* text = toTextBase(s_editData.element);
+    TextCursor* cursor = text->cursor();
+    String& preeditString = s_editData.preeditString;
+    //! (the preedit before removed)
+    size_t n = preeditString.size();
+    while (n--) {
+        if (cursor->movePosition(TextCursor::MoveOperation::Left)) {
+            TextBlock& curLine = cursor->curLine();
+            curLine.remove(static_cast<int>(cursor->column()), cursor);
+            text->triggerLayout();
+            text->setTextInvalid();
+        }
+    }
+    if (!commit.isEmpty()) {
+        score->startCmd(TranslatableString("undoableAction", "Edit text"));
+        text->insertText(s_editData, commit);
+        score->endCmd();
+        preeditString.clear();
+        leve::noteInputSelectionNotify(score);
+        return;
+    }
+    preeditString = preedit;
+    if (!preeditString.isEmpty()) {
+        cursor->updateCursorFormat();
+        text->editInsertText(cursor, preeditString);
+        text->setTextInvalid();
+    }
+    score->renderer()->layoutText1(text);
+    score->update();
+    if (const Page* page = toPage(text->findAncestor(ElementType::PAGE))) {
+        const size_t index = page->pageNumber();
+        mu::engraving::levePagesLaidOut(score, index, index + 1, false);
+    }
+}
+
+//! NotationViewInputController's press on the text edited (updateTextCursorPosition: changeTextCursorPosition, the
+//! cursor there; with Shift the selection grown to it) and the drag that may follow (NotationInteraction::drag: the
+//! selection to each point, TextBase::dragTo), `args` "<modifiers> <page x y of the press> [<page x y> …]"
+bool textClick(Score* score, const std::string& args)
+{
+    if (!textEditing(score)) {
+        return false;
+    }
+    std::istringstream in(args);
+    int mods = 0;
+    in >> mods;
+    std::vector<PointF> points;
+    for (PointF pos; canvasPointOf(score, in, pos);) {
+        points.push_back(pos);
+    }
+    if (points.empty()) {
+        return false;
+    }
+    TextBase* text = toTextBase(s_editData.element);
+    s_editData.modifiers = modifiersOf(mods);
+    s_editData.startMove = bindCursorPosToText(points.front(), text);
+    text->mousePress(s_editData);
+    for (size_t k = 1; k < points.size(); ++k) {
+        s_editData.pos = points[k];
+        text->dragTo(s_editData);
+    }
+    return true;
+}
+
+//! NotationInteraction::selectText: "word" (a double click on the text edited) or "all" (a triple click)
+bool textSelect(Score* score, const std::string& args)
+{
+    if (!textEditing(score) || (args != "word" && args != "all")) {
+        return false;
+    }
+    TextBase* text = toTextBase(s_editData.element);
+    text->select(s_editData, args == "word" ? SelectTextType::Word : SelectTextType::All);
+    text->endHexState(s_editData);
+    text->setPrimed(false);
+    return true;
+}
+
+//! NotationInteraction::copySelection on the text edited: the selected text, rich (TextEditData::mimeRichTextFormat)
+//! and plain, when there is some
+void copyText(leve::ActionOut& out)
+{
+    TextBase* text = toTextBase(s_editData.element);
+    text->editCopy(s_editData);
+    TextEditData* ted = static_cast<TextEditData*>(s_editData.getData(text).get());
+    if (!ted->selectedText.isEmpty()) {
+        out.copied = true;
+        out.clipboard = std::string(TextEditData::mimeRichTextFormat) + "\n" + ted->selectedText.toStdString();
+        out.plainText = ted->selectedPlainText.toStdString();
+        out.textCopied = true;
+    }
+}
+
+//! NotationInteraction::deleteSelection on the text edited ("Delete"): the selected text, or else the character before
+//! the cursor
+void deleteText(Score* score)
+{
+    TextBase* text = toTextBase(s_editData.element);
+    score->startCmd(TranslatableString("undoableAction", "Delete"));
+    if (!text->deleteSelectedText(s_editData)) {
+        s_editData.key = Key_Backspace;
+        s_editData.modifiers = {};
+        text->edit(s_editData);
+    }
+    leve::checkAndShowError();
+    score->endCmd();
+    leve::noteInputSelectionNotify(score);
+}
+
+//! NotationInteraction::pasteSelection and pasteIntoTextEdit on the text edited ("Paste"): the rich text a text's copy
+//! gave, or else the plain text, from `clipboard` ("<MIME type>\n<data>": TextEditData::mimeRichTextFormat or
+//! "text/plain"). (A lyric takes only its syllable and goes on to the next, item L10e.)
+void pasteText(Score* score, const std::string& clipboard)
+{
+    TextBase* text = toTextBase(s_editData.element);
+    const size_t lineEnd = clipboard.find('\n');
+    const std::string type = lineEnd == std::string::npos ? std::string() : clipboard.substr(0, lineEnd);
+    const String data = lineEnd == std::string::npos ? String() : String::fromUtf8(clipboard.substr(lineEnd + 1).c_str());
+    score->startCmd(TranslatableString("undoableAction", "Paste"));
+    if (type == TextEditData::mimeRichTextFormat || type == "text/plain") {
+        text->paste(s_editData, data);
+    }
+    score->endCmd();
+    leve::noteInputSelectionNotify(score);
+    leve::checkAndShowError();
+}
+
+//! The color as "#rrggbb"
+std::string colorText(const Color& color)
+{
+    char text[8];
+    std::snprintf(text, sizeof(text), "#%02x%02x%02x", color.red(), color.green(), color.blue());
+    return text;
+}
+
+std::string rectJson(const RectF& r, double scale)
+{
+    return "[" + std::to_string(r.x() * scale) + ", " + std::to_string(r.y() * scale) + ", " + std::to_string(r.width() * scale)
+           + ", " + std::to_string(r.height() * scale) + "]";
+}
+}
+
+bool leve::textEditing(const Score* score)
+{
+    return score && ::textEditing(score);
+}
+
+bool leve::textEditingAllowed(const EngravingItem* element)
+{
+    return ::textEditingAllowed(element);
+}
+
+void leve::editStartText(Score* score, EngravingItem* element, const PointF& pos)
+{
+    ::startEditText(score, element, pos);
+}
+
+void leve::editTextClick(Score* score, const PointF& pos)
+{
+    if (!leve::textEditing(score)) {
+        return;
+    }
+    TextBase* text = toTextBase(s_editData.element);
+    s_editData.modifiers = NoModifier;
+    s_editData.startMove = bindCursorPosToText(pos, text);
+    text->mousePress(s_editData);
+}
+
+void leve::editSelectText(Score* score, bool all)
+{
+    ::textSelect(score, all ? "all" : "word");
+}
+
+EditData* leve::textEditData(const Score* score)
+{
+    return leve::textEditing(score) ? &s_editData : nullptr;
+}
+
+std::string leve::editTextJson(Score* score)
+{
+    if (!leve::textEditing(score)) {
+        return "null";
+    }
+    const TextBase* text = toTextBase(s_editData.element);
+    const EngravingItem* pageItem = text->findAncestor(ElementType::PAGE);
+    const std::vector<Page*>& pages = score->pages();
+    const auto found = pageItem ? std::find(pages.begin(), pages.end(), pageItem) : pages.end();
+    const TextEditData* ted = static_cast<const TextEditData*>(s_editData.getData(text).get());
+    const TextBase::LayoutData* ldata = text->ldata();
+    if (found == pages.end() || !ted || !ldata) {
+        return "null";
+    }
+    const double scale = muse::draw::DrawData::CANVAS_DPI / DPI;
+    const PointF pos = text->canvasPos() - pageItem->pos();
+    //! EditModeRenderer::drawTextBase: the selection's rectangles, or the cursor; and the frame, a spatium around
+    const TextCursor* cursor = ted->cursor();
+    std::string selection;
+    if (cursor->hasSelection()) {
+        size_t r1 = cursor->selectLine();
+        size_t r2 = cursor->row();
+        size_t c1 = cursor->selectColumn();
+        size_t c2 = cursor->column();
+        TextBase::sort(r1, c1, r2, c2);
+        size_t row = 0;
+        for (const TextBlock& t : ldata->blocks) {
+            if (row >= r1 && row <= r2) {
+                RectF br;
+                if (row == r1 && r1 == r2) {
+                    br = t.boundingRect(static_cast<int>(c1), static_cast<int>(c2), text);
+                } else if (row == r1) {
+                    br = t.boundingRect(static_cast<int>(c1), static_cast<int>(t.columns()), text);
+                } else if (row == r2) {
+                    br = t.boundingRect(0, static_cast<int>(c2), text);
+                } else {
+                    br = t.boundingRect();
+                }
+                br.translate(pos.x(), pos.y() + t.y());
+                selection += (selection.empty() ? "" : ", ") + rectJson(br, scale);
+            }
+            ++row;
+        }
+    }
+    const std::string cursorRect = cursor->hasSelection() ? std::string("null") : rectJson(cursor->cursorRect().translated(pos), scale);
+    const double m = text->spatium();
+    const RectF box = text->canvasBoundingRect().translated(-pageItem->pos());
+    rendering::PaintOptions opt;
+    opt.isPrinting = false;
+    return "{\"page\": " + std::to_string(found - pages.begin()) + ", \"box\": " + rectJson(box, scale) + ", \"frame\": "
+           + rectJson(box.adjusted(-m, -m, m, m), scale) + ", \"cursor\": " + cursorRect + ", \"selection\": [" + selection
+           + "], \"color\": \"" + colorText(text->curColor(opt)) + "\", \"selectionColor\": \""
+           + colorText(text->configuration()->selectionColor()) + "\", \"frameColor\": \""
+           + colorText(text->configuration()->frameColor()) + "\", \"harmony\": " + (text->isHarmony() ? "true" : "false")
+           + ", \"lyrics\": " + (text->isLyrics() ? "true" : "false") + "}";
+}
+
 bool leve::actionKnown(const std::string& code)
 {
     Pad pad;
@@ -3808,7 +4530,8 @@ bool leve::actionKnown(const std::string& code)
            || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET
            || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code) || l9r4Action(code) || l9r5Action(code)
            || code == EDIT_STRINGS || code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG || code == PERCUSSION_DRUMSET
-           || code == DRUM_NOTE || code == DRUM_APPLY || code == MIDI_INPUT || code == MIDI_REALTIME_ADVANCE || l10bAction(code);
+           || code == DRUM_NOTE || code == DRUM_APPLY || code == MIDI_INPUT || code == MIDI_REALTIME_ADVANCE || l10bAction(code)
+           || l10cAction(code);
 }
 
 const std::vector<std::pair<Note*, int> >& leve::midiNotesEntered()
@@ -3825,7 +4548,7 @@ bool leve::actionMayEdit(const std::string& code)
            || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET || l9rAction(code)
            || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code) || l9r5Action(code) || code == EDIT_STRINGS
            || code == EDIT_KEY || code == EDIT_DRAG || code == PERCUSSION_DRUMSET || code == DRUM_APPLY || code == MIDI_INPUT
-           || code == MIDI_REALTIME_ADVANCE || l10bAction(code);
+           || code == MIDI_REALTIME_ADVANCE || l10bAction(code) || l10cMayEdit(code);
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -3870,6 +4593,14 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         //! Item L9r2: isNoteInputMode
         return noteInputMode(score);
     }
+    if (textEditCode(code)) {
+        //! Item L10c: while a text is edited
+        return ::textEditing(score);
+    }
+    if (code == ADD_DYNAMIC) {
+        //! noteOrRestSelected
+        return noteInputNoteOrRestSelected(score);
+    }
     if (code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG) {
         //! Item L9r12: while an element is edited
         return editing(score);
@@ -3898,6 +4629,72 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
 {
     if (!score || code == UNDO || code == REDO || !actionEnabled(score, code)) {
         return false;
+    }
+
+    //! Item L10c: while a text is edited, Esc ends its editing (resetState: endEditElement, the text left selected), and
+    //! copy, cut, paste and delete are the text's (copySelection, cutSelection, pasteSelection and deleteSelection on
+    //! the text edited); the view's events on it are its own. Any other action ends the editing first (the desktop sends
+    //! the text the keys it takes, and the others go to the shortcuts with the text still edited: here, as the menus'
+    //! actions do through the score's, the editing ends, a decision of item L10c).
+    if (::textEditing(score)) {
+        if (code == CANCEL) {
+            endEditText(score);
+            return true;
+        }
+        if (code == COPY || code == CUT) {
+            copyText(out);
+            if (code == CUT) {
+                deleteText(score);
+            }
+            return true;
+        }
+        if (code == PASTE) {
+            pasteText(score, args);
+            return true;
+        }
+        if (code == DELETE_SELECTION) {
+            deleteText(score);
+            return true;
+        }
+        if (code == TEXT_KEY) {
+            return textKey(score, args);
+        }
+        if (code == TEXT_INPUT || code == TEXT_PREEDIT) {
+            const String typed = String::fromUtf8(args.c_str());
+            textInputMethod(score, code == TEXT_INPUT ? typed : String(), code == TEXT_PREEDIT ? typed : String());
+            return true;
+        }
+        if (code == TEXT_CLICK) {
+            return textClick(score, args);
+        }
+        if (code == TEXT_SELECT) {
+            return textSelect(score, args);
+        }
+        if (code != EDIT_ELEMENT && code != EDIT_TEXT) {
+            endEditText(score);
+        }
+    }
+    {
+        TextStyleType textStyle = TextStyleType::DEFAULT;
+        if (textStyleOf(code, textStyle)) {
+            out.click.wasRange = score->selection().isRange();
+            addText(score, textStyle, out);
+            out.click.isRange = score->selection().isRange();
+            out.click.changed = true;
+            return true;
+        }
+        if (code == ADD_DYNAMIC) {
+            out.click.wasRange = score->selection().isRange();
+            addDynamic(score, out);
+            out.click.isRange = score->selection().isRange();
+            out.click.changed = true;
+            return true;
+        }
+        if (code == EDIT_ELEMENT || code == EDIT_TEXT) {
+            out.click.wasRange = out.click.isRange = score->selection().isRange();
+            out.click.changed = true;
+            return startEditSelected(score, args, code == EDIT_ELEMENT);
+        }
     }
 
     //! NotationActionController::move(MoveDirection::Left and Right): the selection's (item L5j2), but on a text

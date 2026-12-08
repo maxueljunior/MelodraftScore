@@ -3,7 +3,7 @@
 // own canvas; a bigger one (from 400% on a computer, item L2c) only in the piece of it around the view, on a canvas laid
 // over the page, drawn again as the view scrolls past it. Zooming redraws at the new size.
 import { drawPage, loadImages, makeTextMasks, type DrawPage } from './draw';
-import type { GripsState, LassoRect, LoopMarker, PageSize, PlayCursor, SelectionState, ShadowNote } from './protocol';
+import type { GripsState, LassoRect, LoopMarker, PageSize, PlayCursor, SelectionState, ShadowNote, TextEditState } from './protocol';
 
 /** CSS pixels per engine unit at 100%: the engine's unit is 1/360 inch, CSS has 96 pixels per inch. */
 export const CSS_PX_PER_UNIT = 96 / 360;
@@ -113,6 +113,12 @@ export class ScoreView {
   private grips: GripsState | null = null;
   /** A grip being dragged: its index and where it is now, in page units (the engine moves it when the drag ends). */
   private gripDrag: { index: number; x: number; y: number } | null = null;
+  /** Item L10c: the text edited (EditModeRenderer::drawTextBase: its frame, the selection and the cursor), drawn over its
+   *  page as the grips are; and the box the keyboard types in (textEdit.ts), laid at the cursor so that an input
+   *  method's window and a phone's keyboard come up there. */
+  private readonly textEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  private text: TextEditState | null = null;
+  readonly textInput = Object.assign(document.createElement('textarea'), { className: 'text-edit-input' });
 
   private readonly scroller: HTMLElement;
   private readonly load: (index: number) => Promise<DrawPage>;
@@ -228,6 +234,85 @@ export class ScoreView {
     this.grips = null;
     this.gripDrag = null;
     this.placeGrips();
+    this.text = null;
+    this.placeText();
+  }
+
+  /** Item L10c: shows the text edited, or hides it with null. */
+  setTextEdit(text: TextEditState | null): void {
+    this.text = text;
+    this.placeText();
+  }
+
+  get textShown(): TextEditState | null {
+    return this.text;
+  }
+
+  /** Item L10c: whether a point of the screen is on the text edited (its rectangle, grown by `grow` CSS pixels for a
+   *  finger). */
+  onText(clientX: number, clientY: number, grow = 0): boolean {
+    const text = this.text;
+    const slot = text ? this.slots[text.page] : undefined;
+    if (!text || !slot) return false;
+    const scale = CSS_PX_PER_UNIT * this.zoomValue;
+    const r = slot.canvas.getBoundingClientRect();
+    const [x, y, w, h] = text.box;
+    return (
+      clientX >= r.left + x * scale - grow &&
+      clientX <= r.left + (x + w) * scale + grow &&
+      clientY >= r.top + y * scale - grow &&
+      clientY <= r.top + (y + h) * scale + grow
+    );
+  }
+
+  /** The text edited as EditModeRenderer::drawTextBase draws it: the selection's rectangles filled in the selection's
+   *  color (HardLight), the cursor filled in the text's color, and the frame a spatium around it, 2 pixels wide in the
+   *  frame's color. The typing box goes to the cursor (or to the selection's end). */
+  private placeText(): void {
+    const text = this.text;
+    const slot = text ? this.slots[text.page] : undefined;
+    const svg = this.textEl;
+    const input = this.textInput;
+    if (input.parentElement !== this.pages) this.pages.append(input);
+    if (!text || !slot) {
+      svg.style.display = 'none';
+      svg.replaceChildren();
+      input.hidden = true;
+      return;
+    }
+    if (svg.parentElement !== this.pages) {
+      svg.setAttribute('class', 'edit-text');
+      svg.setAttribute('aria-hidden', 'true');
+      this.pages.append(svg);
+    }
+    const scale = CSS_PX_PER_UNIT * this.zoomValue;
+    const width = slot.size.width * scale;
+    const height = slot.size.height * scale;
+    svg.style.left = `${slot.canvas.offsetLeft}px`;
+    svg.style.top = `${slot.canvas.offsetTop}px`;
+    svg.setAttribute('width', String(width));
+    svg.setAttribute('height', String(height));
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    const ns = 'http://www.w3.org/2000/svg';
+    const rect = ([x, y, w, h]: number[], attrs: Record<string, string>): SVGElement => {
+      const el = document.createElementNS(ns, 'rect');
+      el.setAttribute('x', (x * scale).toFixed(2));
+      el.setAttribute('y', (y * scale).toFixed(2));
+      el.setAttribute('width', Math.max(w * scale, 1).toFixed(2));
+      el.setAttribute('height', (h * scale).toFixed(2));
+      for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+      return el;
+    };
+    const children = text.selection.map((r) => rect(r, { class: 'text-selection', fill: text.selectionColor }));
+    if (text.cursor) children.push(rect(text.cursor, { class: 'text-cursor', fill: text.color }));
+    children.push(rect(text.frame, { class: 'text-frame', stroke: text.frameColor }));
+    svg.replaceChildren(...children);
+    svg.style.display = '';
+    const at = text.cursor ?? text.selection[text.selection.length - 1] ?? text.box;
+    input.hidden = false;
+    input.style.left = `${slot.canvas.offsetLeft + (at[0] + (text.cursor ? 0 : at[2])) * scale}px`;
+    input.style.top = `${slot.canvas.offsetTop + at[1] * scale}px`;
+    input.style.height = `${Math.max(at[3] * scale, 16)}px`;
   }
 
   /** Item L9r12: shows the grips of the element edited, or hides them with null. */
@@ -735,6 +820,7 @@ export class ScoreView {
     this.placeInput();
     this.placeShadow();
     this.placeGrips();
+    this.placeText();
   }
 
   /** The engine laid the score out again (as after a video export, item L6g): each page is asked for again. Item L9b:

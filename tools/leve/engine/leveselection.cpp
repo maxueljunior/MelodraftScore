@@ -647,6 +647,10 @@ leve::SelectionClick leve::selectionClickOn(Score* score, EngravingItem* hit, si
     //! Item L9r12: mousePress_considerGrip, a press not on a grip (the page sends those apart): endEditGrip
     leve::editEndGrip(score);
 
+    //! Item L10c: handleLeftClickRelease: the same element clicked again while it was selected alone
+    //! (m_hitElementWasAlreadySingleSelected)
+    const bool wasAlreadySingleSelected = hit && hit->selected() && score->selection().elements().size() == 1;
+
     //! mousePress_considerSelect
     bool shouldSelectOnRelease = false;
     if (hit) {
@@ -725,6 +729,13 @@ leve::SelectionClick leve::selectionClickOn(Score* score, EngravingItem* hit, si
             score->deselectAll();
             out.changed = true;
         }
+    }
+    //! Item L10c: a text clicked again while it was selected alone starts its editing, the cursor where the click was
+    //! (startEditText(ctx.element, m_mouseDownInfo.logicalBeginPoint), when no text is edited)
+    if (modifiers == 0 && hit && wasAlreadySingleSelected && !shouldSelectOnRelease && leve::textEditingAllowed(hit)
+        && !leve::textEditing(score)) {
+        leve::editStartText(score, hit, pos);
+        out.changed = true;
     }
     if (modifiers == 0 && hit && shouldSelectOnRelease) {
         notationSelect(score, { hit }, SelectType::SINGLE, hitStaff, false, out);
@@ -1304,12 +1315,27 @@ leve::SelectionClick leve::selectionDoubleClick(Score* score, const PointF& pos,
     out.wasRange = out.isRange = score->selection().isRange();
     s_play = nullptr;
 
+    //! Item L10c: on the text edited, its word selected (selectText(SelectTextType::Word))
+    if (leve::textEditing(score)) {
+        leve::editSelectText(score, false);
+        out.changed = true;
+        return out;
+    }
+
     EngravingItem* hit = hitElement(score, pos, width);
     if (!hit) {
         return out;
     }
 
-    //! (a text's editing, the instrument name's and a measure's note input are not in the app yet)
+    //! Item L10c: a text (or a text frame) edited, the cursor where the double click was (startEditText)
+    if (leve::textEditingAllowed(hit)) {
+        leve::editStartText(score, hit, pos);
+        out.changed = true;
+        out.isRange = score->selection().isRange();
+        return out;
+    }
+
+    //! (the instrument name's and a measure's note input are not in the app yet)
     bool supported = true;
     SelectType selectType = SelectType::REPLACE;
     if (modifiers == Ctrl) {

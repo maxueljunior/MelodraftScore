@@ -1,0 +1,17 @@
+[
+  {"name": "staff text typed", "keys": ["find:1", "staff-text", "type:dolce", "esc"]},
+  {"name": "system text with Backspace and Left", "keys": ["find:2", "system-text", "type:tuttx", "backspace", "type:i", "left", "left", "type:-", "esc"]},
+  {"name": "expression text", "keys": ["find:3", "expression-text", "type:espr.", "esc"]},
+  {"name": "rehearsal mark, its letter replaced", "keys": ["find:4", "rehearsalmark-text", "text:Intro", "esc"]},
+  {"name": "tempo, its number replaced", "keys": ["find:5", "tempo", "type:120", "esc"]},
+  {"name": "quotes made curly and a second line", "keys": ["find:7", "staff-text", "text:say%20\"hi\"%20it's", "enter", "text:second", "esc"]},
+  {"name": "Ctrl+A and typed over", "keys": ["find:8", "staff-text", "type:abc", "ctrl+a", "type:xyz", "esc"]},
+  {"name": "text from another program pasted", "keys": ["find:9", "staff-text", "ctrl+v", "esc"]},
+  {"name": "text copied and pasted in the text", "keys": ["find:10", "staff-text", "type:ab", "shift+home", "ctrl+c", "end", "ctrl+v", "esc"]},
+  {"name": "Undo while typing", "keys": ["find:11", "staff-text", "type:abc", "ctrl+z", "esc"]},
+  {"name": "title", "keys": ["find:12", "title-text", "text:Novo%20titulo", "esc"]},
+  {"name": "subtitle", "keys": ["find:12", "subtitle-text", "text:Sub", "esc"]},
+  {"name": "composer", "keys": ["find:12", "composer-text", "text:Eu", "esc"]},
+  {"name": "lyricist", "keys": ["find:12", "poet-text", "text:Ela", "esc"]},
+  {"name": "dynamic on a measure selected: nothing (no single note or rest)", "keys": ["find:6", "add-dynamic", "type:mf", "esc"], "none": true}
+]

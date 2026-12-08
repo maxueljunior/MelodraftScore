@@ -2550,6 +2550,7 @@ async function handle(data: EngineRequest): Promise<void> {
           pages: number[] | 'all';
           saved?: string;
           clipboard?: string;
+          plainText?: string;
           playInput?: boolean;
           metronome?: number;
           outsideStack?: boolean;
@@ -2558,14 +2559,15 @@ async function handle(data: EngineRequest): Promise<void> {
         if (parsed.clipboard !== undefined) clipboard = parsed.clipboard;
         // Item L9a: an action that changed the score is kept to be done again (Undo and Redo as the parts' are), and
         // item L9b: the pages its layouts laid out are drawn again (also when it did not change the score)
+        // (item L10c: an Undo or Redo while a text was edited is kept with what it read, the text's editing)
         const op: PartOp | null = !parsed.edited
           ? null
-          : data.code === 'action://notation/undo'
-            ? ['undo']
-            : data.code === 'action://notation/redo'
-              ? ['redo']
-              : parsed.saved !== undefined
-                ? ['edit', parsed.saved, data.code, args]
+          : parsed.saved !== undefined
+            ? ['edit', parsed.saved, data.code, args]
+            : data.code === 'action://notation/undo'
+              ? ['undo']
+              : data.code === 'action://notation/redo'
+                ? ['redo']
                 : null;
         const pages = parsed.pages;
         const edit = op ? { op, shown: redrawn(pages) } : pages === 'all' || pages.length ? { op: null, shown: redrawn(pages) } : null;
@@ -2582,6 +2584,7 @@ async function handle(data: EngineRequest): Promise<void> {
             dialog: parsed.dialog,
             warnings: parsed.warnings,
             copied: parsed.clipboard,
+            copiedText: parsed.plainText,
             playInput: parsed.playInput,
             metronome: parsed.metronome,
             outsideStack: parsed.outsideStack,

@@ -619,6 +619,10 @@ export interface SelectionState {
   bar?: { allowed: boolean; checked: string[]; noteRest?: boolean; tab?: boolean; drums?: Record<string, number>; text?: boolean; drumSel?: boolean; kit?: boolean };
   /** Item L9r12: the grips of the element edited (NotationInteraction::drawGripPoints), null when none is. */
   grips?: GripsState | null;
+  /** Item L10c: the text edited (EditModeRenderer::drawTextBase), null when none is; and whether the element selected
+   *  alone is one whose text is edited (textEditingAllowed). */
+  text?: TextEditState | null;
+  textEditable?: boolean;
   /** Item L9k: the keys the piano keyboard marks for the selection's notes; null with nothing selected. */
   piano?: PianoKeys | null;
 }
@@ -636,6 +640,23 @@ export interface GripsState {
   cur: number;
   slur: boolean;
   lines: [x1: number, y1: number, x2: number, y2: number][];
+}
+
+/** Item L10c: the text edited, in the units of the page's draw commands on `page`: the text's rectangle, the frame
+ *  drawn a spatium around it, the cursor [x, y, w, h] (null while some text is selected), the selection's rectangles (one
+ *  a line), the cursor's color, the selection's and the frame's (MuseScore's preferences), and whether it is a chord
+ *  symbol or a lyric. */
+export interface TextEditState {
+  page: number;
+  box: [x: number, y: number, w: number, h: number];
+  frame: [x: number, y: number, w: number, h: number];
+  cursor: [x: number, y: number, w: number, h: number] | null;
+  selection: [x: number, y: number, w: number, h: number][];
+  color: string;
+  selectionColor: string;
+  frameColor: string;
+  harmony: boolean;
+  lyrics: boolean;
 }
 
 /** Item L3f: what the Braille panel shows (NotationBraille's brailleInfo): the selected measure in braille, and where
@@ -984,6 +1005,8 @@ export type EngineResult = {
     warnings: OpenWarning[];
     /** Item L9r4: what a copy, a cut or a swap put on MuseScore's clipboard ("<MIME type>\n<data>"), for the system's */
     copied?: string;
+    /** Item L10c: a copy of the text edited: its plain text, which goes on the system's clipboard too */
+    copiedText?: string;
     /** Item L9r8: the input's notes are to be heard ('playInputNotes'): the pitch chosen in the note input by duration. */
     playInput?: boolean;
     /** Item L9r8: the metronome's click at this raw tick ('playMetronome'): the real-time advance by the pedal. */

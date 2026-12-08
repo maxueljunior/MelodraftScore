@@ -3055,7 +3055,12 @@ static std::string selectionJson(leve::SelectionClick click)
            + (click.play ? "true" : "false") + ", \"show\": " + show + ", \"info\": " + jsonText(String::fromStdString(info))
            + ", \"input\": " + input + ", \"bar\": " + leve::noteInputBarJson(score)
            //! Item L9r12: the grips of the element edited (NotationInteraction::drawGripPoints)
-           + ", \"grips\": " + leve::editGripsJson(const_cast<Score*>(score)) + ", \"piano\": " + piano + "}";
+           + ", \"grips\": " + leve::editGripsJson(const_cast<Score*>(score))
+           //! Item L10c: the text edited (EditModeRenderer::drawTextBase)
+           + ", \"text\": " + leve::editTextJson(const_cast<Score*>(score))
+           //! (and whether the element selected alone is one whose text is edited: the page opens the keyboard of a phone with
+           //! the tap that may start its editing)
+           + ", \"textEditable\": " + (leve::textEditingAllowed(score->selection().element()) ? "true" : "false") + ", \"piano\": " + piano + "}";
 }
 
 //! A left click on page `page` at (x, y), in the units of leve_page_json, `width` the hit width in the same units
@@ -4117,7 +4122,8 @@ static int undoRedo(bool undo, bool* selectionChanged)
         return 0;
     }
     Score* shown = s_viewPart && s_viewPart->excerptScore() ? s_viewPart->excerptScore() : s_score;
-    shown->undoRedo(undo, nullptr);
+    //! (item L10c: while a text is edited, with its edit data, m_undoStack->undo(&m_editData), the editing going on)
+    shown->undoRedo(undo, leve::textEditData(shown));
     const bool notified = leve::noteInputSelectionNotify(shown);
     if (selectionChanged) {
         *selectionChanged = notified;
@@ -4133,6 +4139,14 @@ static int undoRedo(bool undo, bool* selectionChanged)
 
 int leve_undo(int undo)
 {
+    //! Item L10c: done again, an Undo or Redo kept as ['undo'] or ['redo'] was done with no text edited (one done
+    //! while a text was edited is kept with what it read, leve_action_replay): a text left edited by the action before it,
+    //! whose editing ended by a click, ends here as it did then
+    if (Score* shown = drawnScore()) {
+        if (leve::textEditing(shown)) {
+            leve::editEnd(shown);
+        }
+    }
     return undoRedo(undo != 0, nullptr);
 }
 
@@ -4214,7 +4228,8 @@ char* leve_action(const char* code, const char* args, const char* view, const ch
     const bool undoOrRedo = action == UNDO_CODE || action == REDO_CODE;
     const leve::NoteInputView onPage = noteInputViewOf(score, view);
     errorsBeginOf(errors);
-    const bool mayEdit = leve::actionMayEdit(action);
+    //! (item L10c: and any action while a text is edited, which may end its editing, its changes made one)
+    const bool mayEdit = leve::actionMayEdit(action) || leve::textEditing(score);
     const std::string saved = mayEdit ? actionState(score, view) : std::string();
     const auto before = undoPlace();
     const size_t warned = MessageBox::shownWarnings().size();
@@ -4252,6 +4267,10 @@ char* leve_action(const char* code, const char* args, const char* view, const ch
     }
     if (out.copied) {
         reply += ", \"clipboard\": " + jsonText(String::fromStdString(out.clipboard));
+    }
+    //! Item L10c: a copy of the text edited, its plain text for the system clipboard (QMimeData::setText)
+    if (out.textCopied) {
+        reply += ", \"plainText\": " + jsonText(String::fromStdString(out.plainText));
     }
     //! Item L9r8: the input's notes to hear (leve_play_input_notes) and the metronome's click (leve_play_metronome)
     if (out.playInput) {
@@ -4307,6 +4326,11 @@ int leve_action_replay(const char* saved, const char* code, const char* args)
             grip = line.substr(2);
         }
     }
+    //! Item L10c: a text left edited by the action done again before this one, whose editing ended then by what is not
+    //! kept (a click elsewhere), ends here, its changes made one as they were then
+    if (leve::textEditing(score) && (grip.rfind("T ", 0) != 0 || selection != leve::selectionSave(score))) {
+        leve::editEnd(score);
+    }
     if (selection.empty()) {
         score->deselectAll();
         score->setSelectionChanged(false);
@@ -4327,7 +4351,10 @@ int leve_action_replay(const char* saved, const char* code, const char* args)
     leve::errorsBegin(std::string(), {});
     leve::noteInputSetView(noteInputViewOf(score, view.c_str()));
     leve::ActionOut out;
-    const bool done = leve::action(score, code, args ? args : "", out);
+    //! (item L10c: Undo and Redo done while a text was edited)
+    const std::string action(code);
+    const bool done = action == UNDO_CODE || action == REDO_CODE ? undoRedo(action == UNDO_CODE, nullptr) == 1
+                      : leve::action(score, code, args ? args : "", out);
     leve::noteInputSetView({});
     leve::errorsTake();
     return done && (undoPlace() != before || out.outsideStack) ? 1 : 0;

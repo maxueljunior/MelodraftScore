@@ -965,6 +965,39 @@ input {
 .edit-grips .anchor-dot {
   fill: #c31989;
 }
+/* Item L10c: the text edited as the desktop draws it (EditModeRenderer::drawTextBase): the selection in HardLight, the
+   cursor, and the frame 2 pixels wide a spatium around the text; the colors come from the engine */
+.edit-text {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+.edit-text .text-selection {
+  mix-blend-mode: hard-light;
+}
+.edit-text .text-frame {
+  fill: none;
+  stroke-width: 2;
+}
+/* The box the text's keys are typed in: at the cursor, unseen (the engine draws the text); 16px so that a phone does
+   not zoom in when it gets the focus */
+.text-edit-input {
+  position: absolute;
+  width: 2px;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1;
+  resize: none;
+  overflow: hidden;
+  opacity: 0;
+  color: transparent;
+  caret-color: transparent;
+  background: transparent;
+  outline: none;
+  pointer-events: none;
+}
 /* A finger held on a page makes a range (item L5j2): not the browser's callout nor a text selection */
 .pages {
   -webkit-touch-callout: none;

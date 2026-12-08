@@ -9535,6 +9535,105 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
   });
 
+  // Item L10c: Add > Text starts the text's editing (the frame, the cursor, the box typed in focused), the keys type
+  // (Backspace, the quotes made curly), Esc ends it with the text kept selected, Ctrl+Z undoes it at once, a text from
+  // another program pastes into the text edited, and a double click on a text edits it again. On the three screens.
+  // (That the .mscx of each step is the real app's, tools/leve/check-text.mjs checks.)
+  test('Add > Text: the text edited by the keys, the paste and a double click', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await start(page);
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    await page.locator('#file').setInputFiles('tests/fixtures/note-input/recorded.mscz');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(2, { timeout: 60_000 });
+    const textOf = async () => {
+      const { files } = await dumpOf(page);
+      const mscx = files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!];
+      // (the dump's files are bytes in a string)
+      const texts = [...mscx.matchAll(/<StaffText>[\s\S]*?<text>([\s\S]*?)<\/text>/g)].map((m) => m[1]);
+      return texts.map((text) => Buffer.from(text, 'latin1').toString('utf8'));
+    };
+    const input = page.locator('.text-edit-input');
+    const frame = page.locator('.edit-text .text-frame');
+    await page.locator('#score').focus();
+    // (the first note: Ctrl+Home selects the clef)
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await page.getByRole('menuitem', { name: 'Adicionar' }).click();
+    await page.getByRole('menuitem', { name: /^Texto$/ }).hover();
+    await page.getByRole('menuitem', { name: /^Texto de pauta/ }).click();
+    await expect(frame).toHaveCount(1);
+    await expect(input).toBeFocused();
+    await expect(page.locator('.edit-text .text-cursor')).toHaveCount(1);
+    await page.keyboard.type('dolcx');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('e "a"');
+    await page.waitForTimeout(300);
+    const dolce = (await frame.boundingBox())!;
+    await page.keyboard.press('Escape');
+    await expect(frame).toHaveCount(0);
+    expect(await textOf()).toEqual(['dolce “a”']);
+    await expect(undo).toHaveAttribute('title', /text/i);
+
+    // A double click on the first text edits it again; End and a letter type at its end
+    await page.mouse.dblclick(dolce.x + dolce.width / 2, dolce.y + dolce.height / 2);
+    await expect(frame).toHaveCount(1);
+    await expect(input).toBeFocused();
+    await page.keyboard.press('End');
+    await page.keyboard.type('!');
+    await page.keyboard.press('Escape');
+    await expect(frame).toHaveCount(0);
+    expect(await textOf()).toEqual(['dolce “a”!']);
+
+    // Add > Text by its key on the three screens: the frame and the cursor drawn
+    for (const size of [{ width: 1600, height: 1000 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      // (a phone shows the score with its panel closed)
+      if (await page.locator('#panel-close').isVisible()) await page.locator('#panel-close').click();
+      await page.locator('#score').focus();
+      await page.keyboard.press('Control+Home');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Control+t');
+      await expect(frame).toHaveCount(1);
+      await page.screenshot({ path: `test-results/text-edit-${size.width}.png` });
+      const box = (await frame.boundingBox())!;
+      expect(box.width).toBeGreaterThan(4);
+      await page.keyboard.press('Escape');
+      // (an empty text goes when its editing ends)
+      await expect(frame).toHaveCount(0);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    expect(await textOf()).toEqual(['dolce “a”!']);
+    await page.keyboard.press('Control+z');
+    expect(await textOf()).toEqual(['dolce “a”']);
+    await page.keyboard.press('Control+z');
+    expect(await textOf()).toEqual([]);
+    await page.keyboard.press('Control+y');
+    await page.keyboard.press('Control+y');
+    expect(await textOf()).toEqual(['dolce “a”!']);
+
+    // Another program's text pasted into a new text (pasteIntoTextEdit)
+    await page.evaluate(() => navigator.clipboard.writeText('colado'));
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+t');
+    await expect(frame).toHaveCount(1);
+    await expect(input).toBeFocused();
+    const cursor = page.locator('.edit-text .text-cursor');
+    const before = (await cursor.getAttribute('x'))!;
+    await page.keyboard.press('Control+v');
+    // (the cursor after the text pasted)
+    await expect(cursor).not.toHaveAttribute('x', before);
+    await page.keyboard.press('Escape');
+    await expect.poll(textOf).toEqual(['dolce “a”!', 'colado']);
+    expect(errors).toEqual([]);
+  });
+
   // Item L11: the guide "Your first score", walked through to the end on the three screens: it opens by itself on the
   // first visit, each step points at its element and waits for it to be done (the keys on a computer, the fingers on a
   // tablet and a phone), up to the score saved and exported; then it does not open by itself again, and Help opens it.

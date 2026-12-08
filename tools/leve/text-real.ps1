@@ -1,0 +1,45 @@
+# Item L10c (the text editing and Add > Text): the real MuseScore Studio 4.7.6 does the steps of
+# tests/fixtures/text/steps.json (or of -steps) on tests/fixtures/note-input/recorded.mscz in one run, and saves the score
+# after each step with File > Save as to <outDir>\<prefix>NN.mscz. The app starts with tests/fixtures/text/shortcuts.xml
+# (the default keys, plus Ctrl+Alt+Shift and a letter for the frame's texts, which have none). Before the run the
+# system clipboard gets "colado de fora" (a text copied in another program). "find:N" selects measure N (Esc, Esc,
+# Ctrl+F, the number, Enter); "type:" and "text:" type (play-real.ps1); a code of $keys is its key; anything else a key.
+#   text-real.ps1 <outDir> [-steps <steps.json>] [-prefix s] [-ini <extra ini lines>]
+param($outDir, $steps = $null, $prefix = 's', [string[]]$ini = @())
+$ErrorActionPreference = 'Stop'
+$root = Resolve-Path "$PSScriptRoot\..\.."
+$play = "$root\tools\engine-probe\keys\play-real.ps1"
+$iniLines = @('[application]', 'welcomeDialogShowOnStartup=false', 'welcomeDialogLastShownVersion=99.0.0',
+  '[project]', 'shouldAskSaveLocationType=false', 'lastUsedSaveLocationType=1') + $ini
+$keys = @{
+  'staff-text' = 'ctrl+t'; 'system-text' = 'ctrl+shift+t'; 'expression-text' = 'ctrl+e'; 'rehearsalmark-text' = 'ctrl+m'
+  'tempo' = 'alt+shift+t'; 'add-dynamic' = 'ctrl+d'; 'title-text' = 'ctrl+alt+shift+w'; 'subtitle-text' = 'ctrl+alt+shift+y'
+  'composer-text' = 'ctrl+alt+shift+u'; 'poet-text' = 'ctrl+alt+shift+o'; 'part-text' = 'ctrl+alt+shift+r'
+  'notation-move-right' = 'right'
+}
+if (-not $steps) { $steps = "$root\tests\fixtures\text\steps.json" }
+$list = (Get-Content $steps -Raw | ConvertFrom-Json)
+if (Test-Path $outDir) { Remove-Item -Recurse -Force $outDir }
+New-Item -ItemType Directory -Force $outDir | Out-Null
+$out = (Resolve-Path $outDir).Path
+Set-Clipboard -Value 'colado de fora'
+$run = 'wait:4000 shot:00-opened'
+$n = 0
+foreach ($step in $list) {
+  $n++
+  $name = "$prefix{0:d2}" -f $n
+  foreach ($token in $step.keys) {
+    if ($token -like 'find:*') {
+      $run += " key:esc key:esc key:ctrl+f wait:400 key:ctrl+a type:$($token -replace 'find:', '') wait:400 key:enter wait:700"
+    } elseif ($token -like 'type:*' -or $token -like 'text:*') {
+      $run += " $token wait:300"
+    } elseif ($keys.ContainsKey($token)) {
+      $run += " key:$($keys[$token]) wait:1200"
+    } else {
+      $run += " key:$token wait:400"
+    }
+  }
+  $run += " shot:$name key:ctrl+shift+s wait:2500 text:$out\$name.mscz wait:500 key:enter wait:3500"
+}
+& $play "$root\tests\fixtures\note-input\recorded.mscz" $out $run -ini $iniLines -shortcuts "$root\tests\fixtures\text\shortcuts.xml" *> "$out\run.log"
+"$((Get-ChildItem $out -Filter "$prefix*.mscz").Count) scores saved, of $($list.Count)"

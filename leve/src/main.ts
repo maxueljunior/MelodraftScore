@@ -12,7 +12,16 @@ import { ACTIONS, UNDO_TITLES } from './actionData';
 import { loadBar, saveBar, shownButtons, type BarItem } from './toolbarConfig';
 import { errorsState, showActionError, showErrors } from './editErrors';
 import { openTupletDialog, parseTupletDialog } from './tupletDialog';
-import { imageClipboard, pastedImage, putOnSystemClipboard, readSystemClipboard, systemClipboardCurrent } from './clipboard';
+import {
+  imageClipboard,
+  pastedImage,
+  putOnSystemClipboard,
+  readSystemClipboard,
+  readTextClipboard,
+  systemClipboardCurrent,
+  textPasted,
+} from './clipboard';
+import { followTextEdit, primeTextEdit, setupTextEdit } from './textEdit';
 import { loadStatusTexts } from './statusTexts';
 import { action, actionTitle, cannotReadText, criticallyCorrupted, engineText, lang, langTag, localizeMenus, menuTitle, pick, pickCounted, plain, supportForumUrl, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
@@ -364,6 +373,12 @@ const view = new ScoreView(
   loadSelectionPage,
 );
 view.follow = playSettings.pan;
+// Item L10c: the keyboard of the text edited (textEdit.ts)
+setupTextEdit({
+  input: view.textInput,
+  send: (code, args) => void noteAction(code, args),
+  cancel: () => void noteAction('action://notation/cancel'),
+});
 
 const titleOf = (name: string) => {
   const suffix = suffixOf(name);
@@ -3188,6 +3203,9 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   view.setSelection(selection);
   // Item L9r12: the grips of the element edited
   if (!gripPressed) view.setGrips(selection.grips ?? null);
+  // Item L10c: the text edited (EditModeRenderer::drawTextBase), and the box its keys are typed in
+  view.setTextEdit(selection.text ?? null);
+  followTextEdit(view.textInput, !!selection.text);
   // Item L9h: out of note input there is no shadow note (NotationInteraction: hideShadowNote on the state's change)
   if (!inNoteInput()) hideShadow();
   showInputPreview();
@@ -3537,6 +3555,11 @@ desk.addEventListener('pointerdown', (event) => {
     return;
   }
   const touch = event.pointerType === 'touch';
+  // Item L10c: a press on the text edited moves its cursor (or selects)
+  if (textPress(event, touch)) {
+    pressed = null;
+    return;
+  }
   // Item L9r12: a press on a grip of the element edited (mousePress_considerGrip), dragged or not
   if (gripPress(event, touch)) {
     pressed = null;
@@ -3659,12 +3682,65 @@ desk.addEventListener('pointerup', (event) => {
   if (lastClick && now - lastClick.time < DOUBLE_CLICK_MS && Math.hypot(event.clientX - lastClick.x, event.clientY - lastClick.y) < near) {
     const first = lastClick;
     lastClick = null;
+    if (press.touch) primeTextEdit(view.textInput);
     void selectRequest('selectDouble', { ...first.at, width: hitWidth(first.touch), modifiers });
     return;
   }
   lastClick = { time: now, x: event.clientX, y: event.clientY, at, touch: press.touch };
+  // Item L10c: a tap on a text selected alone may start its editing: a phone's keyboard comes up only for a focus in the
+  // gesture
+  if (press.touch && selectionShown?.textEditable) primeTextEdit(view.textInput);
   void selectRequest('select', { ...at, width: hitWidth(press.touch), modifiers, playing: lastPlay.status === 'running' });
 });
+
+// --- Item L10c: the pointer on the text edited (NotationViewInputController: a press on it, updateTextCursorPosition,
+// the cursor there, with Shift the selection grown to it; a drag, the selection to the pointer, NotationInteraction::drag
+// on a text; a double click, its word, mouseDoubleClickEvent's selectText; a triple click, all of it). The engine gets the
+// press and the points the pointer went through when it is let go, as a grip's drag.
+
+let textClicks = { time: 0, x: 0, y: 0, count: 0 };
+
+function textPress(event: PointerEvent, touch: boolean): boolean {
+  if (!view.textShown || event.button !== 0 || !view.onText(event.clientX, event.clientY, touch ? 8 : 0)) return false;
+  const start = view.pointAt(event.clientX, event.clientY);
+  if (!start) return false;
+  const now = performance.now();
+  const near = touch ? 16 : 5;
+  const again = now - textClicks.time < DOUBLE_CLICK_MS && Math.hypot(event.clientX - textClicks.x, event.clientY - textClicks.y) < near;
+  textClicks = { time: now, x: event.clientX, y: event.clientY, count: again ? Math.min(textClicks.count + 1, 3) : 1 };
+  const count = textClicks.count;
+  const mods = (event.shiftKey ? 1 : 0) | (event.ctrlKey || event.metaKey ? 2 : 0);
+  const id = event.pointerId;
+  let last = start;
+  let moved = false;
+  // (the box typed in keeps the focus: the press is not the page's)
+  event.preventDefault();
+  desk.setPointerCapture(id);
+  const move = (e: PointerEvent) => {
+    if (e.pointerId !== id) return;
+    if (!moved && Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) <= (touch ? 10 : 4)) return;
+    moved = true;
+    last = { page: start.page, ...view.pointOnPage(start.page, e.clientX, e.clientY) };
+  };
+  const up = (e: PointerEvent) => {
+    if (e.pointerId !== id) return;
+    desk.removeEventListener('pointermove', move);
+    desk.removeEventListener('pointerup', up);
+    desk.removeEventListener('pointercancel', up);
+    primeTextEdit(view.textInput);
+    if (e.type === 'pointercancel') return;
+    if (count === 2 && !moved) void noteAction('text-select', 'word');
+    else if (count === 3 && !moved) void noteAction('text-select', 'all');
+    else {
+      const points = moved ? `${start.page} ${start.x} ${start.y} ${start.page} ${last.x} ${last.y}` : `${start.page} ${start.x} ${start.y}`;
+      void noteAction('text-click', `${mods} ${points}`);
+    }
+  };
+  desk.addEventListener('pointermove', move);
+  desk.addEventListener('pointerup', up);
+  desk.addEventListener('pointercancel', up);
+  return true;
+}
 
 // --- The grips of the element edited (item L9r12): a press on one makes it the current grip (NotationViewInputController::
 // mousePress_considerGrip: startEditGrip), and a drag moves it (NotationInteraction::startDrag, drag and endDrag, one
@@ -4306,6 +4382,20 @@ const MEASURE_COMMANDS = [
   'del-empty-measures',
   'add-image',
 ];
+/** Item L10c: Add > Text's that the app has (NotationActionController::addText) */
+const TEXT_COMMANDS = [
+  'title-text',
+  'subtitle-text',
+  'composer-text',
+  'poet-text',
+  'part-text',
+  'frame-text',
+  'system-text',
+  'staff-text',
+  'expression-text',
+  'rehearsalmark-text',
+  'tempo',
+];
 /** The note input's actions the app has (leve_action, item L9a), by their codes. */
 const NOTE_COMMANDS = new Set([
   'note-input',
@@ -4362,6 +4452,11 @@ const NOTE_COMMANDS = new Set([
   ...TAB_COMMANDS,
   // Item L10b: the measures, the frames and the image
   ...MEASURE_COMMANDS,
+  // Item L10c: Add > Text and the editing of the element selected
+  ...TEXT_COMMANDS,
+  'add-dynamic',
+  'edit-element',
+  'edit-text',
 ]);
 /** The actions that paste MuseScore's clipboard (item L9g; item L9r4: with a scale, and the swap). */
 const PASTES = ['action://notation/paste', 'notation-paste-half', 'notation-paste-double', 'notation-paste-special', 'notation-swap'];
@@ -4382,9 +4477,12 @@ function noteAction(code: string, args?: string, pasted?: string, midi = false):
     if (score !== current) return null;
     // Item L9r4: a paste takes the system's clipboard where it can be read (a copy in another window), and a copy, a cut
     // and a swap put theirs on it (clipboard.ts). Item L9r9: `pasted` is what the browser's paste event gave (an image)
-    const clipboard = PASTES.includes(code) ? (pasted ?? (await readSystemClipboard())) : undefined;
+    // Item L10c: into the text edited, a text's copy or another program's text (pasteIntoTextEdit)
+    const clipboard = PASTES.includes(code)
+      ? (pasted ?? (code === PASTE && view.textShown ? await readTextClipboard() : await readSystemClipboard()))
+      : undefined;
     const result = await engine.request('action', { code, args, view: view.noteInputView(), errors: errorsState(), clipboard });
-    if (result.copied !== undefined) void putOnSystemClipboard(result.copied);
+    if (result.copied !== undefined) void putOnSystemClipboard(result.copied, result.copiedText);
     if (score !== current) return null;
     if (result.edit) notationEdited(score, result.edit.op, result.edit.shown);
     // Item L9r11: Edit strings changed the score outside the undo stack: not saved, as the mixer's changes mark it (the
@@ -4683,6 +4781,25 @@ const COMMANDS: Record<string, Command> = {
   zoom100: { ...needsScore, run: () => setZoom(100) },
   // The note input (item L9c): the toolbar's, Add > Notes and their keys; Note input is checked while on
   ...Object.fromEntries([...NOTE_COMMANDS].map((code) => [code, noteCommand(code)])),
+  // Item L10c: Add > Text, and the dynamic on a note or rest (noteOrRestSelected); the box typed in focused in the
+  // gesture, for a phone's keyboard
+  ...Object.fromEntries(
+    [...TEXT_COMMANDS, 'add-dynamic', 'edit-element', 'edit-text'].map((code) => {
+      const command = noteCommand(code);
+      const parts = () => command.enabled!();
+      return [
+        code,
+        {
+          ...command,
+          ...(code === 'add-dynamic' ? { enabled: () => parts() && !!selectionShown?.bar?.noteRest } : {}),
+          run: () => {
+            primeTextEdit(view.textInput);
+            void noteAction(code);
+          },
+        },
+      ];
+    }),
+  ),
   // Preferences > Note input > "Default input mode" (item L9r7): the method that N and the pencil start
   'note-input': {
     ...noteCommand('note-input'),
@@ -4987,7 +5104,8 @@ document.addEventListener('keydown', (event) => {
   }
   altAlone = false;
   if (event.defaultPrevented || (event.target as HTMLElement).closest?.('.pop, dialog')) return;
-  const typing = (event.target as HTMLElement).matches?.('input, textarea');
+  // (item L10c: not the box of the text edited, whose other keys are the shortcuts)
+  const typing = (event.target as HTMLElement).matches?.('input, textarea') && event.target !== view.textInput;
   // (Item L9r: Alt and a digit is an interval, not a menu's letter; item L9r3: Alt and a key no menu opens by, as
   // Alt+W, Alt+X and Alt++, is its shortcut)
   if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.length === 1 && !/^Digit\d$/.test(event.code) && !narrow.matches) {
@@ -5115,6 +5233,12 @@ document.addEventListener('paste', (event) => {
   const byKey = pasteByKey;
   pasteByKey = false;
   const target = event.target as HTMLElement;
+  // Item L10c: into the text edited, another program's text (pasteIntoTextEdit), or the rich text of a copy made here
+  if (target === view.textInput) {
+    event.preventDefault();
+    if (view.textShown) void noteAction(PASTE, undefined, textPasted(event.clipboardData?.getData('text/plain') ?? ''));
+    return;
+  }
   if (target.closest?.('.pop, dialog') || target.matches?.('input, textarea, [contenteditable="true"]')) return;
   if (!byKey && !(current && app.dataset.area === 'score' && COMMANDS[PASTE].enabled?.() !== false)) return;
   event.preventDefault();
