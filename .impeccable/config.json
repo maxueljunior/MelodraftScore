@@ -85,10 +85,11 @@
         "rule": "design-system-font-size",
         "value": "15px",
         "files": [
-          ".impeccable/mocks/leve/guia/guia.css"
+          ".impeccable/mocks/leve/guia/guia.css",
+          "leve/src/guide.css"
         ],
         "createdAt": "2026-12-08T02:08:58.929Z",
-        "reason": "Agent (L11a): the app's touch text size (DESIGN.md App surface, Type: 13px, 15px at 1100px and below), as leve/src/style.css"
+        "reason": "Agent (L11a): the app's touch text size (DESIGN.md App surface, Type: 13px, 15px at 1100px and below), as leve/src/style.css; and the built guide (L11), leve/src/guide.css"
       },
       {
         "rule": "design-system-font-size",

@@ -1,0 +1,357 @@
+/* Item L11: the guide "Your first score" (guide.ts), as the approved mockups of item L11a (.impeccable/mocks/leve/guia/
+   guia.css): a card slip like the app's menus and dialogs (1px ink border, the shared shadow, square corners, the
+   title in 800 at 84% over a 2px rule), the target's ring of card and ink with a light veil, and on a phone a sheet
+   along the edge away from the target. Downloaded with the guide. Both parts are manual popovers in the top layer. */
+.g-spot,
+.g-tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+/* The ring around what the step asks for, and the veil: the rest of the screen dims a little, and stays usable */
+.g-spot {
+  width: 0;
+  height: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 3px var(--card),
+    0 0 0 5px var(--ink),
+    0 0 0 100vmax rgb(13 17 32 / 30%);
+  transition:
+    left 0.35s var(--ease),
+    top 0.35s var(--ease),
+    width 0.35s var(--ease),
+    height 0.35s var(--ease);
+}
+.g-spot.bare {
+  box-shadow:
+    0 0 0 3px var(--card),
+    0 0 0 5px var(--ink);
+}
+.g-spot.off {
+  display: none;
+}
+
+/* The balloon */
+.g-tip {
+  width: min(368px, calc(100vw - 24px));
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  line-height: 1.45;
+}
+@media (max-width: 1100px) {
+  .g-tip {
+    font-size: 15px;
+  }
+}
+/* The arrow: a square notch of the same card, on the side that faces the target */
+.g-tip::before {
+  content: '';
+  position: absolute;
+  left: var(--g-arrow, 50%);
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  background: var(--card);
+  border: solid var(--ink);
+  border-width: 1px 0 0 1px;
+}
+.g-tip[data-side='below']::before {
+  top: -8px;
+  transform: rotate(45deg);
+}
+.g-tip[data-side='above']::before {
+  bottom: -8px;
+  transform: rotate(225deg);
+}
+.g-tip[data-side='right']::before,
+.g-tip[data-side='left']::before {
+  top: var(--g-arrow-y, 50%);
+  margin: -7px 0 0;
+}
+.g-tip[data-side='right']::before {
+  left: -8px;
+  transform: rotate(-45deg);
+}
+.g-tip[data-side='left']::before {
+  left: auto;
+  right: -8px;
+  transform: rotate(135deg);
+}
+.g-tip:not([data-side='below'], [data-side='above'], [data-side='right'], [data-side='left'])::before {
+  display: none;
+}
+.g-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px 8px 10px 16px;
+  border-bottom: 2px solid var(--ink);
+}
+.g-head h2 {
+  flex: 1;
+  margin: 0;
+  padding-top: 4px;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variation-settings: 'wdth' 84;
+  text-wrap: balance;
+}
+.g-x {
+  margin: -4px 0;
+}
+.g-fold .i {
+  transform: rotate(180deg);
+}
+.g-body {
+  padding: 12px 16px 14px;
+}
+.g-body p {
+  margin: 0;
+  max-width: 58ch;
+}
+.g-body p + p {
+  margin-top: 8px;
+}
+.g-body .g-fine {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+/* The real engraving of what the guide makes (four quarter notes, drawn by the app) */
+.g-pic {
+  display: block;
+  width: 100%;
+  height: 128px;
+  object-fit: contain;
+  object-position: left center;
+  margin-bottom: 12px;
+  background: #fff;
+  border: 1px solid var(--rule);
+}
+
+/* "Do this": what the step waits for, and how far it has gone */
+.g-do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid var(--ink);
+}
+.g-do-text {
+  flex: 1 1 9em;
+  min-width: 0;
+  font-weight: 700;
+}
+.g-keys {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 0 0 100%;
+}
+.g-combo {
+  display: inline-flex;
+  gap: 4px;
+}
+.g-tip kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--ink);
+  border-bottom-width: 3px;
+  background: var(--card);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+.g-tip kbd .i {
+  width: 16px;
+  height: 16px;
+}
+.g-wait {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.g-wait[data-done] {
+  color: var(--jacket);
+}
+.g-wait[data-done] .i {
+  width: 16px;
+  height: 16px;
+}
+.g-checks {
+  gap: 12px;
+}
+.g-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+/* The notes the step counts (and the two things it checks), filled as they are done */
+.g-count {
+  display: inline-flex;
+  gap: 3px;
+  margin-right: 2px;
+}
+.g-count i,
+.g-check i {
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+}
+.g-count i[data-on],
+.g-check i[data-on] {
+  background: var(--jacket);
+  border-color: var(--jacket);
+}
+
+/* The foot: where the guide is (the steps ruled as a track list) and the ways on */
+.g-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 12px 16px;
+  border-top: 1px solid var(--rule);
+}
+.g-prog {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.g-ticks {
+  display: flex;
+  gap: 2px;
+}
+.g-ticks i {
+  width: 6px;
+  height: 4px;
+  background: var(--rule);
+}
+.g-ticks i[data-done] {
+  background: var(--ink);
+}
+.g-ticks i[data-now] {
+  background: var(--jacket);
+}
+.g-left {
+  margin-right: auto;
+}
+.g-tip :focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.g-mini {
+  display: none;
+}
+
+/* Phone: the balloon is a sheet along the edge away from the target, so it never covers it */
+.g-tip.sheet {
+  width: auto;
+  border-width: 0;
+  max-height: 60dvh;
+  overflow-y: auto;
+  box-shadow: 0 -10px 24px rgb(13 17 32 / 22%);
+}
+.g-tip.sheet[data-edge='bottom'] {
+  border-top: 2px solid var(--ink);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.g-tip.sheet[data-edge='top'] {
+  border-bottom: 2px solid var(--ink);
+  box-shadow: 0 10px 24px rgb(13 17 32 / 22%);
+}
+.g-tip.sheet::before {
+  display: none;
+}
+.g-tip.sheet .g-head {
+  border-bottom-width: 1px;
+  border-bottom-color: var(--rule);
+  padding-top: 10px;
+}
+.g-tip.sheet .g-body {
+  padding: 10px 16px 12px;
+}
+.g-tip.sheet .g-foot .btn {
+  flex: 1 1 0;
+}
+.g-tip.sheet .g-prog {
+  flex: 1 0 100%;
+}
+/* The folded sheet: one line, so the score stays in view while the step is done on it */
+.g-tip.sheet.has-mini > :not(.g-mini, .vh) {
+  display: none;
+}
+.g-tip.sheet.has-mini .g-mini {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 4px 4px 4px 16px;
+}
+.g-mini-step {
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.g-mini-text {
+  flex: 1;
+  min-width: 0;
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.g-mini .g-x {
+  margin: 0;
+}
+.g-mini .g-checks {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+/* Over a menu open the balloon steps aside, so the menu is read and used */
+.g-tip.aside {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The note input's own tip says what the guide says: hidden while the guide is open */
+html[data-guide] #note-tip {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .g-spot {
+    transition: none;
+  }
+}

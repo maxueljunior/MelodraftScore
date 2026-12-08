@@ -9391,4 +9391,220 @@ test.describe('light version', () => {
     expect(await measuresOf()).toBeLessThan(joined);
     expect(errors).toEqual([]);
   });
+
+  // Item L11: the guide "Your first score", walked through to the end on the three screens: it opens by itself on the
+  // first visit, each step points at its element and waits for it to be done (the keys on a computer, the fingers on a
+  // tablet and a phone), up to the score saved and exported; then it does not open by itself again, and Help opens it.
+  for (const screen of [
+    { name: 'computer', viewport: { width: 1600, height: 1000 }, touch: false },
+    { name: 'tablet', viewport: { width: 820, height: 1180 }, touch: true },
+    { name: 'phone', viewport: { width: 390, height: 844 }, touch: true },
+  ]) {
+    test(`the guide "Your first score", to the end, on the ${screen.name}`, async ({ browser }) => {
+      test.setTimeout(240_000);
+      const context = await browser.newContext({
+        locale: 'pt-BR',
+        viewport: screen.viewport,
+        hasTouch: screen.touch,
+        isMobile: screen.touch && screen.viewport.width < 600,
+        acceptDownloads: true,
+      });
+      await context.addInitScript(() => {
+        delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+        // (a browser driven by a test is not a first visit: this one asks for it)
+        localStorage.setItem('leve.guideTest', '1');
+      });
+      const page = await context.newPage();
+      page.setDefaultTimeout(20_000);
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await start(page);
+      const tip = page.locator('.g-tip');
+      const spot = page.locator('.g-spot:not(.off)');
+      let shot = 0;
+      const atStep = async (step: string) => {
+        await expect(tip).toHaveAttribute('data-step', step, { timeout: 30_000 });
+        await expect(tip).not.toHaveAttribute('data-done', '');
+        await page.screenshot({ path: `test-results/guide-${screen.name}-${String((shot += 1)).padStart(2, '0')}-${step}.png` });
+      };
+      /** The ring is around `target` */
+      const ringed = async (target: Locator) => {
+        const box = (await target.boundingBox())!;
+        await expect
+          .poll(async () => {
+            const ring = await spot.boundingBox();
+            // (a target at the screen's edge pulls the ring in: it holds the target's middle)
+            const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+            return !!ring && ring.x <= x && ring.y <= y && ring.x + ring.width >= x && ring.y + ring.height >= y;
+          })
+          .toBe(true);
+      };
+      /** The balloon never covers what it points at (a phone's sheet keeps to the other edge) */
+      const clear = async (target: Locator) => {
+        const box = (await target.boundingBox())!;
+        const balloon = (await tip.boundingBox())!;
+        const overlap = Math.min(box.y + box.height, balloon.y + balloon.height) - Math.max(box.y, balloon.y);
+        const across = Math.min(box.x + box.width, balloon.x + balloon.width) - Math.max(box.x, balloon.x);
+        expect(overlap <= 0 || across <= 0).toBe(true);
+      };
+      const press = (target: Locator) => target.click();
+      const menu = async (...path: RegExp[]) => {
+        if (await page.locator('#menubar').isVisible()) await page.locator('#menubar').getByRole('menuitem', { name: path[0] }).click();
+        else {
+          await page.locator('#menu1').click();
+          await page.getByRole('menuitem', { name: path[0] }).filter({ visible: true }).click();
+        }
+        for (const name of path.slice(1)) await page.getByRole('menuitem', { name }).filter({ visible: true }).first().click();
+      };
+
+      // The first visit: the welcome, in the corner, with no veil; the strip on Home
+      await atStep('welcome');
+      await expect(tip.getByRole('heading')).toHaveText('Sua primeira partitura');
+      await expect(spot).toHaveCount(0);
+      await expect(page.locator('#guide-strip')).toBeVisible();
+      await tip.getByRole('button', { name: 'Começar' }).click();
+
+      // 1: New score
+      await atStep('new');
+      await expect(tip).toContainText('1 de 11');
+      await ringed(page.locator('#new-score'));
+      await clear(page.locator('#new-score'));
+      await press(page.locator('#new-score'));
+      // 2: the instrument (the search, then the arrow, then Next)
+      await atStep('instrument');
+      const dialog = page.locator('#inst-dlg');
+      await ringed(dialog.locator('.inst-search'));
+      await dialog.locator('.inst-search').fill('Piano');
+      await dialog.getByRole('listbox', { name: 'Instrumentos' }).locator('.inst-row', { has: page.locator('.inst-name', { hasText: /^Piano$/ }) }).click();
+      await ringed(dialog.locator('.inst-add'));
+      await dialog.locator('.inst-add').click();
+      await ringed(dialog.locator('.ns-next'));
+      await dialog.locator('.ns-next').click();
+      // 3: title, key and time signature
+      await atStep('info');
+      await ringed(dialog.locator('.ns-title input'));
+      await dialog.locator('.ns-title input').fill('Minha música');
+      await dialog.locator('.ns-key').selectOption({ index: 1 });
+      await dialog.locator('input[type="number"][id^="ns-timesig-n"]').fill('3');
+      await ringed(dialog.locator('.dlg-foot .btn.primary'));
+      await dialog.locator('.dlg-foot .btn.primary').click();
+      // 4: note input
+      await atStep('input');
+      const pencil = page.locator(screen.viewport.width < 600 ? '.tp [data-a="note-input"]' : '#notes > button:first-child');
+      await ringed(pencil);
+      await clear(pencil);
+      if (screen.touch) await press(pencil);
+      else await page.keyboard.press('n');
+      // 5: four notes, counted
+      await atStep('notes');
+      const keys = page.locator('#note-keys');
+      if (screen.touch) {
+        await ringed(keys.locator('.knotes'));
+        await clear(keys.locator('.knotes'));
+      } else {
+        await ringed(page.locator('#notes [data-a="pad-note-4"]'));
+      }
+      for (const letter of ['c', 'd', 'e', 'f']) {
+        if (screen.touch) await press(keys.locator(`[data-key="${letter}"]`));
+        else await page.keyboard.press(letter);
+        if (letter === 'd') await expect(tip).toContainText('2 de 4');
+      }
+      // 6: another duration and a rest
+      await atStep('durations');
+      await ringed(page.locator('#notes [data-a="pad-note-8"]'));
+      if (screen.touch) {
+        await press(keys.locator('.knotes [data-a="rest"]'));
+        await press(page.locator('#notes [data-a="pad-note-8"]'));
+        await press(keys.locator('[data-key="g"]'));
+      } else {
+        for (const key of ['0', '4', 'g']) await page.keyboard.press(key);
+      }
+      // 7: the note up, and an octave
+      await atStep('pitch');
+      if (screen.touch) {
+        await ringed(page.locator('#key-up'));
+        await press(page.locator('#key-up'));
+        await press(keys.locator('[data-a="pitch-up-octave"]'));
+      } else {
+        await expect(spot).toHaveCount(0);
+        await page.keyboard.press('ArrowUp');
+        await page.keyboard.press('Control+ArrowUp');
+      }
+      // 8: a measure more
+      await atStep('measures');
+      if (screen.touch) await menu(/^Adicionar/, /^Compassos/, /^Inserir um compasso no final/);
+      else await page.keyboard.press('Control+b');
+      // 9: play
+      await atStep('play');
+      await ringed(page.locator('#play'));
+      if (screen.touch) await press(page.locator('#play'));
+      else {
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Space');
+      }
+      // 10: save (the download, without the browser's save dialog)
+      await atStep('save');
+      const saved = page.waitForEvent('download');
+      if (screen.touch) await menu(/^Arquivo/, /^Salvar( Ctrl\+S)?$/);
+      else await page.keyboard.press('Control+s');
+      expect((await saved).suggestedFilename()).toBe('Minha música.mscz');
+      // 11: export as PDF
+      await atStep('export');
+      const exportButton = page.locator(screen.viewport.width < 600 ? '.head .exp' : '.tool .btn.exp');
+      await ringed(exportButton);
+      await press(exportButton);
+      const exportDialog = page.locator('#export-dlg');
+      await expect(exportDialog).toBeVisible();
+      // (the balloon goes inside the dialog, which makes the rest of the page inert)
+      await expect(exportDialog.locator('.g-tip')).toHaveCount(1);
+      const exported = page.waitForEvent('download');
+      await exportDialog.locator('.dlg-foot .btn.primary').click();
+      expect((await exported).suggestedFilename()).toMatch(/\.pdf$/);
+      // The end: the saved score's name, ringed without the veil
+      await atStep('end');
+      await expect(tip).toContainText('Minha música.mscz');
+      await expect(page.locator('.g-spot.bare')).toHaveCount(1);
+      await tip.getByRole('button', { name: 'Concluir' }).click();
+      await expect(tip).toHaveCount(0);
+
+      // It does not come back by itself; Help opens it again, and the strip's cross hides the strip
+      await page.reload();
+      await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+      await page.waitForTimeout(500);
+      await expect(tip).toHaveCount(0);
+      await menu(/^Ajuda/, /^Guia: sua primeira partitura/);
+      await atStep('welcome');
+      await tip.getByRole('button', { name: 'Pular' }).click();
+      await expect(tip).toHaveCount(0);
+      await expect(page.locator('#guide-strip')).toBeVisible();
+      await page.locator('#guide-strip-hide').click();
+      await expect(page.locator('#guide-strip')).toBeHidden();
+      expect(errors).toEqual([]);
+      await context.close();
+    });
+  }
+
+  // Item L11: the guide in the seven languages: every step has its texts, with the app's own names put in
+  test('the guide "Your first score" in the seven languages', async ({ browser }) => {
+    for (const locale of ['en-US', 'pt-BR', 'es-ES', 'fr-FR', 'de-DE', 'ja-JP', 'zh-CN']) {
+      const context = await browser.newContext({ locale, viewport: { width: 1280, height: 800 } });
+      const page = await context.newPage();
+      await page.goto(url);
+      await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+      await page.locator('.home-only [data-home-page="learn"]').click();
+      await page.locator('[data-home="learn"] [data-guide-open]').click();
+      const tip = page.locator('.g-tip');
+      await expect(tip).toHaveAttribute('data-step', 'welcome');
+      const seen = new Set<string>();
+      for (let step = 0; step <= 12; step += 1) {
+        const text = (await tip.innerText()).trim();
+        expect(text, `${locale}, step ${step}`).not.toMatch(/\{\w+\}|undefined/);
+        seen.add(await tip.getByRole('heading').innerText());
+        if (step < 12) await tip.locator('.g-foot .btn.primary').click();
+      }
+      expect(await tip.getAttribute('data-step')).toBe('end');
+      expect(seen.size, locale).toBe(13);
+      await context.close();
+    }
+  });
 });

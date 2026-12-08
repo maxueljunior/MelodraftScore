@@ -51,6 +51,7 @@ import { MidiNoteInput, type MidiActionResult, type NoteInputMethodCode } from '
 import { MIDI_MAPPINGS_STORE, MidiRemote } from './midiRemote';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
+import type { GuideSignal } from './guide';
 
 /** MuseScore's zoom steps (NotationConfiguration::possibleZoomPercentageList), the first and last its limits
  *  (NotationViewInputController::setZoom). */
@@ -67,6 +68,12 @@ const statusLine = $('#status');
 const toast = $('#toast');
 const zoomBox = $<HTMLInputElement>('#zoom-level');
 const narrow = matchMedia('(max-width: 1100px)');
+
+/** Item L11: the guide "Your first score" (guide.ts), once downloaded; what the app does is told to it. */
+let guide: typeof import('./guide') | null = null;
+function guideSignal(signal: GuideSignal): void {
+  guide?.signal(signal);
+}
 
 translate(document);
 
@@ -667,6 +674,7 @@ async function newScore(): Promise<void> {
     toast.textContent = '';
     await activate(score);
     if (current === score) desk.focus({ preventScroll: true });
+    guideSignal({ type: 'score' });
   } catch (error) {
     if (!current) desk.dataset.state = 'error';
     const text = t('openFailed', t('newScore'), error instanceof Error ? error.message : String(error));
@@ -1469,6 +1477,7 @@ async function togglePlay(): Promise<void> {
     tell(t('playNoVisible'));
     return;
   }
+  guideSignal({ type: 'play' });
   await holdingAudio(async () => {
     if (!audio && !(await startAudio())) return;
     audio!.resume();
@@ -1479,6 +1488,7 @@ async function togglePlay(): Promise<void> {
 /** MuseScore's "Play from selection" (Shift+Space, item L5j): from the first selected element, or the last one clicked. */
 async function playFromSelection(): Promise<void> {
   if (!current || audioStarting) return;
+  guideSignal({ type: 'play' });
   await holdingAudio(async () => {
     if (!audio && !(await startAudio())) return;
     audio!.resume();
@@ -1694,6 +1704,7 @@ function keep(score: OpenScore, name: string, bytes: Uint8Array, bytesName = nam
   renderTabs();
   if (score === current) showTitle(score);
   if (bytesName === name) void putRecentFrom(score, new Blob([bytes.slice()]), modified);
+  guideSignal({ type: 'saved', name });
 }
 
 /** Writes the score as an uncompressed folder: a new one in `where.parent` (Save as), or into the score's own folder
@@ -1827,10 +1838,23 @@ async function exportScore(): Promise<void> {
         await currentInEngine();
         return (await engine.request('exportBegin', { notations })).pageCounts;
       },
-      write: (format, options, target) =>
-        format === 'png' ? writePngs(target.name, options, target.notation ?? -1, target.pages ?? 0) : writeScore(format, target.name, options, target),
-      writeAudio,
-      writeVideo,
+      write: async (format, options, target) => {
+        const files = await (format === 'png'
+          ? writePngs(target.name, options, target.notation ?? -1, target.pages ?? 0)
+          : writeScore(format, target.name, options, target));
+        guideSignal({ type: 'exported' });
+        return files;
+      },
+      writeAudio: async (...args) => {
+        const files = await writeAudio(...args);
+        guideSignal({ type: 'exported' });
+        return files;
+      },
+      writeVideo: async (...args) => {
+        const files = await writeVideo(...args);
+        guideSignal({ type: 'exported' });
+        return files;
+      },
       tell,
     },
     opener,
@@ -2137,6 +2161,7 @@ function setArea(area: 'home' | 'score'): void {
   setAreaButtons();
   showPanel();
   resetToolbars();
+  guideSignal({ type: 'state' });
 }
 
 function setAreaButtons(): void {
@@ -2236,6 +2261,7 @@ async function renderRecent(): Promise<void> {
   const noMatch = $('#no-match');
   noMatch.hidden = !(recents.length > 0 && shown.length === 0);
   noMatch.textContent = t('noMatch', $<HTMLInputElement>('#search').value.trim());
+  placeGuideStrip();
 }
 
 async function openRecent(id: string): Promise<void> {
@@ -3075,6 +3101,7 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   // NotationInteraction::showItem, when "Pan score automatically" is on (NotationConfiguration::isAutomaticallyPanEnabled)
   if (selection.show && playSettings.pan) view.showRect(...selection.show);
   if (selection.play) hearSelected();
+  guideSignal({ type: 'state' });
 }
 
 /** Counts the previews asked (item L9r8): only the last one asked is shown. */
@@ -4268,6 +4295,7 @@ function noteAction(code: string, args?: string, pasted?: string, midi = false):
           if (picked) void noteAction('add-image', picked);
         });
     }
+    guideSignal({ type: 'action', code, done: result.done });
     return { done: result.done, playInput: result.playInput, metronome: result.metronome, midiKeys: result.midiKeys };
   });
   selectionQueue = run.catch(() => {});
@@ -4691,7 +4719,17 @@ async function menuEntryTitle(code: string): Promise<string> {
   return entry ? menuTitle(entry) : code;
 }
 const TOP = ['menuFile','menuEdit', 'menuView', 'menuAdd', 'menuFormat', 'menuTools', 'menuPlugins', 'menuHelp'] as const;
-const topItems = (index: number): MenuNode[] => (menuData ? toNodes((menuData[index].sub as (MenuEntry | 0)[]) ?? []) : []);
+function topItems(index: number): MenuNode[] {
+  if (!menuData) return [];
+  const list = (menuData[index].sub as (MenuEntry | 0)[]) ?? [];
+  const nodes = toNodes(list);
+  // Item L11: Help > "Guide: your first score", the Notavia's own item (MuseScore has none), after "Ask for help"
+  if (TOP[index] === 'menuHelp') {
+    const at = list.findIndex((entry) => entry !== 0 && entry.c === 'ask-help');
+    nodes.splice(at + 1, 0, { label: t('guideMenu'), run: () => void openGuide() });
+  }
+  return nodes;
+}
 const menuBar = new MenuBar(
   $('#menubar'),
   TOP.map((key, index) => ({ label: t(key), items: () => topItems(index) })),
@@ -4755,6 +4793,18 @@ for (const code of Object.keys(COMMANDS)) {
   const shortcut = ACTIONS[code]?.k;
   if (shortcut) (SHORTCUTS[shortcut] ??= []).push(code);
 }
+// Item L11: the actions only the menus have (Add > Measures' Ctrl+B, Ins, Ctrl+Ins and Alt+Shift+B, item L10b) have
+// their keys in menuData.ts, not in actionData.ts: theirs too, once the menus are here
+void menuDataReady.then((menus) => {
+  const walk = (list: (MenuEntry | 0)[]) => {
+    for (const entry of list) {
+      if (!entry) continue;
+      if (Array.isArray(entry.sub)) walk(entry.sub);
+      else if (entry.k && COMMANDS[entry.c] && !ACTIONS[entry.c]?.k && !SHORTCUTS[entry.k]?.includes(entry.c)) (SHORTCUTS[entry.k] ??= []).push(entry.c);
+    }
+  };
+  walk(menus);
+});
 
 /** The browser's names of keys that Qt's key sequences (shortcuts.xml) name otherwise (item L5j2: the arrows). */
 const QT_KEYS: Record<string, string> = {
@@ -4962,13 +5012,91 @@ narrow.addEventListener('change', () => {
   resetToolbars();
 });
 
+// --- Item L11: the guide "Your first score". It opens by itself only on the first visit (no score opened here yet);
+// Skip, the cross and Finish keep it from coming back by itself; Help, Home's strip and the Learn page open it again.
+
+const GUIDE_STORE = 'leve.guide';
+type GuideStore = { seen?: 1; stripHidden?: 1 };
+function guideStore(): GuideStore {
+  try {
+    return JSON.parse(localStorage.getItem(GUIDE_STORE) ?? '{}') as GuideStore;
+  } catch {
+    return {};
+  }
+}
+function keepGuideStore(change: GuideStore): void {
+  try {
+    localStorage.setItem(GUIDE_STORE, JSON.stringify({ ...guideStore(), ...change }));
+  } catch {
+    // no storage here: it may open by itself again on the next visit
+  }
+}
+const noDots = (text: string) => plain(text).replace(/\s*(…|\.\.\.)$/, '');
+
+async function openGuide(): Promise<void> {
+  keepGuideStore({ seen: 1 });
+  const module = await import('./guide');
+  guide = module;
+  module.openGuide({
+    area: () => app.dataset.area ?? 'home',
+    hasScore: () => !!current,
+    creating: () => creating,
+    inNoteInput,
+    scoreName: () => current?.name ?? '',
+    menu: (index) => {
+      const button = menuBar.buttons[index];
+      return button?.checkVisibility() ? button : $('#menu1');
+    },
+    picture: $<HTMLImageElement>('#guide-strip img').src,
+    words: {
+      file: plain(t('menuFile')),
+      add: plain(t('menuAdd')),
+      help: plain(t('menuHelp')),
+      menu: t('menu'),
+      fileNew: noDots(actionTitle('file-new')),
+      new: t('newScore'),
+      measures: plain(await menuEntryTitle('menu-measures')),
+      append: plain(await menuEntryTitle('append-measure')),
+      save: plain(actionTitle('file-save')),
+      export: noDots(actionTitle('file-export')),
+      yourScore: t('instYourScore'),
+      score: t('score'),
+      guide: t('guideMenu'),
+      mod: 'Ctrl',
+    },
+    closed: () => keepGuideStore({ seen: 1 }),
+  });
+}
+
+/** Home's strip: under "No recent scores yet", or over the list of recent ones; its cross hides it for good */
+function placeGuideStrip(): void {
+  const strip = $('#guide-strip');
+  strip.hidden = !!guideStore().stripHidden;
+  if (recents.length) $('#recent').before(strip);
+  else $('#no-recent').after(strip);
+}
+for (const button of $$('[data-guide-open]')) button.addEventListener('click', () => void openGuide());
+$('#guide-strip-hide').addEventListener('click', () => {
+  keepGuideStore({ stripHidden: 1 });
+  placeGuideStrip();
+  // (the keyboard goes on to the next thing on the page, the drop zone's line has none: the page's own button)
+  $('#new-score').focus();
+});
+
 // --- Start
 
 showPanel();
 showZoom();
 showOrientation();
 setAreaButtons();
-void renderRecent();
+void renderRecent().then(() => {
+  // The first visit: nobody has opened a score here, nor seen the guide. (A browser driven by a test or a tool is not
+  // a person's first visit: it opens only when the page asks for it, `leve.guideTest`.)
+  const automated = navigator.webdriver && !localStorage.getItem('leve.guideTest');
+  if (guideStore().seen || automated) return;
+  if (recents.length || app.dataset.area !== 'home') keepGuideStore({ seen: 1 });
+  else void openGuide();
+});
 // What saving needs, ready before the first Ctrl+S (the browser's save dialog wants it soon after the key).
 setTimeout(() => void loadSaving(), 1500);
 

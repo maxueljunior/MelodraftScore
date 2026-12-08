@@ -262,12 +262,27 @@
             <tbody></tbody>
           </table>
           <div class="none" id="no-recent" hidden><p class="none-h" data-t="noRecent"></p><p data-t="noRecentHint"></p></div>
+          <!-- Item L11: the strip that opens the guide "Your first score" (main.ts puts it under the line above, or over
+               the recent scores); its cross hides it, and the guide stays in Help and in Learn -->
+          <section class="g-strip" id="guide-strip" aria-labelledby="guide-strip-h" hidden>
+            <img src="./src/guide-notes.png" alt="" width="132" height="90" loading="lazy" />
+            <div><h2 id="guide-strip-h" data-t="guideTitle"></h2><p data-t="guideStrip"></p></div>
+            <button class="btn" type="button" data-guide-open data-t="guideOpen"></button>
+            <button class="b ic" type="button" id="guide-strip-hide" data-t-label="guideHide" data-t-title="guideHide"><svg class="i" aria-hidden="true"><use href="#i-close" /></svg></button>
+          </section>
           <p class="none" id="no-match" hidden></p>
           <p class="drop" data-t="drop"></p>
           <p class="fine" data-t="fine"></p>
         </div>
         <div class="home-in" data-home="plugins" hidden><h1 class="disp" data-t="plugins"></h1><p class="none" data-t="pluginsPage"></p></div>
-        <div class="home-in" data-home="learn" hidden><h1 class="disp" data-t="learn"></h1><p class="none" data-t="learnPage"></p></div>
+        <div class="home-in" data-home="learn" hidden>
+          <h1 class="disp" data-t="learn"></h1>
+          <section class="g-strip learn" aria-labelledby="guide-learn-h">
+            <img src="./src/guide-notes.png" alt="" width="132" height="90" loading="lazy" />
+            <div><h2 id="guide-learn-h" data-t="guideTitle"></h2><p data-t="guideStrip"></p></div>
+            <button class="btn primary" type="button" data-guide-open data-t="guideOpen"></button>
+          </section>
+        </div>
       </main>
     </div>
     <div class="pop speed" id="speed-pop" popover>

@@ -449,7 +449,8 @@ export function showInstrumentsDialog(
       newScore.el.hidden = true;
       dialog.body.append(first, newScore.el);
       const back = button(newScore.words.back, 'btn');
-      const next = button(newScore.words.next, 'btn');
+      // (ns-next: the guide of item L11 points at it)
+      const next = button(newScore.words.next, 'btn ns-next');
       const showPage = (second: boolean) => {
         first.hidden = second;
         newScore.el.hidden = !second;

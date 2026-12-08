@@ -1200,6 +1200,59 @@ body.dropping .drop {
   font-variation-settings: 'wdth' 108;
   max-width: 72ch;
 }
+/* Item L11: the strip that opens the guide "Your first score" (Home, over the recent scores; and the Learn page), with
+   the four notes the guide makes, drawn by the app */
+.g-strip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 2px solid var(--ink);
+  border-bottom: 1px solid var(--rule);
+}
+.g-strip[hidden] {
+  display: none;
+}
+.g-strip.learn {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.g-strip img {
+  width: 132px;
+  height: auto;
+  background: #fff;
+  border: 1px solid var(--rule);
+}
+.g-strip h2 {
+  margin: 0 0 2px;
+  font-size: 16px;
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+}
+.g-strip p {
+  margin: 0;
+  color: var(--ink-soft);
+  line-height: 1.5;
+  max-width: 65ch;
+}
+@media (max-width: 600px) {
+  .g-strip,
+  .g-strip.learn {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 12px;
+  }
+  .g-strip img {
+    display: none;
+  }
+  .g-strip .btn {
+    grid-column: 1;
+    justify-self: start;
+  }
+  .g-strip .b.ic {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
 
 /* Menus */
 .pop {
