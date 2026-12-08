@@ -144,6 +144,29 @@
   gap: 8px;
   margin-top: 12px;
 }
+/* Item L5r4: the keyboard's transport buttons (MMC) and the button that asks the browser for them, under a rule */
+.mm-mmc {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+.mm-mmc .dlg-text {
+  flex: 1 1 24em;
+  max-width: 70ch;
+  margin: 0;
+}
+.mm-mmc .btn[hidden] {
+  display: none;
+}
+.mm-mmc .btn:disabled {
+  opacity: 0.4;
+  cursor: progress;
+}
 .mm-buttons .btn:disabled {
   opacity: 0.4;
   cursor: default;
@@ -153,7 +176,8 @@
   .mm-buttons .btn {
     flex: 1 1 0;
   }
-  .mm-buttons .btn:first-child {
+  .mm-buttons .btn:first-child,
+  .mm-mmc .btn {
     flex-basis: 100%;
   }
 }

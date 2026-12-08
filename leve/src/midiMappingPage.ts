@@ -58,6 +58,8 @@ export interface MidiMappingContext {
   midiNote(): string;
   /** "No device" (the desktop's device of that name). */
   noDevice: string;
+  /** Item L5r4: the MMC line (asks for the "sysex" permission, it was given, it was refused) and its button. */
+  mmc: { lead: string; on: string; denied: string; allow: string };
 }
 
 const titleOf = (action: string) => MIDI_MAPPING_ACTIONS.find((a) => a.code === action)?.title[lang] ?? action;
@@ -327,6 +329,41 @@ export function buildMidiMappingPage(panel: HTMLElement, ctx: MidiMappingContext
   }
 
   page.append(lead, top, list, bottom);
+  const mmc = mmcBlock(ctx);
+  if (mmc) page.append(mmc);
   panel.append(page);
   enabled();
+}
+
+/** Item L5r4: the keyboard's MMC buttons (Play, Pause, Stop, Locate), which the desktop always takes, need the browser's
+ *  "sysex" permission here: a line that says so, and the button that asks for it (the browser's stronger warning comes
+ *  only from this click). Nothing in a browser without Web MIDI. */
+function mmcBlock(ctx: MidiMappingContext): HTMLElement | null {
+  const midi = ctx.midi;
+  if (midi.state === 'unsupported') return null;
+  const block = document.createElement('div');
+  block.className = 'mm-mmc';
+  const text = document.createElement('p');
+  text.className = 'dlg-text';
+  text.id = 'mm-mmc-text';
+  text.setAttribute('role', 'status');
+  const allow = button(ctx.mmc.allow, 'btn');
+  allow.setAttribute('aria-describedby', text.id);
+  block.append(text, allow);
+  const show = () => {
+    const granted = midi.sysex;
+    text.textContent = granted ? ctx.mmc.on : midi.sysexState === 'denied' ? ctx.mmc.denied : ctx.mmc.lead;
+    allow.hidden = granted || midi.sysexState === 'denied' || midi.state === 'denied';
+  };
+  allow.addEventListener('click', () => {
+    allow.disabled = true;
+    void midi.requestSysex().finally(() => {
+      allow.disabled = false;
+      show();
+    });
+  });
+  // (the dialog's page is built again when it is shown again: the listener goes with it)
+  const stop = midi.onChange(() => (block.isConnected ? show() : stop()));
+  show();
+  return block;
 }

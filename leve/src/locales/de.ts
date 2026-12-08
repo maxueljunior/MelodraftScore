@@ -190,6 +190,10 @@ const locale: Locale = {
     prefsNoteInputLead: 'Der Standard-Eingabemodus gilt für den Eintrag „Noteneingabe“ (im Menü Hinzufügen > Noten und mit dem Stift auf dem Smartphone); N startet immer die Eingabe nach Notennamen. Die anderen Einstellungen gelten sofort. Noten mit einem MIDI-Keyboard eingeben ist noch nicht verfügbar.',
     prefsPercussionLead: 'Das Bedienfeld öffnet und schließt sich von selbst, während Sie Noten auswählen und eingeben, wie unten gewählt. Auf einem Tablet oder Smartphone öffnet es sich nicht von selbst, damit es die Partitur nicht verdeckt: Öffnen Sie es über die Seitenleiste.',
     prefsMidiMappingLead: 'Eine Taste oder ein Regler Ihres MIDI-Keyboards kann statt eine Note zu schreiben eine dieser Aktionen ausführen: Wählen Sie die Aktion aus, dann „%1“, und drücken Sie die Taste oder bewegen Sie den Regler. Die Zuordnungen gelten, solange „%2“ eingeschaltet ist (Menü Wiedergabe), ab dem Klick auf OK.',
+    prefsMmcLead: 'Die Transporttasten Ihres MIDI-Keyboards (MIDI Machine Control) können die Partitur auch abspielen, pausieren, stoppen und an eine Zeit springen lassen, solange „%1“ eingeschaltet ist. Der Browser fragt vorher, mit einer Warnung zur Steuerung Ihrer MIDI-Geräte: Die App liest nur, was die Tasten senden.',
+    prefsMmcOn: 'Die Transporttasten Ihres MIDI-Keyboards (MIDI Machine Control) spielen, pausieren und stoppen die Partitur und springen an eine Zeit, solange „%1“ eingeschaltet ist.',
+    prefsMmcDenied: 'Diese Website darf keine systemexklusiven Nachrichten empfangen, daher erreichen die Transporttasten Ihres MIDI-Keyboards sie nicht. Sie können sie in den Website-Einstellungen über die Adressleiste erlauben.',
+    prefsMmcAllow: 'Transporttasten erlauben…',
   },
 };
 export default locale;

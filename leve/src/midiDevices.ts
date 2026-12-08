@@ -15,6 +15,11 @@
 // desktop takes (note on and off, controllers, pitch bend), packed as WinMM gives them: status | data1 << 8 | data2 << 16.
 // What the audio engine plays goes to the output chosen (FluidSynth sends each event it plays to the desktop's port; here
 // the audio worklet posts them to the page, audio.ts), as it comes.
+//
+// Item L5r4: the system exclusive messages (the keyboard's MMC buttons: Play, Pause, Stop, Locate) reach a site only
+// with Web MIDI's "sysex" permission, which the browser asks with a stronger warning (to control and reprogram the MIDI
+// devices). The desktop always gets them; here they are asked only when the user chooses to (Preferences > MIDI
+// mappings), and from then on, the site having the permission, the devices are opened with it from the start.
 
 export interface MidiDevice {
   id: string;
@@ -67,6 +72,20 @@ export function unpackChannelMessage(packed: number): number[] | null {
   return [status, (packed >>> 8) & 0x7f, (packed >>> 16) & 0x7f].slice(0, length);
 }
 
+/** The system exclusive messages of a Web MIDI message's data, each from its 0xF0 to its 0xF7 (or to the end, for one
+ *  the browser gave in pieces), in order. */
+export function sysexMessages(data: ArrayLike<number> | null | undefined): number[][] {
+  const bytes = Array.from(data ?? []);
+  const out: number[][] = [];
+  let i = bytes.indexOf(0xf0);
+  while (i >= 0) {
+    const end = bytes.indexOf(0xf7, i + 1);
+    out.push(bytes.slice(i, end < 0 ? bytes.length : end + 1));
+    i = end < 0 ? -1 : bytes.indexOf(0xf0, end + 1);
+  }
+  return out;
+}
+
 /** The kinds NotationMidiInput takes (ACCEPTED_OPCODES): note on, note off, control change and pitch bend. */
 export function acceptedByInput(packed: number): boolean {
   const kind = packed & 0xf0;
@@ -117,6 +136,8 @@ export interface MidiHooks {
   /** Item L5r3: MidiInputOutputController::onMidiEventReceived asks MidiRemote first, at once, for each message: true
    *  when a MIDI mapping took it (its action run), and then it goes no further. */
   remote?(packed: number): boolean;
+  /** Item L5r4: a system exclusive message (from 0xF0), for MidiRemote (MMC); only with the "sysex" permission. */
+  sysex?(bytes: number[]): void;
   /** An output was opened (true) or closed: the audio engine sends what it plays only while one is open. */
   onOutputOpen(open: boolean): void;
   /** Lines for the console (with #log). */
@@ -126,6 +147,10 @@ export interface MidiHooks {
 export class MidiDevices {
   /** The state as last known; "prompt" until start() has read it. */
   state: MidiState = 'prompt';
+  /** Item L5r4: whether the devices are open with the "sysex" permission (the MMC buttons reach the app), and what the
+   *  browser said when it was last asked for it. */
+  sysex = false;
+  sysexState: 'prompt' | 'denied' | 'granted' = 'prompt';
   private access: MIDIAccess | null = null;
   private requesting: Promise<boolean> | null = null;
   private inputs: MidiDevice[] = [];
@@ -163,12 +188,18 @@ export class MidiDevices {
       this.log('no Web MIDI in this browser');
       return false;
     }
-    let permission: string = 'prompt';
-    try {
-      permission = (await this.nav.permissions.query({ name: 'midi', sysex: false } as unknown as PermissionDescriptor)).state;
-    } catch {
-      permission = 'prompt';
-    }
+    const query = async (sysex: boolean): Promise<string> => {
+      try {
+        return (await this.nav.permissions.query({ name: 'midi', sysex } as unknown as PermissionDescriptor)).state;
+      } catch {
+        return 'prompt';
+      }
+    };
+    // (with the "sysex" permission given before, item L5r4, the devices are opened with it, without asking)
+    const sysex = await query(true);
+    if (sysex === 'denied') this.sysexState = 'denied';
+    if (sysex === 'granted') return this.open(false, true);
+    const permission = await query(false);
     if (permission !== 'granted') {
       this.state = permission === 'denied' ? 'denied' : 'prompt';
       this.log(`permission: ${permission} (asked when Preferences > Audio & MIDI opens)`);
@@ -183,23 +214,55 @@ export class MidiDevices {
     return this.open(true);
   }
 
-  private open(asked: boolean): Promise<boolean> {
-    if (this.access) return Promise.resolve(true);
+  /** Item L5r4: the "sysex" permission asked (the browser's stronger warning), and the devices opened again with it,
+   *  the same ports connected. True when the site has it. */
+  async requestSysex(): Promise<boolean> {
+    if (!this.supported()) return false;
+    // (after an ask for the devices without it that is still waiting)
+    await this.requesting?.catch(() => false);
+    if (this.sysex) return true;
+    this.requesting = null;
+    const ok = await this.open(true, true);
+    // (refused: the devices open before stay open, without it)
+    if (!ok && this.access) this.requesting = Promise.resolve(true);
+    return ok;
+  }
+
+  private open(asked: boolean, sysex = false): Promise<boolean> {
+    if (this.access && (this.sysex || !sysex)) return Promise.resolve(true);
     this.requesting ??= Promise.resolve()
-      .then(() => this.nav.requestMIDIAccess({ sysex: false }))
+      .then(() => this.nav.requestMIDIAccess({ sysex }))
       .then(
         (access) => {
+          const before = this.access;
           this.access = access;
           this.state = 'granted';
-          this.log(`access granted${asked ? ' (asked)' : ''}`);
+          this.sysex = sysex;
+          if (sysex) this.sysexState = 'granted';
+          this.log(`access granted${sysex ? ' with sysex' : ''}${asked ? ' (asked)' : ''}`);
           access.onstatechange = () => this.refresh();
+          if (before) {
+            // (the same ports, now from the access with sysex)
+            before.onstatechange = null;
+            this.connectInput(this.inputId);
+            this.connectOutput(this.outputId);
+          }
           this.refresh(true);
           return true;
         },
         (error: unknown) => {
           this.requesting = null;
-          this.state = (error as { name?: string })?.name === 'NotAllowedError' || (error as { name?: string })?.name === 'SecurityError' ? 'denied' : 'error';
-          this.log(`access not given: ${(error as { name?: string; message?: string })?.name ?? String(error)}`);
+          const name = (error as { name?: string })?.name;
+          if (sysex && (name === 'NotAllowedError' || name === 'SecurityError')) this.sysexState = 'denied';
+          if (sysex && (this.access || this.sysexState === 'denied')) {
+            // (the sysex permission refused: the devices open before stay open without it, and the ones not asked yet
+            // can still be asked without it)
+            this.log(`sysex not given: ${name ?? String(error)}`);
+            this.notify();
+            return false;
+          }
+          this.state = name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'error';
+          this.log(`access not given: ${name ?? String(error)}`);
           this.notify();
           return false;
         },
@@ -383,6 +446,8 @@ export class MidiDevices {
   /** A message from the keyboard listened to: given to MidiRemote first (item L5r3), else kept for the next batch
    *  (NotationMidiInput's queue). */
   private received(data: Uint8Array | null): void {
+    // (item L5r4: a system exclusive message goes to MidiRemote, and never to the note input)
+    if (this.hooks.sysex && data?.includes(0xf0)) for (const bytes of sysexMessages(data)) this.hooks.sysex(bytes);
     for (const packed of packChannelMessages(data)) {
       for (const listener of [...this.messageListeners]) listener(packed);
       if (!acceptedByInput(packed) || this.hooks.remote?.(packed)) continue;

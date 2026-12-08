@@ -12,7 +12,11 @@
 }
 
 /* The ring around what the step asks for, and the veil: the rest of the screen dims a little, and stays usable */
+/* (it glides from one target to the next by its transform, which guide.ts sets with the size; the size itself changes at
+   once, as animating width and height would lay the page out again on every frame) */
 .g-spot {
+  top: 0;
+  left: 0;
   width: 0;
   height: 0;
   border: 0;
@@ -22,11 +26,7 @@
     0 0 0 3px var(--card),
     0 0 0 5px var(--ink),
     0 0 0 100vmax rgb(13 17 32 / 30%);
-  transition:
-    left 0.35s var(--ease),
-    top 0.35s var(--ease),
-    width 0.35s var(--ease),
-    height 0.35s var(--ease);
+  transition: transform 0.35s var(--ease);
 }
 .g-spot.bare {
   box-shadow:

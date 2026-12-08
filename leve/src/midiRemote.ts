@@ -141,6 +141,100 @@ export const browserStore: MappingsStore = {
   },
 };
 
+// Item L5r4: MIDI Machine Control (src/framework/midiremote: mmctypes.h, internal/mmcdecoder.cpp and
+// MidiRemote::processMMC). A keyboard's transport buttons send MMC as system exclusive messages, F0 7F <device> 06
+// <command> [data] F7; the desktop's MIDI port gives them to MidiRemote, which runs Play, Pause, Stop and Locate.
+// Web MIDI gives system exclusive messages only to a site with the "sysex" permission (midiDevices.ts).
+
+/** MMCCommand: the ones processMMC runs. */
+export const MMC_STOP = 0x01;
+export const MMC_PLAY = 0x02;
+export const MMC_PAUSE = 0x09;
+export const MMC_LOCATE = 0x44;
+
+/** MMCMessage. */
+export interface MmcMessage {
+  deviceId: number;
+  command: number;
+  data: number[];
+}
+
+/** MMCDecoder (the bytes' decode, as WinMidiInPort's long data reaches it): its SysExAssembler joins a message that
+ *  comes in pieces (a start with 0xF0, an end with 0xF7, the pieces between while one is in progress); a whole message
+ *  is an MMC one when it is 7F <device> 06 <command> (isMMC). */
+export class MmcDecoder {
+  private buffer: number[] = [];
+  private inProgress = false;
+
+  decode(bytes: ArrayLike<number> | null | undefined): MmcMessage | null {
+    const data = Array.from(bytes ?? []);
+    if (!data.length) return null;
+    const hasStart = data[0] === 0xf0;
+    const hasEnd = data[data.length - 1] === 0xf7;
+    let payload = hasStart ? data.slice(1) : data;
+    if (payload.length > 0 && hasEnd) payload = payload.slice(0, -1);
+    let sysex: number[] | null = null;
+    if (hasStart && hasEnd) {
+      this.buffer = [];
+      this.inProgress = false;
+      sysex = payload;
+    } else if (hasStart) {
+      this.buffer = payload;
+      this.inProgress = true;
+    } else if (hasEnd) {
+      if (this.inProgress) {
+        sysex = [...this.buffer, ...payload];
+        this.buffer = [];
+        this.inProgress = false;
+      }
+    } else if (this.inProgress) {
+      this.buffer.push(...payload);
+    } else {
+      sysex = payload;
+    }
+    if (!sysex || sysex.length < 4 || sysex[0] !== 0x7f || sysex[2] !== 0x06) return null;
+    return { deviceId: sysex[1], command: sysex[3], data: sysex.slice(4) };
+  }
+}
+
+/** MMCDecoder::locateToSeconds: a Locate's SMPTE time (hours with the frame rate, minutes, seconds, frames, subframes),
+ *  in seconds; null for another format or too short a message. */
+export function locateToSeconds(msg: MmcMessage): number | null {
+  if (msg.command !== MMC_LOCATE || msg.data.length < 6) return null;
+  const hasFormat = msg.data.length >= 7;
+  const format = hasFormat ? msg.data[1] : 0x01;
+  if (format !== 0x01) return null;
+  const offset = hasFormat ? 1 : 0;
+  const hrByte = msg.data[1 + offset];
+  const min = msg.data[2 + offset];
+  const sec = msg.data[3 + offset];
+  const frame = msg.data[4 + offset];
+  const subf = msg.data[5 + offset];
+  const fps = [24, 25, 29.97, 30][(hrByte >> 5) & 0x03];
+  return (hrByte & 0x1f) * 3600 + min * 60 + sec + frame / fps + subf / (fps * 100);
+}
+
+/** What processMMC dispatches: play (the play action, which toggles), pause, stop, or rewind to a time in seconds. */
+export type MmcAction = { code: 'play' | 'pause' | 'stop' } | { code: 'rewind'; secs: number };
+
+/** MidiRemote::processMMC: the action of an MMC message, or null (the other commands, a Locate not in SMPTE). */
+export function mmcAction(msg: MmcMessage): MmcAction | null {
+  switch (msg.command) {
+    case MMC_PLAY:
+      return { code: 'play' };
+    case MMC_PAUSE:
+      return { code: 'pause' };
+    case MMC_STOP:
+      return { code: 'stop' };
+    case MMC_LOCATE: {
+      const secs = locateToSeconds(msg);
+      return secs === null ? null : { code: 'rewind', secs };
+    }
+    default:
+      return null;
+  }
+}
+
 export class MidiRemote {
   private mappings: MidiMapping[] = [];
   /** The Assign dialog is waiting for a key: every message goes on (MidiRemote::setIsSettingMode). */
@@ -181,6 +275,19 @@ export class MidiRemote {
   eventOf(action: string): RemoteEvent {
     return this.mappings.find((m) => m.action === action)?.event ?? NO_EVENT;
   }
+
+  /** Item L5r4: MidiRemote::process for a system exclusive message (its bytes, from 0xF0): an MMC message is decoded
+   *  (MMCDecoder) and run (processMMC); a system exclusive message never goes on to the note input. Nothing in setting
+   *  mode (needIgnoreEvent). */
+  processSysex(bytes: ArrayLike<number>, run: (command: MmcAction) => void): void {
+    if (this.settingMode) return;
+    const msg = this.mmc.decode(bytes);
+    if (!msg) return;
+    const action = mmcAction(msg);
+    if (action) run(action);
+  }
+
+  private readonly mmc = new MmcDecoder();
 
   /** MidiRemote::process for one packed message: true when a mapping took it (its action given to `run`), false when it
    *  goes on to the note input. `advanceOnRelease` is "Advance to next note on key release". */

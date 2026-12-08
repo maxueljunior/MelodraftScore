@@ -55,6 +55,10 @@ const NOTES = {
     prefsNoteInputLead: 'The default input mode is used by the Note input item (in the Add > Notes menu, and the pencil on a phone); N always starts input by note name. The other settings work at once.',
     prefsPercussionLead: 'The panel opens and closes by itself as you select and enter notes, as chosen below. On a tablet or a phone it does not open by itself, so that it does not cover the score: open it from the side bar.',
     prefsMidiMappingLead: 'A key or a control of your MIDI keyboard can run one of these actions instead of writing a note: select the action, choose “%1”, then press the key or move the control. The mappings work while “%2” is on (Playback menu), from when you choose OK.',
+    prefsMmcLead: 'Your MIDI keyboard’s transport buttons (MIDI Machine Control) can also play, pause and stop the score and move it to a time, while “%1” is on. The browser asks first, with a warning about controlling your MIDI devices: the app only reads what the buttons send.',
+    prefsMmcOn: 'Your MIDI keyboard’s transport buttons (MIDI Machine Control) play, pause and stop the score and move it to a time, while “%1” is on.',
+    prefsMmcDenied: 'This site is not allowed to receive system exclusive messages, so your MIDI keyboard’s transport buttons do not reach it. You can allow them in the site’s settings, from the address bar.',
+    prefsMmcAllow: 'Allow transport buttons…',
   },
   pt: {
     prefsImportLead: 'Estas configurações valem quando você abre um arquivo de outro programa, como MusicXML, MIDI ou MEI. Uma partitura já aberta fica como foi aberta.',
@@ -89,6 +93,10 @@ const NOTES = {
     prefsNoteInputLead: 'O modo de inserção padrão vale para o item “Inserção de notas” (no menu Adicionar > Notas, e o lápis no celular); N sempre começa por nome da nota. As outras configurações valem na hora.',
     prefsPercussionLead: 'O painel abre e fecha sozinho conforme você seleciona e escreve notas, como escolhido abaixo. No tablet e no celular ele não abre sozinho, para não cobrir a partitura: abra-o pela barra lateral.',
     prefsMidiMappingLead: 'Uma tecla ou um controle do seu teclado MIDI pode fazer uma destas ações em vez de escrever uma nota: selecione a ação, escolha “%1” e aperte a tecla ou mexa no controle. Os mapeamentos valem com “%2” ligado (menu Reprodução), a partir do OK.',
+    prefsMmcLead: 'Os botões de transporte do seu teclado MIDI (MIDI Machine Control) também podem tocar, pausar e parar a partitura e levá-la a um tempo, com “%1” ligado. O navegador pede antes, com um aviso sobre controlar os seus dispositivos MIDI: o app só lê o que os botões mandam.',
+    prefsMmcOn: 'Os botões de transporte do seu teclado MIDI (MIDI Machine Control) tocam, pausam e param a partitura e a levam a um tempo, com “%1” ligado.',
+    prefsMmcDenied: 'Este site não tem permissão para receber mensagens de sistema exclusivo, então os botões de transporte do seu teclado MIDI não chegam a ele. Você pode dar a permissão nas configurações do site, pela barra de endereço.',
+    prefsMmcAllow: 'Permitir os botões de transporte…',
   },
 } as const;
 export type NoteKey = keyof (typeof NOTES)['en'];
@@ -1061,6 +1069,12 @@ const midiMappingPage: Page = {
       midiNote: () =>
         midi.state === 'denied' ? n('prefsMidiDenied') : midi.state === 'unsupported' ? n('prefsMidiNone') : midi.state === 'error' ? n('prefsMidiError') : '',
       noDevice: tr('noDevice'),
+      mmc: {
+        lead: n('prefsMmcLead', tr('enableMidiInput')),
+        on: n('prefsMmcOn', tr('enableMidiInput')),
+        denied: n('prefsMmcDenied'),
+        allow: n('prefsMmcAllow'),
+      },
     });
   },
 };

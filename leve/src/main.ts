@@ -49,7 +49,7 @@ import type { PreferencesHost } from './preferencesDialog';
 import { AudioOutputs, canChooseOutput, keepOutput, keptOutput, setContextSink, sinkOf, type OutputDevice } from './audioOutputs';
 import { MidiDevices } from './midiDevices';
 import { MidiNoteInput, type MidiActionResult, type NoteInputMethodCode } from './midiInput';
-import { MIDI_MAPPINGS_STORE, MidiRemote } from './midiRemote';
+import { MIDI_MAPPINGS_STORE, MidiRemote, type MmcAction } from './midiRemote';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 import type { GuideSignal } from './guide';
@@ -1324,10 +1324,23 @@ function runRemoteAction(code: string): void {
   const command = COMMANDS[code];
   if (command && command.enabled?.() !== false) command.run();
 }
+/** Item L5r4: MidiRemote::processMMC's dispatch: "play" (which toggles, as the Play button), "pause"
+ *  (PlaybackController::pause: only while playing; stopped or paused it stays), "stop", and "rewind" to the Locate's time
+ *  (PlaybackController::rewind with its argument: clamped to the playback's start and end). */
+function runMmc(action: MmcAction): void {
+  if (action.code === 'pause') {
+    if (current && lastPlay.status === 'running') runRemoteAction('play');
+  } else if (action.code === 'rewind') {
+    if (current && (audio || lastPlay.secs)) void sendPlay('rewind', action.secs);
+  } else {
+    runRemoteAction(action.code);
+  }
+}
 const midi = new MidiDevices(navigator, {
   preferred: () => ({ input: midiChosen.input ?? appPrefs.midiInputDevice, output: midiChosen.output ?? appPrefs.midiOutputDevice }),
   onInput: (messages) => void midiNoteInput.keys(messages),
   remote: (packed) => appPrefs.midiInputEnabled && midiRemote.process(packed, appPrefs.advanceOnRelease, runRemoteAction),
+  sysex: (bytes) => appPrefs.midiInputEnabled && midiRemote.processSysex(bytes, runMmc),
   onOutputOpen: (open) => audio?.setMidiOutputOpen(open),
   log: LOG ? (text) => console.log(text) : undefined,
 });

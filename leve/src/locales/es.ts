@@ -189,6 +189,10 @@ const locale: Locale = {
     prefsNoteInputLead: 'El modo de entrada predeterminado vale para «Entrada de notas» (en el menú Añadir > Notas y con el lápiz en el móvil); N siempre inicia la entrada por nombre de nota. Los demás ajustes funcionan al instante. Escribir notas con un teclado MIDI aún no está disponible.',
     prefsPercussionLead: 'El panel se abre y se cierra solo mientras selecciona e introduce notas, según lo elegido abajo. En una tableta o un teléfono no se abre solo, para no tapar la partitura: ábralo desde la barra lateral.',
     prefsMidiMappingLead: 'Una tecla o un control de su teclado MIDI puede hacer una de estas acciones en lugar de escribir una nota: seleccione la acción, elija «%1» y pulse la tecla o mueva el control. Las asignaciones funcionan mientras «%2» está activado (menú Reproducción), desde que elige Aceptar.',
+    prefsMmcLead: 'Los botones de transporte de su teclado MIDI (MIDI Machine Control) también pueden reproducir, pausar y detener la partitura y llevarla a un tiempo, mientras «%1» está activado. El navegador pregunta antes, con un aviso sobre controlar sus dispositivos MIDI: la aplicación solo lee lo que envían los botones.',
+    prefsMmcOn: 'Los botones de transporte de su teclado MIDI (MIDI Machine Control) reproducen, pausan y detienen la partitura y la llevan a un tiempo, mientras «%1» está activado.',
+    prefsMmcDenied: 'Este sitio no tiene permiso para recibir mensajes de sistema exclusivo, así que los botones de transporte de su teclado MIDI no le llegan. Puede permitirlos en la configuración del sitio, desde la barra de direcciones.',
+    prefsMmcAllow: 'Permitir los botones de transporte…',
   },
 };
 export default locale;

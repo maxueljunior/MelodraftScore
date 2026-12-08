@@ -569,7 +569,8 @@ function placeTip(): void {
     const y0 = Math.max(r.top - pad, 6);
     const x1 = Math.min(r.right + pad, w - 6);
     const y1 = Math.min(r.bottom + pad, h - 6);
-    Object.assign(spot.style, { left: `${x0}px`, top: `${y0}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` });
+    // (moved by the transform, which glides; guide.css)
+    Object.assign(spot.style, { transform: `translate(${x0}px, ${y0}px)`, width: `${x1 - x0}px`, height: `${y1 - y0}px` });
     spot.classList.remove('off');
     // At the end there is nothing left to do: only the ring, on the saved score's name
     spot.classList.toggle('bare', index === END);

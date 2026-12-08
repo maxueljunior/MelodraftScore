@@ -494,9 +494,10 @@ input {
   content: '';
   position: absolute;
   inset: -5px;
-  border-radius: 50%;
-  border: 2px solid var(--ink);
-  border-right-color: transparent;
+  /* (a three-quarter ring 2px thick, drawn as a masked arc rather than a rounded border) */
+  background: conic-gradient(from 45deg, transparent 0 25%, var(--ink) 25% 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
   animation: turn 0.9s linear infinite;
 }
 @keyframes turn {
