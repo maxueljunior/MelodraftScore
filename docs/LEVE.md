@@ -61,9 +61,8 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 **Feitos:** a lista e o que cada um entregou estão em `docs/LEVE-REGISTRO.md`.
 
-*Ordem (revista em 2026-12-08): a medição no iPhone está pronta (L7i), as abas (L7h) e o som (L5u) medidos lá; agora a nova medida do som (L5u2) e o L8, que fecha o lançamento.*
+*Ordem (revista em 2026-12-08): a medição no iPhone está pronta (L7i), as abas (L7h) e o som (L5u, L5u2) medidos lá; agora o L8, que fecha o lançamento.*
 
-- [ ] **L5u2. O som e o cursor no iPhone, de novo (com o usuário) [Opus]**: o usuário mede com o painel novo (registro, L5u, o fim). Se os atrasos forem o recado das faixas antes do som (no PC, 126 a 170 ms ao tocar depois de trocar de aba), fechar sem mudar; se houver recado durante o som, tirá-lo do fio do áudio; se a linha "Cursor ao tocar" passar de uns 20 ms, ver o desenho.
 - [ ] **L8. Fechar o primeiro lançamento (com o usuário):** mostrar o que abre, toca, exporta e escreve, com as medidas, e combinar onde publicar.
 
 ### Depois do lançamento

@@ -493,27 +493,30 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     const kept = bytes.slice(0);
     await ready;
     await names;
-    const before = inEngineScore();
-    if (before) await keepLeaving(before);
     // Preferences > Import as they are now (item L4e); the tab keeps them, to open the file the same way again
     const prefs = importOptions();
-    // Item L7e: the engine keeps the score open before (ENGINE_SCORES)
     const key = nextKey++;
-    await fitEngine({ key } as OpenScore);
-    const send = (data: ArrayBuffer, askNames: boolean) => {
-      parkingOpen();
-      return watchOpening(engine.request('open', { name, bytes: data, folder: from?.files, import: prefs, askNames, key }, [data]), name);
-    };
-    // A file of MuseScore 1 looks its instruments up by their names too (item L5l14): the worker says so, and the file
-    // goes again after them (without them, if they did not come)
-    let got = await send(bytes, names === null);
-    if ('needsNames' in got) {
-      await giveInstrumentTexts(engine).catch(() => {});
-      got = await send(kept.slice(0), false);
-    }
-    if ('needsNames' in got) throw new Error(`could not open ${name}`);
-    const opened = got;
-    heldByEngine(opened.held);
+    // (item L5u2: nothing else changes the engine's score meanwhile; a tab asked for waits for the file)
+    const opened = await engineAlone(async () => {
+      const before = inEngineScore();
+      if (before) await keepLeaving(before);
+      // Item L7e: the engine keeps the score open before (ENGINE_SCORES)
+      await fitEngine({ key } as OpenScore);
+      const send = (data: ArrayBuffer, askNames: boolean) => {
+        parkingOpen();
+        return watchOpening(engine.request('open', { name, bytes: data, folder: from?.files, import: prefs, askNames, key }, [data]), name);
+      };
+      // A file of MuseScore 1 looks its instruments up by their names too (item L5l14): the worker says so, and the
+      // file goes again after them (without them, if they did not come)
+      let got = await send(bytes, names === null);
+      if ('needsNames' in got) {
+        await giveInstrumentTexts(engine).catch(() => {});
+        got = await send(kept.slice(0), false);
+      }
+      if ('needsNames' in got) throw new Error(`could not open ${name}`);
+      heldByEngine(got.held);
+      return got;
+    });
     // The windows the desktop app shows while it reads the file (a Capella file with an error says "Import failed",
     // item L4l): the score opens once each one is answered, with what was read.
     if (opened.warnings.length) {
@@ -661,14 +664,18 @@ async function newScore(): Promise<void> {
     const name = `${chosen.title}.mscz`;
     setStatus(t('opening', chosen.title));
     desk.dataset.state = 'opening';
-    const before = inEngineScore();
-    if (before) await keepLeaving(before);
     const key = nextKey++;
-    await fitEngine({ key } as OpenScore);
-    parkingOpen();
-    const opened = await engine.request('open', { name, bytes: new ArrayBuffer(0), newScore: chosen.options, key });
-    if ('needsNames' in opened) throw new Error(`could not make ${name}`);
-    heldByEngine(opened.held);
+    // (item L5u2: nothing else changes the engine's score meanwhile, as when a file opens)
+    const opened = await engineAlone(async () => {
+      const before = inEngineScore();
+      if (before) await keepLeaving(before);
+      await fitEngine({ key } as OpenScore);
+      parkingOpen();
+      const made = await engine.request('open', { name, bytes: new ArrayBuffer(0), newScore: chosen.options, key });
+      if ('needsNames' in made) throw new Error(`could not make ${name}`);
+      heldByEngine(made.held);
+      return made;
+    });
     const score: OpenScore = {
       id: `new\u0000${Date.now()}\u0000${key}`,
       key,
@@ -800,12 +807,38 @@ function makeThumb(score: OpenScore, page: HTMLCanvasElement): void {
 /** The tab whose score the engine is opening again from its file (openInEngine). */
 let openingAgain: OpenScore | null = null;
 
-async function openInEngine(score: OpenScore): Promise<void> {
-  const started = performance.now();
-  measure?.doing('o motor abrindo uma aba');
-  await openInEngineNow(score);
-  // (item L7i: the engine's time to come back to a tab, with #medir)
-  measure?.switched(openedAgain ? 'again' : 'kept', performance.now() - started);
+function openInEngine(score: OpenScore): Promise<void> {
+  return engineAlone(async () => {
+    // (one asked for while another came first, as two presses on the score while a file opened: item L5u2)
+    if (inEngineScore() === score) return;
+    const started = performance.now();
+    measure?.doing('o motor abrindo uma aba');
+    await openInEngineNow(score);
+    // (item L7i: the engine's time to come back to a tab, with #medir)
+    measure?.switched(openedAgain ? 'again' : 'kept', performance.now() - started);
+  });
+}
+
+/** What changes the score the engine has open (a tab coming back, a file opening), one at a time. Item L5u2: a file
+ *  opened while the page asked the engine for the tab shown (a press on the score, Play) made that tab come back
+ *  behind the file in the engine's line, and a switch to the new tab, which looked before, found it open and did
+ *  nothing: the new tab was shown with the engine holding the one before (Play played that one). */
+let engineMoving: Promise<void> = Promise.resolve();
+function engineAlone<T>(work: () => Promise<T>): Promise<T> {
+  const run = engineMoving.then(work);
+  engineMoving = run.then(
+    () => {},
+    () => {},
+  );
+  return run;
+}
+/** Waits until nothing changes the score the engine has open, before asking which one it is. */
+async function engineSettled(): Promise<void> {
+  let moving: Promise<void>;
+  do {
+    moving = engineMoving;
+    await moving;
+  } while (moving !== engineMoving);
 }
 /** Whether the last openInEngineNow read the score again from its file. */
 let openedAgain = false;
@@ -880,6 +913,7 @@ function activate(score: OpenScore): Promise<void> {
   const run = switching.then(async () => {
     if (wanted !== score || !scores.includes(score)) return;
     if (current && current !== score) current.scroll = [desk.scrollLeft, desk.scrollTop];
+    await engineSettled();
     if (inEngineScore() !== score) {
       desk.dataset.state = 'opening';
       await openInEngine(score);
@@ -987,6 +1021,7 @@ function changeParts<R extends ShownNotation>(
   const run = switching.then(async () => {
     if (!scores.includes(score)) return;
     const wasShown = current === score && app.dataset.area === 'score';
+    await engineSettled();
     const wasInEngine = inEngineScore() === score;
     if (current !== score || !wasInEngine) {
       if (current && current !== score) current.scroll = [desk.scrollLeft, desk.scrollTop];
@@ -1204,7 +1239,8 @@ async function currentInEngine(): Promise<OpenScore> {
   await switching;
   const score = current;
   if (!score) throw new Error(t('noScoreOpen'));
-  if (inEngineScore() !== score) await openInEngine(score);
+  // (openInEngine looks again once nothing else changes the engine's score: item L5u2)
+  await openInEngine(score);
   return score;
 }
 
@@ -3225,6 +3261,8 @@ function selectRequest<T extends 'select' | 'selectClear' | 'selection' | 'selec
     // (the first time, the status bar's texts in the app's language go first)
     await giveStatusTexts();
     await currentInEngine();
+    // (item L5u2: a press on a score while a file opened, whose tab came up meanwhile: not on the new score)
+    if (score !== current || inEngineScore() !== score) return null;
     const result = (await engine.request(type, body as never)) as SelectionReply | null;
     if (result && score === current) applySelection(result);
     return score === current ? result : null;

@@ -1233,7 +1233,7 @@ test.describe('light version', () => {
     await expect(value('Blocos de áudio')).toContainText('de som)', { timeout: 20_000 });
     await expect(value('Atrasos')).toContainText(' ms atrás');
     // Item L5u: the messages that held the audio thread, and how often the cursor moved and the screen drew
-    await expect(value('Áudio parado por recados')).not.toHaveText('—');
+    await expect(value('Áudio parado por recados')).toHaveText(/\(\d+ com o som tocando\)|nenhuma vez/);
     await expect(value('Cursor ao tocar')).toContainText(/movimentos?, um a cada \d+ ms \(o pior \d+ ms\); a tela, um quadro a cada \d+ ms/, { timeout: 10_000 });
     await page.getByRole('button', { name: 'Pausar' }).click();
 

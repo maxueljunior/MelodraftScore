@@ -72,6 +72,8 @@ interface Counts {
   /** Item L5u: the messages that held the audio thread 20 ms or more (BlockFigures.held), and the longest. */
   held: number;
   heldWorst: BlockFigures['held'][number] | null;
+  /** Item L5u2: how many of them began while the sound played. */
+  heldPlaying: number;
 }
 
 /** Item L5u: what each message that held the audio thread was (audio_worklet_processor.js, sound-parts-worklet.js). */
@@ -129,6 +131,7 @@ const fresh = (): Counts => ({
   frames: noFrames(),
   held: 0,
   heldWorst: null,
+  heldPlaying: 0,
 });
 /** a + b × sign, count by count. */
 const add = (a: Sums, b: Sums, sign = 1): Sums => Object.fromEntries(SUMS.map((name) => [name, a[name] + sign * b[name]])) as Sums;
@@ -234,7 +237,7 @@ export function startMeasure(now: () => TabsNow): Measure {
       [
         'Áudio parado por recados',
         counts.held && counts.heldWorst
-          ? `${plural(counts.held, 'vez', 'vezes')} de 20 ms ou mais; o mais longo ${heldText(counts.heldWorst)}`
+          ? `${plural(counts.held, 'vez', 'vezes')} de 20 ms ou mais (${number(counts.heldPlaying)} com o som tocando); o mais longo ${heldText(counts.heldWorst)}`
           : audio.blocks
             ? 'nenhuma vez'
             : '—',
@@ -329,9 +332,16 @@ export function startMeasure(now: () => TabsNow): Measure {
   // Item L5u: what the page did lately (Date.now, the worklet's clock too), for the late blocks of audio: what main.ts
   // tells, the page hidden or shown, and the frames the page took long to draw (Safari has no long tasks API).
   const did: { at: number; what: string }[] = [];
+  /** Item L5u2: when the playback started and stopped, to tell a message that held the audio thread while it played. */
+  const playing: { at: number; on: boolean }[] = [];
+  const playingAt = (at: number) => playing.findLast((change) => change.at <= at)?.on ?? false;
   const doing = (what: string) => {
     did.push({ at: Date.now(), what });
     if (did.length > 80) did.shift();
+    if (what === 'Tocar' || what === 'Pausar' || what === 'Parar') {
+      playing.push({ at: Date.now(), on: what === 'Tocar' });
+      if (playing.length > 200) playing.shift();
+    }
     // (the cursor waits at the start for the sound to start: its moves count from the third after Tocar)
     if (what === 'Tocar') movesToSkip = 2;
   };
@@ -409,6 +419,8 @@ export function startMeasure(now: () => TabsNow): Measure {
         if (described.has(key) || entry.what === 'INITIALIZE_DRIVER') continue;
         described.add(key);
         counts.held += 1;
+        // (one that began while the sound played: "Tocar" is told once the audio engine has the tracks)
+        if (playingAt(entry.at - entry.ms)) counts.heldPlaying += 1;
         if (!counts.heldWorst || entry.ms > counts.heldWorst.ms) counts.heldWorst = { ...entry };
       }
     },
