@@ -27,6 +27,7 @@
 
 /sound/*
   Cache-Control: public, max-age=31536000, immutable
+  Content-Type: text/plain
 
 /export/*
   Cache-Control: public, max-age=31536000, immutable

@@ -65,8 +65,6 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 ### Depois do lançamento
 
-- [ ] **L8b. A fonte de som comprimida no Cloudflare [Sonnet]**: os pedaços `sound/**/*.bin` (`application/octet-stream`) chegam do Pages sem compressão (conferido com curl em 2026-12-08), uns 0,94 MB a mais no primeiro Tocar da `triumph`; servi-los com um tipo que o Cloudflare comprime, e medir.
-
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
 - [ ] **L10a2. Nova partitura a partir de modelo [Opus]**: a aba "Criar a partir de modelo" do diálogo (`CreateFromTemplatePage`, `TemplatesModel`, a prévia) e o modo lembrado (`updatePreferredScoreCreationMode`); os `.mscx` dos modelos iguais aos do app (registro, L10a).
