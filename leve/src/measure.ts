@@ -155,7 +155,7 @@ export function startMeasure(now: () => TabsNow): Measure {
       ['Abas abertas', `${number(tabs.tabs)} (no máximo ${number(counts.maxTabs)})`],
       ['Guardadas no motor', `${number(tabs.open + tabs.kept)} (limite ${number(tabs.scoresLimit)}, a mostrada com elas)`],
       ['Soltas', `${plural(loose, 'aba agora', 'abas agora')}; o motor soltou ${plural(counts.drops, 'vez', 'vezes')}`],
-      ['Memória do motor', `${number(tabs.usedMB, 1)} MB (no máximo ${number(counts.maxUsedMB, 1)}; limite ${number(tabs.budgetMB)} MB)`],
+      ['Memória do motor', `${number(tabs.usedMB, 1)} MB (no máximo ${number(counts.maxUsedMB, 1)}; solta as guardadas acima de ${number(tabs.budgetMB)} MB)`],
       ['Voltar à aba guardada', times(counts.backKept)],
       ['Voltar à aba solta', times(counts.backAgain)],
       ['Motor reiniciado', plural(counts.restarts, 'vez', 'vezes')],
@@ -188,7 +188,7 @@ export function startMeasure(now: () => TabsNow): Measure {
     const rows = lines();
     const audio = audioAll();
     const tabs = now();
-    sum.textContent = `${number(tabs.tabs)} abas, ${number(tabs.open + tabs.kept)} no motor · ${audio.blocks ? `${number(audio.late)} atrasados` : 'sem som'}`;
+    sum.textContent = `${plural(tabs.tabs, 'aba', 'abas')}, ${number(tabs.open + tabs.kept)} no motor · ${audio.blocks ? plural(audio.late, 'atrasado', 'atrasados') : 'sem som'}`;
     if (!body.hidden) {
       list.replaceChildren(
         ...rows.flatMap(([name, value]) => {

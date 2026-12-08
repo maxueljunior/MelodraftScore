@@ -61,10 +61,11 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 **Feitos:** a lista e o que cada um entregou estão em `docs/LEVE-REGISTRO.md`.
 
-*Ordem (revista em 2026-12-08): a medição no iPhone está pronta (L7i); agora o iPhone com o usuário (L7h, L5u) e o L8, que fecha o lançamento.*
+*Ordem (revista em 2026-12-08): a medição no iPhone está pronta (L7i) e as abas medidas lá (L7h); agora o som no iPhone (L5u) e o L8, que fecha o lançamento.*
 
-- [ ] **L7h. Os limites das abas guardadas no iPhone (com o usuário) [Opus]**: pelo L7i (roteiro do iPhone: registro, L7i), abrir partituras em abas até o Safari recarregar a página, e acertar `ENGINE_SCORES` e `ENGINE_BUDGET_MB` (L7g). As medidas no PC: registro, L9r11, "Detalhe movido de docs/LEVE.md".
-- [ ] **L5u. Blocos de áudio no iPhone (com o usuário) [Opus]**: pelo L7i (roteiro: registro, L7i), contar os blocos atrasados ao tocar (L5i). As medidas no PC: registro, L9r11, "Detalhe movido de docs/LEVE.md".
+- [ ] **L5u. Blocos de áudio no iPhone (com o usuário) [Opus]**: pelo L7i (roteiro: registro, L7i); medidas: registro, L7h (iPhone) e L9r11 (PC). Corrigir:
+  a sonda que conta todo bloco como atrasado depois de um salto do relógio (76.316 "em 2 vezes", o áudio ocupado só 7,4%);
+  os dois atrasos de 427 e 644 ms; e o cursor que demora a passar entre as notas ao tocar.
 - [ ] **L8. Fechar o primeiro lançamento (com o usuário):** mostrar o que abre, toca, exporta e escreve, com as medidas, e combinar onde publicar.
 
 ### Depois do lançamento
@@ -138,4 +139,4 @@ Resumo do que existe hoje; o histórico e as medidas de cada item estão em `doc
 - **Igual ao MuseScore real:** os importadores abrem como o app (MIDI 101 de 101, Overture 154 de 154, MNX 74 de 74, Capella 27 de 32 e os outros) e as opções de importação também; o MusicXML e o MIDI exportados saem iguais aos do app, o SVG em 2269 de 2300 linhas, o áudio a -106 dB e o vídeo com os quadros dele (registro, "Onde estamos: os números").
 - **Peso, com `triumph.mscz`:** a página baixa 3,35 MB com Brotli, mostra a página 1 em 0,6 s e usa de 147 a 153 MB; tocar baixa mais 10,5 MB e leva a uns 320 MB, que voltam a uns 140 MB um minuto depois. O protótipo baixa 21,7 MB só de motor e usa de 390 a 560 MB.
 - **Rede lenta (Fast 4G):** motor em 3,6 s; `triumph` desenhada 3,1 s depois; o primeiro som em 12 s.
-- **Não medido:** cache e aparelho de verdade.
+- **No iPhone (L7h):** 6 abas e o motor com até 157 MB, sem recarregar; os limites seguem 4 partituras e 128 MB em todo aparelho. **Não medido:** cache.

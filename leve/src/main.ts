@@ -291,7 +291,9 @@ let current: OpenScore | null = null;
 /** How many scores the engine holds at most, the one shown with them. */
 const ENGINE_SCORES = 4;
 /** And what it may have allocated, all in all, before it lets go the ones kept (the one shown never): a kept triumph
- *  costs about 3 MB, a kept goldberg (119 pages) about 100, and the engine's memory never shrinks. */
+ *  costs about 3 MB, a kept goldberg (119 pages) about 100, and the engine's memory never shrinks. It is looked at
+ *  before a score is read, so the one read lands on top of it (157 MB at most on the iPhone). Item L7h: the same on
+ *  every device; an iPhone held that with 6 tabs and Safari never loaded the page again. */
 const ENGINE_BUDGET_MB = 128;
 
 /** Item L7i: with #medir at the end of the address, a panel shows the measures for a real phone (measure.ts: the

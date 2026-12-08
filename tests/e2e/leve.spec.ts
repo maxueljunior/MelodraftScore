@@ -1221,7 +1221,7 @@ test.describe('light version', () => {
     await expect(value('Abas abertas')).toHaveText('3 (no máximo 3)');
     await expect(value('Guardadas no motor')).toHaveText('2 (limite 4, a mostrada com elas)');
     await expect(value('Soltas')).toHaveText('1 aba agora; o motor soltou 1 vez');
-    await expect(value('Memória do motor')).toContainText('limite 1 MB');
+    await expect(value('Memória do motor')).toContainText('solta as guardadas acima de 1 MB');
     await page.getByRole('tab', { name: 'triumph' }).click();
     await expectTriumph(page);
     await expect(value('Voltar à aba solta')).toContainText('1×, a última');
