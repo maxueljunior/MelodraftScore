@@ -416,7 +416,15 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // Item L9r12: the grips (handleKeyPress, nudgeAnchors, and startDrag with one element: its plural, n 1)
   'Keystroke edit', 'Nudge', 'Drag element(s)',
   // Item L9r17: NotationParts::replaceDrumset (the Percussion panel's Layout menu, Edit layout and each pad's menu)
-  'Edit drumset'];
+  'Edit drumset',
+  // Item L10b: NotationInteraction::addBoxes (the frames; the measures are COUNTED_UNDOABLE's), splitSelectedMeasure,
+  // joinSelectedMeasures, removeSelectedRange, removeEmptyTrailingMeasures and addImageToItem
+  'Add horizontal frame', 'Add vertical frame', 'Add text frame', 'Add fretboard diagram legend', 'Split measure', 'Join measures',
+  'Delete range', 'Remove empty trailing measures', 'Add image'];
+// Item L10b: the names with a count (TranslatableString("undoableAction", "Add %Ln measure(s)", nullptr, count), a
+// <message numerus="yes">): every plural form of each translation, as Qt's tr picks one by the count (undoTitle on the
+// page); a language without a translation has the source's text, its %Ln the count
+const COUNTED_UNDOABLE = ['Add %Ln measure(s)'];
 const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
 const notationSrc = [
   ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp', 'notationnoteinput.cpp', 'notationinteraction.cpp', 'notationmidiinput.cpp'].map((file) =>
@@ -428,7 +436,7 @@ const notationSrc = [
   'src/engraving/editing/edit.cpp',
   ...['instrumentsettingsmodel.cpp', 'staffsettingsmodel.cpp', 'systemobjectslayersettingsmodel.cpp'].map((file) => join(settingsModels, file)),
 ].map((file) => readFileSync(join(ms, file), 'utf8')).join('');
-for (const name of UNDOABLE) {
+for (const name of [...UNDOABLE, ...COUNTED_UNDOABLE]) {
   // (item L9r12: a name with a number, "Drag element(s)", has more arguments)
   const call = `TranslatableString("undoableAction", "${name}"`;
   if (!notationSrc.includes(`${call})`) && !notationSrc.includes(`${call}, nullptr, `)) throw new Error(`"${name}" is not an undoable action of the notation`);
@@ -451,15 +459,31 @@ const numerusNames = (code) => {
 };
 const numerusUndo = Object.fromEntries(['en_US', 'pt_BR', ...Object.values(LOCALES)].map((code) => [code, numerusNames(code)]));
 const undoName = (code, name, fallback) => numerusUndo[code].get(name) ?? fallback();
+// Item L10b: each translation's plural forms (its <numerusform>s), or the source's text alone without one
+const numerusForms = (code) => {
+  const text = readFileSync(join(ms, `share/locale/musescore_${code}.ts`), 'utf8');
+  const map = new Map();
+  for (const msg of text.matchAll(/<message numerus="yes">([\s\S]*?)<\/message>/g)) {
+    const source = msg[1].match(/<source>([\s\S]*?)<\/source>/);
+    const tr = msg[1].match(/<translation(?![^>]*(?:unfinished|obsolete|vanished))[^>]*>([\s\S]*?)<\/translation>/);
+    const forms = tr ? [...tr[1].matchAll(/<numerusform>([\s\S]*?)<\/numerusform>/g)].map((f) => entity(f[1])) : [];
+    if (source && forms.length && forms.every((f) => f.trim())) map.set(entity(source[1]), forms);
+  }
+  return map;
+};
+const countedForms = Object.fromEntries(['en_US', 'pt_BR', ...Object.values(LOCALES)].map((code) => [code, numerusForms(code)]));
+const countedName = (code, name) => countedForms[code].get(name) ?? [name];
 const undoTitles = {
   undo: { en: 'Undo ‘%1’', pt: ptOf('action', 'Undo ‘%1’') },
   redo: { en: 'Redo ‘%1’', pt: ptOf('action', 'Redo ‘%1’') },
   names: Object.fromEntries(UNDOABLE.map((name) => [name, { en: undoName('en_US', name, () => name), pt: undoName('pt_BR', name, () => ptOf('undoableAction', name)) }])),
+  counted: Object.fromEntries(COUNTED_UNDOABLE.map((name) => [name, { en: countedName('en_US', name), pt: countedName('pt_BR', name) }])),
 };
 const undoX = mapX((l) => ({
   undo: xOf('action', 'Undo ‘%1’')[l],
   redo: xOf('action', 'Redo ‘%1’')[l],
   names: Object.fromEntries(UNDOABLE.map((name) => [name, undoName(LOCALES[l], name, () => xOf('undoableAction', name)[l])])),
+  counted: Object.fromEntries(COUNTED_UNDOABLE.map((name) => [name, countedName(LOCALES[l], name)])),
 }));
 const actionsText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // The titles (en, pt, with & before the letter that opens it from the keyboard) and shortcuts (k) of the actions
@@ -476,6 +500,8 @@ export const UNDO_TITLES: {
   undo: { en: string; pt: string };
   redo: { en: string; pt: string };
   names: Record<string, { en: string; pt: string }>;
+  /** Item L10b: the names with a count (%Ln): each language's plural forms (Qt's numerus), picked by the count */
+  counted: Record<string, { en: string[]; pt: string[] }>;
 } = ${JSON.stringify(undoTitles)};
 `;
 
@@ -1541,6 +1567,37 @@ type InLanguages = { en: string; pt: string; es: string; fr: string; de: string;
 export const GRID_DIALOG: Record<'title' | 'horizontal' | 'vertical' | 'sp', InLanguages> = ${JSON.stringify(gridDialog)};
 `;
 
+// Item L10b: the texts of the dialog that asks how many measures to insert (SelectMeasuresCountDialog.qml) and of Add >
+// Image's file dialog (NotationActionController::addImage: its title and filters), in every language, each checked in
+// its file.
+const outMeasures = 'leve/src/measuresData.ts';
+const measuresSources = [
+  'src/notationscene/qml/MuseScore/NotationScene/SelectMeasuresCountDialog.qml',
+  'src/notationscene/internal/notationactioncontroller.cpp',
+].map((file) => readFileSync(join(ms, file), 'utf8')).join('');
+const measuresText = (ctx, en) => {
+  if (!measuresSources.includes(`"${ctx}", "${en}"`)) throw new Error(`no "${en}" in SelectMeasuresCountDialog.qml or addImage`);
+  return inLanguages(ctx, en);
+};
+const measuresDialog = {
+  count: measuresText('notation', 'Number of measures to insert:'),
+  insertImage: measuresText('notation', 'Insert Image'),
+  allSupported: measuresText('notation', 'All Supported Files'),
+  svg: measuresText('notation', 'Scalable Vector Graphics'),
+  jpeg: measuresText('notation', 'JPEG'),
+  png: measuresText('notation', 'PNG Bitmap Graphic'),
+  bmp: measuresText('notation', 'Bitmap'),
+  tiff: measuresText('notation', 'TIFF'),
+};
+const measuresDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L10b: the texts of the dialog that asks how many measures to insert (SelectMeasuresCountDialog.qml) and of Add >
+// Image's file dialog (NotationActionController::addImage), in every language of the app (MuseScore's own translation; a
+// text it has not translated is in English, as in the app).
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export const MEASURES_TEXTS: Record<${Object.keys(measuresDialog).map((k) => `'${k}'`).join(' | ')}, InLanguages> = ${JSON.stringify(measuresDialog)};
+`;
+
 // Item L9k: the texts of the piano keyboard (PianoKeyboardPanelContextMenuModel::makeViewMenu: TranslatableString(
 // "notation", ...)) and its octave labels (PianoKeyboardView::paintWhiteKeys: qtrc("global/pitchName", "C4")), in every
 // language, each checked in the file that has it.
@@ -1716,6 +1773,7 @@ const outputs = {
   [outNewScore]: newScoreDataText,
   [outTuplet]: tupletDataText,
   [outGrid]: gridDataText,
+  [outMeasures]: measuresDataText,
   [outPiano]: pianoDataText,
   [outMidiMapping]: midiMappingDataText,
   [outStrings]: stringsDataText,

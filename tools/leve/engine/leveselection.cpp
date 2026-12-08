@@ -45,6 +45,9 @@ namespace {
 int s_lastHitTick = -1;
 //! Item L5j2: the element the last click or action is to make heard (selectionToPlay)
 const EngravingItem* s_play = nullptr;
+//! Item L10b: NotationInteraction::hitElementContext's element, kept only when it is a measure or a frame (what
+//! contextItem gives Add > Image); checked against the score's measures before it is used (hitContext)
+const MeasureBase* s_hitMeasure = nullptr;
 
 //! NotationInteraction::elementIsLess
 bool elementIsLess(const EngravingItem* e1, const EngravingItem* e2)
@@ -571,6 +574,8 @@ leve::SelectionClick leve::selectionClick(Score* score, const PointF& pos, doubl
     EngravingItem* hit = hitElement(score, pos, width);
     HitMeasureData staff = hitMeasure(score, pos);
     const size_t hitStaff = staff.staff ? staff.staff->idx() : muse::nidx;
+    //! (setHitElementContext; item L10b)
+    s_hitMeasure = hit && hit->isMeasureBase() ? toMeasureBase(hit) : nullptr;
 
     if (playing) {
         //! playbackController()->seekElement(hitElement)
@@ -749,6 +754,39 @@ int leve::selectionLastHitTick()
     return s_lastHitTick;
 }
 
+mu::engraving::EngravingItem* leve::hitContext(const Score* score)
+{
+    for (MeasureBase* measure = score && s_hitMeasure ? score->first() : nullptr; measure; measure = measure->next()) {
+        if (measure == s_hitMeasure) {
+            return measure;
+        }
+    }
+    return nullptr;
+}
+
+std::string leve::hitContextSave(const Score* score)
+{
+    int index = 0;
+    for (MeasureBase* measure = score && s_hitMeasure ? score->first() : nullptr; measure; measure = measure->next(), ++index) {
+        if (measure == s_hitMeasure) {
+            return std::to_string(index);
+        }
+    }
+    return std::string();
+}
+
+void leve::hitContextRestore(const Score* score, const std::string& saved)
+{
+    s_hitMeasure = nullptr;
+    int index = saved.empty() ? -1 : std::atoi(saved.c_str());
+    for (MeasureBase* measure = score && index >= 0 ? score->first() : nullptr; measure; measure = measure->next(), --index) {
+        if (index == 0) {
+            s_hitMeasure = measure;
+            return;
+        }
+    }
+}
+
 namespace {
 leve::SelectionNews s_news;
 //! Whether the selection was a range when the playback last heard of it
@@ -791,6 +829,7 @@ leve::SelectionNews leve::selectionTakeNews()
 void leve::selectionForget()
 {
     s_lastHitTick = -1;
+    s_hitMeasure = nullptr;
     s_play = nullptr;
     s_news = SelectionNews();
     s_toldRange = false;

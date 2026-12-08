@@ -1,0 +1,21 @@
+[
+  { "name": "join measures 3 and 4", "keys": ["find:3", "select-next-measure", "join-measures"] },
+  { "name": "remove the range of measures 6 and 7", "keys": ["find:6", "select-next-measure", "time-delete"] },
+  { "name": "remove empty trailing measures", "keys": ["del-empty-measures"] },
+  { "name": "insert one measure before measure 3", "keys": ["find:3", "insert-measure"] },
+  { "name": "insert one measure at the end", "keys": ["append-measure"] },
+  { "name": "insert 3 measures before measure 5", "keys": ["find:5", "insert-measures", "count:3"] },
+  { "name": "insert 2 measures after measure 5", "keys": ["find:5", "insert-measures-after-selection", "count:2"] },
+  { "name": "insert 2 measures at the start", "keys": ["insert-measures-at-start-of-score", "count:2"] },
+  { "name": "insert 4 measures at the end", "keys": ["append-measures", "count:4"] },
+  { "name": "insert a horizontal frame before measure 2", "keys": ["find:2", "insert-hbox"] },
+  { "name": "insert a vertical frame before it", "keys": ["insert-vbox"] },
+  { "name": "add an image to the vertical frame", "keys": ["add-image", "image"] },
+  { "name": "insert a text frame before it", "keys": ["insert-textframe"] },
+  { "name": "insert a fretboard diagram legend before it", "keys": ["insert-fretframe"] },
+  { "name": "a horizontal frame at the end", "keys": ["append-hbox"] },
+  { "name": "a vertical frame at the end", "keys": ["append-vbox"] },
+  { "name": "a text frame at the end", "keys": ["append-textframe"] },
+  { "name": "a fretboard diagram legend at the end", "keys": ["append-fretframe"] },
+  { "name": "split measure 1 before the note after its first", "keys": ["find:1", "notation-move-right", "split-measure"] }
+]

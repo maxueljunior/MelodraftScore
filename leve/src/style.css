@@ -1437,6 +1437,17 @@ body.mnemonics .menubar u {
 .dlg-grid-control input {
   width: 4.5em;
 }
+/* Item L10b: the number of measures to insert (measuresDialog.ts): its label, then the spin box */
+#measures-dlg {
+  width: min(420px, calc(100vw - 32px));
+}
+.dlg-measures-row {
+  justify-content: space-between;
+  gap: 16px;
+}
+.dlg-measures-row input {
+  width: 6em;
+}
 #progress-dlg .dlg-text {
   min-height: 1.45em;
   margin: 0 0 10px;
@@ -2108,6 +2119,7 @@ body.mnemonics .menubar u {
   #error-dlg,
   #progress-dlg,
   #tuplet-dlg,
+  #measures-dlg,
   #parts-dlg {
     width: 100vw;
     height: 100dvh;
@@ -2120,7 +2132,8 @@ body.mnemonics .menubar u {
   #ask-dlg,
   #error-dlg,
   #progress-dlg,
-  #tuplet-dlg {
+  #tuplet-dlg,
+  #measures-dlg {
     height: fit-content;
     margin: auto 0 0;
     border-top: 1px solid var(--ink);

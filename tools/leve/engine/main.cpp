@@ -3877,7 +3877,18 @@ char* leve_parts()
     //! redo), and whether it is back where the score was opened (UndoStack::isClean: NotationProject's needSave)
     const UndoStack* stack = s_score ? s_score->undoStack() : nullptr;
     //! The name with its arguments put in ("Hide voice 2", item L5l4): the engine has no translations, so the English.
-    auto actionName = [](const UndoMacro* macro) { return macro ? jsonText(macro->actionName().translated()) : std::string("null"); };
+    //! Item L10b: a name with a count ("Add %Ln measure(s)") has it put in, as Qt's tr does for a text it has no
+    //! translation of ("Add 3 measure(s)"); the page translates it by its plural forms
+    auto actionName = [](const UndoMacro* macro) {
+        if (!macro) {
+            return std::string("null");
+        }
+        String name = macro->actionName().translated();
+        if (macro->actionName().defaultN >= 0) {
+            name.replace(u"%Ln", String::number(macro->actionName().defaultN));
+        }
+        return jsonText(name);
+    };
     json += ", \"undo\": " + actionName(stack ? stack->last() : nullptr) + ", \"redo\": "
             + actionName(stack ? stack->next() : nullptr) + ", \"index\": "
             + std::to_string(stack ? static_cast<int>(stack->currentIndex()) : 0) + ", \"clean\": "
@@ -4130,6 +4141,11 @@ static std::string actionState(Score* score, const char* view)
     }
     //! Item L9r12: "G " the grip of the element edited (leve::editSave)
     leve::editSave(score, state);
+    //! Item L10b: "C " the measure or frame the last click hit (leve::hitContextSave), which Add > Image reads
+    const std::string hit = leve::hitContextSave(score);
+    if (!hit.empty()) {
+        state += "C " + hit + "\n";
+    }
     //! Item L5r2: "M " the MIDI keys held (Score::activeMidiPitches: "pitch:velocity:chord" by spaces), which the MIDI
     //! keys and the real-time advance read
     const std::list<MidiInputEvent>& held = score->activeMidiPitches();
@@ -4264,8 +4280,11 @@ int leve_action_replay(const char* saved, const char* code, const char* args)
     std::string view;
     std::string grip;
     std::string held;
+    std::string hit;
     for (std::string line; std::getline(lines, line);) {
-        if (line.rfind("M ", 0) == 0) {
+        if (line.rfind("C ", 0) == 0) {
+            hit = line.substr(2);
+        } else if (line.rfind("M ", 0) == 0) {
             held = line.substr(2);
         } else if (line.rfind("S ", 0) == 0) {
             selection = line.substr(2);
@@ -4288,6 +4307,8 @@ int leve_action_replay(const char* saved, const char* code, const char* args)
     leve::editRestore(score, grip);
     //! Item L5r2: the MIDI keys held then
     midiPitchesRestore(score, held);
+    //! Item L10b: the measure or frame the last click hit then
+    leve::hitContextRestore(score, hit);
     if (!*code) {
         return 1;
     }

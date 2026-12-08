@@ -9279,4 +9279,116 @@ test.describe('light version', () => {
     await page.keyboard.press('Escape');
     await context.close();
   });
+
+  // Item L10b: Add > Measures asks how many (SelectMeasuresCountDialog: 1 to 999, Cancel and Esc nothing), the undo
+  // names the count, the frames select themselves, an image goes into the frame selected, and Tools > Measures joins.
+  // (That the .mscx of each of 19 steps is the real app's, tools/leve/check-measures.mjs checks.)
+  test('Add > Measures and Frames: the count dialog, a frame with an image, and Join measures', async ({ page }) => {
+    await withFileInput(page);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await start(page);
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const dialog = page.locator('#measures-dlg');
+    const count = dialog.getByRole('spinbutton', { name: 'Número de compassos a inserir:' });
+    const addMenu = async (sub: RegExp, item: RegExp) => {
+      await page.getByRole('menuitem', { name: 'Adicionar' }).click();
+      await page.getByRole('menuitem', { name: sub }).hover();
+      await page.getByRole('menuitem', { name: item }).click();
+    };
+    // (two pages)
+    await page.locator('#file').setInputFiles('tests/fixtures/note-input/recorded.mscz');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(2, { timeout: 60_000 });
+    /** The measures of the first staff of the .mscx */
+    const measuresOf = async () => {
+      const { files } = await dumpOf(page);
+      const mscx = files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!];
+      const staff = mscx.slice(mscx.lastIndexOf('<Staff id="1">'));
+      return (staff.slice(0, staff.indexOf('</Staff>')).match(/<Measure[ >]/g) ?? []).length;
+    };
+    const before = await measuresOf();
+    // With nothing selected, the engine says why (MsError::NO_MEASURE_SELECTED)
+    await addMenu(/^Compassos/, /^Inserir antes da seleção/);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('heading')).toHaveText('Inserir antes da seleção');
+    await expect(count).toBeFocused();
+    await expect(count).toHaveValue('1');
+    // The spin box keeps to 1 to 999
+    await count.fill('0');
+    await count.blur();
+    await expect(count).toHaveValue('1');
+    await count.fill('5000');
+    await count.blur();
+    await expect(count).toHaveValue('999');
+    for (const size of [{ width: 1600, height: 1000 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      await page.screenshot({ path: `test-results/measures-dialog-${size.width}.png` });
+      const box = (await dialog.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(dialog).toHaveCount(0);
+    await addMenu(/^Compassos/, /^Inserir antes da seleção/);
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    expect(await measuresOf()).toBe(before);
+    await addMenu(/^Compassos/, /^Inserir antes da seleção/);
+    await expect(count).toBeFocused();
+    await count.fill('3');
+    await count.press('Enter');
+    const none = page.getByRole('alertdialog', { name: 'Nenhum compasso selecionado' });
+    await expect(none).toBeVisible();
+    await none.getByRole('button', { name: 'OK' }).click();
+    await expect(none).toBeHidden();
+    expect(await measuresOf()).toBe(before);
+
+    // 3 measures before the first: the undo says "Add 3 measure(s)" (the Portuguese is not translated in 4.7.6)
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await addMenu(/^Compassos/, /^Inserir antes da seleção/);
+    await expect(count).toBeFocused();
+    await count.fill('3');
+    await count.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(undo).toHaveAttribute('title', /Add 3 measure\(s\)/);
+    expect(await measuresOf()).toBe(before + 3);
+    await page.keyboard.press('Control+z');
+    expect(await measuresOf()).toBe(before);
+    await page.keyboard.press('Control+y');
+    expect(await measuresOf()).toBe(before + 3);
+
+    // A vertical frame before the selection, selected; an image into it
+    await addMenu(/^Quadros/, /^Inserir quadro vertical/);
+    await expect(undo).toHaveAttribute('title', /Adicionar quadro vertical/);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Shift'); // a key of the user's, for the file input
+    const chooser = page.waitForEvent('filechooser');
+    await page.evaluate(() => (window as unknown as { leveCommand: (code: string) => boolean }).leveCommand('add-image'));
+    await (await chooser).setFiles('tests/fixtures/note-input/paste-image.png');
+    await expect(undo).toHaveAttribute('title', /Adicionar imagem/);
+    const files = Object.keys((await dumpOf(page)).files);
+    expect(files.some((name) => /^Pictures\/.+\.png$/.test(name))).toBe(true);
+    await page.keyboard.press('Control+z');
+    await expect(undo).toHaveAttribute('title', /Adicionar quadro vertical/);
+
+    // Tools > Measures > Join selected measures: measures 2 to 4, one
+    await page.locator('#score').focus();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('Control+ArrowRight');
+    for (let i = 0; i < 2; i += 1) await page.keyboard.press('Shift+ArrowRight');
+    await expect(page.locator('#status')).toContainText('Compasso inicial: 2; Batida inicial: 1; Compasso final: 4');
+    const joined = await measuresOf();
+    await page.getByRole('menuitem', { name: 'Ferramentas' }).click();
+    await page.getByRole('menuitem', { name: /^Compassos/ }).hover();
+    await page.getByRole('menuitem', { name: /^Juntar compassos selecionados/ }).click();
+    await expect(undo).toHaveAttribute('title', /Unir compassos/);
+    expect(await measuresOf()).toBeLessThan(joined);
+    expect(errors).toEqual([]);
+  });
 });

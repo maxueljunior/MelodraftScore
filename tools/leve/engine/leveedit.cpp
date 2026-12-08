@@ -26,6 +26,7 @@
 #include "engraving/dom/chord.h"
 #include "engraving/dom/drumset.h"
 #include "engraving/dom/factory.h"
+#include "engraving/dom/image.h"
 #include "engraving/dom/input.h"
 #include "engraving/dom/instrtemplate.h"
 #include "engraving/dom/instrument.h"
@@ -57,6 +58,7 @@
 #include "engraving/editing/editdata.h"
 #include "engraving/editing/editpart.h"
 #include "engraving/editing/mscoreview.h"
+#include "engraving/editing/splitjoinmeasure.h"
 #include "engraving/editing/transpose.h"
 #include "engraving/editing/undo.h"
 #include "engraving/infrastructure/imimedata.h"
@@ -123,6 +125,14 @@ const char MIDI_REALTIME_ADVANCE[] = "midi-realtime-advance";
 const char EDIT_KEY[] = "edit-key";
 const char EDIT_GRIP[] = "edit-grip";
 const char EDIT_DRAG[] = "edit-drag";
+//! Item L10b: registerAction("split-measure", &Interaction::splitSelectedMeasure), "join-measures" (joinSelectedMeasures),
+//! "time-delete" (removeSelectedRange), "del-empty-measures" (removeEmptyTrailingMeasures) and "add-image" (addImage);
+//! the measures and frames are boxActionOf's
+const char SPLIT_MEASURE[] = "split-measure";
+const char JOIN_MEASURES[] = "join-measures";
+const char TIME_DELETE[] = "time-delete";
+const char DEL_EMPTY_MEASURES[] = "del-empty-measures";
+const char ADD_IMAGE[] = "add-image";
 
 //! Item L9r2: registerNoteInputAction("note-input-by-note-name", NoteInputMethod::BY_NOTE_NAME)… (toggleNoteInputMethod,
 //! startNoteInputAllowed)
@@ -1982,8 +1992,8 @@ public:
     //! Item L9r9: the page's MIME type for an image pasted from another program ("image/png\n<base64 of the PNG>")
     static constexpr const char* IMAGE_FORMAT = "image/png";
 
-private:
     //! QByteArray::fromBase64, as leveaudiosettings.cpp's: the standard alphabet, other characters skipped, '=' ends it
+    //! (item L10b: Add > Image's file comes in base64 too)
     static std::string fromBase64(const std::string& text)
     {
         std::string result;
@@ -2016,6 +2026,7 @@ private:
         return result;
     }
 
+private:
     std::string m_type;
     muse::ByteArray m_data;
     muse::ByteArray m_image;
@@ -2385,6 +2396,247 @@ void repeatSelection(Score* score, leve::ActionOut& out)
 {
     interactionRepeatSelection(score, out);
     seekAndPlaySelectedElement(score, out);
+}
+
+//! Item L10b: Add > Measures and Frames (NotationActionController::addBoxes and addMeasures: AddBoxesTarget and the
+//! BoxType's element), by the code: false for another code. `ask` for the measures that ask how many first
+//! (musescore://notation/selectmeasurescount, when the action comes without its count)
+enum class BoxTarget : char {
+    AfterSelection, BeforeSelection, AtStartOfScore, AtEndOfScore,
+};
+struct BoxAction {
+    ElementType type;
+    BoxTarget target;
+    bool ask;
+};
+
+bool boxActionOf(const std::string& code, BoxAction& action)
+{
+    static const std::map<std::string, BoxAction> actions = {
+        { "insert-measure", { ElementType::MEASURE, BoxTarget::BeforeSelection, false } },
+        { "insert-measures", { ElementType::MEASURE, BoxTarget::BeforeSelection, true } },
+        { "insert-measures-after-selection", { ElementType::MEASURE, BoxTarget::AfterSelection, true } },
+        { "insert-measures-at-start-of-score", { ElementType::MEASURE, BoxTarget::AtStartOfScore, true } },
+        { "append-measure", { ElementType::MEASURE, BoxTarget::AtEndOfScore, false } },
+        { "append-measures", { ElementType::MEASURE, BoxTarget::AtEndOfScore, true } },
+        { "insert-hbox", { ElementType::HBOX, BoxTarget::BeforeSelection, false } },
+        { "insert-vbox", { ElementType::VBOX, BoxTarget::BeforeSelection, false } },
+        { "insert-textframe", { ElementType::TBOX, BoxTarget::BeforeSelection, false } },
+        { "insert-fretframe", { ElementType::FBOX, BoxTarget::BeforeSelection, false } },
+        { "append-hbox", { ElementType::HBOX, BoxTarget::AtEndOfScore, false } },
+        { "append-vbox", { ElementType::VBOX, BoxTarget::AtEndOfScore, false } },
+        { "append-textframe", { ElementType::TBOX, BoxTarget::AtEndOfScore, false } },
+        { "append-fretframe", { ElementType::FBOX, BoxTarget::AtEndOfScore, false } },
+    };
+    const auto found = actions.find(code);
+    if (found == actions.end()) {
+        return false;
+    }
+    action = found->second;
+    return true;
+}
+
+//! Item L10b: NotationInteraction::addBoxes(boxType, count, beforeBoxIndex, moveSignaturesClef): `count` boxes of `type`
+//! before the measure of that index (-1 at the end), then the first added selected and shown, and for measures the range
+//! of all of them
+void addBoxes(Score* score, ElementType type, int count, int beforeBoxIndex, bool moveSignaturesClef, leve::ActionOut& out)
+{
+    if (count < 1) {
+        return;
+    }
+    //! boxTypeDescription ("Add %Ln measure(s)" with the count)
+    const char* name = type == ElementType::HBOX ? "Add horizontal frame" : type == ElementType::VBOX ? "Add vertical frame"
+                       : type == ElementType::TBOX ? "Add text frame" : type == ElementType::FBOX ? "Add fretboard diagram legend"
+                       : "Add %Ln measure(s)";
+    score->startCmd(TranslatableString("undoableAction", name, nullptr, type == ElementType::MEASURE ? count : -1));
+    MeasureBase* beforeBox = beforeBoxIndex >= 0 ? score->measure(beforeBoxIndex) : nullptr;
+    Score::InsertMeasureOptions options;
+    options.createEmptyMeasures = false;
+    options.moveSignaturesClef = moveSignaturesClef;
+    options.needDeselectAll = false;
+    options.cloneBoxToAllParts = type != ElementType::FBOX;
+    for (int i = 0; i < count; ++i) {
+        score->insertMeasure(type, beforeBox, options);
+    }
+    score->endCmd();
+    leve::noteInputSelectionNotify(score);
+
+    const int indexOfFirstAddedMeasure = beforeBoxIndex >= 0 ? beforeBoxIndex : static_cast<int>(score->measures()->size()) - count;
+    MeasureBase* firstAddedMeasure = score->measure(indexOfFirstAddedMeasure);
+    if (!firstAddedMeasure) {
+        return;
+    }
+    //! doSelect({ firstAddedMeasure }, SelectType::REPLACE) and showItem; for measures, doSelect(last, SelectType::RANGE)
+    leve::editEnd(score);
+    score->deselectAll();
+    score->select(std::vector<EngravingItem*> { firstAddedMeasure }, SelectType::ADD, 0);
+    out.click.show = firstAddedMeasure;
+    if (type == ElementType::MEASURE) {
+        if (MeasureBase* last = score->measure(indexOfFirstAddedMeasure + count - 1)) {
+            score->select(std::vector<EngravingItem*> { last }, SelectType::RANGE, 0);
+        }
+    }
+    leve::noteInputSelectionNotify(score);
+}
+
+//! Item L10b: NotationInteraction::addBoxes(boxType, count, target): where the boxes go, from the selection (the special
+//! cases of a clef, a barline, a time or key signature at a measure's start or end), the score's start or its end
+void addBoxes(Score* score, const BoxAction& action, int count, leve::ActionOut& out)
+{
+    int beforeBoxIndex = -1;
+    bool moveSignaturesClefs = action.target != BoxTarget::AfterSelection;
+    switch (action.target) {
+    case BoxTarget::AfterSelection:
+    case BoxTarget::BeforeSelection: {
+        const Selection& selection = score->selection();
+        if (selection.isNone()) {
+            MScore::setError(MsError::NO_MEASURE_SELECTED);
+            leve::checkAndShowError();
+            return;
+        }
+        if (selection.isRange()) {
+            Measure* startMeasure = nullptr;
+            Measure* endMeasure = nullptr;
+            selection.measureRange(&startMeasure, &endMeasure);
+            const int startMeasureIndex = startMeasure ? startMeasure->index() : 0;
+            const int endMeasureIndex = endMeasure ? endMeasure->index() + 1 : 0;
+            beforeBoxIndex = action.target == BoxTarget::BeforeSelection ? startMeasureIndex : endMeasureIndex;
+            break;
+        }
+        const EngravingItem* selectedItem = nullptr;
+        const MeasureBase* selectedItemMeasure = nullptr;
+        for (const EngravingItem* item : selection.elements()) {
+            const MeasureBase* itemMeasure = item->findMeasureBase();
+            if (!itemMeasure) {
+                continue;
+            }
+            const int itemMeasureIndex = itemMeasure->index();
+            if (itemMeasureIndex < 0) {
+                continue;
+            }
+            if (action.target == BoxTarget::BeforeSelection) {
+                if (beforeBoxIndex < 0 || itemMeasureIndex < beforeBoxIndex) {
+                    beforeBoxIndex = itemMeasureIndex;
+                    selectedItem = item;
+                    selectedItemMeasure = itemMeasure;
+                }
+            } else if (itemMeasureIndex + 1 > beforeBoxIndex) {
+                beforeBoxIndex = itemMeasureIndex + 1;
+                selectedItem = item;
+                selectedItemMeasure = itemMeasure;
+            }
+        }
+        //! special cases for "between measures elements"
+        const ElementType selectedItemType = selectedItem && selectedItemMeasure ? selectedItem->type() : ElementType::INVALID;
+        if (selectedItemType == ElementType::CLEF || selectedItemType == ElementType::BAR_LINE || selectedItemType == ElementType::TIMESIG
+            || selectedItemType == ElementType::KEYSIG) {
+            const Fraction itemTick = selectedItem->tick();
+            const Fraction measureTick = selectedItemMeasure->tick();
+            const Fraction measureLastTick = measureTick + selectedItemMeasure->ticks();
+            if (itemTick == measureTick) {
+                if (action.target == BoxTarget::AfterSelection) {
+                    beforeBoxIndex -= 1;
+                }
+                moveSignaturesClefs = action.target == BoxTarget::AfterSelection;
+            } else if (itemTick == measureLastTick) {
+                if (action.target == BoxTarget::BeforeSelection) {
+                    beforeBoxIndex += 1;
+                }
+                moveSignaturesClefs = action.target == BoxTarget::AfterSelection;
+            }
+        }
+        if (beforeBoxIndex < 0) {
+            MScore::setError(MsError::NO_MEASURE_SELECTED);
+            leve::checkAndShowError();
+            return;
+        }
+    } break;
+    case BoxTarget::AtStartOfScore: {
+        Measure* firstMeasure = score->firstMeasure();
+        beforeBoxIndex = firstMeasure ? firstMeasure->index() : -1;
+    } break;
+    case BoxTarget::AtEndOfScore:
+        beforeBoxIndex = -1;
+        break;
+    }
+    addBoxes(score, action.type, count, beforeBoxIndex, moveSignaturesClefs, out);
+}
+
+//! Item L10b: Tools > Measures > Split measure before selected note/rest (NotationInteraction::splitSelectedMeasure)
+void splitSelectedMeasure(Score* score)
+{
+    EngravingItem* selectedElement = score->selection().element();
+    if (!selectedElement || (!selectedElement->isNote() && !selectedElement->isRest())) {
+        return;
+    }
+    if (selectedElement->isNote()) {
+        selectedElement = toNote(selectedElement)->chord();
+    }
+    const ChordRest* chordRest = toChordRest(selectedElement);
+    execute(score, "Split measure", [&]() { SplitJoinMeasure::splitMeasure(score->masterScore(), chordRest->tick()); });
+    leve::checkAndShowError();
+}
+
+//! Item L10b: Tools > Measures > Join selected measures (NotationInteraction::joinSelectedMeasures)
+void joinSelectedMeasures(Score* score)
+{
+    if (!score->selection().isRange()) {
+        return;
+    }
+    Measure* startMeasure = nullptr;
+    Measure* endMeasure = nullptr;
+    score->selection().measureRange(&startMeasure, &endMeasure);
+    if (!startMeasure || !endMeasure) {
+        return;
+    }
+    execute(score, "Join measures",
+            [&]() { SplitJoinMeasure::joinMeasures(score->masterScore(), startMeasure->tick(), endMeasure->tick()); });
+    leve::checkAndShowError();
+}
+
+//! Item L10b: Add > Image (NotationActionController::addImage, NotationInteraction::addImageToItem) on the context item
+//! (contextItem: the element selected, or else the one the last click hit), when it is a measure or a frame
+//! (canAddImageToItem). `args` "" asks the page for the file ("addimage": selectOpeningFileSync); else the file the user
+//! chose, "<name>\n<its bytes in base64>", added as the desktop reads it (Image::loadFromFile: the image's type from its
+//! suffix, ImageStore by its bytes). False when the context item takes no image, or for a file that is not an image's.
+bool addImage(Score* score, const std::string& args, leve::ActionOut& out)
+{
+    EngravingItem* item = score->selection().element();
+    if (!item) {
+        item = leve::hitContext(score);
+    }
+    if (!item || !item->isMeasureBase()) {
+        return false;
+    }
+    if (args.empty()) {
+        out.dialog = "addimage";
+        return true;
+    }
+    const size_t lineEnd = args.find('\n');
+    if (lineEnd == std::string::npos) {
+        return false;
+    }
+    const std::string name = args.substr(0, lineEnd);
+    std::string suffix = name.rfind('.') == std::string::npos ? std::string() : name.substr(name.rfind('.') + 1);
+    std::transform(suffix.begin(), suffix.end(), suffix.begin(), [](unsigned char c) { return std::tolower(c); });
+    static const std::map<std::string, ImageType> suffixToType = {
+        { "svg", ImageType::SVG }, { "svgz", ImageType::SVG }, { "jpg", ImageType::RASTER }, { "jpeg", ImageType::RASTER },
+        { "png", ImageType::RASTER }, { "bmp", ImageType::RASTER }, { "tif", ImageType::RASTER }, { "tiff", ImageType::RASTER },
+    };
+    const auto type = suffixToType.find(suffix);
+    if (type == suffixToType.end()) {
+        return false;
+    }
+    const std::string bytes = ClipboardMimeData::fromBase64(args.substr(lineEnd + 1));
+    if (bytes.empty()) {
+        //! (File::open failed)
+        return false;
+    }
+    Image* image = Factory::createImage(item);
+    image->setImageType(type->second);
+    image->loadFromData(name, muse::ByteArray(bytes.data(), bytes.size()));
+    execute(score, "Add image", [&]() { score->undoAddElement(image); });
+    return true;
 }
 
 //! Item L9r3: the other actions on notes, as NotationActionController registers them: the change ("what the undo stack
@@ -3245,6 +3497,14 @@ static bool l9r5Action(const std::string& code)
            || code == NOTE_ACTION;
 }
 
+//! Item L10b: the measures, the frames, split, join, remove range, remove empty trailing measures and the image
+static bool l10bAction(const std::string& code)
+{
+    BoxAction box;
+    return boxActionOf(code, box) || code == SPLIT_MEASURE || code == JOIN_MEASURES || code == TIME_DELETE || code == DEL_EMPTY_MEASURES
+           || code == ADD_IMAGE;
+}
+
 //! Item L9r5: the ones on only when the input's staff is a tablature (NotationActionController::isTablatureStaff)
 static bool tablatureAction(const std::string& code)
 {
@@ -3510,7 +3770,7 @@ bool leve::actionKnown(const std::string& code)
            || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET
            || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code) || l9r4Action(code) || l9r5Action(code)
            || code == EDIT_STRINGS || code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG || code == PERCUSSION_DRUMSET
-           || code == DRUM_NOTE || code == DRUM_APPLY || code == MIDI_INPUT || code == MIDI_REALTIME_ADVANCE;
+           || code == DRUM_NOTE || code == DRUM_APPLY || code == MIDI_INPUT || code == MIDI_REALTIME_ADVANCE || l10bAction(code);
 }
 
 const std::vector<std::pair<Note*, int> >& leve::midiNotesEntered()
@@ -3527,7 +3787,7 @@ bool leve::actionMayEdit(const std::string& code)
            || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET || l9rAction(code)
            || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code) || l9r5Action(code) || code == EDIT_STRINGS
            || code == EDIT_KEY || code == EDIT_DRAG || code == PERCUSSION_DRUMSET || code == DRUM_APPLY || code == MIDI_INPUT
-           || code == MIDI_REALTIME_ADVANCE;
+           || code == MIDI_REALTIME_ADVANCE || l10bAction(code);
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -3630,6 +3890,7 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     NoteEntryMethod method = NoteEntryMethod::UNKNOWN;
     const NoteTool tool = noteToolOf(code);
     const int fret = fretOf(code);
+    BoxAction box;
     bool done = true;
     if (nudgeSideways) {
         //! Item L9r6: nudge, then seekAndPlaySelectedElement(playChord false)
@@ -3640,6 +3901,38 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         //! Item L9r12: nudgeAnchors, then seekAndPlaySelectedElement(playChord false)
         nudgeAnchors(score, code == MOVE_LEFT || code == MOVE_LEFT_QUICKLY ? 'l' : 'r');
         seekAndPlaySelectedElement(score, out);
+    } else if (boxActionOf(code, box)) {
+        //! Item L10b: Add > Measures and Frames (NotationActionController::addBoxes; addMeasures: the count in `args`, or
+        //! the dialog that asks for it)
+        if (!box.ask) {
+            addBoxes(score, box, 1, out);
+        } else if (args.empty()) {
+            out.dialog = "selectmeasurescount";
+        } else {
+            const int count = std::atoi(args.c_str());
+            done = count >= 1;
+            if (done) {
+                addBoxes(score, box, count, out);
+            }
+        }
+    } else if (code == SPLIT_MEASURE || code == JOIN_MEASURES || code == TIME_DELETE || code == DEL_EMPTY_MEASURES) {
+        //! Item L10b: the interaction's, then registerAction's seekSelectedElement (PlayMode::NoPlay)
+        if (code == SPLIT_MEASURE) {
+            splitSelectedMeasure(score);
+        } else if (code == JOIN_MEASURES) {
+            joinSelectedMeasures(score);
+        } else if (code == TIME_DELETE) {
+            //! NotationInteraction::removeSelectedRange
+            if (!score->selection().isNone()) {
+                execute(score, "Delete range", [&]() { score->cmdTimeDelete(); });
+            }
+        } else {
+            //! NotationInteraction::removeEmptyTrailingMeasures
+            execute(score, "Remove empty trailing measures", [&]() { score->cmdRemoveEmptyTrailingMeasures(); });
+        }
+        seekAndPlaySelectedElement(score, out, false);
+    } else if (code == ADD_IMAGE) {
+        done = addImage(score, args, out);
     } else if (tool != NoteTool::NONE) {
         //! Item L9r3
         noteTool(score, tool, out);

@@ -37,7 +37,7 @@ export interface LocaleData {
   menus: string[];
   /** By action code, as actionData.ts's ACTIONS. */
   actions: Record<string, string>;
-  undo: { undo: string; redo: string; names: Record<string, string> };
+  undo: { undo: string; redo: string; names: Record<string, string>; counted: Record<string, string[]> };
   /** preferencesData.ts: the pages by id, the texts by key, and SHORTEST_NOTES's in its order. */
   prefs: { pages: Record<string, string>; texts: Record<string, string>; shortest: string[] };
   /** File > Export's texts, by their English (msText). */
@@ -1038,6 +1038,17 @@ export const msText = (english: string, portuguese = english): string =>
 /** A text of preferencesData.ts or actionData.ts ({ en, pt }) in the app's language; `other` gives it in the others. */
 export const pick = (text: { en: string; pt: string }, other: (locale: Locale) => string | undefined): string =>
   locale ? (other(locale) ?? text.en) : text[lang as 'en' | 'pt'];
+
+/** Item L10b: a text with a count (%Ln, a numerus message of actionData.ts: each language's plural forms) in the app's
+ *  language, the form Qt's tr picks for `n` (its numerus rules: one form in Japanese and Chinese; in French and Portuguese
+ *  0 and 1 are the first; in Spanish, French and Portuguese a million and its multiples the second), with %Ln the count. */
+export function pickCounted(text: { en: string[]; pt: string[] }, other: (locale: Locale) => string[] | undefined, n: number): string {
+  const forms = locale ? (other(locale) ?? text.en) : text[lang as 'en' | 'pt'];
+  const many = n !== 0 && n % 1000000 === 0;
+  const index =
+    lang === 'ja' || lang === 'zh' ? 0 : lang === 'fr' || lang === 'pt' ? (n < 2 ? 0 : many ? 1 : 2) : lang === 'es' ? (n === 1 ? 0 : many ? 1 : 2) : n === 1 ? 0 : 1;
+  return forms[Math.min(index, forms.length - 1)].replace('%Ln', String(n));
+}
 
 const menuTitles = new WeakMap<MenuEntry, string>();
 /** Gives menuData.ts's entries their titles in the app's language, when it has arrived. */

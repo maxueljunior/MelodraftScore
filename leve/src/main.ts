@@ -13,7 +13,7 @@ import { errorsState, showActionError, showErrors } from './editErrors';
 import { openTupletDialog, parseTupletDialog } from './tupletDialog';
 import { imageClipboard, pastedImage, putOnSystemClipboard, readSystemClipboard, systemClipboardCurrent } from './clipboard';
 import { loadStatusTexts } from './statusTexts';
-import { action, actionTitle, cannotReadText, criticallyCorrupted, engineText, lang, langTag, localizeMenus, menuTitle, pick, plain, supportForumUrl, t, translate } from './i18n';
+import { action, actionTitle, cannotReadText, criticallyCorrupted, engineText, lang, langTag, localizeMenus, menuTitle, pick, pickCounted, plain, supportForumUrl, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
 import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, openMenu, setBackText, type MenuItem, type MenuNode } from './menus';
 import {
@@ -1079,7 +1079,14 @@ function undoTitle(redo: boolean, name: string | null | undefined, done = false)
   const number = /\d+$/.exec(name)?.[0];
   const generic = !UNDO_TITLES.names[name] && number ? name.slice(0, -number.length) + '%1' : name;
   const known = UNDO_TITLES.names[generic];
-  const translated = known ? pick(known, (l) => l.undo.names[generic]).replace('%1', number ?? '') : name;
+  // Item L10b: a name with a count ("Add 3 measure(s)", the engine's "Add %Ln measure(s)") by its plural forms
+  const count = known ? undefined : /\d+/.exec(name)?.[0];
+  const counted = count === undefined ? undefined : name.replace(count, '%Ln');
+  const translated = known
+    ? pick(known, (l) => l.undo.names[generic]).replace('%1', number ?? '')
+    : counted && UNDO_TITLES.counted[counted]
+      ? pickCounted(UNDO_TITLES.counted[counted], (l) => l.undo.counted?.[counted], Number(count))
+      : name;
   if (done) return t(redo ? 'redone' : 'undone', translated);
   const which = redo ? 'redo' : 'undo';
   return pick(UNDO_TITLES[which], (l) => l.undo[which]).replace('%1', translated);
@@ -4121,6 +4128,23 @@ const TAB_COMMANDS = [
 ];
 /** Item L9r5: the actions whose keys are the tablature's too, out of it (CTX_NOTATION_NOT_NOTE_INPUT_STAFF_TAB) */
 const NOT_TAB_COMMANDS = ['pitch-up', 'pitch-down', 'rest', 'note-longa', 'note-breve', ...TAB_DURATIONS.map((n) => `pad-note-${n}`)];
+/** Item L10b: Add > Measures and Frames, Tools > Measures, Remove selected range, Remove empty trailing measures and Add >
+ *  Image (registered with isNotationPage: on with a score that has parts; the engine shows the error of each, such as
+ *  "No measure selected") */
+const MEASURE_COMMANDS = [
+  'insert-measure',
+  'insert-measures',
+  'insert-measures-after-selection',
+  'insert-measures-at-start-of-score',
+  'append-measure',
+  'append-measures',
+  ...['hbox', 'vbox', 'textframe', 'fretframe'].flatMap((box) => [`insert-${box}`, `append-${box}`]),
+  'split-measure',
+  'join-measures',
+  'time-delete',
+  'del-empty-measures',
+  'add-image',
+];
 /** The note input's actions the app has (leve_action, item L9a), by their codes. */
 const NOTE_COMMANDS = new Set([
   'note-input',
@@ -4175,6 +4199,8 @@ const NOTE_COMMANDS = new Set([
   ...NOTE_TOOLS,
   // Item L9r5: the tablature's
   ...TAB_COMMANDS,
+  // Item L10b: the measures, the frames and the image
+  ...MEASURE_COMMANDS,
 ]);
 /** The actions that paste MuseScore's clipboard (item L9g; item L9r4: with a scale, and the swap). */
 const PASTES = ['action://notation/paste', 'notation-paste-half', 'notation-paste-double', 'notation-paste-special', 'notation-swap'];
@@ -4229,6 +4255,19 @@ function noteAction(code: string, args?: string, pasted?: string, midi = false):
     // Item L9f2: Quiálteras > Outro...: the dialog, which does "custom-tuplet" with its choice
     const tuplet = parseTupletDialog(result.dialog);
     if (tuplet) await openTupletDialog(tuplet, (chosen) => void noteAction('custom-tuplet', chosen));
+    // Item L10b: Add > Measures' "Insert … selection…" ask how many (musescore://notation/selectmeasurescount), titled as
+    // the item without its ellipsis, and Add > Image the file to add
+    if (result.dialog === 'selectmeasurescount') {
+      const { openMeasuresCountDialog } = await import('./measuresDialog');
+      const title = plain(await menuEntryTitle(code)).replace(/\s*(…|\.\.\.)$/, '');
+      await openMeasuresCountDialog(title, (count) => void noteAction(code, String(count)));
+    } else if (result.dialog === 'addimage') {
+      void import('./measuresDialog')
+        .then(({ pickImage }) => pickImage())
+        .then((picked) => {
+          if (picked) void noteAction('add-image', picked);
+        });
+    }
     return { done: result.done, playInput: result.playInput, metronome: result.metronome, midiKeys: result.midiKeys };
   });
   selectionQueue = run.catch(() => {});
@@ -4637,7 +4676,21 @@ const menuDataReady = import('./menuData').then((m) => {
   localizeMenus(m.MENUS, m.PLAYBACK_SETTINGS, m.NOTE_INPUT_MENUS);
   return (menuData = m.MENUS);
 });
-const TOP = ['menuFile', 'menuEdit', 'menuView', 'menuAdd', 'menuFormat', 'menuTools', 'menuPlugins', 'menuHelp'] as const;
+/** Item L10b: the title of a menu bar item by its code (the actions only the menus have, like Add > Measures'). */
+async function menuEntryTitle(code: string): Promise<string> {
+  const find = (list: (MenuEntry | 0)[]): MenuEntry | undefined => {
+    for (const entry of list) {
+      if (!entry) continue;
+      if (entry.c === code) return entry;
+      const inner = Array.isArray(entry.sub) ? find(entry.sub) : undefined;
+      if (inner) return inner;
+    }
+    return undefined;
+  };
+  const entry = find(await menuDataReady);
+  return entry ? menuTitle(entry) : code;
+}
+const TOP = ['menuFile','menuEdit', 'menuView', 'menuAdd', 'menuFormat', 'menuTools', 'menuPlugins', 'menuHelp'] as const;
 const topItems = (index: number): MenuNode[] => (menuData ? toNodes((menuData[index].sub as (MenuEntry | 0)[]) ?? []) : []);
 const menuBar = new MenuBar(
   $('#menubar'),

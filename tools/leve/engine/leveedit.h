@@ -30,6 +30,11 @@
  * Item L5r2: a MIDI keyboard's keys (NotationMidiInput), with codes of their own too: "midi-input" (one 20 ms batch of
  * its messages: args "flags messages", see leveedit.cpp's midiInput) and "midi-realtime-advance" (the real-time advance
  * of the page's clocks: args "allowRests writtenPitch").
+ * Item L10b: Add > Measures ("insert-measure", "append-measure", and "insert-measures", "insert-measures-after-selection",
+ * "insert-measures-at-start-of-score" and "append-measures" with the count in `args`, or without it the dialog that asks
+ * for it: ActionOut's dialog "selectmeasurescount"), Add > Frames ("insert-" and "append-" "hbox", "vbox", "textframe" and
+ * "fretframe"), Tools > Measures ("split-measure", "join-measures"), "time-delete", "del-empty-measures" and Add > Image
+ * ("add-image": without `args` the dialog "addimage", the file to choose; with them "<name>\n<base64 of its bytes>").
  * Undo and Redo are the engine's (main.cpp, leve_action), which keeps the score's parts.
  */
 #pragma once

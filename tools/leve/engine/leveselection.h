@@ -149,5 +149,13 @@ SelectionNews selectionTakeNews();
 //! The tick of the element the last click hit (NotationSelection::lastElementHit), or -1: "Play from selection" starts
 //! there when nothing is selected.
 int selectionLastHitTick();
+
+//! Item L10b: the element NotationInteraction::hitElementContext keeps (the one the last click hit), when it is a measure
+//! or a frame of `score` (what NotationInteraction::contextItem gives Add > Image without a single element selected), or
+//! null. Kept for an action done again as its place among the score's measures and frames ("" for none).
+mu::engraving::EngravingItem* hitContext(const mu::engraving::Score* score);
+std::string hitContextSave(const mu::engraving::Score* score);
+void hitContextRestore(const mu::engraving::Score* score, const std::string& saved);
+
 void selectionForget();
 }
