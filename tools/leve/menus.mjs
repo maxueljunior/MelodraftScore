@@ -1741,7 +1741,21 @@ const newScoreTexts = {
   done: newScoreText('global', 'Done'),
   common: inLanguages('engraving/timesig', 'Common time'),
   cut: inLanguages('engraving/timesig', 'Cut time'),
+  // Item L10a2: the tab "Create from template" (CreateFromTemplatePage, TitleListView, TemplatePreview)
+  category: newScoreText('project/newscore', 'Category'),
+  templateList: newScoreText('project/newscore', 'Template'),
+  preview: newScoreText('project/newscore', 'Preview'),
+  zoomIn: newScoreText('project/newscore', 'Zoom in'),
+  zoomOut: newScoreText('project/newscore', 'Zoom out'),
+  noResults: newScoreText('global', 'No results found'),
 };
+// Item L10a2: the templates' categories (share/templates/categories.json), as TemplatesRepository translates them
+// (muse::qtrc("project", title)); the templates' own titles are not translated, as in the app
+const templateCategories = JSON.parse(readFileSync(join(ms, 'share/templates/categories.json'), 'utf8')).map((c) => c.title);
+if (!readFileSync(join(ms, 'src/project/internal/templatesrepository.cpp'), 'utf8').includes('muse::qtrc("project", map["title"]')) {
+  throw new Error('templatesrepository.cpp no longer translates the categories in "project"');
+}
+const newScoreCategories = Object.fromEntries(templateCategories.map((en) => [en, inLanguages('project', en)]));
 if (!newScoreSources.includes('muse::qtrc("engraving/timesig", "Common time")')) throw new Error('additionalinfomodel.cpp has not got its time signatures');
 const keyListSource = newScoreSources.slice(newScoreSources.indexOf('QVariantList AdditionalInfoModel::keySignatureList()'));
 const keyPairs = [...keyListSource.slice(0, keyListSource.indexOf('};')).matchAll(/KeySignature\(muse::qtrc\("project\/newscore", "([^"]+)"\), muse::qtrc\("project\/newscore", "([^"]+)"\),\s*IconCode::Code::\w+, Key::(\w+)\)/g)];
@@ -1767,6 +1781,9 @@ export const NEW_SCORE_TEXTS: Record<${Object.keys(newScoreTexts).map((k) => `'$
 export const NEW_SCORE_KEYS: { key: number; atonal: boolean; major: InLanguages; minor: InLanguages }[] = ${JSON.stringify(newScoreKeys)};
 
 export const NEW_SCORE_TEMPO: Record<${tempoNames.map((k) => `'${k}'`).join(' | ')}, InLanguages> = ${JSON.stringify(newScoreTempo)};
+
+/** Item L10a2: the templates' categories, by their English title (share/templates/categories.json). */
+export const NEW_SCORE_CATEGORIES: Record<string, InLanguages> = ${JSON.stringify(newScoreCategories)};
 `;
 
 const outputs = {

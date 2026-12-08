@@ -1,15 +1,17 @@
 // Item L10a (File > New): the engine makes the three scores of tools/leve/new-score-real.ps1 with leve_new_score, the
 // options the page's New score dialog gives for the same choices, saves each and compares its files with the real
-// MuseScore Studio 4.7.6's, saved with Ctrl+S right after Done (tests/fixtures/new-score/real-<case>.mscz).
+// MuseScore Studio 4.7.6's, saved with Ctrl+S right after Done (tests/fixtures/new-score/real-<case>.mscz). Item L10a2:
+// and the four of tools/leve/template-score-real.ps1, made from a template ("template-<case>": the template's folder
+// from res/templates.json, written in the engine's file system as the page's worker writes it).
 //   node tools/leve/check-new-score.mjs [--write <folder>]
 // Compared: every .mscx, score_style.mss, viewsettings.json and automation.json byte for byte, without the <eid>s
-// (random in both), the creation date (the day each was made) and the platform ("Unknown" in the engine, as in every
+// (random in both) and the eids of <linkedTo> (a template with linked staves), the creation date (the day each was made) and the platform ("Unknown" in the engine, as in every
 // score it saves); and audiosettings.json with its tracks in any order.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
-import { startEngine } from './engine.mjs';
+import { cacheDir, startEngine } from './engine.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const writeTo = process.argv.includes('--write') ? process.argv[process.argv.indexOf('--write') + 1] : null;
@@ -35,9 +37,26 @@ export const CASES = {
   },
 };
 
+/** Item L10a2: the dialog's options when a template is chosen (newScore.ts's optionsOf), with the second page's
+ *  choices of template-score-real.ps1, by the template's title */
+const fromTemplate = (template, extra = {}) => ({
+  title: 'Untitled score', subtitle: '', composer: 'Composer / arranger', lyricist: '', copyright: '',
+  instruments: [], order: '', customized: false,
+  key: 0, atonal: false, timesig: [4, 4], timesigType: 0, measures: 32, pickup: null, tempo: null,
+  ...extra, template,
+});
+CASES['template-treble'] = fromTemplate('Treble Clef');
+CASES['template-satb'] = fromTemplate('SATB + Piano', {
+  title: 'Coro', subtitle: 'Para quatro vozes', lyricist: 'Joana Lima',
+  key: 1, timesig: [3, 4], measures: 16, pickup: [1, 4], tempo: { bpm: 100, beat: 2, dot: false },
+});
+CASES['template-guitar'] = fromTemplate('Guitar + Tablature');
+CASES['template-symphony'] = fromTemplate('Symphony Orchestra');
+
 const clean = (xml) =>
   xml
     .replace(/<eid>[^<]*<\/eid>/g, '')
+    .replace(/<linkedTo>[^<]*<\/linkedTo>/g, '<linkedTo/>')
     .replace(/<metaTag name="creationDate">[^<]*<\/metaTag>/, '')
     .replace(/<metaTag name="platform">[^<]*<\/metaTag>/, '');
 
@@ -59,7 +78,21 @@ const text = (pointer) => {
   return value;
 };
 let failed = 0;
-for (const [name, options] of Object.entries(CASES)) {
+const pack = existsSync(join(cacheDir, 'res/templates.json')) ? JSON.parse(readFileSync(join(cacheDir, 'res/templates.json'), 'utf8')) : null;
+/** The template's folder in the engine's file system (engine.worker.ts's templateFile) */
+const templateFile = (title) => {
+  const index = pack?.templates.findIndex((templ) => templ.title === title) ?? -1;
+  if (index < 0) throw new Error(`no template "${title}" in res/templates.json (tools/leve/templates.mjs)`);
+  const dir = `/work/templates/${index}`;
+  for (const [path, content] of Object.entries(pack.templates[index].files)) {
+    const at = `${dir}/${path}`;
+    leve.engine.FS.mkdirTree(at.slice(0, at.lastIndexOf('/')));
+    leve.engine.FS.writeFile(at, content);
+  }
+  return `${dir}/${pack.templates[index].path}`;
+};
+for (const [name, given] of Object.entries(CASES)) {
+  const options = given.template ? { ...given, template: templateFile(given.template) } : given;
   if (leve.call('leve_new_score', 'number', ['string'], [JSON.stringify(options)]) !== 1) {
     console.log(`${name}: leve_new_score refused the options`);
     failed += 1;
@@ -90,6 +123,20 @@ for (const [name, options] of Object.entries(CASES)) {
   const pages = leve.call('leve_page_count', 'number');
   console.log(`${name}: ${wrong.length ? `different: ${wrong.join(', ')}` : `the real app's (${Object.keys(real).filter((f) => /\.(mscx|mss|json)$/.test(f)).join(', ')})`}; ${pages} page(s); title "${text(leve.call('leve_meta_tag', 'number', ['string'], ['workTitle']))}"`);
   if (wrong.length) failed += 1;
+}
+// Item L10a2: the preview of a template draws its first page and leaves the score open as it was
+{
+  const before = leve.call('leve_page_count', 'number');
+  const title = text(leve.call('leve_meta_tag', 'number', ['string'], ['workTitle']));
+  const json = text(leve.call('leve_template_preview', 'number', ['string'], [templateFile('Grand Staff')]));
+  const size = [0, 1].map((i) => leve.call('leve_template_preview_size', 'number', ['number'], [i]));
+  const same = leve.call('leve_page_count', 'number') === before && text(leve.call('leve_meta_tag', 'number', ['string'], ['workTitle'])) === title;
+  const ok = !!json && json.includes('Grand Staff') && size[0] > 0 && size[1] > size[0] && same;
+  console.log(`the preview of Grand Staff: ${ok ? `its first page, ${size.map((v) => v.toFixed(1)).join(' by ')}, the score open untouched` : 'WRONG'}`);
+  if (!ok) failed += 1;
+  const none = leve.call('leve_template_preview', 'number', ['string'], ['/work/templates/none.mscx']);
+  console.log(`a template that is not there: ${none === 0 ? 'no preview' : 'a preview?'}`);
+  if (none !== 0) failed += 1;
 }
 // Options the dialog cannot give are refused, and nothing breaks
 const refused = leve.call('leve_new_score', 'number', ['string'], [JSON.stringify({ ...CASES.flute, instruments: [{ instrument: 'no-such-instrument' }] })]);

@@ -28,16 +28,69 @@
   border-bottom-color: var(--jacket);
   color: var(--jacket-deep);
 }
-.ns-tab[aria-disabled='true'] {
-  cursor: default;
-  color: color-mix(in srgb, var(--ink-soft) 70%, transparent);
-}
 .ns-tab:focus-visible {
   outline: 2px solid var(--jacket);
   outline-offset: -2px;
 }
-.ns-page[hidden] {
+.ns-page[hidden],
+.ns-panel[hidden] {
   display: none;
+}
+
+/* Create from template (newScoreTemplates.ts, item L10a2): Category, Template and the Preview with its zoom, as
+   CreateFromTemplatePage's row; the lists are the Instruments dialog's */
+.nt-cols {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.8fr) minmax(200px, 1fr) minmax(260px, 1.6fr);
+  gap: 0 16px;
+  height: min(440px, calc(100dvh - 250px));
+  min-height: 260px;
+}
+.nt-category-box {
+  display: none;
+}
+.nt-preview-row {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-height: 0;
+}
+/* The page on the desk of the score view (.desk), as TemplatePaintView draws it on its own */
+.nt-view {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  overscroll-behavior: contain;
+}
+.nt-view:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: 1px;
+}
+.nt-view canvas {
+  display: block;
+}
+.nt-view.loading::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--card) 55%, transparent);
+}
+.nt-zooms {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+.nt-zooms .b {
+  border: 1px solid var(--rule);
+}
+.nt-status {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--ink-soft);
 }
 #inst-dlg.new-score .dlg-body {
   min-height: min(560px, calc(100dvh - 190px));
@@ -236,10 +289,15 @@ textarea.ns-text {
   color: var(--ink-soft);
 }
 
-/* Tablet: the options two by two */
+/* Tablet: the options two by two; the template's columns narrower */
 @media (max-width: 1100px) {
   .ns-options {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .nt-cols {
+    grid-template-columns: minmax(130px, 0.75fr) minmax(170px, 1fr) minmax(220px, 1.4fr);
+    gap: 0 10px;
+    height: min(560px, calc(100dvh - 260px));
   }
 }
 /* Phone: one column */
@@ -248,13 +306,35 @@ textarea.ns-text {
   .ns-general {
     grid-template-columns: minmax(0, 1fr);
   }
-  .ns-tabs {
-    overflow-x: auto;
-  }
+  /* The two tabs share the width, each on two lines if it must (scrolled, the other was cut) */
   .ns-tab {
-    flex: none;
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 6px 8px;
+    line-height: 1.25;
   }
   #inst-dlg.new-score .dlg-foot {
     flex-wrap: wrap;
+  }
+  /* The templates: the categories a menu, the list, then the preview */
+  .nt-cols {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    height: auto;
+  }
+  .nt-category-box {
+    display: block;
+  }
+  .nt-category .inst-list {
+    display: none;
+  }
+  .nt-template .inst-list {
+    flex: none;
+    height: 26dvh;
+  }
+  .nt-preview-row {
+    flex: none;
+    height: 46dvh;
   }
 }

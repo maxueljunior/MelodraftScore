@@ -168,6 +168,18 @@ export interface PartsKept {
   mixer?: string[];
 }
 
+/** Item L10a2: the score templates (TemplatesRepository: share/templates/categories.json's order): each one's category
+ *  (an index in `categories`, their English titles) and title (TemplatesModel's, not translated). */
+export interface TemplateList {
+  categories: string[];
+  templates: { category: number; title: string }[];
+}
+
+/** Item L10a2: a template's first page (leve_template_preview), and its size in the units of its draw commands. */
+export interface TemplatePreview extends DrawnPage {
+  size: [number, number];
+}
+
 export interface DrawnPage {
   page: DrawPage;
   fonts: PageFont[];
@@ -708,6 +720,11 @@ export type EngineRequest =
   | { id: number; type: 'layoutSettings'; staff: boolean; index: number }
   /** The Instruments dialog's data (leve_instruments, item L5l6). */
   | { id: number; type: 'instruments' }
+  /** Item L10a2: the New score dialog's templates (res/templates.json, downloaded the first time). */
+  | { id: number; type: 'templates' }
+  /** Item L10a2: the first page of the template `index` (of 'templates'), as the dialog's preview draws it
+   *  (leve_template_preview); null when it does not read. */
+  | { id: number; type: 'templatePreview'; index: number }
   /** The score orders of the Layout panel's "More options" (leve_score_orders, item L5l9). */
   | { id: number; type: 'scoreOrders' }
   /** The instruments' names in the app's language (leve_instruments_translate, items L5l11 and L5l12:
@@ -909,6 +926,8 @@ export type EngineResult = {
   /** null when the notation shown has not the instrument or the staff. */
   layoutSettings: InstrumentSettings | StaffSettings | null;
   instruments: InstrumentsCatalog;
+  templates: TemplateList;
+  templatePreview: TemplatePreview | null;
   scoreOrders: ScoreOrders;
   instrumentTexts: number;
   close: { closed: true };

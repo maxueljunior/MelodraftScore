@@ -114,6 +114,8 @@
 #include "engraving/rendering/single/singlerenderer.h"
 #include "engraving/dom/stem.h"
 #include "engraving/style/defaultstyle.h"
+#include "engraving/style/pagestyle.h"
+#include "global/types/datetime.h"
 #include "engraving/dom/stafftype.h"
 #include "engraving/types/typesconv.h"
 
@@ -1111,6 +1113,8 @@ static void forgetOpenScore()
     s_openErrorCode = 0;
 }
 
+static int readMuseScoreFile(const io::path_t& filePath);
+
 int leve_open(const char* path)
 {
     forgetOpenScore();
@@ -1120,7 +1124,14 @@ int leve_open(const char* path)
     if (!isMuseScoreFile(suffix)) {
         return importScore(filePath, suffix);
     }
+    return readMuseScoreFile(filePath);
+}
 
+//! leve_open of a MuseScore file (NotationProject::load), also the template of File > New (item L10a2,
+//! NotationProject::loadTemplate): it becomes the score open. Returns 1, or 0 with the reader's error.
+static int readMuseScoreFile(const io::path_t& filePath)
+{
+    const std::string suffix = io::suffix(filePath);
     std::shared_ptr<EngravingProject> project = EngravingProject::create(nullptr);
     project->setFileInfoProvider(std::make_shared<LocalFileInfoProvider>(filePath));
 
@@ -6691,11 +6702,30 @@ int leve_new_score(const char* json)
         return 0;
     }
 
-    //! NotationProject::createNew: the path is the title, or "Untitled score"; then the meta tags (setupScoreMetaTags)
+    //! NotationProject::createNew: the path is the title, or "Untitled score"; then the meta tags (setupScoreMetaTags).
+    //! Item L10a2: with "template" (the path of a template's .mscx, NotationProject::loadTemplate), the template is read
+    //! as a file is opened (NotationProject::load), and only then its path is the title.
     const String title = root.value("title").toString();
-    std::shared_ptr<EngravingProject> project = EngravingProject::create(nullptr);
-    project->setFileInfoProvider(std::make_shared<LocalFileInfoProvider>(io::path_t(title.isEmpty() ? String(u"Untitled score") : title)));
-    MasterScore* score = project->masterScore();
+    const String templatePath = root.value("template").toString();
+    const bool fromTemplate = !templatePath.isEmpty();
+    const auto titlePath = std::make_shared<LocalFileInfoProvider>(io::path_t(title.isEmpty() ? String(u"Untitled score") : title));
+    MasterScore* score = nullptr;
+    if (fromTemplate) {
+        if (readMuseScoreFile(io::path_t(templatePath)) != 1) {
+            return 0;
+        }
+        s_project->setFileInfoProvider(titlePath);
+        //! Saved as a new score: the template's thumbnail is not the score's (the desktop makes one when it saves), and
+        //! its view settings are the default ones
+        s_openedFile = io::path_t();
+        score = s_score;
+    } else {
+        std::shared_ptr<EngravingProject> project = EngravingProject::create(nullptr);
+        project->setFileInfoProvider(titlePath);
+        s_project = project;
+        s_score = project->masterScore();
+        score = s_score;
+    }
     static const std::pair<const char*, const char16_t*> tags[] = {
         { "title", u"workTitle" }, { "subtitle", u"subtitle" }, { "composer", u"composer" }, { "lyricist", u"lyricist" },
         { "copyright", u"copyright" },
@@ -6706,20 +6736,69 @@ int leve_new_score(const char* json)
             score->setMetaTag(String(tag), value);
         }
     }
-    s_project = project;
-    s_score = score;
+    if (fromTemplate) {
+        score->setMetaTag(u"creationDate", muse::Date::currentDate().toString(muse::DateFormat::ISODate));
+    }
 
-    //! MasterNotation::setupNewScore, with the undo stack locked
     score->undoStack()->setLocked(true);
-    EditPart::setScoreOrder(score, order);
-    insertDialogParts(list, score->keyList());
-    sortDialogParts(score, list);
-    score->setBracketsAndBarlines();
-    score->checkChordList();
-    score->updateSwing();
-    score->updateCapo();
+    if (!fromTemplate) {
+        //! MasterNotation::setupNewScore, with the undo stack locked
+        EditPart::setScoreOrder(score, order);
+        insertDialogParts(list, score->keyList());
+        sortDialogParts(score, list);
+        score->setBracketsAndBarlines();
+        score->checkChordList();
+        score->updateSwing();
+        score->updateCapo();
+    }
 
-    //! applyOptions: createMeasures
+    //! MasterNotation::applyOptions. From a template (createdFromTemplate): a title frame like the template's first
+    //! frame, the template's measures cleared (clearMeasures), and its page the default style's when it has the base
+    //! style's size
+    VBox* nvb = nullptr;
+    if (fromTemplate) {
+        MeasureBase* mb = score->first();
+        if (mb && mb->isVBox()) {
+            const VBox* tvb = toVBox(mb);
+            nvb = Factory::createTitleVBox(score->dummy()->system());
+            nvb->setBoxHeight(tvb->boxHeight());
+            nvb->setBoxWidth(tvb->boxWidth());
+            nvb->setTopGap(tvb->topGap());
+            nvb->setBottomGap(tvb->bottomGap());
+            nvb->setTopMargin(tvb->topMargin());
+            nvb->setBottomMargin(tvb->bottomMargin());
+            nvb->setLeftMargin(tvb->leftMargin());
+            nvb->setRightMargin(tvb->rightMargin());
+            nvb->setAutoSizeEnabled(tvb->isAutoSizeEnabled());
+        }
+        score->clearSystemLocks();
+        //! clearMeasures
+        for (Score* s : score->scoreList()) {
+            for (Part* part : s->parts()) {
+                part->removeNonPrimaryInstruments();
+            }
+            MeasureBaseList* measuresList = s->measures();
+            for (MeasureBase* measure = measuresList->first(); measure; measure = measure->next()) {
+                measure->deleteLater();
+            }
+            auto spanners = s->spanner();
+            for (auto spanner = spanners.begin(); spanner != spanners.end(); spanner = ++spanner) {
+                s->removeSpanner(spanner->second);
+            }
+            measuresList->clear();
+        }
+        score->setPlaylistDirty();
+        score->updateRepeatList();
+        const bool isBaseWidth = std::abs(score->style().styleD(Sid::pageWidth) - DefaultStyle::baseStyle().styleD(Sid::pageWidth)) < 0.1;
+        const bool isBaseHeight = std::abs(score->style().styleD(Sid::pageHeight) - DefaultStyle::baseStyle().styleD(Sid::pageHeight)) < 0.1;
+        if (isBaseWidth && isBaseHeight) {
+            for (Sid st : pageStyles()) {
+                score->style().set(st, DefaultStyle::defaultStyle().value(st));
+            }
+        }
+    }
+
+    //! createMeasures
     score->checkChordList();
     score->sigmap()->add(0, timesig);
     KeySigEvent keySigEvent;
@@ -6754,18 +6833,23 @@ int leve_new_score(const char* json)
         }
     }
 
-    //! The title frame, with the texts given
+    //! The title frame, with the texts given (the meta tags: a template's own, when the dialog gave none)
+    const String workTitle = score->metaTag(u"workTitle");
     const String subtitle = score->metaTag(u"subtitle");
     const String composer = score->metaTag(u"composer");
     const String lyricist = score->metaTag(u"lyricist");
-    if (!title.isEmpty() || !subtitle.isEmpty() || !composer.isEmpty() || !lyricist.isEmpty()) {
+    if (!workTitle.isEmpty() || !subtitle.isEmpty() || !composer.isEmpty() || !lyricist.isEmpty()) {
         MeasureBase* first = score->measures()->first();
-        VBox* nvb = nullptr;
-        if (first && !first->isVBox()) {
-            nvb = Factory::createTitleVBox(score->dummy()->system());
+        if (!first->isVBox()) {
+            if (!nvb) {
+                nvb = Factory::createTitleVBox(score->dummy()->system());
+            }
             nvb->setTick(Fraction(0, 1));
             nvb->setNext(first);
             score->measures()->add(nvb);
+        } else if (nvb) {
+            delete nvb;
+            nvb = nullptr;
         }
         auto setText = [score](TextStyleType type, const String& text) {
             TextBase* item = score->getText(type);
@@ -6776,8 +6860,8 @@ int leve_new_score(const char* json)
                 item->setPlainText(text);
             }
         };
-        if (!title.isEmpty()) {
-            setText(TextStyleType::TITLE, title);
+        if (!workTitle.isEmpty()) {
+            setText(TextStyleType::TITLE, workTitle);
         }
         if (!subtitle.isEmpty()) {
             setText(TextStyleType::SUBTITLE, subtitle);
@@ -6788,9 +6872,12 @@ int leve_new_score(const char* json)
         if (!lyricist.isEmpty()) {
             setText(TextStyleType::LYRICIST, lyricist);
         }
-        if (nvb) {
-            nvb->manageExclusionFromParts(false);
-        }
+    } else if (nvb) {
+        delete nvb;
+        nvb = nullptr;
+    }
+    if (nvb) {
+        nvb->manageExclusionFromParts(false);
     }
 
     const JsonObject tempo = root.value("tempo").toObject();
@@ -6808,10 +6895,80 @@ int leve_new_score(const char* json)
     score->undoStack()->setLocked(false);
 
     s_newScore = true;
+    if (fromTemplate) {
+        //! (read already: its parts, its mixer and marked open, by readMuseScoreFile)
+        return 1;
+    }
     startParts();
     s_openMixerChanged = syncTracks(true);
     showScoreFirst();
     return 1;
+}
+
+//! The size of the page leve_template_preview drew last, in the units of its draw commands
+static double s_templatePreviewSize[2] = { 0.0, 0.0 };
+
+//! Item L10a2: the New score dialog's template preview (TemplatePaintView: the template read as a file, NotationProject::
+//! load, without the options of the dialog), its first page drawn as leve_page_json draws one for an export. The score
+//! open is not touched. Null when the template does not read. Freed with leve_free; the page's size is
+//! leve_template_preview_size(0) and (1).
+char* leve_template_preview(const char* path)
+{
+    if (!path) {
+        return nullptr;
+    }
+    const io::path_t filePath(path);
+    std::shared_ptr<EngravingProject> project = EngravingProject::create(nullptr);
+    project->setFileInfoProvider(std::make_shared<LocalFileInfoProvider>(filePath));
+    MscReader::Params params;
+    params.filePath = filePath;
+    params.mode = mscIoModeBySuffix(io::suffix(filePath));
+    MscReader reader(params);
+    if (!reader.open()) {
+        return nullptr;
+    }
+    rw::ReadInOutData inOutData;
+    if (!project->loadMscz(reader, &inOutData, true)) {
+        return nullptr;
+    }
+    MasterScore* score = project->masterScore();
+    score->lockUpdates(true);
+    project->setupMasterScore(true);
+    score->lockUpdates(false);
+    score->setLayoutAll();
+    score->update();
+    if (score->pages().empty()) {
+        return nullptr;
+    }
+    const Page* page = score->pages().front();
+    s_templatePreviewSize[0] = page->width() * DrawData::CANVAS_DPI / mu::engraving::DPI;
+    s_templatePreviewSize[1] = page->height() * DrawData::CANVAS_DPI / mu::engraving::DPI;
+
+    std::shared_ptr<rendering::IScoreRenderer> renderer = modularity::globalIoc()->resolve<rendering::IScoreRenderer>(MODULE);
+    std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
+    {
+        Painter painter(provider, "leve");
+        rendering::IScoreRenderer::ScorePaintOptions opt;
+        opt.fromPage = 0;
+        opt.toPage = 0;
+        opt.deviceDpi = DrawData::CANVAS_DPI;
+        opt.printPageBackground = false;
+        opt.isSetViewport = true;
+        opt.isMultiPage = false;
+        opt.isPrinting = true;
+        renderer->paintScore(&painter, score, opt);
+    }
+    textsDrawn(*provider->drawData(), provider->drawData()->item);
+    ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
+    char* out = static_cast<char*>(std::malloc(json.size() + 1));
+    std::memcpy(out, json.constData(), json.size());
+    out[json.size()] = 0;
+    return out;
+}
+
+double leve_template_preview_size(int which)
+{
+    return s_templatePreviewSize[which == 1 ? 1 : 0];
 }
 
 //! The Layout panel's "More options" > "Instrument ordering" (item L5l9, LayoutPanelContextMenuModel::

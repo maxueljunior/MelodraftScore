@@ -107,7 +107,13 @@ export interface AppPrefs {
   /** Item L9k: the piano keyboard's View > number of keys (pianoKeyboard/numberOfKeys, NotationSceneConfiguration: 128,
    *  88, 61, 49 or 25; 88 by default). */
   pianoKeyboardNumberOfKeys: number;
+  /** Item L10a2: project/preferredScoreCreationMode (ProjectConfiguration, FromInstruments by default): the tab File > New
+   *  opens on, the one the last new score was made from (NewScoreModel::updatePreferredScoreCreationMode). */
+  preferredScoreCreationMode: ScoreCreationMode;
 }
+
+/** PreferredScoreCreationMode (iprojectconfiguration.h), as NewScoreModel names it. */
+export type ScoreCreationMode = 'FromInstruments' | 'FromTemplate';
 
 /** PercussionPanelAutoShowMode (notationscenetypes.h): UNPITCHED_STAFF, UNPITCHED_STAFF_NOTE_INPUT, NEVER. */
 export type PercussionAutoShowMode = 0 | 1 | 2;
@@ -169,6 +175,7 @@ export const APP_DEFAULTS: Readonly<AppPrefs> = {
   useMidiVelocityAndDuration: true,
   midiUseRemoteControl: true,
   pianoKeyboardNumberOfKeys: 88,
+  preferredScoreCreationMode: 'FromInstruments',
 };
 
 /** The settings of items L9r13 and L9r14 that are on or off. */
@@ -248,6 +255,9 @@ export function loadAppPrefs(): AppPrefs {
     if ([0, 1, 2].includes(kept.percussionPanelAutoShowMode as number)) prefs.percussionPanelAutoShowMode = kept.percussionPanelAutoShowMode!;
     // (item L9k: PianoKeyboardView::setNumberOfKeys takes these only)
     if ([128, 88, 61, 49, 25].includes(kept.pianoKeyboardNumberOfKeys as number)) prefs.pianoKeyboardNumberOfKeys = kept.pianoKeyboardNumberOfKeys!;
+    if (kept.preferredScoreCreationMode === 'FromInstruments' || kept.preferredScoreCreationMode === 'FromTemplate') {
+      prefs.preferredScoreCreationMode = kept.preferredScoreCreationMode;
+    }
     // (EditGridSizeDialog.qml: 1 to 20 in whole numbers)
     for (const key of ['gridHorizontal', 'gridVertical'] as const) {
       if (Number.isInteger(kept[key]) && kept[key]! >= 1 && kept[key]! <= 20) prefs[key] = kept[key]!;

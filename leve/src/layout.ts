@@ -636,7 +636,8 @@ export class Layout {
     const replaced = part === undefined ? undefined : catalog.parts.find((p) => p.part === part);
     if (part !== undefined && !replaced) return;
     const choice = await showInstrumentsDialog(catalog, opener, replaced && { instrument: replaced.instrument, name: replaced.name });
-    if (choice === null) return;
+    // (a template is New score's only, item L10a2)
+    if (choice === null || (typeof choice !== 'string' && 'template' in choice)) return;
     await this.act(() =>
       typeof choice === 'string' ? this.host.change(['instrumentReplace', part!, choice]) : this.host.change(['partsSet', JSON.stringify(choice)]),
     );

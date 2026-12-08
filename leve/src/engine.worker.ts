@@ -73,6 +73,8 @@ import {
   type RasterizeEvent,
   type ResManifest,
   type ShadowNote,
+  type TemplateList,
+  type TemplatePreview,
   type VideoPlan,
   type WriteFormat,
   type WrittenFile,
@@ -983,6 +985,13 @@ async function makeScore(name: string, options: string, mixer?: string, parts?: 
   const e = engine!;
   // What making it reads: the instrument list and the orders, the default text font, the chord list (checkChordList)
   await Promise.all([loadAhead([...OPEN_FILES, CHORD_LIST]), mixer ? loadPart('playback') : null]);
+  // Item L10a2: made from a template (its index in res/templates.json): the engine reads the template's folder
+  const chosen = JSON.parse(options) as { template?: number | string };
+  if (typeof chosen.template === 'number') {
+    const file = await templateFile(chosen.template);
+    await loadWanted(file);
+    options = JSON.stringify({ ...chosen, template: file });
+  }
   scoresRead += 1;
   const make = () => e.ccall('leve_new_score', 'number', ['string'], [options]) === 1;
   if (!make()) throw new Error(`could not make ${name}`);
@@ -993,6 +1002,61 @@ async function makeScore(name: string, options: string, mixer?: string, parts?: 
   await putBack(parts, mixer, make, name);
   // NotationProject::displayName of a new score: its title (the dialog gives "Untitled score" for none)
   return { ...shown(), workTitle, mainSizes: main, warnings: [], mixerChanged: false, markedOpen, displayName: workTitle || name.replace(/\.mscz$/, ''), held: held() };
+}
+
+/** Item L10a2: MuseScore's score templates (tools/leve/templates.mjs: res/templates.json), read the first time the New
+ *  score dialog's tab "Create from template" asks for them. */
+type TemplatePack = TemplateList & { templates: { category: number; title: string; path: string; files: Record<string, string> }[] };
+let templatePack: Promise<TemplatePack> | null = null;
+const TEMPLATES_FILE = 'templates.json';
+const TEMPLATES_DIR = '/work/templates';
+
+function templates(): Promise<TemplatePack> {
+  templatePack ??= (async () => {
+    await loadAhead([TEMPLATES_FILE]);
+    return JSON.parse(new TextDecoder().decode(engine!.FS.readFile(`/res/${TEMPLATES_FILE}`))) as TemplatePack;
+  })();
+  // (a download that failed is tried again the next time)
+  templatePack.catch(() => (templatePack = null));
+  return templatePack;
+}
+
+/** The template `index`'s .mscx in the engine's file system, its folder written there the first time (as a folder the
+ *  user opens, item L4i: MscReader's DirReader reads the files next to it). */
+async function templateFile(index: number): Promise<string> {
+  const pack = await templates();
+  const template = pack.templates[index];
+  if (!template) throw new Error(`no template ${index}`);
+  const dir = `${TEMPLATES_DIR}/${index}`;
+  const file = `${dir}/${template.path}`;
+  const e = engine!;
+  let written = true;
+  try {
+    e.FS.lookupPath(file);
+  } catch {
+    written = false;
+  }
+  if (!written) {
+    for (const [path, content] of Object.entries(template.files)) {
+      const at = `${dir}/${path}`;
+      e.FS.mkdirTree(at.slice(0, at.lastIndexOf('/')));
+      e.FS.writeFile(at, new TextEncoder().encode(content));
+    }
+  }
+  return file;
+}
+
+/** The dialog's preview of the template `index` (TemplatePaintView): its first page, drawn by the engine without
+ *  touching the score open. */
+async function templatePreview(index: number): Promise<{ result: TemplatePreview; transfer: Transferable[] } | null> {
+  const file = await templateFile(index);
+  await loadWanted(file);
+  const e = engine!;
+  const json = text(e.ccall('leve_template_preview', 'number', ['string'], [file]));
+  if (json === null) return null;
+  const drawn = await drawnFrom(json);
+  const size: [number, number] = [e.ccall('leve_template_preview_size', 'number', ['number'], [0]) as number, e.ccall('leve_template_preview_size', 'number', ['number'], [1]) as number];
+  return { result: { ...drawn.result, size }, transfer: drawn.transfer };
 }
 
 /** A score opened again (`parts`: what the page kept of it, item L7) gets back what was done to it, then its mixer;
@@ -2260,6 +2324,20 @@ async function handle(data: EngineRequest): Promise<void> {
         if (!engine) throw new Error('the engine has not started');
         reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_instruments', 'number')) ?? '{}') as InstrumentsCatalog });
         break;
+      case 'templates': {
+        // Item L10a2: the list only (the files stay here, for the preview and the new score)
+        if (!engine) throw new Error('the engine has not started');
+        const pack = await templates();
+        reply({ id: data.id, ok: true, result: { categories: pack.categories, templates: pack.templates.map(({ category, title }) => ({ category, title })) } satisfies TemplateList });
+        break;
+      }
+      case 'templatePreview': {
+        if (!engine) throw new Error('the engine has not started');
+        const preview = await templatePreview(data.index);
+        if (preview) reply({ id: data.id, ok: true, result: preview.result }, preview.transfer);
+        else reply({ id: data.id, ok: true, result: null });
+        break;
+      }
       case 'scoreOrders':
         if (!engine || !opened) throw new Error('no score is open');
         reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_score_orders', 'number')) ?? '{"orders":[]}') as ScoreOrders });

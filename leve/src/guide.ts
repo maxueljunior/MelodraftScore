@@ -95,10 +95,13 @@ const STEPS: Step[] = [
     target: () => {
       const dialog = newDialog();
       if (!dialog || secondPage(dialog)) return null;
+      // (opened on "Create from template", the last mode used, item L10a2: first the tab of the instruments)
+      if ($('.inst-cols', dialog)?.hidden) return $('#ns-tab-0', dialog);
       const chosen = $('.inst-empty', dialog)?.hidden;
       if (chosen) return $('.ns-next', dialog);
       if ($('.inst-cols > :nth-child(2) .inst-row[aria-selected="true"]', dialog)) return $('.inst-add', dialog);
-      return $('.inst-search', dialog);
+      // (the instruments' search: the templates' has the same class)
+      return $('.inst-cols .inst-search', dialog);
     },
   },
   {

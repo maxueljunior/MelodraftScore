@@ -21,6 +21,23 @@ export interface InstrumentsChoice {
   customized: boolean;
 }
 
+/** Item L10a2: what the tab "Create from template" gives: the template chosen, by its index in the list. */
+export interface TemplateChoice {
+  template: number;
+}
+
+/** Item L10a2: the tab "Create from template" (newScoreTemplates.ts): its content, made the first time the tab is shown,
+ *  whether a template is chosen, and where the keyboard goes. `show` is called each time the tab is shown. `changed` is called when the choice changes, and `done`
+ *  when a template is double-clicked (CreateFromTemplatePage's done: the dialog's Done). */
+export interface TemplatePage {
+  el: HTMLElement;
+  show(): void;
+  focus(): void;
+  chosen(): number | null;
+  changed: () => void;
+  done: () => void;
+}
+
 const ALL_INSTRUMENTS = 'ALL_INSTRUMENTS';
 const COMMON = 'common';
 
@@ -81,6 +98,9 @@ export interface NewScorePage {
   focus(): void;
   /** The dialog's texts, MuseScore's (newScoreData.ts) */
   words: { title: string; choose: string; template: string; back: string; next: string; done: string };
+  /** Item L10a2: the tab "Create from template", and the tab the dialog opens on (preferredScoreCreationMode) */
+  templates: TemplatePage;
+  fromTemplate: boolean;
 }
 
 /** Opens the dialog. With `replace` (an instrument's id and name), it chooses one instrument ("Select instrument") and
@@ -93,7 +113,7 @@ export function showInstrumentsDialog(
   opener: HTMLElement | null,
   replace?: { instrument: string; name: string },
   newScore?: NewScorePage,
-): Promise<InstrumentsChoice | string | null> {
+): Promise<InstrumentsChoice | TemplateChoice | string | null> {
   const single = !!replace;
   // The arrow, in the stroke of the Layout panel's icons (which the panel puts in the page)
   if (!document.getElementById('i-inst-right')) {
@@ -107,7 +127,9 @@ export function showInstrumentsDialog(
     dialog.el.classList.add('dlg-inst');
     dialog.el.classList.toggle('new-score', !!newScore);
     dialog.el.classList.toggle('single', single);
-    let result: InstrumentsChoice | string | null = null;
+    let result: InstrumentsChoice | TemplateChoice | string | null = null;
+    /** Item L10a2: the tab "Create from template" is the one shown */
+    let onTemplates = false;
 
     // --- InstrumentListModel
     const templates = catalog.templates;
@@ -424,27 +446,59 @@ export function showInstrumentsDialog(
     ok.addEventListener('click', () => submit());
 
     if (newScore) {
-      // NewScoreDialog: the first page (ChooseInstrumentsAndTemplatesPage, its tab "Choose instruments"; "Create from
-      // template" is item L10a2), Next to the second (ScoreInfoPage) and Back, and Done on both
+      // NewScoreDialog: the first page (ChooseInstrumentsAndTemplatesPage: its tabs "Choose instruments" and, item
+      // L10a2, "Create from template"), Next to the second (ScoreInfoPage) and Back, and Done on both
       const first = document.createElement('div');
       first.className = 'ns-page';
       const tabs = document.createElement('div');
       tabs.className = 'ns-tabs';
       tabs.setAttribute('role', 'tablist');
       const chooseTab = button(newScore.words.choose, 'ns-tab');
-      chooseTab.setAttribute('role', 'tab');
-      chooseTab.setAttribute('aria-selected', 'true');
       const templateTab = button(newScore.words.template, 'ns-tab');
-      templateTab.setAttribute('role', 'tab');
-      templateTab.setAttribute('aria-selected', 'false');
-      templateTab.setAttribute('aria-disabled', 'true');
-      templateTab.title = t('notYet');
-      templateTab.addEventListener('click', () => {
-        description.textContent = t('notYetOf', newScore.words.template);
+      const templates = newScore.templates;
+      templates.el.classList.add('ns-panel');
+      cols.classList.add('ns-panel');
+      const tabList = [chooseTab, templateTab];
+      tabList.forEach((tab, i) => {
+        const panel = i ? templates.el : cols;
+        tab.setAttribute('role', 'tab');
+        tab.id = `ns-tab-${i}`;
+        panel.id = `ns-panel-${i}`;
+        panel.setAttribute('role', 'tabpanel');
+        panel.setAttribute('aria-labelledby', tab.id);
+        tab.setAttribute('aria-controls', panel.id);
+        tab.addEventListener('click', () => showTab(i === 1, true));
       });
+      // The arrows move between the tabs, as the desktop's tab bar (one stop for Tab)
+      tabs.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        showTab(!onTemplates, false);
+        tabList[onTemplates ? 1 : 0].focus();
+      });
+      /** ChooseInstrumentsAndTemplatesPage's bar: the page of the tab, and the keyboard into it (focusOnSelected) */
+      const showTab = (toTemplates: boolean, focusPage: boolean) => {
+        onTemplates = toTemplates;
+        tabList.forEach((tab, i) => {
+          const on = (i === 1) === toTemplates;
+          tab.setAttribute('aria-selected', String(on));
+          tab.tabIndex = on ? 0 : -1;
+        });
+        cols.hidden = toTemplates;
+        templates.el.hidden = !toTemplates;
+        // (the templates are downloaded the first time; again after a download that failed)
+        if (toTemplates) templates.show();
+        render();
+        if (!focusPage) return;
+        if (toTemplates) templates.focus();
+        else (searchBox.value ? searchBox : instList.querySelector<HTMLElement>('[tabindex="0"]') ?? searchBox).focus();
+      };
+      templates.changed = () => render();
+      templates.done = () => submit();
       tabs.append(chooseTab, templateTab);
       // (no help line: ChooseInstrumentsPage has none, and the Instruments dialog's speaks of its OK)
-      first.append(tabs, cols);
+      first.append(tabs, cols, templates.el);
+      showTab(newScore.fromTemplate, false);
       newScore.el.classList.add('ns-page');
       newScore.el.hidden = true;
       dialog.body.append(first, newScore.el);
@@ -458,11 +512,12 @@ export function showInstrumentsDialog(
         next.hidden = second;
         description.textContent = '';
         if (second) newScore.focus();
+        else if (onTemplates) newScore.templates.focus();
         else (searchBox.value ? searchBox : instList.querySelector<HTMLElement>('[tabindex="0"]') ?? searchBox).focus();
       };
       back.hidden = true;
       back.addEventListener('click', () => showPage(false));
-      next.addEventListener('click', () => items.length && showPage(true));
+      next.addEventListener('click', () => ready() && showPage(true));
       nextButton = next;
       dialog.foot.append(description, dialog.cancel, back, next, ok);
     } else {
@@ -470,7 +525,19 @@ export function showInstrumentsDialog(
       dialog.foot.append(description, dialog.cancel, ok);
     }
 
+    /** ChooseInstrumentsAndTemplatesPage::hasSelection: instruments chosen, or (item L10a2) a template */
+    function ready(): boolean {
+      return onTemplates ? newScore?.templates.chosen() != null : items.length > 0;
+    }
+
     function submit() {
+      if (onTemplates) {
+        const template = newScore!.templates.chosen();
+        if (template == null) return;
+        result = { template };
+        dialog.el.close();
+        return;
+      }
       if (single) {
         if (chosen.length !== 1) return;
         result = chosenTemplate(chosen[0]).id;
@@ -536,8 +603,10 @@ export function showInstrumentsDialog(
       removeButton.disabled = !rows.length;
       upButton.disabled = !rows.length || rows[0] <= 0;
       downButton.disabled = !rows.length || rows[rows.length - 1] >= items.length - 1;
-      ok.disabled = single ? chosen.length !== 1 : !items.length;
-      if (nextButton) nextButton.disabled = !items.length;
+      ok.disabled = single ? chosen.length !== 1 : !ready();
+      if (nextButton) nextButton.disabled = !ready();
+      // (the instruments' description is the first tab's: ChooseInstrumentsAndTemplatesPage's description)
+      if (onTemplates) description.textContent = '';
     }
 
     /** A list's rows (a listbox: one stop for Tab, the arrows move and select, Shift with them a range). */
@@ -624,7 +693,8 @@ export function showInstrumentsDialog(
     dialog.el.showModal();
     // onNavigationActivateRequested: the family list first; on a phone, the search. Item L10a: New score's first page
     // starts in the search (InstrumentsView's search field takes the focus there)
-    (newScore || matchMedia('(max-width: 760px)').matches ? searchBox : groupList.querySelector<HTMLElement>('[tabindex="0"]'))?.focus();
+    if (newScore && onTemplates) newScore.templates.focus();
+    else (newScore || matchMedia('(max-width: 760px)').matches ? searchBox : groupList.querySelector<HTMLElement>('[tabindex="0"]'))?.focus();
   });
 }
 

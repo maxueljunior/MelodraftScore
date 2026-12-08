@@ -9345,6 +9345,84 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L10a2: the tab "Create from template". The templates come only when the tab opens; the search, the categories
+  // and the preview; a score made from a template is the real app's; and the next File > New opens on this tab.
+  test('File > New: Create from template makes the real app’s score, and is remembered', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'en-US', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page, 'Ready.');
+    const dialog = page.getByRole('dialog', { name: 'New score' });
+    // (the worker downloads them: its requests are the page's)
+    const asked: string[] = [];
+    page.on('request', (request) => asked.push(request.url()));
+    const templatesDownloaded = () => asked.some((url) => /templates\.json/.test(url));
+    await page.getByRole('button', { name: 'New score' }).click();
+    await expect(dialog).toBeVisible();
+    expect(templatesDownloaded()).toBe(false);
+    const tab = dialog.getByRole('tab', { name: 'Create from template' });
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    const categories = dialog.getByRole('listbox', { name: 'Category' });
+    const templates = dialog.getByRole('listbox', { name: 'Template' });
+    // TemplatesModel: the categories of categories.json, the first one and its first template chosen
+    await expect(categories.locator('.inst-name')).toHaveText(['General', 'Choral', 'Chamber Music', 'Solo', 'Jazz', 'Popular', 'Band and Percussion', 'Orchestral']);
+    expect(templatesDownloaded()).toBe(true);
+    await expect(templates.locator('.inst-name')).toHaveText(['Treble Clef', 'Bass Clef', 'Grand Staff']);
+    await expect(templates.locator('[aria-selected="true"]')).toHaveText('Treble Clef');
+    await expect(dialog.getByRole('button', { name: 'Done' })).toBeEnabled();
+    // The preview: the template's first page drawn
+    const preview = dialog.getByRole('img', { name: 'Preview: Treble Clef' });
+    await expect(preview).not.toHaveClass(/loading/, { timeout: 30_000 });
+    expect(await preview.locator('canvas').evaluate((c: HTMLCanvasElement) => c.width > 0 && c.height > 0)).toBe(true);
+    await dialog.getByRole('button', { name: 'Zoom in' }).click();
+    // The search: by title or category; the categories become those of what it found
+    await dialog.getByRole('searchbox', { name: 'Template: Search' }).fill('quartet');
+    await expect(templates.locator('.inst-name')).toHaveText(['Barbershop Quartet (Men)', 'Barbershop Quartet (Women)', 'String Quartet', 'Wind Quartet', 'Saxophone Quartet', 'Brass Quartet']);
+    await expect(categories.locator('.inst-name')).toHaveText(['Choral', 'Chamber Music']);
+    await dialog.getByRole('searchbox', { name: 'Template: Search' }).fill('nothing like it');
+    await expect(templates).toHaveAttribute('data-none', 'No results found');
+    await expect(dialog.getByRole('button', { name: 'Done' })).toBeDisabled();
+    // A category clicked clears the search
+    await dialog.getByRole('searchbox', { name: 'Template: Search' }).fill('quartet');
+    await categories.getByText('Chamber Music').click();
+    await expect(dialog.getByRole('searchbox', { name: 'Template: Search' })).toHaveValue('');
+    await expect(categories.locator('.inst-name')).toHaveCount(8);
+    await expect(templates.locator('.inst-name')).toHaveText(['String Quartet', 'Wind Quartet', 'Wind Quintet', 'Saxophone Quartet', 'Brass Quartet', 'Brass Quintet']);
+    await categories.getByText('Solo').click();
+    await expect(templates.locator('.inst-name')).toHaveText(['Guitar', 'Guitar + Tablature', 'Guitar Tablature', 'Piano']);
+    await templates.getByText('Guitar + Tablature').click();
+    await expect(dialog.getByRole('img', { name: 'Preview: Guitar + Tablature' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown');
+    await expect(page.getByRole('tab', { name: /^Untitled score ./ })).toHaveText('*Untitled score');
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const clean = (xml: string) =>
+      xml
+        .replace(/<eid>[^<]*<\/eid>/g, '')
+        .replace(/<linkedTo>[^<]*<\/linkedTo>/g, '<linkedTo/>')
+        .replace(/<metaTag name="creationDate">[^<]*<\/metaTag>/, '')
+        .replace(/<metaTag name="platform">[^<]*<\/metaTag>/, '');
+    const mscx = (files: Record<string, Uint8Array>) => clean(strFromU8(files[Object.keys(files).find((f) => f.endsWith('.mscx') && !f.includes('/'))!]));
+    const ours = unzipSync(readFileSync(await download.path()));
+    const real = unzipSync(readFileSync('tests/fixtures/new-score/real-template-guitar.mscz'));
+    expect(mscx(ours)).toBe(mscx(real));
+    expect(strFromU8(ours['score_style.mss'])).toBe(strFromU8(real['score_style.mss']));
+    // updatePreferredScoreCreationMode: the next File > New opens on "Create from template", a double click is Done
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+N');
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await templates.getByText('Bass Clef').dblclick();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('tab', { name: /^Untitled score/ })).toHaveCount(2);
+    await context.close();
+  });
+
   // Item L10b: Add > Measures asks how many (SelectMeasuresCountDialog: 1 to 999, Cancel and Esc nothing), the undo
   // names the count, the frames select themselves, an image goes into the frame selected, and Tools > Measures joins.
   // (That the .mscx of each of 19 steps is the real app's, tools/leve/check-measures.mjs checks.)
@@ -9538,8 +9616,8 @@ test.describe('light version', () => {
       // 2: the instrument (the search, then the arrow, then Next)
       await atStep('instrument');
       const dialog = page.locator('#inst-dlg');
-      await ringed(dialog.locator('.inst-search'));
-      await dialog.locator('.inst-search').fill('Piano');
+      await ringed(dialog.locator('.inst-cols .inst-search'));
+      await dialog.locator('.inst-cols .inst-search').fill('Piano');
       await dialog.getByRole('listbox', { name: 'Instrumentos' }).locator('.inst-row', { has: page.locator('.inst-name', { hasText: /^Piano$/ }) }).click();
       await ringed(dialog.locator('.inst-add'));
       await dialog.locator('.inst-add').click();

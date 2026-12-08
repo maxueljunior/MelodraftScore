@@ -658,7 +658,16 @@ async function newScore(): Promise<void> {
     const { showNewScoreDialog } = await import('./newScore');
     // (the dialog is modal: while it is open nothing opens another; its close event comes a moment after it is gone)
     creating = mine = false;
-    const chosen = await showNewScoreDialog(catalog, opener);
+    // Item L10a2: the tab "Create from template" asks for the templates, and for each preview with its fonts
+    const templates = {
+      list: () => engine.request('templates', {}),
+      preview: async (index: number) => {
+        const preview = await engine.request('templatePreview', { index });
+        if (preview) await fontsReady(preview.fonts);
+        return preview;
+      },
+    };
+    const chosen = await showNewScoreDialog(catalog, opener, templates, appPrefs.preferredScoreCreationMode === 'FromTemplate');
     if (!chosen || creating) return;
     creating = mine = true;
     const name = `${chosen.title}.mscz`;
@@ -700,6 +709,12 @@ async function newScore(): Promise<void> {
       changedOutsideStack: true,
     };
     scores.push(score);
+    // NewScoreModel::updatePreferredScoreCreationMode: the next File > New opens on the tab this score was made from
+    const mode = chosen.fromTemplate ? 'FromTemplate' : 'FromInstruments';
+    if (appPrefs.preferredScoreCreationMode !== mode) {
+      appPrefs = { ...appPrefs, preferredScoreCreationMode: mode };
+      saveAppPrefs(appPrefs);
+    }
     toast.textContent = '';
     await activate(score);
     if (current === score) desk.focus({ preventScroll: true });

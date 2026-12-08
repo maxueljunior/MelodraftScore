@@ -145,6 +145,8 @@ fi
 # 5b. What the prototype's fonts have (item L2d): fonts/fallback.txt, which the engine reads for a character a text's
 # font has not got. A second.
 node "$ROOT/tools/leve/fallback-fonts.mjs" "$L/res"
+# 5c. The score templates of File > New's "Create from template" (item L10a2): res/templates.json. A second.
+node "$ROOT/tools/leve/templates.mjs" "$L/ms/share/templates" "$L/res"
 
 [ "${1:-}" = "nobuild" ] && exit 0
 

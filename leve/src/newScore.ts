@@ -4,17 +4,22 @@
 // signature, time signature, tempo, measures) with AdditionalInfoModel's defaults and ranges, and the general info of
 // GeneralInfoView (title, composer, subtitle, lyricist, copyright). Done gives the options as NewScoreModel::
 // parseOptions reads them, in the JSON the engine's leve_new_score takes. The desktop shows each score option as a
-// button that opens a popup; here they are open on the page (decision of item L10a). Downloaded the first time it opens.
+// button that opens a popup; here they are open on the page (decision of item L10a). Item L10a2: the first page's tab
+// "Create from template" (newScoreTemplates.ts) gives a template instead of the instruments, and the dialog opens on the
+// tab the last new score was made from. Downloaded the first time it opens.
 import './newScore.css';
 import { lang } from './i18n';
-import { showInstrumentsDialog, type InstrumentsChoice } from './instrumentsDialog';
+import { showInstrumentsDialog, type InstrumentsChoice, type TemplateChoice } from './instrumentsDialog';
+import { templatePage, type TemplateSource } from './newScoreTemplates';
 import { NEW_SCORE_KEYS, NEW_SCORE_TEMPO, NEW_SCORE_TEXTS } from './newScoreData';
 import type { InstrumentsCatalog } from './protocol';
 
-/** What Done gives: the score's title (its name until saved) and the options for the engine. */
+/** What Done gives: the score's title (its name until saved), the options for the engine, and (item L10a2) whether it
+ *  is made from a template (NewScoreModel::createScore: isScoreCreatedFromInstruments). */
 export interface NewScoreChoice {
   title: string;
   options: string;
+  fromTemplate: boolean;
 }
 
 /** AdditionalInfoModel's ranges and lists */
@@ -44,7 +49,12 @@ const TIMESIG_TYPES = [
 let serial = 0;
 
 /** Opens the dialog; null when it was cancelled. The keyboard goes back to `opener` when it closes. */
-export async function showNewScoreDialog(catalog: InstrumentsCatalog, opener: HTMLElement | null): Promise<NewScoreChoice | null> {
+export async function showNewScoreDialog(
+  catalog: InstrumentsCatalog,
+  opener: HTMLElement | null,
+  templates: TemplateSource,
+  fromTemplate: boolean,
+): Promise<NewScoreChoice | null> {
   const word = (key: keyof typeof NEW_SCORE_TEXTS): string => NEW_SCORE_TEXTS[key][lang];
   const id = (name: string) => `ns-${name}-${serial}`;
   serial += 1;
@@ -334,12 +344,16 @@ export async function showNewScoreDialog(catalog: InstrumentsCatalog, opener: HT
       next: word('next'),
       done: word('done'),
     },
+    templates: templatePage(templates),
+    fromTemplate,
   });
   if (!choice || typeof choice === 'string') return null;
-  return { title: title.value || word('untitled'), options: optionsOf(choice) };
+  return { title: title.value || word('untitled'), options: optionsOf(choice), fromTemplate: 'template' in choice };
 
-  /** NewScoreModel::parseOptions, as leve_new_score takes it */
-  function optionsOf(instruments: InstrumentsChoice): string {
+  /** NewScoreModel::parseOptions, as leve_new_score takes it; from a template (item L10a2), the template's index in
+   *  the list instead of the instruments (the worker gives the engine its file) */
+  function optionsOf(chosen: InstrumentsChoice | TemplateChoice): string {
+    const instruments: InstrumentsChoice = 'template' in chosen ? { instruments: [], order: '', customized: false } : chosen;
     const type = Number(timeRadios.find((r) => r.checked)?.value ?? 0);
     const key = NEW_SCORE_KEYS[Math.max(0, keyBox.selectedIndex)];
     const note = TEMPO_NOTES[tempoNote];
@@ -360,6 +374,7 @@ export async function showNewScoreDialog(catalog: InstrumentsCatalog, opener: HT
       measures: Number(count.value),
       pickup: withPickup.checked ? pickup.value() : null,
       tempo: withTempo.checked ? { bpm: Number(bpm.value), beat: note.beat, dot: note.dot } : null,
+      ...('template' in chosen ? { template: chosen.template } : {}),
     });
   }
 }
