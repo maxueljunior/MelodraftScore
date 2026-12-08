@@ -121,6 +121,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - 2026-12-01 (usuário): os acabamentos seguem igualando até o pixel, sem teto de diferença: uma diferença que sobra continua virando item novo, mesmo sem data para a fila acabar.
 - 2026-12-03 (usuário): lançar o mais rápido possível. O primeiro lançamento é abrir, ver, tocar e exportar, e escrever notas (o L9 planeja); depois vêm a medição no celular (L7h, L5u) e o L8. Os acabamentos e o MIDI (L5r2) vão para "Depois do lançamento", sem sair do escopo. Troca a ordem de 2026-11-17 e de 2026-12-01.
 - 2026-12-05 (usuário): para gastar o mínimo, todo agente Opus 5.5 roda no esforço medium, também os itens [Fable] e as retentativas; os [Sonnet] seguem com o Sonnet 5.5, no esforço medium. Troca os esforços da regra 9.
+- 2026-12-08 (usuário, L8): o primeiro lançamento é publicado no Cloudflare Pages, com a conta do usuário (ele faz o login).
 - 2026-12-08 (usuário): o usuário só tem iPhone. A medição em aparelho de verdade (L7h, L5u) é no iPhone, com os números mostrados pela própria página (L7i), e não num Android pelo USB.
 - 2026-12-06 (usuário): o L9r19b (o arrastar das alças comparado com o protótipo) vai para "Depois do lançamento": não há build do protótipo nesta máquina, e o arrastar já está conferido pelo código do MuseScore.
 - 2026-12-06 (usuário): todo agente pode mudar o que for preciso junto com a skill impeccable, e nunca deixa um defeito ir adiante: os avisos da impeccable e os defeitos achados são corrigidos no próprio item (regra 4).
