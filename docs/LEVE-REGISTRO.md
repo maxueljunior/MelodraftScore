@@ -5099,3 +5099,25 @@ Descoberta: uma razão que não dá valor de nota (3 no tempo de 5; 7 no tempo d
 7. O `check-measures.mjs` termina com `process.exitCode`: o `process.exit` logo depois do motor fazia o Node 24 no Windows cair numa asserção do libuv.
 
 **Testes:** `npm test`: 1049 passaram e 1 pulado (com a máquina ocupada pelo build, o teste dos modelos do `edit.test.ts` passou de 5 s; sozinho, passa). `npm run build:leve`, `tsc`, `check-measures.mjs` e `menus.mjs --check` (no Docker) sem falhas. `npm run test:leve`: 154 passaram.
+
+## L11a. Mockups do guia "Sua primeira partitura" (2026-12-07; aguardando o usuário)
+
+**Feito.** Com a impeccable, mockups do guia em balões em `.impeccable/mocks/leve/guia/` (sem mexer em `leve/`): boas-vindas, o passo 3 de 7 (entrada de notas), o 4 de 7 (quatro notas, com o contador), o fim (partitura salva) e reabrir pela Ajuda, pela faixa do Início e pela página Aprender, nas três telas (21 PNGs em `png/`, índice em `index.html`). A tela por baixo é o app leve de verdade: `capturar.mjs` faz o caminho do guia no `dist-leve` (Nova partitura, Piano, Concluído, N, C D E F, Ctrl+S) e grava as capturas e as caixas dos alvos (`fundo/`); `guia.js` põe o balão sobre elas; `fotografar.mjs` gera os PNGs. Os passos e os textos de cada balão: `passos.md`.
+
+**Medido.** Não se aplica (o app não mudou).
+
+**Decisões de desenho (regra 3; as três que mudam o que o usuário vê foram ao usuário):**
+1. O balão é uma lâmina de cartão como os menus e diálogos do app (borda de 1 px em tinta, a sombra comum, cantos retos, título 800 a 84% sobre a régua de 2 px). A ação é o botão em tinta; o tangerina continua só no tocar e no "Abrir outra…".
+2. O progresso é uma fileira de sete marcas (as feitas em tinta, a atual em cobalto) e "3 de 7", no pé, ao lado de Voltar e Próximo: sem rótulo acima do título (a impeccable proíbe o "eyebrow").
+3. "Faça isto" é uma caixa branca com as teclas (N; C D E F; Ctrl S) e o estado ("Esperando…", o contador de notas, depois "Feito"); no toque as teclas somem e o texto diz o botão da tela ("Toque no lápis").
+4. O alvo ganha um anel de duas cores (cartão e tinta), visível no cobalto e no papel, como o foco do entalhe da landing; o resto escurece 30% e continua clicável. No fim não há véu, só o anel no nome da partitura salva.
+5. Boas-vindas no canto, sem véu e sem tirar o foco (o `PRODUCT.md` recusa janela que interrompe), com o compasso das quatro notas desenhado pelo app (captura real, 2x): mostra o que a pessoa vai fazer.
+6. Celular: o balão vira uma folha na borda longe do alvo; quando o passo se faz na partitura com as teclas de baixo (4 de 7), a folha se recolhe numa linha em cima ("4 de 7 · Toque C, D, E e F · 2 de 4"), para a partitura ficar à vista.
+7. Esc é do app (sai da entrada de notas) e não fecha o guia; o balão não rouba o foco, para N, as letras e Espaço irem à partitura.
+8. Reabrir: um item do Notavia na Ajuda do MuseScore ("Guia: sua primeira partitura", depois de "Pedir ajuda"); a faixa em Partituras, sob o estado vazio ou acima dos recentes, com × para esconder; e a página Aprender, que hoje está vazia no app.
+9. O aviso da barra de notas do app (`note-tip`) continua aparecendo nos passos 3 e 4; o L11 decide se o esconde enquanto o guia está aberto (diz o mesmo).
+10. Avisos da impeccable: `detect` limpo na pasta. Silenciados com o motivo em `.impeccable/config.json`: `cream-palette` nos mockups (o papel #eeeae0 é o da paleta, como no app) e `design-system-font-size` 15 px e 16 px no `guia.css` (o texto de toque e o nome de painel do app, `DESIGN.md`, "App surface").
+
+**Para o usuário decidir (PRECISA_DO_USUARIO):** o véu leve ou só o anel; Próximo sempre ativo ou só depois de fazer; a faixa do Início com × ou fixa. Recomendações em `index.html`.
+
+**Comparado:** as telas de fundo são capturas do build atual do app leve (`npm run build:leve`, `preview:leve`), nas três telas. Nada da música mudou.

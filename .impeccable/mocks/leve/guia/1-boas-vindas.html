@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guia, mockup: boas-vindas</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="guia.css">
+<style>
+@font-face{font-family:'Archivo Variable';src:url(../archivo-latin-wdth-normal.woff2) format('woff2-variations');font-weight:100 900;font-stretch:62% 125%;font-display:block}
+html,body{margin:0;height:100%;overflow:hidden;background:#eeeae0}
+.bg{position:absolute;left:0;top:0;display:block;max-width:100vw}
+</style>
+</head>
+<body data-bg="inicio">
+<img class="bg" src="fundo/pc-inicio.png" alt="">
+<section class="g-tip" role="dialog" aria-modal="false" aria-labelledby="g-title">
+<div class="g-head"><h2 id="g-title">Sua primeira partitura</h2><button class="g-x" type="button" aria-label="Fechar o guia" title="Fechar o guia"><svg class="g-i" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg></button></div>
+<div class="g-body">
+<img class="g-pic" src="fundo/quatro-notas.png" alt="Um compasso de piano com quatro semínimas: C, D, E e F." width="400" height="272">
+<p>Em sete passos, uns três minutos: criar uma partitura, escrever quatro notas, tocar, salvar e exportar em PDF.</p>
+<p>Você faz cada passo na tela de verdade, e o guia espera por você.</p>
+<p class="g-fine">Para abrir de novo: Ajuda &gt; Guia: sua primeira partitura.</p>
+</div>
+<div class="g-foot"><button class="g-btn g-left" type="button">Pular</button><button class="g-btn primary" type="button">Começar</button></div>
+</section>
+<script src="fundo/alvos.js"></script>
+<script src="guia.js"></script>
+</body>
+</html>

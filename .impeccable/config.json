@@ -71,6 +71,33 @@
         ],
         "createdAt": "2026-12-07T15:33:33.310Z",
         "reason": "Agent (L5r3): false positive of the static scan of leve/index.html, which has no CSS (style.css comes in through main.ts): in the app the time takes the body's ink, #0d1120 (DESIGN.md Colors)"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/leve/guia/*.html"
+        ],
+        "createdAt": "2026-12-08T02:08:58.765Z",
+        "reason": "Agent (L11a): mockups of the light app over its real captures; paper #eeeae0 is the pinned Sleeve Paper of the Cobalt and tangerine palette (DESIGN.md Colors), as in leve/index.html"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "15px",
+        "files": [
+          ".impeccable/mocks/leve/guia/guia.css"
+        ],
+        "createdAt": "2026-12-08T02:08:58.929Z",
+        "reason": "Agent (L11a): the app's touch text size (DESIGN.md App surface, Type: 13px, 15px at 1100px and below), as leve/src/style.css"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "16px",
+        "files": [
+          ".impeccable/mocks/leve/guia/guia.css"
+        ],
+        "createdAt": "2026-12-08T02:08:59.099Z",
+        "reason": "Agent (L11a): the app's panel-name size (DESIGN.md App surface, Panel: name 16px 800), used for the strip's name"
       }
     ]
   }

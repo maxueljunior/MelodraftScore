@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1f3e9e">
+<title>Guia "Sua primeira partitura": mockups para aprovar (L11a)</title>
+<link rel="icon" href="data:,">
+<style>
+@font-face{font-family:'Archivo Variable';src:url(../archivo-latin-wdth-normal.woff2) format('woff2-variations');font-weight:100 900;font-stretch:62% 125%;font-display:swap}
+:root{--jacket:#1f3e9e;--jacket-deep:#142a70;--ink:#0d1120;--ink-soft:#3c4256;--paper:#eeeae0;--card:#f7f5ee;--rule:rgb(13 17 32/22%);--shadow:0 14px 28px rgb(13 17 32/22%),0 2px 6px rgb(13 17 32/12%)}
+*{box-sizing:border-box;scrollbar-color:var(--jacket) transparent}
+html{color-scheme:light;accent-color:var(--jacket)}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif;font-size:17px;line-height:1.5}
+::selection{background:#ff7a33;color:var(--ink)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+header{background:var(--jacket);color:#fff;padding:28px clamp(16px,4vw,56px) 30px}
+header h1{margin:0;font-size:clamp(36px,3.6vw,52px);font-weight:900;line-height:.92;font-variation-settings:'wdth' 62;text-transform:uppercase;max-width:22ch;text-wrap:balance}
+header p{margin:12px 0 0;max-width:68ch;color:#d2dbf4}
+main{padding:0 clamp(16px,4vw,56px) 72px}
+.ask{max-width:1180px;margin:32px 0 8px;padding:18px 20px 20px;background:var(--card);border:1px solid var(--ink);box-shadow:var(--shadow)}
+.ask h2{margin:0 0 10px;font-size:21px;font-weight:900;font-variation-settings:'wdth' 70;text-transform:uppercase}
+.ask ol{margin:0;padding-left:1.3em;max-width:80ch}
+.ask li+li{margin-top:10px}
+.ask b{font-weight:800}
+.ask .rec{color:var(--jacket);font-weight:700}
+section.m{margin-top:48px;padding-top:14px;border-top:6px solid var(--ink)}
+section.m h2{margin:0;font-size:clamp(26px,2.6vw,36px);font-weight:900;line-height:1;font-variation-settings:'wdth' 62;text-transform:uppercase}
+section.m > p{margin:8px 0 18px;max-width:78ch;color:var(--ink-soft)}
+.row{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+figure{margin:0}
+figure a{display:block;line-height:0;background:#fff;box-shadow:var(--shadow)}
+figure a:hover img{opacity:.92}
+figure img{display:block;height:auto}
+.pc img{width:min(640px,88vw)}
+.tablet img{width:min(258px,88vw)}
+.celular img{width:min(186px,88vw)}
+figcaption{margin-top:8px;font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;font-variation-settings:'wdth' 112;color:var(--ink-soft)}
+figcaption a{color:var(--jacket)}
+.fine{margin-top:56px;padding-top:10px;border-top:1px solid var(--rule);font-size:13px;color:var(--ink-soft);max-width:90ch}
+.fine a,.ask a{color:var(--jacket);font-weight:700}
+</style>
+</head>
+<body>
+<header>
+<h1>Sua primeira partitura: o guia em balões</h1>
+<p>Mockups do L11a para aprovar antes do L11. A tela por baixo é o app leve de verdade (capturado do build atual); os balões, o anel e a folha do celular são a proposta. Computador 1600×1000, tablet 820×1180, celular 390×844. Clique numa imagem para abrir o mockup em HTML.</p>
+</header>
+<main>
+<div class="ask">
+<h2>Três escolhas para você</h2>
+<ol>
+<li><b>O véu.</b> Nos passos que apontam algo, o resto da tela escurece um pouco (30%), e tudo continua clicável. A outra opção é só o anel, sem escurecer nada. <span class="rec">Recomendo o véu leve:</span> quem nunca usou acha o alvo na hora, e nada fica bloqueado.</li>
+<li><b>Próximo sempre ativo.</b> O passo avança sozinho quando a pessoa faz a ação, e Próximo deixa pular o passo sem fazer. A outra opção é Próximo só depois de fazer. <span class="rec">Recomendo sempre ativo:</span> ninguém fica preso num passo, e quem já sabe só lê.</li>
+<li><b>Onde reabrir no Início.</b> Proponho três lugares: Ajuda &gt; Guia: sua primeira partitura; a faixa em Partituras (com × para esconder); e a página Aprender, sempre. A outra opção é a faixa sempre, sem ×. <span class="rec">Recomendo a faixa com ×:</span> quem já usa o MuseScore não fica com um aviso fixo, e o guia nunca some, porque continua em Ajuda e em Aprender.</li>
+</ol>
+</div>
+
+<section class="m" id="boas-vindas">
+<h2>Boas-vindas, na primeira visita</h2>
+<p>Abre sozinho só uma vez, no canto, sem véu e sem tirar o foco: dá para ignorar e usar o app. Mostra a partitura que a pessoa vai fazer (o compasso desenhado pelo próprio app). Pular e Começar; no celular, uma folha embaixo.</p>
+<div class="row">
+<figure class="pc"><a href="1-boas-vindas.html"><img src="png/1-boas-vindas-pc.png" alt="Computador: o Início vazio, com o balão de boas-vindas no canto inferior direito." width="1600" height="1000" loading="lazy"></a><figcaption>Computador</figcaption></figure>
+<figure class="tablet"><a href="1-boas-vindas.html"><img src="png/1-boas-vindas-tablet.png" alt="Tablet: o mesmo balão no canto." width="820" height="1180" loading="lazy"></a><figcaption>Tablet</figcaption></figure>
+<figure class="celular"><a href="1-boas-vindas.html"><img src="png/1-boas-vindas-celular.png" alt="Celular: o balão como folha embaixo." width="390" height="844" loading="lazy"></a><figcaption>Celular</figcaption></figure>
+</div>
+</section>
+
+<section class="m" id="passo-3">
+<h2>Um passo no meio: 3 de 7</h2>
+<p>O anel aponta o lápis da entrada de notas; o resto escurece um pouco. "Faça isto" diz a tecla (N) e espera; quando a entrada liga, o guia passa sozinho ao 4. O progresso aparece na fileira de sete marcas e em "3 de 7"; como o lápis do celular fica em cima, a folha vai para baixo.</p>
+<div class="row">
+<figure class="pc"><a href="2-passo-3.html"><img src="png/2-passo-3-pc.png" alt="Computador: o balão do passo 3 sob o lápis da barra de notas." width="1600" height="1000" loading="lazy"></a><figcaption>Computador</figcaption></figure>
+<figure class="tablet"><a href="2-passo-3.html"><img src="png/2-passo-3-tablet.png" alt="Tablet: o balão do passo 3 sob o lápis." width="820" height="1180" loading="lazy"></a><figcaption>Tablet</figcaption></figure>
+<figure class="celular"><a href="2-passo-3.html"><img src="png/2-passo-3-celular.png" alt="Celular: o lápis em cima, com o anel, e a folha embaixo." width="390" height="844" loading="lazy"></a><figcaption>Celular</figcaption></figure>
+</div>
+</section>
+
+<section class="m" id="passo-4">
+<h2>O passo seguinte: 4 de 7, com o contador</h2>
+<p>Duas notas já escritas na partitura; o contador mostra 2 de 4. O anel fica na semínima do computador, onde as letras vêm do teclado, e nas teclas C a B da tela do tablet e do celular. Como essas teclas ficam embaixo no celular, a folha se recolhe numa linha em cima, e a partitura continua à vista enquanto as notas entram.</p>
+<div class="row">
+<figure class="pc"><a href="3-passo-4.html"><img src="png/3-passo-4-pc.png" alt="Computador: o balão do passo 4 sob a semínima, com 2 de 4 notas." width="1600" height="1000" loading="lazy"></a><figcaption>Computador</figcaption></figure>
+<figure class="tablet"><a href="3-passo-4.html"><img src="png/3-passo-4-tablet.png" alt="Tablet: o anel nas teclas C a B e o balão sob elas." width="820" height="1180" loading="lazy"></a><figcaption>Tablet</figcaption></figure>
+<figure class="celular"><a href="3-passo-4.html"><img src="png/3-passo-4-celular.png" alt="Celular: as teclas embaixo com o anel e a folha em cima." width="390" height="844" loading="lazy"></a><figcaption>Celular</figcaption></figure>
+</div>
+</section>
+
+<section class="m" id="fim">
+<h2>O fim: partitura salva</h2>
+<p>Aponta o nome da partitura, já sem o asterisco de não salva, e diz onde ela ficou. As sete marcas cheias; Concluir.</p>
+<div class="row">
+<figure class="pc"><a href="4-fim.html"><img src="png/4-fim-pc.png" alt="Computador: o balão final sob a aba da partitura salva." width="1600" height="1000" loading="lazy"></a><figcaption>Computador</figcaption></figure>
+<figure class="tablet"><a href="4-fim.html"><img src="png/4-fim-tablet.png" alt="Tablet: o balão final sob o nome da partitura." width="820" height="1180" loading="lazy"></a><figcaption>Tablet</figcaption></figure>
+<figure class="celular"><a href="4-fim.html"><img src="png/4-fim-celular.png" alt="Celular: o nome em cima com o anel e a folha final embaixo." width="390" height="844" loading="lazy"></a><figcaption>Celular</figcaption></figure>
+</div>
+</section>
+
+<section class="m" id="ajuda">
+<h2>Reabrir pela Ajuda</h2>
+<p>Um item do Notavia no menu Ajuda do MuseScore, logo depois de "Pedir ajuda": "Guia: sua primeira partitura". Os outros itens não mudam. No tablet e no celular, em Menu &gt; Ajuda.</p>
+<div class="row">
+<figure class="pc"><a href="5-ajuda.html"><img src="png/5-ajuda-pc.png" alt="Computador: o menu Ajuda aberto com o item do guia." width="1600" height="1000" loading="lazy"></a><figcaption>Computador</figcaption></figure>
+<figure class="tablet"><a href="5-ajuda.html"><img src="png/5-ajuda-tablet.png" alt="Tablet: Menu, Ajuda, com o item do guia." width="820" height="1180" loading="lazy"></a><figcaption>Tablet</figcaption></figure>
+<figure class="celular"><a href="5-ajuda.html"><img src="png/5-ajuda-celular.png" alt="Celular: o submenu Ajuda com o item do guia." width="390" height="844" loading="lazy"></a><figcaption>Celular</figcaption></figure>
+</div>
+</section>
+
+<section class="m" id="inicio">
+<h2>Reabrir pelo Início</h2>
+<p>Em Partituras, uma faixa sob "Nenhuma partitura recente ainda." (acima dos recentes, quando houver), com Abrir o guia e um × que a esconde para sempre.</p>
+<div class="row">
+<figure class="pc"><a href="6-inicio.html"><img src="png/6-inicio-pc.png" alt="Computador: o Início com a faixa do guia." width="1600" height="1000" loading="lazy"></a><figcaption>Computador</figcaption></figure>
+<figure class="tablet"><a href="6-inicio.html"><img src="png/6-inicio-tablet.png" alt="Tablet: o Início com a faixa do guia." width="820" height="1180" loading="lazy"></a><figcaption>Tablet</figcaption></figure>
+<figure class="celular"><a href="6-inicio.html"><img src="png/6-inicio-celular.png" alt="Celular: o Início com a faixa do guia." width="390" height="844" loading="lazy"></a><figcaption>Celular</figcaption></figure>
+</div>
+</section>
+
+<section class="m" id="aprender">
+<h2>E na página Aprender</h2>
+<p>A página Aprender do Início (a do MuseScore, hoje vazia no app) guarda o guia sempre, mesmo depois de a faixa ser escondida.</p>
+<div class="row">
+<figure class="pc"><a href="7-aprender.html"><img src="png/7-aprender-pc.png" alt="Computador: a página Aprender com a entrada do guia." width="1600" height="1000" loading="lazy"></a><figcaption>Computador</figcaption></figure>
+<figure class="tablet"><a href="7-aprender.html"><img src="png/7-aprender-tablet.png" alt="Tablet: a página Aprender com a entrada do guia." width="820" height="1180" loading="lazy"></a><figcaption>Tablet</figcaption></figure>
+<figure class="celular"><a href="7-aprender.html"><img src="png/7-aprender-celular.png" alt="Celular: a página Aprender com a entrada do guia." width="390" height="844" loading="lazy"></a><figcaption>Celular</figcaption></figure>
+</div>
+</section>
+
+<p class="fine">Todos os passos e textos estão em <a href="passos.md">passos.md</a>. As telas de fundo saem de <code>capturar.mjs</code> (o app leve servido por <code>npm run preview:leve</code>); as imagens desta página, de <code>fotografar.mjs</code>. O item da Ajuda e a faixa do Início foram postos na página só para a captura: o app não mudou.</p>
+</main>
+</body>
+</html>

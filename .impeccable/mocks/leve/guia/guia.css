@@ -1,0 +1,426 @@
+/* L11a: the look of the guide "Sua primeira partitura" (the balloons, the target's ring, the phone's sheet, the strip on
+   Home and the Help item). Proposal for the user to approve before L11; the app's tokens (leve/src/style.css) and
+   DESIGN.md "App surface": card slip, 1px ink border, the shared shadow, square corners, Archivo, ink-filled action. */
+:root {
+  --jacket: #1f3e9e;
+  --jacket-deep: #142a70;
+  --ink: #0d1120;
+  --ink-soft: #3c4256;
+  --paper: #eeeae0;
+  --card: #f7f5ee;
+  --rule: rgb(13 17 32 / 22%);
+  --shadow: 0 14px 28px rgb(13 17 32 / 22%), 0 2px 6px rgb(13 17 32 / 12%);
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --g-hit: 32px;
+}
+@media (max-width: 1100px), (pointer: coarse) {
+  :root {
+    --g-hit: 44px;
+  }
+}
+
+/* The ring around what the step asks for, and the veil: the rest of the screen dims a little, and stays usable */
+.g-spot {
+  position: fixed;
+  z-index: 40;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 3px var(--card),
+    0 0 0 5px var(--ink),
+    0 0 0 100vmax rgb(13 17 32 / 30%);
+  transition:
+    inset 0.35s var(--ease),
+    width 0.35s var(--ease),
+    height 0.35s var(--ease);
+}
+
+/* The balloon: a card slip, as the app's menus and dialogs */
+.g-tip {
+  position: fixed;
+  z-index: 41;
+  width: min(352px, calc(100vw - 24px));
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  box-shadow: var(--shadow);
+  font-family: 'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+}
+@media (max-width: 1100px) {
+  .g-tip {
+    font-size: 15px;
+  }
+}
+/* The arrow: a square notch of the same card, on the side that faces the target */
+.g-tip::before {
+  content: '';
+  position: absolute;
+  left: var(--g-arrow, 50%);
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  background: var(--card);
+  border: solid var(--ink);
+  border-width: 1px 0 0 1px;
+}
+.g-tip[data-side='below']::before {
+  top: -8px;
+  transform: rotate(45deg);
+}
+.g-tip[data-side='above']::before {
+  bottom: -8px;
+  transform: rotate(225deg);
+}
+.g-tip:not([data-side='below'], [data-side='above'])::before {
+  display: none;
+}
+.g-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px 8px 10px 16px;
+  border-bottom: 2px solid var(--ink);
+}
+.g-head h2 {
+  flex: 1;
+  margin: 0;
+  padding-top: 4px;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variation-settings: 'wdth' 84;
+  text-wrap: balance;
+}
+.g-x {
+  display: inline-grid;
+  place-items: center;
+  width: var(--g-hit);
+  height: var(--g-hit);
+  margin: -4px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.g-x:hover {
+  background: var(--ink);
+  color: var(--card);
+}
+.g-i {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.g-body {
+  padding: 12px 16px 14px;
+}
+.g-body p {
+  margin: 0;
+  max-width: 58ch;
+}
+.g-body p + p {
+  margin-top: 8px;
+}
+.g-fine {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+@media (max-width: 1100px) {
+  .g-fine {
+    font-size: 13px;
+  }
+}
+/* The real engraving of what the guide makes (four quarter notes, captured from the app) */
+.g-pic {
+  display: block;
+  width: 100%;
+  height: 128px;
+  object-fit: contain;
+  object-position: left center;
+  margin-bottom: 12px;
+  background: #fff;
+  border: 1px solid var(--rule);
+}
+
+/* "Faça isto": what the step waits for, and how far it has gone */
+.g-do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid var(--ink);
+}
+.g-do-text {
+  flex: 1 1 9em;
+  min-width: 0;
+  font-weight: 700;
+}
+/* On touch there is no keyboard to press: the step names the button on the screen instead */
+html:not([data-tela='pc']) .g-keys {
+  display: none;
+}
+@media (pointer: coarse) {
+  .g-keys {
+    display: none;
+  }
+}
+.g-keys {
+  display: inline-flex;
+  gap: 4px;
+  flex: none;
+}
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--ink);
+  border-bottom-width: 3px;
+  background: var(--card);
+  font-family: 'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+.g-wait {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.g-wait[data-done] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--jacket);
+}
+/* The four notes the step counts, filled as they are written */
+.g-count {
+  display: inline-flex;
+  gap: 3px;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.g-count i {
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+}
+.g-count i[data-on] {
+  background: var(--jacket);
+  border-color: var(--jacket);
+}
+
+/* The foot: where the guide is (the seven steps ruled as a track list) and the three ways on */
+.g-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 12px 16px;
+  border-top: 1px solid var(--rule);
+}
+.g-prog {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.g-ticks {
+  display: flex;
+  gap: 3px;
+}
+.g-ticks i {
+  width: 10px;
+  height: 4px;
+  background: var(--rule);
+}
+.g-ticks i[data-done] {
+  background: var(--ink);
+}
+.g-ticks i[data-now] {
+  background: var(--jacket);
+}
+.g-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--g-hit);
+  padding: 0 14px;
+  border: 1px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  font-family: 'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+@media (max-width: 1100px) {
+  .g-btn {
+    font-size: 15px;
+  }
+}
+.g-btn:hover {
+  background: var(--ink);
+  color: var(--card);
+}
+.g-btn.primary {
+  background: var(--ink);
+  color: var(--card);
+}
+.g-btn.primary:hover {
+  background: var(--jacket-deep);
+  border-color: var(--jacket-deep);
+}
+.g-left {
+  margin-right: auto;
+}
+/* The end has nothing left to do: the ring stays on the saved score's name, without the veil */
+[data-sem-veu] .g-spot {
+  box-shadow:
+    0 0 0 3px var(--card),
+    0 0 0 5px var(--ink);
+}
+/* The folded sheet (phone, a step done on the score): one line, so the score stays in view while the notes go in */
+.g-mini {
+  display: none;
+}
+.g-tip :focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Phone: the balloon is a sheet along the edge away from the target, so it never covers it */
+@media (max-width: 599px) {
+  .g-tip.sheet {
+    left: 0;
+    right: 0;
+    width: auto;
+    border-width: 0;
+    box-shadow: 0 -10px 24px rgb(13 17 32 / 22%);
+  }
+  .g-tip.sheet[data-edge='bottom'] {
+    bottom: 0;
+    border-top: 2px solid var(--ink);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .g-tip.sheet[data-edge='top'] {
+    top: 0;
+    border-bottom: 2px solid var(--ink);
+    box-shadow: 0 10px 24px rgb(13 17 32 / 22%);
+  }
+  .g-tip.sheet::before {
+    display: none;
+  }
+  .g-tip.sheet .g-head {
+    border-bottom-width: 1px;
+    border-bottom-color: var(--rule);
+    padding-top: 10px;
+  }
+  .g-tip.sheet .g-body {
+    padding: 10px 16px 12px;
+  }
+  .g-tip.sheet .g-foot .g-btn {
+    flex: 1 1 0;
+  }
+  .g-tip.sheet .g-foot {
+    flex-wrap: wrap;
+  }
+  .g-tip.sheet .g-prog {
+    flex: 1 0 100%;
+  }
+  .g-tip.sheet.has-mini > :not(.g-mini) {
+    display: none;
+  }
+  .g-tip.sheet.has-mini .g-mini {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 52px;
+    padding: 4px 4px 4px 16px;
+  }
+  .g-mini-step {
+    flex: none;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-soft);
+    font-variant-numeric: tabular-nums;
+  }
+  .g-mini-text {
+    flex: 1;
+    min-width: 0;
+    font-weight: 800;
+    font-variation-settings: 'wdth' 84;
+    line-height: 1.2;
+  }
+  .g-mini .g-x {
+    margin: 0;
+  }
+}
+
+/* Home: the strip that brings the guide back, over the recent scores (and the entry on the Learn page) */
+.g-strip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  max-width: 1040px;
+  margin: 24px 0;
+  padding: 14px 0;
+  border-top: 2px solid var(--ink);
+  border-bottom: 1px solid var(--rule);
+}
+.g-strip img {
+  width: 132px;
+  height: auto;
+  background: #fff;
+  border: 1px solid var(--rule);
+}
+.g-strip h2 {
+  margin: 0 0 2px;
+  font-size: 16px;
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+}
+.g-strip p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+@media (max-width: 599px) {
+  .g-strip {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 12px;
+  }
+  .g-strip img {
+    display: none;
+  }
+  .g-strip .g-btn {
+    grid-column: 1;
+    justify-self: start;
+  }
+  .g-strip .g-x {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .g-spot {
+    transition: none;
+  }
+}
