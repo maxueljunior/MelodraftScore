@@ -292,6 +292,22 @@ const ENGINE_SCORES = 4;
 /** And what it may have allocated, all in all, before it lets go the ones kept (the one shown never): a kept triumph
  *  costs about 3 MB, a kept goldberg (119 pages) about 100, and the engine's memory never shrinks. */
 const ENGINE_BUDGET_MB = 128;
+
+/** Item L7i: with #medir at the end of the address, a panel shows the measures for a real phone (measure.ts: the
+ *  tabs the engine keeps and lets go, the blocks of audio that came late), downloaded only then. */
+let measure: import('./measure').Measure | null = null;
+if (location.hash === '#medir') {
+  void import('./measure').then(({ startMeasure }) => {
+    measure = startMeasure(() => ({
+      tabs: scores.length,
+      open: engineOpen && scores.some((score) => score.key === engineOpen) ? 1 : 0,
+      kept: scores.filter((score) => engineKept.has(score.key)).length,
+      usedMB: engineUsedMB,
+      scoresLimit: ENGINE_SCORES,
+      budgetMB: (window as unknown as { leveEngineBudgetMB?: number }).leveEngineBudgetMB ?? ENGINE_BUDGET_MB,
+    }));
+  });
+}
 /** The scores the engine holds, by their keys, as the worker last said (HeldScores): the one open, and the others. */
 let engineOpen = 0;
 const engineKept = new Set<number>();
@@ -327,6 +343,7 @@ async function fitEngine(coming: OpenScore): Promise<void> {
     const oldest = [...engineKept].filter((key) => key !== coming.key).sort((a, b) => usedOf(a) - usedOf(b))[0];
     if (oldest === undefined) return;
     heldByEngine((await engine.request('drop', { key: oldest })).held);
+    measure?.dropped();
   }
 }
 
@@ -779,6 +796,16 @@ function makeThumb(score: OpenScore, page: HTMLCanvasElement): void {
 let openingAgain: OpenScore | null = null;
 
 async function openInEngine(score: OpenScore): Promise<void> {
+  const started = performance.now();
+  await openInEngineNow(score);
+  // (item L7i: the engine's time to come back to a tab, with #medir)
+  measure?.switched(openedAgain ? 'again' : 'kept', performance.now() - started);
+}
+/** Whether the last openInEngineNow read the score again from its file. */
+let openedAgain = false;
+
+async function openInEngineNow(score: OpenScore): Promise<void> {
+  openedAgain = false;
   const before = inEngineScore();
   if (before && before !== score) await keepLeaving(before);
   // (item L7g: the note input kept goes with its use: one taken later is the score's as it is then)
@@ -799,6 +826,7 @@ async function openInEngine(score: OpenScore): Promise<void> {
   await fitEngine(score);
   parkingOpen();
   openingAgain = score;
+  openedAgain = true;
   const opened = await engine
     .request('open', {
       name: score.source.name,
@@ -1434,7 +1462,9 @@ async function doStartAudio(): Promise<boolean> {
     // An audio engine being let go goes first (item L5v).
     if (audioReleasing) await audioReleasing;
     // The sounds downloaded first are the open score's.
-    const [{ AudioOutput }, { audio: files }] = await Promise.all([import('./audio'), ready, currentInEngine()]);
+    const [{ AudioOutput, measureBlocks }, { audio: files }] = await Promise.all([import('./audio'), ready, currentInEngine()]);
+    // (item L7i: with #medir, the worklet counts the blocks of audio that come late)
+    if (location.hash === '#medir') measureBlocks((seen) => measure?.blocks(seen));
     const midiOut = { open: () => midi.outputOpen(), send: (messages: number[]) => void midi.send(messages) };
     const output = new AudioOutput(context, engine, new URL('.', document.baseURI).href, files, LOG, (progress) => {
       if (progress.step === 'soundFont') {
@@ -1647,6 +1677,7 @@ engine.onPlay = ({ state }) => showPlay(state);
 engine.onRestart = () => {
   // (the new engine holds no score: each tab opens again in it when it comes back)
   heldByEngine({ open: 0, kept: [], usedMB: 0 });
+  measure?.restarted();
   audio?.close();
   audio = null;
   clearTimeout(audioIdleTimer);

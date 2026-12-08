@@ -1197,6 +1197,68 @@ test.describe('light version', () => {
     await expect(page.locator('#app')).toHaveAttribute('data-area', 'home');
   });
 
+  test('#medir: the measures panel shows the tabs kept and let go, the audio blocks and a reload (item L7i)', async ({ page }) => {
+    await page.goto(`${url}#medir`);
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    const panel = page.getByRole('complementary', { name: 'Medição' });
+    const head = panel.getByRole('button', { name: /Medição/ });
+    await expect(head).toHaveAttribute('aria-expanded', 'false');
+    await expect(head).toContainText('0 abas, 0 no motor · sem som');
+    await head.click();
+    const value = (name: string) => panel.locator('dt', { hasText: new RegExp(`^${name}$`) }).locator('+ dd');
+
+    // Three tabs, with a budget of 1 MB: before the third is read, the engine lets the first go (the second, shown
+    // then, is kept), and the first comes back read again
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expectTriumph(page);
+    await page.evaluate(() => ((window as unknown as { leveEngineBudgetMB: number }).leveEngineBudgetMB = 1));
+    await page.locator('#file').setInputFiles(SECOND);
+    await expect(page.getByRole('tab', { name: 'repeats' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('canvas.page[data-index="0"]')).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    await page.locator('#file').setInputFiles('tests/fixtures/playback/drums.mscz');
+    await expect(page.getByRole('tab', { name: 'drums' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('canvas.page[data-index="0"]')).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    await expect(value('Abas abertas')).toHaveText('3 (no máximo 3)');
+    await expect(value('Guardadas no motor')).toHaveText('2 (limite 4, a mostrada com elas)');
+    await expect(value('Soltas')).toHaveText('1 aba agora; o motor soltou 1 vez');
+    await expect(value('Memória do motor')).toContainText('limite 1 MB');
+    await page.getByRole('tab', { name: 'triumph' }).click();
+    await expectTriumph(page);
+    await expect(value('Voltar à aba solta')).toContainText('1×, a última');
+    await expect(value('Blocos de áudio')).toHaveText('nenhum ainda: toque a partitura');
+
+    // Playing: the worklet's probe counts the blocks
+    await page.getByRole('button', { name: 'Tocar' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
+    await expect(value('Blocos de áudio')).toContainText('de som)', { timeout: 20_000 });
+    await expect(value('Atrasados')).toContainText(' ms atrás');
+    await page.getByRole('button', { name: 'Pausar' }).click();
+
+    // Copiar puts the lines on the clipboard; Zerar starts the counts again
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await panel.getByRole('button', { name: 'Copiar' }).click();
+    await expect(panel.getByRole('status')).toHaveText('Copiado. Cole no chat.');
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toMatch(/^Notavia, medição de /);
+    // (the system's clipboard may end the lines with CR LF)
+    expect(copied).toMatch(/\nAbas abertas: 3 \(no máximo 3\)\r?\n/);
+    expect(copied).toMatch(/\nBlocos de áudio: \d+ \(/);
+    await panel.getByRole('button', { name: 'Zerar' }).click();
+    await expect(value('Soltas')).toHaveText('1 aba agora; o motor soltou 0 vezes');
+
+    // After a reload (Safari reloads a page that used too much memory), the page says so, with what it had
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await head.click();
+    await expect(panel.locator('.mz-reload')).toContainText('A página recarregou 1 vez nesta aba do Safari. Antes, às ');
+    await expect(panel.locator('.mz-reload')).toContainText('Abas abertas: 3 (no máximo 3)');
+    // Without #medir there is no panel, and its code is not downloaded
+    await page.goto(url);
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await expect(panel).toHaveCount(0);
+    expect((await engineStats(page)).resources.some(({ name }) => /\/measure-/.test(name))).toBe(false);
+  });
+
   test("a file that breaks the engine: the desktop's window, a clean engine, and the tabs open again", async ({ page }) => {
     await start(page);
     await page.locator('#file').setInputFiles(TRIUMPH);

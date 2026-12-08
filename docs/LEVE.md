@@ -33,7 +33,7 @@ O código antigo com Verovio (`src/`) fica guardado como está. Nada é apagado 
 - **Recompilar o motor** depois de mudar `tools/leve/engine/`: `bash tools/leve/setup.sh` de novo (só recompila o que mudou, e divide o motor em partes de novo). As ferramentas e a página usam as partes em `.cache/leve/engine/split/`.
 - **Comparar dois motores**: `node tools/leve/compare-engines.mjs <pasta do motor de antes>` abre 2437 arquivos (os do MuseScore e os dos importadores; no Docker) nos dois e compara os comandos de desenho byte a byte.
 - **Ver uma partitura desenhada**: `node tools/leve/render.mjs <arquivo.mscz> <pasta de saída> --png [--pages N]`: os comandos de desenho de cada página (`page-N.json`), uma imagem (`page-N.png`) e uma linha com tempos e memória.
-- **A página (app leve)**: `npm run dev:leve` abre em http://localhost:5174. `npm run build:leve` gera `dist-leve/` (o app, o motor em `engine/` e os dados em `res/` com `res/manifest.json`), para qualquer servidor estático; `npm run preview:leve` a serve com Brotli em http://127.0.0.1:4174.
+- **A página (app leve)**: `npm run dev:leve` abre em http://localhost:5174. `npm run build:leve` gera `dist-leve/` (o app, o motor em `engine/` e os dados em `res/` com `res/manifest.json`), para qualquer servidor estático; `npm run preview:leve` a serve com Brotli em http://127.0.0.1:4174; `npm run iphone:leve`, em https para a rede local, e `#medir` no endereço mostra as medidas na tela (L7i).
 - **Menus do app**: `node tools/leve/menus.mjs` escreve `leve/src/menuData.ts` e `leve/src/actionData.ts` a partir do código do MuseScore em `.cache/leve/ms/` (menus, títulos, atalhos e a tradução em português) e `leve/src/locales/<código>.data.ts` (os textos do MuseScore nos outros idiomas); `--check` só confere se estão em dia.
 - **Medir a página**: `node tools/leve/measure-app.mjs [partitura.mscz ...]` (depois do `build:leve`): o que a página baixa com Brotli (`--no-brotli`, `--fast4g` para rede lenta), o tempo e a memória com a partitura aberta; `--play` mede depois de Tocar; `--breakdown`, para onde vai a memória. A memória de um usuário é a do `measure-release.mjs` (L5w). A primeira vez é lenta (comprime em `.cache/leve/br/`).
 - **Conferir o que toca, sem som**: `node tools/leve/check-playback.mjs` (as notas enviadas ao motor de áudio contra o MIDI do app real, e os perfis de articulação contra os arquivos); `check-sound.mjs`: o som da fonte cortada por instrumento contra a inteira, amostra por amostra. Com `#log` no fim do endereço, os registros dos dois motores vão para o console.
@@ -61,11 +61,10 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 **Feitos:** a lista e o que cada um entregou estão em `docs/LEVE-REGISTRO.md`.
 
-*Ordem (revista em 2026-12-04): a partitura nova (L10a), os compassos (L10b) e o guia da primeira partitura (L11) estão feitos; agora o celular (L7h, L5u) e o L8, que fecha o lançamento com o usuário.*
+*Ordem (revista em 2026-12-08): a medição no iPhone está pronta (L7i); agora o iPhone com o usuário (L7h, L5u) e o L8, que fecha o lançamento.*
 
-- [ ] **L7i. Preparar a medição no iPhone [Opus]** (decisão do usuário em 2026-12-08: só há iPhone, sem Android): a página mostra na tela, com `#medir` no endereço, os blocos de áudio atrasados (L5i) e as abas guardadas e soltas (L7g); o app servido pela rede local para o iPhone abrir (o Safari pede https para o AudioWorklet e o service worker: resolver); um roteiro curto, em português simples, do que o usuário faz no iPhone. Pronto: conferido no PC pelo endereço da rede local, e o roteiro no relatório.
-- [ ] **L7h. Os limites das abas guardadas no iPhone (com o usuário) [Opus]**: pelo L7i, abrir partituras em abas até o Safari recarregar a página, e acertar `ENGINE_SCORES` e `ENGINE_BUDGET_MB` (L7g). As medidas no PC: registro, L9r11, "Detalhe movido de docs/LEVE.md".
-- [ ] **L5u. Blocos de áudio no iPhone (com o usuário) [Opus]**: pelo L7i, contar os blocos atrasados ao tocar (L5i). As medidas no PC: registro, L9r11, "Detalhe movido de docs/LEVE.md".
+- [ ] **L7h. Os limites das abas guardadas no iPhone (com o usuário) [Opus]**: pelo L7i (roteiro do iPhone: registro, L7i), abrir partituras em abas até o Safari recarregar a página, e acertar `ENGINE_SCORES` e `ENGINE_BUDGET_MB` (L7g). As medidas no PC: registro, L9r11, "Detalhe movido de docs/LEVE.md".
+- [ ] **L5u. Blocos de áudio no iPhone (com o usuário) [Opus]**: pelo L7i (roteiro: registro, L7i), contar os blocos atrasados ao tocar (L5i). As medidas no PC: registro, L9r11, "Detalhe movido de docs/LEVE.md".
 - [ ] **L8. Fechar o primeiro lançamento (com o usuário):** mostrar o que abre, toca, exporta e escreve, com as medidas, e combinar onde publicar.
 
 ### Depois do lançamento
@@ -119,24 +118,16 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - 2026-11-16 (usuário): a direção visual do app é a B, "Trilho", a mais próxima da arrumação do MuseScore (as outras, A e C, em `.impeccable/mocks/leve/`).
 
 - 2026-11-17 (usuário): o essencial é tudo o que o protótipo faz; nenhum item vai para depois do L8, que fecha a fila. A lista "Feitos" e as decisões técnicas de 2026-11-15 estão em `docs/LEVE-REGISTRO.md`, e valem.
-- 2026-11-20 (usuário): os itens [Fable] rodam com o Opus 5.5 no esforço xhigh, e não com o Fable 5.2 (regra 9).
 - 2026-11-20 (usuário): contas opcionais: sem conta, o app segue como hoje; com conta, as partituras ficam na nuvem, em qualquer aparelho, e o convidado leva o que já fez; compartilhar por link, copiar, editar junto e página pública; no servidor próprio do usuário (perguntar os detalhes ao planejar, L10p). Anúncios de afiliados mais tarde, com aviso e opção de desligar (LGPD); o texto inteiro: registro, L9g2.
-- 2026-11-25 (usuário): o jeito que o L7e escolher para guardar as partituras abertas não pode atrapalhar as contas de 2026-11-20 (partituras no servidor e editar junto).
 - 2026-11-17 (usuário): a interface é didática e se explica sozinha, sem mudar os nomes, os menus, os atalhos nem os fluxos do MuseScore (`PRODUCT.md`, "Light Version").
 - 2026-12-01 (usuário): os acabamentos seguem igualando até o pixel, sem teto de diferença: uma diferença que sobra continua virando item novo, mesmo sem data para a fila acabar.
 - 2026-12-03 (usuário): lançar o mais rápido possível. O primeiro lançamento é abrir, ver, tocar e exportar, e escrever notas (o L9 planeja); depois vêm a medição no celular (L7h, L5u) e o L8. Os acabamentos e o MIDI (L5r2) vão para "Depois do lançamento", sem sair do escopo. Troca a ordem de 2026-11-17 e de 2026-12-01.
-- 2026-12-04 (usuário): a entrada de notas tem de estar completa no primeiro lançamento: o L9f2, o L9r e o L5r2 (MIDI) entram na fila do lançamento, antes do celular. O L9b2 e o L9c2 (velocidade) ficam depois.
-- 2026-12-04 (usuário): itens que o Sonnet 5.5 faz bem rodam com ele, no esforço high (marca [Sonnet], regra 9).
-- 2026-12-04 (usuário): a partitura nova (L10a) e os compassos (L10b) entram no lançamento, depois da entrada de notas, para escrever uma música do zero.
 - 2026-12-05 (usuário): para gastar o mínimo, todo agente Opus 5.5 roda no esforço medium, também os itens [Fable] e as retentativas; os [Sonnet] seguem com o Sonnet 5.5, no esforço medium. Troca os esforços da regra 9.
 - 2026-12-08 (usuário): o usuário só tem iPhone. A medição em aparelho de verdade (L7h, L5u) é no iPhone, com os números mostrados pela própria página (L7i), e não num Android pelo USB.
-- 2026-12-07 (usuário, L11a): mockups do guia aprovados; véu leve, Próximo sempre ativo, faixa do Início com ×; o guia é completo (título, tom e compasso, durações e pausa, alturas e oitava, compassos), não só o mínimo de 7 passos.
-- 2026-12-07 (usuário): antes do lançamento entra um guia em balões que ensina, passo a passo, a criar a primeira partitura (L11). Abre sozinho na primeira visita, pode ser pulado, e pode ser aberto de novo quantas vezes o usuário quiser. Antes de construir, mockups feitos com a impeccable vão ao usuário para aprovar (L11a).
 - 2026-12-06 (usuário): o L9r19b (o arrastar das alças comparado com o protótipo) vai para "Depois do lançamento": não há build do protótipo nesta máquina, e o arrastar já está conferido pelo código do MuseScore.
 - 2026-12-06 (usuário): todo agente pode mudar o que for preciso junto com a skill impeccable, e nunca deixa um defeito ir adiante: os avisos da impeccable e os defeitos achados são corrigidos no próprio item (regra 4).
-- 2026-12-04 (usuário, L9g2): a auditoria dos menus pôs na fila toda função sem item: as que faltavam viraram o L9k (lançamento) e o L10a a L10t, no começo de "Depois do lançamento"; Novo e Compassos ficam lá, mas sem eles o app não escreve do zero (ver o relatório do L9g2).
 
-As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e seis decisões antigas do usuário, de itens já feitos, na seção "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
+As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
 
 ## Onde estamos
 

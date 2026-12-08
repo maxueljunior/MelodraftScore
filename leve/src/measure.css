@@ -1,0 +1,130 @@
+/* Item L7i: the measures panel (#medir, measure.ts). A small slip in the app's card language (1px ink border, the shared
+   shadow, square corners), at the height of the messages (.toast: over the status bar and the bands under the score,
+   --dock), at the right over the score, away from the panels' rail; on a phone at the left, away from the page
+   number: closed, one line that leaves the score and the tabs free to touch; open, the numbers in tabular figures,
+   readable on a phone, with Copy and Reset. Under the messages, menus and dialogs. */
+.mz {
+  position: fixed;
+  z-index: 29;
+  inset-inline-end: calc(20px + env(safe-area-inset-right));
+  inset-block-end: calc(48px + var(--dock, 0px));
+  max-width: min(360px, calc(100vw - 16px));
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 1100px) {
+  .mz {
+    font-size: 15px;
+  }
+}
+@media (max-width: 600px) {
+  .mz {
+    inset-inline: calc(8px + env(safe-area-inset-left)) auto;
+    inset-block-end: calc(76px + var(--dock, 0px));
+  }
+}
+.mz button {
+  min-height: var(--hit);
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.mz button:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: 2px;
+}
+.mz-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  text-align: start;
+}
+.mz-title {
+  font-weight: 800;
+  font-stretch: 84%;
+}
+.mz-sum {
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mz-head[aria-expanded='true'] {
+  border-bottom: 2px solid var(--ink);
+}
+.mz-body {
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+  padding: 8px 10px 10px;
+}
+.mz-reload {
+  margin: 0 0 10px;
+  padding: 6px 8px;
+  background: var(--paper);
+  border: 1px solid var(--sticker-rim);
+  text-wrap: pretty;
+}
+.mz-list {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 10px;
+  margin: 0;
+}
+.mz-list dt {
+  color: var(--ink-soft);
+}
+.mz-list dd {
+  margin: 0;
+  text-wrap: pretty;
+}
+.mz-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.mz-actions button {
+  padding: 0 14px;
+  border: 1px solid var(--ink);
+  background: var(--card);
+}
+.mz-actions .mz-copy {
+  background: var(--sticker);
+  border-color: var(--sticker-rim);
+  font-weight: 700;
+}
+.mz-actions button:hover {
+  background: var(--paper);
+}
+.mz-actions .mz-copy:hover {
+  background: var(--sticker-rim);
+}
+.mz-said {
+  color: var(--ink-soft);
+}
+.mz-text {
+  display: block;
+  width: 100%;
+  height: 8em;
+  margin-top: 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  resize: vertical;
+}
+.mz ::selection {
+  background: var(--jacket);
+  color: var(--on-jacket);
+}

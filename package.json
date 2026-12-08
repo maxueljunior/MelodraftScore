@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "build:leve": "tsc --noEmit -p leve && vite build -c leve/vite.config.ts",
     "preview:leve": "node tools/leve/serve.mjs dist-leve",
+    "iphone:leve": "node tools/leve/serve.mjs dist-leve --https",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:leve": "npm run build:leve && playwright test -c leve/playwright.config.ts"

@@ -37,7 +37,84 @@ type WorkletMessage =
   | { type: 'LEVE_SOUND_FONT_PARTS_ADDED'; requestId: number; ok: number }
   | { type: 'LEVE_HEAP'; bytes: number }
   | { type: 'debug'; msg: unknown }
-  | { type: 'MIDI_OUT'; messages: number[] };
+  | { type: 'MIDI_OUT'; messages: number[] }
+  | { type: 'LEVE_BLOCKS'; seen: BlockFigures };
+
+/** Item L7i: what the worklet's probe counts (with #medir), as tools/leve/measure-app.mjs --blocks (item L5i). */
+export interface BlockFigures {
+  /** One per audio engine (each has its own worklet scope): a new one starts its counts from zero. */
+  run: number;
+  /** The counts, from the first block with sound. */
+  blocks: number;
+  /** Blocks that ended 20 ms or more behind the audio clock (against the block most on time), and how many times a
+   *  run of them began. */
+  late: number;
+  lateTimes: number;
+  /** Blocks that took 3 ms or more to make. */
+  slow: number;
+  /** The worst block behind, and the slowest one's time, since the last message (the page keeps the worst). */
+  worstBehindMs: number;
+  worstBlockMs: number;
+  /** The time the blocks took, all in all (whole milliseconds, right on average). */
+  busyMs: number;
+  /** Times the audio clock stopped for more than a second (the system took the sound: a call, the screen locked). */
+  stops: number;
+  sampleRate: number;
+}
+
+/** Item L7i: who is told the probe's counts; the probe goes into the worklet only while there is one (#medir). */
+let onBlocks: ((seen: BlockFigures) => void) | null = null;
+export function measureBlocks(listener: (seen: BlockFigures) => void): void {
+  onBlocks = listener;
+}
+
+/** Item L7i: the probe of tools/leve/measure-app.mjs (blockProbe, item L5i), joined to the worklet's script, which then
+ *  tells the page what it counted (on the worklet's own port) every 100 blocks and at each late block. The clock is
+ *  the worklet's Date.now (whole milliseconds). A jump of more than a second is the audio clock stopped by the
+ *  system, not a late block: the count goes on from there. */
+const BLOCK_PROBE = `
+{
+  const process = MuseDriverProcessor.prototype.process;
+  const seen = { run: Math.random(), blocks: 0, late: 0, lateTimes: 0, worstBehindMs: 0, slow: 0, worstBlockMs: 0, busyMs: 0, stops: 0, sampleRate };
+  let onTime = Infinity;
+  let sounding = false;
+  let wasLate = false;
+  MuseDriverProcessor.prototype.process = function (inputs, outputs, parameters) {
+    const start = Date.now();
+    const result = process.call(this, inputs, outputs, parameters);
+    const end = Date.now();
+    if (!sounding) {
+      const out = outputs[0] && outputs[0][0];
+      for (let i = 0; out && i < out.length && !sounding; i += 1) sounding = out[i] > 1e-3 || out[i] < -1e-3;
+      if (!sounding) return result;
+    }
+    const gap = end - (currentFrame / sampleRate) * 1000;
+    if (gap < onTime) onTime = gap;
+    let behind = gap - onTime;
+    if (behind > 1000) {
+      seen.stops += 1;
+      onTime = gap;
+      behind = 0;
+    }
+    seen.blocks += 1;
+    seen.busyMs += end - start;
+    if (end - start >= 3) seen.slow += 1;
+    if (end - start > seen.worstBlockMs) seen.worstBlockMs = end - start;
+    const late = behind >= 20;
+    if (late) {
+      seen.late += 1;
+      if (!wasLate) seen.lateTimes += 1;
+    }
+    wasLate = late;
+    if (behind > seen.worstBehindMs) seen.worstBehindMs = Math.round(behind * 10) / 10;
+    if (late || seen.blocks % 100 === 0) {
+      this.port.postMessage({ type: 'LEVE_BLOCKS', seen });
+      seen.worstBehindMs = 0;
+      seen.worstBlockMs = 0;
+    }
+    return result;
+  };
+}`;
 
 /** Preferences > Audio & MIDI > MIDI output (item L5r, midiDevices.ts): whether an output is open, and where what the
  *  audio engine plays goes (as the prototype's audiodriver.js and webmidi.js). */
@@ -93,6 +170,7 @@ async function workletCode(base: string, version: string): Promise<{ url: string
       const taken = takeWasm(texts[0]);
       wasm = taken.wasm;
       texts[0] = taken.script;
+      if (onBlocks) texts.push(BLOCK_PROBE);
       return URL.createObjectURL(new Blob([texts.join('\n')], { type: 'application/javascript' }));
     },
     (error: unknown) => {
@@ -281,6 +359,10 @@ export class AudioOutput {
         // webenginemidioutport.cpp): many a second while playing, so first and not logged
         if (data.type === 'MIDI_OUT') {
           this.midi?.send(data.messages);
+          return;
+        }
+        if (data.type === 'LEVE_BLOCKS') {
+          onBlocks?.(data.seen);
           return;
         }
         if (this.log) console.log('[audio]', data.type === 'debug' ? data.msg : data);
