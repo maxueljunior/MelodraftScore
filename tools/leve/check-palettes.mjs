@@ -1,6 +1,7 @@
 // Item L10g (the Palettes panel): the engine applies the cells of tests/fixtures/palettes/steps.json to
-// tests/fixtures/note-input/recorded.mscz by the code the page sends ("palette-apply cell P C M", the cell found by its
-// English name in leve_action_palettes' tree), and after each step its .mscx is the real MuseScore Studio 4.7.6's, saved
+// tests/fixtures/note-input/recorded.mscz by the code the page sends ("palette-apply master P C M", the first cell the
+// panel's search finds for its English name in the master tree: item L10g2, paletteSearch.ts, the Enter of the search's
+// field), and after each step its .mscx is the real MuseScore Studio 4.7.6's, saved
 // after the same step by tools/leve/text-real.ps1 (tests/fixtures/palettes/pNN.mscz; there the palettes' search,
 // Ctrl+F9, the name typed and Enter, applies the first cell found), without the <eid>s. Then Undo to the start, Redo to
 // the end, and the score opened again with the changes kept done again (leve_action_replay). And the tree itself: the
@@ -11,6 +12,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
 import { startEngine } from './engine.mjs';
+import { searchPalettes } from '../../leve/src/paletteSearch.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixtures = join(root, 'tests/fixtures/palettes');
@@ -53,7 +55,7 @@ function firstDifference(a, b) {
 }
 
 // The tree: the palettes shown, and each palette's cells drawn
-const palettes = json(call('leve_action_palettes', 'number', ['string'], [ACTIONS])).palettes;
+const palettes = json(call('leve_action_palettes', 'number', ['string', 'number'], [ACTIONS, 0])).palettes;
 const shown = palettes.filter((p) => p.visible).map((p) => p.name);
 if (JSON.stringify(shown) !== JSON.stringify(SHOWN)) fail(`the palettes shown: ${JSON.stringify(shown)}`);
 else console.log(`${palettes.length} palettes, ${shown.length} shown: ${shown.join(', ')}`);
@@ -80,7 +82,7 @@ for (const code of ['pt', 'es', 'fr', 'de', 'ja', 'zh']) {
   }
   engine.FS.writeFile('/work/palette-texts.txt', texts);
   call('leve_status_translate', 'number', ['string'], ['/work/palette-texts.txt']);
-  const names = json(call('leve_action_palettes', 'number', ['string'], [ACTIONS])).palettes.map((p) => p.name);
+  const names = json(call('leve_action_palettes', 'number', ['string', 'number'], [ACTIONS, 0])).palettes.map((p) => p.name);
   const ours = DEFAULT.map(([name]) => map.get(name) ?? name);
   if (JSON.stringify(ours) !== JSON.stringify(names)) fail(`${code}: the headers' names are not the engine's: ${JSON.stringify(ours)} ${JSON.stringify(names)}`);
   else console.log(`${code}: the headers' names are the engine's`);
@@ -88,12 +90,12 @@ for (const code of ['pt', 'es', 'fr', 'de', 'ja', 'zh']) {
 // (back to English, for the cells' names below)
 engine.FS.writeFile('/work/palette-texts.txt', '');
 call('leve_status_translate', 'number', ['string'], ['/work/palette-texts.txt']);
-if (json(call('leve_action_palettes', 'number', ['string'], [ACTIONS])).palettes[0].name !== 'Clefs') fail('the engine stayed in another language');
+if (json(call('leve_action_palettes', 'number', ['string', 'number'], [ACTIONS, 0])).palettes[0].name !== 'Clefs') fail('the engine stayed in another language');
 
 let drawn = 0;
 palettes.forEach((palette, index) => {
   const [w, h] = palette.grid;
-  const cells = json(call('leve_action_palette_cells', 'number', ['number', 'number', 'number', 'number', 'string'], [index, w, h, 1, '#000000']));
+  const cells = json(call('leve_action_palette_cells', 'number', ['number', 'number', 'number', 'number', 'string', 'number'], [index, w, h, 1, '#000000', 0]));
   if (!cells || cells.cells[2] !== palette.cells.length) fail(`${palette.name}: its cells were not drawn`);
   else drawn += palette.cells.length;
   const noAction = palette.cells.filter((c) => c.type === 'ActionIcon' && !c.action);
@@ -101,7 +103,37 @@ palettes.forEach((palette, index) => {
 });
 console.log(`${drawn} cells drawn`);
 
-/** The cell of that English name: the first in the tree, as the real app's search finds it first */
+// Item L10g2: the master tree, which the search filters: the same palettes, each with all its cells, drawn
+const master = json(call('leve_action_palettes', 'number', ['string', 'number'], ['', 1])).palettes;
+if (JSON.stringify(master.map((p) => p.name)) !== JSON.stringify(palettes.map((p) => p.name))) fail("the master tree's palettes are not the default tree's");
+let masterDrawn = 0;
+master.forEach((palette, index) => {
+  const [w, h] = palette.grid;
+  const cells = json(call('leve_action_palette_cells', 'number', ['number', 'number', 'number', 'number', 'string', 'number'], [index, w, h, 1, '#000000', 1]));
+  if (!cells || cells.cells[2] !== palette.cells.length) fail(`master ${palette.name}: its cells were not drawn`);
+  else masterDrawn += palette.cells.length;
+  if (palette.cells.length < palettes[index].cells.length) fail(`master ${palette.name}: fewer cells than the default palette`);
+});
+console.log(`master tree: ${master.length} palettes, ${masterDrawn} cells drawn`);
+// The search (paletteSearch.ts, as the page runs it): a palette's name finds all its cells, a cell's name the cells
+// whose names contain it, in any case; nothing for a text no name has, or for no text
+const clefs = searchPalettes(master, 'CLEFS');
+if (clefs.length !== 1 || clefs[0].palette !== 0 || clefs[0].cells.length !== master[0].cells.length) fail(`search "CLEFS": ${JSON.stringify(clefs)}`);
+else console.log(`search "CLEFS": the palette Clefs, its ${clefs[0].cells.length} cells`);
+const trill = searchPalettes(master, 'trill');
+if (!trill.length || trill.some((found) => found.cells.some((c) => !master[found.palette].cells[c].name.toLowerCase().includes('trill')))) fail(`search "trill": ${JSON.stringify(trill)}`);
+else console.log(`search "trill": ${trill.reduce((n, f) => n + f.cells.length, 0)} cells in ${trill.length} palettes`);
+if (searchPalettes(master, 'qqzzqq').length || searchPalettes(master, '').length) fail('search: found something for no name');
+
+/** The cell the real app's search applies for that English name: the first found, Enter with none selected
+ *  (PaletteTree.applyCurrentElement), as the page's search does */
+function searched(name) {
+  const found = searchPalettes(master, name)[0];
+  if (!found) throw new Error(`the search finds no ${name}`);
+  return [found.palette, found.cells[0]];
+}
+
+/** The cell of that English name: the first in the default tree */
 function cellOf(name) {
   for (const [p, palette] of palettes.entries()) {
     const c = palette.cells.findIndex((cell) => cell.name === name);
@@ -130,8 +162,9 @@ function runStep(step, name) {
       act('action://notation/cancel');
       json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [Number(token.slice(5)) - 1, 0, 0]));
     } else if (token.startsWith('pal:')) {
-      const [p, c] = cellOf(token.slice(4).replaceAll('%20', ' '));
-      if (!act('palette-apply', `cell ${p} ${c} 0`).edited) fail(`${name}: ${token} did not edit`);
+      // (the real app: the search, the name typed and Enter; here the same search of the master tree, item L10g2)
+      const [p, c] = searched(token.slice(4).replaceAll('%20', ' '));
+      if (!act('palette-apply', `master ${p} ${c} 0`).edited) fail(`${name}: ${token} did not edit`);
     } else if (token === 'esc') act('action://notation/cancel');
     else if (token.startsWith('real:')) {
       // (the real app's only)
@@ -181,6 +214,18 @@ const again = mainOf(saved());
 if (again !== last) fail(`opened again with the changes done again, the score is not the last step's: ${firstDifference(again, last)}`);
 else console.log(`opened again, ${kept.length} changes done again: the last step's`);
 
+// A cell of the panel's default tree (a click on it, "cell P C M"): the first step done so, the real app's p01
+leve.open(SCORE);
+runStep({ keys: ['find:2'] }, 'cell');
+{
+  const [p, c] = cellOf('Bass clef');
+  act('palette-apply', `cell ${p} ${c} 0`);
+  const real = mainOf(unzipSync(readFileSync(join(fixtures, 'p01.mscz'))));
+  const ours = mainOf(saved());
+  if (ours !== real) fail(`the default tree's Bass clef: ${firstDifference(ours, real)}`);
+  else console.log("the default tree's cell (Bass clef): the real app's p01");
+}
+
 // Nothing selected: nothing applied
 leve.open(SCORE);
 act('action://notation/cancel');
@@ -188,9 +233,9 @@ const [p, c] = cellOf('Bass clef');
 if (act('palette-apply', `cell ${p} ${c} 0`).edited) fail('with nothing selected, a cell applied edited the score');
 else console.log('nothing selected: no edit');
 
-// Insert special characters' cells with no text edited, applied as the palette's (only by the code: the page's window
-// closes when the text's editing ends, item L10c4): a Symbol goes on a measure's first note; an FSymbol (a character) is
-// taken by no element outside a text (no acceptDrop has FSYMBOL), so nothing changes
+// Insert special characters' cells with no text edited, applied as the palette's (the window stays open when the
+// editing ends, item L10g2; against the real app in check-text.mjs, gNN): a Symbol goes on a measure's first note; an
+// FSymbol (a character) is taken by no element outside a text (no acceptDrop has FSYMBOL), so nothing changes
 leve.open(SCORE);
 json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [0, 0, 0]));
 const symbol = act('palette-apply', 'sym segno 0');

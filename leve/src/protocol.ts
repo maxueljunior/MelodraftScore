@@ -925,9 +925,10 @@ export type EngineRequest =
   | { id: number; type: 'symbolIcons'; range: number; first: number; count: number; size: number; color: string }
   /** Item L10g: the Palettes panel's tree, with the actions' icons and names (paletteData.ts) and the palettes' texts in
    *  the app's language (locales/palette.<code>.data.ts; null in English) (leve_action_palettes); and the cells of a
-   *  palette, each `width` by `height` pixels at the palettes' scale `scale`, in `color` (leve_action_palette_cells) */
-  | { id: number; type: 'palettes'; actions: string; texts: string | null }
-  | { id: number; type: 'paletteCells'; palette: number; width: number; height: number; scale: number; color: string }
+   *  palette, each `width` by `height` pixels at the palettes' scale `scale`, in `color` (leve_action_palette_cells).
+   *  Item L10g2: with `master`, of the master palette tree, which the search filters (`actions` "" keeps the last ones) */
+  | { id: number; type: 'palettes'; actions: string; texts: string | null; master?: boolean }
+  | { id: number; type: 'paletteCells'; palette: number; width: number; height: number; scale: number; color: string; master?: boolean }
   | {
       id: number;
       type: 'kitExample';

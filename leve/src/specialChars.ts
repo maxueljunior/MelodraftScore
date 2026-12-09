@@ -3,7 +3,8 @@
 // the score usable (the desktop's Qt::Tool, modal=false), with its three tabs: "Common symbols" (populateCommon: the
 // Unicode accidentals, the music font's common symbols, then the text's common characters), "Musical symbols"
 // (populateSmufl: the SMuFL ranges, the first chosen) and "Unicode symbols" (populateUnicode: the Unicode blocks, sorted by
-// name, "Basic Latin" chosen). A click on a cell, or Enter on it, applies it to the text edited
+// name, "Basic Latin" chosen). A click on a cell, or Enter on it, applies it to the text edited (item L10g2: the window
+// stays open when the editing ends, and then applies it to the selection, as a palette's cell)
 // (PaletteWidget::applyElementAtIndex: a music symbol as <sym>, a character as itself) and gives the keyboard back to the
 // text (mainWindow()->requestActivate()). The characters are shown in the text's font (setFont(editedText->font())), the
 // music symbols in the palette's music font, drawn by the engine (leve_action_symbol_icons), a piece of the list at a time:
@@ -19,8 +20,9 @@ export interface SpecialHost {
   engine: EngineClient;
   /** The fonts of a drawing made ready on the page. */
   fontsReady(fonts: PageFont[]): Promise<void>;
-  /** The cell applied to the text edited: "sym <SMuFL name>" or "char <code in hexadecimal>" (the engine's text-insert) */
-  insert(args: string): void;
+  /** The cell applied to the text edited: "sym <SMuFL name>" or "char <code in hexadecimal>" (the engine's text-insert);
+   *  item L10g2: with no text edited, to the selection, with the keys held (`modifiers`: Shift 1, Ctrl 2) */
+  insert(args: string, modifiers: number): void;
   /** The font family of the text edited ("" when unknown) */
   family(): string;
   /** Gives the keyboard back to the text edited */
@@ -160,7 +162,7 @@ export class SpecialCharacters {
     });
     this.grid.addEventListener('click', (event) => {
       const button = (event.target as HTMLElement).closest<HTMLButtonElement>('.spc-cell');
-      if (button) this.apply(Number(button.dataset.index));
+      if (button) this.apply(Number(button.dataset.index), event);
     });
     this.grid.addEventListener('keydown', (event) => this.key(event));
     this.el.addEventListener('keydown', (event) => {
@@ -381,17 +383,18 @@ export class SpecialCharacters {
     return asked;
   }
 
-  /** PaletteWidget::applyElementAtIndex */
-  private apply(index: number): void {
+  /** PaletteWidget::applyElementAtIndex, with the keys held (applyElementAtPosition's modifiers) */
+  private apply(index: number, keys: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }): void {
     const cell = this.cells[index];
     if (!cell) return;
     this.focusIndex = index;
+    const modifiers = (keys.shiftKey ? 1 : 0) | (keys.ctrlKey || keys.metaKey ? 2 : 0);
     if (cell.kind === 'char') {
-      this.host.insert(`char ${hex(cell.code)}`);
+      this.host.insert(`char ${hex(cell.code)}`, modifiers);
     } else {
       const name = this.loaded.get(`${cell.list}:${Math.floor(cell.index / CHUNK)}`)?.names[cell.index % CHUNK]?.[0];
       if (!name) return;
-      this.host.insert(`sym ${name}`);
+      this.host.insert(`sym ${name}`, modifiers);
     }
     this.host.backToText();
   }
@@ -431,7 +434,7 @@ export class SpecialCharacters {
       case 'Enter':
       case ' ':
         event.preventDefault();
-        this.apply(index);
+        this.apply(index, event);
         return;
       default:
         return;

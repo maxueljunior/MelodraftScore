@@ -5354,15 +5354,19 @@ char* leve_action_symbol_icons(int range, int first, int count, double size, con
 //! `actions` (levepalette.h) and the texts of the app's language (the status bar's, with the context "palette"), as
 //! JSON: {"palettes": [{"name", "visible" (Palette::isVisible), "mag", "grid": [width, height] (setGridSize), "drawGrid",
 //! "cells": [{"name" (PaletteCell::translatedName), "type" (the element's), "action" (an ActionIcon's code, else "")}]}]}.
-//! In the part "edit". Freed with leve_free.
-char* leve_action_palettes(const char* actions)
+//! Item L10g2: with `master`, the master palette tree (leve::masterPaletteTree, which the panel's search filters); an
+//! empty `actions` keeps the tree made with the last ones. In the part "edit". Freed with leve_free.
+char* leve_action_palettes(const char* actions, int master)
 {
     if (!gpaletteScore || !actions) {
         return nullptr;
     }
     s_statusScope = true;
     const std::string given(actions);
-    const mu::palette::PaletteTree& tree = leve::paletteTree(&given);
+    if (!given.empty()) {
+        leve::paletteTree(&given);
+    }
+    const mu::palette::PaletteTree& tree = master ? leve::masterPaletteTree() : leve::paletteTree();
     std::string list;
     for (const mu::palette::PalettePtr& palette : tree.palettes) {
         std::string cells;
@@ -5384,10 +5388,11 @@ char* leve_action_palettes(const char* actions)
 //! (the panel's cell, PaletteGridView's cellWidth and cellHeight), one under the other, drawn as PaletteCellIconEngine
 //! paints them (leve::paintPaletteCell) in `color` (the theme's elementsColor), at the palettes' scale `scale`
 //! (PaletteConfiguration::paletteScaling, the extraMag of PaletteTreeModel's DecorationRole). In the form of leve_page_json, with
-//! "cells": [width, height, the number drawn]. In the part "edit". Freed with leve_free.
-char* leve_action_palette_cells(int palette, double width, double height, double scale, const char* color)
+//! "cells": [width, height, the number drawn]. Item L10g2: with `master`, of the master palette tree. In the part "edit".
+//! Freed with leve_free.
+char* leve_action_palette_cells(int palette, double width, double height, double scale, const char* color, int master)
 {
-    const mu::palette::PaletteTree& tree = leve::paletteTree();
+    const mu::palette::PaletteTree& tree = master ? leve::masterPaletteTree() : leve::paletteTree();
     if (!gpaletteScore || !color || width <= 0 || height <= 0 || scale <= 0 || palette < 0
         || static_cast<size_t>(palette) >= tree.palettes.size()) {
         return nullptr;

@@ -2919,6 +2919,12 @@ function showPalettes(): void {
     showPalettes();
   });
 }
+/** The Palettes panel shown, once its code has come */
+async function openPalettes(): Promise<import('./palettes').Palettes | null> {
+  if (panel !== 'palettes') setPanel('palettes');
+  await palettesLoading;
+  return panel === 'palettes' ? palettes : null;
+}
 
 function showMixer(): void {
   const open = panel === 'mixer';
@@ -2926,7 +2932,7 @@ function showMixer(): void {
     open || panel === 'palettes' || panel === 'layout' || panel === 'braille' || panel === 'percussion' || (panel === 'properties' && !propsSection.hidden);
   if (mixer) mixer.el.hidden = !open;
   mixer?.show(open && document.visibilityState === 'visible');
-  panelMore.setAttribute('aria-disabled', String(!open && panel !== 'layout'));
+  panelMore.setAttribute('aria-disabled', String(!open && panel !== 'layout' && panel !== 'palettes'));
   if (!open) return;
   if (mixer) {
     void mixer.refresh();
@@ -3081,7 +3087,7 @@ panelEl.addEventListener('keydown', (event) => {
   $<HTMLButtonElement>('#panel-close').click();
   event.stopPropagation();
 });
-// "More options" of the panel: the Mixer's view menu, and the Layout panel's (item L5l9: its orders' names are read
+// "More options" of the panel: the Mixer's view menu, the Palettes panel's (item L10g2), and the Layout panel's (item L5l9: its orders' names are read
 // when it opens, so it opens once they come); the other panels have none yet.
 async function openLayoutMenu(focus: 'first' | 'last' | 'none'): Promise<void> {
   if (!layout) return;
@@ -3092,7 +3098,7 @@ async function openLayoutMenu(focus: 'first' | 'last' | 'none'): Promise<void> {
 panelMore.addEventListener(
   'click',
   (event) => {
-    if (panel === 'mixer' && mixer) return;
+    if ((panel === 'mixer' && mixer) || (panel === 'palettes' && palettes)) return;
     event.stopImmediatePropagation();
     if (panel === 'layout' && layout) {
       if (panelMore.getAttribute('aria-expanded') === 'true') closeMenus();
@@ -3113,7 +3119,7 @@ panelMore.addEventListener(
   },
   true,
 );
-menuButton(panelMore, () => t('panelOptions'), () => mixer?.menu() ?? []);
+menuButton(panelMore, () => t('panelOptions'), () => (panel === 'palettes' ? palettes?.menu() : mixer?.menu()) ?? []);
 menuButton(
   $('#rail-more'),
   () => t('more'),
@@ -4405,9 +4411,10 @@ function showTextBar(): void {
   const text = current && app.dataset.area === 'score' ? selectionShown?.text : undefined;
   app.toggleAttribute('data-texting', !!text);
   textBar.hidden = !text;
-  // Item L10c4: Insert special characters is the text edited's (closed when its editing ends)
+  // Item L10c4: Insert special characters opens only while a text is edited; item L10g2: it stays open when the editing
+  // ends, as the desktop's (nothing closes its window then), and its cells apply to the selection. Closed with the score.
   if (!text) {
-    specialChars?.close();
+    if (!current || app.dataset.area !== 'score') specialChars?.close();
     return;
   }
   const format = text.format;
@@ -4449,7 +4456,7 @@ for (const [input, code] of [
   });
 }
 // --- Item L10c4: Insert special characters (show-keys, Shift+F2; PaletteActionsController::toggleSpecialCharactersDialog:
-// open only while a text is edited, closed by the same action), downloaded when first opened.
+// opened only while a text is edited, closed by the same action, or by its own button), downloaded when first opened.
 let specialChars: import('./specialChars').SpecialCharacters | null = null;
 let specialLoading: Promise<unknown> | null = null;
 function toggleSpecialChars(): void {
@@ -4463,7 +4470,12 @@ function toggleSpecialChars(): void {
     specialChars = new SpecialCharacters({
       engine,
       fontsReady: (list) => fontsReady(list).then(() => {}),
-      insert: (args) => void noteAction('text-insert', args),
+      // (in the text edited; with none, item L10g2, applied to the selection as a palette's cell, PaletteWidget::
+      // applyElementAtIndex: "palette-apply" with the keys held)
+      insert: (args, modifiers) => {
+        if (selectionShown?.text) void noteAction('text-insert', args);
+        else if (current) void noteAction('palette-apply', `${args} ${modifiers}`);
+      },
       family: () => selectionShown?.text?.format?.family ?? '',
       backToText: () => {
         if (selectionShown?.text) view.textInput.focus({ preventScroll: true });
@@ -4888,6 +4900,10 @@ const COMMANDS: Record<string, Command> = {
     checked: () => !!document.fullscreenElement,
   },
   'toggle-palettes': panelCommand('palettes'),
+  // Item L10g2: the palettes' search (PaletteRootModel's paletteSearchRequested: the panel shown, the field focused) and
+  // the cell chosen applied (PaletteTree.applyCurrentElement)
+  'palette-search': { ...needsScore, run: () => void openPalettes().then((shown) => shown?.startSearch()) },
+  'apply-current-palette-element': { ...needsScore, run: () => palettes?.applyCurrent() },
   'toggle-instruments': panelCommand('layout'),
   inspector: panelCommand('properties'),
   'toggle-selection-filter': panelCommand('selection'),
@@ -5311,6 +5327,12 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   altAlone = false;
+  // (item L10g2: a menu opened by the mouse leaves the keyboard on its button; Esc closes it there too)
+  if (event.key === 'Escape' && !event.defaultPrevented && menusOpen()) {
+    event.preventDefault();
+    closeMenus(true);
+    return;
+  }
   if (event.defaultPrevented || (event.target as HTMLElement).closest?.('.pop, dialog')) return;
   // (item L10c: not the box of the text edited, whose other keys are the shortcuts)
   const typing = (event.target as HTMLElement).matches?.('input, textarea') && event.target !== view.textInput;

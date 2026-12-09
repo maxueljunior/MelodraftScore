@@ -211,10 +211,14 @@ namespace leve {
 //! gives them: the page's paletteData.ts, made by tools/leve/menus.mjs); given again, the tree is made again (with the
 //! texts of the app's language the engine has now).
 const mu::palette::PaletteTree& paletteTree(const std::string* actions = nullptr);
+//! Item L10g2: the master palette tree (PaletteCreator::newMasterPaletteTree: every palette with all its cells), which
+//! the panel's search filters (PaletteProvider::m_masterPaletteModel); made at the first call, and again after
+//! paletteTree() is made again
+const mu::palette::PaletteTree& masterPaletteTree();
 //! The engine's texts translated with the status bar's (main.cpp's s_statusScope) while `on`; returns what it was
 bool statusScope(bool on);
-//! The cell `cell` of the palette `palette` of paletteTree(), or null
-const mu::palette::PaletteCell* paletteCell(size_t palette, size_t cell);
+//! The cell `cell` of the palette `palette` of paletteTree() (of masterPaletteTree() with `master`), or null
+const mu::palette::PaletteCell* paletteCell(size_t palette, size_t cell, bool master = false);
 //! PaletteCellIconEngine::paintCell (without the background): the cell's element drawn in `rect` as the palette of mag
 //! `paletteMag` shows it, in `color`
 void paintPaletteCell(muse::draw::Painter& painter, const mu::palette::PaletteCell& cell, double paletteMag, const muse::RectF& rect,

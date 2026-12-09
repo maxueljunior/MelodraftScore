@@ -9936,8 +9936,11 @@ test.describe('light version', () => {
       });
       await page.screenshot({ path: `test-results/special-chars-common-${size.width}.png` });
       await dialog.getByRole('tab', { name: 'Símbolos musicais' }).click();
-      await page.keyboard.press('Escape');
+      // (item L10g2: the window stays open when the text's editing ends, as the desktop's; its own button closes it)
+      await dialog.getByRole('button', { name: 'Fechar' }).click();
       await expect(dialog).toBeHidden();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#text-bar')).toBeHidden();
     }
     expect(errors).toEqual([]);
   });
@@ -10028,6 +10031,150 @@ test.describe('light version', () => {
       const cellBox = (await grid.locator('.pal-cell').first().boundingBox())!;
       expect(cellBox.height).toBeGreaterThanOrEqual(size.width < 1100 ? 30 : 27);
     }
+    expect(errors).toEqual([]);
+  });
+
+  // Item L10g2: the panel's menu (single click, one palette at a time, collapse and expand all), a palette's menu (Hide
+  // palette), the search (Ctrl+F9: the master tree filtered, Enter applies the first found, Esc ends it) and Insert
+  // special characters left open after the text's editing, its cell applied to the selection; the three screens
+  test('Palettes: the menus, the search, special characters with no text', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/note-input/recorded.mscz');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(2, { timeout: 60_000 });
+    const mscx = async () => {
+      const { files } = await dumpOf(page);
+      return Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+    };
+    const panel = page.locator('#panel');
+    const heads = panel.locator('.pal-head');
+    await expect(heads).toHaveCount(13);
+    const menuItem = (name: string) => page.locator('.pop').getByRole('menuitem', { name, exact: true });
+    const panelMenu = async (name: string) => {
+      await page.locator('#panel-more').click();
+      await page.locator('.pop').getByRole('menuitemcheckbox', { name, exact: true }).or(menuItem(name)).click();
+    };
+
+    // The panel's "More options": Expand all, then Collapse all
+    await page.locator('#panel-more').click();
+    await expect(page.locator('.pop').getByRole('menuitemcheckbox', { name: 'Clique simples para abrir uma paleta' })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('.pop').getByRole('menuitemcheckbox', { name: 'Abrir apenas uma paleta por vez' })).toHaveAttribute('aria-checked', 'false');
+    await menuItem('Expandir todas as paletas').click();
+    for (const head of await heads.all()) await expect(head).toHaveAttribute('aria-expanded', 'true');
+    await panelMenu('Colapsar todas as paletas');
+    for (const head of await heads.all()) await expect(head).toHaveAttribute('aria-expanded', 'false');
+    // One palette at a time: opening a second closes the first; Expand all is off then
+    await panelMenu('Abrir apenas uma paleta por vez');
+    await heads.nth(0).click();
+    await heads.nth(1).click();
+    await expect(heads.nth(0)).toHaveAttribute('aria-expanded', 'false');
+    await expect(heads.nth(1)).toHaveAttribute('aria-expanded', 'true');
+    await page.locator('#panel-more').click();
+    await expect(menuItem('Expandir todas as paletas')).toHaveAttribute('aria-disabled', 'true');
+    // (the menu opened by the mouse, the keyboard on its button: Esc closes it)
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.pop[role="menu"]')).toHaveCount(0);
+    await panelMenu('Abrir apenas uma paleta por vez');
+    // Without "Single-click to open a palette" a click does not open it, a double click does
+    await panelMenu('Clique simples para abrir uma paleta');
+    await heads.nth(2).click();
+    await expect(heads.nth(2)).toHaveAttribute('aria-expanded', 'false');
+    await heads.nth(2).dblclick();
+    await expect(heads.nth(2)).toHaveAttribute('aria-expanded', 'true');
+    await panelMenu('Clique simples para abrir uma paleta');
+    await panelMenu('Colapsar todas as paletas');
+
+    // A palette's menu: Hide palette; it is in "Add palettes" again
+    await heads.first().hover();
+    await panel.locator('#pal-menu-0').click();
+    await menuItem('Ocultar paleta').click();
+    await expect(heads).toHaveCount(12);
+    await expect(heads.first()).toHaveText('Armaduras de clave');
+    await expect(panel.locator('#pal-head-1')).toBeFocused();
+    await panel.locator('.pal-add').click();
+    await expect(panel.locator('.pal-more').getByRole('button', { name: 'Adicionar paleta Claves' })).toBeVisible();
+    await panel.locator('.pal-add').click();
+
+    // The search: Ctrl+F9 with a note selected; Enter applies the first cell found
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+F9');
+    const field = panel.locator('#pal-search');
+    await expect(field).toBeFocused();
+    await expect(panel.locator('.pal-hint')).toHaveText('Começe a digitar para pesquisar todas as paletas');
+    await expect(heads.first()).toBeHidden();
+    await field.fill('trinado');
+    const found = panel.locator('#pal-results .pal-cell');
+    await expect(found.first()).toBeVisible();
+    for (const cell of await found.all()) expect((await cell.getAttribute('aria-label'))!.toLowerCase()).toContain('trinado');
+    await expect(panel.locator('#pal-results .pal-found').first()).toBeVisible();
+    await expect(found.first().locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+    const trills = async () => ((await mscx()).match(/<Trill>|ornamentTrill/g) ?? []).length;
+    const trillsBefore = await trills();
+    await page.keyboard.press('Enter');
+    await expect.poll(trills).toBeGreaterThan(trillsBefore);
+    // A palette's name finds all its cells (Claves, hidden in the panel, is in the master tree)
+    await field.fill('claves');
+    await expect(panel.locator('#pal-results .pal-found')).toHaveText(['Claves']);
+    await expect.poll(() => found.count()).toBeGreaterThan(30);
+    await field.fill('qqzzqq');
+    await expect(panel.locator('.pal-hint')).toHaveText('Nenhum resultado encontrado');
+    await expect(found).toHaveCount(0);
+    await field.fill('fermata');
+    for (const size of [{ width: 1600, height: 1000 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      if (!(await panel.isVisible())) await page.locator('#rail [data-panel="palettes"]').click();
+      await expect(field).toBeVisible();
+      // (the panel's menu reachable on every screen)
+      await expect(page.locator('#panel-more')).toBeVisible();
+      await expect(found.first().locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+      await found.first().locator('.pal-icon').evaluate((icon) => {
+        const image = new Image();
+        image.src = /url\("(.*)"\)/.exec((icon as HTMLElement).style.backgroundImage)![1];
+        return image.decode();
+      });
+      await page.screenshot({ path: `test-results/palettes-search-${size.width}.png` });
+      const box = (await panel.boundingBox())!;
+      const fieldBox = (await panel.locator('.pal-search').boundingBox())!;
+      expect(fieldBox.x + fieldBox.width).toBeLessThanOrEqual(box.x + box.width);
+      expect(fieldBox.height).toBeGreaterThanOrEqual(size.width < 1100 ? 44 : 32);
+    }
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    if (!(await panel.isVisible())) await page.locator('#rail [data-panel="palettes"]').click();
+    // Esc ends the search: the palettes again, the keyboard on "Add palettes"
+    await field.focus();
+    await page.keyboard.press('Escape');
+    await expect(field).toBeHidden();
+    await expect(heads).toHaveCount(12);
+    await expect(panel.locator('.pal-add')).toBeFocused();
+
+    // Insert special characters stays open when the text's editing ends; its music symbol then goes on the selection
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+t');
+    await expect(page.locator('#text-bar')).toBeVisible();
+    await page.keyboard.type('a');
+    await page.keyboard.press('Shift+F2');
+    const dialog = page.locator('#special-chars');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#text-bar')).toBeHidden();
+    await expect(dialog).toBeVisible();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    const segnos = async () => (await mscx()).split('<name>segno</name>').length - 1;
+    const before = await segnos();
+    await dialog.locator('.spc-cell[aria-label="Segno"]').click();
+    await expect.poll(segnos).toBe(before + 1);
+    await dialog.getByRole('button', { name: 'Fechar' }).click();
+    await expect(dialog).toBeHidden();
     expect(errors).toEqual([]);
   });
 

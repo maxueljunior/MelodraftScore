@@ -2795,7 +2795,7 @@ async function handle(data: EngineRequest): Promise<void> {
           paletteTexts = data.texts;
           translateStatus(engine);
         }
-        const json = text(engine.ccall('leve_action_palettes', 'number', ['string'], [data.actions]));
+        const json = text(engine.ccall('leve_action_palettes', 'number', ['string', 'number'], [data.actions, data.master ? 1 : 0]));
         reply({ id: data.id, ok: true, result: json === null ? null : JSON.parse(json).palettes });
         break;
       }
@@ -2807,8 +2807,8 @@ async function handle(data: EngineRequest): Promise<void> {
           engine.ccall(
             'leve_action_palette_cells',
             'number',
-            ['number', 'number', 'number', 'number', 'string'],
-            [data.palette, data.width, data.height, data.scale, data.color],
+            ['number', 'number', 'number', 'number', 'string', 'number'],
+            [data.palette, data.width, data.height, data.scale, data.color, data.master ? 1 : 0],
           ),
         );
         if (json === null) {

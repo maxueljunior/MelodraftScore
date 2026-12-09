@@ -1,0 +1,4 @@
+[
+  {"name": "a music symbol of Insert special characters with no text edited (segno) on a measure", "keys": ["find:1", "staff-text", "type:a", "show-keys", "real:wait:1200", "real:click:886,356", "ins:sym%20segno", "esc", "find:2", "real:click:886,356", "spc:sym%20segno"]},
+  {"name": "a character with no text edited (flat): taken by nothing", "keys": ["find:4", "real:click:598,280", "spc:char%20266d"]}
+]

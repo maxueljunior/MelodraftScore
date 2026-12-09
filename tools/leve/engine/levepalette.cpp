@@ -35,6 +35,7 @@ struct PaletteAction {
 };
 std::map<std::string, PaletteAction> s_actions;
 PaletteTreePtr s_tree;
+PaletteTreePtr s_masterTree;
 
 //! palettecell.cpp's needsStaff
 bool needsStaff(const ElementPtr& e)
@@ -210,14 +211,26 @@ const PaletteTree& leve::paletteTree(const std::string* actions)
         //! (in the app's language, the texts the page gave: also when "palette-apply" done again builds it first)
         const bool was = leve::statusScope(true);
         s_tree = PaletteCreator().newDefaultPaletteTree();
+        s_masterTree.reset();
         leve::statusScope(was);
     }
     return *s_tree;
 }
 
-const PaletteCell* leve::paletteCell(size_t palette, size_t cell)
+const PaletteTree& leve::masterPaletteTree()
 {
-    const PaletteTree& tree = paletteTree();
+    paletteTree();
+    if (!s_masterTree) {
+        const bool was = leve::statusScope(true);
+        s_masterTree = PaletteCreator().newMasterPaletteTree();
+        leve::statusScope(was);
+    }
+    return *s_masterTree;
+}
+
+const PaletteCell* leve::paletteCell(size_t palette, size_t cell, bool master)
+{
+    const PaletteTree& tree = master ? masterPaletteTree() : paletteTree();
     if (palette >= tree.palettes.size() || cell >= tree.palettes[palette]->cells().size()) {
         return nullptr;
     }

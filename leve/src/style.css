@@ -2360,9 +2360,10 @@ body.mnemonics .menubar u {
     display: none !important;
   }
   /* The Mixer's options (which aux sends and channels show) and the Layout panel's (instrument ordering, expand and
-     collapse all) stay reachable on a tablet and a phone. */
+     collapse all) and the Palettes panel's (item L10g2) stay reachable on a tablet and a phone. */
   .app[data-panel='mixer'] #panel-more,
-  .app[data-panel='layout'] #panel-more {
+  .app[data-panel='layout'] #panel-more,
+  .app[data-panel='palettes'] #panel-more {
     display: inline-flex !important;
   }
   .menu1,

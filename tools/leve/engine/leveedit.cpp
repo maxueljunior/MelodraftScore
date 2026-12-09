@@ -450,7 +450,8 @@ const char DRUM_APPLY[] = "drum-apply";
 
 //! Item L10g: a cell of the Palettes panel applied (PaletteGridView's click: UserPaletteController::applyPaletteElement,
 //! NotationInteraction::applyPaletteElement), and a cell of Insert special characters with no text edited (the same, from
-//! its dialog). The page sends "palette-apply" with args "cell P C M", "sym <name> M" or "char <hex> M" (paletteApply).
+//! its dialog). The page sends "palette-apply" with args "cell P C M", "master P C M" (a cell
+//! of the master palette tree, the search's: item L10g2), "sym <name> M" or "char <hex> M" (paletteApply).
 const char PALETTE_APPLY[] = "palette-apply";
 
 //! Item L9r22: "drum-note" (see above). False for args that are not a drum of the input's drumset.
@@ -5022,7 +5023,8 @@ void applyPaletteElementToRange(EngravingItem* element, Score* score, const Sele
 }
 
 //! Item L10g: "palette-apply" (see PALETTE_APPLY). NotationInteraction::applyPaletteElement ("Apply palette element:
-//! %1") with the element of a palette's cell, `args` "cell P C M" (the cell C of the palette P of leve::paletteTree), or
+//! %1") with the element of a palette's cell, `args` "cell P C M" (the cell C of the palette P of leve::paletteTree;
+//! "master P C M", of leve::masterPaletteTree), or
 //! of a cell of Insert special characters with no text edited, "sym <SMuFL name> M" (a Symbol) or "char <hexadecimal>
 //! M" (an FSymbol); M the keys held, 1 for Shift and 2 for Ctrl. False when there is nothing selected or no such cell.
 bool paletteApply(Score* score, const std::string& args, leve::ActionOut& out)
@@ -5032,13 +5034,13 @@ bool paletteApply(Score* score, const std::string& args, leve::ActionOut& out)
     in >> kind;
     EngravingItem* element = nullptr;
     std::unique_ptr<EngravingItem> owned;
-    if (kind == "cell") {
+    if (kind == "cell" || kind == "master") {
         size_t palette = 0;
         size_t cell = 0;
         if (!(in >> palette >> cell)) {
             return false;
         }
-        const mu::palette::PaletteCell* found = leve::paletteCell(palette, cell);
+        const mu::palette::PaletteCell* found = leve::paletteCell(palette, cell, kind == "master");
         if (!found || !found->element || found->element->isInstrumentChange() || found->element->isFretDiagram()) {
             return false;
         }
@@ -5051,8 +5053,10 @@ bool paletteApply(Score* score, const std::string& args, leve::ActionOut& out)
             if (id == SymId::noSym) {
                 return false;
             }
+            //! (SpecialCharactersDialog's cells: setSym with the palettes' engraving font, which the symbol keeps and
+            //! writes, <font>; item L10g2, against the real app's gNN)
             Symbol* symbol = Factory::createSymbol(gpaletteScore->dummy());
-            symbol->setSym(id);
+            symbol->setSym(id, gpaletteScore->engravingFont());
             owned.reset(symbol);
         } else {
             char* end = nullptr;
@@ -5107,10 +5111,10 @@ bool paletteApplyToText(Score* score, const std::string& args)
     std::string kind;
     size_t palette = 0;
     size_t cell = 0;
-    if (!(in >> kind >> palette >> cell) || kind != "cell") {
+    if (!(in >> kind >> palette >> cell) || (kind != "cell" && kind != "master")) {
         return false;
     }
-    const mu::palette::PaletteCell* found = leve::paletteCell(palette, cell);
+    const mu::palette::PaletteCell* found = leve::paletteCell(palette, cell, kind == "master");
     const EngravingItem* element = found ? found->element.get() : nullptr;
     if (element && element->isSymbol()) {
         return textInsert(score, "sym " + std::string(SymNames::nameForSymId(toSymbol(element)->sym()).ascii()));

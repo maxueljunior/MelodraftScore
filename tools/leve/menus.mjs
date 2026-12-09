@@ -355,6 +355,8 @@ const TOOLBAR = [
   'text-b', 'text-i', 'text-u', 'text-s', 'text-sub', 'text-sup',
   // Item L10c4: Insert special characters (Shift+F2, the text edited's; the Properties panel's button)
   'show-keys',
+  // Item L10g2: the palettes' search (Ctrl+F9) and the cell chosen applied (PaletteRootModel)
+  'palette-search', 'apply-current-palette-element',
 ].filter((code, index, list) => list.indexOf(code) === index);
 const actionX = {};
 const actions = Object.fromEntries(
@@ -1882,13 +1884,16 @@ const paletteDataText = `// Written by tools/leve/menus.mjs from the MuseScore S
 export const PALETTE_ACTIONS = ${JSON.stringify(paletteActions.map((a) => a.join('\t')).join('\n'))};
 `;
 const paletteActionNames = paletteActions.map((a) => a[2]);
+// Item L10g2: the panel's texts of the context "global" (PalettesPanel's search found nothing)
+const PALETTE_GLOBAL_TEXTS = ['No results found'];
 const paletteTexts = Object.fromEntries(
   Object.entries({ pt: 'pt_BR', ...LOCALES }).map(([l, code]) => [
     `leve/src/locales/palette.${l}.data.ts`,
     `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // The palettes' texts in ${l === 'pt' ? 'Brazilian Portuguese' : LANGUAGE_NAMES[l]} for the engine (item L10g): MuseScore's translation (share/locale/musescore_${code}.ts) of
-// the context "palette" and of the palettes' actions' names (context "action"), in the form of the status bar's file.
-export default ${JSON.stringify([...translationLines(`musescore_${code}.ts`, ['palette']), ...translationLines(`musescore_${code}.ts`, ['action'], paletteActionNames)].join('\n'))};
+// the context "palette", of the palettes' actions' names (context "action") and of the panel's texts of the context "global",
+// in the form of the status bar's file.
+export default ${JSON.stringify([...translationLines(`musescore_${code}.ts`, ['palette']), ...translationLines(`musescore_${code}.ts`, ['action'], paletteActionNames), ...translationLines(`musescore_${code}.ts`, ['global'], PALETTE_GLOBAL_TEXTS)].join('\n'))};
 `,
   ]),
 );
