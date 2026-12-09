@@ -53,6 +53,7 @@
 #include "engraving/dom/stringdata.h"
 #include "engraving/dom/stringtunings.h"
 #include "engraving/dom/spanner.h"
+#include "engraving/dom/symbol.h"
 #include "engraving/dom/system.h"
 #include "engraving/dom/tie.h"
 #include "engraving/dom/timesig.h"
@@ -3920,6 +3921,10 @@ const char TEXT_INPUT[] = "text-input";
 const char TEXT_PREEDIT[] = "text-preedit";
 const char TEXT_CLICK[] = "text-click";
 const char TEXT_SELECT[] = "text-select";
+//! Item L10c4: a cell of Insert special characters applied to the text edited (PaletteWidget::applyElementAtIndex,
+//! NotationInteraction::applyPaletteElement): `args` "sym <SMuFL name>" (a Symbol) or "char <code in hexadecimal>" (an
+//! FSymbol)
+const char TEXT_INSERT[] = "text-insert";
 //! registerAction("edit-element", &Controller::startEditSelectedElement) and "edit-text" (startEditSelectedText)
 const char EDIT_ELEMENT[] = "edit-element";
 const char EDIT_TEXT[] = "edit-text";
@@ -3950,7 +3955,8 @@ bool textStyleOf(const std::string& code, TextStyleType& type)
 
 bool textEditCode(const std::string& code)
 {
-    return code == TEXT_KEY || code == TEXT_INPUT || code == TEXT_PREEDIT || code == TEXT_CLICK || code == TEXT_SELECT;
+    return code == TEXT_KEY || code == TEXT_INPUT || code == TEXT_PREEDIT || code == TEXT_CLICK || code == TEXT_SELECT
+           || code == TEXT_INSERT;
 }
 
 //! Item L10c2: the formatting of the text edited. registerAction("text-b", &Interaction::toggleBold,
@@ -3998,7 +4004,8 @@ bool l10cAction(const std::string& code)
 bool l10cMayEdit(const std::string& code)
 {
     TextStyleType type;
-    return textStyleOf(code, type) || code == ADD_DYNAMIC || code == TEXT_KEY || code == TEXT_INPUT || textFormatCode(code);
+    return textStyleOf(code, type) || code == ADD_DYNAMIC || code == TEXT_KEY || code == TEXT_INPUT || code == TEXT_INSERT
+           || textFormatCode(code);
 }
 
 //! NotationInteraction::isTextEditingStarted
@@ -4474,6 +4481,52 @@ void pasteText(Score* score, const std::string& clipboard)
     leve::checkAndShowError();
 }
 
+//! Item L10c4: Insert special characters' cell applied to the text edited (TEXT_INSERT). NotationInteraction::
+//! applyPaletteElement ("Apply palette element: %1") with the text the selection, and applyDropPaletteElement with the
+//! editing's EditData: TextBase::acceptDrop and drop (a Symbol: insertSym, the symbol in the font ScoreText, which the
+//! file keeps as <sym>; an FSymbol: its character, in the text's font when the cursor's was ScoreText)
+bool textInsert(Score* score, const std::string& args)
+{
+    EngravingItem* dropped = nullptr;
+    if (args.rfind("sym ", 0) == 0) {
+        const SymId id = SymNames::symIdByName(String::fromUtf8(args.substr(4).c_str()));
+        if (id == SymId::noSym) {
+            return false;
+        }
+        Symbol* symbol = Factory::createSymbol(score->dummy());
+        symbol->setSym(id);
+        dropped = symbol;
+    } else if (args.rfind("char ", 0) == 0) {
+        char* end = nullptr;
+        const unsigned long code = std::strtoul(args.c_str() + 5, &end, 16);
+        if (end == args.c_str() + 5 || *end || code == 0 || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) {
+            return false;
+        }
+        FSymbol* symbol = Factory::createFSymbol(score->dummy());
+        symbol->setCode(static_cast<char32_t>(code));
+        dropped = symbol;
+    } else {
+        return false;
+    }
+    TextBase* text = toTextBase(s_editData.element);
+    s_editData.dropElement = dropped;
+    s_editData.track = text->track();
+    if (score->selection().isNone() || !text->acceptDrop(s_editData)) {
+        s_editData.dropElement = nullptr;
+        delete dropped;
+        return false;
+    }
+    score->startCmd(TranslatableString("undoableAction", "Apply palette element: %1").arg(dropped->typeUserName()));
+    //! (drop deletes the element dropped)
+    text->drop(s_editData);
+    s_editData.dropElement = nullptr;
+    score->setSelectionChanged(true);
+    score->endCmd();
+    leve::noteInputSelectionNotify(score);
+    leve::checkAndShowError();
+    return true;
+}
+
 //! Item L10c2: the formatting of the text edited (textFormatOf's codes). NotationInteraction::toggleFontStyle ("Format
 //! text": the style the selection has, or the cursor's, with the one asked for switched) and toggleVerticalAlignment
 //! (the subscript or superscript, or back to normal when it is that already); and for the font and the size,
@@ -4817,6 +4870,9 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         }
         if (textFormatCode(code)) {
             return textFormat(score, code, args);
+        }
+        if (code == TEXT_INSERT) {
+            return textInsert(score, args);
         }
         if (code != EDIT_ELEMENT && code != EDIT_TEXT) {
             endEditText(score);

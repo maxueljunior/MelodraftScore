@@ -9759,6 +9759,108 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
   });
 
+  // Item L10c4: Insert special characters (Shift+F2 and the text bar's button): a character of Common symbols, a music
+  // symbol (<sym>), a block of Unicode symbols, the keyboard in the grid, and Esc; on the three screens it shows whole
+  test('Insert special characters: the symbols and characters put in the text edited', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/note-input/recorded.mscz');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(2, { timeout: 60_000 });
+    const textOf = async () => {
+      const { files } = await dumpOf(page);
+      // (the file's text is UTF-8)
+      const mscx = Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+      return [...mscx.matchAll(/<StaffText>[\s\S]*?<text>([\s\S]*?)<\/text>/g)].map((m) => m[1]);
+    };
+    const dialog = page.locator('#special-chars');
+    const input = page.locator('.text-edit-input');
+    const keysButton = page.locator('#text-bar [data-a="show-keys"]');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+t');
+    await expect(page.locator('#text-bar')).toBeVisible();
+    await expect(keysButton).toHaveAttribute('title', 'Inserir caracteres especiais... (Shift+F2)');
+    await page.keyboard.type('a');
+    await page.keyboard.press('Shift+F2');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('h2')).toHaveText('Caracteres especiais');
+    await expect(dialog.getByRole('tab', { name: 'Símbolos comuns' })).toHaveAttribute('aria-selected', 'true');
+    await expect(keysButton).toHaveAttribute('aria-pressed', 'true');
+    await expect(dialog.locator('.spc-cell[aria-label="Segno"] .spc-icon')).toBeVisible();
+    // Common symbols: © (a character), then the segno (the music font's, an icon), the keyboard staying in the text
+    await dialog.locator('.spc-cell[aria-label="©"]').click();
+    await expect(input).toBeFocused();
+    await expect(dialog.locator('.spc-cell[aria-label="Segno"]')).toHaveCount(1);
+    await dialog.locator('.spc-cell[aria-label="Segno"]').click();
+    await page.keyboard.type('b');
+    // Unicode symbols: Basic Latin first; Arrows chosen, its first cell by the keyboard
+    await dialog.getByRole('tab', { name: 'Símbolos Unicode' }).click();
+    await expect(dialog.locator('.spc-cell[aria-label="0x00026 &"]')).toHaveCount(1);
+    await dialog.locator('.spc-range').selectOption({ label: 'Setas' });
+    await dialog.locator('.spc-cell').first().focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(dialog.locator('.spc-cell[aria-label="0x02191 ↑"]')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(input).toBeFocused();
+    // Musical symbols: the SMuFL ranges, the first chosen, its icons drawn by the engine
+    await dialog.getByRole('tab', { name: 'Símbolos musicais' }).click();
+    await expect(dialog.locator('.spc-range option').first()).toHaveText('Accordion');
+    await expect(dialog.locator('.spc-cell .spc-icon').first()).toBeVisible();
+    await dialog.locator('.spc-cell').first().click();
+    // Esc in the window closes it, and Shift+F2 opens and closes it again
+    await dialog.locator('.spc-cell').first().focus();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(input).toBeFocused();
+    await page.keyboard.press('Shift+F2');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Shift+F2');
+    await expect(dialog).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect.poll(textOf).toEqual(['a©<sym>segno</sym><font face="Edwin"/>b↑<sym>accdnRH3RanksPiccolo</sym>']);
+
+    // On the three screens the window shows whole, and closes when the text's editing ends
+    for (const size of [{ width: 1600, height: 1000 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      if (await page.locator('#panel-close').isVisible()) await page.locator('#panel-close').click();
+      await page.locator('#score').focus();
+      await page.keyboard.press('Control+Home');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Control+t');
+      await expect(page.locator('#text-bar')).toBeVisible();
+      await keysButton.click();
+      await expect(dialog).toBeVisible();
+      await expect(dialog.locator('.spc-cell .spc-icon').first()).toBeVisible();
+      await page.screenshot({ path: `test-results/special-chars-${size.width}.png` });
+      const box = (await dialog.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+      for (const tab of await dialog.getByRole('tab').all()) {
+        const tabBox = (await tab.boundingBox())!;
+        expect(tabBox.x + tabBox.width).toBeLessThanOrEqual(box.x + box.width);
+      }
+      await dialog.getByRole('tab', { name: 'Símbolos comuns' }).click();
+      await expect(dialog.locator('.spc-cell[aria-label="Segno"] .spc-icon')).toBeVisible();
+      // (the icons' picture decoded before the capture)
+      await dialog.locator('.spc-cell[aria-label="Segno"] .spc-icon').evaluate((icon) => {
+        const image = new Image();
+        image.src = /url\("(.*)"\)/.exec((icon as HTMLElement).style.backgroundImage)![1];
+        return image.decode();
+      });
+      await page.screenshot({ path: `test-results/special-chars-common-${size.width}.png` });
+      await dialog.getByRole('tab', { name: 'Símbolos musicais' }).click();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+    }
+    expect(errors).toEqual([]);
+  });
+
   // Item L11: the guide "Your first score", walked through to the end on the three screens: it opens by itself on the
   // first visit, each step points at its element and waits for it to be done (the keys on a computer, the fingers on a
   // tablet and a phone), up to the score saved and exported; then it does not open by itself again, and Help opens it.

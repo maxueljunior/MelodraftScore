@@ -267,6 +267,13 @@ export interface KitNoteheads extends DrawnPage {
   groups: Record<string, [string, string, string, string]>;
 }
 
+/** Item L10c4: Insert special characters' music symbols (leve_action_symbol_icons): [SMuFL name, name in the app's
+ *  language] of each, and their icons one under the other (`icons`: [size, count]) drawn in `page`. */
+export interface SymbolIcons extends DrawnPage {
+  icons: [number, number];
+  syms: [string, string][];
+}
+
 /** Item L9r21: Customize kit's picture of the drum (leve_action_kit_example), one unit to one pixel of `size`. */
 export interface KitExample extends DrawnPage {
   size: [number, number];
@@ -894,6 +901,11 @@ export type EngineRequest =
   | { id: number; type: 'kitLoad'; args: string; xml: string; force: boolean }
   | { id: number; type: 'kitSave' }
   | { id: number; type: 'kitNoteheads'; size: number; color: string }
+  /** Item L10c4: Insert special characters' "Musical symbols" list, [name, count] (leve_action_symbol_ranges); and
+   *  `count` symbols from `first` of the list `range` (-1: those of "Common symbols"), with icons of `size` pixels in
+   *  `color` (leve_action_symbol_icons) */
+  | { id: number; type: 'symbolRanges' }
+  | { id: number; type: 'symbolIcons'; range: number; first: number; count: number; size: number; color: string }
   | {
       id: number;
       type: 'kitExample';
@@ -1039,6 +1051,8 @@ export type EngineResult = {
   kitLoad: KitLoaded | null;
   kitSave: string | null;
   kitNoteheads: KitNoteheads | null;
+  symbolRanges: [string, number][];
+  symbolIcons: SymbolIcons | null;
   kitExample: KitExample | null;
   playInputNotes: null;
   playMetronome: null;

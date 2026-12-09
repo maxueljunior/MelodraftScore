@@ -1,0 +1,190 @@
+/* Insert special characters (specialChars.ts, item L10c4), downloaded with it. A window over the score that leaves it
+   usable (the desktop's tool window): the title and its close cross, the three tabs, the list of ranges (Musical and
+   Unicode symbols) and the cells, square, the rows in view only. The tokens are style.css's. */
+.spc {
+  --spc-fallback: 'Archivo Variable', 'Segoe UI Symbol', 'Noto Sans Symbols 2', system-ui, sans-serif;
+  position: fixed;
+  z-index: 30;
+  right: 16px;
+  bottom: 44px;
+  display: flex;
+  flex-direction: column;
+  width: min(456px, calc(100vw - 32px));
+  height: min(400px, calc(100dvh - 160px));
+  border: 1px solid var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.spc[hidden] {
+  display: none;
+}
+.spc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 4px 0 14px;
+  border-bottom: 2px solid var(--ink);
+  flex: none;
+}
+.spc-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+}
+.spc-tabs {
+  display: flex;
+  flex: none;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--rule);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.spc-tab {
+  flex: none;
+  min-height: var(--hit);
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.spc-tab:hover {
+  color: var(--ink);
+}
+.spc-tab[aria-selected='true'] {
+  color: var(--jacket);
+  border-bottom-color: var(--jacket);
+}
+.spc-tab:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: -2px;
+}
+.spc-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px;
+}
+/* (the app's select, as the dialogs' in style.css) */
+.spc-range {
+  flex: none;
+  width: 100%;
+  height: var(--hit);
+  padding: 0 34px 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%230d1120' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 8px center / 18px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-variation-settings: inherit;
+  appearance: none;
+  cursor: pointer;
+}
+.spc-range:hover {
+  background-color: var(--paper);
+}
+.spc-range:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: 1px;
+}
+.spc-range[hidden] {
+  display: none;
+}
+.spc-scroll {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--rule);
+  background: #fff;
+  scrollbar-color: var(--ink-soft) transparent;
+  scrollbar-width: thin;
+}
+.spc-spacer {
+  position: relative;
+}
+.spc-grid {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  grid-auto-rows: var(--spc-cell, 40px);
+}
+.spc-cell {
+  display: grid;
+  place-items: center;
+  width: var(--spc-cell, 40px);
+  height: var(--spc-cell, 40px);
+  padding: 0;
+  border: 0;
+  border-right: 1px solid rgb(13 17 32 / 8%);
+  border-bottom: 1px solid rgb(13 17 32 / 8%);
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.spc-cell:hover {
+  background: rgb(31 62 158 / 10%);
+}
+.spc-cell:active {
+  background: rgb(31 62 158 / 22%);
+}
+.spc-cell:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: -2px;
+}
+.spc-char {
+  font-family: var(--spc-family, var(--spc-fallback));
+  font-size: 20px;
+  line-height: 1;
+}
+.spc-icon {
+  display: block;
+  width: 40px;
+  height: 40px;
+  background-repeat: no-repeat;
+}
+.spc-cell[aria-busy='true']::after {
+  content: '';
+  width: 14px;
+  height: 2px;
+  background: var(--rule);
+}
+@media (max-width: 600px) {
+  /* On a phone: across the screen, under the bars, so that the keyboard does not cover it */
+  .spc {
+    top: 112px;
+    right: 8px;
+    bottom: auto;
+    left: 8px;
+    width: auto;
+    height: min(340px, 44dvh);
+  }
+  /* (the three tabs share the width, their names on two lines when they must) */
+  .spc-tabs {
+    padding: 0 4px;
+  }
+  .spc-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 4px 6px;
+    white-space: normal;
+    line-height: 1.2;
+  }
+}

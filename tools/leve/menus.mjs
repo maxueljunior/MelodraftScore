@@ -353,6 +353,8 @@ const TOOLBAR = [
   ...['1', '2', '4', '8', '16', '32', '64', '128', '256', '512', '1024'].map((n) => `pad-note-${n}-TAB`), 'rest-TAB',
   // Item L10c2: the formatting of the text edited (Ctrl+B, Ctrl+I and Ctrl+U; the others have no key)
   'text-b', 'text-i', 'text-u', 'text-s', 'text-sub', 'text-sup',
+  // Item L10c4: Insert special characters (Shift+F2, the text edited's; the Properties panel's button)
+  'show-keys',
 ].filter((code, index, list) => list.indexOf(code) === index);
 const actionX = {};
 const actions = Object.fromEntries(
@@ -1792,7 +1794,54 @@ export const NEW_SCORE_TEMPO: Record<${tempoNames.map((k) => `'${k}'`).join(' | 
 export const NEW_SCORE_CATEGORIES: Record<string, InLanguages> = ${JSON.stringify(newScoreCategories)};
 `;
 
+// Item L10c4: Insert special characters (SpecialCharactersDialog, src/palette/widgets/specialcharactersdialog.ui and .cpp):
+// its title and tabs, the characters of "Common symbols" (unicodeAccidentals, then the engine's commonScoreSymbols, then
+// commonTextSymbols) and the Unicode blocks of "Unicode symbols" (unicodeRanges, with their names in every language), in
+// the dialog's order. The page loads it when the dialog opens.
+const outSpecial = 'leve/src/specialCharsData.ts';
+const specialSource = readFileSync(join(ms, 'src/palette/widgets/specialcharactersdialog.cpp'), 'utf8');
+const specialUi = readFileSync(join(ms, 'src/palette/widgets/specialcharactersdialog.ui'), 'utf8');
+if (!specialUi.includes('<string>Special characters</string>')) throw new Error('specialcharactersdialog.ui has another title');
+const specialCodes = (name) => {
+  const body = specialSource.match(new RegExp(String.raw`static constexpr char32_t ${name}\[\] = \{([\s\S]*?)\};`))?.[1];
+  if (!body) throw new Error(`no ${name} in specialcharactersdialog.cpp`);
+  // (the commented-out codes left out)
+  return [...body.replace(/\/\/[^\n]*/g, '').matchAll(/0x([0-9a-fA-F]+)/g)].map((m) => parseInt(m[1], 16));
+};
+const specialText = (en) => {
+  if (!specialSource.includes(`muse::qtrc("palette", "${en}")`)) throw new Error(`no "${en}" in specialcharactersdialog.cpp`);
+  return inLanguages('palette', en);
+};
+const specialTexts = {
+  title: inLanguages('SpecialCharactersDialog', 'Special characters'),
+  common: specialText('Common symbols'),
+  musical: specialText('Musical symbols'),
+  unicode: specialText('Unicode symbols'),
+};
+// (a block's name untranslated is in English, as qtrc gives it, without counting it missing)
+const rangeName = (en) => ({ en, pt: pt.get(`palette/unicodeRanges\u0000${en}`) ?? en, ...xOf('palette/unicodeRanges', en) });
+const unicodeRanges = [
+  ...specialSource.matchAll(/\{\s*0x([0-9A-Fa-f]+),\s*0x([0-9A-Fa-f]+),\s*QT_TRANSLATE_NOOP\("palette\/unicodeRanges",\s*"([^"]+)"\)\s*,?\s*\}/g),
+].map((m) => [parseInt(m[1], 16), parseInt(m[2], 16), rangeName(m[3])]);
+if (unicodeRanges.length < 200 || unicodeRanges[0][2].en !== 'Basic Latin') throw new Error('specialcharactersdialog.cpp has not got its unicodeRanges');
+const specialDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L10c4: Insert special characters (SpecialCharactersDialog): its texts in every language of the app (MuseScore's own
+// translation; a text it has not translated is in English, as in the app), the characters of "Common symbols" before and
+// after the music font's symbols (unicodeAccidentals and commonTextSymbols) and the Unicode blocks of "Unicode symbols"
+// (unicodeRanges: the first and the last code, and the name), in the dialog's order.
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export const SPECIAL_TEXTS: Record<'title' | 'common' | 'musical' | 'unicode', InLanguages> = ${JSON.stringify(specialTexts)};
+
+export const UNICODE_ACCIDENTALS: number[] = ${JSON.stringify(specialCodes('unicodeAccidentals'))};
+
+export const COMMON_TEXT_SYMBOLS: number[] = ${JSON.stringify(specialCodes('commonTextSymbols'))};
+
+export const UNICODE_RANGES: [number, number, InLanguages][] = ${JSON.stringify(unicodeRanges)};
+`;
+
 const outputs = {
+  [outSpecial]: specialDataText,
   [outNewScore]: newScoreDataText,
   [outTuplet]: tupletDataText,
   [outGrid]: gridDataText,

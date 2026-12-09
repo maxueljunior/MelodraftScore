@@ -6,7 +6,8 @@
 // "Dynamics affect" (Preferences > Note input, item L9r13), all voices and this voice only: tests/fixtures/text/
 // dynamics-steps.json against tests/fixtures/text/aNN.mscz and vNN.mscz. Item L10c2: the formatting (text-b to text-sup)
 // of tests/fixtures/text/format-steps.json against fNN.mscz, undone, redone and done again; and the font and the size
-// (text-font, text-size), which the real app sets only in its Properties panel, by what they write.
+// (text-font, text-size), which the real app sets only in its Properties panel, by what they write. Item L10c4: Insert
+// special characters (text-insert) of tests/fixtures/text/special-steps.json against cNN.mscz, the same way.
 //   node tools/leve/check-text.mjs [--write <folder>]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -93,6 +94,13 @@ function runStep(step, name) {
       // (no text edited: the keys typed are the score's, as nothing here)
     } else if (token === 'esc') act('action://notation/cancel');
     else if (FORMAT.has(token)) act(token);
+    // Item L10c4: Insert special characters: the cell applied ("ins:sym <name>" or "ins:char <hex>"); its key and the
+    // clicks in the real app's dialog (show-keys, real:) are the page's
+    else if (token.startsWith('ins:')) {
+      if (!act('text-insert', token.slice(4).replaceAll('%20', ' ')).edited) fail(`${name}: ${token} did not edit`);
+    } else if (token === 'show-keys' || token.startsWith('real:')) {
+      // (nothing in the engine)
+    }
     else if (token.startsWith('font:')) act('text-font', token.slice(5).replaceAll('%20', ' '));
     else if (token.startsWith('size:')) act('text-size', token.slice(5));
     else if (token === 'notation-move-right') json(call('leve_select_action', 'number', ['string'], [token]));
@@ -159,6 +167,7 @@ function checkSteps(file, prefix) {
 }
 checkSteps('steps.json', 's');
 checkSteps('format-steps.json', 'f');
+checkSteps('special-steps.json', 'c');
 
 // Item L9r13's "Dynamics affect" (Preferences > Note input): all voices (the default, prefix a) and this voice only
 // (leve_note_input_prefs with all but 2, prefix v), against the real app with [score] dynamicsApplyToAllVoices=false

@@ -54,6 +54,7 @@ import {
   type DrumCell,
   type DrumPreview,
   type KitNoteheads,
+  type SymbolIcons,
   type OpenedScore,
   type OpenWarning,
   type PageFont,
@@ -2740,6 +2741,36 @@ async function handle(data: EngineRequest): Promise<void> {
         const { result, transfer } = await drawnFrom(json);
         const drawn = result.page as DrawPage & Pick<KitNoteheads, 'icons' | 'syms' | 'groups'>;
         reply({ id: data.id, ok: true, result: { ...result, icons: drawn.icons, syms: drawn.syms, groups: drawn.groups } }, transfer);
+        break;
+      }
+      case 'symbolRanges': {
+        // Item L10c4: Insert special characters' "Musical symbols" list (leve_action_symbol_ranges, in the part "edit";
+        // the SMuFL ranges downloaded first)
+        if (!engine) throw new Error('the engine has not started');
+        await Promise.all([loadPart('edit'), loadAhead(['fonts/smufl/ranges.json'])]);
+        const json = text(engine.ccall('leve_action_symbol_ranges', 'number', []));
+        reply({ id: data.id, ok: true, result: json === null ? [] : JSON.parse(json) });
+        break;
+      }
+      case 'symbolIcons': {
+        // Item L10c4: the icons of Insert special characters' music symbols (leve_action_symbol_icons, in the part "edit")
+        if (!engine) throw new Error('the engine has not started');
+        await Promise.all([loadPart('edit'), loadAhead(['fonts/smufl/ranges.json'])]);
+        const json = text(
+          engine.ccall(
+            'leve_action_symbol_icons',
+            'number',
+            ['number', 'number', 'number', 'number', 'string'],
+            [data.range, data.first, data.count, data.size, data.color],
+          ),
+        );
+        if (json === null) {
+          reply({ id: data.id, ok: true, result: null });
+          break;
+        }
+        const { result, transfer } = await drawnFrom(json);
+        const drawn = result.page as DrawPage & Pick<SymbolIcons, 'icons' | 'syms'>;
+        reply({ id: data.id, ok: true, result: { ...result, icons: drawn.icons, syms: drawn.syms } }, transfer);
         break;
       }
       case 'kitExample': {

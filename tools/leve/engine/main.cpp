@@ -5248,6 +5248,96 @@ char* leve_action_kit_noteheads(double size, const char* color)
     return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
 }
 
+//! Item L10c4: Insert special characters' "Musical symbols" list (SpecialCharactersDialog: Smufl::smuflRanges, the
+//! names of ranges.json in its order, "All symbols" among them), as JSON: [[name, the number of symbols], …]. In the part
+//! "edit" (the page downloads ranges.json first). Freed with leve_free.
+char* leve_action_symbol_ranges()
+{
+    std::string list;
+    for (const auto& [name, ids] : Smufl::smuflRanges()) {
+        list += std::string(list.empty() ? "[" : ", [") + jsonText(name) + ", " + std::to_string(ids.size()) + "]";
+    }
+    return copyText("[" + list + "]");
+}
+
+//! Item L10c4: the symbols of Insert special characters (SpecialCharactersDialog::populateCommon's commonScoreSymbols
+//! for `range` -1, populateSmufl's range number `range` of leve_action_symbol_ranges otherwise), from `first`, at most
+//! `count` of them, each in the palette score's music font (gpaletteScore->engravingFont()) in `color`, centred in
+//! `size` by `size` pixels at the scale 0.25 or less (as SymbolIcon::generateIcon; the palette's cells are about that size), one under the other. In the form of
+//! leve_page_json, with "icons": [size, the number drawn] and "syms": [[SMuFL name, SymNames::translatedUserNameForSymId],
+//! …]. In the part "edit". Freed with leve_free.
+char* leve_action_symbol_icons(int range, int first, int count, double size, const char* color)
+{
+    static const std::vector<SymId> commonScoreSymbols = {
+        SymId::accidentalFlat, SymId::accidentalNatural, SymId::accidentalSharp, SymId::accidentalDoubleFlat,
+        SymId::accidentalDoubleSharp, SymId::metNoteWhole, SymId::metNoteHalfUp, SymId::metNoteQuarterUp, SymId::metNote8thUp,
+        SymId::metNote16thUp, SymId::metNote32ndUp, SymId::metNote64thUp, SymId::metNote128thUp, SymId::metAugmentationDot,
+        SymId::tuplet3, SymId::restWholeLegerLine, SymId::restHalfLegerLine, SymId::restQuarter, SymId::rest8th, SymId::rest16th,
+        SymId::rest32nd, SymId::rest64th, SymId::rest128th, SymId::segno, SymId::coda, SymId::segnoSerpent1, SymId::codaSquare,
+        SymId::repeat1Bar, SymId::repeat2Bars, SymId::repeat4Bars, SymId::gClef, SymId::fClef, SymId::cClef,
+        SymId::lyricsElisionNarrow, SymId::lyricsElision, SymId::lyricsElisionWide, SymId::dynamicPiano, SymId::dynamicMezzo,
+        SymId::dynamicForte, SymId::dynamicNiente, SymId::dynamicRinforzando, SymId::dynamicSforzando, SymId::dynamicZ, SymId::space
+    };
+    if (!gpaletteScore || !color || size <= 0 || first < 0 || count <= 0 || range < -1) {
+        return nullptr;
+    }
+    const std::vector<SymId>* all = &commonScoreSymbols;
+    if (range >= 0) {
+        const auto& ranges = Smufl::smuflRanges();
+        if (static_cast<size_t>(range) >= ranges.size()) {
+            return nullptr;
+        }
+        all = &std::next(ranges.begin(), range)->second;
+    }
+    const size_t from = std::min(static_cast<size_t>(first), all->size());
+    const size_t to = std::min(all->size(), from + static_cast<size_t>(count));
+    const std::vector<SymId> syms(all->begin() + from, all->begin() + to);
+
+    const IEngravingFontPtr font = gpaletteScore->engravingFont();
+    std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
+    {
+        Painter painter(provider, "leve");
+        painter.setAntialiasing(true);
+        const double toEngine = mu::engraving::DPI / DrawData::CANVAS_DPI;
+        const double n = std::max<double>(1.0, static_cast<double>(syms.size()));
+        painter.setViewport(RectF(0.0, 0.0, size, size * n));
+        painter.setWindow(RectF(0.0, 0.0, size * toEngine, size * n * toEngine));
+        painter.beginObject("symbol_icons");
+        painter.scale(toEngine, toEngine);
+        const double defaultScale = 0.25;
+        for (size_t i = 0; i < syms.size(); ++i) {
+            const RectF bbox = font->bbox(syms[i], 1);
+            if (bbox.width() <= 0 || bbox.height() <= 0) {
+                continue;
+            }
+            painter.save();
+            painter.translate(0.0, size * static_cast<double>(i));
+            const double actualSymbolScale = std::min(size / bbox.width(), size / bbox.height());
+            const double mag = std::min(defaultScale, actualSymbolScale);
+            const double xStShift = (size - mag * bbox.width()) / 2 - mag * bbox.left();
+            const double yStShift = (size - mag * bbox.height()) / 2 - mag * bbox.top();
+            painter.setPen(Color::fromString(color));
+            painter.setBrush(Color::transparent);
+            font->draw(syms[i], &painter, mag, PointF(xStShift, yStShift));
+            painter.restore();
+        }
+        painter.endObject();
+    }
+
+    std::string list;
+    s_statusScope = true;
+    for (SymId id : syms) {
+        list += std::string(list.empty() ? "[" : ", [") + "\"" + SymNames::nameForSymId(id).ascii() + "\", "
+                + jsonText(SymNames::translatedUserNameForSymId(id)) + "]";
+    }
+    s_statusScope = false;
+    textsDrawn(*provider->drawData(), provider->drawData()->item);
+    ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
+    const std::string head = "{\"icons\": [" + std::to_string(size) + ", " + std::to_string(syms.size()) + "], \"syms\": [" + list + "], ";
+    const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
+    return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
+}
+
 //! Item L9r21: Customize kit's picture of the drum (drumNote, CustomizeKitDialog::updateExample) for the pitch `pitch`
 //! with the dialog's fields (`line`, the notehead group's XML tag `head` or "custom", `voice`, `stem` 0 auto, 1 up, 2
 //! down) and the quarter notehead of quarterCmb (`quarter`, a SMuFL name; "" for none): its chord, drawn as the

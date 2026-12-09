@@ -1,0 +1,9 @@
+[
+  {"name": "a character of Common symbols (é)", "keys": ["find:1", "staff-text", "type:a", "show-keys", "real:wait:1200", "real:click:556,654", "ins:char%20e9", "show-keys", "type:b", "esc"]},
+  {"name": "a music symbol of Common symbols (segno)", "keys": ["find:2", "staff-text", "type:a", "show-keys", "real:wait:1200", "real:click:886,356", "ins:sym%20segno", "show-keys", "type:b", "esc"]},
+  {"name": "a symbol, then a Unicode accidental (flat) after it", "keys": ["find:3", "staff-text", "type:a", "show-keys", "real:wait:1200", "real:click:886,356", "ins:sym%20segno", "real:click:598,280", "ins:char%20266d", "show-keys", "type:b", "esc"]},
+  {"name": "a symbol of Musical symbols (Accordion, the first)", "keys": ["find:4", "staff-text", "type:a", "show-keys", "real:wait:1200", "real:click:749,227", "real:wait:800", "real:click:820,281", "ins:sym%20accdnRH3RanksPiccolo", "show-keys", "type:b", "esc"]},
+  {"name": "a character of Unicode symbols (Basic Latin, &)", "keys": ["find:5", "staff-text", "type:a", "show-keys", "real:wait:1200", "real:click:890,227", "real:wait:800", "real:click:1083,279", "ins:char%2026", "show-keys", "type:b", "esc"]},
+  {"name": "another Unicode block (Arrows, the first)", "keys": ["find:6", "staff-text", "type:a", "show-keys", "real:wait:1200", "real:click:890,227", "real:wait:800", "real:click:563,647", "real:wait:800", "real:click:820,279", "ins:char%202190", "show-keys", "type:b", "esc"]},
+  {"name": "a symbol replaces the text selected, bold on", "keys": ["find:7", "staff-text", "text-b", "type:abc", "shift+left", "show-keys", "real:wait:1200", "real:click:886,356", "ins:sym%20segno", "show-keys", "type:d", "esc"]}
+]

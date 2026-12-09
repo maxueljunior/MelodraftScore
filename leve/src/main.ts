@@ -4333,11 +4333,17 @@ function showTextBar(): void {
   const text = current && app.dataset.area === 'score' ? selectionShown?.text : undefined;
   app.toggleAttribute('data-texting', !!text);
   textBar.hidden = !text;
-  if (!text) return;
+  // Item L10c4: Insert special characters is the text edited's (closed when its editing ends)
+  if (!text) {
+    specialChars?.close();
+    return;
+  }
   const format = text.format;
   for (const button of textBar.querySelectorAll<HTMLButtonElement>('button[data-a]')) {
-    button.setAttribute('aria-pressed', String(!!format && TEXT_FORMATS[button.dataset.a!](format)));
+    const pressed = TEXT_FORMATS[button.dataset.a!];
+    button.setAttribute('aria-pressed', String(pressed ? !!format && pressed(format) : !!specialChars?.open));
   }
+  specialChars?.setFamily();
   if (document.activeElement !== textFont) textFont.value = format?.family ?? '';
   if (document.activeElement !== textSize) textSize.value = format?.size ? String(format.size) : '';
 }
@@ -4370,6 +4376,37 @@ for (const [input, code] of [
     else input.blur();
   });
 }
+// --- Item L10c4: Insert special characters (show-keys, Shift+F2; PaletteActionsController::toggleSpecialCharactersDialog:
+// open only while a text is edited, closed by the same action), downloaded when first opened.
+let specialChars: import('./specialChars').SpecialCharacters | null = null;
+let specialLoading: Promise<unknown> | null = null;
+function toggleSpecialChars(): void {
+  if (specialChars?.open) {
+    specialChars.close(true);
+    showTextBar();
+    return;
+  }
+  if (!selectionShown?.text) return;
+  specialLoading ??= import('./specialChars').then(({ SpecialCharacters }) => {
+    specialChars = new SpecialCharacters({
+      engine,
+      fontsReady: (list) => fontsReady(list).then(() => {}),
+      insert: (args) => void noteAction('text-insert', args),
+      family: () => selectionShown?.text?.format?.family ?? '',
+      backToText: () => {
+        if (selectionShown?.text) view.textInput.focus({ preventScroll: true });
+      },
+    });
+    specialChars.el.classList.add('score-only');
+    app.append(specialChars.el);
+  });
+  void specialLoading.then(() => {
+    if (!selectionShown?.text) return;
+    specialChars!.show();
+    showTextBar();
+  });
+}
+
 /** The box's value as the text has it (Esc: the value typed dropped) */
 function showTextBarValue(input: HTMLInputElement): void {
   const format = selectionShown?.text?.format;
@@ -4881,6 +4918,13 @@ const COMMANDS: Record<string, Command> = {
       },
     ]),
   ),
+  // Item L10c4: Insert special characters (CTX_NOTATION_TEXT_EDITING)
+  'show-keys': {
+    ...needsScore,
+    ctx: 'text' as const,
+    enabled: () => needsScore.enabled() && !!selectionShown?.text,
+    run: toggleSpecialChars,
+  },
   // Preferences > Note input > "Default input mode" (item L9r7): the method that N and the pencil start
   'note-input': {
     ...noteCommand('note-input'),

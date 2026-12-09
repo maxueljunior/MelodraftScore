@@ -4,7 +4,8 @@
 # (the default keys, plus Ctrl+Alt+Shift and a letter for the frame's texts and, item L10c2, text-s, text-sub and
 # text-sup, which have none). Before the run the system clipboard gets "colado de fora" (a text copied in another
 # program). "find:N" selects measure N (Esc, Esc, Ctrl+F, the number, Enter); "type:" and "text:" type
-# (play-real.ps1); a code of $keys is its key; anything else a key.
+# (play-real.ps1); a code of $keys is its key; "real:<step>" is a step of play-real.ps1 for this app only (item L10c4:
+# the clicks in Insert special characters), and "ins:" is the engine's only (check-text.mjs); anything else a key.
 #   text-real.ps1 <outDir> [-steps <steps.json>] [-prefix s] [-ini <extra ini lines>]
 param($outDir, $steps = $null, $prefix = 's', [string[]]$ini = @())
 $ErrorActionPreference = 'Stop'
@@ -20,6 +21,8 @@ $keys = @{
   # Item L10c2: the formatting (Ctrl+B, Ctrl+I, Ctrl+U; the others have Ctrl+Alt+Shift and a letter in shortcuts.xml)
   'text-b' = 'ctrl+b'; 'text-i' = 'ctrl+i'; 'text-u' = 'ctrl+u'; 'text-s' = 'ctrl+alt+shift+c'; 'text-sub' = 'ctrl+alt+shift+e'
   'text-sup' = 'ctrl+alt+shift+l'
+  # Item L10c4: Insert special characters (its own key)
+  'show-keys' = 'shift+f2'
 }
 if (-not $steps) { $steps = "$root\tests\fixtures\text\steps.json" }
 $list = (Get-Content $steps -Raw | ConvertFrom-Json)
@@ -35,6 +38,10 @@ foreach ($step in $list) {
   foreach ($token in $step.keys) {
     if ($token -like 'find:*') {
       $run += " key:esc key:esc key:ctrl+f wait:400 key:ctrl+a type:$($token -replace 'find:', '') wait:400 key:enter wait:700"
+    } elseif ($token -like 'ins:*') {
+      # Item L10c4: the engine's text-insert (check-text.mjs); here the dialog's clicks (real:) do it
+    } elseif ($token -like 'real:*') {
+      $run += " $($token -replace '^real:', '') wait:800"
     } elseif ($token -like 'type:*' -or $token -like 'text:*') {
       $run += " $token wait:300"
     } elseif ($keys.ContainsKey($token)) {
