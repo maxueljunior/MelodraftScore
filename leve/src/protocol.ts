@@ -291,7 +291,39 @@ export interface PaletteData {
   mag: number;
   grid: [number, number];
   drawGrid: boolean;
-  cells: { name: string; type: string; action: string }[];
+  /** Item L10g5: a custom palette (Palette::isCustom), editing enabled (isEditable) and the elements' offset (yOffset) */
+  custom: boolean;
+  editable: boolean;
+  yOffset: number;
+  /** Item L10g5: `visible` false for a cell hidden (a custom cell), `custom` for a cell the user put there */
+  cells: {
+    name: string;
+    type: string;
+    action: string;
+    visible: boolean;
+    custom: boolean;
+    /** Item L10g5: the cell's properties (PaletteCell's mag, xoffset, yoffset and drawStaff) */
+    mag: number;
+    x: number;
+    y: number;
+    staff: boolean;
+  }[];
+}
+
+/** Item L10g5: an edit of the user's palette tree done (leve_action_palette_edit): whether it was done, the tree after
+ *  it, the tree as the workspace keeps it (XML), and for "save", the .mpal file */
+/** Item L10g5: the "More" popup of a palette (leve_action_palette_pool): the master tree's palette `master` (-1: none)
+ *  and its cells the palette has not got */
+export interface PalettePool {
+  master: number;
+  cells: number[];
+}
+
+export interface PaletteEdit {
+  done: boolean;
+  palettes: PaletteData[] | null;
+  xml: string | null;
+  file?: Uint8Array;
 }
 
 /** Item L10g: a palette's cells (leve_action_palette_cells), one under the other (`cells`: [width, height, count]). */
@@ -935,7 +967,12 @@ export type EngineRequest =
    *  the app's language (locales/palette.<code>.data.ts; null in English) (leve_action_palettes); and the cells of a
    *  palette, each `width` by `height` pixels at the palettes' scale `scale`, in `color` (leve_action_palette_cells).
    *  Item L10g2: with `master`, of the master palette tree, which the search filters (`actions` "" keeps the last ones) */
-  | { id: number; type: 'palettes'; actions: string; texts: string | null; master?: boolean }
+  | { id: number; type: 'palettes'; actions: string; texts: string | null; master?: boolean; tree?: string | null }
+  /** Item L10g5: an edit of the user's palette tree (leve_action_palette_edit's `command`); "save P" gives the .mpal
+   *  file, "load P" reads `file` */
+  | { id: number; type: 'paletteEdit'; command: string; file?: Uint8Array }
+  /** Item L10g5: the "More" popup of the palette `palette`, with the master palette `master` (-1: of its type) */
+  | { id: number; type: 'palettePool'; palette: number; master: number }
   | { id: number; type: 'paletteCells'; palette: number; width: number; height: number; scale: number; color: string; master?: boolean }
   /** Item L10g4: what a cell (`source`, as "palette-drop" takes it) dragged with the pointer at x, y of page `page` (in
    *  its units) shows, with the keys `keys` (1 Shift, 2 Ctrl) and `pixel` a pixel of the screen in those units
@@ -1089,6 +1126,8 @@ export type EngineResult = {
   symbolRanges: [string, number][];
   symbolIcons: SymbolIcons | null;
   palettes: PaletteData[] | null;
+  paletteEdit: PaletteEdit;
+  palettePool: PalettePool | null;
   paletteCells: PaletteCells | null;
   dropTarget: DropTarget | null;
   kitExample: KitExample | null;

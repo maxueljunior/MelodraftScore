@@ -11,15 +11,25 @@
 // Item L10g2: the search (PalettesPanelHeader's field, Ctrl+F9: the master palette tree filtered, paletteSearch.ts), the
 // panel's menu (PalettesPanelContextMenuModel: single click to open, one palette at a time, collapse and expand all),
 // each palette's menu (TreePaletteHeader's: Hide palette) and the palettes' scale (PaletteConfiguration::paletteScaling).
+// Item L10g5: the user's palette tree, edited (UserPaletteController, PaletteProvider: the engine's
+// leve_action_palette_edit) and kept in this browser as the workspace keeps it (PaletteTree::write's XML,
+// leve.paletteTree): the rest of each palette's menu (Insert new palette, Enable editing, Reset palette, Save and Load
+// palette, Palette properties), Create custom palette, the cells' menu (Delete, Properties) and Delete, and the
+// palettes moved by their headers ("Allow reordering palettes"). Until the tree is first edited the panel shows the
+// default tree with the palettes shown kept as before (leve.palettesShown), with no engine.
 import './palettes.css';
 import { drawPage } from './draw';
 import { lang, t } from './i18n';
 import { openMenu, type MenuNode } from './menus';
 import type { EngineClient } from './engineClient';
-import type { PageFont, PaletteData } from './protocol';
+import type { PageFont, PaletteData, PaletteEdit } from './protocol';
 import { PALETTE_ACTIONS } from './paletteData';
 import { searchPalettes } from './paletteSearch';
 import { pressCell, setCellDragHost, type CellDragHost } from './cellDrag';
+import { pressHeader } from './paletteDrag';
+import { ask, button } from './dialog';
+import { download, escapeFileName, pickFile, writeFile } from './saving';
+import { openPropertiesDialog } from './paletteProperties';
 
 export interface PalettesHost {
   engine: EngineClient;
@@ -66,6 +76,19 @@ const SHOWN_STORE = 'leve.palettesShown';
 const SINGLE_CLICK_STORE = 'leve.paletteSingleClick';
 const SINGLE_PALETTE_STORE = 'leve.paletteSingle';
 export const PALETTE_SCALE_STORE = 'leve.paletteScale';
+/** Item L10g5: "application/paletteDragEnabled" ("Allow reordering palettes", true by default) */
+const DRAG_STORE = 'leve.paletteDrag';
+/** Item L10g5: the user's palette tree, as the workspace keeps it (its "palettes": PaletteTree::write's XML), once
+ *  edited; it then holds which palettes are shown and in what order, in place of leve.palettesShown */
+const TREE_STORE = 'leve.paletteTree';
+
+/** Item L10g5: a palette of the user's tree as the panel's header needs it */
+interface Head {
+  name: string;
+  visible: boolean;
+  custom: boolean;
+  editable: boolean;
+}
 /** Under a finger the cells are larger than the palettes' scale, to be hit */
 const TOUCH_SCALE = 1.25;
 
@@ -118,6 +141,47 @@ function loadList(key: string): number[] | null {
 function keepList(key: string, list: number[]): void {
   keep(key, JSON.stringify(list));
 }
+function stored(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function forget(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // (nothing kept)
+  }
+}
+
+/** Item L10g5: the palettes of a tree kept (PaletteTree::write's XML: each <Palette name> with its <type>, and
+ *  <visible> and <editable> written when false), or null when it cannot be read */
+export function headsOfTree(xml: string, tr: (name: string) => string): Head[] | null {
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length || doc.documentElement.tagName !== 'PaletteBox') return null;
+  const off = (palette: Element, tag: string) => {
+    const value = [...palette.children].find((child) => child.tagName === tag)?.textContent?.trim();
+    return value === '0' || value === 'false';
+  };
+  return [...doc.documentElement.children]
+    .filter((palette) => palette.tagName === 'Palette')
+    .map((palette) => ({
+      name: tr(palette.getAttribute('name') ?? ''),
+      visible: !off(palette, 'visible'),
+      editable: !off(palette, 'editable'),
+      custom: [...palette.children].find((child) => child.tagName === 'type')?.textContent?.trim() === 'Custom',
+    }));
+}
+
+/** Item L10g5: an index of the tree after an edit, for the palettes kept open: null for a palette gone */
+type Remap = (index: number) => number | null;
+/** PaletteTreeModel::moveRows: the palette `from` put at `to` */
+const movedRemap = (from: number, to: number): Remap => (i) =>
+  i === from ? to : from < to && i > from && i <= to ? i - 1 : from > to && i >= to && i < from ? i + 1 : i;
+const insertedRemap = (at: number): Remap => (i) => (i >= at ? i + 1 : i);
+const deletedRemap = (at: number): Remap => (i) => (i === at ? null : i > at ? i - 1 : i);
 
 /** The texts of the contexts "palette" and "global" of the palettes' texts (the panel's own: "Add palettes"..., and
  *  the palettes' names, as the engine translates them: muse::mtrc("palette", name)), source to translation */
@@ -150,6 +214,10 @@ interface Shown {
   /** The cell selected (PaletteGridView's selectionModel), and the keyboard's place: places in `order` */
   selected: number;
   focus: number;
+  /** Item L10g5: a grid of a palette's "More" popup (MoreElementsPopup): the element its width is measured in, the
+   *  user's palette whose cells' size it takes, and the cells picked to add (the popup's selection, several with Ctrl
+   *  and Shift) */
+  pool?: { within: HTMLElement; like: number; picked: Set<number>; changed: () => void };
 }
 
 const svgIcon = (name: string) => `<svg class="i" aria-hidden="true"><use href="#i-${name}" /></svg>`;
@@ -163,8 +231,11 @@ export class Palettes {
   private readonly open = new Set(loadList(OPEN_STORE) ?? []);
   private loading: Promise<void> | null = null;
   private width = 0;
-  /** The palettes' names in the app's language */
-  private names: string[] = [];
+  /** The palettes of the user's tree (item L10g5), in its order: their names in the app's language */
+  private heads: Head[] = [];
+  /** Item L10g5: the tree is the default one with the palettes shown kept in leve.palettesShown (its indices are the
+   *  default tree's); the first edit keeps the whole tree (leve.paletteTree) */
+  private legacy = true;
   /** The engine's tree (the cells), asked when a palette is first opened */
   private tree: PaletteData[] | null = null;
   private treeLoading: Promise<PaletteData[] | null> | null = null;
@@ -185,6 +256,13 @@ export class Palettes {
   private searching = false;
   private singleClick = setting(SINGLE_CLICK_STORE, true);
   private singlePalette = setting(SINGLE_PALETTE_STORE, false);
+  private dragEnabled = setting(DRAG_STORE, true);
+  /** Item L10g5: the palette whose "More" popup is open, and the master palette it shows (-1: of the palette's type);
+   *  and the control of the popup to put the keyboard on when it is made again */
+  private pool: { index: number; master: number } | null = null;
+  private poolFocus: string | null = null;
+  /** Item L10g5: one edit at a time, in order */
+  private editing: Promise<unknown> = Promise.resolve();
 
   constructor(host: PalettesHost) {
     this.host = host;
@@ -292,10 +370,23 @@ export class Palettes {
 
   private async load(): Promise<void> {
     this.texts = paletteTexts(await this.textsOf());
-    this.names = DEFAULT_PALETTES.map(([name]) => this.tr(name));
-    const count = DEFAULT_PALETTES.length;
-    const kept = loadList(SHOWN_STORE)?.filter((index, at, list) => index < count && list.indexOf(index) === at);
-    this.order = kept ?? DEFAULT_PALETTES.flatMap(([, visible], index) => (visible ? [index] : []));
+    const xml = stored(TREE_STORE);
+    const kept = xml ? headsOfTree(xml, (name) => this.tr(name)) : null;
+    if (kept?.length) {
+      this.legacy = false;
+      this.heads = kept;
+      this.order = kept.flatMap((head, index) => (head.visible ? [index] : []));
+    } else {
+      const count = DEFAULT_PALETTES.length;
+      const shown = loadList(SHOWN_STORE)?.filter((index, at, list) => index < count && list.indexOf(index) === at);
+      this.order = shown ?? DEFAULT_PALETTES.flatMap(([, visible], index) => (visible ? [index] : []));
+      this.heads = DEFAULT_PALETTES.map(([name], index) => ({
+        name: this.tr(name),
+        visible: this.order.includes(index),
+        custom: false,
+        editable: true,
+      }));
+    }
     this.status.hidden = true;
     (this.addButton.parentElement as HTMLElement).hidden = false;
     this.addButton.innerHTML = svgIcon('plus');
@@ -316,9 +407,12 @@ export class Palettes {
   private cells(): Promise<PaletteData[] | null> {
     this.treeLoading ??= (async () => {
       if (!(await this.host.ready())) throw new Error('the engine has not started');
-      const tree = await this.host.engine.request('palettes', { actions: PALETTE_ACTIONS, texts: await this.textsOf() });
-      if (!tree || tree.length !== DEFAULT_PALETTES.length) throw new Error('no palettes');
+      // (item L10g5: with the user's tree kept, which the engine reads; else the default one)
+      const kept = this.legacy ? null : stored(TREE_STORE);
+      const tree = await this.host.engine.request('palettes', { actions: PALETTE_ACTIONS, texts: await this.textsOf(), tree: kept });
+      if (!tree?.length || (this.legacy && tree.length !== DEFAULT_PALETTES.length)) throw new Error('no palettes');
       this.tree = tree;
+      if (!this.legacy && tree.length !== this.heads.length) this.takeTree(tree);
       return tree;
     })().catch((error: unknown) => {
       this.treeLoading = null;
@@ -350,9 +444,95 @@ export class Palettes {
   }
 
   private render(): void {
-    this.shown = this.shown.filter((shown) => shown.master);
+    this.shown = this.shown.filter((shown) => shown.master && !shown.pool);
     this.list.replaceChildren(...this.order.map((index) => this.section(index)));
     this.layoutAll();
+  }
+
+  // --- Item L10g5: the user's tree edited
+
+  /** The engine's tree after an edit: the headers, the palettes shown (Palette::isVisible, in the tree's order) */
+  private takeTree(tree: PaletteData[]): void {
+    this.tree = tree;
+    this.heads = tree.map((palette) => ({ name: palette.name, visible: palette.visible, custom: palette.custom, editable: palette.editable }));
+    this.order = this.heads.flatMap((head, index) => (head.visible ? [index] : []));
+  }
+
+  /** The default tree with the palettes shown before kept as the user's: those shown first, in their order, the
+   *  others hidden after them (the engine's "arrange"); the palettes open follow */
+  private async keepTree(): Promise<((index: number) => number) | null> {
+    if (!this.legacy) return (index) => index;
+    const order = [...this.order];
+    const arranged = [...order, ...DEFAULT_PALETTES.map((_, index) => index).filter((index) => !order.includes(index))];
+    const result = await this.host.engine.request('paletteEdit', { command: `arrange ${order.join(' ')}` });
+    if (!result.done || !result.palettes || !result.xml) return null;
+    this.legacy = false;
+    keep(TREE_STORE, result.xml);
+    forget(SHOWN_STORE);
+    const at = (index: number) => arranged.indexOf(index);
+    this.remapOpen(at);
+    this.takeTree(result.palettes);
+    return at;
+  }
+
+  private remapOpen(remap: Remap): void {
+    const open = [...this.open].map(remap).filter((index): index is number => index !== null && index >= 0);
+    this.open.clear();
+    for (const index of open) this.open.add(index);
+    keepList(OPEN_STORE, open);
+  }
+
+  /** An edit of the user's tree by the engine (leve_action_palette_edit), one at a time: `build` gives the command and
+   *  how the palettes open follow it, with `at`, a palette's index of now in the tree the edit is done on (they differ
+   *  when the default tree is first kept). The tree after it is kept and shown. "save" changes nothing of the tree.
+   *  Null when the engine could not. */
+  private edit(
+    build: (at: (index: number) => number) => { command: string; remap?: Remap },
+    file?: Uint8Array,
+  ): Promise<PaletteEdit | null> {
+    const run = async (): Promise<PaletteEdit | null> => {
+      if (!(await this.cells())) return null;
+      const { command: probe } = build((index) => index);
+      const saving = probe.startsWith('save ');
+      // (the palettes' indices are the default tree's until it is kept, which "save" does not need)
+      const wasLegacy = this.legacy;
+      const at = saving ? (index: number) => index : await this.keepTree();
+      if (!at) return null;
+      if (this.pool && wasLegacy && !this.legacy) this.pool.index = at(this.pool.index);
+      const { command, remap } = build(at);
+      const result = await this.host.engine.request('paletteEdit', { command, ...(file ? { file } : {}) });
+      if (!result.done || saving) {
+        // (the headers' indices are the kept tree's now)
+        if (wasLegacy && !this.legacy) this.render();
+        return result;
+      }
+      if (result.xml) keep(TREE_STORE, result.xml);
+      if (remap) this.remapOpen(remap);
+      if (this.pool && remap) {
+        const place = remap(this.pool.index);
+        if (place === null) this.pool = null;
+        else this.pool.index = place;
+      }
+      if (result.palettes) this.takeTree(result.palettes);
+      // (the cells drawn again: the palettes' places and contents changed)
+      for (const key of [...this.sprites.keys()]) if (key.startsWith('d')) this.sprites.delete(key);
+      if (!this.more.hidden) this.showMore(true);
+      this.render();
+      return result;
+    };
+    const next = this.editing.then(run, run).catch((error: unknown) => {
+      console.error('palette edit:', error);
+      return null;
+    });
+    this.editing = next;
+    return next;
+  }
+
+  /** The keyboard on the header of the palette `index`, else on the one at its place, else "Add palettes" */
+  private focusHeader(index: number | undefined): void {
+    const at = index === undefined ? -1 : this.order.indexOf(index);
+    const target = this.order[at >= 0 ? at : Math.min(Math.max(0, this.order.length - 1), index ?? 0)];
+    (target === undefined ? this.addButton : document.getElementById(`pal-head-${target}`))?.focus();
   }
 
   /** AddPalettesPopup: "More palettes", each palette not shown with its "Add %1 palette" button */
@@ -365,7 +545,11 @@ export class Palettes {
     title.id = 'pal-more-title';
     title.textContent = this.tr('More palettes');
     this.more.setAttribute('aria-labelledby', title.id);
-    const hidden = this.names.flatMap((name, index) => (this.order.includes(index) ? [] : [[name, index] as const]));
+    // (item L10g5: Create custom palette, which asks its name)
+    const create = button(this.tr('Create custom palette'), 'btn pal-create');
+    create.id = 'pal-create';
+    create.addEventListener('click', () => this.nameCustomPalette());
+    const hidden = this.heads.flatMap((head, index) => (head.visible ? [] : [[head.name, index] as const]));
     const rows = hidden.map(([paletteName, index]) => {
       const row = document.createElement('li');
       row.className = 'pal-more-row';
@@ -378,11 +562,18 @@ export class Palettes {
       add.title = this.tr('Add %1 palette', paletteName);
       add.setAttribute('aria-label', add.title);
       add.innerHTML = svgIcon('plus');
-      add.addEventListener('click', () => {
-        // PaletteProvider::addPalette: shown, and moved to the top; the row says it was added
-        this.order = [index, ...this.order.filter((i) => i !== index)];
-        keepList(SHOWN_STORE, this.order);
-        this.render();
+      add.addEventListener('click', async () => {
+        // PaletteProvider::addPalette: shown, and moved to the top; the row says it was added. (Item L10g5: in the
+        // user's tree kept, by the engine)
+        if (this.legacy) {
+          this.order = [index, ...this.order.filter((i) => i !== index)];
+          this.heads[index].visible = true;
+          keepList(SHOWN_STORE, this.order);
+          this.render();
+        } else {
+          const result = await this.edit((at) => ({ command: `top ${at(index)}`, remap: movedRemap(at(index), 0) }));
+          if (!result?.done) return;
+        }
         const done = document.createElement('span');
         done.className = 'pal-more-done';
         done.setAttribute('role', 'status');
@@ -400,13 +591,64 @@ export class Palettes {
     list.className = 'pal-more-list';
     list.append(...rows);
     title.tabIndex = -1;
-    if (rows.length) this.more.replaceChildren(title, list);
+    if (rows.length) this.more.replaceChildren(title, create, list);
     else {
       const none = document.createElement('p');
       none.className = 'empty';
       none.textContent = this.tr('All palettes were added');
-      this.more.replaceChildren(title, none);
+      this.more.replaceChildren(title, create, none);
     }
+  }
+
+  /** Item L10g5: CreateCustomPalettePopup, in the list's place: "Name your custom palette", Cancel and Create (once
+   *  there is a name); the palette is put at the top (PalettesPanel's insertCustomPalette(0)) and opened */
+  private nameCustomPalette(): void {
+    const form = document.createElement('form');
+    form.className = 'pal-name-form';
+    const label = document.createElement('label');
+    label.htmlFor = 'pal-new-name';
+    label.textContent = this.tr('Name your custom palette');
+    const field = document.createElement('input');
+    field.type = 'text';
+    field.id = 'pal-new-name';
+    field.className = 'pal-name-field';
+    field.autocomplete = 'off';
+    const cancel = button(t('cancel'), 'btn');
+    const create = button(this.tr('Create'), 'btn primary', 'submit');
+    create.disabled = true;
+    field.addEventListener('input', () => (create.disabled = !field.value));
+    const row = document.createElement('div');
+    row.className = 'pal-name-buttons';
+    row.append(cancel, create);
+    form.append(label, field, row);
+    const close = () => {
+      this.showMore(false);
+      this.addButton.focus();
+    };
+    cancel.addEventListener('click', close);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const name = field.value;
+      if (!name) return;
+      close();
+      const first = this.order[0] ?? 0;
+      let made = 0;
+      void this.edit((at) => {
+        made = at(first);
+        return { command: `insert ${made}\t${name}`, remap: insertedRemap(made) };
+      }).then((result) => {
+        if (result?.done) this.openNew(made);
+      });
+    });
+    this.more.replaceChildren(form);
+    field.focus();
+  }
+
+  /** A palette just made (PaletteTreeModel::insertRows: expanded), opened, the keyboard on its header */
+  private openNew(index: number): void {
+    const shown = this.mainShown().find((s) => s.index === index);
+    if (shown) this.setExpanded(shown, true);
+    this.focusHeader(index);
   }
 
   /** A palette of the panel: its header (TreePaletteHeader, with its menu) and its cells */
@@ -422,7 +664,7 @@ export class Palettes {
     header.innerHTML = svgIcon('chevr');
     const name = document.createElement('span');
     name.className = 'pal-name';
-    name.textContent = this.names[index];
+    name.textContent = this.heads[index].name;
     header.append(name);
     // TreePaletteHeader's menu button (and the same menu on a right click on the header)
     const menu = document.createElement('button');
@@ -431,7 +673,7 @@ export class Palettes {
     menu.id = `pal-menu-${index}`;
     menu.innerHTML = svgIcon('more');
     menu.title = t('panelOptions');
-    menu.setAttribute('aria-label', `${t('panelOptions')}: ${this.names[index]}`);
+    menu.setAttribute('aria-label', `${t('panelOptions')}: ${this.heads[index].name}`);
     menu.setAttribute('aria-haspopup', 'menu');
     menu.setAttribute('aria-expanded', 'false');
     row.append(header, menu);
@@ -441,7 +683,21 @@ export class Palettes {
     grid.setAttribute('role', 'listbox');
     grid.setAttribute('aria-labelledby', header.id);
     header.setAttribute('aria-controls', grid.id);
-    section.append(row, grid);
+    // Item L10g5: PaletteGridView's "More" button (not while searching), which opens the palette's MoreElementsPopup
+    // under it
+    const foot = document.createElement('div');
+    foot.className = 'pal-foot';
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'b pal-more-btn';
+    more.id = `pal-morebtn-${index}`;
+    more.textContent = this.tr('More');
+    more.setAttribute('aria-label', `${this.tr('More')}: ${this.heads[index].name}`);
+    more.setAttribute('aria-expanded', String(this.pool?.index === index));
+    more.setAttribute('aria-controls', `pal-pool-${index}`);
+    more.addEventListener('click', () => this.togglePool(index));
+    foot.append(more);
+    section.append(row, grid, foot);
     const shown: Shown = { index, master: false, only: null, section, header, grid, order: [], columns: 1, selected: -1, focus: 0 };
     this.shown.push(shown);
     // TreePaletteHeader's click: with "Single-click to open a palette" the click opens or closes it; without, a double
@@ -452,8 +708,13 @@ export class Palettes {
     header.addEventListener('dblclick', () => {
       if (!this.singleClick) this.toggle(shown);
     });
+    // Item L10g5: the palette moved by its header ("Allow reordering palettes")
+    header.addEventListener('pointerdown', (event) => {
+      if (!this.dragEnabled || this.searching) return;
+      pressHeader(event, section, () => this.mainShown().map((s) => s.section), (to) => this.movePalette(index, to));
+    });
     const showMenu = (focus: 'first' | 'none') =>
-      openMenu(this.paletteMenu(shown), menu, { label: `${t('panelOptions')}: ${this.names[index]}`, focus });
+      openMenu(this.paletteMenu(shown), menu, { label: `${t('panelOptions')}: ${this.heads[index].name}`, focus });
     menu.addEventListener('click', (event) => {
       if (menu.getAttribute('aria-expanded') === 'true') return;
       showMenu((event as PointerEvent).pointerType === 'mouse' ? 'none' : 'first');
@@ -469,27 +730,410 @@ export class Palettes {
     });
     this.gridEvents(shown);
     this.setOpen(shown, this.open.has(index));
+    if (this.pool?.index === index && this.open.has(index)) void this.showPool(section);
     return section;
   }
 
-  /** TreePaletteHeader's menu. Item L10g2: Hide palette (the palette goes back to "Add palettes"); the menu's editing
-   *  items are item L10g5's. */
-  private paletteMenu(shown: Shown): MenuNode[] {
-    return [{ label: this.tr('Hide palette'), run: () => this.hidePalette(shown) }];
+  // --- Item L10g5: the "More" popup of each palette (MoreElementsPopup, PaletteTree's palettePopup)
+
+  /** The palette's "More" button: the popup opened under it, or closed (one at a time) */
+  private togglePool(index: number): void {
+    const open = this.pool?.index !== index;
+    this.closePool();
+    if (!open) {
+      document.getElementById(`pal-morebtn-${index}`)?.focus();
+      return;
+    }
+    this.pool = { index, master: -1 };
+    const section = document.getElementById(`pal-head-${index}`)?.closest<HTMLElement>('.pal-pal');
+    document.getElementById(`pal-morebtn-${index}`)?.setAttribute('aria-expanded', 'true');
+    if (section) void this.showPool(section, true);
   }
 
-  /** UserPaletteController::remove of a palette of the default tree: no longer shown (PaletteTreeModel's visible) */
-  private hidePalette(shown: Shown): void {
-    const at = this.order.indexOf(shown.index);
-    this.order = this.order.filter((index) => index !== shown.index);
-    keepList(SHOWN_STORE, this.order);
-    this.open.delete(shown.index);
-    keepList(OPEN_STORE, [...this.open]);
-    this.render();
+  private closePool(): void {
+    if (!this.pool) return;
+    document.getElementById(`pal-morebtn-${this.pool.index}`)?.setAttribute('aria-expanded', 'false');
+    document.getElementById(`pal-pool-${this.pool.index}`)?.remove();
+    this.shown = this.shown.filter((shown) => !shown.pool);
+    this.pool = null;
+  }
+
+  /** MoreElementsPopup of the palette `this.pool.index`, under its "More" button: "Add to %1" (the cells picked, at the
+   *  palette's end: UserPaletteController::insert), for a custom palette the master palette chosen by its arrows, the
+   *  master palette's cells the palette has not got (PaletteProvider::poolPaletteModel), the palette's custom cells
+   *  hidden ("Custom", with their Delete), and "Drag items to the palette or directly on your score". A cell clicked is
+   *  applied to the score and picked, as in the palette. */
+  private async showPool(section: HTMLElement, focus = false): Promise<void> {
+    const state = this.pool;
+    if (!state) return;
+    const { index } = state;
+    const [tree, master] = await Promise.all([this.cells(), this.masterCells()]);
+    const data = await this.host.engine.request('palettePool', { palette: index, master: state.master }).catch(() => null);
+    if (this.pool !== state || !tree || !master || !data || !section.isConnected) return;
+    document.getElementById(`pal-pool-${index}`)?.remove();
+    this.shown = this.shown.filter((shown) => !shown.pool);
+    const head = this.heads[index];
+    const pool = document.createElement('div');
+    pool.className = 'pal-pool';
+    pool.id = `pal-pool-${index}`;
+    pool.setAttribute('role', 'group');
+    pool.setAttribute('aria-label', `${this.tr('More')}: ${head.name}`);
+    pool.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.togglePool(index);
+    });
+    const add = button(this.tr('Add to %1', head.name), 'btn primary pal-pool-add');
+    add.id = `pal-pool-add-${index}`;
+    const grids: Shown[] = [];
+    const update = () => {
+      add.disabled = !head.editable || !grids.some((shown) => shown.pool!.picked.size);
+      del.disabled = !head.editable || !custom.pool!.picked.size;
+    };
+    const grid = (id: string, label: string, within: HTMLElement): HTMLElement => {
+      const element = document.createElement('div');
+      element.className = 'pal-grid';
+      element.id = id;
+      element.setAttribute('role', 'listbox');
+      element.setAttribute('aria-multiselectable', 'true');
+      element.setAttribute('aria-label', label);
+      within.append(element);
+      return element;
+    };
+    pool.append(add);
+    // (a custom palette chooses the master palette it takes from: MoreElementsPopup's masterIndexControls)
+    if (head.custom && data.master >= 0) {
+      const nav = document.createElement('div');
+      nav.className = 'pal-pool-nav';
+      const step = (by: number) => {
+        state.master = (data.master + by + master.length) % master.length;
+        void this.showPool(section).then(() => document.getElementById(`pal-pool-${by < 0 ? 'prev' : 'next'}-${index}`)?.focus());
+      };
+      const prev = document.createElement('button');
+      prev.type = 'button';
+      prev.className = 'b ic';
+      prev.id = `pal-pool-prev-${index}`;
+      prev.innerHTML = svgIcon('chevl');
+      // (named by the palette each arrow goes to: the desktop's arrows have no text)
+      const near = (by: number) => master[(data.master + by + master.length) % master.length].name;
+      prev.setAttribute('aria-label', near(-1));
+      prev.title = near(-1);
+      prev.addEventListener('click', () => step(-1));
+      const name = document.createElement('span');
+      name.className = 'pal-pool-name';
+      name.textContent = master[data.master].name;
+      name.setAttribute('aria-live', 'polite');
+      const next = document.createElement('button');
+      next.type = 'button';
+      next.className = 'b ic';
+      next.id = `pal-pool-next-${index}`;
+      next.innerHTML = svgIcon('chevr');
+      next.setAttribute('aria-label', near(1));
+      next.title = near(1);
+      next.addEventListener('click', () => step(1));
+      nav.append(prev, name, next);
+      pool.append(nav);
+    }
+    const box = document.createElement('div');
+    box.className = 'pal-pool-box';
+    pool.append(box);
+    const masterName = data.master >= 0 ? master[data.master].name : head.name;
+    const poolGrid = grid(`pal-pool-grid-${index}`, masterName, box);
+    const poolShown: Shown = {
+      index: Math.max(0, data.master),
+      master: true,
+      only: data.master >= 0 ? data.cells : [],
+      section,
+      header: null,
+      grid: poolGrid,
+      order: [],
+      columns: 1,
+      selected: -1,
+      focus: 0,
+      pool: { within: box, like: index, picked: new Set(), changed: update },
+    };
+    grids.push(poolShown);
+    if (!poolShown.only!.length) {
+      poolGrid.classList.add('pal-pool-empty');
+      poolGrid.removeAttribute('role');
+      poolGrid.textContent = this.tr('No elements');
+    }
+    // "Custom": the palette's custom cells hidden, with their Delete
+    const hidden = tree[index].cells.flatMap((cell, i) => (cell.custom && cell.visible === false ? [i] : []));
+    const customRow = document.createElement('div');
+    customRow.className = 'pal-pool-custom';
+    const customLabel = document.createElement('span');
+    customLabel.id = `pal-pool-custom-${index}`;
+    customLabel.textContent = this.tr('Custom');
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'b ic';
+    del.id = `pal-pool-del-${index}`;
+    del.innerHTML = svgIcon('del');
+    del.title = this.tr('Delete');
+    del.setAttribute('aria-label', this.tr('Delete'));
+    customRow.append(customLabel, del);
+    customRow.hidden = !hidden.length;
+    box.append(customRow);
+    const customGrid = grid(`pal-pool-cgrid-${index}`, this.tr('Custom'), box);
+    customGrid.hidden = !hidden.length;
+    const custom: Shown = {
+      index,
+      master: false,
+      only: hidden,
+      section,
+      header: null,
+      grid: customGrid,
+      order: [],
+      columns: 1,
+      selected: -1,
+      focus: 0,
+      pool: { within: box, like: index, picked: new Set(), changed: update },
+    };
+    grids.push(custom);
+    const hint = document.createElement('p');
+    hint.className = 'pal-pool-hint';
+    hint.textContent = this.tr('Drag items to the palette or directly on your score');
+    pool.append(hint);
+    add.addEventListener('click', () => {
+      const cells = [...poolShown.pool!.picked].map((place) => poolShown.order[place]);
+      const shownAgain = [...custom.pool!.picked].map((place) => custom.order[place]);
+      void this.addToPalette(index, data.master, cells, shownAgain);
+    });
+    del.addEventListener('click', () => {
+      const cells = [...custom.pool!.picked].map((place) => custom.order[place]).sort((a, b) => b - a);
+      void this.deleteHidden(index, cells);
+    });
+    section.querySelector('.pal-foot')?.after(pool);
+    for (const shown of grids) {
+      this.shown.push(shown);
+      if (shown.only?.length) this.gridEvents(shown);
+    }
+    update();
+    for (const shown of grids) if (shown.only?.length) this.layout(shown);
+    if (this.poolFocus === 'add') {
+      this.poolFocus = null;
+      add.focus();
+    } else if (focus) (poolGrid.querySelector<HTMLElement>('.pal-cell[tabindex="0"]') ?? add).focus();
+    // (the cells are drawn once the grids have their width)
+    requestAnimationFrame(() => {
+      for (const shown of grids) if (shown.only?.length && !shown.grid.childElementCount) this.layout(shown);
+      if (focus && !pool.contains(document.activeElement)) (poolGrid.querySelector<HTMLElement>('.pal-cell[tabindex="0"]') ?? add).focus();
+    });
+  }
+
+  /** "Add to %1": the master palette's cells picked put at the palette's end, the custom ones shown again */
+  private async addToPalette(index: number, master: number, cells: number[], shownAgain: number[]): Promise<void> {
+    this.poolFocus = 'add';
+    if (cells.length) await this.edit((at) => ({ command: `add ${at(index)} ${master} ${cells.join(' ')}` }));
+    for (const cell of shownAgain) await this.edit((at) => ({ command: `cell-visible ${at(index)} ${cell} 1` }));
+  }
+
+  /** The popup's Delete: the custom cells picked deleted (PaletteUtils.removeSelectedItems), the last first */
+  private async deleteHidden(index: number, cells: number[]): Promise<void> {
+    this.poolFocus = 'add';
+    for (const cell of cells) await this.edit((at) => ({ command: `cell-delete ${at(index)} ${cell}` }));
+  }
+
+  /** TreePaletteHeader's menu. Item L10g2: Hide palette (the palette goes back to "Add palettes"). Item L10g5: the
+   *  rest (Hide/Delete palette of a custom palette, Insert new palette, Enable editing, Reset, Save and Load palette,
+   *  Palette properties, which needs the palette's editing enabled: UserPaletteController::canEdit) */
+  private paletteMenu(shown: Shown): MenuNode[] {
+    const index = shown.index;
+    const head = this.heads[index];
+    return [
+      { label: this.tr(head.custom ? 'Hide/Delete palette' : 'Hide palette'), run: () => void this.hidePalette(shown) },
+      { label: this.tr('Insert new palette'), run: () => this.insertPalette(index) },
+      'sep',
+      {
+        label: this.tr('Enable editing'),
+        checked: head.editable,
+        run: () => void this.edit((at) => ({ command: `editable ${at(index)} ${head.editable ? 0 : 1}` })).then(() => this.focusHeader(index)),
+      },
+      'sep',
+      { label: this.tr('Reset palette'), run: () => void this.resetPalette(index) },
+      { label: this.tr('Save palette…'), run: () => void this.savePalette(index) },
+      { label: this.tr('Load palette…'), run: () => this.loadPalette(index) },
+      'sep',
+      { label: this.tr('Palette properties…'), disabled: !head.editable, run: () => this.paletteProperties(index) },
+    ];
+  }
+
+  /** UserPaletteController::remove of a palette: no longer shown (PaletteTreeModel's visible); a custom one asks
+   *  whether to hide it or delete it (queryRemove) */
+  private async hidePalette(shown: Shown): Promise<void> {
+    const index = shown.index;
+    const place = this.order.indexOf(index);
     // (the keyboard goes on to the next palette's header, or the one before, or "Add palettes")
-    const next = this.order[Math.min(at, this.order.length - 1)];
-    (next === undefined ? this.addButton : document.getElementById(`pal-head-${next}`))?.focus();
-    if (!this.more.hidden) this.showMore(true);
+    const focusNext = () => {
+      const next = this.order[Math.min(place, this.order.length - 1)];
+      (next === undefined ? this.addButton : document.getElementById(`pal-head-${next}`))?.focus();
+    };
+    if (this.legacy) {
+      this.order = this.order.filter((i) => i !== index);
+      this.heads[index].visible = false;
+      keepList(SHOWN_STORE, this.order);
+      this.open.delete(index);
+      keepList(OPEN_STORE, [...this.open]);
+      this.render();
+      focusNext();
+      if (!this.more.hidden) this.showMore(true);
+      return;
+    }
+    let remove: 'hide' | 'delete' | 'cancel' | null = 'hide';
+    if (this.heads[index].custom) {
+      remove = await ask(this.tr('Hide/Delete palette'), this.tr('Do you want to hide this custom palette or permanently delete it?'), [
+        { label: this.tr('Hide'), value: 'hide' },
+        { label: this.tr('Delete permanently'), value: 'delete' },
+        { label: t('cancel'), value: 'cancel', primary: true },
+      ]);
+    }
+    if (remove !== 'hide' && remove !== 'delete') {
+      this.focusHeader(index);
+      return;
+    }
+    const result = await this.edit((at) =>
+      remove === 'delete'
+        ? { command: `delete ${at(index)}`, remap: deletedRemap(at(index)) }
+        : { command: `visible ${at(index)} 0`, remap: (i) => (i === at(index) ? null : i) },
+    );
+    if (result?.done) focusNext();
+  }
+
+  /** "Insert new palette": an "Untitled palette" before this one, opened (PaletteTree's insertCustomPalette) */
+  private insertPalette(index: number): void {
+    let made = index;
+    void this.edit((at) => {
+      made = at(index);
+      return { command: `insert ${made}\t${this.tr('Untitled palette')}`, remap: insertedRemap(made) };
+    }).then((result) => {
+      if (result?.done) this.openNew(made);
+    });
+  }
+
+  /** A palette moved to the place `to` among those shown (PaletteTree's finishDrag: UserPaletteController::move, to
+   *  where the palette shown there was) */
+  private movePalette(index: number, to: number): void {
+    const target = this.order[to];
+    if (target === undefined || target === index) return;
+    void this.edit((at) => ({ command: `move ${at(index)} ${at(target)}`, remap: movedRemap(at(index), at(target)) })).then((result) => {
+      if (result?.done) this.focusHeader(this.order[to]);
+    });
+  }
+
+  /** PaletteProvider::resetPalette: asked first */
+  private async resetPalette(index: number): Promise<void> {
+    const answer = await ask(
+      this.tr('Reset palette'),
+      this.tr('Do you want to restore this palette to its default state? All changes to this palette will be lost.'),
+      [
+        { label: t('no'), value: 'no', primary: true },
+        { label: t('yes'), value: 'yes' },
+      ],
+    );
+    if (answer === 'yes') await this.edit((at) => ({ command: `reset ${at(index)}` }));
+    this.focusHeader(index);
+  }
+
+  /** PaletteProvider::savePalette: where to save asked first (the palette's name, .mpal), then Palette::writeToFile */
+  private async savePalette(index: number): Promise<void> {
+    const name = `${escapeFileName(this.heads[index].name)}.mpal`;
+    const kind = { description: this.tr('MuseScore Studio palette'), mime: 'application/octet-stream', suffix: 'mpal' };
+    const picked = await pickFile(name, [kind], 'palette');
+    if (picked === 'cancel') return;
+    const result = await this.edit(() => ({ command: `save ${index}` }));
+    if (!result?.done || !result.file) return;
+    if (picked === 'download') download(name, result.file, kind.mime);
+    else await writeFile(picked.handle, result.file);
+  }
+
+  /** UserPaletteController::editPaletteProperties: Palette properties (the name, the cells' size, the elements' offset,
+   *  the scale and the grid), each change shown at once */
+  private paletteProperties(index: number): void {
+    void this.cells().then((tree) => {
+      const data = tree?.[index];
+      if (!data || !this.heads[index]?.editable) return;
+      let place = index;
+      const opener = document.getElementById(`pal-menu-${index}`);
+      openPropertiesDialog({
+        id: 'pal-props-dlg',
+        title: this.tr('Palette properties'),
+        nameLabel: this.tr('Name'),
+        name: data.name,
+        groupLabel: this.tr('Cell size'),
+        numbers: [
+          { label: this.tr('Width'), value: data.grid[0], min: 1, max: 500, step: 1 },
+          { label: this.tr('Height'), value: data.grid[1], min: 1, max: 500, step: 1 },
+          { label: this.tr('Element offset'), value: data.yOffset, min: -10, max: 10, step: 0.1, unit: this.tr('sp') },
+          { label: this.tr('Scale'), value: data.mag, min: 0.1, max: 15, step: 0.1 },
+        ],
+        checkLabel: this.tr('Show grid'),
+        checked: data.drawGrid,
+        apply: ({ name, numbers: [width, height, offset, scale], checked }) => {
+          void this.edit((at) => {
+            place = at(place);
+            return { command: `props ${place} ${width} ${height} ${scale} ${offset} ${checked ? 1 : 0}\t${name}` };
+          });
+        },
+        closed: () => void this.editing.then(() => (document.getElementById(`pal-menu-${place}`) ?? opener)?.focus()),
+      });
+    });
+  }
+
+  /** UserPaletteController::editCellProperties: Palette cell properties (the name, the content's offset and scale, and
+   *  the staff drawn), each change shown at once */
+  private cellProperties(shown: Shown, cellPlace: number): void {
+    const index = shown.index;
+    const cell = shown.order[cellPlace];
+    const data = this.tree?.[index]?.cells[cell];
+    if (!data || !this.heads[index]?.editable) return;
+    let place = index;
+    openPropertiesDialog({
+      id: 'pal-cell-dlg',
+      title: this.tr('Palette cell properties'),
+      nameLabel: this.tr('Name'),
+      name: data.name,
+      groupLabel: this.tr('Content offset'),
+      numbers: [
+        { label: this.tr('X'), value: data.x, min: -10, max: 10, step: 1, unit: this.tr('sp') },
+        { label: this.tr('Y'), value: data.y, min: -10, max: 10, step: 1, unit: this.tr('sp') },
+        { label: this.tr('Content scale'), value: data.mag, min: 0.1, max: 10, step: 0.1 },
+      ],
+      checkLabel: this.tr('Draw staff'),
+      checked: data.staff,
+      apply: ({ name, numbers: [x, y, scale], checked }) => {
+        void this.edit((at) => {
+          place = at(place);
+          return { command: `cell-props ${place} ${cell} ${x} ${y} ${scale} ${checked ? 1 : 0}\t${name}` };
+        });
+      },
+      closed: () =>
+        void this.editing.then(() => {
+          const item = document.getElementById(`pal-${place}-${cellPlace}`);
+          if (item) item.focus();
+          else this.focusHeader(place);
+        }),
+    });
+  }
+
+  /** PaletteProvider::loadPalette: a .mpal chosen, read as a custom palette put before this one */
+  private loadPalette(index: number): void {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.mpal';
+    input.addEventListener('change', async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let made = index;
+      const result = await this.edit((at) => {
+        made = at(index);
+        return { command: `load ${made}`, remap: insertedRemap(made) };
+      }, bytes);
+      if (result?.done) this.focusHeader(made);
+    });
+    input.click();
   }
 
   /** The panel's "More options" (PalettesPanelContextMenuModel) */
@@ -516,6 +1160,15 @@ export class Palettes {
           }
         },
       },
+      {
+        // Item L10g5: "toggle-palette-drag" (PaletteConfiguration::isPaletteDragEnabled, on by default)
+        label: this.tr('Allow reordering palettes'),
+        checked: this.dragEnabled,
+        run: () => {
+          this.dragEnabled = !this.dragEnabled;
+          keep(DRAG_STORE, String(this.dragEnabled));
+        },
+      },
       'sep',
       { label: this.tr('Collapse all palettes'), run: () => this.expandCollapseAll(false) },
       { label: this.tr('Expand all palettes'), disabled: this.singlePalette, run: () => this.expandCollapseAll(true) },
@@ -523,7 +1176,7 @@ export class Palettes {
   }
 
   private mainShown(): Shown[] {
-    return this.shown.filter((shown) => !shown.master);
+    return this.shown.filter((shown) => !shown.master && !shown.pool);
   }
 
   /** PaletteTree.expandCollapseAll */
@@ -532,6 +1185,8 @@ export class Palettes {
   }
 
   private setOpen(shown: Shown, open: boolean): void {
+    // (item L10g5: the palette closed closes its "More" popup)
+    if (!open && !shown.pool && this.pool?.index === shown.index && !shown.master) this.closePool();
     shown.header?.setAttribute('aria-expanded', String(open));
     shown.section.classList.toggle('pal-open', open);
     shown.grid.hidden = !open;
@@ -659,13 +1314,69 @@ export class Palettes {
       // Item L10g4: a cell dragged to the score (PaletteGridView's drag: the element's MIME data) is dropped there
       const place = this.cellOf(shown, event.target);
       const item = shown.grid.querySelector<HTMLElement>(`.pal-cell[data-cell="${place}"]`);
-      if (place >= 0 && item) pressCell(event, item, `${shown.master ? 'master' : 'cell'} ${shown.index} ${shown.order[place]}`);
+      if (place >= 0 && item) {
+        pressCell(
+          event,
+          item,
+          `${shown.master ? 'master' : 'cell'} ${shown.index} ${shown.order[place]}`,
+          shown.master ? undefined : () => this.cellMenu(shown, place, item, 'first'),
+        );
+      }
     });
     shown.grid.addEventListener('click', (event) => {
       const cell = this.cellOf(shown, event.target);
       if (cell >= 0) this.apply(shown, cell, event);
     });
     shown.grid.addEventListener('keydown', (event) => this.key(shown, event));
+    if (shown.master) return;
+    // Item L10g5: PaletteGridView's right click: the cell's menu (Delete, Properties…), with the palette's editing
+    // enabled (UserPaletteController::canEdit)
+    shown.grid.addEventListener('contextmenu', (event) => {
+      // (a finger held on a cell picks it up instead: cellDrag.ts; let go where it was, the menu opens)
+      if (event.defaultPrevented) return;
+      const place = this.cellOf(shown, event.target);
+      const item = shown.grid.querySelector<HTMLElement>(`.pal-cell[data-cell="${place}"]`);
+      if (place < 0 || !item) return;
+      event.preventDefault();
+      this.cellMenu(shown, place, item, (event as PointerEvent).pointerType === 'mouse' || event.button === 2 ? 'none' : 'first');
+    });
+  }
+
+  /** The cell's menu (PaletteGridView's contextMenuLoader) */
+  private cellMenu(shown: Shown, place: number, item: HTMLElement, focus: 'first' | 'none'): void {
+    const editable = this.heads[shown.index]?.editable ?? false;
+    openMenu(
+      [
+        { label: this.tr('Delete'), disabled: !editable, run: () => void this.removeCell(shown, place) },
+        { label: this.tr('Properties…'), disabled: !editable, run: () => this.cellProperties(shown, place) },
+      ],
+      item,
+      { label: item.title, focus, returnTo: item },
+    );
+  }
+
+  /** UserPaletteController::remove of a cell: deleted; a custom one asks whether to hide it or delete it */
+  private async removeCell(shown: Shown, place: number): Promise<void> {
+    const index = shown.index;
+    const cell = shown.order[place];
+    const data = this.tree?.[index]?.cells[cell];
+    if (!data || !this.heads[index]?.editable) return;
+    let remove: 'hide' | 'delete' | 'cancel' | null = 'delete';
+    if (data.custom) {
+      remove = await ask(this.tr('Delete'), this.tr('Do you want to hide this custom palette cell or permanently delete it?'), [
+        { label: this.tr('Hide'), value: 'hide' },
+        { label: this.tr('Delete permanently'), value: 'delete' },
+        { label: t('cancel'), value: 'cancel', primary: true },
+      ]);
+    }
+    if (remove !== 'hide' && remove !== 'delete') return;
+    const result = await this.edit((at) => ({ command: remove === 'delete' ? `cell-delete ${at(index)} ${cell}` : `cell-visible ${at(index)} ${cell} 0` }));
+    if (!result?.done) return;
+    // (the keyboard stays in the palette, on the cell now at that place)
+    const grid = document.getElementById(`pal-grid-${index}`);
+    const next = grid?.querySelector<HTMLElement>(`.pal-cell[data-cell="${Math.max(0, place - (place >= grid.children.length ? 1 : 0))}"]`);
+    if (next) next.focus();
+    else this.focusHeader(index);
   }
 
   private resized(): void {
@@ -682,20 +1393,22 @@ export class Palettes {
   /** PaletteGridView: the cells of the scaled grid size, as many as fit in a row, stretched to fill it */
   private layout(shown: Shown): void {
     // (inside the grid's border)
-    const width = (shown.master ? this.results : this.list).clientWidth - 2;
+    const width = (shown.pool?.within ?? (shown.master ? this.results : this.list)).clientWidth - 2;
     if (width <= 0) return;
     const data = (shown.master ? this.master : this.tree)?.[shown.index];
     if (!data) {
       // (the cells come with the engine's tree, asked now; the grid waits, busy)
       shown.grid.setAttribute('aria-busy', 'true');
-      void this.cells().then((tree) => {
-        if (tree && !shown.grid.hidden) this.layout(shown);
+      void (shown.master ? this.masterCells() : this.cells()).then((tree) => {
+        if (tree && !shown.grid.hidden && shown.grid.isConnected) this.layout(shown);
       });
       return;
     }
-    shown.grid.classList.toggle('pal-lines', data.drawGrid);
+    // (item L10g5: a grid of the "More" popup has the cells' size of the palette it is the popup of)
+    const like = shown.pool ? (this.tree?.[shown.pool.like] ?? data) : data;
+    shown.grid.classList.toggle('pal-lines', like.drawGrid);
     const scale = paletteScaling() * (coarse.matches ? TOUCH_SCALE : 1);
-    const [gw, gh] = data.grid;
+    const [gw, gh] = like.grid;
     const cw = Math.max(1, Math.round(gw * scale));
     const ch = Math.max(1, Math.round(gh * scale));
     const columns = Math.max(1, Math.floor(width / cw));
@@ -706,7 +1419,8 @@ export class Palettes {
     const key = `${cellWidth}x${ch}x${scale}`;
     if (shown.grid.dataset.size === key) return;
     shown.grid.dataset.size = key;
-    shown.order = shown.only ?? data.cells.map((_, i) => i);
+    // (item L10g5: a cell hidden is not shown: the visibility filter of the palettes' cells)
+    shown.order = shown.only ?? data.cells.flatMap((cell, i) => (cell.visible === false ? [] : [i]));
     if (shown.focus >= shown.order.length) shown.focus = 0;
     const prefix = shown.master ? `pal-s${shown.index}` : `pal-${shown.index}`;
     const cells = shown.order.map((number, place) => {
@@ -717,7 +1431,7 @@ export class Palettes {
       item.id = `${prefix}-${place}`;
       item.dataset.cell = String(place);
       item.tabIndex = place === shown.focus ? 0 : -1;
-      item.setAttribute('aria-selected', String(place === shown.selected));
+      item.setAttribute('aria-selected', String(shown.pool ? shown.pool.picked.has(place) : place === shown.selected));
       // the cell's tooltip and its accessible text (PaletteCellRole's toolTip and accessibleText: translatedName)
       item.title = cell.name;
       item.setAttribute('aria-label', cell.name);
@@ -731,6 +1445,15 @@ export class Palettes {
       return item;
     });
     shown.grid.replaceChildren(...cells);
+    // (item L10g5: a palette with no cells says so, as PaletteGridView)
+    if (!cells.length) {
+      const none = document.createElement('p');
+      none.className = 'pal-none';
+      none.textContent = this.tr('No elements');
+      shown.grid.append(none);
+      shown.grid.removeAttribute('aria-busy');
+      return;
+    }
     shown.grid.setAttribute('aria-busy', 'true');
     void this.sprite(shown, cellWidth, ch, scale).then((url) => {
       if (shown.grid.dataset.size !== key) return;
@@ -779,7 +1502,8 @@ export class Palettes {
   private apply(shown: Shown, place: number, keys: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }): void {
     const modifiers = (keys.shiftKey ? 1 : 0) | (keys.ctrlKey || keys.metaKey ? 2 : 0);
     this.host.apply(`${shown.master ? 'master' : 'cell'} ${shown.index} ${shown.order[place]} ${modifiers}`);
-    this.select(shown, place);
+    if (shown.pool) this.pick(shown, place, modifiers);
+    else this.select(shown, place);
   }
 
   private select(shown: Shown, place: number): void {
@@ -798,6 +1522,30 @@ export class Palettes {
     }
   }
 
+  /** Item L10g5: PaletteGridView.updateSelection in the "More" popup: the cell picked alone; with Ctrl added or taken
+   *  away; with Shift, the cells from the last one picked */
+  private pick(shown: Shown, place: number, modifiers: number): void {
+    const pool = shown.pool!;
+    const from = shown.selected;
+    if (modifiers & 2) {
+      if (pool.picked.has(place)) pool.picked.delete(place);
+      else pool.picked.add(place);
+    } else {
+      pool.picked.clear();
+      if (modifiers & 1 && from >= 0) for (let i = Math.min(from, place); i <= Math.max(from, place); i += 1) pool.picked.add(i);
+      else pool.picked.add(place);
+    }
+    // (the other grid of the popup keeps its own selection, as the desktop's two selection models)
+    shown.selected = place;
+    shown.focus = place;
+    for (const item of shown.grid.querySelectorAll<HTMLElement>('.pal-cell')) {
+      const i = Number(item.dataset.cell);
+      item.setAttribute('aria-selected', String(pool.picked.has(i)));
+      item.tabIndex = i === place ? 0 : -1;
+    }
+    pool.changed();
+  }
+
   /** The arrows move in the grid, Home and End to the ends; Enter and Space apply the cell (the navigation's trigger) */
   private key(shown: Shown, event: KeyboardEvent): void {
     const count = shown.order.length;
@@ -812,6 +1560,13 @@ export class Palettes {
       return;
     }
     if (event.ctrlKey || event.metaKey) return;
+    // Item L10g5: Delete and Backspace remove the cell (the palette's delegate's Keys.onShortcutOverride)
+    if ((event.key === 'Delete' || event.key === 'Backspace') && !shown.master) {
+      event.preventDefault();
+      event.stopPropagation();
+      void this.removeCell(shown, at);
+      return;
+    }
     if (event.key === 'ArrowRight') to = Math.min(last, at + 1);
     else if (event.key === 'ArrowLeft') to = Math.max(0, at - 1);
     else if (event.key === 'ArrowDown') to = Math.min(last, at + shown.columns);

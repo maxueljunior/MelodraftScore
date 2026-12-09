@@ -44,8 +44,9 @@ let dragging = false;
 export const cellDragging = (): boolean => dragging;
 
 /** A press on a cell (`icon` its picture, `source` what "palette-drop" takes): follows the pointer until it is let
- *  go. Called on the cell's pointerdown. */
-export function pressCell(event: PointerEvent, icon: HTMLElement, source: string | (() => string | null)): void {
+ *  go. Called on the cell's pointerdown. Item L10g5: `held`, for a finger held on the cell and let go there without
+ *  moving (a finger's right click: the cell's menu). */
+export function pressCell(event: PointerEvent, icon: HTMLElement, source: string | (() => string | null), held?: () => void): void {
   if (!host || dragging || (event.pointerType === 'mouse' && event.button !== 0)) return;
   const sourceOf = () => (typeof source === 'string' ? source : source());
   const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : icon;
@@ -145,7 +146,9 @@ export function pressCell(event: PointerEvent, icon: HTMLElement, source: string
   const up = (e: PointerEvent) => {
     if (e.pointerId !== id) return;
     last = { x: e.clientX, y: e.clientY, keys: keysOf(e) };
-    end(started);
+    const still = touch && started && Math.hypot(e.clientX - start.x, e.clientY - start.y) <= HOLD_SLOP;
+    end(started && !still);
+    if (still) held?.();
   };
   const cancel = (e: PointerEvent) => {
     if (e.pointerId === id) end(false);

@@ -409,4 +409,107 @@ function runDropStep(step, name, real) {
   if (mainOf(saved()) !== before) fail('the drop targets changed the score');
 }
 
+// Item L10g5: the user's palette tree edited (leve_action_palette_edit), as the workspace keeps it (PaletteTree::write's
+// XML, which the engine reads again when it makes the tree), a palette saved and loaded as .mpal, and the "More" popup
+// (leve_action_palette_pool). At the end the default tree again.
+{
+  const USER = '/work/palettes.xml';
+  const tree = () => json(call('leve_action_palettes', 'number', ['string', 'number'], ['', 0])).palettes;
+  const edit = (command) => call('leve_action_palette_edit', 'number', ['string'], [command]) === 1;
+  const xml = () => {
+    const pointer = call('leve_action_palette_xml', 'number', [], []);
+    const text = engine.UTF8ToString(pointer);
+    call('leve_free', null, ['number'], [pointer]);
+    return text;
+  };
+  const strip = (palettes) => JSON.stringify(palettes.map((p) => ({ ...p, cells: p.cells.map((c) => [c.name, c.type, c.action, c.visible, c.custom, c.mag, c.x, c.y, c.staff]) })));
+  const pool = (p, m = -1) => json(call('leve_action_palette_pool', 'number', ['number', 'number'], [p, m]));
+  const before = tree();
+  const written = xml();
+  if (!written.startsWith('<PaletteBox version="4.70">') || (written.match(/<Palette /g) ?? []).length !== before.length) fail(`the tree's XML: ${written.slice(0, 120)}`);
+  // read again from the XML: the same tree, written the same
+  engine.FS.writeFile(USER, written);
+  const again = json(call('leve_action_palettes', 'number', ['string', 'number'], [ACTIONS, 0])).palettes;
+  // (the XML read and written again changes twice, by the engraving's own read and write, as in the desktop, whose code
+  // it is: the tempo texts' <sym>space</sym> read as noSym and then dropped, with the text's font added; the lines'
+  // <length> written at half (TWrite's COMPAT_SCALE); the instrument change's <Instrument> with its id. Then it stays.)
+  let kept = xml();
+  for (let round = 0; round < 2; round += 1) {
+    engine.FS.writeFile(USER, kept);
+    call('leve_action_palettes', 'number', ['string', 'number'], [ACTIONS, 0]);
+    kept = xml();
+  }
+  engine.FS.writeFile(USER, kept);
+  const third = json(call('leve_action_palettes', 'number', ['string', 'number'], [ACTIONS, 0])).palettes;
+  if (strip(again) !== strip(before) || strip(third) !== strip(before)) fail('the tree read again from its XML is not the same');
+  else if (xml() !== kept) fail('the tree read again three times is not written the same');
+  else console.log(`palettes' XML (${written.length} bytes): read again, the same tree; written the same from the third time`);
+  // the edits, each kept in the XML the engine reads
+  const steps = [
+    ['insert 0\tMine', (t) => t.length === before.length + 1 && t[0].name === 'Mine' && t[0].custom && t[0].cells.length === 0 && t[0].grid.join() === '48,48'],
+    ['move 0 3', (t) => t[3].name === 'Mine' && t[0].name === 'Clefs'],
+    ['props 3 50 60 1.5 0.5 1\tMine 2', (t) => t[3].name === 'Mine 2' && t[3].grid.join() === '50,60' && t[3].mag === 1.5 && t[3].yOffset === 0.5 && t[3].drawGrid],
+    ['editable 0 0', (t) => !t[0].editable],
+    ['editable 0 1', (t) => t[0].editable],
+    ['visible 1 0', (t) => !t[1].visible],
+    ['top 1', (t) => t[0].name === 'Key signatures' && t[0].visible],
+    ['cell-props 1 0 1 -2 1.3 1\tMy clef', (t) => t[1].cells[0].name === 'My clef' && t[1].cells[0].x === 1 && t[1].cells[0].y === -2 && t[1].cells[0].mag === 1.3 && t[1].cells[0].staff],
+    ['cell-delete 1 1', (t) => t[1].cells.length === before[0].cells.length - 1],
+    ['reset 1', (t) => t[1].name === 'Clefs' && strip([t[1]]) === strip([before[0]])],
+  ];
+  for (const [command, ok] of steps) {
+    if (!edit(command)) {
+      fail(`palette edit "${command}" was not done`);
+      continue;
+    }
+    const now = tree();
+    if (!ok(now)) fail(`palette edit "${command}": ${JSON.stringify(now.slice(0, 4).map((p) => [p.name, p.visible, p.cells.length]))}`);
+    // (the tree made again from the XML kept is the same)
+    const kept = json(call('leve_action_palettes', 'number', ['string', 'number'], [ACTIONS, 0])).palettes;
+    if (strip(kept) !== strip(now)) fail(`palette edit "${command}": the tree read again from the XML is not the same`);
+  }
+  console.log(`${steps.length} palette edits, each kept in the XML and read again`);
+  // the "More" popup: the master palette of the type, less the cells the palette has; "add" puts them at the end
+  const clefs = tree().findIndex((p) => p.name === 'Clefs');
+  const masterClefs = master.findIndex((p) => p.name === 'Clefs');
+  const more = pool(clefs);
+  const has = tree()[clefs].cells.length;
+  if (!more || more.master !== masterClefs || more.cells.length !== master[masterClefs].cells.length - has) fail(`the Clefs' pool: ${JSON.stringify(more)}`);
+  else {
+    const picked = more.cells.slice(0, 2);
+    if (!edit(`add ${clefs} ${masterClefs} ${picked.join(' ')}`)) fail('"add" from the pool was not done');
+    const added = tree()[clefs].cells.slice(-2).map((c) => c.name);
+    const names = picked.map((c) => master[masterClefs].cells[c].name);
+    if (JSON.stringify(added) !== JSON.stringify(names)) fail(`"add": ${JSON.stringify(added)} for ${JSON.stringify(names)}`);
+    else if (pool(clefs).cells.length !== more.cells.length - 2) fail('"add": the pool still has the cells');
+    else console.log(`"More" of Clefs: ${more.cells.length} cells of the master's ${master[masterClefs].cells.length}; 2 added at the end: ${added.join(', ')}`);
+  }
+  // a custom palette takes its master palette by its content's type (Clefs when empty), or the one chosen
+  const mine = tree().findIndex((p) => p.name === 'Mine 2');
+  if (pool(mine)?.master !== masterClefs || pool(mine, 5)?.master !== 5 || pool(mine, 5).cells.length !== master[5].cells.length) fail(`the custom palette's pool: ${JSON.stringify(pool(mine))}`);
+  // .mpal: Clefs saved, loaded before it as a custom palette with the same cells
+  if (!edit(`save ${clefs} /work/check.mpal`)) fail('"save" was not done');
+  else {
+    const files = unzipSync(engine.FS.readFile('/work/check.mpal'));
+    const container = strFromU8(files['META-INF/container.xml'] ?? new Uint8Array());
+    const palette = strFromU8(files['palette.xml'] ?? new Uint8Array());
+    if (!container.includes('<rootfile full-path="palette.xml">') ||!palette.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<museScore version="4.70">\n  <Palette name="Clefs">'))
+      fail(`the .mpal: ${container.slice(0, 160)} ${palette.slice(0, 160)}`);
+    const saved = tree()[clefs];
+    if (!edit(`load ${clefs} /work/check.mpal`)) fail('"load" was not done');
+    else {
+      const loaded = tree()[clefs];
+      const same = (p) => JSON.stringify(p.cells.map((c) => [c.name, c.type, c.action, c.mag, c.x, c.y, c.staff]));
+      if (!loaded.custom || loaded.name !== 'Clefs' || same(loaded) !== same(saved) || tree()[clefs + 1].custom) fail(`the .mpal loaded: ${loaded.name} ${loaded.custom} ${loaded.cells.length}`);
+      else console.log(`.mpal: Clefs saved (${Object.keys(files).join(', ')}) and loaded as a custom palette, ${loaded.cells.length} cells the same`);
+    }
+    engine.FS.unlink('/work/check.mpal');
+  }
+  if (edit('delete 9999') || edit('nonsense 0')) fail('an edit of nothing was done');
+  // back to the default tree
+  engine.FS.unlink(USER);
+  const reset = json(call('leve_action_palettes', 'number', ['string', 'number'], [ACTIONS, 0])).palettes;
+  if (strip(reset) !== strip(before)) fail('the default tree again: not the same');
+}
+
 process.exitCode = failures ? 1 : 0;

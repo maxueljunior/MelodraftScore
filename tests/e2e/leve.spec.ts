@@ -10369,6 +10369,172 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
   });
 
+  // Item L10g5: the palettes edited: a palette's menu (Insert new palette, Palette properties, Enable editing, Reset
+  // palette, Save and Load palette), a cell's menu (Properties, Delete), the "More" of a palette (Add to), the palettes
+  // moved by their headers, and the tree kept in the browser (the page opened again shows it); the three screens
+  test('Palettes: editing the palettes', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/note-input/recorded.mscz');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(2, { timeout: 60_000 });
+    const panel = page.locator('#panel');
+    const heads = panel.locator('.pal-head');
+    await expect(heads).toHaveCount(13);
+    const menuItem = (name: string) => page.locator('.pop').getByRole('menuitem', { name, exact: true }).or(page.locator('.pop').getByRole('menuitemcheckbox', { name, exact: true }));
+    const paletteMenu = async (at: number, name: string) => {
+      await heads.nth(at).hover();
+      await panel.locator('.pal-menu').nth(at).click();
+      await menuItem(name).click();
+    };
+
+    // Insert new palette: "Untitled palette" before Clefs, opened, empty
+    await paletteMenu(0, 'Inserir nova paleta');
+    await expect(heads).toHaveCount(14);
+    await expect(heads.first()).toHaveText('Paleta sem título');
+    await expect(heads.first()).toHaveAttribute('aria-expanded', 'true');
+    await expect(heads.first()).toBeFocused();
+    // Palette properties: the name, shown at once; OK keeps it
+    await paletteMenu(0, 'Propriedades da paleta…');
+    const props = page.locator('#pal-props-dlg');
+    await expect(props).toBeVisible();
+    await props.locator('#pal-props-dlg-name').fill('Minha paleta');
+    await props.locator('#pal-props-dlg-name').press('Tab');
+    await expect(heads.first()).toHaveText('Minha paleta');
+    await page.screenshot({ path: 'test-results/palettes-props-1600.png' });
+    await props.locator('#pal-props-dlg-ok').click();
+    await expect(props).toHaveCount(0);
+    await expect(heads.first()).toHaveText('Minha paleta');
+
+    // The "More" of Clefs: the master's clefs it has not got; one picked and added at its end
+    await heads.nth(1).click();
+    const clefs = panel.locator('.pal-pal').nth(1);
+    const count = await clefs.locator('.pal-grid').first().locator('.pal-cell').count();
+    await clefs.locator('.pal-more-btn').click();
+    const pool = clefs.locator('.pal-pool');
+    await expect(pool).toBeVisible();
+    const add = pool.locator('.pal-pool-add');
+    await expect(add).toHaveText('Adicionar a Claves');
+    await expect(add).toBeDisabled();
+    const poolCells = pool.locator('.pal-cell');
+    await expect(poolCells.first().locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+    const name = await poolCells.first().getAttribute('aria-label');
+    await poolCells.first().click();
+    await expect(poolCells.first()).toHaveAttribute('aria-selected', 'true');
+    await expect(add).toBeEnabled();
+    await page.screenshot({ path: 'test-results/palettes-more-1600.png' });
+    await add.click();
+    await expect(clefs.locator('.pal-grid').first().locator('.pal-cell')).toHaveCount(count + 1);
+    await expect(clefs.locator('.pal-grid').first().locator('.pal-cell').last()).toHaveAttribute('aria-label', name!);
+    await expect(pool.locator(`.pal-cell[aria-label="${name}"]`)).toHaveCount(0);
+    await clefs.locator('.pal-more-btn').click();
+    await expect(pool).toHaveCount(0);
+
+    // A cell's menu: Properties (the name), then Delete
+    const last = clefs.locator('.pal-grid').first().locator('.pal-cell').last();
+    await last.click({ button: 'right' });
+    await menuItem('Propriedades…').click();
+    const cellProps = page.locator('#pal-cell-dlg');
+    await cellProps.locator('#pal-cell-dlg-name').fill('Clave nova');
+    await cellProps.locator('#pal-cell-dlg-ok').click();
+    await expect(last).toHaveAttribute('aria-label', 'Clave nova');
+    await last.click({ button: 'right' });
+    await menuItem('Excluir').click();
+    await expect(clefs.locator('.pal-grid').first().locator('.pal-cell')).toHaveCount(count);
+
+    // Enable editing off: Palette properties disabled, Delete of a cell too
+    await paletteMenu(1, 'Habilitar edição');
+    await heads.nth(1).hover();
+    await panel.locator('.pal-menu').nth(1).click();
+    await expect(menuItem('Habilitar edição')).toHaveAttribute('aria-checked', 'false');
+    await expect(menuItem('Propriedades da paleta…')).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape');
+    await paletteMenu(1, 'Habilitar edição');
+
+    // Save palette: a .mpal (a zip with its palette.xml); Load palette: it comes back as a custom palette before
+    // (as a browser without the File System Access API: the file is downloaded)
+    await page.evaluate(() => delete (window as unknown as Record<string, unknown>).showSaveFilePicker);
+    const download = page.waitForEvent('download');
+    await paletteMenu(1, 'Salvar paleta…');
+    const file = await download;
+    expect(file.suggestedFilename()).toBe('Claves.mpal');
+    const path = await file.path();
+    const bytes = readFileSync(path!);
+    expect(bytes.subarray(0, 2).toString('latin1')).toBe('PK');
+    const chooser = page.waitForEvent('filechooser');
+    await paletteMenu(1, 'Carregar paleta…');
+    await (await chooser).setFiles(path!);
+    await expect(heads).toHaveCount(15);
+    await expect(heads.nth(1)).toHaveText('Claves');
+    // (a custom palette's Hide/Delete asks; Delete permanently takes it away)
+    await paletteMenu(1, 'Ocultar/Excluir paleta');
+    await page.getByRole('button', { name: 'Excluir permanentemente' }).click();
+    await expect(heads).toHaveCount(14);
+
+    // Reset palette: Clefs as it was, asked first
+    await paletteMenu(1, 'Redefinir paleta');
+    await page.getByRole('button', { name: 'Sim' }).click();
+    // (the reset done and drawn again: the keyboard on its header)
+    await expect(heads.nth(1)).toBeFocused();
+    await expect(clefs.locator('.pal-grid').first().locator('.pal-cell')).toHaveCount(count);
+
+    // A palette moved by its header with the mouse: Minha paleta after Key signatures
+    await expect(heads.nth(2)).toBeVisible();
+    const from = (await heads.first().boundingBox())!;
+    const to = (await heads.nth(2).boundingBox())!;
+    await page.mouse.move(from.x + 40, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 40, to.y + to.height - 2, { steps: 10 });
+    await expect(panel.locator('.pal-drop-line')).toBeVisible();
+    await page.screenshot({ path: 'test-results/palettes-reorder-1600.png' });
+    await page.mouse.up();
+    await expect(heads.nth(2)).toHaveText('Minha paleta');
+    // "Allow reordering palettes" off: the header does not move it
+    await page.locator('#panel-more').click();
+    await menuItem('Permitir reordenação das paletas').click();
+    const head = (await heads.first().boundingBox())!;
+    await page.mouse.move(head.x + 40, head.y + head.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(head.x + 40, head.y + head.height * 4, { steps: 10 });
+    await expect(panel.locator('.pal-drop-line')).toHaveCount(0);
+    await page.mouse.up();
+    await expect(heads.nth(2)).toHaveText('Minha paleta');
+    await page.locator('#panel-more').click();
+    await menuItem('Permitir reordenação das paletas').click();
+
+    // The page opened again: the tree kept
+    await page.reload();
+    await page.locator('#file').setInputFiles('tests/fixtures/note-input/recorded.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    if (!(await panel.isVisible())) await page.locator('#rail [data-panel="palettes"]').click();
+    await expect(heads).toHaveCount(14);
+    await expect(heads.nth(2)).toHaveText('Minha paleta');
+
+    // The three screens: the More popup within the panel
+    for (const size of [{ width: 1600, height: 1000 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      if (!(await panel.isVisible())) await page.locator('#rail [data-panel="palettes"]').click();
+      const clefHead = panel.locator('.pal-head', { hasText: 'Claves' });
+      if ((await clefHead.getAttribute('aria-expanded')) !== 'true') await clefHead.click();
+      const section = panel.locator('.pal-pal', { has: page.locator('.pal-head', { hasText: 'Claves' }) });
+      const more = section.locator('.pal-more-btn');
+      if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+      await expect(section.locator('.pal-pool .pal-cell').first().locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+      await section.locator('.pal-pool').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-results/palettes-edit-${size.width}.png` });
+      const box = (await panel.boundingBox())!;
+      const poolBox = (await section.locator('.pal-pool').boundingBox())!;
+      expect(poolBox.x).toBeGreaterThanOrEqual(box.x);
+      expect(poolBox.x + poolBox.width).toBeLessThanOrEqual(box.x + box.width + 1);
+      expect((await section.locator('.pal-pool-add').boundingBox())!.height).toBeGreaterThanOrEqual(size.width < 1100 ? 44 : 32);
+    }
+    expect(errors).toEqual([]);
+  });
+
   // Item L11: the guide "Your first score", walked through to the end on the three screens: it opens by itself on the
   // first visit, each step points at its element and waits for it to be done (the keys on a computer, the fingers on a
   // tablet and a phone), up to the score saved and exported; then it does not open by itself again, and Help opens it.

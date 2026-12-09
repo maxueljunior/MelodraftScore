@@ -231,3 +231,184 @@
     visibility: visible;
   }
 }
+/* Item L10g5: a palette moved by its header ("Allow reordering palettes"): it follows the pointer, lifted over the
+   others, and a line shows where it would go */
+.pal-list {
+  position: relative;
+}
+.pal-dragged {
+  position: relative;
+  z-index: 2;
+  background: var(--card);
+  box-shadow: 0 6px 18px rgb(13 17 32 / 18%);
+  cursor: grabbing;
+}
+.pal-dragged .pal-head {
+  cursor: grabbing;
+}
+.pal-drop-line {
+  position: absolute;
+  z-index: 3;
+  inset: 0 0 auto;
+  height: 2px;
+  background: var(--jacket);
+  pointer-events: none;
+}
+/* Item L10g5: "Create custom palette" at the top of "More palettes", and its name asked in the list's place */
+.pal-create {
+  width: 100%;
+  margin: 2px 0 10px;
+}
+.pal-name-form {
+  display: grid;
+  gap: 8px;
+}
+.pal-name-form label {
+  font-size: 14px;
+}
+.pal-name-field,
+.pal-props-name {
+  width: 100%;
+  height: var(--hit);
+  padding: 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-variation-settings: inherit;
+}
+.pal-name-field:focus-visible,
+.pal-props-name:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: 1px;
+}
+.pal-name-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+/* Item L10g5: Palette properties and Palette cell properties (paletteProperties.ts): the name, then the numbers two to
+   a row, then the check box */
+.pal-props {
+  width: min(380px, calc(100vw - 32px));
+}
+.pal-props-label {
+  display: block;
+  margin: 0 0 6px;
+  padding: 0;
+  font-weight: 700;
+}
+.pal-props-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  margin: 18px 0 0;
+  padding: 16px 0 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+.pal-props-group > legend {
+  float: left;
+  grid-column: 1 / -1;
+  width: 100%;
+  margin-bottom: 0;
+}
+.pal-props-item {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.pal-props-item .dlg-num input {
+  width: 100%;
+  min-width: 0;
+}
+.pal-props .dlg-check {
+  margin-top: 12px;
+}
+/* Item L10g5: PaletteGridView's "More" button under an open palette's cells, and the palette's MoreElementsPopup under
+   it: "Add to", the master palette's cells the palette has not got, the custom cells hidden and the hint */
+.pal-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin: -6px 0 6px;
+}
+.pal-pal:not(.pal-open) .pal-foot {
+  display: none;
+}
+.pal-more-btn {
+  padding: 0 10px;
+  font-weight: 700;
+}
+.pal-more-btn:not([aria-expanded='true']) {
+  color: var(--jacket);
+}
+/* A palette with no cells (PaletteGridView's "No elements") */
+.pal-none {
+  display: flex;
+  align-items: center;
+  grid-column: 1 / -1;
+  padding: 0 10px;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+.pal-pool {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 12px;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  box-shadow: 0 4px 14px rgb(13 17 32 / 10%);
+}
+.pal-pool-add {
+  width: 100%;
+}
+.pal-pool-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pal-pool-name {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pal-pool-box {
+  max-height: min(50vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pal-pool-box .pal-grid {
+  margin-bottom: 0;
+}
+.pal-pool-empty {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 10px;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+.pal-pool-custom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.pal-pool-custom[hidden] {
+  display: none;
+}
+.pal-pool-hint {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.4;
+}

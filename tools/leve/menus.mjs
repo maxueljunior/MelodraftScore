@@ -1887,7 +1887,8 @@ export const PALETTE_ACTIONS = ${JSON.stringify(paletteActions.map((a) => a.join
 `;
 const paletteActionNames = paletteActions.map((a) => a[2]);
 // Item L10g2: the panel's texts of the context "global" (PalettesPanel's search found nothing)
-const PALETTE_GLOBAL_TEXTS = ['No results found'];
+// (item L10g5: "sp", the unit of the palettes' and cells' properties)
+const PALETTE_GLOBAL_TEXTS = ['No results found', 'sp'];
 const paletteTexts = Object.fromEntries(
   Object.entries({ pt: 'pt_BR', ...LOCALES }).map(([l, code]) => [
     `leve/src/locales/palette.${l}.data.ts`,

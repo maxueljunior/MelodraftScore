@@ -7,6 +7,9 @@
  * QPointF, qreal) as the engraving's. The panel itself is the page's (leve/src/palettes.ts); the cells are drawn here as
  * PaletteCellIconEngine draws them (EngravingItemPreviewPainter, compiled as it is too), and applied by leveedit.cpp's
  * "palette-apply" (NotationInteraction::applyPaletteElement).
+ * Item L10g5: the user's palette tree, which the panel edits (UserPaletteController's, PaletteTreeModel's and
+ * PaletteProvider's edits: leve::paletteEdit), read and written as the workspace and the .mpal files keep it (PaletteTree's,
+ * Palette's and PaletteCell's read and write, as palettetree.cpp, palette.cpp and palettecell.cpp do).
  */
 #pragma once
 
@@ -26,6 +29,10 @@
 
 namespace muse::draw {
 class Painter;
+}
+namespace mu::engraving {
+class XmlReader;
+class XmlWriter;
 }
 
 typedef double qreal;
@@ -57,10 +64,14 @@ struct PaletteCell {
     double yoffset = 0.0;
     muse::String tag;
     bool drawStaff = false;
+    bool readOnly = false;
     bool visible = true;
+    //! Item L10g5: a cell the user put in the palette (PaletteCell::custom)
+    bool custom = false;
     //! the code of an ActionIcon's action, which names the cell (Palette::appendActionIcon)
     std::string action;
 
+    PaletteCell() = default;
     PaletteCell(ElementPtr e, const muse::String& name, double mag, const QPointF& offset, const muse::String& tag);
     //! PaletteCell::setElementTranslated: a text's element in the app's language (retranslate)
     void setElementTranslated(bool translate);
@@ -68,6 +79,9 @@ struct PaletteCell {
     const char* translationContext() const;
     //! PaletteCell::translatedName
     muse::String translatedName() const;
+    //! Item L10g5: PaletteCell::read and write
+    bool read(mu::engraving::XmlReader& e);
+    void write(mu::engraving::XmlWriter& xml) const;
 };
 using PaletteCellPtr = std::shared_ptr<PaletteCell>;
 
@@ -115,8 +129,11 @@ public:
         : m_type(t) {}
 
     Type type() const { return m_type; }
+    void setType(Type t) { m_type = t; }
+    bool isCustom() const { return m_type == Type::Custom; }
     const muse::String& name() const { return m_name; }
     void setName(const char* name) { m_name = muse::String::fromUtf8(name); }
+    void setName(const muse::String& name) { m_name = name; }
     void setGridSize(int w, int h) { m_gridWidth = w; m_gridHeight = h; }
     int gridWidth() const { return m_gridWidth; }
     int gridHeight() const { return m_gridHeight; }
@@ -128,7 +145,19 @@ public:
     qreal mag() const { return m_mag; }
     void setYOffset(qreal val) { m_yOffset = val; }
     qreal yOffset() const { return m_yOffset; }
+    bool isEditable() const { return m_isEditable; }
+    void setEditable(bool val) { m_isEditable = val; }
     const std::vector<PaletteCellPtr>& cells() const { return m_cells; }
+    //! Item L10g5: the cells, to edit (Palette::insertCells and takeCells)
+    std::vector<PaletteCellPtr>& cells() { return m_cells; }
+    //! Item L10g5: Palette::contentType, guessType, indexOfCell, read, write, readFromFile and writeToFile
+    Type contentType() const;
+    Type guessType() const;
+    int indexOfCell(const PaletteCell& cell, bool matchName = true) const;
+    bool read(mu::engraving::XmlReader& e);
+    void write(mu::engraving::XmlWriter& xml) const;
+    bool readFromFile(const std::string& path);
+    bool writeToFile(const std::string& path) const;
 
     PaletteCellPtr appendElement(ElementPtr element, const muse::String& name, qreal mag = 1.0, const QPointF& offset = QPointF(),
                                  const muse::String& tag = muse::String());
@@ -146,10 +175,12 @@ public:
 private:
     Type m_type = Type::Custom;
     muse::String m_name;
-    int m_gridWidth = 0;
-    int m_gridHeight = 0;
+    //! (Palette's m_gridSize: 64 by 64 until set)
+    int m_gridWidth = 64;
+    int m_gridHeight = 64;
     bool m_drawGrid = false;
     bool m_visible = true;
+    bool m_isEditable = true;
     qreal m_mag = 1.0;
     qreal m_yOffset = 0.0;
     std::vector<PaletteCellPtr> m_cells;
@@ -160,6 +191,9 @@ using PalettePtr = std::shared_ptr<Palette>;
 struct PaletteTree {
     std::vector<PalettePtr> palettes;
     void append(PalettePtr palette) { palettes.push_back(palette); }
+    //! Item L10g5: PaletteTree::read and write
+    bool read(mu::engraving::XmlReader& e);
+    void write(mu::engraving::XmlWriter& xml) const;
 };
 using PaletteTreePtr = std::shared_ptr<PaletteTree>;
 
@@ -205,7 +239,8 @@ public:
 }
 
 namespace leve {
-//! The palette tree the panel shows: the default one (PaletteCreator::newDefaultPaletteTree, what a new user's
+//! The palette tree the panel shows: the user's (item L10g5: the one in USER_PALETTES, when the page has put it there),
+//! else the default one (PaletteCreator::newDefaultPaletteTree, what a new user's
 //! workspace has), made at the first call. `actions`: for Palette::appendActionIcon, a line "code\ticon\tname" for each
 //! action a palette names (its IconCode in hexadecimal, and its description or else its title, as UiActionsRegister
 //! gives them: the page's paletteData.ts, made by tools/leve/menus.mjs); given again, the tree is made again (with the
@@ -215,6 +250,21 @@ const mu::palette::PaletteTree& paletteTree(const std::string* actions = nullptr
 //! the panel's search filters (PaletteProvider::m_masterPaletteModel); made at the first call, and again after
 //! paletteTree() is made again
 const mu::palette::PaletteTree& masterPaletteTree();
+//! Item L10g5: where the page puts the user's palette tree (the workspace's palettes, PaletteTree::write's XML), which
+//! paletteTree() reads when it makes the tree
+inline constexpr const char* USER_PALETTES = "/work/palettes.xml";
+//! Item L10g5: the user's palette tree as the workspace keeps it (PaletteWorkspaceSetup::writePalette)
+std::string paletteTreeXml();
+//! Item L10g5: an edit of the user's palette tree (see levepalette.cpp); false when it was not done
+bool paletteEdit(const std::string& command);
+//! Item L10g5: MoreElementsPopup's pool of the palette `palette` of paletteTree(): the master tree's palette `master` (-1:
+//! of the palette's type, PaletteProvider::poolPaletteIndex) and its cells the palette has not got, as JSON
+//! {"master": M or -1, "cells": [...]}; empty for no such palette
+std::string palettePool(size_t palette, int master);
+//! Item L10g5: MoreElementsPopup's pool of the palette `palette` of paletteTree(): the master tree's palette `master` (-1:
+//! of the palette's type, PaletteProvider::poolPaletteIndex), and its cells the palette has not got, as JSON
+//! {"master": M or -1, "cells": [...]}; empty for no such palette
+std::string palettePool(size_t palette, int master);
 //! The engine's texts translated with the status bar's (main.cpp's s_statusScope) while `on`; returns what it was
 bool statusScope(bool on);
 //! The cell `cell` of the palette `palette` of paletteTree() (of masterPaletteTree() with `master`), or null

@@ -5420,15 +5420,53 @@ char* leve_action_palettes(const char* actions, int master)
         for (const mu::palette::PaletteCellPtr& cell : palette->cells()) {
             cells += std::string(cells.empty() ? "" : ", ") + "{\"name\": " + jsonText(cell->translatedName()) + ", \"type\": \""
                      + (cell->element ? std::string(cell->element->typeName()) : std::string()) + "\", \"action\": "
-                     + jsonText(String::fromStdString(cell->action)) + "}";
+                     + jsonText(String::fromStdString(cell->action)) + ", \"visible\": " + (cell->visible ? "true" : "false")
+                     + ", \"custom\": " + (cell->custom ? "true" : "false") + ", \"mag\": " + std::to_string(cell->mag)
+                     + ", \"x\": " + std::to_string(cell->xoffset) + ", \"y\": " + std::to_string(cell->yoffset) + ", \"staff\": "
+                     + (cell->drawStaff ? "true" : "false") + "}";
         }
         list += std::string(list.empty() ? "" : ", ") + "{\"name\": " + jsonText(muse::mtrc("palette", palette->name())) + ", \"visible\": "
                 + (palette->isVisible() ? "true" : "false") + ", \"mag\": " + std::to_string(palette->mag()) + ", \"grid\": ["
                 + std::to_string(palette->gridWidth()) + ", " + std::to_string(palette->gridHeight()) + "], \"drawGrid\": "
-                + (palette->drawGrid() ? "true" : "false") + ", \"cells\": [" + cells + "]}";
+                + (palette->drawGrid() ? "true" : "false") + ", \"custom\": " + (palette->isCustom() ? "true" : "false")
+                + ", \"editable\": " + (palette->isEditable() ? "true" : "false") + ", \"yOffset\": "
+                + std::to_string(palette->yOffset()) + ", \"cells\": [" + cells + "]}";
     }
     s_statusScope = false;
     return copyText("{\"palettes\": [" + list + "]}");
+}
+
+//! Item L10g5: an edit of the user's palette tree (leve::paletteEdit, its commands in levepalette.cpp), which the engine
+//! then keeps in leve::USER_PALETTES. 1 when it was done. In the part "edit".
+int leve_action_palette_edit(const char* command)
+{
+    if (!gpaletteScore || !command) {
+        return 0;
+    }
+    s_statusScope = true;
+    const bool done = leve::paletteEdit(command);
+    s_statusScope = false;
+    return done ? 1 : 0;
+}
+
+//! Item L10g5: the "More" popup of the palette `palette` (leve::palettePool), with the master palette `master` (-1: of
+//! the palette's type). In the part "edit". Freed with leve_free.
+char* leve_action_palette_pool(int palette, int master)
+{
+    if (!gpaletteScore || palette < 0) {
+        return nullptr;
+    }
+    s_statusScope = true;
+    const std::string pool = leve::palettePool(size_t(palette), master);
+    s_statusScope = false;
+    return pool.empty() ? nullptr : copyText(pool);
+}
+
+//! Item L10g5: the user's palette tree as the workspace keeps it (PaletteTree::write's XML). In the part "edit". Freed
+//! with leve_free.
+char* leve_action_palette_xml()
+{
+    return gpaletteScore ? copyText(leve::paletteTreeXml()) : nullptr;
 }
 
 //! Item L10g: the cells of the palette number `palette` of leve_action_palettes' tree, each `width` by `height` pixels

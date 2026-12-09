@@ -476,6 +476,21 @@ const PALETTE_FILES = [
   'fonts/edwin/Edwin-Roman.otf', 'fonts/edwin/Edwin-Bold.otf', 'fonts/edwin/Edwin-Italic.otf',
   'fonts/musescoreicon/MusescoreIcon.ttf', 'fonts/cut/FreeSans.ttf', 'data/harmony_to_diagram.xml',
 ];
+/** Item L10g5: the user's palette tree as the workspace keeps it (PaletteTree::write's XML), where the engine reads it
+ *  when it makes the tree (leve::USER_PALETTES); kept here, so that an engine started again has it too. Null: the
+ *  default tree. */
+let userPalettes: string | null = null;
+const USER_PALETTES = '/work/palettes.xml';
+function putUserPalettes(e: Engine): void {
+  if (userPalettes !== null) e.FS.writeFile(USER_PALETTES, new TextEncoder().encode(userPalettes));
+  else {
+    try {
+      e.FS.unlink(USER_PALETTES);
+    } catch {
+      // (none there)
+    }
+  }
+}
 function translateStatus(e: Engine): number {
   if (statusTexts === null && paletteTexts === null) return 0;
   const texts = [statusTexts, paletteTexts].filter((t) => t !== null).join('\n');
@@ -575,6 +590,7 @@ async function startEngine(files: Map<string, Uint8Array>): Promise<Engine> {
 
   if (e.ccall('leve_init', 'number') !== 1) throw new Error('the engine did not start');
   e.FS.mkdirTree('/work');
+  putUserPalettes(e);
   translateInstruments(e);
   translateStatus(e);
   // The default styles, read once as the desktop reads them when it starts (DefaultStyle::init): every score opened
@@ -2795,8 +2811,49 @@ async function handle(data: EngineRequest): Promise<void> {
           paletteTexts = data.texts;
           translateStatus(engine);
         }
+        // Item L10g5: the user's tree the page kept, read when the tree is made (with the actions given)
+        if (data.tree !== undefined && data.actions) {
+          userPalettes = data.tree;
+          putUserPalettes(engine);
+        }
         const json = text(engine.ccall('leve_action_palettes', 'number', ['string', 'number'], [data.actions, data.master ? 1 : 0]));
         reply({ id: data.id, ok: true, result: json === null ? null : JSON.parse(json).palettes });
+        break;
+      }
+      case 'paletteEdit': {
+        // Item L10g5: an edit of the user's palette tree (leve_action_palette_edit, in the part "edit"); the engine keeps
+        // the tree after it in USER_PALETTES, which is the page's to keep too
+        if (!engine) throw new Error('the engine has not started');
+        await loadPart('edit');
+        const MPAL = '/work/palette.mpal';
+        let command = data.command;
+        if (/^(save|load) /.test(command)) command += ` ${MPAL}`;
+        if (data.file) engine.FS.writeFile(MPAL, data.file);
+        const done = engine.ccall('leve_action_palette_edit', 'number', ['string'], [command]) === 1;
+        let file: Uint8Array | undefined;
+        if (done && command.startsWith('save ')) file = engine.FS.readFile(MPAL).slice();
+        if (command.startsWith('save ') || data.file) {
+          try {
+            engine.FS.unlink(MPAL);
+          } catch {
+            // (not written)
+          }
+        }
+        if (done && !command.startsWith('save ')) userPalettes = new TextDecoder().decode(engine.FS.readFile(USER_PALETTES));
+        const json = done ? text(engine.ccall('leve_action_palettes', 'number', ['string', 'number'], ['', 0])) : null;
+        reply({
+          id: data.id,
+          ok: true,
+          result: { done, palettes: json === null ? null : JSON.parse(json).palettes, xml: done ? userPalettes : null, file },
+        });
+        break;
+      }
+      case 'palettePool': {
+        // Item L10g5: the "More" popup of a palette (leve_action_palette_pool, in the part "edit")
+        if (!engine) throw new Error('the engine has not started');
+        await loadPart('edit');
+        const json = text(engine.ccall('leve_action_palette_pool', 'number', ['number', 'number'], [data.palette, data.master]));
+        reply({ id: data.id, ok: true, result: json === null ? null : JSON.parse(json) });
         break;
       }
       case 'paletteCells': {
