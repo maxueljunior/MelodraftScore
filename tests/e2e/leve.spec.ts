@@ -218,6 +218,81 @@ test.describe('light version', () => {
     await expect.poll(() => first.evaluate((c: HTMLCanvasElement) => c.width)).toBeLessThan(before * 0.6);
   });
 
+  // Item L14: the Play button's icon is the same drawing, size and place in every state (a press used to show a dark
+  // crooked wedge, the loading ring losing its mask), at the three sizes of screen.
+  test('keeps the Play and Pause icons the same size and place in every state, at three screen sizes', async ({ page }) => {
+    test.setTimeout(180_000);
+    await withFileInput(page);
+    await start(page);
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expectTriumph(page);
+    const look = () =>
+      page.evaluate(() => {
+        const button = document.querySelector<HTMLElement>('#play')!;
+        const svg = button.querySelector('svg')!;
+        const b = button.getBoundingClientRect();
+        const r = svg.getBoundingClientRect();
+        const id = svg.querySelector('use')!.getAttribute('href')!;
+        const after = getComputedStyle(button, '::after');
+        return {
+          id,
+          path: document.querySelector(id)!.innerHTML,
+          w: Math.round(r.width * 10) / 10,
+          h: Math.round(r.height * 10) / 10,
+          // the icon's centre from the button's centre
+          dx: Math.round((r.x + r.width / 2 - (b.x + b.width / 2)) * 10) / 10,
+          dy: Math.round((r.y + r.height / 2 - (b.y + b.height / 2)) * 10) / 10,
+          ring: after.content === 'none' ? null : { image: after.backgroundImage, style: after.borderTopStyle, radius: after.borderTopLeftRadius },
+        };
+      });
+    for (const [width, height] of [
+      [1600, 1000],
+      [820, 1180],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width, height });
+      const button = page.locator('#play');
+      const play = await look();
+      expect(play.id, `${width}`).toBe('#i-play');
+      expect([play.w, play.h], `${width}`).toEqual([22, 22]);
+      expect([play.dx, play.dy], `${width}`).toEqual([0, 0]);
+      expect(play.ring).toBeNull();
+      // Hovered and pressed: the same size and place
+      const box = (await button.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      expect(await look(), `${width} hover`).toEqual(play);
+      await page.mouse.down();
+      expect(await look(), `${width} pressed`).toEqual(play);
+      await page.mouse.up();
+      // Loading (the first press only) and playing: the ring is a plain border, with no gradient to lose a mask
+      let seen = 0;
+      for (let i = 0; i < 40; i++) {
+        const now = await look();
+        if (now.ring) {
+          seen++;
+          expect(now.ring.image).toBe('none');
+          expect(now.ring.style).toBe('solid');
+          expect(now.ring.radius).not.toBe('0px');
+          expect([now.w, now.h, now.dx, now.dy], `${width} loading`).toEqual([22, 22, 0, 0]);
+        }
+        if (now.id === '#i-pause') break;
+        await page.waitForTimeout(100);
+      }
+      if (width === 1600) expect(seen, 'the loading ring was seen on the first press').toBeGreaterThan(0);
+      await expect(page.locator('body')).toHaveAttribute('data-play', 'running');
+      const pause = await look();
+      expect(pause.id).toBe('#i-pause');
+      expect([pause.w, pause.h, pause.dx, pause.dy], `${width} pause`).toEqual([22, 22, 0, 0]);
+      expect(pause.path).not.toBe(play.path);
+      expect(pause.ring).toBeNull();
+      // Pause, and back: Play is the same drawing as before the first press
+      await button.click();
+      await expect(page.locator('body')).toHaveAttribute('data-play', 'paused');
+      const again = await look();
+      expect(again).toEqual(play);
+    }
+  });
+
   test('zooms to 800% and 1600%, drawing only the piece of the page in view', async ({ page }) => {
     await withFileInput(page);
     await start(page);

@@ -452,18 +452,21 @@ input {
   place-items: center;
   cursor: pointer;
   flex: none;
+  padding: 0;
   box-shadow: inset 0 0 0 2px var(--sticker-rim), 0 2px 5px rgb(13 17 32 / 30%);
-  transition: transform 0.2s var(--ease);
+  transition: box-shadow 0.2s var(--ease);
 }
 .play[aria-disabled='true'] {
   opacity: 0.55;
 }
 .play:not([aria-disabled='true']):hover {
-  transform: scale(1.05);
+  box-shadow: inset 0 0 0 2px var(--sticker-rim), 0 3px 8px rgb(13 17 32 / 38%);
 }
+/* The icon never changes size or place: Play and Pause are 22px, centred, in every state (item L14). */
 .play .i {
   width: 22px;
   height: 22px;
+  flex: none;
 }
 .read {
   display: flex;
@@ -499,7 +502,9 @@ input {
   background: var(--card);
   color: var(--ink);
 }
-/* While the sound gets ready after the first press: a ring turns around the button. */
+/* While the sound gets ready after the first press: a ring turns around the button. It is a border (three sides drawn,
+   one left open), not a masked conic-gradient: that one lost its mask in some browsers and showed a dark wedge, a
+   crooked triangle at a different angle on every press (item L14). */
 .play[aria-busy='true'] {
   cursor: progress;
   position: relative;
@@ -508,10 +513,9 @@ input {
   content: '';
   position: absolute;
   inset: -5px;
-  /* (a three-quarter ring 2px thick, drawn as a masked arc rather than a rounded border) */
-  background: conic-gradient(from 45deg, transparent 0 25%, var(--ink) 25% 100%);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  border: 2px solid var(--ink);
+  border-left-color: transparent;
+  border-radius: 50%;
   animation: turn 0.9s linear infinite;
 }
 @keyframes turn {
@@ -2593,9 +2597,6 @@ body.mnemonics .menubar u {
   }
   .slow-open {
     animation: none;
-  }
-  .play:not([aria-disabled='true']):hover {
-    transform: none;
   }
 }
 
