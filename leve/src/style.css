@@ -98,6 +98,20 @@ h2,
 p {
   margin: 0;
 }
+/* Item L13: no double-tap zoom anywhere (a key tapped twice is two taps); the browser's pinch zoom stays outside the
+   score, for whoever needs the page larger. Elements that set their own touch-action keep it. */
+* {
+  touch-action: manipulation;
+}
+/* Item L13: Safari on the iPhone zooms the whole page into a focused field whose text is under 16px, so on a touch
+   screen every field is typed at 16px at least */
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='button'], [type='submit']),
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
+}
 button,
 input {
   font: inherit;
@@ -851,6 +865,8 @@ input {
   overflow: auto;
   background: var(--paper);
   position: relative;
+  /* Item L13: one finger scrolls; two fingers zoom the score (main.ts), not the whole page */
+  touch-action: pan-x pan-y;
 }
 .desk:focus-visible {
   outline-offset: -3px;

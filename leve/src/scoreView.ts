@@ -784,10 +784,28 @@ export class ScoreView {
     const ay = at?.y ?? s.clientHeight / 2;
     const fx = (s.scrollLeft + ax) / Math.max(1, s.scrollWidth);
     const fy = (s.scrollTop + ay) / Math.max(1, s.scrollHeight);
+    // Item L13: the point of the page nearest to `at` stays under it (the margins and the gaps between the pages do
+    // not grow with the zoom, so the share of the whole scroll is only near)
+    const box = s.getBoundingClientRect();
+    const x = box.left + ax;
+    const y = box.top + ay;
+    let anchor: Slot | null = null;
+    let nearest = Infinity;
+    for (const slot of this.slots) {
+      const r = slot.canvas.getBoundingClientRect();
+      const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+      if (d < nearest) [anchor, nearest] = [slot, d];
+    }
+    const before = anchor?.canvas.getBoundingClientRect();
     this.zoomValue = zoom;
     this.layout();
     s.scrollLeft = fx * s.scrollWidth - ax;
     s.scrollTop = fy * s.scrollHeight - ay;
+    if (anchor && before && before.width > 0 && before.height > 0) {
+      const after = anchor.canvas.getBoundingClientRect();
+      s.scrollLeft += after.left + ((x - before.left) * after.width) / before.width - x;
+      s.scrollTop += after.top + ((y - before.top) * after.height) / before.height - y;
+    }
     this.schedule();
   }
 

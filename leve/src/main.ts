@@ -3148,42 +3148,70 @@ desk.addEventListener(
   { passive: false },
 );
 
-// Two fingers zoom on a touch screen: the pages stretch while the fingers move, and are drawn again at the end.
-const touches = new Map<number, { x: number; y: number }>();
-let pinch: { distance: number; zoom: number; mid: { x: number; y: number }; ratio: number } | null = null;
-const spread = () => {
-  const [a, b] = [...touches.values()];
-  return { distance: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+// Two fingers zoom the score on a touch screen, held to the point between them (item L13): the pages stretch and follow
+// the fingers while they move, and are drawn again at the end. The browser's own pinch (the whole page zoomed, on the
+// iPhone) is kept out of the score: `touch-action: pan-x pan-y` on the desk, the touch events of two fingers and
+// Safari's gesture events prevented. The pinch follows the touch events, which go on while the browser scrolls (a
+// pointer is cancelled then). The fingers on the desk are also counted for the taps and the finger held below.
+const touches = new Set<number>();
+let pinch: { distance: number; zoom: number; mid: { x: number; y: number }; now: { x: number; y: number }; ratio: number } | null = null;
+const spread = (list: TouchList) => {
+  const a = list[0];
+  const b = list[1];
+  return { distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), mid: { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 } };
 };
 desk.addEventListener('pointerdown', (event) => {
-  if (event.pointerType !== 'touch') return;
-  touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
-  if (touches.size === 2 && current) {
-    const { distance, mid } = spread();
-    pinch = { distance: Math.max(1, distance), zoom: view.zoom, mid, ratio: 1 };
-  }
+  if (event.pointerType === 'touch') touches.add(event.pointerId);
 });
-desk.addEventListener('pointermove', (event) => {
-  if (!touches.has(event.pointerId)) return;
-  touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
-  if (!pinch || touches.size !== 2) return;
-  const min = MIN_ZOOM / 100 / pinch.zoom;
-  const max = MAX_ZOOM / 100 / pinch.zoom;
-  pinch.ratio = Math.min(max, Math.max(min, spread().distance / pinch.distance));
-  const box = view.pages.getBoundingClientRect();
-  view.pages.style.transformOrigin = `${pinch.mid.x - box.left}px ${pinch.mid.y - box.top}px`;
-  view.pages.style.transform = `scale(${pinch.ratio})`;
-});
-const endTouch = (event: PointerEvent) => {
-  if (!touches.delete(event.pointerId) || !pinch) return;
-  const { zoom, ratio, mid } = pinch;
+const endTouch = (event: PointerEvent) => touches.delete(event.pointerId);
+desk.addEventListener('pointerup', endTouch);
+desk.addEventListener('pointercancel', endTouch);
+desk.addEventListener(
+  'touchstart',
+  (event) => {
+    if (event.touches.length < 2) return;
+    if (event.cancelable) event.preventDefault();
+    if (event.touches.length === 2 && current && !pinch) {
+      const { distance, mid } = spread(event.touches);
+      pinch = { distance: Math.max(1, distance), zoom: view.zoom, mid, now: mid, ratio: 1 };
+      // (the point between the fingers in the pages' own box, before they are stretched)
+      const box = view.pages.getBoundingClientRect();
+      view.pages.style.transformOrigin = `${mid.x - box.left}px ${mid.y - box.top}px`;
+    }
+  },
+  { passive: false },
+);
+desk.addEventListener(
+  'touchmove',
+  (event) => {
+    if (event.touches.length < 2) return;
+    if (event.cancelable) event.preventDefault();
+    if (!pinch || event.touches.length !== 2) return;
+    const { distance, mid } = spread(event.touches);
+    const min = MIN_ZOOM / 100 / pinch.zoom;
+    const max = MAX_ZOOM / 100 / pinch.zoom;
+    pinch.ratio = Math.min(max, Math.max(min, distance / pinch.distance));
+    pinch.now = mid;
+    view.pages.style.transform = `translate(${mid.x - pinch.mid.x}px, ${mid.y - pinch.mid.y}px) scale(${pinch.ratio})`;
+  },
+  { passive: false },
+);
+const endPinch = (event: TouchEvent) => {
+  if (!pinch || event.touches.length >= 2) return;
+  const { zoom, ratio, mid, now } = pinch;
   pinch = null;
   view.pages.style.transform = '';
   const box = desk.getBoundingClientRect();
   setZoom(Math.round(zoom * ratio * 100), { x: mid.x - box.left, y: mid.y - box.top });
+  // the point that was between the fingers at the start goes where they are now
+  desk.scrollLeft -= now.x - mid.x;
+  desk.scrollTop -= now.y - mid.y;
 };
-desk.addEventListener('pointerup', endTouch);
-desk.addEventListener('pointercancel', endTouch);
+desk.addEventListener('touchend', endPinch);
+desk.addEventListener('touchcancel', endPinch);
+// Safari's own pinch (gesturestart, WebKit only) zooms the whole page even where touch-action leaves it out on older
+// iPhones; on the score the pinch above is the zoom.
+for (const type of ['gesturestart', 'gesturechange', 'gestureend']) desk.addEventListener(type, (event) => event.preventDefault(), { passive: false });
 
 // --- The selection (item L5j): a click (or a tap) on a page selects what it hits, as in MuseScore: Shift+click makes
 // a range up to it, Ctrl+click adds it (or cycles through elements on top of each other); a click on nothing clears

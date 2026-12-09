@@ -8179,6 +8179,87 @@ test.describe('light version', () => {
     await expect(shadow).toBeHidden();
   });
 
+  // Item L13: two fingers on the score zoom the score, held to the point between them (which follows the fingers), and
+  // not the whole page: the desk takes only one finger's scroll from the browser (touch-action), the touch events of two
+  // fingers and Safari's gesture events are prevented, and on a touch screen no field is under 16px (Safari zooms the
+  // page into one). Chromium's touch, not Safari's own zoom, which the user checks on the iPhone.
+  for (const screen of [
+    { name: 'phone', width: 390, height: 844 },
+    { name: 'tablet', width: 820, height: 1180 },
+  ]) {
+    test(`the pinch on the score zooms the score, not the page (${screen.name})`, async ({ browser }) => {
+      const context = await browser.newContext({
+        locale: 'pt-BR',
+        viewport: { width: screen.width, height: screen.height },
+        hasTouch: true,
+        isMobile: screen.width < 600,
+      });
+      const page = await context.newPage();
+      await start(page);
+      await openShort(page, 'tests/fixtures/note-input/base.mscz');
+      const desk = page.locator('#score');
+      const zoomOf = async () => parseInt(await page.locator('#zoom-level').inputValue(), 10);
+      const zoom = await zoomOf();
+      const status = await page.locator('#status').textContent();
+      // What the browser may do on the desk, and in the rest of the page
+      expect(await desk.evaluate((d) => getComputedStyle(d).touchAction)).toBe('pan-x pan-y');
+      expect(await page.locator('#zoom-in').evaluate((b) => getComputedStyle(b).touchAction)).toBe('manipulation');
+      expect(await page.locator('#zoom-level').evaluate((b) => parseFloat(getComputedStyle(b).fontSize))).toBeGreaterThanOrEqual(16);
+      expect(await desk.evaluate((d) => d.dispatchEvent(new Event('gesturestart', { bubbles: true, cancelable: true })))).toBe(false);
+      expect(await desk.evaluate((d) => d.dispatchEvent(new Event('gesturechange', { bubbles: true, cancelable: true })))).toBe(false);
+      // The two-finger touch events seen after the desk's handlers
+      await page.evaluate(() => {
+        const seen: string[] = [];
+        (window as unknown as { pinchSeen: string[] }).pinchSeen = seen;
+        for (const type of ['touchstart', 'touchmove'])
+          document.addEventListener(type, (e) => {
+            const t = e as TouchEvent;
+            if (t.touches.length === 2) seen.push(`${type} ${t.defaultPrevented}`);
+          });
+      });
+      // The point of the page between the fingers, as a share of the page
+      const before = (await page.locator('canvas.page').first().boundingBox())!;
+      const deskBox = (await desk.boundingBox())!;
+      const mid = { x: Math.round(deskBox.x + deskBox.width * 0.45), y: Math.round(Math.max(before.y + 40, deskBox.y + 120)) };
+      const share = { x: (mid.x - before.x) / before.width, y: (mid.y - before.y) / before.height };
+      expect(share.x).toBeGreaterThan(0);
+      expect(share.x).toBeLessThan(1);
+      expect(share.y).toBeGreaterThan(0);
+      // Fingers 40 px apart spread to 120 (3 times), and the point between them moves 20 px left and 30 up
+      const cdp = await context.newCDPSession(page);
+      const fingers = (half: number, dx: number, dy: number) => [
+        { x: mid.x - half + dx, y: mid.y + dy, id: 1 },
+        { x: mid.x + half + dx, y: mid.y + dy, id: 2 },
+      ];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(20, 0, 0) });
+      for (let i = 1; i <= 10; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(20 + i * 4, -i * 2, -i * 3) });
+        await page.waitForTimeout(16);
+      }
+      // The pages stretch while the fingers move
+      expect(await page.locator('.pages').evaluate((p) => p.style.transform)).toContain('scale(3)');
+      const end = { x: mid.x - 20, y: mid.y - 30 };
+      const moving = (await page.locator('canvas.page').first().boundingBox())!;
+      expect(Math.abs(moving.x + share.x * moving.width - end.x)).toBeLessThan(2);
+      expect(Math.abs(moving.y + share.y * moving.height - end.y)).toBeLessThan(2);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      // (the box shows the zoom rounded)
+      await expect.poll(async () => Math.abs((await zoomOf()) - zoom * 3)).toBeLessThanOrEqual(2);
+      expect(await page.locator('.pages').evaluate((p) => p.style.transform)).toBe('');
+      const seen = await page.evaluate(() => (window as unknown as { pinchSeen: string[] }).pinchSeen);
+      expect(seen.length).toBeGreaterThan(5);
+      expect(seen.every((s) => s.endsWith('true'))).toBe(true);
+      // The same point of the page is now between the fingers, where they ended
+      const after = (await page.locator('canvas.page').first().boundingBox())!;
+      expect(Math.abs(after.x + share.x * after.width - end.x)).toBeLessThan(2);
+      expect(Math.abs(after.y + share.y * after.height - end.y)).toBeLessThan(2);
+      // The whole page was not zoomed (the browser's scale), and nothing was selected by the fingers
+      expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
+      await expect(page.locator('#status')).toHaveText(status!);
+      await context.close();
+    });
+  }
+
   // Item L9i: on a phone's touch screen the note input toolbar comes up at the bottom with the touch keys while there is
   // a selection or note input; a letter writes, the chord key makes the letters add to the chord, a tap on the staff
   // puts a note as a click does, the finger held takes it out, a drag scrolls and writes nothing, and the keys' Undo
