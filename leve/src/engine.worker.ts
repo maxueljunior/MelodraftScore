@@ -2820,6 +2820,32 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: { ...result, cells: drawn.cells } }, transfer);
         break;
       }
+      case 'dropTarget': {
+        // Item L10g4: what a cell dragged over the score shows (leve_action_drop_target, in the part "edit")
+        if (!engine || !opened) throw new Error('no score is open');
+        await loadPart('edit');
+        const json = text(
+          engine.ccall(
+            'leve_action_drop_target',
+            'number',
+            ['number', 'number', 'number', 'number', 'number', 'string'],
+            [data.page, data.x, data.y, data.keys, data.pixel, data.source],
+          ),
+        );
+        if (json === null) {
+          reply({ id: data.id, ok: true, result: null });
+          break;
+        }
+        // (with nothing drawn, only {"accepted"})
+        if (!json.includes('"drop"')) {
+          reply({ id: data.id, ok: true, result: { accepted: !!(JSON.parse(json) as { accepted?: boolean }).accepted, drawn: null } });
+          break;
+        }
+        const { result, transfer } = await drawnFrom(json);
+        const drawn = result.page as DrawPage & { accepted: boolean; page: number; drop: [number, number, number, number] };
+        reply({ id: data.id, ok: true, result: { accepted: drawn.accepted, drawn: { ...result, index: drawn.page, rect: drawn.drop } } }, transfer);
+        break;
+      }
       case 'kitExample': {
         // Item L9r21: Customize kit's picture of the drum (leve_action_kit_example, in the part "edit")
         if (!engine) throw new Error('the engine has not started');

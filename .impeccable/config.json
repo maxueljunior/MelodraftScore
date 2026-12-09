@@ -99,6 +99,15 @@
         ],
         "createdAt": "2026-12-08T02:08:59.099Z",
         "reason": "Agent (L11a): the app's panel-name size (DESIGN.md App surface, Panel: name 16px 800), used for the strip's name"
+      },
+      {
+        "rule": "design-system-radius",
+        "value": "*",
+        "files": [
+          "leve/src/scoreView.ts"
+        ],
+        "createdAt": "2026-12-09T15:40:22.387Z",
+        "reason": "Agent (L10g4): false positive: the range selection's outline on the score, drawn as MuseScore's addRoundedRect(rect, 4, 4) in the score's units (NotationViewInputController/ScoreView), scaled by the zoom; it is the score's drawing, not an app surface"
       }
     ]
   }

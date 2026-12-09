@@ -11,7 +11,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
-import { startEngine } from './engine.mjs';
+import { cacheDir, startEngine } from './engine.mjs';
 import { searchPalettes } from '../../leve/src/paletteSearch.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -31,7 +31,8 @@ const fail = (message) => {
   console.log(`  FAIL ${message}`);
 };
 
-const leve = await startEngine({ quiet: true });
+// (LEVE_WHOLE=1: the build's whole engine, whose functions have names in a crash's stack, with its symbol map)
+const leve = await startEngine({ quiet: true, ...(process.env.LEVE_WHOLE ? { engineDir: join(cacheDir, "engine") } : {}) });
 const { call, engine } = leve;
 const json = (pointer) => {
   if (!pointer) return null;
@@ -245,5 +246,167 @@ const before = mainOf(saved());
 act('palette-apply', 'char 266d 0');
 if (mainOf(saved()) !== before) fail('char 266d: the score changed');
 else console.log('char 266d: taken by nothing, the score as it was');
+
+// Item L10g4: cells dragged to the score and let go there ("palette-drop": NotationInteraction's startDropSingle,
+// updateDropSingle and dropSingle), the steps of tests/fixtures/palettes/drop-steps.json on recorded.mscz, each against
+// the real app's .mscx after the same drop (dNN.mscz, by text-real.ps1: the palettes' search, the name typed and the
+// first cell found dragged with the pen to the same point of the score, pendrag; "real:" tokens are the real app's
+// only). A drop's point is named by what is there in the score before the step: "m:N:fx:fy", the point at fx and fy of
+// measure N's staff (its selection's rectangle), or "n:M:K", the middle of the K-th notehead of measure M from the
+// left (leve_action_heads). With --real <file>, the steps for text-real.ps1 are written there, each point taken to the
+// real app's window (page 1 at 100%: SCREEN), as the engine's layout has it before that step.
+const realOut = process.argv.includes('--real') ? process.argv[process.argv.indexOf('--real') + 1] : null;
+/** The real app's window, maximized, page 1 at 100%: where the page's top left corner is and its pixels per unit of
+ *  leve_page_json (its width, 1202 pixels, over the page's 3060 units), and the first cell the palettes' search finds
+ *  (inside the first row of every palette's grid) */
+const SCREEN = { left: 405, top: 200, scale: 1202 / 3060, firstCell: [45, 312] };
+const dropSteps = JSON.parse(readFileSync(join(fixtures, 'drop-steps.json'), 'utf8'));
+
+/** A point of the score named as above, on the screen's pixels and back in page units: [page, x, y, screenX, screenY] */
+function dropPoint(target) {
+  const [kind, a, b, c] = target.split(':');
+  const measure = Number(a);
+  const selected = json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [measure - 1, 0, 0]));
+  act('action://notation/cancel');
+  act('action://notation/cancel');
+  const [page, mx, my, mw, mh] = selected?.rects?.[0] ?? [];
+  if (page === undefined) throw new Error(`no measure ${measure}`);
+  let x;
+  let y;
+  if (kind === 'm') {
+    x = mx + mw * Number(b);
+    y = my + mh * Number(c);
+  } else {
+    // (the heads of the measure's own system: leve_action_heads gives them system by system, left to right, so a head
+    // left of the one before starts the next system; the page's systems are the measures' rectangles by their top. A
+    // head on ledger lines may be nearer another system's staff than its own, so its place alone does not say)
+    const tops = [];
+    for (let m = 0; ; m++) {
+      const rect = json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [m, 0, 0]))?.rects?.[0];
+      if (!rect) break;
+      if (rect[0] === page && !tops.includes(rect[2])) tops.push(rect[2]);
+    }
+    act('action://notation/cancel');
+    act('action://notation/cancel');
+    const bySystem = [];
+    let lastX = Infinity;
+    for (const h of json(call('leve_action_heads', 'number', [], [])).filter((h) => h.page === page)) {
+      if (h.x < lastX - 1) bySystem.push([]);
+      bySystem[bySystem.length - 1].push(h);
+      lastX = h.x;
+    }
+    if (bySystem.length !== tops.length) throw new Error(`${target}: ${bySystem.length} systems of heads, ${tops.length} of measures`);
+    const heads = bySystem[tops.indexOf(my)]
+      .filter((h) => h.x >= mx && h.x <= mx + mw)
+      .sort((p, q) => p.x - q.x || p.y - q.y);
+    const head = heads[Number(b) - 1];
+    if (!head) throw new Error(`no note ${b} in measure ${measure}`);
+    ({ x, y } = head);
+  }
+  if (page !== 0) throw new Error(`${target} is not on page 1`);
+  const sx = Math.round(SCREEN.left + x * SCREEN.scale);
+  const sy = Math.round(SCREEN.top + y * SCREEN.scale);
+  if (sy > 985) throw new Error(`${target} is below the real app's view (${sy})`);
+  return [page, (sx - SCREEN.left) / SCREEN.scale, (sy - SCREEN.top) / SCREEN.scale, sx, sy];
+}
+
+const typeText = (text) => {
+  for (const ch of text) act('text-key', `${ch === ' ' ? 0x20 : ch.toUpperCase().codePointAt(0)} 0 ${ch}`);
+};
+
+/** A step of drop-steps.json in the engine; with `real`, the real app's tokens of it pushed there */
+function runDropStep(step, name, real) {
+  for (const token of step.keys) {
+    if (token.startsWith('drop:') || token.startsWith('sdrop:')) {
+      const [what, target] = token.slice(token.indexOf(':') + 1).split('@');
+      const text = what.replaceAll('%20', ' ');
+      const source = token.startsWith('drop:') ? `master ${searched(text).join(' ')}` : text;
+      const [page, x, y, sx, sy] = dropPoint(target);
+      const reply = act('palette-drop', `${page} ${x} ${y} 0 ${source}`);
+      if (!reply.edited) fail(`${name}: ${token} did not edit`);
+      if (token.startsWith('drop:')) {
+        real?.push('real:key:ctrl+f9', 'real:wait:1000', 'real:key:ctrl+a', `real:text:${what}`, 'real:wait:1500',
+          `real:pendrag:${SCREEN.firstCell.join(',')}:${sx},${sy}`, 'real:wait:1500', 'real:key:esc');
+      } else real?.push(`real:pendrag:886,356:${sx},${sy}`, 'real:wait:1500');
+      continue;
+    }
+    real?.push(token);
+    if (token.startsWith('find:')) {
+      act('action://notation/cancel');
+      act('action://notation/cancel');
+      json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [Number(token.slice(5)) - 1, 0, 0]));
+    } else if (token === 'esc') act('action://notation/cancel');
+    else if (token === 'staff-text') act(token);
+    else if (token.startsWith('type:')) typeText(token.slice(5));
+    else if (token.startsWith('ins:')) act('text-insert', token.slice(4).replaceAll('%20', ' '));
+    else if (token !== 'show-keys' && !token.startsWith('real:')) throw new Error(`no token ${token}`);
+  }
+}
+
+{
+  leve.open(SCORE);
+  ops = [];
+  const opened = mainOf(saved());
+  let lastDrop = opened;
+  const realSteps = [];
+  dropSteps.forEach((step, index) => {
+    const name = `d${String(index + 1).padStart(2, '0')}`;
+    const real = [];
+    runDropStep(step, name, real);
+    realSteps.push({ name: step.name, keys: real });
+    const ours = mainOf(saved());
+    lastDrop = ours;
+    if (realOut) return;
+    const real2 = mainOf(unzipSync(readFileSync(join(fixtures, `${name}.mscz`))));
+    if (writeTo) {
+      writeFileSync(join(writeTo, `${name}.ours.mscx`), ours);
+      writeFileSync(join(writeTo, `${name}.real.mscx`), real2);
+    }
+    console.log(`${name} ${step.name}: ${ours === real2 ? "the real app's .mscx" : 'DIFFERENT'}`);
+    if (ours !== real2) fail(`${name}: ${firstDifference(ours, real2)}`);
+  });
+  if (realOut) {
+    writeFileSync(realOut, `${JSON.stringify(realSteps, null, 1)}\n`);
+    console.log(`the real app's steps written to ${realOut}`);
+  } else {
+    const kept = ops.slice();
+    let undos = 0;
+    while (act('action://notation/undo').done) undos += 1;
+    if (mainOf(saved()) !== opened) fail('drops undone to the start, the score is not the one opened');
+    else console.log(`drops: undo ${undos} times: the score opened`);
+    for (let i = 0; i < undos; i++) act('action://notation/redo');
+    if (mainOf(saved()) !== lastDrop) fail("drops redone to the end, the score is not the last step's");
+    else console.log(`drops: redo ${undos} times: the last step's`);
+    leve.open(SCORE);
+    for (const op of kept) {
+      const ok = op[0] === 'undo' || op[0] === 'redo'
+        ? call('leve_undo', 'number', ['number'], [op[0] === 'undo' ? 1 : 0])
+        : call('leve_action_replay', 'number', ['string', 'string', 'string'], [op[1], op[2], op[3]]);
+      if (ok !== 1) fail(`${op[2] ?? op[0]} done again did not edit`);
+    }
+    call('leve_action_replay', 'number', ['string', 'string', 'string'], ['S \n', '', '']);
+    const again = mainOf(saved());
+    if (again !== lastDrop) fail(`drops: opened again with the changes done again, not the last step's: ${firstDifference(again, lastDrop)}`);
+    else console.log(`drops: opened again, ${kept.length} changes done again: the last step's`);
+  }
+}
+
+// Item L10g4: what the drag shows while it moves (leve_action_drop_target), with nothing of the score changed: over a
+// measure, a key signature's drop rectangle and anchor line; over a note, a staccato's target drawn and its anchor line
+{
+  leve.open(SCORE);
+  const before = mainOf(saved());
+  const [p, x, y] = dropPoint('m:3:0.5:0.5');
+  const key = json(call('leve_action_drop_target', 'number', ['number', 'number', 'number', 'number', 'number', 'string'],
+    [p, x, y, 0, 1, `master ${searched('D major / B minor').join(' ')}`]));
+  if (!key?.accepted || !key.drop) fail(`drop target of a key signature: ${JSON.stringify(key)?.slice(0, 200)}`);
+  else console.log(`drop target of a key signature over measure 3: accepted, drawn in [${key.drop.map((v) => v.toFixed(1)).join(', ')}]`);
+  const [np, nx, ny] = dropPoint('n:1:2');
+  const staccato = json(call('leve_action_drop_target', 'number', ['number', 'number', 'number', 'number', 'number', 'string'],
+    [np, nx + 30, ny + 30, 0, 1, `master ${searched('Staccato above').join(' ')}`]));
+  if (!staccato?.accepted || !staccato.drop) fail(`drop target of a staccato: ${JSON.stringify(staccato)?.slice(0, 200)}`);
+  else console.log('drop target of a staccato near a note: accepted, drawn');
+  if (mainOf(saved()) !== before) fail('the drop targets changed the score');
+}
 
 process.exitCode = failures ? 1 : 0;

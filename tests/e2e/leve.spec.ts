@@ -10109,6 +10109,122 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
   });
 
+  // Item L10g4: a cell dragged to the score and let go there (NotationInteraction's updateDropSingle and dropSingle):
+  // with the mouse, the drop's target shown while it moves; with a finger, picked up by a press held still, while a
+  // finger that moves at once does not drag
+  test('Palettes: a cell dragged to the score, with the mouse and a finger', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/note-input/recorded.mscz');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(2, { timeout: 60_000 });
+    const mscx = async () => {
+      const { files } = await dumpOf(page);
+      return Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+    };
+    const panel = page.locator('#panel');
+    const heads = panel.locator('.pal-head');
+    await expect(heads).toHaveCount(13);
+    await heads.first().click();
+    const bass = panel.locator('.pal-cell[aria-label="Clave de Fá"]');
+    await expect(bass.locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+    const bassClefs = async () => (await mscx()).split('<concertClefType>F</concertClefType>').length - 1;
+    const before = await bassClefs();
+    // The middle of measure 2's staff (page 1 is 3060 by 3960 units; the measure's rectangle there, 931,622 238x124)
+    const pageBox = (await page.locator('canvas.page').first().boundingBox())!;
+    const target = { x: pageBox.x + (pageBox.width * (931 + 119)) / 3060, y: pageBox.y + (pageBox.height * (622 + 62)) / 3960 };
+    const cellBox = (await bass.boundingBox())!;
+    await page.mouse.move(cellBox.x + cellBox.width / 2, cellBox.y + cellBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(target.x - 40, target.y, { steps: 8 });
+    await page.mouse.move(target.x, target.y, { steps: 4 });
+    // While it moves: the cell's picture under the pointer, the drop's rectangle on the measure, the score unchanged
+    await expect(page.locator('.cell-ghost')).toBeVisible();
+    await expect(page.locator('.cell-ghost')).not.toHaveClass(/off/);
+    await expect(page.locator('canvas.drop-target')).toBeVisible();
+    const drop = (await page.locator('canvas.drop-target').boundingBox())!;
+    expect(drop.x).toBeLessThanOrEqual(target.x);
+    expect(drop.x + drop.width).toBeGreaterThanOrEqual(target.x);
+    await page.screenshot({ path: 'test-results/palettes-drag-1600.png' });
+    expect(await bassClefs()).toBe(before);
+    await page.mouse.up();
+    await expect.poll(bassClefs).toBe(before + 1);
+    await expect(page.locator('.cell-ghost')).toHaveCount(0);
+    await expect(page.locator('canvas.drop-target')).toBeHidden();
+    // (the drop is not the cell's click: nothing applied to a selection, the cell not selected)
+    await expect(bass).toHaveAttribute('aria-selected', 'false');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect.poll(bassClefs).toBe(before);
+    await expect(page.getByText('Desfeito: Soltar elemento: Clave', { exact: true })).toBeVisible();
+
+    // Esc while dragging: nothing dropped
+    await page.mouse.move(cellBox.x + cellBox.width / 2, cellBox.y + cellBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(target.x, target.y, { steps: 8 });
+    await expect(page.locator('.cell-ghost')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.cell-ghost')).toHaveCount(0);
+    await page.mouse.up();
+    expect(await bassClefs()).toBe(before);
+
+    // A finger: moved at once it scrolls (no drag); held still it picks the cell up, and let go on the score drops it
+    const touch = (type: string, x: number, y: number, on: 'cell' | 'window') =>
+      page.evaluate(
+        ({ type, x, y, on }) => {
+          const cell = document.querySelector('.pal-cell[aria-label="Clave de Fá"]')!;
+          const init = { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true, button: 0 };
+          (on === 'cell' ? cell : window).dispatchEvent(new PointerEvent(type, init));
+        },
+        { type, x, y, on },
+      );
+    const at = { x: cellBox.x + cellBox.width / 2, y: cellBox.y + cellBox.height / 2 };
+    await touch('pointerdown', at.x, at.y, 'cell');
+    await touch('pointermove', at.x, at.y + 30, 'window');
+    await page.waitForTimeout(500);
+    await expect(page.locator('.cell-ghost')).toHaveCount(0);
+    await touch('pointerup', at.x, at.y + 30, 'window');
+    await touch('pointerdown', at.x, at.y, 'cell');
+    await page.waitForTimeout(500);
+    await expect(page.locator('.cell-ghost')).toBeVisible();
+    await touch('pointermove', target.x, target.y, 'window');
+    await expect(page.locator('canvas.drop-target')).toBeVisible();
+    await touch('pointerup', target.x, target.y, 'window');
+    await expect.poll(bassClefs).toBe(before + 1);
+
+    // The tablet and the phone: the cell's picture and the drop shown over the score beside (or above) the panel
+    for (const size of [{ width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      if (!(await panel.isVisible())) await page.locator('#rail [data-panel="palettes"]').click();
+      await expect(bass).toBeVisible();
+      const cell = (await bass.boundingBox())!;
+      const scoreBox = (await page.locator('#score').boundingBox())!;
+      const panelBox = (await panel.boundingBox())!;
+      // (a point of the score: right of the panel on the tablet; on the phone the panel steps aside while dragging)
+      const over = size.width > 500
+        ? { x: (panelBox.x + panelBox.width + scoreBox.x + scoreBox.width) / 2, y: scoreBox.y + 160 }
+        : { x: scoreBox.x + scoreBox.width / 2, y: scoreBox.y + 160 };
+      await touch('pointerdown', cell.x + cell.width / 2, cell.y + cell.height / 2, 'cell');
+      await page.waitForTimeout(500);
+      await touch('pointermove', over.x, over.y, 'window');
+      await expect(page.locator('.cell-ghost')).toBeVisible();
+      const ghost = (await page.locator('.cell-ghost').boundingBox())!;
+      // (under a finger the picture is lifted above it, to be seen)
+      expect(ghost.y + ghost.height).toBeLessThanOrEqual(over.y + 2);
+      if (size.width < 600) await expect(panel).toBeHidden();
+      await page.screenshot({ path: `test-results/palettes-drag-${size.width}.png` });
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.cell-ghost')).toHaveCount(0);
+      await touch('pointerup', over.x, over.y, 'window');
+      await expect(panel).toBeVisible();
+    }
+    expect(await bassClefs()).toBe(before + 1);
+    expect(errors).toEqual([]);
+  });
+
   // Item L10g2: the panel's menu (single click, one palette at a time, collapse and expand all), a palette's menu (Hide
   // palette), the search (Ctrl+F9: the master tree filtered, Enter applies the first found, Esc ends it) and Insert
   // special characters left open after the text's editing, its cell applied to the selection; the three screens

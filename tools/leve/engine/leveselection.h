@@ -154,6 +154,10 @@ int selectionLastHitTick();
 //! or a frame of `score` (what NotationInteraction::contextItem gives Add > Image without a single element selected), or
 //! null. Kept for an action done again as its place among the score's measures and frames ("" for none).
 mu::engraving::EngravingItem* hitContext(const mu::engraving::Score* score);
+
+//! Item L10g4: NotationInteraction::elementsAt: the elements of the page at `p` (a point of the canvas), with the one in
+//! front last (elementIsLess); none between the pages
+std::vector<mu::engraving::EngravingItem*> elementsAt(const mu::engraving::Score* score, const muse::PointF& p);
 std::string hitContextSave(const mu::engraving::Score* score);
 void hitContextRestore(const mu::engraving::Score* score, const std::string& saved);
 

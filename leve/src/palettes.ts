@@ -19,6 +19,7 @@ import type { EngineClient } from './engineClient';
 import type { PageFont, PaletteData } from './protocol';
 import { PALETTE_ACTIONS } from './paletteData';
 import { searchPalettes } from './paletteSearch';
+import { pressCell, setCellDragHost, type CellDragHost } from './cellDrag';
 
 export interface PalettesHost {
   engine: EngineClient;
@@ -28,6 +29,8 @@ export interface PalettesHost {
   fontsReady(fonts: PageFont[]): Promise<void>;
   /** NotationInteraction::applyPaletteElement: "palette-apply" with `args` ("cell P C M", or "master P C M"). */
   apply(args: string): void;
+  /** Item L10g4: where a cell dragged is dropped (cellDrag.ts) */
+  drag: CellDragHost;
 }
 
 /** The palettes' texts in the app's language (locales/palette.<code>.data.ts, tools/leve/menus.mjs); English needs none. */
@@ -185,6 +188,7 @@ export class Palettes {
 
   constructor(host: PalettesHost) {
     this.host = host;
+    setCellDragHost(host.drag);
     this.el = document.createElement('section');
     this.el.className = 'pal';
     this.el.setAttribute('aria-label', t('palettes'));
@@ -652,6 +656,10 @@ export class Palettes {
     // (the cells keep the score's focus under the mouse, as the desktop's palette, which takes none)
     shown.grid.addEventListener('pointerdown', (event) => {
       if (event.pointerType === 'mouse' && event.button === 0) event.preventDefault();
+      // Item L10g4: a cell dragged to the score (PaletteGridView's drag: the element's MIME data) is dropped there
+      const place = this.cellOf(shown, event.target);
+      const item = shown.grid.querySelector<HTMLElement>(`.pal-cell[data-cell="${place}"]`);
+      if (place >= 0 && item) pressCell(event, item, `${shown.master ? 'master' : 'cell'} ${shown.index} ${shown.order[place]}`);
     });
     shown.grid.addEventListener('click', (event) => {
       const cell = this.cellOf(shown, event.target);

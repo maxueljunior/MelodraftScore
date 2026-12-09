@@ -1184,10 +1184,11 @@ function undoTitle(redo: boolean, name: string | null | undefined, done = false)
   const code = redo ? 'action://notation/redo' : 'action://notation/undo';
   if (!name) return action(code).title;
   // A name with a number put in ("Hide voice 2", item L5l4) is translated as its message ("Hide voice %1")
-  // Item L10g: "Apply palette element: %1" puts in the element's type ("Clef(s)", its form for one: "Clef")
-  const PALETTE = 'Apply palette element: ';
-  const type = name.startsWith(PALETTE) ? name.slice(PALETTE.length) : null;
-  if (type !== null) {
+  // Item L10g: "Apply palette element: %1" puts in the element's type ("Clef(s)", its form for one: "Clef"); item L10g4:
+  // and "Drop element: %1"
+  const PALETTE = ['Apply palette element: ', 'Drop element: '].find((prefix) => name.startsWith(prefix));
+  const type = PALETTE ? name.slice(PALETTE.length) : null;
+  if (PALETTE && type !== null) {
     const types = UNDO_TITLES.types[type];
     const typeName = types ? pick(types, (l) => l.undo.types?.[type]) : type;
     const applied = pick(UNDO_TITLES.names[`${PALETTE}%1`], (l) => l.undo.names[`${PALETTE}%1`]).replace('%1', typeName);
@@ -2889,6 +2890,40 @@ function showBraille(): void {
   });
 }
 
+// Item L10g4: a cell of the palettes or of Insert special characters dragged to the score (cellDrag.ts). While it
+// moves the engine draws what the drop would do there (leve_action_drop_target: NotationInteraction::updateDropSingle's
+// drop rectangle, target and anchor line); let go, it is dropped ("palette-drop": dropSingle).
+let dropAsked = 0;
+const cellDragHost: import('./cellDrag').CellDragHost = {
+  pointAt: (clientX, clientY) => {
+    if (!current) return null;
+    return view.pointNear(clientX, clientY);
+  },
+  preview: async (at, source, keys) => {
+    const asked = ++dropAsked;
+    if (!at || !current) {
+      view.setDrop(null);
+      return false;
+    }
+    try {
+      await currentInEngine();
+      const result = await engine.request('dropTarget', { page: at.page, x: at.x, y: at.y, keys, pixel: view.pixelUnits, source });
+      if (asked !== dropAsked) return !!result?.accepted;
+      if (result?.drawn) await fontsReady(result.drawn.fonts);
+      if (asked === dropAsked) view.setDrop(result?.drawn ?? null);
+      return !!result?.accepted;
+    } catch {
+      if (asked === dropAsked) view.setDrop(null);
+      return false;
+    }
+  },
+  drop: (at, source, keys) => {
+    dropAsked += 1;
+    view.setDrop(null);
+    if (current) void noteAction('palette-drop', `${at.page} ${at.x} ${at.y} ${keys} ${source}`);
+  },
+};
+
 // The Palettes panel (palettes.ts, item L10g), downloaded when it first opens, with the default palettes the engine
 // builds (leve_action_palettes); a cell clicked is applied to the selection ("palette-apply").
 let palettes: import('./palettes').Palettes | null = null;
@@ -2914,6 +2949,7 @@ function showPalettes(): void {
       apply: (args) => {
         if (current) void noteAction('palette-apply', args);
       },
+      drag: cellDragHost,
     });
     panelBody.append(palettes.el);
     showPalettes();
@@ -4480,6 +4516,7 @@ function toggleSpecialChars(): void {
       backToText: () => {
         if (selectionShown?.text) view.textInput.focus({ preventScroll: true });
       },
+      drag: cellDragHost,
     });
     specialChars.el.classList.add('score-only');
     app.append(specialChars.el);

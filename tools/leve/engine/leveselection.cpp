@@ -775,6 +775,17 @@ mu::engraving::EngravingItem* leve::hitContext(const Score* score)
     return nullptr;
 }
 
+std::vector<EngravingItem*> leve::elementsAt(const Score* score, const PointF& p)
+{
+    Page* page = point2page(score, p);
+    if (!page) {
+        return {};
+    }
+    std::vector<EngravingItem*> el = page->items(p - page->pos());
+    std::sort(el.begin(), el.end(), elementIsLess);
+    return el;
+}
+
 std::string leve::hitContextSave(const Score* score)
 {
     int index = 0;

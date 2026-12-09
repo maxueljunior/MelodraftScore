@@ -107,6 +107,10 @@ export class ScoreView {
   private readonly rulerEl = Object.assign(document.createElement('canvas'), { className: 'shadow-note input-ruler', hidden: true });
   private ruler: ShadowNote | null = null;
   private rulerWanted = false;
+  /** Item L10g4: what a palette's cell dragged over the score shows (NotationInteraction::drawDrop, the drop target in
+   *  the highlight color and drawAnchorLines), drawn by the engine on a canvas of its own. */
+  private readonly dropEl = Object.assign(document.createElement('canvas'), { className: 'shadow-note drop-target', hidden: true });
+  private drop: ShadowNote | null = null;
   /** Item L9r12: the grips of the element edited (NotationInteraction::drawGripPoints and drawAnchorLines), drawn over
    *  its page in screen pixels, as the desktop draws them at any zoom. */
   private readonly gripsEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -230,6 +234,7 @@ export class ScoreView {
     this.preview = null;
     this.ruler = null;
     this.shadow = null;
+    this.drop = null;
     this.placeShadow();
     this.grips = null;
     this.gripDrag = null;
@@ -468,11 +473,18 @@ export class ScoreView {
     return !this.rulerEl.hidden;
   }
 
+  /** Item L10g4: shows what a palette's cell dragged over the score would do there, or hides it with null. */
+  setDrop(drop: ShadowNote | null): void {
+    this.drop = drop;
+    this.placeOverlay(this.dropEl, () => this.drop);
+  }
+
   /** The shadow note, the preview and the ruler at the zoom and the pages' places now. */
   private placeShadow(): void {
     this.placeOverlay(this.shadowEl, () => this.shadow);
     this.placeOverlay(this.previewEl, () => this.preview);
     this.placeOverlay(this.rulerEl, () => this.ruler);
+    this.placeOverlay(this.dropEl, () => this.drop);
   }
 
   /** TDraw's ShadowNote, as the engine drew it, at the pixels of the page under it (`now` gives the one to show, which
@@ -537,6 +549,36 @@ export class ScoreView {
       return { page: slot.index, x: (clientX - r.left) / scale, y: (clientY - r.top) / scale };
     }
     return null;
+  }
+
+  /** Item L10g4: the point under a point of the screen, in the units of the page under it or, between the pages, of the
+   *  nearest one (NotationInteraction::point2page with useNearestPage, as a drop takes it); null outside the scroller's
+   *  view. */
+  pointNear(clientX: number, clientY: number): { page: number; x: number; y: number } | null {
+    const view = this.scroller.getBoundingClientRect();
+    if (clientX < view.left || clientX > view.right || clientY < view.top || clientY > view.bottom || !this.slots.length) return null;
+    // (over the score itself, not over a panel or a window above it)
+    const under = document.elementFromPoint(clientX, clientY);
+    if (!under || !this.scroller.contains(under)) return null;
+    const scale = CSS_PX_PER_UNIT * this.zoomValue;
+    let best: { page: number; x: number; y: number } | null = null;
+    let distance = Infinity;
+    for (const slot of this.slots) {
+      const r = slot.canvas.getBoundingClientRect();
+      const dx = Math.max(r.left - clientX, 0, clientX - r.right);
+      const dy = Math.max(r.top - clientY, 0, clientY - r.bottom);
+      const d = Math.hypot(dx, dy);
+      if (d < distance) {
+        distance = d;
+        best = { page: slot.index, x: (clientX - r.left) / scale, y: (clientY - r.top) / scale };
+      }
+    }
+    return best;
+  }
+
+  /** The size of a pixel of the screen in the pages' units at the zoom now */
+  get pixelUnits(): number {
+    return 1 / (CSS_PX_PER_UNIT * this.zoomValue);
   }
 
   /** A point of the screen in page `page`'s units, also past the page's edges (item L5j3: the lasso goes from one page

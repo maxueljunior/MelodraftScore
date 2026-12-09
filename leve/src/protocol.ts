@@ -198,6 +198,14 @@ export interface ShadowNote extends DrawnPage {
   drum?: ShadowDrum | null;
 }
 
+/** Item L10g4: whether a cell dragged there would be taken (`accepted`), and what the drag shows there (the drop
+ *  rectangle, the drop target in the highlight color and the anchor lines), drawn on page `index` within `rect`; null
+ *  when nothing is shown. */
+export interface DropTarget {
+  accepted: boolean;
+  drawn: ShadowNote | null;
+}
+
 /** Item L9r22: the drum of a shadow note on an unpitched percussion staff (PercussionNotePopupContentModel). */
 export interface ShadowDrum {
   pitch: number;
@@ -929,6 +937,10 @@ export type EngineRequest =
    *  Item L10g2: with `master`, of the master palette tree, which the search filters (`actions` "" keeps the last ones) */
   | { id: number; type: 'palettes'; actions: string; texts: string | null; master?: boolean }
   | { id: number; type: 'paletteCells'; palette: number; width: number; height: number; scale: number; color: string; master?: boolean }
+  /** Item L10g4: what a cell (`source`, as "palette-drop" takes it) dragged with the pointer at x, y of page `page` (in
+   *  its units) shows, with the keys `keys` (1 Shift, 2 Ctrl) and `pixel` a pixel of the screen in those units
+   *  (leve_action_drop_target); nothing of the score changes. */
+  | { id: number; type: 'dropTarget'; page: number; x: number; y: number; keys: number; pixel: number; source: string }
   | {
       id: number;
       type: 'kitExample';
@@ -1078,6 +1090,7 @@ export type EngineResult = {
   symbolIcons: SymbolIcons | null;
   palettes: PaletteData[] | null;
   paletteCells: PaletteCells | null;
+  dropTarget: DropTarget | null;
   kitExample: KitExample | null;
   playInputNotes: null;
   playMetronome: null;

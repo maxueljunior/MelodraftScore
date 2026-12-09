@@ -1,0 +1,57 @@
+/* Item L10g4: a cell of the palettes or of Insert special characters dragged to the score (cellDrag.ts). */
+
+/* The cell's picture following the pointer: lifted off the page, on top of everything, never in the pointer's way */
+.cell-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 40;
+  pointer-events: none;
+  background: #fff;
+  border: 1px solid var(--jacket);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  will-change: transform;
+  transition: opacity 120ms var(--ease);
+}
+.cell-ghost > * {
+  display: block;
+  margin: 0;
+}
+/* Where the drop would be taken by nothing (or off the score): faded, as the desktop's drag shows no target */
+.cell-ghost.off {
+  opacity: 0.55;
+  border-color: var(--rule);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cell-ghost {
+    transition: none;
+  }
+}
+
+/* While a cell is dragged: the drag's cursor everywhere, and no text selected on the way */
+html.cell-dragging,
+html.cell-dragging * {
+  cursor: copy !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+html.cell-dragging.cell-drop-no,
+html.cell-dragging.cell-drop-no * {
+  cursor: no-drop !important;
+}
+
+/* A long press on a cell picks it up: no callout or text selection of the phone in its place */
+.pal-cell,
+.spc-cell {
+  -webkit-touch-callout: none;
+}
+
+/* On a phone the panel (and Insert special characters) covers the score: while a cell is dragged it steps aside, so the
+   score under the finger can take the drop; it is back when the drag ends */
+@media (max-width: 600px) {
+  html.cell-dragging .panel,
+  html.cell-dragging .spc {
+    visibility: hidden;
+  }
+}

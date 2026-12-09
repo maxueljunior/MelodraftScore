@@ -10,6 +10,7 @@
 #include <climits>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <map>
 #include <set>
 #include <sstream>
@@ -25,6 +26,7 @@
 #include "engraving/dom/articulation.h"
 #include "engraving/dom/barline.h"
 #include "engraving/dom/box.h"
+#include "engraving/dom/bsp.h"
 #include "engraving/dom/chord.h"
 #include "engraving/dom/clef.h"
 #include "engraving/dom/drumset.h"
@@ -55,6 +57,7 @@
 #include "engraving/dom/sig.h"
 #include "engraving/dom/slur.h"
 #include "engraving/dom/staff.h"
+#include "engraving/dom/stafflines.h"
 #include "engraving/dom/stafftype.h"
 #include "engraving/dom/stringdata.h"
 #include "engraving/dom/stringtunings.h"
@@ -453,6 +456,11 @@ const char DRUM_APPLY[] = "drum-apply";
 //! its dialog). The page sends "palette-apply" with args "cell P C M", "master P C M" (a cell
 //! of the master palette tree, the search's: item L10g2), "sym <name> M" or "char <hex> M" (paletteApply).
 const char PALETTE_APPLY[] = "palette-apply";
+
+//! Item L10g4: a cell of the Palettes panel or of Insert special characters dragged to the score and let go there
+//! (NotationViewInputController's dragEnterEvent, dragMoveEvent and dropEvent). The page sends "palette-drop" with args
+//! "page x y M source" (paletteDrop).
+const char PALETTE_DROP[] = "palette-drop";
 
 //! Item L9r22: "drum-note" (see above). False for args that are not a drum of the input's drumset.
 //! Item L9r23: "-1" alone too, the drum note DrumsetPalette::updateDrumset sets with no cell selected
@@ -1157,6 +1165,8 @@ public:
     double selectionProximity() const override { return m_proximity; }
     void changeEditElement(EngravingItem* newElement) override;
     //! (setDropTarget, the note under a slur's end grip drawn as a drop target, is only a color on the screen: not here)
+    //! Item L10g4: Measure::acceptDrop's rectangle, for the drop under way (NotationInteraction::setDropRect)
+    void setDropRectangle(const RectF& rect) override;
 
     double m_proximity = 0.0;
 };
@@ -5027,53 +5037,57 @@ void applyPaletteElementToRange(EngravingItem* element, Score* score, const Sele
 //! "master P C M", of leve::masterPaletteTree), or
 //! of a cell of Insert special characters with no text edited, "sym <SMuFL name> M" (a Symbol) or "char <hexadecimal>
 //! M" (an FSymbol); M the keys held, 1 for Shift and 2 for Ctrl. False when there is nothing selected or no such cell.
-bool paletteApply(Score* score, const std::string& args, leve::ActionOut& out)
+//! The element of a palette's cell or of a cell of Insert special characters, read from `in`: "cell P C", "master P C",
+//! "sym <SMuFL name>" or "char <hexadecimal>" (paletteApply's). Null for no such cell, and for an instrument change
+//! (which asks for the instrument) and a fretboard diagram (whose chord symbol is edited next): not yet. `owned` keeps
+//! the element made here (a Symbol or an FSymbol).
+EngravingItem* paletteElementOf(std::istream& in, std::unique_ptr<EngravingItem>& owned)
 {
-    std::istringstream in(args);
     std::string kind;
     in >> kind;
-    EngravingItem* element = nullptr;
-    std::unique_ptr<EngravingItem> owned;
     if (kind == "cell" || kind == "master") {
         size_t palette = 0;
         size_t cell = 0;
         if (!(in >> palette >> cell)) {
-            return false;
+            return nullptr;
         }
         const mu::palette::PaletteCell* found = leve::paletteCell(palette, cell, kind == "master");
         if (!found || !found->element || found->element->isInstrumentChange() || found->element->isFretDiagram()) {
-            return false;
+            return nullptr;
         }
-        element = found->element.get();
-    } else if (kind == "sym" || kind == "char") {
-        std::string value;
-        in >> value;
-        if (kind == "sym") {
-            const SymId id = SymNames::symIdByName(String::fromUtf8(value.c_str()));
-            if (id == SymId::noSym) {
-                return false;
-            }
-            //! (SpecialCharactersDialog's cells: setSym with the palettes' engraving font, which the symbol keeps and
-            //! writes, <font>; item L10g2, against the real app's gNN)
-            Symbol* symbol = Factory::createSymbol(gpaletteScore->dummy());
-            symbol->setSym(id, gpaletteScore->engravingFont());
-            owned.reset(symbol);
-        } else {
-            char* end = nullptr;
-            const unsigned long code = std::strtoul(value.c_str(), &end, 16);
-            if (value.empty() || *end || code == 0 || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) {
-                return false;
-            }
-            FSymbol* symbol = Factory::createFSymbol(gpaletteScore->dummy());
-            symbol->setCode(static_cast<char32_t>(code));
-            owned.reset(symbol);
-        }
-        element = owned.get();
-    } else {
-        return false;
+        return found->element.get();
     }
-    int keys = 0;
-    in >> keys;
+    if (kind != "sym" && kind != "char") {
+        return nullptr;
+    }
+    std::string value;
+    in >> value;
+    if (kind == "sym") {
+        const SymId id = SymNames::symIdByName(String::fromUtf8(value.c_str()));
+        if (id == SymId::noSym) {
+            return nullptr;
+        }
+        //! (SpecialCharactersDialog's cells: setSym with the palettes' engraving font, which the symbol keeps and
+        //! writes, <font>; item L10g2, against the real app's gNN)
+        Symbol* symbol = Factory::createSymbol(gpaletteScore->dummy());
+        symbol->setSym(id, gpaletteScore->engravingFont());
+        owned.reset(symbol);
+    } else {
+        char* end = nullptr;
+        const unsigned long code = std::strtoul(value.c_str(), &end, 16);
+        if (value.empty() || *end || code == 0 || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) {
+            return nullptr;
+        }
+        FSymbol* symbol = Factory::createFSymbol(gpaletteScore->dummy());
+        symbol->setCode(static_cast<char32_t>(code));
+        owned.reset(symbol);
+    }
+    return owned.get();
+}
+
+//! The keys held, as the page sends them: 1 for Shift, 2 for Ctrl
+KeyboardModifiers paletteKeys(int keys)
+{
     KeyboardModifiers modifiers = NoModifier;
     if (keys & 1) {
         modifiers |= ShiftModifier;
@@ -5081,6 +5095,20 @@ bool paletteApply(Score* score, const std::string& args, leve::ActionOut& out)
     if (keys & 2) {
         modifiers |= ControlModifier;
     }
+    return modifiers;
+}
+
+bool paletteApply(Score* score, const std::string& args, leve::ActionOut& out)
+{
+    std::istringstream in(args);
+    std::unique_ptr<EngravingItem> owned;
+    EngravingItem* element = paletteElementOf(in, owned);
+    if (!element) {
+        return false;
+    }
+    int keys = 0;
+    in >> keys;
+    const KeyboardModifiers modifiers = paletteKeys(keys);
 
     const Selection sel = score->selection();   // make a copy of selection state before applying the operation.
     if (sel.isNone()) {
@@ -5125,6 +5153,625 @@ bool paletteApplyToText(Score* score, const std::string& args)
         return textInsert(score, std::string("char ") + hex);
     }
     return false;
+}
+
+// --- Item L10g4: a palette's cell dropped on the score (PALETTE_DROP), as NotationInteraction does the drag and drop of
+// an element (NotationViewInputController's dragEnterEvent, dragMoveEvent and dropEvent: startDropSingle,
+// updateDropSingle and dropSingle)
+
+//! NotationInteraction's m_dropData.elementDropData (ElementDropData), with m_anchorLines, m_currentDropPage and
+//! m_droppableTree. One drop each: the page's drop (the cell let go on the score) is one action, done whole; what the
+//! drag shows while it moves (leve::paletteDropPaint) is a drop of its own, not let go.
+struct ElementDrop {
+    EditData ed { &s_editView };
+    EngravingItem* dropTarget = nullptr;
+    RectF dropRect;
+    std::vector<LineF> anchorLines;
+    Page* currentDropPage = nullptr;
+    BspTree droppableTree;
+
+    ElementDrop() = default;
+    ElementDrop(const ElementDrop&) = delete;
+    ElementDrop& operator=(const ElementDrop&) = delete;
+    ~ElementDrop()
+    {
+        if (dropTarget) {
+            dropTarget->setDropTarget(false);
+        }
+        //! (resetDropData)
+        delete ed.dropElement;
+    }
+};
+//! The drop under way, which Measure::acceptDrop tells its drop rectangle (ScoreCallbacks::setDropRectangle)
+ElementDrop* s_drop = nullptr;
+
+//! NotationInteraction::setDropRect
+void setDropRect(ElementDrop& drop, const RectF& rect)
+{
+    if (drop.dropRect == rect) {
+        return;
+    }
+    drop.dropRect = rect;
+    if (drop.dropTarget) {
+        drop.dropTarget->setDropTarget(false);
+    } else if (!drop.anchorLines.empty()) {
+        drop.anchorLines.clear();
+    }
+}
+
+void EditView::setDropRectangle(const RectF& rect)
+{
+    if (s_drop) {
+        setDropRect(*s_drop, rect);
+    }
+}
+
+//! NotationInteraction::setDropTarget
+void setDropTarget(ElementDrop& drop, EngravingItem* item)
+{
+    if (drop.dropTarget != item) {
+        if (drop.dropTarget) {
+            drop.dropTarget->setDropTarget(false);
+            drop.ed.track = muse::nidx;
+            drop.dropTarget = nullptr;
+        }
+        drop.dropTarget = item;
+        if (drop.dropTarget) {
+            drop.dropTarget->setDropTarget(true);
+            drop.ed.track = drop.dropTarget->track();
+        }
+    }
+    drop.anchorLines.clear();
+    if (drop.dropRect.isValid()) {
+        drop.dropRect = RectF();
+    }
+}
+
+//! NotationInteraction::point2page
+Page* dropPage(const Score* score, const PointF& p, bool useNearestPage)
+{
+    if (score->linearMode()) {
+        return score->pages().empty() ? nullptr : score->pages().front();
+    }
+    double shortestDistance = std::numeric_limits<double>::max();
+    Page* nearestPage = nullptr;
+    for (Page* page : score->pages()) {
+        const RectF pageRect = page->ldata()->bbox().translated(page->pos());
+        if (pageRect.contains(p)) {
+            return page;
+        } else if (useNearestPage && pageRect.distanceTo(p) < shortestDistance) {
+            shortestDistance = pageRect.distanceTo(p);
+            nearestPage = page;
+        }
+    }
+    return nearestPage;
+}
+
+//! NotationInteraction::elementAt
+EngravingItem* dropElementAt(const Score* score, const PointF& p)
+{
+    const std::vector<EngravingItem*> el = leve::elementsAt(score, p);
+    return el.empty() || el.back()->isPage() ? nullptr : el.back();
+}
+
+//! NotationInteraction::dropTarget (ScoreView::getDropTarget)
+EngravingItem* dropTargetAt(const Score* score, EditData& ed)
+{
+    Measure* fallbackMeasure = nullptr;
+    for (EngravingItem* e : leve::elementsAt(score, ed.pos)) {
+        if (e->isStaffLines()) {
+            fallbackMeasure = toStaffLines(e)->measure();
+            continue;
+        }
+        if (e->acceptDrop(ed)) {
+            return e;
+        }
+    }
+    if (fallbackMeasure && fallbackMeasure->acceptDrop(ed)) {
+        return fallbackMeasure;
+    }
+    return nullptr;
+}
+
+//! NotationInteraction::startDropSingle (ScoreView::dragEnterEvent) with the cell's MIME data (PaletteTreeModel::
+//! mimeData and PaletteWidget's drag: the element's mimeData)
+bool startDropSingle(Score* score, ElementDrop& drop, EngravingItem* element)
+{
+    const muse::ByteArray edata = element->mimeData();
+    XmlReader e(edata);
+    drop.ed.dragOffset = PointF();
+    Fraction duration;      // dummy
+    const ElementType type = EngravingItem::readType(e, &drop.ed.dragOffset, &duration);
+    EngravingItem* el = Factory::createItem(type, score->dummy());
+    if (!el) {
+        return false;
+    }
+    if (type == ElementType::BAR_LINE || type == ElementType::BRACKET) {
+        el->setHeight(score->style().spatium() * 5);
+    }
+    drop.ed.dropElement = el;
+    rw::RWRegister::reader()->readItem(drop.ed.dropElement, e);
+    //! Two layouts read what the element does not have before it is dropped, and are left out: a slur's (SlurTieLayout::
+    //! createSlurSegments asserts its start and end, and goes through the null start in a build without asserts) and a
+    //! fermata's (TLayout::layoutFermata takes the dummy root, its parent here, for a segment, and reads its element of
+    //! the track: the desktop reads past it unharmed, WebAssembly goes out of the memory's bounds). Nothing of the drop
+    //! uses either (the targets' acceptDrop and the anchor line need only the type), and the element dropped is laid
+    //! out again where it lands, as the desktop's
+    if (!el->isSlur() && !el->isHammerOnPullOff() && !el->isFermata()) {
+        score->renderer()->layoutItem(drop.ed.dropElement);
+    }
+    return true;
+}
+
+//! NotationInteraction::prepareDropStandardElement
+bool prepareDropStandardElement(Score* score, ElementDrop& drop, const PointF& pos, KeyboardModifiers modifiers)
+{
+    Page* page = dropPage(score, pos, true);
+    if (!page) {
+        return false;
+    }
+    // Update the tree when starting a new drag (ed.pos hasn't been set yet), if the modifier changed, or when crossing a page
+    if (drop.ed.pos.isNull() || drop.ed.modifiers != modifiers || page != drop.currentDropPage) {
+        drop.currentDropPage = page;
+        drop.ed.modifiers = modifiers;
+        drop.droppableTree.initialize(page->pageBoundingRect(), static_cast<int>(page->elements().size()));
+        for (EngravingItem* elem : page->elements()) {
+            if (elem->acceptDrop(drop.ed)) {
+                drop.droppableTree.insert(elem);
+            }
+        }
+    }
+    const PointF posInPage(pos.x() - page->pos().x(), pos.y() - page->pos().y());
+    EngravingItem* targetElem = drop.droppableTree.nearestNeighbor(posInPage);
+    EngravingItem* dropElem = drop.ed.dropElement;
+    if (!targetElem || !dropElem) {
+        return false;
+    }
+    // Clefs are a special case somewhere between a measure anchored and standard element: they switch targets to the
+    // whole measure if the target element is the first in the measure
+    if (dropElem->isClef() && targetElem->rtick() == Fraction(0, 1)) {
+        Measure* targetMeasure = targetElem->findMeasure();
+        if (targetMeasure && dropElem->type() != targetElem->type()) {
+            setDropTarget(drop, targetMeasure);
+            RectF measureRect = targetMeasure->staffPageBoundingRect(targetElem->staffIdx());
+            measureRect.adjust(page->x(), page->y(), page->x(), page->y());
+            drop.ed.pos = measureRect.center();
+            drop.ed.track = trackZeroVoice(targetElem->track());
+            drop.anchorLines = { LineF(pos, measureRect.topLeft()) };
+            return targetMeasure->acceptDrop(drop.ed);
+        }
+    }
+    setDropTarget(drop, targetElem);
+    drop.ed.pos = targetElem->canvasBoundingRect().center();
+    drop.anchorLines = { LineF(pos, targetElem->canvasBoundingRect().center()) };
+    return true;
+}
+
+//! NotationInteraction::prepareDropMeasureAnchorElement (ScoreView::dragMeasureAnchorElement)
+bool prepareDropMeasureAnchorElement(Score* score, ElementDrop& drop, const PointF& pos)
+{
+    EngravingItem* dropElem = drop.ed.dropElement;
+    Page* page = dropPage(score, pos, false);
+    if (!dropElem || !page) {
+        return false;
+    }
+    staff_idx_t staffIdx = 0;
+    MeasureBase* mb = score->pos2measure(pos, &staffIdx, 0, nullptr, 0);
+
+    //! NOTE: Should match Measure::acceptDrop
+    switch (dropElem->type()) {
+    case ElementType::VOLTA:
+    case ElementType::GRADUAL_TEMPO_CHANGE:
+    case ElementType::KEYSIG:
+    case ElementType::TIMESIG:
+        // If ctrl is pressed, break and target a specific staff
+        if (drop.ed.modifiers & ControlModifier) {
+            break;
+        }
+        [[fallthrough]];
+    case ElementType::JUMP:
+    case ElementType::LAYOUT_BREAK:
+    case ElementType::MARKER:
+    case ElementType::MEASURE_NUMBER:
+    case ElementType::VBOX:
+    case ElementType::TBOX:
+    case ElementType::FBOX:
+    case ElementType::HBOX:
+        // Target all staves
+        staffIdx = 0;
+        break;
+    default:
+        break;
+    }
+    // Apart from STAFF_TYPE_CHANGE, measure anchored action icons are applied to all staves
+    if (dropElem->isActionIcon() && toActionIcon(dropElem)->actionType() != ActionIconType::STAFF_TYPE_CHANGE) {
+        staffIdx = 0;
+    }
+    if (mb && mb->isMeasure()) {
+        Measure* targetMeasure = toMeasure(mb);
+        setDropTarget(drop, targetMeasure);
+        drop.ed.track = staff2track(staffIdx);
+        RectF measureRect = targetMeasure->staffPageBoundingRect(staffIdx);
+        measureRect.adjust(page->x(), page->y(), page->x(), page->y());
+        drop.ed.pos = measureRect.center();
+        const bool dropAccepted = targetMeasure->acceptDrop(drop.ed);
+        if (dropAccepted) {
+            drop.anchorLines = { LineF(pos, measureRect.topLeft()) };
+        }
+        return dropAccepted;
+    }
+    setDropTarget(drop, nullptr);
+    return false;
+}
+
+//! NotationInteraction::prepareDropTimeAnchorElement (ScoreView::dragTimeAnchorElement)
+bool prepareDropTimeAnchorElement(Score* score, ElementDrop& drop, const PointF& pos)
+{
+    staff_idx_t staffIdx = 0;
+    Segment* seg = nullptr;
+    MeasureBase* mb = score->pos2measure(pos, &staffIdx, 0, &seg, 0);
+    const track_idx_t track = staff2track(staffIdx);
+    if (mb && mb->isMeasure() && seg && seg->element(track)) {
+        const Measure* m = toMeasure(mb);
+        const System* s = m->system();
+        const double y = s->staff(staffIdx)->y() + s->pos().y() + s->page()->pos().y();
+        const PointF anchor(seg->canvasBoundingRect().x(), y);
+        drop.anchorLines = { LineF(pos, anchor) };
+        drop.ed.dropElement->setTrack(track);
+        return true;
+    }
+    setDropTarget(drop, nullptr);
+    return false;
+}
+
+//! NotationInteraction::updateDropSingle (ScoreView::dragMoveEvent): where the element would go, true when it is
+//! taken there
+bool updateDropSingle(Score* score, ElementDrop& drop, const PointF& pos, KeyboardModifiers modifiers)
+{
+    EngravingItem* dropElem = drop.ed.dropElement;
+    if (!dropElem) {
+        return false;
+    }
+    switch (dropElem->type()) {
+    case ElementType::BRACKET:
+    case ElementType::GRADUAL_TEMPO_CHANGE:
+    case ElementType::JUMP:
+    case ElementType::KEYSIG:
+    case ElementType::LAYOUT_BREAK:
+    case ElementType::MARKER:
+    case ElementType::MEASURE_REPEAT:
+    case ElementType::MEASURE_NUMBER:
+    case ElementType::TIMESIG:
+    case ElementType::SPACER:
+    case ElementType::STAFFTYPE_CHANGE:
+    case ElementType::STRING_TUNINGS:
+    case ElementType::VOLTA:
+        drop.ed.modifiers = modifiers;
+        return prepareDropMeasureAnchorElement(score, drop, pos);
+    case ElementType::PEDAL:
+    case ElementType::LET_RING:
+    case ElementType::VIBRATO:
+    case ElementType::PALM_MUTE:
+    case ElementType::OTTAVA:
+    case ElementType::TRILL:
+    case ElementType::HAIRPIN:
+    case ElementType::TEXTLINE:
+    case ElementType::WHAMMY_BAR:
+        drop.ed.modifiers = modifiers;
+        return prepareDropTimeAnchorElement(score, drop, pos);
+    case ElementType::IMAGE:
+    case ElementType::SYMBOL:
+    case ElementType::FSYMBOL:
+    case ElementType::DYNAMIC:
+    case ElementType::CLEF:
+    case ElementType::BAR_LINE:
+    case ElementType::ARPEGGIO:
+    case ElementType::CHORD_BRACKET:
+    case ElementType::BREATH:
+    case ElementType::GLISSANDO:
+    case ElementType::ARTICULATION:
+    case ElementType::TAPPING:
+    case ElementType::FERMATA:
+    case ElementType::CHORDLINE:
+    case ElementType::BEND:
+    case ElementType::ACCIDENTAL:
+    case ElementType::TEXT:
+    case ElementType::FINGERING:
+    case ElementType::TEMPO_TEXT:
+    case ElementType::ORNAMENT:
+    case ElementType::EXPRESSION:
+    case ElementType::STAFF_TEXT:
+    case ElementType::SYSTEM_TEXT:
+    case ElementType::TRIPLET_FEEL:
+    case ElementType::PLAYTECH_ANNOTATION:
+    case ElementType::CAPO:
+    case ElementType::NOTEHEAD:
+    case ElementType::TREMOLO_SINGLECHORD:
+    case ElementType::TREMOLO_TWOCHORD:
+    case ElementType::STAFF_STATE:
+    case ElementType::INSTRUMENT_CHANGE:
+    case ElementType::REHEARSAL_MARK:
+    case ElementType::CHORD:
+    case ElementType::SLUR:
+    case ElementType::HAMMER_ON_PULL_OFF:
+    case ElementType::HARMONY:
+    case ElementType::BAGPIPE_EMBELLISHMENT:
+    case ElementType::AMBITUS:
+    case ElementType::TREMOLOBAR:
+    case ElementType::FIGURED_BASS:
+    case ElementType::LYRICS:
+    case ElementType::FRET_DIAGRAM:
+    case ElementType::HARP_DIAGRAM:
+        return prepareDropStandardElement(score, drop, pos, modifiers);
+    //! NOTE: See Measure::acceptDrop
+    case ElementType::ACTION_ICON:
+        switch (toActionIcon(dropElem)->actionType()) {
+        case ActionIconType::VFRAME:
+        case ActionIconType::HFRAME:
+        case ActionIconType::TFRAME:
+        case ActionIconType::FFRAME:
+        case ActionIconType::MEASURE:
+        case ActionIconType::SYSTEM_LOCK:
+        case ActionIconType::STAFF_TYPE_CHANGE:
+            drop.ed.modifiers = modifiers;
+            return prepareDropMeasureAnchorElement(score, drop, pos);
+        // Other action icons (e.g parenthesis) can be dragged normally
+        default:
+            return prepareDropStandardElement(score, drop, pos, modifiers);
+        }
+    default:
+        break;
+    }
+    return false;
+}
+
+//! NotationInteraction::dropCanvas (ScoreView::dropCanvas)
+bool dropCanvas(Score* score, EngravingItem* e)
+{
+    if (!e->isActionIcon()) {
+        return false;
+    }
+    switch (toActionIcon(e)->actionType()) {
+    case ActionIconType::VFRAME:
+        score->insertBox(ElementType::VBOX);
+        break;
+    case ActionIconType::HFRAME:
+        score->insertBox(ElementType::HBOX);
+        break;
+    case ActionIconType::TFRAME:
+        score->insertBox(ElementType::TBOX);
+        break;
+    case ActionIconType::FFRAME:
+        score->insertBox(ElementType::FBOX);
+        break;
+    case ActionIconType::MEASURE:
+        score->insertMeasure(ElementType::MEASURE);
+        break;
+    default:
+        return false;
+    }
+    delete e;
+    return true;
+}
+
+//! NotationInteraction::doDropStandard. (An instrument change, which asks for the instrument, is not dropped:
+//! paletteElementOf gives none.)
+bool doDropStandard(Score* score, ElementDrop& drop)
+{
+    EngravingItem* el = drop.dropTarget ? drop.dropTarget : dropTargetAt(score, drop.ed);
+    if (!el) {
+        if (dropCanvas(score, drop.ed.dropElement)) {
+            drop.ed.dropElement = nullptr;
+        }
+        return false;
+    }
+    EngravingItem* dropElement = el->drop(drop.ed);
+    drop.ed.dropElement = nullptr;
+    if (dropElement && !score->inputState().noteEntryMode()) {
+        selectAndStartEditIfNeeded(score, dropElement);
+    }
+    return true;
+}
+
+//! NotationInteraction::doDropTextBaseAndSymbols
+bool doDropTextBaseAndSymbols(Score* score, ElementDrop& drop, const PointF& pos, bool applyUserOffset)
+{
+    EngravingItem* el = drop.dropTarget ? drop.dropTarget : dropElementAt(score, pos);
+    if (!el || el->isStaffLines()) {
+        staff_idx_t staffIdx = 0;
+        Segment* seg = nullptr;
+        PointF offset;
+        el = score->pos2measure(pos, &staffIdx, 0, &seg, &offset);
+        if (el && el->isMeasure()) {
+            drop.ed.dropElement->setTrack(staff2track(staffIdx));
+            drop.ed.dropElement->setParent(seg);
+            if (applyUserOffset) {
+                drop.ed.dropElement->setOffset(offset);
+            }
+            score->undoAddElement(drop.ed.dropElement);
+            drop.ed.dropElement = nullptr;
+        }
+    } else {
+        if (!el->acceptDrop(drop.ed)) {
+            return false;
+        }
+        drop.ed.pos = pos;
+        EngravingItem* dropElement = el->drop(drop.ed);
+        drop.ed.dropElement = nullptr;
+        if (dropElement) {
+            selectAndStartEditIfNeeded(score, dropElement);
+        }
+    }
+    return true;
+}
+
+//! NotationInteraction::dropSingle (ScoreView::dropEvent): the element let go at `pos`, after updateDropSingle took it
+//! there ("Drop element: %1"). (A fretboard diagram, whose chord symbol is edited next, doFinishAddFretboardDiagram, is
+//! not dropped: paletteElementOf gives none.)
+bool dropSingle(Score* score, ElementDrop& drop, const PointF& pos, KeyboardModifiers modifiers)
+{
+    if (!drop.ed.dropElement) {
+        return false;
+    }
+    bool accepted = false;
+    // If the drop position hasn't been set already through isDropAccepted's helper methods, use the mouse position
+    if (drop.ed.pos.isNull()) {
+        drop.ed.pos = pos;
+    }
+    drop.ed.modifiers = modifiers;
+    drop.ed.dropElement->styleChanged();
+
+    bool systemStavesOnly = false;
+    bool applyUserOffset = false;
+
+    score->startCmd(TranslatableString("undoableAction", "Drop element: %1").arg(drop.ed.dropElement->typeUserName()));
+    switch (drop.ed.dropElement->type()) {
+    case ElementType::TEXTLINE:
+        systemStavesOnly = drop.ed.dropElement->systemFlag();
+        [[fallthrough]];
+    case ElementType::VOLTA:
+    case ElementType::GRADUAL_TEMPO_CHANGE:
+        // voltas drop to system staves by default, or closest staff if Control is held
+        systemStavesOnly = systemStavesOnly || !(drop.ed.modifiers & ControlModifier);
+        [[fallthrough]];
+    case ElementType::OTTAVA:
+    case ElementType::TRILL:
+    case ElementType::PEDAL:
+    case ElementType::LET_RING:
+    case ElementType::VIBRATO:
+    case ElementType::PALM_MUTE:
+    case ElementType::HAIRPIN:
+    case ElementType::WHAMMY_BAR: {
+        Spanner* spanner = toSpanner(drop.ed.dropElement);
+        drop.ed.dropElement = nullptr;
+        score->cmdAddSpanner(spanner, pos, systemStavesOnly);
+        score->setUpdateAll();
+        accepted = true;
+        break;
+    }
+    case ElementType::SYMBOL:
+    case ElementType::FSYMBOL:
+    case ElementType::IMAGE:
+        applyUserOffset = true;
+        [[fallthrough]];
+    case ElementType::DYNAMIC:
+    case ElementType::HARMONY:
+        accepted = doDropTextBaseAndSymbols(score, drop, pos, applyUserOffset);
+        break;
+    case ElementType::HBOX:
+    case ElementType::VBOX:
+    case ElementType::KEYSIG:
+    case ElementType::CLEF:
+    case ElementType::TIMESIG:
+    case ElementType::BAR_LINE:
+    case ElementType::ARPEGGIO:
+    case ElementType::CHORD_BRACKET:
+    case ElementType::BREATH:
+    case ElementType::GLISSANDO:
+    case ElementType::MEASURE_NUMBER:
+    case ElementType::BRACKET:
+    case ElementType::ARTICULATION:
+    case ElementType::TAPPING:
+    case ElementType::FERMATA:
+    case ElementType::CHORDLINE:
+    case ElementType::BEND:
+    case ElementType::ACCIDENTAL:
+    case ElementType::TEXT:
+    case ElementType::FINGERING:
+    case ElementType::TEMPO_TEXT:
+    case ElementType::ORNAMENT:
+    case ElementType::EXPRESSION:
+    case ElementType::STAFF_TEXT:
+    case ElementType::SYSTEM_TEXT:
+    case ElementType::TRIPLET_FEEL:
+    case ElementType::PLAYTECH_ANNOTATION:
+    case ElementType::CAPO:
+    case ElementType::STRING_TUNINGS:
+    case ElementType::NOTEHEAD:
+    case ElementType::TREMOLO_SINGLECHORD:
+    case ElementType::TREMOLO_TWOCHORD:
+    case ElementType::LAYOUT_BREAK:
+    case ElementType::MARKER:
+    case ElementType::STAFF_STATE:
+    case ElementType::INSTRUMENT_CHANGE:
+    case ElementType::REHEARSAL_MARK:
+    case ElementType::JUMP:
+    case ElementType::MEASURE_REPEAT:
+    case ElementType::ACTION_ICON:
+    case ElementType::NOTE:
+    case ElementType::CHORD:
+    case ElementType::SPACER:
+    case ElementType::BAGPIPE_EMBELLISHMENT:
+    case ElementType::AMBITUS:
+    case ElementType::TREMOLOBAR:
+    case ElementType::FIGURED_BASS:
+    case ElementType::LYRICS:
+    case ElementType::HARP_DIAGRAM:
+    case ElementType::STAFFTYPE_CHANGE:
+        accepted = doDropStandard(score, drop);
+        break;
+    case ElementType::SLUR:
+    case ElementType::HAMMER_ON_PULL_OFF: {
+        //! (the slur is the template of the one added, doAddSlur; the desktop does not check the note)
+        EngravingItem* el = dropTargetAt(score, drop.ed);
+        if (el && el->isNote() && toNote(el)->chord()) {
+            doAddSlur(score, toNote(el)->chord(), nullptr, toSlur(drop.ed.dropElement));
+            accepted = true;
+        }
+        break;
+    }
+    default:
+        break;
+    }
+    setDropTarget(drop, nullptr);
+    score->endCmd();
+    return accepted;
+}
+
+//! The canvas's point of (x, y) on page `page`, in the units of leve_page_json
+PointF pagePoint(const Score* score, int page, double x, double y)
+{
+    const double toEngine = mu::engraving::DPI / muse::draw::DrawData::CANVAS_DPI;
+    return score->pages().at(page)->pos() + PointF(x * toEngine, y * toEngine);
+}
+
+//! Item L10g4: "palette-drop" (see PALETTE_DROP). A palette's cell, or a cell of Insert special characters, dragged to
+//! the score and let go there: `args` "page x y M source", the point in the units of leve_page_json on page `page`, M
+//! the keys held (1 Shift, 2 Ctrl) and `source` the cell as palette-apply names it ("cell P C", "master P C", "sym
+//! <name>" or "char <hex>"). True when the score took it (dropSingle's "accepted").
+bool paletteDrop(Score* score, const std::string& args, leve::ActionOut& out)
+{
+    std::istringstream in(args);
+    int page = -1;
+    double x = 0.0;
+    double y = 0.0;
+    int keys = 0;
+    if (!(in >> page >> x >> y >> keys) || page < 0 || page >= static_cast<int>(score->npages())) {
+        return false;
+    }
+    std::unique_ptr<EngravingItem> owned;
+    EngravingItem* element = paletteElementOf(in, owned);
+    if (!element) {
+        return false;
+    }
+    const PointF pos = pagePoint(score, page, x, y);
+    const KeyboardModifiers modifiers = paletteKeys(keys);
+    out.click.wasRange = score->selection().isRange();
+    bool accepted = false;
+    {
+        ElementDrop drop;
+        s_drop = &drop;
+        if (startDropSingle(score, drop, element) && updateDropSingle(score, drop, pos, modifiers)) {
+            accepted = dropSingle(score, drop, pos, modifiers);
+        }
+        s_drop = nullptr;
+    }
+    score->setSelectionChanged(true);
+    leve::noteInputSelectionNotify(score);
+    leve::checkAndShowError();
+    out.click.isRange = score->selection().isRange();
+    out.click.changed = true;
+    return accepted;
 }
 
 //! Item L10c2: the formatting of the text edited (textFormatOf's codes). NotationInteraction::toggleFontStyle ("Format
@@ -5261,6 +5908,60 @@ EditData* leve::textEditData(const Score* score)
     return leve::textEditing(score) ? &s_editData : nullptr;
 }
 
+bool leve::paletteDropPaint(Score* score, const std::string& source, const PointF& pos, int keys, double pixel,
+                            muse::draw::Painter& painter, RectF& area)
+{
+    area = RectF();
+    std::istringstream in(source);
+    std::unique_ptr<EngravingItem> owned;
+    EngravingItem* element = score ? paletteElementOf(in, owned) : nullptr;
+    if (!element) {
+        return false;
+    }
+    ElementDrop drop;
+    s_drop = &drop;
+    const bool accepted = startDropSingle(score, drop, element) && updateDropSingle(score, drop, pos, paletteKeys(keys));
+    s_drop = nullptr;
+
+    //! NotationInteraction::drawDrop: the drop rectangle in dropRectColor (the selection's color, alpha 80)
+    if (drop.dropRect.isValid()) {
+        Color color = score->shadowNote()->configuration()->selectionColor();
+        color.setAlpha(80);
+        painter.fillRect(drop.dropRect, muse::draw::Brush(color));
+        area = area.united(drop.dropRect);
+    }
+    //! The drop target, drawn by the score in the highlight color while it is one (curColor's DROP_TARGET): drawn over it
+    //! here (a measure draws nothing of its own)
+    if (drop.dropTarget && drop.dropTarget->dropTarget() && !drop.dropTarget->isMeasure()) {
+        rendering::PaintOptions opt;
+        opt.isPrinting = false;
+        painter.save();
+        painter.translate(drop.dropTarget->canvasPos() - drop.dropTarget->pagePos());
+        score->renderer()->paintItem(painter, drop.dropTarget, opt);
+        painter.restore();
+        area = area.united(drop.dropTarget->canvasBoundingRect());
+    }
+    //! NotationInteraction::drawAnchorLines: dotted, 2 pixels wide, a dot of 4 pixels at each end, in formattingColor
+    if (!drop.anchorLines.empty()) {
+        const Color color = score->shadowNote()->configuration()->formattingColor();
+        const double d = 4.0 * pixel;
+        for (const LineF& anchor : drop.anchorLines) {
+            painter.setPen(muse::draw::Pen(color, 2.0 * pixel, muse::draw::PenStyle::DotLine));
+            painter.drawLine(anchor);
+            painter.setBrush(muse::draw::Brush(color));
+            painter.setNoPen();
+            RectF rect(-d, -d, 2 * d, 2 * d);
+            rect.moveCenter(anchor.p1());
+            painter.drawEllipse(rect);
+            area = area.united(rect);
+            rect.moveCenter(anchor.p2());
+            painter.drawEllipse(rect);
+            area = area.united(rect);
+        }
+    }
+    return accepted;
+}
+
 std::string leve::editTextJson(Score* score)
 {
     if (!leve::textEditing(score)) {
@@ -5329,7 +6030,7 @@ bool leve::actionKnown(const std::string& code)
            || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code) || l9r4Action(code) || l9r5Action(code)
            || code == EDIT_STRINGS || code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG || code == PERCUSSION_DRUMSET
            || code == DRUM_NOTE || code == DRUM_APPLY || code == MIDI_INPUT || code == MIDI_REALTIME_ADVANCE || l10bAction(code)
-           || l10cAction(code) || code == PALETTE_APPLY;
+           || l10cAction(code) || code == PALETTE_APPLY || code == PALETTE_DROP;
 }
 
 const std::vector<std::pair<Note*, int> >& leve::midiNotesEntered()
@@ -5346,7 +6047,7 @@ bool leve::actionMayEdit(const std::string& code)
            || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET || l9rAction(code)
            || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code) || l9r5Action(code) || code == EDIT_STRINGS
            || code == EDIT_KEY || code == EDIT_DRAG || code == PERCUSSION_DRUMSET || code == DRUM_APPLY || code == MIDI_INPUT
-           || code == MIDI_REALTIME_ADVANCE || l10bAction(code) || l10cMayEdit(code) || code == PALETTE_APPLY;
+           || code == MIDI_REALTIME_ADVANCE || l10bAction(code) || l10cMayEdit(code) || code == PALETTE_APPLY || code == PALETTE_DROP;
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -5610,6 +6311,9 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     } else if (code == PALETTE_APPLY) {
         //! Item L10g
         done = paletteApply(score, args, out);
+    } else if (code == PALETTE_DROP) {
+        //! Item L10g4
+        done = paletteDrop(score, args, out);
     } else if (code == NOTE_INPUT) {
         toggleNoteInput(score, out);
     } else if (methodOf(code, method)) {

@@ -428,7 +428,9 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   'Add horizontal frame', 'Add vertical frame', 'Add text frame', 'Add fretboard diagram legend', 'Split measure', 'Join measures',
   'Delete range', 'Remove empty trailing measures', 'Add image',
   // Item L10g (and L10c4's text-insert): NotationInteraction::applyPaletteElement, with the element's type (UNDO_TYPES)
-  'Apply palette element: %1'];
+  'Apply palette element: %1',
+  // Item L10g4: NotationInteraction::dropSingle (a cell dragged to the score), with the element's type too
+  'Drop element: %1'];
 // Item L10b: the names with a count (TranslatableString("undoableAction", "Add %Ln measure(s)", nullptr, count), a
 // <message numerus="yes">): every plural form of each translation, as Qt's tr picks one by the count (undoTitle on the
 // page); a language without a translation has the source's text, its %Ln the count

@@ -170,6 +170,16 @@ std::vector<mu::engraving::ShadowNote*> inputPreviewNotes(mu::engraving::Score* 
 //! coordinates. Gives the rectangle painted (in the canvas's coordinates), empty when nothing was painted.
 muse::RectF paintInputRuler(const mu::engraving::Score* score, muse::draw::Painter& painter);
 
+//! Item L10g4: what the desktop draws while a palette's cell is dragged over the score with the pointer at `pos` (a point
+//! of the canvas), after updateDropSingle with the cell `source` ("cell P C", "master P C", "sym <name>" or "char
+//! <hex>", as "palette-drop" takes it) and the keys `keys` (1 Shift, 2 Ctrl): the drop rectangle (drawDrop, in
+//! dropRectColor), the drop target in the highlight color (EngravingItem::curColor's DROP_TARGET) and the anchor lines
+//! (drawAnchorLines), painted with `painter` in the canvas's coordinates; `pixel` is a pixel of the screen in the
+//! canvas's units. Nothing of the score changes. Gives whether the drop would be taken there, and `area`, the rectangle
+//! painted (empty for nothing).
+bool paletteDropPaint(mu::engraving::Score* score, const std::string& source, const muse::PointF& pos, int keys, double pixel,
+                      muse::draw::Painter& painter, muse::RectF& area);
+
 //! Item L9r12: whether an element of `score` is being edited (NotationInteraction::isEditingElement), and by a grip
 //! (isGripEditStarted). The element edited is always the one selected: once it is not (another selection, or it went
 //! with an undo or a layout), the editing is over.

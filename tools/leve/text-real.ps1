@@ -6,8 +6,10 @@
 # program). "find:N" selects measure N (Esc, Esc, Ctrl+F, the number, Enter); "type:" and "text:" type
 # (play-real.ps1); a code of $keys is its key; "real:<step>" is a step of play-real.ps1 for this app only (item L10c4:
 # the clicks in Insert special characters), and "ins:" is the engine's only (check-text.mjs); anything else a key.
-#   text-real.ps1 <outDir> [-steps <steps.json>] [-prefix s] [-ini <extra ini lines>]
-param($outDir, $steps = $null, $prefix = 's', [string[]]$ini = @())
+# Item L10g4: -score starts from another score (a step's .mscz, to do the steps after it again), and -first numbers the
+# saved scores from there.
+#   text-real.ps1 <outDir> [-steps <steps.json>] [-prefix s] [-ini <extra ini lines>] [-score <file.mscz>] [-first 1]
+param($outDir, $steps = $null, $prefix = 's', [string[]]$ini = @(), $score = $null, [int]$first = 1)
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path "$PSScriptRoot\..\.."
 $play = "$root\tools\engine-probe\keys\play-real.ps1"
@@ -31,7 +33,9 @@ New-Item -ItemType Directory -Force $outDir | Out-Null
 $out = (Resolve-Path $outDir).Path
 Set-Clipboard -Value 'colado de fora'
 $run = 'wait:4000 shot:00-opened'
-$n = 0
+$n = $first - 1
+if (-not $score) { $score = "$root\tests\fixtures\note-input\recorded.mscz" }
+$score = (Resolve-Path $score).Path
 foreach ($step in $list) {
   $n++
   $name = "$prefix{0:d2}" -f $n
@@ -57,5 +61,5 @@ foreach ($step in $list) {
   }
   $run += " shot:$name key:ctrl+shift+s wait:2500 text:$out\$name.mscz wait:500 key:enter wait:3500"
 }
-& $play "$root\tests\fixtures\note-input\recorded.mscz" $out $run -ini $iniLines -shortcuts "$root\tests\fixtures\text\shortcuts.xml" *> "$out\run.log"
+& $play $score $out $run -ini $iniLines -shortcuts "$root\tests\fixtures\text\shortcuts.xml" *> "$out\run.log"
 "$((Get-ChildItem $out -Filter "$prefix*.mscz").Count) scores saved, of $($list.Count)"

@@ -14,6 +14,7 @@ import { drawPage } from './draw';
 import { lang, t } from './i18n';
 import type { EngineClient } from './engineClient';
 import type { PageFont } from './protocol';
+import { pressCell, setCellDragHost, type CellDragHost } from './cellDrag';
 import { COMMON_TEXT_SYMBOLS, SPECIAL_TEXTS, UNICODE_ACCIDENTALS, UNICODE_RANGES } from './specialCharsData';
 
 export interface SpecialHost {
@@ -27,6 +28,8 @@ export interface SpecialHost {
   family(): string;
   /** Gives the keyboard back to the text edited */
   backToText(): void;
+  /** Item L10g4: where a cell dragged is dropped (cellDrag.ts) */
+  drag: CellDragHost;
 }
 
 /** A cell: a character (its code) or a music symbol (its number in the list `list` of the engine) */
@@ -80,6 +83,7 @@ export class SpecialCharacters {
   private frame = 0;
 
   constructor(host: SpecialHost) {
+    setCellDragHost(host.drag);
     this.host = host;
     this.el = document.createElement('section');
     this.el.className = 'spc';
@@ -159,6 +163,11 @@ export class SpecialCharacters {
     this.grid.addEventListener('mousedown', (event) => {
       if (document.activeElement && this.el.contains(document.activeElement)) return;
       event.preventDefault();
+    });
+    // Item L10g4: a cell dragged to the score is dropped there (PaletteWidget's drag, as a palette's cell)
+    this.grid.addEventListener('pointerdown', (event) => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('.spc-cell');
+      if (button) pressCell(event, button, () => this.sourceOf(Number(button.dataset.index)));
     });
     this.grid.addEventListener('click', (event) => {
       const button = (event.target as HTMLElement).closest<HTMLButtonElement>('.spc-cell');
@@ -383,19 +392,24 @@ export class SpecialCharacters {
     return asked;
   }
 
+  /** What a cell gives the engine ("char <hex>" or "sym <name>"; null while its symbol's name has not come) */
+  private sourceOf(index: number): string | null {
+    const cell = this.cells[index];
+    if (!cell) return null;
+    if (cell.kind === 'char') return `char ${hex(cell.code)}`;
+    const name = this.loaded.get(`${cell.list}:${Math.floor(cell.index / CHUNK)}`)?.names[cell.index % CHUNK]?.[0];
+    return name ? `sym ${name}` : null;
+  }
+
   /** PaletteWidget::applyElementAtIndex, with the keys held (applyElementAtPosition's modifiers) */
   private apply(index: number, keys: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }): void {
     const cell = this.cells[index];
     if (!cell) return;
     this.focusIndex = index;
     const modifiers = (keys.shiftKey ? 1 : 0) | (keys.ctrlKey || keys.metaKey ? 2 : 0);
-    if (cell.kind === 'char') {
-      this.host.insert(`char ${hex(cell.code)}`, modifiers);
-    } else {
-      const name = this.loaded.get(`${cell.list}:${Math.floor(cell.index / CHUNK)}`)?.names[cell.index % CHUNK]?.[0];
-      if (!name) return;
-      this.host.insert(`sym ${name}`, modifiers);
-    }
+    const source = this.sourceOf(index);
+    if (!source) return;
+    this.host.insert(source, modifiers);
     this.host.backToText();
   }
 

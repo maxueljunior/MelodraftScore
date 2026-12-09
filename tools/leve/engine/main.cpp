@@ -4658,6 +4658,53 @@ char* leve_action_ruler()
     return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
 }
 
+//! Item L10g4: what the desktop shows while a palette's cell (`source`, as "palette-drop" takes it) is dragged over the
+//! score with the pointer at (x, y) on page `page`, in the units of leve_page_json, the keys `keys` held (1 Shift, 2
+//! Ctrl), and `pixel` a pixel of the screen in those units (leve::paletteDropPaint): {"accepted": whether it would be
+//! taken there}, and when something is drawn "page": `page`, "drop": [x, y, w, h], the rectangle it is drawn in, and
+//! the drawing, in the form of leve_page_json on that page. Nothing of the score changes. In the part "edit". Freed
+//! with leve_free.
+char* leve_action_drop_target(int page, double x, double y, int keys, double pixel, const char* source)
+{
+    Score* score = drawnScore();
+    if (!score || !source || page < 0 || page >= static_cast<int>(score->npages())) {
+        return nullptr;
+    }
+    const Page* p = score->pages().at(page);
+    const double toEngine = mu::engraving::DPI / DrawData::CANVAS_DPI;
+    std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
+    RectF area;
+    bool accepted = false;
+    const bool wasPrinting = score->printing();
+    score->setPrinting(false);
+    {
+        //! As leve_action_shadow
+        Painter painter(provider, "leve");
+        painter.setAntialiasing(true);
+        const SizeF size = p->ldata()->bbox().size() / mu::engraving::DPI;
+        painter.setViewport(RectF(0.0, 0.0, std::lrint(size.width() * DrawData::CANVAS_DPI), std::lrint(size.height() * DrawData::CANVAS_DPI)));
+        painter.setWindow(RectF(0.0, 0.0, std::lrint(size.width() * mu::engraving::DPI), std::lrint(size.height() * mu::engraving::DPI)));
+        painter.beginObject("page_" + std::to_string(page));
+        painter.translate(-p->pos());
+        accepted = leve::paletteDropPaint(score, source, p->pos() + PointF(x * toEngine, y * toEngine), keys, pixel * toEngine, painter, area);
+        painter.endObject();
+    }
+    score->setPrinting(wasPrinting);
+    const std::string head = std::string("{\"accepted\": ") + (accepted ? "true" : "false");
+    if (area.isEmpty()) {
+        return copyText(head + "}");
+    }
+    area.translate(-p->pos());
+    textsDrawn(*provider->drawData(), provider->drawData()->item);
+    ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
+    const double scale = DrawData::CANVAS_DPI / mu::engraving::DPI;
+    const std::string drawnHead = head + ", \"page\": " + std::to_string(page) + ", \"drop\": [" + std::to_string(area.x() * scale) + ", "
+                                  + std::to_string(area.y() * scale) + ", " + std::to_string(area.width() * scale) + ", "
+                                  + std::to_string(area.height() * scale) + "], ";
+    const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
+    return copyText(drawnHead + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
+}
+
 //! Item L9h, for the tools: the notes of the notation shown, as JSON: [{"page", "x", "y": the middle of its notehead,
 //! "at": [x, y] where the notehead is drawn, "sym": its symbol (SymId), "pad": the action of its duration ("pad-note-4",
 //! "note-breve"…), "dots", "voice", "staff", "why": "" for a note alone in its chord with nothing a click that

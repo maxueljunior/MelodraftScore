@@ -1,0 +1,17 @@
+[
+  {"name":"a symbol of Insert special characters dropped on a note (segno), the window opened by a text","keys":["find:1","staff-text","type:a","show-keys","real:wait:1200","real:click:886,356","ins:sym%20segno","esc","sdrop:sym%20segno@n:25:1","real:click:1380,177"]},
+  {"name":"a clef dropped on a measure's rest (Bass clef)","keys":["esc","esc","drop:Bass%20clef@m:2:0.5:0.5"]},
+  {"name":"a key signature dropped on a measure (D major / B minor)","keys":["esc","esc","drop:D%20major%20/%20B%20minor@m:3:0.5:0.5"]},
+  {"name":"a barline dropped on a barline (Double barline)","keys":["esc","esc","drop:Double%20barline@m:5:1:0.5"]},
+  {"name":"an articulation dropped on a note (Staccato above)","keys":["esc","esc","drop:Staccato%20above@n:7:1"]},
+  {"name":"a dynamic dropped on a note (f)","keys":["esc","esc","drop:f%20(Forte)@n:9:1"]},
+  {"name":"a hairpin dropped at a note (Crescendo hairpin)","keys":["esc","esc","drop:Crescendo%20hairpin@n:11:2"]},
+  {"name":"a slur dropped on a note (Slur)","keys":["esc","esc","drop:Slur@n:14:1"]},
+  {"name":"an accidental dropped on a note (Flat)","keys":["esc","esc","drop:Flat@n:9:1"]},
+  {"name":"a fermata dropped on a note (Fermata above)","keys":["esc","esc","drop:Fermata%20above@n:7:1"]},
+  {"name":"an ornament of a hidden palette dropped on a note (Mordent)","keys":["esc","esc","drop:Mordent@n:1:1"]},
+  {"name":"a repeat sign dropped on a measure (Left (start) repeat sign)","keys":["esc","esc","drop:Left%20(start)%20repeat%20sign@m:8:0.9:0.5"]},
+  {"name":"a volta dropped on a measure (Prima volta)","keys":["esc","esc","drop:Prima%20volta@m:12:0.9:0.5"]},
+  {"name":"a layout break dropped on a measure (System break)","keys":["esc","esc","drop:System%20break@m:3:0.8:0.5"]},
+  {"name":"an ActionIcon dropped on a measure (Insert vertical frame)","keys":["esc","esc","drop:Insert%20vertical%20frame@m:20:0.9:0.5"]}
+]
