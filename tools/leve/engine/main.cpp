@@ -5402,7 +5402,9 @@ char* leve_action_symbol_icons(int range, int first, int count, double size, con
 //! JSON: {"palettes": [{"name", "visible" (Palette::isVisible), "mag", "grid": [width, height] (setGridSize), "drawGrid",
 //! "cells": [{"name" (PaletteCell::translatedName), "type" (the element's), "action" (an ActionIcon's code, else "")}]}]}.
 //! Item L10g2: with `master`, the master palette tree (leve::masterPaletteTree, which the panel's search filters); an
-//! empty `actions` keeps the tree made with the last ones. In the part "edit". Freed with leve_free.
+//! empty `actions` keeps the tree made with the last ones. Item L10g6: `master` 2, the Master palette's editors' palettes
+//! (leve::editorPaletteTree); each palette with its "type" and each cell with "readOnly". In the part "edit". Freed with
+//! leve_free.
 char* leve_action_palettes(const char* actions, int master)
 {
     if (!gpaletteScore || !actions) {
@@ -5413,7 +5415,7 @@ char* leve_action_palettes(const char* actions, int master)
     if (!given.empty()) {
         leve::paletteTree(&given);
     }
-    const mu::palette::PaletteTree& tree = master ? leve::masterPaletteTree() : leve::paletteTree();
+    const mu::palette::PaletteTree& tree = leve::paletteTreeOf(master);
     std::string list;
     for (const mu::palette::PalettePtr& palette : tree.palettes) {
         std::string cells;
@@ -5423,14 +5425,15 @@ char* leve_action_palettes(const char* actions, int master)
                      + jsonText(String::fromStdString(cell->action)) + ", \"visible\": " + (cell->visible ? "true" : "false")
                      + ", \"custom\": " + (cell->custom ? "true" : "false") + ", \"mag\": " + std::to_string(cell->mag)
                      + ", \"x\": " + std::to_string(cell->xoffset) + ", \"y\": " + std::to_string(cell->yoffset) + ", \"staff\": "
-                     + (cell->drawStaff ? "true" : "false") + "}";
+                     + (cell->drawStaff ? "true" : "false") + ", \"readOnly\": " + (cell->readOnly ? "true" : "false") + "}";
         }
         list += std::string(list.empty() ? "" : ", ") + "{\"name\": " + jsonText(muse::mtrc("palette", palette->name())) + ", \"visible\": "
                 + (palette->isVisible() ? "true" : "false") + ", \"mag\": " + std::to_string(palette->mag()) + ", \"grid\": ["
                 + std::to_string(palette->gridWidth()) + ", " + std::to_string(palette->gridHeight()) + "], \"drawGrid\": "
                 + (palette->drawGrid() ? "true" : "false") + ", \"custom\": " + (palette->isCustom() ? "true" : "false")
                 + ", \"editable\": " + (palette->isEditable() ? "true" : "false") + ", \"yOffset\": "
-                + std::to_string(palette->yOffset()) + ", \"cells\": [" + cells + "]}";
+                + std::to_string(palette->yOffset()) + ", \"type\": \"" + leve::paletteTypeName(static_cast<int>(palette->type()))
+                + "\", \"cells\": [" + cells + "]}";
     }
     s_statusScope = false;
     return copyText("{\"palettes\": [" + list + "]}");
@@ -5473,11 +5476,11 @@ char* leve_action_palette_xml()
 //! (the panel's cell, PaletteGridView's cellWidth and cellHeight), one under the other, drawn as PaletteCellIconEngine
 //! paints them (leve::paintPaletteCell) in `color` (the theme's elementsColor), at the palettes' scale `scale`
 //! (PaletteConfiguration::paletteScaling, the extraMag of PaletteTreeModel's DecorationRole). In the form of leve_page_json, with
-//! "cells": [width, height, the number drawn]. Item L10g2: with `master`, of the master palette tree. In the part "edit".
-//! Freed with leve_free.
+//! "cells": [width, height, the number drawn]. Item L10g2: with `master`, of the master palette tree (item L10g6: 2, of the
+//! Master palette's editors' palettes). In the part "edit". Freed with leve_free.
 char* leve_action_palette_cells(int palette, double width, double height, double scale, const char* color, int master)
 {
-    const mu::palette::PaletteTree& tree = master ? leve::masterPaletteTree() : leve::paletteTree();
+    const mu::palette::PaletteTree& tree = leve::paletteTreeOf(master);
     if (!gpaletteScore || !color || width <= 0 || height <= 0 || scale <= 0 || palette < 0
         || static_cast<size_t>(palette) >= tree.palettes.size()) {
         return nullptr;
@@ -5505,6 +5508,51 @@ char* leve_action_palette_cells(int palette, double width, double height, double
     textsDrawn(*provider->drawData(), provider->drawData()->item);
     ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
     const std::string head = "{\"cells\": [" + std::to_string(width) + ", " + std::to_string(height) + ", " + std::to_string(count) + "], ";
+    const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
+    return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
+}
+
+//! Item L10g6: a command of the Master palette's editors, "Create key signature" and "Create time signature"
+//! (leve::sigEditor, its commands in levepalette.cpp), answered as JSON; null when it was not done. In the part "edit".
+//! Freed with leve_free.
+char* leve_action_sig_editor(const char* command)
+{
+    if (!gpaletteScore || !command) {
+        return nullptr;
+    }
+    s_statusScope = true;
+    const std::string answer = leve::sigEditor(command);
+    s_statusScope = false;
+    return answer.empty() ? nullptr : copyText(answer);
+}
+
+//! Item L10g6: an event of the key signature's canvas `canvas` of "Create key signature" (leve::keyCanvas, KeyCanvas'
+//! events: 0 the Master palette's, 1 the one a palette's "More" opens), of `width` by `height` pixels, then the canvas
+//! drawn as KeyCanvas::paintEvent draws it (leve::paintKeyCanvas). In the form of leve_page_json, with "keyCanvas" (the
+//! accidentals: leve::keyCanvasState) and "done". In the part "edit". Freed with leve_free.
+char* leve_action_key_canvas(int canvas, const char* command, double width, double height)
+{
+    if (!gpaletteScore || !command || width <= 0 || height <= 0 || canvas < 0 || canvas > 1) {
+        return nullptr;
+    }
+    s_statusScope = true;
+    const bool done = leve::keyCanvas(canvas, command, width, height);
+    std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
+    {
+        Painter painter(provider, "leve");
+        painter.setAntialiasing(true);
+        const double toEngine = mu::engraving::DPI / DrawData::CANVAS_DPI;
+        painter.setViewport(RectF(0.0, 0.0, width, height));
+        painter.setWindow(RectF(0.0, 0.0, width * toEngine, height * toEngine));
+        painter.beginObject("key_canvas");
+        painter.scale(toEngine, toEngine);
+        leve::paintKeyCanvas(canvas, painter, width, height);
+        painter.endObject();
+    }
+    s_statusScope = false;
+    textsDrawn(*provider->drawData(), provider->drawData()->item);
+    ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
+    const std::string head = "{\"keyCanvas\": " + leve::keyCanvasState(canvas) + ", \"done\": " + (done ? "true" : "false") + ", ";
     const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
     return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
 }

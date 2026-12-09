@@ -1889,14 +1889,20 @@ const paletteActionNames = paletteActions.map((a) => a[2]);
 // Item L10g2: the panel's texts of the context "global" (PalettesPanel's search found nothing)
 // (item L10g5: "sp", the unit of the palettes' and cells' properties)
 const PALETTE_GLOBAL_TEXTS = ['No results found', 'sp'];
+// Item L10g6: the Master palette's own texts (masterpalette.ui, keyedit.ui and timedialog.ui: their contexts)
+const MASTER_PALETTE_TEXTS = {
+  MasterPalette: ['Master palette'],
+  KeyEdit: ['Create key signature', 'Clear', 'Add', 'Add time signature to master palette'],
+  TimeDialogBase: ['Create time signature', 'Value:', 'Text:', 'Add', 'Add time signature to master palette'],
+};
 const paletteTexts = Object.fromEntries(
   Object.entries({ pt: 'pt_BR', ...LOCALES }).map(([l, code]) => [
     `leve/src/locales/palette.${l}.data.ts`,
     `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // The palettes' texts in ${l === 'pt' ? 'Brazilian Portuguese' : LANGUAGE_NAMES[l]} for the engine (item L10g): MuseScore's translation (share/locale/musescore_${code}.ts) of
-// the context "palette", of the palettes' actions' names (context "action") and of the panel's texts of the context "global",
-// in the form of the status bar's file.
-export default ${JSON.stringify([...translationLines(`musescore_${code}.ts`, ['palette']), ...translationLines(`musescore_${code}.ts`, ['action'], paletteActionNames), ...translationLines(`musescore_${code}.ts`, ['global'], PALETTE_GLOBAL_TEXTS)].join('\n'))};
+// the context "palette", of the palettes' actions' names (context "action"), of the panel's texts of the context "global"
+// and of the Master palette's own (contexts "MasterPalette", "KeyEdit" and "TimeDialogBase"), in the form of the status bar's file.
+export default ${JSON.stringify([...translationLines(`musescore_${code}.ts`, ['palette']), ...translationLines(`musescore_${code}.ts`, ['action'], paletteActionNames), ...translationLines(`musescore_${code}.ts`, ['global'], PALETTE_GLOBAL_TEXTS), ...Object.entries(MASTER_PALETTE_TEXTS).flatMap(([context, sources]) => translationLines(`musescore_${code}.ts`, [context], sources))].join('\n'))};
 `,
   ]),
 );

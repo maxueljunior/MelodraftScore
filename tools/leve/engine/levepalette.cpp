@@ -17,7 +17,9 @@
 #include "draw/types/font.h"
 #include "engraving/dom/articulation.h"
 #include "engraving/dom/bracket.h"
+#include "engraving/dom/durationtype.h"
 #include "engraving/dom/factory.h"
+#include "engraving/dom/groups.h"
 #include "engraving/dom/image.h"
 #include "engraving/dom/imageStore.h"
 #include "engraving/dom/masterscore.h"
@@ -29,7 +31,10 @@
 #include "engraving/rw/rwregister.h"
 #include "engraving/rw/xmlreader.h"
 #include "engraving/rw/xmlwriter.h"
+#include "engraving/style/defaultstyle.h"
 #include "engraving/types/constants.h"
+#include "draw/types/brush.h"
+#include "draw/types/pen.h"
 #include "io/buffer.h"
 #include "serialization/zipreader.h"
 #include "serialization/zipwriter.h"
@@ -52,6 +57,9 @@ struct PaletteAction {
 std::map<std::string, PaletteAction> s_actions;
 PaletteTreePtr s_tree;
 PaletteTreePtr s_masterTree;
+//! The element the last "Add" made (PaletteProvider's addCustomItemRequested), which "Create key signature" and "Create
+//! time signature" of a palette's "More" put in that palette (PaletteElementEditor::onElementAdded)
+ElementPtr s_added;
 
 //! palettecell.cpp's needsStaff
 bool needsStaff(const ElementPtr& e)
@@ -826,6 +834,8 @@ std::string leve::paletteTreeXml()
 //!   "props P W H MAG OFFSET GRID\tNAME"  Palette properties (UserPaletteController::editPaletteProperties)
 //!   "reset P"            "Reset palette" (PaletteProvider::doResetPalette)
 //!   "add P M C..."       the master palette M's cells C added at the end (MoreElementsPopup's "Add to %1")
+//!   "custom P"           item L10g6: the element the Master palette's editors last made put at the end, as a custom cell
+//!                        (PaletteElementEditor::onElementAdded: "Create key signature" and "Create time signature")
 //!   "cell-delete P C"    a cell deleted (remove of a cell: DeletePermanently)
 //!   "cell-visible P C 0|1"  a custom cell hidden
 //!   "cell-props P C X Y MAG STAFF\tNAME"  Palette cell properties (editCellProperties)
@@ -963,6 +973,23 @@ bool leve::paletteEdit(const std::string& command)
                     done = true;
                 }
             }
+        } else if (verb == "custom") {
+            //! Item L10g6: PaletteElementEditor::onElementAdded: the element the editor's "Add" made, put at the palette's
+            //! end as a custom cell (the custom elements' UserPaletteController::insert with Qt::CopyAction: refused
+            //! when the palette's editing is off; PaletteCell::fromElementMimeData's name)
+            PointF dragOffset;
+            Fraction duration(1, 4);
+            ElementPtr element(s_added && pal->isEditable()
+                               ? EngravingItem::readMimeData(gpaletteScore, s_added->mimeData(), &dragOffset, &duration) : nullptr);
+            if (element) {
+                element->setTrack(0);
+                PaletteCellPtr cell = std::make_shared<PaletteCell>(element, element->translatedTypeUserName(), 1.0, QPointF(),
+                                                                    muse::String());
+                cell->custom = true;
+                handleCell(pal->type(), cell);
+                pal->cells().push_back(cell);
+                done = true;
+            }
         } else if (verb == "cell-delete") {
             if (PaletteCellPtr cell = cellOf(pal)) {
                 auto& cells = pal->cells();
@@ -1030,9 +1057,19 @@ const PaletteTree& leve::masterPaletteTree()
     return *s_masterTree;
 }
 
-const PaletteCell* leve::paletteCell(size_t palette, size_t cell, bool master)
+const PaletteTree& leve::paletteTreeOf(int tree)
 {
-    const PaletteTree& tree = master ? masterPaletteTree() : paletteTree();
+    return tree == 2 ? editorPaletteTree() : tree == 1 ? masterPaletteTree() : paletteTree();
+}
+
+const char* leve::paletteTypeName(int type)
+{
+    return TYPE_NAMES[std::clamp(type, 0, TYPE_COUNT - 1)];
+}
+
+const PaletteCell* leve::paletteCell(size_t palette, size_t cell, int which)
+{
+    const PaletteTree& tree = paletteTreeOf(which);
     if (palette >= tree.palettes.size() || cell >= tree.palettes[palette]->cells().size()) {
         return nullptr;
     }
@@ -1089,4 +1126,490 @@ void leve::paintPaletteCell(muse::draw::Painter& painter, const PaletteCell& cel
     const double y = bbox.top() + (bbox.height() - (metrics.ascent() + metrics.descent())) / 2 + metrics.ascent();
     painter.drawText(PointF(x, y), text);
     painter.restore();
+}
+
+// --- Item L10g6: the Master palette's editors: KeyEditor and its KeyCanvas (keyedit.cpp) and TimeDialog (timedialog.cpp)
+
+namespace {
+PaletteTreePtr s_editors;
+//! KeyEditor's and TimeDialog's m_dirty: a cell added or deleted, the palette to be saved when the Master palette closes
+bool s_keysDirty = false;
+bool s_timesDirty = false;
+
+constexpr double PALETTE_SPATIUM = 1.764 * 96.0 / 25.4;
+//! keyedit.h's: where the first accidental goes, in spaces
+constexpr int KEYEDIT_ACC_ZERO_POINT = 3;
+
+//! KeyCanvas: its accidentals (each laid out alone, at its place in the canvas' units), the one dragged over it, the one
+//! the mouse moves, and its treble clef
+struct KeyCanvasState {
+    std::vector<std::shared_ptr<Accidental> > accidentals;
+    std::shared_ptr<Accidental> dragElement;
+    Accidental* moveElement = nullptr;
+    PointF startMove;
+    std::shared_ptr<Clef> clef;
+};
+KeyCanvasState s_canvases[2];
+
+//! KeyCanvas::paintEvent's matrix of a canvas of `height` pixels: the scale (paletteSpatium * extraMag / the palette
+//! score's spatium) and where the top line is (the staff in the middle)
+double canvasMag()
+{
+    return PALETTE_SPATIUM / gpaletteScore->style().spatium();
+}
+
+double canvasTop(double height)
+{
+    return height * .5 - 2 * PALETTE_SPATIUM;
+}
+
+PointF canvasPoint(double x, double y, double height)
+{
+    return PointF(x / canvasMag(), (y - canvasTop(height)) / canvasMag());
+}
+
+//! KeyCanvas::snap: on a line or a space, and after the accidental before it (unless Ctrl is held)
+void keySnap(KeyCanvasState& canvas, Accidental* a, bool ctrl)
+{
+    const double spatium = gpaletteScore->style().spatium();
+    const double spatium2 = spatium * .5;
+    double y = a->ldata()->pos().y();
+    double x = KEYEDIT_ACC_ZERO_POINT * spatium;
+    const int line = static_cast<int>(round(y / spatium2));
+    y = line * spatium2;
+    a->mutldata()->setPosY(y);
+    int i = -1;
+    for (size_t j = 0; j < canvas.accidentals.size(); ++j) {
+        if (canvas.accidentals[j].get() == a) {
+            i = static_cast<int>(j);
+        }
+    }
+    if (i > 0) {
+        const double accidentalGap = DefaultStyle::baseStyle().styleS(Sid::keysigAccidentalDistance).val() * spatium;
+        const Accidental* prev = canvas.accidentals[i - 1].get();
+        const double prevX = prev->ldata()->pos().x();
+        const double prevWidth = prev->symWidth(prev->symId());
+        x = prevX + prevWidth + accidentalGap;
+    }
+    if (!ctrl) {
+        a->mutldata()->setPosX(x);
+    }
+}
+
+//! KeyCanvas::dragEnterEvent: the accidental of the accidentals' palette cell `cell`, read from its MIME data as a
+//! dropped one is, laid out; null for a cell that is not an accidental
+std::shared_ptr<Accidental> accidentalOfCell(size_t cell)
+{
+    const PaletteTree& editors = leve::editorPaletteTree();
+    const auto& cells = editors.palettes[2]->cells();
+    if (cell >= cells.size() || !cells[cell] || !cells[cell]->element) {
+        return nullptr;
+    }
+    const muse::ByteArray mime = cells[cell]->element->mimeData();
+    XmlReader e(mime);
+    PointF dragOffset;
+    Fraction duration;
+    const ElementType type = EngravingItem::readType(e, &dragOffset, &duration);
+    if (type != ElementType::ACCIDENTAL) {
+        return nullptr;
+    }
+    std::shared_ptr<Accidental> accidental(static_cast<Accidental*>(Factory::createItem(type, gpaletteScore->dummy())));
+    accidental->resetExplicitParent();
+    rw::RWRegister::reader()->readItem(accidental.get(), e);
+    rendering::single::SingleRenderer().layoutItem(accidental.get());
+    return accidental;
+}
+
+//! KeyEditor::addClicked: the key signature of the canvas' accidentals (KeySigEvent's custom definitions)
+std::shared_ptr<KeySig> keySigOfCanvas(const KeyCanvasState& canvas)
+{
+    const double spatium = gpaletteScore->style().spatium();
+    const double xoff = KEYEDIT_ACC_ZERO_POINT * spatium;
+    KeySigEvent e;
+    e.setCustom(true);
+    const double accidentalGap = DefaultStyle::baseStyle().styleS(Sid::keysigAccidentalDistance).val();
+    for (size_t i = 0; i < canvas.accidentals.size(); ++i) {
+        const Accidental* a = canvas.accidentals[i].get();
+        CustDef c;
+        c.sym = a->symId();
+        const PointF pos = a->ldata()->pos();
+        c.xAlt = (pos.x() - xoff) / spatium;
+        if (i > 0) {
+            const Accidental* prev = canvas.accidentals[i - 1].get();
+            const PointF prevPos = prev->ldata()->pos();
+            const double prevWidth = prev->symWidth(prev->symId());
+            c.xAlt -= (prevPos.x() - xoff + prevWidth) / spatium + accidentalGap;
+        }
+        int line = static_cast<int>(round((pos.y() / spatium) * 2));
+        const bool flat = std::string(SymNames::nameForSymId(c.sym).ascii()).find("Flat") != std::string::npos;
+        c.degree = (3 - line) % 7;
+        c.degree += (c.degree < 0) ? 7 : 0;
+        line += flat ? -1 : 1;   // top accidentals in treble clef are gis (#), or es (b)
+        c.octAlt = static_cast<int>((line - (line >= 0 ? 0 : 6)) / 7);
+        e.customKeyDefs().push_back(c);
+    }
+    std::shared_ptr<KeySig> ks = Factory::makeKeySig(gpaletteScore->dummy()->segment());
+    ks->setKeySigEvent(e);
+    return ks;
+}
+
+//! TimeDialog::denominator2Idx's values: the index of nNominal's list
+bool validDenominator(int n)
+{
+    return n == 1 || n == 2 || n == 4 || n == 8 || n == 16 || n == 32 || n == 64 || n == 128;
+}
+
+//! NoteGroups::setSig and groups(): the beams of the example's eighths, 16ths and 32nds of `sig` (as many as
+//! sig.reduced() holds), each as the groups `base` beam it, kept as the stops of the groups the time signature gets
+Groups groupsOf(const Fraction& sig, const Groups& base)
+{
+    Groups g;
+    const Fraction f = sig.reduced();
+    const std::pair<int, DurationType> examples[] = {
+        { 8, DurationType::V_EIGHTH }, { 16, DurationType::V_16TH }, { 32, DurationType::V_32ND }
+    };
+    for (const auto& [division, type] : examples) {
+        const int nn = f.numerator() * (division / f.denominator());
+        const int ticks = TDuration(type).ticks().ticks();
+        for (int i = 0; i < nn; ++i) {
+            const int tick = i * ticks;
+            g.addStop(tick, type, base.beamMode(tick, type));
+        }
+    }
+    return g;
+}
+
+std::string jsonString(const muse::String& s)
+{
+    std::string out = "\"";
+    for (const char c : s.toStdString()) {
+        if (c == '"' || c == '\\') {
+            out += '\\';
+            out += c;
+        } else if (static_cast<unsigned char>(c) < 0x20) {
+            char buf[8];
+            std::snprintf(buf, sizeof(buf), "\\u%04x", c);
+            out += buf;
+        } else {
+            out += c;
+        }
+    }
+    return out + "\"";
+}
+}
+
+const PaletteTree& leve::editorPaletteTree()
+{
+    paletteTree();
+    if (!s_editors) {
+        const bool was = leve::statusScope(true);
+        PaletteCreator creator;
+        s_editors = std::make_shared<PaletteTree>();
+        //! KeyEditor: the key signatures' palette, its built-in cells read only, then the user's own file read in its place
+        PalettePtr keys = creator.newKeySigPalette();
+        for (const PaletteCellPtr& cell : keys->cells()) {
+            cell->readOnly = true;
+        }
+        keys->readFromFile(KEY_SIGNATURES);
+        //! TimeDialog: the time signatures' palette (or the user's file), every cell editable
+        PalettePtr times = creator.newTimePalette();
+        times->readFromFile(TIME_SIGNATURES);
+        for (const PaletteCellPtr& cell : times->cells()) {
+            cell->readOnly = false;
+        }
+        //! KeyEditor's accidentals: at the scale 1, the grid as large as at the palette's scale
+        PalettePtr accidentals = creator.newAccidentalsPalette();
+        const double adj = accidentals->mag();
+        accidentals->setGridSize(static_cast<int>(accidentals->gridWidth() / adj), static_cast<int>(accidentals->gridHeight() / adj));
+        accidentals->setMag(1.0);
+        s_editors->append(keys);
+        s_editors->append(times);
+        s_editors->append(accidentals);
+        s_keysDirty = false;
+        s_timesDirty = false;
+        leve::statusScope(was);
+    }
+    return *s_editors;
+}
+
+//! Item L10g6: KeyCanvas' events, the points in the canvas' pixels (it is `width` by `height`):
+//!   "draw"               nothing (paintEvent alone)
+//!   "drag C X Y"         dragEnterEvent and dragMoveEvent: the accidental of the accidentals' cell C over the canvas
+//!   "drop C X Y CTRL"    dropEvent: that accidental put after the others, selected, and snapped (CTRL: its x kept)
+//!   "drag-end"           the accidental dragged gone without a drop
+//!   "press X Y", "move X Y", "release CTRL"  mousePressEvent, mouseMoveEvent and mouseReleaseEvent
+//!   "delete", "clear"    deleteElement (the Delete key) and clear (the Clear button)
+bool leve::keyCanvas(int which, const std::string& command, double width, double height)
+{
+    if (which < 0 || which > 1) {
+        return false;
+    }
+    KeyCanvasState& canvas = s_canvases[which];
+    std::istringstream in(command);
+    std::string verb;
+    in >> verb;
+    double x = 0.0;
+    double y = 0.0;
+    int flag = 0;
+    if (verb == "draw") {
+        return true;
+    }
+    if (verb == "drag" || verb == "drop") {
+        size_t cell = 0;
+        if (!(in >> cell >> x >> y)) {
+            return false;
+        }
+        if (!canvas.dragElement) {
+            //! (dragEnterEvent: only an accidental is taken)
+            canvas.dragElement = accidentalOfCell(cell);
+            if (!canvas.dragElement) {
+                return false;
+            }
+        }
+        canvas.dragElement->setPos(canvasPoint(x, y, height));
+        if (verb == "drag") {
+            return true;
+        }
+        in >> flag;
+        //! dropEvent: the accidental dropped is the one selected, put after the others, and snapped
+        for (const auto& a : canvas.accidentals) {
+            a->setSelected(false);
+        }
+        canvas.dragElement->setSelected(true);
+        canvas.accidentals.push_back(canvas.dragElement);
+        Accidental* dropped = canvas.dragElement.get();
+        canvas.dragElement.reset();
+        keySnap(canvas, dropped, flag != 0);
+        return true;
+    }
+    if (verb == "drag-end") {
+        canvas.dragElement.reset();
+        return true;
+    }
+    if (verb == "press") {
+        if (!(in >> x >> y)) {
+            return false;
+        }
+        //! mousePressEvent: the accidental under the pointer selected (the last one there), the others not
+        canvas.startMove = canvasPoint(x, y, height);
+        canvas.moveElement = nullptr;
+        for (const auto& a : canvas.accidentals) {
+            if (a->pageBoundingRect().contains(canvas.startMove)) {
+                a->setSelected(true);
+                canvas.moveElement = a.get();
+            } else {
+                a->setSelected(false);
+            }
+        }
+        return true;
+    }
+    if (verb == "move") {
+        if (!(in >> x >> y) || !canvas.moveElement) {
+            return false;
+        }
+        const PointF p = canvasPoint(x, y, height);
+        canvas.moveElement->mutldata()->move(p - canvas.startMove);
+        canvas.startMove = p;
+        return true;
+    }
+    if (verb == "release") {
+        in >> flag;
+        if (!canvas.moveElement) {
+            return false;
+        }
+        keySnap(canvas, canvas.moveElement, flag != 0);
+        return true;
+    }
+    if (verb == "delete") {
+        //! deleteElement: the first selected accidental
+        for (auto it = canvas.accidentals.begin(); it != canvas.accidentals.end(); ++it) {
+            if ((*it)->selected()) {
+                if (canvas.moveElement == it->get()) {
+                    canvas.moveElement = nullptr;
+                }
+                canvas.accidentals.erase(it);
+                return true;
+            }
+        }
+        return false;
+    }
+    if (verb == "clear") {
+        canvas.accidentals.clear();
+        canvas.moveElement = nullptr;
+        return true;
+    }
+    return false;
+}
+
+std::string leve::keyCanvasState(int which)
+{
+    if (which < 0 || which > 1) {
+        return "{}";
+    }
+    const KeyCanvasState& canvas = s_canvases[which];
+    int selected = -1;
+    for (size_t i = 0; i < canvas.accidentals.size(); ++i) {
+        if (canvas.accidentals[i]->selected()) {
+            selected = static_cast<int>(i);
+        }
+    }
+    return "{\"count\": " + std::to_string(canvas.accidentals.size()) + ", \"selected\": " + std::to_string(selected)
+           + ", \"dragging\": " + (canvas.dragElement ? "true" : "false") + "}";
+}
+
+//! KeyCanvas::paintEvent: the paper, the staff's five lines (3 pixels in from each side), the accidental dragged, the
+//! accidentals, and the treble clef at the start
+void leve::paintKeyCanvas(int which, muse::draw::Painter& painter, double width, double height)
+{
+    if (which < 0 || which > 1) {
+        return;
+    }
+    KeyCanvasState& canvas = s_canvases[which];
+    if (!canvas.clef) {
+        canvas.clef.reset(Factory::createClef(gpaletteScore->dummy()->segment()));
+        canvas.clef->setClefType(ClefType::G);
+    }
+    const double mag = canvasMag();
+    const double y = canvasTop(height);
+    const double spatium = gpaletteScore->style().spatium();
+    rendering::single::SingleRenderer render;
+    rendering::PaintOptions opt;
+    painter.save();
+    painter.translate(0.0, y);
+    painter.scale(mag, mag);
+    const RectF r(3 / mag, 0.0, (width - 6) / mag, height / mag);
+    painter.fillRect(RectF(0.0, -y / mag, width / mag, height / mag), muse::draw::Brush(Color(255, 255, 255)));
+    muse::draw::Pen pen(Color(0, 0, 0));
+    pen.setWidthF(DefaultStyle::defaultStyle().styleS(Sid::staffLineWidth).val() * spatium);
+    painter.setPen(pen);
+    for (int i = 0; i < 5; ++i) {
+        const double yy = r.y() + i * spatium;
+        painter.drawLine(LineF(r.x(), yy, r.x() + r.width(), yy));
+    }
+    const auto draw = [&](const EngravingItem* item) {
+        painter.save();
+        painter.translate(item->pagePos());
+        render.drawItem(item, &painter, opt);
+        painter.restore();
+    };
+    if (canvas.dragElement) {
+        draw(canvas.dragElement.get());
+    }
+    for (const auto& a : canvas.accidentals) {
+        draw(a.get());
+    }
+    canvas.clef->setPos(0.0, 0.0);
+    render.layoutItem(canvas.clef.get());
+    draw(canvas.clef.get());
+    painter.restore();
+}
+
+//! Item L10g6: the editors' commands, answered as JSON (empty when not done):
+//!   "time-cell C"        TimeDialog::paletteChanged: the time signature of the cell C, {"timeSig", "z", "n", "zText",
+//!                        "nText"} (nothing else for a cell that is not one)
+//!   "time-add Z N C K\tZTEXT\tNTEXT"  TimeDialog::addClicked: Z/N, the texts kept when they are not the numbers, and the
+//!                        beams of the cell C's groups (-1: of Z/N's endings: a field changed since a cell was chosen);
+//!                        with K, put at the end of the dialog's palette, {"added": its index, or -1}
+//!   "key-add CANVAS K"   KeyEditor::addClicked of the canvas CANVAS: likewise
+//!   "cell-delete P C"    a cell of the editor's palette P (0 keys, 1 times) deleted (PaletteWidget's Delete), when it
+//!                        is not read only
+//!   "save"               MasterPalette::closeEvent: the palettes changed written to their files, {"keys", "times"}: which
+std::string leve::sigEditor(const std::string& command)
+{
+    const PaletteTree& editors = editorPaletteTree();
+    const size_t tab = command.find('\t');
+    std::istringstream in(command.substr(0, tab));
+    std::string verb;
+    in >> verb;
+    if (verb == "time-cell") {
+        size_t cell = 0;
+        const auto& cells = editors.palettes[1]->cells();
+        if (!(in >> cell) || cell >= cells.size() || !cells[cell]) {
+            return std::string();
+        }
+        const TimeSig* ts = cells[cell]->element && cells[cell]->element->isTimeSig() ? toTimeSig(cells[cell]->element.get()) : nullptr;
+        if (!ts) {
+            return "{\"timeSig\": false}";
+        }
+        return "{\"timeSig\": true, \"z\": " + std::to_string(ts->sig().numerator()) + ", \"n\": " + std::to_string(ts->sig().denominator())
+               + ", \"zText\": " + jsonString(ts->numeratorString()) + ", \"nText\": " + jsonString(ts->denominatorString()) + "}";
+    }
+    if (verb == "time-add") {
+        int z = 0;
+        int n = 0;
+        int cell = -1;
+        int keep = 0;
+        if (!(in >> z >> n >> cell >> keep) || z < 1 || z > 999 || !validDenominator(n)) {
+            return std::string();
+        }
+        const std::string texts = tab == std::string::npos ? std::string() : command.substr(tab + 1);
+        const size_t second = texts.find('\t');
+        const muse::String zText = muse::String::fromUtf8(texts.substr(0, second).c_str());
+        const muse::String nText = second == std::string::npos ? muse::String() : muse::String::fromUtf8(texts.substr(second + 1).c_str());
+        const Fraction sig(z, n);
+        //! (the groups of the cell chosen, else of the signature: NoteGroups::setSig as paletteChanged or the fields
+        //! changed gave it)
+        Groups base = Groups::endings(sig);
+        const auto& cells = editors.palettes[1]->cells();
+        if (cell >= 0 && size_t(cell) < cells.size() && cells[cell] && cells[cell]->element && cells[cell]->element->isTimeSig()) {
+            const TimeSig* chosen = toTimeSig(cells[cell]->element.get());
+            if (!chosen->groups().empty()) {
+                base = chosen->groups();
+            }
+        }
+        std::shared_ptr<TimeSig> ts = Factory::makeTimeSig(gpaletteScore->dummy()->segment());
+        ts->setSig(sig);
+        ts->setGroups(groupsOf(sig, base));
+        //! check for special text
+        if (muse::String::number(z) != zText || muse::String::number(n) != nText) {
+            ts->setNumeratorString(zText);
+            ts->setDenominatorString(nText);
+        }
+        s_added = ts;
+        int added = -1;
+        if (keep) {
+            editors.palettes[1]->appendElement(ts, "");
+            added = static_cast<int>(editors.palettes[1]->cells().size()) - 1;
+            s_timesDirty = true;
+        }
+        return "{\"added\": " + std::to_string(added) + "}";
+    }
+    if (verb == "key-add") {
+        int which = 0;
+        int keep = 0;
+        if (!(in >> which >> keep) || which < 0 || which > 1) {
+            return std::string();
+        }
+        std::shared_ptr<KeySig> ks = keySigOfCanvas(s_canvases[which]);
+        s_added = ks;
+        int added = -1;
+        if (keep) {
+            editors.palettes[0]->appendElement(ks, "custom");
+            added = static_cast<int>(editors.palettes[0]->cells().size()) - 1;
+            s_keysDirty = true;
+        }
+        return "{\"added\": " + std::to_string(added) + "}";
+    }
+    if (verb == "cell-delete") {
+        size_t palette = 0;
+        size_t cell = 0;
+        if (!(in >> palette >> cell) || palette > 1) {
+            return std::string();
+        }
+        auto& cells = editors.palettes[palette]->cells();
+        if (cell >= cells.size() || (cells[cell] && cells[cell]->readOnly)) {
+            return std::string();
+        }
+        cells.erase(cells.begin() + cell);
+        (palette == 0 ? s_keysDirty : s_timesDirty) = true;
+        return "{\"deleted\": true}";
+    }
+    if (verb == "save") {
+        const bool keys = s_keysDirty && editors.palettes[0]->writeToFile(KEY_SIGNATURES);
+        const bool times = s_timesDirty && editors.palettes[1]->writeToFile(TIME_SIGNATURES);
+        s_keysDirty = s_keysDirty && !keys;
+        s_timesDirty = s_timesDirty && !times;
+        return std::string("{\"keys\": ") + (keys ? "true" : "false") + ", \"times\": " + (times ? "true" : "false") + "}";
+    }
+    return std::string();
 }

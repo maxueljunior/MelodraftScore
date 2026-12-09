@@ -295,6 +295,8 @@ export interface PaletteData {
   custom: boolean;
   editable: boolean;
   yOffset: number;
+  /** Item L10g6: Palette::Type's name ("KeySig", "TimeSig"...) */
+  type: string;
   /** Item L10g5: `visible` false for a cell hidden (a custom cell), `custom` for a cell the user put there */
   cells: {
     name: string;
@@ -307,11 +309,11 @@ export interface PaletteData {
     x: number;
     y: number;
     staff: boolean;
+    /** Item L10g6: a cell its palette's widget cannot delete (PaletteCell::readOnly: KeyEditor's built-in ones) */
+    readOnly: boolean;
   }[];
 }
 
-/** Item L10g5: an edit of the user's palette tree done (leve_action_palette_edit): whether it was done, the tree after
- *  it, the tree as the workspace keeps it (XML), and for "save", the .mpal file */
 /** Item L10g5: the "More" popup of a palette (leve_action_palette_pool): the master tree's palette `master` (-1: none)
  *  and its cells the palette has not got */
 export interface PalettePool {
@@ -319,11 +321,28 @@ export interface PalettePool {
   cells: number[];
 }
 
+/** Item L10g5: an edit of the user's palette tree done (leve_action_palette_edit): whether it was done, the tree after
+ *  it, the tree as the workspace keeps it (XML), and for "save", the .mpal file */
 export interface PaletteEdit {
   done: boolean;
   palettes: PaletteData[] | null;
   xml: string | null;
   file?: Uint8Array;
+}
+
+/** Item L10g6: a command of the Master palette's editors done (leve_action_sig_editor): its answer (null: not done),
+ *  and after "save" the files of the palettes written (KeyEditor's and TimeDialog's), which the page keeps */
+export interface SigEditor {
+  answer: Record<string, unknown> | null;
+  keys?: Uint8Array;
+  times?: Uint8Array;
+}
+
+/** Item L10g6: the key signature's canvas of "Create key signature" drawn after an event (leve_action_key_canvas): its
+ *  accidentals (how many, the one selected or -1, whether one is dragged over it) and whether the event did anything */
+export interface KeyCanvas extends DrawnPage {
+  keyCanvas: { count: number; selected: number; dragging: boolean };
+  done: boolean;
 }
 
 /** Item L10g: a palette's cells (leve_action_palette_cells), one under the other (`cells`: [width, height, count]). */
@@ -966,14 +985,39 @@ export type EngineRequest =
   /** Item L10g: the Palettes panel's tree, with the actions' icons and names (paletteData.ts) and the palettes' texts in
    *  the app's language (locales/palette.<code>.data.ts; null in English) (leve_action_palettes); and the cells of a
    *  palette, each `width` by `height` pixels at the palettes' scale `scale`, in `color` (leve_action_palette_cells).
-   *  Item L10g2: with `master`, of the master palette tree, which the search filters (`actions` "" keeps the last ones) */
-  | { id: number; type: 'palettes'; actions: string; texts: string | null; master?: boolean; tree?: string | null }
+   *  Item L10g2: with `master`, of the master palette tree, which the search filters (`actions` "" keeps the last ones).
+   *  Item L10g6: with `editors`, of the Master palette's editors (KeyEditor's and TimeDialog's palettes, with `sigFiles`,
+   *  the user's own the page kept, put where the engine reads them first) */
+  | {
+      id: number;
+      type: 'palettes';
+      actions: string;
+      texts: string | null;
+      master?: boolean;
+      editors?: boolean;
+      tree?: string | null;
+      sigFiles?: { keys: Uint8Array | null; times: Uint8Array | null };
+    }
+  /** Item L10g6: a command of the Master palette's editors (leve_action_sig_editor), and an event of a key signature's
+   *  canvas `canvas` of `width` by `height` pixels, then drawn (leve_action_key_canvas) */
+  | { id: number; type: 'sigEditor'; command: string }
+  | { id: number; type: 'keyCanvas'; canvas: number; command: string; width: number; height: number }
   /** Item L10g5: an edit of the user's palette tree (leve_action_palette_edit's `command`); "save P" gives the .mpal
    *  file, "load P" reads `file` */
   | { id: number; type: 'paletteEdit'; command: string; file?: Uint8Array }
   /** Item L10g5: the "More" popup of the palette `palette`, with the master palette `master` (-1: of its type) */
   | { id: number; type: 'palettePool'; palette: number; master: number }
-  | { id: number; type: 'paletteCells'; palette: number; width: number; height: number; scale: number; color: string; master?: boolean }
+  | {
+      id: number;
+      type: 'paletteCells';
+      palette: number;
+      width: number;
+      height: number;
+      scale: number;
+      color: string;
+      master?: boolean;
+      editors?: boolean;
+    }
   /** Item L10g4: what a cell (`source`, as "palette-drop" takes it) dragged with the pointer at x, y of page `page` (in
    *  its units) shows, with the keys `keys` (1 Shift, 2 Ctrl) and `pixel` a pixel of the screen in those units
    *  (leve_action_drop_target); nothing of the score changes. */
@@ -1129,6 +1173,8 @@ export type EngineResult = {
   paletteEdit: PaletteEdit;
   palettePool: PalettePool | null;
   paletteCells: PaletteCells | null;
+  sigEditor: SigEditor;
+  keyCanvas: KeyCanvas | null;
   dropTarget: DropTarget | null;
   kitExample: KitExample | null;
   playInputNotes: null;

@@ -30,10 +30,10 @@ const START_DISTANCE = 6;
 const HOLD_MS = 350;
 const HOLD_SLOP = 8;
 
-let host: CellDragHost | null = null;
+let dropHost: CellDragHost | null = null;
 /** Set once by main.ts: where the cells are dropped */
 export function setCellDragHost(value: CellDragHost): void {
-  host = value;
+  dropHost = value;
 }
 
 const keysOf = (event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) =>
@@ -45,8 +45,16 @@ export const cellDragging = (): boolean => dragging;
 
 /** A press on a cell (`icon` its picture, `source` what "palette-drop" takes): follows the pointer until it is let
  *  go. Called on the cell's pointerdown. Item L10g5: `held`, for a finger held on the cell and let go there without
- *  moving (a finger's right click: the cell's menu). */
-export function pressCell(event: PointerEvent, icon: HTMLElement, source: string | (() => string | null), held?: () => void): void {
+ *  moving (a finger's right click: the cell's menu). Item L10g6: `over`, where this cell is dropped in place of the
+ *  score (the Master palette's accidentals, which the key signature's canvas takes too). */
+export function pressCell(
+  event: PointerEvent,
+  icon: HTMLElement,
+  source: string | (() => string | null),
+  held?: () => void,
+  over?: CellDragHost,
+): void {
+  const host = over ?? dropHost;
   if (!host || dragging || (event.pointerType === 'mouse' && event.button !== 0)) return;
   const sourceOf = () => (typeof source === 'string' ? source : source());
   const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : icon;

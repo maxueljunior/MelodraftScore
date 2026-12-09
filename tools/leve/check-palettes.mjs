@@ -512,4 +512,106 @@ function runDropStep(step, name, real) {
   if (strip(reset) !== strip(before)) fail('the default tree again: not the same');
 }
 
+// Item L10g6: the Master palette's editors (leve::editorPaletteTree: KeyEditor's palette, TimeDialog's, and KeyEditor's
+// accidentals). Checked by the source (masterpalette.cpp, keyedit.cpp, timedialog.cpp), not by the real app: its
+// canvas and its fields are not reached by the recorder (tools/leve/text-real.ps1).
+{
+  const editors = () => json(call('leve_action_palettes', 'number', ['string', 'number'], ['', 2])).palettes;
+  const sig = (command) => json(call('leve_action_sig_editor', 'number', ['string'], [command]));
+  const canvas = (which, command) => json(call('leve_action_key_canvas', 'number', ['number', 'string', 'number', 'number'], [which, command, 400, 96]));
+  const tree = editors();
+  if (tree.length !== 3 || tree[0].type !== 'KeySig' || tree[1].type !== 'TimeSig' || tree[2].type !== 'Accidental') fail(`the editors' tree: ${JSON.stringify(tree.map((p) => [p.name, p.type]))}`);
+  else if (!tree[0].cells.every((c) => c.readOnly) || tree[1].cells.some((c) => c.readOnly)) fail("the editors' cells: KeyEditor's built-in ones read only, TimeDialog's not");
+  else console.log(`the editors: ${tree[0].cells.length} key signatures (read only), ${tree[1].cells.length} time signatures, ${tree[2].cells.length} accidentals`);
+  tree.forEach((palette, index) => {
+    const [w, h] = palette.grid;
+    const cells = json(call('leve_action_palette_cells', 'number', ['number', 'number', 'number', 'number', 'string', 'number'], [index, w, h, 1, '#000000', 2]));
+    if (!cells || cells.cells[2] !== palette.cells.length) fail(`editors ${palette.name}: its cells were not drawn`);
+  });
+  // TimeDialog: a cell clicked fills the fields (paletteChanged); 4/4 first (sp->setSelected(2))
+  const third = sig('time-cell 2');
+  if (!third?.timeSig || third.z !== 4 || third.n !== 4) fail(`time-cell 2: ${JSON.stringify(third)}`);
+  // a cell added from the cell 3/4 is the master's 3/4 applied, with the beams' groups written (TimeDialog's
+  // sig->setGroups(groups()): NoteGroups' chords, Groups::addStop at each beam's start; the master's cell has none)
+  const threeFour = tree[1].cells.findIndex((_, c) => sig(`time-cell ${c}`)?.z === 3 && sig(`time-cell ${c}`)?.n === 4);
+  const added = sig(`time-add 3 4 ${threeFour} 1\t\t`);
+  const timesNow = editors()[1].cells.length;
+  if (added?.added !== tree[1].cells.length || timesNow !== tree[1].cells.length + 1) fail(`time-add: ${JSON.stringify(added)}, ${timesNow} cells`);
+  leve.open(SCORE);
+  json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [1, 0, 0]));
+  act('palette-apply', `editor 1 ${added.added} 0`);
+  const ours = mainOf(saved());
+  leve.open(SCORE);
+  json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [1, 0, 0]));
+  const masterTimes = master.findIndex((p) => p.type === 'TimeSig');
+  const masterThree = master[masterTimes].cells.findIndex((c) => c.name.startsWith('3/4'));
+  act('palette-apply', `master ${masterTimes} ${masterThree} 0`);
+  const groups = ours.match(/\n *<Groups>[\s\S]*?<\/Groups>/)?.[0] ?? '';
+  const nodes = [...groups.matchAll(/<Node pos="(\d+)" action="(\d+)"\/>/g)].map((m) => `${m[1]}:${m[2]}`).join(' ');
+  if (ours.replace(groups, '') !== mainOf(saved()) || !ours.includes('<sigN>3</sigN>')) fail(`3/4 made in TimeDialog and the master's 3/4: ${firstDifference(ours.replace(groups, ''), mainOf(saved()))}`);
+  else if (!nodes) fail("3/4's groups: none written");
+  else console.log(`TimeDialog's Add of 3/4 applied: the master palette's 3/4, with its groups (${nodes})`);
+  // a new one, 7/16 with texts of its own (zText and nText: TimeSig::setNumeratorString)
+  const seven = sig(`time-add 7 16 -1 1\t2+5\t16`);
+  leve.open(SCORE);
+  json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [1, 0, 0]));
+  act('palette-apply', `editor 1 ${seven?.added} 0`);
+  const sevenSig = [...mainOf(saved()).matchAll(/<TimeSig>[\s\S]*?<\/TimeSig>/g)].map((m) => m[0]).find((t) => t.includes('<sigN>7</sigN>')) ?? '';
+  if (!sevenSig.includes('<sigD>16</sigD>') || !sevenSig.includes('<textN>2+5</textN>') || !sevenSig.includes('<textD>16</textD>')) fail(`7/16 with "2+5": ${sevenSig}`);
+  else console.log('TimeDialog\'s Add of 7/16 with the texts "2+5" and "16": both texts kept (one differs from its number)');
+  // KeyEditor: two accidentals dropped on the canvas (a sharp, then a flat after it), a press on nothing, Add: the
+  // custom key signature applied; then Clear
+  const accidentals = tree[2].cells;
+  const sharp = accidentals.findIndex((c) => c.name === 'Sharp');
+  const flat = accidentals.findIndex((c) => c.name === 'Flat');
+  canvas(0, 'clear');
+  canvas(0, `drag ${sharp} 60 40`);
+  let state = canvas(0, `drop ${sharp} 60 40 0`).keyCanvas;
+  state = canvas(0, `drop ${flat} 60 50 0`).keyCanvas;
+  if (state.count !== 2) fail(`two accidentals dropped: ${JSON.stringify(state)}`);
+  canvas(0, 'press 400 90');
+  state = canvas(0, 'release 0').keyCanvas;
+  if (state.selected !== -1) fail(`a press on nothing selects nothing: ${JSON.stringify(state)}`);
+  const drawn = canvas(0, 'draw');
+  if (!drawn || drawn.keyCanvas.count !== 2 || Object.keys(drawn).length < 4) fail(`the canvas was not drawn: ${JSON.stringify(drawn)?.slice(0, 200)}`);
+  const keysBefore = editors()[0].cells.length;
+  const key = sig('key-add 0 1');
+  const keys = editors()[0];
+  if (key?.added !== keysBefore || keys.cells.length !== keysBefore + 1 || keys.cells.at(-1).readOnly) fail(`key-add: ${JSON.stringify(key)}`);
+  leve.open(SCORE);
+  json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [1, 0, 0]));
+  act('palette-apply', `editor 0 ${key?.added} 0`);
+  const keyScore = mainOf(saved());
+  const keySig = keyScore.match(/<KeySig>[\s\S]*?<\/KeySig>/)?.[0] ?? '';
+  const defs = [...keySig.matchAll(/<sym>(\w+)<\/sym>\s*<def degree="(\d+)"/g)].map((m) => `${m[1]}@${m[2]}`);
+  if (!keySig.includes('<custom>1</custom>') || defs.length !== 2) fail(`the custom key signature: ${keySig}`);
+  else console.log(`KeyEditor: a sharp and a flat dropped, Add, applied: a custom key signature (${defs.join(', ')})`);
+  canvas(0, 'clear');
+  if (canvas(0, 'draw').keyCanvas.count !== 0) fail('Clear left accidentals');
+  // Delete: a cell of the user's, not a built-in one
+  if (sig('cell-delete 0 0')?.deleted) fail('a built-in key signature was deleted');
+  if (!sig(`cell-delete 1 ${seven?.added}`)?.deleted || editors()[1].cells.length !== timesNow) fail('the 7/16 cell was not deleted');
+  // the files written (MasterPalette's closeEvent: Palette::writeToFile) and read again in a new engine's tree
+  const files = sig('save');
+  if (!files?.keys || !files?.times) fail(`save: ${JSON.stringify(files)}`);
+  else console.log(`the editors' palettes written: ${files.keys} and ${files.times}`);
+  // "Create time signature" of the Time signatures' "More" (PaletteElementEditor::onElementAdded): the signature made
+  // (not kept in TimeDialog's palette) put at the palette's end as a custom cell; a palette whose editing is off takes
+  // nothing (UserPaletteController::insert)
+  const user = () => json(call('leve_action_palettes', 'number', ['string', 'number'], ['', 0])).palettes;
+  const timesUser = user().findIndex((p) => p.type === 'TimeSig');
+  const count = user()[timesUser].cells.length;
+  const alone = sig('time-add 5 8 -1 0\t5\t8');
+  const edit = (command) => call('leve_action_palette_edit', 'number', ['string'], [command]) === 1;
+  if (alone?.added !== -1 || editors()[1].cells.length !== timesNow) fail(`time-add alone: ${JSON.stringify(alone)}`);
+  edit(`editable ${timesUser} 0`);
+  if (edit(`custom ${timesUser}`)) fail('a palette not editable took the custom cell');
+  edit(`editable ${timesUser} 1`);
+  const last = edit(`custom ${timesUser}`) ? user()[timesUser].cells.at(-1) : null;
+  if (!last?.custom || user()[timesUser].cells.length !== count + 1) fail(`custom: ${JSON.stringify(last)}`);
+  else console.log(`"Create time signature" of the palette's "More": 5/8 put at the palette's end, custom ("${last.name}")`);
+  engine.FS.unlink('/work/palettes.xml');
+  call('leve_action_palettes', 'number', ['string', 'number'], [ACTIONS, 0]);
+}
+
 process.exitCode = failures ? 1 : 0;

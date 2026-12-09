@@ -261,14 +261,32 @@ bool paletteEdit(const std::string& command);
 //! of the palette's type, PaletteProvider::poolPaletteIndex) and its cells the palette has not got, as JSON
 //! {"master": M or -1, "cells": [...]}; empty for no such palette
 std::string palettePool(size_t palette, int master);
-//! Item L10g5: MoreElementsPopup's pool of the palette `palette` of paletteTree(): the master tree's palette `master` (-1:
-//! of the palette's type, PaletteProvider::poolPaletteIndex), and its cells the palette has not got, as JSON
-//! {"master": M or -1, "cells": [...]}; empty for no such palette
-std::string palettePool(size_t palette, int master);
 //! The engine's texts translated with the status bar's (main.cpp's s_statusScope) while `on`; returns what it was
 bool statusScope(bool on);
-//! The cell `cell` of the palette `palette` of paletteTree() (of masterPaletteTree() with `master`), or null
-const mu::palette::PaletteCell* paletteCell(size_t palette, size_t cell, bool master = false);
+//! The cell `cell` of the palette `palette` of the tree `tree`: 0 paletteTree(), 1 masterPaletteTree() (item L10g2), 2
+//! editorPaletteTree() (item L10g6); or null
+const mu::palette::PaletteCell* paletteCell(size_t palette, size_t cell, int tree = 0);
+//! The tree `tree` (as paletteCell's)
+const mu::palette::PaletteTree& paletteTreeOf(int tree);
+//! Item L10g6: Palette::Type's name, as the XML's <type> has it
+const char* paletteTypeName(int type);
+//! Item L10g6: the Master palette's editors' palettes (MasterPalette's KeyEditor and TimeDialog): 0 KeyEditor's
+//! (newKeySigPalette with its built-in cells read only, or the user's file KEY_SIGNATURES), 1 TimeDialog's
+//! (newTimePalette, or TIME_SIGNATURES), 2 KeyEditor's accidentals; made at the first call
+const mu::palette::PaletteTree& editorPaletteTree();
+//! Item L10g6: where the page puts the editors' palettes the user changed (PaletteConfiguration's keySignaturesDirPath and
+//! timeSignaturesDirPath: Palette::writeToFile's files)
+inline constexpr const char* KEY_SIGNATURES = "/work/keysigs";
+inline constexpr const char* TIME_SIGNATURES = "/work/timesigs";
+//! Item L10g6: a command of the editors (see levepalette.cpp), answered as JSON; empty when not done
+std::string sigEditor(const std::string& command);
+//! Item L10g6: an event of the key signature's canvas `canvas` (0 the Master palette's, 1 the one a palette's "Create key
+//! signature" opens), `width` by `height` pixels (see levepalette.cpp); false when nothing was done
+bool keyCanvas(int canvas, const std::string& command, double width, double height);
+//! Item L10g6: KeyCanvas::paintEvent of the canvas, in pixels
+void paintKeyCanvas(int canvas, muse::draw::Painter& painter, double width, double height);
+//! Item L10g6: the canvas' accidentals, as JSON {"count", "selected" (-1: none), "dragging"}
+std::string keyCanvasState(int canvas);
 //! PaletteCellIconEngine::paintCell (without the background): the cell's element drawn in `rect` as the palette of mag
 //! `paletteMag` shows it, in `color`
 void paintPaletteCell(muse::draw::Painter& painter, const mu::palette::PaletteCell& cell, double paletteMag, const muse::RectF& rect,

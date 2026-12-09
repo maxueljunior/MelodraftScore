@@ -56,6 +56,8 @@ import {
   type KitNoteheads,
   type SymbolIcons,
   type PaletteCells,
+  type SigEditor,
+  type KeyCanvas,
   type OpenedScore,
   type OpenWarning,
   type PageFont,
@@ -490,6 +492,15 @@ function putUserPalettes(e: Engine): void {
       // (none there)
     }
   }
+}
+/** Item L10g6: the Master palette's editors' palettes the user changed (PaletteConfiguration's keySignaturesDirPath and
+ *  timeSignaturesDirPath: Palette::writeToFile's files), where the engine reads them when it first makes the editors'
+ *  palettes (leve::KEY_SIGNATURES and TIME_SIGNATURES) */
+const KEY_SIGNATURES = '/work/keysigs';
+const TIME_SIGNATURES = '/work/timesigs';
+function putSigFiles(e: Engine, files: { keys: Uint8Array | null; times: Uint8Array | null }): void {
+  if (files.keys) e.FS.writeFile(KEY_SIGNATURES, files.keys);
+  if (files.times) e.FS.writeFile(TIME_SIGNATURES, files.times);
 }
 function translateStatus(e: Engine): number {
   if (statusTexts === null && paletteTexts === null) return 0;
@@ -2816,8 +2827,49 @@ async function handle(data: EngineRequest): Promise<void> {
           userPalettes = data.tree;
           putUserPalettes(engine);
         }
-        const json = text(engine.ccall('leve_action_palettes', 'number', ['string', 'number'], [data.actions, data.master ? 1 : 0]));
+        // Item L10g6: the Master palette's editors' palettes the user changed, read when the editors' palettes are made
+        if (data.sigFiles) putSigFiles(engine, data.sigFiles);
+        const json = text(
+          engine.ccall('leve_action_palettes', 'number', ['string', 'number'], [data.actions, data.editors ? 2 : data.master ? 1 : 0]),
+        );
         reply({ id: data.id, ok: true, result: json === null ? null : JSON.parse(json).palettes });
+        break;
+      }
+      case 'sigEditor': {
+        // Item L10g6: the Master palette's editors (leve_action_sig_editor, in the part "edit"); after "save", the files
+        // written, which the page keeps
+        if (!engine) throw new Error('the engine has not started');
+        await loadPart('edit');
+        const json = text(engine.ccall('leve_action_sig_editor', 'number', ['string'], [data.command]));
+        const answer = json === null ? null : (JSON.parse(json) as Record<string, unknown>);
+        const result: SigEditor = { answer };
+        if (data.command === 'save' && answer) {
+          if (answer.keys) result.keys = engine.FS.readFile(KEY_SIGNATURES).slice();
+          if (answer.times) result.times = engine.FS.readFile(TIME_SIGNATURES).slice();
+        }
+        reply({ id: data.id, ok: true, result });
+        break;
+      }
+      case 'keyCanvas': {
+        // Item L10g6: an event of a key signature's canvas, then the canvas drawn (leve_action_key_canvas, in the part
+        // "edit")
+        if (!engine) throw new Error('the engine has not started');
+        await loadPart('edit');
+        const json = text(
+          engine.ccall(
+            'leve_action_key_canvas',
+            'number',
+            ['number', 'string', 'number', 'number'],
+            [data.canvas, data.command, data.width, data.height],
+          ),
+        );
+        if (json === null) {
+          reply({ id: data.id, ok: true, result: null });
+          break;
+        }
+        const { result, transfer } = await drawnFrom(json);
+        const drawn = result.page as DrawPage & Pick<KeyCanvas, 'keyCanvas' | 'done'>;
+        reply({ id: data.id, ok: true, result: { ...result, keyCanvas: drawn.keyCanvas, done: drawn.done } }, transfer);
         break;
       }
       case 'paletteEdit': {
@@ -2865,7 +2917,7 @@ async function handle(data: EngineRequest): Promise<void> {
             'leve_action_palette_cells',
             'number',
             ['number', 'number', 'number', 'number', 'string', 'number'],
-            [data.palette, data.width, data.height, data.scale, data.color, data.master ? 1 : 0],
+            [data.palette, data.width, data.height, data.scale, data.color, data.editors ? 2 : data.master ? 1 : 0],
           ),
         );
         if (json === null) {

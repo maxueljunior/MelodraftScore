@@ -2950,6 +2950,7 @@ function showPalettes(): void {
         if (current) void noteAction('palette-apply', args);
       },
       drag: cellDragHost,
+      sigEditor: openSigEditor,
     });
     panelBody.append(palettes.el);
     showPalettes();
@@ -4528,6 +4529,52 @@ function toggleSpecialChars(): void {
   });
 }
 
+// --- Item L10g6: the Master palette (masterpalette, Shift+F9; PaletteActionsController::toggleMasterPalette: opened
+// over the score, modal=false, and closed by the same action), and the key and time signatures' editors opened alone
+// from a palette's "More" (PaletteElementEditor), downloaded when first opened (masterPalette.ts).
+let masterPalette: import('./masterPalette').MasterPalette | null = null;
+let sigEditorWindow: import('./masterPalette').EditorWindow | null = null;
+let masterLoading: Promise<typeof import('./masterPalette')> | null = null;
+const masterHost = (): import('./masterPalette').MasterHost => ({
+  engine,
+  ready: async () => {
+    await ready;
+    await giveStatusTexts();
+    return true;
+  },
+  fontsReady: (list) => fontsReady(list).then(() => {}),
+  apply: (args) => {
+    if (current) void noteAction('palette-apply', args);
+  },
+  drag: cellDragHost,
+});
+function toggleMasterPalette(): void {
+  if (masterPalette?.open) {
+    masterPalette.close();
+    return;
+  }
+  masterLoading ??= import('./masterPalette');
+  void masterLoading.then(({ MasterPalette }) => {
+    if (!masterPalette) {
+      masterPalette = new MasterPalette(masterHost());
+      masterPalette.el.classList.add('score-only');
+      app.append(masterPalette.el);
+    }
+    void masterPalette.show().then(() => masterPalette?.el.querySelector<HTMLElement>('.mp-tab[aria-selected="true"], .mp-choose')?.focus());
+  });
+}
+function openSigEditor(kind: 'key' | 'time', added: () => Promise<void>): void {
+  masterLoading ??= import('./masterPalette');
+  void masterLoading.then(({ EditorWindow }) => {
+    if (!sigEditorWindow) {
+      sigEditorWindow = new EditorWindow(masterHost());
+      sigEditorWindow.el.classList.add('score-only');
+      app.append(sigEditorWindow.el);
+    }
+    void sigEditorWindow.show(kind, added);
+  });
+}
+
 /** The box's value as the text has it (Esc: the value typed dropped) */
 function showTextBarValue(input: HTMLInputElement): void {
   const format = selectionShown?.text?.format;
@@ -4941,6 +4988,8 @@ const COMMANDS: Record<string, Command> = {
   // the cell chosen applied (PaletteTree.applyCurrentElement)
   'palette-search': { ...needsScore, run: () => void openPalettes().then((shown) => shown?.startSearch()) },
   'apply-current-palette-element': { ...needsScore, run: () => palettes?.applyCurrent() },
+  // Item L10g6: the Master palette (UiCtxProjectOpened, checkable: open or not)
+  masterpalette: { ...needsScore, run: toggleMasterPalette, checked: () => !!masterPalette?.open },
   'toggle-instruments': panelCommand('layout'),
   inspector: panelCommand('properties'),
   'toggle-selection-filter': panelCommand('selection'),

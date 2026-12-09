@@ -1,0 +1,236 @@
+/* The Master palette (masterPalette.ts, item L10g6), downloaded with it, and the key and time signatures' editors
+   opened alone from a palette's "More". A window over the score that leaves it usable (the desktop's tool window,
+   as Insert special characters): the title and its close cross, the palettes' list at the left and the one chosen at
+   the right. The cells are the Palettes panel's (palettes.css); the tokens are style.css's. */
+.mp {
+  position: fixed;
+  /* (under the menus, .pop, which open over it, as over the desktop's tool windows) */
+  z-index: 19;
+  right: 16px;
+  bottom: 44px;
+  display: flex;
+  flex-direction: column;
+  width: min(720px, calc(100vw - 32px));
+  height: min(560px, calc(100dvh - 160px));
+  border: 1px solid var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.mp[hidden] {
+  display: none;
+}
+/* The editor alone: one column, as tall as it needs */
+.mp-alone {
+  width: min(420px, calc(100vw - 32px));
+  height: auto;
+  max-height: calc(100dvh - 160px);
+}
+.mp-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 4px 0 14px;
+  border-bottom: 2px solid var(--ink);
+  flex: none;
+}
+.mp-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mp-body {
+  display: grid;
+  grid-template-columns: 188px minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+/* MasterPalette's list: the palettes' names, the one shown marked by a cobalt rule at its left */
+.mp-tabs {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-right: 1px solid var(--rule);
+  scrollbar-color: var(--ink-soft) transparent;
+  scrollbar-width: thin;
+}
+.mp-tab {
+  flex: none;
+  min-height: var(--hit);
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.mp-tab:hover {
+  background: rgb(31 62 158 / 8%);
+  color: var(--ink);
+}
+.mp-tab[aria-selected='true'] {
+  color: var(--jacket);
+  font-weight: 800;
+  box-shadow: inset 3px 0 var(--jacket);
+}
+.mp-tab:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: -2px;
+}
+/* (on a phone the list becomes a select over the palette) */
+.mp-choose {
+  display: none;
+}
+.mp-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--ink-soft) transparent;
+  scrollbar-width: thin;
+}
+.mp-alone-page {
+  flex: 1 1 auto;
+}
+.mp-scroll {
+  flex: none;
+  min-width: 0;
+}
+.mp-scroll .pal-grid,
+.mp-accidentals .pal-grid {
+  margin-bottom: 0;
+}
+/* "Create key signature" and "Create time signature": a group under a hairline, its name a spaced label */
+.mp-create {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: none;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+.mp-alone .mp-create {
+  padding-top: 0;
+  border-top: 0;
+}
+.mp-create-title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  font-variation-settings: 'wdth' 112;
+  text-transform: uppercase;
+}
+/* KeyCanvas: the staff on white paper, a pointer that picks and moves */
+.mp-canvas-box {
+  min-width: 0;
+  border: 1px solid var(--ink);
+  background: #fff;
+}
+.mp-canvas {
+  display: block;
+  touch-action: none;
+  cursor: default;
+}
+.mp-canvas:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: 2px;
+}
+/* (what the canvas holds, for a screen reader only) */
+.mp-canvas-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* KeyEditor's accidentals: a box of its own that scrolls, under the buttons, as the desktop's palette under its canvas */
+.mp-accidentals {
+  min-width: 0;
+  max-height: 176px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--rule);
+  scrollbar-color: var(--ink-soft) transparent;
+  scrollbar-width: thin;
+}
+.mp-accidentals .pal-grid {
+  border: 0;
+}
+.mp-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.mp-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 96px) auto minmax(0, 96px);
+  justify-content: start;
+  align-items: center;
+  gap: 8px;
+}
+.mp-label {
+  font-weight: 700;
+}
+.mp-slash {
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+.mp-row .inp {
+  width: 100%;
+  min-width: 0;
+  height: var(--hit);
+  font-variant-numeric: tabular-nums;
+}
+.mp-row .inp:disabled {
+  opacity: 0.4;
+}
+@media (max-width: 600px) {
+  /* On a phone: across the screen under the bars, one column; the list of palettes a select */
+  .mp {
+    top: 112px;
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    width: auto;
+    height: auto;
+  }
+  .mp-alone {
+    bottom: auto;
+    max-height: calc(100dvh - 120px);
+  }
+  .mp-body {
+    display: flex;
+    flex-direction: column;
+  }
+  .mp-tabs {
+    display: none;
+  }
+  .mp-choose {
+    display: block;
+    flex: none;
+    width: auto;
+    height: var(--hit);
+    margin: 8px 8px 0;
+  }
+  .mp-page {
+    flex: 1 1 auto;
+  }
+}

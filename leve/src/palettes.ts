@@ -18,8 +18,7 @@
 // palettes moved by their headers ("Allow reordering palettes"). Until the tree is first edited the panel shows the
 // default tree with the palettes shown kept as before (leve.palettesShown), with no engine.
 import './palettes.css';
-import { drawPage } from './draw';
-import { lang, t } from './i18n';
+import { t } from './i18n';
 import { openMenu, type MenuNode } from './menus';
 import type { EngineClient } from './engineClient';
 import type { PageFont, PaletteData, PaletteEdit } from './protocol';
@@ -30,6 +29,8 @@ import { pressHeader } from './paletteDrag';
 import { ask, button } from './dialog';
 import { download, escapeFileName, pickFile, writeFile } from './saving';
 import { openPropertiesDialog } from './paletteProperties';
+import { paletteScaling, paletteSprite, paletteTexts, paletteTextsSource } from './paletteCommon';
+export { PALETTE_SCALE_STORE, paletteScaling, paletteTexts } from './paletteCommon';
 
 export interface PalettesHost {
   engine: EngineClient;
@@ -41,17 +42,10 @@ export interface PalettesHost {
   apply(args: string): void;
   /** Item L10g4: where a cell dragged is dropped (cellDrag.ts) */
   drag: CellDragHost;
+  /** Item L10g6: the key or the time signatures' editor opened alone (PaletteElementEditor::open, masterPalette.ts's
+   *  EditorWindow); `added` after its Add, with the signature made waiting in the engine (its "custom") */
+  sigEditor(kind: 'key' | 'time', added: () => Promise<void>): void;
 }
-
-/** The palettes' texts in the app's language (locales/palette.<code>.data.ts, tools/leve/menus.mjs); English needs none. */
-const TEXTS: Partial<Record<typeof lang, () => Promise<{ default: string }>>> = {
-  pt: () => import('./locales/palette.pt.data'),
-  es: () => import('./locales/palette.es.data'),
-  fr: () => import('./locales/palette.fr.data'),
-  de: () => import('./locales/palette.de.data'),
-  ja: () => import('./locales/palette.ja.data'),
-  zh: () => import('./locales/palette.zh.data'),
-};
 
 /** The default palette tree's palettes, in its order (PaletteCreator::newDefaultPaletteTree), with whether it shows them
  *  (Palette::isVisible): the panel's headers and "More palettes" need no engine, so a panel open at start (on a computer)
@@ -72,10 +66,10 @@ const OPEN_STORE = 'leve.palettesOpen';
  *  ones at first; one added (AddPalettesPopup: PaletteProvider::addPalette) is shown and moved to the top */
 const SHOWN_STORE = 'leve.palettesShown';
 /** Item L10g2: PaletteConfiguration's settings: "application/singleClickToOpenPalette" (true by default),
- *  "application/useSinglePalette" (false) and "application/paletteScale" (1; 0.5 to 5, Preferences > Advanced) */
+ *  "application/useSinglePalette" (false) and "application/paletteScale" (1; 0.5 to 5, Preferences > Advanced:
+ *  paletteCommon.ts's PALETTE_SCALE_STORE) */
 const SINGLE_CLICK_STORE = 'leve.paletteSingleClick';
 const SINGLE_PALETTE_STORE = 'leve.paletteSingle';
-export const PALETTE_SCALE_STORE = 'leve.paletteScale';
 /** Item L10g5: "application/paletteDragEnabled" ("Allow reordering palettes", true by default) */
 const DRAG_STORE = 'leve.paletteDrag';
 /** Item L10g5: the user's palette tree, as the workspace keeps it (its "palettes": PaletteTree::write's XML), once
@@ -109,27 +103,6 @@ function keep(key: string, value: string): void {
     // (kept for this visit only)
   }
 }
-/** PaletteConfiguration::paletteScaling: the value kept, within the setting's 0.5 to 5, else 1 */
-export function paletteScaling(): number {
-  let kept = NaN;
-  try {
-    kept = Number(localStorage.getItem(PALETTE_SCALE_STORE) ?? NaN);
-  } catch {
-    // (the default)
-  }
-  return kept >= 0.5 && kept <= 5 ? kept : 1;
-}
-
-/** The ink of the cells: the theme's elementsColor, the app's ink */
-function inkColor(): string {
-  const probe = document.createElement('span');
-  probe.style.color = 'var(--ink)';
-  document.body.append(probe);
-  const [r, g, b] = (getComputedStyle(probe).color.match(/\d+/g) ?? ['0', '0', '0']).map(Number);
-  probe.remove();
-  return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-}
-
 function loadList(key: string): number[] | null {
   try {
     const kept = JSON.parse(localStorage.getItem(key) ?? 'null') as unknown;
@@ -182,22 +155,6 @@ const movedRemap = (from: number, to: number): Remap => (i) =>
   i === from ? to : from < to && i > from && i <= to ? i - 1 : from > to && i >= to && i < from ? i + 1 : i;
 const insertedRemap = (at: number): Remap => (i) => (i >= at ? i + 1 : i);
 const deletedRemap = (at: number): Remap => (i) => (i === at ? null : i > at ? i - 1 : i);
-
-/** The texts of the contexts "palette" and "global" of the palettes' texts (the panel's own: "Add palettes"..., and
- *  the palettes' names, as the engine translates them: muse::mtrc("palette", name)), source to translation */
-export function paletteTexts(texts: string | null): Map<string, string> {
-  const map = new Map<string, string>();
-  let context = '';
-  for (const line of texts?.split('\n') ?? []) {
-    if (line.startsWith('\u0001')) {
-      context = line.slice(1);
-      continue;
-    }
-    const [, source, translation] = line.split('\t');
-    if ((context === 'palette' || context === 'global') && source && translation && !map.has(source)) map.set(source, translation);
-  }
-  return map;
-}
 
 interface Shown {
   /** The palette's place in the engine's tree (and in DEFAULT_PALETTES) */
@@ -364,8 +321,7 @@ export class Palettes {
   }
 
   private textsOf(): Promise<string | null> {
-    const texts = TEXTS[lang];
-    return texts ? texts().then((module) => module.default) : Promise.resolve(null);
+    return paletteTextsSource();
   }
 
   private async load(): Promise<void> {
@@ -767,7 +723,9 @@ export class Palettes {
     const state = this.pool;
     if (!state) return;
     const { index } = state;
-    const [tree, master] = await Promise.all([this.cells(), this.masterCells()]);
+    const [loaded, master] = await Promise.all([this.cells(), this.masterCells()]);
+    // (the tree after the last edit: this.cells() keeps the one first read)
+    const tree = this.tree ?? loaded;
     const data = await this.host.engine.request('palettePool', { palette: index, master: state.master }).catch(() => null);
     if (this.pool !== state || !tree || !master || !data || !section.isConnected) return;
     document.getElementById(`pal-pool-${index}`)?.remove();
@@ -896,6 +854,21 @@ export class Palettes {
     hint.className = 'pal-pool-hint';
     hint.textContent = this.tr('Drag items to the palette or directly on your score');
     pool.append(hint);
+    // Item L10g6: a key or time signatures' palette's editor (MoreElementsPopup's "Create key signature" and "Create
+    // time signature", on while the palette's editing is: paletteEditingEnabled)
+    const kind = tree[index].type === 'KeySig' ? 'key' : tree[index].type === 'TimeSig' ? 'time' : null;
+    if (kind) {
+      const create = button(this.tr(kind === 'key' ? 'Create key signature' : 'Create time signature'), 'btn pal-pool-create');
+      create.id = `pal-pool-create-${index}`;
+      create.disabled = !head.editable;
+      create.addEventListener('click', () => {
+        // (the popup closes: popup.close() before elementEditor.open())
+        this.togglePool(index);
+        const type = tree[index].type;
+        this.host.sigEditor(kind, () => this.customAdded(index, type));
+      });
+      pool.append(create);
+    }
     add.addEventListener('click', () => {
       const cells = [...poolShown.pool!.picked].map((place) => poolShown.order[place]);
       const shownAgain = [...custom.pool!.picked].map((place) => custom.order[place]);
@@ -928,6 +901,18 @@ export class Palettes {
     this.poolFocus = 'add';
     if (cells.length) await this.edit((at) => ({ command: `add ${at(index)} ${master} ${cells.join(' ')}` }));
     for (const cell of shownAgain) await this.edit((at) => ({ command: `cell-visible ${at(index)} ${cell} 1` }));
+  }
+
+  /** Item L10g6: PaletteElementEditor::onElementAdded: the signature made in the editor put at the palette's end
+   *  (UserPaletteController::insert, a custom cell), unless the palette is hidden or no longer the one of that type */
+  private async customAdded(index: number, type: string): Promise<void> {
+    await this.cells();
+    const tree = this.tree;
+    if (!tree?.[index] || tree[index].type !== type || !this.heads[index]?.visible) {
+      await ask('', this.tr('The palette was hidden or changed'), [{ label: t('ok'), value: 'ok', primary: true }]);
+      return;
+    }
+    await this.edit((at) => ({ command: `custom ${at(index)}` }));
   }
 
   /** The popup's Delete: the custom cells picked deleted (PaletteUtils.removeSelectedItems), the last first */
@@ -1468,23 +1453,7 @@ export class Palettes {
     const key = `${shown.master ? 'm' : 'd'}${shown.index}:${width}x${height}x${scale}`;
     let asked = this.sprites.get(key);
     if (asked) return asked;
-    asked = this.host.engine
-      .request('paletteCells', { palette: shown.index, width, height, scale, color: inkColor(), master: shown.master })
-      .then(async (data) => {
-        if (!data) return null;
-        await this.host.fontsReady(data.fonts);
-        const ratio = Math.max(1, Math.ceil(window.devicePixelRatio || 1));
-        const [, , count] = data.cells;
-        const canvas = document.createElement('canvas');
-        canvas.width = width * ratio;
-        canvas.height = Math.max(1, height * count * ratio);
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return null;
-        drawPage(ctx, data.page, ratio, 0, 0);
-        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve));
-        return blob ? URL.createObjectURL(blob) : null;
-      })
-      .catch((error: unknown) => {
+    asked = paletteSprite(this.host.engine, this.host.fontsReady, { palette: shown.index, width, height, scale, master: shown.master }).catch((error: unknown) => {
         console.error('palette cells:', error);
         this.sprites.delete(key);
         return null;

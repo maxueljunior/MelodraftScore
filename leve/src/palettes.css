@@ -361,7 +361,8 @@
   border: 1px solid var(--rule);
   box-shadow: 0 4px 14px rgb(13 17 32 / 10%);
 }
-.pal-pool-add {
+.pal-pool-add,
+.pal-pool-create {
   width: 100%;
 }
 .pal-pool-nav {

@@ -5034,10 +5034,10 @@ void applyPaletteElementToRange(EngravingItem* element, Score* score, const Sele
 
 //! Item L10g: "palette-apply" (see PALETTE_APPLY). NotationInteraction::applyPaletteElement ("Apply palette element:
 //! %1") with the element of a palette's cell, `args` "cell P C M" (the cell C of the palette P of leve::paletteTree;
-//! "master P C M", of leve::masterPaletteTree), or
+//! "master P C M", of leve::masterPaletteTree; item L10g6: "editor P C M", of leve::editorPaletteTree), or
 //! of a cell of Insert special characters with no text edited, "sym <SMuFL name> M" (a Symbol) or "char <hexadecimal>
 //! M" (an FSymbol); M the keys held, 1 for Shift and 2 for Ctrl. False when there is nothing selected or no such cell.
-//! The element of a palette's cell or of a cell of Insert special characters, read from `in`: "cell P C", "master P C",
+//! The element of a palette's cell or of a cell of Insert special characters, read from `in`: "cell P C", "master P C", "editor P C",
 //! "sym <SMuFL name>" or "char <hexadecimal>" (paletteApply's). Null for no such cell, and for an instrument change
 //! (which asks for the instrument) and a fretboard diagram (whose chord symbol is edited next): not yet. `owned` keeps
 //! the element made here (a Symbol or an FSymbol).
@@ -5045,13 +5045,13 @@ EngravingItem* paletteElementOf(std::istream& in, std::unique_ptr<EngravingItem>
 {
     std::string kind;
     in >> kind;
-    if (kind == "cell" || kind == "master") {
+    if (kind == "cell" || kind == "master" || kind == "editor") {
         size_t palette = 0;
         size_t cell = 0;
         if (!(in >> palette >> cell)) {
             return nullptr;
         }
-        const mu::palette::PaletteCell* found = leve::paletteCell(palette, cell, kind == "master");
+        const mu::palette::PaletteCell* found = leve::paletteCell(palette, cell, kind == "editor" ? 2 : kind == "master" ? 1 : 0);
         if (!found || !found->element || found->element->isInstrumentChange() || found->element->isFretDiagram()) {
             return nullptr;
         }

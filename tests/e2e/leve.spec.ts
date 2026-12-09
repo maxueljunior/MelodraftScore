@@ -10535,6 +10535,151 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
   });
 
+  // Item L10g6: the Master palette (Shift+F9): its palettes, a cell applied to the selection, the key signatures'
+  // editor (accidentals dragged to its staff, Add, the cell deleted), the time signatures' (a cell chosen fills the
+  // fields, Add), the editors' palettes kept in the browser, and "Create time signature" of a palette's "More"; the
+  // three screens
+  test('Master palette', async ({ page }) => {
+    test.setTimeout(240_000);
+    page.setDefaultTimeout(20_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/note-input/recorded.mscz');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(2, { timeout: 60_000 });
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    const mscx = async () => {
+      const { files } = await dumpOf(page);
+      return Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+    };
+    await page.keyboard.press('Shift+F9');
+    const window = page.locator('#master-palette');
+    await expect(window).toBeVisible();
+    await expect(window.locator('#mp-title')).toHaveText('Paleta principal');
+    const tabs = window.locator('.mp-tab');
+    await expect(tabs).toHaveCount(24);
+    await expect(tabs.first()).toHaveText('Claves');
+    await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+    await expect(window.locator('.pal-cell').first().locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+    // a cell clicked: applied to the selection
+    // (the first element selected, the clef: made a bass clef)
+    const bass = async () => (await mscx()).split('<concertClefType>F</concertClefType>').length;
+    const before = await bass();
+    await window.locator('.pal-cell[aria-label="Clave de Fá"]').first().click();
+    await expect.poll(bass).toBeGreaterThan(before);
+    await page.screenshot({ path: 'test-results/master-palette-1600.png' });
+
+    // Key signatures: the built-in ones read only; a sharp dragged to the staff, Add: a cell at the end
+    await tabs.nth(1).click();
+    const keys = window.locator('.mp-scroll .pal-grid');
+    await expect(keys.locator('.pal-cell').first().locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+    const keyCount = await keys.locator('.pal-cell').count();
+    const sharp = window.locator('.mp-accidentals .pal-cell[aria-label="Sustenido"]');
+    await expect(sharp.locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+    const staff = window.locator('.mp-canvas');
+    const from = (await sharp.boundingBox())!;
+    const to = (await staff.boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 60, to.y + 40, { steps: 12 });
+    await page.mouse.up();
+    await expect(window.locator('.mp-canvas-status')).toHaveAttribute('data-count', '1');
+    await page.screenshot({ path: 'test-results/master-palette-keys-1600.png' });
+    await window.getByRole('button', { name: 'Adicionar', exact: true }).click();
+    await expect(keys.locator('.pal-cell')).toHaveCount(keyCount + 1);
+    // the cell added deleted (asked first); a built-in one cannot be
+    await keys.locator('.pal-cell').first().click({ button: 'right' });
+    await expect(page.locator('.pop').getByRole('menuitem', { name: 'Excluir' })).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape');
+    await keys.locator('.pal-cell').last().click({ button: 'right' });
+    await page.locator('.pop').getByRole('menuitem', { name: 'Excluir' }).click();
+    await page.getByRole('button', { name: 'Sim' }).click();
+    await expect(keys.locator('.pal-cell')).toHaveCount(keyCount);
+    // Clear: the staff empty again
+    await window.getByRole('button', { name: 'Limpar' }).click();
+    await expect(window.locator('.mp-canvas-status')).toHaveAttribute('data-count', '0');
+
+    // Time signatures: 4/4 chosen at first; a cell clicked fills the fields; 7/8 with its text, Add
+    await tabs.nth(2).click();
+    const times = window.locator('.mp-scroll .pal-grid');
+    await expect(times.locator('.pal-cell').nth(2)).toHaveAttribute('aria-selected', 'true');
+    const value = window.getByLabel('Valor:');
+    await expect(value).toHaveValue('4');
+    await times.locator('.pal-cell').first().click();
+    await expect(value).toHaveValue('2');
+    const timeCount = await times.locator('.pal-cell').count();
+    await value.fill('7');
+    await window.locator('select.mp-select').selectOption('8');
+    await window.getByLabel('Texto:').fill('2+2+3');
+    await window.getByRole('button', { name: 'Adicionar', exact: true }).click();
+    await expect(times.locator('.pal-cell')).toHaveCount(timeCount + 1);
+    await expect(times.locator('.pal-cell').last()).toHaveAttribute('aria-selected', 'true');
+    await page.screenshot({ path: 'test-results/master-palette-times-1600.png' });
+    // Shift+F9 again closes it; Esc too
+    await page.locator('#score').focus();
+    await page.keyboard.press('Shift+F9');
+    await expect(window).toBeHidden();
+
+    // The page opened again: the time signature added kept
+    await page.reload();
+    await page.locator('#file').setInputFiles('tests/fixtures/note-input/recorded.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    await page.locator('#score').focus();
+    await page.keyboard.press('Shift+F9');
+    await window.locator('.mp-tab').nth(2).click();
+    await expect(times.locator('.pal-cell')).toHaveCount(timeCount + 1);
+    await times.locator('.pal-cell').last().click({ button: 'right' });
+    await page.locator('.pop').getByRole('menuitem', { name: 'Excluir' }).click();
+    await page.getByRole('button', { name: 'Sim' }).click();
+    await expect(times.locator('.pal-cell')).toHaveCount(timeCount);
+    await window.locator('.mp-head button').click();
+    await expect(window).toBeHidden();
+
+    // "Create time signature" of the Time signatures' "More": the editor alone, its Add puts the cell in the palette
+    const panel = page.locator('#panel');
+    if (!(await panel.isVisible())) await page.locator('#rail [data-panel="palettes"]').click();
+    const head = panel.locator('.pal-head', { hasText: 'Fórmulas de compasso' });
+    if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
+    const section = panel.locator('.pal-pal', { has: page.locator('.pal-head', { hasText: 'Fórmulas de compasso' }) });
+    const cells = section.locator('.pal-grid').first().locator('.pal-cell');
+    await expect(cells.first()).toBeVisible();
+    const inPalette = await cells.count();
+    await section.locator('.pal-more-btn').click();
+    await section.getByRole('button', { name: 'Criar fórmula de compasso' }).click();
+    const alone = page.locator('#sig-editor');
+    await expect(alone).toBeVisible();
+    await expect(section.locator('.pal-pool')).toHaveCount(0);
+    await alone.getByLabel('Valor:').fill('5');
+    await alone.getByRole('button', { name: 'Adicionar', exact: true }).click();
+    await expect(cells).toHaveCount(inPalette + 1);
+    await page.screenshot({ path: 'test-results/master-palette-alone-1600.png' });
+    await alone.getByRole('button', { name: 'Adicionar', exact: true }).press('Escape');
+    await expect(alone).toBeHidden();
+
+    // The three screens: the window within the screen, its list or its select, the cells drawn
+    for (const size of [{ width: 1600, height: 1000 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      await page.locator('#score').focus();
+      if (!(await window.isVisible())) await page.keyboard.press('Shift+F9');
+      await expect(window).toBeVisible();
+      if (size.width < 600) await window.locator('.mp-choose').selectOption({ label: 'Armaduras de clave' });
+      else await window.locator('.mp-tab').nth(1).click();
+      await expect(window.locator('.mp-accidentals .pal-cell').first().locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+      await page.screenshot({ path: `test-results/master-palette-${size.width}.png` });
+      const box = (await window.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+      expect((await window.getByRole('button', { name: 'Limpar' }).boundingBox())!.height).toBeGreaterThanOrEqual(size.width < 1100 ? 44 : 32);
+      await window.locator('.mp-head button').click();
+    }
+    expect(errors).toEqual([]);
+  });
+
   // Item L11: the guide "Your first score", walked through to the end on the three screens: it opens by itself on the
   // first visit, each step points at its element and waits for it to be done (the keys on a computer, the fingers on a
   // tablet and a phone), up to the score saved and exported; then it does not open by itself again, and Help opens it.

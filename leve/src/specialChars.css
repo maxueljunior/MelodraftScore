@@ -4,7 +4,8 @@
 .spc {
   --spc-fallback: 'Archivo Variable', 'Segoe UI Symbol', 'Noto Sans Symbols 2', system-ui, sans-serif;
   position: fixed;
-  z-index: 30;
+  /* (under the menus, .pop, which open over it, as over the desktop's tool windows) */
+  z-index: 19;
   right: 16px;
   bottom: 44px;
   display: flex;
@@ -31,7 +32,7 @@
 .spc-head h2 {
   flex: 1;
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 800;
   font-variation-settings: 'wdth' 84;
 }
