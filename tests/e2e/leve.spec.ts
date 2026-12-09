@@ -3974,7 +3974,7 @@ test.describe('light version', () => {
     await expect(page.locator('#play-pos')).toHaveText('1.1');
 
     // The speed box: 200% doubles the tempo shown, and playing goes on from there.
-    await page.getByRole('button', { name: 'Andamento' }).click();
+    await page.locator('#tempo').click();
     const speed = page.getByRole('spinbutton', { name: 'Velocidade' });
     await speed.fill('200');
     await speed.press('Enter');
@@ -5006,7 +5006,7 @@ test.describe('light version', () => {
     const panel = page.getByRole('complementary', { name: 'Mixer' });
     const fluteMute = panel.getByRole('region', { name: 'Flute' }).getByRole('button', { name: 'Flute Mudo' });
     await panel.getByRole('region', { name: 'Violoncello' }).getByRole('button', { name: 'Violoncello Mudo' }).click();
-    await page.getByRole('button', { name: 'Andamento' }).click();
+    await page.locator('#tempo').click();
     const speed = page.getByRole('spinbutton', { name: 'Velocidade' });
     await speed.fill('150');
     await speed.press('Enter');
@@ -6463,7 +6463,7 @@ test.describe('light version', () => {
 
     // Played at 300% (the 7 s of music in 2.3 s), it goes round: the position falls back to the start and it does
     // not stop at the end.
-    await page.getByRole('button', { name: 'Andamento' }).click();
+    await page.locator('#tempo').click();
     const speed = page.getByRole('spinbutton', { name: 'Velocidade' });
     await speed.fill('300');
     await speed.press('Enter');
@@ -9938,6 +9938,95 @@ test.describe('light version', () => {
       await dialog.getByRole('tab', { name: 'Símbolos musicais' }).click();
       await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
+    }
+    expect(errors).toEqual([]);
+  });
+
+  // Item L10g: the Palettes panel (F9): the default palettes the engine builds, a palette opened, a cell clicked applied
+  // to the selection and undone, a hidden palette added (Add palettes), the keyboard in the grid, and the three screens
+  test('Palettes: the default palettes, a cell applied, a palette added', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/note-input/recorded.mscz');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(2, { timeout: 60_000 });
+    const mscx = async () => {
+      const { files } = await dumpOf(page);
+      return Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+    };
+    const panel = page.locator('#panel');
+    const heads = panel.locator('.pal-head');
+    // MuseScore opens the palettes at first on a computer: the 13 of the default tree, closed
+    await expect(heads).toHaveCount(13);
+    await expect(heads.first()).toHaveText('Claves');
+    await expect(heads.first()).toHaveAttribute('aria-expanded', 'false');
+    await expect(panel.locator('.pal-add')).toHaveText('Adicionar paletas');
+    await heads.first().click();
+    await expect(heads.first()).toHaveAttribute('aria-expanded', 'true');
+    const bass = panel.locator('.pal-cell[aria-label="Clave de Fá"]');
+    await expect(bass).toBeVisible();
+    await expect(bass.locator('.pal-icon')).toHaveAttribute('style', /background-image: url\("blob:/);
+    // A note selected, the cell clicked: the clef before it (applyPaletteElement), and Undo takes it away
+    const bassClefs = async () => (await mscx()).split('<concertClefType>F</concertClefType>').length - 1;
+    const before = await bassClefs();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await bass.click();
+    await expect.poll(bassClefs).toBe(before + 1);
+    await expect(bass).toHaveAttribute('aria-selected', 'true');
+    // (the click left the keyboard in the score)
+    await expect(page.locator('#score')).toBeFocused();
+    await page.keyboard.press('Control+z');
+    await expect.poll(bassClefs).toBe(before);
+    // (the change's name as the desktop's: its type in the app's language, for one)
+    await expect(page.getByText('Desfeito: Aplicar elemento de paleta: Clave', { exact: true })).toBeVisible();
+
+    // Add palettes: Ornaments, not shown at first, shown at the top; its Trill on the note by the keyboard
+    await panel.locator('.pal-add').click();
+    const more = panel.locator('.pal-more');
+    await expect(more).toBeVisible();
+    await expect(more.locator('h3')).toHaveText('Mais paletas');
+    await more.getByRole('button', { name: 'Adicionar paleta Ornamentos' }).click();
+    await expect(more.getByText('Ornamentos adicionado/a(s)')).toBeVisible();
+    await expect(heads).toHaveCount(14);
+    await expect(heads.first()).toHaveText('Ornamentos');
+    await panel.locator('.pal-add').click();
+    await expect(more).toBeHidden();
+    await heads.first().click();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    const first = panel.locator('.pal-grid').first().locator('.pal-cell').first();
+    await first.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(panel.locator('.pal-cell[aria-label="Trinado"]')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await mscx()).includes('<subtype>ornamentTrill</subtype>')).toBe(true);
+
+    // The three screens: the panel whole, its cells in rows inside it
+    for (const size of [{ width: 1600, height: 1000 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      if (!(await panel.isVisible())) await page.locator('#rail [data-panel="palettes"]').click();
+      await expect(panel).toBeVisible();
+      const grid = panel.locator('.pal-grid').nth(1);
+      await expect(grid.locator('.pal-icon').first()).toHaveAttribute('style', /blob:/);
+      await grid.locator('.pal-icon').first().evaluate((icon) => {
+        const image = new Image();
+        image.src = /url\("(.*)"\)/.exec((icon as HTMLElement).style.backgroundImage)![1];
+        return image.decode();
+      });
+      await page.screenshot({ path: `test-results/palettes-${size.width}.png` });
+      const box = (await panel.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+      const gridBox = (await grid.boundingBox())!;
+      expect(gridBox.x + gridBox.width).toBeLessThanOrEqual(box.x + box.width);
+      const cellBox = (await grid.locator('.pal-cell').first().boundingBox())!;
+      expect(cellBox.height).toBeGreaterThanOrEqual(size.width < 1100 ? 30 : 27);
     }
     expect(errors).toEqual([]);
   });

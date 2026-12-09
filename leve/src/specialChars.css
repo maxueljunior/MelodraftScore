@@ -48,7 +48,6 @@
   min-height: var(--hit);
   padding: 0 10px;
   border: 0;
-  border-bottom: 3px solid transparent;
   background: none;
   color: var(--ink-soft);
   font: inherit;
@@ -62,7 +61,8 @@
 }
 .spc-tab[aria-selected='true'] {
   color: var(--jacket);
-  border-bottom-color: var(--jacket);
+  /* (the tab's underline, drawn inside it: no border to meet the select's corners) */
+  box-shadow: inset 0 -3px var(--jacket);
 }
 .spc-tab:focus-visible {
   outline: 2px solid var(--jacket);

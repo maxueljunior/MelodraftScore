@@ -38,7 +38,7 @@ export interface LocaleData {
   menus: string[];
   /** By action code, as actionData.ts's ACTIONS. */
   actions: Record<string, string>;
-  undo: { undo: string; redo: string; names: Record<string, string>; counted: Record<string, string[]> };
+  undo: { undo: string; redo: string; names: Record<string, string>; counted: Record<string, string[]>; types: Record<string, string> };
   /** preferencesData.ts: the pages by id, the texts by key, and SHORTEST_NOTES's in its order. */
   prefs: { pages: Record<string, string>; texts: Record<string, string>; shortest: string[] };
   /** File > Export's texts, by their English (msText). */
@@ -166,6 +166,7 @@ const en = {
   notYet: 'Not available yet',
   notYetOf: '%1: not available yet',
   panelEmpty: 'Not available yet. To write notes, use the note input toolbar above the score.',
+  palettesFailed: 'The palettes could not be loaded. Close the panel and open it again to try once more.',
   pageView: 'Page view',
   zoom: 'Zoom',
   zoomBox: 'Zoom percentage',
@@ -661,6 +662,7 @@ const pt: Record<Key, string> = {
   notYet: 'Ainda não disponível',
   notYetOf: '%1: ainda não disponível',
   panelEmpty: 'Ainda não disponível. Para escrever notas, use a barra de entrada de notas, acima da partitura.',
+  palettesFailed: 'Não foi possível carregar as paletas. Feche o painel e abra de novo para tentar outra vez.',
   pageView: 'Visão de página',
   zoom: 'Zoom',
   zoomBox: 'Porcentagem do zoom',

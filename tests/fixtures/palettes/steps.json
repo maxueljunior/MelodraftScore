@@ -1,0 +1,17 @@
+[
+  {"name":"a clef on a measure (Bass clef)","keys":["find:2","pal:Bass%20clef"]},
+  {"name":"a key signature on a measure (D major / B minor)","keys":["find:3","pal:D%20major%20/%20B%20minor"]},
+  {"name":"a time signature on a measure (3/4)","keys":["find:4","pal:3/4"]},
+  {"name":"a barline on a measure (Double barline)","keys":["find:5","pal:Double%20barline"]},
+  {"name":"an articulation on a measure's notes (Staccato above)","keys":["find:1","pal:Staccato%20above"]},
+  {"name":"an ornament on a measure's notes (Trill)","keys":["find:11","pal:Trill"]},
+  {"name":"a dynamic on a measure (f)","keys":["find:9","pal:f%20(Forte)"]},
+  {"name":"a hairpin over a measure (Crescendo hairpin)","keys":["find:12","pal:Crescendo%20hairpin"]},
+  {"name":"a slur over a measure (Slur)","keys":["find:14","pal:Slur"]},
+  {"name":"a layout break (System break)","keys":["find:6","pal:System%20break"]},
+  {"name":"a repeat sign (Left (start) repeat sign)","keys":["find:8","pal:Left%20(start)%20repeat%20sign"]},
+  {"name":"an accidental on a measure's notes (Flat)","keys":["find:3","pal:Flat"]},
+  {"name":"an ActionIcon on a measure (Insert vertical frame)","keys":["find:20","pal:Insert%20vertical%20frame"]},
+  {"name":"an ornament of a hidden palette (Mordent)","keys":["find:15","pal:Mordent"]},
+  {"name":"a fermata on a measure (Fermata above)","keys":["find:16","pal:Fermata%20above"]}
+]

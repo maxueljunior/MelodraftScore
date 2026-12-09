@@ -1,0 +1,222 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * Item L10g: the palettes, as MuseScore Studio 4.7.6 builds them (src/palette/internal/palettecreator.cpp, compiled as
+ * it is by levepalette.cpp) without Qt and without the palette module: the classes that file uses (Palette,
+ * PaletteCell, PaletteTree and PaletteCreator), reduced to what it calls, with Qt's few types it names (QString,
+ * QPointF, qreal) as the engraving's. The panel itself is the page's (leve/src/palettes.ts); the cells are drawn here as
+ * PaletteCellIconEngine draws them (EngravingItemPreviewPainter, compiled as it is too), and applied by leveedit.cpp's
+ * "palette-apply" (NotationInteraction::applyPaletteElement).
+ */
+#pragma once
+
+#include <array>
+#include <cstring>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "global/types/string.h"
+#include "global/types/translatablestring.h"
+#include "draw/types/color.h"
+#include "draw/types/geometry.h"
+#include "engraving/dom/actionicon.h"
+#include "engraving/dom/engravingitem.h"
+
+namespace muse::draw {
+class Painter;
+}
+
+typedef double qreal;
+//! (QPointF's constructor of two numbers is all palettecreator.cpp asks of it)
+using QPointF = muse::PointF;
+
+//! Qt's QString as palettecreator.cpp uses it: made of a C string (UTF-8) or of one character, and passed where the
+//! engraving takes a muse::String
+class QString : public muse::String
+{
+public:
+    QString() = default;
+    QString(const char* str)
+        : muse::String(muse::String::fromUtf8(str)) {}
+    QString(char c)
+        : muse::String(muse::String::fromUtf8(std::string(1, c).c_str())) {}
+};
+
+namespace mu::palette {
+using ElementPtr = std::shared_ptr<mu::engraving::EngravingItem>;
+
+//! PaletteCell (palettecell.h): what the palettes' code and the panel read of it
+struct PaletteCell {
+    ElementPtr element;
+    ElementPtr untranslatedElement;
+    muse::String name;
+    double mag = 1.0;
+    double xoffset = 0.0;
+    double yoffset = 0.0;
+    muse::String tag;
+    bool drawStaff = false;
+    bool visible = true;
+    //! the code of an ActionIcon's action, which names the cell (Palette::appendActionIcon)
+    std::string action;
+
+    PaletteCell(ElementPtr e, const muse::String& name, double mag, const QPointF& offset, const muse::String& tag);
+    //! PaletteCell::setElementTranslated: a text's element in the app's language (retranslate)
+    void setElementTranslated(bool translate);
+    //! PaletteCell::translationContext
+    const char* translationContext() const;
+    //! PaletteCell::translatedName
+    muse::String translatedName() const;
+};
+using PaletteCellPtr = std::shared_ptr<PaletteCell>;
+
+//! Palette (palette.h)
+class Palette
+{
+public:
+    enum class Type {
+        Unknown = 0,
+        Clef,
+        KeySig,
+        TimeSig,
+        Bracket,
+        Accidental,
+        Articulation,
+        Ornament,
+        Breath,
+        GraceNote,
+        NoteHead,
+        Line,
+        BarLine,
+        Arpeggio,
+        Tremolo,
+        Text,
+        Tempo,
+        Dynamic,
+        Fingering,
+        Repeat,
+        FretboardDiagram,
+        Accordion,
+        BagpipeEmbellishment,
+        Layout,
+        Beam,
+        Guitar,
+        Keyboard,
+        Pitch,
+        Harp,
+        StringTunings,
+        Playback,
+        Handbells,
+        Custom
+    };
+
+    Palette(int /*iocContext*/, Type t)
+        : m_type(t) {}
+
+    Type type() const { return m_type; }
+    const muse::String& name() const { return m_name; }
+    void setName(const char* name) { m_name = muse::String::fromUtf8(name); }
+    void setGridSize(int w, int h) { m_gridWidth = w; m_gridHeight = h; }
+    int gridWidth() const { return m_gridWidth; }
+    int gridHeight() const { return m_gridHeight; }
+    void setDrawGrid(bool val) { m_drawGrid = val; }
+    bool drawGrid() const { return m_drawGrid; }
+    void setVisible(bool val) { m_visible = val; }
+    bool isVisible() const { return m_visible; }
+    void setMag(qreal val) { m_mag = val; }
+    qreal mag() const { return m_mag; }
+    void setYOffset(qreal val) { m_yOffset = val; }
+    qreal yOffset() const { return m_yOffset; }
+    const std::vector<PaletteCellPtr>& cells() const { return m_cells; }
+
+    PaletteCellPtr appendElement(ElementPtr element, const muse::String& name, qreal mag = 1.0, const QPointF& offset = QPointF(),
+                                 const muse::String& tag = muse::String());
+    PaletteCellPtr appendElement(ElementPtr element, const char* name, qreal mag = 1.0, const QPointF& offset = QPointF())
+    {
+        return appendElement(element, muse::String::fromUtf8(name), mag, offset);
+    }
+    PaletteCellPtr appendElement(ElementPtr element, const muse::TranslatableString& name, qreal mag = 1.0,
+                                 const QPointF& offset = QPointF())
+    {
+        return appendElement(element, name.str, mag, offset);
+    }
+    PaletteCellPtr appendActionIcon(mu::engraving::ActionIconType type, const char* code, double mag = 1.0);
+
+private:
+    Type m_type = Type::Custom;
+    muse::String m_name;
+    int m_gridWidth = 0;
+    int m_gridHeight = 0;
+    bool m_drawGrid = false;
+    bool m_visible = true;
+    qreal m_mag = 1.0;
+    qreal m_yOffset = 0.0;
+    std::vector<PaletteCellPtr> m_cells;
+};
+using PalettePtr = std::shared_ptr<Palette>;
+
+//! PaletteTree (palettetree.h)
+struct PaletteTree {
+    std::vector<PalettePtr> palettes;
+    void append(PalettePtr palette) { palettes.push_back(palette); }
+};
+using PaletteTreePtr = std::shared_ptr<PaletteTree>;
+
+//! PaletteCreator (palettecreator.h), whose functions palettecreator.cpp defines
+class PaletteCreator
+{
+public:
+    int iocContext() const { return 0; }
+
+    PalettePtr newTempoPalette(bool defaultPalette = false);
+    PalettePtr newTextPalette(bool defaultPalette = false);
+    PalettePtr newTimePalette(bool defaultPalette = false);
+    PalettePtr newRepeatsPalette(bool defaultPalette = false);
+    PalettePtr newBeamPalette();
+    PalettePtr newDynamicsPalette(bool defaultPalette = false);
+    PalettePtr newLayoutPalette(bool defaultPalette = false);
+    PalettePtr newFingeringPalette(bool defaultPalette = false);
+    PalettePtr newTremoloPalette();
+    PalettePtr newNoteHeadsPalette();
+    PalettePtr newArticulationsPalette(bool defaultPalette = false);
+    PalettePtr newOrnamentsPalette(bool defaultPalette = false);
+    PalettePtr newAccordionPalette();
+    PalettePtr newBracketsPalette();
+    PalettePtr newBreathPalette(bool defaultPalette = false);
+    PalettePtr newArpeggioPalette();
+    PalettePtr newClefsPalette(bool defaultPalette = false);
+    PalettePtr newGraceNotePalette();
+    PalettePtr newBagpipeEmbellishmentPalette();
+    PalettePtr newKeySigPalette();
+    PalettePtr newAccidentalsPalette(bool defaultPalette = false);
+    PalettePtr newBarLinePalette(bool defaultPalette = false);
+    PalettePtr newLinesPalette(bool defaultPalette = false);
+    PalettePtr newFretboardDiagramPalette(bool defaultPalette = false);
+    PalettePtr newGuitarPalette(bool defaultPalette = false);
+    PalettePtr newKeyboardPalette();
+    PalettePtr newPitchPalette(bool defaultPalette = false);
+    PalettePtr newHarpPalette();
+    PalettePtr newHandbellsPalette(bool defaultPalette = false);
+
+    PaletteTreePtr newMasterPaletteTree();
+    PaletteTreePtr newDefaultPaletteTree();
+};
+}
+
+namespace leve {
+//! The palette tree the panel shows: the default one (PaletteCreator::newDefaultPaletteTree, what a new user's
+//! workspace has), made at the first call. `actions`: for Palette::appendActionIcon, a line "code\ticon\tname" for each
+//! action a palette names (its IconCode in hexadecimal, and its description or else its title, as UiActionsRegister
+//! gives them: the page's paletteData.ts, made by tools/leve/menus.mjs); given again, the tree is made again (with the
+//! texts of the app's language the engine has now).
+const mu::palette::PaletteTree& paletteTree(const std::string* actions = nullptr);
+//! The engine's texts translated with the status bar's (main.cpp's s_statusScope) while `on`; returns what it was
+bool statusScope(bool on);
+//! The cell `cell` of the palette `palette` of paletteTree(), or null
+const mu::palette::PaletteCell* paletteCell(size_t palette, size_t cell);
+//! PaletteCellIconEngine::paintCell (without the background): the cell's element drawn in `rect` as the palette of mag
+//! `paletteMag` shows it, in `color`
+void paintPaletteCell(muse::draw::Painter& painter, const mu::palette::PaletteCell& cell, double paletteMag, const muse::RectF& rect,
+                      const mu::engraving::Color& color);
+}

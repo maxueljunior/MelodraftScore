@@ -38,6 +38,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   notYet: 'まだ利用できません',
   notYetOf: '%1：まだ利用できません',
   panelEmpty: 'まだ利用できません。音符はスコアの上の音符入力ツールバーで入力できます。',
+  palettesFailed: 'パレットを読み込めませんでした。パネルを閉じてもう一度開くと、再試行します。',
   zoom: 'ズーム',
   zoomBox: 'ズーム率',
   pageOf: '%1 / %2 ページ',

@@ -1,0 +1,161 @@
+/* The Palettes panel (palettes.ts, item L10g), downloaded with it when the panel first opens. The tokens are
+   style.css's. */
+.pal-list {
+  display: flex;
+  flex-direction: column;
+}
+.pal-pal {
+  border-bottom: 1px solid var(--rule);
+}
+/* TreePaletteHeader: the arrow and the palette's name, the whole row a target */
+.pal-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: calc(var(--hit) + 4px);
+  padding: 0 6px 0 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 750;
+  font-variation-settings: 'wdth' 90;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease);
+}
+.pal-head:hover {
+  background: rgb(31 62 158 / 8%);
+}
+.pal-head:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: -2px;
+}
+.pal-head .i {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  transition: transform 0.2s var(--ease);
+}
+.pal-head[aria-expanded='true'] .i {
+  transform: rotate(90deg);
+}
+.pal-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* PaletteGridView: the cells in rows on the score's white, as the desktop's palette */
+.pal-grid {
+  display: grid;
+  grid-auto-rows: var(--pal-h, 40px);
+  margin-bottom: 10px;
+  background: #fff;
+  border: 1px solid var(--rule);
+}
+.pal-grid[hidden] {
+  display: none;
+}
+.pal-cell {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* PaletteGridLinesCanvas: the lines between the cells, for a palette that draws its grid */
+.pal-lines .pal-cell {
+  box-shadow:
+    inset -1px 0 rgb(13 17 32 / 10%),
+    inset 0 -1px rgb(13 17 32 / 10%);
+}
+.pal-cell:hover {
+  background: rgb(31 62 158 / 10%);
+}
+.pal-cell:active {
+  background: rgb(31 62 158 / 22%);
+}
+/* The cell selected (ListItemBlank's isSelected) */
+.pal-cell[aria-selected='true'] {
+  background: rgb(31 62 158 / 22%);
+}
+.pal-cell:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: -2px;
+}
+.pal-icon {
+  display: block;
+  height: 100%;
+  background-repeat: no-repeat;
+}
+/* The cells while the engine draws them: a quiet line in each, in place of the icon */
+.pal-grid[aria-busy='true'] .pal-cell::after {
+  content: '';
+  position: absolute;
+  inset: 50% 30% auto;
+  height: 2px;
+  background: var(--rule);
+}
+.pal-status {
+  margin-top: 4px;
+}
+/* PalettesPanelHeader: "Add palettes" at the top of the panel */
+.pal-bar {
+  display: flex;
+  align-items: center;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+}
+.pal-add {
+  margin-right: auto;
+  padding: 0 10px 0 6px;
+  font-weight: 700;
+}
+/* AddPalettesPopup: "More palettes", under the bar, each palette not shown with its add button */
+.pal-more {
+  padding: 10px 0 12px;
+  border-bottom: 2px solid var(--ink);
+}
+.pal-more[hidden] {
+  display: none;
+}
+.pal-more-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 800;
+}
+.pal-more-title:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: 2px;
+}
+.pal-more-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pal-more-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--hit);
+}
+.pal-more-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pal-more-done {
+  font-weight: 700;
+  color: var(--jacket);
+}
+.pal-bar:has(.pal-add[hidden]) {
+  display: none;
+}

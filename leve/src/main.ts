@@ -1184,6 +1184,17 @@ function undoTitle(redo: boolean, name: string | null | undefined, done = false)
   const code = redo ? 'action://notation/redo' : 'action://notation/undo';
   if (!name) return action(code).title;
   // A name with a number put in ("Hide voice 2", item L5l4) is translated as its message ("Hide voice %1")
+  // Item L10g: "Apply palette element: %1" puts in the element's type ("Clef(s)", its form for one: "Clef")
+  const PALETTE = 'Apply palette element: ';
+  const type = name.startsWith(PALETTE) ? name.slice(PALETTE.length) : null;
+  if (type !== null) {
+    const types = UNDO_TITLES.types[type];
+    const typeName = types ? pick(types, (l) => l.undo.types?.[type]) : type;
+    const applied = pick(UNDO_TITLES.names[`${PALETTE}%1`], (l) => l.undo.names[`${PALETTE}%1`]).replace('%1', typeName);
+    if (done) return t(redo ? 'redone' : 'undone', applied);
+    const which = redo ? 'redo' : 'undo';
+    return pick(UNDO_TITLES[which], (l) => l.undo[which]).replace('%1', applied);
+  }
   const number = /\d+$/.exec(name)?.[0];
   const generic = !UNDO_TITLES.names[name] && number ? name.slice(0, -number.length) + '%1' : name;
   const known = UNDO_TITLES.names[generic];
@@ -2878,9 +2889,41 @@ function showBraille(): void {
   });
 }
 
+// The Palettes panel (palettes.ts, item L10g), downloaded when it first opens, with the default palettes the engine
+// builds (leve_action_palettes); a cell clicked is applied to the selection ("palette-apply").
+let palettes: import('./palettes').Palettes | null = null;
+let palettesLoading: Promise<void> | null = null;
+function showPalettes(): void {
+  const open = panel === 'palettes';
+  if (palettes) palettes.el.hidden = !open;
+  if (!open) return;
+  if (palettes) {
+    void palettes.refresh();
+    return;
+  }
+  palettesLoading ??= import('./palettes').then(({ Palettes }) => {
+    palettes = new Palettes({
+      engine,
+      // (the engine started, with the status bar's texts: the cells' names of the engraving, such as the clefs')
+      ready: async () => {
+        await ready;
+        await giveStatusTexts();
+        return true;
+      },
+      fontsReady: (list) => fontsReady(list).then(() => {}),
+      apply: (args) => {
+        if (current) void noteAction('palette-apply', args);
+      },
+    });
+    panelBody.append(palettes.el);
+    showPalettes();
+  });
+}
+
 function showMixer(): void {
   const open = panel === 'mixer';
-  panelEmpty.hidden = open || panel === 'layout' || panel === 'braille' || panel === 'percussion' || (panel === 'properties' && !propsSection.hidden);
+  panelEmpty.hidden =
+    open || panel === 'palettes' || panel === 'layout' || panel === 'braille' || panel === 'percussion' || (panel === 'properties' && !propsSection.hidden);
   if (mixer) mixer.el.hidden = !open;
   mixer?.show(open && document.visibilityState === 'visible');
   panelMore.setAttribute('aria-disabled', String(!open && panel !== 'layout'));
@@ -2996,6 +3039,7 @@ function showPanel(): void {
   if (panel !== 'properties') propsSection.hidden = true;
   else void showProperties();
   showMixer();
+  showPalettes();
   showLayout();
   showBraille();
   showPercussion();

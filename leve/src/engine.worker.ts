@@ -55,6 +55,7 @@ import {
   type DrumPreview,
   type KitNoteheads,
   type SymbolIcons,
+  type PaletteCells,
   type OpenedScore,
   type OpenWarning,
   type PageFont,
@@ -463,9 +464,22 @@ function translateInstruments(e: Engine): number {
  *  the first selection: kept, so that an engine started again says the selection in that language too. */
 let statusTexts: string | null = null;
 const STATUS_TEXTS = '/work/status.txt';
+/** Item L10g: the palettes' texts in the app's language, given when the Palettes panel first opens: with the status
+ *  bar's, which the engine translates the palettes with (the contexts "palette" and "action") */
+let paletteTexts: string | null = null;
+/** The files the palettes' tree reads when the engine builds it (the cells' elements, laid out), downloaded together
+ *  before, and not one by one while the engine waits (measured: the panel opened with and without a score; those the
+ *  engine has already are skipped) */
+const PALETTE_FILES = [
+  'fonts/leland/Leland.otf', 'fonts/leland/metadata.json', 'fonts/leland/LelandText.otf', 'fonts/bravura/Bravura.otf',
+  'fonts/bravura/metadata.json', 'fonts/bravura/BravuraText.otf', 'fonts/bravura/symcodes.txt', 'fonts/fallback.txt',
+  'fonts/edwin/Edwin-Roman.otf', 'fonts/edwin/Edwin-Bold.otf', 'fonts/edwin/Edwin-Italic.otf',
+  'fonts/musescoreicon/MusescoreIcon.ttf', 'fonts/cut/FreeSans.ttf', 'data/harmony_to_diagram.xml',
+];
 function translateStatus(e: Engine): number {
-  if (statusTexts === null) return 0;
-  e.FS.writeFile(STATUS_TEXTS, new TextEncoder().encode(statusTexts));
+  if (statusTexts === null && paletteTexts === null) return 0;
+  const texts = [statusTexts, paletteTexts].filter((t) => t !== null).join('\n');
+  e.FS.writeFile(STATUS_TEXTS, new TextEncoder().encode(texts));
   const count = e.ccall('leve_status_translate', 'number', ['string'], [STATUS_TEXTS]) as number;
   e.FS.unlink(STATUS_TEXTS);
   return count;
@@ -2771,6 +2785,39 @@ async function handle(data: EngineRequest): Promise<void> {
         const { result, transfer } = await drawnFrom(json);
         const drawn = result.page as DrawPage & Pick<SymbolIcons, 'icons' | 'syms'>;
         reply({ id: data.id, ok: true, result: { ...result, icons: drawn.icons, syms: drawn.syms } }, transfer);
+        break;
+      }
+      case 'palettes': {
+        // Item L10g: the Palettes panel's tree (leve_action_palettes, in the part "edit")
+        if (!engine) throw new Error('the engine has not started');
+        await Promise.all([loadPart('edit'), loadAhead(PALETTE_FILES)]);
+        if (data.texts !== null && data.texts !== paletteTexts) {
+          paletteTexts = data.texts;
+          translateStatus(engine);
+        }
+        const json = text(engine.ccall('leve_action_palettes', 'number', ['string'], [data.actions]));
+        reply({ id: data.id, ok: true, result: json === null ? null : JSON.parse(json).palettes });
+        break;
+      }
+      case 'paletteCells': {
+        // Item L10g: a palette's cells (leve_action_palette_cells, in the part "edit")
+        if (!engine) throw new Error('the engine has not started');
+        await loadPart('edit');
+        const json = text(
+          engine.ccall(
+            'leve_action_palette_cells',
+            'number',
+            ['number', 'number', 'number', 'number', 'string'],
+            [data.palette, data.width, data.height, data.scale, data.color],
+          ),
+        );
+        if (json === null) {
+          reply({ id: data.id, ok: true, result: null });
+          break;
+        }
+        const { result, transfer } = await drawnFrom(json);
+        const drawn = result.page as DrawPage & Pick<PaletteCells, 'cells'>;
+        reply({ id: data.id, ok: true, result: { ...result, cells: drawn.cells } }, transfer);
         break;
       }
       case 'kitExample': {

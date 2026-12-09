@@ -424,7 +424,9 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // Item L10b: NotationInteraction::addBoxes (the frames; the measures are COUNTED_UNDOABLE's), splitSelectedMeasure,
   // joinSelectedMeasures, removeSelectedRange, removeEmptyTrailingMeasures and addImageToItem
   'Add horizontal frame', 'Add vertical frame', 'Add text frame', 'Add fretboard diagram legend', 'Split measure', 'Join measures',
-  'Delete range', 'Remove empty trailing measures', 'Add image'];
+  'Delete range', 'Remove empty trailing measures', 'Add image',
+  // Item L10g (and L10c4's text-insert): NotationInteraction::applyPaletteElement, with the element's type (UNDO_TYPES)
+  'Apply palette element: %1'];
 // Item L10b: the names with a count (TranslatableString("undoableAction", "Add %Ln measure(s)", nullptr, count), a
 // <message numerus="yes">): every plural form of each translation, as Qt's tr picks one by the count (undoTitle on the
 // page); a language without a translation has the source's text, its %Ln the count
@@ -477,17 +479,24 @@ const numerusForms = (code) => {
 };
 const countedForms = Object.fromEntries(['en_US', 'pt_BR', ...Object.values(LOCALES)].map((code) => [code, numerusForms(code)]));
 const countedName = (code, name) => countedForms[code].get(name) ?? [name];
+// Item L10g: the elements' types a name puts in ("Apply palette element: %1" with EngravingItem::typeUserName, a
+// TranslatableString("engraving", "Clef(s)", nullptr, 1) of typesconv.cpp): their form for one, in each language
+const typesSource = readFileSync(join(ms, 'src/engraving/types/typesconv.cpp'), 'utf8');
+const UNDO_TYPES = [...new Set([...typesSource.matchAll(/TranslatableString\("engraving",\s*"([^"]+)",\s*nullptr,\s*1\)/g)].map((m) => m[1]))];
+if (UNDO_TYPES.length < 80 || !UNDO_TYPES.includes('Clef(s)')) throw new Error(`typesconv.cpp: ${UNDO_TYPES.length} types`);
 const undoTitles = {
   undo: { en: 'Undo ‘%1’', pt: ptOf('action', 'Undo ‘%1’') },
   redo: { en: 'Redo ‘%1’', pt: ptOf('action', 'Redo ‘%1’') },
   names: Object.fromEntries(UNDOABLE.map((name) => [name, { en: undoName('en_US', name, () => name), pt: undoName('pt_BR', name, () => ptOf('undoableAction', name)) }])),
   counted: Object.fromEntries(COUNTED_UNDOABLE.map((name) => [name, { en: countedName('en_US', name), pt: countedName('pt_BR', name) }])),
+  types: Object.fromEntries(UNDO_TYPES.map((name) => [name, { en: undoName('en_US', name, () => name), pt: undoName('pt_BR', name, () => name) }])),
 };
 const undoX = mapX((l) => ({
   undo: xOf('action', 'Undo ‘%1’')[l],
   redo: xOf('action', 'Redo ‘%1’')[l],
   names: Object.fromEntries(UNDOABLE.map((name) => [name, undoName(LOCALES[l], name, () => xOf('undoableAction', name)[l])])),
   counted: Object.fromEntries(COUNTED_UNDOABLE.map((name) => [name, countedName(LOCALES[l], name)])),
+  types: Object.fromEntries(UNDO_TYPES.map((name) => [name, undoName(LOCALES[l], name, () => name)])),
 }));
 const actionsText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // The titles (en, pt, with & before the letter that opens it from the keyboard) and shortcuts (k) of the actions
@@ -506,6 +515,8 @@ export const UNDO_TITLES: {
   names: Record<string, { en: string; pt: string }>;
   /** Item L10b: the names with a count (%Ln): each language's plural forms (Qt's numerus), picked by the count */
   counted: Record<string, { en: string[]; pt: string[] }>;
+  /** Item L10g: the elements' types a name puts in ("Apply palette element: %1"), their form for one */
+  types: Record<string, { en: string; pt: string }>;
 } = ${JSON.stringify(undoTitles)};
 `;
 
@@ -1840,7 +1851,51 @@ export const COMMON_TEXT_SYMBOLS: number[] = ${JSON.stringify(specialCodes('comm
 export const UNICODE_RANGES: [number, number, InLanguages][] = ${JSON.stringify(unicodeRanges)};
 `;
 
+// Item L10g: the palettes. The engine builds them as palettecreator.cpp does; what it cannot know without the app's
+// UiActionsRegister is each ActionIcon's action (Palette::appendActionIcon): its IconCode (framework/ui/view/iconcodes.h)
+// and its name (the description, else the title, raw), here for each action palettecreator.cpp names
+// (leve/src/paletteData.ts, given to leve_action_palettes). And the texts the engine translates the palettes' and
+// cells' names with that the status bar's file has not (PaletteCell::translationContext: "palette", and "action" for
+// these actions), in each language but English (leve/src/locales/palette.<code>.data.ts, in the form of the status
+// bar's), downloaded when the panel first opens.
+const outPalette = 'leve/src/paletteData.ts';
+const paletteSource = readFileSync(join(ms, 'src/palette/internal/palettecreator.cpp'), 'utf8');
+const iconCodes = new Map(
+  [...readFileSync(join(ms, 'src/framework/ui/view/iconcodes.h'), 'utf8').matchAll(/^\s*(\w+)\s*=\s*0x([0-9A-Fa-f]+)\s*,/gm)].map((m) => [m[1], m[2].toLowerCase()]),
+);
+const paletteActionCodes = [...new Set([...paletteSource.matchAll(/appendActionIcon\(ActionIconType::\w+,\s*"([^"]+)"/g)].map((m) => m[1]))];
+if (paletteActionCodes.length < 30) throw new Error(`palettecreator.cpp: ${paletteActionCodes.length} action icons`);
+const paletteActions = paletteActionCodes.map((code) => {
+  const named = [...uiActionBodies.matchAll(new RegExp(String.raw`ActionCode\s+(\w+)\s*(?:\(|=)\s*"${code.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}"`, 'g'))].map((m) => m[1]);
+  const start = [`UiAction("${code}"`, ...named.map((name) => `UiAction(${name},`)].map((s) => uiActionBodies.indexOf(s)).find((i) => i >= 0);
+  if (start === undefined) throw new Error(`no UiAction for ${code}`);
+  const body = uiActionBodies.slice(start + 9, uiActionBodies.indexOf('UiAction(', start + 9));
+  const [title, description] = [...body.matchAll(new RegExp(String.raw`TranslatableString\(\s*${cString}\s*,\s*${cString}\s*\)`, 'g'))].map((m) => [unescape(m[1]), unescape(m[2])]);
+  const icon = body.match(/IconCode::Code::(\w+)/)?.[1];
+  if (!title || !icon || !iconCodes.has(icon)) throw new Error(`no title or icon for ${code}`);
+  if (title[0] !== 'action' || (description && description[0] !== 'action')) throw new Error(`${code}: not in the context "action"`);
+  return [code, iconCodes.get(icon), description && description[1] ? description[1] : title[1]];
+});
+const paletteDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L10g: the actions the palettes' ActionIcons name (Palette::appendActionIcon), for the engine: a line "code\\ticon\\tname"
+// each, with its IconCode in hexadecimal and its description, else its title (UiActionsRegister), in English.
+export const PALETTE_ACTIONS = ${JSON.stringify(paletteActions.map((a) => a.join('\t')).join('\n'))};
+`;
+const paletteActionNames = paletteActions.map((a) => a[2]);
+const paletteTexts = Object.fromEntries(
+  Object.entries({ pt: 'pt_BR', ...LOCALES }).map(([l, code]) => [
+    `leve/src/locales/palette.${l}.data.ts`,
+    `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// The palettes' texts in ${l === 'pt' ? 'Brazilian Portuguese' : LANGUAGE_NAMES[l]} for the engine (item L10g): MuseScore's translation (share/locale/musescore_${code}.ts) of
+// the context "palette" and of the palettes' actions' names (context "action"), in the form of the status bar's file.
+export default ${JSON.stringify([...translationLines(`musescore_${code}.ts`, ['palette']), ...translationLines(`musescore_${code}.ts`, ['action'], paletteActionNames)].join('\n'))};
+`,
+  ]),
+);
+
 const outputs = {
+  [outPalette]: paletteDataText,
+  ...paletteTexts,
   [outSpecial]: specialDataText,
   [outNewScore]: newScoreDataText,
   [outTuplet]: tupletDataText,

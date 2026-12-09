@@ -274,6 +274,23 @@ export interface SymbolIcons extends DrawnPage {
   syms: [string, string][];
 }
 
+/** Item L10g: a palette of the Palettes panel (leve_action_palettes, PaletteCreator::newDefaultPaletteTree): its name in
+ *  the app's language, whether the default tree shows it, its cells' size and scale, and each cell's name, element type
+ *  and, for an ActionIcon, its action's code. */
+export interface PaletteData {
+  name: string;
+  visible: boolean;
+  mag: number;
+  grid: [number, number];
+  drawGrid: boolean;
+  cells: { name: string; type: string; action: string }[];
+}
+
+/** Item L10g: a palette's cells (leve_action_palette_cells), one under the other (`cells`: [width, height, count]). */
+export interface PaletteCells extends DrawnPage {
+  cells: [number, number, number];
+}
+
 /** Item L9r21: Customize kit's picture of the drum (leve_action_kit_example), one unit to one pixel of `size`. */
 export interface KitExample extends DrawnPage {
   size: [number, number];
@@ -906,6 +923,11 @@ export type EngineRequest =
    *  `color` (leve_action_symbol_icons) */
   | { id: number; type: 'symbolRanges' }
   | { id: number; type: 'symbolIcons'; range: number; first: number; count: number; size: number; color: string }
+  /** Item L10g: the Palettes panel's tree, with the actions' icons and names (paletteData.ts) and the palettes' texts in
+   *  the app's language (locales/palette.<code>.data.ts; null in English) (leve_action_palettes); and the cells of a
+   *  palette, each `width` by `height` pixels at the palettes' scale `scale`, in `color` (leve_action_palette_cells) */
+  | { id: number; type: 'palettes'; actions: string; texts: string | null }
+  | { id: number; type: 'paletteCells'; palette: number; width: number; height: number; scale: number; color: string }
   | {
       id: number;
       type: 'kitExample';
@@ -1053,6 +1075,8 @@ export type EngineResult = {
   kitNoteheads: KitNoteheads | null;
   symbolRanges: [string, number][];
   symbolIcons: SymbolIcons | null;
+  palettes: PaletteData[] | null;
+  paletteCells: PaletteCells | null;
   kitExample: KitExample | null;
   playInputNotes: null;
   playMetronome: null;

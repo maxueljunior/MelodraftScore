@@ -21,16 +21,22 @@
 #include "draw/types/drawdata.h"
 #include "draw/types/font.h"
 #include "engraving/dom/accidental.h"
+#include "engraving/dom/actionicon.h"
 #include "engraving/dom/articulation.h"
 #include "engraving/dom/barline.h"
 #include "engraving/dom/box.h"
 #include "engraving/dom/chord.h"
+#include "engraving/dom/clef.h"
 #include "engraving/dom/drumset.h"
 #include "engraving/dom/factory.h"
+#include "engraving/dom/guitarbend.h"
+#include "engraving/dom/hairpin.h"
 #include "engraving/dom/image.h"
 #include "engraving/dom/input.h"
 #include "engraving/dom/instrtemplate.h"
 #include "engraving/dom/instrument.h"
+#include "engraving/dom/keysig.h"
+#include "engraving/dom/layoutbreak.h"
 #include "engraving/dom/linkedobjects.h"
 #include "engraving/dom/lyrics.h"
 #include "engraving/dom/masterscore.h"
@@ -55,12 +61,14 @@
 #include "engraving/dom/spanner.h"
 #include "engraving/dom/symbol.h"
 #include "engraving/dom/system.h"
+#include "engraving/dom/textlinebase.h"
 #include "engraving/dom/tie.h"
 #include "engraving/dom/timesig.h"
 #include "engraving/dom/tuplet.h"
 #include "engraving/dom/utils.h"
 #include "engraving/editing/editdata.h"
 #include "engraving/editing/editpart.h"
+#include "engraving/editing/editsystemlocks.h"
 #include "engraving/editing/mscoreview.h"
 #include "engraving/editing/splitjoinmeasure.h"
 #include "engraving/editing/textedit.h"
@@ -68,6 +76,7 @@
 #include "engraving/editing/undo.h"
 #include "engraving/infrastructure/imimedata.h"
 #include "engraving/rendering/iscorerenderer.h"
+#include "engraving/rw/rwregister.h"
 #include "engraving/rw/xmlreader.h"
 #include "engraving/style/style.h"
 #include "engraving/types/symnames.h"
@@ -76,6 +85,7 @@
 #include "leveconfiguration.h"
 #include "leveimages.h"
 #include "levenoteinput.h"
+#include "levepalette.h"
 
 using namespace mu::engraving;
 
@@ -437,6 +447,11 @@ const char DRUM_NOTE[] = "drum-note";
 //! cell's chord (PaletteWidget::applyElementAtIndex, NotationInteraction::applyPaletteElement, "Apply palette element:
 //! Chord"). The page sends "drum-apply" with args "P" or "P 1" (with Shift: the drum added to the chord).
 const char DRUM_APPLY[] = "drum-apply";
+
+//! Item L10g: a cell of the Palettes panel applied (PaletteGridView's click: UserPaletteController::applyPaletteElement,
+//! NotationInteraction::applyPaletteElement), and a cell of Insert special characters with no text edited (the same, from
+//! its dialog). The page sends "palette-apply" with args "cell P C M", "sym <name> M" or "char <hex> M" (paletteApply).
+const char PALETTE_APPLY[] = "palette-apply";
 
 //! Item L9r22: "drum-note" (see above). False for args that are not a drum of the input's drumset.
 //! Item L9r23: "-1" alone too, the drum note DrumsetPalette::updateDrumset sets with no cell selected
@@ -1718,10 +1733,9 @@ void doAddSlur(Score* score, EngravingItem* firstItem, EngravingItem* secondItem
 }
 
 //! Item L9e: NotationInteraction::doAddSlur(slurTemplate), with no template ("Add slur": NotationInteraction::startEdit
-//! and apply)
-void doAddSlur(Score* score)
+//! and apply). Item L10g: with the palette's slur as the template (Palette's applyPaletteElement, inside its command)
+void doAddSlur(Score* score, const Slur* slurTemplate = nullptr)
 {
-    const Slur* slurTemplate = nullptr;
     score->startCmd(TranslatableString("undoableAction", "Add slur"));
 
     ChordRest* firstChordRest = nullptr;
@@ -4527,6 +4541,588 @@ bool textInsert(Score* score, const std::string& args)
     return true;
 }
 
+// --- Item L10g: a palette's cell applied to the selection (PALETTE_APPLY)
+
+//! NotationInteraction::selectAndStartEditIfNeeded
+void selectAndStartEditIfNeeded(Score* score, EngravingItem* element)
+{
+    if (element->isSpanner() && !toSpanner(element)->segmentsEmpty()) {
+        element = toSpanner(element)->frontSegment();
+    }
+    score->select(element, SelectType::SINGLE, 0);
+    if (element->needStartEditingAfterSelecting()) {
+        startEditElement(score, element);
+    }
+}
+
+//! NotationInteraction::applyDropPaletteElement ("Copied from Palette applyDrop"): the element read again from its
+//! XML (the drag and drop's way) and dropped on `target`. (No text is edited here: the action ends its editing first.
+//! An instrument change, which asks for the instrument, and a fretboard diagram, whose chord symbol is edited next, are
+//! not applied: the page does not send them.)
+void applyDropPaletteElement(Score* score, EngravingItem* target, EngravingItem* e, KeyboardModifiers modifiers,
+                             track_idx_t track = muse::nidx)
+{
+    if (!target) {
+        return;
+    }
+    EditData dropData(&s_editView);
+    dropData.modifiers = modifiers;
+    dropData.dropElement = e;
+    dropData.track = (track == muse::nidx) ? target->track() : track;
+
+    if (target->acceptDrop(dropData)) {
+        // use same code path as drag&drop
+        muse::ByteArray a = e->mimeData();
+        XmlReader n(a);
+        Fraction duration;      // dummy
+        PointF dragOffset;
+        ElementType type = EngravingItem::readType(n, &dragOffset, &duration);
+        dropData.dropElement = Factory::createItem(type, score->dummy());
+        rw::RWRegister::reader()->readItem(dropData.dropElement, n);
+        dropData.dropElement->styleChanged();       // update to local style
+
+        EngravingItem* el = target->drop(dropData);
+
+        if (el && el->hasVoiceAssignmentProperties()) {
+            // If target has voice assignment properties, dropped element takes those and discards the default
+            if (!target->hasVoiceAssignmentProperties()) {
+                el->setInitialTrackAndVoiceAssignment(target->track(), !!(modifiers & ControlModifier));
+            }
+        }
+
+        if (el && !score->inputState().noteEntryMode()) {
+            selectAndStartEditIfNeeded(score, el);
+        }
+
+        dropData.dropElement = nullptr;
+    }
+}
+
+//! NotationInteraction::applyLineNoteToNote
+void applyLineNoteToNote(Score* score, Note* note1, Note* note2, EngravingItem* line)
+{
+    EditData dropData(&s_editView);
+
+    Chord* chord1 = note1->chord();
+    Chord* chord2 = note2->chord();
+    bool swapNotes = chord2->tick() < chord1->tick() || chord2->graceIndex() > chord1->graceIndex()
+                     || (chord2->isGraceBefore() && chord2->parent() == chord1)
+                     || (chord1->isGraceAfter() && chord1->parent() == chord2);
+
+    if (swapNotes) {
+        std::swap(note1, note2);
+    }
+
+    if (line->isActionIcon() && (toActionIcon(line)->actionType() == ActionIconType::STANDARD_BEND
+                                 || toActionIcon(line)->actionType() == ActionIconType::DIVE)) {
+        score->addGuitarBend(toActionIcon(line)->actionType() == ActionIconType::STANDARD_BEND
+                             ? GuitarBendType::BEND : GuitarBendType::DIVE, note1, note2);
+    } else if (line->isActionIcon() && toActionIcon(line)->actionType() == ActionIconType::NOTE_ANCHORED_LINE) {
+        score->addNoteLine();
+    } else if (line->isSLine()) {
+        SLine* dropLine = ((SLine*)line->clone());
+        dropData.dropElement = dropLine;
+        if (note1->acceptDrop(dropData)) {
+            dropLine->setEndElement(note2);
+            dropLine->styleChanged();
+
+            EngravingItem* el = note1->drop(dropData);
+            if (el && !score->inputState().noteEntryMode()) {
+                //! doSelect({ el }, SINGLE)
+                score->select(el, SelectType::SINGLE, 0);
+            }
+
+            dropData.dropElement = nullptr;
+        }
+    }
+}
+
+//! NotationInteraction::applyPaletteElementToList
+void applyPaletteElementToList(EngravingItem* element, Score* score, const Selection& sel, KeyboardModifiers modifiers)
+{
+    const ElementType elementType = element->type();
+
+    ChordRest* cr1 = sel.firstChordRest();
+    ChordRest* cr2 = sel.lastChordRest();
+    bool addSingle = false;           // add a single line only
+    if (cr1 && cr2 == cr1) {
+        // one chordrest selected, ok to add line
+        addSingle = true;
+    } else if (sel.elements().size() == 2 && cr1 && cr2 && cr1 != cr2) {
+        // two chordrests selected
+        // must be on same staff in order to add line, except for slur
+        if (element->isSlur() || cr1->staffIdx() == cr2->staffIdx()) {
+            addSingle = true;
+        } else if (sel.element() && sel.element()->isSlurSegment() && element->isHammerOnPullOff()) {
+            addSingle = true;
+        }
+    }
+
+    auto isEntryDrumStaff = [score]() {
+        const InputState& is = score->inputState();
+        const Staff* staff = score->staff(track2staff(is.track()));
+        return staff ? staff->staffType(is.tick())->group() == StaffGroup::PERCUSSION : false;
+    };
+
+    const bool elementIsStandardBend = element->isActionIcon() && (toActionIcon(element)->actionType() == ActionIconType::STANDARD_BEND
+                                                                   || toActionIcon(element)->actionType() == ActionIconType::DIVE);
+    const bool elementIsNoteLine = element->isActionIcon() && toActionIcon(element)->actionType() == ActionIconType::NOTE_ANCHORED_LINE;
+    const bool isLineNoteToNote = (element->isGlissando() || elementIsStandardBend || elementIsNoteLine)
+                                  && sel.isList() && sel.elements().size() == 2
+                                  && sel.elements()[0]->isNote() && sel.elements()[1]->isNote()
+                                  && sel.elements()[1]->tick() != sel.elements()[0]->tick();
+
+    if (isEntryDrumStaff() && element->isChord()) {
+        //! (the palettes' chords are the legacy percussion panel's: its "drum-apply", item L9r23)
+        return;
+    }
+
+    if (element->isLayoutBreak()) {
+        LayoutBreak* breakElement = toLayoutBreak(element);
+        score->cmdToggleLayoutBreak(breakElement->layoutBreakType());
+        return;
+    }
+
+    if (element->isActionIcon()) {
+        const ActionIcon* icon = toActionIcon(element);
+        switch (icon->actionType()) {
+        case ActionIconType::SYSTEM_LOCK: {
+            EditSystemLocks::applyLockToSelection(score);
+            return;
+        }
+        case ActionIconType::PARENTHESES: {
+            if (!sel.noteList().empty()) {
+                score->cmdAddParenthesesToNotes();
+                return;
+            }
+        }
+        default:
+            break;
+        }
+    }
+
+    if (element->isSlur()) {
+        doAddSlur(score, toSlur(element));
+        return;
+    }
+
+    if (element->isSLine() && !element->isGlissando() && !element->isGuitarBend() && addSingle) {
+        Segment* startSegment = cr1->segment();
+        Segment* endSegment = cr2->segment();
+        if (elementType == ElementType::PEDAL && cr2 != cr1) {
+            endSegment = endSegment->nextCR(cr2->track());
+        } else {
+            // Ensure that list-selection results in the same endSegment as range selection
+            endSegment = cr2->nextSegmentAfterCR(SegmentType::ChordRest | SegmentType::EndBarLine | SegmentType::Clef);
+        }
+        Spanner* spanner = toSpanner(element->clone());
+        spanner->setScore(score);
+        spanner->styleChanged();
+        if (spanner->isHairpin()) {
+            score->addHairpin(toHairpin(spanner), cr1, cr2);
+            if (!spanner->segmentsEmpty() && !score->noteEntryMode()) {
+                SpannerSegment* frontSegment = spanner->frontSegment();
+                score->select(frontSegment);
+                startEditElement(score, frontSegment);
+            }
+        } else {
+            bool firstStaffOnly = isSystemTextLine(element) && !(modifiers & ControlModifier);
+            staff_idx_t targetStaff = firstStaffOnly ? 0 : cr1->staffIdx();
+            score->cmdAddSpanner(spanner, targetStaff, startSegment, endSegment, !!(modifiers & ControlModifier));
+        }
+        if (spanner->hasVoiceAssignmentProperties()) {
+            spanner->setInitialTrackAndVoiceAssignment(cr1->track(), !!(modifiers & ControlModifier));
+        } else if (spanner->isVoiceSpecific()) {
+            spanner->setTrack(cr1->track());
+        }
+        return;
+    }
+
+    if (element->isArticulationFamily() && sel.elements().size() == 1) {
+        // understand adding an articulation to another articulation as adding it to the chord it's attached to
+        EngravingItem* e = sel.elements().front();
+        if (e->isArticulationFamily()) {
+            if (Chord* c = toChord(toArticulation(e)->explicitParent())) {
+                applyDropPaletteElement(score, c->notes().front(), element, modifiers);
+            }
+        } else {
+            applyDropPaletteElement(score, e, element, modifiers);
+        }
+        return;
+    }
+
+    if (isLineNoteToNote) {
+        applyLineNoteToNote(score, toNote(sel.elements()[0]), toNote(sel.elements()[1]), element);
+        return;
+    }
+
+    if ((element->isClef() || element->isTimeSig() || element->isKeySig()) && score->noteEntryMode()) {
+        // in note input mode place clef / time sig / key sig before cursor
+        EngravingItem* e = score->inputState().cr();
+        if (!e) {
+            e = sel.elements().front();
+        } else if (e->isChord()) {
+            e = toChord(e)->notes().front();
+        }
+        applyDropPaletteElement(score, e, element, modifiers);
+        return;
+    }
+
+    bool unique;
+    std::vector<EngravingItem*> targetElements = filterTargetElements(sel, element, unique);
+
+    for (EngravingItem* target : targetElements) {
+        applyDropPaletteElement(score, target, element, modifiers);
+    }
+}
+
+//! NotationInteraction::applyPaletteElementToRange
+void applyPaletteElementToRange(EngravingItem* element, Score* score, const Selection& sel, KeyboardModifiers modifiers)
+{
+    const ElementType elementType = element->type();
+
+    bool isMeasureAnchoredElement = false;
+    std::vector<EngravingItem*> targetElements = filterTargetElements(sel, element, isMeasureAnchoredElement);
+    if (isMeasureAnchoredElement) {
+        if (elementType == ElementType::BAR_LINE) {
+            // In a range selection, add barlines to all selected measures
+            for (EngravingItem* target : targetElements) {
+                applyDropPaletteElement(score, target->findMeasure(), element, modifiers, target->track());
+            }
+        } else {
+            for (EngravingItem* target : targetElements) {
+                applyDropPaletteElement(score, target, element, modifiers);
+            }
+        }
+        return;
+    }
+
+    if (elementType == ElementType::LAYOUT_BREAK) {
+        LayoutBreak* breakElement = toLayoutBreak(element);
+        score->cmdToggleLayoutBreak(breakElement->layoutBreakType());
+        return;
+    }
+
+    if (element->isClef() || element->isKeySig() || element->isTimeSig()) {
+        Measure* m1 = sel.startSegment()->measure();
+        Measure* m2 = sel.endSegment() ? sel.endSegment()->measure() : nullptr;
+        if (m2 == m1 && sel.startSegment()->rtick().isZero()) {
+            m2 = nullptr;             // don't restore original if one full measure selected
+        } else if (m2) {
+            m2 = m2->nextMeasureMM();
+        }
+        // Clefs always apply to every selected staff, key and time signatures only when added locally
+        const bool applyToEachStaff = element->isClef() || !!(modifiers & ControlModifier);
+        staff_idx_t staffIdx1 = sel.staffStart();
+        staff_idx_t staffIdx2 = applyToEachStaff ? sel.staffEnd() : staffIdx1 + 1;
+        for (staff_idx_t i = staffIdx1; i < staffIdx2; ++i) {
+            // For clefs, use mid-measure changes if appropriate
+            // Mid-measure key signature changes are done via list selections
+            EngravingItem* e1 = nullptr;
+            EngravingItem* e2 = nullptr;
+            if (element->isClef()) {
+                if (sel.startSegment()->isChordRestType() && sel.startSegment()->rtick().isNotZero()) {
+                    ChordRest* cr = toChordRest(sel.startSegment()->nextChordRest(staff2track(i)));
+                    if (cr && cr->isChord()) {
+                        e1 = toChord(cr)->upNote();
+                    } else {
+                        e1 = cr;
+                    }
+                }
+                if (sel.endSegment() && sel.endSegment()->segmentType() == SegmentType::ChordRest) {
+                    ChordRest* cr = toChordRest(sel.endSegment()->nextChordRest(staff2track(i)));
+                    if (cr && cr->isChord()) {
+                        e2 = toChord(cr)->upNote();
+                    } else {
+                        e2 = cr;
+                    }
+                }
+            }
+            // restore clef/keysig/timesig that was in effect at end of selection
+            if (m2 || e2) {
+                Staff* staff = score->staff(i);
+                Fraction tick2 = sel.endSegment()->tick();
+                EngravingItem* oelement = nullptr;
+                switch (elementType) {
+                case ElementType::CLEF:
+                {
+                    Clef* oclef = Factory::createClef(score->dummy()->segment());
+                    oclef->setClefType(staff->clef(tick2));
+                    oelement = oclef;
+                    break;
+                }
+                case ElementType::KEYSIG:
+                {
+                    KeySig* okeysig = Factory::createKeySig(score->dummy()->segment());
+                    okeysig->setKeySigEvent(staff->keySigEvent(tick2));
+                    Key ck = okeysig->concertKey();
+                    okeysig->setKey(ck);
+                    oelement = okeysig;
+                    break;
+                }
+                case ElementType::TIMESIG:
+                {
+                    TimeSig* otimesig = Factory::createTimeSig(score->dummy()->segment());
+                    otimesig->setFrom(staff->timeSig(tick2));
+                    oelement = otimesig;
+                    break;
+                }
+                default:
+                    break;
+                }
+                if (oelement) {
+                    if (e2) {
+                        applyDropPaletteElement(score, e2, oelement, modifiers);
+                    } else {
+                        applyDropPaletteElement(score, m2, oelement, modifiers, staff2track(i));
+                    }
+                    delete oelement;
+                }
+            }
+            // apply new clef/keysig/timesig
+            if (e1) {
+                applyDropPaletteElement(score, e1, element, modifiers);
+            } else {
+                applyDropPaletteElement(score, m1, element, modifiers, staff2track(i));
+            }
+        }
+        return;
+    }
+
+    if (element->isSlur()) {
+        doAddSlur(score, toSlur(element));
+        return;
+    }
+
+    if (element->isSLine() && elementType != ElementType::GLISSANDO) {
+        Segment* startSegment = sel.startSegment();
+        Segment* endSegment = sel.endSegment();
+        bool firstStaffOnly = isSystemTextLine(element) && !(modifiers & ControlModifier);
+        staff_idx_t startStaff = firstStaffOnly ? 0 : sel.staffStart();
+        staff_idx_t endStaff   = firstStaffOnly ? 1 : sel.staffEnd();
+        for (staff_idx_t i = startStaff; i < endStaff; ++i) {
+            Spanner* spanner = toSpanner(element->clone());
+            spanner->setScore(score);
+            spanner->styleChanged();
+            score->cmdAddSpanner(spanner, i, startSegment, endSegment, !!(modifiers & ControlModifier));
+            if (spanner->hasVoiceAssignmentProperties()) {
+                spanner->setInitialTrackAndVoiceAssignment(staff2track(i), !!(modifiers & ControlModifier));
+            }
+            selectAndStartEditIfNeeded(score, spanner);
+        }
+        return;
+    }
+
+    if (element->isTextBase() && !element->isFingering() && !element->isSticking()) {
+        Segment* firstSegment = sel.startSegment();
+        staff_idx_t firstStaffIndex = sel.staffStart();
+        staff_idx_t lastStaffIndex = sel.staffEnd();
+
+        // A text should only be added at the start of the selection
+        // There shouldn't be a text at each element
+        if (element->systemFlag()) {
+            applyDropPaletteElement(score, firstSegment->firstElementForNavigation(0), element, modifiers);
+        } else {
+            for (staff_idx_t staff = firstStaffIndex; staff < lastStaffIndex; staff++) {
+                applyDropPaletteElement(score, firstSegment->firstElementForNavigation(staff), element, modifiers);
+            }
+        }
+        return;
+    }
+
+    if (element->isActionIcon()) {
+        const ActionIconType actionType = toActionIcon(element)->actionType();
+        switch (actionType) {
+        case ActionIconType::SYSTEM_LOCK: {
+            EditSystemLocks::applyLockToSelection(score);
+            return;
+        }
+        case ActionIconType::PARENTHESES: {
+            score->cmdAddParenthesesToNotes();
+            return;
+        }
+        case ActionIconType::STANDARD_BEND:
+        case ActionIconType::PRE_BEND:
+        case ActionIconType::GRACE_NOTE_BEND:
+        case ActionIconType::SLIGHT_BEND:
+        case ActionIconType::DIVE:
+        case ActionIconType::PRE_DIVE:
+        case ActionIconType::DIP:
+        case ActionIconType::SCOOP:
+        {
+            // Insertion of bend may alter the segment list, so collect the original list here and loop on this
+            std::vector<Segment*> segList;
+            for (Segment* seg = sel.startSegment(); seg && seg != sel.endSegment(); seg = seg->next1()) {
+                if (seg->isChordRestType()) {
+                    segList.push_back(seg);
+                }
+            }
+            const track_idx_t track1 = staff2track(sel.staffStart());
+            const track_idx_t track2 = staff2track(sel.staffEnd());
+            for (Segment* seg : segList) {
+                for (track_idx_t track = track1; track < track2; ++track) {
+                    EngravingItem* item = seg->element(track);
+                    if (!item || !item->isChord()) {
+                        continue;
+                    }
+                    for (Note* note : toChord(item)->notes()) {
+                        applyDropPaletteElement(score, note, element, modifiers);
+                    }
+                }
+            }
+            return;
+        }
+        default: break;
+        }
+    }
+
+    const track_idx_t track1 = staff2track(sel.staffStart());
+    const track_idx_t track2 = staff2track(sel.staffEnd());
+    Segment* startSegment = sel.startSegment();
+    Segment* endSegment = sel.endSegment();           //keep it, it could change during the loop
+
+    const bool rangeContainsMultiNoteChords = sel.rangeContainsMultiNoteChords();
+
+    const auto applyDropPaletteElementToChord = [score, element, modifiers, rangeContainsMultiNoteChords](Chord* chord) {
+        const size_t totalNotesInChord = chord->notes().size();
+        for (size_t noteIdx = 0; noteIdx < totalNotesInChord; ++noteIdx) {
+            Note* note = chord->notes().at(noteIdx);
+            if (!note || !score->selectionFilter().canSelectNoteIdx(noteIdx, totalNotesInChord, rangeContainsMultiNoteChords)) {
+                continue;
+            }
+            applyDropPaletteElement(score, note, element, modifiers);
+            if (!element->isAccidental() && !element->isNoteHead() && !element->isGlissando() && !element->isChordLine()) {
+                // Only need to apply to one note...
+                break;
+            }
+        }
+    };
+
+    for (Segment* s = startSegment; s && s != endSegment; s = s->next1()) {
+        for (track_idx_t track = track1; track < track2; ++track) {
+            EngravingItem* e = s->element(track);
+            if (!e || !score->selectionFilter().canSelect(e) || !score->selectionFilter().canSelectVoice(track)) {
+                continue;
+            }
+            if (!e->isChord()) {
+                // do not apply articulation or fermata to barline in a range selection
+                if (!e->isBarLine() || !element->isArticulationOrFermata()) {
+                    applyDropPaletteElement(score, e, element, modifiers);
+                }
+                continue;
+            }
+
+            Chord* chord = toChord(e);
+            applyDropPaletteElementToChord(chord);
+        }
+        if (!element->placeMultiple()) {
+            break;
+        }
+    }
+}
+
+//! Item L10g: "palette-apply" (see PALETTE_APPLY). NotationInteraction::applyPaletteElement ("Apply palette element:
+//! %1") with the element of a palette's cell, `args` "cell P C M" (the cell C of the palette P of leve::paletteTree), or
+//! of a cell of Insert special characters with no text edited, "sym <SMuFL name> M" (a Symbol) or "char <hexadecimal>
+//! M" (an FSymbol); M the keys held, 1 for Shift and 2 for Ctrl. False when there is nothing selected or no such cell.
+bool paletteApply(Score* score, const std::string& args, leve::ActionOut& out)
+{
+    std::istringstream in(args);
+    std::string kind;
+    in >> kind;
+    EngravingItem* element = nullptr;
+    std::unique_ptr<EngravingItem> owned;
+    if (kind == "cell") {
+        size_t palette = 0;
+        size_t cell = 0;
+        if (!(in >> palette >> cell)) {
+            return false;
+        }
+        const mu::palette::PaletteCell* found = leve::paletteCell(palette, cell);
+        if (!found || !found->element || found->element->isInstrumentChange() || found->element->isFretDiagram()) {
+            return false;
+        }
+        element = found->element.get();
+    } else if (kind == "sym" || kind == "char") {
+        std::string value;
+        in >> value;
+        if (kind == "sym") {
+            const SymId id = SymNames::symIdByName(String::fromUtf8(value.c_str()));
+            if (id == SymId::noSym) {
+                return false;
+            }
+            Symbol* symbol = Factory::createSymbol(gpaletteScore->dummy());
+            symbol->setSym(id);
+            owned.reset(symbol);
+        } else {
+            char* end = nullptr;
+            const unsigned long code = std::strtoul(value.c_str(), &end, 16);
+            if (value.empty() || *end || code == 0 || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) {
+                return false;
+            }
+            FSymbol* symbol = Factory::createFSymbol(gpaletteScore->dummy());
+            symbol->setCode(static_cast<char32_t>(code));
+            owned.reset(symbol);
+        }
+        element = owned.get();
+    } else {
+        return false;
+    }
+    int keys = 0;
+    in >> keys;
+    KeyboardModifiers modifiers = NoModifier;
+    if (keys & 1) {
+        modifiers |= ShiftModifier;
+    }
+    if (keys & 2) {
+        modifiers |= ControlModifier;
+    }
+
+    const Selection sel = score->selection();   // make a copy of selection state before applying the operation.
+    if (sel.isNone()) {
+        return false;
+    }
+    out.click.wasRange = sel.isRange();
+
+    score->startCmd(TranslatableString("undoableAction", "Apply palette element: %1").arg(element->typeUserName()));
+    if (sel.isList()) {
+        applyPaletteElementToList(element, score, sel, modifiers);
+    } else if (sel.isRange()) {
+        applyPaletteElementToRange(element, score, sel, modifiers);
+    }
+    score->setSelectionChanged(true);
+    score->endCmd();
+    leve::noteInputSelectionNotify(score);
+    leve::checkAndShowError();
+    out.click.isRange = score->selection().isRange();
+    out.click.changed = true;
+    return true;
+}
+
+//! Item L10g: "palette-apply" while a text is edited: a palette's Symbol or FSymbol goes into the text as Insert special
+//! characters' cells do (textInsert); anything else is not taken (TextBase::acceptDrop)
+bool paletteApplyToText(Score* score, const std::string& args)
+{
+    std::istringstream in(args);
+    std::string kind;
+    size_t palette = 0;
+    size_t cell = 0;
+    if (!(in >> kind >> palette >> cell) || kind != "cell") {
+        return false;
+    }
+    const mu::palette::PaletteCell* found = leve::paletteCell(palette, cell);
+    const EngravingItem* element = found ? found->element.get() : nullptr;
+    if (element && element->isSymbol()) {
+        return textInsert(score, "sym " + std::string(SymNames::nameForSymId(toSymbol(element)->sym()).ascii()));
+    }
+    if (element && element->isFSymbol()) {
+        char hex[16];
+        std::snprintf(hex, sizeof(hex), "%x", static_cast<unsigned>(toFSymbol(element)->code()));
+        return textInsert(score, std::string("char ") + hex);
+    }
+    return false;
+}
+
 //! Item L10c2: the formatting of the text edited (textFormatOf's codes). NotationInteraction::toggleFontStyle ("Format
 //! text": the style the selection has, or the cursor's, with the one asked for switched) and toggleVerticalAlignment
 //! (the subscript or superscript, or back to normal when it is that already); and for the font and the size,
@@ -4729,7 +5325,7 @@ bool leve::actionKnown(const std::string& code)
            || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code) || l9r4Action(code) || l9r5Action(code)
            || code == EDIT_STRINGS || code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG || code == PERCUSSION_DRUMSET
            || code == DRUM_NOTE || code == DRUM_APPLY || code == MIDI_INPUT || code == MIDI_REALTIME_ADVANCE || l10bAction(code)
-           || l10cAction(code);
+           || l10cAction(code) || code == PALETTE_APPLY;
 }
 
 const std::vector<std::pair<Note*, int> >& leve::midiNotesEntered()
@@ -4746,7 +5342,7 @@ bool leve::actionMayEdit(const std::string& code)
            || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET || l9rAction(code)
            || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code) || l9r5Action(code) || code == EDIT_STRINGS
            || code == EDIT_KEY || code == EDIT_DRAG || code == PERCUSSION_DRUMSET || code == DRUM_APPLY || code == MIDI_INPUT
-           || code == MIDI_REALTIME_ADVANCE || l10bAction(code) || l10cMayEdit(code);
+           || code == MIDI_REALTIME_ADVANCE || l10bAction(code) || l10cMayEdit(code) || code == PALETTE_APPLY;
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -4873,6 +5469,11 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         }
         if (code == TEXT_INSERT) {
             return textInsert(score, args);
+        }
+        if (code == PALETTE_APPLY) {
+            //! Item L10g: with a text edited, applyDropPaletteElement drops on it with the editing's EditData, and only a
+            //! symbol is taken (TextBase::acceptDrop): the editing goes on either way
+            return paletteApplyToText(score, args);
         }
         if (code != EDIT_ELEMENT && code != EDIT_TEXT) {
             endEditText(score);
@@ -5002,6 +5603,9 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     } else if (code == DRUM_APPLY) {
         //! Item L9r23: a drum of the legacy panel double-clicked
         done = drumApply(score, args, out);
+    } else if (code == PALETTE_APPLY) {
+        //! Item L10g
+        done = paletteApply(score, args, out);
     } else if (code == NOTE_INPUT) {
         toggleNoteInput(score, out);
     } else if (methodOf(code, method)) {

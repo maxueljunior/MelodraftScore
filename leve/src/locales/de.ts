@@ -39,6 +39,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   notYet: 'Noch nicht verfügbar',
   notYetOf: '%1: noch nicht verfügbar',
   panelEmpty: 'Noch nicht verfügbar. Noten schreiben Sie mit der Noteneingabe-Leiste über der Partitur.',
+  palettesFailed: 'Die Paletten konnten nicht geladen werden. Schließen Sie das Panel und öffnen Sie es erneut, um es noch einmal zu versuchen.',
   zoom: 'Zoom',
   zoomBox: 'Zoom in Prozent',
   pageOf: 'Seite %1 von %2',

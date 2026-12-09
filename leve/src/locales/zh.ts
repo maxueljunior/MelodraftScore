@@ -38,6 +38,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   notYet: '暂不可用',
   notYetOf: '%1：暂不可用',
   panelEmpty: '暂不可用。可使用乐谱上方的音符输入工具栏输入音符。',
+  palettesFailed: '无法加载调色板。关闭面板后再次打开即可重试。',
   zoom: '缩放',
   zoomBox: '缩放百分比',
   pageOf: '第 %1 页，共 %2 页',

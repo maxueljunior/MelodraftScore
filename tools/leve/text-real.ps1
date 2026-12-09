@@ -40,6 +40,10 @@ foreach ($step in $list) {
       $run += " key:esc key:esc key:ctrl+f wait:400 key:ctrl+a type:$($token -replace 'find:', '') wait:400 key:enter wait:700"
     } elseif ($token -like 'ins:*') {
       # Item L10c4: the engine's text-insert (check-text.mjs); here the dialog's clicks (real:) do it
+    } elseif ($token -like 'pal:*') {
+      # Item L10g: a palette's cell by its name (check-palettes.mjs): the palettes' search (Ctrl+F9) with the name typed,
+      # and Enter, which applies the first cell found (PaletteTree's applyCurrentElement); Esc ends the search
+      $run += " key:ctrl+f9 wait:1500 text:$($token -replace '^pal:', '') wait:1500 key:enter wait:1500 key:esc wait:800"
     } elseif ($token -like 'real:*') {
       $run += " $($token -replace '^real:', '') wait:800"
     } elseif ($token -like 'type:*' -or $token -like 'text:*') {
