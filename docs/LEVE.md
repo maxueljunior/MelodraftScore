@@ -67,6 +67,7 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
+- [ ] **L14. O ícone do botão Tocar [Sonnet]**: pedido do usuário em 2026-12-09: ao clicar em Tocar, o ícone vira um triângulo torto, sem padrão (cada clique de um jeito). Reproduzir nas três telas, deixar Tocar e Pausa sempre com o mesmo desenho e tamanho, e provar por captura e e2e.
 - [ ] **L10g4. Arrastar uma célula da paleta à partitura [Opus]**: o drop do MuseScore no ponto (`NotationInteraction::drop`, no motor), com o rato e o toque; também dos Caracteres especiais.
 - [ ] **L10g5. Editar as paletas [Opus]**: o resto do menu de cada paleta (Inserir nova paleta, Habilitar edição, Redefinir, Salvar e Carregar `.mpal`, Propriedades da paleta), as propriedades da célula, o "Mais" de cada paleta, e reordenar as paletas arrastando (com "Permitir reordenação das paletas").
 - [ ] **L10g6. Paleta principal [Opus]**: Shift+F9, com Criar armadura e fórmula de compasso e Personalizar (a árvore principal já vem do motor, `master`).
