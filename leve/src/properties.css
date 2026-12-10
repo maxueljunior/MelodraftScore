@@ -358,6 +358,16 @@
   opacity: 0.4;
   cursor: default;
 }
+/* Item L10h3: the Text section, off as a whole while a chord symbol is edited */
+.prop-text-sec {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.prop-flat {
+  padding: 0;
+}
 /* (16 px: Safari on iPhone zooms the page into a smaller box) */
 @media (pointer: coarse) {
   .prop-num input,

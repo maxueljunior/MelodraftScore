@@ -7860,6 +7860,85 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L10h3: the Properties panel's sections of the lines, the slurs, the dynamics and the tempo, and the Text one
+  // (that the .mscx is the real app's, tools/leve/check-properties.mjs checks)
+  test('the Properties panel: the lines and the texts', async ({ page, browser }) => {
+    await start(page);
+    await openShort(page, 'tests/fixtures/properties/lines/lines.mscz');
+    const panel = page.locator('.prop');
+    const section = (name: string) => panel.locator(`[data-sign="${name}"]`);
+    const prop = (key: string) => panel.locator(`[data-prop="${key}"]`).first();
+    const text = panel.locator('.prop-text-sec');
+    const to = async (n: number): Promise<void> => {
+      await page.locator('#score').focus();
+      await page.keyboard.press('Control+Home');
+      for (let i = 0; i < n; i++) await page.keyboard.press('Alt+ArrowRight');
+    };
+    await page.locator('#score').focus();
+    await page.keyboard.press('F8');
+    // A tempo: its number only when it does not follow what is written; and the Text section
+    await to(5);
+    await expect(section('tempo')).toHaveAttribute('open', '');
+    await expect(prop('tempo/tempo')).toBeDisabled();
+    await prop('tempo/followText').click();
+    await expect(prop('tempo/tempo')).toBeEnabled();
+    await expect(prop('tempo/tempo')).toHaveValue('120');
+    const bold = text.locator('[data-toggle="bold"]');
+    await expect(bold).toHaveAttribute('aria-pressed', 'true');
+    await bold.click();
+    await expect(bold).toHaveAttribute('aria-pressed', 'false');
+    await prop('text/size').fill('14');
+    await prop('text/size').press('Enter');
+    await expect(prop('text/size')).toHaveValue('14');
+    // A dynamic: no Text section; between the staves only without a side chosen
+    await to(6);
+    await expect(section('dynamic')).toHaveAttribute('open', '');
+    await expect(text).toBeHidden();
+    await prop('dynamic/voiceAssignment').selectOption('3');
+    await expect(prop('dynamic/voiceAssignment')).toHaveValue('3');
+    await expect(prop('dynamic/centerBetweenStaves').locator('input').first()).toBeEnabled();
+    await prop('dynamic/direction').locator('input[value="1"]').check();
+    await expect(prop('dynamic/centerBetweenStaves').locator('input').first()).toBeDisabled();
+    // A hairpin: its tabs; a text's offset only with the text
+    await to(12);
+    const tab = (name: string) => section('hairpin').getByRole('tab', { name, exact: true });
+    await expect(tab('Posição')).toHaveAttribute('aria-selected', 'true');
+    await tab('Texto').click();
+    await expect(prop('hairpin/lineStyle')).toBeHidden();
+    await prop('hairpin/beginText').fill('poco');
+    await prop('hairpin/beginText').press('Enter');
+    await expect(prop('hairpin/beginText')).toHaveValue('poco');
+    await expect(text).toBeVisible();
+    // A volta: the dashes' length only with dashes
+    await to(30);
+    await expect(prop('volta/endings')).toHaveValue('1');
+    await expect(prop('volta/dashLineLength')).toBeHidden();
+    await prop('volta/lineStyle').locator('input[value="1"]').check();
+    await expect(prop('volta/dashLineLength')).toBeVisible();
+    // A slur, with no tie's placement
+    await to(39);
+    await expect(prop('slur/lineType')).toBeVisible();
+    await expect(prop('slur/tiePlacement')).toBeHidden();
+    await prop('slur/lineType').selectOption('1');
+    await expect(prop('slur/lineType')).toHaveValue('1');
+    await to(43);
+    await expect(prop('tie/tiePlacement')).toBeVisible();
+
+    // A phone: nothing wider than it
+    const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const phone = await context.newPage();
+    await start(phone);
+    await openShort(phone, 'tests/fixtures/properties/lines/lines.mscz');
+    await phone.locator('#score').focus();
+    await phone.keyboard.press('Control+Home');
+    for (let i = 0; i < 18; i++) await phone.keyboard.press('Alt+ArrowRight');
+    await phone.keyboard.press('F8');
+    await expect(phone.locator('[data-sign="pedal"]')).toBeVisible();
+    await expect(phone.locator('.prop-text-sec')).toBeVisible();
+    expect(await phone.locator('#panel .p-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await context.close();
+  });
+
   // Item L9r11: a string tunings selected, the Properties panel shows "Fretted instruments" with Edit strings, whose
   // dialog lists the instrument's strings from the highest; New string… asks for a pitch (the note selection, from
   // middle C), Cancel changes nothing, and OK keeps the strings and frets changed, outside the undo stack (the score

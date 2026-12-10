@@ -6627,6 +6627,10 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         if (code == TEXT_INSERT) {
             return textInsert(score, args);
         }
+        if (leve::inspectorAction(code) && args.compare(0, 5, "text/") == 0) {
+            //! Item L10h3: the Properties panel's Text section: on the text edited, which stays so
+            return leve::inspectorDo(score, code, args);
+        }
         if (code == PALETTE_APPLY) {
             //! Item L10g: with a text edited, applyDropPaletteElement drops on it with the editing's EditData, and only a
             //! symbol is taken (TextBase::acceptDrop): the editing goes on either way

@@ -1,0 +1,4 @@
+[
+{"name":"text/alignV=0","keys":["real:wait:2500","find:1","real:key:f8","real:wait:1500","real:key:f8","real:wait:2500","find:1","nav:87","real:wait:500","real:click:36,231","real:wait:900","real:click:42,582","real:wait:900","real:click:42,582","real:wait:900","set:text/alignV=0"]},
+{"name":"pedal/lineType=6, lv/up=1, lv/minLength=3","keys":["find:1","nav:18","real:wait:500","real:click:36,231","real:wait:900","real:click:276,415","real:wait:900","real:shot:z-ped","real:click:320,500","real:wait:900","set:pedal/lineType=6","find:1","nav:89","real:wait:500","real:click:196,619","real:wait:900","set:lv/up=1","real:click:100,795","real:key:ctrl+a","real:type:3","real:key:tab","real:wait:600","set:lv/minLength=3"]}
+]

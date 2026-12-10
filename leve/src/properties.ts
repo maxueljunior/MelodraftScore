@@ -3,12 +3,13 @@
 // elements selected), and each change is one action with its undo ("inspector-set", leveinspector.cpp). It has so far the
 // General section with its Appearance (GeneralInspectorView.qml, AppearanceSettings.qml) and the Notation section of the
 // notes (NoteSettings.qml: Head, Stem and Beam), of the rests (RestSettings.qml) and, item L10h2, of the other signs
-// (accidentals, articulations, clefs, barlines, frames...: the desktop's notation/*). Where the desktop opens a popup
+// (accidentals, articulations, clefs, barlines, frames...: the desktop's notation/*); item L10h3: those of the lines,
+// slurs, dynamics, tempos and lyrics, and the Text section (TextSettings.qml). Where the desktop opens a popup
 // (Appearance) or "Show more", here the part opens in place. The controls are made once and take their values at each
 // refresh, so that a change does not take the focus, nor a click halfway, from the one in use.
 import './properties.css';
 import { lang, t } from './i18n';
-import { BARLINE_TYPES, HEAD_GROUPS, HEAD_SCHEMES, KEY_MODES, MARKER_TYPES, PROPERTIES, type InLanguages } from './propertiesData';
+import { BARLINE_TYPES, HEAD_GROUPS, HEAD_SCHEMES, KEY_MODES, MARKER_TYPES, PROPERTIES, TEXT_STYLES, type InLanguages } from './propertiesData';
 import type { InspectorProperty, InspectorState } from './protocol';
 
 export interface PropertiesHost {
@@ -20,6 +21,8 @@ export interface PropertiesHost {
   snapped(): boolean;
   setSnapped(snapped: boolean): void;
   configureGrid(): void;
+  /** Item L10h3: "Insert special characters" (show-keys). */
+  specialCharacters(): void;
 }
 
 type Word = keyof typeof PROPERTIES;
@@ -46,6 +49,23 @@ const WINGS: Record<'without' | 'with', InLanguages> = {
 /** The barlines with a repeat's dots, by BarLineType: left, right, and right and left. */
 const REPEATS = [4, 8, 0x40];
 const RIGHT_REPEATS = [8, 0x40];
+
+/** Item L10h3: HookType's: what a line's end may have (TextLineSettingsModel's hook types). */
+const HOOKS: [number, Word][] = [[0, 'hookNormal'], [1, 'hook90'], [2, 'hook45'], [3, 'hook90T'], [4, 'lineArrow'], [5, 'filledArrow']];
+/** What a section of a line with text has: its tabs (LineSettings.qml: Position, Style and Text) and their content. */
+interface LineSpec {
+  /** The first tab, where there is one. */
+  position?: HTMLElement[];
+  /** Before the line's own in the Style tab, and after them. */
+  before?: HTMLElement[];
+  after?: HTMLElement[];
+  showLine?: boolean;
+  diagonal?: boolean;
+  placement?: boolean;
+  /** The ends' choices (null: none to choose). */
+  start?: [number, Word][] | null;
+  end?: [number, Word][] | null;
+}
 
 interface NumberSpec {
   min?: number;
@@ -77,7 +97,7 @@ export class Properties {
 
   constructor(host: PropertiesHost) {
     this.host = host;
-    this.sections.append(this.general(), this.note(), this.rest(), ...this.signs());
+    this.sections.append(this.general(), this.note(), this.rest(), ...this.signs(), ...this.lines(), this.textSection());
     this.el.append(this.empty, this.sections);
     this.show(null, false);
   }
@@ -257,30 +277,50 @@ export class Properties {
       this.more('showMore', this.beamHeight()),
     );
 
+    const { list, buttons, show } = this.tabs(
+      word('note'),
+      TABS.map((name) => [name, bodies[name]]),
+      () => this.tab,
+      (name) => (this.tab = name as Tab),
+    );
+    this.updates.push((state) => {
+      buttons.stem.hidden = buttons.beam.hidden = !full(state);
+      if (!full(state)) this.tab = 'head';
+      show();
+    });
+    return this.section('note', (state) => !!state.note, list, bodies.head, bodies.stem, bodies.beam);
+  }
+
+  /** Tabs, by the words that name them: their list, their buttons, and what shows the one that is open. */
+  private tabs(
+    label: string,
+    bodies: [Word, HTMLElement][],
+    now: () => Word,
+    set: (name: Word) => void,
+  ): { list: HTMLElement; buttons: Record<string, HTMLButtonElement>; show: () => void } {
     const list = make('div', 'prop-tabs');
     list.setAttribute('role', 'tablist');
-    list.setAttribute('aria-label', word('note'));
-    const buttons = { head: make('button', 'prop-tab'), stem: make('button', 'prop-tab'), beam: make('button', 'prop-tab') };
-    const showTab = (): void => {
-      for (const name of TABS) {
-        const selected = name === this.tab;
+    list.setAttribute('aria-label', label);
+    const buttons: Record<string, HTMLButtonElement> = {};
+    const show = (): void => {
+      for (const [name, body] of bodies) {
+        const selected = name === now();
         buttons[name].setAttribute('aria-selected', String(selected));
         buttons[name].tabIndex = selected ? 0 : -1;
-        bodies[name].hidden = !selected;
+        body.hidden = !selected;
       }
     };
-    const choose = (name: Tab): void => {
-      this.tab = name;
-      showTab();
+    const choose = (name: Word): void => {
+      set(name);
+      show();
       buttons[name].focus();
     };
-    for (const name of TABS) {
-      const button = buttons[name];
-      const body = bodies[name];
+    for (const [name, body] of bodies) {
+      const button = make('button', 'prop-tab', word(name));
+      buttons[name] = button;
       button.type = 'button';
       button.id = newId();
       button.setAttribute('role', 'tab');
-      button.textContent = word(name);
       button.dataset.tab = name;
       body.id = newId();
       body.setAttribute('role', 'tabpanel');
@@ -291,20 +331,16 @@ export class Properties {
     }
     list.addEventListener('keydown', (event) => {
       const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-      const open = TABS.filter((name) => !buttons[name].hidden);
+      const open = bodies.map(([name]) => name).filter((name) => !buttons[name].hidden);
       const last = open.length - 1;
-      const to = event.key === 'Home' ? 0 : event.key === 'End' ? last : step ? (open.indexOf(this.tab) + step + open.length) % open.length : -1;
+      const to = event.key === 'Home' ? 0 : event.key === 'End' ? last : step ? (open.indexOf(now()) + step + open.length) % open.length : -1;
       if (to < 0) return;
       event.preventDefault();
       event.stopPropagation();
       choose(open[to]);
     });
-    this.updates.push((state) => {
-      buttons.stem.hidden = buttons.beam.hidden = !full(state);
-      if (!full(state)) this.tab = 'head';
-      showTab();
-    });
-    return this.section('note', (state) => !!state.note, list, bodies.head, bodies.stem, bodies.beam);
+    show();
+    return { list, buttons, show };
   }
 
   private rest(): HTMLElement {
@@ -567,6 +603,400 @@ export class Properties {
     return el;
   }
 
+  // --- Item L10h3: the lines, the slurs, the dynamics, the tempos and the lyrics
+
+  private value(key: string): InspectorProperty['value'] {
+    return this.property(key).value;
+  }
+
+  private lines(): HTMLElement[] {
+    const sp = word('sp');
+    const above: [number, string][] = [[0, word('above')], [1, word('below')]];
+    const placement = (group: string): HTMLElement =>
+      this.choice(`${group}/placement`, 'position', above, false, () => !this.flag(group, 'fixed'));
+    const verse = (key: string): HTMLElement => this.number(key, 'verse', '', { min: 1, step: 1, decimals: 0 });
+    const thickness = (group: string): HTMLElement => this.number(`${group}/lineWidth`, 'thickness', sp, { min: 0.01, max: 10, step: 0.01 });
+    const tall: NumberSpec = { min: 0.1, max: 10, step: 0.1 };
+    const snaps = (group: string): HTMLElement =>
+      this.group(word('adjacentDynamics'), this.checks(this.check(`${group}/snapBefore`, 'snapPrevious'), this.check(`${group}/snapAfter`, 'snapNext')));
+    // (LineStyleSection)
+    const wavy = (): boolean => this.value('glissando/subtype') === 1;
+    const tempo: NumberSpec = { min: 1, max: 999, step: 1 };
+    return [
+      this.slur('slur', 'slur'),
+      this.slur('tie', 'tie'),
+      this.slur('lv', 'laissezVibrer'),
+      this.slur('partialtie', 'partialTie'),
+      this.slur('hopo', 'hopo'),
+      this.line('ottava', 'ottava', {
+        before: [
+          this.select('ottava/subtype', 'type', (['ottava8va', 'ottava8vb', 'ottava15ma', 'ottava15mb', 'ottava22ma', 'ottava22mb'] as const).map((name, at) => [at, word(name)])),
+          this.check('ottava/numbersOnly', 'numbersOnly'),
+        ],
+        showLine: true,
+        diagonal: true,
+        start: null,
+        end: HOOKS.filter(([type]) => type !== 3),
+      }),
+      this.line('hairpin', 'hairpin', {
+        position: [...this.voices('hairpin'), snaps('hairpin')],
+        before: [this.check('hairpin/hairpinCircledTip', 'nienteCircle')],
+        after: [this.row(this.number('hairpin/hairpinHeight', 'height', sp, tall), this.number('hairpin/hairpinContHeight', 'newSystemHeight', sp, tall))],
+        diagonal: true,
+        start: null,
+        end: null,
+      }),
+      this.line('cresc', 'crescendo', { position: [...this.voices('cresc'), snaps('cresc')], showLine: true }),
+      this.line('dim', 'diminuendo', { position: [...this.voices('dim'), snaps('dim')], showLine: true }),
+      this.line('pedal', 'pedal', {}),
+      this.line('volta', 'volta', {
+        before: [this.text('volta/endings', 'repeatList')],
+        showLine: true,
+        diagonal: true,
+        start: null,
+        end: [[0, 'voltaNormal'], [1, 'volta90']],
+      }),
+      this.line('tempochange', 'tempoChange', {
+        position: [
+          placement('tempochange'),
+          this.group(word('adjacentTempo'), this.checks(this.check('tempochange/snapAfter', 'snapNext'))),
+        ],
+        showLine: true,
+        diagonal: true,
+      }),
+      this.line('textline', 'textLine', { placement: true }),
+      this.line('noteline', 'noteLine', { showLine: true }),
+      this.sign(
+        'glissando',
+        'glissando',
+        this.choice('glissando/subtype', 'lineType', [[0, word('straight')], [1, word('wavy')]]),
+        thickness('glissando'),
+        ...this.lineStyle('glissando', () => !wavy()),
+        this.check('glissando/glissandoShowText', 'showText'),
+        this.text('glissando/text', 'text'),
+      ),
+      this.sign(
+        'vibrato',
+        'vibrato',
+        this.select('vibrato/subtype', 'type', (['vibrato', 'vibratoWide', 'vibratoSawtooth', 'vibratoSawtoothWide'] as const).map((name, at) => [at, word(name)])),
+        placement('vibrato'),
+      ),
+      this.sign(
+        'dynamic',
+        'dynamics',
+        this.number('dynamic/musicalSymbolsScale', 'scale', '%', { min: 0, max: 1000, step: 1, decimals: 0 }),
+        this.check('dynamic/avoidBarLines', 'avoidBarlines'),
+        ...this.voices('dynamic'),
+        this.more(
+          'showMore',
+          this.choice('dynamic/centerOnNotehead', 'noteheadAlignment', [[1, word('centerOnNotehead')], [0, word('textCentering')]], true),
+          ...this.frame('dynamic'),
+        ),
+      ),
+      this.sign('expression', 'expression', this.check('expression/snapToDynamics', 'snapDynamics'), ...this.voices('expression')),
+      this.sign(
+        'tempo',
+        'tempo',
+        this.check('tempo/followText', 'followTempo'),
+        this.number('tempo/tempo', 'overrideTempo', word('bpm'), tempo, () => this.value('tempo/followText') === false),
+      ),
+      ...(['atempo', 'tempoprimo'] as const).map((name) =>
+        this.sign(
+          name,
+          name === 'atempo' ? 'aTempo' : 'tempoPrimo',
+          this.check('tempo/followText', 'specificTempo', true),
+          this.number('tempo/tempo', 'tempo', word('bpm'), tempo, () => this.value('tempo/followText') === false),
+        ),
+      ),
+      this.sign('lyrics', 'lyrics', verse('lyrics/no'), this.check('lyrics/avoidBarLines', 'avoidBarlines')),
+      this.sign('lyricsline', 'lyricsLine', thickness('lyricsline')),
+      this.sign('partiallyrics', 'partialLyrics', thickness('partiallyrics'), verse('partiallyrics/no')),
+      this.sign(
+        'chordbracket',
+        'chordBracket',
+        this.choice('chordbracket/bracketRightSide', 'placement', [[0, word('leftSide')], [1, word('rightSide')]]),
+        this.choice('chordbracket/bracketHookPos', 'hooks', [[0, word('both')], [1, word('above')], [2, word('below')]]),
+        this.number('chordbracket/bracketHookLen', 'hookLength', sp, { min: 0.01, max: 10, step: 0.1 }),
+      ),
+    ];
+  }
+
+  private checks(...boxes: HTMLElement[]): HTMLElement {
+    const el = make('div', '');
+    el.append(...boxes);
+    return el;
+  }
+
+  /** SlurAndTieSettings.qml. */
+  private slur(group: string, title: Word): HTMLElement {
+    const auto: [number, string] = [0, word('directionAuto')];
+    return this.sign(
+      group,
+      title,
+      this.when(
+        this.select(`${group}/lineType`, 'style', [[0, word('slurNormal')], [3, word('slurWideDashed')], [2, word('slurDashed')], [1, word('slurDotted')]]),
+        () => this.flag(group, 'style'),
+      ),
+      this.choice(`${group}/up`, 'position', [auto, [1, word('above')], [2, word('below')]]),
+      this.when(
+        this.choice(`${group}/tiePlacement`, group === 'lv' ? 'lvPlacement' : 'tiePlacement', [auto, [1, word('inside')], [2, word('outside')]]),
+        () => this.flag(group, 'tie'),
+      ),
+      this.when(this.number(`${group}/minLength`, 'minimumLength', word('sp'), { min: 1, max: 10, step: 0.1 }), () => this.flag(group, 'length')),
+    );
+  }
+
+  /** VoicesAndPositionSection.qml: whose the sign is (a voice: changeVoice), where, and whether between the staves. */
+  private voices(group: string): HTMLElement[] {
+    const key = `${group}/voiceAssignment`;
+    const select = document.createElement('select');
+    select.dataset.prop = key;
+    const choices: Word[] = ['allInstrument', 'allStaff', 'voice1', 'voice2', 'voice3', 'voice4'];
+    for (const [at, name] of choices.entries()) select.add(new Option(word(name), String(at)));
+    select.addEventListener('change', () => {
+      const chosen = Number(select.value);
+      this.host.set(chosen < 2 ? key : `${group}/voice`, String(chosen < 2 ? chosen : chosen - 2));
+    });
+    this.updates.push(() => {
+      const { value, enabled } = this.property(key);
+      const voice = this.value(`${group}/voice`);
+      select.disabled = !enabled;
+      select.options[1].hidden = select.options[1].disabled = !this.flag(group, 'staves');
+      select.value = value === 2 ? (typeof voice === 'number' ? String(voice + 2) : '') : value === null ? '' : String(value);
+    });
+    const between = this.choice(
+      `${group}/centerBetweenStaves`,
+      'centerStaves',
+      [[0, word('auto')], [1, word('on')], [2, word('off')]],
+      false,
+      () => this.flag(group, 'centering'),
+    );
+    return [
+      this.labelled('voiceAssignment', select),
+      this.choice(`${group}/direction`, 'position', [[0, word('directionAuto')], [1, word('above')], [2, word('below')]]),
+      this.when(between, () => this.flag(group, 'staves')),
+    ];
+  }
+
+  /** LineStyleSection: the line's style, and the dashes' length and gap when it has them. */
+  private lineStyle(group: string, enabled: Test): HTMLElement[] {
+    const key = `${group}/lineStyle`;
+    const dash: NumberSpec = { min: 0.1, max: 100, step: 0.1 };
+    return [
+      this.when(this.choice(key, 'lineStyle', [[0, word('lineNormal')], [1, word('lineDashed')], [2, word('lineDotted')]], false, enabled), (state) => group !== 'glissando' || enabled(state)),
+      this.when(
+        this.row(this.number(`${group}/dashLineLength`, 'dash', '', dash, enabled), this.number(`${group}/dashGapLength`, 'gap', '', dash, enabled)),
+        (state) => this.value(key) === 1 && (group !== 'glissando' || enabled(state)),
+      ),
+    ];
+  }
+
+  /** A line with text (LineSettings.qml, LineWithHooksCommonStyleSettings.qml and LineTextSettingsTab.qml). */
+  private line(group: string, title: Word, spec: LineSpec): HTMLElement {
+    const sp = word('sp');
+    const visible: Test = () => this.value(`${group}/lineVisible`) === true;
+    const style = make('div', 'prop-body');
+    style.append(...(spec.before ?? []));
+    const boxes: HTMLElement[] = [];
+    if (spec.showLine) boxes.push(this.check(`${group}/lineVisible`, 'showLine'));
+    if (spec.diagonal) boxes.push(this.check(`${group}/diagonal`, 'allowDiagonal'));
+    if (boxes.length) style.append(this.checks(...boxes));
+    style.append(...this.ends(group, spec, visible));
+    style.append(
+      ...this.lineStyle(group, visible),
+      this.number(`${group}/lineWidth`, 'thickness', sp, { min: 0.01, max: 10, step: 0.01 }, visible),
+      ...(spec.after ?? []),
+    );
+    if (spec.placement) {
+      style.append(this.choice(`${group}/placement`, 'position', [[0, word('above')], [1, word('below')]], false, () => !this.flag(group, 'fixed')));
+    }
+
+    const texts = make('div', 'prop-body');
+    const names = [['beginText', 'beginText'], ['continueText', 'continueText'], ['endText', 'endText']] as const;
+    const written = (key: string): boolean => !!this.value(`${group}/${key}`);
+    for (const [key, name] of names) {
+      texts.append(
+        this.text(`${group}/${key}`, name),
+        this.point(`${group}/${key}Offset`, 'offset', () => (this.flag(group, 'mm') ? 'mm' : 'sp'), () => true, () => written(key)),
+      );
+    }
+    texts.append(
+      this.number(`${group}/gapBetweenTextAndLine`, 'textGap', sp, { min: 0, max: 100, step: 0.1 }, (state) => visible(state) && names.some(([key]) => written(key))),
+    );
+
+    const bodies: [Word, HTMLElement][] = [['style', style], ['text', texts]];
+    if (spec.position) {
+      const position = make('div', 'prop-body');
+      position.append(...spec.position);
+      bodies.unshift(['position', position]);
+    }
+    let tab = bodies[0][0];
+    const { list } = this.tabs(word(title), bodies, () => tab, (name) => (tab = name));
+    return this.sign(group, title, list, ...bodies.map(([, body]) => body));
+  }
+
+  /** The ends of a line: their hooks or arrows (HooksAndArrowsSection.qml), and the sizes of those it has. */
+  private ends(group: string, spec: LineSpec, visible: Test): HTMLElement[] {
+    const sp = word('sp');
+    const named = (types: [number, Word][]): [number, string][] => types.map(([type, name]) => [type, word(name)]);
+    const start = spec.start === undefined ? HOOKS : spec.start;
+    const end = spec.end === undefined ? HOOKS : spec.end;
+    const els: HTMLElement[] = [];
+    if (start) els.push(this.select(`${group}/beginHookType`, 'lineStart', named(start), visible));
+    if (end) {
+      els.push(group === 'pedal' ? this.pedalEnd(named([end[0], [6, 'asterisk'], ...end.slice(1)])) : this.select(`${group}/endHookType`, 'lineEnd', named(end), visible));
+    }
+    const hook: NumberSpec = { min: -1000, max: 1000, step: 0.5 };
+    const arrow: NumberSpec = { min: 0, max: 20, step: 0.1 };
+    for (const [types, side, height, wide, hookHeight] of [
+      [start, 'begin', 'startArrowHeight', 'startArrowWidth', 'startHookHeight'],
+      [end, 'end', 'endArrowHeight', 'endArrowWidth', 'endHookHeight'],
+    ] as const) {
+      if (!types) continue;
+      const type = (): number => Number(this.value(`${group}/${side}HookType`) ?? 0);
+      els.push(
+        this.when(this.number(`${group}/${side}HookHeight`, hookHeight, sp, hook, visible), () => type() >= 1 && type() <= 3),
+        ...(['Line', 'Filled'] as const).map((kind, at) =>
+          this.when(
+            this.row(
+              this.number(`${group}/${side}${kind}ArrowHeight`, height, sp, arrow, visible),
+              this.number(`${group}/${side}${kind}ArrowWidth`, wide, sp, arrow, visible),
+            ),
+            () => type() === 4 + at,
+          ),
+        ),
+      );
+    }
+    return els;
+  }
+
+  /** PedalSettingsModel's line type: the end's hook, or the asterisk (which hides the line, unless it is shown again). */
+  private pedalEnd(choices: [number, string][]): HTMLElement {
+    const type = (): number => Number(this.state?.signs.pedal?.lineType ?? -1);
+    const select = document.createElement('select');
+    select.dataset.prop = 'pedal/lineType';
+    for (const [value, text] of choices) select.add(new Option(text, String(value)));
+    select.addEventListener('change', () => this.host.set('pedal/lineType', select.value));
+    this.updates.push(() => {
+      select.disabled = !this.property('pedal/endHookType').enabled || (type() !== 6 && this.value('pedal/lineVisible') !== true);
+      select.value = type() < 0 ? '' : String(type());
+    });
+    const el = make('div', 'prop-field');
+    el.append(this.labelled('lineEnd', select), this.when(this.check('pedal/lineVisible', 'asteriskLine'), () => type() === 6));
+    return el;
+  }
+
+  /** FrameSettings.qml: a text's frame. */
+  private frame(group: string): HTMLElement[] {
+    const sp = word('sp');
+    const type = (): number => Number(this.value(`${group}/frameType`) ?? 0);
+    const framed: Test = () => type() !== 0;
+    return [
+      this.choice(`${group}/frameType`, 'frame', [[0, word('frameNone')], [1, word('frameRectangle')], [2, word('frameCircle')]]),
+      this.when(this.row(this.color(`${group}/frameFgColor`, 'border'), this.color(`${group}/frameBgColor`, 'fillColor')), framed),
+      this.when(
+        this.row(
+          this.number(`${group}/frameWidth`, 'thickness', sp, { min: 0, max: 5, step: 0.1 }),
+          this.number(`${group}/framePadding`, 'padding', sp, { min: 0, max: 5, step: 0.1 }),
+        ),
+        framed,
+      ),
+      this.when(this.number(`${group}/frameRound`, 'cornerRadius', '', { min: 0, max: 100, step: 1 }), () => type() === 1),
+    ];
+  }
+
+  /** Item L10h3: the Text section (TextInspectorView.qml and, under "Show more", TextSettings.qml). */
+  private textSection(): HTMLElement {
+    const on = (name: keyof NonNullable<InspectorState['text']>): Test => (state) => !!state.text?.[name];
+    const not = (name: keyof NonNullable<InspectorState['text']>): Test => (state) => !state.text?.[name];
+    const styles = make('div', 'prop-grid');
+    for (const [name, bit] of [['bold', 1], ['italic', 2], ['underline', 4], ['strike', 8]] as const) {
+      styles.append(this.toggle(name, 'text/fontStyle', (value) => (value & bit) !== 0, (value) => value ^ bit));
+    }
+    const scripts = make('div', 'prop-grid');
+    for (const [name, script] of [['subscript', 2], ['superscript', 1]] as const) {
+      scripts.append(this.toggle(name, 'text/script', (value) => value === script, (value) => (value === script ? 0 : script)));
+    }
+    const sideways = this.radios(
+      'text/position',
+      'position',
+      [[0, ''], [2, ''], [1, '']],
+      true,
+      () => {
+        const value = this.value('text/position');
+        return typeof value === 'number' ? value : null;
+      },
+      () => this.property('text/position').enabled,
+    );
+    const names = sideways.querySelectorAll('.prop-radios span');
+    this.updates.push((state) => {
+      const relative = state.text?.relative ?? 'note';
+      const ways = { frame: ['leftFrame', 'centerFrame', 'rightFrame'], note: ['leftNote', 'centerNote', 'rightNote'], barline: ['leftBarline', 'centerBarline', 'rightBarline'] } as const;
+      for (const [at, name] of ways[relative].entries()) names[at].textContent = word(name);
+    });
+    const special = this.button(word('specialCharacters'), () => this.host.specialCharacters());
+    special.addEventListener('mousedown', (event) => event.preventDefault());
+    this.updates.push((state) => (special.disabled = !state.text?.editing));
+    const style = this.select('text/style', 'textStyle', TEXT_STYLES.map((name, at) => [at + 1, inLang(name)]));
+    const options = [...style.querySelectorAll('option')];
+    this.updates.push((state) => {
+      // (the twelve of the user's, the last, by the names the score gives them)
+      for (const [at, name] of (state.text?.userStyles ?? []).entries()) {
+        const option = options[options.length - 12 + at];
+        option.textContent = name || inLang(TEXT_STYLES[options.length - 12 + at]);
+      }
+    });
+    const font = this.text('text/family', 'font');
+    font.querySelector('input')!.setAttribute('list', 'text-fonts');
+    const body = make('fieldset', 'prop-body prop-text-sec');
+    body.setAttribute('aria-label', word('text'));
+    body.append(
+      this.row(font, this.number('text/size', 'size', 'pt', { min: 1, max: 99, step: 1, decimals: 1 })),
+      this.group(word('style'), styles),
+      this.choice('text/alignH', 'alignment', [[0, word('alignLeft')], [2, word('alignCenter')], [1, word('alignRight')], [3, word('justify')]], true, on('align')),
+      this.choice('text/alignV', 'vertical', [[0, word('alignTop')], [1, word('alignMiddle')], [2, word('alignBottom')], [3, word('alignBaseline')]], true),
+      sideways,
+      special,
+      this.more(
+        'showMore',
+        this.when(this.number('text/musicSymbolSize', 'symbolSize', 'pt', { min: 0, max: 1000, step: 1, decimals: 0 }), on('symbolSize')),
+        this.when(this.number('text/musicalSymbolsScale', 'scale', '%', { min: 0, max: 1000, step: 1, decimals: 0 }), not('symbolSize')),
+        this.check('text/sizeIsSpatiumDependent', 'scaleWithStaff'),
+        this.when(scripts, not('harmony')),
+        this.when(this.checked(this.frame('text')), not('dynamics')),
+        this.when(this.number('text/textLineSpacing', 'lineSpacing', word('lines'), { min: 0, max: 10, step: 0.1 }), not('harmony')),
+        this.when(style, not('dynamics')),
+        this.when(
+          this.choice('text/placement', 'position', [[0, word('above')], [1, word('below')]], false, not('fixed')),
+          on('placement'),
+        ),
+      ),
+    );
+    this.updates.push((state) => (body.disabled = !state.text?.on));
+    return this.section('text', (state) => !!state.text, body);
+  }
+
+  private checked(content: HTMLElement[]): HTMLElement {
+    const el = make('div', 'prop-more-body prop-flat');
+    el.append(...content);
+    return el;
+  }
+
+  /** A button that stays pressed while the property's number says so. */
+  private toggle(title: Word, key: string, pressed: (value: number) => boolean, next: (value: number) => number): HTMLElement {
+    const now = (): number => Number(this.value(key) ?? 0);
+    const button = this.button(word(title), () => this.host.set(key, String(next(now()))));
+    button.classList.add('prop-toggle');
+    button.dataset.toggle = title;
+    // (the text being edited keeps the typing)
+    button.addEventListener('mousedown', (event) => event.preventDefault());
+    this.updates.push(() => {
+      button.disabled = !this.property(key).enabled;
+      button.setAttribute('aria-pressed', String(pressed(now())));
+    });
+    return button;
+  }
+
   // --- The controls
 
   private button(title: string, run: () => void): HTMLButtonElement {
@@ -806,7 +1236,7 @@ export class Properties {
   }
 
   /** OffsetSection: the two coordinates, in spaces or millimeters. */
-  private point(key: string, title: Word, units: (state: InspectorState) => string, vertical: Test = () => true): HTMLElement {
+  private point(key: string, title: Word, units: (state: InspectorState) => string, vertical: Test = () => true, enabled: Test = () => true): HTMLElement {
     const now = (): [number, number] | null => {
       const { value } = this.property(key);
       return Array.isArray(value) ? value : null;
@@ -827,22 +1257,23 @@ export class Properties {
         },
       );
       input.dataset.axis = name;
-      if (axis === 1) this.updates.push((state) => (input.disabled ||= !vertical(state)));
+      this.updates.push((state) => (input.disabled ||= !enabled(state) || (axis === 1 && !vertical(state))));
       el.append(make('span', '', word(name)), this.measured(input, unit));
       return el;
     });
     return this.group(word(title), this.row(...fields));
   }
 
-  private color(): HTMLElement {
-    const key = 'color';
+  private color(key = 'color', title: Word = 'color'): HTMLElement {
     const input = document.createElement('input');
     input.type = 'color';
     input.dataset.prop = key;
-    // (the browser's chooser has no transparency: the color keeps the one it had)
+    // (the browser's chooser has no transparency: the color keeps the one it had, unless that hides it: a text's frame
+    // starts with no fill)
     input.addEventListener('change', () => {
       const { value } = this.property(key);
-      this.host.set(key, input.value + (typeof value === 'string' ? value.slice(7) : ''));
+      const alpha = typeof value === 'string' ? value.slice(7) : '';
+      this.host.set(key, input.value + (alpha === '00' ? '' : alpha));
     });
     const mixed = make('span', 'prop-unit', '--');
     const line = make('span', 'prop-color');
@@ -853,6 +1284,6 @@ export class Properties {
       input.value = typeof value === 'string' ? value.slice(0, 7) : '#000000';
       mixed.hidden = !enabled || value !== null;
     });
-    return this.labelled('color', line);
+    return this.labelled(title, line);
   }
 }

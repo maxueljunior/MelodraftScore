@@ -7,7 +7,9 @@
  * notation/beams/beammodesmodel.cpp, and internal/elementrepositoryservice.cpp. Item L10h2: the sections of the other
  * signs (notation/accidentals, articulations, clefs, keysignatures, timesignatures, barlines, tremolos, tuplets, frames,
  * fermatas, brackets, spacers, sectionbreaks, mmrests, measurerepeats, jumps, markers and playcounttext) and the rest of
- * the beams' (notation/notes/beams/beamsettingsmodel.cpp: feathering and height).
+ * the beams' (notation/notes/beams/beamsettingsmodel.cpp: feathering and height). Item L10h3: the lines', the slurs' and
+ * ties', the dynamics' and expressions', the tempos', the lyrics' and the chord brackets' (notation/lines, dynamics,
+ * expressions, tempos, lyrics, chordbrackets), and the Text section (text/textsettingsmodel.cpp).
  */
 #include "leveinspector.h"
 
@@ -29,7 +31,9 @@
 #include "engraving/dom/chord.h"
 #include "engraving/dom/clef.h"
 #include "engraving/dom/engravingitem.h"
+#include "engraving/dom/dynamic.h"
 #include "engraving/dom/fret.h"
+#include "engraving/dom/hairpin.h"
 #include "engraving/dom/harmony.h"
 #include "engraving/dom/hook.h"
 #include "engraving/dom/layoutbreak.h"
@@ -38,6 +42,9 @@
 #include "engraving/dom/mscore.h"
 #include "engraving/dom/note.h"
 #include "engraving/dom/page.h"
+#include "engraving/dom/part.h"
+#include "engraving/dom/pedal.h"
+#include "engraving/dom/playcounttext.h"
 #include "engraving/dom/property.h"
 #include "engraving/dom/score.h"
 #include "engraving/dom/segment.h"
@@ -45,10 +52,14 @@
 #include "engraving/dom/staff.h"
 #include "engraving/dom/stem.h"
 #include "engraving/dom/tapping.h"
+#include "engraving/dom/tempotext.h"
+#include "engraving/dom/text.h"
+#include "engraving/dom/textlinebase.h"
 #include "engraving/dom/tremolotwochord.h"
 #include "engraving/style/style.h"
 #include "engraving/types/dimension.h"
 
+#include "leveedit.h"
 #include "levenoteinput.h"
 
 using namespace mu::engraving;
@@ -70,6 +81,8 @@ const char POS_LEFT[] = "beam/posLeft";
 const char POS_RIGHT[] = "beam/posRight";
 const char SPAN_PRESET[] = "barline/spanPreset";
 const char STAFF_DEFAULT[] = "barline/staffDefault";
+//! Item L10h3: PedalSettingsModel::setLineType
+const char PEDAL_LINE_TYPE[] = "pedal/lineType";
 
 //! The notes' "Flag style", a style and not a property: a name of its own for "inspector-set"
 const char STRAIGHT_FLAGS[] = "straight-flags";
@@ -105,7 +118,152 @@ struct Lists {
     //! Item L10h2: the other signs' models' lists (requestElements, findElementsByType)
     Items accidentals, articulations, clefs, keys, times, barlines, tremolos, tuplets, vboxes, hboxes, tboxes, fboxes;
     Items fermatas, brackets, spacers, breaks, mmrests, repeats, jumps, markers, playCounts;
+    //! Item L10h3: the lines', the signs' written as text, and the Text section's (TextSettingsModel)
+    Items glissandos, vibratos, slurs, ties, laissezVibs, partialTies, hopos, pedals, ottavas, voltas, hairpins, crescs, dims;
+    Items textLines, noteLines, tempoChanges, lyricsLines, partialLyricsLines, dynamics, expressions, tempos, lyrics;
+    Items chordBrackets, texts;
+    //! Whether the "Text line" section shows (its list is of every line with text), the tempos' kinds, and the Text section
+    bool textLine = false;
+    bool tempo = false;
+    bool aTempo = false;
+    bool tempoPrimo = false;
+    bool text = false;
 };
+
+//! Item L10h3: the elements of the Text section: ElementRepositoryService's TEXT_ELEMENT_TYPES
+bool isTextElement(const EngravingItem* element)
+{
+    switch (element->type()) {
+    case ElementType::TEXT:
+    case ElementType::STAFF_TEXT:
+    case ElementType::SYSTEM_TEXT:
+    case ElementType::TRIPLET_FEEL:
+    case ElementType::DYNAMIC:
+    case ElementType::EXPRESSION:
+    case ElementType::FIGURED_BASS:
+    case ElementType::FINGERING:
+    case ElementType::HARMONY:
+    case ElementType::INSTRUMENT_CHANGE:
+    case ElementType::JUMP:
+    case ElementType::LYRICS:
+    case ElementType::MARKER:
+    case ElementType::MEASURE_NUMBER:
+    case ElementType::REHEARSAL_MARK:
+    case ElementType::STICKING:
+    case ElementType::TEMPO_TEXT:
+    case ElementType::TUPLET:
+    case ElementType::PLAY_COUNT_TEXT:
+    case ElementType::PLAYTECH_ANNOTATION:
+    case ElementType::CAPO:
+    case ElementType::STRING_TUNINGS:
+    case ElementType::HARP_DIAGRAM:
+    case ElementType::SOUND_FLAG:
+    case ElementType::HAMMER_ON_PULL_OFF_TEXT:
+        return true;
+    default:
+        return false;
+    }
+}
+
+//! Item L10h3: the Text section's elements (ElementRepositoryService::findTextDelegates and TextSettingsModel::
+//! requestElements: a line with text in place of its texts) and whether the section shows (AbstractInspectorModel::
+//! sectionTypesByElementKeys: not for dynamics alone, with the text of their kind)
+void findTexts(Lists& lists)
+{
+    bool textElement = false;
+    bool pureDynamics = true;
+    for (EngravingItem* element : lists.all) {
+        if (element->isTextBase() && !(element->isDynamic() && !toDynamic(element)->hasCustomText())) {
+            pureDynamics = false;
+        }
+        if (element->isTextLineBaseSegment()) {
+            TextLineBase* line = toTextLineBaseSegment(element)->textLineBase();
+            for (SpannerSegment* other : line->spannerSegments()) {
+                const TextLineBaseSegment* segment = toTextLineBaseSegment(other);
+                if (segment->text() || segment->endText()) {
+                    addOnce(lists.texts, line);
+                }
+            }
+            const TextLineBaseSegment* segment = toTextLineBaseSegment(element);
+            if ((segment->text() && !segment->text()->empty()) || (segment->endText() && !segment->endText()->empty())) {
+                lists.text = true;
+            }
+        } else if (element->isBarLine()) {
+            if (EngravingItem* text = toBarLine(element)->segment()->findAnnotation(ElementType::PLAY_COUNT_TEXT, 0, 0)) {
+                addOnce(lists.texts, text);
+                lists.text = true;
+            }
+        } else if (isTextElement(element)) {
+            textElement = true;
+            addOnce(lists.texts, element);
+        }
+    }
+    lists.text = lists.text || (textElement && !pureDynamics);
+}
+
+//! Item L10h3: the lines' lists (ElementRepositoryService::findLines: a segment's line)
+void findLines(Lists& lists)
+{
+    for (EngravingItem* element : lists.all) {
+        if (!element->isSpannerSegment() || !toSpannerSegment(element)->spanner()) {
+            continue;
+        }
+        Spanner* line = toSpannerSegment(element)->spanner();
+        if (element->isTextLineBaseSegment()) {
+            addOnce(lists.textLines, line);
+        }
+        switch (element->type()) {
+        case ElementType::GLISSANDO_SEGMENT: addOnce(lists.glissandos, line);
+            break;
+        case ElementType::VIBRATO_SEGMENT: addOnce(lists.vibratos, line);
+            break;
+        case ElementType::SLUR_SEGMENT: addOnce(lists.slurs, line);
+            break;
+        case ElementType::TIE_SEGMENT: addOnce(lists.ties, line);
+            break;
+        case ElementType::LAISSEZ_VIB_SEGMENT: addOnce(lists.laissezVibs, line);
+            break;
+        case ElementType::PARTIAL_TIE_SEGMENT: addOnce(lists.partialTies, line);
+            break;
+        case ElementType::HAMMER_ON_PULL_OFF_SEGMENT: addOnce(lists.hopos, line);
+            break;
+        case ElementType::PEDAL_SEGMENT: addOnce(lists.pedals, line);
+            break;
+        case ElementType::OTTAVA_SEGMENT: addOnce(lists.ottavas, line);
+            break;
+        case ElementType::VOLTA_SEGMENT: addOnce(lists.voltas, line);
+            break;
+        case ElementType::HAIRPIN_SEGMENT:
+            switch (toHairpin(line)->hairpinType()) {
+            case HairpinType::CRESC_LINE: addOnce(lists.crescs, line);
+                break;
+            case HairpinType::DIM_LINE: addOnce(lists.dims, line);
+                break;
+            default: addOnce(lists.hairpins, line);
+                break;
+            }
+            break;
+        case ElementType::TEXTLINE_SEGMENT:
+        case ElementType::PALM_MUTE_SEGMENT:
+        case ElementType::LET_RING_SEGMENT:
+        case ElementType::WHAMMY_BAR_SEGMENT: lists.textLine = true;
+            break;
+        case ElementType::NOTELINE_SEGMENT: addOnce(lists.noteLines, line);
+            break;
+        case ElementType::GRADUAL_TEMPO_CHANGE_SEGMENT: addOnce(lists.tempoChanges, line);
+            break;
+        case ElementType::LYRICSLINE_SEGMENT: addOnce(lists.lyricsLines, line);
+            break;
+        case ElementType::PARTIAL_LYRICSLINE_SEGMENT: addOnce(lists.partialLyricsLines, line);
+            break;
+        default:
+            break;
+        }
+    }
+    if (!lists.textLine) {
+        lists.textLines.clear();
+    }
+}
 
 //! Item L10h2: the other signs' lists, from those the panel exposes
 void findSigns(Lists& lists)
@@ -167,6 +325,25 @@ void findSigns(Lists& lists)
         case ElementType::MARKER: lists.markers.push_back(element);
             break;
         case ElementType::PLAY_COUNT_TEXT: lists.playCounts.push_back(element);
+            break;
+        case ElementType::DYNAMIC: lists.dynamics.push_back(element);
+            break;
+        case ElementType::EXPRESSION: lists.expressions.push_back(element);
+            break;
+        case ElementType::TEMPO_TEXT:
+            lists.tempos.push_back(element);
+            switch (toTempoText(element)->tempoTextType()) {
+            case TempoTextType::NORMAL: lists.tempo = true;
+                break;
+            case TempoTextType::A_TEMPO: lists.aTempo = true;
+                break;
+            case TempoTextType::TEMPO_PRIMO: lists.tempoPrimo = true;
+                break;
+            }
+            break;
+        case ElementType::LYRICS: lists.lyrics.push_back(element);
+            break;
+        case ElementType::CHORD_BRACKET: lists.chordBrackets.push_back(element);
             break;
         default:
             break;
@@ -287,6 +464,8 @@ Lists listsOf(const Score* score)
     }
     findNotes(score, lists);
     findSigns(lists);
+    findLines(lists);
+    findTexts(lists);
     return lists;
 }
 
@@ -302,6 +481,22 @@ struct Property {
     //! or right, 2; a time signature's scale across or down)
     const char* name = nullptr;
     int part = 0;
+};
+
+//! Item L10h3: what the lines with text have (TextLineSettingsModel)
+const std::initializer_list<Pid> LINE_PIDS = {
+    Pid::LINE_VISIBLE, Pid::DIAGONAL, Pid::LINE_STYLE, Pid::LINE_WIDTH, Pid::DASH_LINE_LEN, Pid::DASH_GAP_LEN,
+    Pid::BEGIN_HOOK_TYPE, Pid::END_HOOK_TYPE, Pid::BEGIN_HOOK_HEIGHT, Pid::END_HOOK_HEIGHT,
+    Pid::BEGIN_LINE_ARROW_HEIGHT, Pid::BEGIN_LINE_ARROW_WIDTH, Pid::END_LINE_ARROW_HEIGHT, Pid::END_LINE_ARROW_WIDTH,
+    Pid::BEGIN_FILLED_ARROW_HEIGHT, Pid::BEGIN_FILLED_ARROW_WIDTH, Pid::END_FILLED_ARROW_HEIGHT, Pid::END_FILLED_ARROW_WIDTH,
+    Pid::GAP_BETWEEN_TEXT_AND_LINE, Pid::PLACEMENT, Pid::BEGIN_TEXT, Pid::BEGIN_TEXT_OFFSET, Pid::CONTINUE_TEXT,
+    Pid::CONTINUE_TEXT_OFFSET, Pid::END_TEXT, Pid::END_TEXT_OFFSET
+};
+//! ... the voices and the position (InspectorModelWithVoiceAndPositionOptions; "voice" is changeVoice)
+const std::initializer_list<Pid> VOICE_PIDS = { Pid::DIRECTION, Pid::VOICE_ASSIGNMENT, Pid::VOICE, Pid::CENTER_BETWEEN_STAVES };
+//! ... and a text's frame (FrameSettings.qml)
+const std::initializer_list<Pid> TEXT_FRAME_PIDS = {
+    Pid::FRAME_TYPE, Pid::FRAME_FG_COLOR, Pid::FRAME_BG_COLOR, Pid::FRAME_WIDTH, Pid::FRAME_PADDING, Pid::FRAME_ROUND
 };
 
 //! Item L10h2: a frame's properties, as the models of the four kinds of frame build them
@@ -412,6 +607,54 @@ std::vector<Property> propertiesOf(const Lists& lists)
                                                   Pid::FRET_FRAME_H_ALIGN, Pid::TOP_GAP, Pid::BOTTOM_GAP,
                                                   Pid::PADDING_TO_NOTATION_ABOVE, Pid::PADDING_TO_NOTATION_BELOW, Pid::LEFT_MARGIN,
                                                   Pid::RIGHT_MARGIN, Pid::TOP_MARGIN, Pid::BOTTOM_MARGIN });
+    //! Item L10h3
+    using Group = std::pair<const char*, const Items*>;
+    const Group hairpins[] = { { "hairpin", &lists.hairpins }, { "cresc", &lists.crescs }, { "dim", &lists.dims } };
+    const Group lines[] = {
+        { "pedal", &lists.pedals }, { "ottava", &lists.ottavas }, { "volta", &lists.voltas }, { "textline", &lists.textLines },
+        { "noteline", &lists.noteLines }, { "tempochange", &lists.tempoChanges },
+    };
+    const Group slurs[] = {
+        { "slur", &lists.slurs }, { "tie", &lists.ties }, { "lv", &lists.laissezVibs }, { "partialtie", &lists.partialTies },
+        { "hopo", &lists.hopos },
+    };
+    for (const auto& [group, items] : hairpins) {
+        addFrame(properties, group, items, LINE_PIDS);
+        addFrame(properties, group, items, VOICE_PIDS);
+        addFrame(properties, group, items, { Pid::SNAP_BEFORE, Pid::SNAP_AFTER });
+    }
+    for (const auto& [group, items] : lines) {
+        addFrame(properties, group, items, LINE_PIDS);
+    }
+    for (const auto& [group, items] : slurs) {
+        addFrame(properties, group, items, { Pid::SLUR_STYLE_TYPE, Pid::SLUR_DIRECTION, Pid::TIE_PLACEMENT, Pid::MIN_LENGTH });
+    }
+    addFrame(properties, "tempochange", &lists.tempoChanges, { Pid::SNAP_AFTER });
+    addFrame(properties, "hairpin", &lists.hairpins, { Pid::HAIRPIN_CIRCLEDTIP, Pid::HAIRPIN_HEIGHT, Pid::HAIRPIN_CONT_HEIGHT });
+    addFrame(properties, "ottava", &lists.ottavas, { Pid::OTTAVA_TYPE, Pid::NUMBERS_ONLY });
+    addFrame(properties, "volta", &lists.voltas, { Pid::VOLTA_ENDING });
+    addFrame(properties, "glissando", &lists.glissandos, { Pid::GLISS_TYPE, Pid::GLISS_SHOW_TEXT, Pid::GLISS_TEXT, Pid::LINE_WIDTH,
+                                                            Pid::LINE_STYLE, Pid::DASH_LINE_LEN, Pid::DASH_GAP_LEN });
+    addFrame(properties, "vibrato", &lists.vibratos, { Pid::VIBRATO_TYPE, Pid::PLACEMENT });
+    addFrame(properties, "lyricsline", &lists.lyricsLines, { Pid::LINE_WIDTH });
+    addFrame(properties, "partiallyrics", &lists.partialLyricsLines, { Pid::LINE_WIDTH, Pid::VERSE });
+    addFrame(properties, "lyrics", &lists.lyrics, { Pid::VERSE, Pid::AVOID_BARLINES });
+    addFrame(properties, "chordbracket", &lists.chordBrackets, { Pid::BRACKET_RIGHT_SIDE, Pid::BRACKET_HOOK_POS, Pid::BRACKET_HOOK_LEN });
+    addFrame(properties, "dynamic", &lists.dynamics, { Pid::MUSICAL_SYMBOLS_SCALE, Pid::AVOID_BARLINES, Pid::CENTER_ON_NOTEHEAD });
+    addFrame(properties, "dynamic", &lists.dynamics, VOICE_PIDS);
+    addFrame(properties, "dynamic", &lists.dynamics, TEXT_FRAME_PIDS);
+    addFrame(properties, "expression", &lists.expressions, { Pid::SNAP_TO_DYNAMICS });
+    addFrame(properties, "expression", &lists.expressions, VOICE_PIDS);
+    addFrame(properties, "tempo", &lists.tempos, { Pid::TEMPO_FOLLOW_TEXT, Pid::TEMPO });
+    if (lists.text) {
+        addFrame(properties, "text", &lists.texts, { Pid::FONT_FACE, Pid::FONT_STYLE, Pid::FONT_SIZE, Pid::TEXT_LINE_SPACING, Pid::POSITION,
+                                                      Pid::MUSIC_SYMBOL_SIZE, Pid::MUSICAL_SYMBOLS_SCALE, Pid::SIZE_SPATIUM_DEPENDENT,
+                                                      Pid::TEXT_STYLE, Pid::PLACEMENT });
+        addFrame(properties, "text", &lists.texts, TEXT_FRAME_PIDS);
+        properties.push_back({ "text", Pid::ALIGN, &lists.texts, &lists.texts, "alignH", 1 });
+        properties.push_back({ "text", Pid::ALIGN, &lists.texts, &lists.texts, "alignV", 2 });
+        properties.push_back({ "text", Pid::TEXT_SCRIPT_ALIGN, &lists.texts, &lists.texts, "script" });
+    }
     return properties;
 }
 
@@ -430,6 +673,11 @@ const Property* findProperty(const std::vector<Property>& properties, const std:
         }
     }
     return nullptr;
+}
+
+const char* jsonBool(bool value)
+{
+    return value ? "true" : "false";
 }
 
 //! A number as JSON
@@ -494,6 +742,15 @@ bool roundedPid(Pid pid)
     case Pid::PAUSE:
     case Pid::FRET_FRAME_COLUMN_GAP:
     case Pid::FRET_FRAME_ROW_GAP:
+    case Pid::DASH_LINE_LEN:
+    case Pid::DASH_GAP_LEN:
+    case Pid::HAIRPIN_HEIGHT:
+    case Pid::HAIRPIN_CONT_HEIGHT:
+    case Pid::TEMPO:
+    case Pid::TEXT_LINE_SPACING:
+    case Pid::FRAME_WIDTH:
+    case Pid::FRAME_PADDING:
+    case Pid::FRAME_ROUND:
         return true;
     default:
         return false;
@@ -503,7 +760,8 @@ bool roundedPid(Pid pid)
 //! Whether the panel shows the property in percent
 bool percentPid(Pid pid)
 {
-    return pid == Pid::USER_STRETCH || pid == Pid::FRET_FRAME_TEXT_SCALE || pid == Pid::FRET_FRAME_DIAGRAM_SCALE;
+    return pid == Pid::USER_STRETCH || pid == Pid::FRET_FRAME_TEXT_SCALE || pid == Pid::FRET_FRAME_DIAGRAM_SCALE
+           || pid == Pid::MUSICAL_SYMBOLS_SCALE;
 }
 
 //! AbstractInspectorModel::valueFromElementUnits, then the model's conversion (formatDoubleFunc for the leading space
@@ -513,8 +771,31 @@ std::string shownValue(Pid pid, const PropertyValue& value, const EngravingItem*
     if (!value.isValid()) {
         return "";
     }
+    //! Item L10h3: TextSettingsModel::loadProperties: what differs inside a text is undefined, and can still be set
+    if ((pid == Pid::FONT_FACE && value.value<String>() == TextBase::UNDEFINED_FONT_FAMILY)
+        || (pid == Pid::FONT_SIZE && value.toReal() == TextBase::UNDEFINED_FONT_SIZE)
+        || ((pid == Pid::FONT_STYLE || pid == Pid::TEXT_SCRIPT_ALIGN) && value.toInt() == -1)) {
+        return "null";
+    }
+    if (pid == Pid::VERSE) {
+        return std::to_string(value.toInt() + 1);
+    }
     double real = 0.0;
     switch (value.type()) {
+    case P_TYPE::ALIGN: {
+        const Align align = value.value<Align>();
+        return std::to_string(part == 2 ? static_cast<int>(align.vertical) : static_cast<int>(align.horizontal));
+    }
+    case P_TYPE::INT_VEC: {
+        std::string list;
+        for (const int i : value.value<std::vector<int> >()) {
+            list += (list.empty() ? "" : ",") + std::to_string(i);
+        }
+        return jsonString(list);
+    }
+    case P_TYPE::TEMPO:
+        real = value.value<BeatsPerSecond>().toBPM().val;
+        break;
     case P_TYPE::BOOL:
         return value.toBool() ? "true" : "false";
     case P_TYPE::INT:
@@ -676,8 +957,9 @@ bool elementValue(Pid pid, const std::string& text, const EngravingItem* element
         if (!parseNumber(text, real) || real != std::floor(real) || real < INT_MIN || real > INT_MAX) {
             return false;
         }
-        out = PropertyValue(static_cast<int>(real));
-        return true;
+        //! (item L10h3: the verses from 1)
+        out = PropertyValue(static_cast<int>(real) - (pid == Pid::VERSE ? 1 : 0));
+        return pid != Pid::VERSE || real >= 1;
     case P_TYPE::POINT: {
         PointF point;
         if (!parsePoint(text, point)) {
@@ -710,8 +992,56 @@ bool elementValue(Pid pid, const std::string& text, const EngravingItem* element
         if (!parseNumber(text, real)) {
             return false;
         }
+        if (pid == Pid::FONT_SIZE && !(real >= 1.0 && real <= 99.0)) {
+            return false;
+        }
         out = PropertyValue(percentPid(pid) ? real / 100 : real);
         return true;
+    case P_TYPE::TEMPO:
+        if (!parseNumber(text, real) || real <= 0) {
+            return false;
+        }
+        out = PropertyValue(BeatsPerSecond::fromBPM(BeatsPerMinute(real)));
+        return true;
+    case P_TYPE::INT_VEC: {
+        //! (valueToElementUnits: the numbers between the commas, what is not one left out)
+        std::vector<int> list;
+        for (size_t from = 0; from <= text.size();) {
+            const size_t comma = std::min(text.find(',', from), text.size());
+            std::string item = text.substr(from, comma - from);
+            item.erase(item.find_last_not_of(" \t") + 1);
+            if (parseNumber(item, real) && real == std::floor(real) && std::abs(real) < INT_MAX) {
+                list.push_back(static_cast<int>(real));
+            }
+            from = comma + 1;
+        }
+        out = PropertyValue(list);
+        return true;
+    }
+    case P_TYPE::ALIGN: {
+        PointF pair;
+        if (!parsePoint(text, pair) || pair.x() < 0 || pair.x() > int(AlignH::JUSTIFY) || pair.y() < 0 || pair.y() > int(AlignV::BASELINE)) {
+            return false;
+        }
+        out = PropertyValue(Align(static_cast<AlignH>(static_cast<int>(pair.x())), static_cast<AlignV>(static_cast<int>(pair.y()))));
+        return true;
+    }
+    case P_TYPE::ALIGN_H:
+        return parseEnum<AlignH>(text, int(AlignH::LEFT), int(AlignH::JUSTIFY), out);
+    case P_TYPE::LINE_TYPE:
+        return parseEnum<LineType>(text, int(LineType::SOLID), int(LineType::DOTTED), out);
+    case P_TYPE::HOOK_TYPE:
+        return parseEnum<HookType>(text, int(HookType::NONE), int(HookType::ROSETTE), out);
+    case P_TYPE::SLUR_STYLE_TYPE:
+        return parseEnum<SlurStyleType>(text, int(SlurStyleType::Solid), int(SlurStyleType::WideDashed), out);
+    case P_TYPE::TIE_PLACEMENT:
+        return parseEnum<TiePlacement>(text, int(TiePlacement::AUTO), int(TiePlacement::OUTSIDE), out);
+    case P_TYPE::GLISS_TYPE:
+        return parseEnum<GlissandoType>(text, int(GlissandoType::STRAIGHT), int(GlissandoType::WAVY), out);
+    case P_TYPE::VOICE_ASSIGNMENT:
+        return parseEnum<VoiceAssignment>(text, int(VoiceAssignment::ALL_VOICE_IN_INSTRUMENT), int(VoiceAssignment::CURRENT_VOICE_ONLY), out);
+    case P_TYPE::TEXT_STYLE:
+        return parseEnum<TextStyleType>(text, int(TextStyleType::DEFAULT) + 1, int(TextStyleType::TEXT_TYPES) - 1, out);
     case P_TYPE::SIZE_T:
         if (!parseNumber(text, real) || real != std::floor(real) || real < 0 || real > INT_MAX) {
             return false;
@@ -1015,6 +1345,28 @@ void setShown(Score* score, const std::string& key, const std::string& json, con
     }
 }
 
+//! Item L10h3: InspectorModelWithVoiceAndPositionOptions::changeVoice
+void changeVoice(Score* score, const Items& items, const PropertyValue& voice)
+{
+    score->startCmd(TranslatableString("undoableAction", "Change voice"));
+    for (EngravingItem* item : items) {
+        item->undoChangeProperty(Pid::VOICE_ASSIGNMENT, VoiceAssignment::CURRENT_VOICE_ONLY);
+        item->undoChangeProperty(Pid::VOICE, voice);
+    }
+    score->endCmd();
+}
+
+//! Item L10h3: PedalSettingsModel's line type (PedalStyleSettings.qml): the end's hook, or the asterisk's; -1 when they differ
+int pedalLineType(const Items& pedals)
+{
+    const Shown text = shownOf(Pid::END_TEXT, pedals);
+    if (!text.undefined && text.value == jsonString(Pedal::STAR_SYMBOL.toStdString())) {
+        return static_cast<int>(HookType::ROSETTE);
+    }
+    const Shown hook = shownOf(Pid::END_HOOK_TYPE, pedals);
+    return hook.undefined ? -1 : std::atoi(hook.value.c_str());
+}
+
 //! Item L10h2: BeamSettingsModel::updateFeatheringMode (0 none, 1 slowing down, 2 speeding up: BeamTypes::FeatheringMode)
 int featheringOf(const Shown& left, const Shown& right)
 {
@@ -1075,6 +1427,21 @@ bool setSpecial(Score* score, const Lists& lists, const std::string& key, const 
         setPropertyValue(score, listsOf(score).beams, Pid::BEAM_POS, pair);
         return true;
     }
+    if (key == PEDAL_LINE_TYPE) {
+        //! Item L10h3: setLineType
+        if (lists.pedals.empty() || text.size() != 1 || text[0] < '0' || text[0] > '6') {
+            return false;
+        }
+        const bool rosette = text[0] - '0' == static_cast<int>(HookType::ROSETTE);
+        const std::string end = rosette ? Pedal::STAR_SYMBOL.toStdString() : std::string();
+        if (rosette) {
+            setShown(score, "pedal/beginHookType", "0", "0");
+        }
+        setShown(score, "pedal/endHookType", text, text);
+        setShown(score, "pedal/endText", jsonString(end), end);
+        setShown(score, "pedal/lineVisible", jsonBool(!rosette), rosette ? "0" : "1");
+        return true;
+    }
     if (lists.barlines.empty()) {
         return false;
     }
@@ -1116,11 +1483,6 @@ std::string unitsOf(const Items& items)
         units = itemUnits;
     }
     return units;
-}
-
-const char* jsonBool(bool value)
-{
-    return value ? "true" : "false";
 }
 
 //! Item L10h2: the beams' feathering as JSON: {"available": whether the tab shows it, "mode": its kind, null when they
@@ -1298,12 +1660,121 @@ std::string signsJson(const Lists& lists)
         { "tremolo", &lists.tremolos }, { "tuplet", &lists.tuplets }, { "vbox", &lists.vboxes }, { "hbox", &lists.hboxes },
         { "tbox", &lists.tboxes }, { "fbox", &lists.fboxes }, { "fermata", &lists.fermatas }, { "spacer", &lists.spacers },
         { "break", &lists.breaks }, { "repeat", &lists.repeats }, { "jump", &lists.jumps }, { "marker", &lists.markers },
-        { "playcount", &lists.playCounts },
+        { "playcount", &lists.playCounts }, { "glissando", &lists.glissandos }, { "lyricsline", &lists.lyricsLines },
+        { "partiallyrics", &lists.partialLyricsLines }, { "lyrics", &lists.lyrics }, { "chordbracket", &lists.chordBrackets },
     };
     for (const auto& [name, items] : others) {
         add(name, *items, "");
     }
+
+    //! Item L10h3: SlurAndTieSettingsModel's isTiePlacementAvailable, isMinLengthAvailable and isLineStyleAvailable
+    const std::pair<const char*, const Items*> slurs[] = {
+        { "slur", &lists.slurs }, { "tie", &lists.ties }, { "lv", &lists.laissezVibs }, { "partialtie", &lists.partialTies },
+        { "hopo", &lists.hopos },
+    };
+    const auto laissezVib = [](bool symbol) {
+        return [symbol](const EngravingItem* item) {
+            return item->isLaissezVib() && item->style().styleB(Sid::laissezVibUseSmuflSym) == symbol;
+        };
+    };
+    for (const auto& [name, items] : slurs) {
+        add(name, *items, flag("tie", any(*items, [](const EngravingItem* item) { return item->isTie(); }))
+            + ", " + flag("length", any(*items, laissezVib(false))) + ", " + flag("style", !any(*items, laissezVib(true))));
+    }
+    //! AbstractInspectorModel::isSystemObjectBelowBottomStaff, and the units of the model's elements; the voices'
+    //! InspectorModelWithVoiceAndPositionOptions::updateIsMultiStaffInstrument and updateIsStaveCenteringAvailable
+    const auto below = [&](const Items& items) {
+        return flag("fixed", any(items, [](const EngravingItem* item) { return item->isSystemObjectBelowBottomStaff(); }));
+    };
+    const auto voices = [&](const Items& items) {
+        const bool several = !any(items, [](const EngravingItem* item) {
+            return !item->part() || item->part()->nstaves() <= 1;
+        });
+        const bool outside = several && any(items, [](const EngravingItem* item) {
+            const DirectionV direction = item->getProperty(Pid::DIRECTION).value<DirectionV>();
+            const std::vector<Staff*>& staves = item->part()->staves();
+            return (direction == DirectionV::UP && item->staffIdx() == staves.front()->idx())
+                   || (direction == DirectionV::DOWN && item->staffIdx() == staves.back()->idx());
+        });
+        return flag("staves", several) + ", " + flag("centering", several && !outside);
+    };
+    const auto units = [](const Items& items) {
+        return ", \"mm\": " + std::string(jsonBool(unitsOf(items) == "mm"));
+    };
+    const std::pair<const char*, const Items*> lines[] = {
+        { "ottava", &lists.ottavas }, { "volta", &lists.voltas }, { "textline", &lists.textLines }, { "noteline", &lists.noteLines },
+        { "tempochange", &lists.tempoChanges }, { "vibrato", &lists.vibratos },
+    };
+    for (const auto& [name, items] : lines) {
+        add(name, *items, below(*items) + units(*items));
+    }
+    if (!lists.pedals.empty()) {
+        add("pedal", lists.pedals, "\"lineType\": " + std::to_string(pedalLineType(lists.pedals)) + units(lists.pedals));
+    }
+    const std::pair<const char*, const Items*> hairpins[] = {
+        { "hairpin", &lists.hairpins }, { "cresc", &lists.crescs }, { "dim", &lists.dims },
+    };
+    for (const auto& [name, items] : hairpins) {
+        add(name, *items, voices(*items) + units(*items));
+    }
+    add("dynamic", lists.dynamics, voices(lists.dynamics));
+    add("expression", lists.expressions, voices(lists.expressions));
+    //! (a section for each kind of tempo, all with the same list)
+    const std::pair<const char*, bool> tempos[] = {
+        { "tempo", lists.tempo }, { "atempo", lists.aTempo }, { "tempoprimo", lists.tempoPrimo }
+    };
+    for (const auto& [name, shows] : tempos) {
+        add(name, shows ? lists.tempos : Items(), "");
+    }
     return "{" + json + "}";
+}
+
+//! Item L10h3: the Text section past its properties (TextSettingsModel's update... functions, and TextSettings.qml)
+std::string textJson(const Score* score, const Lists& lists)
+{
+    if (!lists.text) {
+        return "null";
+    }
+    const Items& items = lists.texts;
+    const auto any = [&items](const std::function<bool(const EngravingItem*)>& test) {
+        return std::any_of(items.begin(), items.end(), test);
+    };
+    const bool harmony = any([](const EngravingItem* item) { return item->isHarmony(); });
+    const bool dynamics = !any([](const EngravingItem* item) { return !item->isDynamic(); });
+    const bool editing = leve::textEditing(score);
+    const bool align = any([](const EngravingItem* item) { return !(item->isDynamic() && toDynamic(item)->centerOnNotehead()); });
+    const bool symbolSize = any([](const EngravingItem* item) {
+        return (item->isTextLineBase() && !item->isOttava() && !item->isPedal())
+               || (item->isTextBase() && toTextBase(item)->hasSymbolSize());
+    });
+    const bool placement = !dynamics
+                           && !any([](const EngravingItem* item) { return item->isTextLineBase() || item->isMeasureNumber(); })
+                           && any([](const EngravingItem* item) { return !item->hasVoiceAssignmentProperties(); });
+    const bool fixed = any([](const EngravingItem* item) { return item->isSystemObjectBelowBottomStaff(); });
+    //! (updateLeftPositionText: the first element's)
+    const char* relative = "barline";
+    for (const EngravingItem* item : items) {
+        const EngravingObject* parent = item->parent();
+        if (!parent) {
+            continue;
+        }
+        if (parent->isBox()) {
+            relative = "frame";
+        } else if (item->isTextBase() && toTextBase(item)->positionRelativeToNoteheadRest()) {
+            relative = "note";
+        }
+        break;
+    }
+    const Sid names[] = { Sid::user1Name, Sid::user2Name, Sid::user3Name, Sid::user4Name, Sid::user5Name, Sid::user6Name,
+                          Sid::user7Name, Sid::user8Name, Sid::user9Name, Sid::user10Name, Sid::user11Name, Sid::user12Name };
+    std::string styles;
+    for (const Sid name : names) {
+        styles += (styles.empty() ? "" : ", ") + jsonString(score->style().styleSt(name).toStdString());
+    }
+    return std::string("{\"on\": ") + jsonBool(!harmony || !editing) + ", \"editing\": " + jsonBool(editing) + ", \"harmony\": "
+           + jsonBool(harmony) + ", \"dynamics\": " + jsonBool(dynamics) + ", \"align\": " + jsonBool(align) + ", \"symbolSize\": "
+           + jsonBool(symbolSize) + ", \"placement\": " + jsonBool(placement) + ", \"fixed\": " + jsonBool(fixed)
+           + ", \"relative\": \"" + relative + "\", \"userStyles\": [" + styles + "]}";
 }
 }
 
@@ -1352,7 +1823,8 @@ bool leve::inspectorDo(Score* score, const std::string& code, const std::string&
         return true;
     }
     if (code == INSPECTOR_SET
-        && (key == FEATHERING || key == POS_LEFT || key == POS_RIGHT || key == SPAN_PRESET || key == STAFF_DEFAULT)) {
+        && (key == FEATHERING || key == POS_LEFT || key == POS_RIGHT || key == SPAN_PRESET || key == STAFF_DEFAULT
+            || key == PEDAL_LINE_TYPE)) {
         //! Item L10h2
         if (newline == std::string::npos || !setSpecial(score, lists, key, args.substr(newline + 1))) {
             return false;
@@ -1372,8 +1844,9 @@ bool leve::inspectorDo(Score* score, const std::string& code, const std::string&
             return false;
         }
         std::string text = args.substr(newline + 1);
-        if (pid == Pid::SCALE) {
-            //! Item L10h2: TimeSignatureSettingsModel: one way changed, the other as shown
+        if (pid == Pid::SCALE || pid == Pid::ALIGN) {
+            //! Item L10h2: TimeSignatureSettingsModel: one way changed, the other as shown (item L10h3:
+            //! TextSettingsModel's alignments too)
             const Shown other = shownOf(pid, *property->items, property->part == 1 ? 2 : 1);
             const std::string kept = other.undefined || other.value.empty() ? "0" : other.value;
             text = property->part == 1 ? text + "," + kept : kept + "," + text;
@@ -1384,6 +1857,8 @@ bool leve::inspectorDo(Score* score, const std::string& code, const std::string&
         }
         if (pid == Pid::STEM_DIRECTION && property->items == &lists.stems) {
             setStemDirection(score, lists.stems, probe);
+        } else if (pid == Pid::VOICE) {
+            changeVoice(score, *property->items, probe);
         } else if (pid == Pid::BOX_HEIGHT) {
             setFrameHeight(score, *property->items, text);
         } else if (pid == Pid::HAS_PARENTHESES) {
@@ -1460,7 +1935,8 @@ std::string leve::inspectorJson(const Score* score)
                        + (score->isMaster() ? "true" : "false") + ", \"units\": \"" + unitsOf(lists.appearance) + "\", \"verticalOffset\": "
                        + (verticalOffset ? "true" : "false") + ", \"appearance\": "
                        + (lists.appearance.empty() ? "false" : "true") + ", \"note\": " + (lists.note ? noteJson(score, lists) : "null")
-                       + ", \"rest\": " + jsonBool(lists.rest) + ", \"signs\": " + signsJson(lists) + ", \"properties\": {";
+                       + ", \"rest\": " + jsonBool(lists.rest) + ", \"signs\": " + signsJson(lists) + ", \"text\": " + textJson(score, lists)
+                       + ", \"properties\": {";
     bool first = true;
     for (const Property& property : propertiesOf(lists)) {
         if (property.items->empty()) {

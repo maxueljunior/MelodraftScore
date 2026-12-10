@@ -6,6 +6,8 @@
 // again with the changes kept done again, the undo names, and every property changed and read again
 // (leve_action_inspector), with nothing selected, a note, a rest and a measure. Item L10h2: the same with the other
 // signs' sections, on a score with one of each (tests/fixtures/properties/signs: signs.mscz, steps.json and qNN.mscz).
+// Item L10h3: the lines', slurs', dynamics', tempos' and Text sections (lines: lNN.mscz; lines2, from lines/l39.mscz:
+// mNN.mscz), and what Undo and Redo leave in the file (undo, on signs.mscz: uNN.mscz).
 //   node tools/leve/check-properties.mjs [--write <folder>]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -39,9 +41,8 @@ const mainOf = (files) => {
   return strFromU8(files[entry]).replace(/<eid>[^<]*<\/eid>/g, '');
 };
 // (a beam changed and undone stays the score's own, written with nothing in it, as the real app does: signs/q02.mscz)
-// (and item L10h2: a barline changed is no longer a "generated" one, out of the undo, in the engraving's own code:
-// BarLine::undoChangeProperty and BarlineSettingsModel::setSpanIntervalAsStaffDefault; nor does Redo give
-// its "Play count text" again to the text made anew for it)
+// (and a start repeat changed and undone stays written, and Redo does not give its "Play count text" again to the
+// text made anew for it: the real app does the same, item L10h3: undo/u09.mscz and undo/u07.mscz)
 const withoutBarlines = (mscx) => withoutBeams(mscx).replace(/\s*<BarLine>[\s\S]*?<\/BarLine>/g, '').replace(/\s*<playCountTextSetting>.*|\s*<playCountCustomText>.*/g, '');
 const withoutBeams = (mscx) => mscx.replace(/\s*<Beam>\s*<\/Beam>/g, '');
 function saved() {
@@ -98,6 +99,8 @@ function runStep(step, name) {
       for (let i = 0; i < Number(rest); i++) selectAction('next-element');
     } else if (token === 'undo') {
       if (!act('action://notation/undo').done) fail(`${name}: nothing to undo`);
+    } else if (token === 'redo') {
+      if (!act('action://notation/redo').done) fail(`${name}: nothing to redo`);
     } else if (kind === 'set') {
       const [key, value] = rest.split('=');
       if (!act('inspector-set', `${key}\n${value}`).edited) fail(`${name}: ${rest} did not edit`);
@@ -145,7 +148,7 @@ function compare(score, folder, prefix) {
   // The score opened again, the changes kept done again (as engine.worker.ts does them)
   leve.open(score);
   for (const op of kept) {
-    if (op[0] === 'undo') call('leve_undo', 'number', ['number'], [1]);
+    if (op[0] !== 'edit') call('leve_undo', 'number', ['number'], [op[0] === 'undo' ? 1 : 0]);
     else if (call('leve_action_replay', 'number', ['string', 'string', 'string'], [op[1], op[2], op[3]]) !== 1) fail(`${op[2]} done again did not edit`);
   }
   call('leve_action_replay', 'number', ['string', 'string', 'string'], ['S \n', '', '']);
@@ -156,6 +159,9 @@ function compare(score, folder, prefix) {
 }
 compare(SCORE, fixtures, 'p');
 compare(join(fixtures, 'signs/signs.mscz'), join(fixtures, 'signs'), 'q');
+compare(join(fixtures, 'lines/lines.mscz'), join(fixtures, 'lines'), 'l');
+compare(join(fixtures, 'signs/signs.mscz'), join(fixtures, 'undo'), 'u');
+compare(join(fixtures, 'lines/l39.mscz'), join(fixtures, 'lines2'), 'm');
 
 // Nothing selected: nothing to show, and nothing changes
 leve.open(SCORE);
@@ -209,6 +215,18 @@ at(35);
 shows({ time: { courtesy: false, scale: false } });
 at(42);
 shows({ tremolo: {} });
+// Item L10h3: the lines' and the texts' sections, and the Text one
+for (const [n, sign, text] of [
+  [5, 'tempo', true], [6, 'dynamic', false], [12, 'hairpin', false], [18, 'pedal', true], [24, 'ottava', true], [30, 'volta', true],
+  [39, 'slur', false], [43, 'tie', false], [47, 'glissando', false], [52, 'textline', true], [58, 'vibrato', false],
+  [64, 'cresc', true], [78, 'lyrics', true], [84, 'expression', true], [87, undefined, true], [89, 'lv', false], [92, 'atempo', true],
+]) {
+  if (n === 5) leve.open(join(fixtures, 'lines/lines.mscz'));
+  at(n);
+  const state = inspector();
+  if (Object.keys(state.signs)[0] !== sign || !!state.text !== text) fail(`the sections of lines.mscz's ${n}: ${Object.keys(state.signs)}, text ${!!state.text}`);
+}
+leve.open(join(fixtures, 'signs/signs.mscz'));
 // (the frames and the jump: set, read again and undone)
 for (const [x, y, key, value] of [
   [560, 1271, 'hbox/width', 7.5],

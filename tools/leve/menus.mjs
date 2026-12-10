@@ -1623,6 +1623,37 @@ const propertiesTexts = {
       sectionCourtesy: 'Hide courtesy clefs and signatures', showNumber: 'Show number', numberOffset: 'Number offset',
       numberPosition: 'Number position', jumpTo: 'Jump to', playUntil: 'Play until', continueAt: 'Continue at', playRepeats: 'Play repeats',
       markerType: 'Marker type:', label: 'Label', alignSymbol: 'Align symbol with barline',
+      // Item L10h3: the lines and the texts
+      glissando: 'Glissando', vibrato: 'Vibrato', vibratoWide: 'Vibrato wide', vibratoSawtooth: 'Vibrato sawtooth',
+      vibratoSawtoothWide: 'Vibrato sawtooth wide', slur: 'Slur', tie: 'Tie', laissezVibrer: 'Laissez vibrer', partialTie: 'Tie (partial)',
+      hopo: 'Hammer-on/pull-off', pedal: 'Pedal', ottava: 'Ottava', ottava8va: '8va alta', ottava8vb: '8va bassa',
+      ottava15ma: '15ma alta', ottava15mb: '15ma bassa', ottava22ma: '22ma alta', ottava22mb: '22ma bassa', volta: 'Volta',
+      hairpin: 'Hairpin', crescendo: 'Crescendo', diminuendo: 'Diminuendo', textLine: 'Text line', noteLine: 'Note-anchored line',
+      tempoChange: 'Tempo change', lyricsLine: 'Lyrics line', partialLyrics: 'Partial lyrics line', lyrics: 'Lyrics',
+      chordBracket: 'Chord bracket', tempo: 'Tempo', aTempo: 'A tempo', tempoPrimo: 'Tempo primo', text: 'Text', style: 'Style',
+      showLine: 'Show line', allowDiagonal: 'Allow diagonal', lineStart: 'Line start', lineEnd: 'Line end',
+      startHookHeight: 'Start hook height', endHookHeight: 'End hook height', startArrowHeight: 'Start arrow height',
+      startArrowWidth: 'Start arrow width', endArrowHeight: 'End arrow height', endArrowWidth: 'End arrow width', lineType: 'Line type',
+      lineStyle: 'Line style', dash: 'Dash', gap: 'Gap', beginText: 'Beginning text', continueText: 'Text when continuing to a new system',
+      endText: 'End text', textGap: 'Gap between text and line', numbersOnly: 'Show numbers only', repeatList: 'Repeat list',
+      asteriskLine: 'Make line to asterisk visible', nienteCircle: 'Niente circle', newSystemHeight: 'Height (new system)',
+      voiceAssignment: 'Voice assignment', allInstrument: 'All voices on instrument', allStaff: 'All voices on this staff only',
+      voice1: 'Voice 1', voice2: 'Voice 2', voice3: 'Voice 3', voice4: 'Voice 4', centerStaves: 'Center between staves',
+      snapPrevious: 'Snap to previous', snapNext: 'Snap to next', adjacentDynamics: 'Alignment with adjacent dynamics',
+      adjacentTempo: 'Alignment with adjacent tempo text', avoidBarlines: 'Avoid barlines', noteheadAlignment: 'Alignment with notehead',
+      centerOnNotehead: 'Center on notehead', textCentering: 'Use text centering', snapDynamics: 'Align with preceding dynamic',
+      verse: 'Set to verse', frame: 'Frame', border: 'Border', fillColor: 'Fill color', padding: 'Padding', cornerRadius: 'Corner radius',
+      tiePlacement: 'Tie placement', lvPlacement: 'Laissez vibrer placement', inside: 'Inside', outside: 'Outside',
+      minimumLength: 'Minimum length', showText: 'Show text', straight: 'Straight', wavy: 'Wavy', leftSide: 'Left', rightSide: 'Right',
+      hooks: 'Hooks', hookLength: 'Hook length', both: 'Both', followTempo: 'Follow written tempo', overrideTempo: 'Override written tempo',
+      specificTempo: 'Set specific tempo', bpm: 'BPM', font: 'Font', size: 'Size', bold: 'Bold', italic: 'Italic', underline: 'Underline',
+      strike: 'Strikethrough', justify: 'Justify', alignTop: 'Align top', alignMiddle: 'Align middle', alignBottom: 'Align bottom',
+      alignBaseline: 'Align baseline', specialCharacters: 'Insert special characters', subscript: 'Subscript', superscript: 'Superscript',
+      symbolSize: 'Symbol size', lineSpacing: 'Line spacing', textStyle: 'Text style', leftFrame: 'Left-align text box within frame',
+      centerFrame: 'Horizontally center text box within frame', rightFrame: 'Right-align text box within frame',
+      leftNote: 'Left-align text box to note/rest', centerNote: 'Horizontally center text box to note/rest',
+      rightNote: 'Right-align text box to note/rest', leftBarline: 'Left-align text box to barline',
+      centerBarline: 'Horizontally center text box to barline', rightBarline: 'Right-align text box to barline',
     }).map(([key, en]) => [key, inspectorText(en)]),
   ),
   ...Object.fromEntries(
@@ -1633,12 +1664,28 @@ const propertiesTexts = {
       ['bracketNone', 'None', 'bracket type'], ['bracketParentheses', 'Parentheses', 'bracket type'], ['bracketSquare', 'Brackets', 'bracket type'],
       ['number', 'Number', 'tuplet number type'], ['ratio', 'Ratio', 'tuplet number type'], ['numberNone', 'None', 'tuplet number type'],
       ['tupletAuto', 'Auto', 'tuplet bracket type'], ['tupletBracket', 'Bracket', 'tuplet bracket type'], ['tupletNone', 'None', 'tuplet bracket type'],
-      ['featheringNone', 'None', 'beam feathering type'], ['decelerate', 'Decelerate', 'beam feathering type'], ['accelerate', 'Accelerate', 'beam feathering type']]
+      ['featheringNone', 'None', 'beam feathering type'], ['decelerate', 'Decelerate', 'beam feathering type'], ['accelerate', 'Accelerate', 'beam feathering type'],
+      // (item L10h3)
+      ['hookNormal', 'Normal', 'hook type'], ['hook90', 'Hooked 90°', 'hook type'], ['hook45', 'Hooked 45°', 'hook type'],
+      ['hook90T', 'Hooked 90° T-style', 'hook type'], ['lineArrow', 'Line arrow', 'hook type'], ['filledArrow', 'Filled arrow', 'hook type'],
+      ['asterisk', 'Asterisk', 'hook type'], ['voltaNormal', 'Normal', 'volta hook type'], ['volta90', 'Hooked 90°', 'volta hook type'],
+      ['lineNormal', 'Normal', 'line type'], ['lineDashed', 'Dashed', 'line type'], ['lineDotted', 'Dotted', 'line type'],
+      ['slurNormal', 'Normal', 'slur style'], ['slurWideDashed', 'Wide dashed', 'slur style'], ['slurDashed', 'Dashed', 'slur style'],
+      ['slurDotted', 'Dotted', 'slur style'], ['frameNone', 'None', 'text frame type'], ['frameRectangle', 'Rectangle', 'text frame type'],
+      ['frameCircle', 'Circle', 'text frame type']]
       .map(([key, en, comment]) => [key, inspectorText(en, comment)]),
   ),
   sp: inLanguages('global', 'sp'),
   mm: inLanguages('global', 'mm'),
   seconds: inLanguages('global', 's'),
+  lines: inLanguages('global', 'li'),
+  // (item L10h3: these two are in the Inspector under a context of their own, "inspector " with a space)
+  ...Object.fromEntries([['dynamics', 'Dynamics'], ['expression', 'Expression']].map(([key, en]) => {
+    const quoted = `qtrc("inspector ", "${en}")`;
+    if (!inspectorSource.includes(quoted)) throw new Error(`no ${quoted} in the Inspector`);
+    const names = contextTranslations('inspector ');
+    return [key, { en, ...Object.fromEntries(Object.keys(tupletCodes).map((l) => [l, names[l].get(en) ?? inspectorTranslations[l].get(`${en}\u0000`) ?? en])) }];
+  })),
 };
 // Item L10h2: the key signatures' modes (KeySignatureSettings.qml, KeyMode from -1, unknown), the barlines' types
 // (BarlineSettings.qml: BarLineType and its name) and the markers' (MarkerType, named by TConv::translatedUserName)
@@ -1653,11 +1700,23 @@ const markerTypes = [...readFileSync(join(ms, 'src/engraving/types/types.h'), 'u
   const names = (headGroupContexts[context] ??= contextTranslations(context));
   return { en, ...Object.fromEntries(Object.keys(tupletCodes).map((l) => [l, names[l].get(en) ?? en])) };
 });
+// Item L10h3: the text styles (TextStyleType after DEFAULT, named by TConv::userName)
+const textStyles = [...readFileSync(join(ms, 'src/engraving/types/types.h'), 'utf8').match(/enum class TextStyleType[^{]*\{([\s\S]*?)TEXT_TYPES/)[1].matchAll(/^\s*([A-Z][A-Z_0-9]+)/gm)]
+  .map(([, name]) => name)
+  .filter((name) => name !== 'DEFAULT')
+  .map((name) => {
+    const item = typesConv.match(new RegExp(`\\{ TextStyleType::${name},\\s*"[^"]+",\\s*muse::TranslatableString\\("([^"]+)",\\s*"([^"]+)"\\) \\}`));
+    if (!item) throw new Error(`no name of the text style ${name} in typesconv.cpp`);
+    const [, context, en] = item;
+    const names = (headGroupContexts[context] ??= contextTranslations(context));
+    return { en, ...Object.fromEntries(Object.keys(tupletCodes).map((l) => [l, names[l].get(en) ?? en])) };
+  });
 const propertiesDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // Item L10h: the texts of the Properties panel (the Inspector, src/inspector), in every language of the app (MuseScore's
 // own translation; a text it has not translated is in English, as in the app). HEAD_SCHEMES: NoteheadSettingsModel's, by
 // NoteHeadScheme from -1 (auto); HEAD_GROUPS: NoteheadGroupsModel's, by NoteHeadGroup. Item L10h2: KEY_MODES, by KeyMode from -1
-// (unknown); BARLINE_TYPES, each BarLineType and its name; MARKER_TYPES, by MarkerType.
+// (unknown); BARLINE_TYPES, each BarLineType and its name; MARKER_TYPES, by MarkerType. Item
+// L10h3: TEXT_STYLES, by TextStyleType from 1 (the last twelve, the user's).
 export type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
 
 export const PROPERTIES: Record<${Object.keys(propertiesTexts).map((key) => `'${key}'`).join(' | ')}, InLanguages> = ${JSON.stringify(propertiesTexts)};
@@ -1671,6 +1730,8 @@ export const KEY_MODES: InLanguages[] = ${JSON.stringify(keyModes.map((en) => in
 export const BARLINE_TYPES: [number, InLanguages][] = ${JSON.stringify(barlineTypes.map(([type, en]) => [type, inspectorText(en)]))};
 
 export const MARKER_TYPES: InLanguages[] = ${JSON.stringify(markerTypes)};
+
+export const TEXT_STYLES: InLanguages[] = ${JSON.stringify(textStyles)};
 `;
 
 // Item L9r18: the texts of Customize kit (CustomizeKitDialog: customizekitdialog.ui and .cpp), with the notehead groups

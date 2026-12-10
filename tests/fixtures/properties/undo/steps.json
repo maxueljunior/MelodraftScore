@@ -1,0 +1,11 @@
+[
+{"name":"barline/type=2","keys":["real:wait:2500","find:1","real:key:f8","real:wait:1500","real:key:f8","real:wait:2500","find:1","nav:10","real:click:36,560","real:wait:900","real:click:188,516","real:wait:900","real:key:down","real:key:enter","real:wait:600","set:barline/type=2"]},
+{"name":"undone","keys":["undo"]},
+{"name":"barline/repeatCount=3, barline/playCountTextSetting=1","keys":["find:1","at:1211,870","real:click:179,682","real:wait:900","set:barline/repeatCount=3","real:click:196,778","real:wait:900","set:barline/playCountTextSetting=1"]},
+{"name":"undone","keys":["undo"]},
+{"name":"redone","keys":["redo"]},
+{"name":"undone twice","keys":["undo","undo"]},
+{"name":"redone twice","keys":["redo","redo"]},
+{"name":"barline/showTips=1","keys":["find:1","nav:40","real:click:284,603","real:wait:900","set:barline/showTips=1"]},
+{"name":"undone","keys":["undo"]}
+]

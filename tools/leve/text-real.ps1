@@ -30,6 +30,8 @@ $keys = @{
   'show-keys' = 'shift+f2'
   # Item L10g7: Undo
   'undo' = 'ctrl+z'
+  # Item L10h3: Redo
+  'redo' = 'ctrl+shift+z'
 }
 if (-not $shortcuts) { $shortcuts = "$root\tests\fixtures\text\shortcuts.xml" }
 $shortcuts = (Resolve-Path $shortcuts).Path

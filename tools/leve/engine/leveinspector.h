@@ -9,7 +9,8 @@
  * Appearance (AppearanceSettingsModel: leading space, measure width, minimum distance, offset, stacking order, color), and
  * the Notation section of the notes (NoteSettingsProxyModel: Head, Stem and Beam), of the rests and, item L10h2, of the
  * accidentals, articulations, clefs, key and time signatures, barlines, tremolos, tuplets, frames, fermatas, brackets,
- * spacers, section breaks, multimeasure rests, measure repeats, jumps and markers. The other sections are items of their
+ * spacers, section breaks, multimeasure rests, measure repeats, jumps and markers, and, item L10h3, of the lines, slurs,
+ * ties, dynamics, expressions, tempos, lyrics and chord brackets, and the Text section. The other sections are items of their
  * own (docs/LEVE.md). In the engine's part "edit", with leveedit.cpp, which runs the codes.
  */
 #pragma once
@@ -25,7 +26,8 @@ namespace leve {
 //! the file, as propertyName gives it, after "head/", "chord/", "stem/", "hook/", "beam/" or "rest/" for the notes' and
 //! rests', or "straight-flags"; item L10h2, after the sign's section, "accidental/", "vbox/"..., with "time/scaleX" and
 //! "time/scaleY", "beam/posLeft" and "beam/posRight" ("<height>,1" with the two locked together), "beam/feathering"
-//! (0 none, 1 slowing down, 2 speeding up), "barline/spanPreset" (0 to 4) and "barline/staffDefault"; and the value as the panel
+//! (0 none, 1 slowing down, 2 speeding up), "barline/spanPreset" (0 to 4) and "barline/staffDefault"; item L10h3, "pedal/lineType" (a HookType), "hairpin/voice" and the like (changeVoice),
+//! "text/alignH" and "text/alignV"; and the value as the panel
 //! shows it: "1" or "0", a number, "x,y" for a point, an enum's number, "#rrggbb" or "#rrggbbaa" for a color, or a text),
 //! "inspector-reset" (args the property's name), "inspector-style" (args the property's name: its value as the score's style, PropertyItem::applyToStyle) and "inspector-arrange" (args
 //! "forwards", "backwards", "front" or "back": the stacking order's buttons)
@@ -39,7 +41,8 @@ bool inspectorDo(mu::engraving::Score* score, const std::string& code, const std
 //! whether the vertical offset can change (not on a beam), "appearance": whether Appearance has elements,
 //! "note": the notes' section ({"tab": the tab it opens at, "" to keep it; "trillCue", "slash", "slashEnabled",
 //! "crossStaff", "straightFlags", "headUnits", "stemUnits", "hookUnits", "feathering": {"available", "mode"}}) or null,
-//! "rest": whether the rests' shows, "signs": {section: what of it shows or is enabled} (item L10h2), "properties": {name:
+//! "rest": whether the rests' shows, "signs": {section: what of it shows or is enabled} (item L10h2), "text": the Text section's
+//! (item L10h3; null without it), "properties": {name:
 //! {"value", "enabled", "modified", "styled"}}} with "value" null when the elements differ; "null" with nothing selected
 std::string inspectorJson(const mu::engraving::Score* score);
 }

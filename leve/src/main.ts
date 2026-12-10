@@ -3072,6 +3072,7 @@ async function showProperties(fresh = true): Promise<void> {
           saveAppPrefs(appPrefs);
         },
         configureGrid: () => COMMANDS['edit-grid-size'].run(),
+        specialCharacters: () => COMMANDS['show-keys'].run(),
       });
       panelBody.prepend(properties.el);
     });

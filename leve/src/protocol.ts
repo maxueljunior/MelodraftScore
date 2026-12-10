@@ -817,6 +817,21 @@ export interface InspectorState {
   } | null;
   rest: boolean;
   signs: Record<string, Record<string, boolean | number>>;
+  /** Item L10h3: the Text section (null without it): whether it is on, a text is being edited, a chord symbol is there,
+   *  there are dynamics only, the alignment, the symbols' size (or else their scale) and the placement show, the placement
+   *  is fixed, what the position is relative to, and the score's names of the user's twelve text styles. */
+  text: {
+    on: boolean;
+    editing: boolean;
+    harmony: boolean;
+    dynamics: boolean;
+    align: boolean;
+    symbolSize: boolean;
+    placement: boolean;
+    fixed: boolean;
+    relative: 'frame' | 'note' | 'barline';
+    userStyles: string[];
+  } | null;
   properties: Record<string, InspectorProperty>;
 }
 /** Item L9r11: an instrument's strings, as Edit strings shows them (EditStringData): its frets, and its strings from the
