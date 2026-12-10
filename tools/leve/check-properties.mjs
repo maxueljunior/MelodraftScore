@@ -4,7 +4,8 @@
 // after the same step (tests/fixtures/properties/pNN.mscz: tools/leve/text-real.ps1 with the clicks of the step's
 // "real" on the app's Properties panel), without the <eid>s. Then Undo to the start, Redo to the end, the score opened
 // again with the changes kept done again, the undo names, and every property changed and read again
-// (leve_action_inspector), with nothing selected, a note, a rest and a measure.
+// (leve_action_inspector), with nothing selected, a note, a rest and a measure. Item L10h2: the same with the other
+// signs' sections, on a score with one of each (tests/fixtures/properties/signs: signs.mscz, steps.json and qNN.mscz).
 //   node tools/leve/check-properties.mjs [--write <folder>]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -31,11 +32,17 @@ const json = (pointer) => {
   call('leve_free', null, ['number'], [pointer]);
   return JSON.parse(value);
 };
+// (the two of the signs' section break, which the page does not show yet to be selected: item L10m)
+const withoutBreak = (mscx) => mscx.replace(/\s*<(startWithMeasureOne)>0<\/\1>\s*<(showCourtesySig)>1<\/\2>/g, '');
 const mainOf = (files) => {
   const entry = Object.keys(files).find((f) => f.endsWith('.mscx') && !f.includes('/'));
   return strFromU8(files[entry]).replace(/<eid>[^<]*<\/eid>/g, '');
 };
-// (a beam changed and undone stays the score's own, written with nothing in it, as the engraving does it)
+// (a beam changed and undone stays the score's own, written with nothing in it, as the real app does: signs/q02.mscz)
+// (and item L10h2: a barline changed is no longer a "generated" one, out of the undo, in the engraving's own code:
+// BarLine::undoChangeProperty and BarlineSettingsModel::setSpanIntervalAsStaffDefault; nor does Redo give
+// its "Play count text" again to the text made anew for it)
+const withoutBarlines = (mscx) => withoutBeams(mscx).replace(/\s*<BarLine>[\s\S]*?<\/BarLine>/g, '').replace(/\s*<playCountTextSetting>.*|\s*<playCountCustomText>.*/g, '');
 const withoutBeams = (mscx) => mscx.replace(/\s*<Beam>\s*<\/Beam>/g, '');
 function saved() {
   if (call('leve_save_mscz', 'number', ['string'], ['/work/check.mscz']) !== 1) throw new Error('could not save');
@@ -65,6 +72,11 @@ const inspector = () => json(call('leve_action_inspector', 'number', [], []));
 const selectMeasure = (measure, modifiers = 0) =>
   json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [measure - 1, 0, modifiers]));
 const selectAction = (code) => json(call('leve_select_action', 'number', ['string'], [code]));
+// Item L10h2: a click at a point of the app's window at 100% (its page, a Letter's 3060 units, 1203 pixels wide from 405,200)
+const selectAt = (x, y) => {
+  const unit = 3060 / 1203;
+  json(call('leve_select', 'number', ['number', 'number', 'number', 'number', 'number', 'number'], [0, (x - 405) * unit, (y - 200) * unit, 12, 0, 0]));
+};
 const clear = () => json(call('leve_select_clear', 'number', [], []));
 
 function runStep(step, name) {
@@ -79,6 +91,13 @@ function runStep(step, name) {
       clear();
       selectMeasure(Number(measure), 4);
       codes.forEach((code) => selectAction(code));
+    } else if (kind === 'at') {
+      selectAt(...rest.split(',').map(Number));
+    } else if (kind === 'nav') {
+      selectAction('first-element');
+      for (let i = 0; i < Number(rest); i++) selectAction('next-element');
+    } else if (token === 'undo') {
+      if (!act('action://notation/undo').done) fail(`${name}: nothing to undo`);
     } else if (kind === 'set') {
       const [key, value] = rest.split('=');
       if (!act('inspector-set', `${key}\n${value}`).edited) fail(`${name}: ${rest} did not edit`);
@@ -91,47 +110,56 @@ function runStep(step, name) {
   }
 }
 
-const steps = JSON.parse(readFileSync(join(fixtures, 'steps.json'), 'utf8'));
-leve.open(SCORE);
-const opened = saved();
-let last = opened;
-steps.forEach((step, index) => {
-  const name = `p${String(index + 1).padStart(2, '0')}`;
-  runStep(step, name);
-  const ours = saved();
-  last = ours;
-  const real = mainOf(unzipSync(readFileSync(join(fixtures, `${name}.mscz`))));
-  if (writeTo) {
-    mkdirSync(writeTo, { recursive: true });
-    writeFileSync(join(writeTo, `${name}.ours.mscx`), ours);
-    writeFileSync(join(writeTo, `${name}.real.mscx`), real);
+function compare(score, folder, prefix) {
+  const steps = JSON.parse(readFileSync(join(folder, 'steps.json'), 'utf8'));
+  ops = [];
+  leve.open(score);
+  const opened = saved();
+  let last = opened;
+  steps.forEach((step, index) => {
+    const name = `${prefix}${String(index + 1).padStart(2, '0')}`;
+    runStep(step, name);
+    const ours = saved();
+    last = ours;
+    const real = withoutBreak(mainOf(unzipSync(readFileSync(join(folder, `${name}.mscz`)))));
+    if (writeTo) {
+      mkdirSync(writeTo, { recursive: true });
+      writeFileSync(join(writeTo, `${name}.ours.mscx`), ours);
+      writeFileSync(join(writeTo, `${name}.real.mscx`), real);
+    }
+    console.log(`${name} ${step.name}: ${ours === real ? "the real app's .mscx" : 'DIFFERENT'}`);
+    if (ours !== real) fail(`${name}: ${firstDifference(ours, real)}`);
+  });
+
+  // Undo to the start and Redo to the end
+  const kept = ops.slice();
+  let undos = 0;
+  while (act('action://notation/undo').done) undos += 1;
+  const undone = withoutBarlines(saved());
+  if (undone !== withoutBarlines(opened)) fail(`undone to the start, the score is not the one opened: ${firstDifference(undone, withoutBarlines(opened))}`);
+  else console.log(`undo ${undos} times: the score opened`);
+  for (let i = 0; i < undos; i++) act('action://notation/redo');
+  if (withoutBarlines(saved()) !== withoutBarlines(last)) fail(`redone to the end, the score is not the last step's: ${firstDifference(withoutBarlines(saved()), withoutBarlines(last))}`);
+  else console.log(`redo ${undos} times: the last step's`);
+
+  // The score opened again, the changes kept done again (as engine.worker.ts does them)
+  leve.open(score);
+  for (const op of kept) {
+    if (op[0] === 'undo') call('leve_undo', 'number', ['number'], [1]);
+    else if (call('leve_action_replay', 'number', ['string', 'string', 'string'], [op[1], op[2], op[3]]) !== 1) fail(`${op[2]} done again did not edit`);
   }
-  console.log(`${name} ${step.name}: ${ours === real ? "the real app's .mscx" : 'DIFFERENT'}`);
-  if (ours !== real) fail(`${name}: ${firstDifference(ours, real)}`);
-});
+  call('leve_action_replay', 'number', ['string', 'string', 'string'], ['S \n', '', '']);
+  const again = saved();
+  if (again !== last) fail(`opened again with the changes done again, the score is not the last step's: ${firstDifference(again, last)}`);
+  else console.log(`opened again, ${kept.length} changes done again: the last step's`);
 
-// Undo to the start and Redo to the end
-const kept = ops.slice();
-let undos = 0;
-while (act('action://notation/undo').done) undos += 1;
-if (saved() !== opened) fail('undone to the start, the score is not the one opened');
-else console.log(`undo ${undos} times: the score opened`);
-for (let i = 0; i < undos; i++) act('action://notation/redo');
-if (saved() !== last) fail("redone to the end, the score is not the last step's");
-else console.log(`redo ${undos} times: the last step's`);
-
-// The score opened again, the changes kept done again (as engine.worker.ts does them)
-leve.open(SCORE);
-for (const op of kept) {
-  if (call('leve_action_replay', 'number', ['string', 'string', 'string'], [op[1], op[2], op[3]]) !== 1) fail(`${op[2]} done again did not edit`);
 }
-call('leve_action_replay', 'number', ['string', 'string', 'string'], ['S \n', '', '']);
-const again = saved();
-if (again !== last) fail(`opened again with the changes done again, the score is not the last step's: ${firstDifference(again, last)}`);
-else console.log(`opened again, ${kept.length} changes done again: the last step's`);
+compare(SCORE, fixtures, 'p');
+compare(join(fixtures, 'signs/signs.mscz'), join(fixtures, 'signs'), 'q');
 
 // Nothing selected: nothing to show, and nothing changes
 leve.open(SCORE);
+const opened = saved();
 clear();
 if (inspector() !== null) fail('with nothing selected, the panel has properties');
 for (const code of ['toggle-visible', 'set-visible', 'unset-visible', 'toggle-snap-to-previous', 'toggle-snap-to-next']) act(code);
@@ -153,6 +181,55 @@ if (sections() !== 'general rest') fail(`a rest's sections: ${sections()}`);
 clear();
 selectMeasure(19);
 if (!/^general note:/.test(sections()) || !/rest$/.test(sections())) fail(`a measure's sections: ${sections()}`);
+
+// Item L10h2: the other signs' sections, with one of each selected
+leve.open(join(fixtures, 'signs/signs.mscz'));
+const shows = (want) => {
+  const { signs } = inspector() ?? {};
+  if (JSON.stringify(signs) !== JSON.stringify(want)) fail(`the signs' sections: ${JSON.stringify(signs)}, not ${JSON.stringify(want)}`);
+};
+selectAt(649, 445);
+shows({ accidental: { small: true, stacking: true, stackingEnabled: true } });
+selectAt(552, 500);
+shows({ bracket: { single: true, maxColumn: 0, maxSpan: 2 } });
+selectAt(488, 330);
+shows({ vbox: {} });
+selectAt(1209, 803);
+shows({ marker: {} });
+const at = (n) => {
+  clear();
+  selectAction('first-element');
+  for (let i = 0; i < n; i++) selectAction('next-element');
+};
+at(1);
+shows({ clef: { position: false, courtesy: true } });
+at(2);
+shows({ key: { courtesy: true, mode: false } });
+at(35);
+shows({ time: { courtesy: false, scale: false } });
+at(42);
+shows({ tremolo: {} });
+// (the frames and the jump: set, read again and undone)
+for (const [x, y, key, value] of [
+  [560, 1271, 'hbox/width', 7.5],
+  [560, 1271, 'hbox/createSystemHeader', 0],
+  [1524, 1423, 'tbox/leftMargin', 3],
+  [1524, 1423, 'tbox/paddingToNotationBelow', 1.5],
+  [1505, 1179, 'jump/playUntil', 'coda "b"'],
+  [1505, 1179, 'jump/playRepeats', 1],
+]) {
+  selectAt(x, y);
+  const before = saved();
+  if (!act('inspector-set', `${key}\n${value}`).edited) fail(`${key} did not edit: ${JSON.stringify(inspector()?.signs)}`);
+  else {
+    const now = inspector().properties[key].value;
+    if (String(typeof now === 'boolean' ? Number(now) : now) !== String(value)) fail(`${key}: ${now}`);
+    act('action://notation/undo');
+    if (saved() !== before) fail(`${key}: undone, ${firstDifference(saved(), before)}`);
+  }
+}
+at(42);
+if (inspector().properties['vbox/height']) fail('the properties have a section that does not show');
 
 // Every property of the panel: changed by its value, read again, undone
 const TRIES = {

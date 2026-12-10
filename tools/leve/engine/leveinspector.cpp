@@ -4,7 +4,10 @@
  * Item L10h: the Properties panel's General section, its Appearance and the notes' and rests' sections (leveinspector.h),
  * as MuseScore 4.7.6's src/inspector/qml/MuseScore/Inspector: abstractinspectormodel.cpp, general/
  * generalsettingsmodel.cpp, general/appearance/appearancesettingsmodel.cpp, notation/notes, notation/rests,
- * notation/beams/beammodesmodel.cpp, and internal/elementrepositoryservice.cpp.
+ * notation/beams/beammodesmodel.cpp, and internal/elementrepositoryservice.cpp. Item L10h2: the sections of the other
+ * signs (notation/accidentals, articulations, clefs, keysignatures, timesignatures, barlines, tremolos, tuplets, frames,
+ * fermatas, brackets, spacers, sectionbreaks, mmrests, measurerepeats, jumps, markers and playcounttext) and the rest of
+ * the beams' (notation/notes/beams/beamsettingsmodel.cpp: feathering and height).
  */
 #include "leveinspector.h"
 
@@ -14,23 +17,35 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <initializer_list>
 #include <set>
 #include <vector>
 
+#include "engraving/dom/accidental.h"
+#include "engraving/dom/barline.h"
 #include "engraving/dom/beam.h"
 #include "engraving/dom/bracket.h"
 #include "engraving/dom/bracketItem.h"
 #include "engraving/dom/chord.h"
+#include "engraving/dom/clef.h"
 #include "engraving/dom/engravingitem.h"
 #include "engraving/dom/fret.h"
 #include "engraving/dom/harmony.h"
 #include "engraving/dom/hook.h"
+#include "engraving/dom/layoutbreak.h"
+#include "engraving/dom/measure.h"
+#include "engraving/dom/mmrest.h"
 #include "engraving/dom/mscore.h"
 #include "engraving/dom/note.h"
 #include "engraving/dom/page.h"
 #include "engraving/dom/property.h"
 #include "engraving/dom/score.h"
+#include "engraving/dom/segment.h"
+#include "engraving/dom/spanner.h"
+#include "engraving/dom/staff.h"
 #include "engraving/dom/stem.h"
+#include "engraving/dom/tapping.h"
+#include "engraving/dom/tremolotwochord.h"
 #include "engraving/style/style.h"
 #include "engraving/types/dimension.h"
 
@@ -46,6 +61,15 @@ const char INSPECTOR_SET[] = "inspector-set";
 const char INSPECTOR_RESET[] = "inspector-reset";
 const char INSPECTOR_STYLE[] = "inspector-style";
 const char INSPECTOR_ARRANGE[] = "inspector-arrange";
+
+//! Item L10h2: what the beams' and the barlines' models do that is not a property's value: names of their own for
+//! "inspector-set" (BeamSettingsModel's setFeatheringMode, setBeamHeightLeft and setBeamHeightRight, and
+//! BarlineSettingsModel's applySpanPreset and setSpanIntervalAsStaffDefault)
+const char FEATHERING[] = "beam/feathering";
+const char POS_LEFT[] = "beam/posLeft";
+const char POS_RIGHT[] = "beam/posRight";
+const char SPAN_PRESET[] = "barline/spanPreset";
+const char STAFF_DEFAULT[] = "barline/staffDefault";
 
 //! The notes' "Flag style", a style and not a property: a name of its own for "inspector-set"
 const char STRAIGHT_FLAGS[] = "straight-flags";
@@ -78,7 +102,77 @@ struct Lists {
     //! Whether the Notation section has the notes' view and the rests' (NOTATION_ELEMENT_MODEL_TYPES)
     bool note = false;
     bool rest = false;
+    //! Item L10h2: the other signs' models' lists (requestElements, findElementsByType)
+    Items accidentals, articulations, clefs, keys, times, barlines, tremolos, tuplets, vboxes, hboxes, tboxes, fboxes;
+    Items fermatas, brackets, spacers, breaks, mmrests, repeats, jumps, markers, playCounts;
 };
+
+//! Item L10h2: the other signs' lists, from those the panel exposes
+void findSigns(Lists& lists)
+{
+    for (EngravingItem* element : lists.all) {
+        switch (element->type()) {
+        case ElementType::ACCIDENTAL: lists.accidentals.push_back(element);
+            break;
+        case ElementType::ARTICULATION:
+        case ElementType::TAPPING: lists.articulations.push_back(element);
+            break;
+        case ElementType::TAPPING_HALF_SLUR_SEGMENT:
+            //! (a tapping's half slur: its tapping)
+            if (EngravingItem* tapping = toSpannerSegment(element)->spanner()->parentItem()) {
+                lists.articulations.push_back(tapping);
+            }
+            break;
+        case ElementType::CLEF: lists.clefs.push_back(element);
+            break;
+        case ElementType::KEYSIG: lists.keys.push_back(element);
+            break;
+        case ElementType::TIMESIG: lists.times.push_back(element);
+            break;
+        case ElementType::BAR_LINE: lists.barlines.push_back(element);
+            break;
+        case ElementType::TREMOLO_TWOCHORD:
+            //! TremoloSettingsModel: only those that take a style
+            if (item_cast<const TremoloTwoChord*>(element)->customStyleApplicable()) {
+                lists.tremolos.push_back(element);
+            }
+            break;
+        case ElementType::TUPLET: lists.tuplets.push_back(element);
+            break;
+        case ElementType::VBOX: lists.vboxes.push_back(element);
+            break;
+        case ElementType::HBOX: lists.hboxes.push_back(element);
+            break;
+        case ElementType::TBOX: lists.tboxes.push_back(element);
+            break;
+        case ElementType::FBOX: lists.fboxes.push_back(element);
+            break;
+        case ElementType::FERMATA: lists.fermatas.push_back(element);
+            break;
+        case ElementType::BRACKET_ITEM: lists.brackets.push_back(element);
+            break;
+        case ElementType::SPACER: lists.spacers.push_back(element);
+            break;
+        case ElementType::LAYOUT_BREAK:
+            if (toLayoutBreak(element)->isSectionBreak()) {
+                lists.breaks.push_back(element);
+            }
+            break;
+        case ElementType::MMREST: lists.mmrests.push_back(element);
+            break;
+        case ElementType::MEASURE_REPEAT: lists.repeats.push_back(element);
+            break;
+        case ElementType::JUMP: lists.jumps.push_back(element);
+            break;
+        case ElementType::MARKER: lists.markers.push_back(element);
+            break;
+        case ElementType::PLAY_COUNT_TEXT: lists.playCounts.push_back(element);
+            break;
+        default:
+            break;
+        }
+    }
+}
 
 //! ElementRepositoryService::findNoteHeads, findChords, findStems, findHooks, findBeams and findRests
 void findNotes(const Score* score, Lists& lists)
@@ -192,6 +286,7 @@ Lists listsOf(const Score* score)
         }
     }
     findNotes(score, lists);
+    findSigns(lists);
     return lists;
 }
 
@@ -203,11 +298,23 @@ struct Property {
     Pid pid;
     const Items* items;
     const Items* model;
+    //! Item L10h2: its name when it is not the property's own, and which part of a pair it is (a beam's height left, 1,
+    //! or right, 2; a time signature's scale across or down)
+    const char* name = nullptr;
+    int part = 0;
 };
+
+//! Item L10h2: a frame's properties, as the models of the four kinds of frame build them
+void addFrame(std::vector<Property>& properties, const char* group, const Items* items, std::initializer_list<Pid> pids)
+{
+    for (const Pid pid : pids) {
+        properties.push_back({ group, pid, items, items });
+    }
+}
 
 std::vector<Property> propertiesOf(const Lists& lists)
 {
-    return {
+    std::vector<Property> properties = {
         { "", Pid::VISIBLE, &lists.visible, &lists.all },
         { "", Pid::SMALL, &lists.small, &lists.all },
         { "", Pid::AUTOPLACE, &lists.autoplace, &lists.all },
@@ -240,13 +347,78 @@ std::vector<Property> propertiesOf(const Lists& lists)
         { "beam", Pid::BEAM_CROSS_STAFF_MOVE, &lists.beams, &lists.beams },
         { "beam", Pid::BEAM_MODE, &lists.beamModes, &lists.beamModes },
         { "rest", Pid::ALIGN_WITH_OTHER_RESTS, &lists.rests, &lists.rests },
+        { "beam", Pid::GROW_LEFT, &lists.beams, &lists.beams },
+        { "beam", Pid::GROW_RIGHT, &lists.beams, &lists.beams },
+        { "beam", Pid::USER_MODIFIED, &lists.beams, &lists.beams, "userModified" },
+        { "beam", Pid::BEAM_POS, &lists.beams, &lists.beams, "posLeft", 1 },
+        { "beam", Pid::BEAM_POS, &lists.beams, &lists.beams, "posRight", 2 },
+        { "accidental", Pid::ACCIDENTAL_BRACKET, &lists.accidentals, &lists.accidentals },
+        { "accidental", Pid::SMALL, &lists.accidentals, &lists.accidentals },
+        { "accidental", Pid::ACCIDENTAL_STACKING_ORDER_OFFSET, &lists.accidentals, &lists.accidentals },
+        { "articulation", Pid::ARTICULATION_ANCHOR, &lists.articulations, &lists.articulations },
+        { "clef", Pid::SHOW_COURTESY, &lists.clefs, &lists.clefs },
+        { "clef", Pid::CLEF_TO_BARLINE_POS, &lists.clefs, &lists.clefs },
+        { "key", Pid::SHOW_COURTESY, &lists.keys, &lists.keys },
+        { "key", Pid::KEYSIG_MODE, &lists.keys, &lists.keys },
+        { "time", Pid::SCALE, &lists.times, &lists.times, "scaleX", 1 },
+        { "time", Pid::SCALE, &lists.times, &lists.times, "scaleY", 2 },
+        { "time", Pid::SHOW_COURTESY, &lists.times, &lists.times },
+        { "barline", Pid::BARLINE_TYPE, &lists.barlines, &lists.barlines, "type" },
+        { "barline", Pid::REPEAT_COUNT, &lists.barlines, &lists.barlines },
+        { "barline", Pid::PLAY_COUNT_TEXT, &lists.barlines, &lists.barlines },
+        { "barline", Pid::PLAY_COUNT_TEXT_SETTING, &lists.barlines, &lists.barlines },
+        { "barline", Pid::BARLINE_SPAN, &lists.barlines, &lists.barlines },
+        { "barline", Pid::BARLINE_SPAN_FROM, &lists.barlines, &lists.barlines },
+        { "barline", Pid::BARLINE_SPAN_TO, &lists.barlines, &lists.barlines },
+        { "barline", Pid::BARLINE_SHOW_TIPS, &lists.barlines, &lists.barlines },
+        { "tremolo", Pid::TREMOLO_STYLE, &lists.tremolos, &lists.tremolos },
+        { "tremolo", Pid::STEM_DIRECTION, &lists.tremolos, &lists.tremolos },
+        { "tuplet", Pid::DIRECTION, &lists.tuplets, &lists.tuplets },
+        { "tuplet", Pid::NUMBER_TYPE, &lists.tuplets, &lists.tuplets },
+        { "tuplet", Pid::BRACKET_TYPE, &lists.tuplets, &lists.tuplets },
+        { "tuplet", Pid::LINE_WIDTH, &lists.tuplets, &lists.tuplets },
+        { "fermata", Pid::PLACEMENT, &lists.fermatas, &lists.fermatas },
+        { "bracket", Pid::BRACKET_COLUMN, &lists.brackets, &lists.brackets },
+        { "bracket", Pid::BRACKET_SPAN, &lists.brackets, &lists.brackets },
+        { "spacer", Pid::SPACE, &lists.spacers, &lists.spacers },
+        { "break", Pid::PAUSE, &lists.breaks, &lists.breaks },
+        { "break", Pid::START_WITH_LONG_NAMES, &lists.breaks, &lists.breaks },
+        { "break", Pid::START_WITH_MEASURE_ONE, &lists.breaks, &lists.breaks },
+        { "break", Pid::FIRST_SYSTEM_INDENTATION, &lists.breaks, &lists.breaks },
+        { "break", Pid::SHOW_COURTESY, &lists.breaks, &lists.breaks },
+        { "mmrest", Pid::MMREST_NUMBER_VISIBLE, &lists.mmrests, &lists.mmrests },
+        { "mmrest", Pid::MMREST_NUMBER_OFFSET, &lists.mmrests, &lists.mmrests },
+        { "repeat", Pid::MEASURE_REPEAT_NUMBER_POS, &lists.repeats, &lists.repeats },
+        { "jump", Pid::JUMP_TO, &lists.jumps, &lists.jumps },
+        { "jump", Pid::PLAY_UNTIL, &lists.jumps, &lists.jumps },
+        { "jump", Pid::CONTINUE_AT, &lists.jumps, &lists.jumps },
+        { "jump", Pid::PLAY_REPEATS, &lists.jumps, &lists.jumps },
+        { "marker", Pid::MARKER_TYPE, &lists.markers, &lists.markers },
+        { "marker", Pid::LABEL, &lists.markers, &lists.markers },
+        { "marker", Pid::MARKER_CENTER_ON_SYMBOL, &lists.markers, &lists.markers },
+        { "playcount", Pid::PLAY_COUNT_TEXT, &lists.playCounts, &lists.playCounts },
+        { "playcount", Pid::PLAY_COUNT_TEXT_SETTING, &lists.playCounts, &lists.playCounts },
     };
+    addFrame(properties, "vbox", &lists.vboxes, { Pid::SIZE_SPATIUM_DEPENDENT, Pid::BOX_HEIGHT, Pid::TOP_GAP, Pid::BOTTOM_GAP,
+                                                  Pid::PADDING_TO_NOTATION_ABOVE, Pid::PADDING_TO_NOTATION_BELOW, Pid::LEFT_MARGIN,
+                                                  Pid::RIGHT_MARGIN, Pid::TOP_MARGIN, Pid::BOTTOM_MARGIN });
+    addFrame(properties, "tbox", &lists.tboxes, { Pid::SIZE_SPATIUM_DEPENDENT, Pid::TOP_GAP, Pid::BOTTOM_GAP,
+                                                  Pid::PADDING_TO_NOTATION_ABOVE, Pid::PADDING_TO_NOTATION_BELOW, Pid::LEFT_MARGIN,
+                                                  Pid::RIGHT_MARGIN, Pid::TOP_MARGIN, Pid::BOTTOM_MARGIN });
+    addFrame(properties, "hbox", &lists.hboxes, { Pid::SIZE_SPATIUM_DEPENDENT, Pid::BOX_WIDTH, Pid::TOP_GAP, Pid::BOTTOM_GAP,
+                                                  Pid::CREATE_SYSTEM_HEADER });
+    addFrame(properties, "fbox", &lists.fboxes, { Pid::SIZE_SPATIUM_DEPENDENT, Pid::FRET_FRAME_TEXT_SCALE, Pid::FRET_FRAME_DIAGRAM_SCALE,
+                                                  Pid::FRET_FRAME_COLUMN_GAP, Pid::FRET_FRAME_ROW_GAP, Pid::FRET_FRAME_CHORDS_PER_ROW,
+                                                  Pid::FRET_FRAME_H_ALIGN, Pid::TOP_GAP, Pid::BOTTOM_GAP,
+                                                  Pid::PADDING_TO_NOTATION_ABOVE, Pid::PADDING_TO_NOTATION_BELOW, Pid::LEFT_MARGIN,
+                                                  Pid::RIGHT_MARGIN, Pid::TOP_MARGIN, Pid::BOTTOM_MARGIN });
+    return properties;
 }
 
 //! The property's name in the page's actions and in inspectorJson
 std::string keyOf(const Property& property)
 {
-    const std::string name = propertyName(property.pid);
+    const std::string name = property.name ? property.name : propertyName(property.pid);
     return *property.group ? std::string(property.group) + "/" + name : name;
 }
 
@@ -285,9 +457,58 @@ double pointScale(Pid pid, const EngravingItem* element)
     return spatium ? element->spatium() : DPMM;
 }
 
+//! A text as JSON
+std::string jsonString(const std::string& text)
+{
+    std::string json = "\"";
+    for (const char c : text) {
+        if (c == '"' || c == '\\') {
+            json += '\\';
+            json += c;
+        } else if (static_cast<unsigned char>(c) < 0x20) {
+            char code[8];
+            std::snprintf(code, sizeof(code), "\\u%04x", static_cast<unsigned>(static_cast<unsigned char>(c)));
+            json += code;
+        } else {
+            json += c;
+        }
+    }
+    return json + "\"";
+}
+
+//! Whether the model shows the number to two decimals (formatDoubleFunc, or a rounding of its own)
+bool roundedPid(Pid pid)
+{
+    switch (pid) {
+    case Pid::LEADING_SPACE:
+    case Pid::MIN_DISTANCE:
+    case Pid::LINE_WIDTH:
+    case Pid::USER_LEN:
+    case Pid::GROW_LEFT:
+    case Pid::GROW_RIGHT:
+    case Pid::BOX_HEIGHT:
+    case Pid::BOX_WIDTH:
+    case Pid::TOP_GAP:
+    case Pid::BOTTOM_GAP:
+    case Pid::SPACE:
+    case Pid::PAUSE:
+    case Pid::FRET_FRAME_COLUMN_GAP:
+    case Pid::FRET_FRAME_ROW_GAP:
+        return true;
+    default:
+        return false;
+    }
+}
+
+//! Whether the panel shows the property in percent
+bool percentPid(Pid pid)
+{
+    return pid == Pid::USER_STRETCH || pid == Pid::FRET_FRAME_TEXT_SCALE || pid == Pid::FRET_FRAME_DIAGRAM_SCALE;
+}
+
 //! AbstractInspectorModel::valueFromElementUnits, then the model's conversion (formatDoubleFunc for the leading space
 //! and the minimum distance; the measure width in percent), as JSON; "" for a value the panel does not show
-std::string shownValue(Pid pid, const PropertyValue& value, const EngravingItem* element)
+std::string shownValue(Pid pid, const PropertyValue& value, const EngravingItem* element, int part)
 {
     if (!value.isValid()) {
         return "";
@@ -298,6 +519,19 @@ std::string shownValue(Pid pid, const PropertyValue& value, const EngravingItem*
         return value.toBool() ? "true" : "false";
     case P_TYPE::INT:
         return std::to_string(value.toInt());
+    case P_TYPE::SIZE_T:
+        return std::to_string(value.toInt());
+    case P_TYPE::STRING:
+        return jsonString(value.value<String>().toStdString());
+    case P_TYPE::PAIR_REAL: {
+        //! BeamSettingsModel::loadBeamHeightProperties
+        const PairF pair = value.value<PairF>();
+        return number(std::round((part == 2 ? pair.second : pair.first) * 100) / 100);
+    }
+    case P_TYPE::SCALE: {
+        const ScaleF scale = value.value<ScaleF>();
+        return number(roundDouble(part == 2 ? scale.height() : scale.width()));
+    }
     case P_TYPE::POINT: {
         const PointF point = value.value<PointF>() / pointScale(pid, element);
         return "[" + number(point.x()) + ", " + number(point.y()) + "]";
@@ -325,9 +559,9 @@ std::string shownValue(Pid pid, const PropertyValue& value, const EngravingItem*
         //! (the enums: directions, notehead groups, beam types...)
         return value.isEnum() ? std::to_string(value.toInt()) : std::string();
     }
-    if (pid == Pid::LEADING_SPACE || pid == Pid::MIN_DISTANCE || pid == Pid::LINE_WIDTH || pid == Pid::USER_LEN) {
+    if (roundedPid(pid)) {
         real = roundDouble(real);
-    } else if (pid == Pid::USER_STRETCH) {
+    } else if (percentPid(pid)) {
         real = roundDouble(real) * 100;
     }
     return number(real);
@@ -341,15 +575,15 @@ struct Shown {
     bool modified = false;
 };
 
-Shown shownOf(Pid pid, const Items& items)
+Shown shownOf(Pid pid, const Items& items, int part = 0)
 {
     Shown shown;
     for (const EngravingItem* element : items) {
-        const std::string current = shownValue(pid, element->getProperty(pid), element);
+        const std::string current = shownValue(pid, element->getProperty(pid), element, part);
         if (current.empty()) {
             continue;
         }
-        const std::string defaultValue = shownValue(pid, element->propertyDefault(pid), element);
+        const std::string defaultValue = shownValue(pid, element->propertyDefault(pid), element, part);
         if (!shown.enabled) {
             shown.enabled = true;
             shown.value = current;
@@ -476,8 +710,38 @@ bool elementValue(Pid pid, const std::string& text, const EngravingItem* element
         if (!parseNumber(text, real)) {
             return false;
         }
-        out = PropertyValue(pid == Pid::USER_STRETCH ? real / 100 : real);
+        out = PropertyValue(percentPid(pid) ? real / 100 : real);
         return true;
+    case P_TYPE::SIZE_T:
+        if (!parseNumber(text, real) || real != std::floor(real) || real < 0 || real > INT_MAX) {
+            return false;
+        }
+        out = PropertyValue(static_cast<size_t>(real));
+        return true;
+    case P_TYPE::STRING:
+        out = PropertyValue(String::fromStdString(text));
+        return true;
+    case P_TYPE::PAIR_REAL:
+    case P_TYPE::SCALE: {
+        PointF pair;
+        if (!parsePoint(text, pair)) {
+            return false;
+        }
+        out = propertyType(pid) == P_TYPE::SCALE ? PropertyValue(ScaleF(pair.x(), pair.y())) : PropertyValue(PairF(pair.x(), pair.y()));
+        return true;
+    }
+    case P_TYPE::BARLINE_TYPE:
+        //! (BarLineType's are flags: one of them)
+        return parseEnum<BarLineType>(text, int(BarLineType::NORMAL), int(BarLineType::DOUBLE_HEAVY), out)
+               && (out.toInt() & (out.toInt() - 1)) == 0;
+    case P_TYPE::KEY_MODE:
+        return parseEnum<KeyMode>(text, int(KeyMode::UNKNOWN), int(KeyMode::LOCRIAN), out);
+    case P_TYPE::CLEF_TO_BARLINE_POS:
+        return parseEnum<ClefToBarlinePosition>(text, int(ClefToBarlinePosition::AUTO), int(ClefToBarlinePosition::AFTER), out);
+    case P_TYPE::AUTO_CUSTOM_HIDE:
+        return parseEnum<AutoCustomHide>(text, int(AutoCustomHide::AUTO), int(AutoCustomHide::HIDE), out);
+    case P_TYPE::PLACEMENT_V:
+        return parseEnum<PlacementV>(text, int(PlacementV::ABOVE), int(PlacementV::BELOW), out);
     case P_TYPE::DIRECTION_V:
         return parseEnum<DirectionV>(text, int(DirectionV::AUTO), int(DirectionV::DOWN), out);
     case P_TYPE::DIRECTION_H:
@@ -687,6 +951,159 @@ void setHeadParentheses(Score* score, bool add)
     score->endCmd();
 }
 
+//! Item L10h2: VerticalFrameSettingsModel::onFrameHeightSet: a height given, the frame no longer sizes itself
+void setFrameHeight(Score* score, const Items& boxes, const std::string& text)
+{
+    score->startCmd(TranslatableString("undoableAction", "Edit %1").arg(propertyUserName(Pid::BOX_HEIGHT)));
+    for (EngravingItem* box : boxes) {
+        PropertyValue value;
+        if (!elementValue(Pid::BOX_HEIGHT, text, box, value)) {
+            continue;
+        }
+        box->undoChangeProperty(Pid::BOX_AUTOSIZE, PropertyValue(false));
+        PropertyFlags flags = box->propertyFlags(Pid::BOX_HEIGHT);
+        if (flags == PropertyFlags::STYLED) {
+            flags = PropertyFlags::UNSTYLED;
+        }
+        box->undoChangeProperty(Pid::BOX_HEIGHT, value, flags);
+    }
+    score->endCmd();
+}
+
+//! Item L10h2: BarlineSettingsModel::setSpanIntervalAsStaffDefault
+void setStaffDefault(Score* score, const Items& barlines)
+{
+    const Shown span = shownOf(Pid::BARLINE_SPAN, barlines);
+    const Shown from = shownOf(Pid::BARLINE_SPAN_FROM, barlines);
+    const Shown to = shownOf(Pid::BARLINE_SPAN_TO, barlines);
+    //! (a value undefined is false or 0, as its QVariant is)
+    const auto whole = [](const Shown& shown) {
+        return shown.undefined ? 0 : std::atoi(shown.value.c_str());
+    };
+    score->startCmd(TranslatableString("undoableAction", "Set barline span interval as staff default"));
+    std::set<const Staff*> staves;
+    for (EngravingItem* item : barlines) {
+        BarLine* barline = toBarLine(item);
+        Staff* staff = barline->staff();
+        if (staves.insert(staff).second) {
+            staff->undoChangeProperty(Pid::STAFF_BARLINE_SPAN, PropertyValue(!span.undefined && span.value == "true"));
+            staff->undoChangeProperty(Pid::STAFF_BARLINE_SPAN_FROM, PropertyValue(whole(from)));
+            staff->undoChangeProperty(Pid::STAFF_BARLINE_SPAN_TO, PropertyValue(whole(to)));
+        }
+        if (barline->barLineType() == BarLineType::NORMAL) {
+            barline->setGenerated(true);
+        }
+    }
+    score->endCmd();
+}
+
+//! Item L10h2: the panel's value of a property on the score's selection now
+Shown shownNow(const Score* score, const std::string& key)
+{
+    const Lists lists = listsOf(score);
+    const std::vector<Property> properties = propertiesOf(lists);
+    const Property* property = findProperty(properties, key);
+    return property ? shownOf(property->pid, *property->items, property->part) : Shown();
+}
+
+//! Item L10h2: PropertyItem::setValue: one command, only when the value shown (as JSON) is another
+void setShown(Score* score, const std::string& key, const std::string& json, const std::string& text)
+{
+    const Shown shown = shownNow(score, key);
+    if (shown.enabled && (shown.undefined || shown.value != json)) {
+        leve::inspectorDo(score, INSPECTOR_SET, key + "\n" + text);
+    }
+}
+
+//! Item L10h2: BeamSettingsModel::updateFeatheringMode (0 none, 1 slowing down, 2 speeding up: BeamTypes::FeatheringMode)
+int featheringOf(const Shown& left, const Shown& right)
+{
+    const double l = std::atof(left.value.c_str());
+    const double r = std::atof(right.value.c_str());
+    return l == r ? 0 : l > r ? 1 : 2;
+}
+
+//! Item L10h2: BeamModesModel's isFeatheringAvailable, as BeamSettings.qml reads it (one is enough: "undefined" shows it
+//! too): a chord or a rest shorter than an eighth
+bool featheringAvailable(const Items& beamModes)
+{
+    return std::any_of(beamModes.begin(), beamModes.end(), [](const EngravingItem* item) {
+        const DurationType type = toChordRest(item)->durationType().type();
+        return type > DurationType::V_EIGHTH && type <= DurationType::V_1024TH;
+    });
+}
+
+//! Item L10h2: what the beams' and the barlines' models do that is not one property's value; false for args that are
+//! not theirs
+bool setSpecial(Score* score, const Lists& lists, const std::string& key, const std::string& text)
+{
+    if (key == FEATHERING) {
+        if (lists.beams.empty() || text.size() != 1 || text[0] < '0' || text[0] > '2') {
+            return false;
+        }
+        const int mode = text[0] - '0';
+        const Shown left = shownOf(Pid::GROW_LEFT, lists.beams);
+        const Shown right = shownOf(Pid::GROW_RIGHT, lists.beams);
+        if (left.undefined || right.undefined || featheringOf(left, right) != mode) {
+            const char* newLeft = mode == 2 ? "0" : "1";
+            const char* newRight = mode == 1 ? "0" : "1";
+            setShown(score, "beam/growLeft", newLeft, newLeft);
+            setShown(score, "beam/growRight", newRight, newRight);
+        }
+        return true;
+    }
+    if (key == POS_LEFT || key == POS_RIGHT) {
+        //! setBeamHeightLeft and setBeamHeightRight; after a comma, "1" when the two heights are locked together
+        const size_t comma = text.find(',');
+        double side = 0.0;
+        if (lists.beams.empty() || !parseNumber(text.substr(0, comma), side)) {
+            return false;
+        }
+        const bool locked = comma != std::string::npos && text.substr(comma + 1) == "1";
+        const bool isLeft = key == POS_LEFT;
+        const double wasSide = std::atof(shownOf(Pid::BEAM_POS, lists.beams, isLeft ? 1 : 2).value.c_str());
+        const Shown otherShown = shownOf(Pid::BEAM_POS, lists.beams, isLeft ? 2 : 1);
+        double other = otherShown.undefined ? 0.0 : std::atof(otherShown.value.c_str());
+        const Shown horizontal = shownOf(Pid::BEAM_NO_SLOPE, lists.beams);
+        if (!horizontal.undefined && horizontal.value == "true") {
+            other = side;
+        } else if (locked) {
+            other += side - wasSide;
+        }
+        setShown(score, "beam/userModified", "true", "1");
+        const std::string pair = isLeft ? number(side) + "," + number(other) : number(other) + "," + number(side);
+        setPropertyValue(score, listsOf(score).beams, Pid::BEAM_POS, pair);
+        return true;
+    }
+    if (lists.barlines.empty()) {
+        return false;
+    }
+    if (key == STAFF_DEFAULT) {
+        setStaffDefault(score, lists.barlines);
+        return true;
+    }
+    //! applySpanPreset: the default, ticks 1 and 2, shorts 1 and 2
+    static const int PRESETS[][2] = {
+        { BARLINE_SPAN_TICK1_FROM, BARLINE_SPAN_TICK1_TO }, { BARLINE_SPAN_TICK2_FROM, BARLINE_SPAN_TICK2_TO },
+        { BARLINE_SPAN_SHORT1_FROM, BARLINE_SPAN_SHORT1_TO }, { BARLINE_SPAN_SHORT2_FROM, BARLINE_SPAN_SHORT2_TO },
+    };
+    if (text.size() != 1 || text[0] < '0' || text[0] > '4') {
+        return false;
+    }
+    if (text == "0") {
+        for (const char* name : { "barline/span", "barline/spanFromOffset", "barline/spanToOffset" }) {
+            leve::inspectorDo(score, INSPECTOR_RESET, name);
+        }
+        return true;
+    }
+    const std::string from = std::to_string(PRESETS[text[0] - '1'][0]);
+    const std::string to = std::to_string(PRESETS[text[0] - '1'][1]);
+    setShown(score, "barline/span", "false", "0");
+    setShown(score, "barline/spanFromOffset", from, from);
+    setShown(score, "barline/spanToOffset", to, to);
+    return true;
+}
+
 //! AbstractInspectorModel::updatemeasurementUnits: "sp", "mm", or "" when the elements differ (or with none)
 std::string unitsOf(const Items& items)
 {
@@ -704,6 +1121,17 @@ std::string unitsOf(const Items& items)
 const char* jsonBool(bool value)
 {
     return value ? "true" : "false";
+}
+
+//! Item L10h2: the beams' feathering as JSON: {"available": whether the tab shows it, "mode": its kind, null when they
+//! differ} (BeamSettings.qml)
+std::string featheringJson(const Lists& lists)
+{
+    const Shown left = shownOf(Pid::GROW_LEFT, lists.beams);
+    const Shown right = shownOf(Pid::GROW_RIGHT, lists.beams);
+    const bool known = left.enabled && right.enabled && !left.undefined && !right.undefined;
+    return std::string("{\"available\": ") + jsonBool(featheringAvailable(lists.beamModes)) + ", \"mode\": "
+           + (known ? std::to_string(featheringOf(left, right)) : "null") + "}";
 }
 
 //! The notes' section past its properties: its tabs (NoteSettingsProxyModel::resolveDefaultSubModelType, NoteSettings.qml)
@@ -744,7 +1172,138 @@ std::string noteJson(const Score* score, const Lists& lists)
     return std::string("{\"tab\": \"") + tab + "\", \"trillCue\": " + jsonBool(trillCue) + ", \"slash\": " + jsonBool(slash)
            + ", \"slashEnabled\": " + jsonBool(slashEnabled) + ", \"crossStaff\": " + jsonBool(cross) + ", \"straightFlags\": "
            + jsonBool(score->style().styleB(Sid::useStraightNoteFlags)) + ", \"headUnits\": \"" + unitsOf(lists.heads)
-           + "\", \"stemUnits\": \"" + unitsOf(lists.stems) + "\", \"hookUnits\": \"" + unitsOf(lists.hooks) + "\"}";
+           + "\", \"stemUnits\": \"" + unitsOf(lists.stems) + "\", \"hookUnits\": \"" + unitsOf(lists.hooks) + "\", \"feathering\": "
+           + featheringJson(lists) + "}";
+}
+
+//! Whether the section break before the element's measure hides the courtesy signs
+bool courtesyHidden(const EngravingItem* item)
+{
+    const Measure* measure = item->findMeasure();
+    const Measure* previous = measure ? measure->prevMeasure() : nullptr;
+    const LayoutBreak* sectionBreak = previous ? previous->sectionBreakElement() : nullptr;
+    return sectionBreak && !sectionBreak->showCourtesy();
+}
+
+//! AccidentalSettingsModel::updateIsStackingOrderAvailableAndEnabled
+void accidentalStacking(const Items& accidentals, bool& available, bool& enabled)
+{
+    available = false;
+    enabled = accidentals.size() == 1;
+    for (const EngravingItem* item : accidentals) {
+        const Note* note = toAccidental(item)->note();
+        if (!note) {
+            continue;
+        }
+        enabled = item->addToSkyline();
+        const Segment* segment = note->chord()->segment();
+        const track_idx_t first = trackZeroVoice(item->track());
+        for (track_idx_t track = first; track < first + VOICES; ++track) {
+            const EngravingItem* element = segment->element(track);
+            if (!element || !element->isChord()) {
+                continue;
+            }
+            for (const Note* other : toChord(element)->notes()) {
+                if (other->accidental() && other->accidental()->ldata()->column > 0) {
+                    available = true;
+                    return;
+                }
+            }
+        }
+    }
+}
+
+//! BracketSettingsModel's maxBracketColumnPosition and maxBracketSpanStaves of the one bracket selected
+void bracketLimits(const BracketItem* bracket, int& column, int& span)
+{
+    const int start = static_cast<int>(bracket->staff()->idx());
+    const int end = start + static_cast<int>(bracket->bracketSpan()) - 1;
+    int count = 0;
+    for (const Staff* staff : bracket->score()->staves()) {
+        const int otherStart = static_cast<int>(staff->idx());
+        for (const BracketItem* other : staff->brackets()) {
+            const int otherEnd = otherStart + static_cast<int>(other->bracketSpan()) - 1;
+            if (otherStart <= end && otherEnd >= start) {
+                ++count;
+            }
+        }
+    }
+    column = count - 1;
+    span = static_cast<int>(bracket->score()->nstaves()) - start;
+}
+
+//! Item L10h2: the other signs' sections: {"<section>": {what its model shows or enables}}, of those with elements
+std::string signsJson(const Lists& lists)
+{
+    std::string json;
+    const auto add = [&json](const char* name, const Items& items, const std::string& fields) {
+        if (!items.empty()) {
+            json += std::string(json.empty() ? "" : ", ") + "\"" + name + "\": {" + fields + "}";
+        }
+    };
+    const auto any = [](const Items& items, const std::function<bool(const EngravingItem*)>& test) {
+        return std::any_of(items.begin(), items.end(), test);
+    };
+    const auto flag = [](const char* name, bool value) {
+        return std::string("\"") + name + "\": " + jsonBool(value);
+    };
+
+    bool stacking = false;
+    bool stackingEnabled = false;
+    accidentalStacking(lists.accidentals, stacking, stackingEnabled);
+    const bool ofOrnament = any(lists.accidentals, [](const EngravingItem* item) {
+        const EngravingItem* parent = item->parentItem();
+        return parent && (parent->isOrnament() || parent->isTrillSegment());
+    });
+    add("accidental", lists.accidentals,
+        flag("small", !ofOrnament) + ", " + flag("stacking", stacking) + ", " + flag("stackingEnabled", stackingEnabled));
+    //! ArticulationSettingsModel::updateIsPlacementAvailable
+    add("articulation", lists.articulations, flag("placement", any(lists.articulations, [](const EngravingItem* item) {
+        return !item->isTapping() || toTapping(item)->hand() == TappingHand::RIGHT
+               || toTapping(item)->lhShowItems() != LHTappingShowItems::HALF_SLUR;
+    })));
+    //! ClefSettingsModel::updatePropertiesAvailable
+    const bool announce = any(lists.clefs, [](const EngravingItem* item) {
+        return toClef(item)->segment()->isClefRepeatAnnounceType();
+    });
+    const bool header = any(lists.clefs, [](const EngravingItem* item) {
+        return toClef(item)->segment()->isHeaderClefType();
+    });
+    add("clef", lists.clefs,
+        flag("position", !header && !announce) + ", " + flag("courtesy", !announce && !any(lists.clefs, courtesyHidden)));
+    //! KeySignatureSettingsModel::loadProperties and TimeSignatureSettingsModel::loadProperties
+    const auto isGenerated = [](const EngravingItem* item) {
+        return item->generated();
+    };
+    add("key", lists.keys, flag("courtesy", !any(lists.keys, courtesyHidden)) + ", " + flag("mode", !any(lists.keys, isGenerated)));
+    const bool generatedTime = any(lists.times, isGenerated);
+    add("time", lists.times,
+        flag("courtesy", !generatedTime && !any(lists.times, courtesyHidden)) + ", " + flag("scale", !generatedTime));
+    //! BarlineSettingsModel::updateShowPlayCountSettings
+    add("barline", lists.barlines, flag("playCountText", any(lists.barlines, [](const EngravingItem* item) {
+        return item->staff()->idx() == 0 || item->staff()->isSystemObjectStaff();
+    })));
+    int column = 0;
+    int span = 1;
+    if (lists.brackets.size() == 1) {
+        bracketLimits(toBracketItem(lists.brackets.front()), column, span);
+    }
+    add("bracket", lists.brackets, flag("single", lists.brackets.size() == 1) + ", \"maxColumn\": " + std::to_string(column)
+        + ", \"maxSpan\": " + std::to_string(span));
+    //! MMRestSettingsModel::updateNumberOptionsEnabled
+    add("mmrest", lists.mmrests, flag("number", !any(lists.mmrests, [](const EngravingItem* item) {
+        return !toMMRest(item)->shouldShowNumberByDefault();
+    })));
+    const std::pair<const char*, const Items*> others[] = {
+        { "tremolo", &lists.tremolos }, { "tuplet", &lists.tuplets }, { "vbox", &lists.vboxes }, { "hbox", &lists.hboxes },
+        { "tbox", &lists.tboxes }, { "fbox", &lists.fboxes }, { "fermata", &lists.fermatas }, { "spacer", &lists.spacers },
+        { "break", &lists.breaks }, { "repeat", &lists.repeats }, { "jump", &lists.jumps }, { "marker", &lists.markers },
+        { "playcount", &lists.playCounts },
+    };
+    for (const auto& [name, items] : others) {
+        add(name, *items, "");
+    }
+    return "{" + json + "}";
 }
 }
 
@@ -792,6 +1351,15 @@ bool leve::inspectorDo(Score* score, const std::string& code, const std::string&
         }
         return true;
     }
+    if (code == INSPECTOR_SET
+        && (key == FEATHERING || key == POS_LEFT || key == POS_RIGHT || key == SPAN_PRESET || key == STAFF_DEFAULT)) {
+        //! Item L10h2
+        if (newline == std::string::npos || !setSpecial(score, lists, key, args.substr(newline + 1))) {
+            return false;
+        }
+        leve::noteInputSelectionNotify(score);
+        return true;
+    }
     const Property* property = findProperty(properties, key);
     if (!property || property->items->empty()) {
         return false;
@@ -803,13 +1371,21 @@ bool leve::inspectorDo(Score* score, const std::string& code, const std::string&
         if (newline == std::string::npos) {
             return false;
         }
-        const std::string text = args.substr(newline + 1);
+        std::string text = args.substr(newline + 1);
+        if (pid == Pid::SCALE) {
+            //! Item L10h2: TimeSignatureSettingsModel: one way changed, the other as shown
+            const Shown other = shownOf(pid, *property->items, property->part == 1 ? 2 : 1);
+            const std::string kept = other.undefined || other.value.empty() ? "0" : other.value;
+            text = property->part == 1 ? text + "," + kept : kept + "," + text;
+        }
         PropertyValue probe;
         if (!elementValue(pid, text, property->items->front(), probe)) {
             return false;
         }
         if (pid == Pid::STEM_DIRECTION && property->items == &lists.stems) {
             setStemDirection(score, lists.stems, probe);
+        } else if (pid == Pid::BOX_HEIGHT) {
+            setFrameHeight(score, *property->items, text);
         } else if (pid == Pid::HAS_PARENTHESES) {
             setHeadParentheses(score, text != "0");
         } else if (general && pid == Pid::VISIBLE) {
@@ -838,7 +1414,7 @@ bool leve::inspectorDo(Score* score, const std::string& code, const std::string&
         //! PropertyItem::applyToStyle with the value shown, and AbstractInspectorModel::updateStyleValue ("Edit style":
         //! NotationStyle::setStyleValue, Score::undoChangeStyleVal), only when the style's value differs
         const Sid sid = styleOf(pid, *property->model);
-        const Shown shown = shownOf(pid, *property->items);
+        const Shown shown = shownOf(pid, *property->items, property->part);
         PropertyValue value;
         if (sid == Sid::NOSTYLE || !shown.enabled || shown.undefined || !styleValue(sid, pid, shown.value, value)) {
             return false;
@@ -884,10 +1460,14 @@ std::string leve::inspectorJson(const Score* score)
                        + (score->isMaster() ? "true" : "false") + ", \"units\": \"" + unitsOf(lists.appearance) + "\", \"verticalOffset\": "
                        + (verticalOffset ? "true" : "false") + ", \"appearance\": "
                        + (lists.appearance.empty() ? "false" : "true") + ", \"note\": " + (lists.note ? noteJson(score, lists) : "null")
-                       + ", \"rest\": " + jsonBool(lists.rest) + ", \"properties\": {";
+                       + ", \"rest\": " + jsonBool(lists.rest) + ", \"signs\": " + signsJson(lists) + ", \"properties\": {";
     bool first = true;
     for (const Property& property : propertiesOf(lists)) {
-        const Shown shown = shownOf(property.pid, *property.items);
+        if (property.items->empty()) {
+            //! (the page takes a property not here as one off)
+            continue;
+        }
+        const Shown shown = shownOf(property.pid, *property.items, property.part);
         const bool styled = styleOf(property.pid, *property.model) != Sid::NOSTYLE;
         json += std::string(first ? "" : ", ") + "\"" + keyOf(property) + "\": {\"value\": "
                 + (shown.enabled && !shown.undefined ? shown.value : "null") + ", \"enabled\": "

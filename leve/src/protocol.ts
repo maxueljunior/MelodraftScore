@@ -794,7 +794,9 @@ export interface InspectorProperty {
 }
 /** What the Properties panel shows (leve_action_inspector, leveinspector.h): the General section's, whether it and its
  *  Appearance are enabled, the main score's, the offset's units ("" when they differ) and whether it goes up and down;
- *  the notes' section (null without one) and whether the rests' shows; and the properties by name ("head/small"). */
+ *  the notes' section (null without one), with the beams' feathering (its kind null when they differ), and whether the
+ *  rests' shows; item L10h2, the other signs' sections and what of each shows or is enabled; and the properties by name
+ *  ("head/small"). */
 export interface InspectorState {
   general: boolean;
   master: boolean;
@@ -808,11 +810,13 @@ export interface InspectorState {
     slashEnabled: boolean;
     crossStaff: boolean;
     straightFlags: boolean;
+    feathering: { available: boolean; mode: 0 | 1 | 2 | null };
     headUnits: string;
     stemUnits: string;
     hookUnits: string;
   } | null;
   rest: boolean;
+  signs: Record<string, Record<string, boolean | number>>;
   properties: Record<string, InspectorProperty>;
 }
 /** Item L9r11: an instrument's strings, as Edit strings shows them (EditStringData): its frets, and its strings from the

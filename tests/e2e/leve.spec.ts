@@ -7790,6 +7790,76 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L10h2: the other signs' sections of the Properties panel, each with its sign selected (Alt+Right goes through
+  // them): the clef's, the barline's with "Show more", the tuplet's, a whole measure's folded, a text typed, and a phone
+  // (that the .mscx is the real app's, tools/leve/check-properties.mjs checks)
+  test('the Properties panel: the other signs', async ({ page, browser }) => {
+    await start(page);
+    await openShort(page, 'tests/fixtures/properties/signs/signs.mscz');
+    const panel = page.locator('.prop');
+    const section = (name: string) => panel.locator(`[data-sign="${name}"]`);
+    const prop = (key: string) => panel.locator(`[data-prop="${key}"]`).first();
+    const to = async (n: number): Promise<void> => {
+      await page.locator('#score').focus();
+      await page.keyboard.press('Control+Home');
+      for (let i = 0; i < n; i++) await page.keyboard.press('Alt+ArrowRight');
+    };
+    await page.locator('#score').focus();
+    await page.keyboard.press('F8');
+    // A clef in the middle of a measure, and the one at the start of the score, whose position is the system's
+    await to(1);
+    await expect(section('clef')).toHaveAttribute('open', '');
+    await expect(prop('clef/clefToBarlinePos').locator('input').first()).toBeDisabled();
+    await to(12);
+    await expect(prop('clef/clefToBarlinePos').locator('input').first()).toBeEnabled();
+    await prop('clef/clefToBarlinePos').locator('input[value="2"]').check();
+    await expect(prop('clef/clefToBarlinePos').locator('input[value="2"]')).toBeChecked();
+    await prop('clef/showCourtesySig').click();
+    await expect(prop('clef/showCourtesySig')).not.toBeChecked();
+    await expect(section('barline')).toBeHidden();
+    await page.keyboard.press('Control+z');
+    // (the undo takes off the selection of a sign, as the desktop's)
+    await expect(panel.locator('.empty')).toBeVisible();
+    await to(12);
+    await expect(prop('clef/showCourtesySig')).toBeChecked();
+    // A barline: its type, and the count only with a right repeat
+    await to(10);
+    await expect(section('barline')).toHaveAttribute('open', '');
+    await expect(prop('barline/repeatCount')).toBeHidden();
+    await prop('barline/type').selectOption('2');
+    await expect(prop('barline/type')).toHaveValue('2');
+    await section('barline').locator('.prop-more > summary').click();
+    await section('barline').getByRole('button', { name: 'Tick 1', exact: true }).click();
+    await expect(prop('barline/spanFromOffset')).toHaveValue('-1');
+    await expect(prop('barline/spanToOffset')).toHaveValue('-7');
+    // A tuplet: a switch and a number within its limits
+    await to(25);
+    await prop('tuplet/numberType').locator('input[value="1"]').check();
+    await prop('tuplet/lineWidth').fill('5');
+    await prop('tuplet/lineWidth').press('Enter');
+    await expect(prop('tuplet/lineWidth')).toHaveValue('1');
+    // A whole measure: the signs' sections folded under the note's
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await expect(section('clef')).toBeVisible();
+    await expect(section('clef')).not.toHaveAttribute('open', '');
+    await section('clef').locator('summary').click();
+    await expect(prop('clef/showCourtesySig')).toBeVisible();
+
+    // A phone: nothing wider than it
+    const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const phone = await context.newPage();
+    await start(phone);
+    await openShort(phone, 'tests/fixtures/properties/signs/signs.mscz');
+    await phone.locator('#score').focus();
+    await phone.keyboard.press('Control+Home');
+    for (let i = 0; i < 25; i++) await phone.keyboard.press('Alt+ArrowRight');
+    await phone.keyboard.press('F8');
+    await expect(phone.locator('[data-sign="tuplet"]')).toBeVisible();
+    expect(await phone.locator('#panel .p-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await context.close();
+  });
+
   // Item L9r11: a string tunings selected, the Properties panel shows "Fretted instruments" with Edit strings, whose
   // dialog lists the instrument's strings from the highest; New string… asks for a pitch (the note selection, from
   // middle C), Cancel changes nothing, and OK keeps the strings and frets changed, outside the undo stack (the score

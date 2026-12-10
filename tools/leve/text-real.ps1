@@ -57,6 +57,14 @@ foreach ($step in $list) {
       # Item L10g: a palette's cell by its name (check-palettes.mjs): the palettes' search (Ctrl+F9) with the name typed,
       # and Enter, which applies the first cell found (PaletteTree's applyCurrentElement); Esc ends the search
       $run += " key:ctrl+f9 wait:1500 text:$($token -replace '^pal:', '') wait:1500 key:enter wait:1500 key:esc wait:800"
+    } elseif ($token -like 'at:*') {
+      # Item L10h2: a click on the score at a point of the window (check-properties.mjs finds it in the page)
+      $run += " click:$($token -replace '^at:', '') wait:900"
+    } elseif ($token -like 'nav:*') {
+      # Item L10h2: the Nth element after the score's first (Ctrl+Home, Alt+Right)
+      $run += ' key:ctrl+home wait:500' + (' key:alt+right' * [int]($token -replace '^nav:', '')) + ' wait:700'
+    } elseif ($token -like 'set:*') {
+      # Item L10h2: the engine's change (check-properties.mjs); here the clicks (real:) do it
     } elseif ($token -like 'act:*') {
       $run += " key:$(($token -split ':')[2]) wait:1200"
     } elseif ($token -like 'real:*') {

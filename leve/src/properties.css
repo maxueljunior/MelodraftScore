@@ -12,6 +12,43 @@
   font-weight: 800;
   font-variation-settings: 'wdth' 90;
 }
+/* Another sign's section (item L10h2): folded among others */
+.prop-sign > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--hit);
+  cursor: pointer;
+  list-style: none;
+}
+.prop-sign > summary::-webkit-details-marker {
+  display: none;
+}
+.prop-sign > summary:hover {
+  color: var(--jacket);
+}
+.prop-sign > summary h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  font-variation-settings: 'wdth' 90;
+}
+.prop-sign > summary .i {
+  transform: rotate(-90deg);
+  transition: transform 0.2s var(--ease);
+}
+.prop-sign[open] > summary .i {
+  transform: none;
+}
+.prop-sign + .prop-sign {
+  margin-top: 4px;
+}
+.prop-sign > .prop-body {
+  padding: 8px 0 16px;
+}
+.prop-note {
+  margin: 0;
+}
 .prop-checks {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -98,6 +135,17 @@
   gap: 8px;
   align-items: end;
 }
+/* The beams' two heights, and the lock between them */
+.prop-trio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: end;
+}
+.prop-toggle[aria-pressed='true'] {
+  background: var(--jacket);
+  color: var(--on-jacket);
+}
 .prop-axis {
   display: grid;
   gap: 4px;
@@ -159,9 +207,31 @@
   color: var(--ink-soft);
   cursor: default;
 }
+.prop-text {
+  width: 100%;
+  height: var(--hit);
+  padding: 0 8px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+.prop-text::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+.prop-text:disabled {
+  border-color: var(--rule);
+  background: transparent;
+  color: var(--ink-soft);
+}
 .prop-unit {
   color: var(--ink-soft);
   padding: 0 8px 0 4px;
+}
+.prop-unit:empty {
+  padding: 0;
 }
 .prop select {
   height: var(--hit);
@@ -291,6 +361,7 @@
 /* (16 px: Safari on iPhone zooms the page into a smaller box) */
 @media (pointer: coarse) {
   .prop-num input,
+  .prop-text,
   .prop select {
     font-size: 16px;
   }

@@ -1597,20 +1597,67 @@ const propertiesTexts = {
       beamBegin: 'Break beam left', beamInner8: 'Break inner beams (8th)', beamInner16: 'Break inner beams (16th)', beamJoin: 'Join beams',
       beamDirection: 'Beam direction', crossStaff: 'Move cross-staff beam', forceHorizontal: 'Force horizontal',
       alignRests: 'Align with other rests in the same voice',
+      // Item L10h2: the other signs
+      accidental: 'Accidental', articulation: 'Articulation', clef: 'Clef', keySig: 'Key signature', timeSig: 'Time signature',
+      barline: 'Barline', tremolo: 'Tremolos', tuplet: 'Tuplet', vframe: 'Vertical frame', hframe: 'Horizontal frame', tframe: 'Text frame',
+      fframe: 'Fretboard diagram legend', fermata: 'Fermata', bracket: 'Bracket', spacer: 'Spacer', sectionBreak: 'Section break',
+      mmrest: 'Multimeasure rest', measureRepeat: 'Measure repeat', jump: 'Jump', marker: 'Marker', playCountText: 'Play count text',
+      bracketType: 'Bracket type', smallAccidental: 'Small accidental', horizontalOrder: 'Horizontal order', placement: 'Placement',
+      position: 'Position', above: 'Above', below: 'Below', courtesyClef: 'Show courtesy clef', clefPosition: 'Position relative to barline',
+      before: 'Before', after: 'After', courtesyKey: 'Show courtesy key signature', mode: 'Mode', scale: 'Scale',
+      courtesyTime: 'Show courtesy time signature', type: 'Type', repeatStyle: 'Repeat style', playCount: 'Play count', custom: 'Custom',
+      hide: 'Hide', spanNext: 'Span to next staff', spanFrom: 'Span from', spanTo: 'Span to', staffDefault: 'Set as staff default',
+      spanPresets: 'Span presets', default: 'Default', tick1: 'Tick 1', tick2: 'Tick 2', short1: 'Short 1', short2: 'Short 2',
+      tremoloStyle: 'Style (between notes)', traditional: 'Traditional', traditionalAlternative: 'Traditional alternative',
+      direction: 'Direction', numberType: 'Number type', lineThickness: 'Line thickness', featheredBeams: 'Feathered beams',
+      featheringLeft: 'Feathering left', featheringRight: 'Feathering right', beamHeight: 'Beam height', lock: 'Lock',
+      scaleWithStaff: 'Scale with staff size', height: 'Height', width: 'Width', gapToStaff: 'Gap to staff/frames',
+      clearance: 'Clearance for notation', leftPadding: 'Left padding', rightPadding: 'Right padding', topPadding: 'Top padding',
+      bottomPadding: 'Bottom padding', leftGap: 'Left gap', rightGap: 'Right gap',
+      systemHeader: 'Display brackets, clefs and key signatures in the next measure', textScale: 'Text scale', diagramScale: 'Diagram scale',
+      columnGap: 'Column gap', rowGap: 'Row gap', chordsPerRow: 'Chords per row', alignment: 'Alignment', alignLeft: 'Align left',
+      alignCenter: 'Align center', alignRight: 'Align right', column: 'Column', span: 'Span',
+      severalBrackets: 'You have multiple brackets selected. Select a single bracket to edit its settings.',
+      sectionPause: 'Pause before new section starts', sectionLongNames: 'Start new section with long instrument names',
+      sectionNumbers: 'Reset measure numbers for new section', sectionIndent: 'Indent first system of new section',
+      sectionCourtesy: 'Hide courtesy clefs and signatures', showNumber: 'Show number', numberOffset: 'Number offset',
+      numberPosition: 'Number position', jumpTo: 'Jump to', playUntil: 'Play until', continueAt: 'Continue at', playRepeats: 'Play repeats',
+      markerType: 'Marker type:', label: 'Label', alignSymbol: 'Align symbol with barline',
     }).map(([key, en]) => [key, inspectorText(en)]),
   ),
   ...Object.fromEntries(
     [['dotAuto', 'Auto', 'augmentation dot position'], ['dotDown', 'Down', 'augmentation dot position'], ['dotUp', 'Up', 'augmentation dot position'],
       ['directionAuto', 'Auto', 'direction'], ['down', 'Down', 'direction'], ['up', 'Up', 'direction'], ['left', 'Left', 'direction'],
-      ['right', 'Right', 'direction'], ['flagTraditional', 'Traditional', 'Note flags'], ['flagStraight', 'Straight', 'Note flags']]
+      ['right', 'Right', 'direction'], ['flagTraditional', 'Traditional', 'Note flags'], ['flagStraight', 'Straight', 'Note flags'],
+      // (item L10h2)
+      ['bracketNone', 'None', 'bracket type'], ['bracketParentheses', 'Parentheses', 'bracket type'], ['bracketSquare', 'Brackets', 'bracket type'],
+      ['number', 'Number', 'tuplet number type'], ['ratio', 'Ratio', 'tuplet number type'], ['numberNone', 'None', 'tuplet number type'],
+      ['tupletAuto', 'Auto', 'tuplet bracket type'], ['tupletBracket', 'Bracket', 'tuplet bracket type'], ['tupletNone', 'None', 'tuplet bracket type'],
+      ['featheringNone', 'None', 'beam feathering type'], ['decelerate', 'Decelerate', 'beam feathering type'], ['accelerate', 'Accelerate', 'beam feathering type']]
       .map(([key, en, comment]) => [key, inspectorText(en, comment)]),
   ),
   sp: inLanguages('global', 'sp'),
+  mm: inLanguages('global', 'mm'),
+  seconds: inLanguages('global', 's'),
 };
+// Item L10h2: the key signatures' modes (KeySignatureSettings.qml, KeyMode from -1, unknown), the barlines' types
+// (BarlineSettings.qml: BarLineType and its name) and the markers' (MarkerType, named by TConv::translatedUserName)
+const keyModes = ['Unknown', 'None', 'Major', 'Minor', 'Dorian', 'Phrygian', 'Lydian', 'Mixolydian', 'Aeolian', 'Ionian', 'Locrian'];
+const barlineTypes = [[0x1, 'Single barline'], [0x2, 'Double barline'], [0x10, 'Dashed barline'], [0x20, 'Final barline'], [0x80, 'Dotted barline'],
+  [0x100, 'Reverse final barline'], [0x200, 'Heavy barline'], [0x400, 'Heavy double barline'], [0x4, 'Left (start) repeat barline'],
+  [0x8, 'Right (end) repeat barline'], [0x40, 'Right and left (end/start) repeat barline']];
+const markerTypes = [...readFileSync(join(ms, 'src/engraving/types/types.h'), 'utf8').match(/enum class MarkerType[^{]*\{([\s\S]*?)\}/)[1].matchAll(/^\s*([A-Z_]+)/gm)].map(([, name]) => {
+  const item = typesConv.match(new RegExp(`\\{ MarkerType::${name},\\s*"[^"]+",\\s*muse::TranslatableString\\("([^"]+)",\\s*"([^"]+)"\\) \\}`));
+  if (!item) throw new Error(`no name of the marker ${name} in typesconv.cpp`);
+  const [, context, en] = item;
+  const names = (headGroupContexts[context] ??= contextTranslations(context));
+  return { en, ...Object.fromEntries(Object.keys(tupletCodes).map((l) => [l, names[l].get(en) ?? en])) };
+});
 const propertiesDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // Item L10h: the texts of the Properties panel (the Inspector, src/inspector), in every language of the app (MuseScore's
 // own translation; a text it has not translated is in English, as in the app). HEAD_SCHEMES: NoteheadSettingsModel's, by
-// NoteHeadScheme from -1 (auto); HEAD_GROUPS: NoteheadGroupsModel's, by NoteHeadGroup.
+// NoteHeadScheme from -1 (auto); HEAD_GROUPS: NoteheadGroupsModel's, by NoteHeadGroup. Item L10h2: KEY_MODES, by KeyMode from -1
+// (unknown); BARLINE_TYPES, each BarLineType and its name; MARKER_TYPES, by MarkerType.
 export type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
 
 export const PROPERTIES: Record<${Object.keys(propertiesTexts).map((key) => `'${key}'`).join(' | ')}, InLanguages> = ${JSON.stringify(propertiesTexts)};
@@ -1618,6 +1665,12 @@ export const PROPERTIES: Record<${Object.keys(propertiesTexts).map((key) => `'${
 export const HEAD_SCHEMES: InLanguages[] = ${JSON.stringify(headSchemes.map((en) => inspectorText(en, 'notehead scheme')))};
 
 export const HEAD_GROUPS: InLanguages[] = ${JSON.stringify(headGroups)};
+
+export const KEY_MODES: InLanguages[] = ${JSON.stringify(keyModes.map((en) => inspectorText(en, 'key signature mode')))};
+
+export const BARLINE_TYPES: [number, InLanguages][] = ${JSON.stringify(barlineTypes.map(([type, en]) => [type, inspectorText(en)]))};
+
+export const MARKER_TYPES: InLanguages[] = ${JSON.stringify(markerTypes)};
 `;
 
 // Item L9r18: the texts of Customize kit (CustomizeKitDialog: customizekitdialog.ui and .cpp), with the notehead groups

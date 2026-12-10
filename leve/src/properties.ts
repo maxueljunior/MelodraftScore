@@ -2,12 +2,13 @@
 // shows of the selection is the engine's (leve_action_inspector: the Inspector's models read the properties of the
 // elements selected), and each change is one action with its undo ("inspector-set", leveinspector.cpp). It has so far the
 // General section with its Appearance (GeneralInspectorView.qml, AppearanceSettings.qml) and the Notation section of the
-// notes (NoteSettings.qml: Head, Stem and Beam) and of the rests (RestSettings.qml). Where the desktop opens a popup
+// notes (NoteSettings.qml: Head, Stem and Beam), of the rests (RestSettings.qml) and, item L10h2, of the other signs
+// (accidentals, articulations, clefs, barlines, frames...: the desktop's notation/*). Where the desktop opens a popup
 // (Appearance) or "Show more", here the part opens in place. The controls are made once and take their values at each
 // refresh, so that a change does not take the focus, nor a click halfway, from the one in use.
 import './properties.css';
 import { lang, t } from './i18n';
-import { HEAD_GROUPS, HEAD_SCHEMES, PROPERTIES, type InLanguages } from './propertiesData';
+import { BARLINE_TYPES, HEAD_GROUPS, HEAD_SCHEMES, KEY_MODES, MARKER_TYPES, PROPERTIES, type InLanguages } from './propertiesData';
 import type { InspectorProperty, InspectorState } from './protocol';
 
 export interface PropertiesHost {
@@ -36,9 +37,20 @@ const newId = (): string => `prop-${++counter}`;
 /** A number as the desktop's fields show it: two decimals at most (IncrementalPropertyControl's decimals). */
 const shown = (value: number, decimals: number): string => String(Number(value.toFixed(decimals)));
 
+/** The barlines' repeat style (BarlineSettings.qml has only the two drawings: without the wings and with them). */
+const WINGS: Record<'without' | 'with', InLanguages> = {
+  without: { en: 'Without wings', pt: 'Sem asas', es: 'Sin alas', fr: 'Sans ailes', de: 'Ohne Flügel', ja: 'ウィングなし', zh: '无翼' },
+  with: { en: 'With wings', pt: 'Com asas', es: 'Con alas', fr: 'Avec ailes', de: 'Mit Flügeln', ja: 'ウィングあり', zh: '有翼' },
+};
+
+/** The barlines with a repeat's dots, by BarLineType: left, right, and right and left. */
+const REPEATS = [4, 8, 0x40];
+const RIGHT_REPEATS = [8, 0x40];
+
 interface NumberSpec {
   min?: number;
-  max?: number;
+  /** (a function: what the selection allows) */
+  max?: number | (() => number);
   step?: number;
   decimals?: number;
 }
@@ -57,11 +69,15 @@ export class Properties {
   private readonly empty = make('p', 'empty', t('propsEmpty'));
   private readonly sections = make('div', 'prop-secs');
   private tab: Tab = 'head';
+  /** Another selection, in the refresh being done. */
+  private fresh = false;
+  /** "Lock" of the beams' heights (BeamSettingsModel::isBeamHeightLocked). */
+  private locked = false;
   private readonly host: PropertiesHost;
 
   constructor(host: PropertiesHost) {
     this.host = host;
-    this.sections.append(this.general(), this.note(), this.rest());
+    this.sections.append(this.general(), this.note(), this.rest(), ...this.signs());
     this.el.append(this.empty, this.sections);
     this.show(null, false);
   }
@@ -74,6 +90,7 @@ export class Properties {
     this.sections.hidden = !state;
     if (!state) return;
     if (fresh && state.note?.tab) this.tab = state.note.tab;
+    this.fresh = fresh;
     for (const update of this.updates) update(state);
   }
 
@@ -99,14 +116,36 @@ export class Properties {
 
   /** A part that opens in place: the desktop's popup (Appearance) or "Show more". */
   private more(title: Word, ...content: HTMLElement[]): HTMLDetailsElement {
-    const el = make('details', 'prop-more');
+    return this.folded(word(title), 'prop-more', 'prop-more-body', content);
+  }
+
+  private folded(title: string | HTMLElement, className: string, bodyClass: string, content: HTMLElement[]): HTMLDetailsElement {
+    const el = make('details', className);
     const summary = make('summary', '');
     summary.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-chev" /></svg>';
-    summary.append(word(title));
-    const body = make('div', 'prop-more-body');
+    summary.append(title);
+    const body = make('div', bodyClass);
     body.append(...content);
     el.append(summary, body);
     return el;
+  }
+
+  /** Another sign's Notation section (item L10h2), by its name in the state's "signs": open when it is the only
+   *  notation section of the selection, folded among others (a measure's). */
+  private sign(name: string, title: Word, ...content: HTMLElement[]): HTMLElement {
+    const el = this.folded(make('h3', '', word(title)), 'prop-sec prop-sign', 'prop-body', content);
+    el.dataset.sign = name;
+    this.updates.push((state) => {
+      const was = !el.hidden;
+      el.hidden = !state.signs[name];
+      if (el.hidden || (was && !this.fresh)) return;
+      el.open = Object.keys(state.signs).length + Number(!!state.note) + Number(state.rest) === 1;
+    });
+    return el;
+  }
+
+  private flag(sign: string, name: string): boolean {
+    return this.state?.signs[sign]?.[name] === true;
   }
 
   private row(...content: HTMLElement[]): HTMLElement {
@@ -211,9 +250,11 @@ export class Properties {
     );
     bodies.beam.append(
       this.beamType(),
+      ...this.feathering(),
       this.when(this.direction('beam/StemDirection', 'beamDirection'), (state) => !cross(state)),
       this.when(this.crossStaff(), cross),
       this.check('beam/noSlope', 'forceHorizontal'),
+      this.more('showMore', this.beamHeight()),
     );
 
     const list = make('div', 'prop-tabs');
@@ -270,6 +311,260 @@ export class Properties {
     const body = make('div', 'prop-body');
     body.append(this.beamType(), this.check('rest/alignWithOtherRests', 'alignRests'));
     return this.section('rest', (state) => state.rest, body);
+  }
+
+  /** The feathering (BeamSettings.qml): shown for beams of notes shorter than an eighth. */
+  private feathering(): HTMLElement[] {
+    const available: Test = (state) => !!state.note?.feathering.available;
+    const choices: [number, string][] = [[0, word('featheringNone')], [1, word('decelerate')], [2, word('accelerate')]];
+    const mode = (state: InspectorState): number | null => state.note?.feathering.mode ?? null;
+    const spec: NumberSpec = { min: 0, max: 4, step: 0.1 };
+    return [
+      this.when(
+        this.radios('beam/feathering', 'featheredBeams', choices, false, mode, () => this.property('beam/growLeft').enabled),
+        available,
+      ),
+      this.when(
+        this.row(
+          this.number('beam/growLeft', 'featheringLeft', '', spec),
+          this.number('beam/growRight', 'featheringRight', '', spec),
+        ),
+        (state) => available(state) && mode(state) !== 0,
+      ),
+    ];
+  }
+
+  /** "Beam height": its left and its right, which go together with the lock pressed. */
+  private beamHeight(): HTMLElement {
+    const fields = (['left', 'right'] as const).map((side) => {
+      const key = side === 'left' ? 'beam/posLeft' : 'beam/posRight';
+      const el = make('label', 'prop-axis');
+      const input = this.numberField(key, { step: 0.25 }, (next) => this.host.set(key, this.locked ? `${next},1` : String(next)));
+      el.append(make('span', '', word(side)), this.measured(input, () => ''));
+      return el;
+    });
+    const lock = this.button(word('lock'), () => {
+      this.locked = !this.locked;
+      lock.setAttribute('aria-pressed', String(this.locked));
+    });
+    lock.classList.add('prop-toggle');
+    lock.setAttribute('aria-pressed', 'false');
+    this.updates.push(() => (lock.disabled = !this.property('beam/posLeft').enabled));
+    const content = make('div', 'prop-trio');
+    content.append(fields[0], lock, fields[1]);
+    return this.group(word('beamHeight'), content);
+  }
+
+  /** Item L10h2: the other signs' sections. */
+  private signs(): HTMLElement[] {
+    const sp = word('sp');
+    const courtesy = (sign: string, title: Word): HTMLElement =>
+      this.check(`${sign}/showCourtesySig`, title, false, () => this.flag(sign, 'courtesy'));
+    const small: NumberSpec = { min: 1, max: 100, step: 0.25 };
+    const whole = (min: number, max: number): NumberSpec => ({ min, max, step: 1, decimals: 0 });
+    const percent: NumberSpec = { min: 1, max: 300, step: 1, decimals: 0 };
+    const scale = (key: string): HTMLElement => this.number(key, key === 'time/scaleX' ? 'horizontal' : 'vertical', 'x', small, () => this.flag('time', 'scale'));
+    return [
+      this.sign(
+        'accidental',
+        'accidental',
+        this.choice('accidental/bracket', 'bracketType', [[0, word('bracketNone')], [1, word('bracketParentheses')], [2, word('bracketSquare')]], true),
+        this.check('accidental/small', 'smallAccidental', false, () => this.flag('accidental', 'small')),
+        this.when(this.stacking(), () => this.flag('accidental', 'stacking')),
+      ),
+      this.sign(
+        'articulation',
+        'articulation',
+        this.choice(
+          'articulation/anchor',
+          'placement',
+          [[2, word('directionAuto')], [0, word('above')], [1, word('below')]],
+          false,
+          () => this.flag('articulation', 'placement'),
+        ),
+      ),
+      this.sign(
+        'clef',
+        'clef',
+        courtesy('clef', 'courtesyClef'),
+        this.choice('clef/clefToBarlinePos', 'clefPosition', [[0, word('auto')], [1, word('before')], [2, word('after')]], false, () => this.flag('clef', 'position')),
+      ),
+      this.sign(
+        'key',
+        'keySig',
+        courtesy('key', 'courtesyKey'),
+        this.select('key/keysig_mode', 'mode', KEY_MODES.map((name, at) => [at - 1, inLang(name)]), () => this.flag('key', 'mode')),
+      ),
+      this.sign(
+        'time',
+        'timeSig',
+        this.group(word('scale'), this.row(scale('time/scaleX'), scale('time/scaleY'))),
+        courtesy('time', 'courtesyTime'),
+      ),
+      this.barline(),
+      this.sign(
+        'tremolo',
+        'tremolo',
+        this.choice('tremolo/strokeStyle', 'tremoloStyle', [[0, word('default')], [1, word('traditional')], [2, word('traditionalAlternative')]], true),
+        this.direction('tremolo/StemDirection', 'stemDirection'),
+      ),
+      this.sign(
+        'tuplet',
+        'tuplet',
+        this.direction('tuplet/direction', 'direction'),
+        this.choice('tuplet/numberType', 'numberType', [[0, word('number')], [1, word('ratio')], [2, word('numberNone')]]),
+        this.choice('tuplet/bracketType', 'bracketType', [[0, word('tupletAuto')], [1, word('tupletBracket')], [2, word('tupletNone')]]),
+        this.number('tuplet/lineWidth', 'lineThickness', sp, { min: 0.1, max: 1, step: 0.1 }),
+      ),
+      this.sign('vbox', 'vframe', this.check('vbox/sizeIsSpatiumDependent', 'scaleWithStaff'), this.number('vbox/height', 'height', sp), ...this.verticalFrame('vbox')),
+      this.sign('tbox', 'tframe', this.check('tbox/sizeIsSpatiumDependent', 'scaleWithStaff'), ...this.verticalFrame('tbox')),
+      this.sign(
+        'hbox',
+        'hframe',
+        this.check('hbox/sizeIsSpatiumDependent', 'scaleWithStaff'),
+        this.number('hbox/width', 'width', sp),
+        this.row(this.number('hbox/topGap', 'leftGap', sp), this.number('hbox/bottomGap', 'rightGap', sp)),
+        this.check('hbox/createSystemHeader', 'systemHeader'),
+      ),
+      this.sign(
+        'fbox',
+        'fframe',
+        this.check('fbox/sizeIsSpatiumDependent', 'scaleWithStaff'),
+        this.row(
+          this.number('fbox/fretFrameTextScale', 'textScale', '%', percent),
+          this.number('fbox/fretFrameDiagramScale', 'diagramScale', '%', percent),
+        ),
+        this.row(this.number('fbox/fretFrameColumnGap', 'columnGap', sp), this.number('fbox/fretFrameRowGap', 'rowGap', sp)),
+        this.number('fbox/fretFrameChordsPerRow', 'chordsPerRow', '', whole(1, 100)),
+        this.choice('fbox/fretFrameHorizontalAlign', 'alignment', [[0, word('alignLeft')], [2, word('alignCenter')], [1, word('alignRight')]]),
+        ...this.verticalFrame('fbox'),
+      ),
+      this.sign('fermata', 'fermata', this.choice('fermata/placement', 'position', [[0, word('above')], [1, word('below')]])),
+      this.sign(
+        'bracket',
+        'bracket',
+        this.row(
+          this.number('bracket/level', 'column', '', { ...whole(0, 0), max: () => Number(this.state?.signs.bracket?.maxColumn ?? 0) }, () => this.flag('bracket', 'single')),
+          this.number('bracket/bracketSpan', 'span', '', { ...whole(1, 1), max: () => Number(this.state?.signs.bracket?.maxSpan ?? 1) }, () => this.flag('bracket', 'single')),
+        ),
+        this.when(make('p', 'prop-note', word('severalBrackets')), () => !this.flag('bracket', 'single')),
+      ),
+      this.sign('spacer', 'spacer', this.number('spacer/space', 'height', sp, { min: 0 })),
+      this.sign(
+        'break',
+        'sectionBreak',
+        this.number('break/pause', 'sectionPause', word('seconds'), { min: 0 }),
+        this.check('break/startWithLongNames', 'sectionLongNames'),
+        this.check('break/startWithMeasureOne', 'sectionNumbers'),
+        this.check('break/firstSystemIndentation', 'sectionIndent'),
+        this.check('break/showCourtesySig', 'sectionCourtesy', true),
+      ),
+      this.sign(
+        'mmrest',
+        'mmrest',
+        this.check('mmrest/mmRestNumberVisible', 'showNumber', false, () => this.flag('mmrest', 'number')),
+        this.number('mmrest/mmRestNumberOffset', 'numberOffset', sp, {}, () => this.flag('mmrest', 'number')),
+      ),
+      this.sign('repeat', 'measureRepeat', this.number('repeat/measureRepeatNumberPos', 'numberPosition', sp)),
+      this.sign(
+        'jump',
+        'jump',
+        this.text('jump/jumpTo', 'jumpTo'),
+        this.text('jump/playUntil', 'playUntil'),
+        this.text('jump/continueAt', 'continueAt'),
+        this.check('jump/playRepeats', 'playRepeats'),
+      ),
+      this.sign(
+        'marker',
+        'marker',
+        this.markerType(),
+        this.text('marker/label', 'label'),
+        this.check('marker/markerCenterOnSymbol', 'alignSymbol'),
+      ),
+      this.sign('playcount', 'playCountText', ...this.playCountText('playcount')),
+    ];
+  }
+
+  /** What the vertical, the text and the fretboard diagrams' frames have alike (VerticalGapsSection and
+   *  FramePaddingSection of the desktop's frames). */
+  private verticalFrame(group: string): HTMLElement[] {
+    const [sp, mm] = [word('sp'), word('mm')];
+    const pair = (above: string, below: string): HTMLElement =>
+      this.row(this.number(`${group}/${above}`, 'above', sp), this.number(`${group}/${below}`, 'below', sp));
+    return [
+      this.group(word('gapToStaff'), pair('topGap', 'bottomGap')),
+      this.group(word('clearance'), pair('paddingToNotationAbove', 'paddingToNotationBelow')),
+      this.row(this.number(`${group}/leftMargin`, 'leftPadding', mm), this.number(`${group}/rightMargin`, 'rightPadding', mm)),
+      this.row(this.number(`${group}/topMargin`, 'topPadding', mm), this.number(`${group}/bottomMargin`, 'bottomPadding', mm)),
+    ];
+  }
+
+  /** BarlineSettings.qml. */
+  private barline(): HTMLElement {
+    const type = (): number => Number(this.property('barline/type').value ?? 0);
+    const counts: Test = () => RIGHT_REPEATS.includes(type());
+    const style = this.choice('barline/showTips', 'repeatStyle', [[0, inLang(WINGS.without)], [1, inLang(WINGS.with)]]);
+    const whole = (min: number, max: number): NumberSpec => ({ min, max, step: 1, decimals: 0 });
+    const presets = make('div', 'prop-grid');
+    for (const [at, name] of (['default', 'tick1', 'tick2', 'short1', 'short2'] as const).entries()) {
+      presets.append(this.button(word(name), () => this.host.set('barline/spanPreset', String(at))));
+    }
+    const [setting, text] = this.playCountText('barline');
+    const shown: Test = (state) => counts(state) && this.flag('barline', 'playCountText');
+    return this.sign(
+      'barline',
+      'barline',
+      this.select('barline/type', 'type', BARLINE_TYPES.map(([value, name]) => [value, inLang(name)])),
+      this.when(style, () => REPEATS.includes(type())),
+      this.when(this.number('barline/repeatCount', 'playCount', '', whole(2, 999)), counts),
+      this.when(setting, shown),
+      this.when(text, (state) => shown(state) && this.property('barline/playCountTextSetting').value === 1),
+      this.more(
+        'showMore',
+        this.check('barline/span', 'spanNext'),
+        this.row(
+          this.number('barline/spanFromOffset', 'spanFrom', '', whole(-4, 99)),
+          this.number('barline/spanToOffset', 'spanTo', '', whole(-99, 99)),
+        ),
+        this.button(word('staffDefault'), () => this.host.set('barline/staffDefault', '1')),
+        this.group(word('spanPresets'), presets),
+      ),
+    );
+  }
+
+  /** PlayCountSettings.qml: which text, and the one of one's own. */
+  private playCountText(group: string): HTMLElement[] {
+    const setting = `${group}/playCountTextSetting`;
+    return [
+      this.choice(setting, 'playCountText', [[0, word('auto')], [1, word('custom')], [2, word('hide')]]),
+      this.when(this.text(`${group}/playCountCustomText`, 'custom'), () => this.property(setting).value === 1),
+    ];
+  }
+
+  /** "Horizontal order": one place to the left or to the right for each press. */
+  private stacking(): HTMLElement {
+    const key = 'accidental/stackingOrderOffset';
+    const buttons = make('div', 'prop-grid');
+    for (const [title, by] of [
+      ['left', 1],
+      ['right', -1],
+    ] as const) {
+      const button = this.button(word(title), () => this.host.set(key, String(Number(this.property(key).value ?? 0) + by)));
+      this.updates.push(() => (button.disabled = !this.property(key).enabled || !this.flag('accidental', 'stackingEnabled')));
+      buttons.append(button);
+    }
+    return this.group(word('horizontalOrder'), buttons);
+  }
+
+  /** MarkerSettings.qml's "Marker type: Segno" (nothing to change). */
+  private markerType(): HTMLElement {
+    const el = make('p', 'prop-note');
+    this.updates.push(() => {
+      const { value } = this.property('marker/markerType');
+      const name = typeof value === 'number' ? MARKER_TYPES[value] : undefined;
+      el.textContent = `${word('markerType')} ${name ? inLang(name) : '--'}`;
+    });
+    return el;
   }
 
   // --- The controls
@@ -354,12 +649,12 @@ export class Properties {
     return el;
   }
 
-  private choice(key: string, title: Word, choices: [number, string][], column = false): HTMLElement {
+  private choice(key: string, title: Word, choices: [number, string][], column = false, enabled: Test = () => true): HTMLElement {
     const value = (): number | null => {
       const now = this.property(key).value;
-      return typeof now === 'number' ? now : null;
+      return now === null || typeof now === 'object' ? null : Number(now);
     };
-    return this.radios(key, title, choices, column, value, () => this.property(key).enabled);
+    return this.radios(key, title, choices, column, value, (state) => this.property(key).enabled && enabled(state));
   }
 
   /** DirectionSection, the vertical one (DirectionV: up 1, down 2). */
@@ -373,14 +668,14 @@ export class Properties {
     return this.radios('straight-flags', 'flagStyle', choices, false, (state) => (state.note?.straightFlags ? 1 : 0), () => true);
   }
 
-  private select(key: string, title: Word, choices: [number, string][]): HTMLElement {
+  private select(key: string, title: Word, choices: [number, string][], allowed: Test = () => true): HTMLElement {
     const select = document.createElement('select');
     select.dataset.prop = key;
     for (const [value, text] of choices) select.add(new Option(text, String(value)));
     select.addEventListener('change', () => this.host.set(key, select.value));
-    this.updates.push(() => {
+    this.updates.push((state) => {
       const { value, enabled } = this.property(key);
-      select.disabled = !enabled;
+      select.disabled = !enabled || !allowed(state);
       // (nothing chosen when the elements differ, as the desktop's list)
       select.value = value === null ? '' : String(value);
     });
@@ -412,20 +707,50 @@ export class Properties {
     return this.group(word('crossStaff'), buttons);
   }
 
+  /** A text (TextSection): changed as the field is left, as the desktop's. */
+  private text(key: string, title: Word): HTMLElement {
+    const input = make('input', 'prop-text');
+    input.type = 'text';
+    input.dataset.prop = key;
+    input.autocomplete = 'off';
+    const now = (): string => String(this.property(key).value ?? '');
+    input.addEventListener('change', () => {
+      if (input.value !== now()) this.host.set(key, input.value);
+    });
+    input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || input.value === now()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      input.value = now();
+    });
+    let was: string | null = null;
+    this.updates.push(() => {
+      const value = now();
+      const { value: own, enabled } = this.property(key);
+      input.disabled = !enabled;
+      input.placeholder = enabled && own === null ? '--' : '';
+      if (document.activeElement !== input || value !== was) input.value = value;
+      was = value;
+    });
+    return this.labelled(title, input);
+  }
+
   private field(key: string, spec: NumberSpec, value: () => number | null, set: (value: number) => void): HTMLInputElement {
-    const { min = -999, max = 999, step = 0.5, decimals = 2 } = spec;
+    const { min = -999, step = 0.5, decimals = 2 } = spec;
+    const most = spec.max ?? 999;
+    const max = (): number => (typeof most === 'number' ? most : most());
     const input = document.createElement('input');
     input.type = 'number';
     input.dataset.prop = key;
     input.min = String(min);
-    input.max = String(max);
+    if (typeof most === 'number') input.max = String(most);
     // (any value typed; the arrows step by `step` below)
     input.step = 'any';
     const text = (): string => {
       const now = value();
       return now === null ? '' : shown(now, decimals);
     };
-    const inRange = (number: number): string => shown(Math.min(max, Math.max(min, number)), decimals);
+    const inRange = (number: number): string => shown(Math.min(max(), Math.max(min, number)), decimals);
     const apply = (): void => {
       if (input.value.trim() === '' || !Number.isFinite(Number(input.value))) {
         input.value = text();
@@ -458,12 +783,18 @@ export class Properties {
     return input;
   }
 
-  private number(key: string, title: Word, unit: string, spec: NumberSpec = {}): HTMLElement {
+  private numberField(key: string, spec: NumberSpec, set: (value: number) => void): HTMLInputElement {
     const value = (): number | null => {
       const now = this.property(key).value;
       return typeof now === 'number' ? now : null;
     };
-    return this.labelled(title, this.measured(this.field(key, spec, value, (next) => this.host.set(key, String(next))), () => unit));
+    return this.field(key, spec, value, set);
+  }
+
+  private number(key: string, title: Word, unit: string, spec: NumberSpec = {}, enabled: Test = () => true): HTMLElement {
+    const input = this.numberField(key, spec, (next) => this.host.set(key, String(next)));
+    this.updates.push((state) => (input.disabled ||= !enabled(state)));
+    return this.labelled(title, this.measured(input, () => unit));
   }
 
   private measured(input: HTMLInputElement, unit: (state: InspectorState) => string): HTMLElement {
