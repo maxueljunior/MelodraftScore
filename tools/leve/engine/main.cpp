@@ -5621,6 +5621,41 @@ char* leve_action_key_canvas(int canvas, const char* command, double width, doub
     return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
 }
 
+//! Item L10g10: the example `view` (0 eighths, 1 16ths, 2 32nds) of the beam groups of "Create time signature"
+//! `which` (NoteGroups: 0 the Master palette's, 1 the editor alone's), drawn as NoteGroupsExampleView draws it
+//! (leve::paintNoteGroups) at `scale`, its chord `target` marked as the drop target (-1: none). In the form of
+//! leve_page_json, with "noteGroups": {"size": [width, height] in pixels, "notes": the chords' notes [x, y, width,
+//! height, beam mode]}. Null when that NoteGroups is not set. In the part "edit". Freed with leve_free.
+char* leve_action_note_groups(int which, int view, double scale, int target)
+{
+    double width = 0.0;
+    double height = 0.0;
+    std::string notes;
+    if (!gpaletteScore || !leve::noteGroupsView(which, view, scale, width, height, notes) || width <= 0 || height <= 0) {
+        return nullptr;
+    }
+    s_statusScope = true;
+    std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
+    {
+        Painter painter(provider, "leve");
+        painter.setAntialiasing(true);
+        const double toEngine = mu::engraving::DPI / DrawData::CANVAS_DPI;
+        painter.setViewport(RectF(0.0, 0.0, width, height));
+        painter.setWindow(RectF(0.0, 0.0, width * toEngine, height * toEngine));
+        painter.beginObject("note_groups");
+        painter.scale(toEngine, toEngine);
+        leve::paintNoteGroups(which, view, scale, target, painter);
+        painter.endObject();
+    }
+    s_statusScope = false;
+    textsDrawn(*provider->drawData(), provider->drawData()->item);
+    ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
+    const std::string head = "{\"noteGroups\": {\"size\": [" + std::to_string(width) + ", " + std::to_string(height) + "], \"notes\": " + notes
+                             + "}, ";
+    const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
+    return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
+}
+
 //! Item L9r21: Customize kit's picture of the drum (drumNote, CustomizeKitDialog::updateExample) for the pitch `pitch`
 //! with the dialog's fields (`line`, the notehead group's XML tag `head` or "custom", `voice`, `stem` 0 auto, 1 up, 2
 //! down) and the quarter notehead of quarterCmb (`quarter`, a SMuFL name; "" for none): its chord, drawn as the

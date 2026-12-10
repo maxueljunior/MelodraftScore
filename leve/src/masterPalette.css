@@ -234,3 +234,68 @@
     flex: 1 1 auto;
   }
 }
+/* Item L10g10: "Beam groups" of Create time signature (noteGroups.ts): the Beam selector's icons beside "Also change
+   shorter notes", then the three examples (1/8, 1/16, 1/32) on white paper, each a row that scrolls sideways when it is
+   wider, and Reset */
+.ng {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.ng-title {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 800;
+}
+.ng-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.ng-selector {
+  flex: none;
+}
+.ng-selector .pal-grid {
+  margin-bottom: 0;
+}
+.ng-examples {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.ng-label {
+  color: var(--ink-soft);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ng-box {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--ink);
+  background: #fff;
+  scrollbar-color: var(--ink-soft) transparent;
+  scrollbar-width: thin;
+}
+.ng-canvas {
+  display: block;
+  /* (a finger scrolls the example sideways; a tap clicks a note) */
+  touch-action: pan-x;
+  cursor: pointer;
+}
+.ng-canvas:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: -2px;
+}
+.ng-buttons {
+  justify-content: flex-start;
+}
+.ng-off .ng-examples,
+.ng-off .ng-selector {
+  opacity: 0.4;
+  pointer-events: none;
+}

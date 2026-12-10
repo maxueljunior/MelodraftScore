@@ -10681,6 +10681,108 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
   });
 
+  // Item L10g10: the beam groups of Create time signature (NoteGroups): the three examples of 4/4, the third eighth
+  // clicked, "Also change shorter notes" and the sixth clicked (as tests/fixtures/palettes/g01.mscz in the real app),
+  // the keyboard, an icon of the Beam selector dragged to a 16th, Reset, Add and the cell applied with those groups;
+  // the three screens
+  test('Master palette: beam groups', async ({ page }) => {
+    test.setTimeout(240_000);
+    page.setDefaultTimeout(20_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/note-input/recorded.mscz');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(2, { timeout: 60_000 });
+    await page.locator('#score').focus();
+    // (the second measure's first element: the signature made goes there, as in the real app's g01.mscz)
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('Control+ArrowRight');
+    const mscx = async () => {
+      const { files } = await dumpOf(page);
+      return Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+    };
+    await page.keyboard.press('Shift+F9');
+    const window = page.locator('#master-palette');
+    await window.locator('.mp-tab').nth(2).click();
+    const groups = window.locator('.ng');
+    await expect(groups.getByRole('heading', { name: 'Grupos de barras de ligação' })).toBeVisible();
+    const canvases = groups.locator('.ng-canvas');
+    await expect(canvases).toHaveCount(3);
+    const statuses = groups.locator('.mp-canvas-status');
+    // (4/4: 8 eighths, 16 16ths and 32 32nds; the eighths beamed by 4)
+    await expect(statuses.nth(0)).toHaveAttribute('data-modes', '0 0 0 0 2 0 0 0');
+    await expect(statuses.nth(2)).toHaveAttribute('data-modes', /^(\d ){31}\d$/);
+    const centre = async (view: number, note: number) => {
+      const notes = ((await canvases.nth(view).getAttribute('data-notes')) ?? '').split(' ');
+      const [x, y] = notes[note].split(',').map(Number);
+      const box = (await canvases.nth(view).boundingBox())!;
+      return { x: box.x + x, y: box.y + y };
+    };
+    const at = async (view: number, note: number) => {
+      const { x, y } = await centre(view, note);
+      await page.mouse.click(x, y);
+    };
+    const selector = groups.locator('.ng-selector .pal-cell');
+    await expect(selector).toHaveCount(4);
+    await expect(selector.first().locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+    // the third eighth clicked: a beam starts there; Also change shorter notes, the sixth eighth: the 16th and the 32nd
+    // at its time start one too
+    await at(0, 2);
+    await expect(statuses.nth(0)).toHaveAttribute('data-modes', '0 0 2 0 2 0 0 0');
+    await groups.getByLabel('Altere também notas de menor valor').check();
+    await at(0, 5);
+    await expect(statuses.nth(0)).toHaveAttribute('data-modes', '0 0 2 0 2 2 0 0');
+    await expect(statuses.nth(1)).toHaveAttribute('data-modes', /^(\d ){10}2 /);
+    await page.screenshot({ path: 'test-results/beam-groups-1600.png' });
+    // Add, and the cell added applied: the time signature with those groups (as the real app's g01.mscz)
+    const times = window.locator('.mp-scroll .pal-grid');
+    const timeCount = await times.locator('.pal-cell').count();
+    await window.getByRole('button', { name: 'Adicionar', exact: true }).click();
+    await expect(times.locator('.pal-cell')).toHaveCount(timeCount + 1);
+    await times.locator('.pal-cell').last().click();
+    await expect.poll(async () => (await mscx()).includes('<Node pos="20" action="273"/>')).toBe(true);
+    expect(await mscx()).toContain('<Node pos="8" action="273"/>');
+    // the keyboard: the first 16th focused, the arrows to the fourth, Enter: a beam starts there
+    await canvases.nth(1).focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(statuses.nth(1)).toHaveText(/^4\/16 · /);
+    await page.keyboard.press('Enter');
+    await expect(statuses.nth(1)).toHaveAttribute('data-modes', /^0 0 0 2 /);
+    // "Break inner beams (16th)" dragged to the second 16th
+    const icon = (await selector.nth(3).boundingBox())!;
+    const to = await centre(1, 1);
+    await page.mouse.move(icon.x + icon.width / 2, icon.y + icon.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 12 });
+    await page.mouse.up();
+    await expect(statuses.nth(1)).toHaveAttribute('data-modes', /^0 4 0 2 /);
+    // Reset: the groups of the cell chosen
+    await groups.getByRole('button', { name: 'Redefinir' }).click();
+    await expect(statuses.nth(1)).toHaveAttribute('data-modes', /^0 0 0 0 2 /);
+    await times.locator('.pal-cell').last().click({ button: 'right' });
+    await page.locator('.pop').getByRole('menuitem', { name: 'Excluir' }).click();
+    await page.getByRole('button', { name: 'Sim' }).click();
+    await expect(times.locator('.pal-cell')).toHaveCount(timeCount);
+
+    // The three screens: the examples within the window, scrolled sideways when wider
+    for (const size of [{ width: 1600, height: 1000 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      await expect(canvases.nth(2)).toBeVisible();
+      await groups.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-results/beam-groups-${size.width}.png` });
+      const box = (await window.boundingBox())!;
+      const examples = (await groups.locator('.ng-examples').boundingBox())!;
+      expect(examples.x + examples.width).toBeLessThanOrEqual(box.x + box.width);
+      expect((await groups.getByRole('button', { name: 'Redefinir' }).boundingBox())!.height).toBeGreaterThanOrEqual(size.width < 1100 ? 44 : 32);
+    }
+    expect(errors).toEqual([]);
+  });
+
   // Item L10g9: the Master palette's Symbols (SymbolDialog): All symbols in the score's font, a cell applied, the
   // search, a font of its own, System flag, the keyboard, another range (each keeps its own fields), and the three screens
   test('Master palette: Symbols', async ({ page }) => {

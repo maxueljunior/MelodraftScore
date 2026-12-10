@@ -296,6 +296,13 @@ bool keyCanvas(int canvas, const std::string& command, double width, double heig
 void paintKeyCanvas(int canvas, muse::draw::Painter& painter, double width, double height);
 //! Item L10g6: the canvas' accidentals, as JSON {"count", "selected" (-1: none), "dragging"}
 std::string keyCanvasState(int canvas);
+//! Item L10g10: the example `view` (0 eighths, 1 16ths, 2 32nds) of the NoteGroups `which` (0 the Master palette's, 1
+//! the editor alone's) at `scale`: its size in pixels and its chords' notes, as JSON [[x, y, width, height, beam mode]...];
+//! false when it is not set
+bool noteGroupsView(int which, int view, double scale, double& width, double& height, std::string& notes);
+//! Item L10g10: NoteGroupsExampleView's paintEvent of that example, in pixels, the chord `target` marked as the drop
+//! target (-1: none)
+void paintNoteGroups(int which, int view, double scale, int target, muse::draw::Painter& painter);
 //! PaletteCellIconEngine::paintCell (without the background): the cell's element drawn in `rect` as the palette of mag
 //! `paletteMag` shows it, in `color`
 void paintPaletteCell(muse::draw::Painter& painter, const mu::palette::PaletteCell& cell, double paletteMag, const muse::RectF& rect,

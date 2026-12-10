@@ -59,6 +59,7 @@ import {
   type PaletteCells,
   type SigEditor,
   type KeyCanvas,
+  type NoteGroupsDrawn,
   type OpenedScore,
   type OpenWarning,
   type PageFont,
@@ -2871,6 +2872,28 @@ async function handle(data: EngineRequest): Promise<void> {
         const { result, transfer } = await drawnFrom(json);
         const drawn = result.page as DrawPage & Pick<KeyCanvas, 'keyCanvas' | 'done'>;
         reply({ id: data.id, ok: true, result: { ...result, keyCanvas: drawn.keyCanvas, done: drawn.done } }, transfer);
+        break;
+      }
+      case 'noteGroups': {
+        // Item L10g10: an example of the beam groups of "Create time signature" drawn (leve_action_note_groups, in the
+        // part "edit")
+        if (!engine) throw new Error('the engine has not started');
+        await loadPart('edit');
+        const json = text(
+          engine.ccall(
+            'leve_action_note_groups',
+            'number',
+            ['number', 'number', 'number', 'number'],
+            [data.which, data.view, data.scale, data.target],
+          ),
+        );
+        if (json === null) {
+          reply({ id: data.id, ok: true, result: null });
+          break;
+        }
+        const { result, transfer } = await drawnFrom(json);
+        const drawn = result.page as DrawPage & Pick<NoteGroupsDrawn, 'noteGroups'>;
+        reply({ id: data.id, ok: true, result: { ...result, noteGroups: drawn.noteGroups } }, transfer);
         break;
       }
       case 'paletteEdit': {

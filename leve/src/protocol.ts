@@ -345,6 +345,12 @@ export interface KeyCanvas extends DrawnPage {
   done: boolean;
 }
 
+/** Item L10g10: an example of the beam groups of "Create time signature" drawn (leve_action_note_groups): its size in
+ *  pixels and its chords' notes, [x, y, width, height, beam mode] (BeamMode: 0 AUTO, 2 BEGIN, 3 BEGIN16, 4 BEGIN32) */
+export interface NoteGroupsDrawn extends DrawnPage {
+  noteGroups: { size: [number, number]; notes: [number, number, number, number, number][] };
+}
+
 /** Item L10g9: the Master palette's Symbols' music fonts, [name, file] (leve_action_symbol_fonts), and the index of the
  *  score's own (its style's musicalSymbolFont) */
 export interface SymbolFonts {
@@ -1016,6 +1022,9 @@ export type EngineRequest =
    *  canvas `canvas` of `width` by `height` pixels, then drawn (leve_action_key_canvas) */
   | { id: number; type: 'sigEditor'; command: string }
   | { id: number; type: 'keyCanvas'; canvas: number; command: string; width: number; height: number }
+  /** Item L10g10: the example `view` of the beam groups `which` drawn at `scale`, its chord `target` the drop target
+   *  (-1: none; leve_action_note_groups) */
+  | { id: number; type: 'noteGroups'; which: number; view: number; scale: number; target: number }
   /** Item L10g5: an edit of the user's palette tree (leve_action_palette_edit's `command`); "save P" gives the .mpal
    *  file, "load P" reads `file` */
   | { id: number; type: 'paletteEdit'; command: string; file?: Uint8Array }
@@ -1200,6 +1209,7 @@ export type EngineResult = {
   symbolPalette: SymbolPalette | null;
   sigEditor: SigEditor;
   keyCanvas: KeyCanvas | null;
+  noteGroups: NoteGroupsDrawn | null;
   dropTarget: DropTarget | null;
   kitExample: KitExample | null;
   playInputNotes: null;

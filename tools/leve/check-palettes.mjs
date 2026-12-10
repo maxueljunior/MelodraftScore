@@ -520,9 +520,10 @@ function runDropStep(step, name, real) {
   const sig = (command) => json(call('leve_action_sig_editor', 'number', ['string'], [command]));
   const canvas = (which, command) => json(call('leve_action_key_canvas', 'number', ['number', 'string', 'number', 'number'], [which, command, 400, 96]));
   const tree = editors();
-  if (tree.length !== 3 || tree[0].type !== 'KeySig' || tree[1].type !== 'TimeSig' || tree[2].type !== 'Accidental') fail(`the editors' tree: ${JSON.stringify(tree.map((p) => [p.name, p.type]))}`);
+  const BEAM_ICONS = 'beam-join,beam-break-left,beam-break-inner-8th,beam-break-inner-16th';
+  if (tree.length !== 4 || tree[0].type !== 'KeySig' || tree[1].type !== 'TimeSig' || tree[2].type !== 'Accidental' || tree[3].cells.map((c) => c.action).join() !== BEAM_ICONS) fail(`the editors' tree: ${JSON.stringify(tree.map((p) => [p.name, p.type]))}`);
   else if (!tree[0].cells.every((c) => c.readOnly) || tree[1].cells.some((c) => c.readOnly)) fail("the editors' cells: KeyEditor's built-in ones read only, TimeDialog's not");
-  else console.log(`the editors: ${tree[0].cells.length} key signatures (read only), ${tree[1].cells.length} time signatures, ${tree[2].cells.length} accidentals`);
+  else console.log(`the editors: ${tree[0].cells.length} key signatures (read only), ${tree[1].cells.length} time signatures, ${tree[2].cells.length} accidentals, the Beam selector's ${tree[3].cells.length} icons`);
   tree.forEach((palette, index) => {
     const [w, h] = palette.grid;
     const cells = json(call('leve_action_palette_cells', 'number', ['number', 'number', 'number', 'number', 'string', 'number', 'number', 'number'], [index, w, h, 1, '#000000', 2, 0, 0]));
@@ -534,7 +535,9 @@ function runDropStep(step, name, real) {
   // a cell added from the cell 3/4 is the master's 3/4 applied, with the beams' groups written (TimeDialog's
   // sig->setGroups(groups()): NoteGroups' chords, Groups::addStop at each beam's start; the master's cell has none)
   const threeFour = tree[1].cells.findIndex((_, c) => sig(`time-cell ${c}`)?.z === 3 && sig(`time-cell ${c}`)?.n === 4);
-  const added = sig(`time-add 3 4 ${threeFour} 1\t\t`);
+  // (item L10g10: Add takes the NoteGroups' groups, set from the cell as paletteChanged does)
+  sig(`groups-set 0 3 4 ${threeFour}\t3\t4`);
+  const added = sig(`time-add 3 4 0 1\t\t`);
   const timesNow = editors()[1].cells.length;
   if (added?.added !== tree[1].cells.length || timesNow !== tree[1].cells.length + 1) fail(`time-add: ${JSON.stringify(added)}, ${timesNow} cells`);
   leve.open(SCORE);
@@ -612,6 +615,77 @@ function runDropStep(step, name, real) {
   else console.log(`"Create time signature" of the palette's "More": 5/8 put at the palette's end, custom ("${last.name}")`);
   engine.FS.unlink('/work/palettes.xml');
   call('leve_action_palettes', 'number', ['string', 'number'], [ACTIONS, 0]);
+}
+
+// Item L10g10: the beam groups of Create time signature (NoteGroups): its three examples drawn, a note clicked, an icon
+// of the Beam selector dropped, "Also change shorter notes" and Reset, by the source (noteGroups.cpp); and the steps of
+// tests/fixtures/palettes/group-steps.json on recorded.mscz against the real app's .mscx after the same step (gNN.mscz,
+// by text-real.ps1 -prefix g: the Master palette opened, Time signatures, notes of the examples clicked by their places
+// on the screen, Add, and the cell added clicked, which applies it). "grp:cell:C" is paletteChanged of the cell C (the
+// fields and the groups set from it), "grp:click:V:I:S" a note clicked (the example V's chord I, S "Also change shorter
+// notes"), "grp:add" Add and the cell added applied. The real app's Beam selector could not be dragged by the recorder
+// (its pen drag did not start a drag of the QWidget palette), so its drop is checked by the source only.
+{
+  const sig = (command) => json(call('leve_action_sig_editor', 'number', ['string'], [command]));
+  const view = (which, v, target = -1) => json(call('leve_action_note_groups', 'number', ['number', 'number', 'number', 'number'], [which, v, 1, target]));
+  const modes = (which, v) => view(which, v)?.noteGroups.notes.map((n) => n[4]).join('') ?? '';
+  if (view(1, 0)) fail('a NoteGroups not set was drawn');
+  sig('groups-set 1 4 4 -1\t4\t4');
+  const drawn = [0, 1, 2].map((v) => view(1, v));
+  const counts = drawn.map((d) => d?.noteGroups.notes.length).join();
+  // (4/4's endings: eighths by 4, 16ths by 4, 32nds by 8; BeamMode 0 AUTO, 2 BEGIN, 3 BEGIN16, 4 BEGIN32)
+  const before = [0, 1, 2].map((v) => modes(1, v));
+  if (counts !== '8,16,32' || drawn.some((d) => !d || Object.keys(d).length < 3 || !(d.noteGroups.size[0] > 0)) || before[0] !== '00002000') fail(`NoteGroups 4/4: ${counts} ${before.join(' ')}`);
+  else console.log(`NoteGroups 4/4: 8, 16 and 32 notes drawn (${drawn.map((d) => d.noteGroups.size.map(Math.round).join('x')).join(', ')} pixels)`);
+  sig('groups-click 1 0 2 0');
+  sig('groups-click 1 0 2 0');
+  const twice = modes(1, 0);
+  sig('groups-click 1 0 3 0');
+  sig('groups-beam 1 1 5 3 0');
+  sig('groups-click 1 1 4 1');
+  const after = [0, 1, 2].map((v) => modes(1, v));
+  const toggled = before[1][4] === '0' ? '2' : '0';
+  if (twice !== before[0] || after[0] !== '00022000' || after[1][5] !== '4' || after[1][4] !== toggled || after[2][8] !== toggled || after[2][10] !== before[2][10])
+    fail(`NoteGroups: a note clicked twice, a beam dropped, the shorter notes: ${after.join(' ')}`);
+  else console.log('NoteGroups: a click starts the beam and a second joins it, an icon dropped (break inner 16th), and a click with "Also change shorter notes" changes the 32nd at its time');
+  const targeted = view(1, 1, 3);
+  if (!targeted || JSON.stringify(targeted) === JSON.stringify(view(1, 1))) fail('NoteGroups: the drop target not drawn');
+  sig('groups-reset 1');
+  if ([0, 1, 2].map((v) => modes(1, v)).join() !== before.join()) fail('NoteGroups: Reset did not give the groups back');
+  else console.log('NoteGroups: Reset gives back the groups it was set with');
+
+  leve.open(SCORE);
+  const groupSteps = JSON.parse(readFileSync(join(fixtures, 'group-steps.json'), 'utf8'));
+  let fields = null;
+  groupSteps.forEach((step, index) => {
+    const name = `g${String(index + 1).padStart(2, '0')}`;
+    for (const token of step.keys) {
+      if (token.startsWith('find:')) {
+        act('action://notation/cancel');
+        act('action://notation/cancel');
+        json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [Number(token.slice(5)) - 1, 0, 0]));
+      } else if (token.startsWith('grp:cell:')) {
+        const cell = Number(token.slice(9));
+        fields = sig(`time-cell ${cell}`);
+        sig(`groups-set 0 ${fields.z} ${fields.n} ${cell}\t${fields.zText}\t${fields.nText}`);
+      } else if (token.startsWith('grp:click:')) {
+        const [v, i, s] = token.slice(10).split(':');
+        if (!sig(`groups-click 0 ${v} ${i} ${s}`)) fail(`${name}: ${token} not done`);
+      } else if (token === 'grp:add') {
+        const added = sig(`time-add ${fields.z} ${fields.n} 0 1\t${fields.zText}\t${fields.nText}`);
+        if (!(added?.added >= 0) || !act('palette-apply', `editor 1 ${added.added} 0`).edited) fail(`${name}: Add and the cell applied did not edit`);
+        sig(`cell-delete 1 ${added.added}`);
+      } else if (!token.startsWith('real:')) throw new Error(`no token ${token}`);
+    }
+    const ours = mainOf(saved());
+    const real = mainOf(unzipSync(readFileSync(join(fixtures, `${name}.mscz`))));
+    if (writeTo) {
+      writeFileSync(join(writeTo, `${name}.ours.mscx`), ours);
+      writeFileSync(join(writeTo, `${name}.real.mscx`), real);
+    }
+    console.log(`${name} ${step.name}: ${ours === real ? "the real app's .mscx" : 'DIFFERENT'}`);
+    if (ours !== real) fail(`${name}: ${firstDifference(ours, real)}`);
+  });
 }
 
 // Item L10g9: the Master palette's Symbols (SymbolDialog). The music fonts (the score's first chosen), every range made

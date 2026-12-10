@@ -8,7 +8,8 @@
 // "Create key signature": a staff with a treble clef (KeyCanvas) where the accidentals of the palette under it are
 // dragged, moved, snapped and deleted, Clear, and Add, which puts the key signature made at the palette's end. Time
 // signatures (TimeDialog, timedialog.cpp): its palette (a cell clicked fills the fields), and "Create time signature":
-// Value (the numerator and the denominator), Text (what the signature shows in their places), and Add. The palettes the
+// Value (the numerator and the denominator), Text (what the signature shows in their places), the beams' groups (item
+// L10g10: NoteGroups, noteGroups.ts), and Add. The palettes the
 // editors change are kept in this browser as the desktop keeps their files (keySignaturesDirPath and
 // timeSignaturesDirPath). "Create key signature" and "Create time signature" of a palette's "More" (PaletteElementEditor)
 // open the editor alone (EditorWindow), whose Add puts the signature made in that palette.
@@ -21,8 +22,17 @@ import { drawPage } from './draw';
 import type { EngineClient } from './engineClient';
 import type { KeyCanvas, PageFont, PaletteData } from './protocol';
 import { PALETTE_ACTIONS } from './paletteData';
+
+/** The palettes' actions' names (English), by their codes: the Beam selector's icons' (item L10g10) */
+const PALETTE_ACTION_NAMES = new Map(
+  PALETTE_ACTIONS.split('\n').map((line) => {
+    const [code, , name] = line.split('\t');
+    return [code, name] as const;
+  }),
+);
 import { pressCell, setCellDragHost, type CellDragHost, type ScorePoint } from './cellDrag';
 import { paletteScaling, paletteSprite, paletteTexts, paletteTextsSource } from './paletteCommon';
+import { BEAM_ICONS, NoteGroups } from './noteGroups';
 
 export interface MasterHost {
   engine: EngineClient;
@@ -51,6 +61,8 @@ const ORDER = [
 const KEYS = 0;
 const TIMES = 1;
 const ACCIDENTALS = 2;
+/** Item L10g10: NoteGroups' Beam selector */
+const BEAMS = 3;
 /** TimeDialog's nNominal: the denominators */
 const DENOMINATORS = [1, 2, 4, 8, 16, 32, 64, 128];
 /** KeyCanvas' height (its minimum, 80, and a little room above and below the staff) */
@@ -89,6 +101,9 @@ interface Texts {
   times: Map<string, string>;
   /** Item L10g9: SymbolDialog's (SymbolDialogBase) */
   symbols: Map<string, string>;
+  /** Item L10g10: NoteGroups' own, and the palettes' actions' names (the Beam selector's) */
+  groups: Map<string, string>;
+  actions: Map<string, string>;
 }
 
 /** What both windows share: the texts, the master tree and the editors' palettes, asked of the engine once (the
@@ -113,6 +128,8 @@ class Shared {
       keys: paletteTexts(source, ['KeyEdit']),
       times: paletteTexts(source, ['TimeDialogBase']),
       symbols: paletteTexts(source, ['SymbolDialogBase']),
+      groups: paletteTexts(source, ['NoteGroups']),
+      actions: paletteTexts(source, ['action']),
     }));
     return this.textsAsked;
   }
@@ -131,7 +148,7 @@ class Shared {
     return this.masterAsked;
   }
 
-  /** KeyEditor's and TimeDialog's palettes (and KeyEditor's accidentals); first with the user's files kept here */
+  /** KeyEditor's and TimeDialog's palettes (and KeyEditor's accidentals, and NoteGroups' Beam selector); first with the user's files kept here */
   editors(): Promise<PaletteData[] | null> {
     this.editorsAsked ??= (async () => {
       if (!(await this.master())) return null;
@@ -142,7 +159,7 @@ class Shared {
         editors: true,
         ...(first ? { sigFiles: { keys: stored(KEYS_STORE), times: stored(TIMES_STORE) } } : {}),
       });
-      return tree?.length === 3 ? tree : null;
+      return tree?.length === 4 ? tree : null;
     })().catch((error: unknown) => {
       console.error('master palette editors:', error);
       this.editorsAsked = null;
@@ -209,6 +226,8 @@ class Grid {
     label: string;
     selectable?: boolean;
     deletable?: boolean;
+    /** Item L10g10: a click does not apply the cell to the score (PaletteWidget::setApplyingElementsDisabled) */
+    noApply?: boolean;
     clicked?: (cell: number) => void;
     dropHost?: CellDragHost;
     tr: (source: string, arg?: string) => string;
@@ -329,7 +348,7 @@ class Grid {
    *  applyElementAtPosition); a selectable palette selects it too (TimeDialog's: boxClicked) */
   private apply(cell: number, keys: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }): void {
     const modifiers = (keys.shiftKey ? 1 : 0) | (keys.ctrlKey || keys.metaKey ? 2 : 0);
-    this.shared.host.apply(`${this.editors ? 'editor' : 'master'} ${this.palette} ${cell} ${modifiers}`);
+    if (!this.options.noApply) this.shared.host.apply(`${this.editors ? 'editor' : 'master'} ${this.palette} ${cell} ${modifiers}`);
     this.setFocus(cell);
     if (this.options.selectable) this.select(cell);
     this.options.clicked?.(cell);
@@ -591,18 +610,19 @@ class KeyCreate {
   }
 }
 
-/** "Create time signature" (TimeDialog's group box): Value (zNominal and nNominal), Text (zText and nText) and Add. The
- *  beams' groups are those of the cell chosen, or the signature's own once a field changed (NoteGroups::setSig, as
- *  paletteChanged and the fields' changes give it; the groups themselves are not edited here yet: L10g10). */
+/** "Create time signature" (TimeDialog's group box): Value (zNominal and nNominal), Text (zText and nText), the beams'
+ *  groups (NoteGroups, item L10g10: noteGroups.ts) and Add, which takes them. `which`: the NoteGroups' number in the
+ *  engine (0 the Master palette's, 1 the editor alone's). */
 class TimeCreate {
   readonly el: HTMLElement;
   private readonly fields: { z: HTMLInputElement; n: HTMLSelectElement; zText: HTMLInputElement; nText: HTMLInputElement };
   private readonly add: HTMLButtonElement;
-  /** The cell whose groups Add takes, or -1 */
-  private base = -1;
+  private readonly groups: NoteGroups;
+  /** NoteGroups' Beam selector (iconPalette): read only, its icons dragged to a note, or clicked */
+  readonly selector: Grid;
   private adding = false;
 
-  constructor(which: number, texts: Texts, added: (args: string) => Promise<void>) {
+  constructor(shared: Shared, which: number, texts: Texts, added: (args: string) => Promise<void>) {
     const tr = (source: string) => texts.times.get(source) ?? source;
     this.el = document.createElement('section');
     this.el.className = 'mp-create';
@@ -648,6 +668,42 @@ class TimeCreate {
     const text = document.createElement('div');
     text.className = 'mp-row';
     text.append(labelled(tr('Text:'), zText, `mp-ztext-${which}`), zText, slash(), nText);
+    // NoteGroups: the beams' groups of the signature in the fields
+    this.groups = new NoteGroups(
+      {
+        engine: shared.host.engine,
+        fontsReady: shared.host.fontsReady,
+        sigEditor: (command) => shared.sigEditor(command),
+        drag: shared.host.drag,
+        tr: (source) => texts.groups.get(source) ?? source,
+        action: (code) => texts.actions.get(PALETTE_ACTION_NAMES.get(code) ?? code) ?? PALETTE_ACTION_NAMES.get(code) ?? code,
+      },
+      which,
+    );
+    this.selector = new Grid(shared, true, BEAMS, this.groups.selector, {
+      label: texts.groups.get('Beam selector') ?? 'Beam selector',
+      noApply: true,
+      dropHost: this.groups.dropHost,
+      tr: (source) => texts.palette.get(source) ?? source,
+      clicked: (cell) => this.groups.applyIcon(cell),
+    });
+    this.groups.selector.append(this.selector.el);
+    void shared.editors().then((tree) => {
+      this.selector.show(tree?.[BEAMS] ?? null);
+      this.layout();
+    });
+    // (TimeDialog's zChanged, nChanged and textChanged: the groups are the signature's own, Groups::endings)
+    const fieldsChanged = () => {
+      const numerator = Math.min(999, Math.max(1, Math.round(Number(z.value) || 1)));
+      void this.groups.set(numerator, Number(n.value), -1, zText.value, nText.value);
+    };
+    z.addEventListener('change', fieldsChanged);
+    z.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') fieldsChanged();
+    });
+    n.addEventListener('change', fieldsChanged);
+    zText.addEventListener('input', fieldsChanged);
+    nText.addEventListener('input', fieldsChanged);
     const row = document.createElement('div');
     row.className = 'mp-buttons mp-buttons-end';
     this.add = button(tr('Add'), 'btn primary');
@@ -658,13 +714,19 @@ class TimeCreate {
       // (one Add at a time; the button keeps the focus, so that Esc still reaches the window)
       if (this.adding) return;
       this.adding = true;
-      await added(`${numerator} ${n.value} ${this.base}\t${zText.value}\t${nText.value}`);
+      await this.groups.settled();
+      await added(`${numerator} ${n.value} ${which}\t${zText.value}\t${nText.value}`);
       this.adding = false;
     });
     row.append(this.add);
-    // (any field changed: the groups are the signature's own, NoteGroups::setSig with Groups::endings)
-    for (const field of [z, n, zText, nText]) field.addEventListener('input', () => (this.base = -1));
-    this.el.append(title, value, text, row);
+    this.el.append(title, value, text, this.groups.el, row);
+  }
+
+  /** The Beam selector as wide as its four icons, at the palettes' scale */
+  layout(): void {
+    const scale = paletteScaling() * (coarse.matches ? TOUCH_SCALE : 1);
+    this.groups.selector.style.width = `${BEAM_ICONS.length * Math.round(27 * scale) + 2}px`;
+    this.selector.layout();
   }
 
   /** TimeDialog::paletteChanged: the cell's signature in the fields, or the fields off for a cell that is not one */
@@ -672,12 +734,14 @@ class TimeCreate {
     const timeSig = answer?.timeSig === true;
     for (const field of Object.values(this.fields)) field.disabled = !timeSig;
     this.add.disabled = !timeSig;
+    this.groups.setEnabled(timeSig);
     if (!timeSig || !answer) return;
     this.fields.z.value = String(answer.z);
     this.fields.n.value = String(answer.n);
     this.fields.zText.value = String(answer.zText ?? '');
     this.fields.nText.value = String(answer.nText ?? '');
-    this.base = cell;
+    // (groups->setSig with the cell's groups, or the signature's own when it has none)
+    void this.groups.set(Number(answer.z), Number(answer.n), cell, this.fields.zText.value, this.fields.nText.value);
   }
 }
 
@@ -697,6 +761,8 @@ export class MasterPalette {
   private current = 0;
   private built: Promise<boolean> | null = null;
   private grids: Grid[] = [];
+  /** Item L10g10: the time signatures' Create time signature, when shown (its Beam selector laid out with the grids) */
+  private timeCreate: TimeCreate | null = null;
   private texts: Texts | null = null;
 
   constructor(host: MasterHost) {
@@ -847,6 +913,7 @@ export class MasterPalette {
       return;
     }
     this.grids = [];
+    this.timeCreate = null;
     const texts = this.texts;
     const tr = (source: string, arg?: string) => this.tr(source, arg);
     this.page.classList.toggle('mp-page-symbols', entry.kind === 'symbols');
@@ -898,7 +965,7 @@ export class MasterPalette {
     });
     scroll.append(grid.el);
     this.grids.push(grid);
-    create = new TimeCreate(0, texts, async (args) => {
+    create = new TimeCreate(this.shared, 0, texts, async (args) => {
       const answer = await this.shared.sigEditor(`time-add ${args.replace(/^(\S+ \S+ \S+)/, '$1 1')}`);
       if (!answer) return;
       await this.shared.changed();
@@ -907,6 +974,7 @@ export class MasterPalette {
       // (sp->setSelected: the cell added selected)
       if (typeof answer.added === 'number' && answer.added >= 0) grid.select(answer.added);
     });
+    this.timeCreate = create;
     this.page.replaceChildren(scroll, create.el);
     void this.shared.editors().then(async (tree) => {
       grid.show(tree?.[TIMES] ?? null);
@@ -920,6 +988,7 @@ export class MasterPalette {
 
   private layout(): void {
     for (const grid of this.grids) grid.layout();
+    this.timeCreate?.layout();
     if (this.entries[this.current]?.kind === 'symbols') this.symbols?.layout();
   }
 
@@ -975,6 +1044,7 @@ export class EditorWindow {
   private kind: 'key' | 'time' | null = null;
   private added: (() => Promise<void>) | null = null;
   private keyCreate: KeyCreate | null = null;
+  private timeCreate: TimeCreate | null = null;
 
   constructor(host: MasterHost) {
     setCellDragHost(host.drag);
@@ -1007,7 +1077,10 @@ export class EditorWindow {
       if (menusOpen()) closeMenus(true);
       else this.close();
     });
-    new ResizeObserver(() => this.keyCreate?.layout()).observe(this.body);
+    new ResizeObserver(() => {
+      this.keyCreate?.layout();
+      this.timeCreate?.layout();
+    }).observe(this.body);
   }
 
   get open(): boolean {
@@ -1026,6 +1099,7 @@ export class EditorWindow {
     if (this.kind === kind) return;
     this.kind = kind;
     this.keyCreate = null;
+    this.timeCreate = null;
     const tr = (source: string, arg = '') => (texts.palette.get(source) ?? source).replace('%1', arg);
     if (kind === 'key') {
       const create = new KeyCreate(
@@ -1041,9 +1115,10 @@ export class EditorWindow {
       this.body.replaceChildren(create.el);
       create.start();
     } else {
-      const create = new TimeCreate(1, texts, async (args) => {
+      const create = new TimeCreate(this.shared, 1, texts, async (args) => {
         if (await this.shared.sigEditor(`time-add ${args.replace(/^(\S+ \S+ \S+)/, '$1 0')}`)) await this.added?.();
       });
+      this.timeCreate = create;
       this.body.replaceChildren(create.el);
       // (TimeDialog starts on its palette's third cell, 4/4, hidden here)
       create.chosen(2, await this.shared.sigEditor('time-cell 2'));

@@ -23,6 +23,13 @@
 #include "engraving/dom/image.h"
 #include "engraving/dom/imageStore.h"
 #include "engraving/dom/masterscore.h"
+#include "engraving/dom/mcursor.h"
+#include "engraving/dom/note.h"
+#include "engraving/dom/page.h"
+#include "engraving/dom/staff.h"
+#include "engraving/dom/stafftype.h"
+#include "engraving/dom/system.h"
+#include "engraving/dom/timesig.h"
 #include "engraving/dom/symbol.h"
 #include "engraving/dom/textbase.h"
 #include "engraving/dom/tremolosinglechord.h"
@@ -1354,9 +1361,22 @@ const PaletteTree& leve::editorPaletteTree()
         const double adj = accidentals->mag();
         accidentals->setGridSize(static_cast<int>(accidentals->gridWidth() / adj), static_cast<int>(accidentals->gridHeight() / adj));
         accidentals->setMag(1.0);
+        //! Item L10g10: NoteGroups' Beam selector (iconPalette): its four icons, read only, 27 by 40, with the grid
+        PalettePtr beams = std::make_shared<Palette>(0, Palette::Type::Custom);
+        beams->setName(QT_TRANSLATE_NOOP("palette", "Beam selector"));
+        beams->setGridSize(27, 40);
+        beams->setDrawGrid(true);
+        beams->appendActionIcon(ActionIconType::BEAM_JOIN, "beam-join");
+        beams->appendActionIcon(ActionIconType::BEAM_BREAK_LEFT, "beam-break-left");
+        beams->appendActionIcon(ActionIconType::BEAM_BREAK_INNER_8TH, "beam-break-inner-8th");
+        beams->appendActionIcon(ActionIconType::BEAM_BREAK_INNER_16TH, "beam-break-inner-16th");
+        for (const PaletteCellPtr& cell : beams->cells()) {
+            cell->readOnly = true;
+        }
         s_editors->append(keys);
         s_editors->append(times);
         s_editors->append(accidentals);
+        s_editors->append(beams);
         s_keysDirty = false;
         s_timesDirty = false;
         leve::statusScope(was);
@@ -1536,12 +1556,239 @@ void leve::paintKeyCanvas(int which, muse::draw::Painter& painter, double width,
     painter.restore();
 }
 
+// --- Item L10g10: TimeDialog's beam groups (NoteGroups, noteGroups.cpp, and its NoteGroupsExampleView)
+
+namespace {
+//! NoteGroups: the signature, its texts and the groups it was set with (setSig), and its three examples (view8, view16
+//! and view32): a score each, and its chords
+struct NoteGroupsState {
+    bool set = false;
+    Fraction sig;
+    muse::String z;
+    muse::String n;
+    Groups groups;
+    MasterScore* scores[3] = { nullptr, nullptr, nullptr };
+    std::vector<Chord*> chords[3];
+};
+NoteGroupsState s_noteGroups[2];
+constexpr DurationType EXAMPLE_TYPES[3] = { DurationType::V_EIGHTH, DurationType::V_16TH, DurationType::V_32ND };
+constexpr int EXAMPLE_DIVISIONS[3] = { 8, 16, 32 };
+
+//! NoteGroups::createScore: a score of one line without a clef, in C, with the signature (and its texts, and groups of
+//! one empty node), and `n` chords of `t` (F5, stems up) beamed as the groups say; laid out as ExampleView::setScore does
+//! (LayoutMode::LINE)
+MasterScore* createExample(const NoteGroupsState& s, int n, DurationType t, std::vector<Chord*>& chords)
+{
+    MCursor c;
+    c.setTimeSig(s.sig);
+    c.createScore(nullptr, u"");
+    c.addPart(u"voice");
+    c.move(0, Fraction(0, 1));
+    c.addKeySig(Key::C);
+
+    TimeSig* nts = c.addTimeSig(s.sig);
+    if (!s.z.isEmpty()) {
+        nts->setNumeratorString(s.z);
+    }
+    if (!s.n.isEmpty()) {
+        nts->setDenominatorString(s.n);
+    }
+    GroupNode node { 0, 0 };
+    Groups ng;
+    ng.addNode(node);
+    nts->setGroups(ng);
+
+    for (int i = 0; i < n; ++i) {
+        Chord* chord = c.addChord(77, t);
+        Fraction tick = chord->rtick();
+        chord->setBeamMode(s.groups.beamMode(tick.ticks(), t));
+        chord->setStemDirection(DirectionV::UP);
+        chords.push_back(chord);
+    }
+
+    MasterScore* score = c.score();
+    score->style().set(Sid::pageOddLeftMargin, 0.0);
+    score->style().set(Sid::pageOddTopMargin, 10.0 / INCH);
+    score->style().set(Sid::startBarlineSingle, true);
+
+    if (score->nstaves()) {
+        StaffType* st = score->staff(0)->staffType(Fraction(0, 1));
+        st->setLines(1);            // single line only
+        st->setGenClef(false);      // no clef
+    }
+    score->setLayoutMode(LayoutMode::LINE);
+    ScoreLoad sl;
+    score->doLayout();
+    return score;
+}
+
+//! NoteGroups::setSig: the three examples made again
+void setNoteGroups(NoteGroupsState& s, const Fraction& sig, const Groups& g, const muse::String& z, const muse::String& n)
+{
+    s.sig = sig;
+    s.z = z;
+    s.n = n;
+    s.groups = g;
+    s.set = true;
+    const Fraction f = sig.reduced();
+    for (int v = 0; v < 3; ++v) {
+        s.chords[v].clear();
+        delete s.scores[v];
+        s.scores[v] = nullptr;
+        const int nn = f.numerator() * (EXAMPLE_DIVISIONS[v] / f.denominator());
+        s.scores[v] = createExample(s, nn, EXAMPLE_TYPES[v], s.chords[v]);
+    }
+}
+
+//! NoteGroups::groups: a stop at each chord of the three examples that starts a beam
+Groups noteGroupsOf(const NoteGroupsState& s)
+{
+    Groups g;
+    for (const auto& chords : s.chords) {
+        for (const Chord* chord : chords) {
+            g.addStop(chord->rtick().ticks(), chord->durationType().type(), chord->beamMode());
+        }
+    }
+    return g;
+}
+
+//! NoteGroups::updateBeams: the chord's beam mode, and, with "Also change shorter notes", the one of the chords of the
+//! shorter examples at its tick
+void updateBeams(NoteGroupsState& s, int view, Chord* chord, BeamMode m, bool shorter)
+{
+    chord->setBeamMode(m);
+    chord->score()->doLayout();
+    if (!shorter) {
+        return;
+    }
+    const Fraction tick = chord->tick();
+    for (int v = view + 1; v < 3; ++v) {
+        for (Chord* c : s.chords[v]) {
+            if (c->tick() == tick) {
+                c->setBeamMode(m);
+                c->score()->doLayout();
+                break;
+            }
+        }
+    }
+}
+
+//! ExampleView's matrix and NoteGroupsExampleView's size, in pixels: the scale (0.9 of the notation's at 100%, times
+//! `scale`), 1 space to the left of the system and 3 above and below what is drawn (resetMatrix and sizeHint), and the
+//! width to 2 spaces after the system (constraintCanvas: what can be scrolled to)
+struct ExampleGeometry {
+    double mag = 0.0;
+    double dx = 0.0;
+    double dy = 0.0;
+    double width = 0.0;
+    double height = 0.0;
+};
+
+ExampleGeometry exampleGeometry(const Score* score, double scale)
+{
+    ExampleGeometry g;
+    g.mag = 0.9 * 96.0 / DPI * scale;
+    const double spatium = score->style().defaultSpatium();
+    g.dx = spatium * g.mag;
+    double right = 0.0;
+    double top = 0.0;
+    double height = 10.0 * spatium;
+    if (!score->pages().empty()) {
+        const Page* page = score->pages().front();
+        const RectF tight = page->tbbox();
+        top = tight.top();
+        height = tight.height() + 6 * spatium;
+        if (page->systems().size()) {
+            right = page->systems().front()->ldata()->bbox().right();
+        }
+    }
+    g.dy = (3 * spatium - top) * g.mag;
+    g.width = std::ceil(g.dx + (right + 2.0 * spatium) * g.mag);
+    g.height = std::ceil(height * g.mag);
+    return g;
+}
+
+NoteGroupsState* noteGroupsAt(int which)
+{
+    return which >= 0 && which <= 1 && s_noteGroups[which].set ? &s_noteGroups[which] : nullptr;
+}
+}
+
+bool leve::noteGroupsView(int which, int view, double scale, double& width, double& height, std::string& notes)
+{
+    NoteGroupsState* s = noteGroupsAt(which);
+    if (!s || view < 0 || view > 2 || scale <= 0 || !s->scores[view]) {
+        return false;
+    }
+    const ExampleGeometry g = exampleGeometry(s->scores[view], scale);
+    width = g.width;
+    height = g.height;
+    notes.clear();
+    for (const Chord* chord : s->chords[view]) {
+        const Note* note = chord->upNote();
+        const RectF r = note ? note->pageBoundingRect() : RectF();
+        char buf[160];
+        std::snprintf(buf, sizeof(buf), "%s[%.2f, %.2f, %.2f, %.2f, %d]", notes.empty() ? "" : ", ", g.dx + r.x() * g.mag,
+                      g.dy + r.y() * g.mag, r.width() * g.mag, r.height() * g.mag, static_cast<int>(chord->beamMode()));
+        notes += buf;
+    }
+    notes = "[" + notes + "]";
+    return true;
+}
+
+//! ExampleView::paintEvent: the background (the notation's white), then the page's elements in their order; the note
+//! `target` (NoteGroupsExampleView::setDropTarget: an icon of the Beam selector dragged over it) marked as a drop target
+void leve::paintNoteGroups(int which, int view, double scale, int target, muse::draw::Painter& painter)
+{
+    NoteGroupsState* s = noteGroupsAt(which);
+    if (!s || view < 0 || view > 2 || !s->scores[view]) {
+        return;
+    }
+    MasterScore* score = s->scores[view];
+    const ExampleGeometry g = exampleGeometry(score, scale);
+    painter.fillRect(RectF(0.0, 0.0, g.width, g.height), muse::draw::Brush(Color(255, 255, 255)));
+    if (score->pages().empty()) {
+        return;
+    }
+    Note* drop = nullptr;
+    if (target >= 0 && static_cast<size_t>(target) < s->chords[view].size()) {
+        drop = s->chords[view][target]->upNote();
+        drop->setDropTarget(true);
+    }
+    painter.save();
+    painter.translate(g.dx, g.dy);
+    painter.scale(g.mag, g.mag);
+    std::vector<EngravingItem*> items = score->pages().front()->elements();
+    std::sort(items.begin(), items.end(), elementLessThan);
+    rendering::PaintOptions opt;
+    for (EngravingItem* e : items) {
+        const PointF pos(e->pagePos());
+        painter.translate(pos);
+        e->renderer()->drawItem(e, &painter, opt);
+        painter.translate(-pos);
+    }
+    painter.restore();
+    if (drop) {
+        drop->setDropTarget(false);
+    }
+}
+
 //! Item L10g6: the editors' commands, answered as JSON (empty when not done):
 //!   "time-cell C"        TimeDialog::paletteChanged: the time signature of the cell C, {"timeSig", "z", "n", "zText",
 //!                        "nText"} (nothing else for a cell that is not one)
-//!   "time-add Z N C K\tZTEXT\tNTEXT"  TimeDialog::addClicked: Z/N, the texts kept when they are not the numbers, and the
-//!                        beams of the cell C's groups (-1: of Z/N's endings: a field changed since a cell was chosen);
-//!                        with K, put at the end of the dialog's palette, {"added": its index, or -1}
+//!   "time-add Z N G K\tZTEXT\tNTEXT"  TimeDialog::addClicked: Z/N, the texts kept when they are not the numbers, and the
+//!                        beams' groups of the NoteGroups G (item L10g10: 0 the Master palette's, 1 the editor alone's;
+//!                        -1, or one not set: of Z/N's endings); with K, put at the end of the dialog's palette,
+//!                        {"added": its index, or -1}
+//!   item L10g10, NoteGroups (W: 0 the Master palette's, 1 the editor alone's; V: its example, 0 eighths, 1 16ths, 2
+//!   32nds; I: a chord of it), answered {"changed": true}:
+//!   "groups-set W Z N C\tZTEXT\tNTEXT"  NoteGroups::setSig with the groups of the cell C of the dialog's palette
+//!                        (paletteChanged: its own, or Z/N's endings when it has none), or -1: Z/N's endings (zChanged,
+//!                        nChanged and textChanged)
+//!   "groups-click W V I S"  noteClicked: the chord's beam started (BEGIN) or joined (AUTO); S: "Also change shorter notes"
+//!   "groups-beam W V I A S" beamPropertyDropped: the Beam selector's icon A (0 beam-join, 1 beam-break-left, 2
+//!                        beam-break-inner-8th, 3 beam-break-inner-16th) dropped on the chord
+//!   "groups-reset W"     resetClicked: setSig again with the groups it was set with
 //!   "key-add CANVAS K"   KeyEditor::addClicked of the canvas CANVAS: likewise
 //!   "cell-delete P C"    a cell of the editor's palette P (0 keys, 1 times) deleted (PaletteWidget's Delete), when it
 //!                        is not read only
@@ -1569,9 +1816,9 @@ std::string leve::sigEditor(const std::string& command)
     if (verb == "time-add") {
         int z = 0;
         int n = 0;
-        int cell = -1;
+        int which = -1;
         int keep = 0;
-        if (!(in >> z >> n >> cell >> keep) || z < 1 || z > 999 || !validDenominator(n)) {
+        if (!(in >> z >> n >> which >> keep) || z < 1 || z > 999 || !validDenominator(n)) {
             return std::string();
         }
         const std::string texts = tab == std::string::npos ? std::string() : command.substr(tab + 1);
@@ -1579,19 +1826,11 @@ std::string leve::sigEditor(const std::string& command)
         const muse::String zText = muse::String::fromUtf8(texts.substr(0, second).c_str());
         const muse::String nText = second == std::string::npos ? muse::String() : muse::String::fromUtf8(texts.substr(second + 1).c_str());
         const Fraction sig(z, n);
-        //! (the groups of the cell chosen, else of the signature: NoteGroups::setSig as paletteChanged or the fields
-        //! changed gave it)
-        Groups base = Groups::endings(sig);
-        const auto& cells = editors.palettes[1]->cells();
-        if (cell >= 0 && size_t(cell) < cells.size() && cells[cell] && cells[cell]->element && cells[cell]->element->isTimeSig()) {
-            const TimeSig* chosen = toTimeSig(cells[cell]->element.get());
-            if (!chosen->groups().empty()) {
-                base = chosen->groups();
-            }
-        }
         std::shared_ptr<TimeSig> ts = Factory::makeTimeSig(gpaletteScore->dummy()->segment());
         ts->setSig(sig);
-        ts->setGroups(groupsOf(sig, base));
+        //! ts->setGroups(groups->groups()): the NoteGroups' beams (item L10g10), else the signature's endings
+        const NoteGroupsState* groups = noteGroupsAt(which);
+        ts->setGroups(groups ? noteGroupsOf(*groups) : groupsOf(sig, Groups::endings(sig)));
         //! check for special text
         if (muse::String::number(z) != zText || muse::String::number(n) != nText) {
             ts->setNumeratorString(zText);
@@ -1605,6 +1844,73 @@ std::string leve::sigEditor(const std::string& command)
             s_timesDirty = true;
         }
         return "{\"added\": " + std::to_string(added) + "}";
+    }
+    if (verb == "groups-set") {
+        int which = -1;
+        int z = 0;
+        int n = 0;
+        int cell = -1;
+        if (!(in >> which >> z >> n >> cell) || which < 0 || which > 1 || z < 1 || z > 999 || !validDenominator(n)) {
+            return std::string();
+        }
+        const std::string texts = tab == std::string::npos ? std::string() : command.substr(tab + 1);
+        const size_t second = texts.find('\t');
+        const muse::String zText = muse::String::fromUtf8(texts.substr(0, second).c_str());
+        const muse::String nText = second == std::string::npos ? muse::String() : muse::String::fromUtf8(texts.substr(second + 1).c_str());
+        const Fraction sig(z, n);
+        Groups g;
+        const auto& cells = editors.palettes[1]->cells();
+        if (cell >= 0 && size_t(cell) < cells.size() && cells[cell] && cells[cell]->element && cells[cell]->element->isTimeSig()) {
+            g = toTimeSig(cells[cell]->element.get())->groups();
+        }
+        if (g.empty()) {
+            g = Groups::endings(sig);
+        }
+        setNoteGroups(s_noteGroups[which], sig, g, zText, nText);
+        return "{\"changed\": true}";
+    }
+    if (verb == "groups-click" || verb == "groups-beam") {
+        int which = -1;
+        int view = -1;
+        int chord = -1;
+        int icon = -1;
+        int shorter = 0;
+        if (!(in >> which >> view >> chord) || (verb == "groups-beam" && !(in >> icon))) {
+            return std::string();
+        }
+        in >> shorter;
+        NoteGroupsState* s = noteGroupsAt(which);
+        if (!s || view < 0 || view > 2 || chord < 0 || static_cast<size_t>(chord) >= s->chords[view].size()) {
+            return std::string();
+        }
+        Chord* c = s->chords[view][chord];
+        BeamMode m = BeamMode::AUTO;
+        if (verb == "groups-click") {
+            //! noteClicked: a beam started at the chord, or joined to the one before
+            m = c->beamMode() == BeamMode::AUTO ? BeamMode::BEGIN : BeamMode::AUTO;
+        } else {
+            //! beamPropertyDropped: BEAM_JOIN, BEAM_BREAK_LEFT, BEAM_BREAK_INNER_8TH and BEAM_BREAK_INNER_16TH
+            const BeamMode modes[4] = { BeamMode::AUTO, BeamMode::BEGIN, BeamMode::BEGIN16, BeamMode::BEGIN32 };
+            if (icon < 0 || icon > 3) {
+                return std::string();
+            }
+            m = modes[icon];
+        }
+        updateBeams(*s, view, c, m, shorter != 0);
+        return "{\"changed\": true}";
+    }
+    if (verb == "groups-reset") {
+        int which = -1;
+        if (!(in >> which)) {
+            return std::string();
+        }
+        NoteGroupsState* s = noteGroupsAt(which);
+        if (!s) {
+            return std::string();
+        }
+        const Groups g = s->groups;
+        setNoteGroups(*s, s->sig, g, s->z, s->n);
+        return "{\"changed\": true}";
     }
     if (verb == "key-add") {
         int which = 0;

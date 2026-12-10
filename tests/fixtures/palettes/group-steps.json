@@ -1,0 +1,3 @@
+[
+  {"name": "Time signatures, the cell 4/4: the third eighth clicked, Also change shorter notes, the sixth eighth clicked, Add, the cell added clicked", "keys": ["find:2", "real:key:shift+f9", "real:wait:2500", "real:click:475,218", "real:wait:2500", "grp:cell:2", "real:click:1086,451", "real:wait:1000", "grp:click:0:2:0", "real:click:1253,341", "real:wait:500", "real:click:1151,451", "real:wait:1000", "grp:click:0:5:1", "real:click:1383,816", "real:wait:1500", "real:click:885,617", "real:wait:2000", "grp:add"]}
+]

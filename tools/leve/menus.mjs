@@ -1896,6 +1896,8 @@ const MASTER_PALETTE_TEXTS = {
   TimeDialogBase: ['Create time signature', 'Value:', 'Text:', 'Add', 'Add time signature to master palette'],
   // Item L10g9: the Symbols (symboldialog.ui)
   SymbolDialogBase: ['Search', 'Clear', 'System flag', 'Font:'],
+  // Item L10g10: the beam groups of Create time signature (note_groups.ui)
+  NoteGroups: ['Beam groups', 'Beam selector', 'Also change shorter notes', '1/8', '1/16', '1/32', 'Reset note grouping', 'Reset'],
 };
 const paletteTexts = Object.fromEntries(
   Object.entries({ pt: 'pt_BR', ...LOCALES }).map(([l, code]) => [
@@ -1903,7 +1905,7 @@ const paletteTexts = Object.fromEntries(
     `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // The palettes' texts in ${l === 'pt' ? 'Brazilian Portuguese' : LANGUAGE_NAMES[l]} for the engine (item L10g): MuseScore's translation (share/locale/musescore_${code}.ts) of
 // the context "palette", of the palettes' actions' names (context "action"), of the panel's texts of the context "global"
-// and of the Master palette's own (contexts "MasterPalette", "KeyEdit", "TimeDialogBase" and "SymbolDialogBase"), in the form of the status bar's file.
+// and of the Master palette's own (contexts "MasterPalette", "KeyEdit", "TimeDialogBase", "SymbolDialogBase" and "NoteGroups"), in the form of the status bar's file.
 export default ${JSON.stringify([...translationLines(`musescore_${code}.ts`, ['palette']), ...translationLines(`musescore_${code}.ts`, ['action'], paletteActionNames), ...translationLines(`musescore_${code}.ts`, ['global'], PALETTE_GLOBAL_TEXTS), ...Object.entries(MASTER_PALETTE_TEXTS).flatMap(([context, sources]) => translationLines(`musescore_${code}.ts`, [context], sources))].join('\n'))};
 `,
   ]),
