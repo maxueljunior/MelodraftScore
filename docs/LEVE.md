@@ -68,7 +68,6 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
 - [ ] **L10h4. Propriedades: o resto do painel [Opus]**: Reprodução, Compassos, Pautas vazias, Partes e as seções sem seleção.
-- [ ] **L14. Tirar o nome MuseScore [Sonnet]**: de tudo o que o usuário vê, nos sete idiomas; só fica a frase de que o Notavia foi feito em cima do MuseScore (e os avisos da licença). Com um teste que barre o nome em texto novo.
 - [ ] **L10h5. Os diálogos de propriedades [Opus]**: da pauta, dos textos, do compasso e da fórmula (`noteGroups.ts`), e a mudança de tipo de pauta.
 - [ ] **L10h6. Propriedades: os sinais que sobraram [Opus]**: ornamentos, âmbito, imagens, símbolos, curvas, alavanca, e a aba Acordes do quadro de diagramas.
 - [ ] **L10j. Estilo [Opus]**: Formatar > Estilo (as páginas), Carregar e Salvar estilo; com o "Definir como estilo" e o "Redefinir" das Propriedades.
@@ -104,6 +103,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - [ ] **L2h6. O texto girado e o "3" itálico [Opus]**: o "gliss." de `triumph` e o "3" da FreeSerif.
 - [ ] **L9b2. Menos páginas redesenhadas pelas linhas entre páginas [Opus]**: o L9b lista páginas das outras partes de toda linha de uma página refeita (detalhe: registro, L9g2).
 - [ ] **L9c2. Uma nota mais rápida no navegador [Opus]**: da tecla ao desenho, mediana 63 ms, 12,5 ms até o worker; o resto é o JSON da página e o desenho. Medir e cortar.
+- [ ] **L14. Tirar o nome MuseScore [Sonnet]** (por último, decisão do usuário): de tudo o que o usuário vê, nos sete idiomas; só fica a frase de que o Notavia foi feito em cima do MuseScore (e os avisos da licença). Com um teste que barre o nome em texto novo.
 
 ## Decisões tomadas
 
