@@ -2825,6 +2825,198 @@ void noteTool(Score* score, NoteTool tool, leve::ActionOut& out)
     seekAndPlaySelectedElement(score, out, play);
 }
 
+//! Item L10g3: the actions of the palettes' cells by their codes (the shortcuts and the menus), as
+//! NotationActionController::init registers them: the ornaments (toggleOrnament), the bowings (toggleArticulation), the
+//! grace notes (addGraceNotesToSelectedNotes), the beams (addBeamToSelectedChordRests), the brackets
+//! (addBracketsToSelection), the two clefs (insertClef), the accidentals after (changeAccidental) and the guitar bends
+//! (addGuitarBend)
+enum class CellFamily { NONE, ORNAMENT, BOWING, GRACE, BEAM, BRACKETS, CLEF, ACCIDENTAL, BEND };
+struct CellAction {
+    CellFamily family = CellFamily::NONE;
+    int value = 0;
+};
+
+CellAction cellActionOf(const std::string& code)
+{
+    static const std::pair<const char*, CellAction> actions[] = {
+        { "add-turn", { CellFamily::ORNAMENT, int(SymId::ornamentTurn) } },
+        { "add-turn-inverted", { CellFamily::ORNAMENT, int(SymId::ornamentTurnInverted) } },
+        { "add-turn-slash", { CellFamily::ORNAMENT, int(SymId::ornamentTurnSlash) } },
+        { "add-turn-up", { CellFamily::ORNAMENT, int(SymId::ornamentTurnUp) } },
+        { "add-turn-inverted-up", { CellFamily::ORNAMENT, int(SymId::ornamentTurnUpS) } },
+        { "add-trill", { CellFamily::ORNAMENT, int(SymId::ornamentTrill) } },
+        { "add-short-trill", { CellFamily::ORNAMENT, int(SymId::ornamentShortTrill) } },
+        { "add-mordent", { CellFamily::ORNAMENT, int(SymId::ornamentMordent) } },
+        { "add-haydn", { CellFamily::ORNAMENT, int(SymId::ornamentHaydn) } },
+        { "add-tremblement", { CellFamily::ORNAMENT, int(SymId::ornamentTremblement) } },
+        { "add-prall-mordent", { CellFamily::ORNAMENT, int(SymId::ornamentPrallMordent) } },
+        { "add-shake", { CellFamily::ORNAMENT, int(SymId::ornamentShake3) } },
+        { "add-shake-muffat", { CellFamily::ORNAMENT, int(SymId::ornamentShakeMuffat1) } },
+        { "add-tremblement-couperin", { CellFamily::ORNAMENT, int(SymId::ornamentTremblementCouperin) } },
+        { "add-up-bow", { CellFamily::BOWING, int(SymId::stringsUpBow) } },
+        { "add-down-bow", { CellFamily::BOWING, int(SymId::stringsDownBow) } },
+        { "acciaccatura", { CellFamily::GRACE, int(NoteType::ACCIACCATURA) } },
+        { "appoggiatura", { CellFamily::GRACE, int(NoteType::APPOGGIATURA) } },
+        { "grace4", { CellFamily::GRACE, int(NoteType::GRACE4) } },
+        { "grace16", { CellFamily::GRACE, int(NoteType::GRACE16) } },
+        { "grace32", { CellFamily::GRACE, int(NoteType::GRACE32) } },
+        { "grace8after", { CellFamily::GRACE, int(NoteType::GRACE8_AFTER) } },
+        { "grace16after", { CellFamily::GRACE, int(NoteType::GRACE16_AFTER) } },
+        { "grace32after", { CellFamily::GRACE, int(NoteType::GRACE32_AFTER) } },
+        { "beam-auto", { CellFamily::BEAM, int(BeamMode::AUTO) } },
+        { "beam-none", { CellFamily::BEAM, int(BeamMode::NONE) } },
+        { "beam-break-left", { CellFamily::BEAM, int(BeamMode::BEGIN) } },
+        { "beam-break-inner-8th", { CellFamily::BEAM, int(BeamMode::BEGIN16) } },
+        { "beam-break-inner-16th", { CellFamily::BEAM, int(BeamMode::BEGIN32) } },
+        { "beam-join", { CellFamily::BEAM, int(BeamMode::MID) } },
+        //! (BracketsType: 0 Brackets, 1 Braces, 2 Parentheses)
+        { "add-brackets", { CellFamily::BRACKETS, 0 } },
+        { "add-braces", { CellFamily::BRACKETS, 1 } },
+        { "add-parentheses", { CellFamily::BRACKETS, 2 } },
+        { "clef-violin", { CellFamily::CLEF, int(ClefType::G) } },
+        { "clef-bass", { CellFamily::CLEF, int(ClefType::F) } },
+        { "sharp2-post", { CellFamily::ACCIDENTAL, int(AccidentalType::SHARP2) } },
+        { "sharp-post", { CellFamily::ACCIDENTAL, int(AccidentalType::SHARP) } },
+        { "nat-post", { CellFamily::ACCIDENTAL, int(AccidentalType::NATURAL) } },
+        { "flat-post", { CellFamily::ACCIDENTAL, int(AccidentalType::FLAT) } },
+        { "flat2-post", { CellFamily::ACCIDENTAL, int(AccidentalType::FLAT2) } },
+        { "standard-bend", { CellFamily::BEND, int(GuitarBendType::BEND) } },
+        { "pre-bend", { CellFamily::BEND, int(GuitarBendType::PRE_BEND) } },
+        { "grace-note-bend", { CellFamily::BEND, int(GuitarBendType::GRACE_NOTE_BEND) } },
+        { "slight-bend", { CellFamily::BEND, int(GuitarBendType::SLIGHT_BEND) } },
+        { "dive", { CellFamily::BEND, int(GuitarBendType::DIVE) } },
+        { "pre-dive", { CellFamily::BEND, int(GuitarBendType::PRE_DIVE) } },
+        { "dip", { CellFamily::BEND, int(GuitarBendType::DIP) } },
+        { "scoop", { CellFamily::BEND, int(GuitarBendType::SCOOP) } },
+    };
+    for (const auto& [name, action] : actions) {
+        if (code == name) {
+            return action;
+        }
+    }
+    return {};
+}
+
+//! NotationInteraction::addGuitarBend ("Enter guitar bend"): from the first note of two selected to the other, or on each
+//! note selected; the bend made is selected, and with none the change is rolled back
+void addGuitarBend(Score* score, GuitarBendType bendType)
+{
+    const Selection& selection = score->selection();
+    const std::vector<Note*> noteList = selection.noteList();
+    if (selection.isNone() || noteList.empty()) {
+        MScore::setError(MsError::NO_NOTE_SELECTED);
+        leve::checkAndShowError();
+        return;
+    }
+
+    score->startCmd(TranslatableString("undoableAction", "Enter guitar bend"));
+    Note* startNote = nullptr;
+    Note* endNote = nullptr;
+    bool noteToNote = false;
+    if (selection.isList() && noteList.size() == 2) {
+        startNote = noteList.front();
+        endNote = noteList.back();
+        if (endNote->tick() > startNote->tick()) {
+            noteToNote = true;
+        }
+    }
+
+    GuitarBend* guitarBend = nullptr;
+    if (noteToNote) {
+        guitarBend = score->addGuitarBend(bendType, startNote, endNote);
+    } else {
+        for (Note* note : noteList) {
+            // (will select the last one)
+            guitarBend = score->addGuitarBend(bendType, note, nullptr);
+        }
+    }
+
+    if (guitarBend) {
+        score->endCmd();
+        score->select(guitarBend, SelectType::SINGLE, 0);
+    } else {
+        score->endCmd(true);
+    }
+    leve::noteInputSelectionNotify(score);
+}
+
+void cellAction(Score* score, const CellAction& action, leve::ActionOut& out)
+{
+    const bool selected = !score->selection().isNone();
+    switch (action.family) {
+    case CellFamily::ORNAMENT:
+        execute(score, "Toggle ornament", [&]() { score->toggleOrnament(SymId(action.value)); });
+        break;
+    case CellFamily::BOWING:
+        //! (Score::toggleArticulation, not the toolbar's toggleArticulationForSelection)
+        execute(score, "Toggle articulation", [&]() { score->toggleArticulation(SymId(action.value)); });
+        break;
+    case CellFamily::GRACE: {
+        if (!selected) {
+            return;
+        }
+        const NoteType type = NoteType(action.value);
+        int denominator = 1;
+        switch (type) {
+        case NoteType::ACCIACCATURA:
+        case NoteType::APPOGGIATURA:
+        case NoteType::GRACE8_AFTER:
+            denominator = 2;
+            break;
+        case NoteType::GRACE16:
+        case NoteType::GRACE16_AFTER:
+            denominator = 4;
+            break;
+        case NoteType::GRACE32:
+        case NoteType::GRACE32_AFTER:
+            denominator = 8;
+            break;
+        default:
+            break;
+        }
+        execute(score, "Add grace note", [&]() { score->cmdAddGrace(type, Constants::DIVISION / denominator); });
+        break;
+    }
+    case CellFamily::BEAM:
+        if (!selected) {
+            return;
+        }
+        execute(score, "Set beam type", [&]() { score->cmdSetBeamMode(BeamMode(action.value)); });
+        break;
+    case CellFamily::BRACKETS:
+        if (!selected) {
+            return;
+        }
+        if (action.value == 0) {
+            execute(score, "Add brackets", [&]() { score->cmdAddBracket(); });
+        } else if (action.value == 1) {
+            execute(score, "Add braces", [&]() { score->cmdAddBraces(); });
+        } else {
+            execute(score, "Add parentheses", [&]() { score->cmdToggleParentheses(); });
+        }
+        break;
+    case CellFamily::CLEF:
+        //! NotationActionController::insertClef (registered by a lambda: no seek)
+        if (score->canInsertClef(ClefType(action.value))) {
+            execute(score, "Add clef", [&]() { score->cmdInsertClef(ClefType(action.value)); });
+        }
+        return;
+    case CellFamily::ACCIDENTAL:
+        //! (PlayMode::PlayNote)
+        execute(score, "Add accidental", [&]() { score->changeAccidental(AccidentalType(action.value)); });
+        seekAndPlaySelectedElement(score, out, true);
+        return;
+    case CellFamily::BEND:
+        //! (registered by a lambda: no seek)
+        addGuitarBend(score, GuitarBendType(action.value));
+        return;
+    case CellFamily::NONE:
+        return;
+    }
+    //! (registerAction's seekSelectedElement, PlayMode::NoPlay)
+    seekAndPlaySelectedElement(score, out, false);
+}
+
 //! Item L9h: where a click of the note input is, from the `args` of "put-note" and "remove-note": "page x y" in the
 //! units of leve_page_json on the page `page` of the notation (as leve_select takes a click), and for "put-note" then
 //! "replace insert" (Shift and Ctrl held: 1 or 0), as the point of the canvas NotationViewInputController gives
@@ -6214,7 +6406,7 @@ bool leve::actionKnown(const std::string& code)
            || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code) || l9r4Action(code) || l9r5Action(code)
            || code == EDIT_STRINGS || code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG || code == PERCUSSION_DRUMSET
            || code == DRUM_NOTE || code == DRUM_APPLY || code == MIDI_INPUT || code == MIDI_REALTIME_ADVANCE || l10bAction(code)
-           || l10cAction(code) || code == PALETTE_APPLY || code == PALETTE_DROP;
+           || l10cAction(code) || code == PALETTE_APPLY || code == PALETTE_DROP || cellActionOf(code).family != CellFamily::NONE;
 }
 
 const std::vector<std::pair<Note*, int> >& leve::midiNotesEntered()
@@ -6231,7 +6423,8 @@ bool leve::actionMayEdit(const std::string& code)
            || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET || l9rAction(code)
            || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code) || l9r5Action(code) || code == EDIT_STRINGS
            || code == EDIT_KEY || code == EDIT_DRAG || code == PERCUSSION_DRUMSET || code == DRUM_APPLY || code == MIDI_INPUT
-           || code == MIDI_REALTIME_ADVANCE || l10bAction(code) || l10cMayEdit(code) || code == PALETTE_APPLY || code == PALETTE_DROP;
+           || code == MIDI_REALTIME_ADVANCE || l10bAction(code) || l10cMayEdit(code) || code == PALETTE_APPLY || code == PALETTE_DROP
+           || cellActionOf(code).family != CellFamily::NONE;
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -6602,6 +6795,9 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         seekAndPlaySelectedElement(score, out, false);
     } else if (code == REPEAT_SELECTION) {
         repeatSelection(score, out);
+    } else if (const CellAction cell = cellActionOf(code); cell.family != CellFamily::NONE) {
+        //! Item L10g3
+        cellAction(score, cell, out);
     } else if (code == PUT_NOTE || code == REMOVE_NOTE) {
         //! Item L9h: the click of the note input (NotationViewInputController::handleClickInNoteInputMode)
         PointF pos;

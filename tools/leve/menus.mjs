@@ -300,6 +300,24 @@ for (const text of ['makeMenuItem("tuplet-dialog")', 'makeMenuItem("move-down")'
 }
 const noteInputMenus = NOTE_INPUT_MENUS.map((node) => build(node, false));
 
+// Item L10g3: the actions of the palettes' cells, as NotationActionController::init registers them (each checked there)
+const CELL_ACTIONS = [
+  'add-turn', 'add-turn-inverted', 'add-turn-slash', 'add-turn-up', 'add-turn-inverted-up', 'add-trill', 'add-short-trill',
+  'add-mordent', 'add-haydn', 'add-tremblement', 'add-prall-mordent', 'add-shake', 'add-shake-muffat', 'add-tremblement-couperin',
+  'add-up-bow', 'add-down-bow',
+  'acciaccatura', 'appoggiatura', 'grace4', 'grace16', 'grace32', 'grace8after', 'grace16after', 'grace32after',
+  'beam-auto', 'beam-none', 'beam-break-left', 'beam-break-inner-8th', 'beam-break-inner-16th', 'beam-join',
+  'add-brackets', 'add-braces', 'add-parentheses', 'clef-violin', 'clef-bass',
+  'sharp2-post', 'sharp-post', 'nat-post', 'flat-post', 'flat2-post',
+  'standard-bend', 'pre-bend', 'grace-note-bend', 'slight-bend', 'dive', 'pre-dive', 'dip', 'scoop',
+];
+{
+  const controller = readFileSync(join(ms, 'src/notationscene/internal/notationactioncontroller.cpp'), 'utf8');
+  for (const code of CELL_ACTIONS) {
+    if (!controller.includes(`registerAction("${code}",`)) throw new Error(`${code} is not registered in notationactioncontroller.cpp`);
+  }
+}
+
 // The actions the toolbars, the panels' rail and the status bar show, and the commands the page runs by their
 // shortcut (File > Save, Save as, Save a copy), by the code MuseScore gives them.
 const TOOLBAR = [
@@ -357,6 +375,10 @@ const TOOLBAR = [
   'show-keys',
   // Item L10g2: the palettes' search (Ctrl+F9) and the cell chosen applied (PaletteRootModel)
   'palette-search', 'apply-current-palette-element',
+  // Item L10g3: the actions of the palettes' cells (the ornaments, the bowings, the grace notes, the beams, the
+  // brackets, the two clefs, the accidentals after and the guitar bends; NotationActionController::init): their keys
+  // (/, Shift+9, Alt+B and Ctrl+Alt+B) and the ones a user gives the others
+  ...CELL_ACTIONS,
 ].filter((code, index, list) => list.indexOf(code) === index);
 const actionX = {};
 const actions = Object.fromEntries(
@@ -430,7 +452,11 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // Item L10g (and L10c4's text-insert): NotationInteraction::applyPaletteElement, with the element's type (UNDO_TYPES)
   'Apply palette element: %1',
   // Item L10g4: NotationInteraction::dropSingle (a cell dragged to the score), with the element's type too
-  'Drop element: %1'];
+  'Drop element: %1',
+  // Item L10g3: the actions of the palettes' cells (NotationInteraction's toggleOrnament, addGraceNotesToSelectedNotes,
+  // addBeamToSelectedChordRests, addBracketsToSelection, insertClef, changeAccidental and addGuitarBend)
+  'Toggle ornament', 'Add grace note', 'Set beam type', 'Add brackets', 'Add braces', 'Add parentheses', 'Add clef', 'Add accidental',
+  'Enter guitar bend'];
 // Item L10b: the names with a count (TranslatableString("undoableAction", "Add %Ln measure(s)", nullptr, count), a
 // <message numerus="yes">): every plural form of each translation, as Qt's tr picks one by the count (undoTitle on the
 // page); a language without a translation has the source's text, its %Ln the count
@@ -510,6 +536,10 @@ export const ACTIONS: Record<string, { en: string; pt: string; k?: string }> = $
 /** The note input toolbar's buttons in order, each with whether it is shown, "" a separator
  *  (NotationUiActions::defaultNoteInputBarConfig, which "Customize toolbar" changes); "Add" comes after those shown. */
 export const NOTE_INPUT_BAR: [string, boolean][] = ${JSON.stringify(noteInputBarConfig)};
+
+/** Item L10g3: the actions of the palettes' cells by their codes (NotationActionController::init), which the engine
+ *  runs (leve_action) */
+export const CELL_ACTIONS: string[] = ${JSON.stringify(CELL_ACTIONS)};
 
 /** Undo and Redo with the name of the change (%1), and the names of the changes the engine undoes (by their English
  *  name, as the engine gives them). */

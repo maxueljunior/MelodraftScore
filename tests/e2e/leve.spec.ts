@@ -7520,6 +7520,39 @@ test.describe('light version', () => {
     expect(await command('move-down')).toBe(false);
   });
 
+  // Item L10g3: the actions of the palettes' cells by their keys (/, Shift+9, Alt+B and Ctrl+Alt+B) and by their codes
+  // (the ones without a key; that the .mscx of 16 steps is the real app's, check-cell-actions.mjs checks)
+  test("the actions of the palettes' cells by their keys and codes", async ({ page }) => {
+    await start(page);
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const idle = () => page.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
+    const command = (code: string) => page.evaluate((c) => (window as unknown as { leveCommand: (code: string) => boolean }).leveCommand(c), code);
+    // (its first note, a C, has a note after it)
+    await page.locator('#file').setInputFiles('tests/fixtures/note-input/recorded.mscz');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(2, { timeout: 60_000 });
+    await page.locator('#score').focus();
+    const first = async () => {
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Control+Home');
+      await page.keyboard.press('ArrowRight');
+      await idle();
+    };
+    await first();
+    for (const [key, title] of [['Slash', /Adicionar nota ornamental/], ['Shift+Digit9', /Adicionar parênteses/], ['Alt+b', /Inserir bend de guitarra/], ['Control+Alt+b', /Inserir bend de guitarra/]] as const) {
+      await first();
+      await page.keyboard.press(key);
+      await idle();
+      await expect(undo).toHaveAttribute('title', title);
+    }
+    await expect(page.locator('#menubar [role="menu"]:visible')).toHaveCount(0);
+    for (const [code, title] of [['add-trill', /Alternar ornamento/], ['add-down-bow', /Alternar articulação/], ['clef-bass', /Adicionar clave/], ['sharp-post', /Adicionar acidente/]] as const) {
+      await first();
+      expect(await command(code)).toBe(true);
+      await idle();
+      await expect(undo).toHaveAttribute('title', title);
+    }
+  });
+
   // Item L9r5: in note input on a tablature the digits and A to K are the frets, Up and Down the strings, Shift and a
   // digit its durations and ";" its rest; out of it the arrows change the pitch again. On a drum set its letters are its
   // drums, with Shift added to the chord (that the .mscx of 13 scenarios is the prototype's, check-note-input*.mjs check)

@@ -1,0 +1,112 @@
+[
+ {
+  "name": "an ornament on a measure (add-trill)",
+  "keys": [
+   "find:1",
+   "act:add-trill:ctrl+alt+shift+f1"
+  ]
+ },
+ {
+  "name": "the same ornament again, taken off (add-trill)",
+  "keys": [
+   "act:add-trill:ctrl+alt+shift+f1"
+  ]
+ },
+ {
+  "name": "a bowing (add-up-bow)",
+  "keys": [
+   "find:7",
+   "act:add-up-bow:ctrl+alt+shift+f2"
+  ]
+ },
+ {
+  "name": "a grace note (acciaccatura)",
+  "keys": [
+   "find:11",
+   "act:acciaccatura:ctrl+alt+shift+f11"
+  ]
+ },
+ {
+  "name": "a grace note (appoggiatura)",
+  "keys": [
+   "find:12",
+   "act:appoggiatura:ctrl+alt+shift+f3"
+  ]
+ },
+ {
+  "name": "a grace note after (grace8after)",
+  "keys": [
+   "find:14",
+   "act:grace8after:ctrl+alt+shift+f10"
+  ]
+ },
+ {
+  "name": "no beam (beam-none)",
+  "keys": [
+   "find:3",
+   "act:beam-none:ctrl+alt+shift+f4"
+  ]
+ },
+ {
+  "name": "the inner beams broken (beam-break-inner-8th)",
+  "keys": [
+   "find:39",
+   "act:beam-break-inner-8th:ctrl+alt+shift+f5"
+  ]
+ },
+ {
+  "name": "parentheses (add-parentheses, Shift+9)",
+  "keys": [
+   "find:17",
+   "act:add-parentheses:shift+9"
+  ]
+ },
+ {
+  "name": "the bass clef (clef-bass)",
+  "keys": [
+   "find:19",
+   "act:clef-bass:ctrl+alt+shift+f6"
+  ]
+ },
+ {
+  "name": "the treble clef (clef-violin)",
+  "keys": [
+   "find:23",
+   "act:clef-violin:ctrl+alt+shift+f7"
+  ]
+ },
+ {
+  "name": "a guitar bend (standard-bend, Alt+B)",
+  "keys": [
+   "find:25",
+   "act:standard-bend:alt+b"
+  ]
+ },
+ {
+  "name": "a grace note bend (grace-note-bend, Ctrl+Alt+B)",
+  "keys": [
+   "find:27",
+   "act:grace-note-bend:ctrl+alt+b"
+  ]
+ },
+ {
+  "name": "an accidental after (sharp-post)",
+  "keys": [
+   "find:29",
+   "act:sharp-post:ctrl+alt+shift+f8"
+  ]
+ },
+ {
+  "name": "an ornament of the Ornaments palette (add-mordent)",
+  "keys": [
+   "find:31",
+   "act:add-mordent:ctrl+alt+shift+f9"
+  ]
+ },
+ {
+  "name": "Undo after the mordent",
+  "keys": [
+   "undo"
+  ]
+ }
+]

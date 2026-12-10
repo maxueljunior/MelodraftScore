@@ -8,7 +8,7 @@ import { loadImages, qimageDpi, type DrawPage } from './draw';
 import { EngineClient, engineCancelled, engineDownloadFailed, engineReadError, engineRestarted } from './engineClient';
 import { setAccept } from './fileAccept';
 import { addFont } from './fonts';
-import { ACTIONS, UNDO_TITLES } from './actionData';
+import { ACTIONS, CELL_ACTIONS, UNDO_TITLES } from './actionData';
 import { altShortcut, BROWSER_KEYS, browserKeeps, shownShortcut, viaAlt } from './browserKeys';
 import { loadBar, saveBar, shownButtons, type BarItem } from './toolbarConfig';
 import { errorsState, showActionError, showErrors } from './editErrors';
@@ -4785,6 +4785,10 @@ const NOTE_COMMANDS = new Set([
   'add-dynamic',
   'edit-element',
   'edit-text',
+  // Item L10g3: the actions of the palettes' cells (the ornaments, the bowings, the grace notes, /, the beams, the
+  // brackets, Shift+9, the two clefs, the accidentals after and the guitar bends, Alt+B and Ctrl+Alt+B); the ones
+  // without a key are run by their code (window.leveCommand)
+  ...CELL_ACTIONS,
 ]);
 /** The actions that paste MuseScore's clipboard (item L9g; item L9r4: with a scale, and the swap). */
 const PASTES = ['action://notation/paste', 'notation-paste-half', 'notation-paste-double', 'notation-paste-special', 'notation-swap'];

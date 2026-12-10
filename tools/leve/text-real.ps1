@@ -7,9 +7,12 @@
 # (play-real.ps1); a code of $keys is its key; "real:<step>" is a step of play-real.ps1 for this app only (item L10c4:
 # the clicks in Insert special characters), and "ins:" is the engine's only (check-text.mjs); anything else a key.
 # Item L10g4: -score starts from another score (a step's .mscz, to do the steps after it again), and -first numbers the
-# saved scores from there.
+# saved scores from there. Item L10g3: -shortcuts starts the app with another shortcuts file
+# (tests/fixtures/cell-actions/shortcuts.xml), and "act:<code>:<keys>" is an action by its key (check-cell-actions.mjs
+# runs the code).
 #   text-real.ps1 <outDir> [-steps <steps.json>] [-prefix s] [-ini <extra ini lines>] [-score <file.mscz>] [-first 1]
-param($outDir, $steps = $null, $prefix = 's', [string[]]$ini = @(), $score = $null, [int]$first = 1)
+#                 [-shortcuts <shortcuts.xml>]
+param($outDir, $steps = $null, $prefix = 's', [string[]]$ini = @(), $score = $null, [int]$first = 1, $shortcuts = $null)
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path "$PSScriptRoot\..\.."
 $play = "$root\tools\engine-probe\keys\play-real.ps1"
@@ -28,6 +31,8 @@ $keys = @{
   # Item L10g7: Undo
   'undo' = 'ctrl+z'
 }
+if (-not $shortcuts) { $shortcuts = "$root\tests\fixtures\text\shortcuts.xml" }
+$shortcuts = (Resolve-Path $shortcuts).Path
 if (-not $steps) { $steps = "$root\tests\fixtures\text\steps.json" }
 $list = (Get-Content $steps -Raw | ConvertFrom-Json)
 if (Test-Path $outDir) { Remove-Item -Recurse -Force $outDir }
@@ -52,6 +57,8 @@ foreach ($step in $list) {
       # Item L10g: a palette's cell by its name (check-palettes.mjs): the palettes' search (Ctrl+F9) with the name typed,
       # and Enter, which applies the first cell found (PaletteTree's applyCurrentElement); Esc ends the search
       $run += " key:ctrl+f9 wait:1500 text:$($token -replace '^pal:', '') wait:1500 key:enter wait:1500 key:esc wait:800"
+    } elseif ($token -like 'act:*') {
+      $run += " key:$(($token -split ':')[2]) wait:1200"
     } elseif ($token -like 'real:*') {
       $run += " $($token -replace '^real:', '') wait:800"
     } elseif ($token -like 'type:*' -or $token -like 'text:*') {
@@ -64,5 +71,5 @@ foreach ($step in $list) {
   }
   $run += " shot:$name key:ctrl+shift+s wait:2500 text:$out\$name.mscz wait:500 key:enter wait:3500"
 }
-& $play $score $out $run -ini $iniLines -shortcuts "$root\tests\fixtures\text\shortcuts.xml" *> "$out\run.log"
+& $play $score $out $run -ini $iniLines -shortcuts $shortcuts *> "$out\run.log"
 "$((Get-ChildItem $out -Filter "$prefix*.mscz").Count) scores saved, of $($list.Count)"
