@@ -8,6 +8,8 @@
 // signs' sections, on a score with one of each (tests/fixtures/properties/signs: signs.mscz, steps.json and qNN.mscz).
 // Item L10h3: the lines', slurs', dynamics', tempos' and Text sections (lines: lNN.mscz; lines2, from lines/l39.mscz:
 // mNN.mscz), and what Undo and Redo leave in the file (undo, on signs.mscz: uNN.mscz).
+// Item L10h4: Playback, the measures, the empty staves, the score's styles and the parts (panel: nNN.mscz, on panel.mscz,
+// which is lines.mscz with an arpeggio, a fermata and a breath; panel-part: tNN.mscz, on a score with its part).
 //   node tools/leve/check-properties.mjs [--write <folder>]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -36,14 +38,23 @@ const json = (pointer) => {
 };
 // (the two of the signs' section break, which the page does not show yet to be selected: item L10m)
 const withoutBreak = (mscx) => mscx.replace(/\s*<(startWithMeasureOne)>0<\/\1>\s*<(showCourtesySig)>1<\/\2>/g, '');
-const mainOf = (files) => {
-  const entry = Object.keys(files).find((f) => f.endsWith('.mscx') && !f.includes('/'));
-  return strFromU8(files[entry]).replace(/<eid>[^<]*<\/eid>/g, '');
+// (item L10h4: a system lock's measures, which the file names by their eids, by their places in the first staff)
+const lockedMeasures = (mscx) => {
+  const places = new Map([...mscx.matchAll(/<Measure[ >]\s*[^]*?<eid>([^<]*)<\/eid>/g)].map(([, eid], n) => [eid, n + 1]));
+  return mscx.replace(/<(startMeasure|endMeasure)>([^<]*)</g, (_, end, eid) => `<${end}>${places.get(eid) ?? eid}<`);
 };
+// (item L10h4: the score's and, on a score with parts, each part's)
+const mainOf = (files) =>
+  Object.keys(files)
+    .filter((f) => f.endsWith('.mscx'))
+    .sort((a, b) => a.split('/').length - b.split('/').length)
+    .map((f) => lockedMeasures(strFromU8(files[f])).replace(/<eid>[^<]*<\/eid>/g, ''))
+    .join('\n');
 // (a beam changed and undone stays the score's own, written with nothing in it, as the real app does: signs/q02.mscz)
 // (and a start repeat changed and undone stays written, and Redo does not give its "Play count text" again to the
 // text made anew for it: the real app does the same, item L10h3: undo/u09.mscz and undo/u07.mscz)
-const withoutBarlines = (mscx) => withoutBeams(mscx).replace(/\s*<BarLine>[\s\S]*?<\/BarLine>/g, '').replace(/\s*<playCountTextSetting>.*|\s*<playCountCustomText>.*/g, '');
+// (and a text excluded from the parts and put back comes after the others of its place, as in panel-part/t02.mscz)
+const withoutBarlines = (mscx) => withoutBeams(mscx).replace(/(<StaffText>[^]*?<\/StaffText>)(\s*)(<SystemText>[^]*?<\/SystemText>)/g, '$3$2$1').replace(/\s*<BarLine>[\s\S]*?<\/BarLine>/g, '').replace(/\s*<playCountTextSetting>.*|\s*<playCountCustomText>.*/g, '');
 const withoutBeams = (mscx) => mscx.replace(/\s*<Beam>\s*<\/Beam>/g, '');
 function saved() {
   if (call('leve_save_mscz', 'number', ['string'], ['/work/check.mscz']) !== 1) throw new Error('could not save');
@@ -81,7 +92,8 @@ const selectAt = (x, y) => {
 const clear = () => json(call('leve_select_clear', 'number', [], []));
 
 function runStep(step, name) {
-  for (const token of step.keys) {
+  // (item L10h4: "eng:<token>" is the engine's only, as a sign the app's clicks select)
+  for (const token of step.keys.map((key) => key.replace(/^eng:/, ''))) {
     const [kind, rest] = [token.slice(0, token.indexOf(':')), token.slice(token.indexOf(':') + 1)];
     if (kind === 'find') {
       clear();
@@ -97,6 +109,23 @@ function runStep(step, name) {
     } else if (kind === 'nav') {
       selectAction('first-element');
       for (let i = 0; i < Number(rest); i++) selectAction('next-element');
+    } else if (kind === 'sel') {
+      // Item L10h4: an action of the selection, with the app's key
+      selectAction(rest.split(':')[0]);
+    } else if (kind === 'shift') {
+      // (a Shift+click on a measure of a staff, from 0)
+      const [measure, staff] = rest.split(' ').map(Number);
+      json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [measure - 1, staff, 1]));
+    } else if (kind === 'view') {
+      // (a part shown: engine.worker.ts's "view" too)
+      call('leve_view', 'number', ['number'], [Number(rest)]);
+      ops.push(['view', Number(rest)]);
+    } else if (token === 'esc') {
+      clear();
+    } else if (kind === 'do') {
+      // (an action with its argument; the app's clicks (real:) do it)
+      const [code, ...args] = rest.split(' ');
+      if (!act(code, args.join(' ')).edited) fail(`${name}: ${rest} did not edit`);
     } else if (token === 'undo') {
       if (!act('action://notation/undo').done) fail(`${name}: nothing to undo`);
     } else if (token === 'redo') {
@@ -148,7 +177,8 @@ function compare(score, folder, prefix) {
   // The score opened again, the changes kept done again (as engine.worker.ts does them)
   leve.open(score);
   for (const op of kept) {
-    if (op[0] !== 'edit') call('leve_undo', 'number', ['number'], [op[0] === 'undo' ? 1 : 0]);
+    if (op[0] === 'view') call('leve_view', 'number', ['number'], op.slice(1));
+    else if (op[0] !== 'edit') call('leve_undo', 'number', ['number'], [op[0] === 'undo' ? 1 : 0]);
     else if (call('leve_action_replay', 'number', ['string', 'string', 'string'], [op[1], op[2], op[3]]) !== 1) fail(`${op[2]} done again did not edit`);
   }
   call('leve_action_replay', 'number', ['string', 'string', 'string'], ['S \n', '', '']);
@@ -162,12 +192,14 @@ compare(join(fixtures, 'signs/signs.mscz'), join(fixtures, 'signs'), 'q');
 compare(join(fixtures, 'lines/lines.mscz'), join(fixtures, 'lines'), 'l');
 compare(join(fixtures, 'signs/signs.mscz'), join(fixtures, 'undo'), 'u');
 compare(join(fixtures, 'lines/l39.mscz'), join(fixtures, 'lines2'), 'm');
+compare(join(fixtures, 'panel/panel.mscz'), join(fixtures, 'panel'), 'n');
+compare(join(fixtures, 'panel-part/part.mscz'), join(fixtures, 'panel-part'), 't');
 
 // Nothing selected: nothing to show, and nothing changes
 leve.open(SCORE);
 const opened = saved();
 clear();
-if (inspector() !== null) fail('with nothing selected, the panel has properties');
+if (Object.keys(inspector() ?? {}).join() !== 'score') fail('with nothing selected, the panel has properties');
 for (const code of ['toggle-visible', 'set-visible', 'unset-visible', 'toggle-snap-to-previous', 'toggle-snap-to-next']) act(code);
 act('inspector-set', 'visible\n0');
 if (saved() !== opened) fail('with nothing selected, an action changed the score');

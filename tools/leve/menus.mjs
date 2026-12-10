@@ -353,6 +353,8 @@ const TOOLBAR = [
   'flip', 'enh-both', 'enh-current', 'repeat-sel',
   // Item L10h: the visibility (V)
   'toggle-visible',
+  // Item L10h4: the Measures section's, by their keys (Alt+Up, Alt+Down, Alt+L and Alt+S)
+  'move-measure-to-prev-system', 'move-measure-to-next-system', 'toggle-system-lock', 'make-into-system',
   // Item L9r2: the other note input methods (M, Ctrl+Shift+I; the others have no key, and their buttons are hidden in
   // the toolbar's default configuration), Insert/overwrite (Ctrl+I), the real-time advance (Enter on the number pad)
   // and the notes inserted (Ctrl+Shift and the letter)
@@ -458,11 +460,16 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // Item L10g3: the actions of the palettes' cells (NotationInteraction's toggleOrnament, addGraceNotesToSelectedNotes,
   // addBeamToSelectedChordRests, addBracketsToSelection, insertClef, changeAccidental and addGuitarBend)
   'Toggle ornament', 'Add grace note', 'Set beam type', 'Add brackets', 'Add braces', 'Add parentheses', 'Add clef', 'Add accidental',
-  'Enter guitar bend'];
+  'Enter guitar bend',
+  // Item L10h4: the Properties panel's (AbstractInspectorModel, where "Edit %1" and "Reset %1" have a property's name,
+  // propertiesData.ts's PROPERTY_NAMES; the Measures and Empty staves sections), and the visibility's
+  'Edit %1', 'Reset %1', 'Edit style', 'Change voice', 'Make element(s) visible', 'Make element(s) invisible', 'Toggle visible',
+  'Toggle automatic placement', 'Move measure to previous system', 'Move measure to next system', 'Lock/unlock selected system(s)',
+  'Create system from selection', 'Hide empty staves', 'Show empty staves', 'Reset empty staves visibility'];
 // Item L10b: the names with a count (TranslatableString("undoableAction", "Add %Ln measure(s)", nullptr, count), a
 // <message numerus="yes">): every plural form of each translation, as Qt's tr picks one by the count (undoTitle on the
 // page); a language without a translation has the source's text, its %Ln the count
-const COUNTED_UNDOABLE = ['Add %Ln measure(s)'];
+const COUNTED_UNDOABLE = ['Add %Ln measure(s)', 'Delete %Ln measure(s)'];
 const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
 const notationSrc = [
   ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp', 'notationnoteinput.cpp', 'notationinteraction.cpp', 'notationmidiinput.cpp'].map((file) =>
@@ -472,6 +479,9 @@ const notationSrc = [
   // (item L9r3: mirror-note and full-measure-rest)
   'src/notationscene/internal/notationactioncontroller.cpp',
   'src/engraving/editing/edit.cpp',
+  ...['abstractinspectormodel.cpp', 'inspectormodelwithvoiceandpositionoptions.cpp', 'general/generalsettingsmodel.cpp', 'emptystaves/emptystavesvisiblitysettingsmodel.cpp'].map((file) =>
+    join('src/inspector/qml/MuseScore/Inspector', file),
+  ),
   ...['instrumentsettingsmodel.cpp', 'staffsettingsmodel.cpp', 'systemobjectslayersettingsmodel.cpp'].map((file) => join(settingsModels, file)),
 ].map((file) => readFileSync(join(ms, file), 'utf8')).join('');
 for (const name of [...UNDOABLE, ...COUNTED_UNDOABLE]) {
@@ -1656,6 +1666,38 @@ const propertiesTexts = {
       centerBarline: 'Horizontally center text box to barline', rightBarline: 'Right-align text box to barline',
     }).map(([key, en]) => [key, inspectorText(en)]),
   ),
+  // Item L10h4: Playback, Measures, Empty staves visibility, the parts and the sections without a selection
+  ...Object.fromEntries(
+    Object.entries({
+      playback: 'Playback', notes: 'Notes', velocity: 'Velocity', tuning: 'Tuning (cents)', arpeggio: 'Arpeggio', spreadDelay: 'Spread delay',
+      fermatas: 'Fermatas', timeStretch: 'Time stretch', breaths: 'Breaths & pauses', pauseTime: 'Pause time', chromatic: 'Chromatic',
+      whiteKeys: 'White keys', blackKeys: 'Black keys', diatonic: 'Diatonic', portamento: 'Portamento', defaultDiatonic: 'Default (Diatonic)',
+      amount: 'Amount', easing: 'Easing method', measures: 'Measures', insertMeasures: 'Insert measures',
+      deleteMeasures: 'Delete selected measures', moveToSystem: 'Move to system', previous: 'Previous', next: 'Next',
+      movePrevious: 'Move measure(s) to previous system', moveNext: 'Move measure(s) to next system', lockSystem: 'Lock selected system',
+      lockSystems: 'Lock selected systems', unlockSystem: 'Unlock selected system', unlockSystems: 'Unlock selected systems',
+      lockHelp: 'Keep measures on the selected system(s) together and prevent them from reflowing to the next system',
+      makeSystem: 'Create system from selection', makeSystemHelp: 'Create a system containing only the selected measure(s)',
+      emptyStaves: 'Empty staves visibility', hideEmptyStaves: 'Hide empty staves', showEmptyStaves: 'Show empty staves',
+      resetDefault: 'Reset to default', partsSync: 'Score and part synchronization', syncScore: 'Synchronize with main score',
+      styleAppearance: 'Style/appearance', excludeParts: 'Exclude from parts', excludeScore: 'Exclude from score', show: 'Show',
+      invisible: 'Invisible elements', formatting: 'Formatting', frames: 'Frames', pageMargins: 'Page margins', soundFlags: 'Sound flags',
+      scoreAppearance: 'Score appearance', autoHideStaves: 'Automatically hide all empty staves',
+      hideOptions: 'Show options for hiding empty staves', firstSystem: 'Don’t hide empty staves in first system',
+      singleBrackets: 'Show brackets when spanning a single staff', pageSettings: 'Page settings', styleSettings: 'Style settings',
+    }).map(([key, en]) => [key, inspectorText(en)]),
+  ),
+  // (4.7.6's Portuguese of "Lock selected systems" says the opposite, "Desbloquear"; its singular is right)
+  lockSystems: { ...inspectorText('Lock selected systems'), pt: 'Bloquear sistemas selecionados' },
+  ...Object.fromEntries(
+    Object.entries({ afterSelection: 'After selection', beforeSelection: 'Before selection', startOfScore: 'At start of score', endOfScore: 'At end of score' }).map(([key, en]) => {
+      if (!inspectorSource.includes(`qsTrc("notation", "${en}")`)) throw new Error(`no "${en}" in the Inspector`);
+      return [key, inLanguages('notation', en)];
+    }),
+  ),
+  ...Object.fromEntries(
+    [['easeNormal', 'Normal'], ['easeIn', 'Ease in'], ['easeOut', 'Ease out']].map(([key, en]) => [key, inspectorText(en, 'gradual tempo change method')]),
+  ),
   ...Object.fromEntries(
     [['dotAuto', 'Auto', 'augmentation dot position'], ['dotDown', 'Down', 'augmentation dot position'], ['dotUp', 'Up', 'augmentation dot position'],
       ['directionAuto', 'Auto', 'direction'], ['down', 'Down', 'direction'], ['up', 'Up', 'direction'], ['left', 'Left', 'direction'],
@@ -1711,6 +1753,16 @@ const textStyles = [...readFileSync(join(ms, 'src/engraving/types/types.h'), 'ut
     const names = (headGroupContexts[context] ??= contextTranslations(context));
     return { en, ...Object.fromEntries(Object.keys(tupletCodes).map((l) => [l, names[l].get(en) ?? en])) };
   });
+// Item L10h4: the names of the properties the panel changes (propertyUserName: "Edit %1"'s), in the engine's source of it
+const propertySource = readFileSync(join(ms, 'src/engraving/dom/property.cpp'), 'utf8');
+const propertyTranslations = contextTranslations('engraving/propertyName');
+const propertyNames = {};
+for (const pid of new Set([...readFileSync('tools/leve/engine/leveinspector.cpp', 'utf8').matchAll(/Pid::(\w+)/g)].map(([, name]) => name))) {
+  const en = propertySource.match(new RegExp(`\\{ Pid::${pid},[^\\n]*"engraving/propertyName", "([^"]+)"`))?.[1];
+  if (!en) continue;
+  const names = Object.keys(tupletCodes).map((l) => [l, propertyTranslations[l].get(en) ?? en]);
+  if (names.some(([, name]) => name !== en)) propertyNames[en] = { en, ...Object.fromEntries(names) };
+}
 const propertiesDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // Item L10h: the texts of the Properties panel (the Inspector, src/inspector), in every language of the app (MuseScore's
 // own translation; a text it has not translated is in English, as in the app). HEAD_SCHEMES: NoteheadSettingsModel's, by
@@ -1732,6 +1784,9 @@ export const BARLINE_TYPES: [number, InLanguages][] = ${JSON.stringify(barlineTy
 export const MARKER_TYPES: InLanguages[] = ${JSON.stringify(markerTypes)};
 
 export const TEXT_STYLES: InLanguages[] = ${JSON.stringify(textStyles)};
+
+/** Item L10h4: the properties' names in the undo's ("Edit %1"), by the English one. */
+export const PROPERTY_NAMES: Record<string, InLanguages> = ${JSON.stringify(propertyNames)};
 `;
 
 // Item L9r18: the texts of Customize kit (CustomizeKitDialog: customizekitdialog.ui and .cpp), with the notehead groups

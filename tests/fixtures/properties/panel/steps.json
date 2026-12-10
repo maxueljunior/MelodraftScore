@@ -1,0 +1,292 @@
+[
+ {
+  "name": "head/velocity=100",
+  "keys": [
+   "real:wait:2500",
+   "find:1",
+   "real:key:f8",
+   "real:wait:1500",
+   "real:key:f8",
+   "real:wait:2500",
+   "find:1",
+   "nav:49",
+   "real:wait:500",
+   "real:click:108,365",
+   "real:wait:900",
+   "real:click:100,515",
+   "real:key:ctrl+a",
+   "real:type:100",
+   "real:key:tab",
+   "real:wait:600",
+   "real:key:esc",
+   "set:head/velocity=100"
+  ]
+ },
+ {
+  "name": "head/tuning=12.5",
+  "keys": [
+   "find:1",
+   "nav:49",
+   "real:wait:500",
+   "real:click:108,365",
+   "real:wait:900",
+   "real:click:255,515",
+   "real:key:ctrl+a",
+   "real:type:12.5",
+   "real:key:tab",
+   "real:wait:600",
+   "real:key:esc",
+   "set:head/tuning=12.5"
+  ]
+ },
+ {
+  "name": "arpeggio/timeStretch=1.5",
+  "keys": [
+   "find:1",
+   "find:14",
+   "real:wait:500",
+   "real:click:1174,752",
+   "real:wait:900",
+   "eng:nav:95",
+   "real:click:108,365",
+   "real:wait:900",
+   "real:click:100,515",
+   "real:key:ctrl+a",
+   "real:type:1.5",
+   "real:key:tab",
+   "real:wait:600",
+   "real:key:esc",
+   "set:arpeggio/timeStretch=1.5"
+  ]
+ },
+ {
+  "name": "fermata/timeStretch=150",
+  "keys": [
+   "find:1",
+   "find:14",
+   "real:wait:500",
+   "real:click:1345,709",
+   "real:wait:900",
+   "eng:nav:99",
+   "real:click:108,365",
+   "real:wait:900",
+   "real:click:100,515",
+   "real:key:ctrl+a",
+   "real:type:150",
+   "real:key:tab",
+   "real:wait:600",
+   "real:key:esc",
+   "set:fermata/timeStretch=150"
+  ]
+ },
+ {
+  "name": "breath/pause=2",
+  "keys": [
+   "find:1",
+   "find:14",
+   "real:wait:500",
+   "real:click:1481,708",
+   "real:wait:900",
+   "eng:nav:101",
+   "real:click:108,365",
+   "real:wait:900",
+   "real:click:100,515",
+   "real:key:ctrl+a",
+   "real:type:2",
+   "real:key:tab",
+   "real:wait:600",
+   "real:key:esc",
+   "set:breath/pause=2"
+  ]
+ },
+ {
+  "name": "glissando/glissandoStyle=1, tempochange/tempoChangeFactor=60, tempochange/tempoEasingMethod=2, move-measure-to-prev-system",
+  "keys": [
+   "find:1",
+   "real:wait:500",
+   "real:click:756,652",
+   "real:wait:900",
+   "eng:nav:47",
+   "real:click:108,365",
+   "real:wait:900",
+   "real:click:196,515",
+   "real:wait:900",
+   "real:key:down",
+   "real:key:enter",
+   "real:wait:600",
+   "real:key:esc",
+   "set:glissando/glissandoStyle=1",
+   "find:1",
+   "real:wait:500",
+   "real:click:1375,621",
+   "real:wait:900",
+   "eng:at:1375,820",
+   "real:click:108,365",
+   "real:wait:900",
+   "real:click:196,514",
+   "real:key:ctrl+a",
+   "real:type:60",
+   "real:key:tab",
+   "real:wait:600",
+   "real:key:esc",
+   "set:tempochange/tempoChangeFactor=60",
+   "find:1",
+   "real:wait:500",
+   "real:click:1375,621",
+   "real:wait:900",
+   "eng:at:1375,820",
+   "real:click:108,365",
+   "real:wait:900",
+   "real:click:196,597",
+   "real:wait:900",
+   "real:key:down",
+   "real:key:enter",
+   "real:wait:600",
+   "real:key:esc",
+   "set:tempochange/tempoEasingMethod=2",
+   "find:6",
+   "sel:select-next-measure:ctrl+shift+right",
+   "do:move-measure-to-prev-system",
+   "real:click:108,563",
+   "real:wait:900"
+  ]
+ },
+ {
+  "name": "move-measure-to-next-system",
+  "keys": [
+   "real:move:1100,900",
+   "find:5",
+   "do:move-measure-to-next-system",
+   "real:click:283,563",
+   "real:wait:900"
+  ]
+ },
+ {
+  "name": "toggle-system-lock",
+  "keys": [
+   "real:move:1100,900",
+   "find:10",
+   "do:toggle-system-lock",
+   "real:click:196,616",
+   "real:wait:900"
+  ]
+ },
+ {
+  "name": "make-into-system",
+  "keys": [
+   "real:move:1100,900",
+   "find:8",
+   "sel:select-next-measure:ctrl+shift+right",
+   "do:make-into-system",
+   "real:click:196,668",
+   "real:wait:900"
+  ]
+ },
+ {
+  "name": "toggle-system-lock",
+  "keys": [
+   "real:move:1100,900",
+   "find:8",
+   "do:toggle-system-lock",
+   "real:click:196,616",
+   "real:wait:900"
+  ]
+ },
+ {
+  "name": "insert-measures-after-selection 2",
+  "keys": [
+   "real:move:1100,900",
+   "find:3",
+   "do:insert-measures-after-selection 2",
+   "real:click:196,481",
+   "real:wait:900",
+   "real:key:ctrl+a",
+   "real:type:2",
+   "real:wait:500",
+   "real:click:196,616",
+   "real:wait:900",
+   "real:key:esc"
+  ]
+ },
+ {
+  "name": "inspector-measures delete",
+  "keys": [
+   "real:move:1100,900",
+   "find:3",
+   "sel:select-next-measure:ctrl+shift+right",
+   "do:inspector-measures delete",
+   "real:click:350,480",
+   "real:wait:900"
+  ]
+ },
+ {
+  "name": "inspector-empty-staves hide",
+  "keys": [
+   "real:move:1100,900",
+   "find:1",
+   "real:sclick:810,558",
+   "eng:shift:1 1",
+   "real:wait:600",
+   "do:inspector-empty-staves hide",
+   "real:click:196,777",
+   "real:wait:900"
+  ]
+ },
+ {
+  "name": "inspector-empty-staves show",
+  "keys": [
+   "real:move:1100,900",
+   "find:1",
+   "do:inspector-empty-staves show",
+   "real:click:196,829",
+   "real:wait:900"
+  ]
+ },
+ {
+  "name": "inspector-empty-staves reset",
+  "keys": [
+   "real:move:1100,900",
+   "find:1",
+   "do:inspector-empty-staves reset",
+   "real:click:356,731",
+   "real:wait:900"
+  ]
+ },
+ {
+  "name": "score/hideEmptyStaves=1",
+  "keys": [
+   "real:move:1100,900",
+   "find:1",
+   "esc",
+   "esc",
+   "real:wait:800",
+   "real:click:36,483",
+   "real:wait:900",
+   "set:score/hideEmptyStaves=1"
+  ]
+ },
+ {
+  "name": "score/dontHideStavesInFirstSystem=0",
+  "keys": [
+   "real:move:1100,900",
+   "real:click:350,483",
+   "real:wait:900",
+   "real:click:51,545",
+   "real:wait:900",
+   "real:key:esc",
+   "set:score/dontHideStavesInFirstSystem=0"
+  ]
+ },
+ {
+  "name": "score/alwaysShowBracketsWhenEmptyStavesAreHidden=1",
+  "keys": [
+   "real:move:1100,900",
+   "real:click:350,483",
+   "real:wait:900",
+   "real:click:51,591",
+   "real:wait:900",
+   "real:key:esc",
+   "set:score/alwaysShowBracketsWhenEmptyStavesAreHidden=1"
+  ]
+ }
+]

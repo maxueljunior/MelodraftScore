@@ -1196,6 +1196,15 @@ function undoTitle(redo: boolean, name: string | null | undefined, done = false)
     const which = redo ? 'redo' : 'undo';
     return pick(UNDO_TITLES[which], (l) => l.undo[which]).replace('%1', applied);
   }
+  // Item L10h4: "Edit %1" and "Reset %1" put in a property's name (AbstractInspectorModel::setPropertyValue)
+  const property = UNDO_TITLES.names[name] ? null : /^(Edit|Reset) (.+)$/.exec(name);
+  if (property && (propertyNames?.[property[2]] || /^Edit /.test(name))) {
+    const of = `${property[1]} %1`;
+    const applied = pick(UNDO_TITLES.names[of], (l) => l.undo.names[of]).replace('%1', propertyNames?.[property[2]]?.[lang] ?? property[2]);
+    if (done) return t(redo ? 'redone' : 'undone', applied);
+    const which = redo ? 'redo' : 'undo';
+    return pick(UNDO_TITLES[which], (l) => l.undo[which]).replace('%1', applied);
+  }
   const number = /\d+$/.exec(name)?.[0];
   const generic = !UNDO_TITLES.names[name] && number ? name.slice(0, -number.length) + '%1' : name;
   const known = UNDO_TITLES.names[generic];
@@ -3033,6 +3042,8 @@ document.addEventListener('visibilitychange', () => {
 // The Properties panel (F8, the desktop's Inspector: properties.ts, item L10h), downloaded when it first opens.
 let properties: import('./properties').Properties | null = null;
 let propertiesLoading: Promise<void> | null = null;
+/** Item L10h4: the properties' names in the undo's "Edit %1" (undoTitle), known once the panel that does them opened. */
+let propertyNames: typeof import('./propertiesData').PROPERTY_NAMES | null = null;
 // Item L9r11: its section of a string tunings selected: "Fretted instruments" with "Edit strings" (StringTuningsSettings.qml), which does "edit-strings"
 const propsSection = document.createElement('section');
 propsSection.className = 'props-sec';
@@ -3062,7 +3073,7 @@ async function showProperties(fresh = true): Promise<void> {
   if (properties) properties.el.hidden = panel !== 'properties';
   if (panel !== 'properties') return;
   if (!properties) {
-    propertiesLoading ??= import('./properties').then(({ Properties }) => {
+    propertiesLoading ??= import('./properties').then(({ Properties, PROPERTY_NAMES }) => {
       properties = new Properties({
         set: (key, value) => void noteAction('inspector-set', `${key}\n${value}`),
         arrange: (direction) => void noteAction('inspector-arrange', direction),
@@ -3073,7 +3084,12 @@ async function showProperties(fresh = true): Promise<void> {
         },
         configureGrid: () => COMMANDS['edit-grid-size'].run(),
         specialCharacters: () => COMMANDS['show-keys'].run(),
+        action: (code, args) => void noteAction(code, args),
+        command: (code) => COMMANDS[code],
+        shortcut: (code) => action(code).shortcut,
+        tell,
       });
+      propertyNames = PROPERTY_NAMES;
       panelBody.prepend(properties.el);
     });
     try {
@@ -3087,8 +3103,9 @@ async function showProperties(fresh = true): Promise<void> {
     if (ask !== propsAsked) return;
   }
   let strings = false;
-  let state: import('./protocol').InspectorState | null = null;
-  if (current && selectionShown && !selectionShown.none) {
+  let state: import('./protocol').InspectorState | import('./protocol').InspectorScore | null = null;
+  if (current) {
+    const selected = !!selectionShown && !selectionShown.none;
     const score = current;
     await currentInEngine();
     if (score !== current) return;
@@ -3097,10 +3114,11 @@ async function showProperties(fresh = true): Promise<void> {
         console.error('properties:', error);
         return null;
       }),
-      engine.request('editStrings', {}).then(
-        (data) => !!data,
-        () => false,
-      ),
+      selected &&
+        engine.request('editStrings', {}).then(
+          (data) => !!data,
+          () => false,
+        ),
     ]);
   }
   if (ask !== propsAsked || !properties) return;
@@ -4844,6 +4862,11 @@ const NOTE_COMMANDS = new Set([
   'autoplace-enabled',
   'toggle-snap-to-previous',
   'toggle-snap-to-next',
+  // Item L10h4: the Measures section's (Alt+Up, Alt+Down, Alt+L and Alt+S)
+  'move-measure-to-prev-system',
+  'move-measure-to-next-system',
+  'toggle-system-lock',
+  'make-into-system',
 ]);
 /** The actions that paste MuseScore's clipboard (item L9g; item L9r4: with a scale, and the swap). */
 const PASTES = ['action://notation/paste', 'notation-paste-half', 'notation-paste-double', 'notation-paste-special', 'notation-swap'];

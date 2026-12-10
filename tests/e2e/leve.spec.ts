@@ -7749,7 +7749,7 @@ test.describe('light version', () => {
     await prop('stem/StemDirection').locator('input[value="1"]').check();
     await expect(prop('stem/StemDirection').locator('input[value="1"]')).toBeChecked();
     // Appearance: a number typed, one out of its range, and one not a number
-    await panel.locator('.prop-more > summary').first().click();
+    await panel.locator('.prop-more > summary').filter({ hasText: 'Aparência' }).click();
     const stretch = prop('stretch');
     await stretch.fill('1200');
     await stretch.press('Enter');
@@ -7937,6 +7937,89 @@ test.describe('light version', () => {
     await expect(phone.locator('.prop-text-sec')).toBeVisible();
     expect(await phone.locator('#panel .p-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await context.close();
+  });
+
+  // Item L10h4: the rest of the Properties panel: Playback, a range's measures and empty staves, the parts, and with
+  // nothing selected the score's (that the .mscx is the real app's, tools/leve/check-properties.mjs checks)
+  test('the Properties panel: the playback, the measures, the staves and the score', async ({ page, browser }) => {
+    await start(page);
+    await openShort(page, 'tests/fixtures/properties/panel/panel.mscz');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const panel = page.locator('.prop');
+    const prop = (key: string) => panel.locator(`[data-prop="${key}"]`).first();
+    const button = (name: string) => panel.getByRole('button', { name, exact: true });
+    await page.locator('#score').focus();
+    await page.keyboard.press('F8');
+    // Nothing selected: what is not there yet is off, and the empty staves' style is the score's
+    await expect(panel.getByRole('heading', { name: 'Aparência da partitura' })).toBeVisible();
+    await expect(panel.locator('[data-do="show-invisible"]')).toBeDisabled();
+    await expect(button('Configurações de estilo')).toHaveAttribute('aria-disabled', 'true');
+    await prop('score/hideEmptyStaves').click();
+    await expect(prop('score/hideEmptyStaves')).toBeChecked();
+    await expect(undo).toHaveAccessibleName(/estilo/i);
+    await page.keyboard.press('Control+z');
+    await expect(prop('score/hideEmptyStaves')).not.toBeChecked();
+    // A note: its playback, without measures
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Alt+ArrowRight');
+    await expect(panel.locator('.prop-more > summary').first()).toHaveText('Reproduzir');
+    await panel.locator('.prop-more > summary').first().click();
+    await expect(prop('head/velocity')).toHaveValue('64');
+    await prop('head/velocity').fill('100');
+    await prop('head/velocity').press('Enter');
+    await expect(prop('head/velocity')).toHaveValue('100');
+    await expect(undo).toHaveAccessibleName(/velocidade|intensidade/i);
+    await expect(button('Excluir compassos selecionados')).toBeHidden();
+    // Every measure: the systems locked, the empty staves hidden and shown, two measures inserted and removed
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await expect(panel.getByRole('heading', { name: 'Compassos', exact: true })).toBeVisible();
+    await expect(panel.locator('[data-do="staves-show"]')).toBeDisabled();
+    await panel.locator('[data-do="staves-hide"]').click();
+    await expect(panel.locator('[data-do="staves-show"]')).toBeEnabled();
+    await page.keyboard.press('Control+z');
+    await expect(panel.locator('[data-do="staves-show"]')).toBeDisabled();
+    const lock = panel.locator('[data-do="toggle-system-lock"]');
+    const unlocked = await lock.textContent();
+    await lock.click();
+    await expect(lock).not.toHaveText(unlocked!);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Alt+l');
+    await expect(lock).toHaveText(unlocked!);
+    await prop('measures/count').fill('2');
+    await panel.locator('[data-do="insert"]').click();
+    await expect(undo).toHaveAccessibleName(/Add 2 measure/);
+
+    // A phone: nothing wider than it
+    const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const phone = await context.newPage();
+    await start(phone);
+    await openShort(phone, 'tests/fixtures/properties/panel/panel.mscz');
+    await phone.locator('#score').focus();
+    await phone.keyboard.press('Control+Home');
+    for (let i = 0; i < 4; i++) await phone.keyboard.press('Alt+ArrowRight');
+    await phone.keyboard.press('Control+Shift+ArrowRight');
+    await phone.keyboard.press('F8');
+    await expect(phone.locator('[data-do="make-into-system"]')).toBeVisible();
+    expect(await phone.locator('#panel .p-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await context.close();
+  });
+
+  // Item L10h4: in a part, what is linked to the main score
+  test('the Properties panel: a part linked to the score', async ({ page }) => {
+    await start(page);
+    await openShort(page, 'tests/fixtures/properties/panel-part/part.mscz');
+    await page.getByRole('tab', { name: /Flute/ }).click();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Alt+ArrowRight');
+    await page.keyboard.press('F8');
+    const position = page.locator('[data-prop="parts/positionLinkedToMaster"]');
+    await expect(position).toBeChecked();
+    await expect(page.locator('[data-prop="parts/textLinkedToMaster"]')).toBeHidden();
+    await position.click();
+    await expect(position).not.toBeChecked();
   });
 
   // Item L9r11: a string tunings selected, the Properties panel shows "Fretted instruments" with Edit strings, whose

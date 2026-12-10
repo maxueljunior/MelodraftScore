@@ -30,7 +30,10 @@ namespace leve {
 //! "text/alignH" and "text/alignV"; and the value as the panel
 //! shows it: "1" or "0", a number, "x,y" for a point, an enum's number, "#rrggbb" or "#rrggbbaa" for a color, or a text),
 //! "inspector-reset" (args the property's name), "inspector-style" (args the property's name: its value as the score's style, PropertyItem::applyToStyle) and "inspector-arrange" (args
-//! "forwards", "backwards", "front" or "back": the stacking order's buttons)
+//! "forwards", "backwards", "front" or "back": the stacking order's buttons). Item L10h4: "score/hideEmptyStaves",
+//! "score/dontHideStavesInFirstSystem" and "score/alwaysShowBracketsWhenEmptyStavesAreHidden" (the score's styles, with or
+//! without a selection); "inspector-measures" (args "delete"), "inspector-empty-staves" (args "hide", "show" or "reset"),
+//! and the desktop's "move-measure-to-prev-system", "move-measure-to-next-system", "toggle-system-lock" and "make-into-system"
 bool inspectorAction(const std::string& code);
 
 //! Does it on the score's selection; false when the args are not the panel's or nothing selected takes the property
@@ -43,6 +46,8 @@ bool inspectorDo(mu::engraving::Score* score, const std::string& code, const std
 //! "crossStaff", "straightFlags", "headUnits", "stemUnits", "hookUnits", "feathering": {"available", "mode"}}) or null,
 //! "rest": whether the rests' shows, "signs": {section: what of it shows or is enabled} (item L10h2), "text": the Text section's
 //! (item L10h3; null without it), "properties": {name:
-//! {"value", "enabled", "modified", "styled"}}} with "value" null when the elements differ; "null" with nothing selected
+//! {"value", "enabled", "modified", "styled"}}} with "value" null when the elements differ. Item L10h4: "measures": {"systems", "locked", "makeSystem"} and
+//! "emptyStaves": {"hide", "show", "reset"} (a range's, else null), "parts": {"linking", "text", "exclude"} or null, and
+//! "harpGliss". With nothing selected, {"score": {"score/hideEmptyStaves"...: the score's styles}}; "null" without a score
 std::string inspectorJson(const mu::engraving::Score* score);
 }

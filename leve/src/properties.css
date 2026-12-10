@@ -49,6 +49,37 @@
 .prop-note {
   margin: 0;
 }
+/* Item L10h4: a kind of sign in Playback, the buttons of the panel's width, and what is not there yet */
+.prop-part + .prop-part {
+  border-top: 1px solid var(--rule);
+}
+.prop-part > h4 {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 700;
+}
+.prop .btn.prop-wide {
+  height: auto;
+  min-height: var(--hit);
+  padding: 6px 12px;
+  white-space: normal;
+  line-height: 1.2;
+}
+.prop-count {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
+}
+.prop-dialogs {
+  margin-top: 12px;
+}
+.prop-soon {
+  margin: 4px 0 0;
+  color: var(--ink-soft);
+}
+.empty + .prop-secs + .prop-secs {
+  margin-top: 24px;
+}
 .prop-checks {
   display: grid;
   grid-template-columns: 1fr 1fr;

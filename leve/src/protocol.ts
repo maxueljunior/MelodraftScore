@@ -832,7 +832,19 @@ export interface InspectorState {
     relative: 'frame' | 'note' | 'barline';
     userStyles: string[];
   } | null;
+  /** Item L10h4: a range's Measures section (how many systems it is in, whether all are locked, and whether they can be
+   *  made into one) and Empty staves visibility one (what its buttons can do), null without a range; the Score and part
+   *  synchronization one (null without it): whether it has the links to the main score, the text's, and the exclusion;
+   *  and whether a glissando selected is a harp's. */
+  measures: { systems: number; locked: boolean; makeSystem: boolean } | null;
+  emptyStaves: { hide: boolean; show: boolean; reset: boolean } | null;
+  parts: { linking: boolean; text: boolean; exclude: boolean } | null;
+  harpGliss: boolean;
   properties: Record<string, InspectorProperty>;
+}
+/** Item L10h4: what the Properties panel shows with nothing selected: the score's styles of its Score appearance section. */
+export interface InspectorScore {
+  score: Record<string, boolean>;
 }
 /** Item L9r11: an instrument's strings, as Edit strings shows them (EditStringData): its frets, and its strings from the
  *  lowest, each [pitch, open (1 or 0), startFret, useFlat (1 or 0)]. */
@@ -1040,7 +1052,7 @@ export type EngineRequest =
   /** Item L9r11: what Edit strings starts from: the strings and frets of the instrument of the string tunings selected
    *  (leve_action_strings); null without one. */
   | { id: number; type: 'editStrings' }
-  /** Item L10h: what the Properties panel shows of the selection (leve_action_inspector); null with nothing selected. */
+  /** Item L10h: what the Properties panel shows of the selection (leve_action_inspector); of the score with nothing selected. */
   | { id: number; type: 'inspector' }
   /** Item L9r18: what Customize kit starts from: the drumset of the note input's instrument (leve_action_kit); null
    *  without one. */
@@ -1252,7 +1264,7 @@ export type EngineResult = {
   drumPreviews: DrumPreview[];
   drumCells: DrumCell[];
   editStrings: StringsData | null;
-  inspector: InspectorState | null;
+  inspector: InspectorState | InspectorScore | null;
   kit: KitData | null;
   kitLoad: KitLoaded | null;
   kitSave: string | null;

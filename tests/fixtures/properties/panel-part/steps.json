@@ -1,0 +1,70 @@
+[
+ {
+  "name": "parts/excludeFromParts=1",
+  "keys": [
+   "real:wait:2500",
+   "find:1",
+   "real:key:f8",
+   "real:wait:1500",
+   "real:key:f8",
+   "real:wait:2500",
+   "find:1",
+   "nav:87",
+   "real:wait:600",
+   "real:click:36,871",
+   "real:wait:900",
+   "set:parts/excludeFromParts=1"
+  ]
+ },
+ {
+  "name": "parts/excludeFromParts=0",
+  "keys": [
+   "real:click:36,871",
+   "real:wait:900",
+   "set:parts/excludeFromParts=0"
+  ]
+ },
+ {
+  "name": "parts/positionLinkedToMaster=0",
+  "keys": [
+   "real:click:485,163",
+   "real:wait:900",
+   "eng:view:0",
+   "find:1",
+   "nav:87",
+   "real:wait:600",
+   "real:click:43,906",
+   "real:wait:900",
+   "set:parts/positionLinkedToMaster=0"
+  ]
+ },
+ {
+  "name": "parts/appearanceLinkedToMaster=0",
+  "keys": [
+   "real:click:43,946",
+   "real:wait:900",
+   "set:parts/appearanceLinkedToMaster=0"
+  ]
+ },
+ {
+  "name": "parts/textLinkedToMaster=0",
+  "keys": [
+   "real:click:43,986",
+   "real:wait:900",
+   "set:parts/textLinkedToMaster=0"
+  ]
+ },
+ {
+  "name": "parts/excludeFromParts=1",
+  "keys": [
+   "find:1",
+   "nav:88",
+   "real:wait:600",
+   "real:wheel:200,800:-2400",
+   "real:wait:800",
+   "real:click:36,966",
+   "real:wait:900",
+   "set:parts/excludeFromParts=1"
+  ]
+ }
+]

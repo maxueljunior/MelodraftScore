@@ -4,13 +4,24 @@
 // General section with its Appearance (GeneralInspectorView.qml, AppearanceSettings.qml) and the Notation section of the
 // notes (NoteSettings.qml: Head, Stem and Beam), of the rests (RestSettings.qml) and, item L10h2, of the other signs
 // (accidentals, articulations, clefs, barlines, frames...: the desktop's notation/*); item L10h3: those of the lines,
-// slurs, dynamics, tempos and lyrics, and the Text section (TextSettings.qml). Where the desktop opens a popup
+// slurs, dynamics, tempos and lyrics, and the Text section (TextSettings.qml); item L10h4: the General section's Playback,
+// a range's measures and empty staves, the parts' synchronization, and what shows with nothing selected. Where the desktop opens a popup
 // (Appearance) or "Show more", here the part opens in place. The controls are made once and take their values at each
 // refresh, so that a change does not take the focus, nor a click halfway, from the one in use.
 import './properties.css';
 import { lang, t } from './i18n';
 import { BARLINE_TYPES, HEAD_GROUPS, HEAD_SCHEMES, KEY_MODES, MARKER_TYPES, PROPERTIES, TEXT_STYLES, type InLanguages } from './propertiesData';
-import type { InspectorProperty, InspectorState } from './protocol';
+import type { InspectorProperty, InspectorScore, InspectorState } from './protocol';
+
+export { PROPERTY_NAMES } from './propertiesData';
+
+/** Item L10h4: a command of the app, as the buttons that open something use it. */
+interface PanelCommand {
+  run(): void;
+  enabled?(): boolean;
+  why?(): string;
+  checked?(): boolean;
+}
 
 export interface PropertiesHost {
   /** "inspector-set": a property's name and its value ("head/small", "1"). */
@@ -23,6 +34,12 @@ export interface PropertiesHost {
   configureGrid(): void;
   /** Item L10h3: "Insert special characters" (show-keys). */
   specialCharacters(): void;
+  /** Item L10h4: an action of the score by its code, the app's command of a code (none: not available yet), the shortcut
+   *  that shows for a code, and a message. */
+  action(code: string, args?: string): void;
+  command(code: string): PanelCommand | undefined;
+  shortcut(code: string): string | undefined;
+  tell(text: string): void;
 }
 
 type Word = keyof typeof PROPERTIES;
@@ -67,6 +84,9 @@ interface LineSpec {
   end?: [number, Word][] | null;
 }
 
+/** Item L10h4: a property of each kind of sign the Playback has. */
+const PLAYED = ['head/velocity', 'arpeggio/timeStretch', 'fermata/timeStretch', 'breath/pause', 'glissando/glissandoStyle', 'tempochange/tempoChangeFactor'];
+
 interface NumberSpec {
   min?: number;
   /** (a function: what the selection allows) */
@@ -88,6 +108,9 @@ export class Properties {
   private readonly updates: ((state: InspectorState) => void)[] = [];
   private readonly empty = make('p', 'empty', t('propsEmpty'));
   private readonly sections = make('div', 'prop-secs');
+  /** Item L10h4: what shows with nothing selected. */
+  private readonly score = make('div', 'prop-secs');
+  private readonly scoreUpdates: ((values: Record<string, boolean>) => void)[] = [];
   private tab: Tab = 'head';
   /** Another selection, in the refresh being done. */
   private fresh = false;
@@ -97,17 +120,32 @@ export class Properties {
 
   constructor(host: PropertiesHost) {
     this.host = host;
-    this.sections.append(this.general(), this.note(), this.rest(), ...this.signs(), ...this.lines(), this.textSection());
-    this.el.append(this.empty, this.sections);
+    this.sections.append(
+      this.general(),
+      this.measures(),
+      this.emptyStaves(),
+      this.note(),
+      this.rest(),
+      ...this.signs(),
+      ...this.lines(),
+      this.textSection(),
+      this.parts(),
+    );
+    this.score.append(this.scoreDisplay(), this.scoreAppearance());
+    this.el.append(this.empty, this.sections, this.score);
     this.show(null, false);
   }
 
-  /** What the panel shows: the selection's properties (null with nothing selected). With `fresh`, another selection:
+  /** What the panel shows: the selection's properties (the score's with nothing selected, null without a score). With `fresh`, another selection:
    *  the notes' tab is its own (NoteSettingsProxyModel::setDefaultSubModelType). */
-  show(state: InspectorState | null, fresh: boolean): void {
+  show(shown: InspectorState | InspectorScore | null, fresh: boolean): void {
+    const score = shown && 'score' in shown ? shown.score : null;
+    const state = shown && !('score' in shown) ? shown : null;
     this.state = state;
     this.empty.hidden = !!state;
     this.sections.hidden = !state;
+    this.score.hidden = !score;
+    if (score) for (const update of this.scoreUpdates) update(score);
     if (!state) return;
     if (fresh && state.note?.tab) this.tab = state.note.tab;
     this.fresh = fresh;
@@ -205,6 +243,7 @@ export class Properties {
       this.updates.push(() => (button.disabled = !this.property('z').enabled));
       arrange.append(button);
     }
+    const playback = this.more('playback', ...this.playback());
     const appearance = this.more(
       'appearance',
       this.row(
@@ -218,7 +257,238 @@ export class Properties {
       this.group(word('arrange'), arrange),
       this.color(),
     );
-    return this.section('general', (state) => state.general, checks, this.when(appearance, (state) => state.appearance));
+    return this.section('general', (state) => state.general, checks, this.when(playback, (state) => PLAYED.some((key) => key in state.properties)), this.when(appearance, (state) => state.appearance));
+  }
+
+  /** Item L10h4: PlaybackSettings.qml: one part for each kind of sign selected that plays. */
+  private playback(): HTMLElement[] {
+    const part = (key: string, title: Word, ...content: HTMLElement[]): HTMLElement => {
+      const el = make('div', 'prop-body prop-part');
+      const heading = make('h4', '', word(title));
+      heading.id = newId();
+      el.setAttribute('role', 'group');
+      el.setAttribute('aria-labelledby', heading.id);
+      el.append(heading, ...content);
+      return this.when(el, (state) => key in state.properties);
+    };
+    const gliss = this.select('glissando/glissandoStyle', 'style', []);
+    const select = gliss.querySelector('select')!;
+    let harp: boolean | null = null;
+    // (a harp's glissando has two choices: rebuilt before the value, whose update comes first)
+    this.updates.push((state) => {
+      if (harp !== state.harpGliss) {
+        harp = state.harpGliss;
+        const choices: [number, Word][] = harp
+          ? [[3, 'defaultDiatonic'], [0, 'chromatic']]
+          : [[0, 'chromatic'], [1, 'whiteKeys'], [2, 'blackKeys'], [3, 'diatonic'], [4, 'portamento']];
+        select.replaceChildren(...choices.map(([value, name]) => new Option(word(name), String(value))));
+      }
+      const value = this.value('glissando/glissandoStyle');
+      select.value = value === null ? '' : String(value);
+    });
+    return [
+      part(
+        'head/velocity',
+        'notes',
+        this.row(
+          this.number('head/velocity', 'velocity', '', { min: 0, max: 127, step: 1, decimals: 0 }),
+          this.number('head/tuning', 'tuning', ''),
+        ),
+      ),
+      part('arpeggio/timeStretch', 'arpeggio', this.number('arpeggio/timeStretch', 'spreadDelay', '', { min: 0, max: 2 })),
+      part('fermata/timeStretch', 'fermatas', this.number('fermata/timeStretch', 'timeStretch', '%', { min: 100, max: 10000, step: 1, decimals: 0 })),
+      part('breath/pause', 'breaths', this.number('breath/pause', 'pauseTime', word('seconds'), { min: 0, max: 60 })),
+      part('glissando/glissandoStyle', 'glissando', gliss),
+      part(
+        'tempochange/tempoChangeFactor',
+        'tempoChange',
+        this.number('tempochange/tempoChangeFactor', 'amount', '%', { min: 1, max: 1000, step: 1, decimals: 0 }),
+        this.select('tempochange/tempoEasingMethod', 'easing', [[0, word('easeNormal')], [2, word('easeIn')], [3, word('easeOut')]]),
+      ),
+    ];
+  }
+
+  // --- Item L10h4: the measures, the empty staves, the parts and the score
+
+  /** A button of a panel's width, with its shortcut and what it does in its tooltip. */
+  private wide(title: Word, run: () => void, code = '', help?: Word): HTMLButtonElement {
+    const button = this.button(word(title), run);
+    button.classList.add('prop-wide');
+    button.title = [help ? word(help) : '', (code && this.host.shortcut(code)) || ''].filter(Boolean).join(' · ');
+    if (code) button.dataset.do = code;
+    return button;
+  }
+
+  /** MeasuresInspectorView.qml and InsertMeasuresPopup.qml (a popup there; here in place). */
+  private measures(): HTMLElement {
+    const body = make('div', 'prop-body');
+    const count = document.createElement('input');
+    count.type = 'number';
+    count.min = '1';
+    count.max = '999';
+    count.value = '1';
+    count.inputMode = 'numeric';
+    count.dataset.prop = 'measures/count';
+    count.setAttribute('aria-label', word('measures'));
+    let last = 1;
+    const settle = (): number => {
+      const number = Math.round(Number(count.value));
+      if (count.value.trim() !== '' && Number.isFinite(number)) last = Math.min(999, Math.max(1, number));
+      count.value = String(last);
+      return last;
+    };
+    count.addEventListener('change', settle);
+    const box = make('span', 'prop-num');
+    box.append(count);
+    const target = document.createElement('select');
+    target.dataset.prop = 'measures/target';
+    target.setAttribute('aria-label', word('position'));
+    for (const [code, name] of [
+      ['insert-measures-after-selection', 'afterSelection'],
+      ['insert-measures', 'beforeSelection'],
+      ['insert-measures-at-start-of-score', 'startOfScore'],
+      ['append-measures', 'endOfScore'],
+    ] as const) target.add(new Option(word(name), code));
+    const insert = this.wide('insertMeasures', () => this.host.action(target.value, String(settle())));
+    insert.dataset.do = 'insert';
+    const fields = make('div', 'prop-count');
+    fields.append(box, target);
+    const inserting = make('div', 'prop-field');
+    inserting.append(fields, insert);
+
+    const move = make('div', 'prop-grid');
+    move.append(
+      this.wide('previous', () => this.host.action('move-measure-to-prev-system'), 'move-measure-to-prev-system', 'movePrevious'),
+      this.wide('next', () => this.host.action('move-measure-to-next-system'), 'move-measure-to-next-system', 'moveNext'),
+    );
+    const lock = this.wide('lockSystem', () => this.host.action('toggle-system-lock'), 'toggle-system-lock', 'lockHelp');
+    const system = this.wide('makeSystem', () => this.host.action('make-into-system'), 'make-into-system', 'makeSystemHelp');
+    this.updates.push(({ measures }) => {
+      const several = (measures?.systems ?? 0) > 1;
+      lock.textContent = word(measures?.locked ? (several ? 'unlockSystems' : 'unlockSystem') : several ? 'lockSystems' : 'lockSystem');
+      system.disabled = !measures?.makeSystem;
+    });
+    const remove = this.wide('deleteMeasures', () => this.host.action('inspector-measures', 'delete'));
+    remove.dataset.do = 'delete';
+    const actions = make('div', 'prop-field');
+    actions.append(lock, system, remove);
+    body.append(inserting, this.group(word('moveToSystem'), move), actions);
+    return this.section('measures', (state) => !!state.measures, body);
+  }
+
+  /** EmptyStavesVisibilityInspectorView.qml. */
+  private emptyStaves(): HTMLElement {
+    const body = make('div', 'prop-field');
+    for (const [title, what] of [
+      ['hideEmptyStaves', 'hide'],
+      ['showEmptyStaves', 'show'],
+      ['resetDefault', 'reset'],
+    ] as const) {
+      const button = this.wide(title, () => this.host.action('inspector-empty-staves', what));
+      button.dataset.do = `staves-${what}`;
+      this.updates.push((state) => (button.disabled = !state.emptyStaves?.[what]));
+      body.append(button);
+    }
+    return this.section('emptyStaves', (state) => !!state.emptyStaves, body);
+  }
+
+  /** PartsSettings.qml: the links to the main score of what is selected in a part, and what is left out of the others. */
+  private parts(): HTMLElement {
+    const linked: Test = () => this.value('parts/excludeFromParts') !== true;
+    const links = this.group(
+      word('syncScore'),
+      this.checks(
+        this.check('parts/positionLinkedToMaster', 'position', false, linked),
+        this.check('parts/appearanceLinkedToMaster', 'styleAppearance', false, linked),
+        this.when(this.check('parts/textLinkedToMaster', 'text', false, linked), (state) => !!state.parts?.text),
+      ),
+    );
+    const exclude = this.check('parts/excludeFromParts', 'excludeParts');
+    const name = exclude.querySelector('span')!;
+    this.updates.push((state) => (name.textContent = word(state.master ? 'excludeParts' : 'excludeScore')));
+    return this.section(
+      'partsSync',
+      (state) => !!state.parts,
+      this.when(links, (state) => !!state.parts?.linking),
+      this.when(exclude, (state) => !!state.parts?.exclude),
+    );
+  }
+
+  /** A section of those with nothing selected. */
+  private scoreSection(title: Word, ...content: HTMLElement[]): HTMLElement {
+    const el = make('section', 'prop-sec');
+    const heading = make('h3', '', word(title));
+    heading.id = newId();
+    el.setAttribute('aria-labelledby', heading.id);
+    el.append(heading, ...content);
+    return el;
+  }
+
+  /** ScoreDisplayInspectorView.qml: what View > Show has, off until the app has it (item L10m). */
+  private scoreDisplay(): HTMLElement {
+    const codes = [
+      ['show-invisible', 'invisible'],
+      ['show-unprintable', 'formatting'],
+      ['show-frames', 'frames'],
+      ['show-pageborders', 'pageMargins'],
+      ['show-soundflags', 'soundFlags'],
+    ] as const;
+    const checks = make('div', '');
+    const soon = make('p', 'prop-soon', t('notYet'));
+    soon.id = newId();
+    for (const [code, title] of codes) {
+      const { el, input } = this.box(word(title));
+      input.dataset.do = code;
+      input.addEventListener('change', () => this.host.command(code)?.run());
+      this.scoreUpdates.push(() => {
+        const command = this.host.command(code);
+        input.disabled = !command || command.enabled?.() === false;
+        input.checked = command?.checked?.() ?? false;
+        if (command) input.removeAttribute('aria-describedby');
+        else input.setAttribute('aria-describedby', soon.id);
+      });
+      checks.append(el);
+    }
+    this.scoreUpdates.push(() => (soon.hidden = codes.some(([code]) => this.host.command(code))));
+    return this.scoreSection('show', checks, soon);
+  }
+
+  /** ScoreAppearanceInspectorView.qml, with HideEmptyStavesSettings.qml (a popup there). */
+  private scoreAppearance(): HTMLElement {
+    const style = (key: string, title: Word): HTMLElement => {
+      const { el, input } = this.box(word(title));
+      input.dataset.prop = key;
+      input.addEventListener('change', () => this.host.set(key, input.checked ? '1' : '0'));
+      this.scoreUpdates.push((values) => (input.checked = values[key]));
+      return el;
+    };
+    const options = this.more(
+      'hideOptions',
+      this.checks(
+        style('score/dontHideStavesInFirstSystem', 'firstSystem'),
+        style('score/alwaysShowBracketsWhenEmptyStavesAreHidden', 'singleBrackets'),
+      ),
+    );
+    const dialogs = make('div', 'prop-field prop-dialogs');
+    for (const [code, title] of [
+      ['page-settings', 'pageSettings'],
+      ['edit-style', 'styleSettings'],
+    ] as const) {
+      const button = this.wide(title, () => {
+        const command = this.host.command(code);
+        if (!command) this.host.tell(t('notYetOf', word(title)));
+        else if (command.enabled?.() === false) this.host.tell(command.why?.() ?? t('notYet'));
+        else command.run();
+      });
+      button.dataset.do = code;
+      this.scoreUpdates.push(() => {
+        const command = this.host.command(code);
+        button.setAttribute('aria-disabled', String(!command || command.enabled?.() === false));
+        button.title = command ? '' : t('notYet');
+      });
+      dialogs.append(button);
+    }
+    return this.scoreSection('scoreAppearance', style('score/hideEmptyStaves', 'autoHideStaves'), options, dialogs);
   }
 
   /** NoteSettings.qml: three tabs; with trill cue notes only, the first (and of it the parentheses, the type and the size). */

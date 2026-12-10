@@ -33,6 +33,7 @@
 #include "engraving/dom/engravingitem.h"
 #include "engraving/dom/dynamic.h"
 #include "engraving/dom/fret.h"
+#include "engraving/dom/glissando.h"
 #include "engraving/dom/hairpin.h"
 #include "engraving/dom/harmony.h"
 #include "engraving/dom/hook.h"
@@ -51,11 +52,14 @@
 #include "engraving/dom/spanner.h"
 #include "engraving/dom/staff.h"
 #include "engraving/dom/stem.h"
+#include "engraving/dom/system.h"
 #include "engraving/dom/tapping.h"
 #include "engraving/dom/tempotext.h"
 #include "engraving/dom/text.h"
 #include "engraving/dom/textlinebase.h"
 #include "engraving/dom/tremolotwochord.h"
+#include "engraving/editing/editsystemlocks.h"
+#include "engraving/rendering/score/systemlayout.h"
 #include "engraving/style/style.h"
 #include "engraving/types/dimension.h"
 
@@ -72,6 +76,14 @@ const char INSPECTOR_SET[] = "inspector-set";
 const char INSPECTOR_RESET[] = "inspector-reset";
 const char INSPECTOR_STYLE[] = "inspector-style";
 const char INSPECTOR_ARRANGE[] = "inspector-arrange";
+//! Item L10h4: the Measures section's buttons that are actions of the desktop (NotationActionController::init), those that
+//! are not ("delete"), and the Empty staves visibility section's ("hide", "show" and "reset")
+const char MOVE_TO_PREV_SYSTEM[] = "move-measure-to-prev-system";
+const char MOVE_TO_NEXT_SYSTEM[] = "move-measure-to-next-system";
+const char TOGGLE_SYSTEM_LOCK[] = "toggle-system-lock";
+const char MAKE_INTO_SYSTEM[] = "make-into-system";
+const char INSPECTOR_MEASURES[] = "inspector-measures";
+const char INSPECTOR_EMPTY_STAVES[] = "inspector-empty-staves";
 
 //! Item L10h2: what the beams' and the barlines' models do that is not a property's value: names of their own for
 //! "inspector-set" (BeamSettingsModel's setFeatheringMode, setBeamHeightLeft and setBeamHeightRight, and
@@ -122,6 +134,11 @@ struct Lists {
     Items glissandos, vibratos, slurs, ties, laissezVibs, partialTies, hopos, pedals, ottavas, voltas, hairpins, crescs, dims;
     Items textLines, noteLines, tempoChanges, lyricsLines, partialLyricsLines, dynamics, expressions, tempos, lyrics;
     Items chordBrackets, texts;
+    //! Item L10h4: the Playback's (PlaybackProxyModel; its notes, fermatas, glissandos and tempo changes are above), and the
+    //! Score and part synchronization section's (PartsSettingsModel::requestElements)
+    Items arpeggios, breaths, partLinks, partTexts, partExcludes;
+    //! Whether that section shows (AbstractInspectorModel::showPartsSection)
+    bool parts = false;
     //! Whether the "Text line" section shows (its list is of every line with text), the tempos' kinds, and the Text section
     bool textLine = false;
     bool tempo = false;
@@ -351,6 +368,31 @@ void findSigns(Lists& lists)
     }
 }
 
+//! Item L10h4: the Playback's lists, and the Score and part synchronization section's
+void findPlaybackAndParts(Lists& lists)
+{
+    for (EngravingItem* element : lists.all) {
+        if (element->isArpeggio()) {
+            lists.arpeggios.push_back(element);
+        } else if (element->isBreath()) {
+            lists.breaths.push_back(element);
+        }
+        const bool inPart = !element->score()->isMaster();
+        const bool excludes = element->canBeExcludedFromOtherParts();
+        const bool neverLinked = element->isLayoutBreak() || element->isAccidental() || element->type() == ElementType::SOUND_FLAG;
+        lists.parts = lists.parts || (inPart && !neverLinked) || excludes;
+        if (inPart && !element->isLayoutBreak() && !element->isFBox()) {
+            lists.partLinks.push_back(element);
+        }
+        if (excludes) {
+            lists.partExcludes.push_back(element);
+        }
+        if (element->isTextBase()) {
+            lists.partTexts.push_back(element);
+        }
+    }
+}
+
 //! ElementRepositoryService::findNoteHeads, findChords, findStems, findHooks, findBeams and findRests
 void findNotes(const Score* score, Lists& lists)
 {
@@ -466,6 +508,7 @@ Lists listsOf(const Score* score)
     findSigns(lists);
     findLines(lists);
     findTexts(lists);
+    findPlaybackAndParts(lists);
     return lists;
 }
 
@@ -646,6 +689,18 @@ std::vector<Property> propertiesOf(const Lists& lists)
     addFrame(properties, "expression", &lists.expressions, { Pid::SNAP_TO_DYNAMICS });
     addFrame(properties, "expression", &lists.expressions, VOICE_PIDS);
     addFrame(properties, "tempo", &lists.tempos, { Pid::TEMPO_FOLLOW_TEXT, Pid::TEMPO });
+    //! Item L10h4
+    addFrame(properties, "head", &lists.heads, { Pid::USER_VELOCITY, Pid::TUNING });
+    addFrame(properties, "arpeggio", &lists.arpeggios, { Pid::TIME_STRETCH });
+    addFrame(properties, "fermata", &lists.fermatas, { Pid::TIME_STRETCH });
+    addFrame(properties, "breath", &lists.breaths, { Pid::PAUSE });
+    addFrame(properties, "glissando", &lists.glissandos, { Pid::GLISS_STYLE });
+    addFrame(properties, "tempochange", &lists.tempoChanges, { Pid::TEMPO_CHANGE_FACTOR, Pid::TEMPO_EASING_METHOD });
+    if (lists.parts) {
+        addFrame(properties, "parts", &lists.partLinks, { Pid::POSITION_LINKED_TO_MASTER, Pid::APPEARANCE_LINKED_TO_MASTER });
+        addFrame(properties, "parts", &lists.partTexts, { Pid::TEXT_LINKED_TO_MASTER });
+        addFrame(properties, "parts", &lists.partExcludes, { Pid::EXCLUDE_FROM_OTHER_PARTS });
+    }
     if (lists.text) {
         addFrame(properties, "text", &lists.texts, { Pid::FONT_FACE, Pid::FONT_STYLE, Pid::FONT_SIZE, Pid::TEXT_LINE_SPACING, Pid::POSITION,
                                                       Pid::MUSIC_SYMBOL_SIZE, Pid::MUSICAL_SYMBOLS_SCALE, Pid::SIZE_SPATIUM_DEPENDENT,
@@ -751,16 +806,21 @@ bool roundedPid(Pid pid)
     case Pid::FRAME_WIDTH:
     case Pid::FRAME_PADDING:
     case Pid::FRAME_ROUND:
+    case Pid::TUNING:
+    case Pid::TIME_STRETCH:
         return true;
     default:
         return false;
     }
 }
 
-//! Whether the panel shows the property in percent
-bool percentPid(Pid pid)
+//! Whether the panel shows the property in percent (item L10h4: a fermata's time stretch, not an arpeggio's)
+bool percentPid(Pid pid, const EngravingItem* element)
 {
-    return pid == Pid::USER_STRETCH || pid == Pid::FRET_FRAME_TEXT_SCALE || pid == Pid::FRET_FRAME_DIAGRAM_SCALE
+    if (pid == Pid::TIME_STRETCH) {
+        return element->isFermata();
+    }
+    return pid == Pid::TEMPO_CHANGE_FACTOR || pid == Pid::USER_STRETCH || pid == Pid::FRET_FRAME_TEXT_SCALE || pid == Pid::FRET_FRAME_DIAGRAM_SCALE
            || pid == Pid::MUSICAL_SYMBOLS_SCALE;
 }
 
@@ -799,7 +859,8 @@ std::string shownValue(Pid pid, const PropertyValue& value, const EngravingItem*
     case P_TYPE::BOOL:
         return value.toBool() ? "true" : "false";
     case P_TYPE::INT:
-        return std::to_string(value.toInt());
+        //! (item L10h4: NotePlaybackModel::loadProperties: a velocity of 0 shows as 64)
+        return std::to_string(pid == Pid::USER_VELOCITY && value.toInt() == 0 ? 64 : value.toInt());
     case P_TYPE::SIZE_T:
         return std::to_string(value.toInt());
     case P_TYPE::STRING:
@@ -840,10 +901,13 @@ std::string shownValue(Pid pid, const PropertyValue& value, const EngravingItem*
         //! (the enums: directions, notehead groups, beam types...)
         return value.isEnum() ? std::to_string(value.toInt()) : std::string();
     }
-    if (roundedPid(pid)) {
-        real = roundDouble(real);
-    } else if (percentPid(pid)) {
+    if (pid == Pid::TEMPO_CHANGE_FACTOR) {
+        //! GradualTempoChangePlaybackModel::loadProperties: a whole percent
+        real = std::trunc(roundDouble(real * 100));
+    } else if (percentPid(pid, element)) {
         real = roundDouble(real) * 100;
+    } else if (roundedPid(pid)) {
+        real = roundDouble(real);
     }
     return number(real);
 }
@@ -995,7 +1059,7 @@ bool elementValue(Pid pid, const std::string& text, const EngravingItem* element
         if (pid == Pid::FONT_SIZE && !(real >= 1.0 && real <= 99.0)) {
             return false;
         }
-        out = PropertyValue(percentPid(pid) ? real / 100 : real);
+        out = PropertyValue(percentPid(pid, element) ? real / 100 : real);
         return true;
     case P_TYPE::TEMPO:
         if (!parseNumber(text, real) || real <= 0) {
@@ -1038,6 +1102,10 @@ bool elementValue(Pid pid, const std::string& text, const EngravingItem* element
         return parseEnum<TiePlacement>(text, int(TiePlacement::AUTO), int(TiePlacement::OUTSIDE), out);
     case P_TYPE::GLISS_TYPE:
         return parseEnum<GlissandoType>(text, int(GlissandoType::STRAIGHT), int(GlissandoType::WAVY), out);
+    case P_TYPE::GLISS_STYLE:
+        return parseEnum<GlissandoStyle>(text, int(GlissandoStyle::CHROMATIC), int(GlissandoStyle::PORTAMENTO), out);
+    case P_TYPE::CHANGE_METHOD:
+        return parseEnum<ChangeMethod>(text, int(ChangeMethod::NORMAL), int(ChangeMethod::EASE_IN_OUT), out);
     case P_TYPE::VOICE_ASSIGNMENT:
         return parseEnum<VoiceAssignment>(text, int(VoiceAssignment::ALL_VOICE_IN_INSTRUMENT), int(VoiceAssignment::CURRENT_VOICE_ONLY), out);
     case P_TYPE::TEXT_STYLE:
@@ -1325,6 +1393,145 @@ void setStaffDefault(Score* score, const Items& barlines)
         }
     }
     score->endCmd();
+}
+
+//! Item L10h4: the Score appearance section's (ScoreAppearanceSettingsModel): the score's styles, as "score/<style>"
+const std::pair<const char*, Sid> SCORE_STYLES[] = {
+    { "score/hideEmptyStaves", Sid::hideEmptyStaves },
+    { "score/dontHideStavesInFirstSystem", Sid::dontHideStavesInFirstSystem },
+    { "score/alwaysShowBracketsWhenEmptyStavesAreHidden", Sid::alwaysShowBracketsWhenEmptyStavesAreHidden },
+};
+
+//! Item L10h4: NotationInteraction::moveMeasureToPrevSystem, moveMeasureToNextSystem, toggleSystemLock, makeIntoSystem and
+//! removeSelectedMeasures (of a range: the section is a range's)
+bool measuresAction(Score* score, const std::string& code, const std::string& args)
+{
+    Selection& selection = score->selection();
+    MeasureBase* first = selection.startMeasureBase();
+    MeasureBase* last = selection.endMeasureBase();
+    const auto command = [score](const TranslatableString& name, const std::function<void()>& edit) {
+        score->startCmd(name);
+        edit();
+        score->endCmd();
+    };
+    if (code == INSPECTOR_MEASURES) {
+        Measure* firstMeasure = nullptr;
+        Measure* lastMeasure = nullptr;
+        if (args != "delete" || !selection.isRange() || !selection.measureRange(&firstMeasure, &lastMeasure) || !firstMeasure
+            || !lastMeasure) {
+            return false;
+        }
+        score->select(firstMeasure, SelectType::REPLACE);
+        score->select(lastMeasure, SelectType::RANGE);
+        const int count = 1 + lastMeasure->measureIndex() - firstMeasure->measureIndex();
+        command(TranslatableString("undoableAction", "Delete %Ln measure(s)", nullptr, count), [score]() { score->cmdTimeDelete(); });
+    } else if (code == TOGGLE_SYSTEM_LOCK) {
+        command(TranslatableString("undoableAction", "Lock/unlock selected system(s)"),
+                [&]() { EditSystemLocks::toggleSystemLock(score, selection.selectedSystems()); });
+    } else if (code == MAKE_INTO_SYSTEM) {
+        if (first && last) {
+            command(TranslatableString("undoableAction", "Create system from selection"),
+                    [&]() { EditSystemLocks::makeIntoSystem(score, first, last); });
+        }
+    } else if (code == MOVE_TO_PREV_SYSTEM) {
+        if (last) {
+            command(TranslatableString("undoableAction", "Move measure to previous system"),
+                    [&]() { EditSystemLocks::moveMeasureToPrevSystem(score, last); });
+        }
+    } else if (first) {
+        command(TranslatableString("undoableAction", "Move measure to next system"),
+                [&]() { EditSystemLocks::moveMeasureToNextSystem(score, first); });
+    }
+    leve::noteInputSelectionNotify(score);
+    return true;
+}
+
+//! Item L10h4: EmptyStavesVisibilitySettingsModel::hideEmptyStavesInSelection (the staves of the selection),
+//! showAllEmptyStaves and resetEmptyStavesVisibility (every staff of its systems)
+bool emptyStavesAction(Score* score, const std::string& args)
+{
+    if (!score->selection().isRange() || (args != "hide" && args != "show" && args != "reset")) {
+        return false;
+    }
+    const bool hide = args == "hide";
+    const std::vector<System*> systems = score->selection().selectedSystems();
+    const staff_idx_t start = hide ? score->selection().staffStart() : 0;
+    const staff_idx_t end = hide ? score->selection().staffEnd() : score->nstaves();
+    const AutoOnOff value = hide ? AutoOnOff::ON : args == "show" ? AutoOnOff::OFF : AutoOnOff::AUTO;
+    score->startCmd(hide ? TranslatableString("undoableAction", "Hide empty staves")
+                    : args == "show" ? TranslatableString("undoableAction", "Show empty staves")
+                    : TranslatableString("undoableAction", "Reset empty staves visibility"));
+    for (System* system : systems) {
+        for (staff_idx_t staffIdx = start; staffIdx < end; ++staffIdx) {
+            score->cmdSetHideStaffIfEmptyOverride(staffIdx, system, value);
+        }
+    }
+    score->endCmd();
+    leve::noteInputSelectionNotify(score);
+    return true;
+}
+
+//! Item L10h4: the Measures section (MeasuresSettingsModel: the systems selected, whether all are locked, and whether they
+//! are not already one locked system) and the Empty staves visibility one's buttons (EmptyStavesVisibilitySettingsModel:
+//! updateCanHideEmptyStavesInSelection, updateCanShowAllEmptyStaves and updateCanResetEmptyStavesVisibility)
+std::string rangeJson(const Score* score)
+{
+    const Selection& selection = score->selection();
+    if (!selection.isRange()) {
+        return "\"measures\": null, \"emptyStaves\": null";
+    }
+    const std::vector<System*> systems = selection.selectedSystems();
+    const bool locked = std::all_of(systems.begin(), systems.end(), [](const System* system) { return system && system->isLocked(); });
+    const MeasureBase* first = selection.startMeasureBase();
+    const MeasureBase* last = selection.endMeasureBase();
+    const bool make = !(first && last && first->isStartOfSystemLock() && last->isEndOfSystemLock()
+                        && first->systemLock() == last->systemLock());
+    bool hide = false;
+    bool show = false;
+    bool reset = false;
+    for (const System* system : systems) {
+        if (!system) {
+            continue;
+        }
+        for (staff_idx_t staffIdx = 0; staffIdx < score->nstaves() && staffIdx < system->staves().size(); ++staffIdx) {
+            const bool shown = system->staff(staffIdx)->show();
+            if (!rendering::score::SystemLayout::canChangeSysStaffVisibility(system, staffIdx)) {
+                continue;
+            }
+            hide = hide || (shown && staffIdx >= selection.staffStart() && staffIdx < selection.staffEnd());
+            show = show || !shown;
+        }
+        for (const MeasureBase* measure : system->measures()) {
+            for (staff_idx_t staffIdx = 0; !reset && measure->isMeasure() && staffIdx < score->nstaves(); ++staffIdx) {
+                reset = toMeasure(measure)->hideStaffIfEmpty(staffIdx) != AutoOnOff::AUTO;
+            }
+        }
+    }
+    return "\"measures\": {\"systems\": " + std::to_string(systems.size()) + ", \"locked\": " + jsonBool(locked) + ", \"makeSystem\": "
+           + jsonBool(make) + "}, \"emptyStaves\": {\"hide\": " + jsonBool(hide) + ", \"show\": " + jsonBool(show) + ", \"reset\": "
+           + jsonBool(reset) + "}";
+}
+
+//! Item L10h4: the Score and part synchronization section (PartsSettings.qml), null without it, and the Playback's
+//! glissando, with a harp's choices (GlissandoPlaybackModel::updateIsHarpGliss)
+std::string partsJson(const Lists& lists)
+{
+    const bool harp = std::any_of(lists.glissandos.begin(), lists.glissandos.end(), [](const EngravingItem* item) {
+        return item->isGlissando() && toGlissando(item)->isHarpGliss().value_or(false);
+    });
+    const std::string parts = std::string("{\"linking\": ") + jsonBool(!lists.partLinks.empty()) + ", \"text\": "
+                              + jsonBool(!lists.partTexts.empty()) + ", \"exclude\": " + jsonBool(!lists.partExcludes.empty()) + "}";
+    return "\"parts\": " + (lists.parts ? parts : std::string("null")) + ", \"harpGliss\": " + jsonBool(harp);
+}
+
+//! Item L10h4: what the panel shows with nothing selected (InspectorListModel::buildModelsForEmptySelection)
+std::string scoreJson(const Score* score)
+{
+    std::string json;
+    for (const auto& [name, sid] : SCORE_STYLES) {
+        json += std::string(json.empty() ? "" : ", ") + "\"" + name + "\": " + jsonBool(score->style().styleB(sid));
+    }
+    return "{\"score\": {" + json + "}}";
 }
 
 //! Item L10h2: the panel's value of a property on the score's selection now
@@ -1780,11 +1987,19 @@ std::string textJson(const Score* score, const Lists& lists)
 
 bool leve::inspectorAction(const std::string& code)
 {
-    return code == INSPECTOR_SET || code == INSPECTOR_RESET || code == INSPECTOR_STYLE || code == INSPECTOR_ARRANGE;
+    return code == INSPECTOR_SET || code == INSPECTOR_RESET || code == INSPECTOR_STYLE || code == INSPECTOR_ARRANGE
+           || code == INSPECTOR_MEASURES || code == INSPECTOR_EMPTY_STAVES || code == MOVE_TO_PREV_SYSTEM || code == MOVE_TO_NEXT_SYSTEM
+           || code == TOGGLE_SYSTEM_LOCK || code == MAKE_INTO_SYSTEM;
 }
 
 bool leve::inspectorDo(Score* score, const std::string& code, const std::string& args)
 {
+    if (code == INSPECTOR_EMPTY_STAVES) {
+        return emptyStavesAction(score, args);
+    }
+    if (code != INSPECTOR_SET && code != INSPECTOR_RESET && code != INSPECTOR_STYLE && code != INSPECTOR_ARRANGE) {
+        return measuresAction(score, code, args);
+    }
     const Lists lists = listsOf(score);
     const std::vector<Property> properties = propertiesOf(lists);
 
@@ -1809,6 +2024,23 @@ bool leve::inspectorDo(Score* score, const std::string& code, const std::string&
 
     const size_t newline = args.find('\n');
     const std::string key = args.substr(0, newline);
+    for (const auto& [name, sid] : SCORE_STYLES) {
+        if (code != INSPECTOR_SET || key != name) {
+            continue;
+        }
+        //! Item L10h4: ScoreAppearanceSettingsModel: updateStyleValue
+        const std::string text = newline == std::string::npos ? std::string() : args.substr(newline + 1);
+        if (text != "0" && text != "1") {
+            return false;
+        }
+        const PropertyValue value(text == "1");
+        if (score->style().styleV(sid) != value) {
+            score->startCmd(TranslatableString("undoableAction", "Edit style"));
+            score->undoChangeStyleVal(sid, value);
+            score->endCmd();
+        }
+        return true;
+    }
     if (code == INSPECTOR_SET && key == STRAIGHT_FLAGS) {
         //! StemSettingsModel::setUseStraightNoteFlags: the score's style
         const PropertyValue straight(args.substr(newline + 1) == "1");
@@ -1910,8 +2142,11 @@ bool leve::inspectorDo(Score* score, const std::string& code, const std::string&
 
 std::string leve::inspectorJson(const Score* score)
 {
-    if (!score || score->selection().isNone()) {
+    if (!score) {
         return "null";
+    }
+    if (score->selection().isNone() || score->selection().elements().empty()) {
+        return scoreJson(score);
     }
     const Lists lists = listsOf(score);
     if (lists.all.empty()) {
@@ -1936,6 +2171,7 @@ std::string leve::inspectorJson(const Score* score)
                        + (verticalOffset ? "true" : "false") + ", \"appearance\": "
                        + (lists.appearance.empty() ? "false" : "true") + ", \"note\": " + (lists.note ? noteJson(score, lists) : "null")
                        + ", \"rest\": " + jsonBool(lists.rest) + ", \"signs\": " + signsJson(lists) + ", \"text\": " + textJson(score, lists)
+                       + ", " + rangeJson(score) + ", " + partsJson(lists)
                        + ", \"properties\": {";
     bool first = true;
     for (const Property& property : propertiesOf(lists)) {

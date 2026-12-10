@@ -65,8 +65,11 @@ foreach ($step in $list) {
     } elseif ($token -like 'nav:*') {
       # Item L10h2: the Nth element after the score's first (Ctrl+Home, Alt+Right)
       $run += ' key:ctrl+home wait:500' + (' key:alt+right' * [int]($token -replace '^nav:', '')) + ' wait:700'
-    } elseif ($token -like 'set:*') {
-      # Item L10h2: the engine's change (check-properties.mjs); here the clicks (real:) do it
+    } elseif ($token -like 'set:*' -or $token -like 'do:*' -or $token -like 'eng:*') {
+      # Item L10h2: the engine's change (check-properties.mjs); here the clicks (real:) do it; item L10h4: do: and eng:
+    } elseif ($token -like 'sel:*') {
+      # Item L10h4: an action of the selection ("sel:<code>:<keys>"), which the engine runs by its code
+      $run += " key:$(($token -split ':')[2]) wait:700"
     } elseif ($token -like 'act:*') {
       $run += " key:$(($token -split ':')[2]) wait:1200"
     } elseif ($token -like 'real:*') {
