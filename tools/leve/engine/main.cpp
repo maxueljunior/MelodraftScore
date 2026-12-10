@@ -5477,16 +5477,19 @@ char* leve_action_palette_xml()
 //! paints them (leve::paintPaletteCell) in `color` (the theme's elementsColor), at the palettes' scale `scale`
 //! (PaletteConfiguration::paletteScaling, the extraMag of PaletteTreeModel's DecorationRole). In the form of leve_page_json, with
 //! "cells": [width, height, the number drawn]. Item L10g2: with `master`, of the master palette tree (item L10g6: 2, of the
-//! Master palette's editors' palettes). In the part "edit". Freed with leve_free.
-char* leve_action_palette_cells(int palette, double width, double height, double scale, const char* color, int master)
+//! Master palette's editors' palettes; item L10g9: 3, of its Symbols). Item L10g9: only the cells from `first`, at most
+//! `most` of them (`most` 0: all). In the part "edit". Freed with leve_free.
+char* leve_action_palette_cells(int palette, double width, double height, double scale, const char* color, int master, int first,
+                                int most)
 {
     const mu::palette::PaletteTree& tree = leve::paletteTreeOf(master);
-    if (!gpaletteScore || !color || width <= 0 || height <= 0 || scale <= 0 || palette < 0
+    if (!gpaletteScore || !color || width <= 0 || height <= 0 || scale <= 0 || palette < 0 || first < 0 || most < 0
         || static_cast<size_t>(palette) >= tree.palettes.size()) {
         return nullptr;
     }
     const mu::palette::Palette& pal = *tree.palettes[palette];
-    const size_t count = pal.cells().size();
+    const size_t from = std::min(static_cast<size_t>(first), pal.cells().size());
+    const size_t count = most ? std::min(pal.cells().size() - from, static_cast<size_t>(most)) : pal.cells().size() - from;
     std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
     {
         Painter painter(provider, "leve");
@@ -5500,7 +5503,8 @@ char* leve_action_palette_cells(int palette, double width, double height, double
         const Color ink = Color::fromString(color);
         for (size_t i = 0; i < count; ++i) {
             painter.save();
-            leve::paintPaletteCell(painter, *pal.cells()[i], pal.mag() * scale, RectF(0.0, height * static_cast<double>(i), width, height), ink);
+            leve::paintPaletteCell(painter, *pal.cells()[from + i], pal.mag() * scale, RectF(0.0, height * static_cast<double>(i), width, height),
+                                   ink);
             painter.restore();
         }
         painter.endObject();
@@ -5510,6 +5514,66 @@ char* leve_action_palette_cells(int palette, double width, double height, double
     const std::string head = "{\"cells\": [" + std::to_string(width) + ", " + std::to_string(height) + ", " + std::to_string(count) + "], ";
     const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
     return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
+}
+
+static Score* shownScore();
+
+//! Item L10g9: the Master palette's Symbols' music fonts (SymbolDialog's fontList: engravingFonts()->fonts(), in their
+//! order), as JSON {"fonts": [[name, file], …], "score": the index of the shown score's musicalSymbolFont, else 0}; each
+//! file as the page downloads it (its metadata.json is next to it). In the part "edit". Freed with leve_free.
+char* leve_action_symbol_fonts()
+{
+    if (!s_engravingFonts) {
+        return nullptr;
+    }
+    const Score* score = s_score ? shownScore() : nullptr;
+    const std::string styleFont = score ? score->style().styleSt(Sid::musicalSymbolFont).toStdString() : "";
+    std::string list;
+    int index = 0;
+    int chosen = -1;
+    for (const IEngravingFontPtr& font : s_engravingFonts->fonts()) {
+        if (chosen < 0 && !styleFont.empty() && font->name() == styleFont) {
+            chosen = index;
+        }
+        const auto file = s_musicFonts.find(muse::strings::toLower(font->name()));
+        std::string path = file != s_musicFonts.end() ? file->second : "";
+        if (path.rfind(":/", 0) == 0) {
+            path = path.substr(2);
+        }
+        list += std::string(list.empty() ? "[" : ", [") + jsonText(String::fromStdString(font->name())) + ", "
+                + jsonText(String::fromStdString(path)) + "]";
+        ++index;
+    }
+    return copyText("{\"fonts\": [" + list + "], \"score\": " + std::to_string(std::max(chosen, 0)) + "}");
+}
+
+//! Item L10g9: the Master palette's Symbols (SymbolDialog::createSymbols): the symbols of the SMuFL range number `range`
+//! of leve_action_symbol_ranges, in the music font number `font` of leve_action_symbol_fonts (loaded now, as
+//! engravingFonts()->fontByName does), those whose names contain `search` in any case, with the system flag `system`
+//! (leve::symbolPalette; the palette 0 of leve_action_palette_cells' tree 3). As JSON {"grid": [width, height], "cells":
+//! [[SMuFL name, name in the app's language], …]}; a cell is applied and dropped as "msym <SMuFL name> <font> <system>"
+//! ("palette-apply", "palette-drop"). In the part "edit". Freed with leve_free.
+char* leve_action_symbol_palette(int range, int font, const char* search, int system)
+{
+    if (!gpaletteScore || !s_engravingFonts || !search || range < 0 || font < 0) {
+        return nullptr;
+    }
+    const auto& ranges = Smufl::smuflRanges();
+    const std::vector<IEngravingFontPtr> fonts = s_engravingFonts->fonts();
+    if (static_cast<size_t>(range) >= ranges.size() || static_cast<size_t>(font) >= fonts.size()) {
+        return nullptr;
+    }
+    //! (init the font if not done yet)
+    s_engravingFonts->fontByName(fonts[font]->name());
+    leve::symbolPalette(std::next(ranges.begin(), range)->second, fonts[font], String::fromUtf8(search), system != 0);
+    const mu::palette::Palette& palette = *leve::paletteTreeOf(3).palettes.front();
+    std::string cells;
+    for (const mu::palette::PaletteCellPtr& cell : palette.cells()) {
+        cells += std::string(cells.empty() ? "[\"" : ", [\"") + SymNames::nameForSymId(toSymbol(cell->element.get())->sym()).ascii()
+                 + "\", " + jsonText(cell->name) + "]";
+    }
+    return copyText("{\"grid\": [" + std::to_string(palette.gridWidth()) + ", " + std::to_string(palette.gridHeight()) + "], \"cells\": ["
+                    + cells + "]}");
 }
 
 //! Item L10g6: a command of the Master palette's editors, "Create key signature" and "Create time signature"

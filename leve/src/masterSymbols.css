@@ -1,0 +1,89 @@
+/* The Master palette's Symbols (masterSymbols.ts, item L10g9), downloaded with them: SymbolDialog in the Master
+   palette's page. The range, Search and Clear at the top; the palette, which scrolls by itself and makes only the rows
+   in view; System flag and Font: at the bottom. The cells are the Palettes panel's (palettes.css). */
+.mp-page.mp-page-symbols {
+  overflow: hidden;
+}
+.mps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+.mps-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(0, 1fr) auto;
+  gap: 8px;
+  flex: none;
+}
+.mps-bar .inp,
+.mps-foot .inp {
+  min-width: 0;
+  height: var(--hit);
+}
+.mps-search::placeholder {
+  color: var(--ink-soft);
+}
+.mps-scroll {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 96px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--rule);
+  background: #fff;
+  scrollbar-color: var(--ink-soft) transparent;
+  scrollbar-width: thin;
+}
+.mps-spacer {
+  position: relative;
+}
+.mps-grid.pal-grid {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  border: 0;
+}
+/* A cell whose piece the engine has not drawn yet: a quiet line in place of the symbol */
+.mps-grid .pal-cell[aria-busy='true']::after {
+  content: '';
+  position: absolute;
+  inset: 50% 30% auto;
+  height: 2px;
+  background: var(--rule);
+}
+.mps-none {
+  margin: 0;
+  padding: 16px;
+}
+.mps-none[hidden] {
+  display: none;
+}
+.mps-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex: none;
+}
+.mps-font-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mps-font-row label {
+  font-weight: 700;
+}
+@media (max-width: 600px) {
+  /* On a phone: the range over Search and Clear */
+  .mps-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .mps-range {
+    grid-column: 1 / -1;
+  }
+}

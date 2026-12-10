@@ -41,7 +41,7 @@ const KEYS_STORE = 'leve.keySignatures';
 const TIMES_STORE = 'leve.timeSignatures';
 
 /** MasterPalette's list, by the palettes' types: the master tree's palettes, the editors in place of its key and time
- *  signatures (its Symbols are not here yet: L10g9) */
+ *  signatures; then its Symbols (item L10g9, masterSymbols.ts) */
 const ORDER = [
   'Clef', 'KeySig', 'TimeSig', 'Bracket', 'Accidental', 'Articulation', 'Ornament', 'Breath', 'GraceNote', 'NoteHead',
   'Line', 'BarLine', 'Arpeggio', 'Tremolo', 'Text', 'Tempo', 'Dynamic', 'Fingering', 'Repeat', 'FretboardDiagram',
@@ -87,6 +87,8 @@ interface Texts {
   master: Map<string, string>;
   keys: Map<string, string>;
   times: Map<string, string>;
+  /** Item L10g9: SymbolDialog's (SymbolDialogBase) */
+  symbols: Map<string, string>;
 }
 
 /** What both windows share: the texts, the master tree and the editors' palettes, asked of the engine once (the
@@ -110,6 +112,7 @@ class Shared {
       master: paletteTexts(source, ['MasterPalette']),
       keys: paletteTexts(source, ['KeyEdit']),
       times: paletteTexts(source, ['TimeDialogBase']),
+      symbols: paletteTexts(source, ['SymbolDialogBase']),
     }));
     return this.textsAsked;
   }
@@ -687,7 +690,10 @@ export class MasterPalette {
   private readonly page: HTMLElement;
   private readonly title: HTMLElement;
   /** The list's entries: a palette of the master tree, or an editor */
-  private entries: { name: string; kind: 'palette' | 'keys' | 'times'; palette: number }[] = [];
+  private entries: { name: string; kind: 'palette' | 'keys' | 'times' | 'symbols'; palette: number }[] = [];
+  /** Item L10g9: the Symbols, made when first chosen and kept (each range keeps its search, font and flag) */
+  private symbols: import('./masterSymbols').SymbolsPage | null = null;
+  private symbolsLoading: Promise<import('./masterSymbols').SymbolsPage> | null = null;
   private current = 0;
   private built: Promise<boolean> | null = null;
   private grids: Grid[] = [];
@@ -789,6 +795,8 @@ export class MasterPalette {
       const kind = type === 'KeySig' ? 'keys' : type === 'TimeSig' ? 'times' : 'palette';
       return [{ name: master[palette].name, kind, palette } as const];
     });
+    // (MasterPalette's last item, "Symbols", over SymbolDialog's ranges)
+    this.entries.push({ name: texts.palette.get('Symbols') ?? 'Symbols', kind: 'symbols', palette: -1 });
     this.tabs.replaceChildren(
       ...this.entries.map((entry, index) => {
         const tab = document.createElement('button');
@@ -841,6 +849,11 @@ export class MasterPalette {
     this.grids = [];
     const texts = this.texts;
     const tr = (source: string, arg?: string) => this.tr(source, arg);
+    this.page.classList.toggle('mp-page-symbols', entry.kind === 'symbols');
+    if (entry.kind === 'symbols') {
+      void this.showSymbols(entry.name, index);
+      return;
+    }
     const scroll = document.createElement('div');
     scroll.className = 'mp-scroll';
     if (entry.kind === 'palette') {
@@ -907,6 +920,47 @@ export class MasterPalette {
 
   private layout(): void {
     for (const grid of this.grids) grid.layout();
+    if (this.entries[this.current]?.kind === 'symbols') this.symbols?.layout();
+  }
+
+  /** Item L10g9: the Symbols (SymbolDialog), downloaded and made the first time */
+  private async showSymbols(name: string, index: number): Promise<void> {
+    const texts = this.texts!;
+    this.page.setAttribute('aria-busy', 'true');
+    this.symbolsLoading ??= import('./masterSymbols').then(
+      ({ SymbolsPage }) =>
+        new SymbolsPage(
+          {
+            engine: this.shared.host.engine,
+            ready: async () => !!(await this.shared.master()),
+            fontsReady: this.shared.host.fontsReady,
+            apply: (args) => this.shared.host.apply(args),
+            tr: (source) => texts.symbols.get(source) ?? source,
+            paletteTr: (source) => this.tr(source),
+          },
+          name,
+        ),
+    );
+    const symbols = await this.symbolsLoading.catch((error: unknown) => {
+      console.error('master palette symbols:', error);
+      this.symbolsLoading = null;
+      return null;
+    });
+    if (this.current !== index) return;
+    this.page.removeAttribute('aria-busy');
+    if (!symbols) return;
+    this.symbols = symbols;
+    this.page.replaceChildren(symbols.el);
+    if (!(await symbols.start()) && this.current === index) {
+      const failed = document.createElement('p');
+      failed.className = 'empty';
+      failed.textContent = t('palettesFailed');
+      this.page.replaceChildren(failed);
+      this.symbols = null;
+      this.symbolsLoading = null;
+      return;
+    }
+    symbols.layout();
   }
 }
 

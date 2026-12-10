@@ -30,7 +30,10 @@
 namespace muse::draw {
 class Painter;
 }
+#include "engraving/types/symid.h"
+
 namespace mu::engraving {
+class IEngravingFont;
 class XmlReader;
 class XmlWriter;
 }
@@ -263,8 +266,14 @@ bool paletteEdit(const std::string& command);
 std::string palettePool(size_t palette, int master);
 //! The engine's texts translated with the status bar's (main.cpp's s_statusScope) while `on`; returns what it was
 bool statusScope(bool on);
+//! Item L10g9: the Master palette's Symbols (SymbolDialog::createSymbols): a palette of 64 by 64 with its grid drawn, a
+//! Symbol in the music font `font` for each of `ids` (a SMuFL range) whose name in the app's language
+//! (SymNames::translatedUserNameForSymId) contains `search` in any case, each with the system flag `systemFlag`
+//! (systemFlagChanged); the tree 3 of paletteTreeOf, its one palette, until made again
+void symbolPalette(const std::vector<mu::engraving::SymId>& ids, const std::shared_ptr<mu::engraving::IEngravingFont>& font,
+                   const muse::String& search, bool systemFlag);
 //! The cell `cell` of the palette `palette` of the tree `tree`: 0 paletteTree(), 1 masterPaletteTree() (item L10g2), 2
-//! editorPaletteTree() (item L10g6); or null
+//! editorPaletteTree() (item L10g6), 3 the Master palette's Symbols (item L10g9); or null
 const mu::palette::PaletteCell* paletteCell(size_t palette, size_t cell, int tree = 0);
 //! The tree `tree` (as paletteCell's)
 const mu::palette::PaletteTree& paletteTreeOf(int tree);

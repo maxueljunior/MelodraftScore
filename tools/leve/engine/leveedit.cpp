@@ -5034,28 +5034,58 @@ void applyPaletteElementToRange(EngravingItem* element, Score* score, const Sele
 
 //! Item L10g: "palette-apply" (see PALETTE_APPLY). NotationInteraction::applyPaletteElement ("Apply palette element:
 //! %1") with the element of a palette's cell, `args` "cell P C M" (the cell C of the palette P of leve::paletteTree;
-//! "master P C M", of leve::masterPaletteTree; item L10g6: "editor P C M", of leve::editorPaletteTree), or
+//! "master P C M", of leve::masterPaletteTree; item L10g6: "editor P C M", of leve::editorPaletteTree; item L10g9:
+//! "symbols 0 C M", of the Master palette's Symbols, leve::symbolPalette), or
 //! of a cell of Insert special characters with no text edited, "sym <SMuFL name> M" (a Symbol) or "char <hexadecimal>
 //! M" (an FSymbol); M the keys held, 1 for Shift and 2 for Ctrl. False when there is nothing selected or no such cell.
 //! The element of a palette's cell or of a cell of Insert special characters, read from `in`: "cell P C", "master P C", "editor P C",
 //! "sym <SMuFL name>" or "char <hexadecimal>" (paletteApply's). Null for no such cell, and for an instrument change
 //! (which asks for the instrument) and a fretboard diagram (whose chord symbol is edited next): not yet. `owned` keeps
 //! the element made here (a Symbol or an FSymbol).
+//! The tree of the cells "cell", "master", "editor" and (item L10g9: the Master palette's Symbols) "symbols", as
+//! leve::paletteCell numbers them
+int paletteTreeNumber(const std::string& kind)
+{
+    return kind == "symbols" ? 3 : kind == "editor" ? 2 : kind == "master" ? 1 : 0;
+}
+
 EngravingItem* paletteElementOf(std::istream& in, std::unique_ptr<EngravingItem>& owned)
 {
     std::string kind;
     in >> kind;
-    if (kind == "cell" || kind == "master" || kind == "editor") {
+    if (kind == "cell" || kind == "master" || kind == "editor" || kind == "symbols") {
         size_t palette = 0;
         size_t cell = 0;
         if (!(in >> palette >> cell)) {
             return nullptr;
         }
-        const mu::palette::PaletteCell* found = leve::paletteCell(palette, cell, kind == "editor" ? 2 : kind == "master" ? 1 : 0);
+        const mu::palette::PaletteCell* found = leve::paletteCell(palette, cell, paletteTreeNumber(kind));
         if (!found || !found->element || found->element->isInstrumentChange() || found->element->isFretDiagram()) {
             return nullptr;
         }
         return found->element.get();
+    }
+    if (kind == "msym") {
+        //! Item L10g9: a cell of the Master palette's Symbols (SymbolDialog::createSymbols' Symbol: setSym with the music
+        //! font chosen, and the system flag of systemFlagChanged), by itself, so that it is the same done again
+        std::string name;
+        size_t font = 0;
+        int system = 0;
+        if (!(in >> name >> font >> system)) {
+            return nullptr;
+        }
+        static muse::GlobalInject<IEngravingFontsProvider> engravingFonts;
+        const std::vector<IEngravingFontPtr> fonts = engravingFonts()->fonts();
+        const SymId id = SymNames::symIdByName(String::fromUtf8(name.c_str()));
+        if (id == SymId::noSym || font >= fonts.size()) {
+            return nullptr;
+        }
+        engravingFonts()->fontByName(fonts[font]->name());
+        Symbol* symbol = Factory::createSymbol(gpaletteScore->dummy());
+        symbol->setSym(id, fonts[font]);
+        symbol->setSystemFlag(system != 0);
+        owned.reset(symbol);
+        return owned.get();
     }
     if (kind != "sym" && kind != "char") {
         return nullptr;
@@ -5139,10 +5169,17 @@ bool paletteApplyToText(Score* score, const std::string& args)
     std::string kind;
     size_t palette = 0;
     size_t cell = 0;
-    if (!(in >> kind >> palette >> cell) || (kind != "cell" && kind != "master")) {
+    //! (item L10g9: a symbol of the Master palette's Symbols, as Insert special characters' symbols: TextBase::drop takes
+    //! its SymId alone)
+    if (args.rfind("msym ", 0) == 0) {
+        std::string name;
+        in >> kind >> name;
+        return textInsert(score, "sym " + name);
+    }
+    if (!(in >> kind >> palette >> cell) || (kind != "cell" && kind != "master" && kind != "editor" && kind != "symbols")) {
         return false;
     }
-    const mu::palette::PaletteCell* found = leve::paletteCell(palette, cell, kind == "master");
+    const mu::palette::PaletteCell* found = leve::paletteCell(palette, cell, paletteTreeNumber(kind));
     const EngravingItem* element = found ? found->element.get() : nullptr;
     if (element && element->isSymbol()) {
         return textInsert(score, "sym " + std::string(SymNames::nameForSymId(toSymbol(element)->sym()).ascii()));

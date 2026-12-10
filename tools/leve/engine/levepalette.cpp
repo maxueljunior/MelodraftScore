@@ -23,6 +23,7 @@
 #include "engraving/dom/image.h"
 #include "engraving/dom/imageStore.h"
 #include "engraving/dom/masterscore.h"
+#include "engraving/dom/symbol.h"
 #include "engraving/dom/textbase.h"
 #include "engraving/dom/tremolosinglechord.h"
 #include "engraving/dom/tremolotwochord.h"
@@ -33,6 +34,7 @@
 #include "engraving/rw/xmlwriter.h"
 #include "engraving/style/defaultstyle.h"
 #include "engraving/types/constants.h"
+#include "engraving/types/symnames.h"
 #include "draw/types/brush.h"
 #include "draw/types/pen.h"
 #include "io/buffer.h"
@@ -1057,8 +1059,38 @@ const PaletteTree& leve::masterPaletteTree()
     return *s_masterTree;
 }
 
+namespace {
+//! Item L10g9: the Master palette's Symbols (SymbolDialog's PaletteWidget), made by leve::symbolPalette
+PaletteTreePtr s_symbols;
+}
+
+void leve::symbolPalette(const std::vector<SymId>& ids, const IEngravingFontPtr& font, const muse::String& search, bool systemFlag)
+{
+    paletteTree();
+    //! (PaletteWidget's own palette: Palette's 64 by 64 grid, at mag 1; setDrawGrid(true))
+    PalettePtr palette = std::make_shared<Palette>(0, Palette::Type::Custom);
+    palette->setDrawGrid(true);
+    const bool was = leve::statusScope(true);
+    for (SymId id : ids) {
+        const muse::String name = SymNames::translatedUserNameForSymId(id);
+        if (search.isEmpty() || name.contains(search, muse::CaseInsensitive)) {
+            auto symbol = std::make_shared<Symbol>(gpaletteScore->dummy());
+            symbol->setSym(id, font);
+            symbol->setSystemFlag(systemFlag);
+            palette->appendElement(symbol, name);
+        }
+    }
+    leve::statusScope(was);
+    s_symbols = std::make_shared<PaletteTree>();
+    s_symbols->append(palette);
+}
+
 const PaletteTree& leve::paletteTreeOf(int tree)
 {
+    if (tree == 3) {
+        static const PaletteTree none;
+        return s_symbols ? *s_symbols : none;
+    }
     return tree == 2 ? editorPaletteTree() : tree == 1 ? masterPaletteTree() : paletteTree();
 }
 

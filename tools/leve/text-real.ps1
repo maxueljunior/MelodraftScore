@@ -42,9 +42,9 @@ foreach ($step in $list) {
   foreach ($token in $step.keys) {
     if ($token -like 'find:*') {
       $run += " key:esc key:esc key:ctrl+f wait:400 key:ctrl+a type:$($token -replace 'find:', '') wait:400 key:enter wait:700"
-    } elseif ($token -like 'ins:*' -or $token -like 'spc:*') {
+    } elseif ($token -like 'ins:*' -or $token -like 'spc:*' -or $token -like 'msym:*') {
       # Item L10c4: the engine's text-insert (check-text.mjs), and item L10g2's palette-apply of the dialog's cell with no
-      # text edited; here the dialog's clicks (real:) do it
+      # text edited; item L10g9: a cell of the Master palette's Symbols (check-palettes.mjs); here the clicks (real:) do it
     } elseif ($token -like 'pal:*') {
       # Item L10g: a palette's cell by its name (check-palettes.mjs): the palettes' search (Ctrl+F9) with the name typed,
       # and Enter, which applies the first cell found (PaletteTree's applyCurrentElement); Esc ends the search

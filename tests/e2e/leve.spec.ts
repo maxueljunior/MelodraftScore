@@ -10561,7 +10561,8 @@ test.describe('light version', () => {
     await expect(window).toBeVisible();
     await expect(window.locator('#mp-title')).toHaveText('Paleta principal');
     const tabs = window.locator('.mp-tab');
-    await expect(tabs).toHaveCount(24);
+    // (the 24 palettes, and Symbols: item L10g9)
+    await expect(tabs).toHaveCount(25);
     await expect(tabs.first()).toHaveText('Claves');
     await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
     await expect(window.locator('.pal-cell').first().locator('.pal-icon')).toHaveAttribute('style', /blob:/);
@@ -10676,6 +10677,99 @@ test.describe('light version', () => {
       expect(box.y + box.height).toBeLessThanOrEqual(size.height);
       expect((await window.getByRole('button', { name: 'Limpar' }).boundingBox())!.height).toBeGreaterThanOrEqual(size.width < 1100 ? 44 : 32);
       await window.locator('.mp-head button').click();
+    }
+    expect(errors).toEqual([]);
+  });
+
+  // Item L10g9: the Master palette's Symbols (SymbolDialog): All symbols in the score's font, a cell applied, the
+  // search, a font of its own, System flag, the keyboard, another range (each keeps its own fields), and the three screens
+  test('Master palette: Symbols', async ({ page }) => {
+    test.setTimeout(240_000);
+    page.setDefaultTimeout(30_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/note-input/recorded.mscz');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(2, { timeout: 60_000 });
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    const symbols = async () => {
+      const { files } = await dumpOf(page);
+      const text = Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+      return [...text.matchAll(/<Symbol>[\s\S]*?<\/Symbol>/g)].map((m) => m[0].replace(/\s+/g, ' ').replace(/ <eid>.*?<\/eid>/, ''));
+    };
+    await page.keyboard.press('Shift+F9');
+    const window = page.locator('#master-palette');
+    const tab = window.locator('.mp-tab').last();
+    await expect(tab).toHaveText('Símbolos');
+    await tab.click();
+    const range = window.locator('.mps-range');
+    await expect(range).toHaveValue(await range.locator('option').first().getAttribute('value') as string);
+    await expect(range.locator('option').first()).toHaveText('All symbols');
+    await expect(window.locator('#mps-font')).toHaveValue('1');
+    await expect(window.locator('#mps-font option:checked')).toHaveText('Leland');
+    const grid = window.locator('.mps-grid');
+    const first = grid.locator('.pal-cell').first();
+    await expect(first.locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+    const all = Number(await window.locator('.mps').getAttribute('data-cells'));
+    expect(all).toBeGreaterThan(2500);
+    // (only the rows in view are made)
+    expect(await grid.locator('.pal-cell').count()).toBeLessThan(200);
+    await page.screenshot({ path: 'test-results/master-symbols-1600.png' });
+    // a cell clicked: the symbol in the score's font on the note selected; the cell selected
+    await first.click();
+    await expect.poll(symbols).toEqual(['<Symbol> <name>accdnRH3RanksPiccolo</name> <font>Leland</font> </Symbol>']);
+    await expect(first).toHaveAttribute('aria-selected', 'true');
+    // the search: the names in the app's language, in any case; nothing found says so
+    await window.locator('.mps-search').fill('SUSTENIDO');
+    await expect.poll(async () => Number(await window.locator('.mps').getAttribute('data-cells'))).toBeLessThan(all);
+    const found = Number(await window.locator('.mps').getAttribute('data-cells'));
+    expect(found).toBeGreaterThan(10);
+    for (const name of await grid.locator('.pal-cell').evaluateAll((cells) => cells.slice(0, 20).map((c) => c.getAttribute('aria-label') ?? '')))
+      expect(name.toLowerCase()).toContain('sustenido');
+    await window.locator('.mps-search').fill('qqzzqq');
+    await expect(window.locator('.mps-none')).toBeVisible();
+    await window.getByRole('button', { name: 'Limpar' }).click();
+    await expect(window.locator('.mps')).toHaveAttribute('data-cells', String(all));
+    // the font Bravura, System flag on: the cell applied in that font (the flag, against the real app: check-palettes.mjs, y02)
+    await window.locator('#mps-font').selectOption({ label: 'Bravura' });
+    await expect(grid.locator('.pal-cell').first().locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+    await window.getByLabel('Indicador de Sistema').check();
+    // the keyboard: the second cell, Enter
+    await grid.locator('.pal-cell').first().focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(grid.locator('.pal-cell').nth(1)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await symbols()).filter((s) => s.includes('accdnRH3RanksClarinet') && s.includes('Bravura')).length).toBe(1);
+    // another range: its own fields (the score's font, no flag); back to All symbols, its own kept
+    await range.selectOption({ label: 'Analytics' });
+    await expect(window.locator('.mps')).toHaveAttribute('data-cells', '12');
+    await expect(window.locator('#mps-font option:checked')).toHaveText('Leland');
+    await expect(window.getByLabel('Indicador de Sistema')).not.toBeChecked();
+    await range.selectOption({ label: 'All symbols' });
+    await expect(window.locator('#mps-font option:checked')).toHaveText('Bravura');
+    await expect(window.getByLabel('Indicador de Sistema')).toBeChecked();
+
+    // The three screens: the window within the screen, the cells drawn, the controls large enough
+    for (const size of [{ width: 1600, height: 1000 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      await expect(window).toBeVisible();
+      if (size.width < 600) await expect(window.locator('.mp-choose')).toHaveValue(String((await window.locator('.mp-choose option').count()) - 1));
+      await expect(grid.locator('.pal-cell').first().locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+      await page.screenshot({ path: `test-results/master-symbols-${size.width}.png` });
+      const box = (await window.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+      for (const control of [window.getByRole('button', { name: 'Limpar' }), window.locator('#mps-font'), window.locator('.mps-search')]) {
+        const r = (await control.boundingBox())!;
+        expect(r.height).toBeGreaterThanOrEqual(size.width < 1100 ? 44 : 32);
+        expect(r.x + r.width).toBeLessThanOrEqual(box.x + box.width);
+      }
     }
     expect(errors).toEqual([]);
   });

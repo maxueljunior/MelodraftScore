@@ -1,0 +1,7 @@
+[
+  {"name": "Symbols, All symbols: the first cell (the score's font, Leland)", "keys": ["find:2", "real:key:shift+f9", "real:wait:2500", "real:click:454,767", "real:wait:2500", "real:click:853,263", "msym:All%20symbols:Leland::0:0"]},
+  {"name": "System flag on: the second cell", "keys": ["find:3", "real:click:811,830", "real:wait:800", "real:click:933,263", "msym:All%20symbols:Leland::1:1"]},
+  {"name": "System flag off, the font Bravura: the first cell", "keys": ["find:4", "real:click:811,830", "real:wait:800", "real:click:1408,831", "real:wait:1200", "real:type:b", "real:wait:800", "real:key:enter", "real:wait:2500", "real:click:853,263", "msym:All%20symbols:Bravura::0:0"]},
+  {"name": "Search \"sharp\" (still Bravura): the first cell found", "keys": ["find:5", "real:click:925,183", "real:wait:500", "real:text:sharp", "real:wait:2000", "real:click:853,263", "msym:All%20symbols:Bravura:sharp:0:0"]},
+  {"name": "Clear, then the range Analytics (the score's font): its first cell", "keys": ["find:6", "real:click:1144,183", "real:wait:2000", "real:click:481,842", "real:wait:2500", "real:click:853,463", "msym:Analytics:Leland::0:0"]}
+]

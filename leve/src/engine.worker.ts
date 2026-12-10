@@ -55,6 +55,7 @@ import {
   type DrumPreview,
   type KitNoteheads,
   type SymbolIcons,
+  type SymbolFonts,
   type PaletteCells,
   type SigEditor,
   type KeyCanvas,
@@ -2900,6 +2901,35 @@ async function handle(data: EngineRequest): Promise<void> {
         });
         break;
       }
+      case 'symbolFonts': {
+        // Item L10g9: the Master palette's Symbols' music fonts (leve_action_symbol_fonts, in the part "edit")
+        if (!engine) throw new Error('the engine has not started');
+        await loadPart('edit');
+        const json = text(engine.ccall('leve_action_symbol_fonts', 'number', []));
+        reply({ id: data.id, ok: true, result: json === null ? null : JSON.parse(json) });
+        break;
+      }
+      case 'symbolPalette': {
+        // Item L10g9: the Master palette's Symbols of a range, a font, a search and the system flag
+        // (leve_action_symbol_palette, in the part "edit"); the font's files downloaded first, with the ranges
+        if (!engine) throw new Error('the engine has not started');
+        await loadPart('edit');
+        const fonts = (JSON.parse(text(engine.ccall('leve_action_symbol_fonts', 'number', [])) ?? '{"fonts":[]}') as SymbolFonts).fonts;
+        const file = fonts[data.font]?.[1];
+        const files = ['fonts/smufl/ranges.json', ...PALETTE_FILES];
+        if (file) files.push(file, `${file.slice(0, file.lastIndexOf('/'))}/metadata.json`);
+        await loadAhead(files);
+        const json = text(
+          engine.ccall(
+            'leve_action_symbol_palette',
+            'number',
+            ['number', 'number', 'string', 'number'],
+            [data.range, data.font, data.search, data.system ? 1 : 0],
+          ),
+        );
+        reply({ id: data.id, ok: true, result: json === null ? null : JSON.parse(json) });
+        break;
+      }
       case 'palettePool': {
         // Item L10g5: the "More" popup of a palette (leve_action_palette_pool, in the part "edit")
         if (!engine) throw new Error('the engine has not started');
@@ -2916,8 +2946,17 @@ async function handle(data: EngineRequest): Promise<void> {
           engine.ccall(
             'leve_action_palette_cells',
             'number',
-            ['number', 'number', 'number', 'number', 'string', 'number'],
-            [data.palette, data.width, data.height, data.scale, data.color, data.editors ? 2 : data.master ? 1 : 0],
+            ['number', 'number', 'number', 'number', 'string', 'number', 'number', 'number'],
+            [
+              data.palette,
+              data.width,
+              data.height,
+              data.scale,
+              data.color,
+              data.symbols ? 3 : data.editors ? 2 : data.master ? 1 : 0,
+              data.first ?? 0,
+              data.count ?? 0,
+            ],
           ),
         );
         if (json === null) {

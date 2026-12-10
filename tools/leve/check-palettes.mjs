@@ -96,7 +96,7 @@ if (json(call('leve_action_palettes', 'number', ['string', 'number'], [ACTIONS, 
 let drawn = 0;
 palettes.forEach((palette, index) => {
   const [w, h] = palette.grid;
-  const cells = json(call('leve_action_palette_cells', 'number', ['number', 'number', 'number', 'number', 'string', 'number'], [index, w, h, 1, '#000000', 0]));
+  const cells = json(call('leve_action_palette_cells', 'number', ['number', 'number', 'number', 'number', 'string', 'number', 'number', 'number'], [index, w, h, 1, '#000000', 0, 0, 0]));
   if (!cells || cells.cells[2] !== palette.cells.length) fail(`${palette.name}: its cells were not drawn`);
   else drawn += palette.cells.length;
   const noAction = palette.cells.filter((c) => c.type === 'ActionIcon' && !c.action);
@@ -110,7 +110,7 @@ if (JSON.stringify(master.map((p) => p.name)) !== JSON.stringify(palettes.map((p
 let masterDrawn = 0;
 master.forEach((palette, index) => {
   const [w, h] = palette.grid;
-  const cells = json(call('leve_action_palette_cells', 'number', ['number', 'number', 'number', 'number', 'string', 'number'], [index, w, h, 1, '#000000', 1]));
+  const cells = json(call('leve_action_palette_cells', 'number', ['number', 'number', 'number', 'number', 'string', 'number', 'number', 'number'], [index, w, h, 1, '#000000', 1, 0, 0]));
   if (!cells || cells.cells[2] !== palette.cells.length) fail(`master ${palette.name}: its cells were not drawn`);
   else masterDrawn += palette.cells.length;
   if (palette.cells.length < palettes[index].cells.length) fail(`master ${palette.name}: fewer cells than the default palette`);
@@ -525,7 +525,7 @@ function runDropStep(step, name, real) {
   else console.log(`the editors: ${tree[0].cells.length} key signatures (read only), ${tree[1].cells.length} time signatures, ${tree[2].cells.length} accidentals`);
   tree.forEach((palette, index) => {
     const [w, h] = palette.grid;
-    const cells = json(call('leve_action_palette_cells', 'number', ['number', 'number', 'number', 'number', 'string', 'number'], [index, w, h, 1, '#000000', 2]));
+    const cells = json(call('leve_action_palette_cells', 'number', ['number', 'number', 'number', 'number', 'string', 'number', 'number', 'number'], [index, w, h, 1, '#000000', 2, 0, 0]));
     if (!cells || cells.cells[2] !== palette.cells.length) fail(`editors ${palette.name}: its cells were not drawn`);
   });
   // TimeDialog: a cell clicked fills the fields (paletteChanged); 4/4 first (sp->setSelected(2))
@@ -612,6 +612,92 @@ function runDropStep(step, name, real) {
   else console.log(`"Create time signature" of the palette's "More": 5/8 put at the palette's end, custom ("${last.name}")`);
   engine.FS.unlink('/work/palettes.xml');
   call('leve_action_palettes', 'number', ['string', 'number'], [ACTIONS, 0]);
+}
+
+// Item L10g9: the Master palette's Symbols (SymbolDialog). The music fonts (the score's first chosen), every range made
+// and drawn in pieces, the search (the names in any case), and the steps of tests/fixtures/palettes/symbol-steps.json on
+// recorded.mscz, each against the real app's .mscx after the same step (yNN.mscz, by text-real.ps1 -prefix y: the Master
+// palette opened, Symbols, a cell clicked by its place on the screen, System flag, the font Bravura chosen, a search
+// typed, the range Analytics). A step's "msym:RANGE:FONT:SEARCH:SYSTEM:CELL" makes the palette of that range, font,
+// search and system flag, and applies its cell CELL as the page does ("palette-apply msym <SMuFL name> <font>
+// <system> M"); then Undo to the start, Redo, and the changes done again in the score opened anew.
+{
+  leve.open(SCORE);
+  const fonts = json(call('leve_action_symbol_fonts', 'number', [], []));
+  const ranges = json(call('leve_action_symbol_ranges', 'number', [], []));
+  const names = fonts?.fonts.map(([name]) => name) ?? [];
+  const DESKTOP_FONTS = ['Bravura', 'Leland', 'Emmentaler', 'Gonville', 'MuseJazz', 'Petaluma', 'Finale Maestro', 'Finale Broadway'];
+  if (JSON.stringify(names) !== JSON.stringify(DESKTOP_FONTS) || names[fonts.score] !== 'Leland' || fonts.fonts.some(([, file]) => !file.endsWith('.otf')))
+    fail(`the symbols' fonts: ${JSON.stringify(fonts)}`);
+  else console.log(`symbols' fonts: ${names.join(', ')}; the score's: ${names[fonts.score]}`);
+  const make = (range, font, search = '', system = 0) =>
+    json(call('leve_action_symbol_palette', 'number', ['number', 'number', 'string', 'number'], [range, font, search, system]));
+  const draw = (first, count) =>
+    json(call('leve_action_palette_cells', 'number', ['number', 'number', 'number', 'number', 'string', 'number', 'number', 'number'], [0, 64, 64, 1, '#000000', 3, first, count]));
+  let cells = 0;
+  ranges.forEach(([name, count], index) => {
+    const made = make(index, fonts.score);
+    if (!made || made.cells.length !== count || made.grid.join() !== '64,64') fail(`range ${name}: ${made?.cells.length} cells of ${count}`);
+    else cells += count;
+  });
+  const all = ranges.findIndex(([name]) => name === 'All symbols');
+  const allMade = make(all, fonts.score);
+  const pieces = [[0, 64], [64, 64], [allMade.cells.length - 10, 64]].map(([first, count]) => draw(first, count)?.cells[2]);
+  if (allMade.cells.length !== ranges[all][1] || pieces.join() !== '64,64,10') fail(`All symbols drawn in pieces: ${pieces.join()}`);
+  else console.log(`symbols: ${ranges.length} ranges made, ${cells} cells; All symbols (${allMade.cells.length}) drawn in pieces of 64`);
+  const sharp = make(all, 0, 'SHARP');
+  if (!sharp?.cells.length || sharp.cells.some(([, n]) => !n.toLowerCase().includes('sharp')) || make(all, 0, 'qqzzqq').cells.length) fail(`symbols' search: ${sharp?.cells.length}`);
+  else console.log(`symbols' search "SHARP": ${sharp.cells.length} cells, every name with "sharp"`);
+
+  ops = [];
+  const opened = mainOf(saved());
+  let lastSymbol = opened;
+  const symbolSteps = JSON.parse(readFileSync(join(fixtures, 'symbol-steps.json'), 'utf8'));
+  symbolSteps.forEach((step, index) => {
+    const name = `y${String(index + 1).padStart(2, '0')}`;
+    for (const token of step.keys) {
+      if (token.startsWith('find:')) {
+        act('action://notation/cancel');
+        act('action://notation/cancel');
+        json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [Number(token.slice(5)) - 1, 0, 0]));
+      } else if (token.startsWith('msym:')) {
+        const [range, font, search, system, cell] = token.slice(5).split(':').map((v) => v.replaceAll('%20', ' '));
+        const r = ranges.findIndex(([n]) => n === range);
+        const f = names.indexOf(font);
+        const made = make(r, f, search, Number(system));
+        const symbol = made?.cells[Number(cell)]?.[0];
+        if (!symbol || !act('palette-apply', `msym ${symbol} ${f} ${system} 0`).edited) fail(`${name}: ${token} did not edit`);
+      } else if (!token.startsWith('real:')) throw new Error(`no token ${token}`);
+    }
+    const ours = mainOf(saved());
+    lastSymbol = ours;
+    const real = mainOf(unzipSync(readFileSync(join(fixtures, `${name}.mscz`))));
+    if (writeTo) {
+      writeFileSync(join(writeTo, `${name}.ours.mscx`), ours);
+      writeFileSync(join(writeTo, `${name}.real.mscx`), real);
+    }
+    console.log(`${name} ${step.name}: ${ours === real ? "the real app's .mscx" : 'DIFFERENT'}`);
+    if (ours !== real) fail(`${name}: ${firstDifference(ours, real)}`);
+  });
+  const kept = ops.slice();
+  let undos = 0;
+  while (act('action://notation/undo').done) undos += 1;
+  if (mainOf(saved()) !== opened) fail('symbols undone to the start, the score is not the one opened');
+  for (let i = 0; i < undos; i++) act('action://notation/redo');
+  if (mainOf(saved()) !== lastSymbol) fail("symbols redone to the end, the score is not the last step's");
+  else console.log(`symbols: undo ${undos} times, the score opened; redo, the last step's`);
+  leve.open(SCORE);
+  // (done again with no Symbols palette made: the cell names itself)
+  make(all, 0, 'qqzzqq');
+  for (const op of kept) {
+    const ok = op[0] === 'undo' || op[0] === 'redo'
+      ? call('leve_undo', 'number', ['number'], [op[0] === 'undo' ? 1 : 0])
+      : call('leve_action_replay', 'number', ['string', 'string', 'string'], [op[1], op[2], op[3]]);
+    if (ok !== 1) fail(`${op[2] ?? op[0]} done again did not edit`);
+  }
+  call('leve_action_replay', 'number', ['string', 'string', 'string'], ['S \n', '', '']);
+  if (mainOf(saved()) !== lastSymbol) fail(`symbols: opened again with the changes done again, not the last step's: ${firstDifference(mainOf(saved()), lastSymbol)}`);
+  else console.log(`symbols: opened again, ${kept.length} changes done again: the last step's`);
 }
 
 process.exitCode = failures ? 1 : 0;

@@ -345,6 +345,20 @@ export interface KeyCanvas extends DrawnPage {
   done: boolean;
 }
 
+/** Item L10g9: the Master palette's Symbols' music fonts, [name, file] (leve_action_symbol_fonts), and the index of the
+ *  score's own (its style's musicalSymbolFont) */
+export interface SymbolFonts {
+  fonts: [string, string][];
+  score: number;
+}
+
+/** Item L10g9: the Master palette's Symbols made (leve_action_symbol_palette): the grid's size and each cell's [SMuFL
+ *  name, name in the app's language] */
+export interface SymbolPalette {
+  grid: [number, number];
+  cells: [string, string][];
+}
+
 /** Item L10g: a palette's cells (leve_action_palette_cells), one under the other (`cells`: [width, height, count]). */
 export interface PaletteCells extends DrawnPage {
   cells: [number, number, number];
@@ -1017,7 +1031,16 @@ export type EngineRequest =
       color: string;
       master?: boolean;
       editors?: boolean;
+      /** Item L10g9: of the Master palette's Symbols (the last symbolPalette made), the cells from `first`, `count` of
+       *  them (0: all) */
+      symbols?: boolean;
+      first?: number;
+      count?: number;
     }
+  /** Item L10g9: the Master palette's Symbols' music fonts; and its Symbols made of the SMuFL range `range` (the order of
+   *  symbolRanges), in the font `font`, those whose names contain `search`, with the system flag `system` */
+  | { id: number; type: 'symbolFonts' }
+  | { id: number; type: 'symbolPalette'; range: number; font: number; search: string; system: boolean }
   /** Item L10g4: what a cell (`source`, as "palette-drop" takes it) dragged with the pointer at x, y of page `page` (in
    *  its units) shows, with the keys `keys` (1 Shift, 2 Ctrl) and `pixel` a pixel of the screen in those units
    *  (leve_action_drop_target); nothing of the score changes. */
@@ -1173,6 +1196,8 @@ export type EngineResult = {
   paletteEdit: PaletteEdit;
   palettePool: PalettePool | null;
   paletteCells: PaletteCells | null;
+  symbolFonts: SymbolFonts | null;
+  symbolPalette: SymbolPalette | null;
   sigEditor: SigEditor;
   keyCanvas: KeyCanvas | null;
   dropTarget: DropTarget | null;
