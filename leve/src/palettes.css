@@ -343,7 +343,7 @@
 .pal-more-btn:not([aria-expanded='true']) {
   color: var(--jacket);
 }
-/* A palette with no cells (PaletteGridView's "No elements") */
+/* A palette with no cells (PaletteGridView's "Drag and drop any element here", "No elements" in a "More" popup) */
 .pal-none {
   display: flex;
   align-items: center;
@@ -351,6 +351,21 @@
   padding: 0 10px;
   color: var(--ink-soft);
   font-size: 14px;
+}
+/* Item L10g8: the place held for what is dragged into a palette (PlaceholderManager's cell, in the field's color), and
+   the cell moved in its own palette, taken out meanwhile (internalDrag) */
+.pal-placeholder {
+  cursor: inherit;
+  background: rgb(31 62 158 / 12%);
+  outline: 2px dashed var(--jacket);
+  outline-offset: -4px;
+}
+.pal-placeholder:hover {
+  background: rgb(31 62 158 / 12%);
+}
+.pal-cell.pal-dragged,
+.pal-grid:has(.pal-placeholder) .pal-none {
+  display: none;
 }
 .pal-pool {
   display: grid;

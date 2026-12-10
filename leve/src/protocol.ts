@@ -728,6 +728,9 @@ export interface SelectionState {
   textEditable?: boolean;
   /** Item L9k: the keys the piano keyboard marks for the selection's notes; null with nothing selected. */
   piano?: PianoKeys | null;
+  /** Item L10g8: after a press with Ctrl+Shift (`modifiers` 8), whether the element hit was selected alone to be dragged
+   *  out of the score (mousePress_considerDragOutgoingElement). */
+  outgoing?: boolean;
 }
 
 /** Item L9k: the keys the piano keyboard marks for some notes (PianoKeyboardController::updateNotesKeys): the notes'
@@ -1054,6 +1057,8 @@ export type EngineRequest =
    *  its units) shows, with the keys `keys` (1 Shift, 2 Ctrl) and `pixel` a pixel of the screen in those units
    *  (leve_action_drop_target); nothing of the score changes. */
   | { id: number; type: 'dropTarget'; page: number; x: number; y: number; keys: number; pixel: number; source: string }
+  /** Item L10g8: the element selected to be dragged out of the score, drawn alone (leve_action_drag_picture) */
+  | { id: number; type: 'dragPicture' }
   | {
       id: number;
       type: 'kitExample';
@@ -1211,6 +1216,7 @@ export type EngineResult = {
   keyCanvas: KeyCanvas | null;
   noteGroups: NoteGroupsDrawn | null;
   dropTarget: DropTarget | null;
+  dragPicture: ShadowNote | null;
   kitExample: KitExample | null;
   playInputNotes: null;
   playMetronome: null;

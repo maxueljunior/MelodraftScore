@@ -17,6 +17,10 @@
 // palette, Palette properties), Create custom palette, the cells' menu (Delete, Properties) and Delete, and the
 // palettes moved by their headers ("Allow reordering palettes"). Until the tree is first edited the panel shows the
 // default tree with the palettes shown kept as before (leve.palettesShown), with no engine.
+// Item L10g8: drags into the palettes (PaletteGridView's DropArea): a cell moved to another place of its palette, a cell
+// of the "More" popup or of another palette put in (moved, or copied with Ctrl as a custom cell), and anything else
+// dragged there (Insert special characters, the Master palette, an element dragged out of the score with Ctrl+Shift)
+// copied as a custom cell; a place held for it shows where it goes.
 import './palettes.css';
 import { t } from './i18n';
 import { openMenu, type MenuNode } from './menus';
@@ -24,7 +28,7 @@ import type { EngineClient } from './engineClient';
 import type { PageFont, PaletteData, PaletteEdit } from './protocol';
 import { PALETTE_ACTIONS } from './paletteData';
 import { searchPalettes } from './paletteSearch';
-import { pressCell, setCellDragHost, type CellDragHost } from './cellDrag';
+import { addDropZone, pressCell, setCellDragHost, type CellDragHost } from './cellDrag';
 import { pressHeader } from './paletteDrag';
 import { ask, button } from './dialog';
 import { download, escapeFileName, pickFile, writeFile } from './saving';
@@ -220,10 +224,21 @@ export class Palettes {
   private poolFocus: string | null = null;
   /** Item L10g5: one edit at a time, in order */
   private editing: Promise<unknown> = Promise.resolve();
+  /** Item L10g8: the cell of the panel last pressed (the drag's source, when it is that cell's), where a drag over a
+   *  palette would go (the palette, the place among its cells shown, whether the cell moves in its own palette, and
+   *  whether it is copied), and the place held for it */
+  private pressedCell: { shown: Shown; place: number; source: string } | null = null;
+  private dropTarget: { shown: Shown; at: number; internal: boolean; copy: boolean; from: number } | null = null;
+  private placeholder: HTMLElement | null = null;
 
   constructor(host: PalettesHost) {
     this.host = host;
     setCellDragHost(host.drag);
+    addDropZone({
+      over: (x, y, source, keys) => this.dropOver(x, y, source, keys),
+      leave: () => this.dropLeave(),
+      drop: (source) => this.dropOn(source),
+    });
     this.el = document.createElement('section');
     this.el.className = 'pal';
     this.el.setAttribute('aria-label', t('palettes'));
@@ -1300,11 +1315,16 @@ export class Palettes {
       const place = this.cellOf(shown, event.target);
       const item = shown.grid.querySelector<HTMLElement>(`.pal-cell[data-cell="${place}"]`);
       if (place >= 0 && item) {
+        const source = `${shown.master ? 'master' : 'cell'} ${shown.index} ${shown.order[place]}`;
+        this.pressedCell = { shown, place, source };
         pressCell(
           event,
           item,
-          `${shown.master ? 'master' : 'cell'} ${shown.index} ${shown.order[place]}`,
+          source,
           shown.master ? undefined : () => this.cellMenu(shown, place, item, 'first'),
+          undefined,
+          // (item L10g8: on a phone the panel stays while the cell is over its palette, which may take it)
+          { stay: shown.section },
         );
       }
     });
@@ -1362,6 +1382,99 @@ export class Palettes {
     const next = grid?.querySelector<HTMLElement>(`.pal-cell[data-cell="${Math.max(0, place - (place >= grid.children.length ? 1 : 0))}"]`);
     if (next) next.focus();
     else this.focusHeader(index);
+  }
+
+  // --- Item L10g8: drags into the palettes (PaletteGridView's paletteDropArea)
+
+  /** The drag at (x, y): over an open palette of the panel, whether it takes it (UserPaletteController::dropAction: with
+   *  its editing on) and the place held where it would go (onDrag: the cell under the pointer, else the end); null off
+   *  the palettes */
+  private dropOver(x: number, y: number, source: string, keys: number): boolean | null {
+    const list = this.list.getBoundingClientRect();
+    const inList = x >= list.left && x <= list.right && y >= list.top && y <= list.bottom;
+    const shown = inList && !this.searching && !this.list.hidden
+      ? this.mainShown().find((s) => {
+          if (s.grid.hidden || getComputedStyle(s.grid).visibility !== 'visible') return false;
+          const r = s.grid.getBoundingClientRect();
+          return r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+        })
+      : undefined;
+    if (!shown || !this.tree?.[shown.index]) {
+      this.dropLeave();
+      this.dropTarget = null;
+      return null;
+    }
+    const [kind, palette] = source.split(' ');
+    const pressed = this.pressedCell?.source === source ? this.pressedCell : null;
+    // (a cell of a palette moves when its palette is editable, a cell of the "More" popup always: the master palettes
+    // are; Ctrl copies; anything else has only its element's MIME data, and is copied: Drag.supportedActions)
+    const movable = kind === 'master' || (kind === 'cell' && (this.heads[Number(palette)]?.editable ?? false));
+    const copy = (keys & 2) !== 0 || !movable;
+    // (the cell dragged in its own palette is taken out while the place for it is held: internalDrag)
+    const internal = !copy && !!pressed && !pressed.shown.pool && !pressed.shown.master && pressed.shown.index === shown.index;
+    if (this.dropTarget && this.dropTarget.shown !== shown) this.dropLeave();
+    const dragged = internal ? shown.grid.querySelector<HTMLElement>(`.pal-cell[data-cell="${pressed!.place}"]`) : null;
+    for (const item of shown.grid.querySelectorAll<HTMLElement>('.pal-dragged')) if (item !== dragged) item.classList.remove('pal-dragged');
+    dragged?.classList.add('pal-dragged');
+    if (!this.heads[shown.index]?.editable) {
+      this.placeholder?.remove();
+      this.dropTarget = null;
+      return false;
+    }
+    // PaletteGridView.indexAt over the cells shown with the place held: the cell under the pointer, else the end
+    const items = [...shown.grid.querySelectorAll<HTMLElement>('.pal-cell:not(.pal-dragged)')];
+    const r = shown.grid.getBoundingClientRect();
+    const cw = items[0]?.offsetWidth || 1;
+    const ch = items[0]?.offsetHeight || 1;
+    const col = Math.floor((x - r.left - shown.grid.clientLeft) / cw);
+    const row = Math.floor((y - r.top - shown.grid.clientTop) / ch);
+    const slot = col >= 0 && col < shown.columns && row >= 0 ? row * shown.columns + col : -1;
+    const count = shown.order.length - (internal ? 1 : 0);
+    const at = slot >= 0 && slot < items.length ? slot : count;
+    this.dropTarget = { shown, at, internal, copy, from: internal ? pressed!.place : -1 };
+    if (!this.placeholder) {
+      this.placeholder = document.createElement('div');
+      this.placeholder.className = 'pal-cell pal-placeholder';
+      this.placeholder.setAttribute('aria-hidden', 'true');
+    }
+    const holder = this.placeholder;
+    const others = items.filter((item) => item !== holder);
+    if (holder.parentElement !== shown.grid || items.indexOf(holder) !== at) {
+      const before = others[at];
+      if (before) shown.grid.insertBefore(holder, before);
+      else shown.grid.append(holder);
+    }
+    return true;
+  }
+
+  /** The drag left the palettes, or ended: the place held and the cell taken out are back as they were */
+  private dropLeave(): void {
+    this.placeholder?.remove();
+    for (const item of this.list.querySelectorAll('.pal-dragged')) item.classList.remove('pal-dragged');
+  }
+
+  /** Let go over a palette: PaletteGridView's onDropped, then moveCell (the cell in its own palette) or insertCell
+   *  (UserPaletteController::insert), done by the engine ("cell-move", "drop") */
+  private dropOn(source: string): void {
+    const target = this.dropTarget;
+    this.dropTarget = null;
+    this.dropLeave();
+    if (!target) return;
+    const { shown, at: place, internal, copy, from } = target;
+    const index = shown.index;
+    const order = shown.order;
+    if (internal) {
+      const cell = order[from];
+      const to = order[Math.min(place, order.length - 1)];
+      if (cell === undefined || to === undefined || cell === to) return;
+      void this.edit((at) => ({ command: `cell-move ${at(index)} ${cell} ${to}` }));
+      return;
+    }
+    const row = place < order.length ? order[place] : (this.tree?.[index]?.cells.length ?? 0);
+    const [kind, palette, cell] = source.split(' ');
+    void this.edit((at) => ({
+      command: `drop ${at(index)} ${row} ${copy ? 'copy' : 'move'} ${kind === 'cell' ? `cell ${at(Number(palette))} ${cell}` : source}`,
+    }));
   }
 
   private resized(): void {
@@ -1430,11 +1543,12 @@ export class Palettes {
       return item;
     });
     shown.grid.replaceChildren(...cells);
-    // (item L10g5: a palette with no cells says so, as PaletteGridView)
+    // (item L10g5: a palette with no cells says so, as PaletteGridView; item L10g8: a palette of the panel takes a drop,
+    // canDropElements)
     if (!cells.length) {
       const none = document.createElement('p');
       none.className = 'pal-none';
-      none.textContent = this.tr('No elements');
+      none.textContent = this.tr(shown.pool ? 'No elements' : 'Drag and drop any element here');
       shown.grid.append(none);
       shown.grid.removeAttribute('aria-busy');
       return;

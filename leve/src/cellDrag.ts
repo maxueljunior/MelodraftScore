@@ -6,6 +6,8 @@
 // pointer and the score shows what the drop would do there (the engine draws it: leve_action_drop_target); let go over
 // the score it is dropped ("palette-drop"), anywhere else, or with Esc, nothing happens. A click without moving is
 // still the cell's own (applied to the selection).
+// Item L10g8: the panels' own places that take a drop in place of the score (the palettes of the Palettes panel:
+// addDropZone), and the element dragged out of the score with Ctrl+Shift (a picture of it as the cell's).
 import './cellDrag.css';
 
 /** A point of a page of the score, in its units */
@@ -36,6 +38,29 @@ export function setCellDragHost(value: CellDragHost): void {
   dropHost = value;
 }
 
+/** Item L10g8: a place of a panel that takes what is dragged there, in place of the score (a palette's DropArea) */
+export interface DropZone {
+  /** The drag is at that point: null when it is not over the zone; else whether the zone takes it there, which the zone
+   *  shows (the place it would go) */
+  over(clientX: number, clientY: number, source: string, keys: number): boolean | null;
+  /** The drag left the zone, or ended: nothing shown any more */
+  leave(): void;
+  /** Let go where `over` last took it */
+  drop(source: string, keys: number): void;
+}
+const zones = new Set<DropZone>();
+/** Item L10g8: a zone added; the function given back takes it away */
+export function addDropZone(zone: DropZone): () => void {
+  zones.add(zone);
+  return () => zones.delete(zone);
+}
+
+export interface PressOptions {
+  /** Item L10g8: on a phone the panel (which covers the score) steps aside while a cell is dragged; with `stay`, only once
+   *  the pointer has left it (the palette the cell is in: its cells moved in it, or dropped into it from its "More") */
+  stay?: HTMLElement;
+}
+
 const keysOf = (event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) =>
   (event.shiftKey ? 1 : 0) | (event.ctrlKey || event.metaKey ? 2 : 0);
 
@@ -46,16 +71,22 @@ export const cellDragging = (): boolean => dragging;
 /** A press on a cell (`icon` its picture, `source` what "palette-drop" takes): follows the pointer until it is let
  *  go. Called on the cell's pointerdown. Item L10g5: `held`, for a finger held on the cell and let go there without
  *  moving (a finger's right click: the cell's menu). Item L10g6: `over`, where this cell is dropped in place of the
- *  score (the Master palette's accidentals, which the key signature's canvas takes too). */
+ *  score (the Master palette's accidentals, which the key signature's canvas takes too). Item L10g8: `icon` may be a
+ *  canvas of its own, not on the page (the element dragged out of the score), its size in its style. */
 export function pressCell(
   event: PointerEvent,
   icon: HTMLElement,
   source: string | (() => string | null),
   held?: () => void,
   over?: CellDragHost,
+  options: PressOptions = {},
 ): void {
   const host = over ?? dropHost;
   if (!host || dragging || (event.pointerType === 'mouse' && event.button !== 0)) return;
+  /** The zone the drag is over, if any (item L10g8) */
+  let zone: DropZone | null = null;
+  /** Whether the panel stepped aside on a phone (item L10g8: at once, or when the pointer leaves `stay`) */
+  let away = false;
   const sourceOf = () => (typeof source === 'string' ? source : source());
   const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : icon;
   const id = event.pointerId;
@@ -76,8 +107,37 @@ export function pressCell(
   const noMenu = (e: Event) => e.preventDefault();
 
   /** What the drop would do at the pointer: one question at a time to the engine, the last place asked next */
+  /** Whether the drag is taken where it is (the ghost and the cursor say so) */
+  const taken = (yes: boolean, onSomething: boolean) => {
+    document.documentElement.classList.toggle('cell-drop-no', onSomething && !yes);
+    ghost?.classList.toggle('off', !onSomething || !yes);
+  };
+
+  /** Item L10g8: the zone under the pointer, which then has the drag in place of the score */
+  const inZone = (): boolean => {
+    let found: DropZone | null = null;
+    let accepted = false;
+    for (const candidate of zones) {
+      const answer = candidate.over(last.x, last.y, chosen, last.keys);
+      if (answer !== null) {
+        found = candidate;
+        accepted = answer;
+        break;
+      }
+    }
+    if (zone && zone !== found) zone.leave();
+    const was = zone;
+    zone = found;
+    if (!zone) return false;
+    // (the score shows nothing while a panel has the drag)
+    if (!was) void host.preview(null, chosen, 0);
+    taken(accepted, true);
+    return true;
+  };
+
   const ask = () => {
     if (!started || !host) return;
+    if (inZone()) return;
     if (asking) {
       pending = true;
       return;
@@ -86,12 +146,15 @@ export function pressCell(
     asking = true;
     void host.preview(at, chosen, last.keys).then((accepted) => {
       asking = false;
-      if (!started) {
+      if (!started || zone) {
         void host?.preview(null, chosen, 0);
+        if (started && pending) {
+          pending = false;
+          ask();
+        }
         return;
       }
-      document.documentElement.classList.toggle('cell-drop-no', !!at && !accepted);
-      ghost?.classList.toggle('off', !at || !accepted);
+      taken(accepted, !!at);
       if (pending) {
         pending = false;
         ask();
@@ -124,19 +187,38 @@ export function pressCell(
     ghost.className = 'cell-ghost off';
     ghost.setAttribute('aria-hidden', 'true');
     const rect = icon.getBoundingClientRect();
+    const width = rect.width || parseFloat(icon.style.width) || 0;
+    const height = rect.height || parseFloat(icon.style.height) || 0;
     const copy = icon.cloneNode(true) as HTMLElement;
-    copy.style.width = `${rect.width}px`;
-    copy.style.height = `${rect.height}px`;
+    // (a canvas cloned has none of its pixels)
+    if (icon instanceof HTMLCanvasElement && copy instanceof HTMLCanvasElement) copy.getContext('2d')?.drawImage(icon, 0, 0);
+    copy.style.width = `${width}px`;
+    copy.style.height = `${height}px`;
     ghost.append(copy);
     document.body.append(ghost);
     document.documentElement.classList.add('cell-dragging');
+    stepAside();
     if (touch) navigator.vibrate?.(10);
     place();
     ask();
   };
 
+  /** Item L10g8: the panel out of the way on a phone, once the pointer is off `stay` */
+  const stepAside = () => {
+    if (away) return;
+    const r = options.stay?.getBoundingClientRect();
+    if (r && last.x >= r.left && last.x <= r.right && last.y >= r.top && last.y <= r.bottom) return;
+    away = true;
+    document.documentElement.classList.add('cell-drag-away');
+  };
+
   const move = (e: PointerEvent) => {
     if (e.pointerId !== id) return;
+    // (a mouse let go where no pointerup came, as off the window)
+    if (e.pointerType === 'mouse' && e.buttons === 0) {
+      end(false);
+      return;
+    }
     last = { x: e.clientX, y: e.clientY, keys: keysOf(e) };
     if (!started) {
       const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
@@ -148,6 +230,7 @@ export function pressCell(
     }
     e.preventDefault();
     place();
+    stepAside();
     ask();
   };
 
@@ -191,10 +274,19 @@ export function pressCell(
     started = false;
     ghost?.remove();
     ghost = null;
-    document.documentElement.classList.remove('cell-dragging', 'cell-drop-no');
+    document.documentElement.classList.remove('cell-dragging', 'cell-drop-no', 'cell-drag-away');
     void host?.preview(null, chosen, 0);
-    const at = dropIt ? host?.pointAt(last.x, last.y) : null;
-    if (at) host?.drop(at, chosen, last.keys);
+    // (item L10g8: let go over a zone, the zone takes it, if it would)
+    const over = zone;
+    zone = null;
+    if (over) {
+      const yes = dropIt && over.over(last.x, last.y, chosen, last.keys) === true;
+      over.leave();
+      if (yes) over.drop(chosen, last.keys);
+    } else {
+      const at = dropIt ? host?.pointAt(last.x, last.y) : null;
+      if (at) host?.drop(at, chosen, last.keys);
+    }
     window.addEventListener('click', swallowClick, { capture: true, once: true });
     // (a click comes at once after the pointer is let go, or not at all)
     setTimeout(() => {

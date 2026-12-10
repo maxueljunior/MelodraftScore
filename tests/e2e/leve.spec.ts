@@ -10209,6 +10209,9 @@ test.describe('light version', () => {
         : { x: scoreBox.x + scoreBox.width / 2, y: scoreBox.y + 160 };
       await touch('pointerdown', cell.x + cell.width / 2, cell.y + cell.height / 2, 'cell');
       await page.waitForTimeout(500);
+      // (on the phone the panel stays while the finger is over the cell's palette, item L10g8: first off it, below)
+      const section = (await panel.locator('.pal-pal', { has: page.locator('.pal-cell[aria-label="Clave de Fá"]') }).first().boundingBox())!;
+      if (size.width < 600) await touch('pointermove', over.x, section.y + section.height + 12, 'window');
       await touch('pointermove', over.x, over.y, 'window');
       await expect(page.locator('.cell-ghost')).toBeVisible();
       const ghost = (await page.locator('.cell-ghost').boundingBox())!;
@@ -10531,6 +10534,189 @@ test.describe('light version', () => {
       expect(poolBox.x).toBeGreaterThanOrEqual(box.x);
       expect(poolBox.x + poolBox.width).toBeLessThanOrEqual(box.x + box.width + 1);
       expect((await section.locator('.pal-pool-add').boundingBox())!.height).toBeGreaterThanOrEqual(size.width < 1100 ? 44 : 32);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  // Item L10g8: drags into the palettes: a cell moved in its palette with the mouse, copied with Ctrl, a cell of "More"
+  // put in, a clef of the score dragged in with Ctrl+Shift, a cell put in an empty palette, nothing with the editing off,
+  // and with a finger on the tablet and the phone (where the panel stays while the finger is over the palette)
+  test('Palettes: drags into the palettes', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/note-input/recorded.mscz');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(2, { timeout: 60_000 });
+    const panel = page.locator('#panel');
+    const heads = panel.locator('.pal-head');
+    await expect(heads).toHaveCount(13);
+    await heads.first().click();
+    const clefs = panel.locator('.pal-pal', { has: page.locator('.pal-head', { hasText: 'Claves' }) });
+    const grid = clefs.locator('.pal-grid').first();
+    const cells = grid.locator('.pal-cell:not(.pal-placeholder)');
+    await expect(cells.first().locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+    const labels = () => cells.evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')));
+    const center = async (locator: import('@playwright/test').Locator) => {
+      const box = (await locator.boundingBox())!;
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const drag = async (from: { x: number; y: number }, to: { x: number; y: number }, during?: () => Promise<void>) => {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, { steps: 10 });
+      await during?.();
+      await page.mouse.up();
+    };
+    const placeholder = grid.locator('.pal-placeholder');
+    const ghost = page.locator('.cell-ghost');
+
+    // Moved with the mouse: the first cell to the place of the fourth, the place held for it shown meanwhile
+    const start0 = await labels();
+    await drag(await center(cells.nth(0)), await center(cells.nth(3)), async () => {
+      await expect(placeholder).toBeVisible();
+      await expect(ghost).not.toHaveClass(/off/);
+      await expect(page.locator('canvas.drop-target')).toBeHidden();
+      // (the cell dragged is out of the grid while its place is held)
+      await expect(grid.locator('.pal-cell.pal-dragged')).toBeHidden();
+      await expect(grid.locator('.pal-cell:not(.pal-placeholder):not(.pal-dragged)')).toHaveCount(start0.length - 1);
+      await page.screenshot({ path: 'test-results/palettes-into-1600.png' });
+    });
+    await expect.poll(labels).toEqual([start0[1], start0[2], start0[3], start0[0], ...start0.slice(4)]);
+    await expect(placeholder).toHaveCount(0);
+    await expect(ghost).toHaveCount(0);
+
+    // Copied with Ctrl: the second cell's copy at the first place (a custom cell; the cell stays)
+    const start1 = await labels();
+    await page.keyboard.down('Control');
+    await drag(await center(cells.nth(1)), await center(cells.nth(0)));
+    await page.keyboard.up('Control');
+    await expect.poll(labels).toEqual([start1[1], ...start1]);
+
+    // A cell of "More" put in before the third
+    await clefs.locator('.pal-more-btn').click();
+    const poolCell = clefs.locator('.pal-pool .pal-cell').first();
+    await expect(poolCell.locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+    const poolName = await poolCell.getAttribute('aria-label');
+    const start2 = await labels();
+    await drag(await center(poolCell), await center(cells.nth(2)));
+    await expect.poll(labels).toEqual([...start2.slice(0, 2), poolName, ...start2.slice(2)]);
+    await expect(clefs.locator(`.pal-pool .pal-cell[aria-label="${poolName}"]`)).toHaveCount(0);
+    await clefs.locator('.pal-more-btn').click();
+
+    // An element of the score with Ctrl+Shift: the bass clef dropped on measure 2 (selected), then dragged into the palette
+    const mscx = async () => {
+      const { files } = await dumpOf(page);
+      return Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+    };
+    const bassClefs = async () => (await mscx()).split('<concertClefType>F</concertClefType>').length - 1;
+    const before = await bassClefs();
+    const pageBox = (await page.locator('canvas.page').first().boundingBox())!;
+    const measure2 = { x: pageBox.x + (pageBox.width * (931 + 119)) / 3060, y: pageBox.y + (pageBox.height * (622 + 62)) / 3960 };
+    await drag(await center(grid.locator('.pal-cell[aria-label="Clave de Fá"]').first()), measure2);
+    await expect.poll(bassClefs).toBe(before + 1);
+    // (the clef dropped is not selected, as on the desktop, whose Measure::drop gives none: selected from the keyboard,
+    // two elements before measure 2's first note, past the barline: the clef ends measure 1)
+    const idle = () => page.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
+    await page.locator('#score').focus();
+    for (const key of ['Control+Home', 'Control+ArrowRight', 'Alt+ArrowLeft', 'Alt+ArrowLeft']) {
+      await page.keyboard.press(key);
+      await idle();
+    }
+    await expect(page.locator('#status')).toContainText(/^Clave/);
+    const selectionBox = () => page.evaluate(() => (window as unknown as { leveSelectionBox: () => Promise<{ x: number; y: number; width: number; height: number } | null> }).leveSelectionBox());
+    await expect.poll(selectionBox).not.toBeNull();
+    const clef = (await selectionBox())!;
+    const start3 = await labels();
+    await page.keyboard.down('Control');
+    await page.keyboard.down('Shift');
+    await drag({ x: clef.x + clef.width / 2, y: clef.y + clef.height / 2 }, await center(cells.nth(0)), async () => {
+      await expect(page.locator('#status')).toContainText(/^Clave/);
+      await expect(ghost).toBeVisible();
+      await expect(ghost.locator('canvas')).toHaveCount(1);
+      await expect(placeholder).toBeVisible();
+      await page.screenshot({ path: 'test-results/palettes-from-score-1600.png' });
+    });
+    await page.keyboard.up('Shift');
+    await page.keyboard.up('Control');
+    await expect.poll(async () => (await labels()).length).toBe(start3.length + 1);
+    expect((await labels()).slice(1)).toEqual(start3);
+    // (the score unchanged by it)
+    expect(await bassClefs()).toBe(before + 1);
+
+    // An empty palette says it takes a drop; a cell of Clefs put in it
+    await heads.first().hover();
+    await panel.locator('.pal-menu').first().click();
+    await page.locator('.pop').getByRole('menuitem', { name: 'Inserir nova paleta', exact: true }).click();
+    await expect(heads).toHaveCount(14);
+    const mine = panel.locator('.pal-pal').first();
+    await expect(mine.locator('.pal-none')).toHaveText('Arraste e solte qualquer elemento aqui');
+    const clefCells = panel.locator('.pal-pal').nth(1).locator('.pal-grid').first().locator('.pal-cell:not(.pal-placeholder)');
+    const firstClef = await clefCells.first().getAttribute('aria-label');
+    await drag(await center(clefCells.first()), await center(mine.locator('.pal-grid')));
+    await expect(mine.locator('.pal-cell')).toHaveCount(1);
+    await expect(mine.locator('.pal-cell')).toHaveAttribute('aria-label', firstClef!);
+
+    // Editing off: not taken, nothing held, the picture faded
+    await heads.nth(1).hover();
+    await panel.locator('.pal-menu').nth(1).click();
+    await page.locator('.pop').getByRole('menuitemcheckbox', { name: 'Habilitar edição', exact: true }).click();
+    // (the palette drawn again with its editing off)
+    await expect(cells.first().locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+    const start4 = await labels();
+    await drag(await center(cells.nth(0)), await center(cells.nth(2)), async () => {
+      await expect(ghost).toHaveClass(/off/);
+      await expect(placeholder).toHaveCount(0);
+    });
+    expect(await labels()).toEqual(start4);
+    await heads.nth(1).hover();
+    await panel.locator('.pal-menu').nth(1).click();
+    await page.locator('.pop').getByRole('menuitemcheckbox', { name: 'Habilitar edição', exact: true }).click();
+
+    // A finger on the tablet and the phone: held on a cell, moved to another place of its palette (the list does not
+    // scroll; on the phone the panel stays while the finger is over the palette, and steps aside off it)
+    const touch = (type: string, x: number, y: number, on: 'first' | 'window') =>
+      page.evaluate(
+        ({ type, x, y, on }) => {
+          const section = [...document.querySelectorAll('.pal-pal')].find((s) => s.querySelector('.pal-head')?.textContent?.includes('Claves'));
+          const cell = section!.querySelector('.pal-grid .pal-cell')!;
+          const init = { pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true, button: 0 };
+          (on === 'first' ? cell : window).dispatchEvent(new PointerEvent(type, init));
+        },
+        { type, x, y, on },
+      );
+    for (const size of [{ width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      if (!(await panel.isVisible())) await page.locator('#rail [data-panel="palettes"]').click();
+      await expect(cells.first()).toBeVisible();
+      await cells.first().scrollIntoViewIfNeeded();
+      const before5 = await labels();
+      const a = await center(cells.nth(0));
+      const c = await center(cells.nth(2));
+      await touch('pointerdown', a.x, a.y, 'first');
+      await page.waitForTimeout(500);
+      await expect(ghost).toBeVisible();
+      await touch('pointermove', c.x, c.y, 'window');
+      await expect(placeholder).toBeVisible();
+      await expect(panel).toBeVisible();
+      await page.screenshot({ path: `test-results/palettes-into-${size.width}.png` });
+      await touch('pointerup', c.x, c.y, 'window');
+      await expect.poll(labels).toEqual([before5[1], before5[2], before5[0], ...before5.slice(3)]);
+      if (size.width < 600) {
+        // off the palette the panel steps aside (the score takes the drop); Esc, and it is back
+        const section = (await clefs.boundingBox())!;
+        const b = await center(cells.nth(0));
+        await touch('pointerdown', b.x, b.y, 'first');
+        await page.waitForTimeout(500);
+        await touch('pointermove', b.x, Math.min(size.height - 10, section.y + section.height + 60), 'window');
+        await expect(panel).toBeHidden();
+        await page.keyboard.press('Escape');
+        await touch('pointerup', b.x, b.y, 'window');
+        await expect(panel).toBeVisible();
+      }
     }
     expect(errors).toEqual([]);
   });

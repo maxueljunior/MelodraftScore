@@ -637,6 +637,50 @@ leve::SelectionClick leve::selectionClick(Score* score, const PointF& pos, doubl
     return selectionClickOn(score, hit, hitStaff, modifiers, pos);
 }
 
+bool leve::outgoingDragAllowed(const EngravingItem* element)
+{
+    //! NotationInteraction::isOutgoingDragElementAllowed
+    if (!element) {
+        return false;
+    }
+    switch (element->type()) {
+    case ElementType::MEASURE:
+    case ElementType::NOTE:
+    case ElementType::VBOX:
+    case ElementType::HBOX:
+    case ElementType::TBOX:
+    case ElementType::FBOX:
+    case ElementType::GUITAR_BEND:
+    case ElementType::GUITAR_BEND_SEGMENT:
+    case ElementType::GUITAR_BEND_HOLD:
+    case ElementType::GUITAR_BEND_HOLD_SEGMENT:
+    case ElementType::GUITAR_BEND_TEXT:
+    case ElementType::NOTELINE:
+    case ElementType::NOTELINE_SEGMENT:
+        return false;
+    default:
+        return true;
+    }
+}
+
+bool leve::selectionOutgoingPress(Score* score, const PointF& pos, double width, SelectionClick& out)
+{
+    //! NotationViewInputController::mousePress_considerDragOutgoingElement: the element hit, when it may be dragged out,
+    //! selected alone (and the playback moved to it), the press then the drag's
+    EngravingItem* hit = hitElement(score, pos, width);
+    if (!outgoingDragAllowed(hit)) {
+        return false;
+    }
+    HitMeasureData staff = hitMeasure(score, pos);
+    s_hitMeasure = nullptr;
+    leve::editEndGrip(score);
+    out.wasRange = score->selection().isRange();
+    notationSelect(score, { hit }, SelectType::SINGLE, staff.staff ? staff.staff->idx() : muse::nidx, false, out);
+    out.seekTick = hit->tick().ticks();
+    out.isRange = score->selection().isRange();
+    return true;
+}
+
 leve::SelectionClick leve::selectionClickOn(Score* score, EngravingItem* hit, size_t hitStaff, int modifiers, const PointF& pos)
 {
     SelectionClick out;

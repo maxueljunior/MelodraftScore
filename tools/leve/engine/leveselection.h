@@ -51,6 +51,14 @@ enum ClickModifier {
 //! the same units). While the score plays the click only moves the playback (`playing`).
 SelectionClick selectionClick(mu::engraving::Score* score, const muse::PointF& pos, double width, int modifiers, bool playing);
 
+//! Item L10g8: NotationInteraction::isOutgoingDragElementAllowed: whether a Ctrl+Shift drag may take the element out
+//! of the score (to a palette, or as a copy to another place of it)
+bool outgoingDragAllowed(const mu::engraving::EngravingItem* element);
+
+//! Item L10g8: a press with Ctrl+Shift at `pos` (mousePress_considerDragOutgoingElement): true when the element hit may
+//! be dragged out, which is then selected alone; else nothing changes
+bool selectionOutgoingPress(mu::engraving::Score* score, const muse::PointF& pos, double width, SelectionClick& out);
+
 //! The same click on `hit` (a measure, by the tools), at the staff `staff`
 SelectionClick selectionClickOn(mu::engraving::Score* score, mu::engraving::EngravingItem* hit, size_t staff, int modifiers,
                                 const muse::PointF& pos);

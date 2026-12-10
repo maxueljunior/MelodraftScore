@@ -50,6 +50,8 @@
 #include "translation.h"
 #include "log.h"
 
+#include "leveedit.h"
+
 #define MU_PALETTE_PALETTECREATOR_H
 #include "palette/internal/palettecreator.cpp"
 #include "notationscene/utilities/engravingitempreviewpainter.cpp"
@@ -852,7 +854,17 @@ std::string leve::paletteTreeXml()
 //!   "load P PATH"        "Load palette…" (PaletteProvider::loadPalette: a custom palette put before P)
 //!   "arrange P...        the palettes P shown, in that order, first; the others hidden after them (the page's
 //!                        palettes shown before the tree was kept)
-bool leve::paletteEdit(const std::string& command)
+//!   "cell-move P C TO"   item L10g8: a cell dragged to another place of its palette (PaletteGridView's moveCell:
+//!                        UserPaletteController::move and PaletteTreeModel::moveRows, TO the cell whose place it takes)
+//!   "drop P ROW move|copy SOURCE"  item L10g8: something dragged into the palette and let go before its cell ROW (the
+//!                        cells' count: at the end; UserPaletteController::insert), SOURCE as "palette-drop" takes it.
+//!                        A palette's cell ("cell Q C" of this tree, "master M C" of the master one: a cell of the
+//!                        "More" popup) has its cell's MIME data: moved, the palette's own cell is shown again when it
+//!                        has it, else the cell is put there as it is; copied, the copy is a custom cell. Anything else
+//!                        (the Master palette's cells, Insert special characters', and "score": the element dragged out
+//!                        of `score` with Ctrl+Shift) has only its element's, and is copied as a custom cell
+//!                        (PaletteCell::fromElementMimeData). The palette's editing must be on.
+bool leve::paletteEdit(const std::string& command, Score* score)
 {
     paletteTree();
     std::vector<PalettePtr>& palettes = s_tree->palettes;
@@ -1023,6 +1035,77 @@ bool leve::paletteEdit(const std::string& command)
                 cell->mag = mag;
                 cell->drawStaff = flag != 0;
                 done = true;
+            }
+        } else if (verb == "cell-move") {
+            //! PaletteTreeModel::moveRows of one cell in its palette: put before destinationRow, which is past the
+            //! destination when it moves down
+            auto& cells = pal->cells();
+            size_t from = 0;
+            size_t to = 0;
+            if (pal->isEditable() && (in >> from >> to) && from < cells.size() && to < cells.size()) {
+                const size_t row = to >= from ? to + 1 : to;
+                if (row != from) {
+                    PaletteCellPtr cell = cells[from];
+                    cells.erase(cells.begin() + from);
+                    cells.insert(cells.begin() + (row >= from ? row - 1 : row), cell);
+                    done = true;
+                }
+            }
+        } else if (verb == "drop") {
+            size_t row = 0;
+            std::string action;
+            if (pal->isEditable() && (in >> row >> action) && row <= pal->cells().size() && (action == "move" || action == "copy")) {
+                const bool move = action == "move";
+                //! (the source as the page names it, read again from its place: a palette's cell has its PaletteCell's
+                //! MIME data, PaletteTreeModel::mimeData)
+                const std::streampos at = in.tellg();
+                std::string kind;
+                size_t q = 0;
+                size_t c = 0;
+                const PaletteCell* from = nullptr;
+                if ((in >> kind >> q >> c) && (kind == "cell" || kind == "master")) {
+                    from = paletteCell(q, c, kind == "master" ? 1 : 0);
+                }
+                PaletteCellPtr cell;
+                if (from) {
+                    cell = copyCell(*from);
+                    if (cell && move) {
+                        //! (UserPaletteController::insert, Qt::MoveAction: the palette's own cell shown again)
+                        const int found = pal->indexOfCell(*cell);
+                        if (found >= 0) {
+                            pal->cells()[found]->visible = true;
+                            cell = nullptr;
+                            done = true;
+                        }
+                    } else if (cell) {
+                        //! (PaletteTreeModel::dropMimeData, Qt::CopyAction)
+                        cell->custom = true;
+                    }
+                } else if (!move) {
+                    in.clear();
+                    in.seekg(at);
+                    std::unique_ptr<EngravingItem> owned;
+                    const EngravingItem* source = leve::paletteSourceElement(score, in, owned);
+                    //! PaletteCell::fromElementMimeData
+                    PointF dragOffset;
+                    Fraction duration(1, 4);
+                    ElementPtr element(source ? EngravingItem::readMimeData(gpaletteScore, source->mimeData(), &dragOffset, &duration)
+                                       : nullptr);
+                    if (element) {
+                        if (!element->isSymbol()) {
+                            element->setTrack(0);
+                        }
+                        const muse::String name = element->isFretDiagram() ? toFretDiagram(element.get())->harmonyPlainText()
+                                                  : element->translatedTypeUserName();
+                        cell = std::make_shared<PaletteCell>(element, name, 1.0, QPointF(), muse::String());
+                        cell->custom = true;
+                    }
+                }
+                if (cell) {
+                    cell->visible = true;
+                    pal->cells().insert(pal->cells().begin() + row, cell);
+                    done = true;
+                }
             }
         }
     }

@@ -34,6 +34,7 @@ class Painter;
 
 namespace mu::engraving {
 class IEngravingFont;
+class Score;
 class XmlReader;
 class XmlWriter;
 }
@@ -259,7 +260,7 @@ inline constexpr const char* USER_PALETTES = "/work/palettes.xml";
 //! Item L10g5: the user's palette tree as the workspace keeps it (PaletteWorkspaceSetup::writePalette)
 std::string paletteTreeXml();
 //! Item L10g5: an edit of the user's palette tree (see levepalette.cpp); false when it was not done
-bool paletteEdit(const std::string& command);
+bool paletteEdit(const std::string& command, mu::engraving::Score* score = nullptr);
 //! Item L10g5: MoreElementsPopup's pool of the palette `palette` of paletteTree(): the master tree's palette `master` (-1:
 //! of the palette's type, PaletteProvider::poolPaletteIndex) and its cells the palette has not got, as JSON
 //! {"master": M or -1, "cells": [...]}; empty for no such palette

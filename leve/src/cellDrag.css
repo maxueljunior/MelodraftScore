@@ -48,10 +48,11 @@ html.cell-dragging.cell-drop-no * {
 }
 
 /* On a phone the panel (and Insert special characters) covers the score: while a cell is dragged it steps aside, so the
-   score under the finger can take the drop; it is back when the drag ends */
+   score under the finger can take the drop; it is back when the drag ends. Item L10g8: a cell of a palette steps it
+   aside only once the finger leaves that palette, which may take the cell itself (cellDrag.ts, `stay`) */
 @media (max-width: 600px) {
-  html.cell-dragging .panel,
-  html.cell-dragging .spc {
+  html.cell-drag-away .panel,
+  html.cell-drag-away .spc {
     visibility: hidden;
   }
 }

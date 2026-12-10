@@ -479,6 +479,27 @@ export class ScoreView {
     this.placeOverlay(this.dropEl, () => this.drop);
   }
 
+  /** Item L10g8: a drawing of the engine as setDrop's (the element dragged out of the score) on a canvas of its own, at
+   *  the zoom `zoom`, its size in its style; drawn again once the texts' masks are made. */
+  picture(shadow: ShadowNote, zoom = 1): HTMLCanvasElement {
+    const canvas = document.createElement('canvas');
+    const scale = CSS_PX_PER_UNIT * zoom * devicePixelRatio;
+    const [x, y, w, h] = shadow.rect;
+    const left = Math.floor(x * scale);
+    const top = Math.floor(y * scale);
+    canvas.width = Math.max(1, Math.ceil((x + w) * scale) - left);
+    canvas.height = Math.max(1, Math.ceil((y + h) * scale) - top);
+    canvas.style.width = `${canvas.width / devicePixelRatio}px`;
+    canvas.style.height = `${canvas.height / devicePixelRatio}px`;
+    const draw = (): boolean => {
+      const ctx = canvas.getContext('2d')!;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return drawPage(ctx, shadow.page, scale, left, top, scale, false, MASK_BUDGET_MS);
+    };
+    if (!draw()) void makeTextMasks().then(draw);
+    return canvas;
+  }
+
   /** The shadow note, the preview and the ruler at the zoom and the pages' places now. */
   private placeShadow(): void {
     this.placeOverlay(this.shadowEl, () => this.shadow);

@@ -64,7 +64,7 @@ else console.log(`${palettes.length} palettes, ${shown.length} shown: ${shown.jo
 // the context "palette"): the engine's tree, in English and in each language
 const DEFAULT = JSON.parse(
   readFileSync(join(root, 'leve/src/palettes.ts'), 'utf8')
-    .match(/export const DEFAULT_PALETTES[^=]*= (\[[\s\S]*?\]);\n/)[1]
+    .match(/export const DEFAULT_PALETTES[^=]*= (\[[\s\S]*?\]);\r?\n/)[1]
     .replace(/'/g, '"')
     .replace(/,\s*\]$/, ']'),
 );
@@ -510,6 +510,77 @@ function runDropStep(step, name, real) {
   engine.FS.unlink(USER);
   const reset = json(call('leve_action_palettes', 'number', ['string', 'number'], [ACTIONS, 0])).palettes;
   if (strip(reset) !== strip(before)) fail('the default tree again: not the same');
+}
+
+// Item L10g8: drags into the palettes (leve_action_palette_edit's "cell-move" and "drop": PaletteTreeModel::moveRows,
+// UserPaletteController::dropAction and insert, PaletteTreeModel::dropMimeData), and an element dragged out of the score
+// with Ctrl+Shift (leve_select's 8: mousePress_considerDragOutgoingElement; leve_action_drag_picture; "score" in "drop"
+// and "palette-drop"). Checked by the source (palettemodel.cpp, paletteprovider.cpp, PaletteGridView.qml,
+// notationviewinputcontroller.cpp): the real app's palettes are not dragged by the recorder (tools/leve/text-real.ps1).
+{
+  leve.open(SCORE);
+  const USER = '/work/palettes.xml';
+  const tree = () => json(call('leve_action_palettes', 'number', ['string', 'number'], ['', 0])).palettes;
+  const edit = (command) => call('leve_action_palette_edit', 'number', ['string'], [command]) === 1;
+  const names = () => tree()[0].cells.map((c) => c.name);
+  const start = names();
+  const masterClefs = master.findIndex((p) => p.name === 'Clefs');
+  const expect = (what, ok, detail) => {
+    if (!ok) fail(`${what}: ${detail ?? JSON.stringify(tree()[0].cells.slice(0, 6).map((c) => [c.name, c.custom, c.visible]))}`);
+  };
+  // a cell moved down, to the place of the cell 3 (moveRows: put after it), and back up
+  expect('cell-move 0 1 3', edit('cell-move 0 1 3') && names().join() === [start[0], start[2], start[3], start[1], ...start.slice(4)].join());
+  expect('cell-move 0 3 1', edit('cell-move 0 3 1') && names().join() === start.join());
+  // a cell of the "More" (the master Clefs' cells the palette has not got) moved in before the cell 2: as it is
+  const more = json(call('leve_action_palette_pool', 'number', ['number', 'number'], [0, -1]));
+  const poolCell = more.cells[0];
+  const poolName = master[masterClefs].cells[poolCell].name;
+  expect('drop of a cell of "More"', edit(`drop 0 2 move master ${masterClefs} ${poolCell}`) && tree()[0].cells[2].name === poolName && !tree()[0].cells[2].custom);
+  // a cell the palette has (Palette::indexOfCell: the same element, name, offsets, visibility): shown, not put in again
+  const count = tree()[0].cells.length;
+  expect('drop of a cell the palette has', edit('drop 0 0 move cell 0 3') && tree()[0].cells.length === count && tree()[0].cells[3].name === start[2]);
+  // the master's cell while the palette has it hidden (not the same: the visibility differs): put in again, as it is
+  edit('cell-visible 0 2 0');
+  expect('drop of a cell the palette hides', edit(`drop 0 0 move master ${masterClefs} ${poolCell}`) && tree()[0].cells.length === count + 1 && tree()[0].cells[0].name === poolName && tree()[0].cells[3].visible === false);
+  // copied (Ctrl): a custom copy
+  expect('drop copied', edit('drop 0 0 copy cell 0 4') && tree()[0].cells[0].custom && tree()[0].cells[0].name === tree()[0].cells[5].name);
+  // only an element (Insert special characters): copied as a custom cell; not moved
+  expect('a special character moved', !edit('drop 0 0 move sym segno'));
+  expect('a special character copied', edit('drop 0 1 copy sym segno') && tree()[0].cells[1].custom && tree()[0].cells[1].type === 'Symbol');
+  // an element of the score: a staccato dropped on a note (and selected), pressed with Ctrl+Shift, dragged into the palette
+  const [np, nx, ny] = dropPoint('n:1:1');
+  // (the other note found before: finding a point clears the selection)
+  const [op, ox, oy] = dropPoint('n:1:2');
+  act('palette-drop', `${np} ${nx} ${ny} 0 master ${searched('Staccato above').join(' ')}`);
+  // (where it is: the picture of the selection, its rectangle less the 4 units around it)
+  const placed = json(call('leve_action_drag_picture', 'number', [], []));
+  const sp = placed?.page;
+  const [sx, sy, sw, sh] = placed?.drop ?? [];
+  const select = (page, x, y) => json(call('leve_select', 'number', ['number', 'number', 'number', 'number', 'number', 'number'], [page, x, y, 2, 11, 0]));
+  const notePress = select(np, nx, ny);
+  expect('Ctrl+Shift on a note', notePress?.outgoing === false && notePress.count === 1, JSON.stringify(notePress)?.slice(0, 200));
+  const press = sp === undefined ? null : select(sp, sx + sw / 2, sy + sh / 2);
+  expect('Ctrl+Shift on the staccato', press?.outgoing === true && press.count === 1, JSON.stringify(press)?.slice(0, 200));
+  const picture = json(call('leve_action_drag_picture', 'number', [], []));
+  expect('the picture of the staccato', !!picture?.drop && picture.drop[2] > 0 && picture.drop[3] > 0, JSON.stringify(picture)?.slice(0, 200));
+  expect('the staccato dropped into the palette', edit('drop 0 0 copy score') && tree()[0].cells[0].custom && tree()[0].cells[0].type === 'Articulation');
+  // and dragged to another note of the score: a copy there
+  const staccatos = () => (mainOf(saved()).match(/<Articulation>/g) ?? []).length;
+  const before = staccatos();
+  const copied = act('palette-drop', `${op} ${ox} ${oy} 0 score`);
+  expect('the staccato dropped on another note', copied.edited && staccatos() === before + 1, `${before} -> ${staccatos()}`);
+  // refused with the palette's editing off
+  edit('editable 0 0');
+  expect('editing off', !edit('drop 0 0 copy sym segno') && !edit('cell-move 0 0 1') && !edit(`drop 0 0 move master ${masterClefs} ${more.cells[1]}`));
+  edit('editable 0 1');
+  // kept in the XML, read again the same
+  const now = tree();
+  const again = json(call('leve_action_palettes', 'number', ['string', 'number'], [ACTIONS, 0])).palettes;
+  const strip = (palettes) => JSON.stringify(palettes.map((p) => p.cells.map((c) => [c.name, c.type, c.visible, c.custom])));
+  expect('the tree read again', strip(again) === strip(now), 'not the same');
+  console.log('drags into a palette: a cell moved down and up, a cell of "More" put in, one the palette has shown (one it hides put in again), copied, a special character, and a staccato dragged out of the score (and onto another note); none with the editing off');
+  engine.FS.unlink(USER);
+  call('leve_action_palettes', 'number', ['string', 'number'], [ACTIONS, 0]);
 }
 
 // Item L10g6: the Master palette's editors (leve::editorPaletteTree: KeyEditor's palette, TimeDialog's, and KeyEditor's

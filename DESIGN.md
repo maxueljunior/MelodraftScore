@@ -90,6 +90,17 @@ typography:
     fontWeight: 900
     lineHeight: 0.86
     fontVariation: "'wdth' 62"
+  app-list:
+    fontFamily: "'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif"
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: 1.3
+  app-name:
+    fontFamily: "'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif"
+    fontSize: "16px"
+    fontWeight: 800
+    lineHeight: 1.2
+    fontVariation: "'wdth' 84"
 rounded:
   none: "0"
   record: "6px"
@@ -365,7 +376,7 @@ The light version's app (`leve/`, plan in `docs/LEVE.md`) is a second surface of
 ### App tokens
 - **Inks and stocks:** the same tokens and values as the landing ("Cobalt and tangerine", in the app since L3l on 2026-11-19): `jacket`, `jacket-deep`, `ink`, `ink-soft`, `paper`, `card`, `on-jacket`, `on-jacket-soft`, `sticker`, `sticker-rim`, plus `rule` (ink at 22%) for the hairlines between rows and groups, and white for the score's pages, the search field and the zoom box when focused. Cobalt also fills the scrollbar thumb, `accent-color`, the caret, the drop outline, the progress and slider fills, the lit meters, a pressed Solo, and the playback cursor (cobalt at 62% over the page); `jacket-deep` the loop markers and the hover of the ink-filled dialog action. The app has no dark theme, like the landing (`color-scheme: light`). Measured pairs: white on cobalt 9.4:1; on-jacket-soft on cobalt 6.8:1; ink on tangerine 7.2:1 (play icon, "Open other…", selection); tangerine on ink 7.2:1 ("Open other…" hovered); tangerine focus ring on cobalt 3.6:1 and on ink 7.2:1; the play disc's rim on card 3.0:1; cobalt on card 8.6:1 and on paper 7.8:1. Tangerine never prints as text or a focus ring on card or paper (2.2 to 2.4:1).
 - **Hit size** `--hit`: 32px with a mouse on a wide screen; 44px at 1100px and below or on any coarse pointer. Bars: menu band 40px (48 on touch), toolbar 48px (56), note input bar 44px (52), status bar 30px (44), rail items 60px (64), rail 80px wide, panel 300px (320 over the score on a tablet).
-- **Type:** Archivo Variable only, 13px/1.3 (15px at 1100px and below); menu titles 13.5px; panel names and recent names 800 at width 84%; spaced labels 11px 800, 0.14em, width 110 to 114%; the Home heading 34px 900 at width 62%, uppercase; numbers in tabular figures.
+- **Type:** Archivo Variable only, 13px/1.3 (15px at 1100px and below); menu titles 13.5px; the panels' lists and their notes 14px (`app-list`: the Palettes panel's headers, hints and popups, as the desktop's palettes); panel and dialog names 16px 800 (`app-name`); panel names and recent names 800 at width 84%; spaced labels 11px 800, 0.14em, width 110 to 114%; the Home heading 34px 900 at width 62%, uppercase; numbers in tabular figures.
 - **Depth:** the score's pages lie on the desk paper with `0 18px 40px` ink at 20%; menus and the toast use the shared `--shadow`; the panel over the score on a tablet casts `14px 0 28px` to the right.
 - **Motion:** 150ms colour changes, 200ms for the play control and the toast, `cubic-bezier(0.16, 1, 0.3, 1)`; nothing moves with `prefers-reduced-motion`.
 

@@ -3017,6 +3017,20 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: { accepted: drawn.accepted, drawn: { ...result, index: drawn.page, rect: drawn.drop } } }, transfer);
         break;
       }
+      case 'dragPicture': {
+        // Item L10g8: the element dragged out of the score, drawn alone (leve_action_drag_picture, in the part "edit")
+        if (!engine || !opened) throw new Error('no score is open');
+        await loadPart('edit');
+        const json = text(engine.ccall('leve_action_drag_picture', 'number', []));
+        if (json === null) {
+          reply({ id: data.id, ok: true, result: null });
+          break;
+        }
+        const { result, transfer } = await drawnFrom(json);
+        const drawn = result.page as DrawPage & { page: number; drop: [number, number, number, number] };
+        reply({ id: data.id, ok: true, result: { ...result, index: drawn.page, rect: drawn.drop } }, transfer);
+        break;
+      }
       case 'kitExample': {
         // Item L9r21: Customize kit's picture of the drum (leve_action_kit_example, in the part "edit")
         if (!engine) throw new Error('the engine has not started');

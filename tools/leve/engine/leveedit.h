@@ -43,6 +43,8 @@
  */
 #pragma once
 
+#include <istream>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -179,6 +181,12 @@ muse::RectF paintInputRuler(const mu::engraving::Score* score, muse::draw::Paint
 //! painted (empty for nothing).
 bool paletteDropPaint(mu::engraving::Score* score, const std::string& source, const muse::PointF& pos, int keys, double pixel,
                       muse::draw::Painter& painter, muse::RectF& area);
+
+//! Item L10g8: the element of a cell or of the score as "palette-drop" reads it from `in` ("cell P C", "master P C",
+//! "editor P C", "symbols P C", "msym …", "sym …", "char …", or "score": the element dragged out of `score` with
+//! Ctrl+Shift); `owned` keeps one made here. Null for none.
+mu::engraving::EngravingItem* paletteSourceElement(mu::engraving::Score* score, std::istream& in,
+                                                   std::unique_ptr<mu::engraving::EngravingItem>& owned);
 
 //! Item L9r12: whether an element of `score` is being edited (NotationInteraction::isEditingElement), and by a grip
 //! (isGripEditStarted). The element edited is always the one selected: once it is not (another selection, or it went

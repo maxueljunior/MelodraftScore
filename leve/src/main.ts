@@ -3628,6 +3628,9 @@ interface Press {
   /** Where the pointer was last (item L5j3: the lasso follows a scroll too) */
   last: { x: number; y: number };
   timer: number;
+  /** Item L10g8: a press with Ctrl+Shift, which the engine answers: true when the element hit was selected to be
+   *  dragged out of the score (the release then does nothing more) */
+  outgoing: Promise<boolean> | null;
 }
 let pressed: Press | null = null;
 let lastClick: { time: number; x: number; y: number; at: { page: number; x: number; y: number }; touch: boolean } | null = null;
@@ -3696,8 +3699,16 @@ desk.addEventListener('pointerdown', (event) => {
     lassoSent: false,
     last: { x: event.clientX, y: event.clientY },
     timer: 0,
+    outgoing: null,
   };
   pressed = press;
+  // Item L10g8: Ctrl+Shift on an element that may leave the score selects it alone, and a drag then takes a copy of it
+  // to a palette, or to another place of the score (mousePress_considerDragOutgoingElement, startOutgoingDragElement);
+  // on anything else the press goes on as without it (the lasso, and the click's range on the release)
+  if (onPage && !touch && event.shiftKey && (event.ctrlKey || event.metaKey) && !inNoteInput()) {
+    press.lasso = null;
+    press.outgoing = outgoingPress(event, press, onPage);
+  }
   if (touch && onPage) {
     press.timer = window.setTimeout(() => {
       if (pressed !== press || press.moved || pinch || touches.size > 1) return;
@@ -3775,8 +3786,25 @@ desk.addEventListener('pointerup', (event) => {
     return;
   }
   // A click only: not a drag, a scroll or two fingers zooming, a finger held, and on the pages (not on the scroll bars)
-  if (!press || event.pointerId !== press.id || press.moved || press.held || pinch || touches.size > 0 || !current) return;
-  if (!(event.target as HTMLElement).closest?.('.pages')) return;
+  if (!press || event.pointerId !== press.id || press.held || pinch || touches.size > 0 || !current) return;
+  // (item L10g8: after a press with Ctrl+Shift, the click only when the engine did not take the press)
+  if (press.outgoing) {
+    const release = { clientX: event.clientX, clientY: event.clientY, shiftKey: event.shiftKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey };
+    const onPages = !!(event.target as HTMLElement).closest?.('.pages');
+    void press.outgoing.then((taken) => {
+      if (!taken && !press.moved && onPages && current) releaseClick(press, release);
+    });
+    return;
+  }
+  if (press.moved || !(event.target as HTMLElement).closest?.('.pages')) return;
+  releaseClick(press, event);
+});
+
+/** The click of a press let go (NotationViewInputController's mouseReleaseEvent and the selection of its press) */
+function releaseClick(
+  press: Press,
+  event: { clientX: number; clientY: number; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean },
+): void {
   // Item L9i: in note input a tap puts a note where the finger went down, as the desktop's click (put-note, no Shift
   // nor Ctrl); on the release, since a finger that moves scrolls instead. Between the pages it does nothing.
   if (press.write) {
@@ -3808,7 +3836,30 @@ desk.addEventListener('pointerup', (event) => {
   // gesture
   if (press.touch && selectionShown?.textEditable) primeTextEdit(view.textInput);
   void selectRequest('select', { ...at, width: hitWidth(press.touch), modifiers, playing: lastPlay.status === 'running' });
-});
+}
+
+/** Item L10g8: the press of Ctrl+Shift (`modifiers` 8 of "select"): when the engine selected the element hit to be dragged
+ *  out, its picture is asked (startOutgoingDragElement's pixmap) and the press becomes the drag of it (cellDrag.ts, as
+ *  "score"), while the button is still held. Gives whether the engine took the press. */
+async function outgoingPress(event: PointerEvent, press: Press, at: { page: number; x: number; y: number }): Promise<boolean> {
+  const result = await selectRequest('select', { ...at, width: hitWidth(false), modifiers: 3 | 8, playing: lastPlay.status === 'running' });
+  if (!result?.selection.outgoing) {
+    // (the lasso of Shift, as without Ctrl)
+    if (pressed === press && !press.moved) press.lasso = 'maybe';
+    return false;
+  }
+  lastClick = null;
+  const [picture, { pressCell, setCellDragHost }] = await Promise.all([
+    engine.request('dragPicture', {}).catch(() => null),
+    import('./cellDrag'),
+  ]);
+  if (!picture || pressed !== press) return true;
+  await fontsReady(picture.fonts);
+  if (pressed !== press) return true;
+  setCellDragHost(cellDragHost);
+  pressCell(event, view.picture(picture), 'score');
+  return true;
+}
 
 // --- Item L10c: the pointer on the text edited (NotationViewInputController: a press on it, updateTextCursorPosition,
 // the cursor there, with Shift the selection grown to it; a drag, the selection to the pointer, NotationInteraction::drag
@@ -5714,6 +5765,16 @@ Object.assign(window, {
     if (!command || command.enabled?.() === false) return false;
     command.run();
     return true;
+  },
+  // Item L10g8: the element selected on the screen (client pixels, its drag picture's rectangle), null without one, for the browser test
+  leveSelectionBox: async () => {
+    // (the element selected: the rectangle of its picture, leve_action_drag_picture, on the window)
+    const picture = await engine.request('dragPicture', {}).catch(() => null);
+    if (!picture) return null;
+    const [x, y, width, height] = picture.rect;
+    const a = view.clientPoint(picture.index, x, y);
+    const b = view.clientPoint(picture.index, x + width, y + height);
+    return a && b ? { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y } : null;
   },
   // Item L5r2: whether a command's menu item is checked (null for one that is never), for check-midi-input-app.mjs
   leveCommandChecked: (code: string) => COMMANDS[code]?.checked?.() ?? null,

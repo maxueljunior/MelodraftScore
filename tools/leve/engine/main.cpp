@@ -3089,6 +3089,15 @@ char* leve_select(int page, double x, double y, double width, int modifiers, int
     const PointF pos = p->pos() + PointF(x * scale, y * scale);
     //! Item L3f2: a click on the page in note input puts a note there in the desktop (NotationNoteInput::putNote), which
     //! the app has not got: it ends the note input, and selects
+    //! Item L10g8: 8 in `modifiers`, the press of Ctrl+Shift (leve::selectionOutgoingPress): with "outgoing": true when
+    //! the element hit was selected to be dragged out; nothing else changes when it was not
+    if (modifiers & 8) {
+        leve::SelectionClick click;
+        const bool outgoing = !playing && !leve::noteInputMode(score) && leve::selectionOutgoingPress(score, pos, width * scale, click);
+        std::string json = selectionJson(click);
+        json.insert(json.size() - 1, std::string(", \"outgoing\": ") + (outgoing ? "true" : "false"));
+        return copyText(json);
+    }
     if (!playing) {
         leve::noteInputEnd(score);
     }
@@ -4705,6 +4714,60 @@ char* leve_action_drop_target(int page, double x, double y, int keys, double pix
     return copyText(drawnHead + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
 }
 
+//! Item L10g8: the picture of an element dragged out of the score with Ctrl+Shift (the one selected alone by the press,
+//! leve::selectionOutgoingPress), as NotationInteraction::startOutgoingDragElement draws it: the element alone, in its
+//! bounding box grown by 4 on each side. As leve_action_drop_target's drawing, with "drop" that box; null with no such
+//! element. In the part "edit". Freed with leve_free.
+char* leve_action_drag_picture()
+{
+    Score* score = drawnScore();
+    EngravingItem* element = score ? score->selection().element() : nullptr;
+    if (!element || !leve::outgoingDragAllowed(element)) {
+        return nullptr;
+    }
+    EngravingItem* ancestor = element->findAncestor(ElementType::PAGE);
+    const Page* p = ancestor ? toPage(ancestor) : nullptr;
+    const page_idx_t index = p ? score->pageIdx(p) : muse::nidx;
+    if (index == muse::nidx) {
+        return nullptr;
+    }
+    const int page = static_cast<int>(index);
+    std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
+    const bool wasPrinting = score->printing();
+    score->setPrinting(false);
+    {
+        Painter painter(provider, "leve");
+        painter.setAntialiasing(true);
+        const SizeF size = p->ldata()->bbox().size() / mu::engraving::DPI;
+        painter.setViewport(RectF(0.0, 0.0, std::lrint(size.width() * DrawData::CANVAS_DPI), std::lrint(size.height() * DrawData::CANVAS_DPI)));
+        painter.setWindow(RectF(0.0, 0.0, std::lrint(size.width() * mu::engraving::DPI), std::lrint(size.height() * mu::engraving::DPI)));
+        painter.beginObject("page_" + std::to_string(page));
+        painter.translate(-p->pos());
+        //! (drawn as the score draws it, unselected: the desktop's drawItem of the element, outside the score's paint)
+        const bool selected = element->selected();
+        element->setSelected(false);
+        rendering::PaintOptions opt;
+        opt.isPrinting = false;
+        painter.save();
+        painter.translate(element->canvasPos() - element->pagePos());
+        score->renderer()->paintItem(painter, element, opt);
+        painter.restore();
+        element->setSelected(selected);
+        painter.endObject();
+    }
+    score->setPrinting(wasPrinting);
+    RectF area = element->canvasBoundingRect().adjusted(-4.0, -4.0, 4.0, 4.0);
+    area.translate(-p->pos());
+    textsDrawn(*provider->drawData(), provider->drawData()->item);
+    ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
+    const double scale = DrawData::CANVAS_DPI / mu::engraving::DPI;
+    const std::string head = "{\"accepted\": true, \"page\": " + std::to_string(page) + ", \"drop\": [" + std::to_string(area.x() * scale) + ", "
+                             + std::to_string(area.y() * scale) + ", " + std::to_string(area.width() * scale) + ", "
+                             + std::to_string(area.height() * scale) + "], ";
+    const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
+    return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
+}
+
 //! Item L9h, for the tools: the notes of the notation shown, as JSON: [{"page", "x", "y": the middle of its notehead,
 //! "at": [x, y] where the notehead is drawn, "sym": its symbol (SymId), "pad": the action of its duration ("pad-note-4",
 //! "note-breve"…), "dots", "voice", "staff", "why": "" for a note alone in its chord with nothing a click that
@@ -5447,7 +5510,7 @@ int leve_action_palette_edit(const char* command)
         return 0;
     }
     s_statusScope = true;
-    const bool done = leve::paletteEdit(command);
+    const bool done = leve::paletteEdit(command, s_score ? drawnScore() : nullptr);
     s_statusScope = false;
     return done ? 1 : 0;
 }

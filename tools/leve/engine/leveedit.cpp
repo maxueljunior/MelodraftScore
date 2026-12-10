@@ -5049,10 +5049,19 @@ int paletteTreeNumber(const std::string& kind)
     return kind == "symbols" ? 3 : kind == "editor" ? 2 : kind == "master" ? 1 : 0;
 }
 
-EngravingItem* paletteElementOf(std::istream& in, std::unique_ptr<EngravingItem>& owned)
+EngravingItem* paletteElementOf(std::istream& in, std::unique_ptr<EngravingItem>& owned, Score* score = nullptr)
 {
     std::string kind;
     in >> kind;
+    if (kind == "score") {
+        //! Item L10g8: the element dragged out of the score `score` with Ctrl+Shift, the one its press selected alone
+        //! (NotationInteraction::startOutgoingDragElement's MIME data: a line's, for a segment of it)
+        EngravingItem* element = score ? score->selection().element() : nullptr;
+        if (!leve::outgoingDragAllowed(element)) {
+            return nullptr;
+        }
+        return element->isSpannerSegment() ? toSpannerSegment(element)->spanner() : element;
+    }
     if (kind == "cell" || kind == "master" || kind == "editor" || kind == "symbols") {
         size_t palette = 0;
         size_t cell = 0;
@@ -5787,7 +5796,7 @@ bool paletteDrop(Score* score, const std::string& args, leve::ActionOut& out)
         return false;
     }
     std::unique_ptr<EngravingItem> owned;
-    EngravingItem* element = paletteElementOf(in, owned);
+    EngravingItem* element = paletteElementOf(in, owned, score);
     if (!element) {
         return false;
     }
@@ -5909,6 +5918,11 @@ std::string rectJson(const RectF& r, double scale)
 }
 }
 
+EngravingItem* leve::paletteSourceElement(Score* score, std::istream& in, std::unique_ptr<EngravingItem>& owned)
+{
+    return paletteElementOf(in, owned, score);
+}
+
 bool leve::textEditing(const Score* score)
 {
     return score && ::textEditing(score);
@@ -5951,7 +5965,7 @@ bool leve::paletteDropPaint(Score* score, const std::string& source, const Point
     area = RectF();
     std::istringstream in(source);
     std::unique_ptr<EngravingItem> owned;
-    EngravingItem* element = score ? paletteElementOf(in, owned) : nullptr;
+    EngravingItem* element = score ? paletteElementOf(in, owned, score) : nullptr;
     if (!element) {
         return false;
     }
