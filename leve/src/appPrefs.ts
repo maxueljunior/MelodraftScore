@@ -86,6 +86,9 @@ export interface AppPrefs {
    *  vRaster, leve_set_grid). */
   gridHorizontal: number;
   gridVertical: number;
+  /** Item L10h: the Properties panel's "Snap to grid" (ui/application/raster/isSnappedToHorizontalGrid and Vertical, off
+   *  by default): the grips dragged move by the grid. */
+  snapToGrid: boolean;
   /** Item L5r2, a MIDI keyboard's keys (NotationMidiInput, midiInput.ts), with the desktop's defaults:
    *  io/midi/enableInput, Playback > "Enable MIDI input" and Note input > MIDI devices (on: without it the keys do
    *  nothing, MidiInputOutputController); io/midi/useWrittenPitch, Playback > "MIDI input pitch" (written, else
@@ -166,6 +169,7 @@ export const APP_DEFAULTS: Readonly<AppPrefs> = {
   useNewPercussionPanel: true,
   gridHorizontal: 2,
   gridVertical: 2,
+  snapToGrid: false,
   midiInputEnabled: true,
   midiUseWrittenPitch: true,
   startNoteInputOnMidiKey: true,
@@ -262,6 +266,7 @@ export function loadAppPrefs(): AppPrefs {
     for (const key of ['gridHorizontal', 'gridVertical'] as const) {
       if (Number.isInteger(kept[key]) && kept[key]! >= 1 && kept[key]! <= 20) prefs[key] = kept[key]!;
     }
+    if (typeof kept.snapToGrid === 'boolean') prefs.snapToGrid = kept.snapToGrid;
     for (const key of NOTE_INPUT_SWITCHES) if (typeof kept[key] === 'boolean') prefs[key] = kept[key];
     // (IncrementalPropertyControl: 0 to 10000 ms, NotePreviewSection)
     if (typeof kept.notePlayDuration === 'number' && kept.notePlayDuration >= 0 && kept.notePlayDuration <= 10000) {

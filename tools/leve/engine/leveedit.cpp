@@ -33,6 +33,7 @@
 #include "engraving/dom/factory.h"
 #include "engraving/dom/fret.h"
 #include "engraving/dom/guitarbend.h"
+#include "engraving/dom/gradualtempochange.h"
 #include "engraving/dom/hairpin.h"
 #include "engraving/dom/image.h"
 #include "engraving/dom/input.h"
@@ -89,6 +90,7 @@
 
 #include "leveconfiguration.h"
 #include "leveimages.h"
+#include "leveinspector.h"
 #include "levenoteinput.h"
 #include "levepalette.h"
 
@@ -365,6 +367,25 @@ bool tabPadOf(const std::string& code, Pad& pad)
 //! (StringTuningsSettingsModel::editStrings). The page shows the dialog (leve::editStringsJson gives what it starts from)
 //! and does the action with what its OK keeps (args: "frets;pitch,open,startFret,useFlat;…", from the lowest string)
 const char EDIT_STRINGS[] = "edit-strings";
+
+//! Item L10h: the visibility and the automatic placement (NotationActionController::init: "toggle-visible", V, with
+//! isToggleVisibleAllowed; "set-visible" and "unset-visible", Score::cmdSetVisible and cmdUnsetVisible; "toggle-autoplace"
+//! and "autoplace-enabled", NotationInteraction::toggleAutoplace(false and true)) and the hairpins' and gradual tempo
+//! changes' snapping ("toggle-snap-to-previous" and "toggle-snap-to-next", NotationInteraction::toggleSnapToPrevious and
+//! toggleSnapToNext). The Properties panel's own codes are leveinspector.cpp's (leve::inspectorAction).
+const char TOGGLE_VISIBLE[] = "toggle-visible";
+const char SET_VISIBLE[] = "set-visible";
+const char UNSET_VISIBLE[] = "unset-visible";
+const char TOGGLE_AUTOPLACE[] = "toggle-autoplace";
+const char AUTOPLACE_ENABLED[] = "autoplace-enabled";
+const char SNAP_TO_PREVIOUS[] = "toggle-snap-to-previous";
+const char SNAP_TO_NEXT[] = "toggle-snap-to-next";
+
+bool l10hAction(const std::string& code)
+{
+    return code == TOGGLE_VISIBLE || code == SET_VISIBLE || code == UNSET_VISIBLE || code == TOGGLE_AUTOPLACE
+           || code == AUTOPLACE_ENABLED || code == SNAP_TO_PREVIOUS || code == SNAP_TO_NEXT || leve::inspectorAction(code);
+}
 
 //! EditStringData::initStringsData: the instrument of the first string tunings among the selected elements (its part's
 //! at its tick, muse::findLessOrEqual), or null
@@ -1516,7 +1537,9 @@ bool editDrag(Score* score, const std::string& args, bool* dragged)
     s_editData.element->startDragGrip(s_editData);
 
     //! drag, at each point (NotationViewInputController::mouseMoveEvent: Shift drags only up and down, Ctrl only
-    //! sideways; the element offset, startDragElements', the selected element's; the grid off)
+    //! sideways; the element offset, startDragElements', the selected element's; the grid with
+    //! the Properties panel's "Snap to grid" on, NotationConfiguration::isSnappedToGrid: modifiers & 8, item L10h)
+    const bool snap = mods & 8;
     EditData dragData(&s_editView);
     const PointF beginMove = points.front();
     const PointF elementOffset = s_editData.element->offset();
@@ -1537,8 +1560,8 @@ bool editDrag(Score* score, const std::string& args, bool* dragged)
             evtDelta.setY(0.0);
         }
         dragData.lastPos = dragData.pos;
-        dragData.hRaster = false;
-        dragData.vRaster = false;
+        dragData.hRaster = snap;
+        dragData.vRaster = snap;
         dragData.delta = delta;
         dragData.moveDelta = moveDelta;
         dragData.evtDelta = evtDelta;
@@ -6395,6 +6418,53 @@ std::string leve::editTextJson(Score* score)
            + ", \"lyrics\": " + (text->isLyrics() ? "true" : "false") + ", \"format\": " + textFormatJson(text) + "}";
 }
 
+namespace {
+//! Item L10h: NotationInteraction::toggleSnapToPrevious (the hairpins' SNAP_BEFORE) and toggleSnapToNext (their
+//! SNAP_AFTER and the gradual tempo changes'): on when any of them is off, in "Toggle snap to previous" or "next"
+void toggleSnap(Score* score, bool next)
+{
+    bool newSnapValue = false;
+    std::vector<Hairpin*> hairpins;
+    std::vector<GradualTempoChange*> tempoChanges;
+    for (EngravingItem* e : score->selection().elements()) {
+        if (e->isHairpinSegment()) {
+            Hairpin* h = toHairpinSegment(e)->hairpin();
+            if (!(next ? h->snapToItemAfter() : h->snapToItemBefore())) {
+                newSnapValue = true;
+            }
+            if (std::find(hairpins.begin(), hairpins.end(), h) == hairpins.end()) {
+                hairpins.push_back(h);
+            }
+        }
+        if (next && e->isGradualTempoChangeSegment()) {
+            GradualTempoChange* gtc = toGradualTempoChangeSegment(e)->tempoChange();
+            if (!gtc->snapToItemAfter()) {
+                newSnapValue = true;
+            }
+            if (std::find(tempoChanges.begin(), tempoChanges.end(), gtc) == tempoChanges.end()) {
+                tempoChanges.push_back(gtc);
+            }
+        }
+    }
+    if (hairpins.empty() && tempoChanges.empty()) {
+        return;
+    }
+    const Pid pid = next ? Pid::SNAP_AFTER : Pid::SNAP_BEFORE;
+    execute(score, next ? "Toggle snap to next" : "Toggle snap to previous", [&]() {
+        for (Hairpin* h : hairpins) {
+            if ((next ? h->snapToItemAfter() : h->snapToItemBefore()) != newSnapValue) {
+                h->undoChangeProperty(pid, PropertyValue(newSnapValue));
+            }
+        }
+        for (GradualTempoChange* gtc : tempoChanges) {
+            if (gtc->snapToItemAfter() != newSnapValue) {
+                gtc->undoChangeProperty(pid, PropertyValue(newSnapValue));
+            }
+        }
+    });
+}
+}
+
 bool leve::actionKnown(const std::string& code)
 {
     Pad pad;
@@ -6406,7 +6476,8 @@ bool leve::actionKnown(const std::string& code)
            || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code) || l9r4Action(code) || l9r5Action(code)
            || code == EDIT_STRINGS || code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG || code == PERCUSSION_DRUMSET
            || code == DRUM_NOTE || code == DRUM_APPLY || code == MIDI_INPUT || code == MIDI_REALTIME_ADVANCE || l10bAction(code)
-           || l10cAction(code) || code == PALETTE_APPLY || code == PALETTE_DROP || cellActionOf(code).family != CellFamily::NONE;
+           || l10cAction(code) || code == PALETTE_APPLY || code == PALETTE_DROP || cellActionOf(code).family != CellFamily::NONE
+           || l10hAction(code);
 }
 
 const std::vector<std::pair<Note*, int> >& leve::midiNotesEntered()
@@ -6424,7 +6495,7 @@ bool leve::actionMayEdit(const std::string& code)
            || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code) || l9r5Action(code) || code == EDIT_STRINGS
            || code == EDIT_KEY || code == EDIT_DRAG || code == PERCUSSION_DRUMSET || code == DRUM_APPLY || code == MIDI_INPUT
            || code == MIDI_REALTIME_ADVANCE || l10bAction(code) || l10cMayEdit(code) || code == PALETTE_APPLY || code == PALETTE_DROP
-           || cellActionOf(code).family != CellFamily::NONE;
+           || cellActionOf(code).family != CellFamily::NONE || l10hAction(code);
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -6480,6 +6551,10 @@ bool leve::actionEnabled(Score* score, const std::string& code)
     if (code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG) {
         //! Item L9r12: while an element is edited
         return editing(score);
+    }
+    if (code == TOGGLE_VISIBLE) {
+        //! Item L10h: isToggleVisibleAllowed, not while a text is edited
+        return !::textEditing(score);
     }
     if (code == EDIT_STRINGS) {
         //! Item L9r11: the desktop's action is on with a score open (CTX_NOTATION_OPENED) and its dialog changes the
@@ -6675,6 +6750,27 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     } else if (code == NOTE_ACTION) {
         //! Item L9r5: the percussion's keys
         done = handleDrumNoteAction(score, args, out);
+    } else if (code == TOGGLE_VISIBLE) {
+        //! Item L10h: NotationInteraction::toggleVisible
+        execute(score, "Toggle visible", [&]() { score->cmdToggleVisible(); });
+    } else if (code == SET_VISIBLE || code == UNSET_VISIBLE) {
+        //! Item L10h: Interaction::execute with Score::cmdSetVisible and cmdUnsetVisible
+        execute(score, code == SET_VISIBLE ? "Make element(s) visible" : "Make element(s) invisible", [&]() {
+            if (code == SET_VISIBLE) {
+                score->cmdSetVisible();
+            } else {
+                score->cmdUnsetVisible();
+            }
+        });
+    } else if (code == TOGGLE_AUTOPLACE || code == AUTOPLACE_ENABLED) {
+        //! Item L10h: NotationInteraction::toggleAutoplace
+        execute(score, "Toggle automatic placement", [&]() { score->cmdToggleAutoplace(code == AUTOPLACE_ENABLED); });
+    } else if (code == SNAP_TO_PREVIOUS || code == SNAP_TO_NEXT) {
+        //! Item L10h
+        toggleSnap(score, code == SNAP_TO_NEXT);
+    } else if (leve::inspectorAction(code)) {
+        //! Item L10h: the Properties panel
+        done = leve::inspectorDo(score, code, args);
     } else if (code == EDIT_STRINGS) {
         //! Item L9r11: Edit strings' OK
         done = editStrings(score, args, out);

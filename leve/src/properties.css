@@ -1,0 +1,297 @@
+/* The Properties panel (properties.ts), downloaded with it when the panel first opens. The tokens are style.css's. */
+.prop[hidden],
+.prop [hidden] {
+  display: none;
+}
+.prop-sec + .prop-sec {
+  margin-top: 24px;
+}
+.prop-sec > h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 800;
+  font-variation-settings: 'wdth' 90;
+}
+.prop-checks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 12px;
+}
+.prop-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--hit);
+  cursor: pointer;
+}
+.prop-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  cursor: inherit;
+}
+.prop-check:has(input:disabled) {
+  color: var(--ink-soft);
+  cursor: default;
+}
+.prop-check:hover input:not(:disabled) {
+  outline: 2px solid var(--jacket);
+  outline-offset: 1px;
+}
+/* A part opened in place: Appearance, Show more */
+.prop-more {
+  border-top: 1px solid var(--rule);
+  margin-top: 8px;
+}
+.prop-more > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: calc(var(--hit) + 4px);
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+.prop-more > summary::-webkit-details-marker {
+  display: none;
+}
+.prop-more > summary:hover {
+  color: var(--jacket);
+}
+.prop-more > summary .i {
+  transform: rotate(-90deg);
+  transition: transform 0.2s var(--ease);
+}
+.prop-more[open] > summary .i {
+  transform: none;
+}
+.prop-more-body,
+.prop-body {
+  display: grid;
+  gap: 14px;
+}
+.prop-more-body {
+  padding: 4px 0 8px;
+}
+.prop-body {
+  padding-top: 12px;
+}
+.prop-body > .prop-check + .prop-check {
+  margin-top: -12px;
+}
+.prop-body > .prop-more {
+  margin-top: 0;
+}
+.prop-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.prop-label {
+  font-weight: 700;
+}
+.prop-pair,
+.prop-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: end;
+}
+.prop-axis {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.prop-grid .btn {
+  padding: 0 8px;
+  white-space: normal;
+  line-height: 1.15;
+  height: auto;
+  min-height: var(--hit);
+}
+.prop .btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* A number and its unit, in one box */
+.prop-num {
+  display: flex;
+  align-items: center;
+  height: var(--hit);
+  border: 1px solid var(--ink);
+  background: #fff;
+}
+.prop-num input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0 0 0 8px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+.prop-num input::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+.prop-num:hover:not(:has(input:disabled)) {
+  background: var(--paper);
+}
+.prop-num:focus-within {
+  outline: 2px solid var(--jacket);
+  outline-offset: 1px;
+}
+.prop-num input:focus-visible {
+  outline: none;
+}
+.prop-num:has(input:disabled),
+.prop select:disabled {
+  border-color: var(--rule);
+  background-color: transparent;
+}
+.prop-num input:disabled,
+.prop select:disabled {
+  color: var(--ink-soft);
+  cursor: default;
+}
+.prop-unit {
+  color: var(--ink-soft);
+  padding: 0 8px 0 4px;
+}
+.prop select {
+  height: var(--hit);
+  width: 100%;
+  padding: 0 34px 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%230d1120' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 8px center / 18px;
+  color: var(--ink);
+  font: inherit;
+  font-variation-settings: inherit;
+  text-overflow: ellipsis;
+  appearance: none;
+  cursor: pointer;
+}
+.prop select:hover:not(:disabled) {
+  background-color: var(--paper);
+}
+/* Radio buttons side by side, as one switch */
+.prop-radios {
+  display: flex;
+  border: 1px solid var(--ink);
+}
+.prop-column {
+  flex-direction: column;
+}
+.prop-radios label {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--hit);
+  padding: 4px 6px;
+  text-align: center;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.prop-radios label + label {
+  border-left: 1px solid var(--ink);
+}
+.prop-column label {
+  justify-content: flex-start;
+  padding: 4px 10px;
+  text-align: left;
+}
+.prop-column label + label {
+  border-left: 0;
+  border-top: 1px solid var(--ink);
+}
+.prop-radios input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
+.prop-radios label:hover {
+  background: var(--paper);
+}
+.prop-radios label:has(input:checked) {
+  background: var(--jacket);
+  color: var(--on-jacket);
+  font-weight: 700;
+}
+.prop-radios label:has(input:focus-visible) {
+  outline: 2px solid var(--jacket);
+  outline-offset: 2px;
+  z-index: 1;
+}
+.prop-radios:has(input:disabled) {
+  border-color: var(--rule);
+}
+.prop-radios label:has(input:disabled) {
+  background: none;
+  color: var(--ink-soft);
+  border-color: var(--rule);
+  cursor: default;
+}
+/* The notes' tabs */
+.prop-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--ink);
+}
+.prop-tab {
+  flex: 1;
+  min-height: var(--hit);
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.prop-tab:hover {
+  background: var(--paper);
+}
+.prop-tab[aria-selected='true'] {
+  background: var(--jacket);
+  color: var(--on-jacket);
+}
+.prop-color {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.prop-color input {
+  width: 72px;
+  height: var(--hit);
+  padding: 3px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  cursor: pointer;
+}
+.prop-color input:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* (16 px: Safari on iPhone zooms the page into a smaller box) */
+@media (pointer: coarse) {
+  .prop-num input,
+  .prop select {
+    font-size: 16px;
+  }
+}

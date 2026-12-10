@@ -2969,7 +2969,7 @@ async function openPalettes(): Promise<import('./palettes').Palettes | null> {
 function showMixer(): void {
   const open = panel === 'mixer';
   panelEmpty.hidden =
-    open || panel === 'palettes' || panel === 'layout' || panel === 'braille' || panel === 'percussion' || (panel === 'properties' && !propsSection.hidden);
+    open || panel === 'palettes' || panel === 'layout' || panel === 'braille' || panel === 'percussion' || panel === 'properties';
   if (mixer) mixer.el.hidden = !open;
   mixer?.show(open && document.visibilityState === 'visible');
   panelMore.setAttribute('aria-disabled', String(!open && panel !== 'layout' && panel !== 'palettes'));
@@ -3030,8 +3030,10 @@ document.addEventListener('visibilitychange', () => {
   watchAudioIdle();
 });
 
-// Item L9r11: the Properties panel (the desktop's Inspector, item L10h) has so far one section: a string tunings
-// selected shows "Fretted instruments" with "Edit strings" (StringTuningsSettings.qml), which does "edit-strings"
+// The Properties panel (F8, the desktop's Inspector: properties.ts, item L10h), downloaded when it first opens.
+let properties: import('./properties').Properties | null = null;
+let propertiesLoading: Promise<void> | null = null;
+// Item L9r11: its section of a string tunings selected: "Fretted instruments" with "Edit strings" (StringTuningsSettings.qml), which does "edit-strings"
 const propsSection = document.createElement('section');
 propsSection.className = 'props-sec';
 propsSection.hidden = true;
@@ -3050,18 +3052,60 @@ propsSection.setAttribute('aria-labelledby', 'props-strings-title');
   translate(propsSection);
   panelBody.append(propsSection);
 }
-/** What the Properties panel shows for the selection: the string tunings' section when one is selected. */
+/** What the Properties panel shows for the selection, asked again after each change (`fresh`: another selection): its
+ *  sections (leve_action_inspector), and the string tunings' when one is selected. */
 let propsAsked = 0;
-async function showProperties(): Promise<void> {
+let propsFresh = false;
+async function showProperties(fresh = true): Promise<void> {
   const ask = ++propsAsked;
-  let strings = false;
-  if (panel === 'properties' && current && selectionShown && !selectionShown.none) {
-    await currentInEngine();
-    strings = !!(await engine.request('editStrings', {}).catch(() => null));
+  propsFresh ||= fresh;
+  if (properties) properties.el.hidden = panel !== 'properties';
+  if (panel !== 'properties') return;
+  if (!properties) {
+    propertiesLoading ??= import('./properties').then(({ Properties }) => {
+      properties = new Properties({
+        set: (key, value) => void noteAction('inspector-set', `${key}\n${value}`),
+        arrange: (direction) => void noteAction('inspector-arrange', direction),
+        snapped: () => appPrefs.snapToGrid,
+        setSnapped: (snapToGrid) => {
+          appPrefs = { ...appPrefs, snapToGrid };
+          saveAppPrefs(appPrefs);
+        },
+        configureGrid: () => COMMANDS['edit-grid-size'].run(),
+      });
+      panelBody.prepend(properties.el);
+    });
+    try {
+      await propertiesLoading;
+    } catch {
+      // (the next opening tries again)
+      propertiesLoading = null;
+      if (panel === 'properties') tell(t('propsFailed'));
+      return;
+    }
+    if (ask !== propsAsked) return;
   }
-  if (ask !== propsAsked) return;
-  propsSection.hidden = !(panel === 'properties' && strings);
-  panelEmpty.hidden = panel !== 'properties' ? panelEmpty.hidden : strings;
+  let strings = false;
+  let state: import('./protocol').InspectorState | null = null;
+  if (current && selectionShown && !selectionShown.none) {
+    const score = current;
+    await currentInEngine();
+    if (score !== current) return;
+    [state, strings] = await Promise.all([
+      engine.request('inspector', {}).catch((error: unknown) => {
+        console.error('properties:', error);
+        return null;
+      }),
+      engine.request('editStrings', {}).then(
+        (data) => !!data,
+        () => false,
+      ),
+    ]);
+  }
+  if (ask !== propsAsked || !properties) return;
+  propsSection.hidden = !strings;
+  properties.show(state, propsFresh);
+  propsFresh = false;
 }
 
 /** Item L9r11: "edit-strings" (NotationActionController::openEditStringsDialog): the dialog on the instrument of the
@@ -3083,7 +3127,7 @@ function showPanel(): void {
   else delete app.dataset.panel;
   panelEl.hidden = !panel;
   if (panel !== 'properties') propsSection.hidden = true;
-  else void showProperties();
+  void showProperties();
   showMixer();
   showPalettes();
   showLayout();
@@ -3352,8 +3396,8 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
       setPianoMarks(selection.piano, false);
     }
   }
-  // Item L9r11: the Properties panel shows the section of a string tunings selected
-  if (panel === 'properties' && selection.changed) void showProperties();
+  // Item L10h: the Properties panel shows the selection's, also after a change of it
+  if (panel === 'properties') void showProperties(!!selection.changed);
   // Item L5j2: the selection said in the status bar, as the desktop's (NotationStatusBarModel's accessibilityInfo); the
   // line keeps what it said before until there is a selection to say
   if (selection.info !== selectionInfo) {
@@ -3980,7 +4024,8 @@ const endGripPress = (event: PointerEvent, cancel: boolean) => {
     return;
   }
   const points = press.points.map((p) => `${press.page} ${p.x} ${p.y}`).join(' ');
-  const args = `${press.index} ${hitWidth(false)} ${press.modifiers} ${points}`;
+  // (item L10h: 8, "Snap to grid", the Properties panel's)
+  const args = `${press.index} ${hitWidth(false)} ${press.modifiers | (appPrefs.snapToGrid ? 8 : 0)} ${points}`;
   void noteAction(press.moved ? 'edit-drag' : 'edit-grip', args);
 };
 desk.addEventListener('pointerup', (event) => endGripPress(event, false));
@@ -4789,6 +4834,15 @@ const NOTE_COMMANDS = new Set([
   // brackets, Shift+9, the two clefs, the accidentals after and the guitar bends, Alt+B and Ctrl+Alt+B); the ones
   // without a key are run by their code (window.leveCommand)
   ...CELL_ACTIONS,
+  // Item L10h: the visibility (V), the automatic placement and the snapping of the hairpins and gradual tempo changes;
+  // all but V are run by their code (window.leveCommand)
+  'toggle-visible',
+  'set-visible',
+  'unset-visible',
+  'toggle-autoplace',
+  'autoplace-enabled',
+  'toggle-snap-to-previous',
+  'toggle-snap-to-next',
 ]);
 /** The actions that paste MuseScore's clipboard (item L9g; item L9r4: with a scale, and the swap). */
 const PASTES = ['action://notation/paste', 'notation-paste-half', 'notation-paste-double', 'notation-paste-special', 'notation-swap'];
@@ -5502,7 +5556,8 @@ document.addEventListener('keydown', (event) => {
   }
   if (event.defaultPrevented || (event.target as HTMLElement).closest?.('.pop, dialog')) return;
   // (item L10c: not the box of the text edited, whose other keys are the shortcuts)
-  const typing = (event.target as HTMLElement).matches?.('input, textarea') && event.target !== view.textInput;
+  // (item L10h: a check box, a radio button and a color take no text: Ctrl+Z there is the score's)
+  const typing = (event.target as HTMLElement).matches?.('input:not([type="checkbox"], [type="radio"], [type="color"]), textarea') && event.target !== view.textInput;
   // Item L12: in a text box, AltGr (Ctrl+Alt on Windows) and a letter that types another character ("ń") is typing
   if (typing && event.ctrlKey && event.altKey && /^Key[A-Z]$/.test(event.code) && [...event.key].length === 1 && event.key.toUpperCase() !== event.code.slice(3)) return;
   // (Item L9r: Alt and a digit is an interval, not a menu's letter; item L9r3: Alt and a key no menu opens by, as
@@ -5605,7 +5660,7 @@ document.addEventListener('keydown', (event) => {
   // A key without Ctrl or a function key is typing when a text box has focus.
   if (typing && !event.ctrlKey && !event.metaKey && !/^F\d+$/.test(event.key)) return;
   // Space on a button or a tab presses it; it plays from anywhere else, as in MuseScore with the score in focus.
-  if (plain === 'Space' && (event.target as HTMLElement).closest?.('button, a, select, summary, [role="tab"], [role="menuitem"]')) return;
+  if (plain === 'Space' && (event.target as HTMLElement).closest?.('button, a, input[type="checkbox"], input[type="radio"], select, summary, [role="tab"], [role="menuitem"]')) return;
   const code = (numpad && pick(numpad)) || pick(plain);
   if (!code) return;
   closeMenus();

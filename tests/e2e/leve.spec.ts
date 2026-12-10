@@ -7703,6 +7703,93 @@ test.describe('light version', () => {
     await expect(page.locator('.perc-pad[data-pitch]')).toHaveCount(0);
   });
 
+  // Item L10h: the Properties panel (F8): nothing selected and a note; its controls change the score by the
+  // action's undo and follow the selection, V and Undo; a number typed; and on a phone (that the .mscx is the real
+  // app's, and the undo and the replay, tools/leve/check-properties.mjs checks)
+  test('the Properties panel: F8, a note, V and Undo', async ({ page, browser }) => {
+    await start(page);
+    await openShort(page, 'tests/fixtures/note-input/text-base.mscz');
+    const rail = page.locator('#rail [data-panel="properties"]');
+    await page.locator('#score').focus();
+    await page.keyboard.press('F8');
+    await expect(rail).toHaveAttribute('aria-expanded', 'true');
+    const panel = page.locator('.prop');
+    await expect(panel.locator('.empty')).toBeVisible();
+    await expect(panel.locator('.prop-sec').first()).toBeHidden();
+    // The first note
+    await page.keyboard.press('Control+Home');
+    const prop = (key: string) => panel.locator(`[data-prop="${key}"]`).first();
+    await expect(panel.locator('.empty')).toBeHidden();
+    await page.keyboard.press('ArrowRight');
+    await expect(panel.getByRole('heading', { name: 'Nota', exact: true })).toBeVisible();
+    await expect(panel.getByRole('heading', { name: 'Pausa', exact: true })).toBeHidden();
+    await expect(prop('visible')).toBeChecked();
+    // V, and the panel with it; Ctrl+Z from the panel's check box is the score's
+    await page.keyboard.press('v');
+    await expect(prop('visible')).not.toBeChecked();
+    await page.keyboard.press('Control+z');
+    await expect(prop('visible')).toBeChecked();
+    await prop('small').click();
+    await expect(prop('small')).toBeChecked();
+    await expect(prop('small')).toBeFocused();
+    await expect(page).toHaveTitle(/^\*/);
+    await page.keyboard.press('Control+z');
+    await expect(prop('small')).not.toBeChecked();
+    // The head's list, the hidden head (the opposite of its property) and the stem's tab
+    await prop('head/head').selectOption('1');
+    await expect(prop('head/head')).toHaveValue('1');
+    await prop('head/visible').click();
+    await expect(prop('head/visible')).toBeChecked();
+    await expect(prop('visible')).not.toBeChecked();
+    await panel.getByRole('tab').nth(0).focus();
+    await page.keyboard.press('ArrowRight');
+    const stem = panel.getByRole('tab').nth(1);
+    await expect(stem).toHaveAttribute('aria-selected', 'true');
+    await expect(prop('head/head')).toBeHidden();
+    await prop('stem/StemDirection').locator('input[value="1"]').check();
+    await expect(prop('stem/StemDirection').locator('input[value="1"]')).toBeChecked();
+    // Appearance: a number typed, one out of its range, and one not a number
+    await panel.locator('.prop-more > summary').first().click();
+    const stretch = prop('stretch');
+    await stretch.fill('1200');
+    await stretch.press('Enter');
+    await expect(stretch).toHaveValue('1000');
+    await stretch.press('ArrowDown');
+    await expect(stretch).toHaveValue('995');
+    await stretch.fill('');
+    await stretch.press('Tab');
+    await expect(stretch).toHaveValue('995');
+    const x = panel.locator('[data-prop="offset"][data-axis="horizontal"]');
+    await x.fill('1.5');
+    await x.press('Tab');
+    await expect(page.locator('.undo [data-a="action://notation/undo"]')).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(x).toHaveValue('1.5');
+    await expect(panel.locator('[data-prop="offset"][data-axis="vertical"]')).toHaveValue('0');
+    // Nothing selected again
+    await page.locator('#score').focus();
+    await page.keyboard.press('Escape');
+    await expect(panel.locator('.empty')).toBeVisible();
+    await page.keyboard.press('F8');
+    await expect(rail).toHaveAttribute('aria-expanded', 'false');
+
+    // A phone: the panel over the score, nothing wider than it
+    const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const phone = await context.newPage();
+    await start(phone);
+    await openShort(phone, 'tests/fixtures/note-input/text-base.mscz');
+    await phone.locator('#score').focus();
+    await phone.keyboard.press('Control+Home');
+    await phone.keyboard.press('ArrowRight');
+    await phone.keyboard.press('F8');
+    await expect(phone.locator('.prop-sec').first()).toBeVisible();
+    await phone.locator('[data-prop="small"]').first().tap();
+    await expect(phone.locator('[data-prop="small"]').first()).toBeChecked();
+    expect(await phone.locator('#panel .p-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const row = await phone.locator('.prop-check').first().boundingBox();
+    expect(row!.height).toBeGreaterThanOrEqual(44);
+    await context.close();
+  });
+
   // Item L9r11: a string tunings selected, the Properties panel shows "Fretted instruments" with Edit strings, whose
   // dialog lists the instrument's strings from the highest; New string… asks for a pitch (the note selection, from
   // middle C), Cancel changes nothing, and OK keeps the strings and frets changed, outside the undo stack (the score

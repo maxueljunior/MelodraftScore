@@ -2746,6 +2746,13 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: json === null ? null : JSON.parse(json) });
         break;
       }
+      case 'inspector': {
+        // Item L10h: the Properties panel (leve_action_inspector, in the part "edit")
+        if (!engine || !opened) throw new Error('no score is open');
+        await loadPart('edit');
+        reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_action_inspector', 'number', [])) ?? 'null') });
+        break;
+      }
       case 'kit': {
         // Item L9r18: what Customize kit starts from (leve_action_kit, in the part "edit")
         if (!engine || !opened) throw new Error('no score is open');

@@ -784,6 +784,37 @@ export interface BrailleText {
  *  changed (an edit, an undo), 2 another notation is shown or the score opened again, 3 nothing (the panel opened). */
 export type BrailleChange = 0 | 1 | 2 | 3;
 
+/** Item L10h: a property of the Properties panel: its value (null when the elements selected differ: "undefined" on the
+ *  desktop), whether one of them has it, whether one differs from its default, and whether a style gives it. */
+export interface InspectorProperty {
+  value: boolean | number | string | [number, number] | null;
+  enabled: boolean;
+  modified: boolean;
+  styled: boolean;
+}
+/** What the Properties panel shows (leve_action_inspector, leveinspector.h): the General section's, whether it and its
+ *  Appearance are enabled, the main score's, the offset's units ("" when they differ) and whether it goes up and down;
+ *  the notes' section (null without one) and whether the rests' shows; and the properties by name ("head/small"). */
+export interface InspectorState {
+  general: boolean;
+  master: boolean;
+  units: string;
+  verticalOffset: boolean;
+  appearance: boolean;
+  note: {
+    tab: 'head' | 'stem' | 'beam' | '';
+    trillCue: boolean;
+    slash: boolean;
+    slashEnabled: boolean;
+    crossStaff: boolean;
+    straightFlags: boolean;
+    headUnits: string;
+    stemUnits: string;
+    hookUnits: string;
+  } | null;
+  rest: boolean;
+  properties: Record<string, InspectorProperty>;
+}
 /** Item L9r11: an instrument's strings, as Edit strings shows them (EditStringData): its frets, and its strings from the
  *  lowest, each [pitch, open (1 or 0), startFret, useFlat (1 or 0)]. */
 export interface StringsData {
@@ -990,6 +1021,8 @@ export type EngineRequest =
   /** Item L9r11: what Edit strings starts from: the strings and frets of the instrument of the string tunings selected
    *  (leve_action_strings); null without one. */
   | { id: number; type: 'editStrings' }
+  /** Item L10h: what the Properties panel shows of the selection (leve_action_inspector); null with nothing selected. */
+  | { id: number; type: 'inspector' }
   /** Item L9r18: what Customize kit starts from: the drumset of the note input's instrument (leve_action_kit); null
    *  without one. */
   | { id: number; type: 'kit' }
@@ -1200,6 +1233,7 @@ export type EngineResult = {
   drumPreviews: DrumPreview[];
   drumCells: DrumCell[];
   editStrings: StringsData | null;
+  inspector: InspectorState | null;
   kit: KitData | null;
   kitLoad: KitLoaded | null;
   kitSave: string | null;

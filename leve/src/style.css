@@ -2776,14 +2776,14 @@ body.mnemonics .menubar u {
 .props-sec[hidden] {
   display: none;
 }
+.props-sec {
+  margin-top: 24px;
+}
 .props-sec h3 {
-  margin: 0 0 10px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--rule);
-  font-size: 11px;
+  margin: 0 0 8px;
+  font-size: 16px;
   font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-variation-settings: 'wdth' 90;
 }
 .props-wide {
   width: 100%;

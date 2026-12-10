@@ -1,0 +1,167 @@
+[
+ {
+  "name": "a notehead with parentheses (the panel)",
+  "keys": [
+   "note:19 down-chord",
+   "real:click:230,168",
+   "real:wait:1200",
+   "real:click:908,703",
+   "real:wait:1200",
+   "real:click:284,570",
+   "set:head/parentheses=3"
+  ]
+ },
+ {
+  "name": "its type, the cross",
+  "keys": [
+   "real:click:108,673",
+   "set:head/head=1"
+  ]
+ },
+ {
+  "name": "Hide notehead",
+  "keys": [
+   "real:click:36,837",
+   "set:head/visible=0"
+  ]
+ },
+ {
+  "name": "Small notehead",
+  "keys": [
+   "real:click:36,877",
+   "set:head/small=1"
+  ]
+ },
+ {
+  "name": "the dots up",
+  "keys": [
+   "real:click:313,958",
+   "set:head/dotPosition=1"
+  ]
+ },
+ {
+  "name": "Visible off, a measure (after a leading space typed in the Appearance of a rest)",
+  "keys": [
+   "note:10 notation-move-right",
+   "set:leadingSpace=0.1",
+   "find:33",
+   "real:click:36,268",
+   "set:visible=0"
+  ]
+ },
+ {
+  "name": "Cue size, a measure",
+  "keys": [
+   "find:35",
+   "real:click:214,268",
+   "set:small=1"
+  ]
+ },
+ {
+  "name": "Auto-place off, a measure",
+  "keys": [
+   "find:37",
+   "real:click:36,308",
+   "set:autoplace=0"
+  ]
+ },
+ {
+  "name": "Play off, a measure",
+  "keys": [
+   "find:38",
+   "real:click:214,308",
+   "set:play=0"
+  ]
+ },
+ {
+  "name": "a stem up",
+  "keys": [
+   "note:1",
+   "real:click:230,168",
+   "real:wait:1200",
+   "real:click:630,464",
+   "real:wait:1200",
+   "real:click:196,482",
+   "real:wait:1200",
+   "real:click:312,611",
+   "set:stem/StemDirection=1"
+  ]
+ },
+ {
+  "name": "Stemless",
+  "keys": [
+   "real:click:36,530",
+   "set:chord/noStem=1"
+  ]
+ },
+ {
+  "name": "a rest not aligned",
+  "keys": [
+   "note:10 notation-move-right",
+   "real:click:781,592",
+   "real:wait:1200",
+   "real:click:46,595",
+   "set:rest/alignWithOtherRests=0"
+  ]
+ },
+ {
+  "name": "its offset (Appearance; the 1.5 typed in the leading space there left it at 0, and its \".\" went to the score, a dot)",
+  "keys": [
+   "real:click:284,365",
+   "real:wait:1200",
+   "real:type:1.5",
+   "real:key:enter",
+   "real:wait:1200",
+   "real:click:110,637",
+   "real:key:ctrl+a",
+   "real:type:2",
+   "real:key:enter",
+   "real:wait:1200",
+   "real:key:esc",
+   "act:pad-dot:.",
+   "set:leadingSpace=0",
+   "set:offset=2,0"
+  ]
+ },
+ {
+  "name": "V, a measure",
+  "keys": [
+   "find:41",
+   "act:toggle-visible:v"
+  ]
+ },
+ {
+  "name": "V again",
+  "keys": [
+   "act:toggle-visible:v"
+  ]
+ },
+ {
+  "name": "unset-visible",
+  "keys": [
+   "find:11",
+   "act:unset-visible:ctrl+alt+shift+f12"
+  ]
+ },
+ {
+  "name": "set-visible",
+  "keys": [
+   "find:33",
+   "act:set-visible:ctrl+alt+shift+f11"
+  ]
+ },
+ {
+  "name": "toggle-autoplace",
+  "keys": [
+   "find:17",
+   "act:toggle-autoplace:ctrl+alt+shift+f10"
+  ]
+ },
+ {
+  "name": "autoplace-enabled",
+  "keys": [
+   "find:37",
+   "act:autoplace-enabled:ctrl+alt+shift+f9"
+  ]
+ }
+]

@@ -351,6 +351,8 @@ const TOOLBAR = [
   // the four articulations are the toolbar's already
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, -2, -3, -4, -5, -6, -7, -8, -9, -10].map((n) => `interval${n}`),
   'flip', 'enh-both', 'enh-current', 'repeat-sel',
+  // Item L10h: the visibility (V)
+  'toggle-visible',
   // Item L9r2: the other note input methods (M, Ctrl+Shift+I; the others have no key, and their buttons are hidden in
   // the toolbar's default configuration), Insert/overwrite (Ctrl+I), the real-time advance (Enter on the number pad)
   // and the notes inserted (Ctrl+Shift and the letter)
@@ -1532,6 +1534,92 @@ type InLanguages = { en: string; pt: string; es: string; fr: string; de: string;
 export const STRINGS_DIALOG: Record<'title' | 'tuning' | 'newString' | 'editString' | 'deleteString' | 'frets' | 'alwaysOpen' | 'pitch' | 'alwaysOpenTip' | 'noteTitle' | 'selectNote', InLanguages> & { octaves: InLanguages[] } = ${JSON.stringify(stringsDialog)};
 `;
 
+// Item L10h: the texts of the Properties panel (src/inspector, the Inspector), in every language, each checked in the QML
+// and C++ files of the Inspector that the panel has; some differ by their comment ("Auto" of a direction), so they are
+// read with it, as Qt does.
+const outProperties = 'leve/src/propertiesData.ts';
+const inspectorDir = join(ms, 'src/inspector/qml/MuseScore/Inspector');
+const inspectorSource = readdirSync(inspectorDir, { recursive: true })
+  .filter((file) => /\.(qml|cpp)$/.test(file))
+  .map((file) => readFileSync(join(inspectorDir, file), 'utf8'))
+  .join('\n')
+  .replace(/\s+/g, ' ');
+const inspectorTranslations = Object.fromEntries(
+  Object.entries(tupletCodes).map(([l, code]) => {
+    const file = readFileSync(join(ms, `share/locale/musescore_${code}.ts`), 'utf8');
+    const found = new Map();
+    for (const context of file.matchAll(/<context>\s*<name>inspector<\/name>([\s\S]*?)<\/context>/g)) {
+      for (const msg of context[1].matchAll(/<message>([\s\S]*?)<\/message>/g)) {
+        const source = msg[1].match(/<source>([\s\S]*?)<\/source>/);
+        const comment = msg[1].match(/<comment>([\s\S]*?)<\/comment>/);
+        const tr = msg[1].match(/<translation([^>]*?)(?:\/>|>([\s\S]*?)<\/translation>)/);
+        if (source && tr && !/unfinished|obsolete|vanished/.test(tr[1]) && tr[2]?.trim()) found.set(`${entity(source[1])}\u0000${comment ? entity(comment[1]) : ''}`, entity(tr[2]));
+      }
+    }
+    return [l, found];
+  }),
+);
+const inspectorText = (en, comment = '') => {
+  const quoted = comment ? `qtrc("inspector", "${en}", "${comment}")` : `qtrc("inspector", "${en}")`;
+  if (!inspectorSource.includes(quoted) && !inspectorSource.includes(quoted.replace('qtrc', 'qsTrc'))) throw new Error(`no ${quoted} in the Inspector`);
+  return { en, ...Object.fromEntries(Object.keys(tupletCodes).map((l) => [l, inspectorTranslations[l].get(`${en}\u0000${comment}`) ?? en])) };
+};
+// NoteheadSettingsModel::possibleHeadSystemTypes, in NoteHeadScheme's order from HEAD_AUTO (-1)
+const headSchemes = ['Auto', 'Normal', 'Pitch names', 'Pitch names, no accidentals', 'German pitch names', 'German pitch names, no accidentals',
+  'Solfège movable do', 'Solfège fixed do', '4-shape (Walker)', '7-shape (Aikin)', '7-shape (Funk)', '7-shape (Walker)'];
+// NoteheadGroupsModel: the groups before HEAD_DO_WALKER, in NoteHeadGroup's order, named by TConv::translatedUserName
+const headGroupNames = readFileSync(join(ms, 'src/engraving/types/types.h'), 'utf8')
+  .match(/enum class NoteHeadGroup[^{]*\{([\s\S]*?)HEAD_DO_WALKER/)[1]
+  .match(/HEAD_\w+/g);
+const typesConv = readFileSync(join(ms, 'src/engraving/types/typesconv.cpp'), 'utf8');
+const headGroupContexts = {};
+const headGroups = headGroupNames.map((name) => {
+  const item = typesConv.match(new RegExp(`\\{ NoteHeadGroup::${name},\\s*"[^"]+",\\s*muse::TranslatableString\\("([^"]+)",\\s*"([^"]+)"\\) \\}`));
+  if (!item) throw new Error(`no name of ${name} in typesconv.cpp`);
+  const [, context, en] = item;
+  const names = (headGroupContexts[context] ??= contextTranslations(context));
+  return { en, ...Object.fromEntries(Object.keys(tupletCodes).map((l) => [l, names[l].get(en) ?? en])) };
+});
+const propertiesTexts = {
+  ...Object.fromEntries(
+    Object.entries({
+      general: 'General', visible: 'Visible', cueSize: 'Cue size', autoPlace: 'Auto-place', play: 'Play', appearance: 'Appearance',
+      leadingSpace: 'Leading space', measureWidth: 'Measure width', minimumDistance: 'Minimum distance', offset: 'Offset',
+      horizontal: 'Horizontal', vertical: 'Vertical', snapToGrid: 'Snap to grid', configureGrid: 'Configure grid', arrange: 'Arrange',
+      forwards: 'Forwards', toFront: 'To front', backwards: 'Backwards', toBack: 'To back', color: 'Color', note: 'Note', rest: 'Rest',
+      head: 'Head', stem: 'Stem', beam: 'Beam', headParentheses: 'Notehead parentheses', headNormal: 'Normal notehead',
+      headWithParentheses: 'Notehead with parentheses', headGroup: 'Notehead type', hideHead: 'Hide notehead', smallHead: 'Small notehead',
+      dotPosition: 'Duration dot position', showMore: 'Show more', headScheme: 'Notehead scheme', headDuration: 'Override visual duration',
+      auto: 'Auto', quarter: 'Quarter', half: 'Half', whole: 'Whole', brevis: 'Brevis', noteDirection: 'Note direction',
+      headOffset: 'Notehead offset', combineVoice: 'Combine with voices that share the same stem direction', on: 'On', off: 'Off',
+      stemless: 'Stemless', stemSlash: 'Show stem slash', stemDirection: 'Stem direction', flagStyle: 'Flag style', thickness: 'Thickness',
+      length: 'Length', stemOffset: 'Stem offset', flagOffset: 'Flag offset', beamType: 'Beam type', beamNone: 'No beam',
+      beamBegin: 'Break beam left', beamInner8: 'Break inner beams (8th)', beamInner16: 'Break inner beams (16th)', beamJoin: 'Join beams',
+      beamDirection: 'Beam direction', crossStaff: 'Move cross-staff beam', forceHorizontal: 'Force horizontal',
+      alignRests: 'Align with other rests in the same voice',
+    }).map(([key, en]) => [key, inspectorText(en)]),
+  ),
+  ...Object.fromEntries(
+    [['dotAuto', 'Auto', 'augmentation dot position'], ['dotDown', 'Down', 'augmentation dot position'], ['dotUp', 'Up', 'augmentation dot position'],
+      ['directionAuto', 'Auto', 'direction'], ['down', 'Down', 'direction'], ['up', 'Up', 'direction'], ['left', 'Left', 'direction'],
+      ['right', 'Right', 'direction'], ['flagTraditional', 'Traditional', 'Note flags'], ['flagStraight', 'Straight', 'Note flags']]
+      .map(([key, en, comment]) => [key, inspectorText(en, comment)]),
+  ),
+  sp: inLanguages('global', 'sp'),
+};
+const propertiesDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L10h: the texts of the Properties panel (the Inspector, src/inspector), in every language of the app (MuseScore's
+// own translation; a text it has not translated is in English, as in the app). HEAD_SCHEMES: NoteheadSettingsModel's, by
+// NoteHeadScheme from -1 (auto); HEAD_GROUPS: NoteheadGroupsModel's, by NoteHeadGroup.
+export type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export const PROPERTIES: Record<${Object.keys(propertiesTexts).map((key) => `'${key}'`).join(' | ')}, InLanguages> = ${JSON.stringify(propertiesTexts)};
+
+export const HEAD_SCHEMES: InLanguages[] = ${JSON.stringify(headSchemes.map((en) => inspectorText(en, 'notehead scheme')))};
+
+export const HEAD_GROUPS: InLanguages[] = ${JSON.stringify(headGroups)};
+`;
+
 // Item L9r18: the texts of Customize kit (CustomizeKitDialog: customizekitdialog.ui and .cpp), with the notehead groups
 // of its list (noteHeadNames, named by TConv::translatedUserName: typesconv.cpp), in every language, each checked in the
 // file that has it.
@@ -1953,6 +2041,7 @@ const outputs = {
   [outMidiMapping]: midiMappingDataText,
   [outStrings]: stringsDataText,
   [outKit]: kitDataText,
+  [outProperties]: propertiesDataText,
   [out]: text,
   [outActions]: actionsText,
   [outPrefs]: prefsText,

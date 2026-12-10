@@ -106,10 +106,11 @@ export const PARTS = [
   },
   // The actions that write the score (item L9a): leveedit.cpp and leve_action, with the note input only they call
   // (levenoteinput.cpp, by 3 above; what the Braille panel calls too goes back to the engine, by 4). Item L10g: and the
-  // palettes (levepalette.cpp, with MuseScore's palettecreator.cpp in it)
+  // palettes (levepalette.cpp, with MuseScore's palettecreator.cpp in it). Item L10h: the Properties panel
+  // (leveinspector.cpp)
   {
     name: 'edit',
-    objects: /\/leve_engine\.dir\/(leveedit|levepalette)\.cpp\.o$/,
+    objects: /\/leve_engine\.dir\/(leveedit|levepalette|leveinspector)\.cpp\.o$/,
     functions: /^leve_action(_|$)/,
     noVirtuals: true,
   },

@@ -1,0 +1,204 @@
+// Item L10h (the Properties panel and the visibility): the engine does the steps of tests/fixtures/properties/steps.json
+// on tests/fixtures/note-input/recorded.mscz with the actions the page sends (leve_action: "inspector-set" and the
+// actions of V and the automatic placement), and after each step its .mscx is the real MuseScore Studio 4.7.6's, saved
+// after the same step (tests/fixtures/properties/pNN.mscz: tools/leve/text-real.ps1 with the clicks of the step's
+// "real" on the app's Properties panel), without the <eid>s. Then Undo to the start, Redo to the end, the score opened
+// again with the changes kept done again, the undo names, and every property changed and read again
+// (leve_action_inspector), with nothing selected, a note, a rest and a measure.
+//   node tools/leve/check-properties.mjs [--write <folder>]
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { strFromU8, unzipSync } from 'fflate';
+import { startEngine } from './engine.mjs';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const fixtures = join(root, 'tests/fixtures/properties');
+const writeTo = process.argv.includes('--write') ? process.argv[process.argv.indexOf('--write') + 1] : null;
+const SCORE = join(root, 'tests/fixtures/note-input/recorded.mscz');
+
+let failures = 0;
+const fail = (message) => {
+  failures += 1;
+  console.log(`  FAIL ${message}`);
+};
+
+const leve = await startEngine({ quiet: true });
+const { call, engine } = leve;
+const json = (pointer) => {
+  if (!pointer) return null;
+  const value = engine.UTF8ToString(pointer);
+  call('leve_free', null, ['number'], [pointer]);
+  return JSON.parse(value);
+};
+const mainOf = (files) => {
+  const entry = Object.keys(files).find((f) => f.endsWith('.mscx') && !f.includes('/'));
+  return strFromU8(files[entry]).replace(/<eid>[^<]*<\/eid>/g, '');
+};
+// (a beam changed and undone stays the score's own, written with nothing in it, as the engraving does it)
+const withoutBeams = (mscx) => mscx.replace(/\s*<Beam>\s*<\/Beam>/g, '');
+function saved() {
+  if (call('leve_save_mscz', 'number', ['string'], ['/work/check.mscz']) !== 1) throw new Error('could not save');
+  return mainOf(unzipSync(engine.FS.readFile('/work/check.mscz')));
+}
+function firstDifference(a, b) {
+  const x = a.split('\n');
+  const y = b.split('\n');
+  const i = x.findIndex((line, k) => line !== y[k]);
+  return `line ${i + 1}: ours ${JSON.stringify(x.slice(i - 1, i + 2))}, real ${JSON.stringify(y.slice(i - 1, i + 2))}`;
+}
+
+let ops = [];
+function act(code, args = '') {
+  const reply = json(call('leve_action', 'number', ['string', 'string', 'string', 'string'], [code, args, '', '-']));
+  if (!reply) throw new Error(`leve_action does not know ${code}`);
+  if (reply.edited) {
+    if (reply.saved !== undefined) ops.push(['edit', reply.saved, code, args]);
+    else if (code === 'action://notation/undo') ops.push(['undo']);
+    else if (code === 'action://notation/redo') ops.push(['redo']);
+  }
+  if (reply.errors.length) console.log(`    (${code}: errors ${reply.errors.join(', ')})`);
+  return reply;
+}
+const undoName = () => json(call('leve_parts', 'number', [], [])).undo;
+const inspector = () => json(call('leve_action_inspector', 'number', [], []));
+const selectMeasure = (measure, modifiers = 0) =>
+  json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [measure - 1, 0, modifiers]));
+const selectAction = (code) => json(call('leve_select_action', 'number', ['string'], [code]));
+const clear = () => json(call('leve_select_clear', 'number', [], []));
+
+function runStep(step, name) {
+  for (const token of step.keys) {
+    const [kind, rest] = [token.slice(0, token.indexOf(':')), token.slice(token.indexOf(':') + 1)];
+    if (kind === 'find') {
+      clear();
+      selectMeasure(Number(rest));
+    } else if (kind === 'note') {
+      // (the first note of a measure, its chord's top one, and the selection's actions after it)
+      const [measure, ...codes] = rest.split(' ');
+      clear();
+      selectMeasure(Number(measure), 4);
+      codes.forEach((code) => selectAction(code));
+    } else if (kind === 'set') {
+      const [key, value] = rest.split('=');
+      if (!act('inspector-set', `${key}\n${value}`).edited) fail(`${name}: ${rest} did not edit`);
+    } else if (kind === 'act') {
+      const code = rest.split(':')[0];
+      if (!act(code).edited) fail(`${name}: ${code} did not edit`);
+    } else if (kind === 'real') {
+      // (the app's clicks and keys only)
+    } else throw new Error(`no token ${token}`);
+  }
+}
+
+const steps = JSON.parse(readFileSync(join(fixtures, 'steps.json'), 'utf8'));
+leve.open(SCORE);
+const opened = saved();
+let last = opened;
+steps.forEach((step, index) => {
+  const name = `p${String(index + 1).padStart(2, '0')}`;
+  runStep(step, name);
+  const ours = saved();
+  last = ours;
+  const real = mainOf(unzipSync(readFileSync(join(fixtures, `${name}.mscz`))));
+  if (writeTo) {
+    mkdirSync(writeTo, { recursive: true });
+    writeFileSync(join(writeTo, `${name}.ours.mscx`), ours);
+    writeFileSync(join(writeTo, `${name}.real.mscx`), real);
+  }
+  console.log(`${name} ${step.name}: ${ours === real ? "the real app's .mscx" : 'DIFFERENT'}`);
+  if (ours !== real) fail(`${name}: ${firstDifference(ours, real)}`);
+});
+
+// Undo to the start and Redo to the end
+const kept = ops.slice();
+let undos = 0;
+while (act('action://notation/undo').done) undos += 1;
+if (saved() !== opened) fail('undone to the start, the score is not the one opened');
+else console.log(`undo ${undos} times: the score opened`);
+for (let i = 0; i < undos; i++) act('action://notation/redo');
+if (saved() !== last) fail("redone to the end, the score is not the last step's");
+else console.log(`redo ${undos} times: the last step's`);
+
+// The score opened again, the changes kept done again (as engine.worker.ts does them)
+leve.open(SCORE);
+for (const op of kept) {
+  if (call('leve_action_replay', 'number', ['string', 'string', 'string'], [op[1], op[2], op[3]]) !== 1) fail(`${op[2]} done again did not edit`);
+}
+call('leve_action_replay', 'number', ['string', 'string', 'string'], ['S \n', '', '']);
+const again = saved();
+if (again !== last) fail(`opened again with the changes done again, the score is not the last step's: ${firstDifference(again, last)}`);
+else console.log(`opened again, ${kept.length} changes done again: the last step's`);
+
+// Nothing selected: nothing to show, and nothing changes
+leve.open(SCORE);
+clear();
+if (inspector() !== null) fail('with nothing selected, the panel has properties');
+for (const code of ['toggle-visible', 'set-visible', 'unset-visible', 'toggle-snap-to-previous', 'toggle-snap-to-next']) act(code);
+act('inspector-set', 'visible\n0');
+if (saved() !== opened) fail('with nothing selected, an action changed the score');
+else console.log('nothing selected: the score as opened');
+
+// What the panel shows: its sections
+const sections = () => {
+  const state = inspector();
+  return `${state.general ? 'general' : ''} ${state.note ? `note:${state.note.tab}` : ''} ${state.rest ? 'rest' : ''}`.replace(/ +/g, ' ').trim();
+};
+selectMeasure(19, 4);
+if (sections() !== 'general note:head') fail(`a note's sections: ${sections()}`);
+clear();
+selectMeasure(10, 4);
+selectAction('notation-move-right');
+if (sections() !== 'general rest') fail(`a rest's sections: ${sections()}`);
+clear();
+selectMeasure(19);
+if (!/^general note:/.test(sections()) || !/rest$/.test(sections())) fail(`a measure's sections: ${sections()}`);
+
+// Every property of the panel: changed by its value, read again, undone
+const TRIES = {
+  visible: 0, small: 1, autoplace: 0, play: 0, leadingSpace: 1.5, stretch: 120, minDistance: 3, color: '#ff0000', offset: '1,2',
+  'head/visible': 0, 'head/small': 1, 'head/parentheses': 3, 'head/mirror': 1, 'head/head': 4, 'head/headType': 1,
+  'head/headScheme': 3, 'head/dotPosition': 2, 'head/offset': '0.5,-1', 'chord/noStem': 1, 'chord/combineVoice': 1,
+  'stem/lineWidth': 0.2, 'stem/userLen': 1.5, 'stem/StemDirection': 1, 'stem/offset': '1,0', 'beam/BeamMode': 1,
+  'hook/offset': '1,1', 'beam/StemDirection': 1, 'beam/noSlope': 1, 'rest/alignWithOtherRests': 0, 'straight-flags': 1,
+};
+const ON = {
+  'hook/offset': () => (selectMeasure(7, 4), selectAction('notation-move-right')),
+  'beam/BeamMode': () => selectMeasure(3, 4),
+  'beam/StemDirection': () => selectMeasure(3, 4),
+  'beam/noSlope': () => selectMeasure(3, 4),
+  'rest/alignWithOtherRests': () => (selectMeasure(10, 4), selectAction('notation-move-right')),
+};
+let tried = 0;
+for (const [key, value] of Object.entries(TRIES)) {
+  leve.open(SCORE);
+  (ON[key] ?? (() => selectMeasure(19, 4)))();
+  const reply = act('inspector-set', `${key}\n${value}`);
+  if (!reply.edited) {
+    fail(`${key}: not edited (${JSON.stringify(inspector()?.properties[key])})`);
+    continue;
+  }
+  const state = inspector();
+  const now = key === 'straight-flags' ? state.note.straightFlags : state.properties[key]?.value;
+  const shown = Array.isArray(now) ? now.join(',') : typeof now === 'boolean' ? Number(now) : now;
+  if (String(shown) !== String(value)) fail(`${key}: set to ${value}, the panel shows ${JSON.stringify(now)}`);
+  if (!undoName()) fail(`${key}: no undo name`);
+  act('action://notation/undo');
+  if (withoutBeams(saved()) !== withoutBeams(opened)) fail(`${key}: undone, the score is not the one opened: ${firstDifference(withoutBeams(saved()), withoutBeams(opened))}`);
+  tried += 1;
+}
+console.log(`${tried} properties set, read again and undone`);
+
+// The undo names
+const NAMES = { 'toggle-visible': 'Toggle visible', 'unset-visible': 'Make element(s) invisible', 'set-visible': 'Make element(s) visible' };
+for (const [code, name] of Object.entries(NAMES)) {
+  leve.open(SCORE);
+  selectMeasure(19);
+  if (code === 'set-visible') act('unset-visible');
+  act(code);
+  if (undoName() !== name) fail(`${code}: undo name ${JSON.stringify(undoName())}`);
+}
+
+leve.close?.();
+console.log(failures ? `${failures} failure(s)` : 'no failures');
+process.exit(failures ? 1 : 0);

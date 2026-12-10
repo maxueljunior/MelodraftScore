@@ -150,6 +150,7 @@
 #include "leveselection.h"
 #include "levebraille.h"
 #include "leveedit.h"
+#include "leveinspector.h"
 #include "levepalette.h"
 #include "levenoteinput.h"
 #include "levemusicxmlconfiguration.h"
@@ -5816,6 +5817,13 @@ char* leve_action_kit_example(int pitch, int line, const char* head, int voice, 
 char* leve_action_strings()
 {
     return copyText(leve::editStringsJson(drawnScore()));
+}
+
+//! Item L10h: what the Properties panel shows for the selection (leve::inspectorJson: "null" with nothing selected). In
+//! the part "edit". Freed with leve_free.
+char* leve_action_inspector()
+{
+    return copyText(leve::inspectorJson(drawnScore()));
 }
 
 //! A group of system markings of one kind on a staff (item L5l5, layoutpanelutils.h's SystemObjectsGroup).

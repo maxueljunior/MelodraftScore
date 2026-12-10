@@ -39,6 +39,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   notYet: 'Pas encore disponible',
   notYetOf: '%1 : pas encore disponible',
   panelEmpty: 'Pas encore disponible. Pour écrire des notes, utilisez la barre de saisie des notes, au-dessus de la partition.',
+  propsEmpty: 'Sélectionnez une note ou un autre élément de la partition pour voir ses propriétés ici.',
+  propsFailed: 'Impossible de charger les propriétés. Fermez le panneau et rouvrez-le pour réessayer.',
   palettesFailed: 'Impossible de charger les palettes. Fermez le panneau et rouvrez-le pour réessayer.',
   zoom: 'Zoom',
   zoomBox: 'Pourcentage de zoom',
