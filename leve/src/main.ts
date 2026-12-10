@@ -2922,6 +2922,9 @@ const cellDragHost: import('./cellDrag').CellDragHost = {
     view.setDrop(null);
     if (current) void noteAction('palette-drop', `${at.page} ${at.x} ${at.y} ${keys} ${source}`);
   },
+  // Item L10g7: the score rolls near its edges while the cell is over it, but not while two fingers zoom it (item L13:
+  // the pinch moves the pages itself, and sets the scroll at its end)
+  scroller: (clientX, clientY) => (current && !pinch && view.pointNear(clientX, clientY) ? desk : null),
 };
 
 // The Palettes panel (palettes.ts, item L10g), downloaded when it first opens, with the default palettes the engine
@@ -3258,7 +3261,8 @@ desk.addEventListener(
   (event) => {
     if (event.touches.length < 2) return;
     if (event.cancelable) event.preventDefault();
-    if (event.touches.length === 2 && current && !pinch) {
+    // (item L10g7: not while a finger drags a cell of a palette, whose drag rolls the score near its edges)
+    if (event.touches.length === 2 && current && !pinch && !document.documentElement.classList.contains('cell-dragging')) {
       const { distance, mid } = spread(event.touches);
       pinch = { distance: Math.max(1, distance), zoom: view.zoom, mid, now: mid, ratio: 1 };
       // (the point between the fingers in the pages' own box, before they are stretched)
@@ -4787,6 +4791,22 @@ const PASTES = ['action://notation/paste', 'notation-paste-half', 'notation-past
 /** Whether an action made the engine download its part "edit" (then Escape is its action too). */
 let actionsUsed = false;
 
+/** Item L10g7: the instrument of an instrument change (NotationInteraction::selectInstrument: SelectInstrumentsScenario::
+ *  selectInstrument, the Instruments dialog choosing one, none replaced): its template's id, or null when cancelled. */
+async function chooseInstrument(): Promise<string | null> {
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  try {
+    // The names in the app's language (item L5l11), as the Layout panel's dialog has them
+    await giveInstrumentTexts(engine);
+    const catalog = await engine.request('instruments', {});
+    const { showInstrumentsDialog } = await import('./instrumentsDialog');
+    const choice = await showInstrumentsDialog(catalog, opener, { instrument: '', name: '' });
+    return typeof choice === 'string' ? choice : null;
+  } catch {
+    return null;
+  }
+}
+
 /** An action of the note input, by its MuseScore code (leve_action), in turn with the selection's requests: the pages
  *  it changed drawn again (item L9b), then its selection, the toolbar, what the screen reader hears and its errors.
  *  Item L5r2: with `midi` (the MIDI keys' actions, midiInput.ts), what it heard and clicked is left to the caller, which
@@ -4844,6 +4864,12 @@ function noteAction(code: string, args?: string, pasted?: string, midi = false):
       const { openMeasuresCountDialog } = await import('./measuresDialog');
       const title = plain(await menuEntryTitle(code)).replace(/\s*(…|\.\.\.)$/, '');
       await openMeasuresCountDialog(title, (count) => void noteAction(code, String(count)));
+    } else if (result.dialog === 'selectinstrument') {
+      // Item L10g7: an instrument change applied or dropped asks for its instrument (NotationInteraction::
+      // selectInstrument: the Instruments dialog choosing one), then is done again with the template's id
+      void chooseInstrument().then((id) => {
+        if (id) void noteAction(code, `${args ?? ''} ${id}`);
+      });
     } else if (result.dialog === 'addimage') {
       void import('./measuresDialog')
         .then(({ pickImage }) => pickImage())

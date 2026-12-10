@@ -492,6 +492,7 @@ const en = {
   layoutCollapseAll: 'Collapse all instruments',
   instHelp: 'Choose a family, select instruments and add them to your score with the arrow (or a double click). OK applies the list: an instrument taken off it leaves the score.',
   instReplaceHelp: 'Choose the instrument that takes the place of %1, then OK (or a double click).',
+  instChangeHelp: 'Choose the instrument the staff changes to here, then OK (or a double-click).',
   instNone: 'No instrument is called “%1”.',
   menuBack: 'Back',
   // Item L9r11: the Inspector's section of a string tunings (StringTuningsSettings.qml): MuseScore's texts (inspector)
@@ -969,6 +970,7 @@ const pt: Record<Key, string> = {
   layoutCollapseAll: 'Recolher todos os instrumentos',
   instHelp: 'Escolha uma família, selecione instrumentos e adicione-os à sua partitura com a seta (ou um clique duplo). OK aplica a lista: o instrumento tirado dela sai da partitura.',
   instReplaceHelp: 'Escolha o instrumento que fica no lugar de %1 e depois OK (ou um clique duplo).',
+  instChangeHelp: 'Escolha o instrumento para o qual a pauta muda aqui e depois OK (ou um clique duplo).',
   instNone: 'Nenhum instrumento se chama “%1”.',
   menuBack: 'Voltar',
   frettedInstruments: 'Instrumentos de cordas trastejadas',

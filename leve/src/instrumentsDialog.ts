@@ -103,7 +103,8 @@ export interface NewScorePage {
   fromTemplate: boolean;
 }
 
-/** Opens the dialog. With `replace` (an instrument's id and name), it chooses one instrument ("Select instrument") and
+/** Opens the dialog. With `replace` (an instrument's id and name; item L10g7: both empty for an instrument change's
+ *  instrument), it chooses one instrument ("Select instrument") and
  *  gives its template's id; else it gives the list of "Your score". null when it was cancelled. The keyboard goes back
  *  to `opener` when it closes. With `newScore` (item L10a), it is the New score dialog (NewScoreDialog.qml): its first
  *  page chooses the instruments of a new score (from none, in the first order), Next and Back go to `newScore`'s page
@@ -349,7 +350,8 @@ export function showInstrumentsDialog(
     // --- The view
     const help = document.createElement('p');
     help.className = 'dlg-text inst-help';
-    help.textContent = single ? t('instReplaceHelp', replace!.name) : t('instHelp');
+    // (item L10g7: an instrument change's instrument, NotationInteraction::selectInstrument, has none replaced)
+    help.textContent = single ? (replace!.name ? t('instReplaceHelp', replace!.name) : t('instChangeHelp')) : t('instHelp');
 
     const cols = document.createElement('div');
     cols.className = 'inst-cols';

@@ -57,6 +57,7 @@ namespace mu::engraving {
 class Drumset;
 class EditData;
 class EngravingItem;
+class InstrumentTemplate;
 class Note;
 class Score;
 class ShadowNote;
@@ -123,6 +124,10 @@ void kitKeepLoaded(const mu::engraving::Drumset& loaded);
 //! own noteheads; noteheads: the SMuFL names of the drum's whole, half, quarter and double whole noteheads, by spaces).
 //! The rest (variants and places) is the base's. False for args that are not these, or without the instrument.
 bool kitDrumset(const mu::engraving::Score* score, const std::string& args, mu::engraving::Drumset& out);
+
+//! Item L10g7: the repository's instrument template of the id `id` (as the Instruments dialog gives it), the
+//! instruments loaded first; null for none. In main.cpp.
+const mu::engraving::InstrumentTemplate* instrumentTemplate(const std::string& id);
 
 //! Item L5r2: the notes the last "midi-input" entered, each with its key's velocity, in order (for leve_play_midi_input)
 const std::vector<std::pair<mu::engraving::Note*, int> >& midiNotesEntered();

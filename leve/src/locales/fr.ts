@@ -131,6 +131,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   layoutSysHint: 'Les lignes avec un tiret sont les indications système (tempo, repères et autres), dessinées au-dessus de l’instrument situé en dessous : Ajouter > Indications systèmes en place une de plus, les flèches la déplacent et sa roue dentée affiche ou masque chaque type.',
   instHelp: 'Choisissez une famille, sélectionnez des instruments et ajoutez-les à votre partition avec la flèche (ou un double-clic). OK applique la liste : l’instrument retiré de la liste quitte la partition.',
   instReplaceHelp: 'Choisissez l’instrument qui prend la place de %1, puis OK (ou un double-clic).',
+
+  instChangeHelp: 'Choisissez l’instrument vers lequel la portée change ici, puis OK (ou un double-clic).',
   instNone: 'Aucun instrument ne s’appelle « %1 ».',
   mxNoSounds: 'Impossible de lister les sons : cette copie de l’application n’a pas de son.',
   mxFxOn: '%1 : activé',

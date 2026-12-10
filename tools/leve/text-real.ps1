@@ -25,6 +25,8 @@ $keys = @{
   'text-sup' = 'ctrl+alt+shift+l'
   # Item L10c4: Insert special characters (its own key)
   'show-keys' = 'shift+f2'
+  # Item L10g7: Undo
+  'undo' = 'ctrl+z'
 }
 if (-not $steps) { $steps = "$root\tests\fixtures\text\steps.json" }
 $list = (Get-Content $steps -Raw | ConvertFrom-Json)

@@ -130,6 +130,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   layoutSysHint: 'Las filas con un guion son las marcas de sistema (tempo, guías de ensayo y similares), dibujadas encima del instrumento que tienen debajo: Añadir > Marcas del sistema pone una más, las flechas la mueven y su engranaje muestra u oculta cada tipo.',
   instHelp: 'Elija una familia, seleccione instrumentos y añádalos a su partitura con la flecha (o un doble clic). Aceptar aplica la lista: el instrumento que se quite de ella sale de la partitura.',
   instReplaceHelp: 'Elija el instrumento que ocupará el lugar de %1 y luego Aceptar (o un doble clic).',
+
+  instChangeHelp: 'Elija el instrumento al que cambia aquí el pentagrama y luego Aceptar (o un doble clic).',
   instNone: 'Ningún instrumento se llama «%1».',
   mxNoSounds: 'No se pudieron listar los sonidos: esta copia de la aplicación no tiene sonido.',
   mxFxOn: '%1: activado',

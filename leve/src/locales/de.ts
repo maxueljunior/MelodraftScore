@@ -131,6 +131,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   layoutSysHint: 'Zeilen mit einem Strich sind die Systemmarkierungen (Tempo, Übungsmarken und Ähnliches), gezeichnet über dem Instrument darunter: Hinzufügen > Systemmarkierungen fügt eine weitere hinzu, die Pfeile verschieben sie, und ihr Zahnrad blendet jede Art ein oder aus.',
   instHelp: 'Wählen Sie eine Familie, markieren Sie Instrumente und fügen Sie sie mit dem Pfeil (oder einem Doppelklick) Ihrer Partitur hinzu. OK übernimmt die Liste: Ein daraus entferntes Instrument verlässt die Partitur.',
   instReplaceHelp: 'Wählen Sie das Instrument, das %1 ersetzt, dann OK (oder ein Doppelklick).',
+
+  instChangeHelp: 'Wählen Sie das Instrument, zu dem die Notenzeile hier wechselt, dann OK (oder ein Doppelklick).',
   instNone: 'Kein Instrument heißt „%1“.',
   mxNoSounds: 'Die Klänge konnten nicht aufgelistet werden: Diese Kopie der App hat keinen Klang.',
   mxFxOn: '%1: an',

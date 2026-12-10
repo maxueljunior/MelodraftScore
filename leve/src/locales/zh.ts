@@ -130,6 +130,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   layoutSysHint: '带短横的行是谱行组记号（速度、排练号等），显示在其下方乐器的上方：“添加 > 谱行组记号”再加一行，箭头移动它，齿轮按钮显示或隐藏每一种。',
   instHelp: '选择一个乐器族，选中乐器，然后用箭头（或双击）将它们添加到您的乐谱。“确定”应用此列表：从列表中移除的乐器会从乐谱中删除。',
   instReplaceHelp: '选择替换 %1 的乐器，然后点“确定”（或双击）。',
+
+  instChangeHelp: '选择此处谱表改换的乐器，然后点“确定”（或双击）。',
   instNone: '没有名为“%1”的乐器。',
   mxNoSounds: '无法列出声音：此应用副本没有声音。',
   mxFxOn: '%1：开启',

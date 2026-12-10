@@ -13,5 +13,8 @@
   {"name":"a repeat sign dropped on a measure (Left (start) repeat sign)","keys":["esc","esc","drop:Left%20(start)%20repeat%20sign@m:8:0.9:0.5"]},
   {"name":"a volta dropped on a measure (Prima volta)","keys":["esc","esc","drop:Prima%20volta@m:12:0.9:0.5"]},
   {"name":"a layout break dropped on a measure (System break)","keys":["esc","esc","drop:System%20break@m:3:0.8:0.5"]},
-  {"name":"an ActionIcon dropped on a measure (Insert vertical frame)","keys":["esc","esc","drop:Insert%20vertical%20frame@m:20:0.9:0.5"]}
+  {"name":"an ActionIcon dropped on a measure (Insert vertical frame)","keys":["esc","esc","drop:Insert%20vertical%20frame@m:20:0.9:0.5"]},
+  {"name":"a cell dropped with a text edited (Staccato above; a staff text typed in measure 4)","keys":["esc","esc","find:4","staff-text","type:ab","edrop:Staccato%20above@n:17:1","esc"]},
+  {"name":"Undo after the drop with a text edited","keys":["undo"]},
+  {"name":"a blank fretboard diagram dropped on a note, its chord symbol typed (Blank)","keys":["esc","esc","drop:Blank@n:1:3","type:c7","esc"]}
 ]

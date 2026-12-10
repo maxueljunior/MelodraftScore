@@ -6895,6 +6895,14 @@ static const InstrumentTemplate* repositoryTemplate(const String& id)
     return found;
 }
 
+extern "C++" {
+const InstrumentTemplate* leve::instrumentTemplate(const std::string& id)
+{
+    loadInstruments();
+    return repositoryTemplate(String::fromUtf8(id.c_str()));
+}
+}
+
 //! notationparts.cpp's formatInstrumentTitleOnScore: the name with its transposition ("Horn in F") unless the trait is
 //! hidden on the score, and a number when the score has several ("Flute 2").
 static String titleOnScore(const String& name, const Trait& trait, int number)

@@ -10,8 +10,11 @@
 // addDropZone), and the element dragged out of the score with Ctrl+Shift (a picture of it as the cell's).
 // Item L10g11: a zone's list that rolls while the drag is near its edge (edgeScroll.ts), and a zone that changes under a
 // pointer kept still (a palette opened under it: dragMoved).
+// Item L10g7: the score that rolls, both ways, while the drag is near its edges (the host's scroller), once the pointer
+// has been over it away from them (a cell brought in from a panel at its side, or from below on a phone, crosses an
+// edge first).
 import './cellDrag.css';
-import { startEdgeScroll } from './edgeScroll';
+import { awayFromEdges, startEdgeScroll } from './edgeScroll';
 
 /** A point of a page of the score, in its units */
 export interface ScorePoint {
@@ -27,6 +30,9 @@ export interface CellDragHost {
   preview(at: ScorePoint | null, source: string, keys: number): Promise<boolean>;
   /** The cell let go there ("palette-drop") */
   drop(at: ScorePoint, source: string, keys: number): void;
+  /** Item L10g7: the score's element that rolls, when the point is over it and it may roll now (not during a pinch), or
+   *  null */
+  scroller?(clientX: number, clientY: number): HTMLElement | null;
 }
 
 /** How far the mouse or the pen moves before the drag starts (QStyleHints::startDragDistance's 10 at Qt's scale) */
@@ -113,6 +119,8 @@ export function pressCell(
   let chosen = '';
   /** Item L10g11: the roll of a zone's list near its edge, stopped at the end */
   let stopRoll: (() => void) | null = null;
+  /** Item L10g7: the score rolls only once the pointer has been over it away from its edges, since it came over it */
+  let armed = false;
 
   const blockScroll = (e: TouchEvent) => {
     if (started) e.preventDefault();
@@ -221,8 +229,22 @@ export function pressCell(
         const scroller = candidate.scroller?.(last.x, last.y);
         if (scroller) return { scroller, y: last.y };
       }
-      return null;
+      // (item L10g7: the score, when no panel has the drag)
+      const score = scoreUnder();
+      return score ? { scroller: score, y: last.y, x: last.x } : null;
     }, ask);
+  };
+
+  /** Item L10g7: the score under the pointer when it rolls there (no panel has the drag, and the pointer has been over
+   *  it away from its edges); asked at each move too, so a quick move through the middle arms it between two frames */
+  const scoreUnder = (): HTMLElement | null => {
+    const score = zone ? null : (host.scroller?.(last.x, last.y) ?? null);
+    if (!score) {
+      armed = false;
+      return null;
+    }
+    armed ||= awayFromEdges(score, last.y, last.x);
+    return armed ? score : null;
   };
 
   /** Item L10g8: the panel out of the way on a phone, once the pointer is off `stay` */
@@ -254,6 +276,7 @@ export function pressCell(
     place();
     stepAside();
     ask();
+    scoreUnder();
   };
 
   const up = (e: PointerEvent) => {

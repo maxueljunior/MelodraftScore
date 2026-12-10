@@ -31,10 +31,12 @@
 #include "engraving/dom/clef.h"
 #include "engraving/dom/drumset.h"
 #include "engraving/dom/factory.h"
+#include "engraving/dom/fret.h"
 #include "engraving/dom/guitarbend.h"
 #include "engraving/dom/hairpin.h"
 #include "engraving/dom/image.h"
 #include "engraving/dom/input.h"
+#include "engraving/dom/instrchange.h"
 #include "engraving/dom/instrtemplate.h"
 #include "engraving/dom/instrument.h"
 #include "engraving/dom/keysig.h"
@@ -4554,11 +4556,17 @@ bool textInsert(Score* score, const std::string& args)
 
 // --- Item L10g: a palette's cell applied to the selection (PALETTE_APPLY)
 
-//! NotationInteraction::selectAndStartEditIfNeeded
+//! NotationInteraction::selectAndStartEditIfNeeded. (Item L10g7: select's needEndTextEditing: a text edited while a
+//! cell was dropped ends here, inside the drop's command, as the desktop's does)
 void selectAndStartEditIfNeeded(Score* score, EngravingItem* element)
 {
     if (element->isSpanner() && !toSpanner(element)->segmentsEmpty()) {
         element = toSpanner(element)->frontSegment();
+    }
+    if (textEditing(score) && element != s_editData.element
+        && !(s_editData.element && s_editData.element->isStaffText() && element->isSoundFlag()
+             && element->parentItem() == s_editData.element)) {
+        endEditText(score);
     }
     score->select(element, SelectType::SINGLE, 0);
     if (element->needStartEditingAfterSelecting()) {
@@ -4566,10 +4574,90 @@ void selectAndStartEditIfNeeded(Score* score, EngravingItem* element)
     }
 }
 
+//! Item L10g7: the instrument chosen for an instrument change applied or dropped (NotationInteraction::selectInstrument's
+//! dialog, which the page shows: it sends the action again with the template's id); empty when none is chosen yet
+std::string s_changeInstrument;
+//! Item L10g7: an instrument change was dropped with no instrument chosen (the page is to ask for one)
+bool s_instrumentAsked = false;
+//! Item L10g7: the command of the cell applied or dropped is rolled back (selectInstrument gave nothing: rollback)
+bool s_paletteRollback = false;
+//! Item L10g7: a fretboard diagram was applied or dropped (doFinishAddFretboardDiagram, once its command is done)
+bool s_finishFretDiagram = false;
+
+//! NotationInteraction::cleanupDrumsetChanges
+void cleanupDrumsetChanges(Score* score, InstrumentChange* instrumentChange)
+{
+    Part* part = instrumentChange ? instrumentChange->part() : nullptr;
+    Instrument* newInstrument = instrumentChange ? instrumentChange->instrument() : nullptr;
+    if (!part || !newInstrument) {
+        return;
+    }
+    for (auto pair : part->instruments()) {
+        const Instrument* otherInst = pair.second;
+        if (!otherInst || otherInst == newInstrument) {
+            continue;
+        }
+        // If the following conditional is true, it means that we're trying to change to a drumset that already exists
+        // for this part (see the desktop's comment): the patch of the existing drumset is copied into the new one
+        if (otherInst->drumset() && newInstrument->id() == otherInst->id()) {
+            score->undo(new ChangeDrumset(newInstrument, *otherInst->drumset(), part));
+            return;
+        }
+    }
+}
+
+//! NotationInteraction::selectInstrument: the instrument chosen (s_changeInstrument) set up on the instrument change;
+//! false when none is chosen yet (s_instrumentAsked) or there is no such template
+bool selectInstrument(Score* score, InstrumentChange* instrumentChange)
+{
+    if (!instrumentChange) {
+        return false;
+    }
+    if (s_changeInstrument.empty()) {
+        s_instrumentAsked = true;
+        return false;
+    }
+    const InstrumentTemplate* found = leve::instrumentTemplate(s_changeInstrument);
+    if (!found) {
+        return false;
+    }
+    //! (a copy, as SelectInstrumentsScenario gives one; Instrument::fromTemplate, as the dialog's onResolve)
+    const InstrumentTemplate copy(*found);
+    Instrument newInstrument = Instrument::fromTemplate(&copy);
+    instrumentChange->setInit(true);
+    instrumentChange->setupInstrument(&newInstrument);
+    if (newInstrument.useDrumset()) {
+        cleanupDrumsetChanges(score, instrumentChange);
+    }
+    return true;
+}
+
+//! NotationInteraction::doFinishAddFretboardDiagram, after the command of the drop: a fretboard diagram selected alone,
+//! without a chord symbol, gets one ("Add chord symbol to fretboard diagram", a command of its own, so that the text
+//! left empty takes away only itself), selected and edited
+void finishAddFretboardDiagram(Score* score)
+{
+    EngravingItem* selectedElement = score->selection().element();
+    if (!selectedElement || !selectedElement->isFretDiagram()) {
+        return;
+    }
+    FretDiagram* fretDiagram = toFretDiagram(selectedElement);
+    if (!fretDiagram->harmonyPlainText().empty()) {
+        return;
+    }
+    score->startCmd(TranslatableString("undoableAction", "Add chord symbol to fretboard diagram"));
+    TextBase* text = score->addText(TextStyleType::HARMONY_A, fretDiagram);
+    score->endCmd();
+    if (text) {
+        startEditNewText(score, text);
+        leve::noteInputSelectionNotify(score);
+    }
+}
+
 //! NotationInteraction::applyDropPaletteElement ("Copied from Palette applyDrop"): the element read again from its
 //! XML (the drag and drop's way) and dropped on `target`. (No text is edited here: the action ends its editing first.
-//! An instrument change, which asks for the instrument, and a fretboard diagram, whose chord symbol is edited next, are
-//! not applied: the page does not send them.)
+//! Item L10g7: an instrument change asks for its instrument, selectInstrument; a fretboard diagram gets its chord
+//! symbol after the command, s_finishFretDiagram.)
 void applyDropPaletteElement(Score* score, EngravingItem* target, EngravingItem* e, KeyboardModifiers modifiers,
                              track_idx_t track = muse::nidx)
 {
@@ -4594,6 +4682,13 @@ void applyDropPaletteElement(Score* score, EngravingItem* target, EngravingItem*
 
         EngravingItem* el = target->drop(dropData);
 
+        if (el && el->isInstrumentChange()) {
+            if (!selectInstrument(score, toInstrumentChange(el))) {
+                s_paletteRollback = true;
+                return;
+            }
+        }
+
         if (el && el->hasVoiceAssignmentProperties()) {
             // If target has voice assignment properties, dropped element takes those and discards the default
             if (!target->hasVoiceAssignmentProperties()) {
@@ -4603,6 +4698,10 @@ void applyDropPaletteElement(Score* score, EngravingItem* target, EngravingItem*
 
         if (el && !score->inputState().noteEntryMode()) {
             selectAndStartEditIfNeeded(score, el);
+        }
+
+        if (score->selection().elements().size() == 1) {
+            s_finishFretDiagram = true;
         }
 
         dropData.dropElement = nullptr;
@@ -5039,9 +5138,9 @@ void applyPaletteElementToRange(EngravingItem* element, Score* score, const Sele
 //! of a cell of Insert special characters with no text edited, "sym <SMuFL name> M" (a Symbol) or "char <hexadecimal>
 //! M" (an FSymbol); M the keys held, 1 for Shift and 2 for Ctrl. False when there is nothing selected or no such cell.
 //! The element of a palette's cell or of a cell of Insert special characters, read from `in`: "cell P C", "master P C", "editor P C",
-//! "sym <SMuFL name>" or "char <hexadecimal>" (paletteApply's). Null for no such cell, and for an instrument change
-//! (which asks for the instrument) and a fretboard diagram (whose chord symbol is edited next): not yet. `owned` keeps
-//! the element made here (a Symbol or an FSymbol).
+//! "sym <SMuFL name>" or "char <hexadecimal>" (paletteApply's). Null for no such cell. `owned` keeps the element made
+//! here (a Symbol or an FSymbol). Item L10g7: an instrument change's action may end with the instrument chosen, the
+//! template's id (paletteApply, paletteDrop).
 //! The tree of the cells "cell", "master", "editor" and (item L10g9: the Master palette's Symbols) "symbols", as
 //! leve::paletteCell numbers them
 int paletteTreeNumber(const std::string& kind)
@@ -5069,7 +5168,7 @@ EngravingItem* paletteElementOf(std::istream& in, std::unique_ptr<EngravingItem>
             return nullptr;
         }
         const mu::palette::PaletteCell* found = leve::paletteCell(palette, cell, paletteTreeNumber(kind));
-        if (!found || !found->element || found->element->isInstrumentChange() || found->element->isFretDiagram()) {
+        if (!found || !found->element) {
             return nullptr;
         }
         return found->element.get();
@@ -5148,13 +5247,18 @@ bool paletteApply(Score* score, const std::string& args, leve::ActionOut& out)
     int keys = 0;
     in >> keys;
     const KeyboardModifiers modifiers = paletteKeys(keys);
+    //! (item L10g7: the instrument chosen for an instrument change, after the page asked for it)
+    s_changeInstrument.clear();
+    in >> s_changeInstrument;
 
     const Selection sel = score->selection();   // make a copy of selection state before applying the operation.
     if (sel.isNone()) {
+        s_changeInstrument.clear();
         return false;
     }
     out.click.wasRange = sel.isRange();
 
+    s_instrumentAsked = s_paletteRollback = s_finishFretDiagram = false;
     score->startCmd(TranslatableString("undoableAction", "Apply palette element: %1").arg(element->typeUserName()));
     if (sel.isList()) {
         applyPaletteElementToList(element, score, sel, modifiers);
@@ -5162,12 +5266,18 @@ bool paletteApply(Score* score, const std::string& args, leve::ActionOut& out)
         applyPaletteElementToRange(element, score, sel, modifiers);
     }
     score->setSelectionChanged(true);
-    score->endCmd();
+    score->endCmd(s_paletteRollback);
+    s_changeInstrument.clear();
+    if (s_instrumentAsked) {
+        out.dialog = "selectinstrument";
+    } else if (!s_paletteRollback && s_finishFretDiagram) {
+        finishAddFretboardDiagram(score);
+    }
     leve::noteInputSelectionNotify(score);
     leve::checkAndShowError();
     out.click.isRange = score->selection().isRange();
     out.click.changed = true;
-    return true;
+    return !s_paletteRollback;
 }
 
 //! Item L10g: "palette-apply" while a text is edited: a palette's Symbol or FSymbol goes into the text as Insert special
@@ -5342,8 +5452,9 @@ bool startDropSingle(Score* score, ElementDrop& drop, EngravingItem* element)
     //! fermata's (TLayout::layoutFermata takes the dummy root, its parent here, for a segment, and reads its element of
     //! the track: the desktop reads past it unharmed, WebAssembly goes out of the memory's bounds). Nothing of the drop
     //! uses either (the targets' acceptDrop and the anchor line need only the type), and the element dropped is laid
-    //! out again where it lands, as the desktop's
-    if (!el->isSlur() && !el->isHammerOnPullOff() && !el->isFermata()) {
+    //! out again where it lands, as the desktop's. Item L10g7: an instrument change's too (its text's layout calls through
+    //! a null function pointer with the dummy root for its parent, where the desktop's reads past it)
+    if (!el->isSlur() && !el->isHammerOnPullOff() && !el->isFermata() && !el->isInstrumentChange()) {
         score->renderer()->layoutItem(drop.ed.dropElement);
     }
     return true;
@@ -5600,8 +5711,7 @@ bool dropCanvas(Score* score, EngravingItem* e)
     return true;
 }
 
-//! NotationInteraction::doDropStandard. (An instrument change, which asks for the instrument, is not dropped:
-//! paletteElementOf gives none.)
+//! NotationInteraction::doDropStandard. (Item L10g7: an instrument change asks for its instrument, selectInstrument.)
 bool doDropStandard(Score* score, ElementDrop& drop)
 {
     EngravingItem* el = drop.dropTarget ? drop.dropTarget : dropTargetAt(score, drop.ed);
@@ -5613,6 +5723,12 @@ bool doDropStandard(Score* score, ElementDrop& drop)
     }
     EngravingItem* dropElement = el->drop(drop.ed);
     drop.ed.dropElement = nullptr;
+    if (dropElement && dropElement->isInstrumentChange()) {
+        if (!selectInstrument(score, toInstrumentChange(dropElement))) {
+            s_paletteRollback = true;
+            return true; // Really? (the desktop's)
+        }
+    }
     if (dropElement && !score->inputState().noteEntryMode()) {
         selectAndStartEditIfNeeded(score, dropElement);
     }
@@ -5652,8 +5768,9 @@ bool doDropTextBaseAndSymbols(Score* score, ElementDrop& drop, const PointF& pos
 }
 
 //! NotationInteraction::dropSingle (ScoreView::dropEvent): the element let go at `pos`, after updateDropSingle took it
-//! there ("Drop element: %1"). (A fretboard diagram, whose chord symbol is edited next, doFinishAddFretboardDiagram, is
-//! not dropped: paletteElementOf gives none.)
+//! there ("Drop element: %1"). (Item L10g7: a fretboard diagram gets its chord symbol after the command,
+//! doFinishAddFretboardDiagram: s_finishFretDiagram; the command is rolled back for an instrument change with no
+//! instrument chosen.)
 bool dropSingle(Score* score, ElementDrop& drop, const PointF& pos, KeyboardModifiers modifiers)
 {
     if (!drop.ed.dropElement) {
@@ -5703,6 +5820,12 @@ bool dropSingle(Score* score, ElementDrop& drop, const PointF& pos, KeyboardModi
     case ElementType::DYNAMIC:
     case ElementType::HARMONY:
         accepted = doDropTextBaseAndSymbols(score, drop, pos, applyUserOffset);
+        break;
+    case ElementType::FRET_DIAGRAM:
+        accepted = doDropTextBaseAndSymbols(score, drop, pos, applyUserOffset);
+        if (accepted) {
+            s_finishFretDiagram = true;
+        }
         break;
     case ElementType::HBOX:
     case ElementType::VBOX:
@@ -5770,7 +5893,7 @@ bool dropSingle(Score* score, ElementDrop& drop, const PointF& pos, KeyboardModi
         break;
     }
     setDropTarget(drop, nullptr);
-    score->endCmd();
+    score->endCmd(s_paletteRollback);
     return accepted;
 }
 
@@ -5800,10 +5923,14 @@ bool paletteDrop(Score* score, const std::string& args, leve::ActionOut& out)
     if (!element) {
         return false;
     }
+    //! (item L10g7: the instrument chosen for an instrument change, after the page asked for it)
+    s_changeInstrument.clear();
+    in >> s_changeInstrument;
     const PointF pos = pagePoint(score, page, x, y);
     const KeyboardModifiers modifiers = paletteKeys(keys);
     out.click.wasRange = score->selection().isRange();
     bool accepted = false;
+    s_instrumentAsked = s_paletteRollback = s_finishFretDiagram = false;
     {
         ElementDrop drop;
         s_drop = &drop;
@@ -5812,12 +5939,18 @@ bool paletteDrop(Score* score, const std::string& args, leve::ActionOut& out)
         }
         s_drop = nullptr;
     }
+    s_changeInstrument.clear();
+    if (s_instrumentAsked) {
+        out.dialog = "selectinstrument";
+    } else if (accepted && !s_paletteRollback && s_finishFretDiagram) {
+        finishAddFretboardDiagram(score);
+    }
     score->setSelectionChanged(true);
     leve::noteInputSelectionNotify(score);
     leve::checkAndShowError();
     out.click.isRange = score->selection().isRange();
     out.click.changed = true;
-    return accepted;
+    return accepted && !s_paletteRollback;
 }
 
 //! Item L10c2: the formatting of the text edited (textFormatOf's codes). NotationInteraction::toggleFontStyle ("Format
@@ -6231,7 +6364,9 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
             //! symbol is taken (TextBase::acceptDrop): the editing goes on either way
             return paletteApplyToText(score, args);
         }
-        if (code != EDIT_ELEMENT && code != EDIT_TEXT) {
+        //! (item L10g7: a cell dropped on the score leaves the editing on, as the desktop's drag and drop: the editing
+        //! ends when the drop selects what it added, selectAndStartEditIfNeeded, inside the drop's command)
+        if (code != EDIT_ELEMENT && code != EDIT_TEXT && code != PALETTE_DROP) {
             endEditText(score);
         }
     }

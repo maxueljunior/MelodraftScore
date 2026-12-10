@@ -10200,6 +10200,8 @@ test.describe('light version', () => {
       await page.setViewportSize(size);
       if (!(await panel.isVisible())) await page.locator('#rail [data-panel="palettes"]').click();
       await expect(bass).toBeVisible();
+      // (the panel is drawn again after the resize: the cell's box once it is there)
+      await expect.poll(() => bass.boundingBox()).not.toBeNull();
       const cell = (await bass.boundingBox())!;
       const scoreBox = (await page.locator('#score').boundingBox())!;
       const panelBox = (await panel.boundingBox())!;
@@ -10901,6 +10903,162 @@ test.describe('light version', () => {
       await clefs.locator('.pal-pool').scrollIntoViewIfNeeded();
       await page.screenshot({ path: `test-results/palettes-more-${size.width}.png` });
       await clefs.locator('.pal-more-btn').click();
+    }
+    expect(errors).toEqual([]);
+  });
+
+  // Item L10g7: the instrument change dragged to the score asks for its instrument (the Instruments dialog, choosing
+  // one), a cell dropped while a text is edited (the editing ends as the desktop's, and Undo takes the text away as
+  // there, tests/fixtures/palettes/d16 and d17), and the score that rolls while a cell is near its edges, with the mouse
+  // and a finger (not when the cell comes in across an edge); the three screens
+  test('Palettes: the instrument change dragged, a drop with a text edited, the score rolling near its edges', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/note-input/recorded.mscz');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(2, { timeout: 60_000 });
+    const mscx = async () => {
+      const { files } = await dumpOf(page);
+      return Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+    };
+    const count = async (tag: string) => (await mscx()).split(`<${tag}>`).length - 1;
+    const panel = page.locator('#panel');
+    const heads = panel.locator('.pal-head');
+    await expect(heads).toHaveCount(13);
+    const section = (name: string) => panel.locator('.pal-pal', { has: page.locator('.pal-head', { hasText: name }) });
+    const ghost = page.locator('.cell-ghost');
+    // A point of page 1 (3060 by 3960 units): measure 2's staff, its rectangle 931,622 238x124
+    const pageBox = (await page.locator('canvas.page').first().boundingBox())!;
+    const measure2 = { x: pageBox.x + (pageBox.width * (931 + 119)) / 3060, y: pageBox.y + (pageBox.height * (622 + 62)) / 3960 };
+    const drag = async (cell: import('@playwright/test').Locator, to: { x: number; y: number }) => {
+      const box = (await cell.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(to.x - 30, to.y, { steps: 8 });
+      await page.mouse.move(to.x, to.y, { steps: 4 });
+      await expect(ghost).not.toHaveClass(/off/);
+      await page.mouse.up();
+    };
+
+    // The instrument change: let go on measure 2, the Instruments dialog chooses its instrument; cancelled, nothing
+    await heads.filter({ hasText: 'Texto' }).click();
+    const change = section('Texto').locator('.pal-cell[aria-label="Mudança de instrumento"]');
+    await expect(change.locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+    await drag(change, measure2);
+    const dialog = page.getByRole('dialog', { name: 'Selecionar instrumento' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('Escolha o instrumento para o qual a pauta muda aqui')).toBeVisible();
+    await page.screenshot({ path: 'test-results/palettes-instrument-change-1600.png' });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    expect(await count('InstrumentChange')).toBe(0);
+    await drag(change, measure2);
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('listbox', { name: 'Instrumentos' }).locator('.inst-row').first().click();
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => count('InstrumentChange')).toBe(1);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect.poll(() => count('InstrumentChange')).toBe(0);
+    await heads.filter({ hasText: 'Texto' }).click();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Escape');
+
+    // A staff text edited on the first note, and a staccato let go on measure 5's first note meanwhile: the drop is
+    // made, the editing ends (the staccato is selected), and Undo takes the text away, the staccato kept (the real app's)
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await page.getByRole('menuitem', { name: 'Adicionar' }).click();
+    await page.getByRole('menuitem', { name: /^Texto$/ }).hover();
+    await page.getByRole('menuitem', { name: /^Texto de pauta/ }).click();
+    const frame = page.locator('.edit-text .text-frame');
+    await expect(frame).toHaveCount(1);
+    await page.keyboard.type('ab');
+    await heads.filter({ hasText: 'Articulações' }).click();
+    const staccato = section('Articulações').locator('.pal-cell[aria-label^="Staccato"]').first();
+    await expect(staccato.locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+    // (measure 5's first note, at 1851,672 of page 1)
+    const staccatos = await count('Articulation');
+    await drag(staccato, { x: pageBox.x + (pageBox.width * 1851) / 3060, y: pageBox.y + (pageBox.height * 672) / 3960 });
+    await expect.poll(() => count('Articulation')).toBe(staccatos + 1);
+    await expect(frame).toHaveCount(0);
+    expect(await mscx()).toContain('<text>ab</text>');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect.poll(async () => (await mscx()).includes('<text>ab</text>')).toBe(false);
+    expect(await count('Articulation')).toBe(staccatos + 1);
+    await heads.filter({ hasText: 'Articulações' }).click();
+
+    // The score rolls while the cell is near its edges, once the cell has been over it away from them
+    const scroll = () => page.evaluate(() => ({ top: document.getElementById('score')!.scrollTop, left: document.getElementById('score')!.scrollLeft }));
+    const score = (await page.locator('#score').boundingBox())!;
+    await heads.first().click();
+    const bass = section('Claves').locator('.pal-cell[aria-label="Clave de Fá"]');
+    await expect(bass.locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+    const cell = (await bass.boundingBox())!;
+    const s0 = await scroll();
+    await page.mouse.move(cell.x + cell.width / 2, cell.y + cell.height / 2);
+    await page.mouse.down();
+    // (in across the left edge, from the panel: no roll)
+    await page.mouse.move(score.x + 8, score.y + score.height / 2, { steps: 10 });
+    await page.waitForTimeout(400);
+    expect(await scroll()).toEqual(s0);
+    // (over the middle, then down to the bottom edge: it rolls down, and stops away from the edge)
+    await page.mouse.move(score.x + score.width / 2, score.y + score.height / 2, { steps: 6 });
+    await page.mouse.move(score.x + score.width / 2, score.y + score.height - 6, { steps: 6 });
+    await expect.poll(async () => (await scroll()).top, { timeout: 5000 }).toBeGreaterThan(s0.top + 40);
+    await page.screenshot({ path: 'test-results/palettes-score-roll-1600.png' });
+    await page.mouse.move(score.x + score.width / 2, score.y + score.height / 2, { steps: 4 });
+    const still = await scroll();
+    await page.waitForTimeout(300);
+    expect(await scroll()).toEqual(still);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(ghost).toHaveCount(0);
+
+    // A finger on the tablet and the phone: held on the cell, over the score's middle, then at its bottom edge: it rolls
+    // (the finger's own scroll and the pinch are held off while a cell is dragged), and stops when it is let go
+    const touch = (type: string, x: number, y: number, on: 'cell' | 'window') =>
+      page.evaluate(
+        ({ type, x, y, on }) => {
+          const target = document.querySelector('.pal-cell[aria-label="Clave de Fá"]')!;
+          const init = { pointerId: 11, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true, button: 0 };
+          (on === 'cell' ? target : window).dispatchEvent(new PointerEvent(type, init));
+        },
+        { type, x, y, on },
+      );
+    for (const size of [{ width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      if (!(await panel.isVisible())) await page.locator('#rail [data-panel="palettes"]').click();
+      await expect(bass).toBeVisible();
+      await page.evaluate(() => document.getElementById('score')!.scrollTo(0, 0));
+      await expect.poll(() => bass.boundingBox()).not.toBeNull();
+      const at = (await bass.boundingBox())!;
+      await touch('pointerdown', at.x + at.width / 2, at.y + at.height / 2, 'cell');
+      await page.waitForTimeout(500);
+      await expect(ghost).toBeVisible();
+      const box = (await page.locator('#score').boundingBox())!;
+      const panelBox = (await panel.boundingBox())!;
+      const x = size.width > 500 ? (panelBox.x + panelBox.width + box.x + box.width) / 2 : box.x + box.width / 2;
+      // (on the phone the panel stays while the finger is over the cell's palette, item L10g8: first off it, below)
+      const clefs = (await section('Claves').boundingBox())!;
+      if (size.width < 600) await touch('pointermove', x, clefs.y + clefs.height + 12, 'window');
+      await touch('pointermove', x, box.y + box.height / 2, 'window');
+      const top0 = (await scroll()).top;
+      await touch('pointermove', x, box.y + box.height - 6, 'window');
+      await expect.poll(async () => (await scroll()).top, { timeout: 5000 }).toBeGreaterThan(top0 + 20);
+      await page.screenshot({ path: `test-results/palettes-score-roll-${size.width}.png` });
+      await page.keyboard.press('Escape');
+      await touch('pointerup', x, box.y + box.height - 6, 'window');
+      const after = await scroll();
+      await page.waitForTimeout(300);
+      expect(await scroll()).toEqual(after);
+      await expect(ghost).toHaveCount(0);
     }
     expect(errors).toEqual([]);
   });

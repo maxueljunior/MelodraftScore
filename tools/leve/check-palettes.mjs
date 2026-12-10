@@ -316,15 +316,19 @@ const typeText = (text) => {
 
 /** A step of drop-steps.json in the engine; with `real`, the real app's tokens of it pushed there */
 function runDropStep(step, name, real) {
+  // Item L10g7: "edrop:" is a drop made while a text is edited, its point found before the step (finding it here selects
+  // a measure, which would end the editing)
+  const early = new Map();
+  for (const token of step.keys) if (token.startsWith('edrop:')) early.set(token, dropPoint(token.split('@')[1]));
   for (const token of step.keys) {
-    if (token.startsWith('drop:') || token.startsWith('sdrop:')) {
+    if (token.startsWith('drop:') || token.startsWith('sdrop:') || token.startsWith('edrop:')) {
       const [what, target] = token.slice(token.indexOf(':') + 1).split('@');
       const text = what.replaceAll('%20', ' ');
-      const source = token.startsWith('drop:') ? `master ${searched(text).join(' ')}` : text;
-      const [page, x, y, sx, sy] = dropPoint(target);
+      const source = token.startsWith('sdrop:') ? text : `master ${searched(text).join(' ')}`;
+      const [page, x, y, sx, sy] = early.get(token) ?? dropPoint(target);
       const reply = act('palette-drop', `${page} ${x} ${y} 0 ${source}`);
       if (!reply.edited) fail(`${name}: ${token} did not edit`);
-      if (token.startsWith('drop:')) {
+      if (!token.startsWith('sdrop:')) {
         real?.push('real:key:ctrl+f9', 'real:wait:1000', 'real:key:ctrl+a', `real:text:${what}`, 'real:wait:1500',
           `real:pendrag:${SCREEN.firstCell.join(',')}:${sx},${sy}`, 'real:wait:1500', 'real:key:esc');
       } else real?.push(`real:pendrag:886,356:${sx},${sy}`, 'real:wait:1500');
@@ -337,6 +341,7 @@ function runDropStep(step, name, real) {
       json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [Number(token.slice(5)) - 1, 0, 0]));
     } else if (token === 'esc') act('action://notation/cancel');
     else if (token === 'staff-text') act(token);
+    else if (token === 'undo') act('action://notation/undo');
     else if (token.startsWith('type:')) typeText(token.slice(5));
     else if (token.startsWith('ins:')) act('text-insert', token.slice(4).replaceAll('%20', ' '));
     else if (token !== 'show-keys' && !token.startsWith('real:')) throw new Error(`no token ${token}`);
@@ -372,8 +377,13 @@ function runDropStep(step, name, real) {
     const kept = ops.slice();
     let undos = 0;
     while (act('action://notation/undo').done) undos += 1;
-    if (mainOf(saved()) !== opened) fail('drops undone to the start, the score is not the one opened');
-    else console.log(`drops: undo ${undos} times: the score opened`);
+    // (item L10g7: d16's staccato, dropped while a text was edited, stays: the text's editing ended inside the drop's
+    // command, and TextBase::endEdit merged and took the commands since its start, the drop's with them, d17's real app)
+    const STACCATO = /<Articulation>\s*<subtype>articStaccatoAbove<\/subtype>\s*<\/Articulation>\s*/g;
+    const undone = mainOf(saved());
+    const kept16 = [...undone.matchAll(STACCATO)].some((m) => undone.slice(0, m.index) + undone.slice(m.index + m[0].length) === opened);
+    if (!kept16) fail('drops undone to the start, the score is not the one opened (with d16\'s staccato)');
+    else console.log(`drops: undo ${undos} times: the score opened, with d16's staccato left as the real app leaves it`);
     for (let i = 0; i < undos; i++) act('action://notation/redo');
     if (mainOf(saved()) !== lastDrop) fail("drops redone to the end, the score is not the last step's");
     else console.log(`drops: redo ${undos} times: the last step's`);
@@ -893,6 +903,80 @@ function runDropStep(step, name, real) {
   call('leve_action_replay', 'number', ['string', 'string', 'string'], ['S \n', '', '']);
   if (mainOf(saved()) !== lastSymbol) fail(`symbols: opened again with the changes done again, not the last step's: ${firstDifference(mainOf(saved()), lastSymbol)}`);
   else console.log(`symbols: opened again, ${kept.length} changes done again: the last step's`);
+}
+
+// Item L10g7: the instrument change and the fretboard diagram, applied and dropped. Checked by the source
+// (notationinteraction.cpp's selectInstrument, doDropStandard, applyDropPaletteElement and doFinishAddFretboardDiagram):
+// the real app's Instruments dialog is not reached by the recorder. The real app's drop of a blank diagram, its chord
+// symbol typed, is d18 above.
+{
+  const [ip, ic] = searched('Instrument change');
+  const [bp, bc] = searched('Blank');
+  if (master[bp].cells[bc].name !== 'Blank' || master[bp].name !== 'Fretboard diagrams') fail(`the search's Blank: ${master[bp].name}`);
+  const instrumentChanges = (text) => (text.match(/<InstrumentChange>/g) ?? []).length;
+  const select = (measure) => {
+    act('action://notation/cancel');
+    act('action://notation/cancel');
+    json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [measure - 1, 0, 0]));
+  };
+  leve.open(SCORE);
+  const opened = mainOf(saved());
+  // Applied with no instrument: the page is asked for one (the Instruments dialog), and nothing changes
+  select(5);
+  const asked = act('palette-apply', `master ${ip} ${ic} 0`);
+  if (asked.dialog !== 'selectinstrument' || asked.edited || mainOf(saved()) !== opened) fail(`an instrument change with no instrument: ${JSON.stringify({ dialog: asked.dialog, edited: asked.edited })}`);
+  // With one: the instrument change, its instrument and its text ("To %1"), and the key signature of the transposition
+  const applied = act('palette-apply', `master ${ip} ${ic} 0 bb-clarinet`);
+  let text = mainOf(saved());
+  if (!applied.edited || instrumentChanges(text) !== 1 || !text.includes('<Instrument id="bb-clarinet">') || !text.includes('<text>To Clarinet</text>')) fail('an instrument change applied with bb-clarinet');
+  else console.log('an instrument change applied: asked for its instrument, then bb-clarinet set up, "To Clarinet" (its track name)');
+  // An instrument that is none: nothing
+  select(7);
+  if (act('palette-apply', `master ${ip} ${ic} 0 no-such-instrument`).edited || instrumentChanges(mainOf(saved())) !== 1) fail('an instrument change with no such instrument edited');
+  act('action://notation/undo');
+  if (mainOf(saved()) !== opened) fail('the instrument change undone: not the score opened');
+  // Dropped on a note: asked first, then the piccolo
+  const [np, nx, ny] = dropPoint('n:7:1');
+  const dropAsked = act('palette-drop', `${np} ${nx} ${ny} 0 master ${ip} ${ic}`);
+  if (dropAsked.dialog !== 'selectinstrument' || dropAsked.edited) fail('an instrument change dropped with no instrument: not asked');
+  const dropped = act('palette-drop', `${np} ${nx} ${ny} 0 master ${ip} ${ic} piccolo`);
+  text = mainOf(saved());
+  if (!dropped.edited || instrumentChanges(text) !== 1 || !text.includes('<Instrument id="piccolo">')) fail('an instrument change dropped with piccolo');
+  else console.log('an instrument change dropped on a note: asked, then piccolo');
+  // What the drag shows over a note: taken, the score as it was
+  const before = mainOf(saved());
+  const target = (source) => json(call('leve_action_drop_target', 'number', ['number', 'number', 'number', 'number', 'number', 'string'], [np, nx, ny, 0, 1, source]));
+  if (!target(`master ${ip} ${ic}`)?.accepted || !target(`master ${bp} ${bc}`)?.accepted || mainOf(saved()) !== before) fail('the drop targets of an instrument change and a fretboard diagram');
+  else console.log('drop targets of an instrument change and a blank fretboard diagram over a note: taken');
+
+  // A blank diagram applied: its chord symbol added and edited (a command of its own), typed, and Undo takes away the
+  // chord symbol first, then the diagram
+  leve.open(SCORE);
+  select(9);
+  const blank = act('palette-apply', `master ${bp} ${bc} 0`);
+  if (!blank.selection.text?.harmony) fail(`a blank diagram applied: no chord symbol edited (${JSON.stringify(blank.selection.text)?.slice(0, 80)})`);
+  typeText('Am');
+  act('action://notation/cancel');
+  text = mainOf(saved());
+  if (!/<FretDiagram>[\s\S]*<Harmony>[\s\S]*<root>17<\/root>[\s\S]*<\/FretDiagram>/.test(text)) fail('a blank diagram applied: no Am in it');
+  act('action://notation/undo');
+  if (!mainOf(saved()).includes('<FretDiagram>') || /<Harmony>/.test(mainOf(saved()))) fail('a blank diagram applied, undone once: not the diagram alone');
+  act('action://notation/undo');
+  if (mainOf(saved()) !== mainOf(unzipSync(readFileSync(SCORE)))) fail('a blank diagram applied, undone twice: not the score opened');
+  else console.log('a blank fretboard diagram applied: its chord symbol edited, Am typed; undone, the chord symbol, then the diagram');
+  // Its chord symbol left empty: only the chord symbol goes
+  select(9);
+  act('palette-apply', `master ${bp} ${bc} 0`);
+  act('action://notation/cancel');
+  text = mainOf(saved());
+  if (!text.includes('<FretDiagram>') || /<Harmony>/.test(text)) fail('a blank diagram with its chord symbol left empty');
+  // A diagram with its chord (C): nothing edited
+  const cp = master.findIndex((p) => p.name === 'Fretboard diagrams');
+  const withChord = master[cp].cells.findIndex((cell) => cell.name === 'C');
+  select(11);
+  const c = act('palette-apply', `master ${cp} ${withChord} 0`);
+  if (master[cp].name !== 'Fretboard diagrams' || c.selection.text) fail('the diagram C applied: a chord symbol edited');
+  else console.log('a blank diagram with its chord symbol left empty keeps the diagram alone; the diagram C starts no editing');
 }
 
 process.exitCode = failures ? 1 : 0;
