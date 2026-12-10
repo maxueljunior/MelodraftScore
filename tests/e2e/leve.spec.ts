@@ -10560,7 +10560,9 @@ test.describe('light version', () => {
     const cells = grid.locator('.pal-cell:not(.pal-placeholder)');
     await expect(cells.first().locator('.pal-icon')).toHaveAttribute('style', /blob:/);
     const labels = () => cells.evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')));
+    // (a palette drawn again after an edit replaces its cells: the box of the one there now)
     const center = async (locator: import('@playwright/test').Locator) => {
+      await expect.poll(async () => (await locator.boundingBox()) !== null).toBe(true);
       const box = (await locator.boundingBox())!;
       return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     };
@@ -10717,6 +10719,188 @@ test.describe('light version', () => {
         await touch('pointerup', b.x, b.y, 'window');
         await expect(panel).toBeVisible();
       }
+    }
+    expect(errors).toEqual([]);
+  });
+
+  // Item L10g11: a cell let go in a palette's "More" (hidden in the palette) and in its "Custom" list, the panel that
+  // rolls while a cell is near its edge (the mouse, and a finger on the tablet and the phone), and a closed palette
+  // opened under a cell held over its header
+  test('Palettes: drags into the "More", the rolling panel and a palette opened under a drag', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/note-input/recorded.mscz');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(2, { timeout: 60_000 });
+    const panel = page.locator('#panel');
+    const heads = panel.locator('.pal-head');
+    await expect(heads).toHaveCount(13);
+    await heads.first().click();
+    const clefs = panel.locator('.pal-pal', { has: page.locator('.pal-head', { hasText: 'Claves' }) });
+    const grid = clefs.locator('.pal-grid').first();
+    const cells = grid.locator('.pal-cell:not(.pal-placeholder)');
+    await expect(cells.first().locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+    const labels = () => cells.evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')));
+    // (a palette drawn again after an edit replaces its cells: the box of the one there now)
+    const center = async (locator: import('@playwright/test').Locator) => {
+      await expect.poll(async () => (await locator.boundingBox()) !== null).toBe(true);
+      const box = (await locator.boundingBox())!;
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const drag = async (from: { x: number; y: number }, to: { x: number; y: number }, during?: () => Promise<void>) => {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, { steps: 10 });
+      await during?.();
+      await page.mouse.up();
+    };
+    const ghost = page.locator('.cell-ghost');
+
+    // A cell of the palette let go in its "More": hidden in the palette, listed by the "More"
+    await clefs.locator('.pal-more-btn').click();
+    const poolGrid = clefs.locator('.pal-pool .pal-grid').first();
+    await expect(poolGrid.locator('.pal-cell').first().locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+    const start0 = await labels();
+    const hidden = start0[1]!;
+    await expect(poolGrid.locator(`.pal-cell[aria-label="${hidden}"]`)).toHaveCount(0);
+    await drag(await center(cells.nth(1)), await center(poolGrid.locator('.pal-cell').first()), async () => {
+      await expect(ghost).not.toHaveClass(/off/);
+      await expect(poolGrid.locator('.pal-placeholder')).toBeVisible();
+      await page.screenshot({ path: 'test-results/palettes-more-drop-1600.png' });
+    });
+    await expect.poll(labels).toEqual([start0[0], ...start0.slice(2)]);
+    await expect(poolGrid.locator(`.pal-cell[aria-label="${hidden}"]`)).toHaveCount(1);
+    // copied (Ctrl) it is not taken
+    await page.keyboard.down('Control');
+    await drag(await center(cells.nth(1)), await center(poolGrid.locator('.pal-cell').first()), async () => {
+      await expect(ghost).toHaveClass(/off/);
+    });
+    await page.keyboard.up('Control');
+    expect(await labels()).toEqual([start0[0], ...start0.slice(2)]);
+
+    // "Custom": a custom cell (a copy, hidden) makes the list; a cell copied into it is put in the palette, visible
+    await page.keyboard.down('Control');
+    await drag(await center(cells.nth(1)), await center(cells.nth(0)));
+    await page.keyboard.up('Control');
+    await expect.poll(async () => (await labels()).length).toBe(start0.length);
+    await cells.nth(0).click({ button: 'right' });
+    await page.locator('.pop').getByRole('menuitem', { name: 'Excluir', exact: true }).click();
+    await page.getByRole('button', { name: 'Ocultar', exact: true }).click();
+    const customGrid = clefs.locator('.pal-pool .pal-grid').nth(1);
+    await expect(customGrid.locator('.pal-cell')).toHaveCount(1);
+    const start1 = await labels();
+    // (a cell not custom moved there is not taken)
+    await drag(await center(cells.nth(2)), await center(customGrid.locator('.pal-cell').first()), async () => {
+      await expect(ghost).toHaveClass(/off/);
+    });
+    expect(await labels()).toEqual(start1);
+    await page.keyboard.down('Control');
+    await drag(await center(cells.nth(2)), await center(customGrid.locator('.pal-cell').first()), async () => {
+      await expect(ghost).not.toHaveClass(/off/);
+      await expect(customGrid.locator('.pal-placeholder')).toBeVisible();
+    });
+    await page.keyboard.up('Control');
+    await expect.poll(labels).toEqual([start1[2], ...start1]);
+    await expect(customGrid.locator('.pal-cell')).toHaveCount(1);
+    await clefs.locator('.pal-more-btn').click();
+
+    // The panel rolls while a cell is near its bottom edge (the palettes opened to fill it), and stops when it leaves
+    const scrollTop = () =>
+      page.evaluate(() => {
+        let at = document.querySelector('.pal-list')?.parentElement ?? null;
+        while (at && !(['auto', 'scroll'].includes(getComputedStyle(at).overflowY) && at.scrollHeight > at.clientHeight)) at = at.parentElement;
+        return at ? { top: at.scrollTop, box: at.getBoundingClientRect().toJSON() as DOMRect } : null;
+      });
+    for (let i = 1; i < 6; i += 1) await heads.nth(i).click();
+    await expect.poll(async () => (await scrollTop()) !== null).toBe(true);
+    // (from the top: the Clefs' cells seen, room to roll down)
+    await page.evaluate(() => {
+      let at = document.querySelector('.pal-list')?.parentElement ?? null;
+      while (at && !(['auto', 'scroll'].includes(getComputedStyle(at).overflowY) && at.scrollHeight > at.clientHeight)) at = at.parentElement;
+      if (at) at.scrollTop = 0;
+    });
+    const list0 = (await scrollTop())!;
+    const from = await center(cells.nth(0));
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x, list0.box.bottom - 6, { steps: 10 });
+    await expect.poll(async () => (await scrollTop())!.top, { timeout: 5000 }).toBeGreaterThan(list0.top + 40);
+    await page.mouse.move(from.x, list0.box.top + list0.box.height / 2, { steps: 5 });
+    const still = (await scrollTop())!.top;
+    await page.waitForTimeout(300);
+    expect((await scrollTop())!.top).toBe(still);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(ghost).toHaveCount(0);
+
+    // A closed palette opens under a cell held over its header; let go, the cell goes in it
+    const closedName = (await panel.locator('.pal-pal:not(.pal-open) .pal-name').first().textContent())!;
+    const closed = panel.locator('.pal-pal', { has: page.locator('.pal-name', { hasText: closedName }) });
+    await clefs.scrollIntoViewIfNeeded();
+    const source = await center(cells.nth(0));
+    await page.mouse.move(source.x, source.y);
+    await page.mouse.down();
+    await page.mouse.move(source.x + 20, source.y + 20, { steps: 3 });
+    await closed.scrollIntoViewIfNeeded();
+    const header = await center(closed.locator('.pal-head'));
+    await page.mouse.move(header.x, header.y, { steps: 10 });
+    await expect(closed).not.toHaveClass(/pal-open/);
+    await expect(closed).toHaveClass(/pal-open/, { timeout: 3000 });
+    // (its cells now take the cell: the place held among them)
+    const opened = await center(closed.locator('.pal-grid .pal-cell').first());
+    await page.mouse.move(opened.x, opened.y, { steps: 5 });
+    await expect(closed.locator('.pal-placeholder')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(closed.locator('.pal-placeholder')).toHaveCount(0);
+
+    // A finger on the tablet and the phone: held on a cell, moved to the panel's bottom edge over its palette: the panel
+    // rolls (the finger's own scroll is held off while a cell is dragged), and stops when the finger is let go
+    const touch = (type: string, x: number, y: number, on: 'first' | 'window') =>
+      page.evaluate(
+        ({ type, x, y, on }) => {
+          const section = [...document.querySelectorAll('.pal-pal')].find((s) => s.querySelector('.pal-head')?.textContent?.includes('Claves'));
+          const cell = section!.querySelector('.pal-grid .pal-cell')!;
+          const init = { pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true, button: 0 };
+          (on === 'first' ? cell : window).dispatchEvent(new PointerEvent(type, init));
+        },
+        { type, x, y, on },
+      );
+    for (const size of [{ width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      if (!(await panel.isVisible())) await page.locator('#rail [data-panel="palettes"]').click();
+      await expect(cells.first()).toBeVisible();
+      await page.evaluate(() => {
+        const section = [...document.querySelectorAll('.pal-pal')].find((s) => s.querySelector('.pal-head')?.textContent?.includes('Claves'));
+        section?.scrollIntoView({ block: 'start' });
+      });
+      const box = (await scrollTop())!;
+      const section = (await clefs.boundingBox())!;
+      const a = await center(cells.nth(0));
+      await touch('pointerdown', a.x, a.y, 'first');
+      await page.waitForTimeout(500);
+      await expect(ghost).toBeVisible();
+      // (the bottom edge of the panel, still over the palette: on the phone the panel stays there)
+      const y = Math.min(box.box.bottom, section.y + section.height) - 6;
+      await touch('pointermove', a.x, y, 'window');
+      await expect(panel).toBeVisible();
+      await page.screenshot({ path: `test-results/palettes-roll-${size.width}.png` });
+      if (y > box.box.bottom - 48) await expect.poll(async () => (await scrollTop())!.top, { timeout: 5000 }).toBeGreaterThan(box.top);
+      await touch('pointerup', a.x, y, 'window');
+      const after = (await scrollTop())!.top;
+      await page.waitForTimeout(300);
+      expect((await scrollTop())!.top).toBe(after);
+      await expect(ghost).toHaveCount(0);
+      // the "More" with the cell hidden, as drawn
+      await clefs.locator('.pal-more-btn').click();
+      await expect(clefs.locator('.pal-pool .pal-grid').first().locator('.pal-cell').first().locator('.pal-icon')).toHaveAttribute('style', /blob:/);
+      await clefs.locator('.pal-pool').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-results/palettes-more-${size.width}.png` });
+      await clefs.locator('.pal-more-btn').click();
     }
     expect(errors).toEqual([]);
   });

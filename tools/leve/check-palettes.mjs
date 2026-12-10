@@ -583,6 +583,56 @@ function runDropStep(step, name, real) {
   call('leve_action_palettes', 'number', ['string', 'number'], [ACTIONS, 0]);
 }
 
+// Item L10g11: drops into a palette's "More" popup (leve_action_palette_edit's "pool-drop": the pool's
+// UserPaletteController, _visible false, not custom, not userEditable; "custom-drop": the custom elements' controller,
+// custom), and a cell of the Master palette's window, which drags only its element ("element"). Checked by the source
+// (paletteprovider.cpp, palettemodel.cpp, MoreElementsPopup.qml, PaletteGridView.qml, palettewidget.cpp): the real app's
+// palettes are not dragged by the recorder (tools/leve/text-real.ps1).
+{
+  const USER = '/work/palettes.xml';
+  const tree = () => json(call('leve_action_palettes', 'number', ['string', 'number'], ['', 0])).palettes;
+  const edit = (command) => call('leve_action_palette_edit', 'number', ['string'], [command]) === 1;
+  const pool = () => json(call('leve_action_palette_pool', 'number', ['number', 'number'], [0, -1]));
+  const masterClefs = master.findIndex((p) => p.name === 'Clefs');
+  const cells = () => tree()[0].cells;
+  const expect = (what, ok) => {
+    if (!ok) fail(`${what}: ${JSON.stringify(cells().slice(0, 6).map((c) => [c.name, c.custom, c.visible]))}`);
+  };
+  const start = cells();
+  const inPool = (name) => pool().cells.some((c) => master[masterClefs].cells[c].name === name);
+  // a cell of the Clefs let go in the Clefs' "More": hidden there (and listed by the "More"), not deleted
+  expect('the "More" hides the cell', !inPool(start[1].name) && edit(`pool-drop ${masterClefs} cell 0 1`) && cells()[1].visible === false && cells().length === start.length && inPool(start[1].name));
+  // a cell of another palette's type is not found in the Clefs: refused
+  expect('the "More": a cell of the Key signatures', !edit(`pool-drop ${masterClefs} cell 1 0`) && tree()[1].cells[0].visible !== false);
+  // the master palette's editing counts, not the palette's: hidden with the Clefs' editing off
+  edit('editable 0 0');
+  expect('the "More" with the editing off', edit(`pool-drop ${masterClefs} cell 0 2`) && cells()[2].visible === false);
+  edit('editable 0 1');
+  // a custom cell: refused (the pool takes only cells not custom)
+  edit('drop 0 0 copy sym segno');
+  expect('the "More": a custom cell', cells()[0].custom && !edit(`pool-drop ${masterClefs} cell 0 0`) && cells()[0].visible === true);
+  // the "Custom" list: a cell not custom moved is refused; a custom one found visible in the palette, nothing new
+  const count = cells().length;
+  expect('"Custom": a cell not custom', !edit('custom-drop 0 0 move cell 0 4'));
+  expect('"Custom": a custom cell it has', edit('custom-drop 0 0 move cell 0 0') && cells().length === count);
+  // a custom cell of another palette moved: put in, visible and custom, before the row given
+  edit('drop 1 0 copy sym coda');
+  const coda = tree()[1].cells[0];
+  expect('"Custom": a custom cell of another palette', coda.custom && edit('custom-drop 0 3 move cell 1 0') && cells().length === count + 1 && cells()[3].name === coda.name && cells()[3].custom && cells()[3].visible !== false);
+  // copied (Ctrl, or an element): a custom cell, visible; refused with the editing off
+  expect('"Custom": copied', edit('custom-drop 0 0 copy cell 0 5') && cells()[0].custom && cells().length === count + 2);
+  edit('editable 0 0');
+  expect('"Custom" with the editing off', !edit('custom-drop 0 0 copy sym segno'));
+  edit('editable 0 1');
+  // a cell of the Master palette's window (PaletteWidget: the element's MIME data only): copied with the element's name
+  const treble = master[masterClefs].cells[0];
+  expect('the Master palette window: moved', !edit(`drop 0 0 move element master ${masterClefs} 0`));
+  expect('the Master palette window: copied', edit(`drop 0 0 copy element master ${masterClefs} 0`) && cells()[0].custom && cells()[0].type === treble.type && cells()[0].name !== treble.name);
+  console.log('drags into a "More" popup: a cell hidden by its grid (not one of another type, or custom; with the editing off too), the "Custom" list (a custom cell moved, one copied; not one not custom, nor with the editing off), and a cell of the Master palette window copied as an element');
+  engine.FS.unlink(USER);
+  call('leve_action_palettes', 'number', ['string', 'number'], [ACTIONS, 0]);
+}
+
 // Item L10g6: the Master palette's editors (leve::editorPaletteTree: KeyEditor's palette, TimeDialog's, and KeyEditor's
 // accidentals). Checked by the source (masterpalette.cpp, keyedit.cpp, timedialog.cpp), not by the real app: its
 // canvas and its fields are not reached by the recorder (tools/leve/text-real.ps1).

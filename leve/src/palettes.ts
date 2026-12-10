@@ -21,6 +21,9 @@
 // of the "More" popup or of another palette put in (moved, or copied with Ctrl as a custom cell), and anything else
 // dragged there (Insert special characters, the Master palette, an element dragged out of the score with Ctrl+Shift)
 // copied as a custom cell; a place held for it shows where it goes.
+// Item L10g11: the drops into a palette's "More" popup (its grid hides the cell in the palette: the pool's
+// UserPaletteController, _visible false; its "Custom" list, the custom elements' controller), the panel that rolls with
+// a drag near its edge, and a closed palette that opens under a drag held over its header.
 import './palettes.css';
 import { t } from './i18n';
 import { openMenu, type MenuNode } from './menus';
@@ -28,7 +31,8 @@ import type { EngineClient } from './engineClient';
 import type { PageFont, PaletteData, PaletteEdit } from './protocol';
 import { PALETTE_ACTIONS } from './paletteData';
 import { searchPalettes } from './paletteSearch';
-import { addDropZone, pressCell, setCellDragHost, type CellDragHost } from './cellDrag';
+import { addDropZone, dragMoved, pressCell, setCellDragHost, type CellDragHost } from './cellDrag';
+import { scrollerOf } from './edgeScroll';
 import { pressHeader } from './paletteDrag';
 import { ask, button } from './dialog';
 import { download, escapeFileName, pickFile, writeFile } from './saving';
@@ -181,6 +185,13 @@ interface Shown {
   pool?: { within: HTMLElement; like: number; picked: Set<number>; changed: () => void };
 }
 
+/** Item L10g11: the grids that take a drop: a palette of the panel (mainPaletteController), the "More" popup's grid of the
+ *  master palette (poolPaletteController) and its "Custom" list (customElementsPaletteController) */
+type DropWhere = 'palette' | 'pool' | 'custom';
+const whereOf = (shown: Shown): DropWhere => (!shown.pool ? 'palette' : shown.master ? 'pool' : 'custom');
+/** Item L10g11: how long a drag stays over a closed palette's header before it opens */
+const SPRING_MS = 700;
+
 const svgIcon = (name: string) => `<svg class="i" aria-hidden="true"><use href="#i-${name}" /></svg>`;
 
 export class Palettes {
@@ -228,8 +239,20 @@ export class Palettes {
    *  palette would go (the palette, the place among its cells shown, whether the cell moves in its own palette, and
    *  whether it is copied), and the place held for it */
   private pressedCell: { shown: Shown; place: number; source: string } | null = null;
-  private dropTarget: { shown: Shown; at: number; internal: boolean; copy: boolean; from: number } | null = null;
+  /** Item L10g11: `where`, which grid takes it (a palette, its "More" popup's grid or its "Custom" list), and `element`,
+   *  a cell of a window that drags only its element (the Master palette's) */
+  private dropTarget: {
+    shown: Shown;
+    at: number;
+    internal: boolean;
+    copy: boolean;
+    from: number;
+    where: DropWhere;
+    element: boolean;
+  } | null = null;
   private placeholder: HTMLElement | null = null;
+  /** Item L10g11: the closed palette under the drag, opened once it stays there */
+  private spring: { index: number; timer: number } | null = null;
 
   constructor(host: PalettesHost) {
     this.host = host;
@@ -238,6 +261,8 @@ export class Palettes {
       over: (x, y, source, keys) => this.dropOver(x, y, source, keys),
       leave: () => this.dropLeave(),
       drop: (source) => this.dropOn(source),
+      scroller: (x, y) => this.dropScroller(x, y),
+      end: () => this.springStop(),
     });
     this.el = document.createElement('section');
     this.el.className = 'pal';
@@ -814,7 +839,8 @@ export class Palettes {
     const masterName = data.master >= 0 ? master[data.master].name : head.name;
     const poolGrid = grid(`pal-pool-grid-${index}`, masterName, box);
     const poolShown: Shown = {
-      index: Math.max(0, data.master),
+      // (item L10g11: -1, a palette of no master palette's type: its grid empty, taking no drop)
+      index: data.master,
       master: true,
       only: data.master >= 0 ? data.cells : [],
       section,
@@ -1326,6 +1352,17 @@ export class Palettes {
           // (item L10g8: on a phone the panel stays while the cell is over its palette, which may take it)
           { stay: shown.section },
         );
+        // (item L10g11: the press is the drag's source only until it is let go: a cell of the Master palette's window
+        // may have the same name later)
+        const pressed = this.pressedCell;
+        const clear = (e: PointerEvent) => {
+          if (e.pointerId !== event.pointerId) return;
+          window.removeEventListener('pointerup', clear);
+          window.removeEventListener('pointercancel', clear);
+          if (this.pressedCell === pressed) this.pressedCell = null;
+        };
+        window.addEventListener('pointerup', clear);
+        window.addEventListener('pointercancel', clear);
       }
     });
     shown.grid.addEventListener('click', (event) => {
@@ -1386,37 +1423,59 @@ export class Palettes {
 
   // --- Item L10g8: drags into the palettes (PaletteGridView's paletteDropArea)
 
-  /** The drag at (x, y): over an open palette of the panel, whether it takes it (UserPaletteController::dropAction: with
-   *  its editing on) and the place held where it would go (onDrag: the cell under the pointer, else the end); null off
-   *  the palettes */
+  /** The grid of the panel under (x, y) that may take a drop: an open palette, or a grid of the "More" popup open (item
+   *  L10g11), where it is seen (inside the popup's own scroll); undefined off them */
+  private dropGridAt(x: number, y: number): Shown | undefined {
+    const inside = (r: DOMRect) => r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    if (this.searching || this.list.hidden || !inside(this.list.getBoundingClientRect())) return undefined;
+    return this.shown.find((s) => {
+      if (s.master && !s.pool) return false;
+      if (s.grid.hidden || getComputedStyle(s.grid).visibility !== 'visible' || !s.grid.isConnected) return false;
+      if (s.pool && !inside(s.pool.within.getBoundingClientRect())) return false;
+      return inside(s.grid.getBoundingClientRect());
+    });
+  }
+
+  /** The drag at (x, y): over a grid that takes drops, whether it takes it there (UserPaletteController::dropAction of
+   *  its controller) and the place held where it would go (onDrag: the cell under the pointer, else the end); null off
+   *  them. A palette takes it with its editing on. Item L10g11: the "More" popup's grid takes only a cell of a palette,
+   *  not custom, moved (the pool's controller: it is hidden in the palette); its "Custom" list, with the palette's editing
+   *  on, a custom cell moved, or anything copied (the custom elements' controller). */
   private dropOver(x: number, y: number, source: string, keys: number): boolean | null {
-    const list = this.list.getBoundingClientRect();
-    const inList = x >= list.left && x <= list.right && y >= list.top && y <= list.bottom;
-    const shown = inList && !this.searching && !this.list.hidden
-      ? this.mainShown().find((s) => {
-          if (s.grid.hidden || getComputedStyle(s.grid).visibility !== 'visible') return false;
-          const r = s.grid.getBoundingClientRect();
-          return r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
-        })
-      : undefined;
-    if (!shown || !this.tree?.[shown.index]) {
+    this.springOver(x, y);
+    const shown = this.dropGridAt(x, y);
+    const data = shown && (shown.master ? this.master : this.tree)?.[shown.index];
+    if (!shown || !data) {
       this.dropLeave();
       this.dropTarget = null;
       return null;
     }
-    const [kind, palette] = source.split(' ');
+    const where = whereOf(shown);
+    const [kind, palette, number] = source.split(' ');
     const pressed = this.pressedCell?.source === source ? this.pressedCell : null;
     // (a cell of a palette moves when its palette is editable, a cell of the "More" popup always: the master palettes
-    // are; Ctrl copies; anything else has only its element's MIME data, and is copied: Drag.supportedActions)
-    const movable = kind === 'master' || (kind === 'cell' && (this.heads[Number(palette)]?.editable ?? false));
+    // are; Ctrl copies; anything else has only its element's MIME data, and is copied: Drag.supportedActions. Item
+    // L10g11: a cell of the Master palette's window, PaletteWidget, drags only its element)
+    const element = kind === 'master' && !pressed;
+    const movable = (kind === 'master' && !element) || (kind === 'cell' && (this.heads[Number(palette)]?.editable ?? false));
     const copy = (keys & 2) !== 0 || !movable;
-    // (the cell dragged in its own palette is taken out while the place for it is held: internalDrag)
-    const internal = !copy && !!pressed && !pressed.shown.pool && !pressed.shown.master && pressed.shown.index === shown.index;
+    const sourceCell = kind === 'cell' ? this.tree?.[Number(palette)]?.cells[Number(number)] : undefined;
+    // (drag.source.parentModelIndex === paletteRootIndex: the cell is the grid's own)
+    const own = !!pressed && whereOf(pressed.shown) === where && pressed.shown.index === shown.index;
+    // (the cell dragged in its own grid is taken out while the place for it is held: internalDrag)
+    const internal = !copy && own && where !== 'pool';
     if (this.dropTarget && this.dropTarget.shown !== shown) this.dropLeave();
     const dragged = internal ? shown.grid.querySelector<HTMLElement>(`.pal-cell[data-cell="${pressed!.place}"]`) : null;
     for (const item of shown.grid.querySelectorAll<HTMLElement>('.pal-dragged')) if (item !== dragged) item.classList.remove('pal-dragged');
     dragged?.classList.add('pal-dragged');
-    if (!this.heads[shown.index]?.editable) {
+    const editable = where !== 'pool' && (this.heads[shown.index]?.editable ?? false);
+    const takes =
+      where === 'palette'
+        ? editable
+        : where === 'pool'
+          ? !own && !copy && !!sourceCell && !sourceCell.custom
+          : editable && (copy || !!sourceCell?.custom);
+    if (!takes) {
       this.placeholder?.remove();
       this.dropTarget = null;
       return false;
@@ -1431,7 +1490,12 @@ export class Palettes {
     const slot = col >= 0 && col < shown.columns && row >= 0 ? row * shown.columns + col : -1;
     const count = shown.order.length - (internal ? 1 : 0);
     const at = slot >= 0 && slot < items.length ? slot : count;
-    this.dropTarget = { shown, at, internal, copy, from: internal ? pressed!.place : -1 };
+    this.dropTarget = { shown, at, internal, copy, from: internal ? pressed!.place : -1, where, element };
+    // (an empty grid of the popup, "No elements", has no cells' size for the place held)
+    if (!shown.order.length && where !== 'palette') {
+      this.placeholder?.remove();
+      return true;
+    }
     if (!this.placeholder) {
       this.placeholder = document.createElement('div');
       this.placeholder.className = 'pal-cell pal-placeholder';
@@ -1453,28 +1517,85 @@ export class Palettes {
     for (const item of this.list.querySelectorAll('.pal-dragged')) item.classList.remove('pal-dragged');
   }
 
-  /** Let go over a palette: PaletteGridView's onDropped, then moveCell (the cell in its own palette) or insertCell
-   *  (UserPaletteController::insert), done by the engine ("cell-move", "drop") */
+  /** Let go over a grid: PaletteGridView's onDropped, then moveCell (the cell in its own grid) or insertCell
+   *  (UserPaletteController::insert), done by the engine ("cell-move", "drop"; item L10g11: "pool-drop" for the "More"
+   *  popup's grid, "custom-drop" for its "Custom" list, whose rows are the palette's hidden custom cells) */
   private dropOn(source: string): void {
     const target = this.dropTarget;
     this.dropTarget = null;
     this.dropLeave();
     if (!target) return;
-    const { shown, at: place, internal, copy, from } = target;
+    const { shown, at: place, internal, copy, from, where, element } = target;
+    const [kind, palette, cell] = source.split(' ');
+    if (where === 'pool') {
+      void this.edit((at) => ({ command: `pool-drop ${shown.index} cell ${at(Number(palette))} ${cell}` }));
+      return;
+    }
     const index = shown.index;
     const order = shown.order;
     if (internal) {
-      const cell = order[from];
+      const moved = order[from];
       const to = order[Math.min(place, order.length - 1)];
-      if (cell === undefined || to === undefined || cell === to) return;
-      void this.edit((at) => ({ command: `cell-move ${at(index)} ${cell} ${to}` }));
+      if (moved === undefined || to === undefined || moved === to) return;
+      void this.edit((at) => ({ command: `cell-move ${at(index)} ${moved} ${to}` }));
       return;
     }
+    // (QSortFilterProxyModel::dropMimeData: the row of the cell at that place, or past the palette's last)
     const row = place < order.length ? order[place] : (this.tree?.[index]?.cells.length ?? 0);
-    const [kind, palette, cell] = source.split(' ');
+    const verb = where === 'custom' ? 'custom-drop' : 'drop';
     void this.edit((at) => ({
-      command: `drop ${at(index)} ${row} ${copy ? 'copy' : 'move'} ${kind === 'cell' ? `cell ${at(Number(palette))} ${cell}` : source}`,
+      command: `${verb} ${at(index)} ${row} ${copy ? 'copy' : 'move'} ${
+        kind === 'cell' ? `cell ${at(Number(palette))} ${cell}` : element ? `element ${source}` : source
+      }`,
     }));
+  }
+
+  /** Item L10g11: the list that rolls under a drag near its edge: the "More" popup's own, else the panel's (not while a
+   *  phone has the panel out of the way) */
+  private dropScroller(x: number, y: number): HTMLElement | null {
+    if (this.searching || this.list.hidden || getComputedStyle(this.list).visibility !== 'visible') return null;
+    const inside = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    };
+    const box = this.pool ? document.getElementById(`pal-pool-${this.pool.index}`)?.querySelector<HTMLElement>('.pal-pool-box') : null;
+    if (box && box.scrollHeight > box.clientHeight && inside(box)) return box;
+    const panel = scrollerOf(this.list);
+    return panel && inside(panel) ? panel : null;
+  }
+
+  /** Item L10g11: a drag over the header of a closed palette opens it once it stays there (the palettes' usual
+   *  "spring-loaded" open; the desktop's palettes take no drop while closed) */
+  private springOver(x: number, y: number): void {
+    const over = this.searching || this.list.hidden
+      ? undefined
+      : this.mainShown().find((s) => {
+          if (!s.grid.hidden) return false;
+          const head = s.section.querySelector('.pal-headrow');
+          if (!head || getComputedStyle(head).visibility !== 'visible') return false;
+          const r = head.getBoundingClientRect();
+          return r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+        });
+    if (over && over.index === this.spring?.index) return;
+    this.springStop();
+    if (!over) return;
+    const index = over.index;
+    this.spring = {
+      index,
+      timer: window.setTimeout(() => {
+        this.spring = null;
+        const shown = this.mainShown().find((s) => s.index === index);
+        if (!shown?.section.isConnected || !shown.grid.hidden) return;
+        // (opened alone, as kept: the others stay as they are while the drag goes on)
+        this.setExpanded(shown, true);
+        dragMoved();
+      }, SPRING_MS),
+    };
+  }
+
+  private springStop(): void {
+    if (this.spring) clearTimeout(this.spring.timer);
+    this.spring = null;
   }
 
   private resized(): void {

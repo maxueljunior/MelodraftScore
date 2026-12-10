@@ -864,6 +864,15 @@ std::string leve::paletteTreeXml()
 //!                        (the Master palette's cells, Insert special characters', and "score": the element dragged out
 //!                        of `score` with Ctrl+Shift) has only its element's, and is copied as a custom cell
 //!                        (PaletteCell::fromElementMimeData). The palette's editing must be on.
+//!                        Item L10g11: SOURCE "element ..." is a cell of a window that drags only its element's MIME data
+//!                        (the Master palette's PaletteWidget), copied as anything else. Moved, the cell is looked for in
+//!                        the first palette of P's type (convertIndex: findPaletteIndex by PaletteTypeRole).
+//!   "custom-drop P ROW move|copy SOURCE"  item L10g11: the same let go in the "Custom" list of P's "More" popup (the
+//!                        hidden custom cells: customElementsPaletteController, custom and visible): moved, only a custom
+//!                        cell is taken (shown, or put in visible); ROW is a cell of P (the proxy's row mapped).
+//!   "pool-drop M SOURCE" item L10g11: a palette's cell let go in a "More" popup's grid, the master palette M's
+//!                        (poolPaletteController: _visible false, not custom, not userEditable): moved only, a cell not
+//!                        custom ("cell Q C"), found in the first palette of M's type and hidden there; refused otherwise.
 bool leve::paletteEdit(const std::string& command, Score* score)
 {
     paletteTree();
@@ -881,8 +890,36 @@ bool leve::paletteEdit(const std::string& command, Score* score)
         size_t c = 0;
         return pal && (in >> c) && c < pal->cells().size() ? pal->cells()[c] : nullptr;
     };
+    //! (convertIndex: the first palette of the user's tree with the type)
+    const auto firstOfType = [&](Palette::Type type) -> PalettePtr {
+        for (const PalettePtr& pal : palettes) {
+            if (pal->type() == type) {
+                return pal;
+            }
+        }
+        return nullptr;
+    };
     bool done = false;
-    if (verb == "arrange") {
+    if (verb == "pool-drop") {
+        //! UserPaletteController::dropAction and insert of the pool's controller: a palette cell's MIME data, Move, not
+        //! custom; found in the user's palette, made invisible (setData VisibleRole, _visible); else nothing
+        size_t master = 0;
+        std::string kind;
+        size_t q = 0;
+        size_t c = 0;
+        const PaletteTree& pool = masterPaletteTree();
+        if ((in >> master >> kind >> q >> c) && master < pool.palettes.size() && kind == "cell") {
+            const PaletteCell* from = paletteCell(q, c, 0);
+            PalettePtr target = firstOfType(pool.palettes[master]->type());
+            if (from && !from->custom && target) {
+                const int found = target->indexOfCell(*from);
+                if (found >= 0) {
+                    target->cells()[found]->visible = false;
+                    done = true;
+                }
+            }
+        }
+    } else if (verb == "arrange") {
         std::vector<PalettePtr> arranged;
         size_t index = 0;
         while (in >> index) {
@@ -1051,29 +1088,38 @@ bool leve::paletteEdit(const std::string& command, Score* score)
                     done = true;
                 }
             }
-        } else if (verb == "drop") {
+        } else if (verb == "drop" || verb == "custom-drop") {
             size_t row = 0;
             std::string action;
             if (pal->isEditable() && (in >> row >> action) && row <= pal->cells().size() && (action == "move" || action == "copy")) {
                 const bool move = action == "move";
                 //! (the source as the page names it, read again from its place: a palette's cell has its PaletteCell's
-                //! MIME data, PaletteTreeModel::mimeData)
-                const std::streampos at = in.tellg();
+                //! MIME data, PaletteTreeModel::mimeData; "element", only its element's)
+                std::streampos at = in.tellg();
                 std::string kind;
                 size_t q = 0;
                 size_t c = 0;
                 const PaletteCell* from = nullptr;
-                if ((in >> kind >> q >> c) && (kind == "cell" || kind == "master")) {
-                    from = paletteCell(q, c, kind == "master" ? 1 : 0);
+                if (in >> kind) {
+                    if (kind == "element") {
+                        at = in.tellg();
+                    } else if ((kind == "cell" || kind == "master") && (in >> q >> c)) {
+                        from = paletteCell(q, c, kind == "master" ? 1 : 0);
+                    }
                 }
                 PaletteCellPtr cell;
                 if (from) {
                     cell = copyCell(*from);
-                    if (cell && move) {
-                        //! (UserPaletteController::insert, Qt::MoveAction: the palette's own cell shown again)
-                        const int found = pal->indexOfCell(*cell);
+                    if (cell && move && verb == "custom-drop" && !cell->custom) {
+                        //! (the custom elements' controller: _filterCustom, a cell not custom refused)
+                        cell = nullptr;
+                    } else if (cell && move) {
+                        //! (UserPaletteController::insert, Qt::MoveAction: the cell shown again where it is, in the
+                        //! first palette of the type)
+                        PalettePtr target = firstOfType(pal->type());
+                        const int found = target ? target->indexOfCell(*cell) : -1;
                         if (found >= 0) {
-                            pal->cells()[found]->visible = true;
+                            target->cells()[found]->visible = true;
                             cell = nullptr;
                             done = true;
                         }

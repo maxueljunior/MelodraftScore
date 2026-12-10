@@ -3,6 +3,9 @@
 // once the pointer has moved a few pixels; with a finger, after a press held still (a finger moving at once scrolls the
 // panel). While it moves, the palette follows the pointer and a line shows where it would go; let go, it goes there;
 // Esc puts it back. A click without moving is still the header's own.
+// Item L10g11: the panel rolls while the palette is near its top or bottom (PaletteTree's highlight range while a palette
+// is dragged: edgeScroll.ts).
+import { scrollerOf, startEdgeScroll } from './edgeScroll';
 
 /** How far the mouse or the pen moves before the drag starts, and how long a finger is held still (as cellDrag.ts) */
 const START_DISTANCE = 6;
@@ -27,6 +30,11 @@ export function pressHeader(
   let others: HTMLElement[] = [];
   let from = 0;
   let slot = 0;
+  /** Item L10g11: the panel's list, how far it had rolled when the drag began, the pointer's y, and the roll's stop */
+  let scroller: HTMLElement | null = null;
+  let rolled0 = 0;
+  let lastY = start.y;
+  let stopRoll: (() => void) | null = null;
 
   const blockScroll = (e: TouchEvent) => {
     if (started) e.preventDefault();
@@ -36,7 +44,7 @@ export function pressHeader(
   /** The place under the pointer: how many of the other palettes have their middle above it (the pointer's, not the
    *  palette's middle: an open palette is tall, and the line then shows where the pointer is) */
   const place = (y: number) => {
-    section.style.transform = `translateY(${y - start.y}px)`;
+    section.style.transform = `translateY(${y - start.y + (scroller ? scroller.scrollTop - rolled0 : 0)}px)`;
     slot = others.filter((other) => {
       const r = other.getBoundingClientRect();
       return r.top + r.height / 2 < y;
@@ -68,6 +76,9 @@ export function pressHeader(
     line.setAttribute('aria-hidden', 'true');
     (section.parentElement as HTMLElement).append(line);
     if (touch) navigator.vibrate?.(10);
+    scroller = scrollerOf(section.parentElement);
+    rolled0 = scroller?.scrollTop ?? 0;
+    stopRoll = startEdgeScroll(() => (scroller ? { scroller, y: lastY } : null), () => place(lastY));
     place(start.y);
   };
 
@@ -81,6 +92,7 @@ export function pressHeader(
       if (!started) return;
     }
     e.preventDefault();
+    lastY = e.clientY;
     place(e.clientY);
   };
   const up = (e: PointerEvent) => {
@@ -112,6 +124,7 @@ export function pressHeader(
     window.removeEventListener('contextmenu', noMenu, true);
     if (!started) return;
     started = false;
+    stopRoll?.();
     section.classList.remove('pal-dragged');
     section.style.transform = '';
     line?.remove();

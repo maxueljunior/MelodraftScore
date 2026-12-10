@@ -8,7 +8,10 @@
 // still the cell's own (applied to the selection).
 // Item L10g8: the panels' own places that take a drop in place of the score (the palettes of the Palettes panel:
 // addDropZone), and the element dragged out of the score with Ctrl+Shift (a picture of it as the cell's).
+// Item L10g11: a zone's list that rolls while the drag is near its edge (edgeScroll.ts), and a zone that changes under a
+// pointer kept still (a palette opened under it: dragMoved).
 import './cellDrag.css';
+import { startEdgeScroll } from './edgeScroll';
 
 /** A point of a page of the score, in its units */
 export interface ScorePoint {
@@ -47,6 +50,10 @@ export interface DropZone {
   leave(): void;
   /** Let go where `over` last took it */
   drop(source: string, keys: number): void;
+  /** Item L10g11: the list of the zone that rolls with the pointer near its edge there, or null */
+  scroller?(clientX: number, clientY: number): HTMLElement | null;
+  /** Item L10g11: every drag's end, over the zone or not */
+  end?(): void;
 }
 const zones = new Set<DropZone>();
 /** Item L10g8: a zone added; the function given back takes it away */
@@ -67,6 +74,11 @@ const keysOf = (event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }
 /** Whether a drag is under way (the cell's click after it is not the cell's) */
 let dragging = false;
 export const cellDragging = (): boolean => dragging;
+/** Item L10g11: the drag under way asks again where it is (a zone changed under the pointer) */
+let askAgain: (() => void) | null = null;
+export function dragMoved(): void {
+  askAgain?.();
+}
 
 /** A press on a cell (`icon` its picture, `source` what "palette-drop" takes): follows the pointer until it is let
  *  go. Called on the cell's pointerdown. Item L10g5: `held`, for a finger held on the cell and let go there without
@@ -99,6 +111,8 @@ export function pressCell(
   let asking = false;
   let pending = false;
   let chosen = '';
+  /** Item L10g11: the roll of a zone's list near its edge, stopped at the end */
+  let stopRoll: (() => void) | null = null;
 
   const blockScroll = (e: TouchEvent) => {
     if (started) e.preventDefault();
@@ -201,6 +215,14 @@ export function pressCell(
     if (touch) navigator.vibrate?.(10);
     place();
     ask();
+    askAgain = ask;
+    stopRoll = startEdgeScroll(() => {
+      for (const candidate of zones) {
+        const scroller = candidate.scroller?.(last.x, last.y);
+        if (scroller) return { scroller, y: last.y };
+      }
+      return null;
+    }, ask);
   };
 
   /** Item L10g8: the panel out of the way on a phone, once the pointer is off `stay` */
@@ -272,6 +294,9 @@ export function pressCell(
     window.removeEventListener('contextmenu', noMenu, true);
     if (!started) return;
     started = false;
+    stopRoll?.();
+    stopRoll = null;
+    askAgain = null;
     ghost?.remove();
     ghost = null;
     document.documentElement.classList.remove('cell-dragging', 'cell-drop-no', 'cell-drag-away');
@@ -287,6 +312,7 @@ export function pressCell(
       const at = dropIt ? host?.pointAt(last.x, last.y) : null;
       if (at) host?.drop(at, chosen, last.keys);
     }
+    for (const candidate of zones) candidate.end?.();
     window.addEventListener('click', swallowClick, { capture: true, once: true });
     // (a click comes at once after the pointer is let go, or not at all)
     setTimeout(() => {
