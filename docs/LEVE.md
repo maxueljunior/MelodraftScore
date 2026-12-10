@@ -68,6 +68,7 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
 - [ ] **L10h4. Propriedades: o resto do painel [Opus]**: Reprodução, Compassos, Pautas vazias, Partes e as seções sem seleção.
+- [ ] **L14. Tirar o nome MuseScore [Sonnet]**: de tudo o que o usuário vê, nos sete idiomas; só fica a frase de que o Notavia foi feito em cima do MuseScore (e os avisos da licença). Com um teste que barre o nome em texto novo.
 - [ ] **L10h5. Os diálogos de propriedades [Opus]**: da pauta, dos textos, do compasso e da fórmula (`noteGroups.ts`), e a mudança de tipo de pauta.
 - [ ] **L10h6. Propriedades: os sinais que sobraram [Opus]**: ornamentos, âmbito, imagens, símbolos, curvas, alavanca, e a aba Acordes do quadro de diagramas.
 - [ ] **L10j. Estilo [Opus]**: Formatar > Estilo (as páginas), Carregar e Salvar estilo; com o "Definir como estilo" e o "Redefinir" das Propriedades.
@@ -115,12 +116,11 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - 2026-11-17 (usuário): a interface é didática e se explica sozinha, sem mudar os nomes, os menus, os atalhos nem os fluxos do MuseScore (`PRODUCT.md`, "Light Version").
 - 2026-12-01 (usuário): os acabamentos seguem até o pixel: toda diferença que sobra vira item novo.
 - 2026-12-03 (usuário): lançar o mais rápido possível. O primeiro lançamento é abrir, ver, tocar e exportar, e escrever notas (o L9 planeja); depois vêm a medição no celular (L7h, L5u) e o L8. Os acabamentos e o MIDI (L5r2) vão para "Depois do lançamento", sem sair do escopo. Troca a ordem de 2026-11-17 e de 2026-12-01.
-- 2026-12-05 e 2026-12-09 (usuário): os esforços dos agentes, escritos na regra 9 (medium; high para [Fable] e retentativas).
 - 2026-12-08 (usuário, L8): o primeiro lançamento é publicado no Cloudflare Pages, com a conta do usuário (ele faz o login).
 - 2026-12-08 (usuário): o usuário só tem iPhone. A medição em aparelho de verdade (L7h, L5u) é no iPhone, com os números mostrados pela própria página (L7i), e não num Android pelo USB.
 - 2026-12-08 (usuário): os atalhos que o navegador toma (Ctrl+N e outros) ganham uma versão com Alt, mostrada no menu, e o Ctrl continua valendo (L12). Publicar até o L10c antes de anunciar aos usuários; depois, o usuário decide os próximos passos.
 - 2026-12-08 (usuário): as Paletas (L10g), as Propriedades (L10h) e o que se liga a elas (L10j, L10d, L10f) vêm primeiro na fila.
-- 2026-12-06 (usuário): todo agente pode mudar o que for preciso junto com a skill impeccable, e nunca deixa um defeito ir adiante: os avisos da impeccable e os defeitos achados são corrigidos no próprio item (regra 4).
+- 2026-12-10 (usuário): o nome MuseScore não aparece no app, fora a frase de que ele foi feito em cima do MuseScore (L14). Vale para todo texto novo.
 
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
 
