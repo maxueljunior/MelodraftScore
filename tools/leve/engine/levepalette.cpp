@@ -1699,7 +1699,7 @@ struct NoteGroupsState {
     MasterScore* scores[3] = { nullptr, nullptr, nullptr };
     std::vector<Chord*> chords[3];
 };
-NoteGroupsState s_noteGroups[2];
+NoteGroupsState s_noteGroups[3];
 constexpr DurationType EXAMPLE_TYPES[3] = { DurationType::V_EIGHTH, DurationType::V_16TH, DurationType::V_32ND };
 constexpr int EXAMPLE_DIVISIONS[3] = { 8, 16, 32 };
 
@@ -1839,8 +1839,43 @@ ExampleGeometry exampleGeometry(const Score* score, double scale)
 
 NoteGroupsState* noteGroupsAt(int which)
 {
-    return which >= 0 && which <= 1 && s_noteGroups[which].set ? &s_noteGroups[which] : nullptr;
+    return which >= 0 && which <= 2 && s_noteGroups[which].set ? &s_noteGroups[which] : nullptr;
 }
+}
+
+void leve::noteGroupsSet(int which, const Fraction& sig, const Groups& groups, const muse::String& z, const muse::String& n)
+{
+    setNoteGroups(s_noteGroups[which], sig, groups, z, n);
+}
+
+void leve::exampleSize(const Score* score, double scale, double& width, double& height)
+{
+    const ExampleGeometry g = exampleGeometry(score, scale);
+    width = g.width;
+    height = g.height;
+}
+
+//! ExampleView::paintEvent: the background (the notation's white), then the page's elements in their order
+void leve::paintExample(Score* score, double scale, muse::draw::Painter& painter)
+{
+    const ExampleGeometry g = exampleGeometry(score, scale);
+    painter.fillRect(RectF(0.0, 0.0, g.width, g.height), muse::draw::Brush(Color(255, 255, 255)));
+    if (score->pages().empty()) {
+        return;
+    }
+    painter.save();
+    painter.translate(g.dx, g.dy);
+    painter.scale(g.mag, g.mag);
+    std::vector<EngravingItem*> items = score->pages().front()->elements();
+    std::sort(items.begin(), items.end(), elementLessThan);
+    rendering::PaintOptions opt;
+    for (EngravingItem* e : items) {
+        const PointF pos(e->pagePos());
+        painter.translate(pos);
+        e->renderer()->drawItem(e, &painter, opt);
+        painter.translate(-pos);
+    }
+    painter.restore();
 }
 
 bool leve::noteGroupsView(int which, int view, double scale, double& width, double& height, std::string& notes)
@@ -1865,7 +1900,7 @@ bool leve::noteGroupsView(int which, int view, double scale, double& width, doub
     return true;
 }
 
-//! ExampleView::paintEvent: the background (the notation's white), then the page's elements in their order; the note
+//! ExampleView::paintEvent (paintExample); the note
 //! `target` (NoteGroupsExampleView::setDropTarget: an icon of the Beam selector dragged over it) marked as a drop target
 void leve::paintNoteGroups(int which, int view, double scale, int target, muse::draw::Painter& painter)
 {
@@ -1874,29 +1909,12 @@ void leve::paintNoteGroups(int which, int view, double scale, int target, muse::
         return;
     }
     MasterScore* score = s->scores[view];
-    const ExampleGeometry g = exampleGeometry(score, scale);
-    painter.fillRect(RectF(0.0, 0.0, g.width, g.height), muse::draw::Brush(Color(255, 255, 255)));
-    if (score->pages().empty()) {
-        return;
-    }
     Note* drop = nullptr;
     if (target >= 0 && static_cast<size_t>(target) < s->chords[view].size()) {
         drop = s->chords[view][target]->upNote();
         drop->setDropTarget(true);
     }
-    painter.save();
-    painter.translate(g.dx, g.dy);
-    painter.scale(g.mag, g.mag);
-    std::vector<EngravingItem*> items = score->pages().front()->elements();
-    std::sort(items.begin(), items.end(), elementLessThan);
-    rendering::PaintOptions opt;
-    for (EngravingItem* e : items) {
-        const PointF pos(e->pagePos());
-        painter.translate(pos);
-        e->renderer()->drawItem(e, &painter, opt);
-        painter.translate(-pos);
-    }
-    painter.restore();
+    paintExample(score, scale, painter);
     if (drop) {
         drop->setDropTarget(false);
     }
@@ -1917,6 +1935,7 @@ void leve::paintNoteGroups(int which, int view, double scale, int target, muse::
 //!   "groups-click W V I S"  noteClicked: the chord's beam started (BEGIN) or joined (AUTO); S: "Also change shorter notes"
 //!   "groups-beam W V I A S" beamPropertyDropped: the Beam selector's icon A (0 beam-join, 1 beam-break-left, 2
 //!                        beam-break-inner-8th, 3 beam-break-inner-16th) dropped on the chord
+//!   "groups-nodes W"     item L10h5: groups(), answered {"nodes": "pos:action,..."}
 //!   "groups-reset W"     resetClicked: setSig again with the groups it was set with
 //!   "key-add CANVAS K"   KeyEditor::addClicked of the canvas CANVAS: likewise
 //!   "cell-delete P C"    a cell of the editor's palette P (0 keys, 1 times) deleted (PaletteWidget's Delete), when it
@@ -1979,7 +1998,7 @@ std::string leve::sigEditor(const std::string& command)
         int z = 0;
         int n = 0;
         int cell = -1;
-        if (!(in >> which >> z >> n >> cell) || which < 0 || which > 1 || z < 1 || z > 999 || !validDenominator(n)) {
+        if (!(in >> which >> z >> n >> cell) || which < 0 || which > 2 || z < 1 || z > 999 || !validDenominator(n)) {
             return std::string();
         }
         const std::string texts = tab == std::string::npos ? std::string() : command.substr(tab + 1);
@@ -2027,6 +2046,21 @@ std::string leve::sigEditor(const std::string& command)
         }
         updateBeams(*s, view, c, m, shorter != 0);
         return "{\"changed\": true}";
+    }
+    if (verb == "groups-nodes") {
+        //! Item L10h5: NoteGroups::groups, as the args of "time-signature-properties" take them
+        int which = -1;
+        in >> which;
+        const NoteGroupsState* s = noteGroupsAt(which);
+        if (!s) {
+            return std::string();
+        }
+        std::string nodes;
+        const Groups now = noteGroupsOf(*s);
+        for (const GroupNode& node : now.nodes()) {
+            nodes += (nodes.empty() ? "" : ",") + std::to_string(node.pos) + ":" + std::to_string(node.action);
+        }
+        return "{\"nodes\": \"" + nodes + "\"}";
     }
     if (verb == "groups-reset") {
         int which = -1;

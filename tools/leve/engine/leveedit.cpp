@@ -89,6 +89,7 @@
 #include "engraving/types/typesconv.h"
 
 #include "leveconfiguration.h"
+#include "levedialogs.h"
 #include "leveimages.h"
 #include "leveinspector.h"
 #include "levenoteinput.h"
@@ -384,7 +385,8 @@ const char SNAP_TO_NEXT[] = "toggle-snap-to-next";
 bool l10hAction(const std::string& code)
 {
     return code == TOGGLE_VISIBLE || code == SET_VISIBLE || code == UNSET_VISIBLE || code == TOGGLE_AUTOPLACE
-           || code == AUTOPLACE_ENABLED || code == SNAP_TO_PREVIOUS || code == SNAP_TO_NEXT || leve::inspectorAction(code);
+           || code == AUTOPLACE_ENABLED || code == SNAP_TO_PREVIOUS || code == SNAP_TO_NEXT || leve::inspectorAction(code)
+           || leve::dialogAction(code);
 }
 
 //! EditStringData::initStringsData: the instrument of the first string tunings among the selected elements (its part's
@@ -419,32 +421,10 @@ bool editStrings(Score* score, const std::string& args, leve::ActionOut& out)
     if (!instrument) {
         return false;
     }
-    std::istringstream in(args);
-    std::string field;
-    if (!std::getline(in, field, ';')) {
+    StringData newStringData;
+    if (!leve::stringDataFrom(args, newStringData)) {
         return false;
     }
-    char* end = nullptr;
-    const long frets = std::strtol(field.c_str(), &end, 10);
-    //! (the spin box's range: QSpinBox's minimum 0 and maximum 99)
-    if (end == field.c_str() || *end || frets < 0 || frets > 99) {
-        return false;
-    }
-    std::vector<instrString> strings;
-    while (std::getline(in, field, ';')) {
-        int pitch = 0;
-        int open = 0;
-        int startFret = 0;
-        int useFlat = 0;
-        char rest = 0;
-        if (std::sscanf(field.c_str(), "%d,%d,%d,%d%c", &pitch, &open, &startFret, &useFlat, &rest) != 4 || pitch < 0 || pitch > 127) {
-            return false;
-        }
-        instrString string(pitch, open != 0, startFret);
-        string.useFlat = useFlat != 0;
-        strings.push_back(string);
-    }
-    StringData newStringData(static_cast<int>(frets), strings);
     score->undo(new ChangeStringData(instrument, newStringData));
     out.outsideStack = true;
     return true;
@@ -3824,6 +3804,11 @@ void leve::editEnd(Score* score)
     doEndEditElement();
 }
 
+bool leve::editMoveAvailable(Score* score)
+{
+    return !editing(score) || editGripStarted(score) || s_editData.element->isTextBase();
+}
+
 void leve::editEndGrip(Score* score)
 {
     if (editGripStarted(score)) {
@@ -3999,6 +3984,37 @@ void leve::editRestore(Score* score, const std::string& grip)
             s_editData.curGrip = Grip::NO_GRIP;
         }
     }
+}
+
+bool leve::stringDataFrom(const std::string& args, StringData& data)
+{
+    std::istringstream in(args);
+    std::string field;
+    if (!std::getline(in, field, ';')) {
+        return false;
+    }
+    char* end = nullptr;
+    const long frets = std::strtol(field.c_str(), &end, 10);
+    //! (the spin box's range: QSpinBox's minimum 0 and maximum 99)
+    if (end == field.c_str() || *end || frets < 0 || frets > 99) {
+        return false;
+    }
+    std::vector<instrString> strings;
+    while (std::getline(in, field, ';')) {
+        int pitch = 0;
+        int open = 0;
+        int startFret = 0;
+        int useFlat = 0;
+        char rest = 0;
+        if (std::sscanf(field.c_str(), "%d,%d,%d,%d%c", &pitch, &open, &startFret, &useFlat, &rest) != 4 || pitch < 0 || pitch > 127) {
+            return false;
+        }
+        instrString string(pitch, open != 0, startFret);
+        string.useFlat = useFlat != 0;
+        strings.push_back(string);
+    }
+    data = StringData(static_cast<int>(frets), strings);
+    return true;
 }
 
 std::string leve::editStringsJson(const Score* score)
@@ -6775,6 +6791,9 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     } else if (leve::inspectorAction(code)) {
         //! Item L10h: the Properties panel
         done = leve::inspectorDo(score, code, args);
+    } else if (leve::dialogAction(code)) {
+        //! Item L10h5: the properties dialogs
+        done = leve::dialogDo(score, code, args, out.dialog, out.error);
     } else if (code == EDIT_STRINGS) {
         //! Item L9r11: Edit strings' OK
         done = editStrings(score, args, out);

@@ -372,7 +372,10 @@ export class Properties {
     remove.dataset.do = 'delete';
     const actions = make('div', 'prop-field');
     actions.append(lock, system, remove);
-    body.append(inserting, this.group(word('moveToSystem'), move), actions);
+    // (item L10h5: the desktop has these two in the score's context menus, item L10i)
+    const dialogs = make('div', 'prop-field');
+    dialogs.append(this.opens('measureProperties', 'measure-properties'), this.opens('staffPartProperties', 'staff-properties'));
+    body.append(inserting, this.group(word('moveToSystem'), move), actions, dialogs);
     return this.section('measures', (state) => !!state.measures, body);
   }
 
@@ -619,6 +622,45 @@ export class Properties {
     return this.section('rest', (state) => state.rest, body);
   }
 
+  /** Item L10h5: a button that opens a properties dialog. */
+  private opens(title: Word, code: string, enabled: Test = () => true): HTMLElement {
+    const button = this.wide(title, () => this.host.action(code));
+    button.dataset.do = code;
+    this.updates.push((state) => (button.disabled = !enabled(state)));
+    return button;
+  }
+
+  /** Item L10h5: the staff type changes (StaffTypeSettings.qml) and the instruments' names (InstrumentNameSettings.qml). */
+  private staffSigns(): HTMLElement[] {
+    const key = (name: string): string => `stafftype/${name}`;
+    const pair = (...names: [string, Word, string, NumberSpec][]): HTMLElement =>
+      this.row(...names.map(([name, title, unit, spec]) => this.number(key(name), title, unit, spec)));
+    const whole = (min: number, max: number): NumberSpec => ({ min, max, step: 1, decimals: 0 });
+    const styles = this.wide('styleSettings', () => {});
+    styles.disabled = true;
+    styles.title = t('notYet');
+    return [
+      this.sign(
+        'stafftype',
+        'staffTypeChange',
+        this.check(key('small'), 'cueSize'),
+        pair(['yoffset', 'offset', word('sp'), { min: -20, max: 20, step: 0.25 }], ['mag', 'scale', '%', { min: 20, max: 400, step: 20 }]),
+        pair(['lines', 'lineCount', '', whole(1, 14)], ['lineDistance', 'lineDistance', '', { min: 0, max: 3, step: 0.25 }]),
+        pair(['stepOffset', 'stepOffset', '', whole(-8, 8)]),
+        this.check(key('invisible'), 'invisibleLines'),
+        this.color(key('color'), 'staffLineColor'),
+        this.select(key('headScheme'), 'headScheme', HEAD_SCHEMES.map((name, at) => [at - 1, inLang(name)])),
+        this.check(key('stemless'), 'stemless'),
+        this.check(key('barlines'), 'showBarlines'),
+        this.check(key('ledgerLines'), 'showLedgerLines'),
+        this.check(key('clefs'), 'genClefs'),
+        this.check(key('timeSigs'), 'genTimeSigs'),
+        this.check(key('keySigs'), 'genKeySigs'),
+      ),
+      this.sign('instrumentname', 'instrumentNames', styles, this.opens('staffPartProperties', 'staff-properties')),
+    ];
+  }
+
   /** The feathering (BeamSettings.qml): shown for beams of notes shorter than an eighth. */
   private feathering(): HTMLElement[] {
     const available: Test = (state) => !!state.note?.feathering.available;
@@ -706,7 +748,9 @@ export class Properties {
         'timeSig',
         this.group(word('scale'), this.row(scale('time/scaleX'), scale('time/scaleY'))),
         courtesy('time', 'courtesyTime'),
+        this.opens('timeSigProperties', 'time-signature-properties', () => this.flag('time', 'scale')),
       ),
+      ...this.staffSigns(),
       this.barline(),
       this.sign(
         'tremolo',
@@ -1227,6 +1271,8 @@ export class Properties {
       this.choice('text/alignV', 'vertical', [[0, word('alignTop')], [1, word('alignMiddle')], [2, word('alignBottom')], [3, word('alignBaseline')]], true),
       sideways,
       special,
+      // (the original's, for the staff texts; here for the system texts too, whose dialog is the same)
+      this.when(this.opens('staffTextProperties', 'staff-text-properties'), on('properties')),
       this.more(
         'showMore',
         this.when(this.number('text/musicSymbolSize', 'symbolSize', 'pt', { min: 0, max: 1000, step: 1, decimals: 0 }), on('symbolSize')),

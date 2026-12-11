@@ -1265,6 +1265,9 @@ bool leve::selectionAction(Score* score, const std::string& code, SelectionClick
         play = 2;
     } else if (code == "next-element" || code == "prev-element") {
         //! registerMoveSelectionAction (EngravingItem, PlayNote)
+        if (!leve::editMoveAvailable(score)) {
+            return true;
+        }
         show = moveElementSelection(score, code == "prev-element");
         play = 1;
     } else if (code == "next-segment-element" || code == "prev-segment-element") {

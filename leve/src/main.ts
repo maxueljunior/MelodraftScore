@@ -3094,7 +3094,8 @@ async function showProperties(fresh = true): Promise<void> {
     });
     try {
       await propertiesLoading;
-    } catch {
+    } catch (error) {
+      console.error('properties:', error);
       // (the next opening tries again)
       propertiesLoading = null;
       if (panel === 'properties') tell(t('propsFailed'));
@@ -4889,6 +4890,30 @@ async function chooseInstrument(): Promise<string | null> {
   }
 }
 
+/** Item L10h5: the actions that open a properties dialog (propertyDialogs.ts). */
+const PROPERTY_DIALOG_CODES = ['staff-properties', 'measure-properties', 'staff-text-properties', 'system-text-properties', 'time-signature-properties'];
+async function showPropertyDialog(code: string): Promise<void> {
+  const score = current;
+  try {
+    // (the instrument's name in the app's language, as the Instruments dialog's)
+    if (code === 'staff-properties') await giveInstrumentTexts(engine);
+    const { openPropertyDialog } = await import('./propertyDialogs');
+    if (score !== current) return;
+    await openPropertyDialog(
+      {
+        engine,
+        fontsReady,
+        apply: async (applied, args) => score === current && (await noteAction(applied, args)) !== null,
+        chooseInstrument,
+        master: masterHost,
+      },
+      code,
+    );
+  } catch (error) {
+    console.error('properties dialog:', error);
+  }
+}
+
 /** An action of the note input, by its MuseScore code (leve_action), in turn with the selection's requests: the pages
  *  it changed drawn again (item L9b), then its selection, the toolbar, what the screen reader hears and its errors.
  *  Item L5r2: with `midi` (the MIDI keys' actions, midiInput.ts), what it heard and clicked is left to the caller, which
@@ -4946,6 +4971,9 @@ function noteAction(code: string, args?: string, pasted?: string, midi = false):
       const { openMeasuresCountDialog } = await import('./measuresDialog');
       const title = plain(await menuEntryTitle(code)).replace(/\s*(…|\.\.\.)$/, '');
       await openMeasuresCountDialog(title, (count) => void noteAction(code, String(count)));
+    } else if (result.dialog && PROPERTY_DIALOG_CODES.includes(result.dialog)) {
+      // Item L10h5: the properties dialogs, which do the action again with their fields
+      void showPropertyDialog(result.dialog);
     } else if (result.dialog === 'selectinstrument') {
       // Item L10g7: an instrument change applied or dropped asks for its instrument (NotationInteraction::
       // selectInstrument: the Instruments dialog choosing one), then is done again with the template's id

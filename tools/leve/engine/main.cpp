@@ -150,6 +150,7 @@
 #include "leveselection.h"
 #include "levebraille.h"
 #include "leveedit.h"
+#include "levedialogs.h"
 #include "leveinspector.h"
 #include "levepalette.h"
 #include "levenoteinput.h"
@@ -4174,6 +4175,15 @@ int leve_undo(int undo)
 
 // --- Item L9a: the actions that write the score, by MuseScore's codes (leveedit.cpp, the engine's part "edit").
 
+//! Item L10h5: Staff/Part properties may replace the instrument: the parts' lists and the tracks again, as after Undo
+static const char STAFF_PROPERTIES_CODE[] = "staff-properties";
+static void partsChanged()
+{
+    updateExcerpts();
+    syncTracks();
+    loadRows();
+}
+
 static const char UNDO_CODE[] = "action://notation/undo";
 static const char REDO_CODE[] = "action://notation/redo";
 
@@ -4267,6 +4277,9 @@ char* leve_action(const char* code, const char* args, const char* view, const ch
         leve::noteInputSetView(onPage);
         done = leve::action(score, action, args ? args : "", out);
         leve::noteInputSetView({});
+        if (action == STAFF_PROPERTIES_CODE && undoPlace() != before) {
+            partsChanged();
+        }
     }
     const std::string shown = errorsShown();
     //! (item L9r11: or it changed the score outside the undo stack)
@@ -4378,6 +4391,9 @@ int leve_action_replay(const char* saved, const char* code, const char* args)
     const bool done = action == UNDO_CODE || action == REDO_CODE ? undoRedo(action == UNDO_CODE, nullptr) == 1
                       : leve::action(score, code, args ? args : "", out);
     leve::noteInputSetView({});
+    if (action == STAFF_PROPERTIES_CODE && undoPlace() != before) {
+        partsChanged();
+    }
     leve::errorsTake();
     return done && (undoPlace() != before || out.outsideStack) ? 1 : 0;
 }
@@ -5826,6 +5842,43 @@ char* leve_action_inspector()
     return copyText(leve::inspectorJson(drawnScore()));
 }
 
+//! Item L10h5: what a properties dialog starts from (leve::dialogJson, levedialogs.h). In the part "edit". Freed with leve_free.
+char* leve_action_dialog(const char* request)
+{
+    return copyText(leve::dialogJson(drawnScore(), request ? request : ""));
+}
+
+//! Item L10h5: the preview of Edit staff type (leve::staffPreview): the sample score in the file `path` with the staff type
+//! of `args`, at `scale`. In the form of leve_page_json, with "example": its size in pixels. Null when it does not read. In
+//! the part "edit". Freed with leve_free.
+char* leve_action_staff_preview(const char* path, const char* args, double scale)
+{
+    double width = 0.0;
+    double height = 0.0;
+    if (!path || !args || scale <= 0 || !leve::staffPreview(drawnScore(), path, args, scale, width, height) || width <= 0 || height <= 0) {
+        return nullptr;
+    }
+    s_statusScope = true;
+    std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
+    {
+        Painter painter(provider, "leve");
+        painter.setAntialiasing(true);
+        const double toEngine = mu::engraving::DPI / DrawData::CANVAS_DPI;
+        painter.setViewport(RectF(0.0, 0.0, width, height));
+        painter.setWindow(RectF(0.0, 0.0, width * toEngine, height * toEngine));
+        painter.beginObject("staff_preview");
+        painter.scale(toEngine, toEngine);
+        leve::paintStaffPreview(path, scale, painter);
+        painter.endObject();
+    }
+    s_statusScope = false;
+    textsDrawn(*provider->drawData(), provider->drawData()->item);
+    ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
+    const std::string head = "{\"example\": [" + std::to_string(width) + ", " + std::to_string(height) + "], ";
+    const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
+    return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
+}
+
 //! A group of system markings of one kind on a staff (item L5l5, layoutpanelutils.h's SystemObjectsGroup).
 struct SystemGroup {
     ElementType type = ElementType::INVALID;
@@ -6908,6 +6961,12 @@ const InstrumentTemplate* leve::instrumentTemplate(const std::string& id)
 {
     loadInstruments();
     return repositoryTemplate(String::fromUtf8(id.c_str()));
+}
+
+//! Item L10h5
+String leve::instrumentTitle(const String& name, const Trait& trait)
+{
+    return titleInUi(name, trait);
 }
 }
 

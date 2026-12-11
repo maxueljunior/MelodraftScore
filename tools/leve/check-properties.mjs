@@ -10,6 +10,8 @@
 // mNN.mscz), and what Undo and Redo leave in the file (undo, on signs.mscz: uNN.mscz).
 // Item L10h4: Playback, the measures, the empty staves, the score's styles and the parts (panel: nNN.mscz, on panel.mscz,
 // which is lines.mscz with an arpeggio, a fermata and a breath; panel-part: tNN.mscz, on a score with its part).
+// Item L10h5: the dialogs: the staff text's, the time signature's and the measure's, the staff's, the type change's
+// fields, Advanced style properties and Replace instrument (dialogs: dNN.mscz; dialogs-staff: eNN.mscz; dialogs-type: gNN.mscz).
 //   node tools/leve/check-properties.mjs [--write <folder>]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -54,7 +56,9 @@ const mainOf = (files) =>
 // (and a start repeat changed and undone stays written, and Redo does not give its "Play count text" again to the
 // text made anew for it: the real app does the same, item L10h3: undo/u09.mscz and undo/u07.mscz)
 // (and a text excluded from the parts and put back comes after the others of its place, as in panel-part/t02.mscz)
-const withoutBarlines = (mscx) => withoutBeams(mscx).replace(/(<StaffText>[^]*?<\/StaffText>)(\s*)(<SystemText>[^]*?<\/SystemText>)/g, '$3$2$1').replace(/\s*<BarLine>[\s\S]*?<\/BarLine>/g, '').replace(/\s*<playCountTextSetting>.*|\s*<playCountCustomText>.*/g, '');
+// (and a system's first clef hidden by the staff's type leaves the score outside Undo, in the layout itself:
+// MeasureLayout::addHeaderClef; shown again, it is a generated one, not written)
+const withoutBarlines = (mscx) => withoutBeams(mscx).replace(/\s*<Clef>(?:(?!<\/Clef>)[\s\S])*?<isHeader>1<\/isHeader>[\s\S]*?<\/Clef>/g, '').replace(/(<StaffText>[^]*?<\/StaffText>)(\s*)(<SystemText>[^]*?<\/SystemText>)/g, '$3$2$1').replace(/\s*<BarLine>[\s\S]*?<\/BarLine>/g, '').replace(/\s*<playCountTextSetting>.*|\s*<playCountCustomText>.*/g, '');
 const withoutBeams = (mscx) => mscx.replace(/\s*<Beam>\s*<\/Beam>/g, '');
 function saved() {
   if (call('leve_save_mscz', 'number', ['string'], ['/work/check.mscz']) !== 1) throw new Error('could not save');
@@ -194,6 +198,10 @@ compare(join(fixtures, 'signs/signs.mscz'), join(fixtures, 'undo'), 'u');
 compare(join(fixtures, 'lines/l39.mscz'), join(fixtures, 'lines2'), 'm');
 compare(join(fixtures, 'panel/panel.mscz'), join(fixtures, 'panel'), 'n');
 compare(join(fixtures, 'panel-part/part.mscz'), join(fixtures, 'panel-part'), 't');
+// Item L10h5: the properties dialogs and the staff type change
+compare(join(fixtures, 'dialogs/dialogs.mscz'), join(fixtures, 'dialogs'), 'd');
+compare(join(fixtures, 'dialogs/dialogs.mscz'), join(fixtures, 'dialogs-staff'), 'e');
+compare(join(root, 'tests/fixtures/note-input/strings-base.mscz'), join(fixtures, 'dialogs-type'), 'g');
 
 // Nothing selected: nothing to show, and nothing changes
 leve.open(SCORE);
@@ -251,7 +259,9 @@ shows({ tremolo: {} });
 for (const [n, sign, text] of [
   [5, 'tempo', true], [6, 'dynamic', false], [12, 'hairpin', false], [18, 'pedal', true], [24, 'ottava', true], [30, 'volta', true],
   [39, 'slur', false], [43, 'tie', false], [47, 'glissando', false], [52, 'textline', true], [58, 'vibrato', false],
-  [64, 'cresc', true], [78, 'lyrics', true], [84, 'expression', true], [87, undefined, true], [89, 'lv', false], [92, 'atempo', true],
+  [64, 'cresc', true], [78, 'lyrics', true], [84, 'expression', true], [87, undefined, true], [89, 'lv', false],
+  // Item L10h5: Alt+Right stays on the laissez vibrer, as in the real app (edited, without grips)
+  [90, 'lv', false],
 ]) {
   if (n === 5) leve.open(join(fixtures, 'lines/lines.mscz'));
   at(n);

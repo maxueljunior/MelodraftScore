@@ -4128,7 +4128,7 @@ test.describe('light version', () => {
     const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const title = escape(name.replace(/\.[^.]+$/, ''));
     const suffix = escape(/\.[^.]+$/.exec(name)?.[0] ?? '');
-    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText(new RegExp(`^\\*?${title}(${suffix})?$`), { timeout: 60_000 });
+    await expect(page.locator('[role="tab"][aria-selected="true"]:not(.prop-tab)')).toHaveText(new RegExp(`^\\*?${title}(${suffix})?$`), { timeout: 60_000 });
     await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
   };
   const playAndWait = async (page: Page) => {
@@ -8020,6 +8020,141 @@ test.describe('light version', () => {
     await expect(page.locator('[data-prop="parts/textLinkedToMaster"]')).toBeHidden();
     await position.click();
     await expect(position).not.toBeChecked();
+  });
+
+  // Item L10h5: the properties dialogs: each OK or Apply is one change, undone at once (that the .mscx is the real app's,
+  // tools/leve/check-properties.mjs checks)
+  test('the properties dialogs: the time signature, the measure and the texts', async ({ page }) => {
+    await start(page);
+    await openShort(page, 'tests/fixtures/properties/signs/signs.mscz');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const go = async (elements: number) => {
+      await page.locator('#score').focus();
+      await page.keyboard.press('Control+Home');
+      for (let i = 0; i < elements; i++) await page.keyboard.press('Alt+ArrowRight');
+      await page.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
+    };
+    await go(3);
+    await page.keyboard.press('F8');
+    // The time signature: C, and back
+    await page.locator('.prop [data-do="time-signature-properties"]').click();
+    const time = page.locator('#timesig-dlg');
+    await time.getByRole('radio', { name: '¢' }).check();
+    await page.locator('#timesig-ok').click();
+    await expect(time).toBeHidden();
+    await expect(undo).toBeEnabled();
+    await page.locator('.prop [data-do="time-signature-properties"]').click();
+    await expect(time.getByRole('radio', { name: '¢' })).toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(time).toBeHidden();
+    await page.keyboard.press('Control+z');
+    await expect(undo).toBeDisabled();
+    // The measure: Apply keeps it open, and the next measure's
+    await go(4);
+    await page.keyboard.press('Control+Shift+ArrowRight');
+    await page.locator('.prop [data-do="measure-properties"]').click();
+    const measure = page.locator('#measure-dlg');
+    const stemless = measure.locator('.pd-hit input').nth(1);
+    await expect(stemless).not.toBeChecked();
+    await stemless.check();
+    const heading = await measure.locator('h2').textContent();
+    await measure.locator('.pd-step').nth(1).click();
+    await expect(measure.locator('h2')).not.toHaveText(heading!);
+    await expect(stemless).not.toBeChecked();
+    await measure.locator('.pd-step').nth(0).click();
+    await expect(measure.locator('h2')).toHaveText(heading!);
+    await expect(stemless).toBeChecked();
+    await expect(measure.locator('.pd-step').nth(1)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(measure).toBeHidden();
+    // The staff text: swing
+    await openShort(page, 'tests/fixtures/properties/lines/lines.mscz');
+    await go(87);
+    await page.locator('.prop [data-do="staff-text-properties"]').click();
+    const text = page.locator('#stafftext-dlg');
+    const ratio = text.locator('.dlg-num input');
+    await expect(ratio).toBeDisabled();
+    await text.getByRole('checkbox').check();
+    await text.getByRole('radio').nth(1).check();
+    await expect(ratio).toBeEnabled();
+    await page.locator('#stafftext-ok').click();
+    await expect(undo).toBeEnabled();
+    // (the changed text is another one, not selected, as on the desktop: undoChangeElement)
+    await go(87);
+    await page.locator('.prop [data-do="staff-text-properties"]').click();
+    await expect(text.getByRole('radio').nth(1)).toBeChecked();
+  });
+
+  // Item L10h5: Staff/Part properties: the names, the advanced style with its preview, the instrument replaced, and the
+  // staff type change's section
+  test('the properties dialogs: the staff and its type', async ({ page, browser }) => {
+    test.setTimeout(120_000);
+    await start(page);
+    await openShort(page, 'tests/fixtures/note-input/strings-base.mscz');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const range = async (p: Page) => {
+      await p.locator('#score').focus();
+      await p.keyboard.press('Control+Home');
+      await p.keyboard.press('Control+a');
+    };
+    await range(page);
+    await page.keyboard.press('F8');
+    const opener = page.locator('.prop [data-do="staff-properties"]:visible');
+    await opener.click();
+    const staff = page.locator('#staff-dlg');
+    const name = staff.locator('[data-name="long"]');
+    await name.fill('Viola caipira');
+    await page.locator('#staff-ok').click();
+    await expect(staff).toBeHidden();
+    await expect(undo).toBeEnabled();
+    await opener.click();
+    await expect(name).toHaveValue('Viola caipira');
+    // Advanced: each change draws the preview again
+    await staff.locator('.pd-advanced').click();
+    const type = page.locator('#stafftype-dlg');
+    const canvas = type.locator('.pd-preview canvas');
+    await expect(canvas).toHaveAttribute('data-drawn', /./);
+    const drawn = await canvas.getAttribute('data-drawn');
+    const colours = () => canvas.evaluate((el: HTMLCanvasElement) => el.getContext('2d')!.getImageData(0, 0, el.width, el.height).data.some((v, i) => i % 4 === 3 && v > 0));
+    expect(await colours()).toBe(true);
+    await type.locator('.dlg-num input').first().fill('4');
+    await type.locator('.dlg-num input').first().press('Tab');
+    await expect(canvas).not.toHaveAttribute('data-drawn', drawn!);
+    await type.locator('.btn.primary').click();
+    await expect(type).toBeHidden();
+    await expect(staff.locator('.dlg-num input').first()).toHaveValue('4');
+    await page.keyboard.press('Escape');
+    await expect(staff).toBeHidden();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(undo).toBeDisabled();
+
+    // The instrument replaced: the Layout panel shows the new one
+    await range(page);
+    await opener.click();
+    const before = await staff.locator('.pd-instrument').textContent();
+    await staff.locator('.pd-replace').click();
+    const pick = page.locator('#inst-dlg');
+    await pick.locator('.inst-search input, input.inst-search').first().fill('violino');
+    await pick.locator('.inst-name').getByText('Violino', { exact: true }).first().click();
+    await pick.locator('.btn.primary').click();
+    await expect(staff.locator('.pd-instrument')).not.toHaveText(before!);
+    await page.locator('#staff-ok').click();
+    await expect(undo).toBeEnabled();
+    await page.locator('#rail [data-panel="layout"]').first().click();
+    await expect(page.locator('#panel')).toContainText(/Violin/);
+
+    // The staff type change's section, and the dialog on a phone: nothing wider than it
+    const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const phone = await context.newPage();
+    await start(phone);
+    await openShort(phone, 'tests/fixtures/properties/dialogs/dialogs.mscz');
+    await range(phone);
+    await phone.keyboard.press('F8');
+    await phone.locator('.prop [data-do="staff-properties"]:visible').click();
+    await expect(phone.locator('#staff-dlg')).toBeVisible();
+    expect(await phone.locator('#staff-dlg').evaluate((el) => el.scrollWidth <= window.innerWidth)).toBe(true);
+    await context.close();
   });
 
   // Item L9r11: a string tunings selected, the Properties panel shows "Fretted instruments" with Edit strings, whose

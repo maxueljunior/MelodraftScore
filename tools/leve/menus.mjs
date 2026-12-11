@@ -465,7 +465,10 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // propertiesData.ts's PROPERTY_NAMES; the Measures and Empty staves sections), and the visibility's
   'Edit %1', 'Reset %1', 'Edit style', 'Change voice', 'Make element(s) visible', 'Make element(s) invisible', 'Toggle visible',
   'Toggle automatic placement', 'Move measure to previous system', 'Move measure to next system', 'Lock/unlock selected system(s)',
-  'Create system from selection', 'Hide empty staves', 'Show empty staves', 'Reset empty staves visibility'];
+  'Create system from selection', 'Hide empty staves', 'Show empty staves', 'Reset empty staves visibility',
+  // Item L10h5: the properties dialogs (EditStaff's prefer sharps or flats too: NotationParts::setPartSharpFlat)
+  'Edit measure properties', 'Edit staff text properties', 'Edit time signature properties', 'Set sharps/flats no preference',
+  'Set prefer flats', 'Set prefer sharps', 'Set sharps/flats automatic'];
 // Item L10b: the names with a count (TranslatableString("undoableAction", "Add %Ln measure(s)", nullptr, count), a
 // <message numerus="yes">): every plural form of each translation, as Qt's tr picks one by the count (undoTitle on the
 // page); a language without a translation has the source's text, its %Ln the count
@@ -479,6 +482,10 @@ const notationSrc = [
   // (item L9r3: mirror-note and full-measure-rest)
   'src/notationscene/internal/notationactioncontroller.cpp',
   'src/engraving/editing/edit.cpp',
+  // (item L10h5: the properties dialogs)
+  'src/notationscene/widgets/measureproperties.cpp',
+  'src/notationscene/widgets/stafftextpropertiesdialog.cpp',
+  'src/palette/widgets/timesignaturepropertiesdialog.cpp',
   ...['abstractinspectormodel.cpp', 'inspectormodelwithvoiceandpositionoptions.cpp', 'general/generalsettingsmodel.cpp', 'emptystaves/emptystavesvisiblitysettingsmodel.cpp'].map((file) =>
     join('src/inspector/qml/MuseScore/Inspector', file),
   ),
@@ -1425,6 +1432,11 @@ for (const [title, message] of [['Cannot create tuplet', 'Note value is too shor
   }
   actionErrors[title] = { title: inLanguages('notation', title), message: inLanguages('notation', message) };
 }
+// Item L10h5: Staff/Part properties' (EditStaff::applyPartProperties)
+actionErrors['Invalid instrument name'] = {
+  title: inLanguages('notation/staffpartproperties', 'Invalid instrument name'),
+  message: inLanguages('notation/staffpartproperties', 'The instrument name is invalid.'),
+};
 const errorsText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // The edits' errors (item L3f4): each MsError's title and message as MScoreErrorsController::checkAndShowMScoreError
 // shows them (src/notation/internal/mscoreerrorscontroller.cpp), by MScore::errorToString's name, and the info dialog's
@@ -1684,7 +1696,13 @@ const propertiesTexts = {
       invisible: 'Invisible elements', formatting: 'Formatting', frames: 'Frames', pageMargins: 'Page margins', soundFlags: 'Sound flags',
       scoreAppearance: 'Score appearance', autoHideStaves: 'Automatically hide all empty staves',
       hideOptions: 'Show options for hiding empty staves', firstSystem: 'Don’t hide empty staves in first system',
-      singleBrackets: 'Show brackets when spanning a single staff', pageSettings: 'Page settings', styleSettings: 'Style settings',
+      singleBrackets: 'Show brackets when spanning a single staff',
+      // Item L10h5: the staff type changes, and the buttons of the properties dialogs
+      staffTypeChange: 'Staff type changes', lineCount: 'Number of lines', lineDistance: 'Line distance', stepOffset: 'Step offset',
+      invisibleLines: 'Invisible staff lines', staffLineColor: 'Staff line color', showBarlines: 'Show barlines',
+      showLedgerLines: 'Show ledger lines', genClefs: 'Generate clefs', genTimeSigs: 'Generate time signatures',
+      genKeySigs: 'Generate key signatures', instrumentNames: 'Instrument names', staffPartProperties: 'Staff/Part properties',
+      staffTextProperties: 'Staff text properties', timeSigProperties: 'Time signature properties', pageSettings: 'Page settings', styleSettings: 'Style settings',
     }).map(([key, en]) => [key, inspectorText(en)]),
   ),
   // (4.7.6's Portuguese of "Lock selected systems" says the opposite, "Desbloquear"; its singular is right)
@@ -1717,6 +1735,8 @@ const propertiesTexts = {
       ['frameCircle', 'Circle', 'text frame type']]
       .map(([key, en, comment]) => [key, inspectorText(en, comment)]),
   ),
+  // (item L10h5)
+  measureProperties: inLanguages('MeasurePropertiesBase', 'Measure properties'),
   sp: inLanguages('global', 'sp'),
   mm: inLanguages('global', 'mm'),
   seconds: inLanguages('global', 's'),
@@ -1787,6 +1807,123 @@ export const TEXT_STYLES: InLanguages[] = ${JSON.stringify(textStyles)};
 
 /** Item L10h4: the properties' names in the undo's ("Edit %1"), by the English one. */
 export const PROPERTY_NAMES: Record<string, InLanguages> = ${JSON.stringify(propertyNames)};
+`;
+
+// Item L10h5: the texts of the properties dialogs (EditStaff, EditStaffType, MeasurePropertiesDialog,
+// StaffTextPropertiesDialog and TimeSignaturePropertiesDialog), in every language, each checked in the file that has it.
+// The texts that differ by their comment ("None") are read with it, as Qt does.
+const outDialogs = 'leve/src/propertyDialogsData.ts';
+const outStaffSamples = 'leve/src/staffSamples.ts';
+const widgets = join(ms, 'src/notationscene/widgets');
+const dialogSources = Object.fromEntries(
+  Object.entries({
+    EditStaffBase: [widgets, 'editstaff.ui'],
+    EditStaffType: [widgets, 'editstafftype.ui'],
+    MeasurePropertiesBase: [widgets, 'measureproperties.ui'],
+    'notation/measureproperties': [widgets, 'measureproperties.cpp'],
+    StaffTextPropertiesDialog: [widgets, 'stafftextpropertiesdialog.ui'],
+    'notation/stafftextproperties': [widgets, 'stafftextpropertiesdialog.cpp'],
+    TimeSigProperties: [ms, 'src/palette/widgets/timesignaturepropertiesdialog.ui'],
+    engraving: [ms, 'src/engraving/dom/stafftype.cpp'],
+    'engraving/staffgroup': [ms, 'src/engraving/types/typesconv.cpp'],
+    'engraving/sym': [ms, 'src/engraving/types/symnames.cpp'],
+  }).map(([context, [dir, file]]) => [context, entity(readFileSync(join(dir, file), 'utf8'))]),
+);
+const dialogTranslations = Object.fromEntries(Object.keys(dialogSources).map((context) => [context, new Map()]));
+for (const [l, code] of Object.entries(tupletCodes)) {
+  const file = readFileSync(join(ms, `share/locale/musescore_${code}.ts`), 'utf8');
+  for (const context of file.matchAll(/<context>\s*<name>([^<]*)<\/name>([\s\S]*?)<\/context>/g)) {
+    const found = dialogTranslations[entity(context[1])];
+    if (!found) continue;
+    for (const msg of context[2].matchAll(/<message>([\s\S]*?)<\/message>/g)) {
+      const source = msg[1].match(/<source>([\s\S]*?)<\/source>/);
+      const comment = msg[1].match(/<comment>([\s\S]*?)<\/comment>/);
+      const tr = msg[1].match(/<translation([^>]*?)(?:\/>|>([\s\S]*?)<\/translation>)/);
+      if (source && tr && !/unfinished|obsolete|vanished/.test(tr[1]) && tr[2]?.trim()) found.set(`${l}\u0000${entity(source[1])}\u0000${comment ? entity(comment[1]) : ''}`, entity(tr[2]));
+    }
+  }
+}
+const dialogText = (context, en, comment = '') => {
+  const source = dialogSources[context];
+  if (!source.includes(`>${en}<`) && !source.includes(`"${en}"`)) throw new Error(`no "${en}" in the ${context} source`);
+  return { en, ...Object.fromEntries(Object.keys(tupletCodes).map((l) => [l, dialogTranslations[context].get(`${l}\u0000${en}\u0000${comment}`) ?? en])) };
+};
+const dialogTexts = (context, texts) => Object.fromEntries(Object.entries(texts).map(([key, en]) => [key, dialogText(context, en)]));
+const propertyDialogs = {
+  ...dialogTexts('EditStaffBase', {
+    staffTitle: 'Staff/Part properties', staffGroup: 'Staff properties', lines: 'Lines:', lineDistance: 'Line distance:',
+    extraDistance: 'Extra distance above staff:', scale: 'Scale:', lineColor: 'Staff line color:', showClef: 'Show clef',
+    showTime: 'Show time signature', showBarlines: 'Show barlines', hideBarline: 'Hide system barline', invisible: 'Invisible staff lines',
+    mergeRests: 'Merge matching rests:', auto: 'Auto', on: 'On', off: 'Off', styleGroup: 'Style group:',
+    advanced: 'Advanced style properties…', noReflect: 'Don’t reflect transposition in linked tablature staves', partGroup: 'Part properties',
+    instrument: 'Instrument:', replaceInstrument: 'Replace instrument…', longName: 'Long instrument name:',
+    shortName: 'Short instrument name:', pitchRange: 'Usable pitch range:', amateur: 'Amateur:', professional: 'Professional:',
+    edit: 'Edit', transposition: 'Transposition:', transpositionTip: 'Interval from written to sounding pitch', octaves: 'Octave(s) +',
+    octave: 'Octave', interval: 'Interval', up: 'Up', down: 'Down', preferSharpFlat: 'Prefer sharps or flats for transposed key signatures:',
+    sharpFlatNone: 'None', sharps: 'Sharps', flats: 'Flats', stringCount: 'Number of strings:', editStrings: 'Edit string data…',
+    previousStaff: 'Apply and go to previous staff', nextStaff: 'Apply and go to next staff',
+  }),
+  ...dialogTexts('EditStaffType', {
+    typeTitle: 'Edit staff type', showKey: 'Show key signature', ledgerLines: 'Show ledger lines', stemless: 'Stemless',
+    headScheme: 'Notehead scheme:', preview: 'Preview', upsideDown: 'Upside down', fretMarks: 'Fret marks', noteValues: 'Note values',
+    textStyle: 'Text style', fontPreset: 'Tab font preset', editTextStyle: 'Edit text style', font: 'Font:', size: 'Size:',
+    verticalOffset: 'Vertical offset:', marksDrawn: 'Marks are drawn:', onLines: 'On lines', aboveLines: 'Above lines',
+    linesAre: 'Lines are:', continuous: 'Continuous', broken: 'Broken', marksAre: 'Marks are:', numbers: 'Numbers', letters: 'Letters',
+    fingering: 'Show fingering in tablature', shownAs: 'Shown as:', noteSymbols: 'Note symbols', stemsBeams: 'Stems and beams',
+    repeat: 'Repeat:', never: 'Never', newSystem: 'At new system', newMeasure: 'At new meas.', always: 'Always', stemStyle: 'Stem style:',
+    besideStaff: 'Beside staff', throughStaff: 'Through staff', stemPosition: 'Stem position:', above: 'Above', below: 'Below',
+    halfNotes: 'Half notes:', shortStem: 'As short stem', slashedStem: 'As slashed stem', showRests: 'Show rests', template: 'Template:',
+    resetTemplate: '< Reset to template',
+  }),
+  // (the dialogs' Apply is QDialogButtonBox's; the app's word for it is the desktop's own button)
+  apply: inLanguages('global', 'Apply'),
+  valuesNone: dialogText('EditStaffType', 'None', 'neither note symbols nor stems and beams'),
+  minimNone: dialogText('EditStaffType', 'None', 'neither short nor slashed stem'),
+  ...dialogTexts('MeasurePropertiesBase', {
+    staves: 'Staves', staff: 'Staff', visible: 'Visible', measureStemless: 'Stemless', duration: 'Measure duration', nominal: 'Nominal:',
+    actual: 'Actual:', other: 'Other', irregular: 'Exclude from measure count', breakMmr: 'Break multimeasure rest', playCount: 'Play count:',
+    stretch: 'Layout stretch:', numberOffset: 'Add to measure number:', numberMode: 'Measure number mode:', numberAuto: 'Auto',
+    numberShow: 'Always show', numberHide: 'Always hide', previousMeasure: 'Apply and go to previous measure',
+    nextMeasure: 'Apply and go to next measure', measureTitle: 'Measure properties',
+  }),
+  measureOf: dialogText('notation/measureproperties', 'Properties for measure %1'),
+  ...dialogTexts('notation/stafftextproperties', { systemTextTitle: 'System text properties', staffTextTitle: 'Staff text properties' }),
+  ...dialogTexts('StaffTextPropertiesDialog', {
+    swingSettings: 'Swing settings', swing: 'Swing:', swingOff: 'Off', eighth: 'Eighth', sixteenth: 'Sixteenth', swingRatio: 'Swing ratio:',
+  }),
+  ...dialogTexts('TimeSigProperties', {
+    timeTitle: 'Time Signature Properties', timeOther: 'Other:', timeText: 'Text:',
+    appearance: 'Appearance (visual only; will not affect actual measure duration)',
+  }),
+};
+const intervals = [...dialogSources.EditStaffBase.matchAll(/<string>(\d+ - [^<]+)<\/string>/g)].map(([, en]) => dialogText('EditStaffBase', en));
+if (intervals.length !== 26) throw new Error(`${intervals.length} intervals in editstaff.ui`);
+const staffPresets = [...dialogSources.engraving.matchAll(/StaffType\(StaffGroup::\w+,\s*u"[^"]+",\s*muse::mtrc\("engraving", "([^"]+)"\)/g)].map(([, en]) => dialogText('engraving', en));
+// (SymNames' two lists, in the same order: the symbols' names and what they are called)
+const symbolNames = [...dialogSources['engraving/sym'].match(/s_symNames \{ \{([\s\S]*?)^\} \};/m)[1].matchAll(/^ {4}"([^"]+)",?(?:\s*\/\/.*)?$/gm)].map(([, name]) => name);
+const symbolTitles = [...dialogSources['engraving/sym'].matchAll(/^ {4}muse::TranslatableString(?:::untranslatable)?\((?:"engraving\/sym",\s*)?"((?:[^"\\]|\\.)*)"\)/gm)].map(([, name]) => name);
+if (symbolNames.length !== symbolTitles.length) throw new Error(`${symbolNames.length} symbols, ${symbolTitles.length} titles: ${symbolNames.slice(-2)} ${symbolTitles.slice(-2)}`);
+const prolations = Array.from({ length: 11 }, (_, at) => dialogText('engraving/sym', symbolTitles[symbolNames.indexOf(`mensuralProlation${at + 1}`)]));
+const dialogsDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L10h5: the texts of the properties dialogs (propertyDialogs.ts), in every language of the app (the original's
+// own translation; a text it has not translated is in English, as there). INTERVALS: Staff/Part properties' list;
+// STAFF_PRESETS: StaffType::presets' names, and STAFF_GROUPS, by StaffGroup; PROLATIONS: the other time signatures'
+// symbols, mensuralProlation1 to 11.
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export const PROPERTY_DIALOGS: Record<${Object.keys(propertyDialogs).map((key) => `'${key}'`).join(' | ')}, InLanguages> = ${JSON.stringify(propertyDialogs)};
+
+export const INTERVALS: InLanguages[] = ${JSON.stringify(intervals)};
+
+export const STAFF_PRESETS: InLanguages[] = ${JSON.stringify(staffPresets)};
+
+export const STAFF_GROUPS: InLanguages[] = ${JSON.stringify(['Standard', 'Percussion', 'Tablature'].map((en) => dialogText('engraving/staffgroup', en)))};
+
+export const PROLATIONS: InLanguages[] = ${JSON.stringify(prolations)};
+`;
+const staffSamplesText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L10h5: the sample scores of Edit staff type's preview (src/notationscene/widgets/resources), downloaded with it.
+export const SAMPLES: Record<'std' | 'tab', string> = ${JSON.stringify(Object.fromEntries(['std', 'tab'].map((name) => [name, readFileSync(join(widgets, `resources/${name}_sample.mscx`), 'utf8').replace(/\r\n/g, '\n').replace(/>\n\s+</g, '><')])))};
 `;
 
 // Item L9r18: the texts of Customize kit (CustomizeKitDialog: customizekitdialog.ui and .cpp), with the notehead groups
@@ -2211,6 +2348,8 @@ const outputs = {
   [outStrings]: stringsDataText,
   [outKit]: kitDataText,
   [outProperties]: propertiesDataText,
+  [outDialogs]: dialogsDataText,
+  [outStaffSamples]: staffSamplesText,
   [out]: text,
   [outActions]: actionsText,
   [outPrefs]: prefsText,

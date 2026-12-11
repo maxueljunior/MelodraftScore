@@ -1,0 +1,344 @@
+/* The properties dialogs (item L10h5: propertyDialogs.ts and staffDialog.ts), downloaded with them. The tokens and the
+   .dlg style are style.css's. */
+#staff-dlg {
+  width: min(880px, calc(100vw - 32px));
+}
+#stafftype-dlg,
+#measure-dlg {
+  width: min(780px, calc(100vw - 32px));
+}
+#timesig-dlg {
+  width: min(640px, calc(100vw - 32px));
+}
+#stafftext-dlg {
+  width: min(440px, calc(100vw - 32px));
+}
+.pd [hidden] {
+  display: none;
+}
+.pd-cols {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.pd .dlg-sec + .dlg-sec,
+.pd .dlg-sec + .ng {
+  margin-top: 24px;
+}
+/* Beside each other: each heading at the top of its column */
+.pd .pd-cols > .dlg-sec + .dlg-sec {
+  margin-top: 0;
+}
+/* A name and its control, at the two ends of the line */
+.pd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  min-height: calc(var(--hit) + 8px);
+}
+.pd-row.pd-wide {
+  display: grid;
+  justify-content: stretch;
+  margin: 6px 0 12px;
+}
+.pd-label {
+  font-weight: 650;
+  line-height: 1.3;
+}
+.pd-value {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.pd-row > .dlg-num {
+  flex: none;
+}
+.pd .dlg-num input {
+  width: 6em;
+}
+.pd-row > select {
+  flex: 0 1 12em;
+  min-width: 0;
+}
+.pd-row.pd-wide > select {
+  width: 100%;
+}
+.pd select {
+  text-overflow: ellipsis;
+}
+.pd-text {
+  width: 100%;
+  min-width: 0;
+  height: var(--hit);
+  padding: 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+textarea.pd-text {
+  height: auto;
+  padding: 6px 10px;
+  line-height: 1.4;
+  resize: vertical;
+}
+.pd-text:hover {
+  background: var(--paper);
+}
+.pd-row > input.pd-text {
+  flex: 0 1 14em;
+}
+.pd-color {
+  width: 56px;
+  height: var(--hit);
+  padding: 2px;
+  border: 1px solid var(--ink);
+  background: #fff;
+  cursor: pointer;
+}
+.pd .btn {
+  height: auto;
+  min-height: var(--hit);
+  padding-block: 6px;
+  line-height: 1.2;
+  white-space: normal;
+}
+.pd-row > .btn {
+  flex: none;
+  max-width: 55%;
+}
+.pd-advanced {
+  width: 100%;
+  margin-top: 8px;
+}
+.pd :disabled,
+.pd label:has(> input:disabled) {
+  cursor: default;
+}
+.pd label:has(> input:disabled) {
+  opacity: 0.45;
+}
+/* Usable pitch range: a line for the amateurs and one for the professionals */
+.pd-ranges {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+}
+.pd-range {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  align-items: center;
+  gap: 8px;
+}
+.pd-range .pd-label {
+  font-weight: 400;
+}
+.pd-pitch {
+  min-width: 4.5em;
+  font-variant-numeric: tabular-nums;
+}
+.pd fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.pd legend {
+  padding: 0;
+}
+.pd .pd-transposition {
+  margin-bottom: 8px;
+}
+.pd-tip {
+  display: block;
+  margin: 2px 0 8px;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.pd-octave {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pd .pd-octave .dlg-num input {
+  width: 4em;
+}
+.pd-octave select {
+  flex: 1 1 14em;
+  min-width: 0;
+}
+.pd-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+.pd-inline > legend {
+  float: left;
+  align-self: center;
+  margin-right: 4px;
+}
+.pd-radios + .pd-radios,
+.pd-sub + .pd-radios,
+.pd-row + .pd-radios {
+  margin-top: 8px;
+}
+.pd .pd-tab .pd-radios {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 12px;
+}
+.pd .pd-tab .pd-radios > legend {
+  float: left;
+  grid-column: 1 / -1;
+}
+/* Advanced style properties: the tablature's two tabs, the preview on white paper, the templates */
+.pd-tablist {
+  display: flex;
+  margin: 6px 0 10px;
+  border-bottom: 1px solid var(--ink);
+}
+.pd-tabname {
+  flex: 1;
+  min-height: var(--hit);
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.pd-tabname:hover {
+  background: var(--paper);
+}
+.pd-tabname[aria-selected='true'] {
+  background: var(--ink);
+  color: var(--card);
+}
+.pd-preview {
+  margin: 20px 0 0;
+}
+.pd-preview-box {
+  margin-top: 6px;
+  min-height: 132px;
+  overflow-x: auto;
+  border: 1px solid var(--ink);
+  background: #fff;
+  scrollbar-color: var(--ink-soft) transparent;
+  scrollbar-width: thin;
+}
+.pd-preview canvas {
+  display: block;
+}
+.pd-template {
+  margin-top: 12px;
+}
+.pd-grow {
+  flex: 1;
+  justify-content: flex-start;
+}
+.pd-row.pd-grow > select {
+  flex: 1 1 10em;
+  max-width: 22em;
+}
+/* The measure: its staves in a table that scrolls */
+.pd-staves-box {
+  max-height: 340px;
+  overflow: auto;
+  border: 1px solid var(--ink);
+}
+.pd-staves {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.pd-staves thead th {
+  position: sticky;
+  top: 0;
+  padding: 8px 6px;
+  background: var(--paper);
+  box-shadow: 0 1px 0 var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+}
+.pd-staves :is(th, td) {
+  padding: 0;
+  text-align: center;
+}
+.pd-staves thead th {
+  padding: 8px 6px;
+}
+.pd-staves tbody tr + tr {
+  border-top: 1px solid var(--rule);
+}
+.pd-hit {
+  display: grid;
+  place-items: center;
+  min-height: var(--hit);
+  cursor: pointer;
+}
+.pd-hit input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--jacket);
+}
+.pd-fraction {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pd-fraction .pd-text {
+  width: 5em;
+}
+.pd .pd-fraction select {
+  width: 5em;
+}
+/* The time signature's appearance: a choice, and what it has beside it */
+.pd-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+.pd-choice > .dlg-check {
+  min-width: 6em;
+}
+.pd-choice > select {
+  flex: 1 1 16em;
+  min-width: 0;
+}
+.pd-steps {
+  display: flex;
+  gap: 4px;
+}
+.pd .pd-step {
+  width: var(--hit);
+  padding: 0;
+  justify-content: center;
+}
+@media (max-width: 600px) {
+  .pd.dlg {
+    width: 100vw;
+  }
+  .pd-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #stafftext-dlg {
+    height: fit-content;
+    margin: auto 0 0;
+    border-top: 1px solid var(--ink);
+  }
+  .pd-template {
+    display: grid;
+  }
+  .pd-template > .btn {
+    max-width: none;
+  }
+  .dlg-foot .pd-steps {
+    flex: 0 0 auto;
+  }
+  .dlg-foot .pd-steps .btn {
+    flex: none;
+  }
+}

@@ -24,9 +24,9 @@ export function stringsArgs(frets: number, strings: InstrString[]): string {
   return [String(frets), ...strings.map((s) => s.join(','))].join(';');
 }
 
-/** Opens the dialog on `data`; `apply` gets the args of "edit-strings" when OK changed something. Focus goes back to
- *  where it was when it closes. */
-export async function openEditStrings(data: StringsData, apply: (args: string) => void): Promise<void> {
+/** Opens the dialog on `data`; `apply` gets the args of "edit-strings" when OK changed something (and, item L10h5, the
+ *  frets and the strings). Focus goes back to where it was when it closes. */
+export async function openEditStrings(data: StringsData, apply: (args: string, frets: number, strings: InstrString[]) => void): Promise<void> {
   const { STRINGS_DIALOG: text } = await import('./stringsData');
   const word = (key: Exclude<keyof Words, 'octaves'>): string => text[key][lang];
   document.getElementById('strings-dlg')?.remove();
@@ -155,7 +155,7 @@ export async function openEditStrings(data: StringsData, apply: (args: string) =
   // editStringClicked
   const edit = async () => {
     if (current < 0) return;
-    const pitch = await pickPitch(text, local[current][0]);
+    const pitch = await choosePitch(text, local[current][0]);
     if (pitch === null) return;
     local[current][0] = pitch;
     modified = true;
@@ -164,7 +164,7 @@ export async function openEditStrings(data: StringsData, apply: (args: string) =
   editString.addEventListener('click', () => void edit());
   // newStringClicked: below the string selected, or at the end; { newCode, 0 } (fretted)
   newString.addEventListener('click', async () => {
-    const pitch = await pickPitch(text, null);
+    const pitch = await choosePitch(text, null);
     if (pitch === null) return;
     const at = current + 1 <= 0 ? local.length : current + 1;
     local.splice(at, 0, [pitch, 0, 0, 0]);
@@ -197,7 +197,7 @@ export async function openEditStrings(data: StringsData, apply: (args: string) =
     const strings = modified ? [...local].reverse() : data.strings;
     const changed = modified || fretsValue !== data.frets;
     dialog.el.close();
-    if (changed) apply(stringsArgs(fretsValue, strings));
+    if (changed) apply(stringsArgs(fretsValue, strings), fretsValue, strings);
   });
 
   render();
@@ -207,10 +207,16 @@ export async function openEditStrings(data: StringsData, apply: (args: string) =
   (body.rows[current]?.querySelector<HTMLElement>('.str-name') ?? newString).focus();
 }
 
+/** Item L10h5: EditPitch for another dialog (Staff/Part properties' usable pitches) */
+export async function pickPitch(pitch: number): Promise<number | null> {
+  const { STRINGS_DIALOG } = await import('./stringsData');
+  return choosePitch(STRINGS_DIALOG, pitch);
+}
+
 /** EditPitch ("Note selection"): a grid of the MIDI pitches, a row for each octave from 9 down to -1 and a column for
  *  each note from C to B and the next C (»C); above G9 there is none. It starts on `pitch`, or on middle C. A click
  *  selects, a double click (and Enter) chooses, OK chooses the one selected. Gives the pitch, or null for Cancel. */
-function pickPitch(text: Words, pitch: number | null): Promise<number | null> {
+function choosePitch(text: Words, pitch: number | null): Promise<number | null> {
   return new Promise((resolve) => {
     const dialog = makeDialog('pitch-dlg', text.noteTitle[lang]);
     const label = document.createElement('p');

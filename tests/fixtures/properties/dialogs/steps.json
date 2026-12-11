@@ -1,0 +1,160 @@
+[
+ {
+  "name": "staff text: swing",
+  "keys": [
+   "real:wait:2500",
+   "find:1",
+   "real:wait:600",
+   "real:click:694,422",
+   "real:wait:900",
+   "eng:at:694,422",
+   "real:key:ctrl+alt+shift+x",
+   "real:wait:1800",
+   "real:click:399,212",
+   "real:wait:900",
+   "real:uiclick:swingSixteenth",
+   "real:wait:400",
+   "real:uiclick:swingBox",
+   "real:wait:400",
+   "real:key:ctrl+a",
+   "real:text:70",
+   "real:key:tab",
+   "real:uiclick:OK",
+   "real:wait:1500",
+   "do:staff-text-properties swing=1\nunit=120\nratio=70"
+  ]
+ },
+ {
+  "name": "staff text: swing off",
+  "keys": [
+   "real:click:694,422",
+   "real:wait:900",
+   "eng:at:694,422",
+   "real:key:ctrl+alt+shift+x",
+   "real:wait:1800",
+   "real:uiclick:swingOff",
+   "real:wait:400",
+   "real:uiclick:OK",
+   "real:wait:1500",
+   "do:staff-text-properties swing=1\nunit=0\nratio=70"
+  ]
+ },
+ {
+  "name": "time: 2+2/4",
+  "keys": [
+   "real:click:610,471",
+   "real:wait:900",
+   "eng:at:610,471",
+   "real:key:ctrl+alt+shift+q",
+   "real:wait:1800",
+   "real:uiclick:zText",
+   "real:wait:400",
+   "real:key:ctrl+a",
+   "real:text:2+2",
+   "real:key:tab",
+   "real:uiclick:nText",
+   "real:wait:400",
+   "real:key:ctrl+a",
+   "real:text:4",
+   "real:key:tab",
+   "real:uiclick:OK",
+   "real:wait:1500",
+   "do:time-signature-properties type=0\nz=2+2\nn=4\ngroups=4:512,8:272,12:512,16:273,20:512,24:272,28:512"
+  ]
+ },
+ {
+  "name": "time: C",
+  "keys": [
+   "real:click:610,471",
+   "real:wait:900",
+   "eng:at:610,471",
+   "real:key:ctrl+alt+shift+q",
+   "real:wait:1800",
+   "real:uiclick:fourfourButton",
+   "real:wait:400",
+   "real:uiclick:OK",
+   "real:wait:1500",
+   "do:time-signature-properties type=1\nz=2+2\nn=4\ngroups=4:512,8:272,12:512,16:273,20:512,24:272,28:512"
+  ]
+ },
+ {
+  "name": "time: other",
+  "keys": [
+   "real:click:610,471",
+   "real:wait:900",
+   "eng:at:610,471",
+   "real:key:ctrl+alt+shift+q",
+   "real:wait:1800",
+   "real:uiclick:otherButton",
+   "real:wait:400",
+   "real:uiclick:otherCombo",
+   "real:wait:400",
+   "real:key:down",
+   "real:key:down",
+   "real:key:enter",
+   "real:uiclick:OK",
+   "real:wait:1500",
+   "do:time-signature-properties type=0\nz=2+2\nn=4\nother=mensuralProlation3\ngroups=4:512,8:272,12:512,16:273,20:512,24:272,28:512"
+  ]
+ },
+ {
+  "name": "measure 1",
+  "keys": [
+   "find:1",
+   "real:key:ctrl+alt+shift+m",
+   "real:wait:1800",
+   "real:click:733,339",
+   "real:wait:900",
+   "real:click:858,339",
+   "real:wait:900",
+   "real:uiclick:actualZ",
+   "real:wait:400",
+   "real:key:ctrl+a",
+   "real:text:5",
+   "real:key:tab",
+   "real:uiclick:irregular",
+   "real:wait:400",
+   "real:uiclick:breakMultiMeasureRest",
+   "real:wait:400",
+   "real:uiclick:layoutStretch",
+   "real:wait:400",
+   "real:key:ctrl+a",
+   "real:text:1.5",
+   "real:key:tab",
+   "real:uiclick:measureNumberOffset",
+   "real:wait:400",
+   "real:key:ctrl+a",
+   "real:text:2",
+   "real:key:tab",
+   "real:uiclick:measureNumberMode",
+   "real:wait:400",
+   "real:key:down",
+   "real:key:enter",
+   "real:uiclick:OK",
+   "real:wait:1500",
+   "do:measure-properties tick=0\nvisible=01\nstemless=10\nlen=5/4\nirregular=1\nbreakMmr=1\ncount=2\nstretch=1.5\noffset=2\nnumberMode=1"
+  ]
+ },
+ {
+  "name": "measures 2 and 3",
+  "keys": [
+   "find:2",
+   "real:key:ctrl+alt+shift+m",
+   "real:wait:1800",
+   "real:uiclick:layoutStretch",
+   "real:wait:400",
+   "real:key:ctrl+a",
+   "real:text:0.8",
+   "real:key:tab",
+   "real:uiclick:nextButton",
+   "real:wait:400",
+   "real:wait:800",
+   "real:uiclick:irregular",
+   "real:wait:400",
+   "real:uiclick:OK",
+   "real:wait:1500",
+   "do:measure-properties tick=2400\nvisible=11\nstemless=00\nlen=4/4\nirregular=0\nbreakMmr=0\ncount=2\nstretch=0.8\noffset=0\nnumberMode=0\ngo=next",
+   "do:measure-properties tick=4320\nvisible=11\nstemless=00\nlen=4/4\nirregular=1\nbreakMmr=0\ncount=2\nstretch=1\noffset=0\nnumberMode=0"
+  ]
+ }
+]

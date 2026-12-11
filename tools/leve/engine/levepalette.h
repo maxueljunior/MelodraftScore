@@ -297,6 +297,12 @@ bool keyCanvas(int canvas, const std::string& command, double width, double heig
 void paintKeyCanvas(int canvas, muse::draw::Painter& painter, double width, double height);
 //! Item L10g6: the canvas' accidentals, as JSON {"count", "selected" (-1: none), "dragging"}
 std::string keyCanvasState(int canvas);
+//! Item L10h5: NoteGroups::setSig of the NoteGroups `which` (2: "Time signature properties")
+void noteGroupsSet(int which, const mu::engraving::Fraction& sig, const mu::engraving::Groups& groups, const muse::String& z,
+                   const muse::String& n);
+//! Item L10h5: ExampleView's size in pixels at `scale`, and its paintEvent: a score laid out in one line
+void exampleSize(const mu::engraving::Score* score, double scale, double& width, double& height);
+void paintExample(mu::engraving::Score* score, double scale, muse::draw::Painter& painter);
 //! Item L10g10: the example `view` (0 eighths, 1 16ths, 2 32nds) of the NoteGroups `which` (0 the Master palette's, 1
 //! the editor alone's) at `scale`: its size in pixels and its chords' notes, as JSON [[x, y, width, height, beam mode]...];
 //! false when it is not set

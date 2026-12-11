@@ -61,6 +61,7 @@ class InstrumentTemplate;
 class Note;
 class Score;
 class ShadowNote;
+class StringData;
 }
 namespace muse::draw {
 class Painter;
@@ -105,6 +106,9 @@ struct ActionOut {
 //! selected, as {"frets", "strings": [[pitch, open (1 or 0), startFret, useFlat (1 or 0)], …] from the lowest string},
 //! or "null" without one
 std::string editStringsJson(const mu::engraving::Score* score);
+
+//! Item L10h5: the strings and frets that the args of "edit-strings" say; false for args that are not the dialog's
+bool stringDataFrom(const std::string& args, mu::engraving::StringData& data);
 
 //! Item L9r10 (moved here by L9r17): the Percussion panel's grid for the note input's drumset (NoteInputState::
 //! drumset), as PercussionPanelPadListModel::load and removeEmptyRows make it: `drumset` the drumset with the places load
@@ -203,6 +207,9 @@ bool editGripStarted(const mu::engraving::Score* score);
 //! and endEditGrip (a click on the element edited, not on a grip: the editing goes on without a grip)
 void editStart(mu::engraving::Score* score, mu::engraving::EngravingItem* element);
 void editEnd(mu::engraving::Score* score);
+//! Item L10h5: NotationInteraction::moveSelectionAvailable(EngravingItem): not while an element without grips is edited
+//! (a laissez vibrer stays selected)
+bool editMoveAvailable(mu::engraving::Score* score);
 void editEndGrip(mu::engraving::Score* score);
 
 //! Item L9r12: what the desktop does after selecting `element` alone by a click or by Alt and an arrow (handleLeftClick,

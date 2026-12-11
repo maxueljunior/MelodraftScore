@@ -134,6 +134,8 @@ struct Lists {
     Items glissandos, vibratos, slurs, ties, laissezVibs, partialTies, hopos, pedals, ottavas, voltas, hairpins, crescs, dims;
     Items textLines, noteLines, tempoChanges, lyricsLines, partialLyricsLines, dynamics, expressions, tempos, lyrics;
     Items chordBrackets, texts;
+    //! Item L10h5: the staff type changes (StaffTypeSettingsModel), and the instruments' names (InstrumentNameSettingsModel)
+    Items staffTypes, instrumentNames;
     //! Item L10h4: the Playback's (PlaybackProxyModel; its notes, fermatas, glissandos and tempo changes are above), and the
     //! Score and part synchronization section's (PartsSettingsModel::requestElements)
     Items arpeggios, breaths, partLinks, partTexts, partExcludes;
@@ -362,6 +364,8 @@ void findSigns(Lists& lists)
             break;
         case ElementType::CHORD_BRACKET: lists.chordBrackets.push_back(element);
             break;
+        case ElementType::STAFFTYPE_CHANGE: lists.staffTypes.push_back(element);
+            break;
         default:
             break;
         }
@@ -456,6 +460,9 @@ Lists listsOf(const Score* score)
     for (EngravingItem* element : score->selection().elements()) {
         //! exposeRawElements: no instrument names; a bracket's item
         if (!element || element->type() == ElementType::INSTRUMENT_NAME) {
+            if (element) {
+                lists.instrumentNames.push_back(element);
+            }
             continue;
         }
         if (element->isBracket()) {
@@ -601,6 +608,21 @@ std::vector<Property> propertiesOf(const Lists& lists)
         { "time", Pid::SCALE, &lists.times, &lists.times, "scaleX", 1 },
         { "time", Pid::SCALE, &lists.times, &lists.times, "scaleY", 2 },
         { "time", Pid::SHOW_COURTESY, &lists.times, &lists.times },
+        { "stafftype", Pid::SMALL, &lists.staffTypes, &lists.staffTypes },
+        { "stafftype", Pid::STAFF_YOFFSET, &lists.staffTypes, &lists.staffTypes, "yoffset" },
+        { "stafftype", Pid::MAG, &lists.staffTypes, &lists.staffTypes },
+        { "stafftype", Pid::STAFF_LINES, &lists.staffTypes, &lists.staffTypes },
+        { "stafftype", Pid::LINE_DISTANCE, &lists.staffTypes, &lists.staffTypes },
+        { "stafftype", Pid::STEP_OFFSET, &lists.staffTypes, &lists.staffTypes },
+        { "stafftype", Pid::STAFF_INVISIBLE, &lists.staffTypes, &lists.staffTypes, "invisible" },
+        { "stafftype", Pid::STAFF_COLOR, &lists.staffTypes, &lists.staffTypes },
+        { "stafftype", Pid::HEAD_SCHEME, &lists.staffTypes, &lists.staffTypes },
+        { "stafftype", Pid::STAFF_STEMLESS, &lists.staffTypes, &lists.staffTypes, "stemless" },
+        { "stafftype", Pid::STAFF_SHOW_BARLINES, &lists.staffTypes, &lists.staffTypes, "barlines" },
+        { "stafftype", Pid::STAFF_SHOW_LEDGERLINES, &lists.staffTypes, &lists.staffTypes, "ledgerLines" },
+        { "stafftype", Pid::STAFF_GEN_CLEF, &lists.staffTypes, &lists.staffTypes, "clefs" },
+        { "stafftype", Pid::STAFF_GEN_TIMESIG, &lists.staffTypes, &lists.staffTypes, "timeSigs" },
+        { "stafftype", Pid::STAFF_GEN_KEYSIG, &lists.staffTypes, &lists.staffTypes, "keySigs" },
         { "barline", Pid::BARLINE_TYPE, &lists.barlines, &lists.barlines, "type" },
         { "barline", Pid::REPEAT_COUNT, &lists.barlines, &lists.barlines },
         { "barline", Pid::PLAY_COUNT_TEXT, &lists.barlines, &lists.barlines },
@@ -784,6 +806,8 @@ bool roundedPid(Pid pid)
 {
     switch (pid) {
     case Pid::LEADING_SPACE:
+    case Pid::STAFF_YOFFSET:
+    case Pid::LINE_DISTANCE:
     case Pid::MIN_DISTANCE:
     case Pid::LINE_WIDTH:
     case Pid::USER_LEN:
@@ -821,7 +845,7 @@ bool percentPid(Pid pid, const EngravingItem* element)
         return element->isFermata();
     }
     return pid == Pid::TEMPO_CHANGE_FACTOR || pid == Pid::USER_STRETCH || pid == Pid::FRET_FRAME_TEXT_SCALE || pid == Pid::FRET_FRAME_DIAGRAM_SCALE
-           || pid == Pid::MUSICAL_SYMBOLS_SCALE;
+           || pid == Pid::MUSICAL_SYMBOLS_SCALE || pid == Pid::MAG;
 }
 
 //! AbstractInspectorModel::valueFromElementUnits, then the model's conversion (formatDoubleFunc for the leading space
@@ -1846,6 +1870,8 @@ std::string signsJson(const Lists& lists)
     };
     add("key", lists.keys, flag("courtesy", !any(lists.keys, courtesyHidden)) + ", " + flag("mode", !any(lists.keys, isGenerated)));
     const bool generatedTime = any(lists.times, isGenerated);
+    add("stafftype", lists.staffTypes, "");
+    add("instrumentname", lists.instrumentNames, "");
     add("time", lists.times,
         flag("courtesy", !generatedTime && !any(lists.times, courtesyHidden)) + ", " + flag("scale", !generatedTime));
     //! BarlineSettingsModel::updateShowPlayCountSettings
@@ -1978,7 +2004,9 @@ std::string textJson(const Score* score, const Lists& lists)
     for (const Sid name : names) {
         styles += (styles.empty() ? "" : ", ") + jsonString(score->style().styleSt(name).toStdString());
     }
-    return std::string("{\"on\": ") + jsonBool(!harmony || !editing) + ", \"editing\": " + jsonBool(editing) + ", \"harmony\": "
+    //! Item L10h5: TextSettingsModel::areStaffTextPropertiesAvailable, with the system texts' dialog too
+    const bool properties = !items.empty() && !any([](const EngravingItem* item) { return !item->isStaffTextBase(); });
+    return std::string("{\"properties\": ") + jsonBool(properties) + ", \"on\": " + jsonBool(!harmony || !editing) + ", \"editing\": " + jsonBool(editing) + ", \"harmony\": "
            + jsonBool(harmony) + ", \"dynamics\": " + jsonBool(dynamics) + ", \"align\": " + jsonBool(align) + ", \"symbolSize\": "
            + jsonBool(symbolSize) + ", \"placement\": " + jsonBool(placement) + ", \"fixed\": " + jsonBool(fixed)
            + ", \"relative\": \"" + relative + "\", \"userStyles\": [" + styles + "]}";
@@ -2149,12 +2177,12 @@ std::string leve::inspectorJson(const Score* score)
         return scoreJson(score);
     }
     const Lists lists = listsOf(score);
-    if (lists.all.empty()) {
+    if (lists.all.empty() && lists.instrumentNames.empty()) {
         return "null";
     }
 
     //! GeneralSettingsModel::updateAreGeneralPropertiesAvailable: not with a layout break or a system lock
-    bool general = true;
+    bool general = !lists.all.empty();
     for (const EngravingItem* item : lists.all) {
         if (item->type() == ElementType::LAYOUT_BREAK || item->type() == ElementType::SYSTEM_LOCK_INDICATOR) {
             general = false;

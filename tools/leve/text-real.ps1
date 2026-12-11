@@ -10,6 +10,7 @@
 # saved scores from there. Item L10g3: -shortcuts starts the app with another shortcuts file
 # (tests/fixtures/cell-actions/shortcuts.xml), and "act:<code>:<keys>" is an action by its key (check-cell-actions.mjs
 # runs the code).
+# Item L10h5: "real:uidump:<name>" and "real:uiclick:<id>" are the controls of a widget dialog, by name (uia-find.ps1).
 #   text-real.ps1 <outDir> [-steps <steps.json>] [-prefix s] [-ini <extra ini lines>] [-score <file.mscz>] [-first 1]
 #                 [-shortcuts <shortcuts.xml>]
 param($outDir, $steps = $null, $prefix = 's', [string[]]$ini = @(), $score = $null, [int]$first = 1, $shortcuts = $null)
@@ -83,6 +84,25 @@ foreach ($step in $list) {
     }
   }
   $run += " shot:$name key:ctrl+shift+s wait:2500 text:$out\$name.mscz wait:500 key:enter wait:3500"
+}
+# Item L10h5: uidump and uiclick (uia-find.ps1), steps of this script only: play-real.ps1 runs as a copy that has them
+if ($run -match ' ui(dump|click):') {
+  $own = @'
+      'uidump' { Guard; . "FIND"; Save-UiControls ([P]::GetForegroundWindow()) "$dir\$arg.ui.txt" }
+      'uiclick' {
+        Guard; . "FIND"
+        $id, $end = $arg -split ':'
+        $c = Find-UiControl ([P]::GetForegroundWindow()) $id
+        if (-not $c) { Save-UiControls ([P]::GetForegroundWindow()) "$dir\missing.ui.txt"; throw "no control $id" }
+        $x = if ($end -eq 'right') { $c.x + $c.w - 12 } elseif ($c.type -eq 'Button') { $c.x + $c.w / 2 } else { $c.x + 12 }
+        Guard; $t = & $now; [P]::Click([IntPtr]::Zero, [int]$x, [int]($c.y + $c.h / 2)); [void]$log.Add(@{ step = $step; t = $t })
+      }
+      default {
+'@.Replace('FIND', "$PSScriptRoot\uia-find.ps1")
+  $text = [IO.File]::ReadAllText($play)
+  $at = $text.LastIndexOf('      default {')
+  [IO.File]::WriteAllText("$out\play.ps1", $text.Substring(0, $at) + $own.TrimEnd() + $text.Substring($at + 15), (New-Object Text.UTF8Encoding $true))
+  $play = "$out\play.ps1"
 }
 & $play $score $out $run -ini $iniLines -shortcuts $shortcuts *> "$out\run.log"
 "$((Get-ChildItem $out -Filter "$prefix*.mscz").Count) scores saved, of $($list.Count)"

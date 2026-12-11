@@ -2753,6 +2753,29 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_action_inspector', 'number', [])) ?? 'null') });
         break;
       }
+      case 'propertyDialog': {
+        // Item L10h5: what a properties dialog starts from (leve_action_dialog, in the part "edit")
+        if (!engine || !opened) throw new Error('no score is open');
+        await loadPart('edit');
+        reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_action_dialog', 'number', ['string'], [data.request])) ?? 'null') });
+        break;
+      }
+      case 'staffPreview': {
+        // Item L10h5: Edit staff type's preview (leve_action_staff_preview, in the part "edit"): the sample score's file
+        if (!engine || !opened) throw new Error('no score is open');
+        await loadPart('edit');
+        const path = `/work/${data.name}_sample.mscx`;
+        engine.FS.writeFile(path, new TextEncoder().encode(data.sample));
+        const json = text(engine.ccall('leve_action_staff_preview', 'number', ['string', 'string', 'number'], [path, data.args, data.scale]));
+        engine.FS.unlink(path);
+        if (json === null) {
+          reply({ id: data.id, ok: true, result: null });
+          break;
+        }
+        const { result, transfer } = await drawnFrom(json);
+        reply({ id: data.id, ok: true, result: { ...result, example: (result.page as DrawPage & { example: [number, number] }).example } }, transfer);
+        break;
+      }
       case 'kit': {
         // Item L9r18: what Customize kit starts from (leve_action_kit, in the part "edit")
         if (!engine || !opened) throw new Error('no score is open');

@@ -821,6 +821,7 @@ export interface InspectorState {
    *  there are dynamics only, the alignment, the symbols' size (or else their scale) and the placement show, the placement
    *  is fixed, what the position is relative to, and the score's names of the user's twelve text styles. */
   text: {
+    properties: boolean;
     on: boolean;
     editing: boolean;
     harmony: boolean;
@@ -851,6 +852,107 @@ export interface InspectorScore {
 export interface StringsData {
   frets: number;
   strings: [pitch: number, open: 0 | 1, startFret: number, useFlat: 0 | 1][];
+}
+
+/** Item L10h5: what the properties dialogs start from (leve_action_dialog, levedialogs.h). A staff type (EditStaffType):
+ *  its StaffGroup (0 standard, 1 percussion, 2 tablature), its scale in percent, and a tablature's own. */
+export interface DialogStaffType {
+  group: 0 | 1 | 2;
+  name: string;
+  lines: number;
+  lineDistance: number;
+  genClef: boolean;
+  showBarlines: boolean;
+  genTimesig: boolean;
+  invisible: boolean;
+  color: string;
+  mag: number;
+  genKeysig: boolean;
+  ledgerLines: boolean;
+  stemless: boolean;
+  headScheme: number;
+  upsideDown?: boolean;
+  fingering?: boolean;
+  fretTextStyle?: boolean;
+  fretStyle?: number;
+  fretFont?: number;
+  fretSize?: number;
+  fretY?: number;
+  numbers?: boolean;
+  onLines?: boolean;
+  linesThrough?: boolean;
+  durFont?: string;
+  durSize?: number;
+  durY?: number;
+  stemsDown?: boolean;
+  stemThrough?: boolean;
+  minim?: number;
+  repeat?: number;
+  durations?: boolean;
+  rests?: boolean;
+}
+/** An instrument (EditStaff::updateInstrument): `title` null for one the repository has not; `pitches`: the lowest and the
+ *  highest of the amateurs, then of the professionals; `interval`: in EditStaff's list. */
+export interface DialogInstrument {
+  id: string;
+  title: string | null;
+  long: string;
+  short: string;
+  pitches: [number, number, number, number];
+  octave: number;
+  interval: number;
+  up: boolean;
+  drums: boolean;
+  frets: number;
+  strings: StringsData['strings'];
+}
+/** Staff/Part properties: the staff and the tick of its instrument (`start`: the first one's is -1), StaffType::presets, the
+ *  tablature's fonts (each with its size and offset) and the text styles. */
+export interface StaffDialog {
+  staff: number;
+  staves: number;
+  tick: number;
+  start: number;
+  distance: number;
+  hideBarline: boolean;
+  merge: number;
+  reflect: boolean;
+  sharpFlat: number;
+  type: DialogStaffType;
+  instrument: DialogInstrument;
+  presets: DialogStaffType[];
+  fretFonts: [string, number, number][];
+  durFonts: [string, number, number][];
+  textStyles: number[];
+}
+export interface MeasureDialog {
+  tick: number;
+  number: number;
+  next: boolean;
+  prev: boolean;
+  staves: [visible: boolean, stemless: boolean][];
+  len: [number, number];
+  nominal: [number, number];
+  irregular: boolean;
+  breakMmr: boolean;
+  count: number;
+  repeat: boolean;
+  stretch: number;
+  offset: number;
+  numberMode: number;
+}
+export interface StaffTextDialog {
+  system: boolean;
+  swing: boolean;
+  unit: number;
+  ratio: number;
+}
+/** `type`: TimeSigType; `other`: the mensural sign's symbol that stands for the numbers, or "" */
+export interface TimeDialogData {
+  type: number;
+  z: string;
+  n: string;
+  other: string;
 }
 
 export type EngineRequest =
@@ -1054,6 +1156,10 @@ export type EngineRequest =
   | { id: number; type: 'editStrings' }
   /** Item L10h: what the Properties panel shows of the selection (leve_action_inspector); of the score with nothing selected. */
   | { id: number; type: 'inspector' }
+  /** Item L10h5: what a properties dialog starts from (leve_action_dialog's `request`) */
+  | { id: number; type: 'propertyDialog'; request: string }
+  /** Item L10h5: Edit staff type's preview: the sample score `sample` (called `name`) with the staff type of `args` */
+  | { id: number; type: 'staffPreview'; name: string; sample: string; args: string; scale: number }
   /** Item L9r18: what Customize kit starts from: the drumset of the note input's instrument (leve_action_kit); null
    *  without one. */
   | { id: number; type: 'kit' }
@@ -1264,6 +1370,8 @@ export type EngineResult = {
   drumPreviews: DrumPreview[];
   drumCells: DrumCell[];
   editStrings: StringsData | null;
+  propertyDialog: unknown;
+  staffPreview: (DrawnPage & { example: [number, number] }) | null;
   inspector: InspectorState | InspectorScore | null;
   kit: KitData | null;
   kitLoad: KitLoaded | null;

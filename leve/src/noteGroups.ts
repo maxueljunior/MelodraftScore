@@ -203,6 +203,17 @@ export class NoteGroups {
     return this.pending;
   }
 
+  /** Item L10h5: the examples of the groups the engine has already (the time signature's dialog set them) */
+  refresh(): Promise<void> {
+    return this.drawAll();
+  }
+
+  /** Item L10h5: groups->groups(), as the action "time-signature-properties" takes them */
+  async nodes(): Promise<string> {
+    await this.pending;
+    return String((await this.host.sigEditor(`groups-nodes ${this.which}`))?.nodes ?? '');
+  }
+
   /** The commands sent so far done (Add takes the groups after them) */
   settled(): Promise<void> {
     return this.pending;

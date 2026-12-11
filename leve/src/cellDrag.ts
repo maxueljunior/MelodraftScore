@@ -217,7 +217,8 @@ export function pressCell(
     copy.style.width = `${width}px`;
     copy.style.height = `${height}px`;
     ghost.append(copy);
-    document.body.append(ghost);
+    // (item L10h5: over a modal dialog, which is above everything else)
+    (target.closest('dialog[open]') ?? document.body).append(ghost);
     document.documentElement.classList.add('cell-dragging');
     stepAside();
     if (touch) navigator.vibrate?.(10);

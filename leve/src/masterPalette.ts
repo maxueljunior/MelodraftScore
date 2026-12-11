@@ -745,6 +745,45 @@ class TimeCreate {
   }
 }
 
+/** Item L10h5: the beam groups `which` of the time signature's properties (TimeSignaturePropertiesDialog's NoteGroups), with
+ *  their Beam selector; the engine has the signature already */
+export async function beamGroups(host: MasterHost, which: number): Promise<{ el: HTMLElement; nodes(): Promise<string>; layout(): void }> {
+  setCellDragHost(host.drag);
+  const shared = sharedOf(host);
+  const [texts, tree] = await Promise.all([shared.texts(), shared.editors()]);
+  const groups = new NoteGroups(
+    {
+      engine: host.engine,
+      fontsReady: host.fontsReady,
+      sigEditor: (command) => shared.sigEditor(command),
+      // (the dialog covers the score: an icon goes to an example only)
+      drag: { pointAt: () => null, preview: () => Promise.resolve(false), drop: () => {} },
+      tr: (source) => texts.groups.get(source) ?? source,
+      action: (code) => texts.actions.get(PALETTE_ACTION_NAMES.get(code) ?? code) ?? PALETTE_ACTION_NAMES.get(code) ?? code,
+    },
+    which,
+  );
+  const selector = new Grid(shared, true, BEAMS, groups.selector, {
+    label: texts.groups.get('Beam selector') ?? 'Beam selector',
+    noApply: true,
+    dropHost: groups.dropHost,
+    tr: (source) => texts.palette.get(source) ?? source,
+    clicked: (cell) => groups.applyIcon(cell),
+  });
+  groups.selector.append(selector.el);
+  selector.show(tree?.[BEAMS] ?? null);
+  void groups.refresh();
+  return {
+    el: groups.el,
+    nodes: () => groups.nodes(),
+    layout: () => {
+      const scale = paletteScaling() * (coarse.matches ? TOUCH_SCALE : 1);
+      groups.selector.style.width = `${BEAM_ICONS.length * Math.round(27 * scale) + 2}px`;
+      selector.layout();
+    },
+  };
+}
+
 /** The Master palette's window */
 export class MasterPalette {
   readonly el: HTMLElement;
