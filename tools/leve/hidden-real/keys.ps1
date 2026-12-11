@@ -38,6 +38,12 @@ public static void Key(IntPtr main,uint pid,byte vk,byte[] mods,bool ext){
  PostMessage(h,alt?0x104u:0x100u,(IntPtr)vk,(IntPtr)l);Thread.Sleep(120);
  PostMessage(h,alt?0x105u:0x101u,(IntPtr)vk,(IntPtr)(l|(1L<<30)|(1L<<31)));Thread.Sleep(80);
  SetKeyboardState(new byte[256]);}
+[DllImport("user32.dll")]static extern bool ScreenToClient(IntPtr h,ref PT p);
+[StructLayout(LayoutKind.Sequential)]struct PT{public int X,Y;}
+// (a click at a point of the window as shot.png shows it, posted as its mouse messages)
+public static void Click(IntPtr w,int x,int y,byte[] mods){RECT r;GetWindowRect(w,out r);var p=new PT{X=r.L+x,Y=r.T+y};ScreenToClient(w,ref p);IntPtr l=(IntPtr)((p.Y<<16)|(p.X&0xFFFF));
+ var st=new byte[256];int k=0;foreach(var m in mods){st[m]=0x80;if(m==0x10){k|=4;st[0xA0]=0x80;}if(m==0x11){k|=8;st[0xA2]=0x80;}}SetKeyboardState(st);
+ PostMessage(w,0x200,(IntPtr)k,l);Thread.Sleep(150);st[1]=0x80;SetKeyboardState(st);PostMessage(w,0x201,(IntPtr)(k|1),l);Thread.Sleep(120);st[1]=0;SetKeyboardState(st);PostMessage(w,0x202,(IntPtr)k,l);Thread.Sleep(120);SetKeyboardState(new byte[256]);}
 public static void Char(IntPtr main,char c){var g=new GTI();g.cb=Marshal.SizeOf(typeof(GTI));GetGUIThreadInfo(tid,ref g);PostMessage(g.foc!=IntPtr.Zero?g.foc:main,0x102,(IntPtr)c,(IntPtr)1);Thread.Sleep(30);}
 public static void Shot(IntPtr h,string f){RECT r;GetWindowRect(h,out r);using(var b=new Bitmap(r.R-r.L,r.B-r.T)){using(var g=Graphics.FromImage(b)){var d=g.GetHdc();PrintWindow(h,d,2);g.ReleaseHdc(d);}b.Save(f);}}
 }
@@ -49,7 +55,7 @@ for($i=0;$i -lt 60;$i++){Start-Sleep 1; $w=[K]::Top($p.Id,[ref]$all); if($all -m
 Start-Sleep 5; $w=[K]::Top($p.Id,[ref]$all)
 "front: $([K]::Front($w))"; Start-Sleep 3
 [K]::Shot($w,"$dir\opened.png")
-$VK=@{esc=0x1B;enter=0x0D;right=0x27;left=0x25;up=0x26;down=0x28;home=0x24;tab=0x09;comma=0xBC;period=0xBE;f1=0x70;f2=0x71;f3=0x72;f4=0x73;f5=0x74;f6=0x75;f9=0x78;space=0x20;backspace=0x08;end=0x23}
+$VK=@{esc=0x1B;enter=0x0D;right=0x27;left=0x25;up=0x26;down=0x28;home=0x24;tab=0x09;comma=0xBC;period=0xBE;f1=0x70;f2=0x71;f3=0x72;f4=0x73;f5=0x74;f6=0x75;f8=0x77;f9=0x78;delete=0x2E;space=0x20;backspace=0x08;end=0x23}
 $MOD=@{ctrl=0x11;shift=0x10;alt=0x12}
 foreach($t in ((Get-Content "$dir\run.txt" -Raw) -split '\s+' | ? {$_})){
   if($p.HasExited){throw "the app ended at $t"}
@@ -57,6 +63,7 @@ foreach($t in ((Get-Content "$dir\run.txt" -Raw) -split '\s+' | ? {$_})){
   switch($k){
     'wait'{Start-Sleep -Milliseconds ([int]$a)}
     'key'{$parts=$a -split '\+';$n=$parts[-1];$m=@($parts|select -SkipLast 1|%{[byte]$MOD[$_]});$v=if($VK.ContainsKey($n)){$VK[$n]}else{if($n -match '^[a-z0-9]$'){[int][char]$n.ToUpper()}else{[K]::Vk([char]$n)}};[K]::Key($w,$p.Id,[byte]$v,[byte[]]$m,(@(0x23,0x24,0x25,0x26,0x27,0x28) -contains $v))}
+    'click'{$n=$a -split ',';[K]::Click($w,[int]$n[0],[int]$n[1],[byte[]]@($n|select -Skip 2|%{[byte]$MOD[$_]}))}
     'text'{foreach($c in $a.Replace('%20',' ').ToCharArray()){[K]::Char($w,$c)}}
     'shot'{[K]::Shot($w,"$dir\$a.png")}
     'save'{$before=(Get-Item "$dir\base.mscz").LastWriteTime;[K]::Key($w,$p.Id,[byte]0x53,[byte[]]@(0x11),$false);for($i=0;$i -lt 24;$i++){Start-Sleep -Milliseconds 250;if((Get-Item "$dir\base.mscz").LastWriteTime -ne $before){break}};Start-Sleep -Milliseconds 800;if((Get-Item "$dir\base.mscz").LastWriteTime -eq $before){"$a not saved"}else{Copy-Item "$dir\base.mscz" "$dir\$a.mscz"}}

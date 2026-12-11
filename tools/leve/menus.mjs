@@ -471,6 +471,8 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // the chord symbols and of the figured bass
   'Add figured bass', 'Add fretboard diagram', 'Add chord symbol to fretboard diagram', 'Realize chord symbols',
   'Navigate to next chord symbol', 'Navigate to chord symbol', 'Navigate to next figured bass', 'Navigate to figured bass',
+  // Item L10f2: FretCanvas
+  'Edit fretboard diagram', 'Clear fretboard diagram',
   // Item L10h4: the Properties panel's (AbstractInspectorModel, where "Edit %1" and "Reset %1" have a property's name,
   // propertiesData.ts's PROPERTY_NAMES; the Measures and Empty staves sections), and the visibility's
   'Edit %1', 'Reset %1', 'Edit style', 'Load style', 'Change voice', 'Make element(s) visible', 'Make element(s) invisible', 'Toggle visible',
@@ -498,7 +500,9 @@ const notationSrc = [
   'src/notationscene/widgets/measureproperties.cpp',
   'src/notationscene/widgets/stafftextpropertiesdialog.cpp',
   'src/palette/widgets/timesignaturepropertiesdialog.cpp',
-  ...['abstractinspectormodel.cpp', 'inspectormodelwithvoiceandpositionoptions.cpp', 'general/generalsettingsmodel.cpp', 'emptystaves/emptystavesvisiblitysettingsmodel.cpp'].map((file) =>
+  // (item L10f2: FretCanvas's "Edit fretboard diagram" and "Clear fretboard diagram")
+  ...['abstractinspectormodel.cpp', 'inspectormodelwithvoiceandpositionoptions.cpp', 'general/generalsettingsmodel.cpp', 'emptystaves/emptystavesvisiblitysettingsmodel.cpp',
+    'notation/fretdiagrams/internal/fretcanvas.cpp'].map((file) =>
     join('src/inspector/qml/MuseScore/Inspector', file),
   ),
   ...['instrumentsettingsmodel.cpp', 'staffsettingsmodel.cpp', 'systemobjectslayersettingsmodel.cpp'].map((file) => join(settingsModels, file)),
@@ -1749,8 +1753,16 @@ const propertiesTexts = {
       chordDuration: 'Duration', untilChord: 'Until the next chord symbol', untilMeasure: 'Until the end of the measure',
       untilAttached: 'Until the end of the attached duration', excludeAlign: 'Exclude from vertical alignment',
       noStack: 'Do not stack modifiers', bassScale: 'Bass note scale', addDiagram: 'Add fretboard diagram',
+      // Item L10f2: the fretboard diagrams
+      fretDiagram: 'Fretboard diagram', settings: 'Settings', barre: 'Barré', multipleDots: 'Multiple dots', fretMark: 'Marker type',
+      cross: 'Cross', square: 'Square', triangle: 'Triangle', fretStrings: 'Strings', visibleFrets: 'Visible frets', fretNumber: 'Fret number',
+      showNut: 'Show nut', orientation: 'Orientation', showFingerings: 'Show fingerings', fingerFor: 'Finger for string %1',
+      severalDiagrams: 'You have multiple fretboard diagrams selected. Select a single diagram to edit its settings.',
     }).map(([key, en]) => [key, inspectorText(en)]),
   ),
+  clear: inLanguages('global', 'Clear'),
+  // (item L10f2: 4.7.6's Portuguese and Spanish of "General" end in a colon, the section's and the diagram's tab)
+  general: Object.fromEntries(Object.entries(inspectorText('General')).map(([code, text]) => [code, text.replace(/:$/, '')])),
   // (4.7.6's Portuguese of "Lock selected systems" says the opposite, "Desbloquear"; its singular is right)
   lockSystems: { ...inspectorText('Lock selected systems'), pt: 'Bloquear sistemas selecionados' },
   ...Object.fromEntries(

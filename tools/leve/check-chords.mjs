@@ -7,6 +7,11 @@
 // start, Redo to the end, and the score opened again with the changes kept done again.
 // And item L9r13's "Never autofill": never-steps.json with it on (nNN.mscz, the app with
 // [score] fretboardDiagramsAutoUpdate=false).
+// And item L10f2's Fretboard diagram section of the Properties panel: fret-steps.json (fNN.mscz), and panel-steps.json,
+// with two diagrams and the Chord symbol section (gNN.mscz), both on c18.mscz, as the page's panel does them ("eng:");
+// the app's clicks are the steps' "app:". From a step with "keptLayout" (Exclude from vertical alignment) on, the pages
+// are not compared: the real app keeps the layout made then, which its score opened again does not make (its screen,
+// fNN.png, has the chord symbols where ours are, and not where the reopened score puts them; registry, L10f2).
 //   node tools/leve/check-chords.mjs [--write <folder>]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -49,6 +54,9 @@ function firstDifference(a, b) {
   return `line ${i + 1}: ours ${JSON.stringify(x.slice(i - 1, i + 2))}, real ${JSON.stringify(y.slice(i - 1, i + 2))}`;
 }
 
+/** An A4 page's width in the engine's units. */
+const PAGE_WIDTH = (210 / 25.4) * 360;
+
 let ops = [];
 function act(code, args = '') {
   const reply = json(call('leve_action', 'number', ['string', 'string', 'string', 'string'], [code, args, '', '-']));
@@ -76,7 +84,16 @@ const TEXT_MOVE = /^(next-|prev-|advance-|notation-move|figured-bass$)/;
 function runStep(step, name) {
   for (const token of step.keys) {
     const [kind, what] = token.split(':');
-    if (kind === 'find') {
+    if (kind === 'app') continue;
+    if (kind === 'eng') {
+      const [code, ...rest] = token.slice(4).split(' ');
+      if (code === 'pick') {
+        // (a click on the app's window at 100%: its page's left top at 396,156, 675 pixels wide)
+        const [x, y] = rest[0].split(',').map(Number);
+        const unit = PAGE_WIDTH / 675;
+        json(call('leve_select', 'number', ['number', 'number', 'number', 'number', 'number', 'number'], [0, (x - 396) * unit, (y - 156) * unit, 12, rest[1] === 'ctrl' ? 2 : 0, 0]));
+      } else if (!act(code, rest.join(' ').replace('=', '\n')).edited) fail(`${name}: ${token} did not edit`);
+    } else if (kind === 'find') {
       act('action://notation/cancel');
       act('action://notation/cancel');
       json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [Number(what) - 1, 0, 0]));
@@ -127,21 +144,23 @@ function alike(one, other) {
   return order.every((at, n) => at !== undefined && a.every(({ paint }, m) => m >= n || paint === a[n].paint || order[m] < at));
 }
 
-function checkSteps(file, prefix, flags) {
+function checkSteps(file, prefix, flags, score = SCORE) {
   call('leve_note_input_prefs', 'number', ['number', 'number'], [flags, 500]);
   const steps = JSON.parse(readFileSync(join(fixtures, file), 'utf8'));
   ops = [];
-  leve.open(SCORE);
+  leve.open(score);
   const opened = mainOf(saved());
   let last = opened;
   const drawn = [];
+  let keptLayout = false;
   steps.forEach((step, index) => {
     const name = `${prefix}${String(index + 1).padStart(2, '0')}`;
     runStep(step, name);
     const ours = mainOf(saved());
     last = ours;
     const real = mainOf(unzipSync(readFileSync(join(fixtures, `${name}.mscz`))));
-    drawn.push([name, pages()]);
+    if (step.keptLayout) keptLayout = true;
+    if (!keptLayout) drawn.push([name, pages()]);
     if (writeTo) {
       mkdirSync(writeTo, { recursive: true });
       writeFileSync(join(writeTo, `${name}.ours.mscx`), ours);
@@ -162,7 +181,7 @@ function checkSteps(file, prefix, flags) {
   else console.log(`redo ${undos} times: the last step's`);
 
   // The score opened again, the changes kept done again (as engine.worker.ts does them)
-  leve.open(SCORE);
+  leve.open(score);
   for (const op of kept) {
     const ok = op[0] === 'undo' || op[0] === 'redo'
       ? call('leve_undo', 'number', ['number'], [op[0] === 'undo' ? 1 : 0])
@@ -181,9 +200,11 @@ function checkSteps(file, prefix, flags) {
     if (ours.length !== real.length) fail(`${name}: ${ours.length} pages, the real app's score ${real.length}`);
     ours.forEach((page, at) => alike(page, real[at]) || fail(`${name}: page ${at + 1} draws differently`));
   }
-  if (!failures) console.log(`${drawn.length} steps' pages drawn as the real app's`);
+  if (!failures) console.log(`${drawn.length} steps' pages drawn as the real app's${drawn.length < steps.length ? `, ${steps.length - drawn.length} with the layout kept not compared` : ''}`);
 }
 checkSteps('steps.json', 'c', 255);
 checkSteps('never-steps.json', 'n', 251);
+checkSteps('fret-steps.json', 'f', 255, join(fixtures, 'c18.mscz'));
+checkSteps('panel-steps.json', 'g', 255, join(fixtures, 'c18.mscz'));
 console.log(failures ? `${failures} failures` : 'no failures');
 process.exit(failures ? 1 : 0);

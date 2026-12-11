@@ -12,6 +12,7 @@
 import './properties.css';
 import { colorField } from './colorField';
 import { BarCurve, BendCurve } from './curveEditors';
+import { FRET_MARKS, FretCanvas, fretMark } from './fretCanvas';
 import { lang, t } from './i18n';
 import { menuButton, type MenuNode } from './menus';
 import { BARLINE_TYPES, HEAD_GROUPS, HEAD_SCHEMES, KEY_MODES, MARKER_TYPES, PROPERTIES, TEXT_STYLES, TPCS, type InLanguages } from './propertiesData';
@@ -67,6 +68,37 @@ const shown = (value: number, decimals: number): string => String(Number(value.t
 const WINGS: Record<'without' | 'with', InLanguages> = {
   without: { en: 'Without wings', pt: 'Sem asas', es: 'Sin alas', fr: 'Sans ailes', de: 'Ohne Flügel', ja: 'ウィングなし', zh: '无翼' },
   with: { en: 'With wings', pt: 'Com asas', es: 'Con alas', fr: 'Avec ailes', de: 'Mit Flügeln', ja: 'ウィングあり', zh: '有翼' },
+};
+
+/** Item L10f2: what a click on the fretboard diagram does, in each way of editing it. */
+const FRET_HINTS: Record<'dots' | 'barre' | 'several', InLanguages> = {
+  dots: {
+    en: 'Click a string to add or remove a dot. Above the frets, mark it as open or not played.',
+    pt: 'Clique numa corda para pôr ou tirar um ponto. Acima dos trastes, marque a corda solta ou não tocada.',
+    es: 'Haz clic en una cuerda para poner o quitar un punto. Encima de los trastes, márcala al aire o sin tocar.',
+    fr: 'Cliquez sur une corde pour ajouter ou retirer un point. Au-dessus des cases, marquez-la à vide ou non jouée.',
+    de: 'Klicke auf eine Saite, um einen Punkt zu setzen oder zu entfernen. Über den Bünden: leer oder nicht gespielt.',
+    ja: '弦をクリックすると点を追加または削除します。フレットの上では開放弦か弾かない弦かを示します。',
+    zh: '点击琴弦可添加或移除圆点。在品格上方可标记空弦或不弹。',
+  },
+  barre: {
+    en: 'Click the string where the barré starts, then the one where it ends. One more click removes it.',
+    pt: 'Clique na corda onde a pestana começa e depois na corda onde ela termina. Mais um clique a remove.',
+    es: 'Haz clic en la cuerda donde empieza la cejilla y luego en la que termina. Otro clic la quita.',
+    fr: 'Cliquez sur la corde où commence le barré, puis sur celle où il finit. Un clic de plus le retire.',
+    de: 'Klicke auf die Saite, an der das Barré beginnt, dann auf die letzte. Ein weiterer Klick entfernt es.',
+    ja: 'セーハの始まる弦、次に終わる弦をクリックします。もう一度クリックすると削除されます。',
+    zh: '先点击横按开始的琴弦，再点击结束的琴弦。再点一次即可移除。',
+  },
+  several: {
+    en: 'Click to add dots to a string that already has one.',
+    pt: 'Clique para pôr mais pontos numa corda que já tem um.',
+    es: 'Haz clic para añadir puntos a una cuerda que ya tiene uno.',
+    fr: 'Cliquez pour ajouter des points à une corde qui en a déjà un.',
+    de: 'Klicke, um einer Saite weitere Punkte hinzuzufügen.',
+    ja: 'クリックすると、同じ弦に点を追加できます。',
+    zh: '点击可在同一琴弦上添加多个圆点。',
+  },
 };
 
 /** The barlines with a repeat's dots, by BarLineType: left, right, and right and left. */
@@ -801,6 +833,7 @@ export class Properties {
       ),
       ...this.moreSigns(),
       this.chordSymbol(),
+      this.fretDiagram(),
       this.sign('fermata', 'fermata', this.choice('fermata/placement', 'position', [[0, word('above')], [1, word('below')]])),
       this.sign(
         'bracket',
@@ -1152,6 +1185,158 @@ export class Properties {
       this.number('harmony/harmonyBassScale', 'bassScale', '%', { min: 0, max: 300, step: 1, decimals: 0 }),
       this.when(diagram, () => !this.flag('harmony', 'diagram')),
     );
+  }
+
+  /** Item L10f2: FretDiagramSettings.qml: the tabs General and Settings, and below them the diagram, its fingers and Clear. */
+  private fretDiagram(): HTMLElement {
+    const single: Test = (state) => !!state.fret;
+    let tab: Word = 'general';
+    /** How the diagram is edited: a barre, several dots on a string, and the kind of mark. */
+    let mode: 'barre' | 'several' | null = null;
+    let type = 0;
+
+    const hint = make('p', 'prop-note');
+    const said = make('span', 'prop-said');
+    said.setAttribute('aria-live', 'polite');
+    const canvas = new FretCanvas(word('fretDiagram'), said, (string, fret, shift, ctrl) => {
+      const args = [string, fret, shift || mode === 'barre', ctrl || mode === 'several', type];
+      this.host.set('fret/click', args.map(Number).join());
+    });
+    this.updates.push(({ fret }) => canvas.show(fret));
+
+    const barre = this.box(word('barre'));
+    const several = this.box(word('multipleDots'));
+    const refresh = (): void => {
+      barre.input.disabled = mode === 'several';
+      several.input.disabled = mode === 'barre';
+      hint.textContent = inLang(FRET_HINTS[mode ?? 'dots']);
+      for (const input of marks.querySelectorAll('input')) input.disabled = mode === 'barre';
+    };
+    const switches = (box: ReturnType<Properties['box']>, name: 'barre' | 'several'): void => {
+      box.input.dataset.fret = name;
+      box.input.addEventListener('change', () => {
+        mode = box.input.checked ? name : null;
+        refresh();
+      });
+    };
+    switches(barre, 'barre');
+    switches(several, 'several');
+
+    const list = make('div', 'prop-radios');
+    const name = newId();
+    for (const mark of FRET_MARKS) {
+      const title = word((['normal', 'cross', 'square', 'triangle'] as const)[mark]);
+      const label = document.createElement('label');
+      label.title = title;
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = name;
+      input.value = String(mark);
+      input.checked = mark === type;
+      input.setAttribute('aria-label', title);
+      input.addEventListener('change', () => (type = mark));
+      const drawing = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      drawing.setAttribute('viewBox', '0 0 20 20');
+      drawing.setAttribute('class', 'fret-icon');
+      drawing.setAttribute('aria-hidden', 'true');
+      drawing.append(fretMark(10, 10, mark, 14));
+      label.append(input, drawing);
+      list.append(label);
+    }
+    const marks = this.group(word('fretMark'), list, 'radiogroup');
+    marks.dataset.fret = 'type';
+    refresh();
+
+    const modes = make('div', 'prop-checks');
+    modes.append(barre.el, several.el);
+    const general = make('div', 'prop-body');
+    general.append(
+      this.when(modes, single),
+      this.when(marks, single),
+      this.when(make('p', 'prop-note', word('severalDiagrams')), (state) => !state.fret),
+    );
+    const settings = make('div', 'prop-body');
+    const whole = (min: number, max: number): NumberSpec => ({ min, max, step: 1, decimals: 0 });
+    settings.append(
+      this.row(
+        this.number('fret/mag', 'scale', '%', whole(1, 300), () => !this.flag('fret', 'fretBox')),
+        this.number('fret/strings', 'fretStrings', '', whole(1, 12)),
+      ),
+      this.row(this.number('fret/frets', 'visibleFrets', '', whole(1, 24)), this.number('fret/fretOffset', 'fretNumber', '', whole(1, 24))),
+      this.check('fret/showNut', 'showNut'),
+      this.choice('fret/orientation', 'orientation', [[0, word('vertical')], [1, word('horizontal')]]),
+      this.choice('fret/placement', 'position', [[0, word('above')], [1, word('below')]]),
+      this.check('fret/excludeVerticalAlign', 'excludeAlign'),
+    );
+    const tabs = this.tabs(
+      word('fretDiagram'),
+      [['general', general], ['settings', settings]],
+      () => tab,
+      (next) => (tab = next),
+    );
+
+    const clear = this.wide('clear', () => this.host.set('fret/clear', '1'));
+    clear.dataset.do = 'fret-clear';
+    const editor = make('div', 'prop-body prop-fret-editor');
+    editor.append(hint, canvas.el, said, this.check('fret/fretShowFingering', 'showFingerings'), this.fretFingers(), clear);
+    return this.sign('fret', 'fretDiagram', tabs.list, general, settings, this.when(editor, single));
+  }
+
+  /** Item L10f2: the fingers of a fretboard diagram, from the lowest string to the highest. */
+  private fretFingers(): HTMLElement {
+    const el = make('div', 'prop-fingers');
+    let inputs: HTMLInputElement[] = [];
+    const fingers = (): number[] => this.state?.fret?.fingers ?? [];
+    const text = (at: number): string => {
+      const finger = fingers()[at] ?? 0;
+      return finger >= 1 && finger <= 5 ? String(finger) : '';
+    };
+    const field = (at: number): HTMLElement => {
+      const label = make('label', 'prop-finger');
+      const input = make('input', 'prop-text');
+      input.type = 'text';
+      input.inputMode = 'numeric';
+      input.autocomplete = 'off';
+      input.placeholder = '–';
+      input.setAttribute('aria-label', word('fingerFor').replace('%1', String(at + 1)));
+      input.addEventListener('focus', () => input.select());
+      input.addEventListener('change', () => {
+        const typed = Math.trunc(Number(input.value));
+        const finger = Number.isFinite(typed) ? Math.min(5, Math.max(0, typed)) : 0;
+        const next = [...fingers()];
+        if (finger === next[at]) input.value = text(at);
+        else {
+          next[at] = finger;
+          this.host.set('fret/fretFingering', next.join());
+        }
+      });
+      input.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || input.value === text(at)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        input.value = text(at);
+      });
+      inputs[at] = input;
+      label.append(make('span', '', String(at + 1)), input);
+      return label;
+    };
+    let was: string[] = [];
+    this.updates.push(({ fret }) => {
+      el.hidden = !fret?.showFingers;
+      if (!fret) return;
+      if (inputs.length !== fret.fingers.length) {
+        inputs = [];
+        was = [];
+        el.replaceChildren(...fret.fingers.map((_, at) => field(fret.fingers.length - 1 - at)));
+      }
+      for (const [at, input] of inputs.entries()) {
+        const now = text(at);
+        // (a finger being typed stays while the diagram's is the same)
+        if (document.activeElement !== input || now !== was[at]) input.value = now;
+        was[at] = now;
+      }
+    });
+    return el;
   }
 
   /** BarlineSettings.qml. */

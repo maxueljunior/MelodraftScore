@@ -11025,6 +11025,110 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
   });
 
+  // Item L10f2: the Properties panel's Fretboard diagram section: the diagram clicked (a dot, a kind of mark, a barre),
+  // reached with the arrows and pressed with Enter, its fingers, the Settings tab and Clear; on the three screens, with
+  // nothing cut off. (That the .mscx of each click is the real app's, tools/leve/check-chords.mjs checks.)
+  test('The fretboard diagram in the Properties: its dots, marks, barre, fingers and settings', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/chords/base.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    const diagram = async () => {
+      const { files } = await dumpOf(page);
+      const mscx = files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!];
+      return /<FretDiagram>[\s\S]*?<\/FretDiagram>/.exec(mscx)?.[0] ?? '';
+    };
+    const frame = page.locator('.edit-text .text-frame');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+k');
+    await expect(frame).toHaveCount(1);
+    await page.keyboard.type('C');
+    await page.keyboard.press('Escape');
+    await expect(frame).toHaveCount(0);
+    await page.keyboard.press('F8');
+    await page.locator('.prop [data-sign="harmony"] [data-do="add-fretboard-diagram"]').click();
+    const section = page.locator('.prop [data-sign="fret"]');
+    await expect(section).toBeVisible();
+    const canvas = section.locator('svg.prop-fret');
+    await expect(canvas).toBeVisible();
+    await expect.poll(diagram).toContain('<FretDiagram>');
+    // (a string, from 0 on the left, and a fret, 0 above the first: fretCanvas.ts's cells)
+    const cell = async (string: number, fret: number, modifiers?: ('Shift' | 'Control')[]) => {
+      const box = (await canvas.boundingBox())!;
+      const width = await canvas.evaluate((el) => (el as SVGSVGElement).viewBox.baseVal.width);
+      const scale = box.width / width;
+      await canvas.click({ position: { x: (26 + (string + 0.5) * 44) * scale, y: (fret + 0.5) * 40 * scale }, modifiers });
+    };
+    // A dot, a cross, a barre to the last string, and a second dot on a string with Ctrl
+    await cell(5, 3);
+    await expect.poll(diagram).toMatch(/<string no="5">\s*<dot fret="3">normal<\/dot>/);
+    await section.locator('[data-fret="type"] input[value="1"]').check();
+    await cell(4, 2);
+    await expect.poll(diagram).toMatch(/<string no="4">\s*<dot fret="2">cross<\/dot>/);
+    await section.locator('[data-fret="type"] input[value="0"]').check();
+    const barre = section.locator('input[data-fret="barre"]');
+    await barre.check();
+    await expect(section.locator('input[data-fret="several"]')).toBeDisabled();
+    await expect(section.locator('[data-fret="type"] input').first()).toBeDisabled();
+    await cell(1, 1);
+    await expect.poll(diagram).toContain('<barre start="1" end="-1">1</barre>');
+    await barre.uncheck();
+    await cell(5, 4, ['Control']);
+    await expect.poll(diagram).toMatch(/<string no="5">\s*<dot fret="3">normal<\/dot>\s*<dot fret="4">normal<\/dot>/);
+
+    // The keyboard: to the row above the frets of the first string (not played in C), and Enter takes its cross away,
+    // and marks it open; it is said
+    await canvas.focus();
+    for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowLeft');
+    for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowUp');
+    expect(await diagram()).toMatch(/<string no="0">\s*<marker>cross<\/marker>/);
+    await page.keyboard.press('Enter');
+    await expect.poll(diagram).not.toMatch(/<string no="0">/);
+    await page.keyboard.press('Enter');
+    await expect.poll(diagram).toMatch(/<string no="0">\s*<marker>circle<\/marker>/);
+    await expect(section.locator('.prop-said')).toContainText('6');
+
+    // The fingers, from the lowest string
+    await section.locator('input[data-prop="fret/fretShowFingering"]').check();
+    const fingers = section.locator('.prop-fingers input');
+    await expect(fingers).toHaveCount(6);
+    await fingers.first().fill('1');
+    await fingers.first().press('Enter');
+    await expect.poll(diagram).toContain('<fretFingering>0,0,0,0,0,1</fretFingering>');
+
+    for (const size of [{ width: 1600, height: 1000 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(300);
+      await section.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-results/fret-diagram-${size.width}.png` });
+      const wide = await section.evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(wide, `${size.width}`).toBeLessThanOrEqual(0);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // The Settings tab: seven strings draw seven, and the fret number shows beside the first fret
+    await section.getByRole('tab').nth(1).click();
+    const strings = section.locator('input[data-prop="fret/strings"]');
+    await strings.fill('7');
+    await strings.press('Enter');
+    await expect.poll(() => canvas.evaluate((el) => (el as SVGSVGElement).viewBox.baseVal.width)).toBe(2 * 26 + 7 * 44);
+    const offset = section.locator('input[data-prop="fret/fretOffset"]');
+    await offset.fill('5');
+    await offset.press('Enter');
+    await expect.poll(diagram).toContain('<fretOffset>4</fretOffset>');
+    await expect(canvas.locator('text').first()).toHaveText('5');
+
+    // Clear: no dot, no barre, the fret number and the fingers back
+    await section.locator('[data-do="fret-clear"]').click();
+    await expect.poll(diagram).not.toMatch(/<dot |<barre |<fretOffset>|<fretFingering>/);
+    expect(errors).toEqual([]);
+  });
+
   // Item L10c2: while a text is edited, the text bar takes the note input toolbar's place: Ctrl+B and its buttons format
   // what is typed next (the focus stays in the text), the font and the size go back to the text with Enter, and the
   // bar shows the format at the cursor. On the three screens, with nothing cut off. (That the .mscx of each format is

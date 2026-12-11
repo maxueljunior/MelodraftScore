@@ -8,5 +8,5 @@ let o='';steps.forEach((s,i)=>{const n=i+1;for(const t of s.keys){const [k,w,x,y
  else if(k==='pal')o+=`key:ctrl+f9 wait:1500 text:${w} wait:1500 key:enter wait:1500 key:esc wait:800 `;
  else if(k==='type')o+=`text:${w} wait:600 `;else if(k==='tk')o+=`key:${x} wait:500 `;else if(t==='esc')o+='key:esc wait:900 ';
  else if(k==='dlg')o+=`key:${x} wait:2500 `+y.split(',').map(d=>`key:${d} wait:500 `).join('')+'wait:1500 ';
- else if(t==='undo')o+='key:ctrl+z wait:1200 ';else throw t}
+ else if(k==='app')o+=t.slice(4)+' ';else if(t==='undo')o+='key:ctrl+z wait:1200 ';else if(k!=='eng')throw t}
  const nm=prefix+String(n).padStart(2,'0');o+=`shot:${nm} save:${nm} `});fs.writeFileSync(dir+'/run.txt',o);

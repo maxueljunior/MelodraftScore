@@ -1,0 +1,7 @@
+[
+  {"name":"two diagrams: no nut","keys":["app:click:595,668 wait:1000","eng:pick 595,668","app:click:758,670,ctrl wait:1000","eng:pick 758,670 ctrl","app:click:185,136 wait:2500","app:click:230,387 wait:700","app:click:30,565 wait:700","eng:inspector-set fret/showNut=0"]},
+  {"name":"one with its fret number cleared","keys":["app:click:758,670 wait:1000","eng:pick 758,670","app:click:86,387 wait:700","app:click:157,772 wait:700","eng:inspector-set fret/clear=1"]},
+  {"name":"undone","keys":["app:click:1877,57 wait:1000","eng:action://notation/undo"]},
+  {"name":"a chord symbol: jazz, drop two, until the measure","keys":["app:click:840,650 wait:1000","eng:pick 840,650","app:click:228,413 wait:700","eng:inspector-set harmony/harmonyVoiceLiteral=0","app:click:157,484 wait:1200 key:down wait:300 key:down wait:300 key:down wait:300 key:enter wait:900","eng:inspector-set harmony/harmonyVoicing=3","app:click:157,554 wait:1200 key:down wait:300 key:enter wait:900","eng:inspector-set harmony/harmonyDuration=1"]},
+  {"keptLayout":true,"name":"... its alignment and its bass","keys":["app:click:30,590 wait:700","eng:inspector-set harmony/excludeVerticalAlign=1","app:click:80,656 wait:500 key:ctrl+a wait:200 text:80 wait:200 key:enter wait:900","eng:inspector-set harmony/harmonyBassScale=80"]}
+]

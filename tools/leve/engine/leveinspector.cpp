@@ -12,6 +12,7 @@
  * expressions, tempos, lyrics, chordbrackets), and the Text section (text/textsettingsmodel.cpp). Item L10h6: those of the
  * ornaments, ambituses, images, symbols, bends and tremolo bars (notation/ornaments, ambituses, images, symbols, bends,
  * tremolobars), and the chords of the fretboard diagrams' frame (frames/fretframe/fretframechordssettingsmodel.cpp).
+ * Item L10f2: the fretboard diagrams' (notation/fretdiagrams: fretdiagramsettingsmodel.cpp and internal/fretcanvas.cpp).
  */
 #include "leveinspector.h"
 
@@ -113,6 +114,11 @@ const char CHORDS_UP[] = "fbox/chordsUp";
 const char CHORDS_DOWN[] = "fbox/chordsDown";
 const char CHORDS_RESET[] = "fbox/chordsReset";
 
+//! Item L10f2: FretCanvas::mousePressEvent ("<string>,<fret>,<Shift or barre>,<Ctrl or multiple dots>,<marker type>") and
+//! the button Clear (FretDiagramSettings.qml)
+const char FRET_CLICK[] = "fret/click";
+const char FRET_CLEAR[] = "fret/clear";
+
 //! The notes' "Flag style", a style and not a property: a name of its own for "inspector-set"
 const char STRAIGHT_FLAGS[] = "straight-flags";
 
@@ -158,6 +164,8 @@ struct Lists {
     Items ornaments, ambituses, images, symbols, bends, tremoloBars;
     //! Item L10f: ChordSymbolSettingsModel
     Items harmonies;
+    //! Item L10f2: FretDiagramSettingsModel
+    Items frets;
     //! Item L10h4: the Playback's (PlaybackProxyModel; its notes, fermatas, glissandos and tempo changes are above), and the
     //! Score and part synchronization section's (PartsSettingsModel::requestElements)
     Items arpeggios, breaths, partLinks, partTexts, partExcludes;
@@ -385,6 +393,8 @@ void findSigns(Lists& lists)
         case ElementType::LYRICS: lists.lyrics.push_back(element);
             break;
         case ElementType::HARMONY: lists.harmonies.push_back(element);
+            break;
+        case ElementType::FRET_DIAGRAM: lists.frets.push_back(element);
             break;
         case ElementType::CHORD_BRACKET: lists.chordBrackets.push_back(element);
             break;
@@ -723,6 +733,9 @@ std::vector<Property> propertiesOf(const Lists& lists)
     addFrame(properties, "harmony", &lists.harmonies, { Pid::HARMONY_VOICE_LITERAL, Pid::HARMONY_VOICING, Pid::HARMONY_DURATION,
                                                        Pid::EXCLUDE_VERTICAL_ALIGN, Pid::HARMONY_DO_NOT_STACK_MODIFIERS,
                                                        Pid::HARMONY_BASS_SCALE });
+    addFrame(properties, "fret", &lists.frets, { Pid::MAG, Pid::FRET_STRINGS, Pid::FRET_FRETS, Pid::FRET_NUT, Pid::ORIENTATION,
+                                                 Pid::PLACEMENT, Pid::EXCLUDE_VERTICAL_ALIGN, Pid::FRET_SHOW_FINGERINGS,
+                                                 Pid::FRET_FINGERING, Pid::FRET_OFFSET });
     addFrame(properties, "fbox", &lists.fboxes, { Pid::SIZE_SPATIUM_DEPENDENT, Pid::FRET_FRAME_TEXT_SCALE, Pid::FRET_FRAME_DIAGRAM_SCALE,
                                                   Pid::FRET_FRAME_COLUMN_GAP, Pid::FRET_FRAME_ROW_GAP, Pid::FRET_FRAME_CHORDS_PER_ROW,
                                                   Pid::FRET_FRAME_H_ALIGN, Pid::TOP_GAP, Pid::BOTTOM_GAP,
@@ -950,6 +963,10 @@ std::string shownValue(Pid pid, const PropertyValue& value, const EngravingItem*
         return "null";
     }
     if (pid == Pid::VERSE) {
+        return std::to_string(value.toInt() + 1);
+    }
+    //! (item L10f2: FretDiagramSettingsModel: the fret number from 1)
+    if (pid == Pid::FRET_OFFSET) {
         return std::to_string(value.toInt() + 1);
     }
     double real = 0.0;
@@ -1181,8 +1198,16 @@ bool elementValue(Pid pid, const std::string& text, const EngravingItem* element
             return false;
         }
         //! (item L10h3: the verses from 1)
-        out = PropertyValue(static_cast<int>(real) - (pid == Pid::VERSE ? 1 : 0));
-        return pid != Pid::VERSE || real >= 1;
+        //! (item L10f2: and a diagram's fret number)
+        out = PropertyValue(static_cast<int>(real) - (pid == Pid::VERSE || pid == Pid::FRET_OFFSET ? 1 : 0));
+        //! (item L10f2: the limits of a fretboard diagram's fields, whose numbers the layout draws)
+        switch (pid) {
+        case Pid::VERSE: return real >= 1;
+        case Pid::FRET_STRINGS: return real >= 1 && real <= 12;
+        case Pid::FRET_FRETS:
+        case Pid::FRET_OFFSET: return real >= 1 && real <= 24;
+        default: return true;
+        }
     case P_TYPE::POINT: {
         PointF point;
         if (!parsePoint(text, point)) {
@@ -1320,6 +1345,8 @@ bool elementValue(Pid pid, const std::string& text, const EngravingItem* element
         return parseEnum<AutoCustomHide>(text, int(AutoCustomHide::AUTO), int(AutoCustomHide::HIDE), out);
     case P_TYPE::PLACEMENT_V:
         return parseEnum<PlacementV>(text, int(PlacementV::ABOVE), int(PlacementV::BELOW), out);
+    case P_TYPE::ORIENTATION:
+        return parseEnum<Orientation>(text, int(Orientation::VERTICAL), int(Orientation::HORIZONTAL), out);
     case P_TYPE::DIRECTION_V:
         return parseEnum<DirectionV>(text, int(DirectionV::AUTO), int(DirectionV::DOWN), out);
     case P_TYPE::DIRECTION_H:
@@ -1375,7 +1402,14 @@ bool styleValue(Sid sid, Pid pid, const std::string& shown, PropertyValue& out)
     if (!parseNumber(shown, real)) {
         return false;
     }
-    if (pid == Pid::USER_STRETCH || pid == Pid::HARMONY_BASS_SCALE) {
+    //! Item L10f2: the enums a fretboard diagram's style has
+    if (type == P_TYPE::PLACEMENT_V) {
+        return parseEnum<PlacementV>(shown, int(PlacementV::ABOVE), int(PlacementV::BELOW), out);
+    }
+    if (type == P_TYPE::ORIENTATION) {
+        return parseEnum<Orientation>(shown, int(Orientation::VERTICAL), int(Orientation::HORIZONTAL), out);
+    }
+    if (pid == Pid::USER_STRETCH || pid == Pid::HARMONY_BASS_SCALE || sid == Sid::fretMag) {
         real /= 100;
     }
     switch (type) {
@@ -1814,6 +1848,97 @@ bool chordsAction(Score* score, const Items& fboxes, const std::string& key, con
     }
     score->startCmd(up ? TranslatableString("undoableAction", "Move chord(s) up") : TranslatableString("undoableAction", "Move chord(s) down"));
     box->undoReorderElements(order);
+    score->endCmd();
+    return true;
+}
+
+//! Item L10f2: the diagram the panel draws and edits, null without one alone (FretDiagramSettingsModel::fretDiagram and
+//! areSettingsAvailable): what FretCanvas::draw takes
+std::string fretJson(const Items& frets)
+{
+    if (frets.size() != 1) {
+        return "null";
+    }
+    const FretDiagram* diagram = toFretDiagram(frets.front());
+    std::string dots;
+    for (const auto& [string, list] : diagram->dots()) {
+        for (const FretItem::Dot& dot : list) {
+            if (dot.exists()) {
+                dots += std::string(dots.empty() ? "" : ", ") + "[" + std::to_string(string) + ", " + std::to_string(dot.fret) + ", "
+                        + std::to_string(static_cast<int>(dot.dtype)) + "]";
+            }
+        }
+    }
+    std::string markers;
+    for (const auto& [string, marker] : diagram->markers()) {
+        if (marker.exists()) {
+            markers += std::string(markers.empty() ? "" : ", ") + "[" + std::to_string(string) + ", "
+                       + std::to_string(static_cast<int>(marker.mtype)) + "]";
+        }
+    }
+    std::string barres;
+    for (const auto& [fret, barre] : diagram->barres()) {
+        barres += std::string(barres.empty() ? "" : ", ") + "[" + std::to_string(fret) + ", " + std::to_string(barre.startString) + ", "
+                  + std::to_string(barre.endString) + "]";
+    }
+    std::string fingers;
+    for (const int finger : diagram->fingering()) {
+        fingers += std::string(fingers.empty() ? "" : ", ") + std::to_string(finger);
+    }
+    return "{\"strings\": " + std::to_string(diagram->strings()) + ", \"frets\": " + std::to_string(diagram->frets()) + ", \"offset\": "
+           + std::to_string(diagram->fretOffset()) + ", \"nut\": " + jsonBool(diagram->showNut()) + ", \"slurs\": "
+           + jsonBool(diagram->style().styleB(Sid::barreAppearanceSlur)) + ", \"barWidth\": "
+           + number(diagram->style().styleD(Sid::barreLineWidth)) + ", \"showFingers\": " + jsonBool(diagram->showFingering())
+           + ", \"dots\": [" + dots + "], \"markers\": [" + markers + "], \"barres\": [" + barres + "], \"fingers\": [" + fingers + "]}";
+}
+
+//! Item L10f2: FretCanvas::mousePressEvent, a click on a string (from 0) and a fret (0 above the first); false for args
+//! that are not one
+bool fretClick(Score* score, const Items& frets, const std::string& text)
+{
+    std::vector<int> args;
+    for (size_t from = 0; from <= text.size();) {
+        const size_t comma = std::min(text.find(',', from), text.size());
+        double real = 0.0;
+        if (!parseNumber(text.substr(from, comma - from), real) || real != std::floor(real) || real < 0 || real > 100) {
+            return false;
+        }
+        args.push_back(static_cast<int>(real));
+        from = comma + 1;
+    }
+    if (frets.size() != 1 || args.size() != 5 || args[4] > static_cast<int>(FretDotType::TRIANGLE)) {
+        return false;
+    }
+    FretDiagram* diagram = toFretDiagram(frets.front());
+    const int string = args[0];
+    const int fret = args[1];
+    const bool shift = args[2] != 0;
+    const bool ctrl = args[3] != 0;
+    if (string >= diagram->strings() || fret > diagram->frets()) {
+        return false;
+    }
+    score->startCmd(TranslatableString("undoableAction", "Edit fretboard diagram"));
+    if (fret == 0) {
+        switch (diagram->marker(string).mtype) {
+        case FretMarkerType::CIRCLE:
+            diagram->undoSetFretMarker(string, FretMarkerType::CROSS);
+            break;
+        case FretMarkerType::CROSS:
+            diagram->undoSetFretMarker(string, FretMarkerType::NONE);
+            break;
+        default:
+            diagram->undoSetFretDot(string, 0);
+            diagram->undoSetFretMarker(string, FretMarkerType::CIRCLE);
+            break;
+        }
+    } else if (diagram->dot(string, fret).front().exists() && !shift) {
+        diagram->undoSetFretDot(string, ctrl ? fret : 0, ctrl);
+    } else if (shift) {
+        diagram->undoSetFretBarre(string, fret, ctrl);
+    } else {
+        diagram->undoSetFretDot(string, fret, ctrl, static_cast<FretDotType>(args[4]));
+    }
+    diagram->triggerLayout();
     score->endCmd();
     return true;
 }
@@ -2290,6 +2415,10 @@ std::string signsJson(const Lists& lists)
         + flag("stack", any(lists.harmonies, [](const EngravingItem* item) {
         return item->style().styleB(Sid::verticallyStackModifiers) && toHarmony(item)->hasModifiers();
     })));
+    //! Item L10f2: FretDiagramSettingsModel's areSettingsAvailable and isInFretBox
+    add("fret", lists.frets, flag("single", lists.frets.size() == 1) + ", " + flag("fretBox", any(lists.frets, [](const EngravingItem* item) {
+        return toFretDiagram(item)->isInFretBox();
+    })));
     //! InstrumentNameSettingsModel::openStyleSettings: the first one's kind
     add("instrumentname", lists.instrumentNames, flag("short", !lists.instrumentNames.empty()
                                                        && toInstrumentName(lists.instrumentNames.front())->instrumentNameType()
@@ -2532,6 +2661,26 @@ bool leve::inspectorDo(Score* score, const std::string& code, const std::string&
             }
             return true;
         }
+        if (key == FRET_CLICK) {
+            //! Item L10f2
+            if (!fretClick(score, lists.frets, text)) {
+                return false;
+            }
+            leve::noteInputSelectionNotify(score);
+            return true;
+        }
+        if (key == FRET_CLEAR) {
+            //! Item L10f2: FretCanvas::clear, then the model's fretNumber->resetToDefault() and resetFingerings()
+            if (lists.frets.size() != 1) {
+                return false;
+            }
+            score->startCmd(TranslatableString("undoableAction", "Clear fretboard diagram"));
+            toFretDiagram(lists.frets.front())->undoFretClear();
+            score->endCmd();
+            inspectorDo(score, INSPECTOR_RESET, "fret/fretOffset");
+            inspectorDo(score, INSPECTOR_RESET, "fret/fretFingering");
+            return true;
+        }
         if (chords || key == BEND_CURVE || step || key == "ornament/intervalType") {
             const bool done = chords ? chordsAction(score, lists.fboxes, key, text)
                               : key == BEND_CURVE ? setBendCurve(score, lists.bends, text)
@@ -2661,7 +2810,7 @@ std::string leve::inspectorJson(const Score* score)
                        + (lists.appearance.empty() ? "false" : "true") + ", \"note\": " + (lists.note ? noteJson(score, lists) : "null")
                        + ", \"rest\": " + jsonBool(lists.rest) + ", \"signs\": " + signsJson(lists) + ", \"text\": " + textJson(score, lists)
                        + ", " + rangeJson(score) + ", " + partsJson(lists) + ", \"bend\": " + bendJson(lists.bends)
-                       + ", \"chords\": " + chordsJson(lists.fboxes) + ", \"symbolFonts\": " + symbolFontsJson(score, lists.symbols)
+                       + ", \"chords\": " + chordsJson(lists.fboxes) + ", \"fret\": " + fretJson(lists.frets) + ", \"symbolFonts\": " + symbolFontsJson(score, lists.symbols)
                        + ", \"properties\": {";
     bool first = true;
     for (const Property& property : propertiesOf(lists)) {

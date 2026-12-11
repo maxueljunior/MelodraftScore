@@ -848,7 +848,25 @@ export interface InspectorState {
   bend: InspectorBend | null;
   chords: { title: string; plain: string; visible: boolean }[] | null;
   symbolFonts: string[];
+  /** Item L10f2: the fretboard diagram selected, null without one alone. */
+  fret: InspectorFret | null;
   properties: Record<string, InspectorProperty>;
+}
+/** Item L10f2: a fretboard diagram as the panel draws it: its strings are from 0, the lowest, its frets from 1. A dot:
+ *  [string, fret, FretDotType]; a marker: [string, 1 circle or 2 cross]; a barre: [fret, first string, last (-1: to the
+ *  end)]; its fingers, from the highest string (0: none). */
+export interface InspectorFret {
+  strings: number;
+  frets: number;
+  offset: number;
+  nut: boolean;
+  slurs: boolean;
+  barWidth: number;
+  showFingers: boolean;
+  dots: [string: number, fret: number, type: number][];
+  markers: [string: number, type: number][];
+  barres: [fret: number, from: number, to: number][];
+  fingers: number[];
 }
 /** Item L10h6: the bends selected: hold lines only, whether their hold line and their place on a tablature show, all of
  *  a tablature, dives or dips; and the first one's curve: each point's time (up to 60) and pitch (a hundred a whole tone),

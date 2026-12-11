@@ -584,3 +584,93 @@
   background: none;
   color: inherit;
 }
+/* Item L10f2: the fretboard diagram, its kinds of mark and its fingers */
+.prop-fret {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+  background: #fff;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+}
+.prop-fret:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: 1px;
+}
+.fret-line,
+.fret-nut {
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: square;
+}
+.fret-nut {
+  stroke-width: 7;
+}
+.fret-dot,
+.fret-slur {
+  fill: var(--ink);
+}
+.fret-mark {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+/* (over the lines behind them) */
+.fret-closed {
+  fill: #fff;
+}
+.fret-barre {
+  stroke: var(--ink);
+  stroke-linecap: round;
+}
+.prop-fret text {
+  /* (its size is the drawing's, in fretCanvas.ts) */
+  fill: var(--ink);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.fret-over {
+  fill: var(--jacket);
+  fill-opacity: 0.14;
+}
+.fret-at {
+  fill: none;
+  stroke: none;
+}
+.prop-fret:focus-visible .fret-at {
+  stroke: var(--jacket);
+  stroke-width: 3;
+}
+.fret-icon {
+  width: 20px;
+  height: 20px;
+}
+.fret-icon > * {
+  stroke-width: 2;
+}
+.fret-icon .fret-dot {
+  fill: currentcolor;
+}
+.fret-icon .fret-mark {
+  fill: none;
+  stroke: currentcolor;
+}
+.prop-fingers {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px 6px;
+}
+.prop-finger {
+  display: grid;
+  gap: 4px;
+  text-align: center;
+  font-weight: 650;
+}
+.prop-finger input {
+  padding: 0;
+  text-align: center;
+  font-weight: 400;
+}
