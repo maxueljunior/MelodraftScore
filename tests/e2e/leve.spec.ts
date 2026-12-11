@@ -10923,6 +10923,96 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
   });
 
+  // Item L10c3: the fingerings typed note after note (Space, and Right and Left at the text's edges), Add > Text >
+  // Instrument change, which asks for the instrument, and a text edited that ends, as one change, when another tab is
+  // shown. (That the .mscx of each step is the real app's, tools/leve/check-chords.mjs checks: near-steps.json.)
+  test('Add > Text: fingerings note after note, the instrument change, and the text edited when the tab changes', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/chords/base.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    const mscx = async () => {
+      const { files } = await dumpOf(page);
+      return Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+    };
+    const texts = async (tag: string) => [...(await mscx()).matchAll(new RegExp(`<${tag}>[\\s\\S]*?<text>([^<]*)</text>`, 'g'))].map((m) => m[1]);
+    const count = async (tag: string) => (await mscx()).split(`<${tag}>`).length - 1;
+    const input = page.locator('.text-edit-input');
+    const frame = page.locator('.edit-text .text-frame');
+    const addText = async (name: RegExp) => {
+      await page.getByRole('menuitem', { name: 'Adicionar' }).click();
+      await page.getByRole('menuitem', { name: /^Texto$/ }).hover();
+      await page.getByRole('menuitem', { name }).click();
+    };
+
+    // Fingerings: 1 on the first note, Space, 2, Right at its end, 3, Left in the text, Left at its start (the 2 there,
+    // all of it selected), 4
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await addText(/^Digitação/);
+    await expect(frame).toHaveCount(1);
+    await expect(input).toBeFocused();
+    await page.keyboard.type('1');
+    await page.keyboard.press('Space');
+    await page.keyboard.type('2');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.type('3');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.type('4');
+    await page.keyboard.press('Escape');
+    await expect(frame).toHaveCount(0);
+    expect(await texts('Fingering')).toEqual(['1', '4', '3']);
+    await page.screenshot({ path: 'test-results/fingerings-1600.png' });
+
+    // Add > Text > Instrument change asks for the instrument: cancelled, nothing; chosen, the change
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await addText(/^Mudança de instrumento/);
+    const dialog = page.getByRole('dialog', { name: 'Selecionar instrumento' });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    expect(await count('InstrumentChange')).toBe(0);
+    await addText(/^Mudança de instrumento/);
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('listbox', { name: 'Instrumentos' }).locator('.inst-row').first().click();
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => count('InstrumentChange')).toBe(1);
+    await expect(frame).toHaveCount(0);
+
+    // A staff text edited when another score's tab is shown: back on this one, it is no longer edited, and one Undo
+    // takes all of it away
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+t');
+    await expect(frame).toHaveCount(1);
+    await page.keyboard.type('ab');
+    await page.locator('#file').setInputFiles('tests/fixtures/note-input/recorded.mscz');
+    await expect(page.getByRole('tab', { name: /recorded/ })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
+    await expect(frame).toHaveCount(0);
+    await page.getByRole('tab', { name: /^base/ }).click();
+    await expect(page.getByRole('tab', { name: /^base/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    await expect(frame).toHaveCount(0);
+    expect(await texts('StaffText')).toEqual(['ab']);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect.poll(() => count('StaffText')).toBe(0);
+    expect(await count('InstrumentChange')).toBe(1);
+    expect(errors).toEqual([]);
+  });
+
   // Item L10f: the chord symbols typed, the next one by Space, ";" and Ctrl+Right (and a phone keyboard's space); the
   // Properties panel's Chord symbol section, with its button for the fretboard diagram; and Tools > Realize chord symbols.
   // (That the .mscx of each step is the real app's, tools/leve/check-chords.mjs checks.)

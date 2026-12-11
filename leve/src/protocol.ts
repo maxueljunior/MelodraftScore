@@ -765,6 +765,9 @@ export interface TextEditState {
   /** Item L10f: a figured bass (which moves to the next one by the keys, as a chord symbol) */
   figuredBass: boolean;
   lyrics: boolean;
+  /** Item L10c3: a fingering or a sticking (which moves to the next note's or rest's by Space; by Left and Right at the
+   *  cursor's first and last column too, which the engine does with the keys sent to the text, in their order) */
+  near: boolean;
   /** Item L10c2: the format of the text selected, or the cursor's (TextBase::getProperty: the selected fragments'), as
    *  the text bar shows it: the FontStyle's bits (1 bold, 2 italic, 4 underline, 8 strikethrough; -1 when they differ),
    *  the family ("" when they differ), the size in points (0 when they differ) and the vertical alignment (0 normal, 1

@@ -68,16 +68,19 @@ export function typedOf(event: KeyboardEvent): string {
   return event.key;
 }
 
-/** Item L10f: the texts whose keys move to the next one (Harmony and FiguredBass) */
-export type MovingText = 'harmony' | 'figuredBass' | null;
+/** Item L10f: the texts whose keys move to the next one (Harmony and FiguredBass; item L10c3: 'near', Fingering and
+ *  Sticking, which go to the next note's or rest's) */
+export type MovingText = 'harmony' | 'figuredBass' | 'near' | null;
 
 /** TextBase::isEditAllowed: whether the text edited takes the key (`key` Qt's, `mods` as modifiersOf, `typed` its text);
  *  item L10f: Harmony's and FiguredBass's too: Space (but Ctrl+Space, a space in the text), Ctrl+Left and Right and, in a
- *  chord symbol, ";" and ":" move to the next one, by their shortcuts */
+ *  chord symbol, ";" and ":" move to the next one, by their shortcuts; item L10c3: Fingering's and Sticking's Space. (Their
+ *  Left at the first column and Right at the last go to the engine as the text's keys, which moves there: the page's
+ *  idea of where the cursor is may be a key late.) */
 export function isEditAllowed(key: number, mods: number, typed: string, moving: MovingText = null): boolean {
   if (moving) {
     if (key === KEY_SPACE && mods !== 2) return false;
-    if ((key === QT_KEYS.ArrowLeft || key === QT_KEYS.ArrowRight) && (mods & 2) !== 0) return false;
+    if (moving !== 'near' && (key === QT_KEYS.ArrowLeft || key === QT_KEYS.ArrowRight) && (mods & 2) !== 0) return false;
     if (moving === 'harmony' && (key === KEY_SEMICOLON || key === KEY_COLON)) return false;
   }
   if (key === QT_KEYS.Shift || key === QT_KEYS.Escape || key === QT_KEYS.Tab) return false;

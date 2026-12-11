@@ -12,6 +12,9 @@
 // the app's clicks are the steps' "app:". From a step with "keptLayout" (Exclude from vertical alignment) on, the pages
 // are not compared: the real app keeps the layout made then, which its score opened again does not make (its screen,
 // fNN.png, has the chord symbols where ours are, and not where the reopened score puts them; registry, L10f2).
+// And item L10c3's near-steps.json (mNN.mscz): the fingerings and the stickings typed note after note (Space, Shift+Space,
+// and Left and Right at the text's edges, as the page sends them), and Add > Text > Instrument change (Ctrl+Alt+Shift+F7
+// in the recording; the engine asks for the instrument first, then is given the one the real app's dialog chose).
 //   node tools/leve/check-chords.mjs [--write <folder>]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -92,7 +95,14 @@ function runStep(step, name) {
         const [x, y] = rest[0].split(',').map(Number);
         const unit = PAGE_WIDTH / 675;
         json(call('leve_select', 'number', ['number', 'number', 'number', 'number', 'number', 'number'], [0, (x - 396) * unit, (y - 156) * unit, 12, rest[1] === 'ctrl' ? 2 : 0, 0]));
-      } else if (!act(code, rest.join(' ').replace('=', '\n')).edited) fail(`${name}: ${token} did not edit`);
+      } else {
+        // (item L10c3: Add > Text > Instrument change asks for the instrument first, as the page does it: changing nothing)
+        if (code === 'instrument-change-text') {
+          const asked = act(code);
+          if (asked.dialog !== 'selectinstrument' || asked.edited) fail(`${name}: ${code} did not ask for the instrument`);
+        }
+        if (!act(code, rest.join(' ').replace('=', '\n')).edited) fail(`${name}: ${token} did not edit`);
+      }
     } else if (kind === 'find') {
       act('action://notation/cancel');
       act('action://notation/cancel');
@@ -206,5 +216,6 @@ checkSteps('steps.json', 'c', 255);
 checkSteps('never-steps.json', 'n', 251);
 checkSteps('fret-steps.json', 'f', 255, join(fixtures, 'c18.mscz'));
 checkSteps('panel-steps.json', 'g', 255, join(fixtures, 'c18.mscz'));
+checkSteps('near-steps.json', 'm', 255);
 console.log(failures ? `${failures} failures` : 'no failures');
 process.exit(failures ? 1 : 0);

@@ -1,0 +1,9 @@
+[
+  {"name":"fingerings typed note after note by Space","keys":["find:1","sel:notation-move-right:right","act:fingering-text:ctrl+alt+shift+f3","type:1","act:next-word:space","type:2","act:next-word:space","type:3","esc"]},
+  {"name":"one left empty goes, and back by Shift+Space","keys":["find:4","sel:notation-move-right:right","act:fingering-text:ctrl+alt+shift+f3","type:4","act:next-word:space","act:next-word:space","type:5","act:prev-text-element:shift+space","type:1","esc"]},
+  {"name":"Right at the end, Left in the text and at its start: the one there all selected","keys":["find:6","sel:notation-move-right:right","act:fingering-text:ctrl+alt+shift+f3","type:12","tk:16777236 0 :right","type:3","tk:16777234 0 :left","tk:16777234 0 :left","type:4","esc"]},
+  {"name":"a chord: from its top note down, then the next chord","keys":["find:8","sel:notation-move-right:right","act:interval3:alt+3","act:fingering-text:ctrl+alt+shift+f3","type:5","act:next-word:space","type:3","act:next-word:space","type:2","esc"]},
+  {"name":"stickings: over a measure's rest, and back to the one there","keys":["find:6","sel:notation-move-right:right","sel:notation-move-right:right","sel:notation-move-right:right","sel:notation-move-right:right","act:sticking-text:ctrl+alt+shift+f4","type:R","act:next-word:space","type:L","act:prev-text-element:shift+space","type:RL","esc"]},
+  {"name":"Undo","keys":["undo"]},
+  {"name":"Add > Text > Instrument change: a piccolo","keys":["find:10","sel:notation-move-right:right","eng:instrument-change-text piccolo","app:key:ctrl+alt+shift+f7 wait:4000 clickdlg:330,128 wait:1000 shotall:dlg clickdlg:410,528 wait:3500"]}
+]

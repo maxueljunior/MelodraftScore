@@ -378,7 +378,11 @@ view.follow = playSettings.pan;
 setupTextEdit({
   input: view.textInput,
   send: (code, args) => void noteAction(code, args),
-  moving: () => (selectionShown?.text?.harmony ? 'harmony' : selectionShown?.text?.figuredBass ? 'figuredBass' : null),
+  moving: () =>
+    selectionShown?.text?.harmony ? 'harmony'
+    : selectionShown?.text?.figuredBass ? 'figuredBass'
+    : selectionShown?.text?.near ? 'near'
+    : null,
   next: () => void noteAction('next-word'),
   cancel: () => void noteAction('action://notation/cancel'),
 });
@@ -938,10 +942,24 @@ async function keepMixer(score: OpenScore): Promise<void> {
   score.partsMixer = await engine.request('partsMixer', {});
 }
 
+/** Item L10c3: the editing of the text edited ended (action://notation/cancel, as Esc: TextBase::endEdit joins its
+ *  changes into one), once for the switches asked for meanwhile. The desktop keeps each tab's editing in its own
+ *  NotationInteraction; here the engine holds one notation at a time, and an editing left behind was lost. */
+let textEnding: Promise<unknown> | null = null;
+function endTextEditing(): Promise<unknown> {
+  textEnding ??= noteAction('action://notation/cancel').finally(() => (textEnding = null));
+  return textEnding;
+}
+
 /** Each switch waits for the one before; only the last one asked for is shown. */
 let switching: Promise<void> = Promise.resolve();
 let wanted: OpenScore | null = null;
-function activate(score: OpenScore): Promise<void> {
+function activate(score: OpenScore, textEnded = false): Promise<void> {
+  // Item L10c3: the text edited ends before another tab is shown, its changes joined into one (as Esc does)
+  if (!textEnded && current && current !== score && selectionShown?.text) {
+    wanted = score;
+    return endTextEditing().then(() => (wanted === score ? activate(score, true) : undefined));
+  }
   wanted = score;
   const run = switching.then(async () => {
     if (wanted !== score || !scores.includes(score)) return;
@@ -1224,14 +1242,20 @@ function undoTitle(redo: boolean, name: string | null | undefined, done = false)
 }
 
 /** A tab of the score or of one of its parts (-1 for the score) chosen. */
-function showNotation(score: OpenScore, excerpt: number): Promise<void> {
+function showNotation(score: OpenScore, excerpt: number, textEnded = false): Promise<void> {
   if (score === current && score.parts.view === excerpt) return Promise.resolve();
+  // (item L10c3: the text edited in the notation shown ends first)
+  if (!textEnded && score === current && selectionShown?.text) return endTextEditing().then(() => showNotation(score, excerpt, true));
   if (score !== current && score.parts.view === excerpt) return activate(score);
   return changeParts(score, () => engine.request('view', { excerpt })).then(() => {});
 }
 
 /** A part's tab closed: the part is no longer open, which the desktop saves (and so marks the score not saved). */
-function closePart(score: OpenScore, excerpt: number): Promise<void> {
+function closePart(score: OpenScore, excerpt: number, textEnded = false): Promise<void> {
+  // (item L10c3: the text edited in the part shown ends first)
+  if (!textEnded && score === current && score.parts.view === excerpt && selectionShown?.text) {
+    return endTextEditing().then(() => closePart(score, excerpt, true));
+  }
   return changeParts(score, () => engine.request('partClose', { excerpt }), ['close', excerpt], () => true).then(() => {
     $<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   });
@@ -4788,13 +4812,15 @@ const TEXT_COMMANDS = [
   'figured-bass',
   'fingering-text',
   'sticking-text',
+  // Item L10c3: it asks for its instrument (the engine's dialog "selectinstrument", as the palette's cell)
+  'instrument-change-text',
 ];
 /** Item L10f: the keys that move between the chord symbols (the beats' only there) and the figured bass as they are typed */
 const BEAT_MOVES = ['next-beat-TEXT', 'prev-beat-TEXT'];
+/** Item L10c3: the ones a fingering and a sticking move by, to the next or previous note's or rest's (navigateToNearText) */
+const NEAR_MOVES = ['next-word', 'next-text-element', 'prev-text-element'];
 const TEXT_MOVES = [
-  'next-word',
-  'next-text-element',
-  'prev-text-element',
+  ...NEAR_MOVES,
   ...['longa', 'breve', '1', '2', '4', '8', '16', '32', '64'].map((n) => `advance-${n}`),
 ];
 /** Item L10c2: the formatting of the text edited (registerAction("text-b", &Interaction::toggleBold, &Controller::isEditingText)
@@ -5189,7 +5215,10 @@ const noteCommand = (code: string): Command => ({
   notation: true,
 });
 /** Item L10f: whether the text edited moves to the next one by `code` */
-const textMoves = (code: string): boolean => !!selectionShown?.text?.harmony || (!!selectionShown?.text?.figuredBass && !BEAT_MOVES.includes(code));
+const textMoves = (code: string): boolean =>
+  !!selectionShown?.text?.harmony ||
+  (!!selectionShown?.text?.figuredBass && !BEAT_MOVES.includes(code)) ||
+  (!!selectionShown?.text?.near && NEAR_MOVES.includes(code));
 const COMMANDS: Record<string, Command> = {
   // Item L9r19: Edit grid, which the Inspector's "Configure grid" opens (item L10h)
   'edit-grid-size': {
@@ -5613,6 +5642,8 @@ const SHORTCUTS: Record<string, string[]> = {
   'Ctrl+Y': ['action://notation/redo'],
   // Item L10f: Shift+; as most keyboards type it
   ':': ['prev-beat-TEXT'],
+  // Item L10c3: the previous text's other key (shortcuts.xml's second <seq>), Left at a fingering's or sticking's start
+  Left: ['prev-text-element'],
   Backspace: ['action://notation/delete'],
   // Item L9r3: the full-measure rest's other key
   'Ctrl+Shift+Backspace': ['full-measure-rest'],

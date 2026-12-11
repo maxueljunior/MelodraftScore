@@ -330,6 +330,7 @@
     </SC>
   <SC>
     <key>instrument-change-text</key>
+    <seq>Ctrl+Alt+Shift+F7</seq>
     </SC>
   <SC>
     <key>poet-text</key>

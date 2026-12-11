@@ -4253,11 +4253,12 @@ const char EDIT_TEXT[] = "edit-text";
 const char ADD_DYNAMIC[] = "add-dynamic";
 
 //! registerAction("title-text", [this]() { addText(TextStyleType::TITLE); }) and the others of Add > Text that the app
-//! has (instrument-change-text asks for an instrument first, and the lyrics move between notes as they are typed: not yet,
-//! docs/LEVE.md)
+//! has (the lyrics move between notes as they are typed: not yet, docs/LEVE.md). Item L10c3: instrument-change-text, whose
+//! `args` is the instrument chosen (the page asks for it first, as for the palette's cell: item L10g7)
 bool textStyleOf(const std::string& code, TextStyleType& type)
 {
     static const std::pair<const char*, TextStyleType> codes[] = {
+        { "instrument-change-text", TextStyleType::INSTRUMENT_CHANGE },
         { "title-text", TextStyleType::TITLE }, { "subtitle-text", TextStyleType::SUBTITLE },
         { "composer-text", TextStyleType::COMPOSER }, { "poet-text", TextStyleType::LYRICIST },
         { "part-text", TextStyleType::INSTRUMENT_EXCERPT }, { "frame-text", TextStyleType::FRAME },
@@ -4466,8 +4467,21 @@ bool canAddTextToItem(TextStyleType type, const EngravingItem* item)
     return true;
 }
 
+//! Item L10g7: the instrument chosen for an instrument change applied or dropped (NotationInteraction::selectInstrument's
+//! dialog, which the page shows: it sends the action again with the template's id); empty when none is chosen yet (item
+//! L10c3: Add > Text > Instrument change's too)
+std::string s_changeInstrument;
+//! Item L10g7: an instrument change was dropped with no instrument chosen (the page is to ask for one)
+bool s_instrumentAsked = false;
+//! Item L10g7: the command of the cell applied or dropped is rolled back (selectInstrument gave nothing: rollback)
+bool s_paletteRollback = false;
+//! Item L10g7: a fretboard diagram was applied or dropped (doFinishAddFretboardDiagram, once its command is done)
+bool s_finishFretDiagram = false;
+bool selectInstrument(Score* score, InstrumentChange* instrumentChange);
+
 //! NotationInteraction::addText(type, item): "Add text", then showItem and the editing started (with the word of a
-//! rehearsal mark or a tempo selected)
+//! rehearsal mark or a tempo selected). Item L10c3: an instrument change asks for its instrument (selectInstrument: the
+//! command rolled back and the page asked, s_instrumentAsked, until it is done again with one) and is not edited.
 void addTextTo(Score* score, TextStyleType type, EngravingItem* item, leve::ActionOut& out)
 {
     if (leve::noteInputMode(score)) {
@@ -4479,13 +4493,19 @@ void addTextTo(Score* score, TextStyleType type, EngravingItem* item, leve::Acti
         score->endCmd(true);
         return;
     }
-    //! (an instrument change asks for its instrument first: not one of the app's styles yet)
+    if (text->isInstrumentChange() && !selectInstrument(score, toInstrumentChange(text))) {
+        score->endCmd(true);
+        return;
+    }
     if (text->hasVoiceAssignmentProperties()) {
         text->setInitialTrackAndVoiceAssignment(item->track(), false);
     }
     score->endCmd();
     leve::noteInputSelectionNotify(score);
     out.click.show = text;
+    if (text->isInstrumentChange()) {
+        return;
+    }
     startEditNewText(score, text);
     if (text->isRehearsalMark() || text->isTempoText()) {
         text->cursor()->selectWord();
@@ -4877,16 +4897,6 @@ void selectAndStartEditIfNeeded(Score* score, EngravingItem* element)
     }
 }
 
-//! Item L10g7: the instrument chosen for an instrument change applied or dropped (NotationInteraction::selectInstrument's
-//! dialog, which the page shows: it sends the action again with the template's id); empty when none is chosen yet
-std::string s_changeInstrument;
-//! Item L10g7: an instrument change was dropped with no instrument chosen (the page is to ask for one)
-bool s_instrumentAsked = false;
-//! Item L10g7: the command of the cell applied or dropped is rolled back (selectInstrument gave nothing: rollback)
-bool s_paletteRollback = false;
-//! Item L10g7: a fretboard diagram was applied or dropped (doFinishAddFretboardDiagram, once its command is done)
-bool s_finishFretDiagram = false;
-
 //! NotationInteraction::cleanupDrumsetChanges
 void cleanupDrumsetChanges(Score* score, InstrumentChange* instrumentChange)
 {
@@ -5013,14 +5023,23 @@ bool textMoveCode(const std::string& code)
     return !sidewaysOf(code) && textMoveOf(code).to != TextMove::To::NONE;
 }
 
-//! Whether the text edited moves by `move` (NotationActionController's conditions: the beats only between chord symbols)
+//! Item L10c3: the texts that go to the one of the next or previous note or rest, and only so (resolveTextNavigationAvailable's
+//! NearNoteOrRest without the chord symbols, the figured bass and the lyrics: navigateToNearText)
+bool nearText(const EngravingItem* text)
+{
+    return text->isFingering() || text->isSticking();
+}
+
+//! Whether the text edited moves by `move` (NotationActionController's conditions: the beats only between chord symbols;
+//! item L10c3: a fingering and a sticking only to the next or previous note or rest)
 bool textMoves(const Score* score, const TextMove& move)
 {
     if (move.to == TextMove::To::NONE || !textEditing(score)) {
         return false;
     }
     const EngravingItem* text = s_editData.element;
-    return text->isHarmony() || (text->isFiguredBass() && move.to != TextMove::To::BEAT);
+    return text->isHarmony() || (text->isFiguredBass() && move.to != TextMove::To::BEAT)
+           || (nearText(text) && move.to == TextMove::To::NEAR);
 }
 
 //! NotationInteraction::harmonySegment
@@ -5236,12 +5255,152 @@ void navigateFiguredBass(Score* score, const TextMove& move, leve::ActionOut& ou
     }
 }
 
+//! Item L10c3: NotationInteraction::navigateToNearText (ScoreView::textTab), a fingering's or a sticking's next-word,
+//! next-text-element and prev-text-element: the text of the same kind of the next or previous note (in the chord, its
+//! grace notes, the other voices, then the next chords) or chord or rest, edited with all of it selected, or a new one
+void navigateNearText(Score* score, bool back, leve::ActionOut& out)
+{
+    EngravingItem* oe = s_editData.element;
+    EngravingItem* op = oe->parentItem();
+    if (!op || !(op->isSegment() || op->isNote())) {
+        return;
+    }
+    TextBase* ot = toTextBase(oe);
+    const TextStyleType textStyleType = ot->textStyleType();
+    const ElementType type = ot->type();
+    const staff_idx_t staffIdx = ot->staffIdx();
+    const int minTrack = static_cast<int>(trackZeroVoice(oe->track()));
+    const int maxTrack = minTrack + static_cast<int>(VOICES) - 1;
+    EngravingItem* el = nullptr;
+    //! (the first note of a chord's grace chords and own, from the end that is met first)
+    const auto chordNote = [back](Chord* chord) {
+        const std::vector<Chord*> chordList = chord->allGraceChordsOfMainChord();
+        return back ? chordList.back()->notes().front() : chordList.front()->notes().back();
+    };
+
+    if (op->isNote()) {
+        Note* origNote = toNote(op);
+        Chord* ch = origNote->chord();
+        const std::vector<Note*>& notes = ch->notes();
+        if (origNote != (back ? notes.back() : notes.front())) {
+            auto it = std::find(notes.begin(), notes.end(), origNote);
+            if (it != notes.end()) {
+                el = back ? *std::next(it) : *std::prev(it);
+            }
+        }
+        const std::vector<Chord*> chordList = ch->allGraceChordsOfMainChord();
+        if (!el && ch != (back ? chordList.front() : chordList.back())) {
+            auto it = std::find(chordList.begin(), chordList.end(), ch);
+            if (it != chordList.end()) {
+                el = back ? (*std::prev(it))->notes().front() : (*std::next(it))->notes().back();
+            }
+        }
+        if (!el) {
+            Segment* seg = ch->segment();
+            if (!seg) {
+                return;
+            }
+            const int inc = back ? -1 : 1;
+            const int eTrack = back ? minTrack : maxTrack;
+            for (int track = static_cast<int>(oe->track()) + inc; back ? (track >= eTrack) : (track <= eTrack); track += inc) {
+                EngravingItem* e = seg->element(track);
+                if (e && e->isChord()) {
+                    el = chordNote(toChord(e));
+                    break;
+                }
+            }
+        }
+        if (!el) {
+            Segment* seg = back ? ch->segment()->prev1(SegmentType::ChordRest) : ch->segment()->next1(SegmentType::ChordRest);
+            const int sTrack = back ? maxTrack : minTrack;
+            const int eTrack = back ? minTrack : maxTrack;
+            const int inc = back ? -1 : 1;
+            while (seg && !el) {
+                for (int track = sTrack; back ? (track >= eTrack) : (track <= eTrack); track += inc) {
+                    EngravingItem* e = seg->element(track);
+                    if (e && e->isChord()) {
+                        el = chordNote(toChord(e));
+                        break;
+                    }
+                }
+                seg = back ? seg->prev1(SegmentType::ChordRest) : seg->next1(SegmentType::ChordRest);
+            }
+        }
+    } else {
+        //! the first segment with a chord or a text of the kind
+        Segment* seg = toSegment(op);
+        seg = back ? seg->prev1(SegmentType::ChordRest) : seg->next1(SegmentType::ChordRest);
+        while (seg) {
+            for (int track = minTrack; track <= maxTrack; ++track) {
+                EngravingItem* e = seg->element(track);
+                if (e && e->isChord()) {
+                    el = e;
+                    break;
+                }
+            }
+            if (el) {
+                break;
+            }
+            for (EngravingItem* e : seg->annotations()) {
+                if (e->staffIdx() == staffIdx && e->type() == type && toTextBase(e)->textStyleType() == textStyleType) {
+                    el = seg->firstElement(staffIdx);
+                    break;
+                }
+            }
+            if (el) {
+                break;
+            }
+            seg = back ? seg->prev1(SegmentType::ChordRest) : seg->next1(SegmentType::ChordRest);
+        }
+    }
+    if (!el) {
+        return;
+    }
+
+    //! the text there is
+    EngravingItem* textEl = nullptr;
+    if (op->isNote()) {
+        if (!el->isNote()) {
+            return;
+        }
+        for (EngravingItem* e : toNote(el)->el()) {
+            if (e->type() == type && toTextBase(e)->textStyleType() == textStyleType) {
+                textEl = e;
+                break;
+            }
+        }
+    } else {
+        if (!el->isChordRest()) {
+            return;
+        }
+        for (EngravingItem* e : toChordRest(el)->segment()->annotations()) {
+            if (e->staffIdx() == staffIdx && e->type() == type && toTextBase(e)->textStyleType() == textStyleType) {
+                textEl = e;
+                break;
+            }
+        }
+    }
+
+    doEndEditElement();
+    if (textEl) {
+        TextBase* text = toTextBase(textEl);
+        startEditText(score, text, PointF());
+        text->selectAll(text->cursor());
+        leve::noteInputSelectionNotify(score);
+        out.click.show = text;
+    } else if (type != ElementType::TEMPO_TEXT) {
+        addTextToItem(score, textStyleType, el, out);
+    }
+}
+
 //! NotationActionController's navigation of the text edited: the chord symbol left is heard (playElements) when it has a
 //! text
 void navigateText(Score* score, const TextMove& move, leve::ActionOut& out)
 {
     out.click.wasRange = score->selection().isRange();
-    if (s_editData.element->isHarmony()) {
+    if (nearText(s_editData.element)) {
+        navigateNearText(score, move.back, out);
+    } else if (s_editData.element->isHarmony()) {
         //! (one left empty goes away with its editing)
         const Harmony* harmony = toHarmony(s_editData.element);
         const bool heard = !harmony->plainText().isEmpty() && !harmony->harmonyName().isEmpty();
@@ -5254,6 +5413,34 @@ void navigateText(Score* score, const TextMove& move, leve::ActionOut& out)
     }
     out.click.isRange = score->selection().isRange();
     out.click.changed = true;
+}
+
+//! Item L10c3: a text-key's Left or Right (`args` as textKey's) that a fingering or a sticking edited does not take
+//! (Fingering and Sticking::isEditAllowed: at the cursor's first or last column, no text selected), which the desktop
+//! gives to the shortcuts: -1 for Left's (prev-text-element), 1 for Right's (next-text-element), 2 with a modifier (Ctrl's
+//! is notation-move-left-quickly, whose navigateToTextElementInNearMeasure does nothing there; the others are left
+//! alone), 0 for a key the text takes. Here, so that the keys typed one after the other go in their order.
+int nearTextEdge(const Score* score, const std::string& args)
+{
+    if (!textEditing(score) || !nearText(s_editData.element)) {
+        return 0;
+    }
+    std::istringstream in(args);
+    int key = 0;
+    int mods = 0;
+    if (!(in >> key >> mods) || (key != Key_Left && key != Key_Right)) {
+        return 0;
+    }
+    const TextBase* text = toTextBase(s_editData.element);
+    const TextCursor* cursor = text->cursor();
+    if (cursor->hasSelection()) {
+        return 0;
+    }
+    const bool edge = key == Key_Left ? cursor->column() == 0 : cursor->column() == cursor->curLine().columns();
+    if (!edge) {
+        return 0;
+    }
+    return mods != 0 ? 2 : key == Key_Left ? -1 : 1;
 }
 
 //! NotationInteraction::addFiguredBass
@@ -6872,7 +7059,10 @@ std::string leve::editTextJson(Score* score)
            + "], \"color\": \"" + colorText(text->curColor(opt)) + "\", \"selectionColor\": \""
            + colorText(text->configuration()->selectionColor()) + "\", \"frameColor\": \""
            + colorText(text->configuration()->frameColor()) + "\", \"harmony\": " + (text->isHarmony() ? "true" : "false")
-           + ", \"figuredBass\": " + (text->isFiguredBass() ? "true" : "false") + ", \"lyrics\": " + (text->isLyrics() ? "true" : "false") + ", \"format\": " + textFormatJson(text) + "}";
+           + ", \"figuredBass\": " + (text->isFiguredBass() ? "true" : "false") + ", \"lyrics\": " + (text->isLyrics() ? "true" : "false")
+           //! (item L10c3: a fingering or a sticking, whose Space goes to the next one: Fingering and
+           //! Sticking::isEditAllowed; its Left and Right at the edges are the engine's, nearTextEdge)
+           + ", \"near\": " + (nearText(text) ? "true" : "false") + ", \"format\": " + textFormatJson(text) + "}";
 }
 
 namespace {
@@ -7073,6 +7263,13 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
             return true;
         }
         if (code == TEXT_KEY) {
+            //! (item L10c3: Left and Right at a fingering's or sticking's edge, which it does not take)
+            if (const int edge = nearTextEdge(score, args)) {
+                if (edge != 2) {
+                    navigateText(score, textMoveOf(edge < 0 ? "prev-text-element" : "next-text-element"), out);
+                }
+                return true;
+            }
             return textKey(score, args);
         }
         if (code == TEXT_INPUT || code == TEXT_PREEDIT) {
@@ -7116,7 +7313,16 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         TextStyleType textStyle = TextStyleType::DEFAULT;
         if (textStyleOf(code, textStyle)) {
             out.click.wasRange = score->selection().isRange();
+            //! (item L10c3: the instrument of an instrument change, once the page asked for it: "<template id>")
+            std::istringstream in(args);
+            s_changeInstrument.clear();
+            in >> s_changeInstrument;
+            s_instrumentAsked = false;
             addText(score, textStyle, out);
+            s_changeInstrument.clear();
+            if (s_instrumentAsked) {
+                out.dialog = "selectinstrument";
+            }
             out.click.isRange = score->selection().isRange();
             out.click.changed = true;
             return true;
