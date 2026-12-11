@@ -11,8 +11,9 @@
 //   ['t', text]                      a text alone
 //   ['f', sid, label]                a text to type
 //   ['i', image]                     a picture (leve/public/style): its name, or [cond, image, image]
-//   ['b', label, code]               "Edit text style", of the text style's page `code` (@sid: the one chosen there)
-//   ['w', 'e' | 'v', cond, nodes]    nodes that are on (e) or there (v) only when the styles are so ("sid=value", "sid!value")
+//   ['b', label, code]               "Edit text style", of the text style `code` (@sid: the one chosen there)
+//   ['w', 'e' | 'v', cond, nodes]    nodes that are on (e) or there (v) only when the styles are so ("sid=value", "sid!value",
+//                                    "sid=value|value")
 //   ['x', name, ...]                 what the dialog makes itself (styleDialog.ts)
 // A field's opts (the last one) has `r: 1` when it has a reset button (or the styles it puts back). A radio button's choice
 // with a third item is off. `value` is how a .mss file writes it. A title is what
@@ -38,8 +39,6 @@ function parse(xml) {
   return root;
 }
 
-/** Their place in the pages list; the pages that are not here yet (item L10j3) have no nodes. */
-const LATER = new Set(['chord-symbols', 'fretboard-diagrams', 'text-styles']);
 /** The pages in QML: their files, and their models'; a page of the .ui's own groups has its parts in them */
 const QML = {
   'measure-number': [['MeasureNumbersPage'], ['measurenumberspage']],
@@ -51,6 +50,8 @@ const QML = {
   volta: [['VoltasPage'], ['voltaspage']],
   'glissando-note-line': [['GlissandoSection', 'NoteLineSection'], ['glissandosection', 'notelinesection']],
   bend: [['BendsPage'], ['bendspage']],
+  'chord-symbols': [['ChordSymbolsPage'], ['chordsymbolspage']],
+  'fretboard-diagrams': [['FretboardsPage'], ['fretboardspage']],
   'hammer-ons-pull-offs-and-tapping': [['HammerOnPullOffTappingPage'], ['hammeronpullofftappingpage']],
 };
 const PERCENT = /([\w]+)\s*,\s*(true|false)\s*,\s*([\w]+)\s*,\s*(\w+)\s*\}/g;
@@ -204,7 +205,14 @@ export function stylePages(uiText, cppText, text, qmlDir, textStyles) {
           leave();
           out.push(...nodesOf(widget));
           break;
-        case 'QPushButton': case 'QToolButton': case 'Line': case 'QDialogButtonBox':
+        case 'QPushButton':
+          // (the lyrics': EditStyle's editLyricsTextStyleButton)
+          if (name === 'editLyricsTextStyleButton') {
+            leave();
+            out.push(['b', words(widget, 'text'), 'lyrics-odd-lines']);
+          }
+          break;
+        case 'QToolButton': case 'Line': case 'QDialogButtonBox':
           break;
         default:
           throw new Error(`${name}: a ${kind}`);
@@ -312,6 +320,20 @@ export function stylePages(uiText, cppText, text, qmlDir, textStyles) {
       const below = nodesOf({ tag: 'root', k: [child(inside, 'groupBox_tied_fret_marks'), child(inside, 'tieParen')] });
       return [['g', words(widget, 'title'), [['t', t(inside, 'label')], ['x', 'tablature', t(inside, 'label_4'), t(inside, 'label_57'), rows]]], ...below];
     },
+    // (item L10j3: the text styles' page, whose controls are those of the style chosen)
+    textStyles: () => null,
+    groupBox_editTextStyle: (widget) => {
+      use('tupletUseSymbols');
+      const names = {
+        font: 'label_208', size: 'label_207', lines: 'label_14711', follow: 'textStyleSpatiumDependent', tuplet: 'tupletUseSymbols', scale: 'label_14712', symbolSize: 'label_14713',
+        style: 'label_209', align: 'label_210', color: 'textStyleColorLabel', offset: 'label_186', frame: 'label_202', border: 'label_203', fill: 'label_204', width: 'label_205',
+        padding: 'label_206', round: 'label_212', name: 'labelStyleName',
+      };
+      return [['x', 'textStyles', {
+        ...Object.fromEntries(Object.entries(names).map(([key, name]) => [key, t(widget, name)])), symbols: words(child(widget, 'groupBox_musicalSymbols'), 'title'),
+        none: text(N, 'None', 'no frame for text'), rectangle: text(N, 'Rectangle'), circle: text(N, 'Circle'),
+      }]];
+    },
     tieParen: (widget, take, out, nodes) => [['g', words(widget, 'title'), nodes(widget), 'tieParen']],
   };
   // (its grid has texts after its fields: "from top of staff"; its list of fonts has only one, so there is nothing to choose)
@@ -339,7 +361,7 @@ export function stylePages(uiText, cppText, text, qmlDir, textStyles) {
     if (boxes.length && boxes.length !== parts.length) throw new Error(`${boxes.length} groups in ${code}`);
     return parts.flatMap((nodes, at) => (boxes.length ? [['g', words(boxes[at], 'title'), nodes]] : nodes));
   };
-  const done = codes.map((code, at) => ({ code, title: titles[at], nodes: LATER.has(code) ? null : QML[code] ? qmlNodes(code, pages[at]) : nodesOf(pages[at]) }));
+  const done = codes.map((code, at) => ({ code, title: titles[at], nodes: QML[code] ? qmlNodes(code, pages[at]) : nodesOf(pages[at]) }));
   const left = [...controls.keys()].filter((name) => !seen.has(name));
   return { pages: done, left };
 }

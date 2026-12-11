@@ -1888,6 +1888,7 @@ const dialogSources = Object.fromEntries(
     'notation/editstyle/bends': [styleQml, 'BendsPage.qml'],
     'notation/editstyle/hammeronpulloff': [styleQml, 'HammerOnPullOffTappingPage.qml'],
     'notation/editstyle/repeatplaycount': [styleQml, 'RepeatPage.qml'],
+    'notation/editstyle/chordsymbols': [styleQml, 'ChordSymbolsPage.qml'],
     inspector: [styleQml, 'TiesSection.qml'],
     global: [styleQml, 'SlursSection.qml'],
   }).map(([context, [dir, file]]) => [context, entity(readFileSync(join(dir, file), 'utf8'))]),
@@ -2000,6 +2001,8 @@ const styleText = (context, en, comment = '') => {
 const styleSource = readFileSync(join(ms, 'src/engraving/style/textstyle.cpp'), 'utf8');
 const styleTextStyles = [];
 const styleOffsets = {};
+const styleSids = {};
+const TEXT_STYLE_PROPERTIES = ['FontFace', 'FontSize', 'LineSpacing', 'SizeSpatiumDependent', 'FontStyle', 'Color', 'TextAlign', 'Offset', 'FrameType', 'FramePadding', 'FrameWidth', 'FrameRound', 'FrameBorderColor', 'FrameFillColor', 'MusicalSymbolsScale', 'MusicalSymbolsSize', 'Position'];
 for (const [, name] of readFileSync(join(ms, 'src/engraving/types/types.h'), 'utf8').match(/enum class TextStyleType[^{]*\{([\s\S]*?)TEXT_TYPES/)[1].matchAll(/^\s*([A-Z][A-Z_0-9]+)/gm)) {
   if (name === 'DEFAULT') continue;
   const [, written] = typesConv.match(new RegExp(`\\{ TextStyleType::${name},\\s*"([^"]+)"`));
@@ -2007,9 +2010,19 @@ for (const [, name] of readFileSync(join(ms, 'src/engraving/types/types.h'), 'ut
   const [, offset] = styleSource.match(new RegExp(`const TextStyle ${kept} [\\s\\S]*?TextStylePropertyType::Offset,\\s*Sid::(\\w+)`));
   styleTextStyles.push([written, styleText(null, textStyles[styleTextStyles.length])]);
   styleOffsets[written] = offset;
+  const [, table] = styleSource.match(new RegExp(`const TextStyle ${kept} \\{ \\{([\\s\\S]*?)\\} \\};`));
+  const sids = new Map([...table.matchAll(/TextStylePropertyType::(\w+),\s*Sid::(\w+)/g)].map(([, type, sid]) => [type, sid]));
+  // (some have no line spacing or no position: "-")
+  if (sids.size < TEXT_STYLE_PROPERTIES.length - 1) throw new Error(`${sids.size} properties of ${name}`);
+  styleSids[written] = TEXT_STYLE_PROPERTIES.map((type) => sids.get(type) ?? '-').join(' ');
 }
+// Item L10j3: the text styles that can be edited, in their order: [code, .mss value, title, the styles of its properties]
+const stylePage = readFileSync(join(widgets, 'editstyle.cpp'), 'utf8');
+const editedCodes = [...stylePage.match(/ALL_TEXT_STYLE_SUBPAGE_CODES \{([\s\S]*?)\};/)[1].matchAll(/"([^"]+)"/g)].map(([, code]) => code);
+const editedStyles = styleTextStyles.filter(([written]) => written !== 'dynamics').map(([written, title], at) => [editedCodes[at], written, title, styleSids[written]]);
+if (editedStyles.length !== editedCodes.length) throw new Error(`${editedStyles.length} text styles, ${editedCodes.length} codes`);
 const { pages: stylePageList, left: styleLeft } = stylePages(readFileSync(join(widgets, 'editstyle.ui'), 'utf8'), readFileSync(join(widgets, 'editstyle.cpp'), 'utf8'), styleText, styleQml, styleTextStyles);
-if (styleLeft.join() !== 'tupletUseSymbols') throw new Error(`not in the Style dialog's pages: ${styleLeft}`);
+if (styleLeft.length) throw new Error(`not in the Style dialog's pages: ${styleLeft}`);
 const styleOwn = (en, comment) => styleTexts[styleText('notation/editstyle', en, comment)];
 const styleUi = (en) => styleTexts[styleText('EditStyleBase', en)];
 // (the two that say the original's name are the app's own)
@@ -2025,6 +2038,16 @@ const styleDialogTexts = {
 Object.assign(styleDialogTexts, {
   width: { en: 'Width', pt: 'Largura', es: 'Ancho', fr: 'Largeur', de: 'Breite', ja: '幅', zh: '宽度' },
   height: { en: 'Height', pt: 'Altura', es: 'Altura', fr: 'Hauteur', de: 'Höhe', ja: '高さ', zh: '高度' },
+  textStyle: inspectorText('Text style'), bold: inspectorText('Bold'), italic: inspectorText('Italic'), underline: inspectorText('Underline'), strike: inspectorText('Strikethrough'),
+  alignLeft: inspectorText('Align left'), alignCenter: inspectorText('Align center'), alignRight: inspectorText('Align right'), justify: inspectorText('Justify'),
+  alignTop: inspectorText('Align top'), alignMiddle: inspectorText('Align middle'), alignBottom: inspectorText('Align bottom'), alignBaseline: inspectorText('Align baseline'),
+  placeLeft: inspectorText('Left-align text box to note/rest'), placeCenter: inspectorText('Horizontally center text box to note/rest'), placeRight: inspectorText('Right-align text box to note/rest'),
+  transparent: { en: 'Transparent', pt: 'Transparente', es: 'Transparente', fr: 'Transparent', de: 'Transparent', ja: '透明', zh: '透明' },
+  millimetres: styleTexts[styleText('global', 'mm')], spaces: styleTexts[styleText('global', 'sp')], lines: styleTexts[styleText('EditStyleBase', 'li')],
+  chordFile: { en: 'Chord symbols file', pt: 'Arquivo de cifras', es: 'Archivo de cifrado', fr: 'Fichier d’accords', de: 'Akkordsymbol-Datei', ja: 'コードネームのファイル', zh: '和弦记号文件' },
+  chooseFile: { en: 'Choose file…', pt: 'Escolher arquivo…', es: 'Elegir archivo…', fr: 'Choisir un fichier…', de: 'Datei wählen …', ja: 'ファイルを選択…', zh: '选择文件…' },
+  noFile: { en: 'No file chosen', pt: 'Nenhum arquivo escolhido', es: 'Ningún archivo elegido', fr: 'Aucun fichier choisi', de: 'Keine Datei gewählt', ja: 'ファイル未選択', zh: '未选择文件' },
+  notChords: { en: 'This is not a chord symbols file.', pt: 'Este não é um arquivo de cifras.', es: 'Este no es un archivo de cifrado.', fr: 'Ce n’est pas un fichier d’accords.', de: 'Dies ist keine Akkordsymbol-Datei.', ja: 'これはコードネームのファイルではありません。', zh: '这不是和弦记号文件。' },
   lock: { en: 'Same width and height', pt: 'Largura e altura iguais', es: 'Ancho y altura iguales', fr: 'Largeur et hauteur égales', de: 'Breite und Höhe gleich', ja: '幅と高さを同じにする', zh: '宽度与高度相同' },
 });
 const styleMacros = [
@@ -2041,7 +2064,7 @@ const styleDataText = `// Written by tools/leve/menus.mjs and style-pages.mjs fr
 // Item L10j: the Style dialog's pages (see style-pages.mjs for the nodes) and texts, downloaded with the dialog.
 type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
 
-export interface StyleNumber { m: number; M: number; s: number; d: number; u: string | number; p?: 1; a?: number; r?: 1; k?: 1 }
+export interface StyleNumber { m: number; M: number; s: number; d: number; u: string | number; p?: 1; a?: number; r?: 1 | string[]; k?: 1 }
 export interface StyleOpts { r?: 1 | string[]; i?: 1; m?: number; M?: number; s?: number }
 type Choices = [string, number, 1?][];
 export type StyleImage = string | [string[], StyleImage, StyleImage];
@@ -2062,6 +2085,9 @@ export type StyleNode =
   | ['x', 'optimize', number]
   | ['x', 'headers', 'Header' | 'Footer', number[], number[]]
   | ['x', 'macros']
+  | ['x', 'preview', number, string]
+  | ['x', 'chords', string]
+  | ['x', 'textStyles', Record<'font' | 'size' | 'lines' | 'follow' | 'tuplet' | 'scale' | 'symbolSize' | 'style' | 'align' | 'color' | 'offset' | 'frame' | 'border' | 'fill' | 'width' | 'padding' | 'round' | 'name' | 'symbols' | 'none' | 'rectangle' | 'circle', number>]
   | ['x', 'tablature', number, number, [number, string, string][]];
 
 export const STYLE_DIALOG: Record<${Object.keys(styleDialogTexts).map((key) => `'${key}'`).join(' | ')}, InLanguages> = ${JSON.stringify(styleDialogTexts)};
@@ -2071,9 +2097,12 @@ export const STYLE_MACROS: [string, InLanguages][] = ${JSON.stringify(styleMacro
 /** Item L10j2: the style of a text style's place (TextStylePropertyType::Offset), by the text style */
 export const STYLE_OFFSETS: Record<string, string> = ${JSON.stringify(styleOffsets)};
 
+/** Item L10j3: the text styles that can be edited: [code, the .mss file's name of it, title, the styles of its properties in TextStylePropertyType's order ("-": none)] */
+export const STYLE_TEXT_STYLES: [string, string, number, string][] = ${JSON.stringify(editedStyles)};
+
 export const STYLE_TEXTS: InLanguages[] = ${JSON.stringify(styleTexts)};
 
-export const STYLE_PAGES: { code: string; title: number; nodes: StyleNode[] | null }[] = ${JSON.stringify(stylePageList)};
+export const STYLE_PAGES: { code: string; title: number; nodes: StyleNode[] }[] = ${JSON.stringify(stylePageList)};
 `;
 const staffSamplesText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // Item L10h5: the sample scores of Edit staff type's preview (src/notationscene/widgets/resources), downloaded with it.

@@ -5,6 +5,9 @@
  */
 #include "levestyle.h"
 
+#include <sys/stat.h>
+
+#include <cstdio>
 #include <vector>
 
 #include "global/io/buffer.h"
@@ -133,6 +136,24 @@ void resetAll(Score* score)
     score->cmdResetAllStyles(except);
 }
 
+//! Item L10j3: ChordSymbolsPageModel::selectChordDescriptionFile: the file chosen ("name\ntext") kept where the chord
+//! list reads it, by its whole name (ChordList::read)
+void chordFile(Score* score, const std::string& args)
+{
+    static const std::string FOLDER = "/chord-files";
+    const size_t end = args.find('\n');
+    if (end == std::string::npos || end == 0 || args.find('/') < end) {
+        return;
+    }
+    ::mkdir(FOLDER.c_str(), 0777);
+    const std::string path = FOLDER + "/" + args.substr(0, end);
+    if (FILE* file = std::fopen(path.c_str(), "wb")) {
+        std::fwrite(args.data() + end + 1, 1, args.size() - end - 1, file);
+        std::fclose(file);
+        setValue(score, Sid::chordDescriptionFile, String::fromStdString(path));
+    }
+}
+
 //! What was done in the dialog (levestyle.h), in the command open
 void apply(Score* score, const std::string& args)
 {
@@ -167,6 +188,8 @@ void apply(Score* score, const std::string& args)
                     setValue(score, sid, value);
                 }
             }
+        } else if (one[0] == 'C') {
+            chordFile(score, name);
         } else if (one[0] == 'P') {
             applyToAllParts(score);
         }

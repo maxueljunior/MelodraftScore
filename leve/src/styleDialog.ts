@@ -6,7 +6,7 @@ import './styleDialog.css';
 import { button, makeDialog } from './dialog';
 import { asked, bare, check, make, newId, number, select, type NumberField, type PropertyDialogsHost } from './dialogFields';
 import { lang, t } from './i18n';
-import { STYLE_DIALOG, STYLE_MACROS, STYLE_OFFSETS, STYLE_PAGES, STYLE_TEXTS, type StyleImage, type StyleNode, type StyleNumber } from './styleData';
+import { STYLE_DIALOG, STYLE_MACROS, STYLE_OFFSETS, STYLE_PAGES, STYLE_TEXTS, STYLE_TEXT_STYLES, type StyleImage, type StyleNode, type StyleNumber } from './styleData';
 
 export type StyleHost = Pick<PropertyDialogsHost, 'engine' | 'apply'>;
 
@@ -20,21 +20,23 @@ interface StyleStart {
 }
 type Values = Map<string, string>;
 
-/** The page shown last (EditStyle's styleDialogLastPageIndex) */
+/** The page and the text style shown last (EditStyle's styleDialogLastPageIndex and styleDialogLastSubPageIndex) */
 let lastPage = 'score';
+let lastTextStyle = 'title';
 
 const text = (at: number | string): string => (typeof at === 'number' ? STYLE_TEXTS[at][lang] : at);
 
-/** The styles that are a pair, with the names of its two parts in a .mss file */
-const pairs = new Map<string, [string, string]>();
+/** The styles of more than one number (a point, a size, a color), with the names of their parts in a .mss file */
+const PARTS = [['x', 'y'], ['w', 'h'], ['r', 'g', 'b', 'a']];
+const parted = new Map<string, string[]>();
 
-/** The styles of a .mss file: a point is "x,y", a size "w,h", and the rest as the file writes it */
+/** The styles of a .mss file: a point is "x,y", a size "w,h", a color "r,g,b,a", and the rest as the file writes it */
 function stylesOf(xml: string): Values {
   const styles: Values = new Map();
   const root = new DOMParser().parseFromString(xml, 'application/xml').querySelector('Style');
   for (const el of root?.children ?? []) {
-    const parts: [string, string] | null = el.hasAttribute('x') ? ['x', 'y'] : el.hasAttribute('w') ? ['w', 'h'] : null;
-    if (parts) pairs.set(el.tagName, parts);
+    const parts = PARTS.find(([first]) => el.hasAttribute(first));
+    if (parts) parted.set(el.tagName, parts);
     styles.set(el.tagName, parts ? parts.map((part) => el.getAttribute(part)).join(',') : (el.textContent ?? ''));
   }
   return styles;
@@ -102,10 +104,9 @@ class StyleEditor {
   /** A style's value, without its consequences */
   private put(sid: string, value: string): void {
     if (same(this.value(sid), value)) return;
-    const pair = pairs.get(sid);
-    const [first, second] = value.split(',');
+    const numbers = value.split(',');
     this.values.set(sid, value);
-    this.record(sid, pair ? `V<${sid} ${pair[0]}="${first}" ${pair[1]}="${second}"/>` : `V<${sid}>${escaped(value)}</${sid}>`);
+    this.record(sid, parted.has(sid) ? `V<${sid} ${parted.get(sid)!.map((part, at) => `${part}="${numbers[at]}"`).join(' ')}/>` : `V<${sid}>${escaped(value)}</${sid}>`);
   }
 
   /** A control's change (EditStyle::valueChanged) */
@@ -120,6 +121,11 @@ class StyleEditor {
     if (sid === 'musicalSymbolFont' && !this.is('dynamicsOverrideFont', '1')) this.put('dynamicsFont', kept);
     if (load) this.record('', `F ${kept}`);
     this.put(sid, kept);
+    // (ChordSymbolsPageModel::setChordStyle)
+    if (sid === 'chordStyle' && kept !== 'custom') {
+      if (kept === 'legacy') this.put('chordBassNoteStagger', '0');
+      this.put('chordDescriptionFile', `chords_${kept}.xml`);
+    }
     if (sid === 'oldStyleMultiMeasureRests' && kept === '1') this.put('singleMeasureMMRestUseNormalRest', '1');
     this.changed();
     if (load) void this.reload();
@@ -201,6 +207,8 @@ class StyleEditor {
         return this.is('lyricsLimitDashCount', '1') && Number(this.value('lyricsMaxDashCount')) <= 1;
       case 'dynamicsHairpinsAboveForVocalStaves':
         return this.is('dynamicsHairpinVoiceBasedPlacement', '1');
+      case 'chordBassNoteStagger':
+        return this.is('chordStyle', 'legacy');
       case 'doubleBarlineBeforeKeySig':
       case 'doubleBarlineBeforeTimeSig':
         return !this.is('barlineBeforeSigChange', '1');
@@ -214,16 +222,18 @@ class StyleEditor {
     update();
   }
 
-  /** Whether the styles are so ("sid=value" or "sid!value", all of them) */
+  /** Whether the styles are so ("sid=value", "sid=value|value" or "sid!value", all of them) */
   private holds(cond: string[]): boolean {
     return cond.every((one) => {
       const [, sid, op, value] = one.match(/^(\w+)([=!])(.*)$/)!;
-      return this.is(sid, value) === (op === '=');
+      return value.split('|').includes(this.value(sid)) === (op === '=');
     });
   }
 
   /** A control's line: the control with its name, and the reset button (`resets`: of the styles it puts back) */
-  private row(sid: string, control: HTMLElement, name: string, resets: boolean | string[]): HTMLElement {
+  private row(sid: string, control: HTMLElement, label: string, resets: boolean | 1 | string[]): HTMLElement {
+    // (one button for more than one style is the group's)
+    const name = Array.isArray(resets) && this.code !== 'text-styles' ? this.title : label;
     const el = make('div', 'st-row');
     el.dataset.style = sid;
     const sids = Array.isArray(resets) ? resets : [sid];
@@ -236,7 +246,7 @@ class StyleEditor {
       back.addEventListener('click', () => this.reset(sids));
       this.bind(() => {
         // (the one of the number of dashes is on with its number off)
-        const off = sids.every((one) => this.isDefault(one)) || (sid !== 'lyricsMaxDashCount' && this.off(sid));
+        const off = sids.every((one) => this.isDefault(one)) || (sid !== 'lyricsMaxDashCount' && !Array.isArray(resets) && this.off(sid));
         // (the keys stay in the dialog)
         if (off && document.activeElement === back) el.querySelector<HTMLElement>('input:not(:disabled), select')?.focus();
         back.disabled = off;
@@ -260,7 +270,7 @@ class StyleEditor {
   }
 
   private labelled(name: string, control: HTMLElement): HTMLElement {
-    const el = make('div', 'st-field');
+    const el = make('div', `st-field${name ? '' : ' st-bare'}`);
     el.append(make('span', 'pd-label', name), control);
     return el;
   }
@@ -315,10 +325,12 @@ class StyleEditor {
         return el;
       }
       case 'b': {
-        // (the text styles' page is item L10j3's)
         const el = button(text(node[1]), 'btn st-edit-text');
-        el.setAttribute('aria-disabled', 'true');
-        el.title = t('notYet');
+        el.addEventListener('click', () => {
+          const [, , to] = node;
+          lastTextStyle = to.startsWith('@') ? (STYLE_TEXT_STYLES.find(([, written]) => this.is(to.slice(1), written))?.[0] ?? lastTextStyle) : to;
+          this.showPage('text-styles');
+        });
         return el;
       }
       case 'f': {
@@ -353,7 +365,7 @@ class StyleEditor {
           (value) => this.set(sid, kind === 'y' ? `${spec.k ? this.value(sid).split(',')[0] : 0},${value}` : String(value / scale)),
         );
         if (spec.a !== undefined) field.el.append(make('span', 'dlg-unit', text(spec.a)));
-        return this.row(sid, this.labelled(label === '' ? '' : name, field.el), name, !!spec.r);
+        return this.row(sid, this.labelled(label === '' ? '' : name, field.el), name, spec.r ?? false);
       }
       case 'o': {
         const [, sid, label, opts] = node;
@@ -368,11 +380,11 @@ class StyleEditor {
           input.checked = this.is(sid, '1') !== !!opts.i;
           input.disabled = this.off(sid);
         });
-        return this.row(sid, el, bare(text(label)), !!opts.r);
+        return this.row(sid, el, bare(text(label)), opts.r ?? false);
       }
       case 's': {
         const [, sid, label, list, opts] = node;
-        const name = bare(text(label));
+        const name = label === '' ? this.title : bare(text(label));
         const choices: [string, string][] =
           list === 'fonts'
             ? this.start.fonts.map(([font]) => [font, font])
@@ -386,7 +398,7 @@ class StyleEditor {
           el.value = choices.find(([value]) => value.toLowerCase() === now)?.[0] ?? '';
           el.disabled = this.off(sid);
         });
-        return this.row(sid, this.labelled(name, el), name, !!opts.r);
+        return this.row(sid, this.labelled(label === '' ? '' : name, el), name, opts.r ?? false);
       }
       case 'r': {
         const [, sid, label, choices, opts] = node;
@@ -410,7 +422,7 @@ class StyleEditor {
           one.append(input, make('span', '', text(title)));
           el.append(one);
         }
-        return this.row(sid, el, name, Array.isArray(opts.r) ? opts.r : !!opts.r);
+        return this.row(sid, el, name, opts.r ?? false);
       }
       case 'x':
         return this.own(node);
@@ -425,7 +437,7 @@ class StyleEditor {
   private before: number | string = '';
 
   private group([, title, nodes, sid, on, kind]: Extract<StyleNode, ['g', ...unknown[]]>, depth: number): HTMLElement {
-    const name = text(title);
+    const name = bare(text(title));
     const wrap = make(depth ? 'div' : 'section', depth ? 'st-group' : 'dlg-sec');
     const inside = make('fieldset', 'st-in');
     this.title = name;
@@ -471,6 +483,15 @@ class StyleEditor {
       });
       return el;
     }
+    if (node[1] === 'preview') {
+      // (how a fret number looks with its suffix)
+      const [, , label, sid] = node;
+      const el = make('p', 'dlg-text');
+      this.bind(() => (el.textContent = `${text(label)} 3${this.value(sid)}`));
+      return el;
+    }
+    if (node[1] === 'chords') return this.chordFile(node[2]);
+    if (node[1] === 'textStyles') return this.textStyles(node[2]);
     if (node[1] === 'scale') {
       const [, , sid, lock, label] = node;
       const name = bare(text(label));
@@ -561,6 +582,174 @@ class StyleEditor {
     return el;
   }
 
+  /** ChordSymbolsPage.qml: the chord symbols' own file */
+  private chordFile(sid: string): HTMLElement {
+    const el = make('div', 'st-file');
+    const name = make('output', 'st-file-name');
+    const choose = button(STYLE_DIALOG.chooseFile[lang], 'btn');
+    const error = make('p', 'st-error');
+    error.setAttribute('role', 'alert');
+    choose.addEventListener('click', async () => {
+      const { pickChords } = await import('./styleFiles');
+      const file = await pickChords();
+      if (!file || !el.isConnected) return;
+      const xml = new DOMParser().parseFromString(file.text, 'application/xml');
+      const good = xml.querySelector('museScore > :is(font, token, chord, renderRoot)') && !xml.querySelector('parsererror');
+      error.textContent = good ? '' : STYLE_DIALOG.notChords[lang];
+      if (!good) return;
+      const kept = file.name.replace(/[/\\]/g, '_');
+      this.values.set(sid, `/chord-files/${kept}`);
+      this.record(sid, `C ${kept}\n${file.text}`);
+      this.changed();
+    });
+    this.bind(() => {
+      const now = this.value(sid);
+      name.textContent = /^chords_(std|jazz|legacy)\.xml$/.test(now) ? STYLE_DIALOG.noFile[lang] : (now.split(/[/\\]/).pop() ?? '');
+    });
+    el.append(this.labelled(STYLE_DIALOG.chordFile[lang], name), choose, error);
+    return el;
+  }
+
+  /** A style's color, with its reset button */
+  private color(sid: string, name: string): HTMLElement {
+    const input = make('input', 'pd-color');
+    input.type = 'color';
+    input.setAttribute('aria-label', name);
+    const none = make('span', 'dlg-unit', STYLE_DIALOG.transparent[lang]);
+    const line = make('span', 'st-color');
+    line.append(input, none);
+    // (the browser's chooser has no transparency: the color keeps the one it had, unless that hides it)
+    input.addEventListener('input', () => {
+      const alpha = this.value(sid).split(',')[3] ?? '255';
+      const numbers = [1, 3, 5].map((at) => Number.parseInt(input.value.slice(at, at + 2), 16));
+      this.set(sid, [...numbers, alpha === '0' ? '255' : alpha].join(','));
+    });
+    this.bind(() => {
+      const [r, g, b, a] = this.value(sid).split(',').map(Number);
+      input.value = `#${[r, g, b].map((one) => (one || 0).toString(16).padStart(2, '0')).join('')}`;
+      none.hidden = a !== 0;
+    });
+    return this.row(sid, this.labelled(name, line), name, true);
+  }
+
+  /** The text styles' page: the one chosen in a list, and its properties (EditStyle::textStyleChanged) */
+  private textStyles(titles: Extract<StyleNode, ['x', 'textStyles', unknown]>[2]): HTMLElement {
+    const el = make('div', 'st-text');
+    const named = (key: keyof typeof titles): string => bare(text(titles[key]));
+    // (the user's twelve by the names the score gives them)
+    const userName = (code: string): string => (code.startsWith('user') ? `${code}Name` : '');
+    const title = ([code, , at]: (typeof STYLE_TEXT_STYLES)[number]): string => this.value(userName(code)) || text(at);
+    const chooser = select(
+      STYLE_TEXT_STYLES.map((style) => [style[0], title(style)]),
+      lastTextStyle,
+      (code) => {
+        lastTextStyle = code;
+        this.showPage('text-styles');
+        document.querySelector<HTMLElement>('#style-dlg .st-text > .pd-row select')?.focus();
+      },
+    );
+    this.bind(() => STYLE_TEXT_STYLES.forEach((style, at) => (chooser.options[at].text = title(style))));
+    const chosen = make('label', 'pd-row');
+    chosen.append(make('span', 'pd-label', STYLE_DIALOG.textStyle[lang]), chooser);
+    el.append(chosen);
+
+    const style = STYLE_TEXT_STYLES.find(([code]) => code === lastTextStyle) ?? STYLE_TEXT_STYLES[0];
+    const [font, size, lines, follow, bits, color, align, offset, frame, padding, width, round, border, fill, scale, symbolSize, position] = style[3].split(' ');
+    const numeric = (sid: string, key: keyof typeof titles, spec: Partial<StyleNumber>): HTMLElement =>
+      this.node(['n', sid, titles[key], { m: 0, M: 99.99, s: 1, d: 2, u: '', r: 1, ...spec }], 1);
+    const li = STYLE_DIALOG.lines[lang];
+
+    const user = userName(style[0]);
+    if (user) {
+      const row = this.node(['f', user, titles.name, { r: 1 }], 1);
+      row.querySelector('input')!.placeholder = text(style[2]);
+      el.append(row);
+    }
+    const family = make('input', 'pd-text');
+    family.type = 'text';
+    family.setAttribute('list', 'text-fonts');
+    family.setAttribute('aria-label', named('font'));
+    family.addEventListener('change', () => {
+      if (family.value.trim()) this.set(font, family.value.trim());
+      else family.value = this.value(font);
+    });
+    this.bind(() => (family.value = this.value(font)));
+    el.append(
+      this.row(font, this.labelled(named('font'), family), named('font'), true),
+      numeric(size, 'size', { m: 1, u: 'pt' }),
+      // (the desktop leaves there what the style before had, and does nothing with it)
+      ...(lines === '-' ? [] : [numeric(lines, 'lines', { s: 0.1, u: li })]),
+      this.node(['c', follow, titles.follow, { r: 1 }], 1),
+    );
+    if (style[0] === 'tuplet') el.append(this.node(['c', 'tupletUseSymbols', titles.tuplet, { r: 1 }], 1));
+    const symbols = make('section', 'dlg-sec');
+    symbols.append(make('h3', '', named('symbols')), numeric(scale, 'scale', { M: 1000, d: 0, u: '%', p: 1 }), numeric(symbolSize, 'symbolSize', { m: 1, u: 'pt' }));
+
+    const toggles = make('div', 'st-toggles');
+    for (const [bit, icon, name] of [[1, 'bold', 'bold'], [2, 'italic', 'italic'], [4, 'under', 'underline'], [8, 'strike', 'strike']] as const) {
+      const toggle = button('', 'b ic');
+      toggle.innerHTML = `<svg class="i" aria-hidden="true"><use href="#i-${icon}"/></svg>`;
+      toggle.title = STYLE_DIALOG[name][lang];
+      toggle.setAttribute('aria-label', toggle.title);
+      toggle.addEventListener('click', () => this.set(bits, String(Number(this.value(bits)) ^ bit)));
+      this.bind(() => toggle.setAttribute('aria-pressed', String((Number(this.value(bits)) & bit) !== 0)));
+      toggles.append(toggle);
+    }
+    toggles.setAttribute('role', 'group');
+    toggles.setAttribute('aria-label', named('style'));
+
+    // (the text's place in its own box, and the box's beside the note: AlignSelect)
+    const aligns = make('div', 'st-aligns');
+    const alignment = (axis: number, choices: [string, keyof typeof STYLE_DIALOG][]): void => {
+      const list = select(choices.map(([value, name]) => [value, STYLE_DIALOG[name][lang]]), '', (value) => {
+        if (axis > 1) this.set(position, value);
+        else this.set(align, this.value(align).split(',').map((was, at) => (at === axis ? value : was)).join(','));
+      });
+      list.setAttribute('aria-label', `${named('align')} ${axis + 1}`);
+      this.bind(() => (list.value = axis > 1 ? this.value(position) : this.value(align).split(',')[axis]));
+      aligns.append(list);
+    };
+    alignment(0, [['left', 'alignLeft'], ['center', 'alignCenter'], ['right', 'alignRight'], ['justify', 'justify']]);
+    alignment(1, [['top', 'alignTop'], ['center', 'alignMiddle'], ['bottom', 'alignBottom'], ['baseline', 'alignBaseline']]);
+    if (position !== '-') alignment(2, [['left', 'placeLeft'], ['center', 'placeCenter'], ['right', 'placeRight']]);
+
+    const alignRow = this.labelled(named('align'), aligns);
+    alignRow.classList.add('st-tall');
+    const place = this.place(offset, named('offset'), {}, true);
+    this.bind(() => {
+      const unit = STYLE_DIALOG[this.is(follow, '1') ? 'spaces' : 'millimetres'][lang];
+      for (const one of place.querySelectorAll('.dlg-unit:last-child')) one.textContent = unit;
+    });
+
+    const frames = select([['0', named('none')], ['1', named('rectangle')], ['2', named('circle')]], this.value(frame), (value) => this.set(frame, value));
+    frames.setAttribute('aria-label', named('frame'));
+    this.bind(() => (frames.value = this.value(frame)));
+    const framed = make('fieldset', 'st-in');
+    framed.setAttribute('role', 'none');
+    framed.append(
+      this.color(border, named('border')),
+      this.color(fill, named('fill')),
+      numeric(width, 'width', { s: 0.1, u: 'sp' }),
+      numeric(padding, 'padding', { s: 0.1, u: 'sp' }),
+      numeric(round, 'round', { s: 0.1, u: 'sp' }),
+    );
+    this.bind(() => (framed.disabled = this.is(frame, '0')));
+    const look = make('section', 'dlg-sec');
+    look.append(
+      this.row(bits, this.labelled(named('style'), toggles), named('style'), true),
+      this.row(align, alignRow, named('align'), position === '-' ? true : [align, position]),
+      this.color(color, named('color')),
+      place,
+      this.row(frame, this.labelled(named('frame'), frames), named('frame'), true),
+      framed,
+    );
+    el.append(symbols, look);
+    return el;
+  }
+
+  /** Another page, from a button of this one (the dialog's) */
+  showPage: (code: string) => void = () => {};
+
   page(code: string): HTMLElement {
     // (the controls of the page before are gone)
     this.updates.length = 0;
@@ -579,11 +768,12 @@ function listOf(entries: [string, string][]): HTMLElement {
   return list;
 }
 
-export async function openStyleDialog(host: StyleHost, page = lastPage): Promise<void> {
+export async function openStyleDialog(host: StyleHost, page = lastPage, textStyle = lastTextStyle): Promise<void> {
   if (document.querySelector('#style-dlg')) return;
   const start = await asked<StyleStart>(host, 'edit-style');
   if (!start) return;
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  lastTextStyle = textStyle;
   const editor = new StyleEditor(host, start);
   const dialog = makeDialog('style-dlg', STYLE_DIALOG.title[lang]);
   dialog.el.classList.add('pd');
@@ -599,30 +789,23 @@ export async function openStyleDialog(host: StyleHost, page = lastPage): Promise
   panel.tabIndex = -1;
   // (a phone has the pages in a list)
   const short = select(
-    STYLE_PAGES.map(({ code, title, nodes }) => [code, nodes ? text(title) : t('notYetOf', text(title))]),
+    STYLE_PAGES.map(({ code, title }) => [code, text(title)]),
     page,
     (code) => show(code),
   );
   short.classList.add('st-pages');
   short.setAttribute('aria-label', STYLE_DIALOG.title[lang]);
-  for (const [at, { nodes }] of STYLE_PAGES.entries()) short.options[at].disabled = !nodes;
-  const tabs = STYLE_PAGES.map(({ code, title, nodes }) => {
+  const tabs = STYLE_PAGES.map(({ code, title }) => {
     const tab = button(text(title), 'prefs-tab');
     tab.id = newId();
     tab.dataset.page = code;
     tab.setAttribute('role', 'tab');
     tab.setAttribute('aria-controls', panel.id);
-    if (!nodes) {
-      tab.setAttribute('aria-disabled', 'true');
-      tab.title = t('notYet');
-    }
-    tab.addEventListener('click', () => {
-      if (nodes) show(code);
-    });
+    tab.addEventListener('click', () => show(code));
     return tab;
   });
   const show = (code: string, focus = false): void => {
-    const found = STYLE_PAGES.find((one) => one.code === code && one.nodes) ?? STYLE_PAGES[0];
+    const found = STYLE_PAGES.find((one) => one.code === code) ?? STYLE_PAGES[0];
     lastPage = found.code;
     for (const tab of tabs) {
       const chosen = tab.dataset.page === found.code;
@@ -637,8 +820,9 @@ export async function openStyleDialog(host: StyleHost, page = lastPage): Promise
     panel.replaceChildren(editor.page(found.code));
     panel.scrollTop = 0;
   };
+  editor.showPage = (code) => show(code, true);
   nav.addEventListener('keydown', (event) => {
-    const open = STYLE_PAGES.filter(({ nodes }) => nodes).map(({ code }) => code);
+    const open = STYLE_PAGES.map(({ code }) => code);
     const at = open.indexOf(lastPage);
     const to: Record<string, number> = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: open.length - 1 };
     if (!(event.key in to)) return;

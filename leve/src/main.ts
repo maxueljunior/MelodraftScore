@@ -3085,6 +3085,7 @@ async function showProperties(fresh = true): Promise<void> {
         configureGrid: () => COMMANDS['edit-grid-size'].run(),
         specialCharacters: () => COMMANDS['show-keys'].run(),
         action: (code, args) => void noteAction(code, args),
+        textStyle: (code) => void showStyleDialog(code),
         command: (code) => COMMANDS[code],
         shortcut: (code) => action(code).shortcut,
         tell,
@@ -4914,13 +4915,13 @@ async function showPropertyDialog(code: string): Promise<void> {
   }
 }
 
-/** Item L10j: Format > Style (styleDialog.ts). */
-async function showStyleDialog(): Promise<void> {
+/** Item L10j: Format > Style (styleDialog.ts); item L10j3: at a text style. */
+async function showStyleDialog(textStyle?: string): Promise<void> {
   const score = current;
   try {
     const { openStyleDialog } = await import('./styleDialog');
     if (score !== current) return;
-    await openStyleDialog({ engine, apply: async (applied, args) => score === current && (await noteAction(applied, args)) !== null });
+    await openStyleDialog({ engine, apply: async (applied, args) => score === current && (await noteAction(applied, args)) !== null }, textStyle ? 'text-styles' : undefined, textStyle);
   } catch (error) {
     console.error('style dialog:', error);
   }

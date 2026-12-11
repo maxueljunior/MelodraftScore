@@ -102,7 +102,7 @@
 #style-dlg .st-point .dlg-num input {
   width: 4.5em;
 }
-#style-dlg :is(.dlg-num input, select, textarea):disabled {
+#style-dlg :is(.dlg-num input, .pd-text, select, textarea):disabled {
   border-color: var(--rule);
   background-color: transparent;
   color: var(--ink-soft);
@@ -166,6 +166,63 @@
 .st-table tbody tr + tr {
   border-top: 1px solid var(--rule);
 }
+/* (the group's title is its name) */
+.st-bare {
+  grid-template-columns: minmax(0, 20em);
+}
+.st-bare > .pd-label {
+  display: none;
+}
+.st-tall {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* The text styles' page, and the chord symbols' own file (item L10j3) */
+.st-text {
+  display: grid;
+  gap: 4px;
+}
+.st-text > .dlg-sec {
+  display: grid;
+  gap: 4px;
+  margin-top: 20px;
+}
+.st-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.st-aligns {
+  display: grid;
+  gap: 4px;
+}
+.st-color {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.st-text .pd-row > select {
+  flex-basis: 20em;
+}
+.st-file {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin-top: 8px;
+}
+.st-file > .st-field {
+  grid-template-columns: max-content minmax(0, 1fr);
+  justify-self: stretch;
+}
+.st-file-name {
+  overflow-wrap: anywhere;
+}
+.st-error {
+  margin: 0;
+  font-weight: 700;
+}
+.st-error:empty {
+  display: none;
+}
 @media (max-width: 860px) {
   #style-dlg {
     margin-right: auto;
@@ -195,9 +252,13 @@
   .st-header {
     grid-template-columns: minmax(0, 1fr);
   }
-  .st-field {
+  .st-field:not(.st-bare, .st-tall, :has(> :is(.st-toggles, .st-file-name))) {
     grid-template-columns: minmax(0, 1fr) minmax(8.5em, 9.5em);
     gap: 4px 12px;
+  }
+  /* (the four buttons in one line, under their name) */
+  .st-field:has(> .st-toggles) {
+    grid-template-columns: minmax(0, 1fr);
   }
   .st-switch + .st-in {
     padding-left: 16px;

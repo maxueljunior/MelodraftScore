@@ -39,7 +39,7 @@ function parseQml(source) {
     while (at < text.length) {
       const c = text[at];
       if (c === '}' || c === ';') break;
-      if (c === '\n' && !/^\s*(\?|:|&&|\|\|)/.test(text.slice(at))) break;
+      if (c === '\n' && !/^\s*(\?|:|&&|\|\|)/.test(text.slice(at)) && !/(&&|\|\|)\s*$/.test(text.slice(from, at))) break;
       at = /["'{([]/.test(c) ? closeOf(text, at) : at + 1;
     }
     return text.slice(from, at).trim();
@@ -56,7 +56,7 @@ function parseQml(source) {
       if ((found = match(/component\s+(\w+)\s*:\s*(\w+)\s*\{/))) object(found[2]);
       else if ((found = match(/([A-Z]\w*)\s*\{/))) made.kids.push(object(found[1]));
       else if ((found = match(/signal\s+[^\n]*/)) || (found = match(/required\s+\w+\s*(?=\n)/))) continue;
-      else if ((found = match(/function\s+\w+\([^)]*\)\s*/))) at = closeOf(text, at);
+      else if ((found = match(/function\s+\w+\([^)]*\)\s*(?::\s*\w+\s*)?/))) at = closeOf(text, at);
       else if ((found = match(/(?:(?:required|readonly|default)\s+)*property\s+\S+\s+(\w+)[^\S\n]*(:?)/))) {
         if (found[2]) made.props[found[1]] = value();
       } else if ((found = match(/([\w.]+)\s*:/))) made.props[found[1]] = value();
@@ -86,6 +86,17 @@ function outside(expr, what) {
 }
 
 const H_PLACES = ['left', 'right', 'center'];
+/** The values of the models' lists (chordsymbolspagemodel.cpp), as a .mss file writes them */
+const VALUES = {
+  'ChordStylePreset::STANDARD': 'std', 'ChordStylePreset::JAZZ': 'jazz', 'ChordStylePreset::LEGACY': 'legacy', 'ChordStylePreset::CUSTOM': 'custom',
+  'NoteSpellingType::STANDARD': 'standard', 'NoteSpellingType::GERMAN': 'german', 'NoteSpellingType::GERMAN_PURE': 'germanPure', 'NoteSpellingType::SOLFEGGIO': 'solfeggio', 'NoteSpellingType::FRENCH': 'french',
+  false: '0', true: '1',
+  'Voicing::AUTO': '0', 'Voicing::ROOT_ONLY': '1', 'Voicing::CLOSE': '2', 'Voicing::DROP_2': '3', 'Voicing::SIX_NOTE': '4', 'Voicing::FOUR_NOTE': '5', 'Voicing::THREE_NOTE': '6',
+  'HDuration::UNTIL_NEXT_CHORD_SYMBOL': '0', 'HDuration::STOP_AT_MEASURE_END': '1', 'HDuration::SEGMENT_DURATION': '2',
+  'DisplayCapoChordType::CONCERT': '0', 'DisplayCapoChordType::BOTH': '1', 'DisplayCapoChordType::TRANSPOSED': '2',
+};
+/** A list's title with the original's name, which the app does not show */
+const OWN_TITLES = { 'Legacy MuseScore': { en: 'Legacy', pt: 'Antigo', es: 'Antiguo', fr: 'Ancien', de: 'Früher', ja: '旧形式', zh: '旧版' } };
 const TAPPED_LEFT = ['dot', 'circledT'];
 const TAPPED_RIGHT = ['T', 'plus'];
 const TIES = ['auto', 'inside', 'outside'];
@@ -98,6 +109,8 @@ const WRITTEN = {
   tieDotsPlacement: ['auto', 'before', 'after'], measureNumberPlacementMode: ['above-system', 'below-system', 'on-so-staves', 'on-all-staves'],
   measureNumberHPlacement: H_PLACES, mmRestRangeHPlacement: H_PLACES, lhTappingSymbolNormalStave: TAPPED_LEFT, lhTappingSymbolTab: TAPPED_LEFT,
   rhTappingSymbolNormalStave: TAPPED_RIGHT, rhTappingSymbolTab: TAPPED_RIGHT,
+  chordSymPosition: H_PLACES, chordAlignmentToFretboard: H_PLACES,
+  chordSymbolSpelling: ['standard', 'german', 'germanPure', 'solfeggio', 'french'],
 };
 const PRESETS = { X_N: 'xn', N_X: 'nx', PLAY_N_TIMES: 'playntimes', N_REPEATS: 'nrepeats' };
 /** What the buttons with only a drawing are called */
@@ -108,6 +121,8 @@ const ICONS = {
   ALIGN_RIGHT: { en: 'Right', pt: 'À direita', es: 'A la derecha', fr: 'À droite', de: 'Rechts', ja: '右', zh: '右' },
   ALIGN_TOP: { en: 'Top', pt: 'No alto', es: 'Arriba', fr: 'En haut', de: 'Oben', ja: '上', zh: '顶部' },
   ALIGN_VERTICAL_CENTER: { en: 'Center', pt: 'No centro', es: 'En el centro', fr: 'Au centre', de: 'Mitte', ja: '中央', zh: '居中' },
+  CHORD_BASS_ALIGN: { en: 'Aligned', pt: 'Alinhada', es: 'Alineada', fr: 'Alignée', de: 'Ausgerichtet', ja: '揃える', zh: '对齐' },
+  CHORD_BASS_OFFSET: { en: 'Staggered', pt: 'Deslocada', es: 'Escalonada', fr: 'Décalée', de: 'Versetzt', ja: 'ずらす', zh: '错开' },
   TIMESIG_STANDARD: { en: 'Standard', pt: 'Padrão', es: 'Estándar', fr: 'Standard', de: 'Standard', ja: '標準', zh: '标准' },
   TIMESIG_NARROW: { en: 'Narrow', pt: 'Estreito', es: 'Estrecho', fr: 'Étroit', de: 'Schmal', ja: '幅狭', zh: '窄' },
   TIMESIG_SANSSERIF: { en: 'Sans serif', pt: 'Sem serifa', es: 'Sin serifa', fr: 'Sans empattement', de: 'Serifenlos', ja: 'サンセリフ', zh: '无衬线' },
@@ -118,7 +133,8 @@ const ICONS = {
   TAPPING_PLUS: same('+'),
   TAPPING_T: same('T'),
 };
-const LAYOUTS = new Set(['StyledFlickable', 'StyleDialogPage', 'Rectangle', 'ColumnLayout', 'RowLayout', 'GridLayout', 'Row', 'Column', 'ItemWithTitle']);
+for (const way of ['LEFT', 'CENTER', 'RIGHT']) ICONS[`NOTE_ALIGN_${way}`] = ICONS[way === 'CENTER' ? 'ALIGN_HORIZONTAL_CENTER' : `ALIGN_${way}`];
+const LAYOUTS = new Set(['StyledFlickable', 'StyleDialogPage', 'Rectangle', 'ColumnLayout', 'RowLayout', 'GridLayout', 'Row', 'Column', 'Item', 'ItemWithTitle']);
 const NOT_SEEN = new Set(['ButtonGroup', 'SeparatorLine', 'StyledIconLabel']);
 
 /**
@@ -126,7 +142,11 @@ const NOT_SEEN = new Set(['ButtonGroup', 'SeparatorLine', 'StyledIconLabel']);
  * of each text style. It gives pageNodes(files, models): the nodes of the files' pages, whose styles are all the models'.
  */
 export function qmlPages(dir, text, textStyles) {
-  const read = (file) => readFileSync(join(dir, file), 'utf8').replace(/\r\n/g, '\n');
+  // (the models' questions about the chord symbols' preset, as the style they ask)
+  const read = (file) =>
+    readFileSync(join(dir, file), 'utf8').replace(/\r\n/g, '\n')
+      .replace(/!chordSymbolsModel\.isLegacyXml/g, 'chordSymbolsModel.chordStylePreset.value !== legacy')
+      .replace(/chordSymbolsModel\.isCustomXml/g, 'chordSymbolsModel.chordStylePreset.value === custom');
   const modelText = (name) => read(`${name}model.cpp`);
 
   return function pageNodes(files, models) {
@@ -139,7 +159,8 @@ export function qmlPages(dir, text, textStyles) {
     }
     // (these two are of the text style chosen: 'x', 'place')
     for (const prop of ['measureNumberPosAbove', 'measureNumberPosBelow']) if (models.includes('measurenumberspage')) sids.set(prop, prop);
-    const seen = new Set(['measureNumberAlternatePosBelow']);
+    // (and these are the chord symbols' that their page does not show)
+    const seen = new Set(['measureNumberAlternatePosBelow', 'chordsXmlFile']);
     const written = (sid, literal) =>
       literal === 'true' ? '1' : literal === 'false' ? '0' : /LineStyle$|^noteLineStyle$/.test(sid) ? ['solid', 'dashed', 'dotted'][literal] : (WRITTEN[sid]?.[literal] ?? literal);
 
@@ -164,6 +185,14 @@ export function qmlPages(dir, text, textStyles) {
           const left = when(expr.slice(0, both[0]), env);
           const right = when(expr.slice(both[0] + 2), env);
           return left === false || right === false ? false : left === true ? right : right === true ? left : [...left, ...right];
+        }
+        // (one of two values of a style: "style=a|b")
+        const [either] = outside(expr, '||');
+        if (either !== undefined) {
+          const [[left], [right]] = [when(expr.slice(0, either), env), when(expr.slice(either + 2), env)];
+          const [sid, value] = right.split('=');
+          if (!value || left.split('=')[0] !== sid) throw new Error(`${file}: either ${source}`);
+          return [`${left}|${value}`];
         }
         if (expr === 'true' || expr === 'false') return expr === 'true';
         if (/^!\s*\(/.test(expr)) return not(when(expr.slice(1), env));
@@ -213,8 +242,18 @@ export function qmlPages(dir, text, textStyles) {
       };
       const unit = (source) => (source === undefined ? '' : source.startsWith('qsTrc') ? words(source) : source.slice(1, -1));
       const numberOf = (source, otherwise) => (source === undefined ? otherwise : Number(source));
+      /** A model's list: its function's, in C++ */
+      const listOf = (name) => {
+        const body = modelText(models.at(-1)).match(new RegExp(`::${name}\\(\\) const\\s*\\{([\\s\\S]*?)\\n\\}`))[1];
+        return [...body.matchAll(/"text", muse::qtrc\("([^"]+)", "([^"]+)"\) \},\s*\{ "value", (?:static_cast<int>\()?([\w:]+)/g)].map(([, context, en, value]) => {
+          const kept = VALUES[value.split('::').slice(-2).join('::')];
+          if (kept === undefined) throw new Error(`${file}: the value ${value}`);
+          return [kept, OWN_TITLES[en] ? text(null, OWN_TITLES[en]) : text(context, en)];
+        });
+      };
+      const listName = (source) => source.match(/\.(possible\w+)\(\)$/)?.[1];
       const choicesOf = (sid, source, env) =>
-        [...pick(source, env).expr.matchAll(/\{([^{}]*)\}/g)].map(([, item]) => {
+        listName(source) ? listOf(listName(source)) : [...pick(source, env).expr.matchAll(/\{([^{}]*)\}/g)].map(([, item]) => {
           const value = written(sid, item.match(/\bvalue:\s*(\w+)/)[1]);
           const icon = item.match(/IconCode\.(\w+)/)?.[1];
           for (const name of ['text', 'title', 'toolTipTitle']) {
@@ -250,8 +289,10 @@ export function qmlPages(dir, text, textStyles) {
           }
           return groups.get(sid);
         };
+        // (what the last field kept: its options)
+        const lastOpts = () => out.at(-1).at(-1);
         const numeric = (props, others = {}) => ['n', theSid(props.currentValue, env), take(), {
-          m: numberOf(props.minValue, -999), M: numberOf(props.maxValue, 999), s: numberOf(props.step, 0.5), d: numberOf(props.decimals, 2), u: unit(props.measureUnitsSymbol), ...others,
+          m: numberOf(props.minValue, -999), M: numberOf(props.maxValue, 999), s: numberOf(props.step, 0.5), d: numberOf(props.decimals, 2), u: unit(props.measureUnitsSymbol), ...(/\* 100\)$/.test(props.currentValue) ? { p: 1 } : {}), ...others,
         }];
         const one = (object, parent) => {
           const { type, props, kids } = object;
@@ -268,6 +309,12 @@ export function qmlPages(dir, text, textStyles) {
               break;
             }
             case 'StyledTextLabel':
+              // (what the suffix of a fret number looks like)
+              if (/Preview:/.test(props.text)) {
+                leave();
+                out.push(['x', 'preview', words(props.text), theSid(props.text, env)]);
+                break;
+              }
               // ("every [3] measures")
               if (parent === 'RowLayout' && before === 'IncrementalPropertyControl') out.at(-1)[3].a = words(props.text, env);
               else {
@@ -292,7 +339,7 @@ export function qmlPages(dir, text, textStyles) {
               const sid = theSid(props.checked, env);
               const value = written(sid, known(props.checked, env).match(/=== (\w+)/)[1]);
               const off = props.enabled !== undefined && when(props.enabled, env) === false;
-              radio(sid, groups.has(sid) ? '' : take())[3].push([value, words(props.text), ...(off ? [1] : [])]);
+              radio(sid, groups.has(sid) ? '' : take())[3].push([value, words(props.text, env), ...(off ? [1] : [])]);
               break;
             }
             case 'RadioButtonGroup': case 'Repeater': {
@@ -300,15 +347,15 @@ export function qmlPages(dir, text, textStyles) {
               radio(sid, take())[3].push(...choicesOf(sid, props.model, env));
               break;
             }
-            case 'RadioButtonSelectorWithReset': {
+            case 'IconAndTextButtonSelector': case 'RadioButtonSelectorWithReset': {
               leave();
               const sid = theSid(props.styleItem, env);
-              out.push(['r', sid, words(props.label), choicesOf(sid, props.model, env), { r: 1 }]);
+              out.push(['r', sid, words(props.label), choicesOf(sid, props.model, env), props.hasReset === 'false' ? {} : { r: 1 }]);
               break;
             }
             case 'StyleSpinboxWithReset':
               leave();
-              out.push(['n', theSid(props.styleItem, env), words(props.label), {
+              out.push(['n', theSid(props.styleItem, env), words(props.label), props.inPercentage ? { m: 0, M: 999, s: 1, d: 0, u: '%', p: 1, r: 1 } : {
                 m: numberOf(props.min, 0), M: numberOf(props.max, 99), s: numberOf(props.step, 0.01), d: numberOf(props.decimals, 2), u: unit(props.suffix), r: 1,
               }]);
               break;
@@ -319,6 +366,11 @@ export function qmlPages(dir, text, textStyles) {
               if (props.hasReset !== 'false') Object.assign(out.at(-1).at(-1), { r: 1 });
               break;
             case 'TextInputField':
+              // (the chord symbols' own file)
+              if (props.readOnly) {
+                out.push(['x', 'chords', theSid(props.currentText, env)]);
+                break;
+              }
               out.push(['f', theSid(props.currentText, env), take(), {}]);
               break;
             case 'TextFieldWithReset':
@@ -348,6 +400,8 @@ export function qmlPages(dir, text, textStyles) {
             case 'ComboBoxDropdown': {
               const choices = /\.textStyles$/.test(props.model)
                 ? textStyles
+                : listName(props.model)
+                ? listOf(listName(props.model))
                 : [...modelText(models.at(-1)).matchAll(/"text", muse::qtrc\("([^"]+)", "([^"]+)"\) \},\s*\{ "value", mu::engraving::RepeatPlayCountPreset::(\w+)/g)].map(([, context, en, value]) => [PRESETS[value], text(context, en)]);
               if (!choices.length) throw new Error(`${file}: no choices of ${props.model}`);
               out.push(['s', theSid(props.styleItem, env), take(), choices, {}]);
@@ -358,12 +412,19 @@ export function qmlPages(dir, text, textStyles) {
               break;
             case 'FlatButton': {
               const to = props.onClicked.match(/goToTextStylePage\((?:"([^"]+)"|\w+\.currentIndex)\)/);
-              if (to) out.push(['b', words(props.text), to[1] ?? `@${out.findLast((node) => node[0] === 's')[1]}`]);
-              else if (/resetStyleAndSize/.test(props.onClicked)) {
+              if (to) {
+                leave();
+                out.push(['b', words(props.text), to[1] ?? `@${out.findLast((node) => node[0] === 's')[1]}`]);
+              }
+              else if (/resetStyles\(root/.test(props.onClicked)) {
+                // (the styles of one of the page's lists)
+                const list = tree.props[props.onClicked.match(/resetStyles\(root\.(\w+)\)/)[1]];
+                lastOpts().r = [...list.matchAll(/\.(\w+)/g)].map(([, name]) => sids.get(name));
+              } else if (/resetStyleAndSize/.test(props.onClicked)) {
                 const which = { normal: 'NORMAL', aboveStaves: 'ABOVE', acrossStaves: 'ACROSS' }[env.timeSigPlacement];
                 out.at(-1).at(-1).r = [...modelText('clefkeytimesigpage').match(new RegExp(`${which}_IDS = \\{([\\s\\S]*?)\\}`))[1].matchAll(/StyleId::(\w+)/g)].map(([, sid]) => sid);
               } else if (/UNDO/.test(props.icon)) Object.assign(out.at(-1).at(-1), { r: 1 });
-              else if (!/LOCK/.test(props.icon)) throw new Error(`${file}: a button, ${props.onClicked}`);
+              else if (!/LOCK|OPEN_FILE/.test(props.icon)) throw new Error(`${file}: a button, ${props.onClicked}`);
               break;
             }
             case 'StyledImage':
@@ -377,6 +438,14 @@ export function qmlPages(dir, text, textStyles) {
             default:
               if (NOT_SEEN.has(type) || /Model$/.test(type)) break;
               if (!LAYOUTS.has(type)) throw new Error(`${file}: a ${type}`);
+              // (the fret number's side, called by the diagram's way)
+              const [, asked] = kids.find((kid) => kid.type === 'RoundedRadioButton' && /\?/.test(kid.props.text))?.props.text.match(/^([\w.]+) === 0 \?/) ?? [];
+              if (asked && !(theSid(asked, env) in env)) {
+                const sid = theSid(asked, env);
+                leave();
+                for (const value of ['0', '1']) out.push(['w', 'v', [`${sid}=${value}`], nodesOf(kids, { ...env, [sid]: value }, type)]);
+                break;
+              }
               if (props.title) {
                 leave();
                 label = words(props.title);
@@ -391,7 +460,8 @@ export function qmlPages(dir, text, textStyles) {
         // What is off, or not there, when a style says so
         const put = (object, parent) => {
           const { props, type } = object;
-          const cond = { v: props.visible && when(props.visible, env), e: props.enabled && !/Label|RoundedRadioButton|FlatButton/.test(type) && when(props.enabled, env) };
+          const cond = { v: props.visible && when(props.visible, env), // (a radio button group that is off in the dialog itself, styleDialog.ts's off, so that its reset button is not)
+            e: props.enabled && !/legacy/.test(props.enabled) && !/Label|RoundedRadioButton|FlatButton/.test(type) && when(props.enabled, env) };
           if (cond.v === false) return;
           const kind = Array.isArray(cond.v) ? 'v' : Array.isArray(cond.e) ? 'e' : '';
           if (!kind) return one(object, parent);

@@ -41,6 +41,7 @@
 #include "engraving/dom/hairpin.h"
 #include "engraving/dom/harmony.h"
 #include "engraving/dom/hook.h"
+#include "engraving/dom/instrumentname.h"
 #include "engraving/dom/layoutbreak.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/mmrest.h"
@@ -2274,7 +2275,10 @@ std::string signsJson(const Lists& lists)
     add("key", lists.keys, flag("courtesy", !any(lists.keys, courtesyHidden)) + ", " + flag("mode", !any(lists.keys, isGenerated)));
     const bool generatedTime = any(lists.times, isGenerated);
     add("stafftype", lists.staffTypes, "");
-    add("instrumentname", lists.instrumentNames, "");
+    //! InstrumentNameSettingsModel::openStyleSettings: the first one's kind
+    add("instrumentname", lists.instrumentNames, flag("short", !lists.instrumentNames.empty()
+                                                       && toInstrumentName(lists.instrumentNames.front())->instrumentNameType()
+                                                       == InstrumentNameType::SHORT));
     add("time", lists.times,
         flag("courtesy", !generatedTime && !any(lists.times, courtesyHidden)) + ", " + flag("scale", !generatedTime));
     //! BarlineSettingsModel::updateShowPlayCountSettings

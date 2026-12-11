@@ -20,6 +20,7 @@ bool styleAction(const std::string& code);
 //! - "D name": the style's default value (a reset button)
 //! - "R": Reset all styles to default
 //! - "F name": the settings of the music font (Automatically load style settings based on font)
+//! - "C name\ntext": the chord symbols' own file (item L10j3), kept as /chord-files/name
 //! - "P": Apply to all parts
 //! "style-preview": the same done in a command left open, for the score to show it while the dialog is open (as EditStyle's
 //! prepareChanges), each call going on from the one before; with no args, all of it is taken back (rollbackChanges), and

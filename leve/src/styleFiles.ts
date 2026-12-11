@@ -10,17 +10,32 @@ const KIND = {
   suffix: 'mss',
 };
 
+/** Item L10j3: a chord symbols' file */
+const CHORDS = {
+  description: { en: 'Chord symbols files', pt: 'Arquivos de cifras', es: 'Archivos de cifrado', fr: 'Fichiers d’accords', de: 'Akkordsymbol-Dateien', ja: 'コードネームのファイル', zh: '和弦记号文件' }[lang],
+  mime: 'application/xml',
+  suffix: 'xml',
+};
+
 /** The text of the style file chosen, or null */
-export async function pickStyle(): Promise<string | null> {
+export const pickStyle = async (): Promise<string | null> => (await pick(KIND))?.text() ?? null;
+
+/** The chord symbols' file chosen, or null */
+export async function pickChords(): Promise<{ name: string; text: string } | null> {
+  const file = await pick(CHORDS);
+  return file && { name: file.name, text: await file.text() };
+}
+
+async function pick(kind: typeof KIND): Promise<File | null> {
   const picker = window as unknown as { showOpenFilePicker?: (options: object) => Promise<FileSystemFileHandle[]> };
   if (typeof picker.showOpenFilePicker === 'function') {
     try {
       const [handle] = await picker.showOpenFilePicker({
         id: 'notavia-style',
         excludeAcceptAllOption: true,
-        types: [{ description: KIND.description, accept: { [KIND.mime]: ['.mss'] } }],
+        types: [{ description: kind.description, accept: { [kind.mime]: [`.${kind.suffix}`] } }],
       });
-      return await (await handle.getFile()).text();
+      return await handle.getFile();
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return null;
       console.warn('the open dialog was refused, using the file input:', error);
@@ -29,12 +44,12 @@ export async function pickStyle(): Promise<string | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    setAccept(input, ['mss']);
+    setAccept(input, [kind.suffix]);
     input.hidden = true;
     document.body.append(input);
     const done = (file: File | undefined): void => {
       input.remove();
-      resolve(file ? file.text() : null);
+      resolve(file ?? null);
     };
     input.addEventListener('change', () => done(input.files?.[0]));
     input.addEventListener('cancel', () => done(undefined));

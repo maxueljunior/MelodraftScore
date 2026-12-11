@@ -40,6 +40,8 @@ export interface PropertiesHost {
   /** Item L10h4: an action of the score by its code, the app's command of a code (none: not available yet), the shortcut
    *  that shows for a code, and a message. */
   action(code: string, args?: string): void;
+  /** Item L10j3: the Style dialog at a text style. */
+  textStyle(code: string): void;
   command(code: string): PanelCommand | undefined;
   shortcut(code: string): string | undefined;
   tell(text: string): void;
@@ -641,9 +643,9 @@ export class Properties {
     const pair = (...names: [string, Word, string, NumberSpec][]): HTMLElement =>
       this.row(...names.map(([name, title, unit, spec]) => this.number(key(name), title, unit, spec)));
     const whole = (min: number, max: number): NumberSpec => ({ min, max, step: 1, decimals: 0 });
-    const styles = this.wide('styleSettings', () => {});
-    styles.disabled = true;
-    styles.title = t('notYet');
+    // (InstrumentNameSettingsModel::openStyleSettings: the text style of the name's kind)
+    const styles = this.wide('styleSettings', () => this.host.textStyle(this.flag('instrumentname', 'short') ? 'instrument-name-short' : 'instrument-name-long'));
+    styles.dataset.do = 'text-style';
     return [
       this.sign(
         'stafftype',

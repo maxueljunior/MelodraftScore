@@ -140,6 +140,21 @@ test.describe('light version', () => {
     const files = unzipSync(new Uint8Array(Buffer.from(mscz, 'base64')));
     return { shown, main, files: Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, Buffer.from(bytes).toString('latin1')])) };
   };
+  /** The same once the keys pressed are all done: a machine that is busy takes more than a moment for them. */
+  const settledDump = async (page: Page): Promise<Dump> => {
+    let dump = await dumpOf(page);
+    await expect
+      .poll(
+        async () => {
+          const last = dump.shown.join();
+          dump = await dumpOf(page);
+          return dump.shown.join() === last;
+        },
+        { intervals: [1000], timeout: 30_000 },
+      )
+      .toBe(true);
+    return dump;
+  };
   /** The same, without the element IDs a file saved has (random for each element made: another one made again by the
    *  same change has another; item L7j: a part's <linkedTo> is one too), nor the pages of the notation shown. */
   const scoreOf = (dump: Dump) => ({
@@ -8339,13 +8354,8 @@ test.describe('light version', () => {
     await expect(spacing).toHaveAttribute('aria-selected', 'true');
     await dialog.getByRole('button', { name: 'Redefinir todos os estilos para padrão' }).click();
     await expect(dialog.getByRole('radio', { name: 'Habilitar alinhamento vertical das pautas' })).toBeChecked();
-    // A page that is not there yet stays in the list, off
-    const later = dialog.getByRole('tab', { name: 'Cifras' });
-    await expect(later).toHaveAttribute('aria-disabled', 'true');
-    await later.click({ force: true });
-    await expect(spacing).toHaveAttribute('aria-selected', 'true');
-    // Every page that is there draws with names for all it has
-    for (const each of await dialog.locator('.prefs-tab:not([aria-disabled])').all()) {
+    // Every page draws with names for all it has
+    for (const each of await dialog.locator('.prefs-tab').all()) {
       await each.click();
       expect(await dialog.locator('.st-page').evaluate((el) => [...el.querySelectorAll('input, select, textarea, fieldset:not([role="none"])')].filter((one) => {
         const label = one.getAttribute('aria-label') ?? one.closest('label')?.textContent ?? one.querySelector('legend')?.textContent;
@@ -8366,7 +8376,7 @@ test.describe('light version', () => {
     await phone.locator('.prop [data-do="edit-style"]').click();
     const small = phone.locator('#style-dlg');
     await expect(small).toBeVisible();
-    for (const code of ['spacing', 'header-and-footer', 'lyrics', 'measure-number', 'clefs-key-and-time-signatures', 'bend', 'tablature-styles']) {
+    for (const code of ['spacing', 'header-and-footer', 'lyrics', 'measure-number', 'clefs-key-and-time-signatures', 'bend', 'chord-symbols', 'fretboard-diagrams', 'text-styles', 'tablature-styles']) {
       await small.locator('.st-pages').selectOption(code);
       expect(await small.locator('.prefs-main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     }
@@ -8407,7 +8417,10 @@ test.describe('light version', () => {
     await of('showMeasureNumber').locator('input').uncheck();
     await expect(below).toBeDisabled();
     await of('showMeasureNumber').locator('input').check();
-    await expect(dialog.getByRole('button', { name: 'Editar estilo de texto' }).first()).toHaveAttribute('aria-disabled', 'true');
+    // ("Edit text style": the text style chosen there)
+    await dialog.getByRole('button', { name: 'Editar estilo de texto' }).first().click();
+    await expect(dialog.locator('[data-page="text-styles"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(dialog.locator('.st-text select').first()).toHaveValue('measure-number-alternate');
 
     // The time signatures: each place has its own size; both numbers follow the lock; one button puts all of it back
     await show('clefs-key-and-time-signatures');
@@ -8448,6 +8461,138 @@ test.describe('light version', () => {
     await page.locator('#score').focus();
     await page.keyboard.press('Control+z');
     await expect(page.locator('.undo [data-a="action://notation/undo"]')).toBeDisabled();
+  });
+
+  // Item L10j3: the chord symbols', the fretboard diagrams' and the text styles' pages
+  test('Format > Style: the chord symbols, the fretboard diagrams and the text styles', async ({ page }) => {
+    await withFileInput(page);
+    await start(page);
+    await openShort(page, 'tests/fixtures/properties/signs2/signs2.mscz');
+    const dialog = page.locator('#style-dlg');
+    const of = (sid: string) => dialog.locator(`.st-row[data-style="${sid}"]:visible`);
+    const show = (code: string) => dialog.locator(`[data-page="${code}"]`).click();
+    const style = async () => (await dumpOf(page)).files['score_style.mss'];
+    // (each command with what it is drawn with, in any order: a new layout draws elements of the same z in another one,
+    // and leaves another font on what is no text)
+    type Drawn = { item: { children: { datas: { state: number; texts?: object[] }[] }[] }; states: object[] };
+    const drawn = async () =>
+      (await dumpOf(page)).main.map((text) => {
+        const { item, states } = JSON.parse(text) as Drawn;
+        return item.children.flatMap(({ datas }) => datas.map(({ state, ...data }) => JSON.stringify([{ ...states[state], ...(!data.texts && { font: '' }) }, data]))).sort();
+      });
+    const open = async (): Promise<void> => {
+      await page.getByRole('menuitem', { name: 'Formatar' }).click();
+      await page.getByRole('menuitem', { name: /^Estilo/ }).click();
+      await expect(dialog).toBeVisible();
+    };
+    const before = await drawn();
+    const styled = await style();
+    await open();
+
+    // The preset, with its chord list, and what it and the spelling turn off
+    await show('chord-symbols');
+    const bass = of('chordBassNoteStagger');
+    await bass.getByRole('radio', { name: 'Deslocada' }).check();
+    await of('chordStyle').locator('select').selectOption('legacy');
+    await expect(bass.getByRole('radio').first()).toBeDisabled();
+    await expect(bass.getByRole('radio', { name: 'Alinhada' })).toBeChecked();
+    await of('chordStyle').locator('select').selectOption('jazz');
+    await expect(bass.getByRole('radio').first()).toBeEnabled();
+    await expect.poll(drawn).not.toEqual(before);
+    const caps = of('allCapsNoteNames').getByRole('checkbox');
+    await expect(caps).toBeDisabled();
+    await of('chordSymbolSpelling').getByRole('radio').nth(3).check();
+    await expect(caps).toBeEnabled();
+    const extensions = of('chordExtensionMag');
+    await extensions.locator('input').fill('80');
+    await of('chordExtensionAdjust').locator('input').fill('10');
+    await extensions.locator('.st-reset').click();
+    await expect(of('chordExtensionAdjust').locator('input')).toHaveValue('0');
+    await expect(of('capoPosition').locator('input')).toBeDisabled();
+
+    // A chord symbols' file: one that is not is refused
+    await of('chordStyle').locator('select').selectOption('custom');
+    const file = dialog.locator('.st-file:visible');
+    const choose = async (name: string, content: string): Promise<void> => {
+      const chooser = page.waitForEvent('filechooser');
+      await file.getByRole('button').click();
+      await (await chooser).setFiles({ name, mimeType: 'application/xml', buffer: Buffer.from(content) });
+    };
+    await choose('outro.xml', '<a/>');
+    await expect(file.getByRole('alert')).not.toBeEmpty();
+    await choose('cifras.xml', readFileSync('tests/fixtures/style/chords.xml', 'utf8'));
+    await expect(file.locator('output')).toHaveText('cifras.xml');
+    await expect(file.locator('.st-error')).toBeEmpty();
+
+    // The fret number's side is called by the diagram's way, and its suffix shows
+    await show('fretboard-diagrams');
+    await expect(of('fretNumPos').getByRole('radio')).toHaveCount(2);
+    const side = await of('fretNumPos').textContent();
+    await of('fretOrientation').getByRole('radio').nth(1).check();
+    await expect.poll(() => of('fretNumPos').textContent()).not.toBe(side);
+    await expect(of('fretCustomSuffix').locator('input')).toBeDisabled();
+    await of('fretUseCustomSuffix').getByRole('radio').nth(1).check();
+    await of('fretCustomSuffix').locator('input').fill('th');
+    await expect(dialog.locator('.st-page')).toContainText(' 3th');
+
+    // The text styles: their button, the one chosen, the user's names and what is off with no frame
+    await dialog.locator('.st-edit-text').last().click();
+    const chosen = dialog.locator('.st-text select').first();
+    await expect(chosen).toHaveValue('fretboard-diagram-fingering');
+    await chosen.selectOption('chord-symbols');
+    await expect(chosen).toBeFocused();
+    await expect(dialog.locator('.st-text').getByLabel('Borda', { exact: false }).first()).toBeDisabled();
+    await of('chordSymbolAFontSize').locator('input').fill('14');
+    await of('chordSymbolAFontStyle').getByRole('button', { name: 'Negrito' }).click();
+    await expect(of('chordSymbolAFontStyle').getByRole('button', { name: 'Negrito' })).toHaveAttribute('aria-pressed', 'true');
+    await of('chordSymbolAColor').locator('input').fill('#ff0000');
+    await of('chordSymbolAFrameType').locator('select').selectOption('1');
+    await expect(of('chordSymbolAFrameBgColor')).toContainText('Transparente');
+    await of('chordSymbolAFrameBgColor').locator('input').fill('#00ff00');
+    await expect(of('chordSymbolAFrameBgColor').locator('.dlg-unit')).toBeHidden();
+    await of('chordSymbolAAlign').locator('select').nth(1).selectOption('top');
+    await of('chordSymbolAFontSpatiumDependent').getByRole('checkbox').uncheck();
+    await expect(dialog.locator('.st-point .dlg-unit:last-child').first()).toHaveText('mm');
+    await of('chordSymbolAFontSize').locator('.st-reset').click();
+    await expect(of('chordSymbolAFontSize').locator('input')).toHaveValue('10');
+    await chosen.selectOption('user3');
+    await of('user3Name').locator('input').fill('Meu estilo');
+    await expect(chosen.locator('option:checked')).toHaveText('Meu estilo');
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    const saved = await style();
+    for (const one of ['<chordStyle>custom<', '<chordDescriptionFile>/chord-files/cifras.xml<', '<chordSymbolSpelling>solfeggio<', '<fretOrientation>1<', '<fretCustomSuffix>th<', '<chordSymbolAFontStyle>1<',
+      '<chordSymbolAColor r="255" g="0" b="0" a="255"/>', '<chordSymbolAFrameType>1<', '<chordSymbolAFrameBgColor r="0" g="255" b="0" a="255"/>', '<chordSymbolAAlign>center,top<', '<user3Name>Meu estilo<']) expect(saved).toContain(one);
+    // One change, and Undo
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(page.locator('.undo [data-a="action://notation/undo"]')).toBeDisabled();
+    await expect.poll(drawn).toEqual(before);
+    expect(await style()).toEqual(styled);
+
+    // An instrument name's "Style settings", and the staff type's "Edit text style"
+    const box = (await page.locator('canvas.page').first().boundingBox())!;
+    await page.mouse.click(box.x + box.width * 0.093, box.y + box.height * 0.163);
+    if (!(await page.locator('.prop').isVisible())) await page.keyboard.press('F8');
+    await page.locator('.prop [data-do="text-style"]').click();
+    await expect(dialog.locator('.st-text select').first()).toHaveValue('instrument-name-long');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await openShort(page, 'tests/fixtures/note-input/tab-base.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('Control+a');
+    await page.locator('.prop [data-do="staff-properties"]:visible').click();
+    await page.locator('#staff-dlg .pd-advanced').click();
+    const type = page.locator('#stafftype-dlg');
+    await type.getByRole('radio', { name: 'Estilo de texto' }).check();
+    await type.getByRole('button', { name: 'Editar estilo de texto' }).click();
+    await expect(dialog.locator('.st-text select').first()).toHaveValue('tab-fret-number');
+    await of('tabFretNumberFontStyle').getByRole('button', { name: 'Negrito' }).click();
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(type).toBeVisible();
+    expect(await style()).toContain('<tabFretNumberFontStyle>1<');
   });
 
   // Item L10j: Load style and Save style, and in the Properties panel a property's menu, "Save as default style for this
@@ -9507,15 +9652,13 @@ test.describe('light version', () => {
     await cell('j');
     await cell('f', 'j');
     await cell('f', 'd', 'k', 'l');
-    await page.waitForTimeout(500);
-    const tied = await dumpOf(page);
+    const tied = await settledDump(page);
     expect(count(tied, /<Tie>/g)).toBe(count(untied, /<Tie>/g) + 1);
     expect(count(tied, /<Spanner type="Tie">/g)).toBe(count(untied, /<Spanner type="Tie">/g) + 2);
     // A quarter C (dots 1 4 5 6) written over the tied G: the tie goes with it
     await cell('f', 'j', 'k', 'l');
     await expect(status).toContainText(/Altura: C[♯♭]?\d/);
-    await page.waitForTimeout(500);
-    const before = await dumpOf(page);
+    const before = await settledDump(page);
     expect(count(before, /<Tie>/g)).toBe(count(untied, /<Tie>/g));
     // The score let go (another tab opened, the engine lets the kept one go), then back
     const tab = page.getByRole('tab', { name: /reunion/ });
@@ -9580,8 +9723,7 @@ test.describe('light version', () => {
     await cell('f', 'j', 'k');
     await cell('f', 'k');
     await cell('f', 'd', 'j');
-    await page.waitForTimeout(500);
-    const before = await dumpOf(page);
+    const before = await settledDump(page);
     // (the keys made what they say)
     expect(count(before, /<Tuplet>/g)).toBeGreaterThan(count(untouched, /<Tuplet>/g));
     expect(count(before, /<dots>1<\/dots>/g)).toBeGreaterThan(count(untouched, /<dots>1<\/dots>/g));
@@ -9640,8 +9782,7 @@ test.describe('light version', () => {
       await expect(status).toContainText(name);
     }
     await cell('s');
-    await page.waitForTimeout(500);
-    const before = await dumpOf(page);
+    const before = await settledDump(page);
     expect(before.shown).not.toEqual(untouched.shown);
     const tab = page.getByRole('tab', { name: /triumph/ });
     const { scoresRead } = await heldScores(page);
@@ -9694,8 +9835,7 @@ test.describe('light version', () => {
     await cell('f', 'd', 's', 'j', 'l');
     await cell('f', 'j', 'k', 'l');
     await cell('f', 'k', 'l');
-    await page.waitForTimeout(500);
-    const before = await dumpOf(page);
+    const before = await settledDump(page);
     expect(scoreOf(before)).not.toEqual(scoreOf(untouched));
     const tab = page.getByRole('tab', { name: /^real-tab/ });
     const { scoresRead } = await heldScores(page);
@@ -9753,8 +9893,7 @@ test.describe('light version', () => {
     // (F D S J K L are the dots 1 to 6) The octave mark 4 (dot 5), then twelve quarters C and D in turn (1 4 5 6, 1 5 6)
     await cell('k');
     for (let i = 0; i < 12; i += 1) await cell(...(i % 2 ? ['f', 'k', 'l'] : ['f', 'j', 'k', 'l']));
-    await page.waitForTimeout(500);
-    const before = await dumpOf(page);
+    const before = await settledDump(page);
     expect(scoreOf(before)).not.toEqual(scoreOf(untouched));
     const tab = page.getByRole('tab', { name: /^guitar-bends/ });
     const { scoresRead } = await heldScores(page);

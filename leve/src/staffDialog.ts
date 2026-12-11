@@ -399,8 +399,8 @@ function typeDialog(
         (value) => set('fretStyle', Number(value)),
       );
       const editStyle = button(word('editTextStyle'), 'btn');
-      editStyle.disabled = true;
-      editStyle.title = t('notYet');
+      // (EditStaffType: always at the frets' own text style)
+      editStyle.addEventListener('click', () => void import('./styleDialog').then(({ openStyleDialog }) => openStyleDialog(host, 'text-styles', 'tab-fret-number')));
       const styled = make('div', 'pd-sub');
       styled.append(row(word('textStyle'), styles), editStyle);
       const preset = make('div', 'pd-sub');

@@ -2,7 +2,8 @@
 // the engine does the steps of tests/fixtures/style/steps.json on tests/fixtures/properties/lines/lines.mscz with the
 // actions the page sends (leve_action: "edit-style", "load-style", "inspector-style"...), and after each step the score
 // (.mscx) and its style (score_style.mss) are the real MuseScore Studio 4.7.6's, saved after the same step
-// (yNN.mscz, zNN.mscz of panel-steps.json, and xNN.mscz of qml-steps.json, the pages of item L10j2: tools/leve/text-real.ps1 with the clicks of the step's "keys", -prefix y and -shortcuts
+// (yNN.mscz, zNN.mscz of panel-steps.json, xNN.mscz of qml-steps.json, the pages of item L10j2, and wNN.mscz of
+// text-steps.json, the three of item L10j3: tools/leve/text-real.ps1 with the clicks of the step's "keys", -prefix y and -shortcuts
 // tests/fixtures/style/shortcuts.xml), without the <eid>s; and Save style's file is the app's (saved.mss). Then Undo to
 // the start, Redo to the end, the score opened again with the changes kept done again, each page's styles changed in the
 // preview and taken back, and a file that is not a style's.
@@ -16,6 +17,8 @@ import { startEngine } from './engine.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixtures = join(root, 'tests/fixtures/style');
 const SCORE = join(root, 'tests/fixtures/properties/lines/lines.mscz');
+/** The score of text-steps.json: it has chord symbols and fretboard diagrams */
+const CHORDS = join(root, 'tests/fixtures/properties/signs2/signs2.mscz');
 const writeTo = process.argv.includes('--write') ? process.argv[process.argv.indexOf('--write') + 1] : null;
 
 let failures = 0;
@@ -67,16 +70,36 @@ function act(code, args = '') {
 }
 const selectAction = (code) => json(call('leve_select_action', 'number', ['string'], [code]));
 
+// What is drawn in a page: each command with what it is drawn with, without the font left over on what is no text
+const marks = (page) => {
+  const { item, states } = JSON.parse(page);
+  return item.children.flatMap(({ datas }) => datas.map(({ state, ...data }) => {
+    const look = { ...states[state], ...(!data.texts && { font: '' }) };
+    return { mark: JSON.stringify([look, data]), paint: JSON.stringify([look.pen?.color, look.brush?.color, look.compositionMode]) };
+  }));
+};
+// Whether two pages look the same: the same commands, and those of different colors in the same order. (Elements of the
+// same z are drawn in another order after a new layout, in MuseScore too: in one color, the order is not seen.)
+function alike(one, other) {
+  if (one === other) return true;
+  const [a, b] = [marks(one), marks(other)];
+  if (a.length !== b.length) return false;
+  const places = new Map();
+  b.forEach(({ mark }, at) => places.set(mark, [...(places.get(mark) ?? []), at]));
+  const order = a.map(({ mark }) => places.get(mark)?.shift());
+  return order.every((at, n) => at !== undefined && a.every(({ paint }, m) => m >= n || paint === a[n].paint || order[m] < at));
+}
 const pages = () => Array.from({ length: leve.pageCount() }, (_, page) => leve.pageJson(page));
 leve.open(SCORE);
 const opened = saved();
 
 /** A list of the real app's steps, whose scores are <prefix>NN.mscz */
-function compare(list, prefix) {
+function compare(list, prefix, score = SCORE) {
   const steps = JSON.parse(readFileSync(join(fixtures, list), 'utf8'));
   ops = [];
   const drawn = [];
-  leve.open(SCORE);
+  leve.open(score);
+  const first = saved();
   steps.forEach((step, index) => {
     const name = `${prefix}${String(index + 1).padStart(2, '0')}`;
     for (const [code, args] of step.engine) {
@@ -114,10 +137,10 @@ function compare(list, prefix) {
   const kept = ops.slice();
   let undos = 0;
   while (act('action://notation/undo').done) undos += 1;
-  if (same(saved(), opened, 'undone to the start')) console.log(`undo ${undos} times: the score opened`);
+  if (same(saved(), first, 'undone to the start')) console.log(`undo ${undos} times: the score opened`);
   for (let i = 0; i < undos; i++) act('action://notation/redo');
   if (same(saved(), last, 'redone to the end')) console.log(`redo ${undos} times: the last step's`);
-  leve.open(SCORE);
+  leve.open(score);
   for (const op of kept) {
     if (op[0] !== 'edit') call('leve_undo', 'number', ['number'], [op[0] === 'undo' ? 1 : 0]);
     else if (call('leve_action_replay', 'number', ['string', 'string', 'string'], [op[1], op[2], op[3]]) !== 1) fail(`${op[2]} done again did not edit`);
@@ -131,13 +154,24 @@ function compare(list, prefix) {
     const name = `${prefix}${String(index + 1).padStart(2, '0')}`;
     leve.open(join(fixtures, `${name}.mscz`));
     const real = pages();
-    const at = ours.findIndex((page, n) => page !== real[n]);
+    const at = ours.findIndex((page, n) => !alike(page, real[n] ?? page));
     if (name !== 'y02' && (at >= 0 || ours.length !== real.length)) fail(`${name}: page ${at + 1} of ${ours.length} (${real.length}) draws differently`);
   });
 }
 compare('steps.json', 'y');
 compare('panel-steps.json', 'z');
 compare('qml-steps.json', 'x');
+compare('text-steps.json', 'w', CHORDS);
+
+// Item L10j3: the chord symbols' own file: kept in the score (chordlist.xml), and drawn as the same list of the app's
+leve.open(CHORDS);
+const own = readFileSync(join(fixtures, 'chords.xml'), 'utf8');
+act('edit-style', `V<chordStyle>custom</chordStyle>\x1eC cifras.xml\n${own}`);
+if (!/<chordDescriptionFile>\/chord-files\/cifras.xml</.test(saved().style)) fail('the chord symbols\' own file is not the style\'s');
+if (unzipSync(engine.FS.readFile('/work/check.mscz'))['chordlist.xml'] === undefined) fail('the chord symbols\' own file is not in the score');
+const ownDrawn = pages();
+act('edit-style', 'V<chordDescriptionFile>chords_jazz.xml</chordDescriptionFile>');
+pages().forEach((page, at) => alike(page, ownDrawn[at]) || fail(`the chord symbols' own file draws differently (page ${at + 1})`));
 
 // A preview taken back, by its end and by another action: the score as it was, and nothing to undo
 leve.open(SCORE);
