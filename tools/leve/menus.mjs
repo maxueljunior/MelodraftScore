@@ -9,6 +9,7 @@
 // MuseScore's texts in MuseScore's translation of it. Needs the MuseScore source that tools/leve/setup.sh
 // puts in .cache/leve/ms/.  Usage: node tools/leve/menus.mjs [--check]
 //   --check: only compare with the file written before, and fail if it differs.
+import { stylePages } from './style-pages.mjs';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { brailleTableList } from './braille-tables.mjs';
@@ -463,7 +464,7 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   'Enter guitar bend',
   // Item L10h4: the Properties panel's (AbstractInspectorModel, where "Edit %1" and "Reset %1" have a property's name,
   // propertiesData.ts's PROPERTY_NAMES; the Measures and Empty staves sections), and the visibility's
-  'Edit %1', 'Reset %1', 'Edit style', 'Change voice', 'Make element(s) visible', 'Make element(s) invisible', 'Toggle visible',
+  'Edit %1', 'Reset %1', 'Edit style', 'Load style', 'Change voice', 'Make element(s) visible', 'Make element(s) invisible', 'Toggle visible',
   'Toggle automatic placement', 'Move measure to previous system', 'Move measure to next system', 'Lock/unlock selected system(s)',
   'Create system from selection', 'Hide empty staves', 'Show empty staves', 'Reset empty staves visibility',
   // Item L10h5: the properties dialogs (EditStaff's prefer sharps or flats too: NotationParts::setPartSharpFlat)
@@ -479,6 +480,8 @@ const notationSrc = [
     join('src/notation/internal', file),
   ),
   'src/braille/internal/notationbraille.cpp',
+  // (item L10j: load-style)
+  'src/notation/internal/notationstyle.cpp',
   // (item L9r3: mirror-note and full-measure-rest)
   'src/notationscene/internal/notationactioncontroller.cpp',
   'src/engraving/editing/edit.cpp',
@@ -1437,6 +1440,11 @@ actionErrors['Invalid instrument name'] = {
   title: inLanguages('notation/staffpartproperties', 'Invalid instrument name'),
   message: inLanguages('notation/staffpartproperties', 'The instrument name is invalid.'),
 };
+// Item L10j: Load style's (NotationActionController::loadStyle)
+actionErrors['The style file could not be loaded.'] = {
+  title: inLanguages('notation', 'The style file could not be loaded.'),
+  message: { en: '', pt: '', es: '', fr: '', de: '', ja: '', zh: '' },
+};
 const errorsText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // The edits' errors (item L3f4): each MsError's title and message as MScoreErrorsController::checkAndShowMScoreError
 // shows them (src/notation/internal/mscoreerrorscontroller.cpp), by MScore::errorToString's name, and the info dialog's
@@ -1605,6 +1613,9 @@ const headGroups = headGroupNames.map((name) => {
 const propertiesTexts = {
   ...Object.fromEntries(
     Object.entries({
+      // Item L10j: InspectorPropertyView's reset button and style menu
+      reset: 'Reset', saveAsDefault: 'Save as default style for this score', isDefault: 'This is set as the default style for this score',
+      menuFor: 'Menu for “%1”', resetNamed: 'Reset “%1” to default value',
       general: 'General', visible: 'Visible', cueSize: 'Cue size', autoPlace: 'Auto-place', play: 'Play', appearance: 'Appearance',
       leadingSpace: 'Leading space', measureWidth: 'Measure width', minimumDistance: 'Minimum distance', offset: 'Offset',
       horizontal: 'Horizontal', vertical: 'Vertical', snapToGrid: 'Snap to grid', configureGrid: 'Configure grid', arrange: 'Arrange',
@@ -1862,6 +1873,12 @@ const dialogSources = Object.fromEntries(
     engraving: [ms, 'src/engraving/dom/stafftype.cpp'],
     'engraving/staffgroup': [ms, 'src/engraving/types/typesconv.cpp'],
     'engraving/sym': [ms, 'src/engraving/types/symnames.cpp'],
+    // Item L10j: the Style dialog
+    EditStyleBase: [widgets, 'editstyle.ui'],
+    'notation/editstyle': [widgets, 'editstyle.cpp'],
+    notation: [widgets, 'editstyle.cpp'],
+    'notation/editstyle/barlines': [widgets, 'editstyle.cpp'],
+    'notation/editstyle/tupletCentering': [widgets, 'editstyle.cpp'],
   }).map(([context, [dir, file]]) => [context, entity(readFileSync(join(dir, file), 'utf8'))]),
 );
 const dialogTranslations = Object.fromEntries(Object.keys(dialogSources).map((context) => [context, new Map()]));
@@ -1955,6 +1972,68 @@ export const STAFF_PRESETS: InLanguages[] = ${JSON.stringify(staffPresets)};
 export const STAFF_GROUPS: InLanguages[] = ${JSON.stringify(['Standard', 'Percussion', 'Tablature'].map((en) => dialogText('engraving/staffgroup', en)))};
 
 export const PROLATIONS: InLanguages[] = ${JSON.stringify(prolations)};
+`;
+// Item L10j: the Style dialog: its pages (style-pages.mjs) and its own texts. In a page a title is its place in STYLE_TEXTS.
+const outStyle = 'leve/src/styleData.ts';
+const styleTexts = [];
+const styleTextPlaces = new Map();
+const styleText = (context, en, comment = '') => {
+  const tidy = (text) => text.replace(/\s+/g, ' ').replace(/&&/g, '&').trim();
+  const inEach = { en: tidy(en), ...Object.fromEntries(Object.keys(tupletCodes).map((l) => [l, tidy((context && dialogTranslations[context].get(`${l}\u0000${en}\u0000${comment}`)) || en)])) };
+  const key = JSON.stringify(inEach);
+  if (!styleTextPlaces.has(key)) styleTextPlaces.set(key, styleTexts.push(inEach) - 1);
+  return styleTextPlaces.get(key);
+};
+const { pages: stylePageList, left: styleLeft } = stylePages(readFileSync(join(widgets, 'editstyle.ui'), 'utf8'), readFileSync(join(widgets, 'editstyle.cpp'), 'utf8'), styleText);
+if (styleLeft.join() !== 'tupletUseSymbols') throw new Error(`not in the Style dialog's pages: ${styleLeft}`);
+const styleOwn = (en, comment) => styleTexts[styleText('notation/editstyle', en, comment)];
+const styleUi = (en) => styleTexts[styleText('EditStyleBase', en)];
+// (the two that say the original's name are the app's own)
+const styleDialogTexts = {
+  resetNamed: inspectorText('Reset “%1” to default value'),
+  title: styleUi('Style'), resetAll: styleUi('Reset all styles to default'), applyParts: styleOwn('Apply to all parts'),
+  macros: styleOwn('Using variables in the header/footer'),
+  macrosText: styleOwn('Type these special character combinations in the fields above to reference document data in the header/footer.'),
+  tags: styleOwn('<b>Metadata tags and current values</b> (configured in <b>File > Project properties…</b>)'),
+  tagsText: styleOwn('Type $:tag: into a field above, replacing the word ‘tag’ with one of the labels below. Its associated metadata will be shown on your score.'),
+};
+const styleMacros = [
+  ['$p', 'Page number, except on first page'], ['$N', 'Page number, if there is more than one page'], ['$P', 'Page number, on all pages'],
+  ['$n', 'Number of pages'], ['$f', 'File name'], ['$F', 'File path+name'], ['$i', 'Part name, except on first page'], ['$I', 'Part name, on all pages'],
+  ['$d', 'Current date'], ['$D', 'Creation date'], ['$m', 'Last modification time'], ['$M', 'Last modification date'],
+  ['$C', 'Copyright, on first page only'], ['$c', 'Copyright, on all pages'],
+  ['$v', { en: 'Version of the program this score was last saved with', pt: 'Versão do programa em que esta partitura foi salva por último', es: 'Versión del programa con la que se guardó esta partitura por última vez', fr: 'Version du programme avec laquelle cette partition a été enregistrée en dernier', de: 'Version des Programms, mit der diese Partitur zuletzt gespeichert wurde', ja: 'この楽譜を最後に保存したプログラムのバージョン', zh: '上次保存此乐谱的程序版本' }],
+  ['$r', { en: 'Revision of the program this score was last saved with', pt: 'Revisão do programa em que esta partitura foi salva por último', es: 'Revisión del programa con la que se guardó esta partitura por última vez', fr: 'Révision du programme avec laquelle cette partition a été enregistrée en dernier', de: 'Revision des Programms, mit der diese Partitur zuletzt gespeichert wurde', ja: 'この楽譜を最後に保存したプログラムのリビジョン', zh: '上次保存此乐谱的程序修订版' }],
+  ['$$', 'The $ sign itself'],
+].map(([macro, en]) => [macro, typeof en === 'string' ? styleOwn(en) : en]);
+for (const [, text] of styleMacros) if (!text) throw new Error('a macro without its text');
+const styleDataText = `// Written by tools/leve/menus.mjs and style-pages.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L10j: the Style dialog's pages (see style-pages.mjs for the nodes) and texts, downloaded with the dialog.
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export interface StyleNumber { m: number; M: number; s: number; d: number; u: string | number; p?: 1; a?: number; r?: 1 }
+export interface StyleOpts { r?: 1; i?: 1 }
+type Choices = [string, number][];
+export type StyleNode =
+  | ['g', number, StyleNode[], string?, string?, string?]
+  | ['n' | 'y', string, number | '', StyleNumber]
+  | ['c', string, number, StyleOpts]
+  | ['s', string, number | '', Choices | 'fonts' | 'textFonts', StyleOpts]
+  | ['r', string, number | '', Choices, StyleOpts]
+  | ['o', string, number | '', StyleOpts]
+  | ['t', number]
+  | ['x', 'optimize', number]
+  | ['x', 'headers', 'Header' | 'Footer', number[], number[]]
+  | ['x', 'macros']
+  | ['x', 'tablature', number, number, [number, string, string][]];
+
+export const STYLE_DIALOG: Record<${Object.keys(styleDialogTexts).map((key) => `'${key}'`).join(' | ')}, InLanguages> = ${JSON.stringify(styleDialogTexts)};
+
+export const STYLE_MACROS: [string, InLanguages][] = ${JSON.stringify(styleMacros)};
+
+export const STYLE_TEXTS: InLanguages[] = ${JSON.stringify(styleTexts)};
+
+export const STYLE_PAGES: { code: string; title: number; nodes: StyleNode[] | null }[] = ${JSON.stringify(stylePageList)};
 `;
 const staffSamplesText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // Item L10h5: the sample scores of Edit staff type's preview (src/notationscene/widgets/resources), downloaded with it.
@@ -2384,6 +2463,7 @@ const outputs = {
   [outKit]: kitDataText,
   [outProperties]: propertiesDataText,
   [outDialogs]: dialogsDataText,
+  [outStyle]: styleDataText,
   [outStaffSamples]: staffSamplesText,
   [out]: text,
   [outActions]: actionsText,

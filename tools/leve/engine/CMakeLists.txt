@@ -264,6 +264,9 @@ add_executable(leve_engine
     # Item L10h5: the properties dialogs, in the part "edit" too
     levedialogs.cpp
     levedialogs.h
+    # Item L10j: the style of the score, in the part "edit" too
+    levestyle.cpp
+    levestyle.h
 
     ${DRAW_INTERNAL}/fontsdatabase.cpp
 

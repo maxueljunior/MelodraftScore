@@ -36,7 +36,7 @@ export const argsOf = (fields: Fields): string =>
     .join('\n');
 
 /** What the engine says a dialog starts from (leve_action_dialog) */
-export const asked = <T>(host: PropertyDialogsHost, request: string): Promise<T | null> =>
+export const asked = <T>(host: Pick<PropertyDialogsHost, 'engine'>, request: string): Promise<T | null> =>
   host.engine.request('propertyDialog', { request }).then(
     (result) => result as T | null,
     () => null,

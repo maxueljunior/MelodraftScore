@@ -1,0 +1,187 @@
+/* Format > Style (item L10j: styleDialog.ts), downloaded with it. The page list is the Preferences' (style.css's .prefs)
+   and the fields the properties dialogs' (propertyDialogs.css). At the right of the window, under a light veil: the
+   score shows each change as it is made. */
+#style-dlg {
+  width: min(760px, calc(100vw - 32px));
+  height: min(820px, calc(100dvh - 32px));
+  margin: auto 16px auto auto;
+}
+#style-dlg::backdrop {
+  background: rgb(13 17 32 / 14%);
+}
+#style-dlg .prefs-body {
+  display: flex;
+  padding: 0;
+  overflow: hidden;
+}
+#style-dlg .prefs-tab {
+  padding-block: 4px;
+  line-height: 1.2;
+}
+#style-dlg .st-pages {
+  display: none;
+}
+.st-in {
+  display: grid;
+  gap: 4px;
+}
+.st-group {
+  margin-top: 12px;
+}
+.st-in > .st-group:first-child {
+  margin-top: 0;
+}
+.st-group > h4 {
+  margin: 0 0 4px;
+  font-size: inherit;
+  font-weight: 800;
+}
+.st-switch {
+  font-weight: 700;
+}
+.st-switch + .st-in {
+  padding-left: 28px;
+}
+.st-in:disabled :is(.pd-label, .dlg-unit, .dlg-check, .dlg-text, h4) {
+  opacity: 0.45;
+}
+/* A style's line; its reset button at the end, in a column of its own */
+.st-row {
+  position: relative;
+  min-height: var(--hit);
+  padding-right: calc(var(--hit) + 8px);
+}
+.st-reset {
+  position: absolute;
+  inset: 0 0 0 auto;
+  margin-block: auto;
+}
+.st-reset:disabled {
+  opacity: 0.25;
+}
+.st-reset:disabled:hover {
+  background: none;
+  color: inherit;
+}
+.st-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(8.5em, 14em);
+  align-items: center;
+  gap: 4px 16px;
+  min-height: var(--hit);
+}
+.st-page .pd-label {
+  font-weight: 600;
+}
+.st-point {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+#style-dlg .st-point .dlg-num input {
+  width: 4.5em;
+}
+#style-dlg :is(.dlg-num input, select, textarea):disabled {
+  border-color: var(--rule);
+  background-color: transparent;
+  color: var(--ink-soft);
+}
+.st-radios {
+  padding: 4px 0;
+}
+.st-page > .dlg-text,
+.st-in > .dlg-text {
+  margin: 0 0 8px;
+}
+/* The headers' and footers' texts */
+.st-header + .st-header {
+  margin-top: 12px;
+}
+.st-header {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+.st-header > .pd-label {
+  grid-column: 1 / -1;
+}
+.st-place {
+  display: grid;
+  gap: 4px;
+}
+.st-macros {
+  margin-top: 16px;
+}
+.st-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 16px;
+  margin: 8px 0 12px;
+  line-height: 1.4;
+}
+.st-list dt {
+  font-weight: 700;
+}
+.st-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.st-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.st-table thead tr {
+  border-bottom: 1px solid var(--ink);
+}
+.st-table thead th {
+  padding: 8px 6px;
+  font-weight: 800;
+}
+.st-table tbody th {
+  padding: 4px 0;
+  text-align: left;
+  font-weight: 400;
+}
+.st-table tbody tr + tr {
+  border-top: 1px solid var(--rule);
+}
+@media (max-width: 860px) {
+  #style-dlg {
+    margin-right: auto;
+  }
+  #style-dlg .prefs {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+}
+/* Phone: the pages in a list, over the page */
+@media (max-width: 600px) {
+  #style-dlg {
+    width: 100vw;
+    height: 100dvh;
+    margin: 0;
+  }
+  #style-dlg .prefs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #style-dlg .prefs-nav {
+    display: none;
+  }
+  #style-dlg .st-pages {
+    display: block;
+    width: calc(100% - 32px);
+    margin: 12px 16px 0;
+  }
+  .st-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .st-field {
+    grid-template-columns: minmax(0, 1fr) minmax(8.5em, 9.5em);
+    gap: 4px 12px;
+  }
+  .st-switch + .st-in {
+    padding-left: 16px;
+  }
+  #style-dlg .dlg-foot .dlg-left {
+    flex-basis: 100%;
+  }
+}

@@ -5,6 +5,19 @@
 # Dot-sourced: Find-UiControl <id or name> gives its rectangle, or $null; Save-UiControls <file> writes all of them, one
 # JSON line each.
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+# Item L10j: a click only where nothing covers the app's window: a notification (its window is another program's) came over
+# a button once, and took the click.
+if (-not ('Under' -as [type])) {
+  Add-Type @"
+using System;using System.Runtime.InteropServices;
+public static class Under{
+ [StructLayout(LayoutKind.Sequential)]public struct PT{public int X,Y;}
+ [DllImport("user32.dll")]static extern IntPtr WindowFromPoint(PT p);
+ [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
+ public static bool Same(IntPtr front,int x,int y){PT p;p.X=x;p.Y=y;uint a,b;GetWindowThreadProcessId(front,out a);GetWindowThreadProcessId(WindowFromPoint(p),out b);return a==b;}
+}
+"@
+}
 function Get-UiControls([IntPtr]$handle) {
   $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
   $stack = New-Object System.Collections.Stack

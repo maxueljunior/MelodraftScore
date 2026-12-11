@@ -1,0 +1,110 @@
+[
+ {
+  "name": "a hairpin thicker, and all of them",
+  "keys": [
+   "find:1",
+   "real:wait:1500",
+   "nav:12",
+   "real:click:230,168",
+   "real:wait:1200",
+   "real:click:196,483",
+   "real:wait:900",
+   "real:click:100,698",
+   "real:key:ctrl+a",
+   "real:text:0.3",
+   "real:key:tab",
+   "real:wait:900",
+   "real:click:180,673",
+   "real:wait:900",
+   "real:click:330,751",
+   "real:wait:1200"
+  ],
+  "engine": [
+   [
+    "nav",
+    12
+   ],
+   [
+    "inspector-set",
+    "hairpin/lineWidth\n0.3"
+   ],
+   [
+    "inspector-style",
+    "hairpin/lineWidth"
+   ]
+  ]
+ },
+ {
+  "name": "thicker again, and reset to the style",
+  "keys": [
+   "nav:12",
+   "real:click:230,168",
+   "real:wait:1200",
+   "real:click:196,483",
+   "real:wait:900",
+   "real:click:100,698",
+   "real:key:ctrl+a",
+   "real:text:0.5",
+   "real:key:tab",
+   "real:wait:900",
+   "real:click:180,673",
+   "real:wait:900",
+   "real:click:236,711",
+   "real:wait:1200"
+  ],
+  "engine": [
+   [
+    "nav",
+    12
+   ],
+   [
+    "inspector-set",
+    "hairpin/lineWidth\n0.5"
+   ],
+   [
+    "inspector-reset",
+    "hairpin/lineWidth"
+   ]
+  ]
+ },
+ {
+  "name": "a property with no style, above",
+  "keys": [
+   "nav:12",
+   "real:click:76,483",
+   "real:wait:900",
+   "real:click:196,659",
+   "real:wait:900"
+  ],
+  "engine": [
+   [
+    "nav",
+    12
+   ],
+   [
+    "inspector-set",
+    "hairpin/direction\n1"
+   ]
+  ]
+ },
+ {
+  "name": "and reset",
+  "keys": [
+   "nav:12",
+   "real:click:76,483",
+   "real:wait:900",
+   "real:click:357,617",
+   "real:wait:900"
+  ],
+  "engine": [
+   [
+    "nav",
+    12
+   ],
+   [
+    "inspector-reset",
+    "hairpin/direction"
+   ]
+  ]
+ }
+]

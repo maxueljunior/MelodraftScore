@@ -94,8 +94,11 @@ if ($run -match ' ui(dump|click):') {
         $id, $end = $arg -split ':'
         $c = Find-UiControl ([P]::GetForegroundWindow()) $id
         if (-not $c) { Save-UiControls ([P]::GetForegroundWindow()) "$dir\missing.ui.txt"; throw "no control $id" }
+        # (item L10j: a group's check box is at its top)
+        $down = if ($c.type -eq 'CheckBox' -and $c.h -gt 60) { 14 } else { $c.h / 2 }
         $x = if ($end -eq 'right') { $c.x + $c.w - 12 } elseif ($c.type -eq 'Button') { $c.x + $c.w / 2 } else { $c.x + 12 }
-        Guard; $t = & $now; [P]::Click([IntPtr]::Zero, [int]$x, [int]($c.y + $c.h / 2)); [void]$log.Add(@{ step = $step; t = $t })
+        if (-not [Under]::Same([P]::GetForegroundWindow(), [int]$x, [int]($c.y + $down))) { throw "another program's window is over $id" }
+        Guard; $t = & $now; [P]::Click([IntPtr]::Zero, [int]$x, [int]($c.y + $down)); [void]$log.Add(@{ step = $step; t = $t })
       }
       default {
 '@.Replace('FIND', "$PSScriptRoot\uia-find.ps1")

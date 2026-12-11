@@ -7953,7 +7953,7 @@ test.describe('light version', () => {
     // Nothing selected: what is not there yet is off, and the empty staves' style is the score's
     await expect(panel.getByRole('heading', { name: 'Aparência da partitura' })).toBeVisible();
     await expect(panel.locator('[data-do="show-invisible"]')).toBeDisabled();
-    await expect(button('Configurações de estilo')).toHaveAttribute('aria-disabled', 'true');
+    await expect(button('Configurações de estilo')).toHaveAttribute('aria-disabled', 'false');
     await prop('score/hideEmptyStaves').click();
     await expect(prop('score/hideEmptyStaves')).toBeChecked();
     await expect(undo).toHaveAccessibleName(/estilo/i);
@@ -8262,6 +8262,185 @@ test.describe('light version', () => {
     const point = touched.getByRole('slider').nth(1);
     expect((await point.locator('.reach').boundingBox())!.width).toBeGreaterThanOrEqual(44);
     await context.close();
+  });
+
+  // Item L10j: Format > Style: the score changes as the dialog does, Cancel takes it back and OK is one change; the pages
+  // by the keyboard, what switches a control off, and the reset buttons (that the .mscx and the style are the real app's,
+  // tools/leve/check-style.mjs checks)
+  test('Format > Style: the preview, OK, Cancel and the resets', async ({ page, browser }) => {
+    await start(page);
+    await openShort(page, 'tests/fixtures/properties/lines/lines.mscz');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const dialog = page.locator('#style-dlg');
+    const of = (sid: string) => dialog.locator(`.st-row[data-style="${sid}"]`);
+    const number = async (sid: string, value: string): Promise<void> => {
+      await of(sid).locator('input').fill(value);
+      await of(sid).locator('input').press('Tab');
+    };
+    const open = async (): Promise<void> => {
+      await page.getByRole('menuitem', { name: 'Formatar' }).click();
+      await page.getByRole('menuitem', { name: /^Estilo/ }).click();
+      await expect(dialog).toBeVisible();
+    };
+    const drawn = async () => (await dumpOf(page)).main;
+    const before = await drawn();
+
+    // The preview, and Cancel
+    await open();
+    await expect(dialog.getByRole('tab', { name: 'Partitura', exact: true })).toBeFocused();
+    await number('staffLineWidth', '0.4');
+    await expect.poll(drawn).not.toEqual(before);
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect.poll(drawn).toEqual(before);
+    await expect(undo).toBeDisabled();
+
+    // Enter keeps the dialog open; OK does all of it at once, with a page chosen by the keyboard
+    await open();
+    await of('staffLineWidth').locator('input').fill('0.4');
+    await of('staffLineWidth').locator('input').press('Enter');
+    await expect(dialog).toBeVisible();
+    await expect(of('swingRatio').locator('input')).toBeDisabled();
+    await of('swingUnit').getByRole('radio', { name: 'Colcheia', exact: true }).check();
+    await expect(of('swingRatio').locator('input')).toBeEnabled();
+    const tab = dialog.getByRole('tab', { name: 'Partitura', exact: true });
+    await tab.focus();
+    await page.keyboard.press('ArrowDown');
+    const spacing = dialog.getByRole('tab', { name: 'Espaçamento', exact: true });
+    await expect(spacing).toBeFocused();
+    await expect(spacing).toHaveAttribute('aria-selected', 'true');
+    await expect(of('staffDistance').locator('input')).toBeDisabled();
+    await dialog.getByRole('radio', { name: 'Desabilitar alinhamento vertical das pautas' }).check();
+    await expect(of('staffDistance').locator('input')).toBeEnabled();
+    const reset = of('staffDistance').locator('.st-reset');
+    await expect(reset).toBeDisabled();
+    await number('staffDistance', '9');
+    await expect(reset).toBeEnabled();
+    // (a smaller most than the least becomes the least)
+    await number('maxSystemDistance', '2');
+    await expect(of('maxSystemDistance').locator('input')).toHaveValue('8.5');
+    await reset.click();
+    await expect(of('staffDistance').locator('input')).toHaveValue('6.5');
+    await expect(of('staffDistance').locator('input')).toBeFocused();
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(undo).toBeEnabled();
+    const style = async () => (await dumpOf(page)).files['score_style.mss'];
+    expect(await style()).toContain('<staffLineWidth>0.4</staffLineWidth>');
+    expect(await style()).toContain('<enableVerticalSpread>0</enableVerticalSpread>');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(undo).toBeDisabled();
+    await expect.poll(drawn).toEqual(before);
+    await page.keyboard.press('Control+Shift+z');
+    await expect(undo).toBeEnabled();
+
+    // All the styles to default: the dialog shows them at once; its page is the last one shown
+    await open();
+    await expect(spacing).toHaveAttribute('aria-selected', 'true');
+    await dialog.getByRole('button', { name: 'Redefinir todos os estilos para padrão' }).click();
+    await expect(dialog.getByRole('radio', { name: 'Habilitar alinhamento vertical das pautas' })).toBeChecked();
+    // A page that is not there yet stays in the list, off
+    const later = dialog.getByRole('tab', { name: 'Acidentes' });
+    await expect(later).toHaveAttribute('aria-disabled', 'true');
+    await later.click({ force: true });
+    await expect(spacing).toHaveAttribute('aria-selected', 'true');
+    // Every page that is there draws with names for all it has
+    for (const each of await dialog.locator('.prefs-tab:not([aria-disabled])').all()) {
+      await each.click();
+      expect(await dialog.locator('.st-page').evaluate((el) => [...el.querySelectorAll('input, select, textarea, fieldset')].filter((one) => {
+        const label = one.getAttribute('aria-label') ?? one.closest('label')?.textContent ?? one.querySelector('legend')?.textContent;
+        return !label?.trim();
+      }).length)).toBe(0);
+    }
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    expect(await style()).toContain('<staffLineWidth>0.4</staffLineWidth>');
+
+    // A phone has the pages in a list
+    const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const phone = await context.newPage();
+    await start(phone);
+    await openShort(phone, 'tests/fixtures/properties/lines/lines.mscz');
+    await phone.locator('#score').focus();
+    await phone.keyboard.press('F8');
+    await phone.locator('.prop [data-do="edit-style"]').click();
+    const small = phone.locator('#style-dlg');
+    await expect(small).toBeVisible();
+    for (const code of ['spacing', 'header-and-footer', 'lyrics', 'tablature-styles']) {
+      await small.locator('.st-pages').selectOption(code);
+      expect(await small.locator('.prefs-main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    await expect(small.locator('[data-style="slurShowTabSimple"]')).toBeVisible();
+    await context.close();
+  });
+
+  // Item L10j: Load style and Save style, and in the Properties panel a property's menu, "Save as default style for this
+  // score" and Reset
+  test('the style files, and a style set from the Properties panel', async ({ page }) => {
+    await withFileInput(page);
+    await page.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+    });
+    await start(page);
+    await openShort(page, 'tests/fixtures/properties/lines/lines.mscz');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const style = async () => (await dumpOf(page)).files['score_style.mss'];
+    const format = async (name: RegExp): Promise<void> => {
+      await page.getByRole('menuitem', { name: 'Formatar' }).click();
+      await page.getByRole('menuitem', { name }).click();
+    };
+    // (the file that is not a style's says so)
+    const load = async (text: string): Promise<void> => {
+      const chooser = page.waitForEvent('filechooser');
+      await format(/^Carregar estilo/);
+      await (await chooser).setFiles({ name: 'a.mss', mimeType: 'application/xml', buffer: Buffer.from(text) });
+    };
+    await load('não é um estilo');
+    await expect(page.locator('#error-dlg')).toBeVisible();
+    await page.locator('#error-dlg .btn.primary').click();
+    await expect(undo).toBeDisabled();
+    await load('<?xml version="1.0"?><museScore version="4.70"><Style><staffLineWidth>0.15</staffLineWidth></Style></museScore>');
+    await expect(undo).toBeEnabled();
+    expect(await style()).toContain('<staffLineWidth>0.15</staffLineWidth>');
+    const download = page.waitForEvent('download');
+    await format(/^Salvar estilo/);
+    const file = await download;
+    expect(file.suggestedFilename()).toBe('lines.mss');
+    const text = readFileSync((await file.path())!, 'utf8');
+    expect(text).toContain('<staffLineWidth>0.15</staffLineWidth>');
+    expect(text.split('\n').length).toBeGreaterThan(1000);
+
+    // A hairpin's thickness: its own, then the score's, and Reset
+    await page.locator('#score').focus();
+    await page.keyboard.press('F8');
+    await page.keyboard.press('Control+Home');
+    for (let i = 0; i < 12; i++) await page.keyboard.press('Alt+ArrowRight');
+    await page.locator('.prop-tab:visible', { hasText: 'Estilo' }).click();
+    const width = page.locator('[data-prop="hairpin/lineWidth"]');
+    const menu = page.locator('.prop-with').filter({ has: width }).locator('.prop-reset:visible');
+    const item = (name: RegExp) => page.locator('.pop').getByRole('menuitem', { name });
+    await expect(menu).toHaveAccessibleName('Menu para “Espessura”');
+    await menu.click();
+    await expect(item(/^Redefinir/)).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape');
+    await width.fill('0.3');
+    await width.press('Enter');
+    await menu.click();
+    await item(/padrão para esta partitura/).click();
+    await expect.poll(style).toContain('<hairpinLineWidth>0.3</hairpinLineWidth>');
+    await width.fill('0.5');
+    await width.press('Enter');
+    await menu.click();
+    await item(/^Redefinir/).click();
+    await expect(width).toHaveValue('0.3');
+    // A property with no style has the reset alone
+    await page.locator('.prop-tab:visible', { hasText: 'Posição' }).click();
+    const place = page.locator('.prop-with').filter({ has: page.locator('[data-prop="hairpin/centerBetweenStaves"]') });
+    await expect(place.locator('.prop-reset:visible')).toBeDisabled();
+    await place.locator('label').nth(1).click();
+    await expect(place.locator('.prop-reset:visible')).toBeEnabled();
+    await place.locator('.prop-reset:visible').click();
+    await expect(place.locator('input').first()).toBeChecked();
   });
 
   // Item L9r11: a string tunings selected, the Properties panel shows "Fretted instruments" with Edit strings, whose

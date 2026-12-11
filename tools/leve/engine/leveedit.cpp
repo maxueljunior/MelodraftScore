@@ -94,6 +94,7 @@
 #include "leveinspector.h"
 #include "levenoteinput.h"
 #include "levepalette.h"
+#include "levestyle.h"
 
 using namespace mu::engraving;
 
@@ -386,7 +387,7 @@ bool l10hAction(const std::string& code)
 {
     return code == TOGGLE_VISIBLE || code == SET_VISIBLE || code == UNSET_VISIBLE || code == TOGGLE_AUTOPLACE
            || code == AUTOPLACE_ENABLED || code == SNAP_TO_PREVIOUS || code == SNAP_TO_NEXT || leve::inspectorAction(code)
-           || leve::dialogAction(code);
+           || leve::dialogAction(code) || leve::styleAction(code);
 }
 
 //! EditStringData::initStringsData: the instrument of the first string tunings among the selected elements (its part's
@@ -6597,6 +6598,10 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     if (!score || code == UNDO || code == REDO || !actionEnabled(score, code)) {
         return false;
     }
+    if (!leve::styleAction(code)) {
+        //! Item L10j: the Style dialog's preview does not outlive the dialog
+        leve::stylePreviewEnd(score);
+    }
 
     //! Item L10c: while a text is edited, Esc ends its editing (resetState: endEditElement, the text left selected), and
     //! copy, cut, paste and delete are the text's (copySelection, cutSelection, pasteSelection and deleteSelection on
@@ -6794,6 +6799,9 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     } else if (leve::dialogAction(code)) {
         //! Item L10h5: the properties dialogs
         done = leve::dialogDo(score, code, args, out.dialog, out.error);
+    } else if (leve::styleAction(code)) {
+        //! Item L10j: the style of the score
+        done = leve::styleDo(score, code, args, out.dialog, out.error);
     } else if (code == EDIT_STRINGS) {
         //! Item L9r11: Edit strings' OK
         done = editStrings(score, args, out);

@@ -562,3 +562,37 @@
   opacity: 0.4;
   cursor: default;
 }
+/* Item L10j: a property's reset or style button, at the end of its name's line */
+.prop-with {
+  position: relative;
+  min-width: 0;
+}
+.prop-with:has(> .prop-reset:not([hidden])) > .prop-field > .prop-label {
+  padding-right: 28px;
+}
+.prop .prop-reset {
+  position: absolute;
+  top: -5px;
+  right: 0;
+  min-width: 28px;
+  width: 28px;
+  height: 28px;
+}
+/* (a finger's reach, over the space above the name) */
+.prop-reset::after {
+  content: '';
+  position: absolute;
+  inset: -12px 0 -4px -16px;
+}
+.prop-reset .i {
+  width: 16px;
+  height: 16px;
+}
+.prop-reset:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+.prop-reset:disabled:hover {
+  background: none;
+  color: inherit;
+}

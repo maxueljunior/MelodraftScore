@@ -12,6 +12,7 @@
 import './properties.css';
 import { BarCurve, BendCurve } from './curveEditors';
 import { lang, t } from './i18n';
+import { menuButton, type MenuNode } from './menus';
 import { BARLINE_TYPES, HEAD_GROUPS, HEAD_SCHEMES, KEY_MODES, MARKER_TYPES, PROPERTIES, TEXT_STYLES, TPCS, type InLanguages } from './propertiesData';
 import type { InspectorProperty, InspectorScore, InspectorState } from './protocol';
 
@@ -1357,7 +1358,7 @@ export class Properties {
       () => this.flag(group, 'centering'),
     );
     return [
-      this.labelled('voiceAssignment', select),
+      this.resettable(key, 'voiceAssignment', this.labelled('voiceAssignment', select)),
       this.choice(`${group}/direction`, 'position', [[0, word('directionAuto')], [1, word('above')], [2, word('below')]]),
       this.when(between, () => this.flag(group, 'staves')),
     ];
@@ -1625,6 +1626,50 @@ export class Properties {
     return el;
   }
 
+  /** Item L10j: a property's button beside its name (InspectorPropertyView): the reset's, or, of a property that a style
+   *  of the score has, its menu's: "Reset" and "Save as default style for this score". */
+  private resettable(key: string, title: Word, el: HTMLElement): HTMLElement {
+    // (the ones of the desktop without it: showButton false)
+    if (/^bracket\/|playCountCustomText$/.test(key)) return el;
+    const wrap = make('div', 'prop-with');
+    const reset = (): void => this.host.action('inspector-reset', key);
+    const button = (icon: string, name: Word, popup: boolean): HTMLButtonElement => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'b ic prop-reset';
+      b.innerHTML = `<svg class="i" aria-hidden="true"><use href="#i-${icon}" /></svg>`;
+      b.title = word(name).replace('%1', word(title));
+      b.setAttribute('aria-label', b.title);
+      if (popup) b.setAttribute('aria-haspopup', 'menu');
+      wrap.append(b);
+      return b;
+    };
+    wrap.append(el);
+    const undo = button('undo', 'resetNamed', false);
+    undo.addEventListener('click', () => {
+      reset();
+      wrap.querySelector<HTMLElement>('input, select')?.focus();
+    });
+    const menu = button('more', 'menuFor', true);
+    menuButton(menu, () => menu.title, (): MenuNode[] => {
+      const { modified, value } = this.property(key);
+      return [
+        { label: word('reset'), disabled: !modified, run: reset },
+        modified
+          ? { label: word('saveAsDefault'), disabled: value === null, run: () => this.host.action('inspector-style', key) }
+          : { label: word('isDefault'), disabled: true },
+      ];
+    });
+    this.updates.push(() => {
+      const { modified, styled, enabled } = this.property(key);
+      undo.hidden = styled || !(key in this.state!.properties);
+      undo.disabled = !enabled || !modified;
+      menu.hidden = !styled;
+      menu.disabled = !enabled;
+    });
+    return wrap;
+  }
+
   /** A control with its name above it. */
   private labelled(title: Word, content: HTMLElement): HTMLElement {
     const el = make('label', 'prop-field');
@@ -1671,7 +1716,7 @@ export class Properties {
       const now = this.property(key).value;
       return now === null || typeof now === 'object' ? null : Number(now);
     };
-    return this.radios(key, title, choices, column, value, (state) => this.property(key).enabled && enabled(state));
+    return this.resettable(key, title, this.radios(key, title, choices, column, value, (state) => this.property(key).enabled && enabled(state)));
   }
 
   /** DirectionSection, the vertical one (DirectionV: up 1, down 2). */
@@ -1688,7 +1733,7 @@ export class Properties {
   private select(key: string, title: Word, choices: [number, string][], allowed: Test = () => true): HTMLElement {
     const select = this.bareSelect(key, title, choices, allowed);
     select.removeAttribute('aria-label');
-    return this.labelled(title, select);
+    return this.resettable(key, title, this.labelled(title, select));
   }
 
   /** A list with its name for who does not see it. */
@@ -1757,7 +1802,7 @@ export class Properties {
       if (document.activeElement !== input || value !== was) input.value = value;
       was = value;
     });
-    return this.labelled(title, input);
+    return this.resettable(key, title, this.labelled(title, input));
   }
 
   private field(key: string, spec: NumberSpec, value: () => number | null, set: (value: number) => void): HTMLInputElement {
@@ -1820,7 +1865,7 @@ export class Properties {
   private number(key: string, title: Word, unit: string, spec: NumberSpec = {}, enabled: Test = () => true): HTMLElement {
     const input = this.numberField(key, spec, (next) => this.host.set(key, String(next)));
     this.updates.push((state) => (input.disabled ||= !enabled(state)));
-    return this.labelled(title, this.measured(input, () => unit));
+    return this.resettable(key, title, this.labelled(title, this.measured(input, () => unit)));
   }
 
   private measured(input: HTMLInputElement, unit: (state: InspectorState) => string): HTMLElement {
@@ -1857,7 +1902,7 @@ export class Properties {
       el.append(make('span', '', word(name)), this.measured(input, unit));
       return el;
     });
-    return this.group(word(title), this.row(...fields));
+    return this.resettable(key, title, this.group(word(title), this.row(...fields)));
   }
 
   private color(key = 'color', title: Word = 'color'): HTMLElement {
@@ -1880,6 +1925,6 @@ export class Properties {
       input.value = typeof value === 'string' ? value.slice(0, 7) : '#000000';
       mixed.hidden = !enabled || value !== null;
     });
-    return this.labelled(title, line);
+    return this.resettable(key, title, this.labelled(title, line));
   }
 }

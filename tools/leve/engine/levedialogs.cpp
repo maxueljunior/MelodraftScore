@@ -57,6 +57,7 @@
 #include "leveedit.h"
 #include "levenoteinput.h"
 #include "levepalette.h"
+#include "levestyle.h"
 
 using namespace mu::engraving;
 using muse::TranslatableString;
@@ -932,6 +933,13 @@ std::string leve::dialogJson(Score* score, const std::string& request)
     const size_t end = request.find('\n');
     const std::string code = request.substr(0, end);
     const std::string rest = end == std::string::npos ? std::string() : request.substr(end + 1);
+    //! Item L10j
+    if (code == "edit-style") {
+        return styleJson(score);
+    }
+    if (code == "save-style") {
+        return styleFileJson(score);
+    }
     if (code == STAFF_PROPERTIES) {
         return staffJson(score, rest);
     }

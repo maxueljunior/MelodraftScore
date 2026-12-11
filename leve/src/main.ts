@@ -4914,6 +4914,38 @@ async function showPropertyDialog(code: string): Promise<void> {
   }
 }
 
+/** Item L10j: Format > Style (styleDialog.ts). */
+async function showStyleDialog(): Promise<void> {
+  const score = current;
+  try {
+    const { openStyleDialog } = await import('./styleDialog');
+    if (score !== current) return;
+    await openStyleDialog({ engine, apply: async (applied, args) => score === current && (await noteAction(applied, args)) !== null });
+  } catch (error) {
+    console.error('style dialog:', error);
+  }
+}
+
+/** Item L10j: Format > Load style and Save style (styleFiles.ts). */
+async function loadStyle(): Promise<void> {
+  const score = current;
+  const { pickStyle } = await import('./styleFiles');
+  const style = await pickStyle();
+  if (style !== null && score && score === current) await noteAction('load-style', style || ' ');
+}
+async function saveStyle(): Promise<void> {
+  const score = current;
+  if (!score) return;
+  const { saveStyle: save } = await import('./styleFiles');
+  await save(score.title, () =>
+    score === current
+      ? currentInEngine()
+          .then(() => engine.request('propertyDialog', { request: 'save-style' }))
+          .then((style) => style as string | null)
+      : Promise.resolve(null),
+  );
+}
+
 /** An action of the note input, by its MuseScore code (leve_action), in turn with the selection's requests: the pages
  *  it changed drawn again (item L9b), then its selection, the toolbar, what the screen reader hears and its errors.
  *  Item L5r2: with `midi` (the MIDI keys' actions, midiInput.ts), what it heard and clicked is left to the caller, which
@@ -4974,6 +5006,9 @@ function noteAction(code: string, args?: string, pasted?: string, midi = false):
     } else if (result.dialog && PROPERTY_DIALOG_CODES.includes(result.dialog)) {
       // Item L10h5: the properties dialogs, which do the action again with their fields
       void showPropertyDialog(result.dialog);
+    } else if (result.dialog === 'edit-style') {
+      // Item L10j
+      void showStyleDialog();
     } else if (result.dialog === 'selectinstrument') {
       // Item L10g7: an instrument change applied or dropped asks for its instrument (NotationInteraction::
       // selectInstrument: the Instruments dialog choosing one), then is done again with the template's id
@@ -5135,6 +5170,10 @@ const COMMANDS: Record<string, Command> = {
         }),
       ),
   },
+  // Item L10j: Format > Style, Load style and Save style
+  'edit-style': { ...needsScore, run: () => void noteAction('edit-style') },
+  'load-style': { ...needsScore, run: () => void loadStyle() },
+  'save-style': { ...needsScore, run: () => void saveStyle() },
   // Item L10a: File > New, the tabs' "+" and the home's New score
   'file-new': { run: () => void newScore() },
   'file-open': { run: () => void pickFile() },
