@@ -11215,6 +11215,95 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
   });
 
+  // Item L10e2: the keys typed right after Ctrl+L, Ctrl+K or Add > Text > Fingering, before the engine answers (the page
+  // does not know yet that the text is a lyric, a chord symbol or a fingering, and sends them as the text's keys): the
+  // engine gives the text's shortcut keys to the shortcuts, in their order. All of them in one task of the page, so that
+  // none can wait for the answer.
+  test('The keys typed right after a text begins, before the engine answers', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/chords/base.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    const mscx = async () => {
+      const { files } = await dumpOf(page);
+      return Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+    };
+    const lyrics = async () =>
+      [...(await mscx()).matchAll(/<Lyrics>([\s\S]*?)<\/Lyrics>/g)].map(([, body]) => {
+        const tag = (name: string) => new RegExp(`<${name}>([^<]*)</${name}>`).exec(body)?.[1] ?? '';
+        return `${tag('text')}${tag('syllabic') ? ` ${tag('syllabic')}` : ''}${tag('no') ? `/${tag('no')}` : ''}`;
+      });
+    const frame = page.locator('.edit-text .text-frame');
+    const toNote = (beat: number) =>
+      expect(async () => {
+        await page.locator('#score').focus();
+        await page.keyboard.press('Control+Home');
+        for (let i = 0; i < beat; i++) await page.keyboard.press('ArrowRight');
+        await expect(page.locator('#status')).toContainText(new RegExp(`Nota;.*Compasso: 1; Batida: ${beat};`), { timeout: 2000 });
+      }).toPass({ timeout: 15_000 });
+    // The shortcut (on the score) or the menu item (clicked), then the keys on the box typed in, all at once: each key a
+    // character, or [key, code, Shift]
+    type Key = string | [string, string, boolean?];
+    const typeAhead = (start: { shortcut?: string; menuItem?: string }, keys: Key[]) =>
+      page.evaluate(
+        ({ start, keys }) => {
+          const press = (target: Element, key: string, code: string, init: KeyboardEventInit = {}) =>
+            target.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true, ...init }));
+          if (start.shortcut) press(document.querySelector('#score')!, start.shortcut, `Key${start.shortcut.toUpperCase()}`, { ctrlKey: true });
+          else [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent!.trim().startsWith(start.menuItem!))!.click();
+          const input = document.querySelector('.text-edit-input')!;
+          if (document.activeElement !== input) throw new Error('the box typed in has no focus');
+          for (const key of keys) {
+            if (typeof key === 'string') press(input, key, key === ' ' ? 'Space' : `Key${key.toUpperCase()}`);
+            else press(input, key[0], key[1], { shiftKey: !!key[2] });
+          }
+        },
+        { start, keys },
+      );
+    const ESC: Key = ['Escape', 'Escape'];
+
+    // Lyrics: "Hel", - to the next note, "lo", Space, "world" (lyrics-steps.json's first step)
+    await toNote(1);
+    await typeAhead({ shortcut: 'l' }, [...'Hel', ['-', 'Minus'], ...'lo', ' ', ...'world', ESC]);
+    await expect(frame).toHaveCount(0);
+    await expect.poll(lyrics).toEqual(['Hel begin', 'lo end', 'world']);
+    // "ab" and Shift+- on the fourth note (the next note's empty lyric goes with the editing, and the melisma with it)
+    await toNote(4);
+    await typeAhead({ shortcut: 'l' }, [...'ab', ['_', 'Minus', true], ESC]);
+    await expect(frame).toHaveCount(0);
+    await expect.poll(lyrics).toEqual(['Hel begin', 'lo end', 'world', 'ab']);
+    // On the first note again, the second verse: "two", Enter for a third, "three", Up and Down between them
+    await toNote(1);
+    await typeAhead({ shortcut: 'l' }, [...'two', ['Enter', 'Enter'], ...'three', ['ArrowUp', 'ArrowUp'], ['ArrowDown', 'ArrowDown'], ESC]);
+    await expect(frame).toHaveCount(0);
+    await expect.poll(lyrics).toEqual(['Hel begin', 'two/1', 'three/2', 'lo end', 'world', 'ab']);
+
+    // Chord symbols (Ctrl+K): "C", Space to the next note, "G": two of them, and no space in either
+    const harmonies = async () => [...(await mscx()).matchAll(/<Harmony>[\s\S]*?<\/Harmony>/g)].length;
+    const before = await harmonies();
+    await toNote(1);
+    await typeAhead({ shortcut: 'k' }, ['C', ' ', 'G', ESC]);
+    await expect(frame).toHaveCount(0);
+    await expect.poll(harmonies).toBe(before + 2);
+
+    // Fingerings (Add > Text > Fingering): "1", Space to the next note, "2"
+    await toNote(2);
+    await page.getByRole('menuitem', { name: 'Adicionar' }).click();
+    await page.getByRole('menuitem', { name: /^Texto$/ }).hover();
+    await expect(page.getByRole('menuitem', { name: /^Digitação/ })).toBeVisible();
+    await typeAhead({ menuItem: 'Digitação' }, ['1', ' ', '2', ESC]);
+    await expect(frame).toHaveCount(0);
+    await expect
+      .poll(async () => [...(await mscx()).matchAll(/<Fingering>[\s\S]*?<text>([^<]*)<\/text>/g)].map((m) => m[1]))
+      .toEqual(['1', '2']);
+    expect(errors).toEqual([]);
+  });
+
   // Item L10f: the chord symbols typed, the next one by Space, ";" and Ctrl+Right (and a phone keyboard's space); the
   // Properties panel's Chord symbol section, with its button for the fretboard diagram; and Tools > Realize chord symbols.
   // (That the .mscx of each step is the real app's, tools/leve/check-chords.mjs checks.)

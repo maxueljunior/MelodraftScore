@@ -21,6 +21,8 @@
 // Up, Down, and Backspace, Left and Right at its edges), another program's text pasted ("clip:" the text, "paste:<n>" a
 // Ctrl+V; all in one step, as the real app's save ends the editing) and Tools > Copy lyrics to clipboard ("copylyrics", Ctrl+Alt+Shift+F8 in the recording): after a paste and the
 // copy, the system clipboard's text is the real app's too (yNN-<n>.clip.txt and yNN.clip.txt, which the recorder saved).
+// And item L10e2: steps.json, near-steps.json and lyrics-steps.json again, with the text's shortcut keys sent as the
+// text's keys (as the page sends those typed before it knows the kind of the text edited): the same .mscx.
 //   node tools/leve/check-chords.mjs [--write <folder>]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -96,10 +98,31 @@ function clipboardIs(name, reply) {
   const real = readFileSync(join(fixtures, `${name}.clip.txt`), 'utf8');
   if (reply.systemText !== real) fail(`${name}: the clipboard has ${JSON.stringify(reply.systemText)}, the real app's ${JSON.stringify(real)}`);
 }
+// Item L10e2: the keys of the text's shortcuts as the page sends them before it knows the kind of the text edited (typed
+// right after Ctrl+L or Ctrl+K): as text keys ("<Qt key> <modifiers> <text>"), which the engine gives to the shortcuts
+let typedAhead = false;
+const TYPED_AHEAD = {
+  space: '32 0  ',
+  'shift+space': '32 1  ',
+  '-': '45 0 -',
+  'shift+-': '95 1 _',
+  enter: '16777220 0 \r',
+  up: '16777235 0 ',
+  down: '16777237 0 ',
+  ';': '59 0 ;',
+  'shift+;': '58 1 :',
+  'ctrl+left': '16777234 2 ',
+  'ctrl+right': '16777236 2 ',
+};
 function runStep(step, name) {
   for (const token of step.keys) {
     const [kind, what] = token.split(':');
     if (kind === 'app') continue;
+    const label = token.split(':').slice(2).join(':');
+    if (typedAhead && kind === 'act' && TYPED_AHEAD[label]) {
+      if (!act('text-key', TYPED_AHEAD[label]).done) fail(`${name}: ${label} as a text key not done`);
+      continue;
+    }
     if (kind === 'eng') {
       const [code, ...rest] = token.slice(4).split(' ');
       if (code === 'pick') {
@@ -254,6 +277,11 @@ checkSteps('fret-steps.json', 'f', 255, join(fixtures, 'c18.mscz'));
 checkSteps('panel-steps.json', 'g', 255, join(fixtures, 'c18.mscz'));
 checkSteps('near-steps.json', 'm', 255);
 checkSteps('dynamic-steps.json', 'd', 255);
+checkSteps('lyrics-steps.json', 'y', 255);
+typedAhead = true;
+console.log('The same steps with the keys typed before the page knows the text edited (as text keys; item L10e2):');
+checkSteps('steps.json', 'c', 255);
+checkSteps('near-steps.json', 'm', 255);
 checkSteps('lyrics-steps.json', 'y', 255);
 console.log(failures ? `${failures} failures` : 'no failures');
 process.exit(failures ? 1 : 0);

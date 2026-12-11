@@ -79,7 +79,8 @@ export type MovingText = 'harmony' | 'figuredBass' | 'near' | 'lyrics' | null;
  *  idea of where the cursor is may be a key late.) Item L10e: Lyrics::isEditAllowed, whose "_", "-", Enter, Up and Down
  *  (without a modifier, with Shift or on the number pad) are the lyrics' shortcuts (add-melisma, next-syllable,
  *  add-lyric-verse, next- and prev-lyric-verse); its Left and Backspace at the first column and Right at the last, the
- *  engine's, as a fingering's. */
+ *  engine's, as a fingering's. Item L10e2: until the engine's answer says what the text is (`moving` null), these keys go
+ *  as the text's keys too, and the engine gives the ones its text does not take to their shortcuts (textKeyShortcut). */
 export function isEditAllowed(key: number, mods: number, typed: string, moving: MovingText = null): boolean {
   if (moving) {
     if (key === KEY_SPACE && mods !== 2) return false;

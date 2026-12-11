@@ -6292,6 +6292,64 @@ int nearTextEdge(const Score* score, const std::string& args)
     return mods != 0 ? 2 : key == Key_Left ? -1 : 1;
 }
 
+//! Item L10e2: a text-key (`args` as textKey's) that the text edited does not take (its own isEditAllowed: Lyrics',
+//! Fingering's, Sticking's, Harmony's and FiguredBass's navigation keys), which the desktop gives to the shortcuts: true,
+//! with `code` the shortcut's action of the default keys (empty for a key whose shortcut is not the text's, which is left
+//! alone). The page sends such keys only before it knows the kind of the text edited (typed before the engine answered
+//! the action that began the editing, Ctrl+L or the fingering's): decided here, so that they go in their order. The
+//! Left and Right (and the lyric's Backspace) at the edges are nearTextEdge's.
+bool textKeyShortcut(Score* score, const std::string& args, std::string& code)
+{
+    code.clear();
+    if (!textEditing(score)) {
+        return false;
+    }
+    EngravingItem* text = s_editData.element;
+    const bool lyrics = text->isLyrics();
+    if (!(lyrics || nearText(text) || text->isHarmony() || text->isFiguredBass())) {
+        return false;
+    }
+    std::istringstream in(args);
+    int key = 0;
+    int mods = 0;
+    if (!(in >> key >> mods)) {
+        return false;
+    }
+    //! (the key's text too, which TextBase::isEditAllowed asks for: "<key> <modifiers> <text>")
+    const size_t first = args.find(' ');
+    const size_t second = first == std::string::npos ? std::string::npos : args.find(' ', first + 1);
+    s_editData.key = key;
+    s_editData.modifiers = modifiersOf(mods);
+    s_editData.s = second == std::string::npos ? String() : String::fromUtf8(args.substr(second + 1).c_str());
+    //! (only those its own isEditAllowed refuses: a key that any text refuses goes on as before, to textKey)
+    if (text->isEditAllowed(s_editData) || !toTextBase(text)->TextBase::isEditAllowed(s_editData)) {
+        return false;
+    }
+    //! (the default shortcuts, as the page's: Space next-word, Shift+Space prev-text-element; a lyric's "-" (also the
+    //! number pad's) next-syllable, Shift+- ("_") add-melisma, Return add-lyric-verse, Down and Up next- and
+    //! prev-lyric-verse; a chord symbol's ";" and ":" next- and prev-beat-TEXT; Ctrl+Left and Ctrl+Right the measures')
+    const bool plain = mods == 0;
+    const bool shift = mods == 1;
+    if (key == Key_Space) {
+        code = plain ? "next-word" : shift ? "prev-text-element" : "";
+    } else if (lyrics && key == Key_Minus && (plain || mods == 8)) {
+        code = NEXT_SYLLABLE;
+    } else if (lyrics && key == Key_Underscore && (plain || shift)) {
+        code = ADD_MELISMA;
+    } else if (lyrics && key == Key_Return && plain) {
+        code = ADD_LYRIC_VERSE;
+    } else if (lyrics && (key == Key_Up || key == Key_Down) && (plain || mods == 8)) {
+        code = key == Key_Up ? PREV_LYRIC_VERSE : NEXT_LYRIC_VERSE;
+    } else if (text->isHarmony() && key == Key_Semicolon && plain) {
+        code = "next-beat-TEXT";
+    } else if (text->isHarmony() && key == Key_Colon && (plain || shift)) {
+        code = "prev-beat-TEXT";
+    } else if ((key == Key_Left || key == Key_Right) && mods == 2) {
+        code = key == Key_Left ? MOVE_LEFT_QUICKLY : MOVE_RIGHT_QUICKLY;
+    }
+    return true;
+}
+
 //! NotationInteraction::addFiguredBass
 void addFiguredBass(Score* score, leve::ActionOut& out)
 {
@@ -8124,6 +8182,16 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
             if (const int edge = nearTextEdge(score, args)) {
                 if (edge != 2) {
                     navigateText(score, textMoveOf(edge < 0 ? "prev-text-element" : "next-text-element"), out);
+                }
+                return true;
+            }
+            //! (item L10e2: a key whose shortcut the text edited's is, typed before the page knew its kind)
+            std::string shortcut;
+            if (textKeyShortcut(score, args, shortcut)) {
+                if (const TextMove move = textMoveOf(shortcut); textMoves(score, move)) {
+                    navigateText(score, move, out, shortcut != "next-word");
+                } else if (lyricsActionCode(shortcut) && editingLyrics(score)) {
+                    lyricsAction(score, shortcut, out);
                 }
                 return true;
             }
