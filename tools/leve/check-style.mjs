@@ -2,7 +2,7 @@
 // the engine does the steps of tests/fixtures/style/steps.json on tests/fixtures/properties/lines/lines.mscz with the
 // actions the page sends (leve_action: "edit-style", "load-style", "inspector-style"...), and after each step the score
 // (.mscx) and its style (score_style.mss) are the real MuseScore Studio 4.7.6's, saved after the same step
-// (yNN.mscz, and zNN.mscz of panel-steps.json: tools/leve/text-real.ps1 with the clicks of the step's "keys", -prefix y and -shortcuts
+// (yNN.mscz, zNN.mscz of panel-steps.json, and xNN.mscz of qml-steps.json, the pages of item L10j2: tools/leve/text-real.ps1 with the clicks of the step's "keys", -prefix y and -shortcuts
 // tests/fixtures/style/shortcuts.xml), without the <eid>s; and Save style's file is the app's (saved.mss). Then Undo to
 // the start, Redo to the end, the score opened again with the changes kept done again, each page's styles changed in the
 // preview and taken back, and a file that is not a style's.
@@ -137,6 +137,7 @@ function compare(list, prefix) {
 }
 compare('steps.json', 'y');
 compare('panel-steps.json', 'z');
+compare('qml-steps.json', 'x');
 
 // A preview taken back, by its end and by another action: the score as it was, and nothing to undo
 leve.open(SCORE);

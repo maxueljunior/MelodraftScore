@@ -1,5 +1,5 @@
 // Item L10j: the pages of the Style dialog (Format > Style), read from the original's dialog (editstyle.ui, and the table of
-// its controls in editstyle.cpp) for leve/src/styleData.ts. Used by menus.mjs.
+// its controls in editstyle.cpp; the pages in QML, style-qml.mjs) for leve/src/styleData.ts. Used by menus.mjs.
 //
 // A page is a list of nodes, in the order of the dialog:
 //   ['g', title, nodes, sid, value]  a group; with `sid`, a style turns it on (`value`: the one that does, '1')
@@ -9,9 +9,16 @@
 //   ['r', sid, label, choices]       radio buttons
 //   ['o', sid, label]                an offset (x and y); ['y', ...]: its y alone
 //   ['t', text]                      a text alone
+//   ['f', sid, label]                a text to type
+//   ['i', image]                     a picture (leve/public/style): its name, or [cond, image, image]
+//   ['b', label, code]               "Edit text style", of the text style's page `code` (@sid: the one chosen there)
+//   ['w', 'e' | 'v', cond, nodes]    nodes that are on (e) or there (v) only when the styles are so ("sid=value", "sid!value")
 //   ['x', name, ...]                 what the dialog makes itself (styleDialog.ts)
-// A field's opts (the last one) has `r: 1` when it has a reset button. `value` is how a .mss file writes it. A title is what
+// A field's opts (the last one) has `r: 1` when it has a reset button (or the styles it puts back). A radio button's choice
+// with a third item is off. `value` is how a .mss file writes it. A title is what
 // `text(context, english, comment)` gives.
+
+import { qmlPages } from './style-qml.mjs';
 
 /** The .ui file's elements, as {tag, a, k, t} */
 function parse(xml) {
@@ -31,15 +38,25 @@ function parse(xml) {
   return root;
 }
 
-/** Their place in the pages list; the pages that are not here yet (items L10j2 on) have no nodes. */
-const LATER = new Set([
-  'measure-number', 'clefs-key-and-time-signatures', 'accidentals', 'repeats', 'beams', 'slurs-and-ties', 'volta', 'glissando-note-line', 'bend',
-  'hammer-ons-pull-offs-and-tapping', 'chord-symbols', 'fretboard-diagrams', 'text-styles',
-]);
+/** Their place in the pages list; the pages that are not here yet (item L10j3) have no nodes. */
+const LATER = new Set(['chord-symbols', 'fretboard-diagrams', 'text-styles']);
+/** The pages in QML: their files, and their models'; a page of the .ui's own groups has its parts in them */
+const QML = {
+  'measure-number': [['MeasureNumbersPage'], ['measurenumberspage']],
+  'clefs-key-and-time-signatures': [['ClefKeyTimeSigPage'], ['clefkeytimesigpage']],
+  accidentals: [['AccidentalsPage'], ['accidentalspage']],
+  repeats: [['RepeatPage'], ['measurerepeat', 'repeatplaycounttext']],
+  beams: [['BeamsPage'], ['beamspage']],
+  'slurs-and-ties': [['SlursAndTiesPage'], ['slursandtiespage']],
+  volta: [['VoltasPage'], ['voltaspage']],
+  'glissando-note-line': [['GlissandoSection', 'NoteLineSection'], ['glissandosection', 'notelinesection']],
+  bend: [['BendsPage'], ['bendspage']],
+  'hammer-ons-pull-offs-and-tapping': [['HammerOnPullOffTappingPage'], ['hammeronpullofftappingpage']],
+};
 const PERCENT = /([\w]+)\s*,\s*(true|false)\s*,\s*([\w]+)\s*,\s*(\w+)\s*\}/g;
 const LINE_STYLES = [['solid', 'Continuous'], ['dashed', 'Dashed'], ['dotted', 'Dotted']];
 
-export function stylePages(uiText, cppText, text) {
+export function stylePages(uiText, cppText, text, qmlDir, textStyles) {
   const ui = parse(uiText);
   const E = 'EditStyleBase';
   const N = 'notation/editstyle';
@@ -315,7 +332,14 @@ export function stylePages(uiText, cppText, text) {
   const codes = [...cppText.match(/ALL_PAGE_CODES \{([\s\S]*?)\};/)[1].matchAll(/"([^"]+)"/g)].map(([, code]) => code);
   const pages = child(ui, 'pageStack').k.filter((c) => c.tag === 'widget');
   if (titles.length !== codes.length || pages.length !== codes.length) throw new Error(`${titles.length} titles, ${codes.length} codes and ${pages.length} pages of the Style dialog`);
-  const done = codes.map((code, at) => ({ code, title: titles[at], nodes: LATER.has(code) ? null : nodesOf(pages[at]) }));
+  const pageNodes = qmlPages(qmlDir, text, textStyles);
+  const qmlNodes = (code, page) => {
+    const parts = pageNodes(...QML[code]);
+    const boxes = widgetsOf(page).filter((widget) => widget.a.class === 'QGroupBox');
+    if (boxes.length && boxes.length !== parts.length) throw new Error(`${boxes.length} groups in ${code}`);
+    return parts.flatMap((nodes, at) => (boxes.length ? [['g', words(boxes[at], 'title'), nodes]] : nodes));
+  };
+  const done = codes.map((code, at) => ({ code, title: titles[at], nodes: LATER.has(code) ? null : QML[code] ? qmlNodes(code, pages[at]) : nodesOf(pages[at]) }));
   const left = [...controls.keys()].filter((name) => !seen.has(name));
   return { pages: done, left };
 }

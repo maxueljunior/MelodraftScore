@@ -8340,14 +8340,14 @@ test.describe('light version', () => {
     await dialog.getByRole('button', { name: 'Redefinir todos os estilos para padrão' }).click();
     await expect(dialog.getByRole('radio', { name: 'Habilitar alinhamento vertical das pautas' })).toBeChecked();
     // A page that is not there yet stays in the list, off
-    const later = dialog.getByRole('tab', { name: 'Acidentes' });
+    const later = dialog.getByRole('tab', { name: 'Cifras' });
     await expect(later).toHaveAttribute('aria-disabled', 'true');
     await later.click({ force: true });
     await expect(spacing).toHaveAttribute('aria-selected', 'true');
     // Every page that is there draws with names for all it has
     for (const each of await dialog.locator('.prefs-tab:not([aria-disabled])').all()) {
       await each.click();
-      expect(await dialog.locator('.st-page').evaluate((el) => [...el.querySelectorAll('input, select, textarea, fieldset')].filter((one) => {
+      expect(await dialog.locator('.st-page').evaluate((el) => [...el.querySelectorAll('input, select, textarea, fieldset:not([role="none"])')].filter((one) => {
         const label = one.getAttribute('aria-label') ?? one.closest('label')?.textContent ?? one.querySelector('legend')?.textContent;
         return !label?.trim();
       }).length)).toBe(0);
@@ -8366,12 +8366,88 @@ test.describe('light version', () => {
     await phone.locator('.prop [data-do="edit-style"]').click();
     const small = phone.locator('#style-dlg');
     await expect(small).toBeVisible();
-    for (const code of ['spacing', 'header-and-footer', 'lyrics', 'tablature-styles']) {
+    for (const code of ['spacing', 'header-and-footer', 'lyrics', 'measure-number', 'clefs-key-and-time-signatures', 'bend', 'tablature-styles']) {
       await small.locator('.st-pages').selectOption(code);
       expect(await small.locator('.prefs-main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     }
     await expect(small.locator('[data-style="slurShowTabSimple"]')).toBeVisible();
     await context.close();
+  });
+
+  // Item L10j2: the pages the desktop has in QML: what a style turns off or hides, the pictures, the sizes, the texts and
+  // the reset buttons of more than one style
+  test('Format > Style: the pages of the measure numbers, the time signatures and the lines', async ({ page }) => {
+    await start(page);
+    await openShort(page, 'tests/fixtures/properties/lines/lines.mscz');
+    const dialog = page.locator('#style-dlg');
+    const of = (sid: string) => dialog.locator(`.st-row[data-style="${sid}"]:visible`);
+    const show = (code: string) => dialog.locator(`[data-page="${code}"]`).click();
+    const style = async () => (await dumpOf(page)).files['score_style.mss'];
+    await page.getByRole('menuitem', { name: 'Formatar' }).click();
+    await page.getByRole('menuitem', { name: /^Estilo/ }).click();
+    await expect(dialog).toBeVisible();
+
+    // The measure numbers: their place is of the text style they have
+    await show('measure-number');
+    await expect(of('measureNumberVPlacement')).toBeHidden();
+    await of('measureNumberPlacementMode').getByRole('radio', { name: 'Em todas as pautas' }).check();
+    await expect(of('measureNumberVPlacement')).toBeVisible();
+    await expect(of('measureNumberPosBelow').getByLabel('Deslocamento quando abaixo da pauta: Y')).toHaveValue('2');
+    await of('measureNumberTextStyle').locator('select').selectOption('measure_number_alternate');
+    await expect(of('measureNumberPosBelow')).toBeHidden();
+    const below = of('measureNumberAlternatePosBelow').getByLabel('Deslocamento quando abaixo da pauta: Y');
+    await expect(below).toHaveValue('4');
+    await below.fill('5');
+    await expect(of('mmRestRangeHPlacement').locator('input').first()).toBeDisabled();
+    await of('mmRestShowMeasureNumberRange').locator('input').check();
+    await expect(of('mmRestRangeHPlacement').locator('input').first()).toBeEnabled();
+    await expect(of('mmRestRangePosAbove')).toBeHidden();
+    await of('mmRestRangeVPlacement').getByRole('radio', { name: 'Acima' }).check();
+    await expect(of('mmRestRangePosAbove')).toBeVisible();
+    await of('showMeasureNumber').locator('input').uncheck();
+    await expect(below).toBeDisabled();
+    await of('showMeasureNumber').locator('input').check();
+    await expect(dialog.getByRole('button', { name: 'Editar estilo de texto' }).first()).toHaveAttribute('aria-disabled', 'true');
+
+    // The time signatures: each place has its own size; both numbers follow the lock; one button puts all of it back
+    await show('clefs-key-and-time-signatures');
+    await expect(of('timeSigNormalScale')).toBeVisible();
+    await of('timeSigPlacement').getByRole('radio', { name: 'Acima das pautas' }).check();
+    await expect(of('timeSigNormalScale')).toBeHidden();
+    const size = of('timeSigAboveScale');
+    await size.getByLabel('Escala: Largura').fill('3');
+    await expect(size.getByLabel('Escala: Altura')).toHaveValue('3');
+    await size.getByRole('checkbox').uncheck();
+    await size.getByLabel('Escala: Altura').fill('1.5');
+    await expect(size.getByLabel('Escala: Largura')).toHaveValue('3');
+    await of('timeSigAboveStyle').getByRole('radio', { name: 'Estreito' }).check();
+    await of('timeSigAboveStyle').locator('.st-reset').click();
+    await expect(size.getByLabel('Escala: Altura')).toHaveValue('2');
+    await expect(size.getByRole('checkbox')).toBeChecked();
+    await of('timeSigCenterOnBarline').getByRole('radio', { name: 'À esquerda' }).check();
+    await expect(of('timeSigVSMarginCentered')).toBeHidden();
+    await expect(of('timeSigVSMarginNonCentered').getByRole('radio').first()).toBeDisabled();
+    const picture = dialog.locator('.st-image:visible').first();
+    await expect(picture).toHaveAttribute('src', './style/timesig-above_staves.png');
+    await expect.poll(() => picture.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+
+    // A line's dashes only when it is dashed, its place keeps the other side's, and a text
+    await show('volta');
+    await expect(of('voltaDashLineLen')).toBeHidden();
+    await of('voltaLineStyle').getByRole('radio', { name: 'Tracejada' }).check();
+    await expect(of('voltaDashLineLen')).toBeVisible();
+    await of('voltaPosAbove').locator('input').fill('-4');
+    await show('glissando-note-line');
+    await dialog.getByRole('textbox', { name: 'Exibir texto' }).fill('a & b');
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    const saved = await style();
+    for (const one of ['<measureNumberTextStyle>measure_number_alternate<', '<measureNumberAlternatePosBelow x="0" y="5"/>', '<measureNumberPlacementMode>on-all-staves<',
+      '<timeSigPlacement>aboveStaves<', '<timeSigAboveScale w="2" h="2"/>', '<timeSigCenterOnBarline>0<', '<voltaLineStyle>dashed<', '<voltaPosAbove x="0" y="-4"/>', '<glissandoText>a &amp; b<']) expect(saved).toContain(one);
+    // One change, and Undo
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(page.locator('.undo [data-a="action://notation/undo"]')).toBeDisabled();
   });
 
   // Item L10j: Load style and Save style, and in the Properties panel a property's menu, "Save as default style for this

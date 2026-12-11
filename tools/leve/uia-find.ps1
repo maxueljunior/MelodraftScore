@@ -18,13 +18,17 @@ public static class Under{
 }
 "@
 }
+# (Item L10j2: a window of QML inside a widget dialog has the desktop's other windows as its siblings there: what is not
+# the app's own is left out.)
 function Get-UiControls([IntPtr]$handle) {
   $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
   $stack = New-Object System.Collections.Stack
   $stack.Push([System.Windows.Automation.AutomationElement]::FromHandle($handle))
   $n = 0
+  $own = $stack.Peek().Current.ProcessId
   while ($stack.Count -and $n -lt 3000) {
     $el = $stack.Pop(); $n++
+    try { if ($el.Current.ProcessId -ne $own) { continue } } catch { continue }
     $next = $null; $child = $null
     if ($n -gt 1) { try { $next = $walker.GetNextSibling($el) } catch { } }
     try { $child = $walker.GetFirstChild($el) } catch { }

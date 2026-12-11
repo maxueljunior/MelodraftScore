@@ -6,7 +6,7 @@ import './styleDialog.css';
 import { button, makeDialog } from './dialog';
 import { asked, bare, check, make, newId, number, select, type NumberField, type PropertyDialogsHost } from './dialogFields';
 import { lang, t } from './i18n';
-import { STYLE_DIALOG, STYLE_MACROS, STYLE_PAGES, STYLE_TEXTS, type StyleNode, type StyleNumber } from './styleData';
+import { STYLE_DIALOG, STYLE_MACROS, STYLE_OFFSETS, STYLE_PAGES, STYLE_TEXTS, type StyleImage, type StyleNode, type StyleNumber } from './styleData';
 
 export type StyleHost = Pick<PropertyDialogsHost, 'engine' | 'apply'>;
 
@@ -25,12 +25,17 @@ let lastPage = 'score';
 
 const text = (at: number | string): string => (typeof at === 'number' ? STYLE_TEXTS[at][lang] : at);
 
-/** The styles of a .mss file: a point is "x,y", and the rest as the file writes it */
+/** The styles that are a pair, with the names of its two parts in a .mss file */
+const pairs = new Map<string, [string, string]>();
+
+/** The styles of a .mss file: a point is "x,y", a size "w,h", and the rest as the file writes it */
 function stylesOf(xml: string): Values {
   const styles: Values = new Map();
   const root = new DOMParser().parseFromString(xml, 'application/xml').querySelector('Style');
   for (const el of root?.children ?? []) {
-    styles.set(el.tagName, el.hasAttribute('x') ? `${el.getAttribute('x')},${el.getAttribute('y')}` : (el.textContent ?? ''));
+    const parts: [string, string] | null = el.hasAttribute('x') ? ['x', 'y'] : el.hasAttribute('w') ? ['w', 'h'] : null;
+    if (parts) pairs.set(el.tagName, parts);
+    styles.set(el.tagName, parts ? parts.map((part) => el.getAttribute(part)).join(',') : (el.textContent ?? ''));
   }
   return styles;
 }
@@ -97,9 +102,10 @@ class StyleEditor {
   /** A style's value, without its consequences */
   private put(sid: string, value: string): void {
     if (same(this.value(sid), value)) return;
-    const point = /Pos(Above|Below)$/.test(sid) ? value.split(',') : null;
+    const pair = pairs.get(sid);
+    const [first, second] = value.split(',');
     this.values.set(sid, value);
-    this.record(sid, point ? `V<${sid} x="${point[0]}" y="${point[1]}"/>` : `V<${sid}>${escaped(value)}</${sid}>`);
+    this.record(sid, pair ? `V<${sid} ${pair[0]}="${first}" ${pair[1]}="${second}"/>` : `V<${sid}>${escaped(value)}</${sid}>`);
   }
 
   /** A control's change (EditStyle::valueChanged) */
@@ -119,8 +125,8 @@ class StyleEditor {
     if (load) void this.reload();
   }
 
-  private reset(sid: string): void {
-    for (const one of [sid, ...(RESET_WITH[sid] ?? [])]) {
+  private reset(sids: string[]): void {
+    for (const one of sids.flatMap((sid) => [sid, ...(RESET_WITH[sid] ?? [])])) {
       this.values.set(one, this.defaults.get(one) ?? '');
       this.record(one, `D ${one}`);
     }
@@ -208,20 +214,29 @@ class StyleEditor {
     update();
   }
 
-  /** A control's line: the control with its name, and the reset button */
-  private row(sid: string, control: HTMLElement, name: string, resets: boolean): HTMLElement {
+  /** Whether the styles are so ("sid=value" or "sid!value", all of them) */
+  private holds(cond: string[]): boolean {
+    return cond.every((one) => {
+      const [, sid, op, value] = one.match(/^(\w+)([=!])(.*)$/)!;
+      return this.is(sid, value) === (op === '=');
+    });
+  }
+
+  /** A control's line: the control with its name, and the reset button (`resets`: of the styles it puts back) */
+  private row(sid: string, control: HTMLElement, name: string, resets: boolean | string[]): HTMLElement {
     const el = make('div', 'st-row');
     el.dataset.style = sid;
+    const sids = Array.isArray(resets) ? resets : [sid];
     el.append(control);
     if (resets) {
       const back = button('', 'b ic st-reset');
       back.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-undo"/></svg>';
       back.title = STYLE_DIALOG.resetNamed[lang].replace('%1', name);
       back.setAttribute('aria-label', back.title);
-      back.addEventListener('click', () => this.reset(sid));
+      back.addEventListener('click', () => this.reset(sids));
       this.bind(() => {
         // (the one of the number of dashes is on with its number off)
-        const off = this.isDefault(sid) || (sid !== 'lyricsMaxDashCount' && this.off(sid));
+        const off = sids.every((one) => this.isDefault(one)) || (sid !== 'lyricsMaxDashCount' && this.off(sid));
         // (the keys stay in the dialog)
         if (off && document.activeElement === back) el.querySelector<HTMLElement>('input:not(:disabled), select')?.focus();
         back.disabled = off;
@@ -250,10 +265,74 @@ class StyleEditor {
     return el;
   }
 
+  /** The two numbers of a pair's style ("x,y"), each after its name */
+  private pair(sid: string, name: string, parts: string[], spec: StyleNumber, put: (value: number, axis: number) => void): HTMLElement {
+    const both = make('div', 'st-point');
+    for (const [axis, part] of parts.entries()) {
+      const field = this.numberField(
+        sid,
+        `${name}: ${part}`,
+        spec,
+        () => Number(this.value(sid).split(',')[axis] ?? 0),
+        (value) => put(value, axis),
+      );
+      field.el.prepend(make('span', 'dlg-unit', part));
+      both.append(field.el);
+    }
+    return both;
+  }
+
+  /** The place of something, by its style */
+  private place(sid: string, name: string, spec: Partial<StyleNumber>, resets: boolean): HTMLElement {
+    const both = this.pair(sid, name, ['X', 'Y'], { m: -999, M: 999.99, s: 0.5, d: 2, u: 'sp', ...spec }, (value, axis) => {
+      const point = this.value(sid).split(',');
+      point[axis] = String(value);
+      this.set(sid, point.join(','));
+    });
+    return this.row(sid, this.labelled(name, both), name, resets);
+  }
+
   private node(node: StyleNode, depth: number): HTMLElement {
     switch (node[0]) {
       case 'g':
         return this.group(node, depth);
+      case 'w': {
+        const [, kind, cond, nodes] = node;
+        const el = make('fieldset', 'st-in');
+        el.setAttribute('role', 'none');
+        el.append(...nodes.map((one) => this.node(one, depth)));
+        this.bind(() => (kind === 'v' ? (el.hidden = !this.holds(cond)) : (el.disabled = !this.holds(cond))));
+        return el;
+      }
+      case 'i': {
+        const el = make('img', 'st-image');
+        el.alt = '';
+        const shown = (image: StyleImage): string => (typeof image === 'string' ? image : shown(image[this.holds(image[0]) ? 1 : 2]));
+        this.bind(() => {
+          const src = `./style/${shown(node[1])}`;
+          if (el.getAttribute('src') !== src) el.src = src;
+        });
+        return el;
+      }
+      case 'b': {
+        // (the text styles' page is item L10j3's)
+        const el = button(text(node[1]), 'btn st-edit-text');
+        el.setAttribute('aria-disabled', 'true');
+        el.title = t('notYet');
+        return el;
+      }
+      case 'f': {
+        const [, sid, label, opts] = node;
+        const name = bare(text(label === '' ? this.before : label));
+        const input = make('input', 'pd-text');
+        input.type = 'text';
+        input.setAttribute('aria-label', name);
+        input.addEventListener('input', () => this.set(sid, input.value));
+        this.bind(() => {
+          if (input.value !== this.value(sid)) input.value = this.value(sid);
+        });
+        return this.row(sid, this.labelled(label === '' ? '' : name, input), name, !!opts.r);
+      }
       case 't': {
         const el = make('p', 'dlg-text', text(node[1]));
         // (what "Based on voice" means: the only text that comes and goes)
@@ -263,7 +342,7 @@ class StyleEditor {
       case 'n':
       case 'y': {
         const [kind, sid, label, spec] = node;
-        // (the number beside a check box is called as it)
+        // (the number beside a check box or a radio button is called as it)
         const name = bare(text(label === '' ? this.before : label));
         const scale = spec.p ? 100 : 1;
         const field = this.numberField(
@@ -271,31 +350,15 @@ class StyleEditor {
           name,
           spec,
           () => (kind === 'y' ? Number(this.value(sid).split(',')[1] ?? 0) : Number(this.value(sid)) * scale),
-          (value) => this.set(sid, kind === 'y' ? `0,${value}` : String(value / scale)),
+          (value) => this.set(sid, kind === 'y' ? `${spec.k ? this.value(sid).split(',')[0] : 0},${value}` : String(value / scale)),
         );
         if (spec.a !== undefined) field.el.append(make('span', 'dlg-unit', text(spec.a)));
         return this.row(sid, this.labelled(label === '' ? '' : name, field.el), name, !!spec.r);
       }
       case 'o': {
         const [, sid, label, opts] = node;
-        const name = bare(text(label));
-        const both = make('div', 'st-point');
-        for (const [axis, letter] of ['X', 'Y'].entries()) {
-          const field = this.numberField(
-            sid,
-            `${name}: ${letter}`,
-            { m: -999, M: 999.99, s: 0.5, d: 2, u: 'sp' },
-            () => Number(this.value(sid).split(',')[axis] ?? 0),
-            (value) => {
-              const point = this.value(sid).split(',');
-              point[axis] = String(value);
-              this.set(sid, point.join(','));
-            },
-          );
-          field.el.prepend(make('span', 'dlg-unit', letter));
-          both.append(field.el);
-        }
-        return this.row(sid, this.labelled(name, both), name, !!opts.r);
+        const { m = -999, M = 999.99, s = 0.5 } = opts;
+        return this.place(sid, bare(text(label)), { m, M, s }, !!opts.r);
       }
       case 'c': {
         const [, sid, label, opts] = node;
@@ -332,7 +395,8 @@ class StyleEditor {
         if (label === '') el.setAttribute('aria-label', name);
         else el.append(make('legend', 'pd-label', name));
         const group = newId();
-        for (const [value, title] of choices) {
+        this.before = choices[choices.length - 1][1];
+        for (const [value, title, off] of choices) {
           const one = make('label', 'dlg-check');
           const input = document.createElement('input');
           input.type = 'radio';
@@ -341,12 +405,12 @@ class StyleEditor {
           input.addEventListener('change', () => this.set(sid, value));
           this.bind(() => {
             input.checked = this.is(sid, value);
-            input.disabled = this.off(sid, value);
+            input.disabled = !!off || this.off(sid, value);
           });
           one.append(input, make('span', '', text(title)));
           el.append(one);
         }
-        return this.row(sid, el, name, !!opts.r);
+        return this.row(sid, el, name, Array.isArray(opts.r) ? opts.r : !!opts.r);
       }
       case 'x':
         return this.own(node);
@@ -357,7 +421,7 @@ class StyleEditor {
   private code = '';
   /** The group being drawn: what radio buttons with no name are called */
   private title = '';
-  /** The check box drawn last */
+  /** The check box or the radio button drawn last */
   private before: number | string = '';
 
   private group([, title, nodes, sid, on, kind]: Extract<StyleNode, ['g', ...unknown[]]>, depth: number): HTMLElement {
@@ -391,6 +455,40 @@ class StyleEditor {
   /** What has a drawing of its own */
   private own(node: Extract<StyleNode, ['x', ...unknown[]]>): HTMLElement {
     if (node[1] === 'optimize') return check(text(node[2]), this.optimize, (on) => (this.optimize = on)).el;
+    if (node[1] === 'place') {
+      // (the measure numbers', of the text style they have)
+      const [, , which, label] = node;
+      const below = which.endsWith('Below');
+      const styles = Object.entries(STYLE_OFFSETS).map(([style, sid]): [string, string] => [style, below ? (style === 'measure_number_alternate' ? 'measureNumberAlternatePosBelow' : 'measureNumberPosBelow') : sid]);
+      const el = make('div', '');
+      const name = bare(text(label));
+      const of = new Map<string, HTMLElement>();
+      this.bind(() => {
+        const sid = styles.find(([style]) => this.is('measureNumberTextStyle', style))?.[1] ?? which;
+        let place = of.get(sid);
+        if (!place) of.set(sid, (place = this.place(sid, name, { m: -100, M: 100, s: 0.1 }, true)));
+        if (el.firstChild !== place) el.replaceChildren(place);
+      });
+      return el;
+    }
+    if (node[1] === 'scale') {
+      const [, , sid, lock, label] = node;
+      const name = bare(text(label));
+      const locked = (): boolean => this.is(lock, '1');
+      const signs = [STYLE_DIALOG.width[lang], STYLE_DIALOG.height[lang]];
+      const both = this.pair(sid, name, signs, { m: 1, M: 999, s: 0.25, d: 2, u: 'x' }, (value, axis) => {
+        const size = this.value(sid).split(',').map((was, at) => (locked() || at === axis ? String(value) : was));
+        this.set(sid, size.join(','));
+      });
+      const keep = check(STYLE_DIALOG.lock[lang], false, (on) => {
+        if (on) this.put(sid, Array(2).fill(this.value(sid).split(',')[0]).join(','));
+        this.set(lock, on ? '1' : '0');
+      });
+      this.bind(() => (keep.input.checked = locked()));
+      both.classList.add('st-size');
+      both.append(keep.el);
+      return this.row(sid, this.labelled(name, both), name, false);
+    }
     if (node[1] === 'headers') {
       const [, , which, pages, places] = node;
       const el = make('div', 'st-headers');

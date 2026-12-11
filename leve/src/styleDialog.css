@@ -25,6 +25,11 @@
   display: grid;
   gap: 4px;
 }
+/* (a section that a style turns off) */
+.st-page > :is(.st-in, .dlg-sec) + .st-in > .dlg-sec,
+.st-page > .st-in + .dlg-sec {
+  margin-top: 24px;
+}
 .st-group {
   margin-top: 12px;
 }
@@ -42,8 +47,21 @@
 .st-switch + .st-in {
   padding-left: 28px;
 }
-.st-in:disabled :is(.pd-label, .dlg-unit, .dlg-check, .dlg-text, h4) {
+.st-in:disabled :is(.pd-label, .dlg-unit, .dlg-check, .dlg-text, .st-image, h3, h4) {
   opacity: 0.45;
+}
+.st-image {
+  justify-self: start;
+  max-width: 100%;
+  max-height: 120px;
+  margin: 4px 0 8px;
+  padding: 8px;
+  border: 1px solid var(--rule);
+  background: #fff;
+}
+.st-edit-text {
+  justify-self: start;
+  margin: 4px 0 8px;
 }
 /* A style's line; its reset button at the end, in a column of its own */
 .st-row {
@@ -78,6 +96,9 @@
   flex-wrap: wrap;
   gap: 4px 12px;
 }
+.st-size .dlg-num > .dlg-unit:first-child {
+  min-width: 3.5em;
+}
 #style-dlg .st-point .dlg-num input {
   width: 4.5em;
 }
@@ -87,7 +108,7 @@
   color: var(--ink-soft);
 }
 .st-radios {
-  padding: 4px 0;
+  padding: 8px 0 4px;
 }
 .st-page > .dlg-text,
 .st-in > .dlg-text {

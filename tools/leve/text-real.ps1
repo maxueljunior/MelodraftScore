@@ -11,6 +11,8 @@
 # (tests/fixtures/cell-actions/shortcuts.xml), and "act:<code>:<keys>" is an action by its key (check-cell-actions.mjs
 # runs the code).
 # Item L10h5: "real:uidump:<name>" and "real:uiclick:<id>" are the controls of a widget dialog, by name (uia-find.ps1).
+# Item L10j2: "real:uiat:<x>,<y>" (uidbl: twice; uiwheel:<x>,<y>,<delta>: the wheel turned there) is a click at a point of the screen, for what UI Automation does not see
+# (the Style dialog's pages in QML), and only where nothing covers the app's window.
 #   text-real.ps1 <outDir> [-steps <steps.json>] [-prefix s] [-ini <extra ini lines>] [-score <file.mscz>] [-first 1]
 #                 [-shortcuts <shortcuts.xml>]
 param($outDir, $steps = $null, $prefix = 's', [string[]]$ini = @(), $score = $null, [int]$first = 1, $shortcuts = $null)
@@ -86,7 +88,7 @@ foreach ($step in $list) {
   $run += " shot:$name key:ctrl+shift+s wait:2500 text:$out\$name.mscz wait:500 key:enter wait:3500"
 }
 # Item L10h5: uidump and uiclick (uia-find.ps1), steps of this script only: play-real.ps1 runs as a copy that has them
-if ($run -match ' ui(dump|click):') {
+if ($run -match ' ui(dump|click|at|dbl|wheel):') {
   $own = @'
       'uidump' { Guard; . "FIND"; Save-UiControls ([P]::GetForegroundWindow()) "$dir\$arg.ui.txt" }
       'uiclick' {
@@ -99,6 +101,15 @@ if ($run -match ' ui(dump|click):') {
         $x = if ($end -eq 'right') { $c.x + $c.w - 12 } elseif ($c.type -eq 'Button') { $c.x + $c.w / 2 } else { $c.x + 12 }
         if (-not [Under]::Same([P]::GetForegroundWindow(), [int]$x, [int]($c.y + $down))) { throw "another program's window is over $id" }
         Guard; $t = & $now; [P]::Click([IntPtr]::Zero, [int]$x, [int]($c.y + $down)); [void]$log.Add(@{ step = $step; t = $t })
+      }
+      { $_ -in 'uiat', 'uidbl', 'uiwheel' } {
+        Guard; . "FIND"
+        $x, $y, $delta = $arg -split ','
+        if (-not [Under]::Same([P]::GetForegroundWindow(), [int]$x, [int]$y)) { throw "another program's window is over $arg" }
+        Guard; $t = & $now
+        if ($kind -eq 'uiwheel') { [P]::Wheel([IntPtr]::Zero, [int]$x, [int]$y, [int]$delta) } else { [P]::Click([IntPtr]::Zero, [int]$x, [int]$y) }
+        if ($kind -eq 'uidbl') { Start-Sleep -Milliseconds 60; [P]::Click([IntPtr]::Zero, [int]$x, [int]$y) }
+        [void]$log.Add(@{ step = $step; t = $t })
       }
       default {
 '@.Replace('FIND', "$PSScriptRoot\uia-find.ps1")

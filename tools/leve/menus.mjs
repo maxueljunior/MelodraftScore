@@ -1861,6 +1861,7 @@ export const PROPERTY_NAMES: Record<string, InLanguages> = ${JSON.stringify(prop
 const outDialogs = 'leve/src/propertyDialogsData.ts';
 const outStaffSamples = 'leve/src/staffSamples.ts';
 const widgets = join(ms, 'src/notationscene/widgets');
+const styleQml = join(ms, 'src/notationscene/qml/MuseScore/NotationScene/styledialog');
 const dialogSources = Object.fromEntries(
   Object.entries({
     EditStaffBase: [widgets, 'editstaff.ui'],
@@ -1879,6 +1880,16 @@ const dialogSources = Object.fromEntries(
     notation: [widgets, 'editstyle.cpp'],
     'notation/editstyle/barlines': [widgets, 'editstyle.cpp'],
     'notation/editstyle/tupletCentering': [widgets, 'editstyle.cpp'],
+    // Item L10j2: its pages in QML
+    'notation/editstyle/voltas': [styleQml, 'VoltasPage.qml'],
+    'notation/editstyle/timesignatures': [styleQml, 'ClefKeyTimeSigPage.qml'],
+    'notation/editstyle/accidentals': [styleQml, 'AccidentalsPage.qml'],
+    'notation/editstyle/slursandties': [styleQml, 'SlursSection.qml'],
+    'notation/editstyle/bends': [styleQml, 'BendsPage.qml'],
+    'notation/editstyle/hammeronpulloff': [styleQml, 'HammerOnPullOffTappingPage.qml'],
+    'notation/editstyle/repeatplaycount': [styleQml, 'RepeatPage.qml'],
+    inspector: [styleQml, 'TiesSection.qml'],
+    global: [styleQml, 'SlursSection.qml'],
   }).map(([context, [dir, file]]) => [context, entity(readFileSync(join(dir, file), 'utf8'))]),
 );
 const dialogTranslations = Object.fromEntries(Object.keys(dialogSources).map((context) => [context, new Map()]));
@@ -1978,13 +1989,26 @@ const outStyle = 'leve/src/styleData.ts';
 const styleTexts = [];
 const styleTextPlaces = new Map();
 const styleText = (context, en, comment = '') => {
+  // (a text of the app's own comes in every language)
   const tidy = (text) => text.replace(/\s+/g, ' ').replace(/&&/g, '&').trim();
-  const inEach = { en: tidy(en), ...Object.fromEntries(Object.keys(tupletCodes).map((l) => [l, tidy((context && dialogTranslations[context].get(`${l}\u0000${en}\u0000${comment}`)) || en)])) };
+  const inEach = typeof en === 'object' ? en : { en: tidy(en), ...Object.fromEntries(Object.keys(tupletCodes).map((l) => [l, tidy((context && dialogTranslations[context].get(`${l}\u0000${en}\u0000${comment}`)) || en)])) };
   const key = JSON.stringify(inEach);
   if (!styleTextPlaces.has(key)) styleTextPlaces.set(key, styleTexts.push(inEach) - 1);
   return styleTextPlaces.get(key);
 };
-const { pages: stylePageList, left: styleLeft } = stylePages(readFileSync(join(widgets, 'editstyle.ui'), 'utf8'), readFileSync(join(widgets, 'editstyle.cpp'), 'utf8'), styleText);
+// Item L10j2: the text styles as a .mss file writes them, in their order (TEXT_STYLES), and the style of each one's place
+const styleSource = readFileSync(join(ms, 'src/engraving/style/textstyle.cpp'), 'utf8');
+const styleTextStyles = [];
+const styleOffsets = {};
+for (const [, name] of readFileSync(join(ms, 'src/engraving/types/types.h'), 'utf8').match(/enum class TextStyleType[^{]*\{([\s\S]*?)TEXT_TYPES/)[1].matchAll(/^\s*([A-Z][A-Z_0-9]+)/gm)) {
+  if (name === 'DEFAULT') continue;
+  const [, written] = typesConv.match(new RegExp(`\\{ TextStyleType::${name},\\s*"([^"]+)"`));
+  const [, kept] = styleSource.match(new RegExp(`case TextStyleType::${name}: return &(\\w+);`));
+  const [, offset] = styleSource.match(new RegExp(`const TextStyle ${kept} [\\s\\S]*?TextStylePropertyType::Offset,\\s*Sid::(\\w+)`));
+  styleTextStyles.push([written, styleText(null, textStyles[styleTextStyles.length])]);
+  styleOffsets[written] = offset;
+}
+const { pages: stylePageList, left: styleLeft } = stylePages(readFileSync(join(widgets, 'editstyle.ui'), 'utf8'), readFileSync(join(widgets, 'editstyle.cpp'), 'utf8'), styleText, styleQml, styleTextStyles);
 if (styleLeft.join() !== 'tupletUseSymbols') throw new Error(`not in the Style dialog's pages: ${styleLeft}`);
 const styleOwn = (en, comment) => styleTexts[styleText('notation/editstyle', en, comment)];
 const styleUi = (en) => styleTexts[styleText('EditStyleBase', en)];
@@ -1997,6 +2021,12 @@ const styleDialogTexts = {
   tags: styleOwn('<b>Metadata tags and current values</b> (configured in <b>File > Project properties…</b>)'),
   tagsText: styleOwn('Type $:tag: into a field above, replacing the word ‘tag’ with one of the labels below. Its associated metadata will be shown on your score.'),
 };
+// (the desktop shows these three only as drawings)
+Object.assign(styleDialogTexts, {
+  width: { en: 'Width', pt: 'Largura', es: 'Ancho', fr: 'Largeur', de: 'Breite', ja: '幅', zh: '宽度' },
+  height: { en: 'Height', pt: 'Altura', es: 'Altura', fr: 'Hauteur', de: 'Höhe', ja: '高さ', zh: '高度' },
+  lock: { en: 'Same width and height', pt: 'Largura e altura iguais', es: 'Ancho y altura iguales', fr: 'Largeur et hauteur égales', de: 'Breite und Höhe gleich', ja: '幅と高さを同じにする', zh: '宽度与高度相同' },
+});
 const styleMacros = [
   ['$p', 'Page number, except on first page'], ['$N', 'Page number, if there is more than one page'], ['$P', 'Page number, on all pages'],
   ['$n', 'Number of pages'], ['$f', 'File name'], ['$F', 'File path+name'], ['$i', 'Part name, except on first page'], ['$I', 'Part name, on all pages'],
@@ -2011,9 +2041,10 @@ const styleDataText = `// Written by tools/leve/menus.mjs and style-pages.mjs fr
 // Item L10j: the Style dialog's pages (see style-pages.mjs for the nodes) and texts, downloaded with the dialog.
 type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
 
-export interface StyleNumber { m: number; M: number; s: number; d: number; u: string | number; p?: 1; a?: number; r?: 1 }
-export interface StyleOpts { r?: 1; i?: 1 }
-type Choices = [string, number][];
+export interface StyleNumber { m: number; M: number; s: number; d: number; u: string | number; p?: 1; a?: number; r?: 1; k?: 1 }
+export interface StyleOpts { r?: 1 | string[]; i?: 1; m?: number; M?: number; s?: number }
+type Choices = [string, number, 1?][];
+export type StyleImage = string | [string[], StyleImage, StyleImage];
 export type StyleNode =
   | ['g', number, StyleNode[], string?, string?, string?]
   | ['n' | 'y', string, number | '', StyleNumber]
@@ -2022,6 +2053,12 @@ export type StyleNode =
   | ['r', string, number | '', Choices, StyleOpts]
   | ['o', string, number | '', StyleOpts]
   | ['t', number]
+  | ['f', string, number | '', StyleOpts]
+  | ['i', StyleImage]
+  | ['b', number, string]
+  | ['w', 'e' | 'v', string[], StyleNode[]]
+  | ['x', 'scale', string, string, number]
+  | ['x', 'place', string, number]
   | ['x', 'optimize', number]
   | ['x', 'headers', 'Header' | 'Footer', number[], number[]]
   | ['x', 'macros']
@@ -2030,6 +2067,9 @@ export type StyleNode =
 export const STYLE_DIALOG: Record<${Object.keys(styleDialogTexts).map((key) => `'${key}'`).join(' | ')}, InLanguages> = ${JSON.stringify(styleDialogTexts)};
 
 export const STYLE_MACROS: [string, InLanguages][] = ${JSON.stringify(styleMacros)};
+
+/** Item L10j2: the style of a text style's place (TextStylePropertyType::Offset), by the text style */
+export const STYLE_OFFSETS: Record<string, string> = ${JSON.stringify(styleOffsets)};
 
 export const STYLE_TEXTS: InLanguages[] = ${JSON.stringify(styleTexts)};
 
