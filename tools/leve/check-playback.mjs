@@ -1439,6 +1439,57 @@ sentStep('triumph: bars 10 and 11 deleted', true, () => {
   selectMeasure(10, 0, 1);
   editAction('action://notation/delete');
 });
+// Item L10d: Preferences > Note input > "Dynamics and hairpins affect" (item L9r13), in what plays: a crescendo added to
+// a note of the piano's second voice and to a measure (bars 15 and 17, each from a p to the f of the next), with "All
+// voices on the instrument" (255) and "This voice only" (253). The levels sent rise in every voice of both staves, or
+// only in the hairpin's; the flute's stay.
+const hairpinWrong = [];
+for (const flags of [255, 253]) {
+  leve.call('leve_note_input_prefs', 'number', ['number', 'number'], [flags, 500]);
+  leve.open(join(root, 'tests/fixtures/lines/base.mscz'));
+  probe('start');
+  const rising = (bar) => {
+    const layers = new Map();
+    for (const track of probe('dump').tracks) {
+      for (const [layer, at, level] of track.dynamics) {
+        const key = `${track.instrument} ${layer}`;
+        if (!layers.has(key)) layers.set(key, []);
+        // (2 s a bar; inside it, after its start)
+        if (at > (bar - 1) * 2e6 && at < bar * 2e6) layers.get(key).push(level);
+      }
+    }
+    return [...layers].filter(([, levels]) => levels.length > 4 && levels.every((v, i) => i === 0 || v >= levels[i - 1])).map(([key]) => key).sort();
+  };
+  const whose = flags === 255 ? 'all voices' : 'this voice only';
+  const selects = {
+    // (the first note of bar 15, and the second voice's after it)
+    15: () => {
+      selectMeasure(13, 0);
+      for (const code of ['notation-move-right', 'next-element']) leve.call('leve_free', null, ['number'], [leve.call('leve_select_action', 'number', ['string'], [code])]);
+    },
+    17: () => selectMeasure(16, 0),
+  };
+  const eight = Array.from({ length: 8 }, (_, voice) => `piano ${voice}`);
+  for (const [bar, own] of [[15, 'piano 1'], [17, 'piano 0']]) {
+    // (bar 17's while it plays)
+    sentStep(`hairpin in bar ${bar}, ${whose}`, bar === 17, () => {
+      selects[bar]();
+      editAction('add-hairpin');
+      editAction('action://notation/cancel');
+    });
+    const got = JSON.stringify(rising(bar));
+    const want = JSON.stringify(flags === 255 ? eight : [own]);
+    if (got !== want) hairpinWrong.push(`${whose}, bar ${bar}: the levels rise in ${got}, should in ${want}`);
+  }
+  sentStep(`hairpins undone, ${whose}`, false, () => {
+    while (editAction('action://notation/undo').done);
+  });
+  if (rising(15).length || rising(17).length) hairpinWrong.push(`${whose}: the levels rise with the hairpins undone`);
+}
+leve.call('leve_note_input_prefs', 'number', ['number', 'number'], [255, 500]);
+for (const line of hairpinWrong) fail(`hairpins: ${line}`);
+if (!hairpinWrong.length) console.log("hairpins: with all voices affected the levels rise in the piano's eight, with this voice only in the hairpin's; the flute's stay; undone, none");
+
 sentStep('triumph: notes written from the first note of bar 7', false, () => {
   selectMeasure(6, 0, 4);
   pressKeys('n 4 c d 5 e shift+g up f num+ g t esc', 'triumph');

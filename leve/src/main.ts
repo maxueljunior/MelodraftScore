@@ -4790,6 +4790,9 @@ const TEXT_FORMATS: Record<string, (format: { style: number; valign: number }) =
   'text-sub': ({ valign }) => valign === 2,
   'text-sup': ({ valign }) => valign === 1,
 };
+/** Item L10d: Add > Lines' hairpins (on a note or rest selected, noteOrRestSelected) and other lines */
+const HAIRPIN_COMMANDS = ['add-hairpin', 'add-hairpin-reverse'];
+const LINE_COMMANDS = [...HAIRPIN_COMMANDS, 'add-8va', 'add-8vb', 'add-noteline'];
 /** The note input's actions the app has (leve_action, item L9a), by their codes. */
 const NOTE_COMMANDS = new Set([
   'note-input',
@@ -4851,6 +4854,8 @@ const NOTE_COMMANDS = new Set([
   'add-dynamic',
   'edit-element',
   'edit-text',
+  // Item L10d: Add > Lines (Shift+, and Shift+.)
+  ...LINE_COMMANDS,
   // Item L10g3: the actions of the palettes' cells (the ornaments, the bowings, the grace notes, /, the beams, the
   // brackets, Shift+9, the two clefs, the accidentals after and the guitar bends, Alt+B and Ctrl+Alt+B); the ones
   // without a key are run by their code (window.leveCommand)
@@ -5332,9 +5337,10 @@ const COMMANDS: Record<string, Command> = {
     run: () => void noteAction(!inNoteInput() && appPrefs.defaultNoteInputMethod === 'by-duration' ? 'note-input-by-duration' : 'note-input'),
     checked: () => !!selectionShown?.input,
   },
-  // Item L9f: the tuplets, on in note input or with a note or rest selected (NotationActionController::noteOrRestSelected)
+  // Item L9f: the tuplets, on in note input or with a note or rest selected (NotationActionController::noteOrRestSelected);
+  // item L10d: the hairpins too
   ...Object.fromEntries(
-    TUPLET_COMMANDS.map((code) => {
+    [...TUPLET_COMMANDS, ...HAIRPIN_COMMANDS].map((code) => {
       const command = noteCommand(code);
       const parts = () => command.enabled!();
       return [
@@ -5623,12 +5629,24 @@ function shortcutOf(event: KeyboardEvent): string {
   // Item L9r5: the tablature's durations are Shift and a digit (Shift+5 types "%"): the digit is the key's own
   const shiftDigit = !!digit && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
   if (shiftDigit) key = digit[1];
+  // Item L10d: Shift and the comma or the period (the hairpins, Shift+, and Shift+.) type another character ("<", ">" or
+  // ";" and ":"): the key is named by what it types without Shift, as Qt does. Not a letter there (another alphabet),
+  // nor the "<" and ">" of the key beside the left Shift
+  const shiftPlain = event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && !/^\p{L}$/u.test(event.key);
+  const shiftMark = !shiftPlain
+    ? ''
+    : event.code === 'Comma' || (event.key === '<' && event.code !== 'IntlBackslash')
+      ? ','
+      : event.code === 'Period' || (event.key === '>' && event.code !== 'IntlBackslash')
+        ? '.'
+        : '';
+  if (shiftMark) key = shiftMark;
   const parts: string[] = [];
   if (event.ctrlKey || event.metaKey) parts.push('Ctrl');
   if (event.altKey) parts.push('Alt');
   // Shift is part of typing + on most keyboards, so it is not named with it.
   if (event.shiftKey && key !== '+' && key.length > 1) parts.push('Shift');
-  else if (event.shiftKey && (/^[A-Z]$/.test(key) || altDigit || shiftDigit)) parts.push('Shift');
+  else if (event.shiftKey && (/^[A-Z]$/.test(key) || altDigit || shiftDigit || shiftMark)) parts.push('Shift');
   parts.push(key);
   return parts.join('+');
 }
@@ -5690,6 +5708,9 @@ document.addEventListener('keydown', (event) => {
     }
     if (event.key === 'Escape') {
       event.preventDefault();
+      // Item L10d: the editing is over for the keys typed before the engine answers (an arrow typed right after Esc
+      // went to the grip)
+      if (selectionShown) selectionShown = { ...selectionShown, grips: null };
       void noteAction('action://notation/cancel');
       return;
     }

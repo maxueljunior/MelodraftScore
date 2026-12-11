@@ -1,0 +1,178 @@
+// Item L10d (Add > Lines: the hairpins, the ottavas and the note-anchored line, and the palettes' cells of them): the
+// engine runs the steps of tests/fixtures/lines/steps.json on tests/fixtures/lines/base.mscz as the page does, and after
+// each its .mscx is the real MuseScore Studio 4.7.6's, saved after the same step by tools/leve/hidden-real (lNN.mscz;
+// the app started with tests/fixtures/lines/shortcuts.xml, the default keys plus Ctrl+Alt+Shift and F1 to F3 for the three
+// actions that have none), without the <eid>s; its pages draw as the real app's score does (the same commands; only those of one color may come in another order: MuseScore
+// draws the elements of the same z in another order after a new layout, where it is not seen); then
+// Undo to the start, Redo to the end, and the score opened again with the changes kept done again.
+// And item L9r13's "Dynamics and hairpins affect": voice-steps.json with it on "This voice only" (vNN.mscz, the app with
+// [score] dynamicsApplyToAllVoices=false); what plays in both, check-playback.mjs checks.
+//   node tools/leve/check-lines.mjs [--write <folder>]
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { strFromU8, unzipSync } from 'fflate';
+import { searchPalettes } from '../../leve/src/paletteSearch.ts';
+import { startEngine } from './engine.mjs';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const fixtures = join(root, 'tests/fixtures/lines');
+const writeTo = process.argv.includes('--write') ? process.argv[process.argv.indexOf('--write') + 1] : null;
+const SCORE = join(fixtures, 'base.mscz');
+
+let failures = 0;
+const fail = (message) => {
+  failures += 1;
+  console.log(`  FAIL ${message}`);
+};
+
+const leve = await startEngine({ quiet: true });
+const { call, engine } = leve;
+const json = (pointer) => {
+  if (!pointer) return null;
+  const value = engine.UTF8ToString(pointer);
+  call('leve_free', null, ['number'], [pointer]);
+  return JSON.parse(value);
+};
+const mainOf = (files) => {
+  const entry = Object.keys(files).find((f) => f.endsWith('.mscx') && !f.includes('/'));
+  return strFromU8(files[entry]).replace(/<eid>[^<]*<\/eid>/g, '');
+};
+function saved() {
+  if (call('leve_save_mscz', 'number', ['string'], ['/work/check.mscz']) !== 1) throw new Error('could not save');
+  return unzipSync(engine.FS.readFile('/work/check.mscz'));
+}
+function firstDifference(a, b) {
+  const x = a.split('\n');
+  const y = b.split('\n');
+  const i = x.findIndex((line, k) => line !== y[k]);
+  return `line ${i + 1}: ours ${JSON.stringify(x.slice(i - 1, i + 2))}, real ${JSON.stringify(y.slice(i - 1, i + 2))}`;
+}
+
+let ops = [];
+function act(code, args = '') {
+  const reply = json(call('leve_action', 'number', ['string', 'string', 'string', 'string'], [code, args, '', '-']));
+  if (!reply) throw new Error(`leve_action does not know ${code}`);
+  if (reply.edited) {
+    if (reply.saved !== undefined) ops.push(['edit', reply.saved, code, args]);
+    else if (code === 'action://notation/undo') ops.push(['undo']);
+    else if (code === 'action://notation/redo') ops.push(['redo']);
+  }
+  if (reply.errors.length) console.log(`    (${code}: errors ${reply.errors.join(', ')})`);
+  return reply;
+}
+// (the undo stack's last change, leve_parts' "undo")
+const undoName = () => json(call('leve_parts', 'number', [], [])).undo;
+
+const selectAction = (code) => json(call('leve_select_action', 'number', ['string'], [code]));
+const selection = () => json(call('leve_selection', 'number', [], []));
+const PALETTE_ACTIONS = JSON.parse(
+  readFileSync(join(root, 'leve/src/paletteData.ts'), 'utf8').match(/export const PALETTE_ACTIONS = ("(?:[^"\\]|\\.)*");/)[1],
+);
+json(call('leve_action_palettes', 'number', ['string', 'number'], [PALETTE_ACTIONS, 0]));
+const master = json(call('leve_action_palettes', 'number', ['string', 'number'], ['', 1])).palettes;
+
+function runStep(step, name) {
+  for (const token of step.keys) {
+    const [kind, what] = token.split(':');
+    if (kind === 'find') {
+      act('action://notation/cancel');
+      act('action://notation/cancel');
+      json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [Number(what) - 1, 0, 0]));
+    } else if (kind === 'sel') selectAction(what);
+    else if (kind === 'act') {
+      const [code, ...args] = what.split(' ');
+      // (a grip's key may change nothing: Tab goes to the next one, and a hairpin's end goes neither up nor down)
+      const { edited, done } = act(code, args.join(' '));
+      if (code === 'edit-key' ? !done : !edited) fail(`${name}: ${what} did not edit`);
+    } else if (kind === 'pal') {
+      // (the cell the real app's palette search finds for the name, and Enter: check-palettes.mjs)
+      const found = searchPalettes(master, what.replaceAll('%20', ' '))[0];
+      if (!found) fail(`${name}: the search finds no ${what}`);
+      else if (!act('palette-apply', `master ${found.palette} ${found.cells[0]} 0`).edited) fail(`${name}: ${token} did not edit`);
+    } else if (token === 'undo') act('action://notation/undo');
+    else throw new Error(`no token ${token}`);
+  }
+}
+
+// The pages with nothing selected: every command, with what it is drawn with
+const pages = () => Array.from({ length: leve.pageCount() }, (_, page) => leve.pageJson(page));
+
+// What is drawn in a page, and whether two pages look the same (check-style.mjs)
+const marks = (page) => {
+  const { item, states } = JSON.parse(page);
+  return item.children.flatMap(({ datas }) => datas.map(({ state, ...data }) => {
+    const look = { ...states[state], ...(!data.texts && { font: '' }) };
+    return { mark: JSON.stringify([look, data]), paint: JSON.stringify([look.pen?.color, look.brush?.color, look.compositionMode]) };
+  }));
+};
+function alike(one, other) {
+  if (one === other) return true;
+  const [a, b] = [marks(one), marks(other)];
+  if (a.length !== b.length) return false;
+  const places = new Map();
+  b.forEach(({ mark }, at) => places.set(mark, [...(places.get(mark) ?? []), at]));
+  const order = a.map(({ mark }) => places.get(mark)?.shift());
+  return order.every((at, n) => at !== undefined && a.every(({ paint }, m) => m >= n || paint === a[n].paint || order[m] < at));
+}
+
+function checkSteps(file, prefix, flags) {
+  call('leve_note_input_prefs', 'number', ['number', 'number'], [flags, 500]);
+  const steps = JSON.parse(readFileSync(join(fixtures, file), 'utf8'));
+  ops = [];
+  leve.open(SCORE);
+  const opened = mainOf(saved());
+  let last = opened;
+  const drawn = [];
+  steps.forEach((step, index) => {
+    const name = `${prefix}${String(index + 1).padStart(2, '0')}`;
+    runStep(step, name);
+    const ours = mainOf(saved());
+    last = ours;
+    const real = mainOf(unzipSync(readFileSync(join(fixtures, `${name}.mscz`))));
+    drawn.push([name, pages()]);
+    if (writeTo) {
+      mkdirSync(writeTo, { recursive: true });
+      writeFileSync(join(writeTo, `${name}.ours.mscx`), ours);
+      writeFileSync(join(writeTo, `${name}.real.mscx`), real);
+    }
+    console.log(`${name} ${step.name}: ${ours === real ? "the real app's .mscx" : 'DIFFERENT'}`);
+    if (ours !== real) fail(`${name}: ${firstDifference(ours, real)}`);
+  });
+
+  // Undo to the start and Redo to the end
+  const kept = ops.slice();
+  let undos = 0;
+  while (act('action://notation/undo').done) undos += 1;
+  if (mainOf(saved()) !== opened) fail('undone to the start, the score is not the one opened');
+  else console.log(`undo ${undos} times: the score opened`);
+  for (let i = 0; i < undos; i++) act('action://notation/redo');
+  if (mainOf(saved()) !== last) fail("redone to the end, the score is not the last step's");
+  else console.log(`redo ${undos} times: the last step's`);
+
+  // The score opened again, the changes kept done again (as engine.worker.ts does them)
+  leve.open(SCORE);
+  for (const op of kept) {
+    const ok = op[0] === 'undo' || op[0] === 'redo'
+      ? call('leve_undo', 'number', ['number'], [op[0] === 'undo' ? 1 : 0])
+      : call('leve_action_replay', 'number', ['string', 'string', 'string'], [op[1], op[2], op[3]]);
+    if (ok !== 1) fail(`${op[2] ?? op[0]} done again did not edit`);
+  }
+  call('leve_action_replay', 'number', ['string', 'string', 'string'], ['S \n', '', '']);
+  const again = mainOf(saved());
+  if (again !== last) fail(`opened again with the changes done again, the score is not the last step's: ${firstDifference(again, last)}`);
+  else console.log(`opened again, ${kept.length} changes done again: the last step's`);
+
+  // The real app's score after each step draws as ours did
+  for (const [name, ours] of drawn) {
+    leve.open(join(fixtures, `${name}.mscz`));
+    const real = pages();
+    if (ours.length !== real.length) fail(`${name}: ${ours.length} pages, the real app's score ${real.length}`);
+    ours.forEach((page, at) => alike(page, real[at]) || fail(`${name}: page ${at + 1} draws differently`));
+  }
+  if (!failures) console.log(`${drawn.length} steps' pages drawn as the real app's`);
+}
+checkSteps('steps.json', 'l', 255);
+checkSteps('voice-steps.json', 'v', 253);
+console.log(failures ? `${failures} failures` : 'no failures');
+process.exit(failures ? 1 : 0);

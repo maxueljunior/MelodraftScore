@@ -49,6 +49,7 @@
 #include "engraving/dom/mscore.h"
 #include "engraving/dom/navigate.h"
 #include "engraving/dom/note.h"
+#include "engraving/dom/ottava.h"
 #include "engraving/dom/page.h"
 #include "engraving/dom/part.h"
 #include "engraving/dom/property.h"
@@ -382,6 +383,25 @@ const char TOGGLE_AUTOPLACE[] = "toggle-autoplace";
 const char AUTOPLACE_ENABLED[] = "autoplace-enabled";
 const char SNAP_TO_PREVIOUS[] = "toggle-snap-to-previous";
 const char SNAP_TO_NEXT[] = "toggle-snap-to-next";
+
+//! Item L10d: Add > Lines (NotationActionController::init: "add-hairpin", Shift+, and "add-hairpin-reverse", Shift+., on a
+//! note or rest, NotationInteraction::addHairpinsToSelection; "add-8va" and "add-8vb", addOttavaToSelection; and
+//! "add-noteline", addAnchoredLineToSelectedNotes)
+const char ADD_HAIRPIN[] = "add-hairpin";
+const char ADD_HAIRPIN_REVERSE[] = "add-hairpin-reverse";
+const char ADD_8VA[] = "add-8va";
+const char ADD_8VB[] = "add-8vb";
+const char ADD_NOTELINE[] = "add-noteline";
+
+bool hairpinAction(const std::string& code)
+{
+    return code == ADD_HAIRPIN || code == ADD_HAIRPIN_REVERSE;
+}
+
+bool lineAction(const std::string& code)
+{
+    return hairpinAction(code) || code == ADD_8VA || code == ADD_8VB || code == ADD_NOTELINE;
+}
 
 bool l10hAction(const std::string& code)
 {
@@ -2942,6 +2962,33 @@ void addGuitarBend(Score* score, GuitarBendType bendType)
         score->endCmd(true);
     }
     leve::noteInputSelectionNotify(score);
+}
+
+//! Item L10d: NotationInteraction::addHairpinsToSelection, addOttavaToSelection and addAnchoredLineToSelectedNotes, then
+//! registerAction's seekSelectedElement (PlayMode::NoPlay)
+void addLine(Score* score, const std::string& code, leve::ActionOut& out)
+{
+    if (!score->selection().isNone()) {
+        if (hairpinAction(code)) {
+            std::vector<Hairpin*> hairpins;
+            execute(score, "Add hairpin", [&]() {
+                hairpins = score->addHairpins(code == ADD_HAIRPIN ? HairpinType::CRESC_HAIRPIN : HairpinType::DIM_HAIRPIN);
+            });
+            if (!leve::noteInputMode(score) && hairpins.size() == 1 && !hairpins.front()->segmentsEmpty()) {
+                //! select({ segment }), and startEditGrip(segment, Grip::END)
+                LineSegment* segment = hairpins.front()->frontSegment();
+                score->select(segment, SelectType::SINGLE, 0);
+                startEditGrip(score, segment, Grip::END);
+            }
+        } else if (code == ADD_NOTELINE) {
+            execute(score, "Add note-anchored line", [&]() { score->addNoteLine(); });
+        } else {
+            execute(score, "Add ottava", [&]() {
+                score->cmdAddOttava(code == ADD_8VA ? OttavaType::OTTAVA_8VA : OttavaType::OTTAVA_8VB);
+            });
+        }
+    }
+    seekAndPlaySelectedElement(score, out, false);
 }
 
 void cellAction(Score* score, const CellAction& action, leve::ActionOut& out)
@@ -6494,7 +6541,7 @@ bool leve::actionKnown(const std::string& code)
            || code == EDIT_STRINGS || code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG || code == PERCUSSION_DRUMSET
            || code == DRUM_NOTE || code == DRUM_APPLY || code == MIDI_INPUT || code == MIDI_REALTIME_ADVANCE || l10bAction(code)
            || l10cAction(code) || code == PALETTE_APPLY || code == PALETTE_DROP || cellActionOf(code).family != CellFamily::NONE
-           || l10hAction(code);
+           || l10hAction(code) || lineAction(code);
 }
 
 const std::vector<std::pair<Note*, int> >& leve::midiNotesEntered()
@@ -6512,7 +6559,7 @@ bool leve::actionMayEdit(const std::string& code)
            || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code) || l9r5Action(code) || code == EDIT_STRINGS
            || code == EDIT_KEY || code == EDIT_DRAG || code == PERCUSSION_DRUMSET || code == DRUM_APPLY || code == MIDI_INPUT
            || code == MIDI_REALTIME_ADVANCE || l10bAction(code) || l10cMayEdit(code) || code == PALETTE_APPLY || code == PALETTE_DROP
-           || cellActionOf(code).family != CellFamily::NONE || l10hAction(code);
+           || cellActionOf(code).family != CellFamily::NONE || l10hAction(code) || lineAction(code);
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -6561,8 +6608,8 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         //! Item L10c: while a text is edited (item L10c2: the formatting too, isEditingText)
         return ::textEditing(score);
     }
-    if (code == ADD_DYNAMIC) {
-        //! noteOrRestSelected
+    if (code == ADD_DYNAMIC || hairpinAction(code)) {
+        //! noteOrRestSelected (item L10d: the hairpins' too)
         return noteInputNoteOrRestSelected(score);
     }
     if (code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG) {
@@ -6883,6 +6930,9 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         addTie(score, out);
     } else if (code == SLUR) {
         addSlur(score);
+    } else if (lineAction(code)) {
+        //! Item L10d
+        addLine(score, code, out);
     } else if (code == DOUBLE_DURATION || code == HALF_DURATION) {
         doubleNoteInputDuration(score, code == HALF_DURATION);
     } else if (tuplet > 0) {

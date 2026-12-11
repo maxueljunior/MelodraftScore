@@ -462,6 +462,8 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // addBeamToSelectedChordRests, addBracketsToSelection, insertClef, changeAccidental and addGuitarBend)
   'Toggle ornament', 'Add grace note', 'Set beam type', 'Add brackets', 'Add braces', 'Add parentheses', 'Add clef', 'Add accidental',
   'Enter guitar bend',
+  // Item L10d: NotationInteraction::addHairpinsToSelection, addOttavaToSelection and addAnchoredLineToSelectedNotes
+  'Add hairpin', 'Add ottava', 'Add note-anchored line',
   // Item L10h4: the Properties panel's (AbstractInspectorModel, where "Edit %1" and "Reset %1" have a property's name,
   // propertiesData.ts's PROPERTY_NAMES; the Measures and Empty staves sections), and the visibility's
   'Edit %1', 'Reset %1', 'Edit style', 'Load style', 'Change voice', 'Make element(s) visible', 'Make element(s) invisible', 'Toggle visible',

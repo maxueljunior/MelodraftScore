@@ -1,0 +1,21 @@
+[
+  {"name":"a crescendo on a measure (Shift+,)","keys":["find:1","act:add-hairpin:shift+comma"]},
+  {"name":"its end grip a beat on (Shift+Right)","keys":["act:edit-key right 1:shift+right"]},
+  {"name":"its end grip moved to the right and up (the arrows)","keys":["act:edit-key right 0:right","act:edit-key up 0:up"]},
+  {"name":"the next grip (Tab), and Shift+Left","keys":["act:edit-key tab 0:tab","act:edit-key left 1:shift+left"]},
+  {"name":"a diminuendo on a note (Shift+.)","keys":["find:3","sel:notation-move-right:right","act:add-hairpin-reverse:shift+period"]},
+  {"name":"its end two beats on","keys":["act:edit-key right 1:shift+right","act:edit-key right 1:shift+right"]},
+  {"name":"a crescendo on two staves","keys":["find:5","sel:select-staff-below:shift+down","act:add-hairpin:shift+comma"]},
+  {"name":"8va alta on a measure","keys":["find:7","act:add-8va:ctrl+alt+shift+f1"]},
+  {"name":"8va bassa on a note","keys":["find:8","sel:notation-move-right:right","act:add-8vb:ctrl+alt+shift+f2"]},
+  {"name":"8va bassa on two staves","keys":["find:6","sel:select-staff-below:shift+down","act:add-8vb:ctrl+alt+shift+f2"]},
+  {"name":"a note-anchored line on a measure","keys":["find:10","act:add-noteline:ctrl+alt+shift+f3"]},
+  {"name":"a note-anchored line on a note","keys":["find:11","sel:notation-move-right:right","act:add-noteline:ctrl+alt+shift+f3"]},
+  {"name":"the palette: a crescendo on a note","keys":["find:12","sel:notation-move-right:right","pal:Crescendo%20hairpin"]},
+  {"name":"the palette: 22ma alta on a measure","keys":["find:13","pal:22ma%20alta"]},
+  {"name":"the palette: a note-anchored line on a measure","keys":["find:14","pal:Add%20note-anchored%20line"]},
+  {"name":"the palette: a note-anchored line on a note","keys":["find:16","sel:notation-move-right:right","pal:Add%20note-anchored%20line"]},
+  {"name":"a crescendo on a note of the second voice, between a p and an f","keys":["find:14","sel:notation-move-right:right","sel:next-element:alt+right","act:add-hairpin:shift+comma"]},
+  {"name":"a crescendo on a measure, between a p and an f","keys":["find:17","act:add-hairpin:shift+comma"]},
+  {"name":"Undo","keys":["undo"]}
+]

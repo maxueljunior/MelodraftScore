@@ -1,0 +1,4 @@
+[
+  {"name":"a crescendo on a note of the second voice, between a p and an f","keys":["find:14","sel:notation-move-right:right","sel:next-element:alt+right","act:add-hairpin:shift+comma"]},
+  {"name":"a crescendo on a measure, between a p and an f","keys":["find:17","act:add-hairpin:shift+comma"]}
+]

@@ -1,0 +1,64 @@
+# keys.ps1 <dir>: run on the hidden desktop by desktop.ps1. Opens <dir>\base.mscz in the installed app and posts the keys of
+# <dir>\run.txt to that app's window and no other; "save:<name>" is Ctrl+S and a copy of the file.
+param($dir)
+$ErrorActionPreference='Stop'
+try {
+Add-Type -ReferencedAssemblies System.Drawing @'
+using System;using System.Drawing;using System.Runtime.InteropServices;using System.Threading;
+public static class K{
+public delegate bool E(IntPtr h,IntPtr l);
+[DllImport("user32.dll")]static extern bool EnumWindows(E e,IntPtr l);
+[DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
+[DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h);
+[DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr h,out RECT r);
+[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetWindowText(IntPtr h,System.Text.StringBuilder s,int n);
+[DllImport("user32.dll")]static extern bool SetForegroundWindow(IntPtr h);
+[DllImport("user32.dll")]static extern IntPtr SetFocus(IntPtr h);
+[DllImport("user32.dll")]static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
+[DllImport("user32.dll")]static extern bool AttachThreadInput(uint a,uint b,bool f);
+[DllImport("kernel32.dll")]static extern uint GetCurrentThreadId();
+[DllImport("user32.dll")]static extern bool SetKeyboardState(byte[] s);
+[DllImport("user32.dll")]static extern uint MapVirtualKey(uint c,uint t);
+[DllImport("user32.dll")]static extern bool PrintWindow(IntPtr h,IntPtr dc,uint f);
+[DllImport("user32.dll")]static extern bool GetGUIThreadInfo(uint t,ref GTI g);
+[DllImport("user32.dll")]static extern bool ShowWindow(IntPtr h,int c);
+[StructLayout(LayoutKind.Sequential)]public struct RECT{public int L,T,R,B;}
+[StructLayout(LayoutKind.Sequential)]struct GTI{public int cb,fl;public IntPtr act,foc,cap,mo,ms,car;public RECT rc;}
+public static IntPtr Top(uint pid,out string all){IntPtr best=IntPtr.Zero;long a=0;string s="";EnumWindows((h,l)=>{uint p;GetWindowThreadProcessId(h,out p);if(p==pid&&IsWindowVisible(h)){RECT r;GetWindowRect(h,out r);long x=(long)(r.R-r.L)*(r.B-r.T);var t=new System.Text.StringBuilder(300);GetWindowText(h,t,300);s+=t+" "+x+"; ";if(x>a){a=x;best=h;}}return true;},IntPtr.Zero);all=s;return best;}
+static uint tid;
+public static bool Front(IntPtr h){uint p;tid=GetWindowThreadProcessId(h,out p);bool ok=AttachThreadInput(GetCurrentThreadId(),tid,true);ShowWindow(h,3);SetForegroundWindow(h);SetFocus(h);return ok;}
+public static void Key(IntPtr main,uint pid,byte vk,byte[] mods,bool ext){
+ var g=new GTI();g.cb=Marshal.SizeOf(typeof(GTI));GetGUIThreadInfo(tid,ref g);IntPtr h=g.foc!=IntPtr.Zero?g.foc:main;uint p;GetWindowThreadProcessId(h,out p);if(p!=pid)throw new Exception("not the app's");
+ var st=new byte[256];foreach(var m in mods){st[m]=0x80;if(m==0x10)st[0xA0]=0x80;if(m==0x11)st[0xA2]=0x80;if(m==0x12)st[0xA4]=0x80;}
+ SetKeyboardState(st);bool alt=Array.IndexOf(mods,(byte)0x12)>=0&&Array.IndexOf(mods,(byte)0x11)<0;
+ long sc=MapVirtualKey(vk,0);long l=1|(sc<<16)|(ext?1L<<24:0)|(alt?1L<<29:0);
+ st[vk]=0x80;SetKeyboardState(st);
+ PostMessage(h,alt?0x104u:0x100u,(IntPtr)vk,(IntPtr)l);Thread.Sleep(120);
+ PostMessage(h,alt?0x105u:0x101u,(IntPtr)vk,(IntPtr)(l|(1L<<30)|(1L<<31)));Thread.Sleep(80);
+ SetKeyboardState(new byte[256]);}
+public static void Char(IntPtr main,char c){var g=new GTI();g.cb=Marshal.SizeOf(typeof(GTI));GetGUIThreadInfo(tid,ref g);PostMessage(g.foc!=IntPtr.Zero?g.foc:main,0x102,(IntPtr)c,(IntPtr)1);Thread.Sleep(30);}
+public static void Shot(IntPtr h,string f){RECT r;GetWindowRect(h,out r);using(var b=new Bitmap(r.R-r.L,r.B-r.T)){using(var g=Graphics.FromImage(b)){var d=g.GetHdc();PrintWindow(h,d,2);g.ReleaseHdc(d);}b.Save(f);}}
+}
+'@
+$p=Start-Process 'C:\Program Files\MuseScore 4\bin\MuseScore4.exe' -ArgumentList "`"$dir\base.mscz`"" -PassThru
+$all=""; $p.Id | Set-Content "$dir\pid.txt"
+for($i=0;$i -lt 60;$i++){Start-Sleep 1; $w=[K]::Top($p.Id,[ref]$all); if($all -match 'base'){break}}
+"windows: $all"
+Start-Sleep 5; $w=[K]::Top($p.Id,[ref]$all)
+"front: $([K]::Front($w))"; Start-Sleep 3
+[K]::Shot($w,"$dir\opened.png")
+$VK=@{esc=0x1B;enter=0x0D;right=0x27;left=0x25;up=0x26;down=0x28;home=0x24;tab=0x09;comma=0xBC;period=0xBE;f1=0x70;f2=0x71;f3=0x72;f9=0x78}
+$MOD=@{ctrl=0x11;shift=0x10;alt=0x12}
+foreach($t in ((Get-Content "$dir\run.txt" -Raw) -split '\s+' | ? {$_})){
+  if($p.HasExited){throw "the app ended at $t"}
+  $k,$a=$t -split ':',2
+  switch($k){
+    'wait'{Start-Sleep -Milliseconds ([int]$a)}
+    'key'{$parts=$a -split '\+';$n=$parts[-1];$m=@($parts|select -SkipLast 1|%{[byte]$MOD[$_]});$v=if($VK.ContainsKey($n)){$VK[$n]}else{[int][char]$n.ToUpper()};[K]::Key($w,$p.Id,[byte]$v,[byte[]]$m,(@(0x24,0x25,0x26,0x27,0x28) -contains $v))}
+    'text'{foreach($c in $a.Replace('%20',' ').ToCharArray()){[K]::Char($w,$c)}}
+    'shot'{[K]::Shot($w,"$dir\$a.png")}
+    'save'{$before=(Get-Item "$dir\base.mscz").LastWriteTime;[K]::Key($w,$p.Id,[byte]0x53,[byte[]]@(0x11),$false);for($i=0;$i -lt 24;$i++){Start-Sleep -Milliseconds 250;if((Get-Item "$dir\base.mscz").LastWriteTime -ne $before){break}};Start-Sleep -Milliseconds 800;if((Get-Item "$dir\base.mscz").LastWriteTime -eq $before){"$a not saved"}else{Copy-Item "$dir\base.mscz" "$dir\$a.mscz"}}
+  }
+}
+[void][K]::Top($p.Id,[ref]$all); "end: $all"
+} catch {"error: $_"} finally { if($p -and -not $p.HasExited){[void]$p.CloseMainWindow();Start-Sleep 3;if(-not $p.HasExited){Stop-Process -Id $p.Id -Force}} "done" }

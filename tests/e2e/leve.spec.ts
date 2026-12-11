@@ -7535,6 +7535,88 @@ test.describe('light version', () => {
     expect(await command('move-down')).toBe(false);
   });
 
+  // Item L10d: Add > Lines: the hairpins by their keys and from the menu (off with no note selected), with the grips of
+  // the one added, its end moved by Shift+Right and dragged, Undo and Redo; the ottavas and the note-anchored line from
+  // the menu. On the three screens. (That the .mscx of 19 steps is the real app's, tools/leve/check-lines.mjs checks.)
+  test('Add > Lines: the hairpins, the ottavas and the note-anchored line', async ({ page }) => {
+    await start(page);
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const idle = () => page.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
+    const command = (code: string) => page.evaluate((c) => (window as unknown as { leveCommand: (code: string) => boolean }).leveCommand(c), code);
+    const grips = page.locator('.edit-grips .grip');
+    const spanners = async () => {
+      const { files } = await dumpOf(page);
+      const mscx = files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!];
+      return [...mscx.matchAll(/<Spanner type="(\w+)">\s*<(?:HairPin|Ottava|NoteLine)/g)].map((m) => m[1]).sort();
+    };
+    await page.locator('#file').setInputFiles('tests/fixtures/lines/base.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    await page.locator('#score').focus();
+    await page.keyboard.press('Escape');
+    await idle();
+    expect(await command('add-hairpin')).toBe(false);
+    const note = async () => {
+      // (typed at once: the arrow is the selection's, not the grip's that Esc left)
+      for (const key of ['Escape', 'Escape', 'Control+Home', 'ArrowRight']) await page.keyboard.press(key);
+      await idle();
+    };
+    await note();
+    await page.keyboard.press('Shift+Comma');
+    await idle();
+    await expect(grips).toHaveCount(4);
+    await expect(undo).toHaveAttribute('title', /Adicionar crescendo\/diminuendo/);
+    const end = () => page.locator('.edit-grips .grip.current').evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect);
+    const first = await end();
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect.poll(async () => (await end()).x).toBeGreaterThan(first.x + 5);
+    await idle();
+    // Its end dragged two notes on
+    const from = await end();
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 40, from.y + from.height / 2, { steps: 4 });
+    await page.mouse.move(from.x + 80, from.y + from.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(async () => (await end()).x).toBeGreaterThan(from.x + 30);
+    expect(await spanners()).toEqual(['HairPin']);
+    for (let k = 0; k < 3; k += 1) await page.keyboard.press('Control+z');
+    await idle();
+    expect(await spanners()).toEqual([]);
+    await page.keyboard.press('Control+y');
+    await idle();
+    expect(await spanners()).toEqual(['HairPin']);
+
+    // The others from the menu
+    const fromMenu = async (name: RegExp) => {
+      await page.getByRole('menuitem', { name: 'Adicionar' }).click();
+      await page.getByRole('menuitem', { name: /^Linhas$/ }).hover();
+      await page.getByRole('menuitem', { name }).click();
+      await idle();
+    };
+    await note();
+    await fromMenu(/^Oitava acima/);
+    await note();
+    await fromMenu(/^Oitava abaixo/);
+    await note();
+    await fromMenu(/^Linha ancorada em nota/);
+    await note();
+    await page.keyboard.press('Shift+Period');
+    await idle();
+    await expect(grips).toHaveCount(4);
+    expect(await spanners()).toEqual(['HairPin', 'HairPin', 'NoteLine', 'Ottava', 'Ottava']);
+    for (const size of [{ width: 1600, height: 1000 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      if (await page.locator('#panel-close').isVisible()) await page.locator('#panel-close').click();
+      await page.locator('#score').focus();
+      await note();
+      await page.keyboard.press('Shift+Comma');
+      await idle();
+      await expect(grips).toHaveCount(4);
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: `test-results/lines-${size.width}.png` });
+    }
+  });
+
   // Item L10g3: the actions of the palettes' cells by their keys (/, Shift+9, Alt+B and Ctrl+Alt+B) and by their codes
   // (the ones without a key; that the .mscx of 16 steps is the real app's, check-cell-actions.mjs checks)
   test("the actions of the palettes' cells by their keys and codes", async ({ page }) => {
