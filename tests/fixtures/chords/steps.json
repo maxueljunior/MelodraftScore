@@ -1,0 +1,20 @@
+[
+  {"name":"chord symbols, the next one by Space","keys":["find:1","act:chord-text:ctrl+k","type:C","act:next-word:space","type:Am7","act:next-word:space","type:F/A","act:next-word:space","esc"]},
+  {"name":"by the beats (; and Shift+;)","keys":["find:2","act:chord-text:ctrl+k","type:Dm","act:next-beat-TEXT:;","type:G7","act:next-beat-TEXT:;","act:next-beat-TEXT:;","type:Bb","act:prev-beat-TEXT:shift+;","type:E","esc"]},
+  {"name":"by the measures (Ctrl+Right and Left)","keys":["find:3","act:chord-text:ctrl+k","type:Csus4","act:notation-move-right-quickly:ctrl+right","type:Bbmaj7","act:notation-move-left-quickly:ctrl+left","tk:16777235 0 :end","type:/G","esc"]},
+  {"name":"by durations (Ctrl+5, Ctrl+4, Ctrl+6)","keys":["find:5","act:chord-text:ctrl+k","type:E","act:advance-4:ctrl+5","type:A","act:advance-8:ctrl+4","type:D#dim","act:advance-2:ctrl+6","type:F#m7b5","esc"]},
+  {"name":"back by Shift+Space, the first one left empty","keys":["find:6","act:chord-text:ctrl+k","act:prev-text-element:shift+space","type:Gsus","act:prev-text-element:shift+space","act:next-word:space","act:next-word:space","type:C9","esc"]},
+  {"name":"Roman numerals","keys":["find:7","act:roman-numeral-text:ctrl+alt+shift+f1","type:V7","act:next-word:space","type:ii6","act:advance-4:ctrl+5","type:I","esc"]},
+  {"name":"Nashville numbers, on a rest","keys":["find:8","act:nashville-number-text:ctrl+alt+shift+f2","type:1","act:next-beat-TEXT:;","type:4/6","act:next-word:space","type:5","esc"]},
+  {"name":"6/8: by the beats, and to the next measure","keys":["find:17","act:chord-text:ctrl+k","type:C","act:next-beat-TEXT:;","type:G","act:next-beat-TEXT:;","type:Am","act:next-word:space","type:F","esc"]},
+  {"name":"Enter ends a chord symbol","keys":["find:19","act:chord-text:ctrl+k","type:Gm","tk:16777220 0 :enter","esc"]},
+  {"name":"a figured bass, the next one by Space","keys":["find:9","sel:notation-move-right:right","act:figured-bass:ctrl+g","type:6","tk:16777220 0 :enter","type:4","act:next-word:space","type:7","act:notation-move-right-quickly:ctrl+right","type:#","act:advance-4:ctrl+5","type:5","esc"]},
+  {"name":"the figured bass of a note edited","keys":["find:9","sel:notation-move-right:right","act:figured-bass:ctrl+g","tk:16777219 0 :backspace","type:3","esc"]},
+  {"name":"a fingering and a sticking","keys":["find:11","sel:notation-move-right:right","act:fingering-text:ctrl+alt+shift+f3","type:3","esc","find:11","sel:notation-move-right:right","sel:notation-move-right:right","act:sticking-text:ctrl+alt+shift+f4","type:R","esc"]},
+  {"name":"the palette: a fingering, a string number and a guitar's right hand","keys":["find:12","sel:notation-move-right:right","pal:Fingering%203","find:12","sel:notation-move-right:right","sel:notation-move-right:right","pal:String%20number%202","find:13","sel:notation-move-right:right","pal:RH%20guitar%20fingering%20p"]},
+  {"name":"a fretboard diagram for a chord symbol","keys":["find:14","act:chord-text:ctrl+k","act:next-word:space","type:Am","esc","act:add-fretboard-diagram:ctrl+alt+shift+f5"]},
+  {"name":"its chord symbol changed: the diagram filled again","keys":["find:14","act:chord-text:ctrl+k","act:next-word:space","tk:65 2 :ctrl+a","type:E7","esc"]},
+  {"name":"the palette: a fretboard diagram on a note","keys":["find:15","sel:notation-move-right:right","pal:Cm","esc"]},
+  {"name":"chord symbols made notes","keys":["find:16","act:chord-text:ctrl+k","type:Cmaj7","esc","dlg:realize-chord-symbols 1 -1 -1:ctrl+alt+shift+f6:enter"]},
+  {"name":"... with a voicing and a duration of their own","keys":["find:18","act:chord-text:ctrl+k","type:Dm9","esc","dlg:realize-chord-symbols 0 3 1:ctrl+alt+shift+f6:space,tab,up,tab,down,down,down,tab,down,enter"]}
+]

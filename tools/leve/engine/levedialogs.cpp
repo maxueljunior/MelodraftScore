@@ -24,6 +24,7 @@
 #include "engraving/dom/chord.h"
 #include "engraving/dom/drumset.h"
 #include "engraving/dom/excerpt.h"
+#include "engraving/dom/harmony.h"
 #include "engraving/dom/instrtemplate.h"
 #include "engraving/dom/instrumentname.h"
 #include "engraving/dom/masterscore.h"
@@ -32,6 +33,8 @@
 #include "engraving/dom/note.h"
 #include "engraving/dom/page.h"
 #include "engraving/dom/part.h"
+#include "engraving/dom/pitchspelling.h"
+#include "engraving/dom/realizedharmony.h"
 #include "engraving/dom/segment.h"
 #include "engraving/dom/staff.h"
 #include "engraving/dom/stafftextbase.h"
@@ -891,6 +894,30 @@ MasterScore* sampleOf(const std::string& path)
 }
 }
 
+namespace {
+//! Item L10f: RealizeHarmonyDialog::setChordList: the chord symbols selected, [id, name, intervals, notes] each
+std::string realizeJson(const Score* score)
+{
+    std::string rows;
+    for (EngravingItem* element : score->selection().elements()) {
+        if (!element->isHarmony() || !toHarmony(element)->isRealizable()) {
+            continue;
+        }
+        Harmony* harmony = toHarmony(element);
+        const int rootTpc = harmony->rootTpc();
+        String intervals;
+        String notes = tpc2name(rootTpc, NoteSpellingType::STANDARD, NoteCaseType::AUTO);
+        for (const auto& [pitch, tpc] : harmony->getRealizedHarmony().notes()) {
+            intervals += String::number((pitch - tpc2pitch(rootTpc)) % 128 % 12) + u" ";
+            notes += u", " + tpc2name(tpc, NoteSpellingType::STANDARD, NoteCaseType::AUTO);
+        }
+        rows += std::string(rows.empty() ? "" : ", ") + "[" + std::to_string(harmony->id()) + ", " + jsonText(harmony->harmonyName()) + ", " + jsonText(intervals) + ", "
+                + jsonText(notes) + "]";
+    }
+    return "{\"chords\": [" + rows + "]}";
+}
+}
+
 bool leve::dialogAction(const std::string& code)
 {
     return code == STAFF_PROPERTIES || code == MEASURE_PROPERTIES || code == STAFF_TEXT_PROPERTIES || code == SYSTEM_TEXT_PROPERTIES
@@ -951,6 +978,10 @@ std::string leve::dialogJson(Score* score, const std::string& request)
     }
     if (code == STAFF_TEXT_PROPERTIES || code == SYSTEM_TEXT_PROPERTIES) {
         return textDialogJson(score);
+    }
+    //! Item L10f
+    if (code == "realize-chord-symbols") {
+        return realizeJson(score);
     }
     if (code == "instrument") {
         const InstrumentTemplate* found = leve::instrumentTemplate(rest);

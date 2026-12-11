@@ -1,0 +1,4 @@
+[
+  {"name":"a fretboard diagram for a chord symbol","keys":["find:14","act:chord-text:ctrl+k","act:next-word:space","type:Am","esc","act:add-fretboard-diagram:ctrl+alt+shift+f5"]},
+  {"name":"its chord symbol changed: the diagram as it was","keys":["find:14","act:chord-text:ctrl+k","act:next-word:space","tk:65 2 :ctrl+a","type:E7","esc"]}
+]

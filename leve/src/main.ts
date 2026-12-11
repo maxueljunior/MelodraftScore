@@ -378,6 +378,8 @@ view.follow = playSettings.pan;
 setupTextEdit({
   input: view.textInput,
   send: (code, args) => void noteAction(code, args),
+  moving: () => (selectionShown?.text?.harmony ? 'harmony' : selectionShown?.text?.figuredBass ? 'figuredBass' : null),
+  next: () => void noteAction('next-word'),
   cancel: () => void noteAction('action://notation/cancel'),
 });
 
@@ -4779,6 +4781,21 @@ const TEXT_COMMANDS = [
   'expression-text',
   'rehearsalmark-text',
   'tempo',
+  // Item L10f
+  'chord-text',
+  'roman-numeral-text',
+  'nashville-number-text',
+  'figured-bass',
+  'fingering-text',
+  'sticking-text',
+];
+/** Item L10f: the keys that move between the chord symbols (the beats' only there) and the figured bass as they are typed */
+const BEAT_MOVES = ['next-beat-TEXT', 'prev-beat-TEXT'];
+const TEXT_MOVES = [
+  'next-word',
+  'next-text-element',
+  'prev-text-element',
+  ...['longa', 'breve', '1', '2', '4', '8', '16', '32', '64'].map((n) => `advance-${n}`),
 ];
 /** Item L10c2: the formatting of the text edited (registerAction("text-b", &Interaction::toggleBold, &Controller::isEditingText)
  *  and the others), and what each shows pressed: the format's style bit, or its vertical alignment */
@@ -4856,6 +4873,9 @@ const NOTE_COMMANDS = new Set([
   'edit-text',
   // Item L10d: Add > Lines (Shift+, and Shift+.)
   ...LINE_COMMANDS,
+  // Item L10f: the chord symbols' diagrams and notes
+  'add-fretboard-diagram',
+  'realize-chord-symbols',
   // Item L10g3: the actions of the palettes' cells (the ornaments, the bowings, the grace notes, /, the beams, the
   // brackets, Shift+9, the two clefs, the accidentals after and the guitar bends, Alt+B and Ctrl+Alt+B); the ones
   // without a key are run by their code (window.leveCommand)
@@ -5012,6 +5032,10 @@ function noteAction(code: string, args?: string, pasted?: string, midi = false):
     } else if (result.dialog && PROPERTY_DIALOG_CODES.includes(result.dialog)) {
       // Item L10h5: the properties dialogs, which do the action again with their fields
       void showPropertyDialog(result.dialog);
+    } else if (result.dialog === 'realize-chord-symbols') {
+      // Item L10f
+      const { openRealizeDialog } = await import('./realizeDialog');
+      void openRealizeDialog({ engine, realize: (chosen) => void (score === current && noteAction(code, chosen)) });
     } else if (result.dialog === 'edit-style') {
       // Item L10j
       void showStyleDialog();
@@ -5164,6 +5188,8 @@ const noteCommand = (code: string): Command => ({
   run: () => void noteAction(code),
   notation: true,
 });
+/** Item L10f: whether the text edited moves to the next one by `code` */
+const textMoves = (code: string): boolean => !!selectionShown?.text?.harmony || (!!selectionShown?.text?.figuredBass && !BEAT_MOVES.includes(code));
 const COMMANDS: Record<string, Command> = {
   // Item L9r19: Edit grid, which the Inspector's "Configure grid" opens (item L10h)
   'edit-grid-size': {
@@ -5310,6 +5336,19 @@ const COMMANDS: Record<string, Command> = {
         },
       ];
     }),
+  ),
+  // Item L10f: from a chord symbol or a figured bass edited to the next one; with Ctrl, the arrows are the measures' there
+  ...Object.fromEntries(
+    [...TEXT_MOVES, ...BEAT_MOVES].map((code) => [
+      code,
+      { ...noteCommand(code), ctx: 'text' as const, enabled: () => needsScore.enabled() && !!selectionShown?.text && textMoves(code) },
+    ]),
+  ),
+  ...Object.fromEntries(
+    ['notation-move-left-quickly', 'notation-move-right-quickly'].map((code) => [
+      code,
+      { ...selectCommand(code), run: () => (textMoves(code) ? void noteAction(code) : selectAction(code)) },
+    ]),
   ),
   // Item L10c2: the formatting of the text edited, on while one is (isEditingText), its keys before the others' (Ctrl+I
   // is also Insert/overwrite)
@@ -5572,6 +5611,8 @@ document.addEventListener('fullscreenchange', () => {
 const SHORTCUTS: Record<string, string[]> = {
   'Ctrl+=': ['zoomin'],
   'Ctrl+Y': ['action://notation/redo'],
+  // Item L10f: Shift+; as most keyboards type it
+  ':': ['prev-beat-TEXT'],
   Backspace: ['action://notation/delete'],
   // Item L9r3: the full-measure rest's other key
   'Ctrl+Shift+Backspace': ['full-measure-rest'],

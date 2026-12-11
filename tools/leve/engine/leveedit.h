@@ -203,6 +203,10 @@ mu::engraving::EngravingItem* paletteSourceElement(mu::engraving::Score* score, 
 bool editing(const mu::engraving::Score* score);
 bool editGripStarted(const mu::engraving::Score* score);
 
+//! Item L10f: how many times the end of an editing moved the undo stack. A text left empty takes its command away, and the
+//! action that ended it may add another: the stack's place is then as it was, but the score is not
+size_t editEndings();
+
 //! Item L9r12: NotationInteraction::startEditElement (by its default grip for an element with grips), endEditElement
 //! and endEditGrip (a click on the element edited, not on a grip: the editing goes on without a grip)
 void editStart(mu::engraving::Score* score, mu::engraving::EngravingItem* element);

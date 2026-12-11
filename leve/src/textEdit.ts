@@ -30,6 +30,8 @@ const KEY_ENTER = 0x01000005;
 const KEY_SPACE = 0x20;
 const KEY_MINUS = 0x2d;
 const KEY_UNDERSCORE = 0x5f;
+const KEY_COLON = 0x3a;
+const KEY_SEMICOLON = 0x3b;
 const KEY_A = 0x41;
 const KEY_Z = 0x5a;
 const KEY_0 = 0x30;
@@ -66,8 +68,18 @@ export function typedOf(event: KeyboardEvent): string {
   return event.key;
 }
 
-/** TextBase::isEditAllowed: whether the text edited takes the key (`key` Qt's, `mods` as modifiersOf, `typed` its text) */
-export function isEditAllowed(key: number, mods: number, typed: string): boolean {
+/** Item L10f: the texts whose keys move to the next one (Harmony and FiguredBass) */
+export type MovingText = 'harmony' | 'figuredBass' | null;
+
+/** TextBase::isEditAllowed: whether the text edited takes the key (`key` Qt's, `mods` as modifiersOf, `typed` its text);
+ *  item L10f: Harmony's and FiguredBass's too: Space (but Ctrl+Space, a space in the text), Ctrl+Left and Right and, in a
+ *  chord symbol, ";" and ":" move to the next one, by their shortcuts */
+export function isEditAllowed(key: number, mods: number, typed: string, moving: MovingText = null): boolean {
+  if (moving) {
+    if (key === KEY_SPACE && mods !== 2) return false;
+    if ((key === QT_KEYS.ArrowLeft || key === QT_KEYS.ArrowRight) && (mods & 2) !== 0) return false;
+    if (moving === 'harmony' && (key === KEY_SEMICOLON || key === KEY_COLON)) return false;
+  }
   if (key === QT_KEYS.Shift || key === QT_KEYS.Escape || key === QT_KEYS.Tab) return false;
   const ctrl = (mods & 2) !== 0;
   const shift = (mods & 1) !== 0;
@@ -113,6 +125,10 @@ export interface TextEditHost {
   input: HTMLTextAreaElement;
   /** An action of the text edited, in turn with the others (main.ts's noteAction) */
   send(code: string, args: string): void;
+  /** Item L10f: the kind of the text edited, when its keys move to the next one */
+  moving(): MovingText;
+  /** Item L10f: to the next text, by a phone keyboard's space (next-word) */
+  next(): void;
   /** Esc: the editing ends (action://notation/cancel) */
   cancel(): void;
 }
@@ -143,7 +159,7 @@ export function setupTextEdit(host: TextEditHost): void {
     const qt = qtKeyOf(event);
     const mods = modifiersOf(event);
     const typed = event.key === 'Enter' ? '\r' : typedOf(event);
-    if (!qt || !isEditAllowed(qt, mods, typed)) return;
+    if (!qt || !isEditAllowed(qt, mods, typed, host.moving())) return;
     event.preventDefault();
     event.stopPropagation();
     key(qt, mods, typed);
@@ -156,7 +172,13 @@ export function setupTextEdit(host: TextEditHost): void {
       case 'insertText':
       case 'insertReplacementText':
         event.preventDefault();
-        if (event.data) host.send('text-input', event.data);
+        if (!event.data) break;
+        // (item L10f: a phone keyboard's space, alone or after the word it suggests, moves as the key does)
+        if (host.moving() && event.data.endsWith(' ')) {
+          const word = event.data.trimEnd();
+          if (word) host.send('text-input', word);
+          host.next();
+        } else host.send('text-input', event.data);
         break;
       case 'deleteContentBackward':
         event.preventDefault();

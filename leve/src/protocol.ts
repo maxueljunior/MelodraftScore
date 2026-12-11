@@ -762,6 +762,8 @@ export interface TextEditState {
   selectionColor: string;
   frameColor: string;
   harmony: boolean;
+  /** Item L10f: a figured bass (which moves to the next one by the keys, as a chord symbol) */
+  figuredBass: boolean;
   lyrics: boolean;
   /** Item L10c2: the format of the text selected, or the cursor's (TextBase::getProperty: the selected fragments'), as
    *  the text bar shows it: the FontStyle's bits (1 bold, 2 italic, 4 underline, 8 strikethrough; -1 when they differ),
@@ -943,6 +945,11 @@ export interface StaffDialog {
   durFonts: [string, number, number][];
   textStyles: number[];
 }
+/** Item L10f: what Realize chord symbols shows: the chord symbols selected */
+export interface RealizeDialogData {
+  chords: [id: number, name: string, intervals: string, notes: string][];
+}
+
 export interface MeasureDialog {
   tick: number;
   number: number;

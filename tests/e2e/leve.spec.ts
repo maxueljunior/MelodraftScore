@@ -10923,6 +10923,108 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
   });
 
+  // Item L10f: the chord symbols typed, the next one by Space, ";" and Ctrl+Right (and a phone keyboard's space); the
+  // Properties panel's Chord symbol section, with its button for the fretboard diagram; and Tools > Realize chord symbols.
+  // (That the .mscx of each step is the real app's, tools/leve/check-chords.mjs checks.)
+  test('Chord symbols: typed one after the other, their properties and their notes', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/chords/base.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    const mscx = async () => {
+      const { files } = await dumpOf(page);
+      return files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!];
+    };
+    const names = async () => [...(await mscx()).matchAll(/<Harmony>[\s\S]*?<name>([^<]*)<\/name>/g)].map((m) => m[1]);
+    const input = page.locator('.text-edit-input');
+    const frame = page.locator('.edit-text .text-frame');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+k');
+    await expect(frame).toHaveCount(1);
+    await expect(input).toBeFocused();
+    await page.keyboard.type('Cm7');
+    await page.keyboard.press('Space');
+    await page.keyboard.type('Am');
+    await page.keyboard.press(';');
+    await page.keyboard.type('F');
+    // (a phone's keyboard gives its space without a key)
+    await input.evaluate((el) => el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: ' ', cancelable: true, bubbles: true })));
+    await page.keyboard.type('G');
+    await page.keyboard.press('Control+ArrowRight');
+    await page.keyboard.type('E');
+    await page.keyboard.press('Escape');
+    await expect(frame).toHaveCount(0);
+    expect(await names()).toEqual(['m7', 'm']);
+    expect((await mscx()).match(/<Harmony>/g)).toHaveLength(5);
+    await page.keyboard.press('Control+z');
+    expect((await mscx()).match(/<Harmony>/g)).toHaveLength(4);
+    await page.keyboard.press('Control+y');
+
+    // The Properties of the last one, selected by a click on its place
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+k');
+    await expect(frame).toHaveCount(1);
+    await page.keyboard.type('D7');
+    await page.keyboard.press('Escape');
+    await expect(frame).toHaveCount(0);
+    await page.keyboard.press('F8');
+    const section = page.locator('.prop [data-sign="harmony"]');
+    await expect(section).toBeVisible();
+    await expect(section.locator('h3')).toHaveText('Cifra');
+    for (const size of [{ width: 1600, height: 1000 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `test-results/chord-symbol-${size.width}.png` });
+      const wide = await section.evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(wide, `${size.width}`).toBeLessThanOrEqual(0);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await section.locator('select[data-prop="harmony/harmonyVoicing"]').selectOption('3');
+    await expect.poll(mscx).toContain('<harmonyVoicing>3</harmonyVoicing>');
+    await section.locator('[data-do="add-fretboard-diagram"]').click();
+    await expect.poll(mscx).toContain('<FretDiagram>');
+    await page.locator('.undo [data-a="action://notation/undo"]').click();
+    await expect.poll(mscx).not.toContain('<FretDiagram>');
+
+    // Tools > Realize chord symbols
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+k');
+    await expect(frame).toHaveCount(1);
+    await page.keyboard.type('Gmaj7');
+    await page.keyboard.press('Escape');
+    await expect(frame).toHaveCount(0);
+    const notes = (await mscx()).match(/<Note>/g)!.length;
+    await page.getByRole('menuitem', { name: 'Ferramentas' }).click();
+    await page.getByRole('menuitem', { name: /^Converter cifras/ }).click();
+    const dialog = page.locator('#realize-dlg');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('.pd-chords')).toHaveText('Gmaj7');
+    await expect(dialog.locator('select').first()).toBeDisabled();
+    await dialog.locator('button[aria-expanded]').click();
+    await expect(dialog.locator('table tbody tr')).toHaveCount(1);
+    await dialog.locator('input[type="checkbox"]').check();
+    for (const size of [{ width: 1600, height: 1000 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      await page.screenshot({ path: `test-results/realize-${size.width}.png` });
+      const wide = await dialog.evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(wide, `${size.width}`).toBeLessThanOrEqual(0);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await dialog.locator('select').nth(1).selectOption('6');
+    await dialog.locator('#realize-ok').click();
+    await expect.poll(async () => (await mscx()).match(/<Note>/g)!.length).toBeGreaterThan(notes);
+    expect(errors).toEqual([]);
+  });
+
   // Item L10c2: while a text is edited, the text bar takes the note input toolbar's place: Ctrl+B and its buttons format
   // what is typed next (the focus stays in the text), the font and the size go back to the text with Enter, and the
   // bar shows the format at the cursor. On the three screens, with nothing cut off. (That the .mscx of each format is

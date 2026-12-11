@@ -156,6 +156,8 @@ struct Lists {
     //! Item L10h6: OrnamentSettingsModel, AmbitusSettingsModel, ImageSettingsModel, SymbolSettingsModel, BendSettingsModel and
     //! TremoloBarSettingsModel
     Items ornaments, ambituses, images, symbols, bends, tremoloBars;
+    //! Item L10f: ChordSymbolSettingsModel
+    Items harmonies;
     //! Item L10h4: the Playback's (PlaybackProxyModel; its notes, fermatas, glissandos and tempo changes are above), and the
     //! Score and part synchronization section's (PartsSettingsModel::requestElements)
     Items arpeggios, breaths, partLinks, partTexts, partExcludes;
@@ -381,6 +383,8 @@ void findSigns(Lists& lists)
             }
             break;
         case ElementType::LYRICS: lists.lyrics.push_back(element);
+            break;
+        case ElementType::HARMONY: lists.harmonies.push_back(element);
             break;
         case ElementType::CHORD_BRACKET: lists.chordBrackets.push_back(element);
             break;
@@ -716,6 +720,9 @@ std::vector<Property> propertiesOf(const Lists& lists)
                                                   Pid::RIGHT_MARGIN, Pid::TOP_MARGIN, Pid::BOTTOM_MARGIN });
     addFrame(properties, "hbox", &lists.hboxes, { Pid::SIZE_SPATIUM_DEPENDENT, Pid::BOX_WIDTH, Pid::TOP_GAP, Pid::BOTTOM_GAP,
                                                   Pid::CREATE_SYSTEM_HEADER });
+    addFrame(properties, "harmony", &lists.harmonies, { Pid::HARMONY_VOICE_LITERAL, Pid::HARMONY_VOICING, Pid::HARMONY_DURATION,
+                                                       Pid::EXCLUDE_VERTICAL_ALIGN, Pid::HARMONY_DO_NOT_STACK_MODIFIERS,
+                                                       Pid::HARMONY_BASS_SCALE });
     addFrame(properties, "fbox", &lists.fboxes, { Pid::SIZE_SPATIUM_DEPENDENT, Pid::FRET_FRAME_TEXT_SCALE, Pid::FRET_FRAME_DIAGRAM_SCALE,
                                                   Pid::FRET_FRAME_COLUMN_GAP, Pid::FRET_FRAME_ROW_GAP, Pid::FRET_FRAME_CHORDS_PER_ROW,
                                                   Pid::FRET_FRAME_H_ALIGN, Pid::TOP_GAP, Pid::BOTTOM_GAP,
@@ -925,7 +932,7 @@ bool percentPid(Pid pid, const EngravingItem* element)
         //! (item L10h6: not a tremolo bar's)
         return element->type() != ElementType::TREMOLOBAR;
     }
-    return pid == Pid::TEMPO_CHANGE_FACTOR || pid == Pid::USER_STRETCH || pid == Pid::FRET_FRAME_TEXT_SCALE || pid == Pid::FRET_FRAME_DIAGRAM_SCALE
+    return pid == Pid::HARMONY_BASS_SCALE || pid == Pid::TEMPO_CHANGE_FACTOR || pid == Pid::USER_STRETCH || pid == Pid::FRET_FRAME_TEXT_SCALE || pid == Pid::FRET_FRAME_DIAGRAM_SCALE
            || pid == Pid::MUSICAL_SYMBOLS_SCALE || pid == Pid::SYMBOLS_SIZE;
 }
 
@@ -1368,7 +1375,7 @@ bool styleValue(Sid sid, Pid pid, const std::string& shown, PropertyValue& out)
     if (!parseNumber(shown, real)) {
         return false;
     }
-    if (pid == Pid::USER_STRETCH) {
+    if (pid == Pid::USER_STRETCH || pid == Pid::HARMONY_BASS_SCALE) {
         real /= 100;
     }
     switch (type) {
@@ -2275,6 +2282,14 @@ std::string signsJson(const Lists& lists)
     add("key", lists.keys, flag("courtesy", !any(lists.keys, courtesyHidden)) + ", " + flag("mode", !any(lists.keys, isGenerated)));
     const bool generatedTime = any(lists.times, isGenerated);
     add("stafftype", lists.staffTypes, "");
+    //! Item L10f: ChordSymbolSettingsModel's isInFretBox, hasLinkedFretboardDiagram (all of them have a diagram) and
+    //! isDoNotStackModifiersVisible
+    add("harmony", lists.harmonies,
+        flag("fretBox", any(lists.harmonies, [](const EngravingItem* item) { return toHarmony(item)->isInFretBox(); })) + ", "
+        + flag("diagram", !any(lists.harmonies, [](const EngravingItem* item) { return !item->explicitParent()->isFretDiagram(); })) + ", "
+        + flag("stack", any(lists.harmonies, [](const EngravingItem* item) {
+        return item->style().styleB(Sid::verticallyStackModifiers) && toHarmony(item)->hasModifiers();
+    })));
     //! InstrumentNameSettingsModel::openStyleSettings: the first one's kind
     add("instrumentname", lists.instrumentNames, flag("short", !lists.instrumentNames.empty()
                                                        && toInstrumentName(lists.instrumentNames.front())->instrumentNameType()

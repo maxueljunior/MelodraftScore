@@ -800,6 +800,7 @@ export class Properties {
         ),
       ),
       ...this.moreSigns(),
+      this.chordSymbol(),
       this.sign('fermata', 'fermata', this.choice('fermata/placement', 'position', [[0, word('above')], [1, word('below')]])),
       this.sign(
         'bracket',
@@ -1122,6 +1123,35 @@ export class Properties {
       this.row(this.number(`${group}/leftMargin`, 'leftPadding', mm), this.number(`${group}/rightMargin`, 'rightPadding', mm)),
       this.row(this.number(`${group}/topMargin`, 'topPadding', mm), this.number(`${group}/bottomMargin`, 'bottomPadding', mm)),
     ];
+  }
+
+  /** Item L10f: ChordSymbolSettings.qml. */
+  private chordSymbol(): HTMLElement {
+    const inScore: Test = () => !this.flag('harmony', 'fretBox');
+    const diagram = this.wide('addDiagram', () => this.host.action('add-fretboard-diagram'));
+    diagram.dataset.do = 'add-fretboard-diagram';
+    return this.sign(
+      'harmony',
+      'chordSymbol',
+      this.when(this.choice('harmony/harmonyVoiceLiteral', 'interpretation', [[1, word('literal')], [0, word('jazz')]]), inScore),
+      this.select('harmony/harmonyVoicing', 'voicing', [
+        [0, word('auto')],
+        [1, word('rootOnly')],
+        [2, word('closeVoicing')],
+        [3, word('dropTwo')],
+        [4, word('sixNote')],
+        [5, word('fourNote')],
+        [6, word('threeNote')],
+      ]),
+      this.when(
+        this.select('harmony/harmonyDuration', 'chordDuration', [[0, word('untilChord')], [1, word('untilMeasure')], [2, word('untilAttached')]]),
+        inScore,
+      ),
+      this.when(this.check('harmony/excludeVerticalAlign', 'excludeAlign'), inScore),
+      this.when(this.check('harmony/harmonyDoNotStackModifiers', 'noStack'), () => this.flag('harmony', 'stack')),
+      this.number('harmony/harmonyBassScale', 'bassScale', '%', { min: 0, max: 300, step: 1, decimals: 0 }),
+      this.when(diagram, () => !this.flag('harmony', 'diagram')),
+    );
   }
 
   /** BarlineSettings.qml. */

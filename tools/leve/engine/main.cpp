@@ -4264,6 +4264,7 @@ char* leve_action(const char* code, const char* args, const char* view, const ch
     const bool mayEdit = leve::actionMayEdit(action) || leve::textEditing(score);
     const std::string saved = mayEdit ? actionState(score, view) : std::string();
     const auto before = undoPlace();
+    const size_t endings = leve::editEndings();
     const size_t warned = MessageBox::shownWarnings().size();
     leve::ActionOut out;
     bool done = false;
@@ -4283,7 +4284,8 @@ char* leve_action(const char* code, const char* args, const char* view, const ch
     }
     const std::string shown = errorsShown();
     //! (item L9r11: or it changed the score outside the undo stack)
-    const bool edited = undoPlace() != before || out.outsideStack;
+    //! (item L10f: or an editing's end moved the stack, which the action then left at the same place)
+    const bool edited = undoPlace() != before || out.outsideStack || leve::editEndings() != endings;
     // Item L9f2: the windows the edit showed with MessageBox::warning ("Cannot create tuplet with ratio 7/6 for duration
     // 1/2": Score::addTuplet), as the ones at opening (leve_open_warnings): [{"title", "text"}], in English
     std::string warnings;
@@ -4383,6 +4385,7 @@ int leve_action_replay(const char* saved, const char* code, const char* args)
         return 1;
     }
     const auto before = undoPlace();
+    const size_t endings = leve::editEndings();
     leve::errorsBegin(std::string(), {});
     leve::noteInputSetView(noteInputViewOf(score, view.c_str()));
     leve::ActionOut out;
@@ -4395,7 +4398,7 @@ int leve_action_replay(const char* saved, const char* code, const char* args)
         partsChanged();
     }
     leve::errorsTake();
-    return done && (undoPlace() != before || out.outsideStack) ? 1 : 0;
+    return done && (undoPlace() != before || out.outsideStack || leve::editEndings() != endings) ? 1 : 0;
 }
 
 //! Item L9a: whether each action of `codes` (separated by spaces) is enabled on the notation shown, as the desktop's

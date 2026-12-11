@@ -378,6 +378,9 @@ const TOOLBAR = [
   'text-b', 'text-i', 'text-u', 'text-s', 'text-sub', 'text-sup',
   // Item L10c4: Insert special characters (Shift+F2, the text edited's; the Properties panel's button)
   'show-keys',
+  // Item L10f: the chord symbols (Ctrl+K) and the figured bass (Ctrl+G), and the keys that move between them
+  'chord-text', 'figured-bass', 'next-word', 'next-text-element', 'prev-text-element', 'next-beat-TEXT', 'prev-beat-TEXT',
+  ...['longa', 'breve', '1', '2', '4', '8', '16', '32', '64'].map((n) => `advance-${n}`),
   // Item L10g2: the palettes' search (Ctrl+F9) and the cell chosen applied (PaletteRootModel)
   'palette-search', 'apply-current-palette-element',
   // Item L10g3: the actions of the palettes' cells (the ornaments, the bowings, the grace notes, the beams, the
@@ -464,6 +467,10 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   'Enter guitar bend',
   // Item L10d: NotationInteraction::addHairpinsToSelection, addOttavaToSelection and addAnchoredLineToSelectedNotes
   'Add hairpin', 'Add ottava', 'Add note-anchored line',
+  // Item L10f: NotationInteraction::addFiguredBass, addFretboardDiagram, realizeSelectedChordSymbols and the navigation of
+  // the chord symbols and of the figured bass
+  'Add figured bass', 'Add fretboard diagram', 'Add chord symbol to fretboard diagram', 'Realize chord symbols',
+  'Navigate to next chord symbol', 'Navigate to chord symbol', 'Navigate to next figured bass', 'Navigate to figured bass',
   // Item L10h4: the Properties panel's (AbstractInspectorModel, where "Edit %1" and "Reset %1" have a property's name,
   // propertiesData.ts's PROPERTY_NAMES; the Measures and Empty staves sections), and the visibility's
   'Edit %1', 'Reset %1', 'Edit style', 'Load style', 'Change voice', 'Make element(s) visible', 'Make element(s) invisible', 'Toggle visible',
@@ -1736,6 +1743,12 @@ const propertiesTexts = {
       severalTremoloBars: 'You have multiple tremolo bars selected. Select a single one to edit its settings.', chords: 'Chords',
       moveUp: 'Move up', moveDown: 'Move down', resetChords: 'Reset chord list',
       noChords: 'Add chord symbols to your score and they’ll automatically appear in the legend.',
+      // Item L10f: the chord symbols
+      chordSymbol: 'Chord symbol', interpretation: 'Interpretation', literal: 'Literal', jazz: 'Jazz', voicing: 'Voicing', rootOnly: 'Root only',
+      closeVoicing: 'Close', dropTwo: 'Drop two', sixNote: 'Six note', fourNote: 'Four note', threeNote: 'Three note',
+      chordDuration: 'Duration', untilChord: 'Until the next chord symbol', untilMeasure: 'Until the end of the measure',
+      untilAttached: 'Until the end of the attached duration', excludeAlign: 'Exclude from vertical alignment',
+      noStack: 'Do not stack modifiers', bassScale: 'Bass note scale', addDiagram: 'Add fretboard diagram',
     }).map(([key, en]) => [key, inspectorText(en)]),
   ),
   // (4.7.6's Portuguese of "Lock selected systems" says the opposite, "Desbloquear"; its singular is right)
@@ -1873,6 +1886,9 @@ const dialogSources = Object.fromEntries(
     StaffTextPropertiesDialog: [widgets, 'stafftextpropertiesdialog.ui'],
     'notation/stafftextproperties': [widgets, 'stafftextpropertiesdialog.cpp'],
     TimeSigProperties: [ms, 'src/palette/widgets/timesignaturepropertiesdialog.ui'],
+    // Item L10f: Realize chord symbols
+    RealizeHarmonyDialogBase: [widgets, 'realizeharmonydialog.ui'],
+    VoicingSelect: [widgets, 'voicing_select.ui'],
     engraving: [ms, 'src/engraving/dom/stafftype.cpp'],
     'engraving/staffgroup': [ms, 'src/engraving/types/typesconv.cpp'],
     'engraving/sym': [ms, 'src/engraving/types/symnames.cpp'],
@@ -1961,6 +1977,20 @@ const propertyDialogs = {
     timeTitle: 'Time Signature Properties', timeOther: 'Other:', timeText: 'Text:',
     appearance: 'Appearance (visual only; will not affect actual measure duration)',
   }),
+  // Item L10f: Realize chord symbols (the table's heads are not translated there: the app's own words)
+  ...dialogTexts('RealizeHarmonyDialogBase', {
+    realizeTitle: 'Realize chord symbols', toBeRealized: 'Chord symbols to be realized:', override: 'Override with custom options',
+  }),
+  realizeMore: inLanguages('global', 'Show more…'),
+  realizeLess: inLanguages('global', 'Show less…'),
+  ...dialogTexts('VoicingSelect', {
+    interpretation: 'Interpretation:', jazz: 'Jazz', literal: 'Literal', voicing: 'Voicing:', voicingAuto: 'Auto', rootOnly: 'Root only',
+    closeVoicing: 'Close', dropTwo: 'Drop two', sixNote: 'Six note', fourNote: 'Four note', threeNote: 'Three note',
+    chordDuration: 'Duration:', untilChord: 'Until next chord symbol', untilMeasure: 'Until measure end', restDuration: 'Chord/rest duration',
+  }),
+  realizeName: { en: 'Name', pt: 'Nome', es: 'Nombre', fr: 'Nom', de: 'Name', ja: '名前', zh: '名称' },
+  realizeIntervals: { en: 'Intervals', pt: 'Intervalos', es: 'Intervalos', fr: 'Intervalles', de: 'Intervalle', ja: '音程', zh: '音程' },
+  realizeNotes: { en: 'Notes', pt: 'Notas', es: 'Notas', fr: 'Notes', de: 'Noten', ja: '音符', zh: '音符' },
 };
 const intervals = [...dialogSources.EditStaffBase.matchAll(/<string>(\d+ - [^<]+)<\/string>/g)].map(([, en]) => dialogText('EditStaffBase', en));
 if (intervals.length !== 26) throw new Error(`${intervals.length} intervals in editstaff.ui`);

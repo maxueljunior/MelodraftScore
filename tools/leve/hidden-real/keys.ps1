@@ -18,6 +18,8 @@ public delegate bool E(IntPtr h,IntPtr l);
 [DllImport("user32.dll")]static extern bool AttachThreadInput(uint a,uint b,bool f);
 [DllImport("kernel32.dll")]static extern uint GetCurrentThreadId();
 [DllImport("user32.dll")]static extern bool SetKeyboardState(byte[] s);
+[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern short VkKeyScan(char c);
+public static int Vk(char c){return VkKeyScan(c)&0xFF;}
 [DllImport("user32.dll")]static extern uint MapVirtualKey(uint c,uint t);
 [DllImport("user32.dll")]static extern bool PrintWindow(IntPtr h,IntPtr dc,uint f);
 [DllImport("user32.dll")]static extern bool GetGUIThreadInfo(uint t,ref GTI g);
@@ -47,14 +49,14 @@ for($i=0;$i -lt 60;$i++){Start-Sleep 1; $w=[K]::Top($p.Id,[ref]$all); if($all -m
 Start-Sleep 5; $w=[K]::Top($p.Id,[ref]$all)
 "front: $([K]::Front($w))"; Start-Sleep 3
 [K]::Shot($w,"$dir\opened.png")
-$VK=@{esc=0x1B;enter=0x0D;right=0x27;left=0x25;up=0x26;down=0x28;home=0x24;tab=0x09;comma=0xBC;period=0xBE;f1=0x70;f2=0x71;f3=0x72;f9=0x78}
+$VK=@{esc=0x1B;enter=0x0D;right=0x27;left=0x25;up=0x26;down=0x28;home=0x24;tab=0x09;comma=0xBC;period=0xBE;f1=0x70;f2=0x71;f3=0x72;f4=0x73;f5=0x74;f6=0x75;f9=0x78;space=0x20;backspace=0x08;end=0x23}
 $MOD=@{ctrl=0x11;shift=0x10;alt=0x12}
 foreach($t in ((Get-Content "$dir\run.txt" -Raw) -split '\s+' | ? {$_})){
   if($p.HasExited){throw "the app ended at $t"}
   $k,$a=$t -split ':',2
   switch($k){
     'wait'{Start-Sleep -Milliseconds ([int]$a)}
-    'key'{$parts=$a -split '\+';$n=$parts[-1];$m=@($parts|select -SkipLast 1|%{[byte]$MOD[$_]});$v=if($VK.ContainsKey($n)){$VK[$n]}else{[int][char]$n.ToUpper()};[K]::Key($w,$p.Id,[byte]$v,[byte[]]$m,(@(0x24,0x25,0x26,0x27,0x28) -contains $v))}
+    'key'{$parts=$a -split '\+';$n=$parts[-1];$m=@($parts|select -SkipLast 1|%{[byte]$MOD[$_]});$v=if($VK.ContainsKey($n)){$VK[$n]}else{if($n -match '^[a-z0-9]$'){[int][char]$n.ToUpper()}else{[K]::Vk([char]$n)}};[K]::Key($w,$p.Id,[byte]$v,[byte[]]$m,(@(0x23,0x24,0x25,0x26,0x27,0x28) -contains $v))}
     'text'{foreach($c in $a.Replace('%20',' ').ToCharArray()){[K]::Char($w,$c)}}
     'shot'{[K]::Shot($w,"$dir\$a.png")}
     'save'{$before=(Get-Item "$dir\base.mscz").LastWriteTime;[K]::Key($w,$p.Id,[byte]0x53,[byte[]]@(0x11),$false);for($i=0;$i -lt 24;$i++){Start-Sleep -Milliseconds 250;if((Get-Item "$dir\base.mscz").LastWriteTime -ne $before){break}};Start-Sleep -Milliseconds 800;if((Get-Item "$dir\base.mscz").LastWriteTime -eq $before){"$a not saved"}else{Copy-Item "$dir\base.mscz" "$dir\$a.mscz"}}

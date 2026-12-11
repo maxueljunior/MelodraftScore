@@ -31,6 +31,7 @@
 #include "engraving/dom/clef.h"
 #include "engraving/dom/drumset.h"
 #include "engraving/dom/factory.h"
+#include "engraving/dom/figuredbass.h"
 #include "engraving/dom/fret.h"
 #include "engraving/dom/guitarbend.h"
 #include "engraving/dom/gradualtempochange.h"
@@ -1230,11 +1231,20 @@ bool editValid(const Score* score)
     return true;
 }
 
+//! Item L10f: how many times the end of an editing moved the undo stack (leve::editEndings)
+size_t s_editEndings = 0;
+
 //! NotationInteraction::doEndEditElement
 void doEndEditElement()
 {
     if (s_editData.element) {
+        const UndoStack* stack = s_editScore ? s_editScore->undoStack() : nullptr;
+        const auto place = [&]() { return std::make_pair(stack ? stack->currentIndex() : size_t(0), stack ? stack->last() : nullptr); };
+        const auto before = place();
         s_editData.element->endEdit(s_editData);
+        if (place() != before) {
+            ++s_editEndings;
+        }
     }
     s_editData.clear();
     s_editScore = nullptr;
@@ -3852,6 +3862,11 @@ void leve::editEnd(Score* score)
     doEndEditElement();
 }
 
+size_t leve::editEndings()
+{
+    return s_editEndings;
+}
+
 bool leve::editMoveAvailable(Score* score)
 {
     return !editing(score) || editGripStarted(score) || s_editData.element->isTextBase();
@@ -4238,8 +4253,8 @@ const char EDIT_TEXT[] = "edit-text";
 const char ADD_DYNAMIC[] = "add-dynamic";
 
 //! registerAction("title-text", [this]() { addText(TextStyleType::TITLE); }) and the others of Add > Text that the app
-//! has (instrument-change-text asks for an instrument first, and fingering, sticking, the chord symbols and lyrics move
-//! between notes as they are typed: not yet, docs/LEVE.md)
+//! has (instrument-change-text asks for an instrument first, and the lyrics move between notes as they are typed: not yet,
+//! docs/LEVE.md)
 bool textStyleOf(const std::string& code, TextStyleType& type)
 {
     static const std::pair<const char*, TextStyleType> codes[] = {
@@ -4249,6 +4264,10 @@ bool textStyleOf(const std::string& code, TextStyleType& type)
         { "system-text", TextStyleType::SYSTEM }, { "staff-text", TextStyleType::STAFF },
         { "expression-text", TextStyleType::EXPRESSION }, { "rehearsalmark-text", TextStyleType::REHEARSAL_MARK },
         { "tempo", TextStyleType::TEMPO },
+        //! (item L10f)
+        { "chord-text", TextStyleType::HARMONY_A }, { "roman-numeral-text", TextStyleType::HARMONY_ROMAN },
+        { "nashville-number-text", TextStyleType::HARMONY_NASHVILLE }, { "fingering-text", TextStyleType::FINGERING },
+        { "sticking-text", TextStyleType::STICKING },
     };
     for (const auto& [name, style] : codes) {
         if (code == name) {
@@ -4425,6 +4444,11 @@ bool canAddTextToItem(TextStyleType type, const EngravingItem* item)
     }
     if (type == TextStyleType::FRAME) {
         return item && item->isBox();
+    }
+    const bool harmony = type == TextStyleType::HARMONY_A || type == TextStyleType::HARMONY_ROMAN
+                         || type == TextStyleType::HARMONY_NASHVILLE;
+    if (harmony && item && item->isFretDiagram()) {
+        return true;
     }
     static const std::set<TextStyleType> needSelectNoteOrRestTypes {
         TextStyleType::SYSTEM, TextStyleType::STAFF, TextStyleType::DYNAMICS, TextStyleType::EXPRESSION,
@@ -4931,6 +4955,375 @@ void finishAddFretboardDiagram(Score* score)
         startEditNewText(score, text);
         leve::noteInputSelectionNotify(score);
     }
+}
+
+// --- Item L10f: the figured bass, the chord symbols' diagrams and notes, and the navigation of the chord symbols and of
+// the figured bass as they are typed
+
+//! registerAction("figured-bass", …addFiguredBass), "add-fretboard-diagram" (addFretboardDiagram) and
+//! "realize-chord-symbols" (openRealizeChordSymbolsDialog; `args` "" for the dialog, or "<literal> <voicing> <duration>",
+//! what its OK does)
+const char FIGURED_BASS[] = "figured-bass";
+const char ADD_FRETBOARD_DIAGRAM[] = "add-fretboard-diagram";
+const char REALIZE_CHORD_SYMBOLS[] = "realize-chord-symbols";
+
+bool l10fAction(const std::string& code)
+{
+    return code == FIGURED_BASS || code == ADD_FRETBOARD_DIAGRAM || code == REALIZE_CHORD_SYMBOLS;
+}
+
+//! Where a key of the text's navigation goes
+struct TextMove {
+    enum class To {
+        NONE,
+        NEAR,       //!< the next or the previous note, rest, beat or sign (next-word, next- and prev-text-element)
+        BEAT,       //!< the next or the previous beat (next- and prev-beat-TEXT)
+        MEASURE,    //!< the next or the previous measure (notation-move-left and -right, quickly too)
+        TICKS       //!< a duration after (advance-longa to advance-64)
+    } to = To::NONE;
+    bool back = false;
+    Fraction ticks;
+};
+
+TextMove textMoveOf(const std::string& code)
+{
+    using To = TextMove::To;
+    static const std::pair<const char*, TextMove> codes[] = {
+        { "next-word", { To::NEAR, false, {} } }, { "next-text-element", { To::NEAR, false, {} } },
+        { "prev-text-element", { To::NEAR, true, {} } }, { "next-beat-TEXT", { To::BEAT, false, {} } },
+        { "prev-beat-TEXT", { To::BEAT, true, {} } }, { MOVE_LEFT, { To::MEASURE, true, {} } },
+        { MOVE_LEFT_QUICKLY, { To::MEASURE, true, {} } }, { MOVE_RIGHT, { To::MEASURE, false, {} } },
+        { MOVE_RIGHT_QUICKLY, { To::MEASURE, false, {} } }, { "advance-longa", { To::TICKS, false, Fraction(4, 1) } },
+        { "advance-breve", { To::TICKS, false, Fraction(2, 1) } }, { "advance-1", { To::TICKS, false, Fraction(1, 1) } },
+        { "advance-2", { To::TICKS, false, Fraction(1, 2) } }, { "advance-4", { To::TICKS, false, Fraction(1, 4) } },
+        { "advance-8", { To::TICKS, false, Fraction(1, 8) } }, { "advance-16", { To::TICKS, false, Fraction(1, 16) } },
+        { "advance-32", { To::TICKS, false, Fraction(1, 32) } }, { "advance-64", { To::TICKS, false, Fraction(1, 64) } },
+    };
+    for (const auto& [name, move] : codes) {
+        if (code == name) {
+            return move;
+        }
+    }
+    return {};
+}
+
+//! The codes that only move between texts (the arrows are also the selection's)
+bool textMoveCode(const std::string& code)
+{
+    return !sidewaysOf(code) && textMoveOf(code).to != TextMove::To::NONE;
+}
+
+//! Whether the text edited moves by `move` (NotationActionController's conditions: the beats only between chord symbols)
+bool textMoves(const Score* score, const TextMove& move)
+{
+    if (move.to == TextMove::To::NONE || !textEditing(score)) {
+        return false;
+    }
+    const EngravingItem* text = s_editData.element;
+    return text->isHarmony() || (text->isFiguredBass() && move.to != TextMove::To::BEAT);
+}
+
+//! NotationInteraction::harmonySegment
+Segment* harmonySegment(const Harmony* harmony)
+{
+    EngravingObject* parent = harmony ? harmony->parent() : nullptr;
+    if (!parent) {
+        return nullptr;
+    }
+    return parent->isSegment() ? toSegment(parent) : parent->isFretDiagram() ? toFretDiagram(parent)->segment() : nullptr;
+}
+
+//! NotationInteraction::findHarmonyInSegment
+Harmony* findHarmonyInSegment(const Segment* segment, track_idx_t track, TextStyleType textStyleType)
+{
+    for (EngravingItem* e : segment->annotations()) {
+        Harmony* harmony = e->isHarmony() ? toHarmony(e) : e->isFretDiagram() ? toFretDiagram(e)->harmony() : nullptr;
+        if (harmony && harmony->track() == track && harmony->textStyleType() == textStyleType) {
+            return harmony;
+        }
+    }
+    return nullptr;
+}
+
+//! The text that a navigation went to, edited and shown
+void editTextGoneTo(Score* score, TextBase* text, leve::ActionOut& out)
+{
+    startEditNewText(score, text);
+    leve::noteInputSelectionNotify(score);
+    out.click.show = text;
+}
+
+//! NotationInteraction::navigateToNearHarmony, navigateToHarmonyInNearMeasure and navigateToHarmony. (What is read of the
+//! chord symbol left, and the segment after or before its own, is read before its editing ends: left empty, it goes,
+//! and the segment it made with it; the desktop reads them after.)
+void navigateHarmony(Score* score, const TextMove& move, leve::ActionOut& out)
+{
+    Harmony* const harmony = toHarmony(s_editData.element);
+    Segment* segment = harmonySegment(harmony);
+    Measure* measure = segment ? segment->measure() : nullptr;
+    if (!measure) {
+        return;
+    }
+    const track_idx_t track = harmony->track();
+    const TextStyleType style = harmony->textStyleType();
+    const HarmonyType type = harmony->harmonyType();
+    const auto goTo = [&](Segment* to) {
+        Harmony* next = findHarmonyInSegment(to, track, style);
+        if (!next) {
+            next = Factory::createHarmony(score->dummy()->segment());
+            next->setScore(score);
+            next->setParent(to);
+            next->setTrack(track);
+            next->setHarmonyType(type);
+            score->undoAddElement(next);
+        }
+        return next;
+    };
+    const TranslatableString nextName("undoableAction", "Navigate to next chord symbol");
+    Harmony* next = nullptr;
+
+    if (move.to == TextMove::To::MEASURE) {
+        measure = move.back ? measure->prevMeasure() : measure->nextMeasure();
+        segment = measure ? measure->findSegment(SegmentType::ChordRest, measure->tick()) : nullptr;
+        if (!segment) {
+            return;
+        }
+        doEndEditElement();
+        next = findHarmonyInSegment(segment, track, style);
+        if (!next) {
+            score->startCmd(nextName);
+            next = goTo(segment);
+            score->endCmd();
+        }
+    } else if (move.to == TextMove::To::TICKS) {
+        const Fraction newTick = segment->tick() + move.ticks;
+        while (newTick >= measure->endTick()) {
+            measure = measure->nextMeasure();
+            if (!measure) {
+                return;
+            }
+        }
+        while (segment && segment->tick() < newTick) {
+            segment = segment->next1(SegmentType::ChordRest);
+        }
+        doEndEditElement();
+        score->startCmd(TranslatableString("undoableAction", "Navigate to chord symbol"));
+        if (!segment || segment->tick() > newTick) {
+            segment = measure->undoGetSegment(SegmentType::ChordRest, newTick);
+        }
+        next = goTo(segment);
+        score->endCmd();
+    } else {
+        const bool back = move.back;
+        const Fraction tick = segment->tick();
+        if (back && tick == measure->tick()) {
+            measure = measure->prevMeasure();
+            if (!measure) {
+                return;
+            }
+        }
+        const Fraction f = measure->ticks();
+        const int ticksPerBeat = f.ticks() / ((f.numerator() > 3 && (f.numerator() % 3) == 0 && f.denominator() > 4) ? f.numerator() / 3
+                                              : f.numerator());
+        const Fraction tickInBar = tick - measure->tick();
+        const Fraction newTick = measure->tick()
+                                 + Fraction::fromTicks((tickInBar.ticks() + (back ? -1 : ticksPerBeat)) / ticksPerBeat * ticksPerBeat);
+        Segment* other = back ? segment->prev1(SegmentType::ChordRest) : segment->next1(SegmentType::ChordRest);
+        endEditText(score);
+        score->startCmd(nextName);
+        for (segment = other;; segment = back ? segment->prev1(SegmentType::ChordRest) : segment->next1(SegmentType::ChordRest)) {
+            if (!segment || (back ? segment->tick() < newTick : segment->tick() > newTick)) {
+                if (!back && newTick >= measure->tick() + f) {
+                    measure = measure->nextMeasure();
+                    if (!measure) {
+                        score->endCmd(true);
+                        return;
+                    }
+                }
+                segment = measure->undoGetSegment(SegmentType::ChordRest, newTick);
+                break;
+            }
+            if (segment->tick() == newTick) {
+                break;
+            }
+            if (move.to == TextMove::To::NEAR) {
+                const track_idx_t minTrack = trackZeroVoice(track);
+                if (segment->hasAnnotationOrElement(ElementType::HARMONY, minTrack, minTrack + VOICES - 1)) {
+                    break;
+                }
+            }
+        }
+        next = goTo(segment);
+        score->endCmd();
+    }
+    editTextGoneTo(score, next, out);
+}
+
+//! NotationInteraction::navigateToNearFiguredBass, navigateToFiguredBassInNearMeasure and navigateToFiguredBass (what is
+//! read of the one left, before its editing ends)
+void navigateFiguredBass(Score* score, const TextMove& move, leve::ActionOut& out)
+{
+    FiguredBass* const fb = toFiguredBass(s_editData.element);
+    Segment* segment = fb->segment();
+    if (!segment) {
+        return;
+    }
+    const track_idx_t track = fb->track();
+    Segment* next = nullptr;
+    Fraction ticks(0, 1);
+    if (move.to == TextMove::To::MEASURE) {
+        Measure* measure = segment->measure();
+        if (measure) {
+            measure = move.back ? measure->prevMeasure() : measure->nextMeasure();
+        }
+        next = measure ? measure->findSegment(SegmentType::ChordRest, measure->tick()) : nullptr;
+        if (!next) {
+            return;
+        }
+    } else if (move.to == TextMove::To::TICKS) {
+        ticks = move.ticks;
+        Measure* measure = segment->measure();
+        const Fraction tick = segment->tick() + ticks;
+        while (tick >= measure->endTick()) {
+            measure = measure->nextMeasure();
+            if (!measure) {
+                return;
+            }
+        }
+        next = segment;
+        while (next && next->tick() < tick) {
+            next = next->next1(SegmentType::ChordRest);
+        }
+        if (!next || next->tick() > tick) {
+            next = measure->undoGetSegment(SegmentType::ChordRest, tick);
+            if (!next) {
+                return;
+            }
+        }
+    } else {
+        const track_idx_t minTrack = trackZeroVoice(track);
+        const track_idx_t maxTrack = minTrack + VOICES - 1;
+        const auto step = [&](Segment* from) {
+            return move.back ? from->prev1(SegmentType::ChordRest) : from->next1(SegmentType::ChordRest);
+        };
+        for (next = step(segment); next; next = step(next)) {
+            if (next->hasAnnotationOrElement(ElementType::FIGURED_BASS, minTrack, maxTrack)) {
+                break;
+            }
+        }
+        if (!next) {
+            return;
+        }
+    }
+    doEndEditElement();
+    bool isNew = false;
+    const bool byTicks = move.to == TextMove::To::TICKS;
+    if (byTicks) {
+        score->startCmd(TranslatableString("undoableAction", "Navigate to figured bass"));
+    }
+    FiguredBass* added = FiguredBass::addFiguredBassToSegment(next, track, ticks, &isNew);
+    if (isNew) {
+        if (!byTicks) {
+            score->startCmd(TranslatableString("undoableAction", "Navigate to next figured bass"));
+        }
+        score->undoAddElement(added);
+    }
+    if (byTicks || isNew) {
+        score->endCmd();
+    }
+    if (added) {
+        editTextGoneTo(score, added, out);
+    }
+}
+
+//! NotationActionController's navigation of the text edited: the chord symbol left is heard (playElements) when it has a
+//! text
+void navigateText(Score* score, const TextMove& move, leve::ActionOut& out)
+{
+    out.click.wasRange = score->selection().isRange();
+    if (s_editData.element->isHarmony()) {
+        //! (one left empty goes away with its editing)
+        const Harmony* harmony = toHarmony(s_editData.element);
+        const bool heard = !harmony->plainText().isEmpty() && !harmony->harmonyName().isEmpty();
+        navigateHarmony(score, move, out);
+        if (heard) {
+            leve::selectionHear(harmony, out.click);
+        }
+    } else {
+        navigateFiguredBass(score, move, out);
+    }
+    out.click.isRange = score->selection().isRange();
+    out.click.changed = true;
+}
+
+//! NotationInteraction::addFiguredBass
+void addFiguredBass(Score* score, leve::ActionOut& out)
+{
+    if (!score->selection().elementsSelected({ ElementType::NOTE, ElementType::FIGURED_BASS, ElementType::REST })) {
+        MScore::setError(MsError::NO_NOTE_FIGUREDBASS_SELECTED);
+        leve::checkAndShowError();
+        return;
+    }
+    score->startCmd(TranslatableString("undoableAction", "Add figured bass"));
+    FiguredBass* figuredBass = score->addFiguredBass();
+    if (!figuredBass) {
+        score->endCmd(true);
+        return;
+    }
+    score->endCmd();
+    leve::noteInputSelectionNotify(score);
+    startEditText(score, figuredBass, PointF());
+    out.click.show = figuredBass;
+}
+
+//! NotationInteraction::addFretboardDiagram: a diagram for each chord symbol selected that has none, the last one
+//! selected
+void addFretboardDiagram(Score* score, leve::ActionOut& out)
+{
+    std::vector<Harmony*> harmonies;
+    for (EngravingItem* element : score->selection().elements()) {
+        if (element && element->isHarmony() && !element->explicitParent()->isFretDiagram()) {
+            harmonies.push_back(toHarmony(element));
+        }
+    }
+    if (harmonies.empty()) {
+        MScore::setError(MsError::NO_NOTE_REST_HARMONY_SELECTED);
+        leve::checkAndShowError();
+        return;
+    }
+    score->startCmd(TranslatableString("undoableAction", "Add fretboard diagram"));
+    std::vector<FretDiagram*> created;
+    for (Harmony* harmony : harmonies) {
+        FretDiagram* diagram = Factory::createFretDiagram(score->dummy()->segment());
+        diagram->setTrack(harmony->track());
+        diagram->updateDiagram(harmony->harmonyName());
+        diagram->setParent(harmony->parent());
+        score->undoAddElement(diagram);
+        created.push_back(diagram);
+    }
+    for (size_t i = created.size(); i-- > 0;) {
+        score->undoChangeParent(harmonies[i], created[i], track2staff(harmonies[i]->track()));
+    }
+    score->endCmd();
+    score->select(created.back(), SelectType::SINGLE, 0);
+    leve::noteInputSelectionNotify(score);
+    out.click.show = created.back();
+}
+
+//! NotationInteraction::realizeSelectedChordSymbols, with what the dialog's OK gives in `args`
+bool realizeChordSymbols(Score* score, const std::string& args)
+{
+    int literal = 1, voicing = -1, duration = -1;
+    if (std::sscanf(args.c_str(), "%d %d %d", &literal, &voicing, &duration) != 3 || voicing < -1 || voicing > 6 || duration < -1
+        || duration > 2) {
+        return false;
+    }
+    if (!score->selection().isNone()) {
+        execute(score, "Realize chord symbols", [&]() {
+            score->cmdRealizeChordSymbols(literal != 0, Voicing(voicing), HDuration(duration));
+        });
+    }
+    return true;
 }
 
 //! NotationInteraction::applyDropPaletteElement ("Copied from Palette applyDrop"): the element read again from its
@@ -6479,7 +6872,7 @@ std::string leve::editTextJson(Score* score)
            + "], \"color\": \"" + colorText(text->curColor(opt)) + "\", \"selectionColor\": \""
            + colorText(text->configuration()->selectionColor()) + "\", \"frameColor\": \""
            + colorText(text->configuration()->frameColor()) + "\", \"harmony\": " + (text->isHarmony() ? "true" : "false")
-           + ", \"lyrics\": " + (text->isLyrics() ? "true" : "false") + ", \"format\": " + textFormatJson(text) + "}";
+           + ", \"figuredBass\": " + (text->isFiguredBass() ? "true" : "false") + ", \"lyrics\": " + (text->isLyrics() ? "true" : "false") + ", \"format\": " + textFormatJson(text) + "}";
 }
 
 namespace {
@@ -6540,7 +6933,7 @@ bool leve::actionKnown(const std::string& code)
            || code == TUPLET_DIALOG || l9rAction(code) || l9r3Action(code) || l9r4Action(code) || l9r5Action(code)
            || code == EDIT_STRINGS || code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG || code == PERCUSSION_DRUMSET
            || code == DRUM_NOTE || code == DRUM_APPLY || code == MIDI_INPUT || code == MIDI_REALTIME_ADVANCE || l10bAction(code)
-           || l10cAction(code) || code == PALETTE_APPLY || code == PALETTE_DROP || cellActionOf(code).family != CellFamily::NONE
+           || l10cAction(code) || l10fAction(code) || textMoveCode(code) || code == PALETTE_APPLY || code == PALETTE_DROP || cellActionOf(code).family != CellFamily::NONE
            || l10hAction(code) || lineAction(code);
 }
 
@@ -6558,7 +6951,7 @@ bool leve::actionMayEdit(const std::string& code)
            || code == PASTE || code == PUT_NOTE || code == REMOVE_NOTE || code == CUSTOM_TUPLET || l9rAction(code)
            || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code) || l9r5Action(code) || code == EDIT_STRINGS
            || code == EDIT_KEY || code == EDIT_DRAG || code == PERCUSSION_DRUMSET || code == DRUM_APPLY || code == MIDI_INPUT
-           || code == MIDI_REALTIME_ADVANCE || l10bAction(code) || l10cMayEdit(code) || code == PALETTE_APPLY || code == PALETTE_DROP
+           || code == MIDI_REALTIME_ADVANCE || l10bAction(code) || l10cMayEdit(code) || l10fAction(code) || textMoveCode(code) || code == PALETTE_APPLY || code == PALETTE_DROP
            || cellActionOf(code).family != CellFamily::NONE || l10hAction(code) || lineAction(code);
 }
 
@@ -6607,6 +7000,10 @@ bool leve::actionEnabled(Score* score, const std::string& code)
     if (textEditCode(code) || textFormatCode(code)) {
         //! Item L10c: while a text is edited (item L10c2: the formatting too, isEditingText)
         return ::textEditing(score);
+    }
+    if (textMoveCode(code)) {
+        //! Item L10f: while a chord symbol or a figured bass is edited
+        return textMoves(score, textMoveOf(code));
     }
     if (code == ADD_DYNAMIC || hairpinAction(code)) {
         //! noteOrRestSelected (item L10d: the hairpins' too)
@@ -6692,6 +7089,11 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         if (textFormatCode(code)) {
             return textFormat(score, code, args);
         }
+        if (const TextMove move = textMoveOf(code); textMoves(score, move)) {
+            //! Item L10f
+            navigateText(score, move, out);
+            return true;
+        }
         if (code == TEXT_INSERT) {
             return textInsert(score, args);
         }
@@ -6715,6 +7117,13 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         if (textStyleOf(code, textStyle)) {
             out.click.wasRange = score->selection().isRange();
             addText(score, textStyle, out);
+            out.click.isRange = score->selection().isRange();
+            out.click.changed = true;
+            return true;
+        }
+        if (code == FIGURED_BASS) {
+            out.click.wasRange = score->selection().isRange();
+            addFiguredBass(score, out);
             out.click.isRange = score->selection().isRange();
             out.click.changed = true;
             return true;
@@ -6802,6 +7211,14 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
             execute(score, "Remove empty trailing measures", [&]() { score->cmdRemoveEmptyTrailingMeasures(); });
         }
         seekAndPlaySelectedElement(score, out, false);
+    } else if (code == ADD_FRETBOARD_DIAGRAM) {
+        addFretboardDiagram(score, out);
+    } else if (code == REALIZE_CHORD_SYMBOLS) {
+        if (args.empty()) {
+            out.dialog = code;
+        } else {
+            done = realizeChordSymbols(score, args);
+        }
     } else if (code == ADD_IMAGE) {
         done = addImage(score, args, out);
     } else if (tool != NoteTool::NONE) {
