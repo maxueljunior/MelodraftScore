@@ -869,6 +869,8 @@ input {
   overflow: auto;
   background: var(--paper);
   position: relative;
+  /* Item L10c5: what is laid over the score (the dynamics and drum popups) stays under a panel laid over it (phone) */
+  isolation: isolate;
   /* Item L13: one finger scrolls; two fingers zoom the score (main.ts), not the whole page */
   touch-action: pan-x pan-y;
 }
@@ -1019,6 +1021,73 @@ input {
 }
 .drum-popup .dp-key {
   opacity: 0.8;
+}
+/* The dynamics popup (item L10c5, DynamicPopup.qml): a bar of 4 pixels' margin over the score, the arrows 16 pixels wide
+   and the buttons 30 tall (44 by touch), each as wide as its dynamic. */
+.dyn-popup {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: stretch;
+  gap: 1px;
+  padding: 4px;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  box-shadow: 0 6px 16px rgb(13 17 32 / 18%), 0 1px 3px rgb(13 17 32 / 12%);
+  user-select: none;
+  touch-action: manipulation;
+}
+.dyn-popup[hidden] {
+  display: none;
+}
+.dyn-popup .dyn-row {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  gap: 1px;
+  min-width: 174px;
+}
+.dyn-popup button {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.dyn-popup .dyn-arrow {
+  width: 16px;
+}
+.dyn-popup button:hover {
+  background: rgb(13 17 32 / 8%);
+}
+.dyn-popup button:active {
+  background: var(--ink);
+  color: var(--card);
+}
+.dyn-popup button:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: -2px;
+}
+.dyn-popup .dyn-icon {
+  display: block;
+  background-repeat: no-repeat;
+}
+.dyn-popup button:active .dyn-icon {
+  filter: invert(1);
+}
+@media (pointer: coarse) {
+  .dyn-popup button {
+    height: 44px;
+  }
+  .dyn-popup .dyn-arrow {
+    width: 44px;
+  }
 }
 /* The lasso of Shift and a drag (item L5j2, TDraw::draw(Lasso)): 2 screen pixels in the selection color, the lasso
    color's fill (#00323200, transparent). */

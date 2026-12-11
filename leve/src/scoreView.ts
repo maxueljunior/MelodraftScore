@@ -902,7 +902,11 @@ export class ScoreView {
     this.placeShadow();
     this.placeGrips();
     this.placeText();
+    this.onLayout?.();
   }
+
+  /** Item L10c5: told after the pages took a new size (the zoom), for what the page lays over them by pageBox. */
+  onLayout: (() => void) | null = null;
 
   /** The engine laid the score out again (as after a video export, item L6g): each page is asked for again. Item L9b:
    *  with `pages`, only those (the ones its layouts laid out, as many and as large as before): the others keep their

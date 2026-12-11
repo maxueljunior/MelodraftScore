@@ -15,6 +15,8 @@
 // And item L10c3's near-steps.json (mNN.mscz): the fingerings and the stickings typed note after note (Space, Shift+Space,
 // and Left and Right at the text's edges, as the page sends them), and Add > Text > Instrument change (Ctrl+Alt+Shift+F7
 // in the recording; the engine asks for the instrument first, then is given the one the real app's dialog chose).
+// And item L10c5's dynamic-steps.json (dNN.mscz): the dynamics popup's buttons ("dynamic-popup <page> <index>"; the app's
+// clicks on its window, "clickpop:"), Ctrl+D, and a hairpin's grip dragged ("eng:drag", the recorder's "drag:").
 //   node tools/leve/check-chords.mjs [--write <folder>]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -95,6 +97,21 @@ function runStep(step, name) {
         const [x, y] = rest[0].split(',').map(Number);
         const unit = PAGE_WIDTH / 675;
         json(call('leve_select', 'number', ['number', 'number', 'number', 'number', 'number', 'number'], [0, (x - 396) * unit, (y - 156) * unit, 12, rest[1] === 'ctrl' ? 2 : 0, 0]));
+      } else if (code === 'drag') {
+        // (item L10c5: "drag <grip> x1,y1 x2,y2", the recorder's drag of a grip on the app's window at 100%, in its ten
+        // steps, as the page sends a drag: "edit-drag" with the grip and the points)
+        // The app's 100% is the screen's physical size (QScreen::physicalDotsPerInch, the mean of x and y): on the
+        // recording's screen, 1920 by 1080 pixels and 598 by 336 mm (GetDeviceCaps' HORZSIZE and VERTSIZE), so a page
+        // 674.62 pixels wide; another screen asks for its own
+        const dpi = ((1920 / 598) * 25.4 + (1080 / 336) * 25.4) / 2;
+        const [[x1, y1], [x2, y2]] = rest.slice(1).map((p) => p.split(',').map(Number));
+        const unit = 360 / dpi;
+        const points = Array.from({ length: 11 }, (_, i) => {
+          const x = x1 + Math.trunc(((x2 - x1) * i) / 10);
+          const y = y1 + Math.trunc(((y2 - y1) * i) / 10);
+          return `0 ${(x - 396) * unit} ${(y - 156) * unit}`;
+        });
+        if (!act('edit-drag', `${rest[0]} 1.5 0 ${points.join(' ')}`).edited) fail(`${name}: ${token} did not edit`);
       } else {
         // (item L10c3: Add > Text > Instrument change asks for the instrument first, as the page does it: changing nothing)
         if (code === 'instrument-change-text') {
@@ -217,5 +234,6 @@ checkSteps('never-steps.json', 'n', 251);
 checkSteps('fret-steps.json', 'f', 255, join(fixtures, 'c18.mscz'));
 checkSteps('panel-steps.json', 'g', 255, join(fixtures, 'c18.mscz'));
 checkSteps('near-steps.json', 'm', 255);
+checkSteps('dynamic-steps.json', 'd', 255);
 console.log(failures ? `${failures} failures` : 'no failures');
 process.exit(failures ? 1 : 0);

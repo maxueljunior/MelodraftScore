@@ -571,6 +571,10 @@ const en = {
   customizeLead: 'Tick the buttons to show on the note input toolbar and move them with the arrows. Changes apply at once.',
   noteInputTip: 'Choose a duration on the toolbar or with the keys 1 to 9, then type the note’s letter, A to G. Esc ends note input.',
   noteInputTipHide: 'Hide this tip',
+  // Item L10c5: the dynamics popup (DynamicPopup.qml's "Dynamics popup") and its arrows
+  dynPopup: 'Dynamics popup',
+  dynPrev: 'Previous dynamics',
+  dynNext: 'Next dynamics',
   // Item L9i: the touch keys (a toolbar), their chord key, and the tip on a touch screen
   noteKeys: 'Note input keys',
   chordMode: 'Add to chord',
@@ -1046,6 +1050,9 @@ const pt: Record<Key, string> = {
   customizeLead: 'Marque os botões que aparecem na barra de entrada de notas e mova-os com as setas. As mudanças valem na hora.',
   noteInputTip: 'Escolha a duração na barra ou com as teclas 1 a 9 e digite a letra da nota, de A a G. Esc termina a inserção de notas.',
   noteInputTipHide: 'Ocultar esta dica',
+  dynPopup: 'Popup de dinâmicas',
+  dynPrev: 'Dinâmicas anteriores',
+  dynNext: 'Próximas dinâmicas',
   noteKeys: 'Teclas da entrada de notas',
   chordMode: 'Adicionar ao acorde',
   noteInputTipTouch: 'Escolha a duração na barra e toque na letra da nota, de C a B, ou toque na pauta onde ela vai; segure uma nota para apagá-la. O lápis termina a inserção de notas.',

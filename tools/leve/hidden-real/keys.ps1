@@ -44,6 +44,14 @@ public static void Key(IntPtr main,uint pid,byte vk,byte[] mods,bool ext){
 public static void Click(IntPtr w,int x,int y,byte[] mods){RECT r;GetWindowRect(w,out r);var p=new PT{X=r.L+x,Y=r.T+y};ScreenToClient(w,ref p);IntPtr l=(IntPtr)((p.Y<<16)|(p.X&0xFFFF));
  var st=new byte[256];int k=0;foreach(var m in mods){st[m]=0x80;if(m==0x10){k|=4;st[0xA0]=0x80;}if(m==0x11){k|=8;st[0xA2]=0x80;}}SetKeyboardState(st);
  PostMessage(w,0x200,(IntPtr)k,l);Thread.Sleep(150);st[1]=0x80;SetKeyboardState(st);PostMessage(w,0x201,(IntPtr)(k|1),l);Thread.Sleep(120);st[1]=0;SetKeyboardState(st);PostMessage(w,0x202,(IntPtr)k,l);Thread.Sleep(120);SetKeyboardState(new byte[256]);}
+// (item L10c5: a press at one point of the window, the mouse moved in steps to another and let go there)
+public static void Drag(IntPtr w,int x1,int y1,int x2,int y2){RECT r;GetWindowRect(w,out r);Func<int,int,IntPtr> at=(x,y)=>{var p=new PT{X=r.L+x,Y=r.T+y};ScreenToClient(w,ref p);return (IntPtr)((p.Y<<16)|(p.X&0xFFFF));};
+ PostMessage(w,0x200,IntPtr.Zero,at(x1,y1));Thread.Sleep(150);var st=new byte[256];st[1]=0x80;SetKeyboardState(st);PostMessage(w,0x201,(IntPtr)1,at(x1,y1));Thread.Sleep(200);
+ for(int i=1;i<=10;i++){PostMessage(w,0x200,(IntPtr)1,at(x1+(x2-x1)*i/10,y1+(y2-y1)*i/10));Thread.Sleep(60);}
+ Thread.Sleep(200);st[1]=0;SetKeyboardState(st);PostMessage(w,0x202,IntPtr.Zero,at(x2,y2));Thread.Sleep(150);SetKeyboardState(new byte[256]);}
+// (item L10c5: every visible window of the app, however small, with its rectangle; the smallest one but the main window)
+public static string Rects(uint pid){string s="";EnumWindows((h,x)=>{uint p;GetWindowThreadProcessId(h,out p);if(p==pid&&IsWindowVisible(h)){RECT r;GetWindowRect(h,out r);var t=new System.Text.StringBuilder(300);GetWindowText(h,t,300);s+="["+t+"] "+r.L+","+r.T+" "+(r.R-r.L)+"x"+(r.B-r.T)+"; ";}return true;},IntPtr.Zero);return s;}
+public static IntPtr Smallest(uint pid,IntPtr main){IntPtr best=IntPtr.Zero;long a=long.MaxValue;EnumWindows((h,x)=>{uint p;GetWindowThreadProcessId(h,out p);if(p==pid&&h!=main&&IsWindowVisible(h)){RECT r;GetWindowRect(h,out r);long s=(long)(r.R-r.L)*(r.B-r.T);if(s>2500&&s<a){a=s;best=h;}}return true;},IntPtr.Zero);return best;}
 public static void Char(IntPtr main,char c){var g=new GTI();g.cb=Marshal.SizeOf(typeof(GTI));GetGUIThreadInfo(tid,ref g);PostMessage(g.foc!=IntPtr.Zero?g.foc:main,0x102,(IntPtr)c,(IntPtr)1);Thread.Sleep(30);}
 public static System.Collections.Generic.List<IntPtr> All(uint pid){var l=new System.Collections.Generic.List<IntPtr>();EnumWindows((h,x)=>{uint p;GetWindowThreadProcessId(h,out p);if(p==pid&&IsWindowVisible(h)){RECT r;GetWindowRect(h,out r);if((r.R-r.L)*(r.B-r.T)>10000)l.Add(h);}return true;},IntPtr.Zero);return l;}
 public static void Shot(IntPtr h,string f){RECT r;GetWindowRect(h,out r);using(var b=new Bitmap(r.R-r.L,r.B-r.T)){using(var g=Graphics.FromImage(b)){var d=g.GetHdc();PrintWindow(h,d,2);g.ReleaseHdc(d);}b.Save(f);}}
@@ -70,6 +78,12 @@ foreach($t in ((Get-Content "$dir\run.txt" -Raw) -split '\s+' | ? {$_})){
     # (item L10c3: every window of the app, its dialogs too: <name>-<n>.png)
     # (item L10c3: a click on the app's dialog open, at a point of it as shotall's picture of it shows it)
     'clickdlg'{$n=$a -split ',';$d=[K]::All($p.Id)|?{$_ -ne $w}|select -First 1;if(-not $d){throw "no dialog"};[K]::Click($d,[int]$n[0],[int]$n[1],[byte[]]@())}
+    # (item L10c5: a drag on the main window, "x1,y1,x2,y2" as shot.png shows it; the windows' rectangles in the log;
+    # a click on the smallest window of the app, a popup, at a point of it as shotall's picture of it shows it)
+    'drag'{$n=$a -split ',';[K]::Drag($w,[int]$n[0],[int]$n[1],[int]$n[2],[int]$n[3])}
+    'wins'{"wins: $([K]::Rects($p.Id))"}
+    'clickpop'{$n=$a -split ',';$d=[K]::Smallest($p.Id,$w);if($d -eq [IntPtr]::Zero){throw "no popup"};[K]::Click($d,[int]$n[0],[int]$n[1],[byte[]]@())}
+    'shotpop'{$d=[K]::Smallest($p.Id,$w);if($d -ne [IntPtr]::Zero){[K]::Shot($d,"$dir\$a.png")}}
     'shotall'{$n=0;foreach($h in [K]::All($p.Id)){$n++;[K]::Shot($h,"$dir\$a-$n.png")}}
     'save'{$before=(Get-Item "$dir\base.mscz").LastWriteTime;[K]::Key($w,$p.Id,[byte]0x53,[byte[]]@(0x11),$false);for($i=0;$i -lt 24;$i++){Start-Sleep -Milliseconds 250;if((Get-Item "$dir\base.mscz").LastWriteTime -ne $before){break}};Start-Sleep -Milliseconds 800;if((Get-Item "$dir\base.mscz").LastWriteTime -eq $before){"$a not saved"}else{Copy-Item "$dir\base.mscz" "$dir\$a.mscz"}}
   }

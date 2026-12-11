@@ -3061,6 +3061,20 @@ static std::string selectionJson(leve::SelectionClick click)
         const std::vector<Note*> list = selection.noteList();
         piano = pianoKeysJson(std::vector<const Note*>(list.begin(), list.end()));
     }
+    //! Item L10c5: the DynamicPopup's place (NotationViewInputController shows it for a dynamic selected alone or edited;
+    //! DynamicPopupModel::updateItemRect: its canvasBoundingRect, above it when placeAbove or without a staff), [page, x,
+    //! y, w, h, above, the music font's name (the popup's icons are in it)], or null
+    std::string dynamic = "null";
+    if (const EngravingItem* item = selection.element(); item && item->isDynamic()) {
+        if (const Page* page = pageOf(item)) {
+            const RectF box = item->canvasBoundingRect();
+            dynamic = "[" + std::to_string(page->pageNumber()) + ", " + std::to_string((box.x() - page->pos().x()) * scale) + ", "
+                      + std::to_string((box.y() - page->pos().y()) * scale)
+                      + ", " + std::to_string(box.width() * scale) + ", " + std::to_string(box.height() * scale) + ", "
+                      + (item->placeAbove() || !item->hasStaff() ? "true" : "false") + ", "
+                      + jsonText(String::fromStdString(item->score()->engravingFont()->name())) + "]";
+        }
+    }
     //! Item L9a: the note input toolbar's buttons marked (NoteInputBarModel::updateState, which follows the selection and
     //! the note input), {"allowed", "checked"}
     return std::string("{\"none\": ") + (selection.isNone() ? "true" : "false") + ", \"range\": " + (selection.isRange() ? "true" : "false")
@@ -3074,7 +3088,8 @@ static std::string selectionJson(leve::SelectionClick click)
            + ", \"text\": " + leve::editTextJson(const_cast<Score*>(score))
            //! (and whether the element selected alone is one whose text is edited: the page opens the keyboard of a phone with
            //! the tap that may start its editing)
-           + ", \"textEditable\": " + (leve::textEditingAllowed(score->selection().element()) ? "true" : "false") + ", \"piano\": " + piano + "}";
+           + ", \"textEditable\": " + (leve::textEditingAllowed(score->selection().element()) ? "true" : "false") + ", \"piano\": " + piano
+           + ", \"dynamic\": " + dynamic + "}";
 }
 
 //! A left click on page `page` at (x, y), in the units of leve_page_json, `width` the hit width in the same units
@@ -5478,6 +5493,112 @@ char* leve_action_symbol_icons(int range, int first, int count, double size, con
     const std::string head = "{\"icons\": [" + std::to_string(size) + ", " + std::to_string(syms.size()) + "], \"syms\": [" + list + "], ";
     const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
     return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
+}
+
+//! Item L10c5: the DynamicPopup's buttons (DynamicPopupModel::init, DYN_POPUP_PAGES): for each, [page, width, name] (the
+//! name TConv::userName's, in the app's language; the hairpins' that of their HairpinType), and the dynamics' icons one
+//! under the other, `height` pixels each, left-aligned in rows as wide as the widest button: each dynamic's text in the
+//! shown score's music font (fontFamily: engravingFont) at 30 pixels the em (the label's font.pixelSize), centred on the
+//! button moved by its offset, on one baseline for all. In `color`. In the form of leve_page_json, with "icons": [width,
+//! height, the number drawn] and "buttons". In the part "edit". Freed with leve_free.
+static Score* shownScore();
+char* leve_action_dynamic_icons(const char* color)
+{
+    struct Item {
+        DynamicType type;
+        double width;
+        double offset;
+    };
+    static const std::vector<std::vector<Item> > pages = {
+        { { DynamicType::PP, 30, 1.5 }, { DynamicType::P, 21, 1.0 }, { DynamicType::MP, 29, 0.5 }, { DynamicType::MF, 30, 0.5 },
+          { DynamicType::F, 23, 2.5 }, { DynamicType::FF, 30, 2.5 } },
+        { { DynamicType::FFF, 38, 2.5 }, { DynamicType::FFFF, 45, 2.5 }, { DynamicType::FFFFF, 53, 2.5 } },
+        { { DynamicType::FP, 30, 2.5 }, { DynamicType::PF, 32, 2.0 }, { DynamicType::SF, 25, 0.5 }, { DynamicType::SFZ, 29, 0.5 },
+          { DynamicType::SFF, 33, 0.5 } },
+        { { DynamicType::SFFZ, 37, 0.5 }, { DynamicType::SFP, 33, 0.5 }, { DynamicType::RFZ, 30, 0.5 }, { DynamicType::RF, 26, 0.5 },
+          { DynamicType::FZ, 26, 2.5 } },
+        { { DynamicType::PPPPPP, 74, 2.0 }, { DynamicType::FFFFFF, 60, 2.5 } },
+        { { DynamicType::OTHER, 62, 0.0 }, { DynamicType::OTHER, 62, 0.0 } },
+        { { DynamicType::PPPPP, 64, 2.0 }, { DynamicType::PPPP, 52, 2.0 }, { DynamicType::PPP, 44, 2.0 } },
+    };
+    const Score* score = s_score ? shownScore() : nullptr;
+    if (!score || !color) {
+        return nullptr;
+    }
+    const IEngravingFontPtr font = score->engravingFont();
+    //! (the symbols of DynamicPopupModel::xmlTextToQString)
+    const auto symsOf = [](DynamicType type) {
+        SymIdList ids;
+        const std::string text = Dynamic::dynamicText(type).toStdString();
+        for (size_t pos = text.find("<sym>"); pos != std::string::npos; pos = text.find("<sym>", pos)) {
+            const size_t start = pos + 5;
+            const size_t end = text.find("</sym>", start);
+            if (end == std::string::npos) {
+                break;
+            }
+            ids.push_back(SymNames::symIdByName(text.substr(start, end - start)));
+            pos = end + 6;
+        }
+        return ids;
+    };
+
+    constexpr double HEIGHT = 30.0;
+    constexpr double WIDTH = 74.0;
+    //! The em at the magnification 1: a five-line staff is 4 spaces, the em, and a line thick (SMuFL's 0.13 space)
+    const double em = font->bbox(SymId::staff5LinesWide, 1.0).height() / (1.0 + 0.13 / 4.0);
+    const double mag = em > 0 ? 30.0 / em : 1.0;
+    const RectF forte = font->bbox(SymId::dynamicForte, mag);
+    const RectF piano = font->bbox(SymId::dynamicPiano, mag);
+    const double baseline = HEIGHT / 2 - (std::min(forte.top(), piano.top()) + std::max(forte.bottom(), piano.bottom())) / 2;
+
+    std::string buttons;
+    std::vector<std::pair<SymIdList, double> > drawn;
+    s_statusScope = true;
+    for (size_t page = 0; page < pages.size(); ++page) {
+        for (size_t index = 0; index < pages[page].size(); ++index) {
+            const Item& item = pages[page][index];
+            String name;
+            if (item.type == DynamicType::OTHER) {
+                //! (Hairpin::subtypeUserName's)
+                name = TranslatableString("engraving/hairpintype", index == 0 ? "Crescendo hairpin" : "Diminuendo hairpin").translated();
+            } else {
+                name = TConv::userName(item.type).translated();
+                const SymIdList ids = symsOf(item.type);
+                double advance = 0.0;
+                for (SymId id : ids) {
+                    advance += font->advance(id, mag);
+                }
+                drawn.emplace_back(ids, (item.width - advance) / 2 + item.offset);
+            }
+            buttons += std::string(buttons.empty() ? "[" : ", [") + std::to_string(page) + ", " + std::to_string(item.width) + ", "
+                       + jsonText(name) + "]";
+        }
+    }
+    s_statusScope = false;
+
+    std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
+    {
+        Painter painter(provider, "leve");
+        painter.setAntialiasing(true);
+        const double toEngine = mu::engraving::DPI / DrawData::CANVAS_DPI;
+        const double rows = std::max<double>(1.0, static_cast<double>(drawn.size()));
+        painter.setViewport(RectF(0.0, 0.0, WIDTH, HEIGHT * rows));
+        painter.setWindow(RectF(0.0, 0.0, WIDTH * toEngine, HEIGHT * rows * toEngine));
+        painter.beginObject("dynamic_icons");
+        painter.scale(toEngine, toEngine);
+        painter.setPen(Color::fromString(color));
+        painter.setBrush(Color::transparent);
+        for (size_t i = 0; i < drawn.size(); ++i) {
+            font->draw(drawn[i].first, &painter, mag, PointF(drawn[i].second, HEIGHT * static_cast<double>(i) + baseline));
+        }
+        painter.endObject();
+    }
+    textsDrawn(*provider->drawData(), provider->drawData()->item);
+    ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
+    const std::string head = "{\"icons\": [" + std::to_string(WIDTH) + ", " + std::to_string(HEIGHT) + ", "
+                             + std::to_string(drawn.size()) + "], \"buttons\": [" + buttons + "], ";
+    const std::string text(reinterpret_cast<const char*>(json.constData()), json.size());
+    return copyText(head + (text.size() > 1 && text[0] == '{' ? text.substr(1) : "}"));
 }
 
 //! Item L10g: the Palettes panel's tree (leve::paletteTree, PaletteCreator::newDefaultPaletteTree), made again with

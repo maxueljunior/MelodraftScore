@@ -11013,6 +11013,104 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
   });
 
+  // Item L10c5: the dynamics popup, while a dynamic is edited or selected alone: its buttons, its pages by the arrows and
+  // the keyboard, and the crescendo of its hairpin page. (That the .mscx of each step is the real app's, with the grips
+  // of a hairpin dragged, tools/leve/check-chords.mjs checks.)
+  test('The dynamics popup: Ctrl+D, a dynamic chosen, its pages and a crescendo', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/chords/base.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    const mscx = async () => {
+      const { files } = await dumpOf(page);
+      return Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+    };
+    const subtypes = async () => [...(await mscx()).matchAll(/<Dynamic>[\s\S]*?<subtype>([^<]*)<\/subtype>/g)].map((m) => m[1]);
+    const popup = page.locator('.dyn-popup');
+    const buttons = popup.locator('.dyn-button');
+    const input = page.locator('.text-edit-input');
+    const frame = page.locator('.edit-text .text-frame');
+
+    // The note on beat `beat` of the first measure chosen (the status bar says it), from the score's start
+    // (again while the keys come before the score takes them, just after it opened)
+    const toNote = (beat: number) =>
+      expect(async () => {
+        await page.locator('#score').focus();
+        await page.keyboard.press('Control+Home');
+        for (let i = 0; i < beat; i++) await page.keyboard.press('ArrowRight');
+        await expect(page.locator('#status')).toContainText(new RegExp(`Nota;.*Compasso: 1; Batida: ${beat};`), { timeout: 2000 });
+      }).toPass({ timeout: 15_000 });
+
+    // Ctrl+D on a note: an empty dynamic edited, the popup below it and its edit frame (a dynamic below the staff),
+    // with the first page, the keys still in the text
+    await toNote(1);
+    await page.keyboard.press('Control+d');
+    await expect(frame).toHaveCount(1);
+    await expect(popup).toBeVisible();
+    await expect(buttons).toHaveCount(6);
+    await expect(input).toBeFocused();
+    const [box, frameBox] = [await popup.boundingBox(), await frame.boundingBox()];
+    expect(box!.y).toBeGreaterThanOrEqual(frameBox!.y + frameBox!.height - 1);
+    await expect(popup.locator('.dyn-icon').first()).toHaveCSS('background-image', /^url\("blob:/);
+    await page.screenshot({ path: 'test-results/dynamic-popup-1600.png' });
+
+    // f chosen: the dynamic's, its editing over, the popup still there for it
+    await buttons.nth(4).click();
+    await expect.poll(subtypes).toEqual(['f']);
+    await expect(frame).toHaveCount(0);
+    await expect(popup).toBeVisible();
+
+    // The keyboard: Left before the first button goes round to the last page, and on to the hairpins' page; its
+    // crescendo adds one after the dynamic, which is then the one chosen (no popup)
+    await buttons.first().focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(buttons).toHaveCount(3);
+    await expect(buttons.last()).toBeFocused();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowLeft');
+    await expect(buttons).toHaveCount(2);
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => /<HairPin>/.test(await mscx())).toBe(true);
+    await expect(popup).toBeHidden();
+    expect(await subtypes()).toEqual(['f']);
+
+    // The arrows; Esc closes it until another dynamic is chosen
+    await toNote(2);
+    await page.keyboard.press('Control+d');
+    await expect(popup).toBeVisible();
+    await popup.getByRole('button', { name: 'Próximas dinâmicas' }).click();
+    await expect(buttons).toHaveCount(3);
+    await buttons.nth(2).click();
+    await expect.poll(subtypes).toEqual(['f', 'fffff']);
+    await buttons.first().focus();
+    await page.keyboard.press('Escape');
+    await expect(popup).toBeHidden();
+
+    // The other screens: the popup whole inside the window
+    for (const [width, height] of [
+      [820, 1180],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await toNote(3);
+      await page.keyboard.press('Control+d');
+      await expect(popup).toBeVisible();
+      const shown = (await popup.boundingBox())!;
+      expect(shown.x).toBeGreaterThanOrEqual(0);
+      expect(shown.x + shown.width).toBeLessThanOrEqual(width);
+      await page.screenshot({ path: `test-results/dynamic-popup-${width}.png` });
+      await page.keyboard.press('Escape');
+      await expect(popup).toBeHidden();
+    }
+    expect(errors).toEqual([]);
+  });
+
   // Item L10f: the chord symbols typed, the next one by Space, ";" and Ctrl+Right (and a phone keyboard's space); the
   // Properties panel's Chord symbol section, with its button for the fretboard diagram; and Tools > Realize chord symbols.
   // (That the .mscx of each step is the real app's, tools/leve/check-chords.mjs checks.)

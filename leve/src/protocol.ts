@@ -282,6 +282,14 @@ export interface SymbolIcons extends DrawnPage {
   syms: [string, string][];
 }
 
+/** Item L10c5: the DynamicPopup's buttons (leve_action_dynamic_icons, DYN_POPUP_PAGES): [page, width in pixels, name in
+ *  the app's language] of each, in order (the sixth page's two are the crescendo and the diminuendo, drawn by the page),
+ *  and the dynamics' icons one under the other in rows of `icons` [width, height, count], left-aligned. */
+export interface DynamicIcons extends DrawnPage {
+  icons: [number, number, number];
+  buttons: [page: number, width: number, name: string][];
+}
+
 /** Item L10g: a palette of the Palettes panel (leve_action_palettes, PaletteCreator::newDefaultPaletteTree): its name in
  *  the app's language, whether the default tree shows it, its cells' size and scale, and each cell's name, element type
  *  and, for an ActionIcon, its action's code. */
@@ -731,6 +739,10 @@ export interface SelectionState {
   /** Item L10g8: after a press with Ctrl+Shift (`modifiers` 8), whether the element hit was selected alone to be dragged
    *  out of the score (mousePress_considerDragOutgoingElement). */
   outgoing?: boolean;
+  /** Item L10c5: a dynamic selected alone, or edited, which the DynamicPopup is shown for: its rectangle in the units of
+   *  the page's draw commands, whether the popup goes above it (DynamicPopupModel::placeAbove) and the score's music
+   *  font (the popup's icons are drawn in it); null otherwise. */
+  dynamic?: [page: number, x: number, y: number, w: number, h: number, above: boolean, font: string] | null;
 }
 
 /** Item L9k: the keys the piano keyboard marks for some notes (PianoKeyboardController::updateNotesKeys): the notes'
@@ -1221,6 +1233,9 @@ export type EngineRequest =
    *  `color` (leve_action_symbol_icons) */
   | { id: number; type: 'symbolRanges' }
   | { id: number; type: 'symbolIcons'; range: number; first: number; count: number; size: number; color: string }
+  /** Item L10c5: the DynamicPopup's buttons, the dynamics drawn in the shown score's music font in `color`
+   *  (leve_action_dynamic_icons) */
+  | { id: number; type: 'dynamicIcons'; color: string }
   /** Item L10g: the Palettes panel's tree, with the actions' icons and names (paletteData.ts) and the palettes' texts in
    *  the app's language (locales/palette.<code>.data.ts; null in English) (leve_action_palettes); and the cells of a
    *  palette, each `width` by `height` pixels at the palettes' scale `scale`, in `color` (leve_action_palette_cells).
@@ -1425,6 +1440,7 @@ export type EngineResult = {
   kitNoteheads: KitNoteheads | null;
   symbolRanges: [string, number][];
   symbolIcons: SymbolIcons | null;
+  dynamicIcons: DynamicIcons | null;
   palettes: PaletteData[] | null;
   paletteEdit: PaletteEdit;
   palettePool: PalettePool | null;

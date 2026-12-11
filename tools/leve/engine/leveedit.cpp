@@ -30,6 +30,7 @@
 #include "engraving/dom/chord.h"
 #include "engraving/dom/clef.h"
 #include "engraving/dom/drumset.h"
+#include "engraving/dom/dynamic.h"
 #include "engraving/dom/factory.h"
 #include "engraving/dom/figuredbass.h"
 #include "engraving/dom/fret.h"
@@ -4251,6 +4252,8 @@ const char EDIT_ELEMENT[] = "edit-element";
 const char EDIT_TEXT[] = "edit-text";
 //! registerAction("add-dynamic", &Interaction::toggleDynamicPopup, &Controller::noteOrRestSelected)
 const char ADD_DYNAMIC[] = "add-dynamic";
+//! Item L10c5: a button of the DynamicPopup (the app leve's: the desktop's popup calls DynamicPopupModel), "<page> <index>"
+const char DYNAMIC_POPUP[] = "dynamic-popup";
 
 //! registerAction("title-text", [this]() { addText(TextStyleType::TITLE); }) and the others of Add > Text that the app
 //! has (the lyrics move between notes as they are typed: not yet, docs/LEVE.md). Item L10c3: instrument-change-text, whose
@@ -4322,7 +4325,7 @@ bool l10cAction(const std::string& code)
 {
     TextStyleType type;
     return textStyleOf(code, type) || textEditCode(code) || textFormatCode(code) || code == EDIT_ELEMENT || code == EDIT_TEXT
-           || code == ADD_DYNAMIC;
+           || code == ADD_DYNAMIC || code == DYNAMIC_POPUP;
 }
 
 //! The actions of L10c that may change the score (the others only start the editing or move its cursor, which the next
@@ -4330,7 +4333,7 @@ bool l10cAction(const std::string& code)
 bool l10cMayEdit(const std::string& code)
 {
     TextStyleType type;
-    return textStyleOf(code, type) || code == ADD_DYNAMIC || code == TEXT_KEY || code == TEXT_INPUT || code == TEXT_INSERT
+    return textStyleOf(code, type) || code == ADD_DYNAMIC || code == DYNAMIC_POPUP || code == TEXT_KEY || code == TEXT_INPUT || code == TEXT_INSERT
            || textFormatCode(code);
 }
 
@@ -4557,8 +4560,8 @@ void addText(Score* score, TextStyleType type, leve::ActionOut& out)
     addTextToItem(score, type, item, out);
 }
 
-//! NotationInteraction::toggleDynamicPopup on a note or a rest: a dynamic there, edited (DynamicPopup, the popup of the
-//! dynamics shown while it is edited, and the dynamics at a hairpin's ends are not in the app yet)
+//! NotationInteraction::toggleDynamicPopup on a note or a rest: a dynamic there, empty and edited (the page shows the
+//! DynamicPopup while a dynamic is selected alone: leve_selection's "dynamic"). A hairpin's is toggleHairpinDynamic.
 void addDynamic(Score* score, leve::ActionOut& out)
 {
     EngravingItem* element = score->selection().element();
@@ -4566,6 +4569,152 @@ void addDynamic(Score* score, leve::ActionOut& out)
         return;
     }
     addTextToItem(score, TextStyleType::DYNAMICS, element, out);
+}
+
+// --- Item L10c5: the DynamicPopup and the dynamics at a hairpin's ends
+
+void selectAndStartEditIfNeeded(Score* score, EngravingItem* element);
+
+//! NotationInteraction::autoFlipHairpinsType: the hairpins that end or start at a dynamic chosen become a crescendo or a
+//! diminuendo by the dynamics at their two ends
+void autoFlipHairpinsType(Score* score, Dynamic* selDyn)
+{
+    const auto plain = [](const Dynamic* dynamic) {
+        return dynamic->dynamicType() == DynamicType::OTHER || dynamic->dynamicType() >= DynamicType::FP;
+    };
+    if (!selDyn || plain(selDyn)) {
+        return;
+    }
+    selDyn->findAdjacentHairpins();
+    score->startCmd(TranslatableString("undoableAction", "Change hairpin type"));
+    if (Hairpin* leftHp = selDyn->leftHairpin()) {
+        const Dynamic* startDyn = leftHp->dynamicSnappedBefore();
+        if (startDyn && !plain(startDyn) && !leftHp->isLineType()) {
+            const bool dim = int(startDyn->dynamicType()) > int(selDyn->dynamicType());
+            leftHp->undoChangeProperty(Pid::HAIRPIN_TYPE, int(dim ? HairpinType::DIM_HAIRPIN : HairpinType::CRESC_HAIRPIN));
+        }
+    }
+    if (Hairpin* rightHp = selDyn->rightHairpin()) {
+        const Dynamic* endDyn = rightHp->dynamicSnappedAfter();
+        if (endDyn && !plain(endDyn) && !rightHp->isLineType()) {
+            const bool cresc = int(endDyn->dynamicType()) > int(selDyn->dynamicType());
+            rightHp->undoChangeProperty(Pid::HAIRPIN_TYPE, int(cresc ? HairpinType::CRESC_HAIRPIN : HairpinType::DIM_HAIRPIN));
+        }
+    }
+    score->endCmd();
+}
+
+//! NotationInteraction::toggleDynamicPopup on a hairpin, after a drag of its start or end grip (NotationViewInputController::
+//! mouseReleaseEvent: the "add-dynamic" action itself is off with a hairpin selected, noteOrRestSelected): the dynamic or
+//! expression the grip's end snaps to selected (a dynamic's hairpins flipped by it), else an empty dynamic there, edited
+void toggleHairpinDynamic(Score* score)
+{
+    EngravingItem* element = score->selection().element();
+    if (!element || !element->isHairpinSegment() || !s_editData.element || s_editData.element != element
+        || (s_editData.curGrip != Grip::START && s_editData.curGrip != Grip::END)) {
+        return;
+    }
+    HairpinSegment* hairpinSeg = toHairpinSegment(element);
+    Hairpin* hairpin = hairpinSeg->hairpin();
+    const bool start = s_editData.curGrip == Grip::START;
+    if (EngravingItem* dynOrExp = start ? hairpinSeg->findElementToSnapBefore() : hairpinSeg->findElementToSnapAfter()) {
+        //! (if there is already a dynamic, select it instead of opening an empty popup)
+        score->select(dynOrExp, SelectType::SINGLE, 0);
+        leve::noteInputSelectionNotify(score);
+        if (dynOrExp->isDynamic()) {
+            autoFlipHairpinsType(score, toDynamic(dynOrExp));
+        }
+        return;
+    }
+    const Fraction tick = start ? hairpin->tick() : hairpin->tick2();
+    score->startCmd(TranslatableString("undoableAction", "Add dynamic"));
+    Measure* measure = score->tick2measure(tick);
+    Segment* segment = measure ? measure->undoGetChordRestOrTimeTickSegment(tick) : nullptr;
+    if (!segment) {
+        score->endCmd(true);
+        return;
+    }
+    Dynamic* dynamic = Factory::createDynamic(segment);
+    dynamic->setParent(segment);
+    dynamic->setTrack(start ? hairpin->track() : hairpin->track2());
+    dynamic->setVoiceAssignment(hairpin->voiceAssignment());
+    score->undoAddElement(dynamic);
+    score->endCmd();
+    startEditText(score, dynamic, PointF());
+}
+
+//! The dynamic the DynamicPopup is for (AbstractElementPopupModel's m_item: the element selected alone, or the text edited)
+Dynamic* popupDynamic(Score* score)
+{
+    EngravingItem* element = score->selection().element();
+    return element && element->isDynamic() ? toDynamic(element) : nullptr;
+}
+
+//! DynamicPopupModel's DYN_POPUP_PAGES: the dynamics of its pages (OTHER: page 6, the crescendo and the diminuendo)
+const std::vector<std::vector<DynamicType> >& dynamicPopupPages()
+{
+    static const std::vector<std::vector<DynamicType> > pages = {
+        { DynamicType::PP, DynamicType::P, DynamicType::MP, DynamicType::MF, DynamicType::F, DynamicType::FF },
+        { DynamicType::FFF, DynamicType::FFFF, DynamicType::FFFFF },
+        { DynamicType::FP, DynamicType::PF, DynamicType::SF, DynamicType::SFZ, DynamicType::SFF },
+        { DynamicType::SFFZ, DynamicType::SFP, DynamicType::RFZ, DynamicType::RF, DynamicType::FZ },
+        { DynamicType::PPPPPP, DynamicType::FFFFFF },
+        { DynamicType::OTHER, DynamicType::OTHER },
+        { DynamicType::PPPPP, DynamicType::PPPP, DynamicType::PPP },
+    };
+    return pages;
+}
+
+//! The DynamicPopup's buttons (`args` "<page> <index>", as DYN_POPUP_PAGES): DynamicPopupModel::addOrChangeDynamic, the
+//! dynamic's type and text, its hairpins flipped by it and, while it is edited, its editing ended for its grips (Grip::DRAG);
+//! and addHairpinToDynamic for the crescendo and the diminuendo (page 6): a hairpin after it, the one there removed when of
+//! the same type or changed
+bool dynamicPopup(Score* score, const std::string& args)
+{
+    Dynamic* dynamic = popupDynamic(score);
+    std::istringstream in(args);
+    int page = -1;
+    int index = -1;
+    in >> page >> index;
+    const auto& pages = dynamicPopupPages();
+    if (!dynamic || page < 0 || page >= int(pages.size()) || index < 0 || index >= int(pages[page].size())) {
+        return false;
+    }
+    const DynamicType type = pages[page][index];
+    if (type != DynamicType::OTHER) {
+        score->startCmd(TranslatableString("undoableAction", "Add dynamic"));
+        dynamic->undoChangeProperty(Pid::TEXT, Dynamic::dynamicText(type));
+        dynamic->undoChangeProperty(Pid::DYNAMIC_TYPE, type);
+        score->endCmd();
+        autoFlipHairpinsType(score, dynamic);
+        //! (hide the bounding box which appears when called using Ctrl+D)
+        if (textEditing(score)) {
+            endEditText(score);
+            startEditGrip(score, dynamic, Grip::DRAG);
+        }
+        return true;
+    }
+    endEditText(score);
+    const HairpinType hairpinType = index == 0 ? HairpinType::CRESC_HAIRPIN : HairpinType::DIM_HAIRPIN;
+    if (Hairpin* existingHairpin = dynamic->rightHairpin()) {
+        if (existingHairpin->hairpinType() == hairpinType) {
+            score->startCmd(TranslatableString("undoableAction", "Remove hairpin"));
+            score->undoRemoveElement(existingHairpin);
+        } else {
+            score->startCmd(TranslatableString("undoableAction", "Change hairpin type"));
+            existingHairpin->undoChangeProperty(Pid::HAIRPIN_TYPE, int(hairpinType));
+        }
+        score->endCmd();
+        return true;
+    }
+    score->startCmd(TranslatableString("undoableAction", "Add hairpin"));
+    Hairpin* hairpin = Factory::createHairpin(score->dummy()->segment());
+    hairpin->setHairpinType(hairpinType);
+    score->addHairpinToDynamic(hairpin, dynamic);
+    score->endCmd();
+    selectAndStartEditIfNeeded(score, hairpin);
+    leve::noteInputSelectionNotify(score);
+    return true;
 }
 
 //! NotationActionController::startEditSelectedElement and startEditSelectedText, `args` "" or "page x y" (the point of
@@ -7199,6 +7348,10 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         //! noteOrRestSelected (item L10d: the hairpins' too)
         return noteInputNoteOrRestSelected(score);
     }
+    if (code == DYNAMIC_POPUP) {
+        //! Item L10c5: the popup is there while a dynamic is selected alone (or edited)
+        return popupDynamic(score) != nullptr;
+    }
     if (code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG) {
         //! Item L9r12: while an element is edited
         return editing(score);
@@ -7303,6 +7456,11 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
             //! symbol is taken (TextBase::acceptDrop): the editing goes on either way
             return paletteApplyToText(score, args);
         }
+        if (code == DYNAMIC_POPUP) {
+            //! Item L10c5: the popup's buttons on the dynamic edited (they end its editing themselves)
+            out.click.changed = true;
+            return dynamicPopup(score, args);
+        }
         //! (item L10g7: a cell dropped on the score leaves the editing on, as the desktop's drag and drop: the editing
         //! ends when the drop selects what it added, selectAndStartEditIfNeeded, inside the drop's command)
         if (code != EDIT_ELEMENT && code != EDIT_TEXT && code != PALETTE_DROP) {
@@ -7340,6 +7498,11 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
             out.click.isRange = score->selection().isRange();
             out.click.changed = true;
             return true;
+        }
+        if (code == DYNAMIC_POPUP) {
+            out.click.wasRange = out.click.isRange = false;
+            out.click.changed = true;
+            return dynamicPopup(score, args);
         }
         if (code == EDIT_ELEMENT || code == EDIT_TEXT) {
             out.click.wasRange = out.click.isRange = score->selection().isRange();
@@ -7534,6 +7697,10 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         //! Item L9r12: a press on a grip, and its drag
         bool dragged = false;
         done = editDrag(score, args, &dragged);
+        if (done && dragged) {
+            //! Item L10c5: a hairpin's start or end grip dragged opens the dynamic popup there (mouseReleaseEvent)
+            toggleHairpinDynamic(score);
+        }
     } else if (padOf(code, pad)) {
         padNote(score, pad, out);
     } else if (note >= 0) {

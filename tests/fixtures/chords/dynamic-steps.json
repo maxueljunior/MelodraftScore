@@ -1,0 +1,9 @@
+[
+  {"name":"a crescendo's end grip dragged: an empty dynamic edited at its end, p in the popup","keys":["find:3","act:add-hairpin:shift+comma","eng:drag 1 779,337 800,337","app:wait:800 drag:779,337,800,337 wait:1500 shotpop:d01pop wins clickpop:84,31 wait:1500","eng:dynamic-popup 0 1"]},
+  {"name":"Ctrl+D at the crescendo's start, ff in the popup: the hairpin flipped to a diminuendo","keys":["find:2","sel:notation-move-right:right","act:add-dynamic:ctrl+d","app:wait:1200 shotpop:d02pop clickpop:188,31 wait:1500","eng:dynamic-popup 0 5"]},
+  {"name":"the popup's hairpin page: its crescendo changes the diminuendo after the dynamic","keys":["app:clickpop:22,31 wait:700 clickpop:22,31 wait:900 shotpop:d03pop clickpop:86,31 wait:1500","eng:dynamic-popup 5 0"]},
+  {"name":"Ctrl+D, mp typed, the next page, fff in the popup","keys":["find:4","sel:notation-move-right:right","act:add-dynamic:ctrl+d","type:mp","app:wait:600 clickpop:214,31 wait:900 shotpop:d04pop clickpop:68,31 wait:1500","eng:dynamic-popup 1 0"]},
+  {"name":"Undo","keys":["undo"]},
+  {"name":"a dynamic chosen alone: ff chosen again in its popup flips the crescendo after it","keys":["find:2","sel:notation-move-right:right","sel:next-element:alt+right","app:wait:1200 shotpop:d06pop clickpop:188,31 wait:1500","eng:dynamic-popup 0 5"]},
+  {"name":"the hairpin chosen, its end grip dragged: the p there chosen, mf in its popup","keys":["sel:next-element:alt+right","eng:drag 1 799,336 809,336","app:wait:800 drag:799,336,809,336 wait:1500 shotpop:d07pop clickpop:135,31 wait:1500","eng:dynamic-popup 0 3"]}
+]

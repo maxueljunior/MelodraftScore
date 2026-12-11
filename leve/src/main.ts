@@ -3418,6 +3418,8 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   view.setTextEdit(selection.text ?? null);
   // (item L10c2: not while the text bar's font or size is typed in)
   if (!textBar.contains(document.activeElement)) followTextEdit(view.textInput, !!selection.text);
+  // Item L10c5: the dynamics popup, for a dynamic selected alone or edited
+  showDynamicPopup(!!selection.changed);
   // Item L9h: out of note input there is no shadow note (NotationInteraction: hideShadowNote on the state's change)
   if (!inNoteInput()) hideShadow();
   showInputPreview();
@@ -4305,6 +4307,61 @@ window.addEventListener('blur', () => {
   shiftHeld = false;
   showDrumPopup(false);
 });
+
+// --- Item L10c5: the dynamics popup (dynamicPopup.ts), downloaded with the first dynamic selected, while a dynamic is
+// selected alone or edited, out of note input and of a grip's drag
+let dynamicPopup: import('./dynamicPopup').DynamicPopup | null = null;
+let dynamicLoading: Promise<unknown> | null = null;
+/** The music font the popup's icons were drawn in */
+let dynamicFont = '';
+/** A button of the popup was used: the reply's selection is the same dynamic's (the popup keeps its page) */
+let dynamicApplied = false;
+function dynamicPlace(): import('./dynamicPopup').DynamicPlace | null {
+  const dynamic = selectionShown?.dynamic;
+  if (!dynamic || inNoteInput() || gripPressed) return null;
+  let [x, y, w, h] = [dynamic[1], dynamic[2], dynamic[3], dynamic[4]];
+  // While it is edited, around its edit frame too, which is drawn a little outside the dynamic: the popup never covers it
+  const text = selectionShown?.text;
+  if (text && text.page === dynamic[0]) {
+    const [fx, fy, fw, fh] = text.frame;
+    const [right, bottom] = [Math.max(x + w, fx + fw), Math.max(y + h, fy + fh)];
+    [x, y] = [Math.min(x, fx), Math.min(y, fy)];
+    [w, h] = [right - x, bottom - y];
+  }
+  const box = view.pageBox(dynamic[0], [x, y, w, h]);
+  return box && { ...box, above: dynamic[5] };
+}
+function showDynamicPopup(changed: boolean): void {
+  const dynamic = selectionShown?.dynamic;
+  const fresh = changed && !dynamicApplied;
+  dynamicApplied = false;
+  if (!dynamic) {
+    dynamicPopup?.hide();
+    return;
+  }
+  if (!dynamicPopup) {
+    dynamicLoading ??= import('./dynamicPopup').then(({ DynamicPopup }) => {
+      dynamicPopup = new DynamicPopup({
+        engine,
+        fontsReady: (list) => fontsReady(list).then(() => {}),
+        apply: (page, index) => {
+          dynamicApplied = true;
+          void noteAction('dynamic-popup', `${page} ${index}`);
+        },
+        leave: () => desk.focus({ preventScroll: true }),
+      });
+      showDynamicPopup(true);
+    });
+    return;
+  }
+  if (dynamicPopup.el.parentElement !== view.pages) view.pages.append(dynamicPopup.el);
+  if (dynamic[6] !== dynamicFont) {
+    dynamicPopup.forget();
+    dynamicFont = dynamic[6];
+  }
+  dynamicPopup.show(dynamicPlace(), fresh);
+}
+view.onLayout = () => dynamicPopup?.replace(dynamicPlace());
 
 let pageFrame = 0;
 function showPage(): void {

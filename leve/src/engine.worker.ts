@@ -55,6 +55,7 @@ import {
   type DrumPreview,
   type KitNoteheads,
   type SymbolIcons,
+  type DynamicIcons,
   type SymbolFonts,
   type PaletteCells,
   type SigEditor,
@@ -2844,6 +2845,20 @@ async function handle(data: EngineRequest): Promise<void> {
         const { result, transfer } = await drawnFrom(json);
         const drawn = result.page as DrawPage & Pick<SymbolIcons, 'icons' | 'syms'>;
         reply({ id: data.id, ok: true, result: { ...result, icons: drawn.icons, syms: drawn.syms } }, transfer);
+        break;
+      }
+      case 'dynamicIcons': {
+        // Item L10c5: the DynamicPopup's buttons (leve_action_dynamic_icons, in the part "edit")
+        if (!engine) throw new Error('the engine has not started');
+        await loadPart('edit');
+        const json = text(engine.ccall('leve_action_dynamic_icons', 'number', ['string'], [data.color]));
+        if (json === null) {
+          reply({ id: data.id, ok: true, result: null });
+          break;
+        }
+        const { result, transfer } = await drawnFrom(json);
+        const drawn = result.page as DrawPage & Pick<DynamicIcons, 'icons' | 'buttons'>;
+        reply({ id: data.id, ok: true, result: { ...result, icons: drawn.icons, buttons: drawn.buttons } }, transfer);
         break;
       }
       case 'palettes': {
