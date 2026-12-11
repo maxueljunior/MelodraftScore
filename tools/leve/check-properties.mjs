@@ -336,6 +336,25 @@ for (const [key, value] of Object.entries(TRIES)) {
 }
 console.log(`${tried} properties set, read again and undone`);
 
+// Item L10j4: a color with its alpha: written with it, undone and redone
+for (const [value, alpha] of [['#ff000080', 128], ['#00ff0000', 0], ['#0000ffff', 255]]) {
+  leve.open(SCORE);
+  selectMeasure(19, 4);
+  const before = saved();
+  const reply = act('inspector-set', `color\n${value}`);
+  const shownColor = () => inspector().properties.color.value;
+  const want = value.length === 9 && value.slice(7) === 'ff' ? value.slice(0, 7) : value;
+  if (!reply.edited || shownColor() !== want) fail(`color ${value}: the panel shows ${shownColor()}`);
+  const mark = new RegExp(`<color r="${Number.parseInt(value.slice(1, 3), 16)}" g="${Number.parseInt(value.slice(3, 5), 16)}" b="${Number.parseInt(value.slice(5, 7), 16)}"(?: a="${alpha}")?/>`);
+  const after = saved();
+  if (!mark.test(after) || (alpha !== 255 && !after.includes(`a="${alpha}"`))) fail(`color ${value}: the file does not say alpha ${alpha}`);
+  act('action://notation/undo');
+  if (withoutBeams(saved()) !== withoutBeams(before)) fail(`color ${value}: undone, ${firstDifference(withoutBeams(saved()), withoutBeams(before))}`);
+  act('action://notation/redo');
+  if (withoutBeams(saved()) !== withoutBeams(after) || shownColor() !== want) fail(`color ${value}: redone, the color is ${shownColor()}`);
+}
+console.log('colors with their alpha: written, undone and redone');
+
 // The undo names
 const NAMES = { 'toggle-visible': 'Toggle visible', 'unset-visible': 'Make element(s) invisible', 'set-visible': 'Make element(s) visible' };
 for (const [code, name] of Object.entries(NAMES)) {

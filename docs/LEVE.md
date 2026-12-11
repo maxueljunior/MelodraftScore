@@ -67,7 +67,6 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
-- [ ] **L10j4. A transparência das cores [Sonnet]**: nos estilos de texto e nas Propriedades, escolher a opacidade da cor (o seletor do navegador não tem; registro L10j3).
 - [ ] **L10d. Linhas [Opus]**: crescendo, diminuendo, oitavas e linha ancorada em nota (também na paleta). Provar também "Dinâmicas afetam" nos crescendos (L9r13).
 - [ ] **L10f. Cifras, baixo cifrado, digitação e diagramas [Opus]**: Adicionar > Texto e Acordes, Converter cifras, as paletas de digitação e de diagramas, e as seções Cifra e Diagrama das Propriedades. Provar também "Nunca preencher os diagramas" (L9r13).
 - [ ] **L10c3. O resto do texto editado [Opus]**: o popup das dinâmicas (Ctrl+D) e as dinâmicas nas pontas do crescendo, a mudança de instrumento de Adicionar > Texto (pede o instrumento: o diálogo e o `selectInstrument` do L10g7 já servem), a navegação entre textos (Tab, o Espaço do dedilhado e do sticking), e o texto editado ao trocar de aba (hoje a edição é esquecida sem juntar as mudanças numa só; registro L10c).

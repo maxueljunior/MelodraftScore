@@ -377,21 +377,9 @@
 }
 .prop-color {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-}
-.prop-color input {
-  width: 72px;
-  height: var(--hit);
-  padding: 3px;
-  border: 1px solid var(--ink);
-  border-radius: 0;
-  background: #fff;
-  cursor: pointer;
-}
-.prop-color input:disabled {
-  opacity: 0.4;
-  cursor: default;
 }
 /* Item L10h3: the Text section, off as a whole while a chord symbol is edited */
 .prop-text-sec {

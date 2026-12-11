@@ -71,6 +71,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   slowOpen: '打开 %1 的时间比平时长。',
   slowOpenHint: '较长的乐谱可能需要一分钟，有些文件永远无法打开完成。“取消”会停止打开；您的其他乐谱保持原样。',
   openCancelled: '已取消打开 %1。',
+
+  opacity: '不透明度',
   downloadFailed: '无法打开 %1：所需的文件未能下载。请检查网络连接后重试。',
   engineFailed: '引擎没有启动：%1',
   notAScore: '%1 不是 Notavia 可以打开的乐谱文件。它可以打开 MuseScore 文件（.mscz、.mscx）、MusicXML（.musicxml、.xml、.mxl）、Guitar Pro、MEI 和 TablEdit。',

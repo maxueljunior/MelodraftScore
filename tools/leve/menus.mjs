@@ -2042,7 +2042,6 @@ Object.assign(styleDialogTexts, {
   alignLeft: inspectorText('Align left'), alignCenter: inspectorText('Align center'), alignRight: inspectorText('Align right'), justify: inspectorText('Justify'),
   alignTop: inspectorText('Align top'), alignMiddle: inspectorText('Align middle'), alignBottom: inspectorText('Align bottom'), alignBaseline: inspectorText('Align baseline'),
   placeLeft: inspectorText('Left-align text box to note/rest'), placeCenter: inspectorText('Horizontally center text box to note/rest'), placeRight: inspectorText('Right-align text box to note/rest'),
-  transparent: { en: 'Transparent', pt: 'Transparente', es: 'Transparente', fr: 'Transparent', de: 'Transparent', ja: '透明', zh: '透明' },
   millimetres: styleTexts[styleText('global', 'mm')], spaces: styleTexts[styleText('global', 'sp')], lines: styleTexts[styleText('EditStyleBase', 'li')],
   chordFile: { en: 'Chord symbols file', pt: 'Arquivo de cifras', es: 'Archivo de cifrado', fr: 'Fichier d’accords', de: 'Akkordsymbol-Datei', ja: 'コードネームのファイル', zh: '和弦记号文件' },
   chooseFile: { en: 'Choose file…', pt: 'Escolher arquivo…', es: 'Elegir archivo…', fr: 'Choisir un fichier…', de: 'Datei wählen …', ja: 'ファイルを選択…', zh: '选择文件…' },

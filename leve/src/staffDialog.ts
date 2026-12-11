@@ -1,5 +1,6 @@
 // Staff/Part properties (item L10h5: EditStaff, src/notationscene/widgets/editstaff.cpp and .ui), with the dialog of its
 // "Advanced style properties…" (EditStaffType, editstafftype.cpp and .ui), downloaded when it first opens.
+import { colorField } from './colorField';
 import { button, makeDialog } from './dialog';
 import {
   argsOf, asked, bare, check, group, make, newId, number, open, radios, row, select, steps, tabs, word,
@@ -59,11 +60,8 @@ export async function staffDialog(host: PropertyDialogsHost, code: string): Prom
       <T extends keyof DialogStaffType>(key: T) =>
       (value: DialogStaffType[T]): void =>
         void (state.type[key] = value);
-    const color = document.createElement('input');
-    color.type = 'color';
-    color.className = 'pd-color';
-    color.value = type.color.slice(0, 7);
-    color.addEventListener('input', () => (state.type.color = color.value === state.start.color.slice(0, 7) ? state.start.color : color.value));
+    const color = colorField(word('lineColor'), true, (next) => (state.type.color = next));
+    color.show(type.color);
     const advanced = button(word('advanced'), 'btn pd-advanced');
     advanced.addEventListener('click', async () => {
       const chosen = await typeDialog(host, data, state, instrument, replaced, strings);
@@ -80,7 +78,7 @@ export async function staffDialog(host: PropertyDialogsHost, code: string): Prom
       row(word('lineDistance'), sp(type.lineDistance, 0, 99.99, set('lineDistance'))),
       row(word('extraDistance'), sp(Number(fields.distance ?? data.distance), -50, 50, (value) => (fields.distance = value))),
       row(word('scale'), number(type.mag, { min: 10, max: 1000, decimals: 1, unit: '%' }, set('mag')).el),
-      row(word('lineColor'), color),
+      row(word('lineColor'), color.el),
       check(word('showClef'), type.genClef, set('genClef')).el,
       check(word('showTime'), type.genTimesig, set('genTimesig')).el,
       check(word('showBarlines'), type.showBarlines, set('showBarlines')).el,

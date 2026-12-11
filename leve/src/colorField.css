@@ -1,0 +1,42 @@
+/* Item L10j4: a color with its opacity (colorField.ts), in the Properties panel and in the dialogs */
+.cf {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.cf-color {
+  width: 56px;
+  height: var(--hit);
+  padding: 2px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  cursor: pointer;
+}
+.cf-opacity {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-soft);
+}
+.cf-percent {
+  width: 4.5em;
+  height: var(--hit);
+  padding: 0 6px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+.cf-percent:hover:not(:disabled) {
+  background-color: var(--paper);
+}
+.cf-color:disabled,
+.cf-percent:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

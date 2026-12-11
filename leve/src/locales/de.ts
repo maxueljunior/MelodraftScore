@@ -72,6 +72,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   slowOpen: 'Das Öffnen von %1 dauert länger als üblich.',
   slowOpenHint: 'Eine lange Partitur kann eine Minute dauern, und manche Dateien werden nie fertig geöffnet. Abbrechen hält es an; Ihre anderen Partituren bleiben, wie sie waren.',
   openCancelled: 'Das Öffnen von %1 wurde abgebrochen.',
+
+  opacity: 'Deckkraft',
   downloadFailed: '%1 konnte nicht geöffnet werden: Eine benötigte Datei wurde nicht heruntergeladen. Prüfen Sie die Verbindung und versuchen Sie es erneut.',
   engineFailed: 'Die Engine ist nicht gestartet: %1',
   notAScore: '%1 ist keine Partiturdatei, die Notavia öffnet. Es öffnet MuseScore-Dateien (.mscz, .mscx), MusicXML (.musicxml, .xml, .mxl), Guitar Pro, MEI und TablEdit.',

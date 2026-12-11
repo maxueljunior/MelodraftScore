@@ -3,6 +3,7 @@
 // score at once ("style-preview", levestyle.cpp: a command left open in the engine). OK does all that was done in the dialog
 // as one action ("edit-style"), and Cancel takes it back.
 import './styleDialog.css';
+import { alphaOf, colorField, withAlpha } from './colorField';
 import { button, makeDialog } from './dialog';
 import { asked, bare, check, make, newId, number, select, type NumberField, type PropertyDialogsHost } from './dialogFields';
 import { lang, t } from './i18n';
@@ -610,24 +611,18 @@ class StyleEditor {
     return el;
   }
 
-  /** A style's color, with its reset button */
+  /** A style's color, with its opacity and its reset button (a style's color is "r,g,b,a") */
   private color(sid: string, name: string): HTMLElement {
-    const input = make('input', 'pd-color');
-    input.type = 'color';
-    input.setAttribute('aria-label', name);
-    const none = make('span', 'dlg-unit', STYLE_DIALOG.transparent[lang]);
-    const line = make('span', 'st-color');
-    line.append(input, none);
-    // (the browser's chooser has no transparency: the color keeps the one it had, unless that hides it)
-    input.addEventListener('input', () => {
-      const alpha = this.value(sid).split(',')[3] ?? '255';
-      const numbers = [1, 3, 5].map((at) => Number.parseInt(input.value.slice(at, at + 2), 16));
-      this.set(sid, [...numbers, alpha === '0' ? '255' : alpha].join(','));
+    const field = colorField(name, true, (color) => {
+      const numbers = [1, 3, 5].map((at) => Number.parseInt(color.slice(at, at + 2), 16));
+      this.set(sid, [...numbers, alphaOf(color)].join(','));
     });
+    const line = make('span', 'st-color');
+    line.append(field.el);
     this.bind(() => {
       const [r, g, b, a] = this.value(sid).split(',').map(Number);
-      input.value = `#${[r, g, b].map((one) => (one || 0).toString(16).padStart(2, '0')).join('')}`;
-      none.hidden = a !== 0;
+      const hex = (one: number): string => (one || 0).toString(16).padStart(2, '0');
+      field.show(withAlpha(`#${hex(r)}${hex(g)}${hex(b)}`, Number.isFinite(a) ? a : 255));
     });
     return this.row(sid, this.labelled(name, line), name, true);
   }

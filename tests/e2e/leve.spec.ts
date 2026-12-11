@@ -7780,6 +7780,18 @@ test.describe('light version', () => {
     await expect(page.locator('.undo [data-a="action://notation/undo"]')).not.toHaveAttribute('aria-disabled', 'true');
     await expect(x).toHaveValue('1.5');
     await expect(panel.locator('[data-prop="offset"][data-axis="vertical"]')).toHaveValue('0');
+    // The color with its opacity: one control, kept when the color is chosen again (item L10j4)
+    const opacity = panel.locator('.prop-color .cf-percent').first();
+    await expect(opacity).toHaveValue('100');
+    await opacity.fill('40');
+    await opacity.press('Enter');
+    await expect(opacity).toHaveValue('40');
+    await prop('color').fill('#336699');
+    await expect(prop('color')).toHaveValue('#336699');
+    await expect(opacity).toHaveValue('40');
+    await opacity.fill('150');
+    await opacity.press('Enter');
+    await expect(opacity).toHaveValue('100');
     // Nothing selected again
     await page.locator('#score').focus();
     await page.keyboard.press('Escape');
@@ -8119,11 +8131,14 @@ test.describe('light version', () => {
     const staff = page.locator('#staff-dlg');
     const name = staff.locator('[data-name="long"]');
     await name.fill('Viola caipira');
+    // The line color with its opacity (item L10j4)
+    await staff.locator('.cf-percent').fill('25');
     await page.locator('#staff-ok').click();
     await expect(staff).toBeHidden();
     await expect(undo).toBeEnabled();
     await opener.click();
     await expect(name).toHaveValue('Viola caipira');
+    await expect(staff.locator('.cf-percent')).toHaveValue('25');
     // Advanced: each change draws the preview again
     await staff.locator('.pd-advanced').click();
     const type = page.locator('#stafftype-dlg');
@@ -8545,11 +8560,12 @@ test.describe('light version', () => {
     await of('chordSymbolAFontSize').locator('input').fill('14');
     await of('chordSymbolAFontStyle').getByRole('button', { name: 'Negrito' }).click();
     await expect(of('chordSymbolAFontStyle').getByRole('button', { name: 'Negrito' })).toHaveAttribute('aria-pressed', 'true');
-    await of('chordSymbolAColor').locator('input').fill('#ff0000');
+    await of('chordSymbolAColor').locator('input[type=color]').fill('#ff0000');
+    await of('chordSymbolAColor').getByLabel('Opacidade').fill('50');
     await of('chordSymbolAFrameType').locator('select').selectOption('1');
-    await expect(of('chordSymbolAFrameBgColor')).toContainText('Transparente');
-    await of('chordSymbolAFrameBgColor').locator('input').fill('#00ff00');
-    await expect(of('chordSymbolAFrameBgColor').locator('.dlg-unit')).toBeHidden();
+    await expect(of('chordSymbolAFrameBgColor').locator('.cf-percent')).toHaveValue('0');
+    await of('chordSymbolAFrameBgColor').locator('input[type=color]').fill('#00ff00');
+    await expect(of('chordSymbolAFrameBgColor').locator('.cf-percent')).toHaveValue('100');
     await of('chordSymbolAAlign').locator('select').nth(1).selectOption('top');
     await of('chordSymbolAFontSpatiumDependent').getByRole('checkbox').uncheck();
     await expect(dialog.locator('.st-point .dlg-unit:last-child').first()).toHaveText('mm');
@@ -8562,7 +8578,7 @@ test.describe('light version', () => {
     await expect(dialog).toBeHidden();
     const saved = await style();
     for (const one of ['<chordStyle>custom<', '<chordDescriptionFile>/chord-files/cifras.xml<', '<chordSymbolSpelling>solfeggio<', '<fretOrientation>1<', '<fretCustomSuffix>th<', '<chordSymbolAFontStyle>1<',
-      '<chordSymbolAColor r="255" g="0" b="0" a="255"/>', '<chordSymbolAFrameType>1<', '<chordSymbolAFrameBgColor r="0" g="255" b="0" a="255"/>', '<chordSymbolAAlign>center,top<', '<user3Name>Meu estilo<']) expect(saved).toContain(one);
+      '<chordSymbolAColor r="255" g="0" b="0" a="128"/>', '<chordSymbolAFrameType>1<', '<chordSymbolAFrameBgColor r="0" g="255" b="0" a="255"/>', '<chordSymbolAAlign>center,top<', '<user3Name>Meu estilo<']) expect(saved).toContain(one);
     // One change, and Undo
     await page.locator('#score').focus();
     await page.keyboard.press('Control+z');

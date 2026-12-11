@@ -10,6 +10,7 @@
 // (Appearance) or "Show more", here the part opens in place. The controls are made once and take their values at each
 // refresh, so that a change does not take the focus, nor a click halfway, from the one in use.
 import './properties.css';
+import { colorField } from './colorField';
 import { BarCurve, BendCurve } from './curveEditors';
 import { lang, t } from './i18n';
 import { menuButton, type MenuNode } from './menus';
@@ -1908,23 +1909,14 @@ export class Properties {
   }
 
   private color(key = 'color', title: Word = 'color'): HTMLElement {
-    const input = document.createElement('input');
-    input.type = 'color';
-    input.dataset.prop = key;
-    // (the browser's chooser has no transparency: the color keeps the one it had, unless that hides it: a text's frame
-    // starts with no fill)
-    input.addEventListener('change', () => {
-      const { value } = this.property(key);
-      const alpha = typeof value === 'string' ? value.slice(7) : '';
-      this.host.set(key, input.value + (alpha === '00' ? '' : alpha));
-    });
+    const field = colorField(word(title), false, (color) => this.host.set(key, color));
+    field.input.dataset.prop = key;
     const mixed = make('span', 'prop-unit', '--');
     const line = make('span', 'prop-color');
-    line.append(input, mixed);
+    line.append(field.el, mixed);
     this.updates.push(() => {
       const { value, enabled } = this.property(key);
-      input.disabled = !enabled;
-      input.value = typeof value === 'string' ? value.slice(0, 7) : '#000000';
+      field.show(typeof value === 'string' ? value : '#000000', enabled);
       mixed.hidden = !enabled || value !== null;
     });
     return this.resettable(key, title, this.labelled(title, line));

@@ -87,14 +87,6 @@ textarea.pd-text {
 .pd-row > input.pd-text {
   flex: 0 1 14em;
 }
-.pd-color {
-  width: 56px;
-  height: var(--hit);
-  padding: 2px;
-  border: 1px solid var(--ink);
-  background: #fff;
-  cursor: pointer;
-}
 .pd .btn {
   height: auto;
   min-height: var(--hit);
