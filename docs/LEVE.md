@@ -82,7 +82,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - [ ] **L10q. Plugins [Opus]**: Plugins > Gerenciar e a página do início (os plugins do MuseScore são QML).
 - [ ] **L10r. Preferências restantes [Sonnet]**: Aparência, Atalhos, Pastas, Avançado (com "Palette scale", que o painel já lê de `leve.paletteScale`, L10g2) e o salvamento automático.
 - [ ] **L10s. Configuração de reprodução e Áreas de trabalho [Sonnet]**: o diálogo, as áreas e o seletor da barra de status.
-- [ ] **L10t. Ajuda e Sobre [Sonnet]**: atualizações, diagnóstico, Sobre, acessibilidade, F1, configurações de fábrica e Aprender.
+- [ ] **L10t. Ajuda e Sobre (com o usuário) [Sonnet]**: atualizações, diagnóstico, Sobre, acessibilidade, F1, configurações de fábrica e Aprender.
 - [ ] **L9r16. Os outros avisos coloridos da tela [Opus]**: a nota que a harpa não toca pelo diagrama de pedais (`TDraw` da nota) e a cifra mal escrita (`Harmony::curColor`), que o MuseScore também só pinta fora da impressão; pelo `showWarnings` do L9r15. Os de Visualizar > Exibir (traste em conflito, compasso irregular) vão com o L10m.
 - [ ] **L2k36. Os espaços do grego e do cirílico de `segoe-greek` no `pdftotext` [Opus]**: linhas que o xpdf junta ou separa diferente do app.
 - [ ] **L2k28. O "♭" e o "♮" num texto em Segoe UI [Opus]**: a fonte do Windows que o app usa para eles, e os avanços.
@@ -117,7 +117,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - 2026-12-08 (usuário): o usuário só tem iPhone. A medição em aparelho de verdade (L7h, L5u) é no iPhone, com os números mostrados pela própria página (L7i), e não num Android pelo USB.
 - 2026-12-08 (usuário): os atalhos que o navegador toma (Ctrl+N e outros) ganham uma versão com Alt, mostrada no menu, e o Ctrl continua valendo (L12). Publicar até o L10c antes de anunciar aos usuários; depois, o usuário decide os próximos passos.
 - 2026-12-08 (usuário): as Paletas (L10g), as Propriedades (L10h) e o que se liga a elas (L10j, L10d, L10f) vêm primeiro na fila.
-- 2026-12-10 (usuário): o nome MuseScore não aparece no app, fora a frase de que ele foi feito em cima do MuseScore (L14). Vale para todo texto novo.
+- 2026-12-10 (usuário): o nome MuseScore não aparece no app, fora a frase de que ele foi feito em cima do MuseScore (L14). Vale para todo texto novo. Desde 2026-12-11, saem também as telas que só falam dele (Sobre, partes da Ajuda e do Aprender): não construí-las; a lista, com o usuário.
 
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
 
