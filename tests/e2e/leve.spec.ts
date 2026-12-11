@@ -11111,6 +11111,110 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
   });
 
+  // Item L10e: Add > Text > Lyrics (Ctrl+L) and the lyric's keys (-, Space, Shift+- and Backspace at its start),
+  // Tools > Copy lyrics to clipboard, and another program's text pasted into a lyric a syllable at a time, the rest left on
+  // the clipboard. (That the .mscx of each step, and the clipboard after, are the real app's, tools/leve/check-chords.mjs
+  // checks.)
+  test('Lyrics: Ctrl+L, the syllables by the keys, Copy lyrics, and the paste a syllable at a time', async ({ page, context }) => {
+    test.setTimeout(180_000);
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/chords/base.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    const mscx = async () => {
+      const { files } = await dumpOf(page);
+      return Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+    };
+    // (each lyric as "<text><syllabic>/<verse>", in the file's order)
+    const lyrics = async () =>
+      [...(await mscx()).matchAll(/<Lyrics>([\s\S]*?)<\/Lyrics>/g)].map(([, body]) => {
+        const tag = (name: string) => new RegExp(`<${name}>([^<]*)</${name}>`).exec(body)?.[1] ?? '';
+        return `${tag('text')}${tag('syllabic') ? ` ${tag('syllabic')}` : ''}${tag('no') ? `/${tag('no')}` : ''}`;
+      });
+    const input = page.locator('.text-edit-input');
+    const frame = page.locator('.edit-text .text-frame');
+    const toNote = (beat: number) =>
+      expect(async () => {
+        await page.locator('#score').focus();
+        await page.keyboard.press('Control+Home');
+        for (let i = 0; i < beat; i++) await page.keyboard.press('ArrowRight');
+        await expect(page.locator('#status')).toContainText(new RegExp(`Nota;.*Compasso: 1; Batida: ${beat};`), { timeout: 2000 });
+      }).toPass({ timeout: 15_000 });
+
+    // Ctrl+L on the first note: "Hel", - to the next note, "lo", Space, "world"
+    await toNote(1);
+    await page.keyboard.press('Control+l');
+    await expect(frame).toHaveCount(1);
+    await expect(input).toBeFocused();
+    await page.keyboard.type('Hel');
+    await page.keyboard.press('-');
+    await page.keyboard.type('lo');
+    await page.keyboard.press('Space');
+    await page.keyboard.type('world');
+    await page.screenshot({ path: 'test-results/lyrics-1600.png' });
+    await page.keyboard.press('Escape');
+    await expect(frame).toHaveCount(0);
+    await expect.poll(lyrics).toEqual(['Hel begin', 'lo end', 'world']);
+    // On the fourth note: "ab", Space to the next measure, "x", Backspace twice (the second at its start: back to "ab",
+    // all of it selected, the empty one left going), "c", Shift+- and Esc (the next note's new lyric left empty goes, and
+    // with it the melisma, as in the app: lyrics-steps.json's sixth step)
+    await toNote(4);
+    await page.keyboard.press('Control+l');
+    await expect(frame).toHaveCount(1);
+    await expect(input).toBeFocused();
+    await page.keyboard.type('ab');
+    await page.keyboard.press('Space');
+    await page.keyboard.type('x');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('c');
+    await page.keyboard.press('Shift+Minus');
+    await page.keyboard.press('Escape');
+    await expect(frame).toHaveCount(0);
+    await expect.poll(lyrics).toEqual(['Hel begin', 'lo end', 'world', 'c']);
+
+    // Tools > Copy lyrics to clipboard
+    await page.getByRole('menuitem', { name: 'Ferramentas' }).click();
+    await page.getByRole('menuitem', { name: /^Copiar letras para a área de transferência/ }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('Hello world c');
+
+    // Another program's text pasted into a new lyric (the second verse of the first note): its first syllable, to the
+    // next note; again, the next one; the rest is left on the clipboard
+    await page.evaluate(() => navigator.clipboard.writeText('Twin-kle lit-tle star'));
+    await toNote(1);
+    await page.keyboard.press('Control+l');
+    await expect(frame).toHaveCount(1);
+    await expect(input).toBeFocused();
+    await page.keyboard.press('Control+v');
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('kle lit-tle star');
+    await page.keyboard.press('Control+v');
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('lit-tle star');
+    await page.keyboard.press('Escape');
+    await expect.poll(lyrics).toEqual(['Hel begin', 'Twin begin/1', 'lo end', 'kle end/1', 'world', 'c']);
+
+    // The other screens: a lyric edited, its frame and the box typed in focused (a phone's keyboard)
+    for (const [width, height] of [
+      [820, 1180],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await toNote(3);
+      await page.keyboard.press('Control+l');
+      await expect(frame).toHaveCount(1);
+      await expect(input).toBeFocused();
+      await page.keyboard.type('la');
+      await page.screenshot({ path: `test-results/lyrics-${width}.png` });
+      await page.keyboard.press('Control+z');
+      await expect(frame).toHaveCount(0);
+    }
+    expect(errors).toEqual([]);
+  });
+
   // Item L10f: the chord symbols typed, the next one by Space, ";" and Ctrl+Right (and a phone keyboard's space); the
   // Properties panel's Chord symbol section, with its button for the fretboard diagram; and Tools > Realize chord symbols.
   // (That the .mscx of each step is the real app's, tools/leve/check-chords.mjs checks.)

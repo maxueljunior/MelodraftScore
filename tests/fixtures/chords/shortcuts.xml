@@ -528,6 +528,7 @@
     </SC>
   <SC>
     <key>copy-lyrics-to-clipboard</key>
+    <seq>Ctrl+Alt+Shift+F8</seq>
     </SC>
   <SC>
     <key>notation-swap</key>

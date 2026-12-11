@@ -17,6 +17,7 @@ import {
   imageClipboard,
   pastedImage,
   putOnSystemClipboard,
+  putTextLater,
   readSystemClipboard,
   readTextClipboard,
   systemClipboardCurrent,
@@ -382,8 +383,9 @@ setupTextEdit({
     selectionShown?.text?.harmony ? 'harmony'
     : selectionShown?.text?.figuredBass ? 'figuredBass'
     : selectionShown?.text?.near ? 'near'
+    : selectionShown?.text?.lyrics ? 'lyrics'
     : null,
-  next: () => void noteAction('next-word'),
+  next: (code = 'next-word') => void noteAction(code),
   cancel: () => void noteAction('action://notation/cancel'),
 });
 
@@ -4871,11 +4873,15 @@ const TEXT_COMMANDS = [
   'sticking-text',
   // Item L10c3: it asks for its instrument (the engine's dialog "selectinstrument", as the palette's cell)
   'instrument-change-text',
+  // Item L10e: Add > Text > Lyrics (Ctrl+L)
+  'lyrics',
 ];
 /** Item L10f: the keys that move between the chord symbols (the beats' only there) and the figured bass as they are typed */
 const BEAT_MOVES = ['next-beat-TEXT', 'prev-beat-TEXT'];
 /** Item L10c3: the ones a fingering and a sticking move by, to the next or previous note's or rest's (navigateToNearText) */
 const NEAR_MOVES = ['next-word', 'next-text-element', 'prev-text-element'];
+/** Item L10e: the keys of the lyric edited (isEditingLyrics): -, Shift+-, Return, Down and Up */
+const LYRICS_KEYS = ['next-syllable', 'add-melisma', 'add-lyric-verse', 'next-lyric-verse', 'prev-lyric-verse'];
 const TEXT_MOVES = [
   ...NEAR_MOVES,
   ...['longa', 'breve', '1', '2', '4', '8', '16', '32', '64'].map((n) => `advance-${n}`),
@@ -5136,7 +5142,10 @@ function noteAction(code: string, args?: string, pasted?: string, midi = false):
         });
     }
     guideSignal({ type: 'action', code, done: result.done });
-    return { done: result.done, playInput: result.playInput, metronome: result.metronome, midiKeys: result.midiKeys };
+    // Item L10e: Edit > Paste into a lyric: what is left of the text, for the next paste (a Ctrl+V's is written in its
+    // gesture, by the paste event)
+    if (result.systemText !== undefined && code === PASTE && pasted === undefined) putTextLater(Promise.resolve(result.systemText));
+    return { done: result.done, playInput: result.playInput, metronome: result.metronome, midiKeys: result.midiKeys, systemText: result.systemText };
   });
   selectionQueue = run.catch(() => {});
   return run.catch((error: unknown) => {
@@ -5271,11 +5280,13 @@ const noteCommand = (code: string): Command => ({
   run: () => void noteAction(code),
   notation: true,
 });
+/** Item L10e: the text an action puts on the system's clipboard alone (Copy lyrics to clipboard, a lyric's paste) */
+const systemTextOf = (run: Promise<MidiActionResult | null>): Promise<string | undefined> => run.then((result) => result?.systemText);
 /** Item L10f: whether the text edited moves to the next one by `code` */
 const textMoves = (code: string): boolean =>
   !!selectionShown?.text?.harmony ||
   (!!selectionShown?.text?.figuredBass && !BEAT_MOVES.includes(code)) ||
-  (!!selectionShown?.text?.near && NEAR_MOVES.includes(code));
+  ((!!selectionShown?.text?.near || !!selectionShown?.text?.lyrics) && NEAR_MOVES.includes(code));
 const COMMANDS: Record<string, Command> = {
   // Item L9r19: Edit grid, which the Inspector's "Configure grid" opens (item L10h)
   'edit-grid-size': {
@@ -5430,6 +5441,19 @@ const COMMANDS: Record<string, Command> = {
       { ...noteCommand(code), ctx: 'text' as const, enabled: () => needsScore.enabled() && !!selectionShown?.text && textMoves(code) },
     ]),
   ),
+  // Item L10e: the lyric edited's keys, before the others of the same key (- is also flat, Up and Down the pitch's)
+  ...Object.fromEntries(
+    LYRICS_KEYS.map((code) => [
+      code,
+      { ...noteCommand(code), ctx: 'text' as const, enabled: () => needsScore.enabled() && !!selectionShown?.text?.lyrics },
+    ]),
+  ),
+  // Item L10e: Tools > Copy lyrics to clipboard (NotationInteraction::copyLyrics: the lyrics as text, alone on the
+  // system's clipboard), the clipboard written in the gesture
+  'copy-lyrics-to-clipboard': {
+    ...noteCommand('copy-lyrics-to-clipboard'),
+    run: () => putTextLater(systemTextOf(noteAction('copy-lyrics-to-clipboard'))),
+  },
   ...Object.fromEntries(
     ['notation-move-left-quickly', 'notation-move-right-quickly'].map((code) => [
       code,
@@ -5768,7 +5792,10 @@ function shortcutOf(event: KeyboardEvent): string {
       ? ','
       : event.code === 'Period' || (event.key === '>' && event.code !== 'IntlBackslash')
         ? '.'
-        : '';
+        : // (item L10e: and Shift+- of the lyrics' melisma, which types "_")
+          event.code === 'Minus'
+          ? '-'
+          : '';
   if (shiftMark) key = shiftMark;
   const parts: string[] = [];
   if (event.ctrlKey || event.metaKey) parts.push('Ctrl');
@@ -5933,7 +5960,12 @@ document.addEventListener('paste', (event) => {
   // Item L10c: into the text edited, another program's text (pasteIntoTextEdit), or the rich text of a copy made here
   if (target === view.textInput) {
     event.preventDefault();
-    if (view.textShown) void noteAction(PASTE, undefined, textPasted(event.clipboardData?.getData('text/plain') ?? ''));
+    if (!view.textShown) return;
+    const plain = event.clipboardData?.getData('text/plain') ?? '';
+    const pasted = noteAction(PASTE, undefined, textPasted(plain));
+    // Item L10e: into a lyric, another program's text leaves the clipboard with what is after the syllable taken
+    // (pasteIntoTextEdit), written in this gesture
+    if (selectionShown?.text?.lyrics) putTextLater(systemTextOf(pasted), plain);
     return;
   }
   if (target.closest?.('.pop, dialog') || target.matches?.('input, textarea, [contenteditable="true"]')) return;

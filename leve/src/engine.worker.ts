@@ -2596,6 +2596,7 @@ async function handle(data: EngineRequest): Promise<void> {
           saved?: string;
           clipboard?: string;
           plainText?: string;
+          systemText?: string;
           playInput?: boolean;
           metronome?: number;
           outsideStack?: boolean;
@@ -2630,6 +2631,7 @@ async function handle(data: EngineRequest): Promise<void> {
             warnings: parsed.warnings,
             copied: parsed.clipboard,
             copiedText: parsed.plainText,
+            systemText: parsed.systemText,
             playInput: parsed.playInput,
             metronome: parsed.metronome,
             outsideStack: parsed.outsideStack,

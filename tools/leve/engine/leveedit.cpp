@@ -4272,6 +4272,8 @@ bool textStyleOf(const std::string& code, TextStyleType& type)
         { "chord-text", TextStyleType::HARMONY_A }, { "roman-numeral-text", TextStyleType::HARMONY_ROMAN },
         { "nashville-number-text", TextStyleType::HARMONY_NASHVILLE }, { "fingering-text", TextStyleType::FINGERING },
         { "sticking-text", TextStyleType::STICKING },
+        //! (item L10e: registerAction("lyrics", [this]() { addText(TextStyleType::LYRICS_ODD); }))
+        { "lyrics", TextStyleType::LYRICS_ODD },
     };
     for (const auto& [name, style] : codes) {
         if (code == name) {
@@ -4964,16 +4966,43 @@ void deleteText(Score* score)
 
 //! NotationInteraction::pasteSelection and pasteIntoTextEdit on the text edited ("Paste"): the rich text a text's copy
 //! gave, or else the plain text, from `clipboard` ("<MIME type>\n<data>": TextEditData::mimeRichTextFormat or
-//! "text/plain"). (A lyric takes only its syllable and goes on to the next, item L10e.)
-void pasteText(Score* score, const std::string& clipboard)
+//! "text/plain"). Item L10e: a lyric takes only the first syllable of another program's text (extractSyllable) and goes
+//! on to the next one as its separator says ("-" navigateToNextSyllable, "_" addMelisma, else navigateToLyrics), all in
+//! the paste's command; the rest of the text is what the clipboard keeps for the next paste (out.systemText)
+String extractSyllable(const String& text);
+void navigateNextSyllable(Score* score, leve::ActionOut& out);
+void addMelisma(Score* score, leve::ActionOut& out);
+void navigateLyrics(Score* score, bool back, bool moveOnly, bool end, leve::ActionOut& out);
+void pasteText(Score* score, const std::string& clipboard, leve::ActionOut& out)
 {
     TextBase* text = toTextBase(s_editData.element);
     const size_t lineEnd = clipboard.find('\n');
     const std::string type = lineEnd == std::string::npos ? std::string() : clipboard.substr(0, lineEnd);
     const String data = lineEnd == std::string::npos ? String() : String::fromUtf8(clipboard.substr(lineEnd + 1).c_str());
     score->startCmd(TranslatableString("undoableAction", "Paste"));
-    if (type == TextEditData::mimeRichTextFormat || type == "text/plain") {
+    if (type == TextEditData::mimeRichTextFormat) {
         text->paste(s_editData, data);
+    } else if (type == "text/plain") {
+        const bool lyrics = text->isLyrics();
+        const String textForPaste = (!data.startsWith(u'<') || !data.contains(u'>')) && lyrics ? extractSyllable(data) : data;
+        text->paste(s_editData, textForPaste);
+        if (!textForPaste.isEmpty() && lyrics) {
+            out.click.wasRange = score->selection().isRange();
+            if (textForPaste.endsWith(u'-')) {
+                navigateNextSyllable(score, out);
+            } else if (textForPaste.endsWith(u'_')) {
+                addMelisma(score, out);
+            } else {
+                navigateLyrics(score, false, false, false, out);
+            }
+            out.click.isRange = score->selection().isRange();
+            out.click.changed = true;
+            //! (QString::remove(0, indexOf + size): the text after the syllable)
+            const int at = static_cast<int>(data.indexOf(textForPaste));
+            const int removed = std::max(0, std::min(static_cast<int>(data.size()), at + static_cast<int>(textForPaste.size())));
+            out.systemTextSet = true;
+            out.systemText = data.mid(removed).toStdString();
+        }
     }
     score->endCmd();
     leve::noteInputSelectionNotify(score);
@@ -5188,7 +5217,7 @@ bool textMoves(const Score* score, const TextMove& move)
     }
     const EngravingItem* text = s_editData.element;
     return text->isHarmony() || (text->isFiguredBass() && move.to != TextMove::To::BEAT)
-           || (nearText(text) && move.to == TextMove::To::NEAR);
+           || ((nearText(text) || text->isLyrics()) && move.to == TextMove::To::NEAR);
 }
 
 //! NotationInteraction::harmonySegment
@@ -5542,12 +5571,678 @@ void navigateNearText(Score* score, bool back, leve::ActionOut& out)
     }
 }
 
-//! NotationActionController's navigation of the text edited: the chord symbol left is heard (playElements) when it has a
-//! text
-void navigateText(Score* score, const TextMove& move, leve::ActionOut& out)
+// --- Item L10e: the lyrics as they are typed (NotationInteraction's navigateToLyrics, navigateToNextSyllable, addMelisma,
+// navigateToLyricsVerse and addLyricsVerse, copied there from ScoreView's lyricsTab, lyricsMinus, lyricsUnderscore,
+// lyricsUpDown and lyricsReturn)
+
+//! registerAction("next-syllable", &Interaction::navigateToNextSyllable, &Controller::isEditingLyrics) and the others
+const char NEXT_SYLLABLE[] = "next-syllable";
+const char ADD_MELISMA[] = "add-melisma";
+const char ADD_LYRIC_VERSE[] = "add-lyric-verse";
+const char NEXT_LYRIC_VERSE[] = "next-lyric-verse";
+const char PREV_LYRIC_VERSE[] = "prev-lyric-verse";
+//! registerAction("copy-lyrics-to-clipboard", &Interaction::copyLyrics)
+const char COPY_LYRICS[] = "copy-lyrics-to-clipboard";
+
+bool lyricsActionCode(const std::string& code)
+{
+    return code == NEXT_SYLLABLE || code == ADD_MELISMA || code == ADD_LYRIC_VERSE || code == NEXT_LYRIC_VERSE || code == PREV_LYRIC_VERSE;
+}
+
+//! NotationActionController::isEditingLyrics
+bool editingLyrics(const Score* score)
+{
+    return textEditing(score) && s_editData.element->isLyrics() && score->selection().element() == s_editData.element;
+}
+
+//! A lyric made where the navigation goes, as the one left is (its verse, style, placement and font style)
+Lyrics* newLyricsLike(ChordRest* cr, track_idx_t track, int verse, TextStyleType styleType, PlacementV placement,
+                      PropertyFlags pFlags, FontStyle fStyle, PropertyFlags fFlags, LyricsSyllabic syllabic)
+{
+    Lyrics* lyrics = Factory::createLyrics(cr);
+    lyrics->setTrack(track);
+    lyrics->setParent(cr);
+    lyrics->setVerse(verse);
+    lyrics->setTextStyleType(styleType);
+    lyrics->setPlacement(placement);
+    lyrics->setPropertyFlags(Pid::PLACEMENT, pFlags);
+    lyrics->setSyllabic(syllabic);
+    lyrics->setFontStyle(fStyle);
+    lyrics->setPropertyFlags(Pid::FONT_STYLE, fFlags);
+    return lyrics;
+}
+
+//! A partial dash or melisma coming into `cr` from before a repeat (navigateToNextSyllable and addMelisma)
+PartialLyricsLine* newPartialLyricsLine(Score* score, ChordRest* cr, int verse, PlacementV placement, bool melisma, const Fraction& ticks)
+{
+    PartialLyricsLine* line = Factory::createPartialLyricsLine(score->dummy());
+    line->setIsEndMelisma(melisma);
+    line->setVerse(verse);
+    line->setPlacement(placement);
+    line->setTick(cr->tick());
+    line->setTicks(ticks);
+    line->setTrack(cr->track());
+    line->setTrack2(cr->track());
+    return line;
+}
+
+//! The lyric a navigation went to, edited (NotationInteraction::startEditText) and shown
+void editLyricsGoneTo(Score* score, Lyrics* lyrics, leve::ActionOut& out)
+{
+    startEditText(score, lyrics, PointF());
+    leve::noteInputSelectionNotify(score);
+    out.click.show = lyrics;
+}
+
+//! NotationInteraction::navigateToLyrics(back, moveOnly, end): Space (next-word, not moveOnly), Shift+Space and Left at
+//! the start (prev-text-element), Right at the end (next-text-element): the lyric of the next or previous chord (or rest
+//! with one), made when there is none, with the syllables of the one left and of it as a Space (not moveOnly) makes them
+void navigateLyrics(Score* score, bool back, bool moveOnly, bool end, leve::ActionOut& out)
+{
+    Lyrics* lyrics = toLyrics(s_editData.element);
+    const track_idx_t track = lyrics->track();
+    Segment* segment = lyrics->segment();
+    const int verse = lyrics->verse();
+    const PlacementV placement = lyrics->placement();
+    const PropertyFlags pFlags = lyrics->propertyFlags(Pid::PLACEMENT);
+    const FontStyle fStyle = lyrics->fontStyle();
+    const PropertyFlags fFlags = lyrics->propertyFlags(Pid::FONT_STYLE);
+    const TextStyleType styleType = lyrics->textStyleType();
+
+    Segment* nextSegment = segment;
+    while ((nextSegment = back ? nextSegment->prev1(SegmentType::ChordRest) : nextSegment->next1(SegmentType::ChordRest))) {
+        EngravingItem* el = nextSegment->element(track);
+        if (!el) {
+            continue;
+        }
+        if (el->isChord() || (el->isRest() && toChordRest(el)->lyrics(verse, placement))) {
+            break;
+        }
+    }
+    if (!nextSegment) {
+        return;
+    }
+
+    endEditText(score);
+
+    //! the lyric moved from: this one or one before it, when Spaces skipped chords
+    Lyrics* fromLyrics = nullptr;
+    if (!back) {
+        while (segment) {
+            ChordRest* cr = toChordRest(segment->element(track));
+            if (cr) {
+                fromLyrics = cr->lyrics(verse, placement);
+                if (fromLyrics) {
+                    break;
+                }
+            }
+            segment = segment->prev1(SegmentType::ChordRest);
+        }
+    }
+
+    ChordRest* cr = toChordRest(nextSegment->element(track));
+    if (!cr) {
+        return;
+    }
+    Lyrics* nextLyrics = cr->lyrics(verse, placement);
+    bool newLyrics = false;
+    if (!nextLyrics) {
+        nextLyrics = newLyricsLike(cr, track, verse, styleType, placement, pFlags, fStyle, fFlags, LyricsSyllabic::SINGLE);
+        newLyrics = true;
+    }
+
+    score->startCmd(TranslatableString("undoableAction", "Navigate to lyrics"));
+    if (fromLyrics && !moveOnly) {
+        //! (arrived at by a Space: it can be the beginning of a word, and the one left its end)
+        switch (nextLyrics->syllabic()) {
+        case LyricsSyllabic::SINGLE:
+        case LyricsSyllabic::BEGIN:
+            break;
+        case LyricsSyllabic::END:
+            nextLyrics->undoChangeProperty(Pid::SYLLABIC, int(LyricsSyllabic::SINGLE));
+            break;
+        case LyricsSyllabic::MIDDLE:
+            nextLyrics->undoChangeProperty(Pid::SYLLABIC, int(LyricsSyllabic::BEGIN));
+            break;
+        }
+        switch (fromLyrics->syllabic()) {
+        case LyricsSyllabic::SINGLE:
+        case LyricsSyllabic::END:
+            break;
+        case LyricsSyllabic::BEGIN:
+            fromLyrics->undoChangeProperty(Pid::SYLLABIC, int(LyricsSyllabic::SINGLE));
+            break;
+        case LyricsSyllabic::MIDDLE:
+            fromLyrics->undoChangeProperty(Pid::SYLLABIC, int(LyricsSyllabic::END));
+            break;
+        }
+        if (fromLyrics->separator() && !fromLyrics->separator()->isEndMelisma()) {
+            fromLyrics->undoChangeProperty(Pid::LYRIC_TICKS, Fraction::fromTicks(0));
+        }
+    }
+    if (newLyrics) {
+        score->undoAddElement(nextLyrics);
+    }
+    score->endCmd();
+    score->select(nextLyrics, SelectType::SINGLE, 0);
+    score->setLayoutAll();
+
+    editLyricsGoneTo(score, nextLyrics, out);
+    TextCursor* cursor = nextLyrics->cursor();
+    if (end) {
+        nextLyrics->selectAll(cursor);
+    } else if (!newLyrics) {
+        cursor->movePosition(TextCursor::MoveOperation::End, TextCursor::MoveMode::MoveAnchor);
+        cursor->movePosition(TextCursor::MoveOperation::Start, TextCursor::MoveMode::KeepAnchor);
+    }
+}
+
+//! NotationInteraction::navigateToNextSyllable ("-"): the lyric of the next chord, the two joined by a dash (and the
+//! partial dashes around repeats)
+void navigateNextSyllable(Score* score, leve::ActionOut& out)
+{
+    Lyrics* lyrics = toLyrics(s_editData.element);
+    ChordRest* initialCR = lyrics->chordRest();
+    const bool hasPrecedingRepeat = initialCR->hasPrecedingJumpItem();
+    const bool hasFollowingRepeat = initialCR->hasFollowingJumpItem();
+    const track_idx_t track = lyrics->track();
+    track_idx_t toLyricTrack = track;
+    Segment* segment = lyrics->segment();
+    const int verse = lyrics->verse();
+    const PlacementV placement = lyrics->placement();
+    const PropertyFlags pFlags = lyrics->propertyFlags(Pid::PLACEMENT);
+    const FontStyle fStyle = lyrics->fontStyle();
+    const PropertyFlags fFlags = lyrics->propertyFlags(Pid::FONT_STYLE);
+    const TextStyleType styleType = lyrics->textStyleType();
+
+    //! the next chord (or another voice's with a lyric of the verse)
+    Segment* nextSegment = segment;
+    while ((nextSegment = nextSegment->next1(SegmentType::ChordRest))) {
+        EngravingItem* el = nextSegment->element(track);
+        if (!el || !el->isChord()) {
+            const track_idx_t strack = trackZeroVoice(track);
+            const track_idx_t etrack = strack + VOICES;
+            for (track_idx_t t = strack; t < etrack; ++t) {
+                el = nextSegment->element(t);
+                if (el && el->isChord() && toChord(el)->lyrics(verse, placement)) {
+                    toLyricTrack = t;
+                    break;
+                }
+            }
+        }
+        if (el && el->isChord()) {
+            break;
+        }
+    }
+    if (!segmentsAreAdjacent(segment, nextSegment)) {
+        nextSegment = nullptr;
+    }
+    if (!nextSegment && !hasFollowingRepeat && !hasPrecedingRepeat) {
+        return;
+    }
+
+    PartialLyricsLine* prevPartialLyricsLine = findPrevPartialLyricsLineDash(lyrics);
+
+    endEditText(score);
+
+    //! the lyric moved from: this one or one before it, extended by several dashes
+    Lyrics* fromLyrics = nullptr;
+    Segment* curSeg = segment;
+    while (segment && segmentsAreAdjacent(segment, curSeg)) {
+        ChordRest* cr = toChordRest(segment->element(track));
+        if (!cr) {
+            segment = segment->prev1(SegmentType::ChordRest);
+            continue;
+        }
+        fromLyrics = cr->lyrics(verse, placement);
+        if (fromLyrics) {
+            break;
+        }
+        segment = segment->prev1(SegmentType::ChordRest);
+    }
+
+    if (!nextSegment) {
+        score->startCmd(TranslatableString("undoableAction", "Navigate to next syllable"));
+        if (fromLyrics && hasFollowingRepeat) {
+            //! a dash with no end syllable, before a repeat
+            switch (fromLyrics->syllabic()) {
+            case LyricsSyllabic::BEGIN:
+            case LyricsSyllabic::MIDDLE:
+                break;
+            case LyricsSyllabic::SINGLE:
+                fromLyrics->undoChangeProperty(Pid::SYLLABIC, int(LyricsSyllabic::BEGIN));
+                break;
+            case LyricsSyllabic::END:
+                fromLyrics->undoChangeProperty(Pid::SYLLABIC, int(LyricsSyllabic::MIDDLE));
+                break;
+            }
+            fromLyrics->undoChangeProperty(Pid::LYRIC_TICKS, Fraction(0, 1));
+            score->setLayoutAll();
+            score->endCmd();
+            return;
+        }
+        if (hasPrecedingRepeat) {
+            score->endCmd();
+            score->startCmd(TranslatableString("undoableAction", "Add partial lyrics dash"));
+            //! no lyric moved from: an incoming partial dash, the cursor not moved
+            score->undoAddElement(newPartialLyricsLine(score, initialCR, verse, placement, false, Fraction(0, 1)));
+            Lyrics* toLyrics = newLyricsLike(initialCR, track, verse, styleType, placement, pFlags, fStyle, fFlags, LyricsSyllabic::END);
+            score->undoAddElement(toLyrics);
+            score->endCmd();
+            score->select(toLyrics, SelectType::SINGLE, 0);
+            score->setLayoutAll();
+            editLyricsGoneTo(score, toLyrics, out);
+            toLyrics->selectAll(toLyrics->cursor());
+            return;
+        }
+    }
+
+    score->startCmd(TranslatableString("undoableAction", "Navigate to next syllable"));
+    ChordRest* cr = nextSegment ? toChordRest(nextSegment->element(toLyricTrack)) : nullptr;
+    Lyrics* toLyrics = cr ? cr->lyrics(verse, placement) : nullptr;
+    if (!toLyrics && !cr) {
+        //! (the desktop leaves its command open here; it is ended, with nothing in it)
+        score->endCmd();
+        return;
+    }
+    //! none in this track: another's
+    if (!toLyrics) {
+        const track_idx_t strack = trackZeroVoice(track);
+        const track_idx_t etrack = strack + VOICES;
+        for (track_idx_t t = strack; t < etrack; ++t) {
+            if (t == track) {
+                continue;
+            }
+            cr = toChordRest(nextSegment->element(t));
+            if (cr) {
+                toLyrics = cr->lyrics(verse, placement);
+                if (toLyrics) {
+                    break;
+                }
+            }
+        }
+    }
+    //! (a partial dash at the start of a measure after a repeat does not want it)
+    toLyrics = hasPrecedingRepeat && !fromLyrics ? nullptr : toLyrics;
+    cr = !toLyrics ? toChordRest(nextSegment->element(track)) : cr;
+
+    //! no dash between repeat sections that do not follow each other (1st volta, 2nd volta): partial dashes instead
+    if (cr && fromLyrics) {
+        Measure* toLyricsMeasure = cr->measure();
+        Measure* fromLyricsMeasure = fromLyrics->measure();
+        if (toLyricsMeasure != fromLyricsMeasure && fromLyricsMeasure->lastChordRest(track)->hasFollowingJumpItem()) {
+            const std::vector<Measure*> previousRepeats = findPreviousRepeatMeasures(toLyricsMeasure);
+            const bool inPrecedingRepeatSeg = std::find(previousRepeats.begin(), previousRepeats.end(), fromLyricsMeasure) != previousRepeats.end();
+            if (!previousRepeats.empty() && !inPrecedingRepeatSeg) {
+                fromLyrics = nullptr;
+            }
+        }
+    }
+
+    const bool startIncomingPartialDash = hasPrecedingRepeat && !fromLyrics && !prevPartialLyricsLine && lyrics->xmlText().empty();
+    const bool newLyrics = !toLyrics || startIncomingPartialDash;
+    if (newLyrics) {
+        ChordRest* toLyricsChord = startIncomingPartialDash ? initialCR : cr;
+        toLyrics = newLyricsLike(toLyricsChord, track, verse, styleType, placement, pFlags, fStyle, fFlags, LyricsSyllabic::END);
+    } else if (toLyrics->syllabic() == LyricsSyllabic::BEGIN) {
+        //! (arrived at by a dash: not the first nor alone)
+        toLyrics->undoChangeProperty(Pid::SYLLABIC, int(LyricsSyllabic::MIDDLE));
+    } else if (toLyrics->syllabic() == LyricsSyllabic::SINGLE) {
+        toLyrics->undoChangeProperty(Pid::SYLLABIC, int(LyricsSyllabic::END));
+    }
+
+    if (fromLyrics) {
+        //! (left by a dash: not alone nor the last, and no melisma)
+        switch (fromLyrics->syllabic()) {
+        case LyricsSyllabic::BEGIN:
+        case LyricsSyllabic::MIDDLE:
+            break;
+        case LyricsSyllabic::SINGLE:
+            fromLyrics->undoChangeProperty(Pid::SYLLABIC, int(LyricsSyllabic::BEGIN));
+            break;
+        case LyricsSyllabic::END:
+            fromLyrics->undoChangeProperty(Pid::SYLLABIC, int(LyricsSyllabic::MIDDLE));
+            break;
+        }
+        fromLyrics->undoChangeProperty(Pid::LYRIC_TICKS, Fraction(0, 1));
+    } else if (hasPrecedingRepeat && !prevPartialLyricsLine) {
+        score->undoAddElement(newPartialLyricsLine(score, initialCR, verse, lyrics->placement(), false, Fraction(0, 1)));
+    } else if (prevPartialLyricsLine) {
+        const Fraction tickDiff = cr->tick() - prevPartialLyricsLine->tick2();
+        prevPartialLyricsLine->undoMoveEnd(tickDiff);
+        score->undoAddElement(prevPartialLyricsLine);
+        prevPartialLyricsLine->triggerLayout();
+    }
+    if (newLyrics) {
+        score->undoAddElement(toLyrics);
+    }
+    score->endCmd();
+    score->select(toLyrics, SelectType::SINGLE, 0);
+    score->setLayoutAll();
+    editLyricsGoneTo(score, toLyrics, out);
+    toLyrics->selectAll(toLyrics->cursor());
+}
+
+//! NotationInteraction::addMelisma ("_"): the lyric's extension line to the next chord, whose lyric is edited (made when
+//! there is none); with no next chord, the line to the end of this one and the lyric left selected
+void addMelisma(Score* score, leve::ActionOut& out)
+{
+    Lyrics* lyrics = toLyrics(s_editData.element);
+    ChordRest* initialCR = lyrics->chordRest();
+    const bool hasPrecedingRepeat = initialCR->hasPrecedingJumpItem();
+    const track_idx_t track = lyrics->track();
+    Segment* segment = lyrics->segment();
+    const int verse = lyrics->verse();
+    const PlacementV placement = lyrics->placement();
+    const PropertyFlags pFlags = lyrics->propertyFlags(Pid::PLACEMENT);
+    const FontStyle fStyle = lyrics->fontStyle();
+    const PropertyFlags fFlags = lyrics->propertyFlags(Pid::FONT_STYLE);
+    const Fraction endTick = segment->tick(); // a previous melisma cannot extend beyond this point
+    endEditText(score);
+
+    Segment* nextSegment = segment;
+    while ((nextSegment = nextSegment->next1(SegmentType::ChordRest))) {
+        EngravingItem* el = nextSegment->element(track);
+        if (el && el->isChord()) {
+            break;
+        }
+    }
+    if (!segmentsAreAdjacent(segment, nextSegment)) {
+        nextSegment = nullptr;
+    }
+
+    //! the lyric moved from: this one or one before it, extended by several underscores (or a partial melisma)
+    Segment* curSeg = segment;
+    Lyrics* fromLyrics = nullptr;
+    PartialLyricsLine* prevPartialLyricsLine = nullptr;
+    while (segment && segmentsAreAdjacent(segment, curSeg)) {
+        ChordRest* cr = toChordRest(segment->element(track));
+        if (cr) {
+            fromLyrics = cr->lyrics(verse, placement);
+            if (fromLyrics) {
+                break;
+            }
+            auto spanners = score->spannerMap().findOverlapping(cr->tick().ticks(), cr->endTick().ticks());
+            for (auto& spanner : spanners) {
+                if (!spanner.value->isPartialLyricsLine() || spanner.value->staffIdx() != cr->staffIdx()) {
+                    continue;
+                }
+                PartialLyricsLine* lyricsLine = toPartialLyricsLine(spanner.value);
+                if (lyricsLine->verse() != verse || lyricsLine->placement() != placement || !lyricsLine->isEndMelisma()) {
+                    continue;
+                }
+                prevPartialLyricsLine = lyricsLine;
+                break;
+            }
+            if (prevPartialLyricsLine) {
+                break;
+            }
+        }
+        segment = segment->prev1(SegmentType::ChordRest);
+        //! (a rest in this track stops it)
+        EngravingItem* e = segment ? segment->element(track) : nullptr;
+        if (e && !e->isChord()) {
+            break;
+        }
+    }
+
+    //! a one-chord melisma: a temporary duration
+    if (fromLyrics == lyrics && nextSegment) {
+        score->startCmd(TranslatableString("undoableAction", "Enter lyrics extension line"));
+        lyrics->undoChangeProperty(Pid::LYRIC_TICKS, Lyrics::TEMP_MELISMA_TICKS);
+        score->setLayoutAll();
+        score->endCmd();
+    }
+
+    auto getPartialLyricLineEndSegment = [&]() -> Fraction {
+        Segment* endSegment = segment;
+        while (endSegment && endSegment->tick() < endTick) {
+            endSegment = endSegment->nextCR(track, true);
+        }
+        EngravingItem* endSegmentElement = endSegment->element(track);
+        if (endSegment->tick() == endTick && endSegmentElement && endSegmentElement->isChord()) {
+            Segment* endChordSeg = endSegment;
+            Chord* endChord = toChord(endSegmentElement);
+            endSegment = endChordSeg->nextCR(track, false);
+            if (!endSegment || endSegment->tick() > endChord->endTick()) {
+                endSegment = endChordSeg;
+                while (endSegment && endSegment->tick() < endChord->endTick()) {
+                    endSegment = endSegment->nextCR(muse::nidx, true);
+                }
+            }
+        }
+        return endSegment ? endSegment->tick() : score->endTick();
+    };
+
+    if (!nextSegment) {
+        score->startCmd(TranslatableString("undoableAction", "Enter lyrics extension line"));
+        if (fromLyrics) {
+            switch (fromLyrics->syllabic()) {
+            case LyricsSyllabic::SINGLE:
+            case LyricsSyllabic::END:
+                break;
+            default:
+                fromLyrics->undoChangeProperty(Pid::SYLLABIC, int(LyricsSyllabic::END));
+                break;
+            }
+            if (fromLyrics->segment()->tick() < endTick
+                || (endTick + initialCR->actualTicks() == segment->measure()->endTick() && initialCR->hasFollowingJumpItem())) {
+                const Fraction ticks = std::max(endTick - fromLyrics->segment()->tick(), Lyrics::TEMP_MELISMA_TICKS);
+                fromLyrics->undoChangeProperty(Pid::LYRIC_TICKS, ticks);
+            }
+        }
+        if (hasPrecedingRepeat && !prevPartialLyricsLine) {
+            score->undoAddElement(newPartialLyricsLine(score, initialCR, verse, lyrics->placement(), true, initialCR->ticks()));
+        } else if (prevPartialLyricsLine) {
+            const Fraction tickDiff = getPartialLyricLineEndSegment() - prevPartialLyricsLine->tick2();
+            prevPartialLyricsLine->undoMoveEnd(tickDiff);
+        }
+        if (fromLyrics) {
+            score->select(fromLyrics, SelectType::SINGLE, 0);
+        }
+        score->setLayoutAll();
+        score->endCmd();
+        leve::noteInputSelectionNotify(score);
+        return;
+    }
+
+    ChordRest* nextCR = toChordRest(nextSegment->element(track));
+    //! no melisma between repeat sections that do not follow each other: a partial one instead
+    if (nextCR && fromLyrics) {
+        Measure* toLyricsMeasure = nextCR->measure();
+        Measure* fromLyricsMeasure = fromLyrics->measure();
+        if (toLyricsMeasure != fromLyricsMeasure && fromLyricsMeasure->lastChordRest(track)->hasFollowingJumpItem()) {
+            const std::vector<Measure*> previousRepeats = findPreviousRepeatMeasures(toLyricsMeasure);
+            const bool inPrecedingRepeatSeg = std::find(previousRepeats.begin(), previousRepeats.end(), fromLyricsMeasure) != previousRepeats.end();
+            if (!previousRepeats.empty() && !inPrecedingRepeatSeg) {
+                fromLyrics = nullptr;
+            }
+        }
+    }
+
+    score->startCmd(TranslatableString("undoableAction", "Enter lyrics extension line"));
+    Lyrics* toLyrics = nextCR->lyrics(verse, placement);
+    const bool newLyrics = toLyrics == nullptr;
+    if (!toLyrics) {
+        toLyrics = newLyricsLike(nextCR, track, verse, TextStyleType::LYRICS_ODD, placement, pFlags, fStyle, fFlags, LyricsSyllabic::SINGLE);
+        toLyrics->setTextStyleType(toLyrics->isEven() ? TextStyleType::LYRICS_EVEN : TextStyleType::LYRICS_ODD);
+    } else if (toLyrics->syllabic() == LyricsSyllabic::MIDDLE) {
+        //! (arrived at by an underscore: no dashes before it)
+        toLyrics->undoChangeProperty(Pid::SYLLABIC, int(LyricsSyllabic::BEGIN));
+    } else if (toLyrics->syllabic() == LyricsSyllabic::END) {
+        toLyrics->undoChangeProperty(Pid::SYLLABIC, int(LyricsSyllabic::SINGLE));
+    }
+    if (fromLyrics) {
+        //! (left by an underscore: no dashes after it, and its melisma not past toLyrics)
+        switch (fromLyrics->syllabic()) {
+        case LyricsSyllabic::SINGLE:
+        case LyricsSyllabic::END:
+            break;
+        default:
+            fromLyrics->undoChangeProperty(Pid::SYLLABIC, int(LyricsSyllabic::END));
+            break;
+        }
+        if (fromLyrics->segment()->tick() < endTick) {
+            fromLyrics->undoChangeProperty(Pid::LYRIC_TICKS, endTick - fromLyrics->segment()->tick());
+        }
+    } else if (hasPrecedingRepeat && !prevPartialLyricsLine) {
+        score->undoAddElement(newPartialLyricsLine(score, initialCR, verse, lyrics->placement(), true, initialCR->ticks()));
+    } else if (prevPartialLyricsLine) {
+        const Fraction tickDiff = getPartialLyricLineEndSegment() - prevPartialLyricsLine->tick2();
+        prevPartialLyricsLine->undoMoveEnd(tickDiff);
+        prevPartialLyricsLine->triggerLayout();
+    }
+    score->endCmd();
+
+    score->startCmd(TranslatableString("undoableAction", "Enter lyrics extension line"));
+    if (newLyrics) {
+        score->undoAddElement(toLyrics);
+    }
+    score->endCmd();
+
+    score->select(toLyrics, SelectType::SINGLE, 0);
+    editLyricsGoneTo(score, toLyrics, out);
+    toLyrics->selectAll(toLyrics->cursor());
+}
+
+//! NotationInteraction::navigateToLyricsVerse (Up and Down): the verse above or below on the same chord, made when there
+//! is none (below only to the chord's last verse)
+void navigateLyricsVerse(Score* score, bool up, leve::ActionOut& out)
+{
+    Lyrics* lyrics = toLyrics(s_editData.element);
+    const track_idx_t track = lyrics->track();
+    ChordRest* cr = lyrics->chordRest();
+    int verse = lyrics->verse();
+    const PlacementV placement = lyrics->placement();
+    const PropertyFlags pFlags = lyrics->propertyFlags(Pid::PLACEMENT);
+    const FontStyle fStyle = lyrics->fontStyle();
+    const PropertyFlags fFlags = lyrics->propertyFlags(Pid::FONT_STYLE);
+    const TextStyleType styleType = lyrics->textStyleType();
+    if (up) {
+        if (verse == 0) {
+            return;
+        }
+        --verse;
+    } else {
+        ++verse;
+        if (verse > cr->lastVerse(placement)) {
+            return;
+        }
+    }
+
+    endEditText(score);
+
+    lyrics = cr->lyrics(verse, placement);
+    if (!lyrics) {
+        lyrics = Factory::createLyrics(cr);
+        lyrics->setTrack(track);
+        lyrics->setParent(cr);
+        lyrics->setVerse(verse);
+        lyrics->setTextStyleType(styleType);
+        lyrics->setPlacement(placement);
+        lyrics->setPropertyFlags(Pid::PLACEMENT, pFlags);
+        lyrics->setFontStyle(fStyle);
+        lyrics->setPropertyFlags(Pid::FONT_STYLE, fFlags);
+        score->startCmd(TranslatableString("undoableAction", "Navigate to verse"));
+        score->undoAddElement(lyrics);
+        score->endCmd();
+    }
+    score->select(lyrics, SelectType::SINGLE, 0);
+    editLyricsGoneTo(score, lyrics, out);
+    lyrics = toLyrics(s_editData.element);
+    score->setLayoutAll();
+    score->update();
+    lyrics->selectAll(lyrics->cursor());
+}
+
+//! NotationInteraction::addLyricsVerse (Enter): a new verse below on the same chord, edited
+void addLyricsVerse(Score* score, leve::ActionOut& out)
+{
+    Lyrics* oldLyrics = toLyrics(s_editData.element);
+    const FontStyle fStyle = oldLyrics->fontStyle();
+    const PropertyFlags fFlags = oldLyrics->propertyFlags(Pid::FONT_STYLE);
+
+    endEditText(score);
+
+    score->startCmd(TranslatableString("undoableAction", "Add lyrics verse"));
+    Lyrics* lyrics = Factory::createLyrics(oldLyrics->chordRest());
+    lyrics->setTrack(oldLyrics->track());
+    lyrics->setParent(oldLyrics->chordRest());
+    lyrics->setPlacement(oldLyrics->placement());
+    lyrics->setPropertyFlags(Pid::PLACEMENT, oldLyrics->propertyFlags(Pid::PLACEMENT));
+    lyrics->setVerse(oldLyrics->verse() + 1);
+    lyrics->setTextStyleType(lyrics->isEven() ? TextStyleType::LYRICS_EVEN : TextStyleType::LYRICS_ODD);
+    lyrics->setFontStyle(fStyle);
+    lyrics->setPropertyFlags(Pid::FONT_STYLE, fFlags);
+    score->undoAddElement(lyrics);
+    score->endCmd();
+
+    score->select(lyrics, SelectType::SINGLE, 0);
+    editLyricsGoneTo(score, lyrics, out);
+}
+
+//! The lyrics' actions on the lyric edited
+void lyricsAction(Score* score, const std::string& code, leve::ActionOut& out)
 {
     out.click.wasRange = score->selection().isRange();
-    if (nearText(s_editData.element)) {
+    if (code == NEXT_SYLLABLE) {
+        navigateNextSyllable(score, out);
+    } else if (code == ADD_MELISMA) {
+        addMelisma(score, out);
+    } else if (code == ADD_LYRIC_VERSE) {
+        addLyricsVerse(score, out);
+    } else {
+        navigateLyricsVerse(score, code == PREV_LYRIC_VERSE, out);
+    }
+    out.click.isRange = score->selection().isRange();
+    out.click.changed = true;
+}
+
+//! notationinteraction.cpp's extractSyllable: the first syllable of a text pasted into a lyric, with the separator after
+//! it (a space, "-", "_" or a line break)
+String extractSyllable(const String& text)
+{
+    std::u16string s = text.toStdU16String();
+    //! (the line breaks, each run of them one "\n"; a first one removes them all)
+    std::u16string joined;
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == u'\r' || s[i] == u'\n') {
+            while (i + 1 < s.size() && (s[i + 1] == u'\r' || s[i + 1] == u'\n')) {
+                ++i;
+            }
+            joined += u'\n';
+        } else {
+            joined += s[i];
+        }
+    }
+    if (!joined.empty() && joined.front() == u'\n') {
+        joined.erase(std::remove(joined.begin(), joined.end(), u'\n'), joined.end());
+    }
+    //! (QRegularExpression's \S: not a white space character, as QChar::isSpace)
+    const auto space = [](char16_t c) {
+        return c == u' ' || (c >= u'\t' && c <= u'\r') || c == 0x85 || c == 0xA0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200A)
+               || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000;
+    };
+    size_t textPos = 0;
+    while (textPos < joined.size() && space(joined[textPos])) {
+        ++textPos;
+    }
+    if (textPos == joined.size()) {
+        return String();
+    }
+    size_t splitPos = joined.find_first_of(u"_ -\n", textPos);
+    splitPos = splitPos == std::u16string::npos ? joined.size() : splitPos + 1;
+    return String(joined.substr(textPos, splitPos - textPos).c_str());
+}
+
+//! NotationActionController's navigation of the text edited: the chord symbol left is heard (playElements) when it has a
+//! text. Item L10e: a lyric's (navigateToLyrics: next-word is not moveOnly)
+void navigateText(Score* score, const TextMove& move, leve::ActionOut& out, bool moveOnly = true)
+{
+    out.click.wasRange = score->selection().isRange();
+    if (s_editData.element->isLyrics()) {
+        navigateLyrics(score, move.back, moveOnly, false, out);
+    } else if (nearText(s_editData.element)) {
         navigateNearText(score, move.back, out);
     } else if (s_editData.element->isHarmony()) {
         //! (one left empty goes away with its editing)
@@ -5569,15 +6264,20 @@ void navigateText(Score* score, const TextMove& move, leve::ActionOut& out)
 //! gives to the shortcuts: -1 for Left's (prev-text-element), 1 for Right's (next-text-element), 2 with a modifier (Ctrl's
 //! is notation-move-left-quickly, whose navigateToTextElementInNearMeasure does nothing there; the others are left
 //! alone), 0 for a key the text takes. Here, so that the keys typed one after the other go in their order.
+//! Item L10e: and a lyric's (Lyrics::isEditAllowed), whose Backspace at the first column is Left's too (the second key of
+//! prev-text-element)
 int nearTextEdge(const Score* score, const std::string& args)
 {
-    if (!textEditing(score) || !nearText(s_editData.element)) {
+    if (!textEditing(score) || !(nearText(s_editData.element) || s_editData.element->isLyrics())) {
         return 0;
     }
     std::istringstream in(args);
     int key = 0;
     int mods = 0;
-    if (!(in >> key >> mods) || (key != Key_Left && key != Key_Right)) {
+    if (in >> key >> mods && key == Key_Backspace && s_editData.element->isLyrics()) {
+        key = Key_Left;
+    }
+    if (key != Key_Left && key != Key_Right) {
         return 0;
     }
     const TextBase* text = toTextBase(s_editData.element);
@@ -7273,7 +7973,7 @@ bool leve::actionKnown(const std::string& code)
            || code == EDIT_STRINGS || code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG || code == PERCUSSION_DRUMSET
            || code == DRUM_NOTE || code == DRUM_APPLY || code == MIDI_INPUT || code == MIDI_REALTIME_ADVANCE || l10bAction(code)
            || l10cAction(code) || l10fAction(code) || textMoveCode(code) || code == PALETTE_APPLY || code == PALETTE_DROP || cellActionOf(code).family != CellFamily::NONE
-           || l10hAction(code) || lineAction(code);
+           || l10hAction(code) || lineAction(code) || lyricsActionCode(code) || code == COPY_LYRICS;
 }
 
 const std::vector<std::pair<Note*, int> >& leve::midiNotesEntered()
@@ -7291,7 +7991,7 @@ bool leve::actionMayEdit(const std::string& code)
            || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code) || l9r5Action(code) || code == EDIT_STRINGS
            || code == EDIT_KEY || code == EDIT_DRAG || code == PERCUSSION_DRUMSET || code == DRUM_APPLY || code == MIDI_INPUT
            || code == MIDI_REALTIME_ADVANCE || l10bAction(code) || l10cMayEdit(code) || l10fAction(code) || textMoveCode(code) || code == PALETTE_APPLY || code == PALETTE_DROP
-           || cellActionOf(code).family != CellFamily::NONE || l10hAction(code) || lineAction(code);
+           || cellActionOf(code).family != CellFamily::NONE || l10hAction(code) || lineAction(code) || lyricsActionCode(code);
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -7343,6 +8043,10 @@ bool leve::actionEnabled(Score* score, const std::string& code)
     if (textMoveCode(code)) {
         //! Item L10f: while a chord symbol or a figured bass is edited
         return textMoves(score, textMoveOf(code));
+    }
+    if (lyricsActionCode(code)) {
+        //! Item L10e: isEditingLyrics
+        return editingLyrics(score);
     }
     if (code == ADD_DYNAMIC || hairpinAction(code)) {
         //! noteOrRestSelected (item L10d: the hairpins' too)
@@ -7408,7 +8112,7 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
             return true;
         }
         if (code == PASTE) {
-            pasteText(score, args);
+            pasteText(score, args, out);
             return true;
         }
         if (code == DELETE_SELECTION) {
@@ -7440,8 +8144,13 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
             return textFormat(score, code, args);
         }
         if (const TextMove move = textMoveOf(code); textMoves(score, move)) {
-            //! Item L10f
-            navigateText(score, move, out);
+            //! Item L10f (item L10e: a lyric's next-word is not moveOnly)
+            navigateText(score, move, out, code != "next-word");
+            return true;
+        }
+        if (lyricsActionCode(code) && editingLyrics(score)) {
+            //! Item L10e
+            lyricsAction(score, code, out);
             return true;
         }
         if (code == TEXT_INSERT) {
@@ -7508,6 +8217,12 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
             out.click.wasRange = out.click.isRange = score->selection().isRange();
             out.click.changed = true;
             return startEditSelected(score, args, code == EDIT_ELEMENT);
+        }
+        if (code == COPY_LYRICS) {
+            //! Item L10e: NotationInteraction::copyLyrics, the clipboard's text (QClipboard::setText)
+            out.systemTextSet = true;
+            out.systemText = score->extractLyrics().toStdString();
+            return true;
         }
     }
 

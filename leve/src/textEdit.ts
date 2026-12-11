@@ -69,18 +69,25 @@ export function typedOf(event: KeyboardEvent): string {
 }
 
 /** Item L10f: the texts whose keys move to the next one (Harmony and FiguredBass; item L10c3: 'near', Fingering and
- *  Sticking, which go to the next note's or rest's) */
-export type MovingText = 'harmony' | 'figuredBass' | 'near' | null;
+ *  Sticking, which go to the next note's or rest's; item L10e: 'lyrics', Lyrics) */
+export type MovingText = 'harmony' | 'figuredBass' | 'near' | 'lyrics' | null;
 
 /** TextBase::isEditAllowed: whether the text edited takes the key (`key` Qt's, `mods` as modifiersOf, `typed` its text);
  *  item L10f: Harmony's and FiguredBass's too: Space (but Ctrl+Space, a space in the text), Ctrl+Left and Right and, in a
  *  chord symbol, ";" and ":" move to the next one, by their shortcuts; item L10c3: Fingering's and Sticking's Space. (Their
  *  Left at the first column and Right at the last go to the engine as the text's keys, which moves there: the page's
- *  idea of where the cursor is may be a key late.) */
+ *  idea of where the cursor is may be a key late.) Item L10e: Lyrics::isEditAllowed, whose "_", "-", Enter, Up and Down
+ *  (without a modifier, with Shift or on the number pad) are the lyrics' shortcuts (add-melisma, next-syllable,
+ *  add-lyric-verse, next- and prev-lyric-verse); its Left and Backspace at the first column and Right at the last, the
+ *  engine's, as a fingering's. */
 export function isEditAllowed(key: number, mods: number, typed: string, moving: MovingText = null): boolean {
   if (moving) {
     if (key === KEY_SPACE && mods !== 2) return false;
-    if (moving !== 'near' && (key === QT_KEYS.ArrowLeft || key === QT_KEYS.ArrowRight) && (mods & 2) !== 0) return false;
+    if (moving === 'lyrics' && (mods === 0 || mods === 1 || mods === 8)) {
+      if ([KEY_UNDERSCORE, KEY_MINUS, KEY_ENTER, QT_KEYS.Enter, QT_KEYS.ArrowUp, QT_KEYS.ArrowDown].includes(key)) return false;
+    }
+    const arrowsToEngine = moving === 'near' || moving === 'lyrics';
+    if (!arrowsToEngine && (key === QT_KEYS.ArrowLeft || key === QT_KEYS.ArrowRight) && (mods & 2) !== 0) return false;
     if (moving === 'harmony' && (key === KEY_SEMICOLON || key === KEY_COLON)) return false;
   }
   if (key === QT_KEYS.Shift || key === QT_KEYS.Escape || key === QT_KEYS.Tab) return false;
@@ -130,8 +137,9 @@ export interface TextEditHost {
   send(code: string, args: string): void;
   /** Item L10f: the kind of the text edited, when its keys move to the next one */
   moving(): MovingText;
-  /** Item L10f: to the next text, by a phone keyboard's space (next-word) */
-  next(): void;
+  /** Item L10f: to the next text, by a phone keyboard's space (next-word); item L10e: `code` a lyric's other key that a
+   *  phone keyboard types (next-syllable, add-melisma, add-lyric-verse) */
+  next(code?: string): void;
   /** Esc: the editing ends (action://notation/cancel) */
   cancel(): void;
 }
@@ -173,16 +181,21 @@ export function setupTextEdit(host: TextEditHost): void {
     if (event.isComposing || composing) return;
     switch (event.inputType) {
       case 'insertText':
-      case 'insertReplacementText':
+      case 'insertReplacementText': {
         event.preventDefault();
         if (!event.data) break;
-        // (item L10f: a phone keyboard's space, alone or after the word it suggests, moves as the key does)
-        if (host.moving() && event.data.endsWith(' ')) {
-          const word = event.data.trimEnd();
+        // (item L10f: a phone keyboard's space, alone or after the word it suggests, moves as the key does; item L10e: and
+        // a lyric's "-" and "_")
+        const moving = host.moving();
+        const last = event.data.slice(-1);
+        const move = !moving ? '' : last === ' ' ? 'next-word' : moving !== 'lyrics' ? '' : last === '-' ? 'next-syllable' : last === '_' ? 'add-melisma' : '';
+        if (move) {
+          const word = move === 'next-word' ? event.data.trimEnd() : event.data.slice(0, -1);
           if (word) host.send('text-input', word);
-          host.next();
+          host.next(move);
         } else host.send('text-input', event.data);
         break;
+      }
       case 'deleteContentBackward':
         event.preventDefault();
         key(QT_KEYS.Backspace);
@@ -194,7 +207,9 @@ export function setupTextEdit(host: TextEditHost): void {
       case 'insertLineBreak':
       case 'insertParagraph':
         event.preventDefault();
-        key(QT_KEYS.Enter, 0, '\r');
+        // (item L10e: a lyric's Enter is a new verse, add-lyric-verse)
+        if (host.moving() === 'lyrics') host.next('add-lyric-verse');
+        else key(QT_KEYS.Enter, 0, '\r');
         break;
       default:
         break;

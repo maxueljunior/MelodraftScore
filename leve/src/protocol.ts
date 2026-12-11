@@ -1408,6 +1408,9 @@ export type EngineResult = {
     copied?: string;
     /** Item L10c: a copy of the text edited: its plain text, which goes on the system's clipboard too */
     copiedText?: string;
+    /** Item L10e: the text the system's clipboard takes alone (Copy lyrics to clipboard; what is left of a text pasted
+     *  into a lyric, for the next paste) */
+    systemText?: string;
     /** Item L9r8: the input's notes are to be heard ('playInputNotes'): the pitch chosen in the note input by duration. */
     playInput?: boolean;
     /** Item L9r8: the metronome's click at this raw tick ('playMetronome'): the real-time advance by the pedal. */

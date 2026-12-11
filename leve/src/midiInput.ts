@@ -41,6 +41,8 @@ export interface MidiActionResult {
   metronome?: number;
   /** Item L9k: the notes the keys entered, as the piano keyboard marks them. */
   midiKeys?: PianoKeys;
+  /** Item L10e: the text the action puts on the system's clipboard alone (Copy lyrics to clipboard, a lyric's paste). */
+  systemText?: string;
 }
 
 /** The note input's methods as the toolbar marks them. */

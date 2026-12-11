@@ -4324,6 +4324,10 @@ char* leve_action(const char* code, const char* args, const char* view, const ch
     if (out.textCopied) {
         reply += ", \"plainText\": " + jsonText(String::fromStdString(out.plainText));
     }
+    //! Item L10e: the text the system clipboard takes alone (Copy lyrics to clipboard, a lyric's paste)
+    if (out.systemTextSet) {
+        reply += ", \"systemText\": " + jsonText(String::fromStdString(out.systemText));
+    }
     //! Item L9r8: the input's notes to hear (leve_play_input_notes) and the metronome's click (leve_play_metronome)
     if (out.playInput) {
         reply += ", \"playInput\": true";

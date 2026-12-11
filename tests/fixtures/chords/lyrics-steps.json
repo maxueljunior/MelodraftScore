@@ -1,0 +1,9 @@
+[
+  {"name":"Ctrl+L on a note, a syllable, - to the next, Space and a word","keys":["find:1","sel:notation-move-right:right","act:lyrics:ctrl+l","type:Hel","act:next-syllable:-","type:lo","act:next-word:space","type:world","esc"]},
+  {"name":"Shift+- twice: a melisma over two notes, then a word","keys":["find:3","sel:notation-move-right:right","act:lyrics:ctrl+l","type:long","act:add-melisma:shift+-","act:add-melisma:shift+-","type:end","esc"]},
+  {"name":"Enter: a second verse; Up and Down between the verses","keys":["find:5","sel:notation-move-right:right","act:lyrics:ctrl+l","type:one","act:add-lyric-verse:enter","type:two","act:prev-lyric-verse:up","type:1","act:next-lyric-verse:down","type:2","esc"]},
+  {"name":"Backspace at the start goes back, all selected; Right at the end on","keys":["find:7","sel:notation-move-right:right","act:lyrics:ctrl+l","type:ab","act:next-word:space","type:x","tk:16777219 0 :backspace","tk:16777219 0 :backspace","type:c","tk:16777236 0 :right","type:d","tk:16777234 0 :left","tk:16777234 0 :left","type:e","esc"]},
+  {"name":"Undo","keys":["undo"]},
+  {"name":"another program's text pasted three times: a syllable and the next, a word, a syllable and a melisma","keys":["find:9","sel:notation-move-right:right","act:lyrics:ctrl+l","clip:Twin-kle%20lit_tle%20star","paste:1","paste:2","paste:3","esc"]},
+  {"name":"Tools > Copy lyrics to clipboard","keys":["copylyrics"]}
+]

@@ -84,6 +84,9 @@ foreach($t in ((Get-Content "$dir\run.txt" -Raw) -split '\s+' | ? {$_})){
     'wins'{"wins: $([K]::Rects($p.Id))"}
     'clickpop'{$n=$a -split ',';$d=[K]::Smallest($p.Id,$w);if($d -eq [IntPtr]::Zero){throw "no popup"};[K]::Click($d,[int]$n[0],[int]$n[1],[byte[]]@())}
     'shotpop'{$d=[K]::Smallest($p.Id,$w);if($d -ne [IntPtr]::Zero){[K]::Shot($d,"$dir\$a.png")}}
+    # (item L10e: a text put on the clipboard, %20 its spaces; the clipboard's text saved as <name>.clip.txt)
+    'clip'{Set-Clipboard -Value $a.Replace('%20',' ')}
+    'clipget'{$c=Get-Clipboard -Raw;if($null -eq $c){$c=''};[IO.File]::WriteAllText("$dir\$a.clip.txt",$c)}
     'shotall'{$n=0;foreach($h in [K]::All($p.Id)){$n++;[K]::Shot($h,"$dir\$a-$n.png")}}
     'save'{$before=(Get-Item "$dir\base.mscz").LastWriteTime;[K]::Key($w,$p.Id,[byte]0x53,[byte[]]@(0x11),$false);for($i=0;$i -lt 24;$i++){Start-Sleep -Milliseconds 250;if((Get-Item "$dir\base.mscz").LastWriteTime -ne $before){break}};Start-Sleep -Milliseconds 800;if((Get-Item "$dir\base.mscz").LastWriteTime -eq $before){"$a not saved"}else{Copy-Item "$dir\base.mscz" "$dir\$a.mscz"}}
   }

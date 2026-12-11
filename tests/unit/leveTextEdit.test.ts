@@ -28,3 +28,36 @@ describe('a fingering or a sticking edited', () => {
     expect(isEditAllowed(LEFT, 2, '', null)).toBe(true);
   });
 });
+
+// Item L10e: a lyric's keys (Lyrics::isEditAllowed): "_", "-", Enter, Up and Down without a modifier, with Shift or on
+// the number pad are the lyrics' shortcuts (add-melisma, next-syllable, add-lyric-verse, next- and prev-lyric-verse);
+// Space goes to the next one; the arrows and Backspace go to the engine, which moves at the text's edges.
+const MINUS = 0x2d;
+const UNDERSCORE = 0x5f;
+const RETURN = 0x01000004;
+const NUM_ENTER = 0x01000005;
+const UP = 0x01000013;
+const DOWN = 0x01000015;
+const BACKSPACE = 0x01000003;
+
+describe('a lyric edited', () => {
+  it('gives -, _, Enter, Up and Down to the shortcuts, alone, with Shift or on the number pad', () => {
+    for (const key of [MINUS, UNDERSCORE, RETURN, NUM_ENTER, UP, DOWN]) {
+      for (const mods of [0, 1, 8]) expect(isEditAllowed(key, mods, '', 'lyrics')).toBe(false);
+      expect(isEditAllowed(key, 2, '', 'lyrics')).toBe(true);
+    }
+    expect(isEditAllowed(SPACE, 0, ' ', 'lyrics')).toBe(false);
+    expect(isEditAllowed(SPACE, 2, ' ', 'lyrics')).toBe(true);
+  });
+  it('takes the arrows and Backspace, Ctrl too, and the letters', () => {
+    for (const key of [LEFT, RIGHT, BACKSPACE]) {
+      expect(isEditAllowed(key, 0, '', 'lyrics')).toBe(true);
+      expect(isEditAllowed(key, 2, '', 'lyrics')).toBe(true);
+    }
+    expect(isEditAllowed(0x41, 0, 'a', 'lyrics')).toBe(true);
+  });
+  it('leaves the other texts their "-" and Enter', () => {
+    expect(isEditAllowed(MINUS, 0, '-', 'near')).toBe(true);
+    expect(isEditAllowed(RETURN, 0, '\r', null)).toBe(true);
+  });
+});

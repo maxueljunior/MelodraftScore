@@ -90,6 +90,11 @@ struct ActionOut {
     //! text (TextEditData::selectedPlainText) goes on the system clipboard too, as QMimeData::setText
     bool textCopied = false;
     std::string plainText;
+    //! Item L10e: the text that goes on the system clipboard alone (QClipboard::setText): Copy lyrics to clipboard's
+    //! (NotationInteraction::copyLyrics), and the rest of a text pasted into a lyric, for the next paste
+    //! (pasteIntoTextEdit)
+    bool systemTextSet = false;
+    std::string systemText;
     //! Item L9r8: the input state's notes are to be heard (PlaybackController::playNotes with the input's notes, staff
     //! and segment, as NotationActionController::handleNoteAction and moveInputNotes do by duration with "Play when
     //! setting pitch" on: the page's setting)

@@ -119,6 +119,36 @@ export function textPasted(plain: string): string {
   return lastRichText !== null && plain === lastPlainText ? lastRichText : `text/plain\n${plain}`;
 }
 
+/**
+ * Item L10e: a text that goes on the system's clipboard alone (QClipboard::setText), known only once the engine has
+ * answered: Tools > Copy lyrics to clipboard's lyrics, and what is left of a text pasted into a lyric, for the next paste
+ * (pasteIntoTextEdit). Called in the user's gesture: Safari writes the clipboard only then, and takes a text to come
+ * (ClipboardItem with a promise); elsewhere, or if that fails, the text is written once it is known. `text` undefined
+ * writes nothing (where the promise was given, the clipboard is left with `keep`, what it had).
+ */
+export function putTextLater(text: Promise<string | undefined>, keep = ''): void {
+  const plain = (value: string) => {
+    lastWriteOk = true;
+    lastPlainText = null;
+    lastRichText = null;
+    return value;
+  };
+  const later = () =>
+    void text.then((value) => {
+      if (value !== undefined) void navigator.clipboard?.writeText?.(plain(value)).catch(() => {});
+    });
+  if (typeof ClipboardItem === 'undefined' || typeof navigator.clipboard?.write !== 'function') {
+    later();
+    return;
+  }
+  try {
+    const blob = text.then((value) => new Blob([value === undefined ? keep : plain(value)], { type: 'text/plain' }));
+    navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]).catch(later);
+  } catch {
+    later();
+  }
+}
+
 /** Item L10c: Edit > Paste into the text edited: a text's copy (here or in another window) as the system's clipboard
  *  has it, or else its plain text; undefined when it can't be read (then the worker's). */
 export async function readTextClipboard(): Promise<string | undefined> {

@@ -17,6 +17,10 @@
 // in the recording; the engine asks for the instrument first, then is given the one the real app's dialog chose).
 // And item L10c5's dynamic-steps.json (dNN.mscz): the dynamics popup's buttons ("dynamic-popup <page> <index>"; the app's
 // clicks on its window, "clickpop:"), Ctrl+D, and a hairpin's grip dragged ("eng:drag", the recorder's "drag:").
+// And item L10e's lyrics-steps.json (yNN.mscz): Add > Text > Lyrics (Ctrl+L), the lyric's keys (Space, -, Shift+-, Enter,
+// Up, Down, and Backspace, Left and Right at its edges), another program's text pasted ("clip:" the text, "paste:<n>" a
+// Ctrl+V; all in one step, as the real app's save ends the editing) and Tools > Copy lyrics to clipboard ("copylyrics", Ctrl+Alt+Shift+F8 in the recording): after a paste and the
+// copy, the system clipboard's text is the real app's too (yNN-<n>.clip.txt and yNN.clip.txt, which the recorder saved).
 //   node tools/leve/check-chords.mjs [--write <folder>]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -85,7 +89,13 @@ const PALETTE_ACTIONS = JSON.parse(
 json(call('leve_action_palettes', 'number', ['string', 'number'], [PALETTE_ACTIONS, 0]));
 const master = json(call('leve_action_palettes', 'number', ['string', 'number'], ['', 1])).palettes;
 
-const TEXT_MOVE = /^(next-|prev-|advance-|notation-move|figured-bass$)/;
+const TEXT_MOVE = /^(next-|prev-|advance-|notation-move|figured-bass$|add-melisma$|add-lyric-verse$)/;
+// (item L10e: the text on the system clipboard, which a paste into a lyric takes and leaves the rest of)
+let systemClipboard = '';
+function clipboardIs(name, reply) {
+  const real = readFileSync(join(fixtures, `${name}.clip.txt`), 'utf8');
+  if (reply.systemText !== real) fail(`${name}: the clipboard has ${JSON.stringify(reply.systemText)}, the real app's ${JSON.stringify(real)}`);
+}
 function runStep(step, name) {
   for (const token of step.keys) {
     const [kind, what] = token.split(':');
@@ -140,6 +150,15 @@ function runStep(step, name) {
       if (!act(code, args.join(' ')).edited) fail(`${name}: ${what} did not edit`);
     } else if (token === 'esc') {
       act('action://notation/cancel');
+    } else if (kind === 'clip') {
+      systemClipboard = what.replaceAll('%20', ' ');
+    } else if (kind === 'paste') {
+      const reply = act('action://notation/paste', `text/plain\n${systemClipboard}`);
+      if (!reply.edited) fail(`${name}: the paste did not edit`);
+      clipboardIs(what ? `${name}-${what}` : name, reply);
+      systemClipboard = reply.systemText ?? systemClipboard;
+    } else if (token === 'copylyrics') {
+      clipboardIs(name, act('copy-lyrics-to-clipboard'));
     } else if (kind === 'pal') {
       // (the cell the real app's palette search finds for the name, and Enter: check-palettes.mjs)
       const found = searchPalettes(master, what.replaceAll('%20', ' '))[0];
@@ -235,5 +254,6 @@ checkSteps('fret-steps.json', 'f', 255, join(fixtures, 'c18.mscz'));
 checkSteps('panel-steps.json', 'g', 255, join(fixtures, 'c18.mscz'));
 checkSteps('near-steps.json', 'm', 255);
 checkSteps('dynamic-steps.json', 'd', 255);
+checkSteps('lyrics-steps.json', 'y', 255);
 console.log(failures ? `${failures} failures` : 'no failures');
 process.exit(failures ? 1 : 0);

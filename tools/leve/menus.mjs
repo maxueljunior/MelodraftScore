@@ -381,6 +381,8 @@ const TOOLBAR = [
   // Item L10f: the chord symbols (Ctrl+K) and the figured bass (Ctrl+G), and the keys that move between them
   'chord-text', 'figured-bass', 'next-word', 'next-text-element', 'prev-text-element', 'next-beat-TEXT', 'prev-beat-TEXT',
   ...['longa', 'breve', '1', '2', '4', '8', '16', '32', '64'].map((n) => `advance-${n}`),
+  // Item L10e: the keys of the lyric edited (-, Shift+-, Return, Down and Up)
+  'next-syllable', 'add-melisma', 'add-lyric-verse', 'next-lyric-verse', 'prev-lyric-verse',
   // Item L10g2: the palettes' search (Ctrl+F9) and the cell chosen applied (PaletteRootModel)
   'palette-search', 'apply-current-palette-element',
   // Item L10g3: the actions of the palettes' cells (the ornaments, the bowings, the grace notes, the beams, the
@@ -480,7 +482,11 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   'Create system from selection', 'Hide empty staves', 'Show empty staves', 'Reset empty staves visibility',
   // Item L10h5: the properties dialogs (EditStaff's prefer sharps or flats too: NotationParts::setPartSharpFlat)
   'Edit measure properties', 'Edit staff text properties', 'Edit time signature properties', 'Set sharps/flats no preference',
-  'Set prefer flats', 'Set prefer sharps', 'Set sharps/flats automatic'];
+  'Set prefer flats', 'Set prefer sharps', 'Set sharps/flats automatic',
+  // Item L10e: NotationInteraction::addText (Add > Text, which the Undo button showed in English since item L10c), and
+  // the lyrics' (navigateToLyrics, navigateToNextSyllable, addMelisma, navigateToLyricsVerse and addLyricsVerse)
+  'Add text', 'Navigate to lyrics', 'Navigate to next syllable', 'Add partial lyrics dash', 'Enter lyrics extension line',
+  'Navigate to verse', 'Add lyrics verse'];
 // Item L10b: the names with a count (TranslatableString("undoableAction", "Add %Ln measure(s)", nullptr, count), a
 // <message numerus="yes">): every plural form of each translation, as Qt's tr picks one by the count (undoTitle on the
 // page); a language without a translation has the source's text, its %Ln the count
