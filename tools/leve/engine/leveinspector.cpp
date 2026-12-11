@@ -9,7 +9,9 @@
  * fermatas, brackets, spacers, sectionbreaks, mmrests, measurerepeats, jumps, markers and playcounttext) and the rest of
  * the beams' (notation/notes/beams/beamsettingsmodel.cpp: feathering and height). Item L10h3: the lines', the slurs' and
  * ties', the dynamics' and expressions', the tempos', the lyrics' and the chord brackets' (notation/lines, dynamics,
- * expressions, tempos, lyrics, chordbrackets), and the Text section (text/textsettingsmodel.cpp).
+ * expressions, tempos, lyrics, chordbrackets), and the Text section (text/textsettingsmodel.cpp). Item L10h6: those of the
+ * ornaments, ambituses, images, symbols, bends and tremolo bars (notation/ornaments, ambituses, images, symbols, bends,
+ * tremolobars), and the chords of the fretboard diagrams' frame (frames/fretframe/fretframechordssettingsmodel.cpp).
  */
 #include "leveinspector.h"
 
@@ -26,6 +28,7 @@
 #include "engraving/dom/accidental.h"
 #include "engraving/dom/barline.h"
 #include "engraving/dom/beam.h"
+#include "engraving/dom/box.h"
 #include "engraving/dom/bracket.h"
 #include "engraving/dom/bracketItem.h"
 #include "engraving/dom/chord.h"
@@ -34,6 +37,7 @@
 #include "engraving/dom/dynamic.h"
 #include "engraving/dom/fret.h"
 #include "engraving/dom/glissando.h"
+#include "engraving/dom/guitarbend.h"
 #include "engraving/dom/hairpin.h"
 #include "engraving/dom/harmony.h"
 #include "engraving/dom/hook.h"
@@ -42,6 +46,7 @@
 #include "engraving/dom/mmrest.h"
 #include "engraving/dom/mscore.h"
 #include "engraving/dom/note.h"
+#include "engraving/dom/ornament.h"
 #include "engraving/dom/page.h"
 #include "engraving/dom/part.h"
 #include "engraving/dom/pedal.h"
@@ -58,7 +63,9 @@
 #include "engraving/dom/text.h"
 #include "engraving/dom/textlinebase.h"
 #include "engraving/dom/tremolotwochord.h"
+#include "engraving/dom/trill.h"
 #include "engraving/editing/editsystemlocks.h"
+#include "engraving/iengravingfontsprovider.h"
 #include "engraving/rendering/score/systemlayout.h"
 #include "engraving/style/style.h"
 #include "engraving/types/dimension.h"
@@ -95,6 +102,15 @@ const char SPAN_PRESET[] = "barline/spanPreset";
 const char STAFF_DEFAULT[] = "barline/staffDefault";
 //! Item L10h3: PedalSettingsModel::setLineType
 const char PEDAL_LINE_TYPE[] = "pedal/lineType";
+
+//! Item L10h6: AmbitusSettingsModel::matchRangesToStaff, BendSettingsModel::setBendCurve, and the buttons of the fretboard
+//! diagrams' frame's chords (FretFrameChordListModel and FretFrameChordsSettingsModel::resetList)
+const char AMBITUS_UPDATE[] = "ambitus/update";
+const char BEND_CURVE[] = "bend/curve";
+const char CHORD_VISIBLE[] = "fbox/chordVisible";
+const char CHORDS_UP[] = "fbox/chordsUp";
+const char CHORDS_DOWN[] = "fbox/chordsDown";
+const char CHORDS_RESET[] = "fbox/chordsReset";
 
 //! The notes' "Flag style", a style and not a property: a name of its own for "inspector-set"
 const char STRAIGHT_FLAGS[] = "straight-flags";
@@ -136,6 +152,9 @@ struct Lists {
     Items chordBrackets, texts;
     //! Item L10h5: the staff type changes (StaffTypeSettingsModel), and the instruments' names (InstrumentNameSettingsModel)
     Items staffTypes, instrumentNames;
+    //! Item L10h6: OrnamentSettingsModel, AmbitusSettingsModel, ImageSettingsModel, SymbolSettingsModel, BendSettingsModel and
+    //! TremoloBarSettingsModel
+    Items ornaments, ambituses, images, symbols, bends, tremoloBars;
     //! Item L10h4: the Playback's (PlaybackProxyModel; its notes, fermatas, glissandos and tempo changes are above), and the
     //! Score and part synchronization section's (PartsSettingsModel::requestElements)
     Items arpeggios, breaths, partLinks, partTexts, partExcludes;
@@ -366,10 +385,35 @@ void findSigns(Lists& lists)
             break;
         case ElementType::STAFFTYPE_CHANGE: lists.staffTypes.push_back(element);
             break;
+        //! (item L10h6: ElementRepositoryService::findOrnaments: a trill's ornament)
+        case ElementType::ORNAMENT: addOnce(lists.ornaments, element);
+            break;
+        case ElementType::TRILL_SEGMENT: addOnce(lists.ornaments, toTrillSegment(element)->trill()->ornament());
+            break;
+        case ElementType::AMBITUS: lists.ambituses.push_back(element);
+            break;
+        case ElementType::IMAGE: lists.images.push_back(element);
+            break;
+        case ElementType::SYMBOL:
+        case ElementType::SYSTEM_DIVIDER: lists.symbols.push_back(element);
+            break;
+        case ElementType::GUITAR_BEND_SEGMENT:
+        case ElementType::GUITAR_BEND_HOLD_SEGMENT: lists.bends.push_back(element);
+            break;
+        case ElementType::TREMOLOBAR: lists.tremoloBars.push_back(element);
+            break;
         default:
             break;
         }
     }
+    //! (item L10h6: BendSettingsModel::requestElements, one kind after the other; the system dividers after the symbols)
+    const auto byType = [](Items& items) {
+        std::stable_sort(items.begin(), items.end(), [](const EngravingItem* a, const EngravingItem* b) {
+            return a->type() < b->type();
+        });
+    };
+    byType(lists.bends);
+    std::stable_partition(lists.symbols.begin(), lists.symbols.end(), [](const EngravingItem* item) { return item->isSymbol(); });
 }
 
 //! Item L10h4: the Playback's lists, and the Score and part synchronization section's
@@ -533,6 +577,10 @@ struct Property {
     int part = 0;
 };
 
+//! Item L10h6: an ornament's interval: all of it (1: OrnamentTypes::BasicInterval), its step or its type
+constexpr int INTERVAL_STEP = 2;
+constexpr int INTERVAL_TYPE = 3;
+
 //! Item L10h3: what the lines with text have (TextLineSettingsModel)
 const std::initializer_list<Pid> LINE_PIDS = {
     Pid::LINE_VISIBLE, Pid::DIAGONAL, Pid::LINE_STYLE, Pid::LINE_WIDTH, Pid::DASH_LINE_LEN, Pid::DASH_GAP_LEN,
@@ -672,6 +720,28 @@ std::vector<Property> propertiesOf(const Lists& lists)
                                                   Pid::FRET_FRAME_H_ALIGN, Pid::TOP_GAP, Pid::BOTTOM_GAP,
                                                   Pid::PADDING_TO_NOTATION_ABOVE, Pid::PADDING_TO_NOTATION_BELOW, Pid::LEFT_MARGIN,
                                                   Pid::RIGHT_MARGIN, Pid::TOP_MARGIN, Pid::BOTTOM_MARGIN });
+    //! Item L10h6
+    addFrame(properties, "ornament", &lists.ornaments, { Pid::ARTICULATION_ANCHOR, Pid::ORNAMENT_SHOW_ACCIDENTAL, Pid::ORNAMENT_SHOW_CUE_NOTE });
+    properties.push_back({ "ornament", Pid::INTERVAL_ABOVE, &lists.ornaments, &lists.ornaments, "intervalAbove", 1 });
+    properties.push_back({ "ornament", Pid::INTERVAL_BELOW, &lists.ornaments, &lists.ornaments, "intervalBelow", 1 });
+    properties.push_back({ "ornament", Pid::INTERVAL_ABOVE, &lists.ornaments, &lists.ornaments, "intervalStep", INTERVAL_STEP });
+    properties.push_back({ "ornament", Pid::INTERVAL_ABOVE, &lists.ornaments, &lists.ornaments, "intervalType", INTERVAL_TYPE });
+    addFrame(properties, "ambitus", &lists.ambituses, { Pid::HEAD_GROUP, Pid::HEAD_TYPE, Pid::MIRROR_HEAD, Pid::LINE_WIDTH });
+    //! (AmbitusSettingsModel: the properties an ambitus uses again for its own)
+    const std::pair<const char*, Pid> ranges[] = {
+        { "topTpc", Pid::TPC1 }, { "bottomTpc", Pid::FBPARENTHESIS1 }, { "topOctave", Pid::FBPARENTHESIS3 },
+        { "bottomOctave", Pid::FBPARENTHESIS4 }, { "topPitch", Pid::PITCH }, { "bottomPitch", Pid::FBPARENTHESIS2 },
+    };
+    for (const auto& [name, pid] : ranges) {
+        properties.push_back({ "ambitus", pid, &lists.ambituses, &lists.ambituses, name });
+    }
+    addFrame(properties, "image", &lists.images, { Pid::LOCK_ASPECT_RATIO, Pid::AUTOSCALE, Pid::IMAGE_HEIGHT, Pid::IMAGE_WIDTH,
+                                                   Pid::SIZE_IS_SPATIUM, Pid::IMAGE_FRAMED });
+    addFrame(properties, "symbol", &lists.symbols, { Pid::SCORE_FONT, Pid::SYMBOLS_SIZE, Pid::SYMBOL_ANGLE });
+    addFrame(properties, "bend", &lists.bends, { Pid::DIRECTION, Pid::BEND_SHOW_HOLD_LINE, Pid::GUITAR_DIVE_TAB_POS, Pid::VIBRATO_LINE_TYPE,
+                                                 Pid::LINE_STYLE });
+    addFrame(properties, "tremolobar", &lists.tremoloBars, { Pid::TREMOLOBAR_TYPE, Pid::TREMOLOBAR_CURVE, Pid::LINE_WIDTH, Pid::MAG });
+    addFrame(properties, "fbox", &lists.fboxes, { Pid::FRET_FRAME_DIAGRAMS_ORDER });
     //! Item L10h3
     using Group = std::pair<const char*, const Items*>;
     const Group hairpins[] = { { "hairpin", &lists.hairpins }, { "cresc", &lists.crescs }, { "dim", &lists.dims } };
@@ -832,11 +902,17 @@ bool roundedPid(Pid pid)
     case Pid::FRAME_ROUND:
     case Pid::TUNING:
     case Pid::TIME_STRETCH:
+    case Pid::IMAGE_HEIGHT:
+    case Pid::IMAGE_WIDTH:
+    case Pid::MAG:
         return true;
     default:
         return false;
     }
 }
+
+//! Item L10h6: OrnamentTypes::BasicInterval, from 1: the seconds' types
+const IntervalType BASIC_INTERVALS[] = { IntervalType::AUTO, IntervalType::MAJOR, IntervalType::MINOR, IntervalType::AUGMENTED };
 
 //! Whether the panel shows the property in percent (item L10h4: a fermata's time stretch, not an arpeggio's)
 bool percentPid(Pid pid, const EngravingItem* element)
@@ -844,8 +920,12 @@ bool percentPid(Pid pid, const EngravingItem* element)
     if (pid == Pid::TIME_STRETCH) {
         return element->isFermata();
     }
+    if (pid == Pid::MAG) {
+        //! (item L10h6: not a tremolo bar's)
+        return element->type() != ElementType::TREMOLOBAR;
+    }
     return pid == Pid::TEMPO_CHANGE_FACTOR || pid == Pid::USER_STRETCH || pid == Pid::FRET_FRAME_TEXT_SCALE || pid == Pid::FRET_FRAME_DIAGRAM_SCALE
-           || pid == Pid::MUSICAL_SYMBOLS_SCALE || pid == Pid::MAG;
+           || pid == Pid::MUSICAL_SYMBOLS_SCALE || pid == Pid::SYMBOLS_SIZE;
 }
 
 //! AbstractInspectorModel::valueFromElementUnits, then the model's conversion (formatDoubleFunc for the leading space
@@ -876,6 +956,28 @@ std::string shownValue(Pid pid, const PropertyValue& value, const EngravingItem*
             list += (list.empty() ? "" : ",") + std::to_string(i);
         }
         return jsonString(list);
+    }
+    case P_TYPE::ORNAMENT_INTERVAL: {
+        //! Item L10h6: OrnamentSettingsModel::loadProperties
+        const OrnamentInterval interval = value.value<OrnamentInterval>();
+        if (part == INTERVAL_STEP) {
+            return std::to_string(static_cast<int>(interval.step));
+        }
+        if (part == INTERVAL_TYPE) {
+            return std::to_string(static_cast<int>(interval.type));
+        }
+        const auto found = std::find(std::begin(BASIC_INTERVALS), std::end(BASIC_INTERVALS), interval.type);
+        const bool basic = interval.step == IntervalStep::SECOND && found != std::end(BASIC_INTERVALS);
+        return std::to_string(basic ? found - std::begin(BASIC_INTERVALS) + 1 : 0);
+    }
+    case P_TYPE::PITCH_VALUES: {
+        //! Item L10h6: a tremolo bar's curve: "<time>,<pitch>[,1 with vibrato];..."
+        std::string points;
+        for (const PitchValue& point : value.value<PitchValues>()) {
+            points += (points.empty() ? "" : ";") + std::to_string(point.time) + "," + std::to_string(point.pitch)
+                      + (point.vibrato ? ",1" : "");
+        }
+        return jsonString(points);
     }
     case P_TYPE::TEMPO:
         real = value.value<BeatsPerSecond>().toBPM().val;
@@ -1018,6 +1120,31 @@ bool parseColor(const std::string& text, Color& color)
     return true;
 }
 
+//! Item L10h6: a curve's points, as shownValue gives them; false for a text that is not one
+bool parsePoints(const std::string& text, std::vector<std::vector<int> >& points)
+{
+    points.clear();
+    for (size_t from = 0; from <= text.size();) {
+        const size_t end = std::min(text.find(';', from), text.size());
+        std::vector<int> point;
+        for (size_t at = from; at <= end;) {
+            const size_t comma = std::min(text.find(',', at), end);
+            double real = 0.0;
+            if (!parseNumber(text.substr(at, comma - at), real) || real != std::floor(real) || std::abs(real) > 100000) {
+                return false;
+            }
+            point.push_back(static_cast<int>(real));
+            at = comma + 1;
+        }
+        if (point.size() < 2 || point.size() > 3) {
+            return false;
+        }
+        points.push_back(point);
+        from = end + 1;
+    }
+    return !points.empty();
+}
+
 //! A whole number from `min` to `max`, as the enum E's value
 template<typename E>
 bool parseEnum(const std::string& text, int min, int max, PropertyValue& out)
@@ -1104,6 +1231,27 @@ bool elementValue(Pid pid, const std::string& text, const EngravingItem* element
             from = comma + 1;
         }
         out = PropertyValue(list);
+        return true;
+    }
+    case P_TYPE::ORNAMENT_INTERVAL:
+        //! Item L10h6: OrnamentSettingsModel's onIntervalChanged
+        if (text.size() != 1 || text[0] < '1' || text[0] > '4') {
+            return false;
+        }
+        out = PropertyValue(OrnamentInterval(IntervalStep::SECOND, BASIC_INTERVALS[text[0] - '1']));
+        return true;
+    case P_TYPE::ORNAMENT_SHOW_ACCIDENTAL:
+        return parseEnum<OrnamentShowAccidental>(text, int(OrnamentShowAccidental::DEFAULT), int(OrnamentShowAccidental::ALWAYS), out);
+    case P_TYPE::PITCH_VALUES: {
+        std::vector<std::vector<int> > points;
+        if (!parsePoints(text, points)) {
+            return false;
+        }
+        PitchValues values;
+        for (const std::vector<int>& point : points) {
+            values.push_back(PitchValue(point[0], point[1], point.size() > 2 && point[2] != 0));
+        }
+        out = PropertyValue(values);
         return true;
     }
     case P_TYPE::ALIGN: {
@@ -1417,6 +1565,261 @@ void setStaffDefault(Score* score, const Items& barlines)
         }
     }
     score->endCmd();
+}
+
+//! Item L10h6: OrnamentSettingsModel::setIntervalStep and setIntervalType
+bool setOrnamentInterval(Score* score, const Items& ornaments, int part, const std::string& text)
+{
+    const bool isStep = part == INTERVAL_STEP;
+    const int last = isStep ? int(IntervalStep::OCTAVE) : int(IntervalType::DIMINISHED);
+    if (text.size() != 1 || text[0] < '0' || text[0] - '0' > last) {
+        return false;
+    }
+    score->startCmd(isStep ? TranslatableString("undoableAction", "Set ornament interval step")
+                    : TranslatableString("undoableAction", "Set ornament interval type"));
+    for (EngravingItem* item : ornaments) {
+        OrnamentInterval interval = toOrnament(item)->intervalAbove();
+        if (isStep) {
+            interval.step = static_cast<IntervalStep>(std::atoi(text.c_str()));
+            if (interval.isPerfect() && (interval.type == IntervalType::MAJOR || interval.type == IntervalType::MINOR)) {
+                interval.type = IntervalType::PERFECT;
+            } else if (!interval.isPerfect() && interval.type == IntervalType::PERFECT) {
+                interval.type = IntervalType::AUTO;
+            }
+        } else {
+            interval.type = static_cast<IntervalType>(std::atoi(text.c_str()));
+        }
+        item->undoChangeProperty(Pid::INTERVAL_ABOVE, interval);
+    }
+    score->endCmd();
+    return true;
+}
+
+//! Item L10h6: BendSettingsModel::guitarBend, and isHold
+GuitarBend* guitarBendOf(EngravingItem* item)
+{
+    return item->isGuitarBendHoldSegment() ? toGuitarBendHoldSegment(item)->guitarBendHold()->guitarBend()
+           : toGuitarBendSegment(item)->guitarBend();
+}
+
+//! A point of a bend's curve (BendTypes's CurvePoint): which ways it moves ("" none, "h", "v" or "b" both), and which of
+//! the curve's it is (0 none, 1 the start, 2 the middle, 3 the end)
+struct CurvePoint {
+    int time = 0;
+    int pitch = 0;
+    const char* moves = "";
+    bool dashed = false;
+    int name = 0;
+    bool limited = true;
+    bool generated = false;
+};
+
+constexpr int CURVE_MAX_TIME = 60;
+
+int bendAmountToCurvePitch(int amount)
+{
+    return amount / 4 * 100 + amount % 4 * 25;
+}
+
+int curvePitchToBendAmount(int pitch)
+{
+    return pitch / 100 * 4 + pitch % 100 / 25;
+}
+
+//! BendSettingsModel::loadBendCurve, of the first bend
+std::vector<CurvePoint> bendCurve(const Items& bends)
+{
+    if (bends.empty()) {
+        return {};
+    }
+    GuitarBend* bend = guitarBendOf(bends.front());
+    if (!bend) {
+        return {};
+    }
+    int endPitch = bendAmountToCurvePitch(bend->totBendAmountIncludingPrecedingBends());
+    int startPitch = endPitch - bendAmountToCurvePitch(bend->bendAmountInQuarterTones());
+    if (bends.front()->isGuitarBendHoldSegment()) {
+        return { { 0, endPitch, "", false, 0, true, true }, { CURVE_MAX_TIME, endPitch, "", true } };
+    }
+    if (!bend->isDive()) {
+        endPitch = std::max(endPitch, 0);
+    } else if (bend->bendType() == GuitarBendType::SCOOP) {
+        std::swap(startPitch, endPitch);
+    }
+    const int startTime = bend->startTimeFactor() * CURVE_MAX_TIME;
+    const int endTime = bend->endTimeFactor() * CURVE_MAX_TIME;
+    const int targetTime = bend->targetTimeFactor().has_value() ? bend->targetTimeFactor().value() * CURVE_MAX_TIME : endTime;
+    switch (bend->bendType()) {
+    case GuitarBendType::PRE_BEND:
+    case GuitarBendType::PRE_DIVE:
+        return { { 0, 0, "", false, 0, true, true }, { 0, endPitch, "", false, 0, true, true }, { endTime, endPitch, "v", true, 3 } };
+    case GuitarBendType::DIP:
+        return { { 0, startPitch, "", false, 0, true, true }, { startTime, startPitch, "h", true, 1 },
+            { targetTime, endPitch, "b", false, 2, false }, { endTime, startPitch, "h", false, 1 },
+            { CURVE_MAX_TIME, 0, "", true, 0, true, true } };
+    case GuitarBendType::SLIGHT_BEND:
+        return { { 0, startPitch, "", false, 0, true, true }, { startTime, startPitch, "h", true, 1 },
+            { endTime, endPitch, "h", false, 3 }, { CURVE_MAX_TIME, endPitch, "", true, 0, true, true } };
+    default:
+        return { { 0, startPitch, "", false, 0, true, true }, { startTime, startPitch, "h", true, 1 },
+            { endTime, endPitch, "b", false, 3, startPitch == 0 && !bend->isDive() },
+            { CURVE_MAX_TIME, endPitch, "", true, 0, true, true } };
+    }
+}
+
+//! BendSettingsModel::setBendCurve: the points as parsePoints gives them
+bool setBendCurve(Score* score, const Items& bends, const std::string& text)
+{
+    const std::vector<CurvePoint> now = bendCurve(bends);
+    std::vector<std::vector<int> > points;
+    if (now.empty() || bends.front()->isGuitarBendHoldSegment() || !parsePoints(text, points) || points.size() != now.size()) {
+        return false;
+    }
+    bool same = true;
+    for (size_t i = 0; i < points.size(); ++i) {
+        same = same && points[i][0] == now[i].time && points[i][1] == now[i].pitch;
+    }
+    if (same) {
+        return true;
+    }
+    GuitarBend* bend = guitarBendOf(bends.front());
+    const bool separateTarget = bend->bendType() == GuitarBendType::DIP;
+    const size_t end = separateTarget ? 3 : 2;
+    const size_t target = 2;
+    score->startCmd(TranslatableString("undoableAction", "Edit bend curve"));
+    if (points[target][1] != now[target].pitch) {
+        bend->changeBendAmount(curvePitchToBendAmount(points[target][1]), curvePitchToBendAmount(points[1][1]));
+    }
+    bend->undoChangeProperty(Pid::BEND_START_TIME_FACTOR, static_cast<float>(points[1][0]) / CURVE_MAX_TIME);
+    bend->undoChangeProperty(Pid::BEND_END_TIME_FACTOR, static_cast<float>(points[end][0]) / CURVE_MAX_TIME);
+    if (separateTarget) {
+        bend->undoChangeProperty(Pid::BEND_TARGET_TIME_FACTOR, static_cast<float>(points[target][0]) / CURVE_MAX_TIME);
+    }
+    score->endCmd();
+    return true;
+}
+
+//! Item L10h6: the bends' section past its properties, null without it (BendSettingsModel's update... functions and
+//! BendSettings.qml)
+std::string bendJson(const Items& bends)
+{
+    if (bends.empty()) {
+        return "null";
+    }
+    const auto all = [&bends](const std::function<bool(EngravingItem*)>& test) {
+        return std::all_of(bends.begin(), bends.end(), test);
+    };
+    //! (of the bends themselves, not their hold lines)
+    const auto tabBends = [&all](const std::function<bool(GuitarBendType)>& test) {
+        return all([&test](EngravingItem* item) {
+            return !item->isGuitarBendSegment() || (item->staffType() && item->staffType()->isTabStaff()
+                                                    && test(toGuitarBendSegment(item)->guitarBend()->bendType()));
+        });
+    };
+    const bool hold = all([](EngravingItem* item) {
+        return item->isGuitarBendHoldSegment() && guitarBendOf(item)->bendType() != GuitarBendType::DIP;
+    });
+    const bool showHold = !hold && tabBends([](GuitarBendType type) { return type != GuitarBendType::DIP; });
+    const bool tabPos = !hold && tabBends([](GuitarBendType type) { return type == GuitarBendType::DIVE || type == GuitarBendType::PRE_DIVE; });
+    const bool tab = all([](EngravingItem* item) { return !item->staffType() || item->staffType()->isTabStaff(); });
+    const bool dive = all([](EngravingItem* item) { return item->isGuitarBendSegment() && guitarBendOf(item)->isDive(); });
+    const bool dip = all([](EngravingItem* item) {
+        return item->isGuitarBendSegment() && guitarBendOf(item)->bendType() == GuitarBendType::DIP;
+    });
+    std::string curve;
+    for (const CurvePoint& point : bendCurve(bends)) {
+        curve += std::string(curve.empty() ? "" : ", ") + "{\"time\": " + std::to_string(point.time) + ", \"pitch\": "
+                 + std::to_string(point.pitch) + ", \"moves\": \"" + point.moves + "\", \"dashed\": " + jsonBool(point.dashed)
+                 + ", \"name\": " + std::to_string(point.name) + ", \"limited\": " + jsonBool(point.limited) + ", \"generated\": "
+                 + jsonBool(point.generated) + "}";
+    }
+    return std::string("{\"hold\": ") + jsonBool(hold) + ", \"showHold\": " + jsonBool(showHold) + ", \"tabPos\": " + jsonBool(tabPos)
+           + ", \"tab\": " + jsonBool(tab) + ", \"dive\": " + jsonBool(dive) + ", \"dip\": " + jsonBool(dip) + ", \"curve\": [" + curve
+           + "]}";
+}
+
+//! Item L10h6: the chords of the first fretboard diagrams' frame (FretFrameChordListModel::load), null without one
+std::string chordsJson(const Items& fboxes)
+{
+    if (fboxes.empty()) {
+        return "null";
+    }
+    std::string json;
+    for (const EngravingItem* item : toFBox(fboxes.front())->el()) {
+        json += std::string(json.empty() ? "" : ", ") + "{\"title\": " + jsonString(toFretDiagram(item)->harmonyDisplayText().toStdString())
+                + ", \"plain\": " + jsonString(toFretDiagram(item)->harmonyPlainText().toStdString())
+                + ", \"visible\": " + jsonBool(item->visible()) + "}";
+    }
+    return "[" + json + "]";
+}
+
+//! Item L10h6: FretFrameChordListModel::setChordVisible ("<index>,<1 or 0>"), moveSelectionUp and moveSelectionDown
+//! ("<first>,<count>"), and FretFrameChordsSettingsModel::resetList; false for args that are not theirs
+bool chordsAction(Score* score, const Items& fboxes, const std::string& key, const std::string& text)
+{
+    if (fboxes.empty()) {
+        return false;
+    }
+    FBox* box = toFBox(fboxes.front());
+    const ElementList diagrams = box->el();
+    if (key == CHORDS_RESET) {
+        score->startCmd(TranslatableString("undoableAction", "Reset fretboard diagram legend chords list"));
+        box->undoResetProperty(Pid::FRET_FRAME_DIAGRAMS_ORDER);
+        for (EngravingItem* item : box->el()) {
+            item->undoResetProperty(Pid::VISIBLE);
+        }
+        score->endCmd();
+        return true;
+    }
+    const int size = static_cast<int>(diagrams.size());
+    std::vector<std::vector<int> > args;
+    if (!parsePoints(text, args) || args.size() != 1 || args[0].size() != 2 || args[0][0] < 0 || args[0][0] >= size) {
+        return false;
+    }
+    const int first = args[0][0];
+    if (key == CHORD_VISIBLE) {
+        const bool visible = args[0][1] != 0;
+        score->startCmd(visible ? TranslatableString("undoableAction", "Make chord(s) visible")
+                        : TranslatableString("undoableAction", "Make chord(s) invisible"));
+        diagrams[first]->undoChangeProperty(Pid::VISIBLE, visible);
+        score->endCmd();
+        return true;
+    }
+    const int count = args[0][1];
+    const bool up = key == CHORDS_UP;
+    if (count < 1 || first + count > size || (up ? first == 0 : first + count == size)) {
+        return false;
+    }
+    std::vector<String> names;
+    for (const EngravingItem* item : diagrams) {
+        names.push_back(toFretDiagram(item)->harmonyDisplayText());
+    }
+    const auto begin = names.begin() + first;
+    if (up) {
+        std::rotate(begin - 1, begin, begin + count);
+    } else {
+        std::rotate(begin, begin + count, begin + count + 1);
+    }
+    StringList order;
+    for (const String& name : names) {
+        order.push_back(name);
+    }
+    score->startCmd(up ? TranslatableString("undoableAction", "Move chord(s) up") : TranslatableString("undoableAction", "Move chord(s) down"));
+    box->undoReorderElements(order);
+    score->endCmd();
+    return true;
+}
+
+//! Item L10h6: the music fonts, the choices of a symbol's font (SymbolSettingsModel::symFonts)
+std::string symbolFontsJson(const Score* score, const Items& symbols)
+{
+    std::string json;
+    if (!symbols.empty()) {
+        for (const IEngravingFontPtr& font : score->engravingFonts()->fonts()) {
+            json += (json.empty() ? "" : ", ") + jsonString(font->name());
+        }
+    }
+    return "[" + json + "]";
 }
 
 //! Item L10h4: the Score appearance section's (ScoreAppearanceSettingsModel): the score's styles, as "score/<style>"
@@ -1899,6 +2302,20 @@ std::string signsJson(const Lists& lists)
     for (const auto& [name, items] : others) {
         add(name, *items, "");
     }
+    //! Item L10h6: OrnamentSettingsModel's updateIsFullIntervalChoiceAvailable, updateIsIntervalAboveAvailable and ...Below...
+    const auto every = [&any](const Items& items, bool (Ornament::* test)() const) {
+        return !any(items, [test](const EngravingItem* item) { return !(toOrnament(item)->*test)(); });
+    };
+    const bool full = every(lists.ornaments, &Ornament::hasFullIntervalChoice);
+    const Shown step = shownOf(Pid::INTERVAL_ABOVE, lists.ornaments, INTERVAL_STEP);
+    add("ornament", lists.ornaments, flag("full", full) + ", " + flag("above", !full && every(lists.ornaments, &Ornament::hasIntervalAbove))
+        + ", " + flag("below", !full && every(lists.ornaments, &Ornament::hasIntervalBelow)) + ", "
+        + flag("perfect", !step.undefined && OrnamentInterval::isPerfectStep(static_cast<IntervalStep>(std::atoi(step.value.c_str())))));
+    add("ambitus", lists.ambituses, "");
+    add("image", lists.images, "");
+    add("symbol", lists.symbols, "");
+    add("bend", lists.bends, "");
+    add("tremolobar", lists.tremoloBars, flag("single", lists.tremoloBars.size() == 1));
 
     //! Item L10h3: SlurAndTieSettingsModel's isTiePlacementAvailable, isMinLengthAvailable and isLineStyleAvailable
     const std::pair<const char*, const Items*> slurs[] = {
@@ -2082,6 +2499,31 @@ bool leve::inspectorDo(Score* score, const std::string& code, const std::string&
         }
         return true;
     }
+    if (code == INSPECTOR_SET && newline != std::string::npos) {
+        //! Item L10h6
+        const std::string text = args.substr(newline + 1);
+        const bool chords = key == CHORD_VISIBLE || key == CHORDS_UP || key == CHORDS_DOWN || key == CHORDS_RESET;
+        const bool step = key == "ornament/intervalStep";
+        if (key == AMBITUS_UPDATE) {
+            if (lists.ambituses.empty()) {
+                return false;
+            }
+            for (const char* name : { "ambitus/topTpc", "ambitus/bottomTpc", "ambitus/topPitch", "ambitus/bottomPitch" }) {
+                inspectorDo(score, INSPECTOR_RESET, name);
+            }
+            return true;
+        }
+        if (chords || key == BEND_CURVE || step || key == "ornament/intervalType") {
+            const bool done = chords ? chordsAction(score, lists.fboxes, key, text)
+                              : key == BEND_CURVE ? setBendCurve(score, lists.bends, text)
+                              : !lists.ornaments.empty()
+                              && setOrnamentInterval(score, lists.ornaments, step ? INTERVAL_STEP : INTERVAL_TYPE, text);
+            if (done) {
+                leve::noteInputSelectionNotify(score);
+            }
+            return done;
+        }
+    }
     if (code == INSPECTOR_SET
         && (key == FEATHERING || key == POS_LEFT || key == POS_RIGHT || key == SPAN_PRESET || key == STAFF_DEFAULT
             || key == PEDAL_LINE_TYPE)) {
@@ -2199,7 +2641,8 @@ std::string leve::inspectorJson(const Score* score)
                        + (verticalOffset ? "true" : "false") + ", \"appearance\": "
                        + (lists.appearance.empty() ? "false" : "true") + ", \"note\": " + (lists.note ? noteJson(score, lists) : "null")
                        + ", \"rest\": " + jsonBool(lists.rest) + ", \"signs\": " + signsJson(lists) + ", \"text\": " + textJson(score, lists)
-                       + ", " + rangeJson(score) + ", " + partsJson(lists)
+                       + ", " + rangeJson(score) + ", " + partsJson(lists) + ", \"bend\": " + bendJson(lists.bends)
+                       + ", \"chords\": " + chordsJson(lists.fboxes) + ", \"symbolFonts\": " + symbolFontsJson(score, lists.symbols)
                        + ", \"properties\": {";
     bool first = true;
     for (const Property& property : propertiesOf(lists)) {

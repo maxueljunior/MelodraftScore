@@ -1705,6 +1705,26 @@ const propertiesTexts = {
       staffTextProperties: 'Staff text properties', timeSigProperties: 'Time signature properties', pageSettings: 'Page settings', styleSettings: 'Style settings',
     }).map(([key, en]) => [key, inspectorText(en)]),
   ),
+  // Item L10h6: the ornaments, the ambituses, the images, the symbols, the bends, the tremolo bars, and a frame's chords
+  ...Object.fromEntries(
+    Object.entries({
+      ornament: 'Ornament', interval: 'Interval', intervalAbove: 'Interval above', intervalBelow: 'Interval below', autoDiatonic: 'Auto (diatonic)',
+      minorSecond: 'Minor second', majorSecond: 'Major second', augmentedSecond: 'Augmented second', augmented: 'Augmented', perfect: 'Perfect',
+      diminished: 'Diminished', unison: 'Unison', second: 'Second', third: 'Third', fourth: 'Fourth', fifth: 'Fifth', sixth: 'Sixth',
+      seventh: 'Seventh', octave: 'Octave', accidentalVisibility: 'Accidental visibility', anyAlteration: 'Show any alteration',
+      alwaysAccidental: 'Always display an accidental', cueNote: 'Cue note visibility', ambitus: 'Ambitus', topNote: 'Top note',
+      bottomNote: 'Bottom note', matchStaff: 'Update to match the notes on the staff', image: 'Image', imageHeight: 'Image height',
+      imageWidth: 'Image width', scaleToFrame: 'Scale to frame size', staffUnits: 'Use staff space units', symbol: 'Symbol',
+      rotation: 'Rotation', bend: 'Bend/dive', holdLine: 'Hold line', tremoloLine: 'Tremolo line', none: 'None', normal: 'Normal', wide: 'Wide',
+      tabLayout: 'Tablature staff layout', onStaff: 'On staff', aboveStaff: 'Above staff', customizeBend: 'Customize bend',
+      customizeDive: 'Customize dive', startPoint: 'Start point', midpoint: 'Midpoint', endPoint: 'End point', pointAt: 'Time: %2, value: %3',
+      tremoloBar: 'Tremolo bar', tremoloBarType: 'Tremolo bar type', dip: 'Dip', dive: 'Dive', releaseUp: 'Release (Up)',
+      invertedDip: 'Inverted dip', return: 'Return', releaseDown: 'Release (Down)', clickPoints: 'Click to add or remove points',
+      severalTremoloBars: 'You have multiple tremolo bars selected. Select a single one to edit its settings.', chords: 'Chords',
+      moveUp: 'Move up', moveDown: 'Move down', resetChords: 'Reset chord list',
+      noChords: 'Add chord symbols to your score and they’ll automatically appear in the legend.',
+    }).map(([key, en]) => [key, inspectorText(en)]),
+  ),
   // (4.7.6's Portuguese of "Lock selected systems" says the opposite, "Desbloquear"; its singular is right)
   lockSystems: { ...inspectorText('Lock selected systems'), pt: 'Bloquear sistemas selecionados' },
   ...Object.fromEntries(
@@ -1732,7 +1752,9 @@ const propertiesTexts = {
       ['lineNormal', 'Normal', 'line type'], ['lineDashed', 'Dashed', 'line type'], ['lineDotted', 'Dotted', 'line type'],
       ['slurNormal', 'Normal', 'slur style'], ['slurWideDashed', 'Wide dashed', 'slur style'], ['slurDashed', 'Dashed', 'slur style'],
       ['slurDotted', 'Dotted', 'slur style'], ['frameNone', 'None', 'text frame type'], ['frameRectangle', 'Rectangle', 'text frame type'],
-      ['frameCircle', 'Circle', 'text frame type']]
+      ['frameCircle', 'Circle', 'text frame type'],
+      // (item L10h6)
+      ['major', 'Major', 'interval quality'], ['minor', 'Minor', 'interval quality']]
       .map(([key, en, comment]) => [key, inspectorText(en, comment)]),
   ),
   // (item L10h5)
@@ -1749,6 +1771,16 @@ const propertiesTexts = {
     return [key, { en, ...Object.fromEntries(Object.keys(tupletCodes).map((l) => [l, names[l].get(en) ?? inspectorTranslations[l].get(`${en}\u0000`) ?? en])) }];
   })),
 };
+// Item L10h6: the notes of an ambitus (AmbitusSettings.qml's tpcListModel), by their tonal pitch class
+const tpcNames = contextTranslations('global');
+const tpcs = [...'CDEFGAB'].flatMap((step) =>
+  ['♭♭', '♭', '', '♯', '♯♯'].map((sign, at) => {
+    const en = `${step}${sign}`;
+    if (!inspectorSource.includes(`qsTrc("global", "${en}")`)) throw new Error(`no "${en}" in the Inspector`);
+    // (Tpc: in fifths, F♭♭ -1 and C 14)
+    return [14 + ('FCGDAEB'.indexOf(step) - 1) + (at - 2) * 7, { en, ...Object.fromEntries(Object.keys(tupletCodes).map((l) => [l, tpcNames[l].get(en) ?? en])) }];
+  }),
+);
 // Item L10h2: the key signatures' modes (KeySignatureSettings.qml, KeyMode from -1, unknown), the barlines' types
 // (BarlineSettings.qml: BarLineType and its name) and the markers' (MarkerType, named by TConv::translatedUserName)
 const keyModes = ['Unknown', 'None', 'Major', 'Minor', 'Dorian', 'Phrygian', 'Lydian', 'Mixolydian', 'Aeolian', 'Ionian', 'Locrian'];
@@ -1804,6 +1836,9 @@ export const BARLINE_TYPES: [number, InLanguages][] = ${JSON.stringify(barlineTy
 export const MARKER_TYPES: InLanguages[] = ${JSON.stringify(markerTypes)};
 
 export const TEXT_STYLES: InLanguages[] = ${JSON.stringify(textStyles)};
+
+/** Item L10h6: the notes, each with its tonal pitch class (Tpc). */
+export const TPCS: [number, InLanguages][] = ${JSON.stringify(tpcs)};
 
 /** Item L10h4: the properties' names in the undo's ("Edit %1"), by the English one. */
 export const PROPERTY_NAMES: Record<string, InLanguages> = ${JSON.stringify(propertyNames)};

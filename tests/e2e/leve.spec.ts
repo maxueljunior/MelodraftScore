@@ -8157,6 +8157,113 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L10h6: the ornaments', ambitus's, symbols', bends' and tremolo bars' sections, with the curves drawn by the
+  // pointer and the keyboard, the chords of a fretboard diagrams' frame, and a phone (that the .mscx is the real app's,
+  // tools/leve/check-properties.mjs checks)
+  test('the Properties panel: the ornaments, the curves and the chords of a frame', async ({ page, browser }) => {
+    const score = 'tests/fixtures/properties/signs2/signs2.mscz';
+    await start(page);
+    await openShort(page, score);
+    const panel = page.locator('.prop');
+    const section = (name: string) => panel.locator(`[data-sign="${name}"]`);
+    const prop = (key: string) => panel.locator(`[data-prop="${key}"]`).first();
+    const to = async (n: number, on: Page = page): Promise<void> => {
+      await on.locator('#score').focus();
+      await on.keyboard.press('Control+Home');
+      for (let i = 0; i < n; i++) await on.keyboard.press('Alt+ArrowRight');
+    };
+    await page.locator('#score').focus();
+    await page.keyboard.press('F8');
+    // A turn has its two intervals, a trill the whole choice, whose types follow the step
+    await to(8);
+    await expect(section('ornament')).toHaveAttribute('open', '');
+    await prop('ornament/intervalAbove').selectOption('3');
+    await expect(prop('ornament/intervalAbove')).toHaveValue('3');
+    await expect(prop('ornament/intervalStep')).toBeHidden();
+    await to(14);
+    await expect(prop('ornament/intervalAbove')).toBeHidden();
+    await expect(prop('ornament/ornamentShowAccidental')).toBeEnabled();
+    await expect(prop('ornament/ornamentShowCueNote').locator('input').first()).toBeEnabled();
+    await prop('ornament/intervalStep').selectOption('4');
+    const perfect = panel.locator('[data-prop="ornament/intervalType"]:visible');
+    await expect(perfect.locator('option[value="3"]')).toHaveCount(1);
+    // The ambitus: a range of its own, and the staff's again
+    await to(3);
+    await prop('ambitus/topOctave').fill('7');
+    await prop('ambitus/topOctave').press('Enter');
+    await expect(prop('ambitus/topOctave')).toHaveValue('7');
+    await section('ambitus').locator('[data-do="ambitus-update"]').click();
+    await expect(prop('ambitus/topOctave')).not.toHaveValue('7');
+    await to(22);
+    await prop('symbol/scoreFont').selectOption('Leland');
+    await expect(prop('symbol/scoreFont')).toHaveValue('Leland');
+    // A bend's end, moved by the keyboard and dragged
+    await to(28);
+    const curve = section('bend').locator('.prop-curve');
+    const end = curve.getByRole('slider').nth(1);
+    const at = async (): Promise<string | null> => end.getAttribute('aria-valuetext');
+    await end.focus();
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(at).toMatch(/60\D+1¼/);
+    await expect(end).toBeFocused();
+    await end.scrollIntoViewIfNeeded();
+    const box = (await curve.boundingBox())!;
+    const dot = (await end.locator('.dot').boundingBox())!;
+    await page.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, dot.y + dot.height / 2 - 10, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(at).not.toMatch(/\b60\b/);
+    const dragged = await at();
+    await page.keyboard.press('Control+z');
+    await to(28);
+    await expect.poll(at).toMatch(/60\D+1¼/);
+    expect(dragged).not.toMatch(/1¼/);
+    // A tremolo bar's points: a click adds one and takes it off, and so does the keyboard
+    await to(24);
+    const bar = section('tremolobar').locator('.prop-bar-curve');
+    await expect(bar.locator('.curve-line circle')).toHaveCount(3);
+    const size = (await bar.boundingBox())!;
+    const place = { x: size.width * (3.5 / 13), y: size.height * 0.3 };
+    await bar.click({ position: place });
+    await expect(bar.locator('.curve-line circle')).toHaveCount(4);
+    await expect(prop('tremolobar/tremoloBarType')).toHaveValue('6');
+    await bar.click({ position: place });
+    await expect(bar.locator('.curve-line circle')).toHaveCount(3);
+    await bar.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(bar.locator('.curve-line circle')).toHaveCount(4);
+    // The frame's chords: one hidden, one moved up, and all as they were
+    await to(51);
+    const names = section('fbox').locator('.prop-chord');
+    await expect(names).toHaveText(['C', 'G', 'Am']);
+    await section('fbox').getByRole('checkbox').nth(1).uncheck();
+    await names.nth(2).click();
+    await section('fbox').locator('[data-do="chords-up"]').click();
+    await expect(names).toHaveText(['C', 'Am', 'G']);
+    await expect(names.nth(1)).toHaveAttribute('aria-pressed', 'true');
+    await expect(section('fbox').getByRole('checkbox').nth(2)).not.toBeChecked();
+    await section('fbox').locator('[data-do="chords-reset"]').click();
+    await expect(section('fbox').getByRole('checkbox').nth(2)).toBeChecked();
+    await section('fbox').getByRole('tab').nth(1).click();
+    await expect(prop('fbox/fretFrameTextScale')).toBeVisible();
+
+    // A phone: nothing wider than it, and the finger drags a point
+    const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const phone = await context.newPage();
+    await start(phone);
+    await openShort(phone, score);
+    await to(28, phone);
+    await phone.keyboard.press('F8');
+    const touched = phone.locator('[data-sign="bend"]');
+    await expect(touched).toBeVisible();
+    expect(await phone.locator('#panel .p-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const point = touched.getByRole('slider').nth(1);
+    expect((await point.locator('.reach').boundingBox())!.width).toBeGreaterThanOrEqual(44);
+    await context.close();
+  });
+
   // Item L9r11: a string tunings selected, the Properties panel shows "Fretted instruments" with Edit strings, whose
   // dialog lists the instrument's strings from the highest; New string… asks for a pitch (the note selection, from
   // middle C), Cancel changes nothing, and OK keeps the strings and frets changed, outside the undo stack (the score

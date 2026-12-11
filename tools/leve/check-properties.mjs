@@ -12,6 +12,7 @@
 // which is lines.mscz with an arpeggio, a fermata and a breath; panel-part: tNN.mscz, on a score with its part).
 // Item L10h5: the dialogs: the staff text's, the time signature's and the measure's, the staff's, the type change's
 // fields, Advanced style properties and Replace instrument (dialogs: dNN.mscz; dialogs-staff: eNN.mscz; dialogs-type: gNN.mscz).
+// Item L10h6: the rest of the signs and the chords of a frame (signs2: sNN.mscz; signs3, from signs2/s25.mscz: vNN.mscz).
 //   node tools/leve/check-properties.mjs [--write <folder>]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -59,6 +60,8 @@ const mainOf = (files) =>
 // (and a system's first clef hidden by the staff's type leaves the score outside Undo, in the layout itself:
 // MeasureLayout::addHeaderClef; shown again, it is a generated one, not written)
 const withoutBarlines = (mscx) => withoutBeams(mscx).replace(/\s*<Clef>(?:(?!<\/Clef>)[\s\S])*?<isHeader>1<\/isHeader>[\s\S]*?<\/Clef>/g, '').replace(/(<StaffText>[^]*?<\/StaffText>)(\s*)(<SystemText>[^]*?<\/SystemText>)/g, '$3$2$1').replace(/\s*<BarLine>[\s\S]*?<\/BarLine>/g, '').replace(/\s*<playCountTextSetting>.*|\s*<playCountCustomText>.*/g, '');
+const withoutSymbolFonts = (mscx) => mscx.replace(/(<Symbol>\s*<name>[^<]*<\/name>)\s*<font>[^<]*<\/font>/g, '$1');
+const withoutImageSizes = (mscx) => mscx.replace(/(<path>[^<]*\.png<\/path>\s*)<size [^>]*>/g, '$1');
 const withoutBeams = (mscx) => mscx.replace(/\s*<Beam>\s*<\/Beam>/g, '');
 function saved() {
   if (call('leve_save_mscz', 'number', ['string'], ['/work/check.mscz']) !== 1) throw new Error('could not save');
@@ -146,7 +149,7 @@ function runStep(step, name) {
   }
 }
 
-function compare(score, folder, prefix) {
+function compare(score, folder, prefix, ignoring = (text) => text) {
   const steps = JSON.parse(readFileSync(join(folder, 'steps.json'), 'utf8'));
   ops = [];
   leve.open(score);
@@ -171,8 +174,9 @@ function compare(score, folder, prefix) {
   const kept = ops.slice();
   let undos = 0;
   while (act('action://notation/undo').done) undos += 1;
-  const undone = withoutBarlines(saved());
-  if (undone !== withoutBarlines(opened)) fail(`undone to the start, the score is not the one opened: ${firstDifference(undone, withoutBarlines(opened))}`);
+  const clean = (text) => ignoring(withoutBarlines(text));
+  const undone = clean(saved());
+  if (undone !== clean(opened)) fail(`undone to the start, the score is not the one opened: ${firstDifference(undone, clean(opened))}`);
   else console.log(`undo ${undos} times: the score opened`);
   for (let i = 0; i < undos; i++) act('action://notation/redo');
   if (withoutBarlines(saved()) !== withoutBarlines(last)) fail(`redone to the end, the score is not the last step's: ${firstDifference(withoutBarlines(saved()), withoutBarlines(last))}`);
@@ -202,6 +206,12 @@ compare(join(fixtures, 'panel-part/part.mscz'), join(fixtures, 'panel-part'), 't
 compare(join(fixtures, 'dialogs/dialogs.mscz'), join(fixtures, 'dialogs'), 'd');
 compare(join(fixtures, 'dialogs/dialogs.mscz'), join(fixtures, 'dialogs-staff'), 'e');
 compare(join(root, 'tests/fixtures/note-input/strings-base.mscz'), join(fixtures, 'dialogs-type'), 'g');
+// Item L10h6: the ornaments, the ambitus, the image, the symbol, the bends, the tremolo bar and the frame's chords
+// (an image fitted to its frame keeps the frame's size after Undo, as in the app: the layout sets it, out of the undo stack)
+compare(join(fixtures, 'signs2/signs2.mscz'), join(fixtures, 'signs2'), 's', withoutImageSizes);
+// (on s25: a symbol without a font loses its scale in the file, so the rest is a score opened again; and the font of a
+// symbol that had none is Bravura after Undo, as in the app: Symbol::setProperty of no font gives the fallback one)
+compare(join(fixtures, 'signs2/s25.mscz'), join(fixtures, 'signs3'), 'v', withoutSymbolFonts);
 
 // Nothing selected: nothing to show, and nothing changes
 leve.open(SCORE);

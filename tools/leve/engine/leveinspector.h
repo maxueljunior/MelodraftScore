@@ -27,7 +27,9 @@ namespace leve {
 //! rests', or "straight-flags"; item L10h2, after the sign's section, "accidental/", "vbox/"..., with "time/scaleX" and
 //! "time/scaleY", "beam/posLeft" and "beam/posRight" ("<height>,1" with the two locked together), "beam/feathering"
 //! (0 none, 1 slowing down, 2 speeding up), "barline/spanPreset" (0 to 4) and "barline/staffDefault"; item L10h3, "pedal/lineType" (a HookType), "hairpin/voice" and the like (changeVoice),
-//! "text/alignH" and "text/alignV"; and the value as the panel
+//! "text/alignH" and "text/alignV"; item L10h6, "ornament/intervalAbove" (OrnamentTypes::BasicInterval), "ornament/intervalStep" and
+//! "ornament/intervalType", "ambitus/update", "bend/curve" and "tremolobar/tremoloBarCurve" ("<time>,<pitch>;..."), "fbox/chordVisible"
+//! ("<index>,<1 or 0>"), "fbox/chordsUp" and "fbox/chordsDown" ("<first>,<count>") and "fbox/chordsReset"; and the value as the panel
 //! shows it: "1" or "0", a number, "x,y" for a point, an enum's number, "#rrggbb" or "#rrggbbaa" for a color, or a text),
 //! "inspector-reset" (args the property's name), "inspector-style" (args the property's name: its value as the score's style, PropertyItem::applyToStyle) and "inspector-arrange" (args
 //! "forwards", "backwards", "front" or "back": the stacking order's buttons). Item L10h4: "score/hideEmptyStaves",
@@ -48,6 +50,7 @@ bool inspectorDo(mu::engraving::Score* score, const std::string& code, const std
 //! (item L10h3; null without it), "properties": {name:
 //! {"value", "enabled", "modified", "styled"}}} with "value" null when the elements differ. Item L10h4: "measures": {"systems", "locked", "makeSystem"} and
 //! "emptyStaves": {"hide", "show", "reset"} (a range's, else null), "parts": {"linking", "text", "exclude"} or null, and
-//! "harpGliss". With nothing selected, {"score": {"score/hideEmptyStaves"...: the score's styles}}; "null" without a score
+//! "harpGliss". Item L10h6: "bend": the bends' section ({"hold", "showHold", "tabPos", "tab", "dive", "dip", "curve": its points}) or
+//! null, "chords": the first fretboard diagrams' frame's ([{"title", "plain", "visible"}]) or null, and "symbolFonts": the choices of a symbol's font. With nothing selected, {"score": {"score/hideEmptyStaves"...: the score's styles}}; "null" without a score
 std::string inspectorJson(const mu::engraving::Score* score);
 }

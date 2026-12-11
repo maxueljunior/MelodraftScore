@@ -1,0 +1,32 @@
+Light version (item L10h6): Undo no longer crashes after a trill's cue note was hidden. The desktop 4.7.6 has the
+same code.
+- Ornament::updateCueNote adds the cue note's parentheses with an undoable command (Score::cmdAddParenthesesToNotes),
+  which keeps the cue note's chord; and the layout deletes that chord when the cue note is hidden, so undoing the
+  first (trill: Interval "Third", then Cue note "Off", then Undo twice) wrote on a deleted chord: a crash whenever its
+  memory had been used again. The same for an accidental of an ornament changed by the user and then left out by the
+  layout. They are now only let go: they stay the children they were, moved to the score's dummy with their parent
+  and deleted with the score.
+
+diff --git a/src/engraving/dom/ornament.cpp b/src/engraving/dom/ornament.cpp
+index b6800cf..b3cecca 100644
+--- a/src/engraving/dom/ornament.cpp
++++ b/src/engraving/dom/ornament.cpp
+@@ -372,7 +372,7 @@ void Ornament::updateAccidentalsAboveAndBelow()
+         Accidental*& curAccidental = m_accidentalsAboveAndBelow[i];
+         if (showCueNote() || !accidental) {
+             if (curAccidental) {
+-                delete curAccidental;
++                // leve: not deleted: the undo stack may hold it. It stays this ornament's child, deleted with the score
+                 curAccidental = nullptr;
+             }
+             continue;
+@@ -398,7 +398,8 @@ void Ornament::updateCueNote()
+         }
+         if (m_cueNoteChord) {
+             m_cueNoteChord->notes().clear();
+-            delete m_cueNoteChord;
++            // leve: not deleted: the undo stack holds it (the parentheses updateCueNote itself adds to the cue note).
++            // It stays its segment's child, deleted with the score
+             m_cueNoteChord = nullptr;
+         }
+         return;

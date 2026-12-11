@@ -1,0 +1,112 @@
+[
+ {
+  "name": "symbol/symbolAngle=45",
+  "keys": [
+   "real:wait:2500",
+   "find:1",
+   "real:key:f8",
+   "real:wait:1500",
+   "real:key:f8",
+   "real:wait:2500",
+   "real:key:esc",
+   "nav:22",
+   "real:wait:500",
+   "real:click:255,516",
+   "real:key:ctrl+a",
+   "real:text:45",
+   "real:key:enter",
+   "real:wait:600",
+   "real:key:esc",
+   "set:symbol/symbolAngle=45"
+  ]
+ },
+ {
+  "name": "symbol/scoreFont=Leland",
+  "keys": [
+   "real:key:esc",
+   "nav:22",
+   "real:wait:500",
+   "real:click:196,604",
+   "real:wait:900",
+   "real:click:60,501",
+   "real:wait:900",
+   "set:symbol/scoreFont=Leland"
+  ]
+ },
+ {
+  "name": "tremolobar/tremoloBarType=1",
+  "keys": [
+   "nav:24",
+   "real:wait:500",
+   "real:click:196,516",
+   "real:wait:900",
+   "real:key:down",
+   "real:key:enter",
+   "real:wait:600",
+   "set:tremolobar/tremoloBarType=1"
+  ]
+ },
+ {
+  "name": "tremolobar/tremoloBarCurve=0,0;20,-50;60,-150",
+  "keys": [
+   "real:click:142,815",
+   "real:wait:900",
+   "set:tremolobar/tremoloBarCurve=0,0;20,-50;60,-150"
+  ]
+ },
+ {
+  "name": "tremolobar/lineWidth=0.3",
+  "keys": [
+   "real:wheel:200,500:-2400",
+   "real:wait:800",
+   "real:click:80,959",
+   "real:key:ctrl+a",
+   "real:text:0.3",
+   "real:key:tab",
+   "real:wait:600",
+   "set:tremolobar/lineWidth=0.3"
+  ]
+ },
+ {
+  "name": "tremolobar/mag=1.5",
+  "keys": [
+   "real:click:250,959",
+   "real:key:ctrl+a",
+   "real:text:1.5",
+   "real:key:tab",
+   "real:wait:600",
+   "set:tremolobar/mag=1.5"
+  ]
+ },
+ {
+  "name": "fbox/chordVisible=1,0",
+  "keys": [
+   "real:key:esc",
+   "real:key:esc",
+   "real:wait:300",
+   "nav:51",
+   "real:wait:500",
+   "real:click:42,632",
+   "real:wait:900",
+   "set:fbox/chordVisible=1,0"
+  ]
+ },
+ {
+  "name": "fbox/chordsUp=2,1",
+  "keys": [
+   "real:click:78,675",
+   "real:wait:900",
+   "real:click:97,535",
+   "real:wait:900",
+   "set:fbox/chordsUp=2,1"
+  ]
+ },
+ {
+  "name": "fbox/chordsReset=1",
+  "keys": [
+   "real:click:350,535",
+   "real:wait:900",
+   "set:fbox/chordsReset=1"
+  ]
+ }
+]

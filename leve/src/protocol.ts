@@ -841,7 +841,25 @@ export interface InspectorState {
   emptyStaves: { hide: boolean; show: boolean; reset: boolean } | null;
   parts: { linking: boolean; text: boolean; exclude: boolean } | null;
   harpGliss: boolean;
+  /** Item L10h6: the bends' section (null without one), the chords of a fretboard diagrams' frame (null without one), and
+   *  the choices of a symbol's font. */
+  bend: InspectorBend | null;
+  chords: { title: string; plain: string; visible: boolean }[] | null;
+  symbolFonts: string[];
   properties: Record<string, InspectorProperty>;
+}
+/** Item L10h6: the bends selected: hold lines only, whether their hold line and their place on a tablature show, all of
+ *  a tablature, dives or dips; and the first one's curve: each point's time (up to 60) and pitch (a hundred a whole tone),
+ *  which ways it moves ("h" time, "v" pitch, "b" both), whether the line to it is dashed, its name (1 start, 2 middle, 3 end),
+ *  and whether its neighbors limit it (those generated do not). */
+export interface InspectorBend {
+  hold: boolean;
+  showHold: boolean;
+  tabPos: boolean;
+  tab: boolean;
+  dive: boolean;
+  dip: boolean;
+  curve: { time: number; pitch: number; moves: '' | 'h' | 'v' | 'b'; dashed: boolean; name: number; limited: boolean; generated: boolean }[];
 }
 /** Item L10h4: what the Properties panel shows with nothing selected: the score's styles of its Score appearance section. */
 export interface InspectorScore {

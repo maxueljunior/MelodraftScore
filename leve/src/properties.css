@@ -159,6 +159,10 @@
 .prop-label {
   font-weight: 700;
 }
+/* (a translation of the desktop starts some of them small) */
+.prop-label::first-letter {
+  text-transform: uppercase;
+}
 .prop-pair,
 .prop-grid {
   display: grid;
@@ -406,4 +410,155 @@
   .prop select {
     font-size: 16px;
   }
+}
+/* Item L10h6: the curves of the bends and of the tremolo bars */
+.prop-curve {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #fff;
+  user-select: none;
+}
+.prop-curve:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: 1px;
+}
+.curve-grid line,
+.curve-grid .frame {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1;
+  stroke-opacity: 0.16;
+}
+.curve-grid .main {
+  stroke-opacity: 0.5;
+}
+.curve-grid .frame {
+  stroke-opacity: 1;
+}
+.curve-grid .middle {
+  stroke-opacity: 1;
+  stroke-width: 2;
+}
+.curve-grid text {
+  fill: var(--ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.curve-line path {
+  fill: none;
+  stroke: var(--jacket);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.curve-line .dashed {
+  stroke-dasharray: 8 5;
+}
+.curve-line circle {
+  fill: var(--jacket);
+}
+.curve-point {
+  cursor: grab;
+  outline: none;
+  touch-action: none;
+}
+.curve-point:active {
+  cursor: grabbing;
+}
+.curve-point .reach,
+.curve-point .ring {
+  fill: transparent;
+}
+.curve-point .dot {
+  fill: #fff;
+  stroke: var(--jacket);
+  stroke-width: 3;
+}
+.curve-point:hover .dot,
+.curve-point:active .dot {
+  fill: var(--jacket);
+}
+.curve-point:focus-visible .ring {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.prop-bar-curve {
+  border: 1px solid var(--ink);
+  cursor: crosshair;
+}
+.prop-bar-curve .cursor {
+  fill: none;
+  stroke: none;
+}
+.prop-bar-curve:focus-visible .cursor {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.prop-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* A fretboard diagrams' frame's chords */
+.prop-chords {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--ink);
+}
+.prop-chords li {
+  display: flex;
+  align-items: stretch;
+}
+.prop-chords li + li {
+  border-top: 1px solid var(--rule);
+}
+.prop-chords .prop-check {
+  min-width: var(--hit);
+  padding-left: 10px;
+}
+.prop-chord {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--hit);
+  padding: 4px 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.prop-chord:hover {
+  background: var(--paper);
+}
+.prop-chord[aria-pressed='true'] {
+  background: var(--jacket);
+  color: var(--on-jacket);
+}
+.prop-chord:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: 1px;
+}
+.prop-chord-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.prop-chord-buttons .btn {
+  height: auto;
+  min-height: var(--hit);
+  padding: 4px 8px;
+  white-space: normal;
+  line-height: 1.15;
+}
+.prop-chord-buttons .btn:last-child {
+  grid-column: 1 / -1;
+}
+.prop .btn[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
 }

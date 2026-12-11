@@ -1,0 +1,313 @@
+[
+ {
+  "name": "image/imageHeight=9",
+  "keys": [
+   "real:wait:2500",
+   "find:1",
+   "real:key:f8",
+   "real:wait:1500",
+   "real:key:f8",
+   "real:wait:2500",
+   "real:key:esc",
+   "real:key:esc",
+   "real:wait:300",
+   "at:545,318",
+   "real:click:100,516",
+   "real:key:ctrl+a",
+   "real:text:9",
+   "real:key:tab",
+   "real:wait:600",
+   "set:image/imageHeight=9"
+  ]
+ },
+ {
+  "name": "image/sizeIsSpatium=0",
+  "keys": [
+   "real:click:36,618",
+   "real:wait:900",
+   "set:image/sizeIsSpatium=0"
+  ]
+ },
+ {
+  "name": "image/lockAspectRatio=0",
+  "keys": [
+   "real:click:196,516",
+   "real:wait:900",
+   "set:image/lockAspectRatio=0"
+  ]
+ },
+ {
+  "name": "image/imageWidth=30",
+  "keys": [
+   "real:click:270,516",
+   "real:key:ctrl+a",
+   "real:text:30",
+   "real:key:tab",
+   "real:wait:600",
+   "set:image/imageWidth=30"
+  ]
+ },
+ {
+  "name": "image/autoScale=1",
+  "keys": [
+   "real:click:36,578",
+   "real:wait:900",
+   "set:image/autoScale=1"
+  ]
+ },
+ {
+  "name": "bend/bendShowHoldLine=1",
+  "keys": [
+   "real:key:esc",
+   "real:key:esc",
+   "real:wait:300",
+   "at:675,605",
+   "real:click:196,516",
+   "real:wait:900",
+   "set:bend/bendShowHoldLine=1",
+   "nav:0",
+   "real:wait:400"
+  ]
+ },
+ {
+  "name": "bend/curve=0,0;0,0;44,150;60,150",
+  "keys": [
+   "real:key:esc",
+   "real:key:esc",
+   "real:wait:300",
+   "at:675,605",
+   "real:pendrag:353,735:282,699",
+   "real:wait:900",
+   "set:bend/curve=0,0;0,0;44,150;60,150",
+   "nav:0",
+   "real:wait:400"
+  ]
+ },
+ {
+  "name": "bend/guitarDiveTabPos=2",
+  "keys": [
+   "real:key:esc",
+   "real:key:esc",
+   "real:wait:300",
+   "at:845,598",
+   "real:click:196,603",
+   "real:wait:900",
+   "set:bend/guitarDiveTabPos=2",
+   "nav:0",
+   "real:wait:400"
+  ]
+ },
+ {
+  "name": "bend/curve=0,0;0,0;59,-50;60,-50",
+  "keys": [
+   "real:key:esc",
+   "real:key:esc",
+   "real:wait:300",
+   "at:845,598",
+   "real:pendrag:353,790:353,851",
+   "real:wait:900",
+   "set:bend/curve=0,0;0,0;59,-50;60,-50",
+   "nav:0",
+   "real:wait:400"
+  ]
+ },
+ {
+  "name": "bend/guitarDipTremoloLine=1",
+  "keys": [
+   "real:key:esc",
+   "real:key:esc",
+   "real:wait:300",
+   "at:988,582",
+   "real:click:313,516",
+   "real:wait:900",
+   "set:bend/guitarDipTremoloLine=1",
+   "nav:0",
+   "real:wait:400"
+  ]
+ },
+ {
+  "name": "bend/curve=0,0;0,0;20,-75;30,0;60,0",
+  "keys": [
+   "real:key:esc",
+   "real:key:esc",
+   "real:wait:300",
+   "at:988,582",
+   "real:pendrag:139,760:164,775",
+   "real:wait:900",
+   "set:bend/curve=0,0;0,0;20,-75;30,0;60,0",
+   "nav:0",
+   "real:wait:400"
+  ]
+ },
+ {
+  "name": "bend/curve=0,0;0,0;30,25;60,25",
+  "keys": [
+   "real:key:esc",
+   "real:key:esc",
+   "real:wait:300",
+   "at:1186,590",
+   "real:pendrag:353,789:211,789",
+   "real:wait:900",
+   "set:bend/curve=0,0;0,0;30,25;60,25",
+   "nav:0",
+   "real:wait:400"
+  ]
+ },
+ {
+  "name": "bend/direction=2",
+  "keys": [
+   "nav:28",
+   "real:wait:500",
+   "real:click:310,516",
+   "real:wait:900",
+   "set:bend/direction=2",
+   "nav:0",
+   "real:wait:400"
+  ]
+ },
+ {
+  "name": "ornament/intervalAbove=3",
+  "keys": [
+   "nav:8",
+   "real:wait:500",
+   "real:click:196,516",
+   "real:wait:900",
+   "real:key:down",
+   "real:key:enter",
+   "real:wait:600",
+   "set:ornament/intervalAbove=3"
+  ]
+ },
+ {
+  "name": "ornament/intervalBelow=4",
+  "keys": [
+   "real:click:196,604",
+   "real:wait:900",
+   "real:key:down",
+   "real:key:down",
+   "real:key:down",
+   "real:key:enter",
+   "real:wait:600",
+   "set:ornament/intervalBelow=4"
+  ]
+ },
+ {
+  "name": "ornament/ornamentShowAccidental=2",
+  "keys": [
+   "real:click:196,691",
+   "real:wait:900",
+   "real:key:down",
+   "real:key:down",
+   "real:key:enter",
+   "real:wait:600",
+   "set:ornament/ornamentShowAccidental=2"
+  ]
+ },
+ {
+  "name": "ornament/anchor=1",
+  "keys": [
+   "real:click:310,779",
+   "real:wait:900",
+   "set:ornament/anchor=1"
+  ]
+ },
+ {
+  "name": "ornament/intervalStep=4",
+  "keys": [
+   "nav:14",
+   "real:wait:500",
+   "real:click:280,516",
+   "real:wait:900",
+   "real:key:down",
+   "real:key:down",
+   "real:key:down",
+   "real:key:enter",
+   "real:wait:600",
+   "set:ornament/intervalStep=4",
+   "nav:0",
+   "real:wait:400"
+  ]
+ },
+ {
+  "name": "ornament/intervalType=1",
+  "keys": [
+   "nav:14",
+   "real:wait:500",
+   "real:click:100,516",
+   "real:wait:900",
+   "real:key:down",
+   "real:key:enter",
+   "real:wait:600",
+   "set:ornament/intervalType=1",
+   "nav:0",
+   "real:wait:400"
+  ]
+ },
+ {
+  "name": "ornament/ornamentShowCueNote=2",
+  "keys": [
+   "nav:14",
+   "real:wait:500",
+   "real:click:310,691",
+   "real:wait:900",
+   "set:ornament/ornamentShowCueNote=2",
+   "nav:0",
+   "real:wait:400"
+  ]
+ },
+ {
+  "name": "ambitus/topTpc=20",
+  "keys": [
+   "nav:3",
+   "real:wait:500",
+   "real:click:100,509",
+   "real:wait:900",
+   "real:key:down",
+   "real:key:enter",
+   "real:wait:600",
+   "set:ambitus/topTpc=20"
+  ]
+ },
+ {
+  "name": "ambitus/bottomOctave=3",
+  "keys": [
+   "real:click:230,593",
+   "real:key:ctrl+a",
+   "real:text:3",
+   "real:key:tab",
+   "real:wait:600",
+   "set:ambitus/bottomOctave=3"
+  ]
+ },
+ {
+  "name": "ambitus/mirror=1",
+  "keys": [
+   "real:click:60,690",
+   "real:wait:900",
+   "real:click:196,767",
+   "real:wait:900",
+   "set:ambitus/mirror=1"
+  ]
+ },
+ {
+  "name": "ambitus/update=1",
+  "keys": [
+   "real:click:196,646",
+   "real:wait:900",
+   "set:ambitus/update=1"
+  ]
+ },
+ {
+  "name": "symbol/symbolsSize=150",
+  "keys": [
+   "nav:22",
+   "real:wait:500",
+   "real:click:90,516",
+   "real:key:ctrl+a",
+   "real:text:150",
+   "real:key:tab",
+   "real:wait:600",
+   "set:symbol/symbolsSize=150"
+  ]
+ }
+]

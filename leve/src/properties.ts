@@ -5,12 +5,14 @@
 // notes (NoteSettings.qml: Head, Stem and Beam), of the rests (RestSettings.qml) and, item L10h2, of the other signs
 // (accidentals, articulations, clefs, barlines, frames...: the desktop's notation/*); item L10h3: those of the lines,
 // slurs, dynamics, tempos and lyrics, and the Text section (TextSettings.qml); item L10h4: the General section's Playback,
-// a range's measures and empty staves, the parts' synchronization, and what shows with nothing selected. Where the desktop opens a popup
+// a range's measures and empty staves, the parts' synchronization, and what shows with nothing selected; item L10h6: the
+// ornaments, ambituses, images, symbols, bends and tremolo bars, and a fretboard diagrams' frame's chords. Where the desktop opens a popup
 // (Appearance) or "Show more", here the part opens in place. The controls are made once and take their values at each
 // refresh, so that a change does not take the focus, nor a click halfway, from the one in use.
 import './properties.css';
+import { BarCurve, BendCurve } from './curveEditors';
 import { lang, t } from './i18n';
-import { BARLINE_TYPES, HEAD_GROUPS, HEAD_SCHEMES, KEY_MODES, MARKER_TYPES, PROPERTIES, TEXT_STYLES, type InLanguages } from './propertiesData';
+import { BARLINE_TYPES, HEAD_GROUPS, HEAD_SCHEMES, KEY_MODES, MARKER_TYPES, PROPERTIES, TEXT_STYLES, TPCS, type InLanguages } from './propertiesData';
 import type { InspectorProperty, InspectorScore, InspectorState } from './protocol';
 
 export { PROPERTY_NAMES } from './propertiesData';
@@ -93,6 +95,8 @@ interface NumberSpec {
   max?: number | (() => number);
   step?: number;
   decimals?: number;
+  /** (the arrows go from the last to the first) */
+  wrap?: boolean;
 }
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] {
@@ -779,16 +783,19 @@ export class Properties {
       this.sign(
         'fbox',
         'fframe',
-        this.check('fbox/sizeIsSpatiumDependent', 'scaleWithStaff'),
-        this.row(
-          this.number('fbox/fretFrameTextScale', 'textScale', '%', percent),
-          this.number('fbox/fretFrameDiagramScale', 'diagramScale', '%', percent),
+        ...this.fretFrame(
+          this.check('fbox/sizeIsSpatiumDependent', 'scaleWithStaff'),
+          this.row(
+            this.number('fbox/fretFrameTextScale', 'textScale', '%', percent),
+            this.number('fbox/fretFrameDiagramScale', 'diagramScale', '%', percent),
+          ),
+          this.row(this.number('fbox/fretFrameColumnGap', 'columnGap', sp), this.number('fbox/fretFrameRowGap', 'rowGap', sp)),
+          this.number('fbox/fretFrameChordsPerRow', 'chordsPerRow', '', whole(1, 100)),
+          this.choice('fbox/fretFrameHorizontalAlign', 'alignment', [[0, word('alignLeft')], [2, word('alignCenter')], [1, word('alignRight')]]),
+          ...this.verticalFrame('fbox'),
         ),
-        this.row(this.number('fbox/fretFrameColumnGap', 'columnGap', sp), this.number('fbox/fretFrameRowGap', 'rowGap', sp)),
-        this.number('fbox/fretFrameChordsPerRow', 'chordsPerRow', '', whole(1, 100)),
-        this.choice('fbox/fretFrameHorizontalAlign', 'alignment', [[0, word('alignLeft')], [2, word('alignCenter')], [1, word('alignRight')]]),
-        ...this.verticalFrame('fbox'),
       ),
+      ...this.moreSigns(),
       this.sign('fermata', 'fermata', this.choice('fermata/placement', 'position', [[0, word('above')], [1, word('below')]])),
       this.sign(
         'bracket',
@@ -833,6 +840,270 @@ export class Properties {
       ),
       this.sign('playcount', 'playCountText', ...this.playCountText('playcount')),
     ];
+  }
+
+  /** Item L10h6: the ornaments, the ambituses, the images, the symbols, the bends and the tremolo bars. */
+  private moreSigns(): HTMLElement[] {
+    const sp = word('sp');
+    const seconds: [number, string][] = [[1, word('autoDiatonic')], [3, word('minorSecond')], [2, word('majorSecond')], [4, word('augmentedSecond')]];
+    const steps = (['unison', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'octave'] as const).map((name, at): [number, string] => [at, word(name)]);
+    const tpcs = TPCS.map(([tpc, name]): [number, string] => [tpc, inLang(name)]);
+    const ambitusNote = (title: Word, side: 'top' | 'bottom'): HTMLElement => {
+      const key = `ambitus/${side}Octave`;
+      const octave = this.numberField(key, { min: -1, max: 8, step: 1, decimals: 0 }, (next) => this.host.set(key, String(next)));
+      octave.setAttribute('aria-label', word('octave'));
+      return this.group(word(title), this.row(this.bareSelect(`ambitus/${side}Tpc`, title, tpcs), this.measured(octave, () => '')));
+    };
+    const match = this.wide('matchStaff', () => this.host.set('ambitus/update', '1'));
+    match.dataset.do = 'ambitus-update';
+    const perfect: Test = () => this.flag('ornament', 'perfect');
+    const types = (list: [number, Word][], visible: Test): HTMLElement =>
+      this.when(this.bareSelect('ornament/intervalType', 'interval', list.map(([type, name]) => [type, word(name)])), visible);
+    const interval = this.row(
+      types([[0, 'autoDiatonic'], [1, 'augmented'], [3, 'perfect'], [5, 'diminished']], perfect),
+      types([[0, 'autoDiatonic'], [1, 'augmented'], [2, 'major'], [4, 'minor'], [5, 'diminished']], (state) => !perfect(state)),
+      this.bareSelect('ornament/intervalStep', 'interval', steps),
+    );
+    const onFull: Test = () => this.flag('ornament', 'full');
+    const imageSize = (key: string, title: Word): HTMLElement => {
+      const input = this.numberField(key, {}, (next) => this.host.set(key, String(next)));
+      return this.labelled(title, this.measured(input, () => word(this.value('image/sizeIsSpatium') === false ? 'mm' : 'sp')));
+    };
+    const size = make('div', 'prop-trio');
+    size.append(
+      imageSize('image/imageHeight', 'imageHeight'),
+      this.toggle('lock', 'image/lockAspectRatio', (value) => value === 1, (value) => 1 - value),
+      imageSize('image/imageWidth', 'imageWidth'),
+    );
+    return [
+      this.sign(
+        'ornament',
+        'ornament',
+        this.when(this.select('ornament/intervalAbove', 'intervalAbove', seconds), () => this.flag('ornament', 'above')),
+        this.when(this.select('ornament/intervalBelow', 'intervalBelow', seconds), () => this.flag('ornament', 'below')),
+        this.when(this.group(word('interval'), interval), onFull),
+        this.select('ornament/ornamentShowAccidental', 'accidentalVisibility', [[0, word('default')], [1, word('anyAlteration')], [2, word('alwaysAccidental')]]),
+        this.when(this.choice('ornament/ornamentShowCueNote', 'cueNote', [[0, word('auto')], [1, word('on')], [2, word('off')]]), onFull),
+        this.choice('ornament/anchor', 'placement', [[2, word('auto')], [0, word('above')], [1, word('below')]]),
+      ),
+      this.sign(
+        'ambitus',
+        'ambitus',
+        ambitusNote('topNote', 'top'),
+        ambitusNote('bottomNote', 'bottom'),
+        match,
+        this.more(
+          'showMore',
+          this.choice('ambitus/mirror', 'direction', [[0, word('auto')], [1, word('left')], [2, word('right')]]),
+          this.select('ambitus/head', 'headGroup', HEAD_GROUPS.map((name, at) => [at, inLang(name)])),
+          this.select('ambitus/headType', 'headDuration', [
+            [-1, word('auto')],
+            [2, word('quarter')],
+            [1, word('half')],
+            [0, word('whole')],
+            [3, word('brevis')],
+          ]),
+          this.number('ambitus/lineWidth', 'lineThickness', sp, { min: 0.1, max: 10, step: 0.1 }),
+        ),
+      ),
+      this.sign(
+        'image',
+        'image',
+        size,
+        this.check('image/autoScale', 'scaleToFrame', false, () => this.value('image/imageFramed') === true),
+        this.check('image/sizeIsSpatium', 'staffUnits'),
+      ),
+      this.sign(
+        'symbol',
+        'symbol',
+        this.row(
+          this.number('symbol/symbolsSize', 'scale', '%', { min: 0, max: 1000, step: 1, decimals: 0 }),
+          this.number('symbol/symbolAngle', 'rotation', '°', { min: 0, max: 360, step: 1, decimals: 0, wrap: true }),
+        ),
+        this.symbolFont(),
+      ),
+      this.bend(),
+      this.tremoloBar(),
+    ];
+  }
+
+  /** SymbolSettings.qml's font: the score's music fonts, which the engine gives. */
+  private symbolFont(): HTMLElement {
+    const key = 'symbol/scoreFont';
+    const select = document.createElement('select');
+    select.dataset.prop = key;
+    select.addEventListener('change', () => this.host.set(key, select.value));
+    let names = '';
+    this.updates.push((state) => {
+      const list = state.symbolFonts.join('\n');
+      if (list && list !== names) {
+        names = list;
+        select.replaceChildren(...state.symbolFonts.map((name) => new Option(name, name)));
+      }
+      const { value, enabled } = this.property(key);
+      select.disabled = !enabled;
+      select.value = typeof value === 'string' ? value : '';
+    });
+    return this.labelled('font', select);
+  }
+
+  private curveTexts(): ConstructorParameters<typeof BendCurve>[0] {
+    return { names: [word('startPoint'), word('midpoint'), word('endPoint')], at: word('pointAt') };
+  }
+
+  /** BendSettings.qml. */
+  private bend(): HTMLElement {
+    const on = (name: 'hold' | 'showHold' | 'tabPos' | 'dip'): Test => (state) => !!state.bend?.[name];
+    const curve = new BendCurve(this.curveTexts(), (text) => this.host.set('bend/curve', text));
+    const title = make('span', 'prop-label');
+    const canvas = make('div', 'prop-field');
+    canvas.dataset.prop = 'bend/curve';
+    canvas.append(title, curve.el);
+    this.updates.push(({ bend }) => {
+      if (!bend || bend.hold) return;
+      title.textContent = word(bend.dive ? 'customizeDive' : 'customizeBend');
+      curve.show(title.textContent, bend.curve, bend.dive);
+    });
+    return this.sign(
+      'bend',
+      'bend',
+      this.when(this.choice('bend/direction', 'position', [[0, word('auto')], [1, word('above')], [2, word('below')]]), (state) => !state.bend?.tab && !state.bend?.dip),
+      this.when(this.choice('bend/bendShowHoldLine', 'holdLine', [[0, word('auto')], [1, word('show')], [2, word('hide')]]), on('showHold')),
+      this.when(this.choice('bend/guitarDipTremoloLine', 'tremoloLine', [[-1, word('none')], [0, word('normal')], [1, word('wide')]]), on('dip')),
+      this.when(this.choice('bend/guitarDiveTabPos', 'tabLayout', [[0, word('auto')], [2, word('onStaff')], [1, word('aboveStaff')]]), on('tabPos')),
+      this.when(this.choice('bend/lineStyle', 'lineStyle', [[0, word('lineNormal')], [1, word('lineDashed')], [2, word('lineDotted')]]), on('hold')),
+      this.when(canvas, (state) => !!state.bend && !state.bend.hold),
+    );
+  }
+
+  /** TremoloBarSettings.qml: one at a time. */
+  private tremoloBar(): HTMLElement {
+    const single: Test = () => this.flag('tremolobar', 'single');
+    const said = make('span', 'prop-said');
+    said.setAttribute('aria-live', 'polite');
+    const key = 'tremolobar/tremoloBarCurve';
+    const curve = new BarCurve(word('clickPoints'), this.curveTexts(), said, (text) => this.host.set(key, text));
+    const canvas = make('div', 'prop-field');
+    canvas.dataset.prop = key;
+    canvas.append(make('span', 'prop-label', word('clickPoints')), curve.el, said);
+    this.updates.push(() => {
+      const { value, enabled } = this.property(key);
+      curve.show(typeof value === 'string' ? value : '', enabled);
+    });
+    return this.sign(
+      'tremolobar',
+      'tremoloBar',
+      this.when(
+        this.select('tremolobar/tremoloBarType', 'tremoloBarType', [
+          [0, word('dip')],
+          [1, word('dive')],
+          [2, word('releaseUp')],
+          [3, word('invertedDip')],
+          [4, word('return')],
+          [5, word('releaseDown')],
+          [6, word('custom')],
+        ]),
+        single,
+      ),
+      this.when(canvas, single),
+      this.when(
+        this.row(
+          this.number('tremolobar/lineWidth', 'lineThickness', word('sp'), { min: 0.1, max: 10, step: 0.1 }),
+          this.number('tremolobar/mag', 'scale', '', { min: 0.1, max: 5, step: 0.1 }),
+        ),
+        single,
+      ),
+      this.when(make('p', 'prop-note', word('severalTremoloBars')), () => !this.flag('tremolobar', 'single')),
+    );
+  }
+
+  /** FretFrameSettings.qml: the chords of the frame, and the frame's own. */
+  private fretFrame(...own: HTMLElement[]): HTMLElement[] {
+    let tab: Word = 'chords';
+    const frame = make('div', 'prop-body');
+    frame.append(...own);
+    const chords = this.frameChords();
+    const { list } = this.tabs(
+      word('fframe'),
+      [['chords', chords], ['frame', frame]],
+      () => tab,
+      (name) => (tab = name),
+    );
+    return [list, chords, frame];
+  }
+
+  /** FretFrameChordsTab.qml: the chords in their order, each shown or not; the ones chosen move up or down. */
+  private frameChords(): HTMLElement {
+    const body = make('div', 'prop-body');
+    const none = make('p', 'prop-note', word('noChords'));
+    const list = make('ul', 'prop-chords');
+    list.setAttribute('aria-label', word('chords'));
+    /** The first and the last ones chosen, and the one the Shift key starts from. */
+    let chosen: [number, number] | null = null;
+    let anchor = 0;
+    const buttons = make('div', 'prop-chord-buttons');
+    const move = (title: Word, by: -1 | 1): HTMLButtonElement => {
+      const button = this.button(word(title), () => {
+        const count = this.state?.chords?.length ?? 0;
+        if (!chosen || (by < 0 ? chosen[0] === 0 : chosen[1] === count - 1)) return;
+        this.host.set(by < 0 ? 'fbox/chordsUp' : 'fbox/chordsDown', `${chosen[0]},${chosen[1] - chosen[0] + 1}`);
+        chosen = [chosen[0] + by, chosen[1] + by];
+        anchor += by;
+      });
+      button.dataset.do = by < 0 ? 'chords-up' : 'chords-down';
+      return button;
+    };
+    const up = move('moveUp', -1);
+    const down = move('moveDown', 1);
+    const reset = this.button(word('resetChords'), () => this.host.set('fbox/chordsReset', '1'));
+    reset.dataset.do = 'chords-reset';
+    buttons.append(up, down, reset);
+    const rows: { el: HTMLElement; name: HTMLButtonElement; eye: HTMLInputElement }[] = [];
+    const paint = (): void => {
+      const last = (this.state?.chords?.length ?? 0) - 1;
+      for (const [at, { name }] of rows.entries()) name.setAttribute('aria-pressed', String(!!chosen && at >= chosen[0] && at <= chosen[1]));
+      // (off without being disabled: the focus stays on the one pressed)
+      up.setAttribute('aria-disabled', String(!chosen || chosen[0] === 0));
+      down.setAttribute('aria-disabled', String(!chosen || chosen[1] >= last));
+    };
+    const row = (at: number): (typeof rows)[number] => {
+      const el = make('li', '');
+      const { el: label, input: eye } = this.box('');
+      label.title = word('visible');
+      eye.addEventListener('change', () => this.host.set('fbox/chordVisible', `${at},${eye.checked ? 1 : 0}`));
+      const name = make('button', 'prop-chord');
+      name.type = 'button';
+      name.addEventListener('click', (event) => {
+        if (event.shiftKey && chosen) chosen = [Math.min(anchor, at), Math.max(anchor, at)];
+        else {
+          chosen = [at, at];
+          anchor = at;
+        }
+        paint();
+      });
+      el.append(label, name);
+      return { el, name, eye };
+    };
+    this.updates.push(({ chords }) => {
+      if (!chords) return;
+      if (this.fresh || (chosen && chosen[1] >= chords.length)) chosen = null;
+      none.hidden = chords.length > 0;
+      list.hidden = buttons.hidden = chords.length === 0;
+      while (rows.length > chords.length) rows.pop()!.el.remove();
+      while (rows.length < chords.length) {
+        rows.push(row(rows.length));
+        list.append(rows[rows.length - 1].el);
+      }
+      for (const [at, { title, visible }] of chords.entries()) {
+        rows[at].name.textContent = title;
+        rows[at].eye.checked = visible;
+        rows[at].eye.setAttribute('aria-label', `${word('visible')}: ${title}`);
+      }
+      reset.disabled = !this.property('fbox/fretFrameDiagramsOrder').modified && chords.every(({ visible }) => visible);
+      paint();
+    });
+    body.append(buttons, list, none);
+    return body;
   }
 
   /** What the vertical, the text and the fretboard diagrams' frames have alike (VerticalGapsSection and
@@ -1415,8 +1686,16 @@ export class Properties {
   }
 
   private select(key: string, title: Word, choices: [number, string][], allowed: Test = () => true): HTMLElement {
+    const select = this.bareSelect(key, title, choices, allowed);
+    select.removeAttribute('aria-label');
+    return this.labelled(title, select);
+  }
+
+  /** A list with its name for who does not see it. */
+  private bareSelect(key: string, title: Word, choices: [number, string][], allowed: Test = () => true): HTMLSelectElement {
     const select = document.createElement('select');
     select.dataset.prop = key;
+    select.setAttribute('aria-label', word(title));
     for (const [value, text] of choices) select.add(new Option(text, String(value)));
     select.addEventListener('change', () => this.host.set(key, select.value));
     this.updates.push((state) => {
@@ -1425,7 +1704,7 @@ export class Properties {
       // (nothing chosen when the elements differ, as the desktop's list)
       select.value = value === null ? '' : String(value);
     });
-    return this.labelled(title, select);
+    return select;
   }
 
   /** BeamTypeSelector (BeamMode). */
@@ -1509,7 +1788,8 @@ export class Properties {
     input.addEventListener('keydown', (event) => {
       if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
         event.preventDefault();
-        input.value = inRange(Number(input.value) + (event.key === 'ArrowUp' ? step : -step));
+        const next = Number(input.value) + (event.key === 'ArrowUp' ? step : -step);
+        input.value = inRange(spec.wrap && next > max() ? min : spec.wrap && next < min ? max() : next);
         apply();
       } else if (event.key === 'Escape' && input.value !== text()) {
         event.preventDefault();
