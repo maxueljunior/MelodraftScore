@@ -11603,6 +11603,117 @@ test.describe('light version', () => {
     }
   });
 
+  // Item L10i4: the Selection filter panel (View > Selection filter): the voices, the chords' notes for a range with chords
+  // of several notes, the kinds of element under "All", Clear all and Select all, and an action on the range leaving out
+  // what it takes out. (That the score after each button and action is the real app's, and the panel too,
+  // tools/leve/check-chords.mjs checks: filter-steps.json)
+  test('Selection filter panel: voices, chords and elements, and what a range then leaves out', async ({ page, browser }) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    const panel = page.locator('#panel');
+    const sf = page.locator('.sf');
+    const voice = (n: number) => sf.getByRole('button', { name: `Voz ${n}` });
+    const kind = (name: string) => sf.getByRole('checkbox', { name, exact: true });
+    const clearAll = sf.getByRole('button', { name: 'Limpar tudo' });
+    const selectAll = sf.getByRole('button', { name: 'Selecionar tudo' });
+
+    // A score opened, the panel from its rail button: everything on; Select all disabled, the chords' section hidden
+    // without a range of chords
+    await page.locator('#file').setInputFiles('tests/fixtures/chords/e01.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    await page.locator('#rail [data-panel="selection"]').click();
+    await expect(panel).toHaveAttribute('aria-label', 'Filtro de seleção');
+    await expect(page.locator('#rail [data-panel="selection"]')).toHaveAttribute('aria-expanded', 'true');
+    await expect(voice(1)).toHaveAttribute('aria-pressed', 'true');
+    await expect(kind('Todos')).toBeChecked();
+    await expect(selectAll).toBeDisabled();
+    await expect(clearAll).toBeEnabled();
+    await expect(sf.getByRole('heading', { name: 'Acordes' })).toBeHidden();
+    await expect(sf.getByRole('heading', { name: 'Elementos de notação' })).toBeVisible();
+
+    // Bars 5-6 (chords of two and three notes): the chords' rows from the top note, those under the largest chord's top
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+f');
+    await page.keyboard.type('5-6');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#status')).toHaveText(/Compasso inicial: 5;/);
+    await expect(sf.getByRole('heading', { name: 'Acordes' })).toBeVisible();
+    await expect(sf.locator('.sf-chords .sf-toggle:visible')).toHaveText(['Nota superior', 'Segunda nota', 'Nota inferior']);
+    await expect(sf.getByRole('switch', { name: 'Incluir notas únicas' })).toBeChecked();
+
+    // Voice 1 off and on; Top note off enables Select all
+    await voice(1).click();
+    await expect(voice(1)).toHaveAttribute('aria-pressed', 'false');
+    await voice(1).click();
+    await expect(voice(1)).toHaveAttribute('aria-pressed', 'true');
+    const top = sf.getByRole('button', { name: 'Nota superior' });
+    await top.click();
+    await expect(top).toHaveAttribute('aria-pressed', 'false');
+    await expect(selectAll).toBeEnabled();
+
+    // Two kinds off: "All" mixed; Clear all turns every kind off (and disables itself, the keyboard going to Select all)
+    await kind('Cifras').click();
+    await expect(kind('Cifras')).not.toBeChecked();
+    await expect.poll(() => kind('Todos').evaluate((input: HTMLInputElement) => input.indeterminate)).toBe(true);
+    await clearAll.focus();
+    await page.keyboard.press('Enter');
+    await expect(kind('Dinâmicas')).not.toBeChecked();
+    await expect(kind('Todos')).not.toBeChecked();
+    await expect(sf.getByRole('switch', { name: 'Incluir notas únicas' })).not.toBeChecked();
+    await expect(clearAll).toBeDisabled();
+    await expect(selectAll).toBeFocused();
+    await expect(voice(1)).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Enter');
+    await expect(kind('Todos')).toBeChecked();
+    await expect(top).toHaveAttribute('aria-pressed', 'true');
+    await expect(selectAll).toBeDisabled();
+    await expect(clearAll).toBeFocused();
+
+    // Top note off, then Delete: bar 6 keeps its chords' top notes, single notes now, so bars 5-6 found again have no
+    // chord of several notes (the chords' section hidden); the filter is the score's, Top note still off
+    await top.click();
+    await expect(top).toHaveAttribute('aria-pressed', 'false');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Delete');
+    await expect(page.getByRole('tab').first()).toHaveText(/^\*/);
+    await page.keyboard.press('Control+f');
+    await page.keyboard.type('5-6');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#status')).toHaveText(/Compasso inicial: 5;/);
+    await expect(sf.getByRole('heading', { name: 'Acordes' })).toBeHidden();
+    await expect(selectAll).toBeEnabled();
+    expect(errors).toEqual([]);
+
+    // On a tablet (its rail button) and a phone (the rail's "More"), the panel inside the window, Select all in reach
+    for (const [width, height] of [[820, 1180], [390, 844]]) {
+      const context = await browser.newContext({ locale: 'pt-BR', viewport: { width, height }, hasTouch: true });
+      const touch = await context.newPage();
+      await start(touch);
+      await touch.locator('#file').setInputFiles('tests/fixtures/chords/e01.mscz');
+      await expect(touch.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+      if (width > 600) await touch.locator('#rail [data-panel="selection"]').click();
+      else {
+        await touch.locator('#rail-more').click();
+        await touch.getByRole('menuitemcheckbox', { name: 'Filtro de seleção' }).click();
+      }
+      await expect(touch.locator('#panel-title')).toHaveText('Filtro de seleção');
+      for (const target of [touch.locator('.sf').getByRole('button', { name: 'Voz 4' }), touch.locator('.sf').getByRole('button', { name: 'Limpar tudo' })]) {
+        await expect(target).toBeVisible();
+        const box = (await target.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
+        expect(box.y + box.height).toBeLessThanOrEqual(height);
+        expect(box.height).toBeGreaterThanOrEqual(32);
+      }
+      await context.close();
+    }
+  });
+
   // Item L10f: the chord symbols typed, the next one by Space, ";" and Ctrl+Right (and a phone keyboard's space); the
   // Properties panel's Chord symbol section, with its button for the fretboard diagram; and Tools > Realize chord symbols.
   // (That the .mscx of each step is the real app's, tools/leve/check-chords.mjs checks.)
@@ -12064,11 +12175,20 @@ test.describe('light version', () => {
       await expect(panel).toBeVisible();
       const grid = panel.locator('.pal-grid').nth(1);
       await expect(grid.locator('.pal-icon').first()).toHaveAttribute('style', /blob:/);
-      await grid.locator('.pal-icon').first().evaluate((icon) => {
-        const image = new Image();
-        image.src = /url\("(.*)"\)/.exec((icon as HTMLElement).style.backgroundImage)![1];
-        return image.decode();
-      });
+      // (item L10i4: the grid may draw its icons again between the two lines above, so the picture is waited for here
+      // too, and decoded once there)
+      await expect
+        .poll(() =>
+          grid.locator('.pal-icon').first().evaluate(async (icon) => {
+            const url = /url\("(.*)"\)/.exec((icon as HTMLElement).style.backgroundImage)?.[1];
+            if (!url) return false;
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+            return true;
+          }),
+        )
+        .toBe(true);
       await page.screenshot({ path: `test-results/palettes-${size.width}.png` });
       const box = (await panel.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);

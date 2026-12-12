@@ -32,6 +32,11 @@
 // And item L10i3's history-steps.json (hNN.mscz): the History panel (Ctrl+Alt+Shift+F12 in the recording) and its rows
 // clicked ("eng:undo-to <row>", leve_undo_to; the recorder's "click:" on the row), and after each step the panel's list
 // (leve_undo_history: the names, and the row with the tick) is the one the real app's panel shows (hNN.png).
+// And item L10i4's filter-steps.json (eNN.mscz, on c18.mscz): the Selection filter panel (Ctrl+Alt+Shift+Z in the recording) and its
+// buttons ("eng:filter <what>", leve_select_action's "filter"; the recorder's "click:" on them), then a copy, a paste and a
+// Delete of the range ("copy", "pastescore", "del") and V, which leave out what the filter takes out; after each step the
+// panel (leve_selection_filter) is the one the real app's shows (eNN.png: the buttons on, the rows shown, and which of
+// Clear all and Select all is enabled).
 //   node tools/leve/check-chords.mjs [--write <folder>]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -126,6 +131,8 @@ const TYPED_AHEAD = {
 };
 // (item L10i: the page's left, top and width on the app's window, as a step's "view" says: the screen of a recording)
 let appView = [396, 156, 675];
+// (item L10i4: MuseScore's clipboard, the last copy, as the page's worker keeps it)
+let scoreClipboard = '';
 function runStep(step, name) {
   if (step.view) appView = step.view;
   for (const token of step.keys) {
@@ -138,7 +145,10 @@ function runStep(step, name) {
     }
     if (kind === 'eng') {
       const [code, ...rest] = token.slice(4).split(' ');
-      if (code === 'undo-to') {
+      if (code === 'filter') {
+        // (item L10i4: a button of the Selection filter panel, as the page sends it)
+        if (!selectAction(token.slice(4))) fail(`${name}: ${token} not done`);
+      } else if (code === 'undo-to') {
         // (item L10i3: a row of the History panel clicked, kept as the page keeps it)
         if (call('leve_undo_to', 'number', ['number'], [Number(rest[0])]) !== 1) fail(`${name}: ${token} did not undo or redo`);
         else ops.push(['undoTo', Number(rest[0])]);
@@ -210,6 +220,16 @@ function runStep(step, name) {
       if (!found) fail(`${name}: the search finds no ${what}`);
       else if (!act('palette-apply', `master ${found.palette} ${found.cells[0]} 0`).edited) fail(`${name}: ${token} did not edit`);
     } else if (token === 'undo') act('action://notation/undo');
+    else if (token === 'copy') {
+      // (item L10i4: Ctrl+C, Ctrl+V and Delete on the range)
+      const reply = act('action://notation/copy');
+      if (typeof reply.clipboard !== 'string' || !reply.clipboard) fail(`${name}: the copy put nothing on the clipboard`);
+      else scoreClipboard = reply.clipboard;
+    } else if (token === 'pastescore') {
+      if (!act('action://notation/paste', scoreClipboard).edited) fail(`${name}: the paste did not edit`);
+    } else if (token === 'del') {
+      if (!act('action://notation/delete').edited) fail(`${name}: Delete did not edit`);
+    }
     else throw new Error(`no token ${token}`);
   }
 }
@@ -267,6 +287,12 @@ function checkSteps(file, prefix, flags, score = SCORE) {
         fail(`${name}: the History panel has ${JSON.stringify(rows)} at ${index}, the real app's ${JSON.stringify(step.history)} at ${step.current}`);
       } else console.log(`  the History panel: ${rows.length} rows, the tick on row ${index}, as the real app's`);
     }
+    if (step.filter) {
+      // (item L10i4: the Selection filter panel, as the real app's shows it)
+      const panel = JSON.stringify(json(call('leve_selection_filter', 'number', [], [])));
+      if (panel !== JSON.stringify(step.filter)) fail(`${name}: the Selection filter panel is ${panel}, the real app's ${JSON.stringify(step.filter)}`);
+      else console.log("  the Selection filter panel as the real app's");
+    }
     if (ours !== real) fail(`${name}: ${firstDifference(ours, real)}`);
   });
 
@@ -314,6 +340,7 @@ checkSteps('lyrics-steps.json', 'y', 255);
 checkSteps('similar-steps.json', 's', 255);
 checkSteps('find-steps.json', 'k', 255);
 checkSteps('history-steps.json', 'h', 255);
+checkSteps('filter-steps.json', 'e', 255, join(fixtures, 'c18.mscz'));
 typedAhead = true;
 console.log('The same steps with the keys typed before the page knows the text edited (as text keys; item L10e2):');
 checkSteps('steps.json', 'c', 255);

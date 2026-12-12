@@ -1,0 +1,104 @@
+/* The Selection filter panel (selectionFilter.ts), downloaded with it when the panel first opens. The tokens are
+   style.css's. */
+.sf {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.sf-sec {
+  padding-bottom: 16px;
+}
+/* The sections apart by a rule, as the desktop's SeparatorLine */
+.sf-sec + .sf-sec:not([hidden]),
+.sf-sec[hidden] + .sf-sec {
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+.sf-title {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 800;
+  font-variation-settings: 'wdth' 90;
+}
+/* Voices: four buttons of one width in a row; the chords' notes: one under the other */
+.sf-voices {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.sf-chords {
+  display: grid;
+  gap: 6px;
+}
+.sf-toggle {
+  min-width: 0;
+  padding: 0 6px;
+  font-variation-settings: 'wdth' 90;
+}
+.sf-toggle[aria-pressed='true'] {
+  background: var(--jacket);
+  border-color: var(--jacket);
+  color: var(--on-jacket);
+}
+.sf-toggle[aria-pressed='true']:hover {
+  background: var(--jacket-deep);
+  border-color: var(--jacket-deep);
+}
+/* A checkbox and its name: the whole row is the target */
+.sf-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--hit);
+  cursor: pointer;
+}
+.sf-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  cursor: inherit;
+}
+/* Without a score every control is disabled, the names in the soft ink */
+.sf-check:has(input:disabled) {
+  color: var(--ink-soft);
+  cursor: default;
+}
+.sf-check:hover input:not(:disabled) {
+  outline: 2px solid var(--jacket);
+  outline-offset: 1px;
+}
+.sf-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* "All" heads the kinds, a rule under it */
+.sf-all {
+  font-weight: 700;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 2px;
+}
+.sf-single {
+  margin-top: 2px;
+}
+/* Clear all and Select all, half the width each, pinned to the panel's foot while the list scrolls */
+.sf-foot {
+  position: sticky;
+  bottom: -16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  margin-top: auto;
+  padding: 12px 0 16px;
+  margin-bottom: -16px;
+  border-top: 1px solid var(--rule);
+  background: var(--card);
+}
+.sf-foot .btn {
+  min-width: 0;
+  padding: 0 8px;
+  white-space: normal;
+  line-height: 1.15;
+  height: auto;
+  min-height: var(--hit);
+}

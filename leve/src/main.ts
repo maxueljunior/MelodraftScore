@@ -2976,6 +2976,38 @@ function showHistory(): void {
   });
 }
 
+// The Selection filter panel (selectionFilter.ts, item L10i4), downloaded when it first opens: the filter of the
+// notation shown, asked for again after each selection and each change of the score (applySelection, showUndo).
+let selectionFilterPanel: import('./selectionFilter').SelectionFilter | null = null;
+let selectionFilterLoading: Promise<void> | null = null;
+function showSelectionFilter(): void {
+  const open = panel === 'selection';
+  if (selectionFilterPanel) selectionFilterPanel.el.hidden = !open;
+  if (!open) return;
+  if (selectionFilterPanel) {
+    void selectionFilterPanel.refresh();
+    return;
+  }
+  selectionFilterLoading ??= import('./selectionFilter').then(({ SelectionFilter }) => {
+    selectionFilterPanel = new SelectionFilter({
+      load: async () => {
+        const score = current;
+        if (!score) return null;
+        await currentInEngine();
+        return score === current ? engine.request('selectionFilter', {}) : null;
+      },
+      // (the range selected again, shown as each selection is: leve_select_action's "filter <what>")
+      set: (what) => selectRequest('selectAction', { code: `filter ${what}` }).then(() => {}),
+    });
+    panelBody.append(selectionFilterPanel.el);
+    showSelectionFilter();
+  }, (error: unknown) => {
+    console.error('selection filter:', error);
+    // (the next opening tries again)
+    selectionFilterLoading = null;
+  });
+}
+
 // Item L10g4: a cell of the palettes or of Insert special characters dragged to the score (cellDrag.ts). While it
 // moves the engine draws what the drop would do there (leve_action_drop_target: NotationInteraction::updateDropSingle's
 // drop rectangle, target and anchor line); let go, it is dropped ("palette-drop": dropSingle).
@@ -3055,7 +3087,7 @@ async function openPalettes(): Promise<import('./palettes').Palettes | null> {
 function showMixer(): void {
   const open = panel === 'mixer';
   panelEmpty.hidden =
-    open || panel === 'palettes' || panel === 'layout' || panel === 'braille' || panel === 'percussion' || panel === 'properties' || panel === 'history';
+    open || panel === 'palettes' || panel === 'layout' || panel === 'braille' || panel === 'percussion' || panel === 'properties' || panel === 'history' || panel === 'selection';
   if (mixer) mixer.el.hidden = !open;
   mixer?.show(open && document.visibilityState === 'visible');
   panelMore.setAttribute('aria-disabled', String(!open && panel !== 'layout' && panel !== 'palettes'));
@@ -3232,6 +3264,7 @@ function showPanel(): void {
   showBraille();
   showPercussion();
   showHistory();
+  showSelectionFilter();
   if (panel) {
     $('#panel-title').textContent = t(PANELS[panel]);
     panelEl.setAttribute('aria-label', t(PANELS[panel]));
@@ -3499,6 +3532,9 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   }
   // Item L10h: the Properties panel shows the selection's, also after a change of it
   if (panel === 'properties') void showProperties(!!selection.changed);
+  // Item L10i4: the Selection filter panel follows the selection (its models' onSelectionChanged: the chords' section
+  // and rows by the range)
+  if (panel === 'selection') void selectionFilterPanel?.refresh();
   // Item L5j2: the selection said in the status bar, as the desktop's (NotationStatusBarModel's accessibilityInfo); the
   // line keeps what it said before until there is a selection to say
   if (selection.info !== selectionInfo) {
@@ -5419,6 +5455,8 @@ function showUndo(): void {
   }
   // (item L10i3: and the History panel follows the undo stack)
   if (panel === 'history') void historyPanel?.refresh();
+  // (item L10i4: and the Selection filter panel its chords, which a change of the score may change)
+  if (panel === 'selection') void selectionFilterPanel?.refresh();
 }
 
 // Toolbars are one tab stop each; the arrows move inside (ARIA toolbar). Which buttons show changes with the

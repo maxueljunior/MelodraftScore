@@ -3213,6 +3213,10 @@ char* leve_select_action(const char* code)
         json.insert(json.size() - 1, std::string(", \"found\": ") + (found ? "true" : "false"));
         return copyText(json);
     }
+    //! Item L10i4: "filter <what>", a button of the Selection filter panel (leve::selectionFilterSet)
+    if (std::strncmp(code, "filter ", 7) == 0) {
+        return leve::selectionFilterSet(score, code + 7, click) ? copyText(selectionJson(click)) : nullptr;
+    }
     if (!leve::selectionAction(score, code, click)) {
         return nullptr;
     }
@@ -3275,6 +3279,12 @@ char* leve_select_lasso(const char* rects, double width, int start, int end)
     return copyText(selectionJson(click));
 }
 
+//! Item L10i4: the Selection filter panel of the notation shown (leve::selectionFilterJson). The caller frees it.
+char* leve_selection_filter()
+{
+    return copyText(leve::selectionFilterJson(drawnScore()));
+}
+
 //! Item L5j2: the selection as text, for the page to give back when the score opens again (leve_selection_restore);
 //! "" without one. The caller frees it with leve_free. Item L5j3: of each notation, not only the one shown (the score
 //! and each of its parts made, as the desktop keeps a selection in each open notation): a line "<notation> <saved>"
@@ -3283,6 +3293,11 @@ char* leve_selection_save()
 {
     std::string out;
     const auto add = [&out](int index, Score* score) {
+        //! Item L10i4: and its selection filter, "<notation> F <filter>", before the selection it filters
+        const std::string filter = leve::selectionFilterSave(score);
+        if (!filter.empty()) {
+            out += std::to_string(index) + " F " + filter + "\n";
+        }
         const std::string one = leve::selectionSave(score);
         if (!one.empty()) {
             out += std::to_string(index) + " " + one + "\n";
@@ -3316,7 +3331,9 @@ int leve_selection_restore(const char* saved)
         const int index = std::atoi(line.substr(0, space).c_str());
         Score* score = index < 0 ? static_cast<Score*>(s_score)
                        : index < static_cast<int>(s_notation.size()) ? s_notation[index]->excerptScore() : nullptr;
-        if (score && leve::selectionRestore(score, line.substr(space + 1))) {
+        if (score && line.compare(space + 1, 2, "F ") == 0) {
+            leve::selectionFilterRestore(score, line.substr(space + 3));
+        } else if (score && leve::selectionRestore(score, line.substr(space + 1))) {
             any = true;
         }
     }
@@ -4298,6 +4315,11 @@ static const char REDO_CODE[] = "action://notation/redo";
 static std::string actionState(Score* score, const char* view)
 {
     std::string state = "S " + leve::selectionSave(score) + "\nI " + leve::noteInputStateSave(score) + "\n";
+    //! Item L10i4: "F " the selection filter, which the range selected and the action read, when it is not the default
+    const std::string filter = leve::selectionFilterSave(score);
+    if (!filter.empty()) {
+        state += "F " + filter + "\n";
+    }
     if (view && *view) {
         state += std::string("V ") + view + "\n";
     }
@@ -4457,8 +4479,11 @@ int leve_action_replay(const char* saved, const char* code, const char* args)
     std::string grip;
     std::string held;
     std::string hit;
+    std::string filter;
     for (std::string line; std::getline(lines, line);) {
-        if (line.rfind("C ", 0) == 0) {
+        if (line.rfind("F ", 0) == 0) {
+            filter = line.substr(2);
+        } else if (line.rfind("C ", 0) == 0) {
             hit = line.substr(2);
         } else if (line.rfind("M ", 0) == 0) {
             held = line.substr(2);
@@ -4477,6 +4502,8 @@ int leve_action_replay(const char* saved, const char* code, const char* args)
     if (leve::textEditing(score) && (grip.rfind("T ", 0) != 0 || selection != leve::selectionSave(score))) {
         leve::editEnd(score);
     }
+    //! Item L10i4: the selection filter then (the default when none was kept), before the range it filters
+    leve::selectionFilterRestore(score, filter);
     if (selection.empty()) {
         score->deselectAll();
         score->setSelectionChanged(false);

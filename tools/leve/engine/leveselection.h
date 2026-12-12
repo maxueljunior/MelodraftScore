@@ -104,6 +104,21 @@ bool selectionAction(mu::engraving::Score* score, const std::string& code, Selec
 //! it or not) selected, a measure on the staff of the input state, and shown. True when the text found something.
 bool selectionFind(mu::engraving::Score* score, const std::string& text, SelectionClick& out);
 
+//! Item L10i4: the Selection filter panel of the score (SelectionFilterPanel: VoicesSelectionFilterModel,
+//! NotesInChordSelectionFilterModel and ElementsSelectionFilterModel over Score::selectionFilter), as JSON:
+//! {"voices": [4 on/off], "chords": null, or for a range with chords of several notes {"rows": [8 [shown, on]], from
+//! the top note to the bottom one, "single": "Include single notes"}, "elements": [21 on/off, "All" first], "mixed": "All"
+//! indeterminate, "all" and "none": what disables Select all and Clear all}
+std::string selectionFilterJson(mu::engraving::Score* score);
+//! Item L10i4: a button of the panel, as its model's setData (NotationSelectionFilter::setSelectionTypeFiltered: a range
+//! selects again what the filter lets it): "voice <0-3> <0|1>", "chord <row 0-7> <0|1>", "single <0|1>", "element <row
+//! 0-20> <0|1>" (row 0 "All"), "clear" and "all" (Clear all and Select all). False for another `what`.
+bool selectionFilterSet(mu::engraving::Score* score, const std::string& what, SelectionClick& out);
+//! Item L10i4: the score's filter as text ("" when it lets everything be selected, as a score just opened), and set
+//! back from it, for the score opened anew (the desktop keeps it with the score while it is open; it is not saved)
+std::string selectionFilterSave(const mu::engraving::Score* score);
+void selectionFilterRestore(mu::engraving::Score* score, const std::string& saved);
+
 //! Item L3f: NotationInteraction's moves as the Braille panel calls them (NotationBraille::setKeys), without an action's
 //! seek nor sound: moveSelection by "chord" or "measure" (Score::move) and by "element" (moveElementSelection), and
 //! "first" and "last" (selectFirstElement(), frames too, and selectLastElement). False for another `what`.

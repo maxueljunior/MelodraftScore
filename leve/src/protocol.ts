@@ -82,6 +82,20 @@ export interface UndoHistory {
   index: number;
 }
 
+/** Item L10i4: the Selection filter panel of the notation shown (leve_selection_filter: SelectionFilterPanel's three
+ *  models over the score's filter): each voice on or off; for a range with chords of several notes, each row of the
+ *  chords' section from the top note to the bottom one as [shown, on], and "Include single notes" (else null); each
+ *  kind of element on or off, "All" first, and "All" indeterminate (`mixed`); `all` and `none` disable Select all and
+ *  Clear all. */
+export interface SelectionFilterState {
+  voices: boolean[];
+  chords: { rows: [boolean, boolean][]; single: boolean } | null;
+  elements: boolean[];
+  mixed: boolean;
+  all: boolean;
+  none: boolean;
+}
+
 export interface PartsState {
   view: number;
   excerpts: { name: string; open: boolean; file: number }[];
@@ -1125,6 +1139,8 @@ export type EngineRequest =
   | { id: number; type: 'layout' }
   /** Item L10i3: the History panel's list (leve_undo_history). */
   | { id: number; type: 'undoHistory' }
+  /** Item L10i4: the Selection filter panel (leve_selection_filter); null without a score. */
+  | { id: number; type: 'selectionFilter' }
   /** The settings of an instrument or, with `staff`, of a staff (item L5l4), by its index in the score. */
   | { id: number; type: 'layoutSettings'; staff: boolean; index: number }
   /** The Instruments dialog's data (leve_instruments, item L5l6). */
@@ -1409,6 +1425,7 @@ export type EngineResult = {
   parts: ShownNotation & { value: number; muted?: boolean };
   layout: LayoutState;
   undoHistory: UndoHistory;
+  selectionFilter: SelectionFilterState | null;
   /** null when the notation shown has not the instrument or the staff. */
   layoutSettings: InstrumentSettings | StaffSettings | null;
   instruments: InstrumentsCatalog;

@@ -1667,6 +1667,233 @@ bool leve::selectionFind(Score* score, const std::string& text, SelectionClick& 
     return !elements.empty();
 }
 
+// --- Item L10i4: the Selection filter panel (SelectionFilterPanel.qml and its three models, over the score's
+// SelectionFilter, as NotationSelectionFilter changes it)
+
+namespace {
+constexpr size_t NOTE_TYPES = NUM_NOTES_IN_CHORD_SELECTION_FILTER_TYPES;
+
+//! NotesInChordSelectionFilterModel::typeForNoteIdx: the button of a note of a chord (the rows are the types 1 << 0,
+//! the top note, to 1 << 7, the bottom one, in reverse order of the notes); NONE past the "normal" notes
+NotesInChordSelectionFilterTypes chordTypeForNoteIdx(size_t noteIdx)
+{
+    if (noteIdx >= NOTE_TYPES - 1) {
+        return NotesInChordSelectionFilterTypes::NONE;
+    }
+    return static_cast<NotesInChordSelectionFilterTypes>(1u << (NOTE_TYPES - 1 - noteIdx));
+}
+
+//! NotesInChordSelectionFilterModel::updateTopNoteIdx: the place of the top note of the range's chord with the most
+//! notes (NotationSelectionRange's rangeStartSegment and rangeEndSegment), or nidx without a range
+size_t chordTopNoteIdx(Score* score)
+{
+    const Selection& selection = score->selection();
+    size_t top = muse::nidx;
+    if (!selection.isRange()) {
+        return top;
+    }
+    Segment* startSeg = selection.startSegment();
+    if (startSeg && !startSeg->enabled()) {
+        startSeg = startSeg->next1MMenabled();
+    }
+    if (startSeg && !startSeg->measure()->system()) {
+        const Measure* mmr = startSeg->measure()->coveringMMRestOrThis();
+        startSeg = !mmr || mmr->system() ? nullptr : mmr->first(SegmentType::ChordRest);
+    }
+    const Segment* endSeg = selection.endSegment();
+    if (endSeg && !endSeg->enabled()) {
+        endSeg = endSeg->next1MMenabled();
+    }
+    if (!endSeg) {
+        endSeg = score->lastSegmentMM();
+    }
+    const track_idx_t startTrack = staff2track(selection.staffStart());
+    const track_idx_t endTrack = staff2track(selection.staffEnd());
+    for (track_idx_t track = startTrack; track < endTrack; ++track) {
+        for (Segment* seg = startSeg; seg != endSeg; seg = seg->next1MM()) {
+            if (!seg || !endSeg || seg->tick() > endSeg->tick()) {
+                break;
+            }
+            const EngravingItem* e = seg->element(track);
+            if (!seg->enabled() || !e || !e->isChord()) {
+                continue;
+            }
+            const size_t currIdx = toChord(e)->notes().size() - 1;
+            if (top == muse::nidx || currIdx > top) {
+                top = currIdx;
+            }
+        }
+    }
+    return top;
+}
+
+//! NotesInChordSelectionFilterModel::isFiltered: the top note's button is on when the top note's flag or the flag of
+//! the note at its place is
+bool chordFiltered(const SelectionFilter& filter, NotesInChordSelectionFilterTypes type, size_t top)
+{
+    if (type == NotesInChordSelectionFilterTypes::TOP_NOTE) {
+        const NotesInChordSelectionFilterTypes indexType = chordTypeForNoteIdx(top);
+        if (indexType != NotesInChordSelectionFilterTypes::NONE) {
+            return filter.isFiltered(type) || filter.isFiltered(indexType);
+        }
+    }
+    return filter.isFiltered(type);
+}
+
+//! NotesInChordSelectionFilterModel::setFiltered: the top note's button sets the flag of the note at its place too
+void chordSetFiltered(SelectionFilter& filter, NotesInChordSelectionFilterTypes type, bool filtered, size_t top)
+{
+    filter.setFiltered(type, filtered);
+    if (type == NotesInChordSelectionFilterTypes::TOP_NOTE && top < NOTE_TYPES - 1) {
+        filter.setFiltered(chordTypeForNoteIdx(top), filtered);
+    }
+}
+
+//! A flag set of one kind as a number (each type's own isFiltered), and set back from it
+template<typename T>
+unsigned int filterMask(const SelectionFilter& filter, size_t count)
+{
+    unsigned int mask = 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (filter.isFiltered(static_cast<T>(1u << i))) {
+            mask |= 1u << i;
+        }
+    }
+    return mask;
+}
+
+template<typename T>
+void filterSetMask(SelectionFilter& filter, size_t count, unsigned int mask)
+{
+    filter.setFiltered(static_cast<T>(~(~0u << count)), false);
+    for (size_t i = 0; i < count; ++i) {
+        if (mask & (1u << i)) {
+            filter.setFiltered(static_cast<T>(1u << i), true);
+        }
+    }
+}
+
+const char* jsonBool(bool value)
+{
+    return value ? "true" : "false";
+}
+}
+
+std::string leve::selectionFilterJson(Score* score)
+{
+    if (!score) {
+        return "null";
+    }
+    const SelectionFilter& filter = score->selectionFilter();
+    std::string json = "{\"voices\": [";
+    for (size_t i = 0; i < NUM_VOICES_SELECTION_FILTER_TYPES; ++i) {
+        json += std::string(i ? ", " : "") + jsonBool(filter.isFiltered(static_cast<VoicesSelectionFilterTypes>(1u << i)));
+    }
+    //! NotesInChordSelectionFilterModel: shown for a range with chords of more notes than one (enabled); a row is shown
+    //! when its note is below the top note of the range's largest chord (isAllowed), the top note's always
+    const Selection& selection = score->selection();
+    const bool chords = selection.isRange() && selection.rangeContainsMultiNoteChords();
+    const size_t top = chordTopNoteIdx(score);
+    json += "], \"chords\": ";
+    if (chords) {
+        json += "{\"rows\": [";
+        for (size_t i = 0; i < NOTE_TYPES; ++i) {
+            const auto type = static_cast<NotesInChordSelectionFilterTypes>(1u << i);
+            const size_t noteIdx = i == 0 ? muse::nidx : NOTE_TYPES - 1 - i;
+            const bool allowed = i == 0 || noteIdx < top;
+            json += std::string(i ? ", " : "") + "[" + jsonBool(allowed) + ", " + jsonBool(chordFiltered(filter, type, top)) + "]";
+        }
+        json += std::string("], \"single\": ") + jsonBool(filter.includeSingleNotes()) + "}";
+    } else {
+        json += "null";
+    }
+    //! ElementsSelectionFilterModel: "All" first (on when every type is, mixed when some are), then each type
+    json += ", \"elements\": [";
+    for (size_t i = 0; i <= NUM_ELEMENTS_SELECTION_FILTER_TYPES; ++i) {
+        const auto type = i == 0 ? ElementsSelectionFilterTypes::ALL : static_cast<ElementsSelectionFilterTypes>(1u << (i - 1));
+        json += std::string(i ? ", " : "") + jsonBool(filter.isFiltered(type));
+    }
+    const bool elementsAll = filter.isFiltered(ElementsSelectionFilterTypes::ALL);
+    const bool elementsNone = filter.isFiltered(ElementsSelectionFilterTypes::NONE);
+    //! (the panel's isAllSelected and isNoneSelected, of the chords' model and the elements', which Clear all and Select
+    //! all are enabled by)
+    const bool chordsAll = filter.includeSingleNotes() && filter.isFiltered(NotesInChordSelectionFilterTypes::ALL);
+    const bool chordsNone = !filter.includeSingleNotes() && filter.isFiltered(NotesInChordSelectionFilterTypes::NONE);
+    json += std::string("], \"mixed\": ") + jsonBool(!elementsAll && !elementsNone) + ", \"all\": " + jsonBool(chordsAll && elementsAll)
+            + ", \"none\": " + jsonBool(chordsNone && elementsNone) + "}";
+    return json;
+}
+
+bool leve::selectionFilterSet(Score* score, const std::string& what, SelectionClick& out)
+{
+    if (!score) {
+        return false;
+    }
+    std::istringstream in(what);
+    std::string kind;
+    in >> kind;
+    int row = 0;
+    int on = 0;
+    SelectionFilter& filter = score->selectionFilter();
+    if (kind == "voice" && in >> row >> on && row >= 0 && row < static_cast<int>(NUM_VOICES_SELECTION_FILTER_TYPES)) {
+        filter.setFiltered(static_cast<VoicesSelectionFilterTypes>(1u << row), on != 0);
+    } else if (kind == "chord" && in >> row >> on && row >= 0 && row < static_cast<int>(NOTE_TYPES)) {
+        chordSetFiltered(filter, static_cast<NotesInChordSelectionFilterTypes>(1u << row), on != 0, chordTopNoteIdx(score));
+    } else if (kind == "single" && in >> on) {
+        filter.setIncludeSingleNotes(on != 0);
+    } else if (kind == "element" && in >> row >> on && row >= 0 && row <= static_cast<int>(NUM_ELEMENTS_SELECTION_FILTER_TYPES)) {
+        filter.setFiltered(row == 0 ? ElementsSelectionFilterTypes::ALL : static_cast<ElementsSelectionFilterTypes>(1u << (row - 1)), on != 0);
+    } else if (kind == "all" || kind == "clear") {
+        //! Clear all and Select all: the chords' (with "Include single notes") and the elements', not the voices (by design)
+        const bool all = kind == "all";
+        filter.setIncludeSingleNotes(all);
+        filter.setFiltered(NotesInChordSelectionFilterTypes::ALL, all);
+        filter.setFiltered(ElementsSelectionFilterTypes::ALL, all);
+    } else {
+        return false;
+    }
+    //! NotationSelectionFilter::setSelectionTypeFiltered: a range selects again what the filter lets it
+    out.wasRange = score->selection().isRange();
+    const SelectionBefore before(score->selection());
+    if (score->selection().isRange()) {
+        score->selection().updateSelectedElements();
+        score->setSelectionChanged(false);
+    }
+    out.changed = before.changed(score->selection());
+    out.isRange = score->selection().isRange();
+    return true;
+}
+
+std::string leve::selectionFilterSave(const Score* score)
+{
+    const SelectionFilter& filter = score->selectionFilter();
+    if (filter == SelectionFilter()) {
+        return std::string();
+    }
+    return std::to_string(filterMask<VoicesSelectionFilterTypes>(filter, NUM_VOICES_SELECTION_FILTER_TYPES)) + " "
+           + std::to_string(filterMask<NotesInChordSelectionFilterTypes>(filter, NOTE_TYPES)) + " "
+           + std::to_string(filterMask<ElementsSelectionFilterTypes>(filter, NUM_ELEMENTS_SELECTION_FILTER_TYPES)) + " "
+           + (filter.includeSingleNotes() ? "1" : "0");
+}
+
+void leve::selectionFilterRestore(Score* score, const std::string& saved)
+{
+    SelectionFilter& filter = score->selectionFilter();
+    filter = SelectionFilter();
+    std::istringstream in(saved);
+    unsigned int voices = 0;
+    unsigned int notes = 0;
+    unsigned int elements = 0;
+    int single = 1;
+    if (!(in >> voices >> notes >> elements >> single)) {
+        return;
+    }
+    filterSetMask<VoicesSelectionFilterTypes>(filter, NUM_VOICES_SELECTION_FILTER_TYPES, voices);
+    filterSetMask<NotesInChordSelectionFilterTypes>(filter, NOTE_TYPES, notes);
+    filterSetMask<ElementsSelectionFilterTypes>(filter, NUM_ELEMENTS_SELECTION_FILTER_TYPES, elements);
+    filter.setIncludeSingleNotes(single != 0);
+}
+
 bool leve::selectionAction(Score* score, const std::string& code, SelectionClick& out)
 {
     if (!score) {

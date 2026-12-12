@@ -1731,6 +1731,7 @@
     </SC>
   <SC>
     <key>toggle-selection-filter</key>
+    <seq>Ctrl+Alt+Shift+Z</seq>
     </SC>
   <SC>
     <key>show-skylines</key>

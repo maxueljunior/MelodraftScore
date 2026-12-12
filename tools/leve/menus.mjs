@@ -2354,6 +2354,52 @@ type InLanguages = { en: string; pt: string; es: string; fr: string; de: string;
 export const FIND_TEXTS: Record<'title' | 'close', InLanguages> = ${JSON.stringify(findTexts)};
 `;
 
+// Item L10i4: the texts of the Selection filter panel (SelectionFilterPanel.qml: qsTrc("notation", ...), and its models'
+// titleForType: qtrc("notation", ...)), in every language, each checked in its file. The chords' rows from the top note
+// to the bottom one, and the elements' from "All", in the models' order (the engine's leve_selection_filter).
+const outSelectionFilter = 'leve/src/selectionFilterData.ts';
+const filterDir = join(ms, 'src/notationscene/qml/MuseScore/NotationScene');
+const filterPanelSource = readFileSync(join(filterDir, 'SelectionFilterPanel.qml'), 'utf8');
+const filterModelSource = (name) => readFileSync(join(filterDir, `selectionfilter/${name}selectionfiltermodel.cpp`), 'utf8');
+const filterPanelText = (en) => {
+  if (!filterPanelSource.includes(`qsTrc("notation", "${en}")`)) throw new Error(`no "${en}" in SelectionFilterPanel.qml`);
+  return inLanguages('notation', en);
+};
+const filterTypeTexts = (name) => {
+  const source = filterModelSource(name);
+  const titles = [...source.matchAll(/case \w+SelectionFilterTypes::(\w+):\s*return muse::qtrc\("notation", "([^"]+)"\)/g)];
+  const order = [...source.slice(source.indexOf('::loadTypes')).matchAll(/m_types << (\w+)SelectionFilterTypes::ALL/g)].length > 0;
+  return { titles: titles.map(([, type, en]) => [type, inLanguages('notation', en)]), withAll: order };
+};
+const chordFilter = filterTypeTexts('notesinchord');
+const elementFilter = filterTypeTexts('elements');
+if (!filterModelSource('voices').includes('muse::qtrc("notation", "Voice %1").arg(1)')) throw new Error('no "Voice %1" in voicesselectionfiltermodel.cpp');
+const selectionFilterTexts = {
+  voices: filterPanelText('Voices'),
+  chords: filterPanelText('Chords'),
+  elements: filterPanelText('Notation elements'),
+  single: filterPanelText('Include single notes'),
+  clear: filterPanelText('Clear all'),
+  all: filterPanelText('Select all'),
+  voice: inLanguages('notation', 'Voice %1'),
+};
+// (the chords' model has no "All" row: its titles after it, TOP_NOTE to BOTTOM_NOTE; the elements' with it, ALL first)
+const chordRows = chordFilter.titles.filter(([type]) => type !== 'ALL').map(([, x]) => x);
+const elementRows = elementFilter.titles.map(([, x]) => x);
+if (chordRows.length !== 8 || elementRows.length !== 21 || !elementFilter.withAll || chordFilter.withAll) throw new Error('the selection filter models changed');
+const selectionFilterDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L10i4: the texts of the Selection filter panel (SelectionFilterPanel.qml and its models), in every language of the
+// app (MuseScore's own translation; a text it has not translated is in English, as in the app). CHORD_ROWS: from the top
+// note to the bottom one; ELEMENT_ROWS: "All" first, then each kind, in the order of the engine's leve_selection_filter.
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export const FILTER_TEXTS: Record<${Object.keys(selectionFilterTexts).map((k) => `'${k}'`).join(' | ')}, InLanguages> = ${JSON.stringify(selectionFilterTexts)};
+
+export const CHORD_ROWS: InLanguages[] = ${JSON.stringify(chordRows)};
+
+export const ELEMENT_ROWS: InLanguages[] = ${JSON.stringify(elementRows)};
+`;
+
 // Item L9k: the texts of the piano keyboard (PianoKeyboardPanelContextMenuModel::makeViewMenu: TranslatableString(
 // "notation", ...)) and its octave labels (PianoKeyboardView::paintWhiteKeys: qtrc("global/pitchName", "C4")), in every
 // language, each checked in the file that has it.
@@ -2653,6 +2699,7 @@ const outputs = {
   [outGrid]: gridDataText,
   [outMeasures]: measuresDataText,
   [outFind]: findDataText,
+  [outSelectionFilter]: selectionFilterDataText,
   [outPiano]: pianoDataText,
   [outMidiMapping]: midiMappingDataText,
   [outStrings]: stringsDataText,

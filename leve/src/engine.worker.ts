@@ -50,6 +50,7 @@ import {
   type ContextMenuState,
   type LayoutState,
   type UndoHistory,
+  type SelectionFilterState,
   type StaffSettings,
   type MetersEvent,
   type MixerState,
@@ -2365,6 +2366,11 @@ async function handle(data: EngineRequest): Promise<void> {
       case 'undoHistory':
         if (!engine || !opened) throw new Error('no score is open');
         reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_undo_history', 'number')) ?? '{"names":[],"index":0}') as UndoHistory });
+        break;
+      case 'selectionFilter':
+        // Item L10i4
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_selection_filter', 'number')) ?? 'null') as SelectionFilterState | null });
         break;
       case 'layoutSettings': {
         if (!engine || !opened) throw new Error('no score is open');
