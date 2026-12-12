@@ -1243,6 +1243,8 @@ function partOp(op: PartOp, brailleMode = 0): number {
       return n('leve_parts_set', op[1]);
     case 'instrumentReplace':
       return n('leve_instrument_replace', op[1], op[2]);
+    case 'instrumentChange':
+      return n('leve_instrument_change', op[1], op[2], op[3]);
     case 'scoreOrder':
       return n('leve_score_order_set', op[1]);
     case 'braille':
@@ -2341,7 +2343,7 @@ async function handle(data: EngineRequest): Promise<void> {
         const op = data.op;
         const changedParts = !value
           ? []
-          : op[0] === 'visible' || op[0] === 'partAdd' || op[0] === 'instrumentReplace' || (op[0] === 'instrumentSet' && op[2] <= 1)
+          : op[0] === 'visible' || op[0] === 'partAdd' || op[0] === 'instrumentReplace' || op[0] === 'instrumentChange' || (op[0] === 'instrumentSet' && op[2] <= 1)
             ? [op[1]]
             : op[0] === 'staffVisible'
               ? value & 2 ? [op[3]] : []

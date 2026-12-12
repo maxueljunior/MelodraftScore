@@ -202,7 +202,10 @@ function runStep(step, name) {
       act('action://notation/cancel');
       act('action://notation/cancel');
       if (!findLikeApp(call, json, what)?.found) fail(`${name}: Find ${what} found nothing`);
-    } else if (kind === 'sel') selectAction(what);
+    } else if (kind === 'sel') {
+      // (item L10i6: a code the engine does not know answers null)
+      if (!selectAction(what)) fail(`${name}: ${what} is no selection action`);
+    }
     else if (kind === 'act') {
       const [code, ...args] = what.split(' ');
       // (a key that goes to a text there is already, or a figured bass that is there, may change nothing)
@@ -362,6 +365,8 @@ checkSteps('find-steps.json', 'k', 255);
 checkSteps('history-steps.json', 'h', 255);
 checkSteps('filter-steps.json', 'e', 255, join(fixtures, 'c18.mscz'));
 checkSteps('more-steps.json', 'r', 255, join(fixtures, 'c18.mscz'));
+// (item L10i6: the navigation keys, each followed by V)
+checkSteps('nav-steps.json', 'j', 255, join(fixtures, 'c18.mscz'));
 typedAhead = true;
 console.log('The same steps with the keys typed before the page knows the text edited (as text keys; item L10e2):');
 checkSteps('steps.json', 'c', 255);

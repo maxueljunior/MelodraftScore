@@ -9,6 +9,10 @@ import type { GripsState, LassoRect, LoopMarker, PageSize, PlayCursor, Selection
 export const CSS_PX_PER_UNIT = 96 / 360;
 /** Item L9r12: a grip's size on the screen (NotationInteraction::drawGripPoints' DEFAULT_GRIP_SIZE), in CSS pixels. */
 const GRIP_SIZE = 8;
+/** Item L10i6: the share of the view PgUp and PgDown scroll (NotationViewInputController's scrollStep) */
+const SCROLL_STEP = 0.8;
+/** Item L10i6: the pages' margin and the gap between them (.pages in style.css), in CSS pixels */
+const PAGE_GAP = 24;
 /** The most pixels a page drawn whole may take (16 MB of memory). A bigger page is drawn by pieces (item L2c). */
 const WHOLE_PAGE_PIXELS = 4_000_000;
 /** A piece reaches this share of the view past each side of it, so what scrolls in is drawn already; it is drawn
@@ -722,6 +726,53 @@ export class ScoreView {
     if (left < s.scrollLeft) s.scrollLeft = left;
     if (bottom > s.scrollTop + s.clientHeight) s.scrollTop = bottom - s.clientHeight;
     if (top < s.scrollTop) s.scrollTop = top;
+  }
+
+  // Item L10i6: the view's keys (NotationViewInputController), in the page view. The desktop's notationScreenPadding is
+  // the pages' own margin here (24 CSS pixels, style.css), and its scrollStep 80% of the view.
+
+  /** moveScreen (PgDown with -1, PgUp with 1): 80% of the view down or up; at the bottom, 80% of its width to the right
+   *  and back to the top (at the top, to the left and to the bottom), when the pages go on that way. */
+  moveScreen(direction: 1 | -1): void {
+    const s = this.scroller;
+    const maxTop = s.scrollHeight - s.clientHeight;
+    const maxLeft = s.scrollWidth - s.clientWidth;
+    const dx = s.clientWidth * SCROLL_STEP;
+    if (direction > 0 && s.scrollTop <= 0) {
+      if (s.scrollLeft > 0) s.scrollTo(s.scrollLeft - dx, maxTop);
+    } else if (direction < 0 && s.scrollTop >= maxTop - 1) {
+      if (s.scrollLeft < maxLeft - 1) s.scrollTo(s.scrollLeft + dx, 0);
+    } else {
+      s.scrollTop -= direction * s.clientHeight * SCROLL_STEP;
+    }
+  }
+
+  /** movePage (Ctrl+PgDown with -1, Ctrl+PgUp with 1): the last page's width and the gap to the right or left, or its
+   *  height down or up when the pages lie in a column (the canvas orientation). */
+  movePage(direction: 1 | -1): void {
+    const last = this.slots[this.slots.length - 1];
+    if (!last) return;
+    const s = this.scroller;
+    const box = last.canvas.getBoundingClientRect();
+    if (getComputedStyle(this.pages).flexDirection === 'column') s.scrollTop -= direction * (box.height + PAGE_GAP);
+    else s.scrollLeft -= direction * (box.width + PAGE_GAP);
+  }
+
+  /** startOfScore (Home): the top left corner of the first page, with its margin. */
+  toStart(): void {
+    this.scroller.scrollTo(0, 0);
+  }
+
+  /** endOfScore (End): the last measure's rectangle (page units) at the view's right edge with the margin, and its bottom
+   *  with 5 spaces (`space`, page units) at the view's bottom, or the start of the pages when it fits. */
+  toEnd(page: number, x: number, y: number, w: number, h: number, space: number): void {
+    const slot = this.slots[page];
+    if (!slot) return;
+    const scale = CSS_PX_PER_UNIT * this.zoomValue;
+    const s = this.scroller;
+    const right = slot.canvas.offsetLeft + (x + w) * scale;
+    const bottom = slot.canvas.offsetTop + (y + h + space) * scale;
+    s.scrollTo(Math.max(0, right + PAGE_GAP - s.clientWidth), Math.max(0, bottom - s.clientHeight));
   }
 
   /** NotationInteraction::drawSelectionRange: a rounded outline in the selection color, 3 screen pixels or 0.2 spatium

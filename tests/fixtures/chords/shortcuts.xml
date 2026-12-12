@@ -897,6 +897,7 @@
     </SC>
   <SC>
     <key>empty-trailing-measure</key>
+    <seq>Ctrl+Alt+Shift+8</seq>
     </SC>
   <SC>
     <key>last-element</key>
@@ -904,6 +905,7 @@
     </SC>
   <SC>
     <key>next-frame</key>
+    <seq>Ctrl+Alt+Shift+5</seq>
     </SC>
   <SC>
     <key>notation-move-right-quickly</key>
@@ -911,9 +913,11 @@
     </SC>
   <SC>
     <key>next-track</key>
+    <seq>Ctrl+Alt+Shift+1</seq>
     </SC>
   <SC>
     <key>next-system</key>
+    <seq>Ctrl+Alt+Shift+3</seq>
     </SC>
   <SC>
     <key>next-text-element</key>
@@ -925,6 +929,7 @@
     </SC>
   <SC>
     <key>prev-frame</key>
+    <seq>Ctrl+Alt+Shift+6</seq>
     </SC>
   <SC>
     <key>notation-move-left-quickly</key>
@@ -932,9 +937,11 @@
     </SC>
   <SC>
     <key>prev-track</key>
+    <seq>Ctrl+Alt+Shift+2</seq>
     </SC>
   <SC>
     <key>prev-system</key>
+    <seq>Ctrl+Alt+Shift+4</seq>
     </SC>
   <SC>
     <key>prev-text-element</key>
@@ -952,6 +959,7 @@
     </SC>
   <SC>
     <key>top-staff</key>
+    <seq>Ctrl+Alt+Shift+7</seq>
     </SC>
   <SC>
     <key>grace-note-bend</key>

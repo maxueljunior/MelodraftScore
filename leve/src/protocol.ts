@@ -135,7 +135,8 @@ export interface PartsState {
  *  score), Remove (`sysRemove`: the staves' indices), a move (`sysMove`: the source staff, the destination staff or -1,
  *  and 1 below the bottom staff or 2 above it) and a group shown or hidden (`sysVisible`: the staff, the group, shown).
  *  And the Instruments dialog (item L5l6): its OK (`partsSet`: what leve_parts_set takes, as JSON) and an instrument's
- *  "Replace instrument" (`instrumentReplace`: its index in the score and the template's id). And the Layout panel's
+ *  "Replace instrument" (`instrumentReplace`: its index in the score and the template's id); item L10i6: Select instrument
+ *  on an instrument change (`instrumentChange`: the same, and the change's tick). And the Layout panel's
  *  "More options" > "Instrument ordering" (item L5l9: `scoreOrder`, the order's id, leve_score_order_set). And the
  *  Braille panel's keys that changed the score (item L3f2: `braille`, what the panel and the note input kept before
  *  them, and the keys, leve_braille_replay; item L7i: and 1 when what they kept is what the keys right before them in
@@ -161,6 +162,7 @@ export type PartOp =
   | ['sysVisible', number, number, boolean]
   | ['partsSet', string]
   | ['instrumentReplace', number, string]
+  | ['instrumentChange', number, string, number]
   | ['layoutMove', boolean, number[], number, boolean]
   | ['layoutRemove', boolean, number[]]
   | ['partAdd', number, number]
@@ -775,6 +777,8 @@ export interface SelectionState {
   dynamic?: [page: number, x: number, y: number, w: number, h: number, above: boolean, font: string] | null;
   /** Item L10i: after a press of the right button, what the context menu shows (leve::contextMenuJson). */
   context?: ContextMenuState | null;
+  /** Item L10i6: after "page-end", the last measure's rectangle and 5 spaces, in the same units (endOfScore), or null. */
+  end?: [page: number, x: number, y: number, w: number, h: number, space: number] | null;
 }
 
 /** Item L10i: what the score's context menu shows (NotationContextMenuModel), as the engine gives it. */
@@ -818,6 +822,9 @@ export interface ContextMenuState {
   style: [] | [page: string] | [page: string, sub: string];
   /** Where the keyboard opens the menu (selectionElementPos), in the units of the page's draw commands. */
   at: [page: number, x: number, y: number] | null;
+  /** Item L10i6: the instrument change hit or selected (Select instrument's InstrumentKey): the part's index in the main
+   *  score, the tick and the instrument's id; null for another element. */
+  change: [part: number, tick: number, instrument: string] | null;
 }
 
 /** Item L9k: the keys the piano keyboard marks for some notes (PianoKeyboardController::updateNotesKeys): the notes'

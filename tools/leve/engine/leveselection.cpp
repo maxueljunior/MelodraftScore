@@ -20,7 +20,9 @@
 #include "engraving/dom/gradualtempochange.h"
 #include "engraving/dom/hairpin.h"
 #include "engraving/dom/harmony.h"
+#include "engraving/dom/instrchange.h"
 #include "engraving/dom/instrument.h"
+#include "engraving/dom/masterscore.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/text.h"
 #include "engraving/dom/textline.h"
@@ -1147,6 +1149,22 @@ std::string leve::contextMenuJson(Score* score, double scale)
         }
     }
 
+    //! Item L10i6: Select instrument (InstrumentsActionsController::changeInstrument) on the instrument change hit or
+    //! selected: its InstrumentKey, as [the part's index in the main score, the tick, the instrument's id], or null
+    std::string change = "null";
+    if (element && element->isInstrumentChange()) {
+        const InstrumentChange* ic = toInstrumentChange(element);
+        const Part* part = ic->part();
+        const std::vector<Part*>& parts = score->masterScore()->parts();
+        for (size_t i = 0; part && ic->instrument() && i < parts.size(); ++i) {
+            if (parts[i]->id() == part->id()) {
+                change = "[" + std::to_string(i) + ", " + std::to_string(ic->tick().ticks()) + ", \""
+                         + ic->instrument()->id().toStdString() + "\"]";
+                break;
+            }
+        }
+    }
+
     const bool isHarmony = element && element->isHarmony();
     const bool isFret = element && element->isFretDiagram();
     return "{\"kind\": \"" + kind + "\", \"single\": " + flag(single) + ", \"range\": " + flag(selection.isRange()) + ", \"current\": "
@@ -1157,7 +1175,7 @@ std::string leve::contextMenuJson(Score* score, double scale)
            + ", \"fretHarmony\": " + flag(isFret && toFretDiagram(element)->harmony() != nullptr) + ", \"snapPrev\": " + snapPrev
            + ", \"snapNext\": " + snapNext + ", \"drumset\": " + flag(drumset) + ", \"playCount\": "
            + flag(element && element->isText() && element->parentItem() && element->parentItem()->isBarLine()) + ", \"style\": ["
-           + style + "], \"at\": " + at + "}";
+           + style + "], \"at\": " + at + ", \"change\": " + change + "}";
 }
 
 bool leve::selectionClear(Score* score)
@@ -2034,6 +2052,65 @@ bool leve::selectionAction(Score* score, const std::string& code, SelectionClick
             show = e;
         }
         play = 1;
+    } else if (code == "next-track" || code == "prev-track" || code == "next-frame" || code == "prev-frame" || code == "next-system"
+               || code == "prev-system") {
+        //! Item L10i6: registerMoveSelectionAction for Track (PlayChord), Frame and System (NoPlay):
+        //! NotationInteraction::moveSelection (Score::move); enabled while no element is edited (moveSelectionAvailable)
+        if (leve::editing(score)) {
+            return true;
+        }
+        const bool toLeft = code.compare(0, 5, "prev-") == 0;
+        show = moveSelection(score, toLeft, code.c_str() + 5);
+        play = code == "next-track" || code == "prev-track" ? 2 : 0;
+    } else if (code == "top-staff") {
+        //! Item L10i6: NotationInteraction::selectTopStaff (PlayChord)
+        EngravingItem* el = score->cmdTopStaff(activeCr(score));
+        if (!el) {
+            return true;
+        }
+        if (score->noteEntryMode()) {
+            score->inputState().moveInputPos(el);
+        }
+        if (el->isChord()) {
+            el = toChord(el)->upNote();
+        }
+        selectItems(score, { el }, SelectType::SINGLE, 0);
+        show = el;
+        play = 2;
+    } else if (code == "empty-trailing-measure") {
+        //! Item L10i6: NotationInteraction::selectEmptyTrailingMeasure (NoPlay; showItem is not called)
+        ChordRest* cr = activeCr(score);
+        const Measure* ftm = score->firstTrailingMeasure(cr ? &cr : nullptr);
+        if (!ftm) {
+            ftm = score->lastMeasure();
+        }
+        if (ftm) {
+            if (score->style().styleB(Sid::createMultiMeasureRests) && ftm->hasMMRest()) {
+                ftm = ftm->coveringMMRestOrThis();
+            }
+            EngravingItem* el = !cr ? ftm->first()->nextChordRest(0, false) : ftm->first()->nextChordRest(trackZeroVoice(cr->track()), false);
+            score->inputState().moveInputPos(el);
+            if (el) {
+                selectItems(score, { el }, SelectType::SINGLE);
+            }
+        }
+    } else if (code == "get-location") {
+        //! Item L10i6: NotationInteraction::getLocation (Shift+L; NoPlay: its setPlayNote is heard by nothing)
+        EngravingItem* e = score->selection().element();
+        if (!e) {
+            // no current selection - restore lost selection
+            e = score->selection().currentCR();
+            if (e && e->isChord()) {
+                e = toChord(e)->upNote();
+            }
+        }
+        if (!e) {
+            e = score->firstElement(false);
+        }
+        if (e) {
+            selectItems(score, { e }, SelectType::SINGLE);
+            show = e;
+        }
     } else if (code == "select-next-chord" || code == "select-prev-chord") {
         show = addToSelection(score, code == "select-next-chord" ? 'r' : 'l', false, false);
     } else if (code == "select-next-measure" || code == "select-prev-measure") {
@@ -2507,12 +2584,22 @@ std::string leve::selectionSave(Score* score)
     std::set<const EngravingItem*> selected(selection.elements().begin(), selection.elements().end());
     std::string out = "L";
     int index = 0;
+    //! (item L10i6: an element the scan does not visit, a chord selected by empty-trailing-measure, as "p" and the place
+    //! of the first element it visits whose parent it is)
+    std::map<const EngravingItem*, int> parents;
     score->scanElements([&](EngravingItem* e) {
         if (selected.erase(e)) {
             out += " " + std::to_string(index);
+        } else if (e->parentItem() && selected.count(e->parentItem()) && !parents.count(e->parentItem())) {
+            parents[e->parentItem()] = index;
         }
         ++index;
     });
+    for (const EngravingItem* e : selected) {
+        if (parents.count(e)) {
+            out += " p" + std::to_string(parents[e]);
+        }
+    }
     return out;
 }
 
@@ -2590,14 +2677,18 @@ bool leve::selectionRestore(Score* score, const std::string& saved)
         return true;
     }
     std::set<int> wanted;
-    for (int index = 0; in >> index;) {
-        wanted.insert(index);
+    std::set<int> parentOf;
+    for (std::string token; in >> token;) {
+        (token[0] == 'p' ? parentOf : wanted).insert(std::atoi(token.c_str() + (token[0] == 'p' ? 1 : 0)));
     }
     std::vector<EngravingItem*> elements;
     int index = 0;
     score->scanElements([&](EngravingItem* e) {
         if (wanted.erase(index)) {
             elements.push_back(e);
+        }
+        if (parentOf.erase(index) && e->parentItem()) {
+            elements.push_back(e->parentItem());
         }
         ++index;
     });

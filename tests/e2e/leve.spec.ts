@@ -11815,6 +11815,101 @@ test.describe('light version', () => {
     }
   });
 
+  // Item L10i6: the view's keys (PgDown, PgUp, End and Home), Shift+L (get-location), and the context menu's Customize
+  // kit and Select instrument. (That the navigation keys select what the real app's do, tools/leve/check-chords.mjs
+  // checks: nav-steps.json)
+  test('Navigation keys: the view keys, Shift+L, and Customize kit and Select instrument in the context menu', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/chords/c18.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    const status = page.locator('#status');
+    const desk = page.locator('#score');
+    const scroll = () => desk.evaluate((el) => ({ left: el.scrollLeft, top: el.scrollTop, height: el.clientHeight, max: el.scrollHeight - el.clientHeight }));
+    await page.locator('#zoom-level').fill('300%');
+    await page.locator('#zoom-level').press('Enter');
+    await desk.focus();
+    await page.keyboard.press('Home');
+    await expect.poll(scroll).toMatchObject({ left: 0, top: 0 });
+    // PgDown: 80% of the view down; PgUp back up
+    await page.keyboard.press('PageDown');
+    const { height } = await scroll();
+    await expect.poll(async () => Math.round((await scroll()).top)).toBe(Math.round(height * 0.8));
+    await page.keyboard.press('PageUp');
+    await expect.poll(async () => (await scroll()).top).toBe(0);
+    // End: the last measure's bottom in the view; Home: the start again
+    await page.keyboard.press('End');
+    await expect.poll(async () => (await scroll()).top).toBeGreaterThan(height);
+    await page.keyboard.press('Home');
+    await expect.poll(scroll).toMatchObject({ left: 0, top: 0 });
+    await page.locator('#zoom-level').fill('100%');
+    await page.locator('#zoom-level').press('Enter');
+
+    // Shift+L after Esc: the note chosen before is chosen again
+    await expect(async () => {
+      await desk.focus();
+      await page.keyboard.press('Control+Home');
+      await page.keyboard.press('ArrowRight');
+      await expect(status).toContainText(/Nota;.*Compasso: 1; Batida: 1;/, { timeout: 2000 });
+    }).toPass({ timeout: 15_000 });
+    await page.keyboard.press('Escape');
+    await expect(status).not.toContainText(/Nota;/);
+    await page.keyboard.press('Shift+L');
+    await expect(status).toContainText(/Nota;.*Compasso: 1; Batida: 1;/);
+
+    // Select instrument on an instrument change (Add > Text > Instrument change): the Instruments dialog with one
+    // instrument, and the change gets it ("Substituir instrumento")
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    await page.getByRole('menuitem', { name: 'Adicionar' }).click();
+    await page.getByRole('menuitem', { name: /^Texto$/ }).hover();
+    await page.getByRole('menuitem', { name: /^Mudança de instrumento/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Selecionar instrumento' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('listbox', { name: 'Instrumentos' }).locator('.inst-row').first().click();
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    // (the change added is not selected: Alt+Right from the note to it, the next element of its segment)
+    await desk.focus();
+    for (let i = 0; i < 8 && !/^Mudança de instrumento/.test((await status.textContent()) ?? ''); i++) {
+      await page.keyboard.press('Alt+ArrowRight');
+      await page.waitForTimeout(150);
+    }
+    await expect(status).toContainText(/^Mudança de instrumento/);
+    await page.keyboard.press('Shift+F10');
+    const menu = page.getByRole('menu', { name: 'Menu de contexto' });
+    await expect(menu).toBeVisible();
+    await menu.getByRole('menuitem', { name: /^Selecionar instrumento/ }).click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('listbox', { name: 'Instrumentos' }).locator('.inst-row').nth(1).click();
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(undo).toHaveAttribute('title', /Substituir instrumento/);
+
+    // Customize kit on a measure of a drumset's staff (the right button in the measure selected)
+    await page.locator('#file').setInputFiles('tests/fixtures/note-input/drum-base.mscz');
+    await expect(page.getByRole('tab', { name: /drum-base/ })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    // (a click on the second measure's staff, off its rest, selects the measure)
+    const sheet = (await page.locator('canvas.page').first().boundingBox())!;
+    await page.mouse.click(sheet.x + 245, sheet.y + 185);
+    await expect(page.locator('.sel-range').first()).toBeVisible();
+    const range = (await page.locator('.sel-range').first().boundingBox())!;
+    await page.mouse.click(range.x + range.width - 10, range.y + range.height / 2, { button: 'right' });
+    await expect(menu).toBeVisible();
+    await menu.getByRole('menuitem', { name: /^Customizar kit/ }).click();
+    const kit = page.locator('#kit-dlg');
+    await expect(kit.locator('h2')).toHaveText('Customizar kit');
+    await expect(kit.locator('tbody tr')).toHaveCount(128);
+    await page.keyboard.press('Escape');
+    await expect(kit).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
   // Item L10f: the chord symbols typed, the next one by Space, ";" and Ctrl+Right (and a phone keyboard's space); the
   // Properties panel's Chord symbol section, with its button for the fretboard diagram; and Tools > Realize chord symbols.
   // (That the .mscx of each step is the real app's, tools/leve/check-chords.mjs checks.)

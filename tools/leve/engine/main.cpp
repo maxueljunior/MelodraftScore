@@ -3221,6 +3221,25 @@ char* leve_select_action(const char* code)
     if (std::strncmp(code, "more ", 5) == 0) {
         return leve::selectDialogApply(score, code + 5, click) ? copyText(selectionJson(click)) : nullptr;
     }
+    //! Item L10i6: "page-end" (NotationViewInputController::endOfScore) changes no selection: the rectangle of the last
+    //! measure (lastMeasureMM's canvasBoundingRect) and 5 spaces of the score's, as "end": [page, x, y, w, h, space], in
+    //! the units of leve_page_json, for the view to go to
+    if (std::strcmp(code, "page-end") == 0) {
+        std::string end = "null";
+        const MeasureBase* last = score->lastMeasureMM();
+        const Page* page = last ? pageOf(last) : nullptr;
+        if (page) {
+            const double scale = DrawData::CANVAS_DPI / mu::engraving::DPI;
+            const RectF box = last->canvasBoundingRect();
+            end = "[" + std::to_string(page->pageNumber()) + ", " + std::to_string((box.x() - page->pos().x()) * scale) + ", "
+                  + std::to_string((box.y() - page->pos().y()) * scale) + ", " + std::to_string(box.width() * scale) + ", "
+                  + std::to_string(box.height() * scale) + ", " + std::to_string(last->score()->style().styleD(Sid::spatium) * 5 * scale)
+                  + "]";
+        }
+        std::string json = selectionJson(click);
+        json.insert(json.size() - 1, ", \"end\": " + end);
+        return copyText(json);
+    }
     if (!leve::selectionAction(score, code, click)) {
         return nullptr;
     }
@@ -7907,7 +7926,10 @@ int leve_score_order_set(const char* id)
 //! (EditPart::replacePartInstrument, named as the UI names the template, with the template's staff type or its staff
 //! group's), the notes transposed for the new transposition, and the part made from it renamed after it. Returns 1, or
 //! 0 when there is no such instrument or template.
-int leve_instrument_replace(int part, const char* id)
+//! Item L10i6: with `tick` 0 or more, Select instrument of the instrument change at that tick (InstrumentsActionsController::
+//! changeInstrument, leve_instrument_change): its InstrumentKey is not the part's main instrument, so EditPart::
+//! replaceInstrumentAtTick in the score and each part that has it, the notes transposed, and no part renamed.
+static int instrumentReplace(int part, const char* id, int tick)
 {
     if (!s_score || !id || part < 0 || part >= static_cast<int>(s_score->parts().size())) {
         return 0;
@@ -7930,11 +7952,11 @@ int leve_instrument_replace(int part, const char* id)
 
     s_score->startCmd(TranslatableString("undoableAction", "Replace instrument"));
     auto replaceIn = [&](Score* score, Part* p) {
-        //! isMainInstrumentForPart: the key's instrument is the part's
-        if (instrumentId == p->instrumentId()) {
+        //! isMainInstrumentForPart: the key's instrument is the part's, at MAIN_INSTRUMENT_TICK
+        if (tick < 0 && instrumentId == p->instrumentId()) {
             EditPart::replacePartInstrument(score, p, newInstrument, staffType, newName);
         } else {
-            EditPart::replaceInstrumentAtTick(score, p, Part::MAIN_INSTRUMENT_TICK, newInstrument);
+            EditPart::replaceInstrumentAtTick(score, p, tick < 0 ? Part::MAIN_INSTRUMENT_TICK : Fraction::fromTicks(tick), newInstrument);
         }
     };
     replaceIn(s_score, target);
@@ -7947,7 +7969,7 @@ int leve_instrument_replace(int part, const char* id)
     }
     Transpose::transpositionChanged(s_score, target, Part::MAIN_INSTRUMENT_TICK, oldTranspose);
     for (Excerpt* excerpt : s_score->masterScore()->excerpts()) {
-        if (excerpt->initialPartId() == partId) {
+        if (tick < 0 && excerpt->initialPartId() == partId) {
             StringList names;
             for (const Excerpt* other : s_score->masterScore()->excerpts()) {
                 names.push_back(other->name().toLower());
@@ -7964,6 +7986,19 @@ int leve_instrument_replace(int part, const char* id)
     syncTracks();
     loadRows();
     return 1;
+}
+
+int leve_instrument_replace(int part, const char* id)
+{
+    return instrumentReplace(part, id, -1);
+}
+
+//! Item L10i6: the context menu's Select instrument on an instrument change (InstrumentsActionsController::changeInstrument):
+//! the instrument change of the instrument `part` (its index in the score) at `tick` gets the template `id`'s instrument
+//! (instrumentReplace). Returns 1, or 0 as leve_instrument_replace.
+int leve_instrument_change(int part, const char* id, int tick)
+{
+    return tick < 0 ? 0 : instrumentReplace(part, id, tick);
 }
 
 //! PlaybackController::onPartChanged for the instrument `part` (its index in the score) whose eye leve_part_visible

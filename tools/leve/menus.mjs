@@ -442,6 +442,10 @@ const TOOLBAR = [
   ...CELL_ACTIONS,
   // Item L10i: select similar (no key; a user's may be given); the context menu's own (Shift+F10) is below, untitled there
   'select-similar', 'select-similar-staff', 'select-similar-range',
+  // Item L10i6: the other navigation keys (NotationActionController and NotationViewInputController; only Shift+L, PgUp,
+  // PgDown, Ctrl+PgUp, Ctrl+PgDown, Home and End have one, the others a user's may be given)
+  'next-track', 'prev-track', 'next-frame', 'prev-frame', 'next-system', 'prev-system', 'top-staff', 'empty-trailing-measure',
+  'get-location', 'scr-prev', 'scr-next', 'page-prev', 'page-next', 'page-top', 'page-end',
 ].filter((code, index, list) => list.indexOf(code) === index);
 const actionX = {};
 const actions = Object.fromEntries(

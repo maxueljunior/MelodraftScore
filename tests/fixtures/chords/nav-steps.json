@@ -1,0 +1,10 @@
+[
+  {"name":"a note (C5, bar 1), next-track (Ctrl+Alt+Shift+1 in the recording): the bass staff's chord; V","view":[405,200,1169],"keys":["eng:pick 650,463","app:click:650,463 wait:900","sel:next-track:ctrl+alt+shift+1","act:toggle-visible:v"]},
+  {"name":"Undo; the note, next-track twice and prev-track (2): the bass staff again; V","keys":["undo","esc","eng:pick 650,463","app:click:650,463 wait:900","sel:next-track:ctrl+alt+shift+1","sel:next-track:ctrl+alt+shift+1","sel:prev-track:ctrl+alt+shift+2","act:toggle-visible:v"]},
+  {"name":"Undo; the note, next-system (3) twice and prev-system (4): bar 6's first chord; V","keys":["undo","esc","eng:pick 650,463","app:click:650,463 wait:900","sel:next-system:ctrl+alt+shift+3","sel:next-system:ctrl+alt+shift+3","sel:prev-system:ctrl+alt+shift+4","act:toggle-visible:v"]},
+  {"name":"Undo; Ctrl+Home (the first chord, the view back at the start; no click, the view had moved), next-frame (5): no frame after it, the chord stays; V","keys":["undo","esc","sel:first-element:ctrl+home","sel:next-frame:ctrl+alt+shift+5","act:toggle-visible:v"]},
+  {"name":"Undo; Ctrl+Home, prev-frame (6): the title frame; V","keys":["undo","esc","sel:first-element:ctrl+home","sel:prev-frame:ctrl+alt+shift+6","act:toggle-visible:v"]},
+  {"name":"Undo; Ctrl+Home, next-system, next-track twice (the flute, bar 6) and top-staff (7): the piano's first chord of bar 6; V","keys":["undo","esc","sel:first-element:ctrl+home","sel:next-system:ctrl+alt+shift+3","sel:next-track:ctrl+alt+shift+1","sel:next-track:ctrl+alt+shift+1","sel:top-staff:ctrl+alt+shift+7","act:toggle-visible:v"]},
+  {"name":"Undo; Ctrl+Home, next-track, empty-trailing-measure (8): no empty measure, the last bar's first chord on the bass staff; V","keys":["undo","esc","sel:first-element:ctrl+home","sel:next-track:ctrl+alt+shift+1","sel:empty-trailing-measure:ctrl+alt+shift+8","act:toggle-visible:v"]},
+  {"name":"Undo; Ctrl+Home, Esc, Shift+L (get-location): the first chord again; V","keys":["undo","esc","sel:first-element:ctrl+home","esc","sel:get-location:shift+l","act:toggle-visible:v"]}
+]

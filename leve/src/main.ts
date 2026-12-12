@@ -5262,6 +5262,61 @@ async function chooseInstrument(): Promise<string | null> {
   }
 }
 
+/** Item L10i6: End (NotationViewInputController::endOfScore): the view at the last measure, from the engine. */
+async function toEndOfScore(): Promise<void> {
+  const score = current;
+  if (!score) return;
+  await currentInEngine();
+  if (score !== current || inEngineScore() !== score) return;
+  const reply = (await engine.request('selectAction', { code: 'page-end' }).catch(() => null)) as SelectionReply | null;
+  const end = reply?.selection.end;
+  if (end && score === current) view.toEnd(...end);
+}
+
+/** Item L10i6: "notation-popup-menu" (AbstractNotationPaintView::toggleElementPopup) for the element selected: the
+ *  dynamics popup, the only element popup here, hidden or shown again. */
+function toggleElementPopup(): void {
+  if (!selectionShown?.dynamic || !dynamicPopup) return;
+  dynamicPopup.toggle(dynamicPlace());
+}
+
+/** Item L10i6: Customize kit from the context menu of a measure on a drumset's staff (the right click selected it, so the
+ *  note input's instrument is that staff's, as the Percussion panel's dialog takes it). */
+async function openKitFromMenu(): Promise<void> {
+  const { openCustomizeKit } = await import('./customizeKit');
+  await openCustomizeKit(
+    {
+      engine,
+      ready: drumsReady,
+      change: async (args) => {
+        await noteAction('percussion-drumset', args);
+        await percussion?.refresh();
+      },
+      fontsReady: (list) => fontsReady(list).then(() => {}),
+    },
+    desk,
+  );
+}
+
+/** Item L10i6: Select instrument on the instrument change hit or selected (InstrumentsActionsController::changeInstrument):
+ *  the Instruments dialog choosing one, in the family of the change's instrument, and the change gets it
+ *  (MasterNotationParts::replaceInstrument at its tick). */
+async function changeInstrument(): Promise<void> {
+  const score = current;
+  const change = (await contextRequest(false))?.change;
+  if (!change || score !== current) return;
+  try {
+    await giveInstrumentTexts(engine);
+    const catalog = await engine.request('instruments', {});
+    const { showInstrumentsDialog } = await import('./instrumentsDialog');
+    const choice = await showInstrumentsDialog(catalog, desk, { instrument: change[2], name: '' });
+    if (typeof choice !== 'string' || score !== current) return;
+    await layoutAction(['instrumentChange', change[0], choice, change[1]]);
+  } catch (error) {
+    console.error('select instrument:', error);
+  }
+}
+
 /** Item L10h5: the actions that open a properties dialog (propertyDialogs.ts). */
 const PROPERTY_DIALOG_CODES = ['staff-properties', 'measure-properties', 'staff-text-properties', 'system-text-properties', 'time-signature-properties'];
 async function showPropertyDialog(code: string): Promise<void> {
@@ -5660,8 +5715,33 @@ const COMMANDS: Record<string, Command> = {
       'select-end-score',
       'notation-select-all',
       'notation-select-section',
+      // Item L10i6: the other moves (registerMoveSelectionAction: Track, Frame, System), the top staff, the first empty
+      // trailing measure, and Shift+L (getLocation)
+      'next-track',
+      'prev-track',
+      'next-frame',
+      'prev-frame',
+      'next-system',
+      'prev-system',
+      'top-staff',
+      'empty-trailing-measure',
+      'get-location',
     ].map((code) => [code, selectCommand(code)]),
   ),
+  // Item L10i6: the view's keys (NotationViewInputController: PgDown and PgUp, Ctrl+PgDown and Ctrl+PgUp, Home and End),
+  // with the score in focus (a list in a panel keeps its own Home and End)
+  'scr-next': { ...needsScore, notation: true, run: () => view.moveScreen(-1) },
+  'scr-prev': { ...needsScore, notation: true, run: () => view.moveScreen(1) },
+  'page-next': { ...needsScore, notation: true, run: () => view.movePage(-1) },
+  'page-prev': { ...needsScore, notation: true, run: () => view.movePage(1) },
+  'page-top': { ...needsScore, notation: true, run: () => view.toStart() },
+  'page-end': { ...needsScore, notation: true, run: () => void toEndOfScore() },
+  // Item L10i6: toggles the popup of the element selected (togglePopupForItemIfSupports); the dynamics' is the only one
+  'notation-popup-menu': { ...needsScore, run: toggleElementPopup },
+  // Item L10i6: the context menu's Customize kit (PaletteActionsController::openCustomizeKitDialog) and, on an instrument
+  // change, Select instrument (InstrumentsActionsController::changeInstrument)
+  'customize-kit': { ...needsScore, run: () => void openKitFromMenu() },
+  'change-instrument': { ...needsScore, run: () => void changeInstrument() },
   ...Object.fromEntries(['up-chord', 'down-chord', 'top-chord', 'bottom-chord'].map((code) => [code, withSelection(code)])),
   // Item L10i: select similar (the context menu's Select, and a key a user gives them), and the context menu itself
   // (Shift+F10)
