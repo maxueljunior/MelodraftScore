@@ -12,6 +12,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
 import { cacheDir, startEngine } from './engine.mjs';
+import { findLikeApp } from './find-step.mjs';
 import { searchPalettes } from '../../leve/src/paletteSearch.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -161,7 +162,7 @@ function runStep(step, name) {
     if (token.startsWith('find:')) {
       act('action://notation/cancel');
       act('action://notation/cancel');
-      json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [Number(token.slice(5)) - 1, 0, 0]));
+      if (!findLikeApp(call, json, token.slice(5))?.found) fail(`${name}: Find ${token.slice(5)} found nothing`);
     } else if (token.startsWith('pal:')) {
       // (the real app: the search, the name typed and Enter; here the same search of the master tree, item L10g2)
       const [p, c] = searched(token.slice(4).replaceAll('%20', ' '));
@@ -338,7 +339,7 @@ function runDropStep(step, name, real) {
     if (token.startsWith('find:')) {
       act('action://notation/cancel');
       act('action://notation/cancel');
-      json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [Number(token.slice(5)) - 1, 0, 0]));
+      if (!findLikeApp(call, json, token.slice(5))?.found) fail(`${name}: Find ${token.slice(5)} found nothing`);
     } else if (token === 'esc') act('action://notation/cancel');
     else if (token === 'staff-text') act(token);
     else if (token === 'undo') act('action://notation/undo');
@@ -794,7 +795,7 @@ function runDropStep(step, name, real) {
       if (token.startsWith('find:')) {
         act('action://notation/cancel');
         act('action://notation/cancel');
-        json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [Number(token.slice(5)) - 1, 0, 0]));
+        if (!findLikeApp(call, json, token.slice(5))?.found) fail(`${name}: Find ${token.slice(5)} found nothing`);
       } else if (token.startsWith('grp:cell:')) {
         const cell = Number(token.slice(9));
         fields = sig(`time-cell ${cell}`);
@@ -864,7 +865,7 @@ function runDropStep(step, name, real) {
       if (token.startsWith('find:')) {
         act('action://notation/cancel');
         act('action://notation/cancel');
-        json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [Number(token.slice(5)) - 1, 0, 0]));
+        if (!findLikeApp(call, json, token.slice(5))?.found) fail(`${name}: Find ${token.slice(5)} found nothing`);
       } else if (token.startsWith('msym:')) {
         const [range, font, search, system, cell] = token.slice(5).split(':').map((v) => v.replaceAll('%20', ' '));
         const r = ranges.findIndex(([n]) => n === range);

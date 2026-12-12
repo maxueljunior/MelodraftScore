@@ -36,6 +36,7 @@ import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
 import { searchPalettes } from '../../leve/src/paletteSearch.ts';
 import { startEngine } from './engine.mjs';
+import { findLikeApp } from './find-step.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixtures = join(root, 'tests/fixtures/chords');
@@ -170,10 +171,7 @@ function runStep(step, name) {
       // measure on the staff of the selection before, as SearchPopupModel::search does)
       act('action://notation/cancel');
       act('action://notation/cancel');
-      for (let end = 1; end <= what.length; end++) {
-        const found = json(call('leve_select_action', 'number', ['string'], [`find ${what.slice(0, end)}`]));
-        if (end === what.length && !found?.found) fail(`${name}: Find ${what} found nothing`);
-      }
+      if (!findLikeApp(call, json, what)?.found) fail(`${name}: Find ${what} found nothing`);
     } else if (kind === 'sel') selectAction(what);
     else if (kind === 'act') {
       const [code, ...args] = what.split(' ');

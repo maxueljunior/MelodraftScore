@@ -67,7 +67,6 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
-- [ ] **L10i7. O `find:` das outras conferências [Sonnet]**: `check-measures`, `-properties`, `-palettes`, `-text`, `-lines`, `-cell-actions`, `-note-input` e outras ainda escolhem o compasso na pauta 1; buscar como o `check-chords` (L10i2: `leve_select_action("find …")` a cada tecla).
 - [ ] **L10i3. Painel Histórico [Opus]**: o UndoHistoryPanel (a lista das mudanças, voltar a uma delas).
 - [ ] **L10i4. Painel Filtro de seleção [Opus]**: o NotationSelectionFilter (vozes e tipos), e o que ele tira da seleção.
 - [ ] **L10i5. Selecionar > Mais… [Opus]**: os diálogos de selecionar elementos e notas (`select-dialog`; o item do menu de contexto já existe, desligado).

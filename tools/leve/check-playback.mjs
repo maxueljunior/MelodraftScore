@@ -38,6 +38,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { midiNotes } from './check-export.mjs';
 import { cacheDir, startEngine } from './engine.mjs';
+import { findLikeApp } from './find-step.mjs';
 import { SOUND_FONT, soundDir } from './manifest.mjs';
 import { soundFontParts } from './sound-parts.mjs';
 
@@ -1337,7 +1338,7 @@ const pressKeys = (keys, label) => {
     if (key.startsWith('find:')) {
       editAction('action://notation/cancel');
       editAction('action://notation/cancel');
-      selectMeasure(Number(key.slice(5)) - 1, 0);
+      findLikeApp(leve.call, (pointer) => JSON.parse(text(pointer)), key.slice(5));
     } else if (EDIT_SELECT[key]) {
       leve.call('leve_free', null, ['number'], [leve.call('leve_select_action', 'number', ['string'], [EDIT_SELECT[key]])]);
     } else {

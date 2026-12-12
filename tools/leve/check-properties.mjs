@@ -19,6 +19,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
 import { startEngine } from './engine.mjs';
+import { findLikeApp } from './find-step.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixtures = join(root, 'tests/fixtures/properties');
@@ -104,7 +105,7 @@ function runStep(step, name) {
     const [kind, rest] = [token.slice(0, token.indexOf(':')), token.slice(token.indexOf(':') + 1)];
     if (kind === 'find') {
       clear();
-      selectMeasure(Number(rest));
+      if (!findLikeApp(call, json, rest)?.found) fail(`${name}: Find ${rest} found nothing`);
     } else if (kind === 'note') {
       // (the first note of a measure, its chord's top one, and the selection's actions after it)
       const [measure, ...codes] = rest.split(' ');

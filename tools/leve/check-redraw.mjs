@@ -20,6 +20,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startEngine } from './engine.mjs';
+import { findLikeApp } from './find-step.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const args = process.argv.slice(2);
@@ -141,6 +142,12 @@ function action(code, view = '') {
   check(code, told ? reply.pages : undefined, reply.edited);
   return reply;
 }
+/** Find / Go to (item L10i7): each key typed searches, and nothing is drawn again */
+function findBar(bar) {
+  const reply = findLikeApp(call, json, String(bar));
+  check(`find ${bar}`, told ? [] : undefined, false);
+  return reply;
+}
 /** A click on a bar (Shift with modifiers 1): the page draws nothing again */
 function click(measure, staff = 0, modifiers = 0) {
   const reply = json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [measure, staff, modifiers]));
@@ -201,7 +208,7 @@ if (run('notes')) {
     const go = (bar) => {
       action('action://notation/cancel');
       action('action://notation/cancel');
-      click(bar - 1);
+      findBar(bar);
     };
     go(scenario.bar);
     for (const key of scenario.keys.split(' ')) {

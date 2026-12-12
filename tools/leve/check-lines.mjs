@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
 import { searchPalettes } from '../../leve/src/paletteSearch.ts';
 import { startEngine } from './engine.mjs';
+import { findLikeApp } from './find-step.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixtures = join(root, 'tests/fixtures/lines');
@@ -78,7 +79,7 @@ function runStep(step, name) {
     if (kind === 'find') {
       act('action://notation/cancel');
       act('action://notation/cancel');
-      json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [Number(what) - 1, 0, 0]));
+      if (!findLikeApp(call, json, what)?.found) fail(`${name}: Find ${what} found nothing`);
     } else if (kind === 'sel') selectAction(what);
     else if (kind === 'act') {
       const [code, ...args] = what.split(' ');

@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
 import { JSDOM } from 'jsdom';
 import { startEngine } from './engine.mjs';
+import { findLikeApp } from './find-step.mjs';
 import { describeBar } from '../../tests/fixtures/note-input/describe.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -179,6 +180,10 @@ function makeSession() {
       return json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [measure, staff, modifiers]));
     },
     /** A selection action (item L5j2), as the page sends the arrows it has not made note input actions */
+    /** Find / Go to (item L10i7): the recorder's Ctrl+F and the number typed, searched at each key */
+    find(text) {
+      return findLikeApp(call, json, String(text));
+    },
     select(code) {
       return json(call('leve_select_action', 'number', ['string'], [code]));
     },
@@ -241,7 +246,7 @@ function checkScenario(scenario, file, want, lettersEdit = true) {
   const go = (bar) => {
     session.action('action://notation/cancel');
     session.action('action://notation/cancel');
-    session.click(bar - 1);
+    session.find(bar);
   };
   go(scenario.bar);
 
@@ -470,7 +475,7 @@ if (!wanted.length) {
   const go = (bar) => {
     session.action('action://notation/cancel');
     session.action('action://notation/cancel');
-    session.click(bar - 1);
+    session.find(bar);
   };
   for (const scenario of allScenarios) {
     go(scenario.bar);
@@ -542,7 +547,7 @@ if (!wanted.length) {
   const go = (bar) => {
     session.action('action://notation/cancel');
     session.action('action://notation/cancel');
-    session.click(bar - 1);
+    session.find(bar);
   };
   for (const scenario of allTuplets) {
     go(scenario.bar);

@@ -10,6 +10,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
 import { startEngine } from './engine.mjs';
+import { findLikeApp } from './find-step.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixtures = join(root, 'tests/fixtures/measures');
@@ -74,7 +75,7 @@ STEPS.forEach((step, index) => {
       // the recorder's Esc, Esc and the measure found and selected (a click on it)
       act('action://notation/cancel');
       act('action://notation/cancel');
-      json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [Number(token.slice(5)) - 1, 0, 0]));
+      if (!findLikeApp(call, json, token.slice(5))?.found) fail(`${name}: Find ${token.slice(5)} found nothing`);
     } else if (token === 'select-next-measure') {
       json(call('leve_select_action', 'number', ['string'], [token]));
     } else if (token.startsWith('count:')) {
