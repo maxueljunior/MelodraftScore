@@ -96,6 +96,14 @@ export interface SelectionFilterState {
   none: boolean;
 }
 
+/** Item L10i5: what Select > More…'s dialog shows of the context item (leve_select_dialog): a note's (SelectNoteDialog),
+ *  `durationType` the duration's name for "%1 note", or another element's (SelectDialog), `hasSubtype` enabling "Same
+ *  subtype", `sameSubtype` checking it at first and `rest` enabling "Same duration"; `single` unchecks and disables "In
+ *  selection". */
+export type SelectDialogData =
+  | { note: true; notehead: string; pitch: string; string: number; type: string; durationType: string; duration: string; name: string; single: boolean }
+  | { note: false; type: string; subtype: string; hasSubtype: boolean; sameSubtype: boolean; rest: boolean; single: boolean };
+
 export interface PartsState {
   view: number;
   excerpts: { name: string; open: boolean; file: number }[];
@@ -1141,6 +1149,8 @@ export type EngineRequest =
   | { id: number; type: 'undoHistory' }
   /** Item L10i4: the Selection filter panel (leve_selection_filter); null without a score. */
   | { id: number; type: 'selectionFilter' }
+  /** Item L10i5: Select > More…'s dialog (leve_select_dialog); null without a context item. */
+  | { id: number; type: 'selectDialog' }
   /** The settings of an instrument or, with `staff`, of a staff (item L5l4), by its index in the score. */
   | { id: number; type: 'layoutSettings'; staff: boolean; index: number }
   /** The Instruments dialog's data (leve_instruments, item L5l6). */
@@ -1426,6 +1436,7 @@ export type EngineResult = {
   layout: LayoutState;
   undoHistory: UndoHistory;
   selectionFilter: SelectionFilterState | null;
+  selectDialog: SelectDialogData | null;
   /** null when the notation shown has not the instrument or the staff. */
   layoutSettings: InstrumentSettings | StaffSettings | null;
   instruments: InstrumentsCatalog;

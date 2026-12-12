@@ -119,6 +119,20 @@ bool selectionFilterSet(mu::engraving::Score* score, const std::string& what, Se
 std::string selectionFilterSave(const mu::engraving::Score* score);
 void selectionFilterRestore(mu::engraving::Score* score, const std::string& saved);
 
+//! Item L10i5: Select > More… (NotationActionController::openSelectionMoreOptions): what its dialog shows of the
+//! context item (NotationInteraction::contextItem: the element selected alone, or else the one the last press hit), as
+//! JSON, or "null" without one. A note opens SelectNoteDialog: {"note": true, "notehead", "pitch", "string", "type",
+//! "durationType" (the duration's name, which the page puts in "%1 note"), "duration", "name", "single"}; another element
+//! SelectDialog: {"note": false, "type", "subtype", "hasSubtype" (sameSubtype enabled), "sameSubtype" (checked at
+//! first), "rest" (sameDuration enabled), "single"}; "single" unchecks and disables "In selection". The texts are the
+//! engine's (in the app's language under the status bar's translations).
+std::string selectDialogJson(mu::engraving::Score* score);
+//! Item L10i5: the dialog's OK (SelectDialog::apply, SelectNoteDialog::apply): "<replace|add|subtract> <flag>...", the
+//! boxes checked: "subtype", "staff", "voice", "selection", "duration", "system", "beat", "measure", and the note's
+//! "notehead", "pitch", "string", "type", "notetype" (Same note type) ("duration" is its Same duration). False without a
+//! context item or for another mode.
+bool selectDialogApply(mu::engraving::Score* score, const std::string& what, SelectionClick& out);
+
 //! Item L3f: NotationInteraction's moves as the Braille panel calls them (NotationBraille::setKeys), without an action's
 //! seek nor sound: moveSelection by "chord" or "measure" (Score::move) and by "element" (moveElementSelection), and
 //! "first" and "last" (selectFirstElement(), frames too, and selectLastElement). False for another `what`.

@@ -3008,6 +3008,19 @@ function showSelectionFilter(): void {
   });
 }
 
+// Item L10i5: Select > More… (selectDialog.ts, downloaded when it first opens): the dialog of the context item, in the
+// engine's words (the status bar's translations given first), and its OK as a selection (leve_select_action's "more").
+async function openSelectDialog(): Promise<void> {
+  const score = current;
+  if (!score || document.getElementById('select-dlg')) return;
+  await giveStatusTexts();
+  await currentInEngine();
+  if (score !== current || inEngineScore() !== score) return;
+  const [data, { openSelectDialog: open }] = await Promise.all([engine.request('selectDialog', {}), import('./selectDialog')]);
+  if (!data || score !== current) return;
+  open(data, (what) => void selectRequest('selectAction', { code: `more ${what}` }));
+}
+
 // Item L10g4: a cell of the palettes or of Insert special characters dragged to the score (cellDrag.ts). While it
 // moves the engine draws what the drop would do there (leve_action_drop_target: NotationInteraction::updateDropSingle's
 // drop rectangle, target and anchor line); let go, it is dropped ("palette-drop": dropSingle).
@@ -5653,6 +5666,8 @@ const COMMANDS: Record<string, Command> = {
   // Item L10i: select similar (the context menu's Select, and a key a user gives them), and the context menu itself
   // (Shift+F10)
   ...Object.fromEntries(['select-similar', 'select-similar-staff', 'select-similar-range'].map((code) => [code, withSelection(code)])),
+  // Item L10i5: Select > More… (registered with hasSelection, as the others)
+  'select-dialog': { ...withSelection('select-dialog'), run: () => void openSelectDialog() },
   'notation-context-menu': { ...needsScore, run: () => void contextMenuFromKeyboard() },
   // Item L10i2: Find / Go to (SearchPopupModel registers it: on with a score shown, from any place of it)
   find: { ...needsScore, run: () => void openFind() },

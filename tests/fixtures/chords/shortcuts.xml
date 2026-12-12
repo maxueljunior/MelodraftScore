@@ -1515,6 +1515,7 @@
     </SC>
   <SC>
     <key>select-dialog</key>
+    <seq>Ctrl+Alt+Shift+Q</seq>
     </SC>
   <SC>
     <key>select-begin-line</key>

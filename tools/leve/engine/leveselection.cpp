@@ -29,6 +29,7 @@
 #include "engraving/dom/notedot.h"
 #include "engraving/dom/page.h"
 #include "engraving/dom/part.h"
+#include "engraving/dom/pitchspelling.h"
 #include "engraving/dom/rest.h"
 #include "engraving/dom/score.h"
 #include "engraving/dom/segment.h"
@@ -38,6 +39,7 @@
 #include "engraving/dom/staff.h"
 #include "engraving/dom/stafflines.h"
 #include "engraving/dom/system.h"
+#include "engraving/types/typesconv.h"
 
 #include "leveedit.h"
 #include "levenoteinput.h"
@@ -2068,6 +2070,202 @@ bool leve::selectionAction(Score* score, const std::string& code, SelectionClick
     }
     s_play = out.play;
     out.show = show;
+    out.isRange = score->selection().isRange();
+    return true;
+}
+
+namespace {
+//! Item L10i5: NotationInteraction::contextItem: the element selected alone, or else the hit context's
+EngravingItem* selectDialogItem(Score* score)
+{
+    if (!score) {
+        return nullptr;
+    }
+    if (EngravingItem* item = score->selection().element()) {
+        return item;
+    }
+    return inScore(score, s_hitElement) ? s_hitElement : nullptr;
+}
+
+std::string dialogText(const String& text)
+{
+    std::string out = "\"";
+    for (const char c : text.toStdString()) {
+        if (c == '"' || c == '\\') {
+            out += '\\';
+            out += c;
+        } else if (static_cast<unsigned char>(c) < 0x20) {
+            char buf[8];
+            std::snprintf(buf, sizeof(buf), "\\u%04x", c);
+            out += buf;
+        } else {
+            out += c;
+        }
+    }
+    return out + "\"";
+}
+
+//! SelectDialog::elementSystem. (The desktop's loop goes on past an element without a system, to a null parent; here
+//! it stops there, without one.)
+const System* elementSystem(const EngravingItem* element)
+{
+    for (const EngravingItem* e = element; e; e = e->parentItem()) {
+        if (e->isSystem()) {
+            return toSystem(e);
+        }
+    }
+    return nullptr;
+}
+}
+
+std::string leve::selectDialogJson(Score* score)
+{
+    const EngravingItem* element = selectDialogItem(score);
+    if (!element) {
+        return "null";
+    }
+    const auto flag = [](bool on) { return std::string(on ? "true" : "false"); };
+    const bool single = score->selection().isSingle();
+    if (element->isNote()) {
+        //! SelectNoteDialog's constructor
+        const Note* note = toNote(element);
+        return "{\"note\": true, \"notehead\": " + dialogText(TConv::translatedUserName(note->headGroup())) + ", \"pitch\": "
+               + dialogText(note->tpcUserName()) + ", \"string\": " + std::to_string(note->string() + 1) + ", \"type\": "
+               + dialogText(note->noteTypeUserName()) + ", \"durationType\": "
+               + dialogText(TConv::translatedUserName(note->chord()->durationType().type())) + ", \"duration\": "
+               + dialogText(note->chord()->durationUserName()) + ", \"name\": "
+               + dialogText(tpc2name(note->tpc(), NoteSpellingType::STANDARD, NoteCaseType::AUTO, false)) + ", \"single\": "
+               + flag(single) + "}";
+    }
+    //! SelectDialog's constructor
+    return "{\"note\": false, \"type\": " + dialogText(element->translatedTypeUserName()) + ", \"subtype\": "
+           + dialogText(element->translatedSubtypeUserName()) + ", \"hasSubtype\": " + flag(element->subtype() != -1)
+           + ", \"sameSubtype\": " + flag(element->isHairpinSegment() || element->isHarmony()) + ", \"rest\": "
+           + flag(element->isRest()) + ", \"single\": " + flag(single) + "}";
+}
+
+bool leve::selectDialogApply(Score* score, const std::string& what, SelectionClick& out)
+{
+    EngravingItem* element = selectDialogItem(score);
+    std::istringstream words(what);
+    std::string mode;
+    words >> mode;
+    if (!element || (mode != "replace" && mode != "add" && mode != "subtract")) {
+        return false;
+    }
+    std::set<std::string> on;
+    for (std::string word; words >> word;) {
+        on.insert(word);
+    }
+    const auto is = [&on](const char* name) { return on.count(name) > 0; };
+    out.wasRange = score->selection().isRange();
+    const SelectionBefore before(score->selection());
+    const Selection& selection = score->selection();
+    //! ("In selection" is unchecked and disabled for a single selection)
+    const bool inSelection = is("selection") && !selection.isSingle();
+
+    //! elementOptions and noteOptions, NotationElements::constructElementPattern and constructNotePattern
+    staff_idx_t staffStart = muse::nidx;
+    staff_idx_t staffEnd = muse::nidx;
+    if (is("staff")) {
+        staffStart = element->staffIdx();
+        staffEnd = element->staffIdx() + 1;
+    } else if (inSelection) {
+        staffStart = selection.staffStart();
+        staffEnd = selection.staffEnd();
+    }
+    const voice_idx_t voice = is("voice") ? element->voice() : muse::nidx;
+    const Fraction beat = is("beat") ? element->beat() : Fraction(0, 0);
+
+    std::vector<EngravingItem*> elements;
+    if (element->isNote()) {
+        //! NotationElements::filterNotes
+        const Note* note = toNote(element);
+        NotePattern pattern;
+        if (is("notehead")) {
+            pattern.notehead = note->headGroup();
+        }
+        if (is("pitch")) {
+            pattern.pitch = note->pitch();
+        }
+        if (is("string")) {
+            pattern.string = note->string();
+        }
+        if (is("name")) {
+            pattern.tpc = note->tpc();
+        }
+        if (is("type")) {
+            pattern.type = note->noteType();
+        }
+        if (is("notetype")) {
+            pattern.durationType = note->chord()->actualDurationType();
+        }
+        pattern.durationTicks = is("duration") ? note->chord()->actualTicks() : Fraction(-1, 1);
+        pattern.beat = beat;
+        pattern.measure = is("measure") ? note->findMeasure() : nullptr;
+        pattern.staffStart = staffStart;
+        pattern.staffEnd = staffEnd;
+        pattern.voice = voice;
+        pattern.system = is("system") ? note->chord()->segment()->system() : nullptr;
+        score->scanElements([&pattern](EngravingItem* item) { Score::collectNoteMatch(&pattern, item); });
+        elements.assign(pattern.el.begin(), pattern.el.end());
+    } else {
+        //! NotationElements::filterElements
+        ElementPattern pattern;
+        pattern.type = static_cast<int>(element->type());
+        pattern.subtype = element->subtype();
+        pattern.subtypeValid = is("subtype");
+        pattern.staffStart = staffStart;
+        pattern.staffEnd = staffEnd;
+        pattern.voice = voice;
+        pattern.system = is("system") ? elementSystem(element) : nullptr;
+        pattern.durationTicks = is("duration") && element->isRest() ? toRest(element)->actualTicks() : Fraction(-1, 1);
+        pattern.beat = beat;
+        const Measure* measure = nullptr;
+        if (is("measure")) {
+            measure = element->findMeasure();
+            if (!measure && element->isSpannerSegment()) {
+                if (const Spanner* spanner = toSpannerSegment(element)->spanner()) {
+                    if (const EngravingItem* start = spanner->startElement()) {
+                        measure = start->findMeasure();
+                    }
+                }
+            }
+        }
+        pattern.measure = measure;
+        score->scanElements([&pattern](EngravingItem* item) { Score::collectMatch(&pattern, item); });
+        elements = pattern.el;
+    }
+
+    //! apply: nothing found, nothing done
+    if (!elements.empty()) {
+        if (inSelection) {
+            const std::vector<EngravingItem*>& selected = selection.elements();
+            elements.erase(std::remove_if(elements.begin(), elements.end(), [&selected](const EngravingItem* e) {
+                return std::find(selected.begin(), selected.end(), e) == selected.end();
+            }), elements.end());
+        }
+        SelectionClick done;
+        if (mode == "replace") {
+            leve::selectionClear(score);
+            notationSelect(score, elements, SelectType::ADD, 0, false, done);
+        } else if (mode == "subtract") {
+            std::vector<EngravingItem*> kept = selection.elements();
+            for (EngravingItem* e : elements) {
+                kept.erase(std::remove(kept.begin(), kept.end(), e), kept.end());
+            }
+            leve::selectionClear(score);
+            notationSelect(score, kept, SelectType::ADD, 0, false, done);
+        } else {
+            std::vector<EngravingItem*> all = elements;
+            const std::vector<EngravingItem*>& selected = selection.elements();
+            all.insert(all.end(), selected.begin(), selected.end());
+            notationSelect(score, all, SelectType::ADD, 0, false, done);
+        }
+    }
+    out.changed = before.changed(score->selection());
+    leve::noteInputSelectionNotify(score);
+    s_play = nullptr;
     out.isRange = score->selection().isRange();
     return true;
 }

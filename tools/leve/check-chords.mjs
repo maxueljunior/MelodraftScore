@@ -37,11 +37,16 @@
 // Delete of the range ("copy", "pastescore", "del") and V, which leave out what the filter takes out; after each step the
 // panel (leve_selection_filter) is the one the real app's shows (eNN.png: the buttons on, the rows shown, and which of
 // Clear all and Select all is enabled).
+// And item L10i5's more-steps.json (rNN.mscz, on c18.mscz): Select > More… (Ctrl+Alt+Shift+F7 in the recording) on a
+// note and on other elements ("eng:dialog": what the dialog shows, as the step's "dialog", against the real app's rNN.png),
+// its boxes and its Action ("eng:more <mode> <flags>", leve_select_action's "more"; the recorder's "click:" on them and
+// on OK), then V on what it selected.
 //   node tools/leve/check-chords.mjs [--write <folder>]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
+import statusEn from '../../leve/src/locales/status.en.data.ts';
 import { searchPalettes } from '../../leve/src/paletteSearch.ts';
 import { startEngine } from './engine.mjs';
 import { findLikeApp } from './find-step.mjs';
@@ -59,6 +64,9 @@ const fail = (message) => {
 
 const leve = await startEngine({ quiet: true });
 const { call, engine } = leve;
+// (item L10i5: the status bar's texts in English, as the page gives them: the app's en_US, "Rest" for "Rest(s)")
+engine.FS.writeFile('/work/status-texts.txt', statusEn);
+call('leve_status_translate', 'number', ['string'], ['/work/status-texts.txt']);
 const json = (pointer) => {
   if (!pointer) return null;
   const value = engine.UTF8ToString(pointer);
@@ -133,6 +141,8 @@ const TYPED_AHEAD = {
 let appView = [396, 156, 675];
 // (item L10i4: MuseScore's clipboard, the last copy, as the page's worker keeps it)
 let scoreClipboard = '';
+// (item L10i5: what Select > More…'s dialog showed in the step, "eng:dialog")
+let dialogShown = null;
 function runStep(step, name) {
   if (step.view) appView = step.view;
   for (const token of step.keys) {
@@ -145,9 +155,12 @@ function runStep(step, name) {
     }
     if (kind === 'eng') {
       const [code, ...rest] = token.slice(4).split(' ');
-      if (code === 'filter') {
-        // (item L10i4: a button of the Selection filter panel, as the page sends it)
+      if (code === 'filter' || code === 'more') {
+        // (item L10i4: a button of the Selection filter panel, as the page sends it; item L10i5: Select > More…'s OK)
         if (!selectAction(token.slice(4))) fail(`${name}: ${token} not done`);
+      } else if (code === 'dialog') {
+        // (item L10i5: Select > More… opened: what its dialog shows, kept for the step's "dialog")
+        dialogShown = JSON.stringify(json(call('leve_select_dialog', 'number', [], [])));
       } else if (code === 'undo-to') {
         // (item L10i3: a row of the History panel clicked, kept as the page keeps it)
         if (call('leve_undo_to', 'number', ['number'], [Number(rest[0])]) !== 1) fail(`${name}: ${token} did not undo or redo`);
@@ -293,6 +306,13 @@ function checkSteps(file, prefix, flags, score = SCORE) {
       if (panel !== JSON.stringify(step.filter)) fail(`${name}: the Selection filter panel is ${panel}, the real app's ${JSON.stringify(step.filter)}`);
       else console.log("  the Selection filter panel as the real app's");
     }
+    if (step.dialog) {
+      // (item L10i5: Select > More…'s dialog, as the real app's showed it: what it says of the element, and which boxes
+      // are checked and disabled at first)
+      if (dialogShown !== JSON.stringify(step.dialog)) fail(`${name}: the dialog showed ${dialogShown}, the real app's ${JSON.stringify(step.dialog)}`);
+      else console.log("  Select > More…'s dialog as the real app's");
+      dialogShown = null;
+    }
     if (ours !== real) fail(`${name}: ${firstDifference(ours, real)}`);
   });
 
@@ -341,6 +361,7 @@ checkSteps('similar-steps.json', 's', 255);
 checkSteps('find-steps.json', 'k', 255);
 checkSteps('history-steps.json', 'h', 255);
 checkSteps('filter-steps.json', 'e', 255, join(fixtures, 'c18.mscz'));
+checkSteps('more-steps.json', 'r', 255, join(fixtures, 'c18.mscz'));
 typedAhead = true;
 console.log('The same steps with the keys typed before the page knows the text edited (as text keys; item L10e2):');
 checkSteps('steps.json', 'c', 255);

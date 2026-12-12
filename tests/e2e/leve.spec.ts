@@ -11353,8 +11353,8 @@ test.describe('light version', () => {
     await item(/^Selecionar/).click();
     const select = page.getByRole('menu', { name: 'Selecionar' });
     await expect(select.getByRole('menuitem', { name: /^Semelhante nesta pauta/ })).toBeVisible();
-    // ("More…", the selection dialogs, comes later: unavailable, and says so)
-    await expect(select.getByRole('menuitem', { name: /^Mais/ })).toHaveAttribute('aria-disabled', 'true');
+    // ("More…", the selection dialogs, item L10i5)
+    await expect(select.getByRole('menuitem', { name: /^Mais/ })).not.toHaveAttribute('aria-disabled', 'true');
     await select.getByRole('menuitem', { name: /^Semelhante$/ }).click();
     await expect(menu).toBeHidden();
     await page.locator('#score').focus();
@@ -11710,6 +11710,107 @@ test.describe('light version', () => {
         expect(box.y + box.height).toBeLessThanOrEqual(height);
         expect(box.height).toBeGreaterThanOrEqual(32);
       }
+      await context.close();
+    }
+  });
+
+  // Item L10i5: Select > More…, the dialogs of a note (Select notes) and of another element (Select), from the context
+  // menu; OK selects, Esc leaves the selection. (That what they select is the real app's, and what they show,
+  // tools/leve/check-chords.mjs checks: more-steps.json)
+  test('Select > More…: the notes dialog and the elements dialog', async ({ page, browser }) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/chords/c18.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    const status = page.locator('#status');
+    const menu = page.getByRole('menu', { name: 'Menu de contexto' });
+    const more = async () => {
+      await page.keyboard.press('Shift+F10');
+      await expect(menu).toBeVisible();
+      await menu.getByRole('menuitem', { name: /^Selecionar/ }).click();
+      await page.getByRole('menu', { name: 'Selecionar' }).getByRole('menuitem', { name: /^Mais/ }).click();
+    };
+    await expect(async () => {
+      await page.locator('#score').focus();
+      await page.keyboard.press('Control+Home');
+      await page.keyboard.press('ArrowRight');
+      await expect(status).toContainText(/Nota;.*Compasso: 1; Batida: 1;/, { timeout: 2000 });
+    }).toPass({ timeout: 15_000 });
+
+    // A note: Select notes, with what the note is; In selection off and disabled for one note; Esc changes nothing
+    await more();
+    const notes = page.getByRole('dialog', { name: 'Selecionar notas' });
+    await expect(notes).toBeVisible();
+    const pitch = notes.getByRole('checkbox', { name: 'Mesma altura: C5' });
+    await expect(pitch).toBeVisible();
+    await expect(notes.getByRole('checkbox', { name: /^Mesma cabeça de nota: / })).toBeFocused();
+    await expect(notes.getByRole('checkbox', { name: /^Mesmo tipo de nota: \S+ nota$/ })).toBeVisible();
+    await expect(notes.getByRole('checkbox', { name: 'Na seleção' })).toBeDisabled();
+    await expect(notes.getByRole('checkbox', { name: 'Na seleção' })).not.toBeChecked();
+    await expect(notes.getByRole('radio', { name: 'Substituir seleção' })).toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(notes).toBeHidden();
+    await expect(status).toContainText(/Nota;.*Compasso: 1; Batida: 1;/);
+    // Same pitch, OK: every C5 selected (a list), the keyboard back on the score
+    await more();
+    await pitch.check();
+    await notes.getByRole('button', { name: 'OK' }).click();
+    await expect(notes).toBeHidden();
+    await expect(status).toHaveText(/^Seleção de lista/);
+    await expect(page.locator('#score')).toBeFocused();
+
+    // A rest (bar 4): Select, its type over a rule, Same duration enabled; Same staff and Add to selection by the keyboard
+    await expect(async () => {
+      await page.locator('#score').focus();
+      await page.keyboard.press('Control+Home');
+      for (let i = 0; i < 11; i++) await page.keyboard.press('ArrowRight');
+      await expect(status).toContainText(/Pausa;.*Compasso: 4;/, { timeout: 2000 });
+    }).toPass({ timeout: 15_000 });
+    await more();
+    const elements = page.getByRole('dialog', { name: 'Selecionar', exact: true });
+    await expect(elements).toBeVisible();
+    await expect(elements.locator('.sd-type')).toHaveText(/Tipo de elemento:\s*Pausa/);
+    await expect(elements.getByRole('checkbox', { name: /^Mesmo subtipo/ })).toBeDisabled();
+    await expect(elements.getByRole('checkbox', { name: 'Mesma duração' })).toBeEnabled();
+    await elements.getByRole('checkbox', { name: 'Mesma pauta' }).check();
+    await elements.getByRole('radio', { name: 'Adicionar à seleção' }).check();
+    await page.keyboard.press('Enter');
+    await expect(elements).toBeHidden();
+    await expect(status).toHaveText(/^Seleção de lista/);
+    expect(errors).toEqual([]);
+
+    // On a tablet and a phone: the dialog inside the window, its boxes and OK in reach
+    for (const [width, height] of [[820, 1180], [390, 844]]) {
+      const context = await browser.newContext({ locale: 'pt-BR', viewport: { width, height }, hasTouch: true });
+      const touch = await context.newPage();
+      await start(touch);
+      await touch.locator('#file').setInputFiles('tests/fixtures/chords/c18.mscz');
+      await expect(touch.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+      await expect(async () => {
+        await touch.locator('#score').focus();
+        await touch.keyboard.press('Control+Home');
+        await touch.keyboard.press('ArrowRight');
+        await expect(touch.locator('#status')).toContainText(/Nota;.*Batida: 1;/, { timeout: 2000 });
+      }).toPass({ timeout: 15_000 });
+      await touch.keyboard.press('Shift+F10');
+      await touch.getByRole('menu', { name: 'Menu de contexto' }).getByRole('menuitem', { name: /^Selecionar/ }).click();
+      await touch.getByRole('menu', { name: 'Selecionar' }).getByRole('menuitem', { name: /^Mais/ }).click();
+      const dialog = touch.getByRole('dialog', { name: 'Selecionar notas' });
+      await expect(dialog).toBeVisible();
+      for (const target of [dialog.getByRole('checkbox', { name: /^Mesma cabeça de nota/ }), dialog.getByRole('button', { name: 'OK' })]) {
+        await target.scrollIntoViewIfNeeded();
+        const box = (await target.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
+        expect(box.y + box.height).toBeLessThanOrEqual(height);
+      }
+      const row = (await dialog.locator('label.dlg-check').first().boundingBox())!;
+      expect(row.height).toBeGreaterThanOrEqual(32);
       await context.close();
     }
   });

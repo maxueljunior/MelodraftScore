@@ -1453,7 +1453,8 @@ export default ${JSON.stringify([...translationLines(`instruments_${code}.ts`, I
   ]),
 );
 
-// The status bar's texts in each language but English (item L5j2), for the engine: what it writes to say the selection
+// The status bar's texts in each language (item L5j2; item L10i5: English's too, the app's en_US, which gives the
+// plural texts their form for one, "Rest(s)" said "Rest"), for the engine: what it writes to say the selection
 // (NotationAccessibility: the engraving's accessibleInfo and formatBarsAndBeats, with their element, duration, pitch,
 // symbol and other names, all in the contexts "engraving" and "engraving/..." of musescore_<code>.ts, but the property
 // names and the instruments' and score orders' own files; and NotationAccessibility's own texts, context "notation"),
@@ -1466,10 +1467,10 @@ function statusContexts(code) {
   return names.filter((name) => (name === 'engraving' || name.startsWith('engraving/')) && !/^engraving\/(propertyName|instruments|scoreorder)/.test(name));
 }
 const statusTexts = Object.fromEntries(
-  Object.entries({ pt: 'pt_BR', ...LOCALES }).map(([l, code]) => [
+  Object.entries({ en: 'en_US', pt: 'pt_BR', ...LOCALES }).map(([l, code]) => [
     `leve/src/locales/status.${l}.data.ts`,
     `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
-// The status bar's texts in ${l === 'pt' ? 'Brazilian Portuguese' : LANGUAGE_NAMES[l]} for the engine (item L5j2): MuseScore's translation of what it writes
+// The status bar's texts in ${{ en: 'English (US)', pt: 'Brazilian Portuguese' }[l] ?? LANGUAGE_NAMES[l]} for the engine (item L5j2): MuseScore's translation of what it writes
 // to say the selection (share/locale/musescore_${code}.ts, the engraving's contexts and NotationAccessibility's texts),
 // each line "disambiguation\\tsource\\ttranslation" under its "\\x01context" line, only where it changes the text.
 export default ${JSON.stringify([...translationLines(`musescore_${code}.ts`, statusContexts(code), undefined, true), ...translationLines(`musescore_${code}.ts`, ['notation'], STATUS_NOTATION_TEXTS)].join('\n'))};
@@ -1968,6 +1969,9 @@ const dialogSources = Object.fromEntries(
     // Item L10f: Realize chord symbols
     RealizeHarmonyDialogBase: [widgets, 'realizeharmonydialog.ui'],
     VoicingSelect: [widgets, 'voicing_select.ui'],
+    // Item L10i5: Select > More…
+    SelectDialog: [widgets, 'selectdialog.ui'],
+    SelectNoteDialog: [widgets, 'selectnotedialog.ui'],
     engraving: [ms, 'src/engraving/dom/stafftype.cpp'],
     'engraving/staffgroup': [ms, 'src/engraving/types/typesconv.cpp'],
     'engraving/sym': [ms, 'src/engraving/types/symnames.cpp'],
@@ -2400,6 +2404,39 @@ export const CHORD_ROWS: InLanguages[] = ${JSON.stringify(chordRows)};
 export const ELEMENT_ROWS: InLanguages[] = ${JSON.stringify(elementRows)};
 `;
 
+// Item L10i5: the texts of Select > More…'s two dialogs (SelectDialog: selectdialog.ui; SelectNoteDialog:
+// selectnotedialog.ui, and its "%1 note": qtrc("notation", ...) in selectnotedialog.cpp), in every language, each checked
+// in its file.
+const outSelectDialog = 'leve/src/selectDialogData.ts';
+if (!readFileSync(join(widgets, 'selectnotedialog.cpp'), 'utf8').includes('muse::qtrc("notation", "%1 note")')) throw new Error('no "%1 note" in selectnotedialog.cpp');
+const selectDialogTexts = {
+  ...dialogTexts('SelectDialog', {
+    title: 'Select', select: 'Select', elementType: 'Element type:', sameSubtype: 'Same subtype:', sameStaff: 'Same staff',
+    sameVoice: 'Same voice', sameDuration: 'Same duration', sameSystem: 'Same system', sameBeat: 'Same beat',
+    sameMeasure: 'Same measure', inSelection: 'In selection', action: 'Action', replace: 'Replace selection',
+    add: 'Add to selection', subtract: 'Subtract from selection',
+  }),
+};
+const selectNoteDialogTexts = {
+  ...dialogTexts('SelectNoteDialog', {
+    title: 'Select notes', select: 'Select', sameNotehead: 'Same notehead:', samePitch: 'Same pitch:', sameString: 'Same string:',
+    sameType: 'Same type:', sameNoteType: 'Same note type:', sameDuration: 'Same duration:', sameName: 'Same note name:',
+    sameStaff: 'Same staff', inSelection: 'In selection', sameVoice: 'Same voice', sameSystem: 'Same system',
+    sameBeat: 'Same beat', sameMeasure: 'Same measure', action: 'Action', replace: 'Replace selection',
+    add: 'Add to selection', subtract: 'Subtract from selection',
+  }),
+  noteOf: inLanguages('notation', '%1 note'),
+};
+const selectDialogDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L10i5: the texts of Select > More…'s dialogs (SelectDialog and SelectNoteDialog, src/notationscene/widgets), in
+// every language of the app (MuseScore's own translation; a text it has not translated is in English, as in the app).
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export const SELECT_DIALOG: Record<${Object.keys(selectDialogTexts).map((k) => `'${k}'`).join(' | ')}, InLanguages> = ${JSON.stringify(selectDialogTexts)};
+
+export const SELECT_NOTE_DIALOG: Record<${Object.keys(selectNoteDialogTexts).map((k) => `'${k}'`).join(' | ')}, InLanguages> = ${JSON.stringify(selectNoteDialogTexts)};
+`;
+
 // Item L9k: the texts of the piano keyboard (PianoKeyboardPanelContextMenuModel::makeViewMenu: TranslatableString(
 // "notation", ...)) and its octave labels (PianoKeyboardView::paintWhiteKeys: qtrc("global/pitchName", "C4")), in every
 // language, each checked in the file that has it.
@@ -2700,6 +2737,7 @@ const outputs = {
   [outMeasures]: measuresDataText,
   [outFind]: findDataText,
   [outSelectionFilter]: selectionFilterDataText,
+  [outSelectDialog]: selectDialogDataText,
   [outPiano]: pianoDataText,
   [outMidiMapping]: midiMappingDataText,
   [outStrings]: stringsDataText,

@@ -1,0 +1,46 @@
+/* Select > More… (selectDialog.ts), downloaded with it. The tokens and the .dlg style are style.css's. */
+#select-dlg {
+  width: min(520px, calc(100vw - 32px));
+}
+.sd .dlg-sec + .dlg-sec {
+  margin-top: 24px;
+}
+/* The desktop's grid: the element's own properties a line each, then its place in two columns */
+.sd-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 24px;
+}
+.sd-wide,
+.sd-type {
+  grid-column: 1 / -1;
+}
+/* Element type: what the dialog is about, over a hairline (the desktop's Line) */
+.sd-type {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 0 0 6px;
+  padding: 6px 0 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.sd-value {
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.sd-actions {
+  display: grid;
+}
+.sd label:has(> input:disabled) {
+  cursor: default;
+  color: var(--ink-soft);
+}
+@media (max-width: 480px) {
+  .sd-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sd-gap {
+    display: none;
+  }
+}

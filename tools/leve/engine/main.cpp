@@ -3217,6 +3217,10 @@ char* leve_select_action(const char* code)
     if (std::strncmp(code, "filter ", 7) == 0) {
         return leve::selectionFilterSet(score, code + 7, click) ? copyText(selectionJson(click)) : nullptr;
     }
+    //! Item L10i5: "more <what>", Select > More…'s OK (leve::selectDialogApply)
+    if (std::strncmp(code, "more ", 5) == 0) {
+        return leve::selectDialogApply(score, code + 5, click) ? copyText(selectionJson(click)) : nullptr;
+    }
     if (!leve::selectionAction(score, code, click)) {
         return nullptr;
     }
@@ -3283,6 +3287,16 @@ char* leve_select_lasso(const char* rects, double width, int start, int end)
 char* leve_selection_filter()
 {
     return copyText(leve::selectionFilterJson(drawnScore()));
+}
+
+//! Item L10i5: what Select > More…'s dialog shows (leve::selectDialogJson), its texts in the app's language as the
+//! status bar's are. The caller frees it.
+char* leve_select_dialog()
+{
+    s_statusScope = true;
+    const std::string json = leve::selectDialogJson(drawnScore());
+    s_statusScope = false;
+    return copyText(json);
 }
 
 //! Item L5j2: the selection as text, for the page to give back when the score opens again (leve_selection_restore);
