@@ -75,11 +75,9 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - [ ] **L10m. Exibir, zoom e tom de concerto [Opus]**: Visualizar > Exibir, a visão contínua, o zoom, o tom de concerto, as caixas Exibir das Propriedades (seguem os comandos; os botões de sistema são só da visão de página) (a quebra de seção e o espaçador só então se selecionam).
 - [ ] **L10n. Navegador e Linha do tempo [Opus]**: os dois painéis.
 - [ ] **L10o. Arquivo: o resto [Opus]**: Propriedades do projeto, Salvar seleção e Sair.
-- [ ] **L10p. Contas, nuvem e publicar (com o usuário) [Opus]**: Salvar na nuvem, Publicar, Compartilhar, Converter arquivo, a área Publicar.
 - [ ] **L10q. Plugins [Opus]**: Plugins > Gerenciar e a página do início (os plugins do MuseScore são QML).
 - [ ] **L10r. Preferências restantes [Sonnet]**: Aparência, Atalhos, Pastas, Avançado (com "Palette scale", que o painel já lê de `leve.paletteScale`, L10g2) e o salvamento automático.
 - [ ] **L10s. Configuração de reprodução e Áreas de trabalho [Sonnet]**: o diálogo, as áreas e o seletor da barra de status.
-- [ ] **L10t. Ajuda e Sobre (com o usuário) [Sonnet]**: atualizações, diagnóstico, Sobre, acessibilidade, F1, configurações de fábrica e Aprender.
 - [ ] **L9r16. Os outros avisos coloridos da tela [Opus]**: a nota que a harpa não toca pelo diagrama de pedais (`TDraw` da nota) e a cifra mal escrita (`Harmony::curColor`), que o MuseScore também só pinta fora da impressão; pelo `showWarnings` do L9r15. Os de Visualizar > Exibir (traste em conflito, compasso irregular) vão com o L10m.
 - [ ] **L2k36. Os espaços do grego e do cirílico de `segoe-greek` no `pdftotext` [Opus]**: linhas que o xpdf junta ou separa diferente do app.
 - [ ] **L2k28. O "♭" e o "♮" num texto em Segoe UI [Opus]**: a fonte do Windows que o app usa para eles, e os avanços.
@@ -98,6 +96,8 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - [ ] **L9b2. Menos páginas redesenhadas pelas linhas entre páginas [Opus]**: o L9b lista páginas das outras partes de toda linha de uma página refeita (detalhe: registro, L9g2).
 - [ ] **L9c2. Uma nota mais rápida no navegador [Opus]**: da tecla ao desenho, mediana 63 ms, 12,5 ms até o worker; o resto é o JSON da página e o desenho. Medir e cortar.
 - [ ] **L14. Tirar o nome MuseScore [Sonnet]** (por último, decisão do usuário): de tudo o que o usuário vê, nos sete idiomas; só fica a frase de que o Notavia foi feito em cima do MuseScore (e os avisos da licença). Com um teste que barre o nome em texto novo.
+- [ ] **L10p. Contas, nuvem e publicar (com o usuário) [Opus]**: Salvar na nuvem, Publicar, Compartilhar, Converter arquivo, a área Publicar.
+- [ ] **L10t. Ajuda e Sobre (com o usuário) [Sonnet]**: atualizações, diagnóstico, Sobre, acessibilidade, F1, configurações de fábrica e Aprender.
 
 ## Decisões tomadas
 
@@ -115,6 +115,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - 2026-12-08 (usuário): os atalhos que o navegador toma (Ctrl+N e outros) ganham uma versão com Alt, mostrada no menu, e o Ctrl continua valendo (L12). Publicar até o L10c antes de anunciar aos usuários; depois, o usuário decide os próximos passos.
 - 2026-12-08 (usuário): as Paletas (L10g), as Propriedades (L10h) e o que se liga a elas (L10j, L10d, L10f) vêm primeiro na fila.
 - 2026-12-10 (usuário): o nome MuseScore não aparece no app, fora a frase de que ele foi feito em cima do MuseScore (L14). Vale para todo texto novo. Desde 2026-12-11, saem também as telas que só falam dele (Sobre, partes da Ajuda e do Aprender): não construí-las; a lista, com o usuário.
+- 2026-12-12 (usuário): os itens "(com o usuário)" (L10p, L10t) ficam no fim da fila, depois do L14; o orquestrador faz todos os outros antes de chamá-lo.
 
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
 
