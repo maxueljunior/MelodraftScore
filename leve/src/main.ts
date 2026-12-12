@@ -1225,6 +1225,11 @@ function undoName(name: string): string {
     const typeName = types ? pick(types, (l) => l.undo.types?.[type]) : type;
     return pick(UNDO_TITLES.names[`${PALETTE}%1`], (l) => l.undo.names[`${PALETTE}%1`]).replace('%1', typeName);
   }
+  // Item L10i11: the staff visibility popup's put in a part's or a staff's name, as the popup shows it
+  const NAMED = ['Change part visibility: ', 'Change staff visibility: '].find((prefix) => name.startsWith(prefix));
+  if (NAMED) {
+    return pick(UNDO_TITLES.names[`${NAMED}%1`], (l) => l.undo.names[`${NAMED}%1`]).replace('%1', name.slice(NAMED.length));
+  }
   // Item L10h4: "Edit %1" and "Reset %1" put in a property's name (AbstractInspectorModel::setPropertyValue)
   const property = UNDO_TITLES.names[name] ? null : /^(Edit|Reset) (.+)$/.exec(name);
   if (property && (propertyNames?.[property[2]] || /^Edit /.test(name))) {
@@ -4631,7 +4636,8 @@ view.onLayout = () => {
   elementPopup?.replace(elementPlace());
 };
 
-// --- Item L10i8: the other element popups (elementPopup.ts: the harp pedal diagram's, the capo's and the string tunings'), downloaded with
+// --- Item L10i8: the other element popups (elementPopup.ts: the harp pedal diagram's, the capo's, the string tunings' and
+// the staff visibility indicator's), downloaded with
 // the first one, while their element is selected alone, out of note input and of a grip's drag
 let elementPopup: import('./elementPopup').ElementPopup | null = null;
 let elementLoading: Promise<unknown> | null = null;

@@ -11341,6 +11341,132 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
   });
 
+  // Item L10i11: the staff visibility indicator, drawn on the screen at the end of a system that hides empty staves
+  // (in the formatting colour), selected by a click, and its popup (StaffVisibilityPopup): a part shown and hidden in
+  // that system, its staves, Reset all and Ctrl+Z, F2 and Esc, at the three widths
+  test('The element popups: the staff visibility', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/popups/staves.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    const mscx = async () => {
+      const { files } = await dumpOf(page);
+      return Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+    };
+    const popup = page.locator('.el-popup[data-type="staves"]');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    // The first indicator on the first page: the topmost pixels in the formatting colour (#C31989), in the window
+    const indicator = async () => {
+      const canvas = page.locator('canvas.page[data-index="0"]');
+      const found = await canvas.evaluate((c: HTMLCanvasElement) => {
+        const { data, width, height } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
+        let top = -1;
+        let xs: number[] = [];
+        for (let y = 0; y < height && (top < 0 || y < top + 40); y++) {
+          for (let x = 0; x < width; x++) {
+            const i = (y * width + x) * 4;
+            if (Math.abs(data[i] - 195) < 40 && data[i + 1] < 90 && Math.abs(data[i + 2] - 137) < 40 && data[i + 3] > 200) {
+              if (top < 0) top = y;
+              xs.push(x);
+            }
+          }
+        }
+        if (top < 0) return null;
+        xs = xs.sort((a, b) => a - b);
+        return { x: (xs[0] + xs[xs.length - 1]) / 2 / width, y: (top + 6 * (c.width / c.clientWidth)) / height };
+      });
+      expect(found).not.toBeNull();
+      await canvas.evaluate((c, at) => {
+        const scroller = c.parentElement!.parentElement!;
+        scroller.scrollTo({ top: Math.max(0, c.offsetTop + at.y * c.clientHeight - 200), left: Math.max(0, c.offsetLeft + at.x * c.clientWidth - scroller.clientWidth / 2) });
+      }, found!);
+      const box = (await canvas.boundingBox())!;
+      return [box.x + found!.x * box.width, box.y + found!.y * box.height] as const;
+    };
+    // (one click: a click again on it selected hides its popup)
+    const open = async () => {
+      const [x, y] = await indicator();
+      await page.mouse.click(x, y);
+      await expect(popup).toBeVisible({ timeout: 15_000 });
+    };
+    const eye = (key: string) => popup.locator(`[data-key="eye-${key}"]`);
+
+    // The second system ("System 2": the app shows the system's index, the title frame's system the first), its three
+    // parts: the flute shown (the system's only staff left), the piano and the violin hidden; nothing to reset
+    await open();
+    await expect(popup.locator('.ep-sub')).toHaveText(/2$/);
+    await expect(popup.locator('.ep-tree > li')).toHaveCount(3);
+    await expect(eye('part-0')).toHaveAttribute('aria-label', /, Visível$/);
+    await expect(eye('part-1')).toHaveAttribute('aria-label', /, Ocultar$/);
+    await expect(popup.locator('[data-key="reset"]')).toBeDisabled();
+    await expect(popup.locator('[data-key="arrow-part-0"]')).toHaveCount(0);
+    await page.screenshot({ path: 'test-results/element-popup-staves-1600.png' });
+
+    // The piano shown in that system: an override in each of its measures for its two staves, one undo step
+    await eye('part-1').click();
+    await expect(eye('part-1')).toHaveAttribute('aria-label', /, Visível$/);
+    await expect.poll(async () => ((await mscx()).match(/<hideIfEmpty>/g) ?? []).length).toBeGreaterThan(0);
+    await expect(undo).toHaveAttribute('title', /Piano/);
+    await expect(undo).not.toHaveAttribute('title', /Change part visibility/);
+    // Its staves, opened by its arrow; the lower one hidden again
+    await popup.locator('[data-key="arrow-part-1"]').click();
+    await expect(popup.locator('.ep-row-staff')).toHaveCount(2);
+    await expect(popup.locator('[data-key="arrow-part-1"]')).toHaveAttribute('aria-expanded', 'true');
+    await eye('staff-2').click();
+    await expect(eye('staff-2')).toHaveAttribute('aria-label', /, Ocultar$/);
+    await expect(popup.locator('.ep-row-staff')).toHaveCount(2);
+    // (the screenshot once the page is drawn again)
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: 'test-results/element-popup-staves-changed-1600.png' });
+    // Reset all: no override left; Ctrl+Z gives them back
+    const overrides = ((await mscx()).match(/<hideIfEmpty>/g) ?? []).length;
+    await popup.locator('[data-key="reset"]').click();
+    await expect.poll(async () => ((await mscx()).match(/<hideIfEmpty>/g) ?? []).length).toBe(0);
+    await expect(popup.locator('[data-key="reset"]')).toBeDisabled();
+    await expect(undo).toHaveAttribute('title', /Redefinir a visibilidade de todos as pautas/);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect.poll(async () => ((await mscx()).match(/<hideIfEmpty>/g) ?? []).length).toBe(overrides);
+    // (the undo leaves no element but a note selected: the popup goes with its element)
+    await expect(popup).toBeHidden();
+    // F2 hides and shows it; Esc closes it
+    await open();
+    await expect(popup.locator('[data-key="reset"]')).toBeEnabled();
+    await page.locator('#score').focus();
+    await page.keyboard.press('F2');
+    await expect(popup).toBeHidden();
+    await page.keyboard.press('F2');
+    await expect(popup).toBeVisible();
+    await popup.locator('[data-key="eye-part-0"]').focus();
+    await page.keyboard.press('Escape');
+    await expect(popup).toBeHidden();
+
+    // The other screens: the popup whole inside the window
+    for (const [width, height] of [
+      [820, 1180],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width, height });
+      if (await page.locator('#panel-close').isVisible()) await page.locator('#panel-close').click();
+      await page.locator('#score').focus();
+      await page.keyboard.press('Escape');
+      await open();
+      const shown = (await popup.boundingBox())!;
+      expect(shown.x).toBeGreaterThanOrEqual(0);
+      expect(shown.x + shown.width).toBeLessThanOrEqual(width);
+      await page.screenshot({ path: `test-results/element-popup-staves-${width}.png` });
+      await eye('part-0').focus();
+      await page.keyboard.press('Escape');
+      await expect(popup).toBeHidden();
+    }
+    expect(errors).toEqual([]);
+  });
+
   // Item L10e: Add > Text > Lyrics (Ctrl+L) and the lyric's keys (-, Space, Shift+- and Backspace at its start),
   // Tools > Copy lyrics to clipboard, and another program's text pasted into a lyric a syllable at a time, the rest left on
   // the clipboard. (That the .mscx of each step, and the clipboard after, are the real app's, tools/leve/check-chords.mjs

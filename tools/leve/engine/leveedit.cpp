@@ -65,6 +65,7 @@
 #include "engraving/dom/sig.h"
 #include "engraving/dom/slur.h"
 #include "engraving/dom/staff.h"
+#include "engraving/dom/staffvisibilityindicator.h"
 #include "engraving/dom/stafflines.h"
 #include "engraving/dom/stafftype.h"
 #include "engraving/dom/stringdata.h"
@@ -87,6 +88,7 @@
 #include "engraving/editing/undo.h"
 #include "engraving/infrastructure/imimedata.h"
 #include "engraving/rendering/iscorerenderer.h"
+#include "engraving/rendering/score/systemlayout.h"
 #include "engraving/rw/rwregister.h"
 #include "engraving/rw/xmlreader.h"
 #include "engraving/style/style.h"
@@ -4992,6 +4994,72 @@ bool tuningsPopup(Score* score, StringTunings* tunings, const std::string& what,
     return true;
 }
 
+// --- Item L10i11: the staff visibility popup (StaffVisibilityPopupModel and its EmptyStavesVisibilityModel), for the
+// system of the StaffVisibilityIndicator selected. Each change is one undo step on that system's measures
+// (cmdSetHideStaffIfEmptyOverride), named as the model names it.
+
+//! The name of a part in the popup (EmptyStavesVisibilityModel::reload: its instrument's at the system's tick, its
+//! whitespace collapsed)
+String popupPartName(const Part* part, const System* system)
+{
+    return part->instrument(system->tick())->nameAsPlainText().simplified();
+}
+
+//! The name of a staff in the popup (Staff::staffName: its clef's, translated in the app's language, with the status
+//! bar's texts)
+String popupStaffName(const Staff* staff)
+{
+    const bool was = leve::statusScope(true);
+    const String name = staff->staffName();
+    leve::statusScope(was);
+    return name;
+}
+
+//! EmptyStavesVisibilityModel: "part <index> 0|1" (setPartVisibility: each of its staves in the system, "Change part
+//! visibility: %1"), "staff <index> 0|1" (setStaffVisibility, "Change staff visibility: %1") and "reset"
+//! (resetAllVisibility: every staff back to automatic, "Reset all staff visibility"). As setData, 1 is AutoOnOff::ON (hide
+//! when empty) and 0 OFF (always show): the popup's eye gives the visibility it shows (VisibilityBox::visibleToggled), so
+//! the eye of a staff shown hides it and that of a staff hidden shows it.
+bool stavesPopup(Score* score, StaffVisibilityIndicator* indicator, const std::string& what, std::istream& in)
+{
+    System* system = indicator->system();
+    if (!system || system->staves().size() != score->nstaves()) {
+        return false;
+    }
+    if (what == "reset") {
+        score->startCmd(TranslatableString("notation/staffvisibilitypopup", "Reset all staff visibility"));
+        for (staff_idx_t staffIdx = 0; staffIdx < score->nstaves(); ++staffIdx) {
+            score->cmdSetHideStaffIfEmptyOverride(staffIdx, system, AutoOnOff::AUTO);
+        }
+        score->endCmd();
+        return true;
+    }
+    int index = -1;
+    int on = -1;
+    in >> index >> on;
+    if (!in || index < 0 || (on != 0 && on != 1)) {
+        return false;
+    }
+    const AutoOnOff value = on == 1 ? AutoOnOff::ON : AutoOnOff::OFF;
+    if (what == "part" && size_t(index) < score->parts().size()) {
+        const Part* part = score->parts()[size_t(index)];
+        score->startCmd(TranslatableString("notation/staffvisibilitypopup", "Change part visibility: %1").arg(popupPartName(part, system)));
+        for (const Staff* staff : part->staves()) {
+            score->cmdSetHideStaffIfEmptyOverride(staff->idx(), system, value);
+        }
+        score->endCmd();
+        return true;
+    }
+    if (what == "staff" && size_t(index) < score->nstaves()) {
+        score->startCmd(TranslatableString("notation/staffvisibilitypopup", "Change staff visibility: %1")
+                        .arg(popupStaffName(score->staff(size_t(index)))));
+        score->cmdSetHideStaffIfEmptyOverride(size_t(index), system, value);
+        score->endCmd();
+        return true;
+    }
+    return false;
+}
+
 //! "element-popup <what> <value>" on the element selected alone
 bool elementPopup(Score* score, const std::string& args)
 {
@@ -5010,6 +5078,9 @@ bool elementPopup(Score* score, const std::string& args)
     }
     if (element->isStringTunings()) {
         return tuningsPopup(score, toStringTunings(element), what, in);
+    }
+    if (element->isStaffVisibilityIndicator()) {
+        return stavesPopup(score, toStaffVisibilityIndicator(element), what, in);
     }
     return false;
 }
@@ -8134,7 +8205,8 @@ bool leve::textEditingAllowed(const EngravingItem* element)
 
 bool leve::elementHasPopup(const EngravingItem* element)
 {
-    return element && (element->isHarpPedalDiagram() || element->isCapo() || element->isStringTunings());
+    return element
+           && (element->isHarpPedalDiagram() || element->isCapo() || element->isStringTunings() || element->isStaffVisibilityIndicator());
 }
 
 std::string leve::elementPopupJson(const Score* score)
@@ -8148,7 +8220,8 @@ std::string leve::elementPopupJson(const Score* score)
     const double scale = muse::draw::DrawData::CANVAS_DPI / DPI;
     const auto yes = [](bool on) { return std::string(on ? "true" : "false"); };
     const RectF box = item->canvasBoundingRect();
-    std::string json = "{\"type\": \"" + std::string(item->isCapo() ? "capo" : item->isStringTunings() ? "tunings" : "harp")
+    const char* type = item->isCapo() ? "capo" : item->isStringTunings() ? "tunings" : item->isStaffVisibilityIndicator() ? "staves" : "harp";
+    std::string json = "{\"type\": \"" + std::string(type)
                        + "\", \"page\": "
                        + std::to_string(page->pageNumber()) + ", \"box\": "
                        + rectJson(RectF(box.x() - page->pos().x(), box.y() - page->pos().y(), box.width(), box.height()), scale);
@@ -8172,6 +8245,46 @@ std::string leve::elementPopupJson(const Score* score)
             pedals += (pedals.empty() ? "" : ", ") + std::to_string(int(position));
         }
         return json + ", \"staff\": " + staff + ", \"pedals\": [" + pedals + "], \"diagram\": " + yes(diagram->isDiagram()) + "}";
+    }
+    if (item->isStaffVisibilityIndicator()) {
+        //! Item L10i11: StaffVisibilityPopupModel: the system's index (0 the first, as the popup's "System %1" shows it), and
+        //! EmptyStavesVisibilityModel::reload's rows: each part [name, shown, can be changed, its staves [name, shown, can be
+        //! changed]], a part shown when one of its staves is and changeable when one of them is; and canResetAll: a staff
+        //! with an override in one of the system's measures
+        const System* system = toStaffVisibilityIndicator(item)->system();
+        const Score* owner = item->score();
+        if (!system || system->staves().size() != owner->nstaves()) {
+            return "null";
+        }
+        std::string parts;
+        bool canReset = false;
+        staff_idx_t staffIdx = 0;
+        for (const Part* part : owner->parts()) {
+            std::string staves;
+            bool partShown = false;
+            bool partChange = false;
+            for (const Staff* staff : part->staves()) {
+                const bool shown = system->staff(staffIdx)->show();
+                const bool change = mu::engraving::rendering::score::SystemLayout::canChangeSysStaffVisibility(system, staffIdx);
+                partShown = partShown || shown;
+                partChange = partChange || change;
+                for (const MeasureBase* mb : system->measures()) {
+                    if (mb->isMeasure() && toMeasure(mb)->hideStaffIfEmpty(staffIdx) != AutoOnOff::AUTO) {
+                        canReset = true;
+                        break;
+                    }
+                }
+                staves += std::string(staves.empty() ? "" : ", ") + "[" + popupJsonText(popupStaffName(staff)) + ", " + yes(shown) + ", "
+                          + yes(change) + "]";
+                ++staffIdx;
+            }
+            parts += std::string(parts.empty() ? "" : ", ") + "[" + popupJsonText(popupPartName(part, system)) + ", " + yes(partShown)
+                     + ", " + yes(partChange) + ", [" + staves + "]]";
+        }
+        const std::vector<System*>& systems = owner->systems();
+        const size_t index = size_t(std::find(systems.begin(), systems.end(), system) - systems.begin());
+        return json + ", \"system\": " + std::to_string(index) + ", \"canResetAll\": " + yes(canReset) + ", \"parts\": [" + parts
+               + "]}";
     }
     if (item->isStringTunings()) {
         //! StringTuningsSettingsModel::init: the instrument at its tick (its id, or else its family, finds its presets),

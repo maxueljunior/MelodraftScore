@@ -550,6 +550,14 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
 // <message numerus="yes">): every plural form of each translation, as Qt's tr picks one by the count (undoTitle on the
 // page); a language without a translation has the source's text, its %Ln the count
 const COUNTED_UNDOABLE = ['Add %Ln measure(s)', 'Delete %Ln measure(s)'];
+// Item L10i11: the staff visibility popup's (EmptyStavesVisibilityModel, in the context "notation/staffvisibilitypopup";
+// %1 a part's or a staff's name)
+const STAVES_POPUP = 'notation/staffvisibilitypopup';
+const STAVES_UNDOABLE = ['Change part visibility: %1', 'Change staff visibility: %1', 'Reset all staff visibility'];
+const stavesPopupSource = readFileSync(join(ms, 'src/notationscene/qml/MuseScore/NotationScene/elementpopups/staffvisibilitypopupmodel.cpp'), 'utf8');
+for (const name of STAVES_UNDOABLE) {
+  if (!stavesPopupSource.includes(`TranslatableString("${STAVES_POPUP}", "${name}")`)) throw new Error(`"${name}" is not in staffvisibilitypopupmodel.cpp`);
+}
 const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
 const notationSrc = [
   ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp', 'notationnoteinput.cpp', 'notationinteraction.cpp', 'notationmidiinput.cpp'].map((file) =>
@@ -619,14 +627,20 @@ if (UNDO_TYPES.length < 80 || !UNDO_TYPES.includes('Clef(s)')) throw new Error(`
 const undoTitles = {
   undo: { en: 'Undo ‘%1’', pt: ptOf('action', 'Undo ‘%1’') },
   redo: { en: 'Redo ‘%1’', pt: ptOf('action', 'Redo ‘%1’') },
-  names: Object.fromEntries(UNDOABLE.map((name) => [name, { en: undoName('en_US', name, () => name), pt: undoName('pt_BR', name, () => ptOf('undoableAction', name)) }])),
+  names: Object.fromEntries([
+    ...UNDOABLE.map((name) => [name, { en: undoName('en_US', name, () => name), pt: undoName('pt_BR', name, () => ptOf('undoableAction', name)) }]),
+    ...STAVES_UNDOABLE.map((name) => [name, { en: name, pt: ptOf(STAVES_POPUP, name) }]),
+  ]),
   counted: Object.fromEntries(COUNTED_UNDOABLE.map((name) => [name, { en: countedName('en_US', name), pt: countedName('pt_BR', name) }])),
   types: Object.fromEntries(UNDO_TYPES.map((name) => [name, { en: undoName('en_US', name, () => name), pt: undoName('pt_BR', name, () => name) }])),
 };
 const undoX = mapX((l) => ({
   undo: xOf('action', 'Undo ‘%1’')[l],
   redo: xOf('action', 'Redo ‘%1’')[l],
-  names: Object.fromEntries(UNDOABLE.map((name) => [name, undoName(LOCALES[l], name, () => xOf('undoableAction', name)[l])])),
+  names: Object.fromEntries([
+    ...UNDOABLE.map((name) => [name, undoName(LOCALES[l], name, () => xOf('undoableAction', name)[l])]),
+    ...STAVES_UNDOABLE.map((name) => [name, xOf(STAVES_POPUP, name)[l]]),
+  ]),
   counted: Object.fromEntries(COUNTED_UNDOABLE.map((name) => [name, countedName(LOCALES[l], name)])),
   types: Object.fromEntries(UNDO_TYPES.map((name) => [name, undoName(LOCALES[l], name, () => name)])),
 }));
@@ -2482,6 +2496,18 @@ const elementPopupTexts = {
     tuningsSettings: 'String tunings settings', presets: 'Presets', numberOfStrings: 'Number of strings:', strings: 'Strings',
     valueOf: 'Value %1', custom: 'Custom',
   }),
+  // Item L10i11: StaffVisibilityPopup.qml ("notation/staffvisibilitypopup"), and the tree's Expand and Collapse
+  // (VisibilityControls.qml)
+  ...Object.fromEntries(Object.entries({
+    stavesPopup: 'Staff visibility popup', hideEmptyStaves: 'Hide empty staves', systemOf: 'System %1', resetAll: 'Reset all',
+  }).map(([key, en]) => {
+    if (!readFileSync(join(popupDir, 'StaffVisibilityPopup.qml'), 'utf8').includes(`qsTrc("${STAVES_POPUP}", "${en}")`)) throw new Error(`no "${en}" in StaffVisibilityPopup.qml`);
+    return [key, inLanguages(STAVES_POPUP, en)];
+  })),
+  ...Object.fromEntries(['Expand', 'Collapse'].map((en) => {
+    if (!readFileSync(join(ms, 'src/framework/uicomponents/qml/Muse/UiComponents/VisibilityControls.qml'), 'utf8').includes(`qsTrc("global", "${en}")`)) throw new Error(`no "${en}" in VisibilityControls.qml`);
+    return [en.toLowerCase(), inLanguages('global', en)];
+  })),
   ...Object.fromEntries(['Visible', 'Hidden'].map((en) => {
     if (!readFileSync(join(ms, 'src/framework/uicomponents/qml/Muse/UiComponents/VisibilityBox.qml'), 'utf8').includes(`qsTrc("ui", "${en}")`)) throw new Error(`no "${en}" in VisibilityBox.qml`);
     return [en.toLowerCase(), inLanguages('ui', en)];
@@ -2507,7 +2533,7 @@ const harpLetters = harpStrings.map((letter) => popupTexts('harp', { letter }).l
 const harpNotes = harpStrings.map((letter) => harpPositions.map((position) => popupTexts('harp', { note: `${letter} ${position}` }).note));
 const elementPopupDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // Item L10i8: the texts of the element popups (elementPopup.ts: HarpPedalPopup.qml, CapoPopup.qml and, item L10i10,
-// StringTuningsPopup.qml), in every
+// StringTuningsPopup.qml, and item L10i11, StaffVisibilityPopup.qml), in every
 // language of the app (MuseScore's own translation; a text it has not translated is in English, as in the app).
 // HARP_LETTERS: the strings' names, D C B E F G A; HARP_NOTES: each string's flat, natural and sharp.
 type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };

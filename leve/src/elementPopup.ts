@@ -1,7 +1,8 @@
 // Item L10i8: the element popups besides the dynamics' (AbstractElementPopup and its models), downloaded with the first
 // one shown: the harp pedal diagram's (HarpPedalPopup.qml, HarpPedalPopupModel), the capo's (CapoPopup.qml,
-// CapoSettingsModel) and, item L10i10, the string tunings' (StringTuningsPopup.qml, StringTuningsSettingsModel, whose
-// decisions are stringTunings.ts's). One is shown while its element is selected alone (NotationViewInputController: selectionChanged),
+// CapoSettingsModel), item L10i10, the string tunings' (StringTuningsPopup.qml, StringTuningsSettingsModel, whose
+// decisions are stringTunings.ts's) and, item L10i11, the staff visibility indicator's (StaffVisibilityPopup.qml,
+// StaffVisibilityPopupModel, EmptyStavesVisibilityModel). One is shown while its element is selected alone (NotationViewInputController: selectionChanged),
 // "notation-popup-menu" (F2 on one, a click again on it) shows or hides it, and it closes when the view is scrolled or
 // zoomed (AbstractNotationPaintView::moveCanvas and setScaling) and with Esc, until the element is selected again. Each
 // control is one change of the score ("element-popup <what> <value>"), and the engine's reply shows the popup again
@@ -9,7 +10,7 @@
 import './elementPopup.css';
 import { HARP_LETTERS, HARP_NOTES, POPUP_TEXTS, STRINGS_COUNT } from './elementPopupData';
 import { countedForm, lang } from './i18n';
-import type { CapoPopupState, ElementPopupState, HarpPopupState, TuningsPopupState } from './protocol';
+import type { CapoPopupState, ElementPopupState, HarpPopupState, StavesPopupState, TuningsPopupState } from './protocol';
 import {
   countChange,
   currentPreset,
@@ -65,6 +66,10 @@ const EYE_OPEN = stroke('<path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.
 const EYE_CLOSED = stroke('<path d="M2.5 9s2.8 5 7.5 5 7.5-5 7.5-5M5.2 12.4 3.8 14.3M10 14v2.4M14.8 12.4l1.4 1.9"/>');
 const ARROW_UP = stroke('<path d="M6 12l4-4 4 4"/>', 14);
 const ARROW_DOWN = stroke('<path d="M6 8l4 4 4-4"/>', 14);
+/** Item L10i11: the tree's arrows (SMALL_ARROW_RIGHT and SMALL_ARROW_DOWN) and Reset all's (UNDO) */
+const ARROW_RIGHT = stroke('<path d="M8 6l4 4-4 4"/>', 16);
+const ARROW_OPEN = stroke('<path d="M6 8l4 4 4-4"/>', 16);
+const UNDO = stroke('<path d="M7.5 4.5 4 8l3.5 3.5"/><path d="M4.5 8h7a4.5 4.5 0 0 1 0 9H9"/>');
 
 export class ElementPopup {
   readonly el = make('div', 'el-popup');
@@ -75,6 +80,8 @@ export class ElementPopup {
   private place: ElementPlace | null = null;
   /** Closed (Esc, the view scrolled, "notation-popup-menu") until the element is selected again */
   private dismissed = false;
+  /** Item L10i11: the staff visibility popup's parts opened (closed in a new popup, as the TreeView's rows are) */
+  private readonly expanded = new Set<number>();
 
   constructor(host: ElementPopupHost) {
     this.host = host;
@@ -103,7 +110,10 @@ export class ElementPopup {
   /** Shown for `state` at `place` (null: hidden). `fresh`: another element than the last one, which a closed popup
    *  shows again for (a new popup in the desktop app). */
   show(state: ElementPopupState | null, place: ElementPlace | null, fresh: boolean): void {
-    if (fresh) this.dismissed = false;
+    if (fresh) {
+      this.dismissed = false;
+      this.expanded.clear();
+    }
     this.state = state;
     this.place = place;
     if (!state || !place || this.dismissed) {
@@ -154,8 +164,17 @@ export class ElementPopup {
     const key = focused && this.el.contains(focused) ? focused.dataset.key : null;
     this.drawn = text;
     this.el.dataset.type = state.type;
-    this.el.setAttribute('aria-label', say(state.type === 'harp' ? 'harpName' : state.type === 'capo' ? 'capo' : 'tuningsSettings'));
-    this.el.replaceChildren(state.type === 'harp' ? this.harp(state) : state.type === 'capo' ? this.capo(state) : this.tunings(state));
+    const NAMES = { harp: 'harpName', capo: 'capo', tunings: 'tuningsSettings', staves: 'stavesPopup' } as const;
+    this.el.setAttribute('aria-label', say(NAMES[state.type]));
+    this.el.replaceChildren(
+      state.type === 'harp'
+        ? this.harp(state)
+        : state.type === 'capo'
+          ? this.capo(state)
+          : state.type === 'tunings'
+            ? this.tunings(state)
+            : this.staves(state),
+    );
     if (key) this.el.querySelector<HTMLElement>(`[data-key="${key}"]`)?.focus({ preventScroll: true });
   }
 
@@ -462,6 +481,95 @@ export class ElementPopup {
     return field;
   }
 
+  // --- Item L10i11: the staff visibility popup: "Hide empty staves" and the system's number, with Reset all at their
+  // right; then each part with its eye, opened by its arrow (a part of more than one staff) to its staves, each with its
+  // eye. An eye that cannot change (a staff its notes show, or the system's only one) is off.
+
+  private staves(state: StavesPopupState): HTMLElement {
+    const body = make('div', 'ep-staves');
+    const head = make('div', 'ep-staves-head');
+    const titles = make('div', 'ep-staves-titles');
+    const title = make('span', 'ep-title', say('hideEmptyStaves'));
+    title.id = 'ep-staves-title';
+    titles.append(title, make('span', 'ep-sub', POPUP_TEXTS.systemOf[lang].replace('%1', String(state.system))));
+    const reset = make('button', 'ep-icon');
+    reset.type = 'button';
+    reset.dataset.key = 'reset';
+    reset.innerHTML = UNDO;
+    reset.setAttribute('aria-label', say('resetAll'));
+    reset.title = say('resetAll');
+    reset.disabled = !state.canResetAll;
+    reset.addEventListener('click', () => this.host.apply('reset'));
+    head.append(titles, reset);
+
+    const list = make('ul', 'ep-tree');
+    list.setAttribute('aria-labelledby', title.id);
+    let staffIndex = 0;
+    state.parts.forEach(([name, shown, canChange, staves], part) => {
+      const many = staves.length > 1;
+      const open = many && this.expanded.has(part);
+      const toggle = () => {
+        if (open) this.expanded.delete(part);
+        else this.expanded.add(part);
+        this.render(state, this.drawn);
+        this.position();
+      };
+      const item = make('li', '');
+      item.append(this.visibilityRow(name, shown, canChange, `part-${part}`, `part ${part}`, many ? { open, toggle } : null));
+      const first = staffIndex;
+      staffIndex += staves.length;
+      if (open) {
+        const group = make('ul', 'ep-tree-staves');
+        staves.forEach(([staffName, staffShown, staffChange], at) => {
+          const row = make('li', '');
+          row.append(this.visibilityRow(staffName, staffShown, staffChange, `staff-${first + at}`, `staff ${first + at}`, null, true));
+          group.append(row);
+        });
+        item.append(group);
+      }
+      list.append(item);
+    });
+    body.append(head, list);
+    return body;
+  }
+
+  /** A row of the tree (VisibilityControls): the eye, which shows or hides it in the system ("<what> 0|1"), the arrow
+   *  that opens or closes a part (`expand` null: none, its room kept), and its name, a part's bold while shown */
+  private visibilityRow(
+    name: string,
+    shown: boolean,
+    canChange: boolean,
+    key: string,
+    what: string,
+    expand: { open: boolean; toggle: () => void } | null,
+    staff = false,
+  ): HTMLElement {
+    const row = make('div', staff ? 'ep-row ep-row-staff' : 'ep-row');
+    if (!shown) row.classList.add('ep-row-hidden');
+    const eye = make('button', 'ep-eye');
+    eye.type = 'button';
+    eye.dataset.key = `eye-${key}`;
+    eye.innerHTML = shown ? EYE_OPEN : EYE_CLOSED;
+    eye.setAttribute('aria-label', `${name}, ${say(shown ? 'visible' : 'hidden')}`);
+    eye.title = eye.getAttribute('aria-label')!;
+    eye.disabled = !canChange;
+    // (EmptyStavesVisibilityModel::setData is given the visibility the eye shows, VisibilityBox's: a staff shown is set to
+    // be hidden when empty, 1, and a hidden one to be always shown, 0)
+    eye.addEventListener('click', () => this.host.apply(`${what} ${shown ? 1 : 0}`));
+    const arrow = make(expand ? 'button' : 'span', 'ep-arrow');
+    if (expand && arrow instanceof HTMLButtonElement) {
+      arrow.type = 'button';
+      arrow.dataset.key = `arrow-${key}`;
+      arrow.innerHTML = expand.open ? ARROW_OPEN : ARROW_RIGHT;
+      arrow.setAttribute('aria-expanded', String(expand.open));
+      arrow.setAttribute('aria-label', `${say(expand.open ? 'collapse' : 'expand')}: ${name}`);
+      arrow.title = say(expand.open ? 'collapse' : 'expand');
+      arrow.addEventListener('click', expand.toggle);
+    } else arrow.setAttribute('aria-hidden', 'true');
+    row.append(eye, arrow, make('span', 'ep-row-name', name));
+    return row;
+  }
+
   /** A row of radio buttons as one switch (FlatRadioButtonList, and the harp's RoundedRadioButtons): one stop of Tab, the
    *  arrows move along it, Enter and Space choose */
   private choices(
@@ -510,7 +618,8 @@ export class ElementPopup {
   }
 
   /** The harp's above its staves (or below them, when there is no room in the view above: HarpPedalPopup's
-   *  updatePosition, 12 pixels away), centred on it; the capo's and the string tunings' at its right (PreferRight; at its
+   *  updatePosition, 12 pixels away), centred on it; item L10i11: the staff visibility indicator's below it, 4 pixels
+   *  away (above it without room in the view: PreferBelow), centred on it; the capo's and the string tunings' at its right (PreferRight; at its
    *  left without room), centred on it at the height the capo's has when on (360) or off (160) at least, and the string
    *  tunings' 360 (their updatePosition), so it does not jump as it grows. Inside the
    *  pages, and inside the view where it fits. */
@@ -520,7 +629,9 @@ export class ElementPopup {
     if (!place || !pages || !this.state) return;
     const scroller = pages.parentElement;
     // (no taller than the view, a phone's: its controls scroll inside it then)
-    this.el.style.maxHeight = scroller ? `${Math.max(120, scroller.clientHeight - 8)}px` : '';
+    // (the staff visibility popup's at most 600: its contentHeight)
+    const most = this.state.type === 'staves' ? 600 : Infinity;
+    this.el.style.maxHeight = scroller ? `${Math.min(most, Math.max(120, scroller.clientHeight - 8))}px` : '';
     const { offsetWidth: width, offsetHeight: height } = this.el;
     const viewLeft = scroller ? scroller.scrollLeft - pages.offsetLeft : 0;
     const viewTop = scroller ? scroller.scrollTop - pages.offsetTop : 0;
@@ -529,7 +640,12 @@ export class ElementPopup {
     const gap = 12;
     let left: number;
     let top: number;
-    if (this.state.type === 'harp') {
+    if (this.state.type === 'staves') {
+      const below = place.top + place.height + 4;
+      const above = place.top - 4 - height;
+      top = below + height > viewTop + viewHeight && above >= viewTop ? above : below;
+      left = place.left + place.width / 2 - width / 2;
+    } else if (this.state.type === 'harp') {
       const staff = place.staff ?? { top: place.top, height: place.height };
       const above = Math.min(place.top, staff.top) - gap - height;
       const below = Math.max(place.top + place.height, staff.top + staff.height) + gap;

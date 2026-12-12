@@ -257,7 +257,8 @@ mu::engraving::EditData* textEditData(const mu::engraving::Score* score);
 std::string editTextJson(mu::engraving::Score* score);
 
 //! Item L10i8: AbstractElementPopupModel::hasElementEditPopup for the popups the app has besides the dynamics' (item
-//! L10c5): the harp pedal diagram's, the capo's and (item L10i10) the string tunings'
+//! L10c5): the harp pedal diagram's, the capo's, (item L10i10) the string tunings' and (item L10i11) the staff visibility
+//! indicator's
 bool elementHasPopup(const mu::engraving::EngravingItem* element);
 
 //! Item L10i8: the popup of the element selected alone, as JSON in the units of leve_page_json on its page: {"type":
@@ -266,6 +267,7 @@ bool elementHasPopup(const mu::engraving::EngravingItem* element);
 //! "diagram"} and the capo's {"on", "mode", "fret", "strings": [whether the capo is on each string], "user": the text
 //! is the user's, "text", "placement"} and the string tunings' (type "tunings": {"instrument" and "family": its
 //! instrument's, "count": STRINGTUNINGS_STRINGS_COUNT, "preset", "strings": [pitch, useFlat, shown] from the lowest});
-//! "null" without one
+//! and (item L10i11) the staff visibility indicator's (type "staves": {"system": its system's index, "canResetAll",
+//! "parts": [name, shown, can be changed, [[name, shown, can be changed] for each staff]]}); "null" without one
 std::string elementPopupJson(const mu::engraving::Score* score);
 }

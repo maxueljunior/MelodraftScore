@@ -822,7 +822,17 @@ export interface TuningsPopupState extends PopupPlace {
   preset: string;
   strings: [pitch: number, flat: boolean, shown: boolean][];
 }
-export type ElementPopupState = HarpPopupState | CapoPopupState | TuningsPopupState;
+/** Item L10i11: StaffVisibilityPopupModel, for a staff visibility indicator: its system's index (0 the first, as the
+ *  popup's "System %1" shows it), whether a staff of the system has an override to reset (canResetAll), and each part
+ *  (EmptyStavesVisibilityModel's rows): its name, whether it is shown and can be shown or hidden (one of its staves is,
+ *  one can be), and its staves the same way. */
+export interface StavesPopupState extends PopupPlace {
+  type: 'staves';
+  system: number;
+  canResetAll: boolean;
+  parts: [name: string, shown: boolean, canChange: boolean, staves: [name: string, shown: boolean, canChange: boolean][]][];
+}
+export type ElementPopupState = HarpPopupState | CapoPopupState | TuningsPopupState | StavesPopupState;
 
 /** Item L10i: what the score's context menu shows (NotationContextMenuModel), as the engine gives it. */
 export interface ContextMenuState {

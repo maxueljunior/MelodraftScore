@@ -1,0 +1,36 @@
+Light version (item L10i11): the icons of the systems on the light version's canvas. The light version paints its
+canvas as printed (leve_page_json: ScorePaintOptions::isPrinting, item L9r15), with PaintOptions::showWarnings set
+(patch 0049): an export and printing do not set it. The desktop paints its canvas out of printing, and draws there the
+icons at a system's end (IndicatorIcon): the staff visibility indicator of a system that hides empty staves, whose
+popup the light version shows, and the system locks' indicators. With showWarnings they are drawn on the light
+version's canvas too. The light version lays out the icons now (LeveConfiguration::canLayoutIcons), in the desktop's
+icon font; the layout breaks, which stay off its canvas (Visualizar > Exibir is item L10m), are left without a shape
+as before, so that a score with a break does not download the icon font for them.
+
+diff --git a/src/engraving/rendering/score/tdraw.cpp b/src/engraving/rendering/score/tdraw.cpp
+--- a/src/engraving/rendering/score/tdraw.cpp
++++ b/src/engraving/rendering/score/tdraw.cpp
+@@ -2953,7 +2953,8 @@
+ {
+     TRACE_DRAW_ITEM;
+
+-    if (opt.isPrinting || !item->score()->showUnprintable()) {
++    // Light version (item L10i11): also on its canvas, a page painted as printed with showWarnings (patch 0049)
++    if ((opt.isPrinting && !opt.showWarnings) || !item->score()->showUnprintable()) {
+         return;
+     }
+
+diff --git a/src/engraving/rendering/score/tlayout.cpp b/src/engraving/rendering/score/tlayout.cpp
+--- a/src/engraving/rendering/score/tlayout.cpp
++++ b/src/engraving/rendering/score/tlayout.cpp
+@@ -3629,7 +3629,9 @@
+     LAYOUT_CALL_ITEM(item);
+     LD_INDEPENDENT;
+
+-    if (ldata->isValid() || !item->configuration()->canLayoutIcons()) {
++    // Light version (item L10i11): the layout breaks without a shape until its canvas shows them (item L10m)
++    constexpr bool LEVE_BREAKS_SHOWN = false;
++    if (ldata->isValid() || !item->configuration()->canLayoutIcons() || !LEVE_BREAKS_SHOWN) {
+         return;
+     }
+

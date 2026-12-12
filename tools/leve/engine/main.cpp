@@ -419,7 +419,8 @@ static void initFonts()
     fdb->addFont(FontDataKey(u"MscoreBC"), ":/fonts/mscore-BC.ttf");
     fdb->addFont(FontDataKey(u"Campania"), ":/fonts/campania/Campania.otf");
     //! Item L9r14: the desktop's icon font (UiModule's, UiConfiguration::iconsFontFamily), for the DURATION_CURSOR of
-    //! the note input by duration's ruler (leve_action_ruler); a score's texts do not ask for it
+    //! the note input by duration's ruler (leve_action_ruler); a score's texts do not ask for it. Item L10i11: and the
+    //! score's icons the screen shows (LeveConfiguration::iconsFontFamily), downloaded with the first one laid out
     fdb->addFont(FontDataKey(u"MusescoreIcon"), ":/fonts/musescoreicon/MusescoreIcon.ttf");
 
     //! Not in the desktop app, which finds these in Windows (item L2j): Arial and Times New Roman, which the app

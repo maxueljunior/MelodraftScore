@@ -41,8 +41,12 @@ public:
         return letter ? mu::engraving::SizeF(8.5, 11) : mu::engraving::SizeF(8.27, 11.69);
     }
 
-    bool canLayoutIcons() const override { return false; }
-    muse::String iconsFontFamily() const override { return muse::String(); }
+    //! Item L10i11: as the desktop's score view (EngravingConfiguration: a UiConfiguration there), the icons the screen
+    //! shows and printing leaves out are laid out, in the desktop's icon font: the staff visibility indicator (whose
+    //! popup the page shows) and the system locks' (patch 0051 draws them on the canvas; the layout breaks stay without a
+    //! shape there until item L10m, so that their icon font is not downloaded for them)
+    bool canLayoutIcons() const override { return true; }
+    muse::String iconsFontFamily() const override { return u"MusescoreIcon"; }
 
     Color defaultColor() const override { return Color::BLACK; }
     Color scoreInversionColor() const override { return Color(220, 220, 220); }

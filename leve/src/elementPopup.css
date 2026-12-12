@@ -336,6 +336,109 @@
   cursor: default;
 }
 
+/* Item L10i11: the staff visibility popup, 276 pixels wide (StaffVisibilityPopup.qml): the titles and Reset all over a
+   line, then the parts' rows of 38 pixels, a part's staves on a tinted ground under it, the name 12 pixels further in */
+.el-popup[data-type='staves'] {
+  padding: 0;
+}
+.ep-staves {
+  width: 276px;
+}
+.ep-staves-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.ep-staves-titles {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.ep-sub {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.ep-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+.ep-icon:hover:not(:disabled) {
+  background: var(--paper);
+}
+.ep-icon:disabled,
+.ep-eye:disabled {
+  color: var(--rule);
+  cursor: default;
+}
+.ep-eye:disabled:hover {
+  background: transparent;
+}
+.ep-tree,
+.ep-tree-staves {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ep-tree {
+  padding: 4px 0;
+}
+.ep-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 38px;
+  padding: 0 12px;
+}
+.ep-row-staff {
+  background: var(--paper);
+}
+.ep-arrow {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+}
+button.ep-arrow {
+  cursor: pointer;
+}
+button.ep-arrow:hover {
+  background: var(--paper);
+}
+.ep-row-staff .ep-arrow {
+  margin-left: 12px;
+}
+.ep-row-name {
+  flex: 1;
+  min-width: 0;
+  margin-left: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ep-row:not(.ep-row-staff):not(.ep-row-hidden) .ep-row-name {
+  font-weight: 700;
+}
+.ep-row-hidden .ep-row-name {
+  color: var(--ink-soft);
+}
+
 /* By touch: the pedals and the controls 44 pixels */
 @media (pointer: coarse) {
   .ep-pedals {
@@ -387,6 +490,15 @@
   .ep-step + .ep-step {
     border-top: 0;
     border-left: 1px solid var(--rule);
+  }
+  /* the staff visibility popup's rows, eyes, arrows and Reset all */
+  .ep-row {
+    min-height: 44px;
+  }
+  .ep-icon,
+  .ep-arrow {
+    width: 44px;
+    height: 44px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
