@@ -67,7 +67,6 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
-- [ ] **L10i13. A fonte dos ícones baixada antes [Opus]**: uma partitura com pautas vazias ocultas ou sistemas travados espera o `MusescoreIcon.ttf` (81 KB com Brotli) no meio do layout (L10i11); o `leve_wanted_files` pode adivinhá-lo, ou uma cópia cortada aos ícones da partitura.
 - [ ] **L10i12. Os popups da ligadura parcial e da bandeira de som [Opus]**: PartialTiePopup (os saltos da ligadura de repetição) e SoundFlagPopup (os presets e o texto), no mecanismo do L10i8.
 - [ ] **L10i9. Customizar kit pela pauta atingida [Opus]**: o diálogo usa o instrumento da entrada de notas; o app, o da pauta do botão direito (initDrumsetAndKey). Difere só numa extensão de várias pautas clicada na da bateria.
 - [ ] **L10k. Página, sistemas e quebras [Opus]**: Definições da página (o botão das Propriedades segue o comando `page-settings`), Compassos por sistema, Espaçamento, redefinições, quebras.

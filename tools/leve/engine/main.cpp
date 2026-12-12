@@ -1965,6 +1965,34 @@ char* leve_wanted_files(const char* path)
         for (const Staff* staff : score->staves()) {
             addTablature(staff->staffType(Fraction(0, 1)));
         }
+        //! Item L10i13: the icon font (MusescoreIcon, 81 KB with Brotli), which the layout opens for the icons at a
+        //! system's end (item L10i11, LeveConfiguration::canLayoutIcons): a system lock's (layoutSystemLockIndicators),
+        //! and the staff visibility indicator of a system that hides a staff or has a system's own setting
+        //! (SystemLayout::hideEmptyStaves, computeHideMode). Guessed, with more than one staff: a measure's own setting
+        //! for a staff (always an indicator), or a staff that may hide (its own "hide when empty", its part's, or the
+        //! style's "hide empty staves") with an empty measure (Measure::isEmpty), since a staff hides only when it is
+        //! empty in a whole system.
+        bool icons = !score->systemLocks()->allLocks().empty();
+        const staff_idx_t nstaves = score->nstaves();
+        if (!icons && nstaves > 1) {
+            const bool global = style.styleB(Sid::hideEmptyStaves);
+            std::vector<bool> mayHide(nstaves, false);
+            for (staff_idx_t i = 0; i < nstaves; ++i) {
+                const Staff* staff = score->staff(i);
+                const AutoOnOff part = staff->part() ? staff->part()->hideWhenEmpty() : AutoOnOff::AUTO;
+                mayHide[i] = staff->show() && staff->hideWhenEmpty() != AutoOnOff::OFF
+                             && (staff->hideWhenEmpty() == AutoOnOff::ON || part == AutoOnOff::ON
+                                 || (part == AutoOnOff::AUTO && global));
+            }
+            for (const Measure* m = score->firstMeasure(); m && !icons; m = m->nextMeasure()) {
+                for (staff_idx_t i = 0; i < nstaves && !icons; ++i) {
+                    icons = m->hideStaffIfEmpty(i) != AutoOnOff::AUTO || (mayHide[i] && m->isEmpty(i));
+                }
+            }
+        }
+        if (icons) {
+            addPath(":/fonts/musescoreicon/MusescoreIcon.ttf");
+        }
         std::set<const Tuplet*> tuplets;
         score->scanElements([&](EngravingItem* item) {
             if (item->isChordRest() || item->isNote()) {

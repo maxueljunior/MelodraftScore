@@ -11354,6 +11354,13 @@ test.describe('light version', () => {
     await start(page);
     await page.locator('#file').setInputFiles('tests/fixtures/popups/staves.mscz');
     await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    // Item L10i13: the icon font, guessed by leve_wanted_files (the style hides empty staves) and downloaded before
+    // the engine opened the score, not while the layout waited (a synchronous request)
+    {
+      const resources = (await engineStats(page)).resources;
+      expect(resources.filter((r) => r.name.includes('/res/fonts/musescoreicon/MusescoreIcon.ttf')).map((r) => r.initiatorType)).toEqual(['fetch']);
+      expect(resources.filter((r) => r.name.includes('/res/') && r.initiatorType === 'xmlhttprequest').map((r) => r.name)).toEqual([]);
+    }
     const mscx = async () => {
       const { files } = await dumpOf(page);
       return Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
