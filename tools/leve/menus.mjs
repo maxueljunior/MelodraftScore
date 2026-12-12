@@ -2335,6 +2335,22 @@ type InLanguages = { en: string; pt: string; es: string; fr: string; de: string;
 export const MEASURES_TEXTS: Record<${Object.keys(measuresDialog).map((k) => `'${k}'`).join(' | ')}, InLanguages> = ${JSON.stringify(measuresDialog)};
 `;
 
+// Item L10i2: the texts of Find / Go to (SearchPopup.qml: qsTrc("notation", ...)), in every language, checked in its file.
+const outFind = 'leve/src/findData.ts';
+const findSource = readFileSync(join(ms, 'src/notationscene/qml/MuseScore/NotationScene/internal/SearchPopup.qml'), 'utf8');
+const findText = (en) => {
+  if (!findSource.includes(`qsTrc("notation", "${en}")`)) throw new Error(`no "${en}" in SearchPopup.qml`);
+  return inLanguages('notation', en);
+};
+const findTexts = { title: findText('Find / Go to:'), close: findText('Close search') };
+const findDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L10i2: the texts of Find / Go to (SearchPopup.qml), in every language of the app (MuseScore's own translation; a
+// text it has not translated is in English, as in the app).
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export const FIND_TEXTS: Record<'title' | 'close', InLanguages> = ${JSON.stringify(findTexts)};
+`;
+
 // Item L9k: the texts of the piano keyboard (PianoKeyboardPanelContextMenuModel::makeViewMenu: TranslatableString(
 // "notation", ...)) and its octave labels (PianoKeyboardView::paintWhiteKeys: qtrc("global/pitchName", "C4")), in every
 // language, each checked in the file that has it.
@@ -2633,6 +2649,7 @@ const outputs = {
   [outTuplet]: tupletDataText,
   [outGrid]: gridDataText,
   [outMeasures]: measuresDataText,
+  [outFind]: findDataText,
   [outPiano]: pianoDataText,
   [outMidiMapping]: midiMappingDataText,
   [outStrings]: stringsDataText,

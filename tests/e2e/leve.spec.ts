@@ -11423,6 +11423,86 @@ test.describe('light version', () => {
     }
   });
 
+  // Item L10i2: Edit > Find / Go to (Ctrl+F), the band under the score, which searches at each key (that what it selects
+  // is the real app's, on the staff of the selection before, tools/leve/check-chords.mjs checks: find-steps.json)
+  test('Find / Go to: Ctrl+F, a measure, a range, Enter and Esc', async ({ page, browser }) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/chords/base.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    const status = page.locator('#status');
+    const bar = page.getByRole('search', { name: 'Encontrar / Ir para' });
+    const box = bar.getByRole('textbox', { name: 'Encontrar / Ir para:' });
+
+    // The menu item is on; Ctrl+F opens the band with the keyboard in its box, and each key searches
+    await page.getByRole('menuitem', { name: 'Editar' }).click();
+    await expect(page.getByRole('menuitem', { name: /^Encontrar \/ Ir para/ })).not.toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+f');
+    await expect(bar).toBeVisible();
+    await expect(box).toBeFocused();
+    await page.keyboard.type('5');
+    await expect(status).toHaveText(/^Seleção de tessitura; Compasso inicial: 5; Batida inicial: 1; Compasso final: 5;/);
+    await page.keyboard.type('-7');
+    await expect(status).toHaveText(/^Seleção de tessitura; Compasso inicial: 5; Batida inicial: 1; Compasso final: 7;/);
+    // Enter closes it, and the keyboard is the score's again
+    await page.keyboard.press('Enter');
+    await expect(bar).toBeHidden();
+    await expect(page.locator('#score')).toBeFocused();
+    // The text stays, all selected; a text that finds nothing leaves nothing selected; Esc closes it
+    await page.keyboard.press('Control+f');
+    await expect(box).toHaveValue('5-7');
+    expect(await box.evaluate((input: HTMLInputElement) => [input.selectionStart, input.selectionEnd])).toEqual([0, 3]);
+    await page.keyboard.type('99');
+    await expect(status).not.toContainText('Compasso inicial');
+    await page.keyboard.press('Control+a');
+    await page.keyboard.type('12');
+    await expect(status).toHaveText(/^Seleção de tessitura; Compasso inicial: 12;/);
+    await page.keyboard.press('Escape');
+    await expect(bar).toBeHidden();
+    await expect(page.locator('#score')).toBeFocused();
+    await expect(status).toHaveText(/^Seleção de tessitura; Compasso inicial: 12;/);
+
+    // The band in the window, its box no wider than the desktop's, on a computer, a tablet and a phone
+    await page.keyboard.press('Control+f');
+    const fits = async (where: Page, width: number) => {
+      const band = (await where.locator('.find').boundingBox())!;
+      const input = (await where.locator('.find-box').boundingBox())!;
+      const close = (await where.locator('.find .b.ic').boundingBox())!;
+      expect(band.x).toBeGreaterThanOrEqual(0);
+      expect(band.x + band.width).toBeLessThanOrEqual(width);
+      expect(input.width).toBeLessThanOrEqual(500);
+      expect(input.width).toBeGreaterThan(120);
+      expect(close.x + close.width).toBeLessThanOrEqual(width);
+    };
+    await fits(page, 1600);
+    await page.locator('.find .b.ic').click();
+    await expect(bar).toBeHidden();
+    expect(errors).toEqual([]);
+    for (const [width, height] of [[820, 1180], [390, 844]]) {
+      const context = await browser.newContext({ locale: 'pt-BR', viewport: { width, height }, hasTouch: true });
+      const touch = await context.newPage();
+      await start(touch);
+      await touch.locator('#file').setInputFiles('tests/fixtures/chords/base.mscz');
+      await expect(touch.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+      await touch.locator('#score').focus();
+      await touch.keyboard.press('Control+f');
+      // (typed right away, while the band comes the first time: the box's, not the score's)
+      await touch.keyboard.type('3');
+      await expect(touch.getByRole('search', { name: 'Encontrar / Ir para' })).toBeVisible();
+      await expect(touch.getByRole('textbox', { name: 'Encontrar / Ir para:' })).toHaveValue('3');
+      await expect(touch.locator('#status')).toHaveText(/Compasso inicial: 3;/);
+      await fits(touch, width);
+      await context.close();
+    }
+  });
+
   // Item L10f: the chord symbols typed, the next one by Space, ";" and Ctrl+Right (and a phone keyboard's space); the
   // Properties panel's Chord symbol section, with its button for the fretboard diagram; and Tools > Realize chord symbols.
   // (That the .mscx of each step is the real app's, tools/leve/check-chords.mjs checks.)

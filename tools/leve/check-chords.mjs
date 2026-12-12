@@ -26,6 +26,9 @@
 // And item L10i's similar-steps.json (sNN.mscz): Select > Similar, Similar on this staff and Similar in this range
 // (Ctrl+Alt+Shift+F9, F10 and F11 in the recording), and the right button's press, which selects as the real app's does
 // ("eng:rpick", the recorder's "rclick:"; its menu's picture, sNNpop.png, closed with Esc).
+// And item L10i2's find-steps.json (kNN.mscz): Find / Go to (Ctrl+F) with a measure, a range of measures, a rehearsal
+// mark ("rb", "a") and a page ("p1"), each searched at every key typed, as the real app's popup does; a measure goes to
+// the staff of the selection before (the input state's), and every step's "find:" is searched so now.
 //   node tools/leve/check-chords.mjs [--write <folder>]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -163,9 +166,14 @@ function runStep(step, name) {
         if (!act(code, rest.join(' ').replace('=', '\n')).edited) fail(`${name}: ${token} did not edit`);
       }
     } else if (kind === 'find') {
+      // (the recorder's Esc, Esc, Ctrl+F, Ctrl+A and the text typed: item L10i2, Find / Go to searches at each key, a
+      // measure on the staff of the selection before, as SearchPopupModel::search does)
       act('action://notation/cancel');
       act('action://notation/cancel');
-      json(call('leve_select_measure', 'number', ['number', 'number', 'number'], [Number(what) - 1, 0, 0]));
+      for (let end = 1; end <= what.length; end++) {
+        const found = json(call('leve_select_action', 'number', ['string'], [`find ${what.slice(0, end)}`]));
+        if (end === what.length && !found?.found) fail(`${name}: Find ${what} found nothing`);
+      }
     } else if (kind === 'sel') selectAction(what);
     else if (kind === 'act') {
       const [code, ...args] = what.split(' ');
@@ -289,6 +297,7 @@ checkSteps('near-steps.json', 'm', 255);
 checkSteps('dynamic-steps.json', 'd', 255);
 checkSteps('lyrics-steps.json', 'y', 255);
 checkSteps('similar-steps.json', 's', 255);
+checkSteps('find-steps.json', 'k', 255);
 typedAhead = true;
 console.log('The same steps with the keys typed before the page knows the text edited (as text keys; item L10e2):');
 checkSteps('steps.json', 'c', 255);

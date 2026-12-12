@@ -99,6 +99,11 @@ bool selectionClear(mu::engraving::Score* score);
 //! plays, the arrows move the playback instead: the page sends them there.)
 bool selectionAction(mu::engraving::Score* score, const std::string& code, SelectionClick& out);
 
+//! Item L10i2: Find / Go to (SearchPopupModel::search, on each change of its text): the selection cleared, then the
+//! measure ("12"), the range of measures ("4-8"), the page ("p2") or the rehearsal mark (its text's start, "r" before
+//! it or not) selected, a measure on the staff of the input state, and shown. True when the text found something.
+bool selectionFind(mu::engraving::Score* score, const std::string& text, SelectionClick& out);
+
 //! Item L3f: NotationInteraction's moves as the Braille panel calls them (NotationBraille::setKeys), without an action's
 //! seek nor sound: moveSelection by "chord" or "measure" (Score::move) and by "element" (moveElementSelection), and
 //! "first" and "last" (selectFirstElement(), frames too, and selectLastElement). False for another `what`.

@@ -1,0 +1,11 @@
+[
+  {"name":"a note of the staff below chosen (Alt+Down), then Find 5: bar 5 on that staff, V","keys":["find:3","sel:notation-move-right:right","sel:down-chord:alt+down","find:5","act:toggle-visible:v"]},
+  {"name":"Undo","keys":["undo"]},
+  {"name":"Find 7-9 on the staff of the selection before, V","keys":["find:7-9","act:toggle-visible:v"]},
+  {"name":"Undo","keys":["undo"]},
+  {"name":"rehearsal marks at bars 2 and 6 (Ctrl+M: A and B)","keys":["find:2","sel:notation-move-right:right","act:rehearsalmark-text:ctrl+m","esc","find:6","sel:notation-move-right:right","act:rehearsalmark-text:ctrl+m","esc"]},
+  {"name":"Find rb: the mark B, V","keys":["find:rb","act:toggle-visible:v"]},
+  {"name":"Find a: the mark A, then Find 5 on its staff, V","keys":["find:a","find:5","act:toggle-visible:v"]},
+  {"name":"Undo","keys":["undo"]},
+  {"name":"a note of the staff below chosen, Find p1: the page, then Find 4, V","keys":["find:3","sel:notation-move-right:right","sel:down-chord:alt+down","find:p1","find:4","act:toggle-visible:v"]}
+]

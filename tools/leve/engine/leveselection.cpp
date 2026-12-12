@@ -1563,6 +1563,108 @@ Segment* segmentOf(Score* score, const std::string& key)
     }
     return s;
 }
+
+//! Item L10i2: QString::toUInt as SearchCommandsParser calls it (base 10: white space around the number and a "+"
+//! before it taken, anything else or more than a uint refused)
+bool searchNumber(const String& text, size_t& value)
+{
+    const String s = text.trimmed();
+    size_t i = !s.empty() && s.at(0) == u'+' ? 1 : 0;
+    if (i >= s.size()) {
+        return false;
+    }
+    uint64_t n = 0;
+    for (; i < s.size(); ++i) {
+        if (!s.at(i).isDigit()) {
+            return false;
+        }
+        n = n * 10 + static_cast<uint64_t>(s.at(i).unicode() - u'0');
+        if (n > 0xFFFFFFFFull) {
+            return false;
+        }
+    }
+    value = static_cast<size_t>(n);
+    return true;
+}
+
+//! Item L10i2: NotationElements::search with SearchCommandsParser::parse: "12" a measure, "4-8" a range of measures,
+//! "p2" a page, and anything else a rehearsal mark ("r" before it, or not), the first whose text starts so
+std::vector<EngravingItem*> searchElements(Score* score, const String& searchText)
+{
+    if (searchText.empty()) {
+        return {};
+    }
+    //! parseMeasureCommand
+    const StringList parts = searchText.split(Char(u'-'), SkipEmptyParts);
+    if (parts.size() == 2) {
+        size_t start = 0;
+        size_t end = 0;
+        if (searchNumber(parts.at(0), start) && searchNumber(parts.at(1), end) && start <= end) {
+            std::vector<EngravingItem*> result;
+            Measure* startMeasure = score->crMeasure(static_cast<int>(start) - 1);
+            Measure* endMeasure = score->crMeasure(static_cast<int>(end) - 1);
+            if (startMeasure) {
+                result.push_back(startMeasure);
+            }
+            if (endMeasure && endMeasure != startMeasure) {
+                result.push_back(endMeasure);
+            }
+            return result;
+        }
+    } else {
+        size_t index = 0;
+        if (searchNumber(searchText, index)) {
+            Measure* measure = score->crMeasure(static_cast<int>(index) - 1);
+            return measure ? std::vector<EngravingItem*> { measure } : std::vector<EngravingItem*> {};
+        }
+    }
+    const String lower = searchText.toLower();
+    //! parsePageCommand
+    if (lower.size() > 1 && lower.at(0) == u'p' && lower.at(1).isDigit()) {
+        size_t index = 0;
+        if (searchNumber(lower.mid(1), index)) {
+            const int pageIndex = static_cast<int>(index) - 1;
+            if (pageIndex < 0 || static_cast<size_t>(pageIndex) >= score->pages().size()) {
+                return {};
+            }
+            return { score->pages().at(pageIndex) };
+        }
+    }
+    //! parseRehearsalMarkCommand, and NotationElements::rehearsalMark
+    const String name = lower.size() > 1 && lower.at(0) == u'r' ? lower.mid(1) : lower;
+    for (Segment* segment = score->firstSegment(SegmentType::ChordRest); segment; segment = segment->next1(SegmentType::ChordRest)) {
+        for (EngravingItem* element : segment->annotations()) {
+            if (element->isRehearsalMark() && toTextBase(element)->plainText().toLower().startsWith(name)) {
+                return { element };
+            }
+        }
+    }
+    return {};
+}
+}
+
+bool leve::selectionFind(Score* score, const std::string& text, SelectionClick& out)
+{
+    //! SearchPopupModel::search, on each change of the text: clearSelection(), and what the text finds selected, on
+    //! the staff of the input state (the last selection's, kept after Esc) or the first, and shown
+    if (!score) {
+        return false;
+    }
+    out.wasRange = score->selection().isRange();
+    const SelectionBefore before(score->selection());
+    s_play = nullptr;
+    leve::selectionClear(score);
+    const std::vector<EngravingItem*> elements = searchElements(score, String::fromUtf8(text.c_str()));
+    if (!elements.empty()) {
+        const InputState& is = score->inputState();
+        SelectionClick selected;
+        notationSelect(score, elements, elements.size() == 1 ? SelectType::SINGLE : SelectType::RANGE, is.isValid() ? is.staffIdx() : 0,
+                       false, selected);
+        out.show = elements.front();
+    }
+    out.changed = before.changed(score->selection());
+    out.isRange = score->selection().isRange();
+    return !elements.empty();
 }
 
 bool leve::selectionAction(Score* score, const std::string& code, SelectionClick& out)
@@ -1942,6 +2044,11 @@ RectF leve::selectionShowRect(const Score* score, const EngravingItem* el)
     } else if (el->isSpanner()) {
         const EngravingItem* se = toSpanner(el)->startElement();
         m = se ? se->findMeasure() : nullptr;
+    } else if (el->isPage()) {
+        //! Item L10i2: a page (Find / Go to "p2"), its first system's first measure
+        const Page* p = toPage(el);
+        const System* s = !p->systems().empty() ? p->systems().front() : nullptr;
+        m = s && !s->measures().empty() ? s->measures().front() : nullptr;
     } else {
         const EngravingObject* e = el->parent();
         while (e && !e->isMeasureBase()) {

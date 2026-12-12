@@ -1,0 +1,66 @@
+/* Edit > Find / Go to (findBar.ts, item L10i2), downloaded with it. A band under the score, as the desktop's under the
+   notation view: the title, the text box and the close button. The tokens are style.css's. */
+.find {
+  grid-area: find;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: calc(var(--hit) + 16px);
+  margin: 0;
+  padding: 0 4px 0 14px;
+  background: var(--card);
+  border-top: 1px solid var(--ink);
+}
+.find[hidden] {
+  display: none;
+}
+.find-title {
+  flex: none;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.find-box {
+  display: flex;
+  align-items: center;
+  flex: 0 1 500px;
+  min-width: 0;
+  height: var(--hit);
+  padding: 0 10px;
+  border: 1px solid var(--ink);
+  background: #fff;
+}
+.find-box:focus-within {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.find-box input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: none;
+  outline: 0;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.find-box input::placeholder {
+  color: var(--ink-soft);
+}
+.find .b.ic {
+  margin-left: auto;
+}
+@media (max-width: 600px) {
+  .find {
+    gap: 8px;
+    padding-left: 10px;
+  }
+  .find-box {
+    flex: 1 1 auto;
+  }
+  .find .b.ic {
+    margin-left: 0;
+  }
+}

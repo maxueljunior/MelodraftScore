@@ -3938,6 +3938,47 @@ async function contextMenuFromKeyboard(): Promise<void> {
   void showContextMenu(state, inside ? at.x : box.left + box.width / 2, inside ? at.y : box.top + box.height / 2, true);
 }
 
+// Item L10i2: Edit > Find / Go to (Ctrl+F), the band under the score (findBar.ts), downloaded when it first opens. Each
+// change of its text is the engine's "find <text>" (SearchPopupModel::search), in turn with the other selections. The
+// keys typed while it comes the first time are its box's, not the score's shortcuts (a "5" typed right after Ctrl+F).
+let findLoading: Promise<import('./findBar').FindBar> | null = null;
+let findTyped: string[] | null = null;
+function holdFindKey(event: KeyboardEvent): void {
+  if (!findTyped || event.ctrlKey || event.metaKey || event.altKey) return;
+  if ([...event.key].length !== 1 && !['Backspace', 'Enter', 'Escape'].includes(event.key)) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  findTyped.push(event.key);
+}
+async function openFind(): Promise<void> {
+  const first = !findLoading;
+  if (first) {
+    findTyped = [];
+    document.addEventListener('keydown', holdFindKey, true);
+    findLoading = import('./findBar').then(({ FindBar }) => {
+      const bar = new FindBar({
+        search: (text) => void selectRequest('selectAction', { code: `find ${text}` }),
+        closed: () => desk.focus({ preventScroll: true }),
+      });
+      app.append(bar.el);
+      return bar;
+    });
+    findLoading.catch(() => (findLoading = null)).finally(() => document.removeEventListener('keydown', holdFindKey, true));
+  }
+  const typed = first ? findTyped : null;
+  let bar: import('./findBar').FindBar;
+  try {
+    bar = await (findLoading as Promise<import('./findBar').FindBar>);
+  } catch (error) {
+    // (it did not come: the next Ctrl+F asks again)
+    findTyped = null;
+    console.warn('find:', error);
+    return;
+  }
+  if (first) findTyped = null;
+  if (current && app.dataset.area === 'score') bar.show(typed ?? []);
+}
+
 /** Where the context menu is placed: a point of the window. */
 let contextAnchor: HTMLElement | null = null;
 /** Item L10i: the score's context menu (NotationContextMenu) for `state`, at (x, y) of the window. Its items are the app's
@@ -5523,6 +5564,8 @@ const COMMANDS: Record<string, Command> = {
   // (Shift+F10)
   ...Object.fromEntries(['select-similar', 'select-similar-staff', 'select-similar-range'].map((code) => [code, withSelection(code)])),
   'notation-context-menu': { ...needsScore, run: () => void contextMenuFromKeyboard() },
+  // Item L10i2: Find / Go to (SearchPopupModel registers it: on with a score shown, from any place of it)
+  find: { ...needsScore, run: () => void openFind() },
   // Item L10h5: the properties dialogs, which the context menus open (the engine answers with the dialog to show)
   ...Object.fromEntries(PROPERTY_DIALOG_CODES.map((code) => [code, noteCommand(code)])),
   // Before the first Play the score is at its start already; with the audio engine let go (item L5v), the engine

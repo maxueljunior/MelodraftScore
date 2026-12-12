@@ -3198,12 +3198,22 @@ char* leve_selection()
 
 //! Item L5j2: a selection action by its code, as the keyboard runs it (leve::selectionAction). Returns the selection,
 //! with "play" when the page is to make the element heard (leve_play_element) and "show" where the view goes; null
-//! for a code it does not know.
+//! for a code it does not know. Item L10i2: "find " and a text, Find / Go to (Ctrl+F) searching it.
 char* leve_select_action(const char* code)
 {
     Score* score = drawnScore();
     leve::SelectionClick click;
-    if (!score || !code || !leve::selectionAction(score, code, click)) {
+    if (!score || !code) {
+        return nullptr;
+    }
+    //! Item L10i2: "find <text>", Find / Go to's text changed (leve::selectionFind), with "found"
+    if (std::strncmp(code, "find ", 5) == 0) {
+        const bool found = leve::selectionFind(score, code + 5, click);
+        std::string json = selectionJson(click);
+        json.insert(json.size() - 1, std::string(", \"found\": ") + (found ? "true" : "false"));
+        return copyText(json);
+    }
+    if (!leve::selectionAction(score, code, click)) {
         return nullptr;
     }
     return copyText(selectionJson(click));
