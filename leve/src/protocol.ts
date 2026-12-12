@@ -775,11 +775,43 @@ export interface SelectionState {
    *  the page's draw commands, whether the popup goes above it (DynamicPopupModel::placeAbove) and the score's music
    *  font (the popup's icons are drawn in it); null otherwise. */
   dynamic?: [page: number, x: number, y: number, w: number, h: number, above: boolean, font: string] | null;
+  /** Item L10i8: the other element popups' (AbstractElementPopupModel), for the element selected alone; null otherwise. */
+  popup?: ElementPopupState | null;
+  /** Item L10i8: that element was clicked again while it was selected alone: its popup is shown or hidden. */
+  togglePopup?: boolean;
   /** Item L10i: after a press of the right button, what the context menu shows (leve::contextMenuJson). */
   context?: ContextMenuState | null;
   /** Item L10i6: after "page-end", the last measure's rectangle and 5 spaces, in the same units (endOfScore), or null. */
   end?: [page: number, x: number, y: number, w: number, h: number, space: number] | null;
 }
+
+/** Item L10i8: a popup's element (leve::elementPopupJson): its page and rectangle in the units of the page's draw
+ *  commands, and what the popup shows. */
+interface PopupPlace {
+  page: number;
+  box: [x: number, y: number, w: number, h: number];
+}
+/** HarpPedalPopupModel: the seven pedals (D C B E F G A; 0 flat, 1 natural, 2 sharp, 3 unset), the diagram or the text,
+ *  and the top and height of the harp's staves in that measure (staffPos), or null. */
+export interface HarpPopupState extends PopupPlace {
+  type: 'harp';
+  staff: [y: number, h: number] | null;
+  pedals: number[];
+  diagram: boolean;
+}
+/** CapoSettingsModel: on or off, the transpose mode (0 to 2), the fret (1 to 12), whether it is on each string, the text
+ *  given by the user (with `user`), and the placement (0 above, 1 below). */
+export interface CapoPopupState extends PopupPlace {
+  type: 'capo';
+  on: boolean;
+  mode: number;
+  fret: number;
+  strings: boolean[];
+  user: boolean;
+  text: string;
+  placement: number;
+}
+export type ElementPopupState = HarpPopupState | CapoPopupState;
 
 /** Item L10i: what the score's context menu shows (NotationContextMenuModel), as the engine gives it. */
 export interface ContextMenuState {

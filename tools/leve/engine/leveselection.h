@@ -39,6 +39,9 @@ struct SelectionClick {
     const mu::engraving::EngravingItem* play = nullptr;
     //! Item L5j2: the element the view is to show (NotationInteraction::showItem), or null
     const mu::engraving::EngravingItem* show = nullptr;
+    //! Item L10i8: the element with a popup clicked again while it was selected alone, not a text: its popup is shown
+    //! or hidden (handleLeftClickRelease's togglePopupForItemIfSupports)
+    bool togglePopup = false;
 };
 
 //! The modifiers of a click, as the page sends them

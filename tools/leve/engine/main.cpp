@@ -3089,7 +3089,9 @@ static std::string selectionJson(leve::SelectionClick click)
            //! (and whether the element selected alone is one whose text is edited: the page opens the keyboard of a phone with
            //! the tap that may start its editing)
            + ", \"textEditable\": " + (leve::textEditingAllowed(score->selection().element()) ? "true" : "false") + ", \"piano\": " + piano
-           + ", \"dynamic\": " + dynamic + "}";
+           + ", \"dynamic\": " + dynamic
+           //! Item L10i8: the other popups' (the harp pedal diagram's and the capo's), and a click again on their element
+           + ", \"popup\": " + leve::elementPopupJson(score) + ", \"togglePopup\": " + (click.togglePopup ? "true" : "false") + "}";
 }
 
 //! A left click on page `page` at (x, y), in the units of leve_page_json, `width` the hit width in the same units

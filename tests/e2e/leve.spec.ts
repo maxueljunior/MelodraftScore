@@ -11046,6 +11046,7 @@ test.describe('light version', () => {
       expect(async () => {
         await page.locator('#score').focus();
         await page.keyboard.press('Control+Home');
+        console.log('NAV0', await page.locator('#status').textContent());
         for (let i = 0; i < beat; i++) await page.keyboard.press('ArrowRight');
         await expect(page.locator('#status')).toContainText(new RegExp(`Nota;.*Compasso: 1; Batida: ${beat};`), { timeout: 2000 });
       }).toPass({ timeout: 15_000 });
@@ -11115,6 +11116,132 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
   });
 
+  // Item L10i8: the harp pedal diagram's and the capo's popups (HarpPedalPopup, CapoPopup): shown with their element
+  // selected alone, each control one change of the score; F2 shows and hides them (and edits nothing by grips), a click
+  // again on the element too, Esc and a scroll of the view close them. (That each change is the real app's,
+  // tools/leve/check-chords.mjs checks with popup-steps.json.)
+  test('The element popups: the harp pedal diagram and the capo, F2, and the view scrolled', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/popups/base.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    const mscx = async () => {
+      const { files } = await dumpOf(page);
+      return Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+    };
+    const harp = page.locator('.el-popup[data-type="harp"]');
+    const capo = page.locator('.el-popup[data-type="capo"]');
+    // The diagram or the capo: from the score's start (Ctrl+Home), Alt+Right to it (the diagram is after the harp's
+    // clef and signatures), or from its end (Ctrl+End, the guitar's last element) Alt+Left back to it
+    const toElement = (popup: typeof harp, from = 'Control+Home', key = 'Alt+ArrowRight') =>
+      expect(async () => {
+        await page.locator('#score').focus();
+        await page.keyboard.press(from);
+        for (let i = 0; i < 40 && !(await popup.isVisible()); i++) {
+          const status = await page.locator('#status').textContent();
+          await page.keyboard.press(key);
+          await expect(page.locator('#status')).not.toHaveText(status ?? '', { timeout: 2000 });
+        }
+        await expect(popup).toBeVisible({ timeout: 2000 });
+      }).toPass({ timeout: 20_000 });
+
+    // The harp's: above its staves, every pedal a radio button; D sharp chosen, then by the keyboard C flat
+    await toElement(harp);
+    await expect(harp.getByRole('radio')).toHaveCount(23);
+    await expect(harp.locator('[data-key="pedal-0-1"]')).toHaveAttribute('aria-checked', 'true');
+    await page.screenshot({ path: 'test-results/element-popup-harp-1600.png' });
+    await harp.locator('[data-key="pedal-0-2"]').click();
+    await expect.poll(async () => /<string name="0">2<\/string>/.test(await mscx())).toBe(true);
+    await expect(harp.locator('[data-key="pedal-0-2"]')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('#status')).toContainText(/./);
+    await harp.locator('[data-key="pedal-0-2"]').focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+    await expect(harp.locator('[data-key="pedal-1-0"]')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => /<string name="1">0<\/string>/.test(await mscx())).toBe(true);
+    await expect(harp.locator('[data-key="pedal-1-0"]')).toBeFocused();
+    // The text instead of the diagram
+    await harp.locator('[data-key="diagram-0"]').click();
+    await expect.poll(async () => /<isDiagram>0<\/isDiagram>/.test(await mscx())).toBe(true);
+    // Undo comes back to the diagram, and the popup shows it
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(harp.locator('[data-key="diagram-1"]')).toHaveAttribute('aria-checked', 'true');
+
+    // Esc closes it; F2 shows it again and hides it, without the grips of an edited element
+    await harp.locator('[data-key="diagram-1"]').focus();
+    await page.keyboard.press('Escape');
+    await expect(harp).toBeHidden();
+    await page.locator('#score').focus();
+    await page.keyboard.press('F2');
+    await expect(harp).toBeVisible();
+    await expect(page.locator('.grip')).toHaveCount(0);
+    await page.keyboard.press('F2');
+    await expect(harp).toBeHidden();
+    await page.keyboard.press('F2');
+    await expect(harp).toBeVisible();
+    // A scroll of the view closes it
+    await page.mouse.move(1200, 800);
+    await page.mouse.wheel(0, 200);
+    await expect(harp).toBeHidden();
+
+    // The capo's: on, the fret, a string, the text by hand and below
+    await toElement(capo, 'Control+End', 'Alt+ArrowLeft');
+    await page.screenshot({ path: 'test-results/element-popup-capo-1600.png' });
+    await capo.locator('[data-key="on-0"]').click();
+    await expect.poll(async () => /<active>0<\/active>/.test(await mscx())).toBe(true);
+    await expect(capo.locator('select')).toHaveCount(0);
+    await capo.locator('[data-key="on-1"]').click();
+    await expect(capo.locator('select')).toBeVisible();
+    await capo.locator('select').selectOption('2');
+    await expect.poll(async () => /<transposeMode>2<\/transposeMode>/.test(await mscx())).toBe(true);
+    await capo.locator('[data-key="fret"]').fill('3');
+    await capo.locator('[data-key="fret"]').press('Enter');
+    await expect.poll(async () => /<fretPosition>3<\/fretPosition>/.test(await mscx())).toBe(true);
+    await expect(capo.getByRole('button', { pressed: true })).toHaveCount(6);
+    await capo.locator('[data-key="string-5"]').click();
+    await expect(capo.locator('[data-key="string-5"]')).toHaveAttribute('aria-pressed', 'false');
+    await capo.locator('[data-key="user"]').check();
+    await expect(capo.locator('[data-key="text"]')).toBeVisible();
+    await capo.locator('[data-key="text"]').fill('Capo 3');
+    await capo.locator('[data-key="text"]').press('Enter');
+    await expect.poll(async () => /<text>Capo 3<\/text>/.test(await mscx())).toBe(true);
+    await capo.locator('[data-key="placement-1"]').click();
+    await expect.poll(async () => /<placement>below<\/placement>/.test(await mscx())).toBe(true);
+    await page.screenshot({ path: 'test-results/element-popup-capo-on-1600.png' });
+
+    // The other screens: the popups whole inside the window
+    for (const [width, height] of [
+      [820, 1180],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width, height });
+      // (the panel over the score closed, as there to see the score)
+      if (await page.locator('#panel-close').isVisible()) await page.locator('#panel-close').click();
+      for (const [popup, name, from, key] of [
+        [harp, 'harp', 'Control+Home', 'Alt+ArrowRight'],
+        [capo, 'capo', 'Control+End', 'Alt+ArrowLeft'],
+      ] as const) {
+        await toElement(popup, from, key);
+        const shown = (await popup.boundingBox())!;
+        expect(shown.x).toBeGreaterThanOrEqual(0);
+        expect(shown.x + shown.width).toBeLessThanOrEqual(width);
+        await page.screenshot({ path: `test-results/element-popup-${name}-${width}.png` });
+        await popup.locator('[role="radio"]').first().focus();
+        await page.keyboard.press('Escape');
+        await expect(popup).toBeHidden();
+      }
+    }
+    expect(errors).toEqual([]);
+  });
+
   // Item L10e: Add > Text > Lyrics (Ctrl+L) and the lyric's keys (-, Space, Shift+- and Backspace at its start),
   // Tools > Copy lyrics to clipboard, and another program's text pasted into a lyric a syllable at a time, the rest left on
   // the clipboard. (That the .mscx of each step, and the clipboard after, are the real app's, tools/leve/check-chords.mjs
@@ -11146,6 +11273,7 @@ test.describe('light version', () => {
       expect(async () => {
         await page.locator('#score').focus();
         await page.keyboard.press('Control+Home');
+        console.log('NAV0', await page.locator('#status').textContent());
         for (let i = 0; i < beat; i++) await page.keyboard.press('ArrowRight');
         await expect(page.locator('#status')).toContainText(new RegExp(`Nota;.*Compasso: 1; Batida: ${beat};`), { timeout: 2000 });
       }).toPass({ timeout: 15_000 });
@@ -11247,6 +11375,7 @@ test.describe('light version', () => {
       expect(async () => {
         await page.locator('#score').focus();
         await page.keyboard.press('Control+Home');
+        console.log('NAV0', await page.locator('#status').textContent());
         for (let i = 0; i < beat; i++) await page.keyboard.press('ArrowRight');
         await expect(page.locator('#status')).toContainText(new RegExp(`Nota;.*Compasso: 1; Batida: ${beat};`), { timeout: 2000 });
       }).toPass({ timeout: 15_000 });
@@ -11329,6 +11458,7 @@ test.describe('light version', () => {
       expect(async () => {
         await page.locator('#score').focus();
         await page.keyboard.press('Control+Home');
+        console.log('NAV0', await page.locator('#status').textContent());
         for (let i = 0; i < beat; i++) await page.keyboard.press('ArrowRight');
         await expect(page.locator('#status')).toContainText(new RegExp(`Nota;.*Compasso: 1; Batida: ${beat};`), { timeout: 2000 });
       }).toPass({ timeout: 15_000 });

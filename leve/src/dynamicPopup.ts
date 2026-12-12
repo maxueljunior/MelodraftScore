@@ -115,6 +115,14 @@ export class DynamicPopup {
     this.el.hidden = true;
   }
 
+  /** Item L10i8: the view scrolled or zoomed by the user (AbstractNotationPaintView::moveCanvas, setScaling): closed until
+   *  another dynamic is chosen, as by Esc */
+  dismiss(): void {
+    if (this.el.hidden) return;
+    this.dismissed = true;
+    this.hide();
+  }
+
   /** Item L10i6: "notation-popup-menu" (AbstractNotationPaintView::toggleElementPopup): hidden when it is shown, else
    *  shown for its dynamic at `place` (also after Esc closed it). */
   toggle(place: DynamicPlace | null): void {

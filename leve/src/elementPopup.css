@@ -1,0 +1,255 @@
+/* The element popups (item L10i8: elementPopup.ts), downloaded with them. The card is the dynamics popup's (style.css:
+   .dyn-popup); the controls are the app's: square, outlined in ink, the chosen one filled. */
+.el-popup {
+  position: absolute;
+  z-index: 3;
+  padding: 12px;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  box-shadow: 0 6px 16px rgb(13 17 32 / 18%), 0 1px 3px rgb(13 17 32 / 12%);
+  font-size: 13px;
+  line-height: 1.3;
+  user-select: none;
+  touch-action: manipulation;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.el-popup[hidden] {
+  display: none;
+}
+.el-popup button,
+.el-popup select,
+.el-popup input {
+  font: inherit;
+  color: inherit;
+}
+.el-popup :focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: 1px;
+}
+
+/* The harp: the strings' letters over three rows of pedals, D C B | E F G A, the flat, the natural and the sharp at the
+   left; the diagram or the text under them */
+.ep-pedals {
+  display: grid;
+  grid-template-columns: 22px repeat(3, 30px) 13px repeat(4, 30px);
+  grid-template-rows: auto repeat(3, 30px);
+  align-items: center;
+  justify-items: center;
+}
+.ep-letter {
+  grid-row: 1;
+  padding-bottom: 4px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.ep-corner {
+  grid-row: 1;
+  grid-column: 1;
+}
+.ep-accidental {
+  grid-column: 1;
+  display: grid;
+  place-items: center;
+  color: var(--ink-soft);
+}
+.ep-split {
+  grid-column: 5;
+  grid-row: 1 / span 4;
+  align-self: stretch;
+  width: 1px;
+  background: var(--rule);
+}
+.ep-string {
+  grid-row: 2 / span 3;
+  display: grid;
+  grid-template-rows: repeat(3, 30px);
+  align-self: stretch;
+}
+.ep-pedal {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+/* the radio button itself: a ring, filled with a dot when set */
+.ep-pedal::before {
+  content: '';
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+}
+.ep-pedal[aria-checked='true']::before {
+  border-color: var(--jacket);
+  background: radial-gradient(circle, var(--jacket) 0 3.5px, #fff 4px);
+}
+.ep-pedal:hover::before {
+  background-color: var(--paper);
+}
+.ep-pedal[aria-checked='true']:hover::before {
+  background: radial-gradient(circle, var(--jacket-deep) 0 3.5px, var(--paper) 4px);
+}
+.ep-kind {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 12px;
+}
+
+/* The capo: a column 294 pixels wide (CapoPopup.qml), 12 apart, 6 between the switches' halves */
+.ep-capo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 270px;
+}
+.ep-title {
+  font-weight: 700;
+  font-size: 14px;
+}
+.ep-label {
+  margin-top: 4px;
+  font-weight: 700;
+}
+.ep-seg,
+.ep-kind {
+  border: 1px solid var(--ink);
+}
+.ep-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.ep-choice {
+  min-height: var(--hit);
+  padding: 0 10px;
+  border: 0;
+  background: #fff;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.ep-choice + .ep-choice {
+  border-left: 1px solid var(--ink);
+}
+.ep-choice:hover:not([aria-checked='true']) {
+  background: var(--paper);
+}
+.ep-choice[aria-checked='true'] {
+  background: var(--ink);
+  color: #fff;
+}
+.ep-select {
+  height: var(--hit);
+  width: 100%;
+  padding: 0 34px 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%230d1120' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 8px center / 18px;
+  appearance: none;
+  cursor: pointer;
+}
+.ep-select:hover {
+  background-color: var(--paper);
+}
+.ep-number,
+.ep-text {
+  height: var(--hit);
+  padding: 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  user-select: text;
+}
+.ep-number {
+  width: calc(50% - 3px);
+  font-variant-numeric: tabular-nums;
+}
+.ep-number:hover,
+.ep-text:hover {
+  background-color: var(--paper);
+}
+.ep-strings {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.ep-toggle {
+  min-height: var(--hit);
+  padding: 0 10px;
+  border: 1px solid var(--ink);
+  background: #fff;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.ep-toggle:hover:not([aria-pressed='true']) {
+  background: var(--paper);
+}
+.ep-toggle[aria-pressed='true'] {
+  background: var(--jacket);
+  border-color: var(--jacket);
+  color: var(--on-jacket);
+}
+.ep-toggle[aria-pressed='true']:hover {
+  background: var(--jacket-deep);
+}
+.ep-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--hit);
+  margin-top: 4px;
+  cursor: pointer;
+}
+.ep-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--jacket);
+  cursor: inherit;
+}
+
+/* By touch: the pedals and the controls 44 pixels */
+@media (pointer: coarse) {
+  .ep-pedals {
+    grid-template-columns: 22px repeat(3, 44px) 13px repeat(4, 44px);
+    grid-template-rows: auto repeat(3, 44px);
+  }
+  .ep-string {
+    grid-template-rows: repeat(3, 44px);
+  }
+  .ep-pedal {
+    width: 44px;
+    height: 44px;
+  }
+  .ep-choice,
+  .ep-select,
+  .ep-number,
+  .ep-text,
+  .ep-toggle,
+  .ep-check {
+    min-height: 44px;
+    height: auto;
+  }
+  .ep-select,
+  .ep-number,
+  .ep-text {
+    height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ep-choice,
+  .ep-toggle {
+    transition: none;
+  }
+}

@@ -26,6 +26,7 @@
 #include "engraving/dom/articulation.h"
 #include "engraving/dom/barline.h"
 #include "engraving/dom/box.h"
+#include "engraving/dom/capo.h"
 #include "engraving/dom/bsp.h"
 #include "engraving/dom/chord.h"
 #include "engraving/dom/clef.h"
@@ -37,6 +38,7 @@
 #include "engraving/dom/guitarbend.h"
 #include "engraving/dom/gradualtempochange.h"
 #include "engraving/dom/hairpin.h"
+#include "engraving/dom/harppedaldiagram.h"
 #include "engraving/dom/image.h"
 #include "engraving/dom/input.h"
 #include "engraving/dom/instrchange.h"
@@ -4254,6 +4256,9 @@ const char EDIT_TEXT[] = "edit-text";
 const char ADD_DYNAMIC[] = "add-dynamic";
 //! Item L10c5: a button of the DynamicPopup (the app leve's: the desktop's popup calls DynamicPopupModel), "<page> <index>"
 const char DYNAMIC_POPUP[] = "dynamic-popup";
+//! Item L10i8: a control of the HarpPedalPopup or the CapoPopup (the app leve's: the desktop's popups call their
+//! models), "<what> <value>" (elementPopup)
+const char ELEMENT_POPUP[] = "element-popup";
 
 //! registerAction("title-text", [this]() { addText(TextStyleType::TITLE); }) and the others of Add > Text that the app
 //! has (the lyrics move between notes as they are typed: not yet, docs/LEVE.md). Item L10c3: instrument-change-text, whose
@@ -4327,7 +4332,7 @@ bool l10cAction(const std::string& code)
 {
     TextStyleType type;
     return textStyleOf(code, type) || textEditCode(code) || textFormatCode(code) || code == EDIT_ELEMENT || code == EDIT_TEXT
-           || code == ADD_DYNAMIC || code == DYNAMIC_POPUP;
+           || code == ADD_DYNAMIC || code == DYNAMIC_POPUP || code == ELEMENT_POPUP;
 }
 
 //! The actions of L10c that may change the score (the others only start the editing or move its cursor, which the next
@@ -4335,7 +4340,7 @@ bool l10cAction(const std::string& code)
 bool l10cMayEdit(const std::string& code)
 {
     TextStyleType type;
-    return textStyleOf(code, type) || code == ADD_DYNAMIC || code == DYNAMIC_POPUP || code == TEXT_KEY || code == TEXT_INPUT || code == TEXT_INSERT
+    return textStyleOf(code, type) || code == ADD_DYNAMIC || code == DYNAMIC_POPUP || code == ELEMENT_POPUP || code == TEXT_KEY || code == TEXT_INPUT || code == TEXT_INSERT
            || textFormatCode(code);
 }
 
@@ -4719,10 +4724,160 @@ bool dynamicPopup(Score* score, const std::string& args)
     return true;
 }
 
+// --- Item L10i8: the other element popups (AbstractElementPopupModel): the harp pedal diagram's (HarpPedalPopupModel)
+// and the capo's (CapoSettingsModel). Each is for the element selected alone (the model's m_item), and each change is
+// one undo step.
+
+//! The element the popup is for, when the app has its popup (hasElementEditPopup)
+EngravingItem* popupElement(const Score* score)
+{
+    EngravingItem* element = score->selection().element();
+    return leve::elementHasPopup(element) ? element : nullptr;
+}
+
+//! AbstractElementPopupModel::changeItemProperty: "Edit %1", the property unstyled when it was styled (with `keep`,
+//! its flags as they are: the harp's "Diagram" and "Text", which the model passes as STYLED)
+void changePopupProperty(Score* score, EngravingItem* item, Pid id, const PropertyValue& value, bool keep = false)
+{
+    PropertyFlags flags = keep ? PropertyFlags::STYLED : item->propertyFlags(id);
+    if (flags == PropertyFlags::STYLED && !keep) {
+        flags = PropertyFlags::UNSTYLED;
+    }
+    score->startCmd(TranslatableString("undoableAction", "Edit %1").arg(propertyUserName(id)));
+    item->undoChangeProperty(id, value, flags);
+    score->endCmd();
+}
+
+//! HarpPedalPopupModel: "pedals <7 positions>" (setDiagramPedalState: 0 flat, 1 natural, 2 sharp, D C B E F G A) and
+//! "diagram 0|1" (setIsDiagram)
+bool harpPopup(Score* score, HarpPedalDiagram* diagram, const std::string& what, std::istream& in)
+{
+    if (what == "diagram") {
+        int on = -1;
+        in >> on;
+        if (on != 0 && on != 1) {
+            return false;
+        }
+        if (diagram->isDiagram() != (on == 1)) {
+            changePopupProperty(score, diagram, Pid::HARP_IS_DIAGRAM, PropertyValue(on == 1), true);
+        }
+        return true;
+    }
+    if (what != "pedals") {
+        return false;
+    }
+    std::array<PedalPosition, HARP_STRING_NO> state;
+    for (PedalPosition& position : state) {
+        int value = -1;
+        in >> value;
+        if (value < 0 || value > int(PedalPosition::UNSET)) {
+            return false;
+        }
+        position = PedalPosition(value);
+    }
+    if (state == diagram->getPedalState()) {
+        return true;
+    }
+    score->startCmd(TranslatableString("undoableAction", "Edit harp pedal diagram"));
+    diagram->undoChangePedalState(state);
+    score->endCmd();
+    return true;
+}
+
+//! The strings the capo may be on: CapoSettingsModel::init's (Part::stringData at its tick and staff)
+size_t capoStrings(const EngravingItem* capo)
+{
+    const Part* part = capo->part();
+    const StringData* data = part && capo->staff() ? part->stringData(capo->tick(), capo->staff()->idx()) : nullptr;
+    return data ? data->strings() : 0;
+}
+
+//! CapoSettingsModel: "on 0|1" (setCapoIsOn), "mode <0-2>" (setTransposeMode), "fret <1-12>" (setFretPosition), "string
+//! <index>" (toggleCapoForString), "user 0|1" (setCapoTextSpecifiedByUser), "text <text>" (setUserCapoText, the rest of
+//! the line) and "placement <0|1>" (setCapoPlacement)
+bool capoPopup(Score* score, Capo* capo, const std::string& what, std::istream& in)
+{
+    const CapoParams& params = capo->params();
+    if (what == "text") {
+        std::string rest;
+        std::getline(in >> std::ws, rest);
+        const String text = String::fromUtf8(rest.c_str());
+        //! (userCapoText: the text only when the user gives it)
+        const bool user = !capo->getProperty(Pid::CAPO_GENERATE_TEXT).toBool();
+        if ((user ? capo->getProperty(Pid::TEXT).value<String>() : String()) != text) {
+            changePopupProperty(score, capo, Pid::TEXT, PropertyValue(text));
+        }
+        return true;
+    }
+    int value = -1;
+    in >> value;
+    if (what == "on" && (value == 0 || value == 1)) {
+        if (params.active != (value == 1)) {
+            changePopupProperty(score, capo, Pid::ACTIVE, PropertyValue(value == 1));
+        }
+        return true;
+    }
+    if (what == "mode" && value >= 0 && value <= 2) {
+        if (int(params.transposeMode) != value) {
+            changePopupProperty(score, capo, Pid::CAPO_TRANSPOSE_MODE, PropertyValue(value));
+        }
+        return true;
+    }
+    if (what == "fret" && value >= 1 && value <= 12) {
+        if (params.fretPosition != value) {
+            changePopupProperty(score, capo, Pid::CAPO_FRET_POSITION, PropertyValue(value));
+        }
+        return true;
+    }
+    if (what == "string" && value >= 0 && size_t(value) < capoStrings(capo)) {
+        std::vector<int> ignoredStrings;
+        for (size_t i = 0; i < capoStrings(capo); ++i) {
+            const bool ignored = params.ignoredStrings.count(string_idx_t(i)) > 0;
+            if (int(i) == value ? !ignored : ignored) {
+                ignoredStrings.push_back(int(i));
+            }
+        }
+        changePopupProperty(score, capo, Pid::CAPO_IGNORED_STRINGS, PropertyValue(ignoredStrings));
+        return true;
+    }
+    if (what == "user" && (value == 0 || value == 1)) {
+        if (capo->getProperty(Pid::CAPO_GENERATE_TEXT).toBool() == (value == 1)) {
+            changePopupProperty(score, capo, Pid::CAPO_GENERATE_TEXT, PropertyValue(value == 0));
+        }
+        return true;
+    }
+    if (what == "placement" && (value == int(PlacementV::ABOVE) || value == int(PlacementV::BELOW))) {
+        if (int(capo->placement()) != value) {
+            changePopupProperty(score, capo, Pid::PLACEMENT, PropertyValue(value));
+        }
+        return true;
+    }
+    return false;
+}
+
+//! "element-popup <what> <value>" on the element selected alone
+bool elementPopup(Score* score, const std::string& args)
+{
+    EngravingItem* element = popupElement(score);
+    std::istringstream in(args);
+    std::string what;
+    in >> what;
+    if (!element) {
+        return false;
+    }
+    if (element->isHarpPedalDiagram()) {
+        return harpPopup(score, toHarpPedalDiagram(element), what, in);
+    }
+    if (element->isCapo()) {
+        return capoPopup(score, toCapo(element), what, in);
+    }
+    return false;
+}
+
 //! NotationActionController::startEditSelectedElement and startEditSelectedText, `args` "" or "page x y" (the point of
 //! the click that started it, as leve_page_json's units): a text is edited (startEditText), and edit-element edits any
-//! other element as by its grips (startEditElement). The instrument name's Staff properties, the popups and the
-//! header and footer's Style dialog are not in the app yet.
+//! other element as by its grips (startEditElement). The instrument name's Staff properties, the popups of the
+//! elements item L10i8 has not got yet and the header and footer's Style dialog are not in the app yet.
 bool startEditSelected(Score* score, const std::string& args, bool anyElement)
 {
     EngravingItem* element = score->selection().element();
@@ -4733,6 +4888,11 @@ bool startEditSelected(Score* score, const std::string& args, bool anyElement)
     std::istringstream in(args);
     if (!args.empty() && !canvasPointOf(score, in, pos)) {
         return false;
+    }
+    //! Item L10i8: an element with a popup that is not a text toggles its popup ("notation-popup-menu"), which the page
+    //! does: nothing is edited
+    if (anyElement && leve::elementHasPopup(element) && !textEditingAllowed(element)) {
+        return true;
     }
     if (textEditingAllowed(element)) {
         if (!textEditing(score) || s_editData.element != (element->isTBox() ? toTBox(element)->text() : element)) {
@@ -7832,6 +7992,69 @@ bool leve::textEditingAllowed(const EngravingItem* element)
     return ::textEditingAllowed(element);
 }
 
+bool leve::elementHasPopup(const EngravingItem* element)
+{
+    return element && (element->isHarpPedalDiagram() || element->isCapo());
+}
+
+std::string leve::elementPopupJson(const Score* score)
+{
+    const EngravingItem* item = score ? popupElement(score) : nullptr;
+    const EngravingItem* pageItem = item ? item->findAncestor(ElementType::PAGE) : nullptr;
+    if (!pageItem) {
+        return "null";
+    }
+    const Page* page = toPage(pageItem);
+    const double scale = muse::draw::DrawData::CANVAS_DPI / DPI;
+    const auto yes = [](bool on) { return std::string(on ? "true" : "false"); };
+    const RectF box = item->canvasBoundingRect();
+    std::string json = "{\"type\": \"" + std::string(item->isCapo() ? "capo" : "harp") + "\", \"page\": "
+                       + std::to_string(page->pageNumber()) + ", \"box\": "
+                       + rectJson(RectF(box.x() - page->pos().x(), box.y() - page->pos().y(), box.width(), box.height()), scale);
+    if (item->isHarpPedalDiagram()) {
+        const HarpPedalDiagram* diagram = toHarpPedalDiagram(item);
+        //! HarpPedalPopupModel::staffPos: the top of the harp's first staff and the bottom of its last, in its measure
+        std::string staff = "null";
+        const Measure* measure = item->findMeasure();
+        const std::set<staff_idx_t> staves = item->part() ? item->part()->staveIdxList() : std::set<staff_idx_t>();
+        if (measure && measure->system() && !staves.empty()) {
+            const StaffLines* top = measure->staffLines(*staves.begin());
+            const StaffLines* bottom = measure->staffLines(*staves.rbegin());
+            if (top && bottom) {
+                const double y = top->canvasBoundingRect().y() - page->pos().y();
+                const double height = bottom->canvasBoundingRect().bottom() - top->canvasBoundingRect().y();
+                staff = "[" + std::to_string(y * scale) + ", " + std::to_string(height * scale) + "]";
+            }
+        }
+        std::string pedals;
+        for (const PedalPosition position : diagram->getPedalState()) {
+            pedals += (pedals.empty() ? "" : ", ") + std::to_string(int(position));
+        }
+        return json + ", \"staff\": " + staff + ", \"pedals\": [" + pedals + "], \"diagram\": " + yes(diagram->isDiagram()) + "}";
+    }
+    const Capo* capo = toCapo(item);
+    const CapoParams& params = capo->params();
+    std::string strings;
+    for (size_t i = 0; i < capoStrings(capo); ++i) {
+        strings += (i ? ", " : "") + yes(!params.ignoredStrings.count(string_idx_t(i)));
+    }
+    const bool user = !capo->getProperty(Pid::CAPO_GENERATE_TEXT).toBool();
+    std::string text = "\"";
+    for (const char c : user ? capo->getProperty(Pid::TEXT).value<String>().toStdString() : std::string()) {
+        if (c == '"' || c == '\\') {
+            text += '\\';
+            text += c;
+        } else if (static_cast<unsigned char>(c) < 0x20) {
+            text += ' ';
+        } else {
+            text += c;
+        }
+    }
+    return json + ", \"on\": " + yes(params.active) + ", \"mode\": " + std::to_string(int(params.transposeMode)) + ", \"fret\": "
+           + std::to_string(params.fretPosition) + ", \"strings\": [" + strings + "], \"user\": " + yes(user) + ", \"text\": "
+           + text + "\", \"placement\": " + std::to_string(int(capo->placement())) + "}";
+}
+
 void leve::editStartText(Score* score, EngravingItem* element, const PointF& pos)
 {
     ::startEditText(score, element, pos);
@@ -8114,6 +8337,10 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         //! Item L10c5: the popup is there while a dynamic is selected alone (or edited)
         return popupDynamic(score) != nullptr;
     }
+    if (code == ELEMENT_POPUP) {
+        //! Item L10i8: while the popup's element is selected alone
+        return popupElement(score) != nullptr;
+    }
     if (code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG) {
         //! Item L9r12: while an element is edited
         return editing(score);
@@ -8280,6 +8507,12 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
             out.click.wasRange = out.click.isRange = false;
             out.click.changed = true;
             return dynamicPopup(score, args);
+        }
+        if (code == ELEMENT_POPUP) {
+            //! Item L10i8 (the Properties panel shows the change: "changed", as for the dynamics' popup)
+            out.click.wasRange = out.click.isRange = false;
+            out.click.changed = true;
+            return elementPopup(score, args);
         }
         if (code == EDIT_ELEMENT || code == EDIT_TEXT) {
             out.click.wasRange = out.click.isRange = score->selection().isRange();

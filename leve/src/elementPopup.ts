@@ -1,0 +1,419 @@
+// Item L10i8: the element popups besides the dynamics' (AbstractElementPopup and its models), downloaded with the first
+// one shown: the harp pedal diagram's (HarpPedalPopup.qml, HarpPedalPopupModel) and the capo's (CapoPopup.qml,
+// CapoSettingsModel). One is shown while its element is selected alone (NotationViewInputController: selectionChanged),
+// "notation-popup-menu" (F2 on one, a click again on it) shows or hides it, and it closes when the view is scrolled or
+// zoomed (AbstractNotationPaintView::moveCanvas and setScaling) and with Esc, until the element is selected again. Each
+// control is one change of the score ("element-popup <what> <value>"), and the engine's reply shows the popup again
+// from the score. Like the desktop's popups, a press on it takes no focus from the score.
+import './elementPopup.css';
+import { HARP_LETTERS, HARP_NOTES, POPUP_TEXTS } from './elementPopupData';
+import { lang } from './i18n';
+import type { CapoPopupState, ElementPopupState, HarpPopupState } from './protocol';
+
+export interface ElementPopupHost {
+  /** "element-popup" with these args */
+  apply: (args: string) => void;
+  /** Esc in the popup: the keyboard back to the score */
+  leave: () => void;
+}
+
+/** Where its element is, in the pages' pixels, and the harp's staves (top and height), when it has them */
+export interface ElementPlace {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  staff: { top: number; height: number } | null;
+}
+
+const say = (key: keyof typeof POPUP_TEXTS): string => POPUP_TEXTS[key][lang];
+
+function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text) el.textContent = text;
+  return el;
+}
+
+/** The flat, natural and sharp drawn as the pedal rows' heads (the popup's IconCode.FLAT, NATURAL and SHARP) */
+const ACCIDENTALS = [
+  'M7 2.5v12c3.6-1.2 5.6-3 5.6-4.9 0-2-2.4-2.6-5.6-.4',
+  'M6 2.5v10l6-1.6M12 15.5v-10L6 7.1',
+  'M7 2.5v13M11 1.5v13M4 7.6l10-2.4M4 12.4l10-2.4',
+].map(
+  (path) =>
+    `<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+);
+
+export class ElementPopup {
+  readonly el = make('div', 'el-popup');
+  private readonly host: ElementPopupHost;
+  private state: ElementPopupState | null = null;
+  /** The state drawn last, as text: a reply that changed nothing leaves the popup as it is (and a field being typed in) */
+  private drawn = '';
+  private place: ElementPlace | null = null;
+  /** Closed (Esc, the view scrolled, "notation-popup-menu") until the element is selected again */
+  private dismissed = false;
+
+  constructor(host: ElementPopupHost) {
+    this.host = host;
+    this.el.hidden = true;
+    this.el.setAttribute('role', 'group');
+    // A press here is not a click on the score (the desktop's popup is a window of its own); a press on a control
+    // other than a text field takes no focus from the score (the popups' NoActivateFocus)
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'dblclick'] as const) {
+      this.el.addEventListener(type, (event) => {
+        event.stopPropagation();
+        if (type === 'pointerdown' && !(event.target as HTMLElement).closest('input, select, label')) event.preventDefault();
+      });
+    }
+    this.el.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.dismiss();
+    });
+  }
+
+  get shown(): boolean {
+    return !this.el.hidden;
+  }
+
+  /** Shown for `state` at `place` (null: hidden). `fresh`: another element than the last one, which a closed popup
+   *  shows again for (a new popup in the desktop app). */
+  show(state: ElementPopupState | null, place: ElementPlace | null, fresh: boolean): void {
+    if (fresh) this.dismissed = false;
+    this.state = state;
+    this.place = place;
+    if (!state || !place || this.dismissed) {
+      this.hide();
+      return;
+    }
+    const text = JSON.stringify({ ...state, page: 0, box: 0, staff: 0 });
+    if (text !== this.drawn || this.el.hidden) this.render(state, text);
+    this.el.hidden = false;
+    this.position();
+  }
+
+  hide(): void {
+    if (this.el.contains(document.activeElement)) this.host.leave();
+    this.el.hidden = true;
+    this.drawn = '';
+  }
+
+  /** Esc, a scroll or a zoom of the view: closed until its element is selected again */
+  dismiss(): void {
+    if (this.el.hidden) return;
+    this.dismissed = true;
+    this.hide();
+  }
+
+  /** "notation-popup-menu" (AbstractNotationPaintView::toggleElementPopup): hidden when it is shown, else shown for its
+   *  element (also after it was closed). */
+  toggle(state: ElementPopupState | null, place: ElementPlace | null): void {
+    if (!this.el.hidden) {
+      this.dismiss();
+      return;
+    }
+    this.dismissed = false;
+    this.show(state, place, false);
+  }
+
+  /** Placed again where its element is now (the pages took another size) */
+  replace(place: ElementPlace | null): void {
+    if (this.el.hidden) return;
+    this.place = place;
+    if (!place) this.hide();
+    else this.position();
+  }
+
+  private render(state: ElementPopupState, text: string): void {
+    // The control that had the keyboard keeps it (by its key), as the desktop's popup keeps its controls
+    const focused = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>('[data-key]');
+    const key = focused && this.el.contains(focused) ? focused.dataset.key : null;
+    this.drawn = text;
+    this.el.dataset.type = state.type;
+    this.el.setAttribute('aria-label', state.type === 'harp' ? say('harpName') : say('capo'));
+    this.el.replaceChildren(state.type === 'harp' ? this.harp(state) : this.capo(state));
+    if (key) this.el.querySelector<HTMLElement>(`[data-key="${key}"]`)?.focus({ preventScroll: true });
+  }
+
+  // --- The harp pedal diagram's popup: a column for each string (D C B, then E F G A after a line), a row for the flat,
+  // the natural and the sharp, and the diagram or the text under them
+
+  private harp(state: HarpPopupState): HTMLElement {
+    const body = make('div', 'ep-harp');
+    const grid = make('div', 'ep-pedals');
+    grid.setAttribute('role', 'group');
+    grid.setAttribute('aria-label', say('pedalButtons'));
+    // (the heads: the strings' letters, and the accidentals at the left of the rows)
+    grid.append(make('span', 'ep-corner'));
+    HARP_LETTERS.forEach((letter, string) => {
+      const head = make('span', 'ep-letter', letter[lang]);
+      head.setAttribute('aria-hidden', 'true');
+      head.style.gridColumn = String(string + 2 + (string > 2 ? 1 : 0));
+      grid.append(head);
+    });
+    const line = make('span', 'ep-split');
+    line.setAttribute('aria-hidden', 'true');
+    grid.append(line);
+    const radios: HTMLButtonElement[][] = [];
+    for (let position = 0; position < 3; position++) {
+      const head = make('span', 'ep-accidental');
+      head.innerHTML = ACCIDENTALS[position];
+      head.style.gridRow = String(position + 2);
+      grid.append(head);
+    }
+    HARP_LETTERS.forEach((letter, string) => {
+      const column = make('div', 'ep-string');
+      column.setAttribute('role', 'radiogroup');
+      column.setAttribute('aria-label', letter[lang]);
+      column.style.gridColumn = String(string + 2 + (string > 2 ? 1 : 0));
+      radios.push(
+        [0, 1, 2].map((position) => {
+          const radio = make('button', 'ep-pedal');
+          radio.type = 'button';
+          radio.setAttribute('role', 'radio');
+          radio.setAttribute('aria-checked', String(state.pedals[string] === position));
+          radio.setAttribute('aria-label', HARP_NOTES[string][position][lang]);
+          radio.title = HARP_NOTES[string][position][lang];
+          radio.dataset.key = `pedal-${string}-${position}`;
+          radio.tabIndex = -1;
+          radio.addEventListener('click', () => {
+            const pedals = [...state.pedals];
+            pedals[string] = position;
+            this.host.apply(`pedals ${pedals.join(' ')}`);
+          });
+          column.append(radio);
+          return radio;
+        }),
+      );
+      grid.append(column);
+    });
+    // One stop of Tab for the whole grid, on the string's pedal that is set (the first string's natural when none is);
+    // the arrows go up and down a string and across the strings (the popup's navigation panel, vertical)
+    const start = state.pedals[0] >= 0 && state.pedals[0] < 3 ? state.pedals[0] : 1;
+    radios[0][start].tabIndex = 0;
+    grid.addEventListener('keydown', (event) => {
+      const at = (event.target as HTMLElement).dataset.key?.match(/^pedal-(\d)-(\d)$/);
+      if (!at) return;
+      let [string, position] = [Number(at[1]), Number(at[2])];
+      if (event.key === 'ArrowUp') position = (position + 2) % 3;
+      else if (event.key === 'ArrowDown') position = (position + 1) % 3;
+      else if (event.key === 'ArrowLeft') string = (string + 6) % 7;
+      else if (event.key === 'ArrowRight') string = (string + 1) % 7;
+      else if (event.key === 'Home') string = 0;
+      else if (event.key === 'End') string = 6;
+      else if (event.key === 'Enter' || event.key === ' ') {
+        // (not the score's shortcuts: Enter edits the element selected there)
+        event.preventDefault();
+        event.stopPropagation();
+        (event.target as HTMLButtonElement).click();
+        return;
+      } else return;
+      event.preventDefault();
+      event.stopPropagation();
+      for (const row of radios) for (const radio of row) radio.tabIndex = -1;
+      radios[string][position].tabIndex = 0;
+      radios[string][position].focus();
+    });
+    body.append(
+      grid,
+      this.choices('typeButtons', 'diagram', [
+        [1, say('diagram')],
+        [0, say('text')],
+      ], state.diagram ? 1 : 0, 'ep-kind'),
+    );
+    return body;
+  }
+
+  // --- The capo's popup: on or off, and when on the transposition, the fret and the strings; the text given by hand,
+  // and above or below
+
+  private capo(state: CapoPopupState): HTMLElement {
+    const body = make('div', 'ep-capo');
+    const title = make('span', 'ep-title', say('capo'));
+    title.id = 'ep-capo-title';
+    body.append(title, this.choices('capo', 'on', [[1, say('on')], [0, say('off')]], state.on ? 1 : 0, 'ep-seg'));
+    if (state.on) {
+      const mode = make('select', 'ep-select');
+      mode.dataset.key = 'mode';
+      mode.setAttribute('aria-label', say('capo'));
+      [say('openPosition'), say('soundingPitches'), say('noTransposition')].forEach((text, index) => mode.add(new Option(text, String(index))));
+      mode.value = String(state.mode);
+      mode.addEventListener('change', () => this.host.apply(`mode ${mode.value}`));
+      body.append(mode);
+
+      const fretLabel = make('label', 'ep-label', say('fret'));
+      const fret = make('input', 'ep-number');
+      fret.type = 'number';
+      fret.min = '1';
+      fret.max = '12';
+      fret.step = '1';
+      fret.inputMode = 'numeric';
+      fret.value = String(state.fret);
+      fret.id = 'ep-capo-fret';
+      fret.dataset.key = 'fret';
+      fretLabel.htmlFor = fret.id;
+      // (IncrementalPropertyControl: each value edited is set, from 1 to 12)
+      fret.addEventListener('change', () => {
+        const value = Math.round(Number(fret.value));
+        if (!Number.isFinite(value) || fret.value.trim() === '') {
+          fret.value = String(state.fret);
+          return;
+        }
+        const kept = Math.min(12, Math.max(1, value));
+        fret.value = String(kept);
+        if (kept !== state.fret) this.host.apply(`fret ${kept}`);
+      });
+      fret.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          event.stopPropagation();
+          fret.dispatchEvent(new Event('change'));
+        }
+      });
+      body.append(fretLabel, fret);
+
+      if (state.strings.length) {
+        const applyTo = make('span', 'ep-label', say('applyTo'));
+        applyTo.id = 'ep-capo-strings';
+        const strings = make('div', 'ep-strings');
+        strings.setAttribute('role', 'group');
+        strings.setAttribute('aria-labelledby', applyTo.id);
+        // (two columns, the strings down the first and then the second: GridLayout.TopToBottom)
+        strings.style.gridTemplateRows = `repeat(${Math.ceil(state.strings.length / 2)}, auto)`;
+        state.strings.forEach((on, index) => {
+          const toggle = make('button', 'ep-toggle', POPUP_TEXTS.stringOf[lang].replace('%1', String(index + 1)));
+          toggle.type = 'button';
+          toggle.setAttribute('aria-pressed', String(on));
+          toggle.dataset.key = `string-${index}`;
+          toggle.addEventListener('click', () => this.host.apply(`string ${index}`));
+          strings.append(toggle);
+        });
+        body.append(applyTo, strings);
+      }
+    }
+
+    const manual = make('label', 'ep-check');
+    const box = make('input', '');
+    box.type = 'checkbox';
+    box.checked = state.user;
+    box.dataset.key = 'user';
+    box.addEventListener('change', () => this.host.apply(`user ${box.checked ? 1 : 0}`));
+    manual.append(box, make('span', '', say('manualText')));
+    body.append(manual);
+    if (state.user) {
+      const text = make('input', 'ep-text');
+      text.type = 'text';
+      text.maxLength = 40;
+      text.value = state.text;
+      text.dataset.key = 'text';
+      text.setAttribute('aria-label', say('manualText'));
+      // (TextInputField's textEditingFinished: Enter, or the field left)
+      const finish = () => {
+        if (text.value !== state.text) this.host.apply(`text ${text.value.replace(/[\r\n]+/g, ' ')}`);
+      };
+      text.addEventListener('change', finish);
+      text.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        event.stopPropagation();
+        finish();
+      });
+      body.append(text);
+    }
+
+    body.append(make('span', 'ep-label', say('position')));
+    body.append(this.choices('capoPosition', 'placement', [[0, say('above')], [1, say('below')]], state.placement, 'ep-seg'));
+    return body;
+  }
+
+  /** A row of radio buttons as one switch (FlatRadioButtonList, and the harp's RoundedRadioButtons): one stop of Tab, the
+   *  arrows move along it, Enter and Space choose */
+  private choices(
+    label: keyof typeof POPUP_TEXTS,
+    what: string,
+    list: [number, string][],
+    value: number,
+    className: string,
+  ): HTMLElement {
+    const group = make('div', className);
+    group.setAttribute('role', 'radiogroup');
+    group.setAttribute('aria-label', say(label));
+    const buttons = list.map(([choice, text]) => {
+      const button = make('button', 'ep-choice', text);
+      button.type = 'button';
+      button.setAttribute('role', 'radio');
+      button.setAttribute('aria-checked', String(choice === value));
+      button.tabIndex = choice === value ? 0 : -1;
+      button.dataset.key = `${what}-${choice}`;
+      button.addEventListener('click', () => {
+        if (choice !== value) this.host.apply(`${what} ${choice}`);
+      });
+      return button;
+    });
+    if (!buttons.some((button) => button.tabIndex === 0)) buttons[0].tabIndex = 0;
+    group.addEventListener('keydown', (event) => {
+      const at = buttons.indexOf(event.target as HTMLButtonElement);
+      if (at < 0) return;
+      let next = at;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (at + buttons.length - 1) % buttons.length;
+      else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (at + 1) % buttons.length;
+      else if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        event.stopPropagation();
+        buttons[at].click();
+        return;
+      } else return;
+      event.preventDefault();
+      event.stopPropagation();
+      for (const button of buttons) button.tabIndex = -1;
+      buttons[next].tabIndex = 0;
+      buttons[next].focus();
+    });
+    group.append(...buttons);
+    return group;
+  }
+
+  /** The harp's above its staves (or below them, when there is no room in the view above: HarpPedalPopup's
+   *  updatePosition, 12 pixels away), centred on it; the capo's at its right (PreferRight; at its left without room),
+   *  centred on it at the height it has when on (360) or off (160) at least, so it does not jump as it grows. Inside the
+   *  pages, and inside the view where it fits. */
+  private position(): void {
+    const place = this.place;
+    const pages = this.el.parentElement;
+    if (!place || !pages || !this.state) return;
+    const scroller = pages.parentElement;
+    // (no taller than the view, a phone's: its controls scroll inside it then)
+    this.el.style.maxHeight = scroller ? `${Math.max(120, scroller.clientHeight - 8)}px` : '';
+    const { offsetWidth: width, offsetHeight: height } = this.el;
+    const viewLeft = scroller ? scroller.scrollLeft - pages.offsetLeft : 0;
+    const viewTop = scroller ? scroller.scrollTop - pages.offsetTop : 0;
+    const viewWidth = scroller ? scroller.clientWidth : pages.scrollWidth;
+    const viewHeight = scroller ? scroller.clientHeight : pages.scrollHeight;
+    const gap = 12;
+    let left: number;
+    let top: number;
+    if (this.state.type === 'harp') {
+      const staff = place.staff ?? { top: place.top, height: place.height };
+      const above = Math.min(place.top, staff.top) - gap - height;
+      const below = Math.max(place.top + place.height, staff.top + staff.height) + gap;
+      top = above < viewTop ? below : above;
+      left = place.left + place.width / 2 - width / 2;
+    } else {
+      const tall = Math.max(height, this.state.on ? 360 : 160);
+      top = place.top + place.height / 2 - tall / 2;
+      left = place.left + place.width + gap;
+      if (left + width > viewLeft + viewWidth && place.left - gap - width >= viewLeft) left = place.left - gap - width;
+      // (inside the view, top first)
+      top = Math.max(viewTop + 4, Math.min(top, viewTop + viewHeight - height - 4));
+    }
+    // Inside the view where it fits (repositionWindowIfNeed), and inside the pages
+    left = Math.max(viewLeft + 4, Math.min(left, viewLeft + viewWidth - width - 4));
+    left = Math.min(Math.max(0, left), Math.max(0, pages.scrollWidth - width));
+    top = Math.max(0, top);
+    this.el.style.left = `${Math.round(left)}px`;
+    this.el.style.top = `${Math.round(top)}px`;
+  }
+}

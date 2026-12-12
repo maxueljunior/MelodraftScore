@@ -975,6 +975,9 @@ leve::SelectionClick leve::selectionClickOn(Score* score, EngravingItem* hit, si
         leve::editStartText(score, hit, pos);
         out.changed = true;
     }
+    //! Item L10i8: else its popup is shown or hidden (togglePopupForItemIfSupports), which the page does
+    out.togglePopup = modifiers == 0 && hit && wasAlreadySingleSelected && !shouldSelectOnRelease && !leve::textEditingAllowed(hit)
+                      && leve::elementHasPopup(hit);
     if (modifiers == 0 && hit && shouldSelectOnRelease) {
         notationSelect(score, { hit }, SelectType::SINGLE, hitStaff, false, out);
     }

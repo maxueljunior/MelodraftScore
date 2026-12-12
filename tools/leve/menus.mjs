@@ -2441,6 +2441,52 @@ export const SELECT_DIALOG: Record<${Object.keys(selectDialogTexts).map((k) => `
 export const SELECT_NOTE_DIALOG: Record<${Object.keys(selectNoteDialogTexts).map((k) => `'${k}'`).join(' | ')}, InLanguages> = ${JSON.stringify(selectNoteDialogTexts)};
 `;
 
+// Item L10i8: the texts of the element popups (HarpPedalPopup.qml, CapoPopup.qml and caposettingsmodel.cpp's
+// placements: qsTrc and qtrc("notation", ...)) and the harp diagram's name (TConv's "engraving"), each checked in its file.
+const outElementPopups = 'leve/src/elementPopupData.ts';
+const popupDir = join(ms, 'src/notationscene/qml/MuseScore/NotationScene/elementpopups');
+const popupSources = {
+  harp: readFileSync(join(popupDir, 'HarpPedalPopup.qml'), 'utf8'),
+  capo: readFileSync(join(popupDir, 'CapoPopup.qml'), 'utf8') + readFileSync(join(popupDir, 'caposettingsmodel.cpp'), 'utf8'),
+};
+const popupTexts = (source, texts) =>
+  Object.fromEntries(
+    Object.entries(texts).map(([key, en]) => {
+      if (!popupSources[source].includes(`("notation", "${en}")`)) throw new Error(`no "${en}" in the ${source} popup`);
+      return [key, inLanguages('notation', en)];
+    }),
+  );
+const elementName = (en) => {
+  if (!typesConv.includes(`"${en}")`)) throw new Error(`no "${en}" in typesconv.cpp`);
+  return inLanguages('engraving', en);
+};
+const harpStrings = ['D', 'C', 'B', 'E', 'F', 'G', 'A'];
+const harpPositions = ['flat', 'natural', 'sharp'];
+const elementPopupTexts = {
+  // (the text style's name: the element's own is a plural form)
+  harpName: elementName('Harp pedal diagram'),
+  ...popupTexts('harp', { pedalButtons: 'Pedal settings buttons', typeButtons: 'Diagram type buttons', diagram: 'Diagram', text: 'Text' }),
+  ...popupTexts('capo', {
+    capo: 'Capo', on: 'On', off: 'Off', openPosition: 'Notation/tab in open position', soundingPitches: 'Notation shows sounding pitches',
+    noTransposition: 'No transposition', fret: 'Fret', applyTo: 'Apply to', stringOf: 'String %1',
+    manualText: 'Manually specify instruction text', position: 'Position', capoPosition: 'Capo position', above: 'Above', below: 'Below',
+  }),
+};
+const harpLetters = harpStrings.map((letter) => popupTexts('harp', { letter }).letter);
+const harpNotes = harpStrings.map((letter) => harpPositions.map((position) => popupTexts('harp', { note: `${letter} ${position}` }).note));
+const elementPopupDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L10i8: the texts of the element popups (elementPopup.ts: HarpPedalPopup.qml and CapoPopup.qml), in every
+// language of the app (MuseScore's own translation; a text it has not translated is in English, as in the app).
+// HARP_LETTERS: the strings' names, D C B E F G A; HARP_NOTES: each string's flat, natural and sharp.
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export const POPUP_TEXTS: Record<${Object.keys(elementPopupTexts).map((k) => `'${k}'`).join(' | ')}, InLanguages> = ${JSON.stringify(elementPopupTexts)};
+
+export const HARP_LETTERS: InLanguages[] = ${JSON.stringify(harpLetters)};
+
+export const HARP_NOTES: InLanguages[][] = ${JSON.stringify(harpNotes)};
+`;
+
 // Item L9k: the texts of the piano keyboard (PianoKeyboardPanelContextMenuModel::makeViewMenu: TranslatableString(
 // "notation", ...)) and its octave labels (PianoKeyboardView::paintWhiteKeys: qtrc("global/pitchName", "C4")), in every
 // language, each checked in the file that has it.
@@ -2742,6 +2788,7 @@ const outputs = {
   [outFind]: findDataText,
   [outSelectionFilter]: selectionFilterDataText,
   [outSelectDialog]: selectDialogDataText,
+  [outElementPopups]: elementPopupDataText,
   [outPiano]: pianoDataText,
   [outMidiMapping]: midiMappingDataText,
   [outStrings]: stringsDataText,

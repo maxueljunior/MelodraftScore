@@ -255,4 +255,15 @@ mu::engraving::EditData* textEditData(const mu::engraving::Score* score);
 //! null with a selection, "selection": [[x, y, w, h], ...] (a rectangle a line), "color": the cursor's,
 //! "selectionColor", "frameColor", "harmony", "lyrics"}; "null" when no text is edited
 std::string editTextJson(mu::engraving::Score* score);
+
+//! Item L10i8: AbstractElementPopupModel::hasElementEditPopup for the popups the app has besides the dynamics' (item
+//! L10c5): the harp pedal diagram's and the capo's
+bool elementHasPopup(const mu::engraving::EngravingItem* element);
+
+//! Item L10i8: the popup of the element selected alone, as JSON in the units of leve_page_json on its page: {"type":
+//! "harp" or "capo", "page", "box": its canvasBoundingRect}, with the harp's {"staff": [top, height] of its part's
+//! staves in that measure (HarpPedalPopupModel::staffPos) or null, "pedals": seven PedalPositions (D C B E F G A),
+//! "diagram"} and the capo's {"on", "mode", "fret", "strings": [whether the capo is on each string], "user": the text
+//! is the user's, "text", "placement"}; "null" without one
+std::string elementPopupJson(const mu::engraving::Score* score);
 }

@@ -74,6 +74,11 @@ export class ScoreView {
   private cursorBox = { left: 0, top: 0, width: '', height: '' };
   /** When the user last scrolled by hand: the view does not follow the cursor right after. */
   private userScrolled = 0;
+  /** Item L10i8: when the wheel or a finger last moved the view, and whether a scroll bar is held */
+  private userIntent = 0;
+  private intentHeld = false;
+  /** Item L10i8: told when the user scrolls the view (AbstractNotationPaintView::moveCanvas hides the element popups) */
+  onUserScroll: (() => void) | null = null;
   /** The view follows the cursor (MuseScore's "Pan score automatically"). */
   follow = true;
   /** The loop's two markers, shown while the loop is on. */
@@ -157,8 +162,23 @@ export class ScoreView {
     for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const) {
       scroller.addEventListener(type, () => (this.userScrolled = performance.now()), { passive: true });
     }
+    // Item L10i8: a scroll the user makes (the wheel, a finger, the scroll bars), and not the view following the
+    // selection or the playback, is told to onUserScroll
+    scroller.addEventListener(
+      'wheel',
+      (event) => {
+        if (!event.ctrlKey) this.userIntent = performance.now();
+      },
+      { passive: true },
+    );
+    scroller.addEventListener('touchmove', () => (this.userIntent = performance.now()), { passive: true });
+    scroller.addEventListener('pointerdown', (event) => {
+      if (event.target === scroller) this.intentHeld = true;
+    });
+    for (const type of ['pointerup', 'pointercancel'] as const) addEventListener(type, () => (this.intentHeld = false));
     const moved = () => {
       if (this.byPieces) this.schedule();
+      if (this.intentHeld || performance.now() - this.userIntent < 400) this.onUserScroll?.();
     };
     scroller.addEventListener('scroll', moved, { passive: true });
     addEventListener('resize', moved);

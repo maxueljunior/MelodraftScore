@@ -3376,7 +3376,10 @@ function showZoom(): void {
 
 function setZoom(percent: number, at?: { x: number; y: number }): void {
   if (!current) return;
-  view.setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, percent)) / 100, at);
+  const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, percent)) / 100;
+  // Item L10i8: AbstractNotationPaintView::setScaling hides the element popups
+  if (zoom !== view.zoom) dismissElementPopups();
+  view.setZoom(zoom, at);
   showZoom();
   showPage();
 }
@@ -3518,6 +3521,9 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   if (!textBar.contains(document.activeElement)) followTextEdit(view.textInput, !!selection.text);
   // Item L10c5: the dynamics popup, for a dynamic selected alone or edited
   showDynamicPopup(!!selection.changed);
+  // Item L10i8: the other element popups, and a click again on their element (togglePopupForItemIfSupports)
+  showElementPopup(!!selection.changed);
+  if (selection.togglePopup && selection.popup && elementPopup) elementPopup.toggle(selection.popup, elementPlace());
   // Item L9h: out of note input there is no shadow note (NotationInteraction: hideShadowNote on the state's change)
   if (!inNoteInput()) hideShadow();
   showInputPreview();
@@ -4620,7 +4626,55 @@ function showDynamicPopup(changed: boolean): void {
   }
   dynamicPopup.show(dynamicPlace(), fresh);
 }
-view.onLayout = () => dynamicPopup?.replace(dynamicPlace());
+view.onLayout = () => {
+  dynamicPopup?.replace(dynamicPlace());
+  elementPopup?.replace(elementPlace());
+};
+
+// --- Item L10i8: the other element popups (elementPopup.ts: the harp pedal diagram's and the capo's), downloaded with
+// the first one, while their element is selected alone, out of note input and of a grip's drag
+let elementPopup: import('./elementPopup').ElementPopup | null = null;
+let elementLoading: Promise<unknown> | null = null;
+/** A control of the popup was used: the reply's selection is the same element's */
+let elementApplied = false;
+function elementPlace(): import('./elementPopup').ElementPlace | null {
+  const popup = selectionShown?.popup;
+  if (!popup || inNoteInput() || gripPressed) return null;
+  const box = view.pageBox(popup.page, popup.box);
+  if (!box) return null;
+  const staffBox = popup.type === 'harp' && popup.staff ? view.pageBox(popup.page, [popup.box[0], popup.staff[0], popup.box[2], popup.staff[1]]) : null;
+  return { ...box, staff: staffBox && { top: staffBox.top, height: staffBox.height } };
+}
+function showElementPopup(changed: boolean): void {
+  const popup = selectionShown?.popup;
+  const fresh = changed && !elementApplied;
+  elementApplied = false;
+  if (!popup) {
+    elementPopup?.hide();
+    return;
+  }
+  if (!elementPopup) {
+    elementLoading ??= import('./elementPopup').then(({ ElementPopup }) => {
+      elementPopup = new ElementPopup({
+        apply: (args) => {
+          elementApplied = true;
+          void noteAction('element-popup', args);
+        },
+        leave: () => desk.focus({ preventScroll: true }),
+      });
+      showElementPopup(true);
+    });
+    return;
+  }
+  if (elementPopup.el.parentElement !== view.pages) view.pages.append(elementPopup.el);
+  elementPopup.show(popup, elementPlace(), fresh);
+}
+/** AbstractNotationPaintView::moveCanvas and setScaling: the view scrolled or zoomed by the user closes the popups */
+function dismissElementPopups(): void {
+  dynamicPopup?.dismiss();
+  elementPopup?.dismiss();
+}
+view.onUserScroll = dismissElementPopups;
 
 let pageFrame = 0;
 function showPage(): void {
@@ -5270,12 +5324,20 @@ async function toEndOfScore(): Promise<void> {
   if (score !== current || inEngineScore() !== score) return;
   const reply = (await engine.request('selectAction', { code: 'page-end' }).catch(() => null)) as SelectionReply | null;
   const end = reply?.selection.end;
-  if (end && score === current) view.toEnd(...end);
+  if (end && score === current) {
+    dismissElementPopups();
+    view.toEnd(...end);
+  }
 }
 
 /** Item L10i6: "notation-popup-menu" (AbstractNotationPaintView::toggleElementPopup) for the element selected: the
- *  dynamics popup, the only element popup here, hidden or shown again. */
+ *  dynamics popup, hidden or shown again; item L10i8: or the popup of the harp pedal diagram or the capo. */
 function toggleElementPopup(): void {
+  const popup = selectionShown?.popup;
+  if (popup) {
+    if (elementPopup) elementPopup.toggle(popup, elementPlace());
+    return;
+  }
   if (!selectionShown?.dynamic || !dynamicPopup) return;
   dynamicPopup.toggle(dynamicPlace());
 }
@@ -5730,11 +5792,12 @@ const COMMANDS: Record<string, Command> = {
   ),
   // Item L10i6: the view's keys (NotationViewInputController: PgDown and PgUp, Ctrl+PgDown and Ctrl+PgUp, Home and End),
   // with the score in focus (a list in a panel keeps its own Home and End)
-  'scr-next': { ...needsScore, notation: true, run: () => view.moveScreen(-1) },
-  'scr-prev': { ...needsScore, notation: true, run: () => view.moveScreen(1) },
-  'page-next': { ...needsScore, notation: true, run: () => view.movePage(-1) },
-  'page-prev': { ...needsScore, notation: true, run: () => view.movePage(1) },
-  'page-top': { ...needsScore, notation: true, run: () => view.toStart() },
+  // (item L10i8: these move the canvas, moveCanvas, which hides the element popups)
+  'scr-next': { ...needsScore, notation: true, run: () => (dismissElementPopups(), view.moveScreen(-1)) },
+  'scr-prev': { ...needsScore, notation: true, run: () => (dismissElementPopups(), view.moveScreen(1)) },
+  'page-next': { ...needsScore, notation: true, run: () => (dismissElementPopups(), view.movePage(-1)) },
+  'page-prev': { ...needsScore, notation: true, run: () => (dismissElementPopups(), view.movePage(1)) },
+  'page-top': { ...needsScore, notation: true, run: () => (dismissElementPopups(), view.toStart()) },
   'page-end': { ...needsScore, notation: true, run: () => void toEndOfScore() },
   // Item L10i6: toggles the popup of the element selected (togglePopupForItemIfSupports); the dynamics' is the only one
   'notation-popup-menu': { ...needsScore, run: toggleElementPopup },
@@ -5784,6 +5847,12 @@ const COMMANDS: Record<string, Command> = {
           ...command,
           ...(code === 'add-dynamic' ? { enabled: () => parts() && !!selectionShown?.bar?.noteRest } : {}),
           run: () => {
+            // Item L10i8: F2 on an element with a popup that is not a text shows or hides the popup instead
+            // (startEditSelectedElement: "notation-popup-menu"), not the editing by its grips
+            if (code === 'edit-element' && selectionShown?.popup) {
+              toggleElementPopup();
+              return;
+            }
             primeTextEdit(view.textInput);
             void noteAction(code);
           },
@@ -6103,10 +6172,15 @@ void menuDataReady.then((menus) => {
     for (const entry of list) {
       if (!entry) continue;
       if (Array.isArray(entry.sub)) walk(entry.sub);
-      else if (entry.k && COMMANDS[entry.c] && !ACTIONS[entry.c]?.k && !SHORTCUTS[entry.k]?.includes(entry.c)) (SHORTCUTS[entry.k] ??= []).push(entry.c);
+      else if (entry.k && COMMANDS[entry.c] && !ACTIONS[entry.c]?.k) {
+        // Item L10i8: a key sequence list ("F2; Alt+Shift+E", Edit element's) is each of its keys
+        for (const key of entry.k.split('; ')) if (!SHORTCUTS[key]?.includes(entry.c)) (SHORTCUTS[key] ??= []).push(entry.c);
+      }
     }
   };
   walk(menus);
+  // Item L10i8: and the context menu's (Edit element, F2, is only there)
+  walk(Object.values(contextMenuData ?? {}));
 });
 
 /** The browser's names of keys that Qt's key sequences (shortcuts.xml) name otherwise (item L5j2: the arrows). */
