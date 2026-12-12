@@ -1,0 +1,10 @@
+[
+  {"name":"a rest, Select > Similar, V: every rest hidden","view":[405,200,1169],"keys":["find:3","sel:notation-move-right:right","sel:select-similar:ctrl+alt+shift+f9","act:toggle-visible:v"]},
+  {"name":"Undo","keys":["undo"]},
+  {"name":"a note of the lower staff clicked, Select > Similar on this staff, V: that staff's notes hidden","keys":["find:2","eng:pick 1221,561","app:click:1221,561 wait:900","sel:select-similar-staff:ctrl+alt+shift+f10","act:toggle-visible:v"]},
+  {"name":"Undo","keys":["undo"]},
+  {"name":"a note clicked, another Shift+clicked on the staff below, Select > Similar in this range, V","keys":["find:3","esc","eng:pick 935,463","app:click:935,463 wait:900","eng:pick 1221,561 shift","app:click:1221,561,shift wait:900","sel:select-similar-range:ctrl+alt+shift+f11","act:toggle-visible:v"]},
+  {"name":"Undo","keys":["undo"]},
+  {"name":"a measure chosen, a note in it right-clicked: the range kept, V","keys":["find:3","eng:rpick 935,463","app:rclick:935,463 wait:2500 shotall:s07menu key:esc wait:900","act:toggle-visible:v"]},
+  {"name":"a note chosen, another right-clicked: that one chosen, its menu shown and closed, V","keys":["find:3","sel:notation-move-right:right","eng:rpick 1221,561","app:rclick:1221,561 wait:2500 shotall:s08menu key:esc wait:900","act:toggle-visible:v"]}
+]

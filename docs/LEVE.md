@@ -67,7 +67,11 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
-- [ ] **L10i. Histórico, Encontrar, navegação e filtro de seleção [Opus]**: os dois painéis, Ctrl+F, selecionar semelhantes, menu de contexto (com Adicionar > Imagem e Texto nos quadros, o `add-image` do L10b e o `frame-text` do L10c, já prontos no motor).
+- [ ] **L10i2. Encontrar / Ir para (Ctrl+F) [Opus]**: o SearchPopup (compasso, ensaio, página) e o que ele seleciona; o app escolhe o compasso na pauta da seleção anterior (achado no L10i), e o `find:` do `check-chords` hoje usa sempre a pauta 1.
+- [ ] **L10i3. Painel Histórico [Opus]**: o UndoHistoryPanel (a lista das mudanças, voltar a uma delas).
+- [ ] **L10i4. Painel Filtro de seleção [Opus]**: o NotationSelectionFilter (vozes e tipos), e o que ele tira da seleção.
+- [ ] **L10i5. Selecionar > Mais… [Opus]**: os diálogos de selecionar elementos e notas (`select-dialog`; o item do menu de contexto já existe, desligado).
+- [ ] **L10i6. Teclas de navegação e o resto do menu de contexto [Opus]**: next/prev-track, -frame, -system, top-staff, empty-trailing-measure, page-*, scr-*, get-location, `notation-popup-menu`; no menu de contexto, Customizar kit e Selecionar instrumento (hoje desligados).
 - [ ] **L10k. Página, sistemas e quebras [Opus]**: Definições da página (o botão das Propriedades segue o comando `page-settings`), Compassos por sistema, Espaçamento, redefinições, quebras.
 - [ ] **L10l. Ferramentas [Opus]**: Transpor, Explodir, Implodir, Vozes, barras, reescrever alturas, reagrupar ritmos.
 - [ ] **L10m. Exibir, zoom e tom de concerto [Opus]**: Visualizar > Exibir, a visão contínua, o zoom, o tom de concerto, as caixas Exibir das Propriedades (seguem os comandos; os botões de sistema são só da visão de página) (a quebra de seção e o espaçador só então se selecionam).

@@ -1503,12 +1503,15 @@
     </SC>
   <SC>
     <key>select-similar</key>
+    <seq>Ctrl+Alt+Shift+F9</seq>
     </SC>
   <SC>
     <key>select-similar-range</key>
+    <seq>Ctrl+Alt+Shift+F11</seq>
     </SC>
   <SC>
     <key>select-similar-staff</key>
+    <seq>Ctrl+Alt+Shift+F10</seq>
     </SC>
   <SC>
     <key>select-dialog</key>

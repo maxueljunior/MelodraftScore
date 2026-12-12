@@ -1456,6 +1456,19 @@ body.dropping .drop {
 }
 
 /* Menus */
+/* Item L10i: the context menu holding the keyboard itself shows it on its items, not around it */
+.pop[tabindex]:focus {
+  outline: none;
+}
+
+/* Item L10i: the point the score's context menu opens at */
+.ctx-anchor {
+  position: fixed;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
 .pop {
   position: fixed;
   z-index: 20;

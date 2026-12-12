@@ -59,6 +59,28 @@ bool outgoingDragAllowed(const mu::engraving::EngravingItem* element);
 //! be dragged out, which is then selected alone; else nothing changes
 bool selectionOutgoingPress(mu::engraving::Score* score, const muse::PointF& pos, double width, SelectionClick& out);
 
+//! Item L10i: a press of the right button at `pos` (NotationViewInputController::mousePressEvent with Qt::RightButton:
+//! the hit element context set, mousePress_considerSelect, which leaves an element already selected and a range that
+//! holds it as they are, mousePress_seekSelection, then handleRightClick, which shows the context menu: contextMenuJson)
+SelectionClick selectionRightClick(mu::engraving::Score* score, const muse::PointF& pos, double width, int modifiers);
+
+//! Item L10i: what the score's context menu shows (NotationContextMenuModel::loadItems, with the element type of
+//! NotationViewInputController::selectionType and its tests), as JSON: {"kind": the list of items (makeItemsByElementType:
+//! "measure", "page", "staff-text", "system-text", "timesig", "instrument-name", "harmony", "fret", "instrument-change",
+//! "vbox", "hbox", "hairpin", "gradual-tempo", "text" or "element"), "single" (isSingleSelection), "range", "current"
+//! (canSelectSimilar: an element hit or selected alone), "editing" (isTextEditingStarted), "editable" (the current
+//! element's isEditable), "inFretBox", "linkedFret" (a chord symbol on a fretboard diagram), "fretHarmony" (a diagram with
+//! its chord symbol), "snapPrev" and "snapNext" (a hairpin's or a gradual tempo change's snaps, null without them),
+//! "drumset" (isDrumsetStaff), "playCount" (a text on a barline), "style": [page, subpage] (EditStyleUtils, [] or one),
+//! "at": [page, x, y] where the keyboard opens it (selectionElementPos, on its page, the units multiplied by `scale`;
+//! null for none)}
+std::string contextMenuJson(mu::engraving::Score* score, double scale);
+
+//! Item L10i: a press of the right button that hits nothing (off the pages): the hit context let go
+//! (setHitElementContext with no element), the grip's and the element's editing ended (mousePress_considerGrip, "End
+//! editing"); the selection stays.
+void selectionPressNothing(mu::engraving::Score* score);
+
 //! The same click on `hit` (a measure, by the tools), at the staff `staff`
 SelectionClick selectionClickOn(mu::engraving::Score* score, mu::engraving::EngravingItem* hit, size_t staff, int modifiers,
                                 const muse::PointF& pos);
@@ -71,7 +93,9 @@ bool selectionClear(mu::engraving::Score* score);
 //! "first-element", "last-element", "next-element", "prev-element", "next-segment-element", "prev-segment-element"),
 //! the range made longer ("select-next-chord", "select-prev-chord", "select-next-measure", "select-prev-measure",
 //! "select-staff-above", "select-staff-below", "select-begin-line", "select-end-line", "select-begin-score",
-//! "select-end-score"), "notation-select-all" and "notation-select-section". False for another code. (While the score
+//! "select-end-score"), "notation-select-all" and "notation-select-section"; item L10i: "select-similar",
+//! "select-similar-staff" and "select-similar-range" (NotationActionController::selectAllSimilarElements, InStaff and
+//! InRange). False for another code. (While the score
 //! plays, the arrows move the playback instead: the page sends them there.)
 bool selectionAction(mu::engraving::Score* score, const std::string& code, SelectionClick& out);
 

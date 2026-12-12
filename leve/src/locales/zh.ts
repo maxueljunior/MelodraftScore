@@ -37,6 +37,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   panelOptions: '更多选项',
   notYet: '暂不可用',
   notYetOf: '%1：暂不可用',
+  contextMenu: '上下文菜单',
   panelEmpty: '暂不可用。可使用乐谱上方的音符输入工具栏输入音符。',
   propsEmpty: '选择乐谱中的音符或其他元素，即可在此查看其属性。',
   propsFailed: '无法加载属性。请关闭面板后重新打开以再次尝试。',

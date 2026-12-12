@@ -17,8 +17,13 @@
 #include "engraving/dom/chord.h"
 #include "engraving/dom/engravingitem.h"
 #include "engraving/dom/fret.h"
+#include "engraving/dom/gradualtempochange.h"
+#include "engraving/dom/hairpin.h"
 #include "engraving/dom/harmony.h"
+#include "engraving/dom/instrument.h"
 #include "engraving/dom/measure.h"
+#include "engraving/dom/text.h"
+#include "engraving/dom/textline.h"
 #include "engraving/dom/navigate.h"
 #include "engraving/dom/note.h"
 #include "engraving/dom/notedot.h"
@@ -48,6 +53,47 @@ const EngravingItem* s_play = nullptr;
 //! Item L10b: NotationInteraction::hitElementContext's element, kept only when it is a measure or a frame (what
 //! contextItem gives Add > Image); checked against the score's measures before it is used (hitContext)
 const MeasureBase* s_hitMeasure = nullptr;
+//! Item L10i: the whole hitElementContext (the element and the staff the last press hit: NotationContextMenuModel and
+//! selectionType read it), and NotationSelection::lastElementHit (onElementHit, which "select-similar-range" reads);
+//! checked against the score before they are used (inScore)
+EngravingItem* s_hitElement = nullptr;
+const Staff* s_hitStaff = nullptr;
+EngravingItem* s_lastHit = nullptr;
+
+//! Whether `item` is still an element of `score` (an edit or an undo may have taken it away since it was hit)
+bool inScore(Score* score, const EngravingItem* item)
+{
+    if (!score || !item) {
+        return false;
+    }
+    if (item->isMeasureBase()) {
+        for (const MeasureBase* measure = score->first(); measure; measure = measure->next()) {
+            if (measure == item) {
+                return true;
+            }
+        }
+        return false;
+    }
+    bool found = false;
+    score->scanElements([&found, item](EngravingItem* e) {
+        found = found || e == item;
+    });
+    return found;
+}
+
+//! The staff of the hit context, while it is one of `score`'s
+const Staff* hitStaffOf(const Score* score)
+{
+    if (!score) {
+        return nullptr;
+    }
+    for (const Staff* staff : score->staves()) {
+        if (staff == s_hitStaff) {
+            return staff;
+        }
+    }
+    return nullptr;
+}
 
 //! NotationInteraction::elementIsLess
 bool elementIsLess(const EngravingItem* e1, const EngravingItem* e2)
@@ -230,6 +276,7 @@ EngravingItem* hitElement(Score* score, const PointF& pos, double width)
         return nullptr;
     }
     s_lastHitTick = elements.back()->tick().ticks();
+    s_lastHit = elements.back();
     return elements.back();
 }
 
@@ -557,6 +604,175 @@ bool rangeContainsPoint(const Score* score, const PointF& point)
     }
     return false;
 }
+
+//! NotationViewInputController::mousePress_seekSelection: where the playback goes after a press on `hit`
+void seekSelection(const Score* score, const EngravingItem* hit, leve::SelectionClick& out)
+{
+    const Selection& selection = score->selection();
+    const std::vector<EngravingItem*>& elements = selection.elements();
+    if (!elements.empty()) {
+        if (!selection.isRange()) {
+            out.seekTick = elements.back()->tick().ticks();
+        } else {
+            const EngravingItem* elementToSeek = hit;
+            for (const EngravingItem* element : elements) {
+                if (!element || element == elementToSeek) {
+                    continue;
+                }
+                if (!seekAllowed(element)) {
+                    continue;
+                }
+                if (elementToSeek && elementToSeek->tick() <= element->tick()) {
+                    continue;
+                }
+                elementToSeek = element;
+            }
+            if (elementToSeek) {
+                out.seekTick = elementToSeek->tick().ticks();
+            }
+        }
+    }
+    //! (a range just made seeks to its start first: onSelectionChanged's seekRangeSelection, then this)
+    if (out.seekTick < 0 && selection.isRange() && !out.wasRange) {
+        out.seekTick = selection.tickStart().ticks();
+    }
+}
+
+//! EditStyleUtils::pageCodeForElement
+std::string stylePageOf(const EngravingItem* element)
+{
+    switch (element->type()) {
+    case ElementType::SCORE: return "score";
+    case ElementType::PAGE: return "spacing";
+    case ElementType::INSTRUMENT_NAME:
+    case ElementType::TEXT:
+    case ElementType::HARP_DIAGRAM:
+        if (element->isText() && (toText(element)->textStyleType() == TextStyleType::FOOTER
+                                  || toText(element)->textStyleType() == TextStyleType::HEADER)) {
+            return "header-and-footer";
+        }
+        return "text-styles";
+    case ElementType::MEASURE_NUMBER:
+    case ElementType::MMREST_RANGE: return "measure-number";
+    case ElementType::BRACKET:
+    case ElementType::BRACKET_ITEM:
+    case ElementType::SYSTEM_DIVIDER: return "system";
+    case ElementType::CLEF:
+    case ElementType::KEYSIG:
+    case ElementType::TIMESIG: return "clefs-key-and-time-signatures";
+    case ElementType::ACCIDENTAL: return "accidentals";
+    case ElementType::MEASURE: return "spacing";
+    case ElementType::BAR_LINE: return "barlines";
+    case ElementType::NOTE:
+    case ElementType::CHORD:
+    case ElementType::STEM:
+    case ElementType::STEM_SLASH:
+    case ElementType::LEDGER_LINE:
+    case ElementType::NOTEDOT: return "notes";
+    case ElementType::REST:
+    case ElementType::MMREST: return "rests";
+    case ElementType::MEASURE_REPEAT:
+    case ElementType::PLAY_COUNT_TEXT: return "repeats";
+    case ElementType::BEAM: return "beams";
+    case ElementType::TUPLET: return "tuplets";
+    case ElementType::ARPEGGIO: return "arpeggios";
+    case ElementType::SLUR:
+    case ElementType::SLUR_SEGMENT:
+    case ElementType::TIE:
+    case ElementType::TIE_SEGMENT:
+    case ElementType::LAISSEZ_VIB:
+    case ElementType::LAISSEZ_VIB_SEGMENT:
+    case ElementType::PARTIAL_TIE:
+    case ElementType::PARTIAL_TIE_SEGMENT: return "slurs-and-ties";
+    case ElementType::HAMMER_ON_PULL_OFF:
+    case ElementType::HAMMER_ON_PULL_OFF_SEGMENT:
+    case ElementType::HAMMER_ON_PULL_OFF_TEXT: return "hammer-ons-pull-offs-and-tapping";
+    case ElementType::HAIRPIN:
+    case ElementType::HAIRPIN_SEGMENT: return "dynamics-hairpins";
+    case ElementType::VOLTA:
+    case ElementType::VOLTA_SEGMENT: return "volta";
+    case ElementType::OTTAVA:
+    case ElementType::OTTAVA_SEGMENT: return "ottava";
+    case ElementType::PEDAL:
+    case ElementType::PEDAL_SEGMENT: return "pedal";
+    case ElementType::TRILL:
+    case ElementType::TRILL_SEGMENT: return "trill";
+    case ElementType::VIBRATO:
+    case ElementType::VIBRATO_SEGMENT: return "vibrato";
+    case ElementType::BEND:
+    case ElementType::GUITAR_BEND:
+    case ElementType::GUITAR_BEND_SEGMENT:
+    case ElementType::GUITAR_BEND_HOLD:
+    case ElementType::GUITAR_BEND_HOLD_SEGMENT:
+    case ElementType::GUITAR_BEND_TEXT: return "bend";
+    case ElementType::TEXTLINE: return toTextLine(element)->systemFlag() ? "system-text-line" : "text-line";
+    case ElementType::TEXTLINE_SEGMENT: return toTextLineSegment(element)->systemFlag() ? "system-text-line" : "text-line";
+    case ElementType::GLISSANDO:
+    case ElementType::GLISSANDO_SEGMENT:
+    case ElementType::NOTELINE:
+    case ElementType::NOTELINE_SEGMENT: return "glissando-note-line";
+    case ElementType::ARTICULATION: return "articulations-and-ornaments";
+    case ElementType::FERMATA: return "fermatas";
+    case ElementType::PLAYTECH_ANNOTATION:
+    case ElementType::STAFF_TEXT: return "staff-text";
+    case ElementType::TEMPO_TEXT: return "tempo-text";
+    case ElementType::LYRICS:
+    case ElementType::LYRICSLINE:
+    case ElementType::PARTIAL_LYRICSLINE:
+    case ElementType::LYRICSLINE_SEGMENT:
+    case ElementType::PARTIAL_LYRICSLINE_SEGMENT: return "lyrics";
+    case ElementType::EXPRESSION: return "expression";
+    case ElementType::DYNAMIC: return "dynamics-hairpins";
+    case ElementType::REHEARSAL_MARK: return "rehearsal-marks";
+    case ElementType::FIGURED_BASS: return "figured-bass";
+    case ElementType::HARMONY: return "chord-symbols";
+    case ElementType::FRET_DIAGRAM: return "fretboard-diagrams";
+    default: return std::string();
+    }
+}
+
+//! EditStyleUtils::subPageCodeForElement: the text style of a text on the page "text-styles", by the code of
+//! ALL_TEXT_STYLE_SUBPAGE_CODES, which is the text style's name written in the file (TConv::toXml) but for these
+std::string styleSubPageOf(const EngravingItem* element)
+{
+    if (stylePageOf(element) != "text-styles" || !element->isTextBase()) {
+        return std::string();
+    }
+    static const std::map<TextStyleType, const char*> codes = {
+        { TextStyleType::TITLE, "title" }, { TextStyleType::SUBTITLE, "subtitle" }, { TextStyleType::COMPOSER, "composer" },
+        { TextStyleType::LYRICIST, "poet" }, { TextStyleType::TRANSLATOR, "translator" }, { TextStyleType::FRAME, "frame" },
+        { TextStyleType::INSTRUMENT_EXCERPT, "instrument-name-part" }, { TextStyleType::INSTRUMENT_LONG, "instrument-name-long" },
+        { TextStyleType::INSTRUMENT_SHORT, "instrument-name-short" }, { TextStyleType::INSTRUMENT_CHANGE, "instrument-change" },
+        { TextStyleType::HEADER, "header" }, { TextStyleType::FOOTER, "footer" }, { TextStyleType::COPYRIGHT, "copyright" },
+        { TextStyleType::PAGE_NUMBER, "page-number" }, { TextStyleType::MEASURE_NUMBER, "measure-number" },
+        { TextStyleType::MEASURE_NUMBER_ALTERNATE, "measure-number-alternate" }, { TextStyleType::MMREST_RANGE, "multimeasure-rest-range" },
+        { TextStyleType::TEMPO, "tempo" }, { TextStyleType::TEMPO_CHANGE, "tempo-change" }, { TextStyleType::METRONOME, "metronome" },
+        { TextStyleType::REPEAT_PLAY_COUNT, "repeat-play-count" }, { TextStyleType::REPEAT_LEFT, "repeat-text-left" },
+        { TextStyleType::REPEAT_RIGHT, "repeat-text-right" }, { TextStyleType::REHEARSAL_MARK, "rehearsal-mark" },
+        { TextStyleType::SYSTEM, "system" }, { TextStyleType::STAFF, "staff" }, { TextStyleType::EXPRESSION, "expression" },
+        { TextStyleType::HAIRPIN, "hairpin" }, { TextStyleType::LYRICS_ODD, "lyrics-odd-lines" },
+        { TextStyleType::LYRICS_EVEN, "lyrics-even-lines" }, { TextStyleType::HARMONY_A, "chord-symbols" },
+        { TextStyleType::HARMONY_B, "chord-symbols-alternate" }, { TextStyleType::HARMONY_ROMAN, "roman-numeral-analysis" },
+        { TextStyleType::HARMONY_NASHVILLE, "nashville-number" }, { TextStyleType::TUPLET, "tuplet" },
+        { TextStyleType::ARTICULATION, "articulation" }, { TextStyleType::STICKING, "sticking" }, { TextStyleType::FINGERING, "fingering" },
+        { TextStyleType::TAB_FRET_NUMBER, "tab-fret-number" }, { TextStyleType::LH_GUITAR_FINGERING, "lh-guitar-fingering" },
+        { TextStyleType::RH_GUITAR_FINGERING, "rh-guitar-fingering" },
+        { TextStyleType::HAMMER_ON_PULL_OFF, "hammer-ons-pull-offs-and-tapping" }, { TextStyleType::STRING_NUMBER, "string-number" },
+        { TextStyleType::STRING_TUNINGS, "string-tunings" }, { TextStyleType::FRET_DIAGRAM_FINGERING, "fretboard-diagram-fingering" },
+        { TextStyleType::FRET_DIAGRAM_FRET_NUMBER, "fretboard-diagram-fret-number" },
+        { TextStyleType::HARP_PEDAL_DIAGRAM, "harp-pedal-diagram" }, { TextStyleType::HARP_PEDAL_TEXT_DIAGRAM, "harp-pedal-text-diagram" },
+        { TextStyleType::TEXTLINE, "text-line" }, { TextStyleType::SYSTEM_TEXTLINE, "system-text-line" },
+        { TextStyleType::NOTELINE, "note-line" }, { TextStyleType::VOLTA, "volta" }, { TextStyleType::OTTAVA, "ottava" },
+        { TextStyleType::GLISSANDO, "glissando" }, { TextStyleType::PEDAL, "pedal" }, { TextStyleType::BEND, "bend" },
+        { TextStyleType::LET_RING, "let-ring" }, { TextStyleType::WHAMMY_BAR, "whammy-bar" }, { TextStyleType::PALM_MUTE, "palm-mute" },
+        { TextStyleType::USER1, "user1" }, { TextStyleType::USER2, "user2" }, { TextStyleType::USER3, "user3" },
+        { TextStyleType::USER4, "user4" }, { TextStyleType::USER5, "user5" }, { TextStyleType::USER6, "user6" },
+        { TextStyleType::USER7, "user7" }, { TextStyleType::USER8, "user8" }, { TextStyleType::USER9, "user9" },
+        { TextStyleType::USER10, "user10" }, { TextStyleType::USER11, "user11" }, { TextStyleType::USER12, "user12" },
+    };
+    const auto found = codes.find(toTextBase(element)->textStyleType());
+    return found == codes.end() ? std::string() : found->second;
+}
 }
 
 std::vector<RectF> leve::selectionRangeArea(const Score* score)
@@ -574,8 +790,10 @@ leve::SelectionClick leve::selectionClick(Score* score, const PointF& pos, doubl
     EngravingItem* hit = hitElement(score, pos, width);
     HitMeasureData staff = hitMeasure(score, pos);
     const size_t hitStaff = staff.staff ? staff.staff->idx() : muse::nidx;
-    //! (setHitElementContext; item L10b)
+    //! (setHitElementContext; item L10b; item L10i: all of it)
     s_hitMeasure = hit && hit->isMeasureBase() ? toMeasureBase(hit) : nullptr;
+    s_hitElement = hit;
+    s_hitStaff = staff.staff;
 
     if (playing) {
         //! playbackController()->seekElement(hitElement)
@@ -673,6 +891,8 @@ bool leve::selectionOutgoingPress(Score* score, const PointF& pos, double width,
     }
     HitMeasureData staff = hitMeasure(score, pos);
     s_hitMeasure = nullptr;
+    s_hitElement = hit;
+    s_hitStaff = staff.staff;
     leve::editEndGrip(score);
     out.wasRange = score->selection().isRange();
     notationSelect(score, { hit }, SelectType::SINGLE, staff.staff ? staff.staff->idx() : muse::nidx, false, out);
@@ -721,37 +941,7 @@ leve::SelectionClick leve::selectionClickOn(Score* score, EngravingItem* hit, si
         }
     }
 
-    //! mousePress_seekSelection
-    {
-        const Selection& selection = score->selection();
-        const std::vector<EngravingItem*>& elements = selection.elements();
-        if (!elements.empty()) {
-            if (!selection.isRange()) {
-                out.seekTick = elements.back()->tick().ticks();
-            } else {
-                const EngravingItem* elementToSeek = hit;
-                for (const EngravingItem* element : elements) {
-                    if (!element || element == elementToSeek) {
-                        continue;
-                    }
-                    if (!seekAllowed(element)) {
-                        continue;
-                    }
-                    if (elementToSeek && elementToSeek->tick() <= element->tick()) {
-                        continue;
-                    }
-                    elementToSeek = element;
-                }
-                if (elementToSeek) {
-                    out.seekTick = elementToSeek->tick().ticks();
-                }
-            }
-        }
-        //! (a range just made seeks to its start first: onSelectionChanged's seekRangeSelection, then this)
-        if (out.seekTick < 0 && selection.isRange() && !out.wasRange) {
-            out.seekTick = selection.tickStart().ticks();
-        }
-    }
+    seekSelection(score, hit, out);
 
     //! handleLeftClick (item L5j2): the element hit, heard when it is selected (PlaybackController::playElements)
     if (hit && hit->selected() && hit->isPlayable()) {
@@ -789,6 +979,185 @@ leve::SelectionClick leve::selectionClickOn(Score* score, EngravingItem* hit, si
     return out;
 }
 
+leve::SelectionClick leve::selectionRightClick(Score* score, const PointF& pos, double width, int modifiers)
+{
+    //! NotationViewInputController::mousePressEvent: the element and the staff hit (setHitElementContext)
+    EngravingItem* hit = hitElement(score, pos, width);
+    HitMeasureData staff = hitMeasure(score, pos);
+    const size_t hitStaff = staff.staff ? staff.staff->idx() : muse::nidx;
+    s_hitMeasure = hit && hit->isMeasureBase() ? toMeasureBase(hit) : nullptr;
+    s_hitElement = hit;
+    s_hitStaff = staff.staff;
+
+    SelectionClick out;
+    out.wasRange = score->selection().isRange();
+    //! mousePress_considerGrip: a press not on a grip ends the grip's editing
+    leve::editEndGrip(score);
+    //! End editing, no element hit
+    if (!hit) {
+        leve::editEnd(score);
+    }
+
+    //! mousePress_considerSelect with Qt::RightButton: an element already selected stays so, and so does a range that
+    //! holds the element or the point (m_shouldSelectOnLeftClickRelease, which the right button's release does not read)
+    const bool ctrl = modifiers & Ctrl;
+    const bool shift = modifiers & Shift;
+    if (hit && !hit->selected()) {
+        SelectType selectType = SelectType::SINGLE;
+        bool doIt = true;
+        if (shift) {
+            selectType = SelectType::RANGE;
+        } else if (ctrl) {
+            selectType = SelectType::ADD;
+        } else if (score->selection().isRange()
+                   && (rangeContainsItem(score, hit, hitStaff) || rangeContainsPoint(score, pos))) {
+            doIt = false;
+        }
+        if (doIt) {
+            notationSelect(score, { hit }, selectType, hitStaff, ctrl, out);
+        }
+    }
+
+    seekSelection(score, hit, out);
+    //! (handleRightClick: no sound, and the release does nothing: m_mouseDownInfo.dragAction is Nothing)
+    s_play = nullptr;
+    out.isRange = score->selection().isRange();
+    return out;
+}
+
+void leve::selectionPressNothing(Score* score)
+{
+    s_hitMeasure = nullptr;
+    s_hitElement = nullptr;
+    s_hitStaff = nullptr;
+    if (score) {
+        leve::editEndGrip(score);
+        leve::editEnd(score);
+    }
+}
+
+std::string leve::contextMenuJson(Score* score, double scale)
+{
+    if (!score) {
+        return "null";
+    }
+    const Selection& selection = score->selection();
+    //! NotationContextMenuModel::currentElement: the element hit, or else the one selected alone
+    EngravingItem* hit = inScore(score, s_hitElement) ? s_hitElement : nullptr;
+    const EngravingItem* element = hit ? hit : selection.element();
+
+    //! NotationViewInputController::selectionType
+    ElementType type = ElementType::PAGE;
+    if (hit) {
+        type = hit->type();
+    } else if (selection.isRange()) {
+        type = ElementType::MEASURE;
+    } else if (selection.element()) {
+        type = selection.element()->type();
+    }
+
+    //! makeItemsByElementType
+    std::string kind = "element";
+    switch (type) {
+    case ElementType::MEASURE: kind = "measure";
+        break;
+    case ElementType::PAGE: kind = "page";
+        break;
+    case ElementType::STAFF_TEXT: kind = "staff-text";
+        break;
+    case ElementType::SYSTEM_TEXT:
+    case ElementType::TRIPLET_FEEL: kind = "system-text";
+        break;
+    case ElementType::TIMESIG: kind = "timesig";
+        break;
+    case ElementType::INSTRUMENT_NAME: kind = "instrument-name";
+        break;
+    case ElementType::HARMONY: kind = "harmony";
+        break;
+    case ElementType::FRET_DIAGRAM: kind = "fret";
+        break;
+    case ElementType::INSTRUMENT_CHANGE: kind = "instrument-change";
+        break;
+    case ElementType::VBOX: kind = "vbox";
+        break;
+    case ElementType::HBOX: kind = "hbox";
+        break;
+    case ElementType::HAIRPIN_SEGMENT: kind = "hairpin";
+        break;
+    case ElementType::GRADUAL_TEMPO_CHANGE_SEGMENT: kind = "gradual-tempo";
+        break;
+    case ElementType::TEXT: kind = "text";
+        break;
+    default:
+        break;
+    }
+
+    const bool single = selection.element() != nullptr;
+    const auto flag = [](bool on) { return std::string(on ? "true" : "false"); };
+    std::string snapPrev = "null";
+    std::string snapNext = "null";
+    if (element && element->isHairpinSegment() && single) {
+        const Hairpin* hairpin = toHairpinSegment(element)->hairpin();
+        snapPrev = flag(hairpin->snapToItemBefore());
+        snapNext = flag(hairpin->snapToItemAfter());
+    } else if (element && element->isGradualTempoChangeSegment() && single) {
+        snapNext = flag(toGradualTempoChangeSegment(element)->tempoChange()->snapToItemAfter());
+    }
+
+    //! isDrumsetStaff: the staff hit, with a drumset at the element's tick
+    bool drumset = false;
+    if (const Staff* staff = hitStaffOf(score)) {
+        const Fraction tick = hit ? hit->tick() : Fraction(-1, 1);
+        drumset = staff->part()->instrument(tick)->drumset() != nullptr;
+    }
+
+    std::string style;
+    if (element) {
+        const std::string page = stylePageOf(element);
+        const std::string sub = styleSubPageOf(element);
+        style = page.empty() ? std::string() : "\"" + page + "\"" + (sub.empty() ? std::string() : ", \"" + sub + "\"");
+    }
+
+    //! selectionElementPos: the middle of the element hit, of the range's first rectangle, or of the element selected
+    std::string at = "null";
+    PointF point;
+    bool hasPoint = false;
+    if (hit) {
+        point = hit->canvasBoundingRect().center();
+        hasPoint = true;
+    } else if (selection.isRange()) {
+        const std::vector<RectF> area = leve::selectionRangeArea(score);
+        if (!area.empty()) {
+            point = area.front().center();
+            hasPoint = true;
+        }
+    } else if (selection.element()) {
+        point = selection.element()->canvasBoundingRect().center();
+        hasPoint = true;
+    }
+    if (hasPoint) {
+        for (const Page* page : score->pages()) {
+            if (page->ldata()->bbox().translated(page->pos()).contains(point)) {
+                at = "[" + std::to_string(page->pageNumber()) + ", " + std::to_string((point.x() - page->pos().x()) * scale) + ", "
+                     + std::to_string((point.y() - page->pos().y()) * scale) + "]";
+                break;
+            }
+        }
+    }
+
+    const bool isHarmony = element && element->isHarmony();
+    const bool isFret = element && element->isFretDiagram();
+    return "{\"kind\": \"" + kind + "\", \"single\": " + flag(single) + ", \"range\": " + flag(selection.isRange()) + ", \"current\": "
+           + flag(element != nullptr) + ", \"editing\": " + flag(leve::textEditing(score)) + ", \"editable\": "
+           + flag(element && element->isEditable()) + ", \"inFretBox\": "
+           + flag((isHarmony && toHarmony(element)->isInFretBox()) || (isFret && toFretDiagram(element)->isInFretBox()))
+           + ", \"linkedFret\": " + flag(isHarmony && element->explicitParent() && element->explicitParent()->isFretDiagram())
+           + ", \"fretHarmony\": " + flag(isFret && toFretDiagram(element)->harmony() != nullptr) + ", \"snapPrev\": " + snapPrev
+           + ", \"snapNext\": " + snapNext + ", \"drumset\": " + flag(drumset) + ", \"playCount\": "
+           + flag(element && element->isText() && element->parentItem() && element->parentItem()->isBarLine()) + ", \"style\": ["
+           + style + "], \"at\": " + at + "}";
+}
+
 bool leve::selectionClear(Score* score)
 {
     s_play = nullptr;
@@ -801,6 +1170,10 @@ bool leve::selectionClear(Score* score)
     }
     score->deselectAll();
     leve::noteInputSelectionNotify(score);
+    //! Item L10i: setHitElementContext(HitElementContext())
+    s_hitMeasure = nullptr;
+    s_hitElement = nullptr;
+    s_hitStaff = nullptr;
     return true;
 }
 
@@ -896,6 +1269,9 @@ void leve::selectionForget()
 {
     s_lastHitTick = -1;
     s_hitMeasure = nullptr;
+    s_hitElement = nullptr;
+    s_hitStaff = nullptr;
+    s_lastHit = nullptr;
     s_play = nullptr;
     s_news = SelectionNews();
     s_toldRange = false;
@@ -1202,6 +1578,48 @@ bool leve::selectionAction(Score* score, const std::string& code, SelectionClick
     int play = 0; //! 0 nothing, 1 the element, 2 its chord
     const EngravingItem* show = nullptr;
     const bool hasSelection = !score->selection().isNone();
+
+    //! Item L10i: NotationActionController::selectAllSimilarElements, selectAllSimilarElementsInStaff and
+    //! selectAllSimilarElementsInRange (registered with hasSelection; neither a seek nor a sound after them)
+    if (code == "select-similar" || code == "select-similar-staff" || code == "select-similar-range") {
+        if (hasSelection && code == "select-similar-range") {
+            //! (Score::selectSimilarInRange on NotationSelection::lastElementHit)
+            if (EngravingItem* lastHit = inScore(score, s_lastHit) ? s_lastHit : nullptr) {
+                score->selectSimilarInRange(lastHit);
+            }
+        } else if (EngravingItem* selected = hasSelection ? score->selection().element() : nullptr) {
+            //! elementsFilterOptions and NotationElements::elements (filterElements: Score::collectMatch on every element)
+            ElementPattern pattern;
+            pattern.type = static_cast<int>(selected->type());
+            pattern.subtype = -1;
+            pattern.subtypeValid = false;
+            if (selected->isNote()) {
+                pattern.subtype = toNote(selected)->chord()->isGrace() ? -1 : selected->subtype();
+            } else if (selected->isHairpinSegment() || selected->isHarmony()) {
+                pattern.subtype = selected->subtype();
+                pattern.subtypeValid = true;
+            }
+            pattern.staffStart = muse::nidx;
+            pattern.staffEnd = muse::nidx;
+            if (code == "select-similar-staff") {
+                pattern.staffStart = selected->staffIdx();
+                pattern.staffEnd = pattern.staffStart + 1;
+            }
+            pattern.voice = muse::nidx;
+            score->scanElements([&pattern](EngravingItem* item) { Score::collectMatch(&pattern, item); });
+            if (!pattern.el.empty()) {
+                //! interaction->clearSelection(), then select(elements, SelectType::ADD)
+                SelectionClick cleared;
+                leve::selectionClear(score);
+                notationSelect(score, pattern.el, SelectType::ADD, 0, false, cleared);
+            }
+        }
+        out.changed = before.changed(score->selection());
+        leve::noteInputSelectionNotify(score);
+        s_play = nullptr;
+        out.isRange = score->selection().isRange();
+        return true;
+    }
 
     const bool right = code == "notation-move-right" || code == "notation-move-right-quickly";
     const bool left = code == "notation-move-left" || code == "notation-move-left-quickly";

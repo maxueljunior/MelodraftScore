@@ -47,6 +47,7 @@ import {
   type InstrumentsCatalog,
   type ScoreOrders,
   type SelectionState,
+  type ContextMenuState,
   type LayoutState,
   type StaffSettings,
   type MetersEvent,
@@ -2490,6 +2491,13 @@ async function handle(data: EngineRequest): Promise<void> {
         if (!engine || !opened) throw new Error('no score is open');
         reply({ id: data.id, ok: true, result: selectionReply(text(engine.ccall('leve_selection', 'number'))) });
         break;
+      case 'contextMenu': {
+        // Item L10i
+        if (!engine || !opened) throw new Error('no score is open');
+        const json = text(engine.ccall('leve_context_menu', 'number', ['number'], [data.press ? 1 : 0]));
+        reply({ id: data.id, ok: true, result: json === null ? null : (JSON.parse(json) as ContextMenuState) });
+        break;
+      }
       case 'selectAction': {
         if (!engine || !opened) throw new Error('no score is open');
         const json = text(engine.ccall('leve_select_action', 'number', ['string'], [data.code]));

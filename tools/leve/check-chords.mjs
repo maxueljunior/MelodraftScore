@@ -23,6 +23,9 @@
 // copy, the system clipboard's text is the real app's too (yNN-<n>.clip.txt and yNN.clip.txt, which the recorder saved).
 // And item L10e2: steps.json, near-steps.json and lyrics-steps.json again, with the text's shortcut keys sent as the
 // text's keys (as the page sends those typed before it knows the kind of the text edited): the same .mscx.
+// And item L10i's similar-steps.json (sNN.mscz): Select > Similar, Similar on this staff and Similar in this range
+// (Ctrl+Alt+Shift+F9, F10 and F11 in the recording), and the right button's press, which selects as the real app's does
+// ("eng:rpick", the recorder's "rclick:"; its menu's picture, sNNpop.png, closed with Esc).
 //   node tools/leve/check-chords.mjs [--write <folder>]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -114,7 +117,10 @@ const TYPED_AHEAD = {
   'ctrl+left': '16777234 2 ',
   'ctrl+right': '16777236 2 ',
 };
+// (item L10i: the page's left, top and width on the app's window, as a step's "view" says: the screen of a recording)
+let appView = [396, 156, 675];
 function runStep(step, name) {
+  if (step.view) appView = step.view;
   for (const token of step.keys) {
     const [kind, what] = token.split(':');
     if (kind === 'app') continue;
@@ -125,11 +131,14 @@ function runStep(step, name) {
     }
     if (kind === 'eng') {
       const [code, ...rest] = token.slice(4).split(' ');
-      if (code === 'pick') {
-        // (a click on the app's window at 100%: its page's left top at 396,156, 675 pixels wide)
+      if (code === 'pick' || code === 'rpick') {
+        // (a click on the app's window at 100%: its page's left top at 396,156, 675 pixels wide, or where the steps'
+        // "view" puts it; with Ctrl or Shift; item L10i: "rpick", the right button's)
         const [x, y] = rest[0].split(',').map(Number);
-        const unit = PAGE_WIDTH / 675;
-        json(call('leve_select', 'number', ['number', 'number', 'number', 'number', 'number', 'number'], [0, (x - 396) * unit, (y - 156) * unit, 12, rest[1] === 'ctrl' ? 2 : 0, 0]));
+        const [left, top, width] = appView;
+        const unit = PAGE_WIDTH / width;
+        const modifiers = (code === 'rpick' ? 16 : 0) | ({ shift: 1, ctrl: 2 }[rest[1]] ?? 0);
+        json(call('leve_select', 'number', ['number', 'number', 'number', 'number', 'number', 'number'], [0, (x - left) * unit, (y - top) * unit, 12, modifiers, 0]));
       } else if (code === 'drag') {
         // (item L10c5: "drag <grip> x1,y1 x2,y2", the recorder's drag of a grip on the app's window at 100%, in its ten
         // steps, as the page sends a drag: "edit-drag" with the grip and the points)
@@ -217,6 +226,7 @@ function checkSteps(file, prefix, flags, score = SCORE) {
   call('leve_note_input_prefs', 'number', ['number', 'number'], [flags, 500]);
   const steps = JSON.parse(readFileSync(join(fixtures, file), 'utf8'));
   ops = [];
+  appView = [396, 156, 675];
   leve.open(score);
   const opened = mainOf(saved());
   let last = opened;
@@ -278,6 +288,7 @@ checkSteps('panel-steps.json', 'g', 255, join(fixtures, 'c18.mscz'));
 checkSteps('near-steps.json', 'm', 255);
 checkSteps('dynamic-steps.json', 'd', 255);
 checkSteps('lyrics-steps.json', 'y', 255);
+checkSteps('similar-steps.json', 's', 255);
 typedAhead = true;
 console.log('The same steps with the keys typed before the page knows the text edited (as text keys; item L10e2):');
 checkSteps('steps.json', 'c', 255);

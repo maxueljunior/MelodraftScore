@@ -37,6 +37,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   panelOptions: 'その他のオプション',
   notYet: 'まだ利用できません',
   notYetOf: '%1：まだ利用できません',
+  contextMenu: 'コンテキストメニュー',
   panelEmpty: 'まだ利用できません。音符はスコアの上の音符入力ツールバーで入力できます。',
   propsEmpty: 'スコアの音符などの要素を選択すると、そのプロパティがここに表示されます。',
   propsFailed: 'プロパティを読み込めませんでした。パネルを閉じてもう一度開くと、再試行します。',

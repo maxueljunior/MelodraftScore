@@ -597,6 +597,15 @@ export class ScoreView {
     return best;
   }
 
+  /** Item L10i: the point of the screen of a point of page `page` (in its units), or null when the page is not laid out. */
+  clientOf(page: number, x: number, y: number): { x: number; y: number } | null {
+    const slot = this.slots[page];
+    if (!slot) return null;
+    const scale = CSS_PX_PER_UNIT * this.zoomValue;
+    const r = slot.canvas.getBoundingClientRect();
+    return { x: r.left + x * scale, y: r.top + y * scale };
+  }
+
   /** The size of a pixel of the screen in the pages' units at the zoom now */
   get pixelUnits(): number {
     return 1 / (CSS_PX_PER_UNIT * this.zoomValue);

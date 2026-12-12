@@ -34,6 +34,7 @@ import {
   suffixOf,
   type AudioFormat,
   type BraillePrefs,
+  type ContextMenuState,
   type EngineRequest,
   type HeldScores,
   type ImportOptions,
@@ -3769,6 +3770,12 @@ desk.addEventListener('pointerdown', (event) => {
     pressed = null;
     return;
   }
+  // Item L10i: the right button selects as the desktop's does, and the menu opens with the browser's contextmenu event
+  if (event.button === 2 && current && app.dataset.area === 'score') {
+    pressed = null;
+    rightPress = { at: { x: event.clientX, y: event.clientY }, state: rightPressState(event) };
+    return;
+  }
   if (!event.isPrimary || event.button !== 0 || !current || app.dataset.area !== 'score') {
     pressed = null;
     return;
@@ -3815,7 +3822,14 @@ desk.addEventListener('pointerdown', (event) => {
       navigator.vibrate?.(10);
       // Item L9i: in note input the finger held takes the note there out, as the desktop's right button
       if (press.write) void noteAction('remove-note', `${onPage.page} ${onPage.x} ${onPage.y}`);
-      else void selectRequest('select', { ...onPage, width: hitWidth(true), modifiers: 1, playing: lastPlay.status === 'running' });
+      else {
+        // Item L10i: then the context menu opens at the finger, for the element held (as a long press does on the iPhone)
+        void selectRequest('select', { ...onPage, width: hitWidth(true), modifiers: 1, playing: lastPlay.status === 'running' })
+          .then(() => contextRequest(false))
+          .then((state) => {
+            if (state && !press.moved && !pinch) void showContextMenu(state, press.x, press.y, false);
+          });
+      }
     }, LONG_PRESS_MS);
   }
 });
@@ -3867,11 +3881,115 @@ desk.addEventListener('pointercancel', () => {
 desk.addEventListener('contextmenu', (event) => {
   if (noteRightClicked) {
     noteRightClicked = false;
+    rightPress = null;
     event.preventDefault();
     return;
   }
-  if (lastPointerTouch && (event.target as HTMLElement).closest?.('.pages')) event.preventDefault();
+  if (lastPointerTouch && (event.target as HTMLElement).closest?.('.pages')) {
+    event.preventDefault();
+    return;
+  }
+  // Item L10i: the score's context menu (AbstractNotationPaintView::event, QEvent::ContextMenu), after the right button's
+  // press, or from the keyboard (the menu key, Shift+F10) at the element hit or selected
+  if (!current || app.dataset.area !== 'score') return;
+  event.preventDefault();
+  const press = rightPress;
+  rightPress = null;
+  if (press) void press.state.then((state) => state && showContextMenu(state, press.at.x, press.at.y, false));
+  else void contextMenuFromKeyboard();
 });
+
+/** Item L10i: the right button's press on the score, and what it answered for the context menu. */
+let rightPress: { at: { x: number; y: number }; state: Promise<ContextMenuState | null> } | null = null;
+/** The right button's press (NotationViewInputController::mousePressEvent): on a page, as leve_select takes it (16 in
+ *  `modifiers`, with Shift and Ctrl); off the pages it hits nothing. */
+function rightPressState(event: PointerEvent): Promise<ContextMenuState | null> {
+  const onPage = (event.target as HTMLElement).closest?.('.pages') ? view.pointAt(event.clientX, event.clientY) : null;
+  if (!onPage) return contextRequest(true);
+  const modifiers = 16 | (event.shiftKey ? 1 : 0) | (event.ctrlKey || event.metaKey ? 2 : 0);
+  return selectRequest('select', { ...onPage, width: hitWidth(false), modifiers, playing: lastPlay.status === 'running' }).then(
+    (reply) => reply?.selection.context ?? null,
+  );
+}
+
+/** What the context menu shows now (leve_context_menu), in turn with the selection's requests; `press`, after a press
+ *  of the right button off the pages (the selection is then looked at again: an editing may have ended). */
+function contextRequest(press: boolean): Promise<ContextMenuState | null> {
+  const score = current;
+  const run = selectionQueue.then(async () => {
+    if (!score || score !== current) return null;
+    await currentInEngine();
+    if (score !== current || inEngineScore() !== score) return null;
+    return engine.request('contextMenu', { press });
+  });
+  selectionQueue = run.catch(() => {});
+  const state = run.catch(() => null);
+  return press ? state.then(async (got) => (await selectRequest('selection', {}), got)) : state;
+}
+
+/** "notation-context-menu" (Shift+F10, the menu key): the menu at the element hit or selected (selectionElementPos), or
+ *  in the middle of the score's view. */
+async function contextMenuFromKeyboard(): Promise<void> {
+  const state = await contextRequest(false);
+  if (!state) return;
+  const box = desk.getBoundingClientRect();
+  const at = state.at ? view.clientOf(...state.at) : null;
+  const inside = at && at.x >= box.left && at.x <= box.right && at.y >= box.top && at.y <= box.bottom;
+  void showContextMenu(state, inside ? at.x : box.left + box.width / 2, inside ? at.y : box.top + box.height / 2, true);
+}
+
+/** Where the context menu is placed: a point of the window. */
+let contextAnchor: HTMLElement | null = null;
+/** Item L10i: the score's context menu (NotationContextMenu) for `state`, at (x, y) of the window. Its items are the app's
+ *  menu items of their actions (the menu bar's: on, off and why); from the keyboard the first one is focused. */
+async function showContextMenu(state: ContextMenuState, x: number, y: number, keyboard: boolean): Promise<void> {
+  const score = current;
+  const [{ contextMenuNodes }] = await Promise.all([import('./contextMenu'), menuDataReady]);
+  const data = contextMenuData;
+  if (!data || !score || score !== current || app.dataset.area !== 'score') return;
+  const named = (name: string): MenuEntry => data[name];
+  const nodes = contextMenuNodes(state, {
+    item: (name, checked) => {
+      const entry = named(name);
+      const item = itemFor(entry.c, menuTitle(entry), entry.k);
+      return checked === undefined ? item : { ...item, checked };
+    },
+    title: (name) => menuTitle(named(`${name}`)),
+    editStyle: (style) => {
+      const entry = named('edit-style');
+      const item = itemFor(entry.c, menuTitle(entry), entry.k);
+      return {
+        ...item,
+        run: () => {
+          styleDialogAt = style;
+          item.run?.();
+        },
+      };
+    },
+    // (the continuous view is item L10m's: the notation is always shown as pages)
+    pageView: () => true,
+  });
+  if (!nodes.length) return;
+  if (!contextAnchor) {
+    contextAnchor = document.createElement('span');
+    contextAnchor.className = 'ctx-anchor';
+    contextAnchor.setAttribute('aria-hidden', 'true');
+    document.body.append(contextAnchor);
+  }
+  contextAnchor.style.left = `${x}px`;
+  contextAnchor.style.top = `${y}px`;
+  const focused = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : desk;
+  openMenu(nodes, contextAnchor, { label: t('contextMenu'), focus: keyboard ? 'first' : 'none', returnTo: focused });
+  // (opened by the mouse or a finger, the menu itself takes the keyboard, as the desktop's does: Esc closes it, also
+  // when the focus was in a box whose own Esc keeps it, as the zoom's)
+  if (!keyboard) {
+    const popup = [...document.querySelectorAll<HTMLElement>('.pop[role="menu"]')].pop();
+    if (popup) {
+      popup.tabIndex = -1;
+      popup.focus({ preventScroll: true });
+    }
+  }
+}
 desk.addEventListener('pointerup', (event) => {
   const press = pressed;
   pressed = null;
@@ -5029,13 +5147,16 @@ async function showPropertyDialog(code: string): Promise<void> {
   }
 }
 
-/** Item L10j: Format > Style (styleDialog.ts); item L10j3: at a text style. */
-async function showStyleDialog(textStyle?: string): Promise<void> {
+/** Item L10i: the page (and text style) of the Style dialog the context menu's "Style…" opens it at (makeEditStyle's
+ *  args), until the engine answers its "edit-style". */
+let styleDialogAt: ContextMenuState['style'] = [];
+/** Item L10j: Format > Style (styleDialog.ts); item L10j3: at a text style; item L10i: at a page. */
+async function showStyleDialog(textStyle?: string, page?: string): Promise<void> {
   const score = current;
   try {
     const { openStyleDialog } = await import('./styleDialog');
     if (score !== current) return;
-    await openStyleDialog({ engine, apply: async (applied, args) => score === current && (await noteAction(applied, args)) !== null }, textStyle ? 'text-styles' : undefined, textStyle);
+    await openStyleDialog({ engine, apply: async (applied, args) => score === current && (await noteAction(applied, args)) !== null }, page ?? (textStyle ? 'text-styles' : undefined), textStyle);
   } catch (error) {
     console.error('style dialog:', error);
   }
@@ -5126,8 +5247,10 @@ function noteAction(code: string, args?: string, pasted?: string, midi = false):
       const { openRealizeDialog } = await import('./realizeDialog');
       void openRealizeDialog({ engine, realize: (chosen) => void (score === current && noteAction(code, chosen)) });
     } else if (result.dialog === 'edit-style') {
-      // Item L10j
-      void showStyleDialog();
+      // Item L10j; item L10i: at the page the context menu asked for
+      const [page, textStyle] = styleDialogAt;
+      styleDialogAt = [];
+      void showStyleDialog(textStyle, page);
     } else if (result.dialog === 'selectinstrument') {
       // Item L10g7: an instrument change applied or dropped asks for its instrument (NotationInteraction::
       // selectInstrument: the Instruments dialog choosing one), then is done again with the template's id
@@ -5396,6 +5519,12 @@ const COMMANDS: Record<string, Command> = {
     ].map((code) => [code, selectCommand(code)]),
   ),
   ...Object.fromEntries(['up-chord', 'down-chord', 'top-chord', 'bottom-chord'].map((code) => [code, withSelection(code)])),
+  // Item L10i: select similar (the context menu's Select, and a key a user gives them), and the context menu itself
+  // (Shift+F10)
+  ...Object.fromEntries(['select-similar', 'select-similar-staff', 'select-similar-range'].map((code) => [code, withSelection(code)])),
+  'notation-context-menu': { ...needsScore, run: () => void contextMenuFromKeyboard() },
+  // Item L10h5: the properties dialogs, which the context menus open (the engine answers with the dialog to show)
+  ...Object.fromEntries(PROPERTY_DIALOG_CODES.map((code) => [code, noteCommand(code)])),
   // Before the first Play the score is at its start already; with the audio engine let go (item L5v), the engine
   // moves where the next Play goes on from.
   stop: { ...needsScore, run: () => void ((audio || lastPlay.secs) && sendPlay('stop')) },
@@ -5637,10 +5766,13 @@ let menuData: MenuEntry[] | null = null;
 let playbackSettingsData: (MenuEntry | 0)[] | null = null;
 /** The note input toolbar's menus (item L9c): its tuplet button's and "Add"'s. */
 let noteInputMenus: MenuEntry[] | null = null;
+/** Item L10i: the score's context menu's items by name. */
+let contextMenuData: Record<string, MenuEntry> | null = null;
 const menuDataReady = import('./menuData').then((m) => {
   playbackSettingsData = m.PLAYBACK_SETTINGS;
   noteInputMenus = m.NOTE_INPUT_MENUS;
-  localizeMenus(m.MENUS, m.PLAYBACK_SETTINGS, m.NOTE_INPUT_MENUS);
+  contextMenuData = m.CONTEXT_MENU;
+  localizeMenus(m.MENUS, m.PLAYBACK_SETTINGS, m.NOTE_INPUT_MENUS, Object.values(m.CONTEXT_MENU));
   return (menuData = m.MENUS);
 });
 /** Item L10b: the title of a menu bar item by its code (the actions only the menus have, like Add > Measures'). */

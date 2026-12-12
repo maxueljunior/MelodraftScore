@@ -6740,6 +6740,10 @@ test.describe('light version', () => {
     await touch(small.x + small.width * 3.6, staffMiddle, 700);
     // (the range's end is bar 3's end bar line, which the desktop says as bar 4, shown as 3: NotationAccessibility)
     await expect(status).toContainText('Compasso inicial: 2; Batida inicial: 1; Compasso final: 4; Fim do compasso exibido: 3');
+    // (item L10i: then the context menu opens at the finger; Esc closes it first)
+    await expect(page.getByRole('menu', { name: 'Menu de contexto' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu', { name: 'Menu de contexto' })).toBeHidden();
     await page.locator('#score').focus();
     await page.keyboard.press('Escape');
     await expect(ranges.locator('visible=true')).toHaveCount(0);
@@ -11302,6 +11306,121 @@ test.describe('light version', () => {
       .poll(async () => [...(await mscx()).matchAll(/<Fingering>[\s\S]*?<text>([^<]*)<\/text>/g)].map((m) => m[1]))
       .toEqual(['1', '2']);
     expect(errors).toEqual([]);
+  });
+
+  // Item L10i: the score's context menu, by Shift+F10, by the right button and by a finger held (that what select similar
+  // and the right button select is the real app's, tools/leve/check-chords.mjs checks: similar-steps.json)
+  test('The context menu: Shift+F10, the right button, a finger held; Select > Similar', async ({ page, browser }) => {
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/chords/base.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    const hidden = async () => {
+      const { files } = await dumpOf(page);
+      const mscx = Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+      return (mscx.match(/<visible>0<\/visible>/g) ?? []).length;
+    };
+    const toNote = (beat: number) =>
+      expect(async () => {
+        await page.locator('#score').focus();
+        await page.keyboard.press('Control+Home');
+        for (let i = 0; i < beat; i++) await page.keyboard.press('ArrowRight');
+        await expect(page.locator('#status')).toContainText(new RegExp(`Nota;.*Compasso: 1; Batida: ${beat};`), { timeout: 2000 });
+      }).toPass({ timeout: 15_000 });
+    const menu = page.getByRole('menu', { name: 'Menu de contexto' });
+    const item = (name: string | RegExp) => menu.getByRole('menuitem', { name });
+    const inside = async (width: number, height: number) => {
+      const box = (await page.locator('.pop[aria-label="Menu de contexto"]').boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(box.y + box.height).toBeLessThanOrEqual(height);
+    };
+
+    // A note, Shift+F10: the element's items, the first one focused; Select > Similar, then V hides every note
+    await toNote(1);
+    await page.keyboard.press('Shift+F10');
+    await expect(menu).toBeVisible();
+    for (const name of ['Recortar', 'Copiar', 'Colar', 'Trocar com a área de transferência', 'Deletar', 'Selecionar', 'Editar elemento', 'Estilo'])
+      await expect(item(new RegExp(`^${name}`))).toBeVisible();
+    await expect(item(/^Recortar/)).toBeFocused();
+    await inside(1600, 1000);
+    await item(/^Selecionar/).click();
+    const select = page.getByRole('menu', { name: 'Selecionar' });
+    await expect(select.getByRole('menuitem', { name: /^Semelhante nesta pauta/ })).toBeVisible();
+    // ("More…", the selection dialogs, comes later: unavailable, and says so)
+    await expect(select.getByRole('menuitem', { name: /^Mais/ })).toHaveAttribute('aria-disabled', 'true');
+    await select.getByRole('menuitem', { name: /^Semelhante$/ }).click();
+    await expect(menu).toBeHidden();
+    await page.locator('#score').focus();
+    await page.keyboard.press('v');
+    await expect.poll(hidden).toBeGreaterThan(100);
+    await page.keyboard.press('Control+z');
+    await expect.poll(hidden).toBe(0);
+
+    // The menu's place from the keyboard is the element's: there, the right button chooses the second note alone
+    await toNote(2);
+    await page.keyboard.press('Shift+F10');
+    await expect(menu).toBeVisible();
+    const at = await page.locator('.ctx-anchor').evaluate((anchor) => [parseFloat(anchor.style.left), parseFloat(anchor.style.top)]);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await toNote(1);
+    await page.mouse.click(at[0], at[1], { button: 'right' });
+    await expect(menu).toBeVisible();
+    await expect(page.locator('#status')).toContainText(/Nota;.*Compasso: 1; Batida: 2;/);
+    await expect(item(/^Editar elemento/)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+
+    // Nothing selected, the right button on the page's margin: the page's items (Page settings comes later)
+    await page.locator('#score').focus();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#status')).not.toContainText('Nota;');
+    const sheet = (await page.locator('canvas.page').first().boundingBox())!;
+    await page.mouse.click(sheet.x + 12, sheet.y + 12, { button: 'right' });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem')).toHaveCount(3);
+    await expect(item(/^Definições da página/)).toHaveAttribute('aria-disabled', 'true');
+    await item(/^Estilo/).click();
+    await expect(page.getByRole('dialog', { name: 'Estilo' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    expect(errors).toEqual([]);
+
+    // A tablet and a phone: the menu inside the window; on the phone, a finger held on a note opens it there
+    for (const [width, height] of [[820, 1180], [390, 844]]) {
+      const context = await browser.newContext({ locale: 'pt-BR', viewport: { width, height }, hasTouch: true });
+      const touch = await context.newPage();
+      await start(touch);
+      await touch.locator('#file').setInputFiles('tests/fixtures/chords/base.mscz');
+      await expect(touch.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+      const tmenu = touch.getByRole('menu', { name: 'Menu de contexto' });
+      await expect(async () => {
+        await touch.locator('#score').focus();
+        await touch.keyboard.press('Control+Home');
+        await touch.keyboard.press('ArrowRight');
+        await expect(touch.locator('#status')).toContainText(/Nota;.*Batida: 1;/, { timeout: 2000 });
+      }).toPass({ timeout: 15_000 });
+      await touch.keyboard.press('Shift+F10');
+      await expect(tmenu).toBeVisible();
+      const box = (await touch.locator('.pop[aria-label="Menu de contexto"]').boundingBox())!;
+      expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height).toBe(true);
+      const [x, y] = await touch.locator('.ctx-anchor').evaluate((anchor) => [Math.round(parseFloat(anchor.style.left)), Math.round(parseFloat(anchor.style.top))]);
+      await touch.keyboard.press('Escape');
+      await expect(tmenu).toBeHidden();
+      const cdp = await context.newCDPSession(touch);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await touch.waitForTimeout(800);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expect(tmenu).toBeVisible();
+      await expect(tmenu.getByRole('menuitem', { name: /^Recortar/ })).toBeVisible();
+      await context.close();
+    }
   });
 
   // Item L10f: the chord symbols typed, the next one by Space, ";" and Ctrl+Right (and a phone keyboard's space); the

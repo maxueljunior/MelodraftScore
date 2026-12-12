@@ -743,6 +743,51 @@ export interface SelectionState {
    *  the page's draw commands, whether the popup goes above it (DynamicPopupModel::placeAbove) and the score's music
    *  font (the popup's icons are drawn in it); null otherwise. */
   dynamic?: [page: number, x: number, y: number, w: number, h: number, above: boolean, font: string] | null;
+  /** Item L10i: after a press of the right button, what the context menu shows (leve::contextMenuJson). */
+  context?: ContextMenuState | null;
+}
+
+/** Item L10i: what the score's context menu shows (NotationContextMenuModel), as the engine gives it. */
+export interface ContextMenuState {
+  /** The list of items, by the element's type (makeItemsByElementType). */
+  kind:
+    | 'measure'
+    | 'page'
+    | 'staff-text'
+    | 'system-text'
+    | 'timesig'
+    | 'instrument-name'
+    | 'harmony'
+    | 'fret'
+    | 'instrument-change'
+    | 'vbox'
+    | 'hbox'
+    | 'hairpin'
+    | 'gradual-tempo'
+    | 'text'
+    | 'element';
+  /** One element selected (isSingleSelection), a range, and an element hit or selected alone (canSelectSimilar). */
+  single: boolean;
+  range: boolean;
+  current: boolean;
+  /** A text is edited (isTextEditingStarted), and the current element isEditable. */
+  editing: boolean;
+  editable: boolean;
+  /** A chord symbol or a diagram in a fretboard diagram legend; a chord symbol on a diagram; a diagram with its chord. */
+  inFretBox: boolean;
+  linkedFret: boolean;
+  fretHarmony: boolean;
+  /** A hairpin's or a gradual tempo change's snaps, selected alone; null without them. */
+  snapPrev: boolean | null;
+  snapNext: boolean | null;
+  /** The staff hit has a drumset (isDrumsetStaff). */
+  drumset: boolean;
+  /** A text on a barline (a repeat's play count). */
+  playCount: boolean;
+  /** The Style dialog's page and text style for the element (EditStyleUtils), [] for none. */
+  style: [] | [page: string] | [page: string, sub: string];
+  /** Where the keyboard opens the menu (selectionElementPos), in the units of the page's draw commands. */
+  at: [page: number, x: number, y: number] | null;
 }
 
 /** Item L9k: the keys the piano keyboard marks for some notes (PianoKeyboardController::updateNotesKeys): the notes'
@@ -1140,8 +1185,12 @@ export type EngineRequest =
   | { id: number; type: 'playSounds' }
   | { id: number; type: 'playState' }
   /** A left click on a page (item L5j, leve_select): x, y and the hit width in the units of the page's draw commands;
-   *  `modifiers` 1 Shift, 2 Ctrl; `playing`: the score plays, and the click only moves the playback. */
+   *  `modifiers` 1 Shift, 2 Ctrl; `playing`: the score plays, and the click only moves the playback. Item L10i: 16 in
+   *  `modifiers`, the right button's press, which answers with the context menu's state (SelectionState.context). */
   | { id: number; type: 'select'; page: number; x: number; y: number; width: number; modifiers: number; playing: boolean }
+  /** Item L10i: what the score's context menu shows now, for the keyboard (Shift+F10, the menu key: leve_context_menu);
+   *  `press`: after a press of the right button on no page, which hits nothing (the hit context let go). */
+  | { id: number; type: 'contextMenu'; press: boolean }
   /** The "escape" action with a selection (leve_select_clear). */
   | { id: number; type: 'selectClear' }
   /** The selection as it is (after the view changed). */
@@ -1376,6 +1425,7 @@ export type EngineResult = {
   select: { selection: SelectionState; play: PlayState | null };
   selectClear: { selection: SelectionState; play: PlayState | null };
   selection: { selection: SelectionState; play: PlayState | null };
+  contextMenu: ContextMenuState | null;
   selectionPage: DrawnPage | null;
   selectAction: { selection: SelectionState; play: PlayState | null };
   selectDouble: { selection: SelectionState; play: PlayState | null };

@@ -3115,10 +3115,37 @@ char* leve_select(int page, double x, double y, double width, int modifiers, int
         json.insert(json.size() - 1, std::string(", \"outgoing\": ") + (outgoing ? "true" : "false"));
         return copyText(json);
     }
+    //! Item L10i: 16 in `modifiers`, the right button (leve::selectionRightClick; while the score plays it only moves the
+    //! playback, as the left one), with "context": what the context menu shows then (leve::contextMenuJson)
+    if (modifiers & 16) {
+        if (!playing) {
+            leve::noteInputEnd(score);
+        }
+        leve::SelectionClick click = playing ? leve::selectionClick(score, pos, width * scale, 0, true)
+                                     : leve::selectionRightClick(score, pos, width * scale, modifiers & 3);
+        std::string json = selectionJson(click);
+        json.insert(json.size() - 1, ", \"context\": " + leve::contextMenuJson(score, 1.0 / scale));
+        return copyText(json);
+    }
     if (!playing) {
         leve::noteInputEnd(score);
     }
     return copyText(selectionJson(leve::selectionClick(score, pos, width * scale, modifiers, playing != 0)));
+}
+
+//! Item L10i: what the score's context menu shows now ("notation-context-menu", Shift+F10 and the menu key: the
+//! element hit last or the selection's), as leve::contextMenuJson gives it, in the units of leve_page_json. With
+//! `press`, after a press of the right button off the pages, which hits nothing (leve::selectionPressNothing).
+char* leve_context_menu(int press)
+{
+    Score* score = drawnScore();
+    if (!score) {
+        return nullptr;
+    }
+    if (press) {
+        leve::selectionPressNothing(score);
+    }
+    return copyText(leve::contextMenuJson(score, DrawData::CANVAS_DPI / mu::engraving::DPI));
 }
 
 //! For the tools: the same click on the measure `measure` (from 0) of the staff `staff` of the notation shown, as a

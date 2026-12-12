@@ -7,6 +7,8 @@ Add-Type -ReferencedAssemblies System.Drawing @'
 using System;using System.Drawing;using System.Runtime.InteropServices;using System.Threading;
 public static class K{
 public delegate bool E(IntPtr h,IntPtr l);
+// (item L10i: this process sees the windows in the screen's own pixels, as the app does, whatever the scale of the display)
+[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();
 [DllImport("user32.dll")]static extern bool EnumWindows(E e,IntPtr l);
 [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
 [DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h);
@@ -44,6 +46,9 @@ public static void Key(IntPtr main,uint pid,byte vk,byte[] mods,bool ext){
 public static void Click(IntPtr w,int x,int y,byte[] mods){RECT r;GetWindowRect(w,out r);var p=new PT{X=r.L+x,Y=r.T+y};ScreenToClient(w,ref p);IntPtr l=(IntPtr)((p.Y<<16)|(p.X&0xFFFF));
  var st=new byte[256];int k=0;foreach(var m in mods){st[m]=0x80;if(m==0x10){k|=4;st[0xA0]=0x80;}if(m==0x11){k|=8;st[0xA2]=0x80;}}SetKeyboardState(st);
  PostMessage(w,0x200,(IntPtr)k,l);Thread.Sleep(150);st[1]=0x80;SetKeyboardState(st);PostMessage(w,0x201,(IntPtr)(k|1),l);Thread.Sleep(120);st[1]=0;SetKeyboardState(st);PostMessage(w,0x202,(IntPtr)k,l);Thread.Sleep(120);SetKeyboardState(new byte[256]);}
+// (item L10i: the right button's click, which opens the score's context menu)
+public static void RClick(IntPtr w,int x,int y){RECT r;GetWindowRect(w,out r);var p=new PT{X=r.L+x,Y=r.T+y};ScreenToClient(w,ref p);IntPtr l=(IntPtr)((p.Y<<16)|(p.X&0xFFFF));
+ PostMessage(w,0x200,IntPtr.Zero,l);Thread.Sleep(150);var st=new byte[256];st[2]=0x80;SetKeyboardState(st);PostMessage(w,0x204,(IntPtr)2,l);Thread.Sleep(120);st[2]=0;SetKeyboardState(st);PostMessage(w,0x205,IntPtr.Zero,l);Thread.Sleep(120);SetKeyboardState(new byte[256]);}
 // (item L10c5: a press at one point of the window, the mouse moved in steps to another and let go there)
 public static void Drag(IntPtr w,int x1,int y1,int x2,int y2){RECT r;GetWindowRect(w,out r);Func<int,int,IntPtr> at=(x,y)=>{var p=new PT{X=r.L+x,Y=r.T+y};ScreenToClient(w,ref p);return (IntPtr)((p.Y<<16)|(p.X&0xFFFF));};
  PostMessage(w,0x200,IntPtr.Zero,at(x1,y1));Thread.Sleep(150);var st=new byte[256];st[1]=0x80;SetKeyboardState(st);PostMessage(w,0x201,(IntPtr)1,at(x1,y1));Thread.Sleep(200);
@@ -57,6 +62,7 @@ public static System.Collections.Generic.List<IntPtr> All(uint pid){var l=new Sy
 public static void Shot(IntPtr h,string f){RECT r;GetWindowRect(h,out r);using(var b=new Bitmap(r.R-r.L,r.B-r.T)){using(var g=Graphics.FromImage(b)){var d=g.GetHdc();PrintWindow(h,d,2);g.ReleaseHdc(d);}b.Save(f);}}
 }
 '@
+[void][K]::SetProcessDPIAware()
 $p=Start-Process 'C:\Program Files\MuseScore 4\bin\MuseScore4.exe' -ArgumentList "`"$dir\base.mscz`"" -PassThru
 $all=""; $p.Id | Set-Content "$dir\pid.txt"
 for($i=0;$i -lt 60;$i++){Start-Sleep 1; $w=[K]::Top($p.Id,[ref]$all); if($all -match 'base'){break}}
@@ -64,7 +70,7 @@ for($i=0;$i -lt 60;$i++){Start-Sleep 1; $w=[K]::Top($p.Id,[ref]$all); if($all -m
 Start-Sleep 5; $w=[K]::Top($p.Id,[ref]$all)
 "front: $([K]::Front($w))"; Start-Sleep 3
 [K]::Shot($w,"$dir\opened.png")
-$VK=@{esc=0x1B;enter=0x0D;right=0x27;left=0x25;up=0x26;down=0x28;home=0x24;tab=0x09;comma=0xBC;period=0xBE;f1=0x70;f2=0x71;f3=0x72;f4=0x73;f5=0x74;f6=0x75;f7=0x76;f8=0x77;f9=0x78;delete=0x2E;space=0x20;backspace=0x08;end=0x23}
+$VK=@{esc=0x1B;enter=0x0D;right=0x27;left=0x25;up=0x26;down=0x28;home=0x24;tab=0x09;comma=0xBC;period=0xBE;f1=0x70;f2=0x71;f3=0x72;f4=0x73;f5=0x74;f6=0x75;f7=0x76;f8=0x77;f9=0x78;f10=0x79;f11=0x7A;f12=0x7B;delete=0x2E;space=0x20;backspace=0x08;end=0x23}
 $MOD=@{ctrl=0x11;shift=0x10;alt=0x12}
 foreach($t in ((Get-Content "$dir\run.txt" -Raw) -split '\s+' | ? {$_})){
   if($p.HasExited){throw "the app ended at $t"}
@@ -81,6 +87,7 @@ foreach($t in ((Get-Content "$dir\run.txt" -Raw) -split '\s+' | ? {$_})){
     # (item L10c5: a drag on the main window, "x1,y1,x2,y2" as shot.png shows it; the windows' rectangles in the log;
     # a click on the smallest window of the app, a popup, at a point of it as shotall's picture of it shows it)
     'drag'{$n=$a -split ',';[K]::Drag($w,[int]$n[0],[int]$n[1],[int]$n[2],[int]$n[3])}
+    'rclick'{$n=$a -split ',';[K]::RClick($w,[int]$n[0],[int]$n[1])}
     'wins'{"wins: $([K]::Rects($p.Id))"}
     'clickpop'{$n=$a -split ',';$d=[K]::Smallest($p.Id,$w);if($d -eq [IntPtr]::Zero){throw "no popup"};[K]::Click($d,[int]$n[0],[int]$n[1],[byte[]]@())}
     'shotpop'{$d=[K]::Smallest($p.Id,$w);if($d -ne [IntPtr]::Zero){[K]::Shot($d,"$dir\$a.png")}}

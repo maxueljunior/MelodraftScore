@@ -197,11 +197,15 @@ for (const file of files) {
 // --- Shortcuts. <std> is Qt's QKeySequence::StandardKey, as Qt sets it on Windows and Linux.
 const STD = { 3: 'Ctrl+O', 4: 'Ctrl+W', 5: 'Ctrl+S', 11: 'Ctrl+Z', 12: 'Ctrl+Shift+Z', 22: 'Ctrl+F' };
 const shortcuts = new Map();
+const allShortcuts = new Map();
 const scText = readFileSync(join(ms, 'src/app/configs/data/shortcuts.xml'), 'utf8');
 for (const sc of scText.matchAll(/<SC>([\s\S]*?)<\/SC>/g)) {
   const key = sc[1].match(/<key>([^<]*)<\/key>/)?.[1];
   const seq = sc[1].match(/<seq>([^<]*)<\/seq>/)?.[1] ?? STD[sc[1].match(/<std>(\d+)<\/std>/)?.[1]];
   if (key && seq && !shortcuts.has(key)) shortcuts.set(entity(key), entity(seq));
+  // (item L10i: every key of an action, as the score's context menu shows them, "; " between them)
+  const seqs = [...sc[1].matchAll(/<seq>([^<]*)<\/seq>|<std>(\d+)<\/std>/g)].map((m) => m[1] ?? STD[m[2]]).filter(Boolean).map(entity);
+  if (key && seqs.length && !allShortcuts.has(entity(key))) allShortcuts.set(entity(key), seqs.join('; '));
 }
 // The menu's undo and redo are the notation's; their shortcuts are set on the app-wide actions they stand for.
 const SHORTCUT_OF = { 'action://notation/undo': 'action://undo', 'action://notation/redo': 'action://redo' };
@@ -301,6 +305,53 @@ for (const text of ['makeMenuItem("tuplet-dialog")', 'makeMenuItem("move-down")'
 }
 const noteInputMenus = NOTE_INPUT_MENUS.map((node) => build(node, false));
 
+// Item L10i: the score's context menu (NotationContextMenuModel, notationcontextmenumodel.cpp): each item by a name, the
+// action's own title or the one the model gives it, and its submenus' titles (their items are the page's, by the kind of
+// element: makeItemsByElementType). Each checked in notationcontextmenumodel.cpp.
+const contextModel = readFileSync(join(ms, 'src/notationscene/qml/MuseScore/NotationScene/notationcontextmenumodel.cpp'), 'utf8');
+const CONTEXT_ACTIONS = [
+  'action://notation/cut', 'action://notation/copy', 'action://notation/paste', 'notation-swap', 'action://notation/delete', 'time-delete',
+  'customize-kit', 'staff-properties', 'measure-properties', 'edit-element', 'edit-style', 'page-settings', 'load-style',
+  'staff-text-properties', 'system-text-properties', 'time-signature-properties', 'add-fretboard-diagram', 'realize-chord-symbols',
+  'select-similar', 'select-similar-staff', 'select-similar-range', 'select-dialog', 'change-instrument', 'frame-text', 'title-text',
+  'subtitle-text', 'composer-text', 'poet-text', 'part-text', 'add-image', 'toggle-snap-to-previous', 'toggle-snap-to-next',
+];
+const CONTEXT_TITLED = {
+  'clear-measures': ['action://notation/delete', 'notation', 'Clear measures'],
+  'delete-measures': ['time-delete', 'notation', 'Delete measures'],
+  'create-system': ['make-into-system', 'notation', 'Create system from selection'],
+  'insert-after': ['insert-measures-after-selection', 'notation', 'After selection…'],
+  'insert-before': ['insert-measures', 'notation', 'Before selection…'],
+  'insert-start': ['insert-measures-at-start-of-score', 'notation', 'At start of score…'],
+  'insert-end': ['append-measures', 'notation', 'At end of score…'],
+  'to-prev-system': ['move-measure-to-prev-system', 'notation', 'To previous system'],
+  'to-next-system': ['move-measure-to-next-system', 'notation', 'To next system'],
+  hide: ['action://notation/delete', 'notation', 'Hide'],
+  'add-chord-symbol': ['chord-text', 'notation', 'Add c&hord symbol'],
+};
+const CONTEXT_SUBMENUS = { 'insert-measures': 'Insert measures', 'move-measures': 'Move measures', select: 'Select', add: 'Add' };
+for (const code of CONTEXT_ACTIONS) {
+  if (!contextModel.includes(`makeMenuItem("${code}"`)) throw new Error(`${code} is not in notationcontextmenumodel.cpp`);
+}
+for (const [, , en] of Object.values(CONTEXT_TITLED)) {
+  if (!contextModel.includes(`TranslatableString("notation", "${en}")`)) throw new Error(`"${en}" is not in notationcontextmenumodel.cpp`);
+}
+for (const en of Object.values(CONTEXT_SUBMENUS)) {
+  if (!contextModel.includes(`makeMenu(TranslatableString("notation", "${en}")`)) throw new Error(`menu "${en}" is not in notationcontextmenumodel.cpp`);
+}
+// (its items show every key of their action, the notation's Cut, Copy, Paste and Delete the app-wide ones':
+// AbstractMenuModel::makeMenuItem takes the action's shortcuts)
+const contextMenu = {
+  ...Object.fromEntries(CONTEXT_ACTIONS.map((code) => {
+    const item = build(code, false);
+    const k = allShortcuts.get(KEY_OF[code] ?? code);
+    if (k) item.k = k;
+    return [code, item];
+  })),
+  ...Object.fromEntries(Object.entries(CONTEXT_TITLED).map(([name, node]) => [name, build(node, false)])),
+  ...Object.fromEntries(Object.entries(CONTEXT_SUBMENUS).map(([name, en]) => [`menu-${name}`, build(sub(`menu-${name}`, 'notation', en, []), false)])),
+};
+
 // Item L10g3: the actions of the palettes' cells, as NotationActionController::init registers them (each checked there)
 const CELL_ACTIONS = [
   'add-turn', 'add-turn-inverted', 'add-turn-slash', 'add-turn-up', 'add-turn-inverted-up', 'add-trill', 'add-short-trill',
@@ -389,6 +440,8 @@ const TOOLBAR = [
   // brackets, the two clefs, the accidentals after and the guitar bends; NotationActionController::init): their keys
   // (/, Shift+9, Alt+B and Ctrl+Alt+B) and the ones a user gives the others
   ...CELL_ACTIONS,
+  // Item L10i: select similar (no key; a user's may be given); the context menu's own (Shift+F10) is below, untitled there
+  'select-similar', 'select-similar-staff', 'select-similar-range',
 ].filter((code, index, list) => list.indexOf(code) === index);
 const actionX = {};
 const actions = Object.fromEntries(
@@ -402,9 +455,9 @@ const actions = Object.fromEntries(
     return [code, item];
   }),
 );
-for (const [code, ctx, en] of [['customize-toolbar', 'notation', 'Customize toolbar'], ['playback-settings', 'action', 'Playback settings']]) {
+for (const [code, ctx, en] of [['customize-toolbar', 'notation', 'Customize toolbar'], ['playback-settings', 'action', 'Playback settings'], ['notation-context-menu', 'notation/timeline', 'Context menu']]) {
   const title = words(ctx, en);
-  actions[code] = { en, pt: title.pt };
+  actions[code] = { en, pt: title.pt, ...(shortcuts.get(code) && { k: shortcuts.get(code) }) };
   actionX[code] = title.x;
 }
 
@@ -1189,6 +1242,7 @@ const localeTexts = Object.fromEntries(
     walk(data);
     walk(playbackSettings);
     walk(noteInputMenus);
+    walk(Object.values(contextMenu));
     const localeData = {
       menus,
       actions: Object.fromEntries(Object.entries(actionX).map(([code, x]) => [code, x[l]])),
@@ -1233,6 +1287,10 @@ export const PLAYBACK_SETTINGS: (MenuEntry | 0)[] = ${JSON.stringify(playbackSet
 
 /** The note input toolbar's menus (item L9c): its tuplet button's and its "Add" button's (NoteInputBarModel). */
 export const NOTE_INPUT_MENUS: MenuEntry[] = ${JSON.stringify(noteInputMenus)};
+
+/** Item L10i: the score's context menu's items by name (NotationContextMenuModel): the actions' by their codes, those it
+ *  titles itself, and its submenus' titles ("menu-…"), which the page puts together by the kind of element. */
+export const CONTEXT_MENU: Record<string, MenuEntry> = ${JSON.stringify(contextMenu)};
 `;
 
 // The Layout panel's staff names (item L5l2): Staff::staffName is the user name of the staff's clef (TConv's

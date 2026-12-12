@@ -37,6 +37,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   panelOptions: 'Más opciones',
   notYet: 'Aún no disponible',
   notYetOf: '%1: aún no disponible',
+  contextMenu: 'Menú contextual',
   panelEmpty: 'Aún no disponible. Para escribir notas, use la barra de entrada de notas, encima de la partitura.',
   propsEmpty: 'Seleccione una nota u otro elemento de la partitura para ver aquí sus propiedades.',
   propsFailed: 'No se han podido cargar las propiedades. Cierre el panel y ábralo de nuevo para volver a intentarlo.',
