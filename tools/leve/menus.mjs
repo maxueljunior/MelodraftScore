@@ -377,7 +377,7 @@ const TOOLBAR = [
   'file-open', 'file-close', 'note-input', 'pad-note-16', 'pad-note-8', 'pad-note-4', 'pad-note-2', 'pad-note-1', 'pad-dot',
   'pad-rest', 'sharp', 'flat', 'nat', 'tie', 'add-slur', 'add-sforzato', 'add-tenuto', 'add-marcato', 'triplet',
   'voice-1', 'voice-2', 'voice-3', 'voice-4', 'zoomin', 'zoomout', 'toggle-palettes', 'toggle-instruments', 'inspector',
-  'toggle-selection-filter', 'toggle-mixer', 'toggle-piano-keyboard', 'toggle-timeline', 'toggle-braille-panel', 'toggle-percussion-panel', 'clear-recent', 'zoom100', 'fullscreen',
+  'toggle-selection-filter', 'toggle-undo-history-panel', 'toggle-mixer', 'toggle-piano-keyboard', 'toggle-timeline', 'toggle-braille-panel', 'toggle-percussion-panel', 'clear-recent', 'zoom100', 'fullscreen',
   'file-save', 'file-save-as', 'file-save-a-copy',
   // The selection's keys (item L5j2: NotationActionController)
   'notation-move-right', 'notation-move-left', 'notation-move-right-quickly', 'notation-move-left-quickly', 'up-chord',
@@ -929,6 +929,9 @@ const MS_MESSAGES = {
   layout: ['appshell', 'Layout'],
   properties: ['appshell', 'Properties'],
   selectionFilter: ['appshell', 'Selection filter'],
+  // Item L10i3: the History panel's title (NotationPage.qml) and its first row (UndoHistoryModel::data)
+  history: ['notation', 'History'],
+  fileOpened: ['notation/undohistory', 'File opened'],
   mixer: ['appshell', 'Mixer'],
   pianoKeyboard: ['appshell', 'Piano keyboard'],
   timeline: ['appshell', 'Timeline'],

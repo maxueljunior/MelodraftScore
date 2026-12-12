@@ -29,6 +29,9 @@
 // And item L10i2's find-steps.json (kNN.mscz): Find / Go to (Ctrl+F) with a measure, a range of measures, a rehearsal
 // mark ("rb", "a") and a page ("p1"), each searched at every key typed, as the real app's popup does; a measure goes to
 // the staff of the selection before (the input state's), and every step's "find:" is searched so now.
+// And item L10i3's history-steps.json (hNN.mscz): the History panel (Ctrl+Alt+Shift+F12 in the recording) and its rows
+// clicked ("eng:undo-to <row>", leve_undo_to; the recorder's "click:" on the row), and after each step the panel's list
+// (leve_undo_history: the names, and the row with the tick) is the one the real app's panel shows (hNN.png).
 //   node tools/leve/check-chords.mjs [--write <folder>]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -135,7 +138,11 @@ function runStep(step, name) {
     }
     if (kind === 'eng') {
       const [code, ...rest] = token.slice(4).split(' ');
-      if (code === 'pick' || code === 'rpick') {
+      if (code === 'undo-to') {
+        // (item L10i3: a row of the History panel clicked, kept as the page keeps it)
+        if (call('leve_undo_to', 'number', ['number'], [Number(rest[0])]) !== 1) fail(`${name}: ${token} did not undo or redo`);
+        else ops.push(['undoTo', Number(rest[0])]);
+      } else if (code === 'pick' || code === 'rpick') {
         // (a click on the app's window at 100%: its page's left top at 396,156, 675 pixels wide, or where the steps'
         // "view" puts it; with Ctrl or Shift; item L10i: "rpick", the right button's)
         const [x, y] = rest[0].split(',').map(Number);
@@ -252,6 +259,14 @@ function checkSteps(file, prefix, flags, score = SCORE) {
       writeFileSync(join(writeTo, `${name}.real.mscx`), real);
     }
     console.log(`${name} ${step.name}: ${ours === real ? "the real app's .mscx" : 'DIFFERENT'}`);
+    if (step.history) {
+      // (item L10i3: the History panel's rows, "File opened" first, and the one with the tick, as the real app's panel)
+      const { names, index } = json(call('leve_undo_history', 'number', [], []));
+      const rows = ['File opened', ...names];
+      if (JSON.stringify(rows) !== JSON.stringify(step.history) || index !== step.current) {
+        fail(`${name}: the History panel has ${JSON.stringify(rows)} at ${index}, the real app's ${JSON.stringify(step.history)} at ${step.current}`);
+      } else console.log(`  the History panel: ${rows.length} rows, the tick on row ${index}, as the real app's`);
+    }
     if (ours !== real) fail(`${name}: ${firstDifference(ours, real)}`);
   });
 
@@ -270,7 +285,9 @@ function checkSteps(file, prefix, flags, score = SCORE) {
   for (const op of kept) {
     const ok = op[0] === 'undo' || op[0] === 'redo'
       ? call('leve_undo', 'number', ['number'], [op[0] === 'undo' ? 1 : 0])
-      : call('leve_action_replay', 'number', ['string', 'string', 'string'], [op[1], op[2], op[3]]);
+      : op[0] === 'undoTo'
+        ? call('leve_undo_to', 'number', ['number'], [op[1]])
+        : call('leve_action_replay', 'number', ['string', 'string', 'string'], [op[1], op[2], op[3]]);
     if (ok !== 1) fail(`${op[2] ?? op[0]} done again did not edit`);
   }
   call('leve_action_replay', 'number', ['string', 'string', 'string'], ['S \n', '', '']);
@@ -296,6 +313,7 @@ checkSteps('dynamic-steps.json', 'd', 255);
 checkSteps('lyrics-steps.json', 'y', 255);
 checkSteps('similar-steps.json', 's', 255);
 checkSteps('find-steps.json', 'k', 255);
+checkSteps('history-steps.json', 'h', 255);
 typedAhead = true;
 console.log('The same steps with the keys typed before the page knows the text edited (as text keys; item L10e2):');
 checkSteps('steps.json', 'c', 255);

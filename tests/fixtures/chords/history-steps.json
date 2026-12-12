@@ -1,0 +1,7 @@
+[
+  {"name":"V at bar 2, a rehearsal mark at bar 4, V at bar 6; the History panel opened","history":["File opened","Toggle visible","Add text","Toggle visible"],"current":3,"keys":["find:2","act:toggle-visible:v","find:4","sel:notation-move-right:right","act:rehearsalmark-text:ctrl+m","esc","find:6","act:toggle-visible:v","app:key:ctrl+alt+shift+f12 wait:2500"]},
+  {"name":"History: the first change's row clicked, undone to it","history":["File opened","Toggle visible","Add text","Toggle visible"],"current":1,"keys":["eng:undo-to 1","app:click:1640,246 wait:1500"]},
+  {"name":"History: the last row clicked, redone to the end","history":["File opened","Toggle visible","Add text","Toggle visible"],"current":3,"keys":["eng:undo-to 3","app:click:1640,321 wait:1500"]},
+  {"name":"History: File opened clicked, undone to the start","history":["File opened","Toggle visible","Add text","Toggle visible"],"current":0,"keys":["eng:undo-to 0","app:click:1640,208 wait:1500"]},
+  {"name":"History: the first change's row clicked, then V at bar 8: the changes after it are gone","history":["File opened","Toggle visible","Toggle visible"],"current":2,"keys":["eng:undo-to 1","app:click:1640,246 wait:1500","find:8","act:toggle-visible:v"]}
+]

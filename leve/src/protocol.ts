@@ -75,6 +75,13 @@ export interface ShownNotation {
  *  instrument's index in the score, with their names. And the score's undo stack (item L7c): the English name of the
  *  change Edit > Undo and Redo would undo and redo (null: nothing to undo or redo), its place (`index`, which every
  *  change, undo and redo moves), and whether it is back where the score was opened (`clean`, UndoStack::isClean). */
+/** Item L10i3: the History panel's list (UndoHistoryModel): the names of the changes that led to each state of the undo
+ *  stack after the first ("File opened"), and the state the score is in (UndoStack::currentIndex). */
+export interface UndoHistory {
+  names: string[];
+  index: number;
+}
+
 export interface PartsState {
   view: number;
   excerpts: { name: string; open: boolean; file: number }[];
@@ -92,7 +99,7 @@ export interface PartsState {
  *  (`load`: its rows sorted anew), opening its rows (their indices then), Create new part (the name it starts from,
  *  in the app's language), Duplicate (the row, and the word for a copy), Rename, Reset and Delete (the row); after a
  *  save, the tabs' order (`order`: each part's index in the file) and the names given to the parts not made yet.
- *  And Edit > Undo and Redo (item L7c). And the Layout panel's eye (item L5l): an instrument (its index in the score)
+ *  And Edit > Undo and Redo (item L7c), and a row of the History panel (item L10i3: `undoTo`, the state of the stack). And the Layout panel's eye (item L5l): an instrument (its index in the score)
  *  shown or hidden in the notation shown; the mute that may follow is the mixer's, kept with it, not done again. And
  *  its staves (item L5l2): a staff (its index in the score) shown or hidden, with its instrument's index for the mute
  *  that may follow; and "Add staff" under an instrument (its index). And its control bar (item L5l3): Move up and
@@ -139,6 +146,7 @@ export type PartOp =
   | ['staffVisible', number, boolean, number]
   | ['staffAdd', number]
   | ['redo']
+  | ['undoTo', number]
   | ['open', number[]]
   | ['close', number]
   | ['show', number]
@@ -1115,6 +1123,8 @@ export type EngineRequest =
   | { id: number; type: 'parts'; op: PartOp; mute?: boolean }
   /** The Layout panel's instruments (leve_layout, item L5l). */
   | { id: number; type: 'layout' }
+  /** Item L10i3: the History panel's list (leve_undo_history). */
+  | { id: number; type: 'undoHistory' }
   /** The settings of an instrument or, with `staff`, of a staff (item L5l4), by its index in the score. */
   | { id: number; type: 'layoutSettings'; staff: boolean; index: number }
   /** The Instruments dialog's data (leve_instruments, item L5l6). */
@@ -1398,6 +1408,7 @@ export type EngineResult = {
    *  in the score, 2 a part not made yet, 0 not renamed; the others 1, or 0 when nothing was done). */
   parts: ShownNotation & { value: number; muted?: boolean };
   layout: LayoutState;
+  undoHistory: UndoHistory;
   /** null when the notation shown has not the instrument or the staff. */
   layoutSettings: InstrumentSettings | StaffSettings | null;
   instruments: InstrumentsCatalog;

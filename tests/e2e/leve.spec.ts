@@ -1601,9 +1601,9 @@ test.describe('light version', () => {
     await expect(undo).toHaveAttribute('aria-disabled', 'true');
     await expect(undo).toHaveAttribute('aria-description', 'Abra uma partitura primeiro.');
     await expect(menu.getByRole('menuitem', { name: 'Recortar' })).toHaveAttribute('aria-description', 'Abra uma partitura primeiro.');
-    // (item L9r4: Paste half duration is there now; the History panel not yet, item L10i)
+    // (item L9r4: Paste half duration is there now; item L10i3: and the History panel)
     await expect(menu.getByRole('menuitem', { name: /^Colar metade/ })).toHaveAttribute('aria-description', 'Abra uma partitura primeiro.');
-    await expect(menu.getByRole('menuitemcheckbox', { name: /^Histórico/ })).toHaveAttribute('aria-description', 'Ainda não disponível');
+    await expect(menu.getByRole('menuitemcheckbox', { name: /^Histórico/ })).toHaveAttribute('aria-description', 'Abra uma partitura primeiro.');
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await expect(page.getByRole('menuitem', { name: 'Editar' })).toBeFocused();
@@ -11499,6 +11499,106 @@ test.describe('light version', () => {
       await expect(touch.getByRole('textbox', { name: 'Encontrar / Ir para:' })).toHaveValue('3');
       await expect(touch.locator('#status')).toHaveText(/Compasso inicial: 3;/);
       await fits(touch, width);
+      await context.close();
+    }
+  });
+
+  // Item L10i3: the History panel (View > History, Edit > History): the undo stack's states, a row clicked or chosen by
+  // the keyboard undoing or redoing to it, a change made after an undo dropping the rows after it, and Undo followed
+  // (that the score after each row is the real app's, and its list too, tools/leve/check-chords.mjs checks:
+  // history-steps.json)
+  test('History panel: the changes listed, a row clicked or chosen by the keyboard, and a change after it', async ({ page, browser }) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/chords/base.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    const panel = page.locator('#panel');
+    const rows = page.locator('.hi-row');
+    const current = page.locator('.hi-row[aria-current="step"]');
+    const tab = page.getByRole('tab').first();
+    const find = async (text: string) => {
+      await page.locator('#score').focus();
+      await page.keyboard.press('Control+f');
+      await page.keyboard.type(text);
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#status')).toHaveText(new RegExp(`Compasso inicial: ${text};`));
+    };
+
+    // Edit > History opens the panel: "File opened", with the tick
+    await page.getByRole('menuitem', { name: 'Editar' }).click();
+    await page.getByRole('menuitemcheckbox', { name: /^Histórico/ }).click();
+    await expect(panel).toHaveAttribute('aria-label', 'Histórico');
+    await expect(page.locator('#panel-title')).toHaveText('Histórico');
+    await expect(rows).toHaveText(['Arquivo aberto']);
+    await expect(current).toHaveText('Arquivo aberto');
+    await expect(page.locator('#rail [data-panel="history"]')).toHaveAttribute('aria-expanded', 'true');
+
+    // Each change adds its row, the tick on it
+    await find('2');
+    await page.keyboard.press('v');
+    await expect(rows).toHaveText(['Arquivo aberto', 'Alternar visibilidade']);
+    await find('4');
+    await page.keyboard.press('v');
+    await expect(rows).toHaveText(['Arquivo aberto', 'Alternar visibilidade', 'Alternar visibilidade']);
+    await expect(current).toHaveText('Alternar visibilidade');
+    await expect(rows.nth(2)).toHaveAttribute('aria-current', 'step');
+
+    // A row clicked undoes to it; the rows after it can be redone (in italics)
+    await rows.nth(1).click();
+    await expect(rows.nth(1)).toHaveAttribute('aria-current', 'step');
+    await expect(rows.nth(2)).toHaveClass(/redo/);
+    await expect(rows.nth(2)).toHaveCSS('font-style', 'italic');
+    await expect(page.locator('[data-a="action://notation/redo"]').first()).toHaveAttribute('aria-disabled', 'false');
+    await expect(tab).toHaveText(/^\*/);
+    // The keyboard: the arrows move in the list, Enter and Space choose; back at "File opened" the score is as opened
+    await expect(rows.nth(1)).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(rows.nth(0)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(rows.nth(0)).toHaveAttribute('aria-current', 'step');
+    await expect(tab).not.toHaveText(/^\*/);
+    await page.keyboard.press('End');
+    await expect(rows.nth(2)).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(rows.nth(2)).toHaveAttribute('aria-current', 'step');
+    await expect(tab).toHaveText(/^\*/);
+
+    // A change after an undo drops the rows that could be redone; Undo moves the tick
+    await rows.nth(1).click();
+    await expect(rows.nth(1)).toHaveAttribute('aria-current', 'step');
+    await find('6');
+    await page.keyboard.press('v');
+    await expect(rows).toHaveText(['Arquivo aberto', 'Alternar visibilidade', 'Alternar visibilidade']);
+    await expect(rows.nth(2)).toHaveAttribute('aria-current', 'step');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(rows.nth(1)).toHaveAttribute('aria-current', 'step');
+    expect(errors).toEqual([]);
+
+    // On a tablet (its rail button) and a phone (the rail's "More"), the rows inside the window
+    for (const [width, height] of [[820, 1180], [390, 844]]) {
+      const context = await browser.newContext({ locale: 'pt-BR', viewport: { width, height }, hasTouch: true });
+      const touch = await context.newPage();
+      await start(touch);
+      await touch.locator('#file').setInputFiles('tests/fixtures/chords/base.mscz');
+      await expect(touch.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+      if (width > 600) await touch.locator('#rail [data-panel="history"]').click();
+      else {
+        await touch.locator('#rail-more').click();
+        await touch.getByRole('menuitemcheckbox', { name: 'Histórico' }).click();
+      }
+      await expect(touch.locator('#panel-title')).toHaveText('Histórico');
+      const row = touch.locator('.hi-row').first();
+      await expect(row).toHaveText('Arquivo aberto');
+      const box = (await row.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(box.height).toBeGreaterThanOrEqual(32);
       await context.close();
     }
   });

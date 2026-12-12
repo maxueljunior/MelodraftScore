@@ -1750,6 +1750,7 @@
     </SC>
   <SC>
     <key>toggle-undo-history-panel</key>
+    <seq>Ctrl+Alt+Shift+F12</seq>
     </SC>
   <SC>
     <key>slight-bend</key>

@@ -4225,6 +4225,59 @@ int leve_undo(int undo)
     return undoRedo(undo != 0, nullptr);
 }
 
+//! Item L10i3: the History panel's list (UndoHistoryModel): the name of the change that led to each state of the undo
+//! stack after the first ("File opened", which the page writes), as leve_parts names them (UndoStack::lastAtIndex), and
+//! the state the score is in (UndoStack::currentIndex: the row with the tick).
+char* leve_undo_history()
+{
+    const UndoStack* stack = s_score ? s_score->undoStack() : nullptr;
+    std::string json = "{\"index\": " + std::to_string(stack ? static_cast<int>(stack->currentIndex()) : 0) + ", \"names\": [";
+    for (size_t idx = 1; stack && idx <= stack->size(); ++idx) {
+        const UndoMacro* macro = stack->lastAtIndex(idx);
+        String name = macro ? macro->actionName().translated() : String();
+        if (macro && macro->actionName().defaultN >= 0) {
+            name.replace(u"%Ln", String::number(macro->actionName().defaultN));
+        }
+        json += std::string(idx > 1 ? ", " : "") + jsonText(name);
+    }
+    json += "]}";
+    return copyText(json);
+}
+
+//! Item L10i3: a row of the History panel clicked (UndoHistoryModel::undoRedoToIndex): NotationInteraction::
+//! undoRedoToIndex ends the element edited, then NotationUndoStack::undoRedoToIndex undoes or redoes, in the notation
+//! shown, until the stack is at `index`, and tells of the change once (here: what undoRedo does after one undo or
+//! redo). Returns 1, or 0 when the stack is already there or `index` is past it.
+int leve_undo_to(int index)
+{
+    if (!s_score || index < 0) {
+        return 0;
+    }
+    Score* shown = s_viewPart && s_viewPart->excerptScore() ? s_viewPart->excerptScore() : s_score;
+    if (leve::editing(shown) || leve::textEditing(shown)) {
+        leve::editEnd(shown);
+    }
+    const UndoStack* stack = s_score->undoStack();
+    const size_t idx = static_cast<size_t>(index);
+    if (idx > stack->size() || stack->currentIndex() == idx) {
+        return 0;
+    }
+    while (stack->currentIndex() > idx && stack->canUndo()) {
+        shown->undoRedo(true, nullptr);
+    }
+    while (stack->currentIndex() < idx && stack->canRedo()) {
+        shown->undoRedo(false, nullptr);
+    }
+    leve::noteInputSelectionNotify(shown);
+    updateExcerpts();
+    syncTracks();
+    loadRows();
+    if (s_viewPart && !muse::contains(s_notation, s_viewPart)) {
+        showPart(nullptr);
+    }
+    return 1;
+}
+
 // --- Item L9a: the actions that write the score, by MuseScore's codes (leveedit.cpp, the engine's part "edit").
 
 //! Item L10h5: Staff/Part properties may replace the instrument: the parts' lists and the tracks again, as after Undo

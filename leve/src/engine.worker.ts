@@ -49,6 +49,7 @@ import {
   type SelectionState,
   type ContextMenuState,
   type LayoutState,
+  type UndoHistory,
   type StaffSettings,
   type MetersEvent,
   type MixerState,
@@ -1182,6 +1183,8 @@ function partOp(op: PartOp, brailleMode = 0): number {
       return n('leve_undo', 1);
     case 'redo':
       return n('leve_undo', 0);
+    case 'undoTo':
+      return n('leve_undo_to', op[1]);
     case 'open':
       return n('leve_parts_open', op[1].join(','));
     case 'close':
@@ -2350,13 +2353,18 @@ async function handle(data: EngineRequest): Promise<void> {
           }
         }
         // Item L9b: after Edit > Undo and Redo (item L7c), the pages their layouts laid out are drawn again
-        const undone = op[0] === 'undo' || op[0] === 'redo';
+        // (item L10i3: and after a row of the History panel)
+        const undone = op[0] === 'undo' || op[0] === 'redo' || op[0] === 'undoTo';
         reply({ id: data.id, ok: true, result: { ...(undone ? redrawn() : shown()), value, muted } });
         break;
       }
       case 'layout':
         if (!engine || !opened) throw new Error('no score is open');
         reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_layout', 'number')) ?? '{"parts":[]}') as LayoutState });
+        break;
+      case 'undoHistory':
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_undo_history', 'number')) ?? '{"names":[],"index":0}') as UndoHistory });
         break;
       case 'layoutSettings': {
         if (!engine || !opened) throw new Error('no score is open');

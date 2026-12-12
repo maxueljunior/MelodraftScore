@@ -1,0 +1,53 @@
+/* The History panel (history.ts), downloaded with it when the panel first opens. The tokens are style.css's. */
+.hi-list {
+  list-style: none;
+  margin: 0 -6px;
+  padding: 0;
+}
+/* A row: the tick's place, then the change's name (UndoHistoryPanel's delegate: 12 px in, the tick 16 px wide, 6 px
+   apart), the whole row the target */
+.hi-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: calc(var(--hit) + 4px);
+  padding: 4px 12px 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.hi-row:hover:not([aria-current]) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.hi-tick {
+  flex: none;
+  visibility: hidden;
+}
+.hi-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* The state the score is in: the tick, in bold, on the cover's cobalt, lightly, as the Layout panel's selected row */
+.hi-row[aria-current] {
+  background: color-mix(in srgb, var(--jacket) 16%, transparent);
+  color: var(--jacket-deep);
+  font-weight: 750;
+  cursor: default;
+}
+.hi-row[aria-current] .hi-tick {
+  visibility: visible;
+}
+/* The changes that can be redone: in italics and in the soft ink (the desktop's 70% opacity) */
+.hi-row.redo {
+  color: var(--ink-soft);
+  font-style: italic;
+}

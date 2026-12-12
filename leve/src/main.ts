@@ -1090,7 +1090,7 @@ function changeParts<R extends ShownNotation>(
     out = result;
     if (op) score.partOps.push(op);
     // A part renamed while shown keeps its zoom and scroll, kept by its name (also by an undo or a redo of the name)
-    const renamed = op?.[0] === 'rename' || ((op?.[0] === 'undo' || op?.[0] === 'redo') && result.parts.excerpts.length === score.parts.excerpts.length);
+    const renamed = op?.[0] === 'rename' || ((op?.[0] === 'undo' || op?.[0] === 'redo' || op?.[0] === 'undoTo') && result.parts.excerpts.length === score.parts.excerpts.length);
     if (renamed && result.parts.view === score.parts.view && before) before = partShown({ ...score, parts: result.parts });
     if (outsideStack?.(result)) {
       score.needSave = true;
@@ -1206,6 +1206,15 @@ function undoRedo(redo: boolean): void {
 function undoTitle(redo: boolean, name: string | null | undefined, done = false): string {
   const code = redo ? 'action://notation/redo' : 'action://notation/undo';
   if (!name) return action(code).title;
+  const translated = undoName(name);
+  if (done) return t(redo ? 'redone' : 'undone', translated);
+  const which = redo ? 'redo' : 'undo';
+  return pick(UNDO_TITLES[which], (l) => l.undo[which]).replace('%1', translated);
+}
+
+/** The name of a change of the undo stack (the engine's, in English), as the app's language says it: in Edit > Undo's
+ *  title and the History panel's rows (item L10i3: UndoHistoryModel, lastActionNameAtIdx().qTranslated()). */
+function undoName(name: string): string {
   // A name with a number put in ("Hide voice 2", item L5l4) is translated as its message ("Hide voice %1")
   // Item L10g: "Apply palette element: %1" puts in the element's type ("Clef(s)", its form for one: "Clef"); item L10g4:
   // and "Drop element: %1"
@@ -1214,19 +1223,13 @@ function undoTitle(redo: boolean, name: string | null | undefined, done = false)
   if (PALETTE && type !== null) {
     const types = UNDO_TITLES.types[type];
     const typeName = types ? pick(types, (l) => l.undo.types?.[type]) : type;
-    const applied = pick(UNDO_TITLES.names[`${PALETTE}%1`], (l) => l.undo.names[`${PALETTE}%1`]).replace('%1', typeName);
-    if (done) return t(redo ? 'redone' : 'undone', applied);
-    const which = redo ? 'redo' : 'undo';
-    return pick(UNDO_TITLES[which], (l) => l.undo[which]).replace('%1', applied);
+    return pick(UNDO_TITLES.names[`${PALETTE}%1`], (l) => l.undo.names[`${PALETTE}%1`]).replace('%1', typeName);
   }
   // Item L10h4: "Edit %1" and "Reset %1" put in a property's name (AbstractInspectorModel::setPropertyValue)
   const property = UNDO_TITLES.names[name] ? null : /^(Edit|Reset) (.+)$/.exec(name);
   if (property && (propertyNames?.[property[2]] || /^Edit /.test(name))) {
     const of = `${property[1]} %1`;
-    const applied = pick(UNDO_TITLES.names[of], (l) => l.undo.names[of]).replace('%1', propertyNames?.[property[2]]?.[lang] ?? property[2]);
-    if (done) return t(redo ? 'redone' : 'undone', applied);
-    const which = redo ? 'redo' : 'undo';
-    return pick(UNDO_TITLES[which], (l) => l.undo[which]).replace('%1', applied);
+    return pick(UNDO_TITLES.names[of], (l) => l.undo.names[of]).replace('%1', propertyNames?.[property[2]]?.[lang] ?? property[2]);
   }
   const number = /\d+$/.exec(name)?.[0];
   const generic = !UNDO_TITLES.names[name] && number ? name.slice(0, -number.length) + '%1' : name;
@@ -1234,14 +1237,25 @@ function undoTitle(redo: boolean, name: string | null | undefined, done = false)
   // Item L10b: a name with a count ("Add 3 measure(s)", the engine's "Add %Ln measure(s)") by its plural forms
   const count = known ? undefined : /\d+/.exec(name)?.[0];
   const counted = count === undefined ? undefined : name.replace(count, '%Ln');
-  const translated = known
+  return known
     ? pick(known, (l) => l.undo.names[generic]).replace('%1', number ?? '')
     : counted && UNDO_TITLES.counted[counted]
       ? pickCounted(UNDO_TITLES.counted[counted], (l) => l.undo.counted?.[counted], Number(count))
       : name;
-  if (done) return t(redo ? 'redone' : 'undone', translated);
-  const which = redo ? 'redo' : 'undo';
-  return pick(UNDO_TITLES[which], (l) => l.undo[which]).replace('%1', translated);
+}
+
+/** Item L10i3: a row of the History panel chosen (UndoHistoryModel::undoRedoToIndex): the score shown undone or
+ *  redone until its undo stack is at `index`, in turn with the keys' actions as Undo and Redo are; the text edited
+ *  ends first (NotationInteraction::undoRedoToIndex: endEditElement). */
+function undoTo(index: number, textEnded = false): void {
+  const score = current;
+  if (!score) return;
+  if (!textEnded && selectionShown?.text) {
+    void endTextEditing().then(() => undoTo(index, true));
+    return;
+  }
+  const run = selectionQueue.then(() => partsAction(score, ['undoTo', index]).then(() => {}));
+  selectionQueue = run.catch(() => {});
 }
 
 /** A tab of the score or of one of its parts (-1 for the score) chosen. */
@@ -2564,11 +2578,12 @@ document.addEventListener('drop', (event) => {
 
 // --- Panels
 
-const PANELS: Record<string, 'palettes' | 'layout' | 'properties' | 'selectionFilter' | 'mixer' | 'timeline' | 'braille' | 'percussion'> = {
+const PANELS: Record<string, 'palettes' | 'layout' | 'properties' | 'selectionFilter' | 'history' | 'mixer' | 'timeline' | 'braille' | 'percussion'> = {
   palettes: 'palettes',
   layout: 'layout',
   properties: 'properties',
   selection: 'selectionFilter',
+  history: 'history',
   mixer: 'mixer',
   timeline: 'timeline',
   braille: 'braille',
@@ -2928,6 +2943,39 @@ function showBraille(): void {
   });
 }
 
+// The History panel (history.ts, item L10i3), downloaded when it first opens: the undo stack of the notation shown,
+// asked for again after each change of it (showUndo).
+let historyPanel: import('./history').History | null = null;
+let historyLoading: Promise<void> | null = null;
+function showHistory(): void {
+  const open = panel === 'history';
+  if (historyPanel) historyPanel.el.hidden = !open;
+  if (!open) return;
+  if (historyPanel) {
+    void historyPanel.refresh();
+    return;
+  }
+  historyLoading ??= import('./history').then(({ History }) => {
+    historyPanel = new History({
+      load: async () => {
+        const score = current;
+        if (!score) return null;
+        await currentInEngine();
+        return score === current ? engine.request('undoHistory', {}) : null;
+      },
+      fileOpened: () => t('fileOpened'),
+      nameOf: undoName,
+      goTo: (index) => undoTo(index),
+    });
+    panelBody.append(historyPanel.el);
+    showHistory();
+  }, (error: unknown) => {
+    console.error('history:', error);
+    // (the next opening tries again)
+    historyLoading = null;
+  });
+}
+
 // Item L10g4: a cell of the palettes or of Insert special characters dragged to the score (cellDrag.ts). While it
 // moves the engine draws what the drop would do there (leve_action_drop_target: NotationInteraction::updateDropSingle's
 // drop rectangle, target and anchor line); let go, it is dropped ("palette-drop": dropSingle).
@@ -3007,7 +3055,7 @@ async function openPalettes(): Promise<import('./palettes').Palettes | null> {
 function showMixer(): void {
   const open = panel === 'mixer';
   panelEmpty.hidden =
-    open || panel === 'palettes' || panel === 'layout' || panel === 'braille' || panel === 'percussion' || panel === 'properties';
+    open || panel === 'palettes' || panel === 'layout' || panel === 'braille' || panel === 'percussion' || panel === 'properties' || panel === 'history';
   if (mixer) mixer.el.hidden = !open;
   mixer?.show(open && document.visibilityState === 'visible');
   panelMore.setAttribute('aria-disabled', String(!open && panel !== 'layout' && panel !== 'palettes'));
@@ -3183,6 +3231,7 @@ function showPanel(): void {
   showLayout();
   showBraille();
   showPercussion();
+  showHistory();
   if (panel) {
     $('#panel-title').textContent = t(PANELS[panel]);
     panelEl.setAttribute('aria-label', t(PANELS[panel]));
@@ -5368,6 +5417,8 @@ function showUndo(): void {
     button.title = shortcut ? `${title} (${shortcut})` : title;
     button.setAttribute('aria-disabled', String(off));
   }
+  // (item L10i3: and the History panel follows the undo stack)
+  if (panel === 'history') void historyPanel?.refresh();
 }
 
 // Toolbars are one tab stop each; the arrows move inside (ARIA toolbar). Which buttons show changes with the
@@ -5516,6 +5567,7 @@ const COMMANDS: Record<string, Command> = {
   'toggle-piano-keyboard': { ...needsScore, run: () => setPianoOpen(!pianoOpen), checked: () => pianoOpen },
   'toggle-timeline': panelCommand('timeline'),
   'toggle-braille-panel': panelCommand('braille'),
+  'toggle-undo-history-panel': panelCommand('history'),
   // (item L9r23: off while the legacy panel is used)
   'toggle-percussion-panel': { ...panelCommand('percussion'), enabled: () => needsScore.enabled() && appPrefs.useNewPercussionPanel },
   'toggle-transport': barCommand('no-tp'),
