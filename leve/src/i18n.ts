@@ -1083,11 +1083,15 @@ export const pick = (text: { en: string; pt: string }, other: (locale: Locale) =
  *  language, the form Qt's tr picks for `n` (its numerus rules: one form in Japanese and Chinese; in French and Portuguese
  *  0 and 1 are the first; in Spanish, French and Portuguese a million and its multiples the second), with %Ln the count. */
 export function pickCounted(text: { en: string[]; pt: string[] }, other: (locale: Locale) => string[] | undefined, n: number): string {
-  const forms = locale ? (other(locale) ?? text.en) : text[lang as 'en' | 'pt'];
+  return countedForm(locale ? (other(locale) ?? text.en) : text[lang as 'en' | 'pt'], n).replace('%Ln', String(n));
+}
+
+/** The plural form (Qt's numerus rules, as pickCounted) of `forms`, a text's forms in the app's language, for `n` */
+export function countedForm(forms: string[], n: number): string {
   const many = n !== 0 && n % 1000000 === 0;
   const index =
     lang === 'ja' || lang === 'zh' ? 0 : lang === 'fr' || lang === 'pt' ? (n < 2 ? 0 : many ? 1 : 2) : lang === 'es' ? (n === 1 ? 0 : many ? 1 : 2) : n === 1 ? 0 : 1;
-  return forms[Math.min(index, forms.length - 1)].replace('%Ln', String(n));
+  return forms[Math.min(index, forms.length - 1)];
 }
 
 const menuTitles = new WeakMap<MenuEntry, string>();

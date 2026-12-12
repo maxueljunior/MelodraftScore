@@ -4748,6 +4748,23 @@ void changePopupProperty(Score* score, EngravingItem* item, Pid id, const Proper
     score->endCmd();
 }
 
+//! A text as a JSON string (a quote and a backslash escaped, a control character a space)
+std::string popupJsonText(const String& value)
+{
+    std::string text = "\"";
+    for (const char c : value.toStdString()) {
+        if (c == '"' || c == '\\') {
+            text += '\\';
+            text += c;
+        } else if (static_cast<unsigned char>(c) < 0x20) {
+            text += ' ';
+        } else {
+            text += c;
+        }
+    }
+    return text + "\"";
+}
+
 //! HarpPedalPopupModel: "pedals <7 positions>" (setDiagramPedalState: 0 flat, 1 natural, 2 sharp, D C B E F G A) and
 //! "diagram 0|1" (setIsDiagram)
 bool harpPopup(Score* score, HarpPedalDiagram* diagram, const std::string& what, std::istream& in)
@@ -4855,6 +4872,126 @@ bool capoPopup(Score* score, Capo* capo, const std::string& what, std::istream& 
     return false;
 }
 
+// --- Item L10i10: the string tunings' popup (StringTuningsSettingsModel). The page knows the presets
+// (string_tunings_presets.json, InstrumentsRepository::stringTuningsPresets) and sends the strings they give; the strings
+// go from the lowest, the StringData's order (the popup lists them from the highest, "1").
+
+//! changeItemProperty's change inside a command already open (the model's beginMultiCommands locks the undo stack)
+void undoPopupProperty(EngravingItem* item, Pid id, const PropertyValue& value)
+{
+    PropertyFlags flags = item->propertyFlags(id);
+    if (flags == PropertyFlags::STYLED) {
+        flags = PropertyFlags::UNSTYLED;
+    }
+    item->undoChangeProperty(id, value, flags);
+}
+
+//! saveStrings: the StringData with these strings (a pitch and its flat each), its frets and the strings' other fields
+//! kept (the list cut or grown to their number)
+void saveTuningStrings(StringTunings* tunings, const std::vector<std::pair<int, bool> >& strings)
+{
+    const StringData* origin = tunings->stringData();
+    std::vector<instrString> list = origin->stringList();
+    list.resize(strings.size());
+    for (size_t i = 0; i < strings.size(); ++i) {
+        list[i].pitch = strings[i].first;
+        list[i].useFlat = strings[i].second;
+    }
+    StringData data(origin->frets(), list);
+    tunings->undoStringData(data);
+}
+
+//! "<count> <useFlats> <count pitches> <name>": a preset's strings and its name (the rest of the line), or false
+bool readTuningPreset(std::istream& in, std::vector<std::pair<int, bool> >& strings, String& name)
+{
+    int count = -1;
+    int flats = -1;
+    in >> count >> flats;
+    if (!in || count < 1 || count > 64 || (flats != 0 && flats != 1)) {
+        return false;
+    }
+    for (int i = 0; i < count; ++i) {
+        int pitch = -1;
+        in >> pitch;
+        if (!in || pitch < 0 || pitch > 127) {
+            return false;
+        }
+        strings.emplace_back(pitch, flats == 1);
+    }
+    std::string rest;
+    std::getline(in >> std::ws, rest);
+    name = String::fromUtf8(rest.c_str());
+    return !name.empty();
+}
+
+//! StringTuningsSettingsModel: "visible <indexes>" (toggleString: saveStringsVisibleState's list, "Edit visible
+//! strings"), "preset <preset>" (setCurrentPreset, "Load string tunings preset": its name, its strings, all of them
+//! shown), "count <preset>" (setCurrentNumberOfStrings, "Set number of strings": the number of the preset's strings, and
+//! then the preset, the first one for that number) and "string <index> <pitch> <useFlat> [<name>]" (setStringValue, "Set
+//! string tuning": the preset's name when updateCurrentPreset changes it, and that string's pitch)
+bool tuningsPopup(Score* score, StringTunings* tunings, const std::string& what, std::istream& in)
+{
+    const std::vector<instrString>& current = tunings->stringData()->stringList();
+    if (what == "visible") {
+        std::vector<int> visible;
+        int index = -1;
+        while (in >> index) {
+            if (index < 0 || size_t(index) >= current.size()) {
+                return false;
+            }
+            visible.push_back(index);
+        }
+        changePopupProperty(score, tunings, Pid::STRINGTUNINGS_VISIBLE_STRINGS, PropertyValue(visible));
+        return true;
+    }
+    if (what == "preset" || what == "count") {
+        std::vector<std::pair<int, bool> > strings;
+        String name;
+        if (!readTuningPreset(in, strings, name)) {
+            return false;
+        }
+        score->startCmd(what == "count" ? TranslatableString("undoableAction", "Set number of strings")
+                        : TranslatableString("undoableAction", "Load string tunings preset"));
+        if (what == "count") {
+            undoPopupProperty(tunings, Pid::STRINGTUNINGS_STRINGS_COUNT, PropertyValue(int(strings.size())));
+        }
+        undoPopupProperty(tunings, Pid::STRINGTUNINGS_PRESET, PropertyValue(name));
+        saveTuningStrings(tunings, strings);
+        //! (saveStringsVisibleState: every string, from the highest)
+        std::vector<int> visible;
+        for (size_t i = strings.size(); i-- > 0;) {
+            visible.push_back(int(i));
+        }
+        undoPopupProperty(tunings, Pid::STRINGTUNINGS_VISIBLE_STRINGS, PropertyValue(visible));
+        score->endCmd();
+        return true;
+    }
+    if (what != "string") {
+        return false;
+    }
+    int index = -1;
+    int pitch = -1;
+    int flat = -1;
+    in >> index >> pitch >> flat;
+    if (!in || index < 0 || size_t(index) >= current.size() || pitch < 0 || pitch > 127 || (flat != 0 && flat != 1)) {
+        return false;
+    }
+    std::string rest;
+    std::getline(in >> std::ws, rest);
+    std::vector<std::pair<int, bool> > strings;
+    for (const instrString& string : current) {
+        strings.emplace_back(string.pitch, string.useFlat);
+    }
+    strings[size_t(index)] = { pitch, flat == 1 };
+    score->startCmd(TranslatableString("undoableAction", "Set string tuning"));
+    if (!rest.empty()) {
+        undoPopupProperty(tunings, Pid::STRINGTUNINGS_PRESET, PropertyValue(String::fromUtf8(rest.c_str())));
+    }
+    saveTuningStrings(tunings, strings);
+    score->endCmd();
+    return true;
+}
+
 //! "element-popup <what> <value>" on the element selected alone
 bool elementPopup(Score* score, const std::string& args)
 {
@@ -4870,6 +5007,9 @@ bool elementPopup(Score* score, const std::string& args)
     }
     if (element->isCapo()) {
         return capoPopup(score, toCapo(element), what, in);
+    }
+    if (element->isStringTunings()) {
+        return tuningsPopup(score, toStringTunings(element), what, in);
     }
     return false;
 }
@@ -7994,7 +8134,7 @@ bool leve::textEditingAllowed(const EngravingItem* element)
 
 bool leve::elementHasPopup(const EngravingItem* element)
 {
-    return element && (element->isHarpPedalDiagram() || element->isCapo());
+    return element && (element->isHarpPedalDiagram() || element->isCapo() || element->isStringTunings());
 }
 
 std::string leve::elementPopupJson(const Score* score)
@@ -8008,7 +8148,8 @@ std::string leve::elementPopupJson(const Score* score)
     const double scale = muse::draw::DrawData::CANVAS_DPI / DPI;
     const auto yes = [](bool on) { return std::string(on ? "true" : "false"); };
     const RectF box = item->canvasBoundingRect();
-    std::string json = "{\"type\": \"" + std::string(item->isCapo() ? "capo" : "harp") + "\", \"page\": "
+    std::string json = "{\"type\": \"" + std::string(item->isCapo() ? "capo" : item->isStringTunings() ? "tunings" : "harp")
+                       + "\", \"page\": "
                        + std::to_string(page->pageNumber()) + ", \"box\": "
                        + rectJson(RectF(box.x() - page->pos().x(), box.y() - page->pos().y(), box.width(), box.height()), scale);
     if (item->isHarpPedalDiagram()) {
@@ -8032,6 +8173,24 @@ std::string leve::elementPopupJson(const Score* score)
         }
         return json + ", \"staff\": " + staff + ", \"pedals\": [" + pedals + "], \"diagram\": " + yes(diagram->isDiagram()) + "}";
     }
+    if (item->isStringTunings()) {
+        //! StringTuningsSettingsModel::init: the instrument at its tick (its id, or else its family, finds its presets),
+        //! the number of strings (STRINGTUNINGS_STRINGS_COUNT), the preset's name, and each string from the lowest: its
+        //! pitch, its flat, and whether it is shown
+        const StringTunings* tunings = toStringTunings(item);
+        const Instrument* instrument = tunings->part() ? tunings->part()->instrument(tunings->tick()) : nullptr;
+        std::string strings;
+        const std::vector<instrString>& list = tunings->stringData()->stringList();
+        for (size_t i = 0; i < list.size(); ++i) {
+            strings += std::string(i ? ", " : "") + "[" + std::to_string(list[i].pitch) + ", " + yes(list[i].useFlat) + ", "
+                       + yes(muse::contains(tunings->visibleStrings(), string_idx_t(i))) + "]";
+        }
+        return json + ", \"instrument\": " + popupJsonText(instrument ? instrument->id() : String()) + ", \"family\": "
+               + popupJsonText(instrument ? instrument->family() : String()) + ", \"count\": "
+               + std::to_string(tunings->getProperty(Pid::STRINGTUNINGS_STRINGS_COUNT).toInt()) + ", \"preset\": "
+               + popupJsonText(tunings->getProperty(Pid::STRINGTUNINGS_PRESET).value<String>()) + ", \"strings\": [" + strings
+               + "]}";
+    }
     const Capo* capo = toCapo(item);
     const CapoParams& params = capo->params();
     std::string strings;
@@ -8039,20 +8198,10 @@ std::string leve::elementPopupJson(const Score* score)
         strings += (i ? ", " : "") + yes(!params.ignoredStrings.count(string_idx_t(i)));
     }
     const bool user = !capo->getProperty(Pid::CAPO_GENERATE_TEXT).toBool();
-    std::string text = "\"";
-    for (const char c : user ? capo->getProperty(Pid::TEXT).value<String>().toStdString() : std::string()) {
-        if (c == '"' || c == '\\') {
-            text += '\\';
-            text += c;
-        } else if (static_cast<unsigned char>(c) < 0x20) {
-            text += ' ';
-        } else {
-            text += c;
-        }
-    }
     return json + ", \"on\": " + yes(params.active) + ", \"mode\": " + std::to_string(int(params.transposeMode)) + ", \"fret\": "
            + std::to_string(params.fretPosition) + ", \"strings\": [" + strings + "], \"user\": " + yes(user) + ", \"text\": "
-           + text + "\", \"placement\": " + std::to_string(int(capo->placement())) + "}";
+           + popupJsonText(user ? capo->getProperty(Pid::TEXT).value<String>() : String()) + ", \"placement\": "
+           + std::to_string(int(capo->placement())) + "}";
 }
 
 void leve::editStartText(Score* score, EngravingItem* element, const PointF& pos)

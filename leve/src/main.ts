@@ -4631,7 +4631,7 @@ view.onLayout = () => {
   elementPopup?.replace(elementPlace());
 };
 
-// --- Item L10i8: the other element popups (elementPopup.ts: the harp pedal diagram's and the capo's), downloaded with
+// --- Item L10i8: the other element popups (elementPopup.ts: the harp pedal diagram's, the capo's and the string tunings'), downloaded with
 // the first one, while their element is selected alone, out of note input and of a grip's drag
 let elementPopup: import('./elementPopup').ElementPopup | null = null;
 let elementLoading: Promise<unknown> | null = null;
@@ -6536,10 +6536,12 @@ Object.assign(window, {
   leveDump: async () => {
     const score = await currentInEngine();
     const shown: string[] = [];
-    for (let index = 0; index < score.sizes.length; index += 1) shown.push(JSON.stringify((await engine.request('page', { index })).page));
+    // (item L10i10: through loadPage, which keeps the fonts the worker sends once only: a font first used by a change,
+    // sent with a page here, was lost, and the score drew that text in boxes until it was opened again)
+    for (let index = 0; index < score.sizes.length; index += 1) shown.push(JSON.stringify(await loadPage(index)));
     const [count] = (await engine.request('exportBegin', { notations: [-1] })).pageCounts;
     const main: string[] = [];
-    for (let index = 0; index < count; index += 1) main.push(JSON.stringify((await engine.request('page', { index, notation: -1 })).page));
+    for (let index = 0; index < count; index += 1) main.push(JSON.stringify(await loadPage(index, -1)));
     const [file] = (await engine.request('write', { format: 'mscz', name: 'dump' })).files;
     let mscz = '';
     for (let at = 0; at < file.bytes.length; at += 0x8000) mscz += String.fromCharCode(...file.bytes.subarray(at, at + 0x8000));

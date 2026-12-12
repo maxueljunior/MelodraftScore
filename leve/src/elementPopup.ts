@@ -1,14 +1,26 @@
 // Item L10i8: the element popups besides the dynamics' (AbstractElementPopup and its models), downloaded with the first
-// one shown: the harp pedal diagram's (HarpPedalPopup.qml, HarpPedalPopupModel) and the capo's (CapoPopup.qml,
-// CapoSettingsModel). One is shown while its element is selected alone (NotationViewInputController: selectionChanged),
+// one shown: the harp pedal diagram's (HarpPedalPopup.qml, HarpPedalPopupModel), the capo's (CapoPopup.qml,
+// CapoSettingsModel) and, item L10i10, the string tunings' (StringTuningsPopup.qml, StringTuningsSettingsModel, whose
+// decisions are stringTunings.ts's). One is shown while its element is selected alone (NotationViewInputController: selectionChanged),
 // "notation-popup-menu" (F2 on one, a click again on it) shows or hides it, and it closes when the view is scrolled or
 // zoomed (AbstractNotationPaintView::moveCanvas and setScaling) and with Esc, until the element is selected again. Each
 // control is one change of the score ("element-popup <what> <value>"), and the engine's reply shows the popup again
 // from the score. Like the desktop's popups, a press on it takes no focus from the score.
 import './elementPopup.css';
-import { HARP_LETTERS, HARP_NOTES, POPUP_TEXTS } from './elementPopupData';
-import { lang } from './i18n';
-import type { CapoPopupState, ElementPopupState, HarpPopupState } from './protocol';
+import { HARP_LETTERS, HARP_NOTES, POPUP_TEXTS, STRINGS_COUNT } from './elementPopupData';
+import { countedForm, lang } from './i18n';
+import type { CapoPopupState, ElementPopupState, HarpPopupState, TuningsPopupState } from './protocol';
+import {
+  countChange,
+  currentPreset,
+  numbersOfStrings,
+  presetChange,
+  presetList,
+  stepText,
+  valueChange,
+  valueText,
+  visibleChange,
+} from './stringTunings';
 
 export interface ElementPopupHost {
   /** "element-popup" with these args */
@@ -44,6 +56,15 @@ const ACCIDENTALS = [
   (path) =>
     `<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 );
+
+/** Item L10i10: the eye open and closed (VisibilityBox's EYE_OPEN and EYE_CLOSED, drawn as the Layout panel's), and the
+ *  arrows up and down of a value's buttons (ValueAdjustControl) */
+const stroke = (inner: string, size = 18) =>
+  `<svg viewBox="0 0 20 20" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+const EYE_OPEN = stroke('<path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z"/><circle cx="10" cy="10" r="2.3"/>');
+const EYE_CLOSED = stroke('<path d="M2.5 9s2.8 5 7.5 5 7.5-5 7.5-5M5.2 12.4 3.8 14.3M10 14v2.4M14.8 12.4l1.4 1.9"/>');
+const ARROW_UP = stroke('<path d="M6 12l4-4 4 4"/>', 14);
+const ARROW_DOWN = stroke('<path d="M6 8l4 4 4-4"/>', 14);
 
 export class ElementPopup {
   readonly el = make('div', 'el-popup');
@@ -133,8 +154,8 @@ export class ElementPopup {
     const key = focused && this.el.contains(focused) ? focused.dataset.key : null;
     this.drawn = text;
     this.el.dataset.type = state.type;
-    this.el.setAttribute('aria-label', state.type === 'harp' ? say('harpName') : say('capo'));
-    this.el.replaceChildren(state.type === 'harp' ? this.harp(state) : this.capo(state));
+    this.el.setAttribute('aria-label', say(state.type === 'harp' ? 'harpName' : state.type === 'capo' ? 'capo' : 'tuningsSettings'));
+    this.el.replaceChildren(state.type === 'harp' ? this.harp(state) : state.type === 'capo' ? this.capo(state) : this.tunings(state));
     if (key) this.el.querySelector<HTMLElement>(`[data-key="${key}"]`)?.focus({ preventScroll: true });
   }
 
@@ -329,6 +350,118 @@ export class ElementPopup {
     return body;
   }
 
+  // --- Item L10i10: the string tunings' popup: the presets and the number of strings, then each string from the highest
+  // ("1") in two columns, down the first and then the second: the eye that shows it in the score, its number in a
+  // circle, and its pitch, typed or a semitone up and down
+
+  private tunings(state: TuningsPopupState): HTMLElement {
+    const body = make('div', 'ep-tunings');
+    const custom = say('custom');
+    const presetLabel = make('label', 'ep-label', say('presets'));
+    const presets = make('select', 'ep-select');
+    presets.id = 'ep-tunings-preset';
+    presets.dataset.key = 'preset';
+    presetLabel.htmlFor = presets.id;
+    const list = presetList(state, custom);
+    for (const preset of list) presets.add(new Option(preset.name, preset.name));
+    // (indexOfText: none chosen when the element's preset is not in the list)
+    presets.selectedIndex = list.findIndex((preset) => preset.name === currentPreset(state, custom));
+    presets.disabled = !list.length;
+    presets.addEventListener('change', () => {
+      const args = presetChange(state, presets.value, custom);
+      if (args) this.host.apply(args);
+    });
+    const count = make('select', 'ep-select ep-count');
+    count.dataset.key = 'count';
+    count.setAttribute('aria-label', say('numberOfStrings'));
+    const counts = numbersOfStrings(state);
+    for (const n of counts) count.add(new Option(countedForm(STRINGS_COUNT[lang], n).replace('%n', String(n)), String(n)));
+    count.selectedIndex = counts.indexOf(state.count);
+    count.disabled = !counts.length;
+    count.addEventListener('change', () => {
+      const args = countChange(state, Number(count.value));
+      if (args) this.host.apply(args);
+    });
+    const choices = make('div', 'ep-tuning-row');
+    choices.append(presets, count);
+    body.append(presetLabel, choices);
+
+    const strings = make('div', 'ep-tuning-strings');
+    strings.setAttribute('role', 'group');
+    strings.setAttribute('aria-label', say('strings'));
+    const total = state.strings.length;
+    strings.style.gridTemplateRows = `repeat(${Math.ceil(total / 2)}, auto)`;
+    for (let row = 0; row < total; row++) {
+      const [pitch, flat, shown] = state.strings[total - row - 1];
+      const name = POPUP_TEXTS.stringOf[lang].replace('%1', String(row + 1));
+      const cell = make('div', 'ep-tuning');
+      const eye = make('button', 'ep-eye');
+      eye.type = 'button';
+      eye.dataset.key = `eye-${row}`;
+      eye.innerHTML = shown ? EYE_OPEN : EYE_CLOSED;
+      eye.setAttribute('aria-label', `${name}, ${say(shown ? 'visible' : 'hidden')}`);
+      eye.title = eye.getAttribute('aria-label')!;
+      eye.addEventListener('click', () => this.host.apply(visibleChange(state, row)));
+      const number = make('span', 'ep-string-number', String(row + 1));
+      number.setAttribute('aria-hidden', 'true');
+      cell.append(eye, number, this.pitchField(state, row, name, pitch, flat, custom));
+      strings.append(cell);
+    }
+    body.append(strings);
+    return body;
+  }
+
+  /** A string's pitch (IncrementalPropertyControl): typed and kept with Enter or when left, a semitone up or down by its
+   *  buttons and by the arrows up and down; a text that is not a pitch shows the string's pitch again */
+  private pitchField(state: TuningsPopupState, row: number, name: string, pitch: number, flat: boolean, custom: string): HTMLElement {
+    const field = make('div', 'ep-pitch');
+    const input = make('input', 'ep-pitch-text');
+    input.type = 'text';
+    input.value = valueText(pitch, flat);
+    input.dataset.key = `value-${row}`;
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.setAttribute('role', 'spinbutton');
+    input.setAttribute('aria-label', name);
+    input.setAttribute('aria-valuenow', String(pitch));
+    input.setAttribute('aria-valuetext', input.value);
+    input.setAttribute('aria-valuemin', '0');
+    input.setAttribute('aria-valuemax', '127');
+    // (Enter and then the change event of the same text: one change; the reply draws the field again)
+    let sent = '';
+    const set = (text: string) => {
+      const args = valueChange(state, row, text, custom);
+      if (!args) input.value = valueText(pitch, flat);
+      else if (args && args !== sent) {
+        sent = args;
+        this.host.apply(args);
+      }
+    };
+    input.addEventListener('change', () => set(input.value));
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') set(input.value);
+      else if (event.key === 'ArrowUp' && pitch < 127) set(stepText(pitch, true));
+      else if (event.key === 'ArrowDown' && pitch > 0) set(stepText(pitch, false));
+      else return;
+      // (not the score's shortcuts)
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    const steps = make('span', 'ep-steps');
+    for (const up of [true, false]) {
+      const step = make('button', 'ep-step');
+      step.type = 'button';
+      step.tabIndex = -1;
+      step.setAttribute('aria-hidden', 'true');
+      step.innerHTML = up ? ARROW_UP : ARROW_DOWN;
+      step.disabled = up ? pitch >= 127 : pitch <= 0;
+      step.addEventListener('click', () => set(stepText(pitch, up)));
+      steps.append(step);
+    }
+    field.append(input, steps);
+    return field;
+  }
+
   /** A row of radio buttons as one switch (FlatRadioButtonList, and the harp's RoundedRadioButtons): one stop of Tab, the
    *  arrows move along it, Enter and Space choose */
   private choices(
@@ -377,8 +510,9 @@ export class ElementPopup {
   }
 
   /** The harp's above its staves (or below them, when there is no room in the view above: HarpPedalPopup's
-   *  updatePosition, 12 pixels away), centred on it; the capo's at its right (PreferRight; at its left without room),
-   *  centred on it at the height it has when on (360) or off (160) at least, so it does not jump as it grows. Inside the
+   *  updatePosition, 12 pixels away), centred on it; the capo's and the string tunings' at its right (PreferRight; at its
+   *  left without room), centred on it at the height the capo's has when on (360) or off (160) at least, and the string
+   *  tunings' 360 (their updatePosition), so it does not jump as it grows. Inside the
    *  pages, and inside the view where it fits. */
   private position(): void {
     const place = this.place;
@@ -402,7 +536,8 @@ export class ElementPopup {
       top = above < viewTop ? below : above;
       left = place.left + place.width / 2 - width / 2;
     } else {
-      const tall = Math.max(height, this.state.on ? 360 : 160);
+      // (the string tunings' as tall as 360 at least too: StringTuningsPopup's updatePosition)
+      const tall = Math.max(height, this.state.type === 'capo' && !this.state.on ? 160 : 360);
       top = place.top + place.height / 2 - tall / 2;
       left = place.left + place.width + gap;
       if (left + width > viewLeft + viewWidth && place.left - gap - width >= viewLeft) left = place.left - gap - width;

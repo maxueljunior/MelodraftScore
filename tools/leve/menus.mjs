@@ -543,7 +543,9 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // Item L10e: NotationInteraction::addText (Add > Text, which the Undo button showed in English since item L10c), and
   // the lyrics' (navigateToLyrics, navigateToNextSyllable, addMelisma, navigateToLyricsVerse and addLyricsVerse)
   'Add text', 'Navigate to lyrics', 'Navigate to next syllable', 'Add partial lyrics dash', 'Enter lyrics extension line',
-  'Navigate to verse', 'Add lyrics verse'];
+  'Navigate to verse', 'Add lyrics verse',
+  // Item L10i8 (HarpPedalPopupModel, which showed in English) and item L10i10 (StringTuningsSettingsModel)
+  'Edit harp pedal diagram', 'Load string tunings preset', 'Set number of strings', 'Set string tuning'];
 // Item L10b: the names with a count (TranslatableString("undoableAction", "Add %Ln measure(s)", nullptr, count), a
 // <message numerus="yes">): every plural form of each translation, as Qt's tr picks one by the count (undoTitle on the
 // page); a language without a translation has the source's text, its %Ln the count
@@ -563,6 +565,8 @@ const notationSrc = [
   'src/notationscene/widgets/measureproperties.cpp',
   'src/notationscene/widgets/stafftextpropertiesdialog.cpp',
   'src/palette/widgets/timesignaturepropertiesdialog.cpp',
+  // (items L10i8 and L10i10: the element popups' models)
+  ...['harppedalpopupmodel.cpp', 'stringtuningssettingsmodel.cpp'].map((file) => join('src/notationscene/qml/MuseScore/NotationScene/elementpopups', file)),
   // (item L10f2: FretCanvas's "Edit fretboard diagram" and "Clear fretboard diagram")
   ...['abstractinspectormodel.cpp', 'inspectormodelwithvoiceandpositionoptions.cpp', 'general/generalsettingsmodel.cpp', 'emptystaves/emptystavesvisiblitysettingsmodel.cpp',
     'notation/fretdiagrams/internal/fretcanvas.cpp'].map((file) =>
@@ -2448,6 +2452,8 @@ const popupDir = join(ms, 'src/notationscene/qml/MuseScore/NotationScene/element
 const popupSources = {
   harp: readFileSync(join(popupDir, 'HarpPedalPopup.qml'), 'utf8'),
   capo: readFileSync(join(popupDir, 'CapoPopup.qml'), 'utf8') + readFileSync(join(popupDir, 'caposettingsmodel.cpp'), 'utf8'),
+  // Item L10i10
+  tunings: readFileSync(join(popupDir, 'StringTuningsPopup.qml'), 'utf8') + readFileSync(join(popupDir, 'stringtuningssettingsmodel.cpp'), 'utf8'),
 };
 const popupTexts = (source, texts) =>
   Object.fromEntries(
@@ -2471,11 +2477,37 @@ const elementPopupTexts = {
     noTransposition: 'No transposition', fret: 'Fret', applyTo: 'Apply to', stringOf: 'String %1',
     manualText: 'Manually specify instruction text', position: 'Position', capoPosition: 'Capo position', above: 'Above', below: 'Below',
   }),
+  // Item L10i10: StringTuningsPopup.qml and StringTuningsSettingsModel (customPreset), and the eye's VisibilityBox.qml
+  ...popupTexts('tunings', {
+    tuningsSettings: 'String tunings settings', presets: 'Presets', numberOfStrings: 'Number of strings:', strings: 'Strings',
+    valueOf: 'Value %1', custom: 'Custom',
+  }),
+  ...Object.fromEntries(['Visible', 'Hidden'].map((en) => {
+    if (!readFileSync(join(ms, 'src/framework/uicomponents/qml/Muse/UiComponents/VisibilityBox.qml'), 'utf8').includes(`qsTrc("ui", "${en}")`)) throw new Error(`no "${en}" in VisibilityBox.qml`);
+    return [en.toLowerCase(), inLanguages('ui', en)];
+  })),
 };
+// Item L10i10: the number of strings' names (numbersOfStrings: "%n string(s)", each language's plural forms), and the
+// presets of InstrumentsRepository::loadStringTuningsPresets (share/instruments/string_tunings_presets.json), by the
+// instrument's id or family: for each number of strings, its presets [name, pitches from the lowest, useFlats]. Their
+// names are not translated (no translation has the context "instruments/stringTunings").
+if (!popupSources.tunings.includes('muse::qtrc("notation", "%n string(s)", nullptr, number)')) throw new Error('no "%n string(s)" in the model');
+const stringsCount = numerus('notation', '%n string(s)');
+const tuningPresets = Object.fromEntries(
+  JSON.parse(readFileSync(join(ms, 'share/instruments/string_tunings_presets.json'), 'utf8')).map((info) => [
+    info.familyId ?? info.instrumentId,
+    info.strings.map(({ number, presets }) => [
+      number,
+      presets.filter((preset) => preset.value.length === number).map((preset) => [preset.name, preset.value, !!preset.useFlats]),
+    ]),
+  ]),
+);
+if (Object.keys(tuningPresets).length < 5) throw new Error('the string tunings presets were not found');
 const harpLetters = harpStrings.map((letter) => popupTexts('harp', { letter }).letter);
 const harpNotes = harpStrings.map((letter) => harpPositions.map((position) => popupTexts('harp', { note: `${letter} ${position}` }).note));
 const elementPopupDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
-// Item L10i8: the texts of the element popups (elementPopup.ts: HarpPedalPopup.qml and CapoPopup.qml), in every
+// Item L10i8: the texts of the element popups (elementPopup.ts: HarpPedalPopup.qml, CapoPopup.qml and, item L10i10,
+// StringTuningsPopup.qml), in every
 // language of the app (MuseScore's own translation; a text it has not translated is in English, as in the app).
 // HARP_LETTERS: the strings' names, D C B E F G A; HARP_NOTES: each string's flat, natural and sharp.
 type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
@@ -2485,6 +2517,12 @@ export const POPUP_TEXTS: Record<${Object.keys(elementPopupTexts).map((k) => `'$
 export const HARP_LETTERS: InLanguages[] = ${JSON.stringify(harpLetters)};
 
 export const HARP_NOTES: InLanguages[][] = ${JSON.stringify(harpNotes)};
+
+// Item L10i10: "%n string(s)" in every language (Qt's plural forms, the first for one), and the string tunings' presets
+// by instrument id or family: [number of strings, [name, pitches from the lowest, useFlats][]][]
+export const STRINGS_COUNT: Record<keyof InLanguages, string[]> = ${JSON.stringify(stringsCount)};
+
+export const TUNING_PRESETS: Record<string, [number, [string, number[], boolean][]][]> = ${JSON.stringify(tuningPresets)};
 `;
 
 // Item L9k: the texts of the piano keyboard (PianoKeyboardPanelContextMenuModel::makeViewMenu: TranslatableString(

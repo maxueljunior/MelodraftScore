@@ -157,8 +157,13 @@
   appearance: none;
   cursor: pointer;
 }
-.ep-select:hover {
+.ep-select:hover:not(:disabled) {
   background-color: var(--paper);
+}
+.ep-select:disabled {
+  border-color: var(--rule);
+  color: var(--ink-soft);
+  cursor: default;
 }
 .ep-number,
 .ep-text {
@@ -219,6 +224,118 @@
   cursor: inherit;
 }
 
+/* Item L10i10: the string tunings, 272 pixels wide (StringTuningsPopup.qml): the presets and the number of strings in a
+   row, then each string in two columns, down the first: the eye, its number in a circle, and its pitch with the buttons
+   up and down at its right */
+.ep-tunings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 288px;
+}
+.ep-tuning-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px;
+  gap: 6px;
+}
+.ep-tuning-row .ep-select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.ep-count {
+  padding-right: 30px;
+}
+.ep-tuning-strings {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+  margin-top: 4px;
+}
+.ep-tuning {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.ep-eye {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+.ep-eye:hover {
+  background: var(--paper);
+}
+.ep-string-number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ep-pitch {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  height: 30px;
+  margin-left: 4px;
+  border: 1px solid var(--ink);
+  background: #fff;
+}
+.ep-pitch:hover {
+  background: var(--paper);
+}
+.ep-pitch-text {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+.ep-pitch-text:focus-visible {
+  outline-offset: -3px;
+}
+.ep-steps {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--ink);
+}
+.ep-step {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.ep-step + .ep-step {
+  border-top: 1px solid var(--rule);
+}
+.ep-step:hover:not(:disabled) {
+  background: rgb(13 17 32 / 8%);
+}
+.ep-step:disabled {
+  color: var(--rule);
+  cursor: default;
+}
+
 /* By touch: the pedals and the controls 44 pixels */
 @media (pointer: coarse) {
   .ep-pedals {
@@ -245,6 +362,31 @@
   .ep-number,
   .ep-text {
     height: 44px;
+  }
+  /* the string tunings' strings one under the other, the buttons side by side */
+  .ep-tunings {
+    width: 300px;
+  }
+  .ep-tuning-strings {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr;
+  }
+  .ep-eye {
+    width: 44px;
+    height: 44px;
+  }
+  .ep-pitch {
+    height: 44px;
+  }
+  .ep-steps {
+    flex-direction: row;
+  }
+  .ep-step {
+    width: 44px;
+  }
+  .ep-step + .ep-step {
+    border-top: 0;
+    border-left: 1px solid var(--rule);
   }
 }
 @media (prefers-reduced-motion: reduce) {

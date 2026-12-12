@@ -11046,7 +11046,6 @@ test.describe('light version', () => {
       expect(async () => {
         await page.locator('#score').focus();
         await page.keyboard.press('Control+Home');
-        console.log('NAV0', await page.locator('#status').textContent());
         for (let i = 0; i < beat; i++) await page.keyboard.press('ArrowRight');
         await expect(page.locator('#status')).toContainText(new RegExp(`Nota;.*Compasso: 1; Batida: ${beat};`), { timeout: 2000 });
       }).toPass({ timeout: 15_000 });
@@ -11118,8 +11117,8 @@ test.describe('light version', () => {
 
   // Item L10i8: the harp pedal diagram's and the capo's popups (HarpPedalPopup, CapoPopup): shown with their element
   // selected alone, each control one change of the score; F2 shows and hides them (and edits nothing by grips), a click
-  // again on the element too, Esc and a scroll of the view close them. (That each change is the real app's,
-  // tools/leve/check-chords.mjs checks with popup-steps.json.)
+  // again on the element too, Esc and a scroll of the view close them. (Each change follows the app's code; it is not
+  // compared with the real app yet: docs/LEVE-REGISTRO.md, L10i8.)
   test('The element popups: the harp pedal diagram and the capo, F2, and the view scrolled', async ({ page }) => {
     test.setTimeout(180_000);
     const errors: string[] = [];
@@ -11242,6 +11241,106 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
   });
 
+  // Item L10i10: the string tunings' popup (StringTuningsPopup, StringTuningsSettingsModel): the presets and the number
+  // of strings, each string shown or hidden and its pitch typed or a semitone up, each one change of the score (the
+  // presets and the preset a string's change comes to: tests/unit/leveStringTunings.test.ts)
+  test('The element popups: the string tunings', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/popups/tunings.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    const mscx = async () => {
+      const { files } = await dumpOf(page);
+      return Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+    };
+    const tunings = page.locator('.el-popup[data-type="tunings"]');
+    const field = (row: number) => tunings.locator(`[data-key="value-${row}"]`);
+    // From the score's start, Alt+Right to it (after the clef and the signatures)
+    const toElement = () =>
+      expect(async () => {
+        await page.locator('#score').focus();
+        await page.keyboard.press('Control+Home');
+        for (let i = 0; i < 20 && !(await tunings.isVisible()); i++) {
+          const status = await page.locator('#status').textContent();
+          await page.keyboard.press('Alt+ArrowRight');
+          await expect(page.locator('#status')).not.toHaveText(status ?? '', { timeout: 2000 });
+        }
+        await expect(tunings).toBeVisible({ timeout: 2000 });
+      }).toPass({ timeout: 20_000 });
+
+    // The guitar's six strings from the highest, no preset yet: "Custom" chosen
+    await toElement();
+    await expect(tunings.locator('.ep-tuning')).toHaveCount(6);
+    await expect(field(0)).toHaveValue('E4');
+    await expect(field(5)).toHaveValue('E2');
+    await expect(tunings.locator('[data-key="preset"]')).toHaveValue('Personalizado');
+    await expect(tunings.locator('[data-key="count"]')).toHaveValue('6');
+    await expect(tunings.locator('[data-key="count"] option:checked')).toHaveText('6 corda(s)');
+    await page.screenshot({ path: 'test-results/element-popup-tunings-1600.png' });
+
+    // A preset: its strings, every one shown
+    await tunings.locator('[data-key="preset"]').selectOption('Dropped D');
+    await expect.poll(async () => /<preset>Dropped D<\/preset>[\s\S]*<string useFlat="1">38<\/string>/.test(await mscx())).toBe(true);
+    await expect(field(5)).toHaveValue('D2');
+    // The lowest string a semitone up twice by the arrow (with sharps): D sharp is no preset, E is Standard's
+    await field(5).focus();
+    await page.keyboard.press('ArrowUp');
+    await expect(field(5)).toHaveValue('D♯2');
+    await expect(tunings.locator('[data-key="preset"]')).toHaveValue('Personalizado');
+    await expect(field(5)).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(field(5)).toHaveValue('E2');
+    await expect.poll(async () => /<preset>Standard<\/preset>/.test(await mscx())).toBe(true);
+    // Typed, with b for the flat; a text that is not a pitch comes back
+    await field(0).fill('eb4');
+    await field(0).press('Enter');
+    await expect(field(0)).toHaveValue('E♭4');
+    await expect.poll(async () => /<preset>Personalizado<\/preset>[\s\S]*<string useFlat="1">63<\/string>/.test(await mscx())).toBe(true);
+    await field(1).fill('x');
+    await field(1).press('Enter');
+    await expect(field(1)).toHaveValue('B3');
+    // The highest string hidden by its eye
+    await tunings.locator('[data-key="eye-0"]').click();
+    await expect.poll(async () => /<visibleStrings>4,3,2,1,0<\/visibleStrings>/.test(await mscx())).toBe(true);
+    await expect(tunings.locator('[data-key="eye-0"]')).toHaveAttribute('aria-label', 'Corda 1, Ocultar');
+    // Seven strings: the first preset for seven; Ctrl+Z back to six
+    await tunings.locator('[data-key="count"]').selectOption('7');
+    await expect(tunings.locator('.ep-tuning')).toHaveCount(7);
+    await expect.poll(async () => (await mscx()).match(/<StringData>[\s\S]*?<\/StringData>/g)?.some((data) => data.split('<string').length === 8)).toBe(true);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(tunings.locator('.ep-tuning')).toHaveCount(6);
+    await expect.poll(async () => /<visibleStrings>4,3,2,1,0<\/visibleStrings>/.test(await mscx())).toBe(true);
+    await page.screenshot({ path: 'test-results/element-popup-tunings-changed-1600.png' });
+    // Esc closes it
+    await field(2).focus();
+    await page.keyboard.press('Escape');
+    await expect(tunings).toBeHidden();
+
+    // The other screens: the popup whole inside the window
+    for (const [width, height] of [
+      [820, 1180],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width, height });
+      if (await page.locator('#panel-close').isVisible()) await page.locator('#panel-close').click();
+      await toElement();
+      const shown = (await tunings.boundingBox())!;
+      expect(shown.x).toBeGreaterThanOrEqual(0);
+      expect(shown.x + shown.width).toBeLessThanOrEqual(width);
+      await page.screenshot({ path: `test-results/element-popup-tunings-${width}.png` });
+      await field(0).focus();
+      await page.keyboard.press('Escape');
+      await expect(tunings).toBeHidden();
+    }
+    expect(errors).toEqual([]);
+  });
+
   // Item L10e: Add > Text > Lyrics (Ctrl+L) and the lyric's keys (-, Space, Shift+- and Backspace at its start),
   // Tools > Copy lyrics to clipboard, and another program's text pasted into a lyric a syllable at a time, the rest left on
   // the clipboard. (That the .mscx of each step, and the clipboard after, are the real app's, tools/leve/check-chords.mjs
@@ -11273,7 +11372,6 @@ test.describe('light version', () => {
       expect(async () => {
         await page.locator('#score').focus();
         await page.keyboard.press('Control+Home');
-        console.log('NAV0', await page.locator('#status').textContent());
         for (let i = 0; i < beat; i++) await page.keyboard.press('ArrowRight');
         await expect(page.locator('#status')).toContainText(new RegExp(`Nota;.*Compasso: 1; Batida: ${beat};`), { timeout: 2000 });
       }).toPass({ timeout: 15_000 });
@@ -11375,7 +11473,6 @@ test.describe('light version', () => {
       expect(async () => {
         await page.locator('#score').focus();
         await page.keyboard.press('Control+Home');
-        console.log('NAV0', await page.locator('#status').textContent());
         for (let i = 0; i < beat; i++) await page.keyboard.press('ArrowRight');
         await expect(page.locator('#status')).toContainText(new RegExp(`Nota;.*Compasso: 1; Batida: ${beat};`), { timeout: 2000 });
       }).toPass({ timeout: 15_000 });
@@ -11458,7 +11555,6 @@ test.describe('light version', () => {
       expect(async () => {
         await page.locator('#score').focus();
         await page.keyboard.press('Control+Home');
-        console.log('NAV0', await page.locator('#status').textContent());
         for (let i = 0; i < beat; i++) await page.keyboard.press('ArrowRight');
         await expect(page.locator('#status')).toContainText(new RegExp(`Nota;.*Compasso: 1; Batida: ${beat};`), { timeout: 2000 });
       }).toPass({ timeout: 15_000 });

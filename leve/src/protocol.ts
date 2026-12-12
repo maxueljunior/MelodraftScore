@@ -811,7 +811,18 @@ export interface CapoPopupState extends PopupPlace {
   text: string;
   placement: number;
 }
-export type ElementPopupState = HarpPopupState | CapoPopupState;
+/** Item L10i10: StringTuningsSettingsModel: the instrument's id and family (which find its presets), the number of strings
+ *  (STRINGTUNINGS_STRINGS_COUNT), the preset's name ("" for none), and each string from the lowest: its pitch, whether it
+ *  is spelt with a flat, and whether it is shown. */
+export interface TuningsPopupState extends PopupPlace {
+  type: 'tunings';
+  instrument: string;
+  family: string;
+  count: number;
+  preset: string;
+  strings: [pitch: number, flat: boolean, shown: boolean][];
+}
+export type ElementPopupState = HarpPopupState | CapoPopupState | TuningsPopupState;
 
 /** Item L10i: what the score's context menu shows (NotationContextMenuModel), as the engine gives it. */
 export interface ContextMenuState {
