@@ -3267,6 +3267,8 @@ test.describe('light version', () => {
     // Item L4w4: the blur and the shadow drawn in the drawing's pixels as Qt (28 with the browser's filters; now 0).
     [20, 20, 5, 20, 20].forEach((most, i) => expect(off![i], `image ${i + 1}`).toBeLessThanOrEqual(most));
 
+    // Item L10m: the screen shows the frames (View > Show frames), the PNG not: without them, the canvas is the page printed
+    await page.evaluate(() => (window as unknown as { leveCommand(code: string): void }).leveCommand('show-frames'));
     // Item L4w3: the screen draws the page again with the tiles made at its zoom, so the canvas is the PNG at its dpi
     // (with the 1200 dpi tiles, 1613 pixels differ at 96 dpi); item L4w4: and with the filters drawn as Qt there.
     const canvas = page.getByRole('img', { name: 'Página 1 de 1' });
@@ -3389,6 +3391,8 @@ test.describe('light version', () => {
     expect(off).not.toBeNull();
     off!.forEach((n, i) => expect(n, `image ${i + 1}`).toBeLessThanOrEqual(limits[i]));
 
+    // Item L10m: the screen shows the frames (View > Show frames), the PNG not: without them, the canvas is the page printed
+    await page.evaluate(() => (window as unknown as { leveCommand(code: string): void }).leveCommand('show-frames'));
     const dpi = Math.round(Number(await canvas.getAttribute('data-drawn')) * 360);
     const atScreen = await exportPng(dpi);
     const differing = () =>
@@ -8064,9 +8068,10 @@ test.describe('light version', () => {
     const button = (name: string) => panel.getByRole('button', { name, exact: true });
     await page.locator('#score').focus();
     await page.keyboard.press('F8');
-    // Nothing selected: what is not there yet is off, and the empty staves' style is the score's
+    // Nothing selected: the Show boxes follow View > Show (item L10m), and the empty staves' style is the score's
     await expect(panel.getByRole('heading', { name: 'Aparência da partitura' })).toBeVisible();
-    await expect(panel.locator('[data-do="show-invisible"]')).toBeDisabled();
+    await expect(panel.locator('[data-do="show-invisible"]')).toBeEnabled();
+    await expect(panel.locator('[data-do="show-invisible"]')).toBeChecked();
     await expect(button('Configurações de estilo')).toHaveAttribute('aria-disabled', 'false');
     await prop('score/hideEmptyStaves').click();
     await expect(prop('score/hideEmptyStaves')).toBeChecked();
@@ -8744,6 +8749,91 @@ test.describe('light version', () => {
     await page.keyboard.press('Control+z');
     await expect.poll(staves).toEqual(before);
     await expect(undo).toBeDisabled();
+  });
+
+  // Item L10m: View > Show (what the canvas draws, saved with the score, no change to undo nor to save), the
+  // Properties' boxes, Concert pitch in the status bar (one change to undo) and the zoom list
+  test('View > Show, Concert pitch and the zoom list', async ({ page, browser }) => {
+    await start(page);
+    await openShort(page, 'tests/fixtures/properties/lines/lines.mscz');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const shown = async () => (await dumpOf(page)).shown.join();
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([name]) => name.endsWith('.mscx'))![1];
+    const show = async (item: RegExp): Promise<void> => {
+      await page.getByRole('menuitem', { name: 'Visualizar' }).click();
+      await page.getByRole('menuitem', { name: 'Exibir', exact: true }).click();
+      await page.getByRole('menuitemcheckbox', { name: item }).click();
+    };
+    const before = await shown();
+
+    // Show frames: on, as the score has it; off, the title frame's border goes, the score keeps it, nothing to undo
+    await page.getByRole('menuitem', { name: 'Visualizar' }).click();
+    await page.getByRole('menuitem', { name: 'Exibir', exact: true }).click();
+    await expect(page.getByRole('menuitemcheckbox', { name: /^Exibir quadros/ })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('menuitemcheckbox', { name: /^Exibir margens da página/ })).toHaveAttribute('aria-checked', 'false');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await show(/^Exibir quadros/);
+    await expect.poll(shown).not.toEqual(before);
+    await expect.poll(mscx).toContain('<showFrames>0</showFrames>');
+    await expect(undo).toBeDisabled();
+    await expect(page).not.toHaveTitle(/^\*/);
+    await show(/^Exibir quadros/);
+    await expect.poll(shown).toEqual(before);
+
+    // The page margins, by the Properties' box with nothing selected, which follows the menu
+    await page.locator('#score').focus();
+    await page.keyboard.press('F8');
+    const margins = page.locator('.prop [data-do="show-pageborders"]');
+    await expect(margins).not.toBeChecked();
+    await expect(margins).toBeEnabled();
+    await margins.click();
+    await expect(margins).toBeChecked();
+    await expect.poll(shown).not.toEqual(before);
+    await expect.poll(mscx).toContain('<showMargins>1</showMargins>');
+    await show(/^Exibir margens da página/);
+    await expect(margins).not.toBeChecked();
+    await expect.poll(shown).toEqual(before);
+    await expect(undo).toBeDisabled();
+
+    // Concert pitch, in the status bar: one change, undone
+    const concert = page.locator('#concert-pitch');
+    await expect(concert).toHaveAttribute('aria-pressed', 'false');
+    await concert.click();
+    await expect(concert).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(async () => (await dumpOf(page)).files['score_style.mss']).toContain('<concertPitch>1</concertPitch>');
+    await expect(undo).toHaveAttribute('title', /Mostrar tom de concerto/);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(concert).toHaveAttribute('aria-pressed', 'false');
+    await expect(undo).toBeDisabled();
+
+    // The zoom list: a percentage, then Whole page, marked, which follows the window's size
+    const zoom = page.locator('#zoom-level');
+    await page.locator('#zoom-list').click();
+    await page.getByRole('menuitemcheckbox', { name: '200%' }).click();
+    await expect(zoom).toHaveValue('200%');
+    await page.locator('#zoom-list').click();
+    await expect(page.getByRole('menuitemcheckbox', { name: '200%' })).toHaveAttribute('aria-checked', 'true');
+    await page.getByRole('menuitemcheckbox', { name: 'Página inteira' }).click();
+    const whole = await zoom.inputValue();
+    expect(whole).not.toBe('200%');
+    await page.locator('#zoom-list').click();
+    await expect(page.getByRole('menuitemcheckbox', { name: 'Página inteira' })).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1600, height: 700 });
+    await expect(zoom).not.toHaveValue(whole);
+
+    // On a phone, with no status bar: Concert pitch and the zoom list in the menu
+    const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const phone = await context.newPage();
+    await start(phone);
+    await openShort(phone, 'tests/fixtures/properties/lines/lines.mscz');
+    await phone.locator('#menu1').tap();
+    await expect(phone.getByRole('menuitemcheckbox', { name: /Tom de concerto/ })).toHaveAttribute('aria-checked', 'false');
+    await phone.getByRole('menuitem', { name: 'Zoom' }).tap();
+    await expect(phone.getByRole('menuitemcheckbox', { name: 'Largura da Página' })).toBeVisible();
+    await context.close();
   });
 
   // Item L10j2: the pages the desktop has in QML: what a style turns off or hides, the pictures, the sizes, the texts and

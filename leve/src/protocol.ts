@@ -113,6 +113,11 @@ export interface PartsState {
   redo: string | null;
   index: number;
   clean: boolean;
+  /** Item L10m: of the notation shown, View > Show's settings (the engine's leve_parts): the sum of 1 Show invisible, 2
+   *  Show formatting, 4 Show frames, 8 Show page margins, 16 Show sound flags and 32 Mark irregular measures; and the
+   *  status bar's Concert pitch. Missing while no score is open. */
+  show?: number;
+  concertPitch?: boolean;
 }
 
 /** What the page does to the parts, replayed in this order when the engine opens the score again (it holds one at a

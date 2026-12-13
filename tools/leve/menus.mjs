@@ -449,6 +449,8 @@ const TOOLBAR = [
   // PgDown, Ctrl+PgUp, Ctrl+PgDown, Home and End have one, the others a user's may be given)
   'next-track', 'prev-track', 'next-frame', 'prev-frame', 'next-system', 'prev-system', 'top-staff', 'empty-trailing-measure',
   'get-location', 'scr-prev', 'scr-next', 'page-prev', 'page-next', 'page-top', 'page-end',
+  // Item L10m: the status bar's Concert pitch and the zoom list's fits (NotationStatusBarModel)
+  'concert-pitch', 'zoom-page-width', 'zoom-whole-page', 'zoom-two-pages',
 ].filter((code, index, list) => list.indexOf(code) === index);
 const actionX = {};
 const actions = Object.fromEntries(
@@ -462,7 +464,9 @@ const actions = Object.fromEntries(
     return [code, item];
   }),
 );
-for (const [code, ctx, en] of [['customize-toolbar', 'notation', 'Customize toolbar'], ['playback-settings', 'action', 'Playback settings'], ['notation-context-menu', 'notation/timeline', 'Context menu']]) {
+// (item L10m: the status bar's zoom list titles its fits by zoomTypeTitle, notationtypes.h, under codes of the page's)
+for (const [code, ctx, en] of [['customize-toolbar', 'notation', 'Customize toolbar'], ['playback-settings', 'action', 'Playback settings'], ['notation-context-menu', 'notation/timeline', 'Context menu'],
+  ['zoom-type-page-width', 'notation', 'Page width'], ['zoom-type-whole-page', 'notation', 'Whole page'], ['zoom-type-two-pages', 'notation', 'Two pages']]) {
   const title = words(ctx, en);
   actions[code] = { en, pt: title.pt, ...(shortcuts.get(code) && { k: shortcuts.get(code) }) };
   actionX[code] = title.x;
@@ -556,7 +560,9 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // Item L10l: Tools (NotationInteraction: transpose, swapVoices, explode, implode, the slashes, the spellings, regroup)
   'Transposition', 'Swap voices', 'Explode', 'Implode', 'Fill with slashes', 'Toggle rhythmic slash notation',
   'Optimize enharmonic spelling', 'Respell pitches with sharps', 'Respell pitches with flats', 'Regroup rhythms',
-  'Resequence rehearsal marks'];
+  'Resequence rehearsal marks',
+  // Item L10m: NotationActionController::toggleConcertPitch
+  'Display concert pitch', 'Display transposed'];
 // Item L10b: the names with a count (TranslatableString("undoableAction", "Add %Ln measure(s)", nullptr, count), a
 // <message numerus="yes">): every plural form of each translation, as Qt's tr picks one by the count (undoTitle on the
 // page); a language without a translation has the source's text, its %Ln the count

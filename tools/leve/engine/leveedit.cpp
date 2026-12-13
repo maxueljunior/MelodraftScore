@@ -472,6 +472,28 @@ bool l10lAction(const std::string& code)
            || code == RESEQUENCE_REHEARSAL_MARKS || swapVoicesOf(code, first, second);
 }
 
+//! Item L10m: View > Show (NotationActionController::toggleScoreConfig, then NotationInteraction::setScoreConfig, on the
+//! notation shown: "show-invisible", "show-unprintable", "show-frames", "show-pageborders", "show-soundflags" and
+//! "show-irregular"), and the status bar's Concert pitch ("concert-pitch", toggleConcertPitch)
+const char SHOW_INVISIBLE[] = "show-invisible";
+const char SHOW_UNPRINTABLE[] = "show-unprintable";
+const char SHOW_FRAMES[] = "show-frames";
+const char SHOW_PAGEBORDERS[] = "show-pageborders";
+const char SHOW_SOUNDFLAGS[] = "show-soundflags";
+const char SHOW_IRREGULAR[] = "show-irregular";
+const char CONCERT_PITCH[] = "concert-pitch";
+
+bool showAction(const std::string& code)
+{
+    return code == SHOW_INVISIBLE || code == SHOW_UNPRINTABLE || code == SHOW_FRAMES || code == SHOW_PAGEBORDERS
+           || code == SHOW_SOUNDFLAGS || code == SHOW_IRREGULAR;
+}
+
+bool l10mAction(const std::string& code)
+{
+    return showAction(code) || code == CONCERT_PITCH;
+}
+
 //! Item L10d: Add > Lines (NotationActionController::init: "add-hairpin", Shift+, and "add-hairpin-reverse", Shift+., on a
 //! note or rest, NotationInteraction::addHairpinsToSelection; "add-8va" and "add-8vb", addOttavaToSelection; and
 //! "add-noteline", addAnchoredLineToSelectedNotes)
@@ -495,7 +517,7 @@ bool l10hAction(const std::string& code)
 {
     return code == TOGGLE_VISIBLE || code == SET_VISIBLE || code == UNSET_VISIBLE || code == TOGGLE_AUTOPLACE
            || code == AUTOPLACE_ENABLED || code == SNAP_TO_PREVIOUS || code == SNAP_TO_NEXT || leve::inspectorAction(code)
-           || leve::dialogAction(code) || leve::styleAction(code) || l10kAction(code) || l10lAction(code);
+           || leve::dialogAction(code) || leve::styleAction(code) || l10kAction(code) || l10lAction(code) || l10mAction(code);
 }
 
 //! EditStringData::initStringsData: the instrument of the first string tunings among the selected elements (its part's
@@ -4562,6 +4584,43 @@ void levePagesLaidOut(const Score* score, size_t first, size_t end, bool all);
 }
 
 namespace {
+//! Item L10m: View > Show and Concert pitch (see SHOW_INVISIBLE). A setting of View > Show is the notation's, not
+//! undoable: setScoreConfig's command (startEdit "Set score view settings", then apply) has nothing to undo, so it
+//! leaves no step and the score as saved or not; the page keeps it to be done again (out.kept) and draws every page
+//! again, the canvas showing it (patch 0053). Then, as setScoreConfig, an element selected alone that is no more shown
+//! (an invisible one, Show invisible off) is no more selected. Concert pitch is the style's, undoable ("Display concert
+//! pitch" or "Display transposed": NotationStyle::setStyleValue, Score::cmdConcertPitchChanged).
+bool viewAction(Score* score, const std::string& code, leve::ActionOut& out)
+{
+    if (code == CONCERT_PITCH) {
+        const bool concert = !score->style().styleB(Sid::concertPitch);
+        execute(score, concert ? "Display concert pitch" : "Display transposed", [&]() { score->cmdConcertPitchChanged(concert); });
+        return true;
+    }
+    execute(score, "Set score view settings", [&]() {
+        if (code == SHOW_INVISIBLE) {
+            score->setShowInvisible(!score->isShowInvisible());
+        } else if (code == SHOW_UNPRINTABLE) {
+            score->setShowUnprintable(!score->showUnprintable());
+        } else if (code == SHOW_FRAMES) {
+            score->setShowFrames(!score->showFrames());
+        } else if (code == SHOW_PAGEBORDERS) {
+            score->setShowPageborders(!score->showPageborders());
+        } else if (code == SHOW_SOUNDFLAGS) {
+            score->setShowSoundFlags(!score->showSoundFlags());
+        } else {
+            score->setMarkIrregularMeasures(!score->markIrregularMeasures());
+        }
+    });
+    const EngravingItem* selected = score->selection().element();
+    if (selected && !selected->isInteractionAvailable()) {
+        leve::selectionClear(score);
+    }
+    mu::engraving::levePagesLaidOut(score, 0, 0, true);
+    out.kept = true;
+    return true;
+}
+
 //! The page's own codes for the view's events on a text edited (leveedit.h)
 const char TEXT_KEY[] = "text-key";
 const char TEXT_INPUT[] = "text-input";
@@ -9426,6 +9485,9 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     } else if (l10lAction(code)) {
         //! Item L10l: Tools
         done = toolsAction(score, code, args, out);
+    } else if (l10mAction(code)) {
+        //! Item L10m: View > Show and Concert pitch
+        done = viewAction(score, code, out);
     } else if (code == EDIT_STRINGS) {
         //! Item L9r11: Edit strings' OK
         done = editStrings(score, args, out);

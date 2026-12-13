@@ -1252,6 +1252,10 @@ body.dropping .drop {
   border-color: var(--ink);
   background: #fff;
 }
+/* Item L10m: the zoom list's arrow sits with the percentage it opens the list of */
+.zoom .zl {
+  min-width: 20px;
+}
 .zoom .b:disabled {
   opacity: 0.4;
   cursor: default;

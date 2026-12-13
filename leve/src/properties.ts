@@ -467,7 +467,7 @@ export class Properties {
     return el;
   }
 
-  /** ScoreDisplayInspectorView.qml: what View > Show has, off until the app has it (item L10m). */
+  /** ScoreDisplayInspectorView.qml: what View > Show has, by its commands (item L10m). */
   private scoreDisplay(): HTMLElement {
     const codes = [
       ['show-invisible', 'invisible'],

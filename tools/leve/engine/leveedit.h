@@ -107,6 +107,9 @@ struct ActionOut {
     //! Item L9r11: the action changed the score outside the undo stack (Edit strings' OK: the desktop's ChangeStringData
     //! with no command open), so the page keeps it to be done again though the undo stack did not move
     bool outsideStack = false;
+    //! Item L10m: the action changed what the notation shows (View > Show: NotationInteraction::setScoreConfig, whose
+    //! command leaves nothing to undo and the score as saved or not), so the page keeps it to be done again
+    bool kept = false;
 };
 
 //! Item L9r11: what Edit strings starts from (EditStringData's strings and frets): the instrument of the string tunings

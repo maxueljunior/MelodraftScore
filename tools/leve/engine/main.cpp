@@ -1995,6 +1995,16 @@ char* leve_wanted_files(const char* path)
         if (icons) {
             addPath(":/fonts/musescoreicon/MusescoreIcon.ttf");
         }
+        //! Item L10m: the canvas marks an irregular measure (View > Mark irregular measures) with a "+" or "-" in Edwin
+        //! Bold, measured as it is drawn (TDraw::draw of a bar line)
+        if (score->markIrregularMeasures()) {
+            for (const Measure* m = score->firstMeasure(); m; m = m->nextMeasure()) {
+                if (m->isIrregular()) {
+                    addPath(":/fonts/edwin/Edwin-Bold.otf");
+                    break;
+                }
+            }
+        }
         std::set<const Tuplet*> tuplets;
         score->scanElements([&](EngravingItem* item) {
             if (item->isChordRest() || item->isNote()) {
@@ -2005,6 +2015,12 @@ char* leve_wanted_files(const char* path)
             }
             //! Item L10i12: and for a sound flag the canvas shows without a selection (SoundFlag::shouldHide: one with a
             //! preset or a playing technique)
+            //! Item L10m: and for a layout break, which the layout gives its icon (TLayout::layoutLayoutBreak) and the
+            //! canvas shows (View > Show formatting)
+            if (!icons && item->isLayoutBreak()) {
+                icons = true;
+                addPath(":/fonts/musescoreicon/MusescoreIcon.ttf");
+            }
             if (!icons && item->isStaffText() && toStaffText(item)->hasSoundFlag()) {
                 const SoundFlag* flag = toStaffText(item)->soundFlag();
                 if (score->showSoundFlags() && (!flag->soundPresets().empty() || !flag->playingTechnique().empty())) {
@@ -2624,8 +2640,25 @@ char* leve_page_json(int page, int canvas)
         opt.isMultiPage = false;
         opt.isPrinting = true;
         //! Item L9r15: the canvas has the warning colors of the desktop's (notes outside of the range, guitar bends;
-        //! Preferences > Note input), and nothing else of a page painted out of printing; an export has none
+        //! Preferences > Note input); an export has none. Item L10m: and what the desktop's screen shows of the score
+        //! by View > Show (patch 0053: the invisible elements, the formatting, the frames, the irregular measures)
         opt.showWarnings = canvas != 0;
+        //! Item L10m: View > Show page margins, as NotationPainting::paintPageSheet draws them under the page's
+        //! elements in the page view (isPaintPageBorder): the margins' rectangle in scoreGreyColor, 0.07 mm wide, and
+        //! the line at the right of an even page's (the page's own border and background are the page's)
+        if (canvas && score->showPageborders()
+            && (score->layoutMode() == LayoutMode::PAGE || score->layoutMode() == LayoutMode::FLOAT)) {
+            opt.onPaintPageSheet = [](Painter* p, const Page* sheet, const RectF&) {
+                const double strokeWidth = 0.07 * DPMM;
+                const RectF content = sheet->ldata()->bbox().adjusted(sheet->lm(), sheet->tm(), -sheet->rm(), -sheet->bm());
+                p->setBrush(BrushStyle::NoBrush);
+                p->setPen(Pen(sheet->configuration()->scoreGreyColor(), strokeWidth));
+                p->drawRect(content);
+                if (!sheet->isOdd()) {
+                    p->drawLine(content.right(), 0.0, content.right(), content.bottom());
+                }
+            };
+        }
 
         renderer->paintScore(&painter, score, opt);
     }
@@ -4075,7 +4108,18 @@ char* leve_parts()
     json += ", \"undo\": " + actionName(stack ? stack->last() : nullptr) + ", \"redo\": "
             + actionName(stack ? stack->next() : nullptr) + ", \"index\": "
             + std::to_string(stack ? static_cast<int>(stack->currentIndex()) : 0) + ", \"clean\": "
-            + (!stack || stack->isClean() ? "true" : "false") + "}";
+            + (!stack || stack->isClean() ? "true" : "false");
+    //! Item L10m: of the notation shown, View > Show's settings (NotationInteraction::scoreConfig) as "show", the sum
+    //! of 1 Show invisible, 2 Show formatting, 4 Show frames, 8 Show page margins, 16 Show sound flags and 32 Mark
+    //! irregular measures, and the status bar's Concert pitch (the style's concertPitch)
+    if (const Score* shown = drawnScore()) {
+        const int show = (shown->isShowInvisible() ? 1 : 0) | (shown->showUnprintable() ? 2 : 0) | (shown->showFrames() ? 4 : 0)
+                         | (shown->showPageborders() ? 8 : 0) | (shown->showSoundFlags() ? 16 : 0)
+                         | (shown->markIrregularMeasures() ? 32 : 0);
+        json += ", \"show\": " + std::to_string(show) + ", \"concertPitch\": "
+                + (shown->style().styleB(Sid::concertPitch) ? "true" : "false");
+    }
+    json += "}";
     return copyText(json);
 }
 
@@ -4487,7 +4531,8 @@ char* leve_action(const char* code, const char* args, const char* view, const ch
     const std::string shown = errorsShown();
     //! (item L9r11: or it changed the score outside the undo stack)
     //! (item L10f: or an editing's end moved the stack, which the action then left at the same place)
-    const bool edited = undoPlace() != before || out.outsideStack || leve::editEndings() != endings;
+    //! (item L10m: or it changed what the notation shows, which is kept: View > Show)
+    const bool edited = undoPlace() != before || out.outsideStack || out.kept || leve::editEndings() != endings;
     // Item L9f2: the windows the edit showed with MessageBox::warning ("Cannot create tuplet with ratio 7/6 for duration
     // 1/2": Score::addTuplet), as the ones at opening (leve_open_warnings): [{"title", "text"}], in English
     std::string warnings;
@@ -4609,7 +4654,7 @@ int leve_action_replay(const char* saved, const char* code, const char* args)
         partsChanged();
     }
     leve::errorsTake();
-    return done && (undoPlace() != before || out.outsideStack || leve::editEndings() != endings) ? 1 : 0;
+    return done && (undoPlace() != before || out.outsideStack || out.kept || leve::editEndings() != endings) ? 1 : 0;
 }
 
 //! Item L9a: whether each action of `codes` (separated by spaces) is enabled on the notation shown, as the desktop's

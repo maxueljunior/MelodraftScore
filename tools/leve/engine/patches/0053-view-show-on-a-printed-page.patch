@@ -1,0 +1,166 @@
+Light version (item L10m): what the desktop's screen shows of a score, on the light version's canvas. The light version
+paints its canvas as printed (leve_page_json: ScorePaintOptions::isPrinting, item L9r15), with
+PaintOptions::showWarnings set (patch 0049): an export and printing do not set it. The desktop paints its canvas out of
+printing, and there shows what View > Show asks for: the invisible elements in the invisible color (Show invisible,
+EngravingItem::isInteractionAvailable, which reads Score::printing, set by the paint), the layout breaks, the spacers,
+the staff type changes, the figured bass's duration lines and the fret conflicts (Show formatting), the frames (Show
+frames) and the irregular measures' marks (Mark irregular measures), with the warning colors of a chord symbol
+misspelled and of a note the harp's pedals cannot play. With showWarnings all of these are drawn on the light version's
+canvas too, as on the desktop's screen; the rest stays as printed (the bold text's workaround, the images drawn whole).
+
+diff --git a/src/engraving/rendering/score/paint.cpp b/src/engraving/rendering/score/paint.cpp
+--- a/src/engraving/rendering/score/paint.cpp
++++ b/src/engraving/rendering/score/paint.cpp
+@@ -70,7 +70,10 @@
+     mu::engraving::MScore::pdfPrinting = opt.isPrinting;
+ 
+     const bool wasPrinting = score->printing();
+-    score->setPrinting(opt.isPrinting);
++    // Light version (item L10m): its canvas, a page painted as printed with showWarnings (patch 0049), is the desktop's
++    // screen for what the score shows (EngravingItem::isInteractionAvailable: an invisible element with View > Show
++    // invisible; SoundFlag::shouldHide)
++    score->setPrinting(opt.isPrinting && !opt.showWarnings);
+ 
+     // Setup page counts
+     int fromPage = opt.fromPage >= 0 ? opt.fromPage : 0;
+diff --git a/src/engraving/dom/engravingitem.cpp b/src/engraving/dom/engravingitem.cpp
+--- a/src/engraving/dom/engravingitem.cpp
++++ b/src/engraving/dom/engravingitem.cpp
+@@ -664,6 +664,11 @@
+ {
+     // the default element color is always interpreted as black in printing
+     if (opt.isPrinting) {
++        // Light version (item L10m): on its canvas (patch 0049), an invisible element shown (View > Show invisible) in
++        // the invisible color, as out of printing
++        if (opt.showWarnings && !isVisible) {
++            return configuration()->invisibleColor();
++        }
+         return (normalColor == configuration()->defaultColor()) ? Color::BLACK : normalColor;
+     }
+ 
+diff --git a/src/engraving/dom/harmony.cpp b/src/engraving/dom/harmony.cpp
+--- a/src/engraving/dom/harmony.cpp
++++ b/src/engraving/dom/harmony.cpp
+@@ -1143,7 +1143,8 @@
+ 
+ Color Harmony::curColor(const rendering::PaintOptions& opt) const
+ {
+-    if (!opt.isPrinting && m_isMisspelled) {
++    // Light version (item L10m): also on its canvas (patch 0049)
++    if ((!opt.isPrinting || opt.showWarnings) && m_isMisspelled) {
+         return configuration()->criticalColor();
+     }
+ 
+diff --git a/src/engraving/rendering/score/tdraw.cpp b/src/engraving/rendering/score/tdraw.cpp
+--- a/src/engraving/rendering/score/tdraw.cpp
++++ b/src/engraving/rendering/score/tdraw.cpp
+@@ -871,7 +871,8 @@
+ 
+     // draw irregular measure mark
+ 
+-    if (opt.isPrinting || !item->score()->markIrregularMeasures()) {
++    // Light version (item L10m): also on its canvas (patch 0049)
++    if ((opt.isPrinting && !opt.showWarnings) || !item->score()->markIrregularMeasures()) {
+         return;
+     }
+ 
+@@ -1038,7 +1039,8 @@
+ void TDraw::draw(const Box* item, Painter* painter, const PaintOptions& opt)
+ {
+     TRACE_DRAW_ITEM;
+-    if (opt.isPrinting) {
++    // Light version (item L10m): also on its canvas (patch 0049)
++    if (opt.isPrinting && !opt.showWarnings) {
+         return;
+     }
+ 
+@@ -1235,7 +1237,8 @@
+     TRACE_DRAW_ITEM;
+     const FiguredBass::LayoutData* ldata = item->ldata();
+     // if not printing, draw duration line(s)
+-    if (!opt.isPrinting && item->score()->showUnprintable()) {
++    // Light version (item L10m): also on its canvas (patch 0049)
++    if ((!opt.isPrinting || opt.showWarnings) && item->score()->showUnprintable()) {
+         for (double len : ldata->lineLengths) {
+             if (len > 0) {
+                 painter->setPen(Pen(item->configuration()->invisibleColor(), 3));
+@@ -1786,7 +1789,8 @@
+     }
+ 
+     if (ldata->npoints == 0
+-        || ((opt.isPrinting || (item->score() && !item->score()->isShowInvisible()))
++        // Light version (item L10m): also on its canvas (patch 0049)
++        || (((opt.isPrinting && !opt.showWarnings) || (item->score() && !item->score()->isShowInvisible()))
+             && !tl->lineVisible())) {
+         return;
+     }
+@@ -2153,7 +2157,8 @@
+ {
+     TRACE_DRAW_ITEM;
+ 
+-    if (opt.isPrinting || !item->score()->showUnprintable()) {
++    // Light version (item L10m): also on its canvas (patch 0049)
++    if ((opt.isPrinting && !opt.showWarnings) || !item->score()->showUnprintable()) {
+         return;
+     }
+ 
+@@ -2330,7 +2335,8 @@
+ 
+     const bool isTabStaff = staffType && staffType->isTabStaff();
+     const bool negativeFret = isTabStaff && item->negativeFretUsed();
+-    const bool useCriticalColor = negativeFret && !item->deadNote() && opt.isPrinting;
++    // Light version (item L10m): its canvas (patch 0049) as the screen
++    const bool useCriticalColor = negativeFret && !item->deadNote() && opt.isPrinting && !opt.showWarnings;
+ 
+     painter->setPen(useCriticalColor ? config->criticalColor() : item->curColor(opt));
+ 
+@@ -2342,7 +2348,8 @@
+         const Staff* st = item->staff();
+         const StaffType* tab = st->staffTypeForElement(item);
+ 
+-        if (negativeFret || (item->fretConflict() && !opt.isPrinting && item->score()->showUnprintable())) { // fret conflict
++        // Light version (item L10m): also on its canvas (patch 0049)
++        if (negativeFret || (item->fretConflict() && (!opt.isPrinting || opt.showWarnings) && item->score()->showUnprintable())) { // fret conflict
+             painter->save();
+             painter->setPen(config->criticalColor());
+             painter->setBrush(config->criticalBackgroundColor());
+@@ -2377,7 +2384,8 @@
+             }
+         }
+         // Warn if notes are unplayable based on previous harp diagram setting
+-        if (item->chord() && item->chord()->segment() && item->staff() && !opt.isPrinting
++        // Light version (item L10m): also on its canvas (patch 0049)
++        if (item->chord() && item->chord()->segment() && item->staff() && (!opt.isPrinting || opt.showWarnings)
+             && !item->staff()->isDrumStaff(item->chord()->tick())) {
+             HarpPedalDiagram* prevDiagram = item->part()->currentHarpDiagram(item->chord()->segment()->tick());
+             if (prevDiagram && !prevDiagram->isTpcPlayable(item->tpc())) {
+@@ -2693,7 +2701,8 @@
+ void TDraw::draw(const Spacer* item, Painter* painter, const PaintOptions& opt)
+ {
+     TRACE_DRAW_ITEM;
+-    if (opt.isPrinting || !item->score()->showUnprintable()) {
++    // Light version (item L10m): also on its canvas (patch 0049)
++    if ((opt.isPrinting && !opt.showWarnings) || !item->score()->showUnprintable()) {
+         return;
+     }
+ 
+@@ -2722,7 +2731,8 @@
+ void TDraw::draw(const StaffState* item, Painter* painter, const PaintOptions& opt)
+ {
+     TRACE_DRAW_ITEM;
+-    if (opt.isPrinting || !item->score()->showUnprintable()) {
++    // Light version (item L10m): also on its canvas (patch 0049)
++    if ((opt.isPrinting && !opt.showWarnings) || !item->score()->showUnprintable()) {
+         return;
+     }
+ 
+@@ -2751,7 +2761,8 @@
+ {
+     TRACE_DRAW_ITEM;
+ 
+-    if (opt.isPrinting || !item->score()->showUnprintable()) {
++    // Light version (item L10m): also on its canvas (patch 0049)
++    if ((opt.isPrinting && !opt.showWarnings) || !item->score()->showUnprintable()) {
+         return;
+     }
+ 

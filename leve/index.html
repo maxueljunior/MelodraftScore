@@ -44,6 +44,7 @@
 <symbol id="i-check" viewBox="0 0 20 20"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></symbol>
 <symbol id="i-close" viewBox="0 0 20 20"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></symbol>
 <symbol id="i-chev" viewBox="0 0 20 20"><path d="M6 8l4 4 4-4"/></symbol>
+<symbol id="i-fork" viewBox="0 0 20 20"><path d="M7 2.5v6.5a3 3 0 0 0 6 0V2.5M10 12v5.5"/></symbol>
 <symbol id="i-chevr" viewBox="0 0 20 20"><path d="M8 6l4 4-4 4"/></symbol>
 <symbol id="i-chevl" viewBox="0 0 20 20"><path d="M12 6l-4 4 4 4"/></symbol>
 <symbol id="i-more" viewBox="0 0 20 20"><path d="M4.5 10h.01M10 10h.01M15.5 10h.01" stroke-width="2.8"/></symbol>
@@ -287,10 +288,12 @@
       <footer class="stat score-only">
         <p class="msg grow" id="status" role="status"></p>
         <span class="page-ind" id="page-ind"></span>
+        <button class="b conc" type="button" id="concert-pitch" data-a="concert-pitch" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-fork" /></svg><span data-a-text></span></button>
         <button class="b view d-only" type="button" data-unavailable data-t-title="pageView"><span data-t="pageView"></span><svg class="i" aria-hidden="true"><use href="#i-chev" /></svg></button>
         <div class="zoom" role="group" data-t-label="zoom">
           <button class="b ic" type="button" id="zoom-out" data-a="zoomout"><svg class="i" aria-hidden="true"><use href="#i-minus" /></svg></button>
           <input id="zoom-level" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" data-t-label="zoomBox" value="100%" />
+          <button class="b ic zl" type="button" id="zoom-list" aria-haspopup="menu" aria-expanded="false" data-t-label="zoom" data-t-title="zoom"><svg class="i" aria-hidden="true"><use href="#i-chev" /></svg></button>
           <button class="b ic" type="button" id="zoom-in" data-a="zoomin"><svg class="i" aria-hidden="true"><use href="#i-plus" /></svg></button>
         </div>
       </footer>

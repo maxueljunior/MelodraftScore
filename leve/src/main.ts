@@ -54,7 +54,7 @@ import {
 } from './protocol';
 import type { FileKind, OpenedFile } from './saving';
 import type { PianoMarks } from './pianoLayout';
-import { type AppPrefs, loadAppPrefs, noteInputFlags, saveAppPrefs, startPartStyle, startScoreStyle } from './appPrefs';
+import { type AppPrefs, type ZoomType, loadAppPrefs, noteInputFlags, saveAppPrefs, startPartStyle, startScoreStyle } from './appPrefs';
 import { importOptions } from './importPrefs';
 import { giveInstrumentTexts, importsWithNames } from './instrumentTexts';
 import type { PreferencesHost } from './preferencesDialog';
@@ -261,12 +261,15 @@ interface OpenScore {
    *  (the engine opens `source` again with them), and each notation's zoom and scroll, by its name ('' the score). */
   parts: PartsState;
   partOps: PartOp[];
-  views: Map<string, { zoom: number; scroll: [number, number] }>;
+  views: Map<string, { zoom: number; zoomType: ZoomType; scroll: [number, number] }>;
   /** Each part's own mute and solo, kept with `mixer` when the engine opens another score. */
   partsMixer?: string[];
   /** The score's work title (empty when it has none): the print job's name, as the PDF's title (item L6f). */
   workTitle: string;
   zoom: number;
+  /** Item L10m: how the zoom was chosen (the notation's viewState zoomType): a percentage, or fitted to the view
+   *  (page width, whole page, two pages), which fits it again when the view changes size. */
+  zoomType: ZoomType;
   scroll: [number, number];
   thumbDone: boolean;
   /** The mixer changed since the file was first opened: the engine's audiosettings.json for it is kept here when
@@ -431,6 +434,12 @@ function showOrientation(): void {
  *  gap this page leaves around the pages. On a tablet or phone, where a page at 100% is wider than the screen, a
  *  percentage is at most the width of the page. */
 function firstZoom(size: PageSize | undefined): number {
+  return zoomOf(appPrefs.zoomType, size);
+}
+/** Item L10m: the zoom of `type` (ZoomType: a percentage, Preferences > Canvas's, or fitted to the view: page width,
+ *  whole page or two pages, as NotationViewInputController's doZoomToPageWidth, doZoomToWholePage and doZoomToTwoPages
+ *  fit them) for a page of `size`. */
+function zoomOf(type: ZoomType, size: PageSize | undefined): number {
   if (!size) return 1;
   const shown = app.dataset.area === 'score' && desk.clientWidth > 0;
   const style = getComputedStyle(view.pages);
@@ -444,9 +453,9 @@ function firstZoom(size: PageSize | undefined): number {
   const byWidth = (width - (shown && tall ? scrollBarWidth() : 0) - 2 * gap) / pageWidth;
   const byHeight = (height - 2 * gap) / pageHeight;
   let zoom: number;
-  if (appPrefs.zoomType === 1) zoom = byWidth;
-  else if (appPrefs.zoomType === 2) zoom = Math.min(byWidth, byHeight);
-  else if (appPrefs.zoomType === 3) {
+  if (type === 1) zoom = byWidth;
+  else if (type === 2) zoom = Math.min(byWidth, byHeight);
+  else if (type === 3) {
     zoom = pagesInColumn() ? Math.min(byWidth, (height - 3 * gap) / (2 * pageHeight)) : Math.min(byHeight, (width - 3 * gap) / (2 * pageWidth));
   } else {
     zoom = appPrefs.zoomLevel / 100;
@@ -571,6 +580,7 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
       workTitle: opened.workTitle,
       // Set when first shown, to fit the view then (Preferences > Canvas's default zoom)
       zoom: 0,
+      zoomType: 0,
       scroll: [0, 0],
       thumbDone: false,
     };
@@ -727,6 +737,7 @@ async function newScore(): Promise<void> {
       views: new Map(),
       workTitle: opened.workTitle,
       zoom: 0,
+      zoomType: 0,
       scroll: [0, 0],
       thumbDone: false,
       // NotationProject::createNew: a new score is not saved (markAsUnsaved), outside the undo stack
@@ -980,6 +991,7 @@ function activate(score: OpenScore, textEnded = false): Promise<void> {
       // The score area shown first, so the default zoom fits the view as it will be
       app.dataset.area = 'score';
       score.zoom = firstZoom(score.sizes[0]);
+      score.zoomType = appPrefs.zoomType;
     }
     view.show(score.sizes, score.zoom);
     refreshSelection();
@@ -1036,11 +1048,12 @@ const partShown = (score: OpenScore) => (score.parts.view >= 0 ? (score.parts.ex
 /** Shows what the engine now shows of `score` (after its view changed): its pages, at the zoom and scroll that
  *  notation had (the desktop keeps each notation's own view). */
 function applyShown(score: OpenScore, result: ShownNotation, before: string, wasShown: boolean): void {
-  score.views.set(before, { zoom: score.zoom, scroll: wasShown ? [desk.scrollLeft, desk.scrollTop] : score.scroll });
+  score.views.set(before, { zoom: score.zoom, zoomType: score.zoomType, scroll: wasShown ? [desk.scrollLeft, desk.scrollTop] : score.scroll });
   score.parts = result.parts;
   score.sizes = result.pageSizes;
   const kept = score.views.get(partShown(score));
   score.zoom = kept?.zoom ?? firstZoom(score.sizes[0]);
+  score.zoomType = kept?.zoomType ?? appPrefs.zoomType;
   score.scroll = kept?.scroll ?? [0, 0];
   if (score !== current) return;
   view.show(score.sizes, score.zoom);
@@ -2383,7 +2396,30 @@ function setAreaButtons(): void {
   // Undo and Redo follow the score shown and its undo stack, the note input toolbar its selection (item L9c)
   showUndo();
   showNoteBar();
+  // Item L10m: the status bar's Concert pitch follows the notation shown (NotationStatusBarModel::updateConcertPitchItem)
+  $('#concert-pitch').setAttribute('aria-pressed', String(!!current?.parts.concertPitch));
 }
+
+// Item L10m: the status bar's Concert pitch (a toggle) and zoom list (NotationStatusBarModel: the zoom percentages,
+// Page width, Whole page and Two pages, the one in use marked; a percentage not in the list after them)
+$('#concert-pitch').addEventListener('click', () => COMMANDS['concert-pitch'].run());
+/** The status bar's zoom list, as menu items (also the phone's menu's, which has no status bar) */
+function zoomListItems(): MenuItem[] {
+  const percent = Math.round(view.zoom * 100);
+  const type = current?.zoomType ?? 0;
+  const item = (label: string, checked: boolean, run: () => void): MenuItem => ({ label, checked, run, disabled: !current });
+  const items = ZOOMS.map((zoom) => item(`${zoom}%`, type === 0 && percent === zoom, () => setZoom(zoom)));
+  const fits: [ZoomType, string][] = [
+    [1, 'zoom-type-page-width'],
+    [2, 'zoom-type-whole-page'],
+    [3, 'zoom-type-two-pages'],
+  ];
+  for (const [fit, code] of fits) items.push(item(action(code).title, type === fit, () => fitZoom(fit)));
+  if (type === 0 && !ZOOMS.includes(percent)) items.push(item(`${percent}%`, true, () => setZoom(percent)));
+  // (the menus take & as the letter's mark: a title with none keeps its text)
+  return items.map((entry) => ({ ...entry, label: entry.label.replace(/&/g, '&&') }));
+}
+menuButton($('#zoom-list'), () => t('zoom'), zoomListItems, 'above');
 
 for (const button of $$<HTMLButtonElement>('[data-area-go]')) {
   button.addEventListener('click', () => {
@@ -3379,7 +3415,22 @@ function showZoom(): void {
   if (current) current.zoom = view.zoom;
 }
 
-function setZoom(percent: number, at?: { x: number; y: number }): void {
+/** Item L10m: the zoom fitted to the view by `type` (Page width, Whole page, Two pages), kept so that it fits again when
+ *  the view changes size (NotationViewInputController::updateZoomAfterSizeChange). */
+function fitZoom(type: ZoomType): void {
+  if (!current) return;
+  setZoom(zoomOf(type, current.sizes[0]) * 100, undefined, type);
+}
+let fittedSize = '';
+new ResizeObserver(() => {
+  const size = `${desk.clientWidth}x${desk.clientHeight}`;
+  if (size === fittedSize) return;
+  fittedSize = size;
+  if (current && current.zoomType !== 0 && app.dataset.area === 'score' && desk.clientWidth > 0) fitZoom(current.zoomType);
+}).observe(desk);
+
+function setZoom(percent: number, at?: { x: number; y: number }, type: ZoomType = 0): void {
+  if (current) current.zoomType = type;
   if (!current) return;
   const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, percent)) / 100;
   // Item L10i8: AbstractNotationPaintView::setScaling hides the element popups
@@ -5251,6 +5302,15 @@ const TOOL_COMMANDS = [
   'reset-groupings',
   'resequence-rehearsal-marks',
 ];
+/** Item L10m: View > Show (the engine's leveedit.cpp, SHOW_INVISIBLE), each with its bit of PartsState's `show` */
+const SHOW_COMMANDS: [string, number][] = [
+  ['show-invisible', 1],
+  ['show-unprintable', 2],
+  ['show-frames', 4],
+  ['show-pageborders', 8],
+  ['show-soundflags', 16],
+  ['show-irregular', 32],
+];
 /** The note input's actions the app has (leve_action, item L9a), by their codes. */
 const NOTE_COMMANDS = new Set([
   'note-input',
@@ -5904,6 +5964,20 @@ const COMMANDS: Record<string, Command> = {
   zoomin: { ...needsScore, run: () => stepZoom(1) },
   zoomout: { ...needsScore, run: () => stepZoom(-1) },
   zoom100: { ...needsScore, run: () => setZoom(100) },
+  // Item L10m: the status bar's zoom list (NotationViewInputController::zoomToPageWidth, zoomToWholePage and
+  // zoomToTwoPages: the zoom type kept, so the zoom fits the view again when it changes size)
+  'zoom-page-width': { ...needsScore, run: () => fitZoom(1) },
+  'zoom-whole-page': { ...needsScore, run: () => fitZoom(2) },
+  'zoom-two-pages': { ...needsScore, run: () => fitZoom(3) },
+  // Item L10m: View > Show, the notation's settings (NotationActionController::toggleScoreConfig, by the engine), and
+  // the status bar's Concert pitch (toggleConcertPitch, an undoable change of the style)
+  ...Object.fromEntries(
+    SHOW_COMMANDS.map(([code, bit]) => [
+      code,
+      { ...needsScore, run: () => void noteAction(code), checked: () => ((current?.parts.show ?? 0) & bit) !== 0 },
+    ]),
+  ),
+  'concert-pitch': { ...needsScore, run: () => void noteAction('concert-pitch'), checked: () => !!current?.parts.concertPitch },
   // The note input (item L9c): the toolbar's, Add > Notes and their keys; Note input is checked while on
   ...Object.fromEntries([...NOTE_COMMANDS].map((code) => [code, noteCommand(code)])),
   // Item L10k: the breaks and Reset shapes and positions with a selection (toggleLayoutBreakAvailable, hasSelection)
@@ -6192,9 +6266,13 @@ for (const [index, button] of menuBar.buttons.entries()) {
 }
 // The playback toolbar's "Playback settings" menu (PlaybackToolBarModel).
 menuButton($('#play-settings'), () => action('playback-settings').title, () => (playbackSettingsData ? toNodes(playbackSettingsData) : []));
-menuButton($('#menu1'), () => t('menu'), () =>
-  TOP.map((key, index): MenuItem => ({ label: t(key), sub: () => topItems(index) })),
-);
+menuButton($('#menu1'), () => t('menu'), (): MenuNode[] => [
+  ...TOP.map((key, index): MenuItem => ({ label: t(key), sub: () => topItems(index) })),
+  // Item L10m: without the status bar (a phone has none), its Concert pitch and zoom list are here, with a score shown
+  ...(current && app.dataset.area === 'score' && !$('footer.stat').checkVisibility()
+    ? (['sep', commandItem('concert-pitch'), { label: t('zoom'), sub: zoomListItems }] as MenuNode[])
+    : []),
+]);
 
 // --- Shortcuts (MuseScore's: shortcuts.xml), and Alt for the menus
 
