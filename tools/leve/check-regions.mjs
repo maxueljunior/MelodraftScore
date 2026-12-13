@@ -3,7 +3,8 @@
 // (leve_page_size). In Node, with the engine:
 //   1. sizes: leve_page_size gives each page's "a_viewport", and a region over the whole page gives leve_page_json's
 //      bytes, in the page view and in the two continuous views, of triumph.mscz, recorded.mscz and lines.mscz; and
-//      (item L10m6) with everything selected, a region over the whole page gives leve_selection_page_json's bytes;
+//      (item L10m6) with everything selected, a region over the whole page gives leve_selection_page_json's bytes, and
+//      (item L10n) drawn as printing (the Navigator's), leve_page_json's bytes drawn as printing;
 //   2. pixels: in the continuous views of triumph, pieces of the page side by side (as ScoreView draws them, at 100%
 //      and at 200%: canvas pixels from the page's corner) drawn in headless Chromium by the page's own code (draw.ts),
 //      once from the whole page's draw commands and once from the region of exactly that piece: the same pixels;
@@ -59,9 +60,10 @@ const text = (pointer) => {
 };
 const json = (pointer) => JSON.parse(text(pointer) ?? 'null');
 const act = (code) => json(call('leve_action', 'number', ['string', 'string', 'string', 'string'], [code, '', '', '-']));
-const pageJson = (index) => text(call('leve_page_json', 'number', ['number', 'number'], [index, 1]));
-const regionJson = (index, [x, y, w, h]) =>
-  text(call('leve_page_region_json', 'number', ['number', 'number', 'number', 'number', 'number'], [index, x, y, w, h]));
+const pageJson = (index, canvas = 1) => text(call('leve_page_json', 'number', ['number', 'number'], [index, canvas]));
+// (item L10n: `canvas` 0, as the Navigator draws the score: as printing)
+const regionJson = (index, [x, y, w, h], canvas = 1) =>
+  text(call('leve_page_region_json', 'number', ['number', 'number', 'number', 'number', 'number', 'number'], [index, x, y, w, h, canvas]));
 const pageSize = (index) => json(call('leve_page_size', 'number', ['number'], [index]));
 const selectionJson = (index) => text(call('leve_selection_page_json', 'number', ['number'], [index]));
 const selectionRegionJson = (index, [x, y, w, h]) =>
@@ -91,6 +93,8 @@ if (run('sizes')) {
       for (let i = 0; i < Math.min(count, 3); i += 1) {
         const size = pageSize(i);
         if (selectionRegionJson(i, [0, 0, size[0], size[1]]) !== selectionJson(i)) fail(`${file} ${name} page ${i + 1}: the selection of a region over the whole page is not the page's`);
+        // (item L10n: the Navigator's, as printing, with the selection there is)
+        if (regionJson(i, [0, 0, size[0], size[1]], 0) !== pageJson(i, 0)) fail(`${file} ${name} page ${i + 1}: the printed region over the whole page is not the printed page`);
       }
       text(call('leve_select_clear', 'number'));
       console.log(`  ${file.split(/[\\/]/).pop()}, ${name} view: ${count} page(s), the first ${pageSize(0).join(' × ')}`);

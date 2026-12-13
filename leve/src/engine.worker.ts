@@ -1757,13 +1757,23 @@ async function drawFiles(
 
 /** A page of the notation shown, or of the notation File > Export writes (`notation`). `dpi`: the logical dpi of the
  *  device it is drawn for (item L4t6), the desktop's screen's by default. Item L10m5: with `region` ([x, y, width,
- *  height] in its units), only its elements there (leve_page_region_json), for the screen. */
-async function drawPage(index: number, notation?: number, dpi?: number, region?: [number, number, number, number]): Promise<{ result: DrawnPage; transfer: Transferable[] }> {
+ *  height] in its units), only its elements there (leve_page_region_json), for the screen. Item L10n: `print`, for the
+ *  Navigator, as printing (its view is read-only: NotationPainting::paintView paints it as printing). */
+async function drawPage(
+  index: number,
+  notation?: number,
+  dpi?: number,
+  region?: [number, number, number, number],
+  print = false,
+): Promise<{ result: DrawnPage; transfer: Transferable[] }> {
   if (!engine || !opened) throw new Error('no score is open');
   const json =
     notation !== undefined ? withNotation(notation, () => pageJson(index))
-    : region ? text(engine.ccall('leve_page_region_json', 'number', ['number', 'number', 'number', 'number', 'number'], [index, ...region]))
-    : pageJson(index, true);
+    : region ?
+      text(
+        engine.ccall('leve_page_region_json', 'number', ['number', 'number', 'number', 'number', 'number', 'number'], [index, ...region, print ? 0 : 1]),
+      )
+    : pageJson(index, !print);
   if (json === null) throw new Error(`no page ${index + 1}`);
   return drawnFrom(json, dpi);
 }
@@ -2294,7 +2304,7 @@ async function handle(data: EngineRequest): Promise<void> {
           waitingPages.push(data);
           break;
         }
-        const { result, transfer } = await drawPage(data.index, data.notation, data.dpi, data.region);
+        const { result, transfer } = await drawPage(data.index, data.notation, data.dpi, data.region, data.print);
         reply({ id: data.id, ok: true, result }, transfer);
         break;
       }

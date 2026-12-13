@@ -2805,10 +2805,12 @@ char* leve_page_json(int page, int canvas)
 //! page's canvas (leve_page_json's `canvas`): the elements in it, as the whole page draws them, in its form ("a_viewport"
 //! the whole page's). The page asks for only what is near the view of a page of hundreds of KB of draw commands (the one
 //! page of a continuous view of a long score), as the desktop's view paints only what it shows. Freed with leve_free.
-char* leve_page_region_json(int page, double x, double y, double width, double height)
+//! Item L10n: `canvas` as leve_page_json's: 0 draws the part as the desktop's Navigator paints the score (its view is
+//! read-only, so NotationPainting::paintView paints as printing: no invisible elements, no selection colors).
+char* leve_page_region_json(int page, double x, double y, double width, double height, int canvas)
 {
     const RectF region(x, y, width, height);
-    return pageJsonOf(page, 1, &region);
+    return pageJsonOf(page, canvas, &region);
 }
 
 //! std::sort as the Microsoft STL has it (item L6l3), the one the desktop app on Windows sorts with: introsort with

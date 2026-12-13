@@ -47,6 +47,7 @@
 // `--then=<file>` (item L2s) then opens that file too, in the same page, and says what opening it downloaded.
 // `--locale=<tag>` (item L3d) opens the page with the browser in that language (ja, de, pt-BRâ€¦; English otherwise).
 // `--zoom=N` (item L2c) zooms to N% before measuring, and times the drawing while scrolling down the first page.
+// `--navigator` (item L10n) opens the page with View > Navigator kept shown: the band opens with the score.
 import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -344,6 +345,8 @@ for (const score of scores) {
     : await browser.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, locale });
   const exportFormat = args.find((a) => a.startsWith('--export='))?.slice(9);
   if (exportFormat) await page.addInitScript(() => delete window.showSaveFilePicker);
+  // (item L10n: `--navigator`, with View > Navigator kept shown, so it opens with the score)
+  if (args.includes('--navigator')) await page.addInitScript(() => localStorage.setItem('leve.prefs.app', JSON.stringify({ navigatorVisible: true })));
   page.on('pageerror', (e) => console.error('[page error]', e.message));
   const audioLog = [];
   if (network || countBlocks) await watchTargets(page, countBlocks ? (line) => audioLog.push(line) : null);

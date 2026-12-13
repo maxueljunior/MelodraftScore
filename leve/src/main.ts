@@ -210,8 +210,9 @@ function fontsReady(list: PageFont[]): Promise<unknown> {
 /** A page of the notation shown, or of the notation File > Export writes (`notation`: -1 the score itself, item L7b).
  *  `dpi`: the logical dpi of the device it is drawn for, the screen's by default (item L4t6). Item L10m5: `region`, only
  *  the elements in that part of the page ([x, y, width, height] in its units), for the screen. */
-async function loadPage(index: number, notation?: number, dpi?: number, region?: [number, number, number, number]): Promise<DrawPage> {
-  const { page, fonts: used } = await engine.request('page', { index, notation, dpi, region });
+async function loadPage(index: number, notation?: number, dpi?: number, region?: [number, number, number, number], print?: boolean): Promise<DrawPage> {
+  // (item L10n: `print`, as the Navigator draws the score)
+  const { page, fonts: used } = await engine.request('page', { index, notation, dpi, region, print });
   await Promise.all([fontsReady(used), loadImages(page)]);
   return page;
 }
@@ -443,6 +444,9 @@ const pagesInColumn = () => appPrefs.vertical || narrow.matches;
 function showOrientation(): void {
   view.pages.dataset.orientation = appPrefs.vertical ? 'vertical' : 'horizontal';
   showPage();
+  // Item L10n: the Navigator follows the pages (and Reset preferences hides it, as the desktop's setting)
+  if (scoreNavigator && scoreNavigator.isOpen !== appPrefs.navigatorVisible) scoreNavigator.setOpen(appPrefs.navigatorVisible);
+  scoreNavigator?.orientationChanged();
 }
 
 /** The zoom a notation is first shown at (NotationViewInputController::initZoom): Preferences > Canvas's default
@@ -2921,6 +2925,8 @@ let piano: import('./pianoKeyboard').PianoKeyboard | null = null;
 const dockWatch = new ResizeObserver(() => {
   let height = 0;
   for (const band of [drumset?.el, piano?.el]) if (band && !band.hidden) height += band.offsetHeight;
+  // (item L10n: and the Navigator's, when it is under the score)
+  if (scoreNavigator?.under) height += scoreNavigator.el.offsetHeight;
   document.documentElement.style.setProperty('--dock', `${height}px`);
 });
 let pianoLoading: Promise<void> | null = null;
@@ -2974,6 +2980,44 @@ function setPianoMarks(keys: PianoKeys, fromMidi: boolean): void {
   pianoButton.title = shortcut ? `${title} (${shortcut})` : title;
   pianoButton.addEventListener('click', () => setPianoOpen(!pianoOpen));
 }
+
+// Item L10n: View > Navigator (navigator.ts), the whole notation small in a band under the score (or beside it, with
+// the pages in a column), with the part in view in a rectangle; downloaded when it first opens. Shown or not is kept
+// (AppShellConfiguration::isNotationNavigatorVisible): kept shown, it is downloaded when a score is first shown.
+let scoreNavigator: import('./navigator').Navigator | null = null;
+let navigatorLoading: Promise<void> | null = null;
+function setNavigatorOpen(open: boolean): void {
+  if (appPrefs.navigatorVisible !== open) {
+    appPrefs = { ...appPrefs, navigatorVisible: open };
+    saveAppPrefs(appPrefs);
+  }
+  if (scoreNavigator || !open) {
+    scoreNavigator?.setOpen(open);
+    return;
+  }
+  navigatorLoading ??= import('./navigator').then(({ Navigator }) => {
+    scoreNavigator = new Navigator({
+      main: view,
+      load: (index, region) => loadPage(index, undefined, undefined, region, true),
+      regionWanted: () => view.regionWanted(),
+      pageView,
+      // (the way the notation goes: the pages' row or column in the page view; the one page of a continuous view along
+      // its row or down its column, whatever the screen, where the desktop's band would show it as a thin line)
+      column: () => {
+        const mode = current?.parts.viewMode ?? 'page';
+        return mode === 'continuous' || mode === 'fixed' ? false : mode === 'single' ? true : pagesInColumn();
+      },
+      name: action('toggle-navigator').title,
+    });
+    app.append(scoreNavigator.el);
+    dockWatch.observe(scoreNavigator.el);
+    scoreNavigator.setOpen(appPrefs.navigatorVisible);
+  });
+}
+// (kept shown: opened with the first score shown)
+view.watch((change) => {
+  if (change.kind === 'show' && appPrefs.navigatorVisible && !scoreNavigator) setNavigatorOpen(true);
+});
 
 /** Item L9r23: the Percussion panel is not used while the legacy panel is (ApplicationUiActions::actionEnabled of
  *  toggle-percussion-panel: useNewPercussionPanel); its rail button is off then. */
@@ -5948,6 +5992,8 @@ const COMMANDS: Record<string, Command> = {
   'toggle-selection-filter': panelCommand('selection'),
   'toggle-mixer': panelCommand('mixer'),
   'toggle-piano-keyboard': { ...needsScore, run: () => setPianoOpen(!pianoOpen), checked: () => pianoOpen },
+  // Item L10n: View > Navigator (UiCtxProjectOpened, checkable: the setting)
+  'toggle-navigator': { ...needsScore, run: () => setNavigatorOpen(!appPrefs.navigatorVisible), checked: () => appPrefs.navigatorVisible },
   'toggle-timeline': panelCommand('timeline'),
   'toggle-braille-panel': panelCommand('braille'),
   'toggle-undo-history-panel': panelCommand('history'),
@@ -6678,6 +6724,8 @@ narrow.addEventListener('change', () => {
   closeMenus();
   showPanel();
   resetToolbars();
+  // (item L10n: the pages in a column or a row now)
+  scoreNavigator?.orientationChanged();
 });
 
 // --- Item L11: the guide "Your first score". It opens by itself only on the first visit (no score opened here yet);

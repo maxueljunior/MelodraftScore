@@ -1225,8 +1225,9 @@ export type EngineRequest =
    *  ExportRow's; item L7b). `dpi`: the logical dpi of the device it is drawn for (item L4t6: an SVG image's text is
    *  in the painter's font, its size by that); the desktop's screen's by default. Item L10m5: `region`, [x, y, width,
    *  height] in the page's units: only the elements there, as the whole page draws them (the screen's view of a long
-   *  page). */
-  | { id: number; type: 'page'; index: number; notation?: number; dpi?: number; region?: [number, number, number, number] }
+   *  page). Item L10n: `print`, drawn as the Navigator draws the score (as printing: no invisible elements and no
+   *  selection colors). */
+  | { id: number; type: 'page'; index: number; notation?: number; dpi?: number; region?: [number, number, number, number]; print?: boolean }
   /** File > Export (item L7b): its parts (leve_export_rows). */
   | { id: number; type: 'exportRows' }
   /** File > Export (item L7b): the notations about to be written, made ready as ExportProjectScenario::exportScores

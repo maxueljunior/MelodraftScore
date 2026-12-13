@@ -36,6 +36,18 @@ type Rect = [number, number, number, number];
 /** Item L10m5: a part of a page in its units (the engine's): x, y, width, height. */
 export type Region = [number, number, number, number];
 
+/** Item L10n: what changed in the pages, told to watch(): another notation shown (or the view cleared), pages to draw
+ *  again (all without `pages`), new sizes, or their places (the zoom, or new sizes). */
+export type PagesChange = { kind: 'show' } | { kind: 'clear' } | { kind: 'reload'; pages?: number[] } | { kind: 'resize' } | { kind: 'layout' };
+
+/** Item L10n: a page's box in the scroller's content, in CSS pixels. */
+export interface PageBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 /** Item L10m6: whether two parts of a page are the same (none: the whole page). */
 function sameRegion(a?: Region, b?: Region): boolean {
   return a === b || (!!a && !!b && a.every((v, i) => v === b[i]));
@@ -231,6 +243,39 @@ export class ScoreView {
     return this.slots.length;
   }
 
+  /** Item L10n: the pages' sizes, in the units of their draw commands. */
+  get sizes(): PageSize[] {
+    return this.slots.map((slot) => slot.size);
+  }
+
+  /** Item L10n: the scroller the pages scroll in. */
+  get scrollBox(): HTMLElement {
+    return this.scroller;
+  }
+
+  /** Item L10n: each page's box in the scroller's content (its scrolled corner), in CSS pixels. */
+  pageBoxes(): PageBox[] {
+    const css = CSS_PX_PER_UNIT * this.zoomValue;
+    const x = this.pages.offsetLeft;
+    const y = this.pages.offsetTop;
+    return this.slots.map((slot) => ({
+      left: x + slot.canvas.offsetLeft,
+      top: y + slot.canvas.offsetTop,
+      width: slot.size.width * css,
+      height: slot.size.height * css,
+    }));
+  }
+
+  private readonly watchers = new Set<(change: PagesChange) => void>();
+  /** Item L10n: `watcher` is told each change of the pages (the Navigator follows them); the function returned stops it. */
+  watch(watcher: (change: PagesChange) => void): () => void {
+    this.watchers.add(watcher);
+    return () => this.watchers.delete(watcher);
+  }
+  private tellWatchers(change: PagesChange): void {
+    for (const watcher of this.watchers) watcher(change);
+  }
+
   drawStats(): DrawStats {
     let pixels = 0;
     for (const slot of this.slots) pixels += slot.canvas.width * slot.canvas.height + (slot.piece ? slot.piece.width * slot.piece.height : 0);
@@ -268,6 +313,7 @@ export class ScoreView {
       this.observer!.observe(canvas);
     });
     this.layout();
+    this.tellWatchers({ kind: 'show' });
   }
 
   clear(): void {
@@ -306,6 +352,7 @@ export class ScoreView {
     this.placeText();
     // (ContinuousPanel::setNotation: its width starts again)
     this.resetPanel();
+    this.tellWatchers({ kind: 'clear' });
   }
 
   /** Item L10c: shows the text edited, or hides it with null. */
@@ -1035,6 +1082,7 @@ export class ScoreView {
     this.placeText();
     this.placePanel();
     this.onLayout?.();
+    this.tellWatchers({ kind: 'layout' });
   }
 
   /** Item L10c5: told after the pages took a new size (the zoom), for what the page lays over them by pageBox. */
@@ -1044,6 +1092,7 @@ export class ScoreView {
    *  with `pages`, only those (the ones its layouts laid out, as many and as large as before): the others keep their
    *  drawings. The engine answers in order, so what comes after this was drawn after the change. */
   reload(pages?: number[]): void {
+    this.tellWatchers({ kind: 'reload', pages });
     // Item L10m4: the panel is asked for again (what it shows may have changed), and shows the one before meanwhile
     this.panelGeneration += 1;
     this.panelKeep = null;
@@ -1081,6 +1130,7 @@ export class ScoreView {
     });
     this.layout();
     this.schedule();
+    this.tellWatchers({ kind: 'resize' });
   }
 
   private redrawAll(): void {

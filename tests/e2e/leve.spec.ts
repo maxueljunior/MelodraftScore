@@ -9081,6 +9081,168 @@ test.describe('light version', () => {
     await expect.poll(blue).toBe(0);
   });
 
+  // Item L10n: View > Navigator (NotationNavigator): the score small in a band of 100 pixels under it (beside it with the
+  // pages in a column), downloaded only when it opens, the pages drawn as printing with their numbers in the page view,
+  // the part in view in a rectangle that follows the view, a press bringing the view's middle there and a drag moving
+  // it; kept shown for the next visit, and in the continuous view the one page drawn by the part near the band's view
+  test('Navigator: the score small under it, the view in a rectangle, pressed and dragged', async ({ page, browser }) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    const fetched: string[] = [];
+    page.on('request', (request) => fetched.push(request.url()));
+    // The pages the worker is asked for, and whether as printing
+    await page.addInitScript(() => {
+      const w = window as unknown as { levePagesAsked: { print: boolean; region: boolean }[] };
+      w.levePagesAsked = [];
+      const Original = Worker;
+      (window as unknown as { Worker: typeof Worker }).Worker = class extends Original {
+        postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]): void {
+          const m = message as { type?: string; region?: unknown; print?: boolean } | null;
+          if (m?.type === 'page') w.levePagesAsked.push({ print: !!m.print, region: Array.isArray(m.region) });
+          super.postMessage(message, options as StructuredSerializeOptions);
+        }
+      };
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/canvas/triumph.mscz');
+    await expect(page.locator('#score canvas.page[data-drawn]').first()).toBeAttached({ timeout: 60_000 });
+    const asked = () => page.evaluate(() => (window as unknown as { levePagesAsked: { print: boolean; region: boolean }[] }).levePagesAsked);
+    expect((await asked()).some((a) => a.print)).toBe(false);
+    expect(fetched.some((url) => /\/navigator-[^/]*\.(js|css)$/.test(url))).toBe(false);
+
+    const navigator = page.locator('.navigator');
+    const sheets = navigator.locator('canvas.page');
+    const numbers = navigator.locator('.nav-numbers span');
+    const cursor = navigator.locator('.nav-cursor');
+    const desk = page.locator('#score');
+    const openMenu = async () => {
+      await page.getByRole('menuitem', { name: 'Visualizar' }).click();
+      return page.getByRole('menuitemcheckbox', { name: /^Navegador/ });
+    };
+    const unchecked = await openMenu();
+    await expect(unchecked).toHaveAttribute('aria-checked', 'false');
+    await unchecked.click();
+    await expect(navigator).toBeVisible();
+    expect(fetched.some((url) => /\/navigator-[^/]*\.js$/.test(url))).toBe(true);
+    await expect(navigator).toHaveAttribute('title', 'Navegador');
+    // Under the score, 100 pixels high, the score's box ending where it starts
+    const [deskBox, navBox] = [(await desk.boundingBox())!, (await navigator.boundingBox())!];
+    expect(Math.round(navBox.height)).toBe(100);
+    expect(Math.abs(navBox.y - (deskBox.y + deskBox.height))).toBeLessThan(2);
+    expect(Math.abs(navBox.width - deskBox.width)).toBeLessThan(2);
+    // The three pages, the last as high as the band, drawn as printing, with their numbers
+    await expect(sheets).toHaveCount(3);
+    await expect(navigator.locator('canvas.page[data-drawn]')).toHaveCount(3);
+    await expect(numbers).toHaveText(['1', '2', '3']);
+    expect(Math.abs((await sheets.last().boundingBox())!.height - 99)).toBeLessThan(1.5);
+    expect((await asked()).filter((a) => a.print).length).toBeGreaterThanOrEqual(3);
+    const ink = () =>
+      sheets.first().evaluate((c: HTMLCanvasElement) => {
+        const data = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+        let dark = 0;
+        for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200 && data[i] < 200) dark += 1;
+        return dark;
+      });
+    await expect.poll(ink).toBeGreaterThan(150);
+    // The rectangle: the part in view, on the first page at first
+    await expect(cursor).toBeVisible();
+    const rect = async () => (await cursor.boundingBox())!;
+    const first = (await sheets.first().boundingBox())!;
+    const r0 = await rect();
+    expect(r0.x).toBeGreaterThanOrEqual(first.x - 1);
+    expect(r0.x).toBeLessThan(first.x + first.width);
+    // It follows the view
+    await desk.evaluate((d) => (d.scrollLeft = d.scrollWidth));
+    await expect.poll(async () => (await rect()).x).toBeGreaterThan(r0.x + 20);
+    // A press on the first page brings the view's middle there
+    await page.mouse.click(first.x + first.width / 2, first.y + first.height / 2);
+    await expect.poll(() => desk.evaluate((d) => d.scrollLeft)).toBeLessThan(400);
+    // (the point pressed in the rectangle: the view cannot go past the start to have its middle there)
+    await expect.poll(async () => {
+      const r = await rect();
+      return Math.abs(r.x + r.width / 2 - (first.x + first.width / 2)) < r.width / 2 + 2;
+    }).toBe(true);
+    // A drag of the rectangle moves the view as much, in the score's units
+    const before = await desk.evaluate((d) => d.scrollLeft);
+    const r1 = await rect();
+    await page.mouse.move(r1.x + r1.width / 2, r1.y + r1.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(r1.x + r1.width / 2 + 20, r1.y + r1.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(() => desk.evaluate((d) => d.scrollLeft)).toBeGreaterThan(before + 100);
+    await expect.poll(async () => (await rect()).x).toBeGreaterThan(r1.x + 15);
+    // The wheel over the band moves nothing
+    const scrolled = await desk.evaluate((d) => d.scrollLeft);
+    await page.mouse.move(navBox.x + 50, navBox.y + 50);
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(200);
+    expect(await desk.evaluate((d) => d.scrollLeft)).toBe(scrolled);
+
+    // An edit draws the band's page again (once the edits stop)
+    const count = (await asked()).filter((a) => a.print).length;
+    await desk.focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('v');
+    await expect.poll(async () => (await asked()).filter((a) => a.print).length).toBeGreaterThan(count);
+    await page.keyboard.press('Control+z');
+
+    // The horizontal continuous view: one page, no numbers, asked for by the part near the band's view
+    await page.locator('#view-mode').click();
+    await page.getByRole('menuitemcheckbox', { name: 'Visualização contínua (horizontal)', exact: true }).click();
+    await expect(sheets).toHaveCount(1);
+    await expect(numbers).toHaveCount(0);
+    await expect(cursor).toBeVisible();
+    await expect.poll(async () => (await asked()).some((a) => a.print && a.region)).toBe(true);
+    await desk.evaluate((d) => (d.scrollLeft = d.scrollWidth));
+    await expect.poll(async () => {
+      const [r, n] = [await rect(), (await navigator.boundingBox())!];
+      return r.x + r.width <= n.x + n.width + 1 && r.x >= n.x - 1;
+    }).toBe(true);
+    await page.locator('#view-mode').click();
+    await page.getByRole('menuitemcheckbox', { name: 'Visualização da página', exact: true }).click();
+    await expect(numbers).toHaveText(['1', '2', '3']);
+
+    // Kept shown: there with the next score after reloading; View > Navigator hides it, the score's box whole again
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/canvas/triumph.mscz');
+    await expect(navigator).toBeVisible({ timeout: 60_000 });
+    await expect(numbers).toHaveText(['1', '2', '3']);
+    const checked = await openMenu();
+    await expect(checked).toHaveAttribute('aria-checked', 'true');
+    await checked.click();
+    await expect(navigator).toBeHidden();
+    await expect.poll(async () => Math.round((await desk.boundingBox())!.height)).toBeGreaterThan(Math.round(deskBox.height) + 90);
+    expect(errors).toEqual([]);
+
+    // On a tablet and a phone the pages are in a column: the band is beside the score, 100 pixels wide
+    for (const [width, height] of [[820, 1180], [390, 844]]) {
+      const context = await browser.newContext({ locale: 'pt-BR', viewport: { width, height }, hasTouch: true });
+      const touch = await context.newPage();
+      await start(touch);
+      await touch.locator('#file').setInputFiles('tests/fixtures/canvas/triumph.mscz');
+      await expect(touch.locator('#score canvas.page[data-drawn]').first()).toBeAttached({ timeout: 60_000 });
+      await touch.getByRole('button', { name: 'Menu', exact: true }).tap();
+      await touch.getByRole('menuitem', { name: 'Visualizar' }).tap();
+      await touch.getByRole('menuitemcheckbox', { name: /^Navegador/ }).tap();
+      const band = touch.locator('.navigator');
+      await expect(band).toBeVisible();
+      await expect(band.locator('canvas.page[data-drawn]').first()).toBeAttached();
+      const [d, n] = [(await touch.locator('#score').boundingBox())!, (await band.boundingBox())!];
+      expect(Math.round(n.width)).toBe(100);
+      expect(Math.abs(n.x - (d.x + d.width))).toBeLessThan(2);
+      expect(n.x + n.width).toBeLessThanOrEqual(width + 0.5);
+      // A tap on the last page brings the view there
+      const last = (await band.locator('canvas.page').last().boundingBox())!;
+      await touch.mouse.click(last.x + last.width / 2, last.y + last.height / 2);
+      await expect.poll(() => touch.locator('#score').evaluate((s) => s.scrollTop)).toBeGreaterThan(500);
+      await context.close();
+    }
+  });
+
   // Item L10j2: the pages the desktop has in QML: what a style turns off or hides, the pictures, the sizes, the texts and
   // the reset buttons of more than one style
   test('Format > Style: the pages of the measure numbers, the time signatures and the lines', async ({ page }) => {

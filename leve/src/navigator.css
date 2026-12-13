@@ -1,0 +1,96 @@
+/* View > Navigator (navigator.ts, item L10n), downloaded with it. A band of the desktop's size (100 pixels) under the
+   score, or beside it when the pages lie in a column, in the score's box: the score's view makes room for it. The
+   pages small on the desk's paper, each page's number over it in the desktop's grey (scoreGreyColor), and the part of
+   the score in view in the selection's blue at 50 of 255 with its outline (NotationNavigatorCursorView). The tokens
+   are style.css's. */
+html[data-navigator='horizontal'] .desk {
+  margin-bottom: var(--nav-size);
+}
+html[data-navigator='vertical'] .desk {
+  margin-right: var(--nav-size);
+}
+html[data-navigator='horizontal'] .page-chip {
+  margin-bottom: calc(var(--nav-size) + 12px);
+}
+html[data-navigator='vertical'] .page-chip {
+  margin-right: calc(var(--nav-size) + 12px);
+}
+.navigator {
+  grid-area: desk;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: var(--paper);
+}
+.navigator[hidden] {
+  display: none;
+}
+.navigator[data-orientation='horizontal'] {
+  align-self: end;
+  height: var(--nav-size);
+  border-top: 1px solid var(--ink);
+}
+.navigator[data-orientation='vertical'] {
+  justify-self: end;
+  width: var(--nav-size);
+  border-left: 1px solid var(--ink);
+}
+/* The band's own view: moved by the page only (NotationNavigator::wheelEvent does nothing), pressed and dragged */
+.nav-view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.nav-view.dragging {
+  cursor: grabbing;
+}
+.navigator .nav-pages {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+}
+.navigator .nav-pages[data-orientation='vertical'] {
+  flex-direction: column;
+}
+.navigator .page {
+  box-shadow: 0 1px 2px rgb(13 17 32 / 18%);
+}
+/* NotationNavigator::paintPageNumbers: the number in the middle of its page, as big as the desktop's (a font of 2000
+   points over the page) */
+.nav-numbers {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.nav-numbers span {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #a0a0a4;
+  font-weight: 400;
+  line-height: normal;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.nav-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 1px solid #0065bf;
+  background: rgb(0 101 191 / 20%);
+  pointer-events: none;
+}
+.nav-cursor[hidden] {
+  display: none;
+}
