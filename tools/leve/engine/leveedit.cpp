@@ -394,6 +394,41 @@ const char AUTOPLACE_ENABLED[] = "autoplace-enabled";
 const char SNAP_TO_PREVIOUS[] = "toggle-snap-to-previous";
 const char SNAP_TO_NEXT[] = "toggle-snap-to-next";
 
+//! Item L10k: the breaks and the system locks (NotationActionController::init: "system-break", Return, "page-break",
+//! Ctrl+Return, and "section-break", NotationInteraction::toggleLayoutBreak while toggleLayoutBreakAvailable;
+//! "apply-system-lock", Alt+Return, applySystemLock; "toggle-score-lock", Ctrl+Alt+L, toggleScoreLock), and Format's
+//! layout ("stretch+" and "stretch-", } and {, addStretch by STRETCH_STEP, and "reset-stretch", on a range only;
+//! "reset-text-style-overrides"; "reset-beammode", without a selection or on a range; "reset", Ctrl+R, with a selection,
+//! resetShapesAndPosition; "reset-to-default-layout"; and "measures-per-system", the BreaksDialog: "" opens it, its OK
+//! "interval <n>", "lock" or "remove")
+const char SYSTEM_BREAK[] = "system-break";
+const char PAGE_BREAK[] = "page-break";
+const char SECTION_BREAK[] = "section-break";
+const char APPLY_SYSTEM_LOCK[] = "apply-system-lock";
+const char TOGGLE_SCORE_LOCK[] = "toggle-score-lock";
+const char STRETCH_MORE[] = "stretch+";
+const char STRETCH_LESS[] = "stretch-";
+const char RESET_STRETCH[] = "reset-stretch";
+const char RESET_TEXT_STYLE_OVERRIDES[] = "reset-text-style-overrides";
+const char RESET_BEAM_MODE[] = "reset-beammode";
+const char RESET_SHAPES[] = "reset";
+const char RESET_TO_DEFAULT_LAYOUT[] = "reset-to-default-layout";
+const char MEASURES_PER_SYSTEM[] = "measures-per-system";
+//! NotationActionController's STRETCH_STEP
+constexpr double STRETCH_STEP = 0.1;
+
+bool breakAction(const std::string& code)
+{
+    return code == SYSTEM_BREAK || code == PAGE_BREAK || code == SECTION_BREAK;
+}
+
+bool l10kAction(const std::string& code)
+{
+    return breakAction(code) || code == APPLY_SYSTEM_LOCK || code == TOGGLE_SCORE_LOCK || code == STRETCH_MORE || code == STRETCH_LESS
+           || code == RESET_STRETCH || code == RESET_TEXT_STYLE_OVERRIDES || code == RESET_BEAM_MODE || code == RESET_SHAPES
+           || code == RESET_TO_DEFAULT_LAYOUT || code == MEASURES_PER_SYSTEM;
+}
+
 //! Item L10d: Add > Lines (NotationActionController::init: "add-hairpin", Shift+, and "add-hairpin-reverse", Shift+., on a
 //! note or rest, NotationInteraction::addHairpinsToSelection; "add-8va" and "add-8vb", addOttavaToSelection; and
 //! "add-noteline", addAnchoredLineToSelectedNotes)
@@ -417,7 +452,7 @@ bool l10hAction(const std::string& code)
 {
     return code == TOGGLE_VISIBLE || code == SET_VISIBLE || code == UNSET_VISIBLE || code == TOGGLE_AUTOPLACE
            || code == AUTOPLACE_ENABLED || code == SNAP_TO_PREVIOUS || code == SNAP_TO_NEXT || leve::inspectorAction(code)
-           || leve::dialogAction(code) || leve::styleAction(code);
+           || leve::dialogAction(code) || leve::styleAction(code) || l10kAction(code);
 }
 
 //! EditStringData::initStringsData: the instrument of the first string tunings among the selected elements (its part's
@@ -2240,6 +2275,101 @@ void moveLyrics(Score* score, bool up)
         return;
     }
     execute(score, "Move lyrics", [&]() { score->cmdMoveLyrics(toLyrics(el), up ? DirectionV::UP : DirectionV::DOWN); });
+}
+
+//! Item L10k: BreaksDialog selected the whole score as it opened (showEvent, without a range), and clears it at its OK
+bool s_breaksAllSelected = false;
+
+//! Item L10k: Format > Measures per system (BreaksDialog): "" as it opens, its OK with the choice
+bool measuresPerSystem(Score* score, const std::string& args, leve::ActionOut& out)
+{
+    if (args.empty()) {
+        //! BreaksDialog::showEvent: without a range, NotationInteraction::selectAll
+        s_breaksAllSelected = !score->selection().isRange();
+        if (s_breaksAllSelected) {
+            score->cmdSelectAll();
+            leve::noteInputSelectionNotify(score);
+            out.click.changed = true;
+        }
+        out.dialog = MEASURES_PER_SYSTEM;
+        return true;
+    }
+    std::istringstream in(args);
+    std::string kind;
+    int interval = 0;
+    in >> kind >> interval;
+    if ((kind != "interval" || interval < 1) && kind != "lock" && kind != "remove") {
+        return false;
+    }
+    //! BreaksDialog::accept: NotationInteraction::addRemoveSystemLocks (the interval only with "Lock layout with")
+    execute(score, "Measures per system", [&]() {
+        EditSystemLocks::addRemoveSystemLocks(score, kind == "interval" ? interval : 0, kind == "lock");
+    });
+    if (s_breaksAllSelected) {
+        leve::selectionClear(score);
+        out.click.changed = true;
+    }
+    s_breaksAllSelected = false;
+    return true;
+}
+
+//! Item L10k: the breaks, the system locks and Format's layout (see SYSTEM_BREAK)
+bool layoutAction(Score* score, const std::string& code, const std::string& args, leve::ActionOut& out)
+{
+    const Selection& selection = score->selection();
+    if (breakAction(code)) {
+        const LayoutBreakType type = code == SYSTEM_BREAK ? LayoutBreakType::LINE : code == PAGE_BREAK ? LayoutBreakType::PAGE
+                                     : LayoutBreakType::SECTION;
+        execute(score, "Toggle layout break", [&]() { score->cmdToggleLayoutBreak(type); });
+    } else if (code == APPLY_SYSTEM_LOCK) {
+        execute(score, "Apply system lock to selection", [&]() { EditSystemLocks::applyLockToSelection(score); });
+    } else if (code == TOGGLE_SCORE_LOCK) {
+        execute(score, "Lock/unlock all systems", [&]() { EditSystemLocks::toggleScoreLock(score); });
+    } else if (code == STRETCH_MORE || code == STRETCH_LESS) {
+        //! NotationActionController::addStretch: on a range only
+        if (selection.isRange()) {
+            const double value = code == STRETCH_MORE ? STRETCH_STEP : -STRETCH_STEP;
+            execute(score, value >= 0 ? "Increase layout stretch" : "Decrease layout stretch", [&]() { score->cmdAddStretch(value); });
+        }
+    } else if (code == RESET_STRETCH) {
+        //! NotationActionController::resetStretch: on a range only
+        if (selection.isRange()) {
+            execute(score, "Reset layout stretch", [&]() { score->resetUserStretch(); });
+        }
+    } else if (code == RESET_TEXT_STYLE_OVERRIDES) {
+        execute(score, "Reset text style overrides", [&]() { score->cmdResetTextStyleOverrides(); });
+    } else if (code == RESET_BEAM_MODE) {
+        //! NotationActionController::resetBeamMode: without a selection or on a range
+        if (selection.isNone() || selection.isRange()) {
+            execute(score, "Reset beams", [&]() { score->cmdResetBeamMode(); });
+        }
+    } else if (code == RESET_SHAPES) {
+        //! NotationInteraction::resetShapesAndPosition: the element selected alone, or each of the selection's
+        const auto reset = [](EngravingItem* item) {
+            item->reset();
+            if (item->isSpanner()) {
+                for (SpannerSegment* segment : toSpanner(item)->spannerSegments()) {
+                    segment->reset();
+                }
+            }
+        };
+        execute(score, "Reset shapes and positions", [&]() {
+            if (EngravingItem* element = score->selection().element()) {
+                reset(element);
+                return;
+            }
+            for (EngravingItem* element : score->selection().elements()) {
+                reset(element);
+            }
+        });
+    } else if (code == RESET_TO_DEFAULT_LAYOUT) {
+        execute(score, "Reset to default layout", [&]() { score->cmdResetToDefaultLayout(); });
+    } else if (code == MEASURES_PER_SYSTEM) {
+        return measuresPerSystem(score, args, out);
+    } else {
+        return false;
+    }
+    return true;
 }
 
 //! Item L9r6: NotationInteraction::nudge ("Nudge element"): the offset of the text or articulation selected moved by
@@ -8818,6 +8948,14 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         //! Item L10h: isToggleVisibleAllowed, not while a text is edited
         return !::textEditing(score);
     }
+    if (breakAction(code)) {
+        //! Item L10k: toggleLayoutBreakAvailable
+        return !score->selection().isNone() && !::textEditing(score);
+    }
+    if (code == RESET_SHAPES) {
+        //! Item L10k: hasSelection
+        return !score->selection().isNone();
+    }
     if (code == EDIT_STRINGS) {
         //! Item L9r11: the desktop's action is on with a score open (CTX_NOTATION_OPENED) and its dialog changes the
         //! instrument of a string tunings selected (EditStringData::initStringsData): the page's dialog asks for one
@@ -9127,8 +9265,11 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         //! Item L10h5: the properties dialogs
         done = leve::dialogDo(score, code, args, out.dialog, out.error);
     } else if (leve::styleAction(code)) {
-        //! Item L10j: the style of the score
+        //! Item L10j: the style of the score (item L10k: and Page settings)
         done = leve::styleDo(score, code, args, out.dialog, out.error);
+    } else if (l10kAction(code)) {
+        //! Item L10k: the breaks, the system locks and Format's layout
+        done = layoutAction(score, code, args, out);
     } else if (code == EDIT_STRINGS) {
         //! Item L9r11: Edit strings' OK
         done = editStrings(score, args, out);

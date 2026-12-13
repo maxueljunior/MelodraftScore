@@ -1,0 +1,105 @@
+/* Item L10k: Format > Page settings and Measures per system (layoutDialogs.ts), downloaded with them. The tokens and the
+   .dlg and .pd styles are style.css's and propertyDialogs.css's. */
+#page-dlg {
+  width: min(760px, calc(100vw - 32px));
+}
+#breaks-dlg {
+  width: min(460px, calc(100vw - 32px));
+}
+.ps-cols > div {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+}
+.pd .ps-cols .dlg-sec + .dlg-sec {
+  margin-top: 0;
+}
+.ps-cols .pd-inline {
+  margin-top: 4px;
+}
+/* A page's margins where they are on the page: the top over the two sides, the bottom under them */
+.ps-margins {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    'top top'
+    'left right'
+    'bottom bottom';
+  gap: 8px 16px;
+}
+.ps-margin {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.ps-top,
+.ps-bottom {
+  justify-self: center;
+  justify-items: center;
+}
+.ps-top {
+  grid-area: top;
+}
+.ps-left {
+  grid-area: left;
+}
+.ps-right {
+  grid-area: right;
+  justify-self: end;
+  justify-items: end;
+}
+.ps-bottom {
+  grid-area: bottom;
+}
+.ps-margin .pd-label {
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+.ps-margin .dlg-num input {
+  width: 6.5em;
+}
+.ps-margin:has(input:disabled) {
+  opacity: 0.45;
+}
+.ps-first {
+  margin-top: -8px;
+}
+/* Measures per system: the first choice with its number between the two halves of its line */
+.ps-breaks {
+  display: grid;
+  gap: 2px;
+}
+.ps-interval {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  /* (what wraps lines up with the choices' names, past the radio) */
+  padding-left: 28px;
+}
+.ps-interval > .dlg-check {
+  margin-left: -28px;
+}
+.ps-interval .dlg-num input {
+  width: 5em;
+}
+@media (max-width: 600px) {
+  #page-dlg,
+  #breaks-dlg {
+    width: 100vw;
+  }
+  /* (the reset and Apply to all parts, long, each on its own row over the answers) */
+  #page-dlg .dlg-foot .dlg-left,
+  #page-dlg .dlg-foot .ps-parts {
+    flex-basis: 100%;
+    margin-right: 0;
+  }
+  #breaks-dlg {
+    height: fit-content;
+    margin: auto 0 0;
+    border-top: 1px solid var(--ink);
+  }
+}
+.ps-size {
+  margin-bottom: 4px;
+}

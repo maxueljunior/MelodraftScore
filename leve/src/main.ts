@@ -5220,6 +5220,22 @@ const TEXT_FORMATS: Record<string, (format: { style: number; valign: number }) =
 /** Item L10d: Add > Lines' hairpins (on a note or rest selected, noteOrRestSelected) and other lines */
 const HAIRPIN_COMMANDS = ['add-hairpin', 'add-hairpin-reverse'];
 const LINE_COMMANDS = [...HAIRPIN_COMMANDS, 'add-8va', 'add-8vb', 'add-noteline'];
+/** Item L10k: the breaks, the system locks and Format's layout (the engine's leveedit.cpp, SYSTEM_BREAK) */
+const LAYOUT_COMMANDS = [
+  'system-break',
+  'page-break',
+  'section-break',
+  'apply-system-lock',
+  'toggle-score-lock',
+  'stretch+',
+  'stretch-',
+  'reset-stretch',
+  'reset-text-style-overrides',
+  'reset-beammode',
+  'reset',
+  'reset-to-default-layout',
+  'measures-per-system',
+];
 /** The note input's actions the app has (leve_action, item L9a), by their codes. */
 const NOTE_COMMANDS = new Set([
   'note-input',
@@ -5304,6 +5320,9 @@ const NOTE_COMMANDS = new Set([
   'move-measure-to-next-system',
   'toggle-system-lock',
   'make-into-system',
+  // Item L10k: the breaks (Return and Ctrl+Return) and the system locks (Alt+Return and Ctrl+Alt+L), and Format's
+  // layout: Stretch (} and {), the four resets (Ctrl+R) and Measures per system, which opens its dialog
+  ...LAYOUT_COMMANDS,
 ]);
 /** The actions that paste MuseScore's clipboard (item L9g; item L9r4: with a scale, and the swap). */
 const PASTES = ['action://notation/paste', 'notation-paste-half', 'notation-paste-double', 'notation-paste-special', 'notation-swap'];
@@ -5429,6 +5448,20 @@ async function showStyleDialog(textStyle?: string, page?: string): Promise<void>
   }
 }
 
+/** Item L10k: Format > Page settings and Measures per system (layoutDialogs.ts) */
+async function showLayoutDialog(dialog: 'page-settings' | 'measures-per-system'): Promise<void> {
+  const score = current;
+  try {
+    const { openPageSettings, openMeasuresPerSystem } = await import('./layoutDialogs');
+    if (score !== current) return;
+    const apply = async (applied: string, args: string) => score === current && (await noteAction(applied, args)) !== null;
+    if (dialog === 'page-settings') await openPageSettings({ engine, apply });
+    else await openMeasuresPerSystem((args) => void apply('measures-per-system', args));
+  } catch (error) {
+    console.error('layout dialog:', error);
+  }
+}
+
 /** Item L10j: Format > Load style and Save style (styleFiles.ts). */
 async function loadStyle(): Promise<void> {
   const score = current;
@@ -5518,6 +5551,9 @@ function noteAction(code: string, args?: string, pasted?: string, midi = false):
       const [page, textStyle] = styleDialogAt;
       styleDialogAt = [];
       void showStyleDialog(textStyle, page);
+    } else if (result.dialog === 'page-settings' || result.dialog === 'measures-per-system') {
+      // Item L10k: Format > Page settings and Measures per system
+      void showLayoutDialog(result.dialog);
     } else if (result.dialog === 'selectinstrument') {
       // Item L10g7: an instrument change applied or dropped asks for its instrument (NotationInteraction::
       // selectInstrument: the Instruments dialog choosing one), then is done again with the template's id
@@ -5697,6 +5733,8 @@ const COMMANDS: Record<string, Command> = {
   'edit-style': { ...needsScore, run: () => void noteAction('edit-style') },
   'load-style': { ...needsScore, run: () => void loadStyle() },
   'save-style': { ...needsScore, run: () => void saveStyle() },
+  // Item L10k: Format > Page settings (the engine answers with its dialog)
+  'page-settings': { ...needsScore, run: () => void noteAction('page-settings') },
   // Item L10a: File > New, the tabs' "+" and the home's New score
   'file-new': { run: () => void newScore() },
   'file-open': { run: () => void pickFile() },
@@ -5846,6 +5884,13 @@ const COMMANDS: Record<string, Command> = {
   zoom100: { ...needsScore, run: () => setZoom(100) },
   // The note input (item L9c): the toolbar's, Add > Notes and their keys; Note input is checked while on
   ...Object.fromEntries([...NOTE_COMMANDS].map((code) => [code, noteCommand(code)])),
+  // Item L10k: the breaks and Reset shapes and positions with a selection (toggleLayoutBreakAvailable, hasSelection)
+  ...Object.fromEntries(
+    ['system-break', 'page-break', 'section-break', 'reset'].map((code) => {
+      const command = noteCommand(code);
+      return [code, { ...command, enabled: () => command.enabled!() && !!selectionShown && !selectionShown.none }];
+    }),
+  ),
   // Item L10c: Add > Text, and the dynamic on a note or rest (noteOrRestSelected); the box typed in focused in the
   // gesture, for a phone's keyboard
   ...Object.fromEntries(

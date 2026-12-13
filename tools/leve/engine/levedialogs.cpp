@@ -967,6 +967,10 @@ std::string leve::dialogJson(Score* score, const std::string& request)
     if (code == "save-style") {
         return styleFileJson(score);
     }
+    //! Item L10k
+    if (code == "page-settings") {
+        return pageSettingsJson(score);
+    }
     if (code == STAFF_PROPERTIES) {
         return staffJson(score, rest);
     }

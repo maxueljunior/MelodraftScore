@@ -8,6 +8,9 @@
 #include <sys/stat.h>
 
 #include <cstdio>
+#include <cstdlib>
+#include <sstream>
+#include <unordered_map>
 #include <vector>
 
 #include "global/io/buffer.h"
@@ -15,10 +18,12 @@
 
 #include "engraving/dom/excerpt.h"
 #include "engraving/dom/masterscore.h"
+#include "engraving/dom/mscore.h"
 #include "engraving/editing/editstyle.h"
 #include "engraving/editing/undo.h"
 #include "engraving/iengravingfontsprovider.h"
 #include "engraving/style/defaultstyle.h"
+#include "engraving/style/pagestyle.h"
 #include "engraving/style/style.h"
 #include "engraving/types/constants.h"
 
@@ -29,6 +34,9 @@ namespace {
 const char EDIT_STYLE[] = "edit-style";
 const char LOAD_STYLE[] = "load-style";
 const char STYLE_PREVIEW[] = "style-preview";
+//! Item L10k: Format > Page settings (PageSettings)
+const char PAGE_SETTINGS[] = "page-settings";
+const char PAGE_PREVIEW[] = "page-preview";
 
 //! The window of NotationActionController::loadStyle, by its title in English
 const char NOT_LOADED[] = "The style file could not be loaded.";
@@ -196,11 +204,114 @@ void apply(Score* score, const std::string& args)
     }
     flush();
 }
+
+//! Item L10k: a page style's value as the dialog gives it: a number, or "1" and "0" for pageTwosided
+PropertyValue pageValueOf(Sid sid, const std::string& value)
+{
+    if (DefaultStyle::defaultStyle().value(sid).type() == P_TYPE::BOOL) {
+        return PropertyValue(value == "1");
+    }
+    return PropertyValue(std::strtod(value.c_str(), nullptr));
+}
+
+//! Item L10k: PageSettings::applyToAllParts (applyToScore on each part): "name=value …" and "offset=<n>", the dialog's
+//! fields as applyToScore reads them (inches, and the staff space in the score's units)
+void pageToParts(Score* score, const std::string& fields)
+{
+    std::unordered_map<Sid, PropertyValue> values;
+    int offset = 0;
+    std::istringstream in(fields);
+    for (std::string field; in >> field;) {
+        const size_t equal = field.find('=');
+        if (equal == std::string::npos) {
+            continue;
+        }
+        const std::string name = field.substr(0, equal);
+        const std::string value = field.substr(equal + 1);
+        if (name == "offset") {
+            offset = std::atoi(value.c_str());
+            continue;
+        }
+        const Sid sid = MStyle::styleIdx(String::fromStdString(name));
+        if (sid != Sid::NOSTYLE) {
+            values.emplace(sid, pageValueOf(sid, value));
+        }
+    }
+    for (Excerpt* excerpt : score->masterScore()->excerpts()) {
+        if (Score* part = excerpt->excerptScore()) {
+            part->undoChangeStyleValues(values);
+            part->undoChangePageNumberOffset(offset);
+        }
+    }
+}
+
+//! Item L10k: what was done in Page settings (levestyle.h), in the command open
+void pageApply(Score* score, const std::string& args)
+{
+    for (size_t from = 0; from <= args.size();) {
+        const size_t to = std::min(args.find(NEXT, from), args.size());
+        const std::string one = args.substr(from, to - from);
+        from = to + 1;
+        if (one.empty()) {
+            continue;
+        }
+        const std::string rest = one.size() > 2 ? one.substr(2) : std::string();
+        if (one[0] == 'S') {
+            //! PageSettings::setStyleValue (NotationStyle::setStyleValue)
+            std::istringstream in(rest);
+            std::string name;
+            std::string value;
+            in >> name >> value;
+            const Sid sid = MStyle::styleIdx(String::fromStdString(name));
+            if (sid != Sid::NOSTYLE && !value.empty()) {
+                setValue(score, sid, pageValueOf(sid, value));
+            }
+        } else if (one[0] == 'O') {
+            //! PageSettings::pageOffsetChanged
+            score->undoChangePageNumberOffset(std::atoi(rest.c_str()));
+        } else if (one[0] == 'R') {
+            //! PageSettings::on_resetPageStyleButton_clicked (NotationStyle::resetStyleValues)
+            score->undoChangePageNumberOffset(0);
+            for (const Sid sid : pageStyles()) {
+                score->resetStyleValue(sid);
+            }
+        } else if (one[0] == 'P') {
+            pageToParts(score, rest);
+        }
+    }
+}
+
+//! Item L10k: Page settings, as the Style dialog: its preview in a command left open (PageSettings::showEvent:
+//! prepareChanges "Edit page settings"), each call going on from the one before; Cancel takes it back (rollbackChanges)
+//! and OK keeps it (commitChanges), with what its args change besides
+bool pageDo(Score* score, const std::string& code, const std::string& args, std::string& dialog)
+{
+    if (args.empty()) {
+        leve::stylePreviewEnd(score);
+        if (code == PAGE_SETTINGS) {
+            dialog = code;
+        }
+        return true;
+    }
+    if (s_previewed != score || !score->undoStack()->hasActiveCommand()) {
+        leve::stylePreviewEnd(score);
+        score->startCmd(TranslatableString("undoableAction", "Edit page settings"));
+        s_previewed = score;
+    }
+    pageApply(score, args);
+    if (code == PAGE_SETTINGS) {
+        s_previewed = nullptr;
+        score->endCmd();
+    } else {
+        score->update();
+    }
+    return true;
+}
 }
 
 bool leve::styleAction(const std::string& code)
 {
-    return code == EDIT_STYLE || code == LOAD_STYLE || code == STYLE_PREVIEW;
+    return code == EDIT_STYLE || code == LOAD_STYLE || code == STYLE_PREVIEW || code == PAGE_SETTINGS || code == PAGE_PREVIEW;
 }
 
 void leve::stylePreviewEnd(Score* score)
@@ -213,6 +324,9 @@ void leve::stylePreviewEnd(Score* score)
 
 bool leve::styleDo(Score* score, const std::string& code, const std::string& args, std::string& dialog, std::string& error)
 {
+    if (code == PAGE_SETTINGS || code == PAGE_PREVIEW) {
+        return pageDo(score, code, args, dialog);
+    }
     if (code == STYLE_PREVIEW) {
         if (args.empty()) {
             stylePreviewEnd(score);
@@ -286,4 +400,20 @@ std::string leve::styleJson(const Score* score)
 std::string leve::styleFileJson(Score* score)
 {
     return jsonText(fileText(score->style()));
+}
+
+std::string leve::pageSettingsJson(const Score* score)
+{
+    //! PageSettings::updateValues: the page styles, the staff space, and the page number offset
+    std::string json = "{\"values\": {";
+    const char* comma = "";
+    for (const Sid sid : pageStyles()) {
+        const PropertyValue value = score->style().value(sid);
+        json += comma + jsonText(MStyle::valueName(sid)) + ": "
+                + (value.type() == P_TYPE::BOOL ? std::string(value.toBool() ? "true" : "false")
+                   : String::number(value.toDouble(), 12).toStdString());
+        comma = ", ";
+    }
+    return json + "}, \"offset\": " + std::to_string(score->pageNumberOffset()) + ", \"dpi\": " + String::number(DPI).toStdString()
+           + ", \"inch\": " + String::number(INCH).toStdString() + "}";
 }

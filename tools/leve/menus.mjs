@@ -407,6 +407,9 @@ const TOOLBAR = [
   'toggle-visible',
   // Item L10h4: the Measures section's, by their keys (Alt+Up, Alt+Down, Alt+L and Alt+S)
   'move-measure-to-prev-system', 'move-measure-to-next-system', 'toggle-system-lock', 'make-into-system',
+  // Item L10k: the breaks (Return and Ctrl+Return; the section break has no key) and the system locks (Alt+Return and
+  // Ctrl+Alt+L), which no menu has
+  'system-break', 'page-break', 'section-break', 'apply-system-lock', 'toggle-score-lock',
   // Item L9r2: the other note input methods (M, Ctrl+Shift+I; the others have no key, and their buttons are hidden in
   // the toolbar's default configuration), Insert/overwrite (Ctrl+I), the real-time advance (Enter on the number pad)
   // and the notes inserted (Ctrl+Shift and the letter)
@@ -545,7 +548,11 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   'Add text', 'Navigate to lyrics', 'Navigate to next syllable', 'Add partial lyrics dash', 'Enter lyrics extension line',
   'Navigate to verse', 'Add lyrics verse',
   // Item L10i8 (HarpPedalPopupModel, which showed in English) and item L10i10 (StringTuningsSettingsModel)
-  'Edit harp pedal diagram', 'Load string tunings preset', 'Set number of strings', 'Set string tuning'];
+  'Edit harp pedal diagram', 'Load string tunings preset', 'Set number of strings', 'Set string tuning',
+  // Item L10k: the breaks, the system locks, Format's layout (NotationInteraction) and Page settings (PageSettings)
+  'Toggle layout break', 'Apply system lock to selection', 'Lock/unlock all systems', 'Measures per system', 'Increase layout stretch',
+  'Decrease layout stretch', 'Reset layout stretch', 'Reset text style overrides', 'Reset beams', 'Reset shapes and positions',
+  'Reset to default layout', 'Edit page settings'];
 // Item L10b: the names with a count (TranslatableString("undoableAction", "Add %Ln measure(s)", nullptr, count), a
 // <message numerus="yes">): every plural form of each translation, as Qt's tr picks one by the count (undoTitle on the
 // page); a language without a translation has the source's text, its %Ln the count
@@ -581,6 +588,8 @@ const notationSrc = [
   'src/notationscene/widgets/measureproperties.cpp',
   'src/notationscene/widgets/stafftextpropertiesdialog.cpp',
   'src/palette/widgets/timesignaturepropertiesdialog.cpp',
+  // (item L10k: Page settings)
+  'src/notationscene/widgets/pagesettings.cpp',
   // (items L10i8 and L10i10: the element popups' models)
   ...['harppedalpopupmodel.cpp', 'stringtuningssettingsmodel.cpp'].map((file) => join('src/notationscene/qml/MuseScore/NotationScene/elementpopups', file)),
   // (item L10f2: FretCanvas's "Edit fretboard diagram" and "Clear fretboard diagram")
@@ -2004,6 +2013,10 @@ const dialogSources = Object.fromEntries(
     // Item L10i5: Select > More…
     SelectDialog: [widgets, 'selectdialog.ui'],
     SelectNoteDialog: [widgets, 'selectnotedialog.ui'],
+    // Item L10k: Page settings and Measures per system
+    PageSettingsBase: [widgets, 'pagesettings.ui'],
+    BreaksDialog: [widgets, 'breaksdialog.ui'],
+    'notation/add-remove-system-breaks': [widgets, 'breaksdialog.cpp'],
     engraving: [ms, 'src/engraving/dom/stafftype.cpp'],
     'engraving/staffgroup': [ms, 'src/engraving/types/typesconv.cpp'],
     'engraving/sym': [ms, 'src/engraving/types/symnames.cpp'],
@@ -2046,6 +2059,12 @@ const dialogText = (context, en, comment = '') => {
   return { en, ...Object.fromEntries(Object.keys(tupletCodes).map((l) => [l, dialogTranslations[context].get(`${l}\u0000${en}\u0000${comment}`) ?? en])) };
 };
 const dialogTexts = (context, texts) => Object.fromEntries(Object.entries(texts).map(([key, en]) => [key, dialogText(context, en)]));
+// Item L10k: a unit's suffix in Page settings (PageSettings::updateValues: muse::qtrc("global", …), with its comment)
+const pageSettingsSource = readFileSync(join(widgets, 'pagesettings.cpp'), 'utf8');
+const unitText = (en, comment = '') => {
+  if (!pageSettingsSource.includes(`muse::qtrc("global", "${en}"${comment ? `, /*disambiguation*/ "${comment}")` : ')'}`)) throw new Error(`no "${en}" unit in pagesettings.cpp`);
+  return { en, ...Object.fromEntries(Object.keys(tupletCodes).map((l) => [l, dialogTranslations.global.get(`${l}\u0000${en}\u0000${comment}`) ?? en])) };
+};
 const propertyDialogs = {
   ...dialogTexts('EditStaffBase', {
     staffTitle: 'Staff/Part properties', staffGroup: 'Staff properties', lines: 'Lines:', lineDistance: 'Line distance:',
@@ -2106,6 +2125,22 @@ const propertyDialogs = {
   realizeName: { en: 'Name', pt: 'Nome', es: 'Nombre', fr: 'Nom', de: 'Name', ja: '名前', zh: '名称' },
   realizeIntervals: { en: 'Intervals', pt: 'Intervalos', es: 'Intervalos', fr: 'Intervalles', de: 'Intervalle', ja: '音程', zh: '音程' },
   realizeNotes: { en: 'Notes', pt: 'Notas', es: 'Notas', fr: 'Notes', de: 'Noten', ja: '音符', zh: '音符' },
+  // Item L10k: Page settings (pagesettings.ui; the units' suffixes are PageSettings::updateValues', in "global")
+  ...dialogTexts('PageSettingsBase', {
+    pageTitle: 'Page settings', pageReset: 'Reset all page settings to default', pageParts: 'Apply to all parts', pageSize: 'Page size',
+    portrait: 'Portrait', landscape: 'Landscape', twoSided: 'Two sided', pageWidth: 'Width:', pageHeight: 'Height:', scaling: 'Scaling',
+    staffSpace: 'Staff space (sp):', staffSpaceTip: 'Distance between two lines on a standard 5-line staff', unit: 'Unit',
+    inch: 'Inch (in)', millimeter: 'Millimeter (mm)', oddMargins: 'Odd page margins', evenMargins: 'Even page margins', marginLeft: 'Left',
+    marginRight: 'Right', marginTop: 'Top', marginBottom: 'Bottom', firstPage: 'First page number:',
+  }),
+  pageMm: unitText('mm'),
+  pageIn: unitText('in', 'abbreviation of inch'),
+  // Item L10k: Measures per system (breaksdialog.ui, and the line of its first choice, BreaksDialog's constructor)
+  ...dialogTexts('BreaksDialog', {
+    breaksTitle: 'Measures per system', breaksInterval: 'Lock layout with X measures per system', breaksCount: 'Number of measures',
+    breaksLock: 'Add system locks to each system', breaksRemove: 'Remove current system locks',
+  }),
+  breaksLine: dialogText('notation/add-remove-system-breaks', 'Lock layout with %1 measure(s) per system'),
 };
 const intervals = [...dialogSources.EditStaffBase.matchAll(/<string>(\d+ - [^<]+)<\/string>/g)].map(([, en]) => dialogText('EditStaffBase', en));
 if (intervals.length !== 26) throw new Error(`${intervals.length} intervals in editstaff.ui`);

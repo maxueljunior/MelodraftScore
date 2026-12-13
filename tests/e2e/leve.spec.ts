@@ -7488,9 +7488,10 @@ test.describe('light version', () => {
     // The real-time advance in note input by the pedal (no key: as its hidden button)
     await page.evaluate(() => (window as unknown as { leveCommand: (code: string) => boolean }).leveCommand('note-input-realtime-manual'));
     await idle();
+    // (the main Enter is the system break, item L10k: toggleLayoutBreakAvailable is true in note input too)
     await page.keyboard.press('Enter');
     await idle();
-    await expect(undo).toHaveAttribute('title', /Digitar nota/);
+    await expect(undo).toHaveAttribute('title', /Quebra de layout/);
     await page.keyboard.press('NumpadEnter');
     await expect(undo).toHaveAttribute('title', /Avanço em tempo real/);
   });
@@ -8482,6 +8483,134 @@ test.describe('light version', () => {
       expect(await small.locator('.prefs-main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     }
     await expect(small.locator('[data-style="slurShowTabSimple"]')).toBeVisible();
+    await context.close();
+  });
+
+  // Item L10k: Format > Page settings (the score changes as the dialog does, Cancel takes it back and OK is one change),
+  // Measures per system, the breaks and Format's layout (that the .mscx is the engine's own commands' is
+  // .cache/leve/l10k/probe.mjs's check)
+  test('Format > Page settings, Measures per system and the breaks', async ({ page, browser }) => {
+    await page.addInitScript(() => localStorage.removeItem('leve.metricUnit'));
+    await start(page);
+    await openShort(page, 'tests/fixtures/properties/lines/lines.mscz');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const dialog = page.locator('#page-dlg');
+    const drawn = async () => (await dumpOf(page)).main;
+    const style = async () => (await dumpOf(page)).files['score_style.mss'];
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([name]) => name.endsWith('.mscx'))![1];
+    const format = async (item: RegExp): Promise<void> => {
+      await page.getByRole('menuitem', { name: 'Formatar' }).click();
+      await page.getByRole('menuitem', { name: item }).click();
+    };
+    const before = await drawn();
+
+    // The fields in millimeters (a Brazilian system measures in them); a width typed is a custom size, shown at once;
+    // Enter only sets the field; Cancel takes it all back
+    await format(/^Definições da página/);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('radio', { name: 'Milímetro (mm)' })).toBeChecked();
+    const size = dialog.getByRole('combobox', { name: 'Tamanho da página' });
+    await expect(size).toBeFocused();
+    const width = dialog.getByLabel('Largura:');
+    const was = await width.inputValue();
+    await width.fill('150');
+    await width.press('Enter');
+    await expect(dialog).toBeVisible();
+    await expect(size.locator('option:checked')).toHaveText('Custom');
+    await expect.poll(drawn).not.toEqual(before);
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(dialog).toBeHidden();
+    await expect.poll(drawn).toEqual(before);
+    await expect(undo).toBeDisabled();
+
+    // Landscape, A5 kept on its side, inches, the first page number: OK is one change
+    await format(/^Definições da página/);
+    await expect(width).toHaveValue(was);
+    await size.selectOption({ label: 'A5' });
+    await dialog.getByRole('radio', { name: 'Paisagem' }).check();
+    await expect(width).toHaveValue('210.06');
+    await expect(dialog.getByLabel('Altura:')).toHaveValue('148.08');
+    await dialog.getByRole('radio', { name: 'Polegada (in)' }).check();
+    await expect(width).toHaveValue('8.27');
+    await width.press('ArrowUp');
+    await expect(width).toHaveValue('8.32');
+    await expect(size.locator('option:checked')).toHaveText('Custom');
+    await dialog.getByLabel('Número da primeira página:').fill('3');
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(undo).toBeEnabled();
+    expect(await style()).toContain('<pageWidth>8.32</pageWidth>');
+    expect(await style()).toContain('<pageHeight>5.83</pageHeight>');
+    expect(await mscx()).toContain('<page-offset>2</page-offset>');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(undo).toBeDisabled();
+    await expect.poll(drawn).toEqual(before);
+
+    // The unit chosen is kept; Reset all page settings shows the defaults at once; Escape is Cancel
+    await format(/^Definições da página/);
+    await expect(dialog.getByRole('radio', { name: 'Polegada (in)' })).toBeChecked();
+    const top = dialog.getByLabel('Superior').first();
+    await top.fill('1');
+    await top.press('Tab');
+    await expect.poll(drawn).not.toEqual(before);
+    await dialog.getByRole('button', { name: 'Redefinir ao padrão todas as configurações de página' }).click();
+    await expect(top).toHaveValue('0.59');
+    // (the default paper, A4 or Letter, is the engine's: the system's country, engine.worker.ts)
+    await expect(size.locator('option:checked')).toHaveText(/^(A4|Letter \/ ANSI A)$/);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect.poll(drawn).toEqual(before);
+    await expect(undo).toBeDisabled();
+
+    // Measures per system: the whole score without a range, locked 2 measures a system, then the locks removed
+    const breaks = page.locator('#breaks-dlg');
+    await format(/^Compassos por sistema/);
+    await expect(breaks).toBeVisible();
+    await expect(breaks.getByRole('radio', { name: 'Bloquear layout com X compassos por sistema' })).toBeFocused();
+    await breaks.getByLabel('Número de compassos').fill('2');
+    await breaks.getByRole('button', { name: 'OK' }).click();
+    await expect(breaks).toBeHidden();
+    await expect.poll(async () => (await mscx()).match(/<systemLock>/g)?.length ?? 0).toBeGreaterThan(1);
+    await format(/^Compassos por sistema/);
+    await breaks.getByRole('radio', { name: 'Remover bloqueios de sistema atual' }).check();
+    await breaks.getByRole('button', { name: 'OK' }).click();
+    await expect.poll(mscx).not.toContain('<systemLock>');
+
+    // The breaks by their keys on the measure selected, toggled; Stretch and its reset; Ctrl+R
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await expect(page.locator('#status')).toContainText('Barra de compasso');
+    await page.keyboard.press('Alt+ArrowRight');
+    // (the key waits for the selection shown: without one, it is off)
+    await expect(page.locator('#status')).not.toContainText('Barra de compasso');
+    await page.keyboard.press('Enter');
+    await expect.poll(mscx).toContain('<subtype>line</subtype>');
+    await page.keyboard.press('Enter');
+    await expect.poll(mscx).not.toContain('<subtype>line</subtype>');
+    await page.keyboard.press('Control+Enter');
+    await expect.poll(mscx).toContain('<subtype>page</subtype>');
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('}');
+    await expect.poll(mscx).toContain('<stretch>1.1</stretch>');
+    await format(/^Espaçamento/);
+    await page.getByRole('menuitem', { name: /^Redefinir extensão do layout/ }).click();
+    await expect.poll(mscx).not.toContain('<stretch>');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+r');
+
+    // The Properties' button, on a phone: the dialog in the screen
+    const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const phone = await context.newPage();
+    await start(phone);
+    await openShort(phone, 'tests/fixtures/properties/lines/lines.mscz');
+    await phone.locator('#score').focus();
+    await phone.keyboard.press('F8');
+    await phone.locator('.prop [data-do="page-settings"]').click();
+    const small = phone.locator('#page-dlg');
+    await expect(small).toBeVisible();
+    expect(await small.locator('.dlg-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await small.getByRole('button', { name: 'Cancelar' }).click();
     await context.close();
   });
 
@@ -11906,7 +12035,7 @@ test.describe('light version', () => {
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
 
-    // Nothing selected, the right button on the page's margin: the page's items (Page settings comes later)
+    // Nothing selected, the right button on the page's margin: the page's items (item L10k: Page settings works)
     await page.locator('#score').focus();
     await page.keyboard.press('Escape');
     await expect(page.locator('#status')).not.toContainText('Nota;');
@@ -11914,7 +12043,10 @@ test.describe('light version', () => {
     await page.mouse.click(sheet.x + 12, sheet.y + 12, { button: 'right' });
     await expect(menu).toBeVisible();
     await expect(menu.getByRole('menuitem')).toHaveCount(3);
-    await expect(item(/^Definições da página/)).toHaveAttribute('aria-disabled', 'true');
+    await item(/^Definições da página/).click();
+    await expect(page.getByRole('dialog', { name: 'Configurações de página' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.mouse.click(sheet.x + 12, sheet.y + 12, { button: 'right' });
     await item(/^Estilo/).click();
     await expect(page.getByRole('dialog', { name: 'Estilo' })).toBeVisible();
     await page.keyboard.press('Escape');
