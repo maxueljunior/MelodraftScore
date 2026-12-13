@@ -17,6 +17,7 @@ import {
   segoePairs,
   segoePartFilesByChar,
   segoePartFilesOfPage,
+  wholeFontOf,
   withPainterFont,
   type DrawFont,
   type DrawItem,
@@ -429,12 +430,12 @@ function engineFont(file: string, e: Engine = engine!): Uint8Array | null {
 }
 
 /** Lets go of the worker's copy of each font file the engine has read (after every request). Item L2f: also of a
- *  copy cut to the Latin, Greek and Cyrillic scripts (fonts/cut/…) the engine read and then gave up for the whole
- *  font, which it has read in its place. */
+ *  copy cut to some characters (wholeFontOf) the engine read and then gave up for the whole font, which it has read in
+ *  its place. */
 function releaseFonts(): void {
   if (!engine) return;
   for (const [node, file] of heldFonts) {
-    const whole = file.replace('fonts/cut/', 'fonts/');
+    const whole = wholeFontOf(file);
     if (!engineHasFont(file) && (whole === file || !engineHasFont(whole))) continue;
     // As a file not downloaded yet: empty, with its real size.
     node.contents = new Uint8Array(0);
@@ -483,6 +484,8 @@ const PALETTE_FILES = [
   'fonts/bravura/metadata.json', 'fonts/bravura/BravuraText.otf', 'fonts/bravura/symcodes.txt', 'fonts/fallback.txt',
   'fonts/edwin/Edwin-Roman.otf', 'fonts/edwin/Edwin-Bold.otf', 'fonts/edwin/Edwin-Italic.otf',
   'fonts/musescoreicon/MusescoreIcon.ttf', 'fonts/cut/FreeSans.ttf', 'data/harmony_to_diagram.xml',
+  // Item L10m3: the icons' font is opened as its cut copy first, and read whole for a cell's icon the copy has not got
+  'fonts/musescoreicon/cut/MusescoreIcon.ttf',
 ];
 /** Item L10g5: the user's palette tree as the workspace keeps it (PaletteTree::write's XML), where the engine reads it
  *  when it makes the tree (leve::USER_PALETTES); kept here, so that an engine started again has it too. Null: the

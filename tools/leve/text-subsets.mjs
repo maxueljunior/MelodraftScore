@@ -40,6 +40,22 @@ import { cacheDir, startEngine } from './engine.mjs';
  *  changed copy may keep it; the fonts under the SIL OFL with a reserved name (Bravura, Leland, Liberation…) may not. */
 export const FONTS = ['fonts/FreeSerif.ttf', 'fonts/FreeSerifBold.ttf', 'fonts/FreeSerifItalic.ttf', 'fonts/FreeSerifBoldItalic.ttf', 'fonts/FreeSans.ttf'];
 
+/** Item L10m3: the icons' font (MuseScore's own, GPL-3, as the rest of its source), which the layout opens for the
+ *  icons the canvas shows (the layout breaks, a system's lock, the staff visibility indicator, a sound flag) and the
+ *  note input ruler's cursor: 81 KB with Brotli whole, for those eight icons. Cut to them (fonts/musescoreicon/cut/),
+ *  the engine reads the whole font for any other icon (the palettes' cells), as for a text above. Without a line in a
+ *  coverage.txt: the guess (leve_wanted_files) asks for the copy only for those icons, and a coverage.txt in the
+ *  folder would be one more download before every score. */
+export const ICON_FONTS = {
+  'fonts/musescoreicon/MusescoreIcon.ttf': [
+    [0xef4e, 0xef4e], // SoundFlag::iconCode
+    [0xf483, 0xf486], // LayoutBreak::iconCode: line, page, section, keep measures on the same system
+    [0xf487, 0xf487], // SystemLockIndicator::iconCode
+    [0xf492, 0xf492], // the note input ruler's cursor (leveedit.cpp, NoteInputRuler's DURATION_CURSOR)
+    [0xf4ae, 0xf4ae], // StaffVisibilityIndicator::iconCode
+  ],
+};
+
 /** Where the cut copy of `font` is: fonts/FreeSerif.ttf → fonts/cut/FreeSerif.ttf (the engine's convention too). */
 export const subsetPath = (font) => join(dirname(font), 'cut', font.split('/').pop()).split('\\').join('/');
 
@@ -485,10 +501,10 @@ if (isMain) {
   const sizesOnly = process.argv.includes('--sizes');
   const resDir = join(cacheDir, 'res');
   const written = [];
-  for (const file of FONTS) {
+  for (const file of [...FONTS, ...Object.keys(ICON_FONTS)]) {
     const whole = readFileSync(join(resDir, file));
     const font = readFont(whole);
-    const planned = plan(font);
+    const planned = plan(font, ICON_FONTS[file] ?? COVERAGE);
     const copy = cut(font, planned);
     console.log(
       `${file}: ${planned.kept.size} of ${font.glyphCount} glyphs (for ${planned.characters} characters of the font), ` +
@@ -504,7 +520,7 @@ if (isMain) {
     // The engine measures every covered character with both files (leve_text_subset_check).
     const started = Date.now();
     // What each copy covers, by the folder of the copies, for the engine's guess (item L2t): none until checked.
-    const lists = new Map(written.map(([, to]) => [join(dirname(to), 'coverage.txt'), []]));
+    const lists = new Map(written.filter(([file]) => !ICON_FONTS[file]).map(([, to]) => [join(dirname(to), 'coverage.txt'), []]));
     for (const list of lists.keys()) rmSync(list, { force: true });
     const leve = await startEngine({ quiet: true });
     let failed = false;
@@ -526,7 +542,7 @@ if (isMain) {
           after = last + 1;
           return range;
         });
-        lists.get(join(dirname(to), 'coverage.txt')).push(`${file.split('/').pop()} ${ranges.join(' ')}\n`);
+        lists.get(join(dirname(to), 'coverage.txt'))?.push(`${file.split('/').pop()} ${ranges.join(' ')}\n`);
       }
     }
     for (const [list, lines] of lists) if (lines.length) writeFileSync(list, lines.join(''));

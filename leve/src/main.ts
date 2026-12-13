@@ -4,7 +4,7 @@
 // and the status bar, File > Save, Save as, Save a copy and Export (saving.ts), and playing (audio.ts: play, pause,
 // rewind, the cursor, the speed, the loop, the metronome and the playback settings). What the engine cannot do yet (edit, the other export formats) is shown in
 // place, switched off. Started by boot.ts once the texts of the app's language are here.
-import { loadImages, qimageDpi, type DrawPage } from './draw';
+import { loadImages, qimageDpi, wholeFontOf, type DrawPage } from './draw';
 import { EngineClient, engineCancelled, engineDownloadFailed, engineReadError, engineRestarted } from './engineClient';
 import { setAccept } from './fileAccept';
 import { addFont } from './fonts';
@@ -176,7 +176,7 @@ ready.then(
 
 /** Each font file is registered once, under the family the score asks for; drawing waits for it. */
 const fonts = new Map<string, Promise<void>>();
-/** Item L2f: the face registered for a font with a copy cut to the Latin, Greek and Cyrillic scripts (fonts/cut/…), by
+/** Item L2f: the face registered for a font with a copy cut to some characters (draw.ts's wholeFontOf), by
  *  family, style and the whole font's file, and the order it was asked in. The copy has empty glyphs for the characters
  *  it does not cover, so it gives way to the whole font once the engine reads it, and never takes the place of a face
  *  asked for after it (two loads can end in any order). */
@@ -185,7 +185,7 @@ let fontOrder = 0;
 function fontsReady(list: PageFont[]): Promise<unknown> {
   for (const font of list) {
     if (font.bytes && !fonts.has(font.key)) {
-      const slot = `${font.key.replace('|fonts/cut/', '|fonts/')}|${font.bold}|${font.italic}`;
+      const slot = `${wholeFontOf(font.key)}|${font.bold}|${font.italic}`;
       const order = (fontOrder += 1);
       fonts.set(
         font.key,

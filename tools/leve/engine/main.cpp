@@ -2068,8 +2068,13 @@ char* leve_wanted_files(const char* path)
                 }
             }
         }
+        //! Item L10m3: its copy cut to the icons the canvas shows (fonts/musescoreicon/cut, tools/leve/text-subsets.mjs,
+        //! 5 KB with Brotli), unless the engine has read the whole font already (a palette's icons)
+        auto addIcons = [&addPath]() {
+            addPath(s_fontProvider->fileFor(":/fonts/musescoreicon/MusescoreIcon.ttf", U""));
+        };
         if (icons) {
-            addPath(":/fonts/musescoreicon/MusescoreIcon.ttf");
+            addIcons();
         }
         //! Item L10m: the canvas marks an irregular measure (View > Mark irregular measures) with a "+" or "-" in Edwin
         //! Bold, measured as it is drawn (TDraw::draw of a bar line)
@@ -2095,13 +2100,13 @@ char* leve_wanted_files(const char* path)
             //! canvas shows (View > Show formatting)
             if (!icons && item->isLayoutBreak()) {
                 icons = true;
-                addPath(":/fonts/musescoreicon/MusescoreIcon.ttf");
+                addIcons();
             }
             if (!icons && item->isStaffText() && toStaffText(item)->hasSoundFlag()) {
                 const SoundFlag* flag = toStaffText(item)->soundFlag();
                 if (score->showSoundFlags() && (!flag->soundPresets().empty() || !flag->playingTechnique().empty())) {
                     icons = true;
-                    addPath(":/fonts/musescoreicon/MusescoreIcon.ttf");
+                    addIcons();
                 }
             }
             if (item->isTextBase()) {

@@ -3,7 +3,7 @@
 // does, gives glyph outlines, and cuts fonts down to the glyphs a PDF uses. Positions are in font units, y up.
 //
 // Also imported by the Node tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
-import { segoeKerningFileOf, segoePairs, segoePartFace, type DrawFont, type FaceFile } from './draw.ts';
+import { segoeKerningFileOf, segoePairs, segoePartFace, wholeFontOf, type DrawFont, type FaceFile } from './draw.ts';
 import type { FreeType, FtFace } from './ft.ts';
 
 export interface FontInfo {
@@ -274,7 +274,7 @@ const covered = (ranges: [number, number][], text: string): boolean => {
 
 /** The fonts of a score, each file opened once in HarfBuzz: `faceFile` is leve_font_file (bold is Qt's weight 75 or
  *  more), `fontBytes` a file's bytes; with `ft`, also in FreeType (the SVG export, item L6l2). With a text (an SVG
- *  image's, item L4z2), a copy cut to some scripts (fonts/cut/…) that does not cover it gives the whole font in its
+ *  image's, item L4z2), a copy cut to some characters (wholeFontOf) that does not cover it gives the whole font in its
  *  place, as the engine reads a score's texts (L2f): the copy has the other glyphs' numbers, without their outlines. */
 export function faces(
   faceFile: (family: string, bold: boolean, italic: boolean, type: number) => FaceFile | null,
@@ -320,9 +320,9 @@ export function faces(
       file = segoePartFace(font.family) ?? faceFile(font.family, font.weight >= 75, Boolean(font.italic), font.type ?? 0);
       fileByStyle.set(style, file);
     }
-    if (!file || !text || !file.file.includes('fonts/cut/')) return file;
+    if (!file || !text || wholeFontOf(file.file) === file.file) return file;
     const coverage = opened(file.file).coverage;
-    return coverage && !covered(coverage, text) ? { ...file, file: file.file.replace('fonts/cut/', 'fonts/') } : file;
+    return coverage && !covered(coverage, text) ? { ...file, file: wholeFontOf(file.file) } : file;
   };
   return {
     fileOf,

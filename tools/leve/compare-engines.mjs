@@ -59,8 +59,11 @@ const kindOf = (file) => {
 };
 
 /** The fonts with a copy cut to the Latin, Greek and Cyrillic scripts (item L2f), by their path in res/. */
-const cutDir = join(cacheDir, 'res/fonts/cut');
-const cutFonts = existsSync(cutDir) ? readdirSync(cutDir).map((name) => `fonts/${name}`) : [];
+// Item L10m3: and the icons' font, cut to the icons the canvas shows (res/fonts/musescoreicon/cut)
+const cutFonts = ['fonts', 'fonts/musescoreicon'].flatMap((dir) => {
+  const cutDir = join(cacheDir, 'res', dir, 'cut');
+  return existsSync(cutDir) ? readdirSync(cutDir).filter((name) => name !== 'coverage.txt').map((name) => `${dir}/${name}`) : [];
+});
 
 /** Opens each file and returns, per file, its pages' draw commands (or why it did not open) and the parts loaded.
  *  A new engine starts for each kind of file, so the parts each kind loads are its own; and after each file in
@@ -116,7 +119,29 @@ for (const [i, file] of files.entries()) {
     continue;
   }
   const differs = x.pages.length !== y.pages.length || x.pages.some((json, n) => json !== y.pages[n]);
-  if (differs) different.push(`${file}: the draw commands differ`);
+  if (differs) {
+    // Item L10m3: where they first differ, the page and the commands around it
+    const n = x.pages.findIndex((json, k) => json !== y.pages[k]);
+    const [p, q] = [x.pages[n] ?? '', y.pages[n] ?? ''];
+    let c = 0;
+    while (c < p.length && p[c] === q[c]) c += 1;
+    // and whether each page draws the same things, each with its state (pen, brush, font, transform), in another order
+    const pieces = (json) => {
+      const { item, states } = JSON.parse(json);
+      const out = [];
+      const walk = (node) => {
+        for (const { state, ...data } of node.datas ?? []) out.push(JSON.stringify([states[state], data]));
+        for (const child of node.children ?? []) walk(child);
+      };
+      walk(item);
+      return out.sort().join('\n');
+    };
+    const reordered = x.pages.length === y.pages.length && x.pages.every((json, k) => pieces(json) === pieces(y.pages[k]));
+    different.push(
+      `${file}: the draw commands differ${reordered ? ' (the same things drawn, in another order)' : ''}, page ${n + 1}: ` +
+        `A "${p.slice(Math.max(0, c - 60), c + 60)}", B "${q.slice(Math.max(0, c - 60), c + 60)}"`,
+    );
+  }
   else {
     same += 1;
     pages += x.pages.length;

@@ -11953,10 +11953,12 @@ test.describe('light version', () => {
     await page.locator('#file').setInputFiles('tests/fixtures/popups/staves.mscz');
     await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
     // Item L10i13: the icon font, guessed by leve_wanted_files (the style hides empty staves) and downloaded before
-    // the engine opened the score, not while the layout waited (a synchronous request)
+    // the engine opened the score, not while the layout waited (a synchronous request). Item L10m3: its copy cut to the
+    // icons the canvas shows, and not the whole font
     {
       const resources = (await engineStats(page)).resources;
-      expect(resources.filter((r) => r.name.includes('/res/fonts/musescoreicon/MusescoreIcon.ttf')).map((r) => r.initiatorType)).toEqual(['fetch']);
+      expect(resources.filter((r) => r.name.includes('/res/fonts/musescoreicon/cut/MusescoreIcon.ttf')).map((r) => r.initiatorType)).toEqual(['fetch']);
+      expect(resources.filter((r) => r.name.includes('/res/fonts/musescoreicon/MusescoreIcon.ttf'))).toEqual([]);
       expect(resources.filter((r) => r.name.includes('/res/') && r.initiatorType === 'xmlhttprequest').map((r) => r.name)).toEqual([]);
     }
     const mscx = async () => {
@@ -12186,9 +12188,9 @@ test.describe('light version', () => {
     await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
     {
       const resources = (await engineStats(page)).resources;
-      expect(resources.filter((r) => r.name.includes('/res/fonts/musescoreicon/MusescoreIcon.ttf')).map((r) => r.initiatorType)).toEqual(['fetch']);
+      expect(resources.filter((r) => r.name.includes('/res/fonts/musescoreicon/cut/MusescoreIcon.ttf')).map((r) => r.initiatorType)).toEqual(['fetch']);
     }
-    const sound = page.locator('.el-popup[data-type="sound"]');
+    const sound =page.locator('.el-popup[data-type="sound"]');
     // The first icon: its round ground (#CFD5DD at half, a cold grey), in the window
     const icon = async () => {
       const canvas = page.locator('canvas.page[data-index="0"]');

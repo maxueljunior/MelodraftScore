@@ -46,6 +46,11 @@ export const SEGOE_UPEM = 2048;
 /** The table of Segoe UI's kerning a font file reads with it (a file of Selawik), or null. */
 export const segoeKerningFileOf = (file: string): string | null => (/^fonts\/selawik\/[^/]+\.ttf$/.test(file) ? SEGOE_KERNING_FILE : null);
 
+/** Item L2f: the whole font of a copy cut to some characters (tools/leve/text-subsets.mjs, the engine's cutCopyOf: a
+ *  "cut" folder next to the font, "fonts/cut/FreeSerif.ttf" → "fonts/FreeSerif.ttf"; item L10m3, also
+ *  "fonts/musescoreicon/cut/MusescoreIcon.ttf"); the file itself when it is not such a copy. */
+export const wholeFontOf = (file: string): string => file.replace(/\/cut\/([^/|]+)$/, '/$1');
+
 /** Item L2k5: what segoePairs puts before a character Selawik has not nor composes, as the key of its advance in Segoe
  *  UI (a pair's key is two characters from U+0020, a composed character's one). */
 const SEGOE_OTHER = '\u0000';

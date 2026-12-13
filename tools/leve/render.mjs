@@ -1,6 +1,8 @@
 // Opens a score with the light engine and writes each page's draw commands, and optionally a PNG of each page.
-//   node tools/leve/render.mjs <score.mscz> <out dir> [--png] [--pages N] [--engine <build dir>] [--res <res dir>]
+//   node tools/leve/render.mjs <score.mscz> <out dir> [--png] [--pages N] [--engine <build dir>] [--res <res dir>] [--canvas]
 // The PNG is drawn by the page's own code (leve/src/draw.ts) in headless Chromium, with the engine's own font files.
+// Item L10m3: `--canvas`, the pages as the app's canvas shows them (leve_page_json's canvas: with what View > Show shows,
+// such as the layout breaks' icons), and not as they are printed.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { browserScript, cacheDir, startEngine } from './engine.mjs';
@@ -15,6 +17,7 @@ const engineDir = flag('--engine', undefined);
 const resDir = flag('--res', join(cacheDir, 'res'));
 const maxPages = Number(flag('--pages', '0'));
 const png = args.includes('--png');
+const canvas = args.includes('--canvas');
 const [scorePath, outDir] = args.filter((a) => !a.startsWith('--'));
 if (!scorePath || !outDir) {
   console.error('usage: node render.mjs <score.mscz> <out dir> [--png] [--pages N]');
@@ -28,12 +31,18 @@ const ready = performance.now();
 leve.open(scorePath);
 const opened = performance.now();
 
+const canvasJson = (index) => {
+  const pointer = leve.call('leve_page_json', 'number', ['number', 'number'], [index, 1]);
+  const json = leve.engine.UTF8ToString(pointer);
+  leve.call('leve_free', null, ['number'], [pointer]);
+  return json;
+};
 const pageCount = leve.pageCount();
 const wanted = maxPages > 0 ? Math.min(maxPages, pageCount) : pageCount;
 mkdirSync(outDir, { recursive: true });
 const pages = [];
 for (let i = 0; i < wanted; i += 1) {
-  const json = leve.pageJson(i);
+  const json = canvas ? canvasJson(i) : leve.pageJson(i);
   writeFileSync(join(outDir, `page-${i + 1}.json`), json);
   pages.push(json);
 }
