@@ -8852,7 +8852,8 @@ test.describe('light version', () => {
     };
     const before = (await dumpOf(page)).shown.join();
     const pageCount = await pages.count();
-    expect(pageCount).toBeGreaterThan(1);
+    const paper = (await pages.first().boundingBox())!;
+    expect(paper.height).toBeGreaterThan(paper.width);
     await expect(button).toHaveText('Visualização da página');
     await button.click();
     await expect(page.getByRole('menuitemcheckbox', { name: 'Visualização da página', exact: true })).toHaveAttribute('aria-checked', 'true');
@@ -8862,8 +8863,12 @@ test.describe('light version', () => {
     await choose('Visualização contínua (horizontal)');
     await expect(button).toHaveText('Visualização contínua');
     await expect(pages).toHaveCount(1);
-    const box = (await pages.first().boundingBox())!;
-    expect(box.width).toBeGreaterThan(box.height * 3);
+    // (the canvas of the page is replaced when the view is laid out again: read its size until it is the new one)
+    const shape = async () => {
+      const box = await pages.first().boundingBox();
+      return box ? { wide: box.width > box.height * 3, paperWide: Math.abs(box.width - paper.width) < 2, short: box.height < paper.height } : null;
+    };
+    await expect.poll(shape).toMatchObject({ wide: true });
     await expect.poll(viewSettings).toContain('"viewMode": "continuous_v"');
     await expect(page).toHaveTitle(/^\*/);
     await expect(undo).toBeDisabled();
@@ -8879,12 +8884,11 @@ test.describe('light version', () => {
     await page.keyboard.press('PageDown');
     await expect.poll(() => page.locator('#score').evaluate((desk) => desk.scrollLeft)).toBeGreaterThan(0);
 
-    // The vertical one: one page, higher than wide; its system buttons are there
+    // The vertical one: one page, of the paper's width and only as high as its systems; its system buttons are there
     await choose('Visualização contínua (vertical)');
     await expect(button).toHaveText('Visualização contínua');
     await expect(pages).toHaveCount(1);
-    const tall = (await pages.first().boundingBox())!;
-    expect(tall.height).toBeGreaterThan(tall.width);
+    await expect.poll(shape).toMatchObject({ wide: false, paperWide: true, short: true });
     await expect.poll(viewSettings).toContain('"viewMode": "continuous_h"');
     await expect(lock).toBeVisible();
 

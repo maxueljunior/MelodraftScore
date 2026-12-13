@@ -15,6 +15,8 @@ const SCROLL_STEP = 0.8;
 const PAGE_GAP = 24;
 /** The most pixels a page drawn whole may take (16 MB of memory). A bigger page is drawn by pieces (item L2c). */
 const WHOLE_PAGE_PIXELS = 4_000_000;
+/** Item L10m2: the longest side a page drawn whole may have (browsers refuse a canvas much longer: 16384 pixels and up). */
+const WHOLE_PAGE_SIDE = 16_000;
 /** A piece reaches this share of the view past each side of it, so what scrolls in is drawn already; it is drawn
  *  again once the view comes within half of that of its edge. */
 const PIECE_MARGIN = 0.25;
@@ -1030,7 +1032,11 @@ export class ScoreView {
   }
 
   private whole(slot: Slot, scale: number): boolean {
-    return slot.size.width * slot.size.height * scale * scale <= WHOLE_PAGE_PIXELS;
+    // (item L10m2: and no side longer than a canvas may be: the one page of a long score in the horizontal continuous
+    // view is far wider than high)
+    const width = slot.size.width * scale;
+    const height = slot.size.height * scale;
+    return width * height <= WHOLE_PAGE_PIXELS && width <= WHOLE_PAGE_SIDE && height <= WHOLE_PAGE_SIDE;
   }
 
   /** The piece of the page around the view, `margin` of the view past each side, in canvas pixels; null when the page
