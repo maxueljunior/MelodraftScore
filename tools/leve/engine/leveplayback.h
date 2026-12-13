@@ -133,6 +133,10 @@ std::string playbackMixer(mu::engraving::MasterScore* score);
 //! Basic: Standard" for a preset); "" without one.
 std::string playbackSoundTitle(const mu::engraving::Part* part, int tick);
 
+//! Item L10i12: the sound flag popup's title (SoundFlagSettingsModel::initTitle) for the track of `item`
+//! (makeInstrumentTrackId): its sound's category, ": " and its name ("MS Basic: Violin"), as the mixer has it.
+std::string playbackSoundFlagTitle(const mu::engraving::EngravingItem* item);
+
 //! A change made in the mixer panel: `channel` is a channel's "id"; `field` is "volume" (dB), "balance" (-1 to 1),
 //! "mute" or "solo" (1 or 0), "send<n>" (0 to 1) or "send<n>-on" (1 or 0). It is kept as the score's (and saved with
 //! it), and the audio engine gets it at once if the score's tracks are there. False for a channel the score has not.

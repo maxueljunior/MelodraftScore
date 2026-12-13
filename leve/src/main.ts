@@ -4636,8 +4636,8 @@ view.onLayout = () => {
   elementPopup?.replace(elementPlace());
 };
 
-// --- Item L10i8: the other element popups (elementPopup.ts: the harp pedal diagram's, the capo's, the string tunings' and
-// the staff visibility indicator's), downloaded with
+// --- Item L10i8: the other element popups (elementPopup.ts: the harp pedal diagram's, the capo's, the string tunings',
+// the staff visibility indicator's and, item L10i12, the sound flag's and the partial tie's), downloaded with
 // the first one, while their element is selected alone, out of note input and of a grip's drag
 let elementPopup: import('./elementPopup').ElementPopup | null = null;
 let elementLoading: Promise<unknown> | null = null;
@@ -4649,7 +4649,9 @@ function elementPlace(): import('./elementPopup').ElementPlace | null {
   const box = view.pageBox(popup.page, popup.box);
   if (!box) return null;
   const staffBox = popup.type === 'harp' && popup.staff ? view.pageBox(popup.page, [popup.box[0], popup.staff[0], popup.box[2], popup.staff[1]]) : null;
-  return { ...box, staff: staffBox && { top: staffBox.top, height: staffBox.height } };
+  // (item L10i12: the partial tie popup's corner)
+  const at = popup.type === 'tie' ? view.pageBox(popup.page, [popup.at[0], popup.at[1], 0, 0]) : null;
+  return { ...box, staff: staffBox && { top: staffBox.top, height: staffBox.height }, at: at && { left: at.left, top: at.top } };
 }
 function showElementPopup(changed: boolean): void {
   const popup = selectionShown?.popup;
@@ -4667,6 +4669,8 @@ function showElementPopup(changed: boolean): void {
           void noteAction('element-popup', args);
         },
         leave: () => desk.focus({ preventScroll: true }),
+        // (item L10i12: PartialTiePopupModel::onClosed, after the selection that closed it)
+        tieClosed: (tie) => void noteAction('partial-tie-closed', tie),
       });
       showElementPopup(true);
     });

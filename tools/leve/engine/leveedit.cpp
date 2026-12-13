@@ -56,6 +56,7 @@
 #include "engraving/dom/ottava.h"
 #include "engraving/dom/page.h"
 #include "engraving/dom/part.h"
+#include "engraving/dom/partialtie.h"
 #include "engraving/dom/property.h"
 #include "engraving/dom/rest.h"
 #include "engraving/dom/score.h"
@@ -64,6 +65,7 @@
 #include "engraving/dom/shadownote.h"
 #include "engraving/dom/sig.h"
 #include "engraving/dom/slur.h"
+#include "engraving/dom/soundflag.h"
 #include "engraving/dom/staff.h"
 #include "engraving/dom/staffvisibilityindicator.h"
 #include "engraving/dom/stafflines.h"
@@ -75,6 +77,7 @@
 #include "engraving/dom/system.h"
 #include "engraving/dom/textlinebase.h"
 #include "engraving/dom/tie.h"
+#include "engraving/dom/tiejumppointlist.h"
 #include "engraving/dom/timesig.h"
 #include "engraving/dom/tuplet.h"
 #include "engraving/dom/utils.h"
@@ -101,6 +104,7 @@
 #include "leveinspector.h"
 #include "levenoteinput.h"
 #include "levepalette.h"
+#include "leveplayback.h"
 #include "levestyle.h"
 
 using namespace mu::engraving;
@@ -4261,6 +4265,9 @@ const char DYNAMIC_POPUP[] = "dynamic-popup";
 //! Item L10i8: a control of the HarpPedalPopup or the CapoPopup (the app leve's: the desktop's popups call their
 //! models), "<what> <value>" (elementPopup)
 const char ELEMENT_POPUP[] = "element-popup";
+//! Item L10i12: the partial tie popup closed (the app leve's: the desktop's popup calls PartialTiePopupModel::onClosed),
+//! "<its tie's number>" (partialTieClosed)
+const char PARTIAL_TIE_CLOSED[] = "partial-tie-closed";
 
 //! registerAction("title-text", [this]() { addText(TextStyleType::TITLE); }) and the others of Add > Text that the app
 //! has (the lyrics move between notes as they are typed: not yet, docs/LEVE.md). Item L10c3: instrument-change-text, whose
@@ -4334,7 +4341,7 @@ bool l10cAction(const std::string& code)
 {
     TextStyleType type;
     return textStyleOf(code, type) || textEditCode(code) || textFormatCode(code) || code == EDIT_ELEMENT || code == EDIT_TEXT
-           || code == ADD_DYNAMIC || code == DYNAMIC_POPUP || code == ELEMENT_POPUP;
+           || code == ADD_DYNAMIC || code == DYNAMIC_POPUP || code == ELEMENT_POPUP || code == PARTIAL_TIE_CLOSED;
 }
 
 //! The actions of L10c that may change the score (the others only start the editing or move its cursor, which the next
@@ -4342,7 +4349,8 @@ bool l10cAction(const std::string& code)
 bool l10cMayEdit(const std::string& code)
 {
     TextStyleType type;
-    return textStyleOf(code, type) || code == ADD_DYNAMIC || code == DYNAMIC_POPUP || code == ELEMENT_POPUP || code == TEXT_KEY || code == TEXT_INPUT || code == TEXT_INSERT
+    return textStyleOf(code, type) || code == ADD_DYNAMIC || code == DYNAMIC_POPUP || code == ELEMENT_POPUP || code == PARTIAL_TIE_CLOSED
+           || code == TEXT_KEY || code == TEXT_INPUT || code == TEXT_INSERT
            || textFormatCode(code);
 }
 
@@ -5060,6 +5068,123 @@ bool stavesPopup(Score* score, StaffVisibilityIndicator* indicator, const std::s
     return false;
 }
 
+// --- Item L10i12: the partial tie popup (PartialTiePopupModel): the places a tie before a repeat or a jump goes to, each
+// toggled (TieJumpPointList::toggleJumpPoint, "Toggle partial tie"); a tie left with none removed when the popup closes
+// (onClosed, "Remove partial tie", one undo step with the toggle before it).
+
+//! PartialTiePopupModel::tie: the tie of the tie segment selected (ELEMENT_POPUP_TYPES: TIE_SEGMENT and
+//! PARTIAL_TIE_SEGMENT, not a laissez vibrer's)
+Tie* popupTie(const EngravingItem* element)
+{
+    return element && (element->type() == ElementType::TIE_SEGMENT || element->type() == ElementType::PARTIAL_TIE_SEGMENT)
+           ? toTieSegment(element)->tie() : nullptr;
+}
+
+//! PartialTiePopupModel::canOpen: a tie with two places at least to go to, and a partial tie only going out
+bool partialTieCanOpen(const EngravingItem* element)
+{
+    Tie* tie = popupTie(element);
+    if (!tie) {
+        return false;
+    }
+    tie->updatePossibleJumpPoints();
+    if (!tie->tieJumpPoints() || tie->tieJumpPoints()->size() < 2) {
+        return false;
+    }
+    return tie->isPartialTie() ? toPartialTie(tie)->isOutgoing() : true;
+}
+
+//! A tie as the page names it: its start note's track, tick and place in its chord ("<track> <tick> <index>"), which
+//! names it again when the score is opened again and its changes are done again (the page says which tie's popup closed,
+//! once another element may be selected)
+std::string popupTieKey(const Tie* tie)
+{
+    const Note* note = tie ? tie->startNote() : nullptr;
+    const Chord* chord = note ? note->chord() : nullptr;
+    if (!chord) {
+        return std::string();
+    }
+    const std::vector<Note*>& notes = chord->notes();
+    const size_t index = size_t(std::find(notes.begin(), notes.end(), note) - notes.begin());
+    return std::to_string(chord->track()) + " " + std::to_string(chord->tick().ticks()) + " " + std::to_string(index);
+}
+
+//! The tie a key names: the one its note starts
+Tie* popupTieOf(Score* score, const std::string& key)
+{
+    std::istringstream in(key);
+    long long track = -1;
+    int tick = -1;
+    long long index = -1;
+    in >> track >> tick >> index;
+    if (!in || track < 0 || tick < 0 || index < 0) {
+        return nullptr;
+    }
+    const Segment* segment = score->tick2segment(Fraction::fromTicks(tick), true, SegmentType::ChordRest);
+    const EngravingItem* element = segment ? segment->element(track_idx_t(track)) : nullptr;
+    if (!element || !element->isChord() || size_t(index) >= toChord(element)->notes().size()) {
+        return nullptr;
+    }
+    return toChord(element)->notes()[size_t(index)]->tieFor();
+}
+
+//! PartialTiePopupModel::toggleItemChecked: "jump <id>". A tie whose kind changes (a tie to the next note made partial,
+//! or back) is replaced: the new one's first segment is edited and selected in its place.
+bool tiePopup(Score* score, EngravingItem* element, const std::string& what, std::istream& in)
+{
+    Tie* tie = popupTie(element);
+    std::string id;
+    in >> id;
+    if (what != "jump" || !tie || !tie->tieJumpPoints() || !tie->tieJumpPoints()->findJumpPoint(String::fromStdString(id))) {
+        return false;
+    }
+    TieJumpPointList* jumpList = tie->tieJumpPoints();
+    jumpList->toggleJumpPoint(String::fromStdString(id));
+    Tie* newTie = jumpList->startTie();
+    if (newTie && newTie != tie) {
+        EngravingItem* front = newTie->segmentsEmpty() ? nullptr : newTie->frontSegment();
+        //! (endEditGrip, endEditElement, startEditGrip(m_item, Grip::DRAG), and the old tie's segments unselected)
+        doEndEditElement();
+        for (SpannerSegment* seg : tie->spannerSegments()) {
+            score->selection().remove(seg);
+        }
+        if (front) {
+            score->select(front, SelectType::SINGLE, 0);
+            startEditGrip(score, front, Grip::DRAG);
+        }
+    }
+    return true;
+}
+
+//! PartialTiePopupModel::onClosed, for the tie `args` names (the page's "partial-tie-closed"): when no place it goes to
+//! is left and its note still starts it, it is removed in the same undo step as the toggle before
+bool partialTieClosed(Score* score, const std::string& args)
+{
+    Tie* tie = popupTieOf(score, args);
+    Note* startNote = tie ? tie->startNote() : nullptr;
+    if (!tie || !tie->allJumpPointsInactive() || !startNote || startNote->tieFor() != tie) {
+        return false;
+    }
+    score->startCmd(TranslatableString("engraving", "Remove partial tie"));
+    score->undoRemoveElement(tie);
+    score->endCmd();
+    if (s_editData.element && s_editData.element->isSpannerSegment() && toSpannerSegment(s_editData.element)->spanner() == tie) {
+        doEndEditElement();
+    }
+    for (SpannerSegment* seg : tie->spannerSegments()) {
+        score->selection().remove(seg);
+    }
+    //! ("Combine this with the last undoable action (which will be to remove a tie) so the user cannot undo to get a
+    //! translucent tie")
+    UndoStack* stack = score->undoStack();
+    if (stack && stack->currentIndex() >= 2) {
+        stack->mergeCommands(stack->currentIndex() - 2);
+        //! (the stack's place is the toggle's again: the page is told the score changed, as for an editing's end)
+        ++s_editEndings;
+    }
+    return true;
+}
+
 //! "element-popup <what> <value>" on the element selected alone
 bool elementPopup(Score* score, const std::string& args)
 {
@@ -5082,6 +5207,11 @@ bool elementPopup(Score* score, const std::string& args)
     if (element->isStaffVisibilityIndicator()) {
         return stavesPopup(score, toStaffVisibilityIndicator(element), what, in);
     }
+    if (popupTie(element)) {
+        return tiePopup(score, element, what, in);
+    }
+    //! (the sound flag popup has no control here: its options come from the sound's presets, which MS Basic has not,
+    //! item L10i12)
     return false;
 }
 
@@ -8205,8 +8335,10 @@ bool leve::textEditingAllowed(const EngravingItem* element)
 
 bool leve::elementHasPopup(const EngravingItem* element)
 {
+    //! (item L10i12: a sound flag's, and a tie's that can go to two places at least: PartialTiePopupModel::canOpen)
     return element
-           && (element->isHarpPedalDiagram() || element->isCapo() || element->isStringTunings() || element->isStaffVisibilityIndicator());
+           && (element->isHarpPedalDiagram() || element->isCapo() || element->isStringTunings() || element->isStaffVisibilityIndicator()
+               || element->isSoundFlag() || partialTieCanOpen(element));
 }
 
 std::string leve::elementPopupJson(const Score* score)
@@ -8220,7 +8352,12 @@ std::string leve::elementPopupJson(const Score* score)
     const double scale = muse::draw::DrawData::CANVAS_DPI / DPI;
     const auto yes = [](bool on) { return std::string(on ? "true" : "false"); };
     const RectF box = item->canvasBoundingRect();
-    const char* type = item->isCapo() ? "capo" : item->isStringTunings() ? "tunings" : item->isStaffVisibilityIndicator() ? "staves" : "harp";
+    const char* type = item->isCapo()                     ? "capo"
+                       : item->isStringTunings()          ? "tunings"
+                       : item->isStaffVisibilityIndicator() ? "staves"
+                       : item->isSoundFlag()              ? "sound"
+                       : popupTie(item)                   ? "tie"
+                                                          : "harp";
     std::string json = "{\"type\": \"" + std::string(type)
                        + "\", \"page\": "
                        + std::to_string(page->pageNumber()) + ", \"box\": "
@@ -8245,6 +8382,38 @@ std::string leve::elementPopupJson(const Score* score)
             pedals += (pedals.empty() ? "" : ", ") + std::to_string(int(position));
         }
         return json + ", \"staff\": " + staff + ", \"pedals\": [" + pedals + "], \"diagram\": " + yes(diagram->isDiagram()) + "}";
+    }
+    if (item->isSoundFlag()) {
+        //! Item L10i12: SoundFlagSettingsModel::initTitle; the presets and the playing techniques are the sound's
+        //! (availableSoundPresets), which MS Basic has not (FluidResolver::resolveSoundPresets): none
+        return json + ", \"title\": " + popupJsonText(String::fromStdString(leve::playbackSoundFlagTitle(item))) + "}";
+    }
+    if (const Tie* tie = popupTie(item)) {
+        //! Item L10i12: PartialTiePopupModel: the tie's number (the page says it with "partial-tie-closed"), whether it is
+        //! up (tieDirection: the popup opens above), dialogPosition (the start note's left, and a spatium past two thirds
+        //! of the segment's height, away from the note), and makeMenuItems: each place [id, menuTitle in English, active],
+        //! one for each note
+        const TieSegment* segment = toTieSegment(item);
+        const Note* startNote = tie->startNote();
+        const RectF segRect = segment->canvasBoundingRect();
+        const double x = startNote ? startNote->canvasBoundingRect().x() : segRect.x();
+        const double y = (tie->up() ? segRect.top() + segRect.height() * 2 / 3 : segRect.bottom() - segRect.height() / 3)
+                         + tie->spatium() * (tie->up() ? -1 : 1);
+        std::string items;
+        std::set<const Note*> found;
+        if (const TieJumpPointList* list = tie->tieJumpPoints()) {
+            for (const TieJumpPoint* jumpPoint : *list) {
+                if (found.count(jumpPoint->note())) {
+                    continue;
+                }
+                found.insert(jumpPoint->note());
+                items += std::string(items.empty() ? "" : ", ") + "[" + popupJsonText(jumpPoint->id()) + ", "
+                         + popupJsonText(jumpPoint->menuTitle().translated()) + ", " + yes(jumpPoint->active()) + "]";
+            }
+        }
+        return json + ", \"tie\": " + popupJsonText(String::fromStdString(popupTieKey(tie))) + ", \"up\": " + yes(tie->up()) + ", \"at\": ["
+               + std::to_string((x - page->pos().x()) * scale) + ", " + std::to_string((y - page->pos().y()) * scale) + "], \"items\": ["
+               + items + "]}";
     }
     if (item->isStaffVisibilityIndicator()) {
         //! Item L10i11: StaffVisibilityPopupModel: the system's index (0 the first, as the popup's "System %1" shows it), and
@@ -8603,6 +8772,10 @@ bool leve::actionEnabled(Score* score, const std::string& code)
         //! Item L10i8: while the popup's element is selected alone
         return popupElement(score) != nullptr;
     }
+    if (code == PARTIAL_TIE_CLOSED) {
+        //! Item L10i12: whatever is selected then (the popup closes when another element is)
+        return true;
+    }
     if (code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG) {
         //! Item L9r12: while an element is edited
         return editing(score);
@@ -8775,6 +8948,13 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
             out.click.wasRange = out.click.isRange = false;
             out.click.changed = true;
             return elementPopup(score, args);
+        }
+        if (code == PARTIAL_TIE_CLOSED) {
+            out.click.wasRange = score->selection().isRange();
+            const bool removed = partialTieClosed(score, args);
+            out.click.isRange = score->selection().isRange();
+            out.click.changed = removed;
+            return removed;
         }
         if (code == EDIT_ELEMENT || code == EDIT_TEXT) {
             out.click.wasRange = out.click.isRange = score->selection().isRange();

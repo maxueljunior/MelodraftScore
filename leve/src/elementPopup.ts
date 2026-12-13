@@ -2,7 +2,8 @@
 // one shown: the harp pedal diagram's (HarpPedalPopup.qml, HarpPedalPopupModel), the capo's (CapoPopup.qml,
 // CapoSettingsModel), item L10i10, the string tunings' (StringTuningsPopup.qml, StringTuningsSettingsModel, whose
 // decisions are stringTunings.ts's) and, item L10i11, the staff visibility indicator's (StaffVisibilityPopup.qml,
-// StaffVisibilityPopupModel, EmptyStavesVisibilityModel). One is shown while its element is selected alone (NotationViewInputController: selectionChanged),
+// StaffVisibilityPopupModel, EmptyStavesVisibilityModel) and, item L10i12, the sound flag's (SoundFlagPopup.qml,
+// SoundFlagSettingsModel) and the partial tie's (PartialTiePopup.qml, PartialTiePopupModel). One is shown while its element is selected alone (NotationViewInputController: selectionChanged),
 // "notation-popup-menu" (F2 on one, a click again on it) shows or hides it, and it closes when the view is scrolled or
 // zoomed (AbstractNotationPaintView::moveCanvas and setScaling) and with Esc, until the element is selected again. Each
 // control is one change of the score ("element-popup <what> <value>"), and the engine's reply shows the popup again
@@ -10,7 +11,15 @@
 import './elementPopup.css';
 import { HARP_LETTERS, HARP_NOTES, POPUP_TEXTS, STRINGS_COUNT } from './elementPopupData';
 import { countedForm, lang } from './i18n';
-import type { CapoPopupState, ElementPopupState, HarpPopupState, StavesPopupState, TuningsPopupState } from './protocol';
+import type {
+  CapoPopupState,
+  ElementPopupState,
+  HarpPopupState,
+  SoundPopupState,
+  StavesPopupState,
+  TiePopupState,
+  TuningsPopupState,
+} from './protocol';
 import {
   countChange,
   currentPreset,
@@ -28,6 +37,8 @@ export interface ElementPopupHost {
   apply: (args: string) => void;
   /** Esc in the popup: the keyboard back to the score */
   leave: () => void;
+  /** Item L10i12: the partial tie popup of tie `tie` closed with no place left on (PartialTiePopupModel::onClosed) */
+  tieClosed: (tie: string) => void;
 }
 
 /** Where its element is, in the pages' pixels, and the harp's staves (top and height), when it has them */
@@ -37,6 +48,8 @@ export interface ElementPlace {
   width: number;
   height: number;
   staff: { top: number; height: number } | null;
+  /** Item L10i12: the partial tie popup's corner (dialogPosition), in the pages' pixels */
+  at: { left: number; top: number } | null;
 }
 
 const say = (key: keyof typeof POPUP_TEXTS): string => POPUP_TEXTS[key][lang];
@@ -70,6 +83,28 @@ const ARROW_DOWN = stroke('<path d="M6 8l4 4 4-4"/>', 14);
 const ARROW_RIGHT = stroke('<path d="M8 6l4 4-4 4"/>', 16);
 const ARROW_OPEN = stroke('<path d="M6 8l4 4 4-4"/>', 16);
 const UNDO = stroke('<path d="M7.5 4.5 4 8l3.5 3.5"/><path d="M4.5 8h7a4.5 4.5 0 0 1 0 9H9"/>');
+/** Item L10i12: the sound flag's icon (AUDIO, a speaker), its menu's (the three dots of MenuButton) and a row's check */
+const AUDIO = stroke('<path d="M3.5 7.5h3l4-3.5v12l-4-3.5h-3z"/><path d="M13.5 7.2a4 4 0 0 1 0 5.6M15.8 5a7 7 0 0 1 0 10"/>', 20);
+const MORE = `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="currentColor"><circle cx="4.5" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="15.5" cy="10" r="1.6"/></svg>`;
+const CHECK = stroke('<path d="M4.5 10.5l3.5 3.5 7.5-8"/>', 16);
+
+/** Item L10i12: a partial tie popup's row as the app's language says it: the engine's English title (TieJumpPoint::
+ *  menuTitle), "Tie to <place> (m. <measure>)", its place one of precedingJumpItemName's */
+export function tieTitle(english: string): string {
+  const found = /^Tie to (.*) \(m\. (\d+)\)$/.exec(english);
+  if (!found) return english;
+  const PLACES: Record<string, keyof typeof POPUP_TEXTS> = {
+    'start of score': 'tieStart',
+    coda: 'tieCoda',
+    segno: 'tieSegno',
+    'start repeat': 'tieRepeat',
+    'next note': 'tieNext',
+    invalid: 'tieInvalid',
+  };
+  const volta = /^“(.*)” volta$/.exec(found[1]);
+  const place = PLACES[found[1]] ? say(PLACES[found[1]]) : volta ? POPUP_TEXTS.tieVolta[lang].replace('%1', volta[1]) : found[1];
+  return POPUP_TEXTS.tieTo[lang].replace(/%([12])/g, (_: string, n: string) => (n === '1' ? place : found[2]));
+}
 
 export class ElementPopup {
   readonly el = make('div', 'el-popup');
@@ -82,6 +117,8 @@ export class ElementPopup {
   private dismissed = false;
   /** Item L10i11: the staff visibility popup's parts opened (closed in a new popup, as the TreeView's rows are) */
   private readonly expanded = new Set<number>();
+  /** Item L10i12: the tie whose partial tie popup is open, and whether no place of it is on */
+  private openTie: { tie: string; empty: boolean } | null = null;
 
   constructor(host: ElementPopupHost) {
     this.host = host;
@@ -110,6 +147,9 @@ export class ElementPopup {
   /** Shown for `state` at `place` (null: hidden). `fresh`: another element than the last one, which a closed popup
    *  shows again for (a new popup in the desktop app). */
   show(state: ElementPopupState | null, place: ElementPlace | null, fresh: boolean): void {
+    // Item L10i12: the partial tie popup closes when another element is selected (or the tie is gone), not when the same
+    // tie is replaced by a control of it (a tie to the next note made partial)
+    if (this.openTie && (!state || state.type !== 'tie' || (fresh && state.tie !== this.openTie.tie))) this.closeTie();
     if (fresh) {
       this.dismissed = false;
       this.expanded.clear();
@@ -120,7 +160,8 @@ export class ElementPopup {
       this.hide();
       return;
     }
-    const text = JSON.stringify({ ...state, page: 0, box: 0, staff: 0 });
+    if (state.type === 'tie') this.openTie = { tie: state.tie, empty: state.items.every(([, , on]) => !on) };
+    const text = JSON.stringify({ ...state, page: 0, box: 0, staff: 0, at: 0 });
     if (text !== this.drawn || this.el.hidden) this.render(state, text);
     this.el.hidden = false;
     this.position();
@@ -137,6 +178,14 @@ export class ElementPopup {
     if (this.el.hidden) return;
     this.dismissed = true;
     this.hide();
+    this.closeTie();
+  }
+
+  /** PartialTiePopupModel::onClosed: a tie with no place left on is removed (the engine checks it again) */
+  private closeTie(): void {
+    const open = this.openTie;
+    this.openTie = null;
+    if (open?.empty) this.host.tieClosed(open.tie);
   }
 
   /** "notation-popup-menu" (AbstractNotationPaintView::toggleElementPopup): hidden when it is shown, else shown for its
@@ -164,8 +213,11 @@ export class ElementPopup {
     const key = focused && this.el.contains(focused) ? focused.dataset.key : null;
     this.drawn = text;
     this.el.dataset.type = state.type;
-    const NAMES = { harp: 'harpName', capo: 'capo', tunings: 'tuningsSettings', staves: 'stavesPopup' } as const;
-    this.el.setAttribute('aria-label', say(NAMES[state.type]));
+    // (the partial tie popup has no name of its own in the app: its rows say what they do)
+    const NAMES = { harp: 'harpName', capo: 'capo', tunings: 'tuningsSettings', staves: 'stavesPopup', sound: 'soundSettings', tie: null } as const;
+    const name = NAMES[state.type];
+    if (name) this.el.setAttribute('aria-label', say(name));
+    else this.el.removeAttribute('aria-label');
     this.el.replaceChildren(
       state.type === 'harp'
         ? this.harp(state)
@@ -173,7 +225,11 @@ export class ElementPopup {
           ? this.capo(state)
           : state.type === 'tunings'
             ? this.tunings(state)
-            : this.staves(state),
+            : state.type === 'staves'
+              ? this.staves(state)
+              : state.type === 'sound'
+                ? this.sound(state)
+                : this.tie(state),
     );
     if (key) this.el.querySelector<HTMLElement>(`[data-key="${key}"]`)?.focus({ preventScroll: true });
   }
@@ -570,6 +626,72 @@ export class ElementPopup {
     return row;
   }
 
+  // --- Item L10i12: the sound flag popup: the speaker, the track's sound and the menu (Reset to default sound, Allow
+  // multiple selection, Apply selection to all staves), off with no option; then the sound's presets ("Modify sound")
+  // and playing techniques, which MS Basic has not: the text that says so (MuseSoundsParams' noOptionsLabel)
+
+  private sound(state: SoundPopupState): HTMLElement {
+    const body = make('div', 'ep-sound');
+    const head = make('div', 'ep-sound-head');
+    const icon = make('span', 'ep-sound-icon');
+    icon.innerHTML = AUDIO;
+    const title = make('span', 'ep-title ep-sound-title', state.title);
+    title.title = state.title;
+    const menu = make('button', 'ep-icon');
+    menu.type = 'button';
+    menu.innerHTML = MORE;
+    menu.setAttribute('aria-label', say('soundMenu'));
+    menu.title = say('soundMenu');
+    menu.disabled = true;
+    head.append(icon, title, menu);
+    body.append(head, make('p', 'ep-sound-none', say('soundNoOptions')));
+    return body;
+  }
+
+  // --- Item L10i12: the partial tie popup: a row for each place the tie goes to (the next note, a repeat's start, a
+  // volta, a coda...), its check on when the tie goes there; a row toggles it
+
+  private tie(state: TiePopupState): HTMLElement {
+    const list = make('div', 'ep-tie');
+    list.setAttribute('role', 'menu');
+    const rows = state.items.map(([id, title, on], index) => {
+      const row = make('button', 'ep-tie-row');
+      row.type = 'button';
+      row.setAttribute('role', 'menuitemcheckbox');
+      row.setAttribute('aria-checked', String(on));
+      row.dataset.key = `jump-${id}`;
+      row.tabIndex = index === 0 ? 0 : -1;
+      const check = make('span', 'ep-tie-check');
+      if (on) check.innerHTML = CHECK;
+      row.append(check, make('span', 'ep-tie-title', tieTitle(title)));
+      row.addEventListener('click', () => this.host.apply(`jump ${id}`));
+      return row;
+    });
+    // (one stop of Tab, the arrows up and down along the rows, Enter and Space toggle: the list's navigation panel)
+    list.addEventListener('keydown', (event) => {
+      const at = rows.indexOf(event.target as HTMLButtonElement);
+      if (at < 0) return;
+      let next = at;
+      if (event.key === 'ArrowUp') next = (at + rows.length - 1) % rows.length;
+      else if (event.key === 'ArrowDown') next = (at + 1) % rows.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = rows.length - 1;
+      else if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        event.stopPropagation();
+        rows[at].click();
+        return;
+      } else return;
+      event.preventDefault();
+      event.stopPropagation();
+      for (const row of rows) row.tabIndex = -1;
+      rows[next].tabIndex = 0;
+      rows[next].focus();
+    });
+    list.append(...rows);
+    return list;
+  }
+
   /** A row of radio buttons as one switch (FlatRadioButtonList, and the harp's RoundedRadioButtons): one stop of Tab, the
    *  arrows move along it, Enter and Space choose */
   private choices(
@@ -621,7 +743,9 @@ export class ElementPopup {
    *  updatePosition, 12 pixels away), centred on it; item L10i11: the staff visibility indicator's below it, 4 pixels
    *  away (above it without room in the view: PreferBelow), centred on it; the capo's and the string tunings' at its right (PreferRight; at its
    *  left without room), centred on it at the height the capo's has when on (360) or off (160) at least, and the string
-   *  tunings' 360 (their updatePosition), so it does not jump as it grows. Inside the
+   *  tunings' 360 (their updatePosition), so it does not jump as it grows; item L10i12, the sound flag's above its icon
+   *  (under it without room), centred on it, and the partial tie's from the start note's left, above or under the point
+   *  dialogPosition gives as the tie is up or down. Inside the
    *  pages, and inside the view where it fits. */
   private position(): void {
     const place = this.place;
@@ -640,7 +764,17 @@ export class ElementPopup {
     const gap = 12;
     let left: number;
     let top: number;
-    if (this.state.type === 'staves') {
+    if (this.state.type === 'tie') {
+      // (PartialTiePopup's updatePosition: from the start note's left, above the point for a tie up, else under it)
+      const at = place.at ?? { left: place.left, top: place.top + place.height };
+      left = at.left;
+      top = this.state.up ? at.top - height : at.top;
+    } else if (this.state.type === 'sound') {
+      // (SoundFlagPopup: centred on the icon, PreferAbove: under it without room in the view above)
+      const above = place.top - 4 - height;
+      top = above < viewTop ? place.top + place.height + 4 : above;
+      left = place.left + place.width / 2 - width / 2;
+    } else if (this.state.type === 'staves') {
       const below = place.top + place.height + 4;
       const above = place.top - 4 - height;
       top = below + height > viewTop + viewHeight && above >= viewTop ? above : below;

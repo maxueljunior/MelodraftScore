@@ -832,7 +832,23 @@ export interface StavesPopupState extends PopupPlace {
   canResetAll: boolean;
   parts: [name: string, shown: boolean, canChange: boolean, staves: [name: string, shown: boolean, canChange: boolean][]][];
 }
-export type ElementPopupState = HarpPopupState | CapoPopupState | TuningsPopupState | StavesPopupState;
+/** Item L10i12: SoundFlagSettingsModel: the title (the track's sound, "<category>: <name>"); its presets and playing
+ *  techniques are the sound's, and MS Basic has none. */
+export interface SoundPopupState extends PopupPlace {
+  type: 'sound';
+  title: string;
+}
+/** Item L10i12: PartialTiePopupModel: the tie's key (its start note's track, tick and place in its chord: the page says
+ *  it closed with "partial-tie-closed"), whether it is up (the popup opens above), where the popup starts (dialogPosition, in the page's units), and each place the tie
+ *  goes to: [id, its title in English ("Tie to <place> (m. <n>)"), on]. */
+export interface TiePopupState extends PopupPlace {
+  type: 'tie';
+  tie: string;
+  up: boolean;
+  at: [x: number, y: number];
+  items: [id: string, title: string, on: boolean][];
+}
+export type ElementPopupState = HarpPopupState | CapoPopupState | TuningsPopupState | StavesPopupState | SoundPopupState | TiePopupState;
 
 /** Item L10i: what the score's context menu shows (NotationContextMenuModel), as the engine gives it. */
 export interface ContextMenuState {

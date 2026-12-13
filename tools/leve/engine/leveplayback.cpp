@@ -3080,6 +3080,17 @@ std::string leve::playbackSoundTitle(const Part* part, int tick)
     return name.toStdString();
 }
 
+std::string leve::playbackSoundFlagTitle(const EngravingItem* item)
+{
+    if (!item || !item->part()) {
+        return std::string();
+    }
+    //! SoundFlagSettingsModel::currentAudioInputParams: the track's sound (a track not given one yet: the one the audio
+    //! engine will give it, as playbackSoundTitle)
+    const AudioInputParams in = mixerTrackInput(makeInstrumentTrackId(item));
+    return (audioSourceCategoryName(in) + u": " + audioSourceName(in)).toStdString();
+}
+
 std::string leve::playbackMixer(MasterScore* score)
 {
     if (!score) {

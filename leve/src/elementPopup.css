@@ -439,6 +439,74 @@ button.ep-arrow:hover {
   color: var(--ink-soft);
 }
 
+/* Item L10i12: the sound flag popup, 294 pixels wide (SoundFlagPopup.qml): the speaker, the sound and the menu in a row
+   (6 apart), 12 over the text that says the sound has no option */
+.ep-sound {
+  width: 270px;
+}
+.ep-sound-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ep-sound-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--ink-soft);
+}
+.ep-sound-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ep-sound-none {
+  max-width: 34ch;
+  margin: 12px 0 0;
+  color: var(--ink-soft);
+}
+
+/* Item L10i12: the partial tie popup, without a margin (PartialTiePopup.qml): a row of 32 pixels for each place, its
+   check at the left */
+.el-popup[data-type='tie'] {
+  padding: 4px 0;
+}
+.ep-tie {
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+}
+.ep-tie-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 16px 0 10px;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ep-tie-row:hover {
+  background: var(--paper);
+}
+.ep-tie-row:focus-visible {
+  outline-offset: -2px;
+}
+.ep-tie-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: var(--jacket);
+}
+
 /* By touch: the pedals and the controls 44 pixels */
 @media (pointer: coarse) {
   .ep-pedals {
@@ -492,7 +560,8 @@ button.ep-arrow:hover {
     border-left: 1px solid var(--rule);
   }
   /* the staff visibility popup's rows, eyes, arrows and Reset all */
-  .ep-row {
+  .ep-row,
+  .ep-tie-row {
     min-height: 44px;
   }
   .ep-icon,

@@ -86,6 +86,8 @@
 #include "engraving/dom/staff.h"
 #include "engraving/dom/stafflines.h"
 #include "engraving/dom/stafftypechange.h"
+#include "engraving/dom/soundflag.h"
+#include "engraving/dom/stafftext.h"
 #include "engraving/dom/system.h"
 #include "engraving/dom/textbase.h"
 #include "engraving/dom/textlinebase.h"
@@ -1999,6 +2001,15 @@ char* leve_wanted_files(const char* path)
                 const ChordRest* chordRest = item->isNote() ? toNote(item)->chord() : toChordRest(item);
                 for (const Tuplet* tuplet = chordRest ? chordRest->tuplet() : nullptr; tuplet; tuplet = tuplet->tuplet()) {
                     tuplets.insert(tuplet);
+                }
+            }
+            //! Item L10i12: and for a sound flag the canvas shows without a selection (SoundFlag::shouldHide: one with a
+            //! preset or a playing technique)
+            if (!icons && item->isStaffText() && toStaffText(item)->hasSoundFlag()) {
+                const SoundFlag* flag = toStaffText(item)->soundFlag();
+                if (score->showSoundFlags() && (!flag->soundPresets().empty() || !flag->playingTechnique().empty())) {
+                    icons = true;
+                    addPath(":/fonts/musescoreicon/MusescoreIcon.ttf");
                 }
             }
             if (item->isTextBase()) {

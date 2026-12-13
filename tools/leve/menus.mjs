@@ -558,6 +558,14 @@ const stavesPopupSource = readFileSync(join(ms, 'src/notationscene/qml/MuseScore
 for (const name of STAVES_UNDOABLE) {
   if (!stavesPopupSource.includes(`TranslatableString("${STAVES_POPUP}", "${name}")`)) throw new Error(`"${name}" is not in staffvisibilitypopupmodel.cpp`);
 }
+// Item L10i12: the partial tie popup's (TieJumpPointList::toggleJumpPoint and PartialTiePopupModel::onClosed, in the
+// context "engraving")
+const TIE_UNDOABLE = ['Toggle partial tie', 'Remove partial tie'];
+const tieUndoSource = readFileSync(join(ms, 'src/engraving/dom/tiejumppointlist.cpp'), 'utf8')
+  + readFileSync(join(ms, 'src/notationscene/qml/MuseScore/NotationScene/elementpopups/partialtiepopupmodel.cpp'), 'utf8');
+for (const name of TIE_UNDOABLE) {
+  if (!tieUndoSource.includes(`TranslatableString("engraving", "${name}")`)) throw new Error(`"${name}" is not in the partial tie's files`);
+}
 const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
 const notationSrc = [
   ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp', 'notationnoteinput.cpp', 'notationinteraction.cpp', 'notationmidiinput.cpp'].map((file) =>
@@ -630,6 +638,7 @@ const undoTitles = {
   names: Object.fromEntries([
     ...UNDOABLE.map((name) => [name, { en: undoName('en_US', name, () => name), pt: undoName('pt_BR', name, () => ptOf('undoableAction', name)) }]),
     ...STAVES_UNDOABLE.map((name) => [name, { en: name, pt: ptOf(STAVES_POPUP, name) }]),
+    ...TIE_UNDOABLE.map((name) => [name, { en: name, pt: ptOf('engraving', name) }]),
   ]),
   counted: Object.fromEntries(COUNTED_UNDOABLE.map((name) => [name, { en: countedName('en_US', name), pt: countedName('pt_BR', name) }])),
   types: Object.fromEntries(UNDO_TYPES.map((name) => [name, { en: undoName('en_US', name, () => name), pt: undoName('pt_BR', name, () => name) }])),
@@ -640,6 +649,7 @@ const undoX = mapX((l) => ({
   names: Object.fromEntries([
     ...UNDOABLE.map((name) => [name, undoName(LOCALES[l], name, () => xOf('undoableAction', name)[l])]),
     ...STAVES_UNDOABLE.map((name) => [name, xOf(STAVES_POPUP, name)[l]]),
+    ...TIE_UNDOABLE.map((name) => [name, xOf('engraving', name)[l]]),
   ]),
   counted: Object.fromEntries(COUNTED_UNDOABLE.map((name) => [name, countedName(LOCALES[l], name)])),
   types: Object.fromEntries(UNDO_TYPES.map((name) => [name, undoName(LOCALES[l], name, () => name)])),
@@ -2480,6 +2490,33 @@ const elementName = (en) => {
   if (!typesConv.includes(`"${en}")`)) throw new Error(`no "${en}" in typesconv.cpp`);
   return inLanguages('engraving', en);
 };
+// Item L10i12: the sound flag popup's files, the partial tie popup's rows, and a text read with its disambiguation in
+// every language (as Qt's tr: the translation of the message with that comment)
+const soundFlagSources = ['SoundFlagPopup.qml', 'internal/SoundFlag/MuseSoundsParams.qml']
+  .map((file) => readFileSync(join(ms, 'src/playback/qml/MuseScore/Playback', file), 'utf8'))
+  .join('\n');
+const tieJumpSource = readFileSync(join(ms, 'src/engraving/dom/tiejumppointlist.cpp'), 'utf8');
+const contextsRead = new Map();
+const withComment = (ctx, en, comment) => {
+  const codes = { pt: 'pt_BR', ...LOCALES };
+  const found = Object.fromEntries(Object.entries(codes).map(([l, code]) => {
+    if (!contextsRead.has(`${code}\u0000${ctx}`)) {
+      const file = readFileSync(join(ms, `share/locale/musescore_${code}.ts`), 'utf8');
+      contextsRead.set(`${code}\u0000${ctx}`, [...file.matchAll(/<context>\s*<name>([^<]*)<\/name>([\s\S]*?)<\/context>/g)].find((c) => entity(c[1]) === ctx)?.[2] ?? '');
+    }
+    const context = contextsRead.get(`${code}\u0000${ctx}`);
+    for (const msg of context.matchAll(/<message>([\s\S]*?)<\/message>/g)) {
+      const source = msg[1].match(/<source>([\s\S]*?)<\/source>/);
+      const note = msg[1].match(/<comment>([\s\S]*?)<\/comment>/);
+      const tr = msg[1].match(/<translation([^>]*?)(?:\/>|>([\s\S]*?)<\/translation>)/);
+      if (source && entity(source[1]) === en && note && entity(note[1]) === comment) {
+        return [l, tr && !/unfinished|obsolete|vanished/.test(tr[1]) && tr[2]?.trim() ? entity(tr[2]) : en];
+      }
+    }
+    return [l, en];
+  }));
+  return { en, ...found };
+};
 const harpStrings = ['D', 'C', 'B', 'E', 'F', 'G', 'A'];
 const harpPositions = ['flat', 'natural', 'sharp'];
 const elementPopupTexts = {
@@ -2512,6 +2549,25 @@ const elementPopupTexts = {
     if (!readFileSync(join(ms, 'src/framework/uicomponents/qml/Muse/UiComponents/VisibilityBox.qml'), 'utf8').includes(`qsTrc("ui", "${en}")`)) throw new Error(`no "${en}" in VisibilityBox.qml`);
     return [en.toLowerCase(), inLanguages('ui', en)];
   })),
+  // Item L10i12: SoundFlagPopup.qml and MuseSoundsParams.qml ("playback"), and the partial tie popup's rows
+  // (TieJumpPoint::menuTitle, "engraving"; each place's name with the disambiguation "partial tie menu", read with it)
+  ...Object.fromEntries(Object.entries({
+    soundSettings: 'Sound flag settings', soundMenu: 'Sound flag menu', soundNoOptions: 'Sound flag options are not available for this sound.',
+  }).map(([key, en]) => {
+    if (!soundFlagSources.includes(`qsTrc("playback", "${en}")`)) throw new Error(`no "${en}" in SoundFlagPopup.qml`);
+    return [key, inLanguages('playback', en)];
+  })),
+  tieTo: (() => {
+    if (!tieJumpSource.includes('TranslatableString("engraving", "Tie to %1 (m. %2)")')) throw new Error('no "Tie to %1 (m. %2)" in tiejumppointlist.cpp');
+    return inLanguages('engraving', 'Tie to %1 (m. %2)');
+  })(),
+  ...Object.fromEntries(Object.entries({
+    tieStart: 'start of score', tieCoda: 'coda', tieSegno: 'segno', tieVolta: '“%1” volta', tieRepeat: 'start repeat', tieNext: 'next note',
+    tieInvalid: 'invalid',
+  }).map(([key, en]) => {
+    if (!tieJumpSource.includes(`muse::mtrc("engraving", "${en}", "partial tie menu")`)) throw new Error(`no "${en}" in tiejumppointlist.cpp`);
+    return [key, withComment('engraving', en, 'partial tie menu')];
+  })),
 };
 // Item L10i10: the number of strings' names (numbersOfStrings: "%n string(s)", each language's plural forms), and the
 // presets of InstrumentsRepository::loadStringTuningsPresets (share/instruments/string_tunings_presets.json), by the
@@ -2533,7 +2589,8 @@ const harpLetters = harpStrings.map((letter) => popupTexts('harp', { letter }).l
 const harpNotes = harpStrings.map((letter) => harpPositions.map((position) => popupTexts('harp', { note: `${letter} ${position}` }).note));
 const elementPopupDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // Item L10i8: the texts of the element popups (elementPopup.ts: HarpPedalPopup.qml, CapoPopup.qml and, item L10i10,
-// StringTuningsPopup.qml, and item L10i11, StaffVisibilityPopup.qml), in every
+// StringTuningsPopup.qml, item L10i11, StaffVisibilityPopup.qml, and item L10i12, SoundFlagPopup.qml and the partial
+// tie popup's rows), in every
 // language of the app (MuseScore's own translation; a text it has not translated is in English, as in the app).
 // HARP_LETTERS: the strings' names, D C B E F G A; HARP_NOTES: each string's flat, natural and sharp.
 type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };

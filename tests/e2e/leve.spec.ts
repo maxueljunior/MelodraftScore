@@ -11109,6 +11109,8 @@ test.describe('light version', () => {
       expect(shown.x).toBeGreaterThanOrEqual(0);
       expect(shown.x + shown.width).toBeLessThanOrEqual(width);
       await page.screenshot({ path: `test-results/dynamic-popup-${width}.png` });
+      // (Esc ends the tie's editing first, then unselects it)
+      for (let i = 0; i < 3 && (await popup.isVisible()); i++) await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
       await expect(popup).toBeHidden();
     }
@@ -11471,6 +11473,173 @@ test.describe('light version', () => {
       await page.keyboard.press('Escape');
       await expect(popup).toBeHidden();
     }
+    expect(errors).toEqual([]);
+  });
+
+  // Item L10i12: the partial tie popup (a tie over a repeat's end: the next note or the repeat's start) and the sound
+  // flag popup (MS Basic has no preset: the text that says so)
+  test('The element popups: the partial tie and the sound flag', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    // The sound flag score is an .mscx: it opens alone, without asking for its folder (as on a phone, item L6e)
+    await page.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+      delete (HTMLInputElement.prototype as unknown as Record<string, unknown>).webkitdirectory;
+    });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/popups/tie.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    const mscx = async () => {
+      const { files } = await dumpOf(page);
+      return Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+    };
+    const ties = async () => ((await mscx()).match(/<(Tie|PartialTie)\b/g) ?? []).sort();
+    const popup = page.locator('.el-popup[data-type="tie"]');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const row = (n: number) => popup.locator('.ep-tie-row').nth(n);
+    // The tie, by the keys (the score's first element, then the next ones: the tie after the second note)
+    const open = async () => {
+      await page.locator('#score').focus();
+      // (Esc ends the tie's editing first, then unselects it)
+      for (let i = 0; i < 3 && (await popup.isVisible()); i++) {
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(200);
+      }
+      await expect(popup).toBeHidden();
+      await page.keyboard.press('Control+Home');
+      for (let i = 0; i < 16 && !(await popup.isVisible()); i++) {
+        await page.keyboard.press('Alt+ArrowRight');
+        await page.waitForTimeout(150);
+      }
+      await expect(popup).toBeVisible({ timeout: 15_000 });
+    };
+
+    // Its two places, in the app's language: the next note (on) and the repeat's start (off)
+    await open();
+    await expect(popup.locator('.ep-tie-row')).toHaveCount(2);
+    await expect(row(0)).toHaveText('Ligadura de prolongamento para próxima nota (m. 3)');
+    await expect(row(0)).toHaveAttribute('aria-checked', 'true');
+    await expect(row(1)).toHaveText('Ligadura de prolongamento para início da partitura (m. 1)');
+    await expect(row(1)).toHaveAttribute('aria-checked', 'false');
+    await page.screenshot({ path: 'test-results/element-popup-tie-1600.png' });
+    expect(await ties()).toEqual(['<Tie']);
+    // The repeat's start on: an incoming partial tie on the first note, one undo step with the app's name
+    await row(1).click();
+    await expect(row(1)).toHaveAttribute('aria-checked', 'true');
+    await expect.poll(ties).toEqual(['<PartialTie', '<Tie']);
+    await expect(undo).toHaveAttribute('title', /ligadura de prolongamento parcial/i);
+    // The next note off, by the keyboard: the tie made an outgoing partial tie, the popup still shown for it
+    await row(1).focus();
+    await page.keyboard.press('ArrowUp');
+    await expect(row(0)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(row(0)).toHaveAttribute('aria-checked', 'false');
+    await expect(popup).toBeVisible();
+    await expect.poll(ties).toEqual(['<PartialTie', '<PartialTie']);
+    // Both off: the tie stays (translucent) while the popup is open, and goes when it closes (Esc), with the toggle
+    // before in one undo step
+    await row(1).click();
+    await expect(row(1)).toHaveAttribute('aria-checked', 'false');
+    await expect.poll(ties).toEqual(['<PartialTie']);
+    await page.screenshot({ path: 'test-results/element-popup-tie-off-1600.png' });
+    await row(1).focus();
+    await page.keyboard.press('Escape');
+    await expect(popup).toBeHidden();
+    await expect.poll(ties).toEqual([]);
+    await expect(undo).toHaveAttribute('title', /ligadura de prolongamento parcial/i);
+    await page.locator('#score').focus();
+    // (one Ctrl+Z gives back the last toggle and the tie together: never a translucent tie)
+    await page.keyboard.press('Control+z');
+    await expect.poll(ties).toEqual(['<PartialTie', '<PartialTie']);
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    await expect.poll(ties).toEqual(['<Tie']);
+    // F2 hides and shows it
+    await open();
+    await page.keyboard.press('F2');
+    await expect(popup).toBeHidden();
+    await page.keyboard.press('F2');
+    await expect(popup).toBeVisible();
+    await expect(page.locator('.el-popup')).toHaveCount(1);
+
+    // The other screens: the popup whole inside the window
+    for (const [width, height] of [
+      [820, 1180],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width, height });
+      if (await page.locator('#panel-close').isVisible()) await page.locator('#panel-close').click();
+      await open();
+      const shown = (await popup.boundingBox())!;
+      expect(shown.x).toBeGreaterThanOrEqual(0);
+      expect(shown.x + shown.width).toBeLessThanOrEqual(width);
+      await page.screenshot({ path: `test-results/element-popup-tie-${width}.png` });
+    }
+
+    // The sound flag: a violin's staff text with a playing technique shows its icon on the canvas (the icon font downloaded
+    // before the score opened); a click on it shows the popup: the track's sound, the menu off, and the text that says
+    // MS Basic has no option
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.locator('#file').setInputFiles('tests/fixtures/playback/sound-flags.mscx');
+    await expect(page.locator('[role="tab"][aria-selected="true"]:not(.prop-tab)')).toHaveText(/sound-flags/, { timeout: 60_000 });
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+    {
+      const resources = (await engineStats(page)).resources;
+      expect(resources.filter((r) => r.name.includes('/res/fonts/musescoreicon/MusescoreIcon.ttf')).map((r) => r.initiatorType)).toEqual(['fetch']);
+    }
+    const sound = page.locator('.el-popup[data-type="sound"]');
+    // The first icon: its round ground (#CFD5DD at half, a cold grey), in the window
+    const icon = async () => {
+      const canvas = page.locator('canvas.page[data-index="0"]');
+      await expect(canvas).toHaveAttribute('data-drawn', /.*/);
+      const found = await canvas.evaluate((c: HTMLCanvasElement) => {
+        const { data, width, height } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
+        let sx = 0;
+        let sy = 0;
+        let n = 0;
+        let first: [number, number] | null = null;
+        for (let y = 0; y < height; y++) {
+          for (let x = 0; x < width; x++) {
+            const i = (y * width + x) * 4;
+            const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+            if (r > 215 && r < 240 && b - r >= 5 && g - r >= 2 && data[i + 3] > 200) {
+              first ??= [x, y];
+              if (Math.abs(x - first[0]) < 40 && Math.abs(y - first[1]) < 40) {
+                sx += x;
+                sy += y;
+                n++;
+              }
+            }
+          }
+        }
+        return n ? { x: sx / n / width, y: sy / n / height } : null;
+      });
+      expect(found).not.toBeNull();
+      const box = (await canvas.boundingBox())!;
+      return [box.x + found!.x * box.width, box.y + found!.y * box.height] as const;
+    };
+    const [x, y] = await icon();
+    await page.mouse.click(x, y);
+    await expect(sound).toBeVisible({ timeout: 15_000 });
+    await expect(sound.locator('.ep-sound-title')).toHaveText(/^MS Basic: /);
+    await expect(sound.locator('.ep-sound-none')).toHaveText('Opções de sound flags não estão disponíveis para esse som.');
+    await expect(sound.locator('button')).toBeDisabled();
+    await expect(sound).toHaveAttribute('aria-label', 'Configuração de sound flags');
+    const shown = (await sound.boundingBox())!;
+    // Above the icon, or below it where the window has no room above (the score here is near the top): never on it
+    expect(shown.y + shown.height <= y || shown.y >= y).toBe(true);
+    await page.screenshot({ path: 'test-results/element-popup-sound-1600.png' });
+    await page.locator('#score').focus();
+    await page.keyboard.press('F2');
+    await expect(sound).toBeHidden();
+    await page.keyboard.press('F2');
+    await expect(sound).toBeVisible();
+    await page.keyboard.press('Escape');
     expect(errors).toEqual([]);
   });
 

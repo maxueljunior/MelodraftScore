@@ -1,0 +1,57 @@
+Light version (item L10i12): the sound flags and the ties with no place to go on the light version's canvas. The light
+version paints its canvas as printed (leve_page_json: ScorePaintOptions::isPrinting, item L9r15), with
+PaintOptions::showWarnings set (patch 0049): an export and printing do not set it. The desktop paints its canvas out of
+printing, and there shows a sound flag's icon (SoundFlag::shouldHide, which reads Score::printing, set by the paint)
+and draws a tie whose places to go to are all off translucent (the partial tie popup leaves it so until it closes).
+With showWarnings both are drawn as on the desktop's canvas. And the icon is drawn at the point where
+QPainter::drawText(bbox, AlignCenter) puts it: the page draws each text at a point.
+
+diff --git a/src/engraving/rendering/score/tdraw.cpp b/src/engraving/rendering/score/tdraw.cpp
+--- a/src/engraving/rendering/score/tdraw.cpp
++++ b/src/engraving/rendering/score/tdraw.cpp
+@@ -2980,7 +2980,18 @@ void TDraw::draw(const SoundFlag* item, Painter* painter, const PaintOptions& op
+ {
+     TRACE_DRAW_ITEM;
+ 
+-    if (item->shouldHide()) {
++    // Light version (item L10i12): on its canvas, a page painted as printed with showWarnings (patch 0049), as out of
++    // printing
++    Score* score = item->score();
++    const bool canvas = opt.isPrinting && opt.showWarnings && score && score->printing();
++    if (canvas) {
++        score->setPrinting(false);
++    }
++    const bool hide = item->shouldHide();
++    if (canvas) {
++        score->setPrinting(true);
++    }
++    if (hide) {
+         return;
+     }
+ 
+@@ -2990,7 +3001,14 @@ void TDraw::draw(const SoundFlag* item, Painter* painter, const PaintOptions& op
+ 
+     painter->setFont(item->iconFont());
+     painter->setPen(!item->selected() ? item->curColor(true, opt) : Color::WHITE);
+-    painter->drawText(item->ldata()->bbox(), muse::draw::AlignCenter, Char(item->iconCode()));
++    // Light version (item L10i12): drawText(bbox, AlignCenter) as QPainter places it, the advance centred and the line
++    // (ascent and descent) centred, at a point: the light version's page draws each text at a point (levepalette.cpp
++    // does the same for the palette's icons)
++    const muse::draw::FontMetrics metrics(item->iconFont());
++    const muse::String icon = muse::String(Char(item->iconCode()));
++    const RectF box = item->ldata()->bbox();
++    painter->drawText(PointF(box.center().x() - metrics.horizontalAdvance(icon) / 2,
++                             box.top() + (box.height() - (metrics.ascent() + metrics.descent())) / 2 + metrics.ascent()), icon);
+ }
+ 
+ void TDraw::draw(const TabDurationSymbol* item, Painter* painter, const PaintOptions& opt)
+@@ -3093,7 +3111,8 @@ void TDraw::draw(const TieSegment* item, Painter* painter, const PaintOptions& o
+     }
+ 
+     Color penColor = item->curColor(item->getProperty(Pid::VISIBLE).toBool(), item->getProperty(Pid::COLOR).value<Color>(), opt);
+-    if (!opt.isPrinting && item->ldata()->allJumpPointsInactive) {
++    // Light version (item L10i12): also on its canvas (patch 0049)
++    if ((!opt.isPrinting || opt.showWarnings) && item->ldata()->allJumpPointsInactive) {
+         penColor.setAlpha(std::min(penColor.alpha(), 85));
+     }
+ 
