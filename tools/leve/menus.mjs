@@ -552,7 +552,11 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // Item L10k: the breaks, the system locks, Format's layout (NotationInteraction) and Page settings (PageSettings)
   'Toggle layout break', 'Apply system lock to selection', 'Lock/unlock all systems', 'Measures per system', 'Increase layout stretch',
   'Decrease layout stretch', 'Reset layout stretch', 'Reset text style overrides', 'Reset beams', 'Reset shapes and positions',
-  'Reset to default layout', 'Edit page settings'];
+  'Reset to default layout', 'Edit page settings',
+  // Item L10l: Tools (NotationInteraction: transpose, swapVoices, explode, implode, the slashes, the spellings, regroup)
+  'Transposition', 'Swap voices', 'Explode', 'Implode', 'Fill with slashes', 'Toggle rhythmic slash notation',
+  'Optimize enharmonic spelling', 'Respell pitches with sharps', 'Respell pitches with flats', 'Regroup rhythms',
+  'Resequence rehearsal marks'];
 // Item L10b: the names with a count (TranslatableString("undoableAction", "Add %Ln measure(s)", nullptr, count), a
 // <message numerus="yes">): every plural form of each translation, as Qt's tr picks one by the count (undoTitle on the
 // page); a language without a translation has the source's text, its %Ln the count
@@ -2016,6 +2020,8 @@ const dialogSources = Object.fromEntries(
     // Item L10k: Page settings and Measures per system
     PageSettingsBase: [widgets, 'pagesettings.ui'],
     BreaksDialog: [widgets, 'breaksdialog.ui'],
+    // Item L10l: Tools > Transpose
+    TransposeDialogBase: [widgets, 'transposedialog.ui'],
     'notation/add-remove-system-breaks': [widgets, 'breaksdialog.cpp'],
     engraving: [ms, 'src/engraving/dom/stafftype.cpp'],
     'engraving/staffgroup': [ms, 'src/engraving/types/typesconv.cpp'],
@@ -2141,6 +2147,14 @@ const propertyDialogs = {
     breaksLock: 'Add system locks to each system', breaksRemove: 'Remove current system locks',
   }),
   breaksLine: dialogText('notation/add-remove-system-breaks', 'Lock layout with %1 measure(s) per system'),
+  // Item L10l: Tools > Transpose (transposedialog.ui)
+  ...dialogTexts('TransposeDialogBase', {
+    trTitle: 'Transpose', trChromatic: 'Transpose chromatically', trToKey: 'To Key', trToKeyTip: 'Transpose to key (specified at concert pitch)',
+    trClosest: 'Closest', trUp: 'Up', trDown: 'Down', trByInterval: 'By interval', trByIntervalTip: 'Transpose by interval',
+    trIntervalType: 'Interval type', trKeys: 'Transpose key signatures', trDiatonic: 'Transpose diatonically', trDegreeType: 'Degree type',
+    trKeepDegree: 'Keep degree alterations', trOptions: 'Options', trChordNames: 'Transpose chord symbols and fretboard diagrams',
+    trAccidentals: 'Accidentals:', trSingle: 'Single ♯ and ♭ only', trDouble: 'Use double ♯ and ♭',
+  }),
 };
 const intervals = [...dialogSources.EditStaffBase.matchAll(/<string>(\d+ - [^<]+)<\/string>/g)].map(([, en]) => dialogText('EditStaffBase', en));
 if (intervals.length !== 26) throw new Error(`${intervals.length} intervals in editstaff.ui`);
@@ -2149,6 +2163,15 @@ const staffPresets = [...dialogSources.engraving.matchAll(/StaffType\(StaffGroup
 const symbolNames = [...dialogSources['engraving/sym'].match(/s_symNames \{ \{([\s\S]*?)^\} \};/m)[1].matchAll(/^ {4}"([^"]+)",?(?:\s*\/\/.*)?$/gm)].map(([, name]) => name);
 const symbolTitles = [...dialogSources['engraving/sym'].matchAll(/^ {4}muse::TranslatableString(?:::untranslatable)?\((?:"engraving\/sym",\s*)?"((?:[^"\\]|\\.)*)"\)/gm)].map(([, name]) => name);
 if (symbolNames.length !== symbolTitles.length) throw new Error(`${symbolNames.length} symbols, ${symbolTitles.length} titles: ${symbolNames.slice(-2)} ${symbolTitles.slice(-2)}`);
+// Item L10l: Transpose's three lists (keyList, from C♭ major; intervalList, in Interval::allIntervals' order; degreeList),
+// each read from its QComboBox in transposedialog.ui
+const transposeList = (name, count) => {
+  const ui = dialogSources.TransposeDialogBase;
+  const from = ui.indexOf(`name="${name}"`);
+  const items = [...ui.slice(from, ui.indexOf('</widget>', from)).matchAll(/<property name="text">\s*<string>([^<]+)<\/string>/g)].map(([, en]) => dialogText('TransposeDialogBase', en));
+  if (from < 0 || items.length !== count) throw new Error(`${items.length} items in transposedialog.ui's ${name}`);
+  return items;
+};
 const prolations = Array.from({ length: 11 }, (_, at) => dialogText('engraving/sym', symbolTitles[symbolNames.indexOf(`mensuralProlation${at + 1}`)]));
 const dialogsDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // Item L10h5: the texts of the properties dialogs (propertyDialogs.ts), in every language of the app (the original's
@@ -2166,6 +2189,12 @@ export const STAFF_PRESETS: InLanguages[] = ${JSON.stringify(staffPresets)};
 export const STAFF_GROUPS: InLanguages[] = ${JSON.stringify(['Standard', 'Percussion', 'Tablature'].map((en) => dialogText('engraving/staffgroup', en)))};
 
 export const PROLATIONS: InLanguages[] = ${JSON.stringify(prolations)};
+
+export const TRANSPOSE_KEYS: InLanguages[] = ${JSON.stringify(transposeList('keyList', 15))};
+
+export const TRANSPOSE_INTERVALS: InLanguages[] = ${JSON.stringify(transposeList('intervalList', 26))};
+
+export const TRANSPOSE_DEGREES: InLanguages[] = ${JSON.stringify(transposeList('degreeList', 6))};
 `;
 // Item L10j: the Style dialog: its pages (style-pages.mjs) and its own texts. In a page a title is its place in STYLE_TEXTS.
 const outStyle = 'leve/src/styleData.ts';

@@ -8614,6 +8614,138 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L10l: Tools > Transpose (the whole score without a selection, cleared after OK), the voices swapped and the
+  // spellings, each one change to undo
+  test('Tools > Transpose, the voices and the spellings', async ({ page }) => {
+    await start(page);
+    await openShort(page, 'tests/fixtures/properties/lines/lines.mscz');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([name]) => name.endsWith('.mscx'))![1];
+    const pitches = async () => [...(await mscx()).matchAll(/<pitch>(\d+)<\/pitch>/g)].map(([, p]) => Number(p));
+    const tools = async (...items: RegExp[]): Promise<void> => {
+      await page.getByRole('menuitem', { name: 'Ferramentas' }).click();
+      for (const item of items) await page.getByRole('menuitem', { name: item }).click();
+    };
+    const before = await pitches();
+    expect(before.length).toBeGreaterThan(0);
+    const dialog = page.locator('#transpose-dlg');
+
+    // Without a selection all is selected, a range: To key is on and chosen, with its list focused; Cancel changes nothing
+    await tools(/^Transpor/);
+    await expect(dialog).toBeVisible();
+    const toKey = dialog.getByRole('radio', { name: 'Para o tom' });
+    await expect(toKey).toBeEnabled();
+    await expect(toKey).toBeChecked();
+    await expect(dialog.getByRole('combobox', { name: 'Para o tom' })).toBeFocused();
+    await expect(dialog.getByRole('checkbox', { name: 'Transpor armaduras de clave' })).toBeEnabled();
+    // (no chord symbol selected)
+    await expect(dialog.getByRole('checkbox', { name: /^Transpor cifras/ })).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(undo).toBeDisabled();
+
+    // By interval, a major second up: every pitch two semitones higher, one change; the selection the dialog made is gone
+    await page.locator('#score').focus();
+    await page.keyboard.press('Escape');
+    await tools(/^Transpor/);
+    await dialog.getByRole('radio', { name: 'Por intervalo' }).check();
+    await expect(dialog.getByRole('combobox', { name: 'Para o tom' })).toBeDisabled();
+    await dialog.getByRole('combobox', { name: 'Tipo de intervalo' }).selectOption({ index: 4 });
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    await expect.poll(pitches).toEqual(before.map((p) => p + 2));
+    await expect(undo).toHaveAttribute('title', /Transposição/);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect.poll(pitches).toEqual(before);
+    await expect(undo).toBeDisabled();
+
+    // The dialog remembers its choices for the next time; an augmented unison up writes sharps
+    await tools(/^Transpor/);
+    await expect(dialog.getByRole('radio', { name: 'Por intervalo' })).toBeChecked();
+    await expect(dialog.getByRole('combobox', { name: 'Tipo de intervalo' })).toHaveValue('4');
+    await dialog.getByRole('combobox', { name: 'Tipo de intervalo' }).selectOption({ index: 1 });
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect.poll(pitches).toEqual(before.map((p) => p + 1));
+    const tpcs = async () => [...(await mscx()).matchAll(/<tpc>(-?\d+)<\/tpc>/g)].map(([, tpc]) => Number(tpc));
+    const sharps = await tpcs();
+
+    // Respell with flats: the same pitches with other spellings, one change to undo
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await tools(/^Reescrever alturas com bemóis/);
+    await expect.poll(tpcs).not.toEqual(sharps);
+    expect(await pitches()).toEqual(before.map((p) => p + 1));
+    await expect(undo).toHaveAttribute('title', /Reescrever alturas com bemóis/);
+    await page.keyboard.press('Control+z');
+    await expect.poll(tpcs).toEqual(sharps);
+    await page.keyboard.press('Control+z');
+    await expect.poll(pitches).toEqual(before);
+    await expect(undo).toBeDisabled();
+
+    // Exchange voice 1-2 on the whole score: the notes go to voice 2, with rests in voice 1
+    const voices = async () => (await mscx()).split('<voice>').length;
+    const oneVoice = await voices();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await tools(/^Vozes/, /^Trocar vozes 1-2/);
+    await expect.poll(voices).toBeGreaterThan(oneVoice);
+    await expect(undo).toHaveAttribute('title', /Trocar vozes/);
+    await page.keyboard.press('Control+z');
+    await expect.poll(voices).toBe(oneVoice);
+
+    // Fill with slashes: the measures filled with slashes, one change
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await tools(/^Preencher com barras/);
+    await expect.poll(async () => (await mscx()).includes('<head>slash</head>')).toBe(true);
+    await page.keyboard.press('Control+z');
+    await expect(undo).toBeDisabled();
+
+    // Regroup rhythms and Resequence rehearsal marks run without changing the pitches
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await tools(/^Reagrupar/);
+    await tools(/^Reordenar marcação de ensaio/);
+    expect(await pitches()).toEqual(before);
+  });
+
+  // Item L10l: Tools > Implode and Explode, on a range of two staves (a flute in quarters, a cello in wholes)
+  test('Tools > Implode and Explode', async ({ page }) => {
+    await start(page);
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const staves = async (): Promise<number[][]> => {
+      const mscx = Object.entries((await dumpOf(page)).files).find(([name]) => name.endsWith('.mscx'))![1];
+      const content = mscx.slice(mscx.lastIndexOf('</Part>'));
+      return content.split('<Staff id=').slice(1).map((staff) => [...staff.matchAll(/<pitch>(\d+)<\/pitch>/g)].map(([, p]) => Number(p)));
+    };
+    const tools = async (item: RegExp): Promise<void> => {
+      await page.getByRole('menuitem', { name: 'Ferramentas' }).click();
+      await page.getByRole('menuitem', { name: item }).click();
+    };
+    const before = await staves();
+    expect(before[0].every((p) => p === 79) && before[1].every((p) => p === 48)).toBe(true);
+
+    // Implode: the cello's notes join the flute's staff
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await tools(/^Implodir/);
+    await expect.poll(async () => (await staves())[0].includes(48)).toBe(true);
+    await expect(undo).toHaveAttribute('title', /Implodir/);
+
+    // Explode: the flute's staff spread again over the two staves
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await tools(/^Explodir/);
+    await expect.poll(async () => (await staves())[0].includes(48)).toBe(false);
+    await expect(undo).toHaveAttribute('title', /Explodir/);
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    await expect.poll(staves).toEqual(before);
+    await expect(undo).toBeDisabled();
+  });
+
   // Item L10j2: the pages the desktop has in QML: what a style turns off or hides, the pictures, the sizes, the texts and
   // the reset buttons of more than one style
   test('Format > Style: the pages of the measure numbers, the time signatures and the lines', async ({ page }) => {

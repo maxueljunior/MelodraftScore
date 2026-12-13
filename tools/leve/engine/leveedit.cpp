@@ -44,6 +44,7 @@
 #include "engraving/dom/instrchange.h"
 #include "engraving/dom/instrtemplate.h"
 #include "engraving/dom/instrument.h"
+#include "engraving/dom/interval.h"
 #include "engraving/dom/keysig.h"
 #include "engraving/dom/layoutbreak.h"
 #include "engraving/dom/linkedobjects.h"
@@ -57,6 +58,7 @@
 #include "engraving/dom/page.h"
 #include "engraving/dom/part.h"
 #include "engraving/dom/partialtie.h"
+#include "engraving/dom/pitchspelling.h"
 #include "engraving/dom/property.h"
 #include "engraving/dom/rest.h"
 #include "engraving/dom/score.h"
@@ -429,6 +431,47 @@ bool l10kAction(const std::string& code)
            || code == RESET_TO_DEFAULT_LAYOUT || code == MEASURES_PER_SYSTEM;
 }
 
+//! Item L10l: Tools (NotationActionController::init): "transpose" (openTransposeDialog: TransposeDialog, "" as it opens,
+//! its OK "<mode> <direction> <key> <interval> <keys> <chord names> <double accidentals>", TransposeOptions' values),
+//! "explode" and "implode" (explodeSelectedStaff and implodeSelectedStaff), "slash-fill" (fillSelectionWithSlashes),
+//! "slash-rhythm" (replaceSelectedNotesWithSlashes), "pitch-spell" (spellPitches), "pitch-spell-sharps" and
+//! "pitch-spell-flats" (spellPitchesWithSharps and WithFlats), "reset-groupings" (regroupNotesAndRests),
+//! "resequence-rehearsal-marks" (resequenceRehearsalMarks) and registerAction("voice-x12", &Interaction::swapVoices,
+//! 0, 1)… to "voice-x34". ("unroll-repeats" is NOT_IMPLEMENTED in the desktop's controller, and no menu has it.)
+const char TRANSPOSE[] = "transpose";
+const char EXPLODE[] = "explode";
+const char IMPLODE[] = "implode";
+const char SLASH_FILL[] = "slash-fill";
+const char SLASH_RHYTHM[] = "slash-rhythm";
+const char PITCH_SPELL[] = "pitch-spell";
+const char PITCH_SPELL_SHARPS[] = "pitch-spell-sharps";
+const char PITCH_SPELL_FLATS[] = "pitch-spell-flats";
+const char RESET_GROUPINGS[] = "reset-groupings";
+const char RESEQUENCE_REHEARSAL_MARKS[] = "resequence-rehearsal-marks";
+
+//! "voice-x12"… "voice-x34": the two voices (0 to 3), or false
+bool swapVoicesOf(const std::string& code, voice_idx_t& first, voice_idx_t& second)
+{
+    static const char* const swaps[] = { "voice-x12", "voice-x13", "voice-x14", "voice-x23", "voice-x24", "voice-x34" };
+    for (const char* swap : swaps) {
+        if (code == swap) {
+            first = static_cast<voice_idx_t>(swap[7] - '1');
+            second = static_cast<voice_idx_t>(swap[8] - '1');
+            return true;
+        }
+    }
+    return false;
+}
+
+bool l10lAction(const std::string& code)
+{
+    voice_idx_t first = 0;
+    voice_idx_t second = 0;
+    return code == TRANSPOSE || code == EXPLODE || code == IMPLODE || code == SLASH_FILL || code == SLASH_RHYTHM || code == PITCH_SPELL
+           || code == PITCH_SPELL_SHARPS || code == PITCH_SPELL_FLATS || code == RESET_GROUPINGS
+           || code == RESEQUENCE_REHEARSAL_MARKS || swapVoicesOf(code, first, second);
+}
+
 //! Item L10d: Add > Lines (NotationActionController::init: "add-hairpin", Shift+, and "add-hairpin-reverse", Shift+., on a
 //! note or rest, NotationInteraction::addHairpinsToSelection; "add-8va" and "add-8vb", addOttavaToSelection; and
 //! "add-noteline", addAnchoredLineToSelectedNotes)
@@ -452,7 +495,7 @@ bool l10hAction(const std::string& code)
 {
     return code == TOGGLE_VISIBLE || code == SET_VISIBLE || code == UNSET_VISIBLE || code == TOGGLE_AUTOPLACE
            || code == AUTOPLACE_ENABLED || code == SNAP_TO_PREVIOUS || code == SNAP_TO_NEXT || leve::inspectorAction(code)
-           || leve::dialogAction(code) || leve::styleAction(code) || l10kAction(code);
+           || leve::dialogAction(code) || leve::styleAction(code) || l10kAction(code) || l10lAction(code);
 }
 
 //! EditStringData::initStringsData: the instrument of the first string tunings among the selected elements (its part's
@@ -2369,6 +2412,116 @@ bool layoutAction(Score* score, const std::string& code, const std::string& args
     } else {
         return false;
     }
+    return true;
+}
+
+//! Item L10l: TransposeDialog selected the whole score as it opened (its constructor, without a selection), and clears
+//! it after its OK (apply)
+bool s_transposeAllSelected = false;
+
+//! Item L10l: Tools > Transpose (TransposeDialog): "" as it opens, which tells the page "transpose <range> <chord
+//! names>" (setEnableTransposeKeys and setEnableTransposeToKey with a range, setEnableTransposeChordNames with a chord
+//! symbol or a fretboard diagram selected); its OK with TransposeOptions
+bool transposeAction(Score* score, const std::string& args, leve::ActionOut& out)
+{
+    if (args.empty()) {
+        s_transposeAllSelected = score->selection().isNone();
+        if (s_transposeAllSelected) {
+            //! NotationInteraction::selectAll
+            score->cmdSelectAll();
+            leve::noteInputSelectionNotify(score);
+        }
+        const Selection& selection = score->selection();
+        const std::vector<EngravingItem*>& elements = selection.elements();
+        const bool chordNames = std::any_of(elements.cbegin(), elements.cend(), [](const EngravingItem* item) {
+            return item->isHarmony() || item->isFretDiagram();
+        });
+        out.dialog = std::string(TRANSPOSE) + (selection.isRange() ? " 1" : " 0") + (chordNames ? " 1" : " 0");
+        return true;
+    }
+    std::istringstream in(args);
+    int mode = 0;
+    int direction = 0;
+    int key = 0;
+    int interval = 0;
+    int keys = 0;
+    int chordNames = 0;
+    int doubles = 0;
+    if (!(in >> mode >> direction >> key >> interval >> keys >> chordNames >> doubles)
+        || mode < int(TransposeMode::TO_KEY) || mode > int(TransposeMode::DIATONICALLY)
+        || direction < int(TransposeDirection::UP) || direction > int(TransposeDirection::CLOSEST)
+        || key < int(Key::MIN) || key > int(Key::MAX)
+        || interval < 0 || interval >= int(Interval::allIntervals.size())
+        || (TransposeMode(mode) == TransposeMode::DIATONICALLY && (interval < 1 || interval > 6))) {
+        return false;
+    }
+    //! TransposeDialog::apply: NotationInteraction::transpose ("Transposition"), then clearSelection when it selected
+    //! all; openTransposeDialog's onResolve: checkAndShowError
+    execute(score, "Transposition", [&]() {
+        Transpose::transpose(score, TransposeMode(mode), TransposeDirection(direction), Key(key), interval, keys != 0, chordNames != 0,
+                             doubles != 0);
+    });
+    if (s_transposeAllSelected) {
+        leve::selectionClear(score);
+    }
+    s_transposeAllSelected = false;
+    leve::checkAndShowError();
+    return true;
+}
+
+//! Item L10l: Tools' other actions (see TRANSPOSE), each the interaction's, then the registerAction's
+//! seekSelectedElement (PlayMode::NoPlay)
+bool toolsAction(Score* score, const std::string& code, const std::string& args, leve::ActionOut& out)
+{
+    if (code == TRANSPOSE) {
+        return transposeAction(score, args, out);
+    }
+    const Selection& selection = score->selection();
+    voice_idx_t first = 0;
+    voice_idx_t second = 0;
+    if (code == EXPLODE || code == IMPLODE) {
+        //! NotationInteraction::explodeSelectedStaff and implodeSelectedStaff: on a range only, rolled back when it fails
+        if (!selection.isRange()) {
+            return true;
+        }
+        const bool explode = code == EXPLODE;
+        score->startCmd(TranslatableString("undoableAction", explode ? "Explode" : "Implode"));
+        if (explode ? score->cmdExplode() : score->cmdImplode()) {
+            score->endCmd();
+            leve::noteInputSelectionNotify(score);
+        } else {
+            score->endCmd(true);
+        }
+        leve::checkAndShowError();
+    } else if (swapVoicesOf(code, first, second)) {
+        //! NotationInteraction::swapVoices (its error, "No staff selected", shows with the next checkAndShowError)
+        if (!selection.isNone()) {
+            execute(score, "Swap voices", [&]() { score->cmdExchangeVoice(first, second); });
+        }
+    } else if (code == SLASH_FILL || code == SLASH_RHYTHM) {
+        //! NotationInteraction::fillSelectionWithSlashes and replaceSelectedNotesWithSlashes
+        if (!selection.isNone()) {
+            if (code == SLASH_FILL) {
+                execute(score, "Fill with slashes", [&]() { score->cmdSlashFill(); });
+            } else {
+                execute(score, "Toggle rhythmic slash notation", [&]() { score->cmdSlashRhythm(); });
+            }
+        }
+    } else if (code == PITCH_SPELL) {
+        execute(score, "Optimize enharmonic spelling", [&]() { score->spell(); });
+    } else if (code == PITCH_SPELL_SHARPS || code == PITCH_SPELL_FLATS) {
+        const bool sharps = code == PITCH_SPELL_SHARPS;
+        execute(score, sharps ? "Respell pitches with sharps" : "Respell pitches with flats", [&]() {
+            score->spellWithSharpsOrFlats(sharps ? Prefer::SHARPS : Prefer::FLATS);
+        });
+    } else if (code == RESET_GROUPINGS) {
+        execute(score, "Regroup rhythms", [&]() { score->cmdResetNoteAndRestGroupings(); });
+    } else if (code == RESEQUENCE_REHEARSAL_MARKS) {
+        execute(score, "Resequence rehearsal marks", [&]() { score->cmdResequenceRehearsalMarks(); });
+    } else {
+        return false;
+    }
+    seekAndPlaySelectedElement(score, out, false);
     return true;
 }
 
@@ -9270,6 +9423,9 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     } else if (l10kAction(code)) {
         //! Item L10k: the breaks, the system locks and Format's layout
         done = layoutAction(score, code, args, out);
+    } else if (l10lAction(code)) {
+        //! Item L10l: Tools
+        done = toolsAction(score, code, args, out);
     } else if (code == EDIT_STRINGS) {
         //! Item L9r11: Edit strings' OK
         done = editStrings(score, args, out);

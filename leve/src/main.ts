@@ -5236,6 +5236,21 @@ const LAYOUT_COMMANDS = [
   'reset-to-default-layout',
   'measures-per-system',
 ];
+/** Item L10l: Tools (the engine's leveedit.cpp, TRANSPOSE): Transpose opens its dialog; Explode, Implode, the voices
+ *  swapped, the slashes, the spellings, Regroup rhythms and Resequence rehearsal marks are run by their code (the menus, window.leveCommand) */
+const TOOL_COMMANDS = [
+  'transpose',
+  'explode',
+  'implode',
+  ...['12', '13', '14', '23', '24', '34'].map((pair) => `voice-x${pair}`),
+  'slash-fill',
+  'slash-rhythm',
+  'pitch-spell',
+  'pitch-spell-sharps',
+  'pitch-spell-flats',
+  'reset-groupings',
+  'resequence-rehearsal-marks',
+];
 /** The note input's actions the app has (leve_action, item L9a), by their codes. */
 const NOTE_COMMANDS = new Set([
   'note-input',
@@ -5323,6 +5338,8 @@ const NOTE_COMMANDS = new Set([
   // Item L10k: the breaks (Return and Ctrl+Return) and the system locks (Alt+Return and Ctrl+Alt+L), and Format's
   // layout: Stretch (} and {), the four resets (Ctrl+R) and Measures per system, which opens its dialog
   ...LAYOUT_COMMANDS,
+  // Item L10l: Tools
+  ...TOOL_COMMANDS,
 ]);
 /** The actions that paste MuseScore's clipboard (item L9g; item L9r4: with a scale, and the swap). */
 const PASTES = ['action://notation/paste', 'notation-paste-half', 'notation-paste-double', 'notation-paste-special', 'notation-swap'];
@@ -5554,6 +5571,11 @@ function noteAction(code: string, args?: string, pasted?: string, midi = false):
     } else if (result.dialog === 'page-settings' || result.dialog === 'measures-per-system') {
       // Item L10k: Format > Page settings and Measures per system
       void showLayoutDialog(result.dialog);
+    } else if (result.dialog?.startsWith('transpose ')) {
+      // Item L10l: Tools > Transpose, which does "transpose" again with its choices
+      const { openTransposeDialog, parseTransposeDialog } = await import('./transposeDialog');
+      const start = parseTransposeDialog(result.dialog);
+      if (start && score === current) openTransposeDialog(start, (chosen) => void (score === current && noteAction('transpose', chosen)));
     } else if (result.dialog === 'selectinstrument') {
       // Item L10g7: an instrument change applied or dropped asks for its instrument (NotationInteraction::
       // selectInstrument: the Instruments dialog choosing one), then is done again with the template's id
