@@ -20,6 +20,9 @@ const WHOLE_PAGE_SIDE = 16_000;
 /** A piece reaches this share of the view past each side of it, so what scrolls in is drawn already; it is drawn
  *  again once the view comes within half of that of its edge. */
 const PIECE_MARGIN = 0.25;
+/** Item L10m5: a page asked for by regions (the one page of a continuous view) is asked for this share of the view past
+ *  each side of it, and asked again once a piece to draw is not all in what it got. */
+const REGION_MARGIN = 0.5;
 /** How many pages' draw commands are kept, so scrolling back or zooming doesn't ask the engine again. */
 const KEPT_PAGES = 12;
 /** How many pages are asked from the engine at once. */
@@ -30,6 +33,8 @@ const MASK_BUDGET_MS = 1;
 
 /** A piece of a page, in canvas pixels from the page's corner: x, y, width, height. */
 type Rect = [number, number, number, number];
+/** Item L10m5: a part of a page in its units (the engine's): x, y, width, height. */
+export type Region = [number, number, number, number];
 
 interface Slot {
   index: number;
@@ -59,6 +64,11 @@ export class ScoreView {
   readonly pages: HTMLElement;
   private slots: Slot[] = [];
   private readonly kept = new Map<number, DrawPage>();
+  /** Item L10m5: the part of the page a kept page's draw commands are of, when they are not of the whole page. */
+  private readonly regions = new Map<number, Region>();
+  /** Item L10m5: whether the notation shown is in a continuous view, whose one page is asked for by the part of it
+   *  near the view (as the desktop's view paints only what it shows: ScorePaintOptions::frameRect). */
+  regionWanted: () => boolean = () => false;
   private observer: IntersectionObserver | null = null;
   private inFlight = 0;
   private scheduled = false;
@@ -151,17 +161,18 @@ export class ScoreView {
   panelLoad: ((x: number, width: number) => Promise<ContinuousPanel | null>) | null = null;
 
   private readonly scroller: HTMLElement;
-  private readonly load: (index: number) => Promise<DrawPage>;
+  private readonly load: (index: number, region?: Region) => Promise<DrawPage>;
   private readonly onDrawn: (index: number, canvas: HTMLCanvasElement | null) => void;
 
   private readonly label: (index: number, count: number) => string;
   private readonly loadSelection: (index: number) => Promise<DrawPage | null>;
 
   /** `onDrawn` is given the page's canvas when it was drawn whole, null when a piece of it was. `loadSelection` gives
-   *  a page's selected elements drawn in their selection colors (item L5j). */
+   *  a page's selected elements drawn in their selection colors (item L5j). `load` gives a page's draw commands, or
+   *  with a region (item L10m5) those of its elements there. */
   constructor(
     scroller: HTMLElement,
-    load: (index: number) => Promise<DrawPage>,
+    load: (index: number, region?: Region) => Promise<DrawPage>,
     onDrawn: (index: number, canvas: HTMLCanvasElement | null) => void = () => {},
     label: (index: number, count: number) => string = (index, count) => `Page ${index + 1} of ${count}`,
     loadSelection: (index: number) => Promise<DrawPage | null> = () => Promise.resolve(null),
@@ -258,6 +269,7 @@ export class ScoreView {
     this.observer = null;
     this.slots = [];
     this.kept.clear();
+    this.regions.clear();
     this.inFlight = 0;
     this.byPieces = false;
     this.pages.replaceChildren();
@@ -1033,6 +1045,7 @@ export class ScoreView {
     if (pages) {
       for (const index of pages) {
         this.kept.delete(index);
+        this.regions.delete(index);
         // (the selection drawn over it too)
         this.overlays.delete(index);
         const slot = this.slots[index];
@@ -1042,11 +1055,23 @@ export class ScoreView {
       return;
     }
     this.kept.clear();
+    this.regions.clear();
     // (the selection drawn over each page was of the layout before: item L3f2)
     this.overlays.clear();
     this.overlayLoading.clear();
     this.selectionGeneration += 1;
     for (const slot of this.slots) slot.drawnScale = 0;
+    this.schedule();
+  }
+
+  /** Item L10m5: the pages (as many as before) have these sizes now: the one page of a continuous view takes the size
+   *  of its music after an edit. What they show stays until they are drawn again (reload). */
+  resize(sizes: PageSize[]): void {
+    sizes.forEach((size, index) => {
+      const slot = this.slots[index];
+      if (slot) slot.size = size;
+    });
+    this.layout();
     this.schedule();
   }
 
@@ -1068,7 +1093,46 @@ export class ScoreView {
     // view is far wider than high)
     const width = slot.size.width * scale;
     const height = slot.size.height * scale;
-    return width * height <= WHOLE_PAGE_PIXELS && width <= WHOLE_PAGE_SIDE && height <= WHOLE_PAGE_SIDE;
+    return width * height <= WHOLE_PAGE_PIXELS && width <= WHOLE_PAGE_SIDE && height <= WHOLE_PAGE_SIDE && !this.regionOf(slot);
+  }
+
+  /** Item L10m5: the part of the page to ask for, REGION_MARGIN of the view past each side of it (or `margin`), in
+   *  the page's units: null when the page is not asked for by regions (not in a continuous view, or that part is the
+   *  whole page) or is that far out of the view. */
+  private regionOf(slot: Slot, margin = REGION_MARGIN): Region | null {
+    if (!this.regionWanted()) return null;
+    const s = this.scroller;
+    const view = s.getBoundingClientRect();
+    const box = slot.canvas.getBoundingClientRect();
+    const css = CSS_PX_PER_UNIT * this.zoomValue;
+    const left = view.left + s.clientLeft - box.left - s.clientWidth * margin;
+    const top = view.top + s.clientTop - box.top - s.clientHeight * margin;
+    const x0 = Math.max(0, Math.floor(left / css));
+    const y0 = Math.max(0, Math.floor(top / css));
+    const x1 = Math.min(slot.size.width, Math.ceil((left + s.clientWidth * (1 + 2 * margin)) / css));
+    const y1 = Math.min(slot.size.height, Math.ceil((top + s.clientHeight * (1 + 2 * margin)) / css));
+    if (x1 <= x0 || y1 <= y0) return null;
+    if (x0 === 0 && y0 === 0 && x1 === slot.size.width && y1 === slot.size.height) return null;
+    return [x0, y0, x1 - x0, y1 - y0];
+  }
+
+  /** Item L10m5: whether the kept draw commands of the page draw what it is to be drawn now: those of the whole page
+   *  for a page drawn whole, or of a region that holds the piece to draw. */
+  private covers(slot: Slot, scale: number): boolean {
+    const region = this.regions.get(slot.index);
+    if (!region) return true;
+    if (this.whole(slot, scale)) return false;
+    const piece = this.pieceOf(slot, scale, PIECE_MARGIN);
+    if (!piece) return true;
+    const [x, y, w, h] = piece.map((v) => v / scale);
+    const [rx, ry, rw, rh] = region;
+    // (a side of the piece past the region's is fine at the page's edge, where there is nothing more to ask for)
+    return (
+      (x >= rx || rx <= 0) &&
+      (y >= ry || ry <= 0) &&
+      (x + w <= rx + rw || rx + rw >= slot.size.width) &&
+      (y + h <= ry + rh || ry + rh >= slot.size.height)
+    );
   }
 
   /** The piece of the page around the view, `margin` of the view past each side, in canvas pixels; null when the page
@@ -1146,7 +1210,9 @@ export class ScoreView {
     this.byPieces = this.slots.some((slot) => slot.near && !this.whole(slot, scale));
     const wanted = this.slots.filter((slot) => slot.near && this.stale(slot, scale)).sort((a, b) => distance(a.canvas) - distance(b.canvas));
     for (const slot of wanted) {
-      const page = this.kept.get(slot.index);
+      // (item L10m5: the draw commands of a region that does not hold the piece to draw are asked for again; the page
+      // shows what it showed meanwhile)
+      const page = this.covers(slot, scale) ? this.kept.get(slot.index) : undefined;
       if (page && this.selection?.pages.includes(slot.index) && !this.overlays.has(slot.index)) {
         // Drawn once its selection is here too: until then the page keeps what it showed.
         if (!this.overlayLoading.has(slot.index)) this.fetchOverlay(slot.index);
@@ -1259,12 +1325,13 @@ export class ScoreView {
 
   private fetch(slot: Slot): void {
     const generation = this.generation;
+    const region = this.regionOf(slot) ?? undefined;
     slot.loading = true;
     this.inFlight += 1;
-    this.load(slot.index)
+    this.load(slot.index, region)
       .then((page) => {
         if (generation !== this.generation) return;
-        this.keep(slot.index, page);
+        this.keep(slot.index, page, region);
       })
       .catch((error: unknown) => console.error(`page ${slot.index + 1}:`, error))
       .finally(() => {
@@ -1292,12 +1359,17 @@ export class ScoreView {
       });
   }
 
-  private keep(index: number, page: DrawPage): void {
+  private keep(index: number, page: DrawPage, region?: Region): void {
     this.kept.delete(index);
     this.kept.set(index, page);
+    if (region) this.regions.set(index, region);
+    else this.regions.delete(index);
     for (const old of this.kept.keys()) {
       if (this.kept.size <= KEPT_PAGES) break;
-      if (!this.slots[old]?.near) this.kept.delete(old);
+      if (!this.slots[old]?.near) {
+        this.kept.delete(old);
+        this.regions.delete(old);
+      }
     }
   }
 

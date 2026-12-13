@@ -208,9 +208,10 @@ function fontsReady(list: PageFont[]): Promise<unknown> {
 }
 
 /** A page of the notation shown, or of the notation File > Export writes (`notation`: -1 the score itself, item L7b).
- *  `dpi`: the logical dpi of the device it is drawn for, the screen's by default (item L4t6). */
-async function loadPage(index: number, notation?: number, dpi?: number): Promise<DrawPage> {
-  const { page, fonts: used } = await engine.request('page', { index, notation, dpi });
+ *  `dpi`: the logical dpi of the device it is drawn for, the screen's by default (item L4t6). Item L10m5: `region`, only
+ *  the elements in that part of the page ([x, y, width, height] in its units), for the screen. */
+async function loadPage(index: number, notation?: number, dpi?: number, region?: [number, number, number, number]): Promise<DrawPage> {
+  const { page, fonts: used } = await engine.request('page', { index, notation, dpi, region });
   await Promise.all([fontsReady(used), loadImages(page)]);
   return page;
 }
@@ -377,7 +378,7 @@ async function fitEngine(coming: OpenScore): Promise<void> {
 
 const view = new ScoreView(
   desk,
-  loadPage,
+  (index, region) => loadPage(index, undefined, undefined, region),
   (index, canvas) => {
     if (desk.dataset.state === 'opening') desk.dataset.state = 'shown';
     // (a page drawn by pieces, at a high zoom, gives no canvas: the thumbnail waits for one drawn whole)
@@ -391,6 +392,8 @@ view.follow = playSettings.pan;
 // Item L10m4: the panel of the horizontal continuous view, at the view's left edge
 view.panelWanted = () => horizontalView();
 view.panelLoad = loadPanel;
+// Item L10m5: the one page of a continuous view is asked for by the part of it near the view
+view.regionWanted = () => !pageView() && current?.parts.viewMode !== 'float';
 // Item L10c: the keyboard of the text edited (textEdit.ts)
 setupTextEdit({
   input: view.textInput,
@@ -1146,8 +1149,10 @@ function changeParts<R extends ShownNotation>(
     }
     // Item L9b: Edit > Undo and Redo in the notation shown, which stays shown with its pages as many and as large:
     // only the pages the engine's layouts laid out are drawn again, and what applyShown asks for again is asked for
-    if (wasShown && wasInEngine && result.pages && partShown({ ...score, parts: result.parts }) === before && samePages(score, result)) {
+    // (item L10m5: or as many, with sizes of their own: the one page of a continuous view)
+    if (wasShown && wasInEngine && result.pages && partShown({ ...score, parts: result.parts }) === before && (samePages(score, result) || resizedPages(score, result))) {
       score.parts = result.parts;
+      takeSizes(score, result);
       view.reload(result.pages);
       refreshSelection();
       showTitle(score);
@@ -1200,11 +1205,12 @@ async function layoutAction(op: PartOp): Promise<void> {
 function notationEdited(score: OpenScore, op: PartOp | null, result: ShownNotation): void {
   if (op) score.partOps.push(op);
   if (result.parts.index !== score.parts.index) score.needSave = !result.parts.clean || !!score.changedOutsideStack;
-  if (!samePages(score, result) || score !== current) {
+  if (!(samePages(score, result) || resizedPages(score, result)) || score !== current) {
     applyShown(score, result, partShown(score), score === current && app.dataset.area === 'score');
     return;
   }
   score.parts = result.parts;
+  takeSizes(score, result);
   view.reload(result.pages);
   showTitle(score);
   renderTabs();
@@ -1216,6 +1222,19 @@ function samePages(score: OpenScore, result: ShownNotation): boolean {
     result.pageSizes.length === score.sizes.length &&
     result.pageSizes.every((size, i) => size.width === score.sizes[i].width && size.height === score.sizes[i].height)
   );
+}
+
+/** Item L10m5: the engine listed the pages laid out (the same notation) with sizes of their own: the one page of a
+ *  continuous view takes the size of its music after an edit, and is drawn again where it is. */
+function resizedPages(score: OpenScore, result: ShownNotation): boolean {
+  return !!result.pages && result.pageSizes.length === score.sizes.length;
+}
+
+/** Item L10m5: the pages' sizes the engine gave, when they are new. */
+function takeSizes(score: OpenScore, result: ShownNotation): void {
+  if (samePages(score, result)) return;
+  score.sizes = result.pageSizes;
+  view.resize(score.sizes);
 }
 
 /** Edit > Undo and Redo (NotationActionController::undo, redo), of the score shown. */

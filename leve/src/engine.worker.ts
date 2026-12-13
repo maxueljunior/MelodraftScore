@@ -173,8 +173,7 @@ interface Opened {
   key: number;
   file: string;
   pageCount: number;
-  firstPage: string | null;
-  /** Item L9b: the pages' sizes the page was last given whole (shown()) */
+  /** Item L9b: the pages' sizes the page was last given (shown(), redrawn()) */
   sizes?: PageSize[];
   workTitle: string;
 }
@@ -1021,7 +1020,7 @@ async function openScore(
   const warnings = JSON.parse(text(engine.ccall('leve_open_warnings', 'number')) ?? '[]') as OpenWarning[];
   // The name the desktop shows on the tab (NotationProject::displayName, item L5l15): "reunion.mscz" for an import
   const displayName = await displayNameOf(name, new Uint8Array(bytes), name);
-  opened = { key, file, pageCount: 0, firstPage: null, workTitle };
+  opened = { key, file, pageCount: 0, workTitle };
   const main = mainSizes();
   await putBack(parts, mixer, () => engine!.ccall('leve_open', 'number', ['string'], [file]) === 1, name);
   return { ...shown(), workTitle, mainSizes: main, warnings, mixerChanged, markedOpen, displayName, held: held() };
@@ -1046,7 +1045,7 @@ async function makeScore(name: string, options: string, mixer?: string, parts?: 
   if (!make()) throw new Error(`could not make ${name}`);
   const markedOpen = e.ccall('leve_open_marked_open', 'number') === 1;
   const workTitle = text(e.ccall('leve_meta_tag', 'number', ['string'], ['workTitle'])) ?? '';
-  opened = { key, file: '', pageCount: 0, firstPage: null, workTitle };
+  opened = { key, file: '', pageCount: 0, workTitle };
   const main = mainSizes();
   await putBack(parts, mixer, make, name);
   // NotationProject::displayName of a new score: its title (the dialog gives "Untitled score" for none)
@@ -1255,40 +1254,36 @@ function partOp(op: PartOp, brailleMode = 0): number {
   }
 }
 
-/** The size of each page drawn now. Every page of a MuseScore score has the style's page size, so the first page
- *  gives them all. */
-function pageSizes(count: number, first: string): PageSize[] {
-  const viewport = (JSON.parse(first) as DrawPage).a_viewport;
-  const size = { width: viewport[2] / 1000, height: viewport[3] / 1000 };
-  return Array.from({ length: count }, () => ({ ...size }));
+/** The size of each page of the notation drawn now (`count` of them). Every page of a MuseScore score has the style's
+ *  page size, so the first page gives them all (item L10m5: by leve_page_size, its "a_viewport" without drawing it). */
+function pageSizes(count: number): PageSize[] {
+  if (!count) return [];
+  const [width, height] = JSON.parse(text(engine!.ccall('leve_page_size', 'number', ['number'], [0]))!) as [number, number];
+  return Array.from({ length: count }, () => ({ width, height }));
 }
 
 /** The score's own pages, whichever notation is shown. */
 function mainSizes(): PageSize[] {
-  return withNotation(-1, () => {
-    const count = engine!.ccall('leve_page_count', 'number');
-    return count ? pageSizes(count, pageJson(0)) : [];
-  });
+  return withNotation(-1, () => pageSizes(engine!.ccall('leve_page_count', 'number')));
 }
 
-/** The pages of the notation shown, with the first one kept: it is the one the page asks for next. Item L9b: the page
- *  draws them all now, so the engine tells it from here on of the pages laid out after (leve_pages_laid_out). */
+/** The pages of the notation shown. Item L9b: the page draws them all now, so the engine tells it from here on of the
+ *  pages laid out after (leve_pages_laid_out). */
 function shown(): ShownNotation {
   text(engine!.ccall('leve_pages_laid_out', 'number'));
   const pageCount = engine!.ccall('leve_page_count', 'number');
   opened!.pageCount = pageCount;
-  opened!.firstPage = pageCount ? pageJson(0, true) : null;
-  opened!.sizes = opened!.firstPage ? pageSizes(pageCount, opened!.firstPage) : [];
+  opened!.sizes = pageSizes(pageCount);
   return { pageCount, pageSizes: opened!.sizes, parts: partsState() };
 }
 
 /** Item L9b: the notation shown after a change, with the pages to draw again: those the engine's layouts laid out
- *  (`pages`, an answer's or leve_pages_laid_out's when not given), as many and as large as before; or, with "all",
- *  the notation shown whole. The first page kept is not kept once laid out. */
+ *  (`pages`, an answer's or leve_pages_laid_out's when not given), as many as before; or, with "all", the notation shown
+ *  whole. Item L10m5: as large as before, but in a continuous view, whose one page takes the size of its music. */
 function redrawn(pages?: number[] | 'all'): ShownNotation {
   const laidOut = pages ?? (JSON.parse(text(engine!.ccall('leve_pages_laid_out', 'number')) ?? '"all"') as number[] | 'all');
   if (laidOut === 'all' || !opened!.sizes) return shown();
-  if (laidOut.includes(0)) opened!.firstPage = null;
+  if (laidOut.length) opened!.sizes = pageSizes(opened!.pageCount);
   return { pageCount: opened!.pageCount, pageSizes: opened!.sizes, parts: partsState(), pages: laidOut };
 }
 
@@ -1758,12 +1753,15 @@ async function drawFiles(
 }
 
 /** A page of the notation shown, or of the notation File > Export writes (`notation`). `dpi`: the logical dpi of the
- *  device it is drawn for (item L4t6), the desktop's screen's by default. */
-async function drawPage(index: number, notation?: number, dpi?: number): Promise<{ result: DrawnPage; transfer: Transferable[] }> {
+ *  device it is drawn for (item L4t6), the desktop's screen's by default. Item L10m5: with `region` ([x, y, width,
+ *  height] in its units), only its elements there (leve_page_region_json), for the screen. */
+async function drawPage(index: number, notation?: number, dpi?: number, region?: [number, number, number, number]): Promise<{ result: DrawnPage; transfer: Transferable[] }> {
   if (!engine || !opened) throw new Error('no score is open');
   const json =
-    notation !== undefined ? withNotation(notation, () => pageJson(index)) : index === 0 && opened.firstPage ? opened.firstPage : pageJson(index, true);
-  if (index === 0 && notation === undefined) opened.firstPage = null;
+    notation !== undefined ? withNotation(notation, () => pageJson(index))
+    : region ? text(engine.ccall('leve_page_region_json', 'number', ['number', 'number', 'number', 'number', 'number'], [index, ...region]))
+    : pageJson(index, true);
+  if (json === null) throw new Error(`no page ${index + 1}`);
   return drawnFrom(json, dpi);
 }
 
@@ -2171,8 +2169,6 @@ function videoBegin(data: Extract<EngineRequest, { type: 'videoBegin' }>): Video
     throw new Error('the score has no pages, or a video is being made');
   }
   videoOn = true;
-  // The first page kept from the opening is the score's, not the video's.
-  opened.firstPage = null;
   return JSON.parse(json) as VideoPlan;
 }
 
@@ -2181,8 +2177,6 @@ function videoEnd(): void {
   videoOn = false;
   engine?.ccall('leve_video_end', null);
   if (engine) setExportNotation(-2);
-  // The view asks for its own first page again.
-  if (opened) opened.firstPage = null;
   const waiting = waitingPages;
   waitingPages = [];
   for (const request of waiting) queue = queue.then(() => handle(request));
@@ -2297,7 +2291,7 @@ async function handle(data: EngineRequest): Promise<void> {
           waitingPages.push(data);
           break;
         }
-        const { result, transfer } = await drawPage(data.index, data.notation, data.dpi);
+        const { result, transfer } = await drawPage(data.index, data.notation, data.dpi, data.region);
         reply({ id: data.id, ok: true, result }, transfer);
         break;
       }
@@ -3147,8 +3141,6 @@ async function handle(data: EngineRequest): Promise<void> {
         if (!engine) throw new Error('the engine has not started');
         noteInputPrefs = [data.flags, data.duration];
         const redraw = engine.ccall('leve_note_input_prefs', 'number', ['number', 'number'], noteInputPrefs) === 1;
-        // (the first page drawn before is drawn otherwise now)
-        if (redraw && opened) opened.firstPage = null;
         reply({ id: data.id, ok: true, result: { redraw } });
         break;
       }

@@ -19,6 +19,7 @@
 #include <memory>
 #include <string>
 #include <tuple>
+#include <unordered_set>
 #include <vector>
 
 #include "global/containers.h"
@@ -2560,6 +2561,20 @@ int leve_page_count()
     return score ? static_cast<int>(score->npages()) : 0;
 }
 
+//! Item L10m5: the size of page `page` of the notation shown, as JSON [width, height] in the units of leve_page_json
+//! (its "a_viewport", Paint::paintScore's viewport, without drawing it: the one page of a continuous view of a long
+//! score has hundreds of KB of draw commands). Null without that page. Freed with leve_free.
+char* leve_page_size(int page)
+{
+    const Score* score = drawnScore();
+    if (!score || page < 0 || page >= static_cast<int>(score->npages())) {
+        return nullptr;
+    }
+    const SizeF size = score->pages().at(static_cast<size_t>(page))->ldata()->bbox().size() / mu::engraving::DPI;
+    return copyText("[" + std::to_string(std::lrint(size.width() * DrawData::CANVAS_DPI)) + ", "
+                    + std::to_string(std::lrint(size.height() * DrawData::CANVAS_DPI)) + "]");
+}
+
 //! Item L2f: tells the font provider each text a page draws and its font (LeveFontProvider::textDrawn), so that a
 //! text the copy of a font cut to the Latin, Greek and Cyrillic scripts does not cover is drawn with the whole font.
 static void textsDrawn(const DrawData& data, const DrawData::Item& item)
@@ -2679,8 +2694,10 @@ static ByteArray withTextRuns(const ByteArray& json, const DrawData& data)
 //! page's canvas, which draws the page as if nothing were selected: the selection is drawn over it apart
 //! (leve_selection_page_json), and a page the layouts did not lay out keeps its drawing whatever is selected after.
 //! Painted with a selection, its elements come after the others of the same stacking (elementLessThan), as in an
-//! export (0, the desktop's: a page exported is painted with the selection there is).
-char* leve_page_json(int page, int canvas)
+//! export (0, the desktop's: a page exported is painted with the selection there is). Item L10m5: with `region` (x, y,
+//! width, height on the page, in its units), only the page's elements in it (Page::items, as the desktop's view paints
+//! the part of the canvas in view: ScorePaintOptions::frameRect), each painted as when the page is painted whole.
+static char* pageJsonOf(int page, int canvas, const RectF* region)
 {
     if (!s_score || page < 0 || page >= leve_page_count()) {
         return nullptr;
@@ -2699,6 +2716,28 @@ char* leve_page_json(int page, int canvas)
             if (item->selected()) {
                 selected.push_back(item);
                 item->setFlag(ElementFlag::SELECTED, false);
+            }
+        }
+    }
+    //! Item L10m5: the elements out of the region are skipped as Paint::paintItem skips one (isSkipDraw), and put back
+    //! after. Not by the frameRect itself: Paint::paintItems sorts the elements it paints with std::sort, which is not
+    //! stable, and sorted alone those of a region could come in another order than in the whole page among those of the
+    //! same stacking (elementLessThan): here the page sorts them all, so the region's are in the whole page's order.
+    std::vector<EngravingItem*> skipped;
+    if (region) {
+        Page* drawn = score->pages().at(static_cast<size_t>(page));
+        const double toEngine = mu::engraving::DPI / DrawData::CANVAS_DPI;
+        const RectF frame(region->x() * toEngine, region->y() * toEngine, region->width() * toEngine, region->height() * toEngine);
+        std::unordered_set<const EngravingItem*> inside;
+        if (frame.isValid()) {
+            for (const EngravingItem* item : drawn->items(frame)) {
+                inside.insert(item);
+            }
+        }
+        for (EngravingItem* item : drawn->items(drawn->ldata()->bbox())) {
+            if (!inside.count(item) && !item->ldata()->isSkipDraw()) {
+                item->mutldata()->setIsSkipDraw(true);
+                skipped.push_back(item);
             }
         }
     }
@@ -2740,6 +2779,9 @@ char* leve_page_json(int page, int canvas)
     for (EngravingItem* item : selected) {
         item->setFlag(ElementFlag::SELECTED, true);
     }
+    for (EngravingItem* item : skipped) {
+        item->mutldata()->setIsSkipDraw(false);
+    }
 
     textsDrawn(*provider->drawData(), provider->drawData()->item);
     ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
@@ -2747,6 +2789,21 @@ char* leve_page_json(int page, int canvas)
     std::memcpy(out, json.constData(), json.size());
     out[json.size()] = 0;
     return out;
+}
+
+char* leve_page_json(int page, int canvas)
+{
+    return pageJsonOf(page, canvas, nullptr);
+}
+
+//! Item L10m5: the part of page `page` at (x, y), `width` by `height` in the units of leve_page_json, drawn for the
+//! page's canvas (leve_page_json's `canvas`): the elements in it, as the whole page draws them, in its form ("a_viewport"
+//! the whole page's). The page asks for only what is near the view of a page of hundreds of KB of draw commands (the one
+//! page of a continuous view of a long score), as the desktop's view paints only what it shows. Freed with leve_free.
+char* leve_page_region_json(int page, double x, double y, double width, double height)
+{
+    const RectF region(x, y, width, height);
+    return pageJsonOf(page, 1, &region);
 }
 
 //! std::sort as the Microsoft STL has it (item L6l3), the one the desktop app on Windows sorts with: introsort with
@@ -3603,12 +3660,13 @@ struct PagesLaidOut {
 };
 std::map<const Score*, PagesLaidOut> s_laidOut;
 
-//! The notation the page was last told of, and its pages' number and size then
+//! The notation the page was last told of, and its pages' number and size then, and its view (item L10m5)
 struct PagesTold {
     const Score* score = nullptr;
     size_t count = 0;
     double width = 0;
     double height = 0;
+    LayoutMode mode = LayoutMode::PAGE;
 };
 PagesTold s_pagesTold;
 }
@@ -3653,18 +3711,32 @@ void levePagesLaidOut(const Score* score, size_t first, size_t end, bool all)
 //! indices in order, or "all" when the page is to draw them all again: a layout laid out all of them (the whole score,
 //! or the headers and footers of every page again, ScorePageViewLayout::layoutFinished), or another notation is shown
 //! than the one the page was told of, or its pages are not as many or as large as then. The notation as it is now is
-//! then the one the page was told of, with nothing laid out since.
+//! then the one the page was told of, with nothing laid out since. Item L10m5: in the continuous views (one page, as
+//! large as its music, which every layout lays out whole), the page laid out when the notation and its view are the
+//! same and its pages as many: the page then takes the size it has now (leve_page_size), and asks for only the part
+//! of it in view.
 static std::string pagesLaidOutJson()
 {
     const Score* score = drawnScore();
     PagesTold now;
     if (score) {
-        now = { score, score->npages(), score->style().styleD(Sid::pageWidth), score->style().styleD(Sid::pageHeight) };
+        now = { score, score->npages(), score->style().styleD(Sid::pageWidth), score->style().styleD(Sid::pageHeight),
+                score->layoutMode() };
     }
+    const bool continuous = score && (now.mode == LayoutMode::LINE || now.mode == LayoutMode::HORIZONTAL_FIXED
+                                      || now.mode == LayoutMode::SYSTEM);
     const auto laidOut = s_laidOut.find(score);
     std::string json;
-    if (!score || now.score != s_pagesTold.score || now.count != s_pagesTold.count || now.width != s_pagesTold.width
-        || now.height != s_pagesTold.height || (laidOut != s_laidOut.end() && laidOut->second.all)) {
+    if (continuous && now.score == s_pagesTold.score && now.count == s_pagesTold.count && now.mode == s_pagesTold.mode) {
+        if (laidOut != s_laidOut.end()) {
+            for (size_t page = 0; page < now.count; ++page) {
+                json += (json.empty() ? "" : ", ") + std::to_string(page);
+            }
+        }
+        json = "[" + json + "]";
+    } else if (!score || now.score != s_pagesTold.score || now.count != s_pagesTold.count || now.width != s_pagesTold.width
+               || now.height != s_pagesTold.height || now.mode != s_pagesTold.mode
+               || (laidOut != s_laidOut.end() && laidOut->second.all)) {
         json = "\"all\"";
     } else {
         if (laidOut != s_laidOut.end()) {

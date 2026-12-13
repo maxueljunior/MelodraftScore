@@ -8965,6 +8965,67 @@ test.describe('light version', () => {
     await expect(panel).toBeHidden();
   });
 
+  // Item L10m5: the one page of the horizontal continuous view of a long score is asked for and drawn by the part of it
+  // near the view (leve_page_region_json), on a canvas over the page, again as the view scrolls past what it got and
+  // after an edit, which makes the page wider without drawing it all again
+  test('The horizontal continuous view of a long score, by the part in view', async ({ page }) => {
+    await start(page);
+    // (not openShort: two of its three pages are drawn in the page view)
+    await page.locator('#file').setInputFiles('tests/fixtures/canvas/triumph.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeAttached({ timeout: 60_000 });
+    const desk = page.locator('#score');
+    const sheet = page.locator('#score canvas.page');
+    const piece = page.locator('#score canvas.piece');
+    await page.locator('#view-mode').click();
+    await page.getByRole('menuitemcheckbox', { name: 'Visualização contínua (horizontal)', exact: true }).click();
+    await expect(sheet).toHaveCount(1);
+    await expect(piece).toHaveCount(1);
+    // The ink drawn: the dark pixels of the piece
+    const ink = () =>
+      piece.evaluate((c: HTMLCanvasElement) => {
+        const data = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+        let dark = 0;
+        for (let i = 0; i < data.length; i += 4) if (data[i] < 100 && data[i + 1] < 100 && data[i + 2] < 100) dark += 1;
+        return dark;
+      });
+    await expect.poll(ink).toBeGreaterThan(1000);
+    // (the page is far wider than what is drawn of it)
+    const drawnWidth = async () => (await piece.boundingBox())!.width;
+    expect(await drawnWidth()).toBeLessThan((await sheet.boundingBox())!.width / 2);
+    // Scrolled to the end: drawn there, with the music of the end
+    const at = () => piece.getAttribute('data-rect');
+    const first = await at();
+    await desk.evaluate((d) => (d.scrollLeft = d.scrollWidth));
+    await expect.poll(at).not.toBe(first);
+    await expect.poll(ink).toBeGreaterThan(1000);
+    // (from the view's left edge to the page's end: the view shows the margin past the page too)
+    const [view, drawn, whole] = await Promise.all([desk.boundingBox(), piece.boundingBox(), sheet.boundingBox()]);
+    expect(drawn!.x).toBeLessThanOrEqual(view!.x);
+    expect(drawn!.x + drawn!.width).toBeGreaterThanOrEqual(Math.min(view!.x + view!.width, whole!.x + whole!.width) - 1);
+    // Sixteenth notes in the first bar: the page takes its new width, and is drawn again where the view is
+    const width = async () => Math.round((await sheet.boundingBox())!.width);
+    const before = await width();
+    const idle = () => page.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
+    await desk.focus();
+    await page.keyboard.press('Control+Home');
+    await idle();
+    await page.keyboard.press('n');
+    await idle();
+    await page.keyboard.press('3');
+    for (let i = 0; i < 16; i += 1) await page.keyboard.press(i % 2 ? 'd' : 'c');
+    await idle();
+    await expect.poll(width).not.toBe(before);
+    await expect(sheet).toHaveCount(1);
+    await expect(piece).toHaveCount(1);
+    await expect.poll(ink).toBeGreaterThan(1000);
+    await page.keyboard.press('Escape');
+    // The page view: its pages drawn whole again
+    await page.locator('#view-mode').click();
+    await page.getByRole('menuitemcheckbox', { name: 'Visualização da página', exact: true }).click();
+    await expect(sheet).toHaveCount(3);
+    await expect(piece).toHaveCount(0);
+  });
+
   // Item L10j2: the pages the desktop has in QML: what a style turns off or hides, the pictures, the sizes, the texts and
   // the reset buttons of more than one style
   test('Format > Style: the pages of the measure numbers, the time signatures and the lines', async ({ page }) => {
