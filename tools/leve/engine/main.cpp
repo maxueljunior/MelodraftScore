@@ -4106,8 +4106,9 @@ int leve_heap_used_kb()
 
 //! The selected elements of page `page`, drawn in their selection color as the desktop's view draws them
 //! (EngravingItem::curColor out of printing), in the units and the form of leve_page_json: the page draws them over
-//! itself. Null when the page has none. The caller frees the result with leve_free.
-char* leve_selection_page_json(int page)
+//! itself. Null when the page has none. The caller frees the result with leve_free. Item L10m6: with `region` (x, y,
+//! width, height on the page, in its units), only the selected elements in it (Page::items, as leve_page_region_json).
+static char* selectionJsonOf(int page, const RectF* region)
 {
     Score* score = drawnScore();
     if (!score || page < 0 || page >= static_cast<int>(score->npages())) {
@@ -4120,11 +4121,24 @@ char* leve_selection_page_json(int page)
             items.push_back(item);
         }
     }
+    //! Paint::paintItems' order. Item L10m6: all the page's selected elements sorted, then those out of the region left
+    //! out, so that the region's come in the whole page's order (std::sort is not stable: as leve_page_region_json).
+    std::sort(items.begin(), items.end(), elementLessThan);
+    if (region && !items.empty()) {
+        const double toEngine = mu::engraving::DPI / DrawData::CANVAS_DPI;
+        const RectF frame(region->x() * toEngine, region->y() * toEngine, region->width() * toEngine, region->height() * toEngine);
+        std::unordered_set<const EngravingItem*> inside;
+        if (frame.isValid()) {
+            for (const EngravingItem* item : p->items(frame)) {
+                inside.insert(item);
+            }
+        }
+        items.erase(std::remove_if(items.begin(), items.end(), [&inside](const EngravingItem* item) { return !inside.count(item); }),
+                    items.end());
+    }
     if (items.empty()) {
         return nullptr;
     }
-    //! Paint::paintItems' order
-    std::sort(items.begin(), items.end(), elementLessThan);
 
     std::shared_ptr<rendering::IScoreRenderer> renderer
         = modularity::globalIoc()->resolve<rendering::IScoreRenderer>(MODULE);
@@ -4154,6 +4168,21 @@ char* leve_selection_page_json(int page)
     std::memcpy(out, json.constData(), json.size());
     out[json.size()] = 0;
     return out;
+}
+
+char* leve_selection_page_json(int page)
+{
+    return selectionJsonOf(page, nullptr);
+}
+
+//! Item L10m6: the selected elements of the part of page `page` at (x, y), `width` by `height` in the units of
+//! leve_page_json, drawn as leve_selection_page_json draws them: the page asks for the selection of only the part it
+//! asks for of the one page of a continuous view (leve_page_region_json). Null when that part has none. Freed with
+//! leve_free.
+char* leve_selection_region_json(int page, double x, double y, double width, double height)
+{
+    const RectF region(x, y, width, height);
+    return selectionJsonOf(page, &region);
 }
 
 //! Item L10m4: the panel of the horizontal continuous view, which the desktop paints over the score at the left of the

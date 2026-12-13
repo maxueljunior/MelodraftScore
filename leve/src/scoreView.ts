@@ -36,6 +36,11 @@ type Rect = [number, number, number, number];
 /** Item L10m5: a part of a page in its units (the engine's): x, y, width, height. */
 export type Region = [number, number, number, number];
 
+/** Item L10m6: whether two parts of a page are the same (none: the whole page). */
+function sameRegion(a?: Region, b?: Region): boolean {
+  return a === b || (!!a && !!b && a.every((v, i) => v === b[i]));
+}
+
 interface Slot {
   index: number;
   size: PageSize;
@@ -105,8 +110,10 @@ export class ScoreView {
    *  (null for a page that turned out to have none), and the range's outline, laid over the pages. */
   private selection: SelectionState | null = null;
   private input: SelectionState['input'] = null;
-  private readonly overlays = new Map<number, DrawPage | null>();
-  private readonly overlayLoading = new Set<number>();
+  /** Item L10m6: each with the part of the page it was asked for (as the page's draw commands, `regions`), none for
+   *  the whole page; one being asked for is in `overlayLoading`, and only its answer is kept. */
+  private readonly overlays = new Map<number, { page: DrawPage | null; region?: Region }>();
+  private readonly overlayLoading = new Map<number, { region?: Region }>();
   private selectionGeneration = 0;
   private rangeEls: HTMLElement[] = [];
   /** The note input cursor (item L3f2: NoteInputCursor::paint), laid over the page it is on. */
@@ -165,17 +172,17 @@ export class ScoreView {
   private readonly onDrawn: (index: number, canvas: HTMLCanvasElement | null) => void;
 
   private readonly label: (index: number, count: number) => string;
-  private readonly loadSelection: (index: number) => Promise<DrawPage | null>;
+  private readonly loadSelection: (index: number, region?: Region) => Promise<DrawPage | null>;
 
   /** `onDrawn` is given the page's canvas when it was drawn whole, null when a piece of it was. `loadSelection` gives
-   *  a page's selected elements drawn in their selection colors (item L5j). `load` gives a page's draw commands, or
-   *  with a region (item L10m5) those of its elements there. */
+   *  a page's selected elements drawn in their selection colors (item L5j), and `load` a page's draw commands, or
+   *  with a region (items L10m5 and L10m6) those of its elements there. */
   constructor(
     scroller: HTMLElement,
     load: (index: number, region?: Region) => Promise<DrawPage>,
     onDrawn: (index: number, canvas: HTMLCanvasElement | null) => void = () => {},
     label: (index: number, count: number) => string = (index, count) => `Page ${index + 1} of ${count}`,
-    loadSelection: (index: number) => Promise<DrawPage | null> = () => Promise.resolve(null),
+    loadSelection: (index: number, region?: Region) => Promise<DrawPage | null> = () => Promise.resolve(null),
   ) {
     this.scroller = scroller;
     this.loadSelection = loadSelection;
@@ -1046,8 +1053,9 @@ export class ScoreView {
       for (const index of pages) {
         this.kept.delete(index);
         this.regions.delete(index);
-        // (the selection drawn over it too)
+        // (the selection drawn over it too, and one asked for before the change)
         this.overlays.delete(index);
+        this.overlayLoading.delete(index);
         const slot = this.slots[index];
         if (slot?.drawnScale) slot.drawnScale = 0;
       }
@@ -1213,9 +1221,11 @@ export class ScoreView {
       // (item L10m5: the draw commands of a region that does not hold the piece to draw are asked for again; the page
       // shows what it showed meanwhile)
       const page = this.covers(slot, scale) ? this.kept.get(slot.index) : undefined;
-      if (page && this.selection?.pages.includes(slot.index) && !this.overlays.has(slot.index)) {
-        // Drawn once its selection is here too: until then the page keeps what it showed.
-        if (!this.overlayLoading.has(slot.index)) this.fetchOverlay(slot.index);
+      if (page && this.selection?.pages.includes(slot.index) && !this.overlayFits(slot.index)) {
+        // Drawn once its selection is here too, of the same part of the page (item L10m6): until then the page keeps
+        // what it showed.
+        const region = this.regions.get(slot.index);
+        if (!this.overlayAsked(slot.index, region)) this.fetchOverlay(slot.index, region);
       } else if (page) {
         this.draw(slot, page);
       } else if (!slot.loading && this.inFlight < IN_FLIGHT) {
@@ -1328,6 +1338,11 @@ export class ScoreView {
     const region = this.regionOf(slot) ?? undefined;
     slot.loading = true;
     this.inFlight += 1;
+    // (item L10m6: the selection of the same part asked for with it, so that the two come together)
+    const overlay = this.overlays.get(slot.index);
+    if (this.selection?.pages.includes(slot.index) && !(overlay && sameRegion(overlay.region, region)) && !this.overlayAsked(slot.index, region)) {
+      this.fetchOverlay(slot.index, region);
+    }
     this.load(slot.index, region)
       .then((page) => {
         if (generation !== this.generation) return;
@@ -1342,19 +1357,34 @@ export class ScoreView {
       });
   }
 
-  private fetchOverlay(index: number): void {
+  /** Item L10m6: whether the selection kept for the page is of the part of it its kept draw commands are. */
+  private overlayFits(index: number): boolean {
+    const overlay = this.overlays.get(index);
+    return overlay !== undefined && sameRegion(overlay.region, this.regions.get(index));
+  }
+
+  /** Item L10m6: whether the selection of that part of the page is being asked for. */
+  private overlayAsked(index: number, region?: Region): boolean {
+    const asked = this.overlayLoading.get(index);
+    return asked !== undefined && sameRegion(asked.region, region);
+  }
+
+  private fetchOverlay(index: number, region?: Region): void {
     const generation = this.generation;
     const selectionGeneration = this.selectionGeneration;
-    this.overlayLoading.add(index);
-    this.loadSelection(index)
+    const asked = { region };
+    this.overlayLoading.set(index, asked);
+    this.loadSelection(index, region)
       .catch((error: unknown) => {
         console.error(`selection on page ${index + 1}:`, error);
         return null;
       })
       .then((overlay) => {
         if (generation !== this.generation || selectionGeneration !== this.selectionGeneration) return;
+        // (one asked for after it, of another part or after a change, is the one kept)
+        if (this.overlayLoading.get(index) !== asked) return;
         this.overlayLoading.delete(index);
-        this.overlays.set(index, overlay);
+        this.overlays.set(index, { page: overlay, region });
         this.schedule();
       });
   }
@@ -1422,7 +1452,7 @@ export class ScoreView {
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     // The selected elements drawn again over the page, in their selection colors (item L5j)
-    const overlay = this.selection?.pages.includes(slot.index) ? this.overlays.get(slot.index) : null;
+    const overlay = this.selection?.pages.includes(slot.index) ? this.overlays.get(slot.index)?.page : null;
     const drawn = drawPage(ctx, page, scale, left, top, scale, false, again ? Infinity : MASK_BUDGET_MS);
     const overlayDrawn = !overlay || drawPage(ctx, overlay, scale, left, top, scale, false, again ? Infinity : MASK_BUDGET_MS);
     if (!drawn || !overlayDrawn) {

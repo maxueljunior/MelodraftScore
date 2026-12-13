@@ -3251,7 +3251,10 @@ async function handle(data: EngineRequest): Promise<void> {
         break;
       case 'selectionPage': {
         if (!engine || !opened) throw new Error('no score is open');
-        const json = text(engine.ccall('leve_selection_page_json', 'number', ['number'], [data.index]));
+        // (item L10m6: with a region, only the part of the page asked for, as the page's own draw commands)
+        const json = data.region
+          ? text(engine.ccall('leve_selection_region_json', 'number', ['number', 'number', 'number', 'number', 'number'], [data.index, ...data.region]))
+          : text(engine.ccall('leve_selection_page_json', 'number', ['number'], [data.index]));
         if (json === null) {
           reply({ id: data.id, ok: true, result: null });
           break;

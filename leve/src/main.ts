@@ -216,9 +216,10 @@ async function loadPage(index: number, notation?: number, dpi?: number, region?:
   return page;
 }
 
-/** A page's selected elements, drawn in their selection colors over it (item L5j); null when it has none. */
-async function loadSelectionPage(index: number): Promise<DrawPage | null> {
-  const drawn = await engine.request('selectionPage', { index });
+/** A page's selected elements, drawn in their selection colors over it (item L5j); null when it has none. Item L10m6:
+ *  `region`, only those in that part of the page (the part of it asked for with loadPage). */
+async function loadSelectionPage(index: number, region?: [number, number, number, number]): Promise<DrawPage | null> {
+  const drawn = await engine.request('selectionPage', { index, region });
   if (!drawn) return null;
   await Promise.all([fontsReady(drawn.fonts), loadImages(drawn.page)]);
   return drawn.page;

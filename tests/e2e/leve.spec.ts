@@ -9026,6 +9026,61 @@ test.describe('light version', () => {
     await expect(piece).toHaveCount(0);
   });
 
+  // Item L10m6: the selection drawn over the one page of the horizontal continuous view of a long score is asked for
+  // only in the part of the page asked for (leve_selection_region_json), again as the view scrolls past it
+  test('The selection over the horizontal continuous view of a long score, by the part in view', async ({ page }) => {
+    // The selection's requests to the worker: whether each named a part of the page
+    await page.addInitScript(() => {
+      const w = window as unknown as { leveSelectionAsked: boolean[] };
+      w.leveSelectionAsked = [];
+      const Original = Worker;
+      (window as unknown as { Worker: typeof Worker }).Worker = class extends Original {
+        postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]): void {
+          const m = message as { type?: string; region?: unknown } | null;
+          if (m?.type === 'selectionPage') w.leveSelectionAsked.push(Array.isArray(m.region));
+          super.postMessage(message, options as StructuredSerializeOptions);
+        }
+      };
+    });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/canvas/triumph.mscz');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeAttached({ timeout: 60_000 });
+    const desk = page.locator('#score');
+    const piece = page.locator('#score canvas.piece');
+    await page.locator('#view-mode').click();
+    await page.getByRole('menuitemcheckbox', { name: 'Visualização contínua (horizontal)', exact: true }).click();
+    await expect(piece).toHaveCount(1);
+    // The selection's blue (voice 1's) drawn on the piece
+    const blue = () =>
+      piece.evaluate((c: HTMLCanvasElement) => {
+        const data = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+        let count = 0;
+        for (let i = 0; i < data.length; i += 4) if (data[i] < 60 && data[i + 1] > 60 && data[i + 1] < 140 && data[i + 2] > 150) count += 1;
+        return count;
+      });
+    const asked = () => page.evaluate(() => (window as unknown as { leveSelectionAsked: boolean[] }).leveSelectionAsked);
+    const idle = () => page.evaluate(() => (window as unknown as { leveIdle: () => Promise<void> }).leveIdle());
+    await expect.poll(blue).toBe(0);
+    await desk.focus();
+    await page.keyboard.press('Control+a');
+    await idle();
+    await expect.poll(blue).toBeGreaterThan(1000);
+    // Scrolled to the end: the selection there drawn too, asked for with the part of the page there
+    const at = () => piece.getAttribute('data-rect');
+    const first = await at();
+    const before = (await asked()).length;
+    await desk.evaluate((d) => (d.scrollLeft = d.scrollWidth));
+    await expect.poll(at).not.toBe(first);
+    await expect.poll(blue).toBeGreaterThan(1000);
+    const all = await asked();
+    expect(all.length).toBeGreaterThan(before);
+    expect(all.every(Boolean)).toBe(true);
+    // Nothing selected: drawn without it
+    await page.keyboard.press('Escape');
+    await idle();
+    await expect.poll(blue).toBe(0);
+  });
+
   // Item L10j2: the pages the desktop has in QML: what a style turns off or hides, the pictures, the sizes, the texts and
   // the reset buttons of more than one style
   test('Format > Style: the pages of the measure numbers, the time signatures and the lines', async ({ page }) => {

@@ -1335,8 +1335,9 @@ export type EngineRequest =
   | { id: number; type: 'selectClear' }
   /** The selection as it is (after the view changed). */
   | { id: number; type: 'selection' }
-  /** The selected elements of a page, drawn in their selection colors (leve_selection_page_json); null when it has none. */
-  | { id: number; type: 'selectionPage'; index: number }
+  /** The selected elements of a page, drawn in their selection colors (leve_selection_page_json); null when it has none.
+   *  Item L10m6: `region`, only those in that part of the page, as the 'page' request's (leve_selection_region_json). */
+  | { id: number; type: 'selectionPage'; index: number; region?: [number, number, number, number] }
   /** Item L10m4: the panel of the horizontal continuous view (leve_continuous_panel): `x`, where the view's left edge
    *  is on the page, and `width`, the width the answer before gave (0 at first), in the units of its draw commands. */
   | { id: number; type: 'continuousPanel'; x: number; width: number }
