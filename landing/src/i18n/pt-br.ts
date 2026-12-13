@@ -130,6 +130,49 @@ export default {
       },
     },
     workshop: 'Na oficina: um motor próprio, mais rápido. Trabalho em andamento.',
+    obi: ['NTV 4.7.6', 'Grátis', 'Sem cadastro', 'Nada para instalar', 'Computador e tablet', 'GPL-3.0'],
+    faq: {
+      side: 'Lado C',
+      title: 'Perguntas',
+      items: [
+        {
+          q: 'O que é o Notavia?',
+          a: 'O Notavia é um editor de partituras grátis que roda numa aba do navegador. É o programa de computador, feito do código-fonte do MuseScore Studio 4.7.6: os mesmos menus, a mesma gravura, os mesmos arquivos.',
+        },
+        {
+          q: 'O Notavia é grátis?',
+          a: 'Sim. O Notavia é grátis e de código aberto, sob a GPL-3.0. Não tem cadastro, nem conta, nem plano pago.',
+        },
+        {
+          q: 'Preciso instalar alguma coisa?',
+          a: 'Não. O Notavia abre no navegador. A primeira visita baixa cerca de 22 MB, e os sons, mais uns 51 MB na primeira reprodução. Depois, abre do cache do navegador.',
+        },
+        {
+          q: 'Funciona no Chromebook, no tablet ou no celular?',
+          a: 'Funciona no computador, Chromebook incluído, e no tablet, com a interface maior, uma barra de toque para escrever as notas e uma caneta que funciona como o mouse. No celular, ainda não.',
+        },
+        {
+          q: 'Abre arquivos do MuseScore?',
+          a: 'Sim. O Notavia abre o que o programa de computador abre, do .mscz e do MusicXML em diante, e salva de volta no seu computador.',
+        },
+        {
+          q: 'Para quais formatos posso exportar?',
+          a: 'PDF, PNG, SVG, MIDI, MusicXML, MEI, MNX, Braille e LRC; áudio em MP3, WAV, OGG, FLAC e AAC; e um vídeo MP4 da partitura tocando.',
+        },
+        {
+          q: 'Onde ficam salvas as minhas partituras?',
+          a: 'No seu próprio computador: as partituras abrem dele e são salvas de volta nele. Se a aba fechar antes de você salvar, a próxima visita oferece a partitura de volta.',
+        },
+        {
+          q: 'O que fica de fora da versão no navegador?',
+          a: 'Os complementos e serviços on-line em volta do programa: Muse Sounds e Muse Sampler, plugins VST, Muse Hub e as contas do MuseScore.com e do Audio.com.',
+        },
+        {
+          q: 'O Notavia é o MuseScore?',
+          a: 'Não. O Notavia é um projeto independente, feito do código-fonte do MuseScore Studio 4.7.6, que é licenciado sob a GPL-3.0. Não é afiliado nem endossado pela Muse Group.',
+        },
+      ],
+    },
     notes: {
       // A soft hyphen: where the heading may break when its column is narrow.
       heading: 'Texto de contra­capa',

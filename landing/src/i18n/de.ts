@@ -130,6 +130,49 @@ export default {
       },
     },
     workshop: 'In der Werkstatt: eine eigene, schnellere Engine. In Arbeit.',
+    obi: ['NTV 4.7.6', 'Kostenlos', 'Ohne Anmeldung', 'Nichts zu installieren', 'Desktop und Tablet', 'GPL-3.0'],
+    faq: {
+      side: 'Seite C',
+      title: 'Fragen',
+      items: [
+        {
+          q: 'Was ist Notavia?',
+          a: 'Notavia ist ein kostenloses Notensatzprogramm, das in einem Browser-Tab läuft. Es ist das Desktop-Programm, gebaut aus dem Quellcode von MuseScore Studio 4.7.6: dieselben Menüs, derselbe Notensatz, dieselben Dateien.',
+        },
+        {
+          q: 'Ist Notavia kostenlos?',
+          a: 'Ja. Notavia ist kostenlos und Open Source, unter der GPL-3.0. Es gibt keine Anmeldung, kein Konto und kein Bezahlangebot.',
+        },
+        {
+          q: 'Muss ich etwas installieren?',
+          a: 'Nein. Notavia öffnet sich im Browser. Der erste Besuch lädt etwa 22 MB, die Klänge beim ersten Abspielen etwa 51 MB mehr. Danach öffnet es sich aus dem Browser-Cache.',
+        },
+        {
+          q: 'Läuft es auf Chromebook, Tablet oder Handy?',
+          a: 'Auf Computern, Chromebooks eingeschlossen, und auf Tablets, mit größerer Oberfläche, einer Touch-Leiste für die Noteneingabe und einem Stift, der wie die Maus funktioniert. Auf dem Handy noch nicht.',
+        },
+        {
+          q: 'Öffnet es MuseScore-Dateien?',
+          a: 'Ja. Notavia öffnet, was das Desktop-Programm öffnet, von .mscz und MusicXML an, und speichert zurück auf Ihren Computer.',
+        },
+        {
+          q: 'Wohin kann ich exportieren?',
+          a: 'PDF, PNG, SVG, MIDI, MusicXML, MEI, MNX, Braille und LRC; Audio als MP3, WAV, OGG, FLAC und AAC; und ein MP4-Video der Partitur beim Abspielen.',
+        },
+        {
+          q: 'Wo werden meine Partituren gespeichert?',
+          a: 'Auf Ihrem eigenen Computer: Partituren öffnen sich von dort und werden dorthin gespeichert. Schließt sich der Tab vor dem Speichern, bietet der nächste Besuch die Partitur wieder an.',
+        },
+        {
+          q: 'Was fehlt in der Browser-Version?',
+          a: 'Die Erweiterungen und Onlinedienste rund um das Programm: Muse Sounds und Muse Sampler, VST-Plugins, Muse Hub und die Konten bei MuseScore.com und Audio.com.',
+        },
+        {
+          q: 'Ist Notavia MuseScore?',
+          a: 'Nein. Notavia ist ein unabhängiges Projekt, gebaut aus dem Quellcode von MuseScore Studio 4.7.6, der unter der GPL-3.0 steht. Es ist weder mit Muse Group verbunden noch von ihr unterstützt.',
+        },
+      ],
+    },
     notes: {
       // A soft hyphen: where the heading may break when its column is narrow.
       heading: 'Platten­text',
