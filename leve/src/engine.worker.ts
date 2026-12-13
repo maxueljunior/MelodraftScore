@@ -3268,6 +3268,24 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result }, transfer);
         break;
       }
+      case 'continuousPanel': {
+        // Item L10m4: the panel of the horizontal continuous view (leve_continuous_panel)
+        if (!engine || !opened) throw new Error('no score is open');
+        const json = text(engine.ccall('leve_continuous_panel', 'number', ['number', 'number'], [data.x, data.width]));
+        if (json === null) {
+          reply({ id: data.id, ok: true, result: null });
+          break;
+        }
+        const head = JSON.parse(json) as { none?: true; width: number; keep: [number, number] | null };
+        if (head.none) {
+          reply({ id: data.id, ok: true, result: { none: true, width: head.width, keep: head.keep } });
+          break;
+        }
+        const { result, transfer } = await drawnFrom(json);
+        const drawn = result.page as DrawPage & { width: number; keep: [number, number] | null; rect: [number, number, number, number]; bg: [number, number, number, number] };
+        reply({ id: data.id, ok: true, result: { ...result, width: drawn.width, keep: drawn.keep, rect: drawn.rect, bg: drawn.bg } }, transfer);
+        break;
+      }
       case 'mixer':
         if (!engine || !opened) throw new Error('no score is open');
         reply({ id: data.id, ok: true, result: mixerState() });

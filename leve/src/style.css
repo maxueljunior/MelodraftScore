@@ -903,6 +903,8 @@ input {
   position: absolute;
   top: 0;
   left: 0;
+  /* (item L10m4: above the panel of the horizontal continuous view, as the desktop's cursor is above its view) */
+  z-index: 2;
   background: rgb(31 62 158 / 62%);
   pointer-events: none;
   will-change: transform;
@@ -1171,6 +1173,19 @@ input {
   flex: none;
   background: #fff;
   box-shadow: 0 18px 40px rgb(13 17 32 / 20%), 0 2px 4px rgb(13 17 32 / 12%);
+}
+/* Item L10m4: the panel of the horizontal continuous view (ContinuousPanel): a box over the page, and in it the canvas
+   the engine's panel is drawn on, stuck to the view's left edge as the view scrolls sideways. Over what else is laid
+   over the score, as the desktop paints it last; clicks go through to the score, as there. */
+.continuous-panel {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+.continuous-panel-canvas {
+  position: sticky;
+  left: 0;
+  display: block;
 }
 /* The piece of a page around the view, laid over the page when the page is too big to be drawn whole (item L2c) */
 .piece {

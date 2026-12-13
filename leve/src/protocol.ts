@@ -230,6 +230,15 @@ export interface DrawnPage {
   fonts: PageFont[];
 }
 
+/** Item L10m4: the panel of the horizontal continuous view (ContinuousPanel), which the view lays over the score at its
+ *  left edge: `width` goes back to the engine with the next request, which gives the same while the view's left edge
+ *  is from `keep[0]` up to `keep[1]` (null: unknown). Shown, `rect` is what it covers and `bg` its background, the
+ *  page's paper ([x, y, width, height], x from the view's left edge), with `page` and `fonts` its drawing; else `none`. */
+export type ContinuousPanel = { width: number; keep: [number, number] | null } & (
+  | { none: true }
+  | (DrawnPage & { none?: undefined; rect: [number, number, number, number]; bg: [number, number, number, number] })
+);
+
 /** Item L9h: the note input's shadow note (NotationInteraction::paint's ShadowNote), drawn in the units of the draw
  *  commands of the page it is on: `rect`, [x, y, width, height], what it covers (NotationInteraction::shadowNoteRect). */
 export interface ShadowNote extends DrawnPage {
@@ -1326,6 +1335,9 @@ export type EngineRequest =
   | { id: number; type: 'selection' }
   /** The selected elements of a page, drawn in their selection colors (leve_selection_page_json); null when it has none. */
   | { id: number; type: 'selectionPage'; index: number }
+  /** Item L10m4: the panel of the horizontal continuous view (leve_continuous_panel): `x`, where the view's left edge
+   *  is on the page, and `width`, the width the answer before gave (0 at first), in the units of its draw commands. */
+  | { id: number; type: 'continuousPanel'; x: number; width: number }
   /** Item L5j2: a selection action by its MuseScore code (the arrows, Shift and the arrows, Ctrl+A...: leve_select_action). */
   | { id: number; type: 'selectAction'; code: string }
   /** Item L5j2: a double click, as 'select' takes a click (leve_select_double). */
@@ -1561,6 +1573,7 @@ export type EngineResult = {
   selection: { selection: SelectionState; play: PlayState | null };
   contextMenu: ContextMenuState | null;
   selectionPage: DrawnPage | null;
+  continuousPanel: ContinuousPanel | null;
   selectAction: { selection: SelectionState; play: PlayState | null };
   selectDouble: { selection: SelectionState; play: PlayState | null };
   selectLasso: { selection: SelectionState; play: PlayState | null } | null;

@@ -41,6 +41,7 @@
 #include "engraving/dom/accidental.h"
 #include "engraving/dom/arpeggio.h"
 #include "engraving/dom/articulation.h"
+#include "engraving/dom/barline.h"
 #include "engraving/dom/bracketItem.h"
 #include "engraving/dom/breath.h"
 #include "engraving/dom/chord.h"
@@ -114,6 +115,8 @@
 #include "engraving/internal/engravingfontsprovider.h"
 #include "engraving/rendering/iscorerenderer.h"
 #include "engraving/rendering/single/singlerenderer.h"
+#include "engraving/rendering/score/layoutcontext.h"
+#include "engraving/rendering/score/tlayout.h"
 #include "engraving/dom/stem.h"
 #include "engraving/style/defaultstyle.h"
 #include "engraving/style/pagestyle.h"
@@ -4079,6 +4082,340 @@ char* leve_selection_page_json(int page)
     std::memcpy(out, json.constData(), json.size());
     out[json.size()] = 0;
     return out;
+}
+
+//! Item L10m4: the panel of the horizontal continuous view, which the desktop paints over the score at the left of the
+//! view (ContinuousPanel::paint, src/notationscene/qml/MuseScore/NotationScene/continuouspanel.cpp): the staff lines,
+//! the barline, the instruments' names, the clef, key and time signature of the measure there, and its number, in the
+//! invisible color. `x` is where the view's left edge is on the page and `width` the panel's width the call before gave
+//! (0 at first: ContinuousPanel::m_width), both in the units of leve_page_json. Gives "width", the width to give the
+//! next call, and "keep": [from, to], the `x` from which and up to which (not included) the next call gives the same
+//! (null: unknown). With the panel shown, "rect" and "bg", [x, y, w, h], what it covers and its background (which the
+//! page fills in its paper's color: NotationConfiguration::foregroundColor), and its draw commands in the form of
+//! leve_page_json, their x from the view's left edge; otherwise "none": true. Null out of the horizontal continuous
+//! view. Freed with leve_free.
+char* leve_continuous_panel(double x, double width)
+{
+    Score* score = drawnScore();
+    if (!score || score->layoutMode() != LayoutMode::LINE || score->pages().empty()) {
+        return nullptr;
+    }
+    const double toEngine = mu::engraving::DPI / DrawData::CANVAS_DPI;
+    const double scale = DrawData::CANVAS_DPI / mu::engraving::DPI;
+    //! (the view's left edge on the canvas: the one page of the horizontal view is at its origin)
+    const double offsetPanel = x * toEngine;
+    double panelWidth = width * toEngine;
+    const auto number = [scale](double value) { return std::to_string(value * scale); };
+    const auto range = [&number](double from, double to) { return "[" + number(from) + ", " + number(to) + "]"; };
+    const auto none = [&](const std::string& keep) {
+        return copyText("{\"none\": true, \"width\": " + number(panelWidth) + ", \"keep\": " + keep + "}");
+    };
+
+    Measure* measure = score->firstMeasure();
+    measure = measure ? measure->coveringMMRestOrThis() : nullptr;
+    System* system = measure ? measure->system() : nullptr;
+    if (!system) {
+        return none(range(-1e9, 1e9));
+    }
+    const double spatium = score->style().spatium();
+    if (panelWidth <= 0) {
+        panelWidth = measure->first()->x();
+    }
+
+    //! The panel's height, for the whole system
+    double height = 6 * spatium;
+    double y = system->staffYpage(0) + system->page()->pos().y();
+    double y2 = 0.0;
+    const size_t staffCount = score->nstaves();
+    for (staff_idx_t i = 0; i < staffCount; ++i) {
+        SysStaff* ss = system->staff(i);
+        if (!ss->show() || !score->staff(i)->show()) {
+            continue;
+        }
+        y2 = ss->y() + ss->bbox().height();
+    }
+    height += y2 + 6 * spatium;
+    y -= 6 * spatium;
+
+    //! The measure at the panel's right edge: the first staff lines there
+    Page* page = score->pages().front();
+    std::vector<EngravingItem*> el = page->items(RectF(offsetPanel + panelWidth, y, 1, height));
+    if (el.empty()) {
+        return none("null");
+    }
+    std::stable_sort(el.begin(), el.end(), elementLessThan);
+    const bool showInvisible = score->isShowInvisible();
+    const StaffLines* found = nullptr;
+    for (const EngravingItem* e : el) {
+        if (!e->visible() && !showInvisible) {
+            continue;
+        }
+        if (e->isStaffLines()) {
+            found = toStaffLines(e);
+            break;
+        }
+    }
+    Segment* seg = found ? score->tick2segmentMM(found->measure()->tick()) : nullptr;
+    if (!seg) {
+        return none("null");
+    }
+    const Measure* currentMeasure = found->measure();
+    //! (Page::items finds the staff lines whose rectangle the 1 wide one at the panel's edge meets: one unit kept off
+    //! each end, where the next measure's may be found first)
+    const RectF lines = found->pageBoundingRect();
+    const bool first = currentMeasure == score->firstMeasure();
+    //! Not shown while the first measure starts in the view (the names on the page are in view)
+    if (first && currentMeasure->canvasX() > offsetPanel) {
+        return none(range(lines.left() + 1 - panelWidth, std::min(lines.right() - 2 - panelWidth, currentMeasure->canvasX())));
+    }
+
+    const Fraction tick = currentMeasure->tick();
+    const Fraction currentTimeSigFraction = currentMeasure->timesig();
+    const std::shared_ptr<rendering::IScoreRenderer>& renderer = score->renderer();
+
+    //! The first pass: each element's widest
+    double lineWidthName = 0;
+    double widthClef = 0;
+    double widthKeySig = 0;
+    double widthTimeSig = 0;
+    const double xPosTimeSig = 0;
+    std::vector<Text*> names(staffCount, nullptr);
+    std::vector<Clef*> clefs(staffCount, nullptr);
+    std::vector<KeySig*> keySigs(staffCount, nullptr);
+    std::vector<TimeSig*> timeSigs(staffCount, nullptr);
+    std::vector<BarLine*> barLines(staffCount, nullptr);
+    Text* measureNumber = Factory::createText(seg, TextStyleType::DEFAULT, false);
+    measureNumber->setFlag(ElementFlag::MOVABLE, false);
+    measureNumber->setFamily(u"FreeSans");
+    measureNumber->setSizeIsSpatiumDependent(true);
+
+    for (const EngravingItem* e : el) {
+        if ((!e->visible() && !showInvisible) || !e->isStaffLines()) {
+            continue;
+        }
+        const staff_idx_t staffIdx = e->staffIdx();
+        const Staff* currentStaff = score->staff(staffIdx);
+        const Instrument* instrument = currentStaff->part()->instrument(tick);
+
+        // Staff name
+        const StaffNameList& staffNamesLong = instrument->longNames();
+        String staffName = staffNamesLong.empty() ? String() : staffNamesLong.front().name();
+        if (staffName.empty()) {
+            const StaffNameList& staffNamesShort = instrument->shortNames();
+            staffName = staffNamesShort.empty() ? String() : staffNamesShort.front().name();
+        }
+        Text*& nameText = names[staffIdx];
+        if (!nameText) {
+            nameText = Factory::createText(seg, TextStyleType::DEFAULT, false);
+            nameText->setFlag(ElementFlag::MOVABLE, false);
+            nameText->setFamily(u"FreeSans");
+            nameText->setSizeIsSpatiumDependent(true);
+        }
+        nameText->setParent(seg);
+        nameText->setXmlText(staffName);
+        nameText->setTrack(e->track());
+        nameText->mutldata()->reset();
+        renderer->layoutItem(nameText);
+        nameText->setPlainText(nameText->plainText());
+        nameText->mutldata()->reset();
+        renderer->layoutItem(nameText);
+        if (nameText->width() > lineWidthName && !nameText->xmlText().empty()) {
+            lineWidthName = nameText->width();
+        }
+
+        // Clef
+        Clef*& clef = clefs[staffIdx];
+        if (!clef) {
+            clef = Factory::createClef(seg, false);
+            clef->setTrack(e->track());
+        }
+        clef->setParent(seg);
+        clef->setClefType(currentStaff->clef(tick));
+        clef->mutldata()->reset();
+        renderer->layoutItem(clef);
+        widthClef = std::max(widthClef, clef->width());
+
+        // Key signature
+        KeySig*& keySig = keySigs[staffIdx];
+        if (!keySig) {
+            keySig = Factory::createKeySig(seg, false);
+            keySig->setHideNaturals(true);
+            keySig->setTrack(e->track());
+        }
+        keySig->setParent(seg);
+        keySig->setKeySigEvent(currentStaff->keySigEvent(tick));
+        keySig->mutldata()->reset();
+        renderer->layoutItem(keySig);
+        widthKeySig = std::max(widthKeySig, keySig->width());
+
+        // Time signature: the staff's own, or the measure's
+        TimeSig*& timeSig = timeSigs[staffIdx];
+        if (!timeSig) {
+            timeSig = Factory::createTimeSig(seg, false);
+            timeSig->setTrack(e->track());
+        }
+        timeSig->setParent(seg);
+        if (TimeSig* currentTimeSig = currentStaff->timeSig(tick)) {
+            timeSig->setFrom(currentTimeSig);
+        } else {
+            timeSig->setSig(currentTimeSigFraction, TimeSigType::NORMAL);
+        }
+        timeSig->mutldata()->reset();
+        renderer->layoutItem(timeSig);
+        widthTimeSig = std::max(widthTimeSig, timeSig->width());
+
+        // Barline
+        BarLine*& barLine = barLines[staffIdx];
+        if (!barLine) {
+            barLine = Factory::createBarLine(seg, false);
+            barLine->setBarLineType(BarLineType::NORMAL);
+            barLine->setTrack(e->track());
+        }
+        barLine->setParent(seg);
+        barLine->setSpanStaff(currentStaff->barLineSpan());
+        barLine->setSpanFrom(currentStaff->barLineFrom());
+        barLine->setSpanTo(currentStaff->barLineTo());
+        barLine->mutldata()->reset();
+        renderer->layoutItem(barLine);
+    }
+
+    const double clefLeftMargin = score->style().styleMM(Sid::clefLeftMargin);
+    const double keySigLeftMargin = score->style().styleMM(Sid::keysigLeftMargin);
+    const double timeSigLeftMargin = score->style().styleMM(Sid::timesigLeftMargin);
+    const double leftMarginTotal = clefLeftMargin + keySigLeftMargin + timeSigLeftMargin;
+    const double panelRightPadding = 5;
+
+    //! The new width (the desktop's oldWidth starts at 0 on each paint: the width is always the new one)
+    double newWidth = widthClef + widthKeySig + widthTimeSig + leftMarginTotal + panelRightPadding;
+    lineWidthName += spatium + clefLeftMargin + widthClef;
+    if (newWidth < lineWidthName) {
+        newWidth = lineWidthName;
+    }
+    panelWidth = newWidth;
+    RectF bg(0, y, panelWidth, height);
+    bg.setWidth(widthClef + widthKeySig + widthTimeSig + leftMarginTotal + panelRightPadding);
+
+    const Color color = currentMeasure->configuration()->invisibleColor();
+    measureNumber->setXmlText(String(u"#%1").arg(currentMeasure->no() + 1));
+    measureNumber->setColor(color);
+    measureNumber->mutldata()->reset();
+    renderer->layoutText1(measureNumber);
+    //! What it covers: the desktop paints on the whole view, and the measure number may reach past the panel's width
+    //! (as a long name may past its background)
+    const RectF rect(0, y, std::max(panelWidth, clefLeftMargin + widthClef + measureNumber->ldata()->bbox().right() + spatium), height);
+
+    std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
+    const bool wasPrinting = score->printing();
+    score->setPrinting(false);
+    {
+        //! As leve_selection_page_json sets the painter up, the view's left edge at the page's
+        Painter painter(provider, "leve");
+        painter.setAntialiasing(true);
+        const SizeF size = page->ldata()->bbox().size() / mu::engraving::DPI;
+        painter.setViewport(RectF(0.0, 0.0, std::lrint(size.width() * DrawData::CANVAS_DPI), std::lrint(size.height() * DrawData::CANVAS_DPI)));
+        painter.setWindow(RectF(0.0, 0.0, std::lrint(size.width() * mu::engraving::DPI), std::lrint(size.height() * mu::engraving::DPI)));
+        painter.beginObject("page_0");
+        rendering::PaintOptions opt;
+        opt.isPrinting = false;
+
+        // Measure number (laid out above)
+        PointF pos(clefLeftMargin + widthClef, y + measureNumber->height());
+        painter.translate(pos);
+        renderer->drawItem(measureNumber, &painter, opt);
+        painter.translate(-pos);
+
+        //! The second pass draws them
+        for (const EngravingItem* e : el) {
+            if ((!e->visible() && !showInvisible) || !e->isStaffLines()) {
+                continue;
+            }
+            painter.save();
+            const staff_idx_t staffIdx = e->staffIdx();
+            const Staff* currentStaff = score->staff(staffIdx);
+            pos = PointF(0.0, e->pagePos().y());
+            painter.translate(pos);
+
+            // Staff lines
+            StaffLines newStaffLines(*toStaffLines(e));
+            newStaffLines.setParent(seg->measure());
+            newStaffLines.setTrack(e->track());
+            {
+                rendering::score::LayoutContext cntx(newStaffLines.score());
+                rendering::score::TLayout::layoutForWidth(&newStaffLines, bg.width(), cntx);
+            }
+            newStaffLines.setColor(color);
+            renderer->drawItem(&newStaffLines, &painter, opt);
+
+            // Barline
+            BarLine* barLine = barLines[staffIdx];
+            barLine->setColor(color);
+            renderer->drawItem(barLine, &painter, opt);
+
+            // Staff name
+            if (currentStaff->part()->staff(0) == currentStaff) {
+                pos = PointF(clefLeftMargin + widthClef, -spatium * 2);
+                painter.translate(pos);
+                names[staffIdx]->setColor(color);
+                renderer->drawItem(names[staffIdx], &painter, opt);
+                painter.translate(-pos);
+            }
+
+            double posX = 0.0;
+
+            // Clef
+            Clef* clef = clefs[staffIdx];
+            clef->setColor(color);
+            posX += clefLeftMargin;
+            const PointF clefPos(posX, clef->pos().y());
+            painter.translate(clefPos);
+            renderer->drawItem(clef, &painter, opt);
+            painter.translate(-clefPos);
+            posX += widthClef;
+
+            // Key signature
+            KeySig* keySig = keySigs[staffIdx];
+            keySig->setColor(color);
+            posX += keySigLeftMargin;
+            const PointF ksPos(posX, 0.0);
+            painter.translate(ksPos);
+            renderer->drawItem(keySig, &painter, opt);
+            painter.translate(-ksPos);
+
+            posX += widthKeySig + xPosTimeSig;
+
+            // Time signature
+            TimeSig* timeSig = timeSigs[staffIdx];
+            timeSig->setColor(color);
+            posX += timeSigLeftMargin;
+            const PointF tsPos(posX, 0.0);
+            painter.translate(tsPos);
+            renderer->drawItem(timeSig, &painter, opt);
+            painter.translate(-tsPos);
+
+            painter.restore();
+        }
+        painter.endObject();
+    }
+    score->setPrinting(wasPrinting);
+    delete measureNumber;
+    muse::DeleteAll(names);
+    muse::DeleteAll(clefs);
+    muse::DeleteAll(keySigs);
+    muse::DeleteAll(timeSigs);
+    muse::DeleteAll(barLines);
+
+    double from = lines.left() + 1 - panelWidth;
+    if (first) {
+        from = std::max(from, currentMeasure->canvasX());
+    }
+    textsDrawn(*provider->drawData(), provider->drawData()->item);
+    ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
+    const std::string head = "{\"width\": " + number(panelWidth) + ", \"keep\": " + range(from, lines.right() - 2 - panelWidth)
+                             + ", \"rect\": [" + number(rect.x()) + ", " + number(rect.y()) + ", " + number(rect.width()) + ", "
+                             + number(rect.height()) + "], \"bg\": [" + number(bg.x()) + ", " + number(bg.y()) + ", "
+                             + number(bg.width()) + ", " + number(bg.height()) + "], ";
+    const std::string drawn(reinterpret_cast<const char*>(json.constData()), json.size());
+    return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
 }
 
 //! A tag of the score's information (File > Project properties), such as workTitle, in UTF-8; empty when it has

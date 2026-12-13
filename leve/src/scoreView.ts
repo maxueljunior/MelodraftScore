@@ -3,7 +3,7 @@
 // own canvas; a bigger one (from 400% on a computer, item L2c) only in the piece of it around the view, on a canvas laid
 // over the page, drawn again as the view scrolls past it. Zooming redraws at the new size.
 import { drawPage, loadImages, makeTextMasks, type DrawPage } from './draw';
-import type { GripsState, LassoRect, LoopMarker, PageSize, PlayCursor, SelectionState, ShadowNote, TextEditState } from './protocol';
+import type { ContinuousPanel, GripsState, LassoRect, LoopMarker, PageSize, PlayCursor, SelectionState, ShadowNote, TextEditState } from './protocol';
 
 /** CSS pixels per engine unit at 100%: the engine's unit is 1/360 inch, CSS has 96 pixels per inch. */
 export const CSS_PX_PER_UNIT = 96 / 360;
@@ -134,6 +134,21 @@ export class ScoreView {
   private readonly textEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   private text: TextEditState | null = null;
   readonly textInput = Object.assign(document.createElement('textarea'), { className: 'text-edit-input' });
+  /** Item L10m4: the panel of the horizontal continuous view (ContinuousPanel), drawn by the engine on a canvas that
+   *  sticks to the view's left edge (`position: sticky`, so scrolling moves it with no frame late) inside a box laid
+   *  over the page, as the desktop paints it over the score: the names, clef, key and time signature of the measure
+   *  there. Asked again only when the view's left edge leaves the range where the engine said it stays the same. */
+  private readonly panelBox = Object.assign(document.createElement('div'), { className: 'continuous-panel' });
+  private readonly panelEl = Object.assign(document.createElement('canvas'), { className: 'continuous-panel-canvas' });
+  private panel: (ContinuousPanel & { none?: undefined }) | null = null;
+  /** The engine's width of the panel (ContinuousPanel::m_width), kept while it is hidden too, in page units. */
+  private panelWidth = 0;
+  private panelKeep: [number, number] | null = null;
+  private panelAsked: number | null = null;
+  private panelGeneration = 0;
+  /** Item L10m4: whether the notation shown is in the horizontal continuous view, and how its panel is asked for. */
+  panelWanted: () => boolean = () => false;
+  panelLoad: ((x: number, width: number) => Promise<ContinuousPanel | null>) | null = null;
 
   private readonly scroller: HTMLElement;
   private readonly load: (index: number) => Promise<DrawPage>;
@@ -161,6 +176,9 @@ export class ScoreView {
     scroller.append(this.pages);
     this.cursorEl.className = 'play-cursor';
     this.cursorEl.hidden = true;
+    this.panelBox.hidden = true;
+    this.panelBox.setAttribute('aria-hidden', 'true');
+    this.panelBox.append(this.panelEl);
     for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const) {
       scroller.addEventListener(type, () => (this.userScrolled = performance.now()), { passive: true });
     }
@@ -179,7 +197,7 @@ export class ScoreView {
     });
     for (const type of ['pointerup', 'pointercancel'] as const) addEventListener(type, () => (this.intentHeld = false));
     const moved = () => {
-      if (this.byPieces) this.schedule();
+      if (this.byPieces || this.panelWanted()) this.schedule();
       if (this.intentHeld || performance.now() - this.userIntent < 400) this.onUserScroll?.();
     };
     scroller.addEventListener('scroll', moved, { passive: true });
@@ -267,6 +285,8 @@ export class ScoreView {
     this.placeGrips();
     this.text = null;
     this.placeText();
+    // (ContinuousPanel::setNotation: its width starts again)
+    this.resetPanel();
   }
 
   /** Item L10c: shows the text edited, or hides it with null. */
@@ -744,8 +764,11 @@ export class ScoreView {
     const top = slot.canvas.offsetTop + y * scale;
     const right = left + w * scale;
     const bottom = top + h * scale;
+    // Item L10m4: in the horizontal continuous view, not under the panel at the left (adjustCanvasPosition's
+    // continuousPanelWidth)
+    const panel = this.panelShownWidth();
     if (right > s.scrollLeft + s.clientWidth) s.scrollLeft = right - s.clientWidth;
-    if (left < s.scrollLeft) s.scrollLeft = left;
+    if (left < s.scrollLeft + panel) s.scrollLeft = left - panel;
     if (bottom > s.scrollTop + s.clientHeight) s.scrollTop = bottom - s.clientHeight;
     if (top < s.scrollTop) s.scrollTop = top;
   }
@@ -896,8 +919,10 @@ export class ScoreView {
     const width = parseFloat(this.cursorBox.width);
     const height = parseFloat(this.cursorBox.height);
     const marginX = Math.min(48, s.clientWidth / 8);
-    if (left < s.scrollLeft + marginX || left + width > s.scrollLeft + s.clientWidth - marginX) {
-      s.scrollLeft = left - s.clientWidth * 0.15;
+    // (item L10m4: and not under the panel of the horizontal continuous view)
+    const panel = this.panelShownWidth();
+    if (left < s.scrollLeft + panel + marginX || left + width > s.scrollLeft + s.clientWidth - marginX) {
+      s.scrollLeft = left - panel - s.clientWidth * 0.15;
     }
     if (top < s.scrollTop || top + height > s.scrollTop + s.clientHeight) {
       // The whole system when it fits; its top otherwise.
@@ -989,6 +1014,7 @@ export class ScoreView {
     this.placeShadow();
     this.placeGrips();
     this.placeText();
+    this.placePanel();
     this.onLayout?.();
   }
 
@@ -999,6 +1025,11 @@ export class ScoreView {
    *  with `pages`, only those (the ones its layouts laid out, as many and as large as before): the others keep their
    *  drawings. The engine answers in order, so what comes after this was drawn after the change. */
   reload(pages?: number[]): void {
+    // Item L10m4: the panel is asked for again (what it shows may have changed), and shows the one before meanwhile
+    this.panelGeneration += 1;
+    this.panelKeep = null;
+    this.panelAsked = null;
+    if (this.panelWanted()) this.schedule();
     if (pages) {
       for (const index of pages) {
         this.kept.delete(index);
@@ -1023,6 +1054,7 @@ export class ScoreView {
     for (const slot of this.slots) slot.drawnScale = 0;
     this.schedule();
     this.placeShadow();
+    this.placePanel();
     matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => this.redrawAll(), { once: true });
   }
 
@@ -1124,6 +1156,105 @@ export class ScoreView {
         this.fetch(slot);
       }
     }
+    this.updatePanel();
+  }
+
+  /** Item L10m4: the width the panel of the horizontal continuous view keeps at the view's left, in CSS pixels
+   *  (ContinuousPanel::width, kept while the panel is hidden too), 0 out of that view. */
+  private panelShownWidth(): number {
+    return this.panelWanted() ? this.panelWidth * CSS_PX_PER_UNIT * this.zoomValue : 0;
+  }
+
+  /** Item L10m4: where the view's left edge is on the page (the one page of the horizontal view), in its units. */
+  private panelX(): number | null {
+    const slot = this.slots[0];
+    return slot ? (this.scroller.scrollLeft - slot.canvas.offsetLeft) / (CSS_PX_PER_UNIT * this.zoomValue) : null;
+  }
+
+  /** Item L10m4: asks the engine for the panel when the view's left edge left the range where it stays the same, one
+   *  request at a time (the answer asks again when the view moved meanwhile). */
+  private updatePanel(): void {
+    if (!this.panelLoad || !this.slots.length || !this.panelWanted()) {
+      if (this.panel || this.panelWidth || this.panelKeep || this.panelAsked !== null) this.resetPanel();
+      return;
+    }
+    // (two fingers stretch the pages: asked once they let go)
+    if (this.pages.style.transform) return;
+    const x = this.panelX()!;
+    const keep = this.panelKeep;
+    if ((keep && x >= keep[0] && x < keep[1]) || this.panelAsked !== null) return;
+    const generation = this.panelGeneration;
+    this.panelAsked = x;
+    this.panelLoad(x, this.panelWidth)
+      .then((panel) => {
+        if (generation !== this.panelGeneration) return;
+        if (panel) this.panelWidth = panel.width;
+        // (null: not in the horizontal view, as far as the engine knows: asked again after a change)
+        this.panelKeep = panel ? panel.keep : [-Infinity, Infinity];
+        this.panel = panel && !panel.none ? panel : null;
+        this.placePanel();
+      })
+      .catch((error: unknown) => console.error('continuous panel:', error))
+      .finally(() => {
+        if (generation !== this.panelGeneration) return;
+        const asked = this.panelAsked;
+        this.panelAsked = null;
+        if (this.panelX() !== asked) this.updatePanel();
+      });
+  }
+
+  /** Item L10m4: no panel, and its width starts again (ContinuousPanel::setNotation). */
+  private resetPanel(): void {
+    this.panelGeneration += 1;
+    this.panel = null;
+    this.panelWidth = 0;
+    this.panelKeep = null;
+    this.panelAsked = null;
+    this.placePanel();
+  }
+
+  /** Item L10m4: the panel drawn at the zoom now, over the page in a box of its size, its canvas at the view's left
+   *  edge (style.css: sticky), the background filled in the page's paper as the desktop fills it in its own
+   *  (NotationConfiguration::foregroundColor; here the page's white, .page in style.css). */
+  private placePanel(): void {
+    const panel = this.panel;
+    const slot = this.slots[0];
+    const canvas = this.panelEl;
+    if (!panel || !slot) {
+      this.panelBox.hidden = true;
+      canvas.width = 0;
+      canvas.height = 0;
+      return;
+    }
+    if (this.panelBox.parentElement !== this.pages) this.pages.append(this.panelBox);
+    const css = CSS_PX_PER_UNIT * this.zoomValue;
+    const ratio = devicePixelRatio;
+    const scale = css * ratio;
+    const box = this.panelBox.style;
+    box.left = `${slot.canvas.offsetLeft}px`;
+    box.top = `${slot.canvas.offsetTop}px`;
+    box.width = `${slot.size.width * css}px`;
+    box.height = `${slot.size.height * css}px`;
+    const [, y, w, h] = panel.rect;
+    // Whole pixels of the page's canvas, so its staff lines lie on the page's pixel rows
+    const top = Math.floor(y * scale);
+    canvas.width = Math.max(1, Math.ceil(w * scale));
+    canvas.height = Math.max(1, Math.ceil((y + h) * scale) - top);
+    const style = canvas.style;
+    style.marginTop = `${top / ratio}px`;
+    style.width = `${canvas.width / ratio}px`;
+    style.height = `${canvas.height / ratio}px`;
+    const ctx = canvas.getContext('2d')!;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const [bx, by, bw, bh] = panel.bg;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(Math.floor(bx * scale), Math.floor(by * scale) - top, Math.ceil(bw * scale), Math.ceil(bh * scale));
+    if (!drawPage(ctx, panel.page, scale, 0, top, scale, false, MASK_BUDGET_MS)) {
+      void makeTextMasks().then(() => {
+        if (this.panel === panel) this.placePanel();
+      });
+    }
+    this.panelBox.hidden = false;
   }
 
   private fetch(slot: Slot): void {

@@ -8912,6 +8912,59 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L10m4: the panel of the horizontal continuous view (ContinuousPanel): hidden while the first measure starts in
+  // the view, then at the view's left edge with the names, clef, key and time signature in the invisible color
+  test('The panel of the horizontal continuous view', async ({ page }) => {
+    await start(page);
+    await openShort(page, 'tests/fixtures/properties/lines/lines.mscz');
+    const desk = page.locator('#score');
+    const panel = page.locator('#score .continuous-panel');
+    const canvas = panel.locator('canvas');
+    await expect(panel).toBeHidden();
+    await page.locator('#view-mode').click();
+    await page.getByRole('menuitemcheckbox', { name: 'Visualização contínua (horizontal)', exact: true }).click();
+    await expect.poll(async () => {
+      const box = await page.locator('#score canvas.page').first().boundingBox();
+      return box ? box.width > box.height * 3 : false;
+    }).toBe(true);
+    await expect(panel).toBeHidden();
+    // The gray of the invisible elements (#808080) the panel draws, and the white of its background
+    const inks = () =>
+      canvas.evaluate((c: HTMLCanvasElement) => {
+        const data = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+        let gray = 0;
+        let white = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] > 200 && Math.abs(data[i] - 128) < 8 && data[i] === data[i + 1] && data[i] === data[i + 2]) gray += 1;
+          if (data[i + 3] === 255 && data[i] === 255 && data[i + 1] === 255 && data[i + 2] === 255) white += 1;
+        }
+        return { gray, white };
+      });
+    const leftEdge = async () => {
+      const [view, drawn] = await Promise.all([desk.boundingBox(), canvas.boundingBox()]);
+      return view && drawn ? Math.round(drawn.x - view.x) : null;
+    };
+    // Scrolled past the first measure: shown at the view's left edge, and it stays there as the view goes on
+    await desk.evaluate((d) => (d.scrollLeft = d.scrollWidth / 3));
+    await expect(panel).toBeVisible();
+    await expect.poll(leftEdge).toBe(0);
+    await expect.poll(async () => (await inks()).gray).toBeGreaterThan(100);
+    expect((await inks()).white).toBeGreaterThan(100);
+    await desk.evaluate((d) => (d.scrollLeft = (d.scrollWidth * 2) / 3));
+    await expect.poll(leftEdge).toBe(0);
+    await expect(panel).toBeVisible();
+    // Ctrl+Home: the first element, with the start of the score in view, and no panel
+    await desk.focus();
+    await page.keyboard.press('Control+Home');
+    await expect(panel).toBeHidden();
+    // Back at the start, and out of the horizontal view: none
+    await desk.evaluate((d) => (d.scrollLeft = d.scrollWidth / 2));
+    await expect(panel).toBeVisible();
+    await page.locator('#view-mode').click();
+    await page.getByRole('menuitemcheckbox', { name: 'Visualização da página', exact: true }).click();
+    await expect(panel).toBeHidden();
+  });
+
   // Item L10j2: the pages the desktop has in QML: what a style turns off or hides, the pictures, the sizes, the texts and
   // the reset buttons of more than one style
   test('Format > Style: the pages of the measure numbers, the time signatures and the lines', async ({ page }) => {

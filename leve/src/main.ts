@@ -35,6 +35,7 @@ import {
   type AudioFormat,
   type BraillePrefs,
   type ContextMenuState,
+  type ContinuousPanel,
   type EngineRequest,
   type HeldScores,
   type ImportOptions,
@@ -222,6 +223,13 @@ async function loadSelectionPage(index: number): Promise<DrawPage | null> {
   return drawn.page;
 }
 
+/** Item L10m4: the panel of the horizontal continuous view at the view's left edge `x` (ContinuousPanel). */
+async function loadPanel(x: number, width: number): Promise<ContinuousPanel | null> {
+  const panel = await engine.request('continuousPanel', { x, width });
+  if (panel && !panel.none) await fontsReady(panel.fonts);
+  return panel;
+}
+
 // --- The open scores
 
 interface OpenScore {
@@ -380,6 +388,9 @@ const view = new ScoreView(
   loadSelectionPage,
 );
 view.follow = playSettings.pan;
+// Item L10m4: the panel of the horizontal continuous view, at the view's left edge
+view.panelWanted = () => horizontalView();
+view.panelLoad = loadPanel;
 // Item L10c: the keyboard of the text edited (textEdit.ts)
 setupTextEdit({
   input: view.textInput,
