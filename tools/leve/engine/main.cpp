@@ -180,6 +180,9 @@ static Excerpt* s_viewPart = nullptr;
 static Score* s_exportScore = nullptr;
 //! Its part (the key of its mute and solo), null for the score itself.
 static const Excerpt* s_exportPart = nullptr;
+//! Item L10m2: the notations File > Export laid out in the page view, with the view mode each was in (ExportProjectScenario::
+//! exportScores: "Backup view modes", then setViewModes(notations, ViewMode::PAGE)), until leve_export_end
+static std::map<Score*, LayoutMode> s_exportViewModes;
 //! Each part's folder in the file it was opened from (Excerpts/<name>/), which a save renames, for its view settings.
 static std::map<const Excerpt*, String> s_partFolders;
 //! The score's parts as the desktop's MasterNotation holds them (its m_excerpts, item L7a): the order of the tabs and
@@ -651,6 +654,69 @@ static void showScoreFirst()
     s_score->setIsOpen(true);
 }
 
+//! Item L10m2: a notation's view mode as its view settings say it (NotationViewState::read, viewModeFromString of
+//! "notation"/"viewMode": "continuous_v" is the horizontal continuous view, LayoutMode::LINE, and "continuous_h" the
+//! vertical one, LayoutMode::SYSTEM, as the desktop names them); the page view for anything else and for none.
+static LayoutMode viewModeOf(const ByteArray& json)
+{
+    if (json.empty()) {
+        return LayoutMode::PAGE;
+    }
+    const String mode = JsonDocument::fromJson(json).rootObject().value("notation").toObject().value("viewMode").toString();
+    if (mode == u"float") {
+        return LayoutMode::FLOAT;
+    }
+    if (mode == u"continuous_v") {
+        return LayoutMode::LINE;
+    }
+    if (mode == u"continuous_h") {
+        return LayoutMode::SYSTEM;
+    }
+    if (mode == u"continuous_h_fixed") {
+        return LayoutMode::HORIZONTAL_FIXED;
+    }
+    return LayoutMode::PAGE;
+}
+
+//! Item L10m2: a notation's view settings as the desktop writes them (NotationViewState::write, viewModeToString, in
+//! QJsonDocument::toJson's indented form)
+static ByteArray viewSettingsJson(LayoutMode mode)
+{
+    const char* name = mode == LayoutMode::FLOAT ? "float"
+                       : mode == LayoutMode::LINE ? "continuous_v"
+                       : mode == LayoutMode::SYSTEM ? "continuous_h"
+                       : mode == LayoutMode::HORIZONTAL_FIXED ? "continuous_h_fixed" : "page";
+    const std::string json = std::string("{\n    \"notation\": {\n        \"viewMode\": \"") + name + "\"\n    }\n}\n";
+    return ByteArray(json.c_str());
+}
+
+//! Item L10m2: a notation laid out in a view mode (NotationPainting::setViewMode): nothing when it is in it already; a
+//! score not open (a part never shown) takes it and is laid out in it when opened.
+static void setViewMode(Score* score, LayoutMode mode)
+{
+    if (!score || score->layoutMode() == mode) {
+        return;
+    }
+    score->setLayoutMode(mode);
+    if (score->isOpen()) {
+        score->doLayout();
+    }
+}
+
+//! Item L10m2: NotationProject::doLoad reads each notation's view settings (the score's, and a part's from its folder
+//! when the part has one and the file is of version 4.4 or later), and each notation is laid out in its view mode when
+//! it is shown (AbstractNotationPaintView::onLoadNotation). Here at once, after the score was laid out in the page view
+//! as the desktop lays it out first.
+static void readViewModes(MscReader& reader)
+{
+    setViewMode(s_score, viewModeOf(reader.readViewSettingsJsonFile()));
+    for (Excerpt* excerpt : s_score->excerpts()) {
+        if (excerpt->hasFileName() && s_score->mscVersion() >= 440) {
+            setViewMode(excerpt->excerptScore(), viewModeOf(reader.readViewSettingsJsonFile(u"Excerpts/" + excerpt->fileName() + u"/")));
+        }
+    }
+}
+
 //! Item L5l10: the score's mixer gains the tracks the score gained and loses the ones it lost, as the desktop's audio
 //! engine, always on, leaves it (leve::playbackSyncTracks), after each change that can add or remove an instrument.
 static bool syncTracks(bool opening = false)
@@ -1115,6 +1181,7 @@ static void forgetOpenScore()
     s_viewPart = nullptr;
     s_exportScore = nullptr;
     s_exportPart = nullptr;
+    s_exportViewModes.clear();
     s_partFolders.clear();
     s_openMixerChanged = false;
     s_openMarkedOpen = false;
@@ -1130,7 +1197,7 @@ static void forgetOpenScore()
     s_openErrorCode = 0;
 }
 
-static int readMuseScoreFile(const io::path_t& filePath);
+static int readMuseScoreFile(const io::path_t& filePath, bool viewSettings = true);
 
 int leve_open(const char* path)
 {
@@ -1146,7 +1213,7 @@ int leve_open(const char* path)
 
 //! leve_open of a MuseScore file (NotationProject::load), also the template of File > New (item L10a2,
 //! NotationProject::loadTemplate): it becomes the score open. Returns 1, or 0 with the reader's error.
-static int readMuseScoreFile(const io::path_t& filePath)
+static int readMuseScoreFile(const io::path_t& filePath, bool viewSettings)
 {
     const std::string suffix = io::suffix(filePath);
     std::shared_ptr<EngravingProject> project = EngravingProject::create(nullptr);
@@ -1219,6 +1286,11 @@ static int readMuseScoreFile(const io::path_t& filePath)
     //! PlaybackController::setupSequenceTracks, as the desktop's audio engine adds the tracks (item L5l10)
     s_openMixerChanged = syncTracks(true);
     showScoreFirst();
+    //! Item L10m2: each notation in its view mode (a template's are not the new score's: NotationProject::createNew,
+    //! viewState()->makeDefault)
+    if (viewSettings) {
+        readViewModes(reader);
+    }
     return 1;
 }
 
@@ -4118,6 +4190,16 @@ char* leve_parts()
                          | (shown->markIrregularMeasures() ? 32 : 0);
         json += ", \"show\": " + std::to_string(show) + ", \"concertPitch\": "
                 + (shown->style().styleB(Sid::concertPitch) ? "true" : "false");
+        //! Item L10m2: its view mode (the status bar's: NotationStatusBarModel's ALL_VIEW_MODE_MAP, "page",
+        //! "continuous" the horizontal continuous view, "single" the vertical one; "float" and "fixed" the views the
+        //! status bar has not), and the size of its paper in the units of the pages (the style's page size, which the
+        //! zoom's fits take: NotationViewInputController::doZoomToPageWidth)
+        const LayoutMode mode = shown->layoutMode();
+        json += std::string(", \"viewMode\": \"")
+                + (mode == LayoutMode::LINE ? "continuous" : mode == LayoutMode::SYSTEM ? "single" : mode == LayoutMode::FLOAT ? "float"
+                   : mode == LayoutMode::HORIZONTAL_FIXED ? "fixed" : "page")
+                + "\", \"paper\": [" + std::to_string(shown->style().styleD(Sid::pageWidth) * DrawData::CANVAS_DPI) + ", "
+                + std::to_string(shown->style().styleD(Sid::pageHeight) * DrawData::CANVAS_DPI) + "]";
     }
     json += "}";
     return copyText(json);
@@ -7704,7 +7786,7 @@ int leve_new_score(const char* json)
     const auto titlePath = std::make_shared<LocalFileInfoProvider>(io::path_t(title.isEmpty() ? String(u"Untitled score") : title));
     MasterScore* score = nullptr;
     if (fromTemplate) {
-        if (readMuseScoreFile(io::path_t(templatePath)) != 1) {
+        if (readMuseScoreFile(io::path_t(templatePath), false) != 1) {
             return 0;
         }
         s_project->setFileInfoProvider(titlePath);
@@ -8201,6 +8283,31 @@ int leve_part_close(int excerpt)
     return 1;
 }
 
+//! Item L10m2: the pages of a notation in the page view (ExportProjectScenario::guessIsCreatingOnlyOneFile: one in another
+//! view mode is laid out in the page view, counted, and laid out in its own mode again)
+static size_t pageViewCount(Score* score)
+{
+    if (!score) {
+        return 0;
+    }
+    if (score->layoutMode() == LayoutMode::PAGE) {
+        return score->npages();
+    }
+    const LayoutMode mode = score->layoutMode();
+    score->setLayoutMode(LayoutMode::PAGE);
+    score->doLayout();
+    const size_t pages = score->npages();
+    score->setLayoutMode(mode);
+    score->doLayout();
+    return pages;
+}
+
+//! Item L10m2: the score's own pages in the page view, as File > Export counts them (pageViewCount)
+int leve_export_main_pages()
+{
+    return s_score ? static_cast<int>(pageViewCount(s_score)) : 0;
+}
+
 //! The notations of File > Export's "Select parts to export" (ExportDialogModel::init), as JSON: [{"name", "notation",
 //! "made", "pages"}] for the score's parts and the ones not made yet, sorted by MasterNotation::sortExcerpts (the
 //! score itself, first in the dialog, is not in it). "notation" is what leve_export_notation takes: the part's index in
@@ -8221,12 +8328,24 @@ char* leve_export_rows()
         const auto made = std::find(s_notation.begin(), s_notation.end(), rows[i]);
         const size_t notation = made != s_notation.end() ? static_cast<size_t>(made - s_notation.begin())
                                 : s_notation.size() + muse::indexOf(s_potential, rows[i]);
-        const Score* score = rows[i]->excerptScore();
+        Score* score = rows[i]->excerptScore();
+        //! (item L10m2: in the page view)
+        const size_t pages = made != s_notation.end() ? pageViewCount(score) : score ? score->npages() : 0;
         json += std::string(i ? ", " : "") + "{\"name\": " + jsonText(rows[i]->name()) + ", \"notation\": "
                 + std::to_string(notation) + ", \"made\": " + (made != s_notation.end() ? "true" : "false")
-                + ", \"pages\": " + std::to_string(score ? score->npages() : 0) + "}";
+                + ", \"pages\": " + std::to_string(pages) + "}";
     }
     return copyText(json + "]");
+}
+
+static void exportInPageView(Score* score)
+{
+    if (score && score->layoutMode() != LayoutMode::PAGE && !s_exportViewModes.count(score)) {
+        s_exportViewModes[score] = score->layoutMode();
+        //! (a part not open too, which the export lays out)
+        score->setLayoutMode(LayoutMode::PAGE);
+        score->doLayout();
+    }
 }
 
 //! The notation File > Export writes from now on (item L7b): -1 the score itself, a "notation" of leve_export_rows, or
@@ -8245,6 +8364,9 @@ int leve_export_notation(int notation, int prepare)
         return 0;
     }
     if (notation == -1) {
+        if (prepare) {
+            exportInPageView(s_score);
+        }
         s_exportScore = s_score;
         return 1;
     }
@@ -8263,6 +8385,7 @@ int leve_export_notation(int notation, int prepare)
         if (excerpt->excerptScore() && !excerpt->excerptScore()->autoLayoutEnabled()) {
             excerpt->excerptScore()->doLayout();
         }
+        exportInPageView(excerpt->excerptScore());
     }
     if (!excerpt->excerptScore()) {
         return 0;
@@ -8270,6 +8393,22 @@ int leve_export_notation(int notation, int prepare)
     s_exportScore = excerpt->excerptScore();
     s_exportPart = excerpt;
     return 1;
+}
+
+//! Item L10m2: File > Export is done (ExportProjectScenario::exportScores' DEFER, "Restore view modes"): each notation
+//! it laid out in the page view is laid out again in its own view mode. Returns 1 when one was (its pages changed back),
+//! else 0.
+int leve_export_end()
+{
+    const bool any = !s_exportViewModes.empty();
+    for (const auto& [score, mode] : s_exportViewModes) {
+        setViewMode(score, mode);
+        if (score == drawnScore()) {
+            mu::engraving::levePagesLaidOut(score, 0, 0, true);
+        }
+    }
+    s_exportViewModes.clear();
+    return any ? 1 : 0;
 }
 
 //! A part's own mute and solo as its file would be saved (Excerpts/<name>/audiosettings.json), for the page to keep
@@ -8431,9 +8570,10 @@ static bool writeFile(const char* path, const ByteArray& data)
 //! The rest of a project the desktop app writes (NotationProject::writeProject and MscSaver): the thumbnail, the
 //! audio settings (mixer, solo and mute) and the view settings, of the score and of each part. The score's audio
 //! settings are the mixer's (ProjectAudioSettings::write, leveaudiosettings.cpp), and each part's its own mute and
-//! solo (NotationSoloMuteState::write, item L7). The engine has no view state yet and cannot draw the thumbnail, so
-//! these are the opened file's own, written back as they were (a part's from its folder in that file: the save may
-//! have numbered the parts anew). A score imported from another format has none of those.
+//! solo (NotationSoloMuteState::write, item L7). The engine cannot draw the thumbnail, so it is the opened file's own;
+//! the view settings are the file's too while they say the view mode each notation is in (item L10m2), written back
+//! as they were (a part's from its folder in that file: the save may have numbered the parts anew). A score imported
+//! from another format has none of those.
 static void writeProjectExtras(MscWriter& writer)
 {
     ByteArray audio = leve::playbackAudioSettingsToWrite();
@@ -8459,12 +8599,15 @@ static void writeProjectExtras(MscWriter& writer)
         if (!thumbnail.empty()) {
             writer.writeThumbnailFile(thumbnail);
         }
-        ByteArray view = reader->readViewSettingsJsonFile();
-        if (!view.empty()) {
-            writer.writeViewSettingsJsonFile(view);
-        }
-    } else if (s_newScore) {
-        writer.writeViewSettingsJsonFile(defaultView);
+    }
+    //! Item L10m2: each notation's view mode (the status bar's): the file's view settings as they were while it is
+    //! theirs, else the desktop's for it (NotationViewState::write). A score imported keeps none until a mode other
+    //! than the page view is chosen.
+    const ByteArray view = reader ? reader->readViewSettingsJsonFile() : ByteArray();
+    if (!view.empty() && viewModeOf(view) == s_score->layoutMode()) {
+        writer.writeViewSettingsJsonFile(view);
+    } else if (!view.empty() || s_newScore || s_score->layoutMode() != LayoutMode::PAGE) {
+        writer.writeViewSettingsJsonFile(viewSettingsJson(s_score->layoutMode()));
     }
     //! Each part's view settings, then its mute and solo, in the order of the desktop's notations
     //! (NotationProject::writeProject).
@@ -8475,7 +8618,11 @@ static void writeProjectExtras(MscWriter& writer)
         if (reader && folder != s_partFolders.end() && !folder->second.empty()) {
             partView = reader->readViewSettingsJsonFile(u"Excerpts/" + folder->second + u"/");
         }
-        writer.writeViewSettingsJsonFile(partView.empty() ? defaultView : partView, prefix);
+        const LayoutMode partMode = excerpt->excerptScore() ? excerpt->excerptScore()->layoutMode() : LayoutMode::PAGE;
+        if (partView.empty()) {
+            partView = defaultView;
+        }
+        writer.writeViewSettingsJsonFile(viewModeOf(partView) == partMode ? partView : viewSettingsJson(partMode), prefix);
         ByteArray partAudio = leve::playbackAudioSettings().writePart(excerpt);
         if (!partAudio.empty()) {
             writer.writeAudioSettingsJsonFile(partAudio, prefix);

@@ -2067,9 +2067,11 @@ std::string rangeJson(const Score* score)
             }
         }
     }
+    //! Item L10m2: the system buttons only out of the horizontal continuous view (MeasuresSettingsModel::
+    //! updateScoreIsInPageView: viewMode() != LayoutMode::LINE)
     return "\"measures\": {\"systems\": " + std::to_string(systems.size()) + ", \"locked\": " + jsonBool(locked) + ", \"makeSystem\": "
-           + jsonBool(make) + "}, \"emptyStaves\": {\"hide\": " + jsonBool(hide) + ", \"show\": " + jsonBool(show) + ", \"reset\": "
-           + jsonBool(reset) + "}";
+           + jsonBool(make) + ", \"pageView\": " + jsonBool(score->layoutMode() != LayoutMode::LINE) + "}, \"emptyStaves\": {\"hide\": "
+           + jsonBool(hide) + ", \"show\": " + jsonBool(show) + ", \"reset\": " + jsonBool(reset) + "}";
 }
 
 //! Item L10h4: the Score and part synchronization section (PartsSettings.qml), null without it, and the Playback's

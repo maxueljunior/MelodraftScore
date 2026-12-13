@@ -67,7 +67,7 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
-- [ ] **L10m2. A visão contínua [Opus]**: Visualizar > visão de página, contínua (horizontal) e (vertical), pelo botão da barra de status (hoje indisponível) e guardada como no app; os botões de sistema das Propriedades só na visão de página; a lista de zoom já está (L10m).
+- [ ] **L10m2. A visão contínua [Opus]** (inacabado: um agente parou pelo limite de uso no meio, faltando as Propriedades, os testes e o registro; o que fez está no commit "L10m2 (unfinished)"): Visualizar > visão de página, contínua (horizontal) e (vertical), pelo botão da barra de status (hoje indisponível) e guardada como no app; os botões de sistema das Propriedades só na visão de página; a lista de zoom já está (L10m).
 - [ ] **L10m3. A fonte dos ícones mais leve [Opus]**: desde o L10m toda partitura com quebra baixa a `MusescoreIcon.ttf` inteira (81 KB com Brotli; `triumph` também); cortá-la aos ícones que o motor desenha.
 - [ ] **L10n. Navegador e Linha do tempo [Opus]**: os dois painéis.
 - [ ] **L10o. Arquivo: o resto [Opus]**: Propriedades do projeto, Salvar seleção e Sair.

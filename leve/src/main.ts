@@ -49,6 +49,7 @@ import {
   type ShadowNote,
   type PianoKeys,
   type ShownNotation,
+  type ViewMode,
   type WriteFormat,
   type WrittenFile,
 } from './protocol';
@@ -435,6 +436,12 @@ function showOrientation(): void {
  *  percentage is at most the width of the page. */
 function firstZoom(size: PageSize | undefined): number {
   return zoomOf(appPrefs.zoomType, size);
+}
+/** Item L10m2: the page the zoom's fits take: the notation's first page, or, out of the page view (where its one page
+ *  is the whole score), its paper (doZoomToPageWidth and the others take the style's page size). */
+function paperOf(score: OpenScore): PageSize | undefined {
+  const paper = score.parts.paper;
+  return (score.parts.viewMode ?? 'page') !== 'page' && paper ? { width: paper[0], height: paper[1] } : score.sizes[0];
 }
 /** Item L10m: the zoom of `type` (ZoomType: a percentage, Preferences > Canvas's, or fitted to the view: page width,
  *  whole page or two pages, as NotationViewInputController's doZoomToPageWidth, doZoomToWholePage and doZoomToTwoPages
@@ -990,7 +997,7 @@ function activate(score: OpenScore, textEnded = false): Promise<void> {
     if (!score.zoom) {
       // The score area shown first, so the default zoom fits the view as it will be
       app.dataset.area = 'score';
-      score.zoom = firstZoom(score.sizes[0]);
+      score.zoom = firstZoom(paperOf(score));
       score.zoomType = appPrefs.zoomType;
     }
     view.show(score.sizes, score.zoom);
@@ -1052,7 +1059,7 @@ function applyShown(score: OpenScore, result: ShownNotation, before: string, was
   score.parts = result.parts;
   score.sizes = result.pageSizes;
   const kept = score.views.get(partShown(score));
-  score.zoom = kept?.zoom ?? firstZoom(score.sizes[0]);
+  score.zoom = kept?.zoom ?? firstZoom(paperOf(score));
   score.zoomType = kept?.zoomType ?? appPrefs.zoomType;
   score.scroll = kept?.scroll ?? [0, 0];
   if (score !== current) return;
@@ -2043,8 +2050,9 @@ async function exportScore(): Promise<void> {
       scoreName: async () => score?.shown ?? '',
       rows: async () => {
         const open = await currentInEngine();
-        const { rows } = await engine.request('exportRows', {});
-        return { rows, mainPages: open.mainSizes.length, current: open.parts.view };
+        // (item L10m2: the score's pages in the page view)
+        const { rows, mainPages } = await engine.request('exportRows', {});
+        return { rows, mainPages, current: open.parts.view };
       },
       savedSelection: () => score?.exportSelection ?? [],
       keepSelection: (names) => {
@@ -2057,6 +2065,13 @@ async function exportScore(): Promise<void> {
       begin: async (notations) => {
         await currentInEngine();
         return (await engine.request('exportBegin', { notations })).pageCounts;
+      },
+      // Item L10m2: the notations laid out in the page view for the export go back to their view modes; the one shown
+      // is drawn again when its pages changed back
+      end: async () => {
+        if (!score || score !== current) return;
+        const shown = await engine.request('exportEnd', {});
+        if (shown && scores.includes(score)) notationEdited(score, null, shown);
       },
       write: async (format, options, target) => {
         const files = await (format === 'png'
@@ -2398,7 +2413,44 @@ function setAreaButtons(): void {
   showNoteBar();
   // Item L10m: the status bar's Concert pitch follows the notation shown (NotationStatusBarModel::updateConcertPitchItem)
   $('#concert-pitch').setAttribute('aria-pressed', String(!!current?.parts.concertPitch));
+  showViewMode();
 }
+
+/** Item L10m2: the notation shown is in the page view (or none is shown). */
+const pageView = (): boolean => (current?.parts.viewMode ?? 'page') === 'page';
+/** Item L10m2: the notation shown is in the horizontal continuous view (LayoutMode::LINE). */
+const horizontalView = (): boolean => current?.parts.viewMode === 'continuous';
+/** Item L10m2: the status bar's view modes (NotationStatusBarModel's ALL_VIEW_MODE_MAP but the developers' Floating):
+ *  each mode, its action and its icon (PAGE_VIEW, CONTINUOUS_VIEW and CONTINUOUS_VIEW_VERTICAL). */
+const VIEW_MODES: [ViewMode, string, string][] = [
+  ['page', 'view-mode-page', 'i-view-page'],
+  ['continuous', 'view-mode-continuous', 'i-view-line'],
+  ['single', 'view-mode-single', 'i-view-system'],
+];
+/** Item L10m2: the view mode's title as the status bar shows it: either continuous view is "Continuous view" there,
+ *  its direction only in the menu (NotationStatusBarModel::currentViewMode) */
+function viewModeTitle(): string {
+  const mode = current?.parts.viewMode ?? 'page';
+  const entry = VIEW_MODES.find(([m]) => m === mode);
+  return mode === 'continuous' || mode === 'single' ? action('view-mode-continuous-any').title : action(entry?.[1] ?? 'view-mode-page').title;
+}
+/** Item L10m2: the view modes as menu items, the one in use marked (also the phone's menu's, which has no status bar) */
+function viewModeItems(): MenuItem[] {
+  const mode = current?.parts.viewMode;
+  return VIEW_MODES.map(([m, code]) => ({ label: action(code).title.replace(/&/g, '&&'), checked: mode === m, disabled: !current, run: () => COMMANDS[code].run() }));
+}
+/** Item L10m2: the status bar's view mode button (ViewModeControl): the mode's icon and title; none for a mode the
+ *  status bar has not (a file's Floating or fixed horizontal view) */
+function showViewMode(): void {
+  const button = $<HTMLButtonElement>('#view-mode');
+  const mode = current?.parts.viewMode ?? 'page';
+  const entry = VIEW_MODES.find(([m]) => m === mode);
+  button.hidden = !entry;
+  if (!entry) return;
+  button.querySelector('use')!.setAttribute('href', `#${entry[2]}`);
+  button.querySelector('span')!.textContent = viewModeTitle();
+}
+menuButton($('#view-mode'), viewModeTitle, viewModeItems, 'above');
 
 // Item L10m: the status bar's Concert pitch (a toggle) and zoom list (NotationStatusBarModel: the zoom percentages,
 // Page width, Whole page and Two pages, the one in use marked; a percentage not in the list after them)
@@ -3419,7 +3471,7 @@ function showZoom(): void {
  *  the view changes size (NotationViewInputController::updateZoomAfterSizeChange). */
 function fitZoom(type: ZoomType): void {
   if (!current) return;
-  setZoom(zoomOf(type, current.sizes[0]) * 100, undefined, type);
+  setZoom(zoomOf(type, paperOf(current)) * 100, undefined, type);
 }
 let fittedSize = '';
 new ResizeObserver(() => {
@@ -4168,7 +4220,8 @@ async function showContextMenu(state: ContextMenuState, x: number, y: number, ke
       };
     },
     // (the continuous view is item L10m's: the notation is always shown as pages)
-    pageView: () => true,
+    // (item L10m2: "Move measures" only in the page view, NotationContextMenuModel)
+    pageView,
   });
   if (!nodes.length) return;
   if (!contextAnchor) {
@@ -5924,10 +5977,12 @@ const COMMANDS: Record<string, Command> = {
   // Item L10i6: the view's keys (NotationViewInputController: PgDown and PgUp, Ctrl+PgDown and Ctrl+PgUp, Home and End),
   // with the score in focus (a list in a panel keeps its own Home and End)
   // (item L10i8: these move the canvas, moveCanvas, which hides the element popups)
-  'scr-next': { ...needsScore, notation: true, run: () => (dismissElementPopups(), view.moveScreen(-1)) },
-  'scr-prev': { ...needsScore, notation: true, run: () => (dismissElementPopups(), view.moveScreen(1)) },
-  'page-next': { ...needsScore, notation: true, run: () => (dismissElementPopups(), view.movePage(-1)) },
-  'page-prev': { ...needsScore, notation: true, run: () => (dismissElementPopups(), view.movePage(1)) },
+  // (item L10m2: in the horizontal continuous view the screen moves sideways, and out of the page view a page is a
+  // screen: NotationViewInputController::moveScreen and movePage)
+  'scr-next': { ...needsScore, notation: true, run: () => (dismissElementPopups(), view.moveScreen(-1, horizontalView())) },
+  'scr-prev': { ...needsScore, notation: true, run: () => (dismissElementPopups(), view.moveScreen(1, horizontalView())) },
+  'page-next': { ...needsScore, notation: true, run: () => (dismissElementPopups(), pageView() ? view.movePage(-1) : view.moveScreen(-1, horizontalView())) },
+  'page-prev': { ...needsScore, notation: true, run: () => (dismissElementPopups(), pageView() ? view.movePage(1) : view.moveScreen(1, horizontalView())) },
   'page-top': { ...needsScore, notation: true, run: () => (dismissElementPopups(), view.toStart()) },
   'page-end': { ...needsScore, notation: true, run: () => void toEndOfScore() },
   // Item L10i6: toggles the popup of the element selected (togglePopupForItemIfSupports); the dynamics' is the only one
@@ -5978,6 +6033,11 @@ const COMMANDS: Record<string, Command> = {
     ]),
   ),
   'concert-pitch': { ...needsScore, run: () => void noteAction('concert-pitch'), checked: () => !!current?.parts.concertPitch },
+  // Item L10m2: the status bar's view modes (NotationViewInputController::setViewMode, by the engine: the notation's view
+  // state, saved with it and marking it not saved, outside the undo stack)
+  ...Object.fromEntries(
+    VIEW_MODES.map(([mode, code]) => [code, { ...needsScore, run: () => void noteAction(code), checked: () => current?.parts.viewMode === mode }]),
+  ),
   // The note input (item L9c): the toolbar's, Add > Notes and their keys; Note input is checked while on
   ...Object.fromEntries([...NOTE_COMMANDS].map((code) => [code, noteCommand(code)])),
   // Item L10k: the breaks and Reset shapes and positions with a selection (toggleLayoutBreakAvailable, hasSelection)
@@ -6270,7 +6330,7 @@ menuButton($('#menu1'), () => t('menu'), (): MenuNode[] => [
   ...TOP.map((key, index): MenuItem => ({ label: t(key), sub: () => topItems(index) })),
   // Item L10m: without the status bar (a phone has none), its Concert pitch and zoom list are here, with a score shown
   ...(current && app.dataset.area === 'score' && !$('footer.stat').checkVisibility()
-    ? (['sep', commandItem('concert-pitch'), { label: t('zoom'), sub: zoomListItems }] as MenuNode[])
+    ? (['sep', commandItem('concert-pitch'), { label: viewModeTitle().replace(/&/g, '&&'), sub: viewModeItems }, { label: t('zoom'), sub: zoomListItems }] as MenuNode[])
     : []),
 ]);
 
@@ -6698,6 +6758,8 @@ Object.assign(window, {
     const [count] = (await engine.request('exportBegin', { notations: [-1] })).pageCounts;
     const main: string[] = [];
     for (let index = 0; index < count; index += 1) main.push(JSON.stringify(await loadPage(index, -1)));
+    // (item L10m2: as an export, in the page view, and then back in its own view mode)
+    await engine.request('exportEnd', {});
     const [file] = (await engine.request('write', { format: 'mscz', name: 'dump' })).files;
     let mscz = '';
     for (let at = 0; at < file.bytes.length; at += 0x8000) mscz += String.fromCharCode(...file.bytes.subarray(at, at + 0x8000));

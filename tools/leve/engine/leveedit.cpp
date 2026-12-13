@@ -489,9 +489,21 @@ bool showAction(const std::string& code)
            || code == SHOW_SOUNDFLAGS || code == SHOW_IRREGULAR;
 }
 
+//! Item L10m2: the status bar's view modes (NotationStatusBarModel's ALL_VIEW_MODE_MAP, NotationViewInputController::
+//! setViewMode): the page view, the continuous view (horizontal, LayoutMode::LINE) and (vertical, LayoutMode::SYSTEM).
+//! "view-mode-float" is only the desktop's developer mode's, which is not here.
+const char VIEW_MODE_PAGE[] = "view-mode-page";
+const char VIEW_MODE_CONTINUOUS[] = "view-mode-continuous";
+const char VIEW_MODE_SINGLE[] = "view-mode-single";
+
+bool viewModeAction(const std::string& code)
+{
+    return code == VIEW_MODE_PAGE || code == VIEW_MODE_CONTINUOUS || code == VIEW_MODE_SINGLE;
+}
+
 bool l10mAction(const std::string& code)
 {
-    return showAction(code) || code == CONCERT_PITCH;
+    return showAction(code) || code == CONCERT_PITCH || viewModeAction(code);
 }
 
 //! Item L10d: Add > Lines (NotationActionController::init: "add-hairpin", Shift+, and "add-hairpin-reverse", Shift+., on a
@@ -4592,6 +4604,23 @@ namespace {
 //! pitch" or "Display transposed": NotationStyle::setStyleValue, Score::cmdConcertPitchChanged).
 bool viewAction(Score* score, const std::string& code, leve::ActionOut& out)
 {
+    //! Item L10m2: a view mode (NotationViewInputController::setViewMode): the notation's view state takes it, which
+    //! marks the project not saved outside the undo stack (NotationProject's listenNonUndoStackChanges: viewState()->
+    //! stateChanged, markAsUnsaved) and is saved with it (NotationViewState::write, main.cpp's writeProjectExtras); and
+    //! the score is laid out in it (NotationPainting::setViewMode). Nothing changes when it is the mode already. The
+    //! desktop's NotationInteraction::onViewModeChanged deselects, in the horizontal views, only an element inside both a
+    //! vertical frame and a fret diagram frame (its test), which none is: nothing to do for it here.
+    if (viewModeAction(code)) {
+        const LayoutMode mode = code == VIEW_MODE_PAGE ? LayoutMode::PAGE : code == VIEW_MODE_CONTINUOUS ? LayoutMode::LINE : LayoutMode::SYSTEM;
+        if (score->layoutMode() == mode) {
+            return true;
+        }
+        score->setLayoutMode(mode);
+        score->doLayout();
+        mu::engraving::levePagesLaidOut(score, 0, 0, true);
+        out.outsideStack = true;
+        return true;
+    }
     if (code == CONCERT_PITCH) {
         const bool concert = !score->style().styleB(Sid::concertPitch);
         execute(score, concert ? "Display concert pitch" : "Display transposed", [&]() { score->cmdConcertPitchChanged(concert); });

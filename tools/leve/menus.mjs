@@ -451,6 +451,8 @@ const TOOLBAR = [
   'get-location', 'scr-prev', 'scr-next', 'page-prev', 'page-next', 'page-top', 'page-end',
   // Item L10m: the status bar's Concert pitch and the zoom list's fits (NotationStatusBarModel)
   'concert-pitch', 'zoom-page-width', 'zoom-whole-page', 'zoom-two-pages',
+  // Item L10m2: the status bar's view modes (NotationStatusBarModel's ALL_VIEW_MODE_MAP but the developers' Floating)
+  'view-mode-page', 'view-mode-continuous', 'view-mode-single',
 ].filter((code, index, list) => list.indexOf(code) === index);
 const actionX = {};
 const actions = Object.fromEntries(
@@ -466,7 +468,9 @@ const actions = Object.fromEntries(
 );
 // (item L10m: the status bar's zoom list titles its fits by zoomTypeTitle, notationtypes.h, under codes of the page's)
 for (const [code, ctx, en] of [['customize-toolbar', 'notation', 'Customize toolbar'], ['playback-settings', 'action', 'Playback settings'], ['notation-context-menu', 'notation/timeline', 'Context menu'],
-  ['zoom-type-page-width', 'notation', 'Page width'], ['zoom-type-whole-page', 'notation', 'Whole page'], ['zoom-type-two-pages', 'notation', 'Two pages']]) {
+  ['zoom-type-page-width', 'notation', 'Page width'], ['zoom-type-whole-page', 'notation', 'Whole page'], ['zoom-type-two-pages', 'notation', 'Two pages'],
+  // (item L10m2: the status bar titles either continuous view so, NotationStatusBarModel::currentViewMode)
+  ['view-mode-continuous-any', 'notation', 'Continuous view']]) {
   const title = words(ctx, en);
   actions[code] = { en, pt: title.pt, ...(shortcuts.get(code) && { k: shortcuts.get(code) }) };
   actionX[code] = title.x;

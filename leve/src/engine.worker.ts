@@ -2302,7 +2302,13 @@ async function handle(data: EngineRequest): Promise<void> {
         break;
       }
       case 'exportRows':
-        reply({ id: data.id, ok: true, result: { rows: exportRows() } });
+        reply({ id: data.id, ok: true, result: { rows: exportRows(), mainPages: engine!.ccall('leve_export_main_pages', 'number') as number } });
+        break;
+      case 'exportEnd':
+        // Item L10m2: the notations the export laid out in the page view are in their view modes again; the one shown
+        // drawn again, when its pages changed back
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({ id: data.id, ok: true, result: engine.ccall('leve_export_end', 'number') === 1 ? redrawn() : null });
         break;
       case 'exportBegin':
         reply({ id: data.id, ok: true, result: { pageCounts: exportBegin(data.notations) } });

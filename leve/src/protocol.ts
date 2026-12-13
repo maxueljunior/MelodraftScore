@@ -118,7 +118,15 @@ export interface PartsState {
    *  status bar's Concert pitch. Missing while no score is open. */
   show?: number;
   concertPitch?: boolean;
+  /** Item L10m2: its view mode (the status bar's): the page view, the continuous view horizontal ("continuous") or
+   *  vertical ("single"), or the views the status bar has not ("float", "fixed"); and the size of its paper, in the
+   *  units of the pages, which the zoom's fits take. Missing while no score is open. */
+  viewMode?: ViewMode;
+  paper?: [number, number];
 }
+
+/** Item L10m2: a notation's view mode, by the suffix of its action's code (view-mode-page and the others). */
+export type ViewMode = 'page' | 'continuous' | 'single' | 'float' | 'fixed';
 
 /** What the page does to the parts, replayed in this order when the engine opens the score again (it holds one at a
  *  time): opening parts (their indices then, as leve_parts_open takes them), closing one, and (after a save, whose
@@ -1010,7 +1018,8 @@ export interface InspectorState {
    *  made into one) and Empty staves visibility one (what its buttons can do), null without a range; the Score and part
    *  synchronization one (null without it): whether it has the links to the main score, the text's, and the exclusion;
    *  and whether a glissando selected is a harp's. */
-  measures: { systems: number; locked: boolean; makeSystem: boolean } | null;
+  /** (item L10m2: `pageView`, the system buttons shown: not in the horizontal continuous view) */
+  measures: { systems: number; locked: boolean; makeSystem: boolean; pageView: boolean } | null;
   emptyStaves: { hide: boolean; show: boolean; reset: boolean } | null;
   parts: { linking: boolean; text: boolean; exclude: boolean } | null;
   harpGliss: boolean;
@@ -1212,6 +1221,9 @@ export type EngineRequest =
   /** File > Export (item L7b): the notations about to be written, made ready as ExportProjectScenario::exportScores
    *  does (a part not made yet is made for the export, a closed one laid out); answers each one's pages. */
   | { id: number; type: 'exportBegin'; notations: number[] }
+  /** Item L10m2: File > Export is done: the notations it laid out in the page view go back to their view modes
+   *  (leve_export_end); answers the notation shown when its pages changed back, else null. */
+  | { id: number; type: 'exportEnd' }
   /** File > Parts > Open selected or Open all (leve_parts_open): parts of the score, by their indices. */
   | { id: number; type: 'partsOpen'; excerpts: number[] }
   /** A part's tab closed (leve_part_close). */
@@ -1505,8 +1517,10 @@ export type EngineResult = {
   use: (ShownNotation & HeldScores) | null;
   drop: HeldScores;
   page: DrawnPage;
-  exportRows: { rows: ExportRow[] };
+  /** (item L10m2: `mainPages`, the score's own pages in the page view, leve_export_main_pages) */
+  exportRows: { rows: ExportRow[]; mainPages: number };
   exportBegin: { pageCounts: number[] };
+  exportEnd: ShownNotation | null;
   partsOpen: ShownNotation;
   partClose: ShownNotation;
   view: ShownNotation;

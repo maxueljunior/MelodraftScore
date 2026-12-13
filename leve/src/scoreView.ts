@@ -753,8 +753,13 @@ export class ScoreView {
 
   /** moveScreen (PgDown with -1, PgUp with 1): 80% of the view down or up; at the bottom, 80% of its width to the right
    *  and back to the top (at the top, to the left and to the bottom), when the pages go on that way. */
-  moveScreen(direction: 1 | -1): void {
+  moveScreen(direction: 1 | -1, horizontal = false): void {
     const s = this.scroller;
+    // Item L10m2: in the horizontal continuous view, 80% of the view's width to the left or right
+    if (horizontal) {
+      s.scrollLeft -= direction * s.clientWidth * SCROLL_STEP;
+      return;
+    }
     const maxTop = s.scrollHeight - s.clientHeight;
     const maxLeft = s.scrollWidth - s.clientWidth;
     const dx = s.clientWidth * SCROLL_STEP;

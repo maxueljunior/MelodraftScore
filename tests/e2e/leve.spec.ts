@@ -8836,6 +8836,78 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L10m2: the status bar's view modes: the continuous views (one page, the whole score), saved with the score and
+  // marking it not saved, with nothing to undo; the Properties' system buttons only out of the horizontal one; the page
+  // view again draws what it drew
+  test('The view modes of the status bar', async ({ page, browser }) => {
+    await start(page);
+    await openShort(page, 'tests/fixtures/properties/lines/lines.mscz');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const button = page.locator('#view-mode');
+    const pages = page.locator('#score canvas.page');
+    const viewSettings = async () => (await dumpOf(page)).files['viewsettings.json'];
+    const choose = async (name: string): Promise<void> => {
+      await button.click();
+      await page.getByRole('menuitemcheckbox', { name, exact: true }).click();
+    };
+    const before = (await dumpOf(page)).shown.join();
+    const pageCount = await pages.count();
+    expect(pageCount).toBeGreaterThan(1);
+    await expect(button).toHaveText('Visualização da página');
+    await button.click();
+    await expect(page.getByRole('menuitemcheckbox', { name: 'Visualização da página', exact: true })).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+
+    // The horizontal continuous view: one page, wider than high, saved as the desktop names it ("continuous_v")
+    await choose('Visualização contínua (horizontal)');
+    await expect(button).toHaveText('Visualização contínua');
+    await expect(pages).toHaveCount(1);
+    const box = (await pages.first().boundingBox())!;
+    expect(box.width).toBeGreaterThan(box.height * 3);
+    await expect.poll(viewSettings).toContain('"viewMode": "continuous_v"');
+    await expect(page).toHaveTitle(/^\*/);
+    await expect(undo).toBeDisabled();
+    // The Properties: no system buttons with measures selected
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('F8');
+    const lock = page.locator('.prop [data-do="toggle-system-lock"]');
+    await expect(page.locator('.prop [data-do="insert"]')).toBeVisible();
+    await expect(lock).toBeHidden();
+    // Page Down moves the view sideways
+    await page.locator('#score').focus();
+    await page.keyboard.press('PageDown');
+    await expect.poll(() => page.locator('#score').evaluate((desk) => desk.scrollLeft)).toBeGreaterThan(0);
+
+    // The vertical one: one page, higher than wide; its system buttons are there
+    await choose('Visualização contínua (vertical)');
+    await expect(button).toHaveText('Visualização contínua');
+    await expect(pages).toHaveCount(1);
+    const tall = (await pages.first().boundingBox())!;
+    expect(tall.height).toBeGreaterThan(tall.width);
+    await expect.poll(viewSettings).toContain('"viewMode": "continuous_h"');
+    await expect(lock).toBeVisible();
+
+    // The page view again: the pages as before, the file's settings back
+    await choose('Visualização da página');
+    await expect(button).toHaveText('Visualização da página');
+    await expect(pages).toHaveCount(pageCount);
+    await expect.poll(async () => (await dumpOf(page)).shown.join()).toEqual(before);
+    await expect.poll(viewSettings).toContain('"viewMode": "page"');
+    await expect(undo).toBeDisabled();
+
+    // On a phone, with no status bar: in the menu
+    const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const phone = await context.newPage();
+    await start(phone);
+    await openShort(phone, 'tests/fixtures/properties/lines/lines.mscz');
+    await phone.locator('#menu1').tap();
+    await phone.getByRole('menuitem', { name: 'Visualização da página' }).tap();
+    await phone.getByRole('menuitemcheckbox', { name: 'Visualização contínua (vertical)' }).tap();
+    await expect(phone.locator('#score canvas.page')).toHaveCount(1);
+    await context.close();
+  });
+
   // Item L10j2: the pages the desktop has in QML: what a style turns off or hides, the pictures, the sizes, the texts and
   // the reset buttons of more than one style
   test('Format > Style: the pages of the measure numbers, the time signatures and the lines', async ({ page }) => {

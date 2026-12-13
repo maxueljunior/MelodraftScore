@@ -340,6 +340,8 @@ export interface ExportHost {
   /** Makes the notations about to be written ready (a part not made yet is made for the export, a closed one laid
    *  out), and answers each one's pages. */
   begin(notations: number[]): Promise<number[]>;
+  /** Item L10m2: the export is done (the notations laid out in the page view for it go back to their view modes). */
+  end(): Promise<void>;
   /** Writes a notation; a format with a file per page gives them in order, named "<name>-1.png" and so on. */
   write(format: WriteFormat | 'png', options: number[], target: ExportTarget): Promise<WrittenFile[]>;
   /** Writes an audio format: `options` are [sample rate, sample format, bit rate]. The sound gets ready first if it
@@ -1034,6 +1036,8 @@ export async function openExport(host: ExportHost, opener: HTMLElement | null): 
         progress.close();
         await dropPicked();
         if (!progress.cancelled && !(error instanceof Error && error.message === 'cancelled')) host.tell(t('exportFailed', name, error instanceof Error ? error.message : String(error)));
+      } finally {
+        await host.end().catch(() => {});
       }
       return;
     }
@@ -1081,6 +1085,7 @@ export async function openExport(host: ExportHost, opener: HTMLElement | null): 
     } catch (error) {
       host.tell(t('exportFailed', name, error instanceof Error ? error.message : String(error)));
     } finally {
+      await host.end().catch(() => {});
       busy = false;
       go.removeAttribute('aria-busy');
       go.textContent = t('exportGo');

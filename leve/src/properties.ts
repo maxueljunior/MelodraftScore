@@ -403,10 +403,14 @@ export class Properties {
     );
     const lock = this.wide('lockSystem', () => this.host.action('toggle-system-lock'), 'toggle-system-lock', 'lockHelp');
     const system = this.wide('makeSystem', () => this.host.action('make-into-system'), 'make-into-system', 'makeSystemHelp');
+    const moving = this.group(word('moveToSystem'), move);
     this.updates.push(({ measures }) => {
       const several = (measures?.systems ?? 0) > 1;
       lock.textContent = word(measures?.locked ? (several ? 'unlockSystems' : 'unlockSystem') : several ? 'lockSystems' : 'lockSystem');
       system.disabled = !measures?.makeSystem;
+      // Item L10m2: the system buttons only out of the horizontal continuous view (scoreIsInPageView)
+      const pageView = measures?.pageView !== false;
+      moving.hidden = lock.hidden = system.hidden = !pageView;
     });
     const remove = this.wide('deleteMeasures', () => this.host.action('inspector-measures', 'delete'));
     remove.dataset.do = 'delete';
@@ -415,7 +419,7 @@ export class Properties {
     // (item L10h5: the desktop has these two in the score's context menus, item L10i)
     const dialogs = make('div', 'prop-field');
     dialogs.append(this.opens('measureProperties', 'measure-properties'), this.opens('staffPartProperties', 'staff-properties'));
-    body.append(inserting, this.group(word('moveToSystem'), move), actions, dialogs);
+    body.append(inserting, moving, actions, dialogs);
     return this.section('measures', (state) => !!state.measures, body);
   }
 
