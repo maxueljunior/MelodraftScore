@@ -12438,6 +12438,45 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
   });
 
+  // Item L10i9: Customize kit takes the instrument of the staff the right click hit (CustomizeKitDialog::
+  // initDrumsetAndKey's hit context), not the note input's: in guitar-drums.mscz (an acoustic guitar over a drum kit) a
+  // range on both staves keeps the note input on the guitar, and the drum kit's measure right-clicked opens the drum
+  // kit's drumset; a change goes to it ("Editar bateria").
+  test('Customize kit: the drumset of the staff right-clicked in a range on more staves', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await start(page);
+    await openShort(page, 'tests/fixtures/staff-type/guitar-drums.mscz');
+    const desk = page.locator('#score');
+    await desk.focus();
+    await page.keyboard.press('Control+a');
+    await expect(page.locator('.sel-range').first()).toBeVisible();
+    // (the right end of the range's first system, in the lower staff: the drum kit's last measure there, after its note)
+    const range = (await page.locator('.sel-range').first().boundingBox())!;
+    const status = page.locator('#status');
+    const before = await status.textContent();
+    await page.mouse.click(range.x + range.width - 8, range.y + range.height * 0.8, { button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Menu de contexto' });
+    await expect(menu).toBeVisible();
+    // (the range on both staves stays selected: the note input is still on the guitar)
+    await expect(status).toHaveText(before!);
+    expect(await page.locator('.sel-range').first().boundingBox()).toEqual(range);
+    await menu.getByRole('menuitem', { name: /^Customizar kit/ }).click();
+    const kit = page.locator('#kit-dlg');
+    await expect(kit.locator('h2')).toHaveText('Customizar kit');
+    await expect(kit.locator('tbody tr')).toHaveCount(128);
+    await kit.locator('tr[data-pitch="38"]').click();
+    await expect(kit.locator('#kit-name')).toHaveValue('Caixa Acústica');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    await kit.locator('#kit-stem').selectOption({ label: 'Embaixo' });
+    await expect(undo).toHaveAttribute('title', /Editar bateria/);
+    await kit.getByRole('button', { name: 'OK' }).click();
+    await expect(kit).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   // Item L10f: the chord symbols typed, the next one by Space, ";" and Ctrl+Right (and a phone keyboard's space); the
   // Properties panel's Chord symbol section, with its button for the fretboard diagram; and Tools > Realize chord symbols.
   // (That the .mscx of each step is the real app's, tools/leve/check-chords.mjs checks.)

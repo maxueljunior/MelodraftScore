@@ -21,6 +21,7 @@ class EngravingItem;
 class Page;
 class Score;
 class Segment;
+class Staff;
 }
 
 namespace leve {
@@ -223,6 +224,10 @@ int selectionLastHitTick();
 //! or a frame of `score` (what NotationInteraction::contextItem gives Add > Image without a single element selected), or
 //! null. Kept for an action done again as its place among the score's measures and frames ("" for none).
 mu::engraving::EngravingItem* hitContext(const mu::engraving::Score* score);
+
+//! Item L10i9: the whole hitElementContext (the element and the staff the last press hit), when both are still of
+//! `score` (CustomizeKitDialog::initDrumsetAndKey's hitContextValid), or null (and `staff` null)
+mu::engraving::EngravingItem* hitElementContext(mu::engraving::Score* score, const mu::engraving::Staff** staff);
 
 //! Item L10g4: NotationInteraction::elementsAt: the elements of the page at `p` (a point of the canvas), with the one in
 //! front last (elementIsLess); none between the pages

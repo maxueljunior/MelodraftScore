@@ -1215,6 +1215,14 @@ mu::engraving::EngravingItem* leve::hitContext(const Score* score)
     return nullptr;
 }
 
+EngravingItem* leve::hitElementContext(Score* score, const Staff** staff)
+{
+    const Staff* hitStaff = hitStaffOf(score);
+    const bool valid = hitStaff && inScore(score, s_hitElement);
+    *staff = valid ? hitStaff : nullptr;
+    return valid ? s_hitElement : nullptr;
+}
+
 std::vector<EngravingItem*> leve::elementsAt(const Score* score, const PointF& p)
 {
     Page* page = point2page(score, p);

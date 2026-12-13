@@ -67,7 +67,6 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
-- [ ] **L10i9. Customizar kit pela pauta atingida [Opus]**: o diálogo usa o instrumento da entrada de notas; o app, o da pauta do botão direito (initDrumsetAndKey). Difere só numa extensão de várias pautas clicada na da bateria.
 - [ ] **L10k. Página, sistemas e quebras [Opus]**: Definições da página (o botão das Propriedades segue o comando `page-settings`), Compassos por sistema, Espaçamento, redefinições, quebras.
 - [ ] **L10l. Ferramentas [Opus]**: Transpor, Explodir, Implodir, Vozes, barras, reescrever alturas, reagrupar ritmos.
 - [ ] **L10m. Exibir, zoom e tom de concerto [Opus]**: Visualizar > Exibir, a visão contínua, o zoom, o tom de concerto, as caixas Exibir das Propriedades (seguem os comandos; os botões de sistema são só da visão de página) (a quebra de seção e o espaçador só então se selecionam; as quebras ganham forma tirando a exceção do patch 0051, L10i11).

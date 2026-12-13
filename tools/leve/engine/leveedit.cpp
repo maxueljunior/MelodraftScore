@@ -579,21 +579,53 @@ Drumset percussionDefaultLayout(const Drumset& current, int columns, const Drums
     return defaultLayout;
 }
 
+bool percussionPanelDrumset(Score* score, std::istringstream& in, const std::string& op, Part*& part, Instrument*& inst, Drumset& updated);
+
 //! Item L9r17: "percussion-drumset" (see above). False for args that are not the panel's, or when nothing changes.
 bool percussionDrumset(Score* score, const std::string& args)
 {
+    std::istringstream in(args);
+    std::string op;
+    in >> op;
     Part* part = nullptr;
-    Instrument* inst = percussionInstrument(score, &part);
+    Instrument* inst = nullptr;
+    Drumset updated;
+    if (op == "kit") {
+        //! Item L9r18: Customize kit's valueChanged and cancel (replaceDrumset with m_editedDrumset, or m_originDrumset).
+        //! As the desktop, done even when nothing changes (each change of the dialog is an "Edit drumset"). Item L10i9: on
+        //! the dialog's m_instrumentKey (initDrumsetAndKey: the staff hit, which may not be the note input's)
+        inst = leve::kitInstrument(score, &part);
+        if (!inst || !part || !leve::kitDrumset(score, args, updated)) {
+            return false;
+        }
+    } else if (!percussionPanelDrumset(score, in, op, part, inst, updated)) {
+        return false;
+    }
+
+    //! NotationParts::replaceDrumset(key, updatedDrumset): each instrument of the part with the instrument's id
+    const String id = inst->id();
+    score->startCmd(TranslatableString("undoableAction", "Edit drumset"));
+    for (const auto& [tick, instrument] : part->instruments()) {
+        if (instrument && instrument->drumset() && instrument->id() == id) {
+            EditPart::replaceDrumset(score, part, Fraction::fromTicks(tick), updated);
+        }
+    }
+    score->endCmd();
+    return true;
+}
+
+//! The Percussion panel's changes of "percussion-drumset" (all but "kit"), on the note input's instrument: `updated` the
+//! drumset to put on `inst` of `part`. False for args that are not the panel's, or when nothing changes.
+bool percussionPanelDrumset(Score* score, std::istringstream& in, const std::string& op, Part*& part, Instrument*& inst, Drumset& updated)
+{
+    inst = percussionInstrument(score, &part);
     Drumset panel;
     std::vector<int> pads;
     if (!inst || !inst->drumset() || !part || !leve::percussionPads(score, panel, pads)) {
         return false;
     }
     const int columns = static_cast<int>(panel.percussionPanelColumns());
-    std::istringstream in(args);
-    std::string op;
-    in >> op;
-    Drumset updated = panel;
+    updated = panel;
     if (op == "columns") {
         //! setColumns, from the menu's 4, 6, 8, 12, 16, 20 and 24 (layoutMenuItems)
         int numColumns = 0;
@@ -678,12 +710,6 @@ bool percussionDrumset(Score* score, const std::string& args)
                 break;
             }
         }
-    } else if (op == "kit") {
-        //! Item L9r18: Customize kit's valueChanged and cancel (replaceDrumset with m_editedDrumset, or m_originDrumset).
-        //! As the desktop, done even when nothing changes (each change of the dialog is an "Edit drumset").
-        if (!leve::kitDrumset(score, args, updated)) {
-            return false;
-        }
     } else if (op == "reset") {
         //! standardDefaultDrumset: InstrumentsRepository::instrumentTemplate(inst->id())'s drumset
         const InstrumentTemplate* instTemplate = searchTemplate(inst->id());
@@ -698,16 +724,6 @@ bool percussionDrumset(Score* score, const std::string& args)
     } else {
         return false;
     }
-
-    //! NotationParts::replaceDrumset(key, updatedDrumset): each instrument of the part with the instrument's id
-    const String id = inst->id();
-    score->startCmd(TranslatableString("undoableAction", "Edit drumset"));
-    for (const auto& [tick, instrument] : part->instruments()) {
-        if (instrument && instrument->drumset() && instrument->id() == id) {
-            EditPart::replaceDrumset(score, part, Fraction::fromTicks(tick), updated);
-        }
-    }
-    score->endCmd();
     return true;
 }
 
@@ -4156,12 +4172,30 @@ namespace {
 //! leve_action_kit_load), while the dialog is open
 Drumset s_kitOrigin;
 Drumset s_kitLoaded;
+//! Item L10i9: its m_instrumentKey (the part's id and the tick; the score, to know it is still the one shown)
+const Score* s_kitScore = nullptr;
+muse::ID s_kitPart;
+int s_kitTicks = 0;
 }
 
-void leve::kitKeep(const Drumset& origin)
+void leve::kitKeep(const Drumset& origin, const Score* score, const Part* part, int ticks)
 {
     s_kitOrigin = origin;
     s_kitLoaded = Drumset();
+    s_kitScore = score;
+    s_kitPart = part ? part->id() : muse::ID();
+    s_kitTicks = ticks;
+}
+
+Instrument* leve::kitInstrument(const Score* score, Part** part)
+{
+    //! NotationParts::replaceDrumset: the part of the key's id, and its instrument at the key's tick
+    Part* p = score && score == s_kitScore && s_kitPart.isValid() ? score->partById(s_kitPart) : nullptr;
+    Instrument* inst = p ? p->instrument(Fraction::fromTicks(s_kitTicks)) : nullptr;
+    if (part) {
+        *part = p;
+    }
+    return inst && inst->drumset() ? inst : nullptr;
 }
 
 void leve::kitKeepLoaded(const Drumset& loaded)
@@ -4179,8 +4213,8 @@ bool leve::kitDrumset(const Score* score, const std::string& args, Drumset& out)
     if (!origin && !loaded && first != "kit") {
         return false;
     }
-    const Instrument* inst = percussionInstrument(score, nullptr);
-    if (!inst || !inst->drumset()) {
+    const Instrument* inst = leve::kitInstrument(score, nullptr);
+    if (!inst) {
         return false;
     }
     out = origin ? s_kitOrigin : loaded ? s_kitLoaded : *inst->drumset();
@@ -8791,8 +8825,10 @@ bool leve::actionEnabled(Score* score, const std::string& code)
     }
     if (code == PERCUSSION_DRUMSET) {
         //! Item L9r17: the panel is enabled (PercussionPanelModel::enabled: a drumset) and its instrument has one
+        //! Item L10i9: or Customize kit's instrument, which may not be the note input's (a range on more staves than the
+        //! drumset's, right-clicked on its staff)
         const Instrument* inst = percussionInstrument(score, nullptr);
-        return score->inputState().drumset() && inst && inst->drumset();
+        return (score->inputState().drumset() && inst && inst->drumset()) || leve::kitInstrument(score, nullptr);
     }
     if (code == DRUM_NOTE || code == DRUM_APPLY) {
         //! Item L9r22: in note input, with the input's drumset (the popup and the legacy panel are there only then)

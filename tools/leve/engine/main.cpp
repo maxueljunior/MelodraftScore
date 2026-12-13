@@ -5381,8 +5381,8 @@ char* leve_action_drum_cell(int pitch, double width, double height)
     return copyText(head + (drawn.size() > 1 && drawn[0] == '{' ? drawn.substr(1) : "}"));
 }
 
-//! Item L9r18: what Customize kit (CustomizeKitDialog) starts from: the drumset of the instrument of the note input's
-//! state (initDrumsetAndKey, without the desktop's hit context: the Percussion panel's instrument), as JSON:
+//! Item L9r18: what Customize kit (CustomizeKitDialog) starts from: the drumset of the instrument of the hit context or
+//! else of the note input's state (initDrumsetAndKey; the hit context since item L10i9), as JSON:
 //! {"pitch": the pitch of the note selected (loadPitchesList's contextItem), or -1, "drums": [one for each of the 128
 //! pitches, valid or not: [name, translatedName, the notehead group's XML tag ("" for none, "custom" for its own
 //! noteheads), line, voice, stem direction (0 auto, 1 up, 2 down), shortcut]]}; null without a drumset. In the part
@@ -5409,23 +5409,37 @@ static std::string kitDrumsJson(const Drumset& drumset)
     return "[" + drums + "]";
 }
 
-static const Drumset* kitInstrumentDrumset(const Score* score)
+//! Item L10i9: CustomizeKitDialog::initDrumsetAndKey: the instrument of the hit context (the element and the staff the
+//! last press hit: a measure right-clicked on the drumset's staff of a range on more staves) or else of the note input's
+//! state, kept as the dialog's m_instrumentKey (leve::kitKeep). The desktop asserts when the instrument hit has no
+//! drumset; here the note input's is taken then, as the Percussion panel's.
+static const Drumset* initDrumsetAndKey(Score* score)
 {
+    const auto drumsetOf = [score](const Part* part, const Fraction& tick) -> const Drumset* {
+        const Instrument* instrument = part ? part->instrument(tick) : nullptr;
+        if (!instrument || !instrument->useDrumset() || !instrument->drumset()) {
+            return nullptr;
+        }
+        leve::kitKeep(*instrument->drumset(), score, part, tick.ticks());
+        return instrument->drumset();
+    };
+    const Staff* hitStaff = nullptr;
+    if (const EngravingItem* hit = leve::hitElementContext(score, &hitStaff)) {
+        if (const Drumset* drumset = drumsetOf(hitStaff->part(), hit->tick())) {
+            return drumset;
+        }
+    }
     const InputState& is = score->inputState();
-    const Staff* staff = is.staff();
-    const Part* part = staff ? staff->part() : nullptr;
-    const Instrument* instrument = part && is.segment() ? part->instrument(is.segment()->tick()) : nullptr;
-    return instrument && instrument->useDrumset() ? instrument->drumset() : nullptr;
+    return is.staff() && is.segment() ? drumsetOf(is.staff()->part(), is.segment()->tick()) : nullptr;
 }
 
 char* leve_action_kit()
 {
     Score* score = drawnScore();
-    const Drumset* drumset = score ? kitInstrumentDrumset(score) : nullptr;
+    const Drumset* drumset = score ? initDrumsetAndKey(score) : nullptr;
     if (!drumset) {
         return nullptr;
     }
-    leve::kitKeep(*drumset);
     const EngravingItem* context = score->selection().element();
     const int pitch = context && context->isNote() ? toNote(context)->pitch() : -1;
     return copyText("{\"pitch\": " + std::to_string(pitch) + ", \"drums\": " + kitDrumsJson(*drumset) + "}");
@@ -5478,7 +5492,8 @@ char* leve_action_kit_load(const char* args, const char* xml, int force)
 char* leve_action_kit_save()
 {
     Score* score = drawnScore();
-    const Drumset* drumset = score ? kitInstrumentDrumset(score) : nullptr;
+    const Instrument* inst = score ? leve::kitInstrument(score, nullptr) : nullptr;
+    const Drumset* drumset = inst ? inst->drumset() : nullptr;
     if (!drumset) {
         return nullptr;
     }

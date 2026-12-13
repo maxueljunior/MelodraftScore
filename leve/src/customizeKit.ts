@@ -339,7 +339,8 @@ class NoteheadPicker {
   }
 }
 
-/** Opens Customize kit on the drumset of the note input's instrument (nothing without one). */
+/** Opens Customize kit on the drumset of the instrument of the staff the last press hit, or else of the note input's
+ *  (initDrumsetAndKey; nothing without one). */
 export async function openCustomizeKit(host: KitHost, opener: HTMLElement | null): Promise<void> {
   if (!(await host.ready())) return;
   const [data, lists, kitData] = await Promise.all([

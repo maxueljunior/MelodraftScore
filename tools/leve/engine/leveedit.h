@@ -57,8 +57,10 @@ namespace mu::engraving {
 class Drumset;
 class EditData;
 class EngravingItem;
+class Instrument;
 class InstrumentTemplate;
 class Note;
+class Part;
 class Score;
 class ShadowNote;
 class StringData;
@@ -122,12 +124,17 @@ bool stringDataFrom(const std::string& args, mu::engraving::StringData& data);
 bool percussionPads(const mu::engraving::Score* score, mu::engraving::Drumset& drumset, std::vector<int>& pads);
 
 //! Item L9r21: Customize kit's drumsets while its dialog is open: kitKeep the one it started from (m_originDrumset; and
-//! no Load… yet), kitKeepLoaded the one Load… read (m_editedDrumset after it)
-void kitKeep(const mu::engraving::Drumset& origin);
+//! no Load… yet), kitKeepLoaded the one Load… read (m_editedDrumset after it). Item L10i9: kitKeep also keeps the
+//! dialog's m_instrumentKey (`part` of `score`, at the tick `ticks`), which kitInstrument gives back.
+void kitKeep(const mu::engraving::Drumset& origin, const mu::engraving::Score* score, const mu::engraving::Part* part, int ticks);
 void kitKeepLoaded(const mu::engraving::Drumset& loaded);
 
+//! Item L10i9: the instrument of Customize kit's m_instrumentKey (and its part in `part`, when given), while that part
+//! is still `score`'s and the instrument has a drumset; null otherwise. The dialog's changes and Save as… are on it.
+mu::engraving::Instrument* kitInstrument(const mu::engraving::Score* score, mu::engraving::Part** part);
+
 //! Items L9r18 and L9r21: Customize kit's m_editedDrumset (or m_originDrumset) from `args`: a first line "kit" (on the
-//! instrument's drumset now), "kit origin" (on m_originDrumset, kitKeep's) or "kit loaded" (on the one Load… read,
+//! drumset now of kitInstrument), "kit origin" (on m_originDrumset, kitKeep's) or "kit loaded" (on the one Load… read,
 //! kitKeepLoaded's), then the dialog's fields of each drum it changed, a line each:
 //! "pitch\thead\tline\tvoice\tstem\tshortcut\tnoteheads\tname" (head: the group's XML tag, "" for none, "custom" for its
 //! own noteheads; noteheads: the SMuFL names of the drum's whole, half, quarter and double whole noteheads, by spaces).

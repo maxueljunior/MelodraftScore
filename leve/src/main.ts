@@ -5352,8 +5352,9 @@ function toggleElementPopup(): void {
   dynamicPopup.toggle(dynamicPlace());
 }
 
-/** Item L10i6: Customize kit from the context menu of a measure on a drumset's staff (the right click selected it, so the
- *  note input's instrument is that staff's, as the Percussion panel's dialog takes it). */
+/** Item L10i6: Customize kit from the context menu of a measure on a drumset's staff. Item L10i9: the engine takes the
+ *  instrument of the staff the right click hit (initDrumsetAndKey's hit context), also in a range on more staves, where
+ *  the note input's is the range's first staff. */
 async function openKitFromMenu(): Promise<void> {
   const { openCustomizeKit } = await import('./customizeKit');
   await openCustomizeKit(
