@@ -65,7 +65,19 @@ import { AudioOutputs, canChooseOutput, keepOutput, keptOutput, setContextSink, 
 import { MidiDevices } from './midiDevices';
 import { MidiNoteInput, type MidiActionResult, type NoteInputMethodCode } from './midiInput';
 import { MIDI_MAPPINGS_STORE, MidiRemote, type MmcAction } from './midiRemote';
-import { pluginMenuItems, type Plugin, type PluginAction } from './plugins';
+import {
+  enabledPlugins,
+  pluginForShortcut,
+  pluginMenuItems,
+  runnable as runnablePlugin,
+  sequencesOf,
+  setEnabled,
+  setUserShortcut,
+  userShortcuts,
+  word as pluginWord,
+  type Plugin,
+  type PluginAction,
+} from './plugins';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 import type { GuideSignal } from './guide';
@@ -2719,7 +2731,7 @@ function showHomePage(name: string): void {
     else other.removeAttribute('aria-current');
   }
   for (const page of $$('[data-home]')) page.hidden = page.dataset.home !== name;
-  if (name === 'plugins') void import('./pluginsPage').then(({ showPluginsPage }) => showPluginsPage($('[data-home="plugins"]')));
+  if (name === 'plugins') void import('./pluginsPage').then(({ showPluginsPage }) => showPluginsPage($('[data-home="plugins"]'), pluginsPageHost));
 }
 /** Item L10q: Plugins > Manage plugins… (ExtensionsUiActions' "manage-plugins": Home > Plugins, the home page shown). */
 function managePlugins(): void {
@@ -2729,11 +2741,13 @@ function managePlugins(): void {
 /** Item L10q: a plugin's action from the Plugins menu, done as the engine's action "plugin-run" (undone as one change).
  *  Its script comes from pluginScripts.ts, downloaded when a plugin first runs (item L10q2). */
 async function runPluginAction(plugin: Plugin, pluginAction: PluginAction): Promise<void> {
-  const { SCRIPTS } = await import('./pluginScripts');
-  const script = SCRIPTS[`${plugin.uri}#${pluginAction.code}`];
+  // (item L10q4: a user's plugin's script read from its files, with the JavaScript files a QML plugin imports)
+  const script: { source: string; qml: boolean; libs?: string; accept?: string; open?: string; buttons?: Record<string, string> } | undefined | null = plugin.removable
+    ? await import('./userPlugins').then(({ userScript }) => userScript(plugin, pluginAction)).catch(() => null)
+    : (await import('./pluginScripts')).SCRIPTS[`${plugin.uri}#${pluginAction.code}`];
   if (!script) return tell(t('pluginFailed', plugin.title));
   const run = async (more: object = {}): Promise<Record<string, unknown> | null> => {
-    const args = { source: script.source, func: script.qml ? '__leveOnRun' : pluginAction.func, ...(script.qml ? { qml: true } : {}), ...more };
+    const args = { source: script.source, func: script.qml ? '__leveOnRun' : pluginAction.func, ...(script.qml ? { qml: true } : {}), ...(script.libs ? { libs: script.libs } : {}), ...more };
     const result = await noteAction('plugin-run', JSON.stringify(args));
     if (result && !result.done) tell(t('pluginFailed', plugin.title));
     return result?.done ? (result.pluginIds ?? null) : null;
@@ -2764,6 +2778,41 @@ const pluginsHost = {
   run: (plugin: Plugin, pluginAction: PluginAction) => void runPluginAction(plugin, pluginAction),
   canRun: () => needsScore.enabled(),
   why: () => t('noScoreOpen'),
+};
+/** Item L10q4: a plugin's action run by its shortcut (ExtensionsActionController::onExtensionTriggered): an enabled
+ *  plugin's runs; a disabled one's asks first whether to enable it ("The plugin “%1” is currently disabled…", No and
+ *  Yes), and Yes enables it and runs it. */
+async function pluginByShortcut(plugin: Plugin, pluginAction: PluginAction): Promise<void> {
+  if (!enabledPlugins().has(plugin.uri)) {
+    const { ask } = await import('./dialog');
+    const answer = await ask(pluginWord('askEnable').replace('%1', plugin.title), pluginWord('askEnableAlt'), [
+      { label: t('no'), value: 'no' },
+      { label: t('yes'), value: 'yes', primary: true },
+    ]);
+    if (answer !== 'yes') return;
+    setEnabled(plugin.uri, true);
+  }
+  if (!runnablePlugin(pluginAction)) return tell(t('notYet'));
+  if (!pluginsHost.canRun()) return tell(pluginsHost.why());
+  pluginsHost.run(plugin, pluginAction);
+}
+/** Item L10q4: the shortcut an app action has now: its own (MuseScore's), or what is left of it after a plugin's
+ *  shortcut took one of its keys (Reassign shortcut, kept with the user's shortcuts) */
+const appShortcut = (code: string, mscShortcut?: string): string | undefined => userShortcuts()[code] ?? mscShortcut;
+/** Whether a key still runs an app action (not when a plugin took it) */
+const keyRunsAction = (code: string, key: string): boolean => {
+  const own = userShortcuts()[code];
+  return own === undefined || sequencesOf(own).includes(key);
+};
+const pluginsPageHost = {
+  appShortcutOwner(sequence: string): { code: string; title: string } | null {
+    const code = (SHORTCUTS[sequence] ?? []).find((c) => keyRunsAction(c, sequence));
+    return code ? { code, title: ACTIONS[code] ? plain(actionTitle(code)) : code } : null;
+  },
+  releaseAppShortcut(code: string, sequence: string): void {
+    const own = userShortcuts()[code] ?? Object.entries(SHORTCUTS).filter(([, codes]) => codes.includes(code)).map(([key]) => key).join('; ');
+    setUserShortcut(code, sequencesOf(own).filter((s) => s !== sequence).join('; '));
+  },
 };
 
 // --- Opening: the button, Ctrl+O, drag and drop
@@ -2845,6 +2894,14 @@ document.addEventListener('drop', (event) => {
   event.preventDefault();
   document.body.classList.remove('dropping');
   const file = event.dataTransfer?.files[0];
+  // Item L10q4: a plugin (a .mext, as the desktop's drop installs one: DragTarget::Extension; or a .qml) is installed,
+  // and Home > Plugins shows it
+  if (file && /\.(mext|qml)$/i.test(file.name)) {
+    const given = [...event.dataTransfer!.files].filter((f) => /\.(mext|qml)$/i.test(f.name)).map((f) => ({ path: f.name, file: f as Blob }));
+    managePlugins();
+    void import('./pluginsPage').then(({ installGiven }) => installGiven(given));
+    return;
+  }
   if (file) void openFile(file, file.name, recentId(file), file.lastModified);
 });
 
@@ -6546,8 +6603,10 @@ function shortcutNote(shortcut?: string): string | undefined {
 /** A command as a menu item, with MuseScore's title and shortcut. */
 const commandItem = (code: string): MenuItem => itemFor(code, actionTitle(code), ACTIONS[code].k);
 
-function itemFor(code: string, label: string, mscShortcut?: string, checkable = false): MenuItem {
+function itemFor(code: string, label: string, ownShortcut?: string, checkable = false): MenuItem {
   const command = COMMANDS[code];
+  // (item L10q4: less a key a plugin's shortcut took)
+  const mscShortcut = appShortcut(code, ownShortcut) || undefined;
   const note = shortcutNote(mscShortcut);
   // Item L12: in a tab, the menu shows the Alt shortcut of a key the browser keeps (Ctrl+Alt+N), the note says Ctrl+N's
   const shortcut = shownShortcut(mscShortcut);
@@ -6805,7 +6864,7 @@ document.addEventListener('keydown', (event) => {
       event.preventDefault();
       return;
     }
-    if (!SHORTCUTS[shortcutOf(event)]) return;
+    if (!SHORTCUTS[shortcutOf(event)] && !pluginForShortcut(shortcutOf(event))) return;
   }
   if (event.key === 'Escape' && narrow.matches && panel && app.dataset.area === 'score') {
     $<HTMLButtonElement>('#panel-close').click();
@@ -6894,8 +6953,16 @@ document.addEventListener('keydown', (event) => {
       const ctx = COMMANDS[code].ctx;
       return ctx ? CTX_PRIORITY[ctx] : 2;
     };
-    return [...codes].sort((a, b) => rank(a) - rank(b)).find(usable);
+    return [...codes].filter((code) => keyRunsAction(code, shortcut)).sort((a, b) => rank(a) - rank(b)).find(usable);
   };
+  // Item L10q4: a plugin's shortcut (the user's), with a score open and not in a text box
+  const byPlugin = !typing && current ? pluginForShortcut(shortcutOf(event)) : null;
+  if (byPlugin) {
+    event.preventDefault();
+    closeMenus();
+    void pluginByShortcut(byPlugin.plugin, byPlugin.action);
+    return;
+  }
   if (!SHORTCUTS[plain] && !(numpad && SHORTCUTS[numpad])) return;
   // A key without Ctrl or a function key is typing when a text box has focus.
   if (typing && !event.ctrlKey && !event.metaKey && !/^F\d+$/.test(event.key)) return;

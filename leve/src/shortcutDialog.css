@@ -1,0 +1,57 @@
+/* Item L10q4: the shortcut's dialog (StandardEditShortcutDialog.qml with EditShortcutDialogContent), shortcutDialog.ts */
+.sc-dlg .dlg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 34rem;
+}
+.sc-head {
+  margin: 0;
+  font-weight: 700;
+  font-size: 15px;
+}
+.sc-info {
+  margin: 0;
+  min-height: 1.4em;
+  line-height: 1.4;
+}
+.sc-fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.sc-fields input,
+.sc-fields select {
+  height: var(--hit);
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+.sc-fields input:disabled {
+  border-color: var(--rule);
+  background: var(--paper);
+  color: var(--ink-soft);
+}
+.sc-fields .sc-new {
+  border: 2px solid var(--jacket);
+  caret-color: transparent;
+}
+.sc-fields .sc-new:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: 2px;
+}
+.sc-fields .sc-new::placeholder {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+@media (max-width: 600px) {
+  .sc-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px 0;
+  }
+}

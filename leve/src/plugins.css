@@ -161,6 +161,24 @@ html:is(:lang(ja), :lang(zh)) .plug-cat-l {
   gap: 10px;
   margin-top: 4px;
 }
+/* Item L10q4: Remove and Enable/Disable together on the right (EnablePanel's RowLayout) */
+.plug-btns-r {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.plug-btns-r .btn[hidden] {
+  display: none;
+}
+/* What an install did, under the head */
+.plug-note {
+  margin: -8px 0 0;
+  max-width: 68ch;
+  line-height: 1.5;
+}
+.plug-note:empty {
+  display: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .plug img {
     transition: none;
@@ -184,6 +202,11 @@ html:is(:lang(ja), :lang(zh)) .plug-cat-l {
     flex: 1 1 100%;
     min-width: 0;
   }
+  /* (Reload and the two installs share the rows, each as wide as its row lets it) */
+  .plug-hd > .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
   /* (width 0: the list's longest category does not widen the row) */
   .plug-cat select {
     flex: 1 1 0;
@@ -197,7 +220,8 @@ html:is(:lang(ja), :lang(zh)) .plug-cat-l {
   .plug-name {
     font-size: 14px;
   }
-  .plug-btns .btn {
+  .plug-btns .btn,
+  .plug-btns-r {
     flex: 1 1 auto;
   }
 }

@@ -15747,7 +15747,9 @@ test.describe('light version', () => {
     await expect(card).toHaveAttribute('aria-expanded', 'true');
     await expect(panel).toContainText('This plugin colors notes in the selection depending on their pitch as per the Boomwhackers convention');
     await expect(panel.locator('.plug-info')).toHaveText(/Versão:\s*3\.5\s*Atalho:\s*Não definido/);
-    await expect(panel.getByRole('button', { name: 'Editar atalho' })).toHaveAttribute('aria-disabled', 'true');
+    // (item L10q4: Edit shortcut opens the shortcut's dialog; an app's plugin has no Remove)
+    await expect(panel.getByRole('button', { name: 'Editar atalho' })).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(panel.getByRole('button', { name: 'Remover' })).toBeHidden();
     await expect(panel.getByRole('button', { name: 'Habilitar' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
@@ -16207,6 +16209,128 @@ test.describe('light version', () => {
     await page.keyboard.press('Control+z');
     await expect(undo).toBeDisabled();
     expect(await mscx()).toBe(before);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  // Item L10q4: the user's plugins: My Note Names (a copy of Note Names, the folder of the prototype's item 2e5b1)
+  // installed from its folder, its picture, its shortcut set in the shortcut's dialog, the question when its shortcut is
+  // used while it is disabled, run (the same file as Note Names'), removed; a .mext installed, with the placeholder
+  test("Plugins: the user's plugins", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    await context.addInitScript(() => {
+      if (!sessionStorage.getItem('kept')) localStorage.setItem('leve.plugins', '["musescore://extensions/v1/note_names/notenames.qml"]');
+      sessionStorage.setItem('kept', '1');
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await start(page);
+    const managePlugins = async () => {
+      await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+      await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Gerenciar plugins...' }).click();
+    };
+    await managePlugins();
+    const home = page.locator('[data-home="plugins"]');
+    const enabled = home.getByRole('region', { name: 'Habilitadas' });
+    const disabled = home.getByRole('region', { name: 'Desabilitadas' });
+    await expect(disabled.locator('.plug')).toHaveCount(6);
+    // Install from folder: the folder as it is, its plugin found
+    await expect(home.getByRole('button', { name: 'Instalar de pasta…' })).toBeVisible();
+    await home.locator('input[webkitdirectory]').setInputFiles('tests/fixtures/folders-pref/Plugins/My Note Names');
+    await expect(home.locator('.plug-note')).toHaveText('Instalado: My Note Names.');
+    await expect(disabled.locator('.plug-name')).toHaveText([
+      'Color Notes', 'Courtesy Accidentals', 'Lilypond Lyrics', 'Mirror Intervals', 'My Note Names', 'Retrograde', 'Tuning and temperaments',
+    ]);
+    // (its own picture, from its folder)
+    const card = disabled.getByRole('button', { name: 'My Note Names' });
+    await expect.poll(() => card.locator('img').evaluate((i) => (i as HTMLImageElement).src.startsWith('blob:') && (i as HTMLImageElement).naturalWidth > 0)).toBe(true);
+    await card.click();
+    const panel = home.getByRole('region', { name: 'My Note Names' });
+    await expect(panel.locator('.plug-info')).toHaveText(/Versão:\s*1\.0\s*Atalho:\s*Não definido/);
+    await expect(panel.getByRole('button', { name: 'Remover' })).toBeVisible();
+
+    // Edit shortcut: the dialog, a key another action has, then Ctrl+Alt+K
+    await panel.getByRole('button', { name: 'Editar atalho' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Inserir sequência de atalho' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel('Atalho antigo:')).toHaveValue('');
+    const field = dialog.getByLabel('Novo atalho:');
+    await expect(field).toBeFocused();
+    await page.keyboard.press('Control+z');
+    await expect(field).toHaveValue('Ctrl+Z');
+    await expect(dialog.locator('.sc-info')).not.toBeEmpty();
+    await page.keyboard.press('Control+Alt+k');
+    await expect(field).toHaveValue('Ctrl+Alt+K');
+    await expect(dialog.locator('.sc-info')).toBeEmpty();
+    await dialog.getByRole('button', { name: 'Salvar' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(card).toBeFocused();
+    await expect.poll(async () => JSON.parse((await page.evaluate(() => localStorage.getItem('leve.shortcuts'))) ?? 'null')).toEqual({ 'action://extensions/v1/my note names/mynotenames.qml?action=main': 'Ctrl+Alt+K' });
+    await card.click();
+    await expect(panel.locator('.plug-info')).toHaveText(/Atalho:\s*Ctrl\+Alt\+K/);
+    await page.keyboard.press('Escape');
+
+    // Its shortcut used while it is disabled: the question; No does nothing, Yes enables it and runs it
+    await openShort(page, 'tests/fixtures/editor/real-keys.mscz');
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const before = await mscx();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Control+Alt+k');
+    const question = page.getByRole('dialog', { name: /My Note Names.*desabilitado/ });
+    await expect(question).toBeVisible();
+    await expect(question).toContainText('Início > Plugins');
+    await question.getByRole('button', { name: 'Não' }).click();
+    await expect(undo).toBeDisabled();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Alt+k');
+    await question.getByRole('button', { name: 'Sim' }).click();
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Add note names selection’');
+    const named = await mscx();
+    expect(named).not.toBe(before);
+    // The same file as the app's Note Names gives (the plugin is its copy)
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(undo).toBeDisabled();
+    await page.keyboard.press('Control+a');
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Ferramentas de composição/arranjo', exact: true }).click();
+    const tools = page.getByRole('menu', { name: 'Ferramentas de composição/arranjo', exact: true });
+    // (after the app's QML plugins, with its shortcut)
+    await expect(tools.getByRole('menuitem')).toHaveText([/^Note Names/, /^My Note Names\s*Ctrl\+Alt\+K/]);
+    await tools.getByRole('menuitem', { name: 'Note Names', exact: true }).click();
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Add note names selection’');
+    await expect.poll(mscx).toBe(named);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+
+    // A .mext: installed (its manifest's title, the placeholder picture); the same again: already installed
+    await managePlugins();
+    const fileInput = home.locator('input[type="file"]:not([webkitdirectory])');
+    await fileInput.setInputFiles('tests/fixtures/plugins/my-color-notes.mext');
+    await expect(home.locator('.plug-note')).toHaveText('Instalado: My Color Notes.');
+    const mext = disabled.getByRole('button', { name: 'My Color Notes' });
+    await expect(mext.locator('img')).toHaveAttribute('src', /placeholder.*\.webp$/);
+    await fileInput.setInputFiles('tests/fixtures/plugins/my-color-notes.mext');
+    const already = page.getByRole('dialog', { name: 'A extensão já está instalada.' });
+    await expect(already).toBeVisible();
+    await already.getByRole('button', { name: 'OK' }).click();
+    await expect(disabled.getByRole('button', { name: 'My Color Notes' })).toHaveCount(1);
+
+    // Remove: gone, also after the page is opened again (Reload plugins reading the files)
+    await enabled.getByRole('button', { name: 'My Note Names' }).click();
+    await home.getByRole('region', { name: 'My Note Names' }).getByRole('button', { name: 'Remover' }).click();
+    await expect(home.getByRole('button', { name: 'My Note Names' })).toHaveCount(0);
+    await mext.click();
+    await home.getByRole('region', { name: 'My Color Notes' }).getByRole('button', { name: 'Remover' }).click();
+    await expect(home.getByRole('button', { name: 'My Color Notes' })).toHaveCount(0);
+    await page.reload();
+    await start(page);
+    await managePlugins();
+    await home.getByRole('button', { name: 'Recarregar plugins' }).click();
+    await expect(home.locator('.plug')).toHaveCount(7);
     expect(errors).toEqual([]);
     await context.close();
   });

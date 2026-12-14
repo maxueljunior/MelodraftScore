@@ -363,4 +363,11 @@ for (const plugin of plugins) {
   writeFileSync(join(outDir, `${plugin.picture}.webp`), bytes);
   total += bytes.length;
 }
+// Item L10q4: the picture of a plugin that has none (ExtensionsListModel's placeholder.png), for the user's plugins
+const placeholder = await sharp(join(ROOT, '.cache/leve/ms/src/framework/extensions/qml/Muse/Extensions/internal/resources/placeholder.png'))
+  .resize(512, 288, { fit: 'cover' })
+  .webp({ quality: 80, effort: 6 })
+  .toBuffer();
+writeFileSync(join(outDir, 'placeholder.webp'), placeholder);
+total += placeholder.length;
 console.log(`${plugins.length} pictures, ${total} bytes, from ${share}`);

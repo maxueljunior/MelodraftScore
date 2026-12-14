@@ -180,3 +180,20 @@ export function qmlScript(qml: string, func: string, withCompleted = true): stri
   const named = top.id ? `\nvar ${top.id} = ${objectOf(top)};` : '';
   return `${declarations(top)}${named}\n${withCompleted ? top.completed : ''}`;
 }
+
+/** The JavaScript files a QML plugin imports (import "lib.js" as Lib, before its MuseScore object), by their path as
+ *  written and the name they are imported as. Item L10q4. */
+export function qmlImports(qml: string): { path: string; name: string }[] {
+  const root = /^[ \t]*MuseScore\s*\{/m.exec(qml);
+  const head = root ? qml.slice(0, root.index) : qml;
+  return [...head.matchAll(/^[ \t]*import\s+"([^"]+\.js)"\s+as\s+([A-Za-z_$][\w$]*)/gm)].map((m) => ({ path: m[1], name: m[2] }));
+}
+
+/** A JavaScript file imported by a QML plugin (a QML JavaScript resource) as one object, `name`, with its top-level
+ *  functions and variables as its properties; its ".pragma library" and ".import" lines are left out. Item L10q4. */
+export function jsLibrary(name: string, source: string): string {
+  const code = source.replace(/^[ \t]*\.(?:pragma|import)\b.*$/gm, '');
+  const names = [...new Set([...code.matchAll(/^(?:function\s*\*?\s*([A-Za-z_$][\w$]*)|(?:var|let|const)\s+([A-Za-z_$][\w$]*))/gm)].map((m) => m[1] ?? m[2]))];
+  const members = names.map((n) => `${n}: { get: function () { return typeof ${n} === 'undefined' ? undefined : ${n}; }, enumerable: true }`);
+  return `var ${name} = (function () {\n${code}\nreturn Object.defineProperties({}, {\n${members.join(',\n')}\n});\n})();`;
+}

@@ -5,6 +5,7 @@
 // translation of its texts (locales/<code>.data.ts, written by tools/leve/menus.mjs) and the app's messages by hand.
 import { ACTIONS } from './actionData';
 import { shownShortcut } from './browserKeys';
+import { userShortcuts } from './shortcutStore';
 import { startLanguage } from './appPrefs';
 import type { MenuEntry } from './menuData';
 import type { NoteKey } from './preferencesDialog';
@@ -203,6 +204,11 @@ const en = {
   // Item L10q: Home > Plugins with a search that leaves no plugin, and a plugin that could not run
   pluginsNoMatch: 'No plugin matches “%1”.',
   pluginFailed: 'The plugin “%1” could not run.',
+  pluginsInstallFile: 'Install from file…',
+  pluginsInstallFolder: 'Install from folder…',
+  pluginsNoneFound: 'No plugin found in what was chosen: a plugin is a .qml file, a folder with one, or a .mext file.',
+  pluginsInstalled: 'Installed: %1.',
+  scAction: 'Action:',
   guideMenu: 'Guide: your first score',
   guideTitle: 'Your first score',
   guideStrip: 'A guide of about five minutes: create, write notes, play, save and export, on the real screen.',
@@ -737,6 +743,11 @@ const pt: Record<Key, string> = {
   fine: 'O Notavia é grátis e de código aberto (GPL-3.0), feito do código do MuseScore Studio 4.7.6. Projeto independente, sem vínculo com a Muse Group nem endosso dela. A partitura fica no seu aparelho: nada é enviado.',
   pluginsNoMatch: 'Nenhum plugin corresponde a “%1”.',
   pluginFailed: 'Não foi possível executar o plugin “%1”.',
+  pluginsInstallFile: 'Instalar de arquivo…',
+  pluginsInstallFolder: 'Instalar de pasta…',
+  pluginsNoneFound: 'Nenhum plugin no que foi escolhido: um plugin é um arquivo .qml, uma pasta com um, ou um arquivo .mext.',
+  pluginsInstalled: 'Instalado: %1.',
+  scAction: 'Ação:',
   guideMenu: 'Guia: sua primeira partitura',
   guideTitle: 'Sua primeira partitura',
   guideStrip: 'Um guia de uns cinco minutos: criar, escrever notas, tocar, salvar e exportar, na tela de verdade.',
@@ -1225,7 +1236,8 @@ export const plain = (title: string): string => title.replace(/\s*\(&[^&]\)/g, '
 /** A MuseScore action's title in the app's language, and its shortcut (in a tab, the Alt one of a key the browser
  *  keeps: item L12). */
 export function action(code: string): { title: string; shortcut?: string } {
-  return { title: plain(actionTitle(code)), shortcut: shownShortcut(ACTIONS[code].k) };
+  // (item L10q4: less a key a plugin's shortcut took)
+  return { title: plain(actionTitle(code)), shortcut: shownShortcut(userShortcuts()[code] ?? ACTIONS[code].k) || undefined };
 }
 
 /** Fills the page's texts: data-t (text), data-t-label (aria-label), data-t-title (title) take a message key;

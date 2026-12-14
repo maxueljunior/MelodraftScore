@@ -2,6 +2,7 @@
 // against a stand-in for the engine (the requests of leve_action_plugin), reads a QML plugin as a script, and computes
 // fractions as the engine does; the Plugins menu (leve/src/plugins.ts) lists the enabled plugins by category as
 // AppMenuModel::makePluginsMenuSubitems does.
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PLUGINS } from '../../leve/src/pluginCatalog';
 import { encodeValue, Fraction, qmlScript, runPlugin } from '../../leve/src/pluginRuntime';
@@ -464,5 +465,101 @@ describe('the Plugins menu', () => {
     // (item L10q6: Lilypond Lyrics on; item L10q7: Tuning and temperaments on)
     expect(off(3)).toEqual([['Lilypond Lyrics', false]]);
     expect(off(4)).toEqual([['Tuning and temperaments', false]]);
+  });
+});
+
+// Item L10q4: the user's plugins: their manifests read as the desktop reads them, the JavaScript files a QML plugin
+// imports, the shortcuts, and the menu with them
+describe("the user's plugins", () => {
+  beforeEach(() => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+  });
+
+  it('reads a QML plugin as ExtPluginsLoader does', async () => {
+    const { parseQmlManifest } = await import('../../leve/src/userPlugins');
+    const qml = readFileSync('tests/fixtures/folders-pref/Plugins/My Note Names/mynotenames.qml', 'utf8');
+    const m = parseQmlManifest(qml, 'plugins/My Note Names/mynotenames.qml')!;
+    expect(m).toMatchObject({
+      uri: 'musescore://extensions/v1/my note names/mynotenames.qml',
+      title: 'My Note Names',
+      version: '1.0',
+      category: 'composing-arranging-tools',
+      thumb: 'plugins/My Note Names/my_note_names.png',
+      removable: true,
+      legacy: true,
+      paths: { main: 'plugins/My Note Names/mynotenames.qml' },
+      actions: [{ code: 'main', title: '', type: 'macros', func: 'main', runs: true }],
+    });
+    // A dialog is a "form" (its window waits for the app to draw it); no title: the file's name; not a plugin: null
+    const dialog = parseQmlManifest('import MuseScore 3.0\nMuseScore {\n  pluginType: "dialog"\n  onRun: {}\n}\n', 'plugins/a/Other Name.qml')!;
+    expect([dialog.title, dialog.actions[0].type, dialog.actions[0].runs]).toEqual(['Other Name', 'form', undefined]);
+    expect(parseQmlManifest('import QtQuick 2.0\nItem {\n}\n', 'plugins/x.qml')).toBeNull();
+  });
+
+  it('reads an extension manifest as ExtensionsLoader does', async () => {
+    const { parseExtensionManifest } = await import('../../leve/src/userPlugins');
+    const m = parseExtensionManifest(
+      JSON.stringify({ uri: 'musescore://extensions/mine', type: 'macros', title: 'Mine', version: '2', thumbnail: 'pic.png', actions: [{ path: 'main.js' }, { code: 'x', path: 'sub/x.qml', type: 'form', title: 'X' }] }),
+      'extensions/mine_1/',
+    );
+    expect(m).toMatchObject({
+      uri: 'musescore://extensions/mine',
+      thumb: 'extensions/mine_1/pic.png',
+      paths: { 0: 'extensions/mine_1/main.js', x: 'extensions/mine_1/sub/x.qml' },
+      actions: [
+        { code: '0', title: '', type: 'macros', func: 'main', runs: true },
+        { code: 'x', title: 'X', type: 'form', func: 'main' },
+      ],
+    });
+    expect(parseExtensionManifest('{"uri":"a","title":"b","actions":[]}', '')).toBe('type is required but not specified');
+    expect(parseExtensionManifest('{"uri":"a","type":"macros","title":"b","actions":[{}]}', '')).toBe('action `path` is required but not specified');
+  });
+
+  it("gives a QML plugin the JavaScript files it imports, as objects", async () => {
+    const { qmlImports, jsLibrary } = await import('../../leve/src/qmlScript');
+    const qml = 'import QtQuick 2.0\nimport "lib/util.js" as Util\nimport MuseScore 3.0\nMuseScore {\n  onRun: { done(Util.twice(21)) }\n}\n';
+    expect(qmlImports(qml)).toEqual([{ path: 'lib/util.js', name: 'Util' }]);
+    const lib = jsLibrary('Util', '.pragma library\nvar base = 0;\nfunction twice(x) { return base + helper(x); }\nfunction helper(x) { return x * 2; }\n');
+    const done = vi.fn();
+    new Function('done', `${lib}\n${qmlScript(qml, '__leveOnRun')}\n__leveOnRun();`)(done);
+    expect(done).toHaveBeenCalledWith(42);
+  });
+
+  it('keeps the shortcuts, finds the plugin of one, and shows it in the menu', async () => {
+    const { keepUserPlugins, pluginActionCode, pluginForShortcut, pluginMenuItems, pluginShortcut, runTitle, setEnabled, setUserShortcut } = await import('../../leve/src/plugins');
+    const { parseQmlManifest } = await import('../../leve/src/userPlugins');
+    const mine = parseQmlManifest(readFileSync('tests/fixtures/folders-pref/Plugins/My Note Names/mynotenames.qml', 'utf8'), 'plugins/My Note Names/mynotenames.qml')!;
+    keepUserPlugins([mine]);
+    const code = pluginActionCode(mine.uri, 'main');
+    expect(code).toBe('action://extensions/v1/my note names/mynotenames.qml?action=main');
+    // (the code of the desktop's shortcuts.xml for Note Names)
+    expect(pluginActionCode('musescore://extensions/v1/note_names/notenames.qml', 'main')).toBe('action://extensions/v1/note_names/notenames.qml?action=main');
+    setUserShortcut(code, 'Ctrl+Alt+K');
+    expect(pluginShortcut(mine.uri, 'main')).toBe('Ctrl+Alt+K');
+    expect(pluginForShortcut('Ctrl+Alt+K')).toMatchObject({ plugin: { uri: mine.uri }, action: { code: 'main' } });
+    expect(pluginForShortcut('Ctrl+Alt+J')).toBeNull();
+    expect(runTitle(mine, mine.actions[0])).toBe('Run plugin My Note Names');
+    const courtesy = PLUGINS.find((p) => p.title === 'Courtesy Accidentals')!;
+    expect(runTitle(courtesy, courtesy.actions[1])).toBe('Run plugin Courtesy Accidentals: Add');
+    // In the menu after the app's QML plugins of its category, with its shortcut
+    setEnabled(mine.uri, true);
+    setEnabled('musescore://extensions/v1/note_names/notenames.qml', true);
+    const items = pluginMenuItems({ run: vi.fn(), canRun: () => true, why: () => '' });
+    const composing = (items[1] as { sub: () => { label: string; shortcut?: string }[] }).sub();
+    expect(composing.map((i) => [i.label, i.shortcut])).toEqual([['Note Names', undefined], ['My Note Names', 'Ctrl+Alt+K']]);
+  });
+
+  it("names a key pressed in the shortcut's dialog as Qt does", async () => {
+    const { sequenceOf } = await import('../../leve/src/shortcutDialog');
+    const key = (k: string, code: string, mods: Partial<Record<'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey', boolean>> = {}) =>
+      sequenceOf({ key: k, code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods });
+    expect(key('k', 'KeyK', { ctrlKey: true, altKey: true })).toBe('Ctrl+Alt+K');
+    expect(key('K', 'KeyK', { ctrlKey: true, shiftKey: true })).toBe('Ctrl+Shift+K');
+    // (Shift dropped but with a letter and the keys of isShiftAllowed)
+    expect(key('%', 'Digit5', { shiftKey: true })).toBe('5');
+    expect(key('ArrowUp', 'ArrowUp', { shiftKey: true })).toBe('Shift+Up');
+    expect(key('F5', 'F5')).toBe('F5');
+    expect(key('Control', 'ControlLeft', { ctrlKey: true })).toBe('');
   });
 });

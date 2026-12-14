@@ -2808,10 +2808,18 @@ const pluginSources = {
   'src/framework/extensions/qml/Muse/Extensions/internal/EnablePanel.qml': (ctx, en) => `qsTrc("${ctx}", "${en}")`,
   'src/framework/extensions/qml/Muse/Extensions/extensionslistmodel.cpp': (ctx, en) => `muse::qtrc("${ctx}", "${en}")`,
   'src/framework/extensions/internal/extensionsprovider.cpp': (ctx, en) => `TranslatableString("${ctx}", "${en}")`,
+  // Item L10q4: the question of a disabled plugin's shortcut, a plugin action's title in the shortcuts, the installer's
+  // messages and the shortcut's dialog
+  'src/framework/extensions/internal/extensionsactioncontroller.cpp': (ctx, en) => `trc("${ctx}", "${en}")`,
+  'src/framework/extensions/internal/extensionsuiactions.cpp': (ctx, en) => `TranslatableString("${ctx}", "${en}")`,
+  // (a text the source writes in two pieces, joined: "…(version %2). " "Do you want…")
+  'src/framework/extensions/internal/extensioninstaller.cpp': (ctx, en) => [`trc("${ctx}", "${en}")`, `qtrc("${ctx}", "${en.replace('). ', '). "\n                                                "')}")`],
+  'src/framework/shortcuts/qml/Muse/Shortcuts/StandardEditShortcutDialog.qml': (ctx, en) => `qsTrc("${ctx}", "${en}")`,
+  'src/framework/shortcuts/qml/Muse/Shortcuts/editshortcutmodel.cpp': (ctx, en) => `trc("${ctx}", "${en}")`,
 };
-const pluginSourceTexts = Object.entries(pluginSources).map(([file, form]) => ({ text: readFileSync(join(ms, file), 'utf8'), form }));
+const pluginSourceTexts = Object.entries(pluginSources).map(([file, form]) => ({ text: readFileSync(join(ms, file), 'utf8'), form: (ctx, en) => [form(ctx, en)].flat() }));
 const pluginText = (ctx, en) => {
-  if (!pluginSourceTexts.some(({ text, form }) => text.includes(form(ctx, en)))) throw new Error(`no "${en}" (${ctx}) in the plugins' files`);
+  if (!pluginSourceTexts.some(({ text, form }) => form(ctx, en).some((f) => text.includes(f)))) throw new Error(`no "${en}" (${ctx}) in the plugins' files`);
   return inLanguages(ctx, en);
 };
 const pluginTexts = {
@@ -2829,6 +2837,21 @@ const pluginTexts = {
   editShortcut: ['extensions', 'Edit shortcut'],
   enable: ['extensions', 'Enable'],
   disable: ['extensions', 'Disable'],
+  remove: ['workspace', 'Remove'],
+  askEnable: ['extensions', 'The plugin “%1” is currently disabled. Do you want to enable it now?'],
+  askEnableAlt: ['extensions', 'Alternatively, you can enable it at any time from Home > Plugins.'],
+  runPlugin: ['extensions', 'Run plugin %1'],
+  runPluginAction: ['extensions', 'Run plugin %1: %2'],
+  installFailed: ['extensions', 'Failed to install extension'],
+  noManifest: ['extensions', 'The extension does not contain a valid manifest file.'],
+  alreadyInstalled: ['extensions', 'The extension is already installed.'],
+  cannotUpdate: ['extensions', 'This extension cannot be updated.'],
+  cannotUninstall: ['extensions', 'The currently installed version cannot be uninstalled.'],
+  updateExtension: ['extensions', 'Update extension'],
+  anotherVersion: ['extensions', 'Another version of the extension “%1” is already installed (version %2). Do you want to replace it with version %3?'],
+  enterSequence: ['shortcuts', 'Enter shortcut sequence'],
+  defineShortcut: ['shortcuts', 'Define keyboard shortcut'],
+  reassign: ['shortcuts', 'Reassign shortcut'],
 };
 const pluginCategories = {
   'composing-arranging-tools': 'Composing/arranging tools',

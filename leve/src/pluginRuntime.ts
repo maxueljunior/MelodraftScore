@@ -33,6 +33,9 @@ export interface PluginRun {
   /** Item L10q7: the root object's properties as the page's window left them (Tuning and temperaments: the tuning
    *  chosen, its root and pure tone, its offsets...), set before the button's code runs */
   root?: Record<string, unknown>;
+  /** Item L10q4: the JavaScript files a user's QML plugin imports (import "lib.js" as Lib), each as code that makes its
+   *  object (qmlScript.ts's jsLibrary), run before the plugin's own script */
+  libs?: string;
 }
 
 /** Item L10q6: a TextArea of a plugin's window (`textArea: true` in PluginRun.ids), as the script sees it: its text
@@ -502,7 +505,8 @@ export function runPlugin(
     .map((n) => `${n} = __leveRoot[${JSON.stringify(n)}];\n`)
     .join('');
   globals.__leveRoot = run.root ?? {};
-  const source = read !== null && run.accept !== undefined ? `${read}\nfunction ${run.func}() {\n${rootValues}${run.accept}\n}` : read;
+  const own = read !== null && run.accept !== undefined ? `${read}\nfunction ${run.func}() {\n${rootValues}${run.accept}\n}` : read;
+  const source = own !== null && run.libs ? `${run.libs}\n${own}` : own;
   if (source === null) {
     log.error('[plugin] not a plugin: no MuseScore object');
     return 0;

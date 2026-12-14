@@ -3,17 +3,54 @@
 // version, shortcut, "Edit shortcut" and Enable or Disable), and the Plugins menu's items (AppMenuModel::makePluginsItems:
 // the enabled plugins by category). Which plugins are enabled is kept in the browser (the desktop's
 // extensions/config.json); none is at first, as on the desktop. The plugins are the seven the app installs
-// (pluginCatalog.ts); a plugin's action runs in the engine's worker (pluginRuntime.ts) as the action "plugin-run".
+// (pluginCatalog.ts) and, item L10q4, the user's (userPlugins.ts: installed from a file or a folder, kept in the
+// browser; their list is kept here too, for the menu); a plugin's action runs in the engine's worker (pluginRuntime.ts)
+// as the action "plugin-run". Item L10q4: each plugin action's keyboard shortcut (the desktop's shortcuts.xml) and the
+// app's actions whose shortcut a plugin took, kept in the browser.
 import { lang, t } from './i18n';
 import type { MenuItem, MenuNode } from './menus';
-import { PLUGINS, type Plugin, type PluginAction } from './pluginCatalog';
+import { PLUGINS, type Plugin as AppPlugin, type PluginAction } from './pluginCatalog';
 import { PLUGIN_CATEGORIES, PLUGIN_TEXTS } from './pluginsData';
+import { sequencesOf, setUserShortcut, userShortcuts } from './shortcutStore';
 
-export type { Plugin, PluginAction };
+/** A plugin: one of the app's, or one the user installed (`removable`, ExtensionsLoader's isRemovable). */
+export interface Plugin extends AppPlugin {
+  /** Installed by the user (in the browser): Remove takes it away */
+  removable?: true;
+  /** A QML plugin (ExtPluginsLoader), not an extension with a manifest.json */
+  legacy?: boolean;
+  /** The file of each action (by its code), in the browser's plugin files (userPlugins.ts) */
+  paths?: Record<string, string>;
+  /** Its picture, in the browser's plugin files; none: the desktop's placeholder */
+  thumb?: string;
+  /** An extension's manifest.json, in the browser's plugin files (its folder is the extension's) */
+  path?: string;
+}
+export type { PluginAction };
 
 export const word = (key: keyof typeof PLUGIN_TEXTS): string => PLUGIN_TEXTS[key][lang];
 /** A category's title (ExtensionsProvider::knownCategories; another one is its code, as TranslatableString leaves it). */
 export const categoryTitle = (code: string): string => PLUGIN_CATEGORIES[code]?.[lang] ?? code;
+
+const USER = 'leve.userPlugins';
+/** The user's plugins, as userPlugins.ts last read them from the browser's plugin files */
+export function userPlugins(): Plugin[] {
+  try {
+    const kept = JSON.parse(localStorage.getItem(USER) ?? '[]') as unknown;
+    return Array.isArray(kept) ? (kept as Plugin[]).filter((p) => p && typeof p.uri === 'string' && Array.isArray(p.actions)) : [];
+  } catch {
+    return [];
+  }
+}
+export function keepUserPlugins(list: Plugin[]): void {
+  try {
+    localStorage.setItem(USER, JSON.stringify(list));
+  } catch {
+    // (storage full or blocked: listed for this visit only)
+  }
+}
+/** Every plugin (ExtensionsProvider::manifestList): the app's, then the user's */
+export const allPlugins = (): Plugin[] => [...PLUGINS, ...userPlugins()];
 
 const STORE = 'leve.plugins';
 /** The addresses of the enabled plugins (ExtensionsConfiguration's manifest configs: an action's exec point "manually"). */
@@ -30,11 +67,35 @@ export function setEnabled(uri: string, enabled: boolean): void {
   if (enabled) all.add(uri);
   else all.delete(uri);
   try {
-    localStorage.setItem(STORE, JSON.stringify(PLUGINS.map((p) => p.uri).filter((u) => all.has(u))));
+    // (in the plugins' order; one no longer installed keeps its place at the end, as config.json keeps its config)
+    const known = allPlugins().map((p) => p.uri);
+    localStorage.setItem(STORE, JSON.stringify([...known.filter((u) => all.has(u)), ...[...all].filter((u) => !known.includes(u))]));
   } catch {
     // (storage full or blocked: enabled for this visit only)
   }
 }
+
+// --- Item L10q4: the shortcuts
+
+/** A plugin action's code (extensions' makeActionCode: the address with the scheme "action", and ?action=<code>) */
+export const pluginActionCode = (uri: string, code: string): string => `${uri.replace(/^[a-z]+:/, 'action:')}?action=${code}`;
+
+export { sequencesOf, setUserShortcut, userShortcuts };
+/** The shortcut of a plugin's action ("" for none) */
+export const pluginShortcut = (uri: string, code: string): string => sequencesOf(userShortcuts()[pluginActionCode(uri, code)]).join('; ');
+/** The plugin action a key sequence runs, if any */
+export function pluginForShortcut(sequence: string): { plugin: Plugin; action: PluginAction } | null {
+  const shortcuts = userShortcuts();
+  for (const plugin of allPlugins()) {
+    for (const action of plugin.actions) {
+      if (sequencesOf(shortcuts[pluginActionCode(plugin.uri, action.code)]).includes(sequence)) return { plugin, action };
+    }
+  }
+  return null;
+}
+/** A plugin action's title in the shortcuts (ExtensionsUiActions: "Run plugin %1", "Run plugin %1: %2") */
+export const runTitle = (plugin: Plugin, action: PluginAction): string =>
+  action.title ? word('runPluginAction').replace('%1', plugin.title).replace('%2', action.title) : word('runPlugin').replace('%1', plugin.title);
 
 /** What the plugins need from the app. */
 export interface PluginsHost {
@@ -46,7 +107,7 @@ export interface PluginsHost {
 }
 
 /** Whether the app runs this action yet (a script it has, pluginScripts.ts; item L10q3: a "form" one with its window,
- *  pluginWindows.ts; item L10q6: Lilypond Lyrics, whose window stays open; Tuning and temperaments waits for item L10q7). */
+ *  pluginWindows.ts; item L10q4: a user's plugin without a window). */
 export const runnable = (action: PluginAction): boolean => !!action.runs;
 
 function actionItem(host: PluginsHost, plugin: Plugin, action: PluginAction, title: string): MenuItem {
@@ -55,11 +116,16 @@ function actionItem(host: PluginsHost, plugin: Plugin, action: PluginAction, tit
   return {
     // (the plugins' own titles are plain texts: an "&" in one is not a keyboard letter)
     label: title.replace(/&/g, '&&'),
+    shortcut: pluginShortcut(plugin.uri, action.code) || undefined,
     disabled: !enabled,
     hint: ready ? host.why() : t('notYet'),
     run: () => host.run(plugin, action),
   };
 }
+
+/** The order the desktop loads the plugins in (ExtensionsProvider::reloadExtensions: the extensions, the app's then the
+ *  user's, then the QML plugins, the app's then the user's, each by folder) */
+const loadOrder = (p: Plugin): number => (p.uri.includes('://extensions/v1/') ? 2 : 0) + (p.removable ? 1 : 0);
 
 /** The Plugins menu's items after "Manage plugins…" (AppMenuModel::makePluginsMenuSubitems and makePluginsItems): a
  *  separator, then a submenu for each category of the enabled plugins, sorted by title, then the plugins without one. A
@@ -69,7 +135,7 @@ export function pluginMenuItems(host: PluginsHost): MenuNode[] {
   const enabled = enabledPlugins();
   const byCategory = new Map<string, MenuItem[]>();
   const without: MenuItem[] = [];
-  for (const plugin of [...PLUGINS].sort((a, b) => a.loaded - b.loaded)) {
+  for (const plugin of allPlugins().sort((a, b) => loadOrder(a) - loadOrder(b) || a.loaded - b.loaded)) {
     if (!enabled.has(plugin.uri)) continue;
     const item: MenuItem =
       plugin.actions.length === 1
