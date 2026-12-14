@@ -47,7 +47,7 @@ const run = { source: SCRIPTS['musescore://extensions/colornotes#0'].source, fun
 const quiet = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
 describe('the plugins catalog', () => {
-  it('has the seven plugins the desktop lists, by title, and runs all but Tuning and temperaments', () => {
+  it('has the seven plugins the desktop lists, by title, and runs all of them', () => {
     expect(PLUGINS.map((p) => p.title)).toEqual([
       'Color Notes',
       'Courtesy Accidentals',
@@ -66,6 +66,7 @@ describe('the plugins catalog', () => {
       'Mirror Intervals',
       'Note Names',
       'Retrograde',
+      'Tuning and temperaments',
     ]);
     // Item L10q3: a plugin with a window has the code of its button that acts
     expect(SCRIPTS['musescore://extensions/v1/intervals/mirror-intervals-3.qml#main'].accept).toBe('applyMirrorIntervals()\nquit()');
@@ -238,6 +239,96 @@ describe("Lilypond Lyrics' buttons", () => {
   });
 });
 
+describe('Tuning and temperaments (item L10q7)', () => {
+  const TUNING = SCRIPTS['musescore://extensions/v1/tuning/tuning.qml#main'];
+  /** The window's side of the plugin, as pluginWindows.ts runs it: the QML read as a script, with its Settings and its
+   *  twelve pitch offset fields */
+  function tuningWindow(data = '') {
+    const options = { data };
+    const fields = Array.from({ length: 12 }, () => ({ control: { currentValue: 0, underlyingValue: 0 } }));
+    const made = new Function(
+      'qsTr', 'qsTranslate', 'options', 'annotateBox', 'errorDialog', 'finalValueRepeater', 'curScore',
+      `${qmlScript(TUNING.source, '__leveOnRun')}\nreturn { root: root, history: commandHistory, run: __leveOnRun };`,
+    )((s: string) => s, (_: string, s: string) => s, options, { checked: false }, { open() {} }, { itemAt: (i: string) => fields[Number(i)] }, {});
+    const root = made.root;
+    root.pitchOffsets = root.chromaticOffsets;
+    made.run();
+    const shown = () => fields.map((f) => f.control.currentValue);
+    return { root, history: made.history, options, shown };
+  }
+
+  it('has the code of Apply, and runs its window\'s commands with the plugin\'s own code', () => {
+    expect(TUNING.accept).toBe('options.data = formatCurrentValues()\napplyTemperament()\nquit()');
+    const { root, history, options, shown } = tuningWindow();
+    expect(root.tuningModel.filter((t: { id: string }) => t.id === 'separatorLine').map((t: { name: string }) => t.name)).toEqual([
+      'Western tuning systems',
+      'Arabic modal systems',
+      'Custom tunings',
+    ]);
+    expect([root.currentTemperament, root.saveIsAvailable, root.resetIsAvailable, root.undoIndex]).toEqual([1, false, false, -1]);
+    expect(JSON.parse(options.data)).toHaveLength(root.tuningModel.length);
+    // Pythagorean, root D: the offsets the prototype's window shows, C to B
+    root.temperamentClicked(4);
+    root.changeRootNote(2);
+    expect(shown()).toEqual([-3.9, 9.8, 0, 13.7, 3.9, -5.9, 7.8, -2, 11.7, 2, 15.6, 5.9]);
+    expect([root.currentPureTone, root.saveIsAvailable, root.resetIsAvailable, root.undoIndex, root.undoLength]).toEqual([2, true, true, 1, 2]);
+    // Undo the root note, then redo it (the window's own history)
+    history.undo();
+    expect([root.currentRoot, root.currentPureTone, root.undoIndex]).toEqual([0, 0, 0]);
+    history.redo();
+    expect(root.currentRoot).toBe(2);
+    // An offset edited (C's field: its underlying offset, counted from the root in fifths, is 10), and Reset
+    root.editingFinishedFor(10, 10, root.tuningModel[4].offsets[10]);
+    expect(shown()[0]).toBe(10);
+    // (Reset puts the tuning back as it comes, its root C)
+    root.resetCurrentPage();
+    expect([root.currentRoot, shown()[0], shown()[2]]).toEqual([0, 0, 3.9]);
+    root.changeRootNote(2);
+    // Saved, and read again by a new window
+    options.data = root.formatCurrentValues();
+    const again = tuningWindow(options.data);
+    expect(again.root.tuningModel[4].root).toBe(2);
+  });
+
+  it('applies the tuning chosen in the window to the selected notes, as one command (applyTemperament)', () => {
+    const { root } = tuningWindow();
+    root.temperamentClicked(4);
+    root.changeRootNote(2);
+    const state = Object.fromEntries(['tuningModel', 'currentTemperament', 'currentRoot', 'currentPureTone', 'currentGlobalOffset', 'chromatic'].map((n) => [n, JSON.parse(JSON.stringify(root[n]))]));
+    // A chord of C and D (handles 1 and 2) in the selection, its measure the last one
+    const tunings: Record<string, string> = {};
+    const requests: string[] = [];
+    const handle = (h: number, t: number, n: string) => ({ h, t, n });
+    const ask = (request: string): string => {
+      requests.push(request);
+      const [op, h, key, value] = request.split('\n');
+      if (op === 'score') return JSON.stringify({ v: handle(1000, 3, 'Score') });
+      if (op === 'enums') return JSON.stringify({ v: { Element: { NOTE: 93, CHORD: 92, TEXT: 48 } } });
+      if (op === 'selection') return JSON.stringify({ v: [handle(1, 93, 'Note'), handle(2, 93, 'Note')] });
+      if (op === 'start' || op === 'end' || op === 'cmd') return '{"v": true}';
+      if (op === 'set') {
+        tunings[h] = value;
+        return '{"v": true}';
+      }
+      const values: Record<string, unknown> = {
+        '1': { type: 93, parent: handle(3, 92, 'Chord'), pitch: 60, selected: true, elements: [] },
+        '2': { type: 93, parent: handle(3, 92, 'Chord'), pitch: 62, selected: true, elements: [] },
+        '3': { type: 92, notes: [handle(1, 93, 'Note'), handle(2, 93, 'Note')], fraction: { f: [0, 1] } },
+        '1000': { lastMeasure: handle(4, 90, 'Measure') },
+        '4': { tick: { f: [3, 4] }, ticks: { f: [3, 4] } },
+      };
+      const of = values[h] as Record<string, unknown> | undefined;
+      return of && key in of ? JSON.stringify({ v: of[key] }) : '{"absent": true}';
+    };
+    const ids = { annotateBox: { checked: false }, options: { data: '' }, errorDialog: { title: 'Error' } };
+    const result = runPlugin({ source: TUNING.source, func: '__leveAccept', qml: true, accept: TUNING.accept, ids, root: state, title: 'Tuning and temperaments' }, ask, quiet);
+    expect(result).toBe(1);
+    expect(quiet.error).not.toHaveBeenCalled();
+    expect(tunings).toEqual({ '1': 'n:-3.9', '2': 'n:0' });
+    expect(requests.filter((r) => /^(start|end)/.test(r))).toEqual(['start\nAdd tuning to selection', 'end\n0']);
+  });
+});
+
 describe('encodeValue', () => {
   it('writes a boolean, a number, a text and a point as the engine reads them', () => {
     expect(encodeValue(true)).toBe('b:1');
@@ -306,6 +397,29 @@ MuseScore {
     expect(qmlScript('var x = 1', 'f')).toBeNull();
   });
 
+  it('reads signals, alias properties, a QtObject and the root\'s id (item L10q7)', () => {
+    const qml = `MuseScore {
+    id: top
+    property int count: 0
+    property alias steps: history.index
+    readonly property var names: ["a", "b"]
+    signal refresh()
+    onRefresh: { count++ }
+    onScoreStateChanged: { count = -1 }
+    function bump() { history.add(); top.refresh() }
+    QtObject {
+        id: history
+        property int index: -1
+        function add() { index++ }
+    }
+}`;
+    const script = qmlScript(qml, '__leveOnRun')!;
+    const out = new Function(`${script}; top.bump(); top.bump(); return [count, top.steps, top.hasOwnProperty('count'), top.names, typeof scoreStateChanged];`)();
+    expect(out).toEqual([2, 1, true, ['a', 'b'], 'undefined']);
+    const set = new Function(`${script}; top.count = 5; top.steps = 9; return [count, history.index];`)();
+    expect(set).toEqual([5, 9]);
+  });
+
   it('reads the app\'s Note Names as a script with its onRun', () => {
     const script = qmlScript(SCRIPTS['musescore://extensions/v1/note_names/notenames.qml#main'].source, '__leveOnRun')!;
     expect(() => new Function('qsTranslate', 'qsTr', script)).not.toThrow();
@@ -337,7 +451,7 @@ describe('the Plugins menu', () => {
     color[0].run!();
     expect(host.run).toHaveBeenCalledWith(PLUGINS[0], PLUGINS[0].actions[0]);
     // Item L10q3: Mirror Intervals and Courtesy Accidentals > Configure, with their windows, are on; the ones the app
-    // does not run yet are shown off (Lilypond Lyrics and Tuning and temperaments)
+    // does not run yet were shown off (item L10q7: none is left)
     expect(composing.sub().map((i) => [i.label, !!i.disabled])).toEqual([
       ['Courtesy Accidentals', false],
       ['Mirror Intervals', false],
@@ -347,8 +461,8 @@ describe('the Plugins menu', () => {
     const courtesy = composing.sub()[0] as unknown as { sub: () => { label: string; disabled?: boolean }[] };
     expect(courtesy.sub().map((i) => [i.label, !!i.disabled])).toEqual([['Configure', false], ['Add', false], ['Remove', false]]);
     const off = (at: number) => (items[at] as { sub: () => { label: string; disabled?: boolean }[] }).sub().map((i) => [i.label, !!i.disabled]);
-    // (item L10q6: Lilypond Lyrics on)
+    // (item L10q6: Lilypond Lyrics on; item L10q7: Tuning and temperaments on)
     expect(off(3)).toEqual([['Lilypond Lyrics', false]]);
-    expect(off(4)).toEqual([['Tuning and temperaments', true]]);
+    expect(off(4)).toEqual([['Tuning and temperaments', false]]);
   });
 });

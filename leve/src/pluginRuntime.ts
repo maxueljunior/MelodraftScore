@@ -8,6 +8,8 @@
 // (Module.leveRunPlugin). A fraction (apiv1::Fraction) is a value here, with the same arithmetic as the engine's. A QML
 // plugin without a window (Note Names) is read as a script: its properties, its functions and its onRun (qmlScript).
 
+import { qmlScript } from './qmlScript';
+
 /** What the page sends the action "plugin-run" (its args), and the engine gives back to the worker to run. */
 export interface PluginRun {
   /** The script (an extension's .js: ExtensionRunner evaluates it, then calls the action's function; or a QML plugin). */
@@ -28,6 +30,9 @@ export interface PluginRun {
    *  when the window was made, not at each button. A control of `ids` with `textArea: true` is a TextArea (its text,
    *  cursorPosition, select, insert, remove...), and the controls as the script left them go back to the page. */
   completed?: false;
+  /** Item L10q7: the root object's properties as the page's window left them (Tuning and temperaments: the tuning
+   *  chosen, its root and pure tone, its offsets...), set before the button's code runs */
+  root?: Record<string, unknown>;
 }
 
 /** Item L10q6: a TextArea of a plugin's window (`textArea: true` in PluginRun.ids), as the script sees it: its text
@@ -223,122 +228,8 @@ export function encodeValue(value: unknown, handleOf: (value: object) => number 
   return null;
 }
 
-/**
- * A QML plugin (MuseScore { ... }) as a script: the root object's own properties ("property var x: value") as
- * variables, its functions as they are, its onRun as the function `func`, and its Component.onCompleted called first.
- * Its other properties (title, version...) and its child objects (a window's controls) are left out: a plugin with a
- * window gets them from the page (item L10q3: PluginRun.ids). Null when the text has no MuseScore object.
- */
-export function qmlScript(qml: string, func: string, withCompleted = true): string | null {
-  // (the root object: a line that starts with it, not a comment that names it)
-  const root = /^[ \t]*MuseScore\s*\{/m.exec(qml);
-  if (!root) return null;
-  const body = qml.slice(root.index + root[0].length);
-  // Walks the text as JavaScript: strings, comments, regular expressions and template texts are not brackets
-  let i = 0;
-  let last = '{';
-  const skipString = (quote: string) => {
-    for (i++; i < body.length && body[i] !== quote; i++) if (body[i] === '\\') i++;
-  };
-  const skipRegex = () => {
-    let inClass = false;
-    for (i++; i < body.length; i++) {
-      const c = body[i];
-      if (c === '\\') i++;
-      else if (c === '[') inClass = true;
-      else if (c === ']') inClass = false;
-      else if (c === '/' && !inClass) break;
-      else if (c === '\n') return;
-    }
-  };
-  /** Moves i past the end of a value or a block starting at i, at depth 0: the matching "}" of a block, or the end of
-   *  the line (or of a bracketed expression that goes on); with `closing`, past the bracket that closes the one at i */
-  const skipValue = (closing = false): void => {
-    let depth = 0;
-    for (; i < body.length; i++) {
-      const c = body[i];
-      if (c === '"' || c === "'" || c === '`') {
-        skipString(c);
-        last = 'a';
-        continue;
-      }
-      if (c === '/' && body[i + 1] === '/') {
-        while (i < body.length && body[i] !== '\n') i++;
-        i--;
-        continue;
-      }
-      if (c === '/' && body[i + 1] === '*') {
-        i = body.indexOf('*/', i + 2) + 1 || body.length;
-        continue;
-      }
-      if (c === '/' && /[(,=:[!&|?{};+\-*%<>~^]/.test(last)) {
-        skipRegex();
-        last = 'a';
-        continue;
-      }
-      if (c === '{' || c === '(' || c === '[') depth++;
-      else if (c === '}' || c === ')' || c === ']') {
-        depth--;
-        if (depth === 0 && (c === '}' || closing)) {
-          last = c;
-          i++;
-          return;
-        }
-        if (depth < 0) return;
-      } else if ((c === '\n' || c === ';') && depth === 0) {
-        i++;
-        return;
-      }
-      if (!/\s/.test(c)) last = c;
-    }
-  };
-  const out: string[] = [];
-  let completed = '';
-  while (i < body.length) {
-    const rest = body.slice(i);
-    const space = /^(\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/)/.exec(rest);
-    if (space) {
-      i += space[0].length;
-      continue;
-    }
-    if (rest[0] === '}') break;
-    const property = /^(?:readonly\s+)?property\s+[\w.<>]+\s+(\w+)\s*(:)?/.exec(rest);
-    const fn = /^function\s+\w+\s*\(/.exec(rest);
-    const handler = /^(onRun|Component\.onCompleted)\s*:\s*/.exec(rest);
-    const start = i;
-    if (property) {
-      i += property[0].length;
-      // (item L10q6: a value may start on the next line, as Lilypond Lyrics' "property var sinalefas:\n [...]")
-      while (property[2] && i < body.length && /\s/.test(body[i])) i++;
-      const at = i;
-      if (property[2]) skipValue();
-      const value = body.slice(at, i).trim().replace(/;$/, '');
-      out.push(`var ${property[1]}${value ? ` = ${value}` : ''};`);
-    } else if (fn) {
-      // its parameters, then its body
-      i += fn[0].length - 1;
-      skipValue(true);
-      while (i < body.length && body[i] !== '{') i++;
-      skipValue(true);
-      out.push(body.slice(start, i));
-    } else if (handler) {
-      i += handler[0].length;
-      const at = i;
-      skipValue();
-      let code = body.slice(at, i).trim();
-      if (!code.startsWith('{')) code = `{ ${code} }`;
-      if (handler[1] === 'onRun') out.push(`function ${func}() ${code}`);
-      else completed = `(function () ${code})();`;
-    } else {
-      // Another property (title: "…", id: x), a signal, or a child object (Type { … }): left out
-      const child = /^[\w.]+\s*\{/.exec(rest);
-      if (child) i += child[0].length - 1;
-      skipValue();
-      if (i === start) i++;
-    }
-  }
-  return `${out.join('\n')}\n${withCompleted ? completed : ''}`;
-}
+// (item L10q7: in qmlScript.ts, which the page also uses)
+export { qmlScript };
 
 type Ask = (request: string) => string | null;
 
@@ -605,7 +496,13 @@ export function runPlugin(
   if (!/^[A-Za-z_$][\w$]*$/.test(run.func)) return 0;
   // (a window's button: the QML's own functions and properties, then its onClicked as the function called)
   const read = run.qml ? qmlScript(run.source, run.accept === undefined ? run.func : '__leveOnRun', run.completed !== false) : run.source;
-  const source = read !== null && run.accept !== undefined ? `${read}\nfunction ${run.func}() {\n${run.accept}\n}` : read;
+  // (item L10q7: the root's properties from the page first, each a property the QML declares)
+  const rootValues = Object.keys(run.root ?? {})
+    .filter((n) => /^[A-Za-z_$][\w$]*$/.test(n) && read !== null && new RegExp(String.raw`^var ${n}\b`, 'm').test(read))
+    .map((n) => `${n} = __leveRoot[${JSON.stringify(n)}];\n`)
+    .join('');
+  globals.__leveRoot = run.root ?? {};
+  const source = read !== null && run.accept !== undefined ? `${read}\nfunction ${run.func}() {\n${rootValues}${run.accept}\n}` : read;
   if (source === null) {
     log.error('[plugin] not a plugin: no MuseScore object');
     return 0;

@@ -15666,7 +15666,8 @@ test.describe('light version', () => {
     await expect(disabled.locator('.plug')).toHaveCount(6);
     await expect(enabled.getByRole('button', { name: 'Color Notes' })).toBeFocused();
     expect(await page.evaluate(() => localStorage.getItem('leve.plugins'))).toBe('["musescore://extensions/colornotes"]');
-    // And one the app cannot run yet (item L10q7), enabled: in the menu, off
+    // And Tuning and temperaments, enabled (item L10q7: every plugin of the app runs; once the one the app could not run
+    // yet, shown off)
     await disabled.getByRole('button', { name: 'Tuning and temperaments' }).click();
     await home.getByRole('region', { name: 'Tuning and temperaments' }).getByRole('button', { name: 'Habilitar' }).click();
     await expect(enabled.locator('.plug-name')).toHaveText(['Color Notes', 'Tuning and temperaments']);
@@ -15677,7 +15678,7 @@ test.describe('light version', () => {
     await plugins();
     await expect(menu.getByRole('menuitem')).toHaveText(['Gerenciar plugins...', 'Cor das notas', 'Reproduzir']);
     await menu.getByRole('menuitem', { name: 'Reproduzir' }).click();
-    await expect(page.getByRole('menuitem', { name: 'Tuning and temperaments' })).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByRole('menuitem', { name: 'Tuning and temperaments' })).not.toHaveAttribute('aria-disabled', 'true');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
@@ -15987,6 +15988,131 @@ test.describe('light version', () => {
     await lily.getByRole('button', { name: 'Untie all', exact: true }).click();
     await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Editar plugin’');
     await expect.poll(mscx).toBe(prototype('lilyrics-untie-all'));
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  // Item L10q7: Tuning and temperaments, a window that stays open, whose own commands (the list, the notes, the offsets,
+  // Save, Reset, Undo and Redo) are the plugin's code run in the page, and whose Apply runs applyTemperament with the
+  // score (curScore.doLayout and the chords' bbox for the annotations). Every plugin of the app runs: all seven enabled,
+  // none is off in the menu. The file is the prototype's (the same steps there, without the elements' ids)
+  test('Plugins: Tuning and temperaments', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    await context.addInitScript(() => {
+      if (localStorage.getItem('leve.plugins')) return;
+      localStorage.setItem(
+        'leve.plugins',
+        JSON.stringify([
+          'musescore://extensions/colornotes',
+          'musescore://extensions/courtesy_accidentals',
+          'musescore://extensions/v1/intervals/mirror-intervals-3.qml',
+          'musescore://extensions/v1/lilyrics/lilyrics.qml',
+          'musescore://extensions/v1/new_retrograde/newretrograde.qml',
+          'musescore://extensions/v1/note_names/notenames.qml',
+          'musescore://extensions/v1/tuning/tuning.qml',
+        ]),
+      );
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await start(page);
+    await openShort(page, 'tests/fixtures/editor/real-keys.mscz');
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
+    const prototype = (name: string) => Buffer.from(readFileSync(`tests/fixtures/plugins/${name}.mscx`, 'utf8').replace(/\r\n/g, '\n'), 'utf8').toString('latin1');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const before = await mscx();
+
+    // Every plugin of the app in the menu, none off
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    const menu = page.getByRole('menu', { name: 'Plugins', exact: true });
+    await expect(menu.getByRole('menuitem')).toHaveText(['Gerenciar plugins...', 'Cor das notas', 'Ferramentas de composição/arranjo', 'Letra', 'Reproduzir']);
+    const titles: string[] = [];
+    for (const category of ['Cor das notas', 'Ferramentas de composição/arranjo', 'Letra', 'Reproduzir']) {
+      await menu.getByRole('menuitem', { name: category, exact: true }).hover();
+      const sub = page.getByRole('menu', { name: category, exact: true });
+      await expect(sub).toBeVisible();
+      for (const item of await sub.getByRole('menuitem').all()) {
+        titles.push((await item.textContent())!.trim());
+        await expect(item).not.toHaveAttribute('aria-disabled', 'true');
+      }
+    }
+    expect(titles).toEqual(['Color Notes', 'Courtesy Accidentals', 'Mirror Intervals', 'Retrograde', 'Note Names', 'Lilypond Lyrics', 'Tuning and temperaments']);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+
+    const openIt = async () => {
+      await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+      await menu.getByRole('menuitem', { name: 'Reproduzir', exact: true }).click();
+      await page.getByRole('menu', { name: 'Reproduzir', exact: true }).getByRole('menuitem', { name: 'Tuning and temperaments', exact: true }).click();
+    };
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await openIt();
+    const tuning = page.getByRole('dialog', { name: 'Tuning and temperaments' });
+    await expect(tuning).toBeVisible();
+    // Not modal: the score stays usable behind it
+    expect(await tuning.evaluate((d) => d.matches(':modal'))).toBe(false);
+    // Equal at first, chosen and with the keyboard; the list under its three headings
+    await expect(tuning.getByRole('radio', { name: 'Equal' })).toBeChecked();
+    await expect(tuning.getByRole('radio', { name: 'Equal' })).toBeFocused();
+    await expect(tuning.locator('.pw-tuning-head')).toHaveText(['Western tuning systems', 'Arabic modal systems', 'Custom tunings']);
+    const offsets = tuning.getByRole('group', { name: 'Pitch offsets' }).getByRole('spinbutton');
+    await expect(offsets).toHaveCount(12);
+    const values = () => offsets.evaluateAll((inputs) => inputs.map((i) => (i as HTMLInputElement).value));
+    expect(await values()).toEqual(Array(12).fill('0'));
+    const save = tuning.getByRole('button', { name: 'Save', exact: true });
+    const reset = tuning.getByRole('button', { name: 'Reset', exact: true });
+    const back = tuning.getByRole('button', { name: 'Desfazer', exact: true });
+    const forward = tuning.getByRole('button', { name: 'Refazer', exact: true });
+    for (const off of [save, reset, back, forward]) await expect(off).toBeDisabled();
+
+    // Pythagorean, root D: the offsets the prototype's window shows; the window's own Undo and Redo
+    await tuning.getByRole('radio', { name: 'Pythagorean' }).check();
+    const rootNote = tuning.getByRole('group', { name: 'Root note' });
+    const pureTone = tuning.getByRole('group', { name: 'Pure tone' });
+    await rootNote.getByRole('radio', { name: 'D', exact: true }).click();
+    await expect(pureTone.getByRole('radio', { name: 'D', exact: true })).toBeChecked();
+    expect(await values()).toEqual(['-3.9', '9.8', '0', '13.7', '3.9', '-5.9', '7.8', '-2', '11.7', '2', '15.6', '5.9']);
+    for (const on of [save, reset, back]) await expect(on).toBeEnabled();
+    await back.click();
+    await expect(rootNote.getByRole('radio', { name: 'C', exact: true })).toBeChecked();
+    await expect(forward).toBeEnabled();
+    await forward.click();
+    await expect(rootNote.getByRole('radio', { name: 'D', exact: true })).toBeChecked();
+    // In fifths, the notes go C, G, D...
+    await tuning.getByRole('checkbox', { name: 'Display pitches chromatically' }).uncheck();
+    await expect(rootNote.locator('.pw-note')).toHaveText(['C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'C♯', 'G♯', 'E♭', 'B♭', 'F']);
+    expect((await values()).slice(0, 3)).toEqual(['-3.9', '-2', '0']);
+    await tuning.getByRole('checkbox', { name: 'Display pitches chromatically' }).check();
+
+    // Vallotti, root E♭, pure tone G, the global offset 2.5, annotated: Apply, one change; the prototype's file
+    await tuning.getByRole('radio', { name: 'Vallotti' }).check();
+    await rootNote.getByRole('radio', { name: 'E♭', exact: true }).click();
+    await pureTone.getByRole('radio', { name: 'G', exact: true }).click();
+    const global = tuning.getByRole('spinbutton', { name: 'Global tuning offset:' });
+    await global.fill('2.5');
+    await global.press('Enter');
+    await tuning.getByRole('checkbox', { name: 'Annotate tunings in score' }).check();
+    await tuning.getByRole('button', { name: 'Apply', exact: true }).click();
+    await expect(tuning).toBeHidden();
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Add tuning to selection’');
+    await expect.poll(mscx).toBe(prototype('tuning-vallotti-real-keys'));
+
+    // Its Settings kept: opened again, Vallotti and the annotation as they were; Esc closes it, nothing done
+    await openIt();
+    await expect(tuning.getByRole('radio', { name: 'Vallotti' })).toBeChecked();
+    await expect(tuning.getByRole('checkbox', { name: 'Annotate tunings in score' })).toBeChecked();
+    await expect(rootNote.getByRole('radio', { name: 'E♭', exact: true })).toBeChecked();
+    await expect(global).toHaveValue('2.5');
+    await page.keyboard.press('Escape');
+    await expect(tuning).toBeHidden();
+    // Undo gives the score back
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(undo).toBeDisabled();
+    expect(await mscx()).toBe(before);
     expect(errors).toEqual([]);
     await context.close();
   });

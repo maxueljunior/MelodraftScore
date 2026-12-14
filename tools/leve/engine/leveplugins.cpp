@@ -971,7 +971,7 @@ bool isMethod(const EngravingObject* o, const std::string& name)
                                                  "isLinesInvisible", "middleLine", "bottomLine", "staffMag", "spatium",
                                                  "pitchOffset", "isVoiceVisible" };
     static const std::set<std::string> SCORE = { "newCursor", "metaTag", "setMetaTag", "appendMeasures", "tick2measure",
-                                                 "firstSegment", "findSegmentAtTick" };
+                                                 "firstSegment", "findSegmentAtTick", "doLayout" };
     static const std::set<std::string> PART = { "longNameAtTick", "shortNameAtTick", "instrumentNameAtTick", "instrumentIdAtTick" };
     if (o->isScore()) {
         return SCORE.count(name);
@@ -1185,6 +1185,12 @@ std::string scoreCall(Score* s, const std::string& name, const std::vector<Arg>&
         s->setMetaTag(String::fromStdString(arg(0).text), String::fromStdString(arg(1).text));
     } else if (name == "appendMeasures") {
         s->appendMeasures(argInt(arg(0)));
+    } else if (name == "doLayout") {
+        // apiv1::Score::doLayout (item L10q7: Tuning and temperaments lays out the chords it annotates, then reads their bbox)
+        Fraction f2;
+        if (argFraction(arg(0), f) && argFraction(arg(1), f2)) {
+            s->doLayoutRange(f, f2);
+        }
     } else if (name == "tick2measure") {
         return argFraction(arg(0), f) ? v(handleJson(s->tick2measure(f))) : v("null");
     } else if (name == "firstSegment") {

@@ -211,3 +211,236 @@ textarea.pw-text {
     padding: 12px 16px;
   }
 }
+/* Item L10q7: Tuning and temperaments, a window that stays open over the score (not modal), at the bottom right as
+   Lilypond Lyrics: the list of tunings beside "Configure tuning" (the root note and the pure tone, the twelve pitch
+   offsets, the global offset, Save, Reset, Undo and Redo), and "Annotate tunings in score", Cancel and Apply. */
+.pw-tuning[open] {
+  width: min(860px, calc(100vw - 32px));
+  height: min(600px, calc(100dvh - 120px));
+}
+.pw-tuning-body {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 16px 24px;
+  min-height: 0;
+  padding: 14px 20px;
+  overflow: auto;
+}
+.pw-tunings,
+.pw-configure,
+.pw-notes,
+.pw-offsets {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.pw-tunings > legend,
+.pw-configure > legend {
+  float: left;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variation-settings: 'wdth' 112;
+}
+html:is(:lang(ja), :lang(zh)) :is(.pw-tunings, .pw-configure) > legend {
+  letter-spacing: 0.04em;
+}
+.pw-tunings > legend + *,
+.pw-configure > legend + * {
+  clear: left;
+}
+.pw-tunings {
+  display: flex;
+  flex: 0 1 300px;
+  flex-direction: column;
+  min-height: 0;
+}
+.pw-tuning-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-right: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pw-tuning-head {
+  margin: 0;
+  padding: 16px 0 4px;
+  font-size: 13px;
+  font-weight: 800;
+}
+.pw-tuning-head:first-child {
+  padding-top: 0;
+}
+.pw-configure {
+  display: flex;
+  flex: 1 1 440px;
+  flex-direction: column;
+  gap: 14px;
+}
+.pw-configure > legend + * {
+  margin-top: 0;
+}
+.pw-note-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 24px;
+}
+.pw-notes > legend,
+.pw-offsets > legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 700;
+}
+/* The twelve notes, four to a row, as one switch each */
+.pw-notes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(var(--hit), 3em));
+  gap: 4px;
+}
+.pw-note {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--hit);
+  border: 1px solid var(--ink);
+  background: #fff;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.pw-note input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.pw-note:hover {
+  background: var(--paper);
+}
+.pw-note:has(input:checked) {
+  background: var(--jacket);
+  color: var(--on-jacket);
+  font-weight: 700;
+}
+.pw-note:has(input:focus-visible) {
+  outline: 2px solid var(--jacket);
+  outline-offset: 2px;
+  z-index: 1;
+}
+/* The pitch offsets: a note and its field, four to a row */
+.pw-offsets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px 14px;
+}
+.pw-offsets > legend {
+  grid-column: 1 / -1;
+}
+.pw-offset {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.pw-offset-name {
+  flex: none;
+  width: 1.6em;
+  text-align: right;
+}
+.pw-cents {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.pw-cents input {
+  width: 100%;
+  min-width: 4.5em;
+  padding: 0 4px 0 8px;
+}
+.pw-global {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.pw-global .pw-cents {
+  flex: 0 0 6em;
+}
+.pw-global .dlg-check {
+  margin-left: auto;
+}
+.pw-commands {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pw-commands > .btn:not(.pw-icon) {
+  min-width: 100px;
+}
+.pw-icon {
+  width: var(--hit);
+  padding: 0;
+}
+.pw-annotate {
+  margin-right: auto;
+}
+.pw-message {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--ink);
+  font-weight: 650;
+}
+.pw-message:empty {
+  display: none;
+}
+/* On a tablet and a phone the list goes over "Configure tuning", shorter */
+@media (max-width: 900px) {
+  .pw-tuning[open] {
+    height: auto;
+    max-height: calc(100dvh - 120px);
+  }
+  .pw-tuning-body {
+    flex-direction: column;
+  }
+  .pw-tunings {
+    flex: none;
+  }
+  .pw-tuning-list {
+    height: 22em;
+  }
+  .pw-configure {
+    flex: none;
+  }
+}
+@media (max-width: 600px) {
+  /* (the screen, as Lilypond Lyrics) */
+  .pw-tuning[open] {
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+  }
+  .pw-tuning-body {
+    padding: 12px 16px;
+  }
+  .pw-tuning-list {
+    height: 14em;
+  }
+  .pw-offsets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pw-global .dlg-check {
+    margin-left: 0;
+  }
+  .pw-annotate {
+    flex: 1 0 100%;
+  }
+}

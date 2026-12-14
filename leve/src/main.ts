@@ -2732,7 +2732,12 @@ async function runPluginAction(plugin: Plugin, pluginAction: PluginAction): Prom
   if (script.accept === undefined) return void (await run());
   // Item L10q3: a plugin with a window: its window, whose button that acts runs the plugin with the window's controls
   const { openPluginWindow } = await import('./pluginWindows');
-  openPluginWindow(plugin, pluginAction, (ids) => void run({ func: '__leveAccept', accept: script.accept, ids, title: pluginAction.title || plugin.title }));
+  openPluginWindow(
+    plugin,
+    pluginAction,
+    (ids, root) => void run({ func: '__leveAccept', accept: script.accept, ids, title: pluginAction.title || plugin.title, ...(root ? { root } : {}) }),
+    script.source,
+  );
 }
 const pluginsHost = {
   run: (plugin: Plugin, pluginAction: PluginAction) => void runPluginAction(plugin, pluginAction),

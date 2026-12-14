@@ -160,7 +160,8 @@ export const PLUGINS: Plugin[] = [
         "code": "main",
         "title": "",
         "type": "form",
-        "func": "main"
+        "func": "main",
+        "runs": true
       }
     ],
     "loaded": 6

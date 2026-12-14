@@ -182,10 +182,12 @@ const RUNNABLE = new Set([
 ]);
 // Item L10q3: the plugins with a window that the app shows (pluginWindows.ts draws each window), with the button of the
 // window that acts: its onClicked block is the function the app calls (its "accept"), with the window's controls given
-// to the script by their ids. Tuning and temperaments waits for item L10q7.
+// to the script by their ids. Item L10q7: Tuning and temperaments, whose Apply also gets the root object's properties
+// as its window left them (PluginRun.root).
 const WINDOWS = new Map([
   ['musescore://extensions/v1/intervals/mirror-intervals-3.qml#main', /text:\s*qsTranslate\("PrefsDialogBase", "Apply"\)/],
   ['musescore://extensions/courtesy_accidentals#configure', /text:\s*"Add accidentals"/],
+  ['musescore://extensions/v1/tuning/tuning.qml#main', /text:\s*qsTranslate\("PrefsDialogBase", "Apply"\)/],
 ]);
 // Item L10q6: a window that stays open (Lilypond Lyrics: a "dialog" plugin, not modal), whose buttons each run their own
 // onClicked ("buttons", by the button's id) with the window's controls, which the script changes (its text, its spin

@@ -3,6 +3,8 @@
 # Safe to run again: each step is skipped when its result is already there.
 #   bash tools/leve/setup.sh          # tools, sources, data folder and the engine build
 #   bash tools/leve/setup.sh nobuild  # everything except the build
+#   bash tools/leve/setup.sh source   # only MuseScore's source with the patches, what tools/leve/menus.mjs and
+#                                     # tools/leve/plugins.mjs read (also in Git Bash on Windows, without the compiler)
 # Needs: git, cmake, ninja, python3, node, xz, and apt (for zlib's source). About 2 GB of disk.
 # First run: about 5 minutes of downloads, then about 30 minutes of build with 4 jobs (the engine, then the
 # audio engine).
@@ -13,18 +15,20 @@ L="$ROOT/.cache/leve"
 JOBS="${JOBS:-4}"
 mkdir -p "$L/deps"
 
+MODE="${1:-}"
+
 # 1. Emscripten 4.0.7, the version upstream builds its web target with.
-if [ ! -x "$L/emsdk/upstream/emscripten/emcc" ]; then
+if [ "$MODE" != "source" ] && [ ! -x "$L/emsdk/upstream/emscripten/emcc" ]; then
   [ -d "$L/emsdk" ] || git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$L/emsdk"
   "$L/emsdk/emsdk" install 4.0.7
   "$L/emsdk/emsdk" activate 4.0.7
 fi
 # Emscripten downloads zlib from an address that some networks block. With this line it accepts a local copy.
 ZLIB_PORT="$L/emsdk/upstream/emscripten/tools/ports/zlib.py"
-grep -q '^SUBDIR' "$ZLIB_PORT" || sed -i "s/^VERSION = '1.3.1'$/VERSION = '1.3.1'\nSUBDIR = 'zlib-' + VERSION/" "$ZLIB_PORT"
+[ "$MODE" = "source" ] || grep -q '^SUBDIR' "$ZLIB_PORT" || sed -i "s/^VERSION = '1.3.1'$/VERSION = '1.3.1'\nSUBDIR = 'zlib-' + VERSION/" "$ZLIB_PORT"
 
 # 2. zlib's source, from the Ubuntu archive.
-if [ ! -f "$L/deps/zlib-src/zlib-1.3.dfsg/zlib.h" ]; then
+if [ "$MODE" != "source" ] && [ ! -f "$L/deps/zlib-src/zlib-1.3.dfsg/zlib.h" ]; then
   mkdir -p "$L/deps/zlib-src" "$L/deps/apt/lists/partial"
   printf 'Types: deb-src\nURIs: http://archive.ubuntu.com/ubuntu/\nSuites: noble noble-updates\nComponents: main\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' > "$L/deps/apt/src.sources"
   APT="-o Dir::Etc::sourcelist=$L/deps/apt/src.sources -o Dir::Etc::sourceparts=/dev/null -o Dir::State::lists=$L/deps/apt/lists"
@@ -32,20 +36,28 @@ if [ ! -f "$L/deps/zlib-src/zlib-1.3.dfsg/zlib.h" ]; then
 fi
 export EMCC_LOCAL_PORTS="zlib=$L/deps/zlib-src/zlib-1.3.dfsg"
 
-# 3. MuseScore Studio 4.7.6, with the light version's patches.
+# 3. MuseScore Studio 4.7.6, with the light version's patches. Fetched into the folder rather than cloned, so that a
+# folder that already has some of its files without Git (copied out of the Docker build) is completed, not refused.
 if [ ! -d "$L/ms/.git" ]; then
-  git clone --depth 1 --branch v4.7.6 https://github.com/musescore/MuseScore.git "$L/ms"
+  git init -q "$L/ms"
+  # (LF line ends also on Windows, where text=auto would give CRLF: tools/leve/menus.mjs reads the texts as they are)
+  git -C "$L/ms" config core.autocrlf false
+  git -C "$L/ms" config core.eol lf
+  git -C "$L/ms" fetch --depth 1 https://github.com/musescore/MuseScore.git tag v4.7.6
+  git -C "$L/ms" checkout -q -f v4.7.6
 fi
-# When the patches change, the source goes back to v4.7.6 and all of them are applied again.
-PATCHES="$(cat "$ROOT"/tools/leve/engine/patches/*.patch | sha256sum | cut -d' ' -f1)"
+# When the patches change, the source goes back to v4.7.6 and all of them are applied again. Read without carriage
+# returns, which a Windows checkout puts in some of them (MuseScore's source has LF line ends).
+PATCHES="$(cat "$ROOT"/tools/leve/engine/patches/*.patch | tr -d '\r' | sha256sum | cut -d' ' -f1)"
 if [ "$(cat "$L/ms/.git/leve-patches" 2>/dev/null)" != "$PATCHES" ]; then
   git -C "$L/ms" checkout -- .
   for patch in "$ROOT"/tools/leve/engine/patches/*.patch; do
-    git -C "$L/ms" apply "$patch"
+    tr -d '\r' < "$patch" | git -C "$L/ms" apply -
     echo "applied $(basename "$patch")"
   done
   echo "$PATCHES" > "$L/ms/.git/leve-patches"
 fi
+[ "$MODE" = "source" ] && exit 0
 
 # 4. HarfBuzz's source, from MuseScore's own dependency repository (only that folder is downloaded).
 if [ ! -f "$L/deps/harfbuzz/harfbuzz/CMakeLists.txt" ]; then

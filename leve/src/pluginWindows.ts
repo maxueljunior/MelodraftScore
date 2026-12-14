@@ -10,12 +10,15 @@
 //   Cancel. Its Settings (category "CourtesyAccidentalPlugin") are kept in the browser, as each control changes.
 // - Item L10q6: Lilypond Lyrics (plugins/lilyrics/lilyrics.qml), a window that is not modal and stays open, each of
 //   whose buttons runs its own onClicked (openPluginPanel).
+// - Item L10q7: Tuning and temperaments (plugins/tuning/tuning.qml), a window that is not modal either, whose own
+//   commands (the list, the notes, the offsets, Save, Reset, Undo and Redo) are the plugin's code run here (tuningPanel).
 import './propertyDialogs.css';
 import './pluginWindows.css';
 import { button, makeDialog } from './dialog';
-import { t } from './i18n';
+import { action as actionOf, t } from './i18n';
 import { make, newId, number, open } from './dialogFields';
 import type { Plugin, PluginAction } from './pluginCatalog';
+import { qmlScript } from './qmlScript';
 
 /** What the button that acts gives the script: each control by its QML id, with the properties the script reads */
 export type PluginIds = Record<string, Record<string, unknown>>;
@@ -409,6 +412,353 @@ function lilypondLyrics(title: string, run: PanelRun): void {
   void press(null);
 }
 
+// --- Item L10q7: Tuning and temperaments (plugins/tuning/tuning.qml), a window that stays open over the score (a
+// "dialog" plugin, not modal), as on the desktop. What the window does without the score is the plugin's own code,
+// run here: the QML read as a script (qmlScript) gives the root object's properties and functions (readDefaults,
+// temperamentClicked, changeRootNote, refresh, formatCurrentValues...) and its command history (QtObject
+// commandHistory: the window's own Undo and Redo). The page gives it its Settings (options), the twelve pitch offset
+// fields (finalValueRepeater), the annotate checkbox and the message box, and does what the window's controls bind or
+// do in their own QML (each field's onValueEdited, the chromatic checkbox's onClicked). Apply gives the controls and
+// the root's properties to the plugin's Apply (its onClicked: applyTemperament() in the worker, with the score).
+
+const TUNING_STORE = 'leve.plugin.Tuning Plugin';
+/** The Settings of the plugin (category "Tuning Plugin"): its aliases and its data, the tunings as JSON */
+interface TuningSettings {
+  chromatic?: boolean;
+  annotate?: boolean;
+  currentTemperament?: number;
+  data?: string;
+}
+/** A tuning of the plugin's list (readDefaults()) */
+interface Tuning {
+  id: string;
+  name: string;
+  offsets?: number[];
+}
+/** The root object of the QML, as qmlScript makes it: its properties and its functions */
+type TuningRoot = Record<string, unknown> & {
+  tuningModel: Tuning[];
+  currentTemperament: number;
+  currentRoot: number;
+  currentPureTone: number;
+  currentGlobalOffset: number;
+  chromatic: boolean;
+  pitchOffsets: number[];
+  fifthsOffsets: number[];
+  chromaticOffsets: number[];
+  notesStringModel: string[];
+  saveIsAvailable: boolean;
+  resetIsAvailable: boolean;
+  undoIndex: number;
+  undoLength: number;
+  roundValue(value: unknown): number;
+  temperamentClicked(index: number): void;
+  changeRootNote(index: number): void;
+  changePureTone(index: number): void;
+  changeGlobalOffset(value: number): void;
+  editingFinishedFor(index: number, value: number, old: number): void;
+  resetCurrentPage(): void;
+  formatCurrentValues(): string;
+  refresh(): void;
+  refreshTextFields(): void;
+};
+/** The root's properties Apply gives the worker (what applyTemperament and formatCurrentValues read) */
+const TUNING_STATE = ['tuningModel', 'currentTemperament', 'currentRoot', 'currentPureTone', 'currentGlobalOffset', 'chromatic'] as const;
+
+function tuningSettings(): TuningSettings {
+  try {
+    const kept = JSON.parse(localStorage.getItem(TUNING_STORE) ?? '{}') as Record<string, unknown>;
+    return {
+      ...(typeof kept.chromatic === 'boolean' ? { chromatic: kept.chromatic } : {}),
+      ...(typeof kept.annotate === 'boolean' ? { annotate: kept.annotate } : {}),
+      ...(Number.isInteger(kept.currentTemperament) ? { currentTemperament: kept.currentTemperament as number } : {}),
+      ...(typeof kept.data === 'string' ? { data: kept.data } : {}),
+    };
+  } catch {
+    return {};
+  }
+}
+
+/** A field of a value in cents (the QML's IncrementalPropertyControl: one decimal, from -99.9 to 99.9); `edited`
+ *  gets the value typed or stepped, when the field is left, Enter is pressed or an arrow steps it */
+function cents(label: string, edited: (value: number) => void): { el: HTMLElement; input: HTMLInputElement; show: (value: number) => void } {
+  const el = make('span', 'dlg-num pw-cents');
+  const input = document.createElement('input');
+  input.type = 'number';
+  input.min = '-99.9';
+  input.max = '99.9';
+  input.step = '0.1';
+  input.inputMode = 'decimal';
+  input.setAttribute('aria-label', label);
+  let shown = 0;
+  const show = (value: number): void => {
+    shown = value;
+    input.value = String(Number(value.toFixed(1)));
+  };
+  input.addEventListener('change', () => {
+    const typed = Number(input.value);
+    if (input.value.trim() === '' || !Number.isFinite(typed)) return show(shown);
+    edited(Math.max(-99.9, Math.min(99.9, typed)));
+  });
+  el.append(input);
+  return { el, input, show };
+}
+
+function tuningPanel(title: string, source: string, apply: (ids: PluginIds, root: Record<string, unknown>) => void): void {
+  const kept = tuningSettings();
+  // The plugin's Settings, its message box, its annotate checkbox and its twelve pitch offset fields, as its script
+  // sees them
+  const options = { data: kept.data ?? '' };
+  const annotateBox = { checked: kept.annotate ?? false };
+  const message = make('p', 'pw-message');
+  message.setAttribute('role', 'alert');
+  const errorDialog = {
+    title: 'Error',
+    text: '',
+    open() {
+      message.textContent = this.text.trim().replace(/\s*\n\s*/g, ' ');
+    },
+    close() {},
+  };
+  // (a field's underlyingIndex is its QML binding: the offset it shows, counted from the root note in fifths)
+  const fields = Array.from({ length: 12 }, (_, i) => ({
+    control: {
+      currentValue: 0,
+      underlyingValue: 0,
+      get underlyingIndex() {
+        return (root.fifthsOffsets[root.pitchOffsets[i]] - root.currentRoot + 12) % 12;
+      },
+    },
+  }));
+  const finalValueRepeater = { itemAt: (i: number | string) => fields[Number(i)] };
+  const script = qmlScript(source, '__leveOnRun');
+  if (!script) return;
+  const qsTr = (text: unknown) => String(text);
+  const qsTranslate = (_context: unknown, text: unknown) => String(text);
+  const made = new Function(
+    'qsTr', 'qsTranslate', 'options', 'annotateBox', 'errorDialog', 'finalValueRepeater', 'curScore',
+    `${script}\nreturn { root: root, history: commandHistory, run: __leveOnRun };`,
+  )(qsTr, qsTranslate, options, annotateBox, errorDialog, finalValueRepeater, {}) as { root: TuningRoot; history: { undo(): void; redo(): void }; run(): void };
+  const { root, history } = made;
+  // pitchOffsets is a binding of chromatic (read once by the script, where it is declared)
+  const bind = (): void => {
+    root.pitchOffsets = root.chromatic ? root.chromaticOffsets : root.fifthsOffsets;
+  };
+  // The Settings' aliases, then its onRun
+  if (kept.chromatic !== undefined) root.chromatic = kept.chromatic;
+  if (kept.currentTemperament !== undefined && kept.currentTemperament >= 0 && kept.currentTemperament < root.tuningModel.length) {
+    root.currentTemperament = kept.currentTemperament;
+  }
+  bind();
+  made.run();
+
+  const el = document.createElement('dialog');
+  el.className = 'dlg pw-panel pw-tuning';
+  el.id = 'plugin-tuning';
+  el.setAttribute('aria-labelledby', 'plugin-tuning-title');
+  const head = make('header', 'dlg-head');
+  const h = make('h2', '', title);
+  h.id = 'plugin-tuning-title';
+  const close = button('', 'b ic');
+  close.setAttribute('aria-label', t('close'));
+  close.title = t('close');
+  close.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-close"/></svg>';
+  head.append(h, close);
+
+  // "Tuning systems and temperaments": the list, under the headings of its separator lines
+  const list = make('fieldset', 'pw-tunings');
+  list.append(make('legend', '', 'Tuning systems and temperaments'));
+  const scroller = make('div', 'pw-tuning-list');
+  const listName = newId();
+  const tuningInputs: (HTMLInputElement | null)[] = root.tuningModel.map((tuning, index) => {
+    if (tuning.id === 'separatorLine') {
+      scroller.append(make('h3', 'pw-tuning-head', tuning.name));
+      return null;
+    }
+    const c = choice('radio', listName, tuning.name, false);
+    c.input.addEventListener('change', () => {
+      if (!c.input.checked) return;
+      root.temperamentClicked(index);
+      render();
+    });
+    scroller.append(c.el);
+    return c.input;
+  });
+  list.append(scroller);
+
+  // "Configure tuning": the root note, the pure tone, the pitch offsets, the global offset, and the window's commands
+  const notes = (legend: string, pick: (note: number) => void) => {
+    const box = make('fieldset', 'pw-notes');
+    box.append(make('legend', '', legend));
+    const name = newId();
+    const inputs = Array.from({ length: 12 }, (_, k) => {
+      const label = make('label', 'pw-note');
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = name;
+      const text = make('span', '');
+      label.append(input, text);
+      // (the QML's onClicked: also on the note already chosen)
+      input.addEventListener('click', () => {
+        pick(root.fifthsOffsets[root.pitchOffsets[k]]);
+        render();
+      });
+      box.append(label);
+      return { input, text };
+    });
+    return { box, inputs };
+  };
+  const rootNote = notes('Root note', (note) => root.changeRootNote(note));
+  const pureTone = notes('Pure tone', (note) => root.changePureTone(note));
+  const noteRow = make('div', 'pw-note-row');
+  noteRow.append(rootNote.box, pureTone.box);
+
+  const offsets = make('fieldset', 'pw-offsets');
+  offsets.append(make('legend', '', 'Pitch offsets'));
+  const offsetFields = fields.map((field) => {
+    const line = make('label', 'pw-offset');
+    const name = make('span', 'pw-offset-name');
+    // (its onValueEdited: the change from what it shows, made to the tuning's offset under it)
+    const input = cents('', (value) => {
+      const n = root.roundValue(value);
+      const c = root.roundValue(field.control.currentValue);
+      if (n !== c) root.editingFinishedFor(field.control.underlyingIndex, root.roundValue(n - c + field.control.underlyingValue), field.control.underlyingValue);
+      render();
+    });
+    line.append(name, input.el);
+    offsets.append(line);
+    return { name, input };
+  });
+
+  const globalId = newId();
+  const globalLabel = make('label', 'pw-global-label', 'Global tuning offset:');
+  globalLabel.htmlFor = globalId;
+  const global = cents('', (value) => {
+    const n = root.roundValue(value);
+    if (n !== root.roundValue(root.currentGlobalOffset)) root.changeGlobalOffset(n);
+    render();
+  });
+  global.input.id = globalId;
+  global.input.removeAttribute('aria-label');
+  const chromatic = choice('checkbox', '', 'Display pitches chromatically', root.chromatic);
+  chromatic.input.addEventListener('change', () => {
+    root.chromatic = !root.chromatic;
+    bind();
+    root.refreshTextFields();
+    render();
+  });
+  const globalRow = make('div', 'pw-global');
+  globalRow.append(globalLabel, global.el, chromatic.el);
+
+  const save = button('Save', 'btn');
+  save.addEventListener('click', () => {
+    options.data = root.formatCurrentValues();
+    root.refresh();
+    render();
+  });
+  const reset = button('Reset', 'btn');
+  reset.addEventListener('click', () => {
+    root.resetCurrentPage();
+    render();
+  });
+  const iconButton = (icon: string, label: string, act: () => void): HTMLButtonElement => {
+    const b = button('', 'btn pw-icon');
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    b.innerHTML = `<svg class="i" aria-hidden="true"><use href="#${icon}"/></svg>`;
+    b.addEventListener('click', () => {
+      act();
+      render();
+    });
+    return b;
+  };
+  const undo = iconButton('i-undo', actionOf('action://notation/undo').title, () => history.undo());
+  const redo = iconButton('i-redo', actionOf('action://notation/redo').title, () => history.redo());
+  const commands = make('div', 'pw-commands');
+  commands.append(save, make('span', 'grow'), reset, undo, redo);
+
+  const configure = make('fieldset', 'pw-configure');
+  configure.append(make('legend', '', 'Configure tuning'), noteRow, offsets, globalRow, commands);
+  const body = make('div', 'pw-tuning-body');
+  body.append(list, configure);
+
+  const annotate = choice('checkbox', '', 'Annotate tunings in score', annotateBox.checked);
+  annotate.el.classList.add('pw-annotate');
+  annotate.input.addEventListener('change', () => {
+    annotateBox.checked = annotate.input.checked;
+    keep();
+  });
+  const cancel = button('Cancel', 'btn');
+  const ok = button('Apply', 'btn primary');
+  const foot = make('footer', 'dlg-foot pw-foot');
+  foot.append(annotate.el, message, cancel, ok);
+  el.append(head, body, foot);
+
+  /** The Settings, kept as the desktop's Settings keeps them (its aliases and its data) */
+  const keep = (): void => {
+    try {
+      localStorage.setItem(TUNING_STORE, JSON.stringify({ chromatic: root.chromatic, annotate: annotateBox.checked, currentTemperament: root.currentTemperament, data: options.data }));
+    } catch {
+      // (storage full or blocked: kept for this window only)
+    }
+  };
+  /** The controls, from the plugin's properties (the QML's bindings) */
+  const render = (): void => {
+    tuningInputs.forEach((input, index) => {
+      if (input) input.checked = index === root.currentTemperament;
+    });
+    for (const [notesOf, current] of [[rootNote, root.currentRoot], [pureTone, root.currentPureTone]] as const) {
+      notesOf.inputs.forEach(({ input, text }, k) => {
+        const note = root.pitchOffsets[k];
+        text.textContent = root.notesStringModel[note];
+        input.checked = current === root.fifthsOffsets[note];
+      });
+    }
+    offsetFields.forEach(({ name, input }, k) => {
+      const note = root.notesStringModel[root.pitchOffsets[k]];
+      name.textContent = note;
+      input.input.setAttribute('aria-label', `Pitch offsets: ${note}`);
+      input.show(Number(fields[k].control.currentValue) || 0);
+    });
+    global.show(Number(root.currentGlobalOffset) || 0);
+    chromatic.input.checked = root.chromatic;
+    save.disabled = !root.saveIsAvailable;
+    reset.disabled = !root.resetIsAvailable;
+    undo.disabled = !(root.undoIndex > -1);
+    redo.disabled = !(root.undoIndex + 1 < root.undoLength);
+    keep();
+  };
+  render();
+
+  // Cancel, the cross and Esc: its quit(); Apply: its onClicked, with the score
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const shut = (): void => {
+    if (!el.isConnected) return;
+    keep();
+    const inside = el.contains(document.activeElement);
+    el.close();
+    el.remove();
+    if (inside && opener?.isConnected) opener.focus({ preventScroll: true });
+  };
+  close.addEventListener('click', shut);
+  cancel.addEventListener('click', shut);
+  ok.addEventListener('click', () => {
+    options.data = root.formatCurrentValues();
+    const state = Object.fromEntries(TUNING_STATE.map((name) => [name, JSON.parse(JSON.stringify(root[name])) as unknown]));
+    shut();
+    apply({ annotateBox: { checked: annotateBox.checked }, options: { data: options.data }, errorDialog: { title: 'Error' } }, state);
+  });
+  el.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    event.preventDefault();
+    shut();
+  });
+  document.body.append(el);
+  el.show();
+  tuningInputs[root.currentTemperament]?.focus({ preventScroll: true });
+  tuningInputs[root.currentTemperament]?.scrollIntoView({ block: 'nearest' });
+}
+
 /** Item L10q6: opens a plugin's window that stays open (Lilypond Lyrics), titled with the plugin's title; each of its
  *  buttons runs `run`. Opened again while open, it comes forward with the keyboard in it. */
 export function openPluginPanel(plugin: Plugin, action: PluginAction, run: PanelRun): void {
@@ -427,8 +777,16 @@ const WINDOWS: Record<string, (dialog: Dialog, apply: (ids: PluginIds) => void) 
 };
 
 /** Opens the plugin's window, titled with the action's title (Courtesy Accidentals > Configure: "Configure") or the
- *  plugin's (Mirror Intervals); `apply` gets its controls when its button that acts is pressed. One window at a time. */
-export function openPluginWindow(plugin: Plugin, action: PluginAction, apply: (ids: PluginIds) => void): void {
+ *  plugin's (Mirror Intervals); `apply` gets its controls when its button that acts is pressed. One window at a time.
+ *  Item L10q7: Tuning and temperaments' window (not modal) runs the plugin's `source`, and Apply also gives the root
+ *  object's properties; opened again while open, it comes forward with the keyboard in it. */
+export function openPluginWindow(plugin: Plugin, action: PluginAction, apply: (ids: PluginIds, root?: Record<string, unknown>) => void, source = ''): void {
+  if (`${plugin.uri}#${action.code}` === 'musescore://extensions/v1/tuning/tuning.qml#main') {
+    const shown = document.querySelector<HTMLDialogElement>('#plugin-tuning');
+    if (shown) shown.querySelector<HTMLInputElement>('.pw-tuning-list input:checked')?.focus();
+    else tuningPanel(action.title || plugin.title, source, apply);
+    return;
+  }
   const build = WINDOWS[`${plugin.uri}#${action.code}`];
   if (!build || document.querySelector('#plugin-dlg')) return;
   build(makeDialog('plugin-dlg', action.title || plugin.title), apply);
