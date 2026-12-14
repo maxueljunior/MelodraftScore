@@ -46,7 +46,7 @@ export interface PluginsHost {
 }
 
 /** Whether the app runs this action yet (a script it has, pluginScripts.ts; item L10q3: a "form" one with its window,
- *  pluginWindows.ts; the others wait for items L10q6 and L10q7). */
+ *  pluginWindows.ts; item L10q6: Lilypond Lyrics, whose window stays open; Tuning and temperaments waits for item L10q7). */
 export const runnable = (action: PluginAction): boolean => !!action.runs;
 
 function actionItem(host: PluginsHost, plugin: Plugin, action: PluginAction, title: string): MenuItem {

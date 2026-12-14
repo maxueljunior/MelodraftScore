@@ -182,11 +182,44 @@ const RUNNABLE = new Set([
 ]);
 // Item L10q3: the plugins with a window that the app shows (pluginWindows.ts draws each window), with the button of the
 // window that acts: its onClicked block is the function the app calls (its "accept"), with the window's controls given
-// to the script by their ids. The others (Lilypond Lyrics, Tuning and temperaments) wait for items L10q6 and L10q7.
+// to the script by their ids. Tuning and temperaments waits for item L10q7.
 const WINDOWS = new Map([
   ['musescore://extensions/v1/intervals/mirror-intervals-3.qml#main', /text:\s*qsTranslate\("PrefsDialogBase", "Apply"\)/],
   ['musescore://extensions/courtesy_accidentals#configure', /text:\s*"Add accidentals"/],
 ]);
+// Item L10q6: a window that stays open (Lilypond Lyrics: a "dialog" plugin, not modal), whose buttons each run their own
+// onClicked ("buttons", by the button's id) with the window's controls, which the script changes (its text, its spin
+// boxes); "open", its controls' starting bindings that read the score (spinStaff's "to" and the spin boxes' "value").
+// Its Cancel is quit(): the page closes the window. Its "~" button has no onClicked (only a tooltip).
+const LILYRICS = 'musescore://extensions/v1/lilyrics/lilyrics.qml#main';
+const WINDOW_BUTTONS = new Map([
+  [LILYRICS, ['buttonPaste', 'buttonDump', 'buttonMerge', 'buttonClean', 'buttonTies', 'buttonTiesAll', 'buttonCondense', 'buttonExpand']],
+]);
+/** The bindings of a window's controls that read the score when it opens, as one script (they are evaluated once: the
+ *  score's selection notifies no change, and onScoreStateChanged never comes in 4.7.6, as PluginAPI::endCmd is not
+ *  called) */
+const OPEN_BINDINGS = new Map([
+  [
+    LILYRICS,
+    [
+      ['spinStaff', 'to', 'Boolean(curScore) ? curScore.ntracks/4 : 0'],
+      ['spinStaff', 'value', 'staffSelection()'],
+      ['spinVoice', 'value', 'voiceSelection()'],
+      ['spinVerse', 'value', 'verseSelection()'],
+    ],
+  ],
+]);
+/** The code that sets the bindings `bindings` of the QML, each checked to be there as written */
+const openCode = (qml, bindings) =>
+  bindings
+    .map(([id, property, expr]) => {
+      const block = qml.slice(qml.search(new RegExp(String.raw`id\s*:\s*${id}\b`)));
+      const at = block.search(new RegExp(String.raw`^\s*${property}\s*:`, 'm'));
+      const line = block.slice(at).split('\n').find((l) => l.trim()).trim().replace(/;$/, '');
+      if (at < 0 || line !== `${property}: ${expr}`) throw new Error(`${id}.${property}: ${line}, not ${expr}`);
+      return `${id}.${property} = ${expr};`;
+    })
+    .join('\n');
 /** The code inside the onClicked block of the button whose text `button` finds, without its braces */
 const buttonCode = (qml, button) => {
   const at = qml.search(button);
@@ -211,7 +244,15 @@ const plugins = [];
 const scripts = {};
 const text = (file) => readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 /** The script of an action the app runs: a window's has the code of its button that acts */
-const scriptOf = (key, source) => (WINDOWS.has(key) ? { source, qml: true, accept: buttonCode(source, WINDOWS.get(key)) } : { source, qml: true });
+const scriptOf = (key, source) => {
+  if (WINDOWS.has(key)) return { source, qml: true, accept: buttonCode(source, WINDOWS.get(key)) };
+  if (WINDOW_BUTTONS.has(key)) {
+    const buttons = Object.fromEntries(WINDOW_BUTTONS.get(key).map((id) => [id, buttonCode(source, new RegExp(String.raw`id\s*:\s*${id}\b`))]));
+    return { source, qml: true, open: openCode(source, OPEN_BINDINGS.get(key)), buttons };
+  }
+  return { source, qml: true };
+};
+const hasWindow = (key) => WINDOWS.has(key) || WINDOW_BUTTONS.has(key);
 for (const dir of readdirSync(join(share, 'extensions')).sort()) {
   const file = join(share, 'extensions', dir, 'manifest.json');
   if (!existsSync(file)) continue;
@@ -220,7 +261,7 @@ for (const dir of readdirSync(join(share, 'extensions')).sort()) {
   const actions = (m.actions ?? []).map((a, i) => {
     const code = a.code ?? String(i);
     const key = `${m.uri}#${code}`;
-    const runnable = RUNNABLE.has(key) || WINDOWS.has(key);
+    const runnable = RUNNABLE.has(key) || hasWindow(key);
     const source = runnable ? text(join(share, 'extensions', dir, a.path)) : '';
     if (runnable) scripts[key] = a.path.endsWith('.qml') ? scriptOf(key, source) : { source, qml: false };
     return { code, title: a.title ?? '', type: a.type ?? m.type, func: a.func ?? 'main', ...(runnable ? { runs: true } : {}) };
@@ -234,7 +275,7 @@ for (const dir of readdirSync(join(share, 'plugins')).sort()) {
     // The MuseScore {} object's properties, as plain texts (qsTr("…") read as its text)
     const prop = (key) => qml.match(new RegExp(String.raw`^\s*${key}\s*:\s*(?:qsTr\()?"((?:[^"\\]|\\.)*)"`, 'm'))?.[1] ?? '';
     const uri = `musescore://extensions/v1/${dir}/${name}`.toLowerCase();
-    const runnable = RUNNABLE.has(`${uri}#main`) || WINDOWS.has(`${uri}#main`);
+    const runnable = RUNNABLE.has(`${uri}#main`) || hasWindow(`${uri}#main`);
     if (runnable) scripts[`${uri}#main`] = scriptOf(`${uri}#main`, text(join(share, 'plugins', dir, name)));
     plugins.push({
       uri,
@@ -286,8 +327,10 @@ const scriptsFile = join(ROOT, 'leve/src/pluginScripts.ts');
 const scriptsModule = `// Written by tools/leve/plugins.mjs from share/extensions and share/plugins of MuseScore Studio 4.7.6; do not edit by hand.
 // Items L10q and L10q2: the scripts of the plugins' actions the app runs (pluginCatalog.ts's "runs"), by the plugin's
 // address and the action's code; "qml" for a QML plugin (read as a script by pluginRuntime.ts); item L10q3: "accept",
-// for a plugin with a window, the code of the window's button that acts. Downloaded when a plugin first runs.
-export const SCRIPTS: Record<string, { source: string; qml: boolean; accept?: string }> =${JSON.stringify(scripts, null, 2)};
+// for a plugin with a window, the code of the window's button that acts; item L10q6: "buttons", for a window that stays
+// open, the code of each of its buttons by the button's id, and "open", its controls' bindings read when it opens.
+// Downloaded when a plugin first runs.
+export const SCRIPTS: Record<string, { source: string; qml: boolean; accept?: string; open?: string; buttons?: Record<string, string> }> =${JSON.stringify(scripts, null, 2)};
 `;
 const outputs = { [headerFile]: header, [enumsFile]: enumsHeader, [catalogFile]: catalog, [scriptsFile]: scriptsModule };
 const stale = Object.entries(outputs).filter(([file, text]) => !existsSync(file) || readFileSync(file, 'utf8').replace(/\r\n/g, '\n') !== text);

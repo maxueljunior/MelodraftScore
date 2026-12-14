@@ -24,6 +24,62 @@ export interface PluginRun {
   ids?: Record<string, unknown>;
   /** The plugin's title: the title of a message box that has none */
   title?: string;
+  /** Item L10q6: false for a button of a window that stays open (Lilypond Lyrics): the QML's Component.onCompleted ran
+   *  when the window was made, not at each button. A control of `ids` with `textArea: true` is a TextArea (its text,
+   *  cursorPosition, select, insert, remove...), and the controls as the script left them go back to the page. */
+  completed?: false;
+}
+
+/** Item L10q6: a TextArea of a plugin's window (`textArea: true` in PluginRun.ids), as the script sees it: its text
+ *  (a value that is not a text leaves it, as QML refuses it), its cursor and selection (QTextCursor's: a text set puts
+ *  the cursor at 0, an insert at or before it moves it), and its methods; `state` is what goes back to the page. */
+function textArea(start: Record<string, unknown>): { control: object; state: () => Record<string, unknown> } {
+  let text = typeof start.text === 'string' ? start.text : '';
+  const clamp = (n: unknown) => Math.max(0, Math.min(text.length, Math.trunc(Number(n)) || 0));
+  let anchor = clamp(start.selectionStart ?? start.cursorPosition ?? 0);
+  let cursor = clamp(start.selectionEnd ?? start.cursorPosition ?? 0);
+  let focused = false;
+  const control = {
+    get text() { return text; },
+    set text(value: unknown) {
+      if (typeof value !== 'string') return;
+      text = value;
+      anchor = cursor = 0;
+    },
+    get length() { return text.length; },
+    get cursorPosition() { return cursor; },
+    set cursorPosition(value: unknown) { anchor = cursor = clamp(value); },
+    get selectionStart() { return Math.min(anchor, cursor); },
+    get selectionEnd() { return Math.max(anchor, cursor); },
+    get selectedText() { return text.slice(Math.min(anchor, cursor), Math.max(anchor, cursor)); },
+    select(from: unknown, to: unknown) {
+      anchor = clamp(from);
+      cursor = clamp(to);
+    },
+    selectAll() {
+      anchor = 0;
+      cursor = text.length;
+    },
+    deselect() { anchor = cursor; },
+    insert(at: unknown, more: unknown) {
+      const position = clamp(at);
+      const added = String(more);
+      text = text.slice(0, position) + added + text.slice(position);
+      if (anchor >= position) anchor += added.length;
+      if (cursor >= position) cursor += added.length;
+    },
+    remove(from: unknown, to: unknown) {
+      const [a, b] = [clamp(from), clamp(to)].sort((x, y) => x - y);
+      text = text.slice(0, a) + text.slice(b);
+      const moved = (n: number) => (n <= a ? n : n >= b ? n - (b - a) : a);
+      anchor = moved(anchor);
+      cursor = moved(cursor);
+      return text.slice(a, b);
+    },
+    getText(from: unknown, to: unknown) { return text.slice(clamp(from), clamp(to)); },
+    forceActiveFocus() { focused = true; },
+  };
+  return { control, state: () => ({ text, cursorPosition: cursor, selectionStart: Math.min(anchor, cursor), selectionEnd: Math.max(anchor, cursor), focused, textArea: true }) };
 }
 
 /** What a plugin's message box says (the desktop's MessageDialog: shown by open() or by visible = true) */
@@ -173,7 +229,7 @@ export function encodeValue(value: unknown, handleOf: (value: object) => number 
  * Its other properties (title, version...) and its child objects (a window's controls) are left out: a plugin with a
  * window gets them from the page (item L10q3: PluginRun.ids). Null when the text has no MuseScore object.
  */
-export function qmlScript(qml: string, func: string): string | null {
+export function qmlScript(qml: string, func: string, withCompleted = true): string | null {
   // (the root object: a line that starts with it, not a comment that names it)
   const root = /^[ \t]*MuseScore\s*\{/m.exec(qml);
   if (!root) return null;
@@ -252,6 +308,8 @@ export function qmlScript(qml: string, func: string): string | null {
     const start = i;
     if (property) {
       i += property[0].length;
+      // (item L10q6: a value may start on the next line, as Lilypond Lyrics' "property var sinalefas:\n [...]")
+      while (property[2] && i < body.length && /\s/.test(body[i])) i++;
       const at = i;
       if (property[2]) skipValue();
       const value = body.slice(at, i).trim().replace(/;$/, '');
@@ -279,10 +337,68 @@ export function qmlScript(qml: string, func: string): string | null {
       if (i === start) i++;
     }
   }
-  return `${out.join('\n')}\n${completed}`;
+  return `${out.join('\n')}\n${withCompleted ? completed : ''}`;
 }
 
 type Ask = (request: string) => string | null;
+
+/** PluginAPI::cmd's old names (qmlpluginapi.cpp's COMPAT_CMD_MAP), as the engine maps them */
+const COMPAT_CMD: Record<string, string> = {
+  escape: 'action://notation/cancel',
+  cut: 'action://notation/cut',
+  copy: 'action://notation/copy',
+  paste: 'action://notation/paste',
+  'paste-half': 'notation-paste-half',
+  'paste-double': 'notation-paste-double',
+  'select-all': 'notation-select-all',
+  delete: 'action://notation/delete',
+  'next-chord': 'notation-move-right',
+  'prev-chord': 'notation-move-left',
+  'prev-measure': 'notation-move-left-quickly',
+};
+/**
+ * Item L10q6: the actions the desktop does not do while a plugin's window is open: NotationActionController's whose
+ * enabler is isNotationPage (written so, or the overload's default; notationactioncontroller.cpp of 4.7.6), which asks
+ * for the UI context "project opened", and a plugin's window is another context (UiContextResolver: its address is not
+ * the extensions' viewer's, so UiCtxDialogOpened). Their cmd() from a window's button does nothing there (Lilypond
+ * Lyrics' Untie: "inc-duration-dotted", checked in the prototype); "delete" (hasSelection) and the others are done.
+ */
+const NOT_FROM_WINDOW = new Set([
+  'action://notation/cancel', 'note-action', 'flat2', 'flat', 'nat', 'sharp', 'sharp2', 'rest', 'add-marcato',
+  'add-sforzato', 'add-tenuto', 'add-staccato', 'duplet', 'triplet', 'quadruplet', 'quintuplet', 'sextuplet',
+  'septuplet', 'octuplet', 'nonuplet', 'custom-tuplet', 'tuplet-dialog', 'put-note', 'remove-note',
+  'double-duration', 'half-duration', 'inc-duration-dotted', 'dec-duration-dotted', 'action://notation/paste',
+  'notation-paste-half', 'notation-paste-double', 'notation-paste-special', 'tie', 'chord-tie', 'lv', 'add-slur',
+  'hammer-on-pull-off', 'notation-select-all', 'notation-select-section', 'first-element', 'last-element',
+  'next-segment-element', 'prev-segment-element', 'apply-system-lock', 'move-measure-to-prev-system',
+  'move-measure-to-next-system', 'toggle-system-lock', 'toggle-score-lock', 'make-into-system', 'split-measure',
+  'join-measures', 'insert-measures-at-start-of-score', 'append-measure', 'append-measures', 'insert-hbox',
+  'insert-vbox', 'insert-textframe', 'insert-fretframe', 'append-hbox', 'append-vbox', 'append-textframe',
+  'append-fretframe', 'edit-style', 'page-settings', 'staff-properties', 'edit-strings', 'measures-per-system',
+  'transpose', 'parts', 'staff-text-properties', 'system-text-properties', 'measure-properties', 'config-raster',
+  'realize-chord-symbols', 'add-fretboard-diagram', 'load-style', 'save-style', 'voice-x12', 'voice-x13',
+  'voice-x14', 'voice-x23', 'voice-x24', 'voice-x34', 'add-8va', 'add-8vb', 'add-dynamic', 'add-hairpin',
+  'add-hairpin-reverse', 'add-noteline', 'add-image', 'title-text', 'subtitle-text', 'composer-text', 'poet-text',
+  'part-text', 'frame-text', 'system-text', 'staff-text', 'expression-text', 'rehearsalmark-text',
+  'instrument-change-text', 'fingering-text', 'sticking-text', 'chord-text', 'roman-numeral-text',
+  'nashville-number-text', 'lyrics', 'tempo', 'figured-bass', 'stretch-', 'stretch+', 'reset-stretch',
+  'reset-text-style-overrides', 'reset-beammode', 'reset-to-default-layout', 'show-invisible', 'show-unprintable',
+  'show-frames', 'show-pageborders', 'show-soundflags', 'show-irregular', 'concert-pitch', 'explode', 'implode',
+  'extend-to-next-note', 'time-delete', 'del-empty-measures', 'slash-fill', 'slash-rhythm', 'pitch-spell',
+  'pitch-spell-sharps', 'pitch-spell-flats', 'reset-groupings', 'resequence-rehearsal-marks', 'unroll-repeats',
+  'copy-lyrics-to-clipboard', 'acciaccatura', 'appoggiatura', 'grace4', 'grace16', 'grace32', 'grace8after',
+  'grace16after', 'grace32after', 'beam-auto', 'beam-none', 'beam-break-left', 'beam-break-inner-8th',
+  'beam-break-inner-16th', 'beam-join', 'add-brackets', 'add-parentheses', 'add-braces', 'enh-both', 'enh-current',
+  'edit-element', 'edit-text', 'top-staff', 'empty-trailing-measure', 'pitch-up-diatonic', 'pitch-down-diatonic',
+  'repeat-sel', 'add-turn', 'add-turn-inverted', 'add-turn-slash', 'add-turn-up', 'add-turn-inverted-up',
+  'add-trill', 'add-short-trill', 'add-mordent', 'add-haydn', 'add-tremblement', 'add-prall-mordent', 'add-shake',
+  'add-shake-muffat', 'add-tremblement-couperin', 'add-up-bow', 'add-down-bow', 'transpose-up', 'transpose-down',
+  'get-location', 'toggle-mmrest', 'toggle-hide-empty', 'mirror-note', 'clef-violin', 'clef-bass', 'sharp2-post',
+  'sharp-post', 'nat-post', 'flat-post', 'flat2-post', 'pitch-up-diatonic-alterations',
+  'pitch-down-diatonic-alterations', 'full-measure-rest', 'set-visible', 'unset-visible', 'toggle-autoplace',
+  'autoplace-enabled', 'interval', 'voice-', 'voice-assignment-all-in-instrument', 'voice-assignment-all-in-staff',
+  'rest-TAB', 'standard-bend', 'pre-bend', 'grace-note-bend', 'slight-bend', 'dive', 'pre-dive', 'dip', 'scoop',
+]);
 /** The enums of the plugin API (PluginAPI's DECLARE_API_ENUM), as the engine gives them; the same in every run. */
 let enumsKept: Record<string, Record<string, number>> | null = null;
 
@@ -296,6 +412,7 @@ export function runPlugin(
   ask: Ask,
   log: Pick<Console, 'log' | 'warn' | 'error'> = console,
   show: (message: PluginMessage) => void = () => {},
+  done: (ids: Record<string, unknown>) => void = () => {},
 ): number {
   const request = (text: string): Answer => {
     const answer = ask(text);
@@ -408,6 +525,7 @@ export function runPlugin(
       })
     : null;
   const cmd = (code: string) => {
+    if (run.accept !== undefined && NOT_FROM_WINDOW.has(COMPAT_CMD[String(code)] ?? String(code))) return;
     request(`cmd\n${String(code)}`);
     changed();
   };
@@ -450,6 +568,17 @@ export function runPlugin(
     };
   };
   const ids: Record<string, unknown> = run.accept ? { ...(run.ids ?? {}), errorDialog: messageBox(run.ids?.errorDialog) } : {};
+  // Item L10q6: a window's TextArea, and what goes back to the page (its controls as the script left them)
+  const states: Record<string, () => unknown> = {};
+  for (const [id, start] of Object.entries(ids)) {
+    if (id === 'errorDialog' || typeof start !== 'object' || start === null) continue;
+    if ((start as { textArea?: unknown }).textArea === true) {
+      const area = textArea(start as Record<string, unknown>);
+      ids[id] = area.control;
+      states[id] = area.state;
+    } else states[id] = () => JSON.parse(JSON.stringify(ids[id])) as unknown;
+  }
+  const report = () => done(Object.fromEntries(Object.entries(states).map(([id, state]) => [id, state()])));
 
   const globals: Record<string, unknown> = {
     ...ids,
@@ -475,7 +604,7 @@ export function runPlugin(
   // (the function's name comes from the plugin's manifest: a name, nothing else)
   if (!/^[A-Za-z_$][\w$]*$/.test(run.func)) return 0;
   // (a window's button: the QML's own functions and properties, then its onClicked as the function called)
-  const read = run.qml ? qmlScript(run.source, run.accept === undefined ? run.func : '__leveOnRun') : run.source;
+  const read = run.qml ? qmlScript(run.source, run.accept === undefined ? run.func : '__leveOnRun', run.completed !== false) : run.source;
   const source = read !== null && run.accept !== undefined ? `${read}\nfunction ${run.func}() {\n${run.accept}\n}` : read;
   if (source === null) {
     log.error('[plugin] not a plugin: no MuseScore object');
@@ -501,5 +630,6 @@ export function runPlugin(
   } catch (error) {
     log.error('[plugin] failed call main function of script:', error);
   }
+  report();
   return 1;
 }

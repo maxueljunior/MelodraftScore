@@ -2711,12 +2711,25 @@ async function runPluginAction(plugin: Plugin, pluginAction: PluginAction): Prom
   const { SCRIPTS } = await import('./pluginScripts');
   const script = SCRIPTS[`${plugin.uri}#${pluginAction.code}`];
   if (!script) return tell(t('pluginFailed', plugin.title));
-  const run = async (more: object = {}): Promise<void> => {
+  const run = async (more: object = {}): Promise<Record<string, unknown> | null> => {
     const args = { source: script.source, func: script.qml ? '__leveOnRun' : pluginAction.func, ...(script.qml ? { qml: true } : {}), ...more };
     const result = await noteAction('plugin-run', JSON.stringify(args));
     if (result && !result.done) tell(t('pluginFailed', plugin.title));
+    return result?.done ? (result.pluginIds ?? null) : null;
   };
-  if (script.accept === undefined) return run();
+  // Item L10q6: a window that stays open (Lilypond Lyrics), whose buttons each run their code with its controls, which
+  // come back as the script left them; its bindings that read the score are run when it opens (with the QML's
+  // Component.onCompleted, as when the desktop makes it), its buttons without
+  if (script.buttons && script.open !== undefined) {
+    const { openPluginPanel } = await import('./pluginWindows');
+    const { buttons, open } = script;
+    const title = pluginAction.title || plugin.title;
+    openPluginPanel(plugin, pluginAction, (button, ids) =>
+      run(button ? { func: '__leveAccept', accept: buttons[button], ids, title, completed: false } : { func: '__leveAccept', accept: open, ids, title }),
+    );
+    return;
+  }
+  if (script.accept === undefined) return void (await run());
   // Item L10q3: a plugin with a window: its window, whose button that acts runs the plugin with the window's controls
   const { openPluginWindow } = await import('./pluginWindows');
   openPluginWindow(plugin, pluginAction, (ids) => void run({ func: '__leveAccept', accept: script.accept, ids, title: pluginAction.title || plugin.title }));
@@ -5978,7 +5991,7 @@ function noteAction(code: string, args?: string, pasted?: string, midi = false):
     // Item L10e: Edit > Paste into a lyric: what is left of the text, for the next paste (a Ctrl+V's is written in its
     // gesture, by the paste event)
     if (result.systemText !== undefined && code === PASTE && pasted === undefined) putTextLater(Promise.resolve(result.systemText));
-    return { done: result.done, playInput: result.playInput, metronome: result.metronome, midiKeys: result.midiKeys, systemText: result.systemText };
+    return { done: result.done, playInput: result.playInput, metronome: result.metronome, midiKeys: result.midiKeys, systemText: result.systemText, pluginIds: result.pluginIds };
   });
   selectionQueue = run.catch(() => {});
   return run.catch((error: unknown) => {

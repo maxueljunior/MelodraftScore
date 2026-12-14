@@ -47,7 +47,7 @@ const run = { source: SCRIPTS['musescore://extensions/colornotes#0'].source, fun
 const quiet = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
 describe('the plugins catalog', () => {
-  it('has the seven plugins the desktop lists, by title, and runs Color Notes, Courtesy Accidentals, Mirror Intervals, Note Names and Retrograde', () => {
+  it('has the seven plugins the desktop lists, by title, and runs all but Tuning and temperaments', () => {
     expect(PLUGINS.map((p) => p.title)).toEqual([
       'Color Notes',
       'Courtesy Accidentals',
@@ -62,6 +62,7 @@ describe('the plugins catalog', () => {
       'Courtesy Accidentals > Configure',
       'Courtesy Accidentals > Add',
       'Courtesy Accidentals > Remove',
+      'Lilypond Lyrics',
       'Mirror Intervals',
       'Note Names',
       'Retrograde',
@@ -69,6 +70,11 @@ describe('the plugins catalog', () => {
     // Item L10q3: a plugin with a window has the code of its button that acts
     expect(SCRIPTS['musescore://extensions/v1/intervals/mirror-intervals-3.qml#main'].accept).toBe('applyMirrorIntervals()\nquit()');
     expect(SCRIPTS['musescore://extensions/courtesy_accidentals#configure'].accept).toMatch(/^let hasError = false\n[\s\S]*addAcc\(\)[\s\S]*\nquit\(\)$/);
+    // Item L10q6: a window that stays open has the code of each of its buttons, and its bindings read when it opens
+    const lily = SCRIPTS['musescore://extensions/v1/lilyrics/lilyrics.qml#main'];
+    expect(Object.keys(lily.buttons!)).toEqual(['buttonPaste', 'buttonDump', 'buttonMerge', 'buttonClean', 'buttonTies', 'buttonTiesAll', 'buttonCondense', 'buttonExpand']);
+    expect(lily.buttons!.buttonPaste).toBe('curScore.startCmd();\npasteGlobal();\ncurScore.endCmd();');
+    expect(lily.open).toBe('spinStaff.to = Boolean(curScore) ? curScore.ntracks/4 : 0;\nspinStaff.value = staffSelection();\nspinVoice.value = voiceSelection();\nspinVerse.value = verseSelection();');
     // The order the desktop loads them in: the extensions, then the QML plugins by folder
     expect([...PLUGINS].sort((a, b) => a.loaded - b.loaded).map((p) => p.title)).toEqual([
       'Color Notes',
@@ -168,6 +174,67 @@ describe('runPlugin', () => {
     expect(runPlugin(args, ask, quiet, show)).toBe(1);
     expect(show).toHaveBeenCalledWith({ title: 'Courtesy Accidentals', text: 'No terminating event selected' });
     expect(engine.requests.filter((r) => r.startsWith('start'))).toEqual([]);
+  });
+});
+
+// Item L10q6: Lilypond Lyrics' window: each button runs its own code with the window's controls, which come back as the
+// script left them (its TextArea's text and selection, its spin boxes)
+describe("Lilypond Lyrics' buttons", () => {
+  const lily = SCRIPTS['musescore://extensions/v1/lilyrics/lilyrics.qml#main'];
+  const controls = (text: string) => ({
+    textLily: { textArea: true, text, cursorPosition: 0, selectionStart: 0, selectionEnd: 0 },
+    spinStaff: { value: 1, from: 1, to: 2 },
+    spinVoice: { value: 1, from: 1, to: 4 },
+    spinVerse: { value: 1, from: 1, to: 8 },
+    comboPos: { currentIndex: 1 },
+    checkTie: { checked: true },
+    checkExtender: { checked: true },
+    comboElision: { currentIndex: 0 },
+    lyricsSettings: {},
+  });
+  /** Runs a button (null: the bindings read when the window opens) against a score of two staves, the selection a
+   *  lyric of verse 2 in voice 2 of the second staff; the controls after it */
+  const press = (button: string | null, text: string) => {
+    const ask = (request: string): string => {
+      const [op, h, key] = request.split('\n');
+      if (op === 'score') return JSON.stringify({ v: { h: 1000, t: 3, n: 'Score' } });
+      if (op === 'enums') return '{"v": {}}';
+      if (op === 'selection') return JSON.stringify({ v: [{ h: 1, t: 50, n: 'Lyrics' }] });
+      if (op === 'get' && h === '1000' && key === 'ntracks') return '{"v": 8}';
+      if (op === 'get' && h === '1' && key === 'track') return '{"v": 5}';
+      if (op === 'get' && h === '1' && key === 'verse') return '{"v": 1}';
+      return '{}';
+    };
+    let out: Record<string, { text?: string; value?: number; to?: number; selectionStart?: number; cursorPosition?: number }> = {};
+    const args = button
+      ? { source: lily.source, qml: true, func: '__leveAccept', accept: lily.buttons![button], ids: controls(text), completed: false as const }
+      : { source: lily.source, qml: true, func: '__leveAccept', accept: lily.open!, ids: controls(text) };
+    expect(runPlugin(args, ask, quiet, () => {}, (ids) => (out = ids as typeof out))).toBe(1);
+    return out;
+  };
+
+  it('reads the staff, the voice and the verse of the selection when the window opens, its text left empty', () => {
+    const out = press(null, '');
+    expect([out.spinStaff.to, out.spinStaff.value, out.spinVoice.value, out.spinVerse.value]).toEqual([2, 2, 2, 2]);
+    // (the QML's Component.onCompleted sets the text to its Settings' lastLyrics, which is nothing: refused, as QML does)
+    expect(out.textLily.text).toBe('');
+    expect(quiet.error).not.toHaveBeenCalled();
+  });
+
+  it('condenses, expands and cleans the text with the plugin\'s own code', () => {
+    const lilypond = 'Ky -- _ ri -- e __ _ _ lei -- son';
+    const condensed = press('buttonCondense', lilypond).textLily.text!;
+    expect(condensed).toBe('Ky--ri-e   lei-son ');
+    expect(press('buttonExpand', condensed).textLily.text).toBe('Ky -- _ ri -- e __ _ _ lei -- son');
+    const cleaned = press('buttonClean', '\\lyricmode { la % a comment\n\\set stanza = "1." li }');
+    expect(cleaned.textLily.text).toBe(' { la \n 1._li }');
+    expect(cleaned.textLily.cursorPosition).toBe(0);
+  });
+
+  it('merges the sections beyond the staves into the first ones (remove and insert of its TextArea)', () => {
+    const out = press('buttonMerge', '{a}\n{b}\n{c}');
+    expect(out.textLily.text).toBe('{a\nc}\n\n{b}\n\n');
+    expect(out.textLily.cursorPosition).toBe(out.textLily.text!.length);
   });
 });
 
@@ -280,7 +347,8 @@ describe('the Plugins menu', () => {
     const courtesy = composing.sub()[0] as unknown as { sub: () => { label: string; disabled?: boolean }[] };
     expect(courtesy.sub().map((i) => [i.label, !!i.disabled])).toEqual([['Configure', false], ['Add', false], ['Remove', false]]);
     const off = (at: number) => (items[at] as { sub: () => { label: string; disabled?: boolean }[] }).sub().map((i) => [i.label, !!i.disabled]);
-    expect(off(3)).toEqual([['Lilypond Lyrics', true]]);
+    // (item L10q6: Lilypond Lyrics on)
+    expect(off(3)).toEqual([['Lilypond Lyrics', false]]);
     expect(off(4)).toEqual([['Tuning and temperaments', true]]);
   });
 });

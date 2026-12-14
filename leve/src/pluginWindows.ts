@@ -8,9 +8,12 @@
 // - Courtesy Accidentals > Configure (extensions/courtesy_accidentals/configure.qml): "Add courtesy accidentals for"
 //   with its four choices, "Put accidentals in parenthesis" (off with the dodecaphonic style), "Add accidentals" and
 //   Cancel. Its Settings (category "CourtesyAccidentalPlugin") are kept in the browser, as each control changes.
+// - Item L10q6: Lilypond Lyrics (plugins/lilyrics/lilyrics.qml), a window that is not modal and stays open, each of
+//   whose buttons runs its own onClicked (openPluginPanel).
 import './propertyDialogs.css';
 import './pluginWindows.css';
 import { button, makeDialog } from './dialog';
+import { t } from './i18n';
 import { make, newId, number, open } from './dialogFields';
 import type { Plugin, PluginAction } from './pluginCatalog';
 
@@ -195,6 +198,226 @@ function courtesyConfigure(dialog: Dialog, apply: (ids: PluginIds) => void): voi
   );
   const first = [nextMeasure, numMeasures, event, dodecaphonic].find((c) => c.input.checked) ?? nextMeasure;
   open(dialog, ok, first.input);
+}
+
+// --- Item L10q6: Lilypond Lyrics (plugins/lilyrics/lilyrics.qml), a window that stays open over the score and leaves it
+// usable (a "dialog" plugin is not modal: ExtensionViewerDialog, alwaysAboveApp). "Example: …", the text (empty when it
+// opens: the QML keeps it by curScore.filePath, which the 4.7.6 API has not, so nothing is kept), its eight buttons
+// (each runs its own onClicked with the controls; Paste, Untie and Untie all change the score, as one change each), and
+// its bottom bar: Staff, Voice and Verse (read from the selection when it opens), Above or Below, Skip ties, Extender
+// and the elision's character ("~", whose button only shows its tooltip: here it is the list's name), then Cancel.
+
+/** What a button of the window runs: `button`, its id (null: the bindings read when the window opens); the controls
+ *  as the script left them, or null when it did not run (no score) */
+export type PanelRun = (button: string | null, ids: PluginIds) => Promise<Record<string, unknown> | null>;
+
+/** A spin box of the window (QML's SpinBox: its value kept between from and to, which the script may change) */
+function spin(id: string, title: string, from: number, to: number): { el: HTMLElement; input: HTMLInputElement; value: () => number; to: () => number; show: (state: unknown) => void } {
+  const input = document.createElement('input');
+  input.type = 'number';
+  input.id = newId();
+  input.min = String(from);
+  input.step = '1';
+  input.dataset.qmlId = id;
+  let value = from;
+  let top = to;
+  const kept = (n: number): number => Math.max(from, Math.min(Math.max(from, top), Math.round(n)));
+  const write = (): void => {
+    input.max = String(Math.max(from, top));
+    input.value = String(value);
+  };
+  input.addEventListener('input', () => {
+    const n = Number(input.value);
+    if (input.value.trim() !== '' && Number.isFinite(n)) value = kept(n);
+  });
+  input.addEventListener('change', write);
+  write();
+  const label = make('label', 'pw-spin');
+  label.htmlFor = input.id;
+  label.append(make('span', '', title), input);
+  return {
+    el: label,
+    input,
+    value: () => value,
+    to: () => top,
+    show(state: unknown) {
+      const s = (typeof state === 'object' && state !== null ? state : {}) as { value?: unknown; to?: unknown };
+      if (typeof s.to === 'number' && Number.isFinite(s.to)) top = Math.trunc(s.to);
+      if (typeof s.value === 'number' && Number.isFinite(s.value)) value = kept(s.value);
+      write();
+    },
+  };
+}
+
+function lilypondLyrics(title: string, run: PanelRun): void {
+  const el = document.createElement('dialog');
+  el.className = 'dlg pw-panel';
+  el.id = 'plugin-panel';
+  el.setAttribute('aria-labelledby', 'plugin-panel-title');
+  const head = make('header', 'dlg-head');
+  const h = make('h2', '', title);
+  h.id = 'plugin-panel-title';
+  const close = button('', 'b ic');
+  close.setAttribute('aria-label', t('close'));
+  close.title = t('close');
+  close.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-close"/></svg>';
+  head.append(h, close);
+
+  const body = make('div', 'pw-lily');
+  const example = make('p', 'pw-example', 'Example: Ky -- _ ri -- e~e -- lei -- son __ _ _');
+  example.id = newId();
+  const text = document.createElement('textarea');
+  text.className = 'pd-text pw-text';
+  text.spellcheck = false;
+  text.setAttribute('autocapitalize', 'off');
+  text.setAttribute('autocomplete', 'off');
+  text.setAttribute('aria-label', title);
+  text.setAttribute('aria-describedby', example.id);
+  const words = make('div', 'pw-words');
+  words.append(example, text);
+
+  // The buttons, in the QML's three groups, each with its tooltip
+  const BUTTONS: [string, string, string][][] = [
+    [
+      ['buttonPaste', 'Paste', 'Copy the text to the score'],
+      ['buttonDump', 'Dump', 'Copy the lyrics of the score to the text area'],
+      ['buttonMerge', 'Merge', 'Combines several lyrics sections into one'],
+      ['buttonClean', 'Clean', 'Delete comments and lilypond commands'],
+    ],
+    [
+      ['buttonTies', 'Untie', 'Transform tied notes into dotted notes'],
+      ['buttonTiesAll', 'Untie all', 'Transform tied notes into dotted notes in all the voices'],
+    ],
+    [
+      ['buttonCondense', 'Condense', 'Convert the text to a more readable format.\n(it is necessary to expand it again in order to paste it into the score)'],
+      ['buttonExpand', 'Expand', 'Convert the text back to lilypond format'],
+    ],
+  ];
+  const tools = make('div', 'pw-tools');
+  const acting: HTMLButtonElement[] = [];
+  for (const group of BUTTONS) {
+    const box = make('div', 'pw-tool-group');
+    for (const [id, label, tip] of group) {
+      const b = button(label, id === 'buttonPaste' ? 'btn primary' : 'btn');
+      b.dataset.qmlId = id;
+      b.title = tip;
+      b.addEventListener('click', () => void press(id));
+      acting.push(b);
+      box.append(b);
+    }
+    tools.append(box);
+  }
+  body.append(words, tools);
+
+  // The bottom bar
+  const staff = spin('spinStaff', 'Staff: ', 1, 1);
+  const voice = spin('spinVoice', 'Voice: ', 1, 4);
+  const verse = spin('spinVerse', 'Verse: ', 1, 8);
+  const POSITIONS = ['Above', 'Below'];
+  const position = document.createElement('select');
+  for (const [i, name] of POSITIONS.entries()) position.add(new Option(name, String(i)));
+  position.selectedIndex = 1;
+  position.setAttribute('aria-label', POSITIONS.join(' / '));
+  const skipTies = choice('checkbox', '', 'Skip ties', true);
+  const extender = choice('checkbox', '', 'Extender', true);
+  const elision = document.createElement('select');
+  elision.id = newId();
+  for (const n of ['1', '2', '3']) elision.add(new Option(n, n));
+  const elisionLabel = make('label', 'pw-spin pw-elision');
+  elisionLabel.htmlFor = elision.id;
+  elisionLabel.title = 'Character to use in synalepha:\n1: MuseScore elision\n2: Unicode undertie\n3: ASCII underscore';
+  elisionLabel.append(make('span', '', '~'), elision);
+  const bar = make('div', 'pw-bar');
+  bar.append(staff.el, voice.el, verse.el, position, skipTies.el, extender.el, elisionLabel);
+  const foot = make('footer', 'dlg-foot pw-foot');
+  const cancel = button('Cancel', 'btn');
+  foot.append(bar, cancel);
+  el.append(head, body, foot);
+
+  /** The controls as the script sees them, by their QML ids */
+  const ids = (): PluginIds => ({
+    textLily: { textArea: true, text: text.value, cursorPosition: text.selectionEnd, selectionStart: text.selectionStart, selectionEnd: text.selectionEnd },
+    spinStaff: { value: staff.value(), from: 1, to: staff.to() },
+    spinVoice: { value: voice.value(), from: 1, to: 4 },
+    spinVerse: { value: verse.value(), from: 1, to: 8 },
+    comboPos: { currentIndex: position.selectedIndex, model: POSITIONS },
+    checkTie: { checked: skipTies.input.checked },
+    checkExtender: { checked: extender.input.checked },
+    buttonElision: { text: '~' },
+    comboElision: { currentIndex: elision.selectedIndex, model: ['1', '2', '3'] },
+    // (its Settings: nothing kept, as the QML keys the text by curScore.filePath, which the API has not)
+    lyricsSettings: {},
+  });
+  /** The controls as the script left them */
+  const show = (state: Record<string, unknown>): void => {
+    const area = state.textLily as { text?: unknown; selectionStart?: unknown; selectionEnd?: unknown; focused?: unknown } | undefined;
+    if (area && typeof area.text === 'string') {
+      if (text.value !== area.text) text.value = area.text;
+      const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+      text.setSelectionRange(n(area.selectionStart), n(area.selectionEnd));
+      if (area.focused) text.focus();
+    }
+    staff.show(state.spinStaff);
+    voice.show(state.spinVoice);
+    verse.show(state.spinVerse);
+    const index = (v: unknown) => (v as { currentIndex?: unknown } | undefined)?.currentIndex;
+    const checked = (v: unknown) => (v as { checked?: unknown } | undefined)?.checked;
+    if (typeof index(state.comboPos) === 'number') position.selectedIndex = index(state.comboPos) as number;
+    if (typeof index(state.comboElision) === 'number') elision.selectedIndex = index(state.comboElision) as number;
+    if (typeof checked(state.checkTie) === 'boolean') skipTies.input.checked = checked(state.checkTie) as boolean;
+    if (typeof checked(state.checkExtender) === 'boolean') extender.input.checked = checked(state.checkExtender) as boolean;
+  };
+  /** One run at a time: the buttons wait, and the text is not typed into, until the script gave its controls back */
+  let busy = false;
+  const press = async (id: string | null): Promise<void> => {
+    if (busy) return;
+    busy = true;
+    el.setAttribute('aria-busy', 'true');
+    text.readOnly = true;
+    // (marked, not disabled: a button that is disabled loses the keyboard, and Esc would leave the window)
+    for (const b of acting) b.setAttribute('aria-disabled', 'true');
+    try {
+      const state = await run(id, ids());
+      if (state && el.isConnected) show(state);
+    } finally {
+      busy = false;
+      el.removeAttribute('aria-busy');
+      text.readOnly = false;
+      for (const b of acting) b.removeAttribute('aria-disabled');
+    }
+  };
+
+  // Cancel, the cross and Esc: its quit()
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const shut = (): void => {
+    if (!el.isConnected) return;
+    const inside = el.contains(document.activeElement);
+    el.close();
+    el.remove();
+    if (inside && opener?.isConnected) opener.focus({ preventScroll: true });
+  };
+  close.addEventListener('click', shut);
+  cancel.addEventListener('click', shut);
+  el.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    event.preventDefault();
+    shut();
+  });
+  document.body.append(el);
+  el.show();
+  text.focus();
+  void press(null);
+}
+
+/** Item L10q6: opens a plugin's window that stays open (Lilypond Lyrics), titled with the plugin's title; each of its
+ *  buttons runs `run`. Opened again while open, it comes forward with the keyboard in it. */
+export function openPluginPanel(plugin: Plugin, action: PluginAction, run: PanelRun): void {
+  const shown = document.querySelector<HTMLDialogElement>('#plugin-panel');
+  if (shown) {
+    shown.querySelector<HTMLElement>('textarea')?.focus();
+    return;
+  }
+  if (`${plugin.uri}#${action.code}` === 'musescore://extensions/v1/lilyrics/lilyrics.qml#main') lilypondLyrics(action.title || plugin.title, run);
 }
 
 /** The windows, by the plugin's address and the action's code */

@@ -188,6 +188,8 @@ let opened: Opened | null = null;
 /** Item L10q3: while the page's action runs, the message boxes a plugin's window showed (null otherwise: a plugin run
  *  again as a score opens again shows none) */
 let pluginMessages: PluginMessage[] | null = null;
+/** Item L10q6: the controls of a plugin's window as the script run by the action left them (null outside an action) */
+let pluginIds: { ids?: Record<string, unknown> } | null = null;
 /** Item L7e: the scores the engine keeps open besides that one, by their keys (leve_score_park), each with its files
  *  moved from SCORE_DIR to a folder of its own in KEPT_DIR. */
 const keptScores = new Map<number, Opened>();
@@ -630,6 +632,9 @@ async function startEngine(files: Map<string, Uint8Array>): Promise<Engine> {
       (request) => onHeap(e, request, (pointer) => text(e.ccall('leve_action_plugin', 'number', ['number'], [pointer]))),
       console,
       (message) => pluginMessages?.push(message),
+      (ids) => {
+        if (pluginIds) pluginIds.ids = ids;
+      },
     );
   // The default styles, read once as the desktop reads them when it starts (DefaultStyle::init): every score opened
   // or imported after it starts from the style for full score (EngravingProject::create), and every part made from
@@ -2661,6 +2666,8 @@ async function handle(data: EngineRequest): Promise<void> {
         const e = engine;
         const messages: PluginMessage[] = [];
         pluginMessages = messages;
+        const ran: { ids?: Record<string, unknown> } = {};
+        pluginIds = ran;
         let json: string | null;
         try {
           json = onHeap(e, args, (pointer) =>
@@ -2668,6 +2675,7 @@ async function handle(data: EngineRequest): Promise<void> {
           );
         } finally {
           pluginMessages = null;
+          pluginIds = null;
         }
         if (json === null) throw new Error(`no action ${data.code}`);
         const parsed = JSON.parse(json) as {
@@ -2723,6 +2731,7 @@ async function handle(data: EngineRequest): Promise<void> {
             metronome: parsed.metronome,
             outsideStack: parsed.outsideStack,
             midiKeys: parsed.midiKeys,
+            pluginIds: ran.ids,
           },
         });
         break;

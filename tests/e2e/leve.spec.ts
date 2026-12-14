@@ -15666,18 +15666,18 @@ test.describe('light version', () => {
     await expect(disabled.locator('.plug')).toHaveCount(6);
     await expect(enabled.getByRole('button', { name: 'Color Notes' })).toBeFocused();
     expect(await page.evaluate(() => localStorage.getItem('leve.plugins'))).toBe('["musescore://extensions/colornotes"]');
-    // And one the app cannot run yet (item L10q6), enabled: in the menu, off
-    await disabled.getByRole('button', { name: 'Lilypond Lyrics' }).click();
-    await home.getByRole('region', { name: 'Lilypond Lyrics' }).getByRole('button', { name: 'Habilitar' }).click();
-    await expect(enabled.locator('.plug-name')).toHaveText(['Color Notes', 'Lilypond Lyrics']);
+    // And one the app cannot run yet (item L10q7), enabled: in the menu, off
+    await disabled.getByRole('button', { name: 'Tuning and temperaments' }).click();
+    await home.getByRole('region', { name: 'Tuning and temperaments' }).getByRole('button', { name: 'Habilitar' }).click();
+    await expect(enabled.locator('.plug-name')).toHaveText(['Color Notes', 'Tuning and temperaments']);
 
     // The Plugins menu: the enabled ones by category
     await page.getByRole('navigation', { name: 'Áreas' }).getByRole('button', { name: 'Partitura' }).click();
     await expect(page.locator('#app')).toHaveAttribute('data-area', 'score');
     await plugins();
-    await expect(menu.getByRole('menuitem')).toHaveText(['Gerenciar plugins...', 'Cor das notas', 'Letra']);
-    await menu.getByRole('menuitem', { name: 'Letra' }).click();
-    await expect(page.getByRole('menuitem', { name: 'Lilypond Lyrics' })).toHaveAttribute('aria-disabled', 'true');
+    await expect(menu.getByRole('menuitem')).toHaveText(['Gerenciar plugins...', 'Cor das notas', 'Reproduzir']);
+    await menu.getByRole('menuitem', { name: 'Reproduzir' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Tuning and temperaments' })).toHaveAttribute('aria-disabled', 'true');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
@@ -15915,6 +15915,78 @@ test.describe('light version', () => {
     await message.getByRole('button', { name: 'OK' }).click();
     await expect(message).toBeHidden();
     expect(await mscx()).toBe(added);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  // Item L10q6: Lilypond Lyrics, a window that stays open and leaves the score usable; each button runs its own code with
+  // the window's controls, which come back as the script left them. The files and the dumped text are the prototype's
+  // (the same steps there, without the elements' ids)
+  test('Plugins: Lilypond Lyrics', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    await context.addInitScript(() => localStorage.setItem('leve.plugins', '["musescore://extensions/v1/lilyrics/lilyrics.qml"]'));
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await start(page);
+    await openShort(page, 'tests/fixtures/editor/real-keys.mscz');
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
+    const prototype = (name: string) => Buffer.from(readFileSync(`tests/fixtures/plugins/${name}.mscx`, 'utf8').replace(/\r\n/g, '\n'), 'utf8').toString('latin1');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const openIt = async () => {
+      await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+      await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Letra', exact: true }).click();
+      await page.getByRole('menu', { name: 'Letra', exact: true }).getByRole('menuitem', { name: 'Lilypond Lyrics', exact: true }).click();
+    };
+    await openIt();
+    const lily = page.getByRole('dialog', { name: 'Lilypond Lyrics' });
+    await expect(lily).toBeVisible();
+    // Not modal: the score stays usable behind it
+    expect(await lily.evaluate((d) => d.matches(':modal'))).toBe(false);
+    const text = lily.getByRole('textbox', { name: 'Lilypond Lyrics' });
+    await expect(text).toBeFocused();
+    await expect(text).toHaveValue('');
+    await expect(lily.getByText('Example: Ky -- _ ri -- e~e -- lei -- son __ _ _')).toBeVisible();
+    await expect(lily.locator('.pw-tools button')).toHaveText(['Paste', 'Dump', 'Merge', 'Clean', 'Untie', 'Untie all', 'Condense', 'Expand']);
+    // (the staff, the voice and the verse read from the selection when it opens: none, so 1)
+    for (const name of ['Staff:', 'Voice:', 'Verse:']) await expect(lily.getByLabel(name)).toHaveValue('1');
+    await expect(lily.getByRole('checkbox', { name: 'Skip ties' })).toBeChecked();
+    await expect(lily.getByRole('checkbox', { name: 'Extender' })).toBeChecked();
+    await expect(lily.getByLabel('~')).toHaveValue('1');
+
+    // Paste: the lyrics in the score, one change; the window stays open
+    await text.fill('Ky -- ri -- e~e -- lei __ _ son');
+    await lily.getByRole('button', { name: 'Paste', exact: true }).click();
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Editar plugin’');
+    await expect.poll(mscx).toBe(prototype('lilyrics-paste-real-keys'));
+    await expect(lily).toBeVisible();
+    // Condense and Expand change the text only; Dump writes the score's lyrics, as the prototype's
+    await lily.getByRole('button', { name: 'Condense', exact: true }).click();
+    await expect(text).toHaveValue('Ky-ri-e~e-lei  son ');
+    await lily.getByRole('button', { name: 'Expand', exact: true }).click();
+    await expect(text).toHaveValue('Ky -- ri -- e~e -- lei __ _ son');
+    await lily.getByRole('button', { name: 'Dump', exact: true }).click();
+    await expect(text).toHaveValue('Ky -- ri -- e<sym>lyricsElision</sym><font_face="FreeSerif"/>e -- lei __ _ son');
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Editar plugin’');
+    // Esc closes it; opened again, its text is empty (the plugin keeps nothing in 4.7.6)
+    await page.keyboard.press('Escape');
+    await expect(lily).toBeHidden();
+    await openIt();
+    await expect(text).toHaveValue('');
+    await lily.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(lily).toBeHidden();
+    // Undo gives the score back
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(undo).toBeDisabled();
+
+    // Untie all on a score with a quarter tied to an eighth: the tied eighth deleted, and the quarter left as it is,
+    // as in the desktop, where the plugin's "inc-duration-dotted" is not done while its window is open
+    await openShort(page, 'tests/fixtures/plugins/lilyrics-ties.mscz');
+    await openIt();
+    await lily.getByRole('button', { name: 'Untie all', exact: true }).click();
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Editar plugin’');
+    await expect.poll(mscx).toBe(prototype('lilyrics-untie-all'));
     expect(errors).toEqual([]);
     await context.close();
   });

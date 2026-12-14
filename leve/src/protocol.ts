@@ -1644,6 +1644,8 @@ export type EngineResult = {
     /** Item L9k: the notes a MIDI key entered ("midi-input": NotationMidiInput's notesReceived), as the piano keyboard
      *  marks them (PianoKeys). */
     midiKeys?: PianoKeys;
+    /** Item L10q6: "plugin-run" of a plugin's window: its controls as the script left them, by their QML ids */
+    pluginIds?: Record<string, unknown>;
   };
   /** Item L9h: null where there is no place for a note (or out of note input). */
   shadowNote: ShadowNote | null;

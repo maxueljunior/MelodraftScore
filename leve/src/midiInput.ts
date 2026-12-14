@@ -43,6 +43,8 @@ export interface MidiActionResult {
   midiKeys?: PianoKeys;
   /** Item L10e: the text the action puts on the system's clipboard alone (Copy lyrics to clipboard, a lyric's paste). */
   systemText?: string;
+  /** Item L10q6: a plugin window's controls after its button's script ran (main.ts's runPluginAction). */
+  pluginIds?: Record<string, unknown>;
 }
 
 /** The note input's methods as the toolbar marks them. */
