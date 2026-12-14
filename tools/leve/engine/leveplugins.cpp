@@ -1933,6 +1933,7 @@ bool leve::pluginRun(Score* score, const std::string& args, ActionOut& out)
     s_cmdOpen = false;
     const bool ran = leve_plugin_script(args.c_str()) == 1;
     if (s_cmdOpen) {
+        score->undoStack()->setLocked(false);
         score->endCmd();
         s_cmdOpen = false;
     }
@@ -2074,12 +2075,15 @@ std::string leve::pluginRequest(const std::string& request)
             const std::string name = line(1);
             score->startCmd(name.empty() ? TranslatableString("undoableAction", "Plugin edit")
                             : TranslatableString::untranslatable(String::fromStdString(name)));
+            //! (item L10q5: locked, so that the actions of PluginAPI::cmd stay in this one command, as in the desktop)
+            score->undoStack()->setLocked(true);
             s_cmdOpen = true;
         }
         return v("true");
     }
     if (op == "end") {
         if (s_cmdOpen) {
+            score->undoStack()->setLocked(false);
             score->endCmd(line(1) == "1");
             s_cmdOpen = false;
             leve::noteInputSelectionNotify(score);

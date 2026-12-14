@@ -15667,9 +15667,9 @@ test.describe('light version', () => {
     await expect(enabled.getByRole('button', { name: 'Color Notes' })).toBeFocused();
     expect(await page.evaluate(() => localStorage.getItem('leve.plugins'))).toBe('["musescore://extensions/colornotes"]');
     // And one the app cannot run yet, enabled: in the menu, off
-    await disabled.getByRole('button', { name: 'Retrograde' }).click();
-    await home.getByRole('region', { name: 'Retrograde' }).getByRole('button', { name: 'Habilitar' }).click();
-    await expect(enabled.locator('.plug-name')).toHaveText(['Color Notes', 'Retrograde']);
+    await disabled.getByRole('button', { name: 'Mirror Intervals' }).click();
+    await home.getByRole('region', { name: 'Mirror Intervals' }).getByRole('button', { name: 'Habilitar' }).click();
+    await expect(enabled.locator('.plug-name')).toHaveText(['Color Notes', 'Mirror Intervals']);
 
     // The Plugins menu: the enabled ones by category
     await page.getByRole('navigation', { name: 'Áreas' }).getByRole('button', { name: 'Partitura' }).click();
@@ -15677,7 +15677,7 @@ test.describe('light version', () => {
     await plugins();
     await expect(menu.getByRole('menuitem')).toHaveText(['Gerenciar plugins...', 'Cor das notas', 'Ferramentas de composição/arranjo']);
     await menu.getByRole('menuitem', { name: 'Ferramentas de composição/arranjo' }).click();
-    await expect(page.getByRole('menuitem', { name: 'Retrograde' })).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByRole('menuitem', { name: 'Mirror Intervals' })).toHaveAttribute('aria-disabled', 'true');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
@@ -15766,6 +15766,44 @@ test.describe('light version', () => {
     for (let i = 0; i < 3; i++) await page.keyboard.press('Control+z');
     await expect(undo).toBeDisabled();
     expect(await mscx()).toBe(before);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  test('Plugins: Retrograde', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    await context.addInitScript(() => localStorage.setItem('leve.plugins', '["musescore://extensions/v1/new_retrograde/newretrograde.qml"]'));
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await start(page);
+    // A score with a tuplet, an acciaccatura, ties, dynamics and a full-measure rest
+    await openShort(page, 'tests/fixtures/rich-fixture.mscz');
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const before = await mscx();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Ferramentas de composição/arranjo', exact: true }).click();
+    const tools = page.getByRole('menu', { name: 'Ferramentas de composição/arranjo', exact: true });
+    await expect(tools.getByRole('menuitem')).toHaveText(['Retrograde']);
+    await expect(tools.getByRole('menuitem', { name: 'Retrograde', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+    await tools.getByRole('menuitem', { name: 'Retrograde', exact: true }).click();
+    // One change with the plugin's name, also for the full-measure rests, grace notes and ties it makes by cmd()
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Retrograde selection’');
+    // The same file as the desktop's (the prototype's, without the elements' ids)
+    const expected = readFileSync('tests/fixtures/plugins/retrograde-rich-fixture.mscx', 'utf8').replace(/\r\n/g, '\n');
+    // (read as the dump reads the file's bytes)
+    const expectedBytes = Buffer.from(expected, 'utf8').toString('latin1');
+    await expect.poll(mscx).toBe(expectedBytes);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(undo).toBeDisabled();
+    // Undo gives the score back; the undone annotations come back in another order in their segment (the rehearsal mark
+    // before the dynamic), as in the desktop (the prototype's file after the same undo is this one)
+    const lines = (text: string) => text.split('\n').sort();
+    expect(lines(await mscx())).toEqual(lines(before));
     expect(errors).toEqual([]);
     await context.close();
   });

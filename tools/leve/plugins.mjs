@@ -178,11 +178,12 @@ const RUNNABLE = new Set([
   'musescore://extensions/courtesy_accidentals#add',
   'musescore://extensions/courtesy_accidentals#remove',
   'musescore://extensions/v1/note_names/notenames.qml#main',
+  'musescore://extensions/v1/new_retrograde/newretrograde.qml#main',
 ]);
 const plugins = [];
 const scripts = {};
 const text = (file) => readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
-for (const dir of readdirSync(join(share, 'extensions'))) {
+for (const dir of readdirSync(join(share, 'extensions')).sort()) {
   const file = join(share, 'extensions', dir, 'manifest.json');
   if (!existsSync(file)) continue;
   const m = JSON.parse(readFileSync(file, 'utf8'));
@@ -195,8 +196,8 @@ for (const dir of readdirSync(join(share, 'extensions'))) {
   });
   plugins.push({ uri: m.uri, title: m.title, description: m.description ?? '', version: m.version ?? '', category: m.category ?? '', picture: dir, actions });
 }
-for (const dir of readdirSync(join(share, 'plugins'))) {
-  for (const name of readdirSync(join(share, 'plugins', dir)).filter((n) => n.endsWith('.qml'))) {
+for (const dir of readdirSync(join(share, 'plugins')).sort()) {
+  for (const name of readdirSync(join(share, 'plugins', dir)).filter((n) => n.endsWith('.qml')).sort()) {
     if (join(dir, name).includes('dev_test_')) continue;
     const qml = readFileSync(join(share, 'plugins', dir, name), 'utf8');
     // The MuseScore {} object's properties, as plain texts (qsTr("…") read as its text)
@@ -215,11 +216,14 @@ for (const dir of readdirSync(join(share, 'plugins'))) {
     });
   }
 }
+// Item L10q5: the order the desktop loads them in (the extensions, then the QML plugins, each by its folder), which the
+// Plugins menu keeps inside a category (AppMenuModel::makePluginsItems sorts only the categories)
+plugins.forEach((p, i) => (p.loaded = i));
 plugins.sort((a, b) => (a.title < b.title ? -1 : a.title > b.title ? 1 : 0));
 if (plugins.length !== 7) throw new Error(`${plugins.length} plugins, not the seven the desktop lists`);
 const catalog = `// Written by tools/leve/plugins.mjs from share/extensions and share/plugins of MuseScore Studio 4.7.6; do not edit by hand.
 // Item L10q: the plugins the app installs (the desktop's ExtensionsProvider without the development ones), sorted by
-// title as ExtensionsListModel::load sorts them: each one's address, title, description, version, category and picture
+// title as ExtensionsListModel::load sorts them, with the order the desktop loads them in ("loaded"): each one's address, title, description, version, category and picture
 // (leve/src/plugins/<picture>.webp), and its actions; "runs" when the app runs the action (pluginRuntime.ts), with its
 // script in pluginScripts.ts.
 export interface PluginAction {
@@ -238,6 +242,8 @@ export interface Plugin {
   version: string;
   category: string;
   picture: string;
+  /** The order the desktop loads it in (ExtensionsProvider's list: the extensions, then the QML plugins, by folder) */
+  loaded: number;
   actions: PluginAction[];
 }
 

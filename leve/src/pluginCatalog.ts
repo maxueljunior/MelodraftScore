@@ -1,6 +1,6 @@
 // Written by tools/leve/plugins.mjs from share/extensions and share/plugins of MuseScore Studio 4.7.6; do not edit by hand.
 // Item L10q: the plugins the app installs (the desktop's ExtensionsProvider without the development ones), sorted by
-// title as ExtensionsListModel::load sorts them: each one's address, title, description, version, category and picture
+// title as ExtensionsListModel::load sorts them, with the order the desktop loads them in ("loaded"): each one's address, title, description, version, category and picture
 // (leve/src/plugins/<picture>.webp), and its actions; "runs" when the app runs the action (pluginRuntime.ts), with its
 // script in pluginScripts.ts.
 export interface PluginAction {
@@ -19,6 +19,8 @@ export interface Plugin {
   version: string;
   category: string;
   picture: string;
+  /** The order the desktop loads it in (ExtensionsProvider's list: the extensions, then the QML plugins, by folder) */
+  loaded: number;
   actions: PluginAction[];
 }
 
@@ -38,7 +40,8 @@ export const PLUGINS: Plugin[] = [
         "func": "main",
         "runs": true
       }
-    ]
+    ],
+    "loaded": 0
   },
   {
     "uri": "musescore://extensions/courtesy_accidentals",
@@ -68,7 +71,8 @@ export const PLUGINS: Plugin[] = [
         "func": "main",
         "runs": true
       }
-    ]
+    ],
+    "loaded": 1
   },
   {
     "uri": "musescore://extensions/v1/lilyrics/lilyrics.qml",
@@ -84,7 +88,8 @@ export const PLUGINS: Plugin[] = [
         "type": "form",
         "func": "main"
       }
-    ]
+    ],
+    "loaded": 3
   },
   {
     "uri": "musescore://extensions/v1/intervals/mirror-intervals-3.qml",
@@ -100,7 +105,8 @@ export const PLUGINS: Plugin[] = [
         "type": "form",
         "func": "main"
       }
-    ]
+    ],
+    "loaded": 2
   },
   {
     "uri": "musescore://extensions/v1/note_names/notenames.qml",
@@ -117,7 +123,8 @@ export const PLUGINS: Plugin[] = [
         "func": "main",
         "runs": true
       }
-    ]
+    ],
+    "loaded": 5
   },
   {
     "uri": "musescore://extensions/v1/new_retrograde/newretrograde.qml",
@@ -131,9 +138,11 @@ export const PLUGINS: Plugin[] = [
         "code": "main",
         "title": "",
         "type": "macros",
-        "func": "main"
+        "func": "main",
+        "runs": true
       }
-    ]
+    ],
+    "loaded": 4
   },
   {
     "uri": "musescore://extensions/v1/tuning/tuning.qml",
@@ -149,6 +158,7 @@ export const PLUGINS: Plugin[] = [
         "type": "form",
         "func": "main"
       }
-    ]
+    ],
+    "loaded": 6
   }
 ];

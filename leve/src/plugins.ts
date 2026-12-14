@@ -62,12 +62,13 @@ function actionItem(host: PluginsHost, plugin: Plugin, action: PluginAction, tit
 
 /** The Plugins menu's items after "Manage plugins…" (AppMenuModel::makePluginsMenuSubitems and makePluginsItems): a
  *  separator, then a submenu for each category of the enabled plugins, sorted by title, then the plugins without one. A
- *  plugin with more than one action is a submenu of its actions. None when no plugin is enabled. */
+ *  category keeps its plugins in the order the desktop loads them (item L10q5: Retrograde before Note Names). A plugin
+ *  with more than one action is a submenu of its actions. None when no plugin is enabled. */
 export function pluginMenuItems(host: PluginsHost): MenuNode[] {
   const enabled = enabledPlugins();
   const byCategory = new Map<string, MenuItem[]>();
   const without: MenuItem[] = [];
-  for (const plugin of PLUGINS) {
+  for (const plugin of [...PLUGINS].sort((a, b) => a.loaded - b.loaded)) {
     if (!enabled.has(plugin.uri)) continue;
     const item: MenuItem =
       plugin.actions.length === 1

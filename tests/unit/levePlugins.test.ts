@@ -47,7 +47,7 @@ const run = { source: SCRIPTS['musescore://extensions/colornotes#0'].source, fun
 const quiet = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
 describe('the plugins catalog', () => {
-  it('has the seven plugins the desktop lists, by title, and runs Color Notes, Courtesy Accidentals > Add and Remove and Note Names', () => {
+  it('has the seven plugins the desktop lists, by title, and runs Color Notes, Courtesy Accidentals > Add and Remove, Note Names and Retrograde', () => {
     expect(PLUGINS.map((p) => p.title)).toEqual([
       'Color Notes',
       'Courtesy Accidentals',
@@ -62,6 +62,17 @@ describe('the plugins catalog', () => {
       'Courtesy Accidentals > Add',
       'Courtesy Accidentals > Remove',
       'Note Names',
+      'Retrograde',
+    ]);
+    // The order the desktop loads them in: the extensions, then the QML plugins by folder
+    expect([...PLUGINS].sort((a, b) => a.loaded - b.loaded).map((p) => p.title)).toEqual([
+      'Color Notes',
+      'Courtesy Accidentals',
+      'Mirror Intervals',
+      'Lilypond Lyrics',
+      'Retrograde',
+      'Note Names',
+      'Tuning and temperaments',
     ]);
     for (const p of PLUGINS) for (const a of p.actions) expect(Boolean(SCRIPTS[`${p.uri}#${a.code}`])).toBe(Boolean(a.runs));
     expect(PLUGINS.find((p) => p.title === 'Courtesy Accidentals')!.actions.map((a) => a.title)).toEqual(['Configure', 'Add', 'Remove']);
@@ -207,17 +218,18 @@ describe('the Plugins menu', () => {
     const labels = items.slice(1).map((i) => (i === 'sep' ? i : i.label));
     expect(labels).toEqual(['Color notes', 'Composing/arranging tools', 'Lyrics', 'Playback']);
     const composing = items[2] as { sub: () => { label: string; disabled?: boolean; sub?: unknown }[] };
-    expect(composing.sub().map((i) => i.label)).toEqual(['Courtesy Accidentals', 'Mirror Intervals', 'Note Names', 'Retrograde']);
+    // (in the order the desktop loads them, as its menu shows them: Retrograde before Note Names)
+    expect(composing.sub().map((i) => i.label)).toEqual(['Courtesy Accidentals', 'Mirror Intervals', 'Retrograde', 'Note Names']);
     const color = (items[1] as { sub: () => { label: string; disabled?: boolean; run?: () => void }[] }).sub();
     expect(color.map((i) => [i.label, i.disabled])).toEqual([['Color Notes', false]]);
     color[0].run!();
     expect(host.run).toHaveBeenCalledWith(PLUGINS[0], PLUGINS[0].actions[0]);
-    // The ones the app does not run yet are shown off: Mirror Intervals, Retrograde and Courtesy Accidentals > Configure
+    // The ones the app does not run yet are shown off: Mirror Intervals and Courtesy Accidentals > Configure
     expect(composing.sub().map((i) => [i.label, !!i.disabled])).toEqual([
       ['Courtesy Accidentals', false],
       ['Mirror Intervals', true],
+      ['Retrograde', false],
       ['Note Names', false],
-      ['Retrograde', true],
     ]);
     const courtesy = composing.sub()[0] as unknown as { sub: () => { label: string; disabled?: boolean }[] };
     expect(courtesy.sub().map((i) => [i.label, !!i.disabled])).toEqual([['Configure', true], ['Add', false], ['Remove', false]]);
