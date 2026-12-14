@@ -402,6 +402,127 @@ html:is(:lang(ja), :lang(zh)) :is(.pw-tunings, .pw-configure) > legend {
 .pw-message:empty {
   display: none;
 }
+/* Item L10q8: the window of a user's plugin, drawn from its QML (qmlWindow.ts), not modal, at the bottom right as
+   Lilypond Lyrics: its width is the QML's when it gives one; the layouts are flex boxes and grids; a group box is the
+   app's group with its title as the heading. */
+.pw-qml[open] {
+  width: min(max(calc(var(--qml-width, 400px) + 40px), 320px), calc(100vw - 32px));
+  height: auto;
+  max-height: calc(100dvh - 120px);
+}
+.pw-qml-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 14px 20px 18px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.pw-qml-note {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.pw-qml-column {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.pw-qml-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pw-qml-grid {
+  display: grid;
+  align-items: center;
+  justify-items: start;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.pw-qml-group {
+  align-self: stretch;
+}
+.pw-qml-box {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  align-self: stretch;
+  margin-top: 4px;
+}
+.pw-qml-box > .btn {
+  min-width: 100px;
+}
+.pw-qml-label {
+  margin: 0;
+  max-width: 65ch;
+  white-space: pre-line;
+}
+.pw-qml-off {
+  color: var(--ink-soft);
+  cursor: default;
+}
+.pw-qml select {
+  width: auto;
+  min-width: 8em;
+  max-width: 100%;
+}
+.pw-qml-field {
+  min-width: 12em;
+  max-width: 100%;
+  height: var(--hit);
+  padding: 0 8px;
+  border: 1px solid var(--ink);
+  background: #fff;
+  color: var(--ink);
+}
+.pw-qml-field::placeholder {
+  color: var(--ink-soft);
+}
+textarea.pw-qml-area {
+  align-self: stretch;
+  min-height: 6em;
+  padding: 8px 10px;
+  resize: vertical;
+}
+.pw-qml-num input {
+  width: 6em;
+}
+.pw-qml-slider {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+}
+.pw-qml-slider input {
+  accent-color: var(--jacket);
+}
+.pw-qml-separator {
+  align-self: stretch;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+@media (max-width: 600px) {
+  /* (the screen, as the other plugin windows) */
+  .pw-qml[open] {
+    width: 100vw;
+    max-height: none;
+  }
+  .pw-qml-body {
+    padding: 12px 16px;
+  }
+}
 /* On a tablet and a phone the list goes over "Configure tuning", shorter */
 @media (max-width: 900px) {
   .pw-tuning[open] {

@@ -204,6 +204,8 @@ const en = {
   // Item L10q: Home > Plugins with a search that leaves no plugin, and a plugin that could not run
   pluginsNoMatch: 'No plugin matches “%1”.',
   pluginFailed: 'The plugin “%1” could not run.',
+  // Item L10q8: a user's plugin's window with controls the app does not draw yet
+  pluginUnshown: 'Some parts of this window cannot be shown yet (%1). The rest works.',
   pluginsInstallFile: 'Install from file…',
   pluginsInstallFolder: 'Install from folder…',
   pluginsNoneFound: 'No plugin found in what was chosen: a plugin is a .qml file, a folder with one, or a .mext file.',
@@ -743,6 +745,7 @@ const pt: Record<Key, string> = {
   fine: 'O Notavia é grátis e de código aberto (GPL-3.0), feito do código do MuseScore Studio 4.7.6. Projeto independente, sem vínculo com a Muse Group nem endosso dela. A partitura fica no seu aparelho: nada é enviado.',
   pluginsNoMatch: 'Nenhum plugin corresponde a “%1”.',
   pluginFailed: 'Não foi possível executar o plugin “%1”.',
+  pluginUnshown: 'Algumas partes desta janela ainda não podem ser mostradas (%1). O resto funciona.',
   pluginsInstallFile: 'Instalar de arquivo…',
   pluginsInstallFolder: 'Instalar de pasta…',
   pluginsNoneFound: 'Nenhum plugin no que foi escolhido: um plugin é um arquivo .qml, uma pasta com um, ou um arquivo .mext.',

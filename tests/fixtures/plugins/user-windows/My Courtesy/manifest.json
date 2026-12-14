@@ -1,0 +1,14 @@
+{
+    "uri": "musescore://extensions/my_courtesy",
+    "type": "composite",
+    "title": "My Courtesy Accidentals",
+    "description": "A copy of Courtesy Accidentals' Configure and Remove, installed as a user's extension",
+    "category": "composing-arranging-tools",
+    "version": "1.0",
+    "apiversion": 1,
+
+    "actions": [
+        {"code": "configure", "type": "form", "title": "Configure", "path": "configure.qml"},
+        {"code": "remove", "type": "macros", "title": "Remove", "path": "remove.js"}
+    ]
+}

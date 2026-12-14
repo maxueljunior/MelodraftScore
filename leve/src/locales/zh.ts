@@ -61,6 +61,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   fine: 'Notavia 是免费的开源软件（GPL-3.0），由 MuseScore Studio 4.7.6 的代码制作。这是一个独立项目，与 Muse Group 无关，也未获其认可。您的乐谱保留在您的设备上：不会发送任何内容。',
   pluginsNoMatch: '没有与“%1”匹配的插件。',
   pluginFailed: '无法运行插件“%1”。',
+  pluginUnshown: '此窗口的部分内容暂时无法显示（%1）。其余部分可以使用。',
   pluginsInstallFile: '从文件安装…',
   pluginsInstallFolder: '从文件夹安装…',
   pluginsNoneFound: '所选内容中没有插件：插件是 .qml 文件、包含它的文件夹或 .mext 文件。',

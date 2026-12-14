@@ -62,6 +62,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   fine: 'Notavia est libre et open source (GPL-3.0), fait à partir du code de MuseScore Studio 4.7.6. Un projet indépendant, sans lien avec Muse Group ni approuvé par elle. Votre partition reste sur votre appareil : rien n’est envoyé.',
   pluginsNoMatch: 'Aucun plugin ne correspond à « %1 ».',
   pluginFailed: 'Le plugin « %1 » n’a pas pu s’exécuter.',
+  pluginUnshown: 'Certaines parties de cette fenêtre ne peuvent pas encore être affichées (%1). Le reste fonctionne.',
   pluginsInstallFile: 'Installer depuis un fichier…',
   pluginsInstallFolder: 'Installer depuis un dossier…',
   pluginsNoneFound: 'Aucun plugin dans ce qui a été choisi : un plugin est un fichier .qml, un dossier qui en contient un, ou un fichier .mext.',

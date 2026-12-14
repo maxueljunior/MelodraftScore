@@ -85,7 +85,9 @@ export function parseExtensionManifest(text: string, dir: string): Plugin | stri
     const code = 'code' in a ? str(a.code) : String(i);
     const actionType = 'type' in a ? str(a.type) : type;
     paths[code] = resolvePath(dir, path);
-    actions.push({ code, title: str(a.title), type: actionType, func: 'func' in a ? str(a.func) : 'main', ...(actionType === 'macros' ? { runs: true as const } : {}) });
+    // (item L10q8: a "form" action's window is drawn from its QML, qmlWindow.ts)
+    const runs = actionType === 'macros' || (actionType === 'form' && /\.qml$/i.test(path));
+    actions.push({ code, title: str(a.title), type: actionType, func: 'func' in a ? str(a.func) : 'main', ...(runs ? { runs: true as const } : {}) });
   }
   const thumbnail = str(obj.thumbnail);
   return {
@@ -170,8 +172,9 @@ export function parseQmlManifest(content: string, path: string): Plugin | null {
     category,
     picture: '',
     loaded: 0,
-    // (a QML plugin's only action: "main", with the plugin's title; one with a window waits for the app to draw it)
-    actions: [{ code: 'main', title: '', type, func: 'main', ...(type === 'macros' ? { runs: true as const } : {}) }],
+    // (a QML plugin's only action: "main", with the plugin's title; item L10q8: one with a window, "form", has it drawn
+    // from its QML)
+    actions: [{ code: 'main', title: '', type, func: 'main', runs: true as const }],
     removable: true,
     legacy: true,
     paths: { main: path },
@@ -336,8 +339,8 @@ export async function removeUserPlugin(plugin: Plugin, reload = true): Promise<v
 }
 
 /** The script of a user's plugin's action, read from its file, as pluginScripts.ts gives the app's: a QML plugin's
- *  with the JavaScript files it imports (`libs`). Null when its file is gone. */
-export async function userScript(plugin: Plugin, action: PluginAction): Promise<{ source: string; qml: boolean; libs?: string } | null> {
+ *  with the JavaScript files it imports (`libs`); item L10q8: `form` for one with a window. Null when its file is gone. */
+export async function userScript(plugin: Plugin, action: PluginAction): Promise<{ source: string; qml: boolean; libs?: string; form?: true } | null> {
   const path = plugin.paths?.[action.code];
   if (!path) return null;
   const blob = await fileAt(path).catch(() => undefined);
@@ -349,7 +352,7 @@ export async function userScript(plugin: Plugin, action: PluginAction): Promise<
     const lib = await fileAt(resolvePath(dirOf(path), relative)).catch(() => undefined);
     if (lib) libs.push(jsLibrary(name, (await lib.text()).replace(/\r\n/g, '\n')));
   }
-  return { source, qml: true, ...(libs.length ? { libs: libs.join('\n') } : {}) };
+  return { source, qml: true, ...(libs.length ? { libs: libs.join('\n') } : {}), ...(action.type === 'form' ? { form: true as const } : {}) };
 }
 
 const pictures = new Map<string, string>();

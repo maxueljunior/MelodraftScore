@@ -16334,4 +16334,138 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
     await context.close();
   });
+
+  // Item L10q8: a user's plugin with a window, drawn from its own QML: copies of Mirror Intervals (a QML plugin,
+  // "dialog") and of Courtesy Accidentals' Configure and Remove (an extension's "form" action), installed from their
+  // folders, give the files the prototype gave with the app's own plugins (item L10q3, the same steps)
+  test("Plugins: a user's plugin's window, drawn from its QML", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    await context.addInitScript(() =>
+      localStorage.setItem('leve.plugins', '["musescore://extensions/my_courtesy","musescore://extensions/v1/my mirror intervals/mymirror.qml"]'),
+    );
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await start(page);
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Gerenciar plugins...' }).click();
+    const home = page.locator('[data-home="plugins"]');
+    const folder = home.locator('input[webkitdirectory]');
+    await folder.setInputFiles('tests/fixtures/plugins/user-windows/My Mirror Intervals');
+    await expect(home.locator('.plug-note')).toHaveText('Instalado: My Mirror Intervals.');
+    await folder.setInputFiles('tests/fixtures/plugins/user-windows/My Courtesy');
+    await expect(home.locator('.plug-note')).toHaveText('Instalado: My Courtesy Accidentals.');
+
+    await openShort(page, 'tests/fixtures/import-names/real-pt-ms1-flute.mscz.mscz');
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
+    const prototype = (name: string) => Buffer.from(readFileSync(`tests/fixtures/plugins/${name}.mscx`, 'utf8').replace(/\r\n/g, '\n'), 'utf8').toString('latin1');
+    const count = (text: string) => text.split('<Accidental>').length - 1;
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const choose = async (...path: string[]) => {
+      await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+      let menu = page.getByRole('menu', { name: 'Plugins', exact: true });
+      for (const item of ['Ferramentas de composição/arranjo', ...path]) {
+        await menu.getByRole('menuitem', { name: item, exact: true }).click();
+        menu = page.getByRole('menu', { name: item, exact: true });
+      }
+    };
+    const selectAll = async () => {
+      await page.locator('#score').focus();
+      await page.keyboard.press('Control+a');
+    };
+    const before = await mscx();
+
+    // My Mirror Intervals: its window from its QML, not modal: "Pivot" on C, Apply and Cancel; Esc closes it, and the
+    // onRun it ran when it opened changed nothing
+    await selectAll();
+    await choose('My Mirror Intervals');
+    const mirror = page.getByRole('dialog', { name: 'My Mirror Intervals' });
+    await expect(mirror).toBeVisible();
+    expect(await mirror.evaluate((d) => d.matches(':modal'))).toBe(false);
+    const pivot = mirror.getByLabel('Pivot');
+    await expect(pivot).toBeFocused();
+    await expect(pivot.locator('option')).toHaveText(['G', 'G♯', 'A', 'B♭', 'B', 'C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯']);
+    await expect(pivot.locator('option:checked')).toHaveText('C');
+    await expect(mirror.getByRole('button')).toHaveText(['', 'Apply', 'Cancel']);
+    await expect(mirror.locator('.pw-qml-note')).toHaveCount(0);
+    await expect(mirror).not.toHaveAttribute('aria-busy');
+    await page.keyboard.press('Escape');
+    await expect(mirror).toBeHidden();
+    await expect(undo).toBeDisabled();
+    // Cancel (its quit()) closes it too
+    await choose('My Mirror Intervals');
+    await mirror.getByRole('button', { name: 'Cancel' }).click();
+    await expect(mirror).toBeHidden();
+    // Around E: one change, the prototype's file
+    await selectAll();
+    await choose('My Mirror Intervals');
+    await pivot.selectOption({ label: 'E' });
+    await mirror.getByRole('button', { name: 'Apply' }).click();
+    await expect(mirror).toBeHidden();
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Editar plugin’');
+    await expect.poll(mscx).toBe(prototype('mirror-intervals-flute-e'));
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(undo).toBeDisabled();
+    expect(await mscx()).toBe(before);
+
+    // My Courtesy Accidentals: Remove (52 → 8 accidentals), then Configure, drawn from its QML
+    await selectAll();
+    await choose('My Courtesy Accidentals', 'Remove');
+    await expect.poll(async () => count(await mscx())).toBe(8);
+    await choose('My Courtesy Accidentals', 'Configure');
+    const configure = page.getByRole('dialog', { name: 'Configure' });
+    await expect(configure.getByRole('group', { name: 'Add courtesy accidentals for' })).toBeVisible();
+    const nextMeasure = configure.getByRole('radio', { name: 'notes up to the next measure' });
+    const nextMeasures = configure.getByRole('radio', { name: 'notes up to the next', exact: true });
+    const upTo = configure.getByRole('radio', { name: 'notes up to the', exact: true });
+    const dodecaphonic = configure.getByRole('radio', { name: 'all notes (dodecaphonic style)' });
+    const bracket = configure.getByRole('checkbox', { name: 'Put accidentals in parenthesis' });
+    const endScore = configure.getByRole('checkbox', { name: 'end of the score' });
+    const measures = configure.getByRole('spinbutton', { name: 'notes up to the next', exact: true });
+    await expect(nextMeasure).toBeChecked();
+    await expect(nextMeasure).toBeFocused();
+    await expect(measures).toHaveValue('2');
+    for (const off of ['next full measure rest', 'next double bar line', 'next rehearsal mark']) await expect(configure.getByRole('checkbox', { name: off })).toBeDisabled();
+    await expect(endScore).toBeChecked();
+    // The dodecaphonic style has no parentheses (the QML's binding enabled: !optDodecaphonic.checked)
+    await dodecaphonic.check();
+    await expect(nextMeasure).not.toBeChecked();
+    await expect(bracket).toBeDisabled();
+    await expect(configure.locator('.pw-qml-box button')).toHaveText(['Cancelar', 'Add accidentals']);
+    // Up to the next 3 measures, in parentheses: the prototype's file
+    await nextMeasures.check();
+    await expect(bracket).toBeEnabled();
+    await measures.fill('3');
+    await measures.press('Enter');
+    await bracket.check();
+    await configure.getByRole('button', { name: 'Add accidentals' }).click();
+    await expect(configure).toBeHidden();
+    await expect.poll(mscx).toBe(prototype('courtesy-configure-flute-three'));
+    const added = await mscx();
+    expect(count(added)).toBe(10);
+
+    // The choices are kept (its Settings, by their category, as the app's Configure keeps them); "notes up to the"
+    // with no event: the plugin's message, and nothing done
+    expect(JSON.parse((await page.evaluate(() => localStorage.getItem('leve.plugin.CourtesyAccidentalPlugin'))) ?? '{}')).toMatchObject({ typeNumMeasures: true, valueNumMeasure: 3, valueUseBracket: true });
+    await choose('My Courtesy Accidentals', 'Configure');
+    await expect(nextMeasures).toBeChecked();
+    await expect(measures).toHaveValue('3');
+    await expect(bracket).toBeChecked();
+    await upTo.check();
+    await endScore.uncheck();
+    await configure.getByRole('button', { name: 'Add accidentals' }).click();
+    const message = page.getByRole('dialog', { name: 'Configure' }).filter({ hasText: 'No terminating event selected' });
+    await expect(message).toBeVisible();
+    await message.getByRole('button', { name: 'OK' }).click();
+    await expect(message).toBeHidden();
+    await expect(configure).toBeHidden();
+    expect(await mscx()).toBe(added);
+    // Its Cancel (the ButtonBox's standard button, its onStandardButtonClicked run with the plugin) closes it
+    await choose('My Courtesy Accidentals', 'Configure');
+    await configure.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(configure).toBeHidden();
+    expect(errors).toEqual([]);
+    await context.close();
+  });
 });

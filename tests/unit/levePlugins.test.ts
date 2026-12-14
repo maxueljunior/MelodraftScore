@@ -491,9 +491,9 @@ describe("the user's plugins", () => {
       paths: { main: 'plugins/My Note Names/mynotenames.qml' },
       actions: [{ code: 'main', title: '', type: 'macros', func: 'main', runs: true }],
     });
-    // A dialog is a "form" (its window waits for the app to draw it); no title: the file's name; not a plugin: null
+    // A dialog is a "form" (item L10q8: its window drawn from its QML); no title: the file's name; not a plugin: null
     const dialog = parseQmlManifest('import MuseScore 3.0\nMuseScore {\n  pluginType: "dialog"\n  onRun: {}\n}\n', 'plugins/a/Other Name.qml')!;
-    expect([dialog.title, dialog.actions[0].type, dialog.actions[0].runs]).toEqual(['Other Name', 'form', undefined]);
+    expect([dialog.title, dialog.actions[0].type, dialog.actions[0].runs]).toEqual(['Other Name', 'form', true]);
     expect(parseQmlManifest('import QtQuick 2.0\nItem {\n}\n', 'plugins/x.qml')).toBeNull();
   });
 

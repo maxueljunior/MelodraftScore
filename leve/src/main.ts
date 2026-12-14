@@ -2742,7 +2742,7 @@ function managePlugins(): void {
  *  Its script comes from pluginScripts.ts, downloaded when a plugin first runs (item L10q2). */
 async function runPluginAction(plugin: Plugin, pluginAction: PluginAction): Promise<void> {
   // (item L10q4: a user's plugin's script read from its files, with the JavaScript files a QML plugin imports)
-  const script: { source: string; qml: boolean; libs?: string; accept?: string; open?: string; buttons?: Record<string, string> } | undefined | null = plugin.removable
+  const script: { source: string; qml: boolean; libs?: string; accept?: string; open?: string; buttons?: Record<string, string>; form?: true } | undefined | null = plugin.removable
     ? await import('./userPlugins').then(({ userScript }) => userScript(plugin, pluginAction)).catch(() => null)
     : (await import('./pluginScripts')).SCRIPTS[`${plugin.uri}#${pluginAction.code}`];
   if (!script) return tell(t('pluginFailed', plugin.title));
@@ -2762,6 +2762,13 @@ async function runPluginAction(plugin: Plugin, pluginAction: PluginAction): Prom
     openPluginPanel(plugin, pluginAction, (button, ids) =>
       run(button ? { func: '__leveAccept', accept: buttons[button], ids, title, completed: false } : { func: '__leveAccept', accept: open, ids, title }),
     );
+    return;
+  }
+  // Item L10q8: a user's plugin with a window, drawn from its QML; each of its handlers runs with the window's controls
+  if (script.form) {
+    const { openQmlWindow } = await import('./qmlWindow');
+    const title = pluginAction.title || plugin.title;
+    openQmlWindow(script.source, title, (accept, ids, more) => run({ func: '__leveAccept', accept, ids, title, ...more }), `${plugin.uri}#${pluginAction.code}`);
     return;
   }
   if (script.accept === undefined) return void (await run());

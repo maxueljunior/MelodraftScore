@@ -9,6 +9,7 @@
 // plugin without a window (Note Names) is read as a script: its properties, its functions and its onRun (qmlScript).
 
 import { qmlScript } from './qmlScript';
+import { buttonBoxModel } from './qmlTree';
 
 /** What the page sends the action "plugin-run" (its args), and the engine gives back to the worker to run. */
 export interface PluginRun {
@@ -36,6 +37,10 @@ export interface PluginRun {
   /** Item L10q4: the JavaScript files a user's QML plugin imports (import "lib.js" as Lib), each as code that makes its
    *  object (qmlScript.ts's jsLibrary), run before the plugin's own script */
   libs?: string;
+  /** Item L10q8: the window of a user's plugin, drawn from its QML (qmlWindow.ts): the root object's properties to give
+   *  back as the script left them (`__root` among the controls given back, each value that is plain data), and whether
+   *  it called quit() (`__quit`). A control of `ids` with `messageDialog: true` is a message box (as `errorDialog`). */
+  rootNames?: string[];
 }
 
 /** Item L10q6: a TextArea of a plugin's window (`textArea: true` in PluginRun.ids), as the script sees it: its text
@@ -88,6 +93,57 @@ function textArea(start: Record<string, unknown>): { control: object; state: () 
     forceActiveFocus() { focused = true; },
   };
   return { control, state: () => ({ text, cursorPosition: cursor, selectionStart: Math.min(anchor, cursor), selectionEnd: Math.max(anchor, cursor), focused, textArea: true }) };
+}
+
+/** Item L10q8: the methods a script calls on a control of a user's plugin's window (QtQuick.Controls' and
+ *  Muse.UiComponents'), not given back to the page: focus does nothing here; a list's find, textAt and indexOfValue
+ *  read its model as the page gave it. */
+function controlMethods(control: Record<string, unknown>): void {
+  const items = (): unknown[] => (Array.isArray(control.model) ? control.model : []);
+  const role = (item: unknown, name: unknown, fallback: string): unknown =>
+    typeof item === 'object' && item !== null ? (item as Record<string, unknown>)[typeof name === 'string' && name ? name : fallback] : item;
+  const methods: Record<string, (...args: unknown[]) => unknown> = {
+    forceActiveFocus: () => undefined,
+    find: (text) => items().findIndex((item) => String(role(item, control.textRole, 'text')) === String(text)),
+    textAt: (index) => {
+      const item = items()[Number(index)];
+      return item === undefined ? '' : String(role(item, control.textRole, 'text'));
+    },
+    indexOfValue: (value) => items().findIndex((item) => role(item, control.valueRole, 'value') === value),
+  };
+  for (const [name, method] of Object.entries(methods)) {
+    if (!(name in control)) Object.defineProperty(control, name, { value: method, enumerable: false });
+  }
+}
+
+/** Item L10q8: the values that are plain data (numbers, texts, lists and objects of them), as copies; the others (a
+ *  score's element, a fraction, a function) are left out */
+function plainValues(values: Record<string, unknown>, handleOf: (value: object) => number | undefined): Record<string, unknown> {
+  const SKIP = Symbol('skip');
+  const copy = (value: unknown, depth: number): unknown => {
+    if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+    if (typeof value === 'number') return Number.isFinite(value) ? value : SKIP;
+    if (typeof value !== 'object' || depth > 20 || handleOf(value) !== undefined || value instanceof Fraction) return SKIP;
+    if (Array.isArray(value)) {
+      const items = value.map((v) => copy(v, depth + 1));
+      return items.includes(SKIP) ? SKIP : items;
+    }
+    const proto = Object.getPrototypeOf(value) as unknown;
+    if (proto !== Object.prototype && proto !== null) return SKIP;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      const c = copy(v, depth + 1);
+      if (c === SKIP) return SKIP;
+      out[k] = c;
+    }
+    return out;
+  };
+  const out: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(values)) {
+    const c = value === undefined ? SKIP : copy(value, 0);
+    if (c !== SKIP) out[name] = c;
+  }
+  return out;
 }
 
 /** What a plugin's message box says (the desktop's MessageDialog: shown by open() or by visible = true) */
@@ -293,6 +349,8 @@ const NOT_FROM_WINDOW = new Set([
   'autoplace-enabled', 'interval', 'voice-', 'voice-assignment-all-in-instrument', 'voice-assignment-all-in-staff',
   'rest-TAB', 'standard-bend', 'pre-bend', 'grace-note-bend', 'slight-bend', 'dive', 'pre-dive', 'dip', 'scoop',
 ]);
+/** Item L10q8: ButtonBoxModel's standard buttons and roles (Muse.UiComponents' buttonboxmodel.h) */
+const BUTTON_BOX = Object.freeze(buttonBoxModel());
 /** The enums of the plugin API (PluginAPI's DECLARE_API_ENUM), as the engine gives them; the same in every run. */
 let enumsKept: Record<string, Record<string, number>> | null = null;
 
@@ -430,8 +488,10 @@ export function runPlugin(
     changed();
     request(`remove\n${encode(e)}`);
   };
-  // PluginAPI::quit: the plugin's window closes (a macro has none)
-  const quit = () => {};
+  // PluginAPI::quit: the plugin's window closes (a macro has none; item L10q8: the page closes the window of a user's
+  // plugin when its script called it)
+  let quitted = false;
+  const quit = () => void (quitted = true);
   // ExtApiV1: api.log (muse::api::LogApi); the script's console goes to the same log
   const say = (...args: unknown[]) => log.log('[plugin]', ...args);
   const api = { log: { info: say, debug: say, warn: (...a: unknown[]) => log.warn('[plugin]', ...a), error: (...a: unknown[]) => log.error('[plugin]', ...a) } };
@@ -466,13 +526,25 @@ export function runPlugin(
   const states: Record<string, () => unknown> = {};
   for (const [id, start] of Object.entries(ids)) {
     if (id === 'errorDialog' || typeof start !== 'object' || start === null) continue;
-    if ((start as { textArea?: unknown }).textArea === true) {
+    if ((start as { messageDialog?: unknown }).messageDialog === true) {
+      // (item L10q8: a MessageDialog of a user's plugin's window)
+      ids[id] = messageBox(start);
+    } else if ((start as { textArea?: unknown }).textArea === true) {
       const area = textArea(start as Record<string, unknown>);
       ids[id] = area.control;
       states[id] = area.state;
-    } else states[id] = () => JSON.parse(JSON.stringify(ids[id])) as unknown;
+    } else {
+      if (run.rootNames) controlMethods(start as Record<string, unknown>);
+      states[id] = () => JSON.parse(JSON.stringify(ids[id])) as unknown;
+    }
   }
-  const report = () => done(Object.fromEntries(Object.entries(states).map(([id, state]) => [id, state()])));
+  // (item L10q8: the root object's properties, read after the script ran)
+  let rootState: () => Record<string, unknown> = () => ({});
+  const report = () =>
+    done({
+      ...Object.fromEntries(Object.entries(states).map(([id, state]) => [id, state()])),
+      ...(run.rootNames ? { __root: plainValues(rootState(), handleOf), __quit: quitted } : {}),
+    });
 
   const globals: Record<string, unknown> = {
     ...ids,
@@ -488,6 +560,9 @@ export function runPlugin(
     console: consoleApi,
     qsTr,
     qsTranslate,
+    // (item L10q8: what a window's handler may name: ButtonBox's standard buttons and roles, and Qt.quit())
+    ButtonBoxModel: BUTTON_BOX,
+    Qt: { quit, rgba: (r: number, g: number, b: number, a = 1) => ({ r, g, b, a }), resolvedUrl: (url: unknown) => String(url) },
     division: DIVISION,
     mscoreVersion: 40706,
     mscoreMajorVersion: 4,
@@ -511,13 +586,18 @@ export function runPlugin(
     log.error('[plugin] not a plugin: no MuseScore object');
     return 0;
   }
+  // (item L10q8: a function that reads the root object's properties the page asked for, each one the QML declares)
+  const reported = (run.rootNames ?? []).filter((n) => /^[A-Za-z_$][\w$]*$/.test(n) && read !== null && new RegExp(String.raw`^var ${n}\b`, 'm').test(read));
+  const reader = `function () { return { ${reported.map((n) => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`).join(', ')} }; }`;
   const names = Object.keys(globals).filter((n) => /^[A-Za-z_$][\w$]*$/.test(n));
   let main: () => unknown;
   try {
     // ScriptEngine::evaluate, then call(func): the script's own declarations, and its function called by name
-    main = new Function(...names, `${source}\n;return typeof ${run.func} === 'function' ? ${run.func} : null;`)(
+    const [called, readRoot] = new Function(...names, `${source}\n;return [typeof ${run.func} === 'function' ? ${run.func} : null, ${reader}];`)(
       ...names.map((n) => globals[n]),
-    ) as () => unknown;
+    ) as [() => unknown, () => Record<string, unknown>];
+    main = called;
+    rootState = readRoot;
   } catch (error) {
     log.error('[plugin] failed evaluate js script:', error);
     return 0;
