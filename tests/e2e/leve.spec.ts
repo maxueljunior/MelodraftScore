@@ -6378,6 +6378,23 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L10u: the tracks of audiosettings.json are in the order of the desktop's unordered_map (MSVC's), as the
+  // prototype writes them: a score saved without tracks (the metronome first, then by part, a part's chord symbols
+  // after its instruments) and one the desktop saved (its tracks listed again as the desktop's map does). Saved
+  // unchanged, the whole file is the prototype's (tests/fixtures/audio-midi/proto-audiosettings/).
+  test("saved unchanged, audiosettings.json is the prototype's, with its tracks in the same order", async ({ page }) => {
+    await start(page);
+    for (const [name, file] of [
+      ['rich-fixture', 'tests/fixtures/rich-fixture.mscz'],
+      ['guitar-bends', 'tests/fixtures/staff-type/guitar-bends.mscz'],
+      ['real-template-symphony', 'tests/fixtures/new-score/real-template-symphony.mscz'],
+    ]) {
+      await openShort(page, file);
+      const expected = readFileSync(`tests/fixtures/audio-midi/proto-audiosettings/${name}.json`, 'utf8');
+      expect((await dumpOf(page)).files['audiosettings.json'], name).toBe(expected);
+    }
+  });
+
   // Item L5k: a track's sound, from the mixer's sound menu (InputResourceItem). The new sound's part of the sound font
   // is downloaded before the change reaches the audio engine; the sound is saved with the score.
   test("the Mixer panel: a track's sound changes before and while playing, and is saved with the score", async ({ browser }) => {

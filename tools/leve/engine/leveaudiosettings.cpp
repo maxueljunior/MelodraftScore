@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <limits>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -590,7 +591,7 @@ bool LeveAudioSettings::read(const ByteArray& json)
 
         m_trackInputParamsMap.emplace(id, std::move(inParams));
         m_trackOutputParamsMap.emplace(id, std::move(outParams));
-        noteTrack(id);
+        m_tracksReadOrder.push_back(id);
 
         //! NotationSoloMuteState::read: every track of the file, with or without its "soloMuteState"
         m_trackSoloMuteStatesMap.emplace(id, soloMuteStateFromJson(qtObject(trackObject.value("soloMuteState"))));
@@ -612,7 +613,6 @@ void LeveAudioSettings::applyCompat(const SettingsCompat& compat)
     for (const auto& audioCompat : compat.audioSettings) {
         m_trackSoloMuteStatesMap.insert_or_assign(audioCompat.second.instrumentId,
                                                   SoloMuteState { audioCompat.second.mute, audioCompat.second.solo });
-        noteTrack(audioCompat.second.instrumentId);
     }
 }
 
@@ -662,10 +662,16 @@ const AudioInputParams& LeveAudioSettings::trackInputParams(const InstrumentTrac
     return it->second;
 }
 
-void LeveAudioSettings::setTrackInputParams(const InstrumentTrackId& id, const AudioInputParams& params)
+void LeveAudioSettings::setTrackInputParams(const InstrumentTrackId& id, const AudioInputParams& params, bool firstLoad)
 {
+    if (!muse::contains(m_trackInputParamsMap, id)) {
+        if (firstLoad) {
+            m_tracksFirstAdded.push_back(id);
+        } else {
+            m_trackChanges.emplace_back(id, true);
+        }
+    }
     m_trackInputParamsMap.insert_or_assign(id, params);
-    noteTrack(id);
 }
 
 const AudioOutputParams& LeveAudioSettings::trackOutputParams(const InstrumentTrackId& id) const
@@ -681,7 +687,6 @@ const AudioOutputParams& LeveAudioSettings::trackOutputParams(const InstrumentTr
 void LeveAudioSettings::setTrackOutputParams(const InstrumentTrackId& id, const AudioOutputParams& params)
 {
     m_trackOutputParamsMap.insert_or_assign(id, params);
-    noteTrack(id);
 }
 
 const LeveAudioSettings::SoloMuteState& LeveAudioSettings::trackSoloMuteState(const InstrumentTrackId& id) const
@@ -710,7 +715,6 @@ void LeveAudioSettings::setTrackSoloMuteState(const InstrumentTrackId& id, const
         return;
     }
     m_trackSoloMuteStatesMap.insert_or_assign(id, state);
-    noteTrack(id);
 }
 
 void LeveAudioSettings::NotationSoloMute::set(const InstrumentTrackId& id, const SoloMuteState& state)
@@ -806,7 +810,9 @@ void LeveAudioSettings::setAuxSoloMuteState(aux_channel_idx_t index, const SoloM
 
 void LeveAudioSettings::removeTrack(const InstrumentTrackId& id)
 {
-    m_trackInputParamsMap.erase(id);
+    if (m_trackInputParamsMap.erase(id)) {
+        m_trackChanges.emplace_back(id, false);
+    }
     m_trackOutputParamsMap.erase(id);
     m_trackSoloMuteStatesMap.erase(id);
     for (auto& pair : m_parts) {
@@ -831,25 +837,178 @@ bool LeveAudioSettings::partTrackSoloMuteStateExists(PartKey part, const Instrum
     return it != m_parts.end() && muse::contains(it->second.states, id);
 }
 
-void LeveAudioSettings::noteTrack(const InstrumentTrackId& id)
+namespace {
+//! The desktop app is built with MSVC. Its std::unordered_map lists keys in an order set by MSVC's hash (FNV-1a over
+//! the bytes, 64 bits) and by how its containers insert and rehash: a key whose bucket is empty goes to the end of
+//! the list, any other key goes before the first key of its bucket; there are 8 buckets, 8 times more (2 times from
+//! 512) when an insert would pass a load factor of 1, and a rehash keeps the list order but moves each key next to
+//! the earlier keys of its bucket. The same model as the prototype's (tools/engine-probe/overlay, ProjectAudioSettings,
+//! and tools/engine-probe/msvc-hash-order.mjs, checked against the real app).
+constexpr uint64_t FNV_OFFSET_BASIS = 14695981039346656037ULL;
+constexpr uint64_t FNV_PRIME = 1099511628211ULL;
+
+uint64_t fnv1a(const unsigned char* data, size_t size)
 {
-    if (std::find(m_trackOrder.begin(), m_trackOrder.end(), id) == m_trackOrder.end()) {
-        m_trackOrder.push_back(id);
+    uint64_t h = FNV_OFFSET_BASIS;
+    for (size_t i = 0; i < size; ++i) {
+        h ^= data[i];
+        h *= FNV_PRIME;
     }
+    return h;
+}
+
+//! std::hash<InstrumentTrackId> (types.h) as MSVC computes it: hash<int> of the part id and hash<std::u16string> of
+//! the instrument id, both FNV-1a, in 64 bits
+uint64_t msvcTrackHash(const InstrumentTrackId& id)
+{
+    const uint32_t partId = static_cast<uint32_t>(static_cast<int>(id.partId.toUint64()));
+    const unsigned char partBytes[4] = {
+        static_cast<unsigned char>(partId & 0xFF), static_cast<unsigned char>((partId >> 8) & 0xFF),
+        static_cast<unsigned char>((partId >> 16) & 0xFF), static_cast<unsigned char>((partId >> 24) & 0xFF) };
+
+    const std::u16string instrumentId = id.instrumentId.toStdU16String();
+    std::vector<unsigned char> instrumentBytes;
+    instrumentBytes.reserve(instrumentId.size() * 2);
+    for (char16_t c : instrumentId) {
+        instrumentBytes.push_back(static_cast<unsigned char>(c & 0xFF));
+        instrumentBytes.push_back(static_cast<unsigned char>((c >> 8) & 0xFF));
+    }
+
+    const uint64_t h1 = fnv1a(partBytes, 4);
+    const uint64_t h2 = fnv1a(instrumentBytes.data(), instrumentBytes.size());
+    return h1 ^ (h2 << 1);
+}
+
+//! MSVC's std::unordered_map list, for a sequence of inserts and erases. An erase takes the key out of the list; the
+//! buckets never shrink.
+class MsvcUnorderedMapOrder
+{
+public:
+    const std::vector<InstrumentTrackId>& list() const { return m_list; }
+
+    //! The list as it already is (the buckets as few as fit it)
+    void assign(const std::vector<InstrumentTrackId>& ids)
+    {
+        for (const InstrumentTrackId& id : ids) {
+            if (std::find(m_list.begin(), m_list.end(), id) == m_list.end()) {
+                m_list.push_back(id);
+                m_hashes.push_back(msvcTrackHash(id));
+            }
+        }
+        while (m_list.size() > m_buckets) {
+            m_buckets = m_buckets < 512 ? m_buckets * 8 : m_buckets * 2;
+        }
+    }
+
+    void insert(const InstrumentTrackId& id)
+    {
+        if (std::find(m_list.begin(), m_list.end(), id) != m_list.end()) {
+            return;
+        }
+
+        if (m_list.size() + 1 > m_buckets) {
+            m_buckets = m_buckets < 512 ? m_buckets * 8 : m_buckets * 2;
+
+            std::vector<InstrumentTrackId> rehashed;
+            std::vector<uint64_t> rehashedHashes;
+            for (size_t i = 0; i < m_list.size(); ++i) {
+                const uint64_t bucket = bucketOf(m_hashes[i]);
+                size_t at = rehashed.size();
+                for (size_t j = 0; j < rehashed.size(); ++j) {
+                    if (bucketOf(rehashedHashes[j]) == bucket) {
+                        at = j + 1;
+                    }
+                }
+                rehashed.insert(rehashed.begin() + at, m_list[i]);
+                rehashedHashes.insert(rehashedHashes.begin() + at, m_hashes[i]);
+            }
+            m_list.swap(rehashed);
+            m_hashes.swap(rehashedHashes);
+        }
+
+        const uint64_t hash = msvcTrackHash(id);
+        const uint64_t bucket = bucketOf(hash);
+        size_t at = m_list.size();
+        for (size_t j = 0; j < m_list.size(); ++j) {
+            if (bucketOf(m_hashes[j]) == bucket) {
+                at = j;
+                break;
+            }
+        }
+        m_list.insert(m_list.begin() + at, id);
+        m_hashes.insert(m_hashes.begin() + at, hash);
+    }
+
+    void erase(const InstrumentTrackId& id)
+    {
+        auto it = std::find(m_list.begin(), m_list.end(), id);
+        if (it != m_list.end()) {
+            m_hashes.erase(m_hashes.begin() + (it - m_list.begin()));
+            m_list.erase(it);
+        }
+    }
+
+private:
+    uint64_t bucketOf(uint64_t hash) const { return hash & (m_buckets - 1); }
+
+    uint64_t m_buckets = 8;
+    std::vector<InstrumentTrackId> m_list;
+    std::vector<uint64_t> m_hashes;
+};
 }
 
 //! The tracks ProjectAudioSettings::write writes: each track in m_trackInputParamsMap, which has every track of the
 //! score, since each one gets the parameters the audio engine applied when it is added (at the project's opening;
 //! here playbackSyncTracks, since item L5l10). A mute and solo of a track the score has not is not written: the one
 //! a file of MuseScore 1 gives before its instrument has an id (instrumentId "", read400::TRead::readProperties and
-//! applyCompat; item L5l16). The desktop's map is an unordered_map, so its order is the standard library's; here it
-//! is the file's, then the order they came.
+//! applyCompat; item L5l16).
+//! The desktop's map is an unordered_map, so its order is MSVC's; as the prototype does (item L10u), it is found by
+//! replaying how the map changed: the tracks read from the file, in the file's order; then, for a project that had
+//! no audio settings, the tracks its first load added; then each track added or removed since, in the order it
+//! happened. The first load adds the tracks in the order of an std::unordered_set (setupSequenceTracks); five files
+//! saved by the real app fit the metronome first, then the tracks by part id, a part's chord symbols after its
+//! instruments (the prototype's rule).
 std::vector<InstrumentTrackId> LeveAudioSettings::writeTrackIds() const
 {
+    MsvcUnorderedMapOrder order;
+    if (m_readOrderIsListOrder) {
+        order.assign(m_tracksReadOrder);
+    } else {
+        for (const InstrumentTrackId& id : m_tracksReadOrder) {
+            order.insert(id);
+        }
+    }
+
+    std::vector<InstrumentTrackId> firstAdded = m_tracksFirstAdded;
+    auto rank = [](const InstrumentTrackId& id) {
+        const bool isMetronome = id.partId.toUint64() == 999 && id.instrumentId == u"metronome";
+        const bool isChordSymbols = id.instrumentId == u"chord_symbols";
+        return std::make_tuple(isMetronome ? 0 : 1, id.partId.toUint64(), isChordSymbols ? 1 : 0);
+    };
+    std::stable_sort(firstAdded.begin(), firstAdded.end(), [&rank](const InstrumentTrackId& a, const InstrumentTrackId& b) {
+        return rank(a) < rank(b);
+    });
+    for (const InstrumentTrackId& id : firstAdded) {
+        order.insert(id);
+    }
+
+    for (const auto& change : m_trackChanges) {
+        if (change.second) {
+            order.insert(change.first);
+        } else {
+            order.erase(change.first);
+        }
+    }
+
     std::vector<InstrumentTrackId> result;
-    for (const InstrumentTrackId& id : m_trackOrder) {
+    for (const InstrumentTrackId& id : order.list()) {
         if (muse::contains(m_trackInputParamsMap, id)) {
             result.push_back(id);
+        }
+    }
+    for (const auto& pair : m_trackInputParamsMap) {
+        if (std::find(result.begin(), result.end(), pair.first) == result.end()) {
+            result.push_back(pair.first);
         }
     }
     return result;

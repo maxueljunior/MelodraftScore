@@ -14,6 +14,7 @@
 #pragma once
 
 #include <map>
+#include <utility>
 #include <vector>
 
 #include "global/types/bytearray.h"
@@ -35,6 +36,9 @@ public:
     //! ProjectAudioSettings::read and NotationSoloMuteState::read on the same file. False when the file is empty or
     //! missing (the desktop then makes the default settings: makeDefault).
     bool read(const muse::ByteArray& json);
+    //! The text read was written here (the mixer the page kept for a tab, leve::playbackRestoreAudioSettings): its
+    //! tracks are already in the order the desktop's map had, which goes on from there (item L10u).
+    void keepReadOrder() { m_readOrderIsListOrder = true; }
 
     //! NotationProject::doLoad, for a file without audio settings: the mute and solo older files kept per channel.
     void applyCompat(const mu::engraving::SettingsCompat& compat);
@@ -42,8 +46,8 @@ public:
     bool hasAnyAudioSettings() const;
 
     //! ProjectAudioSettings::write, with NotationSoloMuteState of the master notation for the tracks' mute and solo,
-    //! as the desktop's NotationProject::writeProject calls it. The tracks are written in the order they were read
-    //! and then in the order they came (the desktop's map has no order of its own: see writeTrackIds).
+    //! as the desktop's NotationProject::writeProject calls it. The tracks are written in the order the desktop's
+    //! unordered_map lists them (writeTrackIds).
     muse::ByteArray write() const;
 
     const muse::audio::AudioOutputParams& masterAudioOutputParams() const { return m_masterOutputParams; }
@@ -56,7 +60,10 @@ public:
     void setAuxSoloMuteState(muse::audio::aux_channel_idx_t index, const SoloMuteState& state);
 
     const muse::audio::AudioInputParams& trackInputParams(const mu::engraving::InstrumentTrackId& id) const;
-    void setTrackInputParams(const mu::engraving::InstrumentTrackId& id, const muse::audio::AudioInputParams& params);
+    //! `firstLoad`: the track is added by the first load of a project that had no audio settings (the desktop's
+    //! PlaybackController::doAddTrack calls it with notifySettingsChanged false); else a track new here is an added one.
+    void setTrackInputParams(const mu::engraving::InstrumentTrackId& id, const muse::audio::AudioInputParams& params,
+                             bool firstLoad = false);
     const muse::audio::AudioOutputParams& trackOutputParams(const mu::engraving::InstrumentTrackId& id) const;
     void setTrackOutputParams(const mu::engraving::InstrumentTrackId& id, const muse::audio::AudioOutputParams& params);
 
@@ -122,7 +129,6 @@ private:
         void set(const mu::engraving::InstrumentTrackId& id, const SoloMuteState& state);
     };
 
-    void noteTrack(const mu::engraving::InstrumentTrackId& id);
     std::vector<mu::engraving::InstrumentTrackId> writeTrackIds() const;
 
     muse::audio::AudioOutputParams m_masterOutputParams;
@@ -132,8 +138,14 @@ private:
     std::map<mu::engraving::InstrumentTrackId, muse::audio::AudioOutputParams> m_trackOutputParamsMap;
     std::map<mu::engraving::InstrumentTrackId, SoloMuteState> m_trackSoloMuteStatesMap;
     muse::String m_activeSoundProfileName;
-    //! Each track that has something here, in the order it came
-    std::vector<mu::engraving::InstrumentTrackId> m_trackOrder;
+    //! How m_trackInputParamsMap came to be, for writeTrackIds (as the prototype's ProjectAudioSettings, item L10u):
+    //! the tracks read from the file, in the file's order; those the first load of a project without audio settings
+    //! added; and each track added (true) or removed (false) since, in the order it happened.
+    std::vector<mu::engraving::InstrumentTrackId> m_tracksReadOrder;
+    std::vector<mu::engraving::InstrumentTrackId> m_tracksFirstAdded;
+    std::vector<std::pair<mu::engraving::InstrumentTrackId, bool> > m_trackChanges;
+    //! The tracks read are already in the desktop's order (keepReadOrder)
+    bool m_readOrderIsListOrder = false;
     std::map<PartKey, NotationSoloMute> m_parts;
     PartKey m_currentPart = nullptr;
 };

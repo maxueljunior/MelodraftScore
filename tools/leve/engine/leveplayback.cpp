@@ -3580,6 +3580,7 @@ void leve::playbackRestoreAudioSettings(const ByteArray& json)
     std::shared_ptr<LeveAudioSettings> before = s_audioSettings;
     s_audioSettings = std::make_shared<LeveAudioSettings>();
     s_audioSettings->read(json);
+    s_audioSettings->keepReadOrder();
     //! The parts' own mute and solo are not in the score's file: they stay
     if (before) {
         s_audioSettings->takePartsFrom(*before);
@@ -3659,7 +3660,8 @@ bool leve::playbackSyncTracks(const MasterScore* score, const std::vector<std::p
         //! ProjectAudioSettings::setTrackInputParams and setTrackOutputParams (only these fields count as a change)
         if (!settings.trackHasInputParams(id) || !(settings.trackInputParams(id) == params.in)) {
             changed = true;
-            settings.setTrackInputParams(id, params.in);
+            //! doAddTrack: notifySettingsChanged is !projectHadNoAudioSettings (the order it is written in, item L10u)
+            settings.setTrackInputParams(id, params.in, projectHadNoAudioSettings);
         }
         const AudioOutputParams& before = settings.trackOutputParams(id);
         if (!settings.trackHasExistingOutputParams(id) || !muse::RealIsEqual(before.volume, params.out.volume)

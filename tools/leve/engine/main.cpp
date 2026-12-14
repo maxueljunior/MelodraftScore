@@ -9106,11 +9106,12 @@ static void writeProjectExtras(MscWriter& writer, bool range = false)
     }
     //! Item L10m2: each notation's view mode (the status bar's): the file's view settings as they were while it is
     //! theirs, else the desktop's for it (NotationViewState::write). A score imported keeps none until a mode other
-    //! than the page view is chosen.
+    //! than the page view is chosen. A MuseScore file opened without them gets the desktop's (writeProject writes them
+    //! always; item L10u, as the prototype).
     const ByteArray view = reader ? reader->readViewSettingsJsonFile() : ByteArray();
     if (!view.empty() && viewModeOf(view) == s_score->layoutMode()) {
         writer.writeViewSettingsJsonFile(view);
-    } else if (!view.empty() || s_newScore || s_score->layoutMode() != LayoutMode::PAGE) {
+    } else if (reader || s_newScore || s_score->layoutMode() != LayoutMode::PAGE) {
         writer.writeViewSettingsJsonFile(viewSettingsJson(s_score->layoutMode()));
     }
     if (range) {

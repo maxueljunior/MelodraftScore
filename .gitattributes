@@ -2,3 +2,5 @@
 tests/fixtures/midi/mappings/** -text
 # The shortcuts files the real app wrote (item 2e5a) are compared byte for byte too
 tests/fixtures/shortcuts/** -text
+# The prototype's audiosettings.json (item L10u) are compared byte for byte too
+tests/fixtures/audio-midi/proto-audiosettings/** -text
