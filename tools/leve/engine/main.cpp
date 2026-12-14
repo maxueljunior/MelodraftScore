@@ -9070,11 +9070,54 @@ static bool writeFile(const char* path, const ByteArray& data)
     return std::fclose(file) == 0 && written == data.size();
 }
 
-//! The rest of a project the desktop app writes (NotationProject::writeProject and MscSaver): the thumbnail, the
-//! audio settings (mixer, solo and mute) and the view settings, of the score and of each part. The score's audio
+//! Item L10u2: the thumbnail the next save of a MuseScore file writes, the page's PNG of page 1 (leve_thumbnail)
+static ByteArray s_thumbnail;
+
+//! Item L10u2: the thumbnail of the next .mscz or .mscx written (leve_export): the PNG file at `path`, which the page
+//! drew of the score's page 1 as the desktop's Score::createThumbnail does (512 pixels on its longer side, white,
+//! printed); an empty path, none. Read once: a save without one (the tools in tools/leve) writes the opened file's.
+void leve_thumbnail(const char* path)
+{
+    s_thumbnail = ByteArray();
+    if (!path || !*path) {
+        return;
+    }
+    FILE* file = std::fopen(path, "rb");
+    if (!file) {
+        return;
+    }
+    std::vector<uint8_t> bytes;
+    uint8_t chunk[65536];
+    size_t n = 0;
+    while ((n = std::fread(chunk, 1, sizeof(chunk), file)) > 0) {
+        bytes.insert(bytes.end(), chunk, chunk + n);
+    }
+    std::fclose(file);
+    s_thumbnail = ByteArray(bytes.data(), bytes.size());
+}
+
+//! The thumbnail a save writes (item L10u2): the page's (leve_thumbnail), else the opened file's own; empty for none.
+static ByteArray thumbnailToWrite()
+{
+    ByteArray thumbnail = s_thumbnail;
+    s_thumbnail = ByteArray();
+    if (thumbnail.empty() && !s_openedFile.empty()) {
+        MscReader::Params params;
+        params.filePath = s_openedFile;
+        params.mode = mscIoModeBySuffix(io::suffix(s_openedFile));
+        MscReader reader(params);
+        if (reader.open()) {
+            thumbnail = reader.readThumbnailFile();
+        }
+    }
+    return thumbnail;
+}
+
+//! The rest of a project the desktop app writes (NotationProject::writeProject, after MscSaver): the audio settings
+//! (mixer, solo and mute) and the view settings, of the score and of each part. The score's audio
 //! settings are the mixer's (ProjectAudioSettings::write, leveaudiosettings.cpp), and each part's its own mute and
-//! solo (NotationSoloMuteState::write, item L7). The engine cannot draw the thumbnail, so it is the opened file's own;
-//! the view settings are the file's too while they say the view mode each notation is in (item L10m2), written back
+//! solo (NotationSoloMuteState::write, item L7). The thumbnail is MscSaver's (item L10u2: leve_thumbnail);
+//! the view settings are the file's while they say the view mode each notation is in (item L10m2), written back
 //! as they were (a part's from its folder in that file: the save may have numbered the parts anew). A score imported
 //! from another format has none of those. Item L10o: `range`, of File > Save selection, only the score's (the desktop's
 //! writeProject returns before the parts' with a range).
@@ -9098,12 +9141,6 @@ static void writeProjectExtras(MscWriter& writer, bool range = false)
     //! NotationProject::createNew, viewState()->makeDefault), have the desktop's first ones (NotationViewState::write
     //! of a notation in page view).
     static const ByteArray defaultView("{\n    \"notation\": {\n        \"viewMode\": \"page\"\n    }\n}\n");
-    if (reader) {
-        ByteArray thumbnail = reader->readThumbnailFile();
-        if (!thumbnail.empty()) {
-            writer.writeThumbnailFile(thumbnail);
-        }
-    }
     //! Item L10m2: each notation's view mode (the status bar's): the file's view settings as they were while it is
     //! theirs, else the desktop's for it (NotationViewState::write). A score imported keeps none until a mode other
     //! than the page view is chosen. A MuseScore file opened without them gets the desktop's (writeProject writes them
@@ -9197,7 +9234,13 @@ int leve_export(const char* path, const char* format, int option, int option2)
         if (!writer.open()) {
             return 0;
         }
-        bool ok = s_project->writeMscz(writer, false, ctx ? &*ctx : nullptr);
+        //! Item L10u2: the thumbnail where MscSaver writes it (after the score, its parts and images, before the
+        //! automation), as the desktop's save does (NotationProject::doSave, createThumbnail): Score::createThumbnail's
+        //! pixmap is the page's PNG (LeveImageProvider::setThumbnail).
+        const ByteArray thumbnail = thumbnailToWrite();
+        leve::LeveImageProvider::setThumbnail(thumbnail);
+        bool ok = s_project->writeMscz(writer, !thumbnail.empty(), ctx ? &*ctx : nullptr);
+        leve::LeveImageProvider::setThumbnail(ByteArray());
         if (ok) {
             writeProjectExtras(writer, selection);
         }

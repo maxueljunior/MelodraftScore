@@ -67,7 +67,6 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
-- [ ] **L10u2. A miniatura no `.mscz` salvo [Opus]**: o app a grava logo depois do `.mscx` (o `MscSaver`), aqui depois do `audiosettings.json` (a ordem do `container.xml` e do zip); e um arquivo que não a tinha (`staff-type/guitar-bends.mscz`) sai sem ela, o app a desenha da página 1 (registro, L10u).
 - [ ] **L10q4. Os plugins do usuário [Opus]**: instalar um plugin de um arquivo ou pasta (as pastas do app e Preferências > Pastas > Plugins), Remover, o atalho de cada plugin (com o L10r) e a pergunta do app quando o atalho de um plugin desligado é usado.
 - [ ] **L10r. Preferências restantes [Sonnet]**: Aparência, Atalhos, Pastas, Avançado (com "Palette scale", que o painel já lê de `leve.paletteScale`, L10g2) e o salvamento automático.
 - [ ] **L10s. Configuração de reprodução e Áreas de trabalho [Sonnet]**: o diálogo, as áreas e o seletor da barra de status.

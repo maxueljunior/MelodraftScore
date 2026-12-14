@@ -62,9 +62,24 @@ const newCanvas = (w: number, h: number): Canvas2D => {
 };
 
 /** One page as a PNG file. */
-export async function writePng(page: DrawPage, options: PngOptions): Promise<Uint8Array> {
+export function writePng(page: DrawPage, options: PngOptions): Promise<Uint8Array> {
   const [width, height] = pngSize(page, options.dpi);
-  const scale = options.dpi / 360;
+  return encodePng(page, width, height, options.dpi / 360, options);
+}
+
+/** Item L10u2: the thumbnail a saved .mscz (and .mscx folder) gets, as the desktop's Score::createThumbnail draws it:
+ *  the page (page 1, printed) scaled to 512 pixels on its longer side, the other side cut to whole pixels, on white,
+ *  with the dots per meter of engraving::DPMM (1200 dpi); Qt saves that opaque image as RGB, without alpha. */
+export function writeThumbnail(page: DrawPage): Promise<Uint8Array> {
+  const [, , w, h] = page.a_viewport;
+  const mag = 512 / Math.max(w, h);
+  const width = Math.max(1, Math.trunc(w * mag));
+  const height = Math.max(1, Math.trunc(h * mag));
+  return encodePng(page, width, height, mag * 1000, { dpi: 1200, rgb: true });
+}
+
+/** `scale`: the image's pixels per 1/360 inch, the unit of the page's commands. `rgb`: written without alpha. */
+async function encodePng(page: DrawPage, width: number, height: number, scale: number, options: PngOptions & { rgb?: boolean }): Promise<Uint8Array> {
   await loadImages(page, scale);
   const tileWidth = Math.min(width, TILE_SIDE);
   const band = Math.max(1, Math.min(height, Math.floor(TILE_PIXELS / tileWidth)));
@@ -82,8 +97,10 @@ export async function writePng(page: DrawPage, options: PngOptions): Promise<Uin
   })();
 
   const stride = width * 4;
+  const channels = options.rgb ? 3 : 4;
+  const outStride = width * channels;
   const rows = new Uint8Array(stride * band);
-  let previous = new Uint8Array(stride);
+  let previous = new Uint8Array(outStride);
   let ctx: Canvas2D | null = null;
   for (let top = 0; top < height; top += band) {
     const bandHeight = Math.min(band, height - top);
@@ -101,18 +118,23 @@ export async function writePng(page: DrawPage, options: PngOptions): Promise<Uin
       for (let y = 0; y < bandHeight; y += 1) rows.set(pixels.subarray(y * w * 4, (y + 1) * w * 4), y * stride + left * 4);
     }
     // Each row with PNG's "Up" filter: a white page becomes rows of zeros, which compress to almost nothing.
-    const filtered = new Uint8Array((stride + 1) * bandHeight);
+    const filtered = new Uint8Array((outStride + 1) * bandHeight);
     for (let y = 0; y < bandHeight; y += 1) {
-      const row = rows.subarray(y * stride, (y + 1) * stride);
+      let row = rows.subarray(y * stride, (y + 1) * stride);
       if (options.grayscale) {
         for (let i = 0; i < stride; i += 4) {
           const g = Math.floor((row[i] * 11 + row[i + 1] * 16 + row[i + 2] * 5) / 32);
           row[i] = row[i + 1] = row[i + 2] = g;
         }
       }
-      const at = y * (stride + 1);
+      if (channels === 3) {
+        const rgb = new Uint8Array(outStride);
+        for (let i = 0, j = 0; i < stride; i += 4, j += 3) rgb.set(row.subarray(i, i + 3), j);
+        row = rgb;
+      }
+      const at = y * (outStride + 1);
       filtered[at] = 2;
-      for (let i = 0; i < stride; i += 1) filtered[at + 1 + i] = (row[i] - previous[i]) & 0xff;
+      for (let i = 0; i < outStride; i += 1) filtered[at + 1 + i] = (row[i] - previous[i]) & 0xff;
       previous = row.slice();
     }
     await writer.write(filtered);
@@ -124,7 +146,7 @@ export async function writePng(page: DrawPage, options: PngOptions): Promise<Uin
   const view = new DataView(header.buffer);
   view.setUint32(0, width);
   view.setUint32(4, height);
-  header.set([8, 6, 0, 0, 0], 8); // 8 bits, RGBA, deflate, filters per row, not interlaced
+  header.set([8, channels === 3 ? 2 : 6, 0, 0, 0], 8); // 8 bits, RGB or RGBA, deflate, filters per row, not interlaced
   const phys = new Uint8Array(9);
   const dotsPerMeter = Math.round((options.dpi * 1000) / 25.4);
   new DataView(phys.buffer).setUint32(0, dotsPerMeter);

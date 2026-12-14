@@ -12,8 +12,9 @@
  * file and keeps it as a PNG again; here the Pixmap keeps the file's own bytes, read only for its width and height,
  * and the page decodes them (draw.ts). scaled() keeps the bytes and takes the size: the page draws them at that size,
  * as Qt draws its scaled copy. A file whose size it can't read (a format the page can't draw either) gives a null
- * Pixmap, as Qt's does for a file it can't decode. The thumbnail's painter is not here: the engine writes back the
- * thumbnail of the file opened (writeProjectExtras in main.cpp). The formats a browser does not draw as Qt does (ICO,
+ * Pixmap, as Qt's does for a file it can't decode. Item L10u2: the thumbnail of a save (MscSaver, Score::createThumbnail)
+ * is the PNG the page drew of page 1 (setThumbnail): createPixmap of a size gives it, its painter draws nowhere, and
+ * saveAsPng writes it, so it goes where the desktop's goes in the file. The formats a browser does not draw as Qt does (ICO,
  * XPM, PBM, PGM, PPM, XBM; item L4t) are read here only for their size, and decoded by leve/src/qtImage.ts.
  */
 #ifndef LEVE_IMAGES_H
@@ -42,6 +43,9 @@ public:
     //! an ICO (its first icon), XPM, PBM, PGM, PPM or XBM file, which the page decodes as the desktop's Qt does; false
     //! for another file, and for one Qt does not read (a WebP or a TIFF: the desktop app has no plugin for them).
     static bool imageSize(const muse::ByteArray& data, int& width, int& height);
+
+    //! Item L10u2: the PNG the next Score::createThumbnail gives (empty: none).
+    static void setThumbnail(const muse::ByteArray& png);
 };
 
 //! Item L4r: an SVG image (or .svgz) without QSvgRenderer, for muse::draw::SvgRenderer (patch 0028). `size` is what

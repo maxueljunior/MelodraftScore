@@ -6395,6 +6395,83 @@ test.describe('light version', () => {
     }
   });
 
+  // Item L10u2: Save draws the thumbnail of page 1 as the desktop's (Score::createThumbnail: 512 pixels high for a
+  // portrait page, white, RGB at 1200 dpi) and writes it where MscSaver does, after the score and before
+  // automation.json; also for a file that had none (guitar-bends). Its pixels against the prototype's Save
+  // (tests/fixtures/audio-midi/proto-thumbnails/): the canvas and Qt antialias the edges apart.
+  test("Save writes the thumbnail of page 1 where the desktop's goes, close to the prototype's", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    for (const [name, file] of [
+      ['rich-fixture', 'tests/fixtures/rich-fixture.mscz'],
+      ['guitar-bends', 'tests/fixtures/staff-type/guitar-bends.mscz'],
+    ]) {
+      await openShort(page, file);
+      const download = page.waitForEvent('download');
+      await page.keyboard.press('Control+s');
+      const saved = unzipSync(readFileSync(await (await download).path()));
+      const order = [`${name}.mscx`, 'Thumbnails/thumbnail.png', 'automation.json', 'audiosettings.json', 'viewsettings.json'];
+      expect(Object.keys(saved), name).toEqual(['score_style.mss', ...order, 'META-INF/container.xml']);
+      const listed = [...strFromU8(saved['META-INF/container.xml']).matchAll(/full-path="([^"]+)"/g)].map((m) => m[1]);
+      expect(listed, name).toEqual(['score_style.mss', ...order]);
+      const png = saved['Thumbnails/thumbnail.png'];
+      const view = new DataView(png.buffer, png.byteOffset);
+      // IHDR: 395 by 512, 8 bits, RGB; pHYs: 47244 dots per meter
+      expect([view.getUint32(16), view.getUint32(20), png[24], png[25]], name).toEqual([395, 512, 8, 2]);
+      expect(view.getUint32(41), name).toBe(47244);
+      const proto = readFileSync(`tests/fixtures/audio-midi/proto-thumbnails/${name}.png`);
+      const diff = await pixelDiff(png, proto);
+      // (measured: 0.17% and 0.22% of the pixels more than 64 apart, a mean of 0.48 and 0.66; a blank page is about 4%)
+      expect(diff.far, name).toBeLessThan(0.01);
+      expect(diff.mean, name).toBeLessThan(2);
+      if (name !== 'guitar-bends') continue;
+      // In a continuous view the thumbnail is still page 1 of the page view (createThumbnail's switchToPageMode), and
+      // the view stays as it was. (Laid out again, a few pixels of the edges are 1 apart.)
+      await page.locator('#view-mode').click();
+      await page.getByRole('menuitemcheckbox', { name: 'Visualização contínua (horizontal)', exact: true }).click();
+      await expect(page.locator('#view-mode')).toHaveText('Visualização contínua');
+      const again = page.waitForEvent('download');
+      await page.keyboard.press('Control+s');
+      const continuous = unzipSync(readFileSync(await (await again).path()));
+      expect((await pixelDiff(continuous['Thumbnails/thumbnail.png'], png)).max).toBeLessThanOrEqual(2);
+      expect(strFromU8(continuous['viewsettings.json'])).toContain('"viewMode": "continuous_v"');
+      await expect(page.locator('#view-mode')).toHaveText('Visualização contínua');
+      await expect(page.locator('#score canvas.page')).toHaveCount(1);
+    }
+    await context.close();
+
+    /** Two PNGs' pixels: the share more than 64 apart, the mean and the largest difference (of R, G and B). */
+    async function pixelDiff(mine: Uint8Array, theirs: Uint8Array): Promise<{ far: number; mean: number; max: number }> {
+      return page.evaluate(
+        async ([mine, theirs]) => {
+          const pixels = async (bytes: number[]) => {
+            const image = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' }));
+            const canvas = new OffscreenCanvas(image.width, image.height);
+            const ctx = canvas.getContext('2d')!;
+            ctx.drawImage(image, 0, 0);
+            return ctx.getImageData(0, 0, image.width, image.height).data;
+          };
+          const [a, b] = await Promise.all([pixels(mine), pixels(theirs)]);
+          let far = 0;
+          let sum = 0;
+          let max = 0;
+          for (let i = 0; i < a.length; i += 4) {
+            const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+            if (d > 64) far += 1;
+            sum += d;
+            max = Math.max(max, d);
+          }
+          return { far: far / (a.length / 4), mean: sum / (a.length / 4), max };
+        },
+        [[...mine], [...theirs]],
+      );
+    }
+  });
+
   // Item L5k: a track's sound, from the mixer's sound menu (InputResourceItem). The new sound's part of the sound font
   // is downloaded before the change reaches the audio engine; the sound is saved with the score.
   test("the Mixer panel: a track's sound changes before and while playing, and is saved with the score", async ({ browser }) => {

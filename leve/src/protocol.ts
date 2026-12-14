@@ -1297,8 +1297,21 @@ export type EngineRequest =
    *  grayscale] and SVG [transparent background], which the worker writes from the pages' draw commands (item L6b).
    *  `notation`: what is written (item L7b), -1 the score itself (the default) or an ExportRow's; for PDF, several
    *  in one file (`notations`, UnitType::MULTI_PART). `title`: the PDF's title (projectWorkTitleAndPartName), and
-   *  `scoreName` the SVG's (score->name(): a part's name), when they are not the score's. */
-  | { id: number; type: 'write'; format: WriteFormat; name: string; options?: number[]; notation?: number; notations?: number[]; title?: string; scoreName?: string }
+   *  `scoreName` the SVG's (score->name(): a part's name), when they are not the score's. Item L10u2: `thumbnail`, of
+   *  "mscz" and "mscx", the PNG the page drew of page 1 (png.ts, writeThumbnail), which the file gets as the desktop's
+   *  save draws it; without one, the opened file's. */
+  | {
+      id: number;
+      type: 'write';
+      format: WriteFormat;
+      name: string;
+      options?: number[];
+      notation?: number;
+      notations?: number[];
+      title?: string;
+      scoreName?: string;
+      thumbnail?: Uint8Array;
+    }
   /** Links the engine to the audio engine (MuseAudio.js in the page's AudioWorklet): `port` is the other end of
    *  the port the worklet got. From then on the worker sends the page a PlayEvent when the playback state changes. */
   | { id: number; type: 'playInit'; port: MessagePort }

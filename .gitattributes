@@ -4,3 +4,5 @@ tests/fixtures/midi/mappings/** -text
 tests/fixtures/shortcuts/** -text
 # The prototype's audiosettings.json (item L10u) are compared byte for byte too
 tests/fixtures/audio-midi/proto-audiosettings/** -text
+# The prototype's thumbnails (item L10u2), the pictures its Save wrote
+tests/fixtures/audio-midi/proto-thumbnails/** -text

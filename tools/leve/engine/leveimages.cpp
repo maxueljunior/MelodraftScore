@@ -20,6 +20,8 @@
 
 #include <zlib.h>
 
+#include "draw/bufferedpaintprovider.h"
+
 using namespace muse;
 using namespace muse::draw;
 
@@ -499,8 +501,22 @@ std::shared_ptr<Pixmap> LeveImageProvider::createPixmap(const ByteArray& data) c
     return std::make_shared<Pixmap>(data, Size(width, height));
 }
 
+namespace {
+//! Item L10u2: the thumbnail of the save under way (LeveImageProvider::setThumbnail)
+ByteArray s_thumbnail;
+}
+
+void LeveImageProvider::setThumbnail(const ByteArray& png)
+{
+    s_thumbnail = png;
+}
+
 std::shared_ptr<Pixmap> LeveImageProvider::createPixmap(int w, int h, int, const Color&) const
 {
+    //! (only Score::createThumbnail makes a pixmap of a size: item L10u2, the page's PNG of it)
+    if (!s_thumbnail.empty()) {
+        return std::make_shared<Pixmap>(s_thumbnail, Size(w, h));
+    }
     return std::make_shared<Pixmap>(w, h);
 }
 
@@ -514,14 +530,16 @@ Pixmap LeveImageProvider::scaled(const Pixmap& origin, const Size& s) const
 
 IPaintProviderPtr LeveImageProvider::painterForImage(std::shared_ptr<Pixmap>)
 {
-    return nullptr;
+    //! Item L10u2: Score::createThumbnail prints page 1 with it; the picture is the page's already (createPixmap), so
+    //! what it draws is let go.
+    return std::make_shared<BufferedPaintProvider>();
 }
 
 void LeveImageProvider::saveAsPng(std::shared_ptr<Pixmap> px, io::IODevice* device)
 {
     //! Item L9r9: Score::cmdPaste saves the image pasted from another program as PNG; its Pixmap keeps the PNG the
-    //! page made of the browser's paste event (leveedit.cpp's ClipboardMimeData), so it is written as it is. The
-    //! thumbnail's Pixmap has no bytes (no painter here), so nothing is written for it, as before.
+    //! page made of the browser's paste event (leveedit.cpp's ClipboardMimeData), so it is written as it is. Item
+    //! L10u2: so is the thumbnail's, the page's PNG of page 1.
     if (px && device && !px->data().empty()) {
         device->write(px->data());
     }

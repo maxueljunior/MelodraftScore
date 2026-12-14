@@ -1391,12 +1391,13 @@ function removeAll(path: string): void {
 }
 
 /** Writes the open score (or the notation `notation` of File > Export) in a format, in a folder of its own, and hands
- *  back what was written. */
+ *  back what was written. Item L10u2: `thumbnail`, the PNG of page 1 an .mscz or .mscx gets (leve_thumbnail). */
 async function write(
   format: WriteFormat,
   name: string,
   options: [number, number] = [0, 0],
   notation = -1,
+  thumbnail?: Uint8Array,
 ): Promise<{ result: { files: WrittenFile[] }; transfer: Transferable[] }> {
   if (!engine || !opened) throw new Error('no score is open');
   await loadPart(WRITE_PARTS[format]);
@@ -1406,6 +1407,12 @@ async function write(
   removeAll(out);
   engine.FS.mkdirTree(format === 'mscx' ? `${out}/${base}` : out);
   const path = format === 'mscx' ? `${out}/${base}/${base}.mscx` : `${out}/${base}.${format}`;
+  const thumbnailPath = '/work/thumbnail.png';
+  if (format === 'mscz' || format === 'mscx') {
+    if (thumbnail?.length) engine.FS.writeFile(thumbnailPath, thumbnail);
+    engine.ccall('leve_thumbnail', null, ['string'], [thumbnail?.length ? thumbnailPath : '']);
+    removeAll(thumbnailPath);
+  }
   try {
     const ok = withNotation(notation, () => engine!.ccall('leve_export', 'number', ['string', 'string', 'number', 'number'], [path, format, ...options]));
     // Item L10o: File > Save selection's (option 1 of .mscz and .mscx) with the score's selection empty
@@ -2493,7 +2500,7 @@ async function handle(data: EngineRequest): Promise<void> {
         const { result, transfer } =
           data.format === 'pdf' || data.format === 'svg'
             ? await drawFiles(data.format, data.name, data.options ?? [], data.notations ?? [data.notation ?? -1], data.title, data.scoreName)
-            : await write(data.format, data.name, data.options as [number, number] | undefined, data.notation ?? -1);
+            : await write(data.format, data.name, data.options as [number, number] | undefined, data.notation ?? -1, data.thumbnail);
         reply({ id: data.id, ok: true, result }, transfer);
         break;
       }

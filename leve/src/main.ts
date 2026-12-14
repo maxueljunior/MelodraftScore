@@ -1372,9 +1372,30 @@ async function openPartsDialog(opener: HTMLElement | null): Promise<void> {
 /** Writes the score of the tab shown, which is the one the engine has open (it holds one score at a time), or the
  *  notation of File > Export `target` names (item L7b). */
 async function writeScore(format: WriteFormat, name: string, options?: number[], target?: import('./saving').ExportTarget): Promise<WrittenFile[]> {
-  await currentInEngine();
+  const score = await currentInEngine();
   const { notation, notations, title, scoreName } = target ?? {};
-  return (await engine.request('write', { format, name, options, notation, notations, title, scoreName })).files;
+  const thumbnail = format === 'mscz' || format === 'mscx' ? await scoreThumbnail(score) : undefined;
+  return (await engine.request('write', { format, name, options, notation, notations, title, scoreName, thumbnail })).files;
+}
+
+/** Item L10u2: the thumbnail of a save (MscSaver's, Score::createThumbnail): page 1 of the score itself, printed, in
+ *  the page view (a continuous view is laid out in it for the drawing, as File > Export does, and back), as png.ts
+ *  draws it. Undefined when it could not be drawn: the file then gets the opened file's, as before. */
+async function scoreThumbnail(score: OpenScore): Promise<Uint8Array | undefined> {
+  try {
+    const [count] = (await engine.request('exportBegin', { notations: [-1] })).pageCounts;
+    try {
+      if (!count) return undefined;
+      const [{ writeThumbnail }, page] = await Promise.all([import('./png'), loadPage(0, -1, qimageDpi(1200))]);
+      return await writeThumbnail(page);
+    } finally {
+      const shown = await engine.request('exportEnd', {});
+      if (shown && score === current && scores.includes(score)) notationEdited(score, null, shown);
+    }
+  } catch (error) {
+    console.warn('the thumbnail was not drawn', error);
+    return undefined;
+  }
 }
 
 /** File > Export > PNG (item L6b): each page of the notation written (-1 the score itself; item L7b), drawn by the
