@@ -161,6 +161,7 @@
 #include "leveedit.h"
 #include "levedialogs.h"
 #include "leveinspector.h"
+#include "leveplugins.h"
 #include "levepalette.h"
 #include "levenoteinput.h"
 #include "levemusicxmlconfiguration.h"
@@ -6771,6 +6772,13 @@ char* leve_action_strings()
 char* leve_action_inspector()
 {
     return copyText(leve::inspectorJson(drawnScore()));
+}
+
+//! Item L10q: a request of the plugin running (leve::pluginRequest, leveplugins.h), which the worker's plugin runtime
+//! makes while the action "plugin-run" runs it. In the part "edit". Freed with leve_free.
+char* leve_action_plugin(const char* request)
+{
+    return copyText(leve::pluginRequest(request ? request : ""));
 }
 
 //! Item L10h5: what a properties dialog starts from (leve::dialogJson, levedialogs.h). In the part "edit". Freed with leve_free.

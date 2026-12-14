@@ -107,6 +107,7 @@
 #include "leveinspector.h"
 #include "levenoteinput.h"
 #include "levepalette.h"
+#include "leveplugins.h"
 #include "leveplayback.h"
 #include "levestyle.h"
 
@@ -9132,7 +9133,8 @@ bool leve::actionKnown(const std::string& code)
            || code == EDIT_STRINGS || code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG || code == PERCUSSION_DRUMSET
            || code == DRUM_NOTE || code == DRUM_APPLY || code == MIDI_INPUT || code == MIDI_REALTIME_ADVANCE || l10bAction(code)
            || l10cAction(code) || l10fAction(code) || textMoveCode(code) || code == PALETTE_APPLY || code == PALETTE_DROP || cellActionOf(code).family != CellFamily::NONE
-           || l10hAction(code) || lineAction(code) || lyricsActionCode(code) || code == COPY_LYRICS || code == PROJECT_PROPERTIES;
+           || l10hAction(code) || lineAction(code) || lyricsActionCode(code) || code == COPY_LYRICS || code == PROJECT_PROPERTIES
+           || leve::pluginAction(code);
 }
 
 const std::vector<std::pair<Note*, int> >& leve::midiNotesEntered()
@@ -9151,7 +9153,7 @@ bool leve::actionMayEdit(const std::string& code)
            || code == EDIT_KEY || code == EDIT_DRAG || code == PERCUSSION_DRUMSET || code == DRUM_APPLY || code == MIDI_INPUT
            || code == MIDI_REALTIME_ADVANCE || l10bAction(code) || l10cMayEdit(code) || l10fAction(code) || textMoveCode(code) || code == PALETTE_APPLY || code == PALETTE_DROP
            || cellActionOf(code).family != CellFamily::NONE || l10hAction(code) || lineAction(code) || lyricsActionCode(code)
-           || code == PROJECT_PROPERTIES;
+           || code == PROJECT_PROPERTIES || leve::pluginAction(code);
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -9550,6 +9552,9 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     } else if (code == SNAP_TO_PREVIOUS || code == SNAP_TO_NEXT) {
         //! Item L10h
         toggleSnap(score, code == SNAP_TO_NEXT);
+    } else if (leve::pluginAction(code)) {
+        //! Item L10q: a plugin run (its script, in the page's worker)
+        done = leve::pluginRun(score, args, out);
     } else if (leve::inspectorAction(code)) {
         //! Item L10h: the Properties panel
         done = leve::inspectorDo(score, code, args);

@@ -1,0 +1,203 @@
+/* Item L10q: Home > Plugins (pluginsPage.ts): the head with the search, the category and "Reload plugins", the lists
+   "Enabled" and "Disabled" as a grid of pictures, and a plugin's panel, docked at the bottom of the page. */
+.plug-page {
+  min-height: 100%;
+}
+.plug-hd {
+  flex-wrap: wrap;
+}
+.plug-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.plug-cat-l {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variation-settings: 'wdth' 110;
+  color: var(--ink-soft);
+}
+html:is(:lang(ja), :lang(zh)) .plug-cat-l {
+  letter-spacing: 0;
+}
+.plug-cat select {
+  height: var(--hit);
+  min-width: 190px;
+  padding: 0 34px 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%230d1120' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 8px center / 18px;
+  color: var(--ink);
+  font: inherit;
+  font-variation-settings: inherit;
+  appearance: none;
+  cursor: pointer;
+}
+.plug-cat select:hover {
+  background-color: var(--card);
+}
+.plug-sec {
+  border-top: 2px solid var(--ink);
+  padding-top: 12px;
+}
+.plug-h {
+  margin: 0 0 16px;
+  font-size: 16px;
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+}
+.plug-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 208px), 1fr));
+  gap: 22px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plug {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.plug img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  transition: box-shadow 0.2s var(--ease), translate 0.2s var(--ease);
+}
+.plug-name {
+  font-size: 15px;
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+  overflow-wrap: anywhere;
+  text-underline-offset: 3px;
+}
+.plug:hover img {
+  translate: 0 -2px;
+  box-shadow: 0 10px 20px rgb(13 17 32 / 20%), 0 2px 5px rgb(13 17 32 / 12%);
+}
+.plug:hover .plug-name {
+  text-decoration: underline;
+}
+.plug:focus-visible {
+  outline: 0;
+}
+.plug:focus-visible img {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+/* The plugin whose panel is open (ExtensionItem's selectionBorder) */
+.plug[aria-expanded='true'] img {
+  outline: 3px solid var(--sticker);
+  outline-offset: 3px;
+}
+.plug-page > .none {
+  margin: 0;
+}
+/* The panel (EnablePanel.qml): a card at the end of the page, held at the bottom of the view while the lists scroll */
+.plug-panel {
+  position: sticky;
+  bottom: 16px;
+  margin-top: auto;
+  padding: 18px 24px 20px;
+  display: grid;
+  gap: 12px;
+  background: var(--card);
+  border: 2px solid var(--ink);
+  box-shadow: 0 12px 32px rgb(13 17 32 / 22%), 0 2px 6px rgb(13 17 32 / 12%);
+}
+.plug-panel[hidden] {
+  display: none;
+}
+.plug-panel-hd {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.plug-panel-hd h2 {
+  margin-right: auto;
+  font-size: 20px;
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+}
+.plug-desc {
+  max-width: 68ch;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+.plug-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 0;
+}
+.plug-info div {
+  display: flex;
+  gap: 6px;
+}
+.plug-info dt {
+  font-weight: 700;
+}
+.plug-info dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.plug-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .plug img {
+    transition: none;
+  }
+  .plug:hover img {
+    translate: none;
+  }
+}
+/* (the scores' page hides its search there; this one keeps it) */
+@media (max-width: 1100px) {
+  .home .plug-hd .search {
+    display: flex;
+  }
+}
+@media (max-width: 600px) {
+  .plug-hd .search {
+    flex: 1 1 100%;
+    width: auto;
+  }
+  .plug-cat {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  /* (width 0: the list's longest category does not widen the row) */
+  .plug-cat select {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 0;
+  }
+  .plug-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 14px;
+  }
+  .plug-name {
+    font-size: 14px;
+  }
+  .plug-btns .btn {
+    flex: 1 1 auto;
+  }
+}

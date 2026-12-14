@@ -15598,4 +15598,124 @@ test.describe('light version', () => {
       await context.close();
     }
   });
+
+  // Item L10q: Plugins > Manage plugins…, Home > Plugins (search, category, the panel, Enable and Disable) and Color
+  // Notes run from the Plugins menu through the plugin API, undone as one change
+  test('Plugins: Home > Plugins and Color Notes', async ({ browser }) => {
+    const page = await downloadingPage(browser);
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const menu = page.getByRole('menu', { name: 'Plugins', exact: true });
+    const plugins = async () => {
+      await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+      await expect(menu).toBeVisible();
+    };
+    // No plugin is enabled at first (the desktop's): the menu has only Manage plugins…
+    await plugins();
+    await expect(menu.getByRole('menuitem')).toHaveText(['Gerenciar plugins...']);
+    await menu.getByRole('menuitem', { name: 'Gerenciar plugins...' }).click();
+    await expect(page.locator('#app')).toHaveAttribute('data-area', 'home');
+    const home = page.locator('[data-home="plugins"]');
+    await expect(home).toBeVisible();
+    await expect(page.locator('[data-home-page="plugins"]').first()).toHaveAttribute('aria-current', 'page');
+    await expect(home.getByRole('heading', { name: 'Plugins', exact: true })).toBeVisible();
+    const enabled = home.getByRole('region', { name: 'Habilitadas' });
+    const disabled = home.getByRole('region', { name: 'Desabilitadas' });
+    await expect(enabled).toBeHidden();
+    await expect(disabled.locator('.plug-name')).toHaveText([
+      'Color Notes', 'Courtesy Accidentals', 'Lilypond Lyrics', 'Mirror Intervals', 'Note Names', 'Retrograde', 'Tuning and temperaments',
+    ]);
+    // Each picture downloaded and shown
+    await expect.poll(() => disabled.locator('img').evaluateAll((images) => images.every((i) => (i as HTMLImageElement).naturalWidth === 512))).toBe(true);
+
+    // The search (the name, any case), and one that leaves nothing
+    const search = home.getByRole('searchbox', { name: 'Procurar plugins' });
+    await search.fill('NOTE');
+    await expect(disabled.locator('.plug-name')).toHaveText(['Color Notes', 'Note Names']);
+    await search.fill('zzz');
+    await expect(disabled).toBeHidden();
+    await expect(home.locator('.none')).toHaveText('Nenhum plugin corresponde a “zzz”.');
+    await search.fill('');
+    // The category
+    const category = home.getByRole('combobox', { name: 'Categoria' });
+    await expect(category.locator('option')).toHaveText(['Todos', 'Ferramentas de composição/arranjo', 'Cor das notas', 'Reproduzir', 'Letra']);
+    await category.selectOption({ label: 'Letra' });
+    await expect(disabled.locator('.plug-name')).toHaveText(['Lilypond Lyrics']);
+    await category.selectOption({ label: 'Todos' });
+    await expect(disabled.locator('.plug')).toHaveCount(7);
+    await expect(home.getByRole('button', { name: 'Recarregar plugins' })).toBeVisible();
+
+    // A plugin's panel: its description, version and shortcut; Escape closes it, the focus back on the card
+    const card = disabled.getByRole('button', { name: 'Color Notes' });
+    await card.click();
+    const panel = home.getByRole('region', { name: 'Color Notes' });
+    await expect(panel).toBeVisible();
+    await expect(card).toHaveAttribute('aria-expanded', 'true');
+    await expect(panel).toContainText('This plugin colors notes in the selection depending on their pitch as per the Boomwhackers convention');
+    await expect(panel.locator('.plug-info')).toHaveText(/Versão:\s*3\.5\s*Atalho:\s*Não definido/);
+    await expect(panel.getByRole('button', { name: 'Editar atalho' })).toHaveAttribute('aria-disabled', 'true');
+    await expect(panel.getByRole('button', { name: 'Habilitar' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(card).toBeFocused();
+    // Enable: the plugin moves to Enabled, kept for the next visit
+    await card.click();
+    await panel.getByRole('button', { name: 'Habilitar' }).click();
+    await expect(panel).toBeHidden();
+    await expect(enabled.locator('.plug-name')).toHaveText(['Color Notes']);
+    await expect(disabled.locator('.plug')).toHaveCount(6);
+    await expect(enabled.getByRole('button', { name: 'Color Notes' })).toBeFocused();
+    expect(await page.evaluate(() => localStorage.getItem('leve.plugins'))).toBe('["musescore://extensions/colornotes"]');
+    // And one the app cannot run yet, enabled: in the menu, off
+    await disabled.getByRole('button', { name: 'Note Names' }).click();
+    await home.getByRole('region', { name: 'Note Names' }).getByRole('button', { name: 'Habilitar' }).click();
+    await expect(enabled.locator('.plug-name')).toHaveText(['Color Notes', 'Note Names']);
+
+    // The Plugins menu: the enabled ones by category
+    await page.getByRole('navigation', { name: 'Áreas' }).getByRole('button', { name: 'Partitura' }).click();
+    await expect(page.locator('#app')).toHaveAttribute('data-area', 'score');
+    await plugins();
+    await expect(menu.getByRole('menuitem')).toHaveText(['Gerenciar plugins...', 'Cor das notas', 'Ferramentas de composição/arranjo']);
+    await menu.getByRole('menuitem', { name: 'Ferramentas de composição/arranjo' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Note Names' })).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+
+    // Color Notes without a selection: the whole score colored by pitch, one change, then nothing selected
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    await expect(undo).toBeDisabled();
+    // (without the elements' ids, which a save gives the elements without one at random)
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
+    const before = await mscx();
+    await plugins();
+    await menu.getByRole('menuitem', { name: 'Cor das notas' }).click();
+    await page.getByRole('menuitem', { name: 'Color Notes' }).click();
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Editar plugin’');
+    const colored = await mscx();
+    // (the Boomwhackers colors: C #e21c48, D #f99d1c, E #fff32b, G #009c95...)
+    const colors = new Set([...colored.matchAll(/<color r="(\d+)" g="(\d+)" b="(\d+)" a="255"\/>/g)].map((m) => m.slice(1).join(',')));
+    expect(colors.size).toBeGreaterThanOrEqual(5);
+    for (const color of colors) {
+      expect(['226,28,72', '242,102,34', '249,157,28', '255,204,51', '255,243,43', '188,216,95', '98,188,71', '0,156,149', '0,113,187', '94,80,161', '141,91,166', '207,62,150', '0,0,0']).toContain(color);
+    }
+    // (the selection the plugin made with select-all, dropped by its escape)
+    await expect(page.locator('#status')).toHaveText('triumph.mscz: 3 páginas');
+    // The engine lets the tab go (another shown), and it comes back with the plugin run again (its script kept with the
+    // change)
+    await openShort(page, 'tests/fixtures/note-input/base.mscz');
+    await page.evaluate(() => (window as unknown as { leveDropKept(): Promise<void> }).leveDropKept());
+    const tab = page.getByRole('tab', { name: /triumph/ });
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Editar plugin’', { timeout: 30_000 });
+    expect(await mscx()).toBe(colored);
+    // Undo: the score as it was
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(undo).toBeDisabled();
+    expect(await mscx()).toBe(before);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
 });

@@ -1443,7 +1443,7 @@ body.dropping .drop {
   line-height: 1.5;
   color: var(--ink-soft);
   font-variation-settings: 'wdth' 108;
-  max-width: 72ch;
+  max-width: 60ch;
 }
 /* Item L11: the strip that opens the guide "Your first score" (Home, over the recent scores; and the Learn page), with
    the four notes the guide makes, drawn by the app */

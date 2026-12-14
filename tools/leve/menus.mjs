@@ -568,7 +568,9 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // Item L10m: NotationActionController::toggleConcertPitch
   'Display concert pitch', 'Display transposed',
   // Item L10o: NotationProject::setMetaInfo (File > Project properties)
-  'Edit project properties'];
+  'Edit project properties',
+  // Item L10q: apiv1::Score::startCmd without a name (a plugin's change)
+  'Plugin edit'];
 // Item L10b: the names with a count (TranslatableString("undoableAction", "Add %Ln measure(s)", nullptr, count), a
 // <message numerus="yes">): every plural form of each translation, as Qt's tr picks one by the count (undoTitle on the
 // page); a language without a translation has the source's text, its %Ln the count
@@ -608,6 +610,8 @@ const notationSrc = [
   'src/notationscene/widgets/pagesettings.cpp',
   // (item L10o: Project properties)
   'src/project/internal/notationproject.cpp',
+  // (item L10q: a plugin's change)
+  'src/engraving/api/v1/score.cpp',
   // (items L10i8 and L10i10: the element popups' models)
   ...['harppedalpopupmodel.cpp', 'stringtuningssettingsmodel.cpp'].map((file) => join('src/notationscene/qml/MuseScore/NotationScene/elementpopups', file)),
   // (item L10f2: FretCanvas's "Edit fretboard diagram" and "Clear fretboard diagram")
@@ -2794,6 +2798,55 @@ export const TIMELINE_ROWS: InLanguages[] = ${JSON.stringify(timelineRows)};
 
 export const TIMELINE_TEXTS: Record<TimelineText, InLanguages> = ${JSON.stringify(Object.fromEntries(Object.entries(timelineTexts).map(([key, en]) => [key, timelineText(en)])))};
 `;
+// Item L10q: the texts of Home > Plugins and of the plugins' panel (PluginsPage.qml, ExtensionsListPanel.qml,
+// EnablePanel.qml and ExtensionsListModel), and the plugins' categories (ExtensionsProvider::knownCategories), in every
+// language, each checked in the file that has it.
+const outPlugins = 'leve/src/pluginsData.ts';
+const pluginSources = {
+  'src/appshell/qml/MuseScore/AppShell/HomePage/PluginsPage.qml': (ctx, en) => `qsTrc("${ctx}", "${en}")`,
+  'src/framework/extensions/qml/Muse/Extensions/ExtensionsListPanel.qml': (ctx, en) => `qsTrc("${ctx}", "${en}")`,
+  'src/framework/extensions/qml/Muse/Extensions/internal/EnablePanel.qml': (ctx, en) => `qsTrc("${ctx}", "${en}")`,
+  'src/framework/extensions/qml/Muse/Extensions/extensionslistmodel.cpp': (ctx, en) => `muse::qtrc("${ctx}", "${en}")`,
+  'src/framework/extensions/internal/extensionsprovider.cpp': (ctx, en) => `TranslatableString("${ctx}", "${en}")`,
+};
+const pluginSourceTexts = Object.entries(pluginSources).map(([file, form]) => ({ text: readFileSync(join(ms, file), 'utf8'), form }));
+const pluginText = (ctx, en) => {
+  if (!pluginSourceTexts.some(({ text, form }) => text.includes(form(ctx, en)))) throw new Error(`no "${en}" (${ctx}) in the plugins' files`);
+  return inLanguages(ctx, en);
+};
+const pluginTexts = {
+  plugins: ['appshell', 'Plugins'],
+  search: ['appshell', 'Plugins search'],
+  category: ['appshell', 'Category:'],
+  all: ['appshell', 'All'],
+  reload: ['extensions', 'Reload plugins'],
+  enabled: ['extensions', 'Enabled'],
+  disabled: ['extensions', 'Disabled'],
+  version: ['extensions', 'Version:'],
+  shortcut: ['extensions', 'Shortcut:'],
+  notDefined: ['extensions', 'Not defined'],
+  notSpecified: ['extensions', 'Not specified'],
+  editShortcut: ['extensions', 'Edit shortcut'],
+  enable: ['extensions', 'Enable'],
+  disable: ['extensions', 'Disable'],
+};
+const pluginCategories = {
+  'composing-arranging-tools': 'Composing/arranging tools',
+  'color-notes': 'Color notes',
+  playback: 'Playback',
+  lyrics: 'Lyrics',
+};
+const pluginsDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L10q: the texts of Home > Plugins (PluginsPage.qml), of the plugins' lists and panel (ExtensionsListPanel.qml,
+// EnablePanel.qml, ExtensionsListModel) and the plugins' categories (ExtensionsProvider::knownCategories, in its order),
+// in every language of the app (MuseScore's own translation; a text it has not translated is in English, as in the app).
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+type PluginText = ${Object.keys(pluginTexts).map((key) => `'${key}'`).join(' | ')};
+
+export const PLUGIN_TEXTS: Record<PluginText, InLanguages> = ${JSON.stringify(Object.fromEntries(Object.entries(pluginTexts).map(([key, [ctx, en]]) => [key, pluginText(ctx, en)])))};
+
+export const PLUGIN_CATEGORIES: Record<string, InLanguages> = ${JSON.stringify(Object.fromEntries(Object.entries(pluginCategories).map(([code, en]) => [code, pluginText('extensions', en)])))};
+`;
 const outMidiMapping = 'leve/src/midiMappingData.ts';
 const midiRemoteDir = join(ms, 'src/framework/midiremote');
 const midiRemoteSources = ['qml/Muse/MidiRemote/MidiDeviceMappingPage.qml', 'qml/Muse/MidiRemote/EditMidiMappingDialog.qml',
@@ -3056,6 +3109,7 @@ const outputs = {
   [outElementPopups]: elementPopupDataText,
   [outPiano]: pianoDataText,
   [outTimeline]: timelineDataText,
+  [outPlugins]: pluginsDataText,
   [outMidiMapping]: midiMappingDataText,
   [outStrings]: stringsDataText,
   [outKit]: kitDataText,

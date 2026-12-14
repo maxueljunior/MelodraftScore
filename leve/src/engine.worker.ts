@@ -30,6 +30,7 @@ import type { PatternTileAt } from './svgLayer';
 import type { SvgFaceOf } from './svgImage';
 import type { FilterAt } from './svgFilter';
 import { fontForBrowser } from './fonts';
+import { runPlugin, type PluginRun } from './pluginRuntime';
 import { displayNameOf, looksUpInstrumentsByName, zipEntries } from './scoreVersion';
 import {
   OPEN_SUFFIXES,
@@ -128,6 +129,9 @@ interface Engine {
   /** Called by the engine while the audio engine writes an exported file, and when the export ends (item L6c). */
   onExportProgress?: (current: number, total: number, stage: number) => void;
   onExportDone?: (id: number, ok: number, message: string) => void;
+  /** Item L10q: called by the engine's action "plugin-run" (leveplugins.cpp) with its args: runs the plugin's script
+   *  (pluginRuntime.ts), whose requests go to leve_action_plugin while it runs; 1 when it ran. */
+  leveRunPlugin?: (args: string) => number;
   /** The engine's parts (tools/leve/engine/leveparts.js, item L4d). */
   leveParts: LeveParts;
   /** Asked by the engine (item L3q2): whether the data file at `file` (its path under res/) is here already. While it
@@ -615,6 +619,9 @@ async function startEngine(files: Map<string, Uint8Array>): Promise<Engine> {
   putUserPalettes(e);
   translateInstruments(e);
   translateStatus(e);
+  // Item L10q: a plugin run (also one done again when a score opens again) calls the worker back to run its script
+  e.leveRunPlugin = (args) =>
+    runPlugin(JSON.parse(args) as PluginRun, (request) => onHeap(e, request, (pointer) => text(e.ccall('leve_action_plugin', 'number', ['number'], [pointer]))));
   // The default styles, read once as the desktop reads them when it starts (DefaultStyle::init): every score opened
   // or imported after it starts from the style for full score (EngravingProject::create), and every part made from
   // the style for parts. Their fonts are downloaded when a score or a part first lays them out.

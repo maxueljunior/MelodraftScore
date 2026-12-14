@@ -108,10 +108,10 @@ export const PARTS = [
   // (levenoteinput.cpp, by 3 above; what the Braille panel calls too goes back to the engine, by 4). Item L10g: and the
   // palettes (levepalette.cpp, with MuseScore's palettecreator.cpp in it). Item L10h: the Properties panel
   // (leveinspector.cpp); item L10h5: and the properties dialogs (levedialogs.cpp);
-  // item L10j: and the style (levestyle.cpp)
+  // item L10j: and the style (levestyle.cpp); item L10q: and the plugins' runtime (leveplugins.cpp)
   {
     name: 'edit',
-    objects: /\/leve_engine\.dir\/(leveedit|levepalette|leveinspector|levedialogs|levestyle)\.cpp\.o$/,
+    objects: /\/leve_engine\.dir\/(leveedit|levepalette|leveinspector|levedialogs|levestyle|leveplugins)\.cpp\.o$/,
     functions: /^leve_action(_|$)/,
     noVirtuals: true,
   },

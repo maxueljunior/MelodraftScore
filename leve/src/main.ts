@@ -65,6 +65,7 @@ import { AudioOutputs, canChooseOutput, keepOutput, keptOutput, setContextSink, 
 import { MidiDevices } from './midiDevices';
 import { MidiNoteInput, type MidiActionResult, type NoteInputMethodCode } from './midiInput';
 import { MIDI_MAPPINGS_STORE, MidiRemote, type MmcAction } from './midiRemote';
+import { pluginMenuItems, type Plugin, type PluginAction } from './plugins';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 import type { GuideSignal } from './guide';
@@ -2687,12 +2688,33 @@ async function openRecent(id: string): Promise<void> {
 $('#search').addEventListener('input', () => void renderRecent());
 
 for (const button of $$<HTMLButtonElement>('[data-home-page]')) {
-  button.addEventListener('click', () => {
-    for (const other of $$('[data-home-page]')) other.removeAttribute('aria-current');
-    button.setAttribute('aria-current', 'page');
-    for (const page of $$('[data-home]')) page.hidden = page.dataset.home !== button.dataset.homePage;
-  });
+  button.addEventListener('click', () => showHomePage(button.dataset.homePage!));
 }
+/** Shows one of Home's pages (the rail's Scores, Plugins, Learn…). Item L10q: Plugins is built, with its own code and
+ *  pictures, when first shown. */
+function showHomePage(name: string): void {
+  for (const other of $$('[data-home-page]')) {
+    if (other.dataset.homePage === name) other.setAttribute('aria-current', 'page');
+    else other.removeAttribute('aria-current');
+  }
+  for (const page of $$('[data-home]')) page.hidden = page.dataset.home !== name;
+  if (name === 'plugins') void import('./pluginsPage').then(({ showPluginsPage }) => showPluginsPage($('[data-home="plugins"]')));
+}
+/** Item L10q: Plugins > Manage plugins… (ExtensionsUiActions' "manage-plugins": Home > Plugins, the home page shown). */
+function managePlugins(): void {
+  setArea('home');
+  showHomePage('plugins');
+}
+/** Item L10q: a plugin's action from the Plugins menu, done as the engine's action "plugin-run" (undone as one change). */
+async function runPluginAction(plugin: Plugin, pluginAction: PluginAction): Promise<void> {
+  const result = await noteAction('plugin-run', JSON.stringify({ source: pluginAction.source, func: pluginAction.func }));
+  if (result && !result.done) tell(t('pluginFailed', plugin.title));
+}
+const pluginsHost = {
+  run: (plugin: Plugin, pluginAction: PluginAction) => void runPluginAction(plugin, pluginAction),
+  canRun: () => needsScore.enabled(),
+  why: () => t('noScoreOpen'),
+};
 
 // --- Opening: the button, Ctrl+O, drag and drop
 
@@ -6120,6 +6142,7 @@ const COMMANDS: Record<string, Command> = {
   'file-save-selection': { ...needsScore, run: () => void save('selection') },
   'project-properties': { ...needsScore, run: () => void noteAction('project-properties') },
   quit: { run: () => void quit() },
+  'manage-plugins': { run: managePlugins },
   'file-export': { ...needsScore, run: () => void exportScore() },
   parts: {
     ...needsScore,
@@ -6554,6 +6577,8 @@ function topItems(index: number): MenuNode[] {
     const at = list.findIndex((entry) => entry !== 0 && entry.c === 'ask-help');
     nodes.splice(at + 1, 0, { label: t('guideMenu'), run: () => void openGuide() });
   }
+  // Item L10q: the enabled plugins, after Manage plugins…
+  if (TOP[index] === 'menuPlugins') nodes.push(...pluginMenuItems(pluginsHost));
   return nodes;
 }
 const menuBar = new MenuBar(
