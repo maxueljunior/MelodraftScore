@@ -1,0 +1,130 @@
+/* View > Timeline (timeline.ts, item L10n2), downloaded with it. A band under the score (the desktop's dock at the
+   bottom): a head with the panel's name and its close, then the rows' names on the left and the rows
+   (a canvas under a scroller of their size). The names line up with the rows: 20 pixels each (timeline.h's
+   _gridHeight), the meta rows on top, the staves' under a 3-pixel gap. The rows have room for the meta rows, three
+   staves and a scroll bar (the desktop's dock, 200 pixels high, for one staff); two staves on a phone. The tokens are
+   style.css's. */
+.timeline {
+  grid-area: time;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--card);
+  border-top: 1px solid var(--ink);
+}
+.timeline[hidden] {
+  display: none;
+}
+.tl-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: calc(var(--hit) + 4px);
+  padding: 0 4px 0 14px;
+}
+.tl-head h2 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tl-body {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: 156px minmax(0, 1fr);
+  /* (7 rows and the gap, 143 pixels; 20 a staff; 16 the scroll bar; 1 the rule) */
+  height: calc(143px + 3 * 20px + 16px + 1px);
+  border-top: 1px solid var(--rule);
+}
+.tl-names {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--ink);
+  font-size: 12px;
+  line-height: 19px;
+}
+.tl-names ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tl-names li {
+  height: 20px;
+  padding: 0 8px 0 10px;
+  border-bottom: 1px solid var(--rule);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tl-meta-names {
+  flex: none;
+  position: relative;
+  z-index: 1;
+  background: var(--card);
+  /* (the separator under the meta rows, as the rows': 2 pixels of ink in the 3-pixel gap) */
+  border-bottom: 2px solid var(--ink);
+  margin-bottom: 1px;
+}
+.tl-meta-names li:last-child {
+  border-bottom: 0;
+}
+.tl-meta-names li {
+  color: var(--ink-soft);
+}
+.tl-staff-box {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.tl-staff-names {
+  will-change: transform;
+}
+.tl-staff-names li {
+  font-weight: 600;
+}
+/* A part that is not shown (Instruments: its eye closed): its name paler, as its row */
+.tl-staff-names li.off {
+  color: var(--ink-soft);
+  font-weight: 400;
+  font-style: italic;
+}
+.tl-view {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.tl-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+}
+.tl-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.tl-size {
+  pointer-events: none;
+}
+@media (max-width: 600px) {
+  .tl-head {
+    padding-left: 10px;
+  }
+  .tl-body {
+    grid-template-columns: 104px minmax(0, 1fr);
+    height: calc(143px + 2 * 20px + 16px + 1px);
+  }
+}

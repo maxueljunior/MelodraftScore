@@ -45,6 +45,7 @@
 
 #include "leveedit.h"
 #include "levenoteinput.h"
+#include "levetimeline.h"
 
 using namespace muse;
 using namespace mu::engraving;
@@ -2527,7 +2528,7 @@ std::string leve::selectionInfo(const Score* score)
     return info.simplified().toStdString();
 }
 
-RectF leve::selectionShowRect(const Score* score, const EngravingItem* el)
+RectF leve::selectionShowRect(const Score* score, const EngravingItem* el, int staffIndex)
 {
     //! NotationInteraction::showItem: the element's measure, with 3 spaces around it
     if (!score || !el) {
@@ -2576,7 +2577,142 @@ RectF leve::selectionShowRect(const Score* score, const EngravingItem* el)
         return RectF();
     }
     const double border = score->style().spatium() * 3;
+    //! Item L10n2: with a staff, the box of that staff in the system (the Timeline's showItem(measure, staff))
+    const System* sys = m->system();
+    if (staffIndex >= 0 && static_cast<size_t>(staffIndex) < sys->staves().size()) {
+        const RectF stave(sys->canvasBoundingRect().left(), sys->staffCanvasYpage(staffIndex), sys->width(),
+                          sys->staff(staffIndex)->bbox().height());
+        return m->canvasBoundingRect().intersected(stave).adjusted(-border, -border, border, border);
+    }
     return m->canvasBoundingRect().adjusted(-border, -border, border, border);
+}
+
+bool leve::selectionTimeline(Score* score, const std::string& what, int modifiers, SelectionClick& out)
+{
+    if (!score) {
+        return false;
+    }
+    std::istringstream in(what);
+    std::string kind;
+    in >> kind;
+    int a = -1;
+    int b = -1;
+    in >> a >> b;
+    out.wasRange = score->selection().isRange();
+    const SelectionBefore before(score->selection());
+    s_play = nullptr;
+    const auto measureAt = [score](int column) {
+        Measure* m = score->firstMeasure();
+        for (int i = 0; m && i < column; ++i) {
+            m = m->nextMeasure();
+        }
+        return column >= 0 ? m : nullptr;
+    };
+    //! (mmRests: a measure under one is selected as it, Timeline::mousePressEvent's "Focus selection of mmRests")
+    const auto mmMeasure = [](Measure* m) {
+        if (m && m->mmRest()) {
+            return m->mmRest();
+        }
+        if (m && m->mmRestCount() == -1) {
+            return m->prevMeasureMM();
+        }
+        return m;
+    };
+    bool seek = true;
+    if (kind == "none") {
+        leve::selectionClear(score);
+        seek = false;
+    } else if (kind == "measures") {
+        //! the Measures row: the measure shown, nothing selected nor sought
+        Measure* m = measureAt(a);
+        if (!m) {
+            return false;
+        }
+        out.show = m;
+        seek = false;
+    } else if (kind == "cell") {
+        Measure* m = measureAt(a);
+        if (!m || b < 0 || static_cast<size_t>(b) >= score->nstaves()) {
+            return false;
+        }
+        //! (a staff that is not shown: nothing)
+        if (!score->staff(b)->show()) {
+            out.changed = false;
+            out.isRange = out.wasRange;
+            return true;
+        }
+        Measure* target = mmMeasure(m);
+        SelectionClick selected;
+        if (modifiers == 1) {
+            if (target) {
+                notationSelect(score, { target }, SelectType::RANGE, static_cast<staff_idx_t>(b), false, selected);
+            }
+        } else if (modifiers == 2) {
+            if (score->selection().isNone()) {
+                if (target) {
+                    notationSelect(score, { target }, SelectType::RANGE, 0, false, selected);
+                    notationSelect(score, { target }, SelectType::RANGE, score->nstaves() - 1, false, selected);
+                }
+            } else {
+                leve::selectionClear(score);
+            }
+        } else if (target) {
+            notationSelect(score, { target }, SelectType::SINGLE, static_cast<staff_idx_t>(b), false, selected);
+        }
+        if (target) {
+            out.show = target;
+            out.showStaff = b;
+        }
+    } else if (kind == "meta") {
+        const std::vector<TimelineMeta> metas = leve::timelineMetas(score);
+        if (a < 0 || static_cast<size_t>(a) >= metas.size()) {
+            return false;
+        }
+        const TimelineMeta& meta = metas[a];
+        if (!meta.measure) {
+            out.changed = false;
+            out.isRange = out.wasRange;
+            return true;
+        }
+        //! showItem(currMeasure, 0), and the value's elements selected: a segment's on every track, a key or time
+        //! signature's first element of each staff in its measure, else the element (or the measure)
+        out.show = meta.measure;
+        out.showStaff = 0;
+        SelectionClick selected;
+        if (meta.segment) {
+            std::vector<EngravingItem*> elements;
+            for (track_idx_t track = 0; track < score->nstaves() * VOICES; ++track) {
+                if (EngravingItem* e = meta.segment->element(track)) {
+                    elements.push_back(e);
+                }
+            }
+            if (elements.empty()) {
+                leve::selectionClear(score);
+            } else {
+                notationSelect(score, elements, SelectType::REPLACE, 0, false, selected);
+            }
+        } else if (meta.element) {
+            notationSelect(score, { meta.element }, SelectType::REPLACE, 0, false, selected);
+        } else {
+            notationSelect(score, { meta.measure }, SelectType::REPLACE, 0, false, selected);
+        }
+    } else {
+        return false;
+    }
+    //! Timeline::seekSelection: the playback to the selection's earliest element
+    const std::vector<EngravingItem*>& elements = score->selection().elements();
+    if (seek && !elements.empty()) {
+        const EngravingItem* toSeek = elements.front();
+        for (const EngravingItem* element : elements) {
+            if (element->tick() <= toSeek->tick()) {
+                toSeek = element;
+            }
+        }
+        out.seekTick = toSeek->tick().ticks();
+    }
+    out.changed = before.changed(score->selection());
+    out.isRange = score->selection().isRange();
+    return true;
 }
 
 std::string leve::selectionSave(Score* score)

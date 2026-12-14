@@ -1,0 +1,9 @@
+// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L10n2: the texts of View > Timeline (timeline.cpp, muse::qtrc("notation/timeline")): the meta rows' names, in
+// Timeline::_metas's order, the word of a measure's tooltip and the custom key signature's tooltip, in every language
+// of the app (MuseScore's own translation; a text it has not translated is in English, as in the app).
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export const TIMELINE_ROWS: InLanguages[] = [{"en":"Tempo","pt":"Andamento","es":"Tempo","fr":"Tempo","de":"Tempo","ja":"テンポ","zh":"速度"},{"en":"Time signature","pt":"Fórmula de compasso","es":"Indicación de compás:","fr":"Indication de mesure","de":"Taktart","ja":"拍子記号","zh":"拍号"},{"en":"Rehearsal mark","pt":"Marcação de ensaio","es":"Guía de ensayo","fr":"Repère","de":"Übungsmarke","ja":"練習番号","zh":"排练号"},{"en":"Key signature","pt":"Armaduras de clave","es":"Armadura","fr":"Armure","de":"Tonart","ja":"調号","zh":"调号"},{"en":"Barlines","pt":"Barras de compasso","es":"Barras de compás","fr":"Barres de mesure","de":"Taktstriche","ja":"縦線","zh":"小节线"},{"en":"Jumps and markers","pt":"Saltos e marcadores","es":"Saltos y marcadores","fr":"Sauts et repères","de":"Sprünge und Sprungmarken","ja":"ジャンプとマーカー","zh":"跳转与反复"},{"en":"Measures","pt":"Compassos","es":"Compases","fr":"Mesures","de":"Takte","ja":"小節","zh":"小节"}];
+
+export const TIMELINE_TEXTS: Record<'measure' | 'customKey', InLanguages> = {"measure":{"en":"Measure","pt":"Compasso","es":"Compás","fr":"Mesure","de":"Takt","ja":"小節","zh":"小节"},"customKey":{"en":"Custom key signature","pt":"Armadura de clave personalizada","es":"Armadura personalizada","fr":"Personnaliser l'armure","de":"Benutzerdefinierte Tonart","ja":"カスタム調号","zh":"自定义调号"}};

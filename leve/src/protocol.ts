@@ -753,6 +753,20 @@ export interface LassoRect {
   y2: number;
 }
 
+/** Item L10n2: View > Timeline's rows (leve::timelineJson): each measure's number and the irregular ones (the Measures
+ *  row writes "( )" for them), each staff's name (its part's) and whether its part is shown, a text per staff with a digit per
+ *  measure (1: notes in it, 2: selected), and the meta rows' values in the desktop's order: [row (0 Tempo to 5 Jumps and
+ *  markers), measure, text, tooltip, at the measure's end, stagger (0 the row's, 1 the markers', 2 the jumps'), the
+ *  barline's type for its picture or 0, selected, a press selects it]. `range`: the selection is a range. */
+export interface TimelineData {
+  measures: number[];
+  irregular: number[];
+  staves: [string, boolean][];
+  cells: string[];
+  metas: [number, number, string, string, number, number, number, number, number][];
+  range: boolean;
+}
+
 /** The selection in the notation shown (item L5j, leve_select): what the view draws of it. `pages`: the pages with a
  *  selected element or a piece of the range (each drawn again with 'selectionPage'); `rects`: the range's area,
  *  [page, x, y, w, h] in the units of the page's draw commands; `pen`: the least width of the range's outline in the
@@ -1336,6 +1350,8 @@ export type EngineRequest =
   | { id: number; type: 'selectClear' }
   /** The selection as it is (after the view changed). */
   | { id: number; type: 'selection' }
+  /** Item L10n2: View > Timeline's rows for the notation shown (leve_timeline_json); null without a score. */
+  | { id: number; type: 'timeline' }
   /** The selected elements of a page, drawn in their selection colors (leve_selection_page_json); null when it has none.
    *  Item L10m6: `region`, only those in that part of the page, as the 'page' request's (leve_selection_region_json). */
   | { id: number; type: 'selectionPage'; index: number; region?: [number, number, number, number] }
@@ -1575,6 +1591,7 @@ export type EngineResult = {
   select: { selection: SelectionState; play: PlayState | null };
   selectClear: { selection: SelectionState; play: PlayState | null };
   selection: { selection: SelectionState; play: PlayState | null };
+  timeline: TimelineData | null;
   contextMenu: ContextMenuState | null;
   selectionPage: DrawnPage | null;
   continuousPanel: ContinuousPanel | null;

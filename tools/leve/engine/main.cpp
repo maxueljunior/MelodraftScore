@@ -154,6 +154,7 @@
 #include "leveimportconfiguration.h"
 #include "leveplayback.h"
 #include "leveselection.h"
+#include "levetimeline.h"
 #include "levebraille.h"
 #include "leveedit.h"
 #include "levedialogs.h"
@@ -3241,7 +3242,7 @@ static std::string selectionJson(leve::SelectionClick click)
     //! Item L5j2: where the view goes to show an element (NotationInteraction::showItem), the page its rectangle's
     //! middle is on
     std::string show = "null";
-    const RectF showRect = leve::selectionShowRect(score, click.show);
+    const RectF showRect = leve::selectionShowRect(score, click.show, click.showStaff);
     if (!showRect.isEmpty()) {
         for (const Page* page : score->pages()) {
             if (!page->ldata()->bbox().translated(page->pos()).contains(showRect.center())) {
@@ -3410,6 +3411,20 @@ char* leve_selection()
     return copyText(selectionJson(click));
 }
 
+//! Item L10n2: View > Timeline's rows for the notation shown, as leve::timelineJson gives them (the key signatures' and
+//! barlines' names in the app's language, as the status bar's), or null without a score
+char* leve_timeline_json()
+{
+    Score* score = drawnScore();
+    if (!score) {
+        return nullptr;
+    }
+    s_statusScope = true;
+    const std::string json = leve::timelineJson(score);
+    s_statusScope = false;
+    return copyText(json);
+}
+
 //! Item L5j2: a selection action by its code, as the keyboard runs it (leve::selectionAction). Returns the selection,
 //! with "play" when the page is to make the element heard (leve_play_element) and "show" where the view goes; null
 //! for a code it does not know. Item L10i2: "find " and a text, Find / Go to (Ctrl+F) searching it.
@@ -3434,6 +3449,13 @@ char* leve_select_action(const char* code)
     //! Item L10i5: "more <what>", Select > More…'s OK (leve::selectDialogApply)
     if (std::strncmp(code, "more ", 5) == 0) {
         return leve::selectDialogApply(score, code + 5, click) ? copyText(selectionJson(click)) : nullptr;
+    }
+    //! Item L10n2: "timeline <modifiers> <what>", a press on View > Timeline (leve::selectionTimeline)
+    if (std::strncmp(code, "timeline ", 9) == 0) {
+        char* end = nullptr;
+        const int modifiers = static_cast<int>(std::strtol(code + 9, &end, 10));
+        const std::string what = end && *end == ' ' ? std::string(end + 1) : std::string();
+        return leve::selectionTimeline(score, what, modifiers, click) ? copyText(selectionJson(click)) : nullptr;
     }
     //! Item L10i6: "page-end" (NotationViewInputController::endOfScore) changes no selection: the rectangle of the last
     //! measure (lastMeasureMM's canvasBoundingRect) and 5 spaces of the score's, as "end": [page, x, y, w, h, space], in

@@ -246,6 +246,7 @@ input {
     'note note note' auto
     'rail panel desk' minmax(0, 1fr)
     'rail panel find' auto
+    'rail panel time' auto
     'rail panel drum' auto
     'rail panel piano' auto
     'stat stat stat' auto / 80px 300px minmax(0, 1fr);
@@ -260,7 +261,7 @@ input {
     'rail main' minmax(0, 1fr) / 80px minmax(0, 1fr);
 }
 .app.no-note {
-  grid-template-rows: auto auto 0 minmax(0, 1fr) auto auto auto auto;
+  grid-template-rows: auto auto 0 minmax(0, 1fr) auto auto auto auto auto;
 }
 .app.no-note .note,
 .app.no-tp .tp,
@@ -809,6 +810,21 @@ input {
 }
 .rb:focus-visible {
   outline-offset: -3px;
+}
+/* The rail's More while what it holds is open (a panel it lists, or the Timeline's band, L10n2): a cobalt dot by its
+   icon, so the open thing is findable */
+.rb.holds-open {
+  position: relative;
+}
+.rb.holds-open::after {
+  content: '';
+  position: absolute;
+  top: 9px;
+  left: calc(50% + 9px);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--jacket);
 }
 /* (item L9r23: the Percussion panel's button while the legacy panel is used) */
 .rb:disabled {
@@ -1602,7 +1618,7 @@ body.mnemonics .menubar u {
   margin: 4px 0;
 }
 
-/* Messages: over the bands under the score (--dock, their height: Drumset tools and the piano keyboard) */
+/* Messages: over the bands under the score (--dock, their height: Drumset tools, the piano keyboard and the Timeline) */
 .toast {
   position: fixed;
   left: 50%;
@@ -2600,6 +2616,7 @@ body.mnemonics .menubar u {
       'tool' auto
       'desk' minmax(0, 1fr)
       'find' auto
+      'time' auto
       'drum' auto
       'piano' auto
       'note' auto

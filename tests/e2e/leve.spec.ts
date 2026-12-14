@@ -9243,6 +9243,123 @@ test.describe('light version', () => {
     }
   });
 
+  // Item L10n2: View > Timeline (F12), a band under the score with the meta rows and the grid of measures by staff
+  test('Timeline: the meta rows and the measures by staff under the score, which select', async ({ page, browser }) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    const fetched: string[] = [];
+    page.on('request', (request) => fetched.push(request.url()));
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/canvas/reunion.mscz');
+    await expect(page.locator('#score canvas.page[data-drawn]').first()).toBeAttached({ timeout: 60_000 });
+    expect(fetched.some((url) => /\/timeline-[^/]*\.(js|css)$/.test(url))).toBe(false);
+
+    type State = { measures: number; staves: string[]; metas: { row: number; text: string; selected: boolean }[]; cells: string[]; selected: string[]; range: boolean };
+    const state = () => page.evaluate(() => (window as unknown as { leveTimelineState(): State | null }).leveTimelineState());
+    const pointOf = (target: { column: number; staff: number } | { meta: string } | { measures: number }) =>
+      page.evaluate((t) => (window as unknown as { leveTimelinePoint(t: unknown): { x: number; y: number } | null }).leveTimelinePoint(t), target);
+    const band = page.locator('#timeline');
+    const button = page.locator('#rail-timeline');
+    const desk = page.locator('#score');
+
+    // F12 opens it under the score, room for the meta rows and three staves, its code downloaded then
+    await desk.focus();
+    await page.keyboard.press('F12');
+    await expect(band).toBeVisible();
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(fetched.some((url) => /\/timeline-[^/]*\.js$/.test(url))).toBe(true);
+    const [deskBox, bandBox] = [(await desk.boundingBox())!, (await band.boundingBox())!];
+    expect(Math.round(bandBox.height)).toBe(1 + 36 + 220);
+    expect(bandBox.y).toBeGreaterThanOrEqual(deskBox.y + deskBox.height - 1);
+    await expect(band.getByRole('heading', { name: 'Linha do tempo' })).toBeVisible();
+    // The meta rows' names in the app's language, then a row per staff named by its part
+    await expect(band.locator('.tl-meta-names li')).toHaveText(['Andamento', 'Fórmula de compasso', 'Marcação de ensaio', 'Armaduras de clave', 'Barras de compasso', 'Saltos e marcadores', 'Compassos']);
+    await expect.poll(async () => (await state())?.measures ?? 0).toBeGreaterThan(10);
+    const shown = (await state())!;
+    await expect(band.locator('.tl-staff-names li')).toHaveCount(shown.staves.length);
+    // reunion: the piano's two staves; the tempo, the time signature and the key at the start, each in its row
+    expect(shown.staves).toEqual(['Piano', 'Piano']);
+    expect(shown.metas.some((m) => m.row === 0 && m.text.startsWith('Andante con moto'))).toBe(true);
+    expect(shown.metas.some((m) => m.row === 1 && /^\d+\/\d+$/.test(m.text))).toBe(true);
+    expect(shown.metas.some((m) => m.row === 3 && m.text === '1♭')).toBe(true);
+    expect(shown.selected.every((row) => !row.includes('1'))).toBe(true);
+
+    // A press on a measure of a staff selects it, as a range
+    const press = async (target: Parameters<typeof pointOf>[0], modifiers: string[] = []) => {
+      const point = (await pointOf(target))!;
+      for (const key of modifiers) await page.keyboard.down(key);
+      await page.mouse.click(point.x, point.y);
+      for (const key of modifiers) await page.keyboard.up(key);
+    };
+    await press({ column: 2, staff: 0 });
+    await expect.poll(async () => (await state())?.selected[0].slice(0, 5)).toBe('00100');
+    expect((await state())!.range).toBe(true);
+    // Shift extends the range to a measure of another staff
+    await press({ column: 4, staff: 1 }, ['Shift']);
+    await expect.poll(async () => (await state())?.selected.slice(0, 2).map((row) => row.slice(0, 6))).toEqual(['001110', '001110']);
+    // Ctrl with a selection clears it; without one, it selects the whole measure
+    await press({ column: 3, staff: 0 }, ['Control']);
+    await expect.poll(async () => (await state())?.selected.every((row) => !row.includes('1'))).toBe(true);
+    await press({ column: 3, staff: 0 }, ['Control']);
+    await expect.poll(async () => (await state())?.selected.every((row) => row.slice(0, 5) === '00010')).toBe(true);
+    // A value of a meta row selects its elements, and is marked
+    const timeSig = shown.metas.find((m) => m.row === 1)!.text;
+    await press({ meta: timeSig });
+    await expect.poll(async () => (await state())?.metas.find((m) => m.row === 1)?.selected).toBe(true);
+    // An edit reads the rows again: a measure with notes, its notes deleted, is empty; undone, it has them again
+    const column = shown.cells[0].indexOf('1');
+    expect(column).toBeGreaterThanOrEqual(0);
+    await press({ column, staff: 0 });
+    const notes = async () => Number((await state())?.cells[0][column]) & 1;
+    await expect.poll(async () => (await state())?.cells[0][column]).toBe('3');
+    await desk.focus();
+    await page.keyboard.press('Delete');
+    await expect.poll(notes).toBe(0);
+    await page.keyboard.press('Control+z');
+    await expect.poll(notes).toBe(1);
+
+    // The band's close hides it, the focus back on the rail's button; View > Timeline shows it again, checked
+    await band.getByRole('button', { name: 'Fechar o painel' }).click();
+    await expect(band).toBeHidden();
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+    await page.getByRole('menuitem', { name: 'Visualizar' }).click();
+    const item = page.getByRole('menuitemcheckbox', { name: /^Linha do tempo/ });
+    await expect(item).toHaveAttribute('aria-checked', 'false');
+    await item.click();
+    await expect(band).toBeVisible();
+    expect(errors).toEqual([]);
+
+    // On a tablet (its rail button) and a phone (the rail's "More"): across the window under the score; a tap selects
+    for (const [width, height] of [[820, 1180], [390, 844]]) {
+      const context = await browser.newContext({ locale: 'pt-BR', viewport: { width, height }, hasTouch: true });
+      const touch = await context.newPage();
+      await start(touch);
+      await touch.locator('#file').setInputFiles('tests/fixtures/canvas/reunion.mscz');
+      await expect(touch.locator('#score canvas.page[data-drawn]').first()).toBeAttached({ timeout: 60_000 });
+      if (width > 600) await touch.locator('#rail-timeline').tap();
+      else {
+        await touch.locator('#rail-more').tap();
+        await touch.getByRole('menuitemcheckbox', { name: 'Linha do tempo' }).tap();
+      }
+      const touchBand = touch.locator('#timeline');
+      await expect(touchBand).toBeVisible();
+      const box = (await touchBand.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(width + 0.5);
+      if (width <= 600) expect(Math.round(box.width)).toBe(width);
+      const touchState = () => touch.evaluate(() => (window as unknown as { leveTimelineState(): State | null }).leveTimelineState());
+      await expect.poll(async () => (await touchState())?.measures ?? 0).toBeGreaterThan(10);
+      const cell = (await touch.evaluate(() => (window as unknown as { leveTimelinePoint(t: unknown): { x: number; y: number } | null }).leveTimelinePoint({ column: 1, staff: 0 })))!;
+      await touch.touchscreen.tap(cell.x, cell.y);
+      await expect.poll(async () => (await touchState())?.selected[0].slice(0, 3)).toBe('010');
+      await context.close();
+    }
+  });
+
   // Item L10j2: the pages the desktop has in QML: what a style turns off or hides, the pictures, the sizes, the texts and
   // the reset buttons of more than one style
   test('Format > Style: the pages of the measure numbers, the time signatures and the lines', async ({ page }) => {

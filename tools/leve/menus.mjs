@@ -2724,6 +2724,26 @@ export const PIANO_OCTAVES: InLanguages[] = ${JSON.stringify(pianoOctaves)};
 // (the action's description, else its title) with their IconCode; and the pitch names of RemoteEvent::name
 // (muse::pitchToString: the sharps, with the octave, qtrc("global/pitchName")), for 0 to 127, in English and in each
 // language whose names differ.
+// Item L10n2: the texts of View > Timeline (timeline.cpp: muse::qtrc("notation/timeline", ...)): its meta rows' names,
+// in Timeline::_metas's order, the measures' tooltip's word and the custom key signature's tooltip, in every language,
+// each checked in the file.
+const outTimeline = 'leve/src/timelineData.ts';
+const timelineSource = readFileSync(join(ms, 'src/notationscene/widgets/timeline.cpp'), 'utf8');
+const timelineText = (en) => {
+  if (!timelineSource.includes(`muse::qtrc("notation/timeline", "${en}")`)) throw new Error(`no "${en}" in timeline.cpp`);
+  return inLanguages('notation/timeline', en);
+};
+const timelineRows = ['Tempo', 'Time signature', 'Rehearsal mark', 'Key signature', 'Barlines', 'Jumps and markers', 'Measures'].map(timelineText);
+const timelineDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L10n2: the texts of View > Timeline (timeline.cpp, muse::qtrc("notation/timeline")): the meta rows' names, in
+// Timeline::_metas's order, the word of a measure's tooltip and the custom key signature's tooltip, in every language
+// of the app (MuseScore's own translation; a text it has not translated is in English, as in the app).
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export const TIMELINE_ROWS: InLanguages[] = ${JSON.stringify(timelineRows)};
+
+export const TIMELINE_TEXTS: Record<'measure' | 'customKey', InLanguages> = ${JSON.stringify({ measure: timelineText('Measure'), customKey: timelineText('Custom key signature') })};
+`;
 const outMidiMapping = 'leve/src/midiMappingData.ts';
 const midiRemoteDir = join(ms, 'src/framework/midiremote');
 const midiRemoteSources = ['qml/Muse/MidiRemote/MidiDeviceMappingPage.qml', 'qml/Muse/MidiRemote/EditMidiMappingDialog.qml',
@@ -2985,6 +3005,7 @@ const outputs = {
   [outSelectDialog]: selectDialogDataText,
   [outElementPopups]: elementPopupDataText,
   [outPiano]: pianoDataText,
+  [outTimeline]: timelineDataText,
   [outMidiMapping]: midiMappingDataText,
   [outStrings]: stringsDataText,
   [outKit]: kitDataText,

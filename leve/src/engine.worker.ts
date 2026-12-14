@@ -49,6 +49,7 @@ import {
   type ScoreOrders,
   type SelectionState,
   type ContextMenuState,
+  type TimelineData,
   type LayoutState,
   type UndoHistory,
   type SelectionFilterState,
@@ -2526,6 +2527,13 @@ async function handle(data: EngineRequest): Promise<void> {
         if (!engine || !opened) throw new Error('no score is open');
         reply({ id: data.id, ok: true, result: selectionReply(text(engine.ccall('leve_selection', 'number'))) });
         break;
+      case 'timeline': {
+        // Item L10n2: View > Timeline's rows (leve_timeline_json)
+        if (!engine || !opened) throw new Error('no score is open');
+        const json = text(engine.ccall('leve_timeline_json', 'number'));
+        reply({ id: data.id, ok: true, result: json === null ? null : (JSON.parse(json) as TimelineData | null) });
+        break;
+      }
       case 'contextMenu': {
         // Item L10i
         if (!engine || !opened) throw new Error('no score is open');

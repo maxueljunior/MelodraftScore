@@ -2706,14 +2706,13 @@ document.addEventListener('drop', (event) => {
 
 // --- Panels
 
-const PANELS: Record<string, 'palettes' | 'layout' | 'properties' | 'selectionFilter' | 'history' | 'mixer' | 'timeline' | 'braille' | 'percussion'> = {
+const PANELS: Record<string, 'palettes' | 'layout' | 'properties' | 'selectionFilter' | 'history' | 'mixer' | 'braille' | 'percussion'> = {
   palettes: 'palettes',
   layout: 'layout',
   properties: 'properties',
   selection: 'selectionFilter',
   history: 'history',
   mixer: 'mixer',
-  timeline: 'timeline',
   braille: 'braille',
   percussion: 'percussion',
 };
@@ -2924,7 +2923,7 @@ let piano: import('./pianoKeyboard').PianoKeyboard | null = null;
  *  (style.css's --dock). */
 const dockWatch = new ResizeObserver(() => {
   let height = 0;
-  for (const band of [drumset?.el, piano?.el]) if (band && !band.hidden) height += band.offsetHeight;
+  for (const band of [drumset?.el, piano?.el, scoreTimeline?.el]) if (band && !band.hidden) height += band.offsetHeight;
   // (item L10n: and the Navigator's, when it is under the score)
   if (scoreNavigator?.under) height += scoreNavigator.el.offsetHeight;
   document.documentElement.style.setProperty('--dock', `${height}px`);
@@ -2979,6 +2978,50 @@ function setPianoMarks(keys: PianoKeys, fromMidi: boolean): void {
   const { title, shortcut } = action('toggle-piano-keyboard');
   pianoButton.title = shortcut ? `${title} (${shortcut})` : title;
   pianoButton.addEventListener('click', () => setPianoOpen(!pianoOpen));
+}
+
+// Item L10n2: View > Timeline (timeline.ts), a band under the score as the desktop's dock at the bottom, downloaded when
+// it first opens: the meta rows and the grid of measures by staff, which selects (leve::selectionTimeline).
+let scoreTimeline: import('./timeline').Timeline | null = null;
+let timelineLoading: Promise<void> | null = null;
+let timelineOpen = false;
+const timelineButton = $<HTMLButtonElement>('#rail-timeline');
+function setTimelineOpen(open: boolean): void {
+  timelineOpen = open;
+  timelineButton.setAttribute('aria-expanded', String(open));
+  markMore();
+  if (scoreTimeline || !open) {
+    scoreTimeline?.setOpen(open);
+    return;
+  }
+  timelineLoading ??= import('./timeline').then(({ Timeline }) => {
+    scoreTimeline = new Timeline({
+      main: view,
+      load: async () => {
+        const score = current;
+        if (!score) return null;
+        // (the key signatures' and barlines' names in the app's language, as the status bar's)
+        await giveStatusTexts();
+        await currentInEngine();
+        if (score !== current || inEngineScore() !== score) return null;
+        return engine.request('timeline', {});
+      },
+      press: (what, modifiers) => void selectRequest('selectAction', { code: `timeline ${modifiers} ${what}` }),
+      close: () => {
+        setTimelineOpen(false);
+        timelineButton.focus();
+      },
+    });
+    app.append(scoreTimeline.el);
+    dockWatch.observe(scoreTimeline.el);
+    timelineButton.setAttribute('aria-controls', 'timeline');
+    scoreTimeline.setOpen(timelineOpen);
+  });
+}
+{
+  const { title, shortcut } = action('toggle-timeline');
+  timelineButton.title = shortcut ? `${title} (${shortcut})` : title;
+  timelineButton.addEventListener('click', () => setTimelineOpen(!timelineOpen));
 }
 
 // Item L10n: View > Navigator (navigator.ts), the whole notation small in a band under the score (or beside it, with
@@ -3454,9 +3497,12 @@ function showPanel(): void {
     button.setAttribute('aria-expanded', String(button.dataset.panel === panel));
     button.setAttribute('aria-controls', 'panel');
   }
-  const more = $('#rail-more');
-  const hiddenOpen = !!panel && !!$(`#rail [data-panel="${panel}"]`)?.classList.contains('p-hide');
-  more.classList.toggle('holds-open', hiddenOpen);
+  markMore();
+}
+/** The rail's More marked while what it holds is open: a panel, or the Timeline's band (item L10n2). */
+function markMore(): void {
+  const hiddenOpen = (!!panel && !!$(`#rail [data-panel="${panel}"]`)?.classList.contains('p-hide')) || timelineOpen;
+  $('#rail-more').classList.toggle('holds-open', hiddenOpen);
 }
 
 function setPanel(name: string | null, focus = false): void {
@@ -3521,13 +3567,16 @@ menuButton(
   $('#rail-more'),
   () => t('more'),
   () =>
-    $$<HTMLButtonElement>('#rail .p-hide').map(
-      (button): MenuItem => ({
-        label: t(PANELS[button.dataset.panel!]),
-        checked: panel === button.dataset.panel,
-        disabled: button.disabled,
-        run: () => togglePanel(button.dataset.panel!, true),
-      }),
+    $$<HTMLButtonElement>('#rail .p-hide').map((button): MenuItem =>
+      // (item L10n2: the Timeline is a band under the score, not a panel)
+      button === timelineButton
+        ? { label: t('timeline'), checked: timelineOpen, disabled: button.disabled, run: () => setTimelineOpen(!timelineOpen) }
+        : {
+            label: t(PANELS[button.dataset.panel!]),
+            checked: panel === button.dataset.panel,
+            disabled: button.disabled,
+            run: () => togglePanel(button.dataset.panel!, true),
+          },
     ),
   'above',
 );
@@ -3737,6 +3786,8 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   // Item L10i4: the Selection filter panel follows the selection (its models' onSelectionChanged: the chords' section
   // and rows by the range)
   if (panel === 'selection') void selectionFilterPanel?.refresh();
+  // Item L10n2: the Timeline marks the selection's measures and values (TimelineView: selectionChanged)
+  if (selection.changed) scoreTimeline?.refresh();
   // Item L5j2: the selection said in the status bar, as the desktop's (NotationStatusBarModel's accessibilityInfo); the
   // line keeps what it said before until there is a selection to say
   if (selection.info !== selectionInfo) {
@@ -5994,7 +6045,8 @@ const COMMANDS: Record<string, Command> = {
   'toggle-piano-keyboard': { ...needsScore, run: () => setPianoOpen(!pianoOpen), checked: () => pianoOpen },
   // Item L10n: View > Navigator (UiCtxProjectOpened, checkable: the setting)
   'toggle-navigator': { ...needsScore, run: () => setNavigatorOpen(!appPrefs.navigatorVisible), checked: () => appPrefs.navigatorVisible },
-  'toggle-timeline': panelCommand('timeline'),
+  // Item L10n2: View > Timeline (F12), a band under the score
+  'toggle-timeline': { ...needsScore, run: () => setTimelineOpen(!timelineOpen), checked: () => timelineOpen },
   'toggle-braille-panel': panelCommand('braille'),
   'toggle-undo-history-panel': panelCommand('history'),
   // (item L9r23: off while the legacy panel is used)
@@ -6875,6 +6927,10 @@ Object.assign(window, {
   levePianoKey: (key: number) => piano?.keyPoint(key) ?? null,
   levePianoOverview: (key: number) => piano?.overviewPoint(key) ?? null,
   levePianoState: () => piano?.state() ?? null,
+  // Item L10n2: where to press the Timeline (a measure of a staff, a value by its text, the Measures row) and what it
+  // shows, for the browser test
+  leveTimelinePoint: (target: Parameters<import('./timeline').Timeline['pointOf']>[0]) => scoreTimeline?.pointOf(target) ?? null,
+  leveTimelineState: () => scoreTimeline?.state() ?? null,
   // Item L9k2: the shadow note shown now (its page, where its notehead is, its draw commands) and the point of the
   // window at its notehead, null when none is, for tools/leve/check-piano-keyboard-app.mjs
   leveShadow: () => {

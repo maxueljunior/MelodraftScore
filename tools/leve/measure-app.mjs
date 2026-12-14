@@ -48,6 +48,7 @@
 // `--locale=<tag>` (item L3d) opens the page with the browser in that language (ja, de, pt-BRâ€¦; English otherwise).
 // `--zoom=N` (item L2c) zooms to N% before measuring, and times the drawing while scrolling down the first page.
 // `--navigator` (item L10n) opens the page with View > Navigator kept shown: the band opens with the score.
+// `--timeline` (item L10n2) opens View > Timeline (F12) once the score is shown, and waits for its rows.
 import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -370,6 +371,12 @@ for (const score of scores) {
   await appears('canvas.page[data-drawn]', 300000);
   const firstPageMs = Date.now() - opened;
   await page.waitForTimeout(1500); // the neighbouring pages
+  // (item L10n2: `--timeline`, the band opened by its command, and its rows read)
+  if (args.includes('--timeline')) {
+    await page.evaluate(() => window.leveCommand('toggle-timeline'));
+    await page.waitForFunction(() => window.leveTimelineState?.()?.measures > 0, null, { timeout: 60000 });
+    await page.waitForTimeout(500);
+  }
   // Item L2c: `--zoom=N` measures at N% (through the zoom box), after scrolling down the first page a third of the
   // view at a time: how long each piece took to draw, and the canvas pixels the pages hold.
   const zoomPercent = number('--zoom', 0);

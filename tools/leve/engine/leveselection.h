@@ -40,6 +40,8 @@ struct SelectionClick {
     const mu::engraving::EngravingItem* play = nullptr;
     //! Item L5j2: the element the view is to show (NotationInteraction::showItem), or null
     const mu::engraving::EngravingItem* show = nullptr;
+    //! Item L10n2: the staff showItem is given (the Timeline's), -1 for the system's height
+    int showStaff = -1;
     //! Item L10i8: the element with a popup clicked again while it was selected alone, not a text: its popup is shown
     //! or hidden (handleLeftClickRelease's togglePopupForItemIfSupports)
     bool togglePopup = false;
@@ -167,8 +169,14 @@ bool selectionLasso(mu::engraving::Score* score, const std::vector<LassoPage>& p
                     bool end, double width, SelectionClick& out);
 
 //! Item L5j2: what NotationInteraction::showItem asks the view to show for `el`: its measure with 3 spaces around it,
-//! in canvas units (empty when it has none)
-muse::RectF selectionShowRect(const mu::engraving::Score* score, const mu::engraving::EngravingItem* el);
+//! in canvas units (empty when it has none). Item L10n2: with `staffIndex`, only that staff's part of it.
+muse::RectF selectionShowRect(const mu::engraving::Score* score, const mu::engraving::EngravingItem* el, int staffIndex = -1);
+
+//! Item L10n2: a press on View > Timeline (Timeline::mousePressEvent with the left button): `what` "cell <column>
+//! <staff>" (a measure of a staff), "meta <index>" (a value of leve::timelineMetas), "measures <column>" (the Measures
+//! row, which only shows the measure) or "none" (off the grid: the selection cleared); `modifiers` 1 Shift, 2 Ctrl
+//! (alone). The selection, showItem and seekSelection as it does them. False for a `what` it does not know.
+bool selectionTimeline(mu::engraving::Score* score, const std::string& what, int modifiers, SelectionClick& out);
 
 //! Item L5j2: the element the last click or action is to make heard, while it is still selected; null otherwise.
 const mu::engraving::EngravingItem* selectionToPlay(const mu::engraving::Score* score);
