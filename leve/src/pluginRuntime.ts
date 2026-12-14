@@ -16,6 +16,20 @@ export interface PluginRun {
   func: string;
   /** The source is a QML plugin (MuseScore { ... onRun: { ... } }), read as a script by qmlScript. */
   qml?: boolean;
+  /** Item L10q3: a plugin with a window: the code of the window's button that acts (its onClicked), called as `func`
+   *  instead of the onRun, ... */
+  accept?: string;
+  /** ... with the window's controls as the page's window left them, by their ids (`pivotNote.currentIndex`,
+   *  `optUseBracket.checked`...). A window's message box (its `errorDialog`) is made here. */
+  ids?: Record<string, unknown>;
+  /** The plugin's title: the title of a message box that has none */
+  title?: string;
+}
+
+/** What a plugin's message box says (the desktop's MessageDialog: shown by open() or by visible = true) */
+export interface PluginMessage {
+  title: string;
+  text: string;
 }
 
 /** A handle as the engine gives it: its number, the element's type (ElementType's number, API 1) and type name. */
@@ -157,7 +171,7 @@ export function encodeValue(value: unknown, handleOf: (value: object) => number 
  * A QML plugin (MuseScore { ... }) as a script: the root object's own properties ("property var x: value") as
  * variables, its functions as they are, its onRun as the function `func`, and its Component.onCompleted called first.
  * Its other properties (title, version...) and its child objects (a window's controls) are left out: a plugin with a
- * window is item L10q3. Null when the text has no MuseScore object.
+ * window gets them from the page (item L10q3: PluginRun.ids). Null when the text has no MuseScore object.
  */
 export function qmlScript(qml: string, func: string): string | null {
   // (the root object: a line that starts with it, not a comment that names it)
@@ -277,7 +291,12 @@ let enumsKept: Record<string, Record<string, number>> | null = null;
  * running). Returns 1 when the script ran (also when it threw, as the desktop's runner only logs it), 0 when it could
  * not be evaluated or has not the function.
  */
-export function runPlugin(run: PluginRun, ask: Ask, log: Pick<Console, 'log' | 'warn' | 'error'> = console): number {
+export function runPlugin(
+  run: PluginRun,
+  ask: Ask,
+  log: Pick<Console, 'log' | 'warn' | 'error'> = console,
+  show: (message: PluginMessage) => void = () => {},
+): number {
   const request = (text: string): Answer => {
     const answer = ask(text);
     return answer ? (JSON.parse(answer) as Answer) : {};
@@ -411,7 +430,29 @@ export function runPlugin(run: PluginRun, ask: Ask, log: Pick<Console, 'log' | '
   enumsKept ??= (request('enums').v as Record<string, Record<string, number>> | undefined) ?? null;
   const enums = Object.fromEntries(Object.entries(enumsKept ?? {}).map(([name, keys]) => [name, Object.freeze({ ...keys })]));
 
+  // Item L10q3: a window's message box (MessageDialog { id: errorDialog }): its text, shown by open() or visible = true
+  // (one line of the text for each of its lines, as a paragraph here); the page gives its title and text in the QML
+  // (`ids.errorDialog`), the plugin's title when it has none
+  const messageBox = (start: unknown): object => {
+    const given = (typeof start === 'object' && start !== null ? start : {}) as { title?: unknown; text?: unknown };
+    let title = typeof given.title === 'string' ? given.title : '';
+    let text = typeof given.text === 'string' ? given.text : '';
+    const open = () => show({ title: title || run.title || '', text: text.trim().replace(/\s*\n\s*/g, ' ') });
+    return {
+      get title() { return title; },
+      set title(v: unknown) { title = String(v); },
+      get text() { return text; },
+      set text(v: unknown) { text = String(v); },
+      get visible() { return false; },
+      set visible(v: unknown) { if (v) open(); },
+      open,
+      close: () => {},
+    };
+  };
+  const ids: Record<string, unknown> = run.accept ? { ...(run.ids ?? {}), errorDialog: messageBox(run.ids?.errorDialog) } : {};
+
   const globals: Record<string, unknown> = {
+    ...ids,
     ...enums,
     api,
     curScore,
@@ -433,7 +474,9 @@ export function runPlugin(run: PluginRun, ask: Ask, log: Pick<Console, 'log' | '
 
   // (the function's name comes from the plugin's manifest: a name, nothing else)
   if (!/^[A-Za-z_$][\w$]*$/.test(run.func)) return 0;
-  const source = run.qml ? qmlScript(run.source, run.func) : run.source;
+  // (a window's button: the QML's own functions and properties, then its onClicked as the function called)
+  const read = run.qml ? qmlScript(run.source, run.accept === undefined ? run.func : '__leveOnRun') : run.source;
+  const source = read !== null && run.accept !== undefined ? `${read}\nfunction ${run.func}() {\n${run.accept}\n}` : read;
   if (source === null) {
     log.error('[plugin] not a plugin: no MuseScore object');
     return 0;

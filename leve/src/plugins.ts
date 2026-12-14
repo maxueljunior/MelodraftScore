@@ -45,8 +45,9 @@ export interface PluginsHost {
   why(): string;
 }
 
-/** Whether the app runs this action yet (a script it has, pluginScripts.ts: the others wait for items L10q3 and L10q5). */
-export const runnable = (action: PluginAction): boolean => action.type === 'macros' && !!action.runs;
+/** Whether the app runs this action yet (a script it has, pluginScripts.ts; item L10q3: a "form" one with its window,
+ *  pluginWindows.ts; the others wait for items L10q6 and L10q7). */
+export const runnable = (action: PluginAction): boolean => !!action.runs;
 
 function actionItem(host: PluginsHost, plugin: Plugin, action: PluginAction, title: string): MenuItem {
   const ready = runnable(action);

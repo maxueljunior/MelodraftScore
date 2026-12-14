@@ -180,9 +180,38 @@ const RUNNABLE = new Set([
   'musescore://extensions/v1/note_names/notenames.qml#main',
   'musescore://extensions/v1/new_retrograde/newretrograde.qml#main',
 ]);
+// Item L10q3: the plugins with a window that the app shows (pluginWindows.ts draws each window), with the button of the
+// window that acts: its onClicked block is the function the app calls (its "accept"), with the window's controls given
+// to the script by their ids. The others (Lilypond Lyrics, Tuning and temperaments) wait for items L10q6 and L10q7.
+const WINDOWS = new Map([
+  ['musescore://extensions/v1/intervals/mirror-intervals-3.qml#main', /text:\s*qsTranslate\("PrefsDialogBase", "Apply"\)/],
+  ['musescore://extensions/courtesy_accidentals#configure', /text:\s*"Add accidentals"/],
+]);
+/** The code inside the onClicked block of the button whose text `button` finds, without its braces */
+const buttonCode = (qml, button) => {
+  const at = qml.search(button);
+  const on = at < 0 ? -1 : qml.indexOf('onClicked:', at);
+  const open = on < 0 ? -1 : qml.indexOf('{', on);
+  if (open < 0) throw new Error(`no onClicked block after ${button}`);
+  let depth = 0;
+  for (let i = open; i < qml.length; i++) {
+    const c = qml[i];
+    if (c === '"' || c === "'") {
+      for (i++; i < qml.length && qml[i] !== c; i++) if (qml[i] === '\\') i++;
+    } else if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) {
+      const lines = qml.slice(open + 1, i).replace(/^\n+|\s+$/g, '').split('\n');
+      const indent = Math.min(...lines.filter((l) => l.trim()).map((l) => l.match(/^ */)[0].length));
+      return lines.map((l) => l.slice(indent)).join('\n');
+    }
+  }
+  throw new Error(`no end of the onClicked block after ${button}`);
+};
 const plugins = [];
 const scripts = {};
 const text = (file) => readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+/** The script of an action the app runs: a window's has the code of its button that acts */
+const scriptOf = (key, source) => (WINDOWS.has(key) ? { source, qml: true, accept: buttonCode(source, WINDOWS.get(key)) } : { source, qml: true });
 for (const dir of readdirSync(join(share, 'extensions')).sort()) {
   const file = join(share, 'extensions', dir, 'manifest.json');
   if (!existsSync(file)) continue;
@@ -190,8 +219,10 @@ for (const dir of readdirSync(join(share, 'extensions')).sort()) {
   if (new URL(m.uri.replace('musescore://', 'http://x/')).pathname.startsWith('/extensions/dev/')) continue;
   const actions = (m.actions ?? []).map((a, i) => {
     const code = a.code ?? String(i);
-    const runnable = RUNNABLE.has(`${m.uri}#${code}`);
-    if (runnable) scripts[`${m.uri}#${code}`] = { source: text(join(share, 'extensions', dir, a.path)), qml: a.path.endsWith('.qml') };
+    const key = `${m.uri}#${code}`;
+    const runnable = RUNNABLE.has(key) || WINDOWS.has(key);
+    const source = runnable ? text(join(share, 'extensions', dir, a.path)) : '';
+    if (runnable) scripts[key] = a.path.endsWith('.qml') ? scriptOf(key, source) : { source, qml: false };
     return { code, title: a.title ?? '', type: a.type ?? m.type, func: a.func ?? 'main', ...(runnable ? { runs: true } : {}) };
   });
   plugins.push({ uri: m.uri, title: m.title, description: m.description ?? '', version: m.version ?? '', category: m.category ?? '', picture: dir, actions });
@@ -203,8 +234,8 @@ for (const dir of readdirSync(join(share, 'plugins')).sort()) {
     // The MuseScore {} object's properties, as plain texts (qsTr("…") read as its text)
     const prop = (key) => qml.match(new RegExp(String.raw`^\s*${key}\s*:\s*(?:qsTr\()?"((?:[^"\\]|\\.)*)"`, 'm'))?.[1] ?? '';
     const uri = `musescore://extensions/v1/${dir}/${name}`.toLowerCase();
-    const runnable = RUNNABLE.has(`${uri}#main`);
-    if (runnable) scripts[`${uri}#main`] = { source: text(join(share, 'plugins', dir, name)), qml: true };
+    const runnable = RUNNABLE.has(`${uri}#main`) || WINDOWS.has(`${uri}#main`);
+    if (runnable) scripts[`${uri}#main`] = scriptOf(`${uri}#main`, text(join(share, 'plugins', dir, name)));
     plugins.push({
       uri,
       title: prop('title'),
@@ -233,6 +264,7 @@ export interface PluginAction {
   /** "macros": a script that runs; "form": a window of its own */
   type: string;
   func: string;
+  /** The app runs it; a "form" one opens its window first (pluginWindows.ts) */
   runs?: true;
 }
 export interface Plugin {
@@ -253,9 +285,9 @@ const catalogFile = join(ROOT, 'leve/src/pluginCatalog.ts');
 const scriptsFile = join(ROOT, 'leve/src/pluginScripts.ts');
 const scriptsModule = `// Written by tools/leve/plugins.mjs from share/extensions and share/plugins of MuseScore Studio 4.7.6; do not edit by hand.
 // Items L10q and L10q2: the scripts of the plugins' actions the app runs (pluginCatalog.ts's "runs"), by the plugin's
-// address and the action's code; "qml" for a QML plugin (read as a script by pluginRuntime.ts). Downloaded when a
-// plugin first runs.
-export const SCRIPTS: Record<string, { source: string; qml: boolean }> = ${JSON.stringify(scripts, null, 2)};
+// address and the action's code; "qml" for a QML plugin (read as a script by pluginRuntime.ts); item L10q3: "accept",
+// for a plugin with a window, the code of the window's button that acts. Downloaded when a plugin first runs.
+export const SCRIPTS: Record<string, { source: string; qml: boolean; accept?: string }> =${JSON.stringify(scripts, null, 2)};
 `;
 const outputs = { [headerFile]: header, [enumsFile]: enumsHeader, [catalogFile]: catalog, [scriptsFile]: scriptsModule };
 const stale = Object.entries(outputs).filter(([file, text]) => !existsSync(file) || readFileSync(file, 'utf8').replace(/\r\n/g, '\n') !== text);

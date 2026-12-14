@@ -10,6 +10,7 @@ export interface PluginAction {
   /** "macros": a script that runs; "form": a window of its own */
   type: string;
   func: string;
+  /** The app runs it; a "form" one opens its window first (pluginWindows.ts) */
   runs?: true;
 }
 export interface Plugin {
@@ -55,7 +56,8 @@ export const PLUGINS: Plugin[] = [
         "code": "configure",
         "title": "Configure",
         "type": "form",
-        "func": "main"
+        "func": "main",
+        "runs": true
       },
       {
         "code": "add",
@@ -103,7 +105,8 @@ export const PLUGINS: Plugin[] = [
         "code": "main",
         "title": "",
         "type": "form",
-        "func": "main"
+        "func": "main",
+        "runs": true
       }
     ],
     "loaded": 2

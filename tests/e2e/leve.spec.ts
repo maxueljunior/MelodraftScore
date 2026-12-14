@@ -15666,18 +15666,18 @@ test.describe('light version', () => {
     await expect(disabled.locator('.plug')).toHaveCount(6);
     await expect(enabled.getByRole('button', { name: 'Color Notes' })).toBeFocused();
     expect(await page.evaluate(() => localStorage.getItem('leve.plugins'))).toBe('["musescore://extensions/colornotes"]');
-    // And one the app cannot run yet, enabled: in the menu, off
-    await disabled.getByRole('button', { name: 'Mirror Intervals' }).click();
-    await home.getByRole('region', { name: 'Mirror Intervals' }).getByRole('button', { name: 'Habilitar' }).click();
-    await expect(enabled.locator('.plug-name')).toHaveText(['Color Notes', 'Mirror Intervals']);
+    // And one the app cannot run yet (item L10q6), enabled: in the menu, off
+    await disabled.getByRole('button', { name: 'Lilypond Lyrics' }).click();
+    await home.getByRole('region', { name: 'Lilypond Lyrics' }).getByRole('button', { name: 'Habilitar' }).click();
+    await expect(enabled.locator('.plug-name')).toHaveText(['Color Notes', 'Lilypond Lyrics']);
 
     // The Plugins menu: the enabled ones by category
     await page.getByRole('navigation', { name: 'Áreas' }).getByRole('button', { name: 'Partitura' }).click();
     await expect(page.locator('#app')).toHaveAttribute('data-area', 'score');
     await plugins();
-    await expect(menu.getByRole('menuitem')).toHaveText(['Gerenciar plugins...', 'Cor das notas', 'Ferramentas de composição/arranjo']);
-    await menu.getByRole('menuitem', { name: 'Ferramentas de composição/arranjo' }).click();
-    await expect(page.getByRole('menuitem', { name: 'Mirror Intervals' })).toHaveAttribute('aria-disabled', 'true');
+    await expect(menu.getByRole('menuitem')).toHaveText(['Gerenciar plugins...', 'Cor das notas', 'Letra']);
+    await menu.getByRole('menuitem', { name: 'Letra' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Lilypond Lyrics' })).toHaveAttribute('aria-disabled', 'true');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
@@ -15804,6 +15804,117 @@ test.describe('light version', () => {
     // before the dynamic), as in the desktop (the prototype's file after the same undo is this one)
     const lines = (text: string) => text.split('\n').sort();
     expect(lines(await mscx())).toEqual(lines(before));
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  // Item L10q3: the plugins with a window: Mirror Intervals and Courtesy Accidentals > Configure, each window drawn by
+  // the app with the plugin's texts, its button that acts running the plugin with the window's controls; the files are
+  // the prototype's (the same steps there, without the elements' ids)
+  test('Plugins: Mirror Intervals and Courtesy Accidentals > Configure', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    await context.addInitScript(() =>
+      localStorage.setItem('leve.plugins', '["musescore://extensions/courtesy_accidentals","musescore://extensions/v1/intervals/mirror-intervals-3.qml"]'),
+    );
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await start(page);
+    await openShort(page, 'tests/fixtures/import-names/real-pt-ms1-flute.mscz.mscz');
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
+    const prototype = (name: string) => Buffer.from(readFileSync(`tests/fixtures/plugins/${name}.mscx`, 'utf8').replace(/\r\n/g, '\n'), 'utf8').toString('latin1');
+    const count = (text: string) => text.split('<Accidental>').length - 1;
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const choose = async (...path: string[]) => {
+      await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+      let menu = page.getByRole('menu', { name: 'Plugins', exact: true });
+      for (const item of ['Ferramentas de composição/arranjo', ...path]) {
+        await menu.getByRole('menuitem', { name: item, exact: true }).click();
+        menu = page.getByRole('menu', { name: item, exact: true });
+      }
+    };
+    const selectAll = async () => {
+      await page.locator('#score').focus();
+      await page.keyboard.press('Control+a');
+    };
+    const before = await mscx();
+
+    // Mirror Intervals: its window, "Pivot" on C; Esc closes it and does nothing
+    await selectAll();
+    await choose('Mirror Intervals');
+    const mirror = page.getByRole('dialog', { name: 'Mirror Intervals' });
+    await expect(mirror).toBeVisible();
+    const pivot = mirror.getByLabel('Pivot');
+    await expect(pivot).toBeFocused();
+    await expect(pivot.locator('option')).toHaveText(['G', 'G♯', 'A', 'B♭', 'B', 'C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯']);
+    await expect(pivot.locator('option:checked')).toHaveText('C');
+    await expect(mirror.locator('.dlg-foot button')).toHaveText(['Cancel', 'Apply']);
+    await page.keyboard.press('Escape');
+    await expect(mirror).toBeHidden();
+    await expect(undo).toBeDisabled();
+    // Around E: one change, the prototype's file
+    await selectAll();
+    await choose('Mirror Intervals');
+    await pivot.selectOption({ label: 'E' });
+    await mirror.getByRole('button', { name: 'Apply' }).click();
+    await expect(mirror).toBeHidden();
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Editar plugin’');
+    await expect.poll(mscx).toBe(prototype('mirror-intervals-flute-e'));
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(undo).toBeDisabled();
+    expect(await mscx()).toBe(before);
+
+    // Courtesy Accidentals: Remove (52 → 8 accidentals), then Configure
+    await selectAll();
+    await choose('Courtesy Accidentals', 'Remove');
+    await expect.poll(async () => count(await mscx())).toBe(8);
+    await choose('Courtesy Accidentals', 'Configure');
+    const configure = page.getByRole('dialog', { name: 'Configure' });
+    await expect(configure.getByRole('group', { name: 'Add courtesy accidentals for' })).toBeVisible();
+    const nextMeasure = configure.getByRole('radio', { name: 'notes up to the next measure' });
+    const nextMeasures = configure.getByRole('radio', { name: 'notes up to the next', exact: true });
+    const upTo = configure.getByRole('radio', { name: 'notes up to the', exact: true });
+    const dodecaphonic = configure.getByRole('radio', { name: 'all notes (dodecaphonic style)' });
+    const bracket = configure.getByRole('checkbox', { name: 'Put accidentals in parenthesis' });
+    const endScore = configure.getByRole('checkbox', { name: 'end of the score' });
+    const measures = configure.getByRole('spinbutton');
+    await expect(nextMeasure).toBeChecked();
+    await expect(nextMeasure).toBeFocused();
+    await expect(measures).toHaveValue('2');
+    // (the three events the plugin turned off, and the end of the score on)
+    for (const off of ['next full measure rest', 'next double bar line', 'next rehearsal mark']) await expect(configure.getByRole('checkbox', { name: off })).toBeDisabled();
+    await expect(endScore).toBeChecked();
+    // The dodecaphonic style has no parentheses
+    await dodecaphonic.check();
+    await expect(bracket).toBeDisabled();
+    await expect(configure.locator('.dlg-foot button')).toHaveText(['Cancelar', 'Add accidentals']);
+    // Up to the next 3 measures, in parentheses: the prototype's file
+    await nextMeasures.check();
+    await expect(bracket).toBeEnabled();
+    await measures.fill('3');
+    await bracket.check();
+    await configure.getByRole('button', { name: 'Add accidentals' }).click();
+    await expect(configure).toBeHidden();
+    await expect.poll(mscx).toBe(prototype('courtesy-configure-flute-three'));
+    const added = await mscx();
+    expect(count(added)).toBe(10);
+
+    // The choices are kept for the next time (the plugin's Settings); "notes up to the" with no event: the plugin's
+    // message, and nothing done
+    await choose('Courtesy Accidentals', 'Configure');
+    await expect(nextMeasures).toBeChecked();
+    await expect(measures).toHaveValue('3');
+    await expect(bracket).toBeChecked();
+    await upTo.check();
+    await endScore.uncheck();
+    await configure.getByRole('button', { name: 'Add accidentals' }).click();
+    // (titled as the plugin's window, the message box having no title of its own)
+    const message = page.getByRole('dialog', { name: 'Configure' }).filter({ hasText: 'No terminating event selected' });
+    await expect(message).toBeVisible();
+    await message.getByRole('button', { name: 'OK' }).click();
+    await expect(message).toBeHidden();
+    expect(await mscx()).toBe(added);
     expect(errors).toEqual([]);
     await context.close();
   });

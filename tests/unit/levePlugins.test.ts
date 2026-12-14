@@ -47,7 +47,7 @@ const run = { source: SCRIPTS['musescore://extensions/colornotes#0'].source, fun
 const quiet = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
 describe('the plugins catalog', () => {
-  it('has the seven plugins the desktop lists, by title, and runs Color Notes, Courtesy Accidentals > Add and Remove, Note Names and Retrograde', () => {
+  it('has the seven plugins the desktop lists, by title, and runs Color Notes, Courtesy Accidentals, Mirror Intervals, Note Names and Retrograde', () => {
     expect(PLUGINS.map((p) => p.title)).toEqual([
       'Color Notes',
       'Courtesy Accidentals',
@@ -59,11 +59,16 @@ describe('the plugins catalog', () => {
     ]);
     expect(PLUGINS.flatMap((p) => p.actions.filter((a) => a.runs).map((a) => `${p.title}${a.title ? ` > ${a.title}` : ''}`))).toEqual([
       'Color Notes',
+      'Courtesy Accidentals > Configure',
       'Courtesy Accidentals > Add',
       'Courtesy Accidentals > Remove',
+      'Mirror Intervals',
       'Note Names',
       'Retrograde',
     ]);
+    // Item L10q3: a plugin with a window has the code of its button that acts
+    expect(SCRIPTS['musescore://extensions/v1/intervals/mirror-intervals-3.qml#main'].accept).toBe('applyMirrorIntervals()\nquit()');
+    expect(SCRIPTS['musescore://extensions/courtesy_accidentals#configure'].accept).toMatch(/^let hasError = false\n[\s\S]*addAcc\(\)[\s\S]*\nquit\(\)$/);
     // The order the desktop loads them in: the extensions, then the QML plugins by folder
     expect([...PLUGINS].sort((a, b) => a.loaded - b.loaded).map((p) => p.title)).toEqual([
       'Color Notes',
@@ -123,6 +128,46 @@ describe('runPlugin', () => {
     expect(runPlugin({ source: 'function main() {}', func: 'main; alert(1)' }, ask, quiet)).toBe(0);
     expect(runPlugin({ source: 'function main() { throw new Error("no") }', func: 'main' }, ask, quiet)).toBe(1);
     expect(quiet.error).toHaveBeenCalled();
+  });
+
+  // Item L10q3: a plugin with a window runs its button's code, with the window's controls by their ids, and its message
+  // box goes to the page
+  it("runs a window's button with its controls, and shows its message box", () => {
+    const engine = fakeEngine([], []);
+    // (the score's cursor: no range selected, so no segment)
+    const ask = (request: string): string => {
+      const [op, h, key] = request.split('\n');
+      if (h === '1000' && key === 'newCursor') return op === 'get' ? '{"m": true}' : JSON.stringify({ v: { h: 5, t: 0, n: 'Cursor' } });
+      if (h === '5') return op === 'get' && key === 'rewind' ? '{"m": true}' : '{"v": null}';
+      return engine.ask(request);
+    };
+    const show = vi.fn();
+    const mirror = SCRIPTS['musescore://extensions/v1/intervals/mirror-intervals-3.qml#main'];
+    const ids = { pivotNote: { model: [{ text: 'C', note: 0 }], currentIndex: 0 }, errorDialog: { title: 'Error' } };
+    expect(runPlugin({ source: mirror.source, qml: true, func: '__leveAccept', accept: mirror.accept, ids, title: 'Mirror Intervals' }, ask, quiet, show)).toBe(1);
+    expect(show).toHaveBeenCalledWith({ title: 'Error', text: 'No selection. This plugin requires a current selection to run.' });
+
+    // Courtesy Accidentals > Configure: "notes up to the" with no event: its message, and nothing done
+    show.mockClear();
+    engine.requests.length = 0;
+    const configure = SCRIPTS['musescore://extensions/courtesy_accidentals#configure'];
+    const off = { checked: false };
+    const controls = {
+      optNextMeasure: off,
+      optNumMeasures: off,
+      valNumMeasures: { currentValue: 2 },
+      optEvent: { checked: true },
+      optFullRest: off,
+      optDoubleBar: off,
+      optRehearsalMark: off,
+      optEndScore: off,
+      optDodecaphonic: off,
+      optUseBracket: off,
+    };
+    const args = { source: configure.source, qml: true, func: '__leveAccept', accept: configure.accept, ids: controls, title: 'Courtesy Accidentals' };
+    expect(runPlugin(args, ask, quiet, show)).toBe(1);
+    expect(show).toHaveBeenCalledWith({ title: 'Courtesy Accidentals', text: 'No terminating event selected' });
+    expect(engine.requests.filter((r) => r.startsWith('start'))).toEqual([]);
   });
 });
 
@@ -224,14 +269,18 @@ describe('the Plugins menu', () => {
     expect(color.map((i) => [i.label, i.disabled])).toEqual([['Color Notes', false]]);
     color[0].run!();
     expect(host.run).toHaveBeenCalledWith(PLUGINS[0], PLUGINS[0].actions[0]);
-    // The ones the app does not run yet are shown off: Mirror Intervals and Courtesy Accidentals > Configure
+    // Item L10q3: Mirror Intervals and Courtesy Accidentals > Configure, with their windows, are on; the ones the app
+    // does not run yet are shown off (Lilypond Lyrics and Tuning and temperaments)
     expect(composing.sub().map((i) => [i.label, !!i.disabled])).toEqual([
       ['Courtesy Accidentals', false],
-      ['Mirror Intervals', true],
+      ['Mirror Intervals', false],
       ['Retrograde', false],
       ['Note Names', false],
     ]);
     const courtesy = composing.sub()[0] as unknown as { sub: () => { label: string; disabled?: boolean }[] };
-    expect(courtesy.sub().map((i) => [i.label, !!i.disabled])).toEqual([['Configure', true], ['Add', false], ['Remove', false]]);
+    expect(courtesy.sub().map((i) => [i.label, !!i.disabled])).toEqual([['Configure', false], ['Add', false], ['Remove', false]]);
+    const off = (at: number) => (items[at] as { sub: () => { label: string; disabled?: boolean }[] }).sub().map((i) => [i.label, !!i.disabled]);
+    expect(off(3)).toEqual([['Lilypond Lyrics', true]]);
+    expect(off(4)).toEqual([['Tuning and temperaments', true]]);
   });
 });

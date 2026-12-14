@@ -30,7 +30,7 @@ import type { PatternTileAt } from './svgLayer';
 import type { SvgFaceOf } from './svgImage';
 import type { FilterAt } from './svgFilter';
 import { fontForBrowser } from './fonts';
-import { runPlugin, type PluginRun } from './pluginRuntime';
+import { runPlugin, type PluginMessage, type PluginRun } from './pluginRuntime';
 import { displayNameOf, looksUpInstrumentsByName, zipEntries } from './scoreVersion';
 import {
   OPEN_SUFFIXES,
@@ -185,6 +185,9 @@ interface Opened {
   workTitle: string;
 }
 let opened: Opened | null = null;
+/** Item L10q3: while the page's action runs, the message boxes a plugin's window showed (null otherwise: a plugin run
+ *  again as a score opens again shows none) */
+let pluginMessages: PluginMessage[] | null = null;
 /** Item L7e: the scores the engine keeps open besides that one, by their keys (leve_score_park), each with its files
  *  moved from SCORE_DIR to a folder of its own in KEPT_DIR. */
 const keptScores = new Map<number, Opened>();
@@ -620,8 +623,14 @@ async function startEngine(files: Map<string, Uint8Array>): Promise<Engine> {
   translateInstruments(e);
   translateStatus(e);
   // Item L10q: a plugin run (also one done again when a score opens again) calls the worker back to run its script
+  // (item L10q3: the message boxes of a plugin's window go to the page with the action's windows)
   e.leveRunPlugin = (args) =>
-    runPlugin(JSON.parse(args) as PluginRun, (request) => onHeap(e, request, (pointer) => text(e.ccall('leve_action_plugin', 'number', ['number'], [pointer]))));
+    runPlugin(
+      JSON.parse(args) as PluginRun,
+      (request) => onHeap(e, request, (pointer) => text(e.ccall('leve_action_plugin', 'number', ['number'], [pointer]))),
+      console,
+      (message) => pluginMessages?.push(message),
+    );
   // The default styles, read once as the desktop reads them when it starts (DefaultStyle::init): every score opened
   // or imported after it starts from the style for full score (EngravingProject::create), and every part made from
   // the style for parts. Their fonts are downloaded when a score or a part first lays them out.
@@ -2650,9 +2659,16 @@ async function handle(data: EngineRequest): Promise<void> {
         if (TAKES_CLIPBOARD.has(data.code) && data.clipboard !== undefined) clipboard = data.clipboard;
         const args = TAKES_CLIPBOARD.has(data.code) ? clipboard : (data.args ?? '');
         const e = engine;
-        const json = onHeap(e, args, (pointer) =>
-          text(e.ccall('leve_action', 'number', ['string', 'number', 'string', 'string'], [data.code, pointer, data.view, data.errors])),
-        );
+        const messages: PluginMessage[] = [];
+        pluginMessages = messages;
+        let json: string | null;
+        try {
+          json = onHeap(e, args, (pointer) =>
+            text(e.ccall('leve_action', 'number', ['string', 'number', 'string', 'string'], [data.code, pointer, data.view, data.errors])),
+          );
+        } finally {
+          pluginMessages = null;
+        }
         if (json === null) throw new Error(`no action ${data.code}`);
         const parsed = JSON.parse(json) as {
           done: boolean;
@@ -2699,7 +2715,7 @@ async function handle(data: EngineRequest): Promise<void> {
             errors: parsed.errors,
             error: parsed.error,
             dialog: parsed.dialog,
-            warnings: parsed.warnings,
+            warnings: [...parsed.warnings, ...messages],
             copied: parsed.clipboard,
             copiedText: parsed.plainText,
             systemText: parsed.systemText,

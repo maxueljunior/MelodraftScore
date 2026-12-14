@@ -1,0 +1,74 @@
+/* Item L10q3: the plugins' windows (pluginWindows.ts), downloaded with them. The tokens and the .dlg, .dlg-check and
+   .pd styles are style.css's and propertyDialogs.css's. */
+#plugin-dlg {
+  width: min(440px, calc(100vw - 32px));
+}
+#plugin-dlg.pw-narrow {
+  width: min(360px, calc(100vw - 32px));
+}
+.pw-pivot > select {
+  flex: 0 1 10em;
+  min-width: 0;
+}
+/* "Add courtesy accidentals for": a group box, its title as the sections' headings */
+.pw-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.pw-group > legend {
+  float: left;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variation-settings: 'wdth' 112;
+}
+html:is(:lang(ja), :lang(zh)) .pw-group > legend {
+  letter-spacing: 0.04em;
+}
+.pw-group > legend + * {
+  clear: left;
+}
+/* A choice and what goes with it, on one line ("notes up to the next [2] measures") */
+.pw-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.pw-line > .dlg-num input {
+  width: 5em;
+}
+/* "notes up to the": its events under each other, beside it, or under it when the window is narrow */
+.pw-top {
+  align-items: flex-start;
+}
+.pw-events {
+  display: grid;
+  flex: 1 1 13em;
+}
+.pw-events .dlg-check:has(input:disabled) {
+  cursor: default;
+}
+.pw-events input:disabled + span,
+.pw-bracket input:disabled + span {
+  color: var(--ink-soft);
+}
+.pw-bracket {
+  margin-top: 16px;
+}
+@media (max-width: 600px) {
+  #plugin-dlg,
+  #plugin-dlg.pw-narrow {
+    width: 100vw;
+  }
+  .pw-events {
+    padding-left: 28px;
+  }
+}

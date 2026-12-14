@@ -2711,9 +2711,15 @@ async function runPluginAction(plugin: Plugin, pluginAction: PluginAction): Prom
   const { SCRIPTS } = await import('./pluginScripts');
   const script = SCRIPTS[`${plugin.uri}#${pluginAction.code}`];
   if (!script) return tell(t('pluginFailed', plugin.title));
-  const run = { source: script.source, func: script.qml ? '__leveOnRun' : pluginAction.func, ...(script.qml ? { qml: true } : {}) };
-  const result = await noteAction('plugin-run', JSON.stringify(run));
-  if (result && !result.done) tell(t('pluginFailed', plugin.title));
+  const run = async (more: object = {}): Promise<void> => {
+    const args = { source: script.source, func: script.qml ? '__leveOnRun' : pluginAction.func, ...(script.qml ? { qml: true } : {}), ...more };
+    const result = await noteAction('plugin-run', JSON.stringify(args));
+    if (result && !result.done) tell(t('pluginFailed', plugin.title));
+  };
+  if (script.accept === undefined) return run();
+  // Item L10q3: a plugin with a window: its window, whose button that acts runs the plugin with the window's controls
+  const { openPluginWindow } = await import('./pluginWindows');
+  openPluginWindow(plugin, pluginAction, (ids) => void run({ func: '__leveAccept', accept: script.accept, ids, title: pluginAction.title || plugin.title }));
 }
 const pluginsHost = {
   run: (plugin: Plugin, pluginAction: PluginAction) => void runPluginAction(plugin, pluginAction),
