@@ -180,6 +180,8 @@ export type PartOp =
   | ['layoutRemove', boolean, number[]]
   | ['partAdd', number, number]
   | ['visible', number, boolean]
+  // (item L10n3: the eye of a staff's row in View > Timeline, leve_timeline_show)
+  | ['timelineShow', number]
   | ['staffVisible', number, boolean, number]
   | ['staffAdd', number]
   | ['redo']
@@ -757,13 +759,15 @@ export interface LassoRect {
  *  row writes "( )" for them), each staff's name (its part's) and whether its part is shown, a text per staff with a digit per
  *  measure (1: notes in it, 2: selected), and the meta rows' values in the desktop's order: [row (0 Tempo to 5 Jumps and
  *  markers), measure, text, tooltip, at the measure's end, stagger (0 the row's, 1 the markers', 2 the jumps'), the
- *  barline's type for its picture or 0, selected, a press selects it]. `range`: the selection is a range. */
+ *  barline's type for its picture or 0, selected, a press selects it, the go drawGrid adds it in (item L10n3: a segment's
+ *  values, the first key signature added, a measure's markers or its jumps, counted up through the score)]. `range`: the
+ *  selection is a range. */
 export interface TimelineData {
   measures: number[];
   irregular: number[];
   staves: [string, boolean][];
   cells: string[];
-  metas: [number, number, string, string, number, number, number, number, number][];
+  metas: [number, number, string, string, number, number, number, number, number, number][];
   range: boolean;
 }
 

@@ -9360,6 +9360,138 @@ test.describe('light version', () => {
     }
   });
 
+  // Item L10n3: the rest of View > Timeline: the drag and the lasso, the zoom, the value under the mouse, the meta rows'
+  // context menu, arrows and collapse, the eyes, Edit instruments and the band's height
+  test('Timeline: drag, lasso, zoom, the meta rows moved and hidden, the eyes and the height', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/canvas/reunion.mscz');
+    await expect(page.locator('#score canvas.page[data-drawn]').first()).toBeAttached({ timeout: 60_000 });
+    type State = {
+      measures: number;
+      metas: { row: number; text: string; selected: boolean; x: number }[];
+      selected: string[];
+      gridWidth: number;
+      rows: string[];
+      height: number;
+      hovered: string | null;
+    };
+    const state = () => page.evaluate(() => (window as unknown as { leveTimelineState(): State | null }).leveTimelineState());
+    const pointOf = (target: { column: number; staff: number } | { meta: string } | { measures: number }) =>
+      page.evaluate((t) => (window as unknown as { leveTimelinePoint(t: unknown): { x: number; y: number } | null }).leveTimelinePoint(t), target);
+    const band = page.locator('#timeline');
+    const scroller = band.locator('.tl-scroll');
+    await page.locator('#score').focus();
+    await page.keyboard.press('F12');
+    await expect.poll(async () => (await state())?.measures ?? 0).toBeGreaterThan(10);
+    const rows = ['Andamento', 'Fórmula de compasso', 'Marcação de ensaio', 'Armaduras de clave', 'Barras de compasso', 'Saltos e marcadores', 'Compassos'];
+    expect((await state())!.rows).toEqual(rows);
+
+    // Ctrl and the wheel: the measures one pixel wider each step, the point under the mouse kept
+    const c = (await pointOf({ column: 4, staff: 0 }))!;
+    await page.mouse.move(c.x, c.y);
+    await page.keyboard.down('Control');
+    for (let i = 0; i < 3; i += 1) await page.mouse.wheel(0, -100);
+    await page.keyboard.up('Control');
+    await expect.poll(async () => (await state())?.gridWidth).toBe(23);
+    // (to the widest, 50, so that the rows of reunion's 23 measures scroll)
+    await page.keyboard.down('Control');
+    for (let i = 0; i < 30; i += 1) await page.mouse.wheel(0, -100);
+    await page.keyboard.up('Control');
+    await expect.poll(async () => (await state())?.gridWidth).toBe(50);
+    await scroller.evaluate((s) => (s.scrollLeft = 0));
+
+    // A drag scrolls the rows (Timeline::mouseMoveEvent's DRAG)
+    const a = (await pointOf({ column: 8, staff: 0 }))!;
+    const left = await scroller.evaluate((s) => s.scrollLeft);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(a.x - 60, a.y, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(() => scroller.evaluate((s) => s.scrollLeft)).toBe(left + 60);
+    await scroller.evaluate((s) => (s.scrollLeft = 0));
+
+    // Shift and a drag: a lasso, which selects the measures it meets, from the top left one to the bottom right one
+    const from = (await pointOf({ column: 1, staff: 0 }))!;
+    const to = (await pointOf({ column: 3, staff: 1 }))!;
+    await page.keyboard.down('Shift');
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 5 });
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    await expect.poll(async () => (await state())?.selected.slice(0, 2).map((row) => row.slice(0, 5))).toEqual(['01110', '01110']);
+
+    // The value under the mouse comes on top
+    const tempo = (await state())!.metas.find((m) => m.row === 0)!.text;
+    const t = (await pointOf({ meta: tempo }))!;
+    await page.mouse.move(t.x, t.y);
+    await expect.poll(async () => (await state())?.hovered).toBe(tempo);
+
+    // The meta rows' context menu: a row hidden, then Show all
+    const names = band.locator('.tl-meta-names');
+    await names.locator('li').first().click({ button: 'right' });
+    await page.getByRole('menuitemcheckbox', { name: 'Andamento' }).click();
+    await expect.poll(async () => (await state())?.rows).toEqual(rows.slice(1));
+    expect((await state())!.metas.some((m) => m.text === tempo)).toBe(false);
+    // (the band one row shorter)
+    expect((await state())!.height).toBe(220 - 20);
+    await scroller.click({ button: 'right', position: { x: 300, y: 10 } });
+    await page.getByRole('menuitem', { name: 'Exibir todos' }).click();
+    await expect.poll(async () => (await state())?.rows).toEqual(rows);
+
+    // A row's arrow moves it up; the Measures row collapses the meta rows into one, and expands them
+    const rehearsal = names.locator('li', { hasText: 'Marcação de ensaio' });
+    await rehearsal.hover();
+    await rehearsal.getByRole('button', { name: /^Mover meta-linha para cima/ }).click();
+    await expect.poll(async () => (await state())?.rows.slice(0, 3)).toEqual(['Andamento', 'Marcação de ensaio', 'Fórmula de compasso']);
+    await names.locator('li', { hasText: 'Compassos' }).click();
+    await expect.poll(async () => (await state())?.rows).toEqual(['', 'Compassos']);
+    expect((await state())!.metas.every((m) => m.row === 0)).toBe(true);
+    await names.locator('li', { hasText: 'Compassos' }).click();
+    await expect.poll(async () => (await state())?.rows.length).toBe(7);
+
+    // The eye of a staff's row hides its instrument (undoable), and shows it again
+    const staff = band.locator('.tl-staff-names li').first();
+    await staff.hover();
+    await staff.getByRole('button', { name: /^Ocultar instrumento na partitura/ }).click();
+    await expect(staff).toHaveClass(/off/);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(staff).not.toHaveClass(/off/);
+
+    // A staff's name's context menu: Edit instruments, the Instruments dialog
+    await staff.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Editar instrumentos' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+
+    // The band's top edge changes its height, by the mouse and by the keys
+    const grip = band.locator('.tl-grip');
+    const g = (await grip.boundingBox())!;
+    await page.mouse.move(g.x + 300, g.y + g.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(g.x + 300, g.y + g.height / 2 - 60, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(async () => (await state())?.height).toBe(280);
+    await grip.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(async () => (await state())?.height).toBe(260);
+    await page.keyboard.press('Home');
+    await expect.poll(async () => (await state())?.height).toBe(143 + 20 + 17);
+    // (kept: the height after reloading)
+    await page.keyboard.press('ArrowUp');
+    expect(await page.evaluate(() => localStorage.getItem('leve.timelineHeight'))).toBe('200');
+    expect(errors).toEqual([]);
+  });
+
   // Item L10j2: the pages the desktop has in QML: what a style turns off or hides, the pictures, the sizes, the texts and
   // the reset buttons of more than one style
   test('Format > Style: the pages of the measure numbers, the time signatures and the lines', async ({ page }) => {

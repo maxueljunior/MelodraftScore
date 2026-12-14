@@ -619,11 +619,12 @@ export class Layout {
   /** The Instruments dialog (item L5l6): Add > New instrument (InstrumentsActionsController::selectInstruments: OK sets
    *  the score's instruments, MasterNotationParts::setParts), or with `part` (its index in the score) its "Replace
    *  instrument" (PartTreeItem::replaceInstrument: the settings close, then the dialog chooses one). */
-  private async openInstruments(part?: number): Promise<void> {
+  private async openInstruments(part?: number, from?: HTMLElement): Promise<void> {
     if (this.busy) return;
     this.pop.hidePopover();
     if (!(await this.host.ready())) return;
-    const opener = part === undefined ? this.el.querySelector<HTMLElement>('[data-ly="add"]') : this.el.querySelector<HTMLElement>(`[data-ly="s${part}"]`);
+    const opener =
+      from ?? (part === undefined ? this.el.querySelector<HTMLElement>('[data-ly="add"]') : this.el.querySelector<HTMLElement>(`[data-ly="s${part}"]`));
     let catalog;
     try {
       // The names in the app's language (item L5l11), given once: the desktop reads them translated at start
@@ -643,6 +644,12 @@ export class Layout {
     );
     // MasterNotationParts::setParts sets the score order: the menu's checks follow (scoreOrderChanged)
     if (typeof choice !== 'string') this.orderChanged(choice.order);
+  }
+
+  /** Item L10n3: the Instruments dialog asked for from elsewhere (the "instruments" action: the Timeline's Edit
+   *  instruments), the focus going back to `opener`; the panel itself need not be shown. */
+  addInstruments(opener: HTMLElement): Promise<void> {
+    return this.openInstruments(undefined, opener);
   }
 
   /** LayoutPanelContextMenuModel::updateMenu and loadInstrumentOrders, when another notation is shown: in the score,

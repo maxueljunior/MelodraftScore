@@ -2663,6 +2663,25 @@ bool leve::selectionTimeline(Score* score, const std::string& what, int modifier
             out.show = target;
             out.showStaff = b;
         }
+    } else if (kind == "lasso") {
+        //! Item L10n3: Shift and a drag (Timeline::mouseReleaseEvent's lasso): the measure of `a` on the staff `b` (the
+        //! lasso's top left cell) selected, then a range to the measure of `c` on the staff `d` (its bottom right), and
+        //! the first shown; the playback not sought
+        int c = -1;
+        int d = -1;
+        in >> c >> d;
+        Measure* first = mmMeasure(measureAt(a));
+        Measure* last = mmMeasure(measureAt(c));
+        if (!first || !last || b < 0 || d < 0 || static_cast<size_t>(std::max(b, d)) >= score->nstaves()) {
+            return false;
+        }
+        leve::selectionClear(score);
+        SelectionClick selected;
+        notationSelect(score, { first }, SelectType::SINGLE, static_cast<staff_idx_t>(b), false, selected);
+        notationSelect(score, { last }, SelectType::RANGE, static_cast<staff_idx_t>(d), false, selected);
+        out.show = first;
+        out.showStaff = b;
+        seek = false;
     } else if (kind == "meta") {
         const std::vector<TimelineMeta> metas = leve::timelineMetas(score);
         if (a < 0 || static_cast<size_t>(a) >= metas.size()) {

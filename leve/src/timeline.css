@@ -1,11 +1,13 @@
-/* View > Timeline (timeline.ts, item L10n2), downloaded with it. A band under the score (the desktop's dock at the
-   bottom): a head with the panel's name and its close, then the rows' names on the left and the rows
-   (a canvas under a scroller of their size). The names line up with the rows: 20 pixels each (timeline.h's
-   _gridHeight), the meta rows on top, the staves' under a 3-pixel gap. The rows have room for the meta rows, three
-   staves and a scroll bar (the desktop's dock, 200 pixels high, for one staff); two staves on a phone. The tokens are
-   style.css's. */
+/* View > Timeline (timeline.ts, items L10n2 and L10n3), downloaded with it. A band under the score (the desktop's dock
+   at the bottom): its top edge, which changes its height; a head with the panel's name, its More options and its
+   close; then the rows' names on the left and the rows (a canvas under a scroller of their size). The names line up
+   with the rows: 20 pixels each (timeline.h's _gridHeight), the meta rows on top, the staves' under a 3-pixel gap. The
+   rows' height is set by the band (the meta rows and three staves at first, two on a phone; then as dragged). The
+   names' arrows and eyes (TRowLabels's pictures, shown under the mouse) stay shown on a screen without a mouse. The
+   tokens are style.css's. */
 .timeline {
   grid-area: time;
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -15,6 +17,42 @@
 .timeline[hidden] {
   display: none;
 }
+/* The top edge: 9 pixels over the band's rule, a cobalt bar under the mouse, while dragged and with the focus */
+.tl-grip {
+  position: absolute;
+  z-index: 2;
+  top: -5px;
+  left: 0;
+  right: 0;
+  height: 9px;
+  cursor: row-resize;
+  touch-action: none;
+}
+.tl-grip::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 3px;
+  height: 3px;
+  background: var(--jacket);
+  opacity: 0;
+  transition: opacity 150ms var(--ease);
+}
+.tl-grip:hover::after,
+.tl-grip:focus-visible::after,
+.tl-resizing .tl-grip::after {
+  opacity: 1;
+}
+.tl-grip:focus-visible {
+  outline: 0;
+}
+.tl-resizing,
+.tl-resizing * {
+  cursor: row-resize;
+  user-select: none;
+  -webkit-user-select: none;
+}
 .tl-head {
   display: flex;
   flex: none;
@@ -22,6 +60,8 @@
   gap: 4px;
   height: calc(var(--hit) + 4px);
   padding: 0 4px 0 14px;
+  /* (a finger dragging the head changes the band's height) */
+  touch-action: none;
 }
 .tl-head h2 {
   flex: 1 1 auto;
@@ -38,7 +78,7 @@
   display: grid;
   flex: 1 1 auto;
   grid-template-columns: 156px minmax(0, 1fr);
-  /* (7 rows and the gap, 143 pixels; 20 a staff; 16 the scroll bar; 1 the rule) */
+  /* (until the band sets it: 7 rows and the gap, 143 pixels; 20 a staff; 16 the scroll bar; 1 the rule) */
   height: calc(143px + 3 * 20px + 16px + 1px);
   border-top: 1px solid var(--rule);
 }
@@ -57,12 +97,47 @@
   list-style: none;
 }
 .tl-names li {
+  display: flex;
+  align-items: center;
   height: 20px;
-  padding: 0 8px 0 10px;
+  padding: 0 2px 0 10px;
   border-bottom: 1px solid var(--rule);
+}
+.tl-name {
+  flex: 1 1 auto;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* The arrows and the eyes: 19 pixels high in a row of 20, shown with the mouse over their row or the focus */
+.tl-names .b.ic {
+  flex: none;
+  width: 22px;
+  min-width: 0;
+  height: 19px;
+  opacity: 0;
+}
+.tl-names .i {
+  width: 16px;
+  height: 16px;
+}
+.tl-names li:hover .b.ic,
+.tl-names .b.ic:focus-visible,
+.tl-staff-names li.off .tl-eye {
+  opacity: 1;
+}
+.tl-names .b.ic:focus-visible {
+  outline-offset: -3px;
+}
+@media (hover: none) {
+  .tl-names .b.ic {
+    opacity: 1;
+  }
+}
+/* The Measures row's name collapses or expands the meta rows, wherever it is pressed */
+.tl-meta-names li.tl-toggle {
+  cursor: pointer;
 }
 .tl-meta-names {
   flex: none;
@@ -90,8 +165,8 @@
 .tl-staff-names li {
   font-weight: 600;
 }
-/* A part that is not shown (Instruments: its eye closed): its name paler, as its row */
-.tl-staff-names li.off {
+/* A part that is not shown (its eye closed): its name paler, as its row */
+.tl-staff-names li.off .tl-name {
   color: var(--ink-soft);
   font-weight: 400;
   font-style: italic;
@@ -115,6 +190,8 @@
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  /* (two fingers zoom the measures, not the page) */
+  touch-action: pan-x pan-y;
 }
 .tl-size {
   pointer-events: none;
@@ -126,5 +203,13 @@
   .tl-body {
     grid-template-columns: 104px minmax(0, 1fr);
     height: calc(143px + 2 * 20px + 16px + 1px);
+  }
+  .tl-names li {
+    padding-left: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tl-grip::after {
+    transition: none;
   }
 }

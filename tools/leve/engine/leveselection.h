@@ -175,7 +175,9 @@ muse::RectF selectionShowRect(const mu::engraving::Score* score, const mu::engra
 //! Item L10n2: a press on View > Timeline (Timeline::mousePressEvent with the left button): `what` "cell <column>
 //! <staff>" (a measure of a staff), "meta <index>" (a value of leve::timelineMetas), "measures <column>" (the Measures
 //! row, which only shows the measure) or "none" (off the grid: the selection cleared); `modifiers` 1 Shift, 2 Ctrl
-//! (alone). The selection, showItem and seekSelection as it does them. False for a `what` it does not know.
+//! (alone). The selection, showItem and seekSelection as it does them. Item L10n3: "lasso <column> <staff> <column>
+//! <staff>", a Shift and drag's lasso from its top left cell to its bottom right one (Timeline::mouseReleaseEvent).
+//! False for a `what` it does not know.
 bool selectionTimeline(mu::engraving::Score* score, const std::string& what, int modifiers, SelectionClick& out);
 
 //! Item L5j2: the element the last click or action is to make heard, while it is still selected; null otherwise.

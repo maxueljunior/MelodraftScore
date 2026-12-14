@@ -1216,6 +1216,8 @@ function partOp(op: PartOp, brailleMode = 0): number {
       return n('leve_parts_names', op[1].map(([part, name]) => `${part}\t${name}`).join('\n'));
     case 'visible':
       return n('leve_part_visible', op[1], op[2] ? 1 : 0);
+    case 'timelineShow':
+      return n('leve_timeline_show', op[1]);
     case 'staffVisible':
       return n('leve_staff_visible', op[1], op[2] ? 1 : 0);
     case 'staffAdd':
@@ -2361,6 +2363,9 @@ async function handle(data: EngineRequest): Promise<void> {
             ? [op[1]]
             : op[0] === 'staffVisible'
               ? value & 2 ? [op[3]] : []
+              // (item L10n3: the Timeline's eye answers with the instrument's index plus 1)
+              : op[0] === 'timelineShow'
+                ? [value - 1]
               : op[0] === 'partsSet'
                 ? (JSON.parse(op[1]) as { instruments: { part: number }[] }).instruments.flatMap((item, index) => (item.part < 0 ? [index] : []))
                 : [];

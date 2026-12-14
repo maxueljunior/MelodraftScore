@@ -7003,6 +7003,32 @@ int leve_part_visible(int part, int visible)
     return 1;
 }
 
+//! Item L10n3: the eye of a staff's row in View > Timeline (Timeline::toggleShow): the instrument of the staff `staff`
+//! of the notation shown, shown or hidden in one undoable change, "Show instrument" or "Hide instrument" (the part's
+//! Pid::VISIBLE only: its staves stay as they are, unlike the Layout panel's eye). Returns the instrument's index in
+//! the score plus 1 (the page then calls leve_play_part_changed), or 0 when there is no such staff.
+int leve_timeline_show(int staff)
+{
+    Score* shown = drawnScore();
+    if (!s_score || !shown || s_exportScore || staff < 0 || staff >= static_cast<int>(shown->nstaves())) {
+        return 0;
+    }
+    Part* part = shown->staff(static_cast<size_t>(staff))->part();
+    if (!part) {
+        return 0;
+    }
+    const std::vector<Part*>& parts = s_score->parts();
+    const auto master = std::find_if(parts.begin(), parts.end(), [part](const Part* p) { return p->id() == part->id(); });
+    if (master == parts.end()) {
+        return 0;
+    }
+    const bool show = !part->show();
+    shown->startCmd(show ? TranslatableString("undoableAction", "Show instrument") : TranslatableString("undoableAction", "Hide instrument"));
+    part->undoChangeProperty(Pid::VISIBLE, show);
+    shown->endCmd();
+    return static_cast<int>(master - parts.begin()) + 1;
+}
+
 //! The Layout panel's eye of a staff (`staff`: its index in the score) in the notation shown (item L5l2,
 //! StaffTreeItem): shown while its instrument is hidden, the instrument is shown first, without its other staves
 //! (setIsVisible(true, false) on the instrument's item: its PartTreeItem::listenVisibilityChanged, "Show instrument");

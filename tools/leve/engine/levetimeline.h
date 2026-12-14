@@ -50,6 +50,10 @@ struct TimelineMeta {
     int stagger = 0;
     //! The barline's type (BarLineType) for a barline drawn as a picture, else 0
     int bar = 0;
+    //! Item L10n3: what drawGrid adds in one go (a segment's values, the first key signature added when the score has
+    //! none at its start, a measure's markers, its jumps), counted up through the score: the values of one go follow
+    //! the meta rows' order, which the page lets the user change (Timeline::swapMeta)
+    int group = 0;
     int type = 0;
     mu::engraving::EngravingItem* element = nullptr;
     mu::engraving::Segment* segment = nullptr;
@@ -61,6 +65,6 @@ std::vector<TimelineMeta> timelineMetas(mu::engraving::Score* score);
 //! The timeline of `score` as the page draws it: {"measures": [each measure's number], "irregular": [the irregular
 //! measures, which the Measures row numbers "( )"], "staves":
 //! [[name, shown] of each staff], "cells": [a text per staff, a digit per measure: 1 with notes, 2 selected],
-//! "metas": [[row, column, text, tip, end, stagger, bar, selected, pressable]], "range": the selection is a range}
+//! "metas": [[row, column, text, tip, end, stagger, bar, selected, pressable, group]], "range": the selection is a range}
 std::string timelineJson(mu::engraving::Score* score);
 }

@@ -165,6 +165,8 @@ const en = {
   timeline: 'Timeline',
   closePanel: 'Close the panel',
   panelOptions: 'More options',
+  // Item L10n3: the Timeline's band, its height changed by its top edge or its head
+  resizeBand: 'Change the height',
   notYet: 'Not available yet',
   notYetOf: '%1: not available yet',
   contextMenu: 'Context menu',
@@ -672,6 +674,7 @@ const pt: Record<Key, string> = {
   timeline: 'Linha do tempo',
   closePanel: 'Fechar o painel',
   panelOptions: 'Mais opções',
+  resizeBand: 'Mudar a altura',
   notYet: 'Ainda não disponível',
   notYetOf: '%1: ainda não disponível',
   contextMenu: 'Menu de contexto',

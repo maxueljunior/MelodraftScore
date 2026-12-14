@@ -2744,7 +2744,11 @@ function showLayout(): void {
     void layout.refresh();
     return;
   }
-  layoutLoading ??= import('./layout').then(({ Layout }) => {
+  void loadLayout();
+}
+/** The Layout panel made (hidden unless it is the panel open), when first needed. */
+function loadLayout(): Promise<void> {
+  return (layoutLoading ??= import('./layout').then(({ Layout }) => {
     layout = new Layout({
       engine,
       ready: async () => {
@@ -2768,7 +2772,7 @@ function showLayout(): void {
     });
     panelBody.append(layout.el);
     showLayout();
-  });
+  }));
 }
 
 /** A number that changes each time another notation is shown (the desktop's currentNotationChanged), or null when
@@ -3007,6 +3011,10 @@ function setTimelineOpen(open: boolean): void {
         return engine.request('timeline', {});
       },
       press: (what, modifiers) => void selectRequest('selectAction', { code: `timeline ${modifiers} ${what}` }),
+      // Item L10n3: the eye of a staff's row (Timeline::toggleShow), and "Edit instruments" (dispatch("instruments"):
+      // the Instruments dialog, as the Layout panel's Add > New instrument)
+      toggleShow: (staff) => void layoutAction(['timelineShow', staff]),
+      editInstruments: (opener) => void loadLayout().then(() => layout?.addInstruments(opener)),
       close: () => {
         setTimelineOpen(false);
         timelineButton.focus();

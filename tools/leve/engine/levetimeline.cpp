@@ -179,11 +179,13 @@ std::vector<leve::TimelineMeta> leve::timelineMetas(Score* score)
     Measure* first = score->firstMeasure();
     bool noKey = true;
     int column = 0;
+    int group = 0;
     for (Measure* cm = first; cm; cm = cm->nextMeasure(), ++column) {
         auto add = [&](int row, Measure* measure, const String& text, ElementType type, EngravingItem* element, Segment* seg) -> TimelineMeta& {
             TimelineMeta meta;
             meta.row = row;
             meta.column = column;
+            meta.group = group;
             meta.measure = measure;
             meta.text = text;
             meta.type = static_cast<int>(type);
@@ -200,11 +202,13 @@ std::vector<leve::TimelineMeta> leve::timelineMetas(Score* score)
             if (cm == first && noKey && (seg->isTimeSigType() || seg->isChordRestType())) {
                 String text;
                 String tip;
+                ++group;
                 if (keyValue(score, nullptr, text, tip)) {
                     add(KeySigRow, nullptr, text, ElementType::KEYSIG, nullptr, nullptr).tip = tip;
                 }
                 noKey = false;
             }
+            ++group;
             //! tempoMeta
             for (EngravingItem* element : seg->annotations()) {
                 if (element->isTempoText()) {
@@ -252,6 +256,7 @@ std::vector<leve::TimelineMeta> leve::timelineMetas(Score* score)
             }
         }
         //! jumpMarkerMeta: the markers, then the jumps (at the measure's end, as the markers that end a section)
+        ++group;
         for (EngravingItem* element : cm->el()) {
             if (!element->isMarker()) {
                 continue;
@@ -270,6 +275,7 @@ std::vector<leve::TimelineMeta> leve::timelineMetas(Score* score)
             meta.end = type == MarkerType::FINE || type == MarkerType::TOCODA || type == MarkerType::TOCODASYM || type == MarkerType::DA_CODA
                        || type == MarkerType::DA_DBLCODA;
         }
+        ++group;
         for (EngravingItem* element : cm->el()) {
             if (!element->isJump()) {
                 continue;
@@ -403,7 +409,7 @@ std::string leve::timelineJson(Score* score)
         }
         json += std::string(firstMeta ? "" : ", ") + "[" + std::to_string(meta.row) + ", " + std::to_string(meta.column) + ", "
                 + jsonOf(meta.text) + ", " + jsonOf(meta.tip) + ", " + (meta.end ? "1" : "0") + ", " + std::to_string(meta.stagger) + ", "
-                + std::to_string(meta.bar) + ", " + (on ? "1" : "0") + ", " + (meta.measure ? "1" : "0") + "]";
+                + std::to_string(meta.bar) + ", " + (on ? "1" : "0") + ", " + (meta.measure ? "1" : "0") + ", " + std::to_string(meta.group) + "]";
         firstMeta = false;
     }
     json += std::string("], \"range\": ") + (selection.isRange() ? "true" : "false") + "}";
