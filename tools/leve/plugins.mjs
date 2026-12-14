@@ -7,7 +7,7 @@
 //  2. leve/src/pluginCatalog.ts: the seven plugins the desktop lists (share/extensions and share/plugins), with the
 //     scripts the app runs; and leve/src/plugins/<name>.webp, their pictures at twice the card's size (256 × 144) in
 //     WebP, which the Plugins page downloads when it first shows.
-// Usage: node tools/leve/plugins.mjs [--check] [<share folder>]
+// Usage: node tools/leve/plugins.mjs [--check] [--no-pictures] [<share folder>]
 //   <share folder>: MuseScore's share/ with extensions/ and plugins/ (default .cache/leve/ms/share, else the installed
 //   app's C:/Program Files/MuseScore 4). --check: only compare leveapiproperties.h and pluginCatalog.ts with the files
 //   written before (the pictures are not compared).
@@ -72,15 +72,116 @@ ${properties.map((p) => `    { ApiClass::${p.cls}, "${p.name}", mu::engraving::P
 
 const headerFile = join(ROOT, 'tools/leve/engine/leveapiproperties.h');
 
+// Item L10q2: the enumerations the plugins see (PluginAPI's DECLARE_API_ENUM in qmlpluginapi.h: Element, Accidental,
+// NoteType, Tid...), each the QMetaEnum of an enum of apitypes.h, whose keys are in the file's order and whose values
+// are those of the engine's own enums (int(mu::engraving::...)): the C++ keeps those expressions, so the numbers are the
+// compiler's. SymId's keys are the engine's symbol names (SymNames), read when a plugin asks; Cursor's two enums are
+// Cursor::RewindMode and Cursor::InputStateMode (cursor.h).
+const API = join(ROOT, '.cache/leve/ms/src/engraving/api/v1');
+const apiTypes = readFileSync(join(API, 'apitypes.h'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+const enumBodies = new Map();
+for (const m of apiTypes.matchAll(/enum class (\w+)(?:\s*:\s*[\w ]+)?\s*\{([^}]*)\}/g)) enumBodies.set(m[1], m[2]);
+const enumEntries = (name) => {
+  const body = enumBodies.get(name);
+  if (body === undefined) throw new Error(`no enum ${name} in apitypes.h`);
+  const out = [];
+  let previous = null;
+  for (const item of body.split(',').map((s) => s.trim()).filter(Boolean)) {
+    const [key, expr] = item.split('=').map((s) => s.trim());
+    if (!/^\w+$/.test(key)) throw new Error(`enum ${name}: odd key ${key}`);
+    let value;
+    if (expr === undefined) value = previous === null ? '0' : `(${previous}) + 1`;
+    else if (/\b(?:mu|muse)::/.test(expr) || /^-?\d+$/.test(expr)) value = expr;
+    else {
+      // Another key of the same enum (Align's CENTER = Align::HCENTER | Align::VCENTER)
+      value = expr.replace(new RegExp(String.raw`(?:${name}::)?\b([A-Z_][A-Z_0-9]*)\b`, 'g'), (_, k) => {
+        const known = out.find((e) => e.key === k);
+        if (!known) throw new Error(`enum ${name}: ${k} unknown in ${expr}`);
+        return `(${known.value})`;
+      });
+    }
+    out.push({ key, value });
+    previous = value;
+  }
+  return out;
+};
+const qmlApi = readFileSync(join(API, 'qmlpluginapi.h'), 'utf8');
+const apiEnums = [];
+for (const m of qmlApi.matchAll(/^\s*DECLARE_API_ENUM2?\(\s*(\w+)\s*,\s*\w+\s*,\s*([\w:]+)(?:\s*,\s*([\w:]+))?\s*\)/gm)) {
+  const [, qml, first] = m;
+  if (qml === 'qmlName') continue;
+  if (qml === 'Cursor') {
+    apiEnums.push({ qml, entries: [['SCORE_START', '0'], ['SELECTION_START', '1'], ['SELECTION_END', '2'], ['INPUT_STATE_INDEPENDENT', '0'], ['INPUT_STATE_SYNC_WITH_SCORE', '1']].map(([key, value]) => ({ key, value })) });
+    continue;
+  }
+  const name = first.split('::').at(-1);
+  apiEnums.push({ qml, entries: name === 'SymId' ? null : enumEntries(name) });
+}
+if (apiEnums.length < 100) throw new Error(`only ${apiEnums.length} enums read from qmlpluginapi.h`);
+const enumCount = apiEnums.reduce((n, e) => n + (e.entries?.length ?? 0), 0);
+const enumsHeader = `// Written by tools/leve/plugins.mjs from src/engraving/api/v1/apitypes.h and qmlpluginapi.h of MuseScore Studio 4.7.6;
+// do not edit by hand. Item L10q2: the enumerations of the plugin API (PluginAPI's DECLARE_API_ENUM), each key with its
+// value as the desktop's QMetaEnum has it; SymId's keys are the engine's symbol names (an enum with no keys here).
+#pragma once
+
+#include "engraving/dom/accidental.h"
+#include "engraving/dom/chord.h"
+#include "engraving/dom/guitarbend.h"
+#include "engraving/dom/hairpin.h"
+#include "engraving/dom/harmony.h"
+#include "engraving/dom/mmrestrange.h"
+#include "engraving/dom/ottava.h"
+#include "engraving/dom/part.h"
+#include "engraving/dom/spacer.h"
+#include "engraving/dom/staff.h"
+#include "engraving/dom/textbase.h"
+#include "engraving/dom/timesig.h"
+#include "engraving/dom/tremolobar.h"
+#include "engraving/dom/tripletfeel.h"
+#include "engraving/types/types.h"
+#include "engraving/rendering/layoutoptions.h"
+
+namespace leve::api {
+struct ApiEnumKey {
+    const char* key;
+    int value;
+};
+struct ApiEnum {
+    const char* name;
+    const ApiEnumKey* keys;
+    int count;
+};
+
+${apiEnums.filter((e) => e.entries).map((e, i) => `inline const ApiEnumKey API_ENUM_${i}[] = {\n${e.entries.map((k) => `    { "${k.key}", static_cast<int>(${k.value}) },`).join('\n')}\n};`).join('\n')}
+
+inline const ApiEnum API_ENUMS[] = {
+${(() => {
+  let i = 0;
+  return apiEnums.map((e) => (e.entries ? `    { "${e.qml}", API_ENUM_${i++}, ${e.entries.length} },` : `    { "${e.qml}", nullptr, 0 },`)).join('\n');
+})()}
+};
+}
+`;
+const enumsFile = join(ROOT, 'tools/leve/engine/leveapienums.h');
+
 // The plugins the desktop lists (ExtensionsProvider::reloadExtensions): the manifests of share/extensions and the QML
 // plugins of share/plugins (ExtPluginsLoader: the properties of the QML's head), less the development ones a release
 // leaves out ("extensions/dev/" in the address, "dev_test_" in the path), sorted by title (ExtensionsListModel::load).
 const shareArg = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const share = [shareArg, join(ROOT, '.cache/leve/ms/share'), 'C:/Program Files/MuseScore 4'].find((d) => d && existsSync(join(d, 'plugins/note_names')));
 if (!share) throw new Error('no share folder with the plugins (give MuseScore 4.7.6\'s share/)');
-// The plugins whose script the light version runs so far (pluginRuntime.ts); the others wait for item L10q2 and L10q3
-const RUNNABLE = new Set(['musescore://extensions/colornotes#0']);
+// The plugins whose script the light version runs so far (pluginRuntime.ts; a QML plugin without a window read as a
+// script, item L10q2); the others wait for items L10q3 and L10q5. Their scripts go to pluginScripts.ts, downloaded when
+// a plugin first runs.
+const RUNNABLE = new Set([
+  'musescore://extensions/colornotes#0',
+  'musescore://extensions/courtesy_accidentals#add',
+  'musescore://extensions/courtesy_accidentals#remove',
+  'musescore://extensions/v1/note_names/notenames.qml#main',
+]);
 const plugins = [];
+const scripts = {};
+const text = (file) => readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 for (const dir of readdirSync(join(share, 'extensions'))) {
   const file = join(share, 'extensions', dir, 'manifest.json');
   if (!existsSync(file)) continue;
@@ -89,7 +190,8 @@ for (const dir of readdirSync(join(share, 'extensions'))) {
   const actions = (m.actions ?? []).map((a, i) => {
     const code = a.code ?? String(i);
     const runnable = RUNNABLE.has(`${m.uri}#${code}`);
-    return { code, title: a.title ?? '', type: a.type ?? m.type, func: a.func ?? 'main', ...(runnable ? { source: readFileSync(join(share, 'extensions', dir, a.path), 'utf8').replace(/\r\n/g, '\n') } : {}) };
+    if (runnable) scripts[`${m.uri}#${code}`] = { source: text(join(share, 'extensions', dir, a.path)), qml: a.path.endsWith('.qml') };
+    return { code, title: a.title ?? '', type: a.type ?? m.type, func: a.func ?? 'main', ...(runnable ? { runs: true } : {}) };
   });
   plugins.push({ uri: m.uri, title: m.title, description: m.description ?? '', version: m.version ?? '', category: m.category ?? '', picture: dir, actions });
 }
@@ -99,14 +201,17 @@ for (const dir of readdirSync(join(share, 'plugins'))) {
     const qml = readFileSync(join(share, 'plugins', dir, name), 'utf8');
     // The MuseScore {} object's properties, as plain texts (qsTr("…") read as its text)
     const prop = (key) => qml.match(new RegExp(String.raw`^\s*${key}\s*:\s*(?:qsTr\()?"((?:[^"\\]|\\.)*)"`, 'm'))?.[1] ?? '';
+    const uri = `musescore://extensions/v1/${dir}/${name}`.toLowerCase();
+    const runnable = RUNNABLE.has(`${uri}#main`);
+    if (runnable) scripts[`${uri}#main`] = { source: text(join(share, 'plugins', dir, name)), qml: true };
     plugins.push({
-      uri: `musescore://extensions/v1/${dir}/${name}`.toLowerCase(),
+      uri,
       title: prop('title'),
       description: prop('description'),
       version: prop('version'),
       category: prop('categoryCode'),
       picture: dir,
-      actions: [{ code: 'main', title: '', type: prop('pluginType') === 'dialog' ? 'form' : 'macros', func: 'main' }],
+      actions: [{ code: 'main', title: '', type: prop('pluginType') === 'dialog' ? 'form' : 'macros', func: 'main', ...(runnable ? { runs: true } : {}) }],
     });
   }
 }
@@ -115,7 +220,8 @@ if (plugins.length !== 7) throw new Error(`${plugins.length} plugins, not the se
 const catalog = `// Written by tools/leve/plugins.mjs from share/extensions and share/plugins of MuseScore Studio 4.7.6; do not edit by hand.
 // Item L10q: the plugins the app installs (the desktop's ExtensionsProvider without the development ones), sorted by
 // title as ExtensionsListModel::load sorts them: each one's address, title, description, version, category and picture
-// (leve/src/plugins/<picture>.webp), and its actions; an action's script is here when the app runs it (pluginRuntime.ts).
+// (leve/src/plugins/<picture>.webp), and its actions; "runs" when the app runs the action (pluginRuntime.ts), with its
+// script in pluginScripts.ts.
 export interface PluginAction {
   code: string;
   /** The action's own title (a plugin with more than one action has a submenu of them), or "" */
@@ -123,7 +229,7 @@ export interface PluginAction {
   /** "macros": a script that runs; "form": a window of its own */
   type: string;
   func: string;
-  source?: string;
+  runs?: true;
 }
 export interface Plugin {
   uri: string;
@@ -138,17 +244,26 @@ export interface Plugin {
 export const PLUGINS: Plugin[] = ${JSON.stringify(plugins, null, 2)};
 `;
 const catalogFile = join(ROOT, 'leve/src/pluginCatalog.ts');
-const outputs = { [headerFile]: header, [catalogFile]: catalog };
+const scriptsFile = join(ROOT, 'leve/src/pluginScripts.ts');
+const scriptsModule = `// Written by tools/leve/plugins.mjs from share/extensions and share/plugins of MuseScore Studio 4.7.6; do not edit by hand.
+// Items L10q and L10q2: the scripts of the plugins' actions the app runs (pluginCatalog.ts's "runs"), by the plugin's
+// address and the action's code; "qml" for a QML plugin (read as a script by pluginRuntime.ts). Downloaded when a
+// plugin first runs.
+export const SCRIPTS: Record<string, { source: string; qml: boolean }> = ${JSON.stringify(scripts, null, 2)};
+`;
+const outputs = { [headerFile]: header, [enumsFile]: enumsHeader, [catalogFile]: catalog, [scriptsFile]: scriptsModule };
 const stale = Object.entries(outputs).filter(([file, text]) => !existsSync(file) || readFileSync(file, 'utf8').replace(/\r\n/g, '\n') !== text);
+const pictures = !process.argv.includes('--no-pictures');
 if (check) {
   if (stale.length) throw new Error(`${stale.map(([f]) => f).join(', ')} out of date: run node tools/leve/plugins.mjs`);
-  console.log(`up to date: ${properties.length} properties in ${classes.length} classes, ${plugins.length} plugins`);
+  console.log(`up to date: ${properties.length} properties in ${classes.length} classes, ${apiEnums.length} enums (${enumCount} keys), ${plugins.length} plugins`);
   process.exit(0);
 }
 for (const [file, text] of Object.entries(outputs)) writeFileSync(file, text);
-console.log(`leveapiproperties.h: ${properties.length} properties in ${classes.length} classes; pluginCatalog.ts: ${plugins.length} plugins`);
+console.log(`leveapiproperties.h: ${properties.length} properties in ${classes.length} classes; leveapienums.h: ${apiEnums.length} enums (${enumCount} keys); pluginCatalog.ts: ${plugins.length} plugins`);
 
 // The pictures: the plugins' thumbnails (each manifest's "thumbnail", each QML's thumbnailName)
+if (!pictures) process.exit(0);
 const sharp = (await import('sharp')).default;
 const outDir = join(ROOT, 'leve/src/plugins');
 mkdirSync(outDir, { recursive: true });

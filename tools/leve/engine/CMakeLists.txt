@@ -274,6 +274,8 @@ add_executable(leve_engine
     leveplugins.cpp
     leveplugins.h
     leveapiproperties.h
+    # Item L10q2: the plugin API's enums
+    leveapienums.h
 
     ${DRAW_INTERNAL}/fontsdatabase.cpp
 

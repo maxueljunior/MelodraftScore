@@ -15667,9 +15667,9 @@ test.describe('light version', () => {
     await expect(enabled.getByRole('button', { name: 'Color Notes' })).toBeFocused();
     expect(await page.evaluate(() => localStorage.getItem('leve.plugins'))).toBe('["musescore://extensions/colornotes"]');
     // And one the app cannot run yet, enabled: in the menu, off
-    await disabled.getByRole('button', { name: 'Note Names' }).click();
-    await home.getByRole('region', { name: 'Note Names' }).getByRole('button', { name: 'Habilitar' }).click();
-    await expect(enabled.locator('.plug-name')).toHaveText(['Color Notes', 'Note Names']);
+    await disabled.getByRole('button', { name: 'Retrograde' }).click();
+    await home.getByRole('region', { name: 'Retrograde' }).getByRole('button', { name: 'Habilitar' }).click();
+    await expect(enabled.locator('.plug-name')).toHaveText(['Color Notes', 'Retrograde']);
 
     // The Plugins menu: the enabled ones by category
     await page.getByRole('navigation', { name: 'Áreas' }).getByRole('button', { name: 'Partitura' }).click();
@@ -15677,7 +15677,7 @@ test.describe('light version', () => {
     await plugins();
     await expect(menu.getByRole('menuitem')).toHaveText(['Gerenciar plugins...', 'Cor das notas', 'Ferramentas de composição/arranjo']);
     await menu.getByRole('menuitem', { name: 'Ferramentas de composição/arranjo' }).click();
-    await expect(page.getByRole('menuitem', { name: 'Note Names' })).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByRole('menuitem', { name: 'Retrograde' })).toHaveAttribute('aria-disabled', 'true');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
@@ -15717,5 +15717,56 @@ test.describe('light version', () => {
     expect(await mscx()).toBe(before);
     expect(errors).toEqual([]);
     await page.context().close();
+  });
+
+  // Item L10q2: the plugins without a window that use the rest of the API (Cursor, newElement, Note.add, the enums,
+  // curScore.parts and the staves): Courtesy Accidentals > Remove and Add (their .js) and Note Names (its QML read as
+  // a script), on a score with accidentals; the numbers are those of the prototype (the same files, byte for byte)
+  test('Plugins: Courtesy Accidentals and Note Names', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    await context.addInitScript(() =>
+      localStorage.setItem('leve.plugins', '["musescore://extensions/courtesy_accidentals","musescore://extensions/v1/note_names/notenames.qml"]'),
+    );
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await start(page);
+    await openShort(page, 'tests/fixtures/import-names/real-pt-ms1-flute.mscz.mscz');
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
+    const count = (text: string, tag: string) => text.split(`<${tag}>`).length - 1;
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const run = async (...path: string[]) => {
+      await page.locator('#score').focus();
+      await page.keyboard.press('Control+a');
+      await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+      let menu = page.getByRole('menu', { name: 'Plugins', exact: true });
+      for (const item of ['Ferramentas de composição/arranjo', ...path]) {
+        await menu.getByRole('menuitem', { name: item, exact: true }).click();
+        menu = page.getByRole('menu', { name: item, exact: true });
+      }
+    };
+    const before = await mscx();
+    expect([count(before, 'Accidental'), count(before, 'Text')]).toEqual([52, 0]);
+    // Remove: the accidentals the key and the measure already give go
+    await run('Courtesy Accidentals', 'Remove');
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Editar plugin’');
+    await expect.poll(async () => count(await mscx(), 'Accidental')).toBe(8);
+    // Add: the courtesy ones after a barline come back (two in this score)
+    await run('Courtesy Accidentals', 'Add');
+    await expect.poll(async () => count(await mscx(), 'Accidental')).toBe(10);
+    // Note Names: a staff text with the name over each note (the plugin's own undo name)
+    await run('Note Names');
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Add note names selection’');
+    const named = await mscx();
+    expect(count(named, 'Text')).toBe(52);
+    // (the 8 notes with an accidental named with it: C♯, C♭, C♯♯...)
+    expect(named.match(/<text>C<\/text>/g)).toHaveLength(44);
+    // Each one a change of its own: three undos give the score back
+    await page.locator('#score').focus();
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Control+z');
+    await expect(undo).toBeDisabled();
+    expect(await mscx()).toBe(before);
+    expect(errors).toEqual([]);
+    await context.close();
   });
 });

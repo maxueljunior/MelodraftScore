@@ -2705,9 +2705,14 @@ function managePlugins(): void {
   setArea('home');
   showHomePage('plugins');
 }
-/** Item L10q: a plugin's action from the Plugins menu, done as the engine's action "plugin-run" (undone as one change). */
+/** Item L10q: a plugin's action from the Plugins menu, done as the engine's action "plugin-run" (undone as one change).
+ *  Its script comes from pluginScripts.ts, downloaded when a plugin first runs (item L10q2). */
 async function runPluginAction(plugin: Plugin, pluginAction: PluginAction): Promise<void> {
-  const result = await noteAction('plugin-run', JSON.stringify({ source: pluginAction.source, func: pluginAction.func }));
+  const { SCRIPTS } = await import('./pluginScripts');
+  const script = SCRIPTS[`${plugin.uri}#${pluginAction.code}`];
+  if (!script) return tell(t('pluginFailed', plugin.title));
+  const run = { source: script.source, func: script.qml ? '__leveOnRun' : pluginAction.func, ...(script.qml ? { qml: true } : {}) };
+  const result = await noteAction('plugin-run', JSON.stringify(run));
   if (result && !result.done) tell(t('pluginFailed', plugin.title));
 }
 const pluginsHost = {

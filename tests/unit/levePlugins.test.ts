@@ -1,9 +1,11 @@
-// Item L10q of docs/LEVE.md: the plugins. The runtime (leve/src/pluginRuntime.ts) runs Color Notes' own script against
-// a stand-in for the engine (the requests of leve_action_plugin), and the Plugins menu (leve/src/plugins.ts) lists the
-// enabled plugins by category as AppMenuModel::makePluginsMenuSubitems does.
+// Items L10q and L10q2 of docs/LEVE.md: the plugins. The runtime (leve/src/pluginRuntime.ts) runs Color Notes' own script
+// against a stand-in for the engine (the requests of leve_action_plugin), reads a QML plugin as a script, and computes
+// fractions as the engine does; the Plugins menu (leve/src/plugins.ts) lists the enabled plugins by category as
+// AppMenuModel::makePluginsMenuSubitems does.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PLUGINS } from '../../leve/src/pluginCatalog';
-import { encodeValue, runPlugin } from '../../leve/src/pluginRuntime';
+import { encodeValue, Fraction, qmlScript, runPlugin } from '../../leve/src/pluginRuntime';
+import { SCRIPTS } from '../../leve/src/pluginScripts';
 
 // (the page's texts in English, without a browser)
 vi.mock('../../leve/src/i18n', () => ({ lang: 'en', t: (key: string) => key }));
@@ -19,6 +21,8 @@ function fakeEngine(elements: Element[], selected: number[]) {
     requests.push(request);
     const [op, h, key] = request.split('\n');
     if (op === 'selection') return JSON.stringify({ v: selection.map(handle) });
+    if (op === 'score') return JSON.stringify({ v: { h: 1000, t: 3, n: 'Score' } });
+    if (op === 'enums') return JSON.stringify({ v: { Element: { NOTE: 93, CHORD: 92 } } });
     if (op === 'cmd') {
       if (h === 'select-all') selection = elements.map((_, i) => i).filter((i) => elements[i].n === 'Note');
       if (h === 'escape') selection = [];
@@ -39,11 +43,11 @@ function fakeEngine(elements: Element[], selected: number[]) {
 }
 
 const colorNotes = PLUGINS.find((p) => p.uri === 'musescore://extensions/colornotes')!;
-const run = { source: colorNotes.actions[0].source!, func: colorNotes.actions[0].func };
+const run = { source: SCRIPTS['musescore://extensions/colornotes#0'].source, func: colorNotes.actions[0].func };
 const quiet = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
 describe('the plugins catalog', () => {
-  it('has the seven plugins the desktop lists, by title, and runs Color Notes only', () => {
+  it('has the seven plugins the desktop lists, by title, and runs Color Notes, Courtesy Accidentals > Add and Remove and Note Names', () => {
     expect(PLUGINS.map((p) => p.title)).toEqual([
       'Color Notes',
       'Courtesy Accidentals',
@@ -53,7 +57,13 @@ describe('the plugins catalog', () => {
       'Retrograde',
       'Tuning and temperaments',
     ]);
-    expect(PLUGINS.flatMap((p) => p.actions.filter((a) => a.source).map(() => p.title))).toEqual(['Color Notes']);
+    expect(PLUGINS.flatMap((p) => p.actions.filter((a) => a.runs).map((a) => `${p.title}${a.title ? ` > ${a.title}` : ''}`))).toEqual([
+      'Color Notes',
+      'Courtesy Accidentals > Add',
+      'Courtesy Accidentals > Remove',
+      'Note Names',
+    ]);
+    for (const p of PLUGINS) for (const a of p.actions) expect(Boolean(SCRIPTS[`${p.uri}#${a.code}`])).toBe(Boolean(a.runs));
     expect(PLUGINS.find((p) => p.title === 'Courtesy Accidentals')!.actions.map((a) => a.title)).toEqual(['Configure', 'Add', 'Remove']);
   });
 });
@@ -113,6 +123,71 @@ describe('encodeValue', () => {
     expect(encodeValue('#ff0000')).toBe('s:#ff0000');
     expect(encodeValue({ x: 1, y: -2 })).toBe('p:1,-2');
     expect(encodeValue(undefined)).toBeNull();
+    expect(encodeValue(null)).toBe('u:');
+    expect(encodeValue('a\nb\\')).toBe('s:a\\nb\\\\');
+    expect(encodeValue(new Fraction(3, -8))).toBe('f:-3/8');
+    const element = {};
+    expect(encodeValue(element, (v) => (v === element ? 7 : undefined))).toBe('h:7');
+  });
+});
+
+describe('Fraction', () => {
+  it('computes as mu::engraving::Fraction: the sign, the reductions and the ticks rounded', () => {
+    const f = (z: number, n: number) => new Fraction(z, n);
+    expect(f(1, 4).ticks).toBe(480);
+    expect(f(1, 3).ticks).toBe(640);
+    expect(f(-1, 1).ticks).toBe(-1);
+    expect(f(-1, 3).ticks).toBe(-640);
+    expect(Fraction.fromTicks(960).str).toBe('1/2');
+    // + and - over the lcm, not reduced; * reduced only when the other has a denominator; / by an int always
+    expect(f(1, 4).plus(f(1, 4)).str).toBe('2/4');
+    expect(f(1, 4).plus(f(1, 6)).str).toBe('5/12');
+    expect(f(3, 4).minus(f(1, 2)).str).toBe('1/4');
+    expect(f(2, 4).times(f(2, 1)).str).toBe('4/4');
+    expect(f(2, 4).times(f(1, 2)).str).toBe('1/4');
+    expect(f(2, 4).times(3).str).toBe('6/4');
+    expect(f(2, 4).dividedBy(2).str).toBe('1/4');
+    expect(f(1, 4).dividedBy(f(-1, 1)).str).toBe('-1/4');
+    expect(f(1, 2).equals(f(2, 4))).toBe(true);
+    expect(f(1, 2).identical(f(2, 4))).toBe(false);
+    expect(f(1, 2).greaterThan(f(1, 3)) && f(1, 3).lessThan(f(1, 2))).toBe(true);
+  });
+});
+
+describe('qmlScript', () => {
+  it('reads a QML plugin as a script: its properties, its functions and its onRun', () => {
+    const qml = `import QtQuick
+import MuseScore 3.0
+// MuseScore {} in a comment
+MuseScore {
+    title: qsTr("Test { not a block")
+    version: "1.0"
+    property var count: 1 + 1
+    property var list: [1,
+        2]
+    property bool flag
+    function twice(x) { return x / 2 * 4 /* } */ }
+    function match(t) {
+        return /^[A-H](♭|♯)*$/.test(t) && t !== "}"
+    }
+    Item { id: hidden; function main() { return "no" } }
+    Component.onCompleted: { count = twice(count) }
+    onRun: {
+        list.push(count)
+        if (match("C♯")) list.push("}")
+    }
+}`;
+    const script = qmlScript(qml, '__leveOnRun')!;
+    const out = new Function(`${script}; __leveOnRun(); return [count, list, flag, typeof main];`)();
+    expect(out).toEqual([4, [1, 2, 4, '}'], undefined, 'undefined']);
+    expect(qmlScript('var x = 1', 'f')).toBeNull();
+  });
+
+  it('reads the app\'s Note Names as a script with its onRun', () => {
+    const script = qmlScript(SCRIPTS['musescore://extensions/v1/note_names/notenames.qml#main'].source, '__leveOnRun')!;
+    expect(() => new Function('qsTranslate', 'qsTr', script)).not.toThrow();
+    expect(script).toMatch(/function nameNote\(note\)/);
+    expect(script).toMatch(/function __leveOnRun\(\) \{\s+if \(curScore\.selection\.elements\.length == 0\)/);
   });
 });
 
@@ -137,7 +212,14 @@ describe('the Plugins menu', () => {
     expect(color.map((i) => [i.label, i.disabled])).toEqual([['Color Notes', false]]);
     color[0].run!();
     expect(host.run).toHaveBeenCalledWith(PLUGINS[0], PLUGINS[0].actions[0]);
-    // The ones the app does not run yet are shown off
-    expect(composing.sub().every((i) => i.sub || i.disabled)).toBe(true);
+    // The ones the app does not run yet are shown off: Mirror Intervals, Retrograde and Courtesy Accidentals > Configure
+    expect(composing.sub().map((i) => [i.label, !!i.disabled])).toEqual([
+      ['Courtesy Accidentals', false],
+      ['Mirror Intervals', true],
+      ['Note Names', false],
+      ['Retrograde', true],
+    ]);
+    const courtesy = composing.sub()[0] as unknown as { sub: () => { label: string; disabled?: boolean }[] };
+    expect(courtesy.sub().map((i) => [i.label, !!i.disabled])).toEqual([['Configure', true], ['Add', false], ['Remove', false]]);
   });
 });
