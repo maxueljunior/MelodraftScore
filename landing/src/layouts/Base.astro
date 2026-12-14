@@ -56,11 +56,24 @@ const webApplication = {
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
   isBasedOn: { '@type': 'SoftwareApplication', name: 'MuseScore Studio', softwareVersion: '4.7.6' },
   image: ogImage,
+  // What it does: the track titles of Side A and Side B, as the page prints them.
+  featureList: [...dict.home.sides.a.tracks, ...dict.home.sides.b.tracks].map((track) => track.title),
+};
+// Side C of the home page, word for word: the questions and answers the page shows (never a text of its own).
+const faqPage = {
+  '@type': 'FAQPage',
+  inLanguage: lang,
+  url: canonical,
+  mainEntity: dict.home.faq.items.map((item) => ({
+    '@type': 'Question',
+    name: item.q,
+    acceptedAnswer: { '@type': 'Answer', text: item.a },
+  })),
 };
 // The home page describes the app; the open-source and privacy pages are pages about it.
 const jsonLd =
   page === 'home'
-    ? { '@context': 'https://schema.org', ...webApplication }
+    ? { '@context': 'https://schema.org', '@graph': [webApplication, faqPage] }
     : {
         '@context': 'https://schema.org',
         '@type': 'WebPage',

@@ -129,6 +129,49 @@ export default {
       },
     },
     workshop: '工坊里：一个我们自己的、更快的引擎。仍在开发中。',
+    obi: ['NTV 4.7.6', '免费', '无需注册', '无需安装', '电脑和平板', 'GPL-3.0'],
+    faq: {
+      side: 'C 面',
+      title: '常见问题',
+      items: [
+        {
+          q: 'Notavia 是什么？',
+          a: 'Notavia 是一款在浏览器标签页中运行的免费乐谱编辑器。它就是桌面程序本身，基于 MuseScore Studio 4.7.6 的源代码构建：同样的菜单、同样的排版、同样的文件。',
+        },
+        {
+          q: 'Notavia 免费吗？',
+          a: '是的。Notavia 免费且开源，采用 GPL-3.0 许可证。无需注册，没有账户，也没有付费方案。',
+        },
+        {
+          q: '需要安装什么吗？',
+          a: '不需要。Notavia 在浏览器中打开。首次访问下载约 22 MB，第一次播放时还要再下载约 51 MB 的音色。之后会从浏览器缓存中打开。',
+        },
+        {
+          q: '能在 Chromebook、平板或手机上用吗？',
+          a: '可以在电脑（包括 Chromebook）和平板上使用。平板上有更大的界面、用于输入音符的触控栏，以及像鼠标一样使用的触控笔。手机暂不支持。',
+        },
+        {
+          q: '能打开 MuseScore 文件吗？',
+          a: '能。桌面版能打开的文件，Notavia 都能打开，包括 .mscz 和 MusicXML，并保存回你的电脑。',
+        },
+        {
+          q: '可以导出哪些格式？',
+          a: 'PDF、PNG、SVG、MIDI、MusicXML、MEI、MNX、盲文和 LRC；音频可导出 MP3、WAV、OGG、FLAC 和 AAC；还可以导出乐谱播放时的 MP4 视频。',
+        },
+        {
+          q: '我的乐谱保存在哪里？',
+          a: '保存在你自己的电脑上：乐谱从电脑打开，也保存回电脑。如果在保存前关闭了标签页，下次访问时会提供恢复。',
+        },
+        {
+          q: '浏览器版少了什么？',
+          a: '程序周边的附加组件和在线服务：Muse Sounds 和 Muse Sampler、VST 插件、Muse Hub，以及 MuseScore.com 和 Audio.com 账户。',
+        },
+        {
+          q: 'Notavia 就是 MuseScore 吗？',
+          a: '不是。Notavia 是一个独立项目，基于采用 GPL-3.0 许可证的 MuseScore Studio 4.7.6 源代码构建。它与 Muse Group 没有关联，也未获其认可。',
+        },
+      ],
+    },
     notes: {
       heading: '封套文字',
       body: [

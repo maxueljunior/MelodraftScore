@@ -1,0 +1,46 @@
+import type { APIRoute } from 'astro';
+import { APP_URL, GPL_URL, SOURCE_URL } from '../config';
+import { LOCALES, localePath, t } from '../i18n';
+
+// llms.txt (llmstxt.org): the site in plain text for answer engines and AI assistants. Every line is a text the pages
+// already print, in English, so nothing here can say more than the page does.
+export const GET: APIRoute = ({ site }) => {
+  const en = t('en');
+  const home = en.home;
+  const url = (path: string) => new URL(path, site).href;
+  const tracks = [...home.sides.a.tracks, ...home.sides.b.tracks];
+  const text = [
+    '# Notavia',
+    '',
+    `> ${home.description}`,
+    '',
+    home.notes.body[0],
+    '',
+    `- ${home.origin}`,
+    `- ${en.footer.free}`,
+    `- ${home.compat.yes} ${home.compat.no}`,
+    `- ${home.compat.note}`,
+    `- ${home.notes.absent}`,
+    `- ${home.notes.trademark}`,
+    '',
+    '## What it does',
+    '',
+    ...tracks.map((track) => `- ${track.title}: ${track.detail}`),
+    '',
+    '## Questions',
+    '',
+    ...home.faq.items.flatMap((item) => [`### ${item.q}`, '', item.a, '']),
+    '## Links',
+    '',
+    `- [Open Notavia](${APP_URL}/): the app, free, no sign-up`,
+    `- [Open source and license](${url(localePath('en', 'openSource'))})`,
+    `- [Complete source code](${SOURCE_URL})`,
+    `- [GNU General Public License v3.0](${GPL_URL})`,
+    '',
+    '## Other languages',
+    '',
+    ...LOCALES.filter((l) => l !== 'en').map((l) => `- [${t(l).langName}](${url(localePath(l, 'home'))})`),
+    '',
+  ].join('\n');
+  return new Response(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+};

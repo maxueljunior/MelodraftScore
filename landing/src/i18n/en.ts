@@ -135,6 +135,54 @@ const en = {
       },
     },
     workshop: 'In the workshop: a faster engine of our own. Work in progress.',
+    // The paper band across the page between the front and the back (an obi, as on a Japanese pressing). Facts only,
+    // each one already said elsewhere on the page.
+    obi: ['NTV 4.7.6', 'Free', 'No sign-up', 'Nothing to install', 'Desktop and tablet', 'GPL-3.0'],
+    // Side C: the questions people search for, each answer complete in its first sentence. Every fact is one the page
+    // already states (checked in "Estado" of docs/PARIDADE.md by the tasks that wrote it). The same text feeds the
+    // FAQPage structured data and llms.txt.
+    faq: {
+      side: 'Side C',
+      title: 'Questions',
+      items: [
+        {
+          q: 'What is Notavia?',
+          a: 'Notavia is a free score editor that runs in a browser tab. It is the desktop program, built from the source code of MuseScore Studio 4.7.6: the same menus, the same engraving, the same files.',
+        },
+        {
+          q: 'Is Notavia free?',
+          a: 'Yes. Notavia is free and open source, under the GPL-3.0. There is no sign-up, no account and no paid plan.',
+        },
+        {
+          q: 'Do I need to install anything?',
+          a: 'No. Notavia opens in the browser. The first visit downloads about 22 MB, and the sounds about 51 MB more on the first play. After that, it opens from your browser’s cache.',
+        },
+        {
+          q: 'Does it work on a Chromebook, a tablet or a phone?',
+          a: 'It works on computers, Chromebooks included, and on tablets, with a bigger interface, a touch bar for note input and a pen that works like the mouse. Phones are not supported yet.',
+        },
+        {
+          q: 'Does it open MuseScore files?',
+          a: 'Yes. Notavia opens what the desktop app opens, from .mscz and MusicXML on, and saves back to your computer.',
+        },
+        {
+          q: 'What can I export?',
+          a: 'PDF, PNG, SVG, MIDI, MusicXML, MEI, MNX, Braille and LRC; audio as MP3, WAV, OGG, FLAC and AAC; and an MP4 video of the score as it plays.',
+        },
+        {
+          q: 'Where are my scores saved?',
+          a: 'On your own computer: scores open from it and save back to it. If the tab closes before you save, the next visit offers your score back.',
+        },
+        {
+          q: 'What does the browser version leave out?',
+          a: 'The add-ons and online services around the program: Muse Sounds and Muse Sampler, VST plugins, Muse Hub, and MuseScore.com and Audio.com accounts.',
+        },
+        {
+          q: 'Is Notavia MuseScore?',
+          a: 'No. Notavia is an independent project built from the source code of MuseScore Studio 4.7.6, which is licensed under the GPL-3.0. It is not affiliated with or endorsed by Muse Group.',
+        },
+      ],
+    },
     notes: {
       heading: 'Liner notes',
       body: [

@@ -125,11 +125,28 @@ for (const file of htmlFiles) {
   if (ldBlocks.length !== 1) fail(where, `expected one JSON-LD block, found ${ldBlocks.length}`);
   else {
     try {
-      const ld = JSON.parse(ldBlocks[0][1]);
+      const parsed = JSON.parse(ldBlocks[0][1]);
+      // The home page holds a graph: the app, and the page's own questions and answers (Side C).
+      const graph = parsed['@graph'] ?? [parsed];
+      const ld = graph.find((node) => node['@type'] === 'WebApplication') ?? graph[0];
       if (ld.inLanguage !== LANG_TAGS[locale]) fail(where, `JSON-LD inLanguage is ${ld.inLanguage}`);
       if (page === '') {
         // The home page describes the app, and the app's address is where it runs.
         if (ld['@type'] !== 'WebApplication') fail(where, `JSON-LD @type is ${ld['@type']}, expected WebApplication`);
+        if (!Array.isArray(ld.featureList) || !ld.featureList.length) fail(where, 'JSON-LD WebApplication has no featureList');
+        // The FAQPage says only what the page shows: every question and answer is in the visible text, word for word.
+        const faq = graph.find((node) => node['@type'] === 'FAQPage');
+        if (!faq) fail(where, 'no FAQPage in the JSON-LD');
+        else {
+          if (faq.inLanguage !== LANG_TAGS[locale]) fail(where, `FAQPage inLanguage is ${faq.inLanguage}`);
+          if (faq.url !== url) fail(where, `FAQPage url is ${faq.url}, expected the page (${url})`);
+          const visible = decode(html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<[^>]+>/g, ''));
+          if (!faq.mainEntity?.length) fail(where, 'the FAQPage has no questions');
+          for (const q of faq.mainEntity ?? []) {
+            if (!visible.includes(q.name)) fail(where, `FAQPage question not on the page: "${q.name}"`);
+            if (!visible.includes(q.acceptedAnswer?.text)) fail(where, `FAQPage answer not on the page: "${q.acceptedAnswer?.text}"`);
+          }
+        }
         if (ld.url !== appUrl) fail(where, `JSON-LD url is ${ld.url}, expected the app (${appUrl})`);
         if (ld.offers?.price !== '0') fail(where, 'JSON-LD offers.price is not "0"');
         if (!/gpl-3\.0/i.test(ld.license || '')) fail(where, 'JSON-LD license is not the GPL-3.0');
@@ -208,6 +225,17 @@ else {
   if (!robots.includes(`Sitemap: ${sitemapIndexUrl}`)) fail('robots.txt', `does not name ${sitemapIndexUrl}`);
 }
 
+// 4b. llms.txt: plain text, names the app, the license and every language's home page.
+const llmsPath = join(dist, 'llms.txt');
+if (!existsSync(llmsPath)) fail('llms.txt', 'missing');
+else {
+  const llms = readFileSync(llmsPath, 'utf8');
+  if (!llms.startsWith('# Notavia')) fail('llms.txt', 'does not start with "# Notavia"');
+  if (!llms.includes(appUrl)) fail('llms.txt', `does not link the app (${appUrl})`);
+  if (!/GPL-3\.0/.test(llms) || !llms.includes('Muse Group')) fail('llms.txt', 'does not say the license and the affiliation');
+  for (const locale of LOCALES) if (!llms.includes(abs(pathOf(locale, '')))) fail('llms.txt', `does not link the ${locale} home page`);
+}
+
 // 5. The sitemap lists every page once, with the same language alternates as the page.
 const indexPath = join(dist, 'sitemap-index.xml');
 if (!existsSync(indexPath)) fail('sitemap-index.xml', 'missing');
@@ -248,6 +276,7 @@ else {
   }
   for (const url of pages.keys()) if (!listed.has(url)) fail('sitemap', `does not list ${url}`);
   for (const url of notFound.keys()) if (listed.has(url)) fail('sitemap', `lists the 404 page ${url}`);
+  if ([...listed.keys()].some((loc) => loc.endsWith('.txt'))) fail('sitemap', 'lists a text file');
 }
 
 if (problems.length) {
@@ -258,7 +287,7 @@ if (problems.length) {
 console.log(
   `SEO check passed: ${pages.size} pages (${LOCALES.length} languages x ${PAGES.length}), site ${site}; ` +
     'titles (at most 60 characters), descriptions, canonicals, reciprocal hreflang + x-default, Open Graph, ' +
-    `JSON-LD (a WebApplication at ${appUrl} on the home pages, a WebPage about it on the others), robots.txt and sitemap; ` +
+    `JSON-LD (a WebApplication at ${appUrl} and a FAQPage matching the visible Side C on the home pages, a WebPage about it on the others), robots.txt, llms.txt and sitemap; ` +
     `${notFoundSeen.size} 404 pages noindex, without canonical or hreflang, and out of the sitemap; ` +
     `the privacy descriptions ${builtWithAnalytics ? 'name Google Analytics (built with PUBLIC_GA_ID)' : 'leave Google Analytics out (built without PUBLIC_GA_ID)'}.`,
 );

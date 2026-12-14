@@ -150,7 +150,12 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
             <span class="cover__name" aria-hidden="true">Notavia</span>
             <span class="cover__cat">NTV 4.7.6<span class="cover__edition"> · {home.edition}</span></span>
           </div>
-          <span class="cover__wordmark" aria-hidden="true">Nota<br />via</span>
+          <!-- Each letter in a box of its own: the wordmark breathes wider under the pointer (scripts/wordmark.ts). -->
+          <span class="cover__wordmark" aria-hidden="true" data-wordmark
+            >{['Nota', 'via'].map((line) => (
+              <span class="cover__line">{[...line].map((letter) => <span class="cover__letter"><span>{letter}</span></span>)}</span>
+            ))}</span
+          >
           <!-- The line and the origin note flow as one block: a longer translation pushes the note down instead
                of printing over it. -->
           <div class="cover__words">
@@ -173,7 +178,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
         <button class="notch" type="button" data-notch aria-pressed="false" aria-controls="record" aria-label={home.pull}></button>
       </div>
 
-      <a class="sticker" href={APP_URL} data-sticker>
+      <a class="sticker" href={APP_URL} data-sticker data-magnetic>
         <span class="sticker__verb">{dict.cta.stickerVerb}</span>
         <span class="sticker__name"
           >{dict.cta.stickerName}<svg class="sticker__arrow" viewBox="0 0 28 20" aria-hidden="true"
@@ -188,7 +193,41 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
   <!-- The back of the jacket: a card of its own, with a spine, a catalogue block, the two sides, the liner
        notes, and the sticker stamped again across its bottom edge. -->
   <div class="back">
+    <!-- The obi: a paper band across the page, as on a Japanese pressing. A moving band is cut by the screen's edges, so it
+         is decoration only: each of its words is said in full elsewhere on the page (the catalogue, the notice, Side C). -->
+    <div class="obi" aria-hidden="true">
+      <div class="obi__track">
+        {[0, 1, 2].map(() => (
+          <p class="obi__run">
+            {home.obi.map((item) => (
+              <span class="obi__item">{item}</span>
+            ))}
+          </p>
+        ))}
+      </div>
+    </div>
+
     <article class="jacket-back" id="what-it-does" aria-labelledby="sides-heading" tabindex="-1">
+      <!-- The record, half out of the back of the sleeve: it slides out and turns as the page scrolls, and its
+           grooves catch the light where the pointer is (scripts/disc.ts). -->
+      <div class="disc" aria-hidden="true" data-disc>
+        <div class="disc__body">
+          <canvas class="disc__canvas" data-disc-canvas></canvas>
+          <svg class="disc__label" viewBox="0 0 200 200">
+            <defs><path id="disc-ring" d="M100 100m-66 0a66 66 0 1 1 132 0a66 66 0 1 1 -132 0"></path></defs>
+            <circle cx="100" cy="100" r="96" fill="currentColor"></circle>
+            <circle cx="100" cy="100" r="88" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width=".8"></circle>
+            <text class="disc__ring"><textPath href="#disc-ring">NOTAVIA · NTV 4.7.6 · 33⅓ RPM · GPL-3.0 · NOTAVIA · NTV 4.7.6 · 33⅓ RPM · GPL-3.0 ·</textPath></text>
+            <g transform="translate(62 62) scale(.1484)">
+              <path d="M190 360V132L338 344V132" fill="none" stroke="#fff" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"></path>
+              <ellipse cx="148" cy="372" rx="54" ry="40" transform="rotate(-24 148 372)" fill="#fff"></ellipse>
+              <ellipse cx="296" cy="356" rx="54" ry="40" transform="rotate(-24 296 356)" fill="#fff"></ellipse>
+            </g>
+            <circle cx="100" cy="100" r="5" fill="var(--paper)"></circle>
+          </svg>
+        </div>
+      </div>
+
       <p class="jacket-back__spine" aria-hidden="true">
         <span>Notavia</span><span>{home.heading}</span><span>NTV 4.7.6</span>
       </p>
@@ -205,6 +244,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
           </dl>
         </header>
 
+        <!-- The sides as inner sleeves in a crate: on a wide screen each one stops at the top and the next slides over it. -->
         <div class="sides">
           {
             [
@@ -212,6 +252,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
               { key: 'b', letter: 'B', side: home.sides.b },
             ].map(({ key, letter, side }) => (
               <section class={`side side--${key}`} aria-labelledby={`side-${key}`}>
+                <span class="side__letter" aria-hidden="true">{letter}</span>
                 <h3 class="side__heading" id={`side-${key}`}>
                   <span class="side__label">{side.side}</span>
                   <span class="side__title">{side.title}</span>
@@ -231,6 +272,32 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
               </section>
             ))
           }
+
+          <!-- Side C: the questions. Native disclosure, one open at a time; the answers are in the page whether open or
+               not, and the same text is the page's FAQPage data. -->
+          <section class="side side--c" aria-labelledby="side-c">
+            <span class="side__letter" aria-hidden="true">C</span>
+            <h3 class="side__heading" id="side-c">
+              <span class="side__label">{home.faq.side}</span>
+              <span class="side__title">{home.faq.title}</span>
+            </h3>
+            <ol class="tracks faq">
+              {home.faq.items.map((item, i) => (
+                <li class="track faq__item">
+                  <details name="faq" class="faq__details">
+                    <summary class="faq__q">
+                      <span class="track__no" aria-hidden="true">C{i + 1}</span>
+                      <span class="track__title">{item.q}</span>
+                      <svg class="faq__icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                        <path d="M8 2v12M2 8h12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"></path>
+                      </svg>
+                    </summary>
+                    <p class="faq__a"><NoBreak text={item.a} /></p>
+                  </details>
+                </li>
+              ))}
+            </ol>
+          </section>
         </div>
 
         <p class="workshop">{home.workshop}</p>
@@ -239,7 +306,12 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
           <h2 class="notes__heading" id="notes-heading">{home.notes.heading}</h2>
           <div class="notes__body">
             {/* What the browser leaves out follows the "whole program" paragraph it qualifies. */}
-            {home.notes.body.map((paragraph, i) => (i === 0 ? [<p><NoBreak text={paragraph} /></p>, <p>{home.notes.absent}</p>] : <p><NoBreak text={paragraph} /></p>))}
+            {/* Each paragraph's ink darkens line after line as it scrolls into view (the span carries the sweep). */}
+            {home.notes.body.map((paragraph, i) =>
+              i === 0
+                ? [<p><span class="ink"><NoBreak text={paragraph} /></span></p>, <p><span class="ink">{home.notes.absent}</span></p>]
+                : <p><span class="ink"><NoBreak text={paragraph} /></span></p>,
+            )}
             <ul class="notes__links">
               <li><a href={SOURCE_URL}><NoBreak text={home.notes.source} /></a></li>
               <li><a href={localePath(locale, 'openSource')}>{home.notes.more}</a></li>
@@ -256,7 +328,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
         </section>
       </div>
 
-      <a class="stamp" href={APP_URL}>
+      <a class="stamp" href={APP_URL} data-magnetic>
         <span class="sticker__verb">{dict.cta.stickerVerb}</span>
         <span class="sticker__name"
           >{dict.cta.stickerName}<svg class="sticker__arrow" viewBox="0 0 28 20" aria-hidden="true"
@@ -1895,6 +1967,424 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
       right: max(calc(112 * var(--m)), calc(12 * var(--m) + 100px));
     }
   }
+
+  /* ---------- The wordmark, letter by letter ----------
+     Each letter sits in a box locked at its resting width (scripts/wordmark.ts) and widens from its left edge; the
+     letters after it are pushed along by --dx (em). The boxes never move, so nothing shifts in the layout. --t is 0 at
+     rest, 1 under the pointer. */
+  .cover__line {
+    display: block;
+    white-space: nowrap;
+  }
+
+  .cover__letter {
+    display: inline-block;
+  }
+
+  .cover__letter > span {
+    display: inline-block;
+    font-stretch: calc(62% + var(--t, 0) * 22%);
+    translate: calc(var(--dx, 0) * 1em) 0;
+  }
+
+  /* ---------- The magnetic sticker ----------
+     Drawn toward the pointer (scripts/magnetic.ts sets translate), with a sheen where the light catches the paper. */
+  .sticker,
+  .stamp {
+    background:
+      radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgb(255 255 255 / var(--sheen, 0)), transparent 46%),
+      var(--sticker);
+  }
+
+  /* ---------- The obi ----------
+     A tangerine paper band across the page, tilted like a band slipped round the sleeve, its words running slowly. */
+  .back {
+    --disc: clamp(220px, 30vw, 440px);
+    overflow-x: clip;
+    padding-top: clamp(40px, 5vw, 72px);
+  }
+
+  .obi {
+    position: relative;
+    z-index: 1;
+    margin: 0 calc(-1 * clamp(12px, 4vw, 56px) - 4vw) calc(var(--disc) * 0.5 + clamp(8px, 2vw, 32px));
+    rotate: -2deg;
+    background: var(--sticker);
+    color: var(--ink);
+    box-shadow: 0 10px 24px rgb(13 17 32 / 0.18);
+    overflow: hidden;
+  }
+
+  .obi__track {
+    display: flex;
+    width: max-content;
+  }
+
+  .obi__run {
+    display: flex;
+    flex: none;
+    align-items: center;
+  }
+
+  .obi__item {
+    display: flex;
+    align-items: center;
+    gap: 0.7em;
+    padding: 0.32em 0.7em 0.28em 0;
+    font-size: clamp(22px, 2.6vw, 38px);
+    line-height: 1;
+    font-weight: 900;
+    font-stretch: 62%;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  /* The record's spindle hole between the words. */
+  .obi__item::before {
+    content: '';
+    width: 0.3em;
+    height: 0.3em;
+    border-radius: 50%;
+    border: 0.08em solid currentColor;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .obi__track {
+      animation: obi-run 48s linear infinite;
+    }
+
+    .obi:hover .obi__track {
+      animation-play-state: paused;
+    }
+  }
+
+  @keyframes obi-run {
+    to {
+      translate: calc(-100% / 3) 0;
+    }
+  }
+
+  /* ---------- The record ----------
+     Behind the back's card (the card's paper covers its lower half), at the top right. It slides out of the sleeve
+     and turns as the page scrolls; the grooves and the light are a canvas (scripts/disc.ts), the label is SVG. */
+  .disc {
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    right: clamp(16px, 9vw, 150px);
+    width: var(--disc);
+    aspect-ratio: 1;
+    translate: 0 -48%;
+    perspective: 900px;
+    pointer-events: none;
+  }
+
+  .disc__body {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+    box-shadow: 0 18px 40px rgb(13 17 32 / 0.35);
+  }
+
+  .disc__canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+
+  .disc__label {
+    position: absolute;
+    inset: 33%;
+    width: 34%;
+    height: 34%;
+    color: var(--jacket);
+    rotate: var(--spin, 0deg);
+  }
+
+  .disc__ring {
+    font-size: 10.5px;
+    font-weight: 800;
+    font-stretch: 112%;
+    letter-spacing: 0.06em;
+    fill: #fff;
+  }
+
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .disc {
+        animation: disc-out linear both;
+        animation-timeline: view();
+        animation-range: entry 0% cover 45%;
+      }
+
+      .disc__label {
+        animation: disc-turn linear both;
+        animation-timeline: scroll(root);
+      }
+    }
+  }
+
+  @keyframes disc-out {
+    from {
+      translate: 0 -6%;
+    }
+    to {
+      translate: 0 -48%;
+    }
+  }
+
+  @keyframes disc-turn {
+    to {
+      rotate: 1080deg;
+    }
+  }
+
+  /* ---------- The sides: inner sleeves ----------
+     Each side is a sleeve of paper with its letter printed huge. On a wide, tall screen they stack: each stops near
+     the top and the next slides over it, a little askew, like records filed in a crate. */
+  .sides {
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(24px, 3vw, 40px);
+  }
+
+  .side {
+    --tilt-side: -0.3deg;
+    position: relative;
+    overflow: hidden;
+    padding: clamp(24px, 3.4vw, 52px) clamp(18px, 3.4vw, 52px) clamp(28px, 3.4vw, 52px);
+    background: var(--paper);
+    box-shadow:
+      0 -1px 0 rgb(13 17 32 / 0.08),
+      0 -16px 36px -22px rgb(13 17 32 / 0.4);
+  }
+
+  .side--b {
+    --tilt-side: 0.35deg;
+  }
+
+  /* The side read longest, with answers opening in it, lies straight: text on a turned card renders softer. */
+  .side--c {
+    --tilt-side: 0deg;
+  }
+
+  .side__letter {
+    position: absolute;
+    top: clamp(-18px, -1.2vw, -8px);
+    right: clamp(12px, 3vw, 48px);
+    font-size: clamp(150px, 19vw, 300px);
+    line-height: 0.8;
+    font-weight: 900;
+    font-stretch: 62%;
+    color: transparent;
+    -webkit-text-stroke: 2px var(--jacket);
+    opacity: 0.55;
+    pointer-events: none;
+  }
+
+  .side__heading,
+  .side .tracks {
+    position: relative;
+  }
+
+  .side .tracks {
+    max-width: min(100%, 1040px);
+  }
+
+  .side--a .tracks,
+  .side--b .tracks {
+    columns: 2 22em;
+    column-gap: clamp(28px, 4vw, 64px);
+    border-top: 0;
+  }
+
+  .side--a .track,
+  .side--b .track {
+    break-inside: avoid;
+    border-top: 1px solid var(--ink);
+    border-bottom: 0;
+  }
+
+  .side--c .tracks {
+    max-width: 52em;
+  }
+
+  /* On a narrow screen the letter is smaller, and the heading keeps clear of it. */
+  @media (max-width: 860px) {
+    .side__letter {
+      top: -4px;
+      right: 10px;
+      font-size: clamp(84px, 22vw, 150px);
+    }
+
+    .side__heading {
+      padding-right: clamp(60px, 16vw, 110px);
+    }
+  }
+
+  /* Room for the printed letter at the top right, so it never lies under the words. */
+  @media (min-width: 861px) {
+    .side--a .tracks,
+    .side--b .tracks {
+      margin-top: clamp(40px, 6vw, 96px);
+    }
+  }
+
+  @media (min-width: 861px) and (min-height: 760px) and (prefers-reduced-motion: no-preference) {
+    .side {
+      position: sticky;
+      top: calc(20px + var(--stack, 0) * 22px);
+      rotate: var(--tilt-side);
+    }
+
+    .side--b {
+      --stack: 1;
+    }
+
+    .side--c {
+      --stack: 2;
+    }
+  }
+
+  /* The playback cursor: a tangerine line runs along a track under the pointer, the way it runs over the score. */
+  .track {
+    position: relative;
+  }
+
+  .track::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 3px;
+    background: var(--sticker);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.7s var(--ease-card);
+  }
+
+  @media (hover: hover) {
+    .track:hover::after {
+      transform: scaleX(1);
+    }
+  }
+
+  .faq__item:has(details[open])::after {
+    transform: scaleX(1);
+  }
+
+  /* ---------- Side C: the questions ---------- */
+  .faq__item {
+    display: block;
+    padding: 0;
+  }
+
+  .faq__q {
+    display: grid;
+    grid-template-columns: 3.2em minmax(0, 1fr) auto;
+    column-gap: 10px;
+    align-items: baseline;
+    padding: 16px 0 18px;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .faq__q::-webkit-details-marker {
+    display: none;
+  }
+
+  .faq__q .track__no {
+    grid-row: auto;
+  }
+
+  .faq__q:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 3px;
+  }
+
+  .faq__icon {
+    align-self: center;
+    color: var(--jacket);
+    transition: rotate 0.45s var(--ease-card);
+  }
+
+  .faq__details[open] .faq__icon {
+    rotate: 135deg;
+  }
+
+  @media (hover: hover) {
+    .faq__q:hover .track__title {
+      color: var(--jacket);
+    }
+  }
+
+  .faq__a {
+    max-width: 60ch;
+    padding: 0 0 22px calc(3.2em + 10px);
+    font-size: 16.5px;
+    line-height: 1.5;
+    font-stretch: 106%;
+    color: var(--ink-soft);
+  }
+
+  /* The answer opens to its height and closes again, where the browser can animate to an auto size. */
+  .faq {
+    interpolate-size: allow-keywords;
+  }
+
+  .faq__details::details-content {
+    block-size: 0;
+    overflow: clip;
+    transition:
+      block-size 0.5s var(--ease-card),
+      content-visibility 0.5s allow-discrete;
+  }
+
+  .faq__details[open]::details-content {
+    block-size: auto;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .track::after,
+    .faq__icon,
+    .faq__details::details-content {
+      transition: none;
+    }
+  }
+
+  /* ---------- Liner notes: the ink comes up ----------
+     Each paragraph is printed in the cobalt and goes over to the black ink line after line as it scrolls in (the
+     background runs through the lines as one strip, so the sweep reads them in order). The cobalt is 8.6:1 on the
+     card: readable at every moment. */
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+      .notes__body .ink {
+        background: linear-gradient(90deg, var(--ink) 0 44%, var(--jacket) 56% 100%) 100% 0 / 225% 100% no-repeat;
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        animation: ink-up linear both;
+        animation-timeline: view();
+        animation-range: entry 15% cover 60%;
+      }
+    }
+  }
+
+  @keyframes ink-up {
+    to {
+      background-position-x: 0%;
+    }
+  }
+
+  @media (max-width: 860px) {
+    .disc {
+      right: clamp(12px, 4vw, 40px);
+    }
+  }
 </style>
 
 <script>
@@ -2185,4 +2675,11 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     reduce.addEventListener('change', settle);
     stillScreen.addEventListener('change', settle);
   }
+</script>
+
+<script>
+  // The pointer effects after the 21st.dev components: the breathing wordmark, the magnetic sticker, the record.
+  import '../../scripts/wordmark';
+  import '../../scripts/magnetic';
+  import '../../scripts/disc';
 </script>

@@ -132,6 +132,49 @@ export default {
       },
     },
     workshop: 'À l’atelier : un moteur maison, plus rapide. Travail en cours.',
+    obi: ['NTV 4.7.6', 'Gratuit', 'Sans inscription', 'Rien à installer', 'Ordinateur et tablette', 'GPL-3.0'],
+    faq: {
+      side: 'Face C',
+      title: 'Questions',
+      items: [
+        {
+          q: 'Qu’est-ce que Notavia ?',
+          a: 'Notavia est un éditeur de partitions gratuit qui tourne dans un onglet du navigateur. C’est le programme de bureau, construit à partir du code source de MuseScore Studio 4.7.6 : les mêmes menus, la même gravure, les mêmes fichiers.',
+        },
+        {
+          q: 'Notavia est-il gratuit ?',
+          a: 'Oui. Notavia est gratuit et open source, sous la GPL-3.0. Pas d’inscription, pas de compte, pas d’offre payante.',
+        },
+        {
+          q: 'Faut-il installer quelque chose ?',
+          a: 'Non. Notavia s’ouvre dans le navigateur. La première visite télécharge environ 22 Mo, les sons environ 51 Mo de plus à la première lecture. Ensuite, tout s’ouvre depuis le cache du navigateur.',
+        },
+        {
+          q: 'Est-ce que ça marche sur Chromebook, sur tablette ou sur téléphone ?',
+          a: 'Sur ordinateur, Chromebook compris, et sur tablette, avec une interface plus grande, une barre tactile pour la saisie des notes et un stylet qui fait office de souris. Sur téléphone, pas encore.',
+        },
+        {
+          q: 'Est-ce qu’il ouvre les fichiers MuseScore ?',
+          a: 'Oui. Notavia ouvre ce qu’ouvre le programme de bureau, à commencer par .mscz et MusicXML, et enregistre sur votre ordinateur.',
+        },
+        {
+          q: 'Vers quels formats puis-je exporter ?',
+          a: 'PDF, PNG, SVG, MIDI, MusicXML, MEI, MNX, Braille et LRC ; l’audio en MP3, WAV, OGG, FLAC et AAC ; et une vidéo MP4 de la partition pendant la lecture.',
+        },
+        {
+          q: 'Où sont enregistrées mes partitions ?',
+          a: 'Sur votre propre ordinateur : les partitions s’ouvrent depuis lui et s’y enregistrent. Si l’onglet se ferme avant l’enregistrement, la visite suivante vous propose de la récupérer.',
+        },
+        {
+          q: 'Qu’est-ce qui manque dans la version navigateur ?',
+          a: 'Les modules complémentaires et les services en ligne autour du programme : Muse Sounds et Muse Sampler, les plugins VST, Muse Hub, et les comptes MuseScore.com et Audio.com.',
+        },
+        {
+          q: 'Notavia, c’est MuseScore ?',
+          a: 'Non. Notavia est un projet indépendant construit à partir du code source de MuseScore Studio 4.7.6, distribué sous la GPL-3.0. Il n’est ni affilié à Muse Group ni approuvé par elle.',
+        },
+      ],
+    },
     notes: {
       heading: 'Le texte au dos',
       body: [
