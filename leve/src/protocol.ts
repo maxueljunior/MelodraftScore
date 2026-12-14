@@ -1430,6 +1430,8 @@ export type EngineRequest =
   | { id: number; type: 'inspector' }
   /** Item L10h5: what a properties dialog starts from (leve_action_dialog's `request`) */
   | { id: number; type: 'propertyDialog'; request: string }
+  /** Item L10o: the open score's work title now (leve_meta_tag), which File > Project properties and its undo change */
+  | { id: number; type: 'workTitle' }
   /** Item L10h5: Edit staff type's preview: the sample score `sample` (called `name`) with the staff type of `args` */
   | { id: number; type: 'staffPreview'; name: string; sample: string; args: string; scale: number }
   /** Item L9r18: what Customize kit starts from: the drumset of the note input's instrument (leve_action_kit); null
@@ -1657,6 +1659,7 @@ export type EngineResult = {
   drumCells: DrumCell[];
   editStrings: StringsData | null;
   propertyDialog: unknown;
+  workTitle: string;
   staffPreview: (DrawnPage & { example: [number, number] }) | null;
   inspector: InspectorState | InspectorScore | null;
   kit: KitData | null;
@@ -1825,6 +1828,10 @@ export const OPEN_SUFFIXES = [
 /** What MuseScore Studio also opens and the engine does not yet (their importers still use Qt; docs/LEVE.md),
  *  with the format's name, so the page can say which format it is. None since MNX (item L4c). */
 export const NOT_YET_FORMATS: Record<string, string> = {};
+
+/** Item L10o: the error 'write' gives for File > Save selection with the score's selection empty (leve_export's -1),
+ *  which the page says as the desktop does (notation::Err::EmptySelection). */
+export const EMPTY_SELECTION = 'EmptySelection';
 
 /** A file name's suffix, in lower case ("score.MXL" gives "mxl"; "score.mscz~" gives "mscz~"). */
 export const suffixOf = (name: string): string => name.toLowerCase().match(/\.([a-z0-9]+~?)$/)?.[1] ?? '';

@@ -17,6 +17,7 @@
 #include <set>
 #include <sstream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <unordered_set>
@@ -110,6 +111,7 @@
 #include "engraving/infrastructure/mscwriter.h"
 #include "engraving/rw/inoutdata.h"
 #include "engraving/rw/xmlreader.h"
+#include "engraving/rw/write/writecontext.h"
 #include "engraving/rw/xmlwriter.h"
 #include "engraving/types/constants.h"
 #include "engraving/infrastructure/smufl.h"
@@ -9066,8 +9068,9 @@ static bool writeFile(const char* path, const ByteArray& data)
 //! solo (NotationSoloMuteState::write, item L7). The engine cannot draw the thumbnail, so it is the opened file's own;
 //! the view settings are the file's too while they say the view mode each notation is in (item L10m2), written back
 //! as they were (a part's from its folder in that file: the save may have numbered the parts anew). A score imported
-//! from another format has none of those.
-static void writeProjectExtras(MscWriter& writer)
+//! from another format has none of those. Item L10o: `range`, of File > Save selection, only the score's (the desktop's
+//! writeProject returns before the parts' with a range).
+static void writeProjectExtras(MscWriter& writer, bool range = false)
 {
     ByteArray audio = leve::playbackAudioSettingsToWrite();
     if (!audio.empty()) {
@@ -9102,6 +9105,9 @@ static void writeProjectExtras(MscWriter& writer)
     } else if (!view.empty() || s_newScore || s_score->layoutMode() != LayoutMode::PAGE) {
         writer.writeViewSettingsJsonFile(viewSettingsJson(s_score->layoutMode()));
     }
+    if (range) {
+        return;
+    }
     //! Each part's view settings, then its mute and solo, in the order of the desktop's notations
     //! (NotationProject::writeProject).
     for (const Excerpt* excerpt : s_notation) {
@@ -9127,6 +9133,9 @@ static void writeProjectExtras(MscWriter& writer)
 //! Export; the writers each module registers, and NotationProject::saveScore for MuseScore's own files):
 //!   "mscz": a MuseScore file.
 //!   "mscx": an uncompressed MuseScore folder; `path` is <folder>/<name>.mscx, and the folder is made anew.
+//!       Item L10o: with `option` 1, of either, File > Save selection's: only the selection's range, of the score
+//!       (NotationProject::saveSelectionOnScore, with the selection filter), and -1 when the score's selection is empty
+//!       (Score::selectionEmpty: also a list of elements), which the desktop says with "The selection is empty".
 //!   "musicxml" (or "xml") and "mxl": MusicXML, uncompressed or compressed. `option` and `option2` are the export
 //!       dialog's "Layout" choice as the desktop stores it: export the layout (1 or 0), and which breaks
 //!       (0 all, 1 manually added only, 2 none) when the layout is not exported.
@@ -9146,6 +9155,26 @@ int leve_export(const char* path, const char* format, int option, int option2)
     const std::string kind = format;
 
     if (kind == "mscz" || kind == "mscx") {
+        const bool selection = option == 1;
+        std::optional<write::WriteContext> ctx;
+        if (selection) {
+            const Selection& chosen = s_score->selection();
+            if (s_score->selectionEmpty() || !chosen.startSegment()) {
+                return -1;
+            }
+            write::WriteRange range;
+            range.startStaffIdx = chosen.staffStart();
+            range.endStaffIdx = chosen.staffEnd();
+            range.startMeasure = chosen.startSegment()->measure();
+            if (range.startMeasure && range.startMeasure->isMeasure() && toMeasure(range.startMeasure)->isMMRest()) {
+                range.startMeasure = toMeasure(range.startMeasure)->mmRestFirst();
+            }
+            const Segment* endSegment = chosen.endSegment();
+            range.endMeasure = endSegment ? endSegment->measure()->next() : nullptr;
+            ctx.emplace(s_score);
+            ctx->setRange(range);
+            ctx->setFilter(s_score->selectionFilter());
+        }
         ByteArray data;
         io::Buffer buffer(&data);
         MscWriter::Params params;
@@ -9159,9 +9188,9 @@ int leve_export(const char* path, const char* format, int option, int option2)
         if (!writer.open()) {
             return 0;
         }
-        bool ok = s_project->writeMscz(writer, false);
+        bool ok = s_project->writeMscz(writer, false, ctx ? &*ctx : nullptr);
         if (ok) {
-            writeProjectExtras(writer);
+            writeProjectExtras(writer, selection);
         }
         writer.close();
         if (!ok || writer.hasError()) {

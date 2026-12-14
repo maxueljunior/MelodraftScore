@@ -918,6 +918,22 @@ std::string realizeJson(const Score* score)
 }
 }
 
+namespace {
+//! Item L10o: what File > Project properties starts from (ProjectPropertiesModel::init, NotationProject::metaInfo): the
+//! score's tags in their order ([name, value]), and the file information panel's: the version and revision of the
+//! program that saved it and its API level (MasterScore::mscoreVersion, mscoreRevision and mscVersion)
+std::string projectPropertiesJson(Score* score)
+{
+    const MasterScore* master = score->masterScore();
+    std::string tags;
+    for (const auto& [name, value] : master->metaTags()) {
+        tags += std::string(tags.empty() ? "" : ", ") + "[" + jsonText(name) + ", " + jsonText(value) + "]";
+    }
+    return "{\"tags\": [" + tags + "], \"version\": " + jsonText(master->mscoreVersion()) + ", \"revision\": "
+           + std::to_string(master->mscoreRevision()) + ", \"mscVersion\": " + std::to_string(master->mscVersion()) + "}";
+}
+}
+
 bool leve::dialogAction(const std::string& code)
 {
     return code == STAFF_PROPERTIES || code == MEASURE_PROPERTIES || code == STAFF_TEXT_PROPERTIES || code == SYSTEM_TEXT_PROPERTIES
@@ -973,6 +989,10 @@ std::string leve::dialogJson(Score* score, const std::string& request)
     }
     if (code == STAFF_PROPERTIES) {
         return staffJson(score, rest);
+    }
+    //! Item L10o
+    if (code == "project-properties") {
+        return projectPropertiesJson(score);
     }
     if (code == MEASURE_PROPERTIES) {
         return measureJson(score);

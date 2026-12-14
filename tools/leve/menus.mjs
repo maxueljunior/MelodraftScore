@@ -566,7 +566,9 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   'Optimize enharmonic spelling', 'Respell pitches with sharps', 'Respell pitches with flats', 'Regroup rhythms',
   'Resequence rehearsal marks',
   // Item L10m: NotationActionController::toggleConcertPitch
-  'Display concert pitch', 'Display transposed'];
+  'Display concert pitch', 'Display transposed',
+  // Item L10o: NotationProject::setMetaInfo (File > Project properties)
+  'Edit project properties'];
 // Item L10b: the names with a count (TranslatableString("undoableAction", "Add %Ln measure(s)", nullptr, count), a
 // <message numerus="yes">): every plural form of each translation, as Qt's tr picks one by the count (undoTitle on the
 // page); a language without a translation has the source's text, its %Ln the count
@@ -604,6 +606,8 @@ const notationSrc = [
   'src/palette/widgets/timesignaturepropertiesdialog.cpp',
   // (item L10k: Page settings)
   'src/notationscene/widgets/pagesettings.cpp',
+  // (item L10o: Project properties)
+  'src/project/internal/notationproject.cpp',
   // (items L10i8 and L10i10: the element popups' models)
   ...['harppedalpopupmodel.cpp', 'stringtuningssettingsmodel.cpp'].map((file) => join('src/notationscene/qml/MuseScore/NotationScene/elementpopups', file)),
   // (item L10f2: FretCanvas's "Edit fretboard diagram" and "Clear fretboard diagram")
@@ -1117,6 +1121,35 @@ const MS_MESSAGES = {
   museScoreFile: ['project', 'MuseScore file'],
   museScoreFolder: ['project', 'Uncompressed MuseScore folder (experimental)'],
   copySuffix: ['project/save', 'copy'],
+  // Item L10o: Save selection (OpenSaveProjectScenario::askLocalPath's name, and the window of an empty selection:
+  // warnScoreCouldnotBeSaved with notation::Err::EmptySelection) and Project properties (ProjectPropertiesDialog.qml,
+  // PropertyItem.qml, ProjectPropertiesFileInfoPanel.qml and projectpropertiesmodel.cpp; "MuseScore Studio version:" is
+  // the About dialog's "Version:", decision of item L10o)
+  selectionSuffix: ['project/save', 'selection'],
+  scoreNotSaved: ['project/save', 'Your score could not be saved'],
+  selectionEmpty: ['notation', 'The selection is empty'],
+  ppTitle: ['project/properties', 'Project properties'],
+  ppWorkTitle: ['project', 'Work title'],
+  ppSubtitle: ['project', 'Subtitle'],
+  ppComposer: ['project', 'Composer'],
+  ppArranger: ['project', 'Arranger'],
+  ppLyricist: ['project', 'Lyricist'],
+  ppTranslator: ['project', 'Translator'],
+  ppCopyright: ['project', 'Copyright'],
+  ppWorkNumber: ['project', 'Work number'],
+  ppMovementTitle: ['project', 'Movement title'],
+  ppMovementNumber: ['project', 'Movement number'],
+  ppCreationDate: ['project', 'Creation date'],
+  ppPlatform: ['project', 'Platform'],
+  ppSource: ['project', 'Source'],
+  ppAudioComUrl: ['project', 'Audio.com URL'],
+  ppProperty: ['project/properties', 'Property'],
+  ppValue: ['project/properties', 'Value'],
+  ppNewProperty: ['project', 'New property'],
+  ppFilePath: ['project/properties', 'File path:'],
+  ppVersion: ['appshell/about', 'Version:'],
+  ppRevision: ['project/properties', 'Revision:'],
+  ppApiLevel: ['project/properties', 'API-Level:'],
   openAllTypes: ['project', 'All supported files'],
   openMuseScore: ['project', 'MuseScore files'],
   openMusicXml: ['project', 'MusicXML files'],

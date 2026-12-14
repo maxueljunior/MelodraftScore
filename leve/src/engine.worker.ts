@@ -91,6 +91,7 @@ import {
   type VideoPlan,
   type WriteFormat,
   type WrittenFile,
+  EMPTY_SELECTION,
 } from './protocol';
 import type { TrackSounds } from './soundParts';
 
@@ -1386,6 +1387,8 @@ async function write(
   const path = format === 'mscx' ? `${out}/${base}/${base}.mscx` : `${out}/${base}.${format}`;
   try {
     const ok = withNotation(notation, () => engine!.ccall('leve_export', 'number', ['string', 'string', 'number', 'number'], [path, format, ...options]));
+    // Item L10o: File > Save selection's (option 1 of .mscz and .mscx) with the score's selection empty
+    if (ok === -1) throw new Error(EMPTY_SELECTION);
     if (ok !== 1) throw new Error(`could not write the .${format} file`);
     const files = filesUnder(out, out);
     return { result: { files }, transfer: files.map((file) => file.bytes.buffer) };
@@ -1706,6 +1709,11 @@ async function textAreaImage(svg: string): Promise<string | null> {
   }
 }
 
+/** Item L10o: the open score's work title as it is now (File > Project properties changes it, and its undo) */
+function workTitleNow(): string {
+  return (engine && text(engine.ccall('leve_meta_tag', 'number', ['string'], ['workTitle']))) ?? '';
+}
+
 /** `notations`: the notations drawn, one after the other (the score itself is -1; several only in one PDF,
  *  UnitType::MULTI_PART). `title`: the PDF's title, the work title by default; `scoreName`: the SVG's. */
 async function drawFiles(
@@ -1719,7 +1727,7 @@ async function drawFiles(
   if (!engine || !opened) throw new Error('no score is open');
   if (!manifest.fonts) throw new Error('the export of PDF and SVG is not built (tools/leve/setup.sh)');
   const e = engine;
-  const workTitle = title ?? opened.workTitle;
+  const workTitle = title ?? workTitleNow();
   const [{ exportPages }, { setSvgRasterizer }] = await Promise.all([import('./exportPages'), import('./pdf')]);
   setSvgRasterizer(rasterizeOnPage);
   const [hb, ft] = await Promise.all([loadHarfBuzz(), format === 'svg' ? loadFreeType() : undefined]);
@@ -2819,6 +2827,10 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_action_dialog', 'number', ['string'], [data.request])) ?? 'null') });
         break;
       }
+      case 'workTitle':
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({ id: data.id, ok: true, result: workTitleNow() });
+        break;
       case 'staffPreview': {
         // Item L10h5: Edit staff type's preview (leve_action_staff_preview, in the part "edit"): the sample score's file
         if (!engine || !opened) throw new Error('no score is open');

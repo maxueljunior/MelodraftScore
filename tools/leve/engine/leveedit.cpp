@@ -85,6 +85,7 @@
 #include "engraving/dom/utils.h"
 #include "engraving/editing/editdata.h"
 #include "engraving/editing/editpart.h"
+#include "engraving/editing/editscoreproperties.h"
 #include "engraving/editing/editsystemlocks.h"
 #include "engraving/editing/mscoreview.h"
 #include "engraving/editing/splitjoinmeasure.h"
@@ -9076,6 +9077,47 @@ void toggleSnap(Score* score, bool next)
         }
     });
 }
+
+const char PROJECT_PROPERTIES[] = "project-properties";
+
+//! Item L10o: File > Project properties (ProjectActionsController::openProjectProperties): without args, the dialog
+//! (the page asks dialogJson for the tags); with them, its OK (ProjectPropertiesModel::saveProperties and
+//! NotationProject::setMetaInfo, undoable): every tag the score is to have, setMetaInfo's map, one per line,
+//! "name=value", where "\\n" is a line break, "\\\\" a backslash and, in the name, "\\=" an equals sign; the score's
+//! tags become those (ChangeMetaTags), in one undo, "Edit project properties". The page sends them only when the dialog
+//! changed the project's information (setMetaInfo's meta == metaInfo()).
+bool projectProperties(Score* score, const std::string& args, leve::ActionOut& out)
+{
+    if (args.empty()) {
+        out.dialog = PROJECT_PROPERTIES;
+        return true;
+    }
+    std::map<String, String> tags;
+    std::istringstream lines(args);
+    for (std::string line; std::getline(lines, line);) {
+        std::string name;
+        std::string value;
+        bool inName = true;
+        for (size_t k = 0; k < line.size(); ++k) {
+            char c = line[k];
+            if (c == '=' && inName) {
+                inName = false;
+                continue;
+            }
+            if (c == '\\' && k + 1 < line.size()) {
+                ++k;
+                c = line[k] == 'n' ? '\n' : line[k];
+            }
+            (inName ? name : value) += c;
+        }
+        if (!inName) {
+            tags[String::fromUtf8(name.c_str())] = String::fromUtf8(value.c_str());
+        }
+    }
+    MasterScore* master = score->masterScore();
+    execute(master, "Edit project properties", [&]() { master->undo(new ChangeMetaTags(master, tags)); });
+    return true;
+}
 }
 
 bool leve::actionKnown(const std::string& code)
@@ -9090,7 +9132,7 @@ bool leve::actionKnown(const std::string& code)
            || code == EDIT_STRINGS || code == EDIT_KEY || code == EDIT_GRIP || code == EDIT_DRAG || code == PERCUSSION_DRUMSET
            || code == DRUM_NOTE || code == DRUM_APPLY || code == MIDI_INPUT || code == MIDI_REALTIME_ADVANCE || l10bAction(code)
            || l10cAction(code) || l10fAction(code) || textMoveCode(code) || code == PALETTE_APPLY || code == PALETTE_DROP || cellActionOf(code).family != CellFamily::NONE
-           || l10hAction(code) || lineAction(code) || lyricsActionCode(code) || code == COPY_LYRICS;
+           || l10hAction(code) || lineAction(code) || lyricsActionCode(code) || code == COPY_LYRICS || code == PROJECT_PROPERTIES;
 }
 
 const std::vector<std::pair<Note*, int> >& leve::midiNotesEntered()
@@ -9108,7 +9150,8 @@ bool leve::actionMayEdit(const std::string& code)
            || code == REALTIME_ADVANCE || l9r3Action(code) || l9r4Action(code) || l9r5Action(code) || code == EDIT_STRINGS
            || code == EDIT_KEY || code == EDIT_DRAG || code == PERCUSSION_DRUMSET || code == DRUM_APPLY || code == MIDI_INPUT
            || code == MIDI_REALTIME_ADVANCE || l10bAction(code) || l10cMayEdit(code) || l10fAction(code) || textMoveCode(code) || code == PALETTE_APPLY || code == PALETTE_DROP
-           || cellActionOf(code).family != CellFamily::NONE || l10hAction(code) || lineAction(code) || lyricsActionCode(code);
+           || cellActionOf(code).family != CellFamily::NONE || l10hAction(code) || lineAction(code) || lyricsActionCode(code)
+           || code == PROJECT_PROPERTIES;
 }
 
 bool leve::actionEnabled(Score* score, const std::string& code)
@@ -9122,6 +9165,11 @@ bool leve::actionEnabled(Score* score, const std::string& code)
     }
     if (code == REDO) {
         return stack && stack->canRedo();
+    }
+
+    if (code == PROJECT_PROPERTIES) {
+        //! Item L10o: File > Project properties is on with any score (UiCtxAny), also one without parts
+        return true;
     }
 
     // Actions other than undo and redo can only be handled when the current
@@ -9455,6 +9503,9 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
         seekAndPlaySelectedElement(score, out, false);
     } else if (code == ADD_FRETBOARD_DIAGRAM) {
         addFretboardDiagram(score, out);
+    } else if (code == PROJECT_PROPERTIES) {
+        //! Item L10o
+        done = projectProperties(score, args, out);
     } else if (code == REALIZE_CHORD_SYMBOLS) {
         if (args.empty()) {
             out.dialog = code;

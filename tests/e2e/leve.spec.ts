@@ -3619,6 +3619,118 @@ test.describe('light version', () => {
     await page.context().close();
   });
 
+  // Item L10o: File > Save selection, Project properties and Quit
+  test('File > Save selection, Project properties and Quit', async ({ browser }) => {
+    const page = await downloadingPage(browser);
+    const file = async (...path: (string | RegExp)[]) => {
+      await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+      for (const name of path) await page.getByRole('menuitem', { name }).click();
+    };
+    const mscxOf = (files: Record<string, Uint8Array>) => Buffer.from(Object.entries(files).find(([name]) => name.endsWith('.mscx'))![1]).toString('utf8');
+    const whole = (await dumpOf(page)).files;
+    const wholeMscx = Object.entries(whole).find(([name]) => name.endsWith('.mscx'))![1];
+    const ask = page.locator('#ask-dlg');
+
+    // Save selection with a list selection (one element): the desktop's window, and nothing downloaded
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await expect(page.locator('#status')).not.toHaveText('Pronto.');
+    await file('Salvar outros', 'Salvar seleção…');
+    await expect(ask).toBeVisible();
+    await expect(ask.getByRole('heading')).toHaveText('Não foi possível salvar sua partitura');
+    await expect(ask).toContainText('A seleção está vazia');
+    await ask.getByRole('button', { name: 'OK' }).click();
+    await expect(ask).toBeHidden();
+
+    // A range: "<score> - seleção.mscz", only its measures and none of the parts; the score stays as it was
+    await page.locator('#score').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('#status')).not.toContainText('Clave');
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect(page.locator('#status')).toContainText('Seleção de tessitura');
+    const saved = await downloaded(page, () => file('Salvar outros', 'Salvar seleção…'));
+    expect(saved.name).toBe('triumph - seleção.mscz');
+    const files = unzipSync(new Uint8Array(saved.bytes));
+    expect(Object.keys(files).some((name) => name.startsWith('Excerpts/'))).toBe(false);
+    const measures = (mscx: string) => mscx.match(/<Measure>/g)?.length ?? 0;
+    expect(measures(mscxOf(files))).toBeGreaterThan(0);
+    expect(measures(mscxOf(files))).toBeLessThan(measures(wholeMscx) / 4);
+    await expect(page.getByRole('tab', { name: 'triumph', exact: true })).toBeVisible();
+
+    // Project properties: the score's information; Cancel changes nothing
+    const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    await expect(undo).toBeDisabled();
+    const dialog = page.getByRole('dialog', { name: 'Propriedades do projeto' });
+    await file('Propriedades do projeto');
+    await expect(dialog).toBeVisible();
+    const composer = dialog.getByLabel('Compositor', { exact: true });
+    await expect(dialog.getByLabel('Título do trabalho')).toBeFocused();
+    await expect(dialog.getByLabel('Data de criação')).toHaveValue(/^([A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} \d{4})?$/);
+    await expect(dialog.getByText('Versão:')).toBeVisible();
+    await expect(dialog.getByText('Caminho do arquivo:')).toBeVisible();
+    await expect(dialog.locator('.pp-path dd')).toHaveText('triumph.mscz');
+    await composer.fill('Fulano');
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(undo).toBeDisabled();
+
+    // OK with nothing typed: as on the desktop, the tags the dialog does not keep (sourceRevisionId, and "poet" empty)
+    // are dropped, a change; Undo puts them back
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1];
+    await file('Propriedades do projeto');
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Editar propriedades do projeto’');
+    expect(await mscx()).not.toContain('sourceRevisionId');
+    expect(await mscx()).not.toContain('name="poet"');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(undo).toBeDisabled();
+    expect(await mscx()).toContain('<metaTag name="sourceRevisionId"></metaTag>');
+
+    // A composer and a property of the user's own: one change
+    await file('Propriedades do projeto');
+    await composer.fill('Fulano');
+    await dialog.getByRole('button', { name: 'Nova propriedade' }).click();
+    const name = dialog.getByRole('textbox', { name: 'Propriedade', exact: true }).last();
+    await expect(name).toBeFocused();
+    await name.fill('tema');
+    await dialog.getByRole('textbox', { name: 'tema: Valor' }).fill('Alegria');
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Editar propriedades do projeto’');
+    expect(await mscx()).toContain('<metaTag name="composer">Fulano</metaTag>');
+    expect(await mscx()).toContain('<metaTag name="tema">Alegria</metaTag>');
+    await expect(page.locator('[role="tab"][aria-selected="true"]:not(.prop-tab)')).toHaveText('*triumph');
+
+    // The dialog shows them; a property deleted and Escape changes nothing; Undo brings the first information back
+    await file('Propriedades do projeto');
+    await expect(composer).toHaveValue('Fulano');
+    await dialog.getByRole('button', { name: 'Excluir: tema' }).click();
+    await expect(dialog.getByRole('textbox', { name: 'tema: Valor' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    expect(await mscx()).toContain('Alegria');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(undo).toBeDisabled();
+    expect(await mscx()).not.toContain('Alegria');
+
+    // Quit (Ctrl+Q): a score not saved asks first; Cancel keeps it open, Don't save closes it, and the home shows
+    await page.keyboard.press('Control+y');
+    await expect(undo).toBeEnabled();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+q');
+    await expect(ask).toBeVisible();
+    await ask.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(page.locator('#app')).toHaveAttribute('data-area', 'score');
+    await file('Sair');
+    await ask.getByRole('button', { name: 'Não salvar' }).click();
+    await expect(page.locator('#app')).toHaveAttribute('data-area', 'home');
+    await expect(page.locator('.tablist [role="tab"]')).toHaveCount(0);
+    await page.context().close();
+  });
+
   test('Save as with the browser\'s save dialog: Save writes the same file again, and the folder type writes a folder', async ({ page }) => {
     // The browser's dialogs answered by the page's private storage (OPFS), as if the user had picked there.
     await page.addInitScript(() => {

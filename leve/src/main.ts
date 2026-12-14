@@ -29,6 +29,7 @@ import { action, actionTitle, cannotReadText, criticallyCorrupted, engineText, l
 import type { MenuEntry } from './menuData';
 import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, openMenu, setBackText, type MenuItem, type MenuNode } from './menus';
 import {
+  EMPTY_SELECTION,
   NOT_YET_FORMATS,
   OPEN_SUFFIXES,
   suffixOf,
@@ -1976,10 +1977,12 @@ async function saveFolder(
   where: { parent: FileSystemDirectoryHandle } | { dir: FileSystemDirectoryHandle },
   name: string,
   copy: boolean,
+  options?: number[],
 ): Promise<void> {
   const { allowWriting, writeFolder, writeIntoFolder } = await loadSaving();
   if ('dir' in where && !(await allowWriting(where.dir))) throw new Error(t('folderRefused', where.dir.name));
-  const files = await writeScore('mscx', name);
+  // (item L10o: `options` [1], of Save selection, which is a copy)
+  const files = await writeScore('mscx', name, options);
   let dir: FileSystemDirectoryHandle;
   if ('dir' in where) {
     dir = where.dir;
@@ -2001,11 +2004,12 @@ let saving = false;
 /** File > Save, Save as and Save a copy (ProjectActionsController::saveProject). Save writes again where the score
  *  was saved, or into the .mscz (or the folder) it was opened from; a score not saved yet here, imported from another
  *  format or saved before MuseScore 4, asks where, as the desktop does. */
-async function save(mode: 'save' | 'as' | 'copy'): Promise<boolean> {
+async function save(mode: 'save' | 'as' | 'copy' | 'selection'): Promise<boolean> {
   const score = current;
   if (!score || saving) return false;
   saving = true;
   try {
+    if (mode === 'selection') return await saveSelection(score);
     const { canPickFolder, changedAt, download, mscVersionOf, pickFile, pickFolder, savesInPlace, writeFile } = await loadSaving();
     if (mode === 'save' && score.folder && (await mscVersionOf(new Uint8Array(score.bytes), score.bytesName)) >= 400) {
       await saveFolder(score, { dir: score.folder.dir }, score.folder.name, false);
@@ -2062,6 +2066,47 @@ async function save(mode: 'save' | 'as' | 'copy'): Promise<boolean> {
   }
 }
 
+/** Item L10o: File > Save outros > Save selection (ProjectActionsController::saveProject with SaveMode::SaveSelection):
+ *  a new file with only the selection's range of the score, its staves and measures, as NotationProject::
+ *  saveSelectionOnScore writes it (the engine's leve_export, option 1), in the same save dialog, named "<score> -
+ *  selection"; the score itself stays as it was (not saved, its name and its file the same). The score's selection empty
+ *  (also a list of elements, Score::selectionEmpty) gives the desktop's "Your score could not be saved" window, here
+ *  before the browser's save dialog, which would leave an empty file. */
+async function saveSelection(score: OpenScore): Promise<boolean> {
+  const { canPickFolder, download, pickFile, pickFolder, writeFile } = await loadSaving();
+  const base = `${score.title} - ${t('selectionSuffix')}`;
+  let first: WrittenFile;
+  try {
+    [first] = await writeScore('mscz', base, [1, 0]);
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== EMPTY_SELECTION) throw error;
+    const { ask } = await import('./dialog');
+    await ask(t('scoreNotSaved'), t('selectionEmpty'), [{ label: t('ok'), value: 'ok', primary: true }]);
+    return false;
+  }
+  const picked = await pickFile(`${base}.mscz`, saveKinds(canPickFolder), 'notavia-save', score.handle ?? score.opened?.handle);
+  if (picked === 'cancel') return false;
+  if (picked === 'download') {
+    download(`${base}.mscz`, first.bytes, MSCZ_MIME);
+    tell(t('downloaded', `${base}.mscz`));
+    return true;
+  }
+  const chosen = picked.handle.name;
+  if (/\.mscx$/i.test(chosen)) {
+    // The uncompressed folder, as Save as makes it (save)
+    const name = titleOf(chosen);
+    const parent = await pickFolder(t('chooseFolderAsk', name), picked.handle);
+    await (picked.handle as unknown as { remove?(): Promise<void> }).remove?.().catch(() => {});
+    if (parent) await saveFolder(score, { parent }, name, true, [1, 0]);
+    return !!parent;
+  }
+  setStatus(t('saving', chosen));
+  const [file] = titleOf(chosen) === base ? [first] : await writeScore('mscz', titleOf(chosen), [1, 0]);
+  await writeFile(picked.handle, file.bytes);
+  tell(t('saved', chosen));
+  return true;
+}
+
 /** Where File > Export's dialog starts (item L6m): where this score's last export went (ExportDialogModel's
  *  m_exportPath), else next to the score (ProjectConfiguration::defaultSavingFilePath: the folder of the file saved
  *  here or opened, an import's too). Not next to an .mscx: the desktop starts beside the score's folder, which the
@@ -2085,6 +2130,8 @@ async function exportScore(): Promise<void> {
       scoreName: async () => score?.shown ?? '',
       rows: async () => {
         const open = await currentInEngine();
+        // (item L10o: the work title the PDF gets, as Project properties left it)
+        await refreshWorkTitle(open);
         // (item L10m2: the score's pages in the page view)
         const { rows, mainPages } = await engine.request('exportRows', {});
         return { rows, mainPages, current: open.parts.view };
@@ -2253,6 +2300,8 @@ async function printScore(): Promise<void> {
   printing = true;
   try {
     const score = await currentInEngine();
+    // (item L10o: as Project properties left it)
+    await refreshWorkTitle(score);
     setStatus(t('printing'));
     const { printPages } = await import('./print');
     // PrintProvider names the job projectWorkTitleAndPartName: the work title (else the score's name), and
@@ -2315,6 +2364,29 @@ function dropScore(score: OpenScore): void {
     }
   }
   renderTabs();
+}
+
+let quitting = false;
+/** Item L10o: File > Quit (Ctrl+Q; ApplicationActionController::quit, which closes the window's score, asking first
+ *  when it is not saved, then the other windows'). The page cannot close the browser's tab, and the user would lose
+ *  what is open there: each score closes as File > Close closes it, the one shown first, then the others in the tabs'
+ *  order, each asking first when not saved; Cancel stops there, the scores not closed yet left open. With none left,
+ *  the home, as after the last File > Close. */
+async function quit(): Promise<void> {
+  if (quitting) return;
+  quitting = true;
+  try {
+    while (scores.length) {
+      const score = current && scores.includes(current) ? current : scores[0];
+      await closeScore(score);
+      if (scores.includes(score)) return;
+      // (the next one is shown once the engine has it, as after the tab's cross)
+      await switching;
+    }
+    if (app.dataset.area !== 'home') setArea('home');
+  } finally {
+    quitting = false;
+  }
 }
 
 // --- Tabs and the score's name (the tabs on narrow screens)
@@ -5726,6 +5798,36 @@ async function showLayoutDialog(dialog: 'page-settings' | 'measures-per-system')
   }
 }
 
+/** Item L10o: File > Project properties (projectProperties.ts): the score's tags from the engine, and OK's, when they
+ *  changed, given back by the action (one undo). The file's path is its name: the browser gives no other. */
+async function showProjectProperties(): Promise<void> {
+  const score = current;
+  try {
+    const [{ openProjectProperties }, data] = await Promise.all([
+      import('./projectProperties'),
+      engine.request('propertyDialog', { request: 'project-properties' }),
+    ]);
+    if (!score || score !== current || !data) return;
+    const filePath = score.bytes.byteLength === 0 ? '' : score.name;
+    openProjectProperties(data as import('./projectProperties').ProjectData, filePath, (args) => {
+      if (score !== current) return;
+      void noteAction('project-properties', args).then((result) => {
+        if (result?.done) void refreshWorkTitle(score);
+      });
+    });
+  } catch (error) {
+    console.error('project properties:', error);
+  }
+}
+
+/** Item L10o: the score's work title (the print job's name and the PDF's title) as the engine has it now, after Project
+ *  properties, or an undo or redo of it. */
+async function refreshWorkTitle(score: OpenScore): Promise<void> {
+  if (score !== current || inEngineScore() !== score) return;
+  const title = await engine.request('workTitle', {}).catch(() => null);
+  if (title !== null && score === current) score.workTitle = title;
+}
+
 /** Item L10j: Format > Load style and Save style (styleFiles.ts). */
 async function loadStyle(): Promise<void> {
   const score = current;
@@ -5818,6 +5920,9 @@ function noteAction(code: string, args?: string, pasted?: string, midi = false):
     } else if (result.dialog === 'page-settings' || result.dialog === 'measures-per-system') {
       // Item L10k: Format > Page settings and Measures per system
       void showLayoutDialog(result.dialog);
+    } else if (result.dialog === 'project-properties') {
+      // Item L10o: File > Project properties, which does the action again with the tags
+      void showProjectProperties();
     } else if (result.dialog?.startsWith('transpose ')) {
       // Item L10l: Tools > Transpose, which does "transpose" again with its choices
       const { openTransposeDialog, parseTransposeDialog } = await import('./transposeDialog');
@@ -5954,7 +6059,7 @@ interface Command {
    *  'tab' actions come before its 'notTab' ones, and those before the others (NotationShortcutContextPriority). */
   ctx?: 'tab' | 'notTab' | 'text';
 }
-const needsScore ={ enabled: () => !!current && app.dataset.area === 'score', why: () => t('noScoreOpen') };
+const needsScore = { enabled: () => !!current && app.dataset.area === 'score', why: () => t('noScoreOpen') };
 /** Edit > Undo and Redo: on while the score shown has a change to undo or redo (NotationActionController). */
 const undoCommand = (redo: boolean): Command => ({
   enabled: () => needsScore.enabled() && !!(redo ? current?.parts.redo : current?.parts.undo),
@@ -6011,6 +6116,10 @@ const COMMANDS: Record<string, Command> = {
   'file-save': { ...needsScore, run: () => void save('save') },
   'file-save-as': { ...needsScore, run: () => void save('as') },
   'file-save-a-copy': { ...needsScore, run: () => void save('copy') },
+  // Item L10o: Save selection, Project properties (the engine answers with its dialog) and Quit
+  'file-save-selection': { ...needsScore, run: () => void save('selection') },
+  'project-properties': { ...needsScore, run: () => void noteAction('project-properties') },
+  quit: { run: () => void quit() },
   'file-export': { ...needsScore, run: () => void exportScore() },
   parts: {
     ...needsScore,

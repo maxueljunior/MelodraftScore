@@ -1520,7 +1520,8 @@ const PaletteTree& leve::editorPaletteTree()
 //!   "drag-end"           the accidental dragged gone without a drop
 //!   "press X Y", "move X Y", "release CTRL"  mousePressEvent, mouseMoveEvent and mouseReleaseEvent
 //!   "delete", "clear"    deleteElement (the Delete key) and clear (the Clear button)
-bool leve::keyCanvas(int which, const std::string& command, double width, double height)
+//! (the points are placed by the canvas' height alone: `width` is not used)
+bool leve::keyCanvas(int which, const std::string& command, [[maybe_unused]] double width, double height)
 {
     if (which < 0 || which > 1) {
         return false;
