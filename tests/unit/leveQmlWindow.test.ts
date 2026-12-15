@@ -614,3 +614,131 @@ describe('openQmlWindow, item L10q10', () => {
     expect(list.querySelector<HTMLElement>('.pw-qml-highlight')!.hidden).toBe(false);
   });
 });
+
+// Item L10q11: a ListModel that the script changes in the worker (listModel), the lists that show it made again; a
+// Canvas's toDataURL (the PPM and BMP as the prototype's Qt wrote them for My List Model's canvas); a ListView's
+// headerItem, footerItem and highlightItem, its section.labelPositioning, and its highlight's speed (smoothedMs)
+describe('openQmlWindow, item L10q11', () => {
+  const modelQml = (): string => readFileSync(`${fixtures}/My List Model/mylistmodel.qml`, 'utf8');
+  const quiet = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+  const ask = (request: string): string => (request === 'enums' ? '{"v": {}}' : '{"v": null}');
+  const worker = (qml: string) => async (accept: string, ids: Record<string, unknown>, more: object) => {
+    let back: Record<string, unknown> | null = null;
+    const args = JSON.parse(JSON.stringify({ source: qml, qml: true, func: '__leveAccept', accept, ids, title: 'T', ...more }));
+    runPlugin(args as Parameters<typeof runPlugin>[0], ask, quiet, () => {}, (b) => (back = b));
+    return back;
+  };
+  beforeEach(() => {
+    document.body.replaceChildren();
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    const proto = HTMLDialogElement.prototype as unknown as { show: () => void; close: () => void };
+    proto.show = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    proto.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
+    (HTMLCanvasElement.prototype as unknown as { getContext: () => unknown }).getContext = () =>
+      new Proxy({} as Record<string, unknown>, { get: (target, name) => (name in target ? target[name as string] : () => undefined) });
+  });
+  const settle = async () => {
+    for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+
+  it("changes a ListModel as Qt's does, with Qt's warnings for a bad index", async () => {
+    const { listModel } = await import('../../leve/src/pluginRuntime');
+    const warnings: string[] = [];
+    const { model, items } = listModel([{ name: 'A' }, { name: 'B' }], (w) => warnings.push(w));
+    const m = model as Record<string, (...a: unknown[]) => unknown> & { count: number };
+    m.append([{ name: 'C' }, { name: 'D' }]);
+    m.insert(0, { name: 'Z' });
+    m.setProperty(1, 'name', 'A2');
+    m.remove(2);
+    m.move(0, 2, 1);
+    (m.get(0) as Record<string, unknown>).name = 'first';
+    m.set(m.count, { name: 'E' });
+    m.set(0, { extra: 1 });
+    expect(items()).toEqual([{ name: 'first', extra: 1 }, { name: 'C' }, { name: 'Z' }, { name: 'D' }, { name: 'E' }]);
+    expect([m.count, m.get(5), m.get(-1)]).toEqual([5, undefined, undefined]);
+    m.remove(4, 2);
+    m.insert(9, { name: 'x' });
+    m.setProperty(5, 'name', 'x');
+    m.append(3);
+    m.move(0, 4, 2);
+    m.sync();
+    expect(warnings).toEqual([
+      'remove: indices [4 - 6] out of range [0 - 5]',
+      'insert: index 9 out of range',
+      'set: index 5 out of range',
+      'append: value is not an object',
+      'move: out of range',
+      'List sync() can only be called from a WorkerScript',
+    ]);
+    m.clear();
+    expect([m.count, JSON.stringify(m)]).toEqual([0, '[]']);
+  });
+
+  it("writes a canvas's pixels as Qt's PPM, BMP and PNG writers (the prototype's toDataURL for My List Model)", async () => {
+    const { imageDataUrl } = await import('../../leve/src/qmlCanvas');
+    const { inflateSync } = await import('node:zlib');
+    // (red, green, blue over red, green and nothing: My List Model's canvas)
+    const image = { width: 3, height: 2, data: new Uint8ClampedArray([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 0, 0]) };
+    expect(imageDataUrl(image, 'image/x-portable-pixmap')).toBe('data:image/x-portable-pixmap;base64,UDYKMyAyCjI1NQr/AAAA/wAAAP//AAAA/wAAAAA=');
+    expect(imageDataUrl(image, 'IMAGE/BMP')).toBe('data:image/bmp;base64,Qk1OAAAAAAAAADYAAAAoAAAAAwAAAAIAAAABABgAAAAAABgAAADEDgAAxA4AAAAAAAAAAAAAAAD/AP8AAAAAAAAAAAD/AP8A/wAAAAAA');
+    expect([imageDataUrl(image, 'image/gif'), imageDataUrl(null), imageDataUrl({ width: 0, height: 0, data: new Uint8ClampedArray() })]).toEqual(['data:,', 'data:,', 'data:,']);
+    const png = Buffer.from(imageDataUrl(image).replace('data:image/png;base64,', ''), 'base64');
+    expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect([png.readUInt32BE(16), png.readUInt32BE(20), png[24], png[25]]).toEqual([3, 2, 8, 6]);
+    const idat = png.indexOf('IDAT');
+    const raw = inflateSync(png.subarray(idat + 4, idat + 4 + png.readUInt32BE(idat - 4)));
+    expect([...raw]).toEqual([0, ...image.data.subarray(0, 12), 0, ...image.data.subarray(12)]);
+  });
+
+  it("gives a ListView's highlight Qt's time to move (SmoothedAnimation)", async () => {
+    const { smoothedMs } = await import('../../leve/src/qmlWindow');
+    expect([smoothedMs(40, 400, -1), smoothedMs(-40, 200, -1), smoothedMs(400, 400, 500), smoothedMs(400, -1, 250), smoothedMs(40, -1, -1), smoothedMs(0, 400, -1)]).toEqual([100, 200, 500, 250, 0, 0]);
+  });
+
+  it("runs My List Model: its ListModel changed in the worker, the list made again, the headerItem and toDataURL", async () => {
+    const { openQmlWindow } = await import('../../leve/src/qmlWindow');
+    openQmlWindow(modelQml(), 'My List Model', worker(modelQml()), 'list-model', async () => null);
+    await settle();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog.pw-qml')!;
+    expect(dialog.querySelector('.pw-qml-note')).toBeNull();
+    const list = dialog.querySelector<HTMLElement>('.pw-qml-list')!;
+    const shown = () => [...list.children].filter((e) => !e.classList.contains('pw-qml-sticky') && !e.classList.contains('pw-qml-highlight')).map((e) => e.textContent);
+    expect(shown()).toEqual(['Instruments', 'Woodwinds', 'Flute', 'Oboe', 'Clarinet', 'Brass', 'Horn', 'Trumpet', 'Trombone', 'Strings', 'Violin', 'Cello', '8 instruments']);
+    // (CurrentLabelAtStart: one label for each section, kept hidden until the list scrolls)
+    expect([...list.querySelectorAll<HTMLElement>('.pw-qml-sticky')].map((e) => [e.textContent, e.hidden])).toEqual([
+      ['Woodwinds', true],
+      ['Brass', true],
+      ['Strings', true],
+    ]);
+    [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Change')!.click();
+    await settle();
+    expect(dialog.textContent).toContain('Changes: 9 Alto flute! Harp 9 true');
+    expect(shown()).toEqual(['Instruments', 'Woodwinds', 'Alto flute!', 'Piccolo', 'Bass clarinet', 'Brass', 'Horn', 'Trumpet', 'Trombone', 'Strings', 'Violin', 'Cello', 'Harp', '9 instruments']);
+    expect(quiet.warn).toHaveBeenCalledWith('[plugin]', 'ListModel: remove: indices [42 - 43] out of range [0 - 9]');
+
+    // In the worker: the list's headerItem and footerItem, and the canvas's picture as the page drew it
+    let back: Record<string, unknown> = {};
+    runPlugin(
+      {
+        source: modelQml(), qml: true, func: '__leveAccept', title: 'T', rootNames: [],
+        accept: 'out.text = list.headerItem.text + "|" + list.footerItem.text + "|" + (list.highlightItem !== null) + "|" + list.model.count + "|" + swatch.toDataURL("image/x-portable-pixmap")',
+        ids: {
+          out: { text: '' },
+          instruments: { listModel: true, items: [{ name: 'A' }] },
+          list: { __items: [], __model: 'instruments', __header: 'h', __footer: 'f', __highlight: 'l', count: 0 },
+          h: { text: 'Head' }, f: { text: 'Foot' }, l: {},
+          swatch: { canvas: true, width: 1, height: 1, __paint: [['=', 'fillStyle', '#ff0000'], ['fillRect', 0, 0, 1, 1]], __ctx: {} },
+        },
+      },
+      ask, quiet, () => {}, (b) => (back = b),
+    );
+    // (no OffscreenCanvas here: the pixels are not read, so the PPM's one pixel is empty; e2e reads them)
+    expect((back.out as { text: string }).text).toBe('Head|Foot|true|1|data:image/x-portable-pixmap;base64,UDYKMSAxCjI1NQoAAAA=');
+    expect(back.list).not.toHaveProperty('model');
+  });
+});

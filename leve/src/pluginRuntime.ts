@@ -8,7 +8,7 @@
 // (Module.leveRunPlugin). A fraction (apiv1::Fraction) is a value here, with the same arithmetic as the engine's. A QML
 // plugin without a window (Note Names) is read as a script: its properties, its functions and its onRun (qmlScript).
 
-import { CANVAS_DEFAULTS, decodePixels, encodePixels, replay, type PixelData, type Pixels } from './qmlCanvas';
+import { CANVAS_DEFAULTS, decodePixels, encodePixels, imageDataUrl, replay, type PixelData, type Pixels } from './qmlCanvas';
 import { qmlScript } from './qmlScript';
 import { buttonBoxModel } from './qmlTree';
 
@@ -169,6 +169,8 @@ function canvasContext(
       if (name in kept) return kept[name];
       if (name in DEFAULTS) return DEFAULTS[name];
       if (name === 'canvas') return null;
+      // (item L10q11: what toDataURL reads)
+      if (name === '__read') return read;
       if (name === 'measureText') {
         return (text: unknown) => {
           if (measurer === undefined) measurer = Offscreen ? new Offscreen(1, 1).getContext('2d') : null;
@@ -271,11 +273,96 @@ function textArea(start: Record<string, unknown>): { control: object; state: () 
   return { control, state: () => ({ text, cursorPosition: cursor, selectionStart: Math.min(anchor, cursor), selectionEnd: Math.max(anchor, cursor), focused, textArea: true }) };
 }
 
+/** Item L10q11: a ListModel of a user's plugin's window, as the script sees it (QQmlListModel, qtdeclarative 6.10.2
+ *  src/qmlmodels/qqmllistmodel.cpp): `count`, and get, set, setProperty, append, insert, remove, move, clear and sync.
+ *  get(i) is the item itself, so that what the script sets on it changes the model; a bad index does nothing but the
+ *  warning Qt gives. `items` is what goes back to the page. */
+export function listModel(start: unknown, warn: (text: string) => void = () => {}): { model: object; items: () => Record<string, unknown>[] } {
+  const isItem = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+  const copy = (v: Record<string, unknown>): Record<string, unknown> => ({ ...v });
+  const items: Record<string, unknown>[] = (Array.isArray(start) ? start : []).filter(isItem).map(copy);
+  const int = (v: unknown): number => Math.trunc(Number(v));
+  /** The items an append or insert adds: an object, or an array of objects */
+  const added = (what: string, value: unknown): Record<string, unknown>[] | null => {
+    if (Array.isArray(value)) return value.filter(isItem).map(copy);
+    if (isItem(value)) return [copy(value)];
+    warn(`${what}: value is not an object`);
+    return null;
+  };
+  const model = {
+    get count() { return items.length; },
+    get(index: unknown) {
+      const i = int(index);
+      return i >= 0 && i < items.length ? items[i] : undefined;
+    },
+    set(index: unknown, value: unknown) {
+      const i = int(index);
+      if (!isItem(value)) return warn('set: value is not an object');
+      if (i > items.length || i < 0) return warn(`set: index ${i} out of range`);
+      if (i === items.length) items.push(copy(value));
+      else Object.assign(items[i], value);
+    },
+    setProperty(index: unknown, property: unknown, value: unknown) {
+      const i = int(index);
+      if (i >= items.length || i < 0) return warn(`set: index ${i} out of range`);
+      items[i][String(property)] = value;
+    },
+    append(value: unknown) {
+      const more = added('append', value);
+      if (more) items.push(...more);
+    },
+    insert(index: unknown, value: unknown) {
+      const i = int(index);
+      if (i < 0 || i > items.length) return warn(`insert: index ${i} out of range`);
+      const more = added('insert', value);
+      if (more) items.splice(i, 0, ...more);
+    },
+    remove(index: unknown, count: unknown = 1) {
+      const i = int(index);
+      const n = int(count);
+      if (i < 0 || n <= 0 || i + n > items.length) return warn(`remove: indices [${i} - ${i + n}] out of range [0 - ${items.length}]`);
+      items.splice(i, n);
+    },
+    move(from: unknown, to: unknown, count: unknown) {
+      const [f, t, n] = [int(from), int(to), int(count)];
+      if (n === 0 || f === t) return;
+      if (n < 0 || f < 0 || f + n > items.length || t < 0 || t + n > items.length) return warn('move: out of range');
+      items.splice(t, 0, ...items.splice(f, n));
+    },
+    clear() { items.length = 0; },
+    sync: () => warn('List sync() can only be called from a WorkerScript'),
+    toJSON: () => items,
+  };
+  Object.defineProperty(model, 'toJSON', { enumerable: false });
+  return { model, items: () => JSON.parse(JSON.stringify(items)) as Record<string, unknown>[] };
+}
+
 /** Item L10q8: the methods a script calls on a control of a user's plugin's window (QtQuick.Controls' and
  *  Muse.UiComponents'), not given back to the page: focus does nothing here; a list's find, textAt and indexOfValue
  *  read its model as the page gave it. */
 function controlMethods(control: Record<string, unknown>, window: { ids: Record<string, unknown>; files: Record<string, string>; writes: PluginWrite[] }): void {
-  const items = (): unknown[] => (Array.isArray(control.model) ? control.model : []);
+  // Item L10q11: a list whose model is a ListModel with an id (`__model`, its id): its model is that ListModel, and its
+  // count follows it (neither goes back to the page, which makes the items again from the ListModel); a ListView's
+  // headerItem, footerItem and highlightItem (`__header`, `__footer`, `__highlight`: their controls' keys)
+  const linked = typeof control.__model === 'string' ? window.ids[control.__model] : undefined;
+  if (typeof linked === 'object' && linked !== null && 'setProperty' in linked) {
+    Object.defineProperty(control, 'model', {
+      get: () => linked,
+      set: (value: unknown) => Object.defineProperty(control, 'model', { value, enumerable: true, writable: true, configurable: true }),
+      enumerable: false,
+      configurable: true,
+    });
+    Object.defineProperty(control, 'count', { get: () => (linked as unknown as { count: number }).count, enumerable: false, configurable: true });
+  }
+  for (const [name, at] of [['headerItem', '__header'], ['footerItem', '__footer'], ['highlightItem', '__highlight']] as const) {
+    if (at in control) Object.defineProperty(control, name, { get: () => window.ids[String(control[at])] ?? null, enumerable: false, configurable: true });
+  }
+  const items = (): unknown[] => {
+    const m = control.model as { toJSON?: () => unknown } | unknown[] | undefined;
+    if (Array.isArray(m)) return m;
+    const all = typeof m === 'object' && m !== null && typeof m.toJSON === 'function' ? m.toJSON() : null;
+    return Array.isArray(all) ? all : [];
+  };
   const role = (item: unknown, name: unknown, fallback: string): unknown =>
     typeof item === 'object' && item !== null ? (item as Record<string, unknown>)[typeof name === 'string' && name ? name : fallback] : item;
   const methods: Record<string, (...args: unknown[]) => unknown> = {
@@ -306,7 +393,15 @@ function controlMethods(control: Record<string, unknown>, window: { ids: Record<
     methods.getContext = (type) => (String(type).toLowerCase() === '2d' ? (context ??= canvasContext(paint, kept, control, keyOf, (key) => window.ids[key] as Record<string, unknown> | undefined)) : null);
     methods.requestPaint = () => void (control.__requestPaint = true);
     methods.markDirty = methods.requestPaint;
-    methods.toDataURL = () => 'data:,';
+    // Item L10q11: the canvas's picture as a file's data URL (QQuickCanvasItem::toDataURL: the canvas as the page drew
+    // it, with what this run drew; "data:," for a canvas never painted, as Qt's without a context)
+    methods.toDataURL = (mime) => {
+      const width = Math.round(Number(control.width) || 0);
+      const height = Math.round(Number(control.height) || 0);
+      const painted = Array.isArray(control.__pixels) || paint.length > 0;
+      const context = methods.getContext('2d') as { __read: (x: number, y: number, w: number, h: number) => PixelData } | null;
+      return imageDataUrl(painted && context && width > 0 && height > 0 ? context.__read(0, 0, width, height) : null, mime ?? 'image/png');
+    };
     // Item L10q10: the canvas's pictures (QQuickCanvasItem::loadImage): the page loads them after the script, and
     // emits imageLoaded when one is loaded; the ones loaded (`__loaded`) and failed (`__failed`) come from the page
     const list = (name: string): string[] => (Array.isArray(control[name]) ? (control[name] as string[]) : []);
@@ -763,8 +858,15 @@ export function runPlugin(
   const states: Record<string, () => unknown> = {};
   // (item L10q9: the files the window's FileIO objects read and write)
   const window = { ids, files: { ...(run.files ?? {}) }, writes: [] as PluginWrite[] };
+  // (item L10q11: the window's ListModels with an id, first, which a list's model may be)
   for (const [id, start] of Object.entries(ids)) {
-    if (id === 'errorDialog' || typeof start !== 'object' || start === null) continue;
+    if (typeof start !== 'object' || start === null || (start as { listModel?: unknown }).listModel !== true) continue;
+    const made = listModel((start as { items?: unknown }).items, (text) => log.warn('[plugin]', `ListModel: ${text}`));
+    ids[id] = made.model;
+    states[id] = () => ({ listModel: true, items: made.items() });
+  }
+  for (const [id, start] of Object.entries(ids)) {
+    if (id === 'errorDialog' || typeof start !== 'object' || start === null || id in states) continue;
     if ((start as { messageDialog?: unknown }).messageDialog === true) {
       // (item L10q8: a MessageDialog of a user's plugin's window)
       ids[id] = messageBox(start);

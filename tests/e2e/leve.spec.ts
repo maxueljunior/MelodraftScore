@@ -16623,4 +16623,77 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
     await context.close();
   });
+
+  // Item L10q11: a ListModel changed by the script (append, insert, setProperty, remove, move, set, get), the list's
+  // headerItem and footerItem, the current section's label kept at the start (labelPositioning), the highlight at the
+  // list's speed (highlightMoveVelocity: 200), and toDataURL. The text written by Apply and the .mscx are the
+  // prototype's (.cache/leve/l10q11/proto.mjs).
+  test("Plugins: a user's plugin's ListModel changed by its script, its list's sticky section and the canvas's toDataURL", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    await context.addInitScript(() => localStorage.setItem('leve.plugins', '["musescore://extensions/v1/my list model/mylistmodel.qml"]'));
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await start(page);
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Gerenciar plugins...' }).click();
+    const home = page.locator('[data-home="plugins"]');
+    await home.locator('input[webkitdirectory]').setInputFiles('tests/fixtures/plugins/user-windows/My List Model');
+    await expect(home.locator('.plug-note')).toHaveText('Instalado: My List Model.');
+
+    await openShort(page, 'tests/fixtures/import-names/real-pt-ms1-flute.mscz.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Ferramentas de composição/arranjo', exact: true }).click();
+    await page.getByRole('menu', { name: 'Ferramentas de composição/arranjo', exact: true }).getByRole('menuitem', { name: 'My List Model', exact: true }).click();
+    const win = page.getByRole('dialog', { name: 'My List Model' });
+    await expect(win).toBeVisible();
+    await expect(win.locator('.pw-qml-note')).toHaveCount(0);
+    const list = win.getByRole('list');
+    const shown = list.locator(':scope > :not(.pw-qml-highlight, .pw-qml-sticky)');
+    await expect(list.getByRole('listitem')).toHaveText(['Flute', 'Oboe', 'Clarinet', 'Horn', 'Trumpet', 'Trombone', 'Violin', 'Cello']);
+
+    // Change: the ListModel changed in the worker, as the prototype's
+    await win.getByRole('button', { name: 'Change' }).click();
+    await expect(win.getByText('Changes: 9 Alto flute! Harp 9 true')).toBeVisible();
+    await expect(shown).toHaveText(['Instruments', 'Woodwinds', 'Alto flute!', 'Piccolo', 'Bass clarinet', 'Brass', 'Horn', 'Trumpet', 'Trombone', 'Strings', 'Violin', 'Cello', 'Harp', '9 instruments']);
+
+    // The list scrolled past its header: the current section's label at the start, pushed up by the next one
+    const sticky = list.locator('.pw-qml-sticky:not([hidden])');
+    await expect(sticky).toHaveCount(0);
+    const at = (text: string) => shown.filter({ hasText: new RegExp(`^${text}$`) }).evaluate((e: HTMLElement) => e.offsetTop);
+    const brass = await at('Brass');
+    await list.evaluate((e, y) => (e.scrollTop = y), (await at('Piccolo')) + 2);
+    await expect(sticky).toHaveText('Woodwinds');
+    await expect.poll(() => list.evaluate((e) => Math.round((e.querySelector('.pw-qml-sticky:not([hidden])') as HTMLElement).getBoundingClientRect().top - e.getBoundingClientRect().top - e.clientTop))).toBe(0);
+    await list.evaluate((e, y) => (e.scrollTop = y), brass - 10);
+    await expect.poll(() => list.evaluate((e) => {
+      const s = e.querySelector('.pw-qml-sticky:not([hidden])') as HTMLElement;
+      return Math.round(s.getBoundingClientRect().bottom - e.getBoundingClientRect().top - e.clientTop);
+    })).toBe(10);
+    await list.evaluate((e, y) => (e.scrollTop = y), brass + 4);
+    await expect(sticky).toHaveText('Brass');
+    await list.evaluate((e) => (e.scrollTop = 0));
+    await expect(sticky).toHaveCount(0);
+
+    // The highlight moves at 200 pixels a second, easing in and out (Qt's SmoothedAnimation)
+    const highlight = list.locator('.pw-qml-highlight');
+    const rows = list.getByRole('listitem');
+    const [from, to] = [await rows.nth(0).evaluate((e: HTMLElement) => e.offsetTop), await rows.nth(2).evaluate((e: HTMLElement) => e.offsetTop)];
+    await rows.nth(2).locator('.pw-qml-press').click();
+    await expect(list.locator('[aria-current="true"]')).toHaveText('Bass clarinet');
+    expect(await highlight.evaluate((e: HTMLElement) => e.style.transitionProperty + ' ' + e.style.transitionDuration + ' ' + e.style.transitionTimingFunction)).toBe(`transform, width, height ${Math.ceil(((to - from) / 200) * 1000)}ms, 0ms, 0ms cubic-bezier(0.455, 0.03, 0.515, 0.955), cubic-bezier(0.455, 0.03, 0.515, 0.955), cubic-bezier(0.455, 0.03, 0.515, 0.955)`);
+    await rows.nth(0).locator('.pw-qml-press').click();
+    await expect(list.locator('[aria-current="true"]')).toHaveText('Alto flute!');
+
+    // Apply: the list's headerItem and footerItem, and the canvas's picture as Qt's PPM and BMP writers write it
+    await win.getByRole('button', { name: 'Apply' }).click();
+    await expect(win).toBeHidden();
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
+    const prototype = Buffer.from(readFileSync('tests/fixtures/plugins/list-model-flute-change.mscx', 'utf8').replace(/\r\n/g, '\n'), 'utf8').toString('latin1');
+    await expect.poll(mscx).toBe(prototype);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
 });

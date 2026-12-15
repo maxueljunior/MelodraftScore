@@ -109,7 +109,11 @@ const DEFAULTS: Record<Kind, Record<string, unknown>> = {
   message: { title: '', text: '' },
   settings: { category: '' },
   repeat: { model: 0, count: 0 },
-  list: { model: 0, count: 0, currentIndex: -1, spacing: 0, orientation: 2, width: NaN, height: NaN, implicitHeight: NaN, highlightFollowsCurrentItem: true },
+  list: {
+    model: 0, count: 0, currentIndex: -1, spacing: 0, orientation: 2, width: NaN, height: NaN, implicitHeight: NaN, highlightFollowsCurrentItem: true,
+    // (item L10q11: QQuickListView's speeds of its highlight, in pixels a second, and its durations, -1 for none)
+    highlightMoveVelocity: 400, highlightMoveDuration: -1, highlightResizeVelocity: 400, highlightResizeDuration: -1,
+  },
   image: { __image: true, source: '', fillMode: 0, width: NaN, height: NaN, 'sourceSize.width': NaN, 'sourceSize.height': NaN },
   canvas: { width: NaN, height: NaN, available: true, canvas: true },
   mouse: { hoverEnabled: false },
@@ -135,6 +139,22 @@ const PARAMS: Record<string, string[]> = {
 };
 /** A MouseArea's handlers get the mouse event */
 const paramsOf = (c: Control, name: string): string[] => (c.kind === 'mouse' ? ['mouse'] : (PARAMS[name] ?? []));
+
+/** Item L10q11: how long a ListView's highlight takes to move or resize `distance` pixels (QSmoothedAnimation::recalc,
+ *  qtdeclarative 6.10.2 src/quick/util/qquicksmoothedanimation.cpp): at `velocity` pixels a second, but at most
+ *  `duration` ms when both are set; none (a jump) when neither is */
+export function smoothedMs(distance: number, velocity: unknown, duration: unknown): number {
+  const s = Math.abs(distance);
+  const v = Number(velocity);
+  const d = Number(duration);
+  let tf = 0;
+  if (d >= 0 && v > 0) tf = Math.min(s / v, d / 1000);
+  else if (d >= 0) tf = d / 1000;
+  else if (v > 0) tf = s / v;
+  return s ? Math.ceil(tf * 1000) : 0;
+}
+/** Its easing, from rest to rest (maximumEasingTime -1: speeding up for half the time, then slowing down) */
+const SMOOTHED = 'cubic-bezier(0.455, 0.03, 0.515, 0.955)';
 
 /** ListView's orientations; in a delegate, also ListView.isCurrentItem and ListView.view */
 const LIST_VIEW = { Horizontal: 1, Vertical: 2 };
@@ -258,6 +278,9 @@ interface Control {
   footer?: Control;
   highlight?: Control;
   sections?: Map<number, Control>;
+  /** Item L10q11: the section labels kept at the view's start (CurrentLabelAtStart) and end (NextLabelAtEnd), by
+   *  section */
+  sticky?: { current: Map<string, Control>; next: Map<string, Control>; of: string[]; flags: number };
 }
 
 /** Opens the window of a user's plugin (`qml`: its file). `store`: where its Settings without a category are kept.
@@ -313,9 +336,18 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   // ListModels with an id (ListModel { id: notes; ListElement { … } }), which a model may name: their items
   const listModels: Record<string, Record<string, unknown>[]> = {};
   const findModels = (node: QmlNode): void => {
-    if (typeName(node) === 'ListModel' && node.id) listModels[node.id] = elementsOf(node);
+    if (typeName(node) === 'ListModel' && node.id) listModels[node.id] = asListModel(elementsOf(node));
     for (const child of [...node.children, ...node.objects.values()]) findModels(child);
   };
+  /** Item L10q11: a ListModel's items as a binding reads them: its `count` and get(i) too (the script changes the
+   *  ListModel in the worker: pluginRuntime.ts's listModel) */
+  function asListModel(items: Record<string, unknown>[]): Record<string, unknown>[] {
+    Object.defineProperties(items, {
+      count: { get: () => items.length, configurable: true },
+      get: { value: (index: unknown) => items[Math.trunc(Number(index))], configurable: true },
+    });
+    return items;
+  }
   /** A ListModel's ListElements, each as its properties */
   function elementsOf(model: QmlNode): Record<string, unknown>[] {
     return model.children.map((element) => {
@@ -378,10 +410,17 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
       if (d.expr !== null) c.bindings.set(d.name, d.expr);
     }
     // (a ListModel as the model: its ListElements' properties)
+    // (item L10q11: a ListModel with an id, given there or named, is followed: the script may change it)
     const model = node.objects.get('model');
-    if (model) {
+    if (model && model.id && listModels[model.id]) c.bindings.set('model', model.id);
+    else if (model) {
       c.bindings.delete('model');
       s.model = elementsOf(model);
+    }
+    const modelId = c.bindings.get('model')?.trim() ?? '';
+    if (modelId in listModels) {
+      s.__model = modelId;
+      s.model = listModels[modelId];
     }
     // (a Repeater's and a ListView's children are its delegate, made for each item of its model)
     if (kind === 'settings' || kind === 'message' || kind === 'filedialog' || kind === 'fileio' || kind === 'repeat' || kind === 'list') return;
@@ -403,6 +442,12 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
       const text = v === undefined || v === null ? '' : String(v);
       return criteria === 1 ? text.slice(0, 1) : text;
     });
+  };
+  /** Item L10q11: a ListView's section.labelPositioning (ViewSection's flags: 1 InlineLabels, 2 CurrentLabelAtStart,
+   *  4 NextLabelAtEnd) */
+  const labelPositioningOf = (c: Control): number => {
+    const v = evaluate(c.node.props.get('section.labelPositioning') ?? '1', GLOBALS, {});
+    return typeof v === 'number' ? v : 1;
   };
   const instantiate = (c: Control): boolean => {
     const list = items(c);
@@ -439,13 +484,31 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     c.sections = new Map();
     const sectionOf = sectionsOf(c, list);
     const sectionLabel = list_ ? componentOf(c.node, 'section.delegate') : null;
+    // (item L10q11: section.labelPositioning, ViewSection.InlineLabels by default)
+    const positioning = labelPositioningOf(c);
+    const differs = (a: string, b: string) => a.toLowerCase() !== b.toLowerCase();
+    // (the labels kept at the start and at the end of the view: one for each section, made as Qt's sets its one)
+    c.sticky = { current: new Map(), next: new Map(), of: sectionOf, flags: positioning };
+    if (sectionLabel && positioning & 6) {
+      [...new Set(sectionOf.filter(Boolean))].forEach((section, i) => {
+        if (positioning & 2) {
+          const label = made_(sectionLabel, `__S${i}_`, { section });
+          if (label) c.sticky!.current.set(section, label);
+        }
+        if (positioning & 4) {
+          const label = made_(sectionLabel, `__N${i}_`, { section });
+          if (label) c.sticky!.next.set(section, label);
+        }
+      });
+    }
     if (delegate) {
       list.forEach((item, index) => {
         const roles = typeof item === 'object' && item !== null && !Array.isArray(item) ? (item as Record<string, unknown>) : {};
         const section = sectionOf[index];
         const previous = index > 0 ? sectionOf[index - 1] : '';
-        // (a section's label before its first item, as Qt's InlineLabels: where the section changes, and not empty)
-        if (sectionLabel && section && section !== previous) {
+        // (a section's label before its first item, as Qt's InlineLabels: where the section changes (in any case), and
+        // not empty; with CurrentLabelAtStart and no InlineLabels, only the first item's)
+        if (sectionLabel && section && differs(section, previous) && (positioning & 1 || (index === 0 && positioning & 2))) {
           const label = made_(sectionLabel, `__s${index}_`, { section });
           if (label) c.sections!.set(index, label);
         }
@@ -468,6 +531,14 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     c.highlight = list_ ? made_(componentOf(c.node, 'highlight'), '__l') : undefined;
     s.count = list.length;
     s.__items = c.instances.map((i) => i.key);
+    // (item L10q11: its headerItem, footerItem and highlightItem: the controls' keys for the worker, and here)
+    if (list_) {
+      for (const [name, at, made] of [['headerItem', '__header', c.header], ['footerItem', '__footer', c.footer], ['highlightItem', '__highlight', c.highlight]] as const) {
+        if (made) s[at] = made.key;
+        else delete s[at];
+        Object.defineProperty(s, name, { get: () => (made ? (state[made.key] ?? null) : null), enumerable: false, configurable: true });
+      }
+    }
     // (ListView: the first item is the current one once there are items, as Qt's)
     if (c.kind === 'list') {
       const now = Number(s.currentIndex);
@@ -505,6 +576,8 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   const set = (c: Control, name: string, value: unknown): void => {
     state[c.key][name] = value;
     c.bindings.delete(name);
+    // (item L10q11: a model set is no longer its ListModel)
+    if (name === 'model') delete state[c.key].__model;
   };
 
   // --- A list's items and its current text and value (ComboBox's currentText, currentValue, count)
@@ -706,6 +779,12 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
       if (state[key]) state[key][name] = v;
     }
     for (const [key, value] of Object.entries(back)) {
+      // (item L10q11: a ListModel as the script left it; the lists that show it are made again)
+      const model = value as { listModel?: unknown; items?: unknown } | null;
+      if (key in listModels && model?.listModel === true && Array.isArray(model.items)) {
+        listModels[key] = asListModel(model.items as Record<string, unknown>[]);
+        continue;
+      }
       const c = byKey.get(key);
       if (!c || typeof value !== 'object' || value === null) continue;
       const before = (sent[key] ?? {}) as Record<string, unknown>;
@@ -738,6 +817,8 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     const [before, after] = aroundRun(how === 'open');
     const code = [before, accept, after].filter(Boolean).join('\n');
     const sent = idsOf();
+    // (item L10q11: the ListModels with an id, which the script may change)
+    for (const [id, items] of Object.entries(listModels)) if (!(id in sent)) sent[id] = { listModel: true, items: JSON.parse(JSON.stringify(items)) as unknown };
     // (item L10q10: each canvas's pixels and the pictures it loaded, for getImageData)
     if (reads) {
       for (const [key, canvas] of canvases) {
@@ -912,7 +993,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   // once for each canvas (QQuickCanvasItem::loadImage, by the address given); its imageLoaded comes when it is loaded
   // or failed, and drawImage draws it only once it is loaded, as Qt's (a drawImage before loads it)
   /** The plugin reads a canvas's pixels: each canvas keeps a copy at one pixel per unit, sent with each run */
-  const reads = /\bgetImageData\b/.test(qml);
+  const reads = /\b(getImageData|toDataURL)\b/.test(qml);
   const canvases = new Map<string, { el: HTMLCanvasElement; copy: HTMLCanvasElement | null; ratio: () => number; pixels: () => Pixels | null }>();
   const canvasImages = new Map<string, Map<string, { img: HTMLImageElement; ok: boolean | null; pixels?: Pixels }>>();
   const pixelsOfImage = (img: HTMLImageElement): Pixels => {
@@ -1132,16 +1213,94 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
           wrap.append(drawn);
           return wrap;
         };
+        // (item L10q11: the section labels kept at the start and the end of the view, and the inline ones, as Qt's
+        // QQuickListViewPrivate::updateStickySections places them)
+        let head: HTMLElement | null = null;
+        let foot: HTMLElement | null = null;
+        let labels: HTMLElement[] = [];
+        let atStart = new Map<string, HTMLElement>();
+        let atEnd = new Map<string, HTMLElement>();
+        const placeLabels = (): void => {
+          const flags = c.sticky?.flags ?? 1;
+          if (!(flags & 6) || !rows.length) return;
+          const vertical = Number(s.orientation) !== 1;
+          const pos = (e: HTMLElement) => (vertical ? e.offsetTop : e.offsetLeft);
+          const size = (e: HTMLElement) => (vertical ? e.offsetHeight : e.offsetWidth);
+          const viewPos = vertical ? box.scrollTop : box.scrollLeft;
+          let endPos = viewPos + (vertical ? box.clientHeight : box.clientWidth);
+          let first: HTMLElement | null = null;
+          let last: HTMLElement | null = null;
+          for (const label of labels) {
+            const visTop = !(flags & 2) || pos(label) >= viewPos;
+            const visBot = !(flags & 4) || pos(label) + size(label) < endPos;
+            label.style.visibility = visTop && visBot ? '' : 'hidden';
+            if (visTop && !first) first = label;
+            if (pos(label) + size(label) < endPos) last = label;
+          }
+          const of = c.sticky?.of ?? [];
+          // (the current section: the first item's that ends after the view's start)
+          const top = rows.findIndex((row) => pos(row) + size(row) > viewPos);
+          const current = of[top < 0 ? 0 : top] ?? '';
+          for (const [section, label] of atStart) {
+            const shown = section === current && viewPos > 0 && (!head || pos(head) + size(head) < viewPos);
+            label.hidden = !shown;
+            if (!shown) continue;
+            let at = viewPos;
+            if (head) at = Math.max(pos(head) + size(head), at);
+            if (first) at = Math.min(at, pos(first) - size(label));
+            if (foot) at = Math.min(pos(foot) - size(label), at);
+            label.style.transform = vertical ? `translateY(${at}px)` : `translateX(${at}px)`;
+          }
+          if (!atEnd.size) return;
+          // (the next section: the first one after the last item in view)
+          const shownEnd = [...atEnd.values()].find((label) => !label.hidden);
+          if (!(flags & 1) && shownEnd) endPos -= size(shownEnd);
+          let lastIn = -1;
+          rows.forEach((row, i) => {
+            if (pos(row) < endPos) lastIn = i;
+          });
+          const lastSection = of[Math.max(0, lastIn)] ?? '';
+          const next = of.slice(lastIn + 1).find((section) => section.toLowerCase() !== lastSection.toLowerCase()) ?? '';
+          for (const [section, label] of atEnd) {
+            const shown = !!next && section === next;
+            label.hidden = !shown;
+            if (!shown) continue;
+            let at = endPos - size(label);
+            if (foot) at = Math.min(pos(foot) - size(label), at);
+            if (last) at = Math.max(at, pos(last) + size(last));
+            label.style.transform = vertical ? `translateY(${at}px)` : `translateX(${at}px)`;
+          }
+        };
+        let placing = false;
+        box.addEventListener(
+          'scroll',
+          () => {
+            if (placing || !((c.sticky?.flags ?? 1) & 6)) return;
+            placing = true;
+            requestAnimationFrame(() => {
+              placing = false;
+              placeLabels();
+            });
+          },
+          { passive: true },
+        );
+        /** Where the highlight was last put (its move and resize are animated from there) */
+        let highlightAt: [number, number, number, number] | null = null;
         c.paint = () => {
           if (shownModel !== c.made) {
             shownModel = c.made;
             shownCurrent = -1;
+            highlightAt = null;
             const all: HTMLElement[] = [];
-            const head = part(c.header, 'pw-qml-list-part');
+            head = part(c.header, 'pw-qml-list-part');
             if (head) all.push(head);
+            labels = [];
             rows = c.instances.map((instance, i) => {
               const label = part(c.sections?.get(i), 'pw-qml-list-part pw-qml-section');
-              if (label) all.push(label);
+              if (label) {
+                all.push(label);
+                labels.push(label);
+              }
               const row = make('div', 'pw-qml-item');
               row.setAttribute('role', 'listitem');
               const drawn = draw(instance);
@@ -1149,12 +1308,25 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
               all.push(row);
               return row;
             });
-            const foot = part(c.footer, 'pw-qml-list-part');
+            foot = part(c.footer, 'pw-qml-list-part');
             if (foot) all.push(foot);
+            const kept = (labels_: Map<string, Control> | undefined): Map<string, HTMLElement> => {
+              const out = new Map<string, HTMLElement>();
+              for (const [section, label] of labels_ ?? []) {
+                const drawn = part(label, 'pw-qml-list-part pw-qml-section pw-qml-sticky');
+                if (!drawn) continue;
+                drawn.hidden = true;
+                drawn.setAttribute('aria-hidden', 'true');
+                out.set(section, drawn);
+              }
+              return out;
+            };
+            atStart = kept(c.sticky?.current);
+            atEnd = kept(c.sticky?.next);
             highlight = part(c.highlight, 'pw-qml-highlight');
             highlight?.setAttribute('aria-hidden', 'true');
             box.classList.toggle('pw-qml-highlit', !!highlight);
-            box.replaceChildren(...all, ...(highlight ? [highlight] : []));
+            box.replaceChildren(...all, ...atStart.values(), ...atEnd.values(), ...(highlight ? [highlight] : []));
           }
           const current = Number(s.currentIndex);
           rows.forEach((row, i) => {
@@ -1166,11 +1338,23 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
             const row = rows[current];
             highlight.hidden = !row;
             if (row && s.highlightFollowsCurrentItem !== false) {
-              highlight.style.transform = `translate(${row.offsetLeft}px, ${row.offsetTop}px)`;
-              highlight.style.width = `${row.offsetWidth}px`;
-              highlight.style.height = `${row.offsetHeight}px`;
+              // (item L10q11: moved and resized at the list's speeds, as Qt's SmoothedAnimation: easing in and out)
+              const to: [number, number, number, number] = [row.offsetLeft, row.offsetTop, row.offsetWidth, row.offsetHeight];
+              const from = highlightAt;
+              highlightAt = to;
+              const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+              if (from && !still) {
+                const move = Math.max(smoothedMs(to[0] - from[0], s.highlightMoveVelocity, s.highlightMoveDuration), smoothedMs(to[1] - from[1], s.highlightMoveVelocity, s.highlightMoveDuration));
+                const width = smoothedMs(to[2] - from[2], s.highlightResizeVelocity, s.highlightResizeDuration);
+                const height = smoothedMs(to[3] - from[3], s.highlightResizeVelocity, s.highlightResizeDuration);
+                highlight.style.transition = `transform ${move}ms ${SMOOTHED}, width ${width}ms ${SMOOTHED}, height ${height}ms ${SMOOTHED}`;
+              } else highlight.style.transition = 'none';
+              highlight.style.transform = `translate(${to[0]}px, ${to[1]}px)`;
+              highlight.style.width = `${to[2]}px`;
+              highlight.style.height = `${to[3]}px`;
             }
           }
+          placeLabels();
           if (current !== shownCurrent) {
             shownCurrent = current;
             rows[current]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
