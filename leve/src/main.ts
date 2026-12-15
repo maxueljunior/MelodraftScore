@@ -11,6 +11,7 @@ import { addFont } from './fonts';
 import { ACTIONS, CELL_ACTIONS, UNDO_TITLES } from './actionData';
 import { altShortcut, BROWSER_KEYS, browserKeeps, shownShortcut, viaAlt } from './browserKeys';
 import { loadBar, saveBar, shownButtons, type BarItem } from './toolbarConfig';
+import { BARS, Workspaces, type Layout } from './workspaces';
 import { errorsState, showActionError, showErrors } from './editErrors';
 import { openTupletDialog, parseTupletDialog } from './tupletDialog';
 import {
@@ -3726,6 +3727,7 @@ function showMixer(): void {
         holdingAudio(async () => {
           if (audio) await audio.ensureSounds({ channel, sound });
         }),
+      playbackSetup: () => COMMANDS['playback-setup'].run(),
     });
     panelBody.append(mixer.el);
     showMixer();
@@ -6381,6 +6383,10 @@ const textMoves = (code: string): boolean =>
   (!!selectionShown?.text?.figuredBass && !BEAT_MOVES.includes(code)) ||
   ((!!selectionShown?.text?.near || !!selectionShown?.text?.lyrics) && NEAR_MOVES.includes(code));
 const COMMANDS: Record<string, Command> = {
+  // Item L10s: View > Playback setup, and the workspaces' actions (Workspaces, the status bar's button)
+  'playback-setup': { ...needsScore, run: () => openPlaybackSetupDialog() },
+  'configure-workspaces': { run: () => void openWorkspacesDialog() },
+  'create-workspace': { run: () => void createWorkspace() },
   // Item L9r19: Edit grid, which the Inspector's "Configure grid" opens (item L10h)
   'edit-grid-size': {
     run: () =>
@@ -6801,6 +6807,8 @@ function toNode(entry: MenuEntry): MenuItem {
       ],
     };
   }
+  // Item L10s: View > Workspaces: the workspaces, then Edit workspaces… and Create new workspace
+  if (entry.c === 'menu-workspaces') return { label, sub: workspaceItems };
   if (Array.isArray(entry.sub)) {
     const items = entry.sub;
     return { label, disabled: items.length === 0, hint: t('notYet'), sub: () => toNodes(items) };
@@ -6815,11 +6823,13 @@ let playbackSettingsData: (MenuEntry | 0)[] | null = null;
 let noteInputMenus: MenuEntry[] | null = null;
 /** Item L10i: the score's context menu's items by name. */
 let contextMenuData: Record<string, MenuEntry> | null = null;
-const menuDataReady = import('./menuData').then((m) => {
+const menuDataReady = import('./menuData').then(async (m) => {
   playbackSettingsData = m.PLAYBACK_SETTINGS;
   noteInputMenus = m.NOTE_INPUT_MENUS;
   contextMenuData = m.CONTEXT_MENU;
   localizeMenus(m.MENUS, m.PLAYBACK_SETTINGS, m.NOTE_INPUT_MENUS, Object.values(m.CONTEXT_MENU));
+  // (item L10s: View > Workspaces lists the workspaces as the menu opens, with its texts already here)
+  await loadWorkspaceTexts().catch(() => {});
   return (menuData = m.MENUS);
 });
 /** Item L10b: the title of a menu bar item by its code (the actions only the menus have, like Add > Measures'). */
@@ -6873,6 +6883,121 @@ menuButton($('#menu1'), () => t('menu'), (): MenuNode[] => [
     ? (['sep', commandItem('concert-pitch'), { label: viewModeTitle().replace(/&/g, '&&'), sub: viewModeItems }, { label: t('zoom'), sub: zoomListItems }] as MenuNode[])
     : []),
 ]);
+
+// --- Item L10s: Playback setup and the workspaces (playbackSetup.ts, workspaces.ts, workspacesDialog.ts)
+
+function openPlaybackSetupDialog(): void {
+  const opener = document.activeElement as HTMLElement | null;
+  void import('./playbackSetup').then(({ openPlaybackSetup }) => openPlaybackSetup(() => opener?.isConnected && opener.focus()));
+}
+
+/** The window's layout, and one put on it (View > Workspaces keeps and puts these; the palettes and the note input
+ *  toolbar's buttons are what their stores keep, workspaces.ts's WORKSPACE_STORES). */
+const workspaces = new Workspaces(
+  {
+    layout: (): Layout => ({
+      panel,
+      piano: pianoOpen,
+      timeline: timelineOpen,
+      navigator: appPrefs.navigatorVisible,
+      hidden: BARS.filter((bar) => app.classList.contains(bar)),
+    }),
+    apply: (layout, start) => applyLayout(layout, start),
+    stores: () => {
+      barItems = loadBar();
+      buildNoteBar();
+      showNoteBar();
+      resetToolbars();
+      // (the palettes panel is made again, from the stores: its engine tree and its drawings are the old workspace's)
+      if (palettes) {
+        palettes.dispose();
+        palettes = null;
+        palettesLoading = null;
+        showPalettes();
+      }
+    },
+    changed: () => showWorkspace(),
+  },
+  () => narrow.matches,
+);
+/** What of a layout waits for a score: the piano keyboard, the Timeline and the Navigator are the score page's bands. */
+let layoutPending: (() => void) | null = null;
+function applyLayout(layout: Layout, start: boolean): void {
+  for (const bar of BARS) app.classList.toggle(bar, layout.hidden.includes(bar));
+  // (as the page starts on a tablet or a phone, a panel would cover the score: it stays closed; a panel the page has not
+  // got is not opened)
+  const wanted = layout.panel && $(`#rail [data-panel="${layout.panel}"]`)?.hidden === false ? layout.panel : null;
+  if (!(start && narrow.matches) && wanted !== panel) setPanel(wanted);
+  const bands = () => {
+    if (pianoOpen !== layout.piano) setPianoOpen(layout.piano);
+    if (timelineOpen !== layout.timeline) setTimelineOpen(layout.timeline);
+    if (appPrefs.navigatorVisible !== layout.navigator) setNavigatorOpen(layout.navigator);
+  };
+  if (current) {
+    layoutPending = null;
+    bands();
+  } else layoutPending = bands;
+}
+view.watch((change) => {
+  if (change.kind !== 'show') return;
+  // (the status bar's button needs its texts once a score is shown)
+  void loadWorkspaceTexts();
+  if (!layoutPending) return;
+  const bands = layoutPending;
+  layoutPending = null;
+  bands();
+});
+
+/** The workspaces' texts (workspacesData.ts), downloaded when a score is first shown or the menus are (with menuData.ts):
+ *  not needed on the first screen. */
+let workspaceText: typeof import('./workspacesData').WORKSPACE_TEXTS | null = null;
+let workspaceTexts: Promise<void> | null = null;
+function loadWorkspaceTexts(): Promise<void> {
+  return (workspaceTexts ??= import('./workspacesData').then((data) => {
+    workspaceText = data.WORKSPACE_TEXTS;
+    showWorkspace();
+  }));
+}
+/** The status bar's button: the workspace's icon and "Workspace: <name>" (NotationStatusBarModel::updateCurrentWorkspaceItem). */
+function showWorkspace(): void {
+  if (!workspaceText) return;
+  const button = $<HTMLButtonElement>('#workspace');
+  const label = `${workspaceText.status[lang]} ${workspaces.current}`;
+  button.querySelector('span')!.textContent = label;
+  button.title = label;
+}
+/** The workspaces as menu items, the one in use marked, then Edit workspaces… and Create new workspace: View >
+ *  Workspaces' and the status bar's (WorkspacesMenuModel). */
+function workspaceItems(): MenuNode[] {
+  if (!workspaceText) return [];
+  return [
+    ...workspaces.names().map((name): MenuItem => ({ label: name.replace(/&/g, '&&'), checked: name === workspaces.current, run: () => workspaces.change(name) })),
+    'sep',
+    { label: workspaceText.edit[lang], run: () => COMMANDS['configure-workspaces'].run() },
+    { label: workspaceText.add[lang], run: () => COMMANDS['create-workspace'].run() },
+  ];
+}
+menuButton($('#workspace'), () => $('#workspace').title, workspaceItems, 'above');
+async function openWorkspacesDialog(): Promise<void> {
+  const opener = document.activeElement as HTMLElement | null;
+  const { openWorkspacesDialog: open } = await import('./workspacesDialog');
+  open(workspaces, () => {
+    if (opener?.isConnected) opener.focus();
+  });
+}
+/** Create new workspace (WorkspaceManager::createAndAppendNewWorkspace): asks the name, then keeps the layout under it. */
+async function createWorkspace(): Promise<void> {
+  const opener = document.activeElement as HTMLElement | null;
+  const { askWorkspaceName } = await import('./workspacesDialog');
+  const name = await askWorkspaceName(workspaces.names());
+  if (name !== null) workspaces.create(name);
+  if (opener?.isConnected) opener.focus();
+}
+// (the workspace in use keeps the layout it is left with: as the page is left, or hidden)
+addEventListener('pagehide', () => workspaces.save());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') workspaces.save();
+});
 
 // --- Shortcuts (MuseScore's: shortcuts.xml), and Alt for the menus
 
@@ -7323,6 +7448,8 @@ showPanel();
 showZoom();
 showOrientation();
 setAreaButtons();
+// (item L10s: the workspace the last visit left in, with its layout)
+workspaces.start();
 void renderRecent().then(() => {
   // The first visit: nobody has opened a score here, nor seen the guide. (A browser driven by a test or a tool is not
   // a person's first visit: it opens only when the page asks for it, `leve.guideTest`.)

@@ -1,0 +1,168 @@
+/* The Workspaces dialog and the New workspace dialog (workspacesDialog.ts, item L10s). The tokens are style.css's; the
+   dialog's frame is its .dlg. The list is a bordered box of rows as Customize kit's (the chosen one in bold on a tint of
+   the accent), and the dialog keeps the list in view: it fills the height the window gives it and the list scrolls. */
+#workspaces-dlg {
+  width: min(664px, calc(100vw - 32px));
+}
+#workspace-new-dlg {
+  width: min(552px, calc(100vw - 32px));
+}
+.ws-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ws-lead {
+  margin: 0;
+}
+.ws-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+/* (the button's text may wrap, so the Remove button stays beside it on a narrow screen) */
+.ws-save {
+  flex: 0 1 auto;
+  justify-content: flex-start;
+  height: auto;
+  min-height: var(--hit);
+  padding-block: 4px;
+  white-space: normal;
+  text-align: left;
+}
+.ws-save .i {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.ws-list {
+  flex: 1 1 auto;
+  min-height: 220px;
+  max-height: min(360px, 45dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--ink);
+  background: var(--field);
+}
+.ws-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: calc(var(--hit) + 12px);
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.ws-row:last-child {
+  border-bottom: 0;
+}
+.ws-row:hover {
+  background: color-mix(in srgb, var(--jacket) 6%, transparent);
+}
+.ws-row[data-chosen] {
+  background: color-mix(in srgb, var(--jacket) 12%, transparent);
+}
+.ws-pick {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: calc(var(--hit) + 12px);
+  cursor: pointer;
+}
+.ws-pick input[type='radio'] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  cursor: inherit;
+}
+.ws-name {
+  overflow-wrap: anywhere;
+}
+.ws-row[data-chosen] .ws-name {
+  font-weight: 700;
+}
+.ws-rename {
+  flex: 1 1 8em;
+  min-width: 0;
+  height: var(--hit);
+  padding: 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+}
+.ws-reset .i {
+  width: 16px;
+  height: 16px;
+}
+.ws-reset:disabled {
+  opacity: 0.4;
+}
+/* What is wrong with a name, in words, beside the field and under the new workspace's */
+.ws-error {
+  flex: 1 1 10em;
+  min-width: 0;
+  font-size: calc(12px * var(--ui-scale, 1));
+  line-height: 1.4;
+  color: var(--ink);
+}
+.ws-error:empty {
+  display: none;
+}
+#workspace-new-dlg .ws-label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+#workspace-new-dlg input {
+  width: 100%;
+  height: var(--hit);
+  padding: 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+}
+#workspace-new-dlg input[aria-invalid='true'] {
+  outline: 2px solid var(--sticker-rim);
+  outline-offset: -2px;
+}
+#workspace-new-dlg .ws-error {
+  margin: 8px 0 0;
+  min-height: 2.8em;
+}
+#workspace-new-dlg .ws-error:empty {
+  display: block;
+}
+
+/* Phone (style.css's rule for its dialogs, which the ids above would win over): the Workspaces dialog takes the screen
+   and the list the room left; the shorter ones are a sheet at the bottom, as tall as they need */
+@media (max-width: 600px) {
+  #workspaces-dlg {
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border: 0;
+  }
+  #workspaces-dlg .ws-list {
+    max-height: none;
+  }
+  .ws-save {
+    flex: 1 1 0;
+  }
+  #workspace-new-dlg {
+    width: 100vw;
+    height: fit-content;
+    max-height: 100dvh;
+    margin: auto 0 0;
+    border: 0;
+    border-top: 1px solid var(--ink);
+  }
+}

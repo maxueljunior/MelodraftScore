@@ -1,0 +1,60 @@
+/* Playback setup (playbackSetup.ts, item L10s): the profiles, and the settings beside them (stacked on a narrow screen).
+   The tokens are style.css's; the dialog's frame is its .dlg. */
+#playback-setup-dlg {
+  width: min(720px, calc(100vw - 32px));
+}
+.ps-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+}
+@media (max-width: 600px) {
+  .ps-cols {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+}
+.ps-head {
+  margin: 0 0 10px;
+  font-size: calc(14px * var(--ui-scale, 1));
+  font-weight: 800;
+}
+.ps-profiles {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ps-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 12px;
+  border: 1px solid var(--ink);
+  background: color-mix(in srgb, var(--jacket) 12%, transparent);
+}
+.ps-profile .i {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.ps-profile strong {
+  display: block;
+}
+.ps-profile small {
+  color: var(--ink-soft);
+}
+
+/* Phone: a sheet at the bottom, as tall as it needs (style.css's rule for its dialogs, which the id above wins over) */
+@media (max-width: 600px) {
+  #playback-setup-dlg {
+    width: 100vw;
+    height: fit-content;
+    max-height: 100dvh;
+    margin: auto 0 0;
+    border: 0;
+    border-top: 1px solid var(--ink);
+  }
+}

@@ -17172,4 +17172,159 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
     await context.close();
   });
+
+  // Item L10s: View > Workspaces (the status bar's button, the Workspaces dialog: workspaces.ts) and View > Playback setup
+  // (playbackSetup.ts): a workspace keeps the panel, the toolbars and the palettes; Default is edited once changed and Reset
+  // brings it back; the page starts with the workspace the last visit left in.
+  test('View > Workspaces keeps the layout of the window, and View > Playback setup opens the sound profiles', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await start(page);
+    await openShort(page, MUSICXML, 2);
+    const app = page.locator('.app');
+    const bar = page.locator('#workspace');
+    const rail = (panel: string) => page.locator(`#rail [data-panel="${panel}"]`);
+    const pick = async (name: string) => {
+      await bar.click();
+      await page.getByRole('menuitemcheckbox', { name, exact: true }).click();
+    };
+    // Default, as the app has it: the Palettes panel, every toolbar, and Reset not offered
+    await expect(bar).toHaveText('Área de trabalho: Default');
+    await expect(app).toHaveAttribute('data-panel', 'palettes');
+    await bar.click();
+    await expect(page.getByRole('menuitemcheckbox', { name: 'Default' })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('menuitem', { name: 'Editar áreas de trabalho…' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByRole('menuitem', { name: 'Visualizar' }).click();
+    await page.getByRole('menuitem', { name: 'Áreas de trabalho' }).click();
+    await expect(page.getByRole('menuitemcheckbox', { name: 'Default' })).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+
+    // Create new workspace: the name is checked (the one that exists is refused), and the layout in use is kept under it
+    await bar.click();
+    await page.getByRole('menuitem', { name: 'Criar nova área de trabalho' }).click();
+    const fresh = page.getByRole('dialog', { name: 'Criar nova área de trabalho' });
+    await expect(fresh.getByRole('textbox', { name: 'Nome da área de trabalho:' })).toHaveValue('Novo');
+    await fresh.getByRole('textbox').fill('Default');
+    await expect(fresh.getByRole('status')).toContainText('Já existe uma área de trabalho com o nome');
+    await expect(fresh.getByRole('button', { name: 'Criar' })).toBeDisabled();
+    await fresh.getByRole('textbox').fill('a?b');
+    await expect(fresh.getByRole('status')).toContainText('não pode ser usado como nome');
+    await fresh.getByRole('textbox').fill('Mixagem');
+    await fresh.getByRole('button', { name: 'Criar' }).click();
+    await expect(bar).toHaveText('Área de trabalho: Mixagem');
+
+    // Palettes: the one open here is Default's (Claves), and the new workspace starts with it as Default has it
+    const heads = page.locator('#panel .pal-head');
+    await heads.first().click();
+    await expect(heads.first()).toHaveAttribute('aria-expanded', 'true');
+    // In it: the Mixer panel, the transport bar hidden and the palettes shown changed
+    await rail('mixer').click();
+    await expect(app).toHaveAttribute('data-panel', 'mixer');
+    await page.getByRole('menuitem', { name: 'Visualizar' }).click();
+    await page.getByRole('menuitem', { name: 'Barra de ferramentas' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Controles de reprodução' }).click();
+    await expect(app).toHaveClass(/no-tp/);
+    await page.locator('#rail-piano').click();
+    await expect(page.locator('#rail-piano')).toHaveAttribute('aria-expanded', 'true');
+
+    // Default is as it was; Mixagem is as it was left
+    await pick('Default');
+    await expect(bar).toHaveText('Área de trabalho: Default');
+    await expect(app).toHaveAttribute('data-panel', 'palettes');
+    // (Default kept no palette open: the panel is made again from what the workspace keeps; nor the piano keyboard)
+    await expect(heads.first()).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('#rail-piano')).toHaveAttribute('aria-expanded', 'false');
+    await expect(app).not.toHaveClass(/no-tp/);
+    await pick('Mixagem');
+    await expect(app).toHaveAttribute('data-panel', 'mixer');
+    await expect(app).toHaveClass(/no-tp/);
+    await expect(page.locator('#rail-piano')).toHaveAttribute('aria-expanded', 'true');
+
+    // The list kept in this browser, and the page starts with the workspace it was left with
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await expect(bar).toHaveText('Área de trabalho: Mixagem');
+    await expect(app).toHaveAttribute('data-panel', 'mixer');
+    await expect(app).toHaveClass(/no-tp/);
+    await openShort(page, MUSICXML, 2);
+
+    // The dialog: Default is not edited here (Reset off); a name changed at once; Remove and Select
+    await bar.click();
+    await page.getByRole('menuitem', { name: 'Editar áreas de trabalho…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Áreas de trabalho' });
+    await expect(dialog.getByRole('radio', { name: 'Mixagem' })).toBeChecked();
+    await expect(dialog.getByRole('button', { name: 'Redefinir' })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Remover' })).toBeEnabled();
+    await dialog.getByRole('button', { name: /^Renomear: Mixagem/ }).click();
+    const field = dialog.getByRole('textbox', { name: 'Renomear' });
+    await field.fill('default');
+    await expect(dialog.getByRole('status')).toHaveText('O nome já existe');
+    await field.fill('Mixer e piano');
+    await field.press('Enter');
+    await expect(dialog.getByText('Mixer e piano')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Salvar layout como nova área de trabalho' }).click();
+    await page.getByRole('dialog', { name: 'Criar nova área de trabalho' }).getByRole('textbox').fill('Cópia');
+    await page.getByRole('button', { name: 'Criar', exact: true }).click();
+    await expect(dialog.getByRole('radio', { name: 'Cópia' })).toBeChecked();
+    // (Cancel leaves the list as it was: the copy was never made; the name changed stays, as on the desktop)
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await bar.click();
+    await expect(page.getByRole('menuitemcheckbox')).toHaveText(['Default', 'Mixer e piano']);
+    await page.keyboard.press('Escape');
+    await bar.click();
+    await page.getByRole('menuitem', { name: 'Editar áreas de trabalho…' }).click();
+    await dialog.getByRole('radio', { name: 'Default' }).check();
+    await dialog.getByRole('button', { name: 'Selecionar' }).click();
+    await expect(bar).toHaveText('Área de trabalho: Default');
+    await expect(app).toHaveAttribute('data-panel', 'palettes');
+
+    // Default edited, then reset: the Palettes panel closed makes it so; Reset asks, and brings the factory layout back
+    await rail('palettes').click();
+    await expect(app).not.toHaveAttribute('data-panel', /.+/);
+    await bar.click();
+    await page.getByRole('menuitem', { name: 'Editar áreas de trabalho…' }).click();
+    const reset = dialog.getByRole('button', { name: 'Redefinir' });
+    await expect(reset).toBeEnabled();
+    await reset.click();
+    const ask = page.getByRole('dialog', { name: 'Redefinindo áreas de trabalho' });
+    await ask.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(app).not.toHaveAttribute('data-panel', /.+/);
+    await reset.click();
+    await ask.getByRole('button', { name: 'Redefinir área de trabalho' }).click();
+    await expect(reset).toBeDisabled();
+    await expect(app).toHaveAttribute('data-panel', 'palettes');
+    // The user's one removed: Remove, then Select
+    await dialog.getByRole('radio', { name: 'Mixer e piano' }).check();
+    await dialog.getByRole('button', { name: 'Remover' }).click();
+    await expect(dialog.getByRole('radio', { name: 'Default' })).toBeChecked();
+    await expect(dialog.getByRole('radio', { name: 'Mixer e piano' })).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Selecionar' }).click();
+    await bar.click();
+    await expect(page.getByRole('menuitemcheckbox')).toHaveText(['Default']);
+    await page.keyboard.press('Escape');
+
+    // Playback setup: the profile that comes with the app, active, and "Set as default for new scores"
+    const setup = page.getByRole('dialog', { name: 'Configuração de reprodução' });
+    await page.getByRole('menuitem', { name: 'Visualizar' }).click();
+    await page.getByRole('menuitem', { name: 'Configuração de reprodução' }).click();
+    await expect(setup.getByRole('listitem')).toHaveAccessibleName('Básico; Ativo');
+    const asDefault = setup.getByRole('checkbox', { name: 'Definir como padrão para novas partituras' });
+    await expect(asDefault).toBeChecked();
+    await asDefault.uncheck();
+    expect(await page.evaluate(() => localStorage.getItem('leve.defaultSoundProfile'))).toBe('');
+    await setup.getByRole('button', { name: 'OK' }).click();
+    await expect(setup).toBeHidden();
+    // (the Mixer's menu opens it too)
+    await rail('mixer').click();
+    await page.getByRole('button', { name: 'Mais opções' }).click();
+    await page.getByRole('menuitem', { name: 'Configuração de reprodução' }).click();
+    await expect(asDefault).not.toBeChecked();
+    await setup.getByRole('button', { name: 'OK' }).click();
+    expect(errors).toEqual([]);
+    await context.close();
+  });
 });

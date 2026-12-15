@@ -197,6 +197,9 @@ const svgIcon = (name: string) => `<svg class="i" aria-hidden="true"><use href="
 export class Palettes {
   readonly el: HTMLElement;
   private readonly host: PalettesHost;
+  private readonly removeZone: () => void;
+  private readonly observer: ResizeObserver;
+  private readonly onCoarse: () => void;
   private readonly list: HTMLElement;
   private readonly status: HTMLElement;
   private shown: Shown[] = [];
@@ -257,7 +260,7 @@ export class Palettes {
   constructor(host: PalettesHost) {
     this.host = host;
     setCellDragHost(host.drag);
-    addDropZone({
+    this.removeZone = addDropZone({
       over: (x, y, source, keys) => this.dropOver(x, y, source, keys),
       leave: () => this.dropLeave(),
       drop: (source) => this.dropOn(source),
@@ -341,10 +344,20 @@ export class Palettes {
     this.results.id = 'pal-results';
     this.results.hidden = true;
     this.el.append(bar, this.more, this.status, this.hint, this.results, this.list);
-    const observer = new ResizeObserver(() => this.resized());
-    observer.observe(this.list);
-    observer.observe(this.results);
-    coarse.addEventListener('change', () => this.layoutAll());
+    this.observer = new ResizeObserver(() => this.resized());
+    this.observer.observe(this.list);
+    this.observer.observe(this.results);
+    this.onCoarse = () => this.layoutAll();
+    coarse.addEventListener('change', this.onCoarse);
+  }
+
+  /** Item L10s: the panel is made again (another workspace's palettes are kept now): this one stops listening */
+  dispose(): void {
+    this.removeZone();
+    this.observer.disconnect();
+    coarse.removeEventListener('change', this.onCoarse);
+    this.springStop();
+    this.el.remove();
   }
 
   /** The headers, the first time the panel shows (the palettes' texts only; the engine when a palette opens) */

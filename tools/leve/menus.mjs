@@ -2625,6 +2625,66 @@ export const CHORD_ROWS: InLanguages[] = ${JSON.stringify(chordRows)};
 export const ELEMENT_ROWS: InLanguages[] = ${JSON.stringify(elementRows)};
 `;
 
+// Item L10s: the texts of the Workspaces dialogs (src/framework/workspace: WorkspacesDialog.qml, its top panel and view,
+// NewWorkspaceDialog.qml and its model, the list model's questions, the status bar's "Workspace:" and the actions' titles)
+// and of Playback setup (SoundProfilesDialog.qml), in every language, each checked in its file. "%1" of the description is
+// the program's name, which the page fills in.
+const outWorkspaces = 'leve/src/workspacesData.ts';
+const workspaceDir = join(ms, 'src/framework/workspace');
+const workspaceSources = [
+  'qml/Muse/Workspace/WorkspacesDialog.qml', 'qml/Muse/Workspace/internal/WorkspacesTopPanel.qml',
+  'qml/Muse/Workspace/internal/WorkspacesView.qml', 'qml/Muse/Workspace/NewWorkspaceDialog.qml',
+  'qml/Muse/Workspace/newworkspacemodel.cpp', 'qml/Muse/Workspace/workspacelistmodel.cpp',
+  'internal/workspaceuiactions.cpp',
+].map((file) => readFileSync(join(workspaceDir, file), 'utf8')).join('') +
+  readFileSync(join(ms, 'src/appshell/qml/MuseScore/AppShell/notationstatusbarmodel.cpp'), 'utf8') +
+  readFileSync(join(ms, 'src/playback/qml/MuseScore/Playback/SoundProfilesDialog.qml'), 'utf8');
+// (a text may follow its context on the next line)
+const workspaceFlat = workspaceSources.replace(/",\s+"/g, '", "');
+const workspaceText = (ctx, en) => {
+  if (!workspaceFlat.includes(`"${ctx}", "${en}"`)) throw new Error(`no "${en}" in the workspace files`);
+  return inLanguages(ctx, en);
+};
+const workspaceTexts = {
+  title: workspaceText('workspace', 'Workspaces'),
+  save: workspaceText('workspace', 'Save layout as new workspace'),
+  remove: workspaceText('workspace', 'Remove'),
+  lead: workspaceText('workspace', 'Workspaces allow you to choose different configurations of the %1 interface. You can also save your own unique configurations as new workspaces.'),
+  name: workspaceText('workspace', 'Workspace name:'),
+  exists: workspaceText('workspace', 'A workspace with the name “%1” already exists. Please choose a different name.'),
+  invalid: workspaceText('workspace', '“%1” cannot be used as a workspace name. Please choose a different name.'),
+  empty: workspaceText('workspace', 'Name cannot be empty'),
+  taken: workspaceText('workspace', 'Name already exists'),
+  reset: workspaceText('workspace', 'Reset'),
+  resetting: workspaceText('workspace', 'Resetting workspaces'),
+  resetQuestion: workspaceText('workspace', 'This action will reset your workspace to its factory default layout and cannot be undone. Do you want to continue?'),
+  resetButton: workspaceText('workspace', 'Reset workspace'),
+  status: workspaceText('workspace', 'Workspace:'),
+  fresh: workspaceText('workspace', 'New'),
+  select: workspaceText('global', 'Select'),
+  create: workspaceText('global', 'Create'),
+  edit: workspaceText('action', 'Edit workspaces…'),
+  add: workspaceText('action', 'Create new workspace'),
+};
+const playbackSetupTexts = {
+  title: workspaceText('playback', 'Playback setup'),
+  profiles: workspaceText('playback', 'Profiles'),
+  settings: workspaceText('playback', 'Settings'),
+  active: workspaceText('playback', 'Active'),
+  isDefault: workspaceText('playback', 'Set as default for new scores'),
+  // (the profile that comes with the app: the sounds of its own sound font; its name is not a translated text)
+  basic: { en: 'Basic', pt: 'Básico', es: 'Básico', fr: 'Basique', de: 'Basis', ja: 'ベーシック', zh: '基础' },
+};
+const workspacesDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Item L10s: the texts of the Workspaces dialogs (src/framework/workspace) and of Playback setup (SoundProfilesDialog.qml), in
+// every language of the app (MuseScore's own translation; a text it has not translated is in English, as in the app).
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export const WORKSPACE_TEXTS: Record<${Object.keys(workspaceTexts).map((k) => `'${k}'`).join(' | ')}, InLanguages> = ${JSON.stringify(workspaceTexts)};
+
+export const PLAYBACK_SETUP_TEXTS: Record<${Object.keys(playbackSetupTexts).map((k) => `'${k}'`).join(' | ')}, InLanguages> = ${JSON.stringify(playbackSetupTexts)};
+`;
+
 // Item L10i5: the texts of Select > More…'s two dialogs (SelectDialog: selectdialog.ui; SelectNoteDialog:
 // selectnotedialog.ui, and its "%1 note": qtrc("notation", ...) in selectnotedialog.cpp), in every language, each checked
 // in its file.
@@ -3207,6 +3267,7 @@ const outputs = {
   [outFind]: findDataText,
   [outSelectionFilter]: selectionFilterDataText,
   [outSelectDialog]: selectDialogDataText,
+  [outWorkspaces]: workspacesDataText,
   [outElementPopups]: elementPopupDataText,
   [outPiano]: pianoDataText,
   [outTimeline]: timelineDataText,

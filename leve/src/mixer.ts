@@ -25,6 +25,8 @@ export interface MixerHost {
   /** Before a track's new sound goes to the engine: the part of the sound font it plays reaches the audio engine,
    *  if it is running (`sound` is the audio engine's id of the sound). */
   beforeSound(channel: string, sound: string): Promise<void>;
+  /** Item L10s: "Playback setup" of the panel's menu (the dialog of the View menu's item). */
+  playbackSetup(): void;
 }
 
 /** The mixer's sections that can be shown or hidden (MixerSectionType). */
@@ -466,7 +468,7 @@ export class Mixer {
       ...(['pan', 'volume', 'fader', 'muteSolo', 'title'] as const).map(section),
     ];
     return [
-      { label: t('mxPlaybackSetup'), disabled: true, hint: t('notYetOf', t('mxPlaybackSetup')) },
+      { label: t('mxPlaybackSetup'), run: () => this.host.playbackSetup() },
       { label: t('mxView'), sub: view },
     ];
   }

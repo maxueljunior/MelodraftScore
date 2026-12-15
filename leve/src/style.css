@@ -1307,6 +1307,17 @@ body.dropping .drop {
 .stat .view[hidden] {
   display: none;
 }
+/* Item L10s: the workspace's button (the layout's icon, "Workspace: Default" and the arrow) keeps to one line, its name
+   cut with an ellipsis when long */
+.stat .ws {
+  max-width: 34ch;
+  white-space: nowrap;
+}
+.stat .ws span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 /* Item L10m: the zoom list's arrow sits with the percentage it opens the list of */
 .zoom .zl {
   min-width: 20px;

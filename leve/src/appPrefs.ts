@@ -246,6 +246,8 @@ export const SETTINGS_STORES = [
   'leve.shortcuts',
   'leve.pluginsFolder',
   'leve.paletteScale',
+  // View > Playback setup > "Set as default for new scores" (playbackSetup.ts's DEFAULT_PROFILE_STORE, item L10s)
+  'leve.defaultSoundProfile',
 ];
 
 /** The settings as kept, or the defaults (also when the browser keeps nothing for this site). */
