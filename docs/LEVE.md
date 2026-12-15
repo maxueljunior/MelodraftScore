@@ -67,7 +67,6 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
-- [ ] **L10r7. Restaurar a cópia no mesmo arquivo [Sonnet]**: a cópia restaurada do salvamento automático (L10r3) perde o `handle` do arquivo do dispositivo, e Salvar pergunta onde; guardá-lo com a cópia (ou pegá-lo do recente de mesmo id) e salvar no mesmo arquivo.
 - [ ] **L10r4. Atalhos, Pastas e Avançado no tablet e no celular [Sonnet]**: conferir por captura em 820×1180 e 390×844 (a lista de atalhos, os botões, a busca) e corrigir.
 - [ ] **L10s. Configuração de reprodução e Áreas de trabalho [Sonnet]**: o diálogo, as áreas e o seletor da barra de status.
 - [ ] **L10q13. O que sobra do ListModel na janela de um plugin do usuário [Opus]**: um papel que é uma lista vira um ListModel dentro do item (`get(i).lista.get(j)`), o `model.modelData = …` num delegado de um modelo que é uma lista do JavaScript, e os papéis de data e de endereço entre uma execução e outra (registro, L10q12). Nenhum plugin de fábrica usa.

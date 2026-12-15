@@ -4572,6 +4572,68 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L10r7: the copy that auto save keeps goes back with the file on the device it was saved in, so the restored score
+  // saves there again without asking where (the handle is kept in IndexedDB; the page's private storage stands for the device).
+  test('Auto save: the restored copy is saved in the same file on the device, without asking where', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      const w = window as unknown as Record<string, unknown>;
+      w.__asked = 0;
+      w.showSaveFilePicker = async (options: { suggestedName: string }) => {
+        (w.__asked as number) += 1;
+        return (await navigator.storage.getDirectory()).getFileHandle(options.suggestedName, { create: true });
+      };
+      delete w.showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    const asked = () => page.evaluate(() => (window as unknown as { __asked: number }).__asked);
+    const sizeOf = () => page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle('search-fixture.mscz')).getFile()).size);
+    await openShort(page, MUSICXML, 2 /* the pages in view at 1280x800 */);
+    // Saved once (the picker answers), then changed: the copy is kept
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+S');
+    await expect(page.locator('#toast')).toHaveText('Salvo: search-fixture.mscz.');
+    expect(await asked()).toBe(1);
+    const saved = await sizeOf();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Control+ArrowUp');
+    const tab = page.locator('[role="tab"][aria-selected="true"]:not(.prop-tab)');
+    await expect(tab).toHaveText('*search-fixture');
+    await page.evaluate(() => (window as unknown as { leveAutosaveNow(): Promise<void> }).leveAutosaveNow());
+    // The copy keeps the file's handle
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            new Promise<string | null>((resolve) => {
+              const open = indexedDB.open('notavia-leve-autosave', 1);
+              open.onsuccess = () => {
+                const all = open.result.transaction('copies').objectStore('copies').getAll();
+                all.onsuccess = () => {
+                  open.result.close();
+                  resolve(all.result[0]?.place?.handle?.name ?? null);
+                };
+              };
+            }),
+        ),
+      )
+      .toBe('search-fixture.mscz');
+
+    // The next visit: Yes opens the copy; Save writes in the same file (the one the copy was saved in), and asks nothing
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await page.getByRole('dialog', { name: 'A última visita terminou com alterações que não foram salvas.' }).getByRole('button', { name: 'Sim', exact: true }).click();
+    await expect(tab).toHaveText('*search-fixture', { timeout: 60_000 });
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+S');
+    await expect(tab).toHaveText('search-fixture', { timeout: 60_000 });
+    expect(await page.evaluate(() => (window as unknown as { __asked: number }).__asked)).toBe(0 /* a new page: no picker was asked */);
+    expect(await sizeOf()).not.toBe(saved);
+    await context.close();
+  });
+
   // Item L5f: the Mixer panel. The changes reach the sound while it plays, and are saved with the score.
   test('the Mixer panel: mute and volume change the sound at once, and are saved with the score', async ({ browser }) => {
     test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');

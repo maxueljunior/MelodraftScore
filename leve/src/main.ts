@@ -532,7 +532,7 @@ interface FromFolder {
 /** Opens a file: from the device, a drop, or the recent list. An .mscx picked on the device is the main file of an
  *  uncompressed score folder, and the page asks for that folder too (item L6e); one from the recent list comes with
  *  the folder's files the list kept. `handle`: the file on the device, from the browser's open dialog or the list. */
-async function openFile(file: Blob, name: string, id: string, modified: number, from?: FromFolder, handle?: FileSystemFileHandle, restored = false): Promise<void> {
+async function openFile(file: Blob, name: string, id: string, modified: number, from?: FromFolder, handle?: FileSystemFileHandle, restored = false, handleSize?: number): Promise<void> {
   const suffix = suffixOf(name);
   if (!OPEN_SUFFIXES.includes(suffix)) {
     const format = NOT_YET_FORMATS[suffix];
@@ -620,7 +620,7 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
       source: { bytes: kept, name, folder: from?.files, import: prefs },
       folder: from?.dir ? { dir: from.dir, name: titleOf(name) } : undefined,
       folderFiles: from?.files,
-      opened: handle ? { handle, size: file.size, modified } : undefined,
+      opened: handle ? { handle, size: handleSize ?? file.size, modified } : undefined,
       sizes: opened.pageSizes,
       mainSizes: opened.mainSizes,
       parts: opened.parts,
@@ -2081,6 +2081,23 @@ const autoSigOf = (score: OpenScore): string => `${score.parts.index}|${score.re
 let autosaveLoad: Promise<typeof import('./autosave')> | null = null;
 const loadAutosave = () => (autosaveLoad ??= import('./autosave'));
 
+/** The .mscz on the device that Save writes for `score` (item L10r7), with its size and change time as the page knows them:
+ *  the copy kept goes back to it, so Save of the restored score writes in the same file. Nothing for a score with no file of
+ *  its own (new, imported, or in a folder), or one opened from another format. */
+async function placeOf(score: OpenScore): Promise<{ handle: FileSystemFileHandle; size: number; modified: number } | undefined> {
+  if (score.folder) return undefined;
+  try {
+    if (score.handle) {
+      const now = await score.handle.getFile();
+      return { handle: score.handle, size: now.size, modified: now.lastModified };
+    }
+    const opened = score.opened;
+    return opened && /\.mscz$/i.test(opened.handle.name) ? { ...opened } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Writes the copy of `score`, which the engine has open, when it has changes that no copy has. */
 async function autosaveScore(score: OpenScore): Promise<void> {
   if (!appPrefs.autoSaveEnabled || !scores.includes(score)) return;
@@ -2095,8 +2112,9 @@ async function autosaveScore(score: OpenScore): Promise<void> {
     const [file] = (await engine.request('write', { format: 'mscz', name: score.title })).files;
     // (saved or closed while it was written: the copy must not come back)
     if (!file || !scores.includes(score) || !score.needSave) return;
+    const place = await placeOf(score);
     const { putAutosave } = await loadAutosave();
-    if (await putAutosave({ id: score.id, name: `${score.title}.mscz`, saved: Date.now(), bytes: file.bytes.slice().buffer })) score.autoSig = sig;
+    if (await putAutosave({ id: score.id, name: `${score.title}.mscz`, saved: Date.now(), bytes: file.bytes.slice().buffer, place })) score.autoSig = sig;
   } catch (error) {
     console.warn('the copy was not kept', error);
   }
@@ -2150,7 +2168,8 @@ async function offerRestore(): Promise<void> {
   if (answer === 'no') return void deleteAutosave();
   if (answer !== 'yes') return;
   for (const copy of copies) {
-    await openFile(new File([copy.bytes], copy.name, { type: MSCZ_MIME, lastModified: copy.saved }), copy.name, copy.id, copy.saved, undefined, undefined, true);
+    const place = copy.place;
+    await openFile(new File([copy.bytes], copy.name, { type: MSCZ_MIME, lastModified: copy.saved }), copy.name, copy.id, place?.modified ?? copy.saved, undefined, place?.handle, true, place?.size);
   }
 }
 

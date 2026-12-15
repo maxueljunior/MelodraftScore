@@ -13,6 +13,9 @@ export interface Autosave {
   saved: number;
   /** The .mscz. */
   bytes: ArrayBuffer;
+  /** The .mscz on the device the score was opened from or saved in (item L10r7), as it stood: the restored score saves
+   *  there again. A handle is kept in IndexedDB as it is (structured clone); the browser asks again for leave to write. */
+  place?: { handle: FileSystemFileHandle; size: number; modified: number };
 }
 
 const DB = 'notavia-leve-autosave';
