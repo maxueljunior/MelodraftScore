@@ -115,7 +115,7 @@ const pt: GuideText = {
     },
     save: {
       title: 'Salve',
-      text: 'Salve no seu aparelho. O arquivo .mscz abre aqui e no MuseScore Studio.',
+      text: 'Salve no seu aparelho. O arquivo .mscz abre aqui de novo.',
       do: 'Aperte {mod}+S, ou {file} > {save}.',
       doTouch: '{menu} > {file} > {save}.',
     },
@@ -141,7 +141,7 @@ const pt: GuideText = {
   },
   end: {
     title: 'Pronto: sua primeira partitura',
-    text: 'Você criou, escreveu, tocou, salvou e exportou. Ela está no seu aparelho como {name}, e abre aqui ou no MuseScore Studio.',
+    text: 'Você criou, escreveu, tocou, salvou e exportou. Ela está no seu aparelho como {name}, e abre aqui de novo.',
     fine: 'O guia volta quando quiser: {help} > {guide}.',
     finish: 'Concluir',
   },
@@ -231,7 +231,7 @@ const en: GuideText = {
     },
     save: {
       title: 'Save',
-      text: 'Save it on your device. The .mscz file opens here and in MuseScore Studio.',
+      text: 'Save it on your device. The .mscz file opens here again.',
       do: 'Press {mod}+S, or {file} > {save}.',
       doTouch: '{menu} > {file} > {save}.',
     },
@@ -257,7 +257,7 @@ const en: GuideText = {
   },
   end: {
     title: 'Done: your first score',
-    text: 'You created, wrote, played, saved and exported. It is on your device as {name}, and it opens here or in MuseScore Studio.',
+    text: 'You created, wrote, played, saved and exported. It is on your device as {name}, and it opens here again.',
     fine: 'The guide comes back whenever you want: {help} > {guide}.',
     finish: 'Finish',
   },
@@ -347,7 +347,7 @@ const es: GuideText = {
     },
     save: {
       title: 'Guarda',
-      text: 'Guárdala en tu dispositivo. El archivo .mscz se abre aquí y en MuseScore Studio.',
+      text: 'Guárdala en tu dispositivo. El archivo .mscz se abre aquí de nuevo.',
       do: 'Pulsa {mod}+S, o {file} > {save}.',
       doTouch: '{menu} > {file} > {save}.',
     },
@@ -373,7 +373,7 @@ const es: GuideText = {
   },
   end: {
     title: 'Listo: tu primera partitura',
-    text: 'Creaste, escribiste, reprodujiste, guardaste y exportaste. Está en tu dispositivo como {name}, y se abre aquí o en MuseScore Studio.',
+    text: 'Creaste, escribiste, reprodujiste, guardaste y exportaste. Está en tu dispositivo como {name}, y se abre aquí de nuevo.',
     fine: 'La guía vuelve cuando quieras: {help} > {guide}.',
     finish: 'Terminar',
   },
@@ -463,7 +463,7 @@ const fr: GuideText = {
     },
     save: {
       title: 'Enregistrez',
-      text: 'Enregistrez-la sur votre appareil. Le fichier .mscz s’ouvre ici et dans MuseScore Studio.',
+      text: 'Enregistrez-la sur votre appareil. Le fichier .mscz s’ouvre de nouveau ici.',
       do: 'Appuyez sur {mod}+S, ou {file} > {save}.',
       doTouch: '{menu} > {file} > {save}.',
     },
@@ -489,7 +489,7 @@ const fr: GuideText = {
   },
   end: {
     title: 'Fini : votre première partition',
-    text: 'Vous avez créé, écrit, écouté, enregistré et exporté. Elle est sur votre appareil sous le nom {name}, et s’ouvre ici ou dans MuseScore Studio.',
+    text: 'Vous avez créé, écrit, écouté, enregistré et exporté. Elle est sur votre appareil sous le nom {name}, et s’ouvre de nouveau ici.',
     fine: 'Le guide revient quand vous voulez : {help} > {guide}.',
     finish: 'Terminer',
   },
@@ -579,7 +579,7 @@ const de: GuideText = {
     },
     save: {
       title: 'Speichern',
-      text: 'Speichern Sie sie auf Ihrem Gerät. Die .mscz-Datei öffnet sich hier und in MuseScore Studio.',
+      text: 'Speichern Sie sie auf Ihrem Gerät. Die .mscz-Datei öffnet sich hier wieder.',
       do: 'Drücken Sie {mod}+S, oder {file} > {save}.',
       doTouch: '{menu} > {file} > {save}.',
     },
@@ -605,7 +605,7 @@ const de: GuideText = {
   },
   end: {
     title: 'Fertig: Ihre erste Partitur',
-    text: 'Sie haben erstellt, geschrieben, abgespielt, gespeichert und exportiert. Sie liegt auf Ihrem Gerät als {name} und öffnet sich hier oder in MuseScore Studio.',
+    text: 'Sie haben erstellt, geschrieben, abgespielt, gespeichert und exportiert. Sie liegt auf Ihrem Gerät als {name} und öffnet sich hier wieder.',
     fine: 'Der Leitfaden kommt zurück, wann Sie wollen: {help} > {guide}.',
     finish: 'Abschließen',
   },
@@ -695,7 +695,7 @@ const ja: GuideText = {
     },
     save: {
       title: '保存する',
-      text: 'お使いの端末に保存します。.mscz ファイルはここでも MuseScore Studio でも開けます。',
+      text: 'お使いの端末に保存します。.mscz ファイルはここでもう一度開けます。',
       do: '{mod}+S か、{file} > {save}。',
       doTouch: '{menu} > {file} > {save}。',
     },
@@ -721,7 +721,7 @@ const ja: GuideText = {
   },
   end: {
     title: '完成：はじめての楽譜',
-    text: '作って、書いて、再生して、保存して、書き出しました。楽譜は {name} として端末にあり、ここでも MuseScore Studio でも開けます。',
+    text: '作って、書いて、再生して、保存して、書き出しました。楽譜は {name} として端末にあり、ここでもう一度開けます。',
     fine: 'ガイドはいつでも開けます：{help} > {guide}。',
     finish: '完了',
   },
@@ -811,7 +811,7 @@ const zh: GuideText = {
     },
     save: {
       title: '保存',
-      text: '保存到你的设备。.mscz 文件可以在这里和 MuseScore Studio 中打开。',
+      text: '保存到你的设备。.mscz 文件可以在这里再次打开。',
       do: '按 {mod}+S，或 {file} > {save}。',
       doTouch: '{menu} > {file} > {save}。',
     },
@@ -837,7 +837,7 @@ const zh: GuideText = {
   },
   end: {
     title: '完成：你的第一份乐谱',
-    text: '你已创建、书写、播放、保存并导出。它以 {name} 保存在你的设备上，可以在这里或 MuseScore Studio 中打开。',
+    text: '你已创建、书写、播放、保存并导出。它以 {name} 保存在你的设备上，可以在这里再次打开。',
     fine: '随时可以再打开向导：{help} > {guide}。',
     finish: '完成',
   },

@@ -1705,7 +1705,7 @@ test.describe('light version', () => {
     await page.locator('#file').setInputFiles({ name: 'bad.mei', mimeType: 'application/xml', buffer: Buffer.from('not MEI') });
     const mei = page.getByRole('dialog', { name: 'O arquivo "bad.mei" está corrompido e não pode ser aberto' });
     await expect(mei).toBeVisible({ timeout: 60_000 });
-    await expect(mei.locator('.dlg-text')).toHaveText('Peça ajuda com esse problema em MuseScore.org.');
+    await expect(mei.locator('.dlg-text')).toHaveText('Peça ajuda com esse problema.');
     // Get help has the focus; the details are hidden until asked for
     await expect(mei.getByRole('button', { name: 'Obter ajuda' })).toBeFocused();
     const details = mei.locator('.dlg-lines');
@@ -1753,7 +1753,7 @@ test.describe('light version', () => {
       await page.locator('#file').setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
       const shown = page.getByRole('dialog', { name: `O arquivo "${name}" está corrompido e não pode ser aberto` });
       await expect(shown).toBeVisible({ timeout: 60_000 });
-      await expect(shown.locator('.dlg-text')).toHaveText('Peça ajuda com esse problema em MuseScore.org.');
+      await expect(shown.locator('.dlg-text')).toHaveText('Peça ajuda com esse problema.');
       await shown.getByRole('button', { name: 'Exibir detalhes' }).click();
       await expect(shown.locator('.dlg-lines')).toHaveText(said);
       await shown.getByRole('button', { name: 'Cancelar' }).click();
@@ -1945,7 +1945,7 @@ test.describe('light version', () => {
     await format.selectOption('mei');
     const breaks = dialog.getByRole('checkbox', { name: 'Incluir quebras de página e de sistema' });
     await expect(breaks).toBeChecked();
-    await expect(dialog.getByRole('checkbox', { name: 'Usar IDs de elementos do MuseScore' })).not.toBeChecked();
+    await expect(dialog.getByRole('checkbox', { name: 'Usar IDs de elementos' })).not.toBeChecked();
     const mei = await downloaded(page, go);
     expect(mei.name).toBe('triumph.mei');
     expect(mei.bytes.toString('utf8')).toMatch(/^<\?xml version="1.0" encoding="UTF-8"\?>[\s\S]*<mei [\s\S]*<pb /);
@@ -4152,11 +4152,11 @@ test.describe('light version', () => {
     const [open] = await asked();
     expect(open).toMatchObject({ kind: 'open', id: 'notavia-open', startIn: 'documents', excludeAcceptAllOption: true });
     expect(open.types!.map((type) => type.description)).toEqual([
-      'Todos os arquivos suportados', 'Arquivos do MuseScore', 'Arquivos MusicXML', 'Arquivos MIDI', 'MNX files (experimental)', 'Arquivos MuseData',
+      'Todos os arquivos suportados', 'Arquivos de partitura', 'Arquivos MusicXML', 'Arquivos MIDI', 'MNX files (experimental)', 'Arquivos MuseData',
       'Arquivos Capella', 'Arquivos BB (experimental)', 'Arquivos Overture/Score Writer (experimental)',
       'Arquivos Bagpipe Music Writer (experimental)', 'Arquivos Guitar Pro',
       'Arquivos Power Tab Editor (experimental)', 'Arquivos MEI', 'Arquivos TablEdit (experimental)',
-      'Pastas do MuseScore não comprimidas (experimental)', 'Arquivos de desenvolvimento do MuseScore',
+      'Pastas de partitura não comprimidas (experimental)', 'Arquivos de desenvolvimento',
     ]);
     expect(open.types![1].accept).toEqual({ 'application/octet-stream': ['.mscz'] });
     expect(Object.values(open.types![0].accept)[0]).toEqual(expect.arrayContaining(['.mscz', '.mxl', '.mid', '.kar', '.mnx', '.json', '.md', '.cap', '.capx', '.mgu', '.sgu', '.ove', '.scw', '.bmw', '.bww', '.gp', '.tef', '.mscx', '.mscs']));
@@ -17608,4 +17608,76 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
     await context.close();
   });
+  // Item L14: the name MuseScore is not on the page, in any of the seven languages: only the phrase on Home that says
+  // Notavia is made from its code. The text of every element and its title, aria-label, aria-description, placeholder
+  // and alt, on Home, in every menu (and the submenus) and in each page of Preferences. (tests/unit/leveBrand.test.ts
+  // reads the sources of all the texts, the ones a screen shows only sometimes too.)
+  test('the name MuseScore is not on the page, in the seven languages, but in the phrase on Home', async ({ browser }) => {
+    test.setTimeout(900_000);
+    const everyText = (page: Page) =>
+      page.evaluate(() => {
+        const out: string[] = [document.title];
+        for (const el of document.querySelectorAll('*')) {
+          if (el.closest('script, style, template, [data-t="fine"]')) continue;
+          for (const name of ['title', 'aria-label', 'aria-description', 'placeholder', 'alt', 'aria-valuetext', 'value']) {
+            const value = el.getAttribute(name);
+            if (value) out.push(value);
+          }
+          for (const node of el.childNodes) if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) out.push(node.textContent);
+        }
+        return out;
+      });
+    const NAME = /muse ?score|musehub|muse sounds/i;
+    const leaks: string[] = [];
+    let seen = 0;
+    let submenus = 0;
+    const check = async (page: Page, where: string): Promise<void> => {
+      const texts = await everyText(page);
+      seen += texts.length;
+      for (const text of texts) if (NAME.test(text)) leaks.push(`${where}: ${text.slice(0, 120)}`);
+    };
+    for (const [locale, code] of [['en-US', 'en'], ['pt-BR', 'pt'], ['es-ES', 'es'], ['fr-FR', 'fr'], ['de-DE', 'de'], ['ja-JP', 'ja'], ['zh-CN', 'zh']]) {
+      const context = await browser.newContext({ locale, viewport: { width: 1600, height: 1000 } });
+      const page = await context.newPage();
+      await page.goto(url);
+      await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+      await expect(page.locator('html')).toHaveAttribute('lang', new RegExp(`^${code}`));
+      // The phrase: in this language, on Home, once, with no other text of its element
+      const fine = page.locator('[data-t="fine"]');
+      await expect(fine).toContainText('MuseScore Studio 4.7.6');
+      await check(page, `${code} home`);
+      const bar = page.locator('#menubar > [role="menuitem"]');
+      const menus = await bar.count();
+      expect(menus).toBe(8);
+      for (let i = 0; i < menus; i++) {
+        await bar.nth(i).click();
+        const popup = page.locator('.pop[role="menu"]').first();
+        await expect(popup).toBeVisible();
+        await check(page, `${code} menu ${i}`);
+        const subs = await page.locator('.pop[role="menu"] [aria-haspopup]').count();
+        for (let s = 0; s < subs; s++) {
+          await page.locator('.pop[role="menu"] [aria-haspopup]').nth(s).hover();
+          submenus += 1;
+          await check(page, `${code} menu ${i} sub ${s}`);
+        }
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+      }
+      // Edit > Preferences, the last item of the Edit menu: every page
+      await bar.nth(1).click();
+      await page.locator('.pop[role="menu"] [role="menuitem"]').last().click();
+      const dialog = page.getByRole('dialog').last();
+      await expect(dialog).toBeVisible();
+      const tabs = dialog.getByRole('tab');
+      const pages = await tabs.count();
+      expect(pages).toBe(15);
+      for (let i = 0; i < pages; i++) {
+        await tabs.nth(i).click();
+        await check(page, `${code} preferences ${i}`);
+      }
+      await context.close();
+    }
+    expect(leaks).toEqual([]);
+  });
+
 });

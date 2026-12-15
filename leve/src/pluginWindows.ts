@@ -328,7 +328,7 @@ function lilypondLyrics(title: string, run: PanelRun): void {
   for (const n of ['1', '2', '3']) elision.add(new Option(n, n));
   const elisionLabel = make('label', 'pw-spin pw-elision');
   elisionLabel.htmlFor = elision.id;
-  elisionLabel.title = 'Character to use in synalepha:\n1: MuseScore elision\n2: Unicode undertie\n3: ASCII underscore';
+  elisionLabel.title = 'Character to use in synalepha:\n1: Lyrics elision\n2: Unicode undertie\n3: ASCII underscore';
   elisionLabel.append(make('span', '', '~'), elision);
   const bar = make('div', 'pw-bar');
   bar.append(staff.el, voice.el, verse.el, position, skipTies.el, extender.el, elisionLabel);

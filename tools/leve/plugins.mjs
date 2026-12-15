@@ -244,7 +244,8 @@ const buttonCode = (qml, button) => {
 };
 const plugins = [];
 const scripts = {};
-const text = (file) => readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+// (item L14: the one text of a plugin's window that has the name MuseScore, "1: MuseScore elision", is "1: Lyrics elision")
+const text = (file) => readFileSync(file, 'utf8').replace(/\r\n/g, '\n').replace('1: MuseScore elision', '1: Lyrics elision');
 /** The script of an action the app runs: a window's has the code of its button that acts */
 const scriptOf = (key, source) => {
   if (WINDOWS.has(key)) return { source, qml: true, accept: buttonCode(source, WINDOWS.get(key)) };

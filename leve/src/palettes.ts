@@ -1078,7 +1078,7 @@ export class Palettes {
   /** PaletteProvider::savePalette: where to save asked first (the palette's name, .mpal), then Palette::writeToFile */
   private async savePalette(index: number): Promise<void> {
     const name = `${escapeFileName(this.heads[index].name)}.mpal`;
-    const kind = { description: this.tr('MuseScore Studio palette'), mime: 'application/octet-stream', suffix: 'mpal' };
+    const kind = { description: this.tr('Palette file'), mime: 'application/octet-stream', suffix: 'mpal' };
     const picked = await pickFile(name, [kind], 'palette');
     if (picked === 'cancel') return;
     const result = await this.edit(() => ({ command: `save ${index}` }));

@@ -1,7 +1,7 @@
 {
   "name": "Notavia",
   "short_name": "Notavia",
-  "description": "A score editor in the browser, made from the code of MuseScore Studio 4.7.6.",
+  "description": "A score editor in the browser.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -13,6 +13,7 @@ import { stylePages } from './style-pages.mjs';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { brailleTableList } from './braille-tables.mjs';
+import { unbrand, unbrandText } from './unbrand.mjs';
 
 const ms = '.cache/leve/ms';
 const out = 'leve/src/menuData.ts';
@@ -22,7 +23,8 @@ const appMenu = readFileSync(join(ms, 'src/appshell/qml/MuseScore/AppShell/appme
 // The structure, in the order of appmenumodel.cpp. A string is an action; '-' a separator;
 // [code, ctx, title] an action with the title the menu gives it; { id, t: [ctx, title], items } a submenu.
 // Left out, as in the desktop app without developer mode: the Diagnostics menu's developer submenus, and
-// the MuseSampler items (MuseSampler does not exist in a browser, docs/LEVE.md and PRODUCT.md).
+// the MuseSampler items (MuseSampler does not exist in a browser, docs/LEVE.md and PRODUCT.md), and (item L14) the two
+// that only speak of MuseScore: Publish to MuseScore.com and About MuseScore Studio (decision of the user, 2026-12-11).
 const sub = (id, ctx, title, items) => ({ id, t: [ctx, title], items });
 const MENUS = [
   sub('menu-file', 'appshell/menu/file', '&File', [
@@ -31,7 +33,7 @@ const MENUS = [
     'file-close', '-',
     'file-save', 'file-save-as', 'file-save-to-cloud',
     sub('menu-save-other', 'appshell/menu/file', 'Save o&ther', ['file-save-a-copy', 'file-save-selection']),
-    sub('menu-publish-online', 'appshell/menu/file', 'Pu&blish online', ['file-publish', 'file-share-audio']),
+    sub('menu-publish-online', 'appshell/menu/file', 'Pu&blish online', ['file-share-audio']),
     '-', 'file-convert-to-score', 'file-export', '-',
     'project-properties', ['parts', 'action', 'Parts…'], '-',
     'print', '-', 'quit',
@@ -111,7 +113,7 @@ const MENUS = [
       'diagnostic-save-diagnostic-files', 'playback-reload-cache',
       sub('menu-system', 'appshell/menu/diagnostics', '&System', ['diagnostic-show-paths', 'diagnostic-show-graphicsinfo', 'diagnostic-show-profiler']),
     ]),
-    '-', 'about-musescore', 'about-qt', 'about-musicxml', 'accessibility-statement', '-', 'revert-factory',
+    '-', 'about-qt', 'about-musicxml', 'accessibility-statement', '-', 'revert-factory',
   ]),
 ];
 
@@ -1200,8 +1202,8 @@ const MS_MESSAGES = {
   exporting: ['project/export', 'Exporting…'],
   cancel: ['global', 'Cancel'],
   close: ['global', 'Close'],
-  museScoreFile: ['project', 'MuseScore file'],
-  museScoreFolder: ['project', 'Uncompressed MuseScore folder (experimental)'],
+  scoreFile: ['project', 'MuseScore file'],
+  scoreFolder: ['project', 'Uncompressed MuseScore folder (experimental)'],
   copySuffix: ['project/save', 'copy'],
   // Item L10o: Save selection (OpenSaveProjectScenario::askLocalPath's name, and the window of an empty selection:
   // warnScoreCouldnotBeSaved with notation::Err::EmptySelection) and Project properties (ProjectPropertiesDialog.qml,
@@ -1233,7 +1235,7 @@ const MS_MESSAGES = {
   ppRevision: ['project/properties', 'Revision:'],
   ppApiLevel: ['project/properties', 'API-Level:'],
   openAllTypes: ['project', 'All supported files'],
-  openMuseScore: ['project', 'MuseScore files'],
+  openScoreFiles: ['project', 'MuseScore files'],
   openMusicXml: ['project', 'MusicXML files'],
   openMidi: ['project', 'MIDI files'],
   openMuseData: ['project', 'MuseData files'],
@@ -1380,7 +1382,7 @@ const i18nEn = Object.fromEntries(
   ]),
 );
 for (const [key, [ctx, en]] of Object.entries(MS_MESSAGES)) {
-  if (i18nEn[key] !== en) throw new Error(`i18n.ts: the English of ${key} is not "${en}"`);
+  if (i18nEn[key] !== unbrandText(en)) throw new Error(`i18n.ts: the English of ${key} is not "${unbrandText(en)}"`);
   if (!knownSources.has(`${ctx}\u0000${en}`)) throw new Error(`no "${en}" in the context ${ctx} of MuseScore's translations`);
 }
 // File > Export's formats and the file types of its save dialog (saving.ts, ExportDialogModel), and the MusicXML
@@ -3288,6 +3290,8 @@ const outputs = {
   ...instrumentTexts,
   ...statusTexts,
 };
+// L14: the app does not show the name MuseScore (tools/leve/unbrand.mjs).
+for (const file of Object.keys(outputs)) outputs[file] = unbrand(file, outputs[file]);
 // The files in Git may have Windows line ends.
 const same = (file, content) => existsSync(file) && readFileSync(file, 'utf8').replace(/\r\n/g, '\n') === content;
 if (process.argv.includes('--check')) {

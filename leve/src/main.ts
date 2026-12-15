@@ -2008,8 +2008,8 @@ const loadSaving = () => (savingModule ??= import('./saving'));
 /** The types of MuseScore's save dialog (OpenSaveProjectScenario::askLocalPath). The folder needs the browser's
  *  folder picker too, which Firefox and Safari do not have. */
 const saveKinds = (canPickFolder: () => boolean): FileKind[] => [
-  { description: t('museScoreFile'), mime: MSCZ_MIME, suffix: 'mscz' },
-  ...(canPickFolder() ? [{ description: t('museScoreFolder'), mime: 'application/x-musescore+xml', suffix: 'mscx' }] : []),
+  { description: t('scoreFile'), mime: MSCZ_MIME, suffix: 'mscz' },
+  ...(canPickFolder() ? [{ description: t('scoreFolder'), mime: 'application/x-musescore+xml', suffix: 'mscx' }] : []),
 ];
 
 /** After File > Save or Save as, the score is the saved file, as in the desktop app: its name, and the file Save
@@ -2984,7 +2984,7 @@ try {
  *  with its names, of the formats the engine opens; like it, no "All files". A browser takes no "~" in a suffix, so
  *  a backup (.mscz~) opens by a drop, or from the file input. */
 const OPEN_TYPES: [Parameters<typeof t>[0], string[]][] = [
-  ['openMuseScore', ['mscz']],
+  ['openScoreFiles', ['mscz']],
   ['openMusicXml', ['mxl', 'musicxml', 'xml']],
   ['openMidi', ['mid', 'midi', 'kar']],
   ['openMnx', ['mnx', 'json']],

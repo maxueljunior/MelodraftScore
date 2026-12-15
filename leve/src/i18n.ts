@@ -198,7 +198,7 @@ const en = {
   today: 'Today, %1',
   yesterday: 'Yesterday, %1',
   noRecent: 'No recent scores yet.',
-  noRecentHint: 'Open a score from your device (MuseScore, MusicXML, Guitar Pro, MEI or TablEdit), or drop one here. It stays on this device, in this browser.',
+  noRecentHint: 'Open a score from your device (.mscz, MusicXML, Guitar Pro, MEI or TablEdit), or drop one here. It stays on this device, in this browser.',
   noMatch: 'No recent score matches “%1”.',
   removeRecent: 'Remove %1 from the list',
   drop: 'Drop a score file here to open it.',
@@ -230,17 +230,20 @@ const en = {
   readError: 'An error occurred while reading this file.',
   // ... its texts for a file not found and for one that did not open (Err::FileNotFound and FileOpenError), item L4o
   notFoundBody: 'This file does not exist or cannot be accessed at the moment.',
-  openErrorBody: 'This file could not be opened. Please make sure that MuseScore Studio has permission to read this file.',
+  openErrorBody: 'This file could not be opened. Please make sure that Notavia has permission to read this file.',
   // The importers' errors (engravingerrors.h, make_ret), in English: translated by engineText (item L4o).
   errUnknown: 'Unknown error',
   errBadFormat: 'Bad format',
   errUnknownType: 'Unknown filetype',
   errOld300: 'This file was last saved in a development version of 3.0.',
+  // The reader's messages for a file too new or too old (Err::FileTooNew and FileTooOld), by engineText
+  errTooNew: 'This file was saved in a newer version of the score format than this app can open.',
+  errTooOld: 'This file was last saved in a version older than 2.0.0, which this app cannot open.',
   errCorrupted: 'File “%1” is corrupted.',
   errCriticallyCorrupted: 'File “%1” is critically corrupted and cannot be processed.',
   // The desktop's window for a file critically corrupted (warnProjectCriticallyCorrupted), item L4o2
   corruptedTitle: 'File “%1” is corrupted and cannot be opened',
-  corruptedHelp: 'Get help for this issue on MuseScore.org.',
+  corruptedHelp: 'Get help for this issue.',
   getHelp: 'Get help',
   // The details of a window (StandardDialog's toggle and ErrorDetailsView), item L4o2
   showDetails: 'Show details',
@@ -261,7 +264,7 @@ const en = {
   // Item L9f2: Score::addTuplet's window for a ratio that gives no note value (7/6 on a half note)
   tupletBadRatio: 'Cannot create tuplet with ratio %1 for duration %2',
   engineFailed: 'The engine did not start: %1',
-  notAScore: '%1 is not a score file Notavia opens. It opens MuseScore files (.mscz, .mscx), MusicXML (.musicxml, .xml, .mxl), Guitar Pro, MEI and TablEdit.',
+  notAScore: '%1 is not a score file Notavia opens. It opens score files (.mscz, .mscx), MusicXML (.musicxml, .xml, .mxl), Guitar Pro, MEI and TablEdit.',
   formatNotYet: '%1 cannot be opened yet: Notavia does not open %2 files yet.',
   recentGone: 'This recent file is no longer stored in this browser.',
   clearRecent: 'Clear recent files',
@@ -287,7 +290,7 @@ const en = {
   expandRepeats: 'Expand repeats',
   exportRpns: 'Export RPNs',
   meiLayout: 'Include page and system breaks',
-  meiIds: 'Use MuseScore element IDs',
+  meiIds: 'Use element IDs',
   lrcEnhanced: 'LRC enhanced format',
   jsonIndent: 'JSON indent:',
   noLineBreaks: 'No line breaks',
@@ -342,8 +345,8 @@ const en = {
   saved: 'Saved %1.',
   saveFailed: 'Could not save %1: %2',
   saving: 'Saving %1…',
-  museScoreFile: 'MuseScore file',
-  museScoreFolder: 'Uncompressed MuseScore folder (experimental)',
+  scoreFile: 'Score file',
+  scoreFolder: 'Uncompressed score folder (experimental)',
   copySuffix: 'copy',
   selectionSuffix: 'selection',
   scoreNotSaved: 'Your score could not be saved',
@@ -380,7 +383,7 @@ const en = {
   fileRefused: 'the browser did not let the page write in the file %1',
   // The file types of MuseScore's Open dialog (ProjectActionsController::selectScoreOpeningFile).
   openAllTypes: 'All supported files',
-  openMuseScore: 'MuseScore files',
+  openScoreFiles: 'Score files',
   openMusicXml: 'MusicXML files',
   openMidi: 'MIDI files',
   openMuseData: 'MuseData files',
@@ -393,8 +396,8 @@ const en = {
   openPowerTab: 'Power Tab Editor files (experimental)',
   openMei: 'MEI files',
   openTablEdit: 'TablEdit files (experimental)',
-  openFolders: 'Uncompressed MuseScore folders (experimental)',
-  openDeveloper: 'MuseScore developer files',
+  openFolders: 'Uncompressed score folders (experimental)',
+  openDeveloper: 'Developer files',
   // The mixer panel (mixer.ts): MuseScore's own words (the "playback" context of its translation).
   mxMute: 'Mute',
   mxSolo: 'Solo',
@@ -742,7 +745,7 @@ const pt: Record<Key, string> = {
   today: 'Hoje, %1',
   yesterday: 'Ontem, %1',
   noRecent: 'Nenhuma partitura recente ainda.',
-  noRecentHint: 'Abra uma partitura do seu aparelho (MuseScore, MusicXML, Guitar Pro, MEI ou TablEdit), ou solte uma aqui. Ela fica neste aparelho, neste navegador.',
+  noRecentHint: 'Abra uma partitura do seu aparelho (.mscz, MusicXML, Guitar Pro, MEI ou TablEdit), ou solte uma aqui. Ela fica neste aparelho, neste navegador.',
   noMatch: 'Nenhuma partitura recente com “%1”.',
   removeRecent: 'Tirar %1 da lista',
   drop: 'Solte aqui um arquivo de partitura para abrir.',
@@ -770,15 +773,17 @@ const pt: Record<Key, string> = {
   cannotRead: 'Não foi possível ler o arquivo %1',
   readError: 'Ocorreu um erro ao ler este arquivo.',
   notFoundBody: 'Este arquivo não existe ou não pode ser acessado no momento.',
-  openErrorBody: 'Este arquivo não pôde ser aberto. Certifique-se de que o MuseScore Studio tenha permissão para ler este arquivo.',
+  openErrorBody: 'Este arquivo não pôde ser aberto. Certifique-se de que o Notavia tenha permissão para ler este arquivo.',
   errUnknown: 'Erro desconhecido',
   errBadFormat: 'Formato incorreto',
   errUnknownType: 'Tipo de arquivo desconhecido',
   errOld300: 'Este arquivo foi salvo pela última vez em uma versão de desenvolvimento 3.0.',
+  errTooNew: 'Este arquivo foi salvo em uma versão mais nova do formato de partitura do que este app consegue abrir.',
+  errTooOld: 'Este arquivo foi salvo pela última vez em uma versão anterior à 2.0.0, que este app não consegue abrir.',
   errCorrupted: 'O arquivo "%1" está corrompido.',
   errCriticallyCorrupted: 'O arquivo "%1" está critiamente corrompido e não pode ser processado.',
   corruptedTitle: 'O arquivo "%1" está corrompido e não pode ser aberto',
-  corruptedHelp: 'Peça ajuda com esse problema em MuseScore.org.',
+  corruptedHelp: 'Peça ajuda com esse problema.',
   getHelp: 'Obter ajuda',
   showDetails: 'Exibir detalhes',
   hideDetails: 'Ocultar detalhes',
@@ -794,7 +799,7 @@ const pt: Record<Key, string> = {
   importFailed: 'A importação falhou: %1',
   tupletBadRatio: 'Não é possível criar quiáltera com relação %1 para a duração %2',
   engineFailed: 'O motor não iniciou: %1',
-  notAScore: '%1 não é um arquivo de partitura que o Notavia abre. Ele abre arquivos do MuseScore (.mscz, .mscx), MusicXML (.musicxml, .xml, .mxl), Guitar Pro, MEI e TablEdit.',
+  notAScore: '%1 não é um arquivo de partitura que o Notavia abre. Ele abre arquivos de partitura (.mscz, .mscx), MusicXML (.musicxml, .xml, .mxl), Guitar Pro, MEI e TablEdit.',
   formatNotYet: 'Ainda não é possível abrir %1: o Notavia ainda não abre arquivos %2.',
   recentGone: 'Este arquivo recente não está mais guardado neste navegador.',
   clearRecent: 'Limpar arquivos recentes',
@@ -818,7 +823,7 @@ const pt: Record<Key, string> = {
   expandRepeats: 'Expandir repetições',
   exportRpns: 'Exportar RPNs',
   meiLayout: 'Incluir quebras de página e de sistema',
-  meiIds: 'Usar IDs de elementos do MuseScore',
+  meiIds: 'Usar IDs de elementos',
   // (the app's own translation has no text for these yet: English, as the app shows them)
   lrcEnhanced: 'LRC enhanced format',
   jsonIndent: 'JSON indent:',
@@ -874,8 +879,8 @@ const pt: Record<Key, string> = {
   saved: 'Salvo: %1.',
   saveFailed: 'Não foi possível salvar %1: %2',
   saving: 'Salvando %1…',
-  museScoreFile: 'Arquivo do MuseScore',
-  museScoreFolder: 'Pasta do MuseScore não comprimida (experimental)',
+  scoreFile: 'Arquivo de partitura',
+  scoreFolder: 'Pasta de partitura não comprimida (experimental)',
   copySuffix: 'copiar',
   selectionSuffix: 'seleção',
   scoreNotSaved: 'Não foi possível salvar sua partitura',
@@ -911,7 +916,7 @@ const pt: Record<Key, string> = {
   folderRefused: 'o navegador não deixou a página gravar na pasta %1',
   fileRefused: 'o navegador não deixou a página gravar no arquivo %1',
   openAllTypes: 'Todos os arquivos suportados',
-  openMuseScore: 'Arquivos do MuseScore',
+  openScoreFiles: 'Arquivos de partitura',
   openMusicXml: 'Arquivos MusicXML',
   openMidi: 'Arquivos MIDI',
   openMuseData: 'Arquivos MuseData',
@@ -925,8 +930,8 @@ const pt: Record<Key, string> = {
   openPowerTab: 'Arquivos Power Tab Editor (experimental)',
   openMei: 'Arquivos MEI',
   openTablEdit: 'Arquivos TablEdit (experimental)',
-  openFolders: 'Pastas do MuseScore não comprimidas (experimental)',
-  openDeveloper: 'Arquivos de desenvolvimento do MuseScore',
+  openFolders: 'Pastas de partitura não comprimidas (experimental)',
+  openDeveloper: 'Arquivos de desenvolvimento',
   mxMute: 'Mudo',
   mxSolo: 'Solo',
   mxVolume: 'Volume',
@@ -1191,6 +1196,11 @@ export const menuTitle = (entry: MenuEntry): string => (locale ? (menuTitles.get
 export const actionTitle = (code: string): string => pick(ACTIONS[code], (l) => l.actions[code]);
 
 /** The engine's messages, in English as MuseScore's source has them, with their message key. */
+/** The reader's messages for a file too new or too old, which say another program's name and address: found by their start. */
+const ENGINE_NOTES: [RegExp, Key][] = [
+  [/^This file was saved using a newer version of /, 'errTooNew'],
+  [/^This file was last saved in a version older than 2\.0\.0\./, 'errTooOld'],
+];
 const ENGINE_TEXTS: Key[] = ['importCapella', 'importFailed', 'tupletBadRatio', 'errUnknown', 'errBadFormat', 'errUnknownType', 'errOld300', 'errCorrupted', 'errCriticallyCorrupted'];
 
 /** engravingerrors.h's Err codes the desktop picks its window by (ProjectActionsController::shouldRetryLoadAfterError
@@ -1224,6 +1234,7 @@ export const supportForumUrl = (): string => (lang.startsWith('en') ? 'https://m
  *  matches, with what stands for %1 kept as it is (the importer's own error, which MuseScore does not translate).
  *  Any other text stays in English. */
 export function engineText(text: string): string {
+  for (const [pattern, key] of ENGINE_NOTES) if (pattern.test(text)) return t(key);
   for (const key of ENGINE_TEXTS) {
     // The English with its %1 and %2 (item L9f2: two) each standing for any text
     const parts = en[key].split(/%[12]/);
