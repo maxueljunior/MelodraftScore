@@ -22,20 +22,93 @@ export class QmlUrl {
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const BaseDate = globalThis.Date;
+const P = BaseDate.prototype;
+const MAX_TIME = 8.64e15;
+
+// Item L10q15: the local time of a date as QML's JavaScript has it. QV4 takes the offset from UTC at each time from
+// QDateTimePrivate::expressUtcAsLocal (qtbase 6.10.2 src/corelib/time/qdatetime.cpp). From the start of the year 1 in
+// UTC on, the system's localtime() gives it, which in WebAssembly is the browser's own (also the old local mean time,
+// -03:06:28 in São Paulo); before it, out of the system's range, Qt uses the offset at the same day and time of a year
+// from 1970 to 1996 that starts on the same weekday and is a leap year if this one is (systemTimeYearMatching, the
+// lists for Q_OS_WASM), with that year's daylight saving time.
+/** The first time the system's time functions handle in the prototype (computeSystemMillisRange): 0001-01-01 UTC */
+const SYSTEM_START = -62_135_596_800_000;
+const LEAP_EARLY = [1984, 1996, 1980, 1992, 1976, 1988, 1972];
+const REGULAR_EARLY = [1978, 1973, 1974, 1975, 1970, 1971, 1977];
+const isLeap = (y: number): boolean => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+/** The browser's offset from UTC at a time, in milliseconds, from its local fields (as localtime() reads them in
+ *  WebAssembly: getTimezoneOffset can drop the seconds of a local mean time, -03:06:28) */
+const browserOffset = (utc: number): number => {
+  const d = new BaseDate(utc);
+  const wall = new BaseDate(0);
+  P.setUTCFullYear.call(wall, P.getFullYear.call(d), P.getMonth.call(d), P.getDate.call(d));
+  P.setUTCHours.call(wall, P.getHours.call(d), P.getMinutes.call(d), P.getSeconds.call(d), P.getMilliseconds.call(d));
+  return P.getTime.call(wall) - utc;
+};
+
+/** Local time's offset from UTC (milliseconds) at the UTC time `utc`, as QV4 has it (QLocalTime::getUtcOffset) */
+export function qtUtcOffset(utc: number): number {
+  if (Number.isNaN(utc)) return NaN;
+  if (utc >= SYSTEM_START) return browserOffset(utc);
+  const year = P.getUTCFullYear.call(new BaseDate(utc));
+  const start = new BaseDate(0);
+  P.setUTCFullYear.call(start, year, 0, 1);
+  const fake = new BaseDate(utc);
+  P.setUTCFullYear.call(fake, (isLeap(year) ? LEAP_EARLY : REGULAR_EARLY)[P.getUTCDay.call(start)]);
+  return browserOffset(P.getTime.call(fake));
+}
+/** QV4's LocalTZA: the standard offset in effect now (QLocalTime::getCurrentStandardUtcOffset, whose mktime() in
+ *  WebAssembly takes the larger of this year's January and July offsets behind UTC) */
+const standardOffset = (): number => {
+  const year = new BaseDate().getFullYear();
+  return -Math.max(new BaseDate(year, 0, 1).getTimezoneOffset(), new BaseDate(year, 6, 1).getTimezoneOffset()) * 60_000;
+};
+/** The local time of a date (milliseconds, as if UTC) */
+const wallOf = (d: Date): number => {
+  const t = P.getTime.call(d);
+  return t + qtUtcOffset(t);
+};
+/** The UTC time of a local time `wall`. Where QV4's UTC() reads the offset inside the system's range, the browser's
+ *  own conversion (the same offsets); before it, QV4's: wall - LocalTZA - DaylightSavingTA(wall - LocalTZA) */
+function utcOf(wall: number): number {
+  if (!Number.isFinite(wall)) return NaN;
+  const at = wall - standardOffset();
+  if (at < SYSTEM_START) return wall - qtUtcOffset(at);
+  const f = new BaseDate(wall);
+  const fields = [P.getUTCMonth, P.getUTCDate, P.getUTCHours, P.getUTCMinutes, P.getUTCSeconds, P.getUTCMilliseconds].map((g) => g.call(f)) as [number, number, number, number, number, number];
+  const year = P.getUTCFullYear.call(f);
+  // (the Date constructor reads 0 to 99 as 1900 to 1999: those years go through one 400 years later, in the same
+  // calendar and, before time zones, with the same offset)
+  if (year < 0 || year > 99) return P.getTime.call(new BaseDate(year, ...fields));
+  const d = new BaseDate(year + 400, ...fields);
+  return P.setFullYear.call(d, year);
+}
+const timeClip = (t: number): number => (Math.abs(t) <= MAX_TIME ? Math.trunc(t) + 0 : NaN);
+/** An ISO text QV4 reads as a local time (ParseString: a date and a time, without an offset) */
+const LOCAL_ISO = /^(?:[+-]\d{6}|\d{4})(?:-\d\d){0,2}T\d\d:\d\d(?::\d\d(?:\.\d{3})?)?$/;
+/** Date.parse as QV4 has it: a local ISO time through utcOf, the rest as the browser reads it */
+function qtParse(text: unknown): number {
+  const s = String(text);
+  if (LOCAL_ISO.test(s)) {
+    const wall = BaseDate.parse(`${s}Z`);
+    if (!Number.isNaN(wall)) return timeClip(utcOf(wall));
+  }
+  return BaseDate.parse(s);
+}
+
 /** A number as C's "%0<width>d" writes it (the sign counts in the width: -45 is "-045") */
 const padded = (n: number, width: number): string => (n < 0 ? `-${String(-n).padStart(width - 1, '0')}` : String(n).padStart(width, '0'));
 /** A date's fields, in the local time or in UTC */
 const fieldsOf = (d: Date, utc: boolean) => {
-  const p = BaseDate.prototype;
-  const at = (local: () => number, inUtc: () => number) => (utc ? inUtc : local).call(d);
-  const year = at(p.getFullYear, p.getUTCFullYear);
+  const f = utc ? d : new BaseDate(wallOf(d));
+  const year = P.getUTCFullYear.call(f);
   return {
     // (QDate has no year 0: the year before 1 is -1, so the JavaScript year 0 is Qt's -1, and -44 is -45)
     year: year <= 0 ? year - 1 : year,
-    month: at(p.getMonth, p.getUTCMonth),
-    day: at(p.getDate, p.getUTCDate),
-    weekDay: at(p.getDay, p.getUTCDay),
-    time: [at(p.getHours, p.getUTCHours), at(p.getMinutes, p.getUTCMinutes), at(p.getSeconds, p.getUTCSeconds)].map((n) => padded(n, 2)).join(':'),
+    month: P.getUTCMonth.call(f),
+    day: P.getUTCDate.call(f),
+    weekDay: P.getUTCDay.call(f),
+    time: [P.getUTCHours.call(f), P.getUTCMinutes.call(f), P.getUTCSeconds.call(f)].map((n) => padded(n, 2)).join(':'),
   };
 };
 /** QDate::toString(Qt::TextDate): "Tue Dec 15 2026" (the day not padded, the year to four digits) */
@@ -54,7 +127,7 @@ const valid = (d: Date): boolean => !Number.isNaN(BaseDate.prototype.getTime.cal
  *  "GMT" and the offset from UTC at that time (none when it is 0), as hours and minutes cut, not rounded */
 export function qtDateString(d: Date): string {
   if (!valid(d)) return 'Invalid Date';
-  const offset = -BaseDate.prototype.getTimezoneOffset.call(d);
+  const offset = qtUtcOffset(P.getTime.call(d)) / 60_000;
   const hours = Math.trunc(Math.abs(offset) / 60);
   const minutes = Math.trunc(Math.abs(offset)) % 60;
   return `${textDateTime(d, false)} GMT${offset ? `${offset > 0 ? '+' : '-'}${padded(hours, 2)}${padded(minutes, 2)}` : ''}`;
@@ -62,8 +135,20 @@ export function qtDateString(d: Date): string {
 
 /** Date as a plugin's script and its window's bindings have it: the browser's Date, with QML's texts (toString,
  *  toDateString, toTimeString, toUTCString and toGMTString; an invalid date's date and time texts are empty, as an
- *  invalid QDate's and QTime's), and Date() called as a function giving the text of now. The app's Date stays as it is. */
+ *  invalid QDate's and QTime's), and Date() called as a function giving the text of now. The local time (the
+ *  constructor with fields, parse, and the local getters and setters) is QV4's (L10q15). The app's Date stays as it is. */
 class QtDate extends BaseDate {
+  constructor(...args: unknown[]) {
+    // (with two or more fields, QV4's DateCtor makes the local time and takes UTC() of it)
+    const value =
+      args.length >= 2 ? [timeClip(utcOf((BaseDate.UTC as (...a: unknown[]) => number)(...args)))]
+      : args.length === 1 && typeof args[0] === 'string' ? [qtParse(args[0])]
+      : args;
+    super(...(value as []));
+  }
+  static override parse(text: string): number {
+    return qtParse(text);
+  }
   override toString(): string {
     return qtDateString(this);
   }
@@ -77,6 +162,29 @@ class QtDate extends BaseDate {
     return valid(this) ? `${textDateTime(this, true)} GMT` : 'Invalid Date';
   }
 }
+// The local getters and setters: QV4's LocalTime() of the time, read or changed as UTC, and UTC() of the result
+const method = (name: string, value: (this: Date, ...a: number[]) => number) =>
+  Object.defineProperty(QtDate.prototype, name, { value, writable: true, configurable: true });
+const UTC_GETTERS = { FullYear: P.getUTCFullYear, Month: P.getUTCMonth, Date: P.getUTCDate, Day: P.getUTCDay, Hours: P.getUTCHours, Minutes: P.getUTCMinutes, Seconds: P.getUTCSeconds, Milliseconds: P.getUTCMilliseconds };
+for (const [name, get] of Object.entries(UTC_GETTERS)) method(`get${name}`, function () { return get.call(new BaseDate(wallOf(this))); });
+method('getYear', function () { return P.getUTCFullYear.call(new BaseDate(wallOf(this))) - 1900; });
+method('getTimezoneOffset', function () { return (P.getTime.call(this) - wallOf(this)) / 60_000; });
+const UTC_SETTERS = { FullYear: P.setUTCFullYear, Month: P.setUTCMonth, Date: P.setUTCDate, Hours: P.setUTCHours, Minutes: P.setUTCMinutes, Seconds: P.setUTCSeconds, Milliseconds: P.setUTCMilliseconds };
+for (const [name, set] of Object.entries(UTC_SETTERS)) {
+  method(`set${name}`, function (...a: number[]) {
+    const t = P.getTime.call(this);
+    // (setFullYear of an invalid date starts from +0, the others stay invalid)
+    const local = new BaseDate(Number.isNaN(t) ? (name === 'FullYear' ? 0 : NaN) : wallOf(this));
+    (set as (...v: number[]) => number).apply(local, a);
+    return P.setTime.call(this, timeClip(utcOf(P.getTime.call(local))));
+  });
+}
+method('setYear', function (year: number) {
+  const y = Number(year);
+  if (Number.isNaN(y)) return P.setTime.call(this, NaN);
+  const whole = Math.trunc(y);
+  return this.setFullYear(whole >= 0 && whole <= 99 ? y + 1900 : y);
+});
 // (toGMTString is the same function as toUTCString, in QV4 as in the standard)
 Object.defineProperty(QtDate.prototype, 'toGMTString', { value: QtDate.prototype.toUTCString, writable: true, configurable: true });
 Object.defineProperty(QtDate, 'name', { value: 'Date' });

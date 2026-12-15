@@ -1040,6 +1040,65 @@ describe('QmlDate and My Dates, item L10q14', () => {
     }
   });
 
+  it('has the local time of the dates before the year 1 as the prototype, in four time zones (item L10q15)', async () => {
+    // (Qt takes, out of the system's range, the offset of a year from 1970 to 1996 with the same calendar: -0200 in
+    // a January like 1996's in São Paulo, and not the browser's local mean time; the same probe as the prototype's)
+    const { QmlDate } = await import('../../leve/src/qmlValues');
+    const oracle = new Map(
+      readFileSync('tests/fixtures/plugins/dates-before-year-1-proto.txt', 'utf8').replace(/\r\n/g, '\n').split('== ').slice(1).map((b) => {
+        const [zone, ...lines] = b.trim().split('\n');
+        return [zone.replace('_', '/'), lines] as const;
+      }),
+    );
+    const probe = (): string[] => {
+      const utcAt = (y: number, m: number) => {
+        const q = new QmlDate(Date.UTC(2026, m, 15, 12, 0, 0));
+        q.setUTCFullYear(y);
+        return q;
+      };
+      const show = (q: Date) =>
+        [String(q), q.getTime(), `${q.getHours()}:${q.getMinutes()}:${q.getSeconds()}`, q.getDate(), q.getDay(), q.getFullYear(), q.getTimezoneOffset(), q.toDateString(), q.toTimeString()].join('|');
+      const out: string[] = [];
+      for (const y of [1, 0, -1, -4, -8, -12, -16, -32, -100, -1000]) out.push(`U${y}j=${show(utcAt(y, 0))}`, `U${y}l=${show(utcAt(y, 6))}`);
+      const b = new QmlDate(Date.UTC(2026, 0, 1, 0, 0, 0));
+      b.setUTCFullYear(1);
+      out.push(`B0=${show(b)}`, `Bm=${show(new QmlDate(b.getTime() - 1))}`, `Bh=${show(new QmlDate(b.getTime() - 3600000))}`, `Bp=${show(new QmlDate(b.getTime() + 3600000 * 4))}`);
+      const local = (year: number, ...rest: number[]) => {
+        const d = new QmlDate(2026, ...(rest as [number]));
+        d.setFullYear(year);
+        return d;
+      };
+      for (const y of [1, 0, -4, -8]) out.push(`L${y}j=${show(local(y, 0, 15, 12))}`, `L${y}l=${show(local(y, 6, 15, 12))}`);
+      out.push(`E23=${show(local(0, 11, 31, 23))}`, `E21=${show(local(0, 11, 31, 21))}`, `F1=${show(local(1, 0, 1, 0))}`, `F2=${show(local(1, 0, 1, 2))}`);
+      out.push(`N=${show(new QmlDate(-4, 0, 15, 12))}`, `P=${show(new QmlDate('0000-06-01T12:00:00'))}`, `Pn=${show(new QmlDate('-000004-01-15T12:00:00'))}`);
+      const changed = (y: number, change: (d: Date) => void) => {
+        const d = utcAt(y, 0);
+        change(d);
+        return show(d);
+      };
+      out.push(`H=${changed(-4, (d) => d.setHours(5))}`, `M=${changed(-4, (d) => d.setMonth(6))}`, `D=${changed(0, (d) => d.setDate(40))}`, `T=${changed(-4, (d) => d.setMinutes(0))}`);
+      out.push(`Now=${new QmlDate().getTimezoneOffset()}`);
+      return out;
+    };
+    try {
+      for (const zone of ['America/Sao_Paulo', 'America/New_York', 'Australia/Sydney', 'Asia/Kolkata']) {
+        process.env.TZ = zone;
+        expect([zone, ...probe()]).toEqual([zone, ...oracle.get(zone)!]);
+      }
+      // (parse reads a local ISO time the same way; setYear and getYear follow QV4's code, from +0 for an invalid date
+      // and 0 to 99 as 1900 to 1999)
+      process.env.TZ = 'America/Sao_Paulo';
+      expect(QmlDate.parse('-000004-01-15T12:00:00')).toBe(-62292189600000);
+      const y = new QmlDate(NaN) as Date & { setYear: (y: number) => number; getYear: () => number };
+      y.setYear(-4);
+      expect([y.getTime(), y.getYear(), String(y)]).toEqual([-62293442400000, -1904, 'Mon Jan 1 00:00:00 -005 GMT-0200']);
+      y.setYear(5);
+      expect(String(y)).toBe('Sun Jan 1 00:00:00 1905 GMT-0306');
+    } finally {
+      process.env.TZ = 'America/Sao_Paulo';
+    }
+  });
+
   it("gives an element's text a date as the prototype writes it (QVariant's local ISO text)", async () => {
     const { QmlDate } = await import('../../leve/src/qmlValues');
     const { encodeValue } = await import('../../leve/src/pluginRuntime');

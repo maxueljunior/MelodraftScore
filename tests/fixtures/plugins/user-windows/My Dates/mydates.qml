@@ -1,4 +1,4 @@
-// A user's plugin written for the light version's tests (item L10q14 of docs/LEVE.md): the texts of dates as QML's
+// A user's plugin written for the light version's tests (items L10q14 and L10q15 of docs/LEVE.md): the texts of dates as QML's
 // JavaScript writes them (toString, a date put in a text, toDateString, toTimeString, toUTCString, Date() called as a
 // function), in the script and in the window's bindings, also of a date kept in a ListModel for a later run, a date
 // given to a control's text by the script and to an element's text. Apply writes what the script read as two staff texts at the selection's start.
@@ -56,7 +56,8 @@ MuseScore {
                 var s = new Date(1990, 0, 15, 12, 0, 0)
                 var y = new Date(2026, 0, 1, 0, 0, 0)
                 y.setFullYear(5)
-                // (before the year 1 in UTC: the local time Qt gives those years is not the browser's)
+                // (before the year 1 in UTC, Qt takes the offset of a year from 1970 to 1996 with the same calendar, and
+                // not the browser's local mean time: -0200 in a January like 1996's in São Paulo; item L10q15)
                 var z = new Date(Date.UTC(2026, 0, 1, 12, 0, 0))
                 z.setUTCFullYear(0)
                 var n = new Date(Date.UTC(2026, 0, 1, 12, 0, 0))
@@ -70,7 +71,13 @@ MuseScore {
                         String(e), String(s), String(y), z.toUTCString(), n.toUTCString(), String(big), String(bad), bad.toDateString(), bad.toTimeString(), bad.toUTCString(), String(u),
                         typeof Date(), /^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} \d\d:\d\d:\d\d \d{4} GMT[+-]\d{4}$/.test(Date()), Object.prototype.toString.call(d),
                         JSON.stringify(d), typed, Date.prototype.toString.call(e)].join(";")
-                info = [s.toUTCString(), y.toDateString(), z.toDateString(), n.toDateString(), u.toTimeString(), e.toDateString()].join(";")
+                var old = new Date(2026, 0, 15, 12, 0, 0)
+                old.setFullYear(-4)
+                var edge = new Date(2026, 11, 31, 23, 0, 0)
+                edge.setFullYear(0)
+                info = [s.toUTCString(), y.toDateString(), z.toDateString(), n.toDateString(), u.toTimeString(), e.toDateString(),
+                        String(z), String(n), String(old), old.getTime(), old.getHours(), old.getTimezoneOffset(), String(edge), edge.getTime(),
+                        String(new Date("0000-06-01T12:00:00")), new Date(-4, 6, 15, 12).getTime(), y.getTimezoneOffset()].join(";")
                 stamps.append({ when: d, title: "A" })
             }
         }

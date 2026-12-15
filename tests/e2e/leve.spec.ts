@@ -17227,7 +17227,8 @@ test.describe('light version', () => {
 
   // Item L10q14: My Dates (tests/fixtures/plugins/user-windows): the texts of dates as QML's JavaScript writes them, in
   // the script, in the window's bindings, from a ListModel in a later run, given to a label by the script and to an
-  // element's text; the .mscx Apply writes is the prototype's, in the same time zone (.cache/leve/l10q14/proto.mjs)
+  // element's text, also before the year 1 (L10q15); the .mscx Apply writes is the prototype's, in the same time zone
+  // (.cache/leve/l10q15/proto.mjs, with PLUGIN_DIR set to the plugin's folder)
   test("Plugins: a user's plugin writes its dates as QML does", async ({ browser }) => {
     const context = await browser.newContext({ locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
     await context.addInitScript(() => localStorage.setItem('leve.plugins', '["musescore://extensions/v1/my dates/mydates.qml"]'));
