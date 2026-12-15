@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { runPlugin } from '../../leve/src/pluginRuntime';
+import { replay, type Replay } from '../../leve/src/qmlCanvas';
 import { parseQml, typeName } from '../../leve/src/qmlTree';
 
 vi.mock('../../leve/src/i18n', () => ({ lang: 'en', t: (key: string, ...args: string[]) => (args.length ? `${key}: ${args.join()}` : key) }));
@@ -428,5 +429,188 @@ describe('openQmlWindow, item L10q9', () => {
     expect(runs[runs.length - 1].ids.saveDialog).toMatchObject({ selectedFile: 'file:///My Window Parts.txt' });
     expect(downloads).toEqual(['My Window Parts.txt']);
     click.mockRestore();
+  });
+});
+
+// Item L10q10: what the window of a user's plugin did not draw: in a Canvas, a text in the path, drawImage,
+// putImageData and getImageData (qmlCanvas.ts, and the worker's context); in a ListView, its header, footer, sections
+// and highlight; a group of properties (section { … }) read as its dotted names
+describe('openQmlWindow, item L10q10', () => {
+  const listQml = (): string => readFileSync(`${fixtures}/My Canvas List/mycanvaslist.qml`, 'utf8');
+  const quiet = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+  const ask = (request: string): string => (request === 'enums' ? '{"v": {}}' : '{"v": null}');
+  const worker = (qml: string) => async (accept: string, ids: Record<string, unknown>, more: object) => {
+    let back: Record<string, unknown> | null = null;
+    const args = JSON.parse(JSON.stringify({ source: qml, qml: true, func: '__leveAccept', accept, ids, title: 'T', ...more }));
+    runPlugin(args as Parameters<typeof runPlugin>[0], ask, quiet, () => {}, (b) => (back = b));
+    return back;
+  };
+  /** A 2D context that keeps its calls */
+  const recorder = (calls: unknown[][]): CanvasRenderingContext2D =>
+    new Proxy({ font: '10px sans-serif' } as Record<string, unknown>, {
+      get: (target, name) =>
+        name in target
+          ? target[name as string]
+          : name === 'createImageData'
+            ? (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) })
+            : (...args: unknown[]) => void calls.push([name, ...args]),
+      set: (target, name, value) => {
+        target[name as string] = value;
+        calls.push(['=', name, value]);
+        return true;
+      },
+    }) as unknown as CanvasRenderingContext2D;
+  beforeEach(() => {
+    document.body.replaceChildren();
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    const proto = HTMLDialogElement.prototype as unknown as { show: () => void; close: () => void };
+    proto.show = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    proto.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
+  });
+  const settle = async () => {
+    for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+
+  it('reads a group of properties as its dotted names', () => {
+    const file = parseQml('import QtQuick 2.15\nListView {\n  section { property: "family"; criteria: ViewSection.FirstCharacter; delegate: Text { text: section } }\n  anchors { fill: parent }\n}')!;
+    expect([...file.root.props]).toEqual([
+      ['section.property', '"family"'],
+      ['section.criteria', 'ViewSection.FirstCharacter'],
+      ['anchors.fill', 'parent'],
+    ]);
+    expect(typeName(file.root.objects.get('section.delegate')!)).toBe('Text');
+    expect(file.root.children).toEqual([]);
+  });
+
+  it("keeps a canvas's pictures, its image data and its loadImage in the worker", () => {
+    let back: Record<string, unknown> = {};
+    const ids = {
+      art: { canvas: true, width: 20, height: 10, __paint: [], __ctx: {}, __loaded: ['b.png'] },
+      other: { canvas: true, width: 5, height: 5, __paint: [], __ctx: {} },
+      pic: { __image: true, source: 'c.png' },
+      box: {},
+    };
+    const accept = [
+      'with (art) { var ctx = getContext("2d"); ctx.beginPath(); ctx.text("Ab", 4, 8); ctx.fill();',
+      'var d = ctx.createImageData(2, 1); d.data[0] = 255; d.data[7] = 9; box.size = [d.width, d.height, d.data.length, ctx.createImageData(d).data.length];',
+      'ctx.putImageData(d, 1, 2); ctx.putImageData(d, 1, 2, 0, 0, 2, 1);',
+      'ctx.drawImage("b.png", 1, 2); ctx.drawImage(other, 0, 0, 5, 5); ctx.drawImage(pic, 0, 0); ctx.drawImage(d, 3, 4);',
+      'loadImage("a.png"); box.loaded = [isImageLoaded("b.png"), isImageLoaded("a.png"), isImageLoading("a.png")];',
+      // (no OffscreenCanvas here: what getImageData reads is empty, of its size)
+      'var px = ctx.getImageData(0, 0, 2, 2); box.read = [px.width, px.height, px.data.length]; }',
+    ].join('\n');
+    runPlugin({ source: 'import MuseScore 3.0\nMuseScore {\n}', qml: true, func: '__leveAccept', accept, ids, rootNames: [] }, ask, quiet, () => {}, (b) => (back = b));
+    const data = { __data: [2, 1, btoa(String.fromCharCode(255, 0, 0, 0, 0, 0, 0, 9))] };
+    expect((back.art as { __paint: unknown[] }).__paint).toEqual([
+      ['beginPath'],
+      ['text', 'Ab', 4, 8],
+      ['fill'],
+      ['putImageData', data, 1, 2],
+      ['putImageData', data, 1, 2, 0, 0, 2, 1],
+      ['drawImage', { __url: 'b.png' }, 1, 2],
+      ['drawImage', { __item: 'other' }, 0, 0, 5, 5],
+      ['drawImage', { __url: 'c.png' }, 0, 0],
+      ['drawImage', data, 3, 4],
+    ]);
+    expect(back.art).toMatchObject({ __load: ['a.png'] });
+    expect(back.box).toMatchObject({ size: [2, 1, 8, 8], loaded: [true, false, true], read: [2, 2, 16] });
+  });
+
+  it('draws a text in the path when it is filled or stroked, a picture, and putImageData only with its dirty rectangle', () => {
+    const calls: unknown[][] = [];
+    const scratches: unknown[][][] = [];
+    const r: Replay = {
+      gradients: new Map(),
+      ratio: 2,
+      texts: [],
+      picture: (source) => ((source as { __url?: string }).__url === 'b.png' ? { image: 'B' as unknown as CanvasImageSource, width: 48, height: 40, scale: 1 } : (source as { __item?: string }).__item === 'o' ? { image: 'O' as unknown as CanvasImageSource, width: 5, height: 5, scale: 2 } : null),
+      scratch: (w, h) => {
+        const kept: unknown[][] = [['size', w, h]];
+        scratches.push(kept);
+        return { canvas: `S${scratches.length}` as unknown as CanvasImageSource, context: recorder(kept) };
+      },
+    };
+    const data = { __data: [4, 2, btoa('\0'.repeat(32))] };
+    replay(recorder(calls), [
+      ['=', 'font', 'bold 28px sans-serif'],
+      ['beginPath'],
+      ['text', 'Ab', 4, 40],
+      ['=', 'font', '12px serif'],
+      ['rect', 0, 0, 2, 2],
+      ['fill'],
+      ['stroke'],
+      ['beginPath'],
+      ['fill'],
+      ['drawImage', { __url: 'b.png' }, 80, 6],
+      ['drawImage', { __url: 'x.png' }, 80, 6],
+      ['drawImage', { __item: 'o' }, 1, 2, 3, 4],
+      ['drawImage', { __item: 'o' }, 1, 1, 2, 2, 0, 0, 4, 4],
+      ['putImageData', data, 1, 2],
+      ['putImageData', data, 10, 20, 1, 0, 9, 9],
+    ], r);
+    const drawn = calls.filter(([name]) => name !== '=' && name !== 'save' && name !== 'restore');
+    expect(drawn).toEqual([
+      ['beginPath'],
+      ['rect', 0, 0, 2, 2],
+      ['fill'],
+      ['fillText', 'Ab', 4, 40],
+      ['stroke'],
+      ['strokeText', 'Ab', 4, 40],
+      ['beginPath'],
+      ['fill'],
+      ['drawImage', 'B', 0, 0, 48, 40, 80, 6, 48, 40],
+      ['drawImage', 'O', 0, 0, 10, 10, 1, 2, 3, 4],
+      ['drawImage', 'O', 2, 2, 4, 4, 0, 0, 4, 4],
+      // (the dirty part, 3 by 2 from x 1, copied, then drawn from (1, 0) of the copy, as Qt does)
+      ['drawImage', 'S2', 1, 0, 3, 2, 10, 20, 3, 2],
+    ]);
+    // (the text in the font it was added with, on the baseline at its x)
+    expect(calls.slice(calls.findIndex((c) => c[0] === 'fillText') - 3, calls.findIndex((c) => c[0] === 'fillText'))).toEqual([
+      ['=', 'font', 'bold 28px sans-serif'],
+      ['=', 'textAlign', 'left'],
+      ['=', 'textBaseline', 'alphabetic'],
+    ]);
+    expect(scratches[1]).toEqual([['size', 3, 2], ['drawImage', 'S1', -1, -0]]);
+  });
+
+  it('draws My Canvas List: the header, the sections, the footer and the highlight of its list', async () => {
+    const { openQmlWindow } = await import('../../leve/src/qmlWindow');
+    const calls: unknown[][] = [];
+    (HTMLCanvasElement.prototype as unknown as { getContext: () => unknown }).getContext = () => recorder(calls);
+    openQmlWindow(listQml(), 'My Canvas List', worker(listQml()), 'canvas-list', async (path) => `blob:${path}`);
+    await settle();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog.pw-qml')!;
+    expect(dialog.querySelector('.pw-qml-note')).toBeNull();
+    const list = dialog.querySelector<HTMLElement>('.pw-qml-list')!;
+    expect([...list.children].map((e) => [e.className, e.textContent])).toEqual([
+      ['pw-qml-list-part', 'Instruments'],
+      ['pw-qml-list-part pw-qml-section', 'Woodwinds'],
+      ['pw-qml-item pw-qml-current', 'Flute'],
+      ['pw-qml-item', 'Oboe'],
+      ['pw-qml-list-part pw-qml-section', 'Brass'],
+      ['pw-qml-item', 'Horn'],
+      ['pw-qml-item', 'Trumpet'],
+      ['pw-qml-list-part', '4 instruments'],
+      ['pw-qml-highlight', ''],
+    ]);
+    expect(list.classList.contains('pw-qml-highlit')).toBe(true);
+    // (the Rectangles' colors: the section's label, and the highlight's with its radius)
+    expect(list.querySelector<HTMLElement>('.pw-qml-section > *')!.style.background).toBe('rgb(221, 227, 240)');
+    const highlight = list.querySelector<HTMLElement>('.pw-qml-highlight > *')!;
+    expect([highlight.style.background, highlight.style.borderRadius]).toEqual(['rgb(255, 216, 168)', '4px']);
+    expect(list.querySelector('.pw-qml-highlight')!.getAttribute('aria-hidden')).toBe('true');
+    // The canvas's onPaint: the text in its path, filled; its putImageData; the picture asked for (not loaded here)
+    expect(calls).toContainEqual(['fillText', 'Ab', 4, 40]);
+    expect(calls.some((c) => c[0] === 'drawImage')).toBe(true);
+    // A click on "Horn": the current item and the highlight follow
+    list.querySelectorAll<HTMLElement>('.pw-qml-item')[2].querySelector<HTMLElement>('.pw-qml-press')!.click();
+    await settle();
+    expect(list.querySelector('.pw-qml-item[aria-current="true"]')!.textContent).toBe('Horn');
+    expect(list.querySelector<HTMLElement>('.pw-qml-highlight')!.hidden).toBe(false);
   });
 });

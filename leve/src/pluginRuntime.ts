@@ -8,6 +8,7 @@
 // (Module.leveRunPlugin). A fraction (apiv1::Fraction) is a value here, with the same arithmetic as the engine's. A QML
 // plugin without a window (Note Names) is read as a script: its properties, its functions and its onRun (qmlScript).
 
+import { CANVAS_DEFAULTS, decodePixels, encodePixels, replay, type PixelData, type Pixels } from './qmlCanvas';
 import { qmlScript } from './qmlScript';
 import { buttonBoxModel } from './qmlTree';
 
@@ -70,13 +71,21 @@ export const fileIoText = (text: string): string => {
 
 /** Item L10q9: a Canvas's 2D context in the worker, which keeps what the script draws (each call and each property
  *  set) for the page to draw again on the window's canvas; its properties read back what was set. Gradients are
- *  numbered (`{ __g: n }`); measureText measures with the worker's own canvas when it has one. */
-function canvasContext(paint: unknown[][], kept: Record<string, unknown>): object {
-  const DEFAULTS: Record<string, unknown> = {
-    fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, lineCap: 'butt', lineJoin: 'miter', miterLimit: 10,
-    font: '10px sans-serif', textAlign: 'start', textBaseline: 'alphabetic', globalAlpha: 1, globalCompositeOperation: 'source-over',
-    shadowBlur: 0, shadowColor: 'rgba(0, 0, 0, 0)', shadowOffsetX: 0, shadowOffsetY: 0, lineDashOffset: 0,
-  };
+ *  numbered (`{ __g: n }`); measureText measures with the worker's own canvas when it has one.
+ *  Item L10q10: drawImage's picture is sent as `{ __url }` (a file's address, or an Image's source: Qt draws the
+ *  canvas's own copy of the Image's file), `{ __item }` (another Canvas, by its key) or `{ __data }` (a
+ *  CanvasImageData); createImageData makes a CanvasImageData (its `data` the RGBA bytes); getImageData reads the
+ *  canvas as the page last drew it (`control.__pixels`) with what this run drew since, on the worker's own canvas
+ *  (with the pictures the page loaded, `control.__images`, and the other canvases as the page drew them). */
+function canvasContext(
+  paint: unknown[][],
+  kept: Record<string, unknown>,
+  control: Record<string, unknown>,
+  keyOf: (value: unknown) => string | undefined,
+  byKey: (key: string) => Record<string, unknown> | undefined,
+): object {
+  const DEFAULTS = CANVAS_DEFAULTS;
+  const start = { ...kept };
   let gradients = Number(kept.__gradients) || 0;
   const color = (v: unknown): unknown => {
     if (typeof v === 'object' && v !== null && 'r' in v && 'g' in v && 'b' in v) {
@@ -84,6 +93,73 @@ function canvasContext(paint: unknown[][], kept: Record<string, unknown>): objec
       return `rgba(${Math.round(c.r * 255)}, ${Math.round(c.g * 255)}, ${Math.round(c.b * 255)}, ${c.a ?? 1})`;
     }
     return v;
+  };
+  const imageData = (w: unknown, h: unknown): PixelData => {
+    const width = Math.max(0, Math.round(Number(w) || 0));
+    const height = Math.max(0, Math.round(Number(h) || 0));
+    return { width, height, data: new Uint8ClampedArray(width * height * 4) };
+  };
+  const isImageData = (v: unknown): v is PixelData => typeof v === 'object' && v !== null && (v as PixelData).data instanceof Uint8ClampedArray;
+  /** A drawImage's picture, as it goes to the page */
+  const picture = (image: unknown): unknown => {
+    if (isImageData(image)) return { __data: encodePixels(image) };
+    if (typeof image === 'string') return { __url: image };
+    if (typeof image === 'object' && image !== null) {
+      const o = image as Record<string, unknown>;
+      if (o.canvas === true) {
+        const key = keyOf(o);
+        return key ? { __item: key } : null;
+      }
+      if (o.__image === true) return { __url: String(o.source ?? '') };
+    }
+    return null;
+  };
+  type Off = new (w: number, h: number) => { getContext(type: '2d'): OffscreenCanvasRenderingContext2D | null };
+  const Offscreen = (globalThis as { OffscreenCanvas?: Off }).OffscreenCanvas;
+  const scratch = (w: number, h: number) => {
+    const c = Offscreen ? new Offscreen(w, h).getContext('2d') : null;
+    return c ? { canvas: c.canvas as unknown as CanvasImageSource, context: c } : null;
+  };
+  /** The canvas as the page drew it, with what this run drew since: getImageData's */
+  const read = (x: number, y: number, w: number, h: number): PixelData => {
+    const out = imageData(w, h);
+    const width = Math.round(Number(control.width) || 0);
+    const height = Math.round(Number(control.height) || 0);
+    const context = Offscreen && width > 0 && height > 0 ? new Offscreen(width, height).getContext('2d') : null;
+    if (!context) return out;
+    const base = control.__pixels;
+    if (Array.isArray(base)) {
+      const shown = decodePixels(base as Pixels);
+      if (shown.width && shown.height) {
+        const data = context.createImageData(shown.width, shown.height);
+        data.data.set(shown.data);
+        context.putImageData(data, 0, 0);
+      }
+    }
+    const set = Object.entries(start).filter(([name]) => name in DEFAULTS).map(([name, v]) => ['=', name, v]);
+    replay(context, [...set, ...paint], {
+      gradients: new Map(),
+      ratio: 1,
+      texts: [],
+      picture: (source) => {
+        // (a file the page loaded, or another canvas as the page drew it; else left out of what is read)
+        const { __url: url, __item: item } = (source ?? {}) as { __url?: unknown; __item?: unknown };
+        const images = (control.__images ?? {}) as Record<string, unknown>;
+        const pixels = typeof url === 'string' ? images[url] : typeof item === 'string' ? byKey(item)?.__pixels : undefined;
+        if (!Array.isArray(pixels)) return null;
+        const image = decodePixels(pixels as Pixels);
+        const made = image.width && image.height ? scratch(image.width, image.height) : null;
+        if (!made) return null;
+        const data = made.context.createImageData(image.width, image.height);
+        data.data.set(image.data);
+        made.context.putImageData(data, 0, 0);
+        return { image: made.canvas, width: image.width, height: image.height, scale: 1 };
+      },
+      scratch,
+    });
+    const got = context.getImageData(x, y, out.width, out.height);
+    out.data.set(got.data);
+    return out;
   };
   let measurer: { font: string; measureText(text: string): { width: number } } | null | undefined;
   const target: Record<string, unknown> = {};
@@ -95,10 +171,7 @@ function canvasContext(paint: unknown[][], kept: Record<string, unknown>): objec
       if (name === 'canvas') return null;
       if (name === 'measureText') {
         return (text: unknown) => {
-          if (measurer === undefined) {
-            const Off = (globalThis as { OffscreenCanvas?: new (w: number, h: number) => { getContext(type: '2d'): unknown } }).OffscreenCanvas;
-            measurer = Off ? (new Off(1, 1).getContext('2d') as typeof measurer) : null;
-          }
+          if (measurer === undefined) measurer = Offscreen ? new Offscreen(1, 1).getContext('2d') : null;
           const font = String(kept.font ?? DEFAULTS.font);
           if (!measurer) return { width: String(text).length * (parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? '10') * 0.55) };
           measurer.font = font;
@@ -113,7 +186,21 @@ function canvasContext(paint: unknown[][], kept: Record<string, unknown>): objec
           return { __g: n, addColorStop: (offset: unknown, c: unknown) => void paint.push(['__stop', n, Number(offset), color(c)]) };
         };
       }
-      if (name === 'getImageData' || name === 'createImageData') return (_x: unknown, _y: unknown, w: unknown, h: unknown) => ({ width: Number(w) || 0, height: Number(h) || 0, data: [] });
+      // (Qt's: createImageData(w, h), or of another's size, empty; getImageData(x, y, w, h))
+      if (name === 'createImageData') return (w: unknown, h?: unknown) => (isImageData(w) ? imageData(w.width, w.height) : imageData(w, h));
+      if (name === 'getImageData') {
+        return (x: unknown, y: unknown, w: unknown, h: unknown) => {
+          const n = [x, y, w, h].map(Number);
+          if (!n.every(Number.isFinite) || n[2] <= 0 || n[3] <= 0) throw new Error('getImageData(): Invalid arguments');
+          return read(n[0], n[1], n[2], n[3]);
+        };
+      }
+      if (name === 'drawImage' || name === 'putImageData') {
+        return (image: unknown, ...args: unknown[]) => {
+          const source = name === 'putImageData' ? (isImageData(image) ? { __data: encodePixels(image) } : null) : picture(image);
+          if (source) paint.push([name, source, ...args.map(Number)]);
+        };
+      }
       if (name === 'isPointInPath' || name === 'isPointInStroke') return () => false;
       if (name === 'getLineDash') return () => (Array.isArray(kept.__dash) ? kept.__dash : []);
       return (...args: unknown[]) => {
@@ -215,12 +302,27 @@ function controlMethods(control: Record<string, unknown>, window: { ids: Record<
     const paint = (Array.isArray(control.__paint) ? control.__paint : (control.__paint = [])) as unknown[][];
     const kept = (typeof control.__ctx === 'object' && control.__ctx !== null ? control.__ctx : (control.__ctx = {})) as Record<string, unknown>;
     let context: object | null = null;
-    methods.getContext = (type) => (String(type).toLowerCase() === '2d' ? (context ??= canvasContext(paint, kept)) : null);
+    const keyOf = (value: unknown): string | undefined => Object.keys(window.ids).find((key) => window.ids[key] === value);
+    methods.getContext = (type) => (String(type).toLowerCase() === '2d' ? (context ??= canvasContext(paint, kept, control, keyOf, (key) => window.ids[key] as Record<string, unknown> | undefined)) : null);
     methods.requestPaint = () => void (control.__requestPaint = true);
     methods.markDirty = methods.requestPaint;
     methods.toDataURL = () => 'data:,';
-    methods.loadImage = () => undefined;
-    methods.isImageLoaded = () => false;
+    // Item L10q10: the canvas's pictures (QQuickCanvasItem::loadImage): the page loads them after the script, and
+    // emits imageLoaded when one is loaded; the ones loaded (`__loaded`) and failed (`__failed`) come from the page
+    const list = (name: string): string[] => (Array.isArray(control[name]) ? (control[name] as string[]) : []);
+    const url = (image: unknown): string => String(typeof image === 'object' && image !== null && (image as { __image?: unknown }).__image ? (image as { source?: unknown }).source : image);
+    methods.loadImage = (image) => {
+      const u = url(image);
+      if (!list('__loaded').includes(u) && !list('__load').includes(u)) control.__load = [...list('__load'), u];
+    };
+    methods.unloadImage = (image) => {
+      const u = url(image);
+      control.__load = list('__load').filter((x) => x !== u);
+      control.__loaded = list('__loaded').filter((x) => x !== u);
+    };
+    methods.isImageLoaded = (image) => list('__loaded').includes(url(image));
+    methods.isImageLoading = (image) => list('__load').includes(url(image));
+    methods.isImageError = (image) => list('__failed').includes(url(image));
   }
   if (control.fileDialog === true) {
     methods.open = () => void (control.__open = true);

@@ -549,6 +549,51 @@ textarea.pw-qml-area {
 .pw-qml-item > * {
   flex: 1 1 auto;
 }
+/* Item L10q10: a ListView's header, footer and section labels are in the list, as Qt's; its highlight goes behind
+   the current item (in place of the app's mark), following it as Qt's moves. */
+.pw-qml-list {
+  position: relative;
+}
+.pw-qml-list-part {
+  display: flex;
+  flex: none;
+  /* (in line with the items' text) */
+  padding: 0 10px;
+}
+.pw-qml-list-part > * {
+  flex: 0 1 auto;
+}
+.pw-qml-list-part,
+.pw-qml-list.pw-qml-highlit .pw-qml-item {
+  position: relative;
+  z-index: 1;
+}
+.pw-qml-list.pw-qml-highlit .pw-qml-item.pw-qml-current {
+  background: none;
+  color: inherit;
+}
+.pw-qml-highlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  display: flex;
+  pointer-events: none;
+  transition:
+    transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    height 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* (Qt sizes the highlight to the current item, over the size its QML gives) */
+.pw-qml-highlight > * {
+  flex: 1 1 auto;
+  width: auto !important;
+  height: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pw-qml-highlight {
+    transition: none;
+  }
+}
 .pw-qml-image,
 .pw-qml-canvas {
   display: block;

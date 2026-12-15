@@ -16551,4 +16551,76 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
     await context.close();
   });
+
+  // Item L10q10: the canvas's text in the path, its picture (loadImage, onImageLoaded), putImageData and getImageData;
+  // the list's header, footer, sections and highlight. The pixels read and the .mscx after Apply are the prototype's
+  // (.cache/leve/l10q10/proto.mjs).
+  test("Plugins: a user's plugin's canvas reads its pixels, and its list has a header, sections and a highlight", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    await context.addInitScript(() => localStorage.setItem('leve.plugins', '["musescore://extensions/v1/my canvas list/mycanvaslist.qml"]'));
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await start(page);
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Gerenciar plugins...' }).click();
+    const home = page.locator('[data-home="plugins"]');
+    await home.locator('input[webkitdirectory]').setInputFiles('tests/fixtures/plugins/user-windows/My Canvas List');
+    await expect(home.locator('.plug-note')).toHaveText('Instalado: My Canvas List.');
+
+    await openShort(page, 'tests/fixtures/import-names/real-pt-ms1-flute.mscz.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Ferramentas de composição/arranjo', exact: true }).click();
+    await page.getByRole('menu', { name: 'Ferramentas de composição/arranjo', exact: true }).getByRole('menuitem', { name: 'My Canvas List', exact: true }).click();
+    const win = page.getByRole('dialog', { name: 'My Canvas List' });
+    await expect(win).toBeVisible();
+    await expect(win.locator('.pw-qml-note')).toHaveCount(0);
+
+    // The list: its header, each section's label before its first item, the items, its footer
+    const list = win.getByRole('list');
+    await expect(list.locator(':scope > :not(.pw-qml-highlight)')).toHaveText(['Instruments', 'Woodwinds', 'Flute', 'Oboe', 'Brass', 'Horn', 'Trumpet', '4 instruments']);
+    await expect(list.getByRole('listitem')).toHaveText(['Flute', 'Oboe', 'Horn', 'Trumpet']);
+    // (the section's label: its Rectangle's color and size)
+    expect(await list.locator('.pw-qml-section > *').first().evaluate((e) => [getComputedStyle(e).backgroundColor, e.getBoundingClientRect().width, e.getBoundingClientRect().height])).toEqual(['rgb(221, 227, 240)', 180, 22]);
+    // The highlight behind the current item, the size of its row, in the highlight's color (not the app's mark)
+    const behind = async () => {
+      const [h, row] = await Promise.all([list.locator('.pw-qml-highlight').boundingBox(), list.locator('[aria-current="true"]').boundingBox()]);
+      return [h!.x - row!.x, h!.y - row!.y, h!.width - row!.width, h!.height - row!.height].map(Math.round);
+    };
+    await expect.poll(behind).toEqual([0, 0, 0, 0]);
+    expect(await list.locator('.pw-qml-highlight > *').evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgb(255, 216, 168)');
+    expect(await list.locator('[aria-current="true"]').evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+
+    // The canvas: the pixels its getImageData read, as the prototype's: the blue of putImageData and the picture's,
+    // drawn once loaded (onImageLoaded: requestPaint)
+    await expect(win.locator('.pw-qml-label:not(.pw-qml-list *)')).toHaveText('Pixels: 0,0,255,255 / 31,62,158,255');
+    const pixel = (x: number, y: number) => win.locator('canvas').evaluate((c: HTMLCanvasElement, [x, y]) => {
+      const ratio = c.width / c.clientWidth;
+      return [...c.getContext('2d')!.getImageData(Math.round(x * ratio), Math.round(y * ratio), 1, 1).data];
+    }, [x, y]);
+    expect(await pixel(65, 9)).toEqual([0, 0, 255, 255]);
+    expect(await pixel(104, 10)).toEqual([31, 62, 158, 255]);
+    // (the text in its path, filled red: some of its pixels)
+    const red = await win.locator('canvas').evaluate((c: HTMLCanvasElement) => {
+      const d = c.getContext('2d')!.getImageData(0, 0, Math.round(c.width * (55 / 140)), c.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] === 0xb3 && d[i + 1] === 0x26 && d[i + 2] === 0x1e) n++;
+      return n;
+    });
+    expect(red).toBeGreaterThan(50);
+
+    // "Oboe" clicked: the highlight follows; Apply writes it with the pixels read, as the prototype
+    await list.getByRole('listitem').nth(1).locator('.pw-qml-press').click();
+    await expect(list.locator('[aria-current="true"]')).toHaveText('Oboe');
+    await expect.poll(behind).toEqual([0, 0, 0, 0]);
+    await win.getByRole('button', { name: 'Apply' }).click();
+    await expect(win).toBeHidden();
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
+    const prototype = Buffer.from(readFileSync('tests/fixtures/plugins/canvas-list-flute-oboe.mscx', 'utf8').replace(/\r\n/g, '\n'), 'utf8').toString('latin1');
+    await expect.poll(mscx).toBe(prototype);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
 });

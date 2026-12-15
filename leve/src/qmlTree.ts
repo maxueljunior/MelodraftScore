@@ -177,7 +177,8 @@ function object(r: Reader, type: string): QmlNode {
       r.space();
       name = r.word();
     }
-    if (name === 'property') {
+    // ("property: …" in a group, as section { property: "family" }, is a property set, not declared)
+    if (name === 'property' && !/^\s*:/.test(s.slice(r.i, r.i + 40))) {
       r.space();
       let propType = r.word();
       if (s[r.i] === '<') {
@@ -220,10 +221,16 @@ function object(r: Reader, type: string): QmlNode {
     }
     r.space(false);
     if (s[r.i] === '{') {
-      // A child object (Type { … }), or a group of properties (anchors { … }, font { … }): left out
+      // A child object (Type { … }), or a group of properties (anchors { … }, section { … }): item L10q10, read as
+      // its dotted names (section.property, section.delegate), as QML reads them
       r.i++;
       const child = object(r, name);
       if (/^[A-Z]|\.[A-Z][\w$]*$/.test(name)) node.children.push(child);
+      else {
+        for (const [k, v] of child.props) node.props.set(`${name}.${k}`, v);
+        for (const [k, v] of child.objects) node.objects.set(`${name}.${k}`, v);
+        for (const [k, v] of child.handlers) node.handlers.set(`${name}.${k}`, v);
+      }
       continue;
     }
     if (s[r.i] === ':') {

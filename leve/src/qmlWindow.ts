@@ -24,6 +24,7 @@ import './propertyDialogs.css';
 import './pluginWindows.css';
 import { button } from './dialog';
 import { make, newId } from './dialogFields';
+import { encodePixels, replay, type Picture, type Pixels, type Replay } from './qmlCanvas';
 import { t } from './i18n';
 import type { PluginWrite } from './pluginRuntime';
 import { BUTTON_TYPES, buttonBoxModel, parseQml, typeName, type QmlNode } from './qmlTree';
@@ -108,8 +109,8 @@ const DEFAULTS: Record<Kind, Record<string, unknown>> = {
   message: { title: '', text: '' },
   settings: { category: '' },
   repeat: { model: 0, count: 0 },
-  list: { model: 0, count: 0, currentIndex: -1, spacing: 0, orientation: 2, width: NaN, height: NaN, implicitHeight: NaN },
-  image: { source: '', fillMode: 0, width: NaN, height: NaN, 'sourceSize.width': NaN, 'sourceSize.height': NaN },
+  list: { model: 0, count: 0, currentIndex: -1, spacing: 0, orientation: 2, width: NaN, height: NaN, implicitHeight: NaN, highlightFollowsCurrentItem: true },
+  image: { __image: true, source: '', fillMode: 0, width: NaN, height: NaN, 'sourceSize.width': NaN, 'sourceSize.height': NaN },
   canvas: { width: NaN, height: NaN, available: true, canvas: true },
   mouse: { hoverEnabled: false },
   // (QtQuick.Dialogs' FileDialog of Qt 6, with the names of Qt 5's too: fileUrl, selectExisting...)
@@ -154,6 +155,8 @@ const GLOBALS: Record<string, unknown> = {
   Text: { AlignLeft: 1, AlignRight: 2, AlignHCenter: 4, AlignJustify: 8, AlignTop: 32, AlignBottom: 64, AlignVCenter: 128, WordWrap: 1, Wrap: 4, NoWrap: 0, WrapAnywhere: 3, ElideRight: 1, ElideNone: 3, PlainText: 0, RichText: 1, AutoText: 2, StyledText: 4, MarkdownText: 3 },
   Image: { Stretch: 0, PreserveAspectFit: 1, PreserveAspectCrop: 2, Tile: 3, TileVertically: 4, TileHorizontally: 5, Pad: 6 },
   ListView: LIST_VIEW,
+  // (item L10q10: a ListView's section.criteria and section.labelPositioning)
+  ViewSection: { FullString: 0, FirstCharacter: 1, InlineLabels: 1, CurrentLabelAtStart: 2, NextLabelAtEnd: 4 },
   FileDialog: { OpenFile: 0, OpenFiles: 1, SaveFile: 2 },
   ButtonBoxModel: buttonBoxModel(),
   ui: { theme: {} },
@@ -250,6 +253,11 @@ interface Control {
   /** A Repeater's or a ListView's instances (their top controls), and the model they were made from */
   instances: Control[];
   made: string | null;
+  /** Item L10q10: a ListView's header, footer and highlight, and its sections' labels (by the item they start at) */
+  header?: Control;
+  footer?: Control;
+  highlight?: Control;
+  sections?: Map<number, Control>;
 }
 
 /** Opens the window of a user's plugin (`qml`: its file). `store`: where its Settings without a category are kept.
@@ -321,11 +329,14 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   }
   findModels(qmlFile.root);
   /** A Repeater's or ListView's delegate: its `delegate` (an object, or a Component's id), or its first child */
-  const delegateOf = (node: QmlNode): QmlNode | null => {
-    let d: QmlNode | null = node.objects.get('delegate') ?? components.get(node.props.get('delegate')?.trim() ?? '') ?? node.children[0] ?? null;
+  const delegateOf = (node: QmlNode): QmlNode | null => componentOf(node, 'delegate') ?? node.children[0] ?? null;
+  /** Item L10q10: a property of `node` that is a Component (header, footer, highlight, section.delegate): the object
+   *  it makes, given there or by a Component's id */
+  function componentOf(node: QmlNode, name: string): QmlNode | null {
+    let d: QmlNode | null = node.objects.get(name) ?? components.get(node.props.get(name)?.trim() ?? '') ?? null;
     if (d && typeName(d) === 'Component') d = d.children[0] ?? null;
     return d;
-  };
+  }
 
   // --- The tree read: each object's kind, state and bindings
   const walk = (node: QmlNode, parent: Control | null, inst: Instance | null = null): void => {
@@ -349,6 +360,8 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     byKey.set(key, c);
     const s: Record<string, unknown> = { visible: true, enabled: true, ...DEFAULTS[kind] };
     if (kind === 'area') s.textArea = true;
+    // (item L10q10: a Rectangle's color, radius and border, drawn when the QML gives them, and its size when a number)
+    if (type === 'Rectangle') Object.assign(s, { color: '', radius: 0, 'border.color': '', 'border.width': 1, width: NaN, height: NaN });
     if (kind === 'message') s.messageDialog = true;
     state[key] = s;
     for (const [name, expr] of node.props) {
@@ -379,6 +392,18 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
 
   // --- A Repeater's and a ListView's instances: its delegate made for each item, again when its model changes (its
   // old instances go, with the controls inside them)
+  /** Item L10q10: each item's section (QQuickViewSection::sectionString: the role section.property names, or its
+   *  first character with ViewSection.FirstCharacter) */
+  const sectionsOf = (c: Control, list: unknown[]): string[] => {
+    const property = evaluate(c.node.props.get('section.property') ?? "''", GLOBALS, {});
+    if (c.kind !== 'list' || typeof property !== 'string' || !property) return list.map(() => '');
+    const criteria = evaluate(c.node.props.get('section.criteria') ?? '0', GLOBALS, {});
+    return list.map((item) => {
+      const v = typeof item === 'object' && item !== null ? (item as Record<string, unknown>)[property] : undefined;
+      const text = v === undefined || v === null ? '' : String(v);
+      return criteria === 1 ? text.slice(0, 1) : text;
+    });
+  };
   const instantiate = (c: Control): boolean => {
     const list = items(c);
     const made = JSON.stringify(list);
@@ -402,22 +427,45 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     c.instances = [];
     const delegate = delegateOf(c.node);
     const s = state[c.key];
+    // (item L10q10: a ListView's header, footer, highlight and section labels, made again with its items)
+    const list_ = c.kind === 'list';
+    const made_ = (node: QmlNode | null, prefix: string, more: Record<string, unknown> = {}): Control | undefined => {
+      if (!node) return undefined;
+      const at = controls.length;
+      walk(node, c, { ctx: () => ({ ...(c.ctx?.() ?? {}), ...more }), locals: new Map(c.locals ?? []), prefix: `${prefix}${c.key}`, count: 0 });
+      return controls.length > at ? controls[at] : undefined;
+    };
+    c.header = list_ ? made_(componentOf(c.node, 'header'), '__h') : undefined;
+    c.sections = new Map();
+    const sectionOf = sectionsOf(c, list);
+    const sectionLabel = list_ ? componentOf(c.node, 'section.delegate') : null;
     if (delegate) {
       list.forEach((item, index) => {
         const roles = typeof item === 'object' && item !== null && !Array.isArray(item) ? (item as Record<string, unknown>) : {};
+        const section = sectionOf[index];
+        const previous = index > 0 ? sectionOf[index - 1] : '';
+        // (a section's label before its first item, as Qt's InlineLabels: where the section changes, and not empty)
+        if (sectionLabel && section && section !== previous) {
+          const label = made_(sectionLabel, `__s${index}_`, { section });
+          if (label) c.sections!.set(index, label);
+        }
         const ctx = (): Record<string, unknown> => ({
           ...(c.ctx?.() ?? {}),
           ...roles,
           index,
           modelData: item,
           model: { ...roles, index, modelData: item },
-          ...(c.kind === 'list' ? { ListView: { ...LIST_VIEW, isCurrentItem: Number(s.currentIndex) === index, view: s } } : {}),
+          ...(list_
+            ? { ListView: { ...LIST_VIEW, isCurrentItem: Number(s.currentIndex) === index, view: s, section, previousSection: previous, nextSection: sectionOf[index + 1] ?? '' } }
+            : {}),
         });
         const at = controls.length;
         walk(delegate, c, { ctx, locals: new Map(c.locals ?? []), prefix: `__i${c.key}_${index}`, count: 0 });
         if (controls.length > at) c.instances.push(controls[at]);
       });
     }
+    c.footer = list_ ? made_(componentOf(c.node, 'footer'), '__f') : undefined;
+    c.highlight = list_ ? made_(componentOf(c.node, 'highlight'), '__l') : undefined;
     s.count = list.length;
     s.__items = c.instances.map((i) => i.key);
     // (ListView: the first item is the current one once there are items, as Qt's)
@@ -690,6 +738,17 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     const [before, after] = aroundRun(how === 'open');
     const code = [before, accept, after].filter(Boolean).join('\n');
     const sent = idsOf();
+    // (item L10q10: each canvas's pixels and the pictures it loaded, for getImageData)
+    if (reads) {
+      for (const [key, canvas] of canvases) {
+        if (!sent[key]) continue;
+        const pixels = canvas.pixels();
+        if (pixels) sent[key].__pixels = pixels;
+        const images: Record<string, Pixels> = {};
+        for (const [url, image] of canvasImages.get(key) ?? []) if (image.ok) images[url] = (image.pixels ??= pixelsOfImage(image.img));
+        if (Object.keys(images).length) sent[key].__images = images;
+      }
+    }
     const rootBefore = root;
     const more = { completed: false as const, ...(Object.keys(root).length ? { root } : {}), rootNames, ...(Object.keys(files).length ? { files: { ...files } } : {}) };
     const back = code ? await run(code, sent, more).catch(() => null) : null;
@@ -715,6 +774,8 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
         delete s.__requestPaint;
         if (how !== 'paint') requestPaint(c);
       }
+      // (item L10q10: the pictures its loadImage asked for)
+      if (c.kind === 'canvas') for (const url of urlsOf(s, '__load')) loadImage(c, url);
       // (a FileDialog's open(), or visible set: the browser's file dialog)
       if (c.kind === 'filedialog' && (s.__open || s.visible === true)) {
         s.__open = false;
@@ -847,6 +908,72 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     const s = state[c.key];
     void runCode(handlerCode(c, ['onPaint'], [{ x: 0, y: 0, width: s.width, height: s.height }]), 'paint').finally(() => painting.delete(c));
   };
+  // --- Item L10q10: a Canvas's pictures (drawImage, loadImage) and the pixels getImageData reads. A file is loaded
+  // once for each canvas (QQuickCanvasItem::loadImage, by the address given); its imageLoaded comes when it is loaded
+  // or failed, and drawImage draws it only once it is loaded, as Qt's (a drawImage before loads it)
+  /** The plugin reads a canvas's pixels: each canvas keeps a copy at one pixel per unit, sent with each run */
+  const reads = /\bgetImageData\b/.test(qml);
+  const canvases = new Map<string, { el: HTMLCanvasElement; copy: HTMLCanvasElement | null; ratio: () => number; pixels: () => Pixels | null }>();
+  const canvasImages = new Map<string, Map<string, { img: HTMLImageElement; ok: boolean | null; pixels?: Pixels }>>();
+  const pixelsOfImage = (img: HTMLImageElement): Pixels => {
+    const made = scratch(img.naturalWidth, img.naturalHeight);
+    if (!made) return [0, 0, ''];
+    try {
+      made.context.drawImage(img, 0, 0);
+      return encodePixels(made.context.getImageData(0, 0, img.naturalWidth, img.naturalHeight));
+    } catch {
+      // (a picture of another site, which the browser will not read)
+      return [0, 0, ''];
+    }
+  };
+  const scratch = (w: number, h: number): { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D } | null => {
+    const el = document.createElement('canvas');
+    el.width = w;
+    el.height = h;
+    const context = el.getContext('2d');
+    return context ? { canvas: el, context } : null;
+  };
+  const urlsOf = (s: Record<string, unknown>, name: string): string[] => (Array.isArray(s[name]) ? (s[name] as string[]) : []);
+  const loadImage = (c: Control, url: string): void => {
+    const images = canvasImages.get(c.key) ?? new Map<string, { img: HTMLImageElement; ok: boolean | null; pixels?: Pixels }>();
+    canvasImages.set(c.key, images);
+    if (images.has(url)) return;
+    const entry = { img: new Image(), ok: null as boolean | null };
+    images.set(url, entry);
+    const s = state[c.key];
+    if (!urlsOf(s, '__load').includes(url)) s.__load = [...urlsOf(s, '__load'), url];
+    const done = (ok: boolean): void => {
+      entry.ok = ok;
+      const now = state[c.key];
+      if (!now || byKey.get(c.key) !== c || !el.isConnected) return;
+      now.__load = urlsOf(now, '__load').filter((u) => u !== url);
+      if (ok) now.__loaded = [...urlsOf(now, '__loaded'), url];
+      else now.__failed = [...urlsOf(now, '__failed'), url];
+      if (c.node.handlers.has('onImageLoaded')) fire(c, ['onImageLoaded'], []);
+    };
+    entry.img.addEventListener('load', () => done(true));
+    entry.img.addEventListener('error', () => done(false));
+    void pictureOf(url).then((src) => {
+      if (src) entry.img.src = src;
+      else done(false);
+    });
+  };
+  /** A drawImage's picture for the canvas `c` (on its copy: the other canvas's copy) */
+  const pictureFor = (c: Control, source: unknown, onCopy: boolean): Picture | null => {
+    if (typeof source !== 'object' || source === null) return null;
+    const { __url: url, __item: item } = source as { __url?: unknown; __item?: unknown };
+    if (typeof url === 'string') {
+      const loaded = canvasImages.get(c.key)?.get(url);
+      if (!loaded) loadImage(c, url);
+      return loaded?.ok ? { image: loaded.img, width: loaded.img.naturalWidth, height: loaded.img.naturalHeight, scale: 1 } : null;
+    }
+    const other = typeof item === 'string' ? canvases.get(item) : undefined;
+    const s = typeof item === 'string' ? state[item] : undefined;
+    if (!other || !s || !(Number(s.width) > 0 && Number(s.height) > 0)) return null;
+    if (onCopy && other.copy) return { image: other.copy, width: other.copy.width, height: other.copy.height, scale: 1 };
+    return { image: other.el, width: Number(s.width), height: Number(s.height), scale: other.ratio() };
+  };
+
   /** A number of the control's size: its own, else its Layout's */
   const sizeOf = (s: Record<string, unknown>, name: 'width' | 'height'): number => {
     const Name = name === 'width' ? 'Width' : 'Height';
@@ -918,6 +1045,23 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
           label = child.kind === 'label' || child.kind === 'check' || child.kind === 'radio' ? drawn : null;
         }
         c.paint = () => {
+          if (c.type === 'Rectangle') {
+            // (item L10q10: QML's "#AARRGGBB" is CSS's "#RRGGBBAA")
+            const css = (v: unknown): string => {
+              const text = String(v ?? '');
+              return /^#[0-9a-f]{8}$/i.test(text) ? `#${text.slice(3)}${text.slice(1, 3)}` : text;
+            };
+            box.style.background = css(s.color);
+            for (const name of ['width', 'height'] as const) {
+              const size = Number(s[name]);
+              box.style[name] = Number.isFinite(size) && size > 0 ? `${size}px` : '';
+            }
+            box.style.borderRadius = Number(s.radius) > 0 ? `${Number(s.radius)}px` : '';
+            const border = Number(s['border.width']);
+            // (Qt's pen: 1 wide and black, drawn once the QML gives either)
+            const pen = c.node.props.has('border.color') || c.node.props.has('border.width');
+            box.style.border = pen && border > 0 ? `${border}px solid ${css(s['border.color'] || 'black')}` : '';
+          }
           if (legend) {
             legend.textContent = String(s.title ?? '');
             legend.hidden = !s.title;
@@ -978,18 +1122,39 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
           set(c, 'currentIndex', to);
           fire(c, [], []);
         });
+        // (item L10q10: its header and footer, before and after the items; a section's label before the section's
+        // first item; its highlight behind the current item, in place of the app's mark)
+        let highlight: HTMLElement | null = null;
+        const part = (control: Control | undefined, className: string): HTMLElement | null => {
+          const drawn = control ? draw(control) : null;
+          if (!drawn) return null;
+          const wrap = make('div', className);
+          wrap.append(drawn);
+          return wrap;
+        };
         c.paint = () => {
           if (shownModel !== c.made) {
             shownModel = c.made;
             shownCurrent = -1;
-            rows = c.instances.map((instance) => {
+            const all: HTMLElement[] = [];
+            const head = part(c.header, 'pw-qml-list-part');
+            if (head) all.push(head);
+            rows = c.instances.map((instance, i) => {
+              const label = part(c.sections?.get(i), 'pw-qml-list-part pw-qml-section');
+              if (label) all.push(label);
               const row = make('div', 'pw-qml-item');
               row.setAttribute('role', 'listitem');
               const drawn = draw(instance);
               if (drawn) row.append(drawn);
+              all.push(row);
               return row;
             });
-            box.replaceChildren(...rows);
+            const foot = part(c.footer, 'pw-qml-list-part');
+            if (foot) all.push(foot);
+            highlight = part(c.highlight, 'pw-qml-highlight');
+            highlight?.setAttribute('aria-hidden', 'true');
+            box.classList.toggle('pw-qml-highlit', !!highlight);
+            box.replaceChildren(...all, ...(highlight ? [highlight] : []));
           }
           const current = Number(s.currentIndex);
           rows.forEach((row, i) => {
@@ -997,6 +1162,15 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
             if (i === current) row.setAttribute('aria-current', 'true');
             else row.removeAttribute('aria-current');
           });
+          if (highlight) {
+            const row = rows[current];
+            highlight.hidden = !row;
+            if (row && s.highlightFollowsCurrentItem !== false) {
+              highlight.style.transform = `translate(${row.offsetLeft}px, ${row.offsetTop}px)`;
+              highlight.style.width = `${row.offsetWidth}px`;
+              highlight.style.height = `${row.offsetHeight}px`;
+            }
+          }
           if (current !== shownCurrent) {
             shownCurrent = current;
             rows[current]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
@@ -1043,8 +1217,20 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
         canvas.className = 'pw-qml-canvas';
         let size = '';
         let context: CanvasRenderingContext2D | null = null;
-        const gradients = new Map<number, CanvasGradient>();
-        let ratio = 1;
+        const replayed: Replay = { gradients: new Map(), ratio: 1, texts: [], picture: (source) => pictureFor(c, source, false), scratch };
+        // (item L10q10: where the plugin reads its pixels, a copy at one pixel per unit, which getImageData reads)
+        const copy = reads ? document.createElement('canvas') : null;
+        let copyContext: CanvasRenderingContext2D | null = null;
+        const copied: Replay = { gradients: new Map(), ratio: 1, texts: [], picture: (source) => pictureFor(c, source, true), scratch };
+        const pixels = (): Pixels | null => {
+          try {
+            return copyContext && copy?.width && copy.height ? encodePixels(copyContext.getImageData(0, 0, copy.width, copy.height)) : null;
+          } catch {
+            // (a canvas the browser will not read: none)
+            return null;
+          }
+        };
+        canvases.set(c.key, { el: canvas, copy, ratio: () => replayed.ratio, pixels });
         c.paint = () => {
           let width = sizeOf(s, 'width');
           if (!Number.isFinite(width) && s['Layout.fillWidth'] === true) width = canvas.parentElement?.clientWidth ?? 0;
@@ -1055,20 +1241,28 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
           if (now !== size) {
             // (a new size: the canvas empty again, and its onPaint, as Qt's)
             size = now;
-            ratio = window.devicePixelRatio || 1;
+            const ratio = (replayed.ratio = window.devicePixelRatio || 1);
             canvas.width = Math.round(w * ratio);
             canvas.height = Math.round(h * ratio);
             canvas.style.width = `${w}px`;
             canvas.style.height = `${h}px`;
             context = canvas.getContext('2d');
             context?.setTransform(ratio, 0, 0, ratio, 0, 0);
+            replayed.texts = [];
+            if (copy) {
+              copy.width = w;
+              copy.height = h;
+              copyContext = copy.getContext('2d', { willReadFrequently: true });
+              copied.texts = [];
+            }
             s.width = w;
             s.height = h;
             if (w && h) requestPaint(c);
           }
           const drawing = s.__paint;
           if (Array.isArray(drawing) && drawing.length) {
-            if (context) replay(context, drawing as unknown[][], gradients, ratio);
+            if (context) replay(context, drawing as unknown[][], replayed);
+            if (copyContext) replay(copyContext, drawing as unknown[][], copied);
             s.__paint = [];
           }
         };
@@ -1351,74 +1545,4 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   opened = true;
   for (const c of paintWanted) requestPaint(c);
   paintWanted.clear();
-}
-
-/** Item L10q9: what a Canvas's onPaint drew in the worker, drawn on the window's canvas (`ratio`: the screen's pixels
- *  per CSS pixel). Qt's own calls are drawn as the browser's: ellipse(x, y, w, h), roundedRect, reset(). */
-function replay(context: CanvasRenderingContext2D, drawing: unknown[][], gradients: Map<number, CanvasGradient>, ratio: number): void {
-  const ctx = context as unknown as Record<string, unknown>;
-  const value = (v: unknown): unknown => (typeof v === 'object' && v !== null && '__g' in v ? (gradients.get(Number((v as { __g: unknown }).__g)) ?? 'transparent') : v);
-  const RESET: Record<string, unknown> = {
-    fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, lineCap: 'butt', lineJoin: 'miter', miterLimit: 10, font: '10px sans-serif',
-    textAlign: 'start', textBaseline: 'alphabetic', globalAlpha: 1, globalCompositeOperation: 'source-over', shadowBlur: 0,
-    shadowColor: 'rgba(0, 0, 0, 0)', shadowOffsetX: 0, shadowOffsetY: 0, lineDashOffset: 0,
-  };
-  for (const [name, ...args] of drawing) {
-    try {
-      const n = args.map(Number);
-      switch (name) {
-        case '=':
-          if (typeof args[0] === 'string' && args[0] in RESET) ctx[args[0]] = value(args[1]);
-          break;
-        case '__gradient': {
-          const [id, kind] = args as [number, string];
-          const a = n.slice(2);
-          const g =
-            kind === 'createLinearGradient'
-              ? context.createLinearGradient(a[0], a[1], a[2], a[3])
-              : kind === 'createRadialGradient'
-                ? context.createRadialGradient(a[0], a[1], a[2], a[3], a[4], a[5])
-                : // (Qt's createConicalGradient(x, y, angle), the browser's createConicGradient(angle, x, y))
-                  kind === 'createConicalGradient'
-                  ? context.createConicGradient(a[2], a[0], a[1])
-                  : context.createConicGradient(a[0], a[1], a[2]);
-          gradients.set(id, g);
-          break;
-        }
-        case '__stop':
-          gradients.get(n[0])?.addColorStop(n[1], String(args[2]));
-          break;
-        case 'setTransform':
-          context.setTransform(n[0] * ratio, n[1] * ratio, n[2] * ratio, n[3] * ratio, n[4] * ratio, n[5] * ratio);
-          break;
-        case 'resetTransform':
-          context.setTransform(ratio, 0, 0, ratio, 0, 0);
-          break;
-        case 'reset':
-          context.setTransform(ratio, 0, 0, ratio, 0, 0);
-          context.setLineDash([]);
-          context.beginPath();
-          for (const [k, v] of Object.entries(RESET)) ctx[k] = v;
-          break;
-        case 'ellipse':
-          if (args.length === 4) context.ellipse(n[0] + n[2] / 2, n[1] + n[3] / 2, Math.abs(n[2] / 2), Math.abs(n[3] / 2), 0, 0, Math.PI * 2);
-          else context.ellipse(n[0], n[1], n[2], n[3], n[4], n[5], n[6], !!args[7]);
-          break;
-        case 'roundedRect':
-          context.roundRect(n[0], n[1], n[2], n[3], [{ x: n[4], y: n[5] }]);
-          break;
-        case 'text':
-        case 'drawImage':
-        case 'putImageData':
-          // (a text in the path, and the pictures: not drawn)
-          break;
-        default: {
-          const fn = typeof name === 'string' ? ctx[name] : undefined;
-          if (typeof fn === 'function') (fn as (...a: unknown[]) => unknown).apply(context, args.map(value));
-        }
-      }
-    } catch {
-      // (a call the browser refuses: left out, as Qt leaves out a bad one)
-    }
-  }
 }
