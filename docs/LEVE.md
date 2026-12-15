@@ -68,10 +68,13 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
 - [ ] **L10q20. Os delegados, as funções e os fechos de uma janela de plugin [Opus]**: no Qt os itens de um Repeater ou ListView são refeitos durante o script (`itemAt` depois de mudar o modelo) e na ordem certa ao abrir; uma função ou um elemento da partitura em `property var` e o `Qt.binding` com variáveis locais continuam na execução seguinte; e dar valor a uma propriedade que não existe é erro (registro, L10q19).
+- [ ] **L14. Tirar o nome MuseScore [Sonnet]** (logo depois dos itens de plugins L10q; ao terminar, o orquestrador publica com `npm run deploy:leve`; decisão do usuário): de tudo o que o usuário vê, nos sete idiomas; só fica a frase de que o Notavia foi feito em cima do MuseScore (e os avisos da licença). Com um teste que barre o nome em texto novo.
+
+*Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
+
 - [ ] **L7q. O teste do Braille na tablatura que falha às vezes [Opus]**: `the Braille keys on a tablature, done again with one layout` volta com a pauta noutra largura (2116452, não 2268110) em 1 de cada 3 ou 4 vezes, já antes do L10q19; achar se é o motor ou o teste (registro, L10q19).
 - [ ] **L10p. Contas, nuvem e publicar (com o usuário) [Opus]**: Salvar na nuvem, Publicar, Compartilhar, Converter arquivo, a área Publicar.
 - [ ] **L10t. Ajuda e Sobre (com o usuário) [Sonnet]**: atualizações, diagnóstico, Sobre, acessibilidade, F1, configurações de fábrica e Aprender.
-- [ ] **L14. Tirar o nome MuseScore [Sonnet]** (depois das funções, antes dos acabamentos; decisão do usuário): de tudo o que o usuário vê, nos sete idiomas; só fica a frase de que o Notavia foi feito em cima do MuseScore (e os avisos da licença). Com um teste que barre o nome em texto novo.
 - [ ] **L2k36. Os espaços do grego e do cirílico de `segoe-greek` no `pdftotext` [Opus]**: linhas que o xpdf junta ou separa diferente do app.
 - [ ] **L2k28. O "♭" e o "♮" num texto em Segoe UI [Opus]**: a fonte do Windows que o app usa para eles, e os avanços.
 - [ ] **L2k12. O peso da tabela da Segoe UI [Opus]**: 123 KB com Brotli; baixar a parte fora do latim só quando usada.
@@ -107,6 +110,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - 2026-12-08 (usuário): as Paletas (L10g), as Propriedades (L10h) e o que se liga a elas (L10j, L10d, L10f) vêm primeiro na fila.
 - 2026-12-10 (usuário): o nome MuseScore não aparece no app, fora a frase de que ele foi feito em cima do MuseScore (L14). Vale para todo texto novo. Desde 2026-12-11, saem também as telas que só falam dele (Sobre, partes da Ajuda e do Aprender): não construí-las; a lista, com o usuário.
 - 2026-12-12 (usuário): a ordem da fila é: as funções; depois os itens "(com o usuário)" (L10p, L10t) e o L14; por último, só os acabamentos (L2k, L4t, L4w, L4z, L2h, L9b2, L9c2).
+- 2026-12-15 (usuário): a ordem agora é: os itens de plugins (L10q), o L14 e publicar uma versão nova. O L7q, o L10p, o L10t e os acabamentos ficam adiados, sem sair do escopo. Troca a ordem de 2026-12-12.
 
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
 
