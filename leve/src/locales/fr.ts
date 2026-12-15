@@ -74,6 +74,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   guideOpen: 'Ouvrir le guide',
   guideHide: 'Masquer (le guide reste dans Aide et dans Apprendre)',
   publishNotYet: 'Publier : pas encore disponible',
+  restoreTitle: 'La dernière visite s’est terminée avec des modifications non enregistrées.',
+  restoreText: 'Voulez-vous restaurer %1 ? Enregistrer ou fermer une partition supprime sa copie.',
   starting: 'Démarrage…',
   ready: 'Prêt.',
   opening: 'Ouverture de %1…',
@@ -227,6 +229,7 @@ const notes: Record<NoteKey, string> = {
   prefsFontDefault: 'Celle de l’application',
   prefsFontsNote: 'Seules les polices installées sur cet ordinateur sont listées ; le texte change tout de suite.',
   prefsThemeFixed: 'Le thème suit maintenant le système. Désactivez cette option pour en choisir un.',
+  prefsSaveLead: 'Une copie de chaque partition aux modifications non enregistrées est conservée dans ce navigateur, et l’application propose de la restaurer à la prochaine ouverture. Enregistrer ou fermer une partition supprime sa copie ; rien ne quitte votre appareil. L’enregistrement dans le cloud et la publication ne sont pas encore disponibles.',
 };
 
 /** French typography (DESIGN.md): a no-break space before : ; ? ! and », and after «, so the mark never starts a line. */

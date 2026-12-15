@@ -9,16 +9,17 @@ import { shownShortcut } from './browserKeys';
 import { button } from './dialog';
 import { PALETTE_SCALE_RANGE, PALETTE_SCALE_STORE, paletteScaling } from './paletteScale';
 import { canChooseFolder, chooseFolder, keepFolder, pluginsFolderName } from './computerFolder';
-import { id, lead, n, offNote, section, tr, type Draft, type PreferencesHost } from './preferencesDialog';
+import { checkbox, id, lead, n, numberField, offNote, section, tr, type Draft, type PreferencesHost } from './preferencesDialog';
 import { parseShortcutsXml, sequencesOf, shortcutsXml, userShortcuts, type ShortcutRow } from './shortcutStore';
 
-type PageName = 'shortcuts' | 'folders' | 'advanced';
+type PageName = 'shortcuts' | 'folders' | 'advanced' | 'cloud';
 
 /** Builds a page into the dialog's panel, unless another page took the panel while this file was downloaded */
 export function buildPage(name: PageName, panel: HTMLElement, draft: Draft, host: PreferencesHost): void {
   if (panel.dataset.page !== (name === 'folders' ? 'general-folders' : name) || panel.childElementCount) return;
   if (name === 'shortcuts') buildShortcuts(panel, draft, host);
   else if (name === 'folders') buildFolders(panel, draft);
+  else if (name === 'cloud') buildSaveAndPublish(panel, draft);
   else buildAdvanced(panel, draft);
 }
 
@@ -50,6 +51,27 @@ function searchField(label: string, value: string, change: (text: string) => voi
   input.value = value;
   input.addEventListener('input', () => change(input.value));
   return input;
+}
+
+// --- Save & publish (item L10r3)
+
+/** SaveAndPublishPreferencesPage.qml: the Auto save section (AutoSaveSection.qml): the box and the minutes between copies
+ *  (1 to 100). The desktop's Save to cloud and Publish sections need an account (item L10p) and are not drawn. */
+function buildSaveAndPublish(panel: HTMLElement, draft: Draft): void {
+  lead(panel, n('prefsSaveLead'));
+  const auto = section(tr('asSection'));
+  const row = document.createElement('div');
+  row.className = 'pp-inline';
+  const minutes = numberField(null, draft.app.autoSaveInterval, { min: 1, max: 100, unit: tr('asMin') }, (value) => (draft.app.autoSaveInterval = value));
+  minutes.input.setAttribute('aria-label', tr('asEvery'));
+  minutes.input.disabled = !draft.app.autoSaveEnabled;
+  const every = checkbox(tr('asEvery'), draft.app.autoSaveEnabled, (on) => {
+    draft.app.autoSaveEnabled = on;
+    minutes.input.disabled = !on;
+  });
+  row.append(every, minutes.el);
+  auto.append(row);
+  panel.append(auto);
 }
 
 // --- Shortcuts

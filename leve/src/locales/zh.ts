@@ -73,6 +73,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   guideOpen: '打开向导',
   guideHide: '隐藏（向导仍在帮助和学习中）',
   publishNotYet: '发布：暂不可用',
+  restoreTitle: '上次使用结束时有未保存的更改。',
+  restoreText: '要恢复%1吗？保存或关闭乐谱后，它的副本会被删除。',
   starting: '正在启动…',
   ready: '就绪。',
   opening: '正在打开 %1…',
@@ -229,6 +231,7 @@ const locale: Locale = {
     prefsFontDefault: '应用自带',
     prefsFontsNote: '只列出此电脑上已安装的字体；文字会立即改变。',
     prefsThemeFixed: '主题现在跟随系统。关闭后才能选择。',
+    prefsSaveLead: '每份有未保存更改的乐谱都会在此浏览器中保留一份副本，下次打开应用时会提示恢复。保存或关闭乐谱后，其副本会被删除；任何内容都不会离开您的设备。云端保存和发布暂不可用。',
   },
 };
 export default locale;

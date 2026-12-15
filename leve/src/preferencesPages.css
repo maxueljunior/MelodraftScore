@@ -105,3 +105,11 @@
     margin-left: 0;
   }
 }
+
+/* Item L10r3: Save & publish's Auto save: the box and its minutes on a line */
+.pp-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}

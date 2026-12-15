@@ -77,6 +77,7 @@ const NOTES = {
     prefsFontDefault: 'The app’s own',
     prefsFontsNote: 'Only typefaces installed on this computer are listed; the text changes at once.',
     prefsThemeFixed: 'The theme follows the system now. Turn it off to choose one.',
+    prefsSaveLead: 'A copy of each score with changes you have not saved is kept in this browser, and the app offers to restore it the next time you open it. Saving or closing a score removes its copy; nothing leaves your device. Saving to the cloud and publishing are not available yet.',
   },
   pt: {
     prefsImportLead: 'Estas configurações valem quando você abre um arquivo de outro programa, como MusicXML, MIDI ou MEI. Uma partitura já aberta fica como foi aberta.',
@@ -131,6 +132,7 @@ const NOTES = {
     prefsFontDefault: 'A do próprio app',
     prefsFontsNote: 'Só aparecem as fontes instaladas neste computador; o texto muda na hora.',
     prefsThemeFixed: 'O tema segue o sistema agora. Desligue para escolher um.',
+    prefsSaveLead: 'Uma cópia de cada partitura com alterações não salvas fica guardada neste navegador, e o app oferece restaurá-la na próxima vez que você o abrir. Ao salvar ou fechar a partitura, a cópia é removida; nada sai do seu aparelho. Salvar na nuvem e publicar ainda não estão disponíveis.',
   },
 } as const;
 export type NoteKey = keyof (typeof NOTES)['en'];
@@ -1129,7 +1131,7 @@ const midiMappingPage: Page = {
 };
 
 /** Item L10r: the pages of preferencesPages.ts, downloaded when first shown */
-const lazyPage = (name: 'shortcuts' | 'folders' | 'advanced'): Page => ({
+const lazyPage = (name: 'shortcuts' | 'folders' | 'advanced' | 'cloud'): Page => ({
   build(panel, draft, host) {
     void import('./preferencesPages').then(({ buildPage }) => buildPage(name, panel, draft, host));
   },
@@ -1157,6 +1159,8 @@ const PAGES: Record<string, Page> = {
   shortcuts: lazyPage('shortcuts'),
   'general-folders': lazyPage('folders'),
   advanced: lazyPage('advanced'),
+  // (item L10r3)
+  cloud: lazyPage('cloud'),
 };
 
 /** Opens Edit > Preferences. The keyboard goes back to `opener` when it closes; `host` applies what changed. `open`: the

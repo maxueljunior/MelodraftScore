@@ -73,6 +73,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   guideOpen: 'Abrir la guía',
   guideHide: 'Ocultar (la guía sigue en Ayuda y en Aprender)',
   publishNotYet: 'Publicar: aún no disponible',
+  restoreTitle: 'La última visita terminó con cambios sin guardar.',
+  restoreText: '¿Quiere restaurar %1? Al guardar o cerrar una partitura, se elimina su copia.',
   starting: 'Iniciando…',
   ready: 'Listo.',
   opening: 'Abriendo %1…',
@@ -229,6 +231,7 @@ const locale: Locale = {
     prefsFontDefault: 'La de la propia aplicación',
     prefsFontsNote: 'Solo aparecen las fuentes instaladas en este equipo; el texto cambia al instante.',
     prefsThemeFixed: 'El tema sigue ahora al sistema. Desactive esa opción para elegir uno.',
+    prefsSaveLead: 'Se guarda en este navegador una copia de cada partitura con cambios sin guardar, y la aplicación ofrece restaurarla la próxima vez que la abra. Al guardar o cerrar una partitura se elimina su copia; nada sale de su dispositivo. Guardar en la nube y publicar aún no están disponibles.',
   },
 };
 export default locale;

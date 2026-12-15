@@ -313,6 +313,11 @@ interface OpenScore {
    *  (ProjectAudioSettings, the mute and solo) set it, and are that something (`changedOutsideStack`). */
   needSave?: boolean;
   changedOutsideStack?: boolean;
+  /** Item L10r3 (auto save): how many edits came through the page, and what the copy kept in the browser (autosave.ts)
+   *  was written at (`autoSig`, undefined when there is none): a score needs a new copy when it has changes and its
+   *  signature is not that one. */
+  rev?: number;
+  autoSig?: string;
   /** File > Export's parts selected when it last closed (ExportInfo::notations, item L7b), by name ('' the score). */
   exportSelection?: string[];
   /** Where File > Export last wrote for this score: the file chosen, or the folder (ExportDialogModel::m_exportPath,
@@ -527,7 +532,7 @@ interface FromFolder {
 /** Opens a file: from the device, a drop, or the recent list. An .mscx picked on the device is the main file of an
  *  uncompressed score folder, and the page asks for that folder too (item L6e); one from the recent list comes with
  *  the folder's files the list kept. `handle`: the file on the device, from the browser's open dialog or the list. */
-async function openFile(file: Blob, name: string, id: string, modified: number, from?: FromFolder, handle?: FileSystemFileHandle): Promise<void> {
+async function openFile(file: Blob, name: string, id: string, modified: number, from?: FromFolder, handle?: FileSystemFileHandle, restored = false): Promise<void> {
   const suffix = suffixOf(name);
   if (!OPEN_SUFFIXES.includes(suffix)) {
     const format = NOT_YET_FORMATS[suffix];
@@ -641,13 +646,19 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
       score.needSave = true;
       score.changedOutsideStack = true;
     }
+    // Item L10r3: a copy kept by auto save is the score as it was left, not the file: not saved, outside the undo stack
+    if (restored) {
+      score.needSave = true;
+      score.changedOutsideStack = true;
+      score.autoSig = '';
+    }
     scores.push(score);
     toast.textContent = '';
     await activate(score);
     // The score takes the focus, so the arrows and Page Down scroll it.
     if (current === score) desk.focus({ preventScroll: true });
     if (alone) tell(t('withoutFolder', name));
-    void putRecentFrom(score, file, modified);
+    if (!restored) void putRecentFrom(score, file, modified);
   } catch (error) {
     desk.dataset.state = 'error';
     if (engineCancelled(error)) {
@@ -988,6 +999,8 @@ async function openInEngineNow(score: OpenScore): Promise<void> {
  *  that score go and opens it again (item L7e): its mixer, its selection (item L5j2) and its note input (item L7g). */
 async function keepLeaving(score: OpenScore): Promise<void> {
   await keepMixer(score);
+  // (item L10r3: the copy of its changes is written before the engine lets it go)
+  await autosaveScore(score);
   score.selection = (await engine.request('selectionSave', {}).catch(() => '')) || undefined;
   score.noteInput = (await engine.request('noteInputState', {}).catch(() => '')) || undefined;
 }
@@ -1226,6 +1239,7 @@ async function layoutAction(op: PartOp): Promise<void> {
  *  engine's layouts laid out (`result.pages`); and with no `op`, keys that did not change the score but whose layouts
  *  laid pages out. */
 function notationEdited(score: OpenScore, op: PartOp | null, result: ShownNotation): void {
+  score.rev = (score.rev ?? 0) + 1;
   if (op) score.partOps.push(op);
   if (result.parts.index !== score.parts.index) score.needSave = !result.parts.clean || !!score.changedOutsideStack;
   if (!(samePages(score, result) || resizedPages(score, result)) || score !== current) {
@@ -1887,6 +1901,8 @@ const preferencesHost: PreferencesHost = {
     // (item L9r23: useNewPercussionPanelChanged updates both panels and the Percussion panel's action)
     const legacyChanged = prefs.useNewPercussionPanel !== appPrefs.useNewPercussionPanel;
     appPrefs = prefs;
+    // (item L10r3: the timer with the new interval, or none)
+    scheduleAutosave();
     if ((autoShowChanged || legacyChanged) && selectionShown) updatePercussionPanelVisibility(selectionShown, true);
     if (legacyChanged) {
       showPercussionChoice();
@@ -1914,6 +1930,7 @@ const preferencesHost: PreferencesHost = {
     outputDevice = null;
     void playTo(null).catch(() => {});
     appPrefs = loadAppPrefs();
+    scheduleAutosave();
     // (item L9k: the piano keyboard back to 88 keys)
     piano?.numberOfKeysChanged();
     // (item L9r20: the Percussion panel's Notation preview back to pad names)
@@ -2012,6 +2029,7 @@ function keep(score: OpenScore, name: string, bytes: Uint8Array, bytesName = nam
   // NotationProject::markAsSaved (setNeedSave(false) also forgets the changes outside the undo stack)
   score.needSave = false;
   score.changedOutsideStack = false;
+  forgetAutosave(score);
   renderTabs();
   if (score === current) showTitle(score);
   if (bytesName === name) void putRecentFrom(score, new Blob([bytes.slice()]), modified);
@@ -2046,6 +2064,94 @@ async function saveFolder(
     keep(score, `${name}.mscx`, file.bytes, `${name}.mscz`);
   }
   tell(t('saved', `${dir.name}/${name}.mscx`));
+}
+
+// --- Item L10r3: auto save (Preferences > Save & publish; ProjectAutoSaver). Every "Auto save every" minutes, the score
+// shown, when it has changes not saved and none written since, is written as a .mscz into this browser (autosave.ts);
+// a score left for another tab is written first (keepLeaving); the copy goes when the score is saved or closed, and the
+// next visit offers the copies that are left (offerRestore). Only the score the engine has open can be written: the
+// others were written when they were left.
+
+/** autosave.ts's AUTOSAVE_FLAG: set while a copy is kept (the module itself is downloaded only when it is needed). */
+const AUTOSAVE_FLAG = 'leve.autosave';
+
+/** What a score's changes are, to know whether the copy kept is the last one. */
+const autoSigOf = (score: OpenScore): string => `${score.parts.index}|${score.rev ?? 0}|${score.changedOutsideStack ? 1 : 0}`;
+
+let autosaveLoad: Promise<typeof import('./autosave')> | null = null;
+const loadAutosave = () => (autosaveLoad ??= import('./autosave'));
+
+/** Writes the copy of `score`, which the engine has open, when it has changes that no copy has. */
+async function autosaveScore(score: OpenScore): Promise<void> {
+  if (!appPrefs.autoSaveEnabled || !scores.includes(score)) return;
+  if (!score.needSave) {
+    // ProjectAutoSaver::update: a score back at its saved state has no use for the copy
+    forgetAutosave(score);
+    return;
+  }
+  const sig = autoSigOf(score);
+  if (sig === score.autoSig) return;
+  try {
+    const [file] = (await engine.request('write', { format: 'mscz', name: score.title })).files;
+    // (saved or closed while it was written: the copy must not come back)
+    if (!file || !scores.includes(score) || !score.needSave) return;
+    const { putAutosave } = await loadAutosave();
+    if (await putAutosave({ id: score.id, name: `${score.title}.mscz`, saved: Date.now(), bytes: file.bytes.slice().buffer })) score.autoSig = sig;
+  } catch (error) {
+    console.warn('the copy was not kept', error);
+  }
+}
+
+/** The score was saved or closed (or is back at its saved state): its copy is no use. */
+function forgetAutosave(score: OpenScore): void {
+  if (score.autoSig === undefined) return;
+  score.autoSig = undefined;
+  void loadAutosave().then(({ deleteAutosave }) => deleteAutosave(score.id));
+}
+
+/** The timer's turn: the score shown. Not while a save, an opening or a switch is under way. */
+async function autosaveTick(): Promise<void> {
+  const score = current;
+  if (!score || saving || creating || desk.dataset.state === 'opening') return;
+  await switching;
+  if (score !== current || inEngineScore() !== score) return;
+  await autosaveScore(score);
+}
+
+let autosaveTimer = 0;
+/** (Re)starts the timer with the interval of the settings, or stops it when auto save is off. */
+function scheduleAutosave(): void {
+  clearTimeout(autosaveTimer);
+  autosaveTimer = 0;
+  if (!appPrefs.autoSaveEnabled) return;
+  autosaveTimer = window.setTimeout(() => void autosaveTick().finally(scheduleAutosave), appPrefs.autoSaveInterval * 60_000);
+}
+
+/** At the start: the copies the last visit left (a score with changes that was not saved nor closed), offered back as the
+ *  desktop offers the session of a run that quit unexpectedly. Yes opens each one, with its changes marked not saved
+ *  (and not in the recent list: the copy is not the file); No removes them; Esc leaves them for the next visit. */
+async function offerRestore(): Promise<void> {
+  let kept = false;
+  try {
+    kept = !!localStorage.getItem(AUTOSAVE_FLAG);
+  } catch {
+    // (no storage here: nothing was kept)
+  }
+  if (!kept) return;
+  const { listAutosaves, deleteAutosave } = await loadAutosave();
+  const copies = await listAutosaves();
+  if (!copies.length) return void deleteAutosave();
+  const { ask } = await import('./dialog');
+  const names = copies.map((copy) => copy.name.replace(/\.mscz$/i, '')).join(', ');
+  const answer = await ask(t('restoreTitle'), t('restoreText', names), [
+    { label: t('no'), value: 'no' },
+    { label: t('yes'), value: 'yes', primary: true },
+  ]);
+  if (answer === 'no') return void deleteAutosave();
+  if (answer !== 'yes') return;
+  for (const copy of copies) {
+    await openFile(new File([copy.bytes], copy.name, { type: MSCZ_MIME, lastModified: copy.saved }), copy.name, copy.id, copy.saved, undefined, undefined, true);
+  }
 }
 
 let saving = false;
@@ -2389,6 +2495,7 @@ async function closeScore(score: OpenScore | null = current): Promise<void> {
 function dropScore(score: OpenScore): void {
   const at = scores.indexOf(score);
   scores.splice(at, 1);
+  forgetAutosave(score);
   // Item L7e: the engine lets it go now (kept, or the one open), before another tab comes
   if (scores.length && (engineOpen === score.key || engineKept.has(score.key))) {
     void engine.request('drop', { key: score.key }).then((held) => heldByEngine(held.held), () => {});
@@ -3576,6 +3683,7 @@ function showMixer(): void {
           // ProjectAudioSettings::settingsChanged and the mute and solo mark the desktop's score not saved, outside
           // the undo stack (m_hasNonUndoStackChanges)
           inEngine.changedOutsideStack = true;
+          inEngine.rev = (inEngine.rev ?? 0) + 1;
           if (!inEngine.needSave) {
             inEngine.needSave = true;
             renderTabs();
@@ -6035,6 +6143,7 @@ function noteAction(code: string, args?: string, pasted?: string, midi = false):
     // desktop leaves its "not saved" as it was, decision 2 of L9r11)
     if (result.outsideStack) {
       score.changedOutsideStack = true;
+      score.rev = (score.rev ?? 0) + 1;
       if (!score.needSave) {
         score.needSave = true;
         renderTabs();
@@ -7278,6 +7387,8 @@ Object.assign(window, {
   },
   // Item L9r20: the Percussion panel's notation previews drawn now, for tools/leve/check-percussion-preview.mjs
   levePercussionPreviews: () => percussion?.drawnPreviews() ?? [],
+  // Item L10r3: the auto save's turn now, for the browser test (the timer's least interval is a minute)
+  leveAutosaveNow: () => autosaveTick(),
   // Item L9c: once every key pressed so far has its answer (the actions, the selection's requests and the tab
   // switches), for tools/leve/check-note-input-app.mjs
   leveIdle: async () => {
@@ -7288,3 +7399,7 @@ Object.assign(window, {
     }
   },
 });
+
+// Item L10r3: auto save runs from the start, and the copies the last visit left are offered once the engine is up
+scheduleAutosave();
+void ready.then(() => offerRestore(), () => {});

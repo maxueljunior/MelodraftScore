@@ -73,6 +73,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   guideOpen: 'ガイドを開く',
   guideHide: '隠す（ガイドはヘルプと学習に残ります）',
   publishNotYet: '公開：まだ利用できません',
+  restoreTitle: '前回の利用は、保存されていない変更を残して終わりました。',
+  restoreText: '%1を復元しますか？スコアを保存するか閉じると、そのコピーは削除されます。',
   starting: '起動しています…',
   ready: '準備完了。',
   opening: '%1 を開いています…',
@@ -229,6 +231,7 @@ const locale: Locale = {
     prefsFontDefault: 'アプリ標準',
     prefsFontsNote: 'このコンピューターにインストールされているフォントだけが表示されます。文字はすぐに変わります。',
     prefsThemeFixed: 'テーマは今、システムに合わせています。選ぶには、これをオフにしてください。',
+    prefsSaveLead: '保存されていない変更があるスコアのコピーはこのブラウザーに保管され、次にアプリを開いたときに復元を提案します。スコアを保存するか閉じると、そのコピーは削除されます。データが端末の外に出ることはありません。クラウドへの保存と公開は、まだ利用できません。',
   },
 };
 export default locale;

@@ -115,6 +115,11 @@ export interface AppPrefs {
   preferredScoreCreationMode: ScoreCreationMode;
   /** Item L10n: View > Navigator (AppShellConfiguration::isNotationNavigatorVisible, a ui setting, hidden by default). */
   navigatorVisible: boolean;
+  /** Item L10r3: project/autoSaveEnabled and project/autoSaveInterval (ProjectConfiguration, on and 5 minutes by default),
+   *  Preferences > Save & publish > "Auto save every" 1 to 100 min: a copy of each score with changes, kept in this browser
+   *  (autosave.ts) and offered back at the next visit. */
+  autoSaveEnabled: boolean;
+  autoSaveInterval: number;
 }
 
 /** PreferredScoreCreationMode (iprojectconfiguration.h), as NewScoreModel names it. */
@@ -183,6 +188,8 @@ export const APP_DEFAULTS: Readonly<AppPrefs> = {
   pianoKeyboardNumberOfKeys: 88,
   preferredScoreCreationMode: 'FromInstruments',
   navigatorVisible: false,
+  autoSaveEnabled: true,
+  autoSaveInterval: 5,
 };
 
 /** The settings of items L9r13 and L9r14 that are on or off. */
@@ -270,6 +277,11 @@ export function loadAppPrefs(): AppPrefs {
     // (item L9k: PianoKeyboardView::setNumberOfKeys takes these only)
     if ([128, 88, 61, 49, 25].includes(kept.pianoKeyboardNumberOfKeys as number)) prefs.pianoKeyboardNumberOfKeys = kept.pianoKeyboardNumberOfKeys!;
     if (typeof kept.navigatorVisible === 'boolean') prefs.navigatorVisible = kept.navigatorVisible;
+    // (item L10r3: IncrementalPropertyControl, 1 to 100 min, in whole numbers)
+    if (typeof kept.autoSaveEnabled === 'boolean') prefs.autoSaveEnabled = kept.autoSaveEnabled;
+    if (typeof kept.autoSaveInterval === 'number' && kept.autoSaveInterval >= 1 && kept.autoSaveInterval <= 100) {
+      prefs.autoSaveInterval = Math.round(kept.autoSaveInterval);
+    }
     if (kept.preferredScoreCreationMode === 'FromInstruments' || kept.preferredScoreCreationMode === 'FromTemplate') {
       prefs.preferredScoreCreationMode = kept.preferredScoreCreationMode;
     }

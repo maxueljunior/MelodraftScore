@@ -747,6 +747,8 @@ const prefsSources = ['PreferencesDialog.qml', 'importpreferencesmodel.cpp', 'in
   'internal/FoldersSection.qml', 'folderspreferencesmodel.cpp', '../../../../palette/internal/paletteconfiguration.cpp',
   // Appearance (item L10r2)
   'AppearancePreferencesPage.qml', 'internal/ThemesSection.qml', 'internal/AccentColorsSection.qml', 'internal/PageSection.qml', 'internal/ColorAndWallpaperSection.qml',
+  // Save & publish (item L10r3: only the Auto save section)
+  'internal/AutoSaveSection.qml',
   'internal/UiFontSection.qml', 'internal/UiColorsSection.qml', 'internal/ThemeAdditionalOptionsSection.qml', '../../../../framework/ui/internal/themeconverter.cpp']
   .map((file) => readFileSync(join(prefsDir, file), 'utf8'))
   .join('\n')
@@ -934,6 +936,10 @@ const PREFS_TEXTS = {
   apDark: ['ui', 'Dark'],
   apWhite: ['ui', 'White'],
   apBlack: ['ui', 'Black'],
+  // Save & publish > Auto save (AutoSaveSection.qml), item L10r3
+  asSection: ['preferences', 'Auto save'],
+  asEvery: ['preferences', 'Auto save every'],
+  asMin: ['global', 'min'],
 };
 /** The app in English (US) shows MuseScore's en_US translation, which renames a few of the source's texts (the
  *  Audio & MIDI page's "Playback quality" is "Sound equalizer" there; the other pages' texts are the same in both).
@@ -952,6 +958,7 @@ const PT_GAPS = {
   apTypeface: 'Fonte',
   apBodySize: 'Tamanho do texto',
   apReset: 'Restaurar a aparência padrão',
+  asEvery: 'Salvar automaticamente a cada',
 };
 const prefsTextsX = mapX(() => ({}));
 const prefsTexts = Object.fromEntries(

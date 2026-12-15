@@ -74,6 +74,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   guideOpen: 'Leitfaden öffnen',
   guideHide: 'Ausblenden (der Leitfaden bleibt in Hilfe und in Lernen)',
   publishNotYet: 'Veröffentlichen: noch nicht verfügbar',
+  restoreTitle: 'Der letzte Besuch endete mit nicht gespeicherten Änderungen.',
+  restoreText: 'Möchten Sie %1 wiederherstellen? Beim Speichern oder Schließen einer Partitur wird ihre Kopie entfernt.',
   starting: 'Wird gestartet…',
   ready: 'Bereit.',
   opening: '%1 wird geöffnet…',
@@ -230,6 +232,7 @@ const locale: Locale = {
     prefsFontDefault: 'Die der App',
     prefsFontsNote: 'Es werden nur auf diesem Computer installierte Schriften aufgelistet; der Text ändert sich sofort.',
     prefsThemeFixed: 'Die Darstellung folgt jetzt dem System. Schalten Sie das aus, um eine zu wählen.',
+    prefsSaveLead: 'Von jeder Partitur mit nicht gespeicherten Änderungen wird in diesem Browser eine Kopie aufbewahrt, und die App bietet beim nächsten Öffnen an, sie wiederherzustellen. Beim Speichern oder Schließen einer Partitur wird ihre Kopie entfernt; nichts verlässt Ihr Gerät. Speichern in der Cloud und Veröffentlichen sind noch nicht verfügbar.',
   },
 };
 export default locale;

@@ -976,9 +976,8 @@ test.describe('light version', () => {
     await expect(tabs.first()).toHaveText('Geral');
     await expect(dialog.getByRole('tab', { name: 'Geral' })).toHaveAttribute('aria-selected', 'true');
     await expect(dialog.getByRole('tab', { name: 'Geral' })).toBeFocused();
-    await dialog.getByRole('tab', { name: 'Salvar e publicar' }).click({ force: true });
-    await expect(dialog.locator('.prefs-note')).toHaveText('Salvar e publicar: ainda não disponível');
-    await expect(dialog.getByRole('tab', { name: 'Geral' })).toHaveAttribute('aria-selected', 'true');
+    // (every page exists now: item L10r3 had the last one, Save & publish)
+    await expect(tabs.filter({ hasNot: page.locator('[aria-disabled=true]') })).toHaveCount(15);
     await dialog.getByRole('tab', { name: 'Importar' }).click();
     await expect(dialog.getByRole('tab', { name: 'Importar' })).toHaveAttribute('aria-selected', 'true');
     // The desktop's defaults
@@ -1183,7 +1182,8 @@ test.describe('light version', () => {
     await expect(root).toHaveCSS('--accent-ink', '#00ffff');
     await expect(root).toHaveCSS('--on-jacket', '#0d1120');
     await expect(root).toHaveAttribute('data-disabled-ink', '');
-    await expect(dialog.getByRole('tab', { name: 'Salvar e publicar' })).toHaveCSS('color', 'rgb(255, 136, 0)');
+    // (a switched-off box: its text takes the disabled color)
+    await expect(dialog.getByRole('checkbox', { name: 'Inverter as cores só no tema escuro' })).toHaveCSS('color', 'rgb(255, 136, 0)');
     // (the other theme has its own, still the default)
     await dialog.getByRole('radio', { name: 'Branco' }).check({ force: true });
     await expect(root).toHaveCSS('--ink', '#000');
@@ -4455,6 +4455,122 @@ test.describe('light version', () => {
     await page.getByRole('button', { name: 'Configurações de reprodução' }).click();
     return page.getByRole('menuitemcheckbox', { name });
   };
+
+  // Item L10r3: Preferences > Save & publish > Auto save (AutoSaveSection.qml) and the copy kept in the browser (autosave.ts):
+  // written when the score has changes not saved, offered back at the next visit, removed by a save or a close.
+  test('Edit > Preferences > Save & publish: Auto save keeps a copy of a score with changes, and the next visit offers it back', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    const openPrefs = async () => {
+      await page.getByRole('menuitem', { name: 'Editar' }).click();
+      await page.getByRole('menuitem', { name: 'Preferências…' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Preferências' });
+      await dialog.getByRole('tab', { name: 'Salvar e publicar' }).click();
+      return dialog;
+    };
+    const kept = async () => JSON.parse((await page.evaluate(() => localStorage.getItem('leve.prefs.app'))) ?? '{}') as Record<string, unknown>;
+    /** What the browser keeps of the copies: each one's name and size, and whether it is a zip (the .mscz) */
+    const copies = () =>
+      page.evaluate(
+        () =>
+          new Promise<{ id: string; name: string; size: number; zip: boolean }[]>((resolve) => {
+            const open = indexedDB.open('notavia-leve-autosave', 1);
+            open.onupgradeneeded = () => open.result.createObjectStore('copies', { keyPath: 'id' });
+            open.onsuccess = () => {
+              const all = open.result.transaction('copies').objectStore('copies').getAll();
+              all.onsuccess = () => {
+                open.result.close();
+                resolve(all.result.map((c: { id: string; name: string; bytes: ArrayBuffer }) => ({ id: c.id, name: c.name, size: c.bytes.byteLength, zip: new Uint8Array(c.bytes)[0] === 0x50 })));
+              };
+            };
+          }),
+      );
+    const now = () => page.evaluate(() => (window as unknown as { leveAutosaveNow(): Promise<void> }).leveAutosaveNow());
+
+    // The page: on, every 5 min (the desktop's defaults); the minutes are 1 to 100 and wait while it is off; Cancel drops
+    let dialog = await openPrefs();
+    const every = dialog.getByRole('checkbox', { name: 'Salvar automaticamente a cada' });
+    const minutes = dialog.getByRole('spinbutton', { name: 'Salvar automaticamente a cada' });
+    await expect(dialog.getByRole('region', { name: 'Salvar automaticamente' })).toBeVisible();
+    await expect(every).toBeChecked();
+    await expect(minutes).toHaveValue('5');
+    await minutes.fill('250');
+    await minutes.blur();
+    await expect(minutes).toHaveValue('100');
+    await every.uncheck();
+    await expect(minutes).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    expect((await kept()).autoSaveInterval).toBeUndefined();
+    dialog = await openPrefs();
+    await expect(every).toBeChecked();
+    await minutes.fill('7');
+    await minutes.blur();
+    await dialog.getByRole('button', { name: 'OK', exact: true }).click();
+    expect(await kept()).toMatchObject({ autoSaveEnabled: true, autoSaveInterval: 7 });
+
+    // Off: a score with changes has no copy
+    dialog = await openPrefs();
+    await every.uncheck();
+    await dialog.getByRole('button', { name: 'OK', exact: true }).click();
+    await openShort(page, MUSICXML, 2 /* the pages in view at 1280×800 */);
+    await now();
+    expect(await copies()).toEqual([]);
+    dialog = await openPrefs();
+    await every.check();
+    await dialog.getByRole('button', { name: 'OK', exact: true }).click();
+
+    // On: the imported score is not saved, so the next turn keeps its copy (and a turn with nothing new keeps that one)
+    await now();
+    await expect.poll(copies).toHaveLength(1);
+    const [copy] = await copies();
+    expect(copy).toMatchObject({ name: 'search-fixture.mscz', zip: true });
+    expect(copy.size).toBeGreaterThan(1000);
+    test.info().annotations.push({ type: 'copy size (bytes)', description: String(copy.size) });
+    await now();
+    expect(await copies()).toHaveLength(1);
+
+    // The next visit asks; No removes the copy
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    const asking = page.getByRole('dialog', { name: 'A última visita terminou com alterações que não foram salvas.' });
+    await expect(asking).toContainText('Deseja restaurar search-fixture?');
+    await asking.getByRole('button', { name: 'Não', exact: true }).click();
+    await expect.poll(copies).toEqual([]);
+    expect(await page.evaluate(() => localStorage.getItem('leve.autosave'))).toBeNull();
+
+    // Again: Yes opens the score as it was left, not saved, and a close with "Não salvar" removes the copy
+    await openShort(page, MUSICXML, 2 /* the pages in view at 1280×800 */);
+    await now();
+    await expect.poll(copies).toHaveLength(1);
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await expect(asking).toBeVisible();
+    await asking.getByRole('button', { name: 'Sim', exact: true }).click();
+    const tab = page.locator('[role="tab"][aria-selected="true"]:not(.prop-tab)');
+    await expect(tab).toHaveText('*search-fixture', { timeout: 60_000 });
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(2 /* the pages in view at 1280×800 */, { timeout: 60_000 });
+    expect(await copies()).toHaveLength(1);
+    await page.getByRole('button', { name: 'Fechar search-fixture' }).click();
+    await page.getByRole('dialog', { name: /antes de fechá-la\?$/ }).getByRole('button', { name: 'Não salvar' }).click();
+    await expect.poll(copies).toEqual([]);
+
+    // A score left for another tab is written first, and Reset preferences brings the 5 minutes back
+    await openShort(page, MUSICXML, 2 /* the pages in view at 1280×800 */);
+    await openShort(page, 'tests/fixtures/editor/real-wizard.mscz');
+    await expect.poll(async () => (await copies()).map((c) => c.name)).toEqual(['search-fixture.mscz']);
+    dialog = await openPrefs();
+    await minutes.fill('9');
+    await minutes.blur();
+    await dialog.getByRole('button', { name: 'Redefinir preferências' }).click();
+    await page.getByRole('dialog').last().getByRole('button', { name: 'Redefinir', exact: true }).click();
+    await expect(minutes).toHaveValue('5');
+    await context.close();
+  });
 
   // Item L5f: the Mixer panel. The changes reach the sound while it plays, and are saved with the score.
   test('the Mixer panel: mute and volume change the sound at once, and are saved with the score', async ({ browser }) => {
