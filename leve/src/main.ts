@@ -61,18 +61,22 @@ import { type AppPrefs, type ZoomType, loadAppPrefs, noteInputFlags, saveAppPref
 import { importOptions } from './importPrefs';
 import { giveInstrumentTexts, importsWithNames } from './instrumentTexts';
 import type { PreferencesHost } from './preferencesDialog';
+import type { ShortcutRow } from './shortcutStore';
 import { AudioOutputs, canChooseOutput, keepOutput, keptOutput, setContextSink, sinkOf, type OutputDevice } from './audioOutputs';
 import { MidiDevices } from './midiDevices';
 import { MidiNoteInput, type MidiActionResult, type NoteInputMethodCode } from './midiInput';
 import { MIDI_MAPPINGS_STORE, MidiRemote, type MmcAction } from './midiRemote';
 import {
+  PLUGINS_FOLDER_STORE,
+  allPlugins,
   enabledPlugins,
+  pluginActionCode,
   pluginForShortcut,
   pluginMenuItems,
+  runTitle,
   runnable as runnablePlugin,
   sequencesOf,
   setEnabled,
-  setUserShortcut,
   userShortcuts,
   word as pluginWord,
   type Plugin,
@@ -1868,6 +1872,8 @@ const preferencesHost: PreferencesHost = {
   // Braille > "Show braille panel" (item L3f3): the desktop's setting that View > Braille also turns on and off
   braillePanel: () => panel === 'braille',
   hearWhenEditing: () => playSettings.hearWhenEditing,
+  shortcutRows,
+  shortcutsApplied: applyUserShortcuts,
   previewByDuration: () => playSettings.previewByDuration,
   applied(prefs, braillePanel, hear, preview) {
     if (hear !== playSettings.hearWhenEditing || preview !== playSettings.previewByDuration) {
@@ -1896,6 +1902,14 @@ const preferencesHost: PreferencesHost = {
     if (braillePanel !== (panel === 'braille')) setPanel(braillePanel ? 'braille' : null);
   },
   reset() {
+    // Item L10r: the shortcuts the user set are gone (their store is already removed), and so is the Plugins folder of the
+    // computer (its setting is, the handle too)
+    applyUserShortcuts();
+    void import('./computerFolder').then(async (folder) => {
+      if (!(await folder.hasKeptFolder())) return;
+      await folder.keepFolder(null);
+      await (await import('./userPlugins')).reloadUserPlugins();
+    });
     // [io] outputDevice back to the system's default (its store is already removed, SETTINGS_STORES)
     outputDevice = null;
     void playTo(null).catch(() => {});
@@ -2818,15 +2832,20 @@ const keyRunsAction = (code: string, key: string): boolean => {
   return own === undefined || sequencesOf(own).includes(key);
 };
 const pluginsPageHost = {
-  appShortcutOwner(sequence: string): { code: string; title: string } | null {
-    const code = (SHORTCUTS[sequence] ?? []).find((c) => keyRunsAction(c, sequence));
-    return code ? { code, title: ACTIONS[code] ? plain(actionTitle(code)) : code } : null;
-  },
-  releaseAppShortcut(code: string, sequence: string): void {
-    const own = userShortcuts()[code] ?? Object.entries(SHORTCUTS).filter(([, codes]) => codes.includes(code)).map(([key]) => key).join('; ');
-    setUserShortcut(code, sequencesOf(own).filter((s) => s !== sequence).join('; '));
+  /** Item L10r: "Edit shortcut" opens Preferences > Shortcuts with the plugin's actions searched, as the desktop does
+   *  (ExtensionsListModel::editShortcut: muse://preferences?currentPageId=shortcuts, the action code's base) */
+  editShortcut(plugin: Plugin, opener: HTMLElement | null, closed: () => void): void {
+    const search = pluginActionCode(plugin.uri, '').replace(/\?action=$/, '');
+    void import('./preferencesDialog').then(({ showPreferences }) => showPreferences(opener, preferencesHost, { page: 'shortcuts', search, closed }));
   },
 };
+// Item L10r: Preferences > Folders > Plugins, a folder of the computer, is read again at each visit (a permission the
+// browser gave before is used; else the folder is read when a plugin of it runs)
+try {
+  if (localStorage.getItem(PLUGINS_FOLDER_STORE)) void import('./userPlugins').then(({ reloadUserPlugins }) => reloadUserPlugins()).catch(() => {});
+} catch {
+  // (no storage: no folder)
+}
 
 // --- Opening: the button, Ctrl+O, drag and drop
 
@@ -6790,7 +6809,54 @@ void menuDataReady.then((menus) => {
   walk(menus);
   // Item L10i8: and the context menu's (Edit element, F2, is only there)
   walk(Object.values(contextMenuData ?? {}));
+  // Item L10r: the keys as they are by default, then the user's (Preferences > Shortcuts, shortcuts.xml)
+  baseShortcuts = Object.fromEntries(Object.entries(SHORTCUTS).map(([key, codes]) => [key, [...codes]]));
+  applyUserShortcuts();
 });
+/** Item L10r: SHORTCUTS as it is by default, once the menus' keys are in */
+let baseShortcuts: Record<string, string[]> | null = null;
+/** Item L10r: the keys the user set for the app's actions (Preferences > Shortcuts): an action that has an entry in the
+ *  user's shortcuts has those keys and none of its own (ShortcutsRegister: the user's file replaces the default of its
+ *  actions); the others keep the default. A key a plugin's action has is the plugin's (pluginForShortcut), checked first. */
+function applyUserShortcuts(): void {
+  if (!baseShortcuts) return;
+  for (const key of Object.keys(SHORTCUTS)) delete SHORTCUTS[key];
+  for (const [key, codes] of Object.entries(baseShortcuts)) SHORTCUTS[key] = [...codes];
+  for (const [code, sequences] of Object.entries(userShortcuts())) {
+    if (!COMMANDS[code]) continue;
+    for (const codes of Object.values(SHORTCUTS)) {
+      const at = codes.indexOf(code);
+      if (at >= 0) codes.splice(at, 1);
+    }
+    for (const key of sequencesOf(sequences)) (SHORTCUTS[key] ??= []).push(code);
+  }
+  for (const key of Object.keys(SHORTCUTS)) if (!SHORTCUTS[key].length) delete SHORTCUTS[key];
+}
+/** Item L10r: Preferences > Shortcuts' actions (UiActionsRegister's list, here the ones that run): the title, as the
+ *  menus and the toolbars have it, and the keys the action has by default, then the plugins' actions (no key) */
+async function shortcutRows(): Promise<ShortcutRow[]> {
+  const menus = await menuDataReady;
+  const titles = new Map<string, string>();
+  const take = (list: (MenuEntry | 0)[]) => {
+    for (const entry of list) {
+      if (!entry) continue;
+      if (Array.isArray(entry.sub)) take(entry.sub);
+      else if (!titles.has(entry.c)) titles.set(entry.c, plain(menuTitle(entry)));
+    }
+  };
+  take([...menus, ...(playbackSettingsData ?? []), ...(noteInputMenus ?? []), ...Object.values(contextMenuData ?? {})]);
+  const keys = new Map<string, string[]>();
+  for (const [key, codes] of Object.entries(baseShortcuts ?? SHORTCUTS)) for (const code of codes) keys.set(code, [...(keys.get(code) ?? []), key]);
+  const rows: ShortcutRow[] = [];
+  for (const code of Object.keys(COMMANDS)) {
+    const title = ACTIONS[code] ? plain(actionTitle(code)) : titles.get(code);
+    if (title) rows.push({ code, title, sequence: (keys.get(code) ?? []).join('; ') });
+  }
+  for (const plugin of allPlugins()) {
+    for (const pluginAction of plugin.actions) rows.push({ code: pluginActionCode(plugin.uri, pluginAction.code), title: plain(runTitle(plugin, pluginAction)), sequence: '' });
+  }
+  return rows;
+}
 
 /** The browser's names of keys that Qt's key sequences (shortcuts.xml) name otherwise (item L5j2: the arrows). */
 const QT_KEYS: Record<string, string> = {

@@ -25,7 +25,12 @@ export interface Plugin extends AppPlugin {
   thumb?: string;
   /** An extension's manifest.json, in the browser's plugin files (its folder is the extension's) */
   path?: string;
+  /** Item L10r: found in the computer's folder of Preferences > Folders > Plugins (computerFolder.ts): read only, Remove
+   *  does not take it away */
+  computer?: true;
 }
+/** Item L10r: the setting of Preferences > Folders > Plugins: the name of the computer's folder, empty for none */
+export const PLUGINS_FOLDER_STORE = 'leve.pluginsFolder';
 export type { PluginAction };
 
 export const word = (key: keyof typeof PLUGIN_TEXTS): string => PLUGIN_TEXTS[key][lang];

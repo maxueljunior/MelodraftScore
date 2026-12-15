@@ -9,7 +9,7 @@
 // or when a user's plugin runs.
 import { zipEntries } from './scoreVersion';
 import { jsLibrary, qmlImports } from './qmlScript';
-import { keepUserPlugins, userPlugins, type Plugin, type PluginAction } from './plugins';
+import { PLUGINS_FOLDER_STORE, keepUserPlugins, userPlugins, type Plugin, type PluginAction } from './plugins';
 
 const DB = 'notavia-leve-plugins';
 const FILES = 'files';
@@ -40,8 +40,25 @@ function tx<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBReq
       }),
   );
 }
-const allFiles = async (): Promise<Stored[]> => (await tx<Stored[]>('readonly', (s) => s.getAll())) ?? [];
-const fileAt = async (path: string): Promise<Blob | undefined> => (await tx<Stored>('readonly', (s) => s.get(path)))?.blob;
+// Item L10r: the files of the computer's folder (Preferences > Folders > Plugins), as the last visit or reload read them
+let computer: Stored[] = [];
+/** Whether the folder was read in this visit (it is not when the browser wants to ask the user first) */
+let computerRead = false;
+/** Reads the computer's folder again; `ask`: the browser may ask the user to allow it (a click) */
+async function readComputer(ask: boolean): Promise<void> {
+  const { readFolder } = await import('./computerFolder');
+  const files = await readFolder(ask);
+  computer = files ?? [];
+  computerRead = !!files;
+}
+const inComputer = (path: string): boolean => computer.some((f) => f.path === path);
+const allFiles = async (): Promise<Stored[]> => [...((await tx<Stored[]>('readonly', (s) => s.getAll())) ?? []), ...computer];
+const fileAt = async (path: string): Promise<Blob | undefined> => {
+  const own = (await tx<Stored>('readonly', (s) => s.get(path)))?.blob;
+  if (own) return own;
+  if (!computerRead && path.startsWith('plugins/') && localStorage.getItem(PLUGINS_FOLDER_STORE)) await readComputer(true);
+  return computer.find((f) => f.path === path)?.blob;
+};
 const putFiles = (files: Stored[]) =>
   tx('readwrite', (s) => {
     for (const f of files) s.put(f);
@@ -185,6 +202,7 @@ export function parseQmlManifest(content: string, path: string): Plugin | null {
 /** ExtensionsProvider::reloadExtensions for the user's folders: the extensions (each manifest.json under
  *  "extensions/"), then the QML plugins (each .qml under "plugins/"), each by its path; kept for the menu */
 export async function reloadUserPlugins(): Promise<Plugin[]> {
+  await readComputer(false);
   let files: Stored[];
   try {
     files = await allFiles();
@@ -205,8 +223,12 @@ export async function reloadUserPlugins(): Promise<Plugin[]> {
   for (const f of files) {
     if (!f.path.startsWith('plugins/') || !f.path.endsWith('.qml') || isDev(f.path)) continue;
     const m = parseQmlManifest(await f.blob.text(), f.path);
-    if (m) list.push(m);
+    // (item L10r: one of the computer's folder is read only, and listed whenever the folder is read)
+    if (m) list.push(inComputer(f.path) ? { ...m, removable: undefined, computer: true } : m);
   }
+  // The browser has not let this visit read the folder yet: the plugins it had at the last visit stay listed, and the
+  // folder is read when one of them runs (fileAt)
+  if (!computerRead && localStorage.getItem(PLUGINS_FOLDER_STORE)) list.push(...userPlugins().filter((p) => p.computer));
   list.forEach((p, i) => (p.loaded = i));
   keepUserPlugins(list);
   return list;

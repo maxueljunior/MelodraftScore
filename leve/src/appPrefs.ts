@@ -232,6 +232,11 @@ export const SETTINGS_STORES = [
   // Preferences > MIDI mappings (midiRemote.ts's MIDI_MAPPINGS_STORE, item L5r3: the desktop's Reset preferences removes
   // midi_mappings.xml)
   'leve.midiMappings',
+  // Preferences > Shortcuts (shortcutStore.ts: the desktop's Reset preferences deletes the custom shortcuts), > Folders >
+  // Plugins (computerFolder.ts) and > Advanced > Palette scale (paletteCommon.ts), item L10r
+  'leve.shortcuts',
+  'leve.pluginsFolder',
+  'leve.paletteScale',
 ];
 
 /** The settings as kept, or the defaults (also when the browser keeps nothing for this site). */

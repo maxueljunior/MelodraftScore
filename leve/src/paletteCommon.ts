@@ -39,18 +39,7 @@ export function paletteTexts(texts: string | null, contexts: readonly string[] =
   return map;
 }
 
-export const PALETTE_SCALE_STORE = 'leve.paletteScale';
-
-/** PaletteConfiguration::paletteScaling: the value kept, within the setting's 0.5 to 5, else 1 */
-export function paletteScaling(): number {
-  let kept = NaN;
-  try {
-    kept = Number(localStorage.getItem(PALETTE_SCALE_STORE) ?? NaN);
-  } catch {
-    // (the default)
-  }
-  return kept >= 0.5 && kept <= 5 ? kept : 1;
-}
+export { PALETTE_SCALE_STORE, paletteScaling } from './paletteScale';
 
 /** The ink of the cells: the theme's elementsColor, the app's ink, as #rrggbb */
 export function inkColor(): string {

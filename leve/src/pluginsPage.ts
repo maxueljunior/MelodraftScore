@@ -2,8 +2,8 @@
 // first shown: the search, the category list, "Reload plugins", the lists "Enabled" and "Disabled", and a plugin's panel
 // (EnablePanel.qml) with its description, version and shortcut, "Edit shortcut" and Enable or Disable. Item L10q4: the
 // user's plugins (userPlugins.ts) in the same lists, installed from a file or a folder (the page's own buttons: a page
-// has no Plugins folder to copy them into), with Remove in their panel; "Edit shortcut" opens the shortcut's dialog
-// (shortcutDialog.ts) for the plugin's action.
+// has no Plugins folder to copy them into), with Remove in their panel; "Edit shortcut" opens Preferences > Shortcuts
+// (item L10r) with the plugin's actions searched.
 import './plugins.css';
 import { ask } from './dialog';
 import { t } from './i18n';
@@ -12,23 +12,16 @@ import {
   allPlugins,
   categoryTitle,
   enabledPlugins,
-  pluginActionCode,
   pluginShortcut,
-  runTitle,
-  sequencesOf,
   setEnabled,
-  setUserShortcut,
-  userShortcuts,
   word,
   type Plugin,
 } from './plugins';
 import type { GivenFile, InstallUi } from './userPlugins';
 
-/** What the page needs from the app: who has a key sequence among the app's actions (the shortcuts' conflicts), and
- *  the app's action that gives it up (Reassign shortcut) */
+/** What the page needs from the app: Preferences > Shortcuts for a plugin (its `closed` is told when the dialog closes) */
 export interface PluginsPageHost {
-  appShortcutOwner(sequence: string): { code: string; title: string } | null;
-  releaseAppShortcut(code: string, sequence: string): void;
+  editShortcut(plugin: Plugin, opener: HTMLElement | null, closed: () => void): void;
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -361,31 +354,12 @@ class PluginsPage {
     return cards.find((c) => c === this.opener && c.isConnected) ?? cards.find((c) => c.querySelector('.plug-name')?.textContent === title) ?? null;
   }
 
-  /** Item L10q4: the shortcut's dialog for the plugin's action (or one of its actions); a key another action has is
-   *  given up by it when the user says OK to "Reassign shortcut" */
-  private async editShortcut(plugin: Plugin, card: HTMLButtonElement | null): Promise<void> {
-    const { editShortcut } = await import('./shortcutDialog');
-    const targets = plugin.actions.map((a) => ({ code: pluginActionCode(plugin.uri, a.code), title: runTitle(plugin, a), sequence: pluginShortcut(plugin.uri, a.code) }));
-    const owner = (sequence: string, except: string) => {
-      const shortcuts = userShortcuts();
-      for (const other of allPlugins()) {
-        for (const a of other.actions) {
-          const code = pluginActionCode(other.uri, a.code);
-          if (code !== except && sequencesOf(shortcuts[code]).includes(sequence)) return { code, title: runTitle(other, a) };
-        }
-      }
-      return this.host.appShortcutOwner(sequence);
-    };
-    const change = await editShortcut(targets, owner, card?.isConnected ? card : this.search);
-    if (!change) return;
-    if (change.from) {
-      if (change.from.code.startsWith('action://extensions/')) {
-        setUserShortcut(change.from.code, sequencesOf(userShortcuts()[change.from.code]).filter((s) => s !== change.sequence).join('; '));
-      } else this.host.releaseAppShortcut(change.from.code, change.sequence);
-    }
-    setUserShortcut(change.code, change.sequence);
-    this.render();
-    // (the card again, as the dialog leaves it)
-    this.cardOf(plugin.uri)?.focus();
+  /** Item L10r: Preferences > Shortcuts, with the plugin's actions searched (ExtensionsListModel::editShortcut); the card
+   *  shows the shortcut again, and has the keyboard, when it closes */
+  private editShortcut(plugin: Plugin, card: HTMLButtonElement | null): void {
+    this.host.editShortcut(plugin, card?.isConnected ? card : this.search, () => {
+      this.render();
+      this.cardOf(plugin.uri)?.focus();
+    });
   }
 }

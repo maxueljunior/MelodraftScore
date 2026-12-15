@@ -20,9 +20,12 @@ const LINUX = /Linux|CrOS/.test(ua) && !/Android/.test(ua);
 export const BROWSER_KEYS = new RegExp(`^Ctrl\\+((Shift\\+)?(N|T|W|Tab|PgUp|PgDown)|F4${MAC ? '|Q' : ''}${LINUX ? '|Shift\\+Q' : ''})$`);
 
 /** The window gives the page every key: an installed app's own window */
-export const appWindow = matchMedia(
+export const appWindow: MediaQueryList | { matches: false } =
+  typeof matchMedia === 'function'
+    ? matchMedia(
   '(display-mode: standalone), (display-mode: window-controls-overlay), (display-mode: minimal-ui), (display-mode: fullscreen)',
-);
+      )
+    : { matches: false };
 
 /** The Alt alternative of a shortcut the browser keeps (Ctrl+N: Ctrl+Alt+N), or undefined */
 export function altShortcut(shortcut: string): string | undefined {

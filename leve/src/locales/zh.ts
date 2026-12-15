@@ -213,6 +213,16 @@ const locale: Locale = {
     prefsMmcOn: '只要“%1”处于开启状态，MIDI 键盘的走带按钮（MIDI 机器控制）就会播放、暂停、停止乐谱并跳到某个时间。',
     prefsMmcDenied: '此网站无权接收系统专用消息，因此 MIDI 键盘的走带按钮无法到达。您可以从地址栏打开网站设置来允许。',
     prefsMmcAllow: '允许走带按钮…',
+    prefsShortcutsLead: '选择一个操作，然后选择“%1”（或按 Enter）来设置它的快捷键；选择“确定”后更改才会保存。在浏览器标签页中，Ctrl+N、Ctrl+T、Ctrl+W 等少数按键归浏览器所有，所以加上 Alt（Ctrl+Alt+N）也能使用，列表显示的就是这个。',
+    prefsShortcutsNone: '没有与搜索匹配的操作。',
+    prefsShortcutsBadFile: '此文件中没有应用识别的快捷键。',
+    prefsFoldersLead: '乐谱、样式和其他文件每次都在浏览器自己的窗口中选择，因此这里只有“插件”文件夹是您电脑上的文件夹：每次打开页面时都会重新读取它，连同安装在此浏览器中的插件（主页 > 插件）。',
+    prefsFolderNone: '未选择文件夹',
+    prefsFolderOff: '需要时在浏览器的窗口中选择',
+    prefsFolderNoPicker: '此浏览器无法选择文件夹。请改在“主页 > 插件”中安装插件。',
+    prefsFolderAsk: '如果运行插件时浏览器请求读取该文件夹，请允许。',
+    prefsAdvancedLead: '这里只列出应用使用的高级设置。',
+    prefsAdvancedNone: '没有与搜索匹配的设置。',
   },
 };
 export default locale;

@@ -213,6 +213,16 @@ const locale: Locale = {
     prefsMmcOn: 'Los botones de transporte de su teclado MIDI (MIDI Machine Control) reproducen, pausan y detienen la partitura y la llevan a un tiempo, mientras «%1» está activado.',
     prefsMmcDenied: 'Este sitio no tiene permiso para recibir mensajes de sistema exclusivo, así que los botones de transporte de su teclado MIDI no le llegan. Puede permitirlos en la configuración del sitio, desde la barra de direcciones.',
     prefsMmcAllow: 'Permitir los botones de transporte…',
+    prefsShortcutsLead: 'Seleccione una acción y elija “%1” (o pulse Enter) para definir su atajo; los cambios se guardan al elegir OK. En una pestaña del navegador, Ctrl+N, Ctrl+T, Ctrl+W y alguna otra tecla son del navegador, así que también funcionan con Alt (Ctrl+Alt+N), y la lista muestra esa.',
+    prefsShortcutsNone: 'Ninguna acción coincide con la búsqueda.',
+    prefsShortcutsBadFile: 'Este archivo no tiene atajos que la aplicación conozca.',
+    prefsFoldersLead: 'Las partituras, los estilos y los demás archivos se eligen cada vez en las ventanas del propio navegador, por eso aquí solo la carpeta Plugins es una carpeta de su ordenador: se lee de nuevo cada vez que se abre la página, junto con los plugins instalados en este navegador (Inicio > Plugins).',
+    prefsFolderNone: 'Ninguna carpeta elegida',
+    prefsFolderOff: 'Se elige en la ventana del navegador cuando hace falta',
+    prefsFolderNoPicker: 'Este navegador no puede elegir una carpeta. Instale los plugins en Inicio > Plugins.',
+    prefsFolderAsk: 'Si el navegador pide permiso para leer la carpeta al ejecutar un plugin, permítalo.',
+    prefsAdvancedLead: 'Aquí solo se muestran los ajustes avanzados que usa la aplicación.',
+    prefsAdvancedNone: 'Ningún ajuste coincide con la búsqueda.',
   },
 };
 export default locale;

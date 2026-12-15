@@ -211,6 +211,16 @@ const notes: Record<NoteKey, string> = {
   prefsMmcOn: 'Les boutons de transport de votre clavier MIDI (MIDI Machine Control) lisent, mettent en pause et arrêtent la partition et l’amènent à un instant, tant que « %1 » est activé.',
   prefsMmcDenied: 'Ce site n’est pas autorisé à recevoir des messages système exclusifs : les boutons de transport de votre clavier MIDI ne lui parviennent pas. Vous pouvez les autoriser dans les paramètres du site, depuis la barre d’adresse.',
   prefsMmcAllow: 'Autoriser les boutons de transport…',
+  prefsShortcutsLead: 'Sélectionnez une action et choisissez « %1 » (ou appuyez sur Entrée) pour définir son raccourci ; les changements sont conservés quand vous choisissez OK. Dans un onglet du navigateur, Ctrl+N, Ctrl+T, Ctrl+W et quelques autres touches sont celles du navigateur ; elles fonctionnent donc aussi avec Alt (Ctrl+Alt+N), et la liste montre celle-ci.',
+  prefsShortcutsNone: 'Aucune action ne correspond à la recherche.',
+  prefsShortcutsBadFile: 'Ce fichier ne contient aucun raccourci que l’application connaisse.',
+  prefsFoldersLead: 'Les partitions, les styles et les autres fichiers sont choisis chaque fois dans les fenêtres du navigateur ; seul le dossier Plugins est donc un dossier de votre ordinateur ici : il est relu chaque fois que la page s’ouvre, avec les plugins installés dans ce navigateur (Accueil > Plugins).',
+  prefsFolderNone: 'Aucun dossier choisi',
+  prefsFolderOff: 'Choisi dans la fenêtre du navigateur, au besoin',
+  prefsFolderNoPicker: 'Ce navigateur ne peut pas choisir de dossier. Installez plutôt les plugins dans Accueil > Plugins.',
+  prefsFolderAsk: 'Si le navigateur demande l’autorisation de lire le dossier quand vous lancez un plugin, acceptez.',
+  prefsAdvancedLead: 'Seuls les réglages avancés que l’application utilise sont listés ici.',
+  prefsAdvancedNone: 'Aucun réglage ne correspond à la recherche.',
 };
 
 /** French typography (DESIGN.md): a no-break space before : ; ? ! and », and after «, so the mark never starts a line. */

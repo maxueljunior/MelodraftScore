@@ -740,7 +740,11 @@ const prefsSources = ['PreferencesDialog.qml', 'importpreferencesmodel.cpp', 'in
   'internal/NoteInput/NoteInputSection.qml', 'internal/NoteInput/MidiInputSection.qml', 'internal/NoteInput/NotePreviewSection.qml',
   'internal/NoteInput/VoiceAssignmentSection.qml', 'internal/NoteInput/FretboardDiagramsSection.qml', 'internal/NoteInput/NoteColorsSection.qml',
   // Percussion (item L9r22)
-  'PercussionPreferencesPage.qml', 'percussionpreferencesmodel.cpp']
+  'PercussionPreferencesPage.qml', 'percussionpreferencesmodel.cpp',
+  // Shortcuts, Folders and Advanced (item L10r)
+  '../../../../framework/shortcuts/qml/Muse/Shortcuts/internal/ShortcutsTopPanel.qml', '../../../../framework/shortcuts/qml/Muse/Shortcuts/internal/ShortcutsBottomPanel.qml',
+  '../../../../framework/shortcuts/qml/Muse/Shortcuts/internal/ShortcutsList.qml', 'internal/AdvancedTopSection.qml', 'AdvancedPreferencesPage.qml',
+  'internal/FoldersSection.qml', 'folderspreferencesmodel.cpp', '../../../../palette/internal/paletteconfiguration.cpp']
   .map((file) => readFileSync(join(prefsDir, file), 'utf8'))
   .join('\n')
   .concat(prefsModel, readFileSync(join(ms, 'src/framework/global/internal/interactive.cpp'), 'utf8'), readFileSync(join(ms, 'src/notation/notationtypes.h'), 'utf8'),
@@ -877,6 +881,30 @@ const PREFS_TEXTS = {
   percCloseAuto: ['notation/percussion', 'Close the panel automatically'],
   legacyPanel: ['preferences', 'Legacy panel'],
   useLegacyPanel: ['notation/percussion', 'Use legacy percussion panel'],
+  // Shortcuts (ShortcutsPage.qml and its panels), Folders (FoldersSection.qml, FoldersPreferencesModel::load) and Advanced
+  // (AdvancedPreferencesPage.qml, with the one setting the app has: PaletteConfiguration's "Palette scale"), item L10r
+  scDefine: ['shortcuts', 'Define…'],
+  scClear: ['global', 'Clear'],
+  scSearch: ['shortcuts', 'Search shortcut'],
+  scImport: ['shortcuts', 'Import'],
+  scExport: ['shortcuts', 'Export'],
+  scResetDefault: ['shortcuts', 'Reset to default'],
+  scActionHead: ['shortcuts', 'action'],
+  scShortcutHead: ['shortcuts', 'shortcut'],
+  foldersSection: ['preferences', 'Folders'],
+  folderScores: ['preferences', 'Scores'],
+  folderStyles: ['preferences', 'Styles'],
+  folderInstruments: ['preferences', 'Instruments and score orders'],
+  folderTemplates: ['preferences', 'Templates'],
+  folderPlugins: ['preferences', 'Plugins'],
+  folderSoundFonts: ['preferences', 'SoundFonts'],
+  folderMusicFonts: ['preferences', 'Musical symbol fonts'],
+  folderChoose: ['preferences', 'Choose %1 folder'],
+  advResetDefault: ['preferences', 'Reset to default'],
+  advSearch: ['preferences', 'Search advanced'],
+  advPreference: ['preferences', 'Preference'],
+  advValue: ['preferences', 'Value'],
+  paletteScale: ['palette', 'Palette scale'],
 };
 /** The app in English (US) shows MuseScore's en_US translation, which renames a few of the source's texts (the
  *  Audio & MIDI page's "Playback quality" is "Sound equalizer" there; the other pages' texts are the same in both).

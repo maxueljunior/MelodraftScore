@@ -1,0 +1,107 @@
+/* Item L10r: Preferences > Shortcuts, Folders and Advanced (preferencesPages.ts) */
+.pp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.pp-bar .btn {
+  min-width: 6.5rem;
+}
+.pp-bar .btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.pp-search {
+  flex: 1 1 11rem;
+  min-width: 0;
+  max-width: 20rem;
+  height: var(--hit);
+  margin-left: auto;
+  padding: 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+.pp-search::placeholder {
+  color: var(--ink-soft);
+}
+.pp-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 12rem);
+  gap: 12px;
+  padding: 6px 12px;
+  border-bottom: 2px solid var(--ink);
+  font-weight: 800;
+}
+.pp-list {
+  height: clamp(14rem, 44dvh, 24rem);
+  margin: 0 0 12px;
+  padding: 0;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--rule);
+  list-style: none;
+}
+.pp-list:focus-visible {
+  outline-offset: -2px;
+}
+.pp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 12rem);
+  align-items: center;
+  gap: 12px;
+  min-height: var(--hit);
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--rule);
+  cursor: default;
+  user-select: none;
+}
+.pp-row:hover {
+  background: var(--paper);
+}
+.pp-row[aria-selected='true'] {
+  background: var(--ink);
+  color: var(--card);
+}
+.pp-keys {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.pp-table {
+  margin: 0 0 12px;
+}
+.pp-setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 12rem);
+  align-items: center;
+  gap: 12px;
+  min-height: calc(var(--hit) + 8px);
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.pp-setting input {
+  height: var(--hit);
+  padding: 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px) {
+  .pp-head,
+  .pp-row,
+  .pp-setting {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 8rem);
+    gap: 8px;
+    padding-inline: 8px;
+  }
+  .pp-search {
+    max-width: none;
+    margin-left: 0;
+  }
+}

@@ -214,6 +214,16 @@ const locale: Locale = {
     prefsMmcOn: 'Die Transporttasten Ihres MIDI-Keyboards (MIDI Machine Control) spielen, pausieren und stoppen die Partitur und springen an eine Zeit, solange „%1“ eingeschaltet ist.',
     prefsMmcDenied: 'Diese Website darf keine systemexklusiven Nachrichten empfangen, daher erreichen die Transporttasten Ihres MIDI-Keyboards sie nicht. Sie können sie in den Website-Einstellungen über die Adressleiste erlauben.',
     prefsMmcAllow: 'Transporttasten erlauben…',
+    prefsShortcutsLead: 'Wählen Sie eine Aktion und dann „%1“ (oder drücken Sie Enter), um ihr Tastenkürzel festzulegen; die Änderungen gelten, wenn Sie OK wählen. In einem Browser-Tab gehören Ctrl+N, Ctrl+T, Ctrl+W und einige weitere Tasten dem Browser, deshalb funktionieren sie auch mit Alt (Ctrl+Alt+N), und die Liste zeigt diese.',
+    prefsShortcutsNone: 'Keine Aktion passt zur Suche.',
+    prefsShortcutsBadFile: 'Diese Datei enthält keine Tastenkürzel, die die App kennt.',
+    prefsFoldersLead: 'Partituren, Stile und die übrigen Dateien werden jedes Mal in den eigenen Fenstern des Browsers gewählt, daher ist hier nur der Ordner Plugins ein Ordner Ihres Computers: Er wird bei jedem Öffnen der Seite neu gelesen, zusammen mit den in diesem Browser installierten Plugins (Start > Plugins).',
+    prefsFolderNone: 'Kein Ordner gewählt',
+    prefsFolderOff: 'Wird bei Bedarf im Fenster des Browsers gewählt',
+    prefsFolderNoPicker: 'Dieser Browser kann keinen Ordner wählen. Installieren Sie die Plugins stattdessen unter Start > Plugins.',
+    prefsFolderAsk: 'Wenn der Browser beim Ausführen eines Plugins fragt, ob er den Ordner lesen darf, erlauben Sie es.',
+    prefsAdvancedLead: 'Hier stehen nur die erweiterten Einstellungen, die die App verwendet.',
+    prefsAdvancedNone: 'Keine Einstellung passt zur Suche.',
   },
 };
 export default locale;

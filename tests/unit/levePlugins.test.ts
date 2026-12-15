@@ -563,3 +563,28 @@ describe("the user's plugins", () => {
     expect(key('Control', 'ControlLeft', { ctrlKey: true })).toBe('');
   });
 });
+
+describe('the shortcuts file of Preferences > Shortcuts (item L10r)', () => {
+  it('is written as the desktop writes it and read back, with the keys of an action in order', async () => {
+    const { parseShortcutsXml, shortcutsXml } = await import('../../leve/src/shortcutStore');
+    const xml = shortcutsXml([
+      { code: 'action://notation/delete', sequences: ['Del', 'Backspace'] },
+      { code: 'file-new', sequences: [] },
+      { code: 'a&b', sequences: ['Ctrl+<'] },
+    ]);
+    expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<Shortcuts>\n  <SC>\n    <key>action://notation/delete</key>\n    <seq>Del</seq>')).toBe(true);
+    expect(parseShortcutsXml(xml)).toEqual({ 'action://notation/delete': ['Del', 'Backspace'], 'file-new': [], 'a&b': ['Ctrl+<'] });
+  });
+  it('reads the file the app wrote for a plugin, and skips what is not a shortcut', async () => {
+    const { parseShortcutsXml } = await import('../../leve/src/shortcutStore');
+    const { readFileSync } = await import('node:fs');
+    const text = readFileSync('tests/fixtures/plugins/notenames-shortcut.xml', 'utf8');
+    expect(parseShortcutsXml(text)).toEqual({ 'action://extensions/v1/note_names/notenames.qml?action=main': ['Ctrl+Alt+K'] });
+    expect(parseShortcutsXml('<Shortcuts><SC><seq>X</seq></SC></Shortcuts>')).toEqual({});
+  });
+  it('keeps Ctrl+N when Ctrl+Alt+N was pressed (the browser keeps Ctrl+N, item L12)', async () => {
+    const { sequenceOf } = await import('../../leve/src/shortcutDialog');
+    expect(sequenceOf({ key: 'n', code: 'KeyN', ctrlKey: true, metaKey: false, altKey: true, shiftKey: false })).toBe('Ctrl+N');
+    expect(sequenceOf({ key: 'k', code: 'KeyK', ctrlKey: true, metaKey: false, altKey: true, shiftKey: false })).toBe('Ctrl+Alt+K');
+  });
+});

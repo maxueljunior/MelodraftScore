@@ -1,6 +1,6 @@
 // Edit > Preferences (items L4e, L3g, L3h, L3j and L3i of docs/LEVE.md): MuseScore Studio's PreferencesDialog
 // (PreferencesDialog.qml, PreferencesModel), in the app's dialog style. The pages are listed in MuseScore's order; each
-// page whose functions exist here is a function in PAGES below (General, Canvas, Note input, Score, Audio & MIDI, MIDI mappings, Video, Percussion, Import, Braille), and the others
+// page whose functions exist here is a function in PAGES below (General, Canvas, Note input, Score, Audio & MIDI, MIDI mappings, Video, Percussion, Import, Braille; item L10r: Shortcuts, Folders and Advanced, in preferencesPages.ts), and the others
 // stay in the list, switched off, saying so. Inside a page, a section whose function does not exist yet is drawn switched off, with the reason.
 // The settings change a copy, OK keeps it (PreferencesModel::apply) and Cancel, Esc or the cross drop it
 // (rollbackSettings); "Reset preferences" asks first and puts the defaults back at once, as resetFactorySettings does,
@@ -16,8 +16,9 @@ import { ask, button, makeDialog } from './dialog';
 import { action, lang, locale, pick, t } from './i18n';
 import { IMPORT_DEFAULTS, OVERTURE_CHARSETS, loadImportPrefs, saveImportPrefs, type ImportPrefs } from './importPrefs';
 import { BRAILLE_TABLES, LANGUAGES, PREFERENCE_PAGES, PREFERENCE_TEXTS, SHORTEST_NOTES } from './preferencesData';
+import { replaceUserShortcuts, type ShortcutRow } from './shortcutStore';
 
-const tr = (key: keyof typeof PREFERENCE_TEXTS): string => pick(PREFERENCE_TEXTS[key], (l) => l.prefs.texts[key]);
+export const tr = (key: keyof typeof PREFERENCE_TEXTS): string => pick(PREFERENCE_TEXTS[key], (l) => l.prefs.texts[key]);
 
 /** The dialog's own messages (Notavia's, not MuseScore's), here and not in i18n.ts so that they are downloaded only
  *  with the dialog; in the other languages, in the language's file (locales/<code>.ts). %1 is the first argument. */
@@ -59,6 +60,16 @@ const NOTES = {
     prefsMmcOn: 'Your MIDI keyboard’s transport buttons (MIDI Machine Control) play, pause and stop the score and move it to a time, while “%1” is on.',
     prefsMmcDenied: 'This site is not allowed to receive system exclusive messages, so your MIDI keyboard’s transport buttons do not reach it. You can allow them in the site’s settings, from the address bar.',
     prefsMmcAllow: 'Allow transport buttons…',
+    prefsShortcutsLead: 'Select an action and choose “%1” (or press Enter) to set its shortcut; the changes are kept when you choose OK. In a browser tab, Ctrl+N, Ctrl+T, Ctrl+W and a few other keys belong to the browser, so they also work with Alt added (Ctrl+Alt+N), and the list shows that one.',
+    prefsShortcutsNone: 'No action matches the search.',
+    prefsShortcutsBadFile: 'This file has no shortcuts the app knows.',
+    prefsFoldersLead: 'Scores, styles and the other files are chosen in the browser’s own windows each time, so only the Plugins folder is a folder of your computer here: it is read again each time the page opens, together with the plugins installed in this browser (Home > Plugins).',
+    prefsFolderNone: 'No folder chosen',
+    prefsFolderOff: 'Chosen in the browser’s window when needed',
+    prefsFolderNoPicker: 'This browser cannot choose a folder. Install the plugins in Home > Plugins instead.',
+    prefsFolderAsk: 'If the browser asks to read the folder when you run a plugin, allow it.',
+    prefsAdvancedLead: 'Only the advanced settings the app uses are listed here.',
+    prefsAdvancedNone: 'No setting matches the search.',
   },
   pt: {
     prefsImportLead: 'Estas configurações valem quando você abre um arquivo de outro programa, como MusicXML, MIDI ou MEI. Uma partitura já aberta fica como foi aberta.',
@@ -97,17 +108,27 @@ const NOTES = {
     prefsMmcOn: 'Os botões de transporte do seu teclado MIDI (MIDI Machine Control) tocam, pausam e param a partitura e a levam a um tempo, com “%1” ligado.',
     prefsMmcDenied: 'Este site não tem permissão para receber mensagens de sistema exclusivo, então os botões de transporte do seu teclado MIDI não chegam a ele. Você pode dar a permissão nas configurações do site, pela barra de endereço.',
     prefsMmcAllow: 'Permitir os botões de transporte…',
+    prefsShortcutsLead: 'Selecione uma ação e escolha “%1” (ou aperte Enter) para definir o atalho dela; as mudanças valem quando você escolhe OK. Numa aba do navegador, Ctrl+N, Ctrl+T, Ctrl+W e mais algumas teclas são do navegador, então também funcionam com Alt (Ctrl+Alt+N), e a lista mostra essa.',
+    prefsShortcutsNone: 'Nenhuma ação corresponde à busca.',
+    prefsShortcutsBadFile: 'Este arquivo não tem atalhos que o app conheça.',
+    prefsFoldersLead: 'Partituras, estilos e os outros arquivos são escolhidos nas janelas do próprio navegador, a cada vez; por isso só a pasta Plugins é uma pasta do seu computador aqui: ela é lida de novo cada vez que a página abre, junto com os plugins instalados neste navegador (Início > Plugins).',
+    prefsFolderNone: 'Nenhuma pasta escolhida',
+    prefsFolderOff: 'Escolhida na janela do navegador, quando preciso',
+    prefsFolderNoPicker: 'Este navegador não escolhe pastas. Instale os plugins em Início > Plugins.',
+    prefsFolderAsk: 'Se o navegador pedir para ler a pasta quando você rodar um plugin, permita.',
+    prefsAdvancedLead: 'Aqui estão só as configurações avançadas que o app usa.',
+    prefsAdvancedNone: 'Nenhuma configuração corresponde à busca.',
   },
 } as const;
 export type NoteKey = keyof (typeof NOTES)['en'];
-const n = (key: NoteKey, ...args: string[]): string =>
+export const n = (key: NoteKey, ...args: string[]): string =>
   (locale?.notes ?? NOTES[lang as 'en' | 'pt'])[key].replace(/%(\d)/g, (_, i: string) => args[Number(i) - 1] ?? '');
 
 /** The page last opened (PreferencesModel's preferencesDialogLastOpenedPageId), while the app is open. */
 let lastPage = 'general';
 
 /** What the dialog changes: a copy of the settings, kept by OK. */
-interface Draft {
+export interface Draft {
   import: ImportPrefs;
   app: AppPrefs;
   /** Braille > "Show braille panel" (score/braille/status): the panel shown, as View > Braille shows it. */
@@ -118,6 +139,15 @@ interface Draft {
   preview: boolean;
   /** Item L5r3: MIDI mappings' list (the 19 actions), once the page was shown; OK keeps it (MidiDeviceMappingModel::apply). */
   mappings?: MidiMapping[];
+  /** Item L10r: Shortcuts' list, the shortcuts the user set (shortcutStore.ts), once the page was shown; OK keeps it
+   *  (ShortcutsModel::apply) */
+  shortcuts?: Record<string, string>;
+  /** Item L10r: the Shortcuts page's search (Home > Plugins' "Edit shortcut" starts it with the plugin) */
+  shortcutSearch?: string;
+  /** Item L10r: Folders > Plugins, a folder chosen (null: cleared), kept by OK; undefined: as it was */
+  pluginsFolder?: FileSystemDirectoryHandle | null;
+  /** Item L10r: Advanced > Palette scale, once changed; kept by OK */
+  paletteScale?: number;
 }
 
 /** What the app does when the settings change: OK kept them, or "Reset preferences" removed them all. */
@@ -147,6 +177,10 @@ export interface PreferencesHost {
    *  `preview` the pitch chosen by duration heard or not. */
   applied(app: AppPrefs, braillePanel: boolean, hear: boolean, preview: boolean): void;
   reset(): void;
+  /** Item L10r: the actions of Preferences > Shortcuts, with the shortcut each has by default */
+  shortcutRows(): Promise<ShortcutRow[]>;
+  /** OK kept other shortcuts (shortcutStore.ts) */
+  shortcutsApplied(): void;
 }
 
 /** A page of the dialog: it draws its settings into `panel` from `draft`, and draws them again after a reset. */
@@ -155,9 +189,9 @@ interface Page {
 }
 
 let uid = 0;
-const id = (name: string) => `prefs-${name}-${++uid}`;
+export const id = (name: string) => `prefs-${name}-${++uid}`;
 
-function section(title: string): HTMLElement {
+export function section(title: string): HTMLElement {
   const sec = document.createElement('section');
   sec.className = 'dlg-sec prefs-sec';
   const h = document.createElement('h3');
@@ -273,7 +307,7 @@ function numberField(
 }
 
 /** Why a setting is switched off here: drawn under it. */
-function offNote(text: string): HTMLParagraphElement {
+export function offNote(text: string): HTMLParagraphElement {
   const p = document.createElement('p');
   p.className = 'dlg-text prefs-off';
   p.textContent = text;
@@ -281,7 +315,7 @@ function offNote(text: string): HTMLParagraphElement {
 }
 
 /** A line at the top of a page saying when its settings take effect (PRODUCT.md: the app explains itself). */
-function lead(panel: HTMLElement, text: string): void {
+export function lead(panel: HTMLElement, text: string): void {
   const p = document.createElement('p');
   p.className = 'dlg-text prefs-lead';
   p.textContent = text;
@@ -1079,6 +1113,13 @@ const midiMappingPage: Page = {
   },
 };
 
+/** Item L10r: the pages of preferencesPages.ts, downloaded when first shown */
+const lazyPage = (name: 'shortcuts' | 'folders' | 'advanced'): Page => ({
+  build(panel, draft, host) {
+    void import('./preferencesPages').then(({ buildPage }) => buildPage(name, panel, draft, host));
+  },
+});
+
 /** The pages that exist here, by PreferencesModel's id. The others wait for their functions: docs/LEVE-REGISTRO.md,
  *  item L3g, says which. */
 const PAGES: Record<string, Page> = {
@@ -1092,16 +1133,24 @@ const PAGES: Record<string, Page> = {
   percussion: percussionPage,
   import: importPage,
   braille: braillePage,
+  shortcuts: lazyPage('shortcuts'),
+  'general-folders': lazyPage('folders'),
+  advanced: lazyPage('advanced'),
 };
 
-/** Opens Edit > Preferences. The keyboard goes back to `opener` when it closes; `host` applies what changed. */
-export function showPreferences(opener: HTMLElement | null, host: PreferencesHost): void {
+/** Opens Edit > Preferences. The keyboard goes back to `opener` when it closes; `host` applies what changed. `open`: the
+ *  page to show, and, for Shortcuts, what to search (the desktop's "muse://preferences?currentPageId=…&params=…"). */
+export function showPreferences(opener: HTMLElement | null, host: PreferencesHost, open?: { page: string; search?: string; closed?: () => void }): void {
   if (document.getElementById('prefs-dlg')) return;
   const dialog = makeDialog('prefs-dlg', tr('title'));
   let draft: Draft = { import: loadImportPrefs(), app: loadAppPrefs(), braillePanel: host.braillePanel(),
     hear: host.hearWhenEditing(),
     preview: host.previewByDuration(),
   };
+  if (open && PAGES[open.page]) {
+    lastPage = open.page;
+    draft.shortcutSearch = open.search;
+  }
   if (!PAGES[lastPage]) lastPage = 'general';
 
   const layout = document.createElement('div');
@@ -1169,6 +1218,7 @@ export function showPreferences(opener: HTMLElement | null, host: PreferencesHos
       if (selected) panel.setAttribute('aria-labelledby', tab.id);
     }
     panel.replaceChildren();
+    panel.dataset.page = pageId;
     PAGES[pageId].build(panel, draft, host);
     tabs.find(({ page }) => page.id === pageId)?.tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
@@ -1198,12 +1248,19 @@ export function showPreferences(opener: HTMLElement | null, host: PreferencesHos
   let kept = false;
   ok.addEventListener('click', () => {
     // (item L5r3: the MIDI mappings, when the page was shown, as the desktop's pages apply)
-    if (!saveImportPrefs(draft.import) || !saveAppPrefs(draft.app) || (draft.mappings && !host.midiRemote.set(draft.mappings))) {
+    // (item L10r: the shortcuts, when the page was shown, as ShortcutsModel::apply)
+    if (!saveImportPrefs(draft.import) || !saveAppPrefs(draft.app) || (draft.mappings && !host.midiRemote.set(draft.mappings)) || (draft.shortcuts && !replaceUserShortcuts(draft.shortcuts))) {
       note.textContent = n('prefsNotKept');
       return;
     }
     kept = true;
     host.applied(draft.app, draft.braillePanel, draft.hear, draft.preview);
+    if (draft.shortcuts) host.shortcutsApplied();
+    // (item L10r: the folder and the advanced settings, in the page's own file, downloaded only when they changed)
+    if (draft.pluginsFolder !== undefined || draft.paletteScale !== undefined) {
+      const changed = { pluginsFolder: draft.pluginsFolder, paletteScale: draft.paletteScale };
+      void import('./preferencesPages').then(({ keepPages }) => keepPages(changed));
+    }
     dialog.el.close();
   });
   dialog.foot.append(reset, dialog.cancel, ok);
@@ -1213,6 +1270,7 @@ export function showPreferences(opener: HTMLElement | null, host: PreferencesHos
     if (!kept) host.cancelled();
     dialog.el.remove();
     opener?.focus();
+    open?.closed?.();
   });
   document.body.append(dialog.el);
   show(lastPage);

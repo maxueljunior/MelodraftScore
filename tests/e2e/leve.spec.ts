@@ -1030,6 +1030,71 @@ test.describe('light version', () => {
     expect(await page.evaluate(() => localStorage.getItem('leve.prefs.import'))).toBeNull();
   });
 
+  test('Edit > Preferences > Shortcuts, Folders and Advanced: the shortcuts, the Plugins folder and the palette scale', async ({ page }) => {
+    await withFileInput(page);
+    await start(page);
+    const openPrefs = async (tab: string) => {
+      await page.getByRole('menuitem', { name: /^(Editar|Edit)$/ }).click();
+      await page.getByRole('menuitem', { name: /^(Preferências|Preferences)…$/ }).click();
+      const dialog = page.getByRole('dialog', { name: /^(Preferências|Preferences)$/ });
+      await dialog.getByRole('tab', { name: tab }).click();
+      return dialog;
+    };
+    let dialog = await openPrefs('Atalhos');
+    const options = dialog.getByRole('option');
+    await expect(options.first()).toBeVisible();
+    expect(await options.count()).toBeGreaterThan(200);
+    // Search by the action's code; Clear, then Reset to default
+    await dialog.getByRole('searchbox', { name: 'Buscar atalho' }).fill('file-save-as');
+    await expect(options).toHaveCount(1);
+    await expect(options).toContainText('Ctrl+Shift+S');
+    await expect(dialog.getByRole('button', { name: 'Definir…' })).toBeDisabled();
+    await options.click();
+    await dialog.getByRole('button', { name: 'Limpar' }).click();
+    await expect(options.locator('.pp-keys')).toHaveText('');
+    await dialog.getByRole('button', { name: 'Restaurar padrão' }).click();
+    await expect(options).toContainText('Ctrl+Shift+S');
+    // Define…: Ctrl+Alt+J, kept with OK and shown in the menu
+    await dialog.getByRole('button', { name: 'Definir…' }).click();
+    await expect(page.getByLabel('Novo atalho:')).toBeFocused();
+    await page.keyboard.press('Control+Alt+j');
+    await page.getByRole('dialog', { name: 'Inserir sequência de atalho' }).getByRole('button', { name: 'Salvar' }).click();
+    await expect(options).toContainText('Ctrl+Alt+J');
+    await dialog.getByRole('button', { name: 'OK', exact: true }).click();
+    expect(JSON.parse((await page.evaluate(() => localStorage.getItem('leve.shortcuts'))) ?? 'null')).toEqual({ 'file-save-as': 'Ctrl+Alt+J' });
+    await page.getByRole('menuitem', { name: /^(Arquivo|File)$/ }).click();
+    await expect(page.getByRole('menuitem', { name: /^Salvar como/ })).toContainText('Ctrl+Alt+J');
+    await page.keyboard.press('Escape');
+
+    // Folders: only Plugins is a folder of the computer
+    dialog = await openPrefs('Pastas');
+    await expect(dialog.getByRole('textbox')).toHaveCount(7);
+    await expect(dialog.getByRole('textbox', { name: 'Partituras' })).toBeDisabled();
+    await expect(dialog.getByRole('textbox', { name: 'Plugins' })).toHaveAttribute('placeholder', 'Nenhuma pasta escolhida');
+    await expect(dialog.getByRole('button', { name: 'Limpar' })).toBeDisabled();
+
+    // Advanced: the palette scale, kept with OK, and Reset to default
+    await dialog.getByRole('tab', { name: 'Avançado' }).click();
+    const scale = dialog.getByRole('spinbutton', { name: 'Escala da paleta' });
+    await expect(scale).toHaveValue('1');
+    await scale.fill('9');
+    await scale.blur();
+    await expect(scale).toHaveValue('5');
+    await scale.fill('2');
+    await scale.blur();
+    await dialog.getByRole('button', { name: 'OK', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('leve.paletteScale'))).toBe('2');
+    dialog = await openPrefs('Avançado');
+    await expect(dialog.getByRole('spinbutton', { name: 'Escala da paleta' })).toHaveValue('2');
+    await dialog.getByRole('button', { name: 'Restaurar padrão' }).click();
+    await expect(dialog.getByRole('spinbutton', { name: 'Escala da paleta' })).toHaveValue('1');
+
+    // Reset preferences: the shortcuts go too
+    await dialog.getByRole('button', { name: 'Redefinir preferências' }).click();
+    await page.getByRole('dialog').last().getByRole('button', { name: 'Redefinir', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('leve.shortcuts'))).toBeNull();
+  });
+
   test('Edit > Preferences > General, Canvas and Video: the default zoom, the mouse zoom, the pages, the language and Reset', async ({ page }) => {
     await withFileInput(page);
     await start(page);
@@ -16253,8 +16318,16 @@ test.describe('light version', () => {
     await expect(panel.locator('.plug-info')).toHaveText(/Versão:\s*1\.0\s*Atalho:\s*Não definido/);
     await expect(panel.getByRole('button', { name: 'Remover' })).toBeVisible();
 
-    // Edit shortcut: the dialog, a key another action has, then Ctrl+Alt+K
+    // Edit shortcut (item L10r): Preferences > Shortcuts with the plugin searched; Define…, a key another action has, then Ctrl+Alt+K
     await panel.getByRole('button', { name: 'Editar atalho' }).click();
+    const prefs = page.getByRole('dialog', { name: 'Preferências' });
+    await expect(prefs.getByRole('tab', { name: 'Atalhos' })).toHaveAttribute('aria-selected', 'true');
+    await expect(prefs.getByRole('searchbox', { name: 'Buscar atalho' })).toHaveValue('action://extensions/v1/my note names/mynotenames.qml');
+    const options = prefs.getByRole('option');
+    await expect(options).toHaveCount(1);
+    await expect(options).toContainText('Executar extensão My Note Names');
+    await options.click();
+    await prefs.getByRole('button', { name: 'Definir…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Inserir sequência de atalho' });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByLabel('Atalho antigo:')).toHaveValue('');
@@ -16268,6 +16341,11 @@ test.describe('light version', () => {
     await expect(dialog.locator('.sc-info')).toBeEmpty();
     await dialog.getByRole('button', { name: 'Salvar' }).click();
     await expect(dialog).toBeHidden();
+    await expect(options).toContainText('Ctrl+Alt+K');
+    // (nothing is kept until OK)
+    expect(await page.evaluate(() => localStorage.getItem('leve.shortcuts'))).toBeNull();
+    await prefs.getByRole('button', { name: 'OK', exact: true }).click();
+    await expect(prefs).toBeHidden();
     await expect(card).toBeFocused();
     await expect.poll(async () => JSON.parse((await page.evaluate(() => localStorage.getItem('leve.shortcuts'))) ?? 'null')).toEqual({ 'action://extensions/v1/my note names/mynotenames.qml?action=main': 'Ctrl+Alt+K' });
     await card.click();

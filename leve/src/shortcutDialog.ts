@@ -2,8 +2,10 @@
 // EditShortcutDialogContent and EditShortcutModel): "Define keyboard shortcut", the old shortcut, the key pressed as the
 // new one, what else has it ("This shortcut is already assigned to: …"), Clear, Cancel and Save, and the question
 // "Reassign shortcut" when the key is another action's. Home > Plugins' "Edit shortcut" opens it for a plugin's action
-// (item L10r: Preferences > Shortcuts, for every action). Downloaded with it.
+// (item L10r: Preferences > Shortcuts, for every action). Downloaded with it. Item L10r: a key the browser keeps, typed with
+// Alt (Ctrl+Alt+N, item L12), is kept as Qt writes it (Ctrl+N), and shown with the Alt in a tab.
 import './shortcutDialog.css';
+import { viaAlt, shownShortcut } from './browserKeys';
 import { ask, button, makeDialog } from './dialog';
 import { t } from './i18n';
 import { word } from './plugins';
@@ -65,7 +67,7 @@ export function sequenceOf(event: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey'
   if (event.altKey) parts.push('Alt');
   if (event.shiftKey && (letter || /^F\d{1,2}$/.test(key) || SHIFT_KEYS.has(key))) parts.push('Shift');
   parts.push(key);
-  return parts.join('+');
+  return viaAlt(parts.join('+'), () => false);
 }
 
 /** Opens the dialog for `targets[0]`, or, for a plugin with more than one action, for the action chosen in its list
@@ -132,7 +134,7 @@ export function editShortcut(targets: ShortcutTarget[], owner: ShortcutOwner, op
       newSequence = '';
       cleared = false;
       conflict = null;
-      oldField.value = target.sequence;
+      oldField.value = shownShortcut(target.sequence) ?? '';
       newField.value = '';
       showInfo();
     };
@@ -145,7 +147,7 @@ export function editShortcut(targets: ShortcutTarget[], owner: ShortcutOwner, op
       if (!sequence || sequence === newSequence) return;
       newSequence = sequence;
       conflict = owner(sequence, target.code);
-      newField.value = sequence;
+      newField.value = shownShortcut(sequence) ?? sequence;
       showInfo();
     });
 
