@@ -17270,6 +17270,48 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L10q17: My Root Dates (tests/fixtures/plugins/user-windows): dates in the properties of the root object and of an
+  // item of the window (var, string and date, also invalid ones and in an object and a list), read in the same run and in
+  // the next ones: the .mscx Apply writes is the prototype's (.cache/leve/l10q17/proto.mjs)
+  test("Plugins: a user's plugin keeps the dates in its properties between runs", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+    await context.addInitScript(() => localStorage.setItem('leve.plugins', '["musescore://extensions/v1/my root dates/myrootdates.qml"]'));
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await start(page);
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Gerenciar plugins...' }).click();
+    const home = page.locator('[data-home="plugins"]');
+    await home.locator('input[webkitdirectory]').setInputFiles('tests/fixtures/plugins/user-windows/My Root Dates');
+    await expect(home.locator('.plug-note')).toHaveText('Instalado: My Root Dates.');
+
+    await openShort(page, 'tests/fixtures/import-names/real-pt-ms1-flute.mscz.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Ferramentas de composição/arranjo', exact: true }).click();
+    await page.getByRole('menu', { name: 'Ferramentas de composição/arranjo', exact: true }).getByRole('menuitem', { name: 'My Root Dates', exact: true }).click();
+    const win = page.getByRole('dialog', { name: 'My Root Dates' });
+    await expect(win.locator('.pw-qml-note')).toHaveCount(0);
+    await expect(win.getByText('Day: Invalid Date', { exact: true })).toBeVisible();
+    await win.getByRole('button', { name: 'Run', exact: true }).click();
+    // (as the prototype's window: .cache/leve/l10q17/oracle/s3.png and s4.png)
+    await expect(win.getByText('Year: 2024 Tue Dec 15 2026', { exact: true })).toBeVisible();
+    await expect(win.getByRole('button', { name: 'Pick Invalid Date', exact: true })).toBeVisible();
+    await win.getByRole('button', { name: 'Pick Thu Feb 29 12:00:00 2024 GMT-0300', exact: true }).click();
+    await win.getByRole('button', { name: 'Later', exact: true }).click();
+    await expect(win.getByText('Day: Tue Jun 6 00:00:00 2006 GMT-0300', { exact: true })).toBeVisible();
+
+    await win.getByRole('button', { name: 'Apply' }).click();
+    await expect(win).toBeHidden();
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
+    const prototype = Buffer.from(readFileSync('tests/fixtures/plugins/root-dates-flute-proto.mscx', 'utf8').replace(/\r\n/g, '\n'), 'utf8').toString('latin1');
+    await expect.poll(mscx).toBe(prototype);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
   // Item L10q16: the texts of dates in the app's language (toLocaleString and the others, Qt.formatDate, Qt.formatTime and
   // Qt.formatDateTime) and in the locales a plugin names (Qt.locale: every locale's data, downloaded then), with Qt's own
   // locale data, in the window's bindings and in the script: the same score as the prototype in Portuguese.

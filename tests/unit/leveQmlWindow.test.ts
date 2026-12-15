@@ -53,9 +53,9 @@ MuseScore {
     expect(root.type).toBe('MuseScore');
     expect(root.props.get('title')).toBe('"A" + // the title\n        "B"');
     expect(root.declared).toEqual([
-      { name: 'count', alias: null, expr: '3' },
-      { name: 'on', alias: 'box.checked', expr: null },
-      { name: 'list', alias: null, expr: '[1, 2]' },
+      { name: 'count', type: 'int', alias: null, expr: '3' },
+      { name: 'on', type: 'alias', alias: 'box.checked', expr: null },
+      { name: 'list', type: 'var', alias: null, expr: '[1, 2]' },
     ]);
     expect(root.handlers.get('Component.onCompleted')).toBe('{ count = 4 }');
     expect(root.children.map(typeName)).toEqual(['Column']);
@@ -1219,6 +1219,89 @@ describe('QmlDate and My Dates, item L10q14', () => {
     expect(String(root.later).split(';')).toEqual(later.split(';'));
     // (the date the script gave a label's text: the label shows its text, as the one bound to the ListModel's date)
     expect(showing(summer)).toBe(2);
+    expect(quiet.error).not.toHaveBeenCalled();
+  });
+
+  it("runs My Root Dates: a date in the root object's and an item's properties, in the same run and in the next ones, as the prototype (item L10q17)", async () => {
+    const { openQmlWindow } = await import('../../leve/src/qmlWindow');
+    const quiet = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const ask = (request: string): string => (request === 'enums' ? '{"v": {}}' : '{"v": null}');
+    document.body.replaceChildren();
+    const proto = HTMLDialogElement.prototype as unknown as { show: () => void; close: () => void };
+    proto.show = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    proto.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
+    const qml = readFileSync(`${fixtures}/My Root Dates/myrootdates.qml`, 'utf8');
+    let root: Record<string, unknown> = {};
+    const run = async (accept: string, ids: Record<string, unknown>, more: object) => {
+      let back: Record<string, unknown> | null = null;
+      const args = JSON.parse(JSON.stringify({ source: qml, qml: true, func: '__leveAccept', accept, ids, title: 'T', ...more }));
+      runPlugin(args as Parameters<typeof runPlugin>[0], ask, quiet, () => {}, (b) => (back = JSON.parse(JSON.stringify(b))));
+      root = ((back as Record<string, unknown> | null)?.__root as Record<string, unknown>) ?? root;
+      return back;
+    };
+    const settle = async () => {
+      for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    openQmlWindow(qml, 'My Root Dates', run, 'root-dates', async () => null);
+    await settle();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog.pw-qml')!;
+    const click = async (text: string) => {
+      [...dialog.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === text)!.click();
+      await settle();
+    };
+    const mscx = readFileSync('tests/fixtures/plugins/root-dates-flute-proto.mscx', 'utf8');
+    const [seen, later, last, changes] = /<StaffText>[\s\S]*?<text>([\s\S]*?)<\/text>/.exec(mscx)![1].replace(/&quot;/g, '"').split(' | ').map((s) => s.split(';'));
+    const now = (name: string) => String(root[name]).split(';');
+    // (as the prototype's window when it opens, .cache/leve/l10q17/oracle/s1.png)
+    for (const shown of ['When: none', 'Day: Invalid Date', 'Year: none', 'Holder: undefined, none']) expect(dialog.textContent).toContain(shown);
+    await click('Run');
+    expect(now('seen')).toEqual(seen);
+    await click('Pick Thu Feb 29 12:00:00 2024 GMT-0300');
+    await click('Later');
+    expect(now('later')).toEqual(later);
+    expect(dialog.textContent).toContain('Day: Tue Jun 6 00:00:00 2006 GMT-0300');
+    await click('Apply');
+    expect(now('last')).toEqual(last);
+    expect(now('changes')).toEqual(changes);
+  });
+
+  it('keeps the values JSON changes between the page and the worker, a property by its type, and a date in Settings (item L10q17)', async () => {
+    const { asProperty, packValues, QmlDate, QmlUrl, unpackValues } = await import('../../leve/src/qmlValues');
+    const through = (v: unknown) => unpackValues(JSON.parse(JSON.stringify(packValues(v, true))));
+    const back = through({ a: undefined, n: [NaN, -Infinity, 1], d: new QmlDate(NaN), u: new QmlUrl('file:///a.png') }) as Record<string, unknown>;
+    expect(['a' in back, back.a, back.n, String(back.d), back.u instanceof QmlUrl, String(back.u)]).toEqual([true, undefined, [NaN, -Infinity, 1], 'Invalid Date', true, 'file:///a.png']);
+    expect([asProperty('int', 7.9), asProperty('string', 12.5), asProperty('string', null)]).toEqual([7, '12.5', '']);
+    expect(() => asProperty('date', 'x')).toThrow('Cannot assign QString to QDateTime');
+
+    const { openQmlWindow } = await import('../../leve/src/qmlWindow');
+    const qml = 'import QtQuick 2.15\nimport QtQuick.Controls 2.15\nimport Qt.labs.settings 1.0\nimport MuseScore 3.0\nMuseScore {\n  Settings { id: kept; category: "L10q17"; property date at; property var any }\n  Label { text: "At: " + kept.at + " " + kept.any }\n  Button { text: "Keep"; onClicked: { kept.at = new Date(2026, 11, 15); kept.any = new Date(2025, 0, 1) } }\n}';
+    const quiet = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const run = async (accept: string, ids: Record<string, unknown>, more: object) => {
+      let got: Record<string, unknown> | null = null;
+      const args = JSON.parse(JSON.stringify({ source: qml, qml: true, func: '__leveAccept', accept, ids, title: 'T', ...more }));
+      runPlugin(args as Parameters<typeof runPlugin>[0], (r) => (r === 'enums' ? '{"v": {}}' : '{"v": null}'), quiet, () => {}, (b) => (got = JSON.parse(JSON.stringify(b))));
+      return got;
+    };
+    const settle = async () => {
+      for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    const open = async (): Promise<HTMLElement> => {
+      document.body.replaceChildren();
+      openQmlWindow(qml, 'Kept', run, 'kept-dates', async () => null);
+      await settle();
+      return document.querySelector<HTMLElement>('dialog.pw-qml')!;
+    };
+    const first = await open();
+    expect(first.textContent).toContain('At: Invalid Date undefined');
+    [...first.querySelectorAll('button')].find((b) => b.textContent === 'Keep')!.click();
+    await settle();
+    const shown = 'At: Tue Dec 15 00:00:00 2026 GMT-0300 Wed Jan 1 00:00:00 2025 GMT-0300';
+    expect(first.textContent).toContain(shown);
+    expect((await open()).textContent).toContain(shown);
     expect(quiet.error).not.toHaveBeenCalled();
   });
 });

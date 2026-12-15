@@ -4,6 +4,8 @@
 
 export interface QmlDeclared {
   name: string;
+  /** Its type as written ("var", "string", "date", "alias", "list<>") */
+  type: string;
   /** What an alias property stands for ("optNextMeasure.checked"), or null */
   alias: string | null;
   /** Its value as written, or null */
@@ -189,16 +191,16 @@ function object(r: Reader, type: string): QmlNode {
       const propName = r.word();
       r.space(false);
       if (s[r.i] !== ':') {
-        node.declared.push({ name: propName, alias: null, expr: null });
+        node.declared.push({ name: propName, type: propType, alias: null, expr: null });
         continue;
       }
       r.i++;
       r.space();
-      if (propType === 'alias') node.declared.push({ name: propName, alias: r.expression(), expr: null });
+      if (propType === 'alias') node.declared.push({ name: propName, type: propType, alias: r.expression(), expr: null });
       else {
         const valueType = objectStart(r);
-        if (valueType) node.declared.push({ name: propName, alias: null, expr: null }), node.objects.set(propName, object(r, valueType));
-        else node.declared.push({ name: propName, alias: null, expr: r.expression() });
+        if (valueType) node.declared.push({ name: propName, type: propType, alias: null, expr: null }), node.objects.set(propName, object(r, valueType));
+        else node.declared.push({ name: propName, type: propType, alias: null, expr: r.expression() });
       }
       continue;
     }

@@ -19,7 +19,7 @@ export const setImageWriters = (writers: typeof imageWriters): void => {
 import { qmlScript } from './qmlScript';
 import { buttonBoxModel } from './qmlTree';
 import { QML_LOCALE_ENUMS, QT_DATES, setQmlLanguage } from './qmlLocale';
-import { packValues, QmlDate, QmlUrl, qtDateString, unpackValues } from './qmlValues';
+import { asProperty, emptyProperty, isoDate, isTyped, packedText, packOne, packValues, QmlDate, QmlUrl, qtDateString, unpackValues } from './qmlValues';
 
 /** What the page sends the action "plugin-run" (its args), and the engine gives back to the worker to run. */
 export interface PluginRun {
@@ -51,6 +51,9 @@ export interface PluginRun {
    *  back as the script left them (`__root` among the controls given back, each value that is plain data), and whether
    *  it called quit() (`__quit`). A control of `ids` with `messageDialog: true` is a message box (as `errorDialog`). */
   rootNames?: string[];
+  /** Item L10q17: the types of the properties the window's QML declares, by control (the root object's under ''), by
+   *  name: each is kept by its type (asProperty), and a date, an address, undefined or NaN comes as it was (packValues) */
+  types?: Record<string, Record<string, string>>;
   /** Item L10q9: the files the window's FileIO objects read, by their local path ("/notes.txt"): the ones the user
    *  chose in its FileDialog, and the ones its script wrote before */
   files?: Record<string, string>;
@@ -316,13 +319,6 @@ Object.defineProperty(qmlUrlConstructor, Symbol.hasInstance, {
   },
 });
 
-/** Item L10q13: a text as a date, as QVariant converts a QString to a QDateTime (QDateTime::fromString with
- *  Qt::ISODate; without an offset, the local time); another text is an invalid date */
-const isoDate = (text: string): Date => {
-  const s = text.trim();
-  if (!/^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d(:?\d\d)?)?)?$/.test(s)) return new QmlDate(NaN);
-  return new QmlDate(s.length === 10 ? `${s}T00:00:00` : s);
-};
 /** A date as QVariant converts a QDateTime to a QString (Qt::ISODateWithMs, local time, no offset) */
 const localIso = (d: Date): string => {
   if (Number.isNaN(d.getTime())) return '';
@@ -658,7 +654,10 @@ function plainValues(values: Record<string, unknown>, handleOf: (value: object) 
   const SKIP = Symbol('skip');
   const copy = (value: unknown, depth: number): unknown => {
     if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
-    if (typeof value === 'number') return Number.isFinite(value) ? value : SKIP;
+    // (item L10q17: a date, an address, undefined, NaN: marked, for the next run)
+    const packed = packOne(value, true);
+    if (packed) return packed;
+    if (typeof value === 'number') return value;
     if (typeof value !== 'object' || depth > 20 || handleOf(value) !== undefined || value instanceof Fraction) return SKIP;
     if (Array.isArray(value)) {
       const items = value.map((v) => copy(v, depth + 1));
@@ -676,16 +675,39 @@ function plainValues(values: Record<string, unknown>, handleOf: (value: object) 
   };
   const out: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(values)) {
-    const c = value === undefined ? SKIP : copy(value, 0);
+    const c = copy(value, 0);
     if (c !== SKIP) out[name] = c;
   }
   return out;
 }
 
-/** Item L10q14: a JSON replacer that writes each date as its text in QML, as a control's QString property takes it */
-function datesAsText(this: Record<string, unknown>, key: string, value: unknown): unknown {
-  const own = this[key];
-  return own instanceof Date ? qtDateString(own) : value;
+/** A control as the script left it, for the page. Item L10q14: a date given to a property of the control's own is its
+ *  text, as a QString property takes it in QML; item L10q17: in a property the QML declares, or in a list or an object, a
+ *  date stays one */
+function controlState(control: object, types: Record<string, string>): unknown {
+  return packValues(Object.fromEntries(Object.entries(control).map(([k, v]) => [k, v instanceof Date && !Object.hasOwn(types, k) ? qtDateString(v) : v])));
+}
+
+/** Item L10q17: an object's properties that its QML declares, each kept by its type (asProperty). A value the type does
+ *  not take is QML's error in the script, and left out while the object is made (`ready`: whether it is) */
+function typedProperties(o: Record<string, unknown>, types: Record<string, string>, ready: () => boolean): Record<string, unknown> {
+  for (const [name, type] of Object.entries(types)) {
+    if (!isTyped(type)) continue;
+    let value = name in o ? o[name] : emptyProperty(type);
+    Object.defineProperty(o, name, {
+      get: () => value,
+      set: (v: unknown) => {
+        try {
+          value = asProperty(type, v);
+        } catch (error) {
+          if (ready()) throw error;
+        }
+      },
+      enumerable: true,
+      configurable: true,
+    });
+  }
+  return o;
 }
 
 /** What a plugin's message box says (the desktop's MessageDialog: shown by open() or by visible = true) */
@@ -1066,7 +1088,11 @@ export function runPlugin(
       close: () => {},
     };
   };
-  const ids: Record<string, unknown> = run.accept ? { ...(run.ids ?? {}), errorDialog: messageBox(run.ids?.errorDialog) } : {};
+  // (item L10q17: the dates and addresses in the controls' properties made again; a ListModel makes its own)
+  const controls = Object.fromEntries(
+    Object.entries(run.ids ?? {}).map(([id, start]) => [id, run.rootNames && (start as { listModel?: unknown } | null)?.listModel !== true ? unpackValues(start) : start]),
+  );
+  const ids: Record<string, unknown> = run.accept ? { ...controls, errorDialog: messageBox(run.ids?.errorDialog) } : {};
   // Item L10q6: a window's TextArea, and what goes back to the page (its controls as the script left them)
   const states: Record<string, () => unknown> = {};
   // (item L10q9: the files the window's FileIO objects read and write)
@@ -1091,9 +1117,10 @@ export function runPlugin(
       ids[id] = area.control;
       states[id] = area.state;
     } else {
+      const types = run.types?.[id] ?? {};
+      if (run.rootNames) typedProperties(start as Record<string, unknown>, types, () => true);
       if (run.rootNames) controlMethods(start as Record<string, unknown>, window);
-      // (item L10q14: a date the script gave a control's property is its text, as a QString property takes it in QML)
-      states[id] = () => JSON.parse(JSON.stringify(ids[id], datesAsText)) as unknown;
+      states[id] = () => controlState(ids[id] as object, types);
     }
   }
   // (item L10q8: the root object's properties, read after the script ran)
@@ -1111,7 +1138,7 @@ export function runPlugin(
     done({
       ...Object.fromEntries(Object.entries(states).map(([id, state]) => [id, state()])),
       ...(run.rootNames ? { __root: plainValues(rootState(), handleOf), __quit: quitted } : {}),
-      ...(Object.keys(bound).length ? { __bound: plainValues(Object.fromEntries(Object.entries(bound).map(([k, v]) => [k, v instanceof Date ? qtDateString(v) : v])), handleOf) } : {}),
+      ...(Object.keys(bound).length ? { __bound: plainValues(bound, handleOf) } : {}),
       ...(Object.keys(rowsBack()).length ? { __rows: rowsBack() } : {}),
       ...(window.writes.length ? { __writes: window.writes } : {}),
     });
@@ -1132,7 +1159,7 @@ export function runPlugin(
         const before = read();
         write(next);
         const after = read();
-        if (after === before || (typeof after === 'object' && JSON.stringify(after) === JSON.stringify(before))) return;
+        if (after === before || packedText(after) === packedText(before)) return;
         if (depth > 32) return;
         depth++;
         try {
@@ -1174,6 +1201,8 @@ export function runPlugin(
     // (item L10q9: a window's on…Changed handlers and the bindings evaluated here)
     __leveWatch: watch,
     __leveBound: bound,
+    // (item L10q17: a delegate's names and a signal's arguments, with the dates and addresses in them made again)
+    __leveUnpack: unpackValues,
     // (item L10q12: a delegate's names, its model's roles written back to its ListModel: model.<role> = … and
     // <role> = …, as QQmlDMAbstractItemModelData's properties, through QQmlListModel::setData)
     // (item L10q13: `modelId` may be a path to a ListModel in a role of an item: [id, index, role, index, role…])
@@ -1257,10 +1286,16 @@ export function runPlugin(
     .filter((n) => /^[A-Za-z_$][\w$]*$/.test(n) && read !== null && new RegExp(String.raw`^var ${n}\b`, 'm').test(read))
     .map((n) => `${n} = __leveRoot[${JSON.stringify(n)}];\n`)
     .join('');
-  globals.__leveRoot = run.root ?? {};
-  const own = read !== null && run.accept !== undefined ? `${read}\nfunction ${run.func}() {\n${rootValues}${run.accept}\n}` : read;
-  const source = own !== null && run.libs ? `${run.libs}\n${own}` : own;
-  if (source === null) {
+  globals.__leveRoot = run.rootNames ? unpackValues(run.root ?? {}) : (run.root ?? {});
+  // (item L10q17: the root object's properties kept by their types: the script runs in the scope of an object that has
+  // them, so that its "var when = …" and "when = …" set that object's; the values it declares and the ones of the run
+  // before are set first, where what a type does not take is left out)
+  let made = false;
+  const typed = run.rootNames && run.types?.[''] ? typedProperties({}, run.types[''], () => made) : null;
+  globals.__leveProps = typed;
+  globals.__leveMade = () => void (made = true);
+  const own = read !== null && run.accept !== undefined ? `${read}\nfunction ${run.func}() {\n${rootValues}${typed ? '__leveMade();\n' : ''}${run.accept}\n}` : read;
+  if (own === null) {
     log.error('[plugin] not a plugin: no MuseScore object');
     return 0;
   }
@@ -1271,7 +1306,8 @@ export function runPlugin(
   let main: () => unknown;
   try {
     // ScriptEngine::evaluate, then call(func): the script's own declarations, and its function called by name
-    const [called, readRoot] = new Function(...names, `${source}\n;return [typeof ${run.func} === 'function' ? ${run.func} : null, ${reader}];`)(
+    const script = `${own}\n;return [typeof ${run.func} === 'function' ? ${run.func} : null, ${reader}];`;
+    const [called, readRoot] = new Function(...names, `${run.libs ? `${run.libs}\n` : ''}${typed ? `with (__leveProps) {\n${script}\n}` : script}`)(
       ...names.map((n) => globals[n]),
     ) as [() => unknown, () => Record<string, unknown>];
     main = called;

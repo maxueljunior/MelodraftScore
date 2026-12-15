@@ -29,7 +29,7 @@ import { t } from './i18n';
 import type { PluginWrite } from './pluginRuntime';
 import { BUTTON_TYPES, buttonBoxModel, parseQml, typeName, type QmlNode } from './qmlTree';
 import { QML_LOCALE_ENUMS, QT_DATES } from './qmlLocale';
-import { packValues, QmlDate, qtDateString, unpackValues } from './qmlValues';
+import { asProperty, emptyProperty, isTyped, packedText, packValues, QmlDate, qtDateString, unpackValues } from './qmlValues';
 
 /** Runs `accept` (the code of a handler, or what the window runs when it opens) in the worker with the controls, by
  *  their ids; gives the controls back as the script left them (with `__root`, `__quit`, `__bound` and `__writes`), or
@@ -37,7 +37,7 @@ import { packValues, QmlDate, qtDateString, unpackValues } from './qmlValues';
 export type WindowRun = (
   accept: string,
   ids: Record<string, unknown>,
-  more: { completed?: false; root?: Record<string, unknown>; rootNames: string[]; files?: Record<string, string> },
+  more: { completed?: false; root?: Record<string, unknown>; rootNames: string[]; types?: Record<string, Record<string, string>>; files?: Record<string, string> },
 ) => Promise<Record<string, unknown> | null>;
 /** Item L10q9: a file of the plugin (an Image's source), by its path relative to the plugin's QML, as an address the
  *  page can show; null when there is none */
@@ -317,6 +317,13 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   /** The root object's properties, as the script last left them */
   let root: Record<string, unknown> = {};
   const rootNames = qmlFile.root.declared.filter((d) => !d.alias).map((d) => d.name);
+  // Item L10q17: the types of the properties the QML declares (the worker keeps each by its type), and a value as a
+  // control's property keeps it: its declared type's, or the text of a date (item L10q14: a QString in QML)
+  const typesOf = (node: QmlNode): Record<string, string> => Object.fromEntries(node.declared.filter((d) => isTyped(d.type)).map((d) => [d.name, d.type]));
+  const asGiven = (c: Control, name: string, v: unknown): unknown => {
+    const declared = c.node.declared.find((d) => d.name === name);
+    return declared ? (isTyped(declared.type) ? asProperty(declared.type, v) : v) : v instanceof Date ? qtDateString(v) : v;
+  };
   /** Item L10q9: the files the window's FileIO objects read and wrote (by their local path), and where a file chosen
    *  in a FileDialog to save goes */
   const files: Record<string, string> = {};
@@ -447,7 +454,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     // (the root object's own properties are the script's: `root`)
     for (const d of parent ? node.declared : []) {
       if (d.alias) continue;
-      s[d.name] = d.expr === null ? undefined : s[d.name];
+      s[d.name] = d.expr === null || s[d.name] === undefined ? emptyProperty(d.type) : s[d.name];
       if (d.expr !== null) c.bindings.set(d.name, d.expr);
     }
     // (a ListModel as the model: its ListElements' properties)
@@ -492,7 +499,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   };
   const instantiate = (c: Control): boolean => {
     const list = items(c);
-    const made = JSON.stringify(list);
+    const made = packedText(list) ?? '';
     if (made === c.made) return false;
     c.made = made;
     c.rows = new Map();
@@ -608,10 +615,12 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
           for (const [name, expr] of c.bindings) {
             if (!all && isLiteral(expr)) continue;
             const v = evaluate(expr, own, selfOf(c));
-            // (item L10q14: a date given to a control's own property, as text: a QString, which takes the date's text
-            // in QML; a property the QML declares keeps the date)
-            if (v instanceof Date && !c.node.declared.some((d) => d.name === name)) state[c.key][name] = qtDateString(v);
-            else if (v !== FAILED) state[c.key][name] = v;
+            if (v === FAILED) continue;
+            try {
+              state[c.key][name] = asGiven(c, name, v);
+            } catch {
+              // (a value its type does not take: the property stays as it was, as in QML)
+            }
           }
         }
         for (const c of controls) if (c.node.id && !c.locals) names[c.node.id] = c.parent ? state[c.key] : { ...state[c.key], ...root };
@@ -680,7 +689,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     for (const c of settings) {
       let kept: Record<string, unknown> = {};
       try {
-        kept = JSON.parse(localStorage.getItem(settingsKey(c)) ?? '{}') as Record<string, unknown>;
+        kept = unpackValues(JSON.parse(localStorage.getItem(settingsKey(c)) ?? '{}')) as Record<string, unknown>;
       } catch {
         // (none kept, or not readable)
       }
@@ -704,7 +713,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
         if (t && prop && state[t.key][prop] !== undefined) kept[d.name] = state[t.key][prop];
       }
       try {
-        localStorage.setItem(settingsKey(c), JSON.stringify(kept));
+        localStorage.setItem(settingsKey(c), JSON.stringify(packValues(kept)));
       } catch {
         // (storage full or blocked: kept for this window only)
       }
@@ -738,7 +747,12 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   el.append(head, body);
 
   // --- Running the plugin's code
-  const idsOf = (): Record<string, Record<string, unknown>> => JSON.parse(JSON.stringify(state)) as Record<string, Record<string, unknown>>;
+  const idsOf = (): Record<string, Record<string, unknown>> => packValues(state) as Record<string, Record<string, unknown>>;
+  /** Item L10q17: a value as the code the worker runs names it: JSON, its dates and addresses made again there */
+  const literal = (value: unknown): string => {
+    const text = JSON.stringify(packValues(value));
+    return text === JSON.stringify(value) ? text : `__leveUnpack(${text})`;
+  };
   /** What the window last ran its on…Changed handlers for (a copy of the state) */
   let seen: Record<string, Record<string, unknown>> = {};
   /** The code run in the delegate's instance of `c` (its index, modelData, roles and ids), with its own properties */
@@ -748,7 +762,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     const ctx = { ...(c.ctx?.() ?? {}) };
     if (ctx.ListView && typeof ctx.ListView === 'object') ctx.ListView = { ...LIST_VIEW, isCurrentItem: (ctx.ListView as { isCurrentItem: boolean }).isCurrentItem };
     const locals = [...(c.locals ?? [])].map(([id, key]) => `${id}: ${key}`).join(', ');
-    const names = `Object.assign(${JSON.stringify(ctx)}, { ${locals} })`;
+    const names = `Object.assign(${literal(ctx)}, { ${locals} })`;
     // (item L10q12: in a delegate of a ListModel's view, its roles written back to the ListModel; item L10q13: also of
     // a ListModel in a role of another one's item; in a delegate of a JavaScript list or a number, its modelData and
     // its row's roles, for this view)
@@ -784,7 +798,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     handlers
       .map((name) => {
         const code = c.node.handlers.get(name);
-        return code === undefined ? '' : within(c, `(${functionOf(c, name, code)}).apply(null, ${JSON.stringify(args)});`);
+        return code === undefined ? '' : within(c, `(${functionOf(c, name, code)}).apply(null, ${literal(args)});`);
       })
       .filter(Boolean)
       .join('\n');
@@ -803,19 +817,27 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     controls
       .flatMap((c) =>
         watchedOf(c)
-          .filter(([name, prop]) => seen[c.key] && !except.has(`${c.key}.${name}`) && JSON.stringify(seen[c.key][prop]) !== JSON.stringify(state[c.key][prop]))
+          .filter(([name, prop]) => seen[c.key] && !except.has(`${c.key}.${name}`) && JSON.stringify(seen[c.key][prop]) !== JSON.stringify(packValues(state[c.key][prop])))
           .map(([name]) => handlerCode(c, [name], [])),
       )
       .join('\n');
-  /** The root object's on…Changed handlers of the properties the script changed (they are the script's variables) */
+  /** The root object's on…Changed handlers, each as a function, by the property it follows; item L10q17: `typed`, the
+   *  ones of the properties kept by their types, which run in the script when it sets the property (__leveWatch) */
+  const rootHandlers = (typed: boolean): [string, string][] => {
+    const types = typesOf(qmlFile.root);
+    return [...qmlFile.root.handlers].flatMap(([name, code]): [string, string][] => {
+      const m = /^on([A-Z]\w*)Changed$/.exec(name);
+      if (!m) return [];
+      const prop = m[1][0].toLowerCase() + m[1].slice(1);
+      return rootNames.includes(prop) && prop in types === typed ? [[prop, /^function\b/.test(code) ? code : `function () ${code.startsWith('{') ? code : `{ ${code}; }`}`]] : [];
+    });
+  };
+  /** The other ones, of the properties the script changed (they are the script's variables) */
   const rootChangeCode = (before: Record<string, unknown>): string =>
-    [...qmlFile.root.handlers]
-      .flatMap(([name, code]) => {
-        const m = /^on([A-Z]\w*)Changed$/.exec(name);
-        if (!m) return [];
-        const prop = m[1][0].toLowerCase() + m[1].slice(1);
+    rootHandlers(false)
+      .flatMap(([prop, code]) => {
         // (not the first time the root's properties come back: they were made, not changed)
-        return rootNames.includes(prop) && prop in root && prop in before && JSON.stringify(before[prop]) !== JSON.stringify(root[prop]) ? [`(${/^function\b/.test(code) ? code : `function () ${code.startsWith('{') ? code : `{ ${code}; }`}`})();`] : [];
+        return prop in root && prop in before && packedText(before[prop]) !== packedText(root[prop]) ? [`(${code})();`] : [];
       })
       .join('\n');
   /** The bindings that need the worker: the ones that read the score, or a name the page has not (a function of the
@@ -842,6 +864,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     const watch = controls.flatMap((c) =>
       watchedOf(c).map(([name, p]) => `__leveWatch(${c.key}, ${JSON.stringify(p)}, function () { ${handlerCode(c, [name], [])} });`),
     );
+    for (const [prop, code] of rootHandlers(true)) watch.push(`__leveWatch(__leveProps, ${JSON.stringify(prop)}, ${code});`);
     const snap = bound.length ? ['var __leveSnap = {};', ...bound.map(([c, name]) => `try { __leveSnap[${id(c, name)}] = JSON.stringify(${prop(c, name)}); } catch (e) {}`)] : [];
     const after = bound.map(
       ([c, name, expr]) => `try { if (JSON.stringify(${prop(c, name)}) === __leveSnap[${id(c, name)}]) { ${within(c, `__leveBound[${id(c, name)}] = ${prop(c, name)} = ${value(expr)};`)} } } catch (e) {}`,
@@ -853,7 +876,13 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     const bound = (typeof back.__bound === 'object' && back.__bound !== null ? back.__bound : {}) as Record<string, unknown>;
     for (const [at, v] of Object.entries(bound)) {
       const [key, name] = at.split('\n');
-      if (state[key]) state[key][name] = v;
+      const c = byKey.get(key);
+      if (!c) continue;
+      try {
+        state[key][name] = asGiven(c, name, unpackValues(v));
+      } catch {
+        // (a value its type does not take)
+      }
     }
     for (const [key, value] of Object.entries(back)) {
       // (item L10q11: a ListModel as the script left it; the lists that show it are made again)
@@ -869,13 +898,13 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
       const before = (sent[key] ?? {}) as Record<string, unknown>;
       for (const [name, v] of Object.entries(value as Record<string, unknown>)) {
         if (JSON.stringify(before[name]) === JSON.stringify(v)) continue;
-        if (`${key}\n${name}` in bound && JSON.stringify(bound[`${key}\n${name}`]) === JSON.stringify(v)) continue;
-        set(c, name, v);
+        if (`${key}\n${name}` in bound && JSON.stringify(packValues(state[key][name])) === JSON.stringify(v)) continue;
+        set(c, name, unpackValues(v));
         if (c.kind === 'radio' && name === 'checked' && v === true) exclusive(c);
       }
     }
     // (item L10q13: what a delegate of a JavaScript list changed: its modelData, its row's roles)
-    const rows = (typeof back.__rows === 'object' && back.__rows !== null ? back.__rows : {}) as Record<string, { modelData?: unknown; roles?: Record<string, unknown> }>;
+    const rows = (typeof back.__rows === 'object' && back.__rows !== null ? Object.fromEntries(Object.entries(back.__rows).map(([at, row]) => [at, unpackValues(row)])) : {}) as Record<string, { modelData?: unknown; roles?: Record<string, unknown> }>;
     for (const [at, row] of Object.entries(rows)) {
       const [key, index] = at.split('\n');
       const view = byKey.get(key);
@@ -885,7 +914,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
       if (row.roles) over.roles = { ...over.roles, ...row.roles };
       view.rows.set(Number(index), over);
     }
-    if (back.__root && typeof back.__root === 'object') root = back.__root as Record<string, unknown>;
+    if (back.__root && typeof back.__root === 'object') root = unpackValues(back.__root) as Record<string, unknown>;
     // (what its FileIO objects wrote: kept for the next read, and saved where its FileDialog said)
     for (const write of Array.isArray(back.__writes) ? (back.__writes as PluginWrite[]) : []) {
       const [path, data, binary] = write;
@@ -920,8 +949,10 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
         if (Object.keys(images).length) sent[key].__images = images;
       }
     }
+    // (item L10q17: the declared properties' types, the root object's under '')
+    const types = Object.fromEntries(controls.map((c) => [c.parent ? c.key : '', typesOf(c.node)] as const).filter(([, t]) => Object.keys(t).length));
     const rootBefore = root;
-    const more = { completed: false as const, ...(Object.keys(root).length ? { root } : {}), rootNames, ...(Object.keys(files).length ? { files: { ...files } } : {}) };
+    const more = { completed: false as const, ...(Object.keys(root).length ? { root: packValues(root, true) as Record<string, unknown> } : {}), rootNames, types, ...(Object.keys(files).length ? { files: { ...files } } : {}) };
     const back = code ? await run(code, sent, more).catch(() => null) : null;
     if (!el.isConnected) return;
     const quit = back ? apply(sent, back) : false;

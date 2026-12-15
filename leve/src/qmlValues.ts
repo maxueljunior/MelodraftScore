@@ -190,21 +190,69 @@ Object.defineProperty(QtDate.prototype, 'toGMTString', { value: QtDate.prototype
 Object.defineProperty(QtDate, 'name', { value: 'Date' });
 export const QmlDate = new Proxy(QtDate, { apply: () => qtDateString(new BaseDate()) }) as DateConstructor;
 
+/** Item L10q13: a text as a date, as QVariant converts a QString to a QDateTime (QDateTime::fromString with
+ *  Qt::ISODate; without an offset, the local time); another text is an invalid date */
+export const isoDate = (text: string): Date => {
+  const s = text.trim();
+  if (!/^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d(:?\d\d)?)?)?$/.test(s)) return new QmlDate(NaN);
+  return new QmlDate(s.length === 10 ? `${s}T00:00:00` : s);
+};
+
+// Item L10q17: the properties a QML declares (property var, string, date...), as its JavaScript reads and sets them
+/** What a declared property without a value is, by its type; only the types listed here are kept by their type */
+const EMPTY: Record<string, () => unknown> = {
+  var: () => undefined, variant: () => undefined, string: () => '', date: () => new QmlDate(NaN), int: () => 0, real: () => 0, double: () => 0, bool: () => false,
+};
+export const isTyped = (type: string): boolean => Object.hasOwn(EMPTY, type);
+export const emptyProperty = (type: string): unknown => (isTyped(type) ? EMPTY[type]() : undefined);
+const cannot = (v: unknown, to: string): Error => {
+  const from = v === undefined ? '[undefined]' : v === null ? 'std::nullptr_t' : typeof v === 'string' ? 'QString' : typeof v === 'boolean' ? 'bool' : typeof v === 'number' ? (Number.isInteger(v) ? 'int' : 'double') : 'QJSValue';
+  return new Error(`Cannot assign ${from} to ${to}`);
+};
+/** `value` as a declared property of `type` keeps it, or QML's error (the prototype). A date given to a string is its
+ *  text; a text given to a date is read as ISO; a date is kept as a copy (a QDateTime), also by a var: what the script
+ *  changes later in the date it gave does not change the property's, but what it changes in the date it reads from the
+ *  property does (QV4 writes it back) */
+export function asProperty(type: string, value: unknown): unknown {
+  if (type === 'string') {
+    if (typeof value === 'string') return value;
+    if (value === null) return '';
+    if (value instanceof Date) return qtDateString(value);
+    if (value === undefined || (typeof value === 'object' && !(value instanceof QmlUrl) && !Array.isArray(value))) throw cannot(value, 'QString');
+    return String(value);
+  }
+  if (type === 'date') {
+    const d = value instanceof Date ? new QmlDate(value.getTime()) : typeof value === 'string' ? isoDate(value) : null;
+    if (!d || (typeof value === 'string' && !valid(d))) throw cannot(value, 'QDateTime');
+    return d;
+  }
+  if (type === 'int' && typeof value === 'number') return Math.trunc(value) || 0;
+  return value instanceof Date ? new QmlDate(value.getTime()) : value;
+}
+
 const DATE = '__leveDate';
 const URL_ = '__leveUrl';
+/** undefined, NaN and the infinities, which JSON has not */
+const RAW = '__leveRaw';
+const RAWS: Record<string, unknown> = { undefined: undefined, NaN: NaN, Infinity: Infinity, '-Infinity': -Infinity };
+
+/** A value JSON would change, marked: a date, an address and, with `raw`, undefined and the numbers JSON has not */
+export function packOne(value: unknown, raw: boolean): Record<string, unknown> | null {
+  if (value instanceof Date) return { [DATE]: value.getTime() };
+  if (value instanceof QmlUrl || (typeof URL === 'function' && value instanceof URL)) return { [URL_]: String(value) };
+  if (raw && (value === undefined || (typeof value === 'number' && !Number.isFinite(value)))) return { [RAW]: String(value) };
+  return null;
+}
 
 /** `value` as JSON can carry it: each date and address marked, to come back as one (unpackValues) */
-export function packValues(value: unknown): unknown {
-  if (value === undefined) return undefined;
-  return JSON.parse(
-    JSON.stringify(value, function (this: Record<string, unknown>, key: string, v: unknown) {
-      const own = this[key];
-      if (own instanceof Date) return { [DATE]: own.getTime() };
-      if (own instanceof QmlUrl || (typeof URL === 'function' && own instanceof URL)) return { [URL_]: String(own) };
-      return v;
-    }),
-  ) as unknown;
+export function packValues(value: unknown, raw = false): unknown {
+  const text = JSON.stringify(value, function (this: Record<string, unknown>, key: string, v: unknown) {
+    return packOne(this[key], raw) ?? v;
+  }) as string | undefined;
+  return text === undefined ? undefined : (JSON.parse(text) as unknown);
 }
+/** A value as JSON, to tell whether it changed (an invalid date is not null, and not another date's text) */
+export const packedText = (value: unknown): string | undefined => JSON.stringify(packValues(value, true));
 
 /** `value` with the dates and addresses packValues marked made again (a copy) */
 export function unpackValues(value: unknown): unknown {
@@ -214,5 +262,7 @@ export function unpackValues(value: unknown): unknown {
   const keys = Object.keys(o);
   if (keys.length === 1 && keys[0] === DATE) return new QmlDate(typeof o[DATE] === 'number' ? o[DATE] : NaN);
   if (keys.length === 1 && keys[0] === URL_) return new QmlUrl(o[URL_]);
-  return Object.fromEntries(keys.map((k) => [k, unpackValues(o[k])]));
+  if (keys.length === 1 && keys[0] === RAW) return RAWS[String(o[RAW])];
+  // (what the page keeps for itself, as a canvas's pixels, has no marks: not copied)
+  return Object.fromEntries(keys.map((k) => [k, k.startsWith('__') ? o[k] : unpackValues(o[k])]));
 }
