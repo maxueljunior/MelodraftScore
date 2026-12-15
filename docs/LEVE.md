@@ -67,7 +67,6 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
-- [ ] **L10r6. Aparência no escuro: as outras ilhas de notação [Sonnet]**: conferir por captura, nos temas Escuro e alto contraste Preto, a Paleta principal, a Percussão, as Propriedades (curva e braço), os Símbolos e o Estilo (imagens); o que ficar claro ou ilegível entra na lista de `appearance.css`.
 - [ ] **L10r3. Salvar e publicar: salvamento automático [Sonnet]**: "Salvar automaticamente a cada N min" (1 a 100): uma cópia da partitura com mudanças no navegador, e a pergunta para restaurá-la na próxima visita; o resto da página é do L10p.
 - [ ] **L10r4. Atalhos, Pastas e Avançado no tablet e no celular [Sonnet]**: conferir por captura em 820×1180 e 390×844 (a lista de atalhos, os botões, a busca) e corrigir.
 - [ ] **L10s. Configuração de reprodução e Áreas de trabalho [Sonnet]**: o diálogo, as áreas e o seletor da barra de status.
