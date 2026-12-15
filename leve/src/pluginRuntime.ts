@@ -41,6 +41,95 @@ export interface PluginRun {
    *  back as the script left them (`__root` among the controls given back, each value that is plain data), and whether
    *  it called quit() (`__quit`). A control of `ids` with `messageDialog: true` is a message box (as `errorDialog`). */
   rootNames?: string[];
+  /** Item L10q9: the files the window's FileIO objects read, by their local path ("/notes.txt"): the ones the user
+   *  chose in its FileDialog, and the ones its script wrote before */
+  files?: Record<string, string>;
+}
+
+/** Item L10q9: what a FileIO writes (its local path, the text, and whether it is writeBinary's), given back to the page */
+export type PluginWrite = [path: string, data: string, binary: boolean];
+
+/** Item L10q9: a FileIO's path as a local file (FileIO::read: QUrl::toLocalFile when it is a file: URL) */
+export const localPath = (source: unknown): string => {
+  const text = String(source ?? '');
+  if (!/^file:/i.test(text)) return text;
+  try {
+    return decodeURIComponent(new URL(text).pathname);
+  } catch {
+    return text.replace(/^file:\/\//i, '');
+  }
+};
+
+/** Item L10q9: what FileIO::read gives for a file's text: each line read by QTextStream::readLine with "\n" after it,
+ *  and the last (null) line's "\n" too */
+export const fileIoText = (text: string): string => {
+  const lines = text.split(/\r?\n/);
+  if (lines[lines.length - 1] === '') lines.pop();
+  return `${lines.map((line) => `${line}\n`).join('')}\n`;
+};
+
+/** Item L10q9: a Canvas's 2D context in the worker, which keeps what the script draws (each call and each property
+ *  set) for the page to draw again on the window's canvas; its properties read back what was set. Gradients are
+ *  numbered (`{ __g: n }`); measureText measures with the worker's own canvas when it has one. */
+function canvasContext(paint: unknown[][], kept: Record<string, unknown>): object {
+  const DEFAULTS: Record<string, unknown> = {
+    fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, lineCap: 'butt', lineJoin: 'miter', miterLimit: 10,
+    font: '10px sans-serif', textAlign: 'start', textBaseline: 'alphabetic', globalAlpha: 1, globalCompositeOperation: 'source-over',
+    shadowBlur: 0, shadowColor: 'rgba(0, 0, 0, 0)', shadowOffsetX: 0, shadowOffsetY: 0, lineDashOffset: 0,
+  };
+  let gradients = Number(kept.__gradients) || 0;
+  const color = (v: unknown): unknown => {
+    if (typeof v === 'object' && v !== null && 'r' in v && 'g' in v && 'b' in v) {
+      const c = v as { r: number; g: number; b: number; a?: number };
+      return `rgba(${Math.round(c.r * 255)}, ${Math.round(c.g * 255)}, ${Math.round(c.b * 255)}, ${c.a ?? 1})`;
+    }
+    return v;
+  };
+  let measurer: { font: string; measureText(text: string): { width: number } } | null | undefined;
+  const target: Record<string, unknown> = {};
+  return new Proxy(target, {
+    get(_, name) {
+      if (typeof name !== 'string') return undefined;
+      if (name in kept) return kept[name];
+      if (name in DEFAULTS) return DEFAULTS[name];
+      if (name === 'canvas') return null;
+      if (name === 'measureText') {
+        return (text: unknown) => {
+          if (measurer === undefined) {
+            const Off = (globalThis as { OffscreenCanvas?: new (w: number, h: number) => { getContext(type: '2d'): unknown } }).OffscreenCanvas;
+            measurer = Off ? (new Off(1, 1).getContext('2d') as typeof measurer) : null;
+          }
+          const font = String(kept.font ?? DEFAULTS.font);
+          if (!measurer) return { width: String(text).length * (parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? '10') * 0.55) };
+          measurer.font = font;
+          return { width: measurer.measureText(String(text)).width };
+        };
+      }
+      if (name === 'createLinearGradient' || name === 'createRadialGradient' || name === 'createConicalGradient' || name === 'createConicGradient') {
+        return (...args: unknown[]) => {
+          const n = ++gradients;
+          kept.__gradients = n;
+          paint.push(['__gradient', n, name, ...args.map(Number)]);
+          return { __g: n, addColorStop: (offset: unknown, c: unknown) => void paint.push(['__stop', n, Number(offset), color(c)]) };
+        };
+      }
+      if (name === 'getImageData' || name === 'createImageData') return (_x: unknown, _y: unknown, w: unknown, h: unknown) => ({ width: Number(w) || 0, height: Number(h) || 0, data: [] });
+      if (name === 'isPointInPath' || name === 'isPointInStroke') return () => false;
+      if (name === 'getLineDash') return () => (Array.isArray(kept.__dash) ? kept.__dash : []);
+      return (...args: unknown[]) => {
+        if (name === 'setLineDash') kept.__dash = args[0];
+        if (name === 'reset') for (const k of Object.keys(kept)) if (k !== '__gradients') delete kept[k];
+        paint.push([name, ...args.map((a) => (typeof a === 'object' && a !== null && '__g' in a ? { __g: (a as { __g: number }).__g } : color(a)))]);
+      };
+    },
+    set(_, name, value) {
+      if (typeof name !== 'string') return true;
+      const v = typeof value === 'object' && value !== null && '__g' in value ? { __g: (value as { __g: number }).__g } : color(value);
+      kept[name] = v;
+      paint.push(['=', name, v]);
+      return true;
+    },
+  });
 }
 
 /** Item L10q6: a TextArea of a plugin's window (`textArea: true` in PluginRun.ids), as the script sees it: its text
@@ -98,7 +187,7 @@ function textArea(start: Record<string, unknown>): { control: object; state: () 
 /** Item L10q8: the methods a script calls on a control of a user's plugin's window (QtQuick.Controls' and
  *  Muse.UiComponents'), not given back to the page: focus does nothing here; a list's find, textAt and indexOfValue
  *  read its model as the page gave it. */
-function controlMethods(control: Record<string, unknown>): void {
+function controlMethods(control: Record<string, unknown>, window: { ids: Record<string, unknown>; files: Record<string, string>; writes: PluginWrite[] }): void {
   const items = (): unknown[] => (Array.isArray(control.model) ? control.model : []);
   const role = (item: unknown, name: unknown, fallback: string): unknown =>
     typeof item === 'object' && item !== null ? (item as Record<string, unknown>)[typeof name === 'string' && name ? name : fallback] : item;
@@ -111,6 +200,52 @@ function controlMethods(control: Record<string, unknown>): void {
     },
     indexOfValue: (value) => items().findIndex((item) => role(item, control.valueRole, 'value') === value),
   };
+  // Item L10q9: a Repeater's or a ListView's items (itemAt), a ListView's moves, a Canvas's context and repaint, a
+  // FileDialog's open() (the page shows the browser's file dialog after the script) and a FileIO's file
+  if (Array.isArray(control.__items)) {
+    const keys = control.__items as string[];
+    methods.itemAt = (index) => window.ids[keys[Number(index)]] ?? null;
+    methods.positionViewAtIndex = () => undefined;
+    methods.positionViewAtBeginning = () => undefined;
+    methods.positionViewAtEnd = () => undefined;
+    methods.incrementCurrentIndex = () => void (Number(control.currentIndex) < keys.length - 1 && (control.currentIndex = Number(control.currentIndex) + 1));
+    methods.decrementCurrentIndex = () => void (Number(control.currentIndex) > 0 && (control.currentIndex = Number(control.currentIndex) - 1));
+  }
+  if (control.canvas === true) {
+    const paint = (Array.isArray(control.__paint) ? control.__paint : (control.__paint = [])) as unknown[][];
+    const kept = (typeof control.__ctx === 'object' && control.__ctx !== null ? control.__ctx : (control.__ctx = {})) as Record<string, unknown>;
+    let context: object | null = null;
+    methods.getContext = (type) => (String(type).toLowerCase() === '2d' ? (context ??= canvasContext(paint, kept)) : null);
+    methods.requestPaint = () => void (control.__requestPaint = true);
+    methods.markDirty = methods.requestPaint;
+    methods.toDataURL = () => 'data:,';
+    methods.loadImage = () => undefined;
+    methods.isImageLoaded = () => false;
+  }
+  if (control.fileDialog === true) {
+    methods.open = () => void (control.__open = true);
+    methods.close = () => void (control.__open = false);
+  }
+  if (control.fileIO === true) {
+    const path = () => localPath(control.source);
+    const write = (data: unknown, binary: boolean): boolean => {
+      if (!path()) return false;
+      window.files[path()] = String(data);
+      window.writes.push([path(), String(data), binary]);
+      return true;
+    };
+    methods.read = () => {
+      const text = window.files[path()];
+      return text === undefined ? '' : fileIoText(text);
+    };
+    methods.write = (data) => write(data, false);
+    methods.writeBinary = (data) => write(data, true);
+    methods.exists = () => path() in window.files;
+    methods.remove = () => (path() in window.files ? delete window.files[path()] : false);
+    methods.homePath = () => '/home';
+    methods.tempPath = () => '/tmp';
+    methods.modifiedTime = () => 0;
+  }
   for (const [name, method] of Object.entries(methods)) {
     if (!(name in control)) Object.defineProperty(control, name, { value: method, enumerable: false });
   }
@@ -524,6 +659,8 @@ export function runPlugin(
   const ids: Record<string, unknown> = run.accept ? { ...(run.ids ?? {}), errorDialog: messageBox(run.ids?.errorDialog) } : {};
   // Item L10q6: a window's TextArea, and what goes back to the page (its controls as the script left them)
   const states: Record<string, () => unknown> = {};
+  // (item L10q9: the files the window's FileIO objects read and write)
+  const window = { ids, files: { ...(run.files ?? {}) }, writes: [] as PluginWrite[] };
   for (const [id, start] of Object.entries(ids)) {
     if (id === 'errorDialog' || typeof start !== 'object' || start === null) continue;
     if ((start as { messageDialog?: unknown }).messageDialog === true) {
@@ -534,17 +671,53 @@ export function runPlugin(
       ids[id] = area.control;
       states[id] = area.state;
     } else {
-      if (run.rootNames) controlMethods(start as Record<string, unknown>);
+      if (run.rootNames) controlMethods(start as Record<string, unknown>, window);
       states[id] = () => JSON.parse(JSON.stringify(ids[id])) as unknown;
     }
   }
   // (item L10q8: the root object's properties, read after the script ran)
   let rootState: () => Record<string, unknown> = () => ({});
+  // (item L10q9: the bindings the page cannot evaluate, evaluated after the script ran, by "control\nproperty")
+  const bound: Record<string, unknown> = {};
   const report = () =>
     done({
       ...Object.fromEntries(Object.entries(states).map(([id, state]) => [id, state()])),
       ...(run.rootNames ? { __root: plainValues(rootState(), handleOf), __quit: quitted } : {}),
+      ...(Object.keys(bound).length ? { __bound: plainValues(bound, handleOf) } : {}),
+      ...(window.writes.length ? { __writes: window.writes } : {}),
     });
+  // Item L10q9: a control's on…Changed handler, run when the script sets the property to another value (QML's
+  // property change signal, during the script); `depth` stops a handler that changes its own property forever
+  let depth = 0;
+  const watch = (control: unknown, name: string, handler: () => void): void => {
+    if (typeof control !== 'object' || control === null) return;
+    const o = control as Record<string, unknown>;
+    // (a property that is already an accessor, as a TextArea's text, keeps it)
+    const own = Object.getOwnPropertyDescriptor(o, name);
+    let value = o[name];
+    const read = own?.get ? () => own.get!.call(o) : () => value;
+    const write = own?.set ? (v: unknown) => own.set!.call(o, v) : (v: unknown) => void (value = v);
+    Object.defineProperty(o, name, {
+      get: read,
+      set: (next: unknown) => {
+        const before = read();
+        write(next);
+        const after = read();
+        if (after === before || (typeof after === 'object' && JSON.stringify(after) === JSON.stringify(before))) return;
+        if (depth > 32) return;
+        depth++;
+        try {
+          handler();
+        } catch (error) {
+          log.error('[plugin]', error);
+        } finally {
+          depth--;
+        }
+      },
+      enumerable: true,
+      configurable: true,
+    });
+  };
 
   const globals: Record<string, unknown> = {
     ...ids,
@@ -564,6 +737,10 @@ export function runPlugin(
     ButtonBoxModel: BUTTON_BOX,
     Qt: { quit, rgba: (r: number, g: number, b: number, a = 1) => ({ r, g, b, a }), resolvedUrl: (url: unknown) => String(url) },
     division: DIVISION,
+    // (item L10q9: a window's on…Changed handlers and the bindings evaluated here)
+    __leveWatch: watch,
+    __leveBound: bound,
+    FileDialog: { OpenFile: 0, OpenFiles: 1, SaveFile: 2 },
     mscoreVersion: 40706,
     mscoreMajorVersion: 4,
     mscoreMinorVersion: 7,

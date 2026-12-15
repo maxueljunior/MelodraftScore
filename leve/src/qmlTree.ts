@@ -66,8 +66,9 @@ class Reader {
   }
 
   /** The end of an expression from here: a bracketed whole, or the end of its line (an operator at a line's end or at
-   *  the next line's start goes on), or a ";" */
-  expression(): string {
+   *  the next line's start goes on), or a ";"; `bracket`: only the bracketed whole that starts here (a function's
+   *  parameters, then its body) */
+  expression(bracket = false): string {
     const s = this.s;
     const start = this.i;
     let depth = 0;
@@ -109,7 +110,7 @@ class Reader {
         this.i++;
         last = c;
         end = this.i;
-        if (depth === 0 && c === '}' && /^\s*\{/.test(s.slice(start, start + 50))) break;
+        if (depth === 0 && (bracket || (c === '}' && /^\s*\{/.test(s.slice(start, start + 50))))) break;
         continue;
       } else if (depth === 0 && c === ';') break;
       else if (depth === 0 && c === '\n') {
@@ -208,12 +209,13 @@ function object(r: Reader, type: string): QmlNode {
       continue;
     }
     if (name === 'function') {
+      // (its parameters, then its body: each one bracketed whole, so that the object after it is read)
       r.space();
       r.word();
       r.space();
-      r.expression();
+      r.expression(true);
       r.space();
-      r.expression();
+      r.expression(true);
       continue;
     }
     r.space(false);

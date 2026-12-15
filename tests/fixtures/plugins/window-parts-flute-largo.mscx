@@ -1,0 +1,959 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<museScore version="4.70">
+  <programVersion>4.7.6</programVersion>
+  <programRevision>96480d5</programRevision>
+  <Score>
+    
+    <Division>480</Division>
+    <showInvisible>1</showInvisible>
+    <showUnprintable>1</showUnprintable>
+    <showFrames>1</showFrames>
+    <showMargins>0</showMargins>
+    <open>1</open>
+    <metaTag name="arranger"></metaTag>
+    <metaTag name="audioComUrl"></metaTag>
+    <metaTag name="composer"></metaTag>
+    <metaTag name="copyright"></metaTag>
+    <metaTag name="creationDate">2026-11-25</metaTag>
+    <metaTag name="lyricist"></metaTag>
+    <metaTag name="movementNumber"></metaTag>
+    <metaTag name="movementTitle"></metaTag>
+    <metaTag name="platform">Microsoft Windows</metaTag>
+    <metaTag name="source"></metaTag>
+    <metaTag name="sourceRevisionId"></metaTag>
+    <metaTag name="translator"></metaTag>
+    <metaTag name="workNumber"></metaTag>
+    <metaTag name="workTitle"></metaTag>
+    <Part id="1">
+      <Staff>
+        
+        <StaffType group="pitched">
+          </StaffType>
+        </Staff>
+      <trackName>Flute</trackName>
+      <Instrument id="winds">
+        <trackName>Flute</trackName>
+        <minPitchP>59</minPitchP>
+        <maxPitchP>98</maxPitchP>
+        <minPitchA>60</minPitchA>
+        <maxPitchA>93</maxPitchA>
+        <instrumentId>wind.group</instrumentId>
+        <Articulation>
+          <velocity>100</velocity>
+          <gateTime>100</gateTime>
+          </Articulation>
+        <Articulation name="staccato">
+          <velocity>100</velocity>
+          <gateTime>50</gateTime>
+          </Articulation>
+        <Articulation name="tenuto">
+          <velocity>100</velocity>
+          <gateTime>100</gateTime>
+          </Articulation>
+        <Articulation name="sforzato">
+          <velocity>120</velocity>
+          <gateTime>100</gateTime>
+          </Articulation>
+        <Channel>
+          <program value="73"/>
+          <controller ctrl="93" value="30"/>
+          <controller ctrl="91" value="30"/>
+          <synti>Fluid</synti>
+          </Channel>
+        </Instrument>
+      </Part>
+    <Staff id="1">
+      <Measure>
+        
+        <voice>
+          <Clef>
+            <concertClefType>G</concertClefType>
+            <transposingClefType>G</transposingClefType>
+            <isHeader>1</isHeader>
+            
+            </Clef>
+          <KeySig>
+            
+            <concertKey>0</concertKey>
+            </KeySig>
+          <TimeSig>
+            
+            <sigN>4</sigN>
+            <sigD>4</sigD>
+            </TimeSig>
+          <StaffText>
+            
+            <text>Largo</text>
+            </StaffText>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <subtype>accidentalSharp</subtype>
+                
+                </Accidental>
+              <pitch>73</pitch>
+              <tpc>21</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <subtype>accidentalFlat</subtype>
+                
+                </Accidental>
+              <pitch>71</pitch>
+              <tpc>7</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <subtype>accidentalDoubleSharp</subtype>
+                
+                </Accidental>
+              <pitch>74</pitch>
+              <tpc>28</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <subtype>accidentalDoubleFlat</subtype>
+                
+                </Accidental>
+              <pitch>70</pitch>
+              <tpc>0</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalBakiyeFlat</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-44</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalBuyukMucennebFlat</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-89</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalThreeQuarterTonesFlatZimmermann</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-150</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalQuarterToneFlatStein</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalQuarterToneSharpStein</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <LayoutBreak>
+          
+          <subtype>line</subtype>
+          </LayoutBreak>
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalBuyukMucennebSharp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>89</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalKucukMucennebSharp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>56</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalThreeQuarterTonesSharpStein</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>150</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalThreeQuarterTonesSharpArrowUp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>150</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalQuarterToneSharpArrowDown</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalQuarterToneFlatArrowUp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalThreeQuarterTonesFlatArrowDown</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-150</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalQuarterToneSharpNaturalArrowUp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalQuarterToneFlatNaturalArrowDown</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <LayoutBreak>
+          
+          <subtype>line</subtype>
+          </LayoutBreak>
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalSori</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>33</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalKoron</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-67</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Rest>
+            
+            <durationType>half</durationType>
+            </Rest>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <subtype>accidentalSharp</subtype>
+                
+                </Accidental>
+              <pitch>73</pitch>
+              <tpc>21</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <subtype>accidentalFlat</subtype>
+                
+                </Accidental>
+              <pitch>71</pitch>
+              <tpc>7</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <subtype>accidentalDoubleSharp</subtype>
+                
+                </Accidental>
+              <pitch>74</pitch>
+              <tpc>28</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <subtype>accidentalDoubleFlat</subtype>
+                
+                </Accidental>
+              <pitch>70</pitch>
+              <tpc>0</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalBakiyeFlat</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-44</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalBuyukMucennebFlat</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-89</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalThreeQuarterTonesFlatZimmermann</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-150</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalQuarterToneFlatStein</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalQuarterToneSharpStein</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <LayoutBreak>
+          
+          <subtype>line</subtype>
+          </LayoutBreak>
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalBuyukMucennebSharp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>89</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalKucukMucennebSharp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>56</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalThreeQuarterTonesSharpStein</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>150</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalThreeQuarterTonesSharpArrowUp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>150</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalQuarterToneSharpArrowDown</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalQuarterToneFlatArrowUp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalThreeQuarterTonesFlatArrowDown</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-150</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalQuarterToneSharpNaturalArrowUp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalQuarterToneFlatNaturalArrowDown</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalSori</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>33</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalKoron</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-67</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Rest>
+            
+            <durationType>half</durationType>
+            </Rest>
+          <BarLine>
+            <subtype>end</subtype>
+            
+            </BarLine>
+          </voice>
+        </Measure>
+      </Staff>
+    </Score>
+  </museScore>

@@ -13,24 +13,38 @@
 // handler that only sets the control's own value (checked = !checked, currentIndex = index...) is done here. The
 // script's quit() closes the window. Its Settings (Qt.labs.settings, by category) are kept in the browser, as the
 // app's own plugins' (leve.plugin.<category>).
+// Item L10q9: a Repeater's and a ListView's delegate is made once for each item of the model (with index, modelData
+// and the model's roles, and its own ids), again when the model changes; an Image shows a file of the plugin; a
+// Canvas's onPaint runs in the worker, whose drawing is drawn again here (pluginRuntime.ts's canvasContext); a
+// MouseArea makes its parent clickable; a FileDialog is the browser's own (to open a file, or to save one, downloaded
+// where the browser cannot ask), and a FileIO reads the file chosen and writes the file to save. The bindings that
+// need the worker are evaluated there after every run, and a control's on…Changed handlers run when the script, a
+// binding or the user changes the property (the root object's when the script changes its property).
 import './propertyDialogs.css';
 import './pluginWindows.css';
 import { button } from './dialog';
 import { make, newId } from './dialogFields';
 import { t } from './i18n';
+import type { PluginWrite } from './pluginRuntime';
 import { BUTTON_TYPES, buttonBoxModel, parseQml, typeName, type QmlNode } from './qmlTree';
 
 /** Runs `accept` (the code of a handler, or what the window runs when it opens) in the worker with the controls, by
- *  their ids; gives the controls back as the script left them (with `__root` and `__quit`), or null when it did not run */
+ *  their ids; gives the controls back as the script left them (with `__root`, `__quit`, `__bound` and `__writes`), or
+ *  null when it did not run */
 export type WindowRun = (
   accept: string,
   ids: Record<string, unknown>,
-  more: { completed?: false; root?: Record<string, unknown>; rootNames: string[] },
+  more: { completed?: false; root?: Record<string, unknown>; rootNames: string[]; files?: Record<string, string> },
 ) => Promise<Record<string, unknown> | null>;
+/** Item L10q9: a file of the plugin (an Image's source), by its path relative to the plugin's QML, as an address the
+ *  page can show; null when there is none */
+export type PluginFile = (relative: string) => Promise<string | null>;
 
-type Kind = 'button' | 'check' | 'radio' | 'combo' | 'spin' | 'number' | 'field' | 'area' | 'slider' | 'label' | 'group' | 'column' | 'row' | 'grid' | 'box' | 'separator' | 'message' | 'settings' | 'none';
+type Kind =
+  | 'button' | 'check' | 'radio' | 'combo' | 'spin' | 'number' | 'field' | 'area' | 'slider' | 'label' | 'group' | 'column' | 'row' | 'grid' | 'box'
+  | 'separator' | 'message' | 'settings' | 'repeat' | 'list' | 'image' | 'canvas' | 'mouse' | 'filedialog' | 'fileio' | 'none';
 
-/** The types drawn, by their name (QtQuick, QtQuick.Controls, QtQuick.Layouts, Muse.UiComponents) */
+/** The types drawn, by their name (QtQuick, QtQuick.Controls, QtQuick.Layouts, QtQuick.Dialogs, Muse.UiComponents) */
 const KINDS: Record<string, Kind> = {
   Button: 'button', FlatButton: 'button', ToolButton: 'button', RoundButton: 'button', DelayButton: 'button',
   CheckBox: 'check', Switch: 'check', ToggleButton: 'check',
@@ -50,12 +64,18 @@ const KINDS: Record<string, Kind> = {
   SeparatorLine: 'separator', ToolSeparator: 'separator', MenuSeparator: 'separator',
   MessageDialog: 'message',
   Settings: 'settings',
+  Repeater: 'repeat', ListView: 'list', StyledListView: 'list',
+  Image: 'image', AnimatedImage: 'image',
+  Canvas: 'canvas',
+  MouseArea: 'mouse',
+  FileDialog: 'filedialog',
+  FileIO: 'fileio',
 };
 /** The types that are not drawn (not visual), left out without a note */
 const NOT_DRAWN = new Set([
   'ButtonGroup', 'QtObject', 'Timer', 'Component', 'ListModel', 'ListElement', 'Connections', 'Shortcut', 'Binding',
   'NavigationPanel', 'NavigationSection', 'NavigationControl', 'ToolTip', 'StyledToolTip', 'Behavior', 'NumberAnimation',
-  'PropertyAnimation', 'ColorAnimation', 'State', 'Transition', 'FontMetrics', 'TextMetrics', 'DropShadow', 'MouseArea',
+  'PropertyAnimation', 'ColorAnimation', 'State', 'Transition', 'FontMetrics', 'TextMetrics', 'DropShadow',
   'Accessible', 'IntValidator', 'DoubleValidator', 'RegularExpressionValidator', 'RegExpValidator', 'Keys',
 ]);
 /** The controls of Muse.UiComponents that do not change their own value: their handler does (checked = !checked) */
@@ -69,7 +89,7 @@ const STANDARD: Record<number, () => string> = {
 
 /** The properties of each kind that the window reads (besides visible and enabled), and their values when not set */
 const DEFAULTS: Record<Kind, Record<string, unknown>> = {
-  button: { text: '', checked: false, checkable: false, accentButton: false, toolTipTitle: '' },
+  button: { text: '', checked: false, checkable: false, accentButton: false, highlighted: false, toolTipTitle: '' },
   check: { text: '', checked: false },
   radio: { text: '', checked: false },
   combo: { model: [], currentIndex: 0, textRole: '', valueRole: '' },
@@ -87,6 +107,17 @@ const DEFAULTS: Record<Kind, Record<string, unknown>> = {
   separator: {},
   message: { title: '', text: '' },
   settings: { category: '' },
+  repeat: { model: 0, count: 0 },
+  list: { model: 0, count: 0, currentIndex: -1, spacing: 0, orientation: 2, width: NaN, height: NaN, implicitHeight: NaN },
+  image: { source: '', fillMode: 0, width: NaN, height: NaN, 'sourceSize.width': NaN, 'sourceSize.height': NaN },
+  canvas: { width: NaN, height: NaN, available: true, canvas: true },
+  mouse: { hoverEnabled: false },
+  // (QtQuick.Dialogs' FileDialog of Qt 6, with the names of Qt 5's too: fileUrl, selectExisting...)
+  filedialog: {
+    title: '', nameFilters: [], fileMode: 0, selectedFile: '', selectedFiles: [], currentFile: '', currentFiles: [], defaultSuffix: '',
+    currentFolder: '', folder: '', fileUrl: '', fileUrls: [], selectExisting: true, selectMultiple: false, visible: false, fileDialog: true,
+  },
+  fileio: { source: '', fileIO: true },
   none: {},
 };
 
@@ -99,12 +130,18 @@ const PARAMS: Record<string, string[]> = {
   onTextEdited: ['newTextValue'],
   onTextEditingFinished: ['newTextValue'],
   onStandardButtonClicked: ['buttonId'],
+  onPaint: ['region'],
 };
+/** A MouseArea's handlers get the mouse event */
+const paramsOf = (c: Control, name: string): string[] => (c.kind === 'mouse' ? ['mouse'] : (PARAMS[name] ?? []));
 
+/** ListView's orientations; in a delegate, also ListView.isCurrentItem and ListView.view */
+const LIST_VIEW = { Horizontal: 1, Vertical: 2 };
 /** Names the bindings may read here (QML's global objects, as far as a binding of a plugin uses them) */
 const QT = {
   AlignLeft: 1, AlignRight: 2, AlignHCenter: 4, AlignJustify: 8, AlignTop: 32, AlignBottom: 64, AlignVCenter: 128, AlignCenter: 132, AlignBaseline: 256,
   Horizontal: 1, Vertical: 2, LeftToRight: 0, RightToLeft: 1, Checked: 2, Unchecked: 0, PartiallyChecked: 1,
+  PointingHandCursor: 13, ArrowCursor: 0, LeftButton: 1, RightButton: 2,
   rgba: (r: number, g: number, b: number, a = 1) => `rgba(${r * 255}, ${g * 255}, ${b * 255}, ${a})`,
   resolvedUrl: (url: unknown) => String(url),
   platform: { os: 'wasm' },
@@ -115,6 +152,9 @@ const GLOBALS: Record<string, unknown> = {
   qsTranslate: (_context: unknown, text: unknown) => String(text),
   Qt: QT,
   Text: { AlignLeft: 1, AlignRight: 2, AlignHCenter: 4, AlignJustify: 8, AlignTop: 32, AlignBottom: 64, AlignVCenter: 128, WordWrap: 1, Wrap: 4, NoWrap: 0, WrapAnywhere: 3, ElideRight: 1, ElideNone: 3, PlainText: 0, RichText: 1, AutoText: 2, StyledText: 4, MarkdownText: 3 },
+  Image: { Stretch: 0, PreserveAspectFit: 1, PreserveAspectCrop: 2, Tile: 3, TileVertically: 4, TileHorizontally: 5, Pad: 6 },
+  ListView: LIST_VIEW,
+  FileDialog: { OpenFile: 0, OpenFiles: 1, SaveFile: 2 },
   ButtonBoxModel: buttonBoxModel(),
   ui: { theme: {} },
   parent: null,
@@ -126,6 +166,8 @@ const GLOBALS: Record<string, unknown> = {
 };
 const FAILED = Symbol('failed');
 const compiled = new Map<string, ((scope: object, self: object) => unknown) | null>();
+/** Why the last binding could not be evaluated here */
+let lastError: unknown = null;
 /** A binding's value, read with the controls, the root object's properties and the control's own properties in scope */
 function evaluate(expr: string, scope: object, self: object): unknown {
   let fn = compiled.get(expr);
@@ -138,18 +180,55 @@ function evaluate(expr: string, scope: object, self: object): unknown {
     }
     compiled.set(expr, fn);
   }
-  if (!fn) return FAILED;
+  if (!fn) {
+    lastError = null;
+    return FAILED;
+  }
   try {
     return fn(scope, self);
-  } catch {
+  } catch (error) {
+    lastError = error;
     return FAILED;
   }
 }
 /** A text written as a value (not reading anything): a number, a text, true... */
+const literals = new Map<string, boolean>();
 const isLiteral = (expr: string): boolean => {
-  const scope = new Proxy({}, { has: () => true, get: () => { throw new Error('reads'); } });
-  return evaluate(expr, scope, {}) !== FAILED;
+  let known = literals.get(expr);
+  if (known === undefined) {
+    const scope = new Proxy({}, { has: () => true, get: () => { throw new Error('reads'); } });
+    known = evaluate(expr, scope, {}) !== FAILED;
+    literals.set(expr, known);
+  }
+  return known;
 };
+
+/** The extensions of the files a FileDialog's name filters ask for ("Text files (*.txt *.md)": .txt, .md); none for
+ *  a filter of every file */
+const filterSuffixes = (filters: unknown): string[] => {
+  const list = Array.isArray(filters) ? filters.map(String) : typeof filters === 'string' ? [filters] : [];
+  const suffixes: string[] = [];
+  for (const filter of list) {
+    const patterns = /\(([^)]*)\)/.exec(filter)?.[1] ?? filter;
+    for (const pattern of patterns.split(/\s+/)) {
+      if (pattern === '*' || pattern === '*.*') return [];
+      const m = /^\*\.([\w.-]+)$/.exec(pattern);
+      if (m) suffixes.push(`.${m[1]}`);
+    }
+  }
+  return suffixes;
+};
+/** A file's address as a FileDialog gives it (QUrl::fromLocalFile) */
+const fileUrl = (name: string): string => `file:///${name}`;
+const baseName = (url: unknown): string => String(url ?? '').replace(/^file:\/*/i, '').split(/[\\/]/).pop() ?? '';
+
+/** A delegate's instance being made: what it reads (index, modelData, the roles), its ids, and its controls' keys */
+interface Instance {
+  ctx: () => Record<string, unknown>;
+  locals: Map<string, string>;
+  prefix: string;
+  count: number;
+}
 
 /** A control of the window */
 interface Control {
@@ -165,19 +244,27 @@ interface Control {
   paint: () => void;
   /** The element that takes the keyboard (for enabled) */
   inputs: (HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | HTMLButtonElement)[];
+  /** Item L10q9: in a delegate's instance, what its bindings and handlers read (index, modelData...) and its ids */
+  ctx: (() => Record<string, unknown>) | null;
+  locals: Map<string, string> | null;
+  /** A Repeater's or a ListView's instances (their top controls), and the model they were made from */
+  instances: Control[];
+  made: string | null;
 }
 
-/** Opens the window of a user's plugin (`qml`: its file). `store`: where its Settings without a category are kept. */
-export function openQmlWindow(qml: string, title: string, run: WindowRun, store: string): void {
+/** Opens the window of a user's plugin (`qml`: its file). `store`: where its Settings without a category are kept.
+ *  `file`: the plugin's other files (its pictures). */
+export function openQmlWindow(qml: string, title: string, run: WindowRun, store: string, file: PluginFile = async () => null): void {
   const shown = [...document.querySelectorAll<HTMLDialogElement>('dialog.pw-qml')].find((d) => d.dataset.plugin === store);
   if (shown) {
     shown.querySelector<HTMLElement>('input, select, textarea, button:not(.ic)')?.focus();
     return;
   }
-  const file = parseQml(qml);
-  if (!file) return;
+  const parsed = parseQml(qml);
+  if (!parsed) return;
+  const qmlFile = parsed;
   // (a name is Muse.UiComponents' when that module comes after QtQuick.Controls in the imports, as QML resolves it)
-  const lastImport = (names: RegExp): number => file.imports.reduce((at, name, i) => (names.test(name) ? i : at), -1);
+  const lastImport = (names: RegExp): number => qmlFile.imports.reduce((at, name, i) => (names.test(name) ? i : at), -1);
   const museWins = lastImport(/^(Muse|MuseScore)\.UiComponents$/) > lastImport(/^QtQuick\.Controls/);
 
   const state: Record<string, Record<string, unknown>> = {};
@@ -187,20 +274,63 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   let counter = 0;
   /** The root object's properties, as the script last left them */
   let root: Record<string, unknown> = {};
-  const rootNames = file.root.declared.filter((d) => !d.alias).map((d) => d.name);
+  const rootNames = qmlFile.root.declared.filter((d) => !d.alias).map((d) => d.name);
+  /** Item L10q9: the files the window's FileIO objects read and wrote (by their local path), and where a file chosen
+   *  in a FileDialog to save goes */
+  const files: Record<string, string> = {};
+  const saveTargets = new Map<string, FileSystemFileHandle | 'download'>();
 
   /** The names a binding reads: the root object's properties, then the controls by their ids, then QML's globals */
-  const scope = (): object => {
-    const out: Record<string, unknown> = { ...GLOBALS, ...root };
-    for (const c of controls) if (c.node.id) out[c.node.id] = c.parent ? state[c.key] : { ...state[c.key], ...root };
+  const scope = (): Record<string, unknown> => {
+    const out: Record<string, unknown> = { ...GLOBALS, ...listModels, ...root };
+    for (const c of controls) if (c.node.id && !c.locals) out[c.node.id] = c.parent ? state[c.key] : { ...state[c.key], ...root };
+    return out;
+  };
+  /** A control's names: in a delegate's instance, also its index, modelData, roles and ids */
+  const scopeOf = (c: Control, names: Record<string, unknown>): object => {
+    if (!c.ctx && !c.locals) return names;
+    const out: Record<string, unknown> = { ...names, ...(c.ctx?.() ?? {}) };
+    for (const [id, key] of c.locals ?? []) out[id] = state[key];
     return out;
   };
   const selfOf = (c: Control): object => state[c.key];
 
+  // Components with an id (Component { id: row; … }), which a delegate may name
+  const components = new Map<string, QmlNode>();
+  const findComponents = (node: QmlNode): void => {
+    if (typeName(node) === 'Component' && node.id) components.set(node.id, node);
+    for (const child of [...node.children, ...node.objects.values()]) findComponents(child);
+  };
+  findComponents(qmlFile.root);
+  // ListModels with an id (ListModel { id: notes; ListElement { … } }), which a model may name: their items
+  const listModels: Record<string, Record<string, unknown>[]> = {};
+  const findModels = (node: QmlNode): void => {
+    if (typeName(node) === 'ListModel' && node.id) listModels[node.id] = elementsOf(node);
+    for (const child of [...node.children, ...node.objects.values()]) findModels(child);
+  };
+  /** A ListModel's ListElements, each as its properties */
+  function elementsOf(model: QmlNode): Record<string, unknown>[] {
+    return model.children.map((element) => {
+      const item: Record<string, unknown> = {};
+      for (const [name, expr] of element.props) {
+        const v = evaluate(expr, GLOBALS, {});
+        if (v !== FAILED) item[name] = v;
+      }
+      return item;
+    });
+  }
+  findModels(qmlFile.root);
+  /** A Repeater's or ListView's delegate: its `delegate` (an object, or a Component's id), or its first child */
+  const delegateOf = (node: QmlNode): QmlNode | null => {
+    let d: QmlNode | null = node.objects.get('delegate') ?? components.get(node.props.get('delegate')?.trim() ?? '') ?? node.children[0] ?? null;
+    if (d && typeName(d) === 'Component') d = d.children[0] ?? null;
+    return d;
+  };
+
   // --- The tree read: each object's kind, state and bindings
-  const walk = (node: QmlNode, parent: Control | null): void => {
+  const walk = (node: QmlNode, parent: Control | null, inst: Instance | null = null): void => {
     const type = typeName(node);
-    let kind = KINDS[type];
+    const kind = KINDS[type];
     if (!kind) {
       if (!NOT_DRAWN.has(type)) unknown.add(type);
       // (a ButtonGroup with an id: what the radio buttons point to, kept for exclusivity)
@@ -209,16 +339,20 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     }
     // (CheckBox is QtQuick.Controls' unless Muse.UiComponents comes later in the imports)
     const muse = MUSE_ONLY.has(type) || (type === 'CheckBox' && museWins);
-    const key = node.id ?? `__c${++counter}`;
-    const c: Control = { node, kind, key, type: muse ? `muse:${type}` : type, parent, bindings: new Map(), el: null, paint: () => {}, inputs: [] };
+    const key = inst ? `${inst.prefix}_${++inst.count}` : (node.id ?? `__c${++counter}`);
+    if (inst && node.id) inst.locals.set(node.id, key);
+    const c: Control = {
+      node, kind, key, type: muse ? `muse:${type}` : type, parent, bindings: new Map(), el: null, paint: () => {}, inputs: [],
+      ctx: inst?.ctx ?? null, locals: inst?.locals ?? null, instances: [], made: null,
+    };
     controls.push(c);
     byKey.set(key, c);
-    const s: Record<string, unknown> = { ...DEFAULTS[kind], visible: true, enabled: true };
+    const s: Record<string, unknown> = { visible: true, enabled: true, ...DEFAULTS[kind] };
     if (kind === 'area') s.textArea = true;
     if (kind === 'message') s.messageDialog = true;
     state[key] = s;
     for (const [name, expr] of node.props) {
-      if (name.includes('.') && !name.startsWith('Layout.')) {
+      if (name.includes('.') && !name.startsWith('Layout.') && !(name in s)) {
         if (name === 'ButtonGroup.group') c.bindings.set(name, expr);
         continue;
       }
@@ -234,39 +368,91 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     const model = node.objects.get('model');
     if (model) {
       c.bindings.delete('model');
-      s.model = model.children.map((element) => {
-        const item: Record<string, unknown> = {};
-        for (const [name, expr] of element.props) {
-          const v = evaluate(expr, GLOBALS, {});
-          if (v !== FAILED) item[name] = v;
-        }
-        return item;
-      });
+      s.model = elementsOf(model);
     }
-    if (kind === 'settings' || kind === 'message') return;
-    for (const child of node.children) walk(child, c);
+    // (a Repeater's and a ListView's children are its delegate, made for each item of its model)
+    if (kind === 'settings' || kind === 'message' || kind === 'filedialog' || kind === 'fileio' || kind === 'repeat' || kind === 'list') return;
+    for (const child of node.children) walk(child, c, inst);
   };
-  walk(file.root, null);
+  walk(qmlFile.root, null);
   const rootControl = controls[0];
 
-  /** The bindings evaluated: `all`, also the ones that read nothing (when the window is made) */
-  const followBindings = (all: boolean): void => {
-    const names = scope();
-    // (twice, so that a binding that reads another control's binding sees its value)
-    for (let pass = 0; pass < 2; pass++) {
-      for (const c of controls) {
-        for (const [name, expr] of c.bindings) {
-          if (!all && literal.has(expr)) continue;
-          const v = evaluate(expr, names, selfOf(c));
-          if (v !== FAILED) state[c.key][name] = v;
-        }
+  // --- A Repeater's and a ListView's instances: its delegate made for each item, again when its model changes (its
+  // old instances go, with the controls inside them)
+  const instantiate = (c: Control): boolean => {
+    const list = items(c);
+    const made = JSON.stringify(list);
+    if (made === c.made) return false;
+    c.made = made;
+    const old = new Set<Control>();
+    const inside = (p: Control): void => {
+      for (const o of controls) {
+        if (o.parent !== p || old.has(o)) continue;
+        old.add(o);
+        inside(o);
       }
-      for (const c of controls) if (c.node.id) (names as Record<string, unknown>)[c.node.id] = state[c.key];
+    };
+    inside(c);
+    for (const o of old) {
+      byKey.delete(o.key);
+      delete state[o.key];
+      delete seen[o.key];
     }
-    for (const c of controls) derive(c);
+    controls.splice(0, controls.length, ...controls.filter((o) => !old.has(o)));
+    c.instances = [];
+    const delegate = delegateOf(c.node);
+    const s = state[c.key];
+    if (delegate) {
+      list.forEach((item, index) => {
+        const roles = typeof item === 'object' && item !== null && !Array.isArray(item) ? (item as Record<string, unknown>) : {};
+        const ctx = (): Record<string, unknown> => ({
+          ...(c.ctx?.() ?? {}),
+          ...roles,
+          index,
+          modelData: item,
+          model: { ...roles, index, modelData: item },
+          ...(c.kind === 'list' ? { ListView: { ...LIST_VIEW, isCurrentItem: Number(s.currentIndex) === index, view: s } } : {}),
+        });
+        const at = controls.length;
+        walk(delegate, c, { ctx, locals: new Map(c.locals ?? []), prefix: `__i${c.key}_${index}`, count: 0 });
+        if (controls.length > at) c.instances.push(controls[at]);
+      });
+    }
+    s.count = list.length;
+    s.__items = c.instances.map((i) => i.key);
+    // (ListView: the first item is the current one once there are items, as Qt's)
+    if (c.kind === 'list') {
+      const now = Number(s.currentIndex);
+      if (now >= list.length) s.currentIndex = list.length - 1;
+      else if (now < 0 && list.length && !c.bindings.has('currentIndex')) s.currentIndex = 0;
+    }
+    return true;
   };
-  const literal = new Set<string>();
-  for (const c of controls) for (const expr of c.bindings.values()) if (isLiteral(expr)) literal.add(expr);
+
+  /** The bindings evaluated: `all`, also the ones that read nothing (when the window is made); then the instances of
+   *  the models that changed, and their bindings */
+  const followBindings = (all: boolean): void => {
+    for (let round = 0; round < 4; round++) {
+      const names = scope();
+      // (twice, so that a binding that reads another control's binding sees its value)
+      for (let pass = 0; pass < 2; pass++) {
+        for (const c of controls) {
+          const own = scopeOf(c, names);
+          for (const [name, expr] of c.bindings) {
+            if (!all && isLiteral(expr)) continue;
+            const v = evaluate(expr, own, selfOf(c));
+            if (v !== FAILED) state[c.key][name] = v;
+          }
+        }
+        for (const c of controls) if (c.node.id && !c.locals) names[c.node.id] = c.parent ? state[c.key] : { ...state[c.key], ...root };
+      }
+      for (const c of controls) derive(c);
+      let made = false;
+      for (const c of [...controls]) if ((c.kind === 'repeat' || c.kind === 'list') && byKey.get(c.key) === c) made = instantiate(c) || made;
+      if (!made) break;
+      all = true;
+    }
+  };
   /** A property set by the user or the script: its binding no longer followed */
   const set = (c: Control, name: string, value: unknown): void => {
     state[c.key][name] = value;
@@ -380,56 +566,171 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   el.append(head, body);
 
   // --- Running the plugin's code
-  const idsOf = (): Record<string, unknown> => JSON.parse(JSON.stringify(state)) as Record<string, unknown>;
+  const idsOf = (): Record<string, Record<string, unknown>> => JSON.parse(JSON.stringify(state)) as Record<string, Record<string, unknown>>;
+  /** What the window last ran its on…Changed handlers for (a copy of the state) */
+  let seen: Record<string, Record<string, unknown>> = {};
+  /** The code run in the delegate's instance of `c` (its index, modelData, roles and ids), with its own properties */
+  const within = (c: Control, code: string): string => {
+    const inner = `with (${c.key}) { ${code} }`;
+    if (!c.ctx && !c.locals?.size) return inner;
+    const ctx = { ...(c.ctx?.() ?? {}) };
+    if (ctx.ListView && typeof ctx.ListView === 'object') ctx.ListView = { ...LIST_VIEW, isCurrentItem: (ctx.ListView as { isCurrentItem: boolean }).isCurrentItem };
+    const locals = [...(c.locals ?? [])].map(([id, key]) => `${id}: ${key}`).join(', ');
+    return `with (Object.assign(${JSON.stringify(ctx)}, { ${locals} })) { ${inner} }`;
+  };
+  /** A handler as a function, with the signal's parameters */
+  const functionOf = (c: Control, name: string, code: string): string =>
+    /^function\b/.test(code) ? code : `function (${paramsOf(c, name).join(', ')}) ${code.startsWith('{') ? code : `{ ${code}; }`}`;
+  /** The code that runs a control's handlers, with its own properties in scope and the signal's arguments */
+  const handlerCode = (c: Control, handlers: string[], args: unknown[]): string =>
+    handlers
+      .map((name) => {
+        const code = c.node.handlers.get(name);
+        return code === undefined ? '' : within(c, `(${functionOf(c, name, code)}).apply(null, ${JSON.stringify(args)});`);
+      })
+      .filter(Boolean)
+      .join('\n');
+  /** A control's on…Changed handlers, by the property each one follows (not Muse's text signals, which have arguments) */
+  const watchedOf = (c: Control): [string, string][] =>
+    !c.parent || !state[c.key]
+      ? []
+      : [...c.node.handlers.keys()].flatMap((name): [string, string][] => {
+          const m = /^on([A-Z]\w*)Changed$/.exec(name);
+          if (!m || (c.type.startsWith('muse:') && name in PARAMS)) return [];
+          const prop = m[1][0].toLowerCase() + m[1].slice(1);
+          return prop in state[c.key] ? [[name, prop]] : [];
+        });
+  /** The on…Changed handlers of the properties that changed since `seen` (not `except`'s: "key.handler") */
+  const changeCode = (except = new Set<string>()): string =>
+    controls
+      .flatMap((c) =>
+        watchedOf(c)
+          .filter(([name, prop]) => seen[c.key] && !except.has(`${c.key}.${name}`) && JSON.stringify(seen[c.key][prop]) !== JSON.stringify(state[c.key][prop]))
+          .map(([name]) => handlerCode(c, [name], [])),
+      )
+      .join('\n');
+  /** The root object's on…Changed handlers of the properties the script changed (they are the script's variables) */
+  const rootChangeCode = (before: Record<string, unknown>): string =>
+    [...qmlFile.root.handlers]
+      .flatMap(([name, code]) => {
+        const m = /^on([A-Z]\w*)Changed$/.exec(name);
+        if (!m) return [];
+        const prop = m[1][0].toLowerCase() + m[1].slice(1);
+        // (not the first time the root's properties come back: they were made, not changed)
+        return rootNames.includes(prop) && prop in root && prop in before && JSON.stringify(before[prop]) !== JSON.stringify(root[prop]) ? [`(${/^function\b/.test(code) ? code : `function () ${code.startsWith('{') ? code : `{ ${code}; }`}`})();`] : [];
+      })
+      .join('\n');
+  /** The bindings that need the worker: the ones that read the score, or a name the page has not (a function of the
+   *  plugin, a property of its root not given back yet) */
+  const workerBindings = (): [Control, string, string][] => {
+    const names = scope();
+    const out: [Control, string, string][] = [];
+    for (const c of controls) {
+      for (const [name, expr] of c.bindings) {
+        if (name.includes('.') || isLiteral(expr)) continue;
+        if (/\bcurScore\b/.test(expr) || (evaluate(expr, scopeOf(c, names), selfOf(c)) === FAILED && lastError instanceof ReferenceError)) out.push([c, name, expr]);
+      }
+    }
+    return out;
+  };
+  /** The code around a run: when the window opens, the worker's bindings first; the on…Changed handlers watched; and
+   *  after the run, the worker's bindings again, but not one whose property the run set (it is no longer followed) */
+  const aroundRun = (opening: boolean): [string, string] => {
+    const bound = workerBindings();
+    const id = (c: Control, name: string) => JSON.stringify(`${c.key}\n${name}`);
+    const value = (expr: string) => (expr.startsWith('{') ? `(function () ${expr})()` : `(${expr})`);
+    const prop = (c: Control, name: string) => `${c.key}[${JSON.stringify(name)}]`;
+    const first = opening ? bound.map(([c, name, expr]) => `try { ${within(c, `__leveBound[${id(c, name)}] = ${prop(c, name)} = ${value(expr)};`)} } catch (e) {}`) : [];
+    const watch = controls.flatMap((c) =>
+      watchedOf(c).map(([name, p]) => `__leveWatch(${c.key}, ${JSON.stringify(p)}, function () { ${handlerCode(c, [name], [])} });`),
+    );
+    const snap = bound.length ? ['var __leveSnap = {};', ...bound.map(([c, name]) => `try { __leveSnap[${id(c, name)}] = JSON.stringify(${prop(c, name)}); } catch (e) {}`)] : [];
+    const after = bound.map(
+      ([c, name, expr]) => `try { if (JSON.stringify(${prop(c, name)}) === __leveSnap[${id(c, name)}]) { ${within(c, `__leveBound[${id(c, name)}] = ${prop(c, name)} = ${value(expr)};`)} } } catch (e) {}`,
+    );
+    return [[...first, ...watch, ...snap].join('\n'), after.join('\n')];
+  };
   const apply = (sent: Record<string, unknown>, back: Record<string, unknown>): boolean => {
+    // (the bindings evaluated in the worker: their values, the bindings still followed)
+    const bound = (typeof back.__bound === 'object' && back.__bound !== null ? back.__bound : {}) as Record<string, unknown>;
+    for (const [at, v] of Object.entries(bound)) {
+      const [key, name] = at.split('\n');
+      if (state[key]) state[key][name] = v;
+    }
     for (const [key, value] of Object.entries(back)) {
       const c = byKey.get(key);
       if (!c || typeof value !== 'object' || value === null) continue;
       const before = (sent[key] ?? {}) as Record<string, unknown>;
       for (const [name, v] of Object.entries(value as Record<string, unknown>)) {
         if (JSON.stringify(before[name]) === JSON.stringify(v)) continue;
+        if (`${key}\n${name}` in bound && JSON.stringify(bound[`${key}\n${name}`]) === JSON.stringify(v)) continue;
         set(c, name, v);
         if (c.kind === 'radio' && name === 'checked' && v === true) exclusive(c);
       }
     }
     if (back.__root && typeof back.__root === 'object') root = back.__root as Record<string, unknown>;
+    // (what its FileIO objects wrote: kept for the next read, and saved where its FileDialog said)
+    for (const write of Array.isArray(back.__writes) ? (back.__writes as PluginWrite[]) : []) {
+      const [path, data, binary] = write;
+      files[path] = data;
+      const target = saveTargets.get(path);
+      if (target) void saveFile(target, path, data, binary);
+    }
     return back.__quit === true;
   };
   // (one run at a time, in the order the user acted; what the user changes meanwhile stays, as only what the script
   // changed comes back)
+  type How = 'open' | 'run' | 'auto' | 'paint';
   let queue: Promise<void> = Promise.resolve();
   let pending = 0;
-  const runOne = async (accept: string, completed: boolean): Promise<void> => {
+  /** The runs that followed one another without the user (on…Changed handlers that change more): at most a few */
+  let chain = 0;
+  const runOne = async (accept: string, how: How): Promise<void> => {
     if (!el.isConnected) return;
+    const [before, after] = aroundRun(how === 'open');
+    const code = [before, accept, after].filter(Boolean).join('\n');
     const sent = idsOf();
-    const back = await run(accept, sent, { ...(completed ? {} : { completed: false as const }), ...(Object.keys(root).length ? { root } : {}), rootNames }).catch(() => null);
+    const rootBefore = root;
+    const more = { completed: false as const, ...(Object.keys(root).length ? { root } : {}), rootNames, ...(Object.keys(files).length ? { files: { ...files } } : {}) };
+    const back = code ? await run(code, sent, more).catch(() => null) : null;
     if (!el.isConnected) return;
     const quit = back ? apply(sent, back) : false;
+    seen = idsOf();
     followBindings(false);
     keepSettings();
     paintAll();
-    if (quit) shut();
+    wireMice();
+    if (quit) return shut();
+    // (what the page's bindings changed after it, and the root's properties the script changed: their on…Changed)
+    const next = [changeCode(), rootChangeCode(rootBefore)].filter(Boolean).join('\n');
+    seen = idsOf();
+    if (next && chain < 8) {
+      chain++;
+      void runCode(next, 'auto');
+    }
+    for (const c of controls) {
+      const s = state[c.key];
+      // (a Canvas's requestPaint(): its onPaint, but not from its own onPaint)
+      if (c.kind === 'canvas' && s.__requestPaint) {
+        delete s.__requestPaint;
+        if (how !== 'paint') requestPaint(c);
+      }
+      // (a FileDialog's open(), or visible set: the browser's file dialog)
+      if (c.kind === 'filedialog' && (s.__open || s.visible === true)) {
+        s.__open = false;
+        s.visible = false;
+        openFileDialog(c);
+      }
+    }
   };
-  const runCode = (accept: string, completed: boolean): Promise<void> => {
+  const runCode = (accept: string, how: How): Promise<void> => {
     pending++;
     el.setAttribute('aria-busy', 'true');
-    queue = queue.then(() => runOne(accept, completed)).finally(() => {
+    queue = queue.then(() => runOne(accept, how)).finally(() => {
       if (--pending === 0) el.removeAttribute('aria-busy');
     });
     return queue;
   };
-  /** The code that runs a control's handlers, with its own properties in scope and the signal's arguments */
-  const handlerCode = (c: Control, handlers: string[], args: unknown[]): string =>
-    handlers
-      .map((name) => {
-        const code = c.node.handlers.get(name);
-        if (code === undefined) return '';
-        const params = (PARAMS[name] ?? []).join(', ');
-        const fn = /^function\b/.test(code) ? code : `function (${params}) ${code.startsWith('{') ? code : `{ ${code}; }`}`;
-        return `with (${c.key}) { (${fn}).apply(null, ${JSON.stringify(args)}); }`;
-      })
-      .filter(Boolean)
-      .join('\n');
   /** A handler that only sets the control's own value, done here (the property and the argument it is set to) */
   const simple = (code: string): [string, number | 'not'] | null => {
     const inner = code
@@ -448,32 +749,144 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     }
     return null;
   };
+  /** The control a handler names by an id (in a delegate, its own ids first) */
+  const named = (c: Control, id: string): Control | undefined => byKey.get(c.locals?.get(id) ?? id);
+  /** After the page changed controls: the bindings, the Settings, the window drawn; then, in the worker, the
+   *  on…Changed handlers of what changed (not `except`), `code`, and the worker's bindings */
+  const changed = (code: string, except = new Set<string>()): void => {
+    followBindings(false);
+    keepSettings();
+    paintAll();
+    wireMice();
+    const all = [changeCode(except), code].filter(Boolean).join('\n');
+    seen = idsOf();
+    if (all) void runCode(all, 'run');
+    else if (workerBindings().length) void runCode('', 'run');
+  };
   /** The user acted on a control: its handlers (`handlers`, in the order the control emits them) with `args` */
   const fire = (c: Control, handlers: string[], args: unknown[]): void => {
+    chain = 0;
     const own = handlers.filter((n) => c.node.handlers.has(n));
+    const except = new Set(own.map((n) => `${c.key}.${n}`));
     if (own.length === 1) {
       const code = c.node.handlers.get(own[0])!;
-      const params = PARAMS[own[0]] ?? [];
-      const done = simple(/^function\b/.test(code) ? code : `function (${params.join(', ')}) ${code.startsWith('{') ? code : `{ ${code} }`}`);
+      const done = simple(functionOf(c, own[0], code));
       if (done) {
         const [name, from] = done;
         set(c, name, from === 'not' ? !state[c.key][name] : args[from]);
         if (c.kind === 'radio' && name === 'checked' && state[c.key].checked === true) exclusive(c);
-        followBindings(false);
-        keepSettings();
-        paintAll();
-        return;
+        return changed('', except);
+      }
+      const body = code.trim().replace(/^\{\s*([\s\S]*?)\s*;?\s*\}$/, '$1').replace(/;$/, '');
+      // (a handler that only closes the window)
+      if (/^quit\(\)$/.test(body)) return shut();
+      // (a handler that only opens a FileDialog: the browser's file dialog right away, while the click counts)
+      const opens = /^(\w+)\.open\(\)$/.exec(body);
+      const dialog = opens ? named(c, opens[1]) : undefined;
+      if (dialog?.kind === 'filedialog') {
+        changed('', except);
+        return openFileDialog(dialog);
       }
     }
-    // (a handler that only closes the window)
-    if (own.length === 1 && /^\{?\s*quit\(\)\s*;?\s*\}?$/.test(c.node.handlers.get(own[0])!.trim())) {
-      shut();
+    changed(own.length ? handlerCode(c, own, args) : '', except);
+  };
+
+  // --- Item L10q9: a FileDialog: the browser's file dialog to open a file (read here, for its FileIO), or its save
+  // dialog (where it has one; else the file is downloaded), then its onAccepted, or its onRejected when cancelled
+  const openFileDialog = (c: Control): void => {
+    const s = state[c.key];
+    const suffixes = filterSuffixes(s.nameFilters);
+    const accepted = (urls: string[]) => {
+      for (const [name, value] of [['selectedFile', urls[0]], ['currentFile', urls[0]], ['fileUrl', urls[0]], ['selectedFiles', urls], ['currentFiles', urls], ['fileUrls', urls]] as const) set(c, name, value);
+      fire(c, ['onAccepted'], []);
+    };
+    if (Number(s.fileMode) === 2 || s.selectExisting === false) {
+      const suffix = String(s.defaultSuffix || '').replace(/^\.?/, '.').replace(/^\.$/, '') || suffixes[0] || '.txt';
+      const given = baseName(s.selectedFile || s.currentFile || s.fileUrl);
+      const name = given || `${title.replace(/[<>:"/\\|?*]/g, '_')}${suffix}`;
+      const description = String((Array.isArray(s.nameFilters) ? s.nameFilters[0] : s.nameFilters) ?? '').replace(/\s*\(.*$/, '') || suffix.slice(1).toUpperCase();
+      void import('./saving').then(async ({ pickFile }) => {
+        const picked = await pickFile(name, [{ description, mime: 'text/plain', suffix: suffix.slice(1) }], 'notavia-plugin');
+        if (picked === 'cancel') return fire(c, ['onRejected'], []);
+        const chosen = picked === 'download' ? name : picked.handle.name;
+        saveTargets.set(`/${chosen}`, picked === 'download' ? 'download' : picked.handle);
+        accepted([fileUrl(chosen)]);
+      });
       return;
     }
-    followBindings(false);
-    keepSettings();
-    paintAll();
-    if (own.length) void runCode(handlerCode(c, own, args), false);
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = Number(s.fileMode) === 1 || s.selectMultiple === true;
+    if (suffixes.length) input.accept = suffixes.join(',');
+    input.addEventListener('change', async () => {
+      const picked = [...(input.files ?? [])];
+      if (!picked.length) return fire(c, ['onRejected'], []);
+      for (const f of picked) files[`/${f.name}`] = await f.text();
+      accepted(picked.map((f) => fileUrl(f.name)));
+    });
+    input.addEventListener('cancel', () => fire(c, ['onRejected'], []));
+    input.click();
+  };
+  /** A file a FileIO wrote, to where its FileDialog said: the file the user chose, or a download */
+  const saveFile = async (target: FileSystemFileHandle | 'download', path: string, data: string, binary: boolean): Promise<void> => {
+    const bytes = binary ? Uint8Array.from(data, (ch) => ch.charCodeAt(0) & 0xff) : new TextEncoder().encode(data);
+    const { download, writeFile } = await import('./saving');
+    if (target === 'download') download(path.slice(1), bytes, binary ? 'application/octet-stream' : 'text/plain');
+    else await writeFile(target, bytes).catch((error: unknown) => console.error('[plugin]', error));
+  };
+
+  // --- Item L10q9: a Canvas: its onPaint in the worker, whose drawing comes back to be drawn here; once the window has
+  // run its opening code (Qt paints the canvas on the frame after it is made)
+  let opened = false;
+  const paintWanted = new Set<Control>();
+  const painting = new Set<Control>();
+  const requestPaint = (c: Control): void => {
+    if (!opened) return void paintWanted.add(c);
+    if (painting.has(c) || !c.node.handlers.has('onPaint')) return;
+    painting.add(c);
+    const s = state[c.key];
+    void runCode(handlerCode(c, ['onPaint'], [{ x: 0, y: 0, width: s.width, height: s.height }]), 'paint').finally(() => painting.delete(c));
+  };
+  /** A number of the control's size: its own, else its Layout's */
+  const sizeOf = (s: Record<string, unknown>, name: 'width' | 'height'): number => {
+    const Name = name === 'width' ? 'Width' : 'Height';
+    for (const v of [s[name], s[`Layout.preferred${Name}`], s[`implicit${Name}`], s[`Layout.minimum${Name}`]]) if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return v;
+    return NaN;
+  };
+
+  // --- Item L10q9: a MouseArea: its parent is clicked (with the keyboard too, where it is not an item of a list)
+  const wired = new WeakSet<HTMLElement>();
+  const wireMice = (): void => {
+    for (const m of controls) {
+      const target = m.kind === 'mouse' ? m.parent?.el : null;
+      if (!target || wired.has(target)) continue;
+      wired.add(target);
+      target.classList.add('pw-qml-press');
+      const press = (handlers: string[], event: MouseEvent | null): void => {
+        // (the MouseArea of this element now: its instance may have been made again)
+        const area = controls.find((o) => o.kind === 'mouse' && o.parent?.el === target);
+        if (!area || !usable(area)) return;
+        const box = target.getBoundingClientRect();
+        const x = event ? event.clientX - box.left : box.width / 2;
+        const y = event ? event.clientY - box.top : box.height / 2;
+        fire(area, handlers, [{ x, y, button: 1, buttons: 1, modifiers: 0, accepted: true, wasHeld: false, source: 0 }]);
+      };
+      target.addEventListener('click', (event) => press(['onPressed', 'onReleased', 'onClicked'], event));
+      target.addEventListener('dblclick', (event) => press(['onDoubleClicked'], event));
+      if (target.closest('.pw-qml-list') || target instanceof HTMLButtonElement) continue;
+      target.tabIndex = 0;
+      target.setAttribute('role', 'button');
+      target.addEventListener('keydown', (event) => {
+        if (event.target !== target || (event.key !== 'Enter' && event.key !== ' ')) return;
+        event.preventDefault();
+        press(['onPressed', 'onReleased', 'onClicked'], null);
+      });
+    }
+  };
+  /** Shown and usable, with its parents */
+  const usable = (c: Control): boolean => {
+    for (let p: Control | null = c; p; p = p.parent) if (state[p.key]?.enabled === false || state[p.key]?.visible === false) return false;
+    return true;
   };
 
   // --- Drawing each control
@@ -523,6 +936,144 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
         };
         c.el = box;
         return box;
+      }
+      case 'repeat': {
+        // (its instances are its parent's children: the box is not a box of its own)
+        const box = make('div', 'pw-qml-repeat');
+        let shownModel: string | null = null;
+        c.paint = () => {
+          if (shownModel === c.made) return;
+          shownModel = c.made;
+          box.replaceChildren(...c.instances.map(draw).filter((d): d is HTMLElement => !!d));
+        };
+        c.el = box;
+        return box;
+      }
+      case 'list': {
+        // (Qt's ListView: the arrow keys move its current item; a click does what the delegate's MouseArea does)
+        const box = make('div', 'pw-qml-list');
+        box.tabIndex = 0;
+        box.setAttribute('role', 'list');
+        let shownModel: string | null = null;
+        let rows: HTMLElement[] = [];
+        let shownCurrent = -1;
+        box.addEventListener('keydown', (event) => {
+          const horizontal = Number(s.orientation) === 1;
+          const step = event.key === (horizontal ? 'ArrowRight' : 'ArrowDown') ? 1 : event.key === (horizontal ? 'ArrowLeft' : 'ArrowUp') ? -1 : 0;
+          if (event.target !== box) return;
+          if (event.key === 'Enter' || event.key === ' ') {
+            const row = rows[Number(s.currentIndex)];
+            const target = row?.querySelector<HTMLElement>('.pw-qml-press') ?? null;
+            if (target) {
+              event.preventDefault();
+              target.click();
+            }
+            return;
+          }
+          if (!step || !usable(c)) return;
+          event.preventDefault();
+          const now = Number(s.currentIndex);
+          const to = Math.max(0, Math.min(c.instances.length - 1, now + step));
+          if (to === now) return;
+          set(c, 'currentIndex', to);
+          fire(c, [], []);
+        });
+        c.paint = () => {
+          if (shownModel !== c.made) {
+            shownModel = c.made;
+            shownCurrent = -1;
+            rows = c.instances.map((instance) => {
+              const row = make('div', 'pw-qml-item');
+              row.setAttribute('role', 'listitem');
+              const drawn = draw(instance);
+              if (drawn) row.append(drawn);
+              return row;
+            });
+            box.replaceChildren(...rows);
+          }
+          const current = Number(s.currentIndex);
+          rows.forEach((row, i) => {
+            row.classList.toggle('pw-qml-current', i === current);
+            if (i === current) row.setAttribute('aria-current', 'true');
+            else row.removeAttribute('aria-current');
+          });
+          if (current !== shownCurrent) {
+            shownCurrent = current;
+            rows[current]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+          }
+          box.classList.toggle('pw-qml-horizontal', Number(s.orientation) === 1);
+          box.style.gap = `${Math.max(0, Number(s.spacing) || 0)}px`;
+          const height = sizeOf(s, 'height');
+          box.style.height = Number.isFinite(height) && height > 0 ? `${height}px` : '';
+          const width = sizeOf(s, 'width');
+          box.style.width = Number.isFinite(width) && width > 0 ? `${width}px` : '';
+        };
+        c.el = box;
+        return box;
+      }
+      case 'image': {
+        const img = document.createElement('img');
+        img.className = 'pw-qml-image';
+        img.alt = '';
+        img.decoding = 'async';
+        let shownSource: string | null = null;
+        const FIT = ['fill', 'contain', 'cover', 'none', 'none', 'none', 'none'];
+        c.paint = () => {
+          const source = String(s.source ?? '');
+          if (source !== shownSource) {
+            shownSource = source;
+            img.removeAttribute('src');
+            void pictureOf(source).then((url) => {
+              if (shownSource === source && url) img.src = url;
+            });
+          }
+          const width = sizeOf(s, 'width');
+          const height = sizeOf(s, 'height');
+          const w = Number.isFinite(width) && width > 0 ? width : Number(s['sourceSize.width']);
+          const h = Number.isFinite(height) && height > 0 ? height : Number(s['sourceSize.height']);
+          img.style.width = Number.isFinite(w) && w > 0 ? `${w}px` : '';
+          img.style.height = Number.isFinite(h) && h > 0 ? `${h}px` : '';
+          img.style.objectFit = FIT[Number(s.fillMode)] ?? 'fill';
+        };
+        c.el = img;
+        return img;
+      }
+      case 'canvas': {
+        const canvas = document.createElement('canvas');
+        canvas.className = 'pw-qml-canvas';
+        let size = '';
+        let context: CanvasRenderingContext2D | null = null;
+        const gradients = new Map<number, CanvasGradient>();
+        let ratio = 1;
+        c.paint = () => {
+          let width = sizeOf(s, 'width');
+          if (!Number.isFinite(width) && s['Layout.fillWidth'] === true) width = canvas.parentElement?.clientWidth ?? 0;
+          const w = Math.max(0, Math.round(Number.isFinite(width) ? width : 0));
+          const height = sizeOf(s, 'height');
+          const h = Math.max(0, Math.round(Number.isFinite(height) ? height : 0));
+          const now = `${w}x${h}`;
+          if (now !== size) {
+            // (a new size: the canvas empty again, and its onPaint, as Qt's)
+            size = now;
+            ratio = window.devicePixelRatio || 1;
+            canvas.width = Math.round(w * ratio);
+            canvas.height = Math.round(h * ratio);
+            canvas.style.width = `${w}px`;
+            canvas.style.height = `${h}px`;
+            context = canvas.getContext('2d');
+            context?.setTransform(ratio, 0, 0, ratio, 0, 0);
+            s.width = w;
+            s.height = h;
+            if (w && h) requestPaint(c);
+          }
+          const drawing = s.__paint;
+          if (Array.isArray(drawing) && drawing.length) {
+            if (context) replay(context, drawing as unknown[][], gradients, ratio);
+            s.__paint = [];
+          }
+        };
+        c.el = canvas;
+        return canvas;
       }
       case 'separator': {
         c.el = make('hr', 'pw-qml-separator');
@@ -674,12 +1225,12 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
           fire(c, muse ? ['onTextChanged', 'onTextEdited', 'onTextEditingFinished'] : ['onTextChanged', 'onTextEdited', 'onEditingFinished', 'onAccepted'], [input.value]);
         });
         // (what is typed stays until the property changes)
-        let shown: string | null = null;
+        let shownText: string | null = null;
         c.paint = () => {
           const text = String(s[textName] ?? '');
-          if (text !== shown) {
+          if (text !== shownText) {
             if (input.value !== text) input.value = text;
-            shown = text;
+            shownText = text;
           }
           input.placeholder = String(s.placeholderText || s.hint || '');
           input.readOnly = !!s.readOnly;
@@ -710,6 +1261,13 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
         return null;
     }
   };
+  /** An Image's source as an address the page shows: one of the web, or a file of the plugin */
+  const pictureOf = async (source: string): Promise<string | null> => {
+    if (!source) return null;
+    if (/^(data:|blob:|https?:)/i.test(source)) return source;
+    if (/^(qrc:|image:)/i.test(source)) return null;
+    return file(source.replace(/^file:(\/\/)?/i, '').replace(/^\.\//, '')).catch(() => null);
+  };
 
   /** Each control as the state says: shown or not, usable or not (also through its parents) */
   const paintAll = (): void => {
@@ -722,17 +1280,25 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
       for (let p: Control | null = c; p; p = p.parent) if (state[p.key].enabled === false) on = false;
       for (const input of c.inputs) input.disabled = !on;
       if (c.el.tagName === 'LABEL') c.el.classList.toggle('pw-qml-off', !on);
-      // (Layout.alignment: Qt's flags, vertical in a row, horizontal in a column, both in a grid)
+      if (c.kind === 'list' || c.el.classList.contains('pw-qml-press')) c.el.setAttribute('aria-disabled', String(!on));
+      // (Layout.alignment: Qt's flags, vertical in a row, horizontal in a column, both in a grid; a Repeater's items
+      // are its parent's)
+      let parent = c.parent;
+      while (parent?.kind === 'repeat') parent = parent.parent;
       const align = Number(s['Layout.alignment']) || 0;
       const vertical = align & 32 ? 'start' : align & 64 ? 'end' : align & 128 ? 'center' : '';
       const horizontal = align & 1 ? 'start' : align & 2 ? 'end' : align & 4 ? 'center' : '';
-      if (c.parent && (c.parent.kind === 'row' || c.parent.kind === 'grid' || c.parent.kind === 'box')) {
+      if (parent && (parent.kind === 'row' || parent.kind === 'grid' || parent.kind === 'box')) {
         c.el.style.flexGrow = s['Layout.fillWidth'] === true ? '1' : '';
         const span = Number(s['Layout.columnSpan']);
         c.el.style.gridColumn = span > 1 ? `span ${Math.trunc(span)}` : '';
         c.el.style.alignSelf = vertical;
-        if (c.parent.kind === 'grid') c.el.style.justifySelf = horizontal;
-      } else if (c.parent) c.el.style.alignSelf = horizontal || (s['Layout.fillWidth'] === true ? 'stretch' : '');
+        if (parent.kind === 'grid') c.el.style.justifySelf = horizontal;
+      } else if (parent && parent.kind !== 'list') {
+        // (anchors.fill: parent fills its parent's width too)
+        const fills = s['Layout.fillWidth'] === true || c.node.props.get('anchors.fill') === 'parent';
+        c.el.style.alignSelf = horizontal || (fills ? 'stretch' : '');
+      }
     }
   };
 
@@ -761,30 +1327,98 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   const drawn = rootControl ? draw(rootControl) : null;
   if (drawn) body.append(drawn);
   // (the QML's width when it is a number; a binding of the layout's size is the window's own)
-  const given = evaluate(file.root.props.get('width') ?? 'NaN', GLOBALS, {});
+  const given = evaluate(qmlFile.root.props.get('width') ?? 'NaN', GLOBALS, {});
   const width = typeof given === 'number' ? given : NaN;
   if (Number.isFinite(width) && width > 0) el.style.setProperty('--qml-width', `${Math.round(width)}px`);
-  paintAll();
   document.body.append(el);
   el.show();
+  paintAll();
+  wireMice();
   el.querySelector<HTMLElement>('.pw-qml-body :is(input, select, textarea, button):not(:disabled)')?.focus({ preventScroll: true });
+  seen = idsOf();
 
   // When the window opens: the bindings that read the score or the plugin's functions, each control's
   // Component.onCompleted, the root object's, then its onRun (ExtensionBuilder::load: made, then runPlugin)
   const opening: string[] = [];
-  for (const c of controls) {
-    for (const [name, expr] of c.bindings) {
-      if (literal.has(expr) || name.includes('.')) continue;
-      if (evaluate(expr, scope(), selfOf(c)) !== FAILED) continue;
-      opening.push(`try { with (${c.key}) { ${c.key}[${JSON.stringify(name)}] = ${expr.startsWith('{') ? `(function () ${expr})()` : `(${expr})`}; } } catch (e) {}`);
-    }
-  }
   for (const c of [...controls.slice(1), ...controls.slice(0, 1)]) {
     const code = c.node.handlers.get('Component.onCompleted');
     if (code === undefined) continue;
     const fn = /^function\b/.test(code) ? code : `function () ${code.startsWith('{') ? code : `{ ${code}; }`}`;
-    opening.push(c === rootControl ? `(${fn})();` : `try { with (${c.key}) { (${fn})(); } } catch (e) { console.error(e); }`);
+    opening.push(c === rootControl ? `(${fn})();` : `try { ${within(c, `(${fn})();`)} } catch (e) { console.error(e); }`);
   }
   opening.push("if (typeof __leveOnRun === 'function') __leveOnRun();");
-  void runCode(opening.join('\n'), false);
+  void runCode(opening.join('\n'), 'open');
+  opened = true;
+  for (const c of paintWanted) requestPaint(c);
+  paintWanted.clear();
+}
+
+/** Item L10q9: what a Canvas's onPaint drew in the worker, drawn on the window's canvas (`ratio`: the screen's pixels
+ *  per CSS pixel). Qt's own calls are drawn as the browser's: ellipse(x, y, w, h), roundedRect, reset(). */
+function replay(context: CanvasRenderingContext2D, drawing: unknown[][], gradients: Map<number, CanvasGradient>, ratio: number): void {
+  const ctx = context as unknown as Record<string, unknown>;
+  const value = (v: unknown): unknown => (typeof v === 'object' && v !== null && '__g' in v ? (gradients.get(Number((v as { __g: unknown }).__g)) ?? 'transparent') : v);
+  const RESET: Record<string, unknown> = {
+    fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, lineCap: 'butt', lineJoin: 'miter', miterLimit: 10, font: '10px sans-serif',
+    textAlign: 'start', textBaseline: 'alphabetic', globalAlpha: 1, globalCompositeOperation: 'source-over', shadowBlur: 0,
+    shadowColor: 'rgba(0, 0, 0, 0)', shadowOffsetX: 0, shadowOffsetY: 0, lineDashOffset: 0,
+  };
+  for (const [name, ...args] of drawing) {
+    try {
+      const n = args.map(Number);
+      switch (name) {
+        case '=':
+          if (typeof args[0] === 'string' && args[0] in RESET) ctx[args[0]] = value(args[1]);
+          break;
+        case '__gradient': {
+          const [id, kind] = args as [number, string];
+          const a = n.slice(2);
+          const g =
+            kind === 'createLinearGradient'
+              ? context.createLinearGradient(a[0], a[1], a[2], a[3])
+              : kind === 'createRadialGradient'
+                ? context.createRadialGradient(a[0], a[1], a[2], a[3], a[4], a[5])
+                : // (Qt's createConicalGradient(x, y, angle), the browser's createConicGradient(angle, x, y))
+                  kind === 'createConicalGradient'
+                  ? context.createConicGradient(a[2], a[0], a[1])
+                  : context.createConicGradient(a[0], a[1], a[2]);
+          gradients.set(id, g);
+          break;
+        }
+        case '__stop':
+          gradients.get(n[0])?.addColorStop(n[1], String(args[2]));
+          break;
+        case 'setTransform':
+          context.setTransform(n[0] * ratio, n[1] * ratio, n[2] * ratio, n[3] * ratio, n[4] * ratio, n[5] * ratio);
+          break;
+        case 'resetTransform':
+          context.setTransform(ratio, 0, 0, ratio, 0, 0);
+          break;
+        case 'reset':
+          context.setTransform(ratio, 0, 0, ratio, 0, 0);
+          context.setLineDash([]);
+          context.beginPath();
+          for (const [k, v] of Object.entries(RESET)) ctx[k] = v;
+          break;
+        case 'ellipse':
+          if (args.length === 4) context.ellipse(n[0] + n[2] / 2, n[1] + n[3] / 2, Math.abs(n[2] / 2), Math.abs(n[3] / 2), 0, 0, Math.PI * 2);
+          else context.ellipse(n[0], n[1], n[2], n[3], n[4], n[5], n[6], !!args[7]);
+          break;
+        case 'roundedRect':
+          context.roundRect(n[0], n[1], n[2], n[3], [{ x: n[4], y: n[5] }]);
+          break;
+        case 'text':
+        case 'drawImage':
+        case 'putImageData':
+          // (a text in the path, and the pictures: not drawn)
+          break;
+        default: {
+          const fn = typeof name === 'string' ? ctx[name] : undefined;
+          if (typeof fn === 'function') (fn as (...a: unknown[]) => unknown).apply(context, args.map(value));
+        }
+      }
+    } catch {
+      // (a call the browser refuses: left out, as Qt leaves out a bad one)
+    }
+  }
 }

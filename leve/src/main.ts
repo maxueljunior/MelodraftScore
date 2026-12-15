@@ -2766,9 +2766,15 @@ async function runPluginAction(plugin: Plugin, pluginAction: PluginAction): Prom
   }
   // Item L10q8: a user's plugin with a window, drawn from its QML; each of its handlers runs with the window's controls
   if (script.form) {
-    const { openQmlWindow } = await import('./qmlWindow');
+    const [{ openQmlWindow }, { userFileUrl }] = await Promise.all([import('./qmlWindow'), import('./userPlugins')]);
     const title = pluginAction.title || plugin.title;
-    openQmlWindow(script.source, title, (accept, ids, more) => run({ func: '__leveAccept', accept, ids, title, ...more }), `${plugin.uri}#${pluginAction.code}`);
+    openQmlWindow(
+      script.source,
+      title,
+      (accept, ids, more) => run({ func: '__leveAccept', accept, ids, title, ...more }),
+      `${plugin.uri}#${pluginAction.code}`,
+      (relative) => userFileUrl(plugin, pluginAction, relative),
+    );
     return;
   }
   if (script.accept === undefined) return void (await run());

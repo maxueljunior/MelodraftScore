@@ -356,6 +356,21 @@ export async function userScript(plugin: Plugin, action: PluginAction): Promise<
 }
 
 const pictures = new Map<string, string>();
+/** Item L10q9: a file next to a user's plugin's action (an Image's source in its QML), as an address the page can
+ *  show; null when it has none */
+export async function userFileUrl(plugin: Plugin, action: PluginAction, relative: string): Promise<string | null> {
+  const path = plugin.paths?.[action.code];
+  if (!path) return null;
+  const at = resolvePath(dirOf(path), relative);
+  const known = pictures.get(at);
+  if (known) return known;
+  const blob = await fileAt(at).catch(() => undefined);
+  if (!blob) return null;
+  const url = URL.createObjectURL(blob);
+  pictures.set(at, url);
+  return url;
+}
+
 /** A user's plugin's picture (its thumbnail file), as an address the page can show; null when it has none */
 export async function userPicture(plugin: Plugin): Promise<string | null> {
   if (!plugin.thumb) return null;

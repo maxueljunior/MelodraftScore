@@ -16468,4 +16468,87 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
     await context.close();
   });
+
+  // Item L10q9: a user's plugin whose window has a Repeater, a ListView, an Image, a Canvas, FileDialogs and a FileIO,
+  // bindings that read its functions and on…Changed handlers. Andante (a Repeater's button), then Largo (the list's
+  // item, its MouseArea), Apply: the prototype's file, the same steps (the prototype has no QtQuick.Dialogs: there it
+  // ran without its two FileDialogs)
+  test("Plugins: a user's plugin's window with lists, a picture, a canvas and its file dialogs", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      localStorage.setItem('leve.plugins', '["musescore://extensions/v1/my window parts/mywindowparts.qml"]');
+      // (the download, not the system's save dialog)
+      delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker;
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await start(page);
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Gerenciar plugins...' }).click();
+    const home = page.locator('[data-home="plugins"]');
+    await home.locator('input[webkitdirectory]').setInputFiles('tests/fixtures/plugins/user-windows/My Window Parts');
+    await expect(home.locator('.plug-note')).toHaveText('Instalado: My Window Parts.');
+
+    await openShort(page, 'tests/fixtures/import-names/real-pt-ms1-flute.mscz.mscz');
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
+    const prototype = (name: string) => Buffer.from(readFileSync(`tests/fixtures/plugins/${name}.mscx`, 'utf8').replace(/\r\n/g, '\n'), 'utf8').toString('latin1');
+    const choose = async () => {
+      await page.locator('#score').focus();
+      await page.keyboard.press('Control+a');
+      await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+      const menu = page.getByRole('menu', { name: 'Plugins', exact: true });
+      await menu.getByRole('menuitem', { name: 'Ferramentas de composição/arranjo', exact: true }).click();
+      await page.getByRole('menu', { name: 'Ferramentas de composição/arranjo', exact: true }).getByRole('menuitem', { name: 'My Window Parts', exact: true }).click();
+    };
+    await choose();
+    const parts = page.getByRole('dialog', { name: 'My Window Parts' });
+    await expect(parts).toBeVisible();
+    await expect(parts).not.toHaveAttribute('aria-busy');
+    const labels = parts.locator('.pw-qml-label:not(.pw-qml-item *)');
+    await expect(labels).toHaveText(['Marking: Allegro', 'Changes: 0']);
+    // The picture from the plugin's folder, drawn
+    expect(await parts.locator('img.pw-qml-image').evaluate((i: HTMLImageElement) => i.decode().then(() => i.naturalWidth))).toBe(48);
+    const list = parts.getByRole('list');
+    await expect(list.locator('.pw-qml-item')).toHaveText(['1. Allegro', '2. Andante', '3. Largo']);
+    // The canvas: a third of its width painted (its onPaint)
+    const painted = () => parts.locator('canvas').evaluate((c: HTMLCanvasElement) => {
+      const d = c.getContext('2d')!.getImageData(0, 0, c.width, 1).data;
+      let n = 0;
+      for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
+      return Math.round((n / c.width) * 3);
+    });
+    await expect.poll(painted).toBe(1);
+
+    await parts.getByRole('button', { name: 'Andante', exact: true }).click();
+    await expect(labels).toHaveText(['Marking: Andante', 'Changes: 1']);
+    await expect(list.locator('.pw-qml-item[aria-current="true"]')).toHaveText('2. Andante');
+    await expect.poll(painted).toBe(2);
+    await list.locator('.pw-qml-item').nth(2).locator('.pw-qml-press').click();
+    await expect(labels).toHaveText(['Marking: Largo', 'Changes: 2']);
+    await expect.poll(painted).toBe(3);
+
+    // Save marking…: its FileDialog in save mode, then its FileIO's write: the file downloaded
+    const download = page.waitForEvent('download');
+    await parts.getByRole('button', { name: 'Save marking…' }).click();
+    const saved = await download;
+    expect(saved.suggestedFilename()).toBe('My Window Parts.txt');
+    expect(readFileSync((await saved.path())!, 'utf8')).toBe('Largo\n');
+
+    await parts.getByRole('button', { name: 'Apply' }).click();
+    await expect(parts).toBeHidden();
+    await expect.poll(mscx).toBe(prototype('window-parts-flute-largo'));
+
+    // Open text…: the browser's file picker; the text read by its FileIO
+    await choose();
+    await expect(labels).toHaveText(['Marking: Allegro', 'Changes: 0']);
+    const chooser = page.waitForEvent('filechooser');
+    await parts.getByRole('button', { name: 'Open text…' }).click();
+    await (await chooser).setFiles({ name: 'tempo.txt', mimeType: 'text/plain', buffer: Buffer.from('ma non troppo\n') });
+    await expect(labels).toHaveText(['Marking: Allegro ma non troppo', 'Changes: 0']);
+    await page.keyboard.press('Escape');
+    await expect(parts).toBeHidden();
+    expect(errors).toEqual([]);
+    await context.close();
+  });
 });

@@ -3,7 +3,8 @@
 // tree of leve/src/qmlTree.ts), whose handlers run in the worker with the window's controls (pluginRuntime.ts:
 // rootNames, __root and __quit). Mirror Intervals and Courtesy Accidentals > Configure, as the app installs them, are
 // the plugins: their windows are drawn from their QML, and their buttons give the worker the controls the app's own
-// windows give (item L10q3).
+// windows give (item L10q3). Item L10q9: My Window Parts, with a Repeater, a ListView, an Image, a Canvas, FileDialogs
+// and a FileIO, the bindings that read its functions and the on…Changed handlers.
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { runPlugin } from '../../leve/src/pluginRuntime';
@@ -64,6 +65,14 @@ MuseScore {
     expect(combo.objects.get('model')!.children.map((e) => e.props.get('text'))).toEqual(['"x"', '"y"']);
     expect(combo.handlers.get('onActivated')).toBe('function (index) { console.log(index) }');
     expect(repeater.type).toBe('Repeater');
+  });
+
+  it('reads the object after a function (item L10q9: it was taken for the function)', () => {
+    const { root } = parseQml('MuseScore {\n    function f(a) {\n        return a\n    }\n    FileIO { id: io }\n    Item {}\n}\n')!;
+    expect(root.children.map((c) => [c.type, c.id])).toEqual([
+      ['FileIO', 'io'],
+      ['Item', null],
+    ]);
   });
 
   it("reads Mirror Intervals' window", () => {
@@ -235,11 +244,189 @@ describe('openQmlWindow', () => {
 
   it('names a control it cannot draw, and draws the rest', async () => {
     const { openQmlWindow } = await import('../../leve/src/qmlWindow');
-    const qml = 'import MuseScore 3.0\nMuseScore {\n  ColumnLayout {\n    Canvas { id: c }\n    Button { text: "Go"; onClicked: go() }\n  }\n}\n';
+    const qml = 'import MuseScore 3.0\nMuseScore {\n  ColumnLayout {\n    TableView { id: c }\n    Button { text: "Go"; onClicked: go() }\n  }\n}\n';
     openQmlWindow(qml, 'P', async (_, ids) => ({ ...ids }), 'p');
     await settle();
     const dialog = document.querySelector<HTMLDialogElement>('dialog.pw-qml')!;
-    expect(dialog.querySelector('.pw-qml-note')!.textContent).toBe('pluginUnshown: Canvas');
+    expect(dialog.querySelector('.pw-qml-note')!.textContent).toBe('pluginUnshown: TableView');
     expect(dialog.querySelector('button.btn')!.textContent).toBe('Go');
+  });
+});
+
+// Item L10q9: the Repeater, the ListView, the Image, the Canvas, the FileDialog and FileIO, the bindings that read the
+// plugin's functions after the window opened, and the on…Changed handlers; the worker is runPlugin itself
+describe('openQmlWindow, item L10q9', () => {
+  const partsQml = (): string => readFileSync(`${fixtures}/My Window Parts/mywindowparts.qml`, 'utf8');
+  const quiet = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+  const ask = (request: string): string => {
+    if (request === 'score') return JSON.stringify({ v: { h: 1000, t: 3, n: 'Score' } });
+    if (request === 'enums') return '{"v": {}}';
+    return '{"v": null}';
+  };
+  /** The worker: runPlugin with the window's code, as main.ts gives it */
+  const worker = (qml: string, runs: { accept: string; ids: Record<string, Record<string, unknown>> }[] = []) =>
+    async (accept: string, ids: Record<string, unknown>, more: object) => {
+      runs.push({ accept, ids: ids as Record<string, Record<string, unknown>> });
+      let back: Record<string, unknown> | null = null;
+      // (what the page sends goes as JSON, as to the engine's worker)
+      const args = JSON.parse(JSON.stringify({ source: qml, qml: true, func: '__leveAccept', accept, ids, title: 'T', ...more }));
+      runPlugin(args as Parameters<typeof runPlugin>[0], ask, quiet, () => {}, (b) => (back = b));
+      return back;
+    };
+  const drawn: unknown[][] = [];
+  beforeEach(() => {
+    document.body.replaceChildren();
+    drawn.length = 0;
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    const proto = HTMLDialogElement.prototype as unknown as { show: () => void; close: () => void };
+    proto.show = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    proto.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
+    // (a canvas's context that keeps what is drawn on it)
+    (HTMLCanvasElement.prototype as unknown as { getContext: () => unknown }).getContext = () =>
+      new Proxy({} as Record<string, unknown>, {
+        get: (target, name) => (name in target ? target[name as string] : (...args: unknown[]) => void drawn.push([name, ...args])),
+        set: (target, name, value) => {
+          target[name as string] = value;
+          drawn.push(['=', name, value]);
+          return true;
+        },
+      });
+  });
+  const settle = async () => {
+    for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+
+  it('runs a Canvas, a FileIO, a FileDialog, itemAt and the on…Changed handlers in the worker', () => {
+    let back: Record<string, unknown> = {};
+    const ids = {
+      bar: { canvas: true, width: 100, height: 10, __paint: [], __ctx: {} },
+      textFile: { fileIO: true, source: '' },
+      dlg: { fileDialog: true, selectedFile: 'file:///notes.txt' },
+      buttons: { __items: ['__ib_0_1'], model: ['A'] },
+      __ib_0_1: { text: 'A', checked: false },
+      box: { checked: false, seen: 0 },
+    };
+    const accept = [
+      '__leveWatch(box, "checked", function () { with (box) { seen++; } });',
+      'with (bar) { var ctx = getContext("2d"); ctx.fillStyle = Qt.rgba(1, 0, 0, 1); ctx.fillRect(0, 0, width, height); var g = ctx.createLinearGradient(0, 0, 10, 0); g.addColorStop(0, "red"); ctx.strokeStyle = g; requestPaint(); }',
+      'textFile.source = dlg.selectedFile; box.read = textFile.read(); textFile.source = "file:///out.txt"; textFile.write("x\\n"); box.exists = textFile.exists();',
+      'buttons.itemAt(0).checked = true; box.checked = true; box.checked = true; dlg.open();',
+      '__leveBound["box\\nlabel"] = box.label = "bound";',
+    ].join('\n');
+    runPlugin({ source: 'import MuseScore 3.0\nMuseScore {\n}', qml: true, func: '__leveAccept', accept, ids, rootNames: [], files: { '/notes.txt': 'a\r\nb' } }, ask, quiet, () => {}, (b) => (back = b));
+    expect(back.bar).toMatchObject({
+      __requestPaint: true,
+      __paint: [['=', 'fillStyle', 'rgba(255, 0, 0, 1)'], ['fillRect', 0, 0, 100, 10], ['__gradient', 1, 'createLinearGradient', 0, 0, 10, 0], ['__stop', 1, 0, 'red'], ['=', 'strokeStyle', { __g: 1 }]],
+      __ctx: { fillStyle: 'rgba(255, 0, 0, 1)', strokeStyle: { __g: 1 }, __gradients: 1 },
+    });
+    // (FileIO::read: each line with "\n", and one more)
+    expect(back.box).toMatchObject({ read: 'a\nb\n\n', exists: true, checked: true, seen: 1, label: 'bound' });
+    expect(back.__writes).toEqual([['/out.txt', 'x\n', false]]);
+    expect(back.__ib_0_1).toMatchObject({ checked: true });
+    expect(back.dlg).toMatchObject({ __open: true });
+    expect(back.__bound).toEqual({ 'box\nlabel': 'bound' });
+  });
+
+  it('draws My Window Parts: the Image, the Repeater, the ListView, the Canvas, and the bindings of its functions', async () => {
+    const { openQmlWindow } = await import('../../leve/src/qmlWindow');
+    const runs: { accept: string; ids: Record<string, Record<string, unknown>> }[] = [];
+    const asked: string[] = [];
+    openQmlWindow(partsQml(), 'My Window Parts', worker(partsQml(), runs), 'parts', async (path) => {
+      asked.push(path);
+      return `blob:${path}`;
+    });
+    await settle();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog.pw-qml')!;
+    expect(dialog.querySelector('.pw-qml-note')).toBeNull();
+    // The Image: the plugin's file
+    expect(asked).toEqual(['parts.png']);
+    expect(dialog.querySelector<HTMLImageElement>('img.pw-qml-image')!.getAttribute('src')).toBe('blob:parts.png');
+    // The label bound to marking(), a function of the plugin, evaluated in the worker
+    const labels = () => [...dialog.querySelectorAll('.pw-qml-label:not(.pw-qml-item *)')].map((p) => p.textContent);
+    expect(labels()).toEqual(['Marking: Allegro', 'Changes: 0']);
+    // The Repeater: a button for each name, the first highlighted
+    const buttons = () => [...dialog.querySelectorAll<HTMLButtonElement>('.pw-qml-repeat > button')];
+    expect(buttons().map((b) => [b.textContent, b.className])).toEqual([
+      ['Allegro', 'btn primary'],
+      ['Andante', 'btn'],
+      ['Largo', 'btn'],
+    ]);
+    // The ListView: its items, the first current
+    const list = dialog.querySelector<HTMLElement>('.pw-qml-list')!;
+    const rows = () => [...list.querySelectorAll('.pw-qml-item')].map((r) => [r.textContent, r.getAttribute('aria-current')]);
+    expect(rows()).toEqual([
+      ['1. Allegro', 'true'],
+      ['2. Andante', null],
+      ['3. Largo', null],
+    ]);
+    expect(list.style.height).toBe('96px');
+    // The Canvas: its onPaint after the window opened, drawn here
+    const canvas = dialog.querySelector<HTMLCanvasElement>('canvas.pw-qml-canvas')!;
+    expect(canvas.style.width).toBe('300px');
+    expect(drawn).toContainEqual(['fillRect', 0, 0, 100, 24]);
+
+    // "Andante" in the Repeater: picked = index, in the worker; the root's onPickedChanged (changes++, the canvas
+    // repainted); the list follows (currentIndex: picked), and the label of marking()
+    drawn.length = 0;
+    buttons()[1].click();
+    await settle();
+    expect(labels()).toEqual(['Marking: Andante', 'Changes: 1']);
+    expect(buttons().map((b) => b.className)).toEqual(['btn', 'btn primary', 'btn']);
+    expect(rows().map((r) => r[1])).toEqual([null, 'true', null]);
+    expect(drawn).toContainEqual(['fillRect', 0, 0, 200, 24]);
+
+    // The list's third item clicked: its MouseArea (list.currentIndex = index), then the list's onCurrentIndexChanged
+    // (picked = currentIndex)
+    list.querySelectorAll<HTMLElement>('.pw-qml-item')[2].querySelector<HTMLElement>('.pw-qml-press')!.click();
+    await settle();
+    expect(runs.some((r) => /list\.currentIndex = index/.test(r.accept) && /"index":2/.test(r.accept))).toBe(true);
+    expect(labels()).toEqual(['Marking: Largo', 'Changes: 2']);
+    // The arrow keys move the list's current item
+    list.focus();
+    list.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    await settle();
+    expect(rows().map((r) => r[1])).toEqual([null, 'true', null]);
+    expect(labels()).toEqual(['Marking: Andante', 'Changes: 3']);
+  });
+
+  it("opens a text with its FileDialog, reads it with FileIO, and saves the marking with the other one's", async () => {
+    const { openQmlWindow } = await import('../../leve/src/qmlWindow');
+    const clicked: HTMLInputElement[] = [];
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) {
+      clicked.push(this);
+    });
+    const downloads: string[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:x');
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloads.push(this.download);
+    });
+    const runs: { accept: string; ids: Record<string, Record<string, unknown>> }[] = [];
+    openQmlWindow(partsQml(), 'My Window Parts', worker(partsQml(), runs), 'parts');
+    await settle();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog.pw-qml')!;
+    const button = (text: string) => [...dialog.querySelectorAll<HTMLButtonElement>('button.btn')].find((b) => b.textContent === text)!;
+    // "Open text…": only openDialog.open(), so the browser's file dialog opens on the click, for text files
+    button('Open text…').click();
+    expect(clicked).toHaveLength(1);
+    expect([clicked[0].type, clicked[0].accept, clicked[0].multiple]).toEqual(['file', '.txt', false]);
+    const text = new File(['presto\n'], 'tempo.txt', { type: 'text/plain' });
+    Object.defineProperty(clicked[0], 'files', { value: [text] });
+    clicked[0].dispatchEvent(new Event('change'));
+    await settle();
+    // Its onAccepted: textFile.source = selectedFile, loaded = textFile.read().trim()
+    const last = runs[runs.length - 1];
+    expect(last.ids.openDialog).toMatchObject({ selectedFile: 'file:///tempo.txt', fileUrl: 'file:///tempo.txt' });
+    expect(dialog.querySelector('.pw-qml-label')!.textContent).toBe('Marking: Allegro presto');
+    // "Save marking…": no save dialog in this browser, so the file is downloaded with the plugin's name
+    button('Save marking…').click();
+    await settle();
+    expect(runs[runs.length - 1].ids.saveDialog).toMatchObject({ selectedFile: 'file:///My Window Parts.txt' });
+    expect(downloads).toEqual(['My Window Parts.txt']);
+    click.mockRestore();
   });
 });

@@ -513,6 +513,56 @@ textarea.pw-qml-area {
   border: 0;
   border-top: 1px solid var(--rule);
 }
+/* Item L10q9: a Repeater's items are its parent's; a ListView is a list that scrolls, its current item marked as the
+   app's lists mark one; an Image and a Canvas keep to the window's width; what a MouseArea makes clickable shows it. */
+.pw-qml-repeat {
+  display: contents;
+}
+.pw-qml-list {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  min-height: calc(var(--hit) + 4px);
+  max-height: 16em;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--rule);
+  background: #fff;
+}
+.pw-qml-list.pw-qml-horizontal {
+  flex-direction: row;
+  max-height: none;
+}
+.pw-qml-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: var(--hit);
+  padding: 2px 10px;
+}
+.pw-qml-item.pw-qml-current {
+  background: var(--jacket);
+  color: var(--on-jacket);
+}
+.pw-qml-item > * {
+  flex: 1 1 auto;
+}
+.pw-qml-image,
+.pw-qml-canvas {
+  display: block;
+  max-width: 100%;
+}
+.pw-qml-image:not([style*='height']) {
+  height: auto;
+}
+.pw-qml-press {
+  cursor: pointer;
+}
+.pw-qml-press[aria-disabled='true'] {
+  cursor: default;
+}
 @media (max-width: 600px) {
   /* (the screen, as the other plugin windows) */
   .pw-qml[open] {
