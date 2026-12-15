@@ -17315,9 +17315,13 @@ test.describe('light version', () => {
   // Item L10q16: the texts of dates in the app's language (toLocaleString and the others, Qt.formatDate, Qt.formatTime and
   // Qt.formatDateTime) and in the locales a plugin names (Qt.locale: every locale's data, downloaded then), with Qt's own
   // locale data, in the window's bindings and in the script: the same score as the prototype in Portuguese.
-  test("Plugins: a user's plugin writes its dates in the language as QML does", async ({ browser }) => {
+  // Item L10q18: and its numbers and money, the rest of Qt.locale() and the dates it reads from a text.
+  for (const { does, plugin, file, buttons, labels, fixture } of [
+    { does: 'writes its dates in the language as QML does', plugin: 'My Locale Dates', file: 'mylocaledates.qml', buttons: ['Data', 'Go', 'More'], labels: ['terça-feira, 15 de dezembro de 2026', 'Tue 15 Dec 2026, 09:30 | 09:30 | 15/12/26 09:30'], fixture: 'dates-locale-flute-proto.mscx' },
+    { does: 'writes and reads its numbers and dates in the language as QML does', plugin: 'My Locale Numbers', file: 'mylocalenumbers.qml', buttons: ['Numbers', 'Locales', 'Read'], labels: ['1.234.567,89 | R$ 9,50', '1.234.567 | 0 | pt-Latn-BR pt-BR pt-Latn pt'], fixture: 'numbers-locale-flute-proto.mscx' },
+  ]) test(`Plugins: a user's plugin ${does}`, async ({ browser }) => {
     const context = await browser.newContext({ locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
-    await context.addInitScript(() => localStorage.setItem('leve.plugins', '["musescore://extensions/v1/my locale dates/mylocaledates.qml"]'));
+    await context.addInitScript((id) => localStorage.setItem('leve.plugins', JSON.stringify([id])), `musescore://extensions/v1/${plugin.toLowerCase()}/${file}`);
     const page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -17327,28 +17331,27 @@ test.describe('light version', () => {
     await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
     await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Gerenciar plugins...' }).click();
     const home = page.locator('[data-home="plugins"]');
-    await home.locator('input[webkitdirectory]').setInputFiles('tests/fixtures/plugins/user-windows/My Locale Dates');
-    await expect(home.locator('.plug-note')).toHaveText('Instalado: My Locale Dates.');
+    await home.locator('input[webkitdirectory]').setInputFiles(`tests/fixtures/plugins/user-windows/${plugin}`);
+    await expect(home.locator('.plug-note')).toHaveText(`Instalado: ${plugin}.`);
 
     await openShort(page, 'tests/fixtures/import-names/real-pt-ms1-flute.mscz.mscz');
     await page.locator('#score').focus();
     await page.keyboard.press('Control+a');
     expect(locales).toEqual([]);
-    const win = page.getByRole('dialog', { name: 'My Locale Dates' });
-    for (const button of ['Data', 'Go', 'More']) {
+    const win = page.getByRole('dialog', { name: plugin });
+    for (const button of buttons) {
       await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
       await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Ferramentas de composição/arranjo', exact: true }).click();
-      await page.getByRole('menu', { name: 'Ferramentas de composição/arranjo', exact: true }).getByRole('menuitem', { name: 'My Locale Dates', exact: true }).click();
+      await page.getByRole('menu', { name: 'Ferramentas de composição/arranjo', exact: true }).getByRole('menuitem', { name: plugin, exact: true }).click();
       await expect(win).toBeVisible();
       await expect(win.locator('.pw-qml-note')).toHaveCount(0);
-      await expect(win.getByText('terça-feira, 15 de dezembro de 2026', { exact: true })).toBeVisible();
-      await expect(win.getByText('Tue 15 Dec 2026, 09:30 | 09:30 | 15/12/26 09:30', { exact: true })).toBeVisible();
+      for (const label of labels) await expect(win.getByText(label, { exact: true })).toBeVisible();
       await win.getByRole('button', { name: button, exact: true }).click();
       await expect(win).toBeHidden();
     }
     expect(locales.length).toBeGreaterThan(0);
     const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
-    const prototype = Buffer.from(readFileSync('tests/fixtures/plugins/dates-locale-flute-proto.mscx', 'utf8').replace(/\r\n/g, '\n'), 'utf8').toString('latin1');
+    const prototype = Buffer.from(readFileSync(`tests/fixtures/plugins/${fixture}`, 'utf8').replace(/\r\n/g, '\n'), 'utf8').toString('latin1');
     await expect.poll(mscx).toBe(prototype);
     expect(errors).toEqual([]);
     await context.close();

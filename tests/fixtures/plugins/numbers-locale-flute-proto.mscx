@@ -1,0 +1,967 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<museScore version="4.70">
+  <programVersion>4.7.6</programVersion>
+  <programRevision>96480d5</programRevision>
+  <Score>
+    
+    <Division>480</Division>
+    <showInvisible>1</showInvisible>
+    <showUnprintable>1</showUnprintable>
+    <showFrames>1</showFrames>
+    <showMargins>0</showMargins>
+    <open>1</open>
+    <metaTag name="arranger"></metaTag>
+    <metaTag name="audioComUrl"></metaTag>
+    <metaTag name="composer"></metaTag>
+    <metaTag name="copyright"></metaTag>
+    <metaTag name="creationDate">2026-11-25</metaTag>
+    <metaTag name="lyricist"></metaTag>
+    <metaTag name="movementNumber"></metaTag>
+    <metaTag name="movementTitle"></metaTag>
+    <metaTag name="platform">Microsoft Windows</metaTag>
+    <metaTag name="source"></metaTag>
+    <metaTag name="sourceRevisionId"></metaTag>
+    <metaTag name="translator"></metaTag>
+    <metaTag name="workNumber"></metaTag>
+    <metaTag name="workTitle"></metaTag>
+    <Part id="1">
+      <Staff>
+        
+        <StaffType group="pitched">
+          </StaffType>
+        </Staff>
+      <trackName>Flute</trackName>
+      <Instrument id="winds">
+        <trackName>Flute</trackName>
+        <minPitchP>59</minPitchP>
+        <maxPitchP>98</maxPitchP>
+        <minPitchA>60</minPitchA>
+        <maxPitchA>93</maxPitchA>
+        <instrumentId>wind.group</instrumentId>
+        <Articulation>
+          <velocity>100</velocity>
+          <gateTime>100</gateTime>
+          </Articulation>
+        <Articulation name="staccato">
+          <velocity>100</velocity>
+          <gateTime>50</gateTime>
+          </Articulation>
+        <Articulation name="tenuto">
+          <velocity>100</velocity>
+          <gateTime>100</gateTime>
+          </Articulation>
+        <Articulation name="sforzato">
+          <velocity>120</velocity>
+          <gateTime>100</gateTime>
+          </Articulation>
+        <Channel>
+          <program value="73"/>
+          <controller ctrl="93" value="30"/>
+          <controller ctrl="91" value="30"/>
+          <synti>Fluid</synti>
+          </Channel>
+        </Instrument>
+      </Part>
+    <Staff id="1">
+      <Measure>
+        
+        <voice>
+          <Clef>
+            <concertClefType>G</concertClefType>
+            <transposingClefType>G</transposingClefType>
+            <isHeader>1</isHeader>
+            
+            </Clef>
+          <KeySig>
+            
+            <concertKey>0</concertKey>
+            </KeySig>
+          <TimeSig>
+            
+            <sigN>4</sigN>
+            <sigD>4</sigD>
+            </TimeSig>
+          <StaffText>
+            
+            <text>labels=1.234.567,89 | R$ 9,50|1.234.567 | 0 | pt-Latn-BR pt-BR pt-Latn pt|2026-12-15T00:00:00.000Z | 0,5~n0=0|0,00|0|0,00e+00|0,000E+00|0|0|0|0,000000|0,0e+00|R$ 0,00|X$ 0,00~n0=0|0,00|0|0,00e+00|0,000E+00|0|0|0|0,000000|0,0e+00|R$ 0,00|X$ 0,00~n5=5|5,00|5|5,00e+00|5,000E+00|5|5|5|5,000000|5,0e+00|R$ 5,00|X$ 5,00~n-7=-7|-7,00|-7|-7,00e+00|-7,000E+00|-7|-7|-7|-7,000000|-7,0e+00|R$ -7,00|X$ -7,00~n999=999|999,00|999|9,99e+02|9,990E+02|1e+03|999|999|999,000000|1,0e+03|R$ 999,00|X$ 999,00~n1000=1.000|1.000,00|1.000|1,00e+03|1,000E+03|1e+03|1.000|1.000|1.000,000000|1,0e+03|R$ 1.000,00|X$ 1.000,00~n-1234=-1.234|-1.234,00|-1.234|-1,23e+03|-1,234E+03|-1,2e+03|-1.234|-1.234|-1.234,000000|-1,2e+03|R$ -1.234,00|X$ -1.234,00~n12345=12.345|12.345,00|12.345|1,23e+04|1,235E+04|1,2e+04|12.345|12.345|12.345,000000|1,2e+04|R$ 12.345,00|X$ 12.345,00~n1234567=1,23457e+06|1.234.567,00|1.234.567|1,23e+06|1,235E+06|1,2e+06|1.234.567|1.234.567|1.234.567,000000|1,2e+06|R$ 1.234.567,00|X$ 1.234.567,00~n2147483647=2,14748e+09|2.147.483.647,00|2.147.483.647|2,15e+09|2,147E+09|2,1e+09|2,1474836E+09|2.147.483.647|2.147.483.647,000000|2,1e+09|R$ 2.147.483.647,00|X$ 2.147.483.647,00~n2147483648=2,14748e+09|2.147.483.648,00|2.147.483.648|2,15e+09|2,147E+09|2,1e+09|2,1474836E+09|2,14748e+09|2.147.483.648,000000|2,1e+09|R$ 2.147.483.648,00|X$ 2.147.483.648,00~n-4294967296=-4,29497e+09|-4.294.967.296,00|-4.294.967.296|-4,29e+09|-4,295E+09|-4,3e+09|-4,2949673E+09|-4,29497e+09|-4.294.967.296,000000|-4,3e+09|R$ -4.294.967.296,00|X$ -4.294.967.296,00~n1000000000000000=1e+15|1.000.000.000.000.000,00|1.000.000.000.000.000|1,00e+15|1,000E+15|1e+15|1E+15|1e+15|1.000.000.000.000.000,000000|1,0e+15|R$ 1.000.000.000.000.000,00|X$ 1.000.000.000.000.000,00~n1e+21=1e+21|1.000.000.000.000.000.000.000,00|1.000.000.000.000.000.000.000|1,00e+21|1,000E+21|1e+21|1E+21|1e+21|1.000.000.000.000.000.000.000,000000|1,0e+21|R$ 1.000.000.000.000.000.000.000,00|X$ 1.000.000.000.000.000.000.000,00~n1.5e+300=1,5e+300|1.500.000.000.000.000.078.757.140.382.806.630.373.056.702.871.662.238.732.373.781.173.267.703.686.983.362.293.679.557.062.620.671.796.065.556.665.749.325.817.265.413.784.853.040.645.863.467.188.277.180.060.474.272.580.801.389.863.705.606.745.350.692.182.135.089.053.429.852.456.199.917.621.678.558.451.461.320.111.979.114.170.213.741.868.888.183.230.085.264.257.173.504.208.294.580.298.189.100.810.240,00|1.500.000.000.000.000.078.757.140.382.806.630.373.056.702.871.662.238.732.373.781.173.267.703.686.983.362.293.679.557.062.620.671.796.065.556.665.749.325.817.265.413.784.853.040.645.863.467.188.277.180.060.474.272.580.801.389.863.705.606.745.350.692.182.135.089.053.429.852.456.199.917.621.678.558.451.461.320.111.979.114.170.213.741.868.888.183.230.085.264.257.173.504.208.294.580.298.189.100.810.240|1,50e+300|1,500E+300|1,5e+300|1,5E+300|1,5e+300|1.500.000.000.000.000.078.757.140.382.806.630.373.056.702.871.662.238.732.373.781.173.267.703.686.983.362.293.679.557.062.620.671.796.065.556.665.749.325.817.265.413.784.853.040.645.863.467.188.277.180.060.474.272.580.801.389.863.705.606.745.350.692.182.135.089.053.429.852.456.199.917.621.678.558.451.461.320.111.979.114.170.213.741.868.888.183.230.085.264.257.173.504.208.294.580.298.189.100.810.240,000000|1,5e+300|R$ 1.500.000.000.000.000.078.757.140.382.806.630.373.056.702.871.662.238.732.373.781.173.267.703.686.983.362.293.679.557.062.620.671.796.065.556.665.749.325.817.265.413.784.853.040.645.863.467.188.277.180.060.474.272.580.801.389.863.705.606.745.350.692.182.135.089.053.429.852.456.199.917.621.678.558.451.461.320.111.979.114.170.213.741.868.888.183.230.085.264.257.173.504.208.294.580.298.189.100.810.240,00|X$ 1.500.000.000.000.000.078.757.140.382.806.630.373.056.702.871.662.238.732.373.781.173.267.703.686.983.362.293.679.557.062.620.671.796.065.556.665.749.325.817.265.413.784.853.040.645.863.467.188.277.180.060.474.272.580.801.389.863.705.606.745.350.692.182.135.089.053.429.852.456.199.917.621.678.558.451.461.320.111.979.114.170.213.741.868.888.183.230.085.264.257.173.504.208.294.580.298.189.100.810.240,00~n0.1=0,1|0,10|0|1,00e-01|1,000E-01|0,1|0,1|0,1|0,100000|1,0e-01|R$ 0,10|X$ 0,10~n-0.5=-0,5|-0,50|-1|-5,00e-01|-5,000E-01|-0,5|-0,5|-0,5|-0,500000|-5,0e-01|R$ -0,50|X$ -0,50~n1234.5=1.234,5|1.234,50|1.235|1,23e+03|1,235E+03|1,2e+03|1.234,5|1.234,5|1.234,500000|1,2e+03|R$ 1.234,50|X$ 1.234,50~n1234567.891=1,23457e+06|1.234.567,89|1.234.568|1,23e+06|1,235E+06|1,2e+06|1.234.567,9|1,23457e+06|1.234.567,891000|1,2e+06|R$ 1.234.567,89|X$ 1.234.567,89~n-98765.4321=-98.765,4|-98.765,43|-98.765|-9,88e+04|-9,877E+04|-9,9e+04|-98.765,432|-98.765,4|-98.765,432100|-9,9e+04|R$ -98.765,43|X$ -98.765,43~n0.00001234=1,234e-05|0,00|0|1,23e-05|1,234E-05|1,2e-05|1,234E-05|1,234e-05|0,000012|1,2e-05|R$ 0,00|X$ 0,00~n0.005=0,005|0,01|0|5,00e-03|5,000E-03|0,005|0,005|0,005|0,005000|5,0e-03|R$ 0,01|X$ 0,01~n1.005=1,005|1,00|1|1,00e+00|1,005E+00|1|1,005|1,005|1,005000|1,0e+00|R$ 1,00|X$ 1,00~n2.5=2,5|2,50|3|2,50e+00|2,500E+00|2,5|2,5|2,5|2,500000|2,5e+00|R$ 2,50|X$ 2,50~n1e-7=1e-07|0,00|0|1,00e-07|1,000E-07|1e-07|1E-07|1e-07|0,000000|1,0e-07|R$ 0,00|X$ 0,00~n5e-324=4,94066e-324|0,00|0|4,94e-324|4,941E-324|4,9e-324|4,9406565E-324|4,94066e-324|0,000000|4,9e-324|R$ 0,00|X$ 0,00~n123456789012345680=1,23457e+17|123.456.789.012.345.680,00|123.456.789.012.345.680|1,23e+17|1,235E+17|1,2e+17|1,2345679E+17|1,23457e+17|123.456.789.012.345.680,000000|1,2e+17|R$ 123.456.789.012.345.680,00|X$ 123.456.789.012.345.680,00~nNaN=nan|nan|nan|nan|NAN|nan|NAN|nan|nan|nan|R$ nan|X$ nan~nInfinity=inf|inf|inf|inf|INF|inf|INF|inf|inf|inf|R$ inf|X$ inf~n-Infinity=-inf|-inf|-inf|-inf|-INF|-inf|-INF|-inf|-inf|-inf|R$ -inf|X$ -inf~t.en_US=1,234,567|-12,345|1,234|1,234,567.891|-1.2345e-05|1e+15|6.02E+23|123,456,789,012|nan|-inf~c.en_US=$1,234.50|($1,234.50)|EUR1,234,567.00|$0.00|$|USD|$|US Dollar~t.pt_BR=1.234.567|-12.345|1.234|1.234.567,891|-1,2345e-05|1e+15|6,02E+23|123.456.789.012|nan|-inf~c.pt_BR=R$ 1.234,50|R$ -1.234,50|EUR 1.234.567,00|R$ 0,00|R$|BRL|R$|Real brasileiro~t.es=1.234.567|-12.345|1234|1.234.567,891|-1,2345e-05|1e+15|6,02E+23|123.456.789.012|nan|-inf~c.es=1234,50 €|-1234,50 €|1.234.567,00 EUR|0,00 €|€|EUR|€|euro~t.fr=1 234 567|-12 345|1 234|1 234 567,891|-1,2345e-05|1e+15|6,02E+23|123 456 789 012|nan|-inf~c.fr=1 234,50 €|(1 234,50 €)|1 234 567,00 EUR|0,00 €|€|EUR|€|euro~t.de=1.234.567|-12.345|1.234|1.234.567,891|-1,2345e-05|1e+15|6,02E+23|123.456.789.012|nan|-inf~c.de=1.234,50 €|-1.234,50 €|1.234.567,00 EUR|0,00 €|€|EUR|€|Euro~t.ja=1,234,567|-12,345|1,234|1,234,567.891|-1.2345e-05|1e+15|6.02E+23|123,456,789,012|nan|-inf~c.ja=￥1,235|(￥1,235)|EUR1,234,567|￥0|￥|JPY|￥|日本円~t.zh_CN=1,234,567|-12,345|1,234|1,234,567.891|-1.2345e-05|1e+15|6.02E+23|123,456,789,012|nan|-inf~c.zh_CN=¥1,234.50|(¥1,234.50)|EUR1,234,567.00|¥0.00|¥|CNY|¥|人民币~t.C=1234567|-12345|1234|1234567.891|-1.2345e-05|1e+15|6.02E+23|123456789012|nan|-inf~c.C=1234.50|-1234.50|1234567.00EUR|0.00||||~t.it=1.234.567|-12.345|1234|1.234.567,891|-1,2345e-05|1e+15|6,02E+23|123.456.789.012|nan|-inf~c.it=1234,50 €|-1234,50 €|1.234.567,00 EUR|0,00 €|€|EUR|€|euro~t.hi=12,34,567|-12,345|1,234|12,34,567.891|-1.2345e-05|1e+15|6.02E+23|1,23,45,67,89,012|nan|-inf~c.hi=₹1,234.50|₹-1,234.50|EUR12,34,567.00|₹0.00|₹|INR|₹|भारतीय रुपया~t.ar=١٬٢٣٤٬٥٦٧|؜-١٢٬٣٤٥|١٬٢٣٤|١٬٢٣٤٬٥٦٧٫٨٩١|؜-١٫٢٣٤٥أس؜-٠٥|١أس؜+١٥|٦٫٠٢أس؜+٢٣|١٢٣٬٤٥٦٬٧٨٩٬٠١٢|nan|؜-inf~c.ar=‏١٬٢٣٤٫٥٠ ج.م.‏|‏؜-١٬٢٣٤٫٥٠ ج.م.‏|‏١٬٢٣٤٬٥٦٧٫٠٠ EUR|‏٠٫٠٠ ج.م.‏|ج.م.‏|EGP|ج.م.‏|جنيه مصري~t.ar_EG=١٬٢٣٤٬٥٦٧|؜-١٢٬٣٤٥|١٬٢٣٤|١٬٢٣٤٬٥٦٧٫٨٩١|؜-١٫٢٣٤٥أس؜-٠٥|١أس؜+١٥|٦٫٠٢أس؜+٢٣|١٢٣٬٤٥٦٬٧٨٩٬٠١٢|nan|؜-inf~c.ar_EG=‏١٬٢٣٤٫٥٠ ج.م.‏|‏؜-١٬٢٣٤٫٥٠ ج.م.‏|‏١٬٢٣٤٬٥٦٧٫٠٠ EUR|‏٠٫٠٠ ج.م.‏|ج.م.‏|EGP|ج.م.‏|جنيه مصري~t.fa=۱٬۲۳۴٬۵۶۷|‎−۱۲٬۳۴۵|۱٬۲۳۴|۱٬۲۳۴٬۵۶۷٫۸۹۱|‎−۱٫۲۳۴۵×۱۰^‎−۰۵|۱×۱۰^‎+۱۵|۶٫۰۲×۱۰^‎+۲۳|۱۲۳٬۴۵۶٬۷۸۹٬۰۱۲|nan|‎−inf~c.fa=‎ریال ۱٬۲۳۵|‎(ریال ۱٬۲۳۵)|‎EUR ۱٬۲۳۴٬۵۶۷|‎ریال ۰|ریال|IRR|ریال|ریال ایران~t.bn=১২,৩৪,৫৬৭|-১২,৩৪৫|১,২৩৪|১২,৩৪,৫৬৭.৮৯১|-১.২৩৪৫e-০৫|১e+১৫|৬.০২E+২৩|১,২৩,৪৫,৬৭,৮৯,০১২|nan|-inf~c.bn=১,২৩৪.৫০৳|(১,২৩৪.৫০৳)|১২,৩৪,৫৬৭.০০EUR|০.০০৳|৳|BDT|৳|বাংলাদেশী টাকা~t.sv=1 234 567|−12 345|1 234|1 234 567,891|−1,2345×10^−05|1×10^+15|6,02×10^+23|123 456 789 012|nan|−inf~c.sv=1 234,50 kr|−1 234,50 kr|1 234 567,00 EUR|0,00 kr|kr|SEK|kr|svensk krona~t.ff_Adlm=𞥑⹁𞥒𞥓𞥔⹁𞥕𞥖𞥗|-𞥑𞥒⹁𞥓𞥔𞥕|𞥑⹁𞥒𞥓𞥔|𞥑⹁𞥒𞥓𞥔⹁𞥕𞥖𞥗.𞥘𞥙𞥑|-𞥑.𞥒𞥓𞥔𞥕𞤫-𞥕|𞥑𞤫+𞥑𞥕|𞥖.𞥐𞥒𞤉+𞥒𞥓|𞥑𞥒𞥓⹁𞥔𞥕𞥖⹁𞥗𞥘𞥙⹁𞥐𞥑𞥒|nan|-inf~c.ff_Adlm=FG 𞥑⹁𞥒𞥓𞥕|FG -𞥑⹁𞥒𞥓𞥕|EUR 𞥑⹁𞥒𞥓𞥔⹁𞥕𞥖𞥗|FG 𞥐|FG|GNF|FG|𞤊𞤢𞤪𞤢𞤲 𞤘𞤭𞤲𞤫𞤲𞤳𞤮~t.de_CH=1'234'567|-12'345|1'234|1'234'567.891|-1.2345e-05|1e+15|6.02E+23|123'456'789'012|nan|-inf~c.de_CH=CHF 1'234.50|CHF-1'234.50|EUR 1'234'567.00|CHF 0.00||CHF||Schweizer Franken~t.de_AT=1 234 567|-12 345|1 234|1 234 567,891|-1,2345e-05|1e+15|6,02E+23|123 456 789 012|nan|-inf~c.de_AT=€ 1 234,50|€ -1 234,50|EUR 1 234 567,00|€ 0,00|€|EUR|€|Euro~t.es_MX=1,234,567|-12,345|1,234|1,234,567.891|-1.2345e-05|1e+15|6.02E+23|123,456,789,012|nan|-inf~c.es_MX=$1,234.50|$-1,234.50|EUR1,234,567.00|$0.00|$|MXN|$|peso mexicano~t.pt_PT=1 234 567|-12 345|1234|1 234 567,891|-1,2345e-05|1e+15|6,02E+23|123 456 789 012|nan|-inf~c.pt_PT=1234,50 €|(1234,50 €)|1 234 567,00 EUR|0,00 €|€|EUR|€|euro~t.uk=1 234 567|-12 345|1 234|1 234 567,891|-1,2345е-05|1е+15|6,02Е+23|123 456 789 012|nan|-inf~c.uk=1 234,50 ₴|-1 234,50 ₴|1 234 567,00 EUR|0,00 ₴|₴|UAH|₴|українська гривня~t.pl=1 234 567|-12 345|1234|1 234 567,891|-1,2345e-05|1e+15|6,02E+23|123 456 789 012|nan|-inf~c.pl=1234,50 zł|(1234,50 zł)|1 234 567,00 EUR|0,00 zł|zł|PLN|zł|złoty polski~t.nqo=߁،߂߃߄،߅߆߇|-߁߂،߃߄߅|߁،߂߃߄|߁،߂߃߄،߅߆߇.߈߉߁|-߁.߂߃߄߅e-߀߅|߁e+߁߅|߆.߀߂E+߂߃|߁߂߃،߄߅߆،߇߈߉،߀߁߂|nan|-inf~c.nqo=߿ ߁،߂߃߅|߿ -߁،߂߃߅|EUR ߁،߂߃߄،߅߆߇|߿ ߀|߿|GNF|߿|ߖߌ߬ߣߍ߬ߞߊ ߟߎ߬ ߟߊ߫ ߝߊߙߊ߲~t.he=1,234,567|‎-12,345|1,234|1,234,567.891|‎-1.2345e‎-05|1e‎+15|6.02E‎+23|123,456,789,012|nan|‎-inf~c.he=‏1,234.50 ‏₪|‏‎-1,234.50 ‏₪|‏1,234,567.00 ‏EUR|‏0.00 ‏₪|₪|ILS|₪|שקל חדש~t.ckb=١٬٢٣٤٬٥٦٧|‏-١٢٬٣٤٥|١٬٢٣٤|١٬٢٣٤٬٥٦٧٫٨٩١|‏-١٫٢٣٤٥اس‏-٠٥|١اس‏+١٥|٦٫٠٢اس‏+٢٣|١٢٣٬٤٥٦٬٧٨٩٬٠١٢|nan|‏-inf~c.ckb=١٬٢٣٥ د.ع.‏|‏-١٬٢٣٥ د.ع.‏|١٬٢٣٤٬٥٦٧ EUR|٠ د.ع.‏|د.ع.‏|IQD|د.ع.‏|دیناری عێراقی~t.en_IN=12,34,567|-12,345|1,234|12,34,567.891|-1.2345e-05|1e+15|6.02E+23|1,23,45,67,89,012|nan|-inf~c.en_IN=₹1,234.50|(₹1,234.50)|EUR12,34,567.00|₹0.00|₹|INR|₹|Indian Rupee~t.sr_Latn=1.234.567|-12.345|1.234|1.234.567,891|-1,2345e-05|1e+15|6,02E+23|123.456.789.012|nan|-inf~c.sr_Latn=1.235 RSD|(1.235 RSD)|1.234.567 EUR|0 RSD||RSD||srpski dinar~t.my=၁,၂၃၄,၅၆၇|-၁၂,၃၄၅|၁,၂၃၄|၁,၂၃၄,၅၆၇.၈၉၁|-၁.၂၃၄၅e-၀၅|၁e+၁၅|၆.၀၂E+၂၃|၁၂၃,၄၅၆,၇၈၉,၀၁၂|nan|-inf~c.my=K ၁,၂၃၅|K -၁,၂၃၅|EUR ၁,၂၃၄,၅၆၇|K ၀|K|MMK|K|မြန်မာ ကျပ်~t.ne=१२,३४,५६७|-१२,३४५|१,२३४|१२,३४,५६७.८९१|-१.२३४५e-०५|१e+१५|६.०२E+२३|१,२३,४५,६७,८९,०१२|nan|-inf~c.ne=नेरू १,२३४.५०|नेरू -१,२३४.५०|EUR १२,३४,५६७.००|नेरू ०.००|नेरू|NPR|नेरू|नेपाली रूपैयाँ~t.th=1,234,567|-12,345|1,234|1,234,567.891|-1.2345e-05|1e+15|6.02E+23|123,456,789,012|nan|-inf~c.th=฿1,234.50|(฿1,234.50)|EUR1,234,567.00|฿0.00|฿|THB|฿|บาท~t.ru=1 234 567|-12 345|1 234|1 234 567,891|-1,2345e-05|1e+15|6,02E+23|123 456 789 012|nan|-inf~c.ru=1 234,50 ₽|-1 234,50 ₽|1 234 567,00 EUR|0,00 ₽|₽|RUB|₽|российский рубль~t.lt=1 234 567|−12 345|1 234|1 234 567,891|−1,2345×10^−05|1×10^+15|6,02×10^+23|123 456 789 012|nan|−inf~c.lt=1 234,50 €|−1 234,50 €|1 234 567,00 EUR|0,00 €|€|EUR|€|Euras~t.bg=1 234 567|-12 345|1234|1 234 567,891|-1,2345e-05|1e+15|6,02E+23|123 456 789 012|nan|-inf~c.bg=1234,50 €|(1234,50 €)|1 234 567,00 EUR|0,00 €|€|EUR|€|Евро~x.prec=1.234,567800|1.234,56780000000003383320|1.234,5678|1.234,5678|1,2345678e+03|0,100000000000000005551115123125782702118158340454101562500000|1,000000000000000055511151231257827021181583404541015625000000000000000000000000000000000000000000000000000000000000000000e-01|10.000.000.000.000.000.000.000,0|1e+03|1.235|123.456|1,23457e+06~x.short=1e+05|1e+06|1e+07|1e+08|1e-04|1e-05|1e-06|12.345.678|0,00012|1e+10|1e+11|1,5e+10|0~x.fmt=1.234,57|1.234,6|1.234,57|1.234,6|1.234,6|1.234,6||1.234,57|5|5,0~x.plain=1234.5678|1234.5678|1234.5678|1e+21~x.e1=ERR:Locale: Number.toLocaleString(): Invalid arguments~x.e2=ERR:Locale: Number.toLocaleString(): Invalid arguments~x.e3=ERR:Locale: Number.toLocaleString(): Invalid arguments~x.e4=ERR:Locale: Number.toLocaleString(): Invalid arguments~x.e5=1.234,57~x.c0=1.234,57|BRL 1.234,57~x.c1=ERR:Locale: Number.toLocaleCurrencyString(): Invalid arguments~x.c2=ERR:Locale: Number.toLocaleString(): Invalid arguments~x.c3=ERR:Locale: Number.toLocaleCurrencyString(): Invalid arguments~x.this=12,50|nan|3,25~x.that=ERR:Type error~s.bool=1~s.null=ERR:Locale: toString() expects either an int, double, or Date as its first argument~s.undef=QLocale(Portuguese, Latin, Brazil)~s.text=ERR:Passing incompatible arguments to C++ functions from JavaScript is not allowed.~s.obj=ERR:Locale: toString() expects either an int, double, or Date as its first argument~s.num2=5,000000~s.num2u=5~s.num3=ERR:Locale: the third argument to the toString overload whose first argument is a double should be an int~s.num3f=5,3~s.num3u=5,250000~s.num4=ERR:Locale: toString(): Expected 1-3 arguments, but received 4~s.box=ERR:Locale: toString() expects either an int, double, or Date as its first argument</text>
+            </StaffText>
+          <StaffText>
+            
+            <text>p.=pt_BR|0|0|0|1,2,3,4,5|pt-Latn-BR,pt-BR,pt-Latn,pt|português|Brasil|Brasil|,|.|%|0|-|+|E|0~l.=a e b|a, b, c e d|1,18 MiB|999 bytes|1,2 MB|-4,657 GB~p.en_US=en_US|0|1|0|1,2,3,4,5|en-Latn-US,en-US,en-Latn,en|American English|United States|United States|.|,|%|0|-|+|E|0~l.en_US=a and b|a, b, c, and d|1.18 MiB|999 bytes|1.2 MB|-4.657 GB~p.pt_BR=pt_BR|0|0|0|1,2,3,4,5|pt-Latn-BR,pt-BR,pt-Latn,pt|português|Brasil|Brasil|,|.|%|0|-|+|E|0~l.pt_BR=a e b|a, b, c e d|1,18 MiB|999 bytes|1,2 MB|-4,657 GB~p.es=es_ES|1|0|0|1,2,3,4,5|es-Latn-ES,es-ES,es-Latn,es|español de España|España|España|,|.|%|0|-|+|E|0~l.es=a y b|a, b, c y d|1,18 MiB|999 bytes|1,2 MB|-4,657 GB~p.fr=fr_FR|1|0|0|1,2,3,4,5|fr-Latn-FR,fr-FR,fr-Latn,fr|français|France|France|,| |%|0|-|+|E|0~l.fr=a et b|a, b, c et d|1,18 Mio|999 octets|1,2 Mo|-4,657 Go~p.de=de_DE|1|0|0|1,2,3,4,5|de-Latn-DE,de-DE,de-Latn,de|Deutsch|Deutschland|Deutschland|,|.|%|0|-|+|E|0~l.de=a und b|a, b, c und d|1,18 MiB|999 Bytes|1,2 MB|-4,657 GB~p.ja=ja_JP|0|0|0|1,2,3,4,5|ja-Jpan-JP,ja-JP,ja-Jpan,ja|日本語|日本|日本|.|,|%|0|-|+|E|0~l.ja=a、b|a、b、c、d|1.18 MiB|999 バイト|1.2 MB|-4.657 GB~p.zh_CN=zh_CN|1|0|0|1,2,3,4,5|zh-Hans-CN,zh-CN,zh-Hans,zh|简体中文|中国|中国|.|,|%|0|-|+|E|0~l.zh_CN=a和b|a、b、c和d|1.18 MiB|999 字节|1.2 MB|-4.657 GB~p.C=C|1|0|0|1,2,3,4,5|C||||.|,|%|0|-|+|e|1~l.C=a, b|a, b, c, d|1.18 MiB|999 bytes|1.2 MB|-4.657 GB~p.it=it_IT|1|0|0|1,2,3,4,5|it-Latn-IT,it-IT,it-Latn,it|italiano|Italia|Italia|,|.|%|0|-|+|E|0~l.it=a e b|a, b, c e d|1,18 MiB|999 byte|1,2 MB|-4,657 GB~p.hi=hi_IN|0|0|0|1,2,3,4,5,6|hi-Deva-IN,hi-IN,hi-Deva,hi|हिन्दी|भारत|भारत|.|,|%|0|-|+|E|0~l.hi=a और b|a, b, c, और d|1.18 MiB|999 बाइट|1.2 MB|-4.657 GB~p.ar=ar_EG|6|0|1|1,2,3,4,0|ar-Arab-EG,ar-EG,ar-Arab,ar|العربية|مصر|مصر|٫|٬|٪؜|٠|؜-|؜+|أس|0~l.ar=a وb|a وb وc وd|١٫١٨ MiB|٩٩٩ بايت|١٫٢ م.ب|؜-٤٫٦٥٧ غ.ب~p.ar_EG=ar_EG|6|0|1|1,2,3,4,0|ar-Arab-EG,ar-EG,ar-Arab,ar|العربية|مصر|مصر|٫|٬|٪؜|٠|؜-|؜+|أس|0~l.ar_EG=a وb|a وb وc وd|١٫١٨ MiB|٩٩٩ بايت|١٫٢ م.ب|؜-٤٫٦٥٧ غ.ب~p.fa=fa_IR|6|0|1|1,2,3,4,6,0|fa-Arab-IR,fa-IR,fa-Arab,fa|فارسی|ایران|ایران|٫|٬|٪|۰|‎−|‎+|×۱۰^|0~l.fa=a و b|a،‏ b،‏ c، و d|۱٫۱۸ MiB|۹۹۹ بایت|۱٫۲ MB|‎−۴٫۶۵۷ GB~p.bn=bn_BD|0|0|0|1,2,3,4,5|bn-Beng-BD,bn-BD,bn-Beng,bn|বাংলা|বাংলাদেশ|বাংলাদেশ|.|,|%|০|-|+|E|0~l.bn=a এবং b|a, b, c এবং d|১.১৮ MiB|৯৯৯ বাইট|১.২ MB|-৪.৬৫৭ GB~p.sv=sv_SE|1|0|0|1,2,3,4,5|sv-Latn-SE,sv-SE,sv-Latn,sv|svenska|Sverige|Sverige|,| |%|0|−|+|×10^|0~l.sv=a och b|a, b, c och d|1,18 MiB|999 byte|1,2 MB|−4,657 GB~p.ff_Adlm=ff_GN|1|0|1|1,2,3,4,5|ff-Adlm-GN,ff-Adlm,ff|𞤆𞤵𞤤𞤢𞤪|𞤘𞤭𞤲𞤫|𞤘𞤭𞤲𞤫|.|⹁|%|𞥐|-|+|𞤉|0~l.ff_Adlm=a 𞤫 b|a⹁ b⹁ c⹁ 𞤫 d|𞥑.𞥑𞥘 MiB|𞥙𞥙𞥙 𞤶𞤫𞥅𞤼𞥆𞤭|𞥑.𞥒 𞤃𞤔|-𞥔.𞥖𞥕𞥗 𞤘𞤔~p.ff=ff_SN|1|0|0|1,2,3,4,5|ff-Latn-SN,ff-SN,ff-Latn,ff|Pulaar|Senegaal|Senegaal|,| |%|0|-|+|E|0~l.ff=a, b|a, b, c, d|1,18 MiB|999 byte|1,2 MB|-4,657 GB~p.de_CH=de_CH|1|0|0|1,2,3,4,5|de-Latn-CH,de-CH,de-Latn,de|Schweizer Hochdeutsch|Schweiz|Schweiz|.|'|%|0|-|+|E|0~l.de_CH=a und b|a, b, c und d|1.18 MiB|999 Bytes|1.2 MB|-4.657 GB~p.es_MX=es_MX|0|0|0|1,2,3,4,5|es-Latn-MX,es-MX,es-Latn,es|español de México|México|México|.|,|%|0|-|+|E|0~l.es_MX=a y b|a, b, c y d|1.18 MiB|999 bytes|1.2 MB|-4.657 GB~p.es_US=es_US|0|1|0|1,2,3,4,5|es-Latn-US,es-US,es-Latn,es|español|Estados Unidos|Estados Unidos|.|,|%|0|-|+|E|0~l.es_US=a y b|a, b, c y d|1.18 MiB|999 bytes|1.2 MB|-4.657 GB~p.en_GB=en_GB|1|2|0|1,2,3,4,5|en-Latn-GB,en-GB,en-Latn,en|British English|United Kingdom|United Kingdom|.|,|%|0|-|+|E|0~l.en_GB=a and b|a, b, c and d|1.18 MiB|999 bytes|1.2 MB|-4.657 GB~p.pt_PT=pt_PT|0|0|0|1,2,3,4,5|pt-Latn-PT,pt-PT,pt-Latn,pt|português europeu|Portugal|Portugal|,| |%|0|-|+|E|0~l.pt_PT=a e b|a, b, c e d|1,18 MiB|999 bytes|1,2 MB|-4,657 GB~p.uk=uk_UA|1|0|0|1,2,3,4,5|uk-Cyrl-UA,uk-UA,uk-Cyrl,uk|українська|Україна|Україна|,| |%|0|-|+|Е|0~l.uk=a і b|a, b, c і d|1,18 MiB|999 байти|1,2 МБ|-4,657 ГБ~p.pl=pl_PL|1|0|0|1,2,3,4,5|pl-Latn-PL,pl-PL,pl-Latn,pl|polski|Polska|Polska|,| |%|0|-|+|E|0~l.pl=a i b|a, b, c i d|1,18 MiB|999 bajty|1,2 MB|-4,657 GB~p.nqo=nqo_GN|1|0|1|1,2,3,4,5|nqo-Nkoo-GN,nqo-GN,nqo-Nkoo,nqo|ߒߞߏ|ߖߌ߬ߣߍ߫|ߖߌ߬ߣߍ߫|.|،|%|߀|-|+|E|0~l.nqo=a, b|a, b, c, d|߁.߁߈ MiB|߉߉߉ byte|߁.߂ MB|-߄.߆߅߇ GB~p.he=he_IL|0|0|1|1,2,3,4,0|he-Hebr-IL,he-IL,he-Hebr,he|עברית|ישראל|ישראל|.|,|%|0|‎-|‎+|E|0~l.he=a וb|a, b, c וd|1.18 MiB|999 בייט|1.2 MB|‎-4.657 GB~p.ckb=ckb_IQ|6|0|1|1,2,3,4,0|ckb-Arab-IQ,ckb-IQ,ckb-Arab,ckb|کوردیی ناوەندی|عێراق|عێراق|٫|٬|٪|٠|‏-|‏+|اس|0~l.ckb=a, b|a, b, c, d|١٫١٨ MiB|٩٩٩ byte|١٫٢ MB|‏-٤٫٦٥٧ GB~p.en_IN=en_IN|0|0|0|1,2,3,4,5,6|en-Latn-IN,en-IN,en-Latn,en|English|India|India|.|,|%|0|-|+|E|0~l.en_IN=a and b|a, b, c and d|1.18 MiB|999 bytes|1.2 MB|-4.657 GB~p.sr_Latn=sr_RS|1|0|0|1,2,3,4,5|sr-Latn-RS,sr-Latn,sr|srpski|Srbija|Srbija|,|.|%|0|-|+|E|0~l.sr_Latn=a i b|a, b, c i d|1,18 MiB|999 bajtovi|1,2 MB|-4,657 GB~p.sr_RS=sr_RS|1|0|0|1,2,3,4,5|sr-Cyrl-RS,sr-RS,sr-Cyrl,sr|српски|Србија|Србија|,|.|%|0|-|+|E|0~l.sr_RS=a и b|a, b, c и d|1,18 MiB|999 бајтови|1,2 MB|-4,657 GB~p.zh_Hant=zh_TW|0|0|0|1,2,3,4,5|zh-Hant-TW,zh-TW,zh-Hant,zh|繁體中文|台灣|台灣|.|,|%|0|-|+|E|0~l.zh_Hant=a和b|a、b、c和d|1.18 MiB|999 byte|1.2 MB|-4.657 GB~p.zh_HK=zh_HK|0|0|0|1,2,3,4,5|zh-Hant-HK,zh-HK,zh-Hant,zh|繁體中文|中國香港特別行政區|中國香港特別行政區|.|,|%|0|-|+|E|0~l.zh_HK=a及b|a、b、c及d|1.18 MiB|999 位元組|1.2 MB|-4.657 GB~p.uz_Arab=uz_AF|6|0|1|1,2,3,6,0|uz-Arab-AF,uz-AF,uz-Arab,uz|اوزبیک|افغانستان|افغانستان|٫|٬|٪|۰|‎-‎|‎+‎|×۱۰^|0~l.uz_Arab=a, b|a, b, c, d|۱٫۱۸ MiB|۹۹۹ byte|۱٫۲ MB|‎-‎۴٫۶۵۷ GB~p.dv=dv_MV|5|0|1|1,2,3,4,5|dv-Thaa-MV,dv-MV,dv-Thaa,dv|ދިވެހިބަސް|ދިވެހި ރާއްޖެ|ދިވެހި ރާއްޖެ|.|,|%|0|-|+|E|0~l.dv=a, b|a, b, c, d|1.18 MiB|999 byte|1.2 MB|-4.657 GB~p.nb=nb_NO|1|0|0|1,2,3,4,5|nb-Latn-NO,nb-NO,nb-Latn,nb|norsk bokmål|Norge|Norge|,| |%|0|−|+|E|0~l.nb=a og b|a, b, c og d|1,18 MiB|999 byte|1,2 MB|−4,657 GB~p.no=nb_NO|1|0|0|1,2,3,4,5|nb-Latn-NO,nb-NO,nb-Latn,nb|norsk bokmål|Norge|Norge|,| |%|0|−|+|E|0~l.no=a og b|a, b, c og d|1,18 MiB|999 byte|1,2 MB|−4,657 GB~p.haw=haw_US|0|1|0|1,2,3,4,5|haw-Latn-US,haw-US,haw-Latn,haw|ʻŌlelo Hawaiʻi|ʻAmelika Hui Pū ʻIa|ʻAmelika Hui Pū ʻIa|.|,|%|0|-|+|E|0~l.haw=a, b|a, b, c, d|1.18 MiB|999 byte|1.2 MB|-4.657 GB~p.xx=C|1|0|0|1,2,3,4,5|C||||.|,|%|0|-|+|e|1~l.xx=a, b|a, b, c, d|1.18 MiB|999 bytes|1.2 MB|-4.657 GB~p.en_150=en_150|1|0|0|1,2,3,4,5|en-Latn-150,en-150,en-Latn,en|English|Europe|Europe|.|,|%|0|-|+|E|0~l.en_150=a and b|a, b, c and d|1.18 MiB|999 bytes|1.2 MB|-4.657 GB~p.az_Cyrl=az_AZ|1|0|0|1,2,3,4,5|az-Cyrl-AZ,az-Cyrl,az|азәрбајҹан|Азәрбајҹан|Азәрбајҹан|,|.|%|0|-|+|E|0~l.az_Cyrl=a, b|a, b, c, d|1,18 MiB|999 byte|1,2 MB|-4,657 GB~e.enum=0|1|2|1|0|1|2|4|8|16|32|0|1|2|0|2|3|1|2|0|1|0|1~e.list=|x|%2, %1 und %1|1 und 2.5|ab~e.list0=ERR:Insufficient arguments~e.weekdays=5|4|de-Latn-DE|de-Latn-DE,de-DE,de-Latn,de|object~e.size=0 Bytes|1.000 Bytes|1.023 Bytes|1,00 KiB|1,00 kB|909,49 TiB|888,17841970 PiB|5,00 EiB|1,21 KiB|1,907349 MiB|0 Bytes~e.size1=2,00 KiB~e.size2=2,0 KiB~e.size3=2,0 kB~e.size4=ERR:Locale: formattedDataSize(): Invalid argument ('precision' must be an int)~e.size5=ERR:Locale: formattedDataSize(): Invalid argument ('format' must be DataSizeFormat)~e.size6=ERR:Locale: formattedDataSize(): Expected 1-3 arguments, but received 0~e.size7=ERR:Locale: formattedDataSize(): Expected 1-3 arguments, but received 4~e.size8=2,0 MiB~e.money=|€~e.money2=EUR~o.set=1|0|0|1234567|1234567,50|1.234.567|false|false~o.exp=1,00e+10|1,00e+10|1e+120~o.zero=1,50000|1,000e+10|1,00|0,001~o.read=ERR:Locale: Number.fromLocaleString(): Invalid format~o.read2=ERR:Locale: Number.fromLocaleString(): Invalid format~o.read3=ERR:Locale: Number.fromLocaleString(): Invalid format~o.kept=fr_FR|1 234,5|1</text>
+            </StaffText>
+          <StaffText>
+            
+            <text>r.app.1,234.5=ERR:Locale: Number.fromLocaleString(): Invalid format~r.c.1,234.5=1234.5~r.de.1,234.5=ERR:Locale: Number.fromLocaleString(): Invalid format~r.app.1.234,5=1234.5~r.c.1.234,5=ERR:Locale: Number.fromLocaleString(): Invalid format~r.de.1.234,5=1234.5~r.app.1234.5=ERR:Locale: Number.fromLocaleString(): Invalid format~r.c.1234.5=1234.5~r.de.1234.5=ERR:Locale: Number.fromLocaleString(): Invalid format~r.app.1234,5=1234.5~r.c.1234,5=ERR:Locale: Number.fromLocaleString(): Invalid format~r.de.1234,5=1234.5~r.app.1,234,567=ERR:Locale: Number.fromLocaleString(): Invalid format~r.c.1,234,567=1234567~r.de.1,234,567=ERR:Locale: Number.fromLocaleString(): Invalid format~r.app.12,34=12.34~r.c.12,34=ERR:Locale: Number.fromLocaleString(): Invalid format~r.de.12,34=12.34~r.app.1,2345=1.2345~r.c.1,2345=ERR:Locale: Number.fromLocaleString(): Invalid format~r.de.1,2345=1.2345~r.app.-5=-5~r.c.-5=-5~r.de.-5=-5~r.app.+5=5~r.c.+5=5~r.de.+5=5~r.app.−5=-5~r.c.−5=-5~r.de.−5=-5~r.app. 42 =42~r.c. 42 =42~r.de. 42 =42~r.app.1e3=1000~r.c.1e3=1000~r.de.1e3=1000~r.app.1E-3=0.001~r.c.1E-3=0.001~r.de.1E-3=0.001~r.app.1e=ERR:Locale: Number.fromLocaleString(): Invalid format~r.c.1e=ERR:Locale: Number.fromLocaleString(): Invalid format~r.de.1e=ERR:Locale: Number.fromLocaleString(): Invalid format~r.app.e5=ERR:Locale: Number.fromLocaleString(): Invalid format~r.c.e5=ERR:Locale: Number.fromLocaleString(): Invalid format~r.de.e5=ERR:Locale: Number.fromLocaleString(): Invalid format~r.app..5=ERR:Locale: Number.fromLocaleString(): Invalid format~r.c..5=0.5~r.de..5=ERR:Locale: Number.fromLocaleString(): Invalid format~r.app.5.=ERR:Locale: Number.fromLocaleString(): Invalid format~r.c.5.=5~r.de.5.=ERR:Locale: Number.fromLocaleString(): Invalid format~r.app..=ERR:Locale: Number.fromLocaleString(): Invalid format~r.c..=ERR:Locale: Number.fromLocaleString(): Invalid format~r.de..=ERR:Locale: Number.fromLocaleString(): Invalid format~r.app.=NaN~r.c.=NaN~r.de.=NaN~r.app. =ERR:Locale: Number.fromLocaleString(): Invalid format~r.c. =ERR:Locale: Number.fromLocaleString(): Invalid format~r.de. =ERR:Locale: Number.fromLocaleString(): Invalid format~r.app.-=ERR:Locale: Number.fromLocaleString(): Invalid format~r.c.-=ERR:Locale: Number.fromLocaleString(): Invalid format~r.de.-=ERR:Locale: Number.fromLocaleString(): Invalid format~r.app.--5=ERR:Locale: Number.fromLocaleString(): Invalid format~r.c.--5=ERR:Locale: Number.fromLocaleString(): Invalid format~r.de.--5=ERR:Locale: Number.fromLocaleString(): Invalid format~r.app.inf=Infinity~r.c.inf=Infinity~r.de.inf=Infinity~r.app.-Inf=-Infinity~r.c.-Inf=-Infinity~r.de.-Inf=-Infinity~r.app.nan=NaN~r.c.nan=NaN~r.de.nan=NaN~r.app.-nan=ERR:Locale: Number.fromLocaleString(): Invalid format~r.c.-nan=ERR:Locale: Number.fromLocaleString(): Invalid format~r.de.-nan=ERR:Locale: Number.fromLocaleString(): Invalid format~r.app.infinity=ERR:Locale: Number.fromLocaleString(): Invalid format~r.c.infinity=ERR:Locale: Number.fromLocaleString(): Invalid format~r.de.infinity=ERR:Locale: Number.fromLocaleString(): Invalid format~r.app.abc=ERR:Locale: Number.fromLocaleString(): Invalid format~r.c.abc=ERR:Locale: Number.fromLocaleString(): Invalid format~r.de.abc=ERR:Locale: Number.fromLocaleString(): Invalid format~r.app.0x10=ERR:Locale: Number.fromLocaleString(): Invalid format~r.c.0x10=ERR:Locale: Number.fromLocaleString(): Invalid format~r.de.0x10=ERR:Locale: Number.fromLocaleString(): Invalid format~r.app.1e400=ERR:Locale: Number.fromLocaleString(): Invalid format~r.c.1e400=ERR:Locale: Number.fromLocaleString(): Invalid format~r.de.1e400=ERR:Locale: Number.fromLocaleString(): Invalid format~r.app.5%=ERR:Locale: Number.fromLocaleString(): Invalid format~r.c.5%=ERR:Locale: Number.fromLocaleString(): Invalid format~r.de.5%=ERR:Locale: Number.fromLocaleString(): Invalid format~r.app.1 234=ERR:Locale: Number.fromLocaleString(): Invalid format~r.c.1 234=ERR:Locale: Number.fromLocaleString(): Invalid format~r.de.1 234=ERR:Locale: Number.fromLocaleString(): Invalid format~r.app.1..2=ERR:Locale: Number.fromLocaleString(): Invalid format~r.c.1..2=ERR:Locale: Number.fromLocaleString(): Invalid format~r.de.1..2=ERR:Locale: Number.fromLocaleString(): Invalid format~r.app.1e5.5=ERR:Locale: Number.fromLocaleString(): Invalid format~r.c.1e5.5=ERR:Locale: Number.fromLocaleString(): Invalid format~r.de.1e5.5=ERR:Locale: Number.fromLocaleString(): Invalid format~r.app.00012=12~r.c.00012=12~r.de.00012=12~r.fr.1 234,5=1234.5~r.uk.1 234,5=1234.5~r.fr.1 234,5=1234.5~r.uk.1 234,5=ERR:Locale: Number.fromLocaleString(): Invalid format~r.fr.1 234,5=ERR:Locale: Number.fromLocaleString(): Invalid format~r.uk.1 234,5=1234.5~r.hi.12,34,567.5=1234567.5~r.hi.1,234,567=ERR:Locale: Number.fromLocaleString(): Invalid format~r.hi.१,२३४=ERR:Locale: Number.fromLocaleString(): Invalid format~r.ar_EG.١٬٢٣٤٫٥=1234.5~r.ar_EG.؜-٥=-5~r.ar_EG.5=5~r.pl.1234=1234~r.pl.1 234=ERR:Locale: Number.fromLocaleString(): Invalid format~r.pl.12 345=12345~r.uk.1,5Е3=1500~r.sv.−1,5×10^3=-1500~r.none=ERR:Locale: Number.fromLocaleString(): Invalid arguments~r.three=ERR:Locale: Number.fromLocaleString(): Invalid arguments~r.text=ERR:Locale: Number.fromLocaleString(): Invalid arguments~r.num=ERR:Locale: Number.fromLocaleString(): Invalid format~d.en_US0=2026-12-16T00:30:07.000Z|1926-12-16T00:30:00.000Z|2026-12-15T00:00:00.000Z|1926-12-15T00:00:00.000Z||21:30:00.000~d.en_US1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~d.pt_BR0=2026-12-16T00:30:07.000Z|2026-12-16T00:30:00.000Z|2026-12-15T00:00:00.000Z|2026-12-15T00:00:00.000Z||21:30:00.000~d.pt_BR1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~d.es0=2026-12-16T00:30:07.000Z|1926-12-16T00:30:00.000Z|2026-12-15T00:00:00.000Z|1926-12-15T00:00:00.000Z||21:30:00.000~d.es1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~d.fr0=2026-12-16T00:30:07.000Z|2026-12-16T00:30:00.000Z|2026-12-15T00:00:00.000Z|2026-12-15T00:00:00.000Z||21:30:00.000~d.fr1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~d.de0=2026-12-16T00:30:07.000Z|1926-12-16T00:30:00.000Z|2026-12-15T00:00:00.000Z|1926-12-15T00:00:00.000Z||21:30:00.000~d.de1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~d.ja0=2026-12-16T00:30:07.000Z|2026-12-16T00:30:00.000Z|2026-12-15T00:00:00.000Z|2026-12-15T00:00:00.000Z||21:30:00.000~d.ja1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~d.zh_CN0=2026-12-16T00:30:07.000Z|2026-12-16T00:30:00.000Z|2026-12-15T00:00:00.000Z|2026-12-15T00:00:00.000Z||21:30:00.000~d.zh_CN1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~d.C0=2026-12-16T00:30:07.000Z|2026-12-16T00:30:07.000Z|2026-12-15T00:00:00.000Z|2026-12-15T00:00:00.000Z||21:30:07.000~d.C1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~d.it0=2026-12-16T00:30:07.000Z|1926-12-16T00:30:00.000Z|2026-12-15T00:00:00.000Z|1926-12-15T00:00:00.000Z||21:30:00.000~d.it1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~d.hi0=2026-12-16T00:30:07.000Z|1926-12-16T00:30:00.000Z|2026-12-15T00:00:00.000Z|1926-12-15T00:00:00.000Z||21:30:00.000~d.hi1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~d.ar0=2026-12-16T00:30:07.000Z|2026-12-16T00:30:00.000Z|2026-12-15T00:00:00.000Z|2026-12-15T00:00:00.000Z||21:30:00.000~d.ar1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~d.ar_EG0=2026-12-16T00:30:07.000Z|2026-12-16T00:30:00.000Z|2026-12-15T00:00:00.000Z|2026-12-15T00:00:00.000Z||21:30:00.000~d.ar_EG1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~d.fa0=2026-12-16T00:30:07.000Z|2026-12-16T00:30:00.000Z|2026-12-15T00:00:00.000Z|2026-12-15T00:00:00.000Z||21:30:00.000~d.fa1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~d.sv0=2026-12-16T00:30:07.000Z|2026-12-16T00:30:00.000Z|2026-12-15T00:00:00.000Z|2026-12-15T00:00:00.000Z||21:30:00.000~d.sv1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~d.ff_Adlm0=NaN|NaN|NaN|NaN||~d.ff_Adlm1=NaN|NaN|NaN|NaN||~d.ru0=2026-12-16T00:30:07.000Z|2026-12-16T00:30:00.000Z|2026-12-15T00:00:00.000Z|2026-12-15T00:00:00.000Z||21:30:00.000~d.ru1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~d.he0=2026-12-16T00:30:07.000Z|2026-12-16T00:30:00.000Z|2026-12-15T00:00:00.000Z|2026-12-15T00:00:00.000Z||21:30:00.000~d.he1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~d.my0=2026-12-16T00:30:07.000Z|1926-12-16T00:30:00.000Z|2026-12-15T00:00:00.000Z|1926-12-15T00:00:00.000Z||21:30:00.000~d.my1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~d.ne0=2026-12-16T00:30:07.000Z|1926-12-16T00:30:00.000Z|2026-12-15T00:00:00.000Z|1926-12-15T00:00:00.000Z||21:30:00.000~d.ne1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~d.bg0=2026-12-16T00:30:07.000Z|1926-12-16T00:30:00.000Z|2026-12-15T00:00:00.000Z|1926-12-15T00:00:00.000Z||21:30:00.000~d.bg1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~d.zh_Hant0=2026-12-16T00:30:07.000Z|2026-12-16T00:30:00.000Z|2026-12-15T00:00:00.000Z|2026-12-15T00:00:00.000Z||21:30:00.000~d.zh_Hant1=1957-05-03T12:05:00.000Z|1957-05-03T12:05:00.000Z|1957-05-03T00:00:00.000Z|1957-05-03T00:00:00.000Z||09:05:00.000~f.yyyy-MM-dd.2026-12-15=2026-12-15T03:00:00.000Z|2026-12-15T00:00:00.000Z|~f.yyyy-MM-dd.2026-2-5=NaN|NaN|~f.yyyy-MM-dd.2026-02-30=NaN|NaN|~f.yyyy-MM-dd.2026-02-29=NaN|NaN|~f.yyyy-MM-dd.2024-02-29=2024-02-29T03:00:00.000Z|2024-02-29T00:00:00.000Z|~f.yyyy-MM-dd.2026-13-01=NaN|NaN|~f.yyyy-MM-dd.0000-01-01=NaN|NaN|~f.yyyy-MM-dd.0001-01-01=0001-01-01T03:00:00.000Z|0001-01-01T00:00:00.000Z|~f.yyyy-MM-dd.0050-06-07=0050-06-07T03:00:00.000Z|0050-06-07T00:00:00.000Z|~f.yyyy-MM-dd.-0044-03-15=-000043-03-15T03:00:00.000Z|-000043-03-15T00:00:00.000Z|~f.yyyy-MM-dd.9999-12-31=9999-12-31T03:00:00.000Z|9999-12-31T00:00:00.000Z|~f.yyyy-MM-dd.12026-01-01=NaN|NaN|~f.yyyy-MM-dd.2026-12-15x=NaN|NaN|~f.yyyy-MM-dd.x2026-12-15=NaN|NaN|~f.yyyy-MM-dd.2026/12/15=NaN|NaN|~f.yyyy-MM-dd. 2026-12-15=NaN|NaN|~f.yyyy-MM-dd.=NaN|NaN|~f.yyyy-MM-dd.2026-12-00=NaN|NaN|~f.yyyy-MM-dd.26-12-15=NaN|NaN|~f.yyyy-MM-dd.٢٠٢٦-12-15=NaN|NaN|~f.yyyy-MM-dd HH:mm:ss.2026-12-15 09:30:00=2026-12-15T12:30:00.000Z|NaN|~f.yyyy-MM-dd HH:mm:ss.2026-12-15 24:00:00=NaN|NaN|~f.yyyy-MM-dd HH:mm:ss.2026-12-15 9:30:00=NaN|NaN|~f.yyyy-MM-dd HH:mm:ss.2026-12-15 23:59:60=NaN|NaN|~f.yyyy-MM-dd HH:mm:ss.2018-11-04 00:30:00=2018-11-04T03:30:00.000Z|NaN|~f.yyyy-MM-dd HH:mm:ss.2019-02-16 23:30:00=2019-02-17T01:30:00.000Z|NaN|~f.yyyy-MM-dd HH:mm:ss.2026-03-08 02:30:00=2026-03-08T05:30:00.000Z|NaN|~f.yyyy-MM-dd HH:mm:ss.2026-11-01 01:30:00=2026-11-01T04:30:00.000Z|NaN|~f.yyyy-MM-dd HH:mm:ss.1900-01-01 12:00:00=1900-01-01T15:06:28.000Z|NaN|~f.yyyy-MM-dd HH:mm:ss.0099-01-01 12:00:00=1999-01-01T14:00:00.000Z|NaN|~f.d/M/yy.15/12/26=1926-12-15T03:00:00.000Z|1926-12-15T00:00:00.000Z|~f.d/M/yy.5/2/99=1999-02-05T02:00:00.000Z|1999-02-05T00:00:00.000Z|~f.d/M/yy.05/02/00=1900-02-05T03:06:28.000Z|1900-02-05T00:00:00.000Z|~f.d/M/yy.31/4/26=NaN|NaN|~f.d/M/yy.29/2/00=NaN|NaN|~f.d/M/yy.29/2/01=NaN|NaN|~f.d/M/yy.1/1/2026=NaN|NaN|~f.d/M/yy h:m AP.15/12/26 9:30 PM=1926-12-16T00:30:00.000Z|NaN|~f.d/M/yy h:m AP.15/12/26 12:05 am=1926-12-15T03:05:00.000Z|NaN|~f.d/M/yy h:m AP.15/12/26 12:05 PM=1926-12-15T15:05:00.000Z|NaN|~f.d/M/yy h:m AP.15/12/26 13:05 PM=NaN|NaN|~f.d/M/yy h:m AP.15/12/26 0:05 AM=1926-12-15T03:05:00.000Z|NaN|~f.d/M/yy h:m AP.15/12/26 9:30=NaN|NaN|~f.dddd d MMMM yyyy.Tuesday 15 December 2026=2026-12-15T03:00:00.000Z|2026-12-15T00:00:00.000Z|~f.dddd d MMMM yyyy.tuesday 15 december 2026=2026-12-15T03:00:00.000Z|2026-12-15T00:00:00.000Z|~f.dddd d MMMM yyyy.Monday 15 December 2026=NaN|NaN|~f.dddd d MMMM yyyy.Tuesday 15 Dec 2026=NaN|NaN|~f.dddd d MMMM yyyy.Tuesday 15 Decembe 2026=NaN|NaN|~f.ddd MMM yyyy.Tue Dec 2026=2026-12-01T03:00:00.000Z|2026-12-01T00:00:00.000Z|~f.ddd MMM yyyy.Sun Feb 2026=2026-02-01T03:00:00.000Z|2026-02-01T00:00:00.000Z|~f.ddd MMM yyyy.Mon May 2026=2026-05-04T03:00:00.000Z|2026-05-04T00:00:00.000Z|~f.ddd d.Tue 15=NaN|NaN|~f.ddd d.Mon 1=1900-01-01T03:06:28.000Z|1900-01-01T00:00:00.000Z|~f.ddd d.Tue 31=NaN|NaN|~f.ddd d/M.Tue 15/12=NaN|NaN|~f.ddd d/M.Mon 1/1=1900-01-01T03:06:28.000Z|1900-01-01T00:00:00.000Z|~f.ddd d/M.Sat 29/2=NaN|NaN|~f.ddd d/M/yy.Tue 15/12/26=2026-12-15T03:00:00.000Z|2026-12-15T00:00:00.000Z|~f.ddd d/M/yy.Mon 15/12/26=NaN|NaN|~f.ddd d/M/yy.Wed 15/12/26=1926-12-15T03:00:00.000Z|1926-12-15T00:00:00.000Z|~f.ddd d/M/yy.Sat 15/12/26=NaN|NaN|~f.d/M.29/2=NaN|NaN|~f.d/M.30/2=NaN|NaN|~f.d/M.31/12=1900-12-31T03:06:28.000Z|1900-12-31T00:00:00.000Z|~f.MMMM.March=1900-03-01T03:06:28.000Z|1900-03-01T00:00:00.000Z|~f.MMMM.Mar=NaN|NaN|~f.MMMM.MAY=1900-05-01T03:06:28.000Z|1900-05-01T00:00:00.000Z|~f.dddd.Friday=1900-01-05T03:06:28.000Z|1900-01-05T00:00:00.000Z|~f.dddd.Sunday=1900-01-07T03:06:28.000Z|1900-01-07T00:00:00.000Z|~f.yyyy.2026=2026-01-01T03:00:00.000Z|2026-01-01T00:00:00.000Z|~f.yyyy.-2026=-002025-01-01T03:00:00.000Z|-002025-01-01T00:00:00.000Z|~f.yyyy yy.2026 26=2026-01-01T03:00:00.000Z|2026-01-01T00:00:00.000Z|~f.yyyy yy.2026 27=NaN|NaN|~f.yyyy yy.0000 00=NaN|NaN|~f.d d.5 5=1900-01-05T03:06:28.000Z|1900-01-05T00:00:00.000Z|~f.d d.5 6=NaN|NaN|~f.H:m:s.z.9:5:7.2=1900-01-01T12:11:35.200Z|NaN|09:05:07.200~f.H:m:s.z.9:5:7.25=1900-01-01T12:11:35.250Z|NaN|09:05:07.250~f.H:m:s.z.9:5:7.250=1900-01-01T12:11:35.250Z|NaN|09:05:07.250~f.H:m:s.z.23:59:59.999=1900-01-02T03:06:27.999Z|NaN|23:59:59.999~f.H:m:s.z.9:5:7.2500=NaN|NaN|~f.HH:mm:ss.zzz.09:05:07.250=1900-01-01T12:11:35.250Z|NaN|09:05:07.250~f.HH:mm:ss.zzz.09:05:07.2=NaN|NaN|~f.hh:mm.09:30=1900-01-01T12:36:28.000Z|NaN|09:30:00.000~f.hh:mm.13:30=1900-01-01T16:36:28.000Z|NaN|13:30:00.000~f.hh:mm.12:00=1900-01-01T15:06:28.000Z|NaN|12:00:00.000~f.hh:mm ap.09:30 pm=1900-01-02T00:36:28.000Z|NaN|21:30:00.000~f.hh:mm ap.09:30 PM=1900-01-02T00:36:28.000Z|NaN|21:30:00.000~f.hh:mm ap.13:30 pm=NaN|NaN|~f.hh:mm ap.12:00 am=1900-01-01T03:06:28.000Z|NaN|00:00:00.000~f.HH:mm ap.21:30 pm=1900-01-02T00:36:28.000Z|NaN|21:30:00.000~f.HH:mm ap.09:30 pm=NaN|NaN|~f.HH hh ap.21 09 pm=1900-01-02T00:06:28.000Z|NaN|21:00:00.000~f.HH hh ap.21 08 pm=NaN|NaN|~f.HH hh ap.21 09 am=NaN|NaN|~f.HH hh.21 09=NaN|NaN|~f.HH hh.09 09=1900-01-01T12:06:28.000Z|NaN|09:00:00.000~f.ap.am=1900-01-01T03:06:28.000Z|NaN|00:00:00.000~f.ap.pm=1900-01-01T15:06:28.000Z|NaN|12:00:00.000~f.ap.xm=NaN|NaN|~f.a.PM=1900-01-01T15:06:28.000Z|NaN|12:00:00.000~f.Ap h.PM 5=1900-01-01T20:06:28.000Z|NaN|17:00:00.000~f.Ap h.pm 5=1900-01-01T20:06:28.000Z|NaN|17:00:00.000~f.yyyy-MM-dd HH:mm t.2026-12-15 09:30 Z=2026-12-15T09:30:00.000Z|NaN|~f.yyyy-MM-dd HH:mm t.2026-12-15 09:30 UTC=2026-12-15T09:30:00.000Z|NaN|~f.yyyy-MM-dd HH:mm t.2026-12-15 09:30 +05:30=2026-12-15T04:00:00.000Z|NaN|~f.yyyy-MM-dd HH:mm t.2026-12-15 09:30 +0530=2026-12-15T04:00:00.000Z|NaN|~f.yyyy-MM-dd HH:mm t.2026-12-15 09:30 -03=2026-12-15T12:30:00.000Z|NaN|~f.yyyy-MM-dd HH:mm t.2026-12-15 09:30 UTC+2=2026-12-15T07:30:00.000Z|NaN|~f.yyyy-MM-dd HH:mm t.2026-12-15 09:30 UTC-0300=2026-12-15T12:30:00.000Z|NaN|~f.yyyy-MM-dd HH:mm t.2026-12-15 09:30 UTC-03:00=2026-12-15T12:30:00.000Z|NaN|~f.yyyy-MM-dd HH:mm t.2026-12-15 09:30 +15:00=NaN|NaN|~f.yyyy-MM-dd HH:mm t.2026-12-15 09:30 +14:30=NaN|NaN|~f.yyyy-MM-dd HH:mm t.2026-12-15 09:30 Europe/Paris=NaN|NaN|~f.yyyy-MM-dd HH:mm t.2026-12-15 09:30 EST=NaN|NaN|~f.yyyy-MM-dd HH:mm t.2026-12-15 09:30 GMT=NaN|NaN|~f.yyyy-MM-dd HH:mm t.2026-12-15 09:30 +5:30=2026-12-15T04:00:00.000Z|NaN|~f.yyyy-MM-dd HH:mm t.2026-12-15 09:30 +5=NaN|NaN|~f.yyyy-MM-dd HH:mm t.2026-12-15 09:30=NaN|NaN|~f.yyyy-MM-dd HH:mm tt.2026-12-15 09:30 +0530=2026-12-15T04:00:00.000Z|NaN|~f.yyyy-MM-dd HH:mm tt.2026-12-15 09:30 +05:30=NaN|NaN|~f.yyyy-MM-dd HH:mm tt.2026-12-15 09:30 Z=NaN|NaN|~f.yyyy-MM-dd HH:mm ttt.2026-12-15 09:30 +0530=NaN|NaN|~f.yyyy-MM-dd HH:mm ttt.2026-12-15 09:30 +05:30=2026-12-15T04:00:00.000Z|NaN|~f.yyyy-MM-dd HH:mm tttt.2026-12-15 09:30 UTC-0300=2026-12-15T12:30:00.000Z|NaN|~f.yyyy-MM-dd HH:mm tttt.2026-07-15 09:30 UTC-0400=NaN|NaN|~f.yyyy-MM-dd HH:mm tttt.2026-12-15 09:30 UTC=NaN|NaN|~f.yyyy-MM-dd HH:mm tttt.2026-12-15 09:30 Europe/Paris=NaN|NaN|~f.yyyy-MM-dd HH:mm tttt.2026-12-15 09:30 UTC+0530=NaN|NaN|~f.yyyy-MM-dd HH:mm tttt.2026-12-15 09:30 UTC-03:00=NaN|NaN|~f.yyyy-MM-dd HH:mm tttt.2026-12-15 09:30 UTC+05:30=NaN|NaN|~f.'on' d 'de' MMM ''yy''.on 15 de Dec '26'=NaN|NaN|~f.'on' d 'de' MMM ''yy''.on 15 de Dec 26=1926-12-15T03:00:00.000Z|1926-12-15T00:00:00.000Z|~f.d'd'M.5d6=1900-06-05T03:06:28.000Z|1900-06-05T00:00:00.000Z|~f.yyyyMMdd.20261215=2026-12-15T03:00:00.000Z|2026-12-15T00:00:00.000Z|~f.yyyyMMdd.2026125=NaN|NaN|~f.yyy.26y=1926-01-01T03:00:00.000Z|1926-01-01T00:00:00.000Z|~f.y-M-d.y-5-6=1900-05-06T03:06:28.000Z|1900-05-06T00:00:00.000Z|~f.ddMMMyyyy.15Dec2026=2026-12-15T03:00:00.000Z|2026-12-15T00:00:00.000Z|~f.ddMMMyyyy.15dec2026=2026-12-15T03:00:00.000Z|2026-12-15T00:00:00.000Z|~f..=1900-01-01T03:06:28.000Z|1900-01-01T00:00:00.000Z|00:00:00.000~f..x=NaN|NaN|~f.'abc'.abc=1900-01-01T03:06:28.000Z|1900-01-01T00:00:00.000Z|00:00:00.000~f.'abc'.abd=NaN|NaN|~b.app=2026-12-15T12:30:00.000Z|2026-12-15T00:00:00.000Z|00:00:00 UTC-0300~b.bad=NaN|NaN|00:00:00 UTC-0300~b.today=true|true|true|10~b.narrow=2026-12-15T00:00:00.000Z|2026-12-15T00:00:00.000Z|2026-12-15T00:00:00.000Z~b.e1.fromLocaleString=ERR:Locale: Date.fromLocaleString(): Invalid arguments~b.e2.fromLocaleString=ERR:Locale: Date.fromLocaleString(): Invalid arguments~b.e3.fromLocaleString=ERR:Locale: Date.fromLocaleString(): Invalid arguments~b.e4.fromLocaleString=ERR:Locale: Date.fromLocaleString(): Invalid datetime format~b.e5.fromLocaleString=ERR:Locale: Date.fromLocaleString(): Invalid arguments~b.e6.fromLocaleString=ERR:Locale: Date.fromLocaleString(): Invalid datetime format~b.e7.fromLocaleString=1900-01-05T03:06:28.000Z~b.e1.fromLocaleDateString=ERR:Locale: Date.fromLocaleDateString(): Invalid arguments~b.e2.fromLocaleDateString=ERR:Locale: Date.fromLocaleDateString(): Invalid arguments~b.e3.fromLocaleDateString=ERR:Locale: Date.fromLocaleDateString(): Invalid arguments~b.e4.fromLocaleDateString=ERR:Locale: Date.fromLocaleDateString(): Invalid datetime format~b.e5.fromLocaleDateString=ERR:Locale: Date.fromLocaleDateString(): Invalid arguments~b.e6.fromLocaleDateString=ERR:Locale: Date.fromLocaleDateString(): Invalid datetime format~b.e7.fromLocaleDateString=1900-01-05T00:00:00.000Z~b.e1.fromLocaleTimeString=ERR:Locale: Date.fromLocaleTimeString(): Invalid arguments~b.e2.fromLocaleTimeString=ERR:Locale: Date.fromLocaleTimeString(): Invalid arguments~b.e3.fromLocaleTimeString=ERR:Locale: Date.fromLocaleTimeString(): Invalid arguments~b.e4.fromLocaleTimeString=ERR:Locale: Date.fromLocaleTimeString(): Invalid datetime format~b.e5.fromLocaleTimeString=ERR:Locale: Date.fromLocaleTimeString(): Invalid arguments~b.e6.fromLocaleTimeString=ERR:Locale: Date.fromLocaleTimeString(): Invalid datetime format~b.e7.fromLocaleTimeString=NaN~b.zone=undefined~b.zone1=ERR:Locale: Date.timeZoneUpdated(): Invalid arguments~z.cmp=31|-31|0|93|98|-2|31|AZabá</text>
+            </StaffText>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <subtype>accidentalSharp</subtype>
+                
+                </Accidental>
+              <pitch>73</pitch>
+              <tpc>21</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <subtype>accidentalFlat</subtype>
+                
+                </Accidental>
+              <pitch>71</pitch>
+              <tpc>7</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <subtype>accidentalDoubleSharp</subtype>
+                
+                </Accidental>
+              <pitch>74</pitch>
+              <tpc>28</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <subtype>accidentalDoubleFlat</subtype>
+                
+                </Accidental>
+              <pitch>70</pitch>
+              <tpc>0</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalBakiyeFlat</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-44</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalBuyukMucennebFlat</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-89</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalThreeQuarterTonesFlatZimmermann</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-150</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalQuarterToneFlatStein</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalQuarterToneSharpStein</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <LayoutBreak>
+          
+          <subtype>line</subtype>
+          </LayoutBreak>
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalBuyukMucennebSharp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>89</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalKucukMucennebSharp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>56</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalThreeQuarterTonesSharpStein</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>150</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalThreeQuarterTonesSharpArrowUp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>150</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalQuarterToneSharpArrowDown</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalQuarterToneFlatArrowUp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalThreeQuarterTonesFlatArrowDown</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-150</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalQuarterToneSharpNaturalArrowUp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalQuarterToneFlatNaturalArrowDown</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <LayoutBreak>
+          
+          <subtype>line</subtype>
+          </LayoutBreak>
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalSori</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>33</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <role>1</role>
+                <subtype>accidentalKoron</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-67</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Rest>
+            
+            <durationType>half</durationType>
+            </Rest>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <subtype>accidentalSharp</subtype>
+                
+                </Accidental>
+              <pitch>73</pitch>
+              <tpc>21</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <subtype>accidentalFlat</subtype>
+                
+                </Accidental>
+              <pitch>71</pitch>
+              <tpc>7</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <subtype>accidentalDoubleSharp</subtype>
+                
+                </Accidental>
+              <pitch>74</pitch>
+              <tpc>28</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <subtype>accidentalDoubleFlat</subtype>
+                
+                </Accidental>
+              <pitch>70</pitch>
+              <tpc>0</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalBakiyeFlat</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-44</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalBuyukMucennebFlat</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-89</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalThreeQuarterTonesFlatZimmermann</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-150</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalQuarterToneFlatStein</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalQuarterToneSharpStein</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <LayoutBreak>
+          
+          <subtype>line</subtype>
+          </LayoutBreak>
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalBuyukMucennebSharp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>89</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalKucukMucennebSharp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>56</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalThreeQuarterTonesSharpStein</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>150</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalThreeQuarterTonesSharpArrowUp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>150</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalQuarterToneSharpArrowDown</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalQuarterToneFlatArrowUp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalThreeQuarterTonesFlatArrowDown</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-150</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalQuarterToneSharpNaturalArrowUp</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalQuarterToneFlatNaturalArrowDown</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-50</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalNatural</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        
+        <voice>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalSori</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>33</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            
+            <durationType>quarter</durationType>
+            <Note>
+              
+              <Accidental>
+                <bracket>1</bracket>
+                <role>1</role>
+                <subtype>accidentalKoron</subtype>
+                
+                </Accidental>
+              <pitch>72</pitch>
+              <centOffset>-67</centOffset>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Rest>
+            
+            <durationType>half</durationType>
+            </Rest>
+          <BarLine>
+            <subtype>end</subtype>
+            
+            </BarLine>
+          </voice>
+        </Measure>
+      </Staff>
+    </Score>
+  </museScore>

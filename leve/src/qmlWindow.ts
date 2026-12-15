@@ -28,7 +28,7 @@ import { encodePixels, replay, type Picture, type Pixels, type Replay } from './
 import { t } from './i18n';
 import type { PluginWrite } from './pluginRuntime';
 import { BUTTON_TYPES, buttonBoxModel, parseQml, typeName, type QmlNode } from './qmlTree';
-import { QML_LOCALE_ENUMS, QT_DATES } from './qmlLocale';
+import { inQml, QML_LOCALE_ENUMS, QT_DATES } from './qmlLocale';
 import { asProperty, emptyProperty, isTyped, packedText, packValues, QmlDate, qtDateString, unpackValues } from './qmlValues';
 
 /** Runs `accept` (the code of a handler, or what the window runs when it opens) in the worker with the controls, by
@@ -215,8 +215,9 @@ function evaluate(expr: string, scope: object, self: object): unknown {
     lastError = null;
     return FAILED;
   }
+  const value = fn;
   try {
-    return fn(scope, self);
+    return inQml(() => value(scope, self));
   } catch (error) {
     lastError = error;
     return FAILED;

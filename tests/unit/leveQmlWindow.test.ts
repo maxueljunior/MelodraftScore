@@ -1106,10 +1106,13 @@ describe('QmlDate and My Dates, item L10q14', () => {
     expect(encodeValue(new QmlDate(NaN))).toBe('s:');
   });
 
-  it('runs My Locale Dates: the texts of its dates in the language as the prototype, in four time zones and two languages (item L10q16)', async () => {
-    // (the prototype's staff texts, .cache/leve/l10q16/proto2.mjs: every line in English in São Paulo, and of the other
-    // zones and of Portuguese the lines that are others)
-    const sections = readFileSync('tests/fixtures/plugins/dates-locale-proto.txt', 'utf8').replace(/\r\n/g, '\n').split(/^== /m).slice(1).map((s) => {
+  it.each([
+    ['My Locale Dates', 'the texts of its dates in the language (item L10q16)', 'mylocaledates.qml', 'dates-locale-proto.txt', ['More', 'Go', 'Data'], 477],
+    ['My Locale Numbers', 'its numbers and money, the rest of Qt.locale(), and the dates it reads (item L10q18)', 'mylocalenumbers.qml', 'numbers-locale-proto.txt', ['Read', 'Locales', 'Numbers'], 568],
+  ])('runs %s: %s as the prototype, in four time zones and two languages', async (plugin, _, file, fixture, buttons, count) => {
+    // (the prototype's staff texts, .cache/leve/l10q16/proto2.mjs and l10q18/: every line in English in São Paulo, and of
+    // the other zones and of Portuguese the lines that are others)
+    const sections = readFileSync(`tests/fixtures/plugins/${fixture}`, 'utf8').replace(/\r\n/g, '\n').split(/^== /m).slice(1).map((s) => {
       const [head, ...lines] = s.replace(/\n$/, '').split('\n');
       const [lang, zone] = head.split(' ');
       return { lang, zone, lines };
@@ -1126,14 +1129,14 @@ describe('QmlDate and My Dates, item L10q14', () => {
     proto.close = function (this: HTMLDialogElement) {
       this.removeAttribute('open');
     };
-    const qml = readFileSync(`${fixtures}/My Locale Dates/mylocaledates.qml`, 'utf8');
+    const qml = readFileSync(`${fixtures}/${plugin}/${file}`, 'utf8');
     const settle = async () => {
       for (let i = 0; i < 12; i++) await new Promise((resolve) => setTimeout(resolve, 0));
     };
     /** What each button writes, the window opened for each as in the prototype */
     const texts = async (lang: string): Promise<string[]> => {
       const all: string[] = [];
-      for (const name of ['More', 'Go', 'Data']) {
+      for (const name of buttons) {
         document.body.replaceChildren();
         let root: Record<string, unknown> = {};
         const run = async (accept: string, ids: Record<string, unknown>, more: object) => {
@@ -1144,7 +1147,7 @@ describe('QmlDate and My Dates, item L10q14', () => {
           return back;
         };
         setQmlLanguage(lang);
-        openQmlWindow(qml, 'My Locale Dates', run, 'locale-dates', async () => null);
+        openQmlWindow(qml, plugin, run, plugin, async () => null);
         await settle();
         [...document.querySelectorAll<HTMLElement>('dialog.pw-qml button')].find((b) => b.textContent === name)!.click();
         await settle();
@@ -1154,7 +1157,7 @@ describe('QmlDate and My Dates, item L10q14', () => {
     };
     try {
       const base = sections[0].lines;
-      expect(base).toHaveLength(477);
+      expect(base).toHaveLength(count);
       for (const { lang, zone, lines } of sections) {
         process.env.TZ = zone;
         const mine = await texts(lang);
@@ -1173,6 +1176,20 @@ describe('QmlDate and My Dates, item L10q14', () => {
     const source = 'function main() { var d = new Date(2026, 11, 15, 9, 30); console.log([d.toLocaleString(), d.toLocaleDateString(), d.toLocaleTimeString()].join("|")); }';
     for (const lang of ['en_US', 'pt_BR', 'ja']) runPlugin({ source, func: 'main', lang }, ask, log);
     expect(said).toEqual(['12/15/26 9:30\u202fAM|12/15/26|9:30\u202fAM', '15/12/2026 09:30|15/12/2026|09:30', '2026/12/15 9:30|2026/12/15|9:30']);
+  });
+
+  it("has JavaScript's own numbers in an extension's JavaScript, and leaves the app's as they were (item L10q18, by Qt's code)", () => {
+    const own = [(1234.5).toLocaleString('de'), 'a'.localeCompare('B', 'en')];
+    const said: unknown[] = [];
+    const log = { log: (...a: unknown[]) => void said.push(a.at(-1)), warn: vi.fn(), error: vi.fn() };
+    const ask = (request: string): string => (request === 'enums' ? '{"v": {}}' : '{"v": null}');
+    const text = 'console.log([(1234.5).toLocaleString(), typeof Number.fromLocaleString, typeof (1).toLocaleCurrencyString, typeof Date.fromLocaleString, "a".localeCompare("B")].join("|"))';
+    runPlugin({ source: `function main() { ${text} }`, func: 'main', lang: 'pt_BR' }, ask, log);
+    runPlugin({ source: `import MuseScore 3.0\nMuseScore {\n  onRun: { ${text} }\n}\n`, func: 'main', lang: 'pt_BR', qml: true }, ask, log);
+    expect(said).toEqual(['1234.5|undefined|undefined|undefined|31', '1.234,5|function|function|function|31']);
+    expect([(1234.5).toLocaleString('de'), 'a'.localeCompare('B', 'en')]).toEqual(own);
+    expect(own).toEqual(['1.234,5', -1]);
+    expect([(Number as unknown as { fromLocaleString?: unknown }).fromLocaleString, (1 as unknown as { toLocaleCurrencyString?: unknown }).toLocaleCurrencyString]).toEqual([undefined, undefined]);
   });
 
   it('runs My Dates: the texts of its dates in the script, in the bindings and from its ListModel in a later run, as the prototype', async () => {

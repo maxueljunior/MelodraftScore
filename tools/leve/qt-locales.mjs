@@ -1,5 +1,6 @@
-// The date and time data of Qt's locales, for the dates of a user's plugin (leve/src/qmlLocale.ts, item L10q16 of
-// docs/LEVE.md): the formats, the names of the months and days, AM and PM, the digits and the minus sign of every
+// The data of Qt's locales, for the dates and the numbers of a user's plugin (leve/src/qmlLocale.ts, items L10q16 and
+// L10q18 of docs/LEVE.md): the formats, the names of the months and days, AM and PM, the digits and signs, the money, the
+// week, the lists, the sizes and the names of the language and the country of every
 // QLocale of Qt 6.10.2 (the prototype's Qt, CLDR 48), from qtbase's src/corelib/text/qlocale_data_p.h and
 // src/corelib/time/qromancalendar_data_p.h. Writes two files:
 //   leve/src/qmlLocale.data.ts   C and the app's languages (in the worker and the window's code)
@@ -36,6 +37,7 @@ const days = text16(main, 'days_data');
 const ams = text16(main, 'am_data');
 const pms = text16(main, 'pm_data');
 const months = text16(roman, 'months_data');
+const [lists, bytes, symbols, moneyNames, moneyFormats, endonyms] = ['list_pattern_part_data', 'byte_unit_data', 'currency_symbol_data', 'currency_display_name_data', 'currency_format_data', 'endonyms_data'].map((name) => text16(main, name));
 
 const rowsOf = (source) =>
   body(source, 'locale_data')
@@ -57,6 +59,13 @@ const languages = [...main.matchAll(/LanguageCodeEntry \{(.*?)\}, *\/\/|Language
 const codeOf = (language) => (language === 1 ? 'C' : languages[language].find(Boolean));
 
 const calendar = rowsOf(roman);
+/** QLocale::textDirection's scripts written from right to left, of the ones a locale has */
+const RIGHT_TO_LEFT = ['Adlm', 'Arab', 'Hebr', 'Mand', 'Nkoo', 'Syrc', 'Thaa'];
+/** QLocalePrivate::measurementSystem: 1 the United States', 2 the United Kingdom's, 0 the metric one */
+const MEASURES = { en_US: 1, en_UM: 1, es_US: 1, haw_US: 1, en_GB: 2 };
+// (after the 37 starts and the 37 sizes: the currency's code, its decimals and rounding, the first day of the week, the
+// weekend's first and last day, and the digits of the groups: the first one's least, the others', the last one's)
+const STRAYS = 3 + 2 * 37;
 const locales = rowsOf(main)
   .filter((row) => row[0])
   .map((n) => {
@@ -68,21 +77,32 @@ const locales = rowsOf(main)
     // (its columns: standalone long, long, standalone short, short, standalone narrow, narrow)
     const month = (i) => months.substr(c[3 + i], c[9 + i]);
     const or = (own, other) => (own === other ? '' : own);
+    const [iso1, iso2, iso3, decimals, , firstDay, weekend, weekendEnd, ...groups] = n.slice(STRAYS);
+    const name = n[0] === 1 ? 'C' : `${codeOf(n[0])}_${territories[n[2]]}`;
+    const script = scriptTitles[n[1]];
+    if (n.length !== STRAYS + 11) throw new Error(`the last columns of ${name}`);
     return {
       id: n.slice(0, 3),
       data: [
-        n[0] === 1 ? 'C' : `${codeOf(n[0])}_${territories[n[2]]}`,
-        `${languageTitles[n[0]]}, ${scriptTitles[n[1]]}, ${territoryTitles[n[2]]}`,
+        name,
+        `${languageTitles[n[0]]}, ${script}, ${territoryTitles[n[2]]}`,
         range('lDFmt', dateFormats), range('sDFmt', dateFormats), range('lTFmt', timeFormats), range('sTFmt', timeFormats),
         range('am', ams), range('pm', pms), range('zero', single), range('minus', single),
         month(1), month(3), month(5), range('lDays', days), range('sDays', days), range('nDays', days),
         // (the standalone names, empty where they are the others)
         or(month(0), month(1)), or(month(2), month(3)), or(month(4), month(5)),
         or(range('slDay', days), range('lDays', days)), or(range('ssDys', days), range('sDays', days)), or(range('snDay', days), range('nDays', days)),
+        // (item L10q18: the numbers, the money, the rest)
+        ...['dec', 'group', 'prcnt', 'plus', 'exp'].map((column) => range(column, single)),
+        range('crSym', symbols), range('crDsp', moneyNames), range('crFmt', moneyFormats), range('crFNg', moneyFormats),
+        String.fromCharCode(...[iso1, iso2, iso3].filter(Boolean)),
+        [...groups, decimals, firstDay, weekend, weekendEnd, RIGHT_TO_LEFT.includes(scripts[n[1]]) ? 1 : 0, MEASURES[name] ?? 0].join(''),
+        range('ntLng', endonyms), range('ntTer', endonyms),
+        ...['lStrt', 'lpMid', 'lpEnd', 'lPair'].map((column) => range(column, lists)),
+        ...['byte', 'siQnt', 'iecQn'].map((column) => range(column, bytes)),
       ],
     };
   });
-for (const { data } of locales) if (data.some((s) => /[\n\t]/.test(s))) throw new Error(`a line end in ${data[0]}`);
 
 // --- QLocaleData::findLocaleIndex and QLocaleId::withLikelySubtagsAdded (qlocale.cpp)
 const likely = [];
@@ -97,8 +117,46 @@ function withLikely([l, s, t]) {
       return [v[0], s && !k[1] ? s : v[1], t && !k[2] ? t : v[2]];
     }
   }
+  // (a language without its own: by the territory, by the script, else the last rule, which matches all)
+  for (const [k, v] of likely) {
+    if (k[0] || (k[2] && k[2] !== t) || (k[1] && k[1] !== s)) continue;
+    return [l || v[0], s && !k[1] ? s : v[1], t && !k[2] ? t : v[2]];
+  }
   return [l, s, t];
 }
+// --- QLocale::uiLanguages (qlocale.cpp): the names of a locale's language, from the fullest one to the shortest
+{
+  const nameOf = ([l, s, t]) => [codeOf(l), s && scripts[s], t && territories[t]].filter(Boolean).join('-');
+  const same = (a, b) => a.join() === b.join();
+  for (const { id, data } of locales) {
+    if (data[0] === 'C') {
+      data.push('');
+      continue;
+    }
+    // (id: a language, a script and a territory, all of them: the others it stands for, the more specific ones first)
+    const max = withLikely(id);
+    const prior = nameOf(id);
+    const all = [prior];
+    let j = 1;
+    for (const other of [[id[0], 0, 0], [id[0], max[1], 0], [id[0], 0, max[2]], max]) {
+      if (!same(withLikely(other), max)) continue;
+      if (nameOf(other) !== prior) all.splice(j, 0, nameOf(other));
+      else j--;
+    }
+    if (!same(max, id)) throw new Error(`${data[0]}: likely another one`);
+    // (then the names cut at each "-", the ones not yet there: after the names that mean the same when they would have
+    // the same script, at the end when they would not: for one locale alone, the end either way)
+    const list = [...new Set(all)];
+    for (const name of [...list]) for (let at = name.lastIndexOf('-'); at > 0; at = name.lastIndexOf('-', at - 1)) if (!list.includes(name.slice(0, at))) list.push(name.slice(0, at));
+    // (written as the script's code, with a "+" when the language and the country alone mean this locale: qmlLocale.ts
+    // makes the names of it)
+    const [language, script, territory] = nameOf(max).split('-');
+    const short = list.includes(`${language}-${territory}`);
+    if (list.join() !== [`${language}-${script}-${territory}`, ...(short ? [`${language}-${territory}`] : []), `${language}-${script}`, language].join()) throw new Error(`the names of ${data[0]}: ${list}`);
+    data.push(`${script}${short ? '+' : ''}`);
+  }
+}
+for (const { data } of locales) if (data.some((s) => /[\n\t]/.test(s))) throw new Error(`a line end in ${data[0]}`);
 const indexes = numbersOf(body(main, 'locale_index'));
 function byId([l, s, t]) {
   if (!indexes[l]) return 0;
@@ -171,7 +229,11 @@ const APP = { en_US: 'en', pt_BR: 'pt', es: 'es', fr: 'fr', de: 'de', ja: 'ja', 
 const base =
   `${HEAD}/** C and the app's languages, by MuseScore's code: the name, Qt's enum names, the long and short date and time\n` +
   ` *  formats, AM, PM, the zero, the minus, the months (long, short, narrow), the days (the same), and the standalone\n` +
-  ` *  ones where they are others */\nexport const BASE_LOCALES: Record<string, string[]> = {\n` +
+  ` *  ones where they are others, the decimal point, the group separator, the percent, the plus, the exponent, the\n` +
+  ` *  currency's symbol, name, format, format of a negative and code, the digits (of the groups: least of the first one,\n` +
+  ` *  others, last one; of the money's decimals; the first day of the week, the weekend's first and last; 1 from right to\n` +
+  ` *  left; the measures), the language's and the country's own names, the patterns of a list (start, middle, end, of\n` +
+  ` *  two), the bytes, their units (SI, IEC), and the script's code ("+": not needed beside the country) */\nexport const BASE_LOCALES: Record<string, string[]> = {\n` +
   [['C', 0], ...Object.entries(APP).map(([code, l]) => [code, names.get(l)])].map(([code, i]) => `  ${code}: [${locales[i].data.map(js).join(', ')}],\n`).join('') +
   `};\n`;
 const strings = [...new Set(locales.flatMap((l) => l.data))];

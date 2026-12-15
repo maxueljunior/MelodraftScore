@@ -18,7 +18,7 @@ export const setImageWriters = (writers: typeof imageWriters): void => {
 };
 import { qmlScript } from './qmlScript';
 import { buttonBoxModel } from './qmlTree';
-import { QML_LOCALE_ENUMS, QT_DATES, setQmlLanguage } from './qmlLocale';
+import { inQml, QML_LOCALE_ENUMS, QT_DATES, setQmlLanguage } from './qmlLocale';
 import { asProperty, emptyProperty, isoDate, isTyped, packedText, packOne, packValues, QmlDate, QmlUrl, qtDateString, unpackValues } from './qmlValues';
 
 /** What the page sends the action "plugin-run" (its args), and the engine gives back to the worker to run. */
@@ -1192,7 +1192,7 @@ export function runPlugin(
     // (item L10q8: what a window's handler may name: ButtonBox's standard buttons and roles, and Qt.quit())
     ButtonBoxModel: BUTTON_BOX,
     // (item L10q16: and the texts of dates in the language: Qt.formatDate, Qt.locale…, with Locale's enums)
-    Qt: { ...QT_DATES, quit, rgba: (r: number, g: number, b: number, a = 1) => ({ r, g, b, a }), resolvedUrl: (url: unknown) => String(url) },
+    Qt: { ...QT_DATES, LeftToRight: 0, RightToLeft: 1, quit, rgba: (r: number, g: number, b: number, a = 1) => ({ r, g, b, a }), resolvedUrl: (url: unknown) => String(url) },
     Locale: QML_LOCALE_ENUMS,
     URL: qmlUrlConstructor,
     // (item L10q14: QML's Date, whose texts are Qt's; the worker's own Date stays the browser's)
@@ -1307,9 +1307,8 @@ export function runPlugin(
   try {
     // ScriptEngine::evaluate, then call(func): the script's own declarations, and its function called by name
     const script = `${own}\n;return [typeof ${run.func} === 'function' ? ${run.func} : null, ${reader}];`;
-    const [called, readRoot] = new Function(...names, `${run.libs ? `${run.libs}\n` : ''}${typed ? `with (__leveProps) {\n${script}\n}` : script}`)(
-      ...names.map((n) => globals[n]),
-    ) as [() => unknown, () => Record<string, unknown>];
+    const loaded = new Function(...names, `${run.libs ? `${run.libs}\n` : ''}${typed ? `with (__leveProps) {\n${script}\n}` : script}`);
+    const [called, readRoot] = inQml(() => loaded(...names.map((n) => globals[n]))) as [() => unknown, () => Record<string, unknown>];
     main = called;
     rootState = readRoot;
   } catch (error) {
@@ -1321,7 +1320,7 @@ export function runPlugin(
     return 0;
   }
   try {
-    main();
+    inQml(main);
   } catch (error) {
     log.error('[plugin] failed call main function of script:', error);
   }

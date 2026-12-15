@@ -46,16 +46,31 @@ const browserOffset = (utc: number): number => {
   return P.getTime.call(wall) - utc;
 };
 
+/** The year from 1970 to 1996 that stands for an early `year` (systemTimeYearMatching) */
+const matchingYear = (year: number): number => {
+  const start = new BaseDate(0);
+  P.setUTCFullYear.call(start, year, 0, 1);
+  return (isLeap(year) ? LEAP_EARLY : REGULAR_EARLY)[P.getUTCDay.call(start)];
+};
 /** Local time's offset from UTC (milliseconds) at the UTC time `utc`, as QV4 has it (QLocalTime::getUtcOffset) */
 export function qtUtcOffset(utc: number): number {
   if (Number.isNaN(utc)) return NaN;
   if (utc >= SYSTEM_START) return browserOffset(utc);
-  const year = P.getUTCFullYear.call(new BaseDate(utc));
-  const start = new BaseDate(0);
-  P.setUTCFullYear.call(start, year, 0, 1);
   const fake = new BaseDate(utc);
-  P.setUTCFullYear.call(fake, (isLeap(year) ? LEAP_EARLY : REGULAR_EARLY)[P.getUTCDay.call(start)]);
+  P.setUTCFullYear.call(fake, matchingYear(P.getUTCFullYear.call(fake)));
   return browserOffset(P.getTime.call(fake));
+}
+/** The time of a local date and time (`wall`, milliseconds as if UTC) that Qt made without JavaScript: a QDateTime read
+ *  from a text (item L10q18; QDateTimePrivate::localStateAtMillis). The system's mktime() in WebAssembly is the browser's
+ *  Date(year, …), which takes 0 to 99 as 1900 to 1999: Qt keeps the years 70 to 99 so changed, and reads the ones before
+ *  (which would be a time before 1970) by a year with the same calendar, as the ones before the year 1 */
+export function qtLocalTime(wall: number): number {
+  const f = new BaseDate(wall);
+  const year = P.getUTCFullYear.call(f);
+  if (year >= 100) return utcOf(wall);
+  P.setUTCFullYear.call(f, year >= 70 ? year + 1900 : matchingYear(year));
+  const near = P.getTime.call(f);
+  return utcOf(near) + (year >= 70 ? 0 : wall - near);
 }
 /** QV4's LocalTZA: the standard offset in effect now (QLocalTime::getCurrentStandardUtcOffset, whose mktime() in
  *  WebAssembly takes the larger of this year's January and July offsets behind UTC) */
@@ -230,8 +245,16 @@ export function asProperty(type: string, value: unknown): unknown {
   return value instanceof Date ? new QmlDate(value.getTime()) : value;
 }
 
+/** Item L10q18: a locale of Qt.locale() (qmlLocale.ts's QmlLocale) in a property: its data and its numberOptions, and
+ *  what makes it again */
+export abstract class QmlLocaleValue {
+  abstract pack(): [string[], number];
+  static unpack: ((row: string[], options: number) => QmlLocaleValue) | null = null;
+}
+
 const DATE = '__leveDate';
 const URL_ = '__leveUrl';
+const LOCALE = '__leveLocale';
 /** undefined, NaN and the infinities, which JSON has not */
 const RAW = '__leveRaw';
 const RAWS: Record<string, unknown> = { undefined: undefined, NaN: NaN, Infinity: Infinity, '-Infinity': -Infinity };
@@ -240,6 +263,7 @@ const RAWS: Record<string, unknown> = { undefined: undefined, NaN: NaN, Infinity
 export function packOne(value: unknown, raw: boolean): Record<string, unknown> | null {
   if (value instanceof Date) return { [DATE]: value.getTime() };
   if (value instanceof QmlUrl || (typeof URL === 'function' && value instanceof URL)) return { [URL_]: String(value) };
+  if (value instanceof QmlLocaleValue) return { [LOCALE]: value.pack() };
   if (raw && (value === undefined || (typeof value === 'number' && !Number.isFinite(value)))) return { [RAW]: String(value) };
   return null;
 }
@@ -257,11 +281,12 @@ export const packedText = (value: unknown): string | undefined => JSON.stringify
 /** `value` with the dates and addresses packValues marked made again (a copy) */
 export function unpackValues(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(unpackValues);
-  if (typeof value !== 'object' || value === null || value instanceof Date || value instanceof QmlUrl) return value;
+  if (typeof value !== 'object' || value === null || value instanceof Date || value instanceof QmlUrl || value instanceof QmlLocaleValue) return value;
   const o = value as Record<string, unknown>;
   const keys = Object.keys(o);
   if (keys.length === 1 && keys[0] === DATE) return new QmlDate(typeof o[DATE] === 'number' ? o[DATE] : NaN);
   if (keys.length === 1 && keys[0] === URL_) return new QmlUrl(o[URL_]);
+  if (keys.length === 1 && keys[0] === LOCALE) return QmlLocaleValue.unpack!(...(o[LOCALE] as [string[], number]));
   if (keys.length === 1 && keys[0] === RAW) return RAWS[String(o[RAW])];
   // (what the page keeps for itself, as a canvas's pixels, has no marks: not copied)
   return Object.fromEntries(keys.map((k) => [k, k.startsWith('__') ? o[k] : unpackValues(o[k])]));
