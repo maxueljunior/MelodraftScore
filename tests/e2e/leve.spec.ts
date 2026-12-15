@@ -17173,6 +17173,58 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L10q13: My Nested (tests/fixtures/plugins/user-windows): a ListModel whose items have a role that is a list
+  // (a ListModel in each item), a delegate of the inner list writing it, the delegates of a JavaScript list and of a
+  // number writing their modelData, and a date and an address read again in a later run; the .mscx Apply writes is the
+  // prototype's (.cache/leve/l10q13/proto.mjs)
+  test("Plugins: a user's plugin's ListModel with lists in its items, delegates writing modelData, dates and addresses between runs", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    await context.addInitScript(() => localStorage.setItem('leve.plugins', '["musescore://extensions/v1/my nested/mynested.qml"]'));
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await start(page);
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Gerenciar plugins...' }).click();
+    const home = page.locator('[data-home="plugins"]');
+    await home.locator('input[webkitdirectory]').setInputFiles('tests/fixtures/plugins/user-windows/My Nested');
+    await expect(home.locator('.plug-note')).toHaveText('Instalado: My Nested.');
+
+    await openShort(page, 'tests/fixtures/import-names/real-pt-ms1-flute.mscz.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Ferramentas de composição/arranjo', exact: true }).click();
+    await page.getByRole('menu', { name: 'Ferramentas de composição/arranjo', exact: true }).getByRole('menuitem', { name: 'My Nested', exact: true }).click();
+    const win = page.getByRole('dialog', { name: 'My Nested' });
+    await expect(win).toBeVisible();
+    await expect(win.locator('.pw-qml-note')).toHaveCount(0);
+    await expect(win.getByText('First: Flute')).toBeVisible();
+    await expect(win.getByText('Woodwinds (2)')).toBeVisible();
+
+    // The inner list's delegate writes its ListModel; the JavaScript list's and the number's delegates their modelData
+    await win.locator('.pw-qml-press', { hasText: '- Flute 2' }).click();
+    await expect(win.getByText('- Flute 3')).toBeVisible();
+    await win.getByRole('button', { name: 'p', exact: true }).click();
+    await expect(win.getByRole('button', { name: 'p!', exact: true })).toBeVisible();
+    await win.getByRole('button', { name: 'n1', exact: true }).click();
+    await expect(win.getByRole('button', { name: 'n11', exact: true })).toBeVisible();
+    // Nested, then Later in another run: as the prototype's
+    await win.getByRole('button', { name: 'Nested', exact: true }).click();
+    await expect(win.getByText('Keys (3)')).toBeVisible();
+    await expect(win.getByText('- Horn in F 0')).toBeVisible();
+    await win.getByRole('button', { name: 'Later', exact: true }).click();
+    await expect(win.getByText(/^Later: 2 object true 1797337800000/)).toBeVisible();
+
+    await win.getByRole('button', { name: 'Apply' }).click();
+    await expect(win).toBeHidden();
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
+    const prototype = Buffer.from(readFileSync('tests/fixtures/plugins/nested-flute-proto.mscx', 'utf8').replace(/\r\n/g, '\n'), 'utf8').toString('latin1');
+    await expect.poll(mscx).toBe(prototype);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
   // Item L10s: View > Workspaces (the status bar's button, the Workspaces dialog: workspaces.ts) and View > Playback setup
   // (playbackSetup.ts): a workspace keeps the panel, the toolbars and the palettes; Default is edited once changed and Reset
   // brings it back; the page starts with the workspace the last visit left in.

@@ -18,6 +18,7 @@ export const setImageWriters = (writers: typeof imageWriters): void => {
 };
 import { qmlScript } from './qmlScript';
 import { buttonBoxModel } from './qmlTree';
+import { packValues, QmlUrl, unpackValues } from './qmlValues';
 
 /** What the page sends the action "plugin-run" (its args), and the engine gives back to the worker to run. */
 export interface PluginRun {
@@ -280,16 +281,70 @@ function textArea(start: Record<string, unknown>): { control: object; state: () 
   return { control, state: () => ({ text, cursorPosition: cursor, selectionStart: Math.min(anchor, cursor), selectionEnd: Math.max(anchor, cursor), focused, textArea: true }) };
 }
 
+/** Item L10q13: a ListModel's roles, by name, with their types; a role that is a list has the roles of the ListModels
+ *  in it, shared by all the items (ListLayout, and a Role's subLayout) */
+interface Layout {
+  roles: Map<string, string>;
+  subs: Map<string, Layout>;
+}
+const newLayout = (): Layout => ({ roles: new Map(), subs: new Map() });
+/** A layout as the page keeps it between runs: [name, type], and [name, "List", its roles] for a list */
+const layoutOf = (given: unknown): Layout => {
+  const layout = newLayout();
+  for (const r of Array.isArray(given) ? given : []) {
+    if (!Array.isArray(r) || typeof r[0] !== 'string' || typeof r[1] !== 'string') continue;
+    layout.roles.set(r[0], r[1]);
+    if (r[1] === 'List') layout.subs.set(r[0], layoutOf(r[2]));
+  }
+  return layout;
+};
+const rolesOf = (layout: Layout): unknown[] =>
+  [...layout.roles].map(([name, type]) => (type === 'List' ? [name, type, rolesOf(layout.subs.get(name) ?? newLayout())] : [name, type]));
+
+/** Item L10q13: URL as a plugin's script has it in QML: `new URL(…)` makes one, but `x instanceof URL` throws Qt's
+ *  TypeError ("Type error") when x is an object, and is false otherwise (the prototype, also for a URL just made) */
+const qmlUrlConstructor = function QmlURL(...args: [string | URL, (string | URL)?]) {
+  return new URL(...args);
+} as unknown as typeof URL;
+Object.defineProperty(qmlUrlConstructor, Symbol.hasInstance, {
+  value: (o: unknown) => {
+    if ((typeof o === 'object' && o !== null) || typeof o === 'function') throw new TypeError('Type error');
+    return false;
+  },
+});
+
+/** Item L10q13: a text as a date, as QVariant converts a QString to a QDateTime (QDateTime::fromString with
+ *  Qt::ISODate; without an offset, the local time); another text is an invalid date */
+const isoDate = (text: string): Date => {
+  const s = text.trim();
+  if (!/^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d(:?\d\d)?)?)?$/.test(s)) return new Date(NaN);
+  return new Date(s.length === 10 ? `${s}T00:00:00` : s);
+};
+/** A date as QVariant converts a QDateTime to a QString (Qt::ISODateWithMs, local time, no offset) */
+const localIso = (d: Date): string => {
+  if (Number.isNaN(d.getTime())) return '';
+  const two = (n: number, w = 2) => String(n).padStart(w, '0');
+  return `${two(d.getFullYear(), 4)}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}.${two(d.getMilliseconds(), 3)}`;
+};
+
 /** Item L10q11: a ListModel of a user's plugin's window, as the script sees it (QQmlListModel, qtdeclarative 6.10.2
  *  src/qmlmodels/qqmllistmodel.cpp): `count`, and get, set, setProperty, append, insert, remove, move, clear and sync.
  *  get(i) is the item itself, so that what the script sets on it changes the model; a bad index does nothing but the
- *  warning Qt gives. `items` is what goes back to the page. */
+ *  warning Qt gives. `items` is what goes back to the page (item L10q13: its dates and addresses marked, packValues). */
 export function listModel(
   start: unknown,
   warn: (text: string) => void = () => {},
   dynamicRoles = false,
   startRoles: unknown = [],
-): { model: object; items: () => Record<string, unknown>[]; roles: () => [string, string][] } {
+): { model: object; items: () => Record<string, unknown>[]; roles: () => unknown[] } {
+  const layout = layoutOf(startRoles);
+  const model = modelOf(unpackValues(start), warn, dynamicRoles, layout, false);
+  return { model, items: () => packValues(model) as Record<string, unknown>[], roles: () => rolesOf(layout) };
+}
+
+/** A ListModel, or the one in an item's role that is a list (item L10q13: made from an array, `loose`, where an item that
+ *  is not an object is an empty item, as ListModel::resolveSubModel appends it) */
+function modelOf(start: unknown, warn: (text: string) => void, dynamicRoles: boolean, layout: Layout, loose: boolean): object {
   const isItem = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
   const int = (v: unknown): number => Math.trunc(Number(v));
   // Item L10q12: the roles. Without dynamicRoles (the default), a role's type is fixed when it is first set
@@ -297,7 +352,7 @@ export function listModel(
   // insert), converted (a single value: setProperty, a delegate's model.<role> = …) or left out with no warning (a
   // property of get(i)); an item reads a role it was not given as the type's empty value. With dynamicRoles, any value.
   // (the roles of the run before: the page keeps them between runs)
-  const roles = new Map<string, string>(Array.isArray(startRoles) ? startRoles.filter((r): r is [string, string] => Array.isArray(r) && r.length === 2) : []);
+  const roles = layout.roles;
   /** A value's role type, as ListModel::set and ListLayout::getRoleOrCreate(QVariant) name it (null: none) */
   const typeOf = (v: unknown): string | null =>
     typeof v === 'string' ? 'String'
@@ -305,6 +360,7 @@ export function listModel(
     : typeof v === 'boolean' ? 'Bool'
     : Array.isArray(v) ? 'List'
     : v instanceof Date ? 'DateTime'
+    : v instanceof QmlUrl || v instanceof URL ? 'Url'
     : typeof v === 'function' ? 'Function'
     : isItem(v) ? 'VariantMap'
     : null;
@@ -316,11 +372,22 @@ export function listModel(
     else if (now !== type) warn(`Can't assign to existing role '${name}' of different type [${type} -> ${now}]`);
     return now ?? type;
   };
+  /** Item L10q13: an array given to a role that is a list: a ListModel in the item, with the role's roles (with
+   *  dynamicRoles, its own: DynamicRoleModelNode makes one with dynamic roles) */
+  const sub = (name: string, array: unknown[]): object => {
+    let inner = dynamicRoles ? newLayout() : layout.subs.get(name);
+    if (!inner) layout.subs.set(name, (inner = newLayout()));
+    return modelOf(array, warn, dynamicRoles, inner, true);
+  };
+  /** A value as the item keeps it: an address as QML reads it back (a url, not a JavaScript URL) */
+  const kept = (v: unknown): unknown => (typeof URL === 'function' && v instanceof URL ? new QmlUrl(v.href) : v);
+  /** With dynamicRoles, a value as the item keeps it: an array is a ListModel */
+  const loosely = (name: string, v: unknown): unknown => (Array.isArray(v) ? sub(name, v) : kept(v));
   /** An object's values set on an item (ListModel::set): `inserted`, an item just made (append, insert) */
   const assign = (item: Record<string, unknown>, value: Record<string, unknown>, inserted: boolean): void => {
     for (const [name, v] of Object.entries(value)) {
       if (dynamicRoles) {
-        item[name] = v;
+        item[name] = loosely(name, v);
         continue;
       }
       const type = typeOf(v);
@@ -329,50 +396,76 @@ export function listModel(
         else if (roles.has(name)) delete item[name];
         continue;
       }
-      if (roleOf(name, type) === type) item[name] = v;
+      if (roleOf(name, type) === type) item[name] = type === 'List' ? sub(name, v as unknown[]) : kept(v);
     }
   };
-  /** One value set (ListModel::setOrCreateProperty, ListElement::setVariantProperty): made the role's type */
+  /** A value of another type made the role's (ListElement::setVariantProperty: QVariant's conversions) */
+  const converted = (role: string, v: unknown): unknown => {
+    const url = v instanceof QmlUrl || (typeof URL === 'function' && v instanceof URL);
+    if (role === 'Number') return typeof v === 'boolean' ? Number(v) : typeof v === 'string' ? Number(v.trim()) || 0 : 0;
+    if (role === 'String') return v instanceof Date ? localIso(v) : url ? String(v) : typeof v === 'object' ? '' : String(v);
+    if (role === 'Bool') return typeof v === 'string' ? !['', '0', 'false'].includes(v.toLowerCase()) : typeof v === 'number' ? v !== 0 : false;
+    if (role === 'VariantMap') return {};
+    if (role === 'DateTime') return typeof v === 'string' ? isoDate(v) : new Date(NaN);
+    if (role === 'Url') return new QmlUrl(typeof v === 'string' || url ? String(v) : '');
+    return undefined;
+  };
+  /** One value set (ListModel::setOrCreateProperty, ListElement::setVariantProperty): made the role's type. Item
+   *  L10q13: an array or an object comes as a QJSValue, a role of type List (ListLayout::getRoleOrCreate(QVariant):
+   *  a user type), and the role that is a list is left with no ListModel (QVariant::value<ListModel *> of it is null):
+   *  it reads undefined (the prototype: setProperty(0, "tags", ["x"]) and (1, "extra", { a: 1 }), with no warning) */
   const setOne = (item: Record<string, unknown>, name: string, v: unknown): void => {
     if (dynamicRoles) {
-      item[name] = v;
+      item[name] = loosely(name, v);
       return;
     }
-    const type = typeOf(v);
-    if (type === null || type === 'List') return warn("Can't create role for unsupported data type");
+    let type = typeOf(v);
+    if (type === null) return warn("Can't create role for unsupported data type");
+    if (type === 'VariantMap') type = 'List';
     const role = roleOf(name, type);
-    if (role === type) item[name] = v;
-    else if (role === 'Number') item[name] = typeof v === 'boolean' ? Number(v) : Number(String(v).trim()) || 0;
-    else if (role === 'String') item[name] = typeof v === 'object' ? '' : String(v);
-    else if (role === 'Bool') item[name] = typeof v === 'string' ? !['', '0', 'false'].includes(v.toLowerCase()) : typeof v === 'number' ? v !== 0 : false;
-    else if (role === 'VariantMap') item[name] = {};
+    if (role === 'List') delete item[name];
+    else if (role === type) item[name] = kept(v);
+    else if (role !== 'Function') item[name] = converted(role, v);
   };
-  /** An item as it reads: each role, the type's empty value where it has none */
+  /** An item as it reads: each role, the type's empty value where it has none (a date, a copy, as a QDateTime is) */
   const read = (item: Record<string, unknown>): Record<string, unknown> => {
     if (dynamicRoles) return item;
     const out: Record<string, unknown> = {};
-    for (const [name, type] of roles) out[name] = name in item ? item[name] : EMPTY[type];
+    for (const [name, type] of roles) {
+      const v = name in item ? item[name] : EMPTY[type];
+      out[name] = v instanceof Date ? new Date(v.getTime()) : v;
+    }
     return out;
   };
   const items: Record<string, unknown>[] = [];
-  for (const start_ of Array.isArray(start) ? start.filter(isItem) : []) {
+  for (const start_ of Array.isArray(start) ? start : []) {
+    if (!loose && !isItem(start_)) continue;
     const item: Record<string, unknown> = {};
-    assign(item, start_, true);
+    if (isItem(start_)) assign(item, start_, true);
     items.push(item);
   }
-  /** get(i): what the script reads and sets (ModelObject: a role it has; a value of the role's type) */
+  /** get(i): what the script reads and sets (ModelObject: a role it has; a value of the role's type; item L10q13: an
+   *  array to a role that is a list, its new ListModel; null or undefined, no value: ListElement::setJsProperty) */
   const views = new WeakMap<Record<string, unknown>, object>();
   const view = (item: Record<string, unknown>): object => {
-    if (dynamicRoles) return item;
     let v = views.get(item);
-    if (!v) {
+    if (!v && dynamicRoles) {
+      v = new Proxy(item, {
+        set: (target, name, value) => {
+          if (typeof name === 'string') target[name] = loosely(name, value);
+          return true;
+        },
+      });
+    } else if (!v) {
       v = new Proxy(item, {
         get: (target, name) => (typeof name === 'string' && roles.has(name) ? read(target)[name] : undefined),
         set: (target, name, value) => {
           const role = typeof name === 'string' ? roles.get(name) : undefined;
           if (role === undefined) return true;
-          if (typeOf(value) === 'List' && role !== 'List') warn(`Can't assign to existing role '${String(name)}' of different type [${role} -> List]`);
-          else if (typeOf(value) === role) target[name as string] = value;
+          const type = typeOf(value);
+          if (value === null || value === undefined) delete target[name as string];
+          else if (type === 'List' && role !== 'List') warn(`Can't assign to existing role '${String(name)}' of different type [${role} -> List]`);
+          else if (type === role) target[name as string] = type === 'List' ? sub(name as string, value as unknown[]) : kept(value);
           return true;
         },
         has: (_, name) => typeof name === 'string' && roles.has(name),
@@ -380,8 +473,8 @@ export function listModel(
         getOwnPropertyDescriptor: (target, name) =>
           typeof name === 'string' && roles.has(name) ? { value: read(target)[name], writable: true, enumerable: true, configurable: true } : undefined,
       });
-      views.set(item, v);
     }
+    views.set(item, v);
     return v;
   };
   /** The items an append or insert adds: an object, or an array of objects */
@@ -441,7 +534,7 @@ export function listModel(
     toJSON: () => items.map(read),
   };
   Object.defineProperty(model, 'toJSON', { enumerable: false });
-  return { model, items: () => JSON.parse(JSON.stringify(items.map(read))) as Record<string, unknown>[], roles: () => [...roles] };
+  return model;
 }
 
 /** Item L10q8: the methods a script calls on a control of a user's plugin's window (QtQuick.Controls' and
@@ -994,11 +1087,19 @@ export function runPlugin(
   let rootState: () => Record<string, unknown> = () => ({});
   // (item L10q9: the bindings the page cannot evaluate, evaluated after the script ran, by "control\nproperty")
   const bound: Record<string, unknown> = {};
+  // (item L10q13: what the delegates of a JavaScript list changed, by "view key\nindex": __leveData)
+  const rows: Record<string, { modelData?: unknown; roles?: Record<string, unknown> }> = {};
+  const rowsBack = (): Record<string, unknown> => {
+    const out: Record<string, unknown> = {};
+    for (const [at, row] of Object.entries(rows)) if (Object.keys(row).length) out[at] = plainValues(row, handleOf);
+    return out;
+  };
   const report = () =>
     done({
       ...Object.fromEntries(Object.entries(states).map(([id, state]) => [id, state()])),
       ...(run.rootNames ? { __root: plainValues(rootState(), handleOf), __quit: quitted } : {}),
       ...(Object.keys(bound).length ? { __bound: plainValues(bound, handleOf) } : {}),
+      ...(Object.keys(rowsBack()).length ? { __rows: rowsBack() } : {}),
       ...(window.writes.length ? { __writes: window.writes } : {}),
     });
   // Item L10q9: a control's on…Changed handler, run when the script sets the property to another value (QML's
@@ -1051,14 +1152,19 @@ export function runPlugin(
     // (item L10q8: what a window's handler may name: ButtonBox's standard buttons and roles, and Qt.quit())
     ButtonBoxModel: BUTTON_BOX,
     Qt: { quit, rgba: (r: number, g: number, b: number, a = 1) => ({ r, g, b, a }), resolvedUrl: (url: unknown) => String(url) },
+    URL: qmlUrlConstructor,
     division: DIVISION,
     // (item L10q9: a window's on…Changed handlers and the bindings evaluated here)
     __leveWatch: watch,
     __leveBound: bound,
     // (item L10q12: a delegate's names, its model's roles written back to its ListModel: model.<role> = … and
     // <role> = …, as QQmlDMAbstractItemModelData's properties, through QQmlListModel::setData)
+    // (item L10q13: `modelId` may be a path to a ListModel in a role of an item: [id, index, role, index, role…])
     __leveRow: (scope: Record<string, unknown>, modelId: unknown) => {
-      const m = ids[String(modelId)] as { get?: (i: number) => Record<string, unknown> | undefined; setProperty?: (i: number, name: string, v: unknown) => void } | undefined;
+      type Model = { get?: (i: number) => Record<string, unknown> | undefined; setProperty?: (i: number, name: string, v: unknown) => void } | undefined;
+      const path = Array.isArray(modelId) ? modelId : [modelId];
+      let m = ids[String(path[0])] as Model;
+      for (let k = 1; k + 1 < path.length; k += 2) m = m?.get?.(Number(path[k]))?.[String(path[k + 1])] as Model;
       const given = scope.model;
       if (!m?.get || !m.setProperty || typeof given !== 'object' || given === null) return scope;
       const index = Number(scope.index);
@@ -1076,6 +1182,43 @@ export function runPlugin(
         };
         Object.defineProperty(row, name, role);
         if (name in scope) Object.defineProperty(scope, name, role);
+      }
+      scope.model = row;
+      return scope;
+    },
+    // (item L10q13: a delegate's names when its view's model is a JavaScript list or a number: modelData = … and
+    // model.modelData = … change the delegate's modelData, and model.<role> = … (and <role> = …) its row's role, as
+    // QQmlDMListAccessorData's setModelData and VDMListDelegateDataType's WriteProperty; the list itself stays as it
+    // was. What changed goes back to the page (`__rows`), by the view's key and the item's index)
+    __leveData: (scope: Record<string, unknown>, viewKey: unknown) => {
+      const given = scope.model;
+      if (typeof given !== 'object' || given === null || !('modelData' in given)) return scope;
+      const at = `${String(viewKey)}\n${Number(scope.index)}`;
+      const changed = (rows[at] ??= {});
+      let data = (given as Record<string, unknown>).modelData;
+      const row: Record<string, unknown> = {};
+      const modelData = {
+        get: () => data,
+        set: (v: unknown) => void (changed.modelData = data = v),
+        enumerable: true,
+        configurable: true,
+      };
+      Object.defineProperty(row, 'modelData', modelData);
+      Object.defineProperty(scope, 'modelData', modelData);
+      for (const name of Object.keys(given)) {
+        if (name === 'modelData') continue;
+        let value = (given as Record<string, unknown>)[name];
+        const role = {
+          get: () => value,
+          set: (v: unknown) => {
+            value = v;
+            if (name !== 'index') (changed.roles ??= {})[name] = v;
+          },
+          enumerable: true,
+          configurable: true,
+        };
+        Object.defineProperty(row, name, role);
+        if (name !== 'index' && name in scope) Object.defineProperty(scope, name, role);
       }
       scope.model = row;
       return scope;

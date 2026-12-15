@@ -820,10 +820,13 @@ describe('openQmlWindow, item L10q12', () => {
       "Can't assign to existing role 'a' of different type [String -> Number]",
       "Can't assign to existing role 'b' of different type [Number -> String]",
     ]);
-    // (the rest, by qqmllistmodel.cpp: a null member of a new item, an array given alone, the roles kept for the next run)
+    // (the rest, by qqmllistmodel.cpp: a null member of a new item, null given alone, the roles kept for the next run;
+    // item L10q13: an array given alone makes a role that is a list, with no ListModel, as the prototype)
     fixed.append({ d: null });
     fixed.setProperty(0, 'e', [1]);
+    fixed.setProperty(0, 'g', null);
     expect(warnings.slice(3)).toEqual(['d is null. Adding an object with a null member does not create a role for it.', "Can't create role for unsupported data type"]);
+    expect(['e' in f(0), f(0).e]).toEqual([true, undefined]);
     const again = listModel([{ a: 7 }], () => {}, false, [['a', 'Number'], ['z', 'Bool']]);
     expect(again.items()).toEqual([{ a: 7, z: false }]);
     expect(again.roles()).toEqual([['a', 'Number'], ['z', 'Bool']]);
@@ -852,5 +855,125 @@ describe('openQmlWindow, item L10q12', () => {
     [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Roles')!.click();
     await settle();
     expect(dialog.textContent).toContain(`Typed: ${prototype()[0]}`);
+  });
+});
+
+describe('openQmlWindow, item L10q13', () => {
+  const nestedQml = (): string => readFileSync(`${fixtures}/My Nested/mynested.qml`, 'utf8');
+  /** The staff text My Nested wrote in the prototype (.cache/leve/l10q13/proto.mjs), split at " | " */
+  const prototype = (): string[] =>
+    /<StaffText>[\s\S]*?<text>([\s\S]*?)<\/text>/.exec(readFileSync('tests/fixtures/plugins/nested-flute-proto.mscx', 'utf8'))![1].replace(/&quot;/g, '"').split(' | ');
+  const quiet = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+  const ask = (request: string): string => (request === 'enums' ? '{"v": {}}' : '{"v": null}');
+  type Model = Record<string, (...a: unknown[]) => unknown> & { count: number };
+  beforeEach(() => {
+    document.body.replaceChildren();
+    quiet.warn.mockClear();
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    const proto = HTMLDialogElement.prototype as unknown as { show: () => void; close: () => void };
+    proto.show = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    proto.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
+  });
+  const settle = async () => {
+    for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+
+  it("makes a role that is a list a ListModel in each item, and keeps dates and addresses for the next run (My Nested's Nested)", async () => {
+    const { listModel } = await import('../../leve/src/pluginRuntime');
+    const warnings: string[] = [];
+    const warn = (w: string) => warnings.push(w);
+    // (My Nested's ListModels as the page gives them: each ListElement's roles last to first, the empty values filled)
+    const families = listModel(
+      [
+        { members: [{ desks: 2, part: 'Flute' }, { desks: 1, part: 'Oboe' }], name: 'Woodwinds' },
+        { members: [{ desks: 0, part: 'Horn' }], name: 'Brass' },
+        { members: [], name: 'Strings' },
+      ],
+      warn,
+    ).model as Model;
+    const stamps = listModel([], warn);
+    const s = stamps.model as Model;
+    const at = (m: Model, i: number) => m.get(i) as Record<string, unknown>;
+    const inner = (i: number) => at(families, i).members as Model;
+    // (My Nested's Nested button)
+    const woodwinds = inner(0);
+    woodwinds.append({ part: 'Piccolo', desks: 1 });
+    woodwinds.setProperty(1, 'desks', 3);
+    at(inner(1), 0).part = 'Horn in F';
+    families.append({ name: 'Keys', members: [{ part: 'Piano' }, { part: 'Celesta', desks: 1 }, 5] });
+    at(families, 2).members = [{ part: 'Violin' }, { part: 'Viola' }];
+    at(families, 0).name = ['not', 'a', 'list'];
+    s.append({ when: new Date(Date.UTC(2026, 11, 15, 12, 30)), link: new URL('https://example.com/score?id=7'), title: 'A' });
+    s.append({ when: new Date(0), link: new URL('https://a.example/'), title: 'B' });
+    s.setProperty(1, 'when', '2027-01-02T03:04:05Z');
+    s.setProperty(1, 'link', 'https://b.example/x');
+    s.setProperty(1, 'title', new Date(Date.UTC(2026, 0, 1)));
+    s.setProperty(0, 'tags', ['x']);
+    s.setProperty(1, 'extra', { a: 1 });
+    const nested = [typeof at(s, 0).tags, typeof at(s, 1).tags, typeof at(s, 1).extra, woodwinds.count, at(woodwinds, 2).part, at(woodwinds, 1).desks, at(inner(1), 0).part,
+      inner(3).count, at(inner(3), 1).desks, at(inner(3), 2).part === '', inner(2).count, at(inner(2), 1).part, JSON.stringify(at(families, 1)),
+      typeof at(families, 0).members, at(families, 0).name, families.count].join(' ');
+    expect(nested).toBe(prototype()[0]);
+    expect(warnings).toEqual([
+      "Can't assign to existing role 'name' of different type [String -> List]",
+      "Can't assign to existing role 'when' of different type [String -> DateTime]",
+      "Can't assign to existing role 'link' of different type [String -> Url]",
+      "Can't assign to existing role 'title' of different type [DateTime -> String]",
+    ]);
+    // The next run: the items and the roles as the page keeps them (JSON), the dates and addresses made again
+    const kept = JSON.parse(JSON.stringify({ items: stamps.items(), roles: stamps.roles() })) as { items: unknown; roles: unknown };
+    const again = listModel(kept.items, warn, false, kept.roles).model as Model;
+    const [a, b] = [at(again, 0), at(again, 1)];
+    expect([again.count, typeof a.when, a.when instanceof Date, (a.when as Date).getTime(), String(a.link), JSON.stringify(a.link), (b.when as Date).toISOString(), String(b.link)]).toEqual([
+      2, 'object', true, 1797337800000, 'https://example.com/score?id=7', '"https://example.com/score?id=7"', '2027-01-02T03:04:05.000Z', 'https://b.example/x',
+    ]);
+    // (a date read is a copy, as a QDateTime is; a text that is not a date, an invalid one)
+    (a.when as Date).setFullYear(2000);
+    again.setProperty(0, 'when', 'next week');
+    expect([(at(again, 0).when as Date).getTime(), (b.when as Date).getTime()]).toEqual([NaN, Date.UTC(2027, 0, 2, 3, 4, 5)]);
+    // (with dynamicRoles, an array is a ListModel too)
+    const loose = listModel([{ list: [{ x: 1 }] }], warn, true).model as Model;
+    at(loose, 0).other = [{ y: 2 }, { y: 3 }];
+    expect([(at(loose, 0).list as Model).count, ((at(loose, 0).other as Model).get(1) as Record<string, unknown>).y, JSON.stringify(loose)]).toEqual([1, 3, '[{"list":[{"x":1}],"other":[{"y":2},{"y":3}]}]']);
+  });
+
+  it("runs My Nested: the lists in its ListModel's items, a nested delegate writing them, a JavaScript list's delegates writing modelData, dates and addresses in a later run", async () => {
+    const { openQmlWindow } = await import('../../leve/src/qmlWindow');
+    const run = async (accept: string, ids: Record<string, unknown>, more: object) => {
+      let back: Record<string, unknown> | null = null;
+      const args = JSON.parse(JSON.stringify({ source: nestedQml(), qml: true, func: '__leveAccept', accept, ids, title: 'T', ...more }));
+      runPlugin(args as Parameters<typeof runPlugin>[0], ask, quiet, () => {}, (b) => (back = JSON.parse(JSON.stringify(b))));
+      return back;
+    };
+    openQmlWindow(nestedQml(), 'My Nested', run, 'nested', async () => null);
+    await settle();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog.pw-qml')!;
+    expect(dialog.querySelector('.pw-qml-note')).toBeNull();
+    const labels = () => [...dialog.querySelectorAll<HTMLElement>('.pw-qml-body *')].filter((e) => e.children.length === 0 && /^(- |\w+ \(\d+\)$)/.test(e.textContent ?? '')).map((e) => e.textContent);
+    expect(labels()).toEqual(['Woodwinds (2)', '- Flute 2', '- Oboe 1', 'Brass (1)', '- Horn 0', 'Strings (0)']);
+    expect(dialog.textContent).toContain('First: Flute');
+    const button = (text: string) => [...dialog.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === text)!;
+    const press = (text: string) => [...dialog.querySelectorAll<HTMLElement>('.pw-qml-press')].find((e) => e.textContent === text)!;
+    press('- Flute 2').click();
+    await settle();
+    button('p').click();
+    await settle();
+    button('n1').click();
+    await settle();
+    expect([button('p!'), button('n11'), button('mf')].every(Boolean)).toBe(true);
+    button('Nested').click();
+    await settle();
+    // (as the prototype's window showed it, .cache/leve/l10q13/oracle/s8.png)
+    expect(labels()).toEqual(['Woodwinds (3)', '- Flute 3', '- Oboe 3', '- Piccolo 1', 'Brass (1)', '- Horn in F 0', 'Strings (2)', '- Violin 0', '- Viola 0', 'Keys (3)', '- Piano 0', '- Celesta 1', '-  0']);
+    expect(dialog.textContent).toContain(`Nested: ${prototype()[0]}`);
+    button('Later').click();
+    await settle();
+    expect(dialog.textContent).toContain(`Later: ${prototype()[1]}`);
+    expect(quiet.warn).toHaveBeenCalledWith('[plugin]', "ListModel: Can't assign to existing role 'name' of different type [String -> List]");
   });
 });

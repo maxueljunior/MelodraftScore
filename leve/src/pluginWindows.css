@@ -467,7 +467,8 @@ html:is(:lang(ja), :lang(zh)) :is(.pw-tunings, .pw-configure) > legend {
 .pw-qml-label {
   margin: 0;
   max-width: 65ch;
-  white-space: pre-line;
+  /* (item L10q13: a QML Text keeps its spaces, as "-  0") */
+  white-space: pre-wrap;
 }
 .pw-qml-off {
   color: var(--ink-soft);

@@ -28,6 +28,7 @@ import { encodePixels, replay, type Picture, type Pixels, type Replay } from './
 import { t } from './i18n';
 import type { PluginWrite } from './pluginRuntime';
 import { BUTTON_TYPES, buttonBoxModel, parseQml, typeName, type QmlNode } from './qmlTree';
+import { packValues, unpackValues } from './qmlValues';
 
 /** Runs `accept` (the code of a handler, or what the window runs when it opens) in the worker with the controls, by
  *  their ids; gives the controls back as the script left them (with `__root`, `__quit`, `__bound` and `__writes`), or
@@ -283,6 +284,9 @@ interface Control {
   /** Item L10q11: the section labels kept at the view's start (CurrentLabelAtStart) and end (NextLabelAtEnd), by
    *  section */
   sticky?: { current: Map<string, Control>; next: Map<string, Control>; of: string[]; flags: number };
+  /** Item L10q13: a Repeater's or a ListView's items whose delegate's script changed its modelData or its roles (a
+   *  JavaScript list or a number as the model), by index; forgotten when the model changes */
+  rows?: Map<number, { modelData?: unknown; roles?: Record<string, unknown> }>;
 }
 
 /** Opens the window of a user's plugin (`qml`: its file). `store`: where its Settings without a category are kept.
@@ -353,18 +357,43 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
       count: { get: () => items.length, configurable: true },
       get: { value: (index: unknown) => items[Math.trunc(Number(index))], configurable: true },
     });
+    // (item L10q13: a role that is a list is a ListModel in the item, with its count and get(i) too)
+    for (const item of items) {
+      if (typeof item !== 'object' || item === null) continue;
+      for (const v of Object.values(item)) if (Array.isArray(v)) asListModel(v as Record<string, unknown>[]);
+    }
     return items;
   }
-  /** A ListModel's ListElements, each as its properties */
+  /** A ListModel's ListElements, each as its properties (item L10q13: a property that is a list of ListElements, or
+   *  `[]`, is a ListModel in the item, with the same roles in every item, as QQmlListModelParser makes them; a role an
+   *  element was not given reads as its type's empty value) */
   function elementsOf(model: QmlNode): Record<string, unknown>[] {
-    return model.children.map((element) => {
-      const item: Record<string, unknown> = {};
-      for (const [name, expr] of element.props) {
-        const v = evaluate(expr, GLOBALS, {});
-        if (v !== FAILED) item[name] = v;
-      }
-      return item;
-    });
+    type Roles = Map<string, { empty: unknown; sub?: Roles }>;
+    const made: [Record<string, unknown>[], Roles][] = [];
+    const read = (elements: QmlNode[], roles: Roles): Record<string, unknown>[] => {
+      const items = elements.map((element) => {
+        const item: Record<string, unknown> = {};
+        // (its properties last to first: the order Qt makes the roles in, and a script reads them, as Object.keys and
+        // JSON.stringify of get(i) show in the prototype)
+        for (const [name, expr] of [...element.props].reverse()) {
+          const nested = /^\[\s*[A-Z][\w.]*\s*\{/.test(expr) ? parseQml(`ListModel {${expr.slice(1, expr.lastIndexOf(']'))}}`)?.root.children : null;
+          const v = nested ? nested : evaluate(expr, GLOBALS, {});
+          if (v === FAILED) continue;
+          const role = roles.get(name) ?? { empty: typeof v === 'string' ? '' : typeof v === 'number' ? 0 : typeof v === 'boolean' ? false : undefined };
+          roles.set(name, role);
+          if (Array.isArray(v)) item[name] = read(nested ?? [], (role.sub ??= new Map()));
+          else item[name] = v;
+        }
+        return item;
+      });
+      made.push([items, roles]);
+      return items;
+    };
+    const items = read(model.children, new Map());
+    for (const [list, roles] of made) {
+      for (const item of list) for (const [name, role] of roles) if (!(name in item) && role.empty !== undefined) item[name] = role.empty;
+    }
+    return items;
   }
   findModels(qmlFile.root);
   /** A Repeater's or ListView's delegate: its `delegate` (an object, or a Component's id), or its first child */
@@ -422,7 +451,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     if (model && model.id && listModels[model.id]) c.bindings.set('model', model.id);
     else if (model) {
       c.bindings.delete('model');
-      s.model = elementsOf(model);
+      s.model = asListModel(elementsOf(model));
     }
     const modelId = c.bindings.get('model')?.trim() ?? '';
     if (modelId in listModels) {
@@ -461,6 +490,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     const made = JSON.stringify(list);
     if (made === c.made) return false;
     c.made = made;
+    c.rows = new Map();
     const old = new Set<Control>();
     const inside = (p: Control): void => {
       for (const o of controls) {
@@ -519,16 +549,22 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
           const label = made_(sectionLabel, `__s${index}_`, { section });
           if (label) c.sections!.set(index, label);
         }
-        const ctx = (): Record<string, unknown> => ({
-          ...(c.ctx?.() ?? {}),
-          ...roles,
-          index,
-          modelData: item,
-          model: { ...roles, index, modelData: item },
-          ...(list_
-            ? { ListView: { ...LIST_VIEW, isCurrentItem: Number(s.currentIndex) === index, view: s, section, previousSection: previous, nextSection: sectionOf[index + 1] ?? '' } }
-            : {}),
-        });
+        // (item L10q13: what the delegate's script changed, when the model is a JavaScript list: its modelData, its roles)
+        const ctx = (): Record<string, unknown> => {
+          const over = c.rows?.get(index);
+          const data = over && 'modelData' in over ? over.modelData : item;
+          const row = over?.roles ? { ...roles, ...over.roles } : roles;
+          return {
+            ...(c.ctx?.() ?? {}),
+            ...row,
+            index,
+            modelData: data,
+            model: { ...row, index, modelData: data },
+            ...(list_
+              ? { ListView: { ...LIST_VIEW, isCurrentItem: Number(s.currentIndex) === index, view: s, section, previousSection: previous, nextSection: sectionOf[index + 1] ?? '' } }
+              : {}),
+          };
+        };
         const at = controls.length;
         walk(delegate, c, { ctx, locals: new Map(c.locals ?? []), prefix: `__i${c.key}_${index}`, count: 0 });
         if (controls.length > at) c.instances.push(controls[at]);
@@ -705,11 +741,32 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     if (ctx.ListView && typeof ctx.ListView === 'object') ctx.ListView = { ...LIST_VIEW, isCurrentItem: (ctx.ListView as { isCurrentItem: boolean }).isCurrentItem };
     const locals = [...(c.locals ?? [])].map(([id, key]) => `${id}: ${key}`).join(', ');
     const names = `Object.assign(${JSON.stringify(ctx)}, { ${locals} })`;
-    // (item L10q12: in a delegate of a ListModel's view, its roles written back to the ListModel)
+    // (item L10q12: in a delegate of a ListModel's view, its roles written back to the ListModel; item L10q13: also of
+    // a ListModel in a role of another one's item; in a delegate of a JavaScript list or a number, its modelData and
+    // its row's roles, for this view)
+    const view = viewOf(c);
+    const path = view ? modelPath(view) : null;
+    const scoped = path ? `__leveRow(${names}, ${JSON.stringify(path)})` : view ? `__leveData(${names}, ${JSON.stringify(view.key)})` : names;
+    return `with (${scoped}) { ${inner} }`;
+  };
+  /** The Repeater or ListView whose delegate `c` is in */
+  const viewOf = (c: Control): Control | null => {
     let view = c.parent;
     while (view && view.kind !== 'list' && view.kind !== 'repeat') view = view.parent;
-    const modelId = view ? state[view.key]?.__model : undefined;
-    return `with (${typeof modelId === 'string' ? `__leveRow(${names}, ${JSON.stringify(modelId)})` : names}) { ${inner} }`;
+    return view;
+  };
+  /** Item L10q13: where a view's ListModel is, for the worker: a ListModel's id, then for a ListModel in a role of
+   *  an item, that item's index and the role (`model: members` or `model: model.members` in a delegate); null when
+   *  the model is not a ListModel */
+  const modelPath = (view: Control): unknown[] | null => {
+    const id = state[view.key]?.__model;
+    if (typeof id === 'string') return [id];
+    const role = /^(?:model\.)?([A-Za-z_$][\w$]*)$/.exec(view.bindings.get('model')?.trim() ?? '')?.[1];
+    const outer = viewOf(view);
+    const ctx = view.ctx?.() ?? {};
+    if (!role || !outer || !Array.isArray(ctx[role]) || typeof ctx.index !== 'number') return null;
+    const up = modelPath(outer);
+    return up ? [...up, ctx.index, role] : null;
   };
   /** A handler as a function, with the signal's parameters */
   const functionOf = (c: Control, name: string, code: string): string =>
@@ -794,7 +851,8 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
       // (item L10q11: a ListModel as the script left it; the lists that show it are made again)
       const model = value as { listModel?: unknown; items?: unknown } | null;
       if (key in listModels && model?.listModel === true && Array.isArray(model.items)) {
-        listModels[key] = asListModel(model.items as Record<string, unknown>[]);
+        // (item L10q13: its dates and addresses made again, and the ListModels in its items)
+        listModels[key] = asListModel(unpackValues(model.items) as Record<string, unknown>[]);
         listModelRoles[key].roles = (model as { roles?: unknown }).roles ?? [];
         continue;
       }
@@ -807,6 +865,17 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
         set(c, name, v);
         if (c.kind === 'radio' && name === 'checked' && v === true) exclusive(c);
       }
+    }
+    // (item L10q13: what a delegate of a JavaScript list changed: its modelData, its row's roles)
+    const rows = (typeof back.__rows === 'object' && back.__rows !== null ? back.__rows : {}) as Record<string, { modelData?: unknown; roles?: Record<string, unknown> }>;
+    for (const [at, row] of Object.entries(rows)) {
+      const [key, index] = at.split('\n');
+      const view = byKey.get(key);
+      if (!view) continue;
+      const over = (view.rows ??= new Map()).get(Number(index)) ?? {};
+      if ('modelData' in row) over.modelData = row.modelData;
+      if (row.roles) over.roles = { ...over.roles, ...row.roles };
+      view.rows.set(Number(index), over);
     }
     if (back.__root && typeof back.__root === 'object') root = back.__root as Record<string, unknown>;
     // (what its FileIO objects wrote: kept for the next read, and saved where its FileDialog said)
@@ -831,7 +900,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     const code = [before, accept, after].filter(Boolean).join('\n');
     const sent = idsOf();
     // (item L10q11: the ListModels with an id, which the script may change)
-    for (const [id, items] of Object.entries(listModels)) if (!(id in sent)) sent[id] = { listModel: true, items: JSON.parse(JSON.stringify(items)) as unknown, ...listModelRoles[id] };
+    for (const [id, items] of Object.entries(listModels)) if (!(id in sent)) sent[id] = { listModel: true, items: packValues(items), ...listModelRoles[id] };
     // (item L10q10: each canvas's pixels and the pictures it loaded, for getImageData)
     if (reads) {
       for (const [key, canvas] of canvases) {
@@ -926,7 +995,8 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     if (own.length === 1) {
       const code = c.node.handlers.get(own[0])!;
       const done = simple(functionOf(c, own[0], code));
-      if (done) {
+      // (not a name of its delegate's model, as modelData = …: item L10q13, the worker's)
+      if (done && done[0] in state[c.key]) {
         const [name, from] = done;
         set(c, name, from === 'not' ? !state[c.key][name] : args[from]);
         if (c.kind === 'radio' && name === 'checked' && state[c.key].checked === true) exclusive(c);
@@ -1485,7 +1555,15 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
       }
       case 'label': {
         const p = make('p', 'pw-qml-label');
-        c.paint = () => (p.textContent = String(s.text ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ''));
+        // (item L10q13: a plain text keeps its spaces and line ends; one with tags is read as Qt's StyledText: its
+        // spaces and line ends are one space, <br> a line end, and the entities their characters)
+        const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ' };
+        c.paint = () => {
+          const raw = String(s.text ?? '');
+          p.textContent = /<\/?[a-z][^>]*>/i.test(raw)
+            ? raw.replace(/\s+/g, ' ').trimStart().replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&(amp|lt|gt|quot|nbsp);/g, (_, e: string) => ENTITIES[e])
+            : raw;
+        };
         c.el = p;
         return p;
       }
