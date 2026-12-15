@@ -4251,7 +4251,8 @@ test.describe('light version', () => {
   };
   const playState = (page: Page) =>
     page.evaluate(() => (window as unknown as { levePlayState(): Promise<{ secs: number; total: number; status: string }> }).levePlayState());
-  const openShort = async (page: Page, file: string | { name: string; mimeType: string; buffer: Buffer }) => {
+  /** `pages`: the pages drawn once it is open (the ones in view at 1280×800) */
+  const openShort = async (page: Page, file: string | { name: string; mimeType: string; buffer: Buffer }, pages = 1) => {
     await page.locator('#file').setInputFiles(file);
     const name = typeof file === 'string' ? file.split('/').pop()! : file.name;
     // An import, or a file without its score's <open>, opens not saved ("*", item L5l13), and the name of an import
@@ -4260,7 +4261,7 @@ test.describe('light version', () => {
     const title = escape(name.replace(/\.[^.]+$/, ''));
     const suffix = escape(/\.[^.]+$/.exec(name)?.[0] ?? '');
     await expect(page.locator('[role="tab"][aria-selected="true"]:not(.prop-tab)')).toHaveText(new RegExp(`^\\*?${title}(${suffix})?$`), { timeout: 60_000 });
-    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(pages, { timeout: 60_000 });
   };
   const playAndWait = async (page: Page) => {
     await page.getByRole('button', { name: 'Tocar' }).click();
@@ -6384,12 +6385,14 @@ test.describe('light version', () => {
   // unchanged, the whole file is the prototype's (tests/fixtures/audio-midi/proto-audiosettings/).
   test("saved unchanged, audiosettings.json is the prototype's, with its tracks in the same order", async ({ page }) => {
     await start(page);
-    for (const [name, file] of [
-      ['rich-fixture', 'tests/fixtures/rich-fixture.mscz'],
-      ['guitar-bends', 'tests/fixtures/staff-type/guitar-bends.mscz'],
-      ['real-template-symphony', 'tests/fixtures/new-score/real-template-symphony.mscz'],
-    ]) {
-      await openShort(page, file);
+    // (item L10q12: the symphony's second page starts inside the view, so two pages are drawn; waiting for one only
+    // passed when the check came between the two)
+    for (const [name, file, pages] of [
+      ['rich-fixture', 'tests/fixtures/rich-fixture.mscz', 1],
+      ['guitar-bends', 'tests/fixtures/staff-type/guitar-bends.mscz', 1],
+      ['real-template-symphony', 'tests/fixtures/new-score/real-template-symphony.mscz', 2],
+    ] as const) {
+      await openShort(page, file, pages);
       const expected = readFileSync(`tests/fixtures/audio-midi/proto-audiosettings/${name}.json`, 'utf8');
       expect((await dumpOf(page)).files['audiosettings.json'], name).toBe(expected);
     }
@@ -16692,6 +16695,56 @@ test.describe('light version', () => {
     await expect(win).toBeHidden();
     const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
     const prototype = Buffer.from(readFileSync('tests/fixtures/plugins/list-model-flute-change.mscx', 'utf8').replace(/\r\n/g, '\n'), 'utf8').toString('latin1');
+    await expect.poll(mscx).toBe(prototype);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  // Item L10q12: a ListModel's roles kept in their types (and one with dynamicRoles), a delegate that writes its
+  // model's roles (model.name = …, model.desks = "7"), the list's currentSection and onCurrentSectionChanged as it
+  // scrolls, and toDataURL as JPEG, TIFF and XPM. The .mscx Apply makes is the prototype's (.cache/leve/l10q12/proto.mjs).
+  test("Plugins: a user's plugin's typed ListModel roles, a delegate writing its model, currentSection and toDataURL as JPEG and XPM", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    await context.addInitScript(() => localStorage.setItem('leve.plugins', '["musescore://extensions/v1/my roles/myroles.qml"]'));
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await start(page);
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Gerenciar plugins...' }).click();
+    const home = page.locator('[data-home="plugins"]');
+    await home.locator('input[webkitdirectory]').setInputFiles('tests/fixtures/plugins/user-windows/My Roles');
+    await expect(home.locator('.plug-note')).toHaveText('Instalado: My Roles.');
+
+    await openShort(page, 'tests/fixtures/import-names/real-pt-ms1-flute.mscz.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Ferramentas de composição/arranjo', exact: true }).click();
+    await page.getByRole('menu', { name: 'Ferramentas de composição/arranjo', exact: true }).getByRole('menuitem', { name: 'My Roles', exact: true }).click();
+    const win = page.getByRole('dialog', { name: 'My Roles' });
+    await expect(win).toBeVisible();
+    await expect(win.locator('.pw-qml-note')).toHaveCount(0);
+    await expect(win.getByText('Section: Woodwinds')).toBeVisible();
+    const list = win.getByRole('list');
+    const rows = list.getByRole('listitem');
+    await expect(rows).toHaveText(['Flute 1', 'Oboe 1', 'Clarinet 2', 'Horn 2', 'Trumpet 1', 'Trombone 1', 'Violin 4', 'Viola 3', 'Cello 2']);
+
+    // Roles: the two ListModels, as the prototype's
+    await win.getByRole('button', { name: 'Roles' }).click();
+    await expect(win.getByText('Typed: 2 5 number 3 0 true false true 5 string two true true')).toBeVisible();
+    // The delegate writes its model: the name, and "7" made a number
+    await rows.nth(0).locator('.pw-qml-press').click();
+    await expect(rows.nth(0)).toHaveText('Flute* 7');
+    // Scrolled to the brass: the current section changes, and its handler runs
+    await list.evaluate((e, y) => (e.scrollTop = y), await rows.nth(3).evaluate((e: HTMLElement) => e.offsetTop + 2));
+    await expect(win.getByText('Section: Brass')).toBeVisible();
+
+    // Apply: what the script read, and the canvas as Qt's JPEG and XPM writers write it
+    await win.getByRole('button', { name: 'Apply' }).click();
+    await expect(win).toBeHidden();
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
+    const prototype = Buffer.from(readFileSync('tests/fixtures/plugins/roles-flute-proto.mscx', 'utf8').replace(/\r\n/g, '\n'), 'utf8').toString('latin1');
     await expect.poll(mscx).toBe(prototype);
     expect(errors).toEqual([]);
     await context.close();

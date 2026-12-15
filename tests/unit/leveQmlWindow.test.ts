@@ -659,7 +659,8 @@ describe('openQmlWindow, item L10q11', () => {
     (m.get(0) as Record<string, unknown>).name = 'first';
     m.set(m.count, { name: 'E' });
     m.set(0, { extra: 1 });
-    expect(items()).toEqual([{ name: 'first', extra: 1 }, { name: 'C' }, { name: 'Z' }, { name: 'D' }, { name: 'E' }]);
+    // (item L10q12: a role the others were not given reads as its type's empty value)
+    expect(items()).toEqual([{ name: 'first', extra: 1 }, { name: 'C', extra: 0 }, { name: 'Z', extra: 0 }, { name: 'D', extra: 0 }, { name: 'E', extra: 0 }]);
     expect([m.count, m.get(5), m.get(-1)]).toEqual([5, undefined, undefined]);
     m.remove(4, 2);
     m.insert(9, { name: 'x' });
@@ -680,7 +681,7 @@ describe('openQmlWindow, item L10q11', () => {
   });
 
   it("writes a canvas's pixels as Qt's PPM, BMP and PNG writers (the prototype's toDataURL for My List Model)", async () => {
-    const { imageDataUrl } = await import('../../leve/src/qmlCanvas');
+    const { imageDataUrl } = await import('../../leve/src/qmlImageWriters');
     const { inflateSync } = await import('node:zlib');
     // (red, green, blue over red, green and nothing: My List Model's canvas)
     const image = { width: 3, height: 2, data: new Uint8ClampedArray([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 0, 0]) };
@@ -721,7 +722,10 @@ describe('openQmlWindow, item L10q11', () => {
     expect(shown()).toEqual(['Instruments', 'Woodwinds', 'Alto flute!', 'Piccolo', 'Bass clarinet', 'Brass', 'Horn', 'Trumpet', 'Trombone', 'Strings', 'Violin', 'Cello', 'Harp', '9 instruments']);
     expect(quiet.warn).toHaveBeenCalledWith('[plugin]', 'ListModel: remove: indices [42 - 43] out of range [0 - 9]');
 
-    // In the worker: the list's headerItem and footerItem, and the canvas's picture as the page drew it
+    // In the worker: the list's headerItem and footerItem, and the canvas's picture as the page drew it (item L10q12:
+    // with the image writers the worker loads first)
+    const { setImageWriters } = await import('../../leve/src/pluginRuntime');
+    setImageWriters(await import('../../leve/src/qmlImageWriters'));
     let back: Record<string, unknown> = {};
     runPlugin(
       {
@@ -740,5 +744,113 @@ describe('openQmlWindow, item L10q11', () => {
     // (no OffscreenCanvas here: the pixels are not read, so the PPM's one pixel is empty; e2e reads them)
     expect((back.out as { text: string }).text).toBe('Head|Foot|true|1|data:image/x-portable-pixmap;base64,UDYKMSAxCjI1NQoAAAA=');
     expect(back.list).not.toHaveProperty('model');
+  });
+});
+
+describe('openQmlWindow, item L10q12', () => {
+  const rolesQml = (): string => readFileSync(`${fixtures}/My Roles/myroles.qml`, 'utf8');
+  /** The staff text My Roles wrote in the prototype (.cache/leve/l10q12/proto.mjs), split at " | " */
+  const prototype = (): string[] => /<StaffText>[\s\S]*?<text>([\s\S]*?)<\/text>/.exec(readFileSync('tests/fixtures/plugins/roles-flute-proto.mscx', 'utf8'))![1].split(' | ');
+  const quiet = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+  const ask = (request: string): string => (request === 'enums' ? '{"v": {}}' : '{"v": null}');
+  beforeEach(() => {
+    document.body.replaceChildren();
+    quiet.warn.mockClear();
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    const proto = HTMLDialogElement.prototype as unknown as { show: () => void; close: () => void };
+    proto.show = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    proto.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
+    (HTMLCanvasElement.prototype as unknown as { getContext: () => unknown }).getContext = () =>
+      new Proxy({} as Record<string, unknown>, { get: (target, name) => (name in target ? target[name as string] : () => undefined) });
+  });
+  const settle = async () => {
+    for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+
+  it("writes a canvas's pixels as Qt's JPEG and XPM writers, and TIFF as the app without a TIFF writer (My Roles)", async () => {
+    const { imageDataUrl } = await import('../../leve/src/qmlImageWriters');
+    // (My Roles's canvas: white, blue, orange and green rectangles; two columns left transparent at the top)
+    const data = new Uint8ClampedArray(19 * 17 * 4);
+    const fill = (x: number, y: number, w: number, h: number, rgb: number[]) => {
+      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) data.set([...rgb, 255], (j * 19 + i) * 4);
+    };
+    fill(0, 0, 17, 17, [255, 255, 255]);
+    fill(2, 3, 9, 7, [0x1f, 0x3e, 0x9e]);
+    fill(8, 6, 11, 11, [0xff, 0x88, 0x00]);
+    fill(0, 12, 5, 5, [0x20, 0xc0, 0x40]);
+    const image = { width: 19, height: 17, data };
+    const [, , , , jpeg, tiff, xpm] = prototype();
+    expect(imageDataUrl(image, 'image/jpeg')).toBe(jpeg);
+    expect(imageDataUrl(image, 'image/tiff')).toBe(tiff);
+    expect(imageDataUrl(image, 'image/xpm')).toBe(xpm);
+    expect(tiff).toBe('data:image/tiff;base64,');
+    // (a half-transparent pixel: its colour premultiplied, as the canvas's QImage keeps it)
+    const half = { width: 1, height: 1, data: new Uint8ClampedArray([255, 0, 0, 128]) };
+    expect(Buffer.from(imageDataUrl(half, 'image/xpm').split(',')[1], 'base64').toString()).toContain('". c #800000"');
+  });
+
+  it("keeps a ListModel's roles in the type they were made with, unless dynamicRoles (the prototype's warnings)", async () => {
+    const { listModel } = await import('../../leve/src/pluginRuntime');
+    const warnings: string[] = [];
+    type Model = Record<string, (...a: unknown[]) => unknown> & { count: number };
+    const fixed = listModel([], (w) => warnings.push(w)).model as Model;
+    const loose = listModel([], (w) => warnings.push(w), true).model as Model;
+    // (My Roles's Roles button)
+    fixed.append({ a: 1, b: 'x' });
+    fixed.append({ a: 'two', c: true });
+    fixed.setProperty(0, 'a', '5');
+    fixed.setProperty(0, 'b', 3);
+    (fixed.get(1) as Record<string, unknown>).b = 4;
+    fixed.setProperty(0, 'c', true);
+    fixed.set(0, { c: null });
+    loose.append({ a: 1 });
+    loose.append({ a: 'two', c: true });
+    loose.setProperty(0, 'a', '5');
+    const f = (i: number) => fixed.get(i) as Record<string, unknown>;
+    const l = (i: number) => loose.get(i) as Record<string, unknown>;
+    const typed = [fixed.count, f(0).a, typeof f(0).a, f(0).b, f(1).a, f(1).b === '', f(0).c, f(1).c, l(0).a, typeof l(0).a, l(1).a, l(0).c === undefined, l(1).c].join(' ');
+    expect(typed).toBe(prototype()[0]);
+    expect(warnings).toEqual([
+      "Can't assign to existing role 'a' of different type [String -> Number]",
+      "Can't assign to existing role 'a' of different type [String -> Number]",
+      "Can't assign to existing role 'b' of different type [Number -> String]",
+    ]);
+    // (the rest, by qqmllistmodel.cpp: a null member of a new item, an array given alone, the roles kept for the next run)
+    fixed.append({ d: null });
+    fixed.setProperty(0, 'e', [1]);
+    expect(warnings.slice(3)).toEqual(['d is null. Adding an object with a null member does not create a role for it.', "Can't create role for unsupported data type"]);
+    const again = listModel([{ a: 7 }], () => {}, false, [['a', 'Number'], ['z', 'Bool']]);
+    expect(again.items()).toEqual([{ a: 7, z: false }]);
+    expect(again.roles()).toEqual([['a', 'Number'], ['z', 'Bool']]);
+  });
+
+  it("runs My Roles: a delegate writes its model's roles, and the list's currentSection", async () => {
+    const { openQmlWindow } = await import('../../leve/src/qmlWindow');
+    const run = async (accept: string, ids: Record<string, unknown>, more: object) => {
+      let back: Record<string, unknown> | null = null;
+      const args = JSON.parse(JSON.stringify({ source: rolesQml(), qml: true, func: '__leveAccept', accept, ids, title: 'T', ...more }));
+      runPlugin(args as Parameters<typeof runPlugin>[0], ask, quiet, () => {}, (b) => (back = b));
+      return back;
+    };
+    openQmlWindow(rolesQml(), 'My Roles', run, 'roles', async () => null);
+    await settle();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog.pw-qml')!;
+    expect(dialog.querySelector('.pw-qml-note')).toBeNull();
+    expect(dialog.textContent).toContain('Section: Woodwinds');
+    const list = dialog.querySelector<HTMLElement>('.pw-qml-list')!;
+    const rows = () => [...list.querySelectorAll<HTMLElement>('[role="listitem"]')].map((e) => e.textContent);
+    expect(rows().slice(0, 3)).toEqual(['Flute 1', 'Oboe 1', 'Clarinet 2']);
+    list.querySelector<HTMLElement>('[role="listitem"] .pw-qml-press')!.click();
+    await settle();
+    expect(rows().slice(0, 3)).toEqual(['Flute* 7', 'Oboe 1', 'Clarinet 2']);
+    expect(quiet.warn).toHaveBeenCalledWith('[plugin]', "ListModel: Can't assign to existing role 'desks' of different type [String -> Number]");
+    [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Roles')!.click();
+    await settle();
+    expect(dialog.textContent).toContain(`Typed: ${prototype()[0]}`);
   });
 });

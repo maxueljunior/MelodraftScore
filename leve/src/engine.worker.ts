@@ -30,7 +30,7 @@ import type { PatternTileAt } from './svgLayer';
 import type { SvgFaceOf } from './svgImage';
 import type { FilterAt } from './svgFilter';
 import { fontForBrowser } from './fonts';
-import { runPlugin, type PluginMessage, type PluginRun } from './pluginRuntime';
+import { runPlugin, setImageWriters, type PluginMessage, type PluginRun } from './pluginRuntime';
 import { displayNameOf, looksUpInstrumentsByName, zipEntries } from './scoreVersion';
 import {
   OPEN_SUFFIXES,
@@ -1149,6 +1149,8 @@ async function putBack(parts: PartsKept | undefined, mixer: string | undefined, 
   // note input
   const edits = parts?.ops.some((op) => op[0] === 'edit');
   if (edits) await loadPart('edit');
+  // (item L10q12: a plugin run again that calls Canvas.toDataURL: its image writers first)
+  if (parts?.ops.some((op) => op[0] === 'edit' && op[1] === 'plugin-run' && String(op[3]).includes('toDataURL'))) setImageWriters(await import('./qmlImageWriters'));
   if (parts && !replayOps(parts.ops, true)) {
     // Item L7i: a key done again with one layout did not change the score as when it was pressed (the one layout may
     // have made another undo stack): the score is opened again and the keys done again each with its layout, as before
@@ -2670,6 +2672,8 @@ async function handle(data: EngineRequest): Promise<void> {
         // then it is MuseScore's clipboard here too, as the desktop has only the system's
         if (TAKES_CLIPBOARD.has(data.code) && data.clipboard !== undefined) clipboard = data.clipboard;
         const args = TAKES_CLIPBOARD.has(data.code) ? clipboard : (data.args ?? '');
+        // (item L10q12: the image writers of Canvas.toDataURL, for a plugin that calls it, before its script runs)
+        if (data.code === 'plugin-run' && args.includes('toDataURL')) setImageWriters(await import('./qmlImageWriters'));
         const e = engine;
         const messages: PluginMessage[] = [];
         pluginMessages = messages;

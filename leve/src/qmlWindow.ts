@@ -113,6 +113,8 @@ const DEFAULTS: Record<Kind, Record<string, unknown>> = {
     model: 0, count: 0, currentIndex: -1, spacing: 0, orientation: 2, width: NaN, height: NaN, implicitHeight: NaN, highlightFollowsCurrentItem: true,
     // (item L10q11: QQuickListView's speeds of its highlight, in pixels a second, and its durations, -1 for none)
     highlightMoveVelocity: 400, highlightMoveDuration: -1, highlightResizeVelocity: 400, highlightResizeDuration: -1,
+    // (item L10q12: the section at the view's start)
+    currentSection: '',
   },
   image: { __image: true, source: '', fillMode: 0, width: NaN, height: NaN, 'sourceSize.width': NaN, 'sourceSize.height': NaN },
   canvas: { width: NaN, height: NaN, available: true, canvas: true },
@@ -335,8 +337,13 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   findComponents(qmlFile.root);
   // ListModels with an id (ListModel { id: notes; ListElement { … } }), which a model may name: their items
   const listModels: Record<string, Record<string, unknown>[]> = {};
+  /** Item L10q12: each ListModel's dynamicRoles, and the roles the worker gave it (their types), for the next run */
+  const listModelRoles: Record<string, { dynamicRoles: boolean; roles: unknown }> = {};
   const findModels = (node: QmlNode): void => {
-    if (typeName(node) === 'ListModel' && node.id) listModels[node.id] = asListModel(elementsOf(node));
+    if (typeName(node) === 'ListModel' && node.id) {
+      listModels[node.id] = asListModel(elementsOf(node));
+      listModelRoles[node.id] = { dynamicRoles: evaluate(node.props.get('dynamicRoles') ?? 'false', GLOBALS, {}) === true, roles: [] };
+    }
     for (const child of [...node.children, ...node.objects.values()]) findModels(child);
   };
   /** Item L10q11: a ListModel's items as a binding reads them: its `count` and get(i) too (the script changes the
@@ -697,7 +704,12 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     const ctx = { ...(c.ctx?.() ?? {}) };
     if (ctx.ListView && typeof ctx.ListView === 'object') ctx.ListView = { ...LIST_VIEW, isCurrentItem: (ctx.ListView as { isCurrentItem: boolean }).isCurrentItem };
     const locals = [...(c.locals ?? [])].map(([id, key]) => `${id}: ${key}`).join(', ');
-    return `with (Object.assign(${JSON.stringify(ctx)}, { ${locals} })) { ${inner} }`;
+    const names = `Object.assign(${JSON.stringify(ctx)}, { ${locals} })`;
+    // (item L10q12: in a delegate of a ListModel's view, its roles written back to the ListModel)
+    let view = c.parent;
+    while (view && view.kind !== 'list' && view.kind !== 'repeat') view = view.parent;
+    const modelId = view ? state[view.key]?.__model : undefined;
+    return `with (${typeof modelId === 'string' ? `__leveRow(${names}, ${JSON.stringify(modelId)})` : names}) { ${inner} }`;
   };
   /** A handler as a function, with the signal's parameters */
   const functionOf = (c: Control, name: string, code: string): string =>
@@ -783,6 +795,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
       const model = value as { listModel?: unknown; items?: unknown } | null;
       if (key in listModels && model?.listModel === true && Array.isArray(model.items)) {
         listModels[key] = asListModel(model.items as Record<string, unknown>[]);
+        listModelRoles[key].roles = (model as { roles?: unknown }).roles ?? [];
         continue;
       }
       const c = byKey.get(key);
@@ -818,7 +831,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     const code = [before, accept, after].filter(Boolean).join('\n');
     const sent = idsOf();
     // (item L10q11: the ListModels with an id, which the script may change)
-    for (const [id, items] of Object.entries(listModels)) if (!(id in sent)) sent[id] = { listModel: true, items: JSON.parse(JSON.stringify(items)) as unknown };
+    for (const [id, items] of Object.entries(listModels)) if (!(id in sent)) sent[id] = { listModel: true, items: JSON.parse(JSON.stringify(items)) as unknown, ...listModelRoles[id] };
     // (item L10q10: each canvas's pixels and the pictures it loaded, for getImageData)
     if (reads) {
       for (const [key, canvas] of canvases) {
@@ -1271,19 +1284,31 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
             label.style.transform = vertical ? `translateY(${at}px)` : `translateX(${at}px)`;
           }
         };
+        // (item L10q12: its currentSection, the section of the first item that ends after the view's start, as
+        // QQuickListViewPrivate::updateCurrentSection, from "" once the list is laid out; when it changes, the
+        // bindings and onCurrentSectionChanged, as the prototype runs it when the window opens)
+        const syncSection = (): void => {
+          if (!el.isConnected || byKey.get(c.key) !== c) return;
+          const vertical = Number(s.orientation) !== 1;
+          const viewPos = vertical ? box.scrollTop : box.scrollLeft;
+          const top = rows.findIndex((row) => (vertical ? row.offsetTop + row.offsetHeight : row.offsetLeft + row.offsetWidth) > viewPos);
+          const now = rows.length ? (c.sticky?.of[top < 0 ? 0 : top] ?? '') : '';
+          if (now === s.currentSection) return;
+          s.currentSection = now;
+          changed('');
+        };
         let placing = false;
-        box.addEventListener(
-          'scroll',
-          () => {
-            if (placing || !((c.sticky?.flags ?? 1) & 6)) return;
-            placing = true;
-            requestAnimationFrame(() => {
-              placing = false;
-              placeLabels();
-            });
-          },
-          { passive: true },
-        );
+        const place = (): void => {
+          if (placing) return;
+          placing = true;
+          const frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (f: () => void) => setTimeout(f, 16);
+          frame(() => {
+            placing = false;
+            placeLabels();
+            syncSection();
+          });
+        };
+        box.addEventListener('scroll', place, { passive: true });
         /** Where the highlight was last put (its move and resize are animated from there) */
         let highlightAt: [number, number, number, number] | null = null;
         c.paint = () => {
@@ -1327,6 +1352,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
             highlight?.setAttribute('aria-hidden', 'true');
             box.classList.toggle('pw-qml-highlit', !!highlight);
             box.replaceChildren(...all, ...atStart.values(), ...atEnd.values(), ...(highlight ? [highlight] : []));
+            place();
           }
           const current = Number(s.currentIndex);
           rows.forEach((row, i) => {

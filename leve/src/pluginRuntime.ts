@@ -8,7 +8,14 @@
 // (Module.leveRunPlugin). A fraction (apiv1::Fraction) is a value here, with the same arithmetic as the engine's. A QML
 // plugin without a window (Note Names) is read as a script: its properties, its functions and its onRun (qmlScript).
 
-import { CANVAS_DEFAULTS, decodePixels, encodePixels, imageDataUrl, replay, type PixelData, type Pixels } from './qmlCanvas';
+import { CANVAS_DEFAULTS, decodePixels, encodePixels, replay, type PixelData, type Pixels } from './qmlCanvas';
+
+/** Item L10q12: Canvas.toDataURL's writers (qmlImageWriters.ts), loaded by the worker before a run whose plugin calls
+ *  toDataURL (engine.worker.ts), so that the first screen does not download them */
+let imageWriters: { imageDataUrl: (image: PixelData | null, mime: unknown) => string } | null = null;
+export const setImageWriters = (writers: typeof imageWriters): void => {
+  imageWriters = writers;
+};
 import { qmlScript } from './qmlScript';
 import { buttonBoxModel } from './qmlTree';
 
@@ -277,15 +284,115 @@ function textArea(start: Record<string, unknown>): { control: object; state: () 
  *  src/qmlmodels/qqmllistmodel.cpp): `count`, and get, set, setProperty, append, insert, remove, move, clear and sync.
  *  get(i) is the item itself, so that what the script sets on it changes the model; a bad index does nothing but the
  *  warning Qt gives. `items` is what goes back to the page. */
-export function listModel(start: unknown, warn: (text: string) => void = () => {}): { model: object; items: () => Record<string, unknown>[] } {
+export function listModel(
+  start: unknown,
+  warn: (text: string) => void = () => {},
+  dynamicRoles = false,
+  startRoles: unknown = [],
+): { model: object; items: () => Record<string, unknown>[]; roles: () => [string, string][] } {
   const isItem = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-  const copy = (v: Record<string, unknown>): Record<string, unknown> => ({ ...v });
-  const items: Record<string, unknown>[] = (Array.isArray(start) ? start : []).filter(isItem).map(copy);
   const int = (v: unknown): number => Math.trunc(Number(v));
+  // Item L10q12: the roles. Without dynamicRoles (the default), a role's type is fixed when it is first set
+  // (ListLayout::getRoleOrCreate): a value of another type is refused with Qt's warning (from an object: set, append,
+  // insert), converted (a single value: setProperty, a delegate's model.<role> = …) or left out with no warning (a
+  // property of get(i)); an item reads a role it was not given as the type's empty value. With dynamicRoles, any value.
+  // (the roles of the run before: the page keeps them between runs)
+  const roles = new Map<string, string>(Array.isArray(startRoles) ? startRoles.filter((r): r is [string, string] => Array.isArray(r) && r.length === 2) : []);
+  /** A value's role type, as ListModel::set and ListLayout::getRoleOrCreate(QVariant) name it (null: none) */
+  const typeOf = (v: unknown): string | null =>
+    typeof v === 'string' ? 'String'
+    : typeof v === 'number' ? 'Number'
+    : typeof v === 'boolean' ? 'Bool'
+    : Array.isArray(v) ? 'List'
+    : v instanceof Date ? 'DateTime'
+    : typeof v === 'function' ? 'Function'
+    : isItem(v) ? 'VariantMap'
+    : null;
+  const EMPTY: Record<string, unknown> = { String: '', Number: 0, Bool: false };
+  /** The role, made with `type` the first time; Qt's warning when it has another type */
+  const roleOf = (name: string, type: string): string => {
+    const now = roles.get(name);
+    if (now === undefined) roles.set(name, type);
+    else if (now !== type) warn(`Can't assign to existing role '${name}' of different type [${type} -> ${now}]`);
+    return now ?? type;
+  };
+  /** An object's values set on an item (ListModel::set): `inserted`, an item just made (append, insert) */
+  const assign = (item: Record<string, unknown>, value: Record<string, unknown>, inserted: boolean): void => {
+    for (const [name, v] of Object.entries(value)) {
+      if (dynamicRoles) {
+        item[name] = v;
+        continue;
+      }
+      const type = typeOf(v);
+      if (type === null) {
+        if (inserted) warn(`${name} is ${v === null ? 'null' : 'undefined'}. Adding an object with a ${v === null ? 'null' : 'undefined'} member does not create a role for it.`);
+        else if (roles.has(name)) delete item[name];
+        continue;
+      }
+      if (roleOf(name, type) === type) item[name] = v;
+    }
+  };
+  /** One value set (ListModel::setOrCreateProperty, ListElement::setVariantProperty): made the role's type */
+  const setOne = (item: Record<string, unknown>, name: string, v: unknown): void => {
+    if (dynamicRoles) {
+      item[name] = v;
+      return;
+    }
+    const type = typeOf(v);
+    if (type === null || type === 'List') return warn("Can't create role for unsupported data type");
+    const role = roleOf(name, type);
+    if (role === type) item[name] = v;
+    else if (role === 'Number') item[name] = typeof v === 'boolean' ? Number(v) : Number(String(v).trim()) || 0;
+    else if (role === 'String') item[name] = typeof v === 'object' ? '' : String(v);
+    else if (role === 'Bool') item[name] = typeof v === 'string' ? !['', '0', 'false'].includes(v.toLowerCase()) : typeof v === 'number' ? v !== 0 : false;
+    else if (role === 'VariantMap') item[name] = {};
+  };
+  /** An item as it reads: each role, the type's empty value where it has none */
+  const read = (item: Record<string, unknown>): Record<string, unknown> => {
+    if (dynamicRoles) return item;
+    const out: Record<string, unknown> = {};
+    for (const [name, type] of roles) out[name] = name in item ? item[name] : EMPTY[type];
+    return out;
+  };
+  const items: Record<string, unknown>[] = [];
+  for (const start_ of Array.isArray(start) ? start.filter(isItem) : []) {
+    const item: Record<string, unknown> = {};
+    assign(item, start_, true);
+    items.push(item);
+  }
+  /** get(i): what the script reads and sets (ModelObject: a role it has; a value of the role's type) */
+  const views = new WeakMap<Record<string, unknown>, object>();
+  const view = (item: Record<string, unknown>): object => {
+    if (dynamicRoles) return item;
+    let v = views.get(item);
+    if (!v) {
+      v = new Proxy(item, {
+        get: (target, name) => (typeof name === 'string' && roles.has(name) ? read(target)[name] : undefined),
+        set: (target, name, value) => {
+          const role = typeof name === 'string' ? roles.get(name) : undefined;
+          if (role === undefined) return true;
+          if (typeOf(value) === 'List' && role !== 'List') warn(`Can't assign to existing role '${String(name)}' of different type [${role} -> List]`);
+          else if (typeOf(value) === role) target[name as string] = value;
+          return true;
+        },
+        has: (_, name) => typeof name === 'string' && roles.has(name),
+        ownKeys: () => [...roles.keys()],
+        getOwnPropertyDescriptor: (target, name) =>
+          typeof name === 'string' && roles.has(name) ? { value: read(target)[name], writable: true, enumerable: true, configurable: true } : undefined,
+      });
+      views.set(item, v);
+    }
+    return v;
+  };
   /** The items an append or insert adds: an object, or an array of objects */
   const added = (what: string, value: unknown): Record<string, unknown>[] | null => {
-    if (Array.isArray(value)) return value.filter(isItem).map(copy);
-    if (isItem(value)) return [copy(value)];
+    const made = (v: Record<string, unknown>) => {
+      const item: Record<string, unknown> = {};
+      assign(item, v, true);
+      return item;
+    };
+    if (Array.isArray(value)) return value.filter(isItem).map(made);
+    if (isItem(value)) return [made(value)];
     warn(`${what}: value is not an object`);
     return null;
   };
@@ -293,19 +400,19 @@ export function listModel(start: unknown, warn: (text: string) => void = () => {
     get count() { return items.length; },
     get(index: unknown) {
       const i = int(index);
-      return i >= 0 && i < items.length ? items[i] : undefined;
+      return i >= 0 && i < items.length ? view(items[i]) : undefined;
     },
     set(index: unknown, value: unknown) {
       const i = int(index);
       if (!isItem(value)) return warn('set: value is not an object');
       if (i > items.length || i < 0) return warn(`set: index ${i} out of range`);
-      if (i === items.length) items.push(copy(value));
-      else Object.assign(items[i], value);
+      if (i === items.length) items.push(added('set', value)![0]);
+      else assign(items[i], value, false);
     },
     setProperty(index: unknown, property: unknown, value: unknown) {
       const i = int(index);
       if (i >= items.length || i < 0) return warn(`set: index ${i} out of range`);
-      items[i][String(property)] = value;
+      setOne(items[i], String(property), value);
     },
     append(value: unknown) {
       const more = added('append', value);
@@ -331,10 +438,10 @@ export function listModel(start: unknown, warn: (text: string) => void = () => {
     },
     clear() { items.length = 0; },
     sync: () => warn('List sync() can only be called from a WorkerScript'),
-    toJSON: () => items,
+    toJSON: () => items.map(read),
   };
   Object.defineProperty(model, 'toJSON', { enumerable: false });
-  return { model, items: () => JSON.parse(JSON.stringify(items)) as Record<string, unknown>[] };
+  return { model, items: () => JSON.parse(JSON.stringify(items.map(read))) as Record<string, unknown>[], roles: () => [...roles] };
 }
 
 /** Item L10q8: the methods a script calls on a control of a user's plugin's window (QtQuick.Controls' and
@@ -400,7 +507,8 @@ function controlMethods(control: Record<string, unknown>, window: { ids: Record<
       const height = Math.round(Number(control.height) || 0);
       const painted = Array.isArray(control.__pixels) || paint.length > 0;
       const context = methods.getContext('2d') as { __read: (x: number, y: number, w: number, h: number) => PixelData } | null;
-      return imageDataUrl(painted && context && width > 0 && height > 0 ? context.__read(0, 0, width, height) : null, mime ?? 'image/png');
+      if (!imageWriters) return 'data:,';
+      return imageWriters.imageDataUrl(painted && context && width > 0 && height > 0 ? context.__read(0, 0, width, height) : null, mime ?? 'image/png');
     };
     // Item L10q10: the canvas's pictures (QQuickCanvasItem::loadImage): the page loads them after the script, and
     // emits imageLoaded when one is loaded; the ones loaded (`__loaded`) and failed (`__failed`) come from the page
@@ -861,9 +969,12 @@ export function runPlugin(
   // (item L10q11: the window's ListModels with an id, first, which a list's model may be)
   for (const [id, start] of Object.entries(ids)) {
     if (typeof start !== 'object' || start === null || (start as { listModel?: unknown }).listModel !== true) continue;
-    const made = listModel((start as { items?: unknown }).items, (text) => log.warn('[plugin]', `ListModel: ${text}`));
+    // (item L10q12: its dynamicRoles, and the roles it has, kept by the page between runs)
+    const given = start as { items?: unknown; dynamicRoles?: unknown; roles?: unknown };
+    const dynamic = given.dynamicRoles === true;
+    const made = listModel(given.items, (text) => log.warn('[plugin]', `ListModel: ${text}`), dynamic, given.roles);
     ids[id] = made.model;
-    states[id] = () => ({ listModel: true, items: made.items() });
+    states[id] = () => ({ listModel: true, items: made.items(), roles: made.roles(), dynamicRoles: dynamic });
   }
   for (const [id, start] of Object.entries(ids)) {
     if (id === 'errorDialog' || typeof start !== 'object' || start === null || id in states) continue;
@@ -944,6 +1055,31 @@ export function runPlugin(
     // (item L10q9: a window's on…Changed handlers and the bindings evaluated here)
     __leveWatch: watch,
     __leveBound: bound,
+    // (item L10q12: a delegate's names, its model's roles written back to its ListModel: model.<role> = … and
+    // <role> = …, as QQmlDMAbstractItemModelData's properties, through QQmlListModel::setData)
+    __leveRow: (scope: Record<string, unknown>, modelId: unknown) => {
+      const m = ids[String(modelId)] as { get?: (i: number) => Record<string, unknown> | undefined; setProperty?: (i: number, name: string, v: unknown) => void } | undefined;
+      const given = scope.model;
+      if (!m?.get || !m.setProperty || typeof given !== 'object' || given === null) return scope;
+      const index = Number(scope.index);
+      const row: Record<string, unknown> = {};
+      for (const name of Object.keys(given)) {
+        if (name === 'index' || name === 'modelData') {
+          row[name] = (given as Record<string, unknown>)[name];
+          continue;
+        }
+        const role = {
+          get: () => m.get!(index)?.[name],
+          set: (v: unknown) => m.setProperty!(index, name, v),
+          enumerable: true,
+          configurable: true,
+        };
+        Object.defineProperty(row, name, role);
+        if (name in scope) Object.defineProperty(scope, name, role);
+      }
+      scope.model = row;
+      return scope;
+    },
     FileDialog: { OpenFile: 0, OpenFiles: 1, SaveFile: 2 },
     mscoreVersion: 40706,
     mscoreMajorVersion: 4,
