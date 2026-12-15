@@ -164,7 +164,12 @@ function buildShortcuts(panel: HTMLElement, draft: Draft, host: PreferencesHost)
       title.textContent = row.title;
       const keys = document.createElement('span');
       keys.className = 'pp-keys';
-      keys.textContent = shownShortcut(effective(row.code)) ?? '';
+      // (a long shortcut breaks after a "+", never in the middle of a key's name)
+      const parts = (shownShortcut(effective(row.code)) ?? '').split('+');
+      parts.forEach((part, i) => {
+        if (i < parts.length - 1) keys.append(`${part}+`, document.createElement('wbr'));
+        else keys.append(part);
+      });
       item.append(title, keys);
       list.append(item);
     });

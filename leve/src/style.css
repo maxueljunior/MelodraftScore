@@ -2362,6 +2362,12 @@ body.mnemonics .menubar u {
 .prefs-picker input {
   flex: 1 1 10em;
 }
+/* Tablet: on a tall screen the dialog grows so the 15 pages show in the list without scrolling it (item L10r4) */
+@media ((max-width: 1100px) or (pointer: coarse)) and (min-height: 860px) {
+  #prefs-dlg {
+    height: min(840px, calc(100dvh - 64px));
+  }
+}
 /* Phone: the page list becomes a row that scrolls, over the page */
 @media (max-width: 600px) {
   #prefs-dlg {

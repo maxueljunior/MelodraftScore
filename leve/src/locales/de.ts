@@ -221,7 +221,7 @@ const locale: Locale = {
     prefsShortcutsBadFile: 'Diese Datei enthält keine Tastenkürzel, die die App kennt.',
     prefsFoldersLead: 'Partituren, Stile und die übrigen Dateien werden jedes Mal in den eigenen Fenstern des Browsers gewählt, daher ist hier nur der Ordner Plugins ein Ordner Ihres Computers: Er wird bei jedem Öffnen der Seite neu gelesen, zusammen mit den in diesem Browser installierten Plugins (Start > Plugins).',
     prefsFolderNone: 'Kein Ordner gewählt',
-    prefsFolderOff: 'Wird bei Bedarf im Fenster des Browsers gewählt',
+    prefsFolderOff: 'Im Browserfenster, bei Bedarf',
     prefsFolderNoPicker: 'Dieser Browser kann keinen Ordner wählen. Installieren Sie die Plugins stattdessen unter Start > Plugins.',
     prefsFolderAsk: 'Wenn der Browser beim Ausführen eines Plugins fragt, ob er den Ordner lesen darf, erlauben Sie es.',
     prefsAdvancedLead: 'Hier stehen nur die erweiterten Einstellungen, die die App verwendet.',

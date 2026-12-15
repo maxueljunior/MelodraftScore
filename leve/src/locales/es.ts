@@ -220,7 +220,7 @@ const locale: Locale = {
     prefsShortcutsBadFile: 'Este archivo no tiene atajos que la aplicación conozca.',
     prefsFoldersLead: 'Las partituras, los estilos y los demás archivos se eligen cada vez en las ventanas del propio navegador, por eso aquí solo la carpeta Plugins es una carpeta de su ordenador: se lee de nuevo cada vez que se abre la página, junto con los plugins instalados en este navegador (Inicio > Plugins).',
     prefsFolderNone: 'Ninguna carpeta elegida',
-    prefsFolderOff: 'Se elige en la ventana del navegador cuando hace falta',
+    prefsFolderOff: 'En el navegador, si hace falta',
     prefsFolderNoPicker: 'Este navegador no puede elegir una carpeta. Instale los plugins en Inicio > Plugins.',
     prefsFolderAsk: 'Si el navegador pide permiso para leer la carpeta al ejecutar un plugin, permítalo.',
     prefsAdvancedLead: 'Aquí solo se muestran los ajustes avanzados que usa la aplicación.',

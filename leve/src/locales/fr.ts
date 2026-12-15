@@ -218,7 +218,7 @@ const notes: Record<NoteKey, string> = {
   prefsShortcutsBadFile: 'Ce fichier ne contient aucun raccourci que l’application connaisse.',
   prefsFoldersLead: 'Les partitions, les styles et les autres fichiers sont choisis chaque fois dans les fenêtres du navigateur ; seul le dossier Plugins est donc un dossier de votre ordinateur ici : il est relu chaque fois que la page s’ouvre, avec les plugins installés dans ce navigateur (Accueil > Plugins).',
   prefsFolderNone: 'Aucun dossier choisi',
-  prefsFolderOff: 'Choisi dans la fenêtre du navigateur, au besoin',
+  prefsFolderOff: 'Dans le navigateur, au besoin',
   prefsFolderNoPicker: 'Ce navigateur ne peut pas choisir de dossier. Installez plutôt les plugins dans Accueil > Plugins.',
   prefsFolderAsk: 'Si le navigateur demande l’autorisation de lire le dossier quand vous lancez un plugin, acceptez.',
   prefsAdvancedLead: 'Seuls les réglages avancés que l’application utilise sont listés ici.',

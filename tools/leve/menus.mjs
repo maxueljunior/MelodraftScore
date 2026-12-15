@@ -959,6 +959,7 @@ const PT_GAPS = {
   apBodySize: 'Tamanho do texto',
   apReset: 'Restaurar a aparência padrão',
   asEvery: 'Salvar automaticamente a cada',
+  folderInstruments: 'Instrumentos e ordens da partitura',
 };
 const prefsTextsX = mapX(() => ({}));
 const prefsTexts = Object.fromEntries(

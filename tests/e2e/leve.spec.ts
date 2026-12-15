@@ -1072,6 +1072,55 @@ test.describe('light version', () => {
     await expect(dialog.getByRole('textbox', { name: 'Plugins' })).toHaveAttribute('placeholder', 'Nenhuma pasta escolhida');
     await expect(dialog.getByRole('button', { name: 'Limpar' })).toBeDisabled();
 
+    // On a tablet and a phone (item L10r4): Shortcuts' buttons stay in view around the list, which scrolls on its own, and a
+    // long shortcut breaks only after a "+"; the dialog on a tablet is tall enough for the 15 pages
+    for (const [width, height] of [
+      [820, 1180],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await dialog.getByRole('tab', { name: 'Atalhos' }).click();
+      await dialog.getByRole('searchbox', { name: 'Buscar atalho' }).fill('');
+      await expect(options.first()).toBeVisible();
+      const fit = await page.evaluate(() => {
+        const inside = (el: Element | null): boolean => {
+          const r = el?.getBoundingClientRect();
+          return !!r && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
+        };
+        const buttons = [...document.querySelectorAll<HTMLButtonElement>('#prefs-dlg .prefs-page .btn')];
+        const nav = document.querySelector('.prefs-nav')!;
+        const main = document.querySelector('.prefs-main')!;
+        const keys = [...document.querySelectorAll('.pp-keys')].find((k) => k.textContent === 'Ctrl+Alt+Shift+Right')!;
+        const lines = Math.round(keys.getBoundingClientRect().height / parseFloat(getComputedStyle(keys).lineHeight));
+        return { buttons: buttons.length, allIn: buttons.every(inside), pageScrolls: main.scrollHeight > main.clientHeight + 1, navScrolls: nav.scrollHeight > nav.clientHeight + 1, lines, wide: keys.scrollWidth > keys.clientWidth };
+      });
+      expect(fit.buttons, `${width}`).toBe(5);
+      expect(fit.allIn, `${width}`).toBe(true);
+      expect(fit.pageScrolls, `${width}`).toBe(false);
+      expect(fit.wide, `${width}`).toBe(false);
+      // (a tablet shows every page; the phone's list is a row, so it is not checked)
+      if (width > 600) expect(fit.navScrolls, `${width}`).toBe(false);
+      // The shortcut's lines: one or two, each ending after a "+" (never "Rig" and "ht")
+      const text = await page.evaluate(() => {
+        const keys = [...document.querySelectorAll('.pp-keys')].find((k) => k.textContent === 'Ctrl+Alt+Shift+Right')!;
+        const range = document.createRange();
+        range.selectNodeContents(keys);
+        const lineTops = new Map<number, string>();
+        const walker = document.createTreeWalker(keys, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+          for (let i = 0; i < node.length; i++) {
+            range.setStart(node, i);
+            range.setEnd(node, i + 1);
+            const top = Math.round(range.getBoundingClientRect().top);
+            lineTops.set(top, (lineTops.get(top) ?? '') + node.data[i]);
+          }
+        }
+        return [...lineTops.values()];
+      });
+      for (const line of text.slice(0, -1)) expect(line.endsWith('+'), `${width} ${line}`).toBe(true);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+
     // Advanced: the palette scale, kept with OK, and Reset to default
     await dialog.getByRole('tab', { name: 'Avançado' }).click();
     const scale = dialog.getByRole('spinbutton', { name: 'Escala da paleta' });

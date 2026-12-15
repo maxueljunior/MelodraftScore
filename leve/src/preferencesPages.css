@@ -37,6 +37,20 @@
   border-bottom: 2px solid var(--ink);
   font-weight: 800;
 }
+/* Shortcuts fills the page: the buttons and the search stay in view above the list and Import, Export and Reset below
+   it, and the list takes what is left (it scrolls on its own); in a window too short for that the page scrolls */
+.prefs-page[data-page='shortcuts'] {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.prefs-page[data-page='shortcuts'] > * {
+  flex: none;
+}
+.prefs-page[data-page='shortcuts'] > .pp-list {
+  flex: 1 0 12rem;
+  height: auto;
+}
 .pp-list {
   height: clamp(14rem, 44dvh, 24rem);
   margin: 0 0 12px;
@@ -103,6 +117,10 @@
   .pp-search {
     max-width: none;
     margin-left: 0;
+  }
+  /* (Import, Export and Reset to default on one row) */
+  .pp-bar .btn {
+    min-width: 0;
   }
 }
 

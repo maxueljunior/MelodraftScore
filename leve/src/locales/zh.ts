@@ -220,7 +220,7 @@ const locale: Locale = {
     prefsShortcutsBadFile: '此文件中没有应用识别的快捷键。',
     prefsFoldersLead: '乐谱、样式和其他文件每次都在浏览器自己的窗口中选择，因此这里只有“插件”文件夹是您电脑上的文件夹：每次打开页面时都会重新读取它，连同安装在此浏览器中的插件（主页 > 插件）。',
     prefsFolderNone: '未选择文件夹',
-    prefsFolderOff: '需要时在浏览器的窗口中选择',
+    prefsFolderOff: '需要时在浏览器中选择',
     prefsFolderNoPicker: '此浏览器无法选择文件夹。请改在“主页 > 插件”中安装插件。',
     prefsFolderAsk: '如果运行插件时浏览器请求读取该文件夹，请允许。',
     prefsAdvancedLead: '这里只列出应用使用的高级设置。',
