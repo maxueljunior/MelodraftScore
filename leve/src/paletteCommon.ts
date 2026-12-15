@@ -44,6 +44,8 @@ export { PALETTE_SCALE_STORE, paletteScaling } from './paletteScale';
 /** The ink of the cells: the theme's elementsColor, the app's ink, as #rrggbb */
 export function inkColor(): string {
   const probe = document.createElement('span');
+  // (inside a place that shows notation, which has dark ink on its light ground even on a dark theme: appearance.css)
+  probe.className = 'ink-island';
   probe.style.color = 'var(--ink)';
   document.body.append(probe);
   const [r, g, b] = (getComputedStyle(probe).color.match(/\d+/g) ?? ['0', '0', '0']).map(Number);

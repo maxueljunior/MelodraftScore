@@ -17,7 +17,7 @@
 }
 .find-title {
   flex: none;
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-scale, 1));
   font-weight: 700;
   white-space: nowrap;
 }

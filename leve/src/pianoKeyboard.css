@@ -22,7 +22,7 @@
 .piano-head h2 {
   flex: none;
   margin: 0 8px 0 0;
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-scale, 1));
   font-weight: 800;
   font-variation-settings: 'wdth' 84;
   white-space: nowrap;

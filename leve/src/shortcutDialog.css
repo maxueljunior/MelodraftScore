@@ -8,7 +8,7 @@
 .sc-head {
   margin: 0;
   font-weight: 700;
-  font-size: 15px;
+  font-size: calc(15px * var(--ui-scale, 1));
 }
 .sc-info {
   margin: 0;
@@ -38,11 +38,11 @@
   color: var(--ink-soft);
 }
 .sc-fields .sc-new {
-  border: 2px solid var(--jacket);
+  border: 2px solid var(--accent-ink);
   caret-color: transparent;
 }
 .sc-fields .sc-new:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
 }
 .sc-fields .sc-new::placeholder {

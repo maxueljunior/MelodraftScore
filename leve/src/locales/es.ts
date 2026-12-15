@@ -228,7 +228,6 @@ const locale: Locale = {
     prefsPictureBad: 'El navegador no pudo leer este archivo como imagen.',
     prefsFontDefault: 'La de la propia aplicación',
     prefsFontsNote: 'Solo aparecen las fuentes instaladas en este equipo; el texto cambia al instante.',
-    prefsInvertPicture: 'Con los colores invertidos, una imagen usada como papel también se invierte.',
     prefsThemeFixed: 'El tema sigue ahora al sistema. Desactive esa opción para elegir uno.',
   },
 };

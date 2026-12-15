@@ -1,7 +1,7 @@
 // Item L10r2 of docs/LEVE.md: what Preferences > Appearance keeps (leve/src/appearance.ts): each value is checked on
 // reading, the theme follows the browser only when asked to, and a paper color shows as chosen under the inversion.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ACCENTS, APPEARANCE_DEFAULTS, APPEARANCE_STORE, beforeInversion, loadAppearance, saveAppearance, scoreInverted, themeCode } from '../../leve/src/appearance';
+import { ACCENTS, APPEARANCE_DEFAULTS, APPEARANCE_STORE, UI_DEFAULTS, UI_KEYS, beforeInversion, loadAppearance, saveAppearance, scoreInverted, themeCode, uiField } from '../../leve/src/appearance';
 
 const store = (initial: Record<string, string> = {}) => {
   const kept = new Map(Object.entries(initial));
@@ -34,6 +34,18 @@ describe('appearance', () => {
     expect(a.contrast).toBe(false);
     store({ [APPEARANCE_STORE]: '{not json' });
     expect(loadAppearance()).toEqual(APPEARANCE_DEFAULTS);
+  });
+
+  it('keeps the high-contrast UI colors for each theme, each one checked (L10r5)', () => {
+    expect(uiField('white', 'accent')).toBe('whiteAccent');
+    expect(uiField('black', 'disabled')).toBe('blackDisabled');
+    store({ [APPEARANCE_STORE]: JSON.stringify({ blackText: '#FFFF00', whiteBorder: 'red', blackAccent: '#00ffff', whiteDisabled: 12 }) });
+    const a = loadAppearance();
+    expect(a.blackText).toBe('#ffff00');
+    expect(a.blackAccent).toBe('#00ffff');
+    expect(a.whiteBorder).toBe('');
+    expect(a.whiteDisabled).toBe('');
+    for (const theme of ['white', 'black'] as const) for (const key of UI_KEYS) expect(UI_DEFAULTS[theme][key]).toMatch(/^#[0-9a-f]{6}$/);
   });
 
   it('picks the theme: the one chosen, the high-contrast pair when that is on, the browser\'s when following', () => {

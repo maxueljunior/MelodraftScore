@@ -23,7 +23,7 @@
   margin: 0 0 8px;
   padding: 0 0 8px;
   border-bottom: 1px solid var(--rule);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-scale, 1));
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -242,7 +242,7 @@ textarea.pw-text {
   margin: 0 0 8px;
   padding: 0 0 8px;
   border-bottom: 1px solid var(--rule);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-scale, 1));
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -271,7 +271,7 @@ html:is(:lang(ja), :lang(zh)) :is(.pw-tunings, .pw-configure) > legend {
 .pw-tuning-head {
   margin: 0;
   padding: 16px 0 4px;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
   font-weight: 800;
 }
 .pw-tuning-head:first-child {
@@ -333,7 +333,7 @@ html:is(:lang(ja), :lang(zh)) :is(.pw-tunings, .pw-configure) > legend {
   font-weight: 700;
 }
 .pw-note:has(input:focus-visible) {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
   z-index: 1;
 }
@@ -426,7 +426,7 @@ html:is(:lang(ja), :lang(zh)) :is(.pw-tunings, .pw-configure) > legend {
   border: 1px solid var(--rule);
   background: var(--paper);
   color: var(--ink);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
   line-height: 1.4;
 }
 .pw-qml-column {
@@ -505,7 +505,7 @@ textarea.pw-qml-area {
   min-height: var(--hit);
 }
 .pw-qml-slider input {
-  accent-color: var(--jacket);
+  accent-color: var(--accent-ink);
 }
 .pw-qml-separator {
   align-self: stretch;

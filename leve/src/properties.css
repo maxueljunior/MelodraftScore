@@ -8,7 +8,7 @@
 }
 .prop-sec > h3 {
   margin: 0 0 8px;
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-scale, 1));
   font-weight: 800;
   font-variation-settings: 'wdth' 90;
 }
@@ -29,7 +29,7 @@
 }
 .prop-sign > summary h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-scale, 1));
   font-weight: 800;
   font-variation-settings: 'wdth' 90;
 }

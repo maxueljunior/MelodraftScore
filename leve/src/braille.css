@@ -8,9 +8,10 @@
 /* The mode, as the desktop names the text area: a lit mark and the name */
 .br-mode {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-scale, 1));
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -43,7 +44,7 @@ html:is(:lang(ja), :lang(zh)) .br-mode {
   padding: 12px 14px;
   border: 0;
   font-family: 'Segoe UI Symbol', 'Apple Braille', 'Noto Sans Symbols 2', 'DejaVu Sans', sans-serif;
-  font-size: 30px;
+  font-size: calc(30px * var(--ui-scale, 1));
   line-height: 1.55;
   letter-spacing: 0.04em;
   white-space: pre-wrap;

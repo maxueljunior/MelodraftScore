@@ -34,7 +34,7 @@
 .ly-name {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-scale, 1));
   font-weight: 750;
   font-variation-settings: 'wdth' 90;
   white-space: nowrap;
@@ -175,7 +175,7 @@
   min-width: 0;
   max-width: calc(100vw - 16px);
   padding: 4px 14px 14px;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
   line-height: 1.35;
 }
 .ly-set-group {
@@ -278,14 +278,14 @@
 .ly-set-note {
   color: var(--ink-soft);
   text-align: center;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-scale, 1));
 }
 @media (max-width: 1100px), (pointer: coarse) {
   .ly-name {
-    font-size: 15px;
+    font-size: calc(15px * var(--ui-scale, 1));
   }
   .pop.ly-set {
-    font-size: 15px;
+    font-size: calc(15px * var(--ui-scale, 1));
     width: 300px;
   }
   .ly-set-check,

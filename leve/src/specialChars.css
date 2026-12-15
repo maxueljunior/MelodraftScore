@@ -32,7 +32,7 @@
 .spc-head h2 {
   flex: 1;
   margin: 0;
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-scale, 1));
   font-weight: 800;
   font-variation-settings: 'wdth' 84;
 }
@@ -52,7 +52,7 @@
   background: none;
   color: var(--ink-soft);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
@@ -88,7 +88,7 @@
   background: var(--field) var(--chevron) no-repeat right 8px center / 18px;
   color: var(--ink);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
   font-variation-settings: inherit;
   appearance: none;
   cursor: pointer;
@@ -152,7 +152,7 @@
 }
 .spc-char {
   font-family: var(--spc-family, var(--spc-fallback));
-  font-size: 20px;
+  font-size: calc(20px * var(--ui-scale, 1));
   line-height: 1;
 }
 .spc-icon {

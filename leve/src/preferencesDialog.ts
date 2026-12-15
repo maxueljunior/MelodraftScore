@@ -76,7 +76,6 @@ const NOTES = {
     prefsPictureBad: 'The browser could not read this file as a picture.',
     prefsFontDefault: 'The app’s own',
     prefsFontsNote: 'Only typefaces installed on this computer are listed; the text changes at once.',
-    prefsInvertPicture: 'When the colors are inverted, a picture used as the paper is inverted too.',
     prefsThemeFixed: 'The theme follows the system now. Turn it off to choose one.',
   },
   pt: {
@@ -131,7 +130,6 @@ const NOTES = {
     prefsPictureBad: 'O navegador não conseguiu ler este arquivo como imagem.',
     prefsFontDefault: 'A do próprio app',
     prefsFontsNote: 'Só aparecem as fontes instaladas neste computador; o texto muda na hora.',
-    prefsInvertPicture: 'Com as cores invertidas, uma imagem usada como papel também é invertida.',
     prefsThemeFixed: 'O tema segue o sistema agora. Desligue para escolher um.',
   },
 } as const;

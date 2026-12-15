@@ -226,7 +226,6 @@ const notes: Record<NoteKey, string> = {
   prefsPictureBad: 'Le navigateur n’a pas pu lire ce fichier comme une image.',
   prefsFontDefault: 'Celle de l’application',
   prefsFontsNote: 'Seules les polices installées sur cet ordinateur sont listées ; le texte change tout de suite.',
-  prefsInvertPicture: 'Quand les couleurs sont inversées, une image utilisée comme papier l’est aussi.',
   prefsThemeFixed: 'Le thème suit maintenant le système. Désactivez cette option pour en choisir un.',
 };
 

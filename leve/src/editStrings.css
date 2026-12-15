@@ -20,7 +20,7 @@
   padding: 6px 10px;
   border-bottom: 1px solid var(--ink);
   background: var(--paper);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-scale, 1));
   font-weight: 800;
   text-align: left;
 }
@@ -63,7 +63,7 @@
 .str-hint {
   max-width: 60ch;
   margin: 8px 0 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-scale, 1));
   line-height: 1.4;
   color: var(--ink-soft);
 }
@@ -93,7 +93,7 @@
 .pitch-grid th {
   padding: 4px 6px;
   background: var(--paper);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-scale, 1));
   font-weight: 800;
   white-space: nowrap;
 }
@@ -111,7 +111,7 @@
   min-width: 44px;
   min-height: var(--hit);
   padding: 0 4px;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-scale, 1));
 }
 #pitch-dlg .pitch-cell[aria-selected='true'],
 #pitch-dlg .pitch-cell[aria-selected='true']:hover {

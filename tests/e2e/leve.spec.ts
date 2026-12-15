@@ -1157,6 +1157,62 @@ test.describe('light version', () => {
     await expect.poll(() => page.evaluate(() => localStorage.getItem('leve.appearance'))).toBeNull();
   });
 
+  test('Edit > Preferences > Appearance: the high-contrast UI colors, the paper picture kept as it is under the inversion (L10r5)', async ({ page }) => {
+    await withFileInput(page);
+    await start(page);
+    const root = page.locator('html');
+    await page.getByRole('menuitem', { name: /^(Editar|Edit)$/ }).click();
+    await page.getByRole('menuitem', { name: /^(Preferências|Preferences)…$/ }).click();
+    const dialog = page.getByRole('dialog', { name: /^(Preferências|Preferences)$/ });
+    await dialog.getByRole('tab', { name: 'Aparência' }).click();
+
+    // The four colors are only for the high-contrast themes, and kept for each of them
+    const colors = dialog.getByRole('region', { name: 'Cores da interface gráfica' });
+    await expect(colors).toBeHidden();
+    await dialog.getByRole('checkbox', { name: 'Ativar alto contraste' }).check();
+    await expect(colors).toBeVisible();
+    await dialog.getByRole('radio', { name: 'Preto' }).check({ force: true });
+    await expect(colors.getByLabel('Texto e ícones')).toHaveValue('#ffffff');
+    await colors.getByLabel('Texto e ícones').fill('#ffff00');
+    await colors.getByLabel('Cor de borda').fill('#00ff00');
+    await colors.getByLabel('Cor de destaque').fill('#00ffff');
+    await colors.getByLabel('Texto desabilitado').fill('#ff8800');
+    await expect(root).toHaveCSS('--ink', '#ffff00');
+    await expect(root).toHaveCSS('--rule', '#00ff00');
+    await expect(root).toHaveCSS('--accent', '#00ffff');
+    await expect(root).toHaveCSS('--accent-ink', '#00ffff');
+    await expect(root).toHaveCSS('--on-jacket', '#0d1120');
+    await expect(root).toHaveAttribute('data-disabled-ink', '');
+    await expect(dialog.getByRole('tab', { name: 'Salvar e publicar' })).toHaveCSS('color', 'rgb(255, 136, 0)');
+    // (the other theme has its own, still the default)
+    await dialog.getByRole('radio', { name: 'Branco' }).check({ force: true });
+    await expect(root).toHaveCSS('--ink', '#000');
+    await expect(root).not.toHaveAttribute('data-disabled-ink', '');
+    await expect(colors.getByLabel('Texto e ícones')).toHaveValue('#000000');
+    await dialog.getByRole('radio', { name: 'Preto' }).check({ force: true });
+    await expect(root).toHaveCSS('--ink', '#ffff00');
+    // (off high contrast the choices wait; the text color is the theme's again)
+    await dialog.getByRole('checkbox', { name: 'Ativar alto contraste' }).uncheck();
+    await expect(root).toHaveCSS('--ink', '#0d1120');
+    await dialog.getByRole('button', { name: 'OK', exact: true }).click();
+    expect(JSON.parse((await page.evaluate(() => localStorage.getItem('leve.appearance'))) ?? 'null')).toMatchObject({ blackText: '#ffff00', blackBorder: '#00ff00', blackAccent: '#00ffff', blackDisabled: '#ff8800', whiteText: '' });
+
+    // A picture as the paper shows as it is when the score's colors are inverted (the filter turns a copy of it back)
+    await page.getByRole('menuitem', { name: /^(Editar|Edit)$/ }).click();
+    await page.getByRole('menuitem', { name: /^(Preferências|Preferences)…$/ }).click();
+    await dialog.getByRole('tab', { name: 'Aparência' }).click();
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    await dialog.locator('input[type=file][accept="image/*"]').first().setInputFiles({ name: 'paper.png', mimeType: 'image/png', buffer: png });
+    await expect.poll(() => root.evaluate((el) => el.style.getPropertyValue('--sheet-image'))).toMatch(/^url\("data:image\/jpeg/);
+    const plain = await root.evaluate((el) => el.style.getPropertyValue('--sheet-image'));
+    await dialog.getByRole('checkbox', { name: 'Inverter as cores da partitura' }).check();
+    await expect.poll(() => root.evaluate((el) => el.style.getPropertyValue('--sheet-image'))).not.toBe(plain);
+    expect(await root.evaluate((el) => el.style.getPropertyValue('--sheet-image'))).toMatch(/^url\("data:image\/jpeg/);
+    await dialog.getByRole('checkbox', { name: 'Inverter as cores da partitura' }).uncheck();
+    await expect.poll(() => root.evaluate((el) => el.style.getPropertyValue('--sheet-image'))).toBe(plain);
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  });
+
   test('Edit > Preferences > General, Canvas and Video: the default zoom, the mouse zoom, the pages, the language and Reset', async ({ page }) => {
     await withFileInput(page);
     await start(page);

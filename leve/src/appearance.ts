@@ -16,8 +16,19 @@ export const SIZE_RANGE = { min: 10, max: 18, default: 12 };
 
 export type ThemeName = 'light' | 'dark';
 export type ContrastName = 'white' | 'black';
+/** The "UI colors" of the high-contrast themes (UiColorsSection): accent, text and icons, disabled text, border */
+export const UI_KEYS = ['accent', 'text', 'disabled', 'border'] as const;
+export type UiKey = (typeof UI_KEYS)[number];
+export type UiField = `${ContrastName}${Capitalize<UiKey>}`;
+export const uiField = (theme: ContrastName, key: UiKey): UiField => `${theme}${key[0].toUpperCase()}${key.slice(1)}` as UiField;
 
-export interface Appearance {
+/** What each high-contrast theme shows for them when none is chosen (the accent of the Black one is its ink on the dark) */
+export const UI_DEFAULTS: Record<ContrastName, Record<UiKey, string>> = {
+  white: { accent: '#0000b0', text: '#000000', disabled: '#6b6b6b', border: '#000000' },
+  black: { accent: '#ffdd44', text: '#ffffff', disabled: '#a8a8a8', border: '#ffffff' },
+};
+
+export interface Appearance extends Record<UiField, string> {
   /** "Follow system theme": the theme is the browser's (light or dark) */
   follow: boolean;
   theme: ThemeName;
@@ -43,6 +54,14 @@ export interface Appearance {
 }
 
 export const APPEARANCE_DEFAULTS: Appearance = {
+  whiteAccent: '',
+  whiteText: '',
+  whiteDisabled: '',
+  whiteBorder: '',
+  blackAccent: '',
+  blackText: '',
+  blackDisabled: '',
+  blackBorder: '',
   follow: false,
   theme: 'light',
   contrast: false,
@@ -72,11 +91,19 @@ export function loadAppearance(): Appearance {
   }
   const d = APPEARANCE_DEFAULTS;
   const flag = (key: keyof Appearance): boolean => (typeof kept[key] === 'boolean' ? (kept[key] as boolean) : (d[key] as boolean));
-  const color = (key: 'sheetColor' | 'deskColor'): string => (/^#[0-9a-f]{6}$/i.test(sound(kept[key], '')) ? (kept[key] as string).toLowerCase() : '');
+  const color = (key: 'sheetColor' | 'deskColor' | UiField): string => (/^#[0-9a-f]{6}$/i.test(sound(kept[key], '')) ? (kept[key] as string).toLowerCase() : '');
   const picture = (key: 'sheetImage' | 'deskImage'): string => (sound(kept[key], '').startsWith('data:image/') ? (kept[key] as string) : '');
   const size = Number(kept.size);
   const accent = Number(kept.accent);
   return {
+    whiteAccent: color('whiteAccent'),
+    whiteText: color('whiteText'),
+    whiteDisabled: color('whiteDisabled'),
+    whiteBorder: color('whiteBorder'),
+    blackAccent: color('blackAccent'),
+    blackText: color('blackText'),
+    blackDisabled: color('blackDisabled'),
+    blackBorder: color('blackBorder'),
     follow: flag('follow'),
     theme: kept.theme === 'dark' ? 'dark' : 'light',
     contrast: flag('contrast'),
@@ -141,6 +168,54 @@ export function beforeInversion(color: string): string {
 const deeper = (color: string): string =>
   `#${[1, 3, 5].map((i) => Math.round(Number.parseInt(color.slice(i, i + 2), 16) * 0.64).toString(16).padStart(2, '0')).join('')}`;
 
+/** Dark ink on a light jacket, or white on a dark one (the text drawn on the accent) */
+const onColor = (color: string): string => {
+  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(color.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? '#0d1120' : '#ffffff';
+};
+
+/** The select's arrow and the search field's magnifier, in the text color chosen (their ink is in the picture) */
+const chevron = (ink: string): string =>
+  `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23${ink.slice(1)}' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E")`;
+const magnifier = (ink: string): string =>
+  `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23${ink.slice(1)}' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='8.5' cy='8.5' r='5'/%3E%3Cpath d='M12.3 12.3 16.5 16.5'/%3E%3C/svg%3E")`;
+
+/** A picture with each color turned the way the inversion filter turns it (the filter on the page turns it back, so a picture
+ *  used as the paper shows as it is, not inverted); made once for each picture, a moment after it is chosen */
+const flipped = new Map<string, string>();
+const flipping = new Set<string>();
+function flipPicture(address: string): void {
+  if (flipped.has(address) || flipping.has(address)) return;
+  flipping.add(address);
+  const image = new Image();
+  image.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d');
+    if (context) {
+      context.drawImage(image, 0, 0);
+      const data = context.getImageData(0, 0, canvas.width, canvas.height);
+      const px = data.data;
+      for (let i = 0; i < px.length; i += 4) {
+        const [r, g, b] = [px[i] / 255, px[i + 1] / 255, px[i + 2] / 255];
+        px[i] = Math.round(Math.min(1, Math.max(0, 1 - (-0.574 * r + 1.43 * g + 0.144 * b))) * 255);
+        px[i + 1] = Math.round(Math.min(1, Math.max(0, 1 - (0.426 * r + 0.43 * g + 0.144 * b))) * 255);
+        px[i + 2] = Math.round(Math.min(1, Math.max(0, 1 - (0.426 * r + 1.43 * g - 0.856 * b))) * 255);
+      }
+      context.putImageData(data, 0, 0);
+      flipped.set(address, canvas.toDataURL('image/jpeg', 0.9));
+      // (the page may have changed meanwhile: put the kept choices on it again if this picture is the one in use)
+      if (flipped.size > 1) flipped.delete(flipped.keys().next().value as string);
+      if (current && current.sheetImage === address) applyAppearance(current);
+    }
+    flipping.delete(address);
+  };
+  image.onerror = () => flipping.delete(address);
+  image.src = address;
+}
+let current: Appearance | null = null;
+
 const quote = (address: string): string => `url("${address.replace(/["\\\n]/g, '')}")`;
 
 /** Puts the choices on the page at once (the dialog does it as each is made, and again with the kept ones on Cancel) */
@@ -155,8 +230,32 @@ export function applyAppearance(a: Appearance): void {
   // (the high-contrast themes have their own accent, as the desktop's: the choice waits behind them)
   const accent = ACCENTS[a.accent];
   const own = !a.contrast && a.accent > 0;
-  set('--accent', own ? accent : null);
-  set('--jacket-deep', own ? deeper(accent) : null);
+  // (the high-contrast themes' own colors, when chosen: the accent is the jacket and the ink on the paper, the text is ink and
+  // soft ink, the border is the rule; the disabled one is used by appearance.css where an element is disabled)
+  const mine = (key: UiKey): string => (a.contrast ? a[uiField(a.contrastTheme, key)] : '');
+  const hcAccent = mine('accent');
+  const hcText = mine('text');
+  const hcDisabled = mine('disabled');
+  const hcBorder = mine('border');
+  if (hcAccent) {
+    set('--accent', hcAccent);
+    set('--jacket-deep', deeper(hcAccent));
+    set('--accent-ink', hcAccent);
+    set('--on-jacket', onColor(hcAccent));
+    set('--on-jacket-soft', onColor(hcAccent));
+  } else {
+    set('--accent', own ? accent : null);
+    set('--jacket-deep', own ? deeper(accent) : null);
+    for (const name of ['--accent-ink', '--on-jacket', '--on-jacket-soft']) set(name, null);
+  }
+  set('--ink', hcText || null);
+  set('--ink-soft', hcText || null);
+  set('--chevron', hcText ? chevron(hcText) : null);
+  set('--magnifier', hcText ? magnifier(hcText) : null);
+  set('--rule', hcBorder || null);
+  set('--disabled-ink', hcDisabled || null);
+  if (hcDisabled) root.dataset.disabledInk = '';
+  else delete root.dataset.disabledInk;
   set('--ui-font', a.font ? `"${a.font}"` : null);
   set('--ui-scale', a.size === SIZE_RANGE.default ? null : String(a.size / SIZE_RANGE.default));
   const inverted = scoreInverted(a);
@@ -174,7 +273,11 @@ export function applyAppearance(a: Appearance): void {
       else watchers.delete(ref);
     }
   }
-  set('--sheet-image', a.sheetPicture && a.sheetImage ? quote(a.sheetImage) : null);
+  current = a;
+  const pictureOn = a.sheetPicture && !!a.sheetImage;
+  if (pictureOn && inverted) flipPicture(a.sheetImage);
+  const shown = pictureOn ? (inverted ? flipped.get(a.sheetImage) : a.sheetImage) : '';
+  set('--sheet-image', shown ? quote(shown) : null);
   set('--desk-color', a.deskColor || null);
   set('--desk-image', a.deskPicture && a.deskImage ? quote(a.deskImage) : null);
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');

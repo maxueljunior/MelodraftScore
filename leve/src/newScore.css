@@ -99,7 +99,7 @@
 /* The second page: Additional score information */
 .ns-heading {
   margin: 0 0 16px;
-  font-size: 20px;
+  font-size: calc(20px * var(--ui-scale, 1));
   font-weight: 800;
   font-variation-settings: 'wdth' 100;
   outline: none;
@@ -122,7 +122,7 @@
 .ns-group legend {
   padding: 0 6px;
   margin-left: -6px;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-scale, 1));
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -259,7 +259,7 @@ html:is(:lang(ja), :lang(zh)) .ns-group legend {
 }
 .ns-hint {
   margin: 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
 }
 
 /* General score info: title and composer, subtitle and lyricist, copyright across */

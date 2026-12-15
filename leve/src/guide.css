@@ -44,12 +44,12 @@
   color: var(--ink);
   border: 1px solid var(--ink);
   box-shadow: var(--shadow);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
   line-height: 1.45;
 }
 @media (max-width: 1100px) {
   .g-tip {
-    font-size: 15px;
+    font-size: calc(15px * var(--ui-scale, 1));
   }
 }
 /* The arrow: a square notch of the same card, on the side that faces the target */
@@ -100,7 +100,7 @@
   flex: 1;
   margin: 0;
   padding-top: 4px;
-  font-size: 17px;
+  font-size: calc(17px * var(--ui-scale, 1));
   font-weight: 800;
   line-height: 1.15;
   font-variation-settings: 'wdth' 84;
@@ -124,7 +124,7 @@
 }
 .g-body .g-fine {
   margin-top: 10px;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
   color: var(--ink-soft);
 }
 /* The real engraving of what the guide makes (four quarter notes, drawn by the app) */
@@ -175,7 +175,7 @@
   border-bottom-width: 3px;
   background: var(--card);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
   font-weight: 800;
   line-height: 1;
 }
@@ -188,13 +188,13 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
   font-weight: 600;
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
 .g-wait[data-done] {
-  color: var(--jacket);
+  color: var(--accent-ink);
 }
 .g-wait[data-done] .i {
   width: 16px;
@@ -224,7 +224,7 @@
 .g-count i[data-on],
 .g-check i[data-on] {
   background: var(--jacket);
-  border-color: var(--jacket);
+  border-color: var(--accent-ink);
 }
 
 /* The foot: where the guide is (the steps ruled as a track list) and the ways on */
@@ -241,7 +241,7 @@
   align-items: center;
   gap: 8px;
   margin-right: auto;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -318,7 +318,7 @@
 }
 .g-mini-step {
   flex: none;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
   font-weight: 700;
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;

@@ -2,16 +2,21 @@
 // Its sections are the themes (with "Follow system theme", "Enable high-contrast" and the accent colors), the page (the
 // score's inversion and the paper), the background and the app's text (typeface and body text size). Each choice is on
 // the page at once (appearance.ts); OK keeps them and Cancel puts the kept ones back (preferencesDialog.ts).
-// What the desktop has and this does not: the "UI colors" of the high-contrast themes (they are the two fixed ones here).
+// The "UI colors" of the high-contrast themes (accent, text and icons, disabled text, border) are chosen for each of the
+// two themes (L10r5).
 import './appearancePage.css';
 import {
   ACCENTS,
   APPEARANCE_DEFAULTS,
   SIZE_RANGE,
+  UI_DEFAULTS,
+  UI_KEYS,
   applyAppearance,
   loadAppearance,
+  uiField,
   themeCode,
   type Appearance,
+  type UiKey,
   type ThemeCode,
 } from './appearance';
 import { button } from './dialog';
@@ -160,18 +165,45 @@ export function buildAppearance(panel: HTMLElement, draft: Draft): void {
     accentInputs.forEach((input, index) => (input.checked = index === a.accent));
   });
 
+  // --- UI colors (high-contrast only): four colors, kept for each of the two themes
+  const uiColors = section(tr('apUiColors'));
+  const UI_NAMES: Record<UiKey, 'apAccentColor' | 'apTextIcons' | 'apDisabledText' | 'apBorderColor'> = {
+    accent: 'apAccentColor',
+    text: 'apTextIcons',
+    disabled: 'apDisabledText',
+    border: 'apBorderColor',
+  };
+  const uiGrid = document.createElement('div');
+  uiGrid.className = 'ap-ui-colors';
+  const uiChoosers = UI_KEYS.map((key) => {
+    const label = document.createElement('label');
+    label.className = 'ap-ui-row';
+    const name = document.createElement('span');
+    name.textContent = tr(UI_NAMES[key]);
+    const chooser = document.createElement('input');
+    chooser.type = 'color';
+    chooser.className = 'ap-color';
+    chooser.addEventListener('input', () => change({ [uiField(a.contrastTheme, key)]: chooser.value }));
+    label.append(name, chooser);
+    uiGrid.append(label);
+    return { key, chooser };
+  });
+  uiColors.append(uiGrid);
+  syncs.push(() => {
+    uiColors.hidden = !a.contrast;
+    for (const { key, chooser } of uiChoosers) chooser.value = a[uiField(a.contrastTheme, key)] || UI_DEFAULTS[a.contrastTheme][key];
+  });
+
   // --- Page: the inversion and the paper; Background: the same kind of choice for what is behind the pages
   const page = section(tr('apPage'));
   const invert = checkbox(tr('apInvert'), a.invert, (on) => change({ invert: on }));
   const invertDark = checkbox(tr('apInvertDark'), a.invertDarkOnly, (on) => change({ invertDarkOnly: on }));
-  const invertNote = offNote(n('prefsInvertPicture'));
   syncs.push(() => {
     (invert.querySelector('input') as HTMLInputElement).checked = a.invert;
     const only = invertDark.querySelector('input') as HTMLInputElement;
     only.checked = a.invertDarkOnly;
     only.disabled = !a.invert;
     invertDark.classList.toggle('prefs-disabled', !a.invert);
-    invertNote.hidden = !(a.invert && a.sheetPicture && a.sheetImage);
   });
   const status = document.createElement('p');
   status.className = 'dlg-text prefs-restart';
@@ -257,7 +289,6 @@ export function buildAppearance(panel: HTMLElement, draft: Draft): void {
   };
   page.append(invert, invertDark);
   paper('sheet', page);
-  page.append(invertNote);
   const background = section(tr('apBackground'));
   paper('desk', background);
 
@@ -287,6 +318,6 @@ export function buildAppearance(panel: HTMLElement, draft: Draft): void {
     change({ ...APPEARANCE_DEFAULTS });
     reset.focus();
   });
-  panel.append(themes, page, background, text, status, reset);
+  panel.append(themes, uiColors, page, background, text, status, reset);
   refresh();
 }

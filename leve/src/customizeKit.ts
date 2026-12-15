@@ -83,6 +83,8 @@ const BREVIS = 3;
 /** The theme's FONT_PRIMARY_COLOR: the page's ink, as #rrggbb */
 function inkColor(): string {
   const probe = document.createElement('span');
+  // (inside a place that shows notation, which has dark ink on its light ground even on a dark theme: appearance.css)
+  probe.className = 'ink-island';
   probe.style.color = 'var(--ink)';
   document.body.append(probe);
   const [r, g, b] = (getComputedStyle(probe).color.match(/\d+/g) ?? ['0', '0', '0']).map(Number);

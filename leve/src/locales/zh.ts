@@ -228,7 +228,6 @@ const locale: Locale = {
     prefsPictureBad: '浏览器无法将此文件读取为图片。',
     prefsFontDefault: '应用自带',
     prefsFontsNote: '只列出此电脑上已安装的字体；文字会立即改变。',
-    prefsInvertPicture: '反转颜色时，用作纸张的图片也会被反转。',
     prefsThemeFixed: '主题现在跟随系统。关闭后才能选择。',
   },
 };

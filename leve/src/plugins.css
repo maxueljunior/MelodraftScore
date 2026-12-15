@@ -12,7 +12,7 @@
   gap: 8px;
 }
 .plug-cat-l {
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-scale, 1));
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -44,7 +44,7 @@ html:is(:lang(ja), :lang(zh)) .plug-cat-l {
 }
 .plug-h {
   margin: 0 0 16px;
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-scale, 1));
   font-weight: 800;
   font-variation-settings: 'wdth' 84;
 }
@@ -78,7 +78,7 @@ html:is(:lang(ja), :lang(zh)) .plug-cat-l {
   transition: box-shadow 0.2s var(--ease), translate 0.2s var(--ease);
 }
 .plug-name {
-  font-size: 15px;
+  font-size: calc(15px * var(--ui-scale, 1));
   font-weight: 800;
   font-variation-settings: 'wdth' 84;
   overflow-wrap: anywhere;
@@ -128,7 +128,7 @@ html:is(:lang(ja), :lang(zh)) .plug-cat-l {
 }
 .plug-panel-hd h2 {
   margin-right: auto;
-  font-size: 20px;
+  font-size: calc(20px * var(--ui-scale, 1));
   font-weight: 800;
   font-variation-settings: 'wdth' 84;
 }
@@ -218,7 +218,7 @@ html:is(:lang(ja), :lang(zh)) .plug-cat-l {
     gap: 18px 14px;
   }
   .plug-name {
-    font-size: 14px;
+    font-size: calc(14px * var(--ui-scale, 1));
   }
   .plug-btns .btn,
   .plug-btns-r {

@@ -18,7 +18,7 @@
   background: none;
   color: var(--ink);
   font: inherit;
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-scale, 1));
   font-weight: 500;
   text-align: left;
   cursor: pointer;

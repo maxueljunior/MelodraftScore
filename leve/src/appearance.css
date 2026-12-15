@@ -1,7 +1,7 @@
 /* Preferences > Appearance (item L10r2): the app's themes. The light one is the palette "Cobalt and tangerine" in style.css
    (:root); each of the others changes only the role tokens, so every component follows. The accent (jacket) is the one
-   the user chose (appearance.ts sets --accent on the root). A score paper, a palette cell and the other places that show
-   notation stay white (ink on white) in every theme: they are the score's paper, not the app's. */
+   the user chose (appearance.ts sets --accent on the root). A palette cell and the other places that show
+   notation are drawn as ink on white and turned dark on the dark themes (below), as the score page is. */
 html[data-theme='dark'] {
   --scheme: dark;
   --ink: #ece8dc;
@@ -41,11 +41,42 @@ html[data-theme='hc-black'] {
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23fff' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
   --magnifier: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23fff' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='8.5' cy='8.5' r='5'/%3E%3Cpath d='M12.3 12.3 16.5 16.5'/%3E%3C/svg%3E");
 }
-html[data-theme='dark'] :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .g-strip img, .g-pic, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo),
-html[data-theme='hc-black'] :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .g-strip img, .g-pic, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo) {
+/* The places that show notation are drawn as on paper (ink on white) and, on the dark themes, turned dark the way the score
+   page is (the inversion filter of Page > Invert score colors): they keep the light theme's tokens inside, the filter turns
+   the white to the field's dark (--island-bg is the color that the filter turns into it) and the dark ink to a light one,
+   and the hues stay. Nothing is white on the dark ground. */
+html[data-theme='dark'] {
+  --island-bg: #edf0ff;
+}
+html[data-theme='hc-black'] {
+  --island-bg: #fff;
+}
+html[data-theme='dark'] :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .ink-island, .g-strip img, .g-pic, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo),
+html[data-theme='hc-black'] :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .ink-island, .g-strip img, .g-pic, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo) {
   --ink: #0d1120;
   --ink-soft: #3c4256;
+  --rule: rgb(13 17 32 / 22%);
+  --accent-ink: var(--accent);
+  --field: #fff;
+  --card: #f7f5ee;
   color: #0d1120;
+  background-color: var(--island-bg);
+  filter: invert(1) hue-rotate(180deg);
+}
+/* (one inside another is turned once) */
+html[data-theme='dark'] :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .ink-island, .g-strip img, .g-pic, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo) :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .ink-island, .g-strip img, .g-pic, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo),
+html[data-theme='hc-black'] :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .ink-island, .g-strip img, .g-pic, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo) :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .ink-island, .g-strip img, .g-pic, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo) {
+  background-color: transparent;
+  filter: none;
+}
+/* The braille input mode's green, lighter on a dark ground */
+html:is([data-theme='dark'], [data-theme='hc-black']) .br-input .br-mode {
+  color: #6fd39a;
+}
+/* The high-contrast "Disabled text" color (Preferences > Appearance > UI colors), when one is chosen */
+html[data-disabled-ink] :is(:disabled, [aria-disabled='true'], .prefs-disabled, .prefs-disabled .dlg-check) {
+  color: var(--disabled-ink);
+  opacity: 1;
 }
 /* The score's colors inverted (Preferences > Appearance > Page): the engine's drawing turned light on dark, off the screen only */
 html[data-invert] :is(.page, .piece, .continuous-panel-canvas) {

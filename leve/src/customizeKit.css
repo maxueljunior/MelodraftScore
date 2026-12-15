@@ -42,7 +42,7 @@
   padding: 0 6px 0 10px;
   justify-content: space-between;
   gap: 4px;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-scale, 1));
   font-weight: 800;
   white-space: nowrap;
 }

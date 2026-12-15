@@ -29,6 +29,8 @@
   --on-jacket-soft: #d2dbf4;
   --rule: rgb(13 17 32 / 22%);
   --hit: 32px;
+  /* The rail grows with the body text size (Preferences > Appearance), so its labels fit */
+  --rail-w: calc(80px * max(1, var(--ui-scale, 1)));
   --shadow: 0 14px 28px rgb(13 17 32 / 22%), 0 2px 6px rgb(13 17 32 / 12%);
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --scheme: light;
@@ -261,16 +263,16 @@ input {
     'rail panel time' auto
     'rail panel drum' auto
     'rail panel piano' auto
-    'stat stat stat' auto / 80px 300px minmax(0, 1fr);
+    'stat stat stat' auto / var(--rail-w) 300px minmax(0, 1fr);
 }
 .app[data-area='score']:not([data-panel]) {
-  grid-template-columns: 80px 0 minmax(0, 1fr);
+  grid-template-columns: var(--rail-w) 0 minmax(0, 1fr);
 }
 .app[data-area='home'] {
   grid-template:
     'head head' auto
     'tool tool' auto
-    'rail main' minmax(0, 1fr) / 80px minmax(0, 1fr);
+    'rail main' minmax(0, 1fr) / var(--rail-w) minmax(0, 1fr);
 }
 .app.no-note {
   grid-template-rows: auto auto 0 minmax(0, 1fr) auto auto auto auto auto;
@@ -315,10 +317,10 @@ input {
 }
 .menubar .b {
   padding: 0 9px;
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--ui-scale, 1));
 }
 .cat {
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-scale, 1));
   font-weight: 700;
   letter-spacing: 0.14em;
   font-variation-settings: 'wdth' 114;
@@ -370,7 +372,7 @@ input {
 }
 .tool .areas {
   margin-right: 8px;
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-scale, 1));
 }
 .app[data-area='home'] .tool {
   border-bottom-color: var(--ink);
@@ -488,7 +490,7 @@ input {
   align-items: center;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-scale, 1));
   white-space: nowrap;
   padding: 0 8px;
   color: var(--ink-soft);
@@ -509,7 +511,7 @@ input {
   padding: 1px 4px;
   background: var(--ink);
   color: var(--card);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-scale, 1));
 }
 .tempo:hover .speed-pct,
 .tempo[aria-expanded='true'] .speed-pct {
@@ -720,7 +722,7 @@ input {
 }
 .voice {
   font-weight: 800;
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-scale, 1));
 }
 /* Item L9i: the touch keys, on a row of their own under the toolbar on a touch screen (on a phone the toolbar goes to
    the bottom, while there is a selection or note input). The notes are bold letters, as the voices are
@@ -751,7 +753,7 @@ input {
 }
 .keys .key {
   font-weight: 800;
-  font-size: 17px;
+  font-size: calc(17px * var(--ui-scale, 1));
   font-variation-settings: 'wdth' 90;
 }
 /* Item L9r11: on a tablature the frets take the letters' place */
@@ -808,7 +810,7 @@ input {
   height: 60px;
   width: 100%;
   padding: 0 4px;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ui-scale, 1));
   font-weight: 600;
   font-variation-settings: 'wdth' 88;
   white-space: normal;
@@ -870,7 +872,7 @@ input {
   flex: none;
 }
 .p-head h2 {
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-scale, 1));
   font-weight: 800;
   font-variation-settings: 'wdth' 84;
   margin-right: auto;
@@ -1012,7 +1014,7 @@ input {
   background: var(--card);
   color: var(--ink);
   border: 1px solid var(--ink);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-scale, 1));
   line-height: 1;
   white-space: nowrap;
   user-select: none;
@@ -1232,7 +1234,7 @@ input {
   background: var(--ink);
   color: var(--card);
   font-weight: 700;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   z-index: 1;
@@ -1260,7 +1262,7 @@ body.dropping .drop {
   padding: 0 4px 0 12px;
   background: var(--card);
   border-top: 1px solid var(--ink);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--ui-scale, 1));
   --hit: 28px;
   min-width: 0;
 }
@@ -1334,7 +1336,7 @@ body.dropping .drop {
   gap: 12px;
 }
 .disp {
-  font-size: 34px;
+  font-size: calc(34px * var(--ui-scale, 1));
   font-weight: 900;
   font-variation-settings: 'wdth' 62;
   text-transform: uppercase;
@@ -1379,7 +1381,7 @@ body.dropping .drop {
   border-bottom: 1px solid var(--ink);
 }
 .lab {
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-scale, 1));
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -1412,7 +1414,7 @@ body.dropping .drop {
   height: 47px;
 }
 .rec-name {
-  font-size: 15px;
+  font-size: calc(15px * var(--ui-scale, 1));
   font-weight: 800;
   font-variation-settings: 'wdth' 84;
   border: 0;
@@ -1428,7 +1430,7 @@ body.dropping .drop {
   text-underline-offset: 3px;
 }
 .rec-meta {
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--ui-scale, 1));
   color: var(--ink-soft);
   white-space: nowrap;
 }
@@ -1440,7 +1442,7 @@ body.dropping .drop {
   max-width: 60ch;
 }
 .none-h {
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-scale, 1));
   font-weight: 800;
   font-variation-settings: 'wdth' 84;
   color: var(--ink);
@@ -1453,7 +1455,7 @@ body.dropping .drop {
   color: var(--ink-soft);
 }
 .fine {
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-scale, 1));
   line-height: 1.5;
   color: var(--ink-soft);
   font-variation-settings: 'wdth' 108;
@@ -1484,7 +1486,7 @@ body.dropping .drop {
 }
 .g-strip h2 {
   margin: 0 0 2px;
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-scale, 1));
   font-weight: 800;
   font-variation-settings: 'wdth' 84;
 }
@@ -1539,11 +1541,11 @@ body.dropping .drop {
   color: var(--ink);
   border: 1px solid var(--ink);
   box-shadow: var(--shadow);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
 }
 @media (max-width: 1100px) {
   .pop {
-    font-size: 15px;
+    font-size: calc(15px * var(--ui-scale, 1));
   }
 }
 .mi {
@@ -1828,7 +1830,7 @@ body.mnemonics .menubar u {
 }
 .dlg-head h2 {
   flex: 1;
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-scale, 1));
   font-weight: 800;
   font-variation-settings: 'wdth' 84;
 }
@@ -1846,7 +1848,7 @@ body.mnemonics .menubar u {
   margin: 0 0 8px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--rule);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-scale, 1));
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -1873,7 +1875,7 @@ body.mnemonics .menubar u {
   column-gap: 8px;
 }
 .dlg-check small {
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-scale, 1));
   color: var(--ink-soft);
 }
 /* A line of help under a checkbox (the desktop's tooltip, written out) */
@@ -2405,7 +2407,7 @@ body.mnemonics .menubar u {
 .dlg-where {
   margin-right: auto;
   max-width: 48ch;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-scale, 1));
   line-height: 1.4;
   color: var(--ink-soft);
 }
@@ -2430,11 +2432,11 @@ body.mnemonics .menubar u {
 }
 @media (max-width: 1100px) {
   .dlg-head h2 {
-    font-size: 18px;
+    font-size: calc(18px * var(--ui-scale, 1));
   }
   .dlg-check small,
   .dlg-where {
-    font-size: 13px;
+    font-size: calc(13px * var(--ui-scale, 1));
   }
 }
 /* Phone: the dialog takes the screen, one column, the buttons side by side at the bottom */
@@ -2546,7 +2548,7 @@ body.mnemonics .menubar u {
   .title-sel {
     justify-content: flex-start;
     font-weight: 800;
-    font-size: 17px;
+    font-size: calc(17px * var(--ui-scale, 1));
     font-variation-settings: 'wdth' 84;
     flex: 0 1 auto;
     max-width: 180px;
@@ -2557,19 +2559,19 @@ body.mnemonics .menubar u {
   }
   .app[data-area='score'],
   .app[data-area='score']:not([data-panel]) {
-    grid-template-columns: 80px 0 minmax(0, 1fr);
+    grid-template-columns: var(--rail-w) 0 minmax(0, 1fr);
   }
   .app[data-area='home'] {
     grid-template:
       'head head' auto
-      'rail main' minmax(0, 1fr) / 80px minmax(0, 1fr);
+      'rail main' minmax(0, 1fr) / var(--rail-w) minmax(0, 1fr);
   }
   .app[data-area='home'] .tool {
     display: none;
   }
   .rb {
     height: 64px;
-    font-size: 12px;
+    font-size: calc(12px * var(--ui-scale, 1));
   }
   .pages {
     flex-direction: column;
@@ -2592,7 +2594,7 @@ body.mnemonics .menubar u {
   .stat {
     height: 44px;
     --hit: 44px;
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--ui-scale, 1));
   }
   .home {
     padding: 24px 20px;
@@ -2708,7 +2710,7 @@ body.mnemonics .menubar u {
     height: 60px;
     flex: 1 1 0;
     min-width: 0;
-    font-size: 11.5px;
+    font-size: calc(11.5px * var(--ui-scale, 1));
   }
   .pages {
     padding: 12px;
@@ -2800,7 +2802,7 @@ body.mnemonics .menubar u {
 }
 .cust-title {
   margin: 0;
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-scale, 1));
   font-weight: 800;
   font-variation-settings: 'wdth' 84;
 }
@@ -2923,7 +2925,7 @@ body.mnemonics .menubar u {
 }
 .props-sec h3 {
   margin: 0 0 8px;
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-scale, 1));
   font-weight: 800;
   font-variation-settings: 'wdth' 90;
 }

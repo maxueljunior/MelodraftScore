@@ -26,7 +26,7 @@
 }
 .perc-tool {
   font-weight: 700;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
 }
 .perc-modes .b[aria-pressed='true'] {
   background: var(--jacket);
@@ -94,7 +94,7 @@
   justify-content: center;
   min-height: 0;
   padding: 4px 3px;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ui-scale, 1));
   font-weight: 700;
   line-height: 1.2;
   overflow: hidden;
@@ -111,7 +111,7 @@
   flex: none;
   padding: 0 6px;
   border-top: 2px solid var(--accent-ink);
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ui-scale, 1));
   font-variant-numeric: tabular-nums;
   color: var(--ink-soft);
 }
@@ -150,7 +150,7 @@
   justify-content: flex-end;
   gap: 6px;
   margin: 0 0 -4px;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
   color: var(--ink);
 }
 .perc-sound[hidden] {
@@ -264,7 +264,7 @@
 .perc-sc-head {
   margin: 0;
   font-weight: 700;
-  font-size: 15px;
+  font-size: calc(15px * var(--ui-scale, 1));
 }
 .perc-sc-info {
   margin: 0;
@@ -320,6 +320,6 @@
    on a tablet and a phone it keeps their width, and the pads scroll */
 @media (min-width: 1101px) and (pointer: fine) {
   .app[data-area='score'][data-panel='percussion'] {
-    grid-template-columns: 80px min(680px, 45vw) minmax(0, 1fr);
+    grid-template-columns: var(--rail-w) min(680px, 45vw) minmax(0, 1fr);
   }
 }

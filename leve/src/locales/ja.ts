@@ -228,7 +228,6 @@ const locale: Locale = {
     prefsPictureBad: 'ブラウザーはこのファイルを画像として読み込めませんでした。',
     prefsFontDefault: 'アプリ標準',
     prefsFontsNote: 'このコンピューターにインストールされているフォントだけが表示されます。文字はすぐに変わります。',
-    prefsInvertPicture: '色を反転すると、用紙に使った画像も反転します。',
     prefsThemeFixed: 'テーマは今、システムに合わせています。選ぶには、これをオフにしてください。',
   },
 };

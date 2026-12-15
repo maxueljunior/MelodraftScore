@@ -19,7 +19,7 @@
   background: none;
   color: inherit;
   font: inherit;
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-scale, 1));
   font-weight: 750;
   font-variation-settings: 'wdth' 90;
   text-align: left;
@@ -30,7 +30,7 @@
   background: color-mix(in srgb, var(--accent-ink) 8%, transparent);
 }
 .pal-head:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: -2px;
 }
 .pal-head .i {
@@ -85,7 +85,7 @@
   background: color-mix(in srgb, var(--accent-ink) 22%, transparent);
 }
 .pal-cell:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: -2px;
 }
 .pal-icon {
@@ -126,11 +126,11 @@
 }
 .pal-more-title {
   margin: 0 0 6px;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
   font-weight: 800;
 }
 .pal-more-title:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
 }
 .pal-more-list {
@@ -147,14 +147,14 @@
 .pal-more-name {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-scale, 1));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .pal-more-done {
   font-weight: 700;
-  color: var(--jacket);
+  color: var(--accent-ink);
 }
 /* Item L10g2: the search's field in the bar's place (SearchField: the search icon, the text, the clear button) */
 .pal-search {
@@ -165,7 +165,7 @@
   background: var(--field);
 }
 .pal-search:focus-within {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 1px;
 }
 .pal-search-field {
@@ -202,7 +202,7 @@
   min-height: calc(var(--hit) + 4px);
   margin: 0;
   padding: 0 6px;
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-scale, 1));
   font-weight: 750;
   font-variation-settings: 'wdth' 90;
 }
@@ -264,7 +264,7 @@
   gap: 8px;
 }
 .pal-name-form label {
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-scale, 1));
 }
 .pal-name-field,
 .pal-props-name {
@@ -280,7 +280,7 @@
 }
 .pal-name-field:focus-visible,
 .pal-props-name:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 1px;
 }
 .pal-name-buttons {
@@ -341,7 +341,7 @@
   font-weight: 700;
 }
 .pal-more-btn:not([aria-expanded='true']) {
-  color: var(--jacket);
+  color: var(--accent-ink);
 }
 /* A palette with no cells (PaletteGridView's "Drag and drop any element here", "No elements" in a "More" popup) */
 .pal-none {
@@ -350,14 +350,14 @@
   grid-column: 1 / -1;
   padding: 0 10px;
   color: var(--ink-soft);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-scale, 1));
 }
 /* Item L10g8: the place held for what is dragged into a palette (PlaceholderManager's cell, in the field's color), and
    the cell moved in its own palette, taken out meanwhile (internalDrag) */
 .pal-placeholder {
   cursor: inherit;
   background: color-mix(in srgb, var(--accent-ink) 12%, transparent);
-  outline: 2px dashed var(--jacket);
+  outline: 2px dashed var(--accent-ink);
   outline-offset: -4px;
 }
 .pal-placeholder:hover {
@@ -389,7 +389,7 @@
   flex: 1;
   min-width: 0;
   text-align: center;
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-scale, 1));
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -409,14 +409,14 @@
   min-height: 48px;
   padding: 0 10px;
   color: var(--ink-soft);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-scale, 1));
 }
 .pal-pool-custom {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-top: 8px;
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-scale, 1));
   font-weight: 700;
 }
 .pal-pool-custom[hidden] {
@@ -425,6 +425,6 @@
 .pal-pool-hint {
   margin: 0;
   color: var(--ink-soft);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
   line-height: 1.4;
 }

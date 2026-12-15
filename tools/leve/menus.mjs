@@ -747,7 +747,7 @@ const prefsSources = ['PreferencesDialog.qml', 'importpreferencesmodel.cpp', 'in
   'internal/FoldersSection.qml', 'folderspreferencesmodel.cpp', '../../../../palette/internal/paletteconfiguration.cpp',
   // Appearance (item L10r2)
   'AppearancePreferencesPage.qml', 'internal/ThemesSection.qml', 'internal/AccentColorsSection.qml', 'internal/PageSection.qml', 'internal/ColorAndWallpaperSection.qml',
-  'internal/UiFontSection.qml', 'internal/ThemeAdditionalOptionsSection.qml', '../../../../framework/ui/internal/themeconverter.cpp']
+  'internal/UiFontSection.qml', 'internal/UiColorsSection.qml', 'internal/ThemeAdditionalOptionsSection.qml', '../../../../framework/ui/internal/themeconverter.cpp']
   .map((file) => readFileSync(join(prefsDir, file), 'utf8'))
   .join('\n')
   .concat(prefsModel, readFileSync(join(ms, 'src/framework/global/internal/interactive.cpp'), 'utf8'), readFileSync(join(ms, 'src/notation/notationtypes.h'), 'utf8'),
@@ -915,6 +915,10 @@ const PREFS_TEXTS = {
   apFollowSystem: ['preferences', 'Follow system theme'],
   apEnableHighContrast: ['preferences', 'Enable high-contrast'],
   apAccentColor: ['preferences', 'Accent color'],
+  apUiColors: ['preferences', 'UI colors'],
+  apTextIcons: ['preferences', 'Text and icons'],
+  apDisabledText: ['preferences', 'Disabled text'],
+  apBorderColor: ['preferences', 'Border color'],
   apPage: ['preferences', 'Page'],
   apInvert: ['preferences', 'Invert score colors'],
   apInvertDark: ['preferences', 'Only invert colors in dark theme'],
@@ -943,6 +947,8 @@ const PT_GAPS = {
   apInvert: 'Inverter as cores da partitura',
   apInvertDark: 'Inverter as cores só no tema escuro',
   apAppText: 'Texto do app',
+  apTextIcons: 'Texto e ícones',
+  apDisabledText: 'Texto desabilitado',
   apTypeface: 'Fonte',
   apBodySize: 'Tamanho do texto',
   apReset: 'Restaurar a aparência padrão',
