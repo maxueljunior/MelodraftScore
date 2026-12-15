@@ -30,7 +30,7 @@
   min-height: 220px;
   margin-top: 10px;
   border: 1px solid var(--ink);
-  background: #fff;
+  background: var(--field);
 }
 .mm-head {
   display: grid;
@@ -221,7 +221,7 @@
   padding: 0 10px;
   border: 2px solid var(--jacket);
   border-radius: 0;
-  background: #fff;
+  background: var(--field);
   color: var(--ink);
   font: inherit;
   font-weight: 650;

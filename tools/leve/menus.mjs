@@ -744,7 +744,10 @@ const prefsSources = ['PreferencesDialog.qml', 'importpreferencesmodel.cpp', 'in
   // Shortcuts, Folders and Advanced (item L10r)
   '../../../../framework/shortcuts/qml/Muse/Shortcuts/internal/ShortcutsTopPanel.qml', '../../../../framework/shortcuts/qml/Muse/Shortcuts/internal/ShortcutsBottomPanel.qml',
   '../../../../framework/shortcuts/qml/Muse/Shortcuts/internal/ShortcutsList.qml', 'internal/AdvancedTopSection.qml', 'AdvancedPreferencesPage.qml',
-  'internal/FoldersSection.qml', 'folderspreferencesmodel.cpp', '../../../../palette/internal/paletteconfiguration.cpp']
+  'internal/FoldersSection.qml', 'folderspreferencesmodel.cpp', '../../../../palette/internal/paletteconfiguration.cpp',
+  // Appearance (item L10r2)
+  'AppearancePreferencesPage.qml', 'internal/ThemesSection.qml', 'internal/AccentColorsSection.qml', 'internal/PageSection.qml', 'internal/ColorAndWallpaperSection.qml',
+  'internal/UiFontSection.qml', 'internal/ThemeAdditionalOptionsSection.qml', '../../../../framework/ui/internal/themeconverter.cpp']
   .map((file) => readFileSync(join(prefsDir, file), 'utf8'))
   .join('\n')
   .concat(prefsModel, readFileSync(join(ms, 'src/framework/global/internal/interactive.cpp'), 'utf8'), readFileSync(join(ms, 'src/notation/notationtypes.h'), 'utf8'),
@@ -905,18 +908,51 @@ const PREFS_TEXTS = {
   advPreference: ['preferences', 'Preference'],
   advValue: ['preferences', 'Value'],
   paletteScale: ['palette', 'Palette scale'],
+  // Appearance (AppearancePreferencesPage.qml and its sections: ThemesSection, PageSection, ColorAndWallpaperSection, UiFontSection;
+  // the themes' names are UiConfiguration's), item L10r2
+  apTheme: ['preferences', 'Theme'],
+  apHighContrastTheme: ['preferences', 'High-contrast theme'],
+  apFollowSystem: ['preferences', 'Follow system theme'],
+  apEnableHighContrast: ['preferences', 'Enable high-contrast'],
+  apAccentColor: ['preferences', 'Accent color'],
+  apPage: ['preferences', 'Page'],
+  apInvert: ['preferences', 'Invert score colors'],
+  apInvertDark: ['preferences', 'Only invert colors in dark theme'],
+  apColor: ['preferences', 'Color'],
+  apImage: ['preferences', 'Image'],
+  apBackground: ['preferences', 'Background'],
+  apAppText: ['preferences', 'App text'],
+  apTypeface: ['preferences', 'Typeface'],
+  apBodySize: ['preferences', 'Body text size'],
+  apPoints: ['global', 'pt'],
+  apReset: ['preferences', 'Reset appearance to default'],
+  apLight: ['ui', 'Light'],
+  apDark: ['ui', 'Dark'],
+  apWhite: ['ui', 'White'],
+  apBlack: ['ui', 'Black'],
 };
 /** The app in English (US) shows MuseScore's en_US translation, which renames a few of the source's texts (the
  *  Audio & MIDI page's "Playback quality" is "Sound equalizer" there; the other pages' texts are the same in both).
  *  The Portuguese, without a translation, falls back to the source's text, as Qt does. */
 const enUs = readTranslation('en_US');
 const cQuote = (s) => JSON.stringify(s).slice(1, -1);
+/** Appearance's texts that MuseScore's Brazilian Portuguese does not have (item L10r2): written here, as the other pages' own notes are */
+const PT_GAPS = {
+  apHighContrastTheme: 'Tema de alto contraste',
+  apAccentColor: 'Cor de destaque',
+  apInvert: 'Inverter as cores da partitura',
+  apInvertDark: 'Inverter as cores só no tema escuro',
+  apAppText: 'Texto do app',
+  apTypeface: 'Fonte',
+  apBodySize: 'Tamanho do texto',
+  apReset: 'Restaurar a aparência padrão',
+};
 const prefsTextsX = mapX(() => ({}));
 const prefsTexts = Object.fromEntries(
   Object.entries(PREFS_TEXTS).map(([key, [ctx, en]]) => {
     if (!prefsSources.includes(`"${ctx}", "${cQuote(en)}"`) && !prefsSources.includes(`"${cQuote(en)}"`)) throw new Error(`"${en}" is not in the preferences' source`);
     for (const [l, text] of Object.entries(xOf(ctx, en))) prefsTextsX[l][key] = text;
-    return [key, { en: enUs.get(`${ctx}\u0000${en}`) ?? en, pt: ptOf(ctx, en) }];
+    return [key, { en: enUs.get(`${ctx}\u0000${en}`) ?? en, pt: PT_GAPS[key] ?? ptOf(ctx, en) }];
   }),
 );
 const importModel = readFileSync(join(prefsDir, 'importpreferencesmodel.cpp'), 'utf8');

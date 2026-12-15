@@ -29,7 +29,7 @@
   height: var(--hit);
   padding: 0 10px;
   border: 1px solid var(--ink);
-  background: #fff;
+  background: var(--field);
 }
 .find-box:focus-within {
   outline: 3px solid var(--ink);

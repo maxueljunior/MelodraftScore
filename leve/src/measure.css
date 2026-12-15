@@ -35,7 +35,7 @@
   cursor: pointer;
 }
 .mz button:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
 }
 .mz-head {

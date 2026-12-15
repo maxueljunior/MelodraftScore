@@ -224,6 +224,13 @@ const locale: Locale = {
     prefsFolderAsk: 'Wenn der Browser beim Ausführen eines Plugins fragt, ob er den Ordner lesen darf, erlauben Sie es.',
     prefsAdvancedLead: 'Hier stehen nur die erweiterten Einstellungen, die die App verwendet.',
     prefsAdvancedNone: 'Keine Einstellung passt zur Suche.',
+    prefsAppearanceLead: 'Die Auswahl gilt sofort; Abbrechen stellt die bisherige wieder her. „%1“ folgt Ihrem Browser oder System, und Papier und Hintergrund nehmen eine Farbe oder ein Bild an.',
+    prefsNoPicture: 'Kein Bild gewählt',
+    prefsPictureBad: 'Der Browser konnte diese Datei nicht als Bild lesen.',
+    prefsFontDefault: 'Die der App',
+    prefsFontsNote: 'Es werden nur auf diesem Computer installierte Schriften aufgelistet; der Text ändert sich sofort.',
+    prefsInvertPicture: 'Bei invertierten Farben wird auch ein Bild als Papier invertiert.',
+    prefsThemeFixed: 'Die Darstellung folgt jetzt dem System. Schalten Sie das aus, um eine zu wählen.',
   },
 };
 export default locale;

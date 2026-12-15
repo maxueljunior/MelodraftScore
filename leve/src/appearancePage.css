@@ -1,0 +1,155 @@
+/* Item L10r2: Preferences > Appearance (appearancePage.ts) */
+.ap-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 8px 0 12px;
+}
+.ap-tile[hidden],
+.ap-subtitle[hidden],
+.ap-tiles[hidden] {
+  display: none;
+}
+.ap-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.ap-tile input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.ap-tile input:disabled {
+  cursor: default;
+}
+.ap-tile:has(input:disabled) {
+  opacity: 0.45;
+}
+.ap-theme {
+  width: 9.5rem;
+}
+/* The sample: a small window in the theme's own colors (not the app's, so each shows what it will look like) */
+.ap-sample {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 8 / 5;
+  background: var(--s-paper);
+  border: 2px solid var(--rule);
+}
+.ap-sample i {
+  position: absolute;
+  display: block;
+}
+.ap-bar {
+  inset: 0 0 auto;
+  height: 22%;
+  background: var(--s-accent);
+}
+.ap-card {
+  left: 8%;
+  top: 36%;
+  width: 84%;
+  height: 22%;
+  background: var(--s-card);
+  border: 1px solid var(--s-ink);
+}
+.ap-line {
+  left: 8%;
+  top: 68%;
+  width: 60%;
+  height: 4px;
+  background: var(--s-ink);
+}
+.ap-short {
+  top: 82%;
+  width: 36%;
+}
+.ap-name {
+  font-weight: 700;
+  padding: 2px 8px;
+}
+.ap-tile:has(input:checked) .ap-sample {
+  border-color: var(--accent-ink);
+  outline: 2px solid var(--accent-ink);
+}
+.ap-tile:has(input:checked) .ap-name {
+  background: var(--ink);
+  color: var(--card);
+}
+.ap-tile:has(input:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+.ap-subtitle {
+  margin: 12px 0 0;
+  font-weight: 700;
+}
+.ap-accent {
+  width: var(--hit);
+  height: var(--hit);
+  min-width: 36px;
+  min-height: 36px;
+  justify-content: center;
+}
+.ap-dot {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 2px solid var(--card);
+  box-shadow: 0 0 0 1px var(--rule);
+  border-radius: 50%;
+}
+.ap-accent:has(input:checked) .ap-dot {
+  box-shadow: 0 0 0 3px var(--ink);
+}
+/* A color or a picture for the paper and the background */
+.ap-paper {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 4px;
+}
+.ap-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.ap-row .dlg-check {
+  min-width: 7rem;
+}
+.ap-color {
+  width: 3.5rem;
+  height: var(--hit);
+  padding: 2px;
+  border: 1px solid var(--ink);
+  background: var(--field);
+  cursor: pointer;
+}
+.ap-color:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.ap-thumb {
+  display: grid;
+  place-items: center;
+  width: 7rem;
+  height: var(--hit);
+  padding: 0 6px;
+  border: 1px solid var(--ink);
+  background: var(--field) center / cover;
+  color: var(--ink-soft);
+  font-size: 0.85em;
+  line-height: 1.1;
+  text-align: center;
+  overflow: hidden;
+}

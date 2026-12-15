@@ -17,6 +17,7 @@ import { action, lang, locale, pick, t } from './i18n';
 import { IMPORT_DEFAULTS, OVERTURE_CHARSETS, loadImportPrefs, saveImportPrefs, type ImportPrefs } from './importPrefs';
 import { BRAILLE_TABLES, LANGUAGES, PREFERENCE_PAGES, PREFERENCE_TEXTS, SHORTEST_NOTES } from './preferencesData';
 import { replaceUserShortcuts, type ShortcutRow } from './shortcutStore';
+import { applyAppearance, loadAppearance, saveAppearance, type Appearance } from './appearance';
 
 export const tr = (key: keyof typeof PREFERENCE_TEXTS): string => pick(PREFERENCE_TEXTS[key], (l) => l.prefs.texts[key]);
 
@@ -70,6 +71,13 @@ const NOTES = {
     prefsFolderAsk: 'If the browser asks to read the folder when you run a plugin, allow it.',
     prefsAdvancedLead: 'Only the advanced settings the app uses are listed here.',
     prefsAdvancedNone: 'No setting matches the search.',
+    prefsAppearanceLead: 'The choices show at once; Cancel puts back the ones you had. “%1” follows your browser or system, and the paper and background take a color or a picture.',
+    prefsNoPicture: 'No picture chosen',
+    prefsPictureBad: 'The browser could not read this file as a picture.',
+    prefsFontDefault: 'The app’s own',
+    prefsFontsNote: 'Only typefaces installed on this computer are listed; the text changes at once.',
+    prefsInvertPicture: 'When the colors are inverted, a picture used as the paper is inverted too.',
+    prefsThemeFixed: 'The theme follows the system now. Turn it off to choose one.',
   },
   pt: {
     prefsImportLead: 'Estas configurações valem quando você abre um arquivo de outro programa, como MusicXML, MIDI ou MEI. Uma partitura já aberta fica como foi aberta.',
@@ -118,6 +126,13 @@ const NOTES = {
     prefsFolderAsk: 'Se o navegador pedir para ler a pasta quando você rodar um plugin, permita.',
     prefsAdvancedLead: 'Aqui estão só as configurações avançadas que o app usa.',
     prefsAdvancedNone: 'Nenhuma configuração corresponde à busca.',
+    prefsAppearanceLead: 'As escolhas aparecem na hora; Cancelar devolve as que você tinha. “%1” segue o navegador ou o sistema, e o papel e o fundo aceitam uma cor ou uma imagem.',
+    prefsNoPicture: 'Nenhuma imagem escolhida',
+    prefsPictureBad: 'O navegador não conseguiu ler este arquivo como imagem.',
+    prefsFontDefault: 'A do próprio app',
+    prefsFontsNote: 'Só aparecem as fontes instaladas neste computador; o texto muda na hora.',
+    prefsInvertPicture: 'Com as cores invertidas, uma imagem usada como papel também é invertida.',
+    prefsThemeFixed: 'O tema segue o sistema agora. Desligue para escolher um.',
   },
 } as const;
 export type NoteKey = keyof (typeof NOTES)['en'];
@@ -148,6 +163,8 @@ export interface Draft {
   pluginsFolder?: FileSystemDirectoryHandle | null;
   /** Item L10r: Advanced > Palette scale, once changed; kept by OK */
   paletteScale?: number;
+  /** Item L10r2: Appearance's choices, once the page was shown; each is on the page at once and OK keeps them */
+  appearance?: Appearance;
 }
 
 /** What the app does when the settings change: OK kept them, or "Reset preferences" removed them all. */
@@ -202,7 +219,7 @@ export function section(title: string): HTMLElement {
   return sec;
 }
 
-function checkbox(text: string, checked: boolean, change?: (on: boolean) => void, hint?: string): HTMLLabelElement {
+export function checkbox(text: string, checked: boolean, change?: (on: boolean) => void, hint?: string): HTMLLabelElement {
   const label = document.createElement('label');
   label.className = 'dlg-check';
   const input = document.createElement('input');
@@ -223,7 +240,7 @@ function checkbox(text: string, checked: boolean, change?: (on: boolean) => void
 }
 
 /** ComboBoxWithTitle: the title at the left and the choice beside it, at the column's width. */
-function combo(title: string, options: { value: string; text: string }[], value: string, change?: (value: string) => void): HTMLLabelElement {
+export function combo(title: string, options: { value: string; text: string }[], value: string, change?: (value: string) => void): HTMLLabelElement {
   const label = document.createElement('label');
   label.className = 'prefs-combo';
   const span = document.createElement('span');
@@ -262,7 +279,7 @@ function radios<T>(options: { value: T; text: string }[], value: T, change?: (va
 
 /** IncrementalPropertyControl: a whole number between `min` and `max`, with its unit after it. A value typed out of
  *  range goes back to the nearest end when the field is left, as the desktop's control does. */
-function numberField(
+export function numberField(
   title: string | null,
   value: number,
   range: { min: number; max: number; step?: number; unit?: string },
@@ -1133,6 +1150,12 @@ const PAGES: Record<string, Page> = {
   percussion: percussionPage,
   import: importPage,
   braille: braillePage,
+  appearance: {
+    // (item L10r2: its own file, downloaded when the page is first shown)
+    build(panel, draft) {
+      void import('./appearancePage').then(({ buildAppearance }) => buildAppearance(panel, draft));
+    },
+  },
   shortcuts: lazyPage('shortcuts'),
   'general-folders': lazyPage('folders'),
   advanced: lazyPage('advanced'),
@@ -1240,6 +1263,7 @@ export function showPreferences(opener: HTMLElement | null, host: PreferencesHos
         }
       }
       draft = { import: { ...IMPORT_DEFAULTS }, app: { ...APP_DEFAULTS }, braillePanel: false, hear: true, preview: true };
+      applyAppearance(loadAppearance());
       host.reset();
       show(lastPage);
     });
@@ -1249,7 +1273,7 @@ export function showPreferences(opener: HTMLElement | null, host: PreferencesHos
   ok.addEventListener('click', () => {
     // (item L5r3: the MIDI mappings, when the page was shown, as the desktop's pages apply)
     // (item L10r: the shortcuts, when the page was shown, as ShortcutsModel::apply)
-    if (!saveImportPrefs(draft.import) || !saveAppPrefs(draft.app) || (draft.mappings && !host.midiRemote.set(draft.mappings)) || (draft.shortcuts && !replaceUserShortcuts(draft.shortcuts))) {
+    if (!saveImportPrefs(draft.import) || !saveAppPrefs(draft.app) || (draft.mappings && !host.midiRemote.set(draft.mappings)) || (draft.shortcuts && !replaceUserShortcuts(draft.shortcuts)) || (draft.appearance && !saveAppearance(draft.appearance))) {
       note.textContent = n('prefsNotKept');
       return;
     }
@@ -1267,7 +1291,10 @@ export function showPreferences(opener: HTMLElement | null, host: PreferencesHos
 
   dialog.el.addEventListener('close', () => {
     // Cancel, Esc or the cross: what was tried at once goes back (PreferencesModel's rollbackSettings)
-    if (!kept) host.cancelled();
+    if (!kept) {
+      host.cancelled();
+      if (draft.appearance) applyAppearance(loadAppearance());
+    }
     dialog.el.remove();
     opener?.focus();
     open?.closed?.();

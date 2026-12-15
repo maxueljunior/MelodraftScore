@@ -74,7 +74,7 @@
   padding: 0 10px;
   border: 1px solid var(--ink);
   border-radius: 0;
-  background: #fff;
+  background: var(--field);
   color: var(--ink);
   font: inherit;
 }
@@ -276,7 +276,7 @@ textarea.pd-text {
   width: 18px;
   height: 18px;
   margin: 0;
-  accent-color: var(--jacket);
+  accent-color: var(--accent-ink);
 }
 .pd-fraction {
   display: inline-flex;

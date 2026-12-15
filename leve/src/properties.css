@@ -25,7 +25,7 @@
   display: none;
 }
 .prop-sign > summary:hover {
-  color: var(--jacket);
+  color: var(--accent-ink);
 }
 .prop-sign > summary h3 {
   margin: 0;
@@ -104,7 +104,7 @@
   cursor: default;
 }
 .prop-check:hover input:not(:disabled) {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 1px;
 }
 /* A part opened in place: Appearance, Show more */
@@ -125,7 +125,7 @@
   display: none;
 }
 .prop-more > summary:hover {
-  color: var(--jacket);
+  color: var(--accent-ink);
 }
 .prop-more > summary .i {
   transform: rotate(-90deg);
@@ -203,7 +203,7 @@
   align-items: center;
   height: var(--hit);
   border: 1px solid var(--ink);
-  background: #fff;
+  background: var(--field);
 }
 .prop-num input {
   flex: 1;
@@ -226,7 +226,7 @@
   background: var(--paper);
 }
 .prop-num:focus-within {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 1px;
 }
 .prop-num input:focus-visible {
@@ -248,7 +248,7 @@
   padding: 0 8px;
   border: 1px solid var(--ink);
   border-radius: 0;
-  background: #fff;
+  background: var(--field);
   color: var(--ink);
   font: inherit;
 }
@@ -274,7 +274,7 @@
   padding: 0 34px 0 10px;
   border: 1px solid var(--ink);
   border-radius: 0;
-  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%230d1120' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 8px center / 18px;
+  background: var(--field) var(--chevron) no-repeat right 8px center / 18px;
   color: var(--ink);
   font: inherit;
   font-variation-settings: inherit;
@@ -338,7 +338,7 @@
   font-weight: 700;
 }
 .prop-radios label:has(input:focus-visible) {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
   z-index: 1;
 }
@@ -408,7 +408,7 @@
   user-select: none;
 }
 .prop-curve:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 1px;
 }
 .curve-grid line,
@@ -435,7 +435,7 @@
 }
 .curve-line path {
   fill: none;
-  stroke: var(--jacket);
+  stroke: var(--accent-ink);
   stroke-width: 3;
   stroke-linejoin: round;
 }
@@ -443,7 +443,7 @@
   stroke-dasharray: 8 5;
 }
 .curve-line circle {
-  fill: var(--jacket);
+  fill: var(--accent-ink);
 }
 .curve-point {
   cursor: grab;
@@ -459,12 +459,12 @@
 }
 .curve-point .dot {
   fill: #fff;
-  stroke: var(--jacket);
+  stroke: var(--accent-ink);
   stroke-width: 3;
 }
 .curve-point:hover .dot,
 .curve-point:active .dot {
-  fill: var(--jacket);
+  fill: var(--accent-ink);
 }
 .curve-point:focus-visible .ring {
   stroke: var(--ink);
@@ -528,7 +528,7 @@
   color: var(--on-jacket);
 }
 .prop-chord:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 1px;
 }
 .prop-chord-buttons {
@@ -596,7 +596,7 @@
   touch-action: manipulation;
 }
 .prop-fret:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 1px;
 }
 .fret-line,
@@ -633,7 +633,7 @@
   font-variant-numeric: tabular-nums;
 }
 .fret-over {
-  fill: var(--jacket);
+  fill: var(--accent-ink);
   fill-opacity: 0.14;
 }
 .fret-at {
@@ -641,7 +641,7 @@
   stroke: none;
 }
 .prop-fret:focus-visible .fret-at {
-  stroke: var(--jacket);
+  stroke: var(--accent-ink);
   stroke-width: 3;
 }
 .fret-icon {

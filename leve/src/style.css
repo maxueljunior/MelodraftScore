@@ -11,20 +11,29 @@
 /* The palette "Cobalt and tangerine" (DESIGN.md, the user's choice of 2026-11-17, in the app since L3l): the token
    names say the role, as on the landing (jacket: the band and the second ink; sticker: the screen's one action). */
 :root {
-  --jacket: #1f3e9e;
+  --accent: #1f3e9e;
+  --jacket: var(--accent);
   --jacket-deep: #142a70;
+  /* The accent where it is drawn on paper or card (text, rings, borders, tints): the jacket itself on the light themes,
+     a lighter one on the dark ground (Preferences > Appearance, appearance.ts, sets --accent and the others below) */
+  --accent-ink: var(--jacket);
   --ink: #0d1120;
   --ink-soft: #3c4256;
   --paper: #eeeae0;
   --card: #f7f5ee;
+  --field: #fff;
   --sticker: #ff7a33;
   --sticker-rim: #ec6420;
+  --on-sticker: #0d1120;
   --on-jacket: #fff;
   --on-jacket-soft: #d2dbf4;
   --rule: rgb(13 17 32 / 22%);
   --hit: 32px;
   --shadow: 0 14px 28px rgb(13 17 32 / 22%), 0 2px 6px rgb(13 17 32 / 12%);
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --scheme: light;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%230d1120' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+  --magnifier: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%233c4256' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='8.5' cy='8.5' r='5'/%3E%3Cpath d='M12.3 12.3 16.5 16.5'/%3E%3C/svg%3E");
 }
 @media (max-width: 1100px), (pointer: coarse) {
   :root {
@@ -33,7 +42,7 @@
 }
 * {
   box-sizing: border-box;
-  scrollbar-color: var(--jacket) transparent;
+  scrollbar-color: var(--accent-ink) transparent;
   scrollbar-width: thin;
 }
 html,
@@ -42,19 +51,21 @@ body {
   margin: 0;
 }
 body {
-  font: 400 13px/1.3 'Archivo Variable', Archivo, 'Arial Narrow', sans-serif;
+  font: 400 13px/1.3 var(--ui-font, 'Archivo Variable'), Archivo, 'Arial Narrow', sans-serif;
+  /* Preferences > Appearance > Body text size: 12 pt is the size drawn here (--ui-scale 1) */
+  font-size: calc(13px * var(--ui-scale, 1));
   font-variation-settings: 'wdth' 100;
   color: var(--ink);
   background: var(--paper);
-  color-scheme: light;
-  accent-color: var(--jacket);
-  caret-color: var(--jacket);
+  color-scheme: var(--scheme);
+  accent-color: var(--accent-ink);
+  caret-color: var(--accent-ink);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
 @media (max-width: 1100px) {
   body {
-    font-size: 15px;
+    font-size: calc(15px * var(--ui-scale, 1));
   }
 }
 /* Japanese and Chinese (item L3d, DESIGN.md "Japanese and Chinese"): Archivo has no CJK, so the Latin stays in Archivo
@@ -71,11 +82,11 @@ body {
   font-weight: 600 1000;
 }
 html:lang(ja) body {
-  font-family: 'Archivo Variable', Archivo, 'Hiragino Sans', 'Noto Sans JP', 'Noto Sans CJK JP', 'Hiragino Kaku Gothic ProN',
+  font-family: var(--ui-font, 'Archivo Variable'), Archivo, 'Hiragino Sans', 'Noto Sans JP', 'Noto Sans CJK JP', 'Hiragino Kaku Gothic ProN',
     'Notavia Yu Gothic', 'Yu Gothic', YuGothic, Meiryo, sans-serif;
 }
 html:lang(zh) body {
-  font-family: 'Archivo Variable', Archivo, 'PingFang SC', 'Noto Sans SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Microsoft YaHei',
+  font-family: var(--ui-font, 'Archivo Variable'), Archivo, 'PingFang SC', 'Noto Sans SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Microsoft YaHei',
     sans-serif;
 }
 /* The Latin Tracking Rule (DESIGN.md): spaced capitals are a Latin habit, so a label in Japanese or Chinese has none. */
@@ -84,7 +95,7 @@ html:is(:lang(ja), :lang(zh)) :is(.cat, .lab, .dlg-sec h3, .mx-l) {
 }
 ::selection {
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
 }
 :focus-visible {
   outline: 3px solid var(--ink);
@@ -217,6 +228,7 @@ input {
 }
 .btn.go {
   background: var(--sticker);
+  color: var(--on-sticker);
 }
 .btn.go:hover {
   background: var(--ink);
@@ -288,7 +300,7 @@ input {
   padding: 0;
   border: 0;
   background: #fff;
-  color: var(--jacket);
+  color: var(--accent-ink);
   flex: none;
   border-radius: 6px;
   margin-right: 6px;
@@ -448,7 +460,7 @@ input {
   height: 40px;
   border-radius: 50%;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   border: 0;
   display: inline-grid;
   place-items: center;
@@ -552,7 +564,7 @@ input {
   height: var(--hit);
   padding: 0 6px 0 0;
   border: 1px solid var(--ink);
-  background: #fff;
+  background: var(--field);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   flex: none;
@@ -632,7 +644,7 @@ input {
   padding: 0 8px;
   border: 1px solid var(--ink);
   border-radius: 0;
-  background: #fff;
+  background: var(--field);
   color: var(--ink);
   min-width: 0;
 }
@@ -640,7 +652,7 @@ input {
   background-color: var(--paper);
 }
 .textbar input:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 1px;
 }
 .tb-font {
@@ -884,7 +896,8 @@ input {
 .desk {
   grid-area: desk;
   overflow: auto;
-  background: var(--paper);
+  /* Preferences > Appearance > Background (appearance.ts): a color or a picture behind the pages */
+  background: var(--desk-color, var(--paper)) var(--desk-image, none) center / cover;
   position: relative;
   /* Item L10c5: what is laid over the score (the dynamics and drum popups) stays under a panel laid over it (phone) */
   isolation: isolate;
@@ -921,7 +934,7 @@ input {
   left: 0;
   /* (item L10m4: above the panel of the horizontal continuous view, as the desktop's cursor is above its view) */
   z-index: 2;
-  background: rgb(31 62 158 / 62%);
+  background: color-mix(in srgb, var(--accent-ink) 62%, transparent);
   pointer-events: none;
   will-change: transform;
 }
@@ -1083,14 +1096,14 @@ input {
   width: 16px;
 }
 .dyn-popup button:hover {
-  background: rgb(13 17 32 / 8%);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
 }
 .dyn-popup button:active {
   background: var(--ink);
   color: var(--card);
 }
 .dyn-popup button:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: -2px;
 }
 .dyn-popup .dyn-icon {
@@ -1187,7 +1200,8 @@ input {
 .page {
   display: block;
   flex: none;
-  background: #fff;
+  /* Preferences > Appearance > Page: the paper's color or picture, and the score's colors inverted (appearance.ts) */
+  background: var(--sheet-color, #fff) var(--sheet-image, none) center / cover;
   box-shadow: 0 18px 40px rgb(13 17 32 / 20%), 0 2px 4px rgb(13 17 32 / 12%);
 }
 /* Item L10m4: the panel of the horizontal continuous view (ContinuousPanel): a box over the page, and in it the canvas
@@ -1228,7 +1242,7 @@ input {
 }
 body.dropping .desk,
 body.dropping .drop {
-  outline: 3px dashed var(--jacket);
+  outline: 3px dashed var(--accent-ink);
   outline-offset: -8px;
 }
 body.dropping .drop {
@@ -1281,7 +1295,7 @@ body.dropping .drop {
 }
 .zoom input:focus {
   border-color: var(--ink);
-  background: #fff;
+  background: var(--field);
 }
 /* Item L10m2: the view mode's button keeps its title on one line, and is gone for a mode it has not (a file's
    Floating view) */
@@ -1336,7 +1350,7 @@ body.dropping .drop {
   width: 240px;
   padding: 0 10px;
   border: 1px solid var(--ink);
-  background: #fff;
+  background: var(--field);
 }
 .search input {
   border: 0;
@@ -1564,13 +1578,13 @@ body.dropping .drop {
    the card and gets an ink frame instead of the ink fill, which faded would be a gray block. */
 .mi[aria-disabled='true'] {
   opacity: 1;
-  color: rgb(13 17 32 / 50%);
+  color: color-mix(in srgb, var(--ink) 50%, transparent);
   cursor: default;
 }
 .mi[aria-disabled='true']:hover,
 .mi[aria-disabled='true']:focus {
-  background: rgb(13 17 32 / 6%);
-  color: rgb(13 17 32 / 62%);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: color-mix(in srgb, var(--ink) 62%, transparent);
   box-shadow: inset 0 0 0 2px var(--ink);
 }
 .mi[aria-disabled='true']:focus-visible {
@@ -1914,7 +1928,7 @@ body.mnemonics .menubar u {
   padding: 0 34px 0 10px;
   border: 1px solid var(--ink);
   border-radius: 0;
-  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%230d1120' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 8px center / 18px;
+  background: var(--field) var(--chevron) no-repeat right 8px center / 18px;
   color: var(--ink);
   font: inherit;
   font-variation-settings: inherit;
@@ -1949,7 +1963,7 @@ body.mnemonics .menubar u {
   padding: 0 10px;
   border: 1px solid var(--ink);
   border-radius: 0;
-  background: #fff;
+  background: var(--field);
   color: var(--ink);
   font: inherit;
   font-variant-numeric: tabular-nums;
@@ -2012,7 +2026,7 @@ body.mnemonics .menubar u {
   color: var(--ink-soft);
 }
 .dlg-copied .i {
-  color: var(--jacket);
+  color: var(--accent-ink);
 }
 .dlg-toggle .i {
   margin-left: -4px;
@@ -2104,7 +2118,7 @@ body.mnemonics .menubar u {
   padding: 0 10px;
   border: 1px solid var(--ink);
   border-radius: 0;
-  background: #fff;
+  background: var(--field);
   color: var(--ink);
   font: inherit;
   font-weight: 700;
@@ -2278,7 +2292,7 @@ body.mnemonics .menubar u {
   height: var(--hit);
   padding: 0 10px;
   border: 1px solid var(--ink);
-  background: #fff;
+  background: var(--field);
   text-overflow: ellipsis;
 }
 .prefs-file input:disabled,
@@ -2814,7 +2828,7 @@ body.mnemonics .menubar u {
   max-height: min(52dvh, 420px);
   overflow-y: auto;
   border: 1px solid var(--rule);
-  background: #fff;
+  background: var(--field);
 }
 .cust-list:focus-visible {
   outline: 3px solid var(--ink);
@@ -2853,7 +2867,7 @@ body.mnemonics .menubar u {
   height: 22px;
   flex: none;
   border: 2px solid currentColor;
-  background: #fff;
+  background: var(--field);
   color: var(--ink);
 }
 .cust-box .i {

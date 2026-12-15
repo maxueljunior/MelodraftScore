@@ -11,7 +11,7 @@
   padding: 2px;
   border: 1px solid var(--ink);
   border-radius: 0;
-  background: #fff;
+  background: var(--field);
   cursor: pointer;
 }
 .cf-opacity {
@@ -26,7 +26,7 @@
   padding: 0 6px;
   border: 1px solid var(--ink);
   border-radius: 0;
-  background: #fff;
+  background: var(--field);
   color: var(--ink);
   font: inherit;
   font-variant-numeric: tabular-nums;

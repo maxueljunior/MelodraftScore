@@ -38,7 +38,7 @@
   height: 18px;
   margin: 0;
   vertical-align: middle;
-  accent-color: var(--jacket);
+  accent-color: var(--accent-ink);
 }
 .str-table td.str-open {
   height: var(--hit);

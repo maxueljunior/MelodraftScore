@@ -37,7 +37,7 @@
 }
 .sf-toggle[aria-pressed='true'] {
   background: var(--jacket);
-  border-color: var(--jacket);
+  border-color: var(--accent-ink);
   color: var(--on-jacket);
 }
 .sf-toggle[aria-pressed='true']:hover {
@@ -65,7 +65,7 @@
   cursor: default;
 }
 .sf-check:hover input:not(:disabled) {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 1px;
 }
 .sf-name {

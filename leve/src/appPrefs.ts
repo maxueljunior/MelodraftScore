@@ -227,6 +227,8 @@ export const SETTINGS_STORES = [
   'notavia-mixer',
   'notavia-sound-flags-warning',
   'leve.prefs.mscoreErrors',
+  // Preferences > Appearance (appearance.ts, item L10r2)
+  'leve.appearance',
   // the note input toolbar's buttons (toolbarConfig.ts's TOOLBAR_STORE, item L9r7)
   'leve.toolbar.noteInput',
   // Preferences > MIDI mappings (midiRemote.ts's MIDI_MAPPINGS_STORE, item L5r3: the desktop's Reset preferences removes

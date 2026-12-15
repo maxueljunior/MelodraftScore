@@ -25,7 +25,7 @@
   box-shadow:
     0 0 0 3px var(--card),
     0 0 0 5px var(--ink),
-    0 0 0 100vmax rgb(13 17 32 / 30%);
+    0 0 0 100vmax color-mix(in srgb, var(--ink) 30%, transparent);
   transition: transform 0.35s var(--ease);
 }
 .g-spot.bare {
@@ -147,7 +147,7 @@
   gap: 8px 10px;
   margin-top: 12px;
   padding: 10px 12px;
-  background: #fff;
+  background: var(--field);
   border: 1px solid var(--ink);
 }
 .g-do-text {

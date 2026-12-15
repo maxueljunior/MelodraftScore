@@ -223,6 +223,13 @@ const locale: Locale = {
     prefsFolderAsk: '如果运行插件时浏览器请求读取该文件夹，请允许。',
     prefsAdvancedLead: '这里只列出应用使用的高级设置。',
     prefsAdvancedNone: '没有与搜索匹配的设置。',
+    prefsAppearanceLead: '所选内容会立即生效，取消会恢复原来的设置。“%1”跟随浏览器或系统，纸张和背景可以用颜色或图片。',
+    prefsNoPicture: '未选择图片',
+    prefsPictureBad: '浏览器无法将此文件读取为图片。',
+    prefsFontDefault: '应用自带',
+    prefsFontsNote: '只列出此电脑上已安装的字体；文字会立即改变。',
+    prefsInvertPicture: '反转颜色时，用作纸张的图片也会被反转。',
+    prefsThemeFixed: '主题现在跟随系统。关闭后才能选择。',
   },
 };
 export default locale;

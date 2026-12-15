@@ -2,6 +2,7 @@
 // neighbours are drawn; a page that scrolls far away gives its pixels back. A page small enough is drawn whole on its
 // own canvas; a bigger one (from 400% on a computer, item L2c) only in the piece of it around the view, on a canvas laid
 // over the page, drawn again as the view scrolls past it. Zooming redraws at the new size.
+import { sheetFill, watchPaper } from './appearance';
 import { drawPage, loadImages, makeTextMasks, type DrawPage } from './draw';
 import type { ContinuousPanel, GripsState, LassoRect, LoopMarker, PageSize, PlayCursor, SelectionState, ShadowNote, TextEditState } from './protocol';
 
@@ -196,6 +197,7 @@ export class ScoreView {
     label: (index: number, count: number) => string = (index, count) => `Page ${index + 1} of ${count}`,
     loadSelection: (index: number, region?: Region) => Promise<DrawPage | null> = () => Promise.resolve(null),
   ) {
+    watchPaper(this);
     this.scroller = scroller;
     this.loadSelection = loadSelection;
     this.label = label;
@@ -1133,6 +1135,12 @@ export class ScoreView {
     this.tellWatchers({ kind: 'resize' });
   }
 
+  /** Preferences > Appearance changed the paper's color: every page is drawn again on it */
+  paperChanged(): void {
+    for (const slot of this.slots) slot.drawnScale = 0;
+    this.schedule();
+  }
+
   private redrawAll(): void {
     for (const slot of this.slots) slot.drawnScale = 0;
     this.schedule();
@@ -1373,8 +1381,11 @@ export class ScoreView {
     const ctx = canvas.getContext('2d')!;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const [bx, by, bw, bh] = panel.bg;
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(Math.floor(bx * scale), Math.floor(by * scale) - top, Math.ceil(bw * scale), Math.ceil(bh * scale));
+    // (the paper's color, Preferences > Appearance; a picture is the page's own background, seen through)
+    if (sheetFill()) {
+      ctx.fillStyle = sheetFill()!;
+      ctx.fillRect(Math.floor(bx * scale), Math.floor(by * scale) - top, Math.ceil(bw * scale), Math.ceil(bh * scale));
+    }
     if (!drawPage(ctx, panel.page, scale, 0, top, scale, false, MASK_BUDGET_MS)) {
       void makeTextMasks().then(() => {
         if (this.panel === panel) this.placePanel();
@@ -1499,8 +1510,10 @@ export class ScoreView {
       slot.pieceRect = rect;
     }
     const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (sheetFill()) {
+      ctx.fillStyle = sheetFill()!;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    } else ctx.clearRect(0, 0, canvas.width, canvas.height);
     // The selected elements drawn again over the page, in their selection colors (item L5j)
     const overlay = this.selection?.pages.includes(slot.index) ? this.overlays.get(slot.index)?.page : null;
     const drawn = drawPage(ctx, page, scale, left, top, scale, false, again ? Infinity : MASK_BUDGET_MS);

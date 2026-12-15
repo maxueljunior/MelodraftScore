@@ -223,6 +223,13 @@ const locale: Locale = {
     prefsFolderAsk: 'プラグインを実行したときにブラウザーがフォルダーの読み取りの許可を求めたら、許可してください。',
     prefsAdvancedLead: 'ここには、アプリが使う詳細設定だけが表示されます。',
     prefsAdvancedNone: '検索に一致する設定はありません。',
+    prefsAppearanceLead: '選択はすぐに反映され、キャンセルすると元に戻ります。「%1」はブラウザーまたはシステムに合わせ、用紙と背景には色または画像を使えます。',
+    prefsNoPicture: '画像が選ばれていません',
+    prefsPictureBad: 'ブラウザーはこのファイルを画像として読み込めませんでした。',
+    prefsFontDefault: 'アプリ標準',
+    prefsFontsNote: 'このコンピューターにインストールされているフォントだけが表示されます。文字はすぐに変わります。',
+    prefsInvertPicture: '色を反転すると、用紙に使った画像も反転します。',
+    prefsThemeFixed: 'テーマは今、システムに合わせています。選ぶには、これをオフにしてください。',
   },
 };
 export default locale;

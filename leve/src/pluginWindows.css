@@ -157,7 +157,7 @@ textarea.pw-text {
   height: var(--hit);
   padding: 0 4px 0 8px;
   border: 1px solid var(--ink);
-  background: #fff;
+  background: var(--field);
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
@@ -310,7 +310,7 @@ html:is(:lang(ja), :lang(zh)) :is(.pw-tunings, .pw-configure) > legend {
   justify-content: center;
   min-height: var(--hit);
   border: 1px solid var(--ink);
-  background: #fff;
+  background: var(--field);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition: background-color 0.15s, color 0.15s;
@@ -484,7 +484,7 @@ html:is(:lang(ja), :lang(zh)) :is(.pw-tunings, .pw-configure) > legend {
   height: var(--hit);
   padding: 0 8px;
   border: 1px solid var(--ink);
-  background: #fff;
+  background: var(--field);
   color: var(--ink);
 }
 .pw-qml-field::placeholder {
@@ -529,7 +529,7 @@ textarea.pw-qml-area {
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--rule);
-  background: #fff;
+  background: var(--field);
 }
 .pw-qml-list.pw-qml-horizontal {
   flex-direction: row;
@@ -595,7 +595,7 @@ textarea.pw-qml-area {
   left: 0;
   right: 0;
   z-index: 2;
-  background: #fff;
+  background: var(--field);
 }
 .pw-qml-list.pw-qml-horizontal .pw-qml-sticky {
   right: auto;

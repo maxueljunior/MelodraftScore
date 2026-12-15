@@ -221,6 +221,13 @@ const notes: Record<NoteKey, string> = {
   prefsFolderAsk: 'Si le navigateur demande l’autorisation de lire le dossier quand vous lancez un plugin, acceptez.',
   prefsAdvancedLead: 'Seuls les réglages avancés que l’application utilise sont listés ici.',
   prefsAdvancedNone: 'Aucun réglage ne correspond à la recherche.',
+  prefsAppearanceLead: 'Les choix s’appliquent tout de suite ; Annuler remet les précédents. « %1 » suit votre navigateur ou votre système, et le papier et l’arrière-plan prennent une couleur ou une image.',
+  prefsNoPicture: 'Aucune image choisie',
+  prefsPictureBad: 'Le navigateur n’a pas pu lire ce fichier comme une image.',
+  prefsFontDefault: 'Celle de l’application',
+  prefsFontsNote: 'Seules les polices installées sur cet ordinateur sont listées ; le texte change tout de suite.',
+  prefsInvertPicture: 'Quand les couleurs sont inversées, une image utilisée comme papier l’est aussi.',
+  prefsThemeFixed: 'Le thème suit maintenant le système. Désactivez cette option pour en choisir un.',
 };
 
 /** French typography (DESIGN.md): a no-break space before : ; ? ! and », and after «, so the mark never starts a line. */

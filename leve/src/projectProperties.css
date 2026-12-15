@@ -47,7 +47,7 @@ label.pp-name {
   padding: 0 10px;
   border: 1px solid var(--ink);
   border-radius: 0;
-  background: #fff;
+  background: var(--field);
   color: var(--ink);
   font: inherit;
 }

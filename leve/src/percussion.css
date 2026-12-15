@@ -84,7 +84,7 @@
   box-shadow: none;
 }
 .perc-pad:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
 }
 .perc-name {
@@ -110,7 +110,7 @@
   height: 22px;
   flex: none;
   padding: 0 6px;
-  border-top: 2px solid var(--jacket);
+  border-top: 2px solid var(--accent-ink);
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   color: var(--ink-soft);
@@ -225,7 +225,7 @@
   white-space: nowrap;
 }
 .perc.editing .perc-pad {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
   cursor: grab;
   touch-action: none;
@@ -246,11 +246,11 @@
   outline-color: transparent;
 }
 .perc.swapping .perc-pad.swap-origin {
-  outline: 2px dashed var(--jacket);
+  outline: 2px dashed var(--accent-ink);
   background: var(--paper);
 }
 .perc.swapping .perc-pad.swap-target {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   background: var(--paper);
   cursor: grabbing;
 }
@@ -282,7 +282,7 @@
   padding: 0 10px;
   border: 1px solid var(--ink);
   border-radius: 0;
-  background: #fff;
+  background: var(--field);
   color: var(--ink);
   font: inherit;
   font-weight: 700;
@@ -293,11 +293,11 @@
   color: var(--ink-soft);
 }
 .perc-sc-fields .perc-sc-new {
-  border: 2px solid var(--jacket);
+  border: 2px solid var(--accent-ink);
   caret-color: transparent;
 }
 .perc-sc-fields .perc-sc-new:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
 }
 .perc-sc-fields .perc-sc-new::placeholder {

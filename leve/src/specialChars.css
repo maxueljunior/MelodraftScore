@@ -61,12 +61,12 @@
   color: var(--ink);
 }
 .spc-tab[aria-selected='true'] {
-  color: var(--jacket);
+  color: var(--accent-ink);
   /* (the tab's underline, drawn inside it: no border to meet the select's corners) */
-  box-shadow: inset 0 -3px var(--jacket);
+  box-shadow: inset 0 -3px var(--accent-ink);
 }
 .spc-tab:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: -2px;
 }
 .spc-panel {
@@ -85,7 +85,7 @@
   padding: 0 34px 0 10px;
   border: 1px solid var(--ink);
   border-radius: 0;
-  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%230d1120' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 8px center / 18px;
+  background: var(--field) var(--chevron) no-repeat right 8px center / 18px;
   color: var(--ink);
   font: inherit;
   font-size: 13px;
@@ -97,7 +97,7 @@
   background-color: var(--paper);
 }
 .spc-range:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 1px;
 }
 .spc-range[hidden] {
@@ -110,7 +110,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--rule);
-  background: #fff;
+  background: var(--field);
   scrollbar-color: var(--ink-soft) transparent;
   scrollbar-width: thin;
 }
@@ -131,8 +131,8 @@
   height: var(--spc-cell, 40px);
   padding: 0;
   border: 0;
-  border-right: 1px solid rgb(13 17 32 / 8%);
-  border-bottom: 1px solid rgb(13 17 32 / 8%);
+  border-right: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
   background: none;
   color: var(--ink);
   cursor: pointer;
@@ -141,13 +141,13 @@
   -webkit-user-select: none;
 }
 .spc-cell:hover {
-  background: rgb(31 62 158 / 10%);
+  background: color-mix(in srgb, var(--accent-ink) 10%, transparent);
 }
 .spc-cell:active {
-  background: rgb(31 62 158 / 22%);
+  background: color-mix(in srgb, var(--accent-ink) 22%, transparent);
 }
 .spc-cell:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: -2px;
 }
 .spc-char {

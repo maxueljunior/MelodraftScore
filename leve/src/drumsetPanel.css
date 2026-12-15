@@ -64,14 +64,14 @@
   -webkit-user-select: none;
 }
 .drumset-cell:hover {
-  background: rgb(31 62 158 / 10%);
+  background: color-mix(in srgb, var(--accent-ink) 10%, transparent);
 }
 /* The cell selected: the selection's color at half strength (PaletteWidget::paintEvent) */
 .drumset-cell[aria-selected='true'] {
-  background: rgb(31 62 158 / 28%);
+  background: color-mix(in srgb, var(--accent-ink) 28%, transparent);
 }
 .drumset-cell:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: -2px;
 }
 .drumset-chord {

@@ -77,16 +77,16 @@
   cursor: pointer;
 }
 .mp-tab:hover {
-  background: rgb(31 62 158 / 8%);
+  background: color-mix(in srgb, var(--accent-ink) 8%, transparent);
   color: var(--ink);
 }
 .mp-tab[aria-selected='true'] {
-  color: var(--jacket);
+  color: var(--accent-ink);
   font-weight: 800;
-  box-shadow: inset 3px 0 var(--jacket);
+  box-shadow: inset 3px 0 var(--accent-ink);
 }
 .mp-tab:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: -2px;
 }
 /* (on a phone the list becomes a select over the palette) */
@@ -149,7 +149,7 @@
   cursor: default;
 }
 .mp-canvas:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
 }
 /* (what the canvas holds, for a screen reader only) */
@@ -288,7 +288,7 @@
   cursor: pointer;
 }
 .ng-canvas:focus-visible {
-  outline: 2px solid var(--jacket);
+  outline: 2px solid var(--accent-ink);
   outline-offset: -2px;
 }
 .ng-buttons {

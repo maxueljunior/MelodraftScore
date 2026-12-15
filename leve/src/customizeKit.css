@@ -19,7 +19,7 @@
   min-height: 200px;
   overflow: auto;
   border: 1px solid var(--ink);
-  background: #fff;
+  background: var(--field);
   overscroll-behavior: contain;
 }
 .kit-table {
@@ -89,7 +89,7 @@
   background: var(--paper);
 }
 .kit-table tbody tr:hover td {
-  background: rgb(43 76 196 / 8%);
+  background: color-mix(in srgb, var(--accent-ink) 8%, transparent);
 }
 .kit-table tbody tr[aria-selected='true'] td {
   background: var(--jacket);
@@ -123,7 +123,7 @@
   padding: 0 10px;
   border: 1px solid var(--ink);
   border-radius: 0;
-  background: #fff;
+  background: var(--field);
   color: var(--ink);
   font: inherit;
   font-variant-numeric: tabular-nums;
@@ -167,7 +167,7 @@
   width: 18px;
   height: 18px;
   margin: 0;
-  accent-color: var(--jacket);
+  accent-color: var(--accent-ink);
 }
 .kit-custom:disabled legend label {
   color: var(--ink-soft);
@@ -186,7 +186,7 @@
   min-width: 0;
   padding: 0 6px 0 8px;
   border: 1px solid var(--ink);
-  background: #fff;
+  background: var(--field);
   color: var(--ink);
   font: inherit;
   text-align: left;
@@ -230,7 +230,7 @@
   padding: 4px 0;
   overflow: auto;
   border: 1px solid var(--ink);
-  background: #fff;
+  background: var(--field);
   color: var(--ink);
   box-shadow: 0 8px 24px rgb(13 17 32 / 18%);
   overscroll-behavior: contain;
@@ -246,7 +246,7 @@
 }
 .kit-pick-option:hover,
 .kit-pick-option.on {
-  background: rgb(43 76 196 / 10%);
+  background: color-mix(in srgb, var(--accent-ink) 10%, transparent);
 }
 .kit-pick-option[aria-selected='true'] {
   background: var(--jacket);

@@ -1,0 +1,58 @@
+/* Preferences > Appearance (item L10r2): the app's themes. The light one is the palette "Cobalt and tangerine" in style.css
+   (:root); each of the others changes only the role tokens, so every component follows. The accent (jacket) is the one
+   the user chose (appearance.ts sets --accent on the root). A score paper, a palette cell and the other places that show
+   notation stay white (ink on white) in every theme: they are the score's paper, not the app's. */
+html[data-theme='dark'] {
+  --scheme: dark;
+  --ink: #ece8dc;
+  --ink-soft: #b4b9cc;
+  --paper: #10142a;
+  --card: #1a2040;
+  --field: #0b0e1f;
+  --accent-ink: color-mix(in srgb, var(--accent) 38%, #fff);
+  --rule: rgb(236 232 220 / 26%);
+  --shadow: 0 14px 28px rgb(0 0 0 / 50%), 0 2px 6px rgb(0 0 0 / 40%);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23ece8dc' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+  --magnifier: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23b4b9cc' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='8.5' cy='8.5' r='5'/%3E%3Cpath d='M12.3 12.3 16.5 16.5'/%3E%3C/svg%3E");
+}
+html[data-theme='hc-white'] {
+  --scheme: light;
+  --accent: #0000b0;
+  --jacket-deep: #00007a;
+  --ink: #000;
+  --ink-soft: #1a1a1a;
+  --paper: #fff;
+  --card: #fff;
+  --field: #fff;
+  --rule: rgb(0 0 0 / 80%);
+}
+html[data-theme='hc-black'] {
+  --scheme: dark;
+  --accent: #1230b8;
+  --jacket-deep: #0a1c78;
+  --accent-ink: #ffdd44;
+  --ink: #fff;
+  --ink-soft: #f0f0f0;
+  --paper: #000;
+  --card: #000;
+  --field: #000;
+  --rule: rgb(255 255 255 / 85%);
+  --shadow: 0 0 0 1px #fff;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23fff' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+  --magnifier: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23fff' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='8.5' cy='8.5' r='5'/%3E%3Cpath d='M12.3 12.3 16.5 16.5'/%3E%3C/svg%3E");
+}
+html[data-theme='dark'] :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .g-strip img, .g-pic, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo),
+html[data-theme='hc-black'] :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .g-strip img, .g-pic, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo) {
+  --ink: #0d1120;
+  --ink-soft: #3c4256;
+  color: #0d1120;
+}
+/* The score's colors inverted (Preferences > Appearance > Page): the engine's drawing turned light on dark, off the screen only */
+html[data-invert] :is(.page, .piece, .continuous-panel-canvas) {
+  filter: invert(1) hue-rotate(180deg);
+}
+@media print {
+  html[data-invert] :is(.page, .piece, .continuous-panel-canvas) {
+    filter: none;
+  }
+}

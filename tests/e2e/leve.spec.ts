@@ -976,8 +976,8 @@ test.describe('light version', () => {
     await expect(tabs.first()).toHaveText('Geral');
     await expect(dialog.getByRole('tab', { name: 'Geral' })).toHaveAttribute('aria-selected', 'true');
     await expect(dialog.getByRole('tab', { name: 'Geral' })).toBeFocused();
-    await dialog.getByRole('tab', { name: 'Aparência' }).click({ force: true });
-    await expect(dialog.locator('.prefs-note')).toHaveText('Aparência: ainda não disponível');
+    await dialog.getByRole('tab', { name: 'Salvar e publicar' }).click({ force: true });
+    await expect(dialog.locator('.prefs-note')).toHaveText('Salvar e publicar: ainda não disponível');
     await expect(dialog.getByRole('tab', { name: 'Geral' })).toHaveAttribute('aria-selected', 'true');
     await dialog.getByRole('tab', { name: 'Importar' }).click();
     await expect(dialog.getByRole('tab', { name: 'Importar' })).toHaveAttribute('aria-selected', 'true');
@@ -1093,6 +1093,68 @@ test.describe('light version', () => {
     await dialog.getByRole('button', { name: 'Redefinir preferências' }).click();
     await page.getByRole('dialog').last().getByRole('button', { name: 'Redefinir', exact: true }).click();
     await expect.poll(() => page.evaluate(() => localStorage.getItem('leve.shortcuts'))).toBeNull();
+  });
+
+  test('Edit > Preferences > Appearance: the theme, the accent, the paper, the text, Cancel and Reset', async ({ page }) => {
+    await withFileInput(page);
+    await start(page);
+    const root = page.locator('html');
+    const openPrefs = async () => {
+      await page.getByRole('menuitem', { name: /^(Editar|Edit)$/ }).click();
+      await page.getByRole('menuitem', { name: /^(Preferências|Preferences)…$/ }).click();
+      const dialog = page.getByRole('dialog', { name: /^(Preferências|Preferences)$/ });
+      await dialog.getByRole('tab', { name: 'Aparência' }).click();
+      return dialog;
+    };
+    await expect(root).toHaveAttribute('data-theme', 'light');
+    let dialog = await openPrefs();
+    // The theme is on the page at once; Cancel puts the kept one back
+    await dialog.getByRole('radio', { name: 'Escuro' }).check({ force: true });
+    await expect(root).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('body')).toHaveCSS('color', 'rgb(236, 232, 220)');
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(root).toHaveAttribute('data-theme', 'light');
+    expect(await page.evaluate(() => localStorage.getItem('leve.appearance'))).toBeNull();
+
+    // OK keeps it: the dark theme, an accent, the text size, the high-contrast pair and the inversion
+    dialog = await openPrefs();
+    await dialog.getByRole('radio', { name: 'Escuro' }).check({ force: true });
+    await dialog.getByRole('radio', { name: 'Cor de destaque 2' }).check({ force: true });
+    await expect(root).toHaveCSS('--accent', '#b3261e');
+    await dialog.getByRole('spinbutton', { name: 'Tamanho do texto' }).fill('16');
+    await dialog.getByRole('spinbutton', { name: 'Tamanho do texto' }).blur();
+    await expect(page.locator('body')).toHaveCSS('font-size', '17.3333px');
+    await dialog.getByRole('checkbox', { name: 'Ativar alto contraste' }).check();
+    await expect(root).toHaveAttribute('data-theme', 'hc-white');
+    await expect(dialog.getByRole('radiogroup', { name: 'Cor de destaque' })).toBeHidden();
+    await dialog.getByRole('radio', { name: 'Preto' }).check({ force: true });
+    await expect(root).toHaveAttribute('data-theme', 'hc-black');
+    await dialog.getByRole('checkbox', { name: 'Ativar alto contraste' }).uncheck();
+    await expect(root).toHaveAttribute('data-theme', 'dark');
+    const invert = dialog.getByRole('checkbox', { name: 'Inverter as cores da partitura' });
+    await expect(dialog.getByRole('checkbox', { name: 'Inverter as cores só no tema escuro' })).toBeDisabled();
+    await invert.check();
+    await expect(root).toHaveAttribute('data-invert', '');
+    await dialog.getByRole('button', { name: 'OK', exact: true }).click();
+    const kept = JSON.parse((await page.evaluate(() => localStorage.getItem('leve.appearance'))) ?? 'null');
+    expect(kept).toMatchObject({ theme: 'dark', accent: 1, size: 16, invert: true, contrast: false, contrastTheme: 'black' });
+    await page.reload();
+    await expect(root).toHaveAttribute('data-theme', 'dark');
+    await expect(root).toHaveAttribute('data-invert', '');
+
+    // Reset appearance to default, then Reset preferences
+    await start(page);
+    dialog = await openPrefs();
+    await dialog.getByRole('button', { name: 'Restaurar a aparência padrão' }).click();
+    await expect(root).toHaveAttribute('data-theme', 'light');
+    await expect(root).not.toHaveAttribute('data-invert', '');
+    await dialog.getByRole('radio', { name: 'Escuro' }).check({ force: true });
+    await dialog.getByRole('button', { name: 'OK', exact: true }).click();
+    dialog = await openPrefs();
+    await dialog.getByRole('button', { name: 'Redefinir preferências' }).click();
+    await page.getByRole('dialog').last().getByRole('button', { name: 'Redefinir', exact: true }).click();
+    await expect(root).toHaveAttribute('data-theme', 'light');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('leve.appearance'))).toBeNull();
   });
 
   test('Edit > Preferences > General, Canvas and Video: the default zoom, the mouse zoom, the pages, the language and Reset', async ({ page }) => {
