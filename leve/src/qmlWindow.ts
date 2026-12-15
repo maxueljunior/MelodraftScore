@@ -28,6 +28,7 @@ import { encodePixels, replay, type Picture, type Pixels, type Replay } from './
 import { t } from './i18n';
 import type { PluginWrite } from './pluginRuntime';
 import { BUTTON_TYPES, buttonBoxModel, parseQml, typeName, type QmlNode } from './qmlTree';
+import { QML_LOCALE_ENUMS, QT_DATES } from './qmlLocale';
 import { packValues, QmlDate, qtDateString, unpackValues } from './qmlValues';
 
 /** Runs `accept` (the code of a handler, or what the window runs when it opens) in the worker with the controls, by
@@ -169,7 +170,8 @@ const QT = {
   rgba: (r: number, g: number, b: number, a = 1) => `rgba(${r * 255}, ${g * 255}, ${b * 255}, ${a})`,
   resolvedUrl: (url: unknown) => String(url),
   platform: { os: 'wasm' },
-  formatDate: (date: unknown) => String(date),
+  // (item L10q16: Qt.formatDate, Qt.formatTime, Qt.formatDateTime, Qt.locale and Qt's formats of dates)
+  ...QT_DATES,
 };
 const GLOBALS: Record<string, unknown> = {
   qsTr: (text: unknown) => String(text),
@@ -177,6 +179,7 @@ const GLOBALS: Record<string, unknown> = {
   Qt: QT,
   // (item L10q14: QML's Date, whose texts are Qt's, "Tue Dec 15 09:30:00 2026 GMT-0300"; the page's own Date stays)
   Date: QmlDate,
+  Locale: QML_LOCALE_ENUMS,
   Text: { AlignLeft: 1, AlignRight: 2, AlignHCenter: 4, AlignJustify: 8, AlignTop: 32, AlignBottom: 64, AlignVCenter: 128, WordWrap: 1, Wrap: 4, NoWrap: 0, WrapAnywhere: 3, ElideRight: 1, ElideNone: 3, PlainText: 0, RichText: 1, AutoText: 2, StyledText: 4, MarkdownText: 3 },
   Image: { Stretch: 0, PreserveAspectFit: 1, PreserveAspectCrop: 2, Tile: 3, TileVertically: 4, TileHorizontally: 5, Pad: 6 },
   ListView: LIST_VIEW,

@@ -26,7 +26,7 @@ import {
 } from './clipboard';
 import { followTextEdit, primeTextEdit, setupTextEdit } from './textEdit';
 import { loadStatusTexts } from './statusTexts';
-import { action, actionTitle, cannotReadText, criticallyCorrupted, engineText, lang, langTag, localizeMenus, menuTitle, pick, pickCounted, plain, supportForumUrl, t, translate } from './i18n';
+import { action, actionTitle, cannotReadText, criticallyCorrupted, engineText, lang, langTag, languageCode, localizeMenus, menuTitle, pick, pickCounted, plain, supportForumUrl, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
 import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, openMenu, setBackText, type MenuItem, type MenuNode } from './menus';
 import {
@@ -2888,7 +2888,7 @@ async function runPluginAction(plugin: Plugin, pluginAction: PluginAction): Prom
     : (await import('./pluginScripts')).SCRIPTS[`${plugin.uri}#${pluginAction.code}`];
   if (!script) return tell(t('pluginFailed', plugin.title));
   const run = async (more: object = {}): Promise<Record<string, unknown> | null> => {
-    const args = { source: script.source, func: script.qml ? '__leveOnRun' : pluginAction.func, ...(script.qml ? { qml: true } : {}), ...(script.libs ? { libs: script.libs } : {}), ...more };
+    const args = { source: script.source, lang: languageCode(), func: script.qml ? '__leveOnRun' : pluginAction.func, ...(script.qml ? { qml: true } : {}), ...(script.libs ? { libs: script.libs } : {}), ...more };
     const result = await noteAction('plugin-run', JSON.stringify(args));
     if (result && !result.done) tell(t('pluginFailed', plugin.title));
     return result?.done ? (result.pluginIds ?? null) : null;
@@ -2907,7 +2907,10 @@ async function runPluginAction(plugin: Plugin, pluginAction: PluginAction): Prom
   }
   // Item L10q8: a user's plugin with a window, drawn from its QML; each of its handlers runs with the window's controls
   if (script.form) {
-    const [{ openQmlWindow }, { userFileUrl }] = await Promise.all([import('./qmlWindow'), import('./userPlugins')]);
+    const [{ openQmlWindow }, { userFileUrl }, locale] = await Promise.all([import('./qmlWindow'), import('./userPlugins'), import('./qmlLocale')]);
+    // (item L10q16: the app's language for the dates of its bindings, and every locale's data when it names one)
+    locale.setQmlLanguage(languageCode());
+    if (locale.namesLocale(script.source)) locale.setLocaleTables(await locale.localeTables());
     const title = pluginAction.title || plugin.title;
     openQmlWindow(
       script.source,

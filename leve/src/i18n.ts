@@ -66,6 +66,8 @@ export let lang: Lang = chosen ?? systemLanguage();
 export let locale: Locale | null = null;
 /** The app's language as a BCP 47 tag (for <html lang>, dates and numbers). */
 export let langTag = CODES[lang][1];
+/** MuseScore's code of the app's language: "pt_BR" (item L10q16) */
+export const languageCode = (): string => CODES[lang][0];
 /** Done when the language's file has come (at once for English and Portuguese): boot.ts starts the app only then.
  *  Not a top-level await, which would make the bundler split the app's first download into more files. */
 export const localeReady: Promise<void> =

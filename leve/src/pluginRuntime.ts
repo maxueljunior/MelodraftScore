@@ -18,6 +18,7 @@ export const setImageWriters = (writers: typeof imageWriters): void => {
 };
 import { qmlScript } from './qmlScript';
 import { buttonBoxModel } from './qmlTree';
+import { QML_LOCALE_ENUMS, QT_DATES, setQmlLanguage } from './qmlLocale';
 import { packValues, QmlDate, QmlUrl, qtDateString, unpackValues } from './qmlValues';
 
 /** What the page sends the action "plugin-run" (its args), and the engine gives back to the worker to run. */
@@ -53,6 +54,8 @@ export interface PluginRun {
   /** Item L10q9: the files the window's FileIO objects read, by their local path ("/notes.txt"): the ones the user
    *  chose in its FileDialog, and the ones its script wrote before */
   files?: Record<string, string>;
+  /** Item L10q16: the app's language by MuseScore's code ("pt_BR"), for the texts of the script's dates */
+  lang?: string;
 }
 
 /** Item L10q9: what a FileIO writes (its local path, the text, and whether it is writeBinary's), given back to the page */
@@ -1161,7 +1164,9 @@ export function runPlugin(
     qsTranslate,
     // (item L10q8: what a window's handler may name: ButtonBox's standard buttons and roles, and Qt.quit())
     ButtonBoxModel: BUTTON_BOX,
-    Qt: { quit, rgba: (r: number, g: number, b: number, a = 1) => ({ r, g, b, a }), resolvedUrl: (url: unknown) => String(url) },
+    // (item L10q16: and the texts of dates in the language: Qt.formatDate, Qt.locale…, with Locale's enums)
+    Qt: { ...QT_DATES, quit, rgba: (r: number, g: number, b: number, a = 1) => ({ r, g, b, a }), resolvedUrl: (url: unknown) => String(url) },
+    Locale: QML_LOCALE_ENUMS,
     URL: qmlUrlConstructor,
     // (item L10q14: QML's Date, whose texts are Qt's; the worker's own Date stays the browser's)
     Date: QmlDate,
@@ -1242,6 +1247,7 @@ export function runPlugin(
     mscoreUpdateVersion: 6,
   };
 
+  setQmlLanguage(run.lang, run.qml === true);
   // (the function's name comes from the plugin's manifest: a name, nothing else)
   if (!/^[A-Za-z_$][\w$]*$/.test(run.func)) return 0;
   // (a window's button: the QML's own functions and properties, then its onClicked as the function called)

@@ -31,6 +31,7 @@ import type { SvgFaceOf } from './svgImage';
 import type { FilterAt } from './svgFilter';
 import { fontForBrowser } from './fonts';
 import { runPlugin, setImageWriters, type PluginMessage, type PluginRun } from './pluginRuntime';
+import { localeTables, namesLocale, setLocaleTables } from './qmlLocale';
 import { displayNameOf, looksUpInstrumentsByName, zipEntries } from './scoreVersion';
 import {
   OPEN_SUFFIXES,
@@ -1151,6 +1152,8 @@ async function putBack(parts: PartsKept | undefined, mixer: string | undefined, 
   if (edits) await loadPart('edit');
   // (item L10q12: a plugin run again that calls Canvas.toDataURL: its image writers first)
   if (parts?.ops.some((op) => op[0] === 'edit' && op[1] === 'plugin-run' && String(op[3]).includes('toDataURL'))) setImageWriters(await import('./qmlImageWriters'));
+  // (item L10q16: and one that names a locale, Qt.locale("it"): every locale's data)
+  if (parts?.ops.some((op) => op[0] === 'edit' && op[1] === 'plugin-run' && namesLocale(String(op[3])))) setLocaleTables(await localeTables());
   if (parts && !replayOps(parts.ops, true)) {
     // Item L7i: a key done again with one layout did not change the score as when it was pressed (the one layout may
     // have made another undo stack): the score is opened again and the keys done again each with its layout, as before
@@ -2674,6 +2677,8 @@ async function handle(data: EngineRequest): Promise<void> {
         const args = TAKES_CLIPBOARD.has(data.code) ? clipboard : (data.args ?? '');
         // (item L10q12: the image writers of Canvas.toDataURL, for a plugin that calls it, before its script runs)
         if (data.code === 'plugin-run' && args.includes('toDataURL')) setImageWriters(await import('./qmlImageWriters'));
+        // (item L10q16: every locale's data, for a plugin that names one)
+        if (data.code === 'plugin-run' && namesLocale(args)) setLocaleTables(await localeTables());
         const e = engine;
         const messages: PluginMessage[] = [];
         pluginMessages = messages;

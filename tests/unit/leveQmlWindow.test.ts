@@ -1106,6 +1106,75 @@ describe('QmlDate and My Dates, item L10q14', () => {
     expect(encodeValue(new QmlDate(NaN))).toBe('s:');
   });
 
+  it('runs My Locale Dates: the texts of its dates in the language as the prototype, in four time zones and two languages (item L10q16)', async () => {
+    // (the prototype's staff texts, .cache/leve/l10q16/proto2.mjs: every line in English in São Paulo, and of the other
+    // zones and of Portuguese the lines that are others)
+    const sections = readFileSync('tests/fixtures/plugins/dates-locale-proto.txt', 'utf8').replace(/\r\n/g, '\n').split(/^== /m).slice(1).map((s) => {
+      const [head, ...lines] = s.replace(/\n$/, '').split('\n');
+      const [lang, zone] = head.split(' ');
+      return { lang, zone, lines };
+    });
+    const { openQmlWindow } = await import('../../leve/src/qmlWindow');
+    const { localeTables, setLocaleTables, setQmlLanguage } = await import('../../leve/src/qmlLocale');
+    setLocaleTables(await localeTables());
+    const quiet = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const ask = (request: string): string => (request === 'enums' ? '{"v": {}}' : '{"v": null}');
+    const proto = HTMLDialogElement.prototype as unknown as { show: () => void; close: () => void };
+    proto.show = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    proto.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
+    const qml = readFileSync(`${fixtures}/My Locale Dates/mylocaledates.qml`, 'utf8');
+    const settle = async () => {
+      for (let i = 0; i < 12; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    /** What each button writes, the window opened for each as in the prototype */
+    const texts = async (lang: string): Promise<string[]> => {
+      const all: string[] = [];
+      for (const name of ['More', 'Go', 'Data']) {
+        document.body.replaceChildren();
+        let root: Record<string, unknown> = {};
+        const run = async (accept: string, ids: Record<string, unknown>, more: object) => {
+          let back: Record<string, unknown> | null = null;
+          const args = JSON.parse(JSON.stringify({ source: qml, lang, qml: true, func: '__leveAccept', accept, ids, title: 'T', ...more }));
+          runPlugin(args as Parameters<typeof runPlugin>[0], ask, quiet, () => {}, (b) => (back = JSON.parse(JSON.stringify(b))));
+          root = ((back as Record<string, unknown> | null)?.__root as Record<string, unknown>) ?? root;
+          return back;
+        };
+        setQmlLanguage(lang);
+        openQmlWindow(qml, 'My Locale Dates', run, 'locale-dates', async () => null);
+        await settle();
+        [...document.querySelectorAll<HTMLElement>('dialog.pw-qml button')].find((b) => b.textContent === name)!.click();
+        await settle();
+        all.unshift(...(root.out as string[]));
+      }
+      return all;
+    };
+    try {
+      const base = sections[0].lines;
+      expect(base).toHaveLength(477);
+      for (const { lang, zone, lines } of sections) {
+        process.env.TZ = zone;
+        const mine = await texts(lang);
+        expect([lang, zone, ...(lines === base ? mine : mine.filter((l, i) => l !== base[i]))]).toEqual([lang, zone, ...lines]);
+      }
+    } finally {
+      process.env.TZ = 'America/Sao_Paulo';
+      setQmlLanguage('en_US');
+    }
+  }, 30_000);
+
+  it("has the short texts in an extension's JavaScript, whose engine has no QQmlDateExtension (item L10q16, by Qt's code)", () => {
+    const said: unknown[] = [];
+    const log = { log: (...a: unknown[]) => void said.push(a.at(-1)), warn: vi.fn(), error: vi.fn() };
+    const ask = (request: string): string => (request === 'enums' ? '{"v": {}}' : '{"v": null}');
+    const source = 'function main() { var d = new Date(2026, 11, 15, 9, 30); console.log([d.toLocaleString(), d.toLocaleDateString(), d.toLocaleTimeString()].join("|")); }';
+    for (const lang of ['en_US', 'pt_BR', 'ja']) runPlugin({ source, func: 'main', lang }, ask, log);
+    expect(said).toEqual(['12/15/26 9:30\u202fAM|12/15/26|9:30\u202fAM', '15/12/2026 09:30|15/12/2026|09:30', '2026/12/15 9:30|2026/12/15|9:30']);
+  });
+
   it('runs My Dates: the texts of its dates in the script, in the bindings and from its ListModel in a later run, as the prototype', async () => {
     const { openQmlWindow } = await import('../../leve/src/qmlWindow');
     const quiet = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };

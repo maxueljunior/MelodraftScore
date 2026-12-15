@@ -17270,6 +17270,48 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L10q16: the texts of dates in the app's language (toLocaleString and the others, Qt.formatDate, Qt.formatTime and
+  // Qt.formatDateTime) and in the locales a plugin names (Qt.locale: every locale's data, downloaded then), with Qt's own
+  // locale data, in the window's bindings and in the script: the same score as the prototype in Portuguese.
+  test("Plugins: a user's plugin writes its dates in the language as QML does", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+    await context.addInitScript(() => localStorage.setItem('leve.plugins', '["musescore://extensions/v1/my locale dates/mylocaledates.qml"]'));
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const locales: string[] = [];
+    page.on('request', (request) => void (/qmlLocales/.test(request.url()) && locales.push(request.url())));
+    await start(page);
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Gerenciar plugins...' }).click();
+    const home = page.locator('[data-home="plugins"]');
+    await home.locator('input[webkitdirectory]').setInputFiles('tests/fixtures/plugins/user-windows/My Locale Dates');
+    await expect(home.locator('.plug-note')).toHaveText('Instalado: My Locale Dates.');
+
+    await openShort(page, 'tests/fixtures/import-names/real-pt-ms1-flute.mscz.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    expect(locales).toEqual([]);
+    const win = page.getByRole('dialog', { name: 'My Locale Dates' });
+    for (const button of ['Data', 'Go', 'More']) {
+      await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+      await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Ferramentas de composição/arranjo', exact: true }).click();
+      await page.getByRole('menu', { name: 'Ferramentas de composição/arranjo', exact: true }).getByRole('menuitem', { name: 'My Locale Dates', exact: true }).click();
+      await expect(win).toBeVisible();
+      await expect(win.locator('.pw-qml-note')).toHaveCount(0);
+      await expect(win.getByText('terça-feira, 15 de dezembro de 2026', { exact: true })).toBeVisible();
+      await expect(win.getByText('Tue 15 Dec 2026, 09:30 | 09:30 | 15/12/26 09:30', { exact: true })).toBeVisible();
+      await win.getByRole('button', { name: button, exact: true }).click();
+      await expect(win).toBeHidden();
+    }
+    expect(locales.length).toBeGreaterThan(0);
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
+    const prototype = Buffer.from(readFileSync('tests/fixtures/plugins/dates-locale-flute-proto.mscx', 'utf8').replace(/\r\n/g, '\n'), 'utf8').toString('latin1');
+    await expect.poll(mscx).toBe(prototype);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
   // Item L10s: View > Workspaces (the status bar's button, the Workspaces dialog: workspaces.ts) and View > Playback setup
   // (playbackSetup.ts): a workspace keeps the panel, the toolbars and the palettes; Default is edited once changed and Reset
   // brings it back; the page starts with the workspace the last visit left in.
