@@ -67,7 +67,7 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
-- [ ] **L10q10. O que a janela de um plugin do usuário ainda não desenha [Opus]**: no Canvas, o texto no caminho, `drawImage` e `putImageData` (e o `getImageData` de verdade); no ListView, `header`, `footer`, `section` e `highlight` (registro, L10q9).
+- [ ] **L10q10. O que a janela de um plugin do usuário ainda não desenha [Opus]**: no Canvas, o texto no caminho, `drawImage` e `putImageData` (e o `getImageData` de verdade); no ListView, `header`, `footer`, `section` e `highlight` (registro, L10q9). Antes de mexer: rodar `npm run test:leve` inteiro, que o L10q9 não terminou (falta de memória).
 - [ ] **L10r. Preferências restantes [Sonnet]**: Aparência, Atalhos, Pastas, Avançado (com "Palette scale", que o painel já lê de `leve.paletteScale`, L10g2) e o salvamento automático. Atalhos: guardar em `shortcutStore.ts` e editar com `shortcutDialog.ts` (L10q4), e "Editar atalho" de Início > Plugins passa a abrir esta página com o plugin procurado; Pastas > Plugins: uma pasta do computador lida a cada visita, como no protótipo (2e5b1), junto com os plugins instalados no navegador (registro, L10q4).
 - [ ] **L10s. Configuração de reprodução e Áreas de trabalho [Sonnet]**: o diálogo, as áreas e o seletor da barra de status.
 - [ ] **L10p. Contas, nuvem e publicar (com o usuário) [Opus]**: Salvar na nuvem, Publicar, Compartilhar, Converter arquivo, a área Publicar.
