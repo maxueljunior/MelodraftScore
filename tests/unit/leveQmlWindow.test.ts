@@ -7,12 +7,16 @@
 // and a FileIO, the bindings that read its functions and the on…Changed handlers.
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { runPlugin } from '../../leve/src/pluginRuntime';
+import { runPlugin, setPluginWindows } from '../../leve/src/pluginRuntime';
+import * as pluginWindows from '../../leve/src/pluginSession';
 import { replay, type Replay } from '../../leve/src/qmlCanvas';
 import type { LiveBack, LiveRun } from '../../leve/src/qmlLive';
 import { parseQml, typeName } from '../../leve/src/qmlTree';
 
 vi.mock('../../leve/src/i18n', () => ({ lang: 'en', t: (key: string, ...args: string[]) => (args.length ? `${key}: ${args.join()}` : key) }));
+
+// (item L10q20: the worker loads it before a user's plugin's window runs its code)
+setPluginWindows(pluginWindows);
 
 // (copies of the app's files, installed as the user's plugins by the e2e test)
 const fixtures = 'tests/fixtures/plugins/user-windows';
@@ -114,11 +118,11 @@ MuseScore {
     const show = vi.fn();
     const ids = { field: { text: 'b' }, box: { messageDialog: true, title: 'Box', text: '' } };
     const accept = 'with (field) { (function () { add(text); box.text = "n: " + clicks; box.open(); quit(); }).apply(null, []); }';
-    const args = { source: qml, qml: true, func: '__leveAccept', accept, ids, root: { clicks: 2, names: ['a', 'z'] }, rootNames: ['clicks', 'names', 'score', 'nothing'], completed: false as const };
+    const args = { source: qml, qml: true, func: '__leveAccept', accept, ids, root: { clicks: 2, names: ['a', 'z'] }, rootNames: ['clicks', 'names', 'score'], completed: false as const };
     expect(runPlugin(args, ask, quiet, show, (ids) => (back = ids))).toBe(1);
     expect(show).toHaveBeenCalledWith({ title: 'Box', text: 'n: 3' });
-    // (the score is not plain data; "nothing" is not the QML's)
-    expect(back).toEqual({ field: { text: 'b' }, __root: { clicks: 3, names: ['a', 'z', 'b'] }, __quit: true });
+    // (the score is not plain data)
+    expect(back).toEqual({ field: { text: 'b' }, box: { title: 'Box', text: 'n: 3' }, __root: { clicks: 3, names: ['a', 'z', 'b'] }, __quit: true });
   });
 
   it("gives a list control find and textAt, and ButtonBoxModel's numbers", () => {
@@ -309,8 +313,8 @@ describe('openQmlWindow, item L10q9', () => {
       bar: { canvas: true, width: 100, height: 10, __paint: [], __ctx: {} },
       textFile: { fileIO: true, source: '' },
       dlg: { fileDialog: true, selectedFile: 'file:///notes.txt' },
-      buttons: { __items: ['__ib_0_1'], model: ['A'] },
-      __ib_0_1: { text: 'A', checked: false },
+      buttons: { model: ['A'] },
+      __ibuttons_0_1: { text: 'A', checked: false },
       box: { checked: false, seen: 0, label: '' },
     };
     // (item L10q19: its on…Changed handler and a binding, which the worker follows)
@@ -327,7 +331,7 @@ describe('openQmlWindow, item L10q9', () => {
       'textFile.source = dlg.selectedFile; box.read = textFile.read(); textFile.source = "file:///out.txt"; textFile.write("x\\n"); box.exists = textFile.exists();',
       'buttons.itemAt(0).checked = true; box.checked = true; box.checked = true; dlg.open();',
     ].join('\n');
-    runPlugin({ source: 'import MuseScore 3.0\nMuseScore {\n}', qml: true, func: '__leveAccept', accept, ids, rootNames: [], live, files: { '/notes.txt': 'a\r\nb' } }, ask, quiet, () => {}, (b) => (back = b));
+    runPlugin({ source: 'import MuseScore 3.0\nMuseScore {\n}', qml: true, func: '__leveAccept', accept, ids, rootNames: [], live, parts: { buttons: { type: 'Repeater', kind: 'repeat', parent: null, template: 0 }, __ibuttons_0_1: { type: 'Button', kind: 'button', parent: 'buttons', item: ['buttons', 0, '__ibuttons_0'] as [string, number, string] } }, templates: [{ list: false, parts: [] }], files: { '/notes.txt': 'a\r\nb' } }, ask, quiet, () => {}, (b) => (back = b));
     expect(back.bar).toMatchObject({
       __requestPaint: true,
       __paint: [['=', 'fillStyle', 'rgba(255, 0, 0, 1)'], ['fillRect', 0, 0, 100, 10], ['__gradient', 1, 'createLinearGradient', 0, 0, 10, 0], ['__stop', 1, 0, 'red'], ['=', 'strokeStyle', { __g: 1 }]],
@@ -336,7 +340,9 @@ describe('openQmlWindow, item L10q9', () => {
     // (FileIO::read: each line with "\n", and one more)
     expect(back.box).toMatchObject({ read: 'a\nb\n\n', exists: true, checked: true, seen: 1, label: 'bound 1' });
     expect(back.__writes).toEqual([['/out.txt', 'x\n', false]]);
-    expect(back.__ib_0_1).toMatchObject({ checked: true });
+    // (item L10q20: the item the page has, in a worker that did not make it)
+    expect(back.__views).toEqual({ buttons: [[0], null] });
+    expect(back.__ibuttons_0_1).toMatchObject({ checked: true });
     expect(back.dlg).toMatchObject({ __open: true });
     expect((back.__live as LiveBack).bound).toEqual({ 'box\nlabel': [['box\nseen', 1]] });
   });
@@ -393,7 +399,7 @@ describe('openQmlWindow, item L10q9', () => {
     // (picked = currentIndex)
     list.querySelectorAll<HTMLElement>('.pw-qml-item')[2].querySelector<HTMLElement>('.pw-qml-press')!.click();
     await settle();
-    expect(runs.some((r) => /list\.currentIndex = index/.test(r.accept) && /"index":2/.test(r.accept))).toBe(true);
+    expect(runs.some((r) => /__leveScope\("__ilist_2"\).*list\.currentIndex = index/s.test(r.accept))).toBe(true);
     expect(labels()).toEqual(['Marking: Largo', 'Changes: 2']);
     // The arrow keys move the list's current item
     list.focus();
@@ -655,7 +661,7 @@ describe('openQmlWindow, item L10q11', () => {
   };
 
   it("changes a ListModel as Qt's does, with Qt's warnings for a bad index", async () => {
-    const { listModel } = await import('../../leve/src/pluginRuntime');
+    const { listModel } = await import('../../leve/src/pluginControls');
     const warnings: string[] = [];
     const { model, items } = listModel([{ name: 'A' }, { name: 'B' }], (w) => warnings.push(w));
     const m = model as Record<string, (...a: unknown[]) => unknown> & { count: number };
@@ -732,17 +738,19 @@ describe('openQmlWindow, item L10q11', () => {
 
     // In the worker: the list's headerItem and footerItem, and the canvas's picture as the page drew it (item L10q12:
     // with the image writers the worker loads first)
-    const { setImageWriters } = await import('../../leve/src/pluginRuntime');
+    const { setImageWriters } = await import('../../leve/src/pluginControls');
     setImageWriters(await import('../../leve/src/qmlImageWriters'));
     let back: Record<string, unknown> = {};
     runPlugin(
       {
         source: modelQml(), qml: true, func: '__leveAccept', title: 'T', rootNames: [],
+        parts: { list: { type: 'ListView', kind: 'list', parent: null, template: 0 } },
+        templates: [{ list: true, parts: [] }],
         accept: 'out.text = list.headerItem.text + "|" + list.footerItem.text + "|" + (list.highlightItem !== null) + "|" + list.model.count + "|" + swatch.toDataURL("image/x-portable-pixmap")',
         ids: {
           out: { text: '' },
           instruments: { listModel: true, items: [{ name: 'A' }] },
-          list: { __items: [], __model: 'instruments', __header: 'h', __footer: 'f', __highlight: 'l', count: 0 },
+          list: { highlightFollowsCurrentItem: true, __model: 'instruments', __header: 'h', __footer: 'f', __highlight: 'l', count: 0 },
           h: { text: 'Head' }, f: { text: 'Foot' }, l: {},
           swatch: { canvas: true, width: 1, height: 1, __paint: [['=', 'fillStyle', '#ff0000'], ['fillRect', 0, 0, 1, 1]], __ctx: {} },
         },
@@ -803,7 +811,7 @@ describe('openQmlWindow, item L10q12', () => {
   });
 
   it("keeps a ListModel's roles in the type they were made with, unless dynamicRoles (the prototype's warnings)", async () => {
-    const { listModel } = await import('../../leve/src/pluginRuntime');
+    const { listModel } = await import('../../leve/src/pluginControls');
     const warnings: string[] = [];
     type Model = Record<string, (...a: unknown[]) => unknown> & { count: number };
     const fixed = listModel([], (w) => warnings.push(w)).model as Model;
@@ -892,7 +900,7 @@ describe('openQmlWindow, item L10q13', () => {
   };
 
   it("makes a role that is a list a ListModel in each item, and keeps dates and addresses for the next run (My Nested's Nested)", async () => {
-    const { listModel } = await import('../../leve/src/pluginRuntime');
+    const { listModel } = await import('../../leve/src/pluginControls');
     const warnings: string[] = [];
     const warn = (w: string) => warnings.push(w);
     // (My Nested's ListModels as the page gives them: each ListElement's roles last to first, the empty values filled)

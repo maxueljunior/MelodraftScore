@@ -23,16 +23,21 @@
 // bindings as what they read changes (qmlLive.ts), and gives back their values and notes; the page evaluates the ones
 // that a change made here reaches (the user's, or a list made again), and asks the worker for the ones it cannot (the
 // plugin's functions, the score).
+// Item L10q20: the worker keeps the window's script, its functions and the elements it holds, from the opening to the
+// closing (pluginSession.ts, by `session`). It makes and removes the items of a Repeater and a ListView while the script
+// runs, as QML does, and the page then has the same ones, by their numbers (`views`): an item that stays keeps its
+// controls. Until the worker's first answer the page makes the items itself, for the window to be drawn at once.
 import './propertyDialogs.css';
 import './pluginWindows.css';
 import { button } from './dialog';
 import { make, newId } from './dialogFields';
 import { encodePixels, replay, type Picture, type Pixels, type Replay } from './qmlCanvas';
 import { t } from './i18n';
-import type { PluginWrite } from './pluginRuntime';
+import type { PluginRun, PluginWrite } from './pluginRuntime';
+import type { Template, TemplatePart, ViewBack, WindowPart } from './pluginSession';
 import { BUTTON_TYPES, parseQml, typeName, type QmlNode } from './qmlTree';
 import { LIST_VIEW, QML_TYPES, QT_VALUES } from './qmlGlobals';
-import type { Deps, LiveBack, LiveRun } from './qmlLive';
+import type { Deps, LiveBack, LiveRun, Scope } from './qmlLive';
 import { inQml, QML_LOCALE_ENUMS, QT_DATES } from './qmlLocale';
 import { asKept, emptyProperty, isTyped, itemText, itemValue, listItems, packedText, Packer, packValues, QmlDate, unpacker, unpackValues } from './qmlValues';
 
@@ -42,7 +47,7 @@ import { asKept, emptyProperty, isTyped, itemText, itemValue, listItems, packedT
 export type WindowRun = (
   accept: string,
   ids: Record<string, unknown>,
-  more: { completed?: false; root?: Record<string, unknown>; rootNames: string[]; types?: Record<string, Record<string, string>>; files?: Record<string, string>; live?: LiveRun; refs?: unknown[] },
+  more: Pick<PluginRun, 'completed' | 'root' | 'types' | 'files' | 'live' | 'refs' | 'session' | 'dirty' | 'parts' | 'templates' | 'rootGiven'> & { rootNames: string[] },
 ) => Promise<Record<string, unknown> | null>;
 /** Item L10q9: a file of the plugin (an Image's source), by its path relative to the plugin's QML, as an address the
  *  page can show; null when there is none */
@@ -100,7 +105,7 @@ const DEFAULTS: Record<Kind, Record<string, unknown>> = {
   button: { text: '', checked: false, checkable: false, accentButton: false, highlighted: false, toolTipTitle: '' },
   check: { text: '', checked: false },
   radio: { text: '', checked: false },
-  combo: { model: [], currentIndex: 0, textRole: '', valueRole: '' },
+  combo: { model: [], currentIndex: 0, textRole: '', valueRole: '', count: 0, currentText: '', currentValue: undefined },
   spin: { value: 0, from: 0, to: 99, stepSize: 1 },
   number: { currentValue: 0, minValue: 0, maxValue: 999, step: 1, decimals: 0, measureUnitsSymbol: '' },
   field: { text: '', currentText: '', placeholderText: '', hint: '', readOnly: false },
@@ -145,9 +150,11 @@ const PARAMS: Record<string, string[]> = {
   onTextEditingFinished: ['newTextValue'],
   onStandardButtonClicked: ['buttonId'],
   onPaint: ['region'],
+  onItemAdded: ['index', 'item'],
+  onItemRemoved: ['index', 'item'],
 };
 /** A MouseArea's handlers get the mouse event */
-const paramsOf = (c: Control, name: string): string[] => (c.kind === 'mouse' ? ['mouse'] : (PARAMS[name] ?? []));
+const paramsOf = (c: { kind: Kind }, name: string): string[] => (c.kind === 'mouse' ? ['mouse'] : (PARAMS[name] ?? []));
 
 /** Item L10q11: how long a ListView's highlight takes to move or resize `distance` pixels (QSmoothedAnimation::recalc,
  *  qtdeclarative 6.10.2 src/quick/util/qquicksmoothedanimation.cpp): at `velocity` pixels a second, but at most
@@ -241,8 +248,27 @@ const filterSuffixes = (filters: unknown): string[] => {
 const fileUrl = (name: string): string => `file:///${name}`;
 const baseName = (url: unknown): string => String(url ?? '').replace(/^file:\/*/i, '').split(/[\\/]/).pop() ?? '';
 
+/** Item L10q20: an item of a view: its number (the worker's, which keeps it when its row moves), its key and its row,
+ *  what it names (index, modelData, the roles, ListView), and the item its view is in */
+interface Item {
+  view: string;
+  uid: number;
+  key: string;
+  index: number;
+  own: () => Record<string, unknown>;
+  up: Item | null;
+}
+/** What an object of the QML is, before it is a control of the window */
+interface Description {
+  type: string;
+  kind: Kind;
+  types: Record<string, string>;
+  state: Record<string, unknown>;
+  bindings: Map<string, string>;
+}
 /** A delegate's instance being made: what it reads (index, modelData, the roles), its ids, and its controls' keys */
 interface Instance {
+  item: Item | null;
   ctx: () => Record<string, unknown>;
   locals: Map<string, string>;
   prefix: string;
@@ -268,9 +294,14 @@ interface Control {
   /** Item L10q9: in a delegate's instance, what its bindings and handlers read (index, modelData...) and its ids */
   ctx: (() => Record<string, unknown>) | null;
   locals: Map<string, string> | null;
-  /** A Repeater's or a ListView's instances (their top controls), and the model they were made from */
+  /** The view's item it is in (not a ListView's header, section label…) */
+  item: Item | null;
+  /** A Repeater's or a ListView's instances (their top controls), and the model they were made from; their items, and
+   *  how many times they were made again */
   instances: Control[];
   made: string | null;
+  items: Item[];
+  version: number;
   /** Item L10q10: a ListView's header, footer and highlight, and its sections' labels (by the item they start at) */
   header?: Control;
   footer?: Control;
@@ -285,8 +316,9 @@ interface Control {
 }
 
 /** Opens the window of a user's plugin (`qml`: its file). `store`: where its Settings without a category are kept.
- *  `file`: the plugin's other files (its pictures). */
-export function openQmlWindow(qml: string, title: string, run: WindowRun, store: string, file: PluginFile = async () => null): void {
+ *  `file`: the plugin's other files (its pictures). `closed`: the window closed, and the worker forgets it (item L10q20:
+ *  `session`, what the worker knows it by). */
+export function openQmlWindow(qml: string, title: string, run: WindowRun, store: string, file: PluginFile = async () => null, closed: (session: string) => void = () => {}): void {
   const shown = [...document.querySelectorAll<HTMLDialogElement>('dialog.pw-qml')].find((d) => d.dataset.plugin === store);
   if (shown) {
     shown.querySelector<HTMLElement>('input, select, textarea, button:not(.ic)')?.focus();
@@ -304,6 +336,10 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   const byKey = new Map<string, Control>();
   const unknown = new Set<string>();
   let counter = 0;
+  const session = `${store}#${newId()}#${Date.now()}`;
+  /** The worker makes the views' items (it answered with them); and the page's `clock` when it last had the window's values */
+  let theirs = false;
+  let synced = 0;
   /** The root object's properties, as the script last left them */
   let root: Record<string, unknown> = {};
   // --- Item L10q19: who reads what. Each property has an id, "control\nproperty" (the root object's control is "")
@@ -377,6 +413,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
       if (rootNames.includes(name)) return rootValue(name);
       if (Object.hasOwn(listModels, name)) {
         reading?.add(`${name}\n*`);
+        reading?.add(`${name}\n@`);
         return listModels[name];
       }
       if (Object.hasOwn(GLOBALS, name)) return GLOBALS[name];
@@ -402,16 +439,21 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   const scopeOf = (c: Control): object => {
     if (!c.ctx && !c.locals) return names;
     const given = c.ctx?.() ?? {};
-    const view = viewOf(c);
-    const row = view && !modelPath(view) ? `${view.key}\n#${String(given.index)}` : null;
+    /** The delegate's own object, whose properties its other objects name too */
+    const top = (item: Item | null, name: string): string | null => (!item ? null : name in (raws[`${item.key}_1`] ?? {}) ? `${item.key}_1` : top(item.up, name));
     return new Proxy({} as Record<string, unknown>, {
-      has: (_, name) => typeof name === 'string' && (!!c.locals?.has(name) || Object.hasOwn(given, name) || name in names),
+      has: (_, name) => typeof name === 'string' && (!!c.locals?.has(name) || Object.hasOwn(given, name) || name in names || top(c.item, name) !== null),
       get: (_, name) => {
         if (typeof name !== 'string') return undefined;
-        const key = c.locals?.get(name);
-        if (key) return state[key];
+        const key = c.locals?.get(name) ?? top(c.item, name);
+        if (key) return c.locals?.has(name) ? state[key] : state[key][name];
         if (!Object.hasOwn(given, name)) return names[name];
-        if (row && name !== 'index' && name !== 'ListView') reading?.add(row);
+        for (let item = c.item; item; item = item.up) {
+          const own = item.own();
+          if (!(name in own)) continue;
+          for (const read of name === 'ListView' ? ['current'] : name === 'model' ? Object.keys(own.model as object) : [name]) reading?.add(`${item.key}\n#${read}`);
+          break;
+        }
         return given[name];
       },
     });
@@ -492,63 +534,136 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   }
 
   // --- The tree read: each object's kind, state and bindings
+  const describe = (node: QmlNode, isRoot: boolean): Description | null => {
+    const name_ = typeName(node);
+    const kind = KINDS[name_];
+    if (!kind) return null;
+    // (CheckBox is QtQuick.Controls' unless Muse.UiComponents comes later in the imports)
+    const type = MUSE_ONLY.has(name_) || (name_ === 'CheckBox' && museWins) ? `muse:${name_}` : name_;
+    const types = { ...ownTypes(kind), ...(isRoot ? {} : typesOf(node)) };
+    const bindings = new Map<string, string>();
+    const s: Record<string, unknown> = { visible: true, enabled: true, ...DEFAULTS[kind] };
+    if (kind === 'area') s.textArea = true;
+    // (item L10q10: a Rectangle's color, radius and border, drawn when the QML gives them, and its size when a number)
+    if (type === 'Rectangle') Object.assign(s, { color: '', radius: 0, 'border.color': '', 'border.width': 1, width: NaN, height: NaN });
+    if (type === 'Rectangle') Object.assign(types, { radius: 'real', 'border.width': 'real' });
+    if (kind === 'message') s.messageDialog = true;
+    for (const [name, expr] of node.props) {
+      if (name.includes('.') && !name.startsWith('Layout.') && !(name in s)) {
+        if (name === 'ButtonGroup.group') bindings.set(name, expr);
+        continue;
+      }
+      if (name.startsWith('Layout.') || name in s || kind === 'settings' || name === 'icon') bindings.set(name, expr);
+    }
+    // (the root object's own properties are the script's: `root`)
+    for (const d of isRoot ? [] : node.declared) {
+      if (d.alias) continue;
+      s[d.name] = d.expr === null || s[d.name] === undefined ? emptyProperty(d.type) : s[d.name];
+      if (d.expr !== null) bindings.set(d.name, d.expr);
+    }
+    // (a ListModel as the model: its ListElements' properties)
+    // (item L10q11: a ListModel with an id, given there or named, is followed: the script may change it)
+    const model = node.objects.get('model');
+    if (model && model.id && listModels[model.id]) bindings.set('model', model.id);
+    else if (model) {
+      bindings.delete('model');
+      s.model = asListModel(elementsOf(model));
+    }
+    return { type, kind, types, state: s, bindings };
+  };
+  /** The objects whose children are not controls of the window (a Repeater's and a ListView's are their delegate, made for
+   *  each item of the model) */
+  const CLOSED = new Set<Kind>(['settings', 'message', 'filedialog', 'fileio', 'repeat', 'list']);
   const walk = (node: QmlNode, parent: Control | null, inst: Instance | null = null): void => {
-    const type = typeName(node);
-    const kind = KINDS[type];
-    if (!kind) {
+    const made = describe(node, !parent);
+    if (!made) {
+      const type = typeName(node);
       if (!NOT_DRAWN.has(type)) unknown.add(type);
       // (a ButtonGroup with an id: what the radio buttons point to, kept for exclusivity)
       if (type === 'ButtonGroup' && node.id) state[node.id] = followed(node.id, { buttonGroup: true });
       return;
     }
-    // (CheckBox is QtQuick.Controls' unless Muse.UiComponents comes later in the imports)
-    const muse = MUSE_ONLY.has(type) || (type === 'CheckBox' && museWins);
+    const { type, kind, types, state: s, bindings } = made;
     const key = inst ? `${inst.prefix}_${++inst.count}` : (node.id ?? `__c${++counter}`);
     if (inst && node.id) inst.locals.set(node.id, key);
     const c: Control = {
-      node, kind, key, type: muse ? `muse:${type}` : type, parent, types: { ...ownTypes(kind), ...(parent ? typesOf(node) : {}) }, bindings: new Map(), el: null, paint: () => {}, inputs: [],
-      ctx: inst?.ctx ?? null, locals: inst?.locals ?? null, instances: [], made: null,
+      node, kind, key, type, parent, types, bindings, el: null, paint: () => {}, inputs: [],
+      ctx: inst?.ctx ?? null, locals: inst?.locals ?? null, item: inst?.item ?? null, instances: [], made: null, items: [], version: 0,
     };
     controls.push(c);
     byKey.set(key, c);
-    const s: Record<string, unknown> = { visible: true, enabled: true, ...DEFAULTS[kind] };
-    if (kind === 'area') s.textArea = true;
-    // (item L10q10: a Rectangle's color, radius and border, drawn when the QML gives them, and its size when a number)
-    if (type === 'Rectangle') Object.assign(s, { color: '', radius: 0, 'border.color': '', 'border.width': 1, width: NaN, height: NaN });
-    if (kind === 'message') s.messageDialog = true;
     state[key] = followed(key, s);
-    if (type === 'Rectangle') Object.assign(c.types, { radius: 'real', 'border.width': 'real' });
-    for (const [name, expr] of node.props) {
-      if (name.includes('.') && !name.startsWith('Layout.') && !(name in s)) {
-        if (name === 'ButtonGroup.group') c.bindings.set(name, expr);
-        continue;
-      }
-      if (name.startsWith('Layout.') || name in s || kind === 'settings' || name === 'icon') c.bindings.set(name, expr);
-    }
-    // (the root object's own properties are the script's: `root`)
-    for (const d of parent ? node.declared : []) {
-      if (d.alias) continue;
-      s[d.name] = d.expr === null || s[d.name] === undefined ? emptyProperty(d.type) : s[d.name];
-      if (d.expr !== null) c.bindings.set(d.name, d.expr);
-    }
     for (const [, prop] of watchedOf(c)) watched.add(`${key}\n${prop}`);
-    // (a ListModel as the model: its ListElements' properties)
-    // (item L10q11: a ListModel with an id, given there or named, is followed: the script may change it)
-    const model = node.objects.get('model');
-    if (model && model.id && listModels[model.id]) c.bindings.set('model', model.id);
-    else if (model) {
-      c.bindings.delete('model');
-      s.model = asListModel(elementsOf(model));
-    }
-    const modelId = c.bindings.get('model')?.trim() ?? '';
+    const modelId = bindings.get('model')?.trim() ?? '';
     if (modelId in listModels) {
       s.__model = modelId;
       s.model = listModels[modelId];
     }
-    // (a Repeater's and a ListView's children are its delegate, made for each item of its model)
-    if (kind === 'settings' || kind === 'message' || kind === 'filedialog' || kind === 'fileio' || kind === 'repeat' || kind === 'list') return;
+    if (CLOSED.has(kind)) return;
     for (const child of node.children) walk(child, c, inst);
   };
+  // --- Item L10q20: a view's delegate as the worker makes it: its objects in the order of walk(), each with its constant
+  // values, its bindings and its handlers
+  const templates: Template[] = [];
+  const templatePlaces = new Map<QmlNode, number>();
+  const templateOf = (view: QmlNode): number => {
+    const known = templatePlaces.get(view);
+    if (known !== undefined) return known;
+    const list = KINDS[typeName(view)] === 'list';
+    const signal = (name: string): string | undefined => (view.handlers.has(name) ? functionOf({ kind: 'repeat' }, name, view.handlers.get(name)!) : undefined);
+    const template: Template = { list, added: signal('onItemAdded'), removed: signal('onItemRemoved'), parts: [] };
+    const at = templates.push(template) - 1;
+    templatePlaces.set(view, at);
+    const read = (node: QmlNode, parent: number): void => {
+      const made = describe(node, false);
+      if (!made) return;
+      const { type, kind, types, state: s, bindings } = made;
+      const part: TemplatePart = { id: node.id, type, kind, parent, state: {}, types, bindings: [], handlers: [], ...functionsOf(node) };
+      for (const [name, expr] of bindings) {
+        if (name === 'ButtonGroup.group') part.group = `g:${expr}`;
+        else if (CONSTANT.test(expr)) {
+          try {
+            s[name] = asKept(types[name] ?? 'var', evaluate(expr, GLOBALS, {}), s);
+          } catch {
+            // (a value its type does not take: as it was)
+          }
+        } else part.bindings.push([name, expr]);
+      }
+      part.state = packValues(s, true) as Record<string, unknown>;
+      for (const [name, prop] of watchedIn(node, type, kind, s)) part.handlers.push([prop, functionOf({ kind }, name, node.handlers.get(name)!)]);
+      for (const [name, of] of [['Component.onCompleted', 'completed'], ['Component.onDestruction', 'destroyed']] as const) {
+        const code = node.handlers.get(name);
+        if (code !== undefined) part[of] = functionOf({ kind }, name, code);
+      }
+      if (node.props.has('currentIndex')) part.indexed = true;
+      const i = template.parts.push(part) - 1;
+      if (kind === 'repeat' || kind === 'list') part.template = templateOf(node);
+      if (!CLOSED.has(kind)) for (const child of node.children) read(child, i);
+    };
+    const delegate = delegateOf(view);
+    if (delegate) read(delegate, -1);
+    return at;
+  };
+  /** An object's own functions, which its script calls */
+  const functionsOf = (node: QmlNode): Pick<WindowPart, 'functions'> => (node.functions.size ? { functions: [...node.functions] } : {});
+  /** The window's objects as the worker knows them */
+  const partsNow = (): Record<string, WindowPart> =>
+    Object.fromEntries(
+      controls.map((c): [string, WindowPart] => [
+        c.key,
+        {
+          type: c.type,
+          kind: c.kind,
+          parent: c.parent?.key ?? null,
+          ...(c.kind === 'repeat' || c.kind === 'list' ? { template: templateOf(c.node) } : {}),
+          ...(c.node.props.has('currentIndex') || held.has(`${c.key}\ncurrentIndex`) ? { indexed: true as const } : {}),
+          ...(c.item ? { item: [c.item.view, c.item.uid, c.item.key] as [string, number, string] } : {}),
+          ...(c.node.id ? { id: c.node.id } : {}),
+          // (the root object's are the script's)
+          ...(c.parent ? functionsOf(c.node) : {}),
+        },
+      ]),
+    );
   walk(qmlFile.root, null);
   const rootControl = controls[0];
 
@@ -574,12 +689,23 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   };
   /** Item L10q19: the controls made since the last run, whose Component.onCompleted is still to run */
   const born: Control[] = [];
-  const instantiate = (c: Control): boolean => {
+  /** Makes the items again; `uids` (item L10q20): the worker's, the ones with the same number as before kept */
+  const instantiate = (c: Control, uids?: number[]): boolean => {
     const list = items(c);
-    const made = packedText(list) ?? '';
-    if (made === c.made) return false;
+    const made = packedText(list);
+    if (made === c.made && (!uids || (uids.length === c.items.length && uids.every((uid, i) => c.items[i].uid === uid)))) return false;
     c.made = made;
+    c.version++;
     c.rows = new Map();
+    const before_ = new Map(uids ? c.items.map((item, i) => [item.uid, [item, c.instances[i]] as const]) : []);
+    /** The controls of an item that stays, the first its delegate's */
+    const staying = new Map<number, Control[]>();
+    for (const uid of uids ?? []) {
+      const item = before_.get(uid)?.[0];
+      const within = (o: Control): boolean => o.item === item || (!!o.parent && o.parent !== c && within(o.parent));
+      if (item) staying.set(uid, controls.filter((o) => o !== c && within(o)));
+    }
+    const stay = new Set([...staying.values()].flat());
     const old = new Set<Control>();
     const inside = (p: Control): void => {
       for (const o of controls) {
@@ -589,6 +715,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
       }
     };
     inside(c);
+    for (const o of stay) old.delete(o);
     for (const o of old) {
       for (const name of [...o.bindings.keys(), ...watchedOf(o).map(([, prop]) => prop)]) {
         for (const kept of [notes, firsts, held, freed, watched, acts]) kept.delete(`${o.key}\n${name}`);
@@ -597,9 +724,10 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
       delete state[o.key];
       delete raws[o.key];
     }
-    const before = controls.filter((o) => !old.has(o));
+    const before = controls.filter((o) => !old.has(o) && !stay.has(o));
     controls.splice(0, controls.length, ...before);
     c.instances = [];
+    c.items = [];
     const delegate = delegateOf(c.node);
     const s = state[c.key];
     // (item L10q10: a ListView's header, footer, highlight and section labels, made again with its items)
@@ -607,12 +735,14 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     const made_ = (node: QmlNode | null, prefix: string, more: Record<string, unknown> = {}): Control | undefined => {
       if (!node) return undefined;
       const at = controls.length;
-      walk(node, c, { ctx: () => ({ ...(c.ctx?.() ?? {}), ...more }), locals: new Map(c.locals ?? []), prefix: `${prefix}${c.key}`, count: 0 });
+      walk(node, c, { item: null, ctx: () => ({ ...(c.ctx?.() ?? {}), ...more }), locals: new Map(c.locals ?? []), prefix: `${prefix}${c.key}`, count: 0 });
       return controls.length > at ? controls[at] : undefined;
     };
     c.header = list_ ? made_(componentOf(c.node, 'header'), '__h') : undefined;
     c.sections = new Map();
     const sectionOf = sectionsOf(c, list);
+    const sectionBy = evaluate(c.node.props.get('section.property') ?? "''", GLOBALS, {});
+    if (list_ && sectionBy) s.__section = [sectionBy, evaluate(c.node.props.get('section.criteria') ?? '0', GLOBALS, {})];
     const sectionLabel = list_ ? componentOf(c.node, 'section.delegate') : null;
     // (item L10q11: section.labelPositioning, ViewSection.InlineLabels by default)
     const positioning = labelPositioningOf(c);
@@ -632,8 +762,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
       });
     }
     if (delegate) {
-      list.forEach((item, index) => {
-        const roles = typeof item === 'object' && item !== null && !Array.isArray(item) ? (item as Record<string, unknown>) : {};
+      list.forEach((_, index) => {
         const section = sectionOf[index];
         const previous = index > 0 ? sectionOf[index - 1] : '';
         // (a section's label before its first item, as Qt's InlineLabels: where the section changes (in any case), and
@@ -643,31 +772,44 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
           if (label) c.sections!.set(index, label);
         }
         // (item L10q13: what the delegate's script changed, when the model is a JavaScript list: its modelData, its roles)
-        const ctx = (): Record<string, unknown> => {
-          const over = c.rows?.get(index);
-          const data = over && 'modelData' in over ? over.modelData : item;
-          const row = over?.roles ? { ...roles, ...over.roles } : roles;
+        // (item L10q20: of its row now: an item that stays may have another)
+        const uid = uids?.[index] ?? index;
+        const kept = before_.get(uid);
+        if (kept) {
+          kept[0].index = index;
+          controls.push(...staying.get(uid)!);
+          c.items.push(kept[0]);
+          if (kept[1]) c.instances.push(kept[1]);
+          return;
+        }
+        const own = (): Record<string, unknown> => {
+          const row = items(c)[self.index];
+          const over = c.rows?.get(self.index);
+          const roles = { ...(typeof row === 'object' && row !== null && !Array.isArray(row) ? (row as Record<string, unknown>) : {}), ...over?.roles };
+          const data = over && 'modelData' in over ? over.modelData : row;
+          const of = c.sticky?.of ?? [];
           return {
-            ...(c.ctx?.() ?? {}),
-            ...row,
-            index,
+            ...roles,
+            index: self.index,
             modelData: data,
-            model: { ...row, index, modelData: data },
+            model: { ...roles, index: self.index, modelData: data },
             ...(list_
-              ? { ListView: { ...LIST_VIEW, isCurrentItem: Number(s.currentIndex) === index, view: s, section, previousSection: previous, nextSection: sectionOf[index + 1] ?? '' } }
+              ? { ListView: { ...LIST_VIEW, isCurrentItem: Number(s.currentIndex) === self.index, view: s, section: of[self.index] ?? '', previousSection: of[self.index - 1] ?? '', nextSection: of[self.index + 1] ?? '' } }
               : {}),
           };
         };
+        const self: Item = { view: c.key, uid, key: `__i${c.key}_${uid}`, index, own, up: c.item };
         const at = controls.length;
-        walk(delegate, c, { ctx, locals: new Map(c.locals ?? []), prefix: `__i${c.key}_${index}`, count: 0 });
+        walk(delegate, c, { item: self, ctx: () => ({ ...(c.ctx?.() ?? {}), ...own() }), locals: new Map(c.locals ?? []), prefix: self.key, count: 0 });
+        c.items.push(self);
         if (controls.length > at) c.instances.push(controls[at]);
       });
     }
     c.footer = list_ ? made_(componentOf(c.node, 'footer'), '__f') : undefined;
     c.highlight = list_ ? made_(componentOf(c.node, 'highlight'), '__l') : undefined;
-    born.push(...controls.slice(before.length));
-    s.count = list.length;
-    s.__items = c.instances.map((i) => i.key);
+    // (item L10q20: the worker ran the ones of the items it made)
+    born.push(...controls.slice(before.length).filter((o) => !stay.has(o) && !(uids && o.item)));
+    raws[c.key].count = list.length;
     // (item L10q11: its headerItem, footerItem and highlightItem: the controls' keys for the worker, and here)
     if (list_) {
       for (const [name, at, made] of [['headerItem', '__header', c.header], ['footerItem', '__footer', c.footer], ['highlightItem', '__highlight', c.highlight]] as const) {
@@ -677,7 +819,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
       }
     }
     // (ListView: the first item is the current one once there are items, as Qt's)
-    if (c.kind === 'list') {
+    if (c.kind === 'list' && !uids) {
       const now = Number(s.currentIndex);
       if (now >= list.length) s.currentIndex = list.length - 1;
       else if (now < 0 && list.length && !c.bindings.has('currentIndex')) s.currentIndex = 0;
@@ -688,6 +830,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   /** Whether a binding is the page's only: a list whose model is a ListModel, which the page links */
   const isLocal = (c: Control, name: string, expr: string): boolean =>
     name === 'ButtonGroup.group' || (name === 'model' && (Object.keys(listModels).some((id) => new RegExp(String.raw`(?<![\w$.])${id.replace(/\$/g, '\\$')}(?![\w$])`).test(expr)) || modelPath(c) !== null));
+  const isViewModel = (c: Control, name: string): boolean => name === 'model' && (c.kind === 'repeat' || c.kind === 'list');
   /** The bindings not evaluated yet, or that read something changed here since, evaluated; then the instances of the
    *  models that changed, and their bindings */
   const followBindings = (): void => {
@@ -700,10 +843,16 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
             const id = `${c.key}\n${name}`;
             const note = notes.get(id);
             if (name === 'ButtonGroup.group' || (note && (note.there || !due(note)))) continue;
+            // (item L10q20: the worker's: a view's model, whose items it makes, and a function Qt.binding was given, which
+            // reads the variables it was made with)
+            if (note && ((theirs && isViewModel(c, name)) || freed.has(id))) {
+              note.there = true;
+              continue;
+            }
             more = true;
             const at = clock;
             const read = (reading = new Set<string>());
-            const v = freed.has(id) ? evaluate(expr, names, {}) : evaluate(expr, scopeOf(c), state[c.key]);
+            const v = evaluate(expr, scopeOf(c), state[c.key]);
             reading = null;
             const before = new Map(note?.deps);
             notes.set(id, { deps: [...read].map((dep) => [dep, before.get(dep) ?? ++order]), at: v === FAILED ? -1 : at, there: v === FAILED });
@@ -721,6 +870,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
         }
         for (const c of controls) derive(c);
       }
+      if (theirs) break;
       let made = false;
       for (const c of [...controls]) if ((c.kind === 'repeat' || c.kind === 'list') && byKey.get(c.key) === c) made = instantiate(c) || made;
       if (!made) break;
@@ -750,7 +900,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   const valueOf = (c: Control, item: unknown): unknown => itemValue(item, state[c.key].valueRole);
   const derive = (c: Control): void => {
     if (c.kind !== 'combo') return;
-    const s = state[c.key];
+    const s = raws[c.key];
     const list = items(c);
     const i = Number(s.currentIndex);
     s.count = list.length;
@@ -849,20 +999,16 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     const [around, depth] = scopeText(c);
     return `${around}${code}${' }'.repeat(depth)}`;
   };
-  const scopeText = (c: Control): [text: string, depth: number] => {
+  const scopeText = (c: Control): Scope => {
+    // (item L10q20: an item's names, as the worker has them)
+    if (c.item) return [`with (__leveScope(${JSON.stringify(c.item.key)})) { with (${c.key}) { `, 2];
     const inner = `with (${c.key}) { `;
     if (!c.ctx && !c.locals?.size) return [inner, 1];
     const ctx = { ...(c.ctx?.() ?? {}) };
     if (ctx.ListView && typeof ctx.ListView === 'object') ctx.ListView = { ...LIST_VIEW, isCurrentItem: (ctx.ListView as { isCurrentItem: boolean }).isCurrentItem };
     const locals = [...(c.locals ?? [])].map(([id, key]) => `${id}: ${key}`).join(', ');
     const given = `Object.assign(${literal(ctx)}, { ${locals} })`;
-    // (item L10q12: in a delegate of a ListModel's view, its roles written back to the ListModel; item L10q13: also of
-    // a ListModel in a role of another one's item; in a delegate of a JavaScript list or a number, its modelData and
-    // its row's roles, for this view)
-    const view = viewOf(c);
-    const path = view ? modelPath(view) : null;
-    const scoped = path ? `__leveRow(${given}, ${JSON.stringify(path)})` : view ? `__leveData(${given}, ${JSON.stringify(view.key)})` : given;
-    return [`with (${scoped}) { ${inner}`, 2];
+    return [`with (${given}) { ${inner}`, 2];
   };
   /** The Repeater or ListView whose delegate `c` is in */
   const viewOf = (c: Control): Control | null => {
@@ -884,8 +1030,9 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     return up ? [...up, ctx.index, role] : null;
   };
   /** A handler as a function, with the signal's parameters */
-  const functionOf = (c: Control, name: string, code: string): string =>
-    /^function\b/.test(code) ? code : `function (${paramsOf(c, name).join(', ')}) ${code.startsWith('{') ? code : `{ ${code}; }`}`;
+  function functionOf(c: { kind: Kind }, name: string, code: string): string {
+    return /^function\b/.test(code) ? code : `function (${paramsOf(c, name).join(', ')}) ${code.startsWith('{') ? code : `{ ${code}; }`}`;
+  }
   /** The code that runs a control's handlers, with its own properties in scope and the signal's arguments */
   const handlerCode = (c: Control, handlers: string[], args: unknown[]): string =>
     handlers
@@ -897,14 +1044,15 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
       .join('\n');
   /** A control's on…Changed handlers, by the property each one follows (not Muse's text signals, which have arguments) */
   function watchedOf(c: Control): [string, string][] {
-    return !c.parent
-      ? []
-      : [...c.node.handlers.keys()].flatMap((name): [string, string][] => {
-          const m = /^on([A-Z]\w*)Changed$/.exec(name);
-          if (!m || (c.type.startsWith('muse:') && name in PARAMS)) return [];
-          const prop = m[1][0].toLowerCase() + m[1].slice(1);
-          return prop in (raws[c.key] ?? {}) ? [[name, prop]] : [];
-        });
+    return c.parent ? watchedIn(c.node, c.type, c.kind, raws[c.key] ?? {}) : [];
+  }
+  function watchedIn(node: QmlNode, type: string, kind: Kind, s: Record<string, unknown>): [string, string][] {
+    return [...node.handlers.keys()].flatMap((name): [string, string][] => {
+      const m = /^on([A-Z]\w*)Changed$/.exec(name);
+      if (!m || (type.startsWith('muse:') && name in PARAMS)) return [];
+      const prop = m[1][0].toLowerCase() + m[1].slice(1);
+      return prop in s || (kind === 'list' && prop === 'currentItem') ? [[name, prop]] : [];
+    });
   }
   /** The root object's on…Changed handlers, each as a function, by the property it follows */
   const rootHandlers = [...qmlFile.root.handlers].flatMap(([name, code]): [string, string][] => {
@@ -916,16 +1064,16 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
    *  first), then the delegates' instances as they were made, each in that order too */
   const bindingOrder = (): Control[] => {
     const instances = new Map<unknown, Control[]>();
-    for (const c of controls) if (c.ctx) instances.set(c.ctx, [c, ...(instances.get(c.ctx) ?? [])]);
+    for (const c of controls) if (c.ctx && (theirs || !c.item)) instances.set(c.ctx, [c, ...(instances.get(c.ctx) ?? [])]);
     return [...controls.filter((c) => !c.ctx).reverse(), ...[...instances.values()].flat()];
   };
   /** What the worker follows during a run: when the window opens, every binding, to be evaluated; then the ones that read
    *  something, and the ones the page could not evaluate and that something changed here reaches */
   const liveRun = (opening: boolean): LiveRun => {
-    const scopes: [string, number][] = [];
+    const scopes: [text: string, depth: number][] = [];
     const places = new Map<Control, number>();
     const place = (c: Control): number => {
-      if (!places.has(c)) places.set(c, scopes.push(scopeText(c)) - 1);
+      if (!places.has(c)) places.set(c, scopes.push([...scopeText(c)]) - 1);
       return places.get(c)!;
     };
     const sent = new Set(opening ? [] : acts);
@@ -935,8 +1083,10 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
         const id = `\n${name}`;
         const note = notes.get(id);
         // (a value that does not go between runs, as a score's element, is evaluated again)
-        if (!opening && !(name in root)) bindings.push([id, expr, -1, null, 'quiet']);
-        else if (opening || (note && due(note, sent))) bindings.push([id, expr, -1, null]);
+        // (item L10q20: unless the worker still has it)
+        const reached = !!note && due(note, sent);
+        if (!opening && !(name in root) && !reached) bindings.push([id, expr, -1, null, 'quiet', note?.deps ?? []]);
+        else if (opening || reached) bindings.push([id, expr, -1, null]);
         else if (note?.deps.length) bindings.push([id, expr, -1, note.deps]);
       }
     };
@@ -949,7 +1099,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
       for (const [name, expr] of c.bindings) {
         const id = `${c.key}\n${name}`;
         const note = notes.get(id);
-        if (isLocal(c, name, expr) || (opening && CONSTANT.test(expr))) continue;
+        if (name === 'ButtonGroup.group' || (opening && CONSTANT.test(expr))) continue;
         const where = () => (freed.has(id) ? -1 : place(c));
         if (opening) bindings.push(held.has(id) ? [id, expr, where(), null, 'hold'] : [id, expr, where(), null]);
         else if (note && due(note, sent)) bindings.push([id, expr, where(), null]);
@@ -958,8 +1108,8 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     }
     if (!rooted) roots();
     const handlers: LiveRun['handlers'] = rootHandlers.map(([prop, code]) => [`\n${prop}`, code, -1]);
-    for (const c of controls) for (const [name, prop] of watchedOf(c)) handlers.push([`${c.key}\n${prop}`, functionOf(c, name, c.node.handlers.get(name)!), place(c)]);
-    const groups = Object.fromEntries(controls.filter((c) => c.kind === 'radio').map((c) => [c.key, groupOf(c)]));
+    for (const c of controls) if (!opening || !c.item) for (const [name, prop] of watchedOf(c)) handlers.push([`${c.key}\n${prop}`, functionOf(c, name, c.node.handlers.get(name)!), place(c)]);
+    const groups = Object.fromEntries(controls.filter((c) => c.kind === 'radio' && !(opening && c.item)).map((c) => [c.key, groupOf(c)]));
     return { ...(opening ? { opening } : {}), order, bindings, handlers, scopes, acts: [...sent], groups };
   };
   /** What a run gave back, put in the window with nothing told: the worker has followed it all. `sentAt`: what the user
@@ -969,25 +1119,57 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     const open = unpacker(Array.isArray(back.__refs) ? back.__refs : []);
     const given = new Set(live?.set);
     order = Math.max(order, live?.order ?? 0);
-    for (const [key, value] of Object.entries(back)) {
+    const isFresh = new Set<string>();
+    const views = back.__views as Record<string, ViewBack> | undefined;
+    const states = Object.entries(back);
+    // (the ListModels first, which the views' items are of)
+    for (const [key, value] of states) {
       // (item L10q11: a ListModel as the script left it; the lists that show it are made again)
       const model = value as { listModel?: unknown; items?: unknown } | null;
       if (key in listModels && model?.listModel === true && Array.isArray(model.items)) {
         // (item L10q13: its dates and addresses made again, and the ListModels in its items)
         listModels[key] = asListModel(unpackValues(model.items) as Record<string, unknown>[]);
         listModelRoles[key].roles = (model as { roles?: unknown }).roles ?? [];
-        continue;
       }
+    }
+    if (views) {
+      const before = theirs ? new Set(controls) : new Set(controls.filter((c) => !c.item));
+      theirs = true;
+      for (const [id, note] of notes) if (id.endsWith('\nmodel') && note.at >= 0 && note.there) note.there = false;
+      // (a view in an item of another one is there once that one's items are)
+      const done = new Set<string>();
+      for (let c: Control | undefined; (c = controls.find((o) => o.key in views && !done.has(o.key))); ) {
+        done.add(c.key);
+        const [uids, path] = views[c.key];
+        const given_ = back[c.key] as Record<string, unknown>;
+        const o = raws[c.key];
+        delete o.__model;
+        if (path) {
+          o.model = modelAt(path);
+          if (path.length === 1) o.__model = path[0];
+        } else if ('model' in given_) o.model = open(given_.model);
+        if (c.kind === 'list' && 'currentIndex' in given_ && (changedAt.get(`${c.key}\ncurrentIndex`) ?? 0) <= sentAt) o.currentIndex = given_.currentIndex;
+        instantiate(c, uids);
+      }
+      for (const c of controls) if (!before.has(c)) isFresh.add(c.key);
+    }
+    for (const [key, value] of states) {
+      if (key in listModels) continue;
       const o = byKey.has(key) ? raws[key] : undefined;
       if (!live || !o || typeof value !== 'object' || value === null) continue;
       for (const [name, v] of Object.entries(value as Record<string, unknown>)) {
         const id = `${key}\n${name}`;
         // (a list or an object may have changed inside)
         const inside = typeof v === 'object' && v !== null;
-        if (name.startsWith('__') || ((given.has(id) || inside || !(name in o)) && (changedAt.get(id) ?? 0) <= sentAt)) o[name] = open(v);
+        if (views && key in views && (name === 'model' || name === 'count')) continue;
+        if (name.startsWith('__') || ((given.has(id) || inside || isFresh.has(key) || !(name in o)) && (changedAt.get(id) ?? 0) <= sentAt)) o[name] = open(v);
       }
       // (item L10q11: a model set is no longer its ListModel)
-      if (given.has(`${key}\nmodel`)) delete o.__model;
+      if (given.has(`${key}\nmodel`) && !(views && key in views)) {
+        const id = (value as { __model?: string }).__model;
+        if (id && id in listModels) o.model = listModels[id];
+        else delete o.__model;
+      }
     }
     for (const id of live?.unbound ?? []) undo(id);
     for (const [id, expr] of Object.entries(live?.made ?? {})) {
@@ -999,13 +1181,14 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     for (const [id, deps] of Object.entries(live?.bound ?? {})) notes.set(id, { deps, at: sentAt, there: false });
     // (the page's own bindings, which the worker does not follow)
     const changes = new Set(live?.told);
-    for (const c of controls) {
+    for (const c of theirs ? [] : controls) {
       const id = `${c.key}\nmodel`;
       const expr = c.bindings.get('model');
       if (expr !== undefined && isLocal(c, 'model', expr) && notes.get(id)?.deps.some(([dep]) => changes.has(dep))) notes.delete(id);
     }
     // (item L10q13: what a delegate of a JavaScript list changed: its modelData, its row's roles)
     const rows = (typeof back.__rows === 'object' && back.__rows !== null ? Object.fromEntries(Object.entries(back.__rows).map(([at, row]) => [at, open(row)])) : {}) as Record<string, { modelData?: unknown; roles?: Record<string, unknown> }>;
+    if (views) for (const c of controls) c.rows?.clear();
     for (const [at, row] of Object.entries(rows)) {
       const [key, index] = at.split('\n');
       const view = byKey.get(key);
@@ -1025,9 +1208,17 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     }
     return back.__quit === true;
   };
+  /** Item L10q20: the items of a ListModel, where the worker says it is: its id, then for one in a role of an item, the
+   *  item's index and the role… */
+  function modelAt(path: unknown[]): unknown {
+    let model: unknown = listModels[String(path[0])];
+    for (let i = 1; i + 1 < path.length; i += 2) model = (model as Record<string, unknown>[] | undefined)?.[Number(path[i])]?.[String(path[i + 1])];
+    return model ?? [];
+  }
   /** Whether the worker has something to do: a handler of what changed here, or a binding only it can evaluate */
   const worker = (): boolean =>
-    [...acts].some((id) => watched.has(id)) || [...notes].some(([id, note]) => (note.there || id.startsWith('\n')) && due(note));
+    [...acts].some((id) => watched.has(id) || (theirs && /\ncurrentIndex$/.test(id) && byKey.get(id.split('\n')[0])?.kind === 'list')) ||
+    [...notes].some(([id, note]) => (note.there || id.startsWith('\n') || freed.has(id) || (theirs && id.endsWith('\nmodel') && isViewModel(byKey.get(id.split('\n')[0]) ?? rootControl, 'model'))) && due(note));
   /** The Component.onCompleted of the controls made, each on its own (one that fails does not stop the others) */
   const completedCode = (made: Control[]): string =>
     made
@@ -1038,6 +1229,13 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
         return [`try { ${c === rootControl ? call : within(c, call)} } catch (e) { console.error(e); }`];
       })
       .join('\n');
+  /** The root object's own values of QtQuick's and MuseScore's (title, version, width…), which a script may read */
+  const rootGiven = Object.fromEntries(
+    [...qmlFile.root.props].flatMap(([name, expr]): [string, unknown][] => {
+      const v = name.includes('.') || name in raws[rootControl.key] || name === 'menuPath' ? FAILED : evaluate(expr, GLOBALS, {});
+      return typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? [[name, v]] : [];
+    }),
+  );
   // (one run at a time, in the order the user acted; what the user changes meanwhile stays, as only what the script
   // changed comes back)
   type How = 'open' | 'run' | 'auto' | 'paint';
@@ -1051,6 +1249,8 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     const live = liveRun(opening);
     const sentAt = clock;
     acts.clear();
+    const dirty = [...changedAt].flatMap(([id, at]) => (at > synced ? [id] : []));
+    synced = sentAt;
     // (item L10q19: what is in two places is one; when the window opens, what a binding gives is still to come)
     const packer = new Packer();
     const sent: Record<string, Record<string, unknown>> = {};
@@ -1082,6 +1282,12 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     const types: Record<string, Record<string, string>> = { ...Object.fromEntries(controls.map((c) => [c.key, c.types])), '': typesOf(qmlFile.root) };
     const more = {
       completed: false as const,
+      // (item L10q20: the window's objects, its views' delegates, and what changed here since the last run)
+      session,
+      dirty,
+      parts: partsNow(),
+      templates,
+      rootGiven,
       ...(Object.keys(rootOut).length ? { root: rootOut } : {}),
       rootNames,
       types,
@@ -1359,6 +1565,12 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   };
 
   // --- Drawing each control
+  /** An element's children, with the keyboard's place kept when its control stays */
+  const put_ = (box: HTMLElement, children: HTMLElement[]): void => {
+    const focused = box.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+    box.replaceChildren(...children);
+    if (focused && document.activeElement !== focused && box.contains(focused)) focused.focus({ preventScroll: true });
+  };
   const draw = (c: Control): HTMLElement | null => {
     const s = state[c.key];
     const muse = c.type.startsWith('muse:');
@@ -1429,11 +1641,11 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
       case 'repeat': {
         // (its instances are its parent's children: the box is not a box of its own)
         const box = make('div', 'pw-qml-repeat');
-        let shownModel: string | null = null;
+        let shownVersion = -1;
         c.paint = () => {
-          if (shownModel === c.made) return;
-          shownModel = c.made;
-          box.replaceChildren(...c.instances.map(draw).filter((d): d is HTMLElement => !!d));
+          if (shownVersion === c.version) return;
+          shownVersion = c.version;
+          put_(box, c.instances.map((o) => o.el ?? draw(o)).filter((d): d is HTMLElement => !!d));
         };
         c.el = box;
         return box;
@@ -1443,7 +1655,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
         const box = make('div', 'pw-qml-list');
         box.tabIndex = 0;
         box.setAttribute('role', 'list');
-        let shownModel: string | null = null;
+        let shownVersion = -1;
         let rows: HTMLElement[] = [];
         let shownCurrent = -1;
         box.addEventListener('keydown', (event) => {
@@ -1563,8 +1775,8 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
         /** Where the highlight was last put (its move and resize are animated from there) */
         let highlightAt: [number, number, number, number] | null = null;
         c.paint = () => {
-          if (shownModel !== c.made) {
-            shownModel = c.made;
+          if (shownVersion !== c.version) {
+            shownVersion = c.version;
             shownCurrent = -1;
             highlightAt = null;
             const all: HTMLElement[] = [];
@@ -1579,7 +1791,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
               }
               const row = make('div', 'pw-qml-item');
               row.setAttribute('role', 'listitem');
-              const drawn = draw(instance);
+              const drawn = instance.el ?? draw(instance);
               if (drawn) row.append(drawn);
               all.push(row);
               return row;
@@ -1602,7 +1814,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
             highlight = part(c.highlight, 'pw-qml-highlight');
             highlight?.setAttribute('aria-hidden', 'true');
             box.classList.toggle('pw-qml-highlit', !!highlight);
-            box.replaceChildren(...all, ...atStart.values(), ...atEnd.values(), ...(highlight ? [highlight] : []));
+            put_(box, [...all, ...atStart.values(), ...atEnd.values(), ...(highlight ? [highlight] : [])]);
             place();
           }
           const current = Number(s.currentIndex);
@@ -1972,6 +2184,8 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     const inside = el.contains(document.activeElement);
     el.close();
     el.remove();
+    // (after the run it may be in)
+    void queue.then(() => closed(session));
     if (inside && opener?.isConnected) opener.focus({ preventScroll: true });
   };
   close.addEventListener('click', shut);
@@ -2005,7 +2219,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   const inside = (c: Control): Control[] => [c, ...controls.filter((o) => o.parent === c && !o.ctx).reverse().flatMap(inside)];
   born.length = 0;
   acts.clear();
-  const opening = [completedCode([...controls.filter((c) => c.ctx), ...inside(rootControl)]), "if (typeof __leveOnRun === 'function') __leveOnRun();"];
+  const opening = [completedCode([...controls.filter((c) => c.ctx && !c.item), ...inside(rootControl)]), "if (typeof __leveOnRun === 'function') __leveOnRun();"];
   void runCode(opening.join('\n'), 'open');
   opened = true;
   for (const c of paintWanted) requestPaint(c);

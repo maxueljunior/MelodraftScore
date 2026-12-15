@@ -261,6 +261,7 @@ const asInt = (value: unknown): number => {
 export function asProperty(type: string, value: unknown): unknown {
   if (type === 'string') {
     if (typeof value === 'string') return value;
+    if (typeof value === 'number') return qtNumberText(value);
     if (value === null) return '';
     if (value instanceof Date) return qtDateString(value);
     const address = value instanceof QmlUrl || (typeof URL === 'function' && value instanceof URL);
@@ -284,6 +285,21 @@ export function asProperty(type: string, value: unknown): unknown {
   return value instanceof Date ? new QmlDate(value.getTime()) : value;
 }
 
+/** Item L10q20: a number given to a text property: Qt's text (QLocaleData::doubleToString, the shortest form, an exponent
+ *  of two digits), not JavaScript's: "nan", "1e-07", "1e+15" */
+export function qtNumberText(n: number): string {
+  if (Number.isNaN(n)) return 'nan';
+  if (!Number.isFinite(n)) return n < 0 ? '-inf' : 'inf';
+  if (Number.isInteger(n) && Math.abs(n) < 2 ** 31) return String(n);
+  const [, sign, head, rest, exp] = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(n.toExponential())!;
+  const digits = head + (rest ?? '');
+  const point = Number(exp) + 1;
+  const room = 4 + (digits.length <= point && digits.length > 1 ? 1 : digits.length === 1 && point <= 0 ? -1 : 0);
+  if (point <= 0 ? 1 - point > room : point > digits.length + room) return `${sign}${head}${rest ? `.${rest}` : ''}e${exp[0]}${exp.slice(1).padStart(2, '0')}`;
+  if (point <= 0) return `${sign}0.${'0'.repeat(-point)}${digits}`;
+  return sign + (point >= digits.length ? digits.padEnd(point, '0') : `${digits.slice(0, point)}.${digits.slice(point)}`);
+}
+
 /** The same for a control's own property, whose type may be a number kept between the control's from and to ("range int") */
 export function asKept(type: string, value: unknown, of: Record<string, unknown>): unknown {
   if (!type.startsWith('range ')) return asProperty(type, value);
@@ -294,9 +310,10 @@ export function asKept(type: string, value: unknown, of: Record<string, unknown>
 /** A ListModel (pluginRuntime.ts's), as a control's model */
 export const isListModel = (v: unknown): v is { count: number; toJSON(): unknown[] } =>
   typeof v === 'object' && v !== null && 'setProperty' in v && 'toJSON' in v;
-/** A list's or a ComboBox's items: its model's (a list, a number, a ListModel) */
+/** A list's or a ComboBox's items: its model's (a list, a number, a ListModel; item L10q20: a text's characters,
+ *  and a number rounded, as QQmlListAccessor has them) */
 export const listItems = (m: unknown): unknown[] =>
-  Array.isArray(m) ? m : isListModel(m) ? m.toJSON() : typeof m === 'number' && m >= 0 ? Array.from({ length: Math.min(1000, Math.trunc(m)) }, (_, i) => i) : [];
+  Array.isArray(m) ? m : isListModel(m) ? m.toJSON() : typeof m === 'string' ? [...m] : typeof m === 'number' && m >= 0 ? Array.from({ length: Math.min(1000, Math.round(m)) }, (_, i) => i) : [];
 const isRow = (item: unknown): item is Record<string, unknown> => typeof item === 'object' && item !== null && !(item instanceof Date);
 /** A ComboBox's text and value of an item, by its textRole and its valueRole */
 export const itemText = (item: unknown, role: unknown): string =>

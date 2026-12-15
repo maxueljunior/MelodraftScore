@@ -28,10 +28,11 @@ interface Block {
  * for) and functions are the script's, so that root.refresh(), root[name] = value and root.hasOwnProperty(name) work.
  * A property's value is evaluated once, where it is declared (a QML binding is not followed).
  * Item L10q19: the properties in `bound` are declared without their values: their bindings give them (qmlLive.ts).
+ * Item L10q20: `guard` names a function that the root object's object is given to (pluginSession.ts).
  * Its other properties (title, version...) and its other child objects (a window's controls) are left out: a plugin
  * with a window gets them from the page (item L10q3: PluginRun.ids). Null when the text has no MuseScore object.
  */
-export function qmlScript(qml: string, func: string, withCompleted = true, bound: ReadonlySet<string> = new Set()): string | null {
+export function qmlScript(qml: string, func: string, withCompleted = true, bound: ReadonlySet<string> = new Set(), guard = ''): string | null {
   // (the root object: a line that starts with it, not a comment that names it)
   const root = /^[ \t]*MuseScore\s*\{/m.exec(qml);
   if (!root) return null;
@@ -178,7 +179,7 @@ export function qmlScript(qml: string, func: string, withCompleted = true, bound
     return `Object.defineProperties({}, {\n${accessors.join(',\n')}\n})`;
   };
   const top = block(true);
-  const named = top.id ? `\nvar ${top.id} = ${objectOf(top)};` : '';
+  const named = top.id ? `\nvar ${top.id} = ${guard ? `${guard}(${objectOf(top)})` : objectOf(top)};` : '';
   return `${declarations(top)}${named}\n${withCompleted ? top.completed : ''}`;
 }
 

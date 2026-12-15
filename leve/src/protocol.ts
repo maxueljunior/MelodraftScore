@@ -1420,6 +1420,8 @@ export type EngineRequest =
    *  mouse: showShadowNoteForMidiPitch, leve_action_shadow_pitch), on the page of the input's segment; null out of note
    *  input and on a drum or tablature staff. The first downloads the engine's part "edit". */
   | { id: number; type: 'shadowPitch'; pitch: number }
+  /** Item L10q20: a user's plugin's window closed (PluginRun.session) */
+  | { id: number; type: 'pluginClosed'; window: string }
   /** Item L9r8: the note input's preview by duration (NotationInteraction::drawInputPreview: leve_action_preview), the
    *  input's notes drawn at the cursor, on the page it is on; null out of the note input by duration. */
   | { id: number; type: 'inputPreview' }
@@ -1664,6 +1666,7 @@ export type EngineResult = {
   shadowNote: ShadowNote | null;
   /** Item L9k2: null without a place for it (as 'shadowNote'). */
   shadowPitch: ShadowNote | null;
+  pluginClosed: boolean;
   /** Item L9r8: null out of the note input by duration. */
   inputPreview: ShadowNote | null;
   /** Item L9r14: null out of the note input by duration. */

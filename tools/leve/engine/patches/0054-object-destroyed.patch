@@ -1,0 +1,22 @@
+Light version (item L10q20): a user's plugin's window keeps elements of the score between its runs (property var note:
+the desktop's wrapper keeps the pointer, which a deleted element leaves dangling). leveplugins.cpp sets this function
+while such a window is open, to forget each element, segment or score as it is destroyed.
+
+diff --git a/src/engraving/dom/engravingobject.cpp b/src/engraving/dom/engravingobject.cpp
+--- a/src/engraving/dom/engravingobject.cpp
++++ b/src/engraving/dom/engravingobject.cpp
+@@ -100,8 +100,14 @@
+ //   ~ScoreElement
+ //---------------------------------------------------------
+ 
++// Light version (item L10q20): told of each object as it is destroyed, when set (tools/leve/engine/leveplugins.cpp)
++void (* leveObjectDestroyed)(EngravingObject*) = nullptr;
++
+ EngravingObject::~EngravingObject()
+ {
++    if (leveObjectDestroyed) {
++        leveObjectDestroyed(this);
++    }
+     if (m_parent) {
+         m_parent->removeChild(this);
+     }

@@ -30,7 +30,7 @@ import type { PatternTileAt } from './svgLayer';
 import type { SvgFaceOf } from './svgImage';
 import type { FilterAt } from './svgFilter';
 import { fontForBrowser } from './fonts';
-import { runPlugin, setImageWriters, type PluginMessage, type PluginRun } from './pluginRuntime';
+import { runPlugin, setPluginWindows, type PluginMessage, type PluginRun } from './pluginRuntime';
 import { localeTables, namesLocale, setLocaleTables } from './qmlLocale';
 import { displayNameOf, looksUpInstrumentsByName, zipEntries } from './scoreVersion';
 import {
@@ -191,6 +191,8 @@ let opened: Opened | null = null;
 let pluginMessages: PluginMessage[] | null = null;
 /** Item L10q6: the controls of a plugin's window as the script run by the action left them (null outside an action) */
 let pluginIds: { ids?: Record<string, unknown> } | null = null;
+/** Item L10q20: the windows of users' plugins, once one ran */
+let pluginWindows: typeof import('./pluginSession') | null = null;
 /** Item L7e: the scores the engine keeps open besides that one, by their keys (leve_score_park), each with its files
  *  moved from SCORE_DIR to a folder of its own in KEPT_DIR. */
 const keptScores = new Map<number, Opened>();
@@ -685,6 +687,8 @@ async function restart(): Promise<void> {
   const old = engine;
   if (!old) return;
   engine = null;
+  // (item L10q20: the elements a plugin's window held were that engine's: the window goes on from what the page has)
+  pluginWindows?.forgetWindows();
   brokenEngines.push(new WeakRef(old.HEAPU8.buffer));
   // The data files it had, for the new one, and the fonts it read into its own memory (a lookup in a map: it still
   // answers that). What it did not have is downloaded when the new one opens it.
@@ -1150,8 +1154,6 @@ async function putBack(parts: PartsKept | undefined, mixer: string | undefined, 
   // note input
   const edits = parts?.ops.some((op) => op[0] === 'edit');
   if (edits) await loadPart('edit');
-  // (item L10q12: a plugin run again that calls Canvas.toDataURL: its image writers first)
-  if (parts?.ops.some((op) => op[0] === 'edit' && op[1] === 'plugin-run' && String(op[3]).includes('toDataURL'))) setImageWriters(await import('./qmlImageWriters'));
   // (item L10q16: and one that names a locale, Qt.locale("it"): every locale's data)
   if (parts?.ops.some((op) => op[0] === 'edit' && op[1] === 'plugin-run' && namesLocale(String(op[3])))) setLocaleTables(await localeTables());
   if (parts && !replayOps(parts.ops, true)) {
@@ -2675,8 +2677,13 @@ async function handle(data: EngineRequest): Promise<void> {
         // then it is MuseScore's clipboard here too, as the desktop has only the system's
         if (TAKES_CLIPBOARD.has(data.code) && data.clipboard !== undefined) clipboard = data.clipboard;
         const args = TAKES_CLIPBOARD.has(data.code) ? clipboard : (data.args ?? '');
-        // (item L10q12: the image writers of Canvas.toDataURL, for a plugin that calls it, before its script runs)
-        if (data.code === 'plugin-run' && args.includes('toDataURL')) setImageWriters(await import('./qmlImageWriters'));
+        // Item L10q20: a user's plugin's window: what keeps its script between its runs, and (item L10q12) the image
+        // writers of Canvas.toDataURL for one that calls it
+        if (data.code === 'plugin-run' && args.includes('"rootNames"')) {
+          pluginWindows ??= await import('./pluginSession');
+          setPluginWindows(pluginWindows);
+          if (args.includes('toDataURL')) pluginWindows.setImageWriters(await import('./qmlImageWriters'));
+        }
         // (item L10q16: every locale's data, for a plugin that names one)
         if (data.code === 'plugin-run' && namesLocale(args)) setLocaleTables(await localeTables());
         const e = engine;
@@ -2714,13 +2721,15 @@ async function handle(data: EngineRequest): Promise<void> {
           midiKeys?: PianoKeys;
         };
         if (parsed.clipboard !== undefined) clipboard = parsed.clipboard;
+        // (item L10q20: a window's run is done again by the requests it made: its functions and elements are this worker's)
+        const { __replay: replay, ...windowIds } = ran.ids ?? {};
         // Item L9a: an action that changed the score is kept to be done again (Undo and Redo as the parts' are), and
         // item L9b: the pages its layouts laid out are drawn again (also when it did not change the score)
         // (item L10c: an Undo or Redo while a text was edited is kept with what it read, the text's editing)
         const op: PartOp | null = !parsed.edited
           ? null
           : parsed.saved !== undefined
-            ? ['edit', parsed.saved, data.code, args]
+            ? ['edit', parsed.saved, data.code, replay ? JSON.stringify({ source: '', func: '', replay }) : args]
             : data.code === 'action://notation/undo'
               ? ['undo']
               : data.code === 'action://notation/redo'
@@ -2747,9 +2756,16 @@ async function handle(data: EngineRequest): Promise<void> {
             metronome: parsed.metronome,
             outsideStack: parsed.outsideStack,
             midiKeys: parsed.midiKeys,
-            pluginIds: ran.ids,
+            pluginIds: ran.ids && windowIds,
           },
         });
+        break;
+      }
+      case 'pluginClosed': {
+        // Item L10q20: a user's plugin's window closed: its script and the elements it held go
+        const known = pluginWindows?.forgetWindow(data.window) === true;
+        if (known && engine) text(engine.ccall('leve_action_plugin', 'number', ['string'], [`forget\n${data.window}`]));
+        reply({ id: data.id, ok: true, result: known });
         break;
       }
       case 'shadowNote': {

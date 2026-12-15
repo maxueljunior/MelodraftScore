@@ -27,6 +27,9 @@ bool pluginAction(const std::string& code);
 //! stack would at the next one). Returns false when the worker could not run it.
 bool pluginRun(mu::engraving::Score* score, const std::string& args, ActionOut& out);
 
+//! Item L10q20: the window `window` of a plugin closed: what its runs kept (see "keep") goes
+void pluginForget(const std::string& window);
+
 //! One request of the plugin running (leve_action_plugin), lines separated by "\n", the first the request's name:
 //!  "selection": the selection's elements (Selection::elements), as handles; "sel", name: isRange, startSegment,
 //!   endSegment, startStaff, endStaff; "selcall", method, args: select, selectRange, deselect, clear (item L10q2);
@@ -39,6 +42,11 @@ bool pluginRun(mu::engraving::Score* score, const std::string& args, ActionOut& 
 //!  "call", handle, method, args...: a wrapper's method (Cursor's, Note.add...; item L10q2);
 //!  "start", name: Score::startCmd ("" for "Plugin edit"); "end", "1" to roll back: Score::endCmd;
 //!  "cmd", code: PluginAPI::cmd (its old codes, "select-all", "escape"..., mapped as COMPAT_CMD_MAP does).
+//!  "forget", window (with no plugin running): pluginForget; "keep", window, n, handles...: the run is a window's,
+//!   whose handles are kept for its next runs, without those handles and at least n (their number: item L10q20); "same",
+//!   two handles: the same element; "locate", handle, and "place", handle, locator: where the score has an element, and a
+//!   handle made the one there, for a run done again when the score opens again; "new", type, handle: newElement as the
+//!   handle it had.
 //! A value given is one line: "b:<0|1>", "n:<number>", "s:<text, \n and \\ escaped>", "p:<x>,<y>",
 //! "f:<numerator>/<denominator>", "h:<handle>" or "u:". The answer is JSON: {"v": value} ({} for undefined), a handle as
 //! {"h": number, "t": type, "n": name} (a cursor's type is -1), a fraction as {"f": [n, d]}, a point as {"pt": [x, y]},

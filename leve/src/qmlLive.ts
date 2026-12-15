@@ -5,7 +5,9 @@
 // read, in the order it first read each; a property set to another value runs its on…Changed handlers, then the
 // bindings that read it, at once. What changes inside a value (list.push) tells nobody. An assignment undoes the
 // property's binding; Qt.binding makes another. Between runs the page keeps what each binding read (qmlWindow.ts).
-import { asKept, asProperty, isListModel, itemText, itemValue, listItems, liveDate, packedText } from './qmlValues';
+// Item L10q20: the window's session (pluginSession.ts) keeps the properties and the functions Qt.binding was given; a
+// view's model and a ListView's current item have their own way to be set (`own`).
+import { asKept, isListModel, itemText, itemValue, listItems, liveDate, packedText } from './qmlValues';
 
 /** What a binding read: each property's id, and when it first read it (the order the bindings of one property run in) */
 export type Deps = [id: string, order: number][];
@@ -18,8 +20,9 @@ export interface LiveRun {
   order: number;
   /** The bindings, in the order QML evaluates them: the id of the property, its text, where it is evaluated (a place in
    *  `scopes`, -1 for the root object's), what it read (null: to be evaluated when the run starts), and how:
-   *  "hold" evaluates it without setting the property (Settings gave it), "quiet" sets it without telling */
-  bindings: [id: string, expr: string, scope: number, deps: Deps | null, how?: 'hold' | 'quiet'][];
+   *  "hold" evaluates it without setting the property (Settings gave it), "quiet" sets it without telling, when the
+   *  worker no longer has the value (then what it read, for when it has) */
+  bindings: [id: string, expr: string, scope: number, deps: Deps | null, how?: 'hold' | 'quiet', read?: Deps][];
   /** The on…Changed handlers: the property's id, a function's text, where it runs */
   handlers: [id: string, code: string, scope: number][];
   /** The `with` statements around a binding or a handler, as "with (a) { with (b) { ", and how many */
@@ -42,6 +45,8 @@ export interface LiveBack {
   told: string[];
 }
 
+/** The `with` statements a text runs in, and how many */
+export type Scope = readonly [text: string, depth: number];
 interface Guard {
   id: string;
   order: number;
@@ -53,7 +58,7 @@ interface Guard {
 interface Bound {
   id: string;
   expr: string;
-  scope: number;
+  scope: Scope | null;
   value: (() => unknown) | null;
   guards: Guard[];
   updating: boolean;
@@ -76,6 +81,9 @@ export class QmlBindingFunction {
 }
 
 const DATE_SETTER = 'set(?:UTC)?(?:FullYear|Month|Date|Hours|Minutes|Seconds|Milliseconds)|setTime|setYear';
+/** A name's type, asked of one that does not exist, is "undefined" (`typeof x`), where reading it is an error */
+const TYPEOF = /("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`|\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(?<![\w$.])typeof\s+(?!__leve)([A-Za-z_$][\w$]*)(?!\s*[\w$.([])/g;
+export const softTypeof = (code: string): string => code.replace(TYPEOF, (all, _text, name?: string) => (name ? `typeof (__leveSoft("${name}"), ${name})` : all));
 /** A date read from a `property date` and changed in the same statement (day.setFullYear(1999)) is written back to the
  *  property, and only then (QV4's ReferenceObject): those calls, in a script's text, through the date's __live */
 export const writeBackDates = (code: string, names: string[]): string =>
@@ -85,8 +93,14 @@ export class Live {
   readonly set = new Set<string>();
   readonly unbound = new Set<string>();
   readonly told = new Set<string>();
-  readonly evaluated = new Set<string>();
-  readonly made = new Map<string, string>();
+  private readonly evaluated = new Set<string>();
+  private readonly made = new Map<string, string>();
+  /** Item L10q20: the functions Qt.binding was given, kept between the runs, with their text */
+  private readonly given = new Map<string, { expr: string; fn: () => unknown }>();
+  /** The properties set in a way of their own */
+  readonly own = new Map<string, (v: unknown) => void>();
+  /** The controls not complete yet (the window, or their delegate, is being made) */
+  readonly incomplete = new Set<string>();
   /** The script's values are set: from here on a property set tells, and a value its type does not take is an error */
   started = false;
   private readonly props = new Map<string, Prop>();
@@ -99,11 +113,9 @@ export class Live {
   private order = 0;
   private depth = 0;
   private acts: string[] = [];
-  private complete = true;
-  private scopes: [text: string, depth: number][] = [];
   private groups: Record<string, string> = {};
   private evaluate: (code: string) => unknown = () => undefined;
-  private readonly dates: string[];
+  readonly dates: string[];
   private readonly warn: (...args: unknown[]) => void;
 
   constructor(warn: (...args: unknown[]) => void, dates: string[]) {
@@ -132,7 +144,8 @@ export class Live {
           const v = prop.get();
           return type === 'date' && v instanceof Date ? liveDate(v, (changed) => this.write(id, changed)) : v;
         },
-        set: (v: unknown) => this.assign(id, v),
+        // (item L10q20: a control that is gone keeps what it is given until its script forgets it)
+        set: (v: unknown) => (this.props.get(id) === prop ? this.assign(id, v) : prop.put(this.quietly(() => asKept(type, v, o)))),
         enumerable: true,
         configurable: true,
       });
@@ -161,36 +174,71 @@ export class Live {
     this.props.get(id)?.put(v);
   }
 
-  /** Takes the window's bindings and handlers, before the script's own declarations: one of them that reads a property
-   *  whose binding is not evaluated yet evaluates it. `evaluate` gives a text's value in the script's scope */
-  follow(run: LiveRun | undefined, evaluate: (code: string) => unknown): void {
+  /** A run starts: the window's bindings and handlers as the page has them. `evaluate` gives a text's value in the
+   *  script's scope; `kept`: the values are the worker's own, from the run before */
+  begin(run: LiveRun | undefined, evaluate: (code: string) => unknown, kept: boolean): void {
     this.evaluate = evaluate;
+    for (const of of [this.set, this.unbound, this.told, this.evaluated, this.made, this.guards, this.handlers, this.bindings, this.waiting, this.incomplete]) of.clear();
+    this.depth = 0;
+    this.reading = this.evaluating = null;
+    this.acts = [];
+    this.groups = {};
     if (!run) return;
     this.order = run.order;
-    this.complete = !run.opening;
-    this.scopes = run.scopes;
     this.groups = run.groups;
-    for (const [id, code, scope] of run.handlers) {
-      let fn: (() => void) | null = null;
-      const guard = { id, order: -1, pending: false, live: true, run: () => (fn ??= this.compile(code, scope) as () => void)() };
-      this.handlers.set(id, [...(this.handlers.get(id) ?? []), guard]);
-    }
-    for (const [id, expr, scope, deps, how] of run.bindings) {
-      const b: Bound = { id, expr, scope, value: null, guards: [], updating: false, how };
-      this.bindings.set(id, b);
-      if (!deps) this.waiting.set(id, b);
-      else b.guards = deps.map(([dep, order]) => this.guard(dep, order, b));
+    const scope = (at: number): Scope | null => (at < 0 ? null : run.scopes[at]);
+    for (const [id, code, at] of run.handlers) this.handle(id, code, scope(at));
+    for (const [id, expr, at, deps, how, read] of run.bindings) {
+      if (kept && how === 'quiet') this.bind(id, expr, scope(at), read ?? []);
+      else this.bind(id, expr, scope(at), deps, how);
     }
     for (const list of this.guards.values()) list.sort((a, b) => a.order - b.order);
     this.acts = run.acts;
   }
+  /** An on…Changed handler (a function's text) of the property `id` */
+  handle(id: string, code: string, scope: Scope | null): void {
+    let fn: (() => void) | null = null;
+    const guard = { id, order: -1, pending: false, live: true, run: () => (fn ??= this.compile(code, scope) as () => void)() };
+    this.handlers.set(id, [...(this.handlers.get(id) ?? []), guard]);
+  }
+  /** A binding of the property `id`: with no `deps`, to be evaluated (a property read before its binding was evaluates
+   *  it first) */
+  bind(id: string, expr: string, scope: Scope | null, deps: Deps | null, how?: 'hold' | 'quiet'): void {
+    const given = this.given.get(id);
+    const b: Bound = { id, expr, scope, value: given?.expr === expr ? given.fn : null, guards: [], updating: false, how };
+    this.bindings.set(id, b);
+    if (!deps) this.waiting.set(id, b);
+    else b.guards = deps.map(([dep, order]) => this.guard(dep, order, b));
+  }
+  /** Evaluates the bindings still to be evaluated, in their order */
+  settle(): void {
+    for (const b of [...this.waiting.values()]) if (this.waiting.has(b.id)) this.update(b);
+  }
+  group(key: string, group: string): void {
+    this.groups[key] = group;
+  }
+  /** A control that is gone: nothing of it is followed any more */
+  forget(key: string, names: string[]): void {
+    for (const name of names) {
+      const id = `${key}\n${name}`;
+      this.bindings.get(id)?.guards.forEach((g) => this.drop(g));
+      this.handlers.get(id)?.forEach((g) => (g.pending = false));
+      for (const of of [this.props, this.bindings, this.waiting, this.handlers, this.own, this.given, this.made, this.evaluated, this.set]) of.delete(id);
+    }
+    delete this.groups[key];
+  }
   /** Starts the run: the bindings still to be evaluated, then what the user changed */
   start(): void {
-    this.started = true;
-    for (const b of [...this.waiting.values()]) if (this.waiting.has(b.id)) this.update(b);
-    this.complete = true;
-    for (const id of this.acts) this.changed(id);
+    this.settle();
+    for (const id of this.acts) {
+      const given = this.user.get(id);
+      if (given) given();
+      else this.changed(id);
+    }
+    this.user.clear();
   }
+  /** What the user set of the properties with a way of their own: given when the run starts */
+  readonly user = new Map<string, () => void>();
   back(): LiveBack {
     const bound: Record<string, Deps> = {};
     for (const id of this.evaluated) {
@@ -249,7 +297,7 @@ export class Live {
       // (the values the QML declares, where one its type does not take is left out)
       const p = this.props.get(id)!;
       try {
-        p.put(asProperty(p.type, v));
+        p.put(asKept(p.type, v, p.of));
       } catch {
         // (as it was)
       }
@@ -257,9 +305,10 @@ export class Live {
     }
     this.unbind(id);
     if (v instanceof QmlBindingFunction) {
-      const b: Bound = { id, expr: `(${v.fn.toString()})()`, scope: -1, value: v.fn, guards: [], updating: false };
+      const b: Bound = { id, expr: `(${v.fn.toString()})()`, scope: null, value: v.fn, guards: [], updating: false };
       this.bindings.set(id, b);
       this.made.set(id, b.expr);
+      this.given.set(id, { expr: b.expr, fn: v.fn });
       this.update(b);
       return;
     }
@@ -272,11 +321,14 @@ export class Live {
     this.bindings.delete(id);
     this.waiting.delete(id);
     this.made.delete(id);
+    this.given.delete(id);
     this.unbound.add(id);
   }
-  private write(id: string, given: unknown, quiet = false): void {
+  write(id: string, given: unknown, quiet = false): void {
     const p = this.props.get(id);
     if (!p) return;
+    const own = this.own.get(id);
+    if (own) return own(this.quietly(() => asKept(p.type, given, p.of)));
     const now = p.get();
     if (p.type === 'var' && given === now) return;
     const v = this.quietly(() => asKept(p.type, given, p.of));
@@ -284,7 +336,7 @@ export class Live {
     if (p.type === 'date' && v instanceof Date && now instanceof Date && (v.getTime() === now.getTime() || (Number.isNaN(v.getTime()) && Number.isNaN(now.getTime())))) return;
     // (a ComboBox goes back to its first item when its model is another one: QQuickComboBox::setModel)
     const [key, name] = id.split('\n');
-    const first = this.complete && name === 'model' && 'currentText' in p.of && !this.quietly(() => isListModel(v) || isListModel(now) ? false : packedText(v) === packedText(now));
+    const first = !this.incomplete.has(key) && name === 'model' && 'currentText' in p.of && !this.quietly(() => isListModel(v) || isListModel(now) ? false : packedText(v) === packedText(now));
     p.put(v);
     this.set.add(id);
     if (first) {
@@ -293,21 +345,31 @@ export class Live {
     }
     if (!quiet && p.get() !== now) this.changed(id);
   }
+  /** The property's value, set in its own way: kept, and told to the page, with nobody told here */
+  put(id: string, v: unknown): void {
+    this.props.get(id)?.put(v);
+    this.set.add(id);
+  }
   /** What follows a change: the other radio buttons of the group first (ButtonGroup), then who read it, then a
    *  ComboBox's texts (QQuickComboBoxPrivate::setCurrentIndex: after currentIndexChanged) and a list's count */
-  private changed(id: string): void {
+  changed(id: string): void {
     const p = this.props.get(id);
     const [key, name] = id.split('\n');
+    const making = this.incomplete.has(key);
+    // (item L10q20: a TextArea's text is told when it is complete: QQuickTextEdit::componentComplete)
+    if (making && p && name === 'text' && 'selectedText' in p.of) return;
     if (name === 'checked' && p?.get() && this.groups[key]) {
       for (const [other, group] of Object.entries(this.groups)) if (other !== key && group === this.groups[key]) this.write(`${other}\nchecked`, false);
     }
     this.tell(id);
+    // (item L10q20: a ComboBox tells its count when its model is another one, also before it is complete)
+    if (making && p && name === 'model' && 'currentText' in p.of) this.tell(`${key}\ncount`);
     if (p && name === 'text' && 'selectedText' in p.of) this.tell(`${key}\nlength`);
-    if (p && (name === 'model' || name === 'currentIndex' || name === 'textRole' || name === 'valueRole')) this.quietly(() => this.derive(key, p.of));
+    if (p && !making && (name === 'model' || name === 'currentIndex' || name === 'textRole' || name === 'valueRole')) this.quietly(() => this.derive(key, p.of));
   }
-  private derive(key: string, o: Record<string, unknown>): void {
-    if ('count' in o) this.write(`${key}\ncount`, listItems(o.model).length);
+  derive(key: string, o: Record<string, unknown>): void {
     if (!('textRole' in o) || !('currentIndex' in o)) return;
+    if ('count' in o) this.write(`${key}\ncount`, listItems(o.model).length);
     const item = listItems(o.model)[Number(o.currentIndex)];
     this.write(`${key}\ncurrentText`, item === undefined ? '' : itemText(item, o.textRole));
     this.write(`${key}\ncurrentValue`, item === undefined ? undefined : itemValue(item, o.valueRole));
@@ -327,9 +389,13 @@ export class Live {
     const at = list ? list.indexOf(g) : -1;
     if (at >= 0) list!.splice(at, 1);
   }
-  private compile(code: string, scope: number): unknown {
-    const [around, depth] = scope < 0 ? ['', 0] : this.scopes[scope];
-    return this.evaluate(`(function () { ${around}return (${writeBackDates(code, this.dates)}).apply(null, []);${' }'.repeat(depth)} })`);
+  compile(code: string, scope: Scope | null): unknown {
+    const [around, depth] = scope ?? ['', 0];
+    return this.evaluate(`(function () { ${around}return (${this.text(code)}).apply(null, []);${' }'.repeat(depth)} })`);
+  }
+  /** A script's text as it runs here: its dates written back, its `typeof` of a name that may not exist */
+  text(code: string): string {
+    return softTypeof(writeBackDates(code, this.dates));
   }
   private update(b: Bound): void {
     this.waiting.delete(b.id);

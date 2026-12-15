@@ -17358,6 +17358,57 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L10q20: My Live Delegates (tests/fixtures/plugins/user-windows): the items of a Repeater and a ListView while the
+  // script runs, the functions, the elements and the Qt.binding that stay between the runs, and the errors: the .mscx Apply
+  // writes is the prototype's (.cache/leve/l10q20/go.sh)
+  test("Plugins: a user's plugin's window keeps its functions and elements, and makes its delegates while the script runs", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+    await context.addInitScript(() => localStorage.setItem('leve.plugins', '["musescore://extensions/v1/my live delegates/mylivedelegates.qml"]'));
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await start(page);
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Gerenciar plugins...' }).click();
+    const home = page.locator('[data-home="plugins"]');
+    await home.locator('input[webkitdirectory]').setInputFiles('tests/fixtures/plugins/user-windows/My Live Delegates');
+    await expect(home.locator('.plug-note')).toHaveText('Instalado: My Live Delegates.');
+
+    await openShort(page, 'tests/fixtures/import-names/real-pt-ms1-flute.mscz.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Ferramentas de composição/arranjo', exact: true }).click();
+    await page.getByRole('menu', { name: 'Ferramentas de composição/arranjo', exact: true }).getByRole('menuitem', { name: 'My Live Delegates', exact: true }).click();
+    const win = page.getByRole('dialog', { name: 'My Live Delegates' });
+    await expect(win.locator('.pw-qml-note')).toHaveCount(0);
+    await expect(win.getByText('1Bia2', { exact: true })).toBeVisible();
+    await win.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(win.getByText('0Fia8', { exact: true })).toBeVisible();
+    await win.getByRole('button', { name: 'Keep', exact: true }).click();
+    await expect(win.getByText('local 1 2', { exact: true })).toBeVisible();
+    await win.getByRole('button', { name: 'Change', exact: true }).click();
+    await expect(win.getByText('later 5 2', { exact: true })).toBeVisible();
+    await win.getByRole('button', { name: 'Stop', exact: true }).click();
+    await win.getByRole('button', { name: 'Apply', exact: true }).click();
+    await expect(win).toBeHidden();
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
+    const prototype = Buffer.from(readFileSync('tests/fixtures/plugins/live-delegates-flute-proto.mscx', 'utf8').replace(/\r\n/g, '\n'), 'utf8').toString('latin1');
+    await expect.poll(mscx).toBe(prototype);
+
+    // The engine lets the score go, and it comes back with the window's changes done again, the elements it held found in
+    // the score: "Change" (a note held since "Keep", a new text) and "Apply" (a chord held, removed)
+    const tab = page.getByRole('tab', { name: /real-pt-ms1-flute/ });
+    await openShort(page, 'tests/fixtures/playback/tempo.mscz');
+    await page.evaluate(() => (window as unknown as { leveDropKept(): Promise<void> }).leveDropKept());
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 30_000 });
+    expect(await mscx()).toBe(prototype);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
   // Item L10q16: the texts of dates in the app's language (toLocaleString and the others, Qt.formatDate, Qt.formatTime and
   // Qt.formatDateTime) and in the locales a plugin names (Qt.locale: every locale's data, downloaded then), with Qt's own
   // locale data, in the window's bindings and in the script: the same score as the prototype in Portuguese.

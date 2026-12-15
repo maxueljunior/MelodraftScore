@@ -22,6 +22,8 @@ export interface QmlNode {
   objects: Map<string, QmlNode>;
   /** Each handler ("onClicked", "Component.onCompleted"), as written: a block, a function or an expression */
   handlers: Map<string, string>;
+  /** Item L10q20: its own functions, by their names, as written */
+  functions: Map<string, string>;
   /** Its own properties (property bool x: …, property alias y: …) */
   declared: QmlDeclared[];
   children: QmlNode[];
@@ -154,7 +156,7 @@ export function parseQml(qml: string): QmlFile | null {
 
 /** An object's members, from past its "{" to past its "}" */
 function object(r: Reader, type: string): QmlNode {
-  const node: QmlNode = { type, id: null, props: new Map(), objects: new Map(), handlers: new Map(), declared: [], children: [] };
+  const node: QmlNode = { type, id: null, props: new Map(), objects: new Map(), handlers: new Map(), functions: new Map(), declared: [], children: [] };
   const s = r.s;
   while (r.i < s.length) {
     r.space();
@@ -214,11 +216,12 @@ function object(r: Reader, type: string): QmlNode {
     if (name === 'function') {
       // (its parameters, then its body: each one bracketed whole, so that the object after it is read)
       r.space();
-      r.word();
+      const called = r.word();
       r.space();
       r.expression(true);
       r.space();
       r.expression(true);
+      node.functions.set(called, s.slice(start, r.i));
       continue;
     }
     r.space(false);

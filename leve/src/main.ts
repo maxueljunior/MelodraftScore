@@ -2918,6 +2918,7 @@ async function runPluginAction(plugin: Plugin, pluginAction: PluginAction): Prom
       (accept, ids, more) => run({ func: '__leveAccept', accept, ids, title, ...more }),
       `${plugin.uri}#${pluginAction.code}`,
       (relative) => userFileUrl(plugin, pluginAction, relative),
+      (window) => void engine.request('pluginClosed', { window }).catch(() => undefined),
     );
     return;
   }

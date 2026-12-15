@@ -20,6 +20,7 @@
 #include <memory>
 #include <set>
 #include <sstream>
+#include <unordered_map>
 #include <vector>
 
 #include <emscripten.h>
@@ -377,33 +378,120 @@ struct Wrapper {
 
 //! The score of the plugin running (PluginAPI::curScore), null when none runs
 Score* s_score = nullptr;
-//! The wrappers handed to the script: a handle is the index here
-std::vector<Wrapper> s_handles;
-std::vector<std::unique_ptr<PluginCursor> > s_cursors;
-//! The elements the plugin owns (Ownership::PLUGIN: made by newElement or clone, not added to the score yet)
-std::set<EngravingObject*> s_owned;
+//! The wrappers handed to a script: a handle is the index here
+struct Table {
+    std::vector<Wrapper> handles;
+    //! Each element's handle in this run, and all the ones it has (one for each run that read it)
+    std::unordered_map<const EngravingObject*, int> index;
+    std::unordered_multimap<const EngravingObject*, int> all;
+    std::vector<std::unique_ptr<PluginCursor> > cursors;
+    //! The elements the plugin owns (Ownership::PLUGIN: made by newElement or clone, not added to the score yet)
+    std::set<EngravingObject*> owned;
+};
+//! The table of the plugin running, and (item L10q20) the ones of the windows of plugins that are open, kept between
+//! their runs: a window's properties may hold an element, a cursor or a new element, as the desktop's do
+Table s_table;
+std::string s_kept;
+std::map<std::string, Table> s_tables;
 //! A command the plugin opened (Score::startCmd) and has not ended
 bool s_cmdOpen = false;
 
 int handleOf(EngravingObject* object)
 {
-    for (size_t i = 0; i < s_handles.size(); ++i) {
-        if (s_handles[i].object == object) {
-            return static_cast<int>(i);
+    const auto known = s_table.index.find(object);
+    if (known != s_table.index.end()) {
+        return known->second;
+    }
+    s_table.handles.push_back({ object, nullptr });
+    const int handle = static_cast<int>(s_table.handles.size() - 1);
+    s_table.index[object] = handle;
+    s_table.all.emplace(object, handle);
+    return handle;
+}
+
+//! `object` as the handle `at` (an element of an earlier run, in a run done again)
+void setHandle(size_t at, EngravingObject* object)
+{
+    if (s_table.handles.size() <= at) {
+        s_table.handles.resize(at + 1);
+    }
+    s_table.handles[at].object = object;
+    s_table.index[object] = static_cast<int>(at);
+    s_table.all.emplace(object, static_cast<int>(at));
+}
+
+//! An element, a segment or a score goes (EngravingObject's destructor, patch 0054): no table names it any more
+void forgetObject(Table& table, const EngravingObject* object)
+{
+    const auto known = table.all.equal_range(object);
+    for (auto handle = known.first; handle != known.second; ++handle) {
+        table.handles[static_cast<size_t>(handle->second)].object = nullptr;
+    }
+    table.all.erase(known.first, known.second);
+    table.index.erase(object);
+    table.owned.erase(const_cast<EngravingObject*>(object));
+    if (object->isScore()) {
+        //! (the new elements made for it are left as they are: nothing of theirs can be read any more)
+        for (auto owned = table.owned.begin(); owned != table.owned.end();) {
+            if ((*owned)->score() != object) {
+                ++owned;
+                continue;
+            }
+            const auto handles = table.all.equal_range(*owned);
+            for (auto handle = handles.first; handle != handles.second; ++handle) {
+                table.handles[static_cast<size_t>(handle->second)].object = nullptr;
+            }
+            table.all.erase(handles.first, handles.second);
+            table.index.erase(*owned);
+            owned = table.owned.erase(owned);
         }
     }
-    s_handles.push_back({ object, nullptr });
-    return static_cast<int>(s_handles.size() - 1);
+    for (auto& cursor : table.cursors) {
+        if (cursor->m_score == object) {
+            for (Wrapper& w : table.handles) {
+                w.cursor = w.cursor == cursor.get() ? nullptr : w.cursor;
+            }
+            cursor->m_score = nullptr;
+        } else if (cursor->m_is) {
+            if (cursor->m_is->segment() == object) {
+                cursor->m_is->setSegment(nullptr);
+            }
+            if (cursor->m_is->lastSegment() == object) {
+                cursor->m_is->setLastSegment(nullptr);
+            }
+        }
+    }
+}
+
+void objectDestroyed(EngravingObject* object)
+{
+    forgetObject(s_table, object);
+    for (auto& kept : s_tables) {
+        forgetObject(kept.second, object);
+    }
+}
+
+//! Empties s_table: the elements the plugin made and did not add go with it (their wrappers delete them,
+//! ScoreElement::~ScoreElement); one that goes with another leaves `owned` (objectDestroyed)
+void emptyTable()
+{
+    while (!s_table.owned.empty()) {
+        EngravingObject* object = *s_table.owned.begin();
+        s_table.owned.erase(s_table.owned.begin());
+        delete object;
+    }
+    s_table = Table();
 }
 
 Wrapper* wrapperOf(const std::string& handle)
 {
     char* end = nullptr;
     const long index = std::strtol(handle.c_str(), &end, 10);
-    if (end == handle.c_str() || index < 0 || static_cast<size_t>(index) >= s_handles.size()) {
+    if (end == handle.c_str() || index < 0 || static_cast<size_t>(index) >= s_table.handles.size()) {
         return nullptr;
     }
-    return &s_handles[static_cast<size_t>(index)];
+    Wrapper* w = &s_table.handles[static_cast<size_t>(index)];
+    return w->object || w->cursor ? w : nullptr;
 }
 
 EngravingObject* argObject(const Arg& arg)
@@ -486,8 +574,8 @@ std::string handleJson(EngravingObject* object)
 
 std::string cursorJson(PluginCursor* cursor)
 {
-    s_handles.push_back({ nullptr, cursor });
-    return "{\"h\": " + std::to_string(s_handles.size() - 1) + ", \"t\": -1, \"n\": \"Cursor\"}";
+    s_table.handles.push_back({ nullptr, cursor });
+    return "{\"h\": " + std::to_string(s_table.handles.size() - 1) + ", \"t\": -1, \"n\": \"Cursor\"}";
 }
 
 template<typename List>
@@ -732,7 +820,7 @@ bool toPropertyValue(P_TYPE type, const Arg& arg, double spatium, PropertyValue&
 bool setValue(EngravingObject* object, Pid pid, const Arg& arg)
 {
     PropertyValue newValue;
-    if (pid == Pid::TIMESIG_ACTUAL && object->isMeasure() && !s_owned.count(object)) {
+    if (pid == Pid::TIMESIG_ACTUAL && object->isMeasure() && !s_table.owned.count(object)) {
         Fraction f;
         if (!argFraction(arg, f)) {
             return false;
@@ -748,7 +836,7 @@ bool setValue(EngravingObject* object, Pid pid, const Arg& arg)
     }
     const PropertyFlags f = object->propertyFlags(pid);
     const PropertyFlags newFlags = f == PropertyFlags::NOSTYLE ? f : PropertyFlags::UNSTYLED;
-    if (s_owned.count(object)) {
+    if (s_table.owned.count(object)) {
         object->setProperty(pid, newValue);
         object->setPropertyFlags(pid, newFlags);
     } else {
@@ -816,23 +904,23 @@ void measureBaseAddInternal(MeasureBase* measureBase, EngravingItem* s)
 //! Takes an element the plugin owns for the score (the wrapper's ownership becomes SCORE); false when the score has it
 bool takeOwned(EngravingItem* s)
 {
-    if (!s || !s_owned.count(s)) {
+    if (!s || !s_table.owned.count(s)) {
         return false;
     }
-    s_owned.erase(s);
+    s_table.owned.erase(s);
     return true;
 }
 
 //! Cursor::add
 void cursorAdd(PluginCursor& c, EngravingItem* s)
 {
-    if (!c.segment() || !s || !s_owned.count(s)) {
+    if (!c.segment() || !s || !s_table.owned.count(s)) {
         return;
     }
     const int track = c.track();
     Segment* segment = c.segment();
     Score* score = c.m_score;
-    s_owned.erase(s);
+    s_table.owned.erase(s);
     s->setScore(score);
     s->setTrack(track);
     s->setParent(segment);
@@ -1175,8 +1263,8 @@ std::string scoreCall(Score* s, const std::string& name, const std::vector<Arg>&
     const auto arg = [&](size_t i) { return i < args.size() ? args[i] : Arg(); };
     Fraction f;
     if (name == "newCursor") {
-        s_cursors.push_back(std::make_unique<PluginCursor>(s));
-        return v(cursorJson(s_cursors.back().get()));
+        s_table.cursors.push_back(std::make_unique<PluginCursor>(s));
+        return v(cursorJson(s_table.cursors.back().get()));
     }
     if (name == "metaTag") {
         return v(jsonText(s->metaTag(String::fromStdString(arg(0).text))));
@@ -1683,7 +1771,7 @@ std::string itemCall(EngravingItem* e, const std::string& name, const std::vecto
     const auto arg = [&](size_t i) { return i < args.size() ? args[i] : Arg(); };
     if (name == "clone") {
         EngravingItem* c = e->clone();
-        s_owned.insert(c);
+        s_table.owned.insert(c);
         return v(handleJson(c));
     }
     if (name == "subtypeName") {
@@ -1861,7 +1949,7 @@ std::string selectionCall(Score* score, const std::string& name, const std::vect
     const auto arg = [&](size_t i) { return i < args.size() ? args[i] : Arg(); };
     if (name == "select") {
         EngravingItem* e = argItem(arg(0));
-        if (!e || !UndoMacro::canRecordSelectedElement(e) || e->score() != score || s_owned.count(e)) {
+        if (!e || !UndoMacro::canRecordSelectedElement(e) || e->score() != score || s_table.owned.count(e)) {
             return v("false");
         }
         score->select(e, argBool(arg(1)) ? SelectType::ADD : SelectType::SINGLE);
@@ -1923,6 +2011,154 @@ std::string styleRequest(Score* score, const std::vector<std::string>& lines)
     }
     return "{}";
 }
+
+//---------------------------------------------------------
+//   Item L10q20: where an element a window's plugin holds from an earlier run is, for the run to be done again when the
+//   score opens again (its requests are kept, not its script: leve/src/pluginRuntime.ts)
+//---------------------------------------------------------
+
+int segmentAt(Score* score, const Segment* segment)
+{
+    int n = 0;
+    for (Segment* s = score->firstSegment(SegmentType::All); s; s = s->next1(), ++n) {
+        if (s == segment) {
+            return n;
+        }
+    }
+    return -1;
+}
+
+Segment* segmentOf(Score* score, int at)
+{
+    Segment* s = at < 0 ? nullptr : score->firstSegment(SegmentType::All);
+    for (; s && at > 0; --at) {
+        s = s->next1();
+    }
+    return s;
+}
+
+int scannedAt(Score* score, const EngravingObject* object)
+{
+    int n = 0;
+    int found = -1;
+    score->scanElements([&](EngravingItem* e) {
+        found = e == object && found < 0 ? n : found;
+        ++n;
+    });
+    return found;
+}
+
+//! "C" the score; "S <n>" a segment; "M <n>" a measure or frame; "T <n>" a staff; "P <n>" a part; "K <segment> <track>" a
+//! segment's element, "N <segment> <track> <n>" its note; "E <n>" another, in the order Score::scanElements gives; "U
+//! <filter> <track> <segment>" a cursor; "" when the score has it not (a new element, or one removed)
+std::string locate(Score* score, const Wrapper& w)
+{
+    const auto two = [](const char* kind, int at) { return at < 0 ? std::string() : kind + std::string(" ") + std::to_string(at); };
+    if (w.cursor) {
+        PluginCursor& c = *w.cursor;
+        return "U " + std::to_string(static_cast<int>(c.m_filter)) + " " + std::to_string(c.track()) + " "
+               + std::to_string(c.m_is ? segmentAt(score, c.segment()) : -2);
+    }
+    const EngravingObject* o = w.object;
+    if (o == score) {
+        return "C";
+    }
+    if (o->isSegment()) {
+        return two("S", segmentAt(score, toSegment(o)));
+    }
+    if (o->isStaff()) {
+        return two("T", static_cast<int>(toStaff(o)->idx()));
+    }
+    if (o->isPart()) {
+        const auto& parts = score->parts();
+        const auto at = std::find(parts.begin(), parts.end(), toPart(o));
+        return two("P", at == parts.end() ? -1 : static_cast<int>(at - parts.begin()));
+    }
+    if (o->isMeasureBase()) {
+        int n = 0;
+        for (MeasureBase* m = score->first(); m; m = m->next(), ++n) {
+            if (m == o) {
+                return two("M", n);
+            }
+        }
+        return std::string();
+    }
+    const EngravingObject* held = o->isNote() ? static_cast<const EngravingObject*>(toNote(o)->chord()) : o;
+    if (held && held->isEngravingItem() && held->parent() && held->parent()->isSegment()) {
+        const Segment* segment = toSegment(held->parent());
+        const track_idx_t track = toEngravingItem(held)->track();
+        const int at = segment->element(track) == held ? segmentAt(score, segment) : -1;
+        if (at >= 0) {
+            const std::string place = std::to_string(at) + " " + std::to_string(static_cast<int>(track));
+            if (held == o) {
+                return "K " + place;
+            }
+            const auto& notes = toChord(held)->notes();
+            const auto note = std::find(notes.begin(), notes.end(), toNote(o));
+            return note == notes.end() ? std::string() : "N " + place + " " + std::to_string(note - notes.begin());
+        }
+    }
+    return two("E", scannedAt(score, o));
+}
+
+//! The handle `at` made the element that `locate` found
+void place(Score* score, size_t at, const std::string& locator)
+{
+    if (s_table.handles.size() <= at) {
+        s_table.handles.resize(at + 1);
+    }
+    std::istringstream in(locator);
+    std::string kind;
+    int a = -1, b = -1, c = -1;
+    in >> kind >> a >> b >> c;
+    EngravingObject* o = nullptr;
+    if (kind == "U") {
+        s_table.cursors.push_back(std::make_unique<PluginCursor>(score));
+        PluginCursor* cursor = s_table.cursors.back().get();
+        cursor->m_filter = static_cast<SegmentType>(a);
+        if (c == -2) {
+            cursor->setInputStateMode(1);
+        } else {
+            cursor->setTrack(b);
+            cursor->setSegment(segmentOf(score, c));
+        }
+        s_table.handles[at].cursor = cursor;
+        return;
+    }
+    if (kind == "C") {
+        o = score;
+    } else if (kind == "S") {
+        o = segmentOf(score, a);
+    } else if (kind == "T") {
+        o = score->staff(static_cast<staff_idx_t>(a));
+    } else if (kind == "P") {
+        o = a >= 0 && static_cast<size_t>(a) < score->parts().size() ? score->parts().at(static_cast<size_t>(a)) : nullptr;
+    } else if (kind == "M") {
+        MeasureBase* m = score->first();
+        for (; m && a > 0; --a) {
+            m = m->next();
+        }
+        o = m;
+    } else if (kind == "K" || kind == "N") {
+        Segment* segment = segmentOf(score, a);
+        EngravingItem* e = segment ? segment->element(static_cast<track_idx_t>(b)) : nullptr;
+        if (kind == "N") {
+            e = e && e->isChord() && c >= 0 && static_cast<size_t>(c) < toChord(e)->notes().size()
+                ? toChord(e)->notes().at(static_cast<size_t>(c)) : nullptr;
+        }
+        o = e;
+    } else if (kind == "E") {
+        int n = 0;
+        score->scanElements([&](EngravingItem* e) { o = n++ == a ? e : o; });
+    }
+    if (o) {
+        setHandle(at, o);
+    }
+}
+}
+
+namespace mu::engraving {
+extern void (* leveObjectDestroyed)(EngravingObject*);
 }
 
 bool leve::pluginAction(const std::string& code)
@@ -1930,27 +2166,46 @@ bool leve::pluginAction(const std::string& code)
     return code == PLUGIN_RUN;
 }
 
+void leve::pluginForget(const std::string& window)
+{
+    const auto kept = s_tables.find(window);
+    if (kept != s_tables.end()) {
+        Table table = std::move(kept->second);
+        s_tables.erase(kept);
+        std::swap(s_table, table);
+        emptyTable();
+        std::swap(s_table, table);
+    }
+    if (s_tables.empty() && !s_score) {
+        leveObjectDestroyed = nullptr;
+    }
+}
+
 bool leve::pluginRun(Score* score, const std::string& args, ActionOut& out)
 {
     s_score = score;
-    s_handles.clear();
-    s_cursors.clear();
-    s_owned.clear();
+    s_table = Table();
+    s_kept.clear();
     s_cmdOpen = false;
+    leveObjectDestroyed = objectDestroyed;
     const bool ran = leve_plugin_script(args.c_str()) == 1;
     if (s_cmdOpen) {
         score->undoStack()->setLocked(false);
         score->endCmd();
         s_cmdOpen = false;
     }
-    //! The elements the plugin made and did not add (their wrappers delete them, ScoreElement::~ScoreElement)
-    for (EngravingObject* owned : s_owned) {
-        delete owned;
+    if (s_kept.empty()) {
+        emptyTable();
+    } else {
+        //! (item L10q20: a window's, kept for its next run)
+        s_tables[s_kept] = std::move(s_table);
+        s_table = Table();
+        s_kept.clear();
     }
-    s_owned.clear();
-    s_cursors.clear();
     s_score = nullptr;
-    s_handles.clear();
+    if (s_tables.empty()) {
+        leveObjectDestroyed = nullptr;
+    }
     //! The notation changed (Score::endCmd's notationChanged): the page asks for the selection again
     out.click.changed = true;
     leve::noteInputSelectionNotify(score);
@@ -1959,6 +2214,10 @@ bool leve::pluginRun(Score* score, const std::string& args, ActionOut& out)
 
 std::string leve::pluginRequest(const std::string& request)
 {
+    if (request.rfind("forget\n", 0) == 0) {
+        pluginForget(request.substr(7));
+        return "{}";
+    }
     Score* score = s_score;
     if (!score) {
         return "null";
@@ -1978,6 +2237,57 @@ std::string leve::pluginRequest(const std::string& request)
         return args;
     };
 
+    if (op == "keep") {
+        //! Item L10q20: the run is a window's: its table of the runs before, without the handles its script holds no more
+        //! (the lines after the third); a run done again ("": of no window) starts with as many as it had then
+        s_kept = line(1);
+        const auto kept = s_tables.find(s_kept);
+        if (kept != s_tables.end()) {
+            s_table = std::move(kept->second);
+            s_tables.erase(kept);
+        }
+        s_table.index.clear();
+        for (size_t i = 3; i < lines.size(); ++i) {
+            const size_t at = static_cast<size_t>(std::atoi(lines[i].c_str()));
+            if (at >= s_table.handles.size()) {
+                continue;
+            }
+            Wrapper& w = s_table.handles[at];
+            if (w.object && !s_table.owned.count(w.object)) {
+                const auto known = s_table.all.equal_range(w.object);
+                for (auto handle = known.first; handle != known.second; ++handle) {
+                    if (handle->second == static_cast<int>(at)) {
+                        s_table.all.erase(handle);
+                        break;
+                    }
+                }
+                w.object = nullptr;
+            } else if (w.cursor) {
+                auto& cursors = s_table.cursors;
+                cursors.erase(std::remove_if(cursors.begin(), cursors.end(), [&w](const auto& c) { return c.get() == w.cursor; }), cursors.end());
+                w.cursor = nullptr;
+            }
+        }
+        while (!s_table.handles.empty() && !s_table.handles.back().object && !s_table.handles.back().cursor) {
+            s_table.handles.pop_back();
+        }
+        s_table.handles.resize(std::max(s_table.handles.size(), static_cast<size_t>(std::atoi(line(2).c_str()))));
+        return v(jsonInt(static_cast<int>(s_table.handles.size())));
+    }
+    if (op == "same") {
+        //! ScoreElement::is
+        const Wrapper* a = wrapperOf(line(1));
+        const Wrapper* b = wrapperOf(line(2));
+        return v(a && b && a->object == b->object && a->cursor == b->cursor ? "true" : "false");
+    }
+    if (op == "locate") {
+        const Wrapper* w = wrapperOf(line(1));
+        return v(jsonText(w ? locate(score, *w) : std::string()));
+    }
+    if (op == "place") {
+        place(score, static_cast<size_t>(std::atoi(line(1).c_str())), line(2));
+        return "{}";
+    }
     if (op == "selection") {
         return v(listJson(score->selection().elements()));
     }
@@ -2006,7 +2316,11 @@ std::string leve::pluginRequest(const std::string& request)
         if (!e) {
             return v("null");
         }
-        s_owned.insert(e);
+        s_table.owned.insert(e);
+        //! (item L10q20: a new element of an earlier run, made again as the handle it had)
+        if (!line(2).empty()) {
+            setHandle(static_cast<size_t>(std::atoi(line(2).c_str())), e);
+        }
         return v(handleJson(e));
     }
     if (op == "remove") {
