@@ -28,7 +28,7 @@ import { encodePixels, replay, type Picture, type Pixels, type Replay } from './
 import { t } from './i18n';
 import type { PluginWrite } from './pluginRuntime';
 import { BUTTON_TYPES, buttonBoxModel, parseQml, typeName, type QmlNode } from './qmlTree';
-import { packValues, unpackValues } from './qmlValues';
+import { packValues, QmlDate, qtDateString, unpackValues } from './qmlValues';
 
 /** Runs `accept` (the code of a handler, or what the window runs when it opens) in the worker with the controls, by
  *  their ids; gives the controls back as the script left them (with `__root`, `__quit`, `__bound` and `__writes`), or
@@ -175,6 +175,8 @@ const GLOBALS: Record<string, unknown> = {
   qsTr: (text: unknown) => String(text),
   qsTranslate: (_context: unknown, text: unknown) => String(text),
   Qt: QT,
+  // (item L10q14: QML's Date, whose texts are Qt's, "Tue Dec 15 09:30:00 2026 GMT-0300"; the page's own Date stays)
+  Date: QmlDate,
   Text: { AlignLeft: 1, AlignRight: 2, AlignHCenter: 4, AlignJustify: 8, AlignTop: 32, AlignBottom: 64, AlignVCenter: 128, WordWrap: 1, Wrap: 4, NoWrap: 0, WrapAnywhere: 3, ElideRight: 1, ElideNone: 3, PlainText: 0, RichText: 1, AutoText: 2, StyledText: 4, MarkdownText: 3 },
   Image: { Stretch: 0, PreserveAspectFit: 1, PreserveAspectCrop: 2, Tile: 3, TileVertically: 4, TileHorizontally: 5, Pad: 6 },
   ListView: LIST_VIEW,
@@ -603,7 +605,10 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
           for (const [name, expr] of c.bindings) {
             if (!all && isLiteral(expr)) continue;
             const v = evaluate(expr, own, selfOf(c));
-            if (v !== FAILED) state[c.key][name] = v;
+            // (item L10q14: a date given to a control's own property, as text: a QString, which takes the date's text
+            // in QML; a property the QML declares keeps the date)
+            if (v instanceof Date && !c.node.declared.some((d) => d.name === name)) state[c.key][name] = qtDateString(v);
+            else if (v !== FAILED) state[c.key][name] = v;
           }
         }
         for (const c of controls) if (c.node.id && !c.locals) names[c.node.id] = c.parent ? state[c.key] : { ...state[c.key], ...root };

@@ -18,7 +18,7 @@ export const setImageWriters = (writers: typeof imageWriters): void => {
 };
 import { qmlScript } from './qmlScript';
 import { buttonBoxModel } from './qmlTree';
-import { packValues, QmlUrl, unpackValues } from './qmlValues';
+import { packValues, QmlDate, QmlUrl, qtDateString, unpackValues } from './qmlValues';
 
 /** What the page sends the action "plugin-run" (its args), and the engine gives back to the worker to run. */
 export interface PluginRun {
@@ -317,8 +317,8 @@ Object.defineProperty(qmlUrlConstructor, Symbol.hasInstance, {
  *  Qt::ISODate; without an offset, the local time); another text is an invalid date */
 const isoDate = (text: string): Date => {
   const s = text.trim();
-  if (!/^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d(:?\d\d)?)?)?$/.test(s)) return new Date(NaN);
-  return new Date(s.length === 10 ? `${s}T00:00:00` : s);
+  if (!/^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d(:?\d\d)?)?)?$/.test(s)) return new QmlDate(NaN);
+  return new QmlDate(s.length === 10 ? `${s}T00:00:00` : s);
 };
 /** A date as QVariant converts a QDateTime to a QString (Qt::ISODateWithMs, local time, no offset) */
 const localIso = (d: Date): string => {
@@ -406,7 +406,7 @@ function modelOf(start: unknown, warn: (text: string) => void, dynamicRoles: boo
     if (role === 'String') return v instanceof Date ? localIso(v) : url ? String(v) : typeof v === 'object' ? '' : String(v);
     if (role === 'Bool') return typeof v === 'string' ? !['', '0', 'false'].includes(v.toLowerCase()) : typeof v === 'number' ? v !== 0 : false;
     if (role === 'VariantMap') return {};
-    if (role === 'DateTime') return typeof v === 'string' ? isoDate(v) : new Date(NaN);
+    if (role === 'DateTime') return typeof v === 'string' ? isoDate(v) : new QmlDate(NaN);
     if (role === 'Url') return new QmlUrl(typeof v === 'string' || url ? String(v) : '');
     return undefined;
   };
@@ -433,7 +433,7 @@ function modelOf(start: unknown, warn: (text: string) => void, dynamicRoles: boo
     const out: Record<string, unknown> = {};
     for (const [name, type] of roles) {
       const v = name in item ? item[name] : EMPTY[type];
-      out[name] = v instanceof Date ? new Date(v.getTime()) : v;
+      out[name] = v instanceof Date ? new QmlDate(v.getTime()) : v;
     }
     return out;
   };
@@ -679,6 +679,12 @@ function plainValues(values: Record<string, unknown>, handleOf: (value: object) 
   return out;
 }
 
+/** Item L10q14: a JSON replacer that writes each date as its text in QML, as a control's QString property takes it */
+function datesAsText(this: Record<string, unknown>, key: string, value: unknown): unknown {
+  const own = this[key];
+  return own instanceof Date ? qtDateString(own) : value;
+}
+
 /** What a plugin's message box says (the desktop's MessageDialog: shown by open() or by visible = true) */
 export interface PluginMessage {
   title: string;
@@ -807,6 +813,9 @@ export function encodeValue(value: unknown, handleOf: (value: object) => number 
   if (typeof value === 'number') return Number.isFinite(value) ? `n:${value}` : null;
   if (typeof value === 'string') return `s:${escapeText(value)}`;
   if (value instanceof Fraction) return `f:${value.numerator}/${value.denominator}`;
+  // (item L10q14: a date given to an element's text is QVariant's QDateTime as a QString, as the prototype writes it:
+  // "2026-12-15T09:30:00.000", the local time; an invalid date, an empty text)
+  if (value instanceof Date) return `s:${escapeText(localIso(value))}`;
   if (typeof value === 'object') {
     const handle = handleOf(value);
     if (handle !== undefined) return `h:${handle}`;
@@ -1080,7 +1089,8 @@ export function runPlugin(
       states[id] = area.state;
     } else {
       if (run.rootNames) controlMethods(start as Record<string, unknown>, window);
-      states[id] = () => JSON.parse(JSON.stringify(ids[id])) as unknown;
+      // (item L10q14: a date the script gave a control's property is its text, as a QString property takes it in QML)
+      states[id] = () => JSON.parse(JSON.stringify(ids[id], datesAsText)) as unknown;
     }
   }
   // (item L10q8: the root object's properties, read after the script ran)
@@ -1098,7 +1108,7 @@ export function runPlugin(
     done({
       ...Object.fromEntries(Object.entries(states).map(([id, state]) => [id, state()])),
       ...(run.rootNames ? { __root: plainValues(rootState(), handleOf), __quit: quitted } : {}),
-      ...(Object.keys(bound).length ? { __bound: plainValues(bound, handleOf) } : {}),
+      ...(Object.keys(bound).length ? { __bound: plainValues(Object.fromEntries(Object.entries(bound).map(([k, v]) => [k, v instanceof Date ? qtDateString(v) : v])), handleOf) } : {}),
       ...(Object.keys(rowsBack()).length ? { __rows: rowsBack() } : {}),
       ...(window.writes.length ? { __writes: window.writes } : {}),
     });
@@ -1153,6 +1163,8 @@ export function runPlugin(
     ButtonBoxModel: BUTTON_BOX,
     Qt: { quit, rgba: (r: number, g: number, b: number, a = 1) => ({ r, g, b, a }), resolvedUrl: (url: unknown) => String(url) },
     URL: qmlUrlConstructor,
+    // (item L10q14: QML's Date, whose texts are Qt's; the worker's own Date stays the browser's)
+    Date: QmlDate,
     division: DIVISION,
     // (item L10q9: a window's on…Changed handlers and the bindings evaluated here)
     __leveWatch: watch,

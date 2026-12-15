@@ -6,7 +6,7 @@
 // windows give (item L10q3). Item L10q9: My Window Parts, with a Repeater, a ListView, an Image, a Canvas, FileDialogs
 // and a FileIO, the bindings that read its functions and the on…Changed handlers.
 import { readFileSync } from 'node:fs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runPlugin } from '../../leve/src/pluginRuntime';
 import { replay, type Replay } from '../../leve/src/qmlCanvas';
 import { parseQml, typeName } from '../../leve/src/qmlTree';
@@ -975,5 +975,122 @@ describe('openQmlWindow, item L10q13', () => {
     await settle();
     expect(dialog.textContent).toContain(`Later: ${prototype()[1]}`);
     expect(quiet.warn).toHaveBeenCalledWith('[plugin]', "ListModel: Can't assign to existing role 'name' of different type [String -> List]");
+  });
+});
+
+describe('QmlDate and My Dates, item L10q14', () => {
+  // (the texts depend on the time zone: the prototype's were taken in São Paulo and in Kolkata, .cache/leve/l10q14/proto.mjs)
+  let zone: string | undefined;
+  beforeAll(() => {
+    zone = process.env.TZ;
+    process.env.TZ = 'America/Sao_Paulo';
+  });
+  afterAll(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+  /** The staff texts My Dates wrote in the prototype (São Paulo): what the script read, and the date given to a text */
+  const prototype = (): string[] =>
+    [...readFileSync('tests/fixtures/plugins/dates-flute-proto.mscx', 'utf8').matchAll(/<StaffText>[\s\S]*?<text>([\s\S]*?)<\/text>/g)].map((m) => m[1].replace(/&quot;/g, '"'));
+
+  it("writes a date's texts as QML's JavaScript does, and leaves the app's Date as it is", async () => {
+    const { QmlDate, qtDateString } = await import('../../leve/src/qmlValues');
+    const at = (year: number, ...rest: number[]) => {
+      const d = new QmlDate(2026, ...(rest as [number]));
+      d.setFullYear(year);
+      return d;
+    };
+    /** A date before the year 1, made in UTC (the local time Qt gives those years is not the browser's: item L10q15) */
+    const early = (year: number) => {
+      const d = new QmlDate(Date.UTC(2026, 0, 1, 12));
+      d.setUTCFullYear(year);
+      return d;
+    };
+    const d = new QmlDate(2026, 11, 15, 9, 30);
+    const texts = (): string[] => [
+      String(d), `${d}`, d + '', d.toDateString(), d.toTimeString(), d.toUTCString(), String(new QmlDate(2026, 11, 5, 23, 4, 5)), String(new QmlDate(1990, 0, 15, 12)),
+      String(at(5, 0, 1)), early(0).toUTCString(), early(-44).toUTCString(), String(at(12345, 0, 1)), early(-44).toDateString(),
+    ];
+    expect(texts()).toEqual([
+      'Tue Dec 15 09:30:00 2026 GMT-0300', 'Tue Dec 15 09:30:00 2026 GMT-0300', 'Tue Dec 15 09:30:00 2026 GMT-0300', 'Tue Dec 15 2026', '09:30:00', 'Tue Dec 15 12:30:00 2026 GMT',
+      'Sat Dec 5 23:04:05 2026 GMT-0300', 'Mon Jan 15 12:00:00 1990 GMT-0200', 'Sat Jan 1 00:00:00 0005 GMT-0306', 'Sat Jan 1 12:00:00 -001 GMT', 'Sun Jan 1 12:00:00 -045 GMT',
+      'Mon Jan 1 00:00:00 12345 GMT-0300', 'Sun Jan 1 -045',
+    ]);
+    const bad = new QmlDate(NaN);
+    expect([String(bad), bad.toDateString(), bad.toTimeString(), bad.toUTCString(), (bad as unknown as { toGMTString: () => string }).toGMTString()]).toEqual(['Invalid Date', '', '', 'Invalid Date', 'Invalid Date']);
+    // (Date() called as a function: the text of now; a QmlDate is a Date; toGMTString is toUTCString)
+    expect((QmlDate as unknown as () => string)()).toMatch(/^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} \d\d:\d\d:\d\d \d{4} GMT-0300$/);
+    expect([d instanceof Date, d instanceof QmlDate, Object.prototype.toString.call(d), JSON.stringify(d), QmlDate.name, QmlDate.UTC(2026, 0, 1)]).toEqual([
+      true, true, '[object Date]', '"2026-12-15T12:30:00.000Z"', 'Date', Date.UTC(2026, 0, 1),
+    ]);
+    const proto = QmlDate.prototype as unknown as Record<string, unknown>;
+    expect(proto.toGMTString).toBe(proto.toUTCString);
+    expect(qtDateString(new Date(0))).toBe('Wed Dec 31 21:00:00 1969 GMT-0300');
+    // (the app's own Date writes as the browser does)
+    expect(new Date(2026, 11, 15, 9, 30).toString()).not.toBe(String(d));
+    // (in Kolkata, as the prototype there: a half hour, the offset after GMT with "+", the local mean time of the year 5)
+    process.env.TZ = 'Asia/Kolkata';
+    try {
+      const k = new QmlDate(2026, 11, 15, 9, 30);
+      expect([String(k), k.toUTCString(), String(at(5, 0, 1)), String(new QmlDate(Date.UTC(2026, 11, 15, 12, 30))), early(-44).toUTCString()]).toEqual([
+        'Tue Dec 15 09:30:00 2026 GMT+0530', 'Tue Dec 15 04:00:00 2026 GMT', 'Sat Jan 1 00:00:00 0005 GMT+0553', 'Tue Dec 15 18:00:00 2026 GMT+0530', 'Sun Jan 1 12:00:00 -045 GMT',
+      ]);
+    } finally {
+      process.env.TZ = 'America/Sao_Paulo';
+    }
+  });
+
+  it("gives an element's text a date as the prototype writes it (QVariant's local ISO text)", async () => {
+    const { QmlDate } = await import('../../leve/src/qmlValues');
+    const { encodeValue } = await import('../../leve/src/pluginRuntime');
+    expect(encodeValue(new QmlDate(2026, 11, 15, 9, 30))).toBe(`s:${prototype()[1]}`);
+    expect(encodeValue(new QmlDate(NaN))).toBe('s:');
+  });
+
+  it('runs My Dates: the texts of its dates in the script, in the bindings and from its ListModel in a later run, as the prototype', async () => {
+    const { openQmlWindow } = await import('../../leve/src/qmlWindow');
+    const quiet = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const ask = (request: string): string => (request === 'enums' ? '{"v": {}}' : '{"v": null}');
+    document.body.replaceChildren();
+    const proto = HTMLDialogElement.prototype as unknown as { show: () => void; close: () => void };
+    proto.show = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    proto.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
+    const qml = readFileSync(`${fixtures}/My Dates/mydates.qml`, 'utf8');
+    let root: Record<string, unknown> = {};
+    const run = async (accept: string, ids: Record<string, unknown>, more: object) => {
+      let back: Record<string, unknown> | null = null;
+      const args = JSON.parse(JSON.stringify({ source: qml, qml: true, func: '__leveAccept', accept, ids, title: 'T', ...more }));
+      runPlugin(args as Parameters<typeof runPlugin>[0], ask, quiet, () => {}, (b) => (back = JSON.parse(JSON.stringify(b))));
+      root = ((back as Record<string, unknown> | null)?.__root as Record<string, unknown>) ?? root;
+      return back;
+    };
+    const settle = async () => {
+      for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    openQmlWindow(qml, 'My Dates', run, 'dates', async () => null);
+    await settle();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog.pw-qml')!;
+    expect(dialog.querySelector('.pw-qml-note')).toBeNull();
+    const button = (text: string) => [...dialog.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === text)!;
+    const [seen, later, info, summer] = prototype()[0].split(' | ');
+    const showing = (text: string) => [...dialog.querySelectorAll<HTMLElement>('.pw-qml-body *')].filter((e) => e.children.length === 0 && e.textContent === text).length;
+    expect(dialog.textContent).toContain('Made: Sat Dec 5 09:30:07 2026 GMT-0300');
+    expect(dialog.textContent).toContain('Kept: none');
+    button('Run').click();
+    await settle();
+    expect([root.seen, root.info]).toEqual([seen, info]);
+    // (as the prototype's window showed it, .cache/leve/l10q14/oracle/s8.png)
+    expect(dialog.textContent).toContain('Kept: Tue Dec 15 09:30:00 2026 GMT-0300');
+    expect(showing(summer)).toBe(1);
+    button('Later').click();
+    await settle();
+    expect(String(root.later).split(';')).toEqual(later.split(';'));
+    // (the date the script gave a label's text: the label shows its text, as the one bound to the ListModel's date)
+    expect(showing(summer)).toBe(2);
+    expect(quiet.error).not.toHaveBeenCalled();
   });
 });

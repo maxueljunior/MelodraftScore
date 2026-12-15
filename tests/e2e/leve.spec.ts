@@ -17225,6 +17225,50 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L10q14: My Dates (tests/fixtures/plugins/user-windows): the texts of dates as QML's JavaScript writes them, in
+  // the script, in the window's bindings, from a ListModel in a later run, given to a label by the script and to an
+  // element's text; the .mscx Apply writes is the prototype's, in the same time zone (.cache/leve/l10q14/proto.mjs)
+  test("Plugins: a user's plugin writes its dates as QML does", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+    await context.addInitScript(() => localStorage.setItem('leve.plugins', '["musescore://extensions/v1/my dates/mydates.qml"]'));
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await start(page);
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Gerenciar plugins...' }).click();
+    const home = page.locator('[data-home="plugins"]');
+    await home.locator('input[webkitdirectory]').setInputFiles('tests/fixtures/plugins/user-windows/My Dates');
+    await expect(home.locator('.plug-note')).toHaveText('Instalado: My Dates.');
+
+    await openShort(page, 'tests/fixtures/import-names/real-pt-ms1-flute.mscz.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Ferramentas de composição/arranjo', exact: true }).click();
+    await page.getByRole('menu', { name: 'Ferramentas de composição/arranjo', exact: true }).getByRole('menuitem', { name: 'My Dates', exact: true }).click();
+    const win = page.getByRole('dialog', { name: 'My Dates' });
+    await expect(win).toBeVisible();
+    await expect(win.locator('.pw-qml-note')).toHaveCount(0);
+    // (as the prototype's window: .cache/leve/l10q14/oracle/s8.png)
+    await expect(win.getByText('Made: Sat Dec 5 09:30:07 2026 GMT-0300', { exact: true })).toBeVisible();
+    await expect(win.getByText('Mon Jan 15 12:00:00 1990 GMT-0200', { exact: true })).toBeVisible();
+    await expect(win.getByText('Kept: none', { exact: true })).toBeVisible();
+    await win.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(win.getByText('Kept: Tue Dec 15 09:30:00 2026 GMT-0300', { exact: true })).toBeVisible();
+    await expect(win.getByText('Tue Dec 15 09:30:00 2026 GMT-0300', { exact: true })).toHaveCount(1);
+    await win.getByRole('button', { name: 'Later', exact: true }).click();
+    await expect(win.getByText('Tue Dec 15 09:30:00 2026 GMT-0300', { exact: true })).toHaveCount(2);
+
+    await win.getByRole('button', { name: 'Apply' }).click();
+    await expect(win).toBeHidden();
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
+    const prototype = Buffer.from(readFileSync('tests/fixtures/plugins/dates-flute-proto.mscx', 'utf8').replace(/\r\n/g, '\n'), 'utf8').toString('latin1');
+    await expect.poll(mscx).toBe(prototype);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
   // Item L10s: View > Workspaces (the status bar's button, the Workspaces dialog: workspaces.ts) and View > Playback setup
   // (playbackSetup.ts): a workspace keeps the panel, the toolbars and the palettes; Default is edited once changed and Reset
   // brings it back; the page starts with the workspace the last visit left in.
