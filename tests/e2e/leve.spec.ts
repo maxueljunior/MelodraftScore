@@ -17312,6 +17312,52 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L10q19: My Live Bindings (tests/fixtures/plugins/user-windows): the bindings and the on…Changed handlers while the
+  // script runs, the user's changes of bound controls, and an object that two properties hold in the next runs: the .mscx
+  // Apply writes is the prototype's (.cache/leve/l10q19/proto.mjs)
+  test("Plugins: a user's plugin's window follows its bindings while the script runs", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+    await context.addInitScript(() => localStorage.setItem('leve.plugins', '["musescore://extensions/v1/my live bindings/mylivebindings.qml"]'));
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await start(page);
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Gerenciar plugins...' }).click();
+    const home = page.locator('[data-home="plugins"]');
+    await home.locator('input[webkitdirectory]').setInputFiles('tests/fixtures/plugins/user-windows/My Live Bindings');
+    await expect(home.locator('.plug-note')).toHaveText('Instalado: My Live Bindings.');
+
+    await openShort(page, 'tests/fixtures/import-names/real-pt-ms1-flute.mscz.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    await page.getByRole('menu', { name: 'Plugins', exact: true }).getByRole('menuitem', { name: 'Ferramentas de composição/arranjo', exact: true }).click();
+    await page.getByRole('menu', { name: 'Ferramentas de composição/arranjo', exact: true }).getByRole('menuitem', { name: 'My Live Bindings', exact: true }).click();
+    const win = page.getByRole('dialog', { name: 'My Live Bindings' });
+    await expect(win.locator('.pw-qml-note')).toHaveCount(0);
+    await expect(win.getByText('List: 2 1,2', { exact: true })).toBeVisible();
+    await win.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(win.getByText('again 9 6', { exact: true })).toBeVisible();
+    await win.getByRole('button', { name: 'Inside', exact: true }).click();
+    await expect(win.getByText('List: 2 i,3', { exact: true })).toBeVisible();
+    await win.getByRole('checkbox', { name: 'Ticked' }).check();
+    await win.getByRole('checkbox', { name: 'Bound' }).uncheck();
+    // (as the prototype's window: .cache/leve/l10q19/oracle/x5.png)
+    for (const shown of ['Ticked: true', 'p10', 'again 10 50', 'k2', 'fp1020', 'q10', 'Shown', 'D 10 2', 'When: 1999', 'Day: 1998', 'sure 9', 'p 0 3', 'false true', '2 Eva', 'a 50 0']) {
+      await expect(win.getByText(shown, { exact: true })).toBeVisible();
+    }
+    await expect(win.getByRole('textbox')).toHaveValue('fp1020.');
+
+    await win.getByRole('button', { name: 'Apply' }).click();
+    await expect(win).toBeHidden();
+    const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
+    const prototype = Buffer.from(readFileSync('tests/fixtures/plugins/live-bindings-flute-proto.mscx', 'utf8').replace(/\r\n/g, '\n'), 'utf8').toString('latin1');
+    await expect.poll(mscx).toBe(prototype);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
   // Item L10q16: the texts of dates in the app's language (toLocaleString and the others, Qt.formatDate, Qt.formatTime and
   // Qt.formatDateTime) and in the locales a plugin names (Qt.locale: every locale's data, downloaded then), with Qt's own
   // locale data, in the window's bindings and in the script: the same score as the prototype in Portuguese.

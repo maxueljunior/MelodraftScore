@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runPlugin } from '../../leve/src/pluginRuntime';
 import { replay, type Replay } from '../../leve/src/qmlCanvas';
+import type { LiveBack, LiveRun } from '../../leve/src/qmlLive';
 import { parseQml, typeName } from '../../leve/src/qmlTree';
 
 vi.mock('../../leve/src/i18n', () => ({ lang: 'en', t: (key: string, ...args: string[]) => (args.length ? `${key}: ${args.join()}` : key) }));
@@ -310,27 +311,34 @@ describe('openQmlWindow, item L10q9', () => {
       dlg: { fileDialog: true, selectedFile: 'file:///notes.txt' },
       buttons: { __items: ['__ib_0_1'], model: ['A'] },
       __ib_0_1: { text: 'A', checked: false },
-      box: { checked: false, seen: 0 },
+      box: { checked: false, seen: 0, label: '' },
+    };
+    // (item L10q19: its on…Changed handler and a binding, which the worker follows)
+    const live: LiveRun = {
+      order: 0,
+      bindings: [['box\nlabel', '"bound " + box.seen', 0, null]],
+      handlers: [['box\nchecked', 'function () { seen++; }', 0]],
+      scopes: [['with (box) { ', 1]],
+      acts: [],
+      groups: {},
     };
     const accept = [
-      '__leveWatch(box, "checked", function () { with (box) { seen++; } });',
       'with (bar) { var ctx = getContext("2d"); ctx.fillStyle = Qt.rgba(1, 0, 0, 1); ctx.fillRect(0, 0, width, height); var g = ctx.createLinearGradient(0, 0, 10, 0); g.addColorStop(0, "red"); ctx.strokeStyle = g; requestPaint(); }',
       'textFile.source = dlg.selectedFile; box.read = textFile.read(); textFile.source = "file:///out.txt"; textFile.write("x\\n"); box.exists = textFile.exists();',
       'buttons.itemAt(0).checked = true; box.checked = true; box.checked = true; dlg.open();',
-      '__leveBound["box\\nlabel"] = box.label = "bound";',
     ].join('\n');
-    runPlugin({ source: 'import MuseScore 3.0\nMuseScore {\n}', qml: true, func: '__leveAccept', accept, ids, rootNames: [], files: { '/notes.txt': 'a\r\nb' } }, ask, quiet, () => {}, (b) => (back = b));
+    runPlugin({ source: 'import MuseScore 3.0\nMuseScore {\n}', qml: true, func: '__leveAccept', accept, ids, rootNames: [], live, files: { '/notes.txt': 'a\r\nb' } }, ask, quiet, () => {}, (b) => (back = b));
     expect(back.bar).toMatchObject({
       __requestPaint: true,
       __paint: [['=', 'fillStyle', 'rgba(255, 0, 0, 1)'], ['fillRect', 0, 0, 100, 10], ['__gradient', 1, 'createLinearGradient', 0, 0, 10, 0], ['__stop', 1, 0, 'red'], ['=', 'strokeStyle', { __g: 1 }]],
       __ctx: { fillStyle: 'rgba(255, 0, 0, 1)', strokeStyle: { __g: 1 }, __gradients: 1 },
     });
     // (FileIO::read: each line with "\n", and one more)
-    expect(back.box).toMatchObject({ read: 'a\nb\n\n', exists: true, checked: true, seen: 1, label: 'bound' });
+    expect(back.box).toMatchObject({ read: 'a\nb\n\n', exists: true, checked: true, seen: 1, label: 'bound 1' });
     expect(back.__writes).toEqual([['/out.txt', 'x\n', false]]);
     expect(back.__ib_0_1).toMatchObject({ checked: true });
     expect(back.dlg).toMatchObject({ __open: true });
-    expect(back.__bound).toEqual({ 'box\nlabel': 'bound' });
+    expect((back.__live as LiveBack).bound).toEqual({ 'box\nlabel': [['box\nseen', 1]] });
   });
 
   it('draws My Window Parts: the Image, the Repeater, the ListView, the Canvas, and the bindings of its functions', async () => {
@@ -1320,5 +1328,94 @@ describe('QmlDate and My Dates, item L10q14', () => {
     expect(first.textContent).toContain(shown);
     expect((await open()).textContent).toContain(shown);
     expect(quiet.error).not.toHaveBeenCalled();
+  });
+
+  // Item L10q19: a window opened with its runs, as the app's: what goes to the worker and back is JSON
+  const opened = async (qml: string, name: string) => {
+    const { openQmlWindow } = await import('../../leve/src/qmlWindow');
+    const quiet = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    document.body.replaceChildren();
+    const proto = HTMLDialogElement.prototype as unknown as { show: () => void; close: () => void };
+    proto.show = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    proto.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
+    const root: Record<string, unknown> = {};
+    const run = async (accept: string, ids: Record<string, unknown>, more: object) => {
+      let back: Record<string, unknown> | null = null;
+      const args = JSON.parse(JSON.stringify({ source: qml, qml: true, func: '__leveAccept', accept, ids, title: 'T', ...more }));
+      runPlugin(args as Parameters<typeof runPlugin>[0], (r) => (r === 'enums' ? '{"v": {}}' : '{"v": null}'), quiet, () => {}, (b) => (back = JSON.parse(JSON.stringify(b))));
+      Object.assign(root, (back as Record<string, unknown> | null)?.__root);
+      return back;
+    };
+    const settle = async () => {
+      for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    openQmlWindow(qml, name, run, name, async () => null);
+    await settle();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog.pw-qml')!;
+    const click = async (text: string) => {
+      const label = [...dialog.querySelectorAll<HTMLElement>('label')].find((e) => e.textContent?.trim() === text);
+      (label?.querySelector<HTMLElement>('input') ?? [...dialog.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === text)!).click();
+      await settle();
+    };
+    return { dialog, root, quiet, click };
+  };
+
+  it('runs My Live Bindings: the bindings and the handlers during the script, and the objects two properties hold, as the prototype (item L10q19)', async () => {
+    const { root, click } = await opened(readFileSync(`${fixtures}/My Live Bindings/mylivebindings.qml`, 'utf8'), 'My Live Bindings');
+    const mscx = readFileSync('tests/fixtures/plugins/live-bindings-flute-proto.mscx', 'utf8');
+    const [seen, again, last] = /<StaffText>[\s\S]*?<text>([\s\S]*?)<\/text>/.exec(mscx)![1].split(' | ').map((s) => s.split(';'));
+    const now = (name: string) => String(root[name]).split(';');
+    await click('Run');
+    expect(now('seen')).toEqual(seen);
+    await click('Inside');
+    expect(now('again')).toEqual(again);
+    await click('Ticked');
+    await click('Bound');
+    await click('Apply');
+    expect(now('last')).toEqual(last);
+  });
+
+  it('keeps following a binding after the user changes its property, and not after the script does (item L10q19)', async () => {
+    const qml = 'import QtQuick 2.15\nimport QtQuick.Controls 2.15\nimport MuseScore 3.0\nMuseScore {\n  id: plugin\n  property int n: 1\n  property var items: ["a"]\n  TextField { id: field; text: "n" + n }\n  Label { id: shown; text: field.text + "!" }\n  Repeater { model: items; Label { text: "(" + modelData + n + ")" } }\n  Button { text: "Next"; onClicked: { n++; items = items.concat(["b"]) } }\n  Button { text: "Mine"; onClicked: shown.text = "mine" }\n  Button { text: "Again"; onClicked: { var by = 2; shown.text = Qt.binding(function () { return "by " + n * 2 }) } }\n}';
+    const { dialog, click, quiet } = await opened(qml, 'Follow');
+    const field = dialog.querySelector<HTMLInputElement>('input')!;
+    const labels = () => dialog.textContent!;
+    expect([field.value, labels().includes('n1!'), labels().includes('(a1)')]).toEqual(['n1', true, true]);
+    field.value = 'typed';
+    field.dispatchEvent(new Event('input'));
+    field.dispatchEvent(new Event('change'));
+    expect(labels()).toContain('typed!');
+    await click('Next');
+    expect([field.value, labels().includes('n2!'), labels().includes('(a2)'), labels().includes('(b2)')]).toEqual(['n2', true, true, true]);
+    await click('Mine');
+    await click('Next');
+    expect([field.value, labels().includes('mine'), labels().includes('n3!')]).toEqual(['n3', true, false]);
+    await click('Again');
+    expect(labels()).toContain('by 6');
+    await click('Next');
+    expect(labels()).toContain('by 8');
+    expect(quiet.error).not.toHaveBeenCalled();
+  });
+
+  it('packs values that hold the same object, a date in two places and one that holds itself (item L10q19)', async () => {
+    const { Packer, QmlDate, unpacker } = await import('../../leve/src/qmlValues');
+    const day = new QmlDate(5);
+    const a = { list: [1], day };
+    const ring: Record<string, unknown> = { name: 'ring', days: [day, day] };
+    ring.self = ring;
+    const packer = new Packer((o) => 'handle' in o);
+    const out: Record<string, unknown> = {};
+    const given: Record<string, unknown> = { one: a, two: { a, list: a.list }, ring, f: () => 1, inside: { f: () => 1 }, element: [{ handle: 1 }], alike: [{ list: [1] }, { list: [1] }] };
+    for (const [name, v] of Object.entries(given)) packer.put(out, name, v);
+    expect(Object.keys(out)).toEqual(['one', 'two', 'ring', 'alike']);
+    const [sent, refs] = JSON.parse(JSON.stringify([out, packer.refs])) as [Record<string, unknown>, unknown[]];
+    const open = unpacker(refs);
+    const back = Object.fromEntries(Object.entries(sent).map(([name, v]) => [name, open(v)])) as Record<string, any>;
+    expect([back.one === back.two.a, back.one.list === back.two.list, back.ring.self === back.ring, back.ring.days[0] === back.one.day, back.ring.days[1].getTime()]).toEqual([true, true, true, true, 5]);
+    expect(back.alike[0]).not.toBe(back.alike[1]);
   });
 });

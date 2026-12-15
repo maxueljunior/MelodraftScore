@@ -19,7 +19,9 @@ export const setImageWriters = (writers: typeof imageWriters): void => {
 import { qmlScript } from './qmlScript';
 import { buttonBoxModel } from './qmlTree';
 import { inQml, QML_LOCALE_ENUMS, QT_DATES, setQmlLanguage } from './qmlLocale';
-import { asProperty, emptyProperty, isoDate, isTyped, packedText, packOne, packValues, QmlDate, QmlUrl, qtDateString, unpackValues } from './qmlValues';
+import { QML_TYPES, QT_VALUES } from './qmlGlobals';
+import { Live, QmlBindingFunction, writeBackDates, type LiveRun } from './qmlLive';
+import { emptyProperty, isListModel, isoDate, listItems, Packer, packValues, QmlDate, QmlUrl, unpacker, unpackValues } from './qmlValues';
 
 /** What the page sends the action "plugin-run" (its args), and the engine gives back to the worker to run. */
 export interface PluginRun {
@@ -54,6 +56,10 @@ export interface PluginRun {
   /** Item L10q17: the types of the properties the window's QML declares, by control (the root object's under ''), by
    *  name: each is kept by its type (asProperty), and a date, an address, undefined or NaN comes as it was (packValues) */
   types?: Record<string, Record<string, string>>;
+  /** Item L10q19: the window's bindings and on…Changed handlers, for the script to run them as it changes what they
+   *  read (qmlLive.ts), and the objects that are in more than one place in `ids` and `root` (Packer's table) */
+  live?: LiveRun;
+  refs?: unknown[];
   /** Item L10q9: the files the window's FileIO objects read, by their local path ("/notes.txt"): the ones the user
    *  chose in its FileDialog, and the ones its script wrote before */
   files?: Record<string, string>;
@@ -326,6 +332,13 @@ const localIso = (d: Date): string => {
   return `${two(d.getFullYear(), 4)}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}.${two(d.getMilliseconds(), 3)}`;
 };
 
+/** Item L10q19: what a ListModel tells the window's bindings: that one read it, and that the script changed it */
+interface Told {
+  read: () => void;
+  changed: () => void;
+}
+const UNTOLD: Told = { read: () => {}, changed: () => {} };
+
 /** Item L10q11: a ListModel of a user's plugin's window, as the script sees it (QQmlListModel, qtdeclarative 6.10.2
  *  src/qmlmodels/qqmllistmodel.cpp): `count`, and get, set, setProperty, append, insert, remove, move, clear and sync.
  *  get(i) is the item itself, so that what the script sets on it changes the model; a bad index does nothing but the
@@ -335,15 +348,16 @@ export function listModel(
   warn: (text: string) => void = () => {},
   dynamicRoles = false,
   startRoles: unknown = [],
+  told: Told = UNTOLD,
 ): { model: object; items: () => Record<string, unknown>[]; roles: () => unknown[] } {
   const layout = layoutOf(startRoles);
-  const model = modelOf(unpackValues(start), warn, dynamicRoles, layout, false);
+  const model = modelOf(unpackValues(start), warn, dynamicRoles, layout, false, told);
   return { model, items: () => packValues(model) as Record<string, unknown>[], roles: () => rolesOf(layout) };
 }
 
 /** A ListModel, or the one in an item's role that is a list (item L10q13: made from an array, `loose`, where an item that
  *  is not an object is an empty item, as ListModel::resolveSubModel appends it) */
-function modelOf(start: unknown, warn: (text: string) => void, dynamicRoles: boolean, layout: Layout, loose: boolean): object {
+function modelOf(start: unknown, warn: (text: string) => void, dynamicRoles: boolean, layout: Layout, loose: boolean, told: Told): object {
   const isItem = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
   const int = (v: unknown): number => Math.trunc(Number(v));
   // Item L10q12: the roles. Without dynamicRoles (the default), a role's type is fixed when it is first set
@@ -376,7 +390,7 @@ function modelOf(start: unknown, warn: (text: string) => void, dynamicRoles: boo
   const sub = (name: string, array: unknown[]): object => {
     let inner = dynamicRoles ? newLayout() : layout.subs.get(name);
     if (!inner) layout.subs.set(name, (inner = newLayout()));
-    return modelOf(array, warn, dynamicRoles, inner, true);
+    return modelOf(array, warn, dynamicRoles, inner, true, told);
   };
   /** A value as the item keeps it: an address as QML reads it back (a url, not a JavaScript URL) */
   const kept = (v: unknown): unknown => (typeof URL === 'function' && v instanceof URL ? new QmlUrl(v.href) : v);
@@ -452,6 +466,7 @@ function modelOf(start: unknown, warn: (text: string) => void, dynamicRoles: boo
       v = new Proxy(item, {
         set: (target, name, value) => {
           if (typeof name === 'string') target[name] = loosely(name, value);
+          told.changed();
           return true;
         },
       });
@@ -465,6 +480,7 @@ function modelOf(start: unknown, warn: (text: string) => void, dynamicRoles: boo
           if (value === null || value === undefined) delete target[name as string];
           else if (type === 'List' && role !== 'List') warn(`Can't assign to existing role '${String(name)}' of different type [${role} -> List]`);
           else if (type === role) target[name as string] = type === 'List' ? sub(name as string, value as unknown[]) : kept(value);
+          told.changed();
           return true;
         },
         has: (_, name) => typeof name === 'string' && roles.has(name),
@@ -489,8 +505,12 @@ function modelOf(start: unknown, warn: (text: string) => void, dynamicRoles: boo
     return null;
   };
   const model = {
-    get count() { return items.length; },
+    get count() {
+      told.read();
+      return items.length;
+    },
     get(index: unknown) {
+      told.read();
       const i = int(index);
       return i >= 0 && i < items.length ? view(items[i]) : undefined;
     },
@@ -500,37 +520,51 @@ function modelOf(start: unknown, warn: (text: string) => void, dynamicRoles: boo
       if (i > items.length || i < 0) return warn(`set: index ${i} out of range`);
       if (i === items.length) items.push(added('set', value)![0]);
       else assign(items[i], value, false);
+      told.changed();
     },
     setProperty(index: unknown, property: unknown, value: unknown) {
       const i = int(index);
       if (i >= items.length || i < 0) return warn(`set: index ${i} out of range`);
       setOne(items[i], String(property), value);
+      told.changed();
     },
     append(value: unknown) {
       const more = added('append', value);
-      if (more) items.push(...more);
+      if (!more) return;
+      items.push(...more);
+      told.changed();
     },
     insert(index: unknown, value: unknown) {
       const i = int(index);
       if (i < 0 || i > items.length) return warn(`insert: index ${i} out of range`);
       const more = added('insert', value);
-      if (more) items.splice(i, 0, ...more);
+      if (!more) return;
+      items.splice(i, 0, ...more);
+      told.changed();
     },
     remove(index: unknown, count: unknown = 1) {
       const i = int(index);
       const n = int(count);
       if (i < 0 || n <= 0 || i + n > items.length) return warn(`remove: indices [${i} - ${i + n}] out of range [0 - ${items.length}]`);
       items.splice(i, n);
+      told.changed();
     },
     move(from: unknown, to: unknown, count: unknown) {
       const [f, t, n] = [int(from), int(to), int(count)];
       if (n === 0 || f === t) return;
       if (n < 0 || f < 0 || f + n > items.length || t < 0 || t + n > items.length) return warn('move: out of range');
       items.splice(t, 0, ...items.splice(f, n));
+      told.changed();
     },
-    clear() { items.length = 0; },
+    clear() {
+      items.length = 0;
+      told.changed();
+    },
     sync: () => warn('List sync() can only be called from a WorkerScript'),
-    toJSON: () => items.map(read),
+    toJSON: () => {
+      told.read();
+      return items.map(read);
+    },
   };
   Object.defineProperty(model, 'toJSON', { enumerable: false });
   return model;
@@ -543,25 +577,22 @@ function controlMethods(control: Record<string, unknown>, window: { ids: Record<
   // Item L10q11: a list whose model is a ListModel with an id (`__model`, its id): its model is that ListModel, and its
   // count follows it (neither goes back to the page, which makes the items again from the ListModel); a ListView's
   // headerItem, footerItem and highlightItem (`__header`, `__footer`, `__highlight`: their controls' keys)
+  // (item L10q19: qmlLive.ts follows both, until the script or a binding gives the list another model)
   const linked = typeof control.__model === 'string' ? window.ids[control.__model] : undefined;
-  if (typeof linked === 'object' && linked !== null && 'setProperty' in linked) {
-    Object.defineProperty(control, 'model', {
-      get: () => linked,
-      set: (value: unknown) => Object.defineProperty(control, 'model', { value, enumerable: true, writable: true, configurable: true }),
-      enumerable: false,
+  if (isListModel(linked)) control.model = linked;
+  if ('model' in control && 'count' in control) {
+    let count = control.count;
+    Object.defineProperty(control, 'count', {
+      get: () => (isListModel(control.model) ? control.model.count : count),
+      set: (v: unknown) => void (count = v),
+      enumerable: true,
       configurable: true,
     });
-    Object.defineProperty(control, 'count', { get: () => (linked as unknown as { count: number }).count, enumerable: false, configurable: true });
   }
   for (const [name, at] of [['headerItem', '__header'], ['footerItem', '__footer'], ['highlightItem', '__highlight']] as const) {
     if (at in control) Object.defineProperty(control, name, { get: () => window.ids[String(control[at])] ?? null, enumerable: false, configurable: true });
   }
-  const items = (): unknown[] => {
-    const m = control.model as { toJSON?: () => unknown } | unknown[] | undefined;
-    if (Array.isArray(m)) return m;
-    const all = typeof m === 'object' && m !== null && typeof m.toJSON === 'function' ? m.toJSON() : null;
-    return Array.isArray(all) ? all : [];
-  };
+  const items = (): unknown[] => listItems(control.model);
   const role = (item: unknown, name: unknown, fallback: string): unknown =>
     typeof item === 'object' && item !== null ? (item as Record<string, unknown>)[typeof name === 'string' && name ? name : fallback] : item;
   const methods: Record<string, (...args: unknown[]) => unknown> = {
@@ -646,68 +677,6 @@ function controlMethods(control: Record<string, unknown>, window: { ids: Record<
   for (const [name, method] of Object.entries(methods)) {
     if (!(name in control)) Object.defineProperty(control, name, { value: method, enumerable: false });
   }
-}
-
-/** Item L10q8: the values that are plain data (numbers, texts, lists and objects of them), as copies; the others (a
- *  score's element, a fraction, a function) are left out */
-function plainValues(values: Record<string, unknown>, handleOf: (value: object) => number | undefined): Record<string, unknown> {
-  const SKIP = Symbol('skip');
-  const copy = (value: unknown, depth: number): unknown => {
-    if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
-    // (item L10q17: a date, an address, undefined, NaN: marked, for the next run)
-    const packed = packOne(value, true);
-    if (packed) return packed;
-    if (typeof value === 'number') return value;
-    if (typeof value !== 'object' || depth > 20 || handleOf(value) !== undefined || value instanceof Fraction) return SKIP;
-    if (Array.isArray(value)) {
-      const items = value.map((v) => copy(v, depth + 1));
-      return items.includes(SKIP) ? SKIP : items;
-    }
-    const proto = Object.getPrototypeOf(value) as unknown;
-    if (proto !== Object.prototype && proto !== null) return SKIP;
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) {
-      const c = copy(v, depth + 1);
-      if (c === SKIP) return SKIP;
-      out[k] = c;
-    }
-    return out;
-  };
-  const out: Record<string, unknown> = {};
-  for (const [name, value] of Object.entries(values)) {
-    const c = copy(value, 0);
-    if (c !== SKIP) out[name] = c;
-  }
-  return out;
-}
-
-/** A control as the script left it, for the page. Item L10q14: a date given to a property of the control's own is its
- *  text, as a QString property takes it in QML; item L10q17: in a property the QML declares, or in a list or an object, a
- *  date stays one */
-function controlState(control: object, types: Record<string, string>): unknown {
-  return packValues(Object.fromEntries(Object.entries(control).map(([k, v]) => [k, v instanceof Date && !Object.hasOwn(types, k) ? qtDateString(v) : v])));
-}
-
-/** Item L10q17: an object's properties that its QML declares, each kept by its type (asProperty). A value the type does
- *  not take is QML's error in the script, and left out while the object is made (`ready`: whether it is) */
-function typedProperties(o: Record<string, unknown>, types: Record<string, string>, ready: () => boolean): Record<string, unknown> {
-  for (const [name, type] of Object.entries(types)) {
-    if (!isTyped(type)) continue;
-    let value = name in o ? o[name] : emptyProperty(type);
-    Object.defineProperty(o, name, {
-      get: () => value,
-      set: (v: unknown) => {
-        try {
-          value = asProperty(type, v);
-        } catch (error) {
-          if (ready()) throw error;
-        }
-      },
-      enumerable: true,
-      configurable: true,
-    });
-  }
-  return o;
 }
 
 /** What a plugin's message box says (the desktop's MessageDialog: shown by open() or by visible = true) */
@@ -1088,11 +1057,20 @@ export function runPlugin(
       close: () => {},
     };
   };
-  // (item L10q17: the dates and addresses in the controls' properties made again; a ListModel makes its own)
+  // (item L10q17: the dates and addresses in the controls' properties made again; a ListModel makes its own; item L10q19:
+  // what is in two places is one)
+  const open = unpacker(run.refs ?? []);
   const controls = Object.fromEntries(
-    Object.entries(run.ids ?? {}).map(([id, start]) => [id, run.rootNames && (start as { listModel?: unknown } | null)?.listModel !== true ? unpackValues(start) : start]),
+    Object.entries(run.ids ?? {}).map(([id, start]) => [id, run.rootNames && (start as { listModel?: unknown } | null)?.listModel !== true ? open(start) : start]),
   );
-  const ids: Record<string, unknown> = run.accept ? { ...controls, errorDialog: messageBox(run.ids?.errorDialog) } : {};
+  // Item L10q19: the window's properties and its bindings, followed as the script changes them
+  const dates = Object.values(run.types ?? {}).flatMap((of) => Object.keys(of).filter((name) => of[name] === 'date'));
+  const live = new Live((...args) => log.warn('[plugin]', ...args), dates);
+  /** What goes back to the page, where a value in two places is one, and one that is not plain data is left out */
+  const packer = new Packer((o) => handleOf(o) !== undefined);
+  // (item L10q19: a user's plugin's own control with that id is one of the window's)
+  const ownErrorDialog = !!run.rootNames && !!controls.errorDialog;
+  const ids: Record<string, unknown> = run.accept ? { ...controls, errorDialog: ownErrorDialog ? controls.errorDialog : messageBox(run.ids?.errorDialog) } : {};
   // Item L10q6: a window's TextArea, and what goes back to the page (its controls as the script left them)
   const states: Record<string, () => unknown> = {};
   // (item L10q9: the files the window's FileIO objects read and write)
@@ -1103,79 +1081,88 @@ export function runPlugin(
     // (item L10q12: its dynamicRoles, and the roles it has, kept by the page between runs)
     const given = start as { items?: unknown; dynamicRoles?: unknown; roles?: unknown };
     const dynamic = given.dynamicRoles === true;
-    const made = listModel(given.items, (text) => log.warn('[plugin]', `ListModel: ${text}`), dynamic, given.roles);
+    const made = listModel(given.items, (text) => log.warn('[plugin]', `ListModel: ${text}`), dynamic, given.roles, { read: () => live.read(`${id}\n*`), changed: () => live.tell(`${id}\n*`) });
     ids[id] = made.model;
     states[id] = () => ({ listModel: true, items: made.items(), roles: made.roles(), dynamicRoles: dynamic });
   }
   for (const [id, start] of Object.entries(ids)) {
-    if (id === 'errorDialog' || typeof start !== 'object' || start === null || id in states) continue;
+    if ((id === 'errorDialog' && !ownErrorDialog) || typeof start !== 'object' || start === null || id in states) continue;
     if ((start as { messageDialog?: unknown }).messageDialog === true) {
       // (item L10q8: a MessageDialog of a user's plugin's window)
-      ids[id] = messageBox(start);
+      const box = messageBox(start) as Record<string, unknown>;
+      ids[id] = box;
+      live.adopt(box, id, run.types?.[id] ?? {});
+      if (run.live) states[id] = () => ({ title: box.title, text: box.text });
     } else if ((start as { textArea?: unknown }).textArea === true) {
       const area = textArea(start as Record<string, unknown>);
       ids[id] = area.control;
       states[id] = area.state;
-    } else {
+      if (run.rootNames) {
+        const more = Object.fromEntries(Object.entries(start).filter(([name]) => !(name in area.control) && name !== 'textArea' && name !== 'focused'));
+        Object.assign(area.control, more);
+        live.adopt(area.control as Record<string, unknown>, id, run.types?.[id] ?? {});
+        live.area(area.control as Record<string, unknown>, id);
+        states[id] = () => ({ ...controlState(id, Object.keys(more)), ...area.state() });
+      }
+    } else if (run.rootNames) {
+      const control = start as Record<string, unknown>;
       const types = run.types?.[id] ?? {};
-      if (run.rootNames) typedProperties(start as Record<string, unknown>, types, () => true);
-      if (run.rootNames) controlMethods(start as Record<string, unknown>, window);
-      states[id] = () => controlState(ids[id] as object, types);
+      for (const [name, type] of Object.entries(types)) if (!(name in control)) control[name] = emptyProperty(type);
+      controlMethods(control, window);
+      live.adopt(control, id, types);
+      states[id] = () => controlState(id, Object.keys(control));
+    } else {
+      states[id] = () => packValues(start);
     }
   }
-  // (item L10q8: the root object's properties, read after the script ran)
-  let rootState: () => Record<string, unknown> = () => ({});
-  // (item L10q9: the bindings the page cannot evaluate, evaluated after the script ran, by "control\nproperty")
-  const bound: Record<string, unknown> = {};
+  /** A control as the script left it, for the page (item L10q11: not the ListModel it shows, which goes by itself) */
+  const controlState = (id: string, names: string[]): Record<string, unknown> => {
+    const control = ids[id] as Record<string, unknown>;
+    const linked = isListModel(live.valueOf(`${id}\nmodel`));
+    const out: Record<string, unknown> = {};
+    for (const name of names) {
+      if (linked && (name === 'model' || name === 'count')) continue;
+      if (name.startsWith('__')) out[name] = packValues(control[name]);
+      else packer.put(out, name, Object.getOwnPropertyDescriptor(control, name)?.get ? live.valueOf(`${id}\n${name}`) : control[name], true);
+    }
+    return out;
+  };
+  // (item L10q8: the root object's properties, read after the script ran; item L10q17: each kept by its type; item L10q19:
+  // all of them are live's, and the script runs in the scope of the object that has them, so that its "when = …" sets it)
+  const isName = (n: string): boolean => /^[A-Za-z_$][\w$]*$/.test(n);
+  const rootTypes = run.types?.[''] ?? {};
+  const rootProps = run.rootNames ? (Object.fromEntries(run.rootNames.filter(isName).map((n) => [n, emptyProperty(rootTypes[n] ?? '')])) as Record<string, unknown>) : null;
+  if (rootProps) {
+    live.adopt(rootProps, '', rootTypes);
+    const kept = open(run.root ?? {}) as Record<string, unknown>;
+    for (const n of Object.keys(kept)) live.restore(`\n${n}`, kept[n]);
+  }
   // (item L10q13: what the delegates of a JavaScript list changed, by "view key\nindex": __leveData)
   const rows: Record<string, { modelData?: unknown; roles?: Record<string, unknown> }> = {};
   const rowsBack = (): Record<string, unknown> => {
     const out: Record<string, unknown> = {};
-    for (const [at, row] of Object.entries(rows)) if (Object.keys(row).length) out[at] = plainValues(row, handleOf);
+    for (const [at, row] of Object.entries(rows)) if (Object.keys(row).length) packer.put(out, at, row, true);
     return out;
   };
-  const report = () =>
-    done({
-      ...Object.fromEntries(Object.entries(states).map(([id, state]) => [id, state()])),
-      ...(run.rootNames ? { __root: plainValues(rootState(), handleOf), __quit: quitted } : {}),
-      ...(Object.keys(bound).length ? { __bound: plainValues(bound, handleOf) } : {}),
-      ...(Object.keys(rowsBack()).length ? { __rows: rowsBack() } : {}),
-      ...(window.writes.length ? { __writes: window.writes } : {}),
-    });
-  // Item L10q9: a control's on…Changed handler, run when the script sets the property to another value (QML's
-  // property change signal, during the script); `depth` stops a handler that changes its own property forever
-  let depth = 0;
-  const watch = (control: unknown, name: string, handler: () => void): void => {
-    if (typeof control !== 'object' || control === null) return;
-    const o = control as Record<string, unknown>;
-    // (a property that is already an accessor, as a TextArea's text, keeps it)
-    const own = Object.getOwnPropertyDescriptor(o, name);
-    let value = o[name];
-    const read = own?.get ? () => own.get!.call(o) : () => value;
-    const write = own?.set ? (v: unknown) => own.set!.call(o, v) : (v: unknown) => void (value = v);
-    Object.defineProperty(o, name, {
-      get: read,
-      set: (next: unknown) => {
-        const before = read();
-        write(next);
-        const after = read();
-        if (after === before || packedText(after) === packedText(before)) return;
-        if (depth > 32) return;
-        depth++;
-        try {
-          handler();
-        } catch (error) {
-          log.error('[plugin]', error);
-        } finally {
-          depth--;
-        }
-      },
-      enumerable: true,
-      configurable: true,
-    });
+  let reported: string[] = [];
+  const report = () => {
+    const rootBack: Record<string, unknown> = {};
+    const back: Record<string, unknown> = Object.fromEntries(Object.entries(states).map(([id, state]) => [id, state()]));
+    if (rootProps) {
+      for (const n of reported) packer.put(rootBack, n, live.valueOf(`\n${n}`));
+      Object.assign(back, { __root: rootBack, __quit: quitted });
+    }
+    const changedRows = rowsBack();
+    if (Object.keys(changedRows).length) back.__rows = changedRows;
+    if (window.writes.length) back.__writes = window.writes;
+    if (run.live) back.__live = live.back();
+    if (packer.refs.length) back.__refs = packer.refs;
+    done(back);
   };
 
   const globals: Record<string, unknown> = {
+    // (item L10q19: the names of QML's types that a window's binding or handler reads: Text.WordWrap)
+    ...(run.rootNames ? QML_TYPES : {}),
     ...ids,
     ...enums,
     api,
@@ -1192,15 +1179,13 @@ export function runPlugin(
     // (item L10q8: what a window's handler may name: ButtonBox's standard buttons and roles, and Qt.quit())
     ButtonBoxModel: BUTTON_BOX,
     // (item L10q16: and the texts of dates in the language: Qt.formatDate, Qt.locale…, with Locale's enums)
-    Qt: { ...QT_DATES, LeftToRight: 0, RightToLeft: 1, quit, rgba: (r: number, g: number, b: number, a = 1) => ({ r, g, b, a }), resolvedUrl: (url: unknown) => String(url) },
+    // (item L10q19: and Qt.binding, which binds the property it is given to)
+    Qt: { ...QT_VALUES, ...QT_DATES, quit, binding: (fn: () => unknown) => new QmlBindingFunction(fn) },
     Locale: QML_LOCALE_ENUMS,
     URL: qmlUrlConstructor,
     // (item L10q14: QML's Date, whose texts are Qt's; the worker's own Date stays the browser's)
     Date: QmlDate,
     division: DIVISION,
-    // (item L10q9: a window's on…Changed handlers and the bindings evaluated here)
-    __leveWatch: watch,
-    __leveBound: bound,
     // (item L10q17: a delegate's names and a signal's arguments, with the dates and addresses in them made again)
     __leveUnpack: unpackValues,
     // (item L10q12: a delegate's names, its model's roles written back to its ListModel: model.<role> = … and
@@ -1221,7 +1206,8 @@ export function runPlugin(
           continue;
         }
         const role = {
-          get: () => m.get!(index)?.[name],
+          // (item L10q19: not followed: the page makes the items again when their ListModel changes)
+          get: () => live.quietly(() => m.get!(index)?.[name]),
           set: (v: unknown) => m.setProperty!(index, name, v),
           enumerable: true,
           configurable: true,
@@ -1241,11 +1227,19 @@ export function runPlugin(
       if (typeof given !== 'object' || given === null || !('modelData' in given)) return scope;
       const at = `${String(viewKey)}\n${Number(scope.index)}`;
       const changed = (rows[at] ??= {});
-      let data = (given as Record<string, unknown>).modelData;
+      // (item L10q19: a binding of the item that reads them is evaluated again when its script changes them)
+      const id = `${String(viewKey)}\n#${Number(scope.index)}`;
+      const first = (given as Record<string, unknown>).modelData;
       const row: Record<string, unknown> = {};
       const modelData = {
-        get: () => data,
-        set: (v: unknown) => void (changed.modelData = data = v),
+        get: () => {
+          live.read(id);
+          return 'modelData' in changed ? changed.modelData : first;
+        },
+        set: (v: unknown) => {
+          changed.modelData = v;
+          live.tell(id);
+        },
         enumerable: true,
         configurable: true,
       };
@@ -1255,10 +1249,16 @@ export function runPlugin(
         if (name === 'modelData') continue;
         let value = (given as Record<string, unknown>)[name];
         const role = {
-          get: () => value,
+          get: () => {
+            if (name === 'index') return value;
+            live.read(id);
+            return changed.roles && name in changed.roles ? changed.roles[name] : value;
+          },
           set: (v: unknown) => {
             value = v;
-            if (name !== 'index') (changed.roles ??= {})[name] = v;
+            if (name === 'index') return;
+            (changed.roles ??= {})[name] = v;
+            live.tell(id);
           },
           enumerable: true,
           configurable: true,
@@ -1279,38 +1279,35 @@ export function runPlugin(
   setQmlLanguage(run.lang, run.qml === true);
   // (the function's name comes from the plugin's manifest: a name, nothing else)
   if (!/^[A-Za-z_$][\w$]*$/.test(run.func)) return 0;
+  // (item L10q19: a property of the root object whose value comes from the run before, or from its binding, is declared
+  // without one)
+  const omitted = new Set(run.rootNames ? [...Object.keys(run.root ?? {}), ...(run.live?.bindings ?? []).filter(([id]) => id.startsWith('\n')).map(([id]) => id.slice(1))] : []);
   // (a window's button: the QML's own functions and properties, then its onClicked as the function called)
-  const read = run.qml ? qmlScript(run.source, run.accept === undefined ? run.func : '__leveOnRun', run.completed !== false) : run.source;
+  const read = run.qml ? qmlScript(run.source, run.accept === undefined ? run.func : '__leveOnRun', run.completed !== false, omitted) : run.source;
   // (item L10q7: the root's properties from the page first, each a property the QML declares)
-  const rootValues = Object.keys(run.root ?? {})
+  const rootValues = Object.keys(run.rootNames ? {} : (run.root ?? {}))
     .filter((n) => /^[A-Za-z_$][\w$]*$/.test(n) && read !== null && new RegExp(String.raw`^var ${n}\b`, 'm').test(read))
     .map((n) => `${n} = __leveRoot[${JSON.stringify(n)}];\n`)
     .join('');
-  globals.__leveRoot = run.rootNames ? unpackValues(run.root ?? {}) : (run.root ?? {});
-  // (item L10q17: the root object's properties kept by their types: the script runs in the scope of an object that has
-  // them, so that its "var when = …" and "when = …" set that object's; the values it declares and the ones of the run
-  // before are set first, where what a type does not take is left out)
-  let made = false;
-  const typed = run.rootNames && run.types?.[''] ? typedProperties({}, run.types[''], () => made) : null;
-  globals.__leveProps = typed;
-  globals.__leveMade = () => void (made = true);
-  const own = read !== null && run.accept !== undefined ? `${read}\nfunction ${run.func}() {\n${rootValues}${typed ? '__leveMade();\n' : ''}${run.accept}\n}` : read;
+  globals.__leveRoot = run.root ?? {};
+  globals.__leveProps = rootProps;
+  globals.__leveFollow = (evaluate: (code: string) => unknown) => live.follow(run.live, evaluate);
+  globals.__leveStart = () => live.start();
+  const code = (text: string) => (rootProps ? writeBackDates(text, dates) : text);
+  const own = read !== null && run.accept !== undefined ? `${code(read)}\nfunction ${run.func}() {\n${rootValues}${rootProps ? '__leveStart();\n' : ''}${code(run.accept)}\n}` : read;
   if (own === null) {
     log.error('[plugin] not a plugin: no MuseScore object');
     return 0;
   }
-  // (item L10q8: a function that reads the root object's properties the page asked for, each one the QML declares)
-  const reported = (run.rootNames ?? []).filter((n) => /^[A-Za-z_$][\w$]*$/.test(n) && read !== null && new RegExp(String.raw`^var ${n}\b`, 'm').test(read));
-  const reader = `function () { return { ${reported.map((n) => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`).join(', ')} }; }`;
+  // (item L10q8: the root object's properties the page asked for, each one the QML declares)
+  reported = (run.rootNames ?? []).filter((n) => isName(n) && read !== null && new RegExp(String.raw`^var ${n}\b`, 'm').test(read));
   const names = Object.keys(globals).filter((n) => /^[A-Za-z_$][\w$]*$/.test(n));
   let main: () => unknown;
   try {
     // ScriptEngine::evaluate, then call(func): the script's own declarations, and its function called by name
-    const script = `${own}\n;return [typeof ${run.func} === 'function' ? ${run.func} : null, ${reader}];`;
-    const loaded = new Function(...names, `${run.libs ? `${run.libs}\n` : ''}${typed ? `with (__leveProps) {\n${script}\n}` : script}`);
-    const [called, readRoot] = inQml(() => loaded(...names.map((n) => globals[n]))) as [() => unknown, () => Record<string, unknown>];
-    main = called;
-    rootState = readRoot;
+    const script = `${own}\n;return typeof ${run.func} === 'function' ? ${run.func} : null;`;
+    const loaded = new Function(...names, `${run.libs ? `${run.libs}\n` : ''}${rootProps ? `with (__leveProps) {\n__leveFollow(function (__leveCode) { return eval(__leveCode); });\n${script}\n}` : script}`);
+    main = inQml(() => loaded(...names.map((n) => globals[n]))) as () => unknown;
   } catch (error) {
     log.error('[plugin] failed evaluate js script:', error);
     return 0;

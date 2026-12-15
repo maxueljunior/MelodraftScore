@@ -203,6 +203,27 @@ method('setYear', function (year: number) {
 // (toGMTString is the same function as toUTCString, in QV4 as in the standard)
 Object.defineProperty(QtDate.prototype, 'toGMTString', { value: QtDate.prototype.toUTCString, writable: true, configurable: true });
 Object.defineProperty(QtDate, 'name', { value: 'Date' });
+// Item L10q19: the setters a script calls on a date just read from a property (qmlLive.ts's writeBackDates): a date's
+// own, unless it is a `property date`'s, which is then written back to the property
+Object.defineProperty(QtDate.prototype, '__live', {
+  value(this: Record<string, (...a: unknown[]) => unknown>, name: string) {
+    return (...a: unknown[]) => this[name](...a);
+  },
+  writable: true,
+  configurable: true,
+});
+/** A copy of a `property date`'s date, which `back` gets when the script changes it in the statement that read it */
+export function liveDate(d: Date, back: (changed: Date) => void): Date {
+  const copy = new QmlDate(d.getTime()) as Date & Record<string, (...a: unknown[]) => unknown>;
+  Object.defineProperty(copy, '__live', {
+    value: (name: string) => (...a: unknown[]) => {
+      const given = copy[name](...a);
+      back(copy);
+      return given;
+    },
+  });
+  return copy;
+}
 export const QmlDate = new Proxy(QtDate, { apply: () => qtDateString(new BaseDate()) }) as DateConstructor;
 
 /** Item L10q13: a text as a date, as QVariant converts a QString to a QDateTime (QDateTime::fromString with
@@ -221,19 +242,29 @@ const EMPTY: Record<string, () => unknown> = {
 export const isTyped = (type: string): boolean => Object.hasOwn(EMPTY, type);
 export const emptyProperty = (type: string): unknown => (isTyped(type) ? EMPTY[type]() : undefined);
 const cannot = (v: unknown, to: string): Error => {
+  if (typeof v === 'function') return new Error(`Cannot assign JavaScript function to ${to}`);
   const from = v === undefined ? '[undefined]' : v === null ? 'std::nullptr_t' : typeof v === 'string' ? 'QString' : typeof v === 'boolean' ? 'bool' : typeof v === 'number' ? (Number.isInteger(v) ? 'int' : 'double') : 'QJSValue';
   return new Error(`Cannot assign ${from} to ${to}`);
 };
+/** A number kept in an int: cut (a text's, rounded: QString::toInt, then QVariant's double to int) */
+const asInt = (value: unknown): number => {
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.trunc(value) + 0 : 0;
+  if (typeof value === 'boolean') return Number(value);
+  const n = typeof value === 'string' && value.trim() ? Number(value) : NaN;
+  if (!Number.isFinite(n)) throw cannot(value, 'int');
+  return Math.sign(n) * Math.round(Math.abs(n)) + 0;
+};
 /** `value` as a declared property of `type` keeps it, or QML's error (the prototype). A date given to a string is its
  *  text; a text given to a date is read as ISO; a date is kept as a copy (a QDateTime), also by a var: what the script
- *  changes later in the date it gave does not change the property's, but what it changes in the date it reads from the
- *  property does (QV4 writes it back) */
+ *  changes later in the date it gave does not change the property's, but what it changes in the date it reads from a
+ *  var does. Item L10q19: the numbers and bool, as the prototype converts them */
 export function asProperty(type: string, value: unknown): unknown {
   if (type === 'string') {
     if (typeof value === 'string') return value;
     if (value === null) return '';
     if (value instanceof Date) return qtDateString(value);
-    if (value === undefined || (typeof value === 'object' && !(value instanceof QmlUrl) && !Array.isArray(value))) throw cannot(value, 'QString');
+    const address = value instanceof QmlUrl || (typeof URL === 'function' && value instanceof URL);
+    if (value === undefined || typeof value === 'function' || (typeof value === 'object' && !address && !Array.isArray(value))) throw cannot(value, 'QString');
     return String(value);
   }
   if (type === 'date') {
@@ -241,9 +272,36 @@ export function asProperty(type: string, value: unknown): unknown {
     if (!d || (typeof value === 'string' && !valid(d))) throw cannot(value, 'QDateTime');
     return d;
   }
-  if (type === 'int' && typeof value === 'number') return Math.trunc(value) || 0;
+  if (type === 'int') return asInt(value);
+  if (type === 'real' || type === 'double') {
+    if (value === undefined || typeof value === 'function') throw cannot(value, 'double');
+    return value instanceof Date ? value.getTime() : typeof value === 'object' && value !== null ? NaN : Number(value);
+  }
+  if (type === 'bool') {
+    if (value === undefined || typeof value === 'function') throw cannot(value, 'bool');
+    return !!value;
+  }
   return value instanceof Date ? new QmlDate(value.getTime()) : value;
 }
+
+/** The same for a control's own property, whose type may be a number kept between the control's from and to ("range int") */
+export function asKept(type: string, value: unknown, of: Record<string, unknown>): unknown {
+  if (!type.startsWith('range ')) return asProperty(type, value);
+  const [n, from, to] = [asProperty(type.slice(6), value), of.from, of.to].map(Number);
+  return Math.min(Math.max(from, to), Math.max(from, n));
+}
+
+/** A ListModel (pluginRuntime.ts's), as a control's model */
+export const isListModel = (v: unknown): v is { count: number; toJSON(): unknown[] } =>
+  typeof v === 'object' && v !== null && 'setProperty' in v && 'toJSON' in v;
+/** A list's or a ComboBox's items: its model's (a list, a number, a ListModel) */
+export const listItems = (m: unknown): unknown[] =>
+  Array.isArray(m) ? m : isListModel(m) ? m.toJSON() : typeof m === 'number' && m >= 0 ? Array.from({ length: Math.min(1000, Math.trunc(m)) }, (_, i) => i) : [];
+const isRow = (item: unknown): item is Record<string, unknown> => typeof item === 'object' && item !== null && !(item instanceof Date);
+/** A ComboBox's text and value of an item, by its textRole and its valueRole */
+export const itemText = (item: unknown, role: unknown): string =>
+  isRow(item) ? String(item[typeof role === 'string' && role ? role : 'text'] ?? item.modelData ?? '') : String(item);
+export const itemValue = (item: unknown, role: unknown): unknown => (isRow(item) ? item[typeof role === 'string' && role ? role : 'value'] : item);
 
 /** Item L10q18: a locale of Qt.locale() (qmlLocale.ts's QmlLocale) in a property: its data and its numberOptions, and
  *  what makes it again */
@@ -275,19 +333,100 @@ export function packValues(value: unknown, raw = false): unknown {
   }) as string | undefined;
   return text === undefined ? undefined : (JSON.parse(text) as unknown);
 }
+// Item L10q19: an object, a list or a date that is in two places (two properties, or inside another value) stays one:
+// after its first place it is a mark that names it, in a table that goes with the values (also one that holds itself)
+const REF = '__leveRef';
+const SKIP = Symbol('skip');
+/** Packs several values that go together; `skip`: the objects that are not plain data (a score's element), whose value is
+ *  left out whole */
+export class Packer {
+  readonly refs: unknown[] = [];
+  private readonly seen = new Map<object, { made: unknown; into: Record<string, unknown>; key: string | number; ref: number; skip: boolean }>();
+  private readonly skip: (o: object) => boolean;
+  constructor(skip: (o: object) => boolean = () => false) {
+    this.skip = skip;
+  }
+  private loose = false;
+  /** Puts `value`, as JSON can carry it, in `into`, unless it is not plain data; `loose`: without the parts of it that
+   *  are not, as JSON leaves them out */
+  put(into: Record<string, unknown>, key: string, value: unknown, loose = false): void {
+    this.loose = loose;
+    const v = this.copy(value, into, key, 0);
+    if (v !== SKIP) into[key] = v;
+  }
+  private copy(value: unknown, into: Record<string, unknown>, key: string | number, depth: number): unknown {
+    if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+    const one = value instanceof Date ? null : packOne(value, true);
+    if (one || typeof value === 'number') return one ?? value;
+    if (typeof value !== 'object' || depth > 500 || this.skip(value)) return SKIP;
+    const before = this.seen.get(value);
+    if (before) {
+      if (before.skip) return SKIP;
+      if (before.ref < 0) {
+        before.ref = this.refs.push(before.made) - 1;
+        before.into[before.key] = { [REF]: before.ref };
+      }
+      return { [REF]: before.ref };
+    }
+    if (isListModel(value)) return this.copy(value.toJSON(), into, key, depth);
+    const list = Array.isArray(value);
+    const proto = Object.getPrototypeOf(value) as unknown;
+    if (!list && !(value instanceof Date) && proto !== Object.prototype && proto !== null) return SKIP;
+    const made = (value instanceof Date ? packOne(value, true) : list ? [] : {}) as Record<string, unknown>;
+    const at = { made, into, key, ref: -1, skip: false };
+    this.seen.set(value, at);
+    for (const k of value instanceof Date ? [] : list ? value.keys() : Object.keys(value)) {
+      const v = this.copy((value as Record<string | number, unknown>)[k], made, k, depth + 1);
+      if (v === SKIP && this.loose) {
+        if (list) made[k] = null;
+        continue;
+      }
+      if (v === SKIP) {
+        at.skip = true;
+        return SKIP;
+      }
+      made[k] = v;
+    }
+    return at.ref < 0 ? made : { [REF]: at.ref };
+  }
+}
+
 /** A value as JSON, to tell whether it changed (an invalid date is not null, and not another date's text) */
-export const packedText = (value: unknown): string | undefined => JSON.stringify(packValues(value, true));
+export const packedText = (value: unknown): string => {
+  const packer = new Packer();
+  const into: Record<string, unknown> = {};
+  packer.put(into, 'v', value);
+  return JSON.stringify(packer.refs.length ? [into, packer.refs] : into);
+};
 
 /** `value` with the dates and addresses packValues marked made again (a copy) */
-export function unpackValues(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(unpackValues);
-  if (typeof value !== 'object' || value === null || value instanceof Date || value instanceof QmlUrl || value instanceof QmlLocaleValue) return value;
-  const o = value as Record<string, unknown>;
-  const keys = Object.keys(o);
-  if (keys.length === 1 && keys[0] === DATE) return new QmlDate(typeof o[DATE] === 'number' ? o[DATE] : NaN);
-  if (keys.length === 1 && keys[0] === URL_) return new QmlUrl(o[URL_]);
-  if (keys.length === 1 && keys[0] === LOCALE) return QmlLocaleValue.unpack!(...(o[LOCALE] as [string[], number]));
-  if (keys.length === 1 && keys[0] === RAW) return RAWS[String(o[RAW])];
-  // (what the page keeps for itself, as a canvas's pixels, has no marks: not copied)
-  return Object.fromEntries(keys.map((k) => [k, k.startsWith('__') ? o[k] : unpackValues(o[k])]));
+export const unpackValues = (value: unknown): unknown => unpacker([])(value);
+/** The same for values a Packer packed, with its table: what was one is one again */
+export function unpacker(refs: unknown[]): (value: unknown) => unknown {
+  const made: unknown[] = [];
+  const open = (value: unknown, ref = -1): unknown => {
+    if (Array.isArray(value)) {
+      const out: unknown[] = [];
+      if (ref >= 0) made[ref] = out;
+      for (const v of value) out.push(open(v));
+      return out;
+    }
+    if (typeof value !== 'object' || value === null || value instanceof Date || value instanceof QmlUrl || value instanceof QmlLocaleValue) return value;
+    const o = value as Record<string, unknown>;
+    const keys = Object.keys(o);
+    if (keys.length === 1) {
+      const at = Number(o[REF]);
+      if (keys[0] === REF) return at in made ? made[at] : (made[at] = open(refs[at], at));
+      if (keys[0] === DATE) return new QmlDate(typeof o[DATE] === 'number' ? o[DATE] : NaN);
+      if (keys[0] === URL_) return new QmlUrl(o[URL_]);
+      if (keys[0] === LOCALE) return QmlLocaleValue.unpack!(...(o[LOCALE] as [string[], number]));
+      if (keys[0] === RAW) return RAWS[String(o[RAW])];
+    }
+    const out: Record<string, unknown> = {};
+    if (ref >= 0) made[ref] = out;
+    // (what the page keeps for itself, as a canvas's pixels, has no marks: not copied)
+    for (const k of keys) out[k] = k.startsWith('__') ? o[k] : open(o[k]);
+    return out;
+  };
+  return (value) => open(value);
 }

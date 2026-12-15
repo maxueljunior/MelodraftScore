@@ -27,10 +27,11 @@ interface Block {
  * object's id (id: root) names an object whose properties (also its alias properties, as getters of what they stand
  * for) and functions are the script's, so that root.refresh(), root[name] = value and root.hasOwnProperty(name) work.
  * A property's value is evaluated once, where it is declared (a QML binding is not followed).
+ * Item L10q19: the properties in `bound` are declared without their values: their bindings give them (qmlLive.ts).
  * Its other properties (title, version...) and its other child objects (a window's controls) are left out: a plugin
  * with a window gets them from the page (item L10q3: PluginRun.ids). Null when the text has no MuseScore object.
  */
-export function qmlScript(qml: string, func: string, withCompleted = true): string | null {
+export function qmlScript(qml: string, func: string, withCompleted = true, bound: ReadonlySet<string> = new Set()): string | null {
   // (the root object: a line that starts with it, not a comment that names it)
   const root = /^[ \t]*MuseScore\s*\{/m.exec(qml);
   if (!root) return null;
@@ -94,7 +95,7 @@ export function qmlScript(qml: string, func: string, withCompleted = true): stri
     }
   };
   /** An object's block, from i (past its "{") to its closing "}" (i stays on it) */
-  const block = (): Block => {
+  const block = (outer = false): Block => {
     const b: Block = { out: [], completed: '', id: null, properties: [], aliases: [], functions: [], signals: [], handlers: new Map() };
     while (i < body.length) {
       const rest = body.slice(i);
@@ -123,7 +124,7 @@ export function qmlScript(qml: string, func: string, withCompleted = true): stri
         const at = i;
         if (property[3]) skipValue();
         const value = body.slice(at, i).trim().replace(/;$/, '');
-        b.out.push(`var ${property[2]}${value ? ` = ${value}` : ''};`);
+        b.out.push(`var ${property[2]}${value && !(outer && bound.has(property[2])) ? ` = ${value}` : ''};`);
         b.properties.push([property[2], !!property[1]]);
       } else if (fn) {
         // its parameters, then its body
@@ -176,7 +177,7 @@ export function qmlScript(qml: string, func: string, withCompleted = true): stri
     ];
     return `Object.defineProperties({}, {\n${accessors.join(',\n')}\n})`;
   };
-  const top = block();
+  const top = block(true);
   const named = top.id ? `\nvar ${top.id} = ${objectOf(top)};` : '';
   return `${declarations(top)}${named}\n${withCompleted ? top.completed : ''}`;
 }
