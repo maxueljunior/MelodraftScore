@@ -61,7 +61,7 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 **Feitos:** a lista e o que cada um entregou estão em `docs/LEVE-REGISTRO.md`.
 
-*O primeiro lançamento está no ar desde 2026-12-08: https://notavia.pages.dev (L8). Publicar de novo: `npm run deploy:leve`. A fila segue em "Depois do lançamento".*
+*O primeiro lançamento está no ar desde 2026-12-08: https://notavia.pages.dev (L8). A segunda versão, até o L14 (6d8eec2), foi publicada em 2026-12-15. Publicar de novo: `npm run deploy:leve`. A fila segue em "Depois do lançamento".*
 
 ### Depois do lançamento
 
