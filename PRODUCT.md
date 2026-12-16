@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-Landing page: Astro, saída estática, em `landing/` (sugerido pelo usuário e confirmado em 2026-11-14). O app que ela abre é a versão leve (decisão do usuário em 2026-12-15): o motor do MuseScore Studio 4.7.6 em WebAssembly, sem o Qt, com a interface do Notavia em `leve/` (ver "Light Version"). O protótipo com o Qt (`tools/engine-probe/`) continua, mas a landing não fala dele.
+Landing page: Astro, saída estática, em `landing/` (sugerido pelo usuário e confirmado em 2026-11-14). O app que ela abre é a versão leve (decisão do usuário em 2026-12-15): o motor do MuseScore Studio 4.7.6 em WebAssembly, sem o Qt, com a interface do Melodraft em `leve/` (ver "Light Version"). O protótipo com o Qt (`tools/engine-probe/`) continua, mas a landing não fala dele.
 
 ## Users
 
@@ -18,7 +18,7 @@ Público mundial, não só brasileiro.
 
 ## Product Purpose
 
-O Notavia é um editor de partituras que roda inteiro no navegador, grátis e sem cadastro. Existe para que quem não pode instalar o MuseScore Studio tenha as mesmas funções em uma página. O objetivo do projeto é ter todas as funções do MuseScore Studio 4.7.6, iguais, na web.
+O Melodraft é um editor de partituras que roda inteiro no navegador, grátis e sem cadastro. Existe para que quem não pode instalar o MuseScore Studio tenha as mesmas funções em uma página. O objetivo do projeto é ter todas as funções do MuseScore Studio 4.7.6, iguais, na web.
 
 Sucesso da landing page: o visitante entende o que é, confia e abre o app.
 
@@ -29,7 +29,7 @@ Não é um editor online simplificado: a notação e o som são os do próprio c
 ## Operating Context
 
 - O visitante chega por uma busca, em qualquer país e idioma, em um aparelho onde não pode instalar programas.
-- A landing fica em `notavia.<tld>` e o app, hoje, em https://notavia.pages.dev (`app.notavia.<tld>` quando houver domínio). A única ação da landing é abrir o app.
+- A landing fica em `melodraft.com` (ainda não publicada) e o app em https://app.melodraft.com, o mesmo de https://notavia.pages.dev. A única ação da landing é abrir o app.
 - O app trabalha com os arquivos do próprio visitante, abertos e salvos no aparelho dele; nada é enviado.
 
 ## Capabilities and Constraints
@@ -40,15 +40,15 @@ Não é um editor online simplificado: a notação e o som são os do próprio c
 - Algumas funções dependem do navegador (por exemplo, as pastas do computador só no Chrome e no Edge).
 - A primeira visita ao app baixa cerca de 5 MB, e os sons cerca de 11 MB a mais na primeira reprodução (medido em 2026-12-15).
 - **Intenção futura, ainda não é fato e não pode ser anunciada como pronta:** um motor próprio, para ter mais desempenho; a versão feita do MuseScore continuaria disponível.
-- **Não decidido:** o domínio; o ID do Google Analytics; o endereço do repositório público.
+- **Não decidido:** o ID do Google Analytics.
 
 ## Brand Commitments
 
-- Nome: Notavia. Ícone: `tools/engine-probe/site/icon.svg` (um N feito de duas notas ligadas, em teal, de `#14b8a6` a `#0f4c5c`; na landing e no app leve, o mesmo N em branco sobre o cobalto `#1f3e9e`, `leve/public/icon.svg`).
+- Nome: Melodraft (decisão do usuário em 2026-12-16; antes, Notavia). Ícone: "Duas notas", `landing/brand/melodraft-icon.svg`: um M feito de duas notas ligadas, branco sobre o cobalto `#1f3e9e`, com a cabeça da nota da direita em tangerina `#ff7a33`. O app leve ainda mostra o nome e o N antigos (`leve/public/icon.svg`) até a L47.
 - Grátis e de código aberto, sob a GPL-3.0. Sem cadastro e sem plano pago.
 - Feito do código do MuseScore Studio 4.7.6 (GPL-3.0). Projeto independente, não afiliado nem endossado pela Muse Group. Isso é dito com clareza, em toda página.
 - "MuseScore" aparece só em texto, para dizer a origem: sem logotipo, e sem o nome no título, no domínio ou no nome do produto.
-- O código-fonte completo é oferecido no repositório do projeto no GitHub (decisão do usuário em 2026-12-15). O endereço ainda não foi dado: a landing não é publicada sem ele.
+- O código-fonte completo é oferecido no repositório do projeto no GitHub (decisão do usuário em 2026-12-15). O endereço é https://github.com/maxueljunior/NotaviaScore; o repositório mantém o nome antigo.
 - Idiomas da landing: inglês (padrão), português (Brasil), espanhol, francês, alemão, japonês e chinês simplificado.
 - Google Analytics só depois de o visitante aceitar os cookies.
 
@@ -70,7 +70,7 @@ Não é um editor online simplificado: a notação e o som são os do próprio c
 
 Segunda construção do mesmo produto, pedida pelo usuário em 2026-11-15 (plano em `docs/LEVE.md`). O que este arquivo diz do app com Qt vale para o protótipo; esta seção vale para a versão leve.
 
-- **O que é:** o mesmo editor, com as mesmas funções do MuseScore Studio 4.7.6, feito do motor de notação do MuseScore sem o Qt e de uma interface própria, em `leve/`. Menus, nomes e atalhos são os do MuseScore; a aparência e a arrumação são do Notavia.
+- **O que é:** o mesmo editor, com as mesmas funções do MuseScore Studio 4.7.6, feito do motor de notação do MuseScore sem o Qt e de uma interface própria, em `leve/`. Menus, nomes e atalhos são os do MuseScore; a aparência e a arrumação são do Melodraft.
 - **Superfície:** tela de uso (um editor), não página de divulgação. As áreas são as do MuseScore: Início, Partitura e Publicar.
 - **Quem usa e onde:** o mesmo público (quem não pode instalar um programa), em Chromebook, computador de escola ou de trabalho, tablet e também celular. Mouse e teclado, e toque, desde o começo.
 - **O que ela tem de ser:** leve (abre rápido e cabe na memória de um tablet; os números medidos estão em `docs/LEVE.md`, "Estado"); igual ao MuseScore na música (mesma gravura, mesmos arquivos, mesmo resultado de cada ação); clara para quem nunca usou o MuseScore e sem surpresa para quem já usa.

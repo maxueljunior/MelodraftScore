@@ -1,8 +1,8 @@
 # The landing page, built and served from one image. Built on this computer and pushed to a registry that
 # Coolify pulls from (docs/COOLIFY.md, "Landing"); landing/deploy-coolify.mjs does all of it.
 #
-#   docker build --build-arg SITE_URL=https://notavia.<tld> --build-arg PUBLIC_APP_URL=https://app.notavia.<tld> \
-#     --build-arg PUBLIC_SOURCE_URL=https://github.com/<owner>/<repository> [--build-arg PUBLIC_GA_ID=G-…] -t notavia-landing landing
+#   docker build --build-arg SITE_URL=https://melodraft.com --build-arg PUBLIC_APP_URL=https://app.melodraft.com \
+#     --build-arg PUBLIC_SOURCE_URL=https://github.com/<owner>/<repository> [--build-arg PUBLIC_GA_ID=G-…] -t melodraft-landing landing
 #
 # The build is `npm run build:release`: it stops when SITE_URL, PUBLIC_APP_URL or PUBLIC_SOURCE_URL is missing, not https, or a
 # placeholder (.example, localhost), so no image ships links to a domain that does not exist.
@@ -22,9 +22,9 @@ RUN npm run build:release && node scripts/precompress.mjs dist
 
 # 2.11 or later: 2.10.2 answers a precompressed file with "206 Partial Content" to a request with no Range.
 FROM caddy:2.11.3-alpine
-LABEL org.opencontainers.image.title="Notavia landing" \
+LABEL org.opencontainers.image.title="Melodraft landing" \
       org.opencontainers.image.licenses="GPL-3.0-only" \
-      org.opencontainers.image.description="The Notavia landing page: a static site served by Caddy, with Brotli and gzip copies"
+      org.opencontainers.image.description="The Melodraft landing page: a static site served by Caddy, with Brotli and gzip copies"
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /landing/dist /srv
 # Port 8080 needs no root; Caddy keeps nothing on disk (admin off, no HTTPS here).

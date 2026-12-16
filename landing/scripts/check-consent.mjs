@@ -13,6 +13,7 @@ import { createServer } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 
 const TEST_ID = 'G-TEST000000';
+// Kept from before the name Melodraft (task L46): the names of stored data do not change.
 const STORAGE_KEY = 'notavia-consent';
 const root = resolve(import.meta.dirname, '..');
 const out = join(root, '.consent-test');

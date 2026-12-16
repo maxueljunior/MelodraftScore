@@ -10,7 +10,7 @@ export const GET: APIRoute = ({ site }) => {
   const url = (path: string) => new URL(path, site).href;
   const tracks = [...home.sides.a.tracks, ...home.sides.b.tracks];
   const text = [
-    '# Notavia',
+    '# Melodraft',
     '',
     `> ${home.description}`,
     '',
@@ -39,7 +39,7 @@ export const GET: APIRoute = ({ site }) => {
     '',
     '## Links',
     '',
-    `- [Open Notavia](${APP_URL}/): the app, free, no sign-up`,
+    `- [Open Melodraft](${APP_URL}/): the app, free, no sign-up`,
     `- [Open source and license](${url(localePath('en', 'openSource'))})`,
     `- [Complete source code](${SOURCE_URL})`,
     `- [GNU General Public License v3.0](${GPL_URL})`,

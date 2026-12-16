@@ -15,14 +15,14 @@ export default {
     menu: '菜单',
   },
   cta: {
-    open: '打开 Notavia',
+    open: '打开 Melodraft',
     note: '免费 · 无需注册',
     stickerVerb: '打开',
-    stickerName: 'Notavia',
+    stickerName: 'Melodraft',
     stickerNote: '免费 · 无需注册',
   },
   home: {
-    title: 'Notavia：在浏览器中使用的免费乐谱编辑器',
+    title: 'Melodraft：在浏览器中使用的免费乐谱编辑器',
     description: '在浏览器中输入和编辑乐谱，电脑、平板和手机都能用。免费开源，无需注册，无需安装。',
     heading: '功能完整的乐谱编辑器，就在浏览器标签页里。',
     lead: '免费，无需注册，无需安装。',
@@ -44,11 +44,11 @@ export default {
       license: '许可证',
     },
     recordAlt:
-      'Notavia 在电脑、平板和手机大小的三个窗口中打开了《欢乐颂》：三个窗口里是同一份乐谱，电脑窗口中还有菜单、音符工具栏和面板。',
+      'Melodraft 在电脑、平板和手机大小的三个窗口中打开了《欢乐颂》：三个窗口里是同一份乐谱，电脑窗口中还有菜单、音符工具栏和面板。',
     videoLabel:
-      'Notavia 在电脑、平板和手机大小的窗口中播放《欢乐颂》：三个窗口中的播放光标同步走过前四个小节。',
+      'Melodraft 在电脑、平板和手机大小的窗口中播放《欢乐颂》：三个窗口中的播放光标同步走过前四个小节。',
     ogImageAlt:
-      'Notavia 的封面：印着名称和乐谱的钴蓝色唱片封套，真正的应用从中滑出，还有一张橙色的“打开 Notavia”贴纸。',
+      'Melodraft 的封面：印着名称和乐谱的钴蓝色唱片封套，真正的应用从中滑出，还有一张橙色的“打开 Melodraft”贴纸。',
     play: '播放片段',
     pause: '暂停片段',
     soundOn: '打开声音',
@@ -133,22 +133,22 @@ export default {
         ],
       },
     },
-    obi: ['NTV 4.7.6', '免费', '无需注册', '无需安装', '电脑、平板和手机', 'GPL-3.0'],
+    obi: ['MLD 4.7.6', '免费', '无需注册', '无需安装', '电脑、平板和手机', 'GPL-3.0'],
     faq: {
       side: 'C 面',
       title: '常见问题',
       items: [
         {
-          q: 'Notavia 是什么？',
-          a: 'Notavia 是一款在浏览器标签页中运行的免费乐谱编辑器，电脑、平板和手机都能用。它基于 MuseScore Studio 4.7.6 的源代码构建：同样的排版、同样的文件、同样的菜单和快捷键，界面则是自己的。',
+          q: 'Melodraft 是什么？',
+          a: 'Melodraft 是一款在浏览器标签页中运行的免费乐谱编辑器，电脑、平板和手机都能用。它基于 MuseScore Studio 4.7.6 的源代码构建：同样的排版、同样的文件、同样的菜单和快捷键，界面则是自己的。',
         },
         {
-          q: 'Notavia 免费吗？',
-          a: '是的。Notavia 免费且开源，采用 GPL-3.0 许可证。无需注册，没有账户，也没有付费方案。',
+          q: 'Melodraft 免费吗？',
+          a: '是的。Melodraft 免费且开源，采用 GPL-3.0 许可证。无需注册，没有账户，也没有付费方案。',
         },
         {
           q: '需要安装什么吗？',
-          a: '不需要。Notavia 在浏览器中打开。首次访问下载约 5 MB，第一次播放时还要再下载约 11 MB 的音色。之后会从浏览器缓存中打开。',
+          a: '不需要。Melodraft 在浏览器中打开。首次访问下载约 5 MB，第一次播放时还要再下载约 11 MB 的音色。之后会从浏览器缓存中打开。',
         },
         {
           q: '能在 Chromebook、平板或手机上用吗？',
@@ -156,7 +156,7 @@ export default {
         },
         {
           q: '能打开 MuseScore 文件吗？',
-          a: '能。桌面版能打开的文件，Notavia 都能打开，包括 .mscz 和 MusicXML，并保存回你的设备。',
+          a: '能。桌面版能打开的文件，Melodraft 都能打开，包括 .mscz 和 MusicXML，并保存回你的设备。',
         },
         {
           q: '可以导出哪些格式？',
@@ -171,33 +171,33 @@ export default {
           a: 'Muse Sounds 和 Muse Sampler、VST 插件、Muse Hub、你自己的 SoundFont，以及 MuseScore.com 和 Audio.com 账户，连同它们的云端保存和发布。',
         },
         {
-          q: 'Notavia 就是 MuseScore 吗？',
-          a: '不是。Notavia 是一个独立项目，基于采用 GPL-3.0 许可证的 MuseScore Studio 4.7.6 源代码构建。它与 Muse Group 没有关联，也未获其认可。',
+          q: 'Melodraft 就是 MuseScore 吗？',
+          a: '不是。Melodraft 是一个独立项目，基于采用 GPL-3.0 许可证的 MuseScore Studio 4.7.6 源代码构建。它与 Muse Group 没有关联，也未获其认可。',
         },
       ],
     },
     notes: {
       heading: '封套文字',
       body: [
-        '有些电脑不允许安装任何东西：学校的电脑、办公室的电脑、Chromebook、平板。Notavia 就是为它们准备的。它是在浏览器标签页里运行的功能完整的乐谱编辑器，在手机上也能随身使用。',
-        '它不是仿制品。Notavia 基于 MuseScore Studio 4.7.6 的源代码构建，该源代码采用 GPL-3.0 许可证，Notavia 同样采用 GPL-3.0 许可证。记谱和声音来自该程序自身的引擎，外面的界面则是 Notavia 自己的。完整源代码在本项目的 GitHub 仓库中。',
+        '有些电脑不允许安装任何东西：学校的电脑、办公室的电脑、Chromebook、平板。Melodraft 就是为它们准备的。它是在浏览器标签页里运行的功能完整的乐谱编辑器，在手机上也能随身使用。',
+        '它不是仿制品。Melodraft 基于 MuseScore Studio 4.7.6 的源代码构建，该源代码采用 GPL-3.0 许可证，Melodraft 同样采用 GPL-3.0 许可证。记谱和声音来自该程序自身的引擎，外面的界面则是 Melodraft 自己的。完整源代码在本项目的 GitHub 仓库中。',
         '它免费开源。无需注册，也没有付费方案。你的乐谱从你的设备打开，并保存回你的设备。',
-        'Notavia 是一个独立项目，与 Muse Group 没有关联，也未获得 Muse Group 的认可。',
+        'Melodraft 是一个独立项目，与 Muse Group 没有关联，也未获得 Muse Group 的认可。',
       ],
       absent: '浏览器中没有的：Muse Sounds 和 Muse Sampler、VST 插件、Muse Hub、你自己的 SoundFont，以及 MuseScore.com 和 Audio.com 账户，连同它们的云端保存和发布。',
       source: '获取完整源代码',
       more: '开源与许可证',
-      trademark: 'MuseScore 是 MuseScore Limited 的商标。这里提到这个名称，只是为了说明 Notavia 的来源。',
+      trademark: 'MuseScore 是 MuseScore Limited 的商标。这里提到这个名称，只是为了说明 Melodraft 的来源。',
     },
     close: {
       heading: '无需安装。无需付费。',
     },
   },
   openSource: {
-    title: '开源与许可证 | Notavia',
-    description: 'Notavia 免费开源，采用 GPL-3.0 许可证，基于 MuseScore Studio 4.7.6 的源代码构建。在哪里获取完整源代码。',
+    title: '开源与许可证 | Melodraft',
+    description: 'Melodraft 免费开源，采用 GPL-3.0 许可证，基于 MuseScore Studio 4.7.6 的源代码构建。在哪里获取完整源代码。',
     heading: '开源与许可证',
-    lead: 'Notavia 免费开源。无需注册，也没有付费方案。',
+    lead: 'Melodraft 免费开源。无需注册，也没有付费方案。',
     facts: {
       price: '价格',
       priceValue: '免费',
@@ -208,29 +208,29 @@ export default {
     },
     free: {
       heading: '免费',
-      body: ['Notavia 不收任何费用。无需注册，没有账户，也没有付费方案：打开应用就能开始写谱。'],
+      body: ['Melodraft 不收任何费用。无需注册，没有账户，也没有付费方案：打开应用就能开始写谱。'],
     },
     origin: {
       heading: '它从哪里来',
       body: [
-        'Notavia 基于 MuseScore Studio 4.7.6 的源代码构建。MuseScore Studio 是自由开源的打谱软件，采用 GPL-3.0 许可证。该程序的记谱引擎和声音引擎通过 WebAssembly 在浏览器标签页中运行，外面是本项目制作的界面。',
-        'Notavia 同样采用 GPL-3.0 许可证。你可以在该许可证的条款下使用、研究、分享和修改它。它不提供任何担保。',
+        'Melodraft 基于 MuseScore Studio 4.7.6 的源代码构建。MuseScore Studio 是自由开源的打谱软件，采用 GPL-3.0 许可证。该程序的记谱引擎和声音引擎通过 WebAssembly 在浏览器标签页中运行，外面是本项目制作的界面。',
+        'Melodraft 同样采用 GPL-3.0 许可证。你可以在该许可证的条款下使用、研究、分享和修改它。它不提供任何担保。',
       ],
       absent: '浏览器中没有的：Muse Sounds 和 Muse Sampler、VST 插件、Muse Hub、你自己的 SoundFont，以及 MuseScore.com 和 Audio.com 账户，连同它们的云端保存和发布。',
     },
     source: {
       heading: '完整源代码',
-      body: 'Notavia 的完整源代码采用 GPL-3.0 许可证，存放在本项目的 GitHub 仓库中。',
+      body: 'Melodraft 的完整源代码采用 GPL-3.0 许可证，存放在本项目的 GitHub 仓库中。',
       link: '获取完整源代码',
     },
     independent: {
       heading: '独立项目',
-      body: ['Notavia 是一个独立项目，与 Muse Group 没有关联，也未获得 Muse Group 的认可。'],
+      body: ['Melodraft 是一个独立项目，与 Muse Group 没有关联，也未获得 Muse Group 的认可。'],
     },
     names: {
       heading: '名称',
       body: [
-        'Notavia 是本项目的名称。MuseScore 是 MuseScore Limited 的商标。这里只在文字中使用这个名称，用来说明 Notavia 的来源，不使用任何 MuseScore 标志。',
+        'Melodraft 是本项目的名称。MuseScore 是 MuseScore Limited 的商标。这里只在文字中使用这个名称，用来说明 Melodraft 的来源，不使用任何 MuseScore 标志。',
       ],
     },
     license: '阅读 GNU General Public License v3.0（英文）',
@@ -241,7 +241,7 @@ export default {
     intro: '一页回答一个问题。',
     pages: {
       mscz: {
-        title: '在浏览器中免费打开 .mscz 文件 | Notavia',
+        title: '在浏览器中免费打开 .mscz 文件 | Melodraft',
         description: '在线打开 .mscz 乐谱，电脑、平板和手机都能用。查看、播放、编辑，再保存回去。免费，无需注册。',
         // A word joiner inside 打开: the heading never breaks the word in two.
         heading: '用浏览器打⁠开 .mscz 文件',
@@ -254,14 +254,14 @@ export default {
           { term: '注册', value: '无需' },
         ],
         figure: {
-          alt: 'Notavia 打开了 ode-to-joy.mscz 并正在播放：排好版的乐谱，播放光标位于第一小节末尾，旁边是符号面板。',
-          caption: '在 Notavia 中打开并播放的 .mscz 文件。',
+          alt: 'Melodraft 打开了 ode-to-joy.mscz 并正在播放：排好版的乐谱，播放光标位于第一小节末尾，旁边是符号面板。',
+          caption: '在 Melodraft 中打开并播放的 .mscz 文件。',
         },
         entries: [
           {
             heading: '如何打开',
             steps: [
-              '打开 Notavia，首先看到的是你的乐谱。',
+              '打开 Melodraft，首先看到的是你的乐谱。',
               '点击“打开其他文件”，选择 .mscz 文件。在电脑上，也可以把文件拖到页面上。',
               '乐谱会像印刷的一样按页显示。点击播放即可聆听，也可以直接开始编辑。',
             ],
@@ -269,7 +269,7 @@ export default {
           {
             heading: '同样的页面',
             body: [
-              '.mscz 文件是由 MuseScore Studio 保存的乐谱。Notavia 基于 MuseScore Studio 4.7.6 的源代码构建，因此读取文件、排出页面的正是该程序自身的引擎。',
+              '.mscz 文件是由 MuseScore Studio 保存的乐谱。Melodraft 基于 MuseScore Studio 4.7.6 的源代码构建，因此读取文件、排出页面的正是该程序自身的引擎。',
               '旧版本保存的文件也能打开。',
             ],
           },
@@ -283,11 +283,11 @@ export default {
         ],
         question: {
           q: '打开 .mscz 文件需要安装软件吗？',
-          a: '不需要。Notavia 自己就能在浏览器中打开文件。它没有 Muse Sounds 和 VST 插件，所以用到它们的乐谱会用 Notavia 自带的音色播放。',
+          a: '不需要。Melodraft 自己就能在浏览器中打开文件。它没有 Muse Sounds 和 VST 插件，所以用到它们的乐谱会用 Melodraft 自带的音色播放。',
         },
       },
       chromebook: {
-        title: 'Chromebook 上的免费在线打谱软件 | Notavia',
+        title: 'Chromebook 上的免费在线打谱软件 | Melodraft',
         description: '适用于 Chromebook 的在线打谱软件，功能完整，就在浏览器标签页里。写谱、播放、打印和导出。免费，无需注册，无需安装。',
         heading: 'Chromebook 上的打谱软件',
         lead: '在浏览器标签页中打开：无需安装，也无需创建账户。',
@@ -299,21 +299,21 @@ export default {
           { term: '注册', value: '无需' },
         ],
         figure: {
-          alt: 'Notavia 的新建乐谱窗口，显示模板：从通用到管弦乐的八个类别，以及页面预览。',
+          alt: 'Melodraft 的新建乐谱窗口，显示模板：从通用到管弦乐的八个类别，以及页面预览。',
           caption: '从 41 个模板之一新建乐谱。',
         },
         entries: [
           {
             heading: '无需安装',
             body: [
-              '学校或单位的 Chromebook 可能不允许你添加软件。Notavia 是一个网页：打开就能开始写谱。',
+              '学校或单位的 Chromebook 可能不允许你添加软件。Melodraft 是一个网页：打开就能开始写谱。',
               '首次访问下载约 5 MB，第一次播放时还要再下载约 11 MB 的音色。之后会从浏览器缓存中打开。打开时仍需要联网。',
             ],
           },
           {
             heading: '功能完整的打谱软件',
             body: [
-              '音符、连音、力度记号、歌词、和弦符号和分谱，还有播放和混音器。菜单和快捷键来自桌面软件 MuseScore Studio 4.7.6，Notavia 正是基于它的源代码构建的。',
+              '音符、连音、力度记号、歌词、和弦符号和分谱，还有播放和混音器。菜单和快捷键来自桌面软件 MuseScore Studio 4.7.6，Melodraft 正是基于它的源代码构建的。',
               '第一次打谱？应用里有一份约五分钟的向导，带你完成第一份乐谱。',
             ],
           },
@@ -324,11 +324,11 @@ export default {
         ],
         question: {
           q: '能在学校管理的 Chromebook 上用吗？',
-          a: '只要学校允许浏览器打开这个页面，应该就能用：不需要添加扩展程序，也不需要添加软件。Notavia 已在电脑上的 Chrome 中检查过，还没有在 Chromebook 上检查过。',
+          a: '只要学校允许浏览器打开这个页面，应该就能用：不需要添加扩展程序，也不需要添加软件。Melodraft 已在电脑上的 Chrome 中检查过，还没有在 Chromebook 上检查过。',
         },
       },
       tablet: {
-        title: 'iPad 和平板上的免费打谱软件 | Notavia',
+        title: 'iPad 和平板上的免费打谱软件 | Melodraft',
         description: '在 iPad 或其他平板上，用手指或触控笔写谱。在浏览器中运行的功能完整的打谱软件。免费，无需注册，无需安装。',
         heading: 'iPad 和平板上的打谱软件',
         lead: '用手指或触控笔，在浏览器中写谱。',
@@ -340,7 +340,7 @@ export default {
           { term: '注册', value: '无需' },
         ],
         figure: {
-          alt: 'Notavia 在横放的 iPad 大小的窗口中输入音符：工具栏下面是一排大按键，有 C 到 B 的音符、休止符和箭头，再往下是乐谱。',
+          alt: 'Melodraft 在横放的 iPad 大小的窗口中输入音符：工具栏下面是一排大按键，有 C 到 B 的音符、休止符和箭头，再往下是乐谱。',
           caption: '在 iPad 大小的窗口中，用触控按键输入音符。',
         },
         entries: [
@@ -359,17 +359,17 @@ export default {
             heading: '使用前须知',
             body: [
               'Safari 不向网页提供 MIDI，所以 MIDI 键盘在那里不能用。',
-              '测试过 Notavia 的设备是 iPhone，使用 Safari。平板界面是在电脑浏览器中按 iPad 的大小检查的，还没有在 iPad 上检查过。',
+              '测试过 Melodraft 的设备是 iPhone，使用 Safari。平板界面是在电脑浏览器中按 iPad 的大小检查的，还没有在 iPad 上检查过。',
             ],
           },
         ],
         question: {
           q: 'App Store 里有可以下载的应用吗？',
-          a: '没有。Notavia 在浏览器中运行，不需要从商店下载任何东西。打开页面就能开始写谱。',
+          a: '没有。Melodraft 在浏览器中运行，不需要从商店下载任何东西。打开页面就能开始写谱。',
         },
       },
       export: {
-        title: '把乐谱导出为 PDF、MIDI 或 MP3，免费 | Notavia',
+        title: '把乐谱导出为 PDF、MIDI 或 MP3，免费 | Melodraft',
         description: '在浏览器中把 .mscz 或 MusicXML 乐谱转换为 PDF、MIDI、MP3、WAV 等格式。不会上传任何内容。免费，无需注册。',
         heading: '把乐谱导出为 PDF、MIDI 或 MP3',
         lead: '在浏览器标签页中打开乐谱，导出成你需要的格式。',
@@ -381,14 +381,14 @@ export default {
           { term: '注册', value: '无需' },
         ],
         figure: {
-          alt: '乐谱上方的 Notavia 导出窗口：左边是要导出的分谱，右边是格式（PDF）及其设置。',
+          alt: '乐谱上方的 Melodraft 导出窗口：左边是要导出的分谱，右边是格式（PDF）及其设置。',
           caption: '导出窗口：选择分谱，选择格式。',
         },
         entries: [
           {
             heading: '如何导出',
             steps: [
-              '打开 Notavia，再打开你的乐谱：.mscz、MusicXML、MIDI 等。',
+              '打开 Melodraft，再打开你的乐谱：.mscz、MusicXML、MIDI 等。',
               '点击“导出”，选择格式和分谱。',
               '点击窗口中的“导出…”。文件会保存到你的设备上。',
             ],
@@ -415,7 +415,7 @@ export default {
         },
       },
       musicxml: {
-        title: '把 MusicXML 转换为可编辑的乐谱，免费 | Notavia',
+        title: '把 MusicXML 转换为可编辑的乐谱，免费 | Melodraft',
         description: '在浏览器中打开 MusicXML 文件（.musicxml、.xml 或 .mxl），得到可以播放、编辑和打印的乐谱。免费，无需注册，无需安装。',
         heading: '把 MusicXML 转换为可编辑的乐谱',
         lead: '在浏览器中打开文件，它就变成一页页乐谱，可以播放，也可以修改。',
@@ -427,21 +427,21 @@ export default {
           { term: '注册', value: '无需' },
         ],
         figure: {
-          alt: 'Notavia 打开了 ode-to-joy.musicxml：乐谱中选中了一个小节，旁边的属性面板显示可以修改的内容。',
-          caption: '在 Notavia 中打开的 MusicXML 文件，选中了一个小节。',
+          alt: 'Melodraft 打开了 ode-to-joy.musicxml：乐谱中选中了一个小节，旁边的属性面板显示可以修改的内容。',
+          caption: '在 Melodraft 中打开的 MusicXML 文件，选中了一个小节。',
         },
         entries: [
           {
             heading: '如何转换',
             steps: [
-              '打开 Notavia，点击“打开其他文件”，选择 .musicxml、.xml 或 .mxl 文件。',
+              '打开 Melodraft，点击“打开其他文件”，选择 .musicxml、.xml 或 .mxl 文件。',
               '修改需要改的地方：音符、调号、拍号、歌词、和弦符号、乐器、分谱和版面。',
               '保存为 .mscz，或导出为 PDF、MIDI、音频，也可以再导出为 MusicXML。',
             ],
           },
           {
             heading: '文件从哪里来',
-            body: ['MusicXML 是打谱软件之间交换乐谱所用的格式。如果你的软件能导出这种格式，就可以用这个文件把乐谱带到 Notavia。'],
+            body: ['MusicXML 是打谱软件之间交换乐谱所用的格式。如果你的软件能导出这种格式，就可以用这个文件把乐谱带到 Melodraft。'],
           },
           {
             heading: '检查一遍',
@@ -450,15 +450,15 @@ export default {
         ],
         question: {
           q: '能识别 PDF 或乐谱照片吗？',
-          a: '不能。Notavia 打开的是包含音符本身的文件，例如 MusicXML、MIDI 和 .mscz。它不能从 PDF 或图片中识别乐谱。',
+          a: '不能。Melodraft 打开的是包含音符本身的文件，例如 MusicXML、MIDI 和 .mscz。它不能从 PDF 或图片中识别乐谱。',
         },
       },
     },
   },
   privacy: {
-    title: '隐私 | Notavia',
-    description: 'Notavia 网站会记录你的哪些信息：除非你接受 Google Analytics 的 Cookie，否则什么都不记录。以及如何更改你的选择。',
-    descriptionNone: 'Notavia 网站不设置 Cookie，也不加载任何分析工具。没有注册、没有表单，也没有广告。',
+    title: '隐私 | Melodraft',
+    description: 'Melodraft 网站会记录你的哪些信息：除非你接受 Google Analytics 的 Cookie，否则什么都不记录。以及如何更改你的选择。',
+    descriptionNone: 'Melodraft 网站不设置 Cookie，也不加载任何分析工具。没有注册、没有表单，也没有广告。',
     heading: '隐私',
     lead: {
       analytics: '没有你的同意，就没有统计分析。',
@@ -524,8 +524,8 @@ export default {
     },
   },
   notFound: {
-    title: '找不到页面 | Notavia',
-    description: 'Notavia 网站上没有这个地址的页面。返回首页，或打开应用。',
+    title: '找不到页面 | Melodraft',
+    description: 'Melodraft 网站上没有这个地址的页面。返回首页，或打开应用。',
     heading: '这张唱片里没有这一首',
     lead: '这个地址没有页面。它可能已经移走，或者地址里有个字母写错了。',
     facts: {
@@ -536,7 +536,7 @@ export default {
     ways: {
       heading: '去哪里',
       home: '返回首页',
-      homeDetail: 'Notavia 是什么，能做什么。',
+      homeDetail: 'Melodraft 是什么，能做什么。',
       appDetail: '乐谱编辑器本身，免费，无需注册。',
     },
   },
@@ -550,11 +550,11 @@ export default {
     settings: 'Cookie 设置',
   },
   footer: {
-    free: 'Notavia 免费开源。无需注册，也没有付费方案。',
+    free: 'Melodraft 免费开源。无需注册，也没有付费方案。',
     origin:
-      'Notavia 基于 MuseScore Studio 4.7.6 的源代码构建，该源代码采用 GPL-3.0 许可证。Notavia 同样采用 GPL-3.0 许可证。',
-    affiliation: 'Notavia 是一个独立项目，与 Muse Group 没有关联，也未获得 Muse Group 的认可。',
-    trademark: 'MuseScore 是 MuseScore Limited 的商标，这里提到它只是为了说明 Notavia 的来源。',
+      'Melodraft 基于 MuseScore Studio 4.7.6 的源代码构建，该源代码采用 GPL-3.0 许可证。Melodraft 同样采用 GPL-3.0 许可证。',
+    affiliation: 'Melodraft 是一个独立项目，与 Muse Group 没有关联，也未获得 Muse Group 的认可。',
+    trademark: 'MuseScore 是 MuseScore Limited 的商标，这里提到它只是为了说明 Melodraft 的来源。',
     source: '完整源代码',
     license: 'GNU General Public License v3.0（英文）',
   },

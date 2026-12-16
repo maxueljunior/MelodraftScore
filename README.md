@@ -1,10 +1,12 @@
-# Notavia
+# Melodraft
 
 A music notation editor that runs in the browser, on a computer, a tablet or a phone. Nothing to install, no account, no cost.
 
-**Open the app: https://notavia.pages.dev**
+**Open the app: https://app.melodraft.com**
 
-Notavia is **built from the source code of [MuseScore Studio](https://github.com/musescore/MuseScore) 4.7.6**, under the GPL-3.0, with an interface of its own. It is an independent project, not affiliated with or endorsed by Muse Group. MuseScore is a trademark of MuseScore Limited, named here only to say where Notavia comes from.
+Melodraft is **built from the source code of [MuseScore Studio](https://github.com/musescore/MuseScore) 4.7.6**, under the GPL-3.0, with an interface of its own. It is an independent project, not affiliated with or endorsed by Muse Group. MuseScore is a trademark of MuseScore Limited, named here only to say where Melodraft comes from.
+
+Until December 2026 the project was called Notavia. This repository and some names inside the code keep the old name.
 
 ## What it does
 
@@ -24,9 +26,9 @@ It does not do everything the desktop program does. Not in the browser: Muse Sou
 | Notation engine: layout, editing, reading and writing files | MuseScore Studio, compiled to WebAssembly without Qt. Our changes are the patches in `tools/leve/engine/patches/` |
 | Audio engine and the MS Basic sound | MuseScore Studio. Our changes are in `tools/engine-probe/overlay/` and `tools/leve/engine/patches/audio/` |
 | Menu titles, shortcuts, palettes, instrument names and their translations | MuseScore Studio's data, mostly written into `leve/src/` by `tools/leve/menus.mjs` |
-| Code that connects the engine to the page (`tools/leve/engine/leve*.cpp`) | Written for Notavia, following MuseScore's code where the behavior has to match |
-| The app's interface (`leve/`) | Designed and written for Notavia in TypeScript. Many screens follow the behavior of MuseScore's own |
-| The website (`landing/`) | Made for Notavia |
+| Code that connects the engine to the page (`tools/leve/engine/leve*.cpp`) | Written for Melodraft, following MuseScore's code where the behavior has to match |
+| The app's interface (`leve/`) | Designed and written for Melodraft in TypeScript. Many screens follow the behavior of MuseScore's own |
+| The website (`landing/`) | Made for Melodraft |
 
 ## Run it
 
@@ -61,7 +63,7 @@ The website is a separate project: `cd landing && npm install && npm run dev`.
 
 ## License
 
-Notavia is free software under the [GNU General Public License, version 3](LICENSE) (GPL-3.0-only). You may use, study, change, share and sell it. If you distribute it, changed or not, you must keep the copyright and license notices, use the same license, and give the people who receive it the complete source code. It comes with no warranty.
+Melodraft is free software under the [GNU General Public License, version 3](LICENSE) (GPL-3.0-only). You may use, study, change, share and sell it. If you distribute it, changed or not, you must keep the copyright and license notices, use the same license, and give the people who receive it the complete source code. It comes with no warranty.
 
 MuseScore Studio is copyright MuseScore Limited and others. Libraries and fonts used here keep their own licenses.
 

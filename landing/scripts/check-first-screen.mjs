@@ -121,7 +121,7 @@ function noticeOnScreen() {
 }
 
 // Pulled out on a wide screen: the spine the jacket's edge prints clear of the sticker (L20: on an iPad on its side
-// "NTV 4.7.6" ran under it). Measured on the glyphs against the sticker's circle.
+// "MLD 4.7.6" ran under it). Measured on the glyphs against the sticker's circle.
 function spineClear() {
   const spine = document.querySelector('.cover__spine');
   const sticker = document.querySelector('.sticker');

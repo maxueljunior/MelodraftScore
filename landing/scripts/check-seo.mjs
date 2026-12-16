@@ -25,9 +25,9 @@ const GUIDES = [
   'musicxml-to-editable-score',
 ];
 
-const site = (process.env.SITE_URL || 'https://notavia.example').replace(/\/+$/, '') + '/';
-const appUrl = (process.env.PUBLIC_APP_URL || 'https://notavia.pages.dev').replace(/\/+$/, '');
-const sourceUrl = (process.env.PUBLIC_SOURCE_URL || 'https://source.notavia.example').replace(/\/+$/, '');
+const site = (process.env.SITE_URL || 'https://melodraft.com').replace(/\/+$/, '') + '/';
+const appUrl = (process.env.PUBLIC_APP_URL || 'https://app.melodraft.com').replace(/\/+$/, '');
+const sourceUrl = (process.env.PUBLIC_SOURCE_URL || 'https://github.com/maxueljunior/NotaviaScore').replace(/\/+$/, '');
 const distArg = process.argv.indexOf('--dist');
 const dist =
   distArg > 0 ? resolve(process.argv[distArg + 1]) + sep : fileURLToPath(new URL('../dist/', import.meta.url));
@@ -166,8 +166,8 @@ for (const file of htmlFiles) {
         if (!Array.isArray(ld.featureList) || !ld.featureList.length) fail(where, 'JSON-LD WebApplication has no featureList');
         // The publisher: the project itself, at the landing's root, with a logo that is there.
         const org = ld.publisher;
-        if (org?.['@type'] !== 'Organization' || org.name !== 'Notavia' || org.url !== site)
-          fail(where, `JSON-LD publisher is ${JSON.stringify(org)}, expected the Organization Notavia at ${site}`);
+        if (org?.['@type'] !== 'Organization' || org.name !== 'Melodraft' || org.url !== site)
+          fail(where, `JSON-LD publisher is ${JSON.stringify(org)}, expected the Organization Melodraft at ${site}`);
         else {
           if (!imageFile(org.logo)) fail(where, `JSON-LD publisher logo not in dist/: ${org.logo}`);
           if (!org['@id'] || ld.author?.['@id'] !== org['@id']) fail(where, 'JSON-LD author is not the publisher');
@@ -220,7 +220,7 @@ for (const file of htmlFiles) {
         if (ld['@type'] !== 'WebPage') fail(where, `JSON-LD @type is ${ld['@type']}, expected WebPage`);
         if (ld.url !== url) fail(where, `JSON-LD url is ${ld.url}, expected the page (${url})`);
         if (ld.name !== titles[0]) fail(where, 'JSON-LD name differs from <title>');
-        if (ld.about?.['@type'] !== 'WebApplication' || ld.about?.url !== appUrl || ld.about?.name !== 'Notavia')
+        if (ld.about?.['@type'] !== 'WebApplication' || ld.about?.url !== appUrl || ld.about?.name !== 'Melodraft')
           fail(where, `JSON-LD about is ${JSON.stringify(ld.about)}, expected the app`);
       }
     } catch (e) {
@@ -295,7 +295,7 @@ const llmsPath = join(dist, 'llms.txt');
 if (!existsSync(llmsPath)) fail('llms.txt', 'missing');
 else {
   const llms = readFileSync(llmsPath, 'utf8');
-  if (!llms.startsWith('# Notavia')) fail('llms.txt', 'does not start with "# Notavia"');
+  if (!llms.startsWith('# Melodraft')) fail('llms.txt', 'does not start with "# Melodraft"');
   if (!llms.includes(appUrl)) fail('llms.txt', `does not link the app (${appUrl})`);
   if (!llms.includes(`](${sourceUrl})`)) fail('llms.txt', `does not link the source code (${sourceUrl})`);
   if (!/GPL-3\.0/.test(llms) || !llms.includes('Muse Group')) fail('llms.txt', 'does not say the license and the affiliation');

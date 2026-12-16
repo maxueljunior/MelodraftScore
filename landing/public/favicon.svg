@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <title>Notavia</title>
-  <!-- The landing's tab icon: the app's mark on the jacket's cobalt (#1f3e9e), the palette of 2026-11-17. The app's own
-       icon (tools/engine-probe/site/icon.svg) keeps its colours until the app takes the new palette. -->
+  <title>Melodraft</title>
+  <!-- The landing's tab icon and the logo in its structured data: brand/melodraft-icon.svg, the same shapes -->
   <rect width="512" height="512" rx="112" fill="#1f3e9e"/>
-  <!-- An N drawn as two notes joined by a beam: the stems are its sides, the beam its diagonal -->
-  <path d="M190 360V132L338 344V132" fill="none" stroke="#fff" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
-  <ellipse cx="148" cy="372" rx="54" ry="40" transform="rotate(-24 148 372)" fill="#fff"/>
-  <ellipse cx="296" cy="356" rx="54" ry="40" transform="rotate(-24 296 356)" fill="#fff"/>
+  <!-- An M drawn as two notes: the stems are its sides, the beam between them its valley -->
+  <path d="M190 352V140L292 280L394 140V352" fill="none" stroke="#fff" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/>
+  <ellipse cx="148" cy="370" rx="56" ry="41" transform="rotate(-24 148 370)" fill="#fff"/>
+  <ellipse cx="352" cy="370" rx="56" ry="41" transform="rotate(-24 352 370)" fill="#ff7a33"/>
+  <path d="M394 140V352" fill="none" stroke="#fff" stroke-width="42" stroke-linecap="round"/>
 </svg>

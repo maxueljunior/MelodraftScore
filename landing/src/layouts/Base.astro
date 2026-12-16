@@ -3,6 +3,7 @@ import '@fontsource-variable/archivo/wdth.css';
 import '../styles/global.css';
 import archivoLatin from '@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2?url';
 import CookieConsent from '../components/CookieConsent.astro';
+import Mark from '../components/Mark.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteNav from '../components/SiteNav.astro';
 import { APP_URL, GA_ID, GPL_URL, SOURCE_URL } from '../config';
@@ -47,14 +48,14 @@ const ogImage = absolute(`/og/${locale}.jpg`);
 const organization = {
   '@type': 'Organization',
   '@id': absolute('/#organization'),
-  name: 'Notavia',
+  name: 'Melodraft',
   url: absolute('/'),
   logo: absolute('/favicon.svg'),
 };
 // The app itself: its address is where it runs (PUBLIC_APP_URL), not this page.
 const webApplication = {
   '@type': 'WebApplication',
-  name: 'Notavia',
+  name: 'Melodraft',
   url: APP_URL,
   description: dict.home.description,
   inLanguage: lang,
@@ -106,8 +107,8 @@ const webPage = {
   url: canonical,
   description,
   inLanguage: lang,
-  isPartOf: { '@type': 'WebSite', name: 'Notavia', url: absolute(localePath(locale, 'home')) },
-  about: { '@type': 'WebApplication', name: 'Notavia', url: APP_URL },
+  isPartOf: { '@type': 'WebSite', name: 'Melodraft', url: absolute(localePath(locale, 'home')) },
+  about: { '@type': 'WebApplication', name: 'Melodraft', url: APP_URL },
 };
 // The home page describes the app; the other pages are pages about it, and a guide has its question too.
 const jsonLd = {
@@ -140,7 +141,7 @@ const jsonLd = {
       !notFound && (
         <>
           <meta property="og:type" content="website" />
-          <meta property="og:site_name" content="Notavia" />
+          <meta property="og:site_name" content="Melodraft" />
           <meta property="og:title" content={title} />
           <meta property="og:description" content={description} />
           <meta property="og:url" content={canonical} />
@@ -165,21 +166,13 @@ const jsonLd = {
       page !== 'home' && (
         <header class="page-header">
           <a class="page-header__home" href={localePath(locale, 'home')}>
-            {/* The icon before the name, as on the jacket: it is the mark that carries on into the app. Printed in
-                the record's two inks, cobalt card and white notes. */}
+            {/* The icon before the name, as on the jacket: it is the mark that carries on into the app. A
+                cobalt card, white notes and the one tangerine. */}
             <svg class="page-header__icon" viewBox="0 0 512 512" aria-hidden="true">
               <rect width="512" height="512" rx="112" fill="currentColor"></rect>
-              <path
-                d="M190 360V132L338 344V132"
-                fill="none"
-                stroke="#fff"
-                stroke-width="40"
-                stroke-linecap="round"
-                stroke-linejoin="round"></path>
-              <ellipse cx="148" cy="372" rx="54" ry="40" transform="rotate(-24 148 372)" fill="#fff"></ellipse>
-              <ellipse cx="296" cy="356" rx="54" ry="40" transform="rotate(-24 296 356)" fill="#fff"></ellipse>
+              <Mark ink="#fff" />
             </svg>
-            Notavia
+            Melodraft
           </a>
           <div class="page-header__full">
             <SiteNav locale={locale} page={page} />

@@ -137,7 +137,7 @@ const PAGE = ({ PLACES, BOARD }) => {
 
 // Provenance (impeccable: every shipping raster carries its origin), in the PNGs with `impeccable embed-prompt` and in
 // the videos as their comment. (No double quotes, percent signs or carets: on Windows they go through cmd.)
-const SOURCE = 'Not generated: the real app (Notavia, the light version in dist-leve, built on the MuseScore Studio 4.7.6 engine), captured in headless Chrome by landing/scripts/proof/capture.mjs in three browser windows, the size of a computer (1600 x 1040), a tablet (820 x 1180, touch) and a phone (390 x 844, touch), not on devices, with the score Ode to Joy (Beethoven, public domain; landing/scripts/proof/ode-to-joy.musicxml) open. Arranged by landing/scripts/proof/compose.mjs: the only things drawn are the plain edges of the tablet and the phone and their shadow';
+const SOURCE = 'Not generated: the real app (Melodraft, the light version in dist-leve, built on the MuseScore Studio 4.7.6 engine), captured in headless Chrome by landing/scripts/proof/capture.mjs in three browser windows, the size of a computer (1600 x 1040), a tablet (820 x 1180, touch) and a phone (390 x 844, touch), not on devices, with the score Ode to Joy (Beethoven, public domain; landing/scripts/proof/ode-to-joy.musicxml) open. Arranged by landing/scripts/proof/compose.mjs: the only things drawn are the plain edges of the tablet and the phone and their shadow';
 
 export async function compose({ work, wav, out, screens, say }) {
   const pcm = ff(['-i', wav, '-ac', '1', '-ar', '48000', '-f', 'f32le', '-']);

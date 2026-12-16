@@ -54,7 +54,7 @@ async function shoot(page, name, settle = 700) {
   // Provenance (impeccable: every shipping raster carries its origin)
   const { width, height } = page.viewportSize();
   const origin =
-    `Origin: a screenshot of the real Notavia app (the light version) in a ${width}x${height} browser window, ` +
+    `Origin: a screenshot of the real Melodraft app (the light version) in a ${width}x${height} browser window, ` +
     'captured by landing/scripts/proof/guides.mjs. Nothing generated.';
   const cli = join(root, '.claude/skills/impeccable/scripts', process.platform === 'win32' ? 'impeccable.cmd' : 'impeccable');
   if (process.platform === 'win32') execSync(`"${cli}" embed-prompt "${file}" --prompt "${origin}"`, { stdio: 'inherit' });

@@ -1,4 +1,4 @@
-// "Nota / via" on the jacket breathes under the pointer: each letter widens on the font's width axis (Archivo, 62 to
+// "Melo / draft" on the jacket breathes under the pointer: each letter widens on the font's width axis (Archivo, 62 to
 // 84) by how near the pointer is, and settles back as it leaves. After the 21st.dev component "Variable Font Hover By
 // Letter" (danielpetho), rebuilt without React and driven by distance instead of a hover.
 // No reflow: each letter's box is locked at its resting width (in em, so it scales with the jacket), and the letters

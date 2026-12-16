@@ -1,0 +1,21 @@
+---
+// The mark of Melodraft, drawn inside an <svg viewBox="0 0 512 512"> of the caller's, which gives it its card: an M
+// made of two notes, the stems its sides and the beam between them its valley. The shapes are those of
+// brand/melodraft-icon.svg (the reference) and public/favicon.svg: change the three together. One note is in the
+// sticker's tangerine on every ground; `ink` is the rest of it.
+interface Props {
+  ink: string;
+}
+const { ink } = Astro.props;
+---
+
+<path
+  d="M190 352V140L292 280L394 140V352"
+  fill="none"
+  stroke={ink}
+  stroke-width="42"
+  stroke-linecap="round"
+  stroke-linejoin="round"></path>
+<ellipse cx="148" cy="370" rx="56" ry="41" transform="rotate(-24 148 370)" fill={ink}></ellipse>
+<ellipse cx="352" cy="370" rx="56" ry="41" transform="rotate(-24 352 370)" fill="var(--sticker)"></ellipse>
+<path d="M394 140V352" fill="none" stroke={ink} stroke-width="42" stroke-linecap="round"></path>

@@ -1,6 +1,6 @@
 // Checks the required notices of docs/LANDING.md ("Regras fixas") in the built site in dist/, in every language:
 //   1. free and open source, no sign-up, no paid plan;
-//   2. built from MuseScore Studio 4.7.6 under the GPL-3.0, and Notavia is GPL-3.0 too;
+//   2. built from MuseScore Studio 4.7.6 under the GPL-3.0, and Melodraft is GPL-3.0 too;
 //   3. an independent project, not affiliated with or endorsed by Muse Group;
 //   4. the complete source code, in the project's repository on GitHub (PUBLIC_SOURCE_URL);
 //   5. "MuseScore" only in text (not in a title, not in an image), and whose trademark it is.
@@ -26,8 +26,8 @@ registerHooks({
 });
 const { t, GUIDE_KEYS, LOCALES, localePath } = await import('../src/i18n/index.ts');
 
-const APP_URL = (process.env.PUBLIC_APP_URL || 'https://notavia.pages.dev').replace(/\/+$/, '');
-const SOURCE_URL = (process.env.PUBLIC_SOURCE_URL || 'https://source.notavia.example').replace(/\/+$/, '');
+const APP_URL = (process.env.PUBLIC_APP_URL || 'https://app.melodraft.com').replace(/\/+$/, '');
+const SOURCE_URL = (process.env.PUBLIC_SOURCE_URL || 'https://github.com/maxueljunior/NotaviaScore').replace(/\/+$/, '');
 const GPL_URL = 'https://www.gnu.org/licenses/gpl-3.0.html';
 const { CONTACT_NAME, CONTACT_EMAIL } = await import('../src/contact.ts');
 

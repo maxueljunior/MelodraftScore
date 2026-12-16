@@ -6,7 +6,7 @@
 // second sentence of the back cover's last line ("Phones: tested on an iPhone.", "手机：已在 iPhone 上测试。") always takes a single line.
 // And (task L36): in Japanese and Chinese that line has no space after the full-width stop ("動きます。 スマホ"), while
 // the other languages keep theirs ("tablet. Phones"); in Japanese no line starts with a particle right after a Latin
-// word or a number ("Notavia / も", "Muse Group / とは", "）/ は"); and in French no ":" ";" "?" "!" or "»" starts a
+// word or a number ("Melodraft / も", "Muse Group / とは", "）/ は"); and in French no ":" ";" "?" "!" or "»" starts a
 // line (a plain space before it lets it wrap), measured on every French page from 320 to 1440 px in 8 px steps.
 // And (task L41): no heading breaks inside a word ("Notensatzprogr / amm"), which a word wider than its column does with
 // no error; a long one carries a soft hyphen where it may break.

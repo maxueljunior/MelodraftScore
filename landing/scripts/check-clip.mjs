@@ -28,7 +28,7 @@ const open = async (options, url = base + path) => {
   page.on('request', (request) => requests.push(request.url()));
   page.on('pageerror', (error) => fail(`page error: ${error.message}`));
   // The sticker leads to the app's address, which does not exist here.
-  await page.route(/notavia\.example/, (route) => route.abort());
+  await page.route(/melodraft\.com/, (route) => route.abort());
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.evaluate(() => document.fonts.ready);
   return { context, page, requests };

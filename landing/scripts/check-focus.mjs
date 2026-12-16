@@ -181,7 +181,7 @@ for (const vp of VIEWPORTS) {
       const context = await browser.newContext({ ...vp, deviceScaleFactor: 1 });
       const page = await context.newPage();
       page.on('pageerror', (e) => problems.push(`${vp.name} ${l} ${p.name}: page error ${e.message}`));
-      await page.route(/notavia\.example/, (route) => route.abort());
+      await page.route(/melodraft\.com/, (route) => route.abort());
       await page.goto(base + pre(l) + p.path, { waitUntil: 'networkidle' });
       await page.evaluate(() => document.fonts.ready);
       const stem = `${vp.name} ${l} ${p.name}`;
@@ -205,7 +205,7 @@ for (const vp of VIEWPORTS) {
 for (const l of locales.filter((l) => ['en', 'de', 'ja'].includes(l))) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   const page = await context.newPage();
-  await page.route(/notavia\.example/, (route) => route.abort());
+  await page.route(/melodraft\.com/, (route) => route.abort());
   await page.goto(base + pre(l), { waitUntil: 'networkidle' });
   await page.evaluate(() => document.fonts.ready);
   console.log(`1440 ${l} home reduced: ${await run(page, `1440 ${l} home reduced`)} focusable`);

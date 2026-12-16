@@ -28,20 +28,20 @@
    Sans W9, Noto Sans CJK Black) come first; Windows stops at Yu Gothic Bold. */
 :lang(ja) {
   --font: 'Archivo Variable', 'Archivo', 'Hiragino Sans', 'Noto Sans JP', 'Noto Sans CJK JP', 'Hiragino Kaku Gothic ProN',
-    'Notavia Yu Gothic', 'Yu Gothic', YuGothic, Meiryo, sans-serif;
+    'Melodraft Yu Gothic', 'Yu Gothic', YuGothic, Meiryo, sans-serif;
 }
 
 /* Windows: "Yu Gothic" at the regular weight is the thin, grey Regular face beside Archivo; the running text takes
    its Medium face instead. From 600 up it is the Bold face, as before (the headings the user accepted in 2026-11-15).
    Only faces already on the visitor's computer (local()); where there is no Yu Gothic, this family is skipped. */
 @font-face {
-  font-family: 'Notavia Yu Gothic';
+  font-family: 'Melodraft Yu Gothic';
   src: local('Yu Gothic Medium'), local('YuGothic-Medium');
   font-weight: 1 500;
 }
 
 @font-face {
-  font-family: 'Notavia Yu Gothic';
+  font-family: 'Melodraft Yu Gothic';
   src: local('Yu Gothic Bold'), local('YuGothic-Bold');
   font-weight: 600 1000;
 }
@@ -73,7 +73,7 @@ html:is(:lang(ja), :lang(zh))
     .site-footer__legal p, .way__detail, .entry__body, .track__detail, .faq__a, .notes__body p, .notes__fine,
     .close__compat) {
   word-break: auto-phrase;
-  /* A Latin word stays joined to the particle after it (ja.ts, task L36: "Notavia も", never "Notavia / も"); where the
+  /* A Latin word stays joined to the particle after it (ja.ts, task L36: "Melodraft も", never "Melodraft / も"); where the
      joined run is wider than the column ("THIRD-PARTY-NOTICES.txt）は、" at 320 px), it breaks instead of running out. */
   overflow-wrap: break-word;
 }

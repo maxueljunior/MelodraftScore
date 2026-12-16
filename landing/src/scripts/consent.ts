@@ -8,6 +8,7 @@
 
 type Choice = 'granted' | 'denied';
 
+// Kept from before the name Melodraft (task L46): the names of stored data do not change.
 const STORAGE_KEY = 'notavia-consent';
 
 declare global {

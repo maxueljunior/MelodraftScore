@@ -20,15 +20,15 @@ const en = {
     menu: 'Menu',
   },
   cta: {
-    open: 'Open Notavia',
+    open: 'Open Melodraft',
     note: 'Free · no sign-up',
     // The sticker on the cover, in three lines: verb, name, note.
     stickerVerb: 'Open',
-    stickerName: 'Notavia',
+    stickerName: 'Melodraft',
     stickerNote: 'free · no sign-up',
   },
   home: {
-    title: 'Notavia: the score editor in your browser, free',
+    title: 'Melodraft: the score editor in your browser, free',
     description:
       'Write and edit sheet music in your browser, on a computer, a tablet or a phone. Free and open source, no sign-up, nothing to install.',
     heading: 'A full score editor, in a browser tab.',
@@ -52,11 +52,11 @@ const en = {
       license: 'License',
     },
     recordAlt:
-      'Notavia with “Ode to Joy” open in three windows, the size of a computer, a tablet and a phone: the same engraved score in each, with the menus, the note toolbar and the palettes around it on the computer’s.',
+      'Melodraft with “Ode to Joy” open in three windows, the size of a computer, a tablet and a phone: the same engraved score in each, with the menus, the note toolbar and the palettes around it on the computer’s.',
     videoLabel:
-      'Notavia playing “Ode to Joy” in windows the size of a computer, a tablet and a phone: in all three the playback cursor runs over the first four bars together.',
+      'Melodraft playing “Ode to Joy” in windows the size of a computer, a tablet and a phone: in all three the playback cursor runs over the first four bars together.',
     ogImageAlt:
-      'The Notavia cover: a cobalt-blue LP jacket printed with the name and a score, the real app sliding out of it, and an orange Open Notavia sticker.',
+      'The Melodraft cover: a cobalt-blue LP jacket printed with the name and a score, the real app sliding out of it, and an orange Open Melodraft sticker.',
     play: 'Play the clip',
     pause: 'Pause the clip',
     soundOn: 'Turn sound on',
@@ -143,7 +143,7 @@ const en = {
     },
     // The paper band across the page between the front and the back (an obi, as on a Japanese pressing). Facts only,
     // each one already said elsewhere on the page.
-    obi: ['NTV 4.7.6', 'Free', 'No sign-up', 'Nothing to install', 'Desktop, tablet and phone', 'GPL-3.0'],
+    obi: ['MLD 4.7.6', 'Free', 'No sign-up', 'Nothing to install', 'Desktop, tablet and phone', 'GPL-3.0'],
     // Side C: the questions people search for, each answer complete in its first sentence. Every fact is one the page
     // already states (checked against the light version in L42). The same text feeds the
     // FAQPage structured data and llms.txt.
@@ -152,16 +152,16 @@ const en = {
       title: 'Questions',
       items: [
         {
-          q: 'What is Notavia?',
-          a: 'Notavia is a free score editor that runs in a browser tab, on a computer, a tablet or a phone. It is built from the source code of MuseScore Studio 4.7.6: the same engraving, the same files, the same menus and shortcuts, in an interface of its own.',
+          q: 'What is Melodraft?',
+          a: 'Melodraft is a free score editor that runs in a browser tab, on a computer, a tablet or a phone. It is built from the source code of MuseScore Studio 4.7.6: the same engraving, the same files, the same menus and shortcuts, in an interface of its own.',
         },
         {
-          q: 'Is Notavia free?',
-          a: 'Yes. Notavia is free and open source, under the GPL-3.0. There is no sign-up, no account and no paid plan.',
+          q: 'Is Melodraft free?',
+          a: 'Yes. Melodraft is free and open source, under the GPL-3.0. There is no sign-up, no account and no paid plan.',
         },
         {
           q: 'Do I need to install anything?',
-          a: 'No. Notavia opens in the browser. The first visit downloads about 5 MB, and the sounds about 11 MB more on the first play. After that, it opens from your browser’s cache.',
+          a: 'No. Melodraft opens in the browser. The first visit downloads about 5 MB, and the sounds about 11 MB more on the first play. After that, it opens from your browser’s cache.',
         },
         {
           q: 'Does it work on a Chromebook, a tablet or a phone?',
@@ -169,7 +169,7 @@ const en = {
         },
         {
           q: 'Does it open MuseScore files?',
-          a: 'Yes. Notavia opens what the desktop app opens, from .mscz and MusicXML on, and saves back to your device.',
+          a: 'Yes. Melodraft opens what the desktop app opens, from .mscz and MusicXML on, and saves back to your device.',
         },
         {
           q: 'What can I export?',
@@ -184,18 +184,18 @@ const en = {
           a: 'Muse Sounds and Muse Sampler, VST plugins, Muse Hub, SoundFonts of your own, and MuseScore.com and Audio.com accounts, with their cloud saving and publishing.',
         },
         {
-          q: 'Is Notavia MuseScore?',
-          a: 'No. Notavia is an independent project built from the source code of MuseScore Studio 4.7.6, which is licensed under the GPL-3.0. It is not affiliated with or endorsed by Muse Group.',
+          q: 'Is Melodraft MuseScore?',
+          a: 'No. Melodraft is an independent project built from the source code of MuseScore Studio 4.7.6, which is licensed under the GPL-3.0. It is not affiliated with or endorsed by Muse Group.',
         },
       ],
     },
     notes: {
       heading: 'Liner notes',
       body: [
-        'Some computers will not let you install anything: the school’s, the office’s, a Chromebook, a tablet. Notavia is for them. It is a full score editor that runs in a browser tab, and it goes with you to the phone.',
-        'It is not a look-alike. Notavia is built from the source code of MuseScore Studio 4.7.6, which is licensed under the GPL-3.0, and Notavia is licensed under the GPL-3.0 too. The notation and the sound come from that program’s own engines; the interface around them is Notavia’s. The complete source code is in the project’s repository on GitHub.',
+        'Some computers will not let you install anything: the school’s, the office’s, a Chromebook, a tablet. Melodraft is for them. It is a full score editor that runs in a browser tab, and it goes with you to the phone.',
+        'It is not a look-alike. Melodraft is built from the source code of MuseScore Studio 4.7.6, which is licensed under the GPL-3.0, and Melodraft is licensed under the GPL-3.0 too. The notation and the sound come from that program’s own engines; the interface around them is Melodraft’s. The complete source code is in the project’s repository on GitHub.',
         'It is free and open source. There is no sign-up and no paid plan. Your scores open from your device and save back to it.',
-        'Notavia is an independent project. It is not affiliated with or endorsed by Muse Group.',
+        'Melodraft is an independent project. It is not affiliated with or endorsed by Muse Group.',
       ],
       // Decision of 2026-11-15 ("say it in one line"): what the browser version leaves out, each item checked against the
       // light version (docs/LEVE.md) in L42.
@@ -203,18 +203,18 @@ const en = {
       source: 'Get the complete source code',
       more: 'Open source and license',
       // The small print at the foot of the notes. The holder is the one musescore.org names (© MuseScore Ltd).
-      trademark: 'MuseScore is a trademark of MuseScore Limited. The name appears here only to say where Notavia comes from.',
+      trademark: 'MuseScore is a trademark of MuseScore Limited. The name appears here only to say where Melodraft comes from.',
     },
     close: {
       heading: 'Nothing to install. Nothing to pay.',
     },
   },
   openSource: {
-    title: 'Open source and license | Notavia',
+    title: 'Open source and license | Melodraft',
     description:
-      'Notavia is free and open source under the GPL-3.0, built from the source code of MuseScore Studio 4.7.6. Where to get the complete source code.',
+      'Melodraft is free and open source under the GPL-3.0, built from the source code of MuseScore Studio 4.7.6. Where to get the complete source code.',
     heading: 'Open source and license',
-    lead: 'Notavia is free and open source. There is no sign-up and no paid plan.',
+    lead: 'Melodraft is free and open source. There is no sign-up and no paid plan.',
     facts: {
       price: 'Price',
       priceValue: 'Free',
@@ -226,30 +226,30 @@ const en = {
     free: {
       heading: 'Free',
       body: [
-        'Notavia costs nothing. There is no sign-up, no account and no paid plan: you open the app and start writing.',
+        'Melodraft costs nothing. There is no sign-up, no account and no paid plan: you open the app and start writing.',
       ],
     },
     origin: {
       heading: 'Where it comes from',
       body: [
-        'Notavia is built from the source code of MuseScore Studio 4.7.6, free and open source music notation software, which is licensed under the GPL-3.0. That program’s notation and sound engines run in a browser tab, with WebAssembly, inside an interface made by this project.',
-        'Notavia is licensed under the GPL-3.0 too. You may use, study, share and change it under that license. It comes with no warranty.',
+        'Melodraft is built from the source code of MuseScore Studio 4.7.6, free and open source music notation software, which is licensed under the GPL-3.0. That program’s notation and sound engines run in a browser tab, with WebAssembly, inside an interface made by this project.',
+        'Melodraft is licensed under the GPL-3.0 too. You may use, study, share and change it under that license. It comes with no warranty.',
       ],
       absent: 'What stays out of the browser: Muse Sounds and Muse Sampler, VST plugins, Muse Hub, SoundFonts of your own, and MuseScore.com and Audio.com accounts, with their cloud saving and publishing.',
     },
     source: {
       heading: 'The complete source code',
-      body: 'The complete source code of Notavia, under the GPL-3.0, is in the project’s repository on GitHub.',
+      body: 'The complete source code of Melodraft, under the GPL-3.0, is in the project’s repository on GitHub.',
       link: 'Get the complete source code',
     },
     independent: {
       heading: 'Independent',
-      body: ['Notavia is an independent project. It is not affiliated with or endorsed by Muse Group.'],
+      body: ['Melodraft is an independent project. It is not affiliated with or endorsed by Muse Group.'],
     },
     names: {
       heading: 'Names',
       body: [
-        'Notavia is the name of this project. MuseScore is a trademark of MuseScore Limited. Here the name appears only in text, to say where Notavia comes from, and no MuseScore logo is used.',
+        'Melodraft is the name of this project. MuseScore is a trademark of MuseScore Limited. Here the name appears only in text, to say where Melodraft comes from, and no MuseScore logo is used.',
       ],
     },
     license: 'Read the GNU General Public License v3.0 (in English)',
@@ -261,7 +261,7 @@ const en = {
     intro: 'One question to a page.',
     pages: {
       mscz: {
-        title: 'Open a .mscz file in your browser, free | Notavia',
+        title: 'Open a .mscz file in your browser, free | Melodraft',
         description:
           'Open a .mscz score in a browser tab, on a computer, a tablet or a phone. Read it, play it, edit it and save it again. Free, no sign-up.',
         heading: 'Open a .mscz file in your browser',
@@ -274,14 +274,14 @@ const en = {
           { term: 'Sign-up', value: 'None' },
         ],
         figure: {
-          alt: 'Notavia with the file ode-to-joy.mscz open and playing: the engraved score, the playback cursor at the end of the first bar, and the palettes beside it.',
-          caption: 'A .mscz file open in Notavia, playing.',
+          alt: 'Melodraft with the file ode-to-joy.mscz open and playing: the engraved score, the playback cursor at the end of the first bar, and the palettes beside it.',
+          caption: 'A .mscz file open in Melodraft, playing.',
         },
         entries: [
           {
             heading: 'How to open it',
             steps: [
-              'Open Notavia. It starts on your scores.',
+              'Open Melodraft. It starts on your scores.',
               'Press “Open other…” and pick the .mscz file. On a computer, you can also drop it on the page.',
               'The score appears as printed pages. Press play to hear it, or start editing.',
             ],
@@ -289,7 +289,7 @@ const en = {
           {
             heading: 'The same pages',
             body: [
-              'A .mscz file is a score saved by MuseScore Studio. Notavia is built from the source code of MuseScore Studio 4.7.6, so the program’s own engine reads the file and lays out the pages.',
+              'A .mscz file is a score saved by MuseScore Studio. Melodraft is built from the source code of MuseScore Studio 4.7.6, so the program’s own engine reads the file and lays out the pages.',
               'Files saved by older versions open too.',
             ],
           },
@@ -303,11 +303,11 @@ const en = {
         ],
         question: {
           q: 'Do I need to install a program to open a .mscz file?',
-          a: 'No. Notavia opens the file by itself, in the browser. It does not have Muse Sounds or VST plugins, so a score that uses them plays with Notavia’s own sounds.',
+          a: 'No. Melodraft opens the file by itself, in the browser. It does not have Muse Sounds or VST plugins, so a score that uses them plays with Melodraft’s own sounds.',
         },
       },
       chromebook: {
-        title: 'Sheet music editor for Chromebook, free | Notavia',
+        title: 'Sheet music editor for Chromebook, free | Melodraft',
         description:
           'A full score editor for a Chromebook, in a browser tab. Write, play, print and export sheet music. Free, no sign-up, nothing to install.',
         heading: 'A sheet music editor for your Chromebook',
@@ -320,21 +320,21 @@ const en = {
           { term: 'Sign-up', value: 'None' },
         ],
         figure: {
-          alt: 'The New score window of Notavia on its templates: eight categories, from General to Orchestral, and a preview of the page.',
+          alt: 'The New score window of Melodraft on its templates: eight categories, from General to Orchestral, and a preview of the page.',
           caption: 'A new score, from one of the 41 templates.',
         },
         entries: [
           {
             heading: 'Nothing to install',
             body: [
-              'A school or office Chromebook may not let you add programs. Notavia is a web page: open it and start writing.',
+              'A school or office Chromebook may not let you add programs. Melodraft is a web page: open it and start writing.',
               'The first visit downloads about 5 MB, and the sounds about 11 MB more on the first play. After that, it opens from your browser’s cache. You still need a connection to open it.',
             ],
           },
           {
             heading: 'A full score editor',
             body: [
-              'Notes, tuplets, dynamics, lyrics, chord symbols and parts, with playback and a mixer. The menus and shortcuts are those of MuseScore Studio 4.7.6, the desktop program whose source code Notavia is built from.',
+              'Notes, tuplets, dynamics, lyrics, chord symbols and parts, with playback and a mixer. The menus and shortcuts are those of MuseScore Studio 4.7.6, the desktop program whose source code Melodraft is built from.',
               'New to notation? A guide of about five minutes takes you through your first score, in the app itself.',
             ],
           },
@@ -347,11 +347,11 @@ const en = {
         ],
         question: {
           q: 'Does it work on a Chromebook managed by a school?',
-          a: 'It should, as long as the school lets the browser open the page: there is no extension and no program to add. Notavia has been checked in Chrome on a computer, not yet on a Chromebook.',
+          a: 'It should, as long as the school lets the browser open the page: there is no extension and no program to add. Melodraft has been checked in Chrome on a computer, not yet on a Chromebook.',
         },
       },
       tablet: {
-        title: 'Sheet music editor for iPad and tablet, free | Notavia',
+        title: 'Sheet music editor for iPad and tablet, free | Melodraft',
         description:
           'Write sheet music on an iPad or another tablet with your finger or a pen. A full score editor in the browser. Free, no sign-up, nothing to install.',
         heading: 'A sheet music editor for iPad and tablet',
@@ -364,7 +364,7 @@ const en = {
           { term: 'Sign-up', value: 'None' },
         ],
         figure: {
-          alt: 'Notavia at the size of an iPad on its side, writing notes: under the toolbar, a row of large keys with the notes C to B, a rest and arrows, and the score below.',
+          alt: 'Melodraft at the size of an iPad on its side, writing notes: under the toolbar, a row of large keys with the notes C to B, a rest and arrows, and the score below.',
           caption: 'Writing notes at the size of an iPad, with the touch keys.',
         },
         entries: [
@@ -385,17 +385,17 @@ const en = {
             heading: 'What to know first',
             body: [
               'Safari gives web pages no MIDI, so a MIDI keyboard does not work there.',
-              'The device Notavia has been tested on is an iPhone, in Safari. The tablet screens have been checked at an iPad’s size in a computer’s browser, not yet on an iPad.',
+              'The device Melodraft has been tested on is an iPhone, in Safari. The tablet screens have been checked at an iPad’s size in a computer’s browser, not yet on an iPad.',
             ],
           },
         ],
         question: {
           q: 'Is there an app to download from the App Store?',
-          a: 'No. Notavia runs in the browser, so there is nothing to download from a store. Open the page and start writing.',
+          a: 'No. Melodraft runs in the browser, so there is nothing to download from a store. Open the page and start writing.',
         },
       },
       export: {
-        title: 'Export sheet music to PDF, MIDI or MP3, free | Notavia',
+        title: 'Export sheet music to PDF, MIDI or MP3, free | Melodraft',
         description:
           'Turn a .mscz or MusicXML score into PDF, MIDI, MP3, WAV and other formats, in your browser. Nothing is uploaded. Free, no sign-up.',
         heading: 'Export sheet music to PDF, MIDI or MP3',
@@ -408,14 +408,14 @@ const en = {
           { term: 'Sign-up', value: 'None' },
         ],
         figure: {
-          alt: 'The Export window of Notavia over a score: the parts to export on the left, and on the right the format, PDF, with its settings.',
+          alt: 'The Export window of Melodraft over a score: the parts to export on the left, and on the right the format, PDF, with its settings.',
           caption: 'The Export window: which parts, which format.',
         },
         entries: [
           {
             heading: 'How to export',
             steps: [
-              'Open Notavia, then open your score: .mscz, MusicXML, MIDI and others.',
+              'Open Melodraft, then open your score: .mscz, MusicXML, MIDI and others.',
               'Press “Export” and choose the format and the parts.',
               'Press “Export…” in the window. The file is saved on your device.',
             ],
@@ -446,7 +446,7 @@ const en = {
         },
       },
       musicxml: {
-        title: 'Turn MusicXML into an editable score, free | Notavia',
+        title: 'Turn MusicXML into an editable score, free | Melodraft',
         description:
           'Open a MusicXML file (.musicxml, .xml or .mxl) in your browser and get a score you can play, edit and print. Free, no sign-up, nothing to install.',
         heading: 'Turn MusicXML into a score you can edit',
@@ -459,14 +459,14 @@ const en = {
           { term: 'Sign-up', value: 'None' },
         ],
         figure: {
-          alt: 'Notavia with the file ode-to-joy.musicxml open: one bar of the score is selected, and the Properties panel beside it shows what can be changed.',
-          caption: 'A MusicXML file open in Notavia, with one bar selected.',
+          alt: 'Melodraft with the file ode-to-joy.musicxml open: one bar of the score is selected, and the Properties panel beside it shows what can be changed.',
+          caption: 'A MusicXML file open in Melodraft, with one bar selected.',
         },
         entries: [
           {
             heading: 'How to convert it',
             steps: [
-              'Open Notavia, press “Open other…” and pick the .musicxml, .xml or .mxl file.',
+              'Open Melodraft, press “Open other…” and pick the .musicxml, .xml or .mxl file.',
               'Change what you need: notes, key, time, lyrics, chord symbols, instruments, parts and layout.',
               'Save it as .mscz, or export it as PDF, MIDI, audio or MusicXML again.',
             ],
@@ -474,7 +474,7 @@ const en = {
           {
             heading: 'Where the file comes from',
             body: [
-              'MusicXML is the format notation programs use to pass scores to one another. If yours can export it, that file is the way to bring the score to Notavia.',
+              'MusicXML is the format notation programs use to pass scores to one another. If yours can export it, that file is the way to bring the score to Melodraft.',
             ],
           },
           {
@@ -486,19 +486,19 @@ const en = {
         ],
         question: {
           q: 'Can it read a PDF or a photo of a score?',
-          a: 'No. Notavia opens files that hold the notes themselves, such as MusicXML, MIDI and .mscz. It does not read music from a PDF or a picture.',
+          a: 'No. Melodraft opens files that hold the notes themselves, such as MusicXML, MIDI and .mscz. It does not read music from a PDF or a picture.',
         },
       },
     },
   } satisfies Guides,
   // The privacy page has two versions: with Analytics (PUBLIC_GA_ID set) and without it (no banner, no cookies).
   privacy: {
-    title: 'Privacy | Notavia',
+    title: 'Privacy | Melodraft',
     description:
-      'What the Notavia website records about you: nothing, unless you accept Google Analytics cookies. How to change your choice.',
+      'What the Melodraft website records about you: nothing, unless you accept Google Analytics cookies. How to change your choice.',
     // The description of the version without Analytics (no PUBLIC_GA_ID), made only of what that page says.
     descriptionNone:
-      'The Notavia website sets no cookies and loads no analytics. There is no sign-up, no form and no advertising.',
+      'The Melodraft website sets no cookies and loads no analytics. There is no sign-up, no form and no advertising.',
     heading: 'Privacy',
     lead: {
       analytics: 'No analytics unless you say yes.',
@@ -562,8 +562,8 @@ const en = {
   },
   // The page for an address that does not exist (served with status 404 by the server, never indexed).
   notFound: {
-    title: 'Page not found | Notavia',
-    description: 'There is no page at this address on the Notavia website. Go back to the home page, or open the app.',
+    title: 'Page not found | Melodraft',
+    description: 'There is no page at this address on the Melodraft website. Go back to the home page, or open the app.',
     heading: 'Not on this record',
     lead: 'There is no page at this address. It may have moved, or a letter in it may be off.',
     facts: {
@@ -574,7 +574,7 @@ const en = {
     ways: {
       heading: 'Where to go',
       home: 'Back to the home page',
-      homeDetail: 'What Notavia is and what it does.',
+      homeDetail: 'What Melodraft is and what it does.',
       appDetail: 'The score editor itself, free and with no sign-up.',
     },
   },
@@ -589,11 +589,11 @@ const en = {
     settings: 'Cookie settings',
   },
   footer: {
-    free: 'Notavia is free and open source. There is no sign-up and no paid plan.',
+    free: 'Melodraft is free and open source. There is no sign-up and no paid plan.',
     origin:
-      'Notavia is built from the source code of MuseScore Studio 4.7.6, which is licensed under the GPL-3.0. Notavia is also licensed under the GPL-3.0.',
-    affiliation: 'Notavia is an independent project. It is not affiliated with or endorsed by Muse Group.',
-    trademark: 'MuseScore is a trademark of MuseScore Limited, named here only to say where Notavia comes from.',
+      'Melodraft is built from the source code of MuseScore Studio 4.7.6, which is licensed under the GPL-3.0. Melodraft is also licensed under the GPL-3.0.',
+    affiliation: 'Melodraft is an independent project. It is not affiliated with or endorsed by Muse Group.',
+    trademark: 'MuseScore is a trademark of MuseScore Limited, named here only to say where Melodraft comes from.',
     source: 'Complete source code',
     license: 'GNU General Public License v3.0 (in English)',
   },

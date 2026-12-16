@@ -4,6 +4,7 @@
 // and the liner notes say where it comes from, that it is free, and the license.
 import { Picture, getImage } from 'astro:assets';
 import Base from '../../layouts/Base.astro';
+import Mark from '../../components/Mark.astro';
 import SiteNav from '../../components/SiteNav.astro';
 import NoBreak from '../../components/NoBreak.astro';
 import { APP_URL, SOURCE_URL } from '../../config';
@@ -149,22 +150,14 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
           <div class="cover__top">
             <svg class="cover__icon" viewBox="0 0 512 512" aria-hidden="true">
               <rect width="512" height="512" rx="112" fill="#fff"></rect>
-              <path
-                d="M190 360V132L338 344V132"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="40"
-                stroke-linecap="round"
-                stroke-linejoin="round"></path>
-              <ellipse cx="148" cy="372" rx="54" ry="40" transform="rotate(-24 148 372)" fill="currentColor"></ellipse>
-              <ellipse cx="296" cy="356" rx="54" ry="40" transform="rotate(-24 296 356)" fill="currentColor"></ellipse>
+              <Mark ink="currentColor" />
             </svg>
-            <span class="cover__name" aria-hidden="true">Notavia</span>
-            <span class="cover__cat">NTV 4.7.6<span class="cover__edition"> · {home.edition}</span></span>
+            <span class="cover__name" aria-hidden="true">Melodraft</span>
+            <span class="cover__cat">MLD 4.7.6<span class="cover__edition"> · {home.edition}</span></span>
           </div>
           <!-- Each letter in a box of its own: the wordmark breathes wider under the pointer (scripts/wordmark.ts). -->
           <span class="cover__wordmark" aria-hidden="true" data-wordmark
-            >{['Nota', 'via'].map((line) => (
+            >{['Melo', 'draft'].map((line) => (
               <span class="cover__line">{[...line].map((letter) => <span class="cover__letter"><span>{letter}</span></span>)}</span>
             ))}</span
           >
@@ -172,7 +165,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
                of printing over it. -->
           <div class="cover__words">
             <h1 class="cover__title" id="cover-title">
-              <span class="sr-only">Notavia: </span>
+              <span class="sr-only">Melodraft: </span>
               <span class="cover__tag">{home.heading}</span>
             </h1>
             <p class="cover__origin">
@@ -181,7 +174,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
           </div>
           <!-- What the jacket's opening edge reads like once the app is out: a spine. -->
           <p class="cover__spine" aria-hidden="true">
-            <span>Notavia</span><span>NTV 4.7.6</span>
+            <span>Melodraft</span><span>MLD 4.7.6</span>
           </p>
         </div>
         <div class="cover__menu">
@@ -230,11 +223,10 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
             <defs><path id="disc-ring" d="M100 100m-66 0a66 66 0 1 1 132 0a66 66 0 1 1 -132 0"></path></defs>
             <circle cx="100" cy="100" r="96" fill="currentColor"></circle>
             <circle cx="100" cy="100" r="88" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width=".8"></circle>
-            <text class="disc__ring"><textPath href="#disc-ring">NOTAVIA · NTV 4.7.6 · 33⅓ RPM · GPL-3.0 · NOTAVIA · NTV 4.7.6 · 33⅓ RPM · GPL-3.0 ·</textPath></text>
+            <!-- Once round the label: the spacing (.disc__ring) is set so the words end where they begin. -->
+            <text class="disc__ring"><textPath href="#disc-ring">MELODRAFT · MLD 4.7.6 · MELODRAFT · 33⅓ RPM · GPL-3.0 · </textPath></text>
             <g transform="translate(62 62) scale(.1484)">
-              <path d="M190 360V132L338 344V132" fill="none" stroke="#fff" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"></path>
-              <ellipse cx="148" cy="372" rx="54" ry="40" transform="rotate(-24 148 372)" fill="#fff"></ellipse>
-              <ellipse cx="296" cy="356" rx="54" ry="40" transform="rotate(-24 296 356)" fill="#fff"></ellipse>
+              <Mark ink="#fff" />
             </g>
             <circle cx="100" cy="100" r="5" fill="var(--paper)"></circle>
           </svg>
@@ -242,7 +234,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
       </div>
 
       <p class="jacket-back__spine" aria-hidden="true">
-        <span>Notavia</span><span>{home.heading}</span><span>NTV 4.7.6</span>
+        <span>Melodraft</span><span>{home.heading}</span><span>MLD 4.7.6</span>
       </p>
 
       <div class="jacket-back__card">
@@ -250,7 +242,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
           <h2 class="jb-head__heading" id="sides-heading">{home.sides.heading}</h2>
           <p class="jb-head__intro">{home.sides.intro}</p>
           <dl class="catalog">
-            <div><dt>{home.catalog.number}</dt><dd>NTV 4.7.6</dd></div>
+            <div><dt>{home.catalog.number}</dt><dd>MLD 4.7.6</dd></div>
             <div><dt>{home.catalog.edition}</dt><dd>{home.catalog.editionValue}</dd></div>
             <div><dt>{home.catalog.signUp}</dt><dd>{home.catalog.signUpValue}</dd></div>
             <div><dt>{home.catalog.license}</dt><dd>GPL-3.0</dd></div>
@@ -755,7 +747,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     gap: calc(14 * var(--u));
   }
 
-  /* White card, notes in the jacket's own ink (currentColor), so the mark follows the palette. */
+  /* White card, the mark in the jacket's own ink (currentColor) with its one tangerine note. */
   .cover__icon {
     width: calc(42 * var(--u));
     height: calc(42 * var(--u));
@@ -1546,7 +1538,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
       .cover {
         min-height: calc(420 * var(--m));
         padding-top: calc(150 * var(--m));
-        padding-left: calc(350 * var(--m));
+        padding-left: calc(371 * var(--m));
       }
     }
 
@@ -1564,14 +1556,14 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
         --wordmark: min(
           196 * var(--m),
           (var(--band) - 84 * var(--m)) / 1.56,
-          (100vw - 62 * var(--m) - 280px - var(--sticker-d)) / 1.62
+          (100vw - 62 * var(--m) - 280px - var(--sticker-d)) / 1.73
         );
         display: flex;
         flex-direction: column;
         justify-content: flex-end;
         min-height: var(--band);
         padding: calc(64 * var(--m)) calc(var(--sticker-d) + 32 * var(--m)) calc(46 * var(--m))
-          calc(30 * var(--m) + 1.62 * var(--wordmark));
+          calc(30 * var(--m) + 1.73 * var(--wordmark));
       }
 
       .cover__wordmark {
@@ -2194,7 +2186,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     font-size: 10.5px;
     font-weight: 800;
     font-stretch: 112%;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.1em;
     fill: #fff;
   }
 

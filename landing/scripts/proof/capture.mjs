@@ -103,7 +103,7 @@ const TAP = () => {
       return true;
     }
   }
-  registerProcessor('notavia-tap', Tap);`;
+  registerProcessor('melodraft-tap', Tap);`;
   const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
   AudioNode.prototype.connect = function (destination, ...rest) {
     const result = connect.call(this, destination, ...rest);
@@ -113,7 +113,7 @@ const TAP = () => {
       const from = this;
       window.__tap.rate = ctx.sampleRate;
       ctx.audioWorklet.addModule(url).then(() => {
-        const tap = new AudioWorkletNode(ctx, 'notavia-tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+        const tap = new AudioWorkletNode(ctx, 'melodraft-tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
         const silent = new GainNode(ctx, { gain: 0 });
         tap.port.onmessage = (event) => window.__env.push(event.data);
         connect.call(from, tap);

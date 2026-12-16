@@ -17,14 +17,14 @@ export default {
     menu: 'Menu',
   },
   cta: {
-    open: 'Ouvrir Notavia',
+    open: 'Ouvrir Melodraft',
     note: 'Gratuit · sans inscription',
     stickerVerb: 'Ouvrir',
-    stickerName: 'Notavia',
+    stickerName: 'Melodraft',
     stickerNote: 'gratuit · sans inscription',
   },
   home: {
-    title: 'Notavia : éditeur de partitions dans le navigateur, gratuit',
+    title: 'Melodraft : éditeur de partitions gratuit dans le navigateur',
     description:
       'Écrivez et modifiez des partitions dans le navigateur, sur ordinateur, tablette ou téléphone. Gratuit et open source, sans inscription, sans rien installer.',
     heading: 'Un éditeur de partitions complet, dans un onglet du navigateur.',
@@ -47,11 +47,11 @@ export default {
       license: 'Licence',
     },
     recordAlt:
-      'Notavia avec l’« Ode à la joie » ouverte dans trois fenêtres, de la taille d’un ordinateur, d’une tablette et d’un téléphone : la même partition dans les trois, entourée sur celle de l’ordinateur des menus, de la barre des notes et des palettes.',
+      'Melodraft avec l’« Ode à la joie » ouverte dans trois fenêtres, de la taille d’un ordinateur, d’une tablette et d’un téléphone : la même partition dans les trois, entourée sur celle de l’ordinateur des menus, de la barre des notes et des palettes.',
     videoLabel:
-      'Notavia joue l’« Ode à la joie » dans des fenêtres de la taille d’un ordinateur, d’une tablette et d’un téléphone : dans les trois, le curseur de lecture parcourt ensemble les quatre premières mesures.',
+      'Melodraft joue l’« Ode à la joie » dans des fenêtres de la taille d’un ordinateur, d’une tablette et d’un téléphone : dans les trois, le curseur de lecture parcourt ensemble les quatre premières mesures.',
     ogImageAlt:
-      'La pochette de Notavia : la pochette bleu cobalt d’un disque avec le nom et une partition, la vraie application qui en sort, et une pastille orange Ouvrir Notavia.',
+      'La pochette de Melodraft : la pochette bleu cobalt d’un disque avec le nom et une partition, la vraie application qui en sort, et une pastille orange Ouvrir Melodraft.',
     play: 'Lire l’extrait',
     pause: 'Mettre l’extrait en pause',
     soundOn: 'Activer le son',
@@ -136,22 +136,22 @@ export default {
         ],
       },
     },
-    obi: ['NTV 4.7.6', 'Gratuit', 'Sans inscription', 'Rien à installer', 'Ordinateur, tablette et téléphone', 'GPL-3.0'],
+    obi: ['MLD 4.7.6', 'Gratuit', 'Sans inscription', 'Rien à installer', 'Ordinateur, tablette et téléphone', 'GPL-3.0'],
     faq: {
       side: 'Face C',
       title: 'Questions',
       items: [
         {
-          q: 'Qu’est-ce que Notavia ?',
-          a: 'Notavia est un éditeur de partitions gratuit qui tourne dans un onglet du navigateur, sur ordinateur, tablette ou téléphone. Il est construit à partir du code source de MuseScore Studio 4.7.6 : la même gravure, les mêmes fichiers, les mêmes menus et raccourcis, dans une interface qui lui est propre.',
+          q: 'Qu’est-ce que Melodraft ?',
+          a: 'Melodraft est un éditeur de partitions gratuit qui tourne dans un onglet du navigateur, sur ordinateur, tablette ou téléphone. Il est construit à partir du code source de MuseScore Studio 4.7.6 : la même gravure, les mêmes fichiers, les mêmes menus et raccourcis, dans une interface qui lui est propre.',
         },
         {
-          q: 'Notavia est-il gratuit ?',
-          a: 'Oui. Notavia est gratuit et open source, sous la GPL-3.0. Pas d’inscription, pas de compte, pas d’offre payante.',
+          q: 'Melodraft est-il gratuit ?',
+          a: 'Oui. Melodraft est gratuit et open source, sous la GPL-3.0. Pas d’inscription, pas de compte, pas d’offre payante.',
         },
         {
           q: 'Faut-il installer quelque chose ?',
-          a: 'Non. Notavia s’ouvre dans le navigateur. La première visite télécharge environ 5 Mo, les sons environ 11 Mo de plus à la première lecture. Ensuite, tout s’ouvre depuis le cache du navigateur.',
+          a: 'Non. Melodraft s’ouvre dans le navigateur. La première visite télécharge environ 5 Mo, les sons environ 11 Mo de plus à la première lecture. Ensuite, tout s’ouvre depuis le cache du navigateur.',
         },
         {
           q: 'Est-ce que ça marche sur Chromebook, sur tablette ou sur téléphone ?',
@@ -159,7 +159,7 @@ export default {
         },
         {
           q: 'Est-ce qu’il ouvre les fichiers MuseScore ?',
-          a: 'Oui. Notavia ouvre ce qu’ouvre le programme de bureau, à commencer par .mscz et MusicXML, et enregistre sur votre appareil.',
+          a: 'Oui. Melodraft ouvre ce qu’ouvre le programme de bureau, à commencer par .mscz et MusicXML, et enregistre sur votre appareil.',
         },
         {
           q: 'Vers quels formats puis-je exporter ?',
@@ -174,34 +174,34 @@ export default {
           a: 'Muse Sounds et Muse Sampler, les plugins VST, Muse Hub, vos propres SoundFonts, et les comptes MuseScore.com et Audio.com, avec l’enregistrement et la publication en ligne.',
         },
         {
-          q: 'Notavia, c’est MuseScore ?',
-          a: 'Non. Notavia est un projet indépendant construit à partir du code source de MuseScore Studio 4.7.6, distribué sous la GPL-3.0. Il n’est ni affilié à Muse Group ni approuvé par elle.',
+          q: 'Melodraft, c’est MuseScore ?',
+          a: 'Non. Melodraft est un projet indépendant construit à partir du code source de MuseScore Studio 4.7.6, distribué sous la GPL-3.0. Il n’est ni affilié à Muse Group ni approuvé par elle.',
         },
       ],
     },
     notes: {
       heading: 'Le texte au dos',
       body: [
-        'Certains ordinateurs ne laissent rien installer : celui de l’école, celui du bureau, un Chromebook, une tablette. Notavia est fait pour eux. C’est un éditeur de partitions complet qui tourne dans un onglet du navigateur, et qui vous suit sur le téléphone.',
-        'Ce n’est pas une imitation. Notavia est construit à partir du code source de MuseScore Studio 4.7.6, distribué sous licence GPL-3.0, et Notavia est lui aussi sous licence GPL-3.0. La notation et le son viennent des moteurs mêmes de ce programme ; l’interface qui les entoure est celle de Notavia. Le code source complet se trouve dans le dépôt du projet sur GitHub.',
+        'Certains ordinateurs ne laissent rien installer : celui de l’école, celui du bureau, un Chromebook, une tablette. Melodraft est fait pour eux. C’est un éditeur de partitions complet qui tourne dans un onglet du navigateur, et qui vous suit sur le téléphone.',
+        'Ce n’est pas une imitation. Melodraft est construit à partir du code source de MuseScore Studio 4.7.6, distribué sous licence GPL-3.0, et Melodraft est lui aussi sous licence GPL-3.0. La notation et le son viennent des moteurs mêmes de ce programme ; l’interface qui les entoure est celle de Melodraft. Le code source complet se trouve dans le dépôt du projet sur GitHub.',
         'C’est gratuit et open source. Il n’y a ni inscription ni offre payante. Vos partitions s’ouvrent depuis votre appareil et s’y enregistrent.',
-        'Notavia est un projet indépendant, ni affilié à Muse Group ni approuvé par Muse Group.',
+        'Melodraft est un projet indépendant, ni affilié à Muse Group ni approuvé par Muse Group.',
       ],
       absent: 'Ce qui reste hors du navigateur : Muse Sounds et Muse Sampler, les plugins VST, Muse Hub, vos propres SoundFonts, et les comptes MuseScore.com et Audio.com, avec l’enregistrement et la publication en ligne.',
       source: 'Obtenir le code source complet',
       more: 'Open source et licence',
-      trademark: 'MuseScore est une marque de MuseScore Limited. Le nom n’apparaît ici que pour dire d’où vient Notavia.',
+      trademark: 'MuseScore est une marque de MuseScore Limited. Le nom n’apparaît ici que pour dire d’où vient Melodraft.',
     },
     close: {
       heading: 'Rien à installer. Rien à payer.',
     },
   },
   openSource: {
-    title: 'Open source et licence | Notavia',
+    title: 'Open source et licence | Melodraft',
     description:
-      'Notavia est gratuit et open source sous GPL-3.0, construit à partir du code de MuseScore Studio 4.7.6. Où obtenir le code source complet.',
+      'Melodraft est gratuit et open source sous GPL-3.0, construit à partir du code de MuseScore Studio 4.7.6. Où obtenir le code source complet.',
     heading: 'Open source et licence',
-    lead: 'Notavia est gratuit et open source. Il n’y a ni inscription ni offre payante.',
+    lead: 'Melodraft est gratuit et open source. Il n’y a ni inscription ni offre payante.',
     facts: {
       price: 'Prix',
       priceValue: 'Gratuit',
@@ -212,29 +212,29 @@ export default {
     },
     free: {
       heading: 'Gratuit',
-      body: ['Notavia ne coûte rien. Il n’y a ni inscription, ni compte, ni offre payante : vous ouvrez l’application et vous commencez à écrire.'],
+      body: ['Melodraft ne coûte rien. Il n’y a ni inscription, ni compte, ni offre payante : vous ouvrez l’application et vous commencez à écrire.'],
     },
     origin: {
       heading: 'D’où il vient',
       body: [
-        'Notavia est construit à partir du code source de MuseScore Studio 4.7.6, un logiciel de notation musicale libre et open source, distribué sous licence GPL-3.0. Les moteurs de notation et de son de ce programme tournent dans un onglet du navigateur, avec WebAssembly, au sein d’une interface faite par ce projet.',
-        'Notavia est lui aussi sous licence GPL-3.0. Vous pouvez l’utiliser, l’étudier, le partager et le modifier selon les termes de cette licence. Il est fourni sans garantie.',
+        'Melodraft est construit à partir du code source de MuseScore Studio 4.7.6, un logiciel de notation musicale libre et open source, distribué sous licence GPL-3.0. Les moteurs de notation et de son de ce programme tournent dans un onglet du navigateur, avec WebAssembly, au sein d’une interface faite par ce projet.',
+        'Melodraft est lui aussi sous licence GPL-3.0. Vous pouvez l’utiliser, l’étudier, le partager et le modifier selon les termes de cette licence. Il est fourni sans garantie.',
       ],
       absent: 'Ce qui reste hors du navigateur : Muse Sounds et Muse Sampler, les plugins VST, Muse Hub, vos propres SoundFonts, et les comptes MuseScore.com et Audio.com, avec l’enregistrement et la publication en ligne.',
     },
     source: {
       heading: 'Le code source complet',
-      body: 'Le code source complet de Notavia, sous GPL-3.0, se trouve dans le dépôt du projet sur GitHub.',
+      body: 'Le code source complet de Melodraft, sous GPL-3.0, se trouve dans le dépôt du projet sur GitHub.',
       link: 'Obtenir le code source complet',
     },
     independent: {
       heading: 'Indépendant',
-      body: ['Notavia est un projet indépendant, ni affilié à Muse Group ni approuvé par Muse Group.'],
+      body: ['Melodraft est un projet indépendant, ni affilié à Muse Group ni approuvé par Muse Group.'],
     },
     names: {
       heading: 'Noms',
       body: [
-        'Notavia est le nom de ce projet. MuseScore est une marque de MuseScore Limited. Ici, le nom n’apparaît que dans le texte, pour dire d’où vient Notavia, et aucun logo de MuseScore n’est utilisé.',
+        'Melodraft est le nom de ce projet. MuseScore est une marque de MuseScore Limited. Ici, le nom n’apparaît que dans le texte, pour dire d’où vient Melodraft, et aucun logo de MuseScore n’est utilisé.',
       ],
     },
     license: 'Lire la GNU General Public License v3.0 (en anglais)',
@@ -245,7 +245,7 @@ export default {
     intro: 'Une question par page.',
     pages: {
       mscz: {
-        title: 'Ouvrir un fichier .mscz dans le navigateur | Notavia',
+        title: 'Ouvrir un fichier .mscz dans le navigateur | Melodraft',
         description:
           'Ouvrez une partition .mscz en ligne, sur ordinateur, tablette ou téléphone. Lisez-la, écoutez-la, modifiez-la et enregistrez-la. Gratuit, sans inscription.',
         heading: 'Ouvrir un fichier .mscz dans le navigateur',
@@ -258,14 +258,14 @@ export default {
           { term: 'Inscription', value: 'Aucune' },
         ],
         figure: {
-          alt: 'Notavia avec le fichier ode-to-joy.mscz ouvert, en lecture : la partition gravée, le curseur de lecture à la fin de la première mesure et les palettes à côté.',
-          caption: 'Un fichier .mscz ouvert dans Notavia, en lecture.',
+          alt: 'Melodraft avec le fichier ode-to-joy.mscz ouvert, en lecture : la partition gravée, le curseur de lecture à la fin de la première mesure et les palettes à côté.',
+          caption: 'Un fichier .mscz ouvert dans Melodraft, en lecture.',
         },
         entries: [
           {
             heading: 'Comment l’ouvrir',
             steps: [
-              'Ouvrez Notavia. Il démarre sur vos partitions.',
+              'Ouvrez Melodraft. Il démarre sur vos partitions.',
               'Cliquez sur « Ouvrir un autre fichier… » et choisissez le fichier .mscz. Sur ordinateur, vous pouvez aussi le déposer sur la page.',
               'La partition s’affiche en pages, comme imprimée. Lancez la lecture pour l’écouter, ou commencez à la modifier.',
             ],
@@ -273,7 +273,7 @@ export default {
           {
             heading: 'Les mêmes pages',
             body: [
-              'Un fichier .mscz est une partition enregistrée par MuseScore Studio. Notavia est construit à partir du code source de MuseScore Studio 4.7.6 : c’est donc le moteur même de ce programme qui lit le fichier et met les pages en forme.',
+              'Un fichier .mscz est une partition enregistrée par MuseScore Studio. Melodraft est construit à partir du code source de MuseScore Studio 4.7.6 : c’est donc le moteur même de ce programme qui lit le fichier et met les pages en forme.',
               'Les fichiers enregistrés par des versions plus anciennes s’ouvrent aussi.',
             ],
           },
@@ -287,11 +287,11 @@ export default {
         ],
         question: {
           q: 'Faut-il installer un logiciel pour ouvrir un fichier .mscz ?',
-          a: 'Non. Notavia ouvre le fichier à lui seul, dans le navigateur. Il n’a ni Muse Sounds ni plugins VST : une partition qui les utilise joue donc avec les sons de Notavia.',
+          a: 'Non. Melodraft ouvre le fichier à lui seul, dans le navigateur. Il n’a ni Muse Sounds ni plugins VST : une partition qui les utilise joue donc avec les sons de Melodraft.',
         },
       },
       chromebook: {
-        title: 'Éditeur de partitions pour Chromebook, gratuit | Notavia',
+        title: 'Éditeur de partitions pour Chromebook, gratuit | Melodraft',
         description:
           'Un éditeur de partitions en ligne et complet pour Chromebook, dans un onglet du navigateur. Écrivez, écoutez, imprimez, exportez. Gratuit, sans rien installer.',
         heading: 'Un éditeur de partitions pour votre Chromebook',
@@ -304,21 +304,21 @@ export default {
           { term: 'Inscription', value: 'Aucune' },
         ],
         figure: {
-          alt: 'La fenêtre de nouvelle partition de Notavia, sur les modèles : huit catégories, de la générale à l’orchestrale, et un aperçu de la page.',
+          alt: 'La fenêtre de nouvelle partition de Melodraft, sur les modèles : huit catégories, de la générale à l’orchestrale, et un aperçu de la page.',
           caption: 'Une nouvelle partition, d’après l’un des 41 modèles.',
         },
         entries: [
           {
             heading: 'Rien à installer',
             body: [
-              'Un Chromebook de l’école ou du bureau peut vous empêcher d’ajouter des logiciels. Notavia est une page web : ouvrez-la et commencez à écrire.',
+              'Un Chromebook de l’école ou du bureau peut vous empêcher d’ajouter des logiciels. Melodraft est une page web : ouvrez-la et commencez à écrire.',
               'La première visite télécharge environ 5 Mo, les sons environ 11 Mo de plus à la première lecture. Ensuite, tout s’ouvre depuis le cache du navigateur. Il faut tout de même une connexion pour l’ouvrir.',
             ],
           },
           {
             heading: 'Un éditeur de partitions complet',
             body: [
-              'Notes, n-olets, nuances, paroles, symboles d’accords et parties, avec lecture et table de mixage. Les menus et les raccourcis sont ceux de MuseScore Studio 4.7.6, le programme de bureau dont le code source a servi à construire Notavia.',
+              'Notes, n-olets, nuances, paroles, symboles d’accords et parties, avec lecture et table de mixage. Les menus et les raccourcis sont ceux de MuseScore Studio 4.7.6, le programme de bureau dont le code source a servi à construire Melodraft.',
               'Vous débutez ? Un guide d’environ cinq minutes vous accompagne pour votre première partition, dans l’application même.',
             ],
           },
@@ -331,11 +331,11 @@ export default {
         ],
         question: {
           q: 'Est-ce que ça marche sur un Chromebook géré par l’école ?',
-          a: 'Cela devrait, si l’école laisse le navigateur ouvrir la page : il n’y a ni extension ni logiciel à ajouter. Notavia a été vérifié dans Chrome sur un ordinateur, pas encore sur un Chromebook.',
+          a: 'Cela devrait, si l’école laisse le navigateur ouvrir la page : il n’y a ni extension ni logiciel à ajouter. Melodraft a été vérifié dans Chrome sur un ordinateur, pas encore sur un Chromebook.',
         },
       },
       tablet: {
-        title: 'Éditeur de partitions pour iPad et tablette | Notavia',
+        title: 'Éditeur de partitions pour iPad et tablette | Melodraft',
         description:
           'Écrivez des partitions sur iPad ou sur une autre tablette, au doigt ou au stylet. Un éditeur de partitions complet dans le navigateur. Gratuit, sans rien installer.',
         heading: 'Un éditeur de partitions pour iPad et tablette',
@@ -348,7 +348,7 @@ export default {
           { term: 'Inscription', value: 'Aucune' },
         ],
         figure: {
-          alt: 'Notavia à la taille d’un iPad à l’horizontale, pendant la saisie des notes : sous la barre d’outils, une rangée de grandes touches avec les notes de do à si, un silence et des flèches, et la partition en dessous.',
+          alt: 'Melodraft à la taille d’un iPad à l’horizontale, pendant la saisie des notes : sous la barre d’outils, une rangée de grandes touches avec les notes de do à si, un silence et des flèches, et la partition en dessous.',
           caption: 'La saisie des notes à la taille d’un iPad, avec les touches tactiles.',
         },
         entries: [
@@ -369,17 +369,17 @@ export default {
             heading: 'À savoir avant de commencer',
             body: [
               'Safari ne donne pas le MIDI aux pages web : un clavier MIDI n’y fonctionne donc pas.',
-              'L’appareil sur lequel Notavia a été testé est un iPhone, dans Safari. Les écrans de tablette ont été vérifiés à la taille d’un iPad dans le navigateur d’un ordinateur, pas encore sur un iPad.',
+              'L’appareil sur lequel Melodraft a été testé est un iPhone, dans Safari. Les écrans de tablette ont été vérifiés à la taille d’un iPad dans le navigateur d’un ordinateur, pas encore sur un iPad.',
             ],
           },
         ],
         question: {
           q: 'Y a-t-il une application à télécharger sur l’App Store ?',
-          a: 'Non. Notavia tourne dans le navigateur : il n’y a donc rien à télécharger dans une boutique. Ouvrez la page et commencez à écrire.',
+          a: 'Non. Melodraft tourne dans le navigateur : il n’y a donc rien à télécharger dans une boutique. Ouvrez la page et commencez à écrire.',
         },
       },
       export: {
-        title: 'Exporter une partition en PDF, MIDI ou MP3 | Notavia',
+        title: 'Exporter une partition en PDF, MIDI ou MP3 | Melodraft',
         description:
           'Convertissez une partition .mscz ou MusicXML en PDF, MIDI, MP3, WAV et d’autres formats, dans votre navigateur. Rien n’est envoyé. Gratuit, sans inscription.',
         heading: 'Exporter une partition en PDF, MIDI ou MP3',
@@ -393,14 +393,14 @@ export default {
           { term: 'Inscription', value: 'Aucune' },
         ],
         figure: {
-          alt: 'La fenêtre d’exportation de Notavia par-dessus une partition : les parties à exporter à gauche et, à droite, le format, PDF, avec ses réglages.',
+          alt: 'La fenêtre d’exportation de Melodraft par-dessus une partition : les parties à exporter à gauche et, à droite, le format, PDF, avec ses réglages.',
           caption: 'La fenêtre d’exportation : quelles parties, quel format.',
         },
         entries: [
           {
             heading: 'Comment exporter',
             steps: [
-              'Ouvrez Notavia, puis votre partition : .mscz, MusicXML, MIDI et d’autres.',
+              'Ouvrez Melodraft, puis votre partition : .mscz, MusicXML, MIDI et d’autres.',
               'Cliquez sur « Exporter » et choisissez le format et les parties.',
               'Cliquez sur « Exporter… » dans la fenêtre. Le fichier est enregistré sur votre appareil.',
             ],
@@ -432,7 +432,7 @@ export default {
         },
       },
       musicxml: {
-        title: 'Convertir MusicXML en partition modifiable | Notavia',
+        title: 'Convertir MusicXML en partition modifiable | Melodraft',
         description:
           'Ouvrez un fichier MusicXML (.musicxml, .xml ou .mxl) dans le navigateur et obtenez une partition à écouter, modifier et imprimer. Gratuit, sans inscription.',
         heading: 'Convertir MusicXML en partition modifiable',
@@ -445,14 +445,14 @@ export default {
           { term: 'Inscription', value: 'Aucune' },
         ],
         figure: {
-          alt: 'Notavia avec le fichier ode-to-joy.musicxml ouvert : une mesure de la partition est sélectionnée, et le panneau des propriétés, à côté, montre ce qu’on peut changer.',
-          caption: 'Un fichier MusicXML ouvert dans Notavia, avec une mesure sélectionnée.',
+          alt: 'Melodraft avec le fichier ode-to-joy.musicxml ouvert : une mesure de la partition est sélectionnée, et le panneau des propriétés, à côté, montre ce qu’on peut changer.',
+          caption: 'Un fichier MusicXML ouvert dans Melodraft, avec une mesure sélectionnée.',
         },
         entries: [
           {
             heading: 'Comment le convertir',
             steps: [
-              'Ouvrez Notavia, cliquez sur « Ouvrir un autre fichier… » et choisissez le fichier .musicxml, .xml ou .mxl.',
+              'Ouvrez Melodraft, cliquez sur « Ouvrir un autre fichier… » et choisissez le fichier .musicxml, .xml ou .mxl.',
               'Changez ce qu’il faut : notes, armure, mesure, paroles, symboles d’accords, instruments, parties et mise en page.',
               'Enregistrez en .mscz, ou exportez en PDF, MIDI, audio ou de nouveau en MusicXML.',
             ],
@@ -460,7 +460,7 @@ export default {
           {
             heading: 'D’où vient le fichier',
             body: [
-              'MusicXML est le format par lequel les logiciels de notation s’échangent des partitions. Si le vôtre sait l’exporter, c’est avec ce fichier que la partition passe dans Notavia.',
+              'MusicXML est le format par lequel les logiciels de notation s’échangent des partitions. Si le vôtre sait l’exporter, c’est avec ce fichier que la partition passe dans Melodraft.',
             ],
           },
           {
@@ -472,15 +472,15 @@ export default {
         ],
         question: {
           q: 'Peut-il lire un PDF ou la photo d’une partition ?',
-          a: 'Non. Notavia ouvre des fichiers qui contiennent les notes elles-mêmes, comme MusicXML, MIDI et .mscz. Il ne lit pas la musique d’un PDF ni d’une image.',
+          a: 'Non. Melodraft ouvre des fichiers qui contiennent les notes elles-mêmes, comme MusicXML, MIDI et .mscz. Il ne lit pas la musique d’un PDF ni d’une image.',
         },
       },
     },
   },
   privacy: {
-    title: 'Confidentialité | Notavia',
-    description: 'Ce que le site de Notavia enregistre sur vous : rien, sauf si vous acceptez les cookies de Google Analytics. Comment changer votre choix.',
-    descriptionNone: 'Le site de Notavia ne dépose aucun cookie et ne charge aucun outil de mesure d’audience. Ni inscription, ni formulaire, ni publicité.',
+    title: 'Confidentialité | Melodraft',
+    description: 'Ce que le site de Melodraft enregistre sur vous : rien, sauf si vous acceptez les cookies de Google Analytics. Comment changer votre choix.',
+    descriptionNone: 'Le site de Melodraft ne dépose aucun cookie et ne charge aucun outil de mesure d’audience. Ni inscription, ni formulaire, ni publicité.',
     // A soft hyphen: where the word breaks when the phone is narrower than it (360 px).
     heading: 'Confiden­tialité',
     lead: {
@@ -547,8 +547,8 @@ export default {
     },
   },
   notFound: {
-    title: 'Page introuvable | Notavia',
-    description: 'Il n’y a pas de page à cette adresse sur le site de Notavia. Revenez à l’accueil ou ouvrez l’application.',
+    title: 'Page introuvable | Melodraft',
+    description: 'Il n’y a pas de page à cette adresse sur le site de Melodraft. Revenez à l’accueil ou ouvrez l’application.',
     heading: 'Pas sur ce disque',
     lead: 'Il n’y a pas de page à cette adresse. Elle a peut-être changé de place, ou une lettre est fausse.',
     facts: {
@@ -559,7 +559,7 @@ export default {
     ways: {
       heading: 'Où aller',
       home: 'Revenir à l’accueil',
-      homeDetail: 'Ce qu’est Notavia et ce qu’il fait.',
+      homeDetail: 'Ce qu’est Melodraft et ce qu’il fait.',
       appDetail: 'L’éditeur de partitions lui-même, gratuit et sans inscription.',
     },
   },
@@ -573,11 +573,11 @@ export default {
     settings: 'Gérer les cookies',
   },
   footer: {
-    free: 'Notavia est gratuit et open source. Il n’y a ni inscription ni offre payante.',
+    free: 'Melodraft est gratuit et open source. Il n’y a ni inscription ni offre payante.',
     origin:
-      'Notavia est construit à partir du code source de MuseScore Studio 4.7.6, distribué sous licence GPL-3.0. Notavia est lui aussi sous licence GPL-3.0.',
-    affiliation: 'Notavia est un projet indépendant, ni affilié à Muse Group ni approuvé par Muse Group.',
-    trademark: 'MuseScore est une marque de MuseScore Limited, citée ici uniquement pour dire d’où vient Notavia.',
+      'Melodraft est construit à partir du code source de MuseScore Studio 4.7.6, distribué sous licence GPL-3.0. Melodraft est lui aussi sous licence GPL-3.0.',
+    affiliation: 'Melodraft est un projet indépendant, ni affilié à Muse Group ni approuvé par Muse Group.',
+    trademark: 'MuseScore est une marque de MuseScore Limited, citée ici uniquement pour dire d’où vient Melodraft.',
     source: 'Code source complet',
     license: 'GNU General Public License v3.0 (en anglais)',
   },

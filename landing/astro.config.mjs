@@ -3,8 +3,8 @@ import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 import { LOCALES, DEFAULT_LOCALE, LANG_TAGS } from './src/i18n/locales.ts';
 
-// SITE_URL is the landing address. Until the domain is chosen, the build uses a placeholder.
-const site = process.env.SITE_URL || 'https://notavia.example';
+// SITE_URL is the landing address. The release build asks for it; an ordinary build uses the domain of 2026-12-16.
+const site = process.env.SITE_URL || 'https://melodraft.com';
 
 export default defineConfig({
   site,

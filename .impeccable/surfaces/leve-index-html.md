@@ -5,7 +5,7 @@ primary_target: "leve/index.html"
 related_targets: ["leve/src/style.css","leve/src/main.ts"]
 ---
 
-# App leve do Notavia: o editor
+# App leve do Melodraft: o editor
 
 ## Scope
 
@@ -13,7 +13,7 @@ related_targets: ["leve/src/style.css","leve/src/main.ts"]
 - Público: quem não pode instalar um programa, em Chromebook, computador de escola ou de trabalho, tablet e celular; mouse e teclado, e toque.
 - Trabalho de quem usa: abrir uma partitura, ver, tocar e exportar (primeira entrega); depois, escrever e editar com todas as funções do MuseScore Studio 4.7.6.
 - O que tem de caber: os menus do MuseScore (Arquivo a Ajuda), as áreas Início, Partitura e Publicar, as partituras abertas, tocar e andamento, zoom, desfazer e refazer, a barra de entrada de notas, os painéis (Paletas, Layout, Propriedades, Filtro de seleção, Mixer, Teclado de piano, Linha do tempo) e a descrição do que está selecionado.
-- Restrições: menus, nomes e atalhos são os do MuseScore; a arrumação e a aparência são do Notavia. O mundo visual é o de `DESIGN.md` (a landing), em modo de uso: ele empresta tipo, cores, densidade e um gesto de assinatura, e nunca a navegação nem os controles. Alvos de toque de 44 px no tablet e no celular. O que ainda não existe aparece desligado.
+- Restrições: menus, nomes e atalhos são os do MuseScore; a arrumação e a aparência são do Melodraft. O mundo visual é o de `DESIGN.md` (a landing), em modo de uso: ele empresta tipo, cores, densidade e um gesto de assinatura, e nunca a navegação nem os controles. Alvos de toque de 44 px no tablet e no celular. O que ainda não existe aparece desligado.
 - Não pode parecer: cópia da tela do Qt, nem a landing vestida de app.
 
 ## Direções (L3a, 2026-11-15)

@@ -1,6 +1,6 @@
-# Landing page do Notavia
+# Landing page do Melodraft
 
-A página de entrada do Notavia, para o Google mostrar a qualquer pessoa no mundo e levar o visitante a abrir o app. Fica em `landing/` e é separada do trabalho de paridade (`docs/PARIDADE.md`, que os agentes da landing **não** leem, salvo a seção "Estado" na tarefa L4).
+A página de entrada do Melodraft (até 2026-12-16, Notavia), para o Google mostrar a qualquer pessoa no mundo e levar o visitante a abrir o app. Fica em `landing/` e é separada do trabalho de paridade (`docs/PARIDADE.md`, que os agentes da landing **não** leem, salvo a seção "Estado" na tarefa L4).
 
 O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Mantenha este arquivo curto: uma linha por tarefa pronta em "Estado".
 
@@ -8,7 +8,7 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 **Ao começar o `/landing`, o orquestrador lembra o usuário da lista "Pendentes com o usuário" (logo abaixo), em poucas linhas, antes da primeira tarefa (pedido do usuário em 2026-12-13).**
 
-A fila de tarefas sozinhas acabou (L44, 2026-12-16). O domínio `melodraft.com` está registrado desde 2026-12-16. A L45 está feita. **A próxima é a L46**, sozinha; depois a L47, sozinha, e a L11, com o usuário.
+A fila de tarefas sozinhas acabou (L44, 2026-12-16). O domínio `melodraft.com` está registrado desde 2026-12-16. A L45 e a L46 estão feitas: a landing e os textos do projeto já dizem Melodraft. **A próxima é a L47**, sozinha (a troca do nome no app leve); depois, a regravação do clipe, das capturas e das imagens `og`, que ainda mostram o app com o nome antigo, e a L11, com o usuário.
 
 ### O nome novo: Melodraft (decisão do usuário em 2026-12-16)
 
@@ -22,16 +22,16 @@ O Notavia passa a se chamar **Melodraft**, para atender o mundo todo: `notavia.i
 
 Anotados em 2026-12-13, depois da rodada de SEO e GEO; nenhum é tarefa de agente sozinho. Quando um for feito, risque-o aqui e registre em "Estado".
 
-1. **Publicar (L11)** e, no mesmo dia, cadastrar o site no Google Search Console e no Bing Webmaster Tools (o índice do Bing alimenta o ChatGPT e o Copilot), enviando o sitemap nos dois. Ligar o **IndexNow** no deploy (arquivo de chave na raiz e um aviso a cada publicação), para o Bing ver as mudanças na hora. Sem publicar, nenhuma melhoria de SEO tem efeito: hoje o build ainda usa `https://notavia.example`.
+1. **Publicar (L11)** e, no mesmo dia, cadastrar o site no Google Search Console e no Bing Webmaster Tools (o índice do Bing alimenta o ChatGPT e o Copilot), enviando o sitemap nos dois. Ligar o **IndexNow** no deploy (arquivo de chave na raiz e um aviso a cada publicação), para o Bing ver as mudanças na hora. Sem publicar, nenhuma melhoria de SEO tem efeito.
 2. ~~Dar o link do repositório no GitHub~~ **Feito (travava a L11;** decisão de 2026-12-15): é para onde apontam todos os links "código-fonte completo" da landing (`PUBLIC_SOURCE_URL`); sem ele o `build:release` para. O repositório precisa ser público, ter o código que corresponde ao app publicado (a GPL pede isso a quem distribui o programa) e um README que diga o que é, a origem e a licença. **Feito em 2026-12-16** (o usuário decidiu abrir o código e proteger o nome): o README do Notavia, `TRADEMARK.md` (regras do nome e do logo) e a varredura de segredos no histórico (688 commits, nada achado). O repositório é https://github.com/maxueljunior/NotaviaScore, público desde 2026-12-16, e é o valor de `PUBLIC_SOURCE_URL`. O app já tem o link e as licenças (L15 de `docs/LEVE.md`).
 3. **Menções fora do site, o que mais pesa em GEO:** cadastro no AlternativeTo (como alternativa a editores de partitura conhecidos), no Product Hunt, um "Show HN" no Hacker News, e posts honestos em comunidades de música, seguindo as regras de autopromoção de cada uma. Só o usuário pode publicar em nome do projeto.
 4. **Medir depois de publicar:** Core Web Vitals de campo (PageSpeed/CrUX, não só o Lighthouse local), o Analytics quando houver o ID, e as visitas vindas de IAs (chatgpt.com, perplexity.ai e outras).
-5. **Decidir o que o app (https://notavia.pages.dev, ou `app.notavia.<tld>`) mostra aos buscadores:** título e descrição próprios, ou `noindex` para não competir com a landing. Ainda não foi olhado.
+5. **Decidir o que o app (https://app.melodraft.com, e também https://notavia.pages.dev) mostra aos buscadores:** título e descrição próprios, ou `noindex` para não competir com a landing. Ainda não foi olhado.
 6. ~~Decidir os achados da L37.~~ Respondido em 2026-12-16 (ver "Decisões do usuário"): vira a L44.
 
 Lembrar também, sem ser tarefa: o FAQ não gera resultado especial no Google para sites comuns desde 2023 (o ganho é o texto visível, o Bing e as IAs), e o `llms.txt` não tem uso confirmado por nenhum buscador grande (custa pouco, fica). A regra de "MuseScore" só no texto (ver "Regras fixas") deixa de fora a busca "musescore online": é escolha consciente, contra risco de marca; o uso descritivo ("abre arquivos do MuseScore, .mscz") é o caminho seguro.
 
-A L11 espera porque a landing só vai ao ar quando o usuário decidir soltá-la, depois de haver o repositório público próprio do Notavia (ver "Decisões do usuário", 2026-11-15) e o domínio. O ID do Analytics não segura a publicação.
+A L11 espera porque a landing só vai ao ar quando o usuário decidir soltá-la, e o domínio e o repositório público já existem (2026-12-16). O ID do Analytics não segura a publicação.
 
 ## Decisões do usuário (2026-11-14)
 
@@ -73,19 +73,19 @@ A L11 espera porque a landing só vai ao ar quando o usuário decidir soltá-la,
 
 ## Regras fixas
 
-- **Só afirmações verdadeiras.** Nada de depoimento, número de usuários, comparação ou função inventada. Desde 2026-12-15 a landing fala da **versão leve**: o que ela faz está em `docs/LEVE.md` ("Onde estamos" e "Decisões tomadas"), conferido no próprio app (`leve/`, ou https://notavia.pages.dev). `docs/PARIDADE.md` descreve o protótipo e não serve mais de prova, também onde as tarefas abaixo (L40) o citam.
+- **Só afirmações verdadeiras.** Nada de depoimento, número de usuários, comparação ou função inventada. Desde 2026-12-15 a landing fala da **versão leve**: o que ela faz está em `docs/LEVE.md` ("Onde estamos" e "Decisões tomadas"), conferido no próprio app (`leve/`, ou https://app.melodraft.com). `docs/PARIDADE.md` descreve o protótipo e não serve mais de prova, também onde as tarefas abaixo (L40) o citam.
 - **Grátis, MuseScore e GPL** (texto obrigatório, em todas as línguas; o texto da licença sempre em inglês):
   - grátis e de código aberto, sem cadastro, sem plano pago;
-  - feito do código do MuseScore Studio 4.7.6, sob a GPL-3.0; o Notavia também é GPL-3.0;
+  - feito do código do MuseScore Studio 4.7.6, sob a GPL-3.0; o Melodraft também é GPL-3.0;
   - projeto independente, não afiliado nem endossado pela Muse Group;
   - o código-fonte completo está no repositório do projeto no GitHub (decisão de 2026-12-15). O endereço vem só de `PUBLIC_SOURCE_URL`, usada na página principal, na `open-source`, no rodapé, no JSON-LD (`sameAs`) e no `llms.txt`. Não inventar o endereço nem dizer o que há lá além do código completo;
   - "MuseScore" só em texto, para dizer a origem: sem logotipo, e sem o nome no título, no domínio ou no nome do produto. Dizer que a marca é do seu dono (conferir o titular no site do MuseScore antes de escrever).
 - **Impeccable:** rodar `.claude/skills/impeccable/scripts/impeccable.cmd context` uma vez por sessão; ler `reference/craft-floor.md` antes de qualquer edição de interface; nunca copiar o contrato de direção para o código ou para o que vai ao navegador.
-- **Marca que já existe:** `tools/engine-probe/site/icon.svg` (o N de duas notas, teal `#14b8a6` → `#0f4c5c`).
+- **Marca:** o nome é Melodraft e o ícone é `landing/brand/melodraft-icon.svg` (o M de duas notas). Na landing ele é desenhado em `public/favicon.svg` e em `src/components/Mark.astro`: mudar os três juntos. O número de catálogo é "MLD 4.7.6" (era "NTV"). Ficam com o nome antigo, de propósito: o repositório (`NotaviaScore`), a pasta `~/.config/notavia/` e a chave `notavia-consent` do `localStorage`.
 - **Variáveis:** `SITE_URL` (endereço da landing), `PUBLIC_APP_URL` (endereço do app, o destino do botão principal), `PUBLIC_SOURCE_URL` (o repositório no GitHub, com o código-fonte completo), `PUBLIC_GA_ID` (sem ele, nem banner de cookies nem Analytics). O `build:release` para se faltar uma das três primeiras.
-- **Domínio e ID do Analytics ficam para o fim** (decisão do usuário em 2026-11-14: "vamos focar primeiro em fazer tudo"). Nenhuma tarefa de L2 a L10 para por causa deles nem pergunta por eles. Sem as variáveis, o build comum usa `https://notavia.example`, `https://notavia.pages.dev` (o app de verdade, desde a L42) e `https://source.notavia.example`; a L7 é construída e testada com um ID de teste (`G-TEST000000`) passado só no teste. Os valores reais entram na L11.
+- **Domínio e ID do Analytics ficam para o fim** (decisão do usuário em 2026-11-14: "vamos focar primeiro em fazer tudo"). Nenhuma tarefa de L2 a L10 para por causa deles nem pergunta por eles. Sem as variáveis, o build comum usa os endereços de verdade (desde a L46): `https://melodraft.com`, `https://app.melodraft.com` e `https://github.com/maxueljunior/NotaviaScore`; a L7 é construída e testada com um ID de teste (`G-TEST000000`) passado só no teste. Os valores reais entram na L11.
 - **Idiomas no código:** `en` (raiz), `pt-br`, `es`, `fr`, `de`, `ja`, `zh-cn`.
-- **Git:** branch `main`, sem push. Commit só destes caminhos, um por um no `git add`: `landing/`, `PRODUCT.md`, `DESIGN.md`, `.impeccable/` (o que o impeccable manda versionar), `docs/LANDING.md`, `docs/COOLIFY.md`, `.claude/commands/landing.md`. Há trabalho de paridade pela metade na árvore: nunca `git add -A` nem `git add .`.
+- **Git:** branch `main`, sem push. Commit só destes caminhos, um por um no `git add`: `landing/`, `PRODUCT.md`, `DESIGN.md`, `.impeccable/` (o que o impeccable manda versionar), `docs/LANDING.md`, `docs/COOLIFY.md`, `.claude/commands/landing.md` (e, na troca do nome, `README.md` e `TRADEMARK.md`). Há trabalho de paridade pela metade na árvore: nunca `git add -A` nem `git add .`.
 - **Máquina:** uma tarefa pesada por vez. Saída de comandos longos vai para arquivo; ler com Read e procurar com Grep, não com pipes no shell.
 
 ## Tarefas
@@ -213,7 +213,7 @@ A L11 espera porque a landing só vai ao ar quando o usuário decidir soltá-la,
   5. **P2, Lado C em 820 e 1024 px:** o "C" gigante não passa por cima da primeira pergunta.
   6. **P2, contracapa com o espaçamento da WCAG 1.4.12:** a frase do iPhone não sai cortada em telas estreitas (es a 360 px; es, pt-br, de e ja a 320).
 - **L45, com o usuário. O ícone do Melodraft (decisão de 2026-12-16).** Perguntar primeiro se a pesquisa de marca achou algo. Depois mostrar três ou quatro ícones com "M" em HTML, sem custo, na paleta Cobalto e tangerina, também em 16, 32 e 180 px, ao lado do "N" de hoje. O usuário escolhe. *Conferir:* a escolha registrada em "Decisões do usuário". **Feita** (2026-12-16).
-- **L46, sozinha. A troca do nome na landing e nos textos do projeto.** Notavia vira Melodraft em `landing/` (sete idiomas, SEO, dados estruturados, `llms.txt`, imagens `og`, ícone), `README.md`, `TRADEMARK.md`, `DESIGN.md`, `PRODUCT.md` e `.claude/commands/`. Conferir gramática e quebras de linha com o nome mais longo. O clipe e as capturas mostram o app: regravar só depois da L47. *Conferir:* build, todas as checagens de `landing/scripts/`, e nenhum "Notavia" visível nos sete idiomas.
+- **L46, sozinha. A troca do nome na landing e nos textos do projeto.** Notavia vira Melodraft em `landing/` (sete idiomas, SEO, dados estruturados, `llms.txt`, imagens `og`, ícone), `README.md`, `TRADEMARK.md`, `DESIGN.md`, `PRODUCT.md` e `.claude/commands/`. Conferir gramática e quebras de linha com o nome mais longo. O clipe e as capturas mostram o app: regravar só depois da L47. *Conferir:* build, todas as checagens de `landing/scripts/`, e nenhum "Notavia" visível nos sete idiomas. **Feita** (ver "Estado").
 - **L47, sozinha. A troca do nome no app leve** (exceção à regra de caminhos: pode mexer em `leve/`, `tools/leve/`, `tests/` e no clipe `video_made_with.mp4`). Textos, título, manifesto, ícone, avisos (`notices.mjs`), "NTV" na barra e o clipe do fim do vídeo com o ícone novo. **Não mudar os nomes internos** (`notavia-leve` e os outros bancos, caches e ids de armazenamento, o formato da área de transferência): mudá-los apagaria o que o usuário guardou. Propor no relatório como levar as partituras de `notavia.pages.dev` para `app.melodraft.com`, e depois regravar o clipe e as capturas da landing. Sem publicar. *Conferir:* `npm test`, `npm run test:leve` e as telas nos três tamanhos.
 
   *Conferir:* cada item visto no build (não só no `dev`), nos tamanhos e idiomas citados; a checagem da 1.4.12 que falhou na L37 passa; `npm run build`, `check:seo`, `check:notices`, `check:consent`, `check-nobreak` e `check-focus` nos sete idiomas, `check-first-screen` contra o build de antes. **Feita** (ver "Estado").
@@ -453,3 +453,15 @@ Antes de devolver PRONTO: atualize "Próxima tarefa" e acrescente uma linha em "
   **Checagens:** `check-motion.mjs`, nova, cobre a faixa, a tinta, o disco e as letras, e falha no build de antes. `check-first-screen` agora mede o espaçamento nos sete idiomas e também a 320 px. `DESIGN.md` e `.impeccable/design.json` acompanham.
 
   *Conferido, no build:* `npm run build` (0 erros), `check:seo`, `check:notices`, `check:consent` (45 de 45); nos sete idiomas, `check-nobreak`, `check-focus` (3126 anéis), `check-sides`, `check-motion`, `shots-i18n` e `check-first-screen` (as 17 telas e o espaçamento); `check-clip` em inglês; `impeccable detect` só com o "gradient text" já aprovado. Contra o build de antes, a primeira tela parada e com movimento reduzido é a mesma (até 2 níveis de cor em pixels esparsos), e puxada só muda o quadro do clipe, que estava tocando. Capturas vistas: a contracapa em 1440, 820 e 390, a C4 em de e ja a 820 e 1024, o fim da contracapa com o espaçamento em es, pt-br, de e ja, e a página de exportar em 1440, 820, 390 e 320. O `check-focus` e o `shots-i18n` rodaram antes do último ajuste, que só muda a largura máxima do título dos lados. Não conferido: Safari, Firefox, aparelhos, e as frases novas da C4 por falantes nativos.
+- **L46 (2026-12-16):** Notavia virou Melodraft na landing (sete idiomas, títulos, dados estruturados, `llms.txt`, `og`) e no `README.md`, `TRADEMARK.md`, `PRODUCT.md`, `DESIGN.md`, `.impeccable/`, `docs/COOLIFY.md` (parte da landing) e comandos.
+
+  1. **Capa:** "Melo / draft", no mesmo corpo de antes. No celular deitado, a frase e a nota foram um pouco para a direita, porque "Melo" é mais largo que "Nota".
+  2. **Ícone:** o M de duas notas, com uma cabeça em tangerina, na capa, no cabeçalho, no disco e no `favicon.svg` (que é também o logo dos dados estruturados). O desenho dentro das páginas é `src/components/Mark.astro`.
+  3. **Número de catálogo:** "NTV 4.7.6" passou a "MLD 4.7.6". É uma escolha do agente; a L47 deve usar a mesma sigla na barra do app.
+  4. **Rótulo do disco:** o texto em volta foi refeito para fechar a volta; com o nome novo, ele terminava cortado no meio de "MELODRAFT".
+  5. **Título em francês:** passou de 60 caracteres e virou "Melodraft : éditeur de partitions gratuit dans le navigateur".
+  6. **Endereços padrão do build:** `melodraft.com`, `app.melodraft.com` e o repositório no GitHub. O `build:release` continua exigindo as três variáveis.
+
+  *Ficam com o nome antigo:* o repositório (`NotaviaScore`, cujo endereço aparece escrito na `open-source`), a chave `notavia-consent`, a pasta `~/.config/notavia/` e o que mostra o app (clipe, capturas e a parte do app nas imagens `og`), até a L47 e a regravação. `docs/LEVE.md`, `docs/TABLET.md` e os outros planos não foram mudados.
+
+  *Conferido, no build:* `npm run build` (0 erros), `check:seo`, `check:notices`, `check:consent` (45 de 45); nos sete idiomas, `check-nobreak`, `check-first-screen` (telas e espaçamento), `check-motion`, `check-sides`, `shots-zoom`, `shots-portrait`, `shots-i18n` e `check-focus` (3126 anéis); `check-clip` e `shots.mjs` em inglês; `check-menus` em en, de e ja; `impeccable detect` só com o "gradient text" já aprovado. Nenhum "Notavia" nem "NTV" nos arquivos do `dist`, fora o endereço do repositório e a chave do consentimento. Capturas vistas em parte: a primeira tela em vários tamanhos (en, de, fr, ja), páginas inteiras em de, ja e en, a `open-source` em de e ja, o rótulo do disco e quatro das sete imagens `og`. As checagens de navegador rodaram antes do título novo em francês e das imagens `og`, que não mudam a página. Não conferido: a imagem Docker, Safari, Firefox, aparelhos e os textos por falantes nativos.

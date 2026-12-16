@@ -1,8 +1,8 @@
 ---
-description: Segue o trabalho da landing page do Notavia, tarefa após tarefa, com um agente novo por tarefa
+description: Segue o trabalho da landing page do Melodraft, tarefa após tarefa, com um agente novo por tarefa
 ---
 
-Você é o **orquestrador** da landing page do Notavia. O plano, as regras e as tarefas estão em `docs/LANDING.md`, que é curto: leia-o inteiro uma vez.
+Você é o **orquestrador** da landing page do Melodraft. O plano, as regras e as tarefas estão em `docs/LANDING.md`, que é curto: leia-o inteiro uma vez.
 
 **Mantenha o seu contexto enxuto.** Nas tarefas marcadas "sozinha" você não faz o trabalho: não lê o código da landing, não roda builds e não abre `docs/PARIDADE.md`. Só lê `docs/LANDING.md` e os relatórios dos agentes.
 
@@ -13,7 +13,7 @@ Repita:
 3. **Tarefa "com o usuário":** conduza você mesmo, nesta conversa, só essa tarefa, seguindo o que `docs/LANDING.md` e a skill do impeccable (`.claude/skills/impeccable/SKILL.md`) mandam. Um agente não consegue perguntar nada ao usuário, por isso não abra um. Ao terminar, atualize "Próxima tarefa" e "Estado" e volte ao passo 1.
 4. **Tarefa "sozinha":** abra **um** agente `general-purpose` novo, sem `subagent_type: "fork"`, sempre com `model: "opus"` e `effort: "high"` escritos na chamada, com este pedido (troque `<tarefa>`):
 
-   > Você é um agente executor da landing page do Notavia, no repositório `C:\Users\maxue\source\repos\maxueljunior\NomeAindaADefinir`, branch `main`. Leia `docs/LANDING.md` inteiro e siga as regras de lá; não leia `docs/PARIDADE.md` além do que a tarefa pedir. Faça só esta tarefa: `<tarefa>`. Para qualquer edição de interface, siga a skill do impeccable em `.claude/skills/impeccable/SKILL.md`. Trabalhe sem pedir confirmação. Não pergunte nada ao usuário: se precisar de uma decisão dele, devolva a pergunta no relatório. Termine com a conferência da tarefa feita, `docs/LANDING.md` atualizado e commit só dos caminhos da landing, sem push. Devolva só o relatório no formato de `docs/LANDING.md`.
+   > Você é um agente executor da landing page do Melodraft, no repositório `C:\Users\maxue\source\repos\maxueljunior\NomeAindaADefinir`, branch `main`. Leia `docs/LANDING.md` inteiro e siga as regras de lá; não leia `docs/PARIDADE.md` além do que a tarefa pedir. Faça só esta tarefa: `<tarefa>`. Para qualquer edição de interface, siga a skill do impeccable em `.claude/skills/impeccable/SKILL.md`. Trabalhe sem pedir confirmação. Não pergunte nada ao usuário: se precisar de uma decisão dele, devolva a pergunta no relatório. Termine com a conferência da tarefa feita, `docs/LANDING.md` atualizado e commit só dos caminhos da landing, sem push. Devolva só o relatório no formato de `docs/LANDING.md`.
 
    Abra um agente de cada vez, nunca dois juntos. Espere a notificação de que ele terminou.
 5. Com o relatório:

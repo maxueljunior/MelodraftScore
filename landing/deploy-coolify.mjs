@@ -10,7 +10,7 @@
 //
 // Reads its settings from ~/.config/notavia/coolify-landing.env (outside the repository, never committed):
 //   COOLIFY_URL, COOLIFY_TOKEN (a token with write and deploy), COOLIFY_APP_UUID (the landing's resource),
-//   IMAGE (e.g. docker.io/<user>/notavia-landing), SITE_URL (https://notavia.<tld>),
+//   IMAGE (e.g. docker.io/<user>/melodraft-landing), SITE_URL (https://melodraft.com),
 //   PUBLIC_APP_URL (the app's address), PUBLIC_SOURCE_URL (the project's repository on GitHub), and PUBLIC_GA_ID (optional: without it, no banner, no Analytics).
 // Needs "docker login" to the registry of IMAGE on this computer.
 //

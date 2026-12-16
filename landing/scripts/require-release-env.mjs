@@ -1,7 +1,6 @@
-// The release build (`npm run build:release`, the one that is published) refuses to run on the placeholder
-// addresses: without PUBLIC_SOURCE_URL the page would ship a GPL source link that leads nowhere, without SITE_URL
-// canonical, hreflang and og URLs on a domain that does not exist, and the app's address (PUBLIC_APP_URL) is said, not
-// assumed. `npm run build` keeps the defaults for local work and the checks.
+// The release build (`npm run build:release`, the one that is published) refuses to run unless the three addresses are
+// said, not assumed: PUBLIC_SOURCE_URL (the GPL source link), SITE_URL (canonical, hreflang and og URLs) and
+// PUBLIC_APP_URL (the main button). `npm run build` keeps the defaults for local work and the checks.
 const required = ['SITE_URL', 'PUBLIC_APP_URL', 'PUBLIC_SOURCE_URL'];
 const problems = [];
 for (const name of required) {
