@@ -8,7 +8,7 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 **Ao começar o `/landing`, o orquestrador lembra o usuário da lista "Pendentes com o usuário" (logo abaixo), em poucas linhas, antes da primeira tarefa (pedido do usuário em 2026-12-13).**
 
-**L38** (sozinha): o registro da rodada 21st.dev, que o usuário aprovou inteira e mandou para a `paridade` em 2026-12-13 (`DESIGN.md`, `.impeccable/design.json` e a linha em "Estado"; ver a tarefa). Depois a **L39**, a **L40** e a **L41** (sozinhas): SEO e GEO, dados estruturados e as páginas de intenção. Por último a **L37** de novo: ela já rodou em 2026-12-13 (commit `6445dff`, `ship`, um P3), antes de a rodada 21st.dev chegar à `paridade`; refeita depois da L41, cobre a rodada e as páginas novas e não abre lote nem auditoria nova (decisão do usuário em 2026-11-18). Feita a L37, a próxima é a L11. A L36 já está feita (commit `b55dcae`).
+**L39** (sozinha): os dados estruturados que faltam. Depois a **L40** e a **L41** (sozinhas): as páginas de intenção. Por último a **L37** de novo: ela já rodou em 2026-12-13 (commit `6445dff`, `ship`, um P3), antes de a rodada 21st.dev chegar à `paridade`; refeita depois da L41, cobre a rodada e as páginas novas e não abre lote nem auditoria nova (decisão do usuário em 2026-11-18). Feita a L37, a próxima é a L11. A L36 já está feita (commit `b55dcae`) e a L38 também (ver "Estado": ela achou um defeito da rodada, as últimas faixas dos Lados A e B escondidas no tablet deitado, ainda sem tarefa).
 
 ### Pendentes com o usuário (lembrar a cada `/landing`)
 
@@ -137,7 +137,7 @@ A L11 espera porque a landing só vai ao ar quando o usuário decidir soltá-la,
 
   Aprovado, o `impeccable-documenter` grava as peças em `DESIGN.md` e `.impeccable/design.json`, e a linha vai a "Estado". O merge na `paridade` só com o OK do usuário.
 
-  *Conferir:* `check-first-screen` e `check-focus`, que estavam rodando quando a rodada foi enviada, contra o build de antes (o japonês já falhava na primeira tela antes da rodada).
+  *Conferir:* `check-first-screen` e `check-focus`, que estavam rodando quando a rodada foi enviada, contra o build de antes (o japonês já falhava na primeira tela antes da rodada). **Feita** (ver "Estado").
 
   *Conferido na rodada:* `npm run build` (0 erros), `check:seo` (21 páginas, `FAQPage` igual ao texto visível, `llms.txt`), `check:notices`, `check:consent`, `check-clip`, `check-menus`, `check-nobreak` nos sete idiomas; movimento reduzido (nada se mexe) e toque (nenhum efeito de mouse); CLS 0 e LCP igual, ~6 KB de JS a mais, adiado; `check` do 21st.dev sem erros (6 sugestões aceitas como estão).
 - **L39, sozinha. Dados estruturados que faltam (SEO e GEO, decisão de 2026-12-13).** Em `landing/src/layouts/Base.astro`, nos sete idiomas:
@@ -273,3 +273,20 @@ Antes de devolver PRONTO: atualize "Próxima tarefa" e acrescente uma linha em "
   - não rodaram `verify-a35.mjs`, o Lighthouse nem a sobreposição do avaliador B no navegador.
 
   Nada disso mudou desde a L35, que rodou tudo: a L36 só trocou espaços. Também não conferidos: Safari, Firefox e leitor de tela de verdade. As capturas do revisor foram apagadas ao fim, e não sobrou nenhum servidor nem Chrome do Playwright.
+- **L38 (2026-12-15):** o registro da rodada 21st.dev, sem mexer na página. O `impeccable-documenter` juntou as sete peças ao `DESIGN.md` e ao `.impeccable/design.json`, mantendo o resto:
+  - seções novas para a faixa obi, o disco (lá "the Vinyl", porque "the Record" já é a janela do app), os lados como envelopes, as perguntas do Lado C e o movimento da contracapa e do ponteiro;
+  - três regras ajustadas ao que foi construído. O tangerina continua a cor da única ação, mais a obi e o cursor de reprodução, que não são controles. O "sem gradiente" ganha três exceções com nome: o brilho do adesivo, o anel do disco e a tinta das notas. O texto em gradiente das notas fica escrito como exceção aprovada só para ele;
+  - no `design.json`, as sombras, os movimentos, o ponto de quebra do empilhamento e três peças de exemplo (obi, lado, pergunta), vistas renderizadas no navegador. São 9 peças, e as regras são iguais às do `DESIGN.md` (conferido por script).
+
+  *Conferido:*
+  - `check-focus` nos sete idiomas (servidor com a regra 404 na porta 4322): 1241 anéis, nenhum problema; o adesivo e o carimbo em inglês a 1440 vistos em captura.
+  - `check-first-screen` nos sete idiomas (as telas) e o espaçamento da 1.4.12: tudo ok, também em japonês. Por isso não foi preciso comparar com o build de antes.
+  - `npm run build`, `check:seo`, `check:notices`.
+  - `impeccable detect` em `landing/src`: só o "gradient text" das notas, já aprovado.
+
+  **Achados da rodada, não corrigidos** (fora desta tarefa):
+  - **P1, as últimas faixas dos Lados A e B nunca aparecem no tablet deitado.** Os lados empilham de 861 × 760 para cima; um lado mais alto que a tela para no alto, e o seguinte cobre o pé dele. Medido rolando a página inteira: em 1024 × 768 a A6, a A7, a B7 e a B8 nunca ficam inteiras à vista em inglês e japonês, e em alemão também a B6; da A7 em inglês ("A finger, or a pen", a faixa que fala do tablet) não aparece nada. Igual em 861 × 760, 1093 × 800 e 1112 × 834, com uma ou outra faixa a mais ou a menos. Em 1180 × 820, 1280 × 800, 1366 × 768, 1440 × 900, 1920 × 1080 e 1024 × 1366 todas aparecem. Correção possível: empilhar só quando o lado cabe na tela (medido pelo script), ou prender o lado alto pelo pé.
+  - **P3, as respostas do Lado C em japonês** (`.faq__a`) não estão na quebra por frase de `global.css`: o `word-break` calculado é `normal`.
+  - **Para a L37 olhar:** no toque não há como parar a obi sem o movimento reduzido (ela só para com o mouse em cima), e o vão do Lado B, já anotado.
+
+  Não conferido: Safari, Firefox, iPad de verdade.

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-17T12:16:03.140Z",
+  "generatedAt": "2026-12-16T00:24:23.273Z",
   "title": "Design System: Notavia",
   "extensions": {
     "colorMeta": {
@@ -173,7 +173,7 @@
     "typographyMeta": {
       "wordmark": {
         "displayName": "Wordmark",
-        "purpose": "\"Nota / via\" on the cover only, ink on cobalt, aria-hidden (2.0:1 by the palette the user chose in 2026-11-17)."
+        "purpose": "\"Nota / via\" on the cover only, its letters widening to 84% under the pointer, ink on cobalt, aria-hidden (2.0:1 by the palette the user chose in 2026-11-17)."
       },
       "display": {
         "displayName": "Display",
@@ -181,7 +181,7 @@
       },
       "headline": {
         "displayName": "Headline",
-        "purpose": "Side A / Side B headings, side title in cobalt."
+        "purpose": "Side A, Side B and Side C headings, side title in cobalt."
       },
       "tagline": {
         "displayName": "Tagline",
@@ -189,7 +189,7 @@
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Track titles."
+        "purpose": "Track titles and the questions of Side C."
       },
       "lead": {
         "displayName": "Lead",
@@ -222,6 +222,14 @@
       "body-zh": {
         "displayName": "Body (Chinese)",
         "purpose": "Chinese running text: Latin in Archivo, the rest in the visitor's system gothic; nothing is downloaded."
+      },
+      "side-letter": {
+        "displayName": "Side Letter",
+        "purpose": "The huge A, B or C on each side's sleeve: a 2px cobalt outline, no fill, aria-hidden. clamp(84px, 22vw, 150px) at 860px and below."
+      },
+      "obi": {
+        "displayName": "Obi",
+        "purpose": "The words on the tangerine paper band, uppercase, ink on tangerine."
       }
     },
     "shadows": [
@@ -244,6 +252,21 @@
         "name": "card-on-paper",
         "value": "0 24px 48px rgb(13 17 32 / 0.18), 0 2px 6px rgb(13 17 32 / 0.12)",
         "purpose": "Back of the jacket and insert pages."
+      },
+      {
+        "name": "side-sleeve",
+        "value": "0 -1px 0 rgb(13 17 32 / 0.08), 0 -16px 36px -22px rgb(13 17 32 / 0.4)",
+        "purpose": "A side of the back cover, cast upward onto the sleeve it slides over."
+      },
+      {
+        "name": "obi",
+        "value": "0 10px 24px rgb(13 17 32 / 0.18)",
+        "purpose": "The tangerine paper band across the page."
+      },
+      {
+        "name": "vinyl",
+        "value": "0 18px 40px rgb(13 17 32 / 0.35)",
+        "purpose": "The black disc behind the back card."
       },
       {
         "name": "sticker",
@@ -293,14 +316,64 @@
         "purpose": "Sticker and stamp hover; active scale 0.98."
       },
       {
+        "name": "sticker-magnet",
+        "value": "translate up to 28% of the distance to the pointer, within 0.95 of the width; eases at 12/s",
+        "purpose": "Home page sticker and stamp, with a mouse; a white sheen (54% at most, eases at 10/s) lights where the pointer is, none at rest."
+      },
+      {
+        "name": "wordmark-widen",
+        "value": "font-stretch 62% to 84% by distance, within 0.95em; eases at 9/s",
+        "purpose": "The cover wordmark under a mouse; letter boxes stay locked at their resting width, so nothing shifts."
+      },
+      {
         "name": "video-crossfade",
         "value": "opacity 0.6s var(--ease-card)",
         "purpose": "Still to video once the record is out."
       },
       {
+        "name": "obi-run",
+        "value": "translate -100% / 3, 48s linear infinite",
+        "purpose": "The words on the obi; paused while a pointer is over the band."
+      },
+      {
+        "name": "vinyl-out",
+        "value": "translate 0 -6% to 0 -48%; view() timeline, entry 0% to cover 45%",
+        "purpose": "The vinyl slides out from behind the back card with the scroll."
+      },
+      {
+        "name": "vinyl-turn",
+        "value": "rotate 0 to 1080deg; scroll(root) timeline",
+        "purpose": "The vinyl's label turns with the page's scroll."
+      },
+      {
+        "name": "vinyl-light",
+        "value": "light angle eases at 7/s, strength at 6/s, lean at 8/s (14deg per disc width, by nearness)",
+        "purpose": "The vinyl's holographic ring and lean follow the mouse; the light rests at the upper right."
+      },
+      {
+        "name": "sides-stack",
+        "value": "position: sticky at 20px, 42px, 64px; rotate -0.3deg, 0.35deg, 0deg",
+        "purpose": "Each side stops near the top and the next slides over it (stacked-sides breakpoint only)."
+      },
+      {
+        "name": "playback-cursor",
+        "value": "transform: scaleX(0) to scaleX(1), origin left, 0.7s var(--ease-card)",
+        "purpose": "The 3px tangerine line under a hovered track, or under an open question."
+      },
+      {
+        "name": "question-open",
+        "value": "block-size 0 to auto 0.5s, plus rotate 135deg 0.45s, both var(--ease-card)",
+        "purpose": "A Side C answer opening."
+      },
+      {
+        "name": "ink-up",
+        "value": "cobalt to ink sweep clipped to the text; view() timeline, entry 15% to cover 60%",
+        "purpose": "The home page's liner notes only: the one approved gradient text, ending in solid ink. Not to be reused."
+      },
+      {
         "name": "reduced-motion",
         "value": "no transitions; --p fixed; app already out",
-        "purpose": "Wide: app lying on the jacket's opening edge; narrow: below the jacket; video waits for a press."
+        "purpose": "Wide: app lying on the jacket's opening edge; narrow: below the jacket; video waits for a press. The obi stands still, the vinyl is half out with its light at rest, the sides lie straight in the flow, the liner notes are in ink; the playback cursor, the plus and the answers change at once."
       }
     ],
     "breakpoints": [
@@ -323,6 +396,10 @@
       {
         "name": "sleeve-nav",
         "value": "@container sleeve-nav (width < 240px to 479px, per language)"
+      },
+      {
+        "name": "stacked-sides",
+        "value": "(min-width: 861px) and (min-height: 760px) and (prefers-reduced-motion: no-preference)"
       },
       {
         "name": "stack",
@@ -384,38 +461,54 @@
       "css": ".ds-cover { position: relative; width: 420px; height: 320px; overflow: hidden; background: var(--jacket, #1f3e9e); color: var(--on-jacket, #fff); font-family: 'Archivo Variable', 'Archivo', sans-serif; -webkit-mask: radial-gradient(circle 24px at 100% 43%, transparent 23px, #000 24px); mask: radial-gradient(circle 24px at 100% 43%, transparent 23px, #000 24px); filter: drop-shadow(8px 0 12px rgb(0 0 0 / 0.42)); } .ds-cover__top { position: absolute; left: 14px; right: 30px; top: 14px; display: flex; align-items: center; } .ds-cover__name { font-size: 13px; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; } .ds-cover__cat { margin-left: auto; font-size: 11px; font-weight: 600; font-stretch: 112%; letter-spacing: 0.16em; text-transform: uppercase; } .ds-cover__mark { position: absolute; left: 8px; top: 40px; font-size: 112px; line-height: 0.78; font-weight: 900; font-stretch: 62%; letter-spacing: -0.02em; color: var(--ink, #0d1120); } .ds-cover__tag { position: absolute; left: 14px; bottom: 16px; margin: 0; width: 200px; font-size: 18px; line-height: 1.05; font-weight: 700; font-stretch: 78%; }"
     },
     {
-      "name": "Track List (Side A)",
+      "name": "Obi",
       "kind": "custom",
-      "refersTo": "jacket-back",
-      "description": "Side heading in ink plus cobalt title, then ruled rows with a cobalt track number.",
-      "html": "<section class=\"ds-side\"><h3 class=\"ds-side__heading\">Side A <span>Write</span></h3><ol class=\"ds-tracks\"><li><span class=\"ds-track__no\">A1</span><span class=\"ds-track__title\">Note input, the whole of it</span></li><li><span class=\"ds-track__no\">A2</span><span class=\"ds-track__title\">Words on the music</span></li></ol></section>",
-      "css": ".ds-side { max-width: 520px; padding: 24px; background: var(--card, #f7f5ee); color: var(--ink, #0d1120); font-family: 'Archivo Variable', 'Archivo', sans-serif; } .ds-side__heading { display: flex; gap: 0.35em; margin: 0 0 18px; font-size: 44px; line-height: 1; font-weight: 900; font-stretch: 62%; text-transform: uppercase; } .ds-side__heading span { color: var(--jacket, #1f3e9e); } .ds-tracks { margin: 0; padding: 0; list-style: none; border-top: 2px solid var(--ink, #0d1120); } .ds-tracks li { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); column-gap: 10px; padding: 16px 0 18px; border-bottom: 1px solid var(--ink, #0d1120); } .ds-track__no { grid-row: 1 / span 2; padding-top: 0.28em; font-size: 15px; font-weight: 700; font-stretch: 118%; letter-spacing: 0.08em; color: var(--jacket, #1f3e9e); font-variant-numeric: tabular-nums; } .ds-track__title { font-size: 23px; line-height: 1.15; font-weight: 800; font-stretch: 78%; } .ds-track__detail { margin-top: 4px; font-size: 15.5px; line-height: 1.45; font-stretch: 106%; color: var(--ink-soft, #3c4256); }"
+      "refersTo": "obi",
+      "description": "A band of tangerine paper across the page, tilted -2deg, its facts running slowly. Decoration only: aria-hidden, never a control, each fact said in full elsewhere.",
+      "html": "<div class=\"ds-obi-page\"><div class=\"ds-obi\" aria-hidden=\"true\"><div class=\"ds-obi__track\"><p class=\"ds-obi__run\"><span>NTV 4.7.6</span><span>Free</span><span>No sign-up</span><span>Nothing to install</span><span>Desktop and tablet</span><span>GPL-3.0</span></p><p class=\"ds-obi__run\"><span>NTV 4.7.6</span><span>Free</span><span>No sign-up</span><span>Nothing to install</span><span>Desktop and tablet</span><span>GPL-3.0</span></p><p class=\"ds-obi__run\"><span>NTV 4.7.6</span><span>Free</span><span>No sign-up</span><span>Nothing to install</span><span>Desktop and tablet</span><span>GPL-3.0</span></p></div></div></div>",
+      "css": ".ds-obi-page { width: 100%; padding: 28px 0; overflow: hidden; background: var(--paper, #eeeae0); } .ds-obi { margin: 0 -4%; rotate: -2deg; overflow: hidden; background: var(--sticker, #ff7a33); color: var(--ink, #0d1120); box-shadow: 0 10px 24px rgb(13 17 32 / 0.18); font-family: 'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif; } .ds-obi__track { display: flex; width: max-content; } .ds-obi__run { display: flex; flex: none; align-items: center; margin: 0; } .ds-obi__run span { display: flex; align-items: center; gap: 0.7em; padding: 0.32em 0.7em 0.28em 0; font-size: 30px; line-height: 1; font-weight: 900; font-stretch: 62%; text-transform: uppercase; white-space: nowrap; } .ds-obi__run span::before { content: ''; width: 0.3em; height: 0.3em; border-radius: 50%; border: 0.08em solid currentColor; } @media (prefers-reduced-motion: no-preference) { .ds-obi__track { animation: ds-obi-run 48s linear infinite; } .ds-obi:hover .ds-obi__track { animation-play-state: paused; } } @keyframes ds-obi-run { to { translate: calc(-100% / 3) 0; } }"
+    },
+    {
+      "name": "Side Sleeve with Track List",
+      "kind": "card",
+      "refersTo": "side-sleeve",
+      "description": "A side of the record as an inner sleeve of paper, a little askew, its letter printed huge as a cobalt outline; tracks between 1px rules with a cobalt number, the tangerine playback cursor running under the hovered one. The tilt and the stacking only on a wide, tall screen with motion allowed.",
+      "html": "<section class=\"ds-side\"><span class=\"ds-side__letter\" aria-hidden=\"true\">A</span><h3 class=\"ds-side__heading\">Side A <span>Write</span></h3><ol class=\"ds-tracks\"><li><span class=\"ds-track__no\">A1</span><span class=\"ds-track__title\">Note input, the whole of it</span></li><li><span class=\"ds-track__no\">A2</span><span class=\"ds-track__title\">Words on the music</span></li></ol></section>",
+      "css": ".ds-side { position: relative; overflow: hidden; max-width: 620px; padding: 36px; rotate: -0.3deg; background: var(--paper, #eeeae0); color: var(--ink, #0d1120); box-shadow: 0 -1px 0 rgb(13 17 32 / 0.08), 0 -16px 36px -22px rgb(13 17 32 / 0.4); font-family: 'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif; } .ds-side__letter { position: absolute; top: -8px; right: 20px; font-size: 170px; line-height: 0.8; font-weight: 900; font-stretch: 62%; color: transparent; -webkit-text-stroke: 2px var(--jacket, #1f3e9e); opacity: 0.55; pointer-events: none; } .ds-side__heading { position: relative; display: flex; gap: 0.35em; margin: 0 0 18px; font-size: 44px; line-height: 1; font-weight: 900; font-stretch: 62%; text-transform: uppercase; } .ds-side__heading span { color: var(--jacket, #1f3e9e); } .ds-tracks { position: relative; margin: 72px 0 0; padding: 0; list-style: none; } .ds-tracks li { position: relative; display: grid; grid-template-columns: 3.2em minmax(0, 1fr); column-gap: 10px; align-items: baseline; padding: 16px 0 18px; border-top: 1px solid var(--ink, #0d1120); } .ds-tracks li::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: var(--sticker, #ff7a33); transform: scaleX(0); transform-origin: left; transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1); } @media (hover: hover) { .ds-tracks li:hover::after { transform: scaleX(1); } } .ds-track__no { font-size: 15px; font-weight: 700; font-stretch: 118%; letter-spacing: 0.08em; color: var(--jacket, #1f3e9e); font-variant-numeric: tabular-nums; } .ds-track__title { font-size: 23px; line-height: 1.15; font-weight: 800; font-stretch: 78%; } @media (prefers-reduced-motion: reduce) { .ds-side { rotate: none; } .ds-tracks li::after { transition: none; } }"
+    },
+    {
+      "name": "Question (Side C)",
+      "kind": "custom",
+      "refersTo": "question",
+      "description": "A question as a track: a native details whose whole row is the control, one open at a time, the plus turning into a cross and the playback cursor staying under the open row.",
+      "html": "<ol class=\"ds-faq\"><li><details name=\"ds-faq\" open><summary class=\"ds-faq__q\"><span class=\"ds-faq__no\" aria-hidden=\"true\">C1</span><span class=\"ds-faq__title\">Is Notavia free?</span><svg class=\"ds-faq__icon\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M8 2v12M2 8h12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"square\"/></svg></summary><p class=\"ds-faq__a\">Yes. Notavia is free and open source, under the GPL-3.0. There is no sign-up, no account and no paid plan.</p></details></li><li><details name=\"ds-faq\"><summary class=\"ds-faq__q\"><span class=\"ds-faq__no\" aria-hidden=\"true\">C2</span><span class=\"ds-faq__title\">Does it open MuseScore files?</span><svg class=\"ds-faq__icon\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M8 2v12M2 8h12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"square\"/></svg></summary><p class=\"ds-faq__a\">Yes. Notavia opens what the desktop app opens, from .mscz and MusicXML on, and saves back to your computer.</p></details></li></ol>",
+      "css": ".ds-faq { max-width: 620px; margin: 0; padding: 0; list-style: none; border-top: 2px solid var(--ink, #0d1120); background: var(--paper, #eeeae0); color: var(--ink, #0d1120); interpolate-size: allow-keywords; font-family: 'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif; } .ds-faq li { position: relative; border-bottom: 1px solid var(--ink, #0d1120); } .ds-faq li::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: var(--sticker, #ff7a33); transform: scaleX(0); transform-origin: left; transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1); } .ds-faq li:has(details[open])::after { transform: scaleX(1); } .ds-faq__q { display: grid; grid-template-columns: 3.2em minmax(0, 1fr) auto; column-gap: 10px; align-items: baseline; padding: 16px 0 18px; cursor: pointer; list-style: none; } .ds-faq__q::-webkit-details-marker { display: none; } .ds-faq__q:focus-visible { outline: 3px solid var(--ink, #0d1120); outline-offset: 3px; } .ds-faq__no { font-size: 15px; font-weight: 700; font-stretch: 118%; letter-spacing: 0.08em; color: var(--jacket, #1f3e9e); font-variant-numeric: tabular-nums; } .ds-faq__title { font-size: 23px; line-height: 1.15; font-weight: 800; font-stretch: 78%; } .ds-faq__icon { align-self: center; color: var(--jacket, #1f3e9e); transition: rotate 0.45s cubic-bezier(0.16, 1, 0.3, 1); } .ds-faq details[open] .ds-faq__icon { rotate: 135deg; } @media (hover: hover) { .ds-faq li:hover::after { transform: scaleX(1); } .ds-faq__q:hover .ds-faq__title { color: var(--jacket, #1f3e9e); } } .ds-faq__a { max-width: 60ch; margin: 0; padding: 0 0 22px calc(3.2em + 10px); font-size: 16.5px; line-height: 1.5; font-stretch: 106%; color: var(--ink-soft, #3c4256); } .ds-faq details::details-content { block-size: 0; overflow: clip; transition: block-size 0.5s cubic-bezier(0.16, 1, 0.3, 1), content-visibility 0.5s allow-discrete; } .ds-faq details[open]::details-content { block-size: auto; } @media (prefers-reduced-motion: reduce) { .ds-faq li::after, .ds-faq__icon, .ds-faq details::details-content { transition: none; } }"
     }
   ],
   "narrative": {
     "northStar": "A capa do disco",
-    "overview": "The site is an LP jacket printed in two inks, 1950s and 1960s style, and the real app comes out of it on the inner sleeve. Everything is built from the physical parts of a record: the cobalt card of the front cover, the black ink and the darker cobalt engraving printed on it, the cream paper of the inner sleeve, the card stock of the back cover, the catalogue band, the spine, the thumb notch, the track list, the liner notes, and one round tangerine sticker. There is no neutral page around the jacket. The layout follows how a jacket is made (opening edge, spine, back), not a page grid.\n\nThe density is that of a sleeve: a few very large condensed words, a few small widely spaced labels, and ruled lists in between. One type family does all the work by changing width. The only image is the product itself (a real capture and a real video of the app, and a real engraving from the app printed huge in jacket-ink on the cover). Motion is a card sliding over paper: weight, friction, settling, never linear and never a bounce.\n\nThe direction refuses the category's habit: centred headline, two buttons, a screenshot in a browser frame, a row of equal cards. It must not look like a generic startup, like a copy of MuseScore, like a school or children's site, or like an old free-software site.",
+    "overview": "The site is an LP jacket printed in two inks, 1950s and 1960s style, and the real app comes out of it on the inner sleeve. Everything is built from the physical parts of a record: the cobalt card of the front cover, the black ink and the darker cobalt engraving printed on it, the cream paper of the inner sleeve, the card stock of the back cover, the catalogue band, the spine, the thumb notch, the track list, the paper sleeves of its sides, the liner notes, the vinyl, a paper obi, and one round tangerine sticker. There is no neutral page around the jacket. The layout follows how a jacket is made (opening edge, spine, back), not a page grid.\n\nThe density is that of a sleeve: a few very large condensed words, a few small widely spaced labels, and ruled lists in between. One type family does all the work by changing width. The only image is the product itself (a real capture and a real video of the app, and a real engraving from the app printed huge in jacket-ink on the cover); the vinyl behind the back cover is drawn, a part of the record and not a picture. Motion is a card sliding over paper: weight, friction, settling, never a bounce. Only the obi runs at a constant speed, and the parts tied to the scroll move exactly as far as it does.\n\nThe direction refuses the category's habit: centred headline, two buttons, a screenshot in a browser frame, a row of equal cards. It must not look like a generic startup, like a copy of MuseScore, like a school or children's site, or like an old free-software site.",
     "keyCharacteristics": [
-      "Two inks on cobalt card (black and jacket-ink), cream paper underneath, one tangerine sticker.",
+      "Two inks on cobalt card (black and jacket-ink), cream paper underneath, one tangerine sticker as the only action; the only other printed tangerine is the obi and the playback cursor, and neither is a control.",
       "One variable grotesque (Archivo): black and condensed for display, wide and spaced for labels; even the legal text is set in it.",
       "Geometry drawn in design pixels of a 1440 x 900 drawing (390 wide on narrow screens) and scaled, so the first screen holds its composition at any size.",
       "Proof is the real app only: capture, video, engraving. No testimonials, numbers or comparisons.",
-      "Square corners on every printed part; the only rounding is the record (the app window), the round sticker, and the pill play control."
+      "Square corners on every printed part; the only rounding is the record (the app window), the round sticker, the vinyl, and the pill clip controls."
     ],
     "rules": [
       {
         "name": "The One Sticker Rule",
-        "body": "Tangerine is the action. It appears as the round sticker on the front, the same sticker stamped across the foot of the back cover and of each insert, and otherwise only as browser feedback (selection, focus on dark grounds, skip link): never a focus ring on paper, where it is 2.16:1. Never a second tangerine button, badge or highlight.",
+        "body": "Tangerine is the action. It appears as the round sticker on the front, the same sticker stamped across the foot of the back cover and of each insert, and as browser feedback (selection, focus on dark grounds, skip link): never a focus ring on paper, where it is 2.16:1. Beyond that it belongs to two named parts, neither of them a control: the obi (a printed paper band, decoration only) and the playback cursor (the line that runs under a track). Never a second tangerine button, badge or highlight.",
         "section": "colors"
       },
       {
         "name": "The Two Inks Rule",
-        "body": "On the cobalt card only black (ink), white (on-jacket) and the engraving (jacket-ink) print. On cream only black, faded black and cobalt print. No gradients, no tints, no third hue.",
+        "body": "On the cobalt card only black (ink), white (on-jacket) and the engraving (jacket-ink) print. On cream only black, faded black and cobalt print. No gradients, no tints, no third hue. Three named exceptions, each real light or real ink on one real object, and none a licence for another surface: the sheen on the home page's sticker and stamp (none at rest), the holographic ring on the vinyl, and the ink coming up in the home page's liner notes. That last one is the only gradient text the user approved: it ends in solid ink, and gradient text stays refused everywhere else.",
         "section": "colors"
       },
       {
         "name": "The Pinned Inks Rule",
-        "body": "The cover wordmark is ink on cobalt at 2.0:1, by the palette the user chose in 2026-11-17 (with teal it was 2.99:1); it is `aria-hidden` and the accessible title is the `h1` tagline in white. Any wordmark-sized ink on cobalt must stay decorative and duplicated in real text.",
+        "body": "The cover wordmark is ink on cobalt at 2.0:1, by the palette the user chose (with teal it was 2.99:1); it is `aria-hidden` and the accessible title is the `h1` tagline in white. Any wordmark-sized ink on cobalt must stay decorative and duplicated in real text.",
         "section": "colors"
       },
       {
@@ -435,24 +528,24 @@
       },
       {
         "name": "The Card On Paper Rule",
-        "body": "Shadows are soft and offset only as a lit object would cast them. No hard offset shadows, no glows, no glass.",
+        "body": "Shadows are soft and offset only as a lit object would cast them. No hard offset shadows, no glows, no glass. The light on the sticker and on the vinyl stays on their own surface; it never spills around them.",
         "section": "elevation"
       }
     ],
     "dos": [
       "**Do** make every new surface a part of the record (a card, an insert, a slip, a label) lying on the sleeve paper (#eeeae0), with square corners and a soft card-on-paper shadow.",
-      "**Do** keep tangerine for the sticker and stamp only, tilted -9deg and crossing an edge, sized by one `--d`.",
+      "**Do** keep tangerine for the one action, the sticker and stamp, tilted -9deg and crossing an edge, sized by one `--d`; the obi and the playback cursor are the only other parts printed in it, and neither is a control.",
       "**Do** set every heading in Archivo 900 at width 62%, uppercase on cream, and every small label wide and spaced; drop the tracking when the label is Japanese or Chinese.",
       "**Do** use ink rules (6px, 2px, 1px) to structure content, the way a sleeve prints its track list and catalogue.",
       "**Do** show the product only through real captures, real video and real engraving from the app.",
       "**Do** print the mandatory notices on every page: free, built from MuseScore Studio 4.7.6, GPL-3.0, not affiliated with or endorsed by Muse Group, and the trademark line.",
-      "**Do** move things like a card on paper with `--ease-card` or the critically damped spring, and give every motion a reduced-motion state where the result is already in place."
+      "**Do** move things like a card on paper with `--ease-card` or the critically damped spring, let what follows the pointer ease toward it and settle back, and give every motion a reduced-motion state where the result is already in place."
     ],
     "donts": [
       "**Don't** add eyebrows or kickers above headings; the only small text over a heading is a record part with its own job (the catalogue band, the side label).",
       "**Don't** use cards as layout structure (rows of equal feature cards, grids of tiles); content is listed and ruled.",
       "**Don't** show MuseScore as a logo, a mark or in a title; it appears only in text, to say where the code comes from.",
-      "**Don't** add a second typeface, a third ink, gradients, or icon glyphs; the only icons are the app icon, the sticker arrow, the caret, the play/pause shapes and the speaker (with waves, or crossed out), all inline SVG.",
+      "**Don't** add a second typeface, a third ink, gradients, gradient text, or icon glyphs; the only exceptions are the three the Two Inks Rule names, and the only icons are the app icon, the sticker arrow, the caret, the play/pause shapes, the speaker (with waves, or crossed out) and the plus that turns on Side C, all inline SVG.",
       "**Don't** put the app in a browser-frame mockup, or use a centred headline with two buttons.",
       "**Don't** use hard offset shadows, glows or glass.",
       "**Don't** let the cover's jacket-ink engraving become a fill or text color.",
