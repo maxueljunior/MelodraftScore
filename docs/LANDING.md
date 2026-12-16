@@ -8,13 +8,13 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 **Ao começar o `/landing`, o orquestrador lembra o usuário da lista "Pendentes com o usuário" (logo abaixo), em poucas linhas, antes da primeira tarefa (pedido do usuário em 2026-12-13).**
 
-A fila de tarefas sozinhas acabou (L44, 2026-12-16). A próxima é a **L11**, com o usuário, que agora espera só o domínio (ver abaixo).
+A fila de tarefas sozinhas acabou (L44, 2026-12-16). O domínio `melodraft.com` está registrado desde 2026-12-16. **A próxima é a L45**, com o usuário (o ícone novo); depois L46 e L47, sozinhas, e a L11, com o usuário.
 
 ### O nome novo: Melodraft (decisão do usuário em 2026-12-16)
 
 O Notavia passa a se chamar **Melodraft**, para atender o mundo todo: `notavia.io` é um app em português que ensina a ler e tocar música, `notavia.com.br` emite notas fiscais, e o `.com` está à venda num revendedor. Endereços previstos: landing em `melodraft.com`, app em `app.melodraft.com`. Plano B: Pautavia.
 
-**Ordem:** (1) o usuário pesquisa a marca (WIPO, USPTO, TMview, INPI; atenção ao "MelodyCraft", app de músicas com IA) e compra o domínio; (2) a troca do nome, do ícone (hoje um "N"), do clipe do fim do vídeo, dos textos nos sete idiomas, do `README.md`, do `TRADEMARK.md` e do repositório, como tarefa própria, sem perder as partituras e preferências guardadas no navegador (os nomes internos de armazenamento ficam; e o navegador guarda por endereço, então ao sair de `notavia.pages.dev` é preciso um aviso ou uma passagem dos dados); (3) a L11. **Não enviar este nome ao GitHub, que é público, antes da compra do domínio.**
+**Ordem:** (1) o usuário pesquisa a marca (WIPO, USPTO, TMview, INPI; atenção ao "MelodyCraft", app de músicas com IA) e compra o domínio; (2) a troca do nome, do ícone (hoje um "N"), do clipe do fim do vídeo, dos textos nos sete idiomas, do `README.md`, do `TRADEMARK.md` e do repositório, como tarefa própria, sem perder as partituras e preferências guardadas no navegador (os nomes internos de armazenamento ficam; e o navegador guarda por endereço, então ao sair de `notavia.pages.dev` é preciso um aviso ou uma passagem dos dados); (3) a L11. O domínio foi comprado em 2026-12-16; o nome já pode ir ao GitHub. A pesquisa de marca: perguntar ao usuário o resultado antes da L46.
 
 ### Pendentes com o usuário (lembrar a cada `/landing`)
 
@@ -209,6 +209,9 @@ A L11 espera porque a landing só vai ao ar quando o usuário decidir soltá-la,
   4. **P2, página de exportar:** o adesivo não cobre o botão "Export" da captura.
   5. **P2, Lado C em 820 e 1024 px:** o "C" gigante não passa por cima da primeira pergunta.
   6. **P2, contracapa com o espaçamento da WCAG 1.4.12:** a frase do iPhone não sai cortada em telas estreitas (es a 360 px; es, pt-br, de e ja a 320).
+- **L45, com o usuário. O ícone do Melodraft (decisão de 2026-12-16).** Perguntar primeiro se a pesquisa de marca achou algo. Depois mostrar três ou quatro ícones com "M" em HTML, sem custo, na paleta Cobalto e tangerina, também em 16, 32 e 180 px, ao lado do "N" de hoje. O usuário escolhe. *Conferir:* a escolha registrada em "Decisões do usuário".
+- **L46, sozinha. A troca do nome na landing e nos textos do projeto.** Notavia vira Melodraft em `landing/` (sete idiomas, SEO, dados estruturados, `llms.txt`, imagens `og`, ícone), `README.md`, `TRADEMARK.md`, `DESIGN.md`, `PRODUCT.md` e `.claude/commands/`. Conferir gramática e quebras de linha com o nome mais longo. O clipe e as capturas mostram o app: regravar só depois da L47. *Conferir:* build, todas as checagens de `landing/scripts/`, e nenhum "Notavia" visível nos sete idiomas.
+- **L47, sozinha. A troca do nome no app leve** (exceção à regra de caminhos: pode mexer em `leve/`, `tools/leve/`, `tests/` e no clipe `video_made_with.mp4`). Textos, título, manifesto, ícone, avisos (`notices.mjs`), "NTV" na barra e o clipe do fim do vídeo com o ícone novo. **Não mudar os nomes internos** (`notavia-leve` e os outros bancos, caches e ids de armazenamento, o formato da área de transferência): mudá-los apagaria o que o usuário guardou. Propor no relatório como levar as partituras de `notavia.pages.dev` para `app.melodraft.com`, e depois regravar o clipe e as capturas da landing. Sem publicar. *Conferir:* `npm test`, `npm run test:leve` e as telas nos três tamanhos.
 
   *Conferir:* cada item visto no build (não só no `dev`), nos tamanhos e idiomas citados; a checagem da 1.4.12 que falhou na L37 passa; `npm run build`, `check:seo`, `check:notices`, `check:consent`, `check-nobreak` e `check-focus` nos sete idiomas, `check-first-screen` contra o build de antes. **Feita** (ver "Estado").
 - **L11, com o usuário.** Ele informa o domínio, o DNS e o ID do Analytics; troca o domínio do app para `app.…` no Coolify (e o `SITE_URL` de `~/.config/notavia/coolify.env`); cria o recurso da landing. Cria `~/.config/notavia/coolify-landing.env` e confere em Servers → Proxy que o Traefik não tem `--accesslog` (ver `docs/COOLIFY.md`, "Landing page"). Acertar o `uploadDate` do vídeo em `Base.astro` para o dia da publicação. Publicar, conferir de fora, e ele envia o sitemap no Search Console e no Bing.
