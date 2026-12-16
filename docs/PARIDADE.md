@@ -297,7 +297,7 @@ Regras:
 
 - **Falar em português** com o usuário.
 - **Gravar no app real por teclado pode ser feito sem avisar.** Isso toma o teclado e o mouse por minutos. Decisão do usuário em 2026-11-05, para o modo automático. Feche o app e limpe depois, como diz a memória `musescore-oracle-testing`.
-- **Commit a cada item concluído,** com os testes passando, no branch `paridade`. O usuário autorizou isso em 2026-11-05. Não fazer push nem mexer em `main` sem ele pedir.
+- **Commit a cada item concluído,** com os testes passando, no branch `main`. O usuário autorizou isso em 2026-11-05. Não fazer push sem ele pedir. (Desde 2026-12-16, por decisão dele, o branch de trabalho é o `main`; antes era o `paridade`.)
 - **Perguntar só** quando a decisão for mesmo do usuário, como apagar trabalho já feito ou aceitar uma exceção da lista abaixo.
 - **Ser franco no relatório:** dizer o que foi comparado com o app real, o que só seguiu o código-fonte e o que ficou diferente.
 
@@ -320,7 +320,7 @@ ORQUESTRADOR (/orquestrar, sessão principal, contexto enxuto)
 1. Lê este arquivo inteiro, pega o primeiro item não feito de "Próximo passo" e segue "Como trabalhar" e as regras acima.
 2. Faz **um** item, ou um subitem, se o item for grande demais para uma vez só. Nesse caso, escreve os subitens em "Próximo passo".
 3. Não pergunta nada ao usuário diretamente. Se precisar de uma decisão dele, para sem fazer a parte que depende dela e devolve a pergunta pronta, com as opções e uma recomendação.
-4. Antes de terminar: testes passando, `docs/EVIDENCE.md`, `docs/parity-actions.md`, "Próximo passo" e "Estado" atualizados, e commit no branch `paridade`. Encerra os servidores, navegadores e contêineres que abriu.
+4. Antes de terminar: testes passando, `docs/EVIDENCE.md`, `docs/parity-actions.md`, "Próximo passo" e "Estado" atualizados, e commit no branch `main`. Encerra os servidores, navegadores e contêineres que abriu.
 4b. **Publicar no site de teste** (decisão do usuário em 2026-11-07): se o item mudou o site (um build novo ou os scripts e páginas de `.cache/phase0/out/web`) e os testes passaram, depois do commit rode `node tools/engine-probe/deploy-coolify.mjs < /dev/null > .cache/deploy.log 2>&1` e leia o log. Ele monta a imagem, envia ao Docker Hub, troca a tag no Coolify, faz o deploy e confere https://notavia.187.77.207.223.sslip.io. Não publique um build quebrado nem um build interrompido. Itens só de documentos ou de testes não publicam. Se o deploy falhar (o Coolify mantém o site anterior), diga no relatório, sem mudar o STATUS do item; se faltar o arquivo de configuração ou o token for recusado, devolva a pergunta no relatório. Na linha FEITO do relatório, diga se publicou e com qual tag.
 5. Devolve só isto, em português, com até 15 linhas:
 

@@ -76,7 +76,7 @@ A L11 espera porque a landing só vai ao ar quando o usuário decidir soltá-la,
 - **Variáveis:** `SITE_URL` (endereço da landing), `PUBLIC_APP_URL` (endereço do app, o destino do botão principal), `PUBLIC_SOURCE_URL` (o repositório no GitHub, com o código-fonte completo), `PUBLIC_GA_ID` (sem ele, nem banner de cookies nem Analytics). O `build:release` para se faltar uma das três primeiras.
 - **Domínio e ID do Analytics ficam para o fim** (decisão do usuário em 2026-11-14: "vamos focar primeiro em fazer tudo"). Nenhuma tarefa de L2 a L10 para por causa deles nem pergunta por eles. Sem as variáveis, o build comum usa `https://notavia.example`, `https://notavia.pages.dev` (o app de verdade, desde a L42) e `https://source.notavia.example`; a L7 é construída e testada com um ID de teste (`G-TEST000000`) passado só no teste. Os valores reais entram na L11.
 - **Idiomas no código:** `en` (raiz), `pt-br`, `es`, `fr`, `de`, `ja`, `zh-cn`.
-- **Git:** branch `paridade`, sem push. Commit só destes caminhos, um por um no `git add`: `landing/`, `PRODUCT.md`, `DESIGN.md`, `.impeccable/` (o que o impeccable manda versionar), `docs/LANDING.md`, `docs/COOLIFY.md`, `.claude/commands/landing.md`. Há trabalho de paridade pela metade na árvore: nunca `git add -A` nem `git add .`.
+- **Git:** branch `main`, sem push. Commit só destes caminhos, um por um no `git add`: `landing/`, `PRODUCT.md`, `DESIGN.md`, `.impeccable/` (o que o impeccable manda versionar), `docs/LANDING.md`, `docs/COOLIFY.md`, `.claude/commands/landing.md`. Há trabalho de paridade pela metade na árvore: nunca `git add -A` nem `git add .`.
 - **Máquina:** uma tarefa pesada por vez. Saída de comandos longos vai para arquivo; ler com Read e procurar com Grep, não com pipes no shell.
 
 ## Tarefas
