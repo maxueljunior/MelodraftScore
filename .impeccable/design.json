@@ -328,7 +328,7 @@
       {
         "name": "video-crossfade",
         "value": "opacity 0.6s var(--ease-card)",
-        "purpose": "Still to video once the record is out."
+        "purpose": "Still to video once the record is out: the app in three windows, a computer's, a tablet's and a phone's, playing the same four bars together; at 600px wide and under, a camera over the same arrangement that lands on each window's score on the bar lines."
       },
       {
         "name": "obi-run",
@@ -493,7 +493,7 @@
       "One variable grotesque (Archivo): black and condensed for display, wide and spaced for labels; even the legal text is set in it.",
       "Geometry drawn in design pixels of a 1440 x 900 drawing (390 wide on narrow screens) and scaled, so the first screen holds its composition at any size.",
       "Proof is the real app only: capture, video, engraving. No testimonials, numbers or comparisons.",
-      "Square corners on every printed part; the only rounding is the record (the app window), the round sticker, the vinyl, and the pill clip controls."
+      "Square corners on every printed part; the only rounding is the record (the app's windows), the round sticker, the vinyl, and the pill clip controls."
     ],
     "rules": [
       {

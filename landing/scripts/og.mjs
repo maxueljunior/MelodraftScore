@@ -48,7 +48,7 @@ for (const [locale, path] of LOCALES) {
   const origin =
     `Origin: a screenshot of the Notavia landing page's own first screen (${base}${path}, locale ${locale}), ` +
     'captured at 1200x630 by landing/scripts/og.mjs from the built site, with the menu hidden. The app shown in ' +
-    'the sleeve is the real app capture from landing/src/assets/proof/app-score.png. Nothing generated.';
+    'the sleeve is the real app, captured in three browser windows (landing/src/assets/proof/app-score.png). Nothing generated.';
   if (process.platform === 'win32') {
     execFileSync('cmd.exe', ['/d', '/s', '/c', `""${impeccable}" embed-prompt "${jpg}" --prompt "${origin}""`], {
       windowsVerbatimArguments: true,

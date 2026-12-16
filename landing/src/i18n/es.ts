@@ -45,8 +45,9 @@ export default {
       license: 'Licencia',
     },
     recordAlt:
-      'Notavia en una pestaña del navegador con la «Oda a la alegría» abierta: los menús, la barra de entrada de notas, las paletas y la partitura grabada, con la primera nota seleccionada.',
-    videoLabel: 'Notavia reproduciendo la «Oda a la alegría»: el cursor de reproducción recorre los cinco primeros compases.',
+      'Notavia con la «Oda a la alegría» abierta en tres ventanas, del tamaño de un ordenador, una tableta y un teléfono: la misma partitura en las tres, rodeada en la del ordenador por los menús, la barra de notas y las paletas.',
+    videoLabel:
+      'Notavia reproduciendo la «Oda a la alegría» en ventanas del tamaño de un ordenador, una tableta y un teléfono: en las tres, el cursor de reproducción recorre a la vez los cuatro primeros compases.',
     ogImageAlt:
       'La portada de Notavia: la funda azul cobalto de un disco con el nombre y una partitura, la app real saliendo de ella y una pegatina naranja Abrir Notavia.',
     play: 'Reproducir el clip',

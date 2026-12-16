@@ -45,8 +45,9 @@ export default {
       license: 'Licença',
     },
     recordAlt:
-      'O Notavia em uma aba do navegador com a “Ode à Alegria” aberta: os menus, a barra de entrada de notas, as paletas e a partitura gravada, com a primeira nota selecionada.',
-    videoLabel: 'O Notavia tocando a “Ode à Alegria”: o cursor de reprodução percorre os cinco primeiros compassos.',
+      'O Notavia com a “Ode à Alegria” aberta em três janelas, do tamanho de um computador, de um tablet e de um celular: a mesma partitura nas três, com os menus, a barra de notas e as paletas em volta na do computador.',
+    videoLabel:
+      'O Notavia tocando a “Ode à Alegria” em janelas do tamanho de um computador, de um tablet e de um celular: nas três, o cursor de reprodução percorre junto os quatro primeiros compassos.',
     ogImageAlt:
       'A capa do Notavia: a capa de um disco azul-cobalto com o nome e uma partitura, o app de verdade saindo dela e um adesivo laranja “Abrir Notavia”.',
     play: 'Tocar o trecho',

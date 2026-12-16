@@ -45,8 +45,9 @@ export default {
       license: 'Lizenz',
     },
     recordAlt:
-      'Notavia in einem Browser-Tab mit geöffneter „Ode an die Freude“: die Menüs, die Werkzeugleiste der Noteneingabe, die Paletten und die gestochene Partitur, die erste Note ausgewählt.',
-    videoLabel: 'Notavia spielt die „Ode an die Freude“: Der Wiedergabe-Cursor läuft über die ersten fünf Takte.',
+      'Notavia mit geöffneter „Ode an die Freude“ in drei Fenstern, so groß wie ein Computer, ein Tablet und ein Handy: in allen dieselben gestochenen Noten, im Computerfenster umgeben von Menüs, Notenleiste und Paletten.',
+    videoLabel:
+      'Notavia spielt die „Ode an die Freude“ in Fenstern, so groß wie ein Computer, ein Tablet und ein Handy: In allen dreien läuft der Wiedergabe-Cursor gleichzeitig über die ersten vier Takte.',
     ogImageAlt:
       'Das Notavia-Cover: eine kobaltblaue Plattenhülle mit dem Namen und einer Partitur, die echte App gleitet heraus, dazu ein orangefarbener Aufkleber Notavia öffnen.',
     play: 'Clip abspielen',

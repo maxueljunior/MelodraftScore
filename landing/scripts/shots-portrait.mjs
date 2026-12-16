@@ -53,7 +53,7 @@ const measure = () => {
   const plays = box('.compat__plays');
   const buttonsBottom = buttons.length ? Math.max(...buttons.map((b) => b.bottom)) : null;
   // The sticker's disc against the app's picture: how far it reaches into it (L23: pulled out on a tablet it covered
-  // the app's top bar, where the app prints its source code and license line).
+  // the app's top bar, where its controls are).
   const sticker = document.querySelector('.sticker');
   const sr = sticker.getBoundingClientRect();
   const disc = { x: sr.left + sr.width / 2, y: sr.top + sr.height / 2, r: sticker.offsetWidth / 2 };

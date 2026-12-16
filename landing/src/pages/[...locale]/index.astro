@@ -12,7 +12,10 @@ import appScore from '../../assets/proof/app-score.png';
 import playbackPoster from '../../assets/proof/app-playback-poster.png';
 // Only the H.264 MP4: Chrome with hardware video decoding fails on the VP9 WebM with a decode error, and a
 // decode error does not fall back to the next <source>, so offering the WebM first left the clip frozen.
+// Two cuts of one take: the three screens together, and, for a phone's width, where they would be too small to read, a
+// camera that goes from one to the next.
 import playbackMp4 from '../../assets/proof/app-playback.mp4?url';
+import playbackPhoneMp4 from '../../assets/proof/app-playback-phone.mp4?url';
 import engravingRaw from '../../assets/proof/engraving-system.svg?raw';
 
 export function getStaticPaths() {
@@ -82,7 +85,10 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
               data-posters={posters.join(', ')}
               aria-label={home.videoLabel}
             >
-              <source src={playbackMp4} type="video/mp4" />
+              {/* With reduced motion a phone gets the still arrangement too: only the playback cursors move in it. A browser
+                  that does not read media here takes the first one. */}
+              <source src={playbackMp4} type="video/mp4" media="(min-width: 601px), (prefers-reduced-motion: reduce)" />
+              <source src={playbackPhoneMp4} type="video/mp4" />
             </video>
           </div>
           <!-- The two buttons name what they will do and change their label (no aria-pressed: one model only). -->
@@ -498,7 +504,8 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     .sleeve__compact:lang(pt) { display: block; }
   }
 
-  /* The record: the real app, first as a still with the first note selected, then playing. */
+  /* The record: the real app in three windows (a computer's fills it, a tablet's and a phone's lie on it, at the right,
+     where the jacket does not cover them at rest), first as a still, then playing. */
   .record {
     position: absolute;
     left: calc(var(--cover-w) - 250 * var(--u));
@@ -520,7 +527,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     inset: 0;
     border-radius: 6px;
     overflow: hidden;
-    background: #f5f5f5;
+    background: var(--card);
     box-shadow:
       0 calc(18 * var(--u)) calc(40 * var(--u)) rgb(13 17 32 / 0.22),
       0 2px 4px rgb(13 17 32 / 0.12);
@@ -1068,8 +1075,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
       }
 
       /* The sticker rides up on the jacket a little more than its foot does, so pulled out it still crosses the foot
-         (by 10 design pixels, into the paper between the foot and the app) without covering the app's top bar, where
-         the app itself prints its source code, license and Muse Group lines. */
+         (by 10 design pixels, into the paper between the foot and the app) without covering the app's top bar. */
       .stage .sticker {
         transform: translateY(calc(var(--p) * (-1 * var(--rise) - 68 * var(--m)))) rotate(-9deg);
       }
@@ -1091,8 +1097,8 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
       box-shadow: 0 10px 24px rgb(13 17 32 / 0.22);
     }
 
-    /* At this size the palettes are too small to read: crop to the score, so the slice under the jacket
-       shows the staves. */
+    /* Under the jacket only the record's foot shows: crop to its right, so the slice is the tablet's and the phone's
+       staves. */
     .record :global(img),
     .record__video {
       scale: 1.35;
@@ -1102,7 +1108,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
         opacity 0.6s var(--ease-card);
     }
 
-    /* Out of the sleeve, the whole app shows: menus, toolbar and palettes around the score. */
+    /* Out of the sleeve, the three windows show whole. */
     .record.is-out :global(img),
     .record.is-out .record__video {
       scale: 1;

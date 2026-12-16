@@ -50,8 +50,9 @@ const en = {
       license: 'License',
     },
     recordAlt:
-      'Notavia in a browser tab with “Ode to Joy” open: the menus, the note input toolbar, the palettes and the engraved score, with the first note selected.',
-    videoLabel: 'Notavia playing “Ode to Joy”: the playback cursor runs over the first five bars.',
+      'Notavia with “Ode to Joy” open in three windows, the size of a computer, a tablet and a phone: the same engraved score in each, with the menus, the note toolbar and the palettes around it on the computer’s.',
+    videoLabel:
+      'Notavia playing “Ode to Joy” in windows the size of a computer, a tablet and a phone: in all three the playback cursor runs over the first four bars together.',
     ogImageAlt:
       'The Notavia cover: a cobalt-blue LP jacket printed with the name and a score, the real app sliding out of it, and an orange Open Notavia sticker.',
     play: 'Play the clip',
