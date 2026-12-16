@@ -254,7 +254,7 @@ export function startMeasure(now: () => TabsNow): Measure {
 
   const text = (rows: [string, string][]) =>
     [
-      `Notavia, medição de ${new Date().toLocaleString('pt-BR')} (há ${number((Date.now() - since) / 60000, 0)} min)`,
+      `Melodraft, medição de ${new Date().toLocaleString('pt-BR')} (há ${number((Date.now() - since) / 60000, 0)} min)`,
       `Aparelho: ${device()}`,
       ...(reload.hidden ? [] : [reload.textContent ?? '']),
       ...rows.map(([name, value]) => `${name}: ${value}`),

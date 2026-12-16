@@ -11,7 +11,7 @@ import { DEFAULT_WORKSPACE, MAX_NAME, byOrder, newNameError, renameError, type S
 
 const word = (key: keyof typeof text): string => text[key][lang];
 const svgIcon = (name: string) => `<svg class="i" aria-hidden="true"><use href="#i-${name}" /></svg>`;
-const program = 'Notavia';
+const program = 'Melodraft';
 
 /** The question the New workspace dialog asks: the name, with what is wrong with it said under the field. Gives the name
  *  chosen, or null when it is cancelled. */

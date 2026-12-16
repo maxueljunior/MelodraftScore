@@ -452,7 +452,7 @@ test.describe('light version', () => {
       transfer.items.add(new File([new Uint8Array([0])], 'notes.txt'));
       document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
     });
-    await expect(page.locator('#toast')).toContainText('notes.txt não é um arquivo de partitura que o Notavia abre.');
+    await expect(page.locator('#toast')).toContainText('notes.txt não é um arquivo de partitura que o Melodraft abre.');
     await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES));
   });
 
@@ -1461,7 +1461,7 @@ test.describe('light version', () => {
     await page.keyboard.press('Control+o');
     await (await chooser).setFiles(TRIUMPH);
     await expectTriumph(page);
-    await page.getByRole('button', { name: 'Notavia: início' }).click();
+    await page.getByRole('button', { name: 'Melodraft: início' }).click();
     const row = page.locator('#recent tbody tr');
     await expect(row).toHaveCount(1);
     await expect(row).toContainText('3 páginas');
@@ -1564,7 +1564,7 @@ test.describe('light version', () => {
     await panel.getByRole('button', { name: 'Copiar' }).click();
     await expect(panel.getByRole('status')).toHaveText('Copiado. Cole no chat.');
     const copied = await page.evaluate(() => navigator.clipboard.readText());
-    expect(copied).toMatch(/^Notavia, medição de /);
+    expect(copied).toMatch(/^Melodraft, medição de /);
     // (the system's clipboard may end the lines with CR LF)
     expect(copied).toMatch(/\nAbas abertas: 3 \(no máximo 3\)\r?\n/);
     expect(copied).toMatch(/\nBlocos de áudio: \d+ \(/);
@@ -3778,6 +3778,9 @@ test.describe('light version', () => {
     expect(download.suggestedFilename()).toBe('real-hide-off.mp4');
     await expect(page.locator('#toast')).toHaveText('real-hide-off.mp4 foi para os downloads.');
     expect((await video()).map((p) => p.replace(/^.*\/video\//, '')).sort()).toEqual(['MuseSans-Medium.ttf', 'leve_video.mjs', 'leve_video.wasm', 'video_made_with.mp4']);
+    // L47 of docs/LANDING.md: the clip at the end is the repository's, "Made with Melodraft", not one left in .cache/leve
+    const clip = await (await page.request.get(new URL('video/video_made_with.mp4', url).href)).body();
+    expect(clip.equals(readFileSync('tools/leve/video/video_made_with.mp4'))).toBe(true);
 
     // The MP4's boxes, as the real app's video of this score (ffprobe): an H.264 track of 1920×1080 with 336 frames at
     // 24 per second (3 s of title, 8 s of score: past the last page's end the score's frames end, then 3 s of the end
@@ -5459,9 +5462,9 @@ test.describe('light version', () => {
     expect(namesFiles).toEqual(['pt']);
     // NotationProject::displayName (item L5l15): an import shows its suffix, on the tab and in the window's title
     await expect(shownTab).toHaveText('*instrument_channels.mid');
-    await expect(page).toHaveTitle('*instrument_channels.mid – Notavia');
+    await expect(page).toHaveTitle('*instrument_channels.mid – Melodraft');
     // RecentScoresModel::makeItem (item L5l17): Home shows the suffix of every file that is not a .mscz, and searches it
-    await page.getByRole('button', { name: 'Notavia: início' }).click();
+    await page.getByRole('button', { name: 'Melodraft: início' }).click();
     await expect(page.locator('#recent .rec-name')).toHaveText(['instrument_channels.mid', 'mixer']);
     await page.locator('#search').fill('.mid');
     await expect(page.locator('#recent .rec-name')).toHaveText(['instrument_channels.mid']);
@@ -5484,7 +5487,7 @@ test.describe('light version', () => {
     expect(namesFiles).toEqual(['pt']);
     // Saved as a .mscz, it is no longer newly created (markAsSaved): the suffix goes
     await expect(shownTab).toHaveText('instrument_channels');
-    await expect(page).toHaveTitle('instrument_channels – Notavia');
+    await expect(page).toHaveTitle('instrument_channels – Melodraft');
     await context.close();
   });
 
@@ -5507,7 +5510,7 @@ test.describe('light version', () => {
     // A file from before MuseScore 4 shows its suffix, as the desktop's tab showed it (item L5l15)
     await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('*reunion.mscz');
     // but Home drops the suffix of every .mscz, of any version (RecentScoresModel::makeItem, item L5l17)
-    await page.getByRole('button', { name: 'Notavia: início' }).click();
+    await page.getByRole('button', { name: 'Melodraft: início' }).click();
     await expect(page.locator('#recent .rec-name')).toHaveText(['reunion']);
     expect(namesFiles).toEqual([]);
     await openShort(page, 'tests/fixtures/import-names/ms1-flute.mscz');
@@ -12235,7 +12238,7 @@ test.describe('light version', () => {
     await expect(dialog).toBeHidden();
     await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown');
     await expect(page.getByRole('tab', { name: /^Minha flauta ./ })).toHaveText('*Minha flauta');
-    await expect(page).toHaveTitle('*Minha flauta – Notavia');
+    await expect(page).toHaveTitle('*Minha flauta – Melodraft');
     // Saved: the name is the title, and the .mscx and the style are the real app's
     await page.locator('#score').focus();
     const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
@@ -17608,11 +17611,11 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
     await context.close();
   });
-  // Item L14: the name MuseScore is not on the page, in any of the seven languages: only the phrase on Home that says
-  // Notavia is made from its code. The text of every element and its title, aria-label, aria-description, placeholder
+  // Item L14: the name MuseScore is not on the page (nor the app's old name, Notavia: L47 of docs/LANDING.md), in any of the seven languages: only the phrase on Home that says
+  // Melodraft is made from its code. The text of every element and its title, aria-label, aria-description, placeholder
   // and alt, on Home, in every menu (and the submenus) and in each page of Preferences. (tests/unit/leveBrand.test.ts
   // reads the sources of all the texts, the ones a screen shows only sometimes too.)
-  test('the name MuseScore is not on the page, in the seven languages, but in the phrase on Home', async ({ browser }) => {
+  test('the name MuseScore is not on the page, in the seven languages, but in the phrase on Home, and the old name nowhere', async ({ browser }) => {
     test.setTimeout(900_000);
     const everyText = (page: Page) =>
       page.evaluate(() => {
@@ -17627,7 +17630,7 @@ test.describe('light version', () => {
         }
         return out;
       });
-    const NAME = /muse ?score|musehub|muse sounds/i;
+    const NAME = /muse ?score|musehub|muse sounds|notavia|\bNTV\b/i;
     const leaks: string[] = [];
     let seen = 0;
     let submenus = 0;
@@ -17645,12 +17648,14 @@ test.describe('light version', () => {
       // The phrase: in this language, on Home, once, with no other text of its element
       const fine = page.locator('[data-t="fine"]');
       await expect(fine).toContainText('MuseScore Studio 4.7.6');
+      await expect(fine).toContainText('Melodraft');
+      await expect(fine).not.toContainText(/notavia/i);
       // Item L15: where the source code is, and the licences, which the site serves
       const links = page.locator('.fine-links a');
       await expect(links.first()).toHaveAttribute('href', 'https://github.com/maxueljunior/NotaviaScore');
       for (const link of await links.all()) await expect(link).toHaveText(/\S/);
       const notices = await page.request.get(new URL((await links.last().getAttribute('href'))!, url).href);
-      expect(await notices.text()).toContain('NOTAVIA: THIRD-PARTY NOTICES');
+      expect(await notices.text()).toContain('MELODRAFT: THIRD-PARTY NOTICES');
       await check(page, `${code} home`);
       const bar = page.locator('#menubar > [role="menuitem"]');
       const menus = await bar.count();

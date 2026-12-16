@@ -136,7 +136,7 @@ function certificatePage(ca, httpsPort, scores) {
 <html lang="pt-BR">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Notavia no iPhone</title>
+<title>Melodraft no iPhone</title>
 <style>
   body { font: 17px/1.45 -apple-system, system-ui, sans-serif; margin: 24px; max-width: 34em; color: #0d1120; background: #eeeae0; }
   h1 { font-size: 24px; margin: 0 0 12px; }
@@ -147,17 +147,17 @@ function certificatePage(ca, httpsPort, scores) {
   a.go { background: #ff7a33; border-color: #ec6420; }
   a:focus-visible { outline: 2px solid #1f3e9e; outline-offset: 2px; }
 </style>
-<h1>Notavia no iPhone</h1>
+<h1>Melodraft no iPhone</h1>
 <ol>
   <li>Toque em <b>Baixar o certificado</b> e em <b>Permitir</b>.</li>
   <li>Abra <b>Ajustes</b>, toque em <b>Perfil Baixado</b> e em <b>Instalar</b>.</li>
   <li>Em <b>Ajustes &gt; Geral &gt; Sobre &gt; Ajustes de Confiança de Certificados</b>, ligue <b>Notavia local</b>.</li>
-  <li>Volte aqui e toque em <b>Abrir o Notavia</b>.</li>
+  <li>Volte aqui e toque em <b>Abrir o Melodraft</b>.</li>
 </ol>
 <a href="/notavia-local.crt">Baixar o certificado</a>
-<a class="go" href="${app}">Abrir o Notavia</a>
+<a class="go" href="${app}">Abrir o Melodraft</a>
 <h2>Partituras para testar</h2>
-<p>Toque numa partitura e em <b>Baixar</b>: ela vai para o app Arquivos, em Downloads. No Notavia, abra pelo botão de abrir.</p>
+<p>Toque numa partitura e em <b>Baixar</b>: ela vai para o app Arquivos, em Downloads. No Melodraft, abra pelo botão de abrir.</p>
 ${Object.keys(scores)
   .map((name) => `<a href="/partituras/${encodeURIComponent(name)}">${escapeHtml(name)}</a>`)
   .join('\n')}

@@ -3,7 +3,7 @@
 // leve_mixer_set in tools/leve/engine/leveplayback.cpp): the score's tracks in the desktop's order, the aux channels
 // and the master output, each with its volume, pan, mute and solo, and a track's aux sends. It needs no sound: what
 // changes is the score's (saved in its audiosettings.json) and reaches the audio engine at once when it plays.
-// The arrangement is the Notavia's, for a side panel and for touch: one channel under the other, each a few rows.
+// The arrangement is the Melodraft's, for a side panel and for touch: one channel under the other, each a few rows.
 // The meters (VolumePressureMeter) show what the audio engine streams while it plays, only while the panel is shown.
 import './mixer.css';
 import { button, makeDialog } from './dialog';

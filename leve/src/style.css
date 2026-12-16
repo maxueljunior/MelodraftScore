@@ -74,18 +74,18 @@ body {
    and the rest falls to the system's own gothic; nothing is downloaded for it. On Windows the running text takes Yu
    Gothic Medium, not the thin Regular, and Bold from 600 (only faces already on the computer, local()). */
 @font-face {
-  font-family: 'Notavia Yu Gothic';
+  font-family: 'Melodraft Yu Gothic';
   src: local('Yu Gothic Medium'), local('YuGothic-Medium');
   font-weight: 1 500;
 }
 @font-face {
-  font-family: 'Notavia Yu Gothic';
+  font-family: 'Melodraft Yu Gothic';
   src: local('Yu Gothic Bold'), local('YuGothic-Bold');
   font-weight: 600 1000;
 }
 html:lang(ja) body {
   font-family: var(--ui-font, 'Archivo Variable'), Archivo, 'Hiragino Sans', 'Noto Sans JP', 'Noto Sans CJK JP', 'Hiragino Kaku Gothic ProN',
-    'Notavia Yu Gothic', 'Yu Gothic', YuGothic, Meiryo, sans-serif;
+    'Melodraft Yu Gothic', 'Yu Gothic', YuGothic, Meiryo, sans-serif;
 }
 html:lang(zh) body {
   font-family: var(--ui-font, 'Archivo Variable'), Archivo, 'PingFang SC', 'Noto Sans SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Microsoft YaHei',

@@ -14,7 +14,7 @@
 // move a meta row up or down and the Measures row's collapses them into one (TRowLabels); the eye of a staff's row hides
 // or shows its instrument (toggleShow); the context menu (contextMenuEvent) of the meta rows checks which are shown, with
 // Hide all and Show all, and of a staff's name has Edit instruments; and the band's height changes by its top edge.
-// Departures (docs/LEVE-REGISTRO.md, L10n2 and L10n3): the Notavia's inks rather than Qt's greys; the column of names
+// Departures (docs/LEVE-REGISTRO.md, L10n2 and L10n3): the Melodraft's inks rather than Qt's greys; the column of names
 // has a width of its own (the desktop's splitter starts it at 70 pixels); the grid is not covered by the desktop's grey
 // of "the part not in view" (updateView's rectangle of the view is empty there, a FIXME, so it greys the whole grid);
 // the context menu's items are also under the head's More options (a finger has no right button); the eyes and arrows

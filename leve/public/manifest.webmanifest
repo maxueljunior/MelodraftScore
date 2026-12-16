@@ -1,6 +1,6 @@
 {
-  "name": "Notavia",
-  "short_name": "Notavia",
+  "name": "Melodraft",
+  "short_name": "Melodraft",
   "description": "A score editor in the browser.",
   "start_url": "./",
   "scope": "./",

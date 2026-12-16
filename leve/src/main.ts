@@ -1080,7 +1080,7 @@ function activate(score: OpenScore, textEnded = false): Promise<void> {
 function showWindowTitle(score: OpenScore): void {
   const part = partShown(score);
   const mark = score.needSave ? '*' : '';
-  document.title = part ? `${mark}${part} – ${score.shown} – Notavia` : `${mark}${score.shown} – Notavia`;
+  document.title = part ? `${mark}${part} – ${score.shown} – Melodraft` : `${mark}${score.shown} – Melodraft`;
 }
 
 /** The status bar as it was before the sound got ready: the score's line, or the selection's (item L5j2). */
@@ -2532,7 +2532,7 @@ function dropScore(score: OpenScore): void {
       // No score left: the audio engine goes at once (item L5v), and every score the engine held.
       void engine.request('close', {}).finally(() => void releaseAudio(true));
       delete desk.dataset.pages;
-      document.title = 'Notavia';
+      document.title = 'Melodraft';
       setStatus(t('ready'));
       setArea('home');
       $<HTMLButtonElement>('#open').focus();
@@ -6855,7 +6855,7 @@ function topItems(index: number): MenuNode[] {
   if (!menuData) return [];
   const list = (menuData[index].sub as (MenuEntry | 0)[]) ?? [];
   const nodes = toNodes(list);
-  // Item L11: Help > "Guide: your first score", the Notavia's own item (MuseScore has none), after "Ask for help"
+  // Item L11: Help > "Guide: your first score", the Melodraft's own item (MuseScore has none), after "Ask for help"
   if (TOP[index] === 'menuHelp') {
     const at = list.findIndex((entry) => entry !== 0 && entry.c === 'ask-help');
     nodes.splice(at + 1, 0, { label: t('guideMenu'), run: () => void openGuide() });

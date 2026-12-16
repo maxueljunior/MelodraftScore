@@ -49,6 +49,11 @@ function prototypeTexts() {
   return new Map(heads.map((m, i) => [m[1], text.slice(m.index + m[0].length, heads[i + 1]?.index ?? text.length).trimEnd()]));
 }
 
+/** The clip at the end of an exported video is this version's own (tools/leve/video/make-clip.mjs), not the prototype's. */
+const OWN_CLIP = { name: 'The Melodraft icon and the "Made with Melodraft" clip of the MP4 video export', version: 'made by this project (make-clip.mjs, from leve/public/icon.svg)',
+  note: 'Part of this project, under the same license as the program. The text of the clip is set in Archivo.' };
+const components = COMPONENTS.map((c) => (/"Made with .*" clip/.test(c.name) ? { ...c, ...OWN_CLIP } : c));
+
 const WHERE = { app: 'engine', audio: 'audio engine', served: 'downloaded on its own' };
 const where = (text) => text.replace(/\b(app|audio|served)\b/g, (word) => WHERE[word]);
 
@@ -56,8 +61,8 @@ function build() {
   const texts = prototypeTexts();
   const missing = [];
   const out = [
-    'NOTAVIA: THIRD-PARTY NOTICES', rule(),
-    'Notavia is built from the source code of MuseScore Studio 4.7.6, with changes and an interface of its own.',
+    'MELODRAFT: THIRD-PARTY NOTICES', rule(),
+    'Melodraft is built from the source code of MuseScore Studio 4.7.6, with changes and an interface of its own.',
     'It is an independent project, not affiliated with or endorsed by Muse Group. MuseScore is a trademark of',
     'MuseScore Limited. The program is distributed under the GNU General Public License, version 3',
     '(GPL-3.0-only), without any warranty. Its complete source code:',
@@ -65,7 +70,7 @@ function build() {
     'Below: the libraries, fonts and sounds inside it, then the full text of each licence.', '',
     rule(), '1. MuseScore Studio, the libraries in its source tree, its fonts and its sound', rule(), '',
   ];
-  for (const c of COMPONENTS) {
+  for (const c of components) {
     const version = c.name === 'MuseScore Studio' ? '4.7.6 (tag v4.7.6) with this project\'s patches' : c.version;
     out.push(`* ${c.name}`, `  Version: ${version}`, `  Licence: ${c.license}`, `  In: ${where(c.where)}`);
     if (c.note) out.push(`  ${c.note.replace('The patch is', 'The patches are')}`);
@@ -81,7 +86,7 @@ function build() {
     if (!text?.trim()) missing.push(title);
     else out.push(rule('-'), title, rule('-'), text.trimEnd(), '');
   };
-  for (const c of COMPONENTS) {
+  for (const c of components) {
     for (const file of c.files) section(`${c.name}: ${file}`, texts.get(`${c.name}: ${file}`));
     if (c.header) section(`${c.name}: the notice in ${c.header}`, texts.get(`${c.name}: the notice in ${c.header}`));
   }

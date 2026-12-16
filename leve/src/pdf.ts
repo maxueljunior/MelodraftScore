@@ -1013,7 +1013,7 @@ export async function writePdf(
   const stamp = `D:${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}${zone}`;
   out.object(
     infoId,
-    `<</Title<FEFF${utf16Hex(options.title)}>/Creator(MuseScore Studio Version: 4.7.6)/Producer(Notavia)/CreationDate(${stamp})>>`,
+    `<</Title<FEFF${utf16Hex(options.title)}>/Creator(MuseScore Studio Version: 4.7.6)/Producer(Melodraft)/CreationDate(${stamp})>>`,
   );
   return out.finish(catalog, infoId);
 }

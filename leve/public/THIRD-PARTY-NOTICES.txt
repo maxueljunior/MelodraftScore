@@ -1,6 +1,6 @@
-NOTAVIA: THIRD-PARTY NOTICES
+MELODRAFT: THIRD-PARTY NOTICES
 ==============================================================================
-Notavia is built from the source code of MuseScore Studio 4.7.6, with changes and an interface of its own.
+Melodraft is built from the source code of MuseScore Studio 4.7.6, with changes and an interface of its own.
 It is an independent project, not affiliated with or endorsed by Muse Group. MuseScore is a trademark of
 MuseScore Limited. The program is distributed under the GNU General Public License, version 3
 (GPL-3.0-only), without any warranty. Its complete source code:
@@ -152,11 +152,11 @@ Below: the libraries, fonts and sounds inside it, then the full text of each lic
   In: engine
   The font says "(c) 2018 LLC Contrast Foundry (LLC CoFo). All rights reserved." MuseScore Studio 4.7.6 carries it inside the desktop app in the same way.
 
-* The Notavia icon and the "Made with Notavia" clip of the MP4 video export
-  Version: made by this project (make-brand-assets.mjs, from site/icon.svg)
+* The Melodraft icon and the "Made with Melodraft" clip of the MP4 video export
+  Version: made by this project (make-clip.mjs, from leve/public/icon.svg)
   Licence: GPL-3.0-only
   In: engine
-  Part of this project's patch, under the same license as the program. The text of the clip is set in FreeSans (GNU FreeFont, in the MuseScore tree).
+  Part of this project, under the same license as the program. The text of the clip is set in Archivo.
 
 * Bravura and Bravura Text
   Version: from the MuseScore tree

@@ -272,7 +272,7 @@ ls -la "$L/hb/leve_ft.mjs" "$L/hb/leve_ft.wasm"
 
 # 9. The video encoder on its own (item L6g): tools/leve/video/levevideo.cpp, MuseScore's VideoEncoder for FFmpeg 8,
 # linked with FFmpeg 8.1.3 and x264 (tools/leve/video/build-ffmpeg.sh, about ten minutes the first time), and the
-# video writer's two resources (the title's font and the "Made with Notavia" clip). File > Export downloads them
+# video writer's two resources (the title's font and the "Made with Melodraft" clip). File > Export downloads them
 # only to write an MP4 video. Built again when the source or this line changes. With WebAssembly SIMD since item L6j
 # (in its own folder, so that a build from before it is not taken), and its heaviest routines by hand since L6j2
 # (more of them in L6j3).
@@ -289,7 +289,7 @@ if [ "$(cat "$L/video/.key" 2>/dev/null)" != "$VIDEO_KEY" ] || [ ! -f "$L/video/
     -L"$FF/lib" -lavformat -lavcodec -lswscale -lswresample -lavutil -lx264
   echo "$VIDEO_KEY" > "$L/video/.key"
 fi
-# The clip at the end is the project's own, "Made with Notavia" (tools/engine-probe/make-brand-assets.mjs, item L15).
-cp "$ROOT/tools/engine-probe/overlay/src/importexport/videoexport/internal/resources/video_made_with.mp4" \
+# The clip at the end is the project's own, "Made with Melodraft" (tools/leve/video/make-clip.mjs).
+cp "$ROOT/tools/leve/video/video_made_with.mp4" \
    "$L/ms/src/importexport/videoexport/internal/resources/MuseSans-Medium.ttf" "$L/video/"
 ls -la "$L/video"

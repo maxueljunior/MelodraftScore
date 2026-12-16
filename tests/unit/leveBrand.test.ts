@@ -1,5 +1,5 @@
 // Item L14: the app does not show the name MuseScore (decision of the user, 2026-12-10), except the one phrase that says
-// Notavia is made from its code (and the licence's notices). This scans the texts of the app's sources, in every
+// Melodraft is made from its code (and the licence's notices). This scans the texts of the app's sources, in every
 // language (leve/index.html, leve/src, leve/src/locales, the manifest), and fails when a new text has the name
 // (MuseScore, MuseHub, Muse Sounds). Comments are not texts. What the page shows is checked by tests/e2e/leveBrand.spec.ts.
 import { readFileSync, readdirSync } from 'node:fs';
@@ -20,7 +20,7 @@ function sources(dir: string): string[] {
 /** What stays: each is the text (a quoted text of a file) that has the name, and why it is not text of the screen. */
 const KEPT: { file: RegExp; text: RegExp; why: string }[] = [
   // The one phrase (and Muse Group's disclaimer that goes with it), on Home, in the seven languages
-  { file: /i18n\.ts$|locales[\\/](de|es|fr|ja|zh)\.ts$/, text: /^(O )?Notavia .*MuseScore Studio 4\.7\.6/, why: 'the phrase "made from the code of MuseScore Studio" (fine)' },
+  { file: /i18n\.ts$|locales[\\/](de|es|fr|ja|zh)\.ts$/, text: /^(O )?Melodraft .*MuseScore Studio 4\.7\.6/, why: 'the phrase "made from the code of MuseScore Studio" (fine)' },
   // Identifiers of formats, not words: a MIME type of the clipboard and of a saved file, the font of the icons, the files' XML
   { file: /clipboard\.ts$/, text: /^(application\/musescore\/richtext|web application\/x-notavia-musescore)$/, why: 'clipboard format ids' },
   { file: /main\.ts$/, text: /^application\/x-musescore(\+xml)?$/, why: 'MIME types of the file picker' },
@@ -46,10 +46,10 @@ function quoted(line: string): string[] {
   return [...code.matchAll(/'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? '');
 }
 
-/** Each text with the name: [file, line, the text]. */
-function found(): [string, number, string][] {
+/** Each text with the name (or with another one): [file, line, the text]. */
+function found(name = NAME): [string, number, string][] {
   const out: [string, number, string][] = [];
-  const files = [...sources('leve/src'), 'leve/index.html', 'leve/public/manifest.webmanifest'];
+  const files = [...sources('leve/src'), 'leve/index.html', 'leve/public/manifest.webmanifest', 'leve/public/404.html'];
   for (const file of files) {
     let text = readFileSync(file, 'utf8');
     if (file.endsWith('.html')) text = text.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ''));
@@ -67,7 +67,7 @@ function found(): [string, number, string][] {
       if (trimmed.startsWith('//') || trimmed.startsWith('*')) return;
       // A text of the page that is in the HTML or the manifest is not quoted JavaScript
       const texts = /\.(html|webmanifest|css)$/.test(file) ? [line] : quoted(line);
-      for (const t of texts) if (NAME.test(t)) out.push([file, i + 1, t]);
+      for (const t of texts) if (name.test(t)) out.push([file, i + 1, t]);
     });
   }
   return out;
@@ -91,5 +91,60 @@ describe('the name MuseScore is not in the app\'s texts', () => {
     // Every exception must still match something, so that a file that no longer needs one loses it
     const all = found();
     expect(KEPT.filter((k) => !all.some(([file, , text]) => k.file.test(file) && k.text.test(text))).map((k) => k.why)).toEqual([]);
+  });
+});
+
+// L47 of docs/LANDING.md (2026-12-16): the app was called Notavia. The old name is gone from what the app shows and
+// stays in the names below, under which people's browsers already keep their scores and settings (and the places of the
+// file dialogs, and the clipboard's format, shared with tabs of an older version). Changing one of them loses what people
+// kept, so this list is exact both ways: a name that changes fails, and so does a new text with the old name.
+const OLD_NAMES: Record<string, string[]> = {
+  'leve/index.html': ['https://github.com/maxueljunior/NotaviaScore'],
+  // IndexedDB: the recent scores (with the files), the auto saved copies, the plugins folder, the user's plugins
+  'leve/src/recent.ts': ['notavia-leve'],
+  'leve/src/autosave.ts': ['notavia-leve-autosave'],
+  'leve/src/computerFolder.ts': ['notavia-leve-folders', 'notavia-plugins'],
+  'leve/src/userPlugins.ts': ['notavia-leve-plugins'],
+  // localStorage (and sessionStorage, #medir)
+  'leve/src/main.ts': ['notavia-open', 'notavia-playback', 'notavia-save', 'notavia-save'],
+  'leve/src/mixer.ts': ['notavia-mixer', 'notavia-sound-flags-warning'],
+  'leve/src/appPrefs.ts': ['notavia-mixer', 'notavia-playback', 'notavia-sound-flags-warning'],
+  'leve/src/measure.ts': ['notavia-medir'],
+  // Cache Storage: the sounds already downloaded
+  'leve/src/audio.ts': ['notavia-sound-fonts-v1', 'notavia-sound-fonts-v2'],
+  // The clipboard's format
+  'leve/src/clipboard.ts': ['web application/x-notavia-musescore'],
+  // The browser's file dialogs, which remember the last folder by these ids
+  'leve/src/customizeKit.ts': ['notavia-drumset', 'notavia-drumset'],
+  'leve/src/folders.ts': ['notavia-open'],
+  'leve/src/measuresDialog.ts': ['notavia-image'],
+  'leve/src/qmlWindow.ts': ['notavia-plugin'],
+  'leve/src/saving.ts': ['notavia-export', 'notavia-export', 'notavia-save'],
+  'leve/src/styleFiles.ts': ['notavia-style', 'notavia-style'],
+};
+
+describe('the old name, Notavia, is only in the names that keep what people saved', () => {
+  it('in the sources: these ones, exactly', () => {
+    const names: Record<string, string[]> = {};
+    for (const [file, , text] of found(/notavia|\bNTV\b/i)) {
+      const key = file.replace(/\\/g, '/');
+      (names[key] ??= []).push(/https:\/\/github\.com\/\w+\/NotaviaScore(?=")/.exec(text)?.[0] ?? text);
+    }
+    for (const list of Object.values(names)) list.sort();
+    expect(names).toEqual(OLD_NAMES);
+  });
+
+  it('in the notices: only the address of the source code', () => {
+    const notices = readFileSync('leve/public/THIRD-PARTY-NOTICES.txt', 'utf8');
+    expect(notices.match(/.*notavia.*/gi)?.map((line) => line.trim())).toEqual(['https://github.com/maxueljunior/NotaviaScore']);
+  });
+
+  it('the icon is the reference, and the header draws the same shapes', () => {
+    const shapes = (svg: string) => [...svg.matchAll(/ (?:d|cx|cy|rx|ry|transform)="([^"]+)"/g)].map((m) => m[1]);
+    const mark = shapes(readFileSync('landing/brand/melodraft-icon.svg', 'utf8'));
+    expect(shapes(readFileSync('leve/public/icon.svg', 'utf8'))).toEqual(mark);
+    const logo = /<symbol id="i-logo".*?<\/symbol>/s.exec(readFileSync('leve/index.html', 'utf8'))![0];
+    // (all but the card's corner radius, which the header's tile draws itself)
+    expect(shapes(logo)).toEqual(mark.slice(1));
   });
 });

@@ -3,7 +3,7 @@
 // FFmpeg 8 (tools/leve/video/levevideo.cpp, with FFmpeg 8.1.3 and x264 in WebAssembly), downloaded only to export a
 // video. The page sends each picture it drew (the title, then each page of the video) with the frames that show it,
 // and this worker puts the playback cursor on each frame, as VideoWriter::generateScoreFrames paints it, and encodes
-// it, off the page's thread. Then "Made with Notavia", decoded from the project's clip, and the AAC the
+// it, off the page's thread. Then "Made with Melodraft", decoded from the project's clip, and the AAC the
 // audio engine wrote, as VideoWriter::write does.
 import type { VideoWorkerReply, VideoWorkerRequest } from './video';
 

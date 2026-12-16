@@ -1,4 +1,6 @@
-# Plano: a versão leve do Notavia
+# Plano: a versão leve do Melodraft
+
+Até 2026-12-16 o projeto se chamava Notavia: o registro e as decisões antigas usam esse nome.
 
 Pedido do usuário em 2026-11-15. O protótipo (o MuseScore Studio inteiro em WebAssembly, com o Qt) continua existindo para quem precisa dele, mas é pesado: demora para abrir, usa memória demais em tablet e celular, a interface dele não dá para redesenhar, e cada mudança custa um build longo. A versão leve tem de ter **as mesmas funções do protótipo**, com outra construção.
 
@@ -16,7 +18,7 @@ O código antigo com Verovio (`src/`) fica guardado como está. Nada é apagado 
 
 ## Regras
 
-1. **Mesmas funções, desenho próprio** (decisão do usuário em 2026-11-15). Os menus, os nomes e os atalhos são os do MuseScore Studio. A aparência é do Notavia, feita com a impeccable, pensada desde o começo para computador, tablet e celular. Não copiar a tela do Qt.
+1. **Mesmas funções, desenho próprio** (decisão do usuário em 2026-11-15). Os menus, os nomes e os atalhos são os do MuseScore Studio. A aparência é do Melodraft, feita com a impeccable, pensada desde o começo para computador, tablet e celular. Não copiar a tela do Qt.
 2. **"Igual" se prova comparando.** A música tem de sair igual à do protótipo: mesmas posições na página, mesmo arquivo salvo, mesmo resultado de cada ação. Compare com o protótipo (`npm run dev:wasm`, quando houver o build) ou com resultados gravados em `tests/fixtures/`. Diga no relatório o que foi comparado e o que só seguiu o código-fonte.
 3. **Decidir sem perguntar.** Numa escolha técnica ou de desenho, siga o código do MuseScore, a recomendação da impeccable e os padrões já usados aqui, escreva a decisão na seção do item em `docs/LEVE-REGISTRO.md` e siga. Só devolva **PRECISA_DO_USUARIO** para: conta, senha ou pagamento; apagar trabalho já feito; tirar uma função do escopo; ou uma escolha de produto que mude o que o usuário vai ver de forma que ele não pediu.
 4. **Skill impeccable** (`.claude/skills/impeccable/SKILL.md`) em todo trabalho de interface. É tela de uso (modo Operate): clareza, padrões conhecidos, teclado e toque. Antes de editar interface, ler `reference/craft-floor.md`. Conferir pelo resultado desenhado, em 1600×1000 (computador), 820×1180 (tablet) e 390×844 (celular). **Nenhum defeito vai adiante** (decisão do usuário em 2026-12-06): todo agente pode mudar o que for preciso, com a impeccable, e corrige no próprio item cada aviso do gancho da impeccable nos arquivos que tocar (também os de autoria desconhecida) e cada defeito que achar; só silencia um aviso que for falso, com o motivo.
@@ -61,7 +63,7 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 **Feitos:** a lista e o que cada um entregou estão em `docs/LEVE-REGISTRO.md`.
 
-*O primeiro lançamento está no ar desde 2026-12-08: https://notavia.pages.dev (L8). A segunda versão, até o L14 (6d8eec2), foi publicada em 2026-12-15; a terceira, com o L15, em 2026-12-16. O repositório é público: enviar o `main` antes de publicar, para o código corresponder ao app. Publicar de novo: `npm run deploy:leve`. A fila segue em "Depois do lançamento".*
+*O primeiro lançamento está no ar desde 2026-12-08: https://app.melodraft.com (L8; o mesmo projeto do Cloudflare Pages responde em https://notavia.pages.dev, que fica). A segunda versão, até o L14 (6d8eec2), foi publicada em 2026-12-15; a terceira, com o L15, em 2026-12-16. O repositório é público: enviar o `main` antes de publicar, para o código corresponder ao app. Publicar de novo: `npm run deploy:leve`. A fila segue em "Depois do lançamento".*
 
 ### Depois do lançamento
 
@@ -70,7 +72,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 
 *Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
 
-- [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: o motor escreve "Welcome to MuseScore Studio!" em braille (`leve::brailleInit`, `levebraille.cpp`); trocar por "Welcome to Notavia!" pede recompilar o motor (Docker, como no L4m; sem o Emscripten neste computador). Ao terminar, o orquestrador publica de novo.
+- [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: o motor escreve "Welcome to MuseScore Studio!" em braille (`leve::brailleInit`, `levebraille.cpp`); trocar por "Welcome to Melodraft!" pede recompilar o motor (Docker, como no L4m; sem o Emscripten neste computador). Ao terminar, o orquestrador publica de novo.
 - [ ] **L7q. O teste do Braille na tablatura que falha às vezes [Opus]**: `the Braille keys on a tablature, done again with one layout` volta com a pauta noutra largura (2116452, não 2268110) em 1 de cada 3 ou 4 vezes, já antes do L10q19; achar se é o motor ou o teste (registro, L10q19).
 - [ ] **L10p. Contas, nuvem e publicar (com o usuário) [Opus]**: Salvar na nuvem, Publicar, Compartilhar, Converter arquivo, a área Publicar.
 - [ ] **L10t. Ajuda e Sobre (com o usuário) [Sonnet]**: atualizações, diagnóstico, Sobre, acessibilidade, F1, configurações de fábrica e Aprender.
@@ -111,6 +113,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - 2026-12-12 (usuário): a ordem da fila é: as funções; depois os itens "(com o usuário)" (L10p, L10t) e o L14; por último, só os acabamentos (L2k, L4t, L4w, L4z, L2h, L9b2, L9c2).
 - 2026-12-15 (usuário): a ordem agora é: os itens de plugins (L10q), o L14 e publicar uma versão nova. O L7q, o L10p, o L10t e os acabamentos ficam adiados, sem sair do escopo. Troca a ordem de 2026-12-12.
 - 2026-12-15 (usuário): nada de `source.html` por enquanto; o código-fonte será o link do repositório no GitHub, https://github.com/maxueljunior/NotaviaScore (L15, feito em 2026-12-16).
+- 2026-12-16 (usuário): o nome é Melodraft e o ícone, o M de duas notas (L47 de `docs/LANDING.md`, feito). **Os nomes internos que guardam dados continuam `notavia-…`** (bancos, `localStorage`, cache dos sons, área de transferência, janelas de arquivo), assim como o projeto `notavia` do Cloudflare Pages e o repositório: mudá-los apagaria o que as pessoas guardaram. `tests/unit/leveBrand.test.ts` falha se um deles mudar ou se o nome antigo voltar a um texto.
 
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
 

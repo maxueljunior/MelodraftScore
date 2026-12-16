@@ -1,7 +1,8 @@
 // Item L7i: a certificate of this computer's own, so an iPhone on the same network opens the light version on https
 // (Safari gives the AudioWorklet, the clipboard and Cache Storage only to a secure page). Made with openssl (Git for
 // Windows has one), kept in .cache/leve/https/ (out of Git):
-// - ca.crt / ca.key: "Notavia local", an authority made once on this computer. The iPhone installs ca.crt and trusts
+// - ca.crt / ca.key: "Notavia local" (the project's old name, kept: the iPhone already trusts it under this name), an
+//   authority made once on this computer. The iPhone installs ca.crt and trusts
 //   it (Settings > General > About > Certificate Trust Settings); its key never leaves the computer.
 // - server.crt / server.key: this computer's addresses on the network (and localhost), signed by it; made again when
 //   the addresses change. As iOS asks: RSA 2048, SHA-256, the addresses in subjectAltName, serverAuth, under 398 days.

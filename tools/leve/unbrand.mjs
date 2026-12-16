@@ -15,31 +15,31 @@ export const STRING_PAIRS = [
   ['MuseScore スタイルファイル', 'スタイルファイル'],
   ['MuseScore样式文件', '样式文件'],
   // Preferences > General: the welcome screen
-  ['Show welcome screen when MuseScore Studio launches', 'Show welcome screen when Notavia launches'],
-  ['Mostrar tela de boas-vindas quando o MuseScore Studio for iniciado', 'Mostrar tela de boas-vindas quando o Notavia for iniciado'],
-  ['Mostrar la pantalla de bienvenida cuando se inicia MuseScore Studio', 'Mostrar la pantalla de bienvenida cuando se inicia Notavia'],
-  ["Afficher l'écran de bienvenue au lancement de MuseScore Studio", "Afficher l'écran de bienvenue au lancement de Notavia"],
-  ['Willkommensbildschirm beim Start von MuseScore Studio anzeigen', 'Willkommensbildschirm beim Start von Notavia anzeigen'],
-  ['MuseScore Studio を起動したときにようこそ画面を表示', 'Notavia を起動したときにようこそ画面を表示'],
-  ['MuseScore Studio 启动时显示欢迎屏幕', 'Notavia 启动时显示欢迎屏幕'],
+  ['Show welcome screen when MuseScore Studio launches', 'Show welcome screen when Melodraft launches'],
+  ['Mostrar tela de boas-vindas quando o MuseScore Studio for iniciado', 'Mostrar tela de boas-vindas quando o Melodraft for iniciado'],
+  ['Mostrar la pantalla de bienvenida cuando se inicia MuseScore Studio', 'Mostrar la pantalla de bienvenida cuando se inicia Melodraft'],
+  ["Afficher l'écran de bienvenue au lancement de MuseScore Studio", "Afficher l'écran de bienvenue au lancement de Melodraft"],
+  ['Willkommensbildschirm beim Start von MuseScore Studio anzeigen', 'Willkommensbildschirm beim Start von Melodraft anzeigen'],
+  ['MuseScore Studio を起動したときにようこそ画面を表示', 'Melodraft を起動したときにようこそ画面を表示'],
+  ['MuseScore Studio 启动时显示欢迎屏幕', 'Melodraft 启动时显示欢迎屏幕'],
   // A file that did not open (the only language data files have the translation; English and Portuguese are in i18n.ts)
   [
     'Diese Datei konnte nicht geöffnet werden. Bitte stellen Sie sicher, dass MuseScore Studio die Berechtigung hat diese Datei zu lesen.',
-    'Diese Datei konnte nicht geöffnet werden. Bitte stellen Sie sicher, dass Notavia die Berechtigung hat diese Datei zu lesen.',
+    'Diese Datei konnte nicht geöffnet werden. Bitte stellen Sie sicher, dass Melodraft die Berechtigung hat diese Datei zu lesen.',
   ],
   [
     'Este archivo no se pudo abrir. Asegúrese de que MuseScore Studio tenga permiso para leer este archivo.',
-    'Este archivo no se pudo abrir. Asegúrese de que Notavia tenga permiso para leer este archivo.',
+    'Este archivo no se pudo abrir. Asegúrese de que Melodraft tenga permiso para leer este archivo.',
   ],
   [
     "Ce fichier n'a pas pu être ouvert. Assurez vous que MuseScore Studio a la permission de lire ce fichier.",
-    "Ce fichier n'a pas pu être ouvert. Assurez vous que Notavia a la permission de lire ce fichier.",
+    "Ce fichier n'a pas pu être ouvert. Assurez vous que Melodraft a la permission de lire ce fichier.",
   ],
   [
     'このファイルを開けませんでした。 MuseScore Studio にこのファイルを読み取る権限があることを確認してください。',
-    'このファイルを開けませんでした。 Notavia にこのファイルを読み取る権限があることを確認してください。',
+    'このファイルを開けませんでした。 Melodraft にこのファイルを読み取る権限があることを確認してください。',
   ],
-  ['无法打开此文件。请确保 MuseScore Studio 有权限来读此文件。', '无法打开此文件。请确保 Notavia 有权限来读此文件。'],
+  ['无法打开此文件。请确保 MuseScore Studio 有权限来读此文件。', '无法打开此文件。请确保 Melodraft 有权限来读此文件。'],
   // The format of a score saved by a development version of 3.0
   [
     'Diese Datei wurde zuletzt mit einer Entwicklungsversion von MuseScore 3.0 gespeichert.',
@@ -81,7 +81,7 @@ export const STRING_PAIRS = [
   ['MuseScore 開発者ファイル', '開発者ファイル'],
   ['MuseScore开发文件', '开发文件'],
   // The English of i18n.ts's messages (menus.mjs checks them against MuseScore's English, by unbrandText)
-  ['This file could not be opened. Please make sure that MuseScore Studio has permission to read this file.', 'This file could not be opened. Please make sure that Notavia has permission to read this file.'],
+  ['This file could not be opened. Please make sure that MuseScore Studio has permission to read this file.', 'This file could not be opened. Please make sure that Melodraft has permission to read this file.'],
   ['Get help for this issue on MuseScore.org.', 'Get help for this issue.'],
   ['Use MuseScore element IDs', 'Use element IDs'],
   ['MuseScore file', 'Score file'],
@@ -97,13 +97,13 @@ export const STRING_PAIRS = [
   ['MuseScore Schlagwerk Datei', 'Schlagwerk-Datei'],
   ['MuseScore ドラムセットファイル', 'ドラムセットファイル'],
   ['MuseScore鼓组文件', '鼓组文件'],
-  ['MuseScore Studio may not be able to load this drumset file.', 'Notavia may not be able to load this drumset file.'],
-  ['MuseScore Studio pode não conseguir carregar esse arquivo de bateria.', 'O Notavia pode não conseguir carregar esse arquivo de bateria.'],
-  ['MuseScore Studio puede no ser capaz de cargar este set de percusión.', 'Notavia puede no ser capaz de cargar este set de percusión.'],
-  ['MuseScore Studio ne peut pas charger ce fichier de Set de batterie.', 'Notavia ne peut pas charger ce fichier de Set de batterie.'],
-  ['MuseScore Studio kann diese Schlagwerkdatei möglicherweise nicht laden.', 'Notavia kann diese Schlagwerkdatei möglicherweise nicht laden.'],
-  ['MuseScore Studio はこのドラムセットファイルを読み込めない可能性があります。', 'Notavia はこのドラムセットファイルを読み込めない可能性があります。'],
-  ['MuseScore Studio 可能无法加载此鼓组文件。', 'Notavia 可能无法加载此鼓组文件。'],
+  ['MuseScore Studio may not be able to load this drumset file.', 'Melodraft may not be able to load this drumset file.'],
+  ['MuseScore Studio pode não conseguir carregar esse arquivo de bateria.', 'O Melodraft pode não conseguir carregar esse arquivo de bateria.'],
+  ['MuseScore Studio puede no ser capaz de cargar este set de percusión.', 'Melodraft puede no ser capaz de cargar este set de percusión.'],
+  ['MuseScore Studio ne peut pas charger ce fichier de Set de batterie.', 'Melodraft ne peut pas charger ce fichier de Set de batterie.'],
+  ['MuseScore Studio kann diese Schlagwerkdatei möglicherweise nicht laden.', 'Melodraft kann diese Schlagwerkdatei möglicherweise nicht laden.'],
+  ['MuseScore Studio はこのドラムセットファイルを読み込めない可能性があります。', 'Melodraft はこのドラムセットファイルを読み込めない可能性があります。'],
+  ['MuseScore Studio 可能无法加载此鼓组文件。', 'Melodraft 可能无法加载此鼓组文件。'],
 ];
 
 /** The palette file's kind (the Save dialog of a palette), which the page asks by its English: the old name, then the new one. */

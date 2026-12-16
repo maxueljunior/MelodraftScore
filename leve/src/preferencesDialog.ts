@@ -21,7 +21,7 @@ import { applyAppearance, loadAppearance, saveAppearance, type Appearance } from
 
 export const tr = (key: keyof typeof PREFERENCE_TEXTS): string => pick(PREFERENCE_TEXTS[key], (l) => l.prefs.texts[key]);
 
-/** The dialog's own messages (Notavia's, not MuseScore's), here and not in i18n.ts so that they are downloaded only
+/** The dialog's own messages (Melodraft's, not MuseScore's), here and not in i18n.ts so that they are downloaded only
  *  with the dialog; in the other languages, in the language's file (locales/<code>.ts). %1 is the first argument. */
 const NOTES = {
   en: {
@@ -31,7 +31,7 @@ const NOTES = {
     prefsNotKept: 'The browser did not keep the preferences (its storage for this site is full or turned off). Nothing was changed.',
     prefsReload: 'Load the page again to use the new language.',
     prefsStartNotYet: 'The app always starts empty, on Home: the other ways to start are not available yet.',
-    prefsWelcomeNotYet: 'Notavia has no welcome screen yet.',
+    prefsWelcomeNotYet: 'Melodraft has no welcome screen yet.',
     prefsCanvasLead: 'The default zoom is used when a score or a part is first shown. The other settings work at once.',
     prefsColumnNarrow: 'On a tablet or a phone the pages are always in a column.',
     prefsLimitScroll: 'Here the view always stops at the edges of the pages.',
@@ -86,7 +86,7 @@ const NOTES = {
     prefsNotKept: 'O navegador não guardou as preferências (o espaço dele para este site está cheio ou desligado). Nada foi mudado.',
     prefsReload: 'Recarregue a página para usar o novo idioma.',
     prefsStartNotYet: 'O app sempre começa vazio, no Início: as outras formas de começar ainda não estão disponíveis.',
-    prefsWelcomeNotYet: 'O Notavia ainda não tem tela de boas-vindas.',
+    prefsWelcomeNotYet: 'O Melodraft ainda não tem tela de boas-vindas.',
     prefsCanvasLead: 'A ampliação padrão vale quando uma partitura ou uma parte é mostrada pela primeira vez. As outras configurações valem na hora.',
     prefsColumnNarrow: 'No tablet e no celular as páginas ficam sempre em coluna.',
     prefsLimitScroll: 'Aqui a rolagem sempre para nas bordas das páginas.',
