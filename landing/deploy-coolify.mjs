@@ -140,7 +140,8 @@ async function deploy() {
   await api('PATCH', `/applications/${env.COOLIFY_APP_UUID}`, { docker_registry_image_tag: tag });
 
   console.log('3/4 deploy');
-  const q = await api('GET', `/deploy?uuid=${env.COOLIFY_APP_UUID}&force=false`);
+  // POST since Coolify 4.7 (GET answers 405).
+  const q = await api('POST', `/deploy?uuid=${env.COOLIFY_APP_UUID}&force=false`);
   const depUuid = q.deployments?.[0]?.deployment_uuid;
   let dep;
   for (let i = 0; i < 60; i++) {
