@@ -61,7 +61,7 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 **Feitos:** a lista e o que cada um entregou estão em `docs/LEVE-REGISTRO.md`.
 
-*O primeiro lançamento está no ar desde 2026-12-08: https://notavia.pages.dev (L8). A segunda versão, até o L14 (6d8eec2), foi publicada em 2026-12-15. Publicar de novo: `npm run deploy:leve`. A fila segue em "Depois do lançamento".*
+*O primeiro lançamento está no ar desde 2026-12-08: https://notavia.pages.dev (L8). A segunda versão, até o L14 (6d8eec2), foi publicada em 2026-12-15; a terceira, com o L15, em 2026-12-16. O repositório é público: enviar o `main` antes de publicar, para o código corresponder ao app. Publicar de novo: `npm run deploy:leve`. A fila segue em "Depois do lançamento".*
 
 ### Depois do lançamento
 
@@ -70,7 +70,6 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 
 *Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
 
-- [ ] **L15. O link do código-fonte no app (espera o usuário) [Sonnet]**: o app publicado diz que é GPL-3.0, mas não diz onde está o código. O usuário vai dar o link do repositório no GitHub (2026-12-15); com ele, pôr o link junto do texto da licença, conferir que o repositório tem o código da versão publicada e as licenças das bibliotecas, e publicar de novo. Sem `source.html`.
 - [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: o motor escreve "Welcome to MuseScore Studio!" em braille (`leve::brailleInit`, `levebraille.cpp`); trocar por "Welcome to Notavia!" pede recompilar o motor (Docker, como no L4m; sem o Emscripten neste computador). Ao terminar, o orquestrador publica de novo.
 - [ ] **L7q. O teste do Braille na tablatura que falha às vezes [Opus]**: `the Braille keys on a tablature, done again with one layout` volta com a pauta noutra largura (2116452, não 2268110) em 1 de cada 3 ou 4 vezes, já antes do L10q19; achar se é o motor ou o teste (registro, L10q19).
 - [ ] **L10p. Contas, nuvem e publicar (com o usuário) [Opus]**: Salvar na nuvem, Publicar, Compartilhar, Converter arquivo, a área Publicar.
@@ -111,7 +110,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - 2026-12-10 (usuário): o nome MuseScore não aparece no app, fora a frase de que ele foi feito em cima do MuseScore (L14). Vale para todo texto novo. Desde 2026-12-11, saem também as telas que só falam dele (Sobre, partes da Ajuda e do Aprender): não construí-las; a lista, com o usuário.
 - 2026-12-12 (usuário): a ordem da fila é: as funções; depois os itens "(com o usuário)" (L10p, L10t) e o L14; por último, só os acabamentos (L2k, L4t, L4w, L4z, L2h, L9b2, L9c2).
 - 2026-12-15 (usuário): a ordem agora é: os itens de plugins (L10q), o L14 e publicar uma versão nova. O L7q, o L10p, o L10t e os acabamentos ficam adiados, sem sair do escopo. Troca a ordem de 2026-12-12.
-- 2026-12-15 (usuário): nada de `source.html` por enquanto; o código-fonte será o link do repositório no GitHub, que o usuário dará depois (L15).
+- 2026-12-15 (usuário): nada de `source.html` por enquanto; o código-fonte será o link do repositório no GitHub, https://github.com/maxueljunior/NotaviaScore (L15, feito em 2026-12-16).
 
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
 

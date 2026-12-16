@@ -7,13 +7,13 @@
 //     cursor on each frame and encodes it with FFmpeg and x264, the desktop's options;
 //   - meanwhile the audio engine writes the AAC with 3 s of silence before and after (startAudioExport, the path of
 //     the audio export);
-//   - then "Made with MuseScore" from the writer's own clip, and the AAC put into the MP4 (addAudio).
+//   - then "Made with Notavia" from the project's clip, and the AAC put into the MP4 (addAudio).
 import { drawPage, loadImages, qimageDpi, type DrawPage } from './draw';
 import type { VideoOptions, VideoPlan, VideoResolution } from './protocol';
 
 /** The sizes VideoWriter::makeConfig gives the resolutions. */
 const SIZES: Record<VideoResolution, [number, number]> = { '2160p': [3840, 2160], '1440p': [2560, 1440], '1080p': [1920, 1080] };
-/** VideoExportConfiguration: 24 frames per second, 3 s of title and 3 s of "Made with MuseScore". */
+/** VideoExportConfiguration: 24 frames per second, 3 s of title and 3 s of "Made with Notavia". */
 const FPS = 24;
 const LEADING_SEC = 3;
 const TRAILING_SEC = 3;

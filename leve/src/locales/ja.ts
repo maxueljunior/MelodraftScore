@@ -61,6 +61,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   searchScores: 'スコアを検索',
   drop: 'スコアファイルをここにドロップして開きます。',
   fine: 'Notavia は MuseScore Studio 4.7.6 のコードから作られた、無料のオープンソース（GPL-3.0）です。独立したプロジェクトで、Muse Group とは提携しておらず、承認も受けていません。スコアはお使いのデバイスに残ります。何も送信されません。',
+  sourceCode: 'GitHub のソースコード',
+  licences: 'サードパーティのライセンス',
   pluginsNoMatch: '「%1」に一致するプラグインはありません。',
   pluginFailed: 'プラグイン「%1」を実行できませんでした。',
   pluginUnshown: 'このウィンドウの一部はまだ表示できません（%1）。ほかの部分は使えます。',

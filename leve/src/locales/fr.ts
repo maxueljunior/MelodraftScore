@@ -62,6 +62,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   searchScores: 'Rechercher des partitions',
   drop: 'Déposez ici un fichier de partition pour l’ouvrir.',
   fine: 'Notavia est libre et open source (GPL-3.0), fait à partir du code de MuseScore Studio 4.7.6. Un projet indépendant, sans lien avec Muse Group ni approuvé par elle. Votre partition reste sur votre appareil : rien n’est envoyé.',
+  sourceCode: 'Code source sur GitHub',
+  licences: 'Licences tierces',
   pluginsNoMatch: 'Aucun plugin ne correspond à « %1 ».',
   pluginFailed: 'Le plugin « %1 » n’a pas pu s’exécuter.',
   pluginUnshown: 'Certaines parties de cette fenêtre ne peuvent pas encore être affichées (%1). Le reste fonctionne.',

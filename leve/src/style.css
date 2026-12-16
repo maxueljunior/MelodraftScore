@@ -1472,6 +1472,25 @@ body.dropping .drop {
   font-variation-settings: 'wdth' 108;
   max-width: 60ch;
 }
+/* Item L15: the source code and the licences, under the phrase */
+.fine-links {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 20px;
+}
+.fine-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+  color: var(--accent-ink);
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.fine-links a:hover {
+  text-decoration-thickness: 2px;
+}
 /* Item L11: the strip that opens the guide "Your first score" (Home, over the recent scores; and the Learn page), with
    the four notes the guide makes, drawn by the app */
 .g-strip {

@@ -203,6 +203,8 @@ const en = {
   removeRecent: 'Remove %1 from the list',
   drop: 'Drop a score file here to open it.',
   fine: 'Notavia is free and open source (GPL-3.0), made from the code of MuseScore Studio 4.7.6. An independent project, not affiliated with or endorsed by Muse Group. Your score stays on your device: nothing is sent.',
+  sourceCode: 'Source code on GitHub',
+  licences: 'Third-party licenses',
   // Item L10q: Home > Plugins with a search that leaves no plugin, and a plugin that could not run
   pluginsNoMatch: 'No plugin matches “%1”.',
   pluginFailed: 'The plugin “%1” could not run.',
@@ -750,6 +752,8 @@ const pt: Record<Key, string> = {
   removeRecent: 'Tirar %1 da lista',
   drop: 'Solte aqui um arquivo de partitura para abrir.',
   fine: 'O Notavia é grátis e de código aberto (GPL-3.0), feito do código do MuseScore Studio 4.7.6. Projeto independente, sem vínculo com a Muse Group nem endosso dela. A partitura fica no seu aparelho: nada é enviado.',
+  sourceCode: 'Código-fonte no GitHub',
+  licences: 'Licenças de terceiros',
   pluginsNoMatch: 'Nenhum plugin corresponde a “%1”.',
   pluginFailed: 'Não foi possível executar o plugin “%1”.',
   pluginUnshown: 'Algumas partes desta janela ainda não podem ser mostradas (%1). O resto funciona.',

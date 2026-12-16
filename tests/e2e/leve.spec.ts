@@ -17645,6 +17645,12 @@ test.describe('light version', () => {
       // The phrase: in this language, on Home, once, with no other text of its element
       const fine = page.locator('[data-t="fine"]');
       await expect(fine).toContainText('MuseScore Studio 4.7.6');
+      // Item L15: where the source code is, and the licences, which the site serves
+      const links = page.locator('.fine-links a');
+      await expect(links.first()).toHaveAttribute('href', 'https://github.com/maxueljunior/NotaviaScore');
+      for (const link of await links.all()) await expect(link).toHaveText(/\S/);
+      const notices = await page.request.get(new URL((await links.last().getAttribute('href'))!, url).href);
+      expect(await notices.text()).toContain('NOTAVIA: THIRD-PARTY NOTICES');
       await check(page, `${code} home`);
       const bar = page.locator('#menubar > [role="menuitem"]');
       const menus = await bar.count();

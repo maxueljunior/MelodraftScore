@@ -62,6 +62,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   searchScores: 'Partituren durchsuchen',
   drop: 'Ziehen Sie eine Partiturdatei hierher, um sie zu öffnen.',
   fine: 'Notavia ist frei und quelloffen (GPL-3.0), gemacht aus dem Code von MuseScore Studio 4.7.6. Ein unabhängiges Projekt, weder mit Muse Group verbunden noch von ihr unterstützt. Ihre Partitur bleibt auf Ihrem Gerät: Nichts wird gesendet.',
+  sourceCode: 'Quellcode auf GitHub',
+  licences: 'Lizenzen Dritter',
   pluginsNoMatch: 'Kein Plug-In passt zu „%1“.',
   pluginFailed: 'Das Plug-In „%1“ konnte nicht ausgeführt werden.',
   pluginUnshown: 'Einige Teile dieses Fensters können noch nicht angezeigt werden (%1). Der Rest funktioniert.',
