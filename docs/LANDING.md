@@ -8,7 +8,7 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 **Ao começar o `/landing`, o orquestrador lembra o usuário da lista "Pendentes com o usuário" (logo abaixo), em poucas linhas, antes da primeira tarefa (pedido do usuário em 2026-12-13).**
 
-**L44** (sozinha): o P1 e os cinco P2 da L37, numa tarefa só, sem auditoria nova (decisão de 2026-12-16). Depois a **L11**, com o usuário.
+A fila de tarefas sozinhas acabou (L44, 2026-12-16). A próxima é a **L11**, com o usuário, que espera o repositório público e o domínio (ver abaixo).
 
 ### Pendentes com o usuário (lembrar a cada `/landing`)
 
@@ -204,7 +204,7 @@ A L11 espera porque a landing só vai ao ar quando o usuário decidir soltá-la,
   5. **P2, Lado C em 820 e 1024 px:** o "C" gigante não passa por cima da primeira pergunta.
   6. **P2, contracapa com o espaçamento da WCAG 1.4.12:** a frase do iPhone não sai cortada em telas estreitas (es a 360 px; es, pt-br, de e ja a 320).
 
-  *Conferir:* cada item visto no build (não só no `dev`), nos tamanhos e idiomas citados; a checagem da 1.4.12 que falhou na L37 passa; `npm run build`, `check:seo`, `check:notices`, `check:consent`, `check-nobreak` e `check-focus` nos sete idiomas, `check-first-screen` contra o build de antes.
+  *Conferir:* cada item visto no build (não só no `dev`), nos tamanhos e idiomas citados; a checagem da 1.4.12 que falhou na L37 passa; `npm run build`, `check:seo`, `check:notices`, `check:consent`, `check-nobreak` e `check-focus` nos sete idiomas, `check-first-screen` contra o build de antes. **Feita** (ver "Estado").
 - **L11, com o usuário.** Ele informa o domínio, o DNS e o ID do Analytics; troca o domínio do app para `app.…` no Coolify (e o `SITE_URL` de `~/.config/notavia/coolify.env`); cria o recurso da landing. Cria `~/.config/notavia/coolify-landing.env` e confere em Servers → Proxy que o Traefik não tem `--accesslog` (ver `docs/COOLIFY.md`, "Landing page"). Acertar o `uploadDate` do vídeo em `Base.astro` para o dia da publicação. Publicar, conferir de fora, e ele envia o sitemap no Search Console e no Bing.
 
 ## Relatório do agente
@@ -429,3 +429,15 @@ Antes de devolver PRONTO: atualize "Próxima tarefa" e acrescente uma linha em "
   *O que falhou:* só o espaçamento da 1.4.12, no caso da tabela.
 
   *Não conferido:* Safari, Firefox, aparelhos e leitor de tela de verdade; os textos por falantes nativos; o "Nota/via" alargando e o adesivo magnético em movimento. As capturas dos avaliadores eram só de en, de e ja. Servidores fechados e capturas apagadas.
+- **L44 (2026-12-16):** o P1 e os cinco P2 da última auditoria, corrigidos e vistos no site construído. Os P3 continuam só anotados, na tabela da L37.
+
+  1. **Faixa laranja:** desliza uma vez, quando aparece na tela, e para em 4,6 segundos (`src/scripts/obi.ts`). Não recomeça. Com movimento reduzido ou sem script, fica parada.
+  2. **Compactador de CSS:** as animações ligadas à rolagem agora estão em propriedades separadas, e os textos da contracapa voltam a passar a preto e o disco a sair e girar. Não voltar ao `animation` abreviado nelas: o build desfaz o efeito sem avisar.
+  3. **Chromebook:** a C4 diz, nos sete idiomas (e no JSON-LD), que roda no Chrome, o navegador do Chromebook, e que ainda não foi testado num Chromebook.
+  4. **Página de exportar:** o adesivo passou para a borda esquerda da captura, embaixo, sobre a barra de painéis do app. Nas outras quatro páginas não mudou. No celular o recorte da captura não chega ao botão "Export" da barra, como antes; o da janela aparece inteiro.
+  5. **Letras dos lados:** a lista do Lado C termina antes do "C" a partir de 861 px; abaixo disso, as três listas começam sob a letra. A medida achou o mesmo defeito no A e no B, em telas de 561 a 860 px e, em japonês e chinês, em quase todas as larguras: corrigido junto. Com isso, o japonês em 1366 × 768 deixa de empilhar os lados, como já era no alemão.
+  6. **Contracapa com o espaçamento da 1.4.12:** a frase do iPhone quebra quando não cabe. A 320 px, "Compartilhar", no título do Lado B em português, também saía cortado: corrigido.
+
+  **Checagens:** `check-motion.mjs`, nova, cobre a faixa, a tinta, o disco e as letras, e falha no build de antes. `check-first-screen` agora mede o espaçamento nos sete idiomas e também a 320 px. `DESIGN.md` e `.impeccable/design.json` acompanham.
+
+  *Conferido, no build:* `npm run build` (0 erros), `check:seo`, `check:notices`, `check:consent` (45 de 45); nos sete idiomas, `check-nobreak`, `check-focus` (3126 anéis), `check-sides`, `check-motion`, `shots-i18n` e `check-first-screen` (as 17 telas e o espaçamento); `check-clip` em inglês; `impeccable detect` só com o "gradient text" já aprovado. Contra o build de antes, a primeira tela parada e com movimento reduzido é a mesma (até 2 níveis de cor em pixels esparsos), e puxada só muda o quadro do clipe, que estava tocando. Capturas vistas: a contracapa em 1440, 820 e 390, a C4 em de e ja a 820 e 1024, o fim da contracapa com o espaçamento em es, pt-br, de e ja, e a página de exportar em 1440, 820, 390 e 320. O `check-focus` e o `shots-i18n` rodaram antes do último ajuste, que só muda a largura máxima do título dos lados. Não conferido: Safari, Firefox, aparelhos, e as frases novas da C4 por falantes nativos.

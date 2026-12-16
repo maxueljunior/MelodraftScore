@@ -39,6 +39,9 @@ const PICTURES = {
   musicxml: { src: musicxmlPicture, from: '72%' },
 };
 const picture = PICTURES[guide];
+// The sticker crosses the picture's top right corner. In the Export picture that is where the app's own Export button
+// is, the one the page says to press: there it crosses the left edge, near the foot, over the app's rail of panels.
+const low = guide === 'export';
 const stickerNote = stickerNoteParts(dict.cta.stickerNote);
 ---
 
@@ -59,7 +62,8 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
         </header>
 
         <!-- The app doing it, with the sticker across the picture's edge: the one action, near the top. -->
-        <figure class="plate">
+        <figure class:list={['plate', { 'plate--low': low }]}>
+          <div class="plate__frame">
           <Picture
             class="plate__picture"
             src={picture.src}
@@ -70,7 +74,6 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
             loading="eager"
             style={`--from: ${picture.from}`}
           />
-          <figcaption class="plate__caption">{page.figure.caption}</figcaption>
           <a class="stamp plate__stamp" href={APP_URL}>
             <span class="stamp__verb">{dict.cta.stickerVerb}</span>
             <span class="stamp__name"
@@ -80,6 +83,8 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
             >
             <span class="stamp__note">{stickerNote.map((part, i) => (i % 2 ? part : <span class="stamp__phrase">{part}</span>))}</span>
           </a>
+          </div>
+          <figcaption class="plate__caption">{page.figure.caption}</figcaption>
         </figure>
 
         {
@@ -158,6 +163,17 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     top: calc(var(--stamp) * -0.2);
     right: clamp(8px, 2.4vw, 32px);
     bottom: auto;
+  }
+
+  .plate--low .plate__frame {
+    position: relative;
+  }
+
+  .plate--low .plate__stamp {
+    top: auto;
+    right: auto;
+    bottom: calc(var(--stamp) * 0.12);
+    left: calc(var(--stamp) * -0.22);
   }
 
   /* Its ring crosses the app's cobalt bar, where ink is 2:1: a band of paper under it, as on the home page's sticker. */

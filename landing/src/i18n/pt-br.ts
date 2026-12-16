@@ -153,7 +153,7 @@ export default {
         },
         {
           q: 'Funciona no Chromebook, no tablet ou no celular?',
-          a: 'Sim. Funciona no computador, Chromebook incluído, no tablet e no celular, com botões maiores, teclas de toque para escrever as notas e uma caneta que funciona como o mouse. O celular em que ele foi testado é um iPhone.',
+          a: 'Sim. Funciona no computador, no tablet e no celular, com botões maiores, teclas de toque para escrever as notas e uma caneta que funciona como o mouse. Ele roda no Chrome, o navegador do Chromebook, mas ainda não foi testado num Chromebook. O celular em que ele foi testado é um iPhone.',
         },
         {
           q: 'Abre arquivos do MuseScore?',

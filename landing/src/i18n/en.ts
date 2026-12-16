@@ -165,7 +165,7 @@ const en = {
         },
         {
           q: 'Does it work on a Chromebook, a tablet or a phone?',
-          a: 'Yes. It works on computers, Chromebooks included, and on tablets and phones, with bigger buttons, touch keys for writing notes and a pen that works like the mouse. The phone it has been tested on is an iPhone.',
+          a: 'Yes. It works on computers, and on tablets and phones with bigger buttons, touch keys for writing notes and a pen that works like the mouse. It runs in Chrome, the Chromebook’s browser, but it has not been tested on a Chromebook yet. The phone it has been tested on is an iPhone.',
         },
         {
           q: 'Does it open MuseScore files?',

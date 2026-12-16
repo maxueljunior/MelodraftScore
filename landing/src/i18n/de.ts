@@ -153,7 +153,7 @@ export default {
         },
         {
           q: 'Läuft es auf Chromebook, Tablet oder Handy?',
-          a: 'Ja. Es läuft auf Computern, Chromebooks eingeschlossen, auf Tablets und auf Handys, mit größeren Schaltflächen, Touch-Tasten zum Schreiben der Noten und einem Stift, der wie die Maus funktioniert. Das Handy, auf dem es getestet wurde, ist ein iPhone.',
+          a: 'Ja. Es läuft auf Computern, auf Tablets und auf Handys, mit größeren Schaltflächen, Touch-Tasten zum Schreiben der Noten und einem Stift, der wie die Maus funktioniert. Es läuft in Chrome, dem Browser des Chromebooks, wurde aber noch nicht auf einem Chromebook getestet. Das Handy, auf dem es getestet wurde, ist ein iPhone.',
         },
         {
           q: 'Öffnet es MuseScore-Dateien?',

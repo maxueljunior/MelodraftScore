@@ -332,8 +332,8 @@
       },
       {
         "name": "obi-run",
-        "value": "translate -100% / 3, 48s linear infinite",
-        "purpose": "The words on the obi; paused while a pointer is over the band."
+        "value": "translate -100% / 9, 4.6s cubic-bezier(0.22, 0.61, 0.36, 1), once",
+        "purpose": "The words on the obi: they slide once, the first time the band comes into view, and rest within 5 seconds (WCAG 2.2.2)."
       },
       {
         "name": "vinyl-out",
@@ -466,7 +466,7 @@
       "refersTo": "obi",
       "description": "A band of tangerine paper across the page, tilted -2deg, its facts running slowly. Decoration only: aria-hidden, never a control, each fact said in full elsewhere.",
       "html": "<div class=\"ds-obi-page\"><div class=\"ds-obi\" aria-hidden=\"true\"><div class=\"ds-obi__track\"><p class=\"ds-obi__run\"><span>NTV 4.7.6</span><span>Free</span><span>No sign-up</span><span>Nothing to install</span><span>Desktop, tablet and phone</span><span>GPL-3.0</span></p><p class=\"ds-obi__run\"><span>NTV 4.7.6</span><span>Free</span><span>No sign-up</span><span>Nothing to install</span><span>Desktop, tablet and phone</span><span>GPL-3.0</span></p><p class=\"ds-obi__run\"><span>NTV 4.7.6</span><span>Free</span><span>No sign-up</span><span>Nothing to install</span><span>Desktop, tablet and phone</span><span>GPL-3.0</span></p></div></div></div>",
-      "css": ".ds-obi-page { width: 100%; padding: 28px 0; overflow: hidden; background: var(--paper, #eeeae0); } .ds-obi { margin: 0 -4%; rotate: -2deg; overflow: hidden; background: var(--sticker, #ff7a33); color: var(--ink, #0d1120); box-shadow: 0 10px 24px rgb(13 17 32 / 0.18); font-family: 'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif; } .ds-obi__track { display: flex; width: max-content; } .ds-obi__run { display: flex; flex: none; align-items: center; margin: 0; } .ds-obi__run span { display: flex; align-items: center; gap: 0.7em; padding: 0.32em 0.7em 0.28em 0; font-size: 30px; line-height: 1; font-weight: 900; font-stretch: 62%; text-transform: uppercase; white-space: nowrap; } .ds-obi__run span::before { content: ''; width: 0.3em; height: 0.3em; border-radius: 50%; border: 0.08em solid currentColor; } @media (prefers-reduced-motion: no-preference) { .ds-obi__track { animation: ds-obi-run 48s linear infinite; } .ds-obi:hover .ds-obi__track { animation-play-state: paused; } } @keyframes ds-obi-run { to { translate: calc(-100% / 3) 0; } }"
+      "css": ".ds-obi-page { width: 100%; padding: 28px 0; overflow: hidden; background: var(--paper, #eeeae0); } .ds-obi { margin: 0 -4%; rotate: -2deg; overflow: hidden; background: var(--sticker, #ff7a33); color: var(--ink, #0d1120); box-shadow: 0 10px 24px rgb(13 17 32 / 0.18); font-family: 'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif; } .ds-obi__track { display: flex; width: max-content; } .ds-obi__run { display: flex; flex: none; align-items: center; margin: 0; } .ds-obi__run span { display: flex; align-items: center; gap: 0.7em; padding: 0.32em 0.7em 0.28em 0; font-size: 30px; line-height: 1; font-weight: 900; font-stretch: 62%; text-transform: uppercase; white-space: nowrap; } .ds-obi__run span::before { content: ''; width: 0.3em; height: 0.3em; border-radius: 50%; border: 0.08em solid currentColor; } @media (prefers-reduced-motion: no-preference) { .ds-obi__track { animation: ds-obi-run 4.6s cubic-bezier(0.22, 0.61, 0.36, 1) forwards; } } @keyframes ds-obi-run { to { translate: calc(-100% / 9) 0; } }"
     },
     {
       "name": "Side Sleeve with Track List",
@@ -498,7 +498,7 @@
     "rules": [
       {
         "name": "The One Sticker Rule",
-        "body": "Tangerine is the action. It appears as the round sticker on the front, the same sticker stamped across the foot of the back cover and of each insert (and, on a guide page, across the top edge of its picture), and as browser feedback (selection, focus on dark grounds, skip link): never a focus ring on paper, where it is 2.16:1. Beyond that it belongs to two named parts, neither of them a control: the obi (a printed paper band, decoration only) and the playback cursor (the line that runs under a track). Never a second tangerine button, badge or highlight.",
+        "body": "Tangerine is the action. It appears as the round sticker on the front, the same sticker stamped across the foot of the back cover and of each insert (and, on a guide page, across an edge of its picture), and as browser feedback (selection, focus on dark grounds, skip link): never a focus ring on paper, where it is 2.16:1. Beyond that it belongs to two named parts, neither of them a control: the obi (a printed paper band, decoration only) and the playback cursor (the line that runs under a track). Never a second tangerine button, badge or highlight.",
         "section": "colors"
       },
       {

@@ -155,7 +155,7 @@ export default {
         },
         {
           q: 'Est-ce que ça marche sur Chromebook, sur tablette ou sur téléphone ?',
-          a: 'Oui. Sur ordinateur, Chromebook compris, sur tablette et sur téléphone, avec des boutons plus grands, des touches tactiles pour écrire les notes et un stylet qui fait office de souris. Le téléphone sur lequel il a été testé est un iPhone.',
+          a: 'Oui. Sur ordinateur, sur tablette et sur téléphone, avec des boutons plus grands, des touches tactiles pour écrire les notes et un stylet qui fait office de souris. Il tourne dans Chrome, le navigateur du Chromebook, mais n’a pas encore été testé sur un Chromebook. Le téléphone sur lequel il a été testé est un iPhone.',
         },
         {
           q: 'Est-ce qu’il ouvre les fichiers MuseScore ?',

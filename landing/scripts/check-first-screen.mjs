@@ -24,7 +24,6 @@ const part = process.argv[5];
 mkdirSync(out, { recursive: true });
 
 const ALL = only ?? ['en', 'pt-br', 'es', 'fr', 'de', 'ja', 'zh-cn'];
-const SPACED = only ?? ['en', 'de', 'ja', 'fr'];
 const pre = (l) => (l === 'en' ? '/' : `/${l}/`);
 const PHONE = { isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 
@@ -233,6 +232,8 @@ const SVP = [
   { name: '820', width: 820, height: 1180, hasTouch: true },
   { name: '390', width: 390, height: 844, ...PHONE },
   { name: '360x640', width: 360, height: 640, ...PHONE },
+  // The narrowest a page is asked to hold (WCAG 1.4.10), in every language (L44: the foot of the back was cut there).
+  { name: '320x568', width: 320, height: 568, ...PHONE },
   // L23: a phone on its side, and a laptop at 200% (its CSS viewport, drawn at 2x).
   { name: '667x375', width: 667, height: 375, ...PHONE },
   { name: '1440x900-z200', width: 720, height: 450, deviceScaleFactor: 2 },
@@ -243,7 +244,7 @@ const widerThanScreen = () => {
 };
 if (part !== 'screens') {
   for (const vp of SVP) {
-    for (const l of SPACED) {
+    for (const l of ALL) {
       for (const page of ['', 'open-source/', 'privacy/', '404/']) {
         const { c, p } = await open(vp, base + pre(l) + page);
         await p.addStyleTag({ content: SPACING });

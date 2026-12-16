@@ -153,7 +153,7 @@ export default {
         },
         {
           q: '¿Funciona en un Chromebook, una tableta o un teléfono?',
-          a: 'Sí. Funciona en ordenadores, Chromebook incluido, y en tabletas y teléfonos, con botones más grandes, teclas táctiles para escribir las notas y un lápiz que funciona como el ratón. El teléfono en el que se ha probado es un iPhone.',
+          a: 'Sí. Funciona en ordenadores, y en tabletas y teléfonos con botones más grandes, teclas táctiles para escribir las notas y un lápiz que funciona como el ratón. Se ejecuta en Chrome, el navegador del Chromebook, pero todavía no se ha probado en un Chromebook. El teléfono en el que se ha probado es un iPhone.',
         },
         {
           q: '¿Abre archivos de MuseScore?',

@@ -205,9 +205,10 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
   <!-- The back of the jacket: a card of its own, with a spine, a catalogue block, the two sides, the liner
        notes, and the sticker stamped again across its bottom edge. -->
   <div class="back">
-    <!-- The obi: a paper band across the page, as on a Japanese pressing. A moving band is cut by the screen's edges, so it
-         is decoration only: each of its words is said in full elsewhere on the page (the catalogue, the notice, Side C). -->
-    <div class="obi" aria-hidden="true">
+    <!-- The obi: a paper band across the page, as on a Japanese pressing. It slides once, when it first comes into view,
+         and stops (scripts/obi.ts). The screen's edges cut it, so it is decoration only: each of its words is said in
+         full elsewhere on the page (the catalogue, the notice, Side C). -->
+    <div class="obi" aria-hidden="true" data-obi>
       <div class="obi__track">
         {[0, 1, 2].map(() => (
           <p class="obi__run">
@@ -349,9 +350,10 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
 
         <section class="close" aria-labelledby="close-heading">
           <h2 class="close__heading" id="close-heading">{home.close.heading}</h2>
-          {/* "Phones: tested on an iPhone." is one thought: on a phone it takes a line of its own rather than splitting. A full-width
-              stop (Japanese, Chinese) carries its own space, so no space after it. */}
-          <p class="close__compat">{home.compat.yes}{/[。！？]$/.test(home.compat.yes) ? '' : ' '}<span class="nowrap">{home.compat.phone}</span></p>
+          {/* "Phones: tested on an iPhone." is one thought: on a phone it takes a line of its own, and splits only where it is
+              wider than that line (a reader's own text spacing). A full-width stop (Japanese, Chinese) carries its own
+              space, so no space after it. */}
+          <p class="close__compat">{home.compat.yes}{/[。！？]$/.test(home.compat.yes) ? '' : ' '}<span class="close__phone">{home.compat.phone}</span></p>
         </section>
       </div>
 
@@ -1755,6 +1757,8 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
   }
 
   .side__title {
+    /* A word longer than the whole line breaks (a reader's own text spacing at 320px), as in every heading. */
+    max-width: 100%;
     color: var(--jacket);
   }
 
@@ -1948,6 +1952,10 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     color: var(--ink-soft);
   }
 
+  .close__phone {
+    display: inline-block;
+  }
+
   .stamp {
     --d: var(--stamp);
     position: absolute;
@@ -2075,7 +2083,9 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
   }
 
   /* ---------- The obi ----------
-     A tangerine paper band across the page, tilted like a band slipped round the sleeve, its words running slowly. */
+     A tangerine paper band across the page, tilted like a band slipped round the sleeve. Its words slide by once, the first
+     time it is in view, and come to rest: nothing on the page keeps moving past 5 seconds without a control (WCAG
+     2.2.2). Without the script it simply lies still. */
   .back {
     --disc: clamp(220px, 30vw, 440px);
     overflow-x: clip;
@@ -2127,18 +2137,15 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .obi__track {
-      animation: obi-run 48s linear infinite;
-    }
-
-    .obi:hover .obi__track {
-      animation-play-state: paused;
+    .obi[data-run] .obi__track {
+      animation: obi-run 4.6s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
     }
   }
 
+  /* A third of one of the three runs: the other two still fill the widest screen. */
   @keyframes obi-run {
     to {
-      translate: calc(-100% / 3) 0;
+      translate: calc(-100% / 9) 0;
     }
   }
 
@@ -2191,16 +2198,23 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     fill: #fff;
   }
 
+  /* Longhands, and not all of them, on purpose, here and for the ink below: from the shorthand (or the full set) the
+     build's minifier writes the timeline inside `animation`, which no browser accepts, and the whole rule is dropped
+     (scripts/check-motion.mjs looks at the built page). */
   @supports (animation-timeline: view()) {
     @media (prefers-reduced-motion: no-preference) {
       .disc {
-        animation: disc-out linear both;
+        animation-name: disc-out;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
         animation-timeline: view();
         animation-range: entry 0% cover 45%;
       }
 
       .disc__label {
-        animation: disc-turn linear both;
+        animation-name: disc-turn;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
         animation-timeline: scroll(root);
       }
     }
@@ -2302,13 +2316,39 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     .side__heading {
       padding-right: clamp(60px, 16vw, 110px);
     }
+
+    /* A title on a line of its own is under the letter: a long word may use the room kept beside it. */
+    .side__title {
+      max-width: calc(100% + clamp(60px, 16vw, 110px));
+    }
+
+    /* On a tablet the letter is taller than the heading beside it: the list starts under it. */
+    .side .tracks {
+      margin-top: clamp(0px, (100vw - 400px) * 0.23, 56px);
+    }
+
+    /* Japanese and Chinese: the heading is set smaller, so the list starts higher beside the same letter. */
+    .side .tracks:is(:lang(ja), :lang(zh)) {
+      margin-top: clamp(0px, (100vw - 400px) * 0.33, 72px);
+    }
   }
 
   /* Room for the printed letter at the top right, so it never lies under the words. */
   @media (min-width: 861px) {
     .side--a .tracks,
     .side--b .tracks {
-      margin-top: clamp(40px, 6vw, 96px);
+      margin-top: clamp(40px, 6vw, 104px);
+    }
+
+    .side--a .tracks:is(:lang(ja), :lang(zh)),
+    .side--b .tracks:is(:lang(ja), :lang(zh)) {
+      margin-top: calc(clamp(40px, 6vw, 104px) + 18px);
+    }
+
+    /* Side C's one list is narrower than the sleeve: it ends short of the letter (about half an em of its 19vw), as it
+       does where its full 52em fit. */
+    .side--c .tracks {
+      max-width: min(52em, 100% - 9.5vw - 12px);
     }
   }
 
@@ -2454,7 +2494,9 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
         -webkit-background-clip: text;
         background-clip: text;
         color: transparent;
-        animation: ink-up linear both;
+        animation-name: ink-up;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
         animation-timeline: view();
         animation-range: entry 15% cover 60%;
       }
@@ -2775,4 +2817,5 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
 
 <script>
   import '../../scripts/sides';
+  import '../../scripts/obi';
 </script>
