@@ -1,15 +1,18 @@
-// Cookie consent and Google Analytics 4 (task L7). Opt-in everywhere: nothing from Google is requested until the
-// visitor presses Accept, and never after Decline. The choice lives in localStorage under STORAGE_KEY.
+// Cookie consent and Google Analytics 4 (tasks L7 and L50). Opt-in everywhere: nothing from Google is requested until
+// the visitor presses Accept, and never after Decline. The choice lives in a cookie of our own on the whole domain, so
+// the app can read the same answer, and in this address's localStorage (src/cookies.ts). The cookie wins: it may hold a
+// newer answer, given in the app. The localStorage copy stands in where there is no cookie.
 // Only built when PUBLIC_GA_ID is set; the ID reaches this script through the banner's data-ga-id.
 //
 // Consent Mode v2: the four consent types start as denied, and Accept grants only analytics_storage (this site has
 // no advertising, so ad_storage, ad_user_data and ad_personalization stay denied, and Google signals and ad
 // personalization are switched off in the config).
 
+import { CONSENT_COOKIE, CONSENT_SECONDS, CONSENT_STORAGE } from '../cookies';
+
 type Choice = 'granted' | 'denied';
 
-// Kept from before the name Melodraft (task L46): the names of stored data do not change.
-const STORAGE_KEY = 'notavia-consent';
+const banner = document.querySelector<HTMLElement>('[data-consent]');
 
 declare global {
   interface Window {
@@ -18,26 +21,49 @@ declare global {
   }
 }
 
+const asChoice = (value: string | null | undefined): Choice | null =>
+  value === 'granted' || value === 'denied' ? value : null;
+
 function readChoice(): Choice | null {
+  const cookie = document.cookie.split('; ').find((c) => c.startsWith(`${CONSENT_COOKIE}=`));
+  const shared = asChoice(cookie?.slice(CONSENT_COOKIE.length + 1));
+  if (shared) return shared;
   try {
-    const value = window.localStorage.getItem(STORAGE_KEY);
-    return value === 'granted' || value === 'denied' ? value : null;
+    return asChoice(window.localStorage.getItem(CONSENT_STORAGE));
   } catch {
     return null;
   }
 }
 
+/** The cookie's domain: the landing's own, which covers the app's address. Empty on any other host (a local preview),
+ *  where the cookie stays on that host. */
+function cookieDomain(): string {
+  const domain = banner?.dataset.cookieDomain ?? '';
+  const host = window.location.hostname;
+  return domain && (host === domain || host.endsWith(`.${domain}`)) ? `; Domain=.${domain}` : '';
+}
+
+/** Writes the choice in both places. Where storage is blocked it holds for this page only, and the banner comes back on
+ *  the next one. */
 function saveChoice(choice: Choice) {
+  const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `${CONSENT_COOKIE}=${choice}; Max-Age=${CONSENT_SECONDS}; Path=/; SameSite=Lax${cookieDomain()}${secure}`;
   try {
-    window.localStorage.setItem(STORAGE_KEY, choice);
+    window.localStorage.setItem(CONSENT_STORAGE, choice);
   } catch {
-    // Storage blocked: the choice holds for this page only, and the banner comes back on the next one.
+    // The cookie alone, then.
   }
+}
+
+/** Google's own off switch: with it on, gtag.js sends nothing, not even the pings without cookies. */
+function switchOff(id: string, off: boolean) {
+  (window as unknown as Record<string, unknown>)[`ga-disable-${id}`] = off;
 }
 
 let loaded = false;
 
 function loadAnalytics(id: string) {
+  switchOff(id, false);
   if (loaded) {
     window.gtag?.('consent', 'update', { analytics_storage: 'granted' });
     return;
@@ -84,18 +110,16 @@ function clearAnalyticsCookies() {
   }
 }
 
-function init() {
-  const banner = document.querySelector<HTMLElement>('[data-consent]');
-  if (!banner) return;
-  const id = banner.dataset.gaId ?? '';
-  if (!id) return;
+function stopAnalytics(id: string) {
+  switchOff(id, true);
+  window.gtag?.('consent', 'update', { analytics_storage: 'denied' });
+  clearAnalyticsCookies();
+}
 
+function init(banner: HTMLElement, id: string) {
   const statuses = document.querySelectorAll<HTMLElement>('[data-consent-status]');
-  const showStatus = () => {
-    const choice = readChoice() ?? 'none';
-    for (const el of statuses) el.textContent = el.dataset[choice] ?? '';
-  };
-
+  /** The choice this page is acting on. */
+  let current: Choice | null = null;
   let opener: HTMLElement | null = null;
 
   const show = (from: HTMLElement | null) => {
@@ -114,17 +138,18 @@ function init() {
     opener = null;
   };
 
+  const apply = (choice: Choice | null) => {
+    current = choice;
+    if (choice === 'granted') loadAnalytics(id);
+    else stopAnalytics(id);
+    for (const el of statuses) el.textContent = el.dataset[choice ?? 'none'] ?? '';
+  };
+
   for (const button of banner.querySelectorAll<HTMLButtonElement>('[data-consent-choice]')) {
     button.addEventListener('click', () => {
       const choice = button.dataset.consentChoice === 'granted' ? 'granted' : 'denied';
       saveChoice(choice);
-      if (choice === 'granted') {
-        loadAnalytics(id);
-      } else {
-        window.gtag?.('consent', 'update', { analytics_storage: 'denied' });
-        clearAnalyticsCookies();
-      }
-      showStatus();
+      apply(choice);
       hide();
     });
   }
@@ -140,13 +165,35 @@ function init() {
     if (event.key === 'Escape' && readChoice()) hide();
   });
 
-  const choice = readChoice();
-  showStatus();
-  if (choice === 'granted') loadAnalytics(id);
-  else if (choice === null) show(null);
+  // Every visit starts here: the kept answer is written again, so the cookie lasts a year from the last visit and an
+  // answer from before the cookie existed gets one.
+  const start = () => {
+    const choice = readChoice();
+    if (choice) saveChoice(choice);
+    apply(choice);
+    if (choice) hide();
+    else show(null);
+  };
+  start();
+
+  // The answer may have changed while this page was out of sight: in another tab, or before the Back button brought the
+  // page out of the browser's memory. Not where nothing can be kept, or every return would ask again.
+  const refresh = () => {
+    const choice = readChoice();
+    if (choice !== current && (choice || navigator.cookieEnabled)) start();
+  };
+  window.addEventListener('pageshow', (event) => event.persisted && refresh());
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && refresh());
+
+  // The one click that is counted: a link that opens the app, and only after Accept. No detail goes with it.
+  const app = banner.dataset.appUrl;
+  const countOpening = (event: MouseEvent) => {
+    if (current !== 'granted' || (event.type === 'auxclick' && event.button !== 1)) return;
+    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null;
+    if (link && link.href.replace(/\/+$/, '') === app) window.gtag?.('event', 'open_app');
+  };
+  document.addEventListener('click', countOpening);
+  document.addEventListener('auxclick', countOpening);
 }
 
-init();
-
-// A module, so that the Window augmentation above applies.
-export {};
+if (banner?.dataset.gaId) init(banner, banner.dataset.gaId);

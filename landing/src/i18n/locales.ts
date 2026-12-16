@@ -25,11 +25,12 @@ export const OG_LOCALES: Record<Locale, string> = {
   'zh-cn': 'zh_CN',
 };
 
-// The three pages every language has. The value is the path segment after the locale.
+// The pages every language has, besides the guides. The value is the path segment after the locale.
 export const PAGES = {
   home: '',
   openSource: 'open-source',
   privacy: 'privacy',
+  cookies: 'cookie-policy',
 } as const;
 
 // The guide pages (tasks L40 and L41): one page for one thing people search for. The address is the same in every language.

@@ -30,8 +30,9 @@ const { locale, page, proof } = Astro.props;
 const dict = t(locale);
 const text = isGuide(page) ? dict.guides.pages[page] : dict[page];
 const { title } = text;
-// The privacy page without PUBLIC_GA_ID has no banner and no choice to change: its description says only that.
-const description = page === 'privacy' && !GA_ID ? dict.privacy.descriptionNone : text.description;
+// Without PUBLIC_GA_ID there is no banner and no choice to change: the privacy page's description and the cookie
+// policy's say only that.
+const description = !GA_ID && 'descriptionNone' in text ? text.descriptionNone : text.description;
 const lang = LANG_TAGS[locale];
 
 const absolute = (path: string) => new URL(path, Astro.site).href;

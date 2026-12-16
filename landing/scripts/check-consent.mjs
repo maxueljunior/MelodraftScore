@@ -3,7 +3,13 @@
 //     Decline (also on the next pages and after a reload); a request after Accept; Accept and Decline the same size;
 //     the choice kept in localStorage; "Cookie settings" in the footer reopens the banner, and Decline after Accept
 //     stops the requests and deletes the _ga cookies;
-//   - without PUBLIC_GA_ID: no banner, no settings button, no request, and nothing of Analytics in the HTML.
+//   - on the real addresses (https://melodraft.com and https://app.melodraft.com, answered from the build, task L50):
+//     the answer in a cookie of our own on .melodraft.com, for a year, which the app's address reads; an answer from
+//     before the cookie gets one, and an answer given in the app wins; the click that opens the app counted only after
+//     Accept; the cookies in the browser are the ones the cookie policy lists, with the durations it gives; Decline
+//     deletes the two of Google;
+//   - without PUBLIC_GA_ID: no banner, no settings button, no request, nothing of Analytics in the HTML, and nothing
+//     kept in the browser, which the privacy page and the cookie policy say.
 // It builds the site twice into .consent-test/ (the test ID G-TEST000000 exists only here) and serves each build
 // itself. Run from landing/: `npm run check:consent`. Screenshots of the banner go to .consent-test/shots/.
 import { chromium } from '@playwright/test';
@@ -12,9 +18,9 @@ import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, sta
 import { createServer } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 
+import { CONSENT_COOKIE, CONSENT_SECONDS, CONSENT_STORAGE as STORAGE_KEY } from '../src/cookies.ts';
+
 const TEST_ID = 'G-TEST000000';
-// Kept from before the name Melodraft (task L46): the names of stored data do not change.
-const STORAGE_KEY = 'notavia-consent';
 const root = resolve(import.meta.dirname, '..');
 const out = join(root, '.consent-test');
 const shots = join(out, 'shots');
@@ -293,11 +299,128 @@ try {
     await context.close();
   }
 
+  // ---------- On the real addresses: the cookie shared with the app, and what the policy lists ----------
+  {
+    const SITE = 'https://melodraft.com';
+    const APP = 'https://app.melodraft.com';
+    const open = async () => {
+      const { context, google } = await newContext(browser, { viewport: { width: 1440, height: 900 } });
+      await context.route(`${SITE}/**`, (route) => {
+        let file = join(gaDir, decodeURIComponent(new URL(route.request().url()).pathname));
+        if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html');
+        if (!existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
+        return route.fulfill({ contentType: TYPES[extname(file)] ?? 'application/octet-stream', body: readFileSync(file) });
+      });
+      await context.route(`${APP}/**`, (route) => route.fulfill({ contentType: 'text/html', body: '<title>app</title>' }));
+      // Google's script stands in here for itself: it sets the two cookies as the real one does (measured with the real
+      // ID on 2026-12-16: on the registrable domain, for two years), so the check does not depend on the network.
+      await context.route('https://www.googletagmanager.com/**', (route) =>
+        route.fulfill({
+          contentType: 'text/javascript',
+          body: `for (const n of ['_ga', '_ga_${TEST_ID.slice(2)}']) document.cookie = n + '=x; Domain=.melodraft.com; Path=/; Max-Age=63072000';`,
+        }),
+      );
+      return { context, google, page: await context.newPage() };
+    };
+    const ours = async (context) => (await context.cookies(SITE)).filter((c) => c.name === CONSENT_COOKIE);
+    const events = (page) => page.evaluate(() => (window.dataLayer ?? []).filter((e) => e[0] === 'event').map((e) => e[1]));
+    // The link to the app, pressed without leaving the page (the click still reaches the page's own listeners).
+    const pressApp = (page) =>
+      page.evaluate(() => {
+        addEventListener('click', (e) => e.preventDefault(), { once: true });
+        document.querySelector('[data-sticker]').click();
+      });
+
+    {
+      const { context, google, page } = await open();
+      await page.goto(`${SITE}/cookie-policy/`);
+      await idle(page);
+      check((await context.cookies()).length === 0, 'Domain: no cookie at all before the answer');
+      check((await page.evaluate(() => localStorage.length)) === 0, 'Domain: nothing in localStorage before the answer');
+      const banner = page.locator('[data-consent]');
+      check(
+        (await banner.locator('a').getAttribute('href')) === '/cookie-policy/',
+        'Domain: the banner links the cookie policy',
+      );
+      const status = page.locator('main [data-consent-status]');
+      check((await status.textContent()) === 'not made yet', 'Policy: the choice reads "not made yet" before the answer');
+      await page.screenshot({ path: join(shots, 'cookie-policy-1440.png'), fullPage: true });
+
+      // By keyboard alone: the button on the page, then Accept.
+      await page.locator('main [data-consent-open]').focus();
+      await page.keyboard.press('Enter');
+      check(
+        (await page.evaluate(() => document.activeElement?.getAttribute('data-consent-choice'))) === 'granted',
+        'Policy: "Change your choice" moves the focus into the banner',
+      );
+      await page.keyboard.press('Enter');
+      await idle(page);
+      check((await status.textContent()) === 'accepted', 'Policy: the choice reads "accepted" at once');
+      const [cookie] = await ours(context);
+      check(
+        cookie?.value === 'granted' && cookie.domain === '.melodraft.com' && cookie.path === '/' && cookie.secure && cookie.sameSite === 'Lax',
+        `Domain: the answer in ${CONSENT_COOKIE} (${cookie?.value}, ${cookie?.domain}, secure ${cookie?.secure}, ${cookie?.sameSite})`,
+      );
+      const left = (cookie?.expires ?? 0) - Date.now() / 1000;
+      check(Math.abs(left - CONSENT_SECONDS) < 60, `Domain: it lasts a year (${(left / 86400).toFixed(1)} days)`);
+      const listed = await page.locator('#ck-list ~ .entry__body .kept__name').allTextContents();
+      const kept = (await context.cookies(SITE)).map((c) => c.name);
+      check(
+        listed.length === 3 && listed.toSorted().join() === kept.toSorted().join(),
+        `Policy: it lists exactly the cookies in the browser (${listed.join(', ')})`,
+      );
+      const storedListed = await page.locator('#ck-stored ~ .entry__body .kept__name').allTextContents();
+      const storedKept = await page.evaluate(() => Object.keys(localStorage));
+      check(storedListed.join() === storedKept.join(), `Policy: it lists what is in localStorage (${storedKept.join(', ')})`);
+
+      await page.goto(`${SITE}/`);
+      await idle(page);
+      await pressApp(page);
+      check((await events(page)).join() === 'open_app', 'Accept: the click that opens the app is counted, once');
+      const seen = google.length;
+      await page.locator('footer [data-consent-open]').click();
+      await banner.locator('[data-consent-choice="denied"]').click();
+      await page.waitForTimeout(300);
+      const after = await context.cookies(SITE);
+      check(
+        after.length === 1 && after[0].name === CONSENT_COOKIE && after[0].value === 'denied',
+        `Change: only our cookie is left, "denied" (${after.map((c) => `${c.name}=${c.value}`).join('; ')})`,
+      );
+      await pressApp(page);
+      check((await events(page)).length === 1, 'Change: the click that opens the app is not counted after Decline');
+      check(await page.evaluate((id) => window[`ga-disable-${id}`] === true, TEST_ID), 'Change: Google\'s own off switch is on');
+      check(google.length === seen, 'Change: nothing more asked of Google');
+
+      // The app's address: reads the answer, and an answer given there wins here.
+      await page.goto(`${APP}/`);
+      check((await page.evaluate(() => document.cookie)).includes(`${CONSENT_COOKIE}=denied`), 'App address: reads the answer given here');
+      await page.evaluate((n) => (document.cookie = `${n}=granted; Domain=.melodraft.com; Path=/; Max-Age=1000; SameSite=Lax; Secure`), CONSENT_COOKIE);
+      await page.goto(`${SITE}/cookie-policy/`);
+      await idle(page);
+      check((await status.textContent()) === 'accepted', 'App address: an answer given there wins over the copy here');
+      const renewed = ((await ours(context))[0]?.expires ?? 0) - Date.now() / 1000;
+      check(Math.abs(renewed - CONSENT_SECONDS) < 60, 'Domain: a visit starts the year again');
+      await context.close();
+    }
+
+    // An answer from before the cookie existed still counts, and gets its cookie.
+    {
+      const { context, google, page } = await open();
+      await page.addInitScript((k) => localStorage.setItem(k, 'denied'), STORAGE_KEY);
+      await page.goto(`${SITE}/`);
+      await idle(page);
+      check(await page.locator('[data-consent]').isHidden(), 'Old answer: the banner does not ask again');
+      check((await ours(context))[0]?.value === 'denied', 'Old answer: copied to the cookie');
+      check(google.length === 0, 'Old answer: "denied" still asks nothing of Google');
+      await context.close();
+    }
+  }
+
   // ---------- Without PUBLIC_GA_ID ----------
   {
     const { context, google } = await newContext(browser, { viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
-    for (const path of ['/', '/privacy/', '/zh-cn/open-source/']) {
+    for (const path of ['/', '/privacy/', '/zh-cn/open-source/', '/cookie-policy/']) {
       await page.goto(`${NONE}${path}`);
       await idle(page);
       check((await page.locator('[data-consent]').count()) === 0, `no ID: no banner on ${path}`);
@@ -309,8 +432,18 @@ try {
     await page.screenshot({ path: join(shots, 'privacy-none-1440.png'), fullPage: true });
     const text = await page.locator('main').innerText();
     check(text.includes('This website sets no cookies and loads no analytics.'), 'no ID: the privacy page says there are no cookies');
+    await page.goto(`${NONE}/cookie-policy/`);
+    await idle(page);
+    await page.screenshot({ path: join(shots, 'cookie-policy-none-1440.png'), fullPage: true });
+    const policy = await page.locator('main').innerText();
+    check(
+      policy.includes('This website sets no cookies and loads no analytics') && !/Google|_ga|-consent/.test(policy),
+      'no ID: the cookie policy says there are no cookies, and lists none',
+    );
+    const held = await page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)]);
+    check((await context.cookies()).length === 0 && held.length === 0, 'no ID: nothing kept in the browser, cookie or not');
     await context.close();
-    const leaks = walkHtml(noneDir).filter((f) => /googletagmanager|google-analytics|data-consent|G-TEST/.test(readFileSync(f, 'utf8')));
+    const leaks = walkHtml(noneDir).filter((f) => /googletagmanager|google-analytics|data-consent|melodraft-consent|notavia-consent|G-TEST/.test(readFileSync(f, 'utf8')));
     check(leaks.length === 0, `no ID: nothing of Analytics in the built HTML or JS (${leaks.length} file(s))`);
   }
 } finally {

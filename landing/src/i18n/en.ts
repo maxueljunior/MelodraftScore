@@ -15,6 +15,7 @@ const en = {
     whatItDoes: 'What it does',
     openSource: 'Open source',
     privacy: 'Privacy',
+    cookies: 'Cookie policy',
     languages: 'Language',
     skip: 'Skip to what it does',
     menu: 'Menu',
@@ -506,7 +507,7 @@ const en = {
     },
     facts: {
       cookies: 'Cookies',
-      cookiesAnalytics: 'If you accept',
+      cookiesAnalytics: '1, or 3 if you accept',
       cookiesNone: 'None',
       analytics: 'Analytics',
       analyticsValue: 'Opt-in',
@@ -520,28 +521,22 @@ const en = {
       heading: 'Your choice',
       body: [
         'On your first visit, a banner asks whether Google Analytics may set cookies. Accept and Decline are the same size, and nothing is loaded from Google before you answer, in any country.',
-        'Your answer is kept in your browser’s local storage, not in a cookie, and is not sent anywhere. Change it here or with “Cookie settings” at the foot of every page. Declining after accepting deletes the Analytics cookies from this website.',
+        'Your answer is kept in this browser and serves this website and the app’s address. Change it here or with “Cookie settings” at the foot of every page. Declining after accepting stops Google Analytics and deletes its cookies.',
       ],
-      status: 'Your choice in this browser:',
-      granted: 'accepted',
-      denied: 'declined',
-      none: 'not made yet',
-      change: 'Change your choice',
     },
     analytics: {
       heading: 'If you accept',
       body: [
-        'This website loads Google Analytics 4, a service of Google. It records the pages you open here and when, the site that sent you, your language, the kind of device and browser, and an approximate location (country and city) that Google works out from your IP address. Google Analytics does not log or store IP addresses.',
-        'Advertising is off: Google signals and ad personalization are switched off, and no consent for advertising is given. The numbers only show how many people visit and which pages they read.',
+        'This website loads Google Analytics 4, a service of Google. It records the pages you open here and when, the clicks that open the app, the site that sent you, your language, the kind of device and browser, the screen size, and an approximate location (country and city) that Google works out from your IP address. Google Analytics does not log or store IP addresses.',
+        'Advertising is off: Google signals and ad personalization are switched off, and no consent for advertising is given. The numbers only show how many people visit and which pages they read, and how many go on to the app.',
       ],
-      cookies: 'The cookies it sets on this website:',
-      gaCookie: 'Tells visits from the same browser apart. Expires after 2 years.',
-      sessionCookie: 'Keeps the state of the visit. Expires after 2 years.',
       google: 'How Google uses information from sites that use its services',
     },
     declined: {
       heading: 'If you decline',
-      body: ['Nothing is loaded from Google and no cookie is set. The website works just the same.'],
+      body: [
+        'Nothing is loaded from Google and no Google cookie is set; only your answer is kept. The website works just the same.',
+      ],
     },
     none: {
       heading: 'No cookies',
@@ -554,11 +549,113 @@ const en = {
         'This page is about this website. The app it opens works with your scores on your own device: they open from it and save back to it, and nothing is uploaded.',
       ],
     },
+    policy: 'Read the cookie policy',
     // The person responsible for this website. The name and the address are in src/config.ts.
     contact: {
       heading: 'Contact',
       body: 'Who is responsible for this website, and where to write with any question about privacy here:',
     },
+  },
+  // The cookie policy (task L50), in the same two versions. Names and durations were read in a browser, and what the
+  // app keeps is what the light version keeps (leve/src): when one changes, change COOKIES_UPDATED in src/cookies.ts.
+  cookies: {
+    title: 'Cookie policy | Melodraft',
+    description: 'Every cookie of the Melodraft website: who sets it, what it is for and how long it lasts. How to accept, decline, change your mind and delete them.',
+    descriptionNone: 'The Melodraft website sets no cookies. What the app keeps in your browser, on your own device, and how to delete it.',
+    heading: 'Cookie policy',
+    lead: {
+      analytics: 'One cookie keeps your answer. Google’s two come only if you accept.',
+      none: 'This website sets no cookies.',
+    },
+    facts: {
+      cookies: 'Cookies',
+      none: 'None',
+      ours: 'From us',
+      oursValue: '1, your answer',
+      google: 'From Google',
+      googleValue: '2, if you accept',
+      ads: 'Ad cookies',
+      updated: 'Updated',
+    },
+    choice: {
+      heading: 'Your choice',
+      body: [
+        'A banner asks on your first visit. Before you answer, this website sets no cookies and loads nothing from Google, in any country. Accept and Decline are the same size, one click each, and the website works the same either way.',
+        'You can change your mind at any time, here or with “Cookie settings” at the foot of every page. Declining after accepting stops Google Analytics at once and deletes its two cookies.',
+      ],
+    },
+    list: {
+      heading: 'The cookies',
+      by: 'Set by',
+      lasts: 'Lasts',
+      ours: 'Melodraft, this website',
+      google: 'Google Analytics',
+      consent: {
+        purpose: 'Keeps your answer to the banner, so that it is not asked on every visit. It says only “granted” or “denied”, with nothing that identifies you.',
+        lasts: '1 year from your last visit',
+      },
+      ga: {
+        purpose: 'A random number that tells visits from the same browser apart. Only if you accept.',
+        lasts: '2 years from your last visit',
+      },
+      session: {
+        purpose: 'Keeps the state of the visit, so that its pages are counted together. Only if you accept.',
+        lasts: '2 years from your last visit',
+      },
+      after: [
+        'All three belong to melodraft.com and the addresses under it, so your browser also sends them to the app, at app.melodraft.com. This way one answer can serve both. Today the app does not use Google Analytics.',
+        'Your browser may shorten these times: Chrome keeps no cookie for more than 400 days, and Safari may delete them after 7 days of use without a visit.',
+      ],
+      privacy: 'What Google Analytics records',
+    },
+    stored: {
+      heading: 'Kept, but not a cookie',
+      body: 'Your answer is also kept in your browser’s local storage. Only this website’s address can read it there, and it is not sent anywhere.',
+      answer: {
+        purpose: 'A copy of your answer, used if the cookie is missing. The name is from when Melodraft was called Notavia.',
+        lasts: 'Until you or your browser delete it',
+      },
+    },
+    none: {
+      heading: 'No cookies',
+      body: [
+        'This website sets no cookies and loads no analytics, so there is nothing to accept or decline. It does not use your browser’s local storage either.',
+      ],
+      privacy: 'Read the privacy page',
+    },
+    app: {
+      heading: 'What the app keeps',
+      body: 'The app is separate from this website and opens at app.melodraft.com. It sets no cookies and loads no analytics. To do its work, it keeps these things in your browser, on your device, and sends none of them anywhere:',
+      items: [
+        'The last 10 scores you opened or saved: a copy of each file and a small picture of its first page.',
+        'A copy of a score with unsaved changes, every 5 minutes unless you change that in Preferences. It goes when you save or close the score.',
+        'Your preferences, shortcuts, palettes and workspaces.',
+        'The plugins you install, and the access you give to files and folders on your computer.',
+        'The sounds, so that they are not downloaded again.',
+      ],
+      after: 'They stay until you delete them or your browser does: Safari may clear them after 7 days of use without a visit. Keep the scores that matter as files on your device. “Clear recent files”, in the app’s File menu, deletes the recent scores. The next section says how to delete everything.',
+    },
+    remove: {
+      heading: 'How to delete it all',
+      how: 'Every browser lists what each website keeps and lets you delete it. Look for melodraft.com:',
+      routes: [
+        'Chrome on a computer: type chrome://settings/content/all in the address bar.',
+        'Safari on an iPhone: Settings › Apps › Safari › Advanced › Website Data.',
+        'Firefox on a computer: type about:preferences#privacy in the address bar and find the part about cookies.',
+        'Other browsers: the privacy settings.',
+      ],
+      again: 'After you delete the data of melodraft.com, the banner asks again on your next visit.',
+      app: 'Careful: some browsers show the website and the app together, under melodraft.com. Deleting the app’s data also deletes the recent scores and the copies it keeps. Save your scores as files on your device first.',
+    },
+    // 15 months: the longest retention of a standard property (14) and the monthly run that deletes.
+    rights: {
+      heading: 'Your rights',
+      body: [
+        'Google Analytics runs here only with your consent. You can withdraw it at any time, as easily as you gave it. That does not erase what was already counted. Google Analytics deletes the data tied to the cookie by itself, within 15 months of your last visit, and keeps only totals.',
+        'Laws such as the LGPD, in Brazil, and the GDPR, in the European Union, let you ask what data there is about you and have it corrected or deleted. This website does not know who you are: to find your visits in Google Analytics, we need the number in your _ga cookie, so include it in your message. You can also complain to your country’s data protection authority.',
+      ],
+    },
+    contact: 'Who is responsible for this website, and where to write about cookies or your data:',
   },
   // The page for an address that does not exist (served with status 404 by the server, never indexed).
   notFound: {
@@ -582,11 +679,16 @@ const en = {
   consent: {
     label: 'Cookies',
     heading: 'Count this visit?',
-    body: 'If you accept, Google Analytics sets cookies to count visits and the pages read. If you decline, nothing loads from Google.',
+    body: 'If you accept, Google Analytics sets cookies to count visits, the pages read and the clicks that open the app. If you decline, nothing loads from Google.',
     accept: 'Accept',
     decline: 'Decline',
-    more: 'Privacy',
     settings: 'Cookie settings',
+    // The choice kept in this browser, on the privacy page and the cookie policy.
+    status: 'Your choice in this browser:',
+    granted: 'accepted',
+    denied: 'declined',
+    none: 'not made yet',
+    change: 'Change your choice',
   },
   footer: {
     free: 'Melodraft is free and open source. There is no sign-up and no paid plan.',

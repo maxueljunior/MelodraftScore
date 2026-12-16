@@ -12,7 +12,7 @@
 // no error; a long one carries a soft hyphen where it may break.
 // Expects `npm run preview` (port 4321) running in landing/. Run from the repository root:
 //   node landing/scripts/check-nobreak.mjs [base url] [locale,locale,...]
-// Every language's four pages and its guides (the 404 at its built path, `404/`, since `astro preview` does not serve it at a missing
+// Every language's five pages and its guides (the 404 at its built path, `404/`, since `astro preview` does not serve it at a missing
 // address) at 1440, 1366 x 657, 1024 x 768 (also with reduced motion), 820, 390 and 360 px; every occurrence on the
 // page, measured on its glyphs (Range rects). Exits 1 if one takes two lines, or if a home page shows no download size
 // or no closing line. A third argument, "bare", strips the .nowrap spans and the no-break space after the word for
@@ -28,6 +28,7 @@ const PAGES = [
   ['home', ''],
   ['open-source', 'open-source/'],
   ['privacy', 'privacy/'],
+  ['cookie-policy', 'cookie-policy/'],
   ['404', '404/'],
 ];
 const VIEWPORTS = [

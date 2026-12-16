@@ -6,16 +6,31 @@
 // hreflang, not in the sitemap). Run after `npm run build`: `npm run check:seo`. Another build: `--dist <dir>`
 // (check-consent.mjs runs it on its builds with and without the test Analytics ID).
 // The privacy page's description follows its version: it names Google Analytics (the cookies to accept) only in a build
-// with PUBLIC_GA_ID, and without it is no longer than the home and open-source descriptions of its language.
+// with PUBLIC_GA_ID, and without it is no longer than the home and open-source descriptions of its language. The cookie
+// policy's description follows its version too (the texts of src/i18n), and every page links the policy.
 // Exits with 1 and lists every problem when something is wrong.
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
+import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
+
+// The dictionaries are TypeScript with extensionless imports: Node strips the types, this adds the extension.
+registerHooks({
+  resolve(specifier, context, next) {
+    try {
+      return next(specifier, context);
+    } catch (error) {
+      if (specifier.startsWith('.') && !specifier.endsWith('.ts')) return next(`${specifier}.ts`, context);
+      throw error;
+    }
+  },
+});
+const { t } = await import('../src/i18n/index.ts');
 
 const LOCALES = ['en', 'pt-br', 'es', 'fr', 'de', 'ja', 'zh-cn'];
 const DEFAULT_LOCALE = 'en';
 const LANG_TAGS = { en: 'en', 'pt-br': 'pt-BR', es: 'es', fr: 'fr', de: 'de', ja: 'ja', 'zh-cn': 'zh-CN' };
-const PAGES = ['', 'open-source', 'privacy'];
+const PAGES = ['', 'open-source', 'privacy', 'cookie-policy'];
 // The guide pages (tasks L40 and L41).
 const GUIDES = [
   'open-mscz-file',
@@ -230,7 +245,8 @@ for (const file of htmlFiles) {
 
   // A build with PUBLIC_GA_ID has the cookie banner on every page.
   const banner = /\bdata-consent\b/.test(html);
-  pages.set(url, { where, locale, page, title: titles[0], description: descriptions[0], hreflang, banner });
+  const hrefs = tags(html, 'a').map((a) => a.href);
+  pages.set(url, { where, locale, page, title: titles[0], description: descriptions[0], hreflang, banner, hrefs });
 }
 
 for (const url of expected.keys()) if (!pages.has(url)) fail(url, 'page missing from dist/');
@@ -268,6 +284,13 @@ for (const key of ['title', 'description']) {
 const builtWithAnalytics = [...pages.values()].some((p) => p.banner);
 for (const p of pages.values()) {
   if (p.banner !== builtWithAnalytics) fail(p.where, `the cookie banner is ${p.banner ? '' : 'not '}on this page, unlike others`);
+  const policy = pathOf(p.locale, 'cookie-policy');
+  if (p.page !== 'cookie-policy' && !p.hrefs.includes(policy)) fail(p.where, `no link to the cookie policy (${policy})`);
+  if (p.page === 'cookie-policy') {
+    const texts = t(p.locale).cookies;
+    const want = builtWithAnalytics ? texts.description : texts.descriptionNone;
+    if (p.description !== want) fail(p.where, `the description is not the one for this build: "${p.description}"`);
+  }
   if (p.page !== 'privacy') continue;
   const namesAnalytics = /Google/.test(p.description);
   if (builtWithAnalytics && !namesAnalytics) fail(p.where, 'built with PUBLIC_GA_ID, but the description does not name Google Analytics');
@@ -356,5 +379,5 @@ console.log(
     'titles (at most 60 characters), descriptions, canonicals, reciprocal hreflang + x-default, Open Graph, ' +
     `JSON-LD (a WebApplication at ${appUrl} with its publisher and screenshot, a VideoObject whose clip and poster are in dist/, and a FAQPage matching the visible Side C on the home pages, a WebPage about it on the others, with the question of each guide), robots.txt, llms.txt and sitemap; ` +
     `${notFoundSeen.size} 404 pages noindex, without canonical or hreflang, and out of the sitemap; ` +
-    `the privacy descriptions ${builtWithAnalytics ? 'name Google Analytics (built with PUBLIC_GA_ID)' : 'leave Google Analytics out (built without PUBLIC_GA_ID)'}.`,
+    `every page links the cookie policy, whose description fits the build; the privacy descriptions ${builtWithAnalytics ? 'name Google Analytics (built with PUBLIC_GA_ID)' : 'leave Google Analytics out (built without PUBLIC_GA_ID)'}.`,
 );

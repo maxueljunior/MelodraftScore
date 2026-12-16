@@ -10,6 +10,7 @@ export default {
     whatItDoes: '功能',
     openSource: '开源',
     privacy: '隐私',
+    cookies: 'Cookie 政策',
     languages: '语言',
     skip: '跳到“功能”',
     menu: '菜单',
@@ -466,7 +467,7 @@ export default {
     },
     facts: {
       cookies: 'Cookie',
-      cookiesAnalytics: '仅在你同意后',
+      cookiesAnalytics: '1 个，接受后 3 个',
       cookiesNone: '无',
       analytics: '统计分析',
       analyticsValue: '需你同意',
@@ -480,29 +481,21 @@ export default {
       heading: '你的选择',
       body: [
         '第一次访问时，横幅会询问 Google Analytics 能否设置 Cookie。“接受”和“拒绝”一样大；在任何国家，你回答之前都不会从 Google 加载任何内容。',
-        '你的回答保存在浏览器的本地存储中，而不是 Cookie 里，也不会发送到任何地方。可以在这里或通过每页底部的“Cookie 设置”更改。接受之后再拒绝，会删除本网站上的 Google Analytics Cookie。',
+        '你的回答保存在此浏览器中，对本网站和应用的地址都有效。可以在这里或通过每页底部的“Cookie 设置”更改。接受之后再拒绝，会停止 Google Analytics 并删除它的 Cookie。',
       ],
-      status: '你在此浏览器中的选择：',
-      granted: '已接受',
-      denied: '已拒绝',
-      none: '尚未选择',
-      change: '更改你的选择',
     },
     analytics: {
       heading: '如果你接受',
       body: [
-        '本网站会加载 Google 的服务 Google Analytics 4。它记录你在这里打开的页面及时间、你从哪个网站过来、你的语言、设备和浏览器的类型，以及 Google 根据你的 IP 地址推算出的大致位置（国家和城市）。Google Analytics 不会记录或存储 IP 地址。',
-        '广告功能已关闭：Google 信号和广告个性化均已停用，也不授予任何广告方面的同意。这些数字只显示有多少人访问、读了哪些页面。',
+        '本网站会加载 Google 的服务 Google Analytics 4。它记录你在这里打开的页面及时间、打开应用的点击、你从哪个网站过来、你的语言、设备和浏览器的类型、屏幕大小，以及 Google 根据你的 IP 地址推算出的大致位置（国家和城市）。Google Analytics 不会记录或存储 IP 地址。',
+        '广告功能已关闭：Google 信号和广告个性化均已停用，也不授予任何广告方面的同意。这些数字只显示有多少人访问、读了哪些页面，以及有多少人接着打开应用。',
       ],
-      cookies: '它在本网站设置的 Cookie：',
-      gaCookie: '区分来自同一浏览器的访问。2 年后过期。',
-      sessionCookie: '保存本次访问的状态。2 年后过期。',
       google: 'Google 如何使用来自使用其服务的网站的信息',
     },
     declined: {
       heading: '如果你拒绝',
       body: [
-        '不会从 Google 加载任何内容，也不会设置 Cookie。网站照常使用。',
+        '不会从 Google 加载任何内容，也不会设置 Google 的 Cookie；只保存你的回答。网站照常使用。',
       ],
     },
     none: {
@@ -518,10 +511,109 @@ export default {
         '本页说明的是这个网站。它打开的应用在你自己的设备上处理你的乐谱：乐谱从设备打开，也保存回设备，不会上传任何内容。',
       ],
     },
+    policy: '阅读 Cookie 政策',
     contact: {
       heading: '联系方式',
       body: '本网站的负责人，以及有关本网站隐私问题的联系方式：',
     },
+  },
+  cookies: {
+    title: 'Cookie 政策 | Melodraft',
+    description: '逐一说明 Melodraft 网站的 Cookie：由谁设置、有什么用途、保留多久。以及如何接受、拒绝、改变主意和删除。',
+    descriptionNone: 'Melodraft 网站不设置 Cookie。应用会在你自己设备的浏览器中保存什么，以及如何删除。',
+    heading: 'Cookie 政策',
+    lead: {
+      analytics: '一个 Cookie 记住你的回答。Google 的两个只有在你接受后才会出现。',
+      none: '本网站不设置 Cookie。',
+    },
+    facts: {
+      cookies: 'Cookie',
+      none: '无',
+      ours: '本网站',
+      oursValue: '1 个，你的回答',
+      google: 'Google',
+      googleValue: '2 个，需你接受',
+      ads: '广告用',
+      updated: '更新日期',
+    },
+    choice: {
+      heading: '你的选择',
+      body: [
+        '第一次访问时，横幅会询问你。在任何国家，你回答之前，本网站都不会设置 Cookie，也不会从 Google 加载任何内容。“接受”和“拒绝”一样大，都只需点击一次；无论选哪个，网站都照常使用。',
+        '你可以随时改变主意，在这里或通过每页底部的“Cookie 设置”更改。接受之后再拒绝，会立即停止 Google Analytics 并删除它的两个 Cookie。',
+      ],
+    },
+    list: {
+      heading: 'Cookie 列表',
+      by: '设置者',
+      lasts: '保留时间',
+      ours: 'Melodraft（本网站）',
+      google: 'Google Analytics',
+      consent: {
+        purpose: '记住你对横幅的回答，避免每次访问都询问。内容只有“granted”（已接受）或“denied”（已拒绝），没有任何能识别你的信息。',
+        lasts: '自你上次访问起 1 年',
+      },
+      ga: {
+        purpose: '一个随机数字，用来区分来自同一浏览器的访问。仅在你接受后设置。',
+        lasts: '自你上次访问起 2 年',
+      },
+      session: {
+        purpose: '保存本次访问的状态，以便把其中的页面一起统计。仅在你接受后设置。',
+        lasts: '自你上次访问起 2 年',
+      },
+      after: [
+        '这三个 Cookie 对 melodraft.com 及其下属地址有效，因此浏览器也会把它们发送给应用（app.melodraft.com）。这样，一个回答就可以同时用于两处。目前，应用不使用 Google Analytics。',
+        '浏览器可能会缩短这些时间：Chrome 保存 Cookie 不超过 400 天，如果使用 Safari 7 天都没有访问，它可能会删除它们。',
+      ],
+      privacy: 'Google Analytics 记录什么',
+    },
+    stored: {
+      heading: '保存了，但不是 Cookie',
+      body: '你的回答还保存在浏览器的本地存储中。在那里，只有本网站的地址可以读取它，它也不会发送到任何地方。',
+      answer: {
+        purpose: '你的回答的副本，在 Cookie 不存在时使用。这个名称来自 Melodraft 还叫 Notavia 的时候。',
+        lasts: '直到你或浏览器将其删除',
+      },
+    },
+    none: {
+      heading: '没有 Cookie',
+      body: [
+        '本网站不设置 Cookie，也不加载任何分析工具，所以没有什么需要接受或拒绝。它也不使用浏览器的本地存储。',
+      ],
+      privacy: '阅读隐私页面',
+    },
+    app: {
+      heading: '应用保存什么',
+      body: '应用与本网站是分开的，在 app.melodraft.com 打开。它不设置 Cookie，也不加载任何分析工具。为了正常工作，它会在你设备的浏览器中保存以下内容，并且不会发送到任何地方：',
+      items: [
+        '你最近打开或保存的 10 份乐谱：每个文件的副本和第一页的小图。',
+        '有未保存更改的乐谱的副本，每 5 分钟一次，可在“偏好设置”中更改。保存或关闭乐谱后，副本就会删除。',
+        '你的偏好设置、快捷键、面板和工作区。',
+        '你安装的插件，以及你授予的对电脑文件和文件夹的访问权限。',
+        '声音，以免再次下载。',
+      ],
+      after: '这些内容会一直保留，直到你或浏览器将其删除：如果使用 Safari 7 天都没有访问，它可能会清除这些内容。请把重要的乐谱作为文件保存到你的设备上。应用“文件”菜单中的“清除最近的文件”会删除最近的乐谱。下一节说明如何全部删除。',
+    },
+    remove: {
+      heading: '如何全部删除',
+      how: '每个浏览器都会列出各网站保存的内容，并允许你删除。请查找 melodraft.com：',
+      routes: [
+        '电脑上的 Chrome：在地址栏输入 chrome://settings/content/all。',
+        'iPhone 上的 Safari：设置 › App › Safari 浏览器 › 高级 › 网站数据。',
+        '电脑上的 Firefox：在地址栏输入 about:preferences#privacy，找到有关 Cookie 的部分。',
+        '其他浏览器：隐私设置。',
+      ],
+      again: '删除 melodraft.com 的数据后，横幅会在你下次访问时再次询问。',
+      app: '请注意：有些浏览器会把网站和应用一起显示在 melodraft.com 下。删除应用的数据，也会删除最近的乐谱和它保存的副本。请先把乐谱作为文件保存到你的设备上。',
+    },
+    rights: {
+      heading: '你的权利',
+      body: [
+        'Google Analytics 只有在你同意后才会在这里运行。你可以随时撤回同意，和当初同意一样简单。这不会删除已经统计的内容。与 Cookie 关联的数据，最迟会在你上次访问后 15 个月由 Google Analytics 自动删除，只保留总数。',
+        '欧盟的 GDPR、巴西的 LGPD 等法律允许你询问有哪些关于你的数据，并要求更正或删除。本网站不知道你是谁：要在 Google Analytics 中找到你的访问，我们需要你的 _ga Cookie 中的数字，请写在邮件里。你也可以向所在国家的数据保护机构投诉。',
+      ],
+    },
+    contact: '本网站的负责人，以及有关 Cookie 或你的数据的联系方式：',
   },
   notFound: {
     title: '找不到页面 | Melodraft',
@@ -543,11 +635,15 @@ export default {
   consent: {
     label: 'Cookie',
     heading: '统计这次访问吗？',
-    body: '如果你接受，Google Analytics 会设置 Cookie 来统计访问次数和被阅读的页面。如果你拒绝，就不会从 Google 加载任何内容。',
+    body: '如果你接受，Google Analytics 会设置 Cookie 来统计访问次数、被阅读的页面和打开应用的点击。如果你拒绝，就不会从 Google 加载任何内容。',
     accept: '接受',
     decline: '拒绝',
-    more: '隐私',
     settings: 'Cookie 设置',
+    status: '你在此浏览器中的选择：',
+    granted: '已接受',
+    denied: '已拒绝',
+    none: '尚未选择',
+    change: '更改你的选择',
   },
   footer: {
     free: 'Melodraft 免费开源。无需注册，也没有付费方案。',

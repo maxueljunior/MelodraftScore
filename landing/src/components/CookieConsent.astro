@@ -2,7 +2,7 @@
 // The cookie banner (task L7). Only rendered when PUBLIC_GA_ID is set (see Base.astro). Opt-in in every country:
 // Accept and Decline are the same size and weight, and nothing from Google loads before Accept.
 // Hidden until the script finds no stored choice, so a visitor who already answered never sees it flash.
-import { GA_ID } from '../config';
+import { APP_URL, GA_ID } from '../config';
 import { localePath, t, type Locale } from '../i18n';
 
 interface Props {
@@ -10,14 +10,25 @@ interface Props {
 }
 
 const { locale } = Astro.props;
-const c = t(locale).consent;
+const dict = t(locale);
+const c = dict.consent;
+// The answer is kept for the landing's whole domain, the app's address included (src/scripts/consent.ts).
+const cookieDomain = Astro.site!.hostname.replace(/^www\./, '');
 ---
 
-<section class="consent" data-consent data-ga-id={GA_ID} aria-labelledby="consent-heading" hidden>
+<section
+  class="consent"
+  data-consent
+  data-ga-id={GA_ID}
+  data-cookie-domain={cookieDomain}
+  data-app-url={APP_URL}
+  aria-labelledby="consent-heading"
+  hidden
+>
   <h2 class="consent__heading" id="consent-heading">{c.heading}</h2>
   <p class="consent__body">
     {c.body}{' '}
-    <a href={localePath(locale, 'privacy')}>{c.more}</a>
+    <a href={localePath(locale, 'cookies')}>{dict.nav.cookies}</a>
   </p>
   <div class="consent__choices">
     <button type="button" class="consent__choice" data-consent-choice="granted">{c.accept}</button>
@@ -87,7 +98,7 @@ const c = t(locale).consent;
   /* Two answers of exactly the same size and weight: neither is the "right" one. */
   .consent__choices {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
     margin-top: 4px;
   }
@@ -148,6 +159,7 @@ const c = t(locale).consent;
 
     .consent__choice {
       min-height: 44px;
+      padding: 8px;
       font-size: 18px;
     }
 

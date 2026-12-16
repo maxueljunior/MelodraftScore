@@ -2,7 +2,7 @@
 // Expects `npm run preview` (port 4321) running in landing/, or a server that answers an unknown address with the
 // 404 page (the Docker image). Run from the repository root:
 //   node landing/scripts/check-focus.mjs [base url] [locale,locale,...] [out dir for crops]
-// On the four pages (home, open-source, privacy, and the 404 at an address that does not exist) and the guides, at 1440 x 900 and
+// On the five pages (home, open-source, privacy, cookie-policy, and the 404 at an address that does not exist) and the guides, at 1440 x 900 and
 // 390 x 844, it Tabs through every focusable element and, for each one, takes the screen around it focused and again
 // with the focus taken away (and given back). The pixels that differ are the ring (in as many tones as it has: the
 // notch is tangerine outside and ink inside, the sticker ink with a band of paper inside it). Each ring pixel is then
@@ -32,6 +32,7 @@ const PAGES = [
   { name: 'home', path: '' },
   { name: 'open-source', path: 'open-source/' },
   { name: 'privacy', path: 'privacy/' },
+  { name: 'cookie-policy', path: 'cookie-policy/' },
   { name: '404', path: 'no-such-page/' },
 ];
 const VIEWPORTS = [

@@ -30,6 +30,7 @@ const APP_URL = (process.env.PUBLIC_APP_URL || 'https://app.melodraft.com').repl
 const SOURCE_URL = (process.env.PUBLIC_SOURCE_URL || 'https://github.com/maxueljunior/NotaviaScore').replace(/\/+$/, '');
 const GPL_URL = 'https://www.gnu.org/licenses/gpl-3.0.html';
 const { CONTACT_NAME, CONTACT_EMAIL } = await import('../src/contact.ts');
+const { COOKIES_UPDATED } = await import('../src/cookies.ts');
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 if (!existsSync(dist)) {
@@ -125,6 +126,20 @@ for (const locale of LOCALES) {
     noNameInTitleOrImages(where, page);
     footer(where, page);
     expect(where + ' contact', '-', page, [d.privacy.contact.body, CONTACT_NAME, CONTACT_EMAIL], [`mailto:${CONTACT_EMAIL}`]);
+  }
+
+  // The cookie policy: the footer, who answers for it, its date, and what the app keeps. The footer of every page and
+  // the privacy page lead to it.
+  {
+    const where = localePath(locale, 'cookies');
+    const page = load(where);
+    noNameInTitleOrImages(where, page);
+    footer(where, page);
+    expect(where + ' contact', '-', page, [d.cookies.contact, CONTACT_NAME, CONTACT_EMAIL], [`mailto:${CONTACT_EMAIL}`]);
+    expect(where, '-', page, [d.cookies.app.body, ...d.cookies.app.items, d.cookies.remove.app], [localePath(locale, 'privacy')]);
+    if (!page.html.includes(`<time datetime="${COOKIES_UPDATED}"`)) problems.push(`${where}: no date of the last update`);
+    for (const from of ['home', 'openSource', 'privacy'])
+      if (!load(localePath(locale, from)).hrefs.includes(where)) problems.push(`${localePath(locale, from)}: no link to ${where}`);
   }
 
   // The guide pages: their whole text, the footer, the way to the app.

@@ -1,0 +1,84 @@
+---
+// The choice kept in this browser and the button that reopens the banner (the privacy page and the cookie policy). Only
+// used with PUBLIC_GA_ID, and shown by src/scripts/consent.ts: without it the button would do nothing.
+import { t, type Locale } from '../i18n';
+
+interface Props {
+  locale: Locale;
+}
+
+const c = t(Astro.props.locale).consent;
+---
+
+<div class="choice" data-consent-wrap hidden>
+  <p class="choice__status">
+    {c.status}
+    {/* Full-width colons (Japanese, Chinese) carry their own space. */}
+    {c.status.endsWith('：') ? '' : ' '}
+    <strong role="status" data-consent-status data-granted={c.granted} data-denied={c.denied} data-none={c.none}></strong>
+  </p>
+  <button type="button" class="choice__button" data-consent-open>
+    {c.change}
+  </button>
+</div>
+
+<style>
+  /* The current choice and the button that reopens the banner, boxed like the catalogue block. */
+  .choice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 20px;
+    margin-top: 0.4em;
+    padding: 14px 16px;
+    border: 2px solid var(--ink);
+  }
+
+  .choice[hidden] {
+    display: none;
+  }
+
+  .choice__status {
+    font-size: 16px;
+    font-stretch: 104%;
+  }
+
+  .choice__status strong {
+    font-weight: 900;
+    font-stretch: 70%;
+    font-size: 19px;
+    text-transform: uppercase;
+    color: var(--jacket);
+  }
+
+  .choice__button {
+    min-height: 44px;
+    padding: 8px 16px;
+    border: 2px solid var(--ink);
+    border-radius: 0;
+    background: var(--ink);
+    color: var(--card);
+    font: inherit;
+    font-size: 18px;
+    line-height: 1;
+    font-weight: 900;
+    font-stretch: 70%;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition:
+      background-color 0.25s var(--ease-card),
+      color 0.25s var(--ease-card);
+  }
+
+  .choice__button:hover {
+    background: transparent;
+    color: var(--ink);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .choice__button {
+      transition: none;
+    }
+  }
+</style>

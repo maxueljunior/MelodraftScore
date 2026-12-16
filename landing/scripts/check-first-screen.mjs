@@ -245,7 +245,7 @@ const widerThanScreen = () => {
 if (part !== 'screens') {
   for (const vp of SVP) {
     for (const l of ALL) {
-      for (const page of ['', 'open-source/', 'privacy/', '404/']) {
+      for (const page of ['', 'open-source/', 'privacy/', 'cookie-policy/', '404/']) {
         const { c, p } = await open(vp, base + pre(l) + page);
         await p.addStyleTag({ content: SPACING });
         await p.waitForTimeout(500);

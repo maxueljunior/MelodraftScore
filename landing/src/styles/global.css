@@ -61,7 +61,7 @@
 
 /* Spaced capitals are a Latin habit: wherever a label carries Japanese or Chinese, its tracking comes off. */
 html:is(:lang(ja), :lang(zh))
-  :is(.cover__edition, .catalog dt, .menu__group, .jacket-back__spine span:nth-child(2), .insert__spine span:nth-child(2)) {
+  :is(.cover__edition, .catalog dt, .kept__facts dt, .menu__group, .jacket-back__spine span:nth-child(2), .insert__spine span:nth-child(2)) {
   letter-spacing: 0;
 }
 

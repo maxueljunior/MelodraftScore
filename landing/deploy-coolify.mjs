@@ -38,7 +38,7 @@ async function checkSite(base, site) {
     return { r, body };
   };
   let css = '';
-  for (const p of ['/', '/pt-br/', '/ja/', '/open-source/', '/privacy/', '/de/privacy/']) {
+  for (const p of ['/', '/pt-br/', '/ja/', '/open-source/', '/privacy/', '/de/privacy/', '/cookie-policy/']) {
     const { r, body } = await get(p);
     const enc = r.headers.get('content-encoding');
     const canonical = body.match(/<link rel="canonical" href="([^"]*)"/)?.[1];
