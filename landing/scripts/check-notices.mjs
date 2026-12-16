@@ -6,6 +6,7 @@
 //   5. "MuseScore" only in text (not in a title, not in an image), and whose trademark it is.
 // The home page and the open-source page must carry all five; the footer of every page too. Both also carry the
 // line on what the browser leaves out (Muse Sounds, VST, Muse Hub, the accounts: user decision of 2026-11-15).
+// The guide pages (task L40) carry them in the footer, link the app, and name MuseScore in no title, heading or address.
 // Run after `npm run build`, with the same PUBLIC_APP_URL and PUBLIC_SOURCE_URL: `npm run check:notices`.
 // With --online it also asks for the source address and the license page and expects 200.
 import { readFileSync, existsSync } from 'node:fs';
@@ -23,7 +24,7 @@ registerHooks({
     }
   },
 });
-const { t, LOCALES, localePath } = await import('../src/i18n/index.ts');
+const { t, GUIDES, LOCALES, localePath, pageLocales } = await import('../src/i18n/index.ts');
 
 const APP_URL = (process.env.PUBLIC_APP_URL || 'https://notavia.pages.dev').replace(/\/+$/, '');
 const SOURCE_URL = (process.env.PUBLIC_SOURCE_URL || 'https://source.notavia.example').replace(/\/+$/, '');
@@ -67,7 +68,7 @@ function expect(where, point, page, strings, hrefs = []) {
   for (const h of hrefs) if (!page.hrefs.includes(h)) problems.push(`${where}, point ${point}: no link to ${h}`);
 }
 
-const seen = { home: 0, openSource: 0, footer: 0 };
+const seen = { home: 0, openSource: 0, guides: 0, footer: 0 };
 for (const locale of LOCALES) {
   const d = t(locale);
   const footer = (where, page) => {
@@ -126,6 +127,22 @@ for (const locale of LOCALES) {
     expect(where + ' contact', '-', page, [d.privacy.contact.body, CONTACT_NAME, CONTACT_EMAIL], [`mailto:${CONTACT_EMAIL}`]);
   }
 
+  // The guide pages this language has: their whole text, the footer, the way to the app.
+  for (const guide of Object.keys(GUIDES).filter((g) => pageLocales(g).includes(locale))) {
+    const where = localePath(locale, guide);
+    const page = load(where);
+    const g = d.guides.pages[guide];
+    noNameInTitleOrImages(where, page);
+    footer(where, page);
+    expect(where, '-', page, [g.heading, g.lead, g.figure.caption, g.question.q, g.question.a], [APP_URL]);
+    for (const entry of g.entries) expect(where, '-', page, [entry.heading, ...(entry.steps ?? []), ...(entry.body ?? [])]);
+    if (/musescore/i.test([where, g.heading, g.link, g.question.q, ...g.entries.map((e) => e.heading)].join())) problems.push(`${where}, point 5: "MuseScore" in the address, a heading or the link`);
+    // Not an orphan: the home page and this page's own footer list it.
+    for (const from of ['home', guide])
+      if (!load(localePath(locale, from)).hrefs.includes(where)) problems.push(`${localePath(locale, from)}: no link to ${where}`);
+    seen.guides++;
+  }
+
   // The 404 page too, with its two ways on: the home page and the app.
   {
     const where = `/${locale === 'en' ? '' : locale + '/'}404/`;
@@ -155,6 +172,6 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(
-  `notices OK: the five points on ${seen.home} home pages and ${seen.openSource} open-source pages, ` +
+  `notices OK: the five points on ${seen.home} home pages and ${seen.openSource} open-source pages, ${seen.guides} guide pages, ` +
     `and in the footer of ${seen.footer} pages (source link: ${SOURCE_URL})`,
 );

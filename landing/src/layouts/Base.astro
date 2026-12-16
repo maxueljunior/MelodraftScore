@@ -9,9 +9,10 @@ import { APP_URL, GA_ID, GPL_URL, SOURCE_URL } from '../config';
 import {
   DEFAULT_LOCALE,
   LANG_TAGS,
-  LOCALES,
   OG_LOCALES,
+  isGuide,
   localePath,
+  pageLocales,
   t,
   type Locale,
   type SitePage,
@@ -26,20 +27,21 @@ interface Props {
 
 const { locale, page, proof } = Astro.props;
 const dict = t(locale);
-const { title } = dict[page];
+const text = isGuide(page) ? dict.guides!.pages[page] : dict[page];
+const { title } = text;
 // The privacy page without PUBLIC_GA_ID has no banner and no choice to change: its description says only that.
-const description = page === 'privacy' && !GA_ID ? dict.privacy.descriptionNone : dict[page].description;
+const description = page === 'privacy' && !GA_ID ? dict.privacy.descriptionNone : text.description;
 const lang = LANG_TAGS[locale];
 
 const absolute = (path: string) => new URL(path, Astro.site).href;
 // The 404 page has no address of its own (the server sends it for any address it has no file for): it is never
 // indexed, and has no canonical, no language alternates, no link preview and no structured data.
 const notFound = page === 'notFound';
-const canonical = notFound ? '' : absolute(localePath(locale, page));
-const alternates = notFound
-  ? []
-  : LOCALES.map((l) => ({ hreflang: LANG_TAGS[l], href: absolute(localePath(l, page)) }));
-const xDefault = notFound ? '' : absolute(localePath(DEFAULT_LOCALE, page));
+const canonical = page === 'notFound' ? '' : absolute(localePath(locale, page));
+// The languages this page exists in (a guide page may not be in all of them yet).
+const locales = page === 'notFound' ? [] : pageLocales(page);
+const alternates = page === 'notFound' ? [] : locales.map((l) => ({ hreflang: LANG_TAGS[l], href: absolute(localePath(l, page)) }));
+const xDefault = page === 'notFound' ? '' : absolute(localePath(DEFAULT_LOCALE, page));
 // The link preview is the page's own first screen in this language (made by scripts/og.mjs).
 const ogImage = absolute(`/og/${locale}.jpg`);
 
@@ -87,31 +89,37 @@ const video = proof && {
   uploadDate: '2026-12-15T23:53:56-03:00',
   duration: 'PT10.8S',
 };
-// Side C of the home page, word for word: the questions and answers the page shows (never a text of its own).
+// The questions and answers the page shows, word for word (never a text of its own): Side C of the home page, the one
+// question of a guide.
+const questions = isGuide(page) ? [dict.guides!.pages[page].question] : dict.home.faq.items;
 const faqPage = {
   '@type': 'FAQPage',
   inLanguage: lang,
   url: canonical,
-  mainEntity: dict.home.faq.items.map((item) => ({
+  mainEntity: questions.map((item) => ({
     '@type': 'Question',
     name: item.q,
     acceptedAnswer: { '@type': 'Answer', text: item.a },
   })),
 };
-// The home page describes the app; the open-source and privacy pages are pages about it.
-const jsonLd =
-  page === 'home'
-    ? { '@context': 'https://schema.org', '@graph': [webApplication, ...(video ? [video] : []), faqPage] }
-    : {
-        '@context': 'https://schema.org',
-        '@type': 'WebPage',
-        name: title,
-        url: canonical,
-        description,
-        inLanguage: lang,
-        isPartOf: { '@type': 'WebSite', name: 'Notavia', url: absolute(localePath(locale, 'home')) },
-        about: { '@type': 'WebApplication', name: 'Notavia', url: APP_URL },
-      };
+const webPage = {
+  '@type': 'WebPage',
+  name: title,
+  url: canonical,
+  description,
+  inLanguage: lang,
+  isPartOf: { '@type': 'WebSite', name: 'Notavia', url: absolute(localePath(locale, 'home')) },
+  about: { '@type': 'WebApplication', name: 'Notavia', url: APP_URL },
+};
+// The home page describes the app; the other pages are pages about it, and a guide has its question too.
+const jsonLd = {
+  '@context': 'https://schema.org',
+  ...(page === 'home'
+    ? { '@graph': [webApplication, ...(video ? [video] : []), faqPage] }
+    : isGuide(page)
+      ? { '@graph': [webPage, faqPage] }
+      : webPage),
+};
 ---
 
 <!doctype html>
@@ -139,7 +147,7 @@ const jsonLd =
           <meta property="og:description" content={description} />
           <meta property="og:url" content={canonical} />
           <meta property="og:locale" content={OG_LOCALES[locale]} />
-          {LOCALES.filter((l) => l !== locale).map((l) => <meta property="og:locale:alternate" content={OG_LOCALES[l]} />)}
+          {locales.filter((l) => l !== locale).map((l) => <meta property="og:locale:alternate" content={OG_LOCALES[l]} />)}
           <meta property="og:image" content={ogImage} />
           <meta property="og:image:type" content="image/jpeg" />
           <meta property="og:image:width" content="1200" />

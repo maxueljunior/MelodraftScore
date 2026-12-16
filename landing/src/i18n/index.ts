@@ -5,7 +5,7 @@ import fr from './fr';
 import de from './de';
 import ja from './ja';
 import zhCn from './zh-cn';
-import { DEFAULT_LOCALE, LOCALES, PAGES, type Locale, type Page } from './locales';
+import { DEFAULT_LOCALE, GUIDES, LOCALES, PAGES, isGuide, type Locale, type Page, type SitePage } from './locales';
 
 export * from './locales';
 export type { Dict };
@@ -26,8 +26,19 @@ export function t(locale: Locale): Dict {
 
 /** Site-relative path of a page in a language, always with a trailing slash. English lives at the root. */
 export function localePath(locale: Locale, page: Page): string {
-  const parts = [locale === DEFAULT_LOCALE ? '' : locale, PAGES[page]].filter(Boolean);
+  const parts = [locale === DEFAULT_LOCALE ? '' : locale, { ...PAGES, ...GUIDES }[page]].filter(Boolean);
   return parts.length ? `/${parts.join('/')}/` : '/';
+}
+
+/** The languages a page exists in: every one, but a guide page only where its texts are written. */
+export function pageLocales(page: Page): Locale[] {
+  return LOCALES.filter((locale) => !isGuide(page) || DICTS[locale].guides);
+}
+
+/** The page a language link goes to: the same page in that language, or its home page (from the 404 page, and from a
+ *  guide that language does not have). */
+export function languageTarget(page: SitePage, locale: Locale): Page {
+  return page !== 'notFound' && pageLocales(page).includes(locale) ? page : 'home';
 }
 
 /** The sticker's small line in pieces: the phrases at even indexes, the dots between them at odd ones. A line breaks

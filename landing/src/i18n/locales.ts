@@ -31,13 +31,22 @@ export const PAGES = {
   openSource: 'open-source',
   privacy: 'privacy',
 } as const;
-export type Page = keyof typeof PAGES;
 
-// Every page a layout can render: the three above, and the page for an address that does not exist. That one is
+// The guide pages (task L40): one page for one thing people search for. The address is the same in every language, and a
+// language has them once its dictionary has their texts (`guides`).
+export const GUIDES = {
+  mscz: 'open-mscz-file',
+  chromebook: 'sheet-music-editor-chromebook',
+  tablet: 'sheet-music-editor-ipad-tablet',
+  export: 'export-sheet-music-pdf-midi-mp3',
+  musicxml: 'musicxml-to-editable-score',
+} as const;
+export type Guide = keyof typeof GUIDES;
+export const GUIDE_KEYS = Object.keys(GUIDES) as Guide[];
+export const isGuide = (page: SitePage): page is Guide => page in GUIDES;
+
+export type Page = keyof typeof PAGES | Guide;
+
+// Every page a layout can render: the ones above, and the page for an address that does not exist. That one is
 // not a route of its own: the server sends it, with status 404, for any address it has no file for.
 export type SitePage = Page | 'notFound';
-
-/** The page a language link goes to: the same page in that language, or its home page from the 404 page. */
-export function languageTarget(page: SitePage): Page {
-  return page === 'notFound' ? 'home' : page;
-}

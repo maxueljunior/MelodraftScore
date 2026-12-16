@@ -7,7 +7,7 @@ import Base from '../../layouts/Base.astro';
 import SiteNav from '../../components/SiteNav.astro';
 import NoBreak from '../../components/NoBreak.astro';
 import { APP_URL, SOURCE_URL } from '../../config';
-import { localePath, localeStaticPaths, stickerNoteParts, t, type Locale } from '../../i18n';
+import { GUIDE_KEYS, localePath, localeStaticPaths, stickerNoteParts, t, type Locale } from '../../i18n';
 import appScore from '../../assets/proof/app-score.png';
 import playbackPoster from '../../assets/proof/app-playback-poster.png';
 // Only the H.264 MP4: Chrome with hardware video decoding fails on the VP9 WebM with a decode error, and a
@@ -329,6 +329,25 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
           </div>
           <p class="notes__fine"><NoBreak text={home.notes.trademark} /></p>
         </section>
+
+        {/* The guides: a short page for each thing people come looking for (where this language has them). */}
+        {
+          dict.guides && (
+            <section class="singles" aria-labelledby="singles-heading">
+              <div>
+                <h2 class="singles__heading" id="singles-heading">{dict.guides.heading}</h2>
+                <p class="singles__intro">{dict.guides.intro}</p>
+              </div>
+              <ul class="singles__list">
+                {GUIDE_KEYS.map((guide) => (
+                  <li>
+                    <a href={localePath(locale, guide)}>{dict.guides!.pages[guide].link}</a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )
+        }
 
         <section class="close" aria-labelledby="close-heading">
           <h2 class="close__heading" id="close-heading">{home.close.heading}</h2>
@@ -1848,6 +1867,62 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
   @media (max-width: 860px) {
     .notes__fine {
       grid-column: 1;
+    }
+  }
+
+  /* The singles: the guide pages, listed quietly under the notes, on the notes' own two columns. */
+  .singles {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    gap: 18px clamp(32px, 5vw, 80px);
+    margin-top: clamp(40px, 5vw, 64px);
+    padding-top: clamp(24px, 3vw, 36px);
+    border-top: 2px solid var(--ink);
+  }
+
+  .singles__heading {
+    font-size: clamp(36px, 3.6vw, 52px);
+    line-height: 1;
+    font-weight: 900;
+    font-stretch: 62%;
+    text-transform: uppercase;
+    color: var(--jacket);
+  }
+
+  .singles__intro {
+    margin-top: 6px;
+    font-size: 15.5px;
+    font-stretch: 106%;
+    color: var(--ink-soft);
+  }
+
+  .singles__list {
+    columns: 2 15em;
+    column-gap: clamp(28px, 3.4vw, 52px);
+  }
+
+  .singles__list li {
+    break-inside: avoid;
+  }
+
+  .singles__list a {
+    display: inline-block;
+    padding-block: 5px;
+    font-size: 17px;
+    line-height: 1.3;
+    font-weight: 800;
+    color: var(--jacket);
+  }
+
+  @media (hover: hover) {
+    .singles__list a:hover {
+      color: var(--ink);
+    }
+  }
+
+  @media (max-width: 860px) {
+    .singles {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 

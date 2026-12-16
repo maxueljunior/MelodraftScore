@@ -8,7 +8,7 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 **Ao começar o `/landing`, o orquestrador lembra o usuário da lista "Pendentes com o usuário" (logo abaixo), em poucas linhas, antes da primeira tarefa (pedido do usuário em 2026-12-13).**
 
-**L40** (sozinha): as páginas de intenção, em inglês. Depois a **L41** (as mesmas nos seis idiomas), também sozinha. Por último a **L37** de novo, sem abrir lote nem auditoria nova (decisão de 2026-11-18); ela cobre a rodada 21st.dev e tudo o que veio depois. Feita a L37, a próxima é a L11.
+**L41** (sozinha): as páginas de intenção nos seis idiomas (o que falta fazer no código está no "Estado" da L40). Por último a **L37** de novo, sem abrir lote nem auditoria nova (decisão de 2026-11-18); ela cobre a rodada 21st.dev e tudo o que veio depois. Feita a L37, a próxima é a L11.
 
 ### Pendentes com o usuário (lembrar a cada `/landing`)
 
@@ -178,7 +178,7 @@ A L11 espera porque a landing só vai ao ar quando o usuário decidir soltá-la,
   - `npm run build`, `check:seo`, `check:notices`, `check-nobreak`, `check-focus`, `check-clip`;
   - capturas em 1440, 820 e 390 de cada página nova;
   - `impeccable detect`;
-  - cada afirmação contra "Estado" de `docs/PARIDADE.md`, listada no relatório.
+  - cada afirmação contra "Estado" de `docs/PARIDADE.md`, listada no relatório. **Feita** (ver "Estado").
 - **L41, sozinha. As páginas de intenção nos seis idiomas.** Os textos da L40 em `src/i18n/{pt-br,es,fr,de,ja,zh-cn}.ts`, escritos para a busca de cada idioma (não traduzidos ao pé da letra: o termo que as pessoas usam, por exemplo "editor de partituras", "Notensatzprogramm", "楽譜作成ソフト", "打谱软件"), com as mesmas afirmações e nenhuma a mais. Espaços que não quebram nos tamanhos e nomes, como no resto.
 
   *Conferir:*
@@ -347,3 +347,33 @@ Antes de devolver PRONTO: atualize "Próxima tarefa" e acrescente uma linha em "
   - **`softwareVersion` ficou de fora:** o app não tem número público próprio (o "NTV 4.7.6" que ele mostra é o do MuseScore Studio, já em `isBasedOn`).
 
   *Conferido:* `npm run build`, `check:seo`, `check:notices`, `check:consent`. O `check:seo` agora exige as peças novas, os arquivos delas no `dist`, a duração igual à do MP4 e nenhuma avaliação; em cópias estragadas do `dist` (sem o `VideoObject`, o vídeo, o pôster ou o `publisher`, com a duração errada, com avaliação) ele falha em todas. JSON-LD de en e ja visto; vídeo, pôster, captura e logo respondem 200 no `astro preview`, e os três primeiros mostram a versão leve. Não conferido: o teste de resultados avançados do Google, que pede a página no ar.
+- **L40 (2026-12-16):** cinco páginas de intenção em inglês, no encarte da `open-source`, com uma captura real do app em cada uma:
+  - `/open-mscz-file/`
+  - `/sheet-music-editor-chromebook/`
+  - `/sheet-music-editor-ipad-tablet/`
+  - `/export-sheet-music-pdf-midi-mp3/`
+  - `/musicxml-to-editable-score/`
+
+  **Onde estão:** os textos em `guides`, em `en.ts`; os endereços em `GUIDES`, em `locales.ts`; a página é `[guide].astro`. As capturas se refazem com `node landing/scripts/proof/guides.mjs`. Na página principal há um bloco novo, "Singles", entre o texto de contracapa e o fecho, e todo rodapé em inglês tem os cinco links. Elas estão no sitemap e no `llms.txt`.
+
+  **Para a L41:** uma língua só ganha as páginas, o bloco e os links quando o dicionário dela tem `guides`. Escrever os seis, trocar o tipo `Dict` por `typeof en` e pôr as línguas em `GUIDE_LOCALES`, no `check-seo.mjs`. Até lá, o seletor de idioma dessas páginas leva à página principal da outra língua, e o `hreflang` é só `en` e `x-default`.
+
+  **A prova das afirmações:** `docs/LEVE.md` e o app publicado, como manda a regra de 2026-12-15, e não `docs/PARIDADE.md`. Nenhuma das cinco páginas da lista caiu.
+
+  | Afirmação nova | Prova |
+  |---|---|
+  | abre `.mscz`, `.musicxml`, `.xml` e `.mxl`, e salva em `.mscz` | aberto, salvo e reaberto no app publicado (`.xml`, pela lista de formatos dele) |
+  | abre arquivos de versões antigas | `docs/LEVE.md`, "Onde estamos" (versões 1 e 2) |
+  | exporta PDF, MIDI, MP3, WAV e MusicXML | os cinco arquivos exportados no app publicado; os outros formatos, na lista da janela |
+  | cada parte num arquivo, ou todas em um | as opções da janela de exportar do PDF |
+  | no Chrome e no Edge a pessoa escolhe onde salvar; nos outros, vai para os downloads | `leve/src/saving.ts`; o caminho dos downloads, visto |
+  | as teclas de toque, e o que elas fazem | captura em 1180 × 820 com toque |
+  | precisa de conexão para abrir | o app não tem service worker |
+  | uns 5 MB na primeira visita, e uns 11 MB de sons no primeiro Play | medido no app publicado em 2026-12-16: 4,0 MB com uma partitura aberta e mais 11,1 MB ao tocar |
+  | guia de cinco minutos, e 41 modelos em oito categorias | a tela inicial e a janela "New score" do app; `docs/EVIDENCE.md` (41) |
+  | o vídeo demora várias vezes a duração da música | o aviso do próprio app (`videoTime`, em `leve/src/i18n.ts`) |
+  | não lê PDF nem foto | a lista de formatos que ele abre |
+
+  **Sem teste em aparelho:** nem iPad nem Chromebook. A página do iPad diz que o aparelho testado foi um iPhone; a do Chromebook, que a conferência foi no Chrome de um computador. Quando houver o teste, trocar as duas frases.
+
+  *Conferido:* `npm run build`, `check:seo`, `check:notices` e `check:consent` (45 de 45); `check-nobreak` nos sete idiomas; `check-focus` em inglês (470 anéis; achou o anel do carimbo sumindo sobre a barra cobalto da captura, corrigido com a faixa de papel do adesivo); `check-clip`; `impeccable detect` em `landing/src` só com o "gradient text" já aprovado; capturas das cinco páginas e do bloco em 1440, 820 e 390, vistas. O `check-focus` nos outros seis idiomas não foi rodado: neles nada aparece de novo.

@@ -10,12 +10,13 @@
 // line (a plain space before it lets it wrap), measured on the four French pages from 320 to 1440 px in 8 px steps.
 // Expects `npm run preview` (port 4321) running in landing/. Run from the repository root:
 //   node landing/scripts/check-nobreak.mjs [base url] [locale,locale,...]
-// Every language's four pages (the 404 at its built path, `404/`, since `astro preview` does not serve it at a missing
+// Every language's four pages and its guides (the 404 at its built path, `404/`, since `astro preview` does not serve it at a missing
 // address) at 1440, 1366 x 657, 1024 x 768 (also with reduced motion), 820, 390 and 360 px; every occurrence on the
 // page, measured on its glyphs (Range rects). Exits 1 if one takes two lines, or if a home page shows no download size
 // or no closing line. A third argument, "bare", strips the .nowrap spans and the no-break space after the word for
 // "about" first: a test of the check itself (it must fail).
 import { chromium } from '@playwright/test';
+import { guidePages } from './guides.mjs';
 
 const base = process.argv[2] ?? 'http://localhost:4321';
 const locales = (process.argv[3] ?? 'en,pt-br,es,fr,de,ja,zh-cn').split(',');
@@ -210,7 +211,7 @@ for (const vp of VIEWPORTS) {
   });
   const page = await context.newPage();
   for (const l of locales) {
-    for (const [name, path] of PAGES) {
+    for (const [name, path] of [...PAGES, ...guidePages(l).map((g) => [g.name, g.path])]) {
       await page.goto(base + pre(l) + path, { waitUntil: 'networkidle' });
       await page.evaluate(() => document.fonts.ready);
       await page.evaluate(openAnswers);

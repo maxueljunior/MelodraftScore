@@ -1,6 +1,7 @@
 // Checks the SEO of the built site in dist/: title, description, canonical, reciprocal hreflang,
 // Open Graph, JSON-LD (the home page a WebApplication whose url is the app, with its publisher and screenshot, and a
-// VideoObject for the cover's clip, whose files are in dist/; the other pages a WebPage about it),
+// VideoObject for the cover's clip, whose files are in dist/; the other pages a WebPage about it, and the guide pages
+// the question they answer, as a FAQPage),
 // robots.txt and sitemap; and the 404 page of each language (noindex, no canonical, no
 // hreflang, not in the sitemap). Run after `npm run build`: `npm run check:seo`. Another build: `--dist <dir>`
 // (check-consent.mjs runs it on its builds with and without the test Analytics ID).
@@ -15,6 +16,16 @@ const LOCALES = ['en', 'pt-br', 'es', 'fr', 'de', 'ja', 'zh-cn'];
 const DEFAULT_LOCALE = 'en';
 const LANG_TAGS = { en: 'en', 'pt-br': 'pt-BR', es: 'es', fr: 'fr', de: 'de', ja: 'ja', 'zh-cn': 'zh-CN' };
 const PAGES = ['', 'open-source', 'privacy'];
+// The guide pages (task L40) and the languages that have them (task L41: all of LOCALES).
+const GUIDES = [
+  'open-mscz-file',
+  'sheet-music-editor-chromebook',
+  'sheet-music-editor-ipad-tablet',
+  'export-sheet-music-pdf-midi-mp3',
+  'musicxml-to-editable-score',
+];
+const GUIDE_LOCALES = ['en'];
+const localesOf = (page) => (GUIDES.includes(page) ? GUIDE_LOCALES : LOCALES);
 
 const site = (process.env.SITE_URL || 'https://notavia.example').replace(/\/+$/, '') + '/';
 const appUrl = (process.env.PUBLIC_APP_URL || 'https://notavia.pages.dev').replace(/\/+$/, '');
@@ -64,7 +75,7 @@ if (!existsSync(dist)) {
 
 // 1. Exactly the expected pages exist.
 const expected = new Map(); // canonical URL -> { locale, page }
-for (const locale of LOCALES) for (const page of PAGES) expected.set(abs(pathOf(locale, page)), { locale, page });
+for (const page of [...PAGES, ...GUIDES]) for (const locale of localesOf(page)) expected.set(abs(pathOf(locale, page)), { locale, page });
 
 // The 404 page of each language: the server sends it for addresses it has no file for (landing/Caddyfile).
 const notFound = new Map(LOCALES.map((l) => [abs(pathOf(l, '404')), l])); // its file's URL -> locale
@@ -186,6 +197,8 @@ for (const file of htmlFiles) {
             if (!(Math.abs(seconds - real) < 0.05)) fail(where, `VideoObject duration is ${clip.duration}, the file has ${real} s`);
           }
         }
+      }
+      if (page === '' || GUIDES.includes(page)) {
         // The FAQPage says only what the page shows: every question and answer is in the visible text, word for word.
         const faq = graph.find((node) => node['@type'] === 'FAQPage');
         if (!faq) fail(where, 'no FAQPage in the JSON-LD');
@@ -199,6 +212,8 @@ for (const file of htmlFiles) {
             if (!visible.includes(q.acceptedAnswer?.text)) fail(where, `FAQPage answer not on the page: "${q.acceptedAnswer?.text}"`);
           }
         }
+      }
+      if (page === '') {
         if (ld.url !== appUrl) fail(where, `JSON-LD url is ${ld.url}, expected the app (${appUrl})`);
         if (ld.offers?.price !== '0') fail(where, 'JSON-LD offers.price is not "0"');
         if (!/gpl-3\.0/i.test(ld.license || '')) fail(where, 'JSON-LD license is not the GPL-3.0');
@@ -227,7 +242,7 @@ for (const p of pages.values()) if (titlesSeen.has(p.title)) fail(p.where, `same
 // 2. hreflang: the seven languages plus x-default, each pointing to the same page in that language, and reciprocal.
 for (const [url, p] of pages) {
   const { page } = expected.get(url);
-  const want = new Map(LOCALES.map((l) => [LANG_TAGS[l], abs(pathOf(l, page))]));
+  const want = new Map(localesOf(page).map((l) => [LANG_TAGS[l], abs(pathOf(l, page))]));
   want.set('x-default', abs(pathOf(DEFAULT_LOCALE, page)));
   for (const [tag, href] of want) {
     if (p.hreflang.get(tag) !== href) fail(p.where, `hreflang "${tag}" is ${p.hreflang.get(tag)}, expected ${href}`);
@@ -286,6 +301,7 @@ else {
   if (!llms.includes(appUrl)) fail('llms.txt', `does not link the app (${appUrl})`);
   if (!llms.includes(`](${sourceUrl})`)) fail('llms.txt', `does not link the source code (${sourceUrl})`);
   if (!/GPL-3\.0/.test(llms) || !llms.includes('Muse Group')) fail('llms.txt', 'does not say the license and the affiliation');
+  for (const guide of GUIDES) if (!llms.includes(`](${abs(pathOf('en', guide))})`)) fail('llms.txt', `does not link ${guide}`);
   for (const locale of LOCALES) if (!llms.includes(abs(pathOf(locale, '')))) fail('llms.txt', `does not link the ${locale} home page`);
 }
 
@@ -321,7 +337,8 @@ else {
       fail('sitemap', `lists ${loc}, which is not a page`);
       continue;
     }
-    for (const [tag, href] of p.hreflang) {
+    // A page in one language only has no alternates to list.
+    for (const [tag, href] of localesOf(p.page).length > 1 ? p.hreflang : []) {
       if (tag === 'x-default') continue;
       if (alts.get(tag) !== href) fail('sitemap', `${loc}: alternate "${tag}" is ${alts.get(tag)}, expected ${href}`);
     }
@@ -338,9 +355,9 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(
-  `SEO check passed: ${pages.size} pages (${LOCALES.length} languages x ${PAGES.length}), site ${site}; ` +
+  `SEO check passed: ${pages.size} pages (${LOCALES.length} languages x ${PAGES.length}, and ${GUIDES.length} guides in ${GUIDE_LOCALES.join(', ')}), site ${site}; ` +
     'titles (at most 60 characters), descriptions, canonicals, reciprocal hreflang + x-default, Open Graph, ' +
-    `JSON-LD (a WebApplication at ${appUrl} with its publisher and screenshot, a VideoObject whose clip and poster are in dist/, and a FAQPage matching the visible Side C on the home pages, a WebPage about it on the others), robots.txt, llms.txt and sitemap; ` +
+    `JSON-LD (a WebApplication at ${appUrl} with its publisher and screenshot, a VideoObject whose clip and poster are in dist/, and a FAQPage matching the visible Side C on the home pages, a WebPage about it on the others, with the question of each guide), robots.txt, llms.txt and sitemap; ` +
     `${notFoundSeen.size} 404 pages noindex, without canonical or hreflang, and out of the sitemap; ` +
     `the privacy descriptions ${builtWithAnalytics ? 'name Google Analytics (built with PUBLIC_GA_ID)' : 'leave Google Analytics out (built without PUBLIC_GA_ID)'}.`,
 );

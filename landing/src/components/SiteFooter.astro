@@ -3,7 +3,7 @@
 // not affiliated, whose name MuseScore is), the links and the languages.
 import NoBreak from './NoBreak.astro';
 import { GA_ID, GPL_URL, SOURCE_URL } from '../config';
-import { LANG_TAGS, LOCALES, languageTarget, localePath, t, type Locale, type SitePage } from '../i18n';
+import { GUIDE_KEYS, LANG_TAGS, LOCALES, languageTarget, localePath, t, type Locale, type SitePage } from '../i18n';
 
 interface Props {
   locale: Locale;
@@ -38,13 +38,28 @@ const dict = t(locale);
         )
       }
     </ul>
-    <nav class="site-footer__langs" aria-label={dict.nav.languages}>
+    {
+      dict.guides && (
+        <nav class="site-footer__row" aria-label={dict.guides.heading}>
+          <ul>
+            {GUIDE_KEYS.map((guide) => (
+              <li>
+                <a href={localePath(locale, guide)} aria-current={guide === page ? 'page' : undefined}>
+                  {dict.guides!.pages[guide].link}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )
+    }
+    <nav class="site-footer__row site-footer__langs" aria-label={dict.nav.languages}>
       <ul>
         {
           LOCALES.map((l) => (
             <li>
               <a
-                href={localePath(l, languageTarget(page))}
+                href={localePath(l, languageTarget(page, l))}
                 hreflang={LANG_TAGS[l]}
                 lang={LANG_TAGS[l]}
                 aria-current={l === locale ? 'page' : undefined}
@@ -147,27 +162,32 @@ const dict = t(locale);
     outline-color: var(--sticker);
   }
 
-  .site-footer__langs {
+  /* The guides, and the languages: a row of links each, under a faint rule. */
+  .site-footer__row {
     grid-column: 1 / -1;
     padding-top: 22px;
     border-top: 1px solid rgb(238 234 224 / 0.28);
   }
 
-  .site-footer__langs ul {
+  .site-footer__row ul {
     display: flex;
     flex-wrap: wrap;
     gap: 6px 26px;
     font-size: 13px;
     font-stretch: 115%;
+    letter-spacing: 0.02em;
+  }
+
+  .site-footer__langs ul {
     letter-spacing: 0.04em;
   }
 
-  .site-footer__langs a {
+  .site-footer__row a {
     text-decoration: none;
   }
 
-  .site-footer__langs a:hover,
-  .site-footer__langs a[aria-current='page'] {
+  .site-footer__row a:hover,
+  .site-footer__row a[aria-current='page'] {
     text-decoration: underline;
   }
 

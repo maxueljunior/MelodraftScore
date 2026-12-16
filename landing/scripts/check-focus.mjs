@@ -2,7 +2,7 @@
 // Expects `npm run preview` (port 4321) running in landing/, or a server that answers an unknown address with the
 // 404 page (the Docker image). Run from the repository root:
 //   node landing/scripts/check-focus.mjs [base url] [locale,locale,...] [out dir for crops]
-// On the four pages (home, open-source, privacy, and the 404 at an address that does not exist), at 1440 x 900 and
+// On the four pages (home, open-source, privacy, and the 404 at an address that does not exist) and the guides, at 1440 x 900 and
 // 390 x 844, it Tabs through every focusable element and, for each one, takes the screen around it focused and again
 // with the focus taken away (and given back). The pixels that differ are the ring (in as many tones as it has: the
 // notch is tangerine outside and ink inside, the sticker ink with a band of paper inside it). Each ring pixel is then
@@ -18,6 +18,7 @@ import { chromium } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { guidePages } from './guides.mjs';
 
 const { PNG } = createRequire(import.meta.url)('playwright-core/lib/utilsBundle');
 
@@ -176,7 +177,7 @@ async function run(page, stem, { pulled = false } = {}) {
 
 for (const vp of VIEWPORTS) {
   for (const l of locales) {
-    for (const p of PAGES) {
+    for (const p of [...PAGES, ...guidePages(l)]) {
       const context = await browser.newContext({ ...vp, deviceScaleFactor: 1 });
       const page = await context.newPage();
       page.on('pageerror', (e) => problems.push(`${vp.name} ${l} ${p.name}: page error ${e.message}`));

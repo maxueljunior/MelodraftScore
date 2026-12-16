@@ -3,6 +3,8 @@
 // docs/LEVE.md and the app itself, in L42). The open-source page and the footer are final from task L6 (the required text of "Regras
 // fixas" in docs/LANDING.md). The privacy page and the cookie banner are final from task L7, and translated with
 // it, since consent has to be asked in the visitor's language. Everything else translated in L8.
+import type { Guides } from './guides';
+
 const en = {
   langName: 'English',
   /** The name in the full menu, where room is tight: no region in brackets. */
@@ -252,6 +254,243 @@ const en = {
     },
     license: 'Read the GNU General Public License v3.0 (in English)',
   },
+  // The guide pages (task L40), each written for one search. Every fact is one the pages above already state, or was
+  // checked in the app itself (docs/LEVE.md) in L40. "MuseScore" only in the running text, never in a title or heading.
+  guides: {
+    heading: 'Singles',
+    intro: 'One question to a page.',
+    pages: {
+      mscz: {
+        title: 'Open a .mscz file in your browser, free | Notavia',
+        description:
+          'Open a .mscz score in a browser tab, on a computer, a tablet or a phone. Read it, play it, edit it and save it again. Free, no sign-up.',
+        heading: 'Open a .mscz file in your browser',
+        lead: 'Read the score, play it, change it and save it again, with nothing to install.',
+        link: 'Open a .mscz file',
+        facts: [
+          { term: 'Opens', value: '.mscz' },
+          { term: 'Saves', value: '.mscz' },
+          { term: 'Price', value: 'Free' },
+          { term: 'Sign-up', value: 'None' },
+        ],
+        figure: {
+          alt: 'Notavia with the file ode-to-joy.mscz open and playing: the engraved score, the playback cursor at the end of the first bar, and the palettes beside it.',
+          caption: 'A .mscz file open in Notavia, playing.',
+        },
+        entries: [
+          {
+            heading: 'How to open it',
+            steps: [
+              'Open Notavia. It starts on your scores.',
+              'Press “Open other…” and pick the .mscz file. On a computer, you can also drop it on the page.',
+              'The score appears as printed pages. Press play to hear it, or start editing.',
+            ],
+          },
+          {
+            heading: 'The same pages',
+            body: [
+              'A .mscz file is a score saved by MuseScore Studio. Notavia is built from the source code of MuseScore Studio 4.7.6, so the program’s own engine reads the file and lays out the pages.',
+              'Files saved by older versions open too.',
+            ],
+          },
+          {
+            heading: 'Saving it again',
+            body: [
+              'Save writes a .mscz file to your device. In Chrome and Edge on a computer, you choose where it goes; in other browsers, it goes to your downloads. Nothing is uploaded.',
+              'You can also export the score as PDF, MusicXML, MIDI or audio.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Do I need to install a program to open a .mscz file?',
+          a: 'No. Notavia opens the file by itself, in the browser. It does not have Muse Sounds or VST plugins, so a score that uses them plays with Notavia’s own sounds.',
+        },
+      },
+      chromebook: {
+        title: 'Sheet music editor for Chromebook, free | Notavia',
+        description:
+          'A full score editor for a Chromebook, in a browser tab. Write, play, print and export sheet music. Free, no sign-up, nothing to install.',
+        heading: 'A sheet music editor for your Chromebook',
+        lead: 'It opens in a browser tab: nothing to install, no account to create.',
+        link: 'Write music on a Chromebook',
+        facts: [
+          { term: 'Runs in', value: 'The browser' },
+          { term: 'First visit', value: 'About 5 MB' },
+          { term: 'Price', value: 'Free' },
+          { term: 'Sign-up', value: 'None' },
+        ],
+        figure: {
+          alt: 'The New score window of Notavia on its templates: eight categories, from General to Orchestral, and a preview of the page.',
+          caption: 'A new score, from one of the 41 templates.',
+        },
+        entries: [
+          {
+            heading: 'Nothing to install',
+            body: [
+              'A school or office Chromebook may not let you add programs. Notavia is a web page: open it and start writing.',
+              'The first visit downloads about 5 MB, and the sounds about 11 MB more on the first play. After that, it opens from your browser’s cache. You still need a connection to open it.',
+            ],
+          },
+          {
+            heading: 'A full score editor',
+            body: [
+              'Notes, tuplets, dynamics, lyrics, chord symbols and parts, with playback and a mixer. The menus and shortcuts are those of MuseScore Studio 4.7.6, the desktop program whose source code Notavia is built from.',
+              'New to notation? A guide of about five minutes takes you through your first score, in the app itself.',
+            ],
+          },
+          {
+            heading: 'Hand it in',
+            body: [
+              'Save the score on the Chromebook, print it, or export it as PDF, MusicXML, MIDI or MP3. Nothing is uploaded.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Does it work on a Chromebook managed by a school?',
+          a: 'It should, as long as the school lets the browser open the page: there is no extension and no program to add. Notavia has been checked in Chrome on a computer, not yet on a Chromebook.',
+        },
+      },
+      tablet: {
+        title: 'Sheet music editor for iPad and tablet, free | Notavia',
+        description:
+          'Write sheet music on an iPad or another tablet with your finger or a pen. A full score editor in the browser. Free, no sign-up, nothing to install.',
+        heading: 'A sheet music editor for iPad and tablet',
+        lead: 'Write with your finger or a pen, in the browser.',
+        link: 'Write music on an iPad or tablet',
+        facts: [
+          { term: 'Write with', value: 'Finger or pen' },
+          { term: 'Runs in', value: 'The browser' },
+          { term: 'Price', value: 'Free' },
+          { term: 'Sign-up', value: 'None' },
+        ],
+        figure: {
+          alt: 'Notavia at the size of an iPad on its side, writing notes: under the toolbar, a row of large keys with the notes C to B, a rest and arrows, and the score below.',
+          caption: 'Writing notes at the size of an iPad, with the touch keys.',
+        },
+        entries: [
+          {
+            heading: 'Keys for your fingers',
+            body: [
+              'Choose a duration, then tap the note’s letter or the staff where it goes. The arrows move the note up and down, and there are keys for rests and for deleting.',
+              'Buttons are bigger on a touch screen, a long press opens the right-click menu, and a pen works like the mouse.',
+            ],
+          },
+          {
+            heading: 'Your files stay with you',
+            body: [
+              'Open a .mscz or MusicXML file from the tablet, and save it back when you are done. In Safari, saved files go to your downloads. Nothing is uploaded.',
+            ],
+          },
+          {
+            heading: 'What to know first',
+            body: [
+              'Safari gives web pages no MIDI, so a MIDI keyboard does not work there.',
+              'The device Notavia has been tested on is an iPhone, in Safari. The tablet screens have been checked at an iPad’s size in a computer’s browser, not yet on an iPad.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Is there an app to download from the App Store?',
+          a: 'No. Notavia runs in the browser, so there is nothing to download from a store. Open the page and start writing.',
+        },
+      },
+      export: {
+        title: 'Export sheet music to PDF, MIDI or MP3, free | Notavia',
+        description:
+          'Turn a .mscz or MusicXML score into PDF, MIDI, MP3, WAV and other formats, in your browser. Nothing is uploaded. Free, no sign-up.',
+        heading: 'Export sheet music to PDF, MIDI or MP3',
+        lead: 'Open the score in a browser tab and take it out in the format you need.',
+        link: 'Export to PDF, MIDI or MP3',
+        facts: [
+          { term: 'Pages', value: 'PDF, PNG, SVG' },
+          { term: 'Sound', value: 'MP3, WAV, MIDI' },
+          { term: 'Price', value: 'Free' },
+          { term: 'Sign-up', value: 'None' },
+        ],
+        figure: {
+          alt: 'The Export window of Notavia over a score: the parts to export on the left, and on the right the format, PDF, with its settings.',
+          caption: 'The Export window: which parts, which format.',
+        },
+        entries: [
+          {
+            heading: 'How to export',
+            steps: [
+              'Open Notavia, then open your score: .mscz, MusicXML, MIDI and others.',
+              'Press “Export” and choose the format and the parts.',
+              'Press “Export…” in the window. The file is saved on your device.',
+            ],
+          },
+          {
+            heading: 'PDF, for paper',
+            body: [
+              'Export the whole score, or each part to a file of its own, or all the parts in one file. PNG and SVG give you each page as an image.',
+              'To print right away, use Print: it goes through the browser’s print dialog.',
+            ],
+          },
+          {
+            heading: 'MIDI and MusicXML, for other programs',
+            body: [
+              'MIDI takes the notes to a sequencer. MusicXML takes the score to another notation program. MEI, MNX, Braille and LRC are there too.',
+            ],
+          },
+          {
+            heading: 'Audio and video',
+            body: [
+              'MP3, WAV, OGG, FLAC and AAC, with the sounds you hear in the app, and an MP4 video of the score as it plays. The video takes several times as long to make as the music lasts.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Is my score uploaded to be converted?',
+          a: 'No. The file is made in your browser, on your own device, and nothing is uploaded.',
+        },
+      },
+      musicxml: {
+        title: 'Turn MusicXML into an editable score, free | Notavia',
+        description:
+          'Open a MusicXML file (.musicxml, .xml or .mxl) in your browser and get a score you can play, edit and print. Free, no sign-up, nothing to install.',
+        heading: 'Turn MusicXML into a score you can edit',
+        lead: 'Open the file in a browser tab: it becomes pages of music, ready to play and change.',
+        link: 'Turn MusicXML into a score',
+        facts: [
+          { term: 'Opens', value: '.musicxml, .xml, .mxl' },
+          { term: 'Saves', value: '.mscz' },
+          { term: 'Price', value: 'Free' },
+          { term: 'Sign-up', value: 'None' },
+        ],
+        figure: {
+          alt: 'Notavia with the file ode-to-joy.musicxml open: one bar of the score is selected, and the Properties panel beside it shows what can be changed.',
+          caption: 'A MusicXML file open in Notavia, with one bar selected.',
+        },
+        entries: [
+          {
+            heading: 'How to convert it',
+            steps: [
+              'Open Notavia, press “Open other…” and pick the .musicxml, .xml or .mxl file.',
+              'Change what you need: notes, key, time, lyrics, chord symbols, instruments, parts and layout.',
+              'Save it as .mscz, or export it as PDF, MIDI, audio or MusicXML again.',
+            ],
+          },
+          {
+            heading: 'Where the file comes from',
+            body: [
+              'MusicXML is the format notation programs use to pass scores to one another. If yours can export it, that file is the way to bring the score to Notavia.',
+            ],
+          },
+          {
+            heading: 'Look it over',
+            body: [
+              'MusicXML says more about the notes than about the page, so spacing and line breaks can differ from the program the score came from. Check them before you print.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Can it read a PDF or a photo of a score?',
+          a: 'No. Notavia opens files that hold the notes themselves, such as MusicXML, MIDI and .mscz. It does not read music from a PDF or a picture.',
+        },
+      },
+    },
+  } satisfies Guides,
   // The privacy page has two versions: with Analytics (PUBLIC_GA_ID set) and without it (no banner, no cookies).
   privacy: {
     title: 'Privacy | Notavia',
@@ -361,4 +600,5 @@ const en = {
 };
 
 export default en;
-export type Dict = typeof en;
+/** The guides are optional until every language has them (task L41: then this is `typeof en` alone). */
+export type Dict = Omit<typeof en, 'guides'> & { guides?: Guides };

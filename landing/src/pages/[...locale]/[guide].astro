@@ -1,0 +1,207 @@
+---
+// The guide pages (task L40): one short insert for each thing people search for, with a picture of the app doing it.
+// Same card stock as the open-source page (insert.css). A language has these pages once its dictionary has `guides`.
+import { Picture } from 'astro:assets';
+import Base from '../../layouts/Base.astro';
+import NoBreak from '../../components/NoBreak.astro';
+import '../../styles/insert.css';
+import { APP_URL } from '../../config';
+import { DEFAULT_LOCALE, GUIDES, GUIDE_KEYS, pageLocales, stickerNoteParts, t, type Guide, type Locale } from '../../i18n';
+import msczPicture from '../../assets/proof/guide-mscz.png';
+import chromebookPicture from '../../assets/proof/guide-chromebook.png';
+import tabletPicture from '../../assets/proof/guide-tablet.png';
+import exportPicture from '../../assets/proof/guide-export.png';
+import musicxmlPicture from '../../assets/proof/guide-musicxml.png';
+
+export function getStaticPaths() {
+  return GUIDE_KEYS.flatMap((guide) =>
+    pageLocales(guide).map((locale) => ({
+      params: { locale: locale === DEFAULT_LOCALE ? undefined : locale, guide: GUIDES[guide] },
+      props: { locale, guide },
+    })),
+  );
+}
+
+interface Props {
+  locale: Locale;
+  guide: Guide;
+}
+
+const { locale, guide } = Astro.props;
+const dict = t(locale);
+const page = dict.guides!.pages[guide];
+// A phone is too narrow for the whole window to be read: it shows a square of it, from this point of its width.
+const PICTURES = {
+  mscz: { src: msczPicture, from: '72%' },
+  chromebook: { src: chromebookPicture, from: '20%' },
+  tablet: { src: tabletPicture, from: '0%' },
+  export: { src: exportPicture, from: '56%' },
+  musicxml: { src: musicxmlPicture, from: '72%' },
+};
+const picture = PICTURES[guide];
+const stickerNote = stickerNoteParts(dict.cta.stickerNote);
+---
+
+<Base locale={locale} page={guide}>
+  <div class="sheet">
+    <article class="insert" aria-labelledby="guide-heading">
+      <p class="insert__spine" aria-hidden="true">
+        <span>Notavia</span><span>{page.link}</span><span>NTV 4.7.6</span>
+      </p>
+
+      <div class="insert__card">
+        <header class="os-head">
+          <h1 class="os-head__heading" id="guide-heading">{page.heading}</h1>
+          <p class="os-head__lead"><NoBreak text={page.lead} /></p>
+          <dl class="catalog">
+            {page.facts.map((fact) => <div><dt>{fact.term}</dt><dd>{fact.value}</dd></div>)}
+          </dl>
+        </header>
+
+        <!-- The app doing it, with the sticker across the picture's edge: the one action, near the top. -->
+        <figure class="plate">
+          <Picture
+            class="plate__picture"
+            src={picture.src}
+            widths={[640, 1000, 1500, 2000]}
+            sizes="(max-width: 560px) 140vw, (max-width: 1180px) 84vw, 974px"
+            formats={['avif', 'webp']}
+            alt={page.figure.alt}
+            loading="eager"
+            style={`--from: ${picture.from}`}
+          />
+          <figcaption class="plate__caption">{page.figure.caption}</figcaption>
+          <a class="stamp plate__stamp" href={APP_URL}>
+            <span class="stamp__verb">{dict.cta.stickerVerb}</span>
+            <span class="stamp__name"
+              >{dict.cta.stickerName}<svg class="stamp__arrow" viewBox="0 0 28 20" aria-hidden="true"
+                ><path d="M2 10h21M15 2.5l8 7.5-8 7.5" fill="none" stroke="currentColor" stroke-width="3.6"></path></svg
+              ></span
+            >
+            <span class="stamp__note">{stickerNote.map((part, i) => (i % 2 ? part : <span class="stamp__phrase">{part}</span>))}</span>
+          </a>
+        </figure>
+
+        {
+          page.entries.map((entry, i) => (
+            <section class="entry" aria-labelledby={`guide-${i}`}>
+              <h2 class="entry__heading" id={`guide-${i}`}>
+                {entry.heading}
+              </h2>
+              <div class="entry__body">
+                {entry.steps && (
+                  <ol class="steps">
+                    {entry.steps.map((step) => (
+                      <li>
+                        <NoBreak text={step} />
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                {entry.body?.map((p) => (
+                  <p>
+                    <NoBreak text={p} />
+                  </p>
+                ))}
+              </div>
+            </section>
+          ))
+        }
+
+        <section class="entry" aria-labelledby="guide-question">
+          <h2 class="entry__heading" id="guide-question">{page.question.q}</h2>
+          <div class="entry__body">
+            <p><NoBreak text={page.question.a} /></p>
+          </div>
+        </section>
+      </div>
+
+      <!-- The sticker again, stamped across the insert's foot as on every page. -->
+      <a class="stamp" href={APP_URL}>
+        <span class="stamp__verb">{dict.cta.stickerVerb}</span>
+        <span class="stamp__name"
+          >{dict.cta.stickerName}<svg class="stamp__arrow" viewBox="0 0 28 20" aria-hidden="true"
+            ><path d="M2 10h21M15 2.5l8 7.5-8 7.5" fill="none" stroke="currentColor" stroke-width="3.6"></path></svg
+          ></span
+        >
+        <span class="stamp__note">{stickerNote.map((part, i) => (i % 2 ? part : <span class="stamp__phrase">{part}</span>))}</span>
+      </a>
+    </article>
+  </div>
+</Base>
+
+<style>
+  /* The plate: a picture printed on the insert, square-cornered with an ink rule, as on a record's inner sheet. */
+  .plate {
+    position: relative;
+    padding: clamp(28px, 3.4vw, 44px) 0;
+    border-bottom: 1px solid var(--ink);
+  }
+
+  .plate :global(.plate__picture) {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--ink);
+  }
+
+  .plate__caption {
+    margin-top: 12px;
+    font-size: 15px;
+    line-height: 1.45;
+    font-stretch: 106%;
+    color: var(--ink-soft);
+  }
+
+  /* Across the picture's top edge, over the app's own bar. */
+  .plate__stamp {
+    top: calc(var(--stamp) * -0.2);
+    right: clamp(8px, 2.4vw, 32px);
+    bottom: auto;
+  }
+
+  /* Its ring crosses the app's cobalt bar, where ink is 2:1: a band of paper under it, as on the home page's sticker. */
+  .plate__stamp:focus-visible {
+    box-shadow:
+      0 0 0 5px var(--paper),
+      0 calc(var(--d) * 0.027) calc(var(--d) * 0.064) rgb(0 0 0 / 0.3),
+      inset 0 0 0 calc(var(--d) * 0.023) var(--sticker-rim);
+  }
+
+  @media (hover: hover) {
+    .plate__stamp:focus-visible:hover {
+      box-shadow:
+        0 0 0 5px var(--paper),
+        0 calc(var(--d) * 0.064) calc(var(--d) * 0.118) rgb(0 0 0 / 0.3),
+        inset 0 0 0 calc(var(--d) * 0.023) var(--sticker-rim);
+    }
+  }
+
+  .steps {
+    display: grid;
+    gap: 0.6em;
+    counter-reset: step;
+  }
+
+  .steps li {
+    display: grid;
+    grid-template-columns: 2em minmax(0, 1fr);
+    counter-increment: step;
+  }
+
+  .steps li::before {
+    content: counter(step);
+    font-weight: 900;
+    font-stretch: 70%;
+    color: var(--jacket);
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (max-width: 560px) {
+    .plate :global(.plate__picture) {
+      aspect-ratio: 1;
+      object-fit: cover;
+      object-position: var(--from) 0;
+    }
+  }
+</style>
