@@ -24,16 +24,16 @@ export default {
   home: {
     title: 'Notavia: o editor de partituras no navegador, grátis',
     description:
-      'Escreva e edite partituras no navegador com o editor de partituras de computador. Grátis e de código aberto, sem cadastro e sem instalar nada.',
-    heading: 'O editor de partituras de computador, numa aba do navegador.',
+      'Escreva e edite partituras no navegador, no computador, no tablet ou no celular. Grátis e de código aberto, sem cadastro e sem instalar nada.',
+    heading: 'Um editor de partituras completo, numa aba do navegador.',
     lead: 'Grátis, sem cadastro e sem instalar nada.',
     edition: 'Edição gratuita',
     origin:
       'Feito do código-fonte do MuseScore Studio 4.7.6, sob a GPL-3.0. Um projeto independente, não afiliado nem endossado pela Muse Group.',
     compat: {
-      yes: 'Roda no computador e no tablet.',
-      no: 'No celular: ainda não.',
-      note: 'Nada para instalar. A primeira visita baixa cerca de 22 MB, e os sons, mais uns 51 MB na primeira reprodução. Depois, abre do cache do navegador.',
+      yes: 'Em computador, tablet e celular.',
+      phone: 'No celular: testado num iPhone.',
+      note: 'Nada para instalar. A primeira visita baixa cerca de 5 MB, e os sons, mais uns 11 MB na primeira reprodução. Depois, abre do cache do navegador.',
     },
     pull: 'Puxar o app para fora do envelope',
     catalog: {
@@ -55,7 +55,7 @@ export default {
     soundOff: 'Desligar o som',
     sides: {
       heading: 'O que ele faz',
-      intro: 'O mesmo programa do app de computador: os mesmos menus, a mesma gravura, os mesmos arquivos.',
+      intro: 'A gravura, os menus e os atalhos do programa de computador, numa interface desenhada para computador, tablet e celular.',
       a: {
         side: 'Lado A',
         title: 'Escrever',
@@ -86,7 +86,11 @@ export default {
           },
           {
             title: 'Um dedo, ou uma caneta',
-            detail: 'No tablet: uma interface maior, uma barra de toque para a entrada de notas, um toque longo para o menu do botão direito e uma caneta que funciona como o mouse.',
+            detail: 'No tablet e no celular: botões maiores, teclas de toque para escrever as notas, um toque longo para o menu do botão direito e uma caneta que funciona como o mouse.',
+          },
+          {
+            title: 'Plugins',
+            detail: 'Os sete que vêm com o app de computador, e outros que você mesmo instala.',
           },
         ],
       },
@@ -96,15 +100,15 @@ export default {
         tracks: [
           {
             title: 'Reprodução',
-            detail: 'Do início, de uma nota ou de uma seleção, com repetição, metrônomo, contagem inicial, o mixer e a velocidade de reprodução.',
+            detail: 'Do início, de uma nota ou de uma seleção, com repetição, metrônomo, contagem inicial e a velocidade de reprodução.',
           },
           {
-            title: 'As suas SoundFonts',
-            detail: 'Acrescente arquivos .sf2 e .sf3. Eles ficam no navegador para a próxima visita.',
+            title: 'O mixer',
+            detail: 'Volume, panorâmica, mudo e solo de cada instrumento, o timbre dele, a reverberação e os medidores de nível.',
           },
           {
-            title: 'Os seus arquivos, no seu computador',
-            detail: 'Abre o que o app de computador abre, de .mscz e MusicXML em diante, e salva de volta no seu computador.',
+            title: 'Os seus arquivos, no seu aparelho',
+            detail: 'Abre o que o app de computador abre, de .mscz e MusicXML em diante, e salva de volta no seu aparelho. Nada é enviado.',
           },
           {
             title: 'Exportar',
@@ -120,24 +124,23 @@ export default {
           },
           {
             title: 'Salvamento automático',
-            detail: 'Se a aba fechar antes de você salvar, a próxima visita oferece a sua partitura de volta.',
+            detail: 'Uma cópia fica no navegador a cada cinco minutos. Se a aba fechar antes de você salvar, a próxima visita a oferece de volta.',
           },
           {
-            title: 'Setenta e um idiomas',
-            detail: 'A interface vem em todos os idiomas que o app de computador tem.',
+            title: 'Sete idiomas',
+            detail: 'A interface vem em inglês, português, espanhol, francês, alemão, japonês e chinês.',
           },
         ],
       },
     },
-    workshop: 'Na oficina: um motor próprio, mais rápido. Trabalho em andamento.',
-    obi: ['NTV 4.7.6', 'Grátis', 'Sem cadastro', 'Nada para instalar', 'Computador e tablet', 'GPL-3.0'],
+    obi: ['NTV 4.7.6', 'Grátis', 'Sem cadastro', 'Nada para instalar', 'Computador, tablet e celular', 'GPL-3.0'],
     faq: {
       side: 'Lado C',
       title: 'Perguntas',
       items: [
         {
           q: 'O que é o Notavia?',
-          a: 'O Notavia é um editor de partituras grátis que roda numa aba do navegador. É o programa de computador, feito do código-fonte do MuseScore Studio 4.7.6: os mesmos menus, a mesma gravura, os mesmos arquivos.',
+          a: 'O Notavia é um editor de partituras grátis que roda numa aba do navegador, no computador, no tablet ou no celular. É feito do código-fonte do MuseScore Studio 4.7.6: a mesma gravura, os mesmos arquivos, os mesmos menus e atalhos, numa interface própria.',
         },
         {
           q: 'O Notavia é grátis?',
@@ -145,15 +148,15 @@ export default {
         },
         {
           q: 'Preciso instalar alguma coisa?',
-          a: 'Não. O Notavia abre no navegador. A primeira visita baixa cerca de 22 MB, e os sons, mais uns 51 MB na primeira reprodução. Depois, abre do cache do navegador.',
+          a: 'Não. O Notavia abre no navegador. A primeira visita baixa cerca de 5 MB, e os sons, mais uns 11 MB na primeira reprodução. Depois, abre do cache do navegador.',
         },
         {
           q: 'Funciona no Chromebook, no tablet ou no celular?',
-          a: 'Funciona no computador, Chromebook incluído, e no tablet, com a interface maior, uma barra de toque para escrever as notas e uma caneta que funciona como o mouse. No celular, ainda não.',
+          a: 'Sim. Funciona no computador, Chromebook incluído, no tablet e no celular, com botões maiores, teclas de toque para escrever as notas e uma caneta que funciona como o mouse. O celular em que ele foi testado é um iPhone.',
         },
         {
           q: 'Abre arquivos do MuseScore?',
-          a: 'Sim. O Notavia abre o que o programa de computador abre, do .mscz e do MusicXML em diante, e salva de volta no seu computador.',
+          a: 'Sim. O Notavia abre o que o programa de computador abre, do .mscz e do MusicXML em diante, e salva de volta no seu aparelho.',
         },
         {
           q: 'Para quais formatos posso exportar?',
@@ -161,11 +164,11 @@ export default {
         },
         {
           q: 'Onde ficam salvas as minhas partituras?',
-          a: 'No seu próprio computador: as partituras abrem dele e são salvas de volta nele. Se a aba fechar antes de você salvar, a próxima visita oferece a partitura de volta.',
+          a: 'No seu próprio aparelho: as partituras abrem dele e são salvas de volta nele, e nada é enviado. Se a aba fechar antes de você salvar, a próxima visita oferece a última cópia, guardada no navegador a cada cinco minutos.',
         },
         {
           q: 'O que fica de fora da versão no navegador?',
-          a: 'Os complementos e serviços on-line em volta do programa: Muse Sounds e Muse Sampler, plugins VST, Muse Hub e as contas do MuseScore.com e do Audio.com.',
+          a: 'Muse Sounds e Muse Sampler, plugins VST, Muse Hub, SoundFonts próprias e as contas do MuseScore.com e do Audio.com, com o que elas salvam e publicam na nuvem.',
         },
         {
           q: 'O Notavia é o MuseScore?',
@@ -177,12 +180,12 @@ export default {
       // A soft hyphen: where the heading may break when its column is narrow.
       heading: 'Texto de contra­capa',
       body: [
-        'Alguns computadores não deixam instalar nada: o da escola, o do trabalho, um Chromebook, um tablet. O Notavia é para eles. É o editor de partituras de computador, o programa inteiro, rodando numa aba do navegador.',
-        'Não é uma imitação. O Notavia é feito do código-fonte do MuseScore Studio 4.7.6, licenciado sob a GPL-3.0, e o Notavia também é licenciado sob a GPL-3.0. O código-fonte completo (o código, o patch, as fontes do Qt e o THIRD-PARTY-NOTICES.txt) está na página de código-fonte do app.',
-        'É grátis e de código aberto. Não há cadastro nem plano pago. As suas partituras abrem do seu computador e são salvas de volta nele.',
+        'Alguns computadores não deixam instalar nada: o da escola, o do trabalho, um Chromebook, um tablet. O Notavia é para eles. É um editor de partituras completo que roda numa aba do navegador, e que vai com você no celular.',
+        'Não é uma imitação. O Notavia é feito do código-fonte do MuseScore Studio 4.7.6, licenciado sob a GPL-3.0, e o Notavia também é licenciado sob a GPL-3.0. A notação e o som saem dos motores desse próprio programa; a interface em volta deles é do Notavia. O código-fonte completo está no repositório do projeto no GitHub.',
+        'É grátis e de código aberto. Não há cadastro nem plano pago. As suas partituras abrem do seu aparelho e são salvas de volta nele.',
         'O Notavia é um projeto independente, não afiliado nem endossado pela Muse Group.',
       ],
-      absent: 'Os complementos e serviços on-line em volta do programa ficam fora do navegador: Muse Sounds e Muse Sampler, plugins VST, Muse Hub e as contas do MuseScore.com e do Audio.com.',
+      absent: 'O que fica fora do navegador: Muse Sounds e Muse Sampler, plugins VST, Muse Hub, SoundFonts próprias e as contas do MuseScore.com e do Audio.com, com o que elas salvam e publicam na nuvem.',
       source: 'Baixar o código-fonte completo',
       more: 'Código aberto e licença',
       trademark: 'MuseScore é uma marca da MuseScore Limited. O nome aparece aqui só para dizer de onde o Notavia vem.',
@@ -212,20 +215,14 @@ export default {
     origin: {
       heading: 'De onde vem',
       body: [
-        'O Notavia é feito do código-fonte do MuseScore Studio 4.7.6, um programa de notação musical livre e de código aberto, licenciado sob a GPL-3.0. As mudanças deste projeto fazem esse programa rodar em uma aba do navegador, com WebAssembly.',
+        'O Notavia é feito do código-fonte do MuseScore Studio 4.7.6, um programa de notação musical livre e de código aberto, licenciado sob a GPL-3.0. Os motores de notação e de som desse programa rodam em uma aba do navegador, com WebAssembly, dentro de uma interface feita por este projeto.',
         'O Notavia também é licenciado sob a GPL-3.0. Você pode usá-lo, estudá-lo, compartilhá-lo e modificá-lo nos termos dessa licença. Ele não tem garantia.',
       ],
-      absent: 'Os complementos e serviços on-line em volta desse programa ficam fora do navegador: Muse Sounds e Muse Sampler, plugins VST, Muse Hub e as contas do MuseScore.com e do Audio.com.',
+      absent: 'O que fica fora do navegador: Muse Sounds e Muse Sampler, plugins VST, Muse Hub, SoundFonts próprias e as contas do MuseScore.com e do Audio.com, com o que elas salvam e publicam na nuvem.',
     },
     source: {
       heading: 'O código-fonte completo',
-      intro: 'Tudo o que é preciso para compilar o programa que o app roda está na página de código-fonte do próprio app, servida pelo mesmo servidor:',
-      items: [
-        'o código do MuseScore Studio 4.7.6 com as mudanças deste projeto já aplicadas, e os scripts de compilação;',
-        'o patch, só com as mudanças deste projeto;',
-        'as fontes do Qt, o framework com que o programa é feito;',
-        'o THIRD-PARTY-NOTICES.txt: cada biblioteca, fonte e som do programa, com a sua licença.',
-      ],
+      body: 'O código-fonte completo do Notavia, sob a GPL-3.0, está no repositório do projeto no GitHub.',
       link: 'Baixar o código-fonte completo',
     },
     independent: {
@@ -300,7 +297,7 @@ export default {
       heading: 'Nada mais',
       body: [
         'Não há cadastro, formulário nem publicidade neste site. As fontes e as imagens vêm do próprio site, não de outra empresa.',
-        'Esta página trata deste site. O app que ele abre trabalha com as suas partituras no seu próprio computador: elas abrem dele e são salvas de volta nele.',
+        'Esta página trata deste site. O app que ele abre trabalha com as suas partituras no seu próprio aparelho: elas abrem dele e são salvas de volta nele, e nada é enviado.',
       ],
     },
     contact: {

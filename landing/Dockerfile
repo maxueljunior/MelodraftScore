@@ -2,9 +2,9 @@
 # Coolify pulls from (docs/COOLIFY.md, "Landing"); landing/deploy-coolify.mjs does all of it.
 #
 #   docker build --build-arg SITE_URL=https://notavia.<tld> --build-arg PUBLIC_APP_URL=https://app.notavia.<tld> \
-#     [--build-arg PUBLIC_GA_ID=G-…] -t notavia-landing landing
+#     --build-arg PUBLIC_SOURCE_URL=https://github.com/<owner>/<repository> [--build-arg PUBLIC_GA_ID=G-…] -t notavia-landing landing
 #
-# The build is `npm run build:release`: it stops when SITE_URL or PUBLIC_APP_URL is missing, not https, or a
+# The build is `npm run build:release`: it stops when SITE_URL, PUBLIC_APP_URL or PUBLIC_SOURCE_URL is missing, not https, or a
 # placeholder (.example, localhost), so no image ships links to a domain that does not exist.
 
 FROM node:24.16.0-alpine AS build
@@ -14,9 +14,10 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 ARG SITE_URL
 ARG PUBLIC_APP_URL
+ARG PUBLIC_SOURCE_URL
 # Without it the site has no cookie banner and no Analytics at all.
 ARG PUBLIC_GA_ID=
-ENV SITE_URL=$SITE_URL PUBLIC_APP_URL=$PUBLIC_APP_URL PUBLIC_GA_ID=$PUBLIC_GA_ID
+ENV SITE_URL=$SITE_URL PUBLIC_APP_URL=$PUBLIC_APP_URL PUBLIC_SOURCE_URL=$PUBLIC_SOURCE_URL PUBLIC_GA_ID=$PUBLIC_GA_ID
 RUN npm run build:release && node scripts/precompress.mjs dist
 
 # 2.11 or later: 2.10.2 answers a precompressed file with "206 Partial Content" to a request with no Range.

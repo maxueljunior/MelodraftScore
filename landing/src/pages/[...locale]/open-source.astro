@@ -61,10 +61,7 @@ const os = dict.openSource;
         <section class="entry entry--source" aria-labelledby="os-source">
           <h2 class="entry__heading" id="os-source"><NoBreak text={os.source.heading} /></h2>
           <div class="entry__body">
-            <p><NoBreak text={os.source.intro} /></p>
-            <ul class="contents">
-              {os.source.items.map((item) => <li><NoBreak text={item} /></li>)}
-            </ul>
+            <p><NoBreak text={os.source.body} /></p>
             <p class="source-link">
               {/* No space before the arrow: it stays on the last word's line when the link wraps, as on the 404's lines. */}
               <a href={SOURCE_URL}

@@ -1,8 +1,9 @@
-// Address of the app. Until the domain is chosen, the build uses a placeholder.
-export const APP_URL = (import.meta.env.PUBLIC_APP_URL || 'https://app.notavia.example').replace(/\/+$/, '');
+// Address of the app: the light version, where it is published today (user decision of 2026-12-15).
+export const APP_URL = (import.meta.env.PUBLIC_APP_URL || 'https://notavia.pages.dev').replace(/\/+$/, '');
 
-// The app serves its complete source code (code, patch, Qt sources, THIRD-PARTY-NOTICES.txt) here.
-export const SOURCE_URL = `${APP_URL}/source.html`;
+// The complete source code: the project's repository on GitHub (user decision of 2026-12-15). Its address is not known
+// yet: an ordinary build uses a placeholder, and the release build stops without the real one.
+export const SOURCE_URL = (import.meta.env.PUBLIC_SOURCE_URL || 'https://source.notavia.example').replace(/\/+$/, '');
 
 // The license text is always linked in English.
 export const GPL_URL = 'https://www.gnu.org/licenses/gpl-3.0.html';

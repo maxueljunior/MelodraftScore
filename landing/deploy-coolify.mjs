@@ -11,11 +11,11 @@
 // Reads its settings from ~/.config/notavia/coolify-landing.env (outside the repository, never committed):
 //   COOLIFY_URL, COOLIFY_TOKEN (a token with write and deploy), COOLIFY_APP_UUID (the landing's resource),
 //   IMAGE (e.g. docker.io/<user>/notavia-landing), SITE_URL (https://notavia.<tld>),
-//   PUBLIC_APP_URL (https://app.notavia.<tld>), and PUBLIC_GA_ID (optional: without it, no banner, no Analytics).
+//   PUBLIC_APP_URL (the app's address), PUBLIC_SOURCE_URL (the project's repository on GitHub), and PUBLIC_GA_ID (optional: without it, no banner, no Analytics).
 // Needs "docker login" to the registry of IMAGE on this computer.
 //
 // Steps: builds and pushes IMAGE:tag (linux/amd64, or PLATFORMS) from landing/Dockerfile, whose build is
-// `npm run build:release` with SITE_URL, PUBLIC_APP_URL and PUBLIC_GA_ID; points the Coolify resource at the
+// `npm run build:release` with SITE_URL, PUBLIC_APP_URL, PUBLIC_SOURCE_URL and PUBLIC_GA_ID; points the Coolify resource at the
 // new tag; deploys and waits; then checks the site from outside (pages 200 in Brotli, canonical on SITE_URL,
 // long cache on hashed files, the 404 page with status 404 in the prefix's language, robots.txt and sitemap). Exits non-zero if any step fails; Coolify keeps the old
 // container when the new one is unhealthy.
@@ -104,10 +104,10 @@ async function deploy() {
   const env = Object.fromEntries(fs.readFileSync(envFile, 'utf8').split(/\r?\n/)
     .filter(l => l && !l.startsWith('#') && l.includes('='))
     .map(l => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()]));
-  for (const k of ['COOLIFY_URL', 'COOLIFY_TOKEN', 'COOLIFY_APP_UUID', 'IMAGE', 'SITE_URL', 'PUBLIC_APP_URL']) {
+  for (const k of ['COOLIFY_URL', 'COOLIFY_TOKEN', 'COOLIFY_APP_UUID', 'IMAGE', 'SITE_URL', 'PUBLIC_APP_URL', 'PUBLIC_SOURCE_URL']) {
     if (!env[k]) { console.error(`${k} is missing in ${envFile}`); return fail(2); }
   }
-  const buildEnv = { SITE_URL: env.SITE_URL, PUBLIC_APP_URL: env.PUBLIC_APP_URL, PUBLIC_GA_ID: env.PUBLIC_GA_ID || '' };
+  const buildEnv = { SITE_URL: env.SITE_URL, PUBLIC_APP_URL: env.PUBLIC_APP_URL, PUBLIC_SOURCE_URL: env.PUBLIC_SOURCE_URL, PUBLIC_GA_ID: env.PUBLIC_GA_ID || '' };
   // Same rule as the build inside the image, checked before the image is built.
   const pre = spawnSync(process.execPath, [path.join(landing, 'scripts', 'require-release-env.mjs')], {
     stdio: 'inherit', env: { ...process.env, ...buildEnv },

@@ -8,18 +8,17 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 **Ao começar o `/landing`, o orquestrador lembra o usuário da lista "Pendentes com o usuário" (logo abaixo), em poucas linhas, antes da primeira tarefa (pedido do usuário em 2026-12-13).**
 
-**L42** (sozinha): a landing passa a ser a da versão leve (decisão do usuário em 2026-12-15), com o conserto dos Lados A e B no tablet deitado. Depois a **L43** (o vídeo nos três aparelhos), a **L39** (dados estruturados, que descrevem o vídeo novo), a **L40** e a **L41** (páginas de intenção), todas sozinhas. Por último a **L37** de novo, sem abrir lote nem auditoria nova (decisão de 2026-11-18); ela cobre a rodada 21st.dev e tudo o que veio depois. Feita a L37, a próxima é a L11.
+**L43** (sozinha): o vídeo nos três aparelhos, gravado na versão leve (decisão do usuário em 2026-12-15). Depois a **L39** (dados estruturados, que descrevem o vídeo novo), a **L40** e a **L41** (páginas de intenção), todas sozinhas. Por último a **L37** de novo, sem abrir lote nem auditoria nova (decisão de 2026-11-18); ela cobre a rodada 21st.dev e tudo o que veio depois. Feita a L37, a próxima é a L11.
 
 ### Pendentes com o usuário (lembrar a cada `/landing`)
 
 Anotados em 2026-12-13, depois da rodada de SEO e GEO; nenhum é tarefa de agente sozinho. Quando um for feito, risque-o aqui e registre em "Estado".
 
 1. **Publicar (L11)** e, no mesmo dia, cadastrar o site no Google Search Console e no Bing Webmaster Tools (o índice do Bing alimenta o ChatGPT e o Copilot), enviando o sitemap nos dois. Ligar o **IndexNow** no deploy (arquivo de chave na raiz e um aviso a cada publicação), para o Bing ver as mudanças na hora. Sem publicar, nenhuma melhoria de SEO tem efeito: hoje o build ainda usa `https://notavia.example`.
-2. **O repositório público do Notavia** (ver "Decisões do usuário", 2026-11-15), com um README que diga o que é, a origem e a licença. Quando existir: o link na `open-source` e no rodapé (já previsto) e o `sameAs` no JSON-LD (`Base.astro`).
+2. **Dar o link do repositório no GitHub (trava a L11;** decisão de 2026-12-15): é para onde apontam todos os links "código-fonte completo" da landing (`PUBLIC_SOURCE_URL`); sem ele o `build:release` para. O repositório precisa ser público, ter o código que corresponde ao app publicado (a GPL pede isso a quem distribui o programa) e um README que diga o que é, a origem e a licença.
 3. **Menções fora do site, o que mais pesa em GEO:** cadastro no AlternativeTo (como alternativa a editores de partitura conhecidos), no Product Hunt, um "Show HN" no Hacker News, e posts honestos em comunidades de música, seguindo as regras de autopromoção de cada uma. Só o usuário pode publicar em nome do projeto.
 4. **Medir depois de publicar:** Core Web Vitals de campo (PageSpeed/CrUX, não só o Lighthouse local), o Analytics quando houver o ID, e as visitas vindas de IAs (chatgpt.com, perplexity.ai e outras).
-5. **Decidir o que o app (`app.notavia.<tld>`) mostra aos buscadores:** título e descrição próprios, ou `noindex` para não competir com a landing. Ainda não foi olhado.
-6. **O código-fonte no app leve (trava a L11; achado em 2026-12-15):** https://notavia.pages.dev está no ar, mas `/source.html` e `/THIRD-PARTY-NOTICES.txt` respondem 404, e não foi achada outra página com o código. O app diz que é GPL-3.0, sem dizer onde está o código. A GPL pede o código correspondente a quem recebe o programa, e a landing promete esse link. É trabalho na versão leve (`leve/`, `tools/leve/`) e uma publicação: precisa do OK do usuário, e o repositório de hoje é privado.
+5. **Decidir o que o app (https://notavia.pages.dev, ou `app.notavia.<tld>`) mostra aos buscadores:** título e descrição próprios, ou `noindex` para não competir com a landing. Ainda não foi olhado.
 
 Lembrar também, sem ser tarefa: o FAQ não gera resultado especial no Google para sites comuns desde 2023 (o ganho é o texto visível, o Bing e as IAs), e o `llms.txt` não tem uso confirmado por nenhum buscador grande (custa pouco, fica). A regra de "MuseScore" só no texto (ver "Regras fixas") deixa de fora a busca "musescore online": é escolha consciente, contra risco de marca; o uso descritivo ("abre arquivos do MuseScore, .mscz") é o caminho seguro.
 
@@ -58,6 +57,7 @@ A L11 espera porque a landing só vai ao ar quando o usuário decidir soltá-la,
 - **A rodada 21st.dev aprovada (resposta do usuário em 2026-12-13):** "pode mandar para a main ok", sem cortar nenhum dos sete itens. Enviada para a `paridade` por avanço direto.
 - **SEO e GEO depois da rodada (resposta do usuário em 2026-12-13):** à pergunta "estamos 100%?", a resposta foi que a parte técnica da página está boa, mas o que falta pesa mais e está quase todo fora do código. O usuário: "pode colocar o item 3 na fila da landing. O restante deixa anotado para nós fazermos depois também, para que quando eu der a skill da landing ele me relembre disso." O item 3 (páginas de intenção, `VideoObject` e `publisher`) vira a L39 a L41; o restante está em "Pendentes com o usuário", em "Próxima tarefa".
 - **A landing é a da versão leve (respostas do usuário em 2026-12-15):** pediu para atualizar o vídeo e dizer que o Notavia funciona em computador, tablet e celular. À pergunta "para qual app a landing deve apontar?": **"Versão leve"** (no ar em https://notavia.pages.dev). O botão abre a versão leve, o vídeo e as capturas são refeitos nela, e cada afirmação dos textos é conferida contra ela, nos sete idiomas. À pergunta "o que o vídeo deve mostrar?": **"Três aparelhos"**, a mesma partitura tocando no app em tamanho de computador, tablet e celular, só com gravações reais do app. Troca as decisões antigas que falam do protótipo: "Diferencial", "A primeira tela", "Abrir com aviso" no celular e "O que não existe no navegador".
+- **O link do código-fonte (decisão do usuário em 2026-12-15):** é o do repositório no GitHub, que ele dará depois; por enquanto não há `source.html`. Os textos dizem só que o código-fonte completo está no repositório do projeto, sem listar o que há nele.
 - **Contexto longo:** como no `/orquestrar`. Quando a conversa do orquestrador estiver grande, ele termina a tarefa em andamento e pede `/clear` e depois `/landing`.
 
 ## Regras fixas
@@ -67,12 +67,12 @@ A L11 espera porque a landing só vai ao ar quando o usuário decidir soltá-la,
   - grátis e de código aberto, sem cadastro, sem plano pago;
   - feito do código do MuseScore Studio 4.7.6, sob a GPL-3.0; o Notavia também é GPL-3.0;
   - projeto independente, não afiliado nem endossado pela Muse Group;
-  - o código-fonte completo está em `<app>/source.html` (código, patch, fontes do Qt, `THIRD-PARTY-NOTICES.txt`). Não prometer repositório público enquanto ele não existir;
+  - o código-fonte completo está no repositório do projeto no GitHub (decisão de 2026-12-15). O endereço vem só de `PUBLIC_SOURCE_URL`, usada na página principal, na `open-source`, no rodapé, no JSON-LD (`sameAs`) e no `llms.txt`. Não inventar o endereço nem dizer o que há lá além do código completo;
   - "MuseScore" só em texto, para dizer a origem: sem logotipo, e sem o nome no título, no domínio ou no nome do produto. Dizer que a marca é do seu dono (conferir o titular no site do MuseScore antes de escrever).
 - **Impeccable:** rodar `.claude/skills/impeccable/scripts/impeccable.cmd context` uma vez por sessão; ler `reference/craft-floor.md` antes de qualquer edição de interface; nunca copiar o contrato de direção para o código ou para o que vai ao navegador.
 - **Marca que já existe:** `tools/engine-probe/site/icon.svg` (o N de duas notas, teal `#14b8a6` → `#0f4c5c`).
-- **Variáveis:** `SITE_URL` (endereço da landing), `PUBLIC_APP_URL` (endereço do app, o destino do botão principal), `PUBLIC_GA_ID` (sem ele, nem banner de cookies nem Analytics).
-- **Domínio e ID do Analytics ficam para o fim** (decisão do usuário em 2026-11-14: "vamos focar primeiro em fazer tudo"). Nenhuma tarefa de L2 a L10 para por causa deles nem pergunta por eles. Sem as variáveis, o build usa `https://notavia.example` e `https://app.notavia.example`; a L7 é construída e testada com um ID de teste (`G-TEST000000`) passado só no teste. Os valores reais entram na L11.
+- **Variáveis:** `SITE_URL` (endereço da landing), `PUBLIC_APP_URL` (endereço do app, o destino do botão principal), `PUBLIC_SOURCE_URL` (o repositório no GitHub, com o código-fonte completo), `PUBLIC_GA_ID` (sem ele, nem banner de cookies nem Analytics). O `build:release` para se faltar uma das três primeiras.
+- **Domínio e ID do Analytics ficam para o fim** (decisão do usuário em 2026-11-14: "vamos focar primeiro em fazer tudo"). Nenhuma tarefa de L2 a L10 para por causa deles nem pergunta por eles. Sem as variáveis, o build comum usa `https://notavia.example`, `https://notavia.pages.dev` (o app de verdade, desde a L42) e `https://source.notavia.example`; a L7 é construída e testada com um ID de teste (`G-TEST000000`) passado só no teste. Os valores reais entram na L11.
 - **Idiomas no código:** `en` (raiz), `pt-br`, `es`, `fr`, `de`, `ja`, `zh-cn`.
 - **Git:** branch `paridade`, sem push. Commit só destes caminhos, um por um no `git add`: `landing/`, `PRODUCT.md`, `DESIGN.md`, `.impeccable/` (o que o impeccable manda versionar), `docs/LANDING.md`, `docs/COOLIFY.md`, `.claude/commands/landing.md`. Há trabalho de paridade pela metade na árvore: nunca `git add -A` nem `git add .`.
 - **Máquina:** uma tarefa pesada por vez. Saída de comandos longos vai para arquivo; ler com Read e procurar com Grep, não com pipes no shell.
@@ -148,7 +148,7 @@ A L11 espera porque a landing só vai ao ar quando o usuário decidir soltá-la,
   3. `softwareVersion` (a versão do MuseScore de origem já está em `isBasedOn`; aqui a do próprio app, se houver número público, senão deixar de fora);
   4. `screenshot` (a `app-score.png` da L4).
 
-  Nada de `aggregateRating` nem `review`: não há avaliações reais. O `sameAs` espera o repositório público (Pendentes, item 2).
+  Nada de `aggregateRating` nem `review`: não há avaliações reais. O `sameAs` já existe (L42): é o `PUBLIC_SOURCE_URL`.
 
   `check-seo.mjs` passa a exigir o `VideoObject` com `thumbnailUrl` e `contentUrl` que respondem no `dist` e o `publisher`.
 
@@ -158,7 +158,7 @@ A L11 espera porque a landing só vai ao ar quando o usuário decidir soltá-la,
   Lista proposta, nesta ordem:
   1. abrir arquivo `.mscz` (e MusicXML) no navegador;
   2. editor de partitura no Chromebook;
-  3. editor de partitura no iPad e em tablet (dizendo, como a página já diz, que no celular ainda não);
+  3. editor de partitura no iPad e em tablet (o celular também funciona: testado num iPhone);
   4. exportar partitura em PDF, MIDI e áudio sem instalar nada;
   5. converter MusicXML em partitura editável.
 
@@ -192,7 +192,7 @@ A L11 espera porque a landing só vai ao ar quando o usuário decidir soltá-la,
   4. **Conserto (P1, achado na L38):** no tablet deitado (1024 × 768, 861 × 760, 1093 × 800, 1112 × 834) as últimas faixas dos Lados A e B nunca aparecem inteiras, porque os lados empilham mais altos que a tela: empilhar só quando o lado cabe, nos sete idiomas. Uma checagem em `landing/scripts/` que falhe no build de antes.
   5. **Conserto (P3):** as respostas do Lado C em japonês na quebra por frase.
 
-  `PRODUCT.md`, `DESIGN.md` e o brief junto, onde falarem do celular ou do programa de mesa. *Conferir:* tabela no "Estado" ou no relatório com cada afirmação mudada e a prova; nenhum "not yet" sobrando nos sete idiomas; `npm run build`, `check:seo`, `check:notices`, `check-nobreak`, `check-first-screen`, `check-clip`, a checagem nova, `impeccable detect`; capturas em 1440, 1024 × 768, 820 e 390 de en, de e ja, vistas.
+  `PRODUCT.md`, `DESIGN.md` e o brief junto, onde falarem do celular ou do programa de mesa. *Conferir:* tabela no "Estado" ou no relatório com cada afirmação mudada e a prova; nenhum "not yet" sobrando nos sete idiomas; `npm run build`, `check:seo`, `check:notices`, `check-nobreak`, `check-first-screen`, `check-clip`, a checagem nova, `impeccable detect`; capturas em 1440, 1024 × 768, 820 e 390 de en, de e ja, vistas. **Feita** (ver "Estado"; o link do código mudou no meio da tarefa, ver "Decisões do usuário").
 - **L43, sozinha. O vídeo nos três aparelhos (decisão de 2026-12-15).** Gravações reais da versão leve (`npm run preview:leve` ou `dev:leve`), com a mesma partitura (a "Ode to Joy" da L4) tocando em tamanho de computador, tablet e celular (telas da regra 4 de `docs/LEVE.md`, com toque no tablet e no celular), montadas num clipe só, em sincronia com o áudio exportado pelo próprio app. Nada desenhado por fora do que o app mostra, salvo o arranjo das três telas; aparelho sem marca. A composição sai do mundo "A capa do disco" e cabe no lugar do clipe atual. No celular o clipe tem de continuar legível (outro corte, se preciso). Refazer junto o pôster, a imagem parada, `app-score.png`, o que mais mostrar o protótipo em `landing/src/assets/proof/`, os rótulos do vídeo nos sete idiomas e o `og:image`. Continua começando mudo, com os botões de som e pausa. *Conferir:* cada arquivo aberto e visto; `ffprobe` (H.264 + AAC, mesma duração; peso perto do atual, ~570 KB, dito no relatório); cursor e som em sincronia no começo e no fim; `shots.mjs`, `check-clip`, `check-first-screen`, `shots-i18n`; CLS 0 e LCP não pior; `npm run build`, `check:seo`, `check:notices`, `impeccable detect`; capturas em 1440, 820 e 390, vistas.
 - **L11, com o usuário.** Ele informa o domínio, o DNS e o ID do Analytics; troca o domínio do app para `app.…` no Coolify (e o `SITE_URL` de `~/.config/notavia/coolify.env`); cria o recurso da landing. Cria `~/.config/notavia/coolify-landing.env` e confere em Servers → Proxy que o Traefik não tem `--accesslog` (ver `docs/COOLIFY.md`, "Landing page"). Publicar, conferir de fora, e ele envia o sitemap no Search Console e no Bing.
 
@@ -301,3 +301,30 @@ Antes de devolver PRONTO: atualize "Próxima tarefa" e acrescente uma linha em "
   - **Para a L37 olhar:** no toque não há como parar a obi sem o movimento reduzido (ela só para com o mouse em cima), e o vão do Lado B, já anotado.
 
   Não conferido: Safari, Firefox, iPad de verdade.
+- **L42 (2026-12-15):** a landing é a da versão leve, nos sete idiomas, sem redesenho. O botão abre `https://notavia.pages.dev`; o aviso diz computador, tablet e celular, e na segunda linha "testado num iPhone". O vídeo, a imagem parada e o rótulo deles ainda são do protótipo (L43).
+
+  **Cada afirmação mudada e a prova** (medidas no app publicado, Chrome, em 2026-12-15, salvo onde diz outra coisa):
+
+  | Antes | Agora | Prova |
+  |---|---|---|
+  | "o editor de mesa", "o mesmo programa", "o programa inteiro" | "um editor de partituras completo"; notação e som são os motores do MuseScore Studio, a interface é do Notavia | `docs/LEVE.md`; 207 itens de menu vistos, desligados só os de nuvem, Audio.com, conversão de arquivo e parte do Help |
+  | computador e tablet; celular ainda não | computador, tablet e celular; testado num iPhone | capturas em 820 e 390; iPhone com iOS 18.7, pelo usuário (L7h e L5u2 da versão leve) |
+  | 22 MB, e 51 MB de sons | 5 MB, e 11 MB de sons | 3,7 MB no início e 5,0 com uma partitura `.mscz` aberta; 11,1 no primeiro Play; na segunda visita vem do cache |
+  | 71 idiomas | sete idiomas | a lista de idiomas do app |
+  | SoundFonts suas (faixa B2) | o mixer; as SoundFonts suas foram para "o que fica fora" | só há a fonte MS Basic; `leve/src/mixer.ts` |
+  | barra de toque no tablet | botões maiores, teclas de toque, toque longo e caneta, no tablet e no celular | capturas; a caneta conta como mouse em `leve/src/main.ts` |
+  | salvo "no seu computador" | "no seu aparelho; nada é enviado" | nenhum pedido a outro servidor nem envio ao abrir e tocar |
+  | oferece a partitura de volta | uma cópia a cada cinco minutos | salvamento automático do app (L10r3 da versão leve) |
+  | (não havia) | plugins: os sete do app de computador e os que a pessoa instala | L10q e L10q4 da versão leve |
+  | o que fica fora: Muse Sounds, VST, Muse Hub, contas | mais as SoundFonts suas, salvar na nuvem e publicar | os itens desligados do menu |
+  | "um motor próprio, mais rápido, em andamento" | saiu | não há prova de que esteja em andamento |
+  | o que há no `source.html` | o código-fonte completo está no repositório no GitHub | decisão do usuário; o endereço falta (Pendentes, item 2) |
+
+  Ficaram como estavam, conferidos no app: os 41 modelos em oito categorias, os painéis, os formatos de exportação, a impressão, as partes e o MIDI (não no Safari).
+
+  **Consertos:**
+  - **P1, faixas escondidas no tablet deitado:** `src/scripts/sides.ts` só empilha os lados quando o A e o B cabem na tela. A checagem nova, `scripts/check-sides.mjs`, acusa no build de antes (A6, A7, B6, B7 e B8) e passa no novo. Em 1366 × 768 os idiomas mais longos, como o alemão, também deixam de empilhar.
+  - **P3:** as respostas do Lado C em japonês entraram na quebra por frase.
+  - **Achados no caminho:** com movimento reduzido, no celular, um aviso de três linhas ficava sob o app: agora o script mede o aviso (`--plays-room`). O `check-nobreak` media as respostas do Lado C fechadas; agora as abre, e com isso apareceram e foram corrigidos onze espaços franceses antes de `;` e `?` e algumas partículas japonesas em começo de linha, da rodada 21st.dev.
+
+  *Conferido:* `npm run build`, `check:seo` (agora cobra o endereço do código no JSON-LD e no `llms.txt`), `check:notices`, `check:consent`, `check-nobreak`, `check-sides` (13 telas), `check-first-screen` (17 telas e o espaçamento da 1.4.12) e, em en e ja, `check-clip`. O `build:release` para sem `PUBLIC_SOURCE_URL` ou com o endereço de exemplo. `impeccable detect`: só o "gradient text" das notas, já aprovado. Nenhum "ainda não" sobre o celular nos sete idiomas. Capturas em 1440, 1024 × 768, 820 e 390 de en, de e ja vistas, e o `og:image` refeito nos sete idiomas (seis vistos). Não conferido: Safari, Firefox e iPad de verdade; as traduções não foram revistas por falantes.

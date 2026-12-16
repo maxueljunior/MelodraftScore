@@ -16,7 +16,8 @@ const LANG_TAGS = { en: 'en', 'pt-br': 'pt-BR', es: 'es', fr: 'fr', de: 'de', ja
 const PAGES = ['', 'open-source', 'privacy'];
 
 const site = (process.env.SITE_URL || 'https://notavia.example').replace(/\/+$/, '') + '/';
-const appUrl = (process.env.PUBLIC_APP_URL || 'https://app.notavia.example').replace(/\/+$/, '');
+const appUrl = (process.env.PUBLIC_APP_URL || 'https://notavia.pages.dev').replace(/\/+$/, '');
+const sourceUrl = (process.env.PUBLIC_SOURCE_URL || 'https://source.notavia.example').replace(/\/+$/, '');
 const distArg = process.argv.indexOf('--dist');
 const dist =
   distArg > 0 ? resolve(process.argv[distArg + 1]) + sep : fileURLToPath(new URL('../dist/', import.meta.url));
@@ -133,6 +134,7 @@ for (const file of htmlFiles) {
       if (page === '') {
         // The home page describes the app, and the app's address is where it runs.
         if (ld['@type'] !== 'WebApplication') fail(where, `JSON-LD @type is ${ld['@type']}, expected WebApplication`);
+        if (ld.sameAs !== sourceUrl) fail(where, `JSON-LD sameAs is ${ld.sameAs}, expected the source code (${sourceUrl})`);
         if (!Array.isArray(ld.featureList) || !ld.featureList.length) fail(where, 'JSON-LD WebApplication has no featureList');
         // The FAQPage says only what the page shows: every question and answer is in the visible text, word for word.
         const faq = graph.find((node) => node['@type'] === 'FAQPage');
@@ -232,6 +234,7 @@ else {
   const llms = readFileSync(llmsPath, 'utf8');
   if (!llms.startsWith('# Notavia')) fail('llms.txt', 'does not start with "# Notavia"');
   if (!llms.includes(appUrl)) fail('llms.txt', `does not link the app (${appUrl})`);
+  if (!llms.includes(`](${sourceUrl})`)) fail('llms.txt', `does not link the source code (${sourceUrl})`);
   if (!/GPL-3\.0/.test(llms) || !llms.includes('Muse Group')) fail('llms.txt', 'does not say the license and the affiliation');
   for (const locale of LOCALES) if (!llms.includes(abs(pathOf(locale, '')))) fail('llms.txt', `does not link the ${locale} home page`);
 }

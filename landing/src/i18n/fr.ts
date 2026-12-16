@@ -26,16 +26,16 @@ export default {
   home: {
     title: 'Notavia : éditeur de partitions dans le navigateur, gratuit',
     description:
-      'Écrivez et modifiez des partitions dans le navigateur avec l’éditeur de partitions de bureau. Gratuit et open source, sans inscription, sans rien installer.',
-    heading: 'L’éditeur de partitions de bureau, dans un onglet du navigateur.',
+      'Écrivez et modifiez des partitions dans le navigateur, sur ordinateur, tablette ou téléphone. Gratuit et open source, sans inscription, sans rien installer.',
+    heading: 'Un éditeur de partitions complet, dans un onglet du navigateur.',
     lead: 'Gratuit, sans inscription, sans rien installer.',
     edition: 'Édition gratuite',
     origin:
       'Construit à partir du code source de MuseScore Studio 4.7.6, sous GPL-3.0. Un projet indépendant, ni affilié à Muse Group ni approuvé par Muse Group.',
     compat: {
-      yes: 'Tourne sur ordinateur et tablette.',
-      no: 'Téléphones : pas encore.',
-      note: 'Rien à installer. La première visite télécharge environ 22 Mo, les sons environ 51 Mo de plus à la première lecture. Ensuite, tout s’ouvre depuis le cache.',
+      yes: 'Sur ordinateur, tablette et mobile.',
+      phone: 'Mobile : testé sur un iPhone.',
+      note: 'Rien à installer. La première visite télécharge environ 5 Mo, les sons environ 11 Mo de plus à la première lecture. Ensuite, tout s’ouvre depuis le cache.',
     },
     pull: 'Sortir l’application de la pochette',
     catalog: {
@@ -57,7 +57,7 @@ export default {
     soundOff: 'Couper le son',
     sides: {
       heading: 'Ce qu’il fait',
-      intro: 'Le même programme que l’application de bureau : les mêmes menus, la même gravure, les mêmes fichiers.',
+      intro: 'La gravure, les menus et les raccourcis du programme de bureau, dans une interface dessinée pour l’ordinateur, la tablette et le téléphone.',
       a: {
         side: 'Face A',
         title: 'Écrire',
@@ -88,7 +88,11 @@ export default {
           },
           {
             title: 'Un doigt, ou un stylet',
-            detail: 'Sur tablette : une interface plus grande, une barre tactile pour la saisie des notes, un appui long pour le menu du clic droit, et un stylet qui fonctionne comme la souris.',
+            detail: 'Sur tablette ou téléphone : des boutons plus grands, des touches tactiles pour écrire les notes, un appui long pour le menu du clic droit, et un stylet qui fonctionne comme la souris.',
+          },
+          {
+            title: 'Les plugins',
+            detail: 'Les sept fournis avec l’application de bureau, et ceux que vous installez vous-même.',
           },
         ],
       },
@@ -98,15 +102,15 @@ export default {
         tracks: [
           {
             title: 'La lecture',
-            detail: 'Depuis le début, une note ou une sélection, avec boucle, métronome, décompte, la table de mixage et la vitesse de lecture.',
+            detail: 'Depuis le début, une note ou une sélection, avec boucle, métronome, décompte et la vitesse de lecture.',
           },
           {
-            title: 'Vos propres SoundFonts',
-            detail: 'Ajoutez des fichiers .sf2 et .sf3. Ils restent dans votre navigateur pour la prochaine visite.',
+            title: 'La table de mixage',
+            detail: 'Volume, panoramique, muet et solo pour chaque instrument, sa sonorité, la réverbération et les indicateurs de niveau.',
           },
           {
-            title: 'Vos fichiers, sur votre ordinateur',
-            detail: 'Ouvre ce qu’ouvre l’application de bureau, à commencer par .mscz et MusicXML, et enregistre sur votre ordinateur.',
+            title: 'Vos fichiers, sur votre appareil',
+            detail: 'Ouvre ce qu’ouvre l’application de bureau, à commencer par .mscz et MusicXML, et enregistre sur votre appareil. Rien n’est envoyé.',
           },
           {
             title: 'Exporter',
@@ -122,55 +126,54 @@ export default {
           },
           {
             title: 'Enregistrement automatique',
-            detail: 'Si l’onglet se ferme avant que vous n’ayez enregistré, la visite suivante vous rend votre partition.',
+            detail: 'Toutes les cinq minutes, une copie reste dans votre navigateur. Si l’onglet se ferme avant que vous n’ayez enregistré, la visite suivante vous la rend.',
           },
           {
-            title: 'Soixante et onze langues',
-            detail: 'L’interface existe dans toutes les langues de l’application de bureau.',
+            title: 'Sept langues',
+            detail: 'L’interface existe en anglais, portugais, espagnol, français, allemand, japonais et chinois.',
           },
         ],
       },
     },
-    workshop: 'À l’atelier : un moteur maison, plus rapide. Travail en cours.',
-    obi: ['NTV 4.7.6', 'Gratuit', 'Sans inscription', 'Rien à installer', 'Ordinateur et tablette', 'GPL-3.0'],
+    obi: ['NTV 4.7.6', 'Gratuit', 'Sans inscription', 'Rien à installer', 'Ordinateur, tablette et téléphone', 'GPL-3.0'],
     faq: {
       side: 'Face C',
       title: 'Questions',
       items: [
         {
-          q: 'Qu’est-ce que Notavia ?',
-          a: 'Notavia est un éditeur de partitions gratuit qui tourne dans un onglet du navigateur. C’est le programme de bureau, construit à partir du code source de MuseScore Studio 4.7.6 : les mêmes menus, la même gravure, les mêmes fichiers.',
+          q: 'Qu’est-ce que Notavia ?',
+          a: 'Notavia est un éditeur de partitions gratuit qui tourne dans un onglet du navigateur, sur ordinateur, tablette ou téléphone. Il est construit à partir du code source de MuseScore Studio 4.7.6 : la même gravure, les mêmes fichiers, les mêmes menus et raccourcis, dans une interface qui lui est propre.',
         },
         {
-          q: 'Notavia est-il gratuit ?',
+          q: 'Notavia est-il gratuit ?',
           a: 'Oui. Notavia est gratuit et open source, sous la GPL-3.0. Pas d’inscription, pas de compte, pas d’offre payante.',
         },
         {
-          q: 'Faut-il installer quelque chose ?',
-          a: 'Non. Notavia s’ouvre dans le navigateur. La première visite télécharge environ 22 Mo, les sons environ 51 Mo de plus à la première lecture. Ensuite, tout s’ouvre depuis le cache du navigateur.',
+          q: 'Faut-il installer quelque chose ?',
+          a: 'Non. Notavia s’ouvre dans le navigateur. La première visite télécharge environ 5 Mo, les sons environ 11 Mo de plus à la première lecture. Ensuite, tout s’ouvre depuis le cache du navigateur.',
         },
         {
-          q: 'Est-ce que ça marche sur Chromebook, sur tablette ou sur téléphone ?',
-          a: 'Sur ordinateur, Chromebook compris, et sur tablette, avec une interface plus grande, une barre tactile pour la saisie des notes et un stylet qui fait office de souris. Sur téléphone, pas encore.',
+          q: 'Est-ce que ça marche sur Chromebook, sur tablette ou sur téléphone ?',
+          a: 'Oui. Sur ordinateur, Chromebook compris, sur tablette et sur téléphone, avec des boutons plus grands, des touches tactiles pour écrire les notes et un stylet qui fait office de souris. Le téléphone sur lequel il a été testé est un iPhone.',
         },
         {
-          q: 'Est-ce qu’il ouvre les fichiers MuseScore ?',
-          a: 'Oui. Notavia ouvre ce qu’ouvre le programme de bureau, à commencer par .mscz et MusicXML, et enregistre sur votre ordinateur.',
+          q: 'Est-ce qu’il ouvre les fichiers MuseScore ?',
+          a: 'Oui. Notavia ouvre ce qu’ouvre le programme de bureau, à commencer par .mscz et MusicXML, et enregistre sur votre appareil.',
         },
         {
-          q: 'Vers quels formats puis-je exporter ?',
-          a: 'PDF, PNG, SVG, MIDI, MusicXML, MEI, MNX, Braille et LRC ; l’audio en MP3, WAV, OGG, FLAC et AAC ; et une vidéo MP4 de la partition pendant la lecture.',
+          q: 'Vers quels formats puis-je exporter ?',
+          a: 'PDF, PNG, SVG, MIDI, MusicXML, MEI, MNX, Braille et LRC ; l’audio en MP3, WAV, OGG, FLAC et AAC ; et une vidéo MP4 de la partition pendant la lecture.',
         },
         {
-          q: 'Où sont enregistrées mes partitions ?',
-          a: 'Sur votre propre ordinateur : les partitions s’ouvrent depuis lui et s’y enregistrent. Si l’onglet se ferme avant l’enregistrement, la visite suivante vous propose de la récupérer.',
+          q: 'Où sont enregistrées mes partitions ?',
+          a: 'Sur votre propre appareil : les partitions s’ouvrent depuis lui et s’y enregistrent, et rien n’est envoyé. Si l’onglet se ferme avant l’enregistrement, la visite suivante vous propose la dernière copie, gardée dans le navigateur toutes les cinq minutes.',
         },
         {
-          q: 'Qu’est-ce qui manque dans la version navigateur ?',
-          a: 'Les modules complémentaires et les services en ligne autour du programme : Muse Sounds et Muse Sampler, les plugins VST, Muse Hub, et les comptes MuseScore.com et Audio.com.',
+          q: 'Qu’est-ce qui manque dans la version navigateur ?',
+          a: 'Muse Sounds et Muse Sampler, les plugins VST, Muse Hub, vos propres SoundFonts, et les comptes MuseScore.com et Audio.com, avec l’enregistrement et la publication en ligne.',
         },
         {
-          q: 'Notavia, c’est MuseScore ?',
+          q: 'Notavia, c’est MuseScore ?',
           a: 'Non. Notavia est un projet indépendant construit à partir du code source de MuseScore Studio 4.7.6, distribué sous la GPL-3.0. Il n’est ni affilié à Muse Group ni approuvé par elle.',
         },
       ],
@@ -178,12 +181,12 @@ export default {
     notes: {
       heading: 'Le texte au dos',
       body: [
-        'Certains ordinateurs ne laissent rien installer : celui de l’école, celui du bureau, un Chromebook, une tablette. Notavia est fait pour eux. C’est l’éditeur de partitions de bureau, le programme entier, qui tourne dans un onglet du navigateur.',
-        'Ce n’est pas une imitation. Notavia est construit à partir du code source de MuseScore Studio 4.7.6, distribué sous licence GPL-3.0, et Notavia est lui aussi sous licence GPL-3.0. Le code source complet (le code, le patch, les sources de Qt et THIRD-PARTY-NOTICES.txt) se trouve sur la page du code source de l’application.',
-        'C’est gratuit et open source. Il n’y a ni inscription ni offre payante. Vos partitions s’ouvrent depuis votre ordinateur et s’y enregistrent.',
+        'Certains ordinateurs ne laissent rien installer : celui de l’école, celui du bureau, un Chromebook, une tablette. Notavia est fait pour eux. C’est un éditeur de partitions complet qui tourne dans un onglet du navigateur, et qui vous suit sur le téléphone.',
+        'Ce n’est pas une imitation. Notavia est construit à partir du code source de MuseScore Studio 4.7.6, distribué sous licence GPL-3.0, et Notavia est lui aussi sous licence GPL-3.0. La notation et le son viennent des moteurs mêmes de ce programme ; l’interface qui les entoure est celle de Notavia. Le code source complet se trouve dans le dépôt du projet sur GitHub.',
+        'C’est gratuit et open source. Il n’y a ni inscription ni offre payante. Vos partitions s’ouvrent depuis votre appareil et s’y enregistrent.',
         'Notavia est un projet indépendant, ni affilié à Muse Group ni approuvé par Muse Group.',
       ],
-      absent: 'Les modules complémentaires et les services en ligne autour du programme restent hors du navigateur : Muse Sounds et Muse Sampler, les plugins VST, Muse Hub, et les comptes MuseScore.com et Audio.com.',
+      absent: 'Ce qui reste hors du navigateur : Muse Sounds et Muse Sampler, les plugins VST, Muse Hub, vos propres SoundFonts, et les comptes MuseScore.com et Audio.com, avec l’enregistrement et la publication en ligne.',
       source: 'Obtenir le code source complet',
       more: 'Open source et licence',
       trademark: 'MuseScore est une marque de MuseScore Limited. Le nom n’apparaît ici que pour dire d’où vient Notavia.',
@@ -213,20 +216,14 @@ export default {
     origin: {
       heading: 'D’où il vient',
       body: [
-        'Notavia est construit à partir du code source de MuseScore Studio 4.7.6, un logiciel de notation musicale libre et open source, distribué sous licence GPL-3.0. Les modifications de ce projet font tourner ce programme dans un onglet du navigateur, avec WebAssembly.',
+        'Notavia est construit à partir du code source de MuseScore Studio 4.7.6, un logiciel de notation musicale libre et open source, distribué sous licence GPL-3.0. Les moteurs de notation et de son de ce programme tournent dans un onglet du navigateur, avec WebAssembly, au sein d’une interface faite par ce projet.',
         'Notavia est lui aussi sous licence GPL-3.0. Vous pouvez l’utiliser, l’étudier, le partager et le modifier selon les termes de cette licence. Il est fourni sans garantie.',
       ],
-      absent: 'Les modules complémentaires et les services en ligne autour de ce programme restent hors du navigateur : Muse Sounds et Muse Sampler, les plugins VST, Muse Hub, et les comptes MuseScore.com et Audio.com.',
+      absent: 'Ce qui reste hors du navigateur : Muse Sounds et Muse Sampler, les plugins VST, Muse Hub, vos propres SoundFonts, et les comptes MuseScore.com et Audio.com, avec l’enregistrement et la publication en ligne.',
     },
     source: {
       heading: 'Le code source complet',
-      intro: 'Tout ce qu’il faut pour compiler le programme qu’exécute l’application se trouve sur la page du code source de l’application elle-même, servie par le même serveur :',
-      items: [
-        'le code de MuseScore Studio 4.7.6 avec les modifications de ce projet déjà appliquées, et les scripts de compilation ;',
-        'le correctif, avec seulement les modifications de ce projet ;',
-        'les sources de Qt, le framework avec lequel le programme est construit ;',
-        'THIRD-PARTY-NOTICES.txt : chaque bibliothèque, police et son du programme, avec sa licence.',
-      ],
+      body: 'Le code source complet de Notavia, sous GPL-3.0, se trouve dans le dépôt du projet sur GitHub.',
       link: 'Obtenir le code source complet',
     },
     independent: {
@@ -301,7 +298,7 @@ export default {
       heading: 'Rien d’autre',
       body: [
         'Il n’y a ni inscription, ni formulaire, ni publicité sur ce site. Les polices et les images viennent du site lui-même, pas d’une autre entreprise.',
-        'Cette page concerne ce site. L’application qu’il ouvre travaille avec vos partitions sur votre propre ordinateur : elles s’ouvrent depuis lui et y sont enregistrées.',
+        'Cette page concerne ce site. L’application qu’il ouvre travaille avec vos partitions sur votre propre appareil : elles s’ouvrent depuis lui et y sont enregistrées, et rien n’est envoyé.',
       ],
     },
     contact: {

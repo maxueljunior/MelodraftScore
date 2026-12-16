@@ -122,7 +122,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
         </figure>
 
         <div class="compat">
-          <p class="compat__plays">{home.compat.yes}<span>{home.compat.no}</span></p>
+          <p class="compat__plays">{home.compat.yes}<span>{home.compat.phone}</span></p>
           <p class="compat__note">{noteHead}{noteLast && <span class="compat__last">{noteLast}</span>}</p>
         </div>
       </div>
@@ -245,7 +245,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
         </header>
 
         <!-- The sides as inner sleeves in a crate: on a wide screen each one stops at the top and the next slides over it. -->
-        <div class="sides">
+        <div class="sides" data-sides>
           {
             [
               { key: 'a', letter: 'A', side: home.sides.a },
@@ -300,12 +300,10 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
           </section>
         </div>
 
-        <p class="workshop">{home.workshop}</p>
-
         <section class="notes" aria-labelledby="notes-heading">
           <h2 class="notes__heading" id="notes-heading">{home.notes.heading}</h2>
           <div class="notes__body">
-            {/* What the browser leaves out follows the "whole program" paragraph it qualifies. */}
+            {/* What the browser leaves out follows the paragraph that calls it a full editor, which it qualifies. */}
             {/* Each paragraph's ink darkens line after line as it scrolls into view (the span carries the sweep). */}
             {home.notes.body.map((paragraph, i) =>
               i === 0
@@ -322,9 +320,9 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
 
         <section class="close" aria-labelledby="close-heading">
           <h2 class="close__heading" id="close-heading">{home.close.heading}</h2>
-          {/* "Phones: not yet." is one thought: on a phone it takes a line of its own rather than splitting. A full-width
+          {/* "Phones: tested on an iPhone." is one thought: on a phone it takes a line of its own rather than splitting. A full-width
               stop (Japanese, Chinese) carries its own space, so no space after it. */}
-          <p class="close__compat">{home.compat.yes}{/[。！？]$/.test(home.compat.yes) ? '' : ' '}<span class="nowrap">{home.compat.no}</span></p>
+          <p class="close__compat">{home.compat.yes}{/[。！？]$/.test(home.compat.yes) ? '' : ' '}<span class="nowrap">{home.compat.phone}</span></p>
         </section>
       </div>
 
@@ -1339,7 +1337,10 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
   @media (prefers-reduced-motion: reduce) and (max-width: 760px),
     (prefers-reduced-motion: reduce) and (max-aspect-ratio: 1/1) {
     .pull {
-      height: calc(var(--cover-h) + 280 * var(--m) + var(--rec-h) + var(--controls));
+      /* The notice's lines over the app: two as drawn (52 design pixels), or as many as they take, measured by the
+         script (--plays-room): a longer translation moves the app down instead of going under it. */
+      --plays-h: max(52 * var(--m), var(--plays-room, 0px));
+      height: calc(var(--cover-h) + 228 * var(--m) + var(--plays-h) + var(--rec-h) + var(--controls));
     }
 
     .stage {
@@ -1355,13 +1356,13 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
 
     .compat__note {
       position: absolute;
-      top: calc(82 * var(--m) + var(--rec-h) + var(--controls));
+      top: calc(30 * var(--m) + var(--plays-h) + var(--rec-h) + var(--controls));
       margin-top: 0;
     }
 
     .record {
       left: var(--rec-left);
-      top: calc(var(--cover-h) + 160 * var(--m));
+      top: calc(var(--cover-h) + 108 * var(--m) + var(--plays-h));
       width: var(--rec-w);
     }
   }
@@ -1767,14 +1768,6 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     color: var(--ink-soft);
   }
 
-  .workshop {
-    margin-top: clamp(32px, 4vw, 48px);
-    max-width: 70ch;
-    font-size: 15px;
-    font-stretch: 110%;
-    color: var(--ink-soft);
-  }
-
   /* Liner notes: prose set in columns, under a heavy rule, as on the back of a sleeve. */
   .notes {
     display: grid;
@@ -2145,7 +2138,8 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
 
   /* ---------- The sides: inner sleeves ----------
      Each side is a sleeve of paper with its letter printed huge. On a wide, tall screen they stack: each stops near
-     the top and the next slides over it, a little askew, like records filed in a crate. */
+     the top and the next slides over it, a little askew, like records filed in a crate. Only where both lists fit the
+     screen (scripts/sides.ts sets data-stack): a stopped side taller than the screen never shows its last tracks. */
   .sides {
     grid-template-columns: minmax(0, 1fr);
     gap: clamp(24px, 3vw, 40px);
@@ -2234,7 +2228,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
   }
 
   @media (min-width: 861px) and (min-height: 760px) and (prefers-reduced-motion: no-preference) {
-    .side {
+    .sides[data-stack] .side {
       position: sticky;
       top: calc(20px + var(--stack, 0) * 22px);
       rotate: var(--tilt-side);
@@ -2329,6 +2323,14 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     line-height: 1.5;
     font-stretch: 106%;
     color: var(--ink-soft);
+  }
+
+  /* On a narrow phone "MuseScore Studio 4.7.6 の", one unit, is wider than the column beside the number: there the Japanese
+     answers take the width under it too. */
+  @media (max-width: 380px) {
+    :lang(ja) .faq__a {
+      padding-left: 0;
+    }
   }
 
   /* The answer opens to its height and closes again, where the browser can animate to an auto size. */
@@ -2633,11 +2635,12 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     // is the CSS default, a translation that wraps them takes two. They are laid out while hidden, so this is known
     // before the first pull; in the still layout's flow they measure 0 until shown, and the last size is kept.
     // The same for the jacket's words and the compatibility notice: a longer translation, the type's floor in rem or a
-    // reader's own text spacing makes them taller than drawn, and the CSS makes room (--words-room, --compat-room).
+    // reader's own text spacing makes them taller than drawn, and the CSS makes room (--words-room, --compat-room, --plays-room).
     // Their sizes never depend on these, so the writes do not loop. In the still layout's flow the notice measures 0
     // (it has no box there) and the last size is kept.
     const words = pull.querySelector<HTMLElement>('.cover__words');
     const compat = pull.querySelector<HTMLElement>('.compat');
+    const plays = pull.querySelector<HTMLElement>('.compat__plays');
     // The two buttons' widths give the pair's (--controls-width, with the 8px gap between them): on a wide screen the
     // notice and the controls share their left edge, and where that is the controls' own, the notice moves to it.
     const widths = new Map<Element, number>();
@@ -2648,6 +2651,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
         if (entry.target === controls) pull.style.setProperty('--controls-room', `${Math.ceil(height) + 10}px`);
         else if (entry.target === words) pull.style.setProperty('--words-room', `${Math.ceil(height)}px`);
         else if (entry.target === compat) pull.style.setProperty('--compat-room', `${Math.ceil(height)}px`);
+        else if (entry.target === plays) pull.style.setProperty('--plays-room', `${Math.ceil(height)}px`);
         else widths.set(entry.target, entry.borderBoxSize?.[0]?.inlineSize ?? 0);
       }
       if (widths.size === 2) {
@@ -2655,7 +2659,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
         pull.style.setProperty('--controls-width', `${Math.ceil(pair)}px`);
       }
     });
-    for (const element of [controls, words, compat, sound, toggle]) if (element) room.observe(element);
+    for (const element of [controls, words, compat, plays, sound, toggle]) if (element) room.observe(element);
 
     // The clip's buttons come right after the notch for the keyboard. In the page they sit before it (they belong to the
     // app's figure), so while the notch is there and the app is out, they leave the page's Tab order and the stage
@@ -2682,4 +2686,8 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
   import '../../scripts/wordmark';
   import '../../scripts/magnetic';
   import '../../scripts/disc';
+</script>
+
+<script>
+  import '../../scripts/sides';
 </script>

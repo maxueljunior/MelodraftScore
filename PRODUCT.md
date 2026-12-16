@@ -8,11 +8,11 @@ web
 
 ## Stack
 
-Landing page: Astro, saída estática, em `landing/` (sugerido pelo usuário e confirmado em 2026-11-14). O app em si é o MuseScore Studio 4.7.6 compilado para WebAssembly (Qt), em `tools/engine-probe/`, e a interface dele não é redesenhada: é a do programa original.
+Landing page: Astro, saída estática, em `landing/` (sugerido pelo usuário e confirmado em 2026-11-14). O app que ela abre é a versão leve (decisão do usuário em 2026-12-15): o motor do MuseScore Studio 4.7.6 em WebAssembly, sem o Qt, com a interface do Notavia em `leve/` (ver "Light Version"). O protótipo com o Qt (`tools/engine-probe/`) continua, mas a landing não fala dele.
 
 ## Users
 
-Usuário principal (confirmado em 2026-11-14): quem não pode instalar um programa. Estudantes, professores e músicos em Chromebook, computador da escola ou do trabalho, ou tablet, que precisam de um editor de partituras completo que abra só com o navegador.
+Usuário principal (confirmado em 2026-11-14): quem não pode instalar um programa. Estudantes, professores e músicos em Chromebook, computador da escola ou do trabalho, tablet ou celular, que precisam de um editor de partituras completo que abra só com o navegador.
 
 Público mundial, não só brasileiro.
 
@@ -24,22 +24,23 @@ Sucesso da landing page: o visitante entende o que é, confia e abre o app.
 
 ## Positioning
 
-Não é um editor online simplificado: é o próprio código do MuseScore Studio rodando na página, com a mesma gravura e os mesmos arquivos, sem instalar nada (confirmado pelo usuário em 2026-11-14).
+Não é um editor online simplificado: a notação e o som são os do próprio código do MuseScore Studio rodando na página, com a mesma gravura e os mesmos arquivos, numa interface feita para computador, tablet e celular, sem instalar nada (confirmado pelo usuário em 2026-11-14; a versão leve, em 2026-12-15).
 
 ## Operating Context
 
 - O visitante chega por uma busca, em qualquer país e idioma, em um aparelho onde não pode instalar programas.
-- A landing fica em `notavia.<tld>` e o app em `app.notavia.<tld>`. A única ação da landing é abrir o app.
-- O app trabalha com os arquivos do próprio visitante, abertos e salvos no computador dele.
+- A landing fica em `notavia.<tld>` e o app, hoje, em https://notavia.pages.dev (`app.notavia.<tld>` quando houver domínio). A única ação da landing é abrir o app.
+- O app trabalha com os arquivos do próprio visitante, abertos e salvos no aparelho dele; nada é enviado.
 
 ## Capabilities and Constraints
 
-- O que o app faz hoje está em `docs/PARIDADE.md`, seção "Estado". Toda afirmação da landing tem de ser conferida ali antes de ser escrita.
-- Não existem no navegador, por decisão registrada: MuseSounds e Muse Sampler, plugins VST, Muse Hub, conta do MuseScore.com e do Audio.com.
+- O que o app faz hoje está em `docs/LEVE.md` e no próprio app. Toda afirmação da landing tem de ser conferida ali antes de ser escrita (o que `docs/PARIDADE.md` diz é do protótipo).
+- Não existem no navegador: MuseSounds e Muse Sampler, plugins VST, Muse Hub, SoundFonts do próprio usuário, e as contas do MuseScore.com e do Audio.com (salvar na nuvem e publicar).
+- Celular: o aparelho medido de verdade é o iPhone. A landing não promete "qualquer celular".
 - Algumas funções dependem do navegador (por exemplo, as pastas do computador só no Chrome e no Edge).
-- A primeira visita ao app baixa cerca de 22 MB.
+- A primeira visita ao app baixa cerca de 5 MB, e os sons cerca de 11 MB a mais na primeira reprodução (medido em 2026-12-15).
 - **Intenção futura, ainda não é fato e não pode ser anunciada como pronta:** um motor próprio, para ter mais desempenho; a versão feita do MuseScore continuaria disponível.
-- **Não decidido:** o domínio; o ID do Google Analytics.
+- **Não decidido:** o domínio; o ID do Google Analytics; o endereço do repositório público.
 
 ## Brand Commitments
 
@@ -47,7 +48,7 @@ Não é um editor online simplificado: é o próprio código do MuseScore Studio
 - Grátis e de código aberto, sob a GPL-3.0. Sem cadastro e sem plano pago.
 - Feito do código do MuseScore Studio 4.7.6 (GPL-3.0). Projeto independente, não afiliado nem endossado pela Muse Group. Isso é dito com clareza, em toda página.
 - "MuseScore" aparece só em texto, para dizer a origem: sem logotipo, e sem o nome no título, no domínio ou no nome do produto.
-- O código-fonte completo é oferecido em `<app>/source.html`. Não há repositório público ainda.
+- O código-fonte completo é oferecido no repositório do projeto no GitHub (decisão do usuário em 2026-12-15). O endereço ainda não foi dado: a landing não é publicada sem ele.
 - Idiomas da landing: inglês (padrão), português (Brasil), espanhol, francês, alemão, japonês e chinês simplificado.
 - Google Analytics só depois de o visitante aceitar os cookies.
 
@@ -55,7 +56,6 @@ Não é um editor online simplificado: é o próprio código do MuseScore Studio
 
 - O app publicado e funcionando, de onde saem capturas e vídeo reais.
 - O registro de comparações com o programa original, em `docs/EVIDENCE.md`.
-- A página do código-fonte e as licenças de terceiros (`source.html`, `THIRD-PARTY-NOTICES.txt`).
 - Não há depoimentos, número de usuários, clientes, imprensa nem medições de desempenho comparadas: nada disso pode ser inventado.
 
 ## Product Principles
@@ -63,7 +63,7 @@ Não é um editor online simplificado: é o próprio código do MuseScore Studio
 1. Dizer só o que é verdade hoje, conferido no app.
 2. Dizer de onde vem: MuseScore Studio, GPL, sem afiliação, sempre à vista.
 3. Nada entre o visitante e o app: sem cadastro, sem pagamento, sem instalação.
-4. Igual ao programa original, não uma versão reduzida.
+4. Na música, igual ao programa original, não uma versão reduzida.
 5. Falar com o mundo, na língua de cada um.
 
 ## Light Version

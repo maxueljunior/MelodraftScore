@@ -2,12 +2,12 @@
 //   1. free and open source, no sign-up, no paid plan;
 //   2. built from MuseScore Studio 4.7.6 under the GPL-3.0, and Notavia is GPL-3.0 too;
 //   3. an independent project, not affiliated with or endorsed by Muse Group;
-//   4. the complete source code at <app>/source.html (code, patch, Qt sources, THIRD-PARTY-NOTICES.txt);
+//   4. the complete source code, in the project's repository on GitHub (PUBLIC_SOURCE_URL);
 //   5. "MuseScore" only in text (not in a title, not in an image), and whose trademark it is.
 // The home page and the open-source page must carry all five; the footer of every page too. Both also carry the
 // line on what the browser leaves out (Muse Sounds, VST, Muse Hub, the accounts: user decision of 2026-11-15).
-// Run after `npm run build`, with the same PUBLIC_APP_URL: `npm run check:notices`.
-// With --online it also asks the app for source.html and the license page and expects 200.
+// Run after `npm run build`, with the same PUBLIC_APP_URL and PUBLIC_SOURCE_URL: `npm run check:notices`.
+// With --online it also asks for the source address and the license page and expects 200.
 import { readFileSync, existsSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -25,8 +25,8 @@ registerHooks({
 });
 const { t, LOCALES, localePath } = await import('../src/i18n/index.ts');
 
-const APP_URL = (process.env.PUBLIC_APP_URL || 'https://app.notavia.example').replace(/\/+$/, '');
-const SOURCE_URL = `${APP_URL}/source.html`;
+const APP_URL = (process.env.PUBLIC_APP_URL || 'https://notavia.pages.dev').replace(/\/+$/, '');
+const SOURCE_URL = (process.env.PUBLIC_SOURCE_URL || 'https://source.notavia.example').replace(/\/+$/, '');
 const GPL_URL = 'https://www.gnu.org/licenses/gpl-3.0.html';
 const { CONTACT_NAME, CONTACT_EMAIL } = await import('../src/contact.ts');
 
@@ -109,7 +109,7 @@ for (const locale of LOCALES) {
     expect(where, 1, page, [os.lead, ...os.free.body]);
     expect(where, 2, page, [...os.origin.body, os.license], [GPL_URL]);
     expect(where, 3, page, os.independent.body);
-    expect(where, 4, page, [os.source.intro, ...os.source.items, os.source.link], [SOURCE_URL]);
+    expect(where, 4, page, [os.source.body, os.source.link], [SOURCE_URL]);
     expect(where, 5, page, os.names.body);
     expect(where, 'not in the browser', page, [os.origin.absent]);
     noNameInTitleOrImages(where, page);
@@ -137,7 +137,7 @@ for (const locale of LOCALES) {
 }
 
 if (process.argv.includes('--online')) {
-  for (const url of [SOURCE_URL, `${APP_URL}/THIRD-PARTY-NOTICES.txt`, GPL_URL]) {
+  for (const url of [SOURCE_URL, GPL_URL]) {
     try {
       // gnu.org answers 403 to Node's default client name and to a bare browser one; a plain client name passes.
       const headers = { 'user-agent': 'curl/8.0', accept: '*/*' };

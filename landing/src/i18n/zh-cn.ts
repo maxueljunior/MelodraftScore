@@ -23,16 +23,16 @@ export default {
   },
   home: {
     title: 'Notavia：在浏览器中使用的免费乐谱编辑器',
-    description: '在浏览器中使用桌面版乐谱编辑器，输入和编辑乐谱。免费开源，无需注册，无需安装。',
-    heading: '桌面版乐谱编辑器，就在浏览器标签页里。',
+    description: '在浏览器中输入和编辑乐谱，电脑、平板和手机都能用。免费开源，无需注册，无需安装。',
+    heading: '功能完整的乐谱编辑器，就在浏览器标签页里。',
     lead: '免费，无需注册，无需安装。',
     edition: '免费版',
     origin:
       '基于 MuseScore Studio 4.7.6 的源代码构建，采用 GPL-3.0 许可证。这是一个独立项目，与 Muse Group 没有关联，也未获得 Muse Group 的认可。',
     compat: {
-      yes: '可在电脑和平板上运行。',
-      no: '手机：暂不支持。',
-      note: '无需安装。首次访问下载约 22 MB，第一次播放时还要再下载约 51 MB 的音色。之后会从浏览器缓存中打开。',
+      yes: '可在电脑、平板和手机上运行。',
+      phone: '手机：已在 iPhone 上测试。',
+      note: '无需安装。首次访问下载约 5 MB，第一次播放时还要再下载约 11 MB 的音色。之后会从浏览器缓存中打开。',
     },
     pull: '把应用从封套里拉出来',
     catalog: {
@@ -54,7 +54,7 @@ export default {
     soundOff: '关闭声音',
     sides: {
       heading: '功能',
-      intro: '和桌面版是同一个程序：同样的菜单，同样的排版，同样的文件。',
+      intro: '桌面版的排版、菜单和快捷键，配上为电脑、平板和手机设计的界面。',
       a: {
         side: 'A 面',
         title: '写谱',
@@ -85,7 +85,11 @@ export default {
           },
           {
             title: '用手指，或用笔',
-            detail: '在平板上：更大的界面、用于音符输入的触控栏、长按打开右键菜单，以及像鼠标一样使用的笔。',
+            detail: '在平板和手机上：更大的按钮、用于输入音符的触控按键、长按打开右键菜单，以及像鼠标一样使用的笔。',
+          },
+          {
+            title: '插件',
+            detail: '桌面版自带的七个插件，以及你自己安装的插件。',
           },
         ],
       },
@@ -95,15 +99,15 @@ export default {
         tracks: [
           {
             title: '播放',
-            detail: '从头、从某个音符或从选区开始播放，支持循环、节拍器、预备拍、混音器和播放速度。',
+            detail: '从头、从某个音符或从选区开始播放，支持循环、节拍器、预备拍和播放速度。',
           },
           {
-            title: '你自己的 SoundFont',
-            detail: '添加 .sf2 和 .sf3 文件。它们会留在浏览器里，供下次访问使用。',
+            title: '混音器',
+            detail: '每件乐器的音量、声像、静音和独奏，它的音色，以及混响和电平表。',
           },
           {
-            title: '你的文件，在你的电脑上',
-            detail: '能打开桌面版能打开的文件，从 .mscz 和 MusicXML 开始，并保存回你的电脑。',
+            title: '你的文件，在你的设备上',
+            detail: '能打开桌面版能打开的文件，从 .mscz 和 MusicXML 开始，并保存回你的设备。不会上传任何内容。',
           },
           {
             title: '导出',
@@ -119,24 +123,23 @@ export default {
           },
           {
             title: '自动保存',
-            detail: '如果标签页在保存之前关闭，下次访问时会把你的乐谱找回来。',
+            detail: '每五分钟在浏览器里保留一份副本。如果标签页在保存之前关闭，下次访问时会把它找回来。',
           },
           {
-            title: '七十一种语言',
-            detail: '界面提供桌面版的所有语言。',
+            title: '七种语言',
+            detail: '界面提供英语、葡萄牙语、西班牙语、法语、德语、日语和中文。',
           },
         ],
       },
     },
-    workshop: '工坊里：一个我们自己的、更快的引擎。仍在开发中。',
-    obi: ['NTV 4.7.6', '免费', '无需注册', '无需安装', '电脑和平板', 'GPL-3.0'],
+    obi: ['NTV 4.7.6', '免费', '无需注册', '无需安装', '电脑、平板和手机', 'GPL-3.0'],
     faq: {
       side: 'C 面',
       title: '常见问题',
       items: [
         {
           q: 'Notavia 是什么？',
-          a: 'Notavia 是一款在浏览器标签页中运行的免费乐谱编辑器。它就是桌面程序本身，基于 MuseScore Studio 4.7.6 的源代码构建：同样的菜单、同样的排版、同样的文件。',
+          a: 'Notavia 是一款在浏览器标签页中运行的免费乐谱编辑器，电脑、平板和手机都能用。它基于 MuseScore Studio 4.7.6 的源代码构建：同样的排版、同样的文件、同样的菜单和快捷键，界面则是自己的。',
         },
         {
           q: 'Notavia 免费吗？',
@@ -144,15 +147,15 @@ export default {
         },
         {
           q: '需要安装什么吗？',
-          a: '不需要。Notavia 在浏览器中打开。首次访问下载约 22 MB，第一次播放时还要再下载约 51 MB 的音色。之后会从浏览器缓存中打开。',
+          a: '不需要。Notavia 在浏览器中打开。首次访问下载约 5 MB，第一次播放时还要再下载约 11 MB 的音色。之后会从浏览器缓存中打开。',
         },
         {
           q: '能在 Chromebook、平板或手机上用吗？',
-          a: '可以在电脑（包括 Chromebook）和平板上使用。平板上有更大的界面、用于输入音符的触控栏，以及像鼠标一样使用的触控笔。手机暂不支持。',
+          a: '能。可以在电脑（包括 Chromebook）、平板和手机上使用，有更大的按钮、用于输入音符的触控按键，以及像鼠标一样使用的触控笔。测试所用的手机是 iPhone。',
         },
         {
           q: '能打开 MuseScore 文件吗？',
-          a: '能。桌面版能打开的文件，Notavia 都能打开，包括 .mscz 和 MusicXML，并保存回你的电脑。',
+          a: '能。桌面版能打开的文件，Notavia 都能打开，包括 .mscz 和 MusicXML，并保存回你的设备。',
         },
         {
           q: '可以导出哪些格式？',
@@ -160,11 +163,11 @@ export default {
         },
         {
           q: '我的乐谱保存在哪里？',
-          a: '保存在你自己的电脑上：乐谱从电脑打开，也保存回电脑。如果在保存前关闭了标签页，下次访问时会提供恢复。',
+          a: '保存在你自己的设备上：乐谱从设备打开，也保存回设备，不会上传任何内容。如果在保存前关闭了标签页，下次访问时会提供最近的副本，浏览器每五分钟保留一份。',
         },
         {
           q: '浏览器版少了什么？',
-          a: '程序周边的附加组件和在线服务：Muse Sounds 和 Muse Sampler、VST 插件、Muse Hub，以及 MuseScore.com 和 Audio.com 账户。',
+          a: 'Muse Sounds 和 Muse Sampler、VST 插件、Muse Hub、你自己的 SoundFont，以及 MuseScore.com 和 Audio.com 账户，连同它们的云端保存和发布。',
         },
         {
           q: 'Notavia 就是 MuseScore 吗？',
@@ -175,12 +178,12 @@ export default {
     notes: {
       heading: '封套文字',
       body: [
-        '有些电脑不允许安装任何东西：学校的电脑、办公室的电脑、Chromebook、平板。Notavia 就是为它们准备的。它是桌面版乐谱编辑器，完整的程序，在浏览器标签页里运行。',
-        '它不是仿制品。Notavia 基于 MuseScore Studio 4.7.6 的源代码构建，该源代码采用 GPL-3.0 许可证，Notavia 同样采用 GPL-3.0 许可证。完整源代码（代码、补丁、Qt 源代码和 THIRD-PARTY-NOTICES.txt）在应用的源代码页面上。',
-        '它免费开源。无需注册，也没有付费方案。你的乐谱从你的电脑打开，并保存回你的电脑。',
+        '有些电脑不允许安装任何东西：学校的电脑、办公室的电脑、Chromebook、平板。Notavia 就是为它们准备的。它是在浏览器标签页里运行的功能完整的乐谱编辑器，在手机上也能随身使用。',
+        '它不是仿制品。Notavia 基于 MuseScore Studio 4.7.6 的源代码构建，该源代码采用 GPL-3.0 许可证，Notavia 同样采用 GPL-3.0 许可证。记谱和声音来自该程序自身的引擎，外面的界面则是 Notavia 自己的。完整源代码在本项目的 GitHub 仓库中。',
+        '它免费开源。无需注册，也没有付费方案。你的乐谱从你的设备打开，并保存回你的设备。',
         'Notavia 是一个独立项目，与 Muse Group 没有关联，也未获得 Muse Group 的认可。',
       ],
-      absent: '程序周边的附加组件和在线服务，在浏览器中没有：Muse Sounds 和 Muse Sampler、VST 插件、Muse Hub，以及 MuseScore.com 和 Audio.com 账户。',
+      absent: '浏览器中没有的：Muse Sounds 和 Muse Sampler、VST 插件、Muse Hub、你自己的 SoundFont，以及 MuseScore.com 和 Audio.com 账户，连同它们的云端保存和发布。',
       source: '获取完整源代码',
       more: '开源与许可证',
       trademark: 'MuseScore 是 MuseScore Limited 的商标。这里提到这个名称，只是为了说明 Notavia 的来源。',
@@ -209,20 +212,14 @@ export default {
     origin: {
       heading: '它从哪里来',
       body: [
-        'Notavia 基于 MuseScore Studio 4.7.6 的源代码构建。MuseScore Studio 是自由开源的打谱软件，采用 GPL-3.0 许可证。本项目的修改让这个程序通过 WebAssembly 在浏览器标签页中运行。',
+        'Notavia 基于 MuseScore Studio 4.7.6 的源代码构建。MuseScore Studio 是自由开源的打谱软件，采用 GPL-3.0 许可证。该程序的记谱引擎和声音引擎通过 WebAssembly 在浏览器标签页中运行，外面是本项目制作的界面。',
         'Notavia 同样采用 GPL-3.0 许可证。你可以在该许可证的条款下使用、研究、分享和修改它。它不提供任何担保。',
       ],
-      absent: '这个程序周边的附加组件和在线服务，在浏览器中没有：Muse Sounds 和 Muse Sampler、VST 插件、Muse Hub，以及 MuseScore.com 和 Audio.com 账户。',
+      absent: '浏览器中没有的：Muse Sounds 和 Muse Sampler、VST 插件、Muse Hub、你自己的 SoundFont，以及 MuseScore.com 和 Audio.com 账户，连同它们的云端保存和发布。',
     },
     source: {
       heading: '完整源代码',
-      intro: '构建本应用所运行的程序所需的一切，都在应用自己的源代码页面上，由与应用相同的服务器提供：',
-      items: [
-        '已应用本项目修改的 MuseScore Studio 4.7.6 代码，以及构建脚本；',
-        '只包含本项目修改的补丁；',
-        'Qt 的源代码，即构建该程序所用的框架；',
-        'THIRD-PARTY-NOTICES.txt：程序中的每个库、字体和音色，以及各自的许可证。',
-      ],
+      body: 'Notavia 的完整源代码采用 GPL-3.0 许可证，存放在本项目的 GitHub 仓库中。',
       link: '获取完整源代码',
     },
     independent: {
@@ -297,7 +294,7 @@ export default {
       heading: '别无其他',
       body: [
         '本网站没有注册、没有表单，也没有广告。字体和图片都由本网站自己提供，而不是来自其他公司。',
-        '本页说明的是这个网站。它打开的应用在你自己的电脑上处理你的乐谱：乐谱从电脑打开，也保存回电脑。',
+        '本页说明的是这个网站。它打开的应用在你自己的设备上处理你的乐谱：乐谱从设备打开，也保存回设备，不会上传任何内容。',
       ],
     },
     contact: {

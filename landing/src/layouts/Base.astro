@@ -5,7 +5,7 @@ import archivoLatin from '@fontsource-variable/archivo/files/archivo-latin-wdth-
 import CookieConsent from '../components/CookieConsent.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteNav from '../components/SiteNav.astro';
-import { APP_URL, GA_ID, GPL_URL } from '../config';
+import { APP_URL, GA_ID, GPL_URL, SOURCE_URL } from '../config';
 import {
   DEFAULT_LOCALE,
   LANG_TAGS,
@@ -54,6 +54,8 @@ const webApplication = {
   isAccessibleForFree: true,
   license: GPL_URL,
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  // The project's repository, where the complete source code is.
+  sameAs: SOURCE_URL,
   isBasedOn: { '@type': 'SoftwareApplication', name: 'MuseScore Studio', softwareVersion: '4.7.6' },
   image: ogImage,
   // What it does: the track titles of Side A and Side B, as the page prints them.

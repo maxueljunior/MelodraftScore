@@ -18,7 +18,7 @@ export const GET: APIRoute = ({ site }) => {
     '',
     `- ${home.origin}`,
     `- ${en.footer.free}`,
-    `- ${home.compat.yes} ${home.compat.no}`,
+    `- ${home.compat.yes} ${home.compat.phone}`,
     `- ${home.compat.note}`,
     `- ${home.notes.absent}`,
     `- ${home.notes.trademark}`,

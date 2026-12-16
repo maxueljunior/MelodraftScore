@@ -1,6 +1,6 @@
 // English is the reference: every other language must have exactly these keys (checked by `astro check`).
-// The home page copy is final English from task L5 (every claim checked against the "Estado" section of
-// docs/PARIDADE.md). The open-source page and the footer are final from task L6 (the required text of "Regras
+// The home page copy is final English from task L5 (every claim checked against the light version,
+// docs/LEVE.md and the app itself, in L42). The open-source page and the footer are final from task L6 (the required text of "Regras
 // fixas" in docs/LANDING.md). The privacy page and the cookie banner are final from task L7, and translated with
 // it, since consent has to be asked in the visitor's language. Everything else translated in L8.
 const en = {
@@ -28,16 +28,16 @@ const en = {
   home: {
     title: 'Notavia: the score editor in your browser, free',
     description:
-      'Write and edit sheet music in your browser with the desktop score editor. Free and open source, no sign-up, nothing to install.',
-    heading: 'The desktop score editor, in a browser tab.',
+      'Write and edit sheet music in your browser, on a computer, a tablet or a phone. Free and open source, no sign-up, nothing to install.',
+    heading: 'A full score editor, in a browser tab.',
     lead: 'Free, no sign-up, nothing to install.',
     edition: 'Free edition',
     origin:
       'Built from the MuseScore Studio 4.7.6 source code, under the GPL-3.0. An independent project, not affiliated with or endorsed by Muse Group.',
     compat: {
-      yes: 'Plays on desktop and tablet.',
-      no: 'Phones: not yet.',
-      note: 'Nothing to install. The first visit downloads about 22 MB, and the sounds about 51 MB more on the first play. After that, it opens from your browser’s cache.',
+      yes: 'Plays on desktop, tablet and phone.',
+      phone: 'Phones: tested on an iPhone.',
+      note: 'Nothing to install. The first visit downloads about 5 MB, and the sounds about 11 MB more on the first play. After that, it opens from your browser’s cache.',
     },
     pull: 'Pull the app out of the sleeve',
     // The catalogue block on the back of the jacket. Every value is a fact: the version, the price, the license.
@@ -60,7 +60,7 @@ const en = {
     soundOff: 'Turn sound off',
     sides: {
       heading: 'What it does',
-      intro: 'The same program as the desktop app: the same menus, the same engraving, the same files.',
+      intro: 'The engraving, the menus and the shortcuts of the desktop program, in an interface drawn for computer, tablet and phone.',
       a: {
         side: 'Side A',
         title: 'Write',
@@ -91,7 +91,11 @@ const en = {
           },
           {
             title: 'A finger, or a pen',
-            detail: 'On a tablet: a bigger interface, a touch bar for note input, a long press for the right-click menu, and a pen that works like the mouse.',
+            detail: 'On a tablet or a phone: bigger buttons, touch keys for writing notes, a long press for the right-click menu, and a pen that works like the mouse.',
+          },
+          {
+            title: 'Plugins',
+            detail: 'The seven that come with the desktop app, and others you install yourself.',
           },
         ],
       },
@@ -101,15 +105,15 @@ const en = {
         tracks: [
           {
             title: 'Playback',
-            detail: 'From the start, a note or a selection, with loop, metronome, count-in, the mixer and the playback speed.',
+            detail: 'From the start, a note or a selection, with loop, metronome, count-in and the playback speed.',
           },
           {
-            title: 'Your own SoundFonts',
-            detail: 'Add .sf2 and .sf3 files. They stay in your browser for the next visit.',
+            title: 'The mixer',
+            detail: 'Volume, pan, mute and solo for each instrument, its sound, the reverb and the level meters.',
           },
           {
-            title: 'Your files, on your computer',
-            detail: 'Opens what the desktop app opens, from .mscz and MusicXML on, and saves back to your computer.',
+            title: 'Your files, on your device',
+            detail: 'Opens what the desktop app opens, from .mscz and MusicXML on, and saves back to your device. Nothing is uploaded.',
           },
           {
             title: 'Export',
@@ -125,21 +129,20 @@ const en = {
           },
           {
             title: 'Autosave',
-            detail: 'If the tab closes before you save, the next visit offers your score back.',
+            detail: 'A copy stays in your browser every five minutes. If the tab closes before you save, the next visit offers it back.',
           },
           {
-            title: 'Seventy-one languages',
-            detail: 'The interface comes in every language the desktop app has.',
+            title: 'Seven languages',
+            detail: 'The interface comes in English, Portuguese, Spanish, French, German, Japanese and Chinese.',
           },
         ],
       },
     },
-    workshop: 'In the workshop: a faster engine of our own. Work in progress.',
     // The paper band across the page between the front and the back (an obi, as on a Japanese pressing). Facts only,
     // each one already said elsewhere on the page.
-    obi: ['NTV 4.7.6', 'Free', 'No sign-up', 'Nothing to install', 'Desktop and tablet', 'GPL-3.0'],
+    obi: ['NTV 4.7.6', 'Free', 'No sign-up', 'Nothing to install', 'Desktop, tablet and phone', 'GPL-3.0'],
     // Side C: the questions people search for, each answer complete in its first sentence. Every fact is one the page
-    // already states (checked in "Estado" of docs/PARIDADE.md by the tasks that wrote it). The same text feeds the
+    // already states (checked against the light version in L42). The same text feeds the
     // FAQPage structured data and llms.txt.
     faq: {
       side: 'Side C',
@@ -147,7 +150,7 @@ const en = {
       items: [
         {
           q: 'What is Notavia?',
-          a: 'Notavia is a free score editor that runs in a browser tab. It is the desktop program, built from the source code of MuseScore Studio 4.7.6: the same menus, the same engraving, the same files.',
+          a: 'Notavia is a free score editor that runs in a browser tab, on a computer, a tablet or a phone. It is built from the source code of MuseScore Studio 4.7.6: the same engraving, the same files, the same menus and shortcuts, in an interface of its own.',
         },
         {
           q: 'Is Notavia free?',
@@ -155,15 +158,15 @@ const en = {
         },
         {
           q: 'Do I need to install anything?',
-          a: 'No. Notavia opens in the browser. The first visit downloads about 22 MB, and the sounds about 51 MB more on the first play. After that, it opens from your browser’s cache.',
+          a: 'No. Notavia opens in the browser. The first visit downloads about 5 MB, and the sounds about 11 MB more on the first play. After that, it opens from your browser’s cache.',
         },
         {
           q: 'Does it work on a Chromebook, a tablet or a phone?',
-          a: 'It works on computers, Chromebooks included, and on tablets, with a bigger interface, a touch bar for note input and a pen that works like the mouse. Phones are not supported yet.',
+          a: 'Yes. It works on computers, Chromebooks included, and on tablets and phones, with bigger buttons, touch keys for writing notes and a pen that works like the mouse. The phone it has been tested on is an iPhone.',
         },
         {
           q: 'Does it open MuseScore files?',
-          a: 'Yes. Notavia opens what the desktop app opens, from .mscz and MusicXML on, and saves back to your computer.',
+          a: 'Yes. Notavia opens what the desktop app opens, from .mscz and MusicXML on, and saves back to your device.',
         },
         {
           q: 'What can I export?',
@@ -171,11 +174,11 @@ const en = {
         },
         {
           q: 'Where are my scores saved?',
-          a: 'On your own computer: scores open from it and save back to it. If the tab closes before you save, the next visit offers your score back.',
+          a: 'On your own device: scores open from it and save back to it, and nothing is uploaded. If the tab closes before you save, the next visit offers back the last copy, kept in your browser every five minutes.',
         },
         {
           q: 'What does the browser version leave out?',
-          a: 'The add-ons and online services around the program: Muse Sounds and Muse Sampler, VST plugins, Muse Hub, and MuseScore.com and Audio.com accounts.',
+          a: 'Muse Sounds and Muse Sampler, VST plugins, Muse Hub, SoundFonts of your own, and MuseScore.com and Audio.com accounts, with their cloud saving and publishing.',
         },
         {
           q: 'Is Notavia MuseScore?',
@@ -186,14 +189,14 @@ const en = {
     notes: {
       heading: 'Liner notes',
       body: [
-        'Some computers will not let you install anything: the school’s, the office’s, a Chromebook, a tablet. Notavia is for them. It is the desktop score editor, the whole program, running in a browser tab.',
-        'It is not a look-alike. Notavia is built from the source code of MuseScore Studio 4.7.6, which is licensed under the GPL-3.0, and Notavia is licensed under the GPL-3.0 too. The complete source code (the code, the patch, the Qt sources and THIRD-PARTY-NOTICES.txt) is on the app’s source page.',
-        'It is free and open source. There is no sign-up and no paid plan. Your scores open from your computer and save back to it.',
+        'Some computers will not let you install anything: the school’s, the office’s, a Chromebook, a tablet. Notavia is for them. It is a full score editor that runs in a browser tab, and it goes with you to the phone.',
+        'It is not a look-alike. Notavia is built from the source code of MuseScore Studio 4.7.6, which is licensed under the GPL-3.0, and Notavia is licensed under the GPL-3.0 too. The notation and the sound come from that program’s own engines; the interface around them is Notavia’s. The complete source code is in the project’s repository on GitHub.',
+        'It is free and open source. There is no sign-up and no paid plan. Your scores open from your device and save back to it.',
         'Notavia is an independent project. It is not affiliated with or endorsed by Muse Group.',
       ],
-      // Decision of 2026-11-15 ("say it in one line"): what the browser version leaves out, each item checked in
-      // "Estado" of docs/PARIDADE.md (Muse Sounds and VST are accepted exceptions; Muse Hub and the accounts stay hidden).
-      absent: 'The add-ons and online services around the program stay out of the browser: Muse Sounds and Muse Sampler, VST plugins, Muse Hub, and MuseScore.com and Audio.com accounts.',
+      // Decision of 2026-11-15 ("say it in one line"): what the browser version leaves out, each item checked against the
+      // light version (docs/LEVE.md) in L42.
+      absent: 'What stays out of the browser: Muse Sounds and Muse Sampler, VST plugins, Muse Hub, SoundFonts of your own, and MuseScore.com and Audio.com accounts, with their cloud saving and publishing.',
       source: 'Get the complete source code',
       more: 'Open source and license',
       // The small print at the foot of the notes. The holder is the one musescore.org names (© MuseScore Ltd).
@@ -226,20 +229,14 @@ const en = {
     origin: {
       heading: 'Where it comes from',
       body: [
-        'Notavia is built from the source code of MuseScore Studio 4.7.6, free and open source music notation software, which is licensed under the GPL-3.0. This project’s changes make that program run in a browser tab, with WebAssembly.',
+        'Notavia is built from the source code of MuseScore Studio 4.7.6, free and open source music notation software, which is licensed under the GPL-3.0. That program’s notation and sound engines run in a browser tab, with WebAssembly, inside an interface made by this project.',
         'Notavia is licensed under the GPL-3.0 too. You may use, study, share and change it under that license. It comes with no warranty.',
       ],
-      absent: 'The add-ons and online services around that program stay out of the browser: Muse Sounds and Muse Sampler, VST plugins, Muse Hub, and MuseScore.com and Audio.com accounts.',
+      absent: 'What stays out of the browser: Muse Sounds and Muse Sampler, VST plugins, Muse Hub, SoundFonts of your own, and MuseScore.com and Audio.com accounts, with their cloud saving and publishing.',
     },
     source: {
       heading: 'The complete source code',
-      intro: 'Everything needed to build the program that the app runs is on the app’s own source page, served by the same server as the app:',
-      items: [
-        'the code of MuseScore Studio 4.7.6 with this project’s changes applied, and the build scripts;',
-        'the patch, with only this project’s changes;',
-        'the sources of Qt, the framework the program is built with;',
-        'THIRD-PARTY-NOTICES.txt: every library, font and sound in the program, with its license.',
-      ],
+      body: 'The complete source code of Notavia, under the GPL-3.0, is in the project’s repository on GitHub.',
       link: 'Get the complete source code',
     },
     independent: {
@@ -314,7 +311,7 @@ const en = {
       heading: 'Nothing else',
       body: [
         'There is no sign-up, no form and no advertising on this website. The fonts and images come from this website itself, not from another company.',
-        'This page is about this website. The app it opens works with your scores on your own computer: they open from it and save back to it.',
+        'This page is about this website. The app it opens works with your scores on your own device: they open from it and save back to it, and nothing is uploaded.',
       ],
     },
     // The person responsible for this website. The name and the address are in src/config.ts.

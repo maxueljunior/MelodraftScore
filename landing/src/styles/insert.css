@@ -169,19 +169,6 @@
   color: var(--ink);
 }
 
-/* What is in the source: a ruled list, the way the sides list their tracks. */
-.contents {
-  border-top: 2px solid var(--ink);
-}
-
-.contents li {
-  padding: 10px 0 11px;
-  border-bottom: 1px solid var(--ink);
-  font-size: 16.5px;
-  line-height: 1.45;
-  font-stretch: 104%;
-}
-
 .source-link {
   display: grid;
   gap: 6px;

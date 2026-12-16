@@ -152,7 +152,7 @@ const c = t(locale).consent;
     }
 
     /* On the home page's phone drawing the foot of the first screen is full: the sticker, its small line and the
-       "not on phones yet" notice. The card lies over the jacket's big wordmark instead, under the top band (60
+       compatibility notice. The card lies over the jacket's big wordmark instead, under the top band (60
        design pixels, the jacket's own measure), so everything the visitor has to read stays in view. */
     :global(body:has([data-pull])) .consent {
       top: max(52px, calc(min(100vw, 46.21svh) / 390 * 60));

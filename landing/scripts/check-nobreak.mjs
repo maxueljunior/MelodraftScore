@@ -3,7 +3,7 @@
 // L32) the sizes in the home page's download note never part from the word for "about" ("about / 22 MB", "約 / 51 MB").
 // And (task L34) the hyphenated words "sign-up" and "código-fonte" never break at their hyphen ("sign- / up"), nor the
 // file name "THIRD-PARTY-NOTICES.txt" ("THIRD-PARTY- / NOTICES.txt" in Japanese, once it breaks by phrase), and the
-// second sentence of the back cover's last line ("Phones: not yet.", "手机：暂不支持。") always takes a single line.
+// second sentence of the back cover's last line ("Phones: tested on an iPhone.", "手机：已在 iPhone 上测试。") always takes a single line.
 // And (task L36): in Japanese and Chinese that line has no space after the full-width stop ("動きます。 スマホ"), while
 // the other languages keep theirs ("tablet. Phones"); in Japanese no line starts with a particle right after a Latin
 // word or a number ("Notavia / も", "Muse Group / とは", "）/ は"); and in French no ":" ";" "?" "!" or "»" starts a
@@ -36,6 +36,13 @@ const VIEWPORTS = [
   { name: '390', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
   { name: '360', viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
 ];
+
+// Side C's answers are closed until asked for, one open at a time: open them all, so each is measured as it is read.
+const openAnswers = () =>
+  document.querySelectorAll('details[name="faq"]').forEach((answer) => {
+    answer.removeAttribute('name');
+    answer.open = true;
+  });
 
 const lines = () => {
   // The download note's approximations in the seven languages: about, cerca de / uns, unos, environ, etwa, 約, 约.
@@ -78,7 +85,7 @@ const lines = () => {
       if (rows.length > 1) found.push(`"${m[0]}" on ${rows.length} lines: "${text.trim().slice(0, 60)}"`);
     }
   }
-  // The back cover's last line, "Plays on desktop and tablet. Phones: not yet.": its second sentence on one line.
+  // The back cover's last line, "Plays on desktop, tablet and phone. Phones: tested on an iPhone.": its second sentence on one line.
   const close = document.querySelector('.close__compat');
   if (close && close.getClientRects().length) {
     const nodes = [];
@@ -119,7 +126,9 @@ const lines = () => {
       const rows = [];
       const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       const range = document.createRange();
-      for (let n = w.nextNode(); n; n = w.nextNode())
+      for (let n = w.nextNode(); n; n = w.nextNode()) {
+        // A track's number is decoration in a column of its own, not the line before its words.
+        if (n.parentElement.closest('[aria-hidden="true"]')) continue;
         for (let i = 0; i < n.data.length; i++) {
           range.setStart(n, i);
           range.setEnd(n, i + 1);
@@ -129,6 +138,7 @@ const lines = () => {
           if (!row) rows.push((row = { top: r.top, t: '' }));
           row.t += n.data[i];
         }
+      }
       rows.sort((a, b) => a.top - b.top);
       for (let i = 1; i < rows.length; i++) {
         const prev = rows[i - 1].t.replace(/[\s⁠]+$/, '');
@@ -203,6 +213,7 @@ for (const vp of VIEWPORTS) {
     for (const [name, path] of PAGES) {
       await page.goto(base + pre(l) + path, { waitUntil: 'networkidle' });
       await page.evaluate(() => document.fonts.ready);
+      await page.evaluate(openAnswers);
       if (bare)
         await page.evaluate(() => {
           document.querySelectorAll('.nowrap').forEach((n) => n.classList.remove('nowrap'));
@@ -229,6 +240,7 @@ if (locales.includes('fr')) {
     await page.setViewportSize({ width: 320, height: 900 });
     await page.goto(base + pre('fr') + path, { waitUntil: 'networkidle' });
     await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(openAnswers);
     const seen = new Map();
     let plain = 0;
     for (let width = 320; width <= 1440; width += 8) {

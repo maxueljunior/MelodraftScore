@@ -181,7 +181,7 @@ try {
     });
     check(stickerFree, 'with ID: at 390 × 844 the open banner leaves the sticker pressable (its centre is not covered)');
     // Nor does it cover what a phone visitor has to read on the first screen (L17): the line and the origin note, the
-    // sticker with its small line, and "Plays on desktop and tablet. / Phones: not yet."
+    // sticker with its small line, and "Plays on desktop, tablet and phone. / Phones: tested on an iPhone."
     const uncovered = () =>
       page.evaluate(() => {
         const b = document.querySelector('[data-consent]').getBoundingClientRect();
