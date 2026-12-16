@@ -8,7 +8,7 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 **Ao começar o `/landing`, o orquestrador lembra o usuário da lista "Pendentes com o usuário" (logo abaixo), em poucas linhas, antes da primeira tarefa (pedido do usuário em 2026-12-13).**
 
-**L39** (sozinha): os dados estruturados, que descrevem o vídeo novo da L43. Depois a **L40** e a **L41** (páginas de intenção), também sozinhas. Por último a **L37** de novo, sem abrir lote nem auditoria nova (decisão de 2026-11-18); ela cobre a rodada 21st.dev e tudo o que veio depois. Feita a L37, a próxima é a L11.
+**L40** (sozinha): as páginas de intenção, em inglês. Depois a **L41** (as mesmas nos seis idiomas), também sozinha. Por último a **L37** de novo, sem abrir lote nem auditoria nova (decisão de 2026-11-18); ela cobre a rodada 21st.dev e tudo o que veio depois. Feita a L37, a próxima é a L11.
 
 ### Pendentes com o usuário (lembrar a cada `/landing`)
 
@@ -152,7 +152,7 @@ A L11 espera porque a landing só vai ao ar quando o usuário decidir soltá-la,
 
   `check-seo.mjs` passa a exigir o `VideoObject` com `thumbnailUrl` e `contentUrl` que respondem no `dist` e o `publisher`.
 
-  *Conferir:* `npm run build`, `check:seo`; o JSON-LD de en e ja visto; os endereços do vídeo e do pôster abrindo no `dist`.
+  *Conferir:* `npm run build`, `check:seo`; o JSON-LD de en e ja visto; os endereços do vídeo e do pôster abrindo no `dist`. **Feita** (ver "Estado").
 - **L40, sozinha. As páginas de intenção, em inglês (SEO e GEO, decisão de 2026-12-13).** Quatro a seis páginas curtas, cada uma respondendo a uma busca real de quem procura um editor de partitura, no mundo da landing (a folha de encarte da `open-source`, `insert.css`) e sem mudar a página principal.
 
   Lista proposta, nesta ordem:
@@ -194,7 +194,7 @@ A L11 espera porque a landing só vai ao ar quando o usuário decidir soltá-la,
 
   `PRODUCT.md`, `DESIGN.md` e o brief junto, onde falarem do celular ou do programa de mesa. *Conferir:* tabela no "Estado" ou no relatório com cada afirmação mudada e a prova; nenhum "not yet" sobrando nos sete idiomas; `npm run build`, `check:seo`, `check:notices`, `check-nobreak`, `check-first-screen`, `check-clip`, a checagem nova, `impeccable detect`; capturas em 1440, 1024 × 768, 820 e 390 de en, de e ja, vistas. **Feita** (ver "Estado"; o link do código mudou no meio da tarefa, ver "Decisões do usuário").
 - **L43, sozinha. O vídeo nos três aparelhos (decisão de 2026-12-15).** Gravações reais da versão leve (`npm run preview:leve` ou `dev:leve`), com a mesma partitura (a "Ode to Joy" da L4) tocando em tamanho de computador, tablet e celular (telas da regra 4 de `docs/LEVE.md`, com toque no tablet e no celular), montadas num clipe só, em sincronia com o áudio exportado pelo próprio app. Nada desenhado por fora do que o app mostra, salvo o arranjo das três telas; aparelho sem marca. A composição sai do mundo "A capa do disco" e cabe no lugar do clipe atual. No celular o clipe tem de continuar legível (outro corte, se preciso). Refazer junto o pôster, a imagem parada, `app-score.png`, o que mais mostrar o protótipo em `landing/src/assets/proof/`, os rótulos do vídeo nos sete idiomas e o `og:image`. Continua começando mudo, com os botões de som e pausa. *Conferir:* cada arquivo aberto e visto; `ffprobe` (H.264 + AAC, mesma duração; peso perto do atual, ~570 KB, dito no relatório); cursor e som em sincronia no começo e no fim; `shots.mjs`, `check-clip`, `check-first-screen`, `shots-i18n`; CLS 0 e LCP não pior; `npm run build`, `check:seo`, `check:notices`, `impeccable detect`; capturas em 1440, 820 e 390, vistas. **Feita** (ver "Estado").
-- **L11, com o usuário.** Ele informa o domínio, o DNS e o ID do Analytics; troca o domínio do app para `app.…` no Coolify (e o `SITE_URL` de `~/.config/notavia/coolify.env`); cria o recurso da landing. Cria `~/.config/notavia/coolify-landing.env` e confere em Servers → Proxy que o Traefik não tem `--accesslog` (ver `docs/COOLIFY.md`, "Landing page"). Publicar, conferir de fora, e ele envia o sitemap no Search Console e no Bing.
+- **L11, com o usuário.** Ele informa o domínio, o DNS e o ID do Analytics; troca o domínio do app para `app.…` no Coolify (e o `SITE_URL` de `~/.config/notavia/coolify.env`); cria o recurso da landing. Cria `~/.config/notavia/coolify-landing.env` e confere em Servers → Proxy que o Traefik não tem `--accesslog` (ver `docs/COOLIFY.md`, "Landing page"). Acertar o `uploadDate` do vídeo em `Base.astro` para o dia da publicação. Publicar, conferir de fora, e ele envia o sitemap no Search Console e no Bing.
 
 ## Relatório do agente
 
@@ -339,3 +339,11 @@ Antes de devolver PRONTO: atualize "Próxima tarefa" e acrescente uma linha em "
   **Como foi feito:** cada tela foi gravada sozinha, com o app tocando, e o WAV exportado pelo app é o relógio das três. Refazer, com o `dist-leve/` em dia: `node landing/scripts/proof/capture.mjs` (passos `svg,audio,takes,compose`; a montagem está em `compose.mjs`). A gravura da capa foi exportada de novo pela versão leve: as mesmas formas, em outra ordem.
 
   *Conferido:* `ffprobe` (H.264 e AAC, 10,8 s nos dois). Os ataques do som caem a até 11 ms dos tempos 4, 8, 12 e 15; o cursor aparece em 1,40 s, com a primeira nota, e está no lugar dela no começo dos compassos 2 e 4; os três cursores nunca ficam a mais de 0,26% da largura da página um do outro. `shots.mjs` e `check-clip` em en, de e ja; `check-first-screen` (sete idiomas e o espaçamento), `shots-portrait` e `shots-zoom` (en, de, ja), `check-nobreak`, `npm run build`, `check:seo`, `check:notices`, tudo sem problema. `shots-i18n` nos sete idiomas contra o build de antes: 210 de 280 iguais, e nas capturas da primeira tela só o quadro do app muda. Em rede lenta simulada, o LCP e o CLS ficaram iguais aos de antes (1440: 2,67 s e 0,0014; 390: 2,60 s e 0,0004; o CLS já não era zero). `impeccable detect`: só o "gradient text" já aprovado. Não conferido: ouvir o som de verdade, Safari, Firefox e aparelhos.
+- **L39 (2026-12-15):** o JSON-LD da página principal, nos sete idiomas, ganhou o `VideoObject` do clipe e, no `WebApplication`, `publisher`, `author` e `screenshot`. Nada muda à vista, e o build não gera nenhum arquivo a mais: são os mesmos que a página já usa.
+
+  - **Vídeo:** só o `app-playback.mp4`. A descrição é o `aria-label` do vídeo inteiro; o nome é o trecho dele até o primeiro dois-pontos (em japonês, até o primeiro ponto). Duração `PT10.8S`. A data é a do commit da L43, com hora e fuso; a L11 a troca pelo dia da publicação. Ao regravar o clipe, mudar data e duração em `Base.astro`.
+  - **Endereços:** os que o Astro gera, com hash, absolutos pelo `SITE_URL`. Só mudam quando o arquivo muda.
+  - **Quem publica:** a `Organization` "Notavia", com o endereço da landing e o `favicon.svg` como logo; o `author` aponta para ela.
+  - **`softwareVersion` ficou de fora:** o app não tem número público próprio (o "NTV 4.7.6" que ele mostra é o do MuseScore Studio, já em `isBasedOn`).
+
+  *Conferido:* `npm run build`, `check:seo`, `check:notices`, `check:consent`. O `check:seo` agora exige as peças novas, os arquivos delas no `dist`, a duração igual à do MP4 e nenhuma avaliação; em cópias estragadas do `dist` (sem o `VideoObject`, o vídeo, o pôster ou o `publisher`, com a duração errada, com avaliação) ele falha em todas. JSON-LD de en e ja visto; vídeo, pôster, captura e logo respondem 200 no `astro preview`, e os três primeiros mostram a versão leve. Não conferido: o teste de resultados avançados do Google, que pede a página no ar.

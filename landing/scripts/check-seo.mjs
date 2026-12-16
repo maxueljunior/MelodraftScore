@@ -1,5 +1,6 @@
 // Checks the SEO of the built site in dist/: title, description, canonical, reciprocal hreflang,
-// Open Graph, JSON-LD (the home page a WebApplication whose url is the app, the other pages a WebPage about it),
+// Open Graph, JSON-LD (the home page a WebApplication whose url is the app, with its publisher and screenshot, and a
+// VideoObject for the cover's clip, whose files are in dist/; the other pages a WebPage about it),
 // robots.txt and sitemap; and the 404 page of each language (noindex, no canonical, no
 // hreflang, not in the sitemap). Run after `npm run build`: `npm run check:seo`. Another build: `--dist <dir>`
 // (check-consent.mjs runs it on its builds with and without the test Analytics ID).
@@ -30,6 +31,24 @@ const attrs = (tag) => Object.fromEntries([...tag.matchAll(/([\w:-]+)="([^"]*)"/
 const tags = (html, name) => [...html.matchAll(new RegExp(`<${name}\\b[^>]*>`, 'gi'))].map((m) => attrs(m[0]));
 const pathOf = (locale, page) => '/' + [locale === DEFAULT_LOCALE ? '' : locale, page].filter(Boolean).map((p) => p + '/').join('');
 const abs = (path) => new URL(path, site).href;
+
+// The file in dist/ a site-absolute address is served from, or null (another site, or no such file).
+function fileOf(url) {
+  if (typeof url !== 'string' || !url.startsWith(site)) return null;
+  const file = join(dist, decodeURIComponent(new URL(url).pathname));
+  return existsSync(file) && statSync(file).isFile() ? file : null;
+}
+const imageFile = (url) => (/\.(webp|png|jpe?g|svg)$/i.test(url ?? '') ? fileOf(url) : null);
+
+// The length of an MP4 in seconds, from its movie header (mvhd).
+function mp4Seconds(file) {
+  const data = readFileSync(file);
+  const at = data.indexOf('mvhd', 0, 'latin1') + 4;
+  if (at < 4) return NaN;
+  return data[at] === 1
+    ? Number(data.readBigUInt64BE(at + 24)) / data.readUInt32BE(at + 20)
+    : data.readUInt32BE(at + 16) / data.readUInt32BE(at + 12);
+}
 
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -136,6 +155,37 @@ for (const file of htmlFiles) {
         if (ld['@type'] !== 'WebApplication') fail(where, `JSON-LD @type is ${ld['@type']}, expected WebApplication`);
         if (ld.sameAs !== sourceUrl) fail(where, `JSON-LD sameAs is ${ld.sameAs}, expected the source code (${sourceUrl})`);
         if (!Array.isArray(ld.featureList) || !ld.featureList.length) fail(where, 'JSON-LD WebApplication has no featureList');
+        // The publisher: the project itself, at the landing's root, with a logo that is there.
+        const org = ld.publisher;
+        if (org?.['@type'] !== 'Organization' || org.name !== 'Notavia' || org.url !== site)
+          fail(where, `JSON-LD publisher is ${JSON.stringify(org)}, expected the Organization Notavia at ${site}`);
+        else {
+          if (!imageFile(org.logo)) fail(where, `JSON-LD publisher logo not in dist/: ${org.logo}`);
+          if (!org['@id'] || ld.author?.['@id'] !== org['@id']) fail(where, 'JSON-LD author is not the publisher');
+        }
+        if (!imageFile(ld.screenshot)) fail(where, `JSON-LD screenshot not in dist/: ${ld.screenshot}`);
+        // No ratings: there are no real ones.
+        if (/"(aggregateRating|review)"/.test(ldBlocks[0][1])) fail(where, 'JSON-LD has ratings or reviews');
+        // The VideoObject is the clip the page plays, in the words of the video's own label.
+        const clip = graph.find((node) => node['@type'] === 'VideoObject');
+        if (!clip) fail(where, 'no VideoObject in the JSON-LD');
+        else {
+          const label = tags(html, 'video')[0]?.['aria-label'];
+          if (!label || clip.description !== label) fail(where, 'VideoObject description is not the label of the video');
+          if (!clip.name || !label?.startsWith(clip.name)) fail(where, `VideoObject name is not from the label: "${clip.name}"`);
+          if (!imageFile(clip.thumbnailUrl)) fail(where, `VideoObject thumbnailUrl not in dist/: ${clip.thumbnailUrl}`);
+          if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(Z|[+-]\d\d:\d\d)$/.test(clip.uploadDate ?? '') || Number.isNaN(Date.parse(clip.uploadDate)))
+            fail(where, `VideoObject uploadDate is not a date with time and zone: ${clip.uploadDate}`);
+          const clipFile = /\.mp4$/.test(clip.contentUrl ?? '') ? fileOf(clip.contentUrl) : null;
+          if (!clipFile) fail(where, `VideoObject contentUrl not in dist/: ${clip.contentUrl}`);
+          else {
+            if (!tags(html, 'source').some((s) => s.src && abs(s.src) === clip.contentUrl))
+              fail(where, 'VideoObject contentUrl is not a file the page plays');
+            const seconds = Number((clip.duration?.match(/^PT([\d.]+)S$/) || [])[1]);
+            const real = mp4Seconds(clipFile);
+            if (!(Math.abs(seconds - real) < 0.05)) fail(where, `VideoObject duration is ${clip.duration}, the file has ${real} s`);
+          }
+        }
         // The FAQPage says only what the page shows: every question and answer is in the visible text, word for word.
         const faq = graph.find((node) => node['@type'] === 'FAQPage');
         if (!faq) fail(where, 'no FAQPage in the JSON-LD');
@@ -290,7 +340,7 @@ if (problems.length) {
 console.log(
   `SEO check passed: ${pages.size} pages (${LOCALES.length} languages x ${PAGES.length}), site ${site}; ` +
     'titles (at most 60 characters), descriptions, canonicals, reciprocal hreflang + x-default, Open Graph, ' +
-    `JSON-LD (a WebApplication at ${appUrl} and a FAQPage matching the visible Side C on the home pages, a WebPage about it on the others), robots.txt, llms.txt and sitemap; ` +
+    `JSON-LD (a WebApplication at ${appUrl} with its publisher and screenshot, a VideoObject whose clip and poster are in dist/, and a FAQPage matching the visible Side C on the home pages, a WebPage about it on the others), robots.txt, llms.txt and sitemap; ` +
     `${notFoundSeen.size} 404 pages noindex, without canonical or hreflang, and out of the sitemap; ` +
     `the privacy descriptions ${builtWithAnalytics ? 'name Google Analytics (built with PUBLIC_GA_ID)' : 'leave Google Analytics out (built without PUBLIC_GA_ID)'}.`,
 );

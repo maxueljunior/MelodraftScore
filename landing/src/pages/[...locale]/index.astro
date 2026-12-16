@@ -37,6 +37,12 @@ const engraving = engravingRaw.replace(/<\?xml[^>]*>\s*/, '').replace(/<!--[\s\S
 const posters = await Promise.all(
   [800, 1200, 1600].map(async (width) => `${(await getImage({ src: playbackPoster, width, format: 'webp' })).src} ${width}`),
 );
+// The same clip and still, named in the page's structured data: files this page already uses, never copies of their own.
+const proof = {
+  clip: playbackMp4,
+  poster: (await getImage({ src: playbackPoster, width: 1600, format: 'webp' })).src,
+  screenshot: (await getImage({ src: appScore, width: 2400, format: 'webp' })).src,
+};
 // The sticker's small line breaks only at its dot: "sign-up" (and each translation's phrase) stays whole on its line.
 const stickerNote = stickerNoteParts(dict.cta.stickerNote);
 // The download note's last sentence on its own (in Japanese and Chinese, ended by "。"), so Chinese can keep it whole.
@@ -44,7 +50,7 @@ const noteMatch = home.compat.note.match(/^([\s\S]*。)([^。]+。)$/);
 const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.compat.note, ''];
 ---
 
-<Base locale={locale} page="home">
+<Base locale={locale} page="home" proof={proof}>
   <a slot="before" class="skip" href="#what-it-does">{dict.nav.skip}</a>
 
   <section class="pull" data-pull aria-labelledby="cover-title">

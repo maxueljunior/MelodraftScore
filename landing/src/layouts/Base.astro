@@ -20,9 +20,11 @@ import {
 interface Props {
   locale: Locale;
   page: SitePage;
+  /** The home page's own media, for its structured data: the built addresses of the clip, its poster and the still. */
+  proof?: { clip: string; poster: string; screenshot: string };
 }
 
-const { locale, page } = Astro.props;
+const { locale, page, proof } = Astro.props;
 const dict = t(locale);
 const { title } = dict[page];
 // The privacy page without PUBLIC_GA_ID has no banner and no choice to change: its description says only that.
@@ -41,6 +43,14 @@ const xDefault = notFound ? '' : absolute(localePath(DEFAULT_LOCALE, page));
 // The link preview is the page's own first screen in this language (made by scripts/og.mjs).
 const ogImage = absolute(`/og/${locale}.jpg`);
 
+// Who publishes the app: the project, under its own name, at the landing's root in every language.
+const organization = {
+  '@type': 'Organization',
+  '@id': absolute('/#organization'),
+  name: 'Notavia',
+  url: absolute('/'),
+  logo: absolute('/favicon.svg'),
+};
 // The app itself: its address is where it runs (PUBLIC_APP_URL), not this page.
 const webApplication = {
   '@type': 'WebApplication',
@@ -57,9 +67,25 @@ const webApplication = {
   // The project's repository, where the complete source code is.
   sameAs: SOURCE_URL,
   isBasedOn: { '@type': 'SoftwareApplication', name: 'MuseScore Studio', softwareVersion: '4.7.6' },
+  // No softwareVersion: the app has no public number of its own (the 4.7.6 it shows is MuseScore Studio's, above).
+  publisher: organization,
+  author: { '@id': organization['@id'] },
   image: ogImage,
+  ...(proof && { screenshot: absolute(proof.screenshot) }),
   // What it does: the track titles of Side A and Side B, as the page prints them.
   featureList: [...dict.home.sides.a.tracks, ...dict.home.sides.b.tracks].map((track) => track.title),
+};
+// The cover's clip (app-playback.mp4; the phone's file is a cut of it), in the words of the video's own label: the name
+// is what the label says before its first colon or full stop. When the clip is recorded again, change the date and the
+// duration here; check-seo.mjs compares the duration with the file.
+const video = proof && {
+  '@type': 'VideoObject',
+  name: dict.home.videoLabel.split(/\s*[:：。]/)[0],
+  description: dict.home.videoLabel,
+  thumbnailUrl: absolute(proof.poster),
+  contentUrl: absolute(proof.clip),
+  uploadDate: '2026-12-15T23:53:56-03:00',
+  duration: 'PT10.8S',
 };
 // Side C of the home page, word for word: the questions and answers the page shows (never a text of its own).
 const faqPage = {
@@ -75,7 +101,7 @@ const faqPage = {
 // The home page describes the app; the open-source and privacy pages are pages about it.
 const jsonLd =
   page === 'home'
-    ? { '@context': 'https://schema.org', '@graph': [webApplication, faqPage] }
+    ? { '@context': 'https://schema.org', '@graph': [webApplication, ...(video ? [video] : []), faqPage] }
     : {
         '@context': 'https://schema.org',
         '@type': 'WebPage',
