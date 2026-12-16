@@ -10,6 +10,7 @@ import { setAccept } from './fileAccept';
 import { addFont } from './fonts';
 import { ACTIONS, CELL_ACTIONS, UNDO_TITLES } from './actionData';
 import { KEPT_SUFFIX, OLD_ADDRESS } from './addresses';
+import { startConsent } from './consent';
 import { altShortcut, BROWSER_KEYS, browserKeeps, shownShortcut, viaAlt } from './browserKeys';
 import { loadBar, saveBar, shownButtons, type BarItem } from './toolbarConfig';
 import { BARS, Workspaces, type Layout } from './workspaces';
@@ -7477,6 +7478,8 @@ void renderRecent().then(() => {
   if (recents.length || app.dataset.area !== 'home') keepGuideStore({ seen: 1 });
   else void openGuide();
 });
+// Item L17 of docs/LEVE.md: the question about Google Analytics, at app.melodraft.com alone
+startConsent({ heading: $('#home [data-home="scores"] .hd'), links: $('#home [data-home="scores"] .fine-links'), next: $('#new-score') });
 // Item L16 of docs/LEVE.md: at the old address, the notice that the app moved, with what this browser keeps to take along
 if (location.origin === OLD_ADDRESS) {
   void import('./moving').then(({ showMoveNotice }) =>

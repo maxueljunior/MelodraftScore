@@ -496,7 +496,7 @@ const en = {
   privacy: {
     title: 'Privacy | Melodraft',
     description:
-      'What the Melodraft website records about you: nothing, unless you accept Google Analytics cookies. How to change your choice.',
+      'What the Melodraft website and app record about you: nothing, unless you accept Google Analytics cookies. How to change your choice.',
     // The description of the version without Analytics (no PUBLIC_GA_ID), made only of what that page says.
     descriptionNone:
       'The Melodraft website sets no cookies and loads no analytics. There is no sign-up, no form and no advertising.',
@@ -521,21 +521,22 @@ const en = {
       heading: 'Your choice',
       body: [
         'On your first visit, a banner asks whether Google Analytics may set cookies. Accept and Decline are the same size, and nothing is loaded from Google before you answer, in any country.',
-        'Your answer is kept in this browser and serves this website and the app’s address. Change it here or with “Cookie settings” at the foot of every page. Declining after accepting stops Google Analytics and deletes its cookies.',
+        'Your answer is kept in this browser and serves both this website and the app. Change it here, or with “Cookie settings” at the foot of every page and of the app’s Home. Declining after accepting stops Google Analytics and deletes its cookies.',
       ],
     },
     analytics: {
       heading: 'If you accept',
       body: [
         'This website loads Google Analytics 4, a service of Google. It records the pages you open here and when, the clicks that open the app, the site that sent you, your language, the kind of device and browser, the screen size, and an approximate location (country and city) that Google works out from your IP address. Google Analytics does not log or store IP addresses.',
-        'Advertising is off: Google signals and ad personalization are switched off, and no consent for advertising is given. The numbers only show how many people visit and which pages they read, and how many go on to the app.',
+        'The app loads it too. There it records that the app was opened, when and for how long, with the same details about your device, language and location. Nothing about your scores is sent to Google: not their names, not what is in them.',
+        'Advertising is off: Google signals and ad personalization are switched off, and no consent for advertising is given. The numbers only show how many people visit, which pages they read and how many use the app.',
       ],
       google: 'How Google uses information from sites that use its services',
     },
     declined: {
       heading: 'If you decline',
       body: [
-        'Nothing is loaded from Google and no Google cookie is set; only your answer is kept. The website works just the same.',
+        'Nothing is loaded from Google and no Google cookie is set; only your answer is kept. The website and the app work just the same.',
       ],
     },
     none: {
@@ -546,7 +547,7 @@ const en = {
       heading: 'Nothing else',
       body: [
         'There is no sign-up, no form and no advertising on this website. The fonts and images come from this website itself, not from another company.',
-        'This page is about this website. The app it opens works with your scores on your own device: they open from it and save back to it, and nothing is uploaded.',
+        'The app works with your scores on your own device: they open from it and save back to it, and are never uploaded.',
       ],
     },
     policy: 'Read the cookie policy',
@@ -560,7 +561,7 @@ const en = {
   // app keeps is what the light version keeps (leve/src): when one changes, change COOKIES_UPDATED in src/cookies.ts.
   cookies: {
     title: 'Cookie policy | Melodraft',
-    description: 'Every cookie of the Melodraft website: who sets it, what it is for and how long it lasts. How to accept, decline, change your mind and delete them.',
+    description: 'Every cookie of the Melodraft website and app: who sets it, what it is for and how long it lasts. How to accept, decline, change your mind and delete them.',
     descriptionNone: 'The Melodraft website sets no cookies. What the app keeps in your browser, on your own device, and how to delete it.',
     heading: 'Cookie policy',
     lead: {
@@ -580,15 +581,15 @@ const en = {
     choice: {
       heading: 'Your choice',
       body: [
-        'A banner asks on your first visit. Before you answer, this website sets no cookies and loads nothing from Google, in any country. Accept and Decline are the same size, one click each, and the website works the same either way.',
-        'You can change your mind at any time, here or with “Cookie settings” at the foot of every page. Declining after accepting stops Google Analytics at once and deletes its two cookies.',
+        'A banner asks on your first visit. Before you answer, neither this website nor the app sets cookies or loads anything from Google, in any country. Accept and Decline are the same size, one click each, and everything works the same either way.',
+        'You can change your mind at any time, here or with “Cookie settings” at the foot of every page and of the app’s Home. Declining after accepting stops Google Analytics at once and deletes its two cookies.',
       ],
     },
     list: {
       heading: 'The cookies',
       by: 'Set by',
       lasts: 'Lasts',
-      ours: 'Melodraft, this website',
+      ours: 'Melodraft',
       google: 'Google Analytics',
       consent: {
         purpose: 'Keeps your answer to the banner, so that it is not asked on every visit. It says only “granted” or “denied”, with nothing that identifies you.',
@@ -603,7 +604,7 @@ const en = {
         lasts: '2 years from your last visit',
       },
       after: [
-        'All three belong to melodraft.com and the addresses under it, so your browser also sends them to the app, at app.melodraft.com. This way one answer can serve both. Today the app does not use Google Analytics.',
+        'All three belong to melodraft.com and the addresses under it, so they serve the app too, at app.melodraft.com: one answer for both. The app uses the same three, with the same rules.',
         'Your browser may shorten these times: Chrome keeps no cookie for more than 400 days, and Safari may delete them after 7 days of use without a visit.',
       ],
       privacy: 'What Google Analytics records',
@@ -625,9 +626,9 @@ const en = {
     },
     app: {
       heading: 'What the app keeps',
-      body: 'The app is separate from this website and opens at app.melodraft.com. It sets no cookies and loads no analytics. To do its work, it keeps these things in your browser, on your device, and sends none of them anywhere:',
+      body: 'The app opens at app.melodraft.com. If you accept, it uses Google Analytics to count visits; if you decline, it loads nothing from Google. Either way, nothing about your scores is sent. To do its work, it keeps these things in your browser, on your device, and sends none of them anywhere:',
       items: [
-        'The last 10 scores you opened or saved: a copy of each file and a small picture of its first page.',
+        'The last 10 scores you opened or saved, and any you brought from the app’s old address: a copy of each file and a small picture of its first page.',
         'A copy of a score with unsaved changes, every 5 minutes unless you change that in Preferences. It goes when you save or close the score.',
         'Your preferences, shortcuts, palettes and workspaces.',
         'The plugins you install, and the access you give to files and folders on your computer.',
@@ -651,7 +652,7 @@ const en = {
     rights: {
       heading: 'Your rights',
       body: [
-        'Google Analytics runs here only with your consent. You can withdraw it at any time, as easily as you gave it. That does not erase what was already counted. Google Analytics deletes the data tied to the cookie by itself, within 15 months of your last visit, and keeps only totals.',
+        'Google Analytics runs on this website and in the app only with your consent. You can withdraw it at any time, as easily as you gave it. That does not erase what was already counted. Google Analytics deletes the data tied to the cookie by itself, within 15 months of your last visit, and keeps only totals.',
         'Laws such as the LGPD, in Brazil, and the GDPR, in the European Union, let you ask what data there is about you and have it corrected or deleted. This website does not know who you are: to find your visits in Google Analytics, we need the number in your _ga cookie, so include it in your message. You can also complain to your country’s data protection authority.',
       ],
     },
@@ -679,7 +680,7 @@ const en = {
   consent: {
     label: 'Cookies',
     heading: 'Count this visit?',
-    body: 'If you accept, Google Analytics sets cookies to count visits, the pages read and the clicks that open the app. If you decline, nothing loads from Google.',
+    body: 'If you accept, Google Analytics sets cookies to count visits to this website and to the app, the pages read and the clicks that open the app. If you decline, nothing loads from Google.',
     accept: 'Accept',
     decline: 'Decline',
     settings: 'Cookie settings',

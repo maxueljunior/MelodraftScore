@@ -458,7 +458,7 @@ export default {
   },
   privacy: {
     title: '隐私 | Melodraft',
-    description: 'Melodraft 网站会记录你的哪些信息：除非你接受 Google Analytics 的 Cookie，否则什么都不记录。以及如何更改你的选择。',
+    description: 'Melodraft 的网站和应用会记录你的哪些信息：除非你接受 Google Analytics 的 Cookie，否则什么都不记录。以及如何更改你的选择。',
     descriptionNone: 'Melodraft 网站不设置 Cookie，也不加载任何分析工具。没有注册、没有表单，也没有广告。',
     heading: '隐私',
     lead: {
@@ -481,21 +481,22 @@ export default {
       heading: '你的选择',
       body: [
         '第一次访问时，横幅会询问 Google Analytics 能否设置 Cookie。“接受”和“拒绝”一样大；在任何国家，你回答之前都不会从 Google 加载任何内容。',
-        '你的回答保存在此浏览器中，对本网站和应用的地址都有效。可以在这里或通过每页底部的“Cookie 设置”更改。接受之后再拒绝，会停止 Google Analytics 并删除它的 Cookie。',
+        '你的回答保存在此浏览器中，对本网站和应用都有效。可以在这里，或通过每页底部和应用“主页”底部的“Cookie 设置”更改。接受之后再拒绝，会停止 Google Analytics 并删除它的 Cookie。',
       ],
     },
     analytics: {
       heading: '如果你接受',
       body: [
         '本网站会加载 Google 的服务 Google Analytics 4。它记录你在这里打开的页面及时间、打开应用的点击、你从哪个网站过来、你的语言、设备和浏览器的类型、屏幕大小，以及 Google 根据你的 IP 地址推算出的大致位置（国家和城市）。Google Analytics 不会记录或存储 IP 地址。',
-        '广告功能已关闭：Google 信号和广告个性化均已停用，也不授予任何广告方面的同意。这些数字只显示有多少人访问、读了哪些页面，以及有多少人接着打开应用。',
+        '应用也会加载它。在应用中，它记录应用被打开、打开的时间和使用时长，以及同样的设备、语言和位置信息。不会向 Google 发送你乐谱的任何内容：名称和内容都不会。',
+        '广告功能已关闭：Google 信号和广告个性化均已停用，也不授予任何广告方面的同意。这些数字只显示有多少人访问、读了哪些页面，以及有多少人使用应用。',
       ],
       google: 'Google 如何使用来自使用其服务的网站的信息',
     },
     declined: {
       heading: '如果你拒绝',
       body: [
-        '不会从 Google 加载任何内容，也不会设置 Google 的 Cookie；只保存你的回答。网站照常使用。',
+        '不会从 Google 加载任何内容，也不会设置 Google 的 Cookie；只保存你的回答。网站和应用照常使用。',
       ],
     },
     none: {
@@ -508,7 +509,7 @@ export default {
       heading: '别无其他',
       body: [
         '本网站没有注册、没有表单，也没有广告。字体和图片都由本网站自己提供，而不是来自其他公司。',
-        '本页说明的是这个网站。它打开的应用在你自己的设备上处理你的乐谱：乐谱从设备打开，也保存回设备，不会上传任何内容。',
+        '应用在你自己的设备上处理你的乐谱：乐谱从设备打开，也保存回设备，绝不会上传。',
       ],
     },
     policy: '阅读 Cookie 政策',
@@ -519,7 +520,7 @@ export default {
   },
   cookies: {
     title: 'Cookie 政策 | Melodraft',
-    description: '逐一说明 Melodraft 网站的 Cookie：由谁设置、有什么用途、保留多久。以及如何接受、拒绝、改变主意和删除。',
+    description: '逐一说明 Melodraft 网站和应用的 Cookie：由谁设置、有什么用途、保留多久。以及如何接受、拒绝、改变主意和删除。',
     descriptionNone: 'Melodraft 网站不设置 Cookie。应用会在你自己设备的浏览器中保存什么，以及如何删除。',
     heading: 'Cookie 政策',
     lead: {
@@ -539,15 +540,15 @@ export default {
     choice: {
       heading: '你的选择',
       body: [
-        '第一次访问时，横幅会询问你。在任何国家，你回答之前，本网站都不会设置 Cookie，也不会从 Google 加载任何内容。“接受”和“拒绝”一样大，都只需点击一次；无论选哪个，网站都照常使用。',
-        '你可以随时改变主意，在这里或通过每页底部的“Cookie 设置”更改。接受之后再拒绝，会立即停止 Google Analytics 并删除它的两个 Cookie。',
+        '第一次访问时，横幅会询问你。在任何国家，你回答之前，本网站和应用都不会设置 Cookie，也不会从 Google 加载任何内容。“接受”和“拒绝”一样大，都只需点击一次；无论选哪个，一切都照常使用。',
+        '你可以随时改变主意，在这里，或通过每页底部和应用“主页”底部的“Cookie 设置”更改。接受之后再拒绝，会立即停止 Google Analytics 并删除它的两个 Cookie。',
       ],
     },
     list: {
       heading: 'Cookie 列表',
       by: '设置者',
       lasts: '保留时间',
-      ours: 'Melodraft（本网站）',
+      ours: 'Melodraft',
       google: 'Google Analytics',
       consent: {
         purpose: '记住你对横幅的回答，避免每次访问都询问。内容只有“granted”（已接受）或“denied”（已拒绝），没有任何能识别你的信息。',
@@ -562,7 +563,7 @@ export default {
         lasts: '自你上次访问起 2 年',
       },
       after: [
-        '这三个 Cookie 对 melodraft.com 及其下属地址有效，因此浏览器也会把它们发送给应用（app.melodraft.com）。这样，一个回答就可以同时用于两处。目前，应用不使用 Google Analytics。',
+        '这三个 Cookie 对 melodraft.com 及其下属地址有效，因此也用于应用（app.melodraft.com）：一个回答，两处有效。应用使用的也是这三个，规则相同。',
         '浏览器可能会缩短这些时间：Chrome 保存 Cookie 不超过 400 天，如果使用 Safari 7 天都没有访问，它可能会删除它们。',
       ],
       privacy: 'Google Analytics 记录什么',
@@ -584,9 +585,9 @@ export default {
     },
     app: {
       heading: '应用保存什么',
-      body: '应用与本网站是分开的，在 app.melodraft.com 打开。它不设置 Cookie，也不加载任何分析工具。为了正常工作，它会在你设备的浏览器中保存以下内容，并且不会发送到任何地方：',
+      body: '应用在 app.melodraft.com 打开。如果你接受，它会用 Google Analytics 统计访问；如果你拒绝，它不会从 Google 加载任何内容。无论哪种情况，都不会发送你乐谱的任何内容。为了正常工作，它会在你设备的浏览器中保存以下内容，并且不会发送到任何地方：',
       items: [
-        '你最近打开或保存的 10 份乐谱：每个文件的副本和第一页的小图。',
+        '你最近打开或保存的 10 份乐谱，以及从应用旧地址带来的乐谱：每个文件的副本和第一页的小图。',
         '有未保存更改的乐谱的副本，每 5 分钟一次，可在“偏好设置”中更改。保存或关闭乐谱后，副本就会删除。',
         '你的偏好设置、快捷键、面板和工作区。',
         '你安装的插件，以及你授予的对电脑文件和文件夹的访问权限。',
@@ -609,7 +610,7 @@ export default {
     rights: {
       heading: '你的权利',
       body: [
-        'Google Analytics 只有在你同意后才会在这里运行。你可以随时撤回同意，和当初同意一样简单。这不会删除已经统计的内容。与 Cookie 关联的数据，最迟会在你上次访问后 15 个月由 Google Analytics 自动删除，只保留总数。',
+        'Google Analytics 只有在你同意后才会在本网站和应用中运行。你可以随时撤回同意，和当初同意一样简单。这不会删除已经统计的内容。与 Cookie 关联的数据，最迟会在你上次访问后 15 个月由 Google Analytics 自动删除，只保留总数。',
         '欧盟的 GDPR、巴西的 LGPD 等法律允许你询问有哪些关于你的数据，并要求更正或删除。本网站不知道你是谁：要在 Google Analytics 中找到你的访问，我们需要你的 _ga Cookie 中的数字，请写在邮件里。你也可以向所在国家的数据保护机构投诉。',
       ],
     },
@@ -635,7 +636,7 @@ export default {
   consent: {
     label: 'Cookie',
     heading: '统计这次访问吗？',
-    body: '如果你接受，Google Analytics 会设置 Cookie 来统计访问次数、被阅读的页面和打开应用的点击。如果你拒绝，就不会从 Google 加载任何内容。',
+    body: '如果你接受，Google Analytics 会设置 Cookie 来统计对本网站和应用的访问次数、被阅读的页面和打开应用的点击。如果你拒绝，就不会从 Google 加载任何内容。',
     accept: '接受',
     decline: '拒绝',
     settings: 'Cookie 设置',

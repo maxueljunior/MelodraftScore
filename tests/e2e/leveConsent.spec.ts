@@ -1,0 +1,297 @@
+// Item L17 of docs/LEVE.md: Google Analytics in the light version (leve/src/consent.ts). The built page (dist-leve/) is
+// answered at its real addresses from the disk, with the headers of _headers; nothing reaches Google. Google's script is
+// a stand-in that sends what the real one would: the title, address and referrer it was given, or else the page's own.
+// With REAL_GTAG=1 the real script is downloaded instead, and what it sends is read and dropped here.
+import { existsSync, readFileSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import { chromium, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { CONSENT_COOKIE, CONSENT_SECONDS } from '../../landing/src/cookies';
+
+const APP = 'https://app.melodraft.com';
+const OLD = 'https://notavia.pages.dev';
+const SITE = 'https://melodraft.com';
+const DIST = 'dist-leve';
+const GA = 'G-M07SJB12B6';
+const SECRET = 'Zanzibarquartett';
+const REAL = process.env.REAL_GTAG === '1';
+const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
+/** What _headers says of every page: a policy that stopped the script would be there. */
+const PAGE_HEADERS = Object.fromEntries(
+  (/^\/\*\r?\n((?: {2}.+\r?\n)+)/m.exec(readFileSync(`${DIST}/_headers`, 'utf8'))?.[1] ?? '').trim().split(/\r?\n/).map((line) => line.trim().split(/:\s*/, 2) as [string, string]),
+);
+
+const STAND_IN = `(() => {
+  const id = '${GA}', off = () => window['ga-disable-' + id];
+  for (const name of ['_ga', '_ga_' + id.slice(2)]) if (!off()) document.cookie = name + '=GS1.1; Domain=.melodraft.com; Path=/; Max-Age=63072000';
+  const config = [...dataLayer].find((entry) => entry[0] === 'config')[2];
+  const send = (en) => off() || navigator.sendBeacon('https://www.google-analytics.com/g/collect?' + new URLSearchParams({
+    tid: id, en, dl: config.page_location ?? location.href, dt: config.page_title ?? document.title, dr: config.page_referrer ?? document.referrer }));
+  send('page_view');
+  addEventListener('visibilitychange', () => send('user_engagement'));
+  addEventListener('pagehide', () => send('user_engagement'));
+})()`;
+
+interface Visit {
+  context: BrowserContext;
+  page: Page;
+  /** Every request to another address than the app's and the site's: its address and its body */
+  out: string[];
+  errors: string[];
+}
+let browser: Browser;
+test.beforeAll(async () => void (browser = await chromium.launch({ executablePath })));
+test.afterAll(() => browser.close());
+
+async function visit(options: { blocked?: boolean; mobile?: boolean; locale?: string } = {}): Promise<Visit> {
+  const context = await browser.newContext({ locale: options.locale ?? 'en-US', viewport: options.mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 }, hasTouch: options.mobile });
+  const out: string[] = [];
+  await context.route('**/*', async (route) => {
+    const request = route.request();
+    const { origin, pathname } = new URL(request.url());
+    if (origin === SITE) return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>site</title>' });
+    if (origin !== APP && origin !== OLD) {
+      out.push(`${decodeURIComponent(request.url())} ${request.postData() ?? ''} ${JSON.stringify(request.headers())}`);
+      if (options.blocked) return route.abort('blockedbyclient');
+      if (pathname !== '/gtag/js') return route.fulfill({ status: 204, body: '' });
+      return REAL ? route.continue() : route.fulfill({ contentType: 'text/javascript', body: STAND_IN });
+    }
+    const path = join(DIST, normalize(decodeURIComponent(pathname === '/' ? '/index.html' : pathname)));
+    if (!(await stat(path).catch(() => null))?.isFile()) return route.fulfill({ status: 404, body: '' });
+    return route.fulfill({ headers: { ...PAGE_HEADERS, 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }, body: await readFile(path) });
+  });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  return { context, page, out, errors };
+}
+const open = async (page: Page, address = APP) => {
+  await page.goto(address);
+  await expect(page.locator('#home h1').first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('#recent, #no-recent').locator('visible=true').first()).toBeVisible();
+};
+const strip = (page: Page) => page.locator('#consent');
+const settings = (page: Page) => page.getByRole('button', { name: 'Cookie settings' });
+const googles = async (context: BrowserContext) => (await context.cookies(APP)).filter((cookie) => cookie.name.startsWith('_ga'));
+const answer = async (context: BrowserContext) => (await context.cookies(APP)).find((cookie) => cookie.name === CONSENT_COOKIE);
+const collected = (out: string[]) => out.filter((line) => line.includes('/g/collect'));
+/** Long enough for what waits for the page to be idle (5 s at most). */
+const settle = (page: Page) => page.waitForTimeout(6500);
+
+test('nothing of Google before the answer nor after Decline, and the answer stays', async () => {
+  const { context, page, out, errors } = await visit();
+  await open(page);
+  await expect(strip(page)).toBeVisible();
+  await settle(page);
+  expect(out).toEqual([]);
+  expect(await context.cookies()).toEqual([]);
+
+  // Two equal answers
+  const accept = strip(page).getByRole('button', { name: 'Accept' });
+  const decline = strip(page).getByRole('button', { name: 'Decline' });
+  const [a, d] = [(await accept.boundingBox())!, (await decline.boundingBox())!];
+  expect([a.width, a.height, a.y]).toEqual([d.width, d.height, d.y]);
+  const look = (el: Element) => ['backgroundColor', 'color', 'borderTopColor', 'fontWeight', 'fontSize'].map((key) => getComputedStyle(el)[key as 'color']).join();
+  expect(await accept.evaluate(look)).toBe(await decline.evaluate(look));
+
+  // A score open: the question is Home's, and never over the score
+  await page.locator('#file').setInputFiles('tests/fixtures/playback/repeats.mscz');
+  await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
+  await expect(strip(page)).toBeHidden();
+  await page.locator('.logo').click();
+  await expect(strip(page)).toBeVisible();
+
+  // Decline, by keyboard
+  await decline.focus();
+  await page.keyboard.press('Enter');
+  await expect(strip(page)).toBeHidden();
+  await expect(page.locator('#new-score')).toBeFocused();
+  const cookie = (await answer(context))!;
+  expect(cookie).toMatchObject({ value: 'denied', domain: '.melodraft.com', path: '/', secure: true, sameSite: 'Lax' });
+  expect(Math.abs(cookie.expires - Date.now() / 1000 - CONSENT_SECONDS)).toBeLessThan(60);
+  await open(page);
+  await expect(strip(page)).toBeHidden();
+  await settle(page);
+  expect(out).toEqual([]);
+  expect(await googles(context)).toEqual([]);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test('Accept loads Analytics, and the mind can be changed in the app', async () => {
+  const { context, page, out, errors } = await visit();
+  await open(page);
+  await strip(page).getByRole('button', { name: 'Accept' }).click();
+  await expect(strip(page)).toBeHidden();
+  await expect.poll(() => collected(out).length, { timeout: 15_000 }).toBeGreaterThan(0);
+  expect(out[0]).toContain(`https://www.googletagmanager.com/gtag/js?id=${GA}`);
+  expect(collected(out)[0]).toContain(GA);
+  expect((await googles(context)).map((cookie) => [cookie.name, cookie.domain]).sort()).toEqual([['_ga', '.melodraft.com'], [`_ga_${GA.slice(2)}`, '.melodraft.com']]);
+  const consent = await page.evaluate(() => (window as unknown as { dataLayer: unknown[][] }).dataLayer.filter((entry) => entry[0] === 'consent').map((entry) => [entry[1], entry[2]]));
+  expect(consent).toEqual([
+    ['default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied' }],
+    ['update', { analytics_storage: 'granted' }],
+  ]);
+
+  // A second visit asks nothing and counts again
+  const before = out.length;
+  await open(page);
+  await expect(strip(page)).toBeHidden();
+  await expect.poll(() => collected(out.slice(before)).some((line) => line.includes('page_view')), { timeout: 15_000 }).toBe(true);
+
+  // The link at the foot of Home: the question again, with the answer there is; Escape leaves it
+  await settings(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(strip(page)).toContainText('accepted');
+  await expect(strip(page).getByRole('heading')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(strip(page)).toBeHidden();
+  await expect(settings(page)).toBeFocused();
+  await settings(page).click();
+  await page.waitForTimeout(1500);
+  const seen = out.length;
+  await strip(page).getByRole('button', { name: 'Decline' }).click();
+  expect(await googles(context)).toEqual([]);
+  expect((await answer(context))!.value).toBe('denied');
+  await settle(page);
+  // (leaving the page sends nothing either)
+  await open(page);
+  await settle(page);
+  expect(out.slice(seen)).toEqual([]);
+  expect(await googles(context)).toEqual([]);
+
+  // And back to yes
+  await settings(page).click();
+  await expect(strip(page)).toContainText('declined');
+  await strip(page).getByRole('button', { name: 'Accept' }).click();
+  await expect.poll(() => collected(out.slice(seen)).length, { timeout: 15_000 }).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test('the answer given on the site serves the app, and one given in the app serves the site', async () => {
+  for (const given of ['granted', 'denied']) {
+    const { context, page, out } = await visit();
+    await page.goto(SITE);
+    await page.evaluate(([name, value]) => void (document.cookie = `${name}=${value}; Max-Age=1000; Path=/; SameSite=Lax; Domain=.melodraft.com; Secure`), [CONSENT_COOKIE, given]);
+    await open(page);
+    await expect(strip(page)).toBeHidden();
+    if (given === 'granted') await expect.poll(() => collected(out).length, { timeout: 15_000 }).toBeGreaterThan(0);
+    else await settle(page);
+    expect(out.length > 0).toBe(given === 'granted');
+    // (the visit starts the year again)
+    expect((await answer(context))!.expires - Date.now() / 1000).toBeGreaterThan(CONSENT_SECONDS - 60);
+
+    // Changed on the site in another tab: taken when the app's window is looked at again
+    const other = await context.newPage();
+    await other.goto(SITE);
+    const changed = given === 'granted' ? 'denied' : 'granted';
+    await other.evaluate(([name, value]) => void (document.cookie = `${name}=${value}; Max-Age=1000; Path=/; SameSite=Lax; Domain=.melodraft.com; Secure`), [CONSENT_COOKIE, changed]);
+    await other.close();
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    if (changed === 'denied') expect(await googles(context)).toEqual([]);
+    else await expect.poll(() => collected(out).length, { timeout: 15_000 }).toBeGreaterThan(0);
+
+    // Changed in the app: what the site reads
+    await settings(page).click();
+    await strip(page).getByRole('button', { name: given === 'granted' ? 'Accept' : 'Decline' }).click();
+    await page.goto(SITE);
+    expect(await page.evaluate(() => document.cookie)).toContain(`${CONSENT_COOKIE}=${given}`);
+    await context.close();
+  }
+});
+
+test('nothing of a score is sent', async () => {
+  const { context, page, out, errors } = await visit();
+  // (files go to the downloads, without the browser's own save dialog)
+  await page.addInitScript(() => {
+    delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker;
+  });
+  await page.goto(SITE);
+  await page.evaluate((to) => void (document.body.innerHTML = `<a href="${to}/">app</a>`), APP);
+  await page.locator('a').click();
+  await expect(strip(page)).toBeVisible({ timeout: 60_000 });
+  await strip(page).getByRole('button', { name: 'Accept' }).click();
+  await page.locator('#file').setInputFiles({ name: `${SECRET}.mscz`, mimeType: 'application/octet-stream', buffer: readFileSync('tests/fixtures/playback/repeats.mscz') });
+  await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
+  await expect(page).toHaveTitle(new RegExp(SECRET));
+
+  // Edited: the first note goes up
+  await page.locator('#score').focus();
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowUp');
+  await expect(page).toHaveTitle(new RegExp(`^\\*${SECRET}`));
+
+  // Saved, given a title with the word, saved as a new file, and exported
+  const saved = async (act: () => Promise<unknown>) => {
+    const download = page.waitForEvent('download');
+    await act();
+    expect((await download).suggestedFilename()).toContain(SECRET);
+  };
+  const command = (code: string) => page.evaluate((c) => void (window as unknown as { leveCommand(code: string): boolean }).leveCommand(c), code);
+  await saved(() => page.keyboard.press('Control+s'));
+  await command('project-properties');
+  await page.locator('#props-dlg .pp-value').first().fill(`${SECRET} in C`);
+  await page.locator('#props-dlg .btn.primary').click();
+  await expect(page).toHaveTitle(/^\*/);
+  await saved(() => command('file-save-as'));
+  await page.locator('.tool .btn.exp').click();
+  await saved(() => page.locator('#export-dlg .dlg-foot .btn.primary').click());
+
+  // Another visit, with the score open again from the recent ones, and left: what is sent on leaving too
+  await settle(page);
+  await page.evaluate(() => (window.onbeforeunload = null));
+  await open(page);
+  await page.locator('#recent tbody').getByText(SECRET).first().click();
+  await expect(page).toHaveTitle(new RegExp(SECRET), { timeout: 60_000 });
+  await settle(page);
+  await page.goto(SITE);
+  await page.waitForTimeout(1000);
+
+  const hits = collected(out);
+  expect(hits.length).toBeGreaterThan(1);
+  for (const line of out) expect(line.toLowerCase()).not.toContain(SECRET.toLowerCase());
+  for (const line of hits) {
+    const params = new URL(line.split(' {')[0]).searchParams;
+    expect([params.get('dt'), params.get('dl')]).toEqual(['Melodraft', `${APP}/`]);
+    expect(['', `${SITE}/`, null]).toContain(params.get('dr'));
+  }
+  if (REAL) console.log(hits.join('\n'));
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test('the app works with the script blocked, and without a network', async () => {
+  const { context, page, out, errors } = await visit({ blocked: true });
+  await open(page);
+  await page.locator('#file').setInputFiles('tests/fixtures/playback/repeats.mscz');
+  await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
+  await context.setOffline(true);
+  await page.locator('.logo').click();
+  await strip(page).getByRole('button', { name: 'Accept' }).click();
+  await expect.poll(() => out.length).toBe(1);
+  await expect(strip(page)).toBeHidden();
+  await page.locator('.areas [data-area="score"]:visible, .areas button:visible').nth(1).click();
+  await page.locator('#score').focus();
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowUp');
+  await expect(page).toHaveTitle(/^\*/);
+  expect(errors).toEqual([]);
+  expect(await googles(context)).toEqual([]);
+  await context.close();
+});
+
+test('no question and nothing of Google at the old address', async () => {
+  const { context, page, out } = await visit();
+  await open(page, OLD);
+  await settle(page);
+  await expect(page.locator('.mv')).toBeVisible();
+  await expect(strip(page)).toHaveCount(0);
+  await expect(settings(page)).toHaveCount(0);
+  expect(out).toEqual([]);
+  expect(await context.cookies()).toEqual([]);
+  await context.close();
+});

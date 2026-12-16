@@ -1,0 +1,69 @@
+/* Item L17 of docs/LEVE.md: Home's question about Google Analytics (consent.ts), a strip as .g-strip is. The two answers
+   are the same button, side by side in equal columns: neither is the "right" one. */
+.ck {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 24px;
+  padding: 14px 0 16px;
+  border-top: 2px solid var(--ink);
+  border-bottom: 1px solid var(--rule);
+}
+.ck > :not(.ck-do) {
+  grid-column: 1;
+}
+.ck h2 {
+  font-size: calc(16px * var(--ui-scale, 1));
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+}
+/* (the keyboard is taken to it when the question is opened again; it takes no action) */
+.ck h2:focus {
+  outline: none;
+}
+.ck p {
+  max-width: 65ch;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+.ck .ck-now {
+  font-weight: 650;
+  color: var(--ink);
+}
+.ck a,
+.ck-again {
+  color: var(--accent-ink);
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.ck a:hover,
+.ck-again:hover {
+  text-decoration-thickness: 2px;
+}
+.ck-do {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.ck-again {
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-variation-settings: inherit;
+  cursor: pointer;
+}
+@media (max-width: 720px) {
+  .ck {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ck-do {
+    grid-column: 1;
+    grid-row: auto;
+    margin-top: 10px;
+  }
+}

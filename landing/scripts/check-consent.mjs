@@ -435,7 +435,9 @@ try {
     await page.goto(`${NONE}/cookie-policy/`);
     await idle(page);
     await page.screenshot({ path: join(shots, 'cookie-policy-none-1440.png'), fullPage: true });
-    const policy = await page.locator('main').innerText();
+    // (but the part about the app, which has its own Analytics whatever this build has: leve/src/consent.ts)
+    const aboutApp = await page.locator('section[aria-labelledby="ck-app"]').innerText();
+    const policy = (await page.locator('main').innerText()).replace(aboutApp, '');
     check(
       policy.includes('This website sets no cookies and loads no analytics') && !/Google|_ga|-consent/.test(policy),
       'no ID: the cookie policy says there are no cookies, and lists none',

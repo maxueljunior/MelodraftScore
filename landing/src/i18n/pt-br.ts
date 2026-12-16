@@ -477,7 +477,7 @@ export default {
   },
   privacy: {
     title: 'Privacidade | Melodraft',
-    description: 'O que o site do Melodraft registra sobre você: nada, a menos que você aceite os cookies do Google Analytics. Como mudar a sua escolha.',
+    description: 'O que o site e o app do Melodraft registram sobre você: nada, a menos que você aceite os cookies do Google Analytics. Como mudar a sua escolha.',
     descriptionNone: 'O site do Melodraft não grava cookies e não carrega ferramentas de análise. Não há cadastro, formulário nem publicidade.',
     heading: 'Privacidade',
     lead: {
@@ -500,21 +500,22 @@ export default {
       heading: 'A sua escolha',
       body: [
         'Na primeira visita, um aviso pergunta se o Google Analytics pode gravar cookies. Aceitar e Recusar têm o mesmo tamanho, e nada é carregado do Google antes da sua resposta, em qualquer país.',
-        'A sua resposta fica neste navegador e vale para este site e para o endereço do app. Mude-a aqui ou em “Configurar cookies”, no pé de toda página. Recusar depois de ter aceitado desliga o Google Analytics e apaga os cookies dele.',
+        'A sua resposta fica neste navegador e vale para este site e para o app. Mude-a aqui ou em “Configurar cookies”, no pé de toda página e do Início do app. Recusar depois de ter aceitado desliga o Google Analytics e apaga os cookies dele.',
       ],
     },
     analytics: {
       heading: 'Se você aceitar',
       body: [
         'Este site carrega o Google Analytics 4, um serviço do Google. Ele registra as páginas que você abre aqui e quando, os cliques que abrem o app, o site que trouxe você, o seu idioma, o tipo de aparelho e de navegador, o tamanho da tela, e uma localização aproximada (país e cidade) que o Google calcula a partir do seu endereço IP. O Google Analytics não registra nem guarda endereços IP.',
-        'A publicidade fica desligada: os Google signals e a personalização de anúncios estão desativados, e nenhum consentimento para anúncios é dado. Os números só mostram quantas pessoas visitam e quais páginas leem, e quantas seguem para o app.',
+        'O app também o carrega. Lá, ele registra que o app foi aberto, quando e por quanto tempo, com os mesmos dados de aparelho, idioma e localização. Nada das suas partituras é enviado ao Google: nem o nome, nem o conteúdo.',
+        'A publicidade fica desligada: os Google signals e a personalização de anúncios estão desativados, e nenhum consentimento para anúncios é dado. Os números só mostram quantas pessoas visitam, quais páginas leem e quantas usam o app.',
       ],
       google: 'Como o Google usa as informações dos sites que usam os serviços dele',
     },
     declined: {
       heading: 'Se você recusar',
       body: [
-        'Nada é carregado do Google e nenhum cookie dele é gravado; só a sua resposta fica guardada. O site funciona do mesmo jeito.',
+        'Nada é carregado do Google e nenhum cookie dele é gravado; só a sua resposta fica guardada. O site e o app funcionam do mesmo jeito.',
       ],
     },
     none: {
@@ -527,7 +528,7 @@ export default {
       heading: 'Nada mais',
       body: [
         'Não há cadastro, formulário nem publicidade neste site. As fontes e as imagens vêm do próprio site, não de outra empresa.',
-        'Esta página trata deste site. O app que ele abre trabalha com as suas partituras no seu próprio aparelho: elas abrem dele e são salvas de volta nele, e nada é enviado.',
+        'O app trabalha com as suas partituras no seu próprio aparelho: elas abrem dele e são salvas de volta nele, e nunca são enviadas.',
       ],
     },
     policy: 'Ler a política de cookies',
@@ -538,7 +539,7 @@ export default {
   },
   cookies: {
     title: 'Política de cookies do Melodraft',
-    description: 'Cada cookie do site do Melodraft: quem grava, para que serve e quanto dura. Como aceitar, recusar, mudar de ideia e apagar.',
+    description: 'Cada cookie do site e do app do Melodraft: quem grava, para que serve e quanto dura. Como aceitar, recusar, mudar de ideia e apagar.',
     descriptionNone: 'O site do Melodraft não grava cookies. O que o app guarda no seu navegador, no seu próprio aparelho, e como apagar.',
     heading: 'Política de cookies',
     lead: {
@@ -558,15 +559,15 @@ export default {
     choice: {
       heading: 'A sua escolha',
       body: [
-        'Na primeira visita, um aviso pergunta. Antes da sua resposta, este site não grava cookies e não carrega nada do Google, em qualquer país. Aceitar e Recusar têm o mesmo tamanho, um clique cada, e o site funciona igual nos dois casos.',
-        'Você pode mudar de ideia quando quiser, aqui ou em “Configurar cookies”, no pé de toda página. Recusar depois de ter aceitado desliga o Google Analytics na hora e apaga os dois cookies dele.',
+        'Na primeira visita, um aviso pergunta. Antes da sua resposta, nem este site nem o app gravam cookies ou carregam algo do Google, em qualquer país. Aceitar e Recusar têm o mesmo tamanho, um clique cada, e tudo funciona igual nos dois casos.',
+        'Você pode mudar de ideia quando quiser, aqui ou em “Configurar cookies”, no pé de toda página e do Início do app. Recusar depois de ter aceitado desliga o Google Analytics na hora e apaga os dois cookies dele.',
       ],
     },
     list: {
       heading: 'Os cookies',
       by: 'Quem grava',
       lasts: 'Duração',
-      ours: 'Melodraft, este site',
+      ours: 'Melodraft',
       google: 'Google Analytics',
       consent: {
         purpose: 'Guarda a sua resposta ao aviso, para não perguntar a cada visita. Diz só “granted” (aceitou) ou “denied” (recusou), sem nada que identifique você.',
@@ -581,7 +582,7 @@ export default {
         lasts: '2 anos desde a sua última visita',
       },
       after: [
-        'Os três valem para melodraft.com e os endereços abaixo dele; por isso, o navegador também os envia ao app, em app.melodraft.com. Assim, uma resposta só pode servir aos dois. Hoje o app não usa o Google Analytics.',
+        'Os três valem para melodraft.com e os endereços abaixo dele; por isso, servem também ao app, em app.melodraft.com: uma resposta só para os dois. O app usa os mesmos três, com as mesmas regras.',
         'O navegador pode encurtar esses prazos: o Chrome não guarda nenhum cookie por mais de 400 dias, e o Safari pode apagá-los depois de 7 dias de uso sem visita.',
       ],
       privacy: 'O que o Google Analytics registra',
@@ -603,9 +604,9 @@ export default {
     },
     app: {
       heading: 'O que o app guarda',
-      body: 'O app é separado deste site e abre em app.melodraft.com. Ele não grava cookies e não carrega ferramentas de análise. Para funcionar, guarda estas coisas no seu navegador, no seu aparelho, e não envia nenhuma delas a lugar nenhum:',
+      body: 'O app abre em app.melodraft.com. Se você aceitar, ele usa o Google Analytics para contar as visitas; se recusar, não carrega nada do Google. Nos dois casos, nada das suas partituras é enviado. Para funcionar, ele guarda estas coisas no seu navegador, no seu aparelho, e não envia nenhuma delas a lugar nenhum:',
       items: [
-        'As últimas 10 partituras que você abriu ou salvou: uma cópia de cada arquivo e uma imagem pequena da primeira página.',
+        'As últimas 10 partituras que você abriu ou salvou, e as que trouxe do endereço antigo do app: uma cópia de cada arquivo e uma imagem pequena da primeira página.',
         'Uma cópia da partitura com alterações não salvas, a cada 5 minutos, a menos que você mude isso nas Preferências. Ela some quando você salva ou fecha a partitura.',
         'As suas preferências, atalhos, paletas e áreas de trabalho.',
         'Os plugins que você instala e o acesso que você dá a arquivos e pastas do computador.',
@@ -628,7 +629,7 @@ export default {
     rights: {
       heading: 'Os seus direitos',
       body: [
-        'O Google Analytics só funciona aqui com o seu consentimento. Você pode retirá-lo quando quiser, com a mesma facilidade com que o deu. Isso não apaga o que já foi contado. O Google Analytics apaga sozinho os dados ligados ao cookie, no máximo 15 meses depois da sua última visita, e fica só com os totais.',
+        'O Google Analytics só funciona neste site e no app com o seu consentimento. Você pode retirá-lo quando quiser, com a mesma facilidade com que o deu. Isso não apaga o que já foi contado. O Google Analytics apaga sozinho os dados ligados ao cookie, no máximo 15 meses depois da sua última visita, e fica só com os totais.',
         'Leis como a LGPD, no Brasil, e o GDPR, na União Europeia, permitem que você pergunte quais dados existem sobre você e peça a correção ou a exclusão deles. Este site não sabe quem você é: para achar as suas visitas no Google Analytics, precisamos do número do seu cookie _ga; inclua-o na mensagem. Você também pode reclamar à autoridade de proteção de dados do seu país (no Brasil, a ANPD).',
       ],
     },
@@ -654,7 +655,7 @@ export default {
   consent: {
     label: 'Cookies',
     heading: 'Contar esta visita?',
-    body: 'Se você aceitar, o Google Analytics grava cookies para contar as visitas, as páginas lidas e os cliques que abrem o app. Se recusar, nada é carregado do Google.',
+    body: 'Se você aceitar, o Google Analytics grava cookies para contar as visitas a este site e ao app, as páginas lidas e os cliques que abrem o app. Se recusar, nada é carregado do Google.',
     accept: 'Aceitar',
     decline: 'Recusar',
     settings: 'Configurar cookies',

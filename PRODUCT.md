@@ -40,7 +40,6 @@ Não é um editor online simplificado: a notação e o som são os do próprio c
 - Algumas funções dependem do navegador (por exemplo, as pastas do computador só no Chrome e no Edge).
 - A primeira visita ao app baixa cerca de 5 MB, e os sons cerca de 11 MB a mais na primeira reprodução (medido em 2026-12-15).
 - **Intenção futura, ainda não é fato e não pode ser anunciada como pronta:** um motor próprio, para ter mais desempenho; a versão feita do MuseScore continuaria disponível.
-- **Não decidido:** o ID do Google Analytics.
 
 ## Brand Commitments
 
@@ -50,7 +49,7 @@ Não é um editor online simplificado: a notação e o som são os do próprio c
 - "MuseScore" aparece só em texto, para dizer a origem: sem logotipo, e sem o nome no título, no domínio ou no nome do produto.
 - O código-fonte completo é oferecido no repositório do projeto no GitHub (decisão do usuário em 2026-12-15). O endereço é https://github.com/maxueljunior/NotaviaScore; o repositório mantém o nome antigo.
 - Idiomas da landing: inglês (padrão), português (Brasil), espanhol, francês, alemão, japonês e chinês simplificado.
-- Google Analytics só depois de o visitante aceitar os cookies.
+- Google Analytics só depois de o visitante aceitar os cookies, com uma resposta só para a landing e o app, e nunca com nada da partitura.
 
 ## Evidence on Hand
 

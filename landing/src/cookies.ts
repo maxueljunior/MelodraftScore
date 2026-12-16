@@ -1,5 +1,6 @@
-// What the cookie policy describes and src/scripts/consent.ts writes (task L50). Its own file, with no import.meta.env,
-// so the checks can read it with plain Node.
+// What the cookie policy describes and src/scripts/consent.ts writes (task L50), and the app too, which imports this file
+// (leve/src/consent.ts, L17 of docs/LEVE.md). Its own file, with no import.meta.env, so the checks can read it with plain
+// Node.
 
 /** The answer to the banner, on the landing's whole domain (the landing and the app): "granted" or "denied". */
 export const CONSENT_COOKIE = 'melodraft-consent';
