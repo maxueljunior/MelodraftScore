@@ -10,6 +10,7 @@ export default {
     whatItDoes: 'Was es kann',
     openSource: 'Open Source',
     privacy: 'Datenschutz',
+    cookies: 'Cookie-Richtlinie',
     languages: 'Sprache',
     skip: 'Zu „Was es kann“ springen',
     menu: 'Menü',
@@ -487,7 +488,7 @@ export default {
     },
     facts: {
       cookies: 'Cookies',
-      cookiesAnalytics: 'Nur mit Ja',
+      cookiesAnalytics: '1, mit Ja 3',
       cookiesNone: 'Keine',
       analytics: 'Analyse',
       analyticsValue: 'Opt-in',
@@ -501,29 +502,21 @@ export default {
       heading: 'Ihre Wahl',
       body: [
         'Bei Ihrem ersten Besuch fragt ein Hinweis, ob Google Analytics Cookies setzen darf. „Akzeptieren“ und „Ablehnen“ sind gleich groß, und vor Ihrer Antwort wird in keinem Land etwas von Google geladen.',
-        'Ihre Antwort liegt im lokalen Speicher Ihres Browsers, nicht in einem Cookie, und wird nirgendwohin gesendet. Ändern Sie sie hier oder mit „Cookie-Einstellungen“ am Fuß jeder Seite. Wer nach dem Akzeptieren ablehnt, löscht damit die Cookies von Google Analytics auf dieser Website.',
+        'Ihre Antwort bleibt in diesem Browser und gilt für diese Website und für die Adresse der App. Ändern Sie sie hier oder mit „Cookie-Einstellungen“ am Fuß jeder Seite. Wer nach dem Akzeptieren ablehnt, stoppt Google Analytics und löscht dessen Cookies.',
       ],
-      status: 'Ihre Wahl in diesem Browser:',
-      granted: 'akzeptiert',
-      denied: 'abgelehnt',
-      none: 'noch nicht getroffen',
-      change: 'Wahl ändern',
     },
     analytics: {
       heading: 'Wenn Sie akzeptieren',
       body: [
-        'Diese Website lädt Google Analytics 4, einen Dienst von Google. Es erfasst, welche Seiten Sie hier wann öffnen, von welcher Website Sie kommen, Ihre Sprache, die Art von Gerät und Browser und einen ungefähren Standort (Land und Stadt), den Google aus Ihrer IP-Adresse ableitet. Google Analytics protokolliert und speichert keine IP-Adressen.',
-        'Werbung ist ausgeschaltet: Google Signals und personalisierte Werbung sind deaktiviert, und es wird keine Einwilligung für Werbung erteilt. Die Zahlen zeigen nur, wie viele Menschen die Website besuchen und welche Seiten sie lesen.',
+        'Diese Website lädt Google Analytics 4, einen Dienst von Google. Es erfasst, welche Seiten Sie hier wann öffnen, die Klicks, die die App öffnen, von welcher Website Sie kommen, Ihre Sprache, die Art von Gerät und Browser, die Bildschirmgröße und einen ungefähren Standort (Land und Stadt), den Google aus Ihrer IP-Adresse ableitet. Google Analytics protokolliert und speichert keine IP-Adressen.',
+        'Werbung ist ausgeschaltet: Google Signals und personalisierte Werbung sind deaktiviert, und es wird keine Einwilligung für Werbung erteilt. Die Zahlen zeigen nur, wie viele Menschen die Website besuchen und welche Seiten sie lesen und wie viele zur App weitergehen.',
       ],
-      cookies: 'Die Cookies, die es auf dieser Website setzt:',
-      gaCookie: 'Unterscheidet Besuche aus demselben Browser. Läuft nach 2 Jahren ab.',
-      sessionCookie: 'Speichert den Stand des Besuchs. Läuft nach 2 Jahren ab.',
       google: 'Wie Google Daten von Websites nutzt, die Google-Dienste verwenden',
     },
     declined: {
       heading: 'Wenn Sie ablehnen',
       body: [
-        'Es wird nichts von Google geladen und kein Cookie gesetzt. Die Website funktioniert genauso.',
+        'Es wird nichts von Google geladen und kein Cookie von Google gesetzt; nur Ihre Antwort wird gespeichert. Die Website funktioniert genauso.',
       ],
     },
     none: {
@@ -539,10 +532,109 @@ export default {
         'Diese Seite betrifft diese Website. Die App, die sie öffnet, arbeitet mit Ihren Partituren auf Ihrem eigenen Gerät: Sie werden von dort geöffnet und dort wieder gespeichert, nichts wird hochgeladen.',
       ],
     },
+    policy: 'Zur Cookie-Richtlinie',
     contact: {
       heading: 'Kontakt',
       body: 'Wer für diese Website verantwortlich ist und wohin Sie mit Fragen zum Datenschutz hier schreiben können:',
     },
+  },
+  cookies: {
+    title: 'Cookie-Richtlinie | Melodraft',
+    description: 'Jeder Cookie der Melodraft-Website: wer ihn setzt, wozu er dient und wie lange er bleibt. Wie Sie akzeptieren, ablehnen, Ihre Wahl ändern und löschen.',
+    descriptionNone: 'Die Website von Melodraft setzt keine Cookies. Was die App in Ihrem Browser auf Ihrem eigenen Gerät speichert und wie Sie es löschen.',
+    heading: 'Cookie-Richt\u00adlinie',
+    lead: {
+      analytics: 'Ein Cookie merkt sich Ihre Antwort. Die zwei von Google kommen nur, wenn Sie akzeptieren.',
+      none: 'Diese Website setzt keine Cookies.',
+    },
+    facts: {
+      cookies: 'Cookies',
+      none: 'Keine',
+      ours: 'Von uns',
+      oursValue: '1, Ihre Antwort',
+      google: 'Von Google',
+      googleValue: '2, nur mit Ja',
+      ads: 'Für Werbung',
+      updated: 'Stand',
+    },
+    choice: {
+      heading: 'Ihre Wahl',
+      body: [
+        'Bei Ihrem ersten Besuch fragt ein Hinweis. Vor Ihrer Antwort setzt diese Website in keinem Land Cookies und lädt nichts von Google. „Akzeptieren“ und „Ablehnen“ sind gleich groß, je ein Klick, und die Website funktioniert in beiden Fällen gleich.',
+        'Sie können Ihre Wahl jederzeit ändern, hier oder mit „Cookie-Einstellungen“ am Fuß jeder Seite. Wer nach dem Akzeptieren ablehnt, stoppt Google Analytics sofort und löscht dessen zwei Cookies.',
+      ],
+    },
+    list: {
+      heading: 'Die Cookies',
+      by: 'Gesetzt von',
+      lasts: 'Dauer',
+      ours: 'Melodraft, diese Website',
+      google: 'Google Analytics',
+      consent: {
+        purpose: 'Merkt sich Ihre Antwort auf den Hinweis, damit nicht bei jedem Besuch gefragt wird. Darin steht nur „granted“ (akzeptiert) oder „denied“ (abgelehnt), nichts, was Sie identifiziert.',
+        lasts: '1 Jahr ab Ihrem letzten Besuch',
+      },
+      ga: {
+        purpose: 'Eine Zufallszahl, die Besuche aus demselben Browser unterscheidet. Nur wenn Sie akzeptieren.',
+        lasts: '2 Jahre ab Ihrem letzten Besuch',
+      },
+      session: {
+        purpose: 'Speichert den Stand des Besuchs, damit dessen Seiten zusammen gezählt werden. Nur wenn Sie akzeptieren.',
+        lasts: '2 Jahre ab Ihrem letzten Besuch',
+      },
+      after: [
+        'Alle drei gelten für melodraft.com und die Adressen darunter; Ihr Browser sendet sie deshalb auch an die App unter app.melodraft.com. So kann eine Antwort für beide gelten. Heute verwendet die App Google Analytics nicht.',
+        'Ihr Browser kann diese Zeiten verkürzen: Chrome behält keinen Cookie länger als 400 Tage, und Safari kann sie nach 7 Tagen Nutzung ohne Besuch löschen.',
+      ],
+      privacy: 'Was Google Analytics erfasst',
+    },
+    stored: {
+      heading: 'Gespeichert, aber kein Cookie',
+      body: 'Ihre Antwort liegt auch im lokalen Speicher Ihres Browsers. Dort kann nur die Adresse dieser Website sie lesen, und sie wird nirgendwohin gesendet.',
+      answer: {
+        purpose: 'Eine Kopie Ihrer Antwort, falls der Cookie fehlt. Der Name stammt aus der Zeit, als Melodraft noch Notavia hieß.',
+        lasts: 'Bis Sie oder Ihr Browser sie löschen',
+      },
+    },
+    none: {
+      heading: 'Keine Cookies',
+      body: [
+        'Diese Website setzt keine Cookies und lädt keine Analysewerkzeuge; es gibt also nichts zu akzeptieren oder abzulehnen. Auch den lokalen Speicher Ihres Browsers nutzt sie nicht.',
+      ],
+      privacy: 'Zur Datenschutzseite',
+    },
+    app: {
+      heading: 'Was die App speichert',
+      body: 'Die App ist von dieser Website getrennt und öffnet sich unter app.melodraft.com. Sie setzt keine Cookies und lädt keine Analysewerkzeuge. Für ihre Arbeit speichert sie Folgendes in Ihrem Browser auf Ihrem Gerät und sendet nichts davon irgendwohin:',
+      items: [
+        'Die letzten 10 Partituren, die Sie geöffnet oder gespeichert haben: eine Kopie jeder Datei und ein kleines Bild der ersten Seite.',
+        'Eine Kopie einer Partitur mit nicht gespeicherten Änderungen, alle 5 Minuten, sofern Sie das nicht in den Einstellungen ändern. Sie verschwindet, wenn Sie die Partitur speichern oder schließen.',
+        'Ihre Einstellungen, Tastenkürzel, Paletten und Arbeitsbereiche.',
+        'Die Plugins, die Sie installieren, und den Zugriff, den Sie auf Dateien und Ordner Ihres Computers geben.',
+        'Die Klänge, damit sie nicht erneut heruntergeladen werden.',
+      ],
+      after: 'Alles bleibt, bis Sie oder Ihr Browser es löschen: Safari kann es nach 7 Tagen Nutzung ohne Besuch entfernen. Bewahren Sie wichtige Partituren als Dateien auf Ihrem Gerät auf. „Zuletzt geöffnete Dateien löschen“ im Menü „Datei“ der App entfernt die letzten Partituren. Der nächste Abschnitt erklärt, wie Sie alles löschen.',
+    },
+    remove: {
+      heading: 'So löschen Sie alles',
+      how: 'Jeder Browser zeigt, was jede Website speichert, und lässt es Sie löschen. Suchen Sie melodraft.com:',
+      routes: [
+        'Chrome am Computer: Geben Sie chrome://settings/content/all in die Adressleiste ein.',
+        'Safari auf dem iPhone: Einstellungen › Apps › Safari › Erweitert › Website-Daten.',
+        'Firefox am Computer: Geben Sie about:preferences#privacy in die Adressleiste ein und suchen Sie den Teil zu Cookies.',
+        'Andere Browser: die Datenschutzeinstellungen.',
+      ],
+      again: 'Wenn Sie die Daten von melodraft.com gelöscht haben, fragt der Hinweis beim nächsten Besuch wieder.',
+      app: 'Achtung: Manche Browser zeigen die Website und die App zusammen unter melodraft.com. Wer die Daten der App löscht, löscht auch die letzten Partituren und die Kopien, die sie speichert. Speichern Sie Ihre Partituren vorher als Dateien auf Ihrem Gerät.',
+    },
+    rights: {
+      heading: 'Ihre Rechte',
+      body: [
+        'Google Analytics läuft hier nur mit Ihrer Einwilligung. Sie können sie jederzeit widerrufen, so einfach, wie Sie sie gegeben haben. Das löscht nicht, was schon gezählt wurde. Die mit dem Cookie verknüpften Daten löscht Google Analytics von selbst, spätestens 15 Monate nach Ihrem letzten Besuch; nur die Summen bleiben.',
+        'Gesetze wie die DSGVO in der Europäischen Union und die LGPD in Brasilien erlauben Ihnen zu fragen, welche Daten es über Sie gibt, und sie berichtigen oder löschen zu lassen. Diese Website weiß nicht, wer Sie sind: Um Ihre Besuche in Google Analytics zu finden, brauchen wir die Zahl aus Ihrem Cookie _ga; schreiben Sie sie in Ihre Nachricht. Sie können sich auch bei der Datenschutzbehörde Ihres Landes beschweren.',
+      ],
+    },
+    contact: 'Wer für diese Website verantwortlich ist und wohin Sie zu Cookies oder Ihren Daten schreiben können:',
   },
   notFound: {
     title: 'Seite nicht gefunden | Melodraft',
@@ -564,11 +656,15 @@ export default {
   consent: {
     label: 'Cookies',
     heading: 'Diesen Besuch zählen?',
-    body: 'Wenn Sie akzeptieren, setzt Google Analytics Cookies, um Besuche und gelesene Seiten zu zählen. Wenn Sie ablehnen, wird nichts von Google geladen.',
+    body: 'Wenn Sie akzeptieren, setzt Google Analytics Cookies, um Besuche, gelesene Seiten und Klicks zu zählen, die die App öffnen. Wenn Sie ablehnen, wird nichts von Google geladen.',
     accept: 'Akzeptieren',
     decline: 'Ablehnen',
-    more: 'Datenschutz',
     settings: 'Cookie-Einstellungen',
+    status: 'Ihre Wahl in diesem Browser:',
+    granted: 'akzeptiert',
+    denied: 'abgelehnt',
+    none: 'noch nicht getroffen',
+    change: 'Wahl ändern',
   },
   footer: {
     free: 'Melodraft ist kostenlos und quelloffen. Es gibt keine Anmeldung und kein Bezahlangebot.',

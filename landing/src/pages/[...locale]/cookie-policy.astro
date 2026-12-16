@@ -1,0 +1,265 @@
+---
+// The cookie policy (task L50): the same insert. With PUBLIC_GA_ID it lists every cookie of this website, with the
+// choice beside them; without it there are none, and it says so. Both versions say what the app keeps in the browser.
+// Every name, domain and duration here was read in a browser (scripts/check-consent.mjs reads them again). When what it
+// says changes, change COOKIES_UPDATED in src/cookies.ts too.
+import Base from '../../layouts/Base.astro';
+import ConsentChoice from '../../components/ConsentChoice.astro';
+import Contact from '../../components/Contact.astro';
+import '../../styles/insert.css';
+import { APP_URL, GA_ID } from '../../config';
+import { CONSENT_COOKIE, CONSENT_STORAGE, COOKIES_UPDATED } from '../../cookies';
+import { LANG_TAGS, localePath, localeStaticPaths, stickerNoteParts, t, type Locale } from '../../i18n';
+
+export function getStaticPaths() {
+  return localeStaticPaths();
+}
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const dict = t(locale);
+const ck = dict.cookies;
+const withAnalytics = Boolean(GA_ID);
+const updated = new Intl.DateTimeFormat(LANG_TAGS[locale], { dateStyle: 'medium', timeZone: 'UTC' }).format(
+  new Date(COOKIES_UPDATED),
+);
+// What is kept, one row each. Google's second cookie is named after the measurement ID without its "G-".
+const cookies = [
+  { name: CONSENT_COOKIE, by: ck.list.ours, ...ck.list.consent },
+  { name: '_ga', by: ck.list.google, ...ck.list.ga },
+  { name: `_ga_${GA_ID.slice(2)}`, by: ck.list.google, ...ck.list.session },
+];
+const stored = [{ name: CONSENT_STORAGE, by: ck.list.ours, ...ck.stored.answer }];
+---
+
+<Base locale={locale} page="cookies">
+  <div class="sheet">
+    <article class="insert" aria-labelledby="ck-heading">
+      <p class="insert__spine" aria-hidden="true">
+        <span>Melodraft</span><span>{ck.heading}</span><span>MLD 4.7.6</span>
+      </p>
+
+      <div class="insert__card">
+        <header class="os-head">
+          <h1 class="os-head__heading" id="ck-heading">{ck.heading}</h1>
+          <p class="os-head__lead">{withAnalytics ? ck.lead.analytics : ck.lead.none}</p>
+          <dl class="catalog">
+            {
+              withAnalytics ? (
+                <>
+                  <div><dt>{ck.facts.ours}</dt><dd>{ck.facts.oursValue}</dd></div>
+                  <div><dt>{ck.facts.google}</dt><dd>{ck.facts.googleValue}</dd></div>
+                  <div><dt>{ck.facts.ads}</dt><dd>{ck.facts.none}</dd></div>
+                </>
+              ) : (
+                <div><dt>{ck.facts.cookies}</dt><dd>{ck.facts.none}</dd></div>
+              )
+            }
+            <div><dt>{ck.facts.updated}</dt><dd><time datetime={COOKIES_UPDATED}>{updated}</time></dd></div>
+          </dl>
+        </header>
+
+        {
+          withAnalytics ? (
+            <>
+              <section class="entry" aria-labelledby="ck-choice">
+                <h2 class="entry__heading" id="ck-choice">{ck.choice.heading}</h2>
+                <div class="entry__body">
+                  {ck.choice.body.map((p) => <p>{p}</p>)}
+                  <ConsentChoice locale={locale} />
+                </div>
+              </section>
+
+              <section class="entry" aria-labelledby="ck-list">
+                <h2 class="entry__heading" id="ck-list">{ck.list.heading}</h2>
+                <div class="entry__body">
+                  <ul class="kept">
+                    {cookies.map((c) => (
+                      <li>
+                        <h3 class="kept__name" translate="no">{c.name}</h3>
+                        <p>{c.purpose}</p>
+                        <dl class="kept__facts">
+                          <div><dt>{ck.list.by}</dt><dd>{c.by}</dd></div>
+                          <div><dt>{ck.list.lasts}</dt><dd>{c.lasts}</dd></div>
+                        </dl>
+                      </li>
+                    ))}
+                  </ul>
+                  {ck.list.after.map((p) => <p>{p}</p>)}
+                  <p>
+                    <a class="entry__link" href={`${localePath(locale, 'privacy')}#pv-analytics`}>{ck.list.privacy}</a>
+                  </p>
+                </div>
+              </section>
+
+              <section class="entry" aria-labelledby="ck-stored">
+                <h2 class="entry__heading" id="ck-stored">{ck.stored.heading}</h2>
+                <div class="entry__body">
+                  <p>{ck.stored.body}</p>
+                  <ul class="kept">
+                    {stored.map((c) => (
+                      <li>
+                        <h3 class="kept__name" translate="no">{c.name}</h3>
+                        <p>{c.purpose}</p>
+                        <dl class="kept__facts">
+                          <div><dt>{ck.list.by}</dt><dd>{c.by}</dd></div>
+                          <div><dt>{ck.list.lasts}</dt><dd>{c.lasts}</dd></div>
+                        </dl>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </section>
+            </>
+          ) : (
+            <section class="entry" aria-labelledby="ck-none">
+              <h2 class="entry__heading" id="ck-none">{ck.none.heading}</h2>
+              <div class="entry__body">
+                {ck.none.body.map((p) => <p>{p}</p>)}
+                <p>
+                  <a class="entry__link" href={localePath(locale, 'privacy')}>{ck.none.privacy}</a>
+                </p>
+              </div>
+            </section>
+          )
+        }
+
+        <section class="entry" aria-labelledby="ck-app">
+          <h2 class="entry__heading" id="ck-app">{ck.app.heading}</h2>
+          <div class="entry__body">
+            <p>{ck.app.body}</p>
+            <ul class="marked">
+              {ck.app.items.map((item) => <li>{item}</li>)}
+            </ul>
+            <p>{ck.app.after}</p>
+          </div>
+        </section>
+
+        <section class="entry" aria-labelledby="ck-remove">
+          <h2 class="entry__heading" id="ck-remove">{ck.remove.heading}</h2>
+          <div class="entry__body">
+            <p>{ck.remove.how}</p>
+            <ul class="marked">
+              {ck.remove.routes.map((route) => <li>{route}</li>)}
+            </ul>
+            {withAnalytics && <p>{ck.remove.again}</p>}
+            <p>{ck.remove.app}</p>
+          </div>
+        </section>
+
+        {
+          withAnalytics && (
+            <section class="entry" aria-labelledby="ck-rights">
+              <h2 class="entry__heading" id="ck-rights">{ck.rights.heading}</h2>
+              <div class="entry__body">
+                {ck.rights.body.map((p) => <p>{p}</p>)}
+              </div>
+            </section>
+          )
+        }
+
+        <section class="entry" aria-labelledby="ck-contact">
+          <h2 class="entry__heading" id="ck-contact">{dict.privacy.contact.heading}</h2>
+          <div class="entry__body">
+            <p>{ck.contact}</p>
+            <Contact />
+          </div>
+        </section>
+      </div>
+
+      <!-- The sticker, stamped across the insert's foot: the one action of every page. -->
+      <a class="stamp" href={APP_URL}>
+        <span class="stamp__verb">{dict.cta.stickerVerb}</span>
+        <span class="stamp__name"
+          >{dict.cta.stickerName}<svg class="stamp__arrow" viewBox="0 0 28 20" aria-hidden="true"
+            ><path d="M2 10h21M15 2.5l8 7.5-8 7.5" fill="none" stroke="currentColor" stroke-width="3.6"></path></svg
+          ></span
+        >
+        <span class="stamp__note">{stickerNoteParts(dict.cta.stickerNote).map((part, i) => (i % 2 ? part : <span class="stamp__phrase">{part}</span>))}</span>
+      </a>
+    </article>
+  </div>
+</Base>
+
+<style>
+  /* What is kept in the browser, ruled like a track list: the name as the browser shows it, what it is for, and its two
+     facts in the catalogue's labels. */
+  .kept {
+    margin: 0.2em 0;
+    padding: 0;
+    list-style: none;
+    border-top: 2px solid var(--ink);
+  }
+
+  .kept li {
+    display: grid;
+    gap: 8px;
+    padding: 16px 0 18px;
+    border-bottom: 1px solid var(--ink);
+  }
+
+  /* A list that ends its section leaves the closing line to the section's own rule. */
+  .kept:last-child li:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .kept__name {
+    font-size: 20px;
+    line-height: 1.2;
+    font-weight: 800;
+    font-stretch: 112%;
+    overflow-wrap: anywhere;
+  }
+
+  .kept__facts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 4px 20px;
+    margin: 2px 0 0;
+    font-size: 16px;
+    line-height: 1.4;
+  }
+
+  .kept__facts div {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+  }
+
+  .kept__facts dt {
+    font-size: 11px;
+    font-weight: 700;
+    font-stretch: 120%;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+  }
+
+  .kept__facts dd {
+    margin: 0;
+    font-weight: 700;
+    font-stretch: 100%;
+  }
+
+  .marked {
+    display: grid;
+    gap: 0.5em;
+    margin: 0;
+    padding-left: 1.2em;
+    list-style: square;
+  }
+
+  /* The addresses to type are longer than a narrow phone. */
+  .marked li {
+    overflow-wrap: anywhere;
+  }
+
+  .marked li::marker {
+    color: var(--jacket);
+  }
+</style>

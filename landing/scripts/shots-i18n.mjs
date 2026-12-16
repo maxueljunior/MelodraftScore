@@ -20,6 +20,7 @@ const PAGES = [
   { name: 'home', path: '' },
   { name: 'open-source', path: 'open-source/' },
   { name: 'privacy', path: 'privacy/' },
+  { name: 'cookie-policy', path: 'cookie-policy/' },
   // An address that does not exist: the 404 page, as the server sends it (L10b). `astro preview` has no such
   // page; run against the image (docker run -p 18080:8080 …, base http://localhost:18080) to see it.
   { name: '404', path: 'no-such-page/' },

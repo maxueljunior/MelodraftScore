@@ -1,0 +1,42 @@
+---
+// Who answers for this website and where to write (the privacy page and the cookie policy).
+import { CONTACT_EMAIL, CONTACT_NAME } from '../contact';
+---
+
+<address class="contact">
+  <span class="contact__name">{CONTACT_NAME}</span>
+  <a class="contact__mail" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+</address>
+
+<style>
+  /* Who answers for the website: the name set like a track title, the address under it, between the list rules. */
+  .contact {
+    display: grid;
+    gap: 4px;
+    justify-items: start;
+    margin-top: 0.2em;
+    padding: 12px 0 14px;
+    border-top: 2px solid var(--ink);
+    border-bottom: 1px solid var(--ink);
+    font-style: normal;
+  }
+
+  .contact__name {
+    font-size: clamp(21px, 1.75vw, 25px);
+    line-height: 1.15;
+    font-weight: 800;
+    font-stretch: 78%;
+  }
+
+  .contact__mail {
+    font-size: 17px;
+    font-weight: 700;
+    font-stretch: 104%;
+    color: var(--jacket);
+    overflow-wrap: anywhere;
+  }
+
+  .contact__mail:hover {
+    color: var(--ink);
+  }
+</style>
