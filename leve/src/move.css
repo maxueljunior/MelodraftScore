@@ -1,0 +1,132 @@
+/* Item L16: the notice at the old address (moveOut.ts), a strip like the guide's on Home, and the page at the new one
+   that takes the scores in (moveIn.ts), which covers the app until the person goes on to it */
+.mv-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 2px solid var(--accent-ink);
+  border-bottom: 1px solid var(--rule);
+}
+.mv-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+}
+.mv-words {
+  flex: 1 1 34ch;
+  min-width: 0;
+}
+.mv-strip h2 {
+  margin: 0 0 2px;
+  font-size: calc(16px * var(--ui-scale, 1));
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+  text-wrap: balance;
+}
+.mv-strip p {
+  margin: 0;
+  color: var(--ink-soft);
+  line-height: 1.5;
+  max-width: 65ch;
+}
+.mv-act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.mv-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+  color: var(--accent-ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.mv-link:hover {
+  text-decoration-thickness: 2px;
+}
+.mv-link[hidden] {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .mv-strip .b.ic {
+    align-self: start;
+  }
+}
+
+.mv {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  overflow: auto;
+  background: var(--paper);
+  color: var(--ink);
+}
+.mv-in {
+  width: min(100%, 560px);
+}
+.mv-logo {
+  /* the header's tile (the one rounded tile of the app), larger; on the dark themes, an island (appearance.css) */
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 28px;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--accent-ink);
+}
+.mv-logo .i {
+  width: 40px;
+  height: 40px;
+}
+.mv h1 {
+  margin: 0 0 14px;
+}
+.mv-say {
+  margin: 0 0 20px;
+  max-width: 60ch;
+  color: var(--ink-soft);
+  font-size: calc(15px * var(--ui-scale, 1));
+  line-height: 1.5;
+}
+.mv-added {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 0 24px;
+  border-top: 2px solid var(--ink);
+}
+.mv-added[hidden] {
+  display: none;
+}
+.mv-added div {
+  padding: 10px 12px 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.mv-added dt {
+  color: var(--ink-soft);
+}
+.mv-added dd {
+  margin: 2px 0 0;
+  font-size: calc(22px * var(--ui-scale, 1));
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px) {
+  .mv {
+    place-items: start stretch;
+    padding: 32px 20px;
+  }
+  .mv-added {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

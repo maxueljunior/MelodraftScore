@@ -4,8 +4,13 @@
 import './style.css';
 import { startAppearance } from './appearance';
 import { localeReady } from './i18n';
+import { MOVE_HASH, NEW_ORIGIN } from './moveOrigins';
 
 // the theme, accent, typeface and paper the user chose (Preferences > Appearance), before anything is drawn
 startAppearance();
 
-void localeReady.then(() => import('./main'));
+// Item L16: at the new address, the page that takes in the scores of the old one comes first, so the app reads them
+void localeReady.then(async () => {
+  if (location.origin === NEW_ORIGIN && location.hash === MOVE_HASH) await (await import('./moveIn')).takeIn();
+  await import('./main');
+});

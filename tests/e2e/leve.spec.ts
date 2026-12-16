@@ -17691,4 +17691,237 @@ test.describe('light version', () => {
     expect(leaks).toEqual([]);
   });
 
+  // Item L16: the app moved from https://notavia.pages.dev to https://app.melodraft.com (the same build at both). The
+  // build is served at those very addresses (and at a third one), so the exact checks of the addresses are the ones
+  // that run in production: the old one's notice, the two windows, the file, and what the new one already had.
+  test('the scores of the old address move to the new one, by the two windows or by a file, and nothing is lost', async ({ browser }) => {
+    test.setTimeout(300_000);
+    const OLD = 'https://notavia.pages.dev/';
+    const NEW = 'https://app.melodraft.com/';
+    const OTHER = 'https://other.example/';
+    const served = async (context: import('@playwright/test').BrowserContext) => {
+      await context.route(/^https:\/\/(notavia\.pages\.dev|app\.melodraft\.com)\//, async (route) => {
+        const at = new URL(route.request().url());
+        // (a file still coming when the page closes is dropped)
+        await route
+          .fetch({ url: new URL(at.pathname.slice(1) + at.search, url).href })
+          .then((response) => route.fulfill({ response }))
+          .catch(() => {});
+      });
+      await context.route(/^https:\/\/other\.example\//, (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>other</title><p>other</p>' }));
+    };
+    const home = async (page: Page, at: string) => {
+      await page.goto(at);
+      await expect(page.locator('#app')).toHaveAttribute('data-area', 'home', { timeout: 60_000 });
+      await expect(page.getByRole('heading', { name: 'Partituras', level: 1 })).toBeVisible();
+    };
+    /** Keeps in this address's browser storage what the app keeps there (the stores of recent.ts, autosave.ts and userPlugins.ts) */
+    const keep = (page: Page, data: { scores?: [string, string, number, number[]][]; copies?: [string, string][]; plugins?: [string, string][]; settings?: Record<string, string> }) =>
+      page.evaluate(async (d) => {
+        const put = (db: string, store: string, key: string, entries: object[]) =>
+          new Promise<void>((resolve, reject) => {
+            const request = indexedDB.open(db, 1);
+            request.onupgradeneeded = () => request.result.createObjectStore(store, { keyPath: key });
+            request.onerror = () => reject(request.error);
+            request.onsuccess = () => {
+              const tx = request.result.transaction(store, 'readwrite');
+              for (const e of entries) tx.objectStore(store).put(e);
+              tx.oncomplete = () => (request.result.close(), resolve());
+              tx.onerror = () => reject(tx.error);
+            };
+          });
+        await put('notavia-leve', 'recent', 'id', (d.scores ?? []).map(([id, name, opened, bytes]) => ({ id, name, modified: opened, opened, pages: 1, file: new Blob([new Uint8Array(bytes)]) })));
+        await put('notavia-leve-autosave', 'copies', 'id', (d.copies ?? []).map(([id, text]) => ({ id, name: `${id}.mscz`, saved: 1, bytes: new TextEncoder().encode(text).buffer })));
+        await put('notavia-leve-plugins', 'files', 'path', (d.plugins ?? []).map(([path, text]) => ({ path, blob: new Blob([text]) })));
+        for (const [key, value] of Object.entries(d.settings ?? {})) localStorage.setItem(key, value);
+      }, data);
+    const recentNames = (page: Page) => page.locator('#recent .rec-name').allTextContents();
+    const stored = (page: Page) =>
+      page.evaluate(async () => {
+        const all = (db: string, store: string) =>
+          new Promise<unknown[]>((resolve, reject) => {
+            const request = indexedDB.open(db, 1);
+            request.onupgradeneeded = () => request.result.createObjectStore(store, { keyPath: store === 'files' ? 'path' : 'id' });
+            request.onerror = () => reject(request.error);
+            request.onsuccess = () => {
+              const get = request.result.transaction(store, 'readonly').objectStore(store).getAll();
+              get.onsuccess = () => (request.result.close(), resolve(get.result as unknown[]));
+            };
+          });
+        const scores = (await all('notavia-leve', 'recent')) as { name: string; file: Blob }[];
+        return {
+          scores: Object.fromEntries(await Promise.all(scores.map(async (s) => [s.name, s.file.size] as const))),
+          copies: ((await all('notavia-leve-autosave', 'copies')) as { id: string }[]).map((c) => c.id).sort(),
+          plugins: ((await all('notavia-leve-plugins', 'files')) as { path: string }[]).map((p) => p.path).sort(),
+          settings: Object.fromEntries(Object.keys(localStorage).filter((k) => /^(leve\.|notavia-)/.test(k)).sort().map((k) => [k, localStorage.getItem(k)])),
+        };
+      });
+    const triumph = [...readFileSync(TRIUMPH)];
+    const repeats = [...readFileSync(SECOND)];
+
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await served(context);
+    const errors: string[] = [];
+    context.on('weberror', (e) => errors.push(e.error().message));
+    // The new address already has a score (by the same file as one at the old address, under another name), a setting
+    // and a plugin of its own: they stay as they are
+    const fresh = await context.newPage();
+    await home(fresh, NEW);
+    await keep(fresh, {
+      scores: [['triumph.mscz\u000099\u00001', 'Já estava aqui.mscz', 5, repeats]],
+      settings: { 'leve.shortcuts': '{"here":"Ctrl+1"}', 'leve.userPlugins': '[{"uri":"musescore://extensions/here","actions":[]}]' },
+    });
+    await fresh.reload();
+    await expect(fresh.locator('#recent')).toBeVisible();
+    // No notice at the new address, and the app stays out of search results at both, with the iPhone's icon
+    await expect(fresh.locator('.mv-strip')).toHaveCount(0);
+    await expect(fresh.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+    expect(
+      await fresh.evaluate(async () => {
+        const response = await fetch(document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')!.href);
+        const bitmap = await createImageBitmap(await response.blob());
+        return [response.headers.get('content-type'), bitmap.width, bitmap.height];
+      }),
+    ).toEqual(['image/png', 180, 180]);
+    const before = await stored(fresh);
+
+    const old = await context.newPage();
+    await home(old, OLD);
+    await keep(old, {
+      scores: [
+        ['triumph.mscz\u000099\u00001', 'triumph.mscz', 30, triumph],
+        ['repeats.mscz\u00001\u00001', 'repeats.mscz', 20, repeats],
+      ],
+      copies: [['copy-1', 'copy one']],
+      plugins: [['plugins/hello.qml', 'import MuseScore 3.0\nMuseScore {}']],
+      settings: {
+        'leve.shortcuts': '{"there":"Ctrl+2"}',
+        'leve.prefs.app': '{"autoSave":false}',
+        'notavia-playback': '{"metronome":true}',
+        'leve.userPlugins': '[{"uri":"musescore://extensions/there","actions":[]}]',
+        'leve.pluginsFolder': 'My plugins',
+      },
+    });
+    await old.reload();
+    const strip = old.locator('.mv-strip');
+    await expect(strip.getByRole('heading', { name: 'O Melodraft tem um endereço novo: app.melodraft.com' })).toBeVisible();
+    // (with a plugins folder set, the app reads its plugins again when it starts, and writes their list)
+    await expect.poll(async () => (await stored(old)).settings['leve.userPlugins']).toContain('"main":"plugins/hello.qml"');
+    const oldBefore = await stored(old);
+
+    // A third address that opens the new one and sends it scores is not heard
+    const other = await context.newPage();
+    await other.goto(OTHER);
+    const [forged] = await Promise.all([
+      context.waitForEvent('page'),
+      other.evaluate((target) => {
+        const w = window.open(target, '_blank')!;
+        const data = { scores: [], copies: [{ id: 'forged', name: 'forged.mscz', saved: 1, bytes: new ArrayBuffer(4) }], plugins: [], settings: [['leve.forged', '1']] };
+        const timer = setInterval(() => {
+          for (const to of ['*', 'https://app.melodraft.com']) w.postMessage({ melodraftMove: 'data', data }, to);
+        }, 200);
+        setTimeout(() => clearInterval(timer), 6000);
+      }, `${NEW}#move`),
+    ]);
+    await expect(forged.locator('.mv-say')).toHaveText('Recebendo suas partituras, plugins e configurações do endereço anterior…');
+    await forged.waitForTimeout(7000);
+    await expect(forged.locator('.mv-added')).toBeHidden();
+    await forged.getByRole('button', { name: 'Abrir o Melodraft' }).click();
+    await expect(forged.locator('#recent')).toBeVisible();
+    expect(await stored(forged)).toEqual(before);
+    await forged.close();
+    await other.close();
+
+    // Move: the new address opens, takes them in, and says what it added
+    const [moved] = await Promise.all([context.waitForEvent('page'), strip.getByRole('button', { name: 'Levar para app.melodraft.com' }).click()]);
+    expect(moved.url()).toBe(`${NEW}#move`);
+    await expect(moved.locator('.mv-say')).toHaveText('Pronto. Nada do que já estava aqui foi substituído.', { timeout: 30_000 });
+    await expect(moved.locator('.mv-added')).toHaveText(/Partituras\s*1\s*Cópias não salvas\s*1\s*Plugins\s*1\s*Configurações\s*3/);
+    await expect(strip.locator('p')).toHaveText('Pronto: suas partituras, plugins e configurações estão também em app.melodraft.com. Nada foi apagado aqui.');
+    await expect(strip.getByRole('link', { name: 'Abrir app.melodraft.com' })).toHaveAttribute('href', `${NEW}#move`);
+    await moved.getByRole('button', { name: 'Abrir o Melodraft' }).click();
+    expect(moved.url()).toBe(NEW);
+    await expect(moved.locator('#recent')).toBeVisible();
+    // (the old address's triumph is the same file as the one already here: that one stays)
+    expect(await recentNames(moved)).toEqual(['repeats', 'Já estava aqui']);
+    const after = await stored(moved);
+    // The list of the user's plugins keeps the one here and has the one that came (the app reads the list again from the files)
+    expect(after.settings['leve.userPlugins']).toContain('"uri":"musescore://extensions/here"');
+    expect(after.settings['leve.userPlugins']).toContain('"main":"plugins/hello.qml"');
+    delete after.settings['leve.userPlugins'];
+    expect(after).toEqual({
+      // the score already here under the same file keeps its name and file
+      scores: { 'Já estava aqui.mscz': repeats.length, 'repeats.mscz': repeats.length },
+      copies: ['copy-1'],
+      plugins: ['plugins/hello.qml'],
+      settings: {
+        'leve.autosave': '1',
+        'leve.prefs.app': '{"autoSave":false}',
+        // kept as it was here
+        'leve.shortcuts': '{"here":"Ctrl+1"}',
+        'notavia-playback': '{"metronome":true}',
+        ...Object.fromEntries(Object.entries(before.settings).filter(([k]) => !['leve.shortcuts', 'leve.userPlugins'].includes(k))),
+      },
+    });
+    // A score that came opens from the list
+    await moved.locator('#recent .rec-name', { hasText: 'repeats' }).click();
+    await expect(moved.locator('#app')).toHaveAttribute('data-area', 'score', { timeout: 60_000 });
+    await expect(moved.locator('#score')).toHaveAttribute('data-pages', /^[1-9]/, { timeout: 60_000 });
+    // Nothing changed at the old address
+    expect(await stored(old)).toEqual(oldBefore);
+
+    // The file: downloaded at the old address, chosen at the new one in another browser (nothing there yet)
+    const [download] = await Promise.all([old.waitForEvent('download'), strip.getByRole('button', { name: 'Baixar um arquivo' }).click()]);
+    expect(download.suggestedFilename()).toBe('melodraft-data.melodraft');
+    await expect(strip.locator('p')).toHaveText('“melodraft-data.melodraft” foi baixado. Agora abra app.melodraft.com e escolha esse arquivo lá.');
+    const file = test.info().outputPath(download.suggestedFilename());
+    await download.saveAs(file);
+    const elsewhere = await browser.newContext({ locale: 'pt-BR' });
+    await served(elsewhere);
+    const iphone = await elsewhere.newPage();
+    await iphone.goto(`${NEW}#move`);
+    await expect(iphone.locator('.mv-say')).toHaveText(/^Escolha o arquivo “melodraft-data\.melodraft”/);
+    const chooser = iphone.waitForEvent('filechooser');
+    await iphone.getByRole('button', { name: 'Escolher o arquivo…' }).click();
+    // (first a file that is not it)
+    await (await chooser).setFiles(TRIUMPH);
+    await expect(iphone.locator('.mv-say')).toHaveText(/^Este não é o arquivo das suas partituras/);
+    const chooser2 = iphone.waitForEvent('filechooser');
+    await iphone.getByRole('button', { name: 'Escolher o arquivo…' }).click();
+    await (await chooser2).setFiles(file);
+    await expect(iphone.locator('.mv-added')).toHaveText(/Partituras\s*2\s*Cópias não salvas\s*1\s*Plugins\s*1\s*Configurações\s*4/, { timeout: 30_000 });
+    await iphone.getByRole('button', { name: 'Abrir o Melodraft' }).click();
+    await expect(iphone.locator('#recent')).toBeVisible();
+    expect(await recentNames(iphone)).toEqual(['triumph', 'repeats']);
+    const there = await stored(iphone);
+    expect(there.scores).toEqual({ 'triumph.mscz': triumph.length, 'repeats.mscz': repeats.length });
+    expect(there.settings['leve.shortcuts']).toBe('{"there":"Ctrl+2"}');
+    // (the computer's plugins folder stays behind: its leave to read was given to the old address)
+    expect(there.settings['leve.pluginsFolder']).toBeUndefined();
+    await elsewhere.close();
+    // The same file chosen in the app's own Open (the app installed on an iPhone has no address to type)
+    const installed = await browser.newContext({ locale: 'pt-BR' });
+    await served(installed);
+    const app = await installed.newPage();
+    await withFileInput(app);
+    await home(app, NEW);
+    const opening = app.waitForEvent('filechooser');
+    await app.getByRole('button', { name: 'Abrir outra…' }).click();
+    await (await opening).setFiles(file);
+    await expect(app.locator('.mv-added')).toHaveText(/Partituras\s*2\s*/, { timeout: 30_000 });
+    await app.getByRole('button', { name: 'Abrir o Melodraft' }).click();
+    await expect(app.locator('#recent')).toBeVisible();
+    expect(await recentNames(app)).toEqual(['triumph', 'repeats']);
+    await installed.close();
+
+    // The notice's cross hides it for good, and the app goes on there
+    await strip.getByRole('button', { name: 'Esconder (este endereço continua funcionando)' }).click();
+    await expect(old.locator('.mv-strip')).toHaveCount(0);
+    await old.reload();
+    await expect(old.locator('#recent')).toBeVisible();
+    await expect(old.locator('.mv-strip')).toHaveCount(0);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
 });

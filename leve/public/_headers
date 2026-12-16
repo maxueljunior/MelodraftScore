@@ -2,6 +2,10 @@
 # Every address the app asks for in these folders is versioned: by the file name (assets/, sound/) or by ?v=<hash>
 # from res/manifest.json (engine/, res/, audio/, export/, video/). So the browser keeps them for a year without
 # asking. The page, res/manifest.json and the rest are asked again each time (an ETag answers 304 when unchanged).
+# Item L16: and no address of the app goes to search results (the landing, melodraft.com, is another project).
+
+/*
+  X-Robots-Tag: noindex
 
 /
   Cache-Control: no-cache

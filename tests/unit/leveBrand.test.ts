@@ -108,6 +108,9 @@ const OLD_NAMES: Record<string, string[]> = {
   // localStorage (and sessionStorage, #medir)
   'leve/src/main.ts': ['notavia-open', 'notavia-playback', 'notavia-save', 'notavia-save'],
   'leve/src/mixer.ts': ['notavia-mixer', 'notavia-sound-flags-warning'],
+  // Item L16: the three stores above, read at the old address and added to at the new one; and the old address itself
+  'leve/src/move.ts': ['notavia-leve', 'notavia-leve-autosave', 'notavia-leve-plugins'],
+  'leve/src/moveOrigins.ts': ['https://notavia.pages.dev'],
   'leve/src/appPrefs.ts': ['notavia-mixer', 'notavia-playback', 'notavia-sound-flags-warning'],
   'leve/src/measure.ts': ['notavia-medir'],
   // Cache Storage: the sounds already downloaded

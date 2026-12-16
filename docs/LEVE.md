@@ -70,8 +70,9 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
 
-- [ ] **L16. As partituras de `notavia.pages.dev` em `app.melodraft.com` [Opus]**: aviso no endereço antigo, passagem entre as janelas, arquivo de reserva, `apple-touch-icon` e `noindex`. Começado no branch `leve-l16-partituras` (registro, L16 e L17).
+- [ ] **L16. As partituras de `notavia.pages.dev` em `app.melodraft.com` [Opus]**: INACABADO (agente parado pelo usuário em 2026-12-16): a passagem, o arquivo de reserva, os textos, o `apple-touch-icon`, o `noindex` e os testes estão escritos no `main`, mas os testes não foram conferidos até o fim. Rodar `npm test`, `npm run build:leve` e `npm run test:leve`, corrigir e fechar (registro, L16 e L17).
 - [ ] **L17. O Analytics no app, depois do L16 [Opus]**: só após Aceitar, uma escolha só com a landing, nada da partitura enviado; pode mexer nos textos de cookies e privacidade de `landing/` (registro, L16 e L17).
+- [ ] **L16b. A passagem do L16 conferida fora do Chromium [Opus]**: depois de publicar, nos dois endereços de verdade: Safari, Firefox e o iPhone (o app instalado e o arquivo pelo Abrir); só foi testada no Chromium, com os endereços servidos pelo Playwright (registro, L16).
 
 *Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
 

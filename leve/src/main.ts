@@ -84,6 +84,7 @@ import {
   type PluginAction,
 } from './plugins';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, updateRecent, type Recent } from './recent';
+import { OLD_ORIGIN, isMoveFile } from './moveOrigins';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 import type { GuideSignal } from './guide';
 
@@ -3039,9 +3040,20 @@ async function pickFile(): Promise<void> {
   await openFile(file, file.name, recentId(file), file.lastModified, undefined, handle);
 }
 $('#open').addEventListener('click', () => void pickFile());
+/** Item L16: the file of the scores downloaded at the old address, chosen in Open or dropped (the app installed on an
+ *  iPhone has no address to type, only its Open), goes to the page that takes them in, and then the app starts again
+ *  to read them; any other file opens as a score */
+async function openChosen(file: File): Promise<void> {
+  if (await isMoveFile(file)) {
+    const { takeIn } = await import('./moveIn');
+    if (await takeIn(file)) location.reload();
+    return;
+  }
+  await openFile(file, file.name, recentId(file), file.lastModified);
+}
 fileInput.addEventListener('change', () => {
   const file = fileInput.files?.[0];
-  if (file) void openFile(file, file.name, recentId(file), file.lastModified);
+  if (file) void openChosen(file);
   fileInput.value = '';
 });
 document.addEventListener('dragover', (event) => {
@@ -3065,7 +3077,7 @@ document.addEventListener('drop', (event) => {
     void import('./pluginsPage').then(({ installGiven }) => installGiven(given));
     return;
   }
-  if (file) void openFile(file, file.name, recentId(file), file.lastModified);
+  if (file) void openChosen(file);
 });
 
 // --- Panels
@@ -7448,6 +7460,8 @@ $('#guide-strip-hide').addEventListener('click', () => {
 
 // --- Start
 
+// Item L16: at the old address, Home's notice that the app moved, with the way to take the scores there
+if (location.origin === OLD_ORIGIN) void import('./moveOut').then(({ showMoveNotice }) => showMoveNotice());
 showPanel();
 showZoom();
 showOrientation();
