@@ -235,6 +235,226 @@ export default {
     },
     license: '阅读 GNU General Public License v3.0（英文）',
   },
+  // The guide pages (task L41), written for what people search for in this language. Only the facts of en.ts.
+  guides: {
+    heading: '单曲',
+    intro: '一页回答一个问题。',
+    pages: {
+      mscz: {
+        title: '在浏览器中免费打开 .mscz 文件 | Notavia',
+        description: '在线打开 .mscz 乐谱，电脑、平板和手机都能用。查看、播放、编辑，再保存回去。免费，无需注册。',
+        // A word joiner inside 打开: the heading never breaks the word in two.
+        heading: '用浏览器打⁠开 .mscz 文件',
+        lead: '查看乐谱、播放、修改，再保存回去，无需安装任何东西。',
+        link: '打开 .mscz 文件',
+        facts: [
+          { term: '可打开', value: '.mscz' },
+          { term: '可保存', value: '.mscz' },
+          { term: '价格', value: '免费' },
+          { term: '注册', value: '无需' },
+        ],
+        figure: {
+          alt: 'Notavia 打开了 ode-to-joy.mscz 并正在播放：排好版的乐谱，播放光标位于第一小节末尾，旁边是符号面板。',
+          caption: '在 Notavia 中打开并播放的 .mscz 文件。',
+        },
+        entries: [
+          {
+            heading: '如何打开',
+            steps: [
+              '打开 Notavia，首先看到的是你的乐谱。',
+              '点击“打开其他文件”，选择 .mscz 文件。在电脑上，也可以把文件拖到页面上。',
+              '乐谱会像印刷的一样按页显示。点击播放即可聆听，也可以直接开始编辑。',
+            ],
+          },
+          {
+            heading: '同样的页面',
+            body: [
+              '.mscz 文件是由 MuseScore Studio 保存的乐谱。Notavia 基于 MuseScore Studio 4.7.6 的源代码构建，因此读取文件、排出页面的正是该程序自身的引擎。',
+              '旧版本保存的文件也能打开。',
+            ],
+          },
+          {
+            heading: '保存回去',
+            body: [
+              '保存时，会把 .mscz 文件写入你的设备。在电脑上的 Chrome 和 Edge 中，你可以选择保存位置；在其他浏览器中，文件会进入下载文件夹。不会上传任何内容。',
+              '你也可以把乐谱导出为 PDF、MusicXML、MIDI 或音频。',
+            ],
+          },
+        ],
+        question: {
+          q: '打开 .mscz 文件需要安装软件吗？',
+          a: '不需要。Notavia 自己就能在浏览器中打开文件。它没有 Muse Sounds 和 VST 插件，所以用到它们的乐谱会用 Notavia 自带的音色播放。',
+        },
+      },
+      chromebook: {
+        title: 'Chromebook 上的免费在线打谱软件 | Notavia',
+        description: '适用于 Chromebook 的在线打谱软件，功能完整，就在浏览器标签页里。写谱、播放、打印和导出。免费，无需注册，无需安装。',
+        heading: 'Chromebook 上的打谱软件',
+        lead: '在浏览器标签页中打开：无需安装，也无需创建账户。',
+        link: '在 Chromebook 上写谱',
+        facts: [
+          { term: '运行环境', value: '浏览器' },
+          { term: '首次访问', value: '约 5 MB' },
+          { term: '价格', value: '免费' },
+          { term: '注册', value: '无需' },
+        ],
+        figure: {
+          alt: 'Notavia 的新建乐谱窗口，显示模板：从通用到管弦乐的八个类别，以及页面预览。',
+          caption: '从 41 个模板之一新建乐谱。',
+        },
+        entries: [
+          {
+            heading: '无需安装',
+            body: [
+              '学校或单位的 Chromebook 可能不允许你添加软件。Notavia 是一个网页：打开就能开始写谱。',
+              '首次访问下载约 5 MB，第一次播放时还要再下载约 11 MB 的音色。之后会从浏览器缓存中打开。打开时仍需要联网。',
+            ],
+          },
+          {
+            heading: '功能完整的打谱软件',
+            body: [
+              '音符、连音、力度记号、歌词、和弦符号和分谱，还有播放和混音器。菜单和快捷键来自桌面软件 MuseScore Studio 4.7.6，Notavia 正是基于它的源代码构建的。',
+              '第一次打谱？应用里有一份约五分钟的向导，带你完成第一份乐谱。',
+            ],
+          },
+          {
+            heading: '交作业',
+            body: ['把乐谱保存在 Chromebook 上，打印出来，或导出为 PDF、MusicXML、MIDI 或 MP3。不会上传任何内容。'],
+          },
+        ],
+        question: {
+          q: '能在学校管理的 Chromebook 上用吗？',
+          a: '只要学校允许浏览器打开这个页面，应该就能用：不需要添加扩展程序，也不需要添加软件。Notavia 已在电脑上的 Chrome 中检查过，还没有在 Chromebook 上检查过。',
+        },
+      },
+      tablet: {
+        title: 'iPad 和平板上的免费打谱软件 | Notavia',
+        description: '在 iPad 或其他平板上，用手指或触控笔写谱。在浏览器中运行的功能完整的打谱软件。免费，无需注册，无需安装。',
+        heading: 'iPad 和平板上的打谱软件',
+        lead: '用手指或触控笔，在浏览器中写谱。',
+        link: '在 iPad 或平板上写谱',
+        facts: [
+          { term: '输入方式', value: '手指或触控笔' },
+          { term: '运行环境', value: '浏览器' },
+          { term: '价格', value: '免费' },
+          { term: '注册', value: '无需' },
+        ],
+        figure: {
+          alt: 'Notavia 在横放的 iPad 大小的窗口中输入音符：工具栏下面是一排大按键，有 C 到 B 的音符、休止符和箭头，再往下是乐谱。',
+          caption: '在 iPad 大小的窗口中，用触控按键输入音符。',
+        },
+        entries: [
+          {
+            heading: '为手指准备的按键',
+            body: [
+              '先选时值，再点音名，或点五线谱上要放音符的位置。箭头可以把音符上移或下移，还有输入休止符和删除的按键。',
+              '在触摸屏上，按钮会更大，长按会打开右键菜单，触控笔的用法和鼠标一样。',
+            ],
+          },
+          {
+            heading: '文件留在你手里',
+            body: ['从平板上打开 .mscz 或 MusicXML 文件，完成后再保存回去。在 Safari 中，保存的文件会进入下载文件夹。不会上传任何内容。'],
+          },
+          {
+            heading: '使用前须知',
+            body: [
+              'Safari 不向网页提供 MIDI，所以 MIDI 键盘在那里不能用。',
+              '测试过 Notavia 的设备是 iPhone，使用 Safari。平板界面是在电脑浏览器中按 iPad 的大小检查的，还没有在 iPad 上检查过。',
+            ],
+          },
+        ],
+        question: {
+          q: 'App Store 里有可以下载的应用吗？',
+          a: '没有。Notavia 在浏览器中运行，不需要从商店下载任何东西。打开页面就能开始写谱。',
+        },
+      },
+      export: {
+        title: '把乐谱导出为 PDF、MIDI 或 MP3，免费 | Notavia',
+        description: '在浏览器中把 .mscz 或 MusicXML 乐谱转换为 PDF、MIDI、MP3、WAV 等格式。不会上传任何内容。免费，无需注册。',
+        heading: '把乐谱导出为 PDF、MIDI 或 MP3',
+        lead: '在浏览器标签页中打开乐谱，导出成你需要的格式。',
+        link: '导出为 PDF、MIDI 或 MP3',
+        facts: [
+          { term: '页面', value: 'PDF、PNG、SVG' },
+          { term: '声音', value: 'MP3、WAV、MIDI' },
+          { term: '价格', value: '免费' },
+          { term: '注册', value: '无需' },
+        ],
+        figure: {
+          alt: '乐谱上方的 Notavia 导出窗口：左边是要导出的分谱，右边是格式（PDF）及其设置。',
+          caption: '导出窗口：选择分谱，选择格式。',
+        },
+        entries: [
+          {
+            heading: '如何导出',
+            steps: [
+              '打开 Notavia，再打开你的乐谱：.mscz、MusicXML、MIDI 等。',
+              '点击“导出”，选择格式和分谱。',
+              '点击窗口中的“导出…”。文件会保存到你的设备上。',
+            ],
+          },
+          {
+            heading: 'PDF，用于纸面',
+            body: [
+              '可以导出整份乐谱，也可以把每个分谱导出为单独的文件，或把所有分谱放进同一个文件。PNG 和 SVG 会把每一页导出为图片。',
+              '想马上打印，就用“打印”：它会打开浏览器的打印对话框。',
+            ],
+          },
+          {
+            heading: 'MIDI 和 MusicXML，用于其他软件',
+            body: ['MIDI 把音符带到音序器，MusicXML 把乐谱带到其他打谱软件。还有 MEI、MNX、盲文和 LRC。'],
+          },
+          {
+            heading: '音频和视频',
+            body: ['MP3、WAV、OGG、FLAC 和 AAC，声音与你在应用里听到的一样，还有乐谱播放时的 MP4 视频。制作视频所需的时间是音乐时长的数倍。'],
+          },
+        ],
+        question: {
+          q: '转换时会上传我的乐谱吗？',
+          a: '不会。文件在你的浏览器中、在你自己的设备上生成，不会上传任何内容。',
+        },
+      },
+      musicxml: {
+        title: '把 MusicXML 转换为可编辑的乐谱，免费 | Notavia',
+        description: '在浏览器中打开 MusicXML 文件（.musicxml、.xml 或 .mxl），得到可以播放、编辑和打印的乐谱。免费，无需注册，无需安装。',
+        heading: '把 MusicXML 转换为可编辑的乐谱',
+        lead: '在浏览器中打开文件，它就变成一页页乐谱，可以播放，也可以修改。',
+        link: '把 MusicXML 转换为乐谱',
+        facts: [
+          { term: '可打开', value: '.musicxml、.xml、.mxl' },
+          { term: '可保存', value: '.mscz' },
+          { term: '价格', value: '免费' },
+          { term: '注册', value: '无需' },
+        ],
+        figure: {
+          alt: 'Notavia 打开了 ode-to-joy.musicxml：乐谱中选中了一个小节，旁边的属性面板显示可以修改的内容。',
+          caption: '在 Notavia 中打开的 MusicXML 文件，选中了一个小节。',
+        },
+        entries: [
+          {
+            heading: '如何转换',
+            steps: [
+              '打开 Notavia，点击“打开其他文件”，选择 .musicxml、.xml 或 .mxl 文件。',
+              '修改需要改的地方：音符、调号、拍号、歌词、和弦符号、乐器、分谱和版面。',
+              '保存为 .mscz，或导出为 PDF、MIDI、音频，也可以再导出为 MusicXML。',
+            ],
+          },
+          {
+            heading: '文件从哪里来',
+            body: ['MusicXML 是打谱软件之间交换乐谱所用的格式。如果你的软件能导出这种格式，就可以用这个文件把乐谱带到 Notavia。'],
+          },
+          {
+            heading: '检查一遍',
+            body: ['MusicXML 记录的更多是音符，而不是页面，所以间距和换行可能与原来的软件不同。打印前请检查一下。'],
+          },
+        ],
+        question: {
+          q: '能识别 PDF 或乐谱照片吗？',
+          a: '不能。Notavia 打开的是包含音符本身的文件，例如 MusicXML、MIDI 和 .mscz。它不能从 PDF 或图片中识别乐谱。',
+        },
+      },
+    },
+  },
   privacy: {
     title: '隐私 | Notavia',
     description: 'Notavia 网站会记录你的哪些信息：除非你接受 Google Analytics 的 Cookie，否则什么都不记录。以及如何更改你的选择。',

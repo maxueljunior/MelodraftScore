@@ -8,7 +8,7 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 **Ao começar o `/landing`, o orquestrador lembra o usuário da lista "Pendentes com o usuário" (logo abaixo), em poucas linhas, antes da primeira tarefa (pedido do usuário em 2026-12-13).**
 
-**L41** (sozinha): as páginas de intenção nos seis idiomas (o que falta fazer no código está no "Estado" da L40). Por último a **L37** de novo, sem abrir lote nem auditoria nova (decisão de 2026-11-18); ela cobre a rodada 21st.dev e tudo o que veio depois. Feita a L37, a próxima é a L11.
+**L37** de novo (sozinha), sem abrir lote nem auditoria nova (decisão de 2026-11-18); ela cobre a rodada 21st.dev e tudo o que veio depois, com as páginas de intenção nos sete idiomas. Feita a L37, a próxima é a L11.
 
 ### Pendentes com o usuário (lembrar a cada `/landing`)
 
@@ -184,7 +184,7 @@ A L11 espera porque a landing só vai ao ar quando o usuário decidir soltá-la,
   *Conferir:*
   - `npm run build` (chaves completas), `check:seo`, `check:notices`, `check-nobreak` nos sete idiomas;
   - `shots-i18n` das páginas novas, sem texto estourado em de, ja e zh-cn;
-  - `check-first-screen` contra o build de antes.
+  - `check-first-screen` contra o build de antes. **Feita** (ver "Estado").
 - **L42, sozinha. A landing da versão leve (decisão de 2026-12-15).** Sem redesenhar; o vídeo e as capturas são da L43.
   1. **Destino:** o endereço padrão do app passa a ser `https://notavia.pages.dev` (a variável `PUBLIC_APP_URL` continua mandando).
   2. **Aparelhos:** "Plays on desktop and tablet. / Phones: not yet." e todo lugar que diga o mesmo (aviso, faixa, fim da contracapa, Lado C, `open-source`, JSON-LD, `llms.txt`, descrições, `og:image`, 404) passam a dizer computador, tablet e celular. Sem prometer "qualquer celular": o aparelho medido de verdade foi o iPhone.
@@ -377,3 +377,12 @@ Antes de devolver PRONTO: atualize "Próxima tarefa" e acrescente uma linha em "
   **Sem teste em aparelho:** nem iPad nem Chromebook. A página do iPad diz que o aparelho testado foi um iPhone; a do Chromebook, que a conferência foi no Chrome de um computador. Quando houver o teste, trocar as duas frases.
 
   *Conferido:* `npm run build`, `check:seo`, `check:notices` e `check:consent` (45 de 45); `check-nobreak` nos sete idiomas; `check-focus` em inglês (470 anéis; achou o anel do carimbo sumindo sobre a barra cobalto da captura, corrigido com a faixa de papel do adesivo); `check-clip`; `impeccable detect` em `landing/src` só com o "gradient text" já aprovado; capturas das cinco páginas e do bloco em 1440, 820 e 390, vistas. O `check-focus` nos outros seis idiomas não foi rodado: neles nada aparece de novo.
+- **L41 (2026-12-16):** as cinco páginas de intenção nos seis idiomas. Os sete idiomas têm agora as mesmas páginas, o bloco na página principal, os links do rodapé, o `hreflang` recíproco e o seletor que leva à mesma página na outra língua.
+
+  **Os textos:** em `guides`, em cada dicionário, com o termo de busca de cada língua ("editor de partituras", "éditeur de partitions", "Notensatzprogramm", "楽譜作成ソフト", "打谱软件") e só as afirmações da tabela da L40. Os botões citados têm o nome que o app mostra em cada língua (`leve/src/i18n.ts` e `leve/src/locales/`): se o app mudar um nome, mudar aqui também. `guides` agora é obrigatório no tipo `Dict`, e a lista de idiomas com guias (`GUIDE_LOCALES`) deixou de existir.
+
+  **Quebras corrigidas:** "Notensatzprogr / amm" no título de duas páginas em alemão e "Confidentialité" na página de privacidade em francês, a 360 px (esta, de antes da L41). O `check-nobreak` agora acha palavra de título partida sem hífen, nas línguas de alfabeto latino. Em chinês, só o título de `/open-mscz-file/` foi acertado à mão ("打开"); nos textos corridos a linha quebra em qualquer caractere, como no resto do site.
+
+  **Ficou como está:** as capturas do app nas páginas mostram a interface em inglês, como o clipe da capa.
+
+  *Conferido:* `npm run build`, `check:seo` (56 páginas), `check:notices` e `check:consent` (45 de 45); `check-nobreak` e `check-focus` (3126 anéis) nos sete idiomas; `check-clip` em inglês; `shots-i18n` em tudo, sem texto estourado, com as páginas novas vistas em 390 nos seis idiomas e parte delas em 1440; `check-first-screen` sem problema e, nas 336 capturas de tela, 294 iguais às do build de antes e 42 diferentes só no quadro do clipe, que estava tocando; `impeccable detect` em `landing/src` só com o "gradient text" já aprovado. Não conferido: revisão dos textos por falantes nativos, Safari, Firefox e aparelhos (nem iPad nem Chromebook).

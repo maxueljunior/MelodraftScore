@@ -330,24 +330,22 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
           <p class="notes__fine"><NoBreak text={home.notes.trademark} /></p>
         </section>
 
-        {/* The guides: a short page for each thing people come looking for (where this language has them). */}
-        {
-          dict.guides && (
-            <section class="singles" aria-labelledby="singles-heading">
-              <div>
-                <h2 class="singles__heading" id="singles-heading">{dict.guides.heading}</h2>
-                <p class="singles__intro">{dict.guides.intro}</p>
-              </div>
-              <ul class="singles__list">
-                {GUIDE_KEYS.map((guide) => (
-                  <li>
-                    <a href={localePath(locale, guide)}>{dict.guides!.pages[guide].link}</a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )
-        }
+        {/* The guides: a short page for each thing people come looking for. */}
+        <section class="singles" aria-labelledby="singles-heading">
+          <div>
+            <h2 class="singles__heading" id="singles-heading">{dict.guides.heading}</h2>
+            <p class="singles__intro">{dict.guides.intro}</p>
+          </div>
+          <ul class="singles__list">
+            {
+              GUIDE_KEYS.map((guide) => (
+                <li>
+                  <a href={localePath(locale, guide)}>{dict.guides.pages[guide].link}</a>
+                </li>
+              ))
+            }
+          </ul>
+        </section>
 
         <section class="close" aria-labelledby="close-heading">
           <h2 class="close__heading" id="close-heading">{home.close.heading}</h2>

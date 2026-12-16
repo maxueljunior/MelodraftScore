@@ -32,8 +32,7 @@ export const PAGES = {
   privacy: 'privacy',
 } as const;
 
-// The guide pages (task L40): one page for one thing people search for. The address is the same in every language, and a
-// language has them once its dictionary has their texts (`guides`).
+// The guide pages (tasks L40 and L41): one page for one thing people search for. The address is the same in every language.
 export const GUIDES = {
   mscz: 'open-mscz-file',
   chromebook: 'sheet-music-editor-chromebook',

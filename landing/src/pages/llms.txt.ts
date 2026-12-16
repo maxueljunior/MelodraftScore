@@ -33,7 +33,7 @@ export const GET: APIRoute = ({ site }) => {
     '## Guides',
     '',
     ...GUIDE_KEYS.map((guide) => {
-      const page = en.guides!.pages[guide];
+      const page = en.guides.pages[guide];
       return `- [${page.heading}](${url(localePath('en', guide))}): ${page.description}`;
     }),
     '',

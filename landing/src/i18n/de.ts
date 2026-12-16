@@ -238,6 +238,244 @@ export default {
     },
     license: 'Die GNU General Public License v3.0 lesen (auf Englisch)',
   },
+  // The guide pages (task L41), written for what people search for in this language. Only the facts of en.ts.
+  guides: {
+    heading: 'Singles',
+    intro: 'Eine Frage pro Seite.',
+    pages: {
+      mscz: {
+        title: '.mscz-Datei im Browser öffnen, kostenlos | Notavia',
+        description:
+          'Eine .mscz-Partitur online öffnen, auf Computer, Tablet oder Handy: lesen, abspielen, bearbeiten und wieder speichern. Kostenlos, ohne Anmeldung.',
+        // A word joiner after the hyphen: the heading never breaks ".mscz- / Datei".
+        heading: 'Eine .mscz-⁠Datei im Browser öffnen',
+        lead: 'Die Partitur lesen, abspielen, ändern und wieder speichern, ohne etwas zu installieren.',
+        link: 'Eine .mscz-Datei öffnen',
+        facts: [
+          { term: 'Öffnet', value: '.mscz' },
+          { term: 'Speichert', value: '.mscz' },
+          { term: 'Preis', value: 'Kostenlos' },
+          { term: 'Anmeldung', value: 'Keine' },
+        ],
+        figure: {
+          alt: 'Notavia mit der geöffneten Datei ode-to-joy.mscz beim Abspielen: die gestochenen Noten, der Wiedergabe-Cursor am Ende des ersten Takts und daneben die Paletten.',
+          caption: 'Eine .mscz-Datei in Notavia, beim Abspielen.',
+        },
+        entries: [
+          {
+            heading: 'So öffnen Sie sie',
+            steps: [
+              'Öffnen Sie Notavia. Es beginnt bei Ihren Partituren.',
+              'Klicken Sie auf „Andere öffnen…“ und wählen Sie die .mscz-Datei. Am Computer können Sie sie auch auf die Seite ziehen.',
+              'Die Partitur erscheint in Seiten, wie gedruckt. Starten Sie die Wiedergabe, um sie zu hören, oder fangen Sie an, sie zu bearbeiten.',
+            ],
+          },
+          {
+            heading: 'Dieselben Seiten',
+            body: [
+              'Eine .mscz-Datei ist eine Partitur, die MuseScore Studio gespeichert hat. Notavia ist aus dem Quellcode von MuseScore Studio 4.7.6 gebaut: Die Engine dieses Programms selbst liest die Datei und setzt die Seiten.',
+              'Auch Dateien aus älteren Versionen lassen sich öffnen.',
+            ],
+          },
+          {
+            heading: 'Wieder speichern',
+            body: [
+              'Speichern schreibt eine .mscz-Datei auf Ihr Gerät. In Chrome und Edge am Computer wählen Sie, wohin; in anderen Browsern landet sie in Ihren Downloads. Nichts wird hochgeladen.',
+              'Sie können die Partitur auch als PDF, MusicXML, MIDI oder Audio exportieren.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Muss ich ein Programm installieren, um eine .mscz-Datei zu öffnen?',
+          a: 'Nein. Notavia öffnet die Datei allein, im Browser. Muse Sounds und VST-Plugins hat es nicht: Eine Partitur, die sie verwendet, spielt mit den Klängen von Notavia.',
+        },
+      },
+      chromebook: {
+        title: 'Notensatzprogramm für Chromebook, kostenlos | Notavia',
+        description:
+          'Ein vollwertiges Notensatzprogramm für das Chromebook, online im Browser-Tab. Noten schreiben, abspielen, drucken und exportieren. Kostenlos, ohne Installation.',
+        // A soft hyphen: where the heading may break when its column is narrow.
+        heading: 'Ein Notensatz­programm für Ihr Chromebook',
+        lead: 'Es öffnet sich in einem Browser-Tab: nichts zu installieren, kein Konto anzulegen.',
+        link: 'Noten schreiben auf dem Chromebook',
+        facts: [
+          { term: 'Läuft', value: 'Im Browser' },
+          { term: 'Erster Besuch', value: 'Etwa 5 MB' },
+          { term: 'Preis', value: 'Kostenlos' },
+          { term: 'Anmeldung', value: 'Keine' },
+        ],
+        figure: {
+          alt: 'Das Fenster für eine neue Partitur in Notavia, bei den Vorlagen: acht Kategorien, von Allgemein bis Orchester, und eine Vorschau der Seite.',
+          caption: 'Eine neue Partitur aus einer der 41 Vorlagen.',
+        },
+        entries: [
+          {
+            heading: 'Nichts zu installieren',
+            body: [
+              'Auf einem Chromebook der Schule oder der Arbeit dürfen Sie vielleicht keine Programme hinzufügen. Notavia ist eine Webseite: öffnen und losschreiben.',
+              'Der erste Besuch lädt etwa 5 MB, die Klänge beim ersten Abspielen etwa 11 MB mehr. Danach öffnet es sich aus dem Browser-Cache. Eine Verbindung brauchen Sie zum Öffnen trotzdem.',
+            ],
+          },
+          {
+            heading: 'Ein vollwertiges Programm',
+            body: [
+              'Noten, N-tolen, Dynamik, Liedtext, Akkordsymbole und Stimmen, mit Wiedergabe und Mischpult. Menüs und Tastenkürzel sind die von MuseScore Studio 4.7.6, dem Desktop-Programm, aus dessen Quellcode Notavia gebaut ist.',
+              'Neu im Notensatz? Ein Leitfaden von etwa fünf Minuten führt Sie durch Ihre erste Partitur, direkt in der App.',
+            ],
+          },
+          {
+            heading: 'Abgeben',
+            body: [
+              'Speichern Sie die Partitur auf dem Chromebook, drucken Sie sie oder exportieren Sie sie als PDF, MusicXML, MIDI oder MP3. Nichts wird hochgeladen.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Läuft es auf einem von der Schule verwalteten Chromebook?',
+          a: 'Das sollte es, sofern die Schule dem Browser erlaubt, die Seite zu öffnen: Es gibt keine Erweiterung und kein Programm hinzuzufügen. Geprüft wurde Notavia in Chrome auf einem Computer, noch nicht auf einem Chromebook.',
+        },
+      },
+      tablet: {
+        title: 'Notensatzprogramm für iPad und Tablet, kostenlos | Notavia',
+        description:
+          'Noten schreiben auf dem iPad oder einem anderen Tablet, mit Finger oder Stift. Ein vollwertiges Notensatzprogramm im Browser. Kostenlos, ohne Installation.',
+        heading: 'Ein Notensatz­programm für iPad und Tablet',
+        lead: 'Schreiben Sie mit Finger oder Stift, im Browser.',
+        link: 'Noten schreiben auf iPad oder Tablet',
+        facts: [
+          { term: 'Schreiben mit', value: 'Finger oder Stift' },
+          { term: 'Läuft', value: 'Im Browser' },
+          { term: 'Preis', value: 'Kostenlos' },
+          { term: 'Anmeldung', value: 'Keine' },
+        ],
+        figure: {
+          alt: 'Notavia in der Größe eines quer gehaltenen iPads bei der Noteneingabe: unter der Werkzeugleiste eine Reihe großer Tasten mit den Noten C bis H, einer Pause und Pfeilen, darunter die Partitur.',
+          caption: 'Noteneingabe in der Größe eines iPads, mit den Touch-Tasten.',
+        },
+        entries: [
+          {
+            heading: 'Tasten für Ihre Finger',
+            body: [
+              'Wählen Sie eine Dauer und tippen Sie dann auf den Buchstaben der Note oder an ihre Stelle im Notensystem. Die Pfeile schieben die Note nach oben und unten, und es gibt Tasten für Pausen und zum Löschen.',
+              'Auf einem Touchscreen sind die Schaltflächen größer, langes Drücken öffnet das Rechtsklick-Menü, und ein Stift funktioniert wie die Maus.',
+            ],
+          },
+          {
+            heading: 'Ihre Dateien bleiben bei Ihnen',
+            body: [
+              'Öffnen Sie eine .mscz- oder MusicXML-Datei vom Tablet und speichern Sie sie wieder, wenn Sie fertig sind. In Safari landen gespeicherte Dateien in Ihren Downloads. Nichts wird hochgeladen.',
+            ],
+          },
+          {
+            heading: 'Gut zu wissen',
+            body: [
+              'Safari gibt Webseiten kein MIDI, ein MIDI-Keyboard funktioniert dort also nicht.',
+              'Das Gerät, auf dem Notavia getestet wurde, ist ein iPhone, in Safari. Die Tablet-Ansichten wurden in der Größe eines iPads im Browser eines Computers geprüft, noch nicht auf einem iPad.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Gibt es eine App zum Laden im App Store?',
+          a: 'Nein. Notavia läuft im Browser, aus einem Store gibt es also nichts zu laden. Öffnen Sie die Seite und fangen Sie an zu schreiben.',
+        },
+      },
+      export: {
+        title: 'Noten als PDF, MIDI oder MP3 exportieren, gratis | Notavia',
+        description:
+          'Eine .mscz- oder MusicXML-Partitur in PDF, MIDI, MP3, WAV und andere Formate umwandeln, im Browser. Nichts wird hochgeladen. Kostenlos, ohne Anmeldung.',
+        heading: 'Noten als PDF, MIDI oder MP3 exportieren',
+        lead: 'Öffnen Sie die Partitur in einem Browser-Tab und holen Sie sie in dem Format heraus, das Sie brauchen.',
+        link: 'Als PDF, MIDI oder MP3 exportieren',
+        facts: [
+          { term: 'Seiten', value: 'PDF, PNG, SVG' },
+          { term: 'Klang', value: 'MP3, WAV, MIDI' },
+          { term: 'Preis', value: 'Kostenlos' },
+          { term: 'Anmeldung', value: 'Keine' },
+        ],
+        figure: {
+          alt: 'Das Export-Fenster von Notavia über einer Partitur: links die Stimmen, die exportiert werden, rechts das Format, PDF, mit seinen Einstellungen.',
+          caption: 'Das Export-Fenster: welche Stimmen, welches Format.',
+        },
+        entries: [
+          {
+            heading: 'So exportieren Sie',
+            steps: [
+              'Öffnen Sie Notavia und dann Ihre Partitur: .mscz, MusicXML, MIDI und andere.',
+              'Klicken Sie auf „Export“ und wählen Sie das Format und die Stimmen.',
+              'Klicken Sie im Fenster auf „Export…“. Die Datei wird auf Ihrem Gerät gespeichert.',
+            ],
+          },
+          {
+            heading: 'PDF, fürs Papier',
+            body: [
+              'Exportieren Sie die ganze Partitur, jede Stimme in eine eigene Datei oder alle Stimmen in eine einzige. PNG und SVG geben jede Seite als Bild aus.',
+              'Um gleich zu drucken, nehmen Sie Drucken: Es öffnet den Druckdialog des Browsers.',
+            ],
+          },
+          {
+            heading: 'MIDI und MusicXML, für andere Programme',
+            body: [
+              'MIDI bringt die Noten in einen Sequenzer. MusicXML bringt die Partitur in ein anderes Notensatzprogramm. MEI, MNX, Braille und LRC gibt es auch.',
+            ],
+          },
+          {
+            heading: 'Audio und Video',
+            body: [
+              'MP3, WAV, OGG, FLAC und AAC, mit den Klängen, die Sie in der App hören, und ein MP4-Video der Partitur, während sie spielt. Das Video zu erstellen dauert ein Mehrfaches der Länge der Musik.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Wird meine Partitur zum Umwandeln hochgeladen?',
+          a: 'Nein. Die Datei entsteht in Ihrem Browser, auf Ihrem eigenen Gerät, und nichts wird hochgeladen.',
+        },
+      },
+      musicxml: {
+        title: 'MusicXML in bearbeitbare Noten umwandeln | Notavia',
+        description:
+          'Eine MusicXML-Datei (.musicxml, .xml oder .mxl) im Browser öffnen und eine Partitur zum Abspielen, Bearbeiten und Drucken erhalten. Kostenlos, ohne Anmeldung.',
+        heading: 'MusicXML in bearbeitbare Noten umwandeln',
+        lead: 'Öffnen Sie die Datei in einem Browser-Tab: Sie wird zu Notenseiten, bereit zum Abspielen und Ändern.',
+        link: 'MusicXML in Noten umwandeln',
+        facts: [
+          { term: 'Öffnet', value: '.musicxml, .xml, .mxl' },
+          { term: 'Speichert', value: '.mscz' },
+          { term: 'Preis', value: 'Kostenlos' },
+          { term: 'Anmeldung', value: 'Keine' },
+        ],
+        figure: {
+          alt: 'Notavia mit der geöffneten Datei ode-to-joy.musicxml: Ein Takt der Partitur ist ausgewählt, und das Eigenschaften-Panel daneben zeigt, was sich ändern lässt.',
+          caption: 'Eine MusicXML-Datei in Notavia, mit einem ausgewählten Takt.',
+        },
+        entries: [
+          {
+            heading: 'So wandeln Sie sie um',
+            steps: [
+              'Öffnen Sie Notavia, klicken Sie auf „Andere öffnen…“ und wählen Sie die Datei: .musicxml, .xml oder .mxl.',
+              'Ändern Sie, was nötig ist: Noten, Tonart, Taktart, Liedtext, Akkordsymbole, Instrumente, Stimmen und Layout.',
+              'Speichern Sie als .mscz, oder exportieren Sie als PDF, MIDI, Audio oder wieder als MusicXML.',
+            ],
+          },
+          {
+            heading: 'Woher die Datei kommt',
+            body: [
+              'MusicXML ist das Format, in dem Notensatzprogramme Partituren untereinander austauschen. Wenn Ihres es exportieren kann, kommt die Partitur mit dieser Datei zu Notavia.',
+            ],
+          },
+          {
+            heading: 'Kurz durchsehen',
+            body: [
+              'MusicXML sagt mehr über die Noten als über die Seite, Abstände und Zeilenumbrüche können also vom Ursprungsprogramm abweichen. Prüfen Sie sie, bevor Sie drucken.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Kann es ein PDF oder ein Foto von Noten lesen?',
+          a: 'Nein. Notavia öffnet Dateien, die die Noten selbst enthalten, wie MusicXML, MIDI und .mscz. Aus einem PDF oder einem Bild liest es keine Musik.',
+        },
+      },
+    },
+  },
   privacy: {
     title: 'Datenschutz | Notavia',
     description: 'Was die Website von Notavia über Sie speichert: nichts, außer Sie akzeptieren die Cookies von Google Analytics. Wie Sie Ihre Wahl ändern.',

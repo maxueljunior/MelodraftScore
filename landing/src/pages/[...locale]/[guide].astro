@@ -1,12 +1,12 @@
 ---
 // The guide pages (task L40): one short insert for each thing people search for, with a picture of the app doing it.
-// Same card stock as the open-source page (insert.css). A language has these pages once its dictionary has `guides`.
+// Same card stock as the open-source page (insert.css).
 import { Picture } from 'astro:assets';
 import Base from '../../layouts/Base.astro';
 import NoBreak from '../../components/NoBreak.astro';
 import '../../styles/insert.css';
 import { APP_URL } from '../../config';
-import { DEFAULT_LOCALE, GUIDES, GUIDE_KEYS, pageLocales, stickerNoteParts, t, type Guide, type Locale } from '../../i18n';
+import { DEFAULT_LOCALE, GUIDES, GUIDE_KEYS, LOCALES, stickerNoteParts, t, type Guide, type Locale } from '../../i18n';
 import msczPicture from '../../assets/proof/guide-mscz.png';
 import chromebookPicture from '../../assets/proof/guide-chromebook.png';
 import tabletPicture from '../../assets/proof/guide-tablet.png';
@@ -15,7 +15,7 @@ import musicxmlPicture from '../../assets/proof/guide-musicxml.png';
 
 export function getStaticPaths() {
   return GUIDE_KEYS.flatMap((guide) =>
-    pageLocales(guide).map((locale) => ({
+    LOCALES.map((locale) => ({
       params: { locale: locale === DEFAULT_LOCALE ? undefined : locale, guide: GUIDES[guide] },
       props: { locale, guide },
     })),
@@ -29,7 +29,7 @@ interface Props {
 
 const { locale, guide } = Astro.props;
 const dict = t(locale);
-const page = dict.guides!.pages[guide];
+const page = dict.guides.pages[guide];
 // A phone is too narrow for the whole window to be read: it shows a square of it, from this point of its width.
 const PICTURES = {
   mscz: { src: msczPicture, from: '72%' },

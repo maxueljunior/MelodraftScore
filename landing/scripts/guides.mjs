@@ -1,5 +1,5 @@
-// The guide pages of each language (task L40), read from the site's own dictionaries, for the checks that walk every
-// page: guidePages('en') is [{ name: 'open-mscz-file', path: 'open-mscz-file/' }, ...], empty where a language has none.
+// The guide pages (tasks L40 and L41), read from the site's own list, for the checks that walk every page of a
+// language: [{ name: 'open-mscz-file', path: 'open-mscz-file/' }, ...].
 import { registerHooks } from 'node:module';
 
 // The dictionaries are TypeScript with extensionless imports: Node strips the types, this adds the extension.
@@ -13,9 +13,6 @@ registerHooks({
     }
   },
 });
-const { GUIDES, pageLocales } = await import('../src/i18n/index.ts');
+const { GUIDES } = await import('../src/i18n/index.ts');
 
-export const guidePages = (locale) =>
-  Object.keys(GUIDES)
-    .filter((guide) => pageLocales(guide).includes(locale))
-    .map((guide) => ({ name: GUIDES[guide], path: `${GUIDES[guide]}/` }));
+export const GUIDE_PAGES = Object.values(GUIDES).map((slug) => ({ name: slug, path: `${slug}/` }));

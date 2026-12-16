@@ -600,5 +600,5 @@ const en = {
 };
 
 export default en;
-/** The guides are optional until every language has them (task L41: then this is `typeof en` alone). */
-export type Dict = Omit<typeof en, 'guides'> & { guides?: Guides };
+/** The guides by their own type: in `typeof en` each entry has only the fields English gives it. */
+export type Dict = Omit<typeof en, 'guides'> & { guides: Guides };

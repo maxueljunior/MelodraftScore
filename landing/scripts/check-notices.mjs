@@ -24,7 +24,7 @@ registerHooks({
     }
   },
 });
-const { t, GUIDES, LOCALES, localePath, pageLocales } = await import('../src/i18n/index.ts');
+const { t, GUIDE_KEYS, LOCALES, localePath } = await import('../src/i18n/index.ts');
 
 const APP_URL = (process.env.PUBLIC_APP_URL || 'https://notavia.pages.dev').replace(/\/+$/, '');
 const SOURCE_URL = (process.env.PUBLIC_SOURCE_URL || 'https://source.notavia.example').replace(/\/+$/, '');
@@ -127,8 +127,8 @@ for (const locale of LOCALES) {
     expect(where + ' contact', '-', page, [d.privacy.contact.body, CONTACT_NAME, CONTACT_EMAIL], [`mailto:${CONTACT_EMAIL}`]);
   }
 
-  // The guide pages this language has: their whole text, the footer, the way to the app.
-  for (const guide of Object.keys(GUIDES).filter((g) => pageLocales(g).includes(locale))) {
+  // The guide pages: their whole text, the footer, the way to the app.
+  for (const guide of GUIDE_KEYS) {
     const where = localePath(locale, guide);
     const page = load(where);
     const g = d.guides.pages[guide];

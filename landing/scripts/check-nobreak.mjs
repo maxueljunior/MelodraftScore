@@ -7,7 +7,9 @@
 // And (task L36): in Japanese and Chinese that line has no space after the full-width stop ("動きます。 スマホ"), while
 // the other languages keep theirs ("tablet. Phones"); in Japanese no line starts with a particle right after a Latin
 // word or a number ("Notavia / も", "Muse Group / とは", "）/ は"); and in French no ":" ";" "?" "!" or "»" starts a
-// line (a plain space before it lets it wrap), measured on the four French pages from 320 to 1440 px in 8 px steps.
+// line (a plain space before it lets it wrap), measured on every French page from 320 to 1440 px in 8 px steps.
+// And (task L41): no heading breaks inside a word ("Notensatzprogr / amm"), which a word wider than its column does with
+// no error; a long one carries a soft hyphen where it may break.
 // Expects `npm run preview` (port 4321) running in landing/. Run from the repository root:
 //   node landing/scripts/check-nobreak.mjs [base url] [locale,locale,...]
 // Every language's four pages and its guides (the 404 at its built path, `404/`, since `astro preview` does not serve it at a missing
@@ -16,7 +18,7 @@
 // or no closing line. A third argument, "bare", strips the .nowrap spans and the no-break space after the word for
 // "about" first: a test of the check itself (it must fail).
 import { chromium } from '@playwright/test';
-import { guidePages } from './guides.mjs';
+import { GUIDE_PAGES } from './guides.mjs';
 
 const base = process.argv[2] ?? 'http://localhost:4321';
 const locales = (process.argv[3] ?? 'en,pt-br,es,fr,de,ja,zh-cn').split(',');
@@ -84,6 +86,23 @@ const lines = () => {
       const tops = [...range.getClientRects()].filter((r) => r.width > 0.5 && r.height > 1).map((r) => r.top);
       const rows = tops.filter((t, i) => tops.findIndex((u) => Math.abs(u - t) < 4) === i);
       if (rows.length > 1) found.push(`"${m[0]}" on ${rows.length} lines: "${text.trim().slice(0, 60)}"`);
+    }
+  }
+  // A heading's word in two lines without a hyphen. A soft hyphen ends the match, so a break there is no find.
+  for (const heading of document.querySelectorAll('h1, h2, h3')) {
+    if (heading.closest('[aria-hidden="true"], [hidden], .sr-only') || !heading.getClientRects().length) continue;
+    const w = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      for (const m of n.data.matchAll(/[\p{Script=Latin}\d]{2,}/gu)) {
+        // Its first and last letters (the last box of each: the first letter after a soft hyphen also reports the hyphen).
+        const top = (i) => {
+          const range = document.createRange();
+          range.setStart(n, i);
+          range.setEnd(n, i + 1);
+          return [...range.getClientRects()].at(-1)?.top ?? 0;
+        };
+        if (Math.abs(top(m.index) - top(m.index + m[0].length - 1)) > 4) found.push(`heading breaks inside "${m[0]}"`);
+      }
     }
   }
   // The back cover's last line, "Plays on desktop, tablet and phone. Phones: tested on an iPhone.": its second sentence on one line.
@@ -211,7 +230,7 @@ for (const vp of VIEWPORTS) {
   });
   const page = await context.newPage();
   for (const l of locales) {
-    for (const [name, path] of [...PAGES, ...guidePages(l).map((g) => [g.name, g.path])]) {
+    for (const [name, path] of [...PAGES, ...GUIDE_PAGES.map((g) => [g.name, g.path])]) {
       await page.goto(base + pre(l) + path, { waitUntil: 'networkidle' });
       await page.evaluate(() => document.fonts.ready);
       await page.evaluate(openAnswers);
@@ -233,11 +252,11 @@ for (const vp of VIEWPORTS) {
   }
   await context.close();
 }
-// French punctuation, swept across widths (a line break lands anywhere): the four pages, 320 to 1440 px.
+// French punctuation, swept across widths (a line break lands anywhere): the four pages and the guides, 320 to 1440 px.
 if (locales.includes('fr')) {
   const context = await browser.newContext({ viewport: { width: 320, height: 900 }, reducedMotion: 'reduce' });
   const page = await context.newPage();
-  for (const [name, path] of PAGES) {
+  for (const [name, path] of [...PAGES, ...GUIDE_PAGES.map((g) => [g.name, g.path])]) {
     await page.setViewportSize({ width: 320, height: 900 });
     await page.goto(base + pre('fr') + path, { waitUntil: 'networkidle' });
     await page.evaluate(() => document.fonts.ready);

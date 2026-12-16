@@ -18,7 +18,7 @@ import { chromium } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { guidePages } from './guides.mjs';
+import { GUIDE_PAGES } from './guides.mjs';
 
 const { PNG } = createRequire(import.meta.url)('playwright-core/lib/utilsBundle');
 
@@ -177,7 +177,7 @@ async function run(page, stem, { pulled = false } = {}) {
 
 for (const vp of VIEWPORTS) {
   for (const l of locales) {
-    for (const p of [...PAGES, ...guidePages(l)]) {
+    for (const p of [...PAGES, ...GUIDE_PAGES]) {
       const context = await browser.newContext({ ...vp, deviceScaleFactor: 1 });
       const page = await context.newPage();
       page.on('pageerror', (e) => problems.push(`${vp.name} ${l} ${p.name}: page error ${e.message}`));

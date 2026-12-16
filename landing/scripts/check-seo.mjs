@@ -16,7 +16,7 @@ const LOCALES = ['en', 'pt-br', 'es', 'fr', 'de', 'ja', 'zh-cn'];
 const DEFAULT_LOCALE = 'en';
 const LANG_TAGS = { en: 'en', 'pt-br': 'pt-BR', es: 'es', fr: 'fr', de: 'de', ja: 'ja', 'zh-cn': 'zh-CN' };
 const PAGES = ['', 'open-source', 'privacy'];
-// The guide pages (task L40) and the languages that have them (task L41: all of LOCALES).
+// The guide pages (tasks L40 and L41).
 const GUIDES = [
   'open-mscz-file',
   'sheet-music-editor-chromebook',
@@ -24,8 +24,6 @@ const GUIDES = [
   'export-sheet-music-pdf-midi-mp3',
   'musicxml-to-editable-score',
 ];
-const GUIDE_LOCALES = ['en'];
-const localesOf = (page) => (GUIDES.includes(page) ? GUIDE_LOCALES : LOCALES);
 
 const site = (process.env.SITE_URL || 'https://notavia.example').replace(/\/+$/, '') + '/';
 const appUrl = (process.env.PUBLIC_APP_URL || 'https://notavia.pages.dev').replace(/\/+$/, '');
@@ -75,7 +73,7 @@ if (!existsSync(dist)) {
 
 // 1. Exactly the expected pages exist.
 const expected = new Map(); // canonical URL -> { locale, page }
-for (const page of [...PAGES, ...GUIDES]) for (const locale of localesOf(page)) expected.set(abs(pathOf(locale, page)), { locale, page });
+for (const page of [...PAGES, ...GUIDES]) for (const locale of LOCALES) expected.set(abs(pathOf(locale, page)), { locale, page });
 
 // The 404 page of each language: the server sends it for addresses it has no file for (landing/Caddyfile).
 const notFound = new Map(LOCALES.map((l) => [abs(pathOf(l, '404')), l])); // its file's URL -> locale
@@ -242,7 +240,7 @@ for (const p of pages.values()) if (titlesSeen.has(p.title)) fail(p.where, `same
 // 2. hreflang: the seven languages plus x-default, each pointing to the same page in that language, and reciprocal.
 for (const [url, p] of pages) {
   const { page } = expected.get(url);
-  const want = new Map(localesOf(page).map((l) => [LANG_TAGS[l], abs(pathOf(l, page))]));
+  const want = new Map(LOCALES.map((l) => [LANG_TAGS[l], abs(pathOf(l, page))]));
   want.set('x-default', abs(pathOf(DEFAULT_LOCALE, page)));
   for (const [tag, href] of want) {
     if (p.hreflang.get(tag) !== href) fail(p.where, `hreflang "${tag}" is ${p.hreflang.get(tag)}, expected ${href}`);
@@ -337,8 +335,7 @@ else {
       fail('sitemap', `lists ${loc}, which is not a page`);
       continue;
     }
-    // A page in one language only has no alternates to list.
-    for (const [tag, href] of localesOf(p.page).length > 1 ? p.hreflang : []) {
+    for (const [tag, href] of p.hreflang) {
       if (tag === 'x-default') continue;
       if (alts.get(tag) !== href) fail('sitemap', `${loc}: alternate "${tag}" is ${alts.get(tag)}, expected ${href}`);
     }
@@ -355,7 +352,7 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(
-  `SEO check passed: ${pages.size} pages (${LOCALES.length} languages x ${PAGES.length}, and ${GUIDES.length} guides in ${GUIDE_LOCALES.join(', ')}), site ${site}; ` +
+  `SEO check passed: ${pages.size} pages (${LOCALES.length} languages x ${PAGES.length} and ${GUIDES.length} guides), site ${site}; ` +
     'titles (at most 60 characters), descriptions, canonicals, reciprocal hreflang + x-default, Open Graph, ' +
     `JSON-LD (a WebApplication at ${appUrl} with its publisher and screenshot, a VideoObject whose clip and poster are in dist/, and a FAQPage matching the visible Side C on the home pages, a WebPage about it on the others, with the question of each guide), robots.txt, llms.txt and sitemap; ` +
     `${notFoundSeen.size} 404 pages noindex, without canonical or hreflang, and out of the sitemap; ` +

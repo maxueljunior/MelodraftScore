@@ -7,7 +7,7 @@
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { guidePages } from './guides.mjs';
+import { GUIDE_PAGES } from './guides.mjs';
 import { inspect } from './inspect-page.mjs';
 
 const base = process.argv[2] ?? 'http://localhost:4321';
@@ -47,7 +47,7 @@ for (const vp of VIEWPORTS) {
   });
   const page = await context.newPage();
   for (const { l, prefix } of LOCALES) {
-    for (const p of [...PAGES, ...guidePages(l)]) {
+    for (const p of [...PAGES, ...GUIDE_PAGES]) {
       await page.goto(base + prefix + p.path, { waitUntil: 'networkidle' });
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(600);

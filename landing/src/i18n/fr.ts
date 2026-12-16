@@ -239,11 +239,250 @@ export default {
     },
     license: 'Lire la GNU General Public License v3.0 (en anglais)',
   },
+  // The guide pages (task L41), written for what people search for in this language. Only the facts of en.ts.
+  guides: {
+    heading: '45 tours',
+    intro: 'Une question par page.',
+    pages: {
+      mscz: {
+        title: 'Ouvrir un fichier .mscz dans le navigateur | Notavia',
+        description:
+          'Ouvrez une partition .mscz en ligne, sur ordinateur, tablette ou téléphone. Lisez-la, écoutez-la, modifiez-la et enregistrez-la. Gratuit, sans inscription.',
+        heading: 'Ouvrir un fichier .mscz dans le navigateur',
+        lead: 'Lisez la partition, écoutez-la, modifiez-la et enregistrez-la de nouveau, sans rien installer.',
+        link: 'Ouvrir un fichier .mscz',
+        facts: [
+          { term: 'Ouvre', value: '.mscz' },
+          { term: 'Enregistre', value: '.mscz' },
+          { term: 'Prix', value: 'Gratuit' },
+          { term: 'Inscription', value: 'Aucune' },
+        ],
+        figure: {
+          alt: 'Notavia avec le fichier ode-to-joy.mscz ouvert, en lecture : la partition gravée, le curseur de lecture à la fin de la première mesure et les palettes à côté.',
+          caption: 'Un fichier .mscz ouvert dans Notavia, en lecture.',
+        },
+        entries: [
+          {
+            heading: 'Comment l’ouvrir',
+            steps: [
+              'Ouvrez Notavia. Il démarre sur vos partitions.',
+              'Cliquez sur « Ouvrir un autre fichier… » et choisissez le fichier .mscz. Sur ordinateur, vous pouvez aussi le déposer sur la page.',
+              'La partition s’affiche en pages, comme imprimée. Lancez la lecture pour l’écouter, ou commencez à la modifier.',
+            ],
+          },
+          {
+            heading: 'Les mêmes pages',
+            body: [
+              'Un fichier .mscz est une partition enregistrée par MuseScore Studio. Notavia est construit à partir du code source de MuseScore Studio 4.7.6 : c’est donc le moteur même de ce programme qui lit le fichier et met les pages en forme.',
+              'Les fichiers enregistrés par des versions plus anciennes s’ouvrent aussi.',
+            ],
+          },
+          {
+            heading: 'L’enregistrer de nouveau',
+            body: [
+              'Enregistrer écrit un fichier .mscz sur votre appareil. Dans Chrome et Edge, sur ordinateur, vous choisissez où ; dans les autres navigateurs, il va dans vos téléchargements. Rien n’est envoyé.',
+              'Vous pouvez aussi exporter la partition en PDF, MusicXML, MIDI ou audio.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Faut-il installer un logiciel pour ouvrir un fichier .mscz ?',
+          a: 'Non. Notavia ouvre le fichier à lui seul, dans le navigateur. Il n’a ni Muse Sounds ni plugins VST : une partition qui les utilise joue donc avec les sons de Notavia.',
+        },
+      },
+      chromebook: {
+        title: 'Éditeur de partitions pour Chromebook, gratuit | Notavia',
+        description:
+          'Un éditeur de partitions en ligne et complet pour Chromebook, dans un onglet du navigateur. Écrivez, écoutez, imprimez, exportez. Gratuit, sans rien installer.',
+        heading: 'Un éditeur de partitions pour votre Chromebook',
+        lead: 'Il s’ouvre dans un onglet du navigateur : rien à installer, aucun compte à créer.',
+        link: 'Écrire des partitions sur Chromebook',
+        facts: [
+          { term: 'Fonctionne', value: 'Dans le navigateur' },
+          { term: 'Première visite', value: 'Environ 5 Mo' },
+          { term: 'Prix', value: 'Gratuit' },
+          { term: 'Inscription', value: 'Aucune' },
+        ],
+        figure: {
+          alt: 'La fenêtre de nouvelle partition de Notavia, sur les modèles : huit catégories, de la générale à l’orchestrale, et un aperçu de la page.',
+          caption: 'Une nouvelle partition, d’après l’un des 41 modèles.',
+        },
+        entries: [
+          {
+            heading: 'Rien à installer',
+            body: [
+              'Un Chromebook de l’école ou du bureau peut vous empêcher d’ajouter des logiciels. Notavia est une page web : ouvrez-la et commencez à écrire.',
+              'La première visite télécharge environ 5 Mo, les sons environ 11 Mo de plus à la première lecture. Ensuite, tout s’ouvre depuis le cache du navigateur. Il faut tout de même une connexion pour l’ouvrir.',
+            ],
+          },
+          {
+            heading: 'Un éditeur de partitions complet',
+            body: [
+              'Notes, n-olets, nuances, paroles, symboles d’accords et parties, avec lecture et table de mixage. Les menus et les raccourcis sont ceux de MuseScore Studio 4.7.6, le programme de bureau dont le code source a servi à construire Notavia.',
+              'Vous débutez ? Un guide d’environ cinq minutes vous accompagne pour votre première partition, dans l’application même.',
+            ],
+          },
+          {
+            heading: 'Rendre le devoir',
+            body: [
+              'Enregistrez la partition sur le Chromebook, imprimez-la ou exportez-la en PDF, MusicXML, MIDI ou MP3. Rien n’est envoyé.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Est-ce que ça marche sur un Chromebook géré par l’école ?',
+          a: 'Cela devrait, si l’école laisse le navigateur ouvrir la page : il n’y a ni extension ni logiciel à ajouter. Notavia a été vérifié dans Chrome sur un ordinateur, pas encore sur un Chromebook.',
+        },
+      },
+      tablet: {
+        title: 'Éditeur de partitions pour iPad et tablette | Notavia',
+        description:
+          'Écrivez des partitions sur iPad ou sur une autre tablette, au doigt ou au stylet. Un éditeur de partitions complet dans le navigateur. Gratuit, sans rien installer.',
+        heading: 'Un éditeur de partitions pour iPad et tablette',
+        lead: 'Écrivez au doigt ou au stylet, dans le navigateur.',
+        link: 'Écrire des partitions sur iPad ou tablette',
+        facts: [
+          { term: 'On écrit', value: 'Au doigt ou au stylet' },
+          { term: 'Fonctionne', value: 'Dans le navigateur' },
+          { term: 'Prix', value: 'Gratuit' },
+          { term: 'Inscription', value: 'Aucune' },
+        ],
+        figure: {
+          alt: 'Notavia à la taille d’un iPad à l’horizontale, pendant la saisie des notes : sous la barre d’outils, une rangée de grandes touches avec les notes de do à si, un silence et des flèches, et la partition en dessous.',
+          caption: 'La saisie des notes à la taille d’un iPad, avec les touches tactiles.',
+        },
+        entries: [
+          {
+            heading: 'Des touches pour vos doigts',
+            body: [
+              'Choisissez une durée, puis touchez la lettre de la note, ou la portée à l’endroit voulu. Les flèches montent et descendent la note, et il y a des touches pour les silences et pour effacer.',
+              'Sur un écran tactile, les boutons sont plus grands, un appui long ouvre le menu du clic droit, et le stylet fonctionne comme la souris.',
+            ],
+          },
+          {
+            heading: 'Vos fichiers restent chez vous',
+            body: [
+              'Ouvrez un fichier .mscz ou MusicXML depuis la tablette, et enregistrez-le quand vous avez fini. Dans Safari, les fichiers enregistrés vont dans vos téléchargements. Rien n’est envoyé.',
+            ],
+          },
+          {
+            heading: 'À savoir avant de commencer',
+            body: [
+              'Safari ne donne pas le MIDI aux pages web : un clavier MIDI n’y fonctionne donc pas.',
+              'L’appareil sur lequel Notavia a été testé est un iPhone, dans Safari. Les écrans de tablette ont été vérifiés à la taille d’un iPad dans le navigateur d’un ordinateur, pas encore sur un iPad.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Y a-t-il une application à télécharger sur l’App Store ?',
+          a: 'Non. Notavia tourne dans le navigateur : il n’y a donc rien à télécharger dans une boutique. Ouvrez la page et commencez à écrire.',
+        },
+      },
+      export: {
+        title: 'Exporter une partition en PDF, MIDI ou MP3 | Notavia',
+        description:
+          'Convertissez une partition .mscz ou MusicXML en PDF, MIDI, MP3, WAV et d’autres formats, dans votre navigateur. Rien n’est envoyé. Gratuit, sans inscription.',
+        heading: 'Exporter une partition en PDF, MIDI ou MP3',
+        // A word joiner after the hyphen: the line never breaks "sortez- / la".
+        lead: 'Ouvrez la partition dans un onglet du navigateur et sortez-⁠la dans le format qu’il vous faut.',
+        link: 'Exporter en PDF, MIDI ou MP3',
+        facts: [
+          { term: 'Pages', value: 'PDF, PNG, SVG' },
+          { term: 'Son', value: 'MP3, WAV, MIDI' },
+          { term: 'Prix', value: 'Gratuit' },
+          { term: 'Inscription', value: 'Aucune' },
+        ],
+        figure: {
+          alt: 'La fenêtre d’exportation de Notavia par-dessus une partition : les parties à exporter à gauche et, à droite, le format, PDF, avec ses réglages.',
+          caption: 'La fenêtre d’exportation : quelles parties, quel format.',
+        },
+        entries: [
+          {
+            heading: 'Comment exporter',
+            steps: [
+              'Ouvrez Notavia, puis votre partition : .mscz, MusicXML, MIDI et d’autres.',
+              'Cliquez sur « Exporter » et choisissez le format et les parties.',
+              'Cliquez sur « Exporter… » dans la fenêtre. Le fichier est enregistré sur votre appareil.',
+            ],
+          },
+          {
+            heading: 'Le PDF, pour le papier',
+            body: [
+              'Exportez la partition entière, chaque partie dans son propre fichier, ou toutes les parties dans un seul. PNG et SVG donnent chaque page sous forme d’image.',
+              'Pour imprimer tout de suite, utilisez Imprimer : la boîte d’impression du navigateur s’ouvre.',
+            ],
+          },
+          {
+            heading: 'MIDI et MusicXML, pour d’autres logiciels',
+            body: [
+              'Le MIDI emporte les notes vers un séquenceur. Le MusicXML emporte la partition vers un autre logiciel de notation. MEI, MNX, braille et LRC sont là aussi.',
+            ],
+          },
+          {
+            heading: 'Audio et vidéo',
+            body: [
+              'MP3, WAV, OGG, FLAC et AAC, avec les sons que vous entendez dans l’application, et une vidéo MP4 de la partition pendant qu’elle joue. Faire la vidéo prend plusieurs fois la durée de la musique.',
+            ],
+          },
+        ],
+        question: {
+          // The same for "est- / elle".
+          q: 'Ma partition est-⁠elle envoyée pour être convertie ?',
+          a: 'Non. Le fichier est créé dans votre navigateur, sur votre propre appareil, et rien n’est envoyé.',
+        },
+      },
+      musicxml: {
+        title: 'Convertir MusicXML en partition modifiable | Notavia',
+        description:
+          'Ouvrez un fichier MusicXML (.musicxml, .xml ou .mxl) dans le navigateur et obtenez une partition à écouter, modifier et imprimer. Gratuit, sans inscription.',
+        heading: 'Convertir MusicXML en partition modifiable',
+        lead: 'Ouvrez le fichier dans un onglet du navigateur : il devient des pages de musique, prêtes à jouer et à modifier.',
+        link: 'Convertir MusicXML en partition',
+        facts: [
+          { term: 'Ouvre', value: '.musicxml, .xml, .mxl' },
+          { term: 'Enregistre', value: '.mscz' },
+          { term: 'Prix', value: 'Gratuit' },
+          { term: 'Inscription', value: 'Aucune' },
+        ],
+        figure: {
+          alt: 'Notavia avec le fichier ode-to-joy.musicxml ouvert : une mesure de la partition est sélectionnée, et le panneau des propriétés, à côté, montre ce qu’on peut changer.',
+          caption: 'Un fichier MusicXML ouvert dans Notavia, avec une mesure sélectionnée.',
+        },
+        entries: [
+          {
+            heading: 'Comment le convertir',
+            steps: [
+              'Ouvrez Notavia, cliquez sur « Ouvrir un autre fichier… » et choisissez le fichier .musicxml, .xml ou .mxl.',
+              'Changez ce qu’il faut : notes, armure, mesure, paroles, symboles d’accords, instruments, parties et mise en page.',
+              'Enregistrez en .mscz, ou exportez en PDF, MIDI, audio ou de nouveau en MusicXML.',
+            ],
+          },
+          {
+            heading: 'D’où vient le fichier',
+            body: [
+              'MusicXML est le format par lequel les logiciels de notation s’échangent des partitions. Si le vôtre sait l’exporter, c’est avec ce fichier que la partition passe dans Notavia.',
+            ],
+          },
+          {
+            heading: 'Jetez-y un œil',
+            body: [
+              'Le MusicXML en dit plus sur les notes que sur la page : l’espacement et les sauts de ligne peuvent donc différer du logiciel d’origine. Vérifiez-les avant d’imprimer.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Peut-il lire un PDF ou la photo d’une partition ?',
+          a: 'Non. Notavia ouvre des fichiers qui contiennent les notes elles-mêmes, comme MusicXML, MIDI et .mscz. Il ne lit pas la musique d’un PDF ni d’une image.',
+        },
+      },
+    },
+  },
   privacy: {
     title: 'Confidentialité | Notavia',
     description: 'Ce que le site de Notavia enregistre sur vous : rien, sauf si vous acceptez les cookies de Google Analytics. Comment changer votre choix.',
     descriptionNone: 'Le site de Notavia ne dépose aucun cookie et ne charge aucun outil de mesure d’audience. Ni inscription, ni formulaire, ni publicité.',
-    heading: 'Confidentialité',
+    // A soft hyphen: where the word breaks when the phone is narrower than it (360 px).
+    heading: 'Confiden­tialité',
     lead: {
       analytics: 'Aucune mesure d’audience sans votre accord.',
       none: 'Ni cookies, ni mesure d’audience.',

@@ -300,6 +300,9 @@ Archivo has no CJK. Latin stays in Archivo; the rest falls to the visitor's own 
 ### French
 A no-break space before : ; ? ! and » and after « on every page (`fr.ts`), never a plain one, so the mark never starts a line ("ni offre payante :" at 352 px).
 
+### Long Words
+A heading never breaks inside a word without a hyphen. A word wider than its column carries a soft hyphen at its joint ("Notensatz-programm", "Platten-text", "Confiden-tialité"); a short piece after a real hyphen is held by a word joiner (".mscz-Datei", "est-elle"). `check-nobreak.mjs` finds the breaks inside a word.
+
 ### Named Rules
 **The Width Axis Rule.** Hierarchy is made with width and weight of the one family, never with a second typeface. Shouting is 900 at 62%; reading small is 400 to 700 at 104 to 120%.
 
@@ -389,7 +392,7 @@ The guides' list on the home page, between the liner notes and the close: a 2px 
 - **Slip** (both drop-downs): a slip of sleeve paper with a 1px ink border and a soft shadow; items in the wide cut (width 112%); hover and focus invert to paper on ink; current item 800. The compact slip holds the links and a two-column language list under a spaced "Languages" label, each column as wide as its names (the slip's spare width shared between them), so no name breaks.
 
 ### Footer
-The ink field at the bottom of every page: "NTV 4.7.6" in condensed paper-colored display, the mandatory notices (free; built from MuseScore Studio 4.7.6 under GPL-3.0; not affiliated; MuseScore trademark line at 78% paper), links that turn tangerine on hover, a cookie-settings button set like the links, the guides in a row under a faint rule (in the languages that have them), and every language in another. Tangerine focus rings.
+The ink field at the bottom of every page: "NTV 4.7.6" in condensed paper-colored display, the mandatory notices (free; built from MuseScore Studio 4.7.6 under GPL-3.0; not affiliated; MuseScore trademark line at 78% paper), links that turn tangerine on hover, a cookie-settings button set like the links, the guides in a row under a faint rule, and every language in another. Tangerine focus rings.
 
 ### Cookie Banner
 Only built when Analytics is configured. A small card-stock card with a 2px ink border fixed bottom right (max 392px), not a modal; condensed uppercase heading, body with a cobalt link to privacy, and two answers of exactly the same size and weight (square, 2px ink border, transparent, hover inverts to card on ink, focus cobalt ring). Slides up 14px over 0.6s on entry. On the home page under 560px the foot of the first screen is full (sticker, its small line, the phone notice), so the card lies at the top instead, under the jacket's band (60 design px, at least 52px), over the decorative wordmark, and slides down into place; it steps aside (`visibility: hidden`) while the jacket's Menu is open.

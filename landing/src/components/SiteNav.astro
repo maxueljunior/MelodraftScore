@@ -22,7 +22,7 @@ const links = [
   { href: localePath(locale, 'privacy'), label: dict.nav.privacy, current: page === 'privacy' },
 ];
 const languages = LOCALES.map((l) => ({
-  href: localePath(l, languageTarget(page, l)),
+  href: localePath(l, languageTarget(page)),
   tag: LANG_TAGS[l],
   label: t(l).langName,
   current: l === locale,
