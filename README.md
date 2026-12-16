@@ -1,124 +1,68 @@
-# Score Viewer (name to be decided)
+# Notavia
 
-A web score viewer and early editor, working toward the features of MuseScore Studio. Its **Find / Go to** was verified
-query by query against MuseScore Studio 4.7.6. Evidence for how the original works, and how this was checked: [docs/EVIDENCE.md](docs/EVIDENCE.md).
+A music notation editor that runs in the browser, on a computer, a tablet or a phone. Nothing to install, no account, no cost.
 
-This is an independent project, not affiliated with or endorsed by MuseScore.
+**Open the app: https://notavia.pages.dev**
+
+Notavia is **built from the source code of [MuseScore Studio](https://github.com/musescore/MuseScore) 4.7.6**, under the GPL-3.0, with an interface of its own. It is an independent project, not affiliated with or endorsed by Muse Group. MuseScore is a trademark of MuseScore Limited, named here only to say where Notavia comes from.
+
+## What it does
+
+- **Opens** `.mscz` and `.mscx`, MusicXML, MIDI, MEI, MNX, Guitar Pro, Power Tab, TablEdit, Band-in-a-Box, MuseData, Bagpipe Music Writer, Capella and Overture.
+- **Writes and edits** scores: notes, text, lyrics, chord symbols, palettes, properties, styles, parts, and undo.
+- **Plays** them, with a mixer.
+- **Saves and exports** `.mscz`, `.mscx`, MusicXML, MIDI, MEI, MNX, LRC, Braille, PDF, PNG, SVG, WAV, MP3, OGG, FLAC, AAC and MP4.
+
+Scores open from your device and save back to it. They are not uploaded.
+
+It does not do everything the desktop program does. Not in the browser: Muse Sounds and Muse Sampler, VST plugins, Muse Hub, your own SoundFonts, and MuseScore.com and Audio.com accounts.
+
+## What comes from MuseScore, and what was made here
+
+| Part | Where it comes from |
+|---|---|
+| Notation engine: layout, editing, reading and writing files | MuseScore Studio, compiled to WebAssembly without Qt. Our changes are the patches in `tools/leve/engine/patches/` |
+| Audio engine and the MS Basic sound | MuseScore Studio. Our changes are in `tools/engine-probe/overlay/` and `tools/leve/engine/patches/audio/` |
+| Menu titles, shortcuts, palettes, instrument names and their translations | MuseScore Studio's data, mostly written into `leve/src/` by `tools/leve/menus.mjs` |
+| Code that connects the engine to the page (`tools/leve/engine/leve*.cpp`) | Written for Notavia, following MuseScore's code where the behavior has to match |
+| The app's interface (`leve/`) | Designed and written for Notavia in TypeScript. Many screens follow the behavior of MuseScore's own |
+| The website (`landing/`) | Made for Notavia |
 
 ## Run it
 
+You need Node.js. Building the engine also needs Linux with git, cmake, ninja, python3, xz and apt, about 2 GB of disk and about 35 minutes the first time.
+
 ```bash
 npm install
-npm run dev        # development server
-npm run build      # production files in dist/, servable from any static host
+bash tools/leve/setup.sh   # downloads MuseScore 4.7.6 and the tools into .cache/leve, applies the patches, builds the engines
+npm run dev:leve           # http://localhost:5174
 ```
 
-Scores never leave the browser. Recent files are kept in its IndexedDB.
-
-### The WebAssembly version
-
-There is a second, separate version: MuseScore Studio's own code compiled to WebAssembly, with its patches in `tools/engine-probe/overlay/`. It lays out music at the same positions as the real app in most scores tested, and it can save, but it has no sound and much of the app is still missing. Use Chrome: other browsers are untested, and they save by downloading. The rest of this README describes the first version.
-
-Building it needs Docker, about 30 minutes and a lot of memory (it ran out with 15 GB of RAM and 8 parallel jobs, so the script uses 4). See [docs/EVIDENCE.md](docs/EVIDENCE.md), section 8, for what it does and doesn't do.
-
-```bash
-docker build -t parity-wasm:1 tools/engine-probe
-bash tools/engine-probe/rebuild.sh first   # output goes to .cache/phase0/out/web
-npm run dev:wasm                           # http://localhost:8091
-```
-
-## Using Find / Go to
-
-Press **Ctrl+F** (Cmd+F on a Mac) with a score open. Results update as you type.
-
-| Type | Goes to |
+| Command | Does |
 |---|---|
-| `12` | Measure 12, counting physical measures, not printed numbers |
-| `3-7` | Measures 3 to 7 |
-| `p2` | Page 2 |
-| `A` or `rA` | The first rehearsal mark starting with that text |
+| `npm run build:leve` | Writes the app to `dist-leve/`, for any static host |
+| `npm run preview:leve` | Serves that build at http://127.0.0.1:4174 |
+| `npm test` | Logic tests |
+| `npm run test:leve` | Builds the app and tests it in a browser. The first run needs `npx playwright install` |
 
-**Enter** or **Esc** closes the bar and keeps the selection. Reopening keeps your text, selected.
+The website is a separate project: `cd landing && npm install && npm run dev`.
 
-**One intentional improvement:** typing `refrain` finds a mark named "Refrain". The original app can't find it unless you
-type `rrefrain`, which still works here too.
+## What is in this repository
 
-## Editing
-
-Select bars by clicking them (Shift+click extends) or with Find / Go to, then:
-
-- **Palettes:** clefs, key signatures, tempo, dynamics, articulations and slurs, text, rehearsal marks, and barlines. Search finds any of them by name.
-- **Instruments:** search all 616 real instruments and add one to the score.
-- **New score:** start from any of the 41 real templates, also searchable.
-
-**Undo**, **Redo** and **Save** are in the header. Save downloads MusicXML, which MuseScore Studio can open. `.mei` files are view-only.
-
-## Entering notes
-
-Press **N**, or **Note input** in the toolbar. It starts at the selected bar, or at the top of the page you're viewing.
-
-| Key | Does |
+| Path | What |
 |---|---|
-| `1` to `7` | 64th, 32nd, 16th, eighth, quarter, half, whole |
-| `.` | Dot. It stays on until you pick another duration |
-| `A` to `G` | Enter a note, in the octave closest to the note before |
-| `Shift`+`A` to `G` | Add a note above the chord |
-| `0` | Enter a rest |
-| `+`, `-`, `=` | Sharp, flat or natural for the next note |
-| `T` | Tie to a new note of the same pitch |
-| `Up`, `Down` | Move the last note by a semitone. With Ctrl, by an octave |
-| `Left`, `Right` | Move the cursor |
-| `Ctrl+Alt+1` to `4` | Change voice |
-| `Esc` or `N` | Stop |
-
-Clicking a staff in note input also enters a note. **Delete** clears the selected bars when you're not entering notes.
-
-## File formats
-
-| Format | Notes |
-|---|---|
-| `.musicxml`, `.xml`, `.mxl` | Exports from MuseScore keep their exact page layout |
-| `.mei` | |
-| `.mscz`, `.mscx` | Converted in the browser. The app lists anything it could not convert when the score opens |
-
-## What it doesn't do
-
-It is not yet a full notation editor. Compared with MuseScore Studio, the largest gaps are:
-
-- **Note input:** no insert or repitch modes, or MIDI. Tuplets (Ctrl+2 to Ctrl+9) work, but not tuplets inside tuplets, the Other… dialog, or tuplets read from a file without start and stop marks. Percussion and tablature staves can't be entered yet; the app says so when you try.
-- **Playback**, including the mixer and sound libraries.
-- **Palettes:** 7 of the 29 default ones. Time signatures, hairpins and other lines, ornaments and the rest aren't there yet.
-- **Other search boxes:** symbols, advanced preferences, long menus, plugins, MuseSounds, Learn and online scores.
-- **Saving back to `.mscz`:** only MusicXML is written.
-
-Known differences:
-
-- **Engraving differs** from MuseScore's, as [Verovio](https://www.verovio.org) draws the notes.
-- **Page numbers can differ** for files without a saved layout, since pagination is then computed. Measures and rehearsal marks are unaffected.
-- **Not converted from `.mscz`:** voltas, hairpins, ottavas, pedal lines and similar spanners. Export MusicXML from MuseScore to keep them.
-- **Parts** are not separately searchable. Only the full score opens.
-
-## Code map
-
-| Path | Purpose |
-|---|---|
-| `src/search/` | Ported search logic: parser, lookups, selection and status text, list filters, catalogs |
-| `src/edit/` | MusicXML edits, undo history, and note input (`noteInput.ts`, with `rhythm.ts` and `beaming.ts` ported from the original) |
-| `src/data/`, `public/templates/` | Real instrument, palette and template data, made by `tools/generate-data.mjs` |
-| `src/view/showItem.ts` | Ported panning rules |
-| `src/view/scoreView.ts` | Pages, lazy rendering, selection drawing |
-| `src/score/` | File import, `.mscx` conversion, score model |
-| `src/engine/` | Verovio in a web worker |
-| `tests/fixtures/oracle.ts` | Results recorded from the real app |
-
-## Tests
-
-```bash
-npm test           # logic and .mscz conversion
-npm run test:e2e   # real browser; first run needs: npx playwright install chromium
-```
+| `leve/` | The app: interface, drawing, files, audio |
+| `tools/leve/` | The engine's build, patches and checks |
+| `landing/` | The website |
+| `tools/engine-probe/` | An earlier prototype: all of MuseScore Studio, with Qt, in WebAssembly. The audio engine is still built from its changes |
+| `src/` | The first version, drawn with Verovio: [docs/VEROVIO.md](docs/VEROVIO.md) |
+| `tests/` | Tests and sample scores |
+| `docs/` | Plans and measurements, mostly in Portuguese |
 
 ## License
 
-GPL-3.0-only, because the search logic and data are taken from MuseScore Studio (GPL-3.0). Uses
-[Verovio](https://github.com/rism-digital/verovio) (LGPL-3.0) and [fflate](https://github.com/101arrowz/fflate) (MIT).
+Notavia is free software under the [GNU General Public License, version 3](LICENSE) (GPL-3.0-only). You may use, study, change, share and sell it. If you distribute it, changed or not, you must keep the copyright and license notices, use the same license, and give the people who receive it the complete source code. It comes with no warranty.
+
+MuseScore Studio is copyright MuseScore Limited and others. Libraries and fonts used here keep their own licenses.
+
+**The name and the logo are not part of that permission.** If you publish a changed version, give it another name and icon: see [TRADEMARK.md](TRADEMARK.md).
