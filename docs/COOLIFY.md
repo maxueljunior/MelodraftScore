@@ -1,5 +1,7 @@
 # Publicar a versão WebAssembly no Coolify
 
+**SUSPENSO desde 2026-12-16 (decisão do usuário): o protótipo saiu do ar no Coolify; não rodar `deploy-coolify.mjs` do protótipo até ele pedir.** A landing (mais abaixo) não muda.
+
 Item 3f de `docs/PARIDADE.md`. O que está pronto e como foi conferido está em `docs/EVIDENCE.md`, seção 8, "Publishing on Coolify".
 
 O build (o `.wasm` tem 82 MB) não fica no Git, então o Coolify não consegue montar o site a partir do repositório. A imagem é montada neste computador, enviada para um registro de imagens, e o Coolify a baixa de lá (recurso **Docker Image**). O contêiner serve por http na porta 8080; o HTTPS fica com o Coolify.
