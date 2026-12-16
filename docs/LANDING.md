@@ -16,6 +16,8 @@ O Notavia passa a se chamar **Melodraft**, para atender o mundo todo: `notavia.i
 
 **Ordem:** (1) o usuário pesquisa a marca (WIPO, USPTO, TMview, INPI; atenção ao "MelodyCraft", app de músicas com IA) e compra o domínio; (2) a troca do nome, do ícone (hoje um "N"), do clipe do fim do vídeo, dos textos nos sete idiomas, do `README.md`, do `TRADEMARK.md` e do repositório, como tarefa própria, sem perder as partituras e preferências guardadas no navegador (os nomes internos de armazenamento ficam; e o navegador guarda por endereço, então ao sair de `notavia.pages.dev` é preciso um aviso ou uma passagem dos dados); (3) a L11. O domínio foi comprado em 2026-12-16; o nome já pode ir ao GitHub. A pesquisa de marca: perguntar ao usuário o resultado antes da L46.
 
+**O DNS do `melodraft.com` (2026-12-16, feito no painel da Hostinger a pedido do usuário):** `melodraft.com` (A) aponta para o servidor do Coolify, `www` (CNAME) segue o principal e `app` (CNAME) aponta para `notavia.pages.dev`; conferido de fora. O e-mail do domínio segue desligado. Faltam: cadastrar `app.melodraft.com` como domínio próprio do projeto `notavia` no Cloudflare Pages (sem isso ele não abre) e, na L11, pôr `melodraft.com` e `www.melodraft.com` no recurso da landing no Coolify (até lá respondem 404).
+
 ### Pendentes com o usuário (lembrar a cada `/landing`)
 
 Anotados em 2026-12-13, depois da rodada de SEO e GEO; nenhum é tarefa de agente sozinho. Quando um for feito, risque-o aqui e registre em "Estado".
