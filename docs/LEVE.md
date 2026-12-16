@@ -117,6 +117,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - 2026-12-15 (usuário): a ordem agora é: os itens de plugins (L10q), o L14 e publicar uma versão nova. O L7q, o L10p, o L10t e os acabamentos ficam adiados, sem sair do escopo. Troca a ordem de 2026-12-12.
 - 2026-12-15 (usuário): nada de `source.html` por enquanto; o código-fonte será o link do repositório no GitHub, https://github.com/maxueljunior/NotaviaScore (L15, feito em 2026-12-16).
 - 2026-12-16 (usuário): o nome é Melodraft e o ícone, o M de duas notas (L47 de `docs/LANDING.md`, feito). **Os nomes internos que guardam dados continuam `notavia-…`** (bancos, `localStorage`, cache dos sons, área de transferência, janelas de arquivo), assim como o projeto `notavia` do Cloudflare Pages e o repositório: mudá-los apagaria o que as pessoas guardaram. `tests/unit/leveBrand.test.ts` falha se um deles mudar ou se o nome antigo voltar a um texto.
+- 2026-12-16 (usuário): a pesquisa da marca Melodraft (INPI, USPTO, WIPO, TMview) ainda não foi feita; seguir assim mesmo, e o risco é dele. Fazer agora L16, L17 e L14b, nessa ordem (o L14b sai dos adiados).
 
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
 
