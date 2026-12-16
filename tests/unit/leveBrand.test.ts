@@ -105,7 +105,10 @@ const OLD_NAMES: Record<string, string[]> = {
   'leve/src/autosave.ts': ['notavia-leve-autosave'],
   'leve/src/computerFolder.ts': ['notavia-leve-folders', 'notavia-plugins'],
   'leve/src/userPlugins.ts': ['notavia-leve-plugins'],
+  // The old address, whose scores go to the new one (L16)
+  'leve/src/addresses.ts': ['https://notavia.pages.dev'],
   // localStorage (and sessionStorage, #medir)
+  'leve/src/keptData.ts': ['notavia-mixer', 'notavia-playback', 'notavia-sound-flags-warning'],
   'leve/src/main.ts': ['notavia-open', 'notavia-playback', 'notavia-save', 'notavia-save'],
   'leve/src/mixer.ts': ['notavia-mixer', 'notavia-sound-flags-warning'],
   'leve/src/appPrefs.ts': ['notavia-mixer', 'notavia-playback', 'notavia-sound-flags-warning'],

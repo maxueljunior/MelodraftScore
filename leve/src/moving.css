@@ -1,0 +1,131 @@
+/* Item L16 of docs/LEVE.md: the old address's notice (moving.ts), a strip of Home as .g-strip is; and the new address's
+   page that receives what is kept (bring.ts), a card slip on the paper, as the dialogs are */
+.mv {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 16px;
+  padding: 14px 0 16px;
+  border-top: 2px solid var(--ink);
+  border-bottom: 1px solid var(--rule);
+}
+.mv h2 {
+  align-self: center;
+  font-size: calc(18px * var(--ui-scale, 1));
+  line-height: 1.25;
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+  overflow-wrap: break-word;
+}
+.mv > p {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  max-width: 65ch;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  overflow-wrap: break-word;
+}
+.mv .mv-status {
+  color: var(--ink);
+}
+.mv .mv-status:not(:empty) {
+  margin-top: 12px;
+}
+.mv-do {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+/* (a long label, as German has, wraps in its button on a narrow phone) */
+.mv-do .btn {
+  flex: 0 1 auto;
+  height: auto;
+  min-height: var(--hit);
+  padding-block: 6px;
+  white-space: normal;
+}
+.mv-do .btn.primary[aria-disabled='true']:hover {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--card);
+}
+.mv-again {
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-ink);
+  font-weight: 650;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.mv-again:hover {
+  text-decoration-thickness: 2px;
+}
+
+.mv-page {
+  display: grid;
+  height: 100dvh;
+  padding: 16px;
+  overflow: auto;
+}
+.mv-card {
+  width: min(520px, 100%);
+  margin: auto;
+  padding: 20px 24px 24px;
+  background: var(--card);
+  border: 1px solid var(--ink);
+}
+.mv-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.mv-brand .i {
+  width: 24px;
+  height: 24px;
+  color: var(--accent-ink);
+}
+.mv-card h1 {
+  font-size: calc(24px * var(--ui-scale, 1));
+  line-height: 1.2;
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+  text-wrap: balance;
+}
+/* (the focus is moved to it so that a screen reader says what happened; it takes no action) */
+.mv-card h1:focus {
+  outline: none;
+}
+.mv-body {
+  font-size: calc(15px * var(--ui-scale, 1));
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+.mv-body > * {
+  margin: 10px 0 0;
+}
+.mv-body ul {
+  padding: 0;
+  list-style: none;
+  color: var(--ink);
+  font-weight: 650;
+}
+.mv-body li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.mv-body .dlg-progress {
+  margin-top: 18px;
+}
+.mv-card .mv-do {
+  margin-top: 22px;
+}

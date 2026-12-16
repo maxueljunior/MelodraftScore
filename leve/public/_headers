@@ -2,6 +2,13 @@
 # Every address the app asks for in these folders is versioned: by the file name (assets/, sound/) or by ?v=<hash>
 # from res/manifest.json (engine/, res/, audio/, export/, video/). So the browser keeps them for a year without
 # asking. The page, res/manifest.json and the rest are asked again each time (an ETag answers 304 when unchanged).
+#
+# No page of the app is for search engines (item L16 of docs/LEVE.md), at either of its addresses; the site, melodraft.com,
+# is another project and keeps its own rules. No Cross-Origin-Opener-Policy here: it would cut the link between the
+# two windows that take the scores from the old address to the new one (leve/src/moving.ts, bring.ts).
+
+/*
+  X-Robots-Tag: noindex
 
 /
   Cache-Control: no-cache

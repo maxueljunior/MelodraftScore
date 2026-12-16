@@ -9,7 +9,8 @@
 // or when a user's plugin runs.
 import { zipEntries } from './scoreVersion';
 import { jsLibrary, qmlImports } from './qmlScript';
-import { PLUGINS_FOLDER_STORE, keepUserPlugins, userPlugins, type Plugin, type PluginAction } from './plugins';
+import { PLUGINS_FOLDER_STORE, enabledPlugins, keepUserPlugins, setEnabled, userPlugins, type Plugin, type PluginAction } from './plugins';
+import { addMissing } from './idbAdd';
 
 const DB = 'notavia-leve-plugins';
 const FILES = 'files';
@@ -344,6 +345,35 @@ export async function installPlugins(given: GivenFile[], ui: InstallUi): Promise
   }
   await reloadUserPlugins();
   return titles;
+}
+
+/** The files of the plugins installed in this browser, for the new address (keptData.ts). */
+export const installedFiles = async (): Promise<{ path: string; blob: Blob }[]> => (await tx<Stored[]>('readonly', (s) => s.getAll())) ?? [];
+
+/** Adds the plugins brought from the old address: each whole (a folder, or a .qml alone), and only when there is none in
+ *  its place here, nor, for an extension, one with its address (the folder's name is made when it is installed). The
+ *  ones that were on there (`on`: their addresses) are turned on. Gives how many plugins; throws when the browser refuses. */
+export async function addInstalled(files: { path: string; blob: Blob }[], on: string[]): Promise<number> {
+  const unitOf = (path: string): string => path.split('/').slice(0, 2).join('/');
+  const here = new Set((await installedFiles()).map((f) => unitOf(f.path)));
+  const extensions = new Set((await reloadUserPlugins()).filter((p) => !p.legacy).map((p) => p.uri));
+  const units = new Map<string, Stored[]>();
+  for (const { path, blob } of files) {
+    const unit = unitOf(path);
+    if (!here.has(unit)) units.set(unit, [...(units.get(unit) ?? []), { path, blob }]);
+  }
+  for (const [unit, own] of units) {
+    const manifest = own.find((f) => f.path === `${unit}/manifest.json`);
+    if (!manifest || !unit.startsWith('extensions/')) continue;
+    const m = parseExtensionManifest(await manifest.blob.text(), '');
+    if (typeof m !== 'string' && extensions.has(m.uri)) units.delete(unit);
+  }
+  if (!units.size) return 0;
+  await addMissing(await db(), FILES, (f) => f.path, [...units.values()].flat());
+  const added = (await reloadUserPlugins()).filter((p) => units.has(unitOf(p.path ?? p.paths?.main ?? '')));
+  const already = enabledPlugins();
+  for (const { uri } of added) if (on.includes(uri) && !already.has(uri)) setEnabled(uri, true);
+  return added.length;
 }
 
 /** ExtensionInstaller::uninstallExtension: a QML plugin's file, or an extension's folder, deleted; then the list read

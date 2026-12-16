@@ -2454,6 +2454,7 @@ body.mnemonics .menubar u {
 .btn.primary:hover {
   background: var(--jacket-deep);
   border-color: var(--jacket-deep);
+  color: var(--on-jacket);
 }
 .btn:disabled {
   opacity: 0.4;
@@ -2462,6 +2463,7 @@ body.mnemonics .menubar u {
 .btn.primary:disabled:hover {
   background: var(--ink);
   border-color: var(--ink);
+  color: var(--card);
 }
 .btn[aria-busy='true'] {
   cursor: progress;

@@ -53,7 +53,7 @@ export function sameSnapshot(a: Snapshot, b: Snapshot, narrow: boolean): boolean
   return JSON.stringify([layout(a), stores(a)]) === JSON.stringify([layout(b), stores(b)]);
 }
 
-function validSnapshot(value: unknown): value is Snapshot {
+export function validSnapshot(value: unknown): value is Snapshot {
   const s = value as Snapshot | null;
   const l = s?.layout;
   return (
@@ -223,6 +223,13 @@ export class Workspaces {
     writeStores(snapshot.stores);
     this.host.stores();
     this.host.apply(snapshot.layout, true);
+  }
+
+  /** What is kept changed under the page (keptData.ts added to it): read again, with the window as the one in use has it. */
+  reread(): void {
+    this.kept = readKept();
+    this.start();
+    this.host.changed();
   }
 
   private put(snapshot: Snapshot): void {

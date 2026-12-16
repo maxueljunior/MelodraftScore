@@ -2,10 +2,15 @@
 // app (main.ts), which index.html downloads at the same time as this file (modulepreload, leve/vite.config.ts) and
 // which only runs once the texts are here, so nothing shows in another language first.
 import './style.css';
+import { isBringing } from './addresses';
 import { startAppearance } from './appearance';
 import { localeReady } from './i18n';
 
 // the theme, accent, typeface and paper the user chose (Preferences > Appearance), before anything is drawn
 startAppearance();
 
-void localeReady.then(() => import('./main'));
+// (item L16 of docs/LEVE.md: at #bring the new address first takes in what the old one kept, with the app not started)
+void localeReady.then(async () => {
+  if (isBringing()) (await import('./bring')).startBring();
+  else await import('./main');
+});

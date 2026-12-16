@@ -1,6 +1,8 @@
 // The recent scores, kept in this browser (IndexedDB) with the file itself, so a click opens one again without
 // asking for it. Nothing leaves the device. If the browser refuses storage (a private window, for example),
 // the list is just empty.
+import { addMissing } from './idbAdd';
+
 export interface Recent {
   /** The file's name, size and last change: the same file opened again is the same entry. */
   id: string;
@@ -65,11 +67,16 @@ export const recentId = (file: File): string => `${file.name}\u0000${file.size}\
 /** The recent scores, the last opened first. */
 export async function listRecent(): Promise<Recent[]> {
   try {
-    const all = (await run<Recent[]>('readonly', (s) => s.getAll())) ?? [];
-    return all.sort((a, b) => b.opened - a.opened);
+    return await readRecents();
   } catch {
     return [];
   }
+}
+
+/** The same, but it throws when the browser cannot read them: an empty list then really is one (keptData.ts). */
+export async function readRecents(): Promise<Recent[]> {
+  const all = (await run<Recent[]>('readonly', (s) => s.getAll())) ?? [];
+  return all.sort((a, b) => b.opened - a.opened);
 }
 
 export async function getRecent(id: string): Promise<Recent | undefined> {
@@ -80,21 +87,29 @@ export async function getRecent(id: string): Promise<Recent | undefined> {
   }
 }
 
-/** Puts a score at the top of the list (or changes its entry), and drops the oldest past MAX_RECENT. */
+/** Puts a score at the top of the list (or changes its entry), and drops the oldest past MAX_RECENT. A list that the
+ *  scores of the old address made longer (addRecents) keeps its length: only the one the new entry takes the place of goes.
+ *  All in one transaction, so that scores another window adds meanwhile are not taken for the ones past the end. */
 export async function putRecent(entry: Recent): Promise<void> {
   try {
     await run('readwrite', (s) => {
+      const count = s.count();
       s.put(entry);
+      const all = s.getAll() as IDBRequest<Recent[]>;
+      all.onsuccess = () => {
+        const most = Math.max(MAX_RECENT, count.result);
+        for (const old of all.result.sort((a, b) => b.opened - a.opened).slice(most)) s.delete(old.id);
+      };
     });
-    const all = await listRecent();
-    if (all.length > MAX_RECENT) {
-      await run('readwrite', (s) => {
-        for (const old of all.slice(MAX_RECENT)) s.delete(old.id);
-      });
-    }
   } catch (error) {
     console.warn('the recent list could not be saved:', error);
   }
+}
+
+/** Adds the scores brought from the old address (keptData.ts) whose id the list has not got; none that is here is dropped
+ *  for them. Gives how many; throws when the browser refuses. */
+export async function addRecents(entries: Recent[]): Promise<number> {
+  return addMissing(await db(), STORE, (entry) => entry.id, entries);
 }
 
 /** Changes some fields of an entry, if it is still there. */

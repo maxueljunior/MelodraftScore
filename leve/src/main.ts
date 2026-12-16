@@ -9,6 +9,7 @@ import { EngineClient, engineCancelled, engineDownloadFailed, engineReadError, e
 import { setAccept } from './fileAccept';
 import { addFont } from './fonts';
 import { ACTIONS, CELL_ACTIONS, UNDO_TITLES } from './actionData';
+import { KEPT_SUFFIX, OLD_ADDRESS } from './addresses';
 import { altShortcut, BROWSER_KEYS, browserKeeps, shownShortcut, viaAlt } from './browserKeys';
 import { loadBar, saveBar, shownButtons, type BarItem } from './toolbarConfig';
 import { BARS, Workspaces, type Layout } from './workspaces';
@@ -439,7 +440,7 @@ const titleOf = (name: string) => {
   return suffix ? name.slice(0, -suffix.length - 1) : name;
 };
 // The device's file picker offers only the files the engine opens (every file on iOS, which greys out .mscz).
-setAccept(fileInput, OPEN_SUFFIXES);
+setAccept(fileInput, [...OPEN_SUFFIXES, KEPT_SUFFIX]);
 
 /** Preferences > General and Canvas (item L3g): the default zoom, the mouse's zoom precision, the pages' orientation. */
 let appPrefs = loadAppPrefs();
@@ -535,6 +536,18 @@ interface FromFolder {
  *  the folder's files the list kept. `handle`: the file on the device, from the browser's open dialog or the list. */
 async function openFile(file: Blob, name: string, id: string, modified: number, from?: FromFolder, handle?: FileSystemFileHandle, restored = false, handleSize?: number): Promise<void> {
   const suffix = suffixOf(name);
+  // Item L16 of docs/LEVE.md: the file with what the old address kept
+  if (suffix === KEPT_SUFFIX) {
+    const { bringFile } = await import('./bring');
+    await bringFile(file, {
+      before: () => workspaces.save(),
+      after: async () => {
+        workspaces.reread();
+        await renderRecent();
+      },
+    });
+    return;
+  }
   if (!OPEN_SUFFIXES.includes(suffix)) {
     const format = NOT_YET_FORMATS[suffix];
     const text = format ? t('formatNotYet', name, format) : t('notAScore', name);
@@ -2157,8 +2170,10 @@ async function offerRestore(): Promise<void> {
     // (no storage here: nothing was kept)
   }
   if (!kept) return;
-  const { listAutosaves, deleteAutosave } = await loadAutosave();
-  const copies = await listAutosaves();
+  const { readAutosaves, deleteAutosave } = await loadAutosave();
+  // (copies the browser could not read this time stay for the next visit)
+  const copies = await readAutosaves().catch(() => null);
+  if (!copies) return;
   if (!copies.length) return void deleteAutosave();
   const { ask } = await import('./dialog');
   const names = copies.map((copy) => copy.name.replace(/\.mscz$/i, '')).join(', ');
@@ -3021,7 +3036,7 @@ async function pickFile(): Promise<void> {
   }
   let handle: FileSystemFileHandle;
   try {
-    const types: typeof OPEN_TYPES = [['openAllTypes', OPEN_TYPES.flatMap(([, suffixes]) => suffixes)], ...OPEN_TYPES];
+    const types: typeof OPEN_TYPES = [['openAllTypes', [...OPEN_TYPES.flatMap(([, suffixes]) => suffixes), KEPT_SUFFIX]], ...OPEN_TYPES];
     [handle] = await openPicker.showOpenFilePicker({
       id: 'notavia-open',
       startIn: 'documents',
@@ -7462,6 +7477,24 @@ void renderRecent().then(() => {
   if (recents.length || app.dataset.area !== 'home') keepGuideStore({ seen: 1 });
   else void openGuide();
 });
+// Item L16 of docs/LEVE.md: at the old address, the notice that the app moved, with what this browser keeps to take along
+if (location.origin === OLD_ADDRESS) {
+  void import('./moving').then(({ showMoveNotice }) =>
+    showMoveNotice({
+      heading: $('#home [data-home="scores"] .hd'),
+      links: $('#home [data-home="scores"] .fine-links'),
+      openLabel: t('openOther'),
+      keep: async () => {
+        workspaces.save();
+        await switching;
+        const open = inEngineScore();
+        if (open) await autosaveScore(open);
+        return scores.filter((score) => score.needSave && score.autoSig !== autoSigOf(score)).map((score) => score.title);
+      },
+      download: (name, bytes) => void loadSaving().then(({ download }) => download(name, bytes, 'application/octet-stream')),
+    }),
+  );
+}
 // What saving needs, ready before the first Ctrl+S (the browser's save dialog wants it soon after the key).
 setTimeout(() => void loadSaving(), 1500);
 

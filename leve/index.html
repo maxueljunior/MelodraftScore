@@ -5,7 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#1f3e9e" />
     <title>Melodraft</title>
+    <!-- Item L16 of docs/LEVE.md: search engines show the site (melodraft.com), not the app; public/_headers says it too -->
+    <meta name="robots" content="noindex" />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <!-- (the iPhone's Home Screen takes no SVG: tools/leve/touch-icon.mjs) -->
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <!-- Installable as an app (item L3e): in an installed app's window the browser keeps no shortcut for itself. -->
     <link rel="manifest" href="manifest.webmanifest" />
   </head>

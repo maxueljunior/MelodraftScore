@@ -4,6 +4,8 @@
 // visit, as the desktop offers the session of a run that quit unexpectedly (StartupScenario::restoreLastSession).
 // Nothing leaves the device. If the browser refuses storage (a private window), nothing is kept and nothing is offered.
 
+import { addMissing } from './idbAdd';
+
 export interface Autosave {
   /** The score's id (main.ts's OpenScore.id): the same file opened again is the same entry. */
   id: string;
@@ -74,11 +76,24 @@ export async function putAutosave(entry: Autosave): Promise<boolean> {
 /** The copies kept, the oldest first. */
 export async function listAutosaves(): Promise<Autosave[]> {
   try {
-    const all = (await run<Autosave[]>('readonly', (s) => s.getAll())) ?? [];
-    return all.sort((a, b) => a.saved - b.saved);
+    return await readAutosaves();
   } catch {
     return [];
   }
+}
+
+/** The same, but it throws when the browser cannot read them: none then really is none. */
+export async function readAutosaves(): Promise<Autosave[]> {
+  const all = (await run<Autosave[]>('readonly', (s) => s.getAll())) ?? [];
+  return all.sort((a, b) => a.saved - b.saved);
+}
+
+/** Adds the copies brought from the old address (keptData.ts) whose id is not here. Gives how many were added; throws when
+ *  the browser refuses. */
+export async function addAutosaves(entries: Autosave[]): Promise<number> {
+  const added = await addMissing(await db(), STORE, (entry) => entry.id, entries);
+  if (added) flag(true);
+  return added;
 }
 
 /** Removes the copy of a score, or every copy when `id` is left out. */
