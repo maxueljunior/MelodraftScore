@@ -8,7 +8,7 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 **Ao começar o `/landing`, o orquestrador lembra o usuário da lista "Pendentes com o usuário" (logo abaixo), em poucas linhas, antes da primeira tarefa (pedido do usuário em 2026-12-13).**
 
-**L11** (com o usuário). A L37 foi refeita em 2026-12-16 e não abriu lote. Antes de publicar, o usuário decide o que fazer com os achados dela (item 6 dos pendentes).
+**L44** (sozinha): o P1 e os cinco P2 da L37, numa tarefa só, sem auditoria nova (decisão de 2026-12-16). Depois a **L11**, com o usuário.
 
 ### Pendentes com o usuário (lembrar a cada `/landing`)
 
@@ -19,7 +19,7 @@ Anotados em 2026-12-13, depois da rodada de SEO e GEO; nenhum é tarefa de agent
 3. **Menções fora do site, o que mais pesa em GEO:** cadastro no AlternativeTo (como alternativa a editores de partitura conhecidos), no Product Hunt, um "Show HN" no Hacker News, e posts honestos em comunidades de música, seguindo as regras de autopromoção de cada uma. Só o usuário pode publicar em nome do projeto.
 4. **Medir depois de publicar:** Core Web Vitals de campo (PageSpeed/CrUX, não só o Lighthouse local), o Analytics quando houver o ID, e as visitas vindas de IAs (chatgpt.com, perplexity.ai e outras).
 5. **Decidir o que o app (https://notavia.pages.dev, ou `app.notavia.<tld>`) mostra aos buscadores:** título e descrição próprios, ou `noindex` para não competir com a landing. Ainda não foi olhado.
-6. **Decidir os achados da L37 (2026-12-16; a lista está em "Estado"):** corrigir agora, numa tarefa só e sem nova auditoria, ou publicar como está. Se for corrigir, escolher como a faixa laranja para (parar sozinha em até 5 s, andar só com a rolagem, ou ganhar um botão de pausa) e se a pergunta C4 passa a dizer que o Chromebook ainda não foi testado.
+6. ~~Decidir os achados da L37.~~ Respondido em 2026-12-16 (ver "Decisões do usuário"): vira a L44.
 
 Lembrar também, sem ser tarefa: o FAQ não gera resultado especial no Google para sites comuns desde 2023 (o ganho é o texto visível, o Bing e as IAs), e o `llms.txt` não tem uso confirmado por nenhum buscador grande (custa pouco, fica). A regra de "MuseScore" só no texto (ver "Regras fixas") deixa de fora a busca "musescore online": é escolha consciente, contra risco de marca; o uso descritivo ("abre arquivos do MuseScore, .mscz") é o caminho seguro.
 
@@ -59,6 +59,7 @@ A L11 espera porque a landing só vai ao ar quando o usuário decidir soltá-la,
 - **SEO e GEO depois da rodada (resposta do usuário em 2026-12-13):** à pergunta "estamos 100%?", a resposta foi que a parte técnica da página está boa, mas o que falta pesa mais e está quase todo fora do código. O usuário: "pode colocar o item 3 na fila da landing. O restante deixa anotado para nós fazermos depois também, para que quando eu der a skill da landing ele me relembre disso." O item 3 (páginas de intenção, `VideoObject` e `publisher`) vira a L39 a L41; o restante está em "Pendentes com o usuário", em "Próxima tarefa".
 - **A landing é a da versão leve (respostas do usuário em 2026-12-15):** pediu para atualizar o vídeo e dizer que o Notavia funciona em computador, tablet e celular. À pergunta "para qual app a landing deve apontar?": **"Versão leve"** (no ar em https://notavia.pages.dev). O botão abre a versão leve, o vídeo e as capturas são refeitos nela, e cada afirmação dos textos é conferida contra ela, nos sete idiomas. À pergunta "o que o vídeo deve mostrar?": **"Três aparelhos"**, a mesma partitura tocando no app em tamanho de computador, tablet e celular, só com gravações reais do app. Troca as decisões antigas que falam do protótipo: "Diferencial", "A primeira tela", "Abrir com aviso" no celular e "O que não existe no navegador".
 - **O link do código-fonte (decisão do usuário em 2026-12-15):** é o do repositório no GitHub, que ele dará depois; por enquanto não há `source.html`. Os textos dizem só que o código-fonte completo está no repositório do projeto, sem listar o que há nele.
+- **Os achados da L37 (respostas do usuário em 2026-12-16):** corrigir o P1 e os cinco P2 numa tarefa só, sem auditoria nova, e deixar os P3 anotados; a faixa laranja para **sozinha em até 5 segundos**; a pergunta C4 **passa a dizer** que o Notavia roda no Chrome, o navegador do Chromebook, mas ainda não foi testado num.
 - **Contexto longo:** como no `/orquestrar`. Quando a conversa do orquestrador estiver grande, ele termina a tarefa em andamento e pede `/clear` e depois `/landing`.
 
 ## Regras fixas
@@ -195,6 +196,15 @@ A L11 espera porque a landing só vai ao ar quando o usuário decidir soltá-la,
 
   `PRODUCT.md`, `DESIGN.md` e o brief junto, onde falarem do celular ou do programa de mesa. *Conferir:* tabela no "Estado" ou no relatório com cada afirmação mudada e a prova; nenhum "not yet" sobrando nos sete idiomas; `npm run build`, `check:seo`, `check:notices`, `check-nobreak`, `check-first-screen`, `check-clip`, a checagem nova, `impeccable detect`; capturas em 1440, 1024 × 768, 820 e 390 de en, de e ja, vistas. **Feita** (ver "Estado"; o link do código mudou no meio da tarefa, ver "Decisões do usuário").
 - **L43, sozinha. O vídeo nos três aparelhos (decisão de 2026-12-15).** Gravações reais da versão leve (`npm run preview:leve` ou `dev:leve`), com a mesma partitura (a "Ode to Joy" da L4) tocando em tamanho de computador, tablet e celular (telas da regra 4 de `docs/LEVE.md`, com toque no tablet e no celular), montadas num clipe só, em sincronia com o áudio exportado pelo próprio app. Nada desenhado por fora do que o app mostra, salvo o arranjo das três telas; aparelho sem marca. A composição sai do mundo "A capa do disco" e cabe no lugar do clipe atual. No celular o clipe tem de continuar legível (outro corte, se preciso). Refazer junto o pôster, a imagem parada, `app-score.png`, o que mais mostrar o protótipo em `landing/src/assets/proof/`, os rótulos do vídeo nos sete idiomas e o `og:image`. Continua começando mudo, com os botões de som e pausa. *Conferir:* cada arquivo aberto e visto; `ffprobe` (H.264 + AAC, mesma duração; peso perto do atual, ~570 KB, dito no relatório); cursor e som em sincronia no começo e no fim; `shots.mjs`, `check-clip`, `check-first-screen`, `shots-i18n`; CLS 0 e LCP não pior; `npm run build`, `check:seo`, `check:notices`, `impeccable detect`; capturas em 1440, 820 e 390, vistas. **Feita** (ver "Estado").
+- **L44, sozinha. O P1 e os P2 da última auditoria (decisão de 2026-12-16).** Os detalhes de cada achado estão em "Estado", em "L37, de novo (2026-12-16)". Nenhuma auditoria nova; os P3 ficam anotados.
+  1. **P1, a faixa laranja (obi):** anda e para sozinha em até 5 segundos, também no toque e no teclado (WCAG 2.2.2).
+  2. **P2, o compactador de CSS:** os textos da contracapa voltam a passar a preto e o disco volta a sair e girar, no site construído.
+  3. **P2, Chromebook:** a C4 diz, nos sete idiomas, que roda no Chrome, o navegador do Chromebook, mas ainda não foi testado num, sem contradizer a página do Chromebook.
+  4. **P2, página de exportar:** o adesivo não cobre o botão "Export" da captura.
+  5. **P2, Lado C em 820 e 1024 px:** o "C" gigante não passa por cima da primeira pergunta.
+  6. **P2, contracapa com o espaçamento da WCAG 1.4.12:** a frase do iPhone não sai cortada em telas estreitas (es a 360 px; es, pt-br, de e ja a 320).
+
+  *Conferir:* cada item visto no build (não só no `dev`), nos tamanhos e idiomas citados; a checagem da 1.4.12 que falhou na L37 passa; `npm run build`, `check:seo`, `check:notices`, `check:consent`, `check-nobreak` e `check-focus` nos sete idiomas, `check-first-screen` contra o build de antes.
 - **L11, com o usuário.** Ele informa o domínio, o DNS e o ID do Analytics; troca o domínio do app para `app.…` no Coolify (e o `SITE_URL` de `~/.config/notavia/coolify.env`); cria o recurso da landing. Cria `~/.config/notavia/coolify-landing.env` e confere em Servers → Proxy que o Traefik não tem `--accesslog` (ver `docs/COOLIFY.md`, "Landing page"). Acertar o `uploadDate` do vídeo em `Base.astro` para o dia da publicação. Publicar, conferir de fora, e ele envia o sitemap no Search Console e no Bing.
 
 ## Relatório do agente
