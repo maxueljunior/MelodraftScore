@@ -7,7 +7,7 @@ Pedido do usuário em 2026-12-16. Todo envio (push) ao `main` no GitHub testa e 
 1. **O que mudou** desde a última rodada que terminou bem. Mudou só documentação: nada é publicado. Mudou só a landing: só ela.
 2. **O motor**, guardado pelo GitHub. Só é recompilado quando o código dele muda, ou depois de uma semana sem uso (cerca de uma hora).
 3. **Os testes**: `npm test`, o `build:leve` e os testes de navegador, divididos em seis máquinas; na landing, o build e as três conferências (`check:seo`, `check:notices`, `check:consent`).
-4. **A publicação**, primeiro o app (Cloudflare Pages) e depois a landing (Docker Hub e Coolify). No fim, cada um é conferido de fora.
+4. **A publicação**, primeiro o app (Cloudflare Pages) e depois a landing (Docker Hub e Coolify). No fim, cada um é conferido de fora. Depois da landing, o IndexNow (Bing e outros buscadores) recebe os endereços do sitemap; se esse aviso falhar, a rodada continua verde e mostra um aviso amarelo.
 
 Se um teste falha, nada é publicado e o que está no ar continua. A próxima rodada inclui o que ficou para trás.
 

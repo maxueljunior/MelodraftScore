@@ -8,11 +8,12 @@
 // The privacy page's description follows its version: it names Google Analytics (the cookies to accept) only in a build
 // with PUBLIC_GA_ID, and without it is no longer than the home and open-source descriptions of its language. The cookie
 // policy's description follows its version too (the texts of src/i18n), and every page links the policy.
+// The IndexNow key file (scripts/indexnow.mjs) is at the root, and out of the sitemap like every text file.
 // Exits with 1 and lists every problem when something is wrong.
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { registerHooks } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // The dictionaries are TypeScript with extensionless imports: Node strips the types, this adds the extension.
 registerHooks({
@@ -26,6 +27,7 @@ registerHooks({
   },
 });
 const { t } = await import('../src/i18n/index.ts');
+const { keysIn } = await import('./indexnow.mjs');
 
 const LOCALES = ['en', 'pt-br', 'es', 'fr', 'de', 'ja', 'zh-cn'];
 const DEFAULT_LOCALE = 'en';
@@ -326,6 +328,10 @@ else {
   for (const locale of LOCALES) if (!llms.includes(abs(pathOf(locale, '')))) fail('llms.txt', `does not link the ${locale} home page`);
 }
 
+// 4c. The IndexNow key: one file at the root, named after the key it holds.
+const keys = keysIn(pathToFileURL(dist));
+if (keys.length !== 1) fail('IndexNow', `${keys.length} key files at the root, expected 1`);
+
 // 5. The sitemap lists every page once, with the same language alternates as the page.
 const indexPath = join(dist, 'sitemap-index.xml');
 if (!existsSync(indexPath)) fail('sitemap-index.xml', 'missing');
@@ -377,7 +383,7 @@ if (problems.length) {
 console.log(
   `SEO check passed: ${pages.size} pages (${LOCALES.length} languages x ${PAGES.length} and ${GUIDES.length} guides), site ${site}; ` +
     'titles (at most 60 characters), descriptions, canonicals, reciprocal hreflang + x-default, Open Graph, ' +
-    `JSON-LD (a WebApplication at ${appUrl} with its publisher and screenshot, a VideoObject whose clip and poster are in dist/, and a FAQPage matching the visible Side C on the home pages, a WebPage about it on the others, with the question of each guide), robots.txt, llms.txt and sitemap; ` +
+    `JSON-LD (a WebApplication at ${appUrl} with its publisher and screenshot, a VideoObject whose clip and poster are in dist/, and a FAQPage matching the visible Side C on the home pages, a WebPage about it on the others, with the question of each guide), robots.txt, llms.txt, the IndexNow key and sitemap; ` +
     `${notFoundSeen.size} 404 pages noindex, without canonical or hreflang, and out of the sitemap; ` +
     `every page links the cookie policy, whose description fits the build; the privacy descriptions ${builtWithAnalytics ? 'name Google Analytics (built with PUBLIC_GA_ID)' : 'leave Google Analytics out (built without PUBLIC_GA_ID)'}.`,
 );

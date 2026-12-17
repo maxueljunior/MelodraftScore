@@ -7,6 +7,9 @@
 //   node landing/deploy-coolify.mjs --check <url> [site]
 //       only the last step: checks a running copy at <url> (a local container, or the published site);
 //       the canonical address in its pages must be [site] (default: <url>).
+//   node landing/deploy-coolify.mjs --indexnow <url> [site]
+//       shows the IndexNow notice of that copy, without sending anything; with --send as the last argument, sends it
+//       (to repeat a notice that failed).
 //
 // Reads its settings from ~/.config/notavia/coolify-landing.env (outside the repository, never committed):
 //   COOLIFY_URL, COOLIFY_TOKEN (a token with write and deploy), COOLIFY_APP_UUID (the landing's resource),
@@ -18,12 +21,14 @@
 // `npm run build:release` with SITE_URL, PUBLIC_APP_URL, PUBLIC_SOURCE_URL and PUBLIC_GA_ID; points the Coolify resource at the
 // new tag; deploys and waits; then checks the site from outside (pages 200 in Brotli, canonical on SITE_URL,
 // long cache on hashed files, the 404 page with status 404 in the prefix's language, robots.txt and sitemap). Exits non-zero if any step fails; Coolify keeps the old
-// container when the new one is unhealthy.
+// container when the new one is unhealthy. Last, it tells IndexNow (scripts/indexnow.mjs) the addresses of the published
+// sitemap: if that fails it only says so, since the site is already up.
 import { execSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { indexNowNotice, sendIndexNow } from './scripts/indexnow.mjs';
 
 const landing = path.dirname(fileURLToPath(import.meta.url));
 
@@ -90,6 +95,23 @@ if (process.argv[2] === '--check') {
     fail(2);
   } else if (!(await checkSite(url, process.argv[4] || url))) {
     fail(1);
+  }
+} else if (process.argv[2] === '--indexnow') {
+  const send = process.argv.at(-1) === '--send';
+  const [url, site = url] = process.argv.slice(3, send ? -1 : undefined);
+  if (!url || url.startsWith('--')) {
+    console.error('usage: node landing/deploy-coolify.mjs --indexnow <url> [site] [--send]');
+    fail(2);
+  } else if (send) {
+    if (!(await sendIndexNow(url, site))) fail(1);
+  } else {
+    try {
+      console.log(JSON.stringify(await indexNowNotice(url, site), null, 2));
+      console.error('(not sent)');
+    } catch (error) {
+      console.error(`IndexNow: ${error.message}`);
+      fail(1);
+    }
   }
 } else {
   await deploy();
@@ -164,4 +186,5 @@ async function deploy() {
   console.log('4/4 check the site from outside');
   if (!(await checkSite(env.SITE_URL, env.SITE_URL))) return fail(1);
   console.log(`published: ${env.SITE_URL} (image ${env.IMAGE}:${tag})`);
+  await sendIndexNow(env.SITE_URL, env.SITE_URL);
 }

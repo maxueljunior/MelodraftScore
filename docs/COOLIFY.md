@@ -74,7 +74,7 @@ A imagem (`landing/Dockerfile`) monta o site com `npm run build:release`, que **
 
 ## Para publicar
 
-`node landing/deploy-coolify.mjs` (tag padrão: o commit curto, com `-dirty` se houver mudança em `landing/`). Ele confere as variáveis, monta e envia a imagem (`linux/amd64`; outra com `PLATFORMS`), troca a tag no Coolify, faz o deploy, espera e confere o site de fora: as páginas respondem 200 em Brotli com o `canonical` no `SITE_URL`, o CSS com cache `immutable`, um endereço inexistente com 404 e a página no idioma certo, o `robots.txt` e o sitemap com o endereço certo.
+Desde 2026-12-17, o push no `main` publica sozinho, com este mesmo script (`docs/PUBLICAR.md`). À mão: `node landing/deploy-coolify.mjs` (tag padrão: o commit curto, com `-dirty` se houver mudança em `landing/`). Ele confere as variáveis, monta e envia a imagem (`linux/amd64`; outra com `PLATFORMS`), troca a tag no Coolify, faz o deploy, espera e confere o site de fora: as páginas respondem 200 em Brotli com o `canonical` no `SITE_URL`, o CSS com cache `immutable`, um endereço inexistente com 404 e a página no idioma certo, o `robots.txt` e o sitemap com o endereço certo. Por último, avisa o IndexNow (Bing e outros) dos endereços do sitemap; se o aviso falhar, só mostra o motivo. Para ver o que seria enviado, sem enviar: `node landing/deploy-coolify.mjs --indexnow https://melodraft.com` (com `--send` no fim, envia).
 
 **Testar aqui, sem publicar:**
 
