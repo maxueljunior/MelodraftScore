@@ -69,7 +69,7 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
-- [ ] **L21. Os testes do app num Linux, aqui, antes do push [Opus]** (pedido do usuário em 2026-12-17): o GitHub testa em Linux, e em 2026-12-17 três diferenças só apareceram lá, cada uma depois de uns 40 minutos (o `bluetooth` da `Permissions-Policy`, o Firefox sem placa de som e o cache do Cloudflare). Um comando (`npm run test:linux`) que roda `test:leve` no Docker, com a mesma imagem, os mesmos três navegadores e a placa de som virtual (`pulseaudio` com `module-null-sink`) do `.github/workflows/publish.yml`; dizer em `docs/PUBLICAR.md` e na regra 7 que ele roda antes de todo push que mude o app. *Conferir:* com o `bluetooth` de volta no `_headers`, o comando falha como o GitHub falhou; sem ele, passa.
+- [ ] **L21. Os testes do app num Linux, aqui, antes do push [Opus]** (pedido do usuário em 2026-12-17): `npm run test:linux` roda `test:leve` no Docker como o `publish.yml` (mesmos navegadores, placa de som virtual `pulseaudio`), e `docs/PUBLICAR.md` e a regra 7 o pedem antes de todo push que mude o app. *Conferir:* com `bluetooth` de volta no `_headers`, falha como no GitHub em 2026-12-17; sem ele, passa.
 
 
 *Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
