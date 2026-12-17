@@ -202,6 +202,11 @@ jobs:
           path: dist-leve
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium firefox webkit
+      # (Firefox starts no sound on a machine without a sound card, and Play waits: a virtual one)
+      - run: |
+          sudo apt-get install -y pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1 --load=module-null-sink
+          pactl list short sinks | grep null
       # Two more tries: a few tests depend on the machine's speed (L7q of docs/LEVE.md). The report names them as flaky.
       - run: npx playwright test -c leve/playwright.config.ts --fully-parallel --workers=1 --retries=2 --shard=${{ matrix.part }}/6 --reporter=github,list
       - if: failure()
