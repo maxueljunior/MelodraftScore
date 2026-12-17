@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { chromium, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { CONSENT_COOKIE, CONSENT_SECONDS } from '../../landing/src/cookies';
+import { CONSENT_COOKIE, CONSENT_SECONDS } from '../../leve/src/consentCookie';
 
 const APP = 'https://app.melodraft.com';
 const OLD = 'https://notavia.pages.dev';

@@ -6,7 +6,7 @@
 // The question is a strip of Home, never over anything, and a link at the foot of Home opens it again. Nothing about a
 // score goes to Google: gtag.js would read the window's title, which has the score's name, so the title, the address and
 // the referrer it sends are set here. No event of the app's own is sent.
-import { CONSENT_COOKIE, CONSENT_SECONDS } from '../../landing/src/cookies';
+import { CONSENT_COOKIE, CONSENT_SECONDS } from './consentCookie';
 import { NEW_ADDRESS } from './addresses';
 import { button } from './dialog';
 import { languageCode, t } from './i18n';

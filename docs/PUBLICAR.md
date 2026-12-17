@@ -28,4 +28,4 @@ O ambiente `production` só aceita o branch `main`. Nenhum destes valores vai pa
 | `CLOUDFLARE_API_TOKEN` | token do Cloudflare com uma permissão só: Account > Cloudflare Pages > Edit |
 | `CLOUDFLARE_ACCOUNT_ID` | o número da conta do Cloudflare |
 | `DOCKERHUB_TOKEN` | token de acesso do Docker Hub (`maxuelt123`), Read & Write |
-| `COOLIFY_URL`, `COOLIFY_TOKEN`, `COOLIFY_APP_UUID` | os mesmos de `~/.config/notavia/coolify-landing.env` |
+| `COOLIFY_URL`, `COOLIFY_TOKEN`, `COOLIFY_APP_UUID` | os mesmos de `~/.config/notavia/coolify-landing.env`. O painel é https://coolify.melodraft.com (DNS na Hostinger): sempre `https`, porque o token vai nos pedidos |
