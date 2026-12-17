@@ -7,6 +7,8 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { chromium, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { CONSENT_COOKIE, CONSENT_SECONDS } from '../../leve/src/consentCookie';
+import { headersFor, readRules } from '../../tools/leve/pages-headers.mjs';
+import { headerComplaint } from './leveCsp';
 
 const APP = 'https://app.melodraft.com';
 const OLD = 'https://notavia.pages.dev';
@@ -17,10 +19,8 @@ const SECRET = 'Zanzibarquartett';
 const REAL = process.env.REAL_GTAG === '1';
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
-/** What _headers says of every page: a policy that stopped the script would be there. */
-const PAGE_HEADERS = Object.fromEntries(
-  (/^\/\*\r?\n((?: {2}.+\r?\n)+)/m.exec(readFileSync(`${DIST}/_headers`, 'utf8'))?.[1] ?? '').trim().split(/\r?\n/).map((line) => line.trim().split(/:\s*/, 2) as [string, string]),
-);
+/** What _headers says of each answer: its policy stops what it does not name (item L19), and that is an error here. */
+const RULES = readRules(readFileSync(`${DIST}/_headers`, 'utf8'));
 
 const STAND_IN = `(() => {
   const id = '${GA}', off = () => window['ga-disable-' + id];
@@ -59,11 +59,15 @@ async function visit(options: { blocked?: boolean; mobile?: boolean; locale?: st
     }
     const path = join(DIST, normalize(decodeURIComponent(pathname === '/' ? '/index.html' : pathname)));
     if (!(await stat(path).catch(() => null))?.isFile()) return route.fulfill({ status: 404, body: '' });
-    return route.fulfill({ headers: { ...PAGE_HEADERS, 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }, body: await readFile(path) });
+    return route.fulfill({ headers: { ...headersFor(RULES, pathname), 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }, body: await readFile(path) });
   });
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  context.on('console', (message) => {
+    const complaint = headerComplaint(message);
+    if (complaint) errors.push(complaint);
+  });
   return { context, page, out, errors };
 }
 const open = async (page: Page, address = APP) => {

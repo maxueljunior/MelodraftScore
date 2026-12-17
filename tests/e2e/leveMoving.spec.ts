@@ -6,6 +6,8 @@ import { readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import { chromium, expect, firefox, test, webkit, type BrowserContext, type Page } from '@playwright/test';
+import { headersFor, readRules } from '../../tools/leve/pages-headers.mjs';
+import { headerComplaint } from './leveCsp';
 
 const OLD = 'https://notavia.pages.dev';
 const NEW = 'https://app.melodraft.com';
@@ -16,6 +18,9 @@ const SECOND = 'tests/fixtures/playback/repeats.mscz';
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 
+/** What _headers says of each answer, at both addresses (item L19). */
+const RULES = readRules(readFileSync(`${DIST}/_headers`, 'utf8'));
+
 async function addresses(context: BrowserContext): Promise<void> {
   await context.route('**/*', async (route) => {
     const { origin, pathname } = new URL(route.request().url());
@@ -23,7 +28,7 @@ async function addresses(context: BrowserContext): Promise<void> {
     if (origin === OTHER && pathname === '/blank') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>other</title>' });
     const path = join(DIST, normalize(decodeURIComponent(pathname === '/' ? '/index.html' : pathname)));
     if (!(await stat(path).catch(() => null))?.isFile()) return route.fulfill({ status: 404, body: '' });
-    return route.fulfill({ contentType: TYPES[extname(path)] ?? 'application/octet-stream', body: await readFile(path) });
+    return route.fulfill({ headers: { ...headersFor(RULES, pathname), 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }, body: await readFile(path) });
   });
 }
 
@@ -179,6 +184,10 @@ for (const [name, type] of Object.entries(BROWSERS)) {
       context = await type.launchPersistentContext(profile, { executablePath: name === 'chromium' ? executablePath : undefined, locale: 'pt-BR', viewport: { width: 1280, height: 800 }, acceptDownloads: true });
       errors.length = 0;
       context.on('weberror', (error) => errors.push(error.error().message));
+      context.on('console', (message) => {
+        const complaint = headerComplaint(message);
+        if (complaint) errors.push(complaint);
+      });
       await addresses(context);
     });
     test.afterEach(async () => {

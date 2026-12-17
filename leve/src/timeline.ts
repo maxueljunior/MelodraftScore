@@ -106,7 +106,7 @@ const BARLINE_PICTURES: Record<number, string[]> = {
 
 /** The names' icons, drawn as the app's (a 1.6 stroke), here because only the band uses them: TRowLabels's eyes and
  *  arrows (the move arrows as chevrons; the collapse arrows as the desktop's, an arrow to a line). */
-const ICONS = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+const ICONS = `<svg xmlns="http://www.w3.org/2000/svg" display="none">
 <symbol id="tl-eye" viewBox="0 0 20 20"><path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z"/><circle cx="10" cy="10" r="2.3"/></symbol>
 <symbol id="tl-eye-off" viewBox="0 0 20 20"><path d="M2.5 9s2.8 5 7.5 5 7.5-5 7.5-5M5.2 12.4 3.8 14.3M10 14v2.4M14.8 12.4l1.4 1.9"/></symbol>
 <symbol id="tl-up" viewBox="0 0 20 20"><path d="M5.5 12.5 10 8l4.5 4.5"/></symbol>

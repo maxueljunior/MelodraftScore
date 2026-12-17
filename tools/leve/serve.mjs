@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants } from 'node:zlib';
 import { cacheDir } from './engine.mjs';
 import { httpsCert } from './https-cert.mjs';
+import { localHeaders } from './pages-headers.mjs';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -55,6 +56,8 @@ export async function serve(dir, { port = 0, compress = true, https = false } = 
   const root = resolve(dir);
   const sent = [];
   const secure = https ? httpsCert() : null;
+  // Item L19: under the published app's headers, its Content-Security-Policy above all (a folder may have none)
+  const published = existsSync(join(root, '_headers')) ? localHeaders(join(root, '_headers')) : () => ({});
   const handle = (request, response) => {
     let path = decodeURIComponent(new URL(request.url, 'http://x').pathname);
     if (path.endsWith('/')) path += 'index.html';
@@ -64,7 +67,7 @@ export async function serve(dir, { port = 0, compress = true, https = false } = 
       return;
     }
     let body = readFileSync(file);
-    const headers = { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' };
+    const headers = { ...published(path), 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' };
     let encoding = 'identity';
     if (compress && /\bbr\b/.test(request.headers['accept-encoding'] ?? '') && !['.png', '.sf3', '.mp4'].includes(extname(file))) {
       body = brotli(body);

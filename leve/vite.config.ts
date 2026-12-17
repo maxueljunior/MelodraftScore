@@ -6,6 +6,7 @@ import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin, type Rollup } from 'vite';
 import { AUDIO_FILES, HB_FILES, VIDEO_FILES, buildBrailleIndex, buildManifest, engineDir, engineFiles, hbDir, resDir, soundDir, videoDir } from '../tools/leve/manifest.mjs';
+import { localHeaders } from '../tools/leve/pages-headers.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -131,10 +132,26 @@ function preloadApp(): Plugin {
   };
 }
 
+/** Item L19: the built app served here (`vite preview`, which the browser tests use) under the headers of the published one:
+ *  above all its Content-Security-Policy, so that what it would block fails in the tests. */
+function publishedHeaders(): Plugin {
+  return {
+    name: 'leve-published-headers',
+    configurePreviewServer(server) {
+      const headers = localHeaders(join(resolve(server.config.root, server.config.build.outDir), '_headers'));
+      server.middlewares.use((request, response, next) => {
+        const path = decodeURIComponent((request.url ?? '').split('?')[0]);
+        for (const [name, value] of Object.entries(headers(path))) response.setHeader(name, value);
+        next();
+      });
+    },
+  };
+}
+
 export default defineConfig({
   root: here,
   base: './',
-  plugins: [leveEngine(), preloadApp()],
+  plugins: [leveEngine(), preloadApp(), publishedHeaders()],
   worker: { format: 'es' },
   server: { port: 5174 },
   preview: { port: 4174 },

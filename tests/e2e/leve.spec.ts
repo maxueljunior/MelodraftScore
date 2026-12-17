@@ -3,9 +3,10 @@
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
-import { chromium, expect, firefox, test, webkit, type Locator, type Page } from '@playwright/test';
+import { chromium, expect, firefox, webkit, type Locator, type Page } from '@playwright/test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { preview, type PreviewServer } from 'vite';
+import { test } from './leveCsp';
 
 const TRIUMPH = 'tests/fixtures/canvas/triumph.mscz';
 const SECOND = 'tests/fixtures/playback/repeats.mscz';
@@ -2089,7 +2090,8 @@ test.describe('light version', () => {
     await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
     await expect(page.locator('#print-root .print-page')).toHaveCount(3);
     expect(await page.title()).toBe('triumph');
-    const printed = Buffer.from(await page.pdf({ preferCSSPageSize: true })).toString('latin1');
+    // (A3 unless the score's own page size is asked for, as it is)
+    const printed = Buffer.from(await page.pdf({ preferCSSPageSize: true, format: 'A3' })).toString('latin1');
     expect(printed.match(/\/Type\s*\/Page\b/g)).toHaveLength(3);
     expect(printed.match(/\/MediaBox\s*\[0 0 612 792\]/g)).toHaveLength(3);
     await page.context().close();
@@ -2130,7 +2132,7 @@ test.describe('light version', () => {
     const png = await downloaded(page, () => go.click());
     expect(png.name).toBe('reunion-1.png');
     const covered = await page.evaluate(async (base64) => {
-      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]));
       const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
       ctx.drawImage(image, 0, 0);
       const alpha = (x0: number, y0: number, x1: number, y1: number) => {
@@ -2199,7 +2201,7 @@ test.describe('light version', () => {
     const png = await downloaded(page, () => go.click());
     expect(png.name).toBe('svg-image-1.png');
     const colours = await page.evaluate(async (base64) => {
-      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]));
       const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
       ctx.drawImage(image, 0, 0);
       const at = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, 3)];
@@ -2308,7 +2310,7 @@ test.describe('light version', () => {
     ];
     const colours = await page.evaluate(
       async ({ base64, points }) => {
-        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+        const image = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]));
         const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
         ctx.drawImage(image, 0, 0);
         return points.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, 3)]);
@@ -2446,7 +2448,7 @@ test.describe('light version', () => {
     const png = await downloaded(page, () => pngDialog.getByRole('button', { name: 'Exportar…' }).click());
     const pixels = await page.evaluate(
       async ({ base64, points }) => {
-        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+        const image = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]));
         const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
         ctx.drawImage(image, 0, 0);
         return points.map(([x, y]) => ctx.getImageData(x, y, 1, 1).data[0]);
@@ -2978,7 +2980,7 @@ test.describe('light version', () => {
     await dialog.getByLabel('Resolução:').press('Tab');
     const png = await downloaded(page, () => go.click());
     const [line, alone] = await page.evaluate(async (base64) => {
-      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]));
       const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, image.width, image.height);
@@ -3188,7 +3190,7 @@ test.describe('light version', () => {
     await dialog.getByLabel('Resolução:').press('Tab');
     const png = await downloaded(page, () => go.click());
     const dark = await page.evaluate(async (base64) => {
-      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]));
       const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, image.width, image.height);
@@ -3255,7 +3257,7 @@ test.describe('light version', () => {
     await dialog.getByLabel('Resolução:').press('Tab');
     const png = await downloaded(page, () => go.click());
     const dark = await page.evaluate(async (base64) => {
-      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]));
       const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, image.width, image.height);
@@ -3317,7 +3319,7 @@ test.describe('light version', () => {
     await dialog.getByLabel('Resolução:').press('Tab');
     const png = await downloaded(page, () => go.click());
     const dark = await page.evaluate(async (base64) => {
-      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]));
       const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, image.width, image.height);
@@ -3387,7 +3389,7 @@ test.describe('light version', () => {
     await dialog.getByLabel('Resolução:').press('Tab');
     const png = await downloaded(page, () => go.click());
     const dark = await page.evaluate(async (base64) => {
-      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]));
       const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, image.width, image.height);
@@ -3474,7 +3476,7 @@ test.describe('light version', () => {
     const off = await page.evaluate(
       async ([a, b]) => {
         const pixels = async (base64: string) => {
-          const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+          const image = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]));
           const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
           ctx.fillStyle = '#fff';
           ctx.fillRect(0, 0, image.width, image.height);
@@ -3520,7 +3522,7 @@ test.describe('light version', () => {
     const atScreen = (await downloaded(page, () => go.click())).bytes.toString('base64');
     const differing = () =>
       canvas.evaluate(async (c: HTMLCanvasElement, base64) => {
-        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+        const image = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]));
         if (image.width !== c.width || image.height !== c.height) return -1;
         const ctx = new OffscreenCanvas(c.width, c.height).getContext('2d')!;
         ctx.fillStyle = '#fff';
@@ -3540,7 +3542,7 @@ test.describe('light version', () => {
     // (with the canvas's own text, 4% more).
     const inkOff = () =>
       canvas.evaluate(async (c: HTMLCanvasElement, base64) => {
-        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+        const image = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]));
         const ctx = new OffscreenCanvas(c.width, c.height).getContext('2d')!;
         ctx.fillStyle = '#fff';
         ctx.fillRect(0, 0, c.width, c.height);
@@ -3599,7 +3601,7 @@ test.describe('light version', () => {
     const off = await page.evaluate(
       async ([a, b, apart, wide]) => {
         const pixels = async (base64: string) => {
-          const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+          const image = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]));
           const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
           ctx.fillStyle = '#fff';
           ctx.fillRect(0, 0, image.width, image.height);
@@ -3636,7 +3638,7 @@ test.describe('light version', () => {
     const atScreen = await exportPng(dpi);
     const differing = () =>
       canvas.evaluate(async (c: HTMLCanvasElement, base64) => {
-        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+        const image = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]));
         if (image.width !== c.width || image.height !== c.height) return -1;
         const ctx = new OffscreenCanvas(c.width, c.height).getContext('2d')!;
         ctx.fillStyle = '#fff';

@@ -120,7 +120,7 @@ export function showInstrumentsDialog(
   if (!document.getElementById('i-inst-right')) {
     document.body.insertAdjacentHTML(
       'beforeend',
-      '<svg xmlns="http://www.w3.org/2000/svg" style="display:none"><symbol id="i-inst-right" viewBox="0 0 20 20"><path d="M4 10h11.5M10.5 5l5 5-5 5"/></symbol></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" display="none"><symbol id="i-inst-right" viewBox="0 0 20 20"><path d="M4 10h11.5M10.5 5l5 5-5 5"/></symbol></svg>',
     );
   }
   return new Promise((resolve) => {

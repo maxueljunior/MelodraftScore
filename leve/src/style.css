@@ -132,6 +132,11 @@ input {
   font-variation-settings: inherit;
   border-radius: 0;
 }
+/* The icons' drawings, taken by each <use>. (A class: the Content-Security-Policy of public/_headers blocks a style
+   attribute.) */
+.sprite {
+  position: absolute;
+}
 [hidden] {
   display: none !important;
 }

@@ -49,7 +49,7 @@ export class EngineClient {
   }
 
   private start(): Worker {
-    const worker = new Worker(new URL('./engine.worker.ts', import.meta.url), { type: 'module' });
+    const worker = new Worker(new URL('./engineStart.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }: MessageEvent<EngineResponse | PlayEvent | MetersEvent | ExportProgressEvent | RasterizeEvent>) => {
       if (worker !== this.worker) return;
       if ('event' in data) {

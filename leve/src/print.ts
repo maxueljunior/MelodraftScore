@@ -22,9 +22,6 @@ export async function printPages(title: string, sizes: PageSize[], load: (index:
   // MuseScore gives every page of a score the same size.
   const { width, height } = sizes[0];
   const paper = `${width / UNITS}in ${height / UNITS}in`;
-  const style = document.createElement('style');
-  style.textContent = `@page { size: ${paper}; margin: 0; } #print-root .print-page { width: ${width / UNITS}in; height: ${height / UNITS}in; }`;
-  root.append(style);
   for (let index = 0; index < sizes.length; index += 1) {
     const page = await load(index);
     const [, , w, h] = page.a_viewport.map((v) => v / 1000);
@@ -35,6 +32,11 @@ export async function printPages(title: string, sizes: PageSize[], load: (index:
       `${svgElements(page, { text: 'text', unitsPerInch: UNITS, transparent: true })}</svg>`;
     root.append(sheet);
   }
+  // In the app's own style sheet: the Content-Security-Policy (public/_headers) blocks a <style> made here.
+  const styles = document.styleSheets[0];
+  const added = [`@page { size: ${paper}; margin: 0; }`, `#print-root .print-page { width: ${width / UNITS}in; height: ${height / UNITS}in; }`].map(
+    (rule) => styles.cssRules[styles.insertRule(rule, styles.cssRules.length)],
+  );
   document.body.append(root);
   await document.fonts.ready;
 
@@ -46,6 +48,10 @@ export async function printPages(title: string, sizes: PageSize[], load: (index:
     document.body.classList.remove('printing');
     document.title = pageTitle;
     root.remove();
+    for (const rule of added) {
+      const at = [...styles.cssRules].indexOf(rule);
+      if (at >= 0) styles.deleteRule(at);
+    }
   };
   // Chromium returns from print() when its dialog closes; other browsers say so with "afterprint".
   addEventListener('afterprint', done, { once: true });

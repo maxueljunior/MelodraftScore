@@ -1,0 +1,56 @@
+// Item L19 of docs/LEVE.md: the security headers of the light version (leve/public/_headers), as Cloudflare Pages reads
+// them (tools/leve/pages-headers.mjs). What they let through is tested in the browser (tests/e2e/leveHeaders.spec.ts).
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { headersFor, readRules } from '../../tools/leve/pages-headers.mjs';
+
+const read = (file: string) => readFileSync(file, 'utf8');
+const rules = readRules(read('leve/public/_headers'));
+const policy = (path: string) =>
+  Object.fromEntries(headersFor(rules, path)['content-security-policy'].split('; ').map((part) => [part.split(' ')[0], part.split(' ').slice(1)]));
+
+describe('the rules, read as Cloudflare Pages does', () => {
+  const some = readRules('# a comment\n/*\n  X-One: a\n  # inside\n  X-Two: https://b.c/d\n\n/in/*\r\n  X-One: b\r\n/in/some-*.js\n  ! X-Two\n  X-Two: e');
+  it('adds up what matches, drops what "!" says and leaves the rest', () => {
+    expect(headersFor(some, '/')).toEqual({ 'x-one': 'a', 'x-two': 'https://b.c/d' });
+    expect(headersFor(some, '/in/x')).toEqual({ 'x-one': 'a, b', 'x-two': 'https://b.c/d' });
+    expect(headersFor(some, '/in/some-1.js')).toEqual({ 'x-one': 'a, b', 'x-two': 'e' });
+  });
+  it('refuses what it does not know', () => {
+    for (const text of ['https://a.b/*\n  X: y', '/:name\n  X: y', '/*/a/*\n  X: y', '  X: y', '/*\n  no colon']) expect(() => readRules(text), text).toThrow();
+  });
+});
+
+describe("the app's security headers", () => {
+  const paths = ['/', '/index.html', '/no-such-page', '/404.css', '/manifest.webmanifest', '/assets/main-x.js', '/assets/engineStart.worker-x.js', '/engine/leve_engine.wasm', '/res/manifest.json', '/sound/x/y.bin', '/audio/MuseAudio.js', '/video/leve_video.mjs'];
+  it('are on every answer, once each', () => {
+    for (const path of paths) {
+      const headers = headersFor(rules, path);
+      expect(headers['x-frame-options'], path).toBe('DENY');
+      // (this address alone, and no promise that cannot be taken back)
+      expect(headers['strict-transport-security'], path).toBe('max-age=31536000');
+      expect(headers['permissions-policy'].split(', ').every((part) => /^[a-z-]+=\(\)$/.test(part)), path).toBe(true);
+      expect(headers['content-security-policy'].match(/default-src 'none'/g), path).toHaveLength(1);
+      expect(policy(path)['frame-ancestors'], path).toEqual(["'none'"]);
+      expect(policy(path)['base-uri'], path).toEqual(["'none'"]);
+    }
+  });
+  it('leave on what the app uses', () => {
+    for (const used of ['midi', 'microphone', 'speaker-selection', 'clipboard-read', 'clipboard-write', 'autoplay', 'fullscreen']) {
+      expect(headersFor(rules, '/')['permissions-policy']).not.toContain(used);
+    }
+  });
+  it('let nothing inline run, and only Analytics come from another address', () => {
+    for (const path of paths) for (const sources of Object.values(policy(path))) expect(sources).not.toContain("'unsafe-inline'");
+    expect(policy('/')['script-src']).toEqual(["'self'", 'blob:', "'unsafe-eval'", 'https://www.googletagmanager.com/gtag/js']);
+    expect(policy('/')['connect-src'].filter((source) => source !== "'self'")).toEqual(['https://*.google-analytics.com', 'https://www.google.com/g/collect']);
+    expect(policy('/assets/engineStart.worker-x.js')['script-src']).toEqual(["'self'", "'unsafe-eval'"]);
+  });
+  it('fit the pages, which have no inline script, style or event of their own', () => {
+    for (const file of ['leve/index.html', 'leve/public/404.html']) {
+      const html = read(file).replace(/<!--[\s\S]*?-->/g, '');
+      expect(html, file).not.toMatch(/<style|\sstyle=|\son[a-z]+=|javascript:/i);
+      expect([...html.matchAll(/<script\b([^>]*)>/g)].every((tag) => /\ssrc=/.test(tag[1])), file).toBe(true);
+    }
+  });
+});

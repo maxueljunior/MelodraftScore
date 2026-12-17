@@ -1805,30 +1805,39 @@ async function doStartAudio(): Promise<boolean> {
   }
 }
 
+/** A Play waits for the sound: another press in the meantime is the same one. (Not audioStarting: the sound may be getting
+ *  ready for a note just written, and Play then plays once it is.) */
+let playWaits = false;
+async function playOnceReady(command: PlayCommand): Promise<void> {
+  guideSignal({ type: 'play' });
+  await holdingAudio(async () => {
+    if (!audio) {
+      playWaits = true;
+      try {
+        if (!(await startAudio())) return;
+      } finally {
+        playWaits = false;
+      }
+    }
+    audio!.resume();
+    await sendPlay(command);
+  });
+}
+
 /** MuseScore's play action: plays, pauses, or goes on from where it paused. */
 async function togglePlay(): Promise<void> {
-  if (!current || audioStarting) return;
+  if (!current || playWaits) return;
   if (lastPlay.allowed === false && lastPlay.status !== 'running') {
     tell(t('playNoVisible'));
     return;
   }
-  guideSignal({ type: 'play' });
-  await holdingAudio(async () => {
-    if (!audio && !(await startAudio())) return;
-    audio!.resume();
-    await sendPlay('play');
-  });
+  await playOnceReady('play');
 }
 
 /** MuseScore's "Play from selection" (Shift+Space, item L5j): from the first selected element, or the last one clicked. */
 async function playFromSelection(): Promise<void> {
-  if (!current || audioStarting) return;
-  guideSignal({ type: 'play' });
-  await holdingAudio(async () => {
-    if (!audio && !(await startAudio())) return;
-    audio!.resume();
-    await sendPlay('play-from-selection');
-  });
+  if (!current || playWaits) return;
+  await playOnceReady('play-from-selection');
 }
 
 /** A playback setting or the loop, MuseScore's toggle of the same name (PlaybackController). Needs no audio: nothing
