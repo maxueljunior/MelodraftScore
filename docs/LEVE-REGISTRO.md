@@ -7148,3 +7148,13 @@ Só em `app.melodraft.com` (`leve/src/consent.ts`). Sem resposta guardada, Iníc
 **Medida:** com `triumph.mscz` e a mesma ferramenta, antes e depois: 3,75 MB baixados e 46 pedidos nos dois; a parte do app foi de 301,3 para 302,7 KB; memória de 155 a 177 MB antes e de 153 a 177 MB depois. O `gtag.js` não entra nessa conta: só é baixado depois do Aceitar.
 
 **Testes:** `npm test`: 1220 passam, 1 pulado. `npm run test:leve`: 272 passam; depois dele só a folha de estilo da faixa mudou de lugar (para `boot.ts`, um pedido a menos), e os 24 testes dos endereços passaram de novo. Na landing: `npm run build`, `check:seo`, `check:notices` e `check:consent` (70 de 70).
+
+## A publicação automática (2026-12-17, pedido do usuário)
+
+**Pronto.** `.github/workflows/publish.yml` testa e publica o app e a landing a cada push no `main` (`docs/PUBLICAR.md`). No GitHub o motor compila em 22 minutos e fica guardado; com ele guardado, a rodada leva uns 10 minutos.
+
+**Achado pelos testes no Linux, e corrigido:**
+- **Os recentes** (`recent.ts`, `putRecent`): a entrada era lida e gravada em duas transações. A miniatura pronta enquanto a partitura era salva trazia de volta o arquivo de antes, ou se perdia. Agora é uma transação só, e a miniatura que fica pronta antes da entrada espera por ela (`score.thumb`). Teste: `leveRecent.test.ts`, que falha com o código de antes.
+- **Preferências**: o evento `close` vem um momento depois de a janela fechar e tirava o foco da partitura; a tecla digitada ali se perdia. Quem já está na partitura fica. As outras janelas devolvem o foco do mesmo jeito e não foram mudadas.
+- **O cookie da escolha** (`consentCookie.ts`): o app importava um arquivo de `landing/` e só montava com os pacotes dela instalados. Agora tem as suas constantes, e `leveConsentCookie.test.ts` confere que são as mesmas.
+- **Os testes**: a janela do plugin é esperada pelo `aria-busy`, não pelo relógio; o Ctrl+Shift+Q e as larguras da Segoe UI dependem do sistema. No WebKit, ler o conteúdo de um arquivo cuja entrada é regravada no meio dá `NotFoundError`: passa na releitura, com o conteúdo igual (30 de 30 nos três navegadores).

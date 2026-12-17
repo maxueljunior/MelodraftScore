@@ -63,7 +63,7 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 **Feitos:** a lista e o que cada um entregou estão em `docs/LEVE-REGISTRO.md`.
 
-*O primeiro lançamento está no ar desde 2026-12-08: https://app.melodraft.com (L8; o mesmo projeto do Cloudflare Pages responde em https://notavia.pages.dev, que fica). A segunda versão, até o L14 (6d8eec2), foi publicada em 2026-12-15; a terceira, com o L15, em 2026-12-16. O repositório é público: enviar o `main` antes de publicar, para o código corresponder ao app. Publicar de novo: `npm run deploy:leve`. A fila segue em "Depois do lançamento".*
+*O primeiro lançamento está no ar desde 2026-12-08: https://app.melodraft.com (L8; o mesmo projeto do Cloudflare Pages responde em https://notavia.pages.dev, que fica). A segunda versão, até o L14 (6d8eec2), foi publicada em 2026-12-15; a terceira, com o L15, em 2026-12-16. O repositório é público. **Desde 2026-12-17 um push no `main` testa e publica sozinho** (`docs/PUBLICAR.md`); à mão, `npm run deploy:leve`, com o `main` já enviado. A fila segue em "Depois do lançamento".*
 
 ### Depois do lançamento
 
@@ -75,7 +75,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 *Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
 
 - [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: o motor escreve "Welcome to MuseScore Studio!" em braille (`leve::brailleInit`, `levebraille.cpp`); trocar por "Welcome to Melodraft!" pede recompilar o motor (Docker, como no L4m; sem o Emscripten neste computador). Ao terminar, o orquestrador publica de novo.
-- [ ] **L7q. O teste do Braille na tablatura que falha às vezes [Opus]**: `the Braille keys on a tablature, done again with one layout` volta com a pauta noutra largura (2116452, não 2268110) em 1 de cada 3 ou 4 vezes, já antes do L10q19; achar se é o motor ou o teste (registro, L10q19).
+- [ ] **L7q. O teste do Braille na tablatura que falha às vezes [Opus]**: `the Braille keys on a tablature, done again with one layout` volta com a pauta noutra largura (2116452, não 2268110) em 1 de cada 3 ou 4 vezes, já antes do L10q19; achar se é o motor ou o teste (registro, L10q19). No GitHub, `Navigation keys: the view keys, Shift+L…` também falhou uma vez e passou na segunda.
 - [ ] **L10p. Contas, nuvem e publicar (com o usuário) [Opus]**: Salvar na nuvem, Publicar, Compartilhar, Converter arquivo, a área Publicar.
 - [ ] **L10t. Ajuda e Sobre (com o usuário) [Sonnet]**: atualizações, diagnóstico, Sobre, acessibilidade, F1, configurações de fábrica e Aprender.
 - [ ] **L2k36. Os espaços do grego e do cirílico de `segoe-greek` no `pdftotext` [Opus]**: linhas que o xpdf junta ou separa diferente do app.
