@@ -26,7 +26,7 @@ const headers = (policy) => `\
   X-Frame-Options: DENY
   # What the site never asks for. Not here, because the clip on the cover uses them: autoplay, fullscreen and
   # picture-in-picture.
-  Permissions-Policy: accelerometer=(), bluetooth=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), idle-detection=(), local-fonts=(), magnetometer=(), microphone=(), midi=(), payment=(), publickey-credentials-create=(), publickey-credentials-get=(), screen-wake-lock=(), serial=(), usb=(), window-management=(), xr-spatial-tracking=()
+  Permissions-Policy: accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), idle-detection=(), local-fonts=(), magnetometer=(), microphone=(), midi=(), payment=(), publickey-credentials-create=(), publickey-credentials-get=(), screen-wake-lock=(), serial=(), usb=(), window-management=(), xr-spatial-tracking=()
   # Made from these very pages (scripts/csp.mjs)
   Content-Security-Policy: ${policy}
   # Pages, robots.txt and the sitemap: always checked again, so a new build shows at once.

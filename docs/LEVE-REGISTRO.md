@@ -7231,3 +7231,8 @@ Só em `app.melodraft.com` (`leve/src/consent.ts`). Sem resposta guardada, Iníc
 **Medido.** `icon.svg`, de 404 para 603 bytes com Brotli; `index.html`, de 6789 para 6876; o ícone do iPhone, de 3,4 para 4,9 KB; o clipe, de 84 para 89 KB (só ao exportar vídeo). A memória não foi medida: só o desenho mudou.
 
 **Testes:** `npm test`: 1228 passam, 1 pulado. `npm run test:leve`: 276 de 276, na primeira rodada inteira desde o L19 (25 minutos).
+
+### Depois do L19 e do L20 (2026-12-17): dois acertos antes de publicar
+
+- **`bluetooth` saiu da `Permissions-Policy`** (do app e da landing): o Chromium do Linux não conhece esse nome e reclama no console, o que derrubou os testes no GitHub (no Windows não aparece). O app não usa Bluetooth. Um nome novo nessa lista só está conferido depois da rodada do GitHub.
+- **O canto do ícone:** a bandeirola nascia um pouco fora do canto arredondado da caneta e deixava uma pontinha solta, visível nas imagens grandes. Ela agora nasce na borda (`M37 -160C48 -126`), nas cinco cópias do desenho; refeitos o ícone do iPhone, o clipe do fim do vídeo e as imagens das redes.

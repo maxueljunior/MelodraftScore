@@ -15,7 +15,7 @@
   X-Frame-Options: DENY
   # What the app never asks for. Not here, because it uses them: midi, microphone (only with its permission does the browser
   # name the sound outputs: src/audioOutputs.ts), speaker-selection, clipboard-read, clipboard-write, autoplay, fullscreen.
-  Permissions-Policy: accelerometer=(), bluetooth=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), idle-detection=(), local-fonts=(), magnetometer=(), payment=(), picture-in-picture=(), publickey-credentials-create=(), publickey-credentials-get=(), screen-wake-lock=(), serial=(), usb=(), window-management=(), xr-spatial-tracking=()
+  Permissions-Policy: accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), idle-detection=(), local-fonts=(), magnetometer=(), payment=(), picture-in-picture=(), publickey-credentials-create=(), publickey-credentials-get=(), screen-wake-lock=(), serial=(), usb=(), window-management=(), xr-spatial-tracking=()
   # Nothing inline runs, neither a script nor a style. Wider than one would like, and why:
   # - script-src 'unsafe-eval': a plugin is JavaScript read at run time (new Function), in the worker and, for the bindings of
   #   its window, in the page (src/qmlWindow.ts). It also lets WebAssembly compile.
