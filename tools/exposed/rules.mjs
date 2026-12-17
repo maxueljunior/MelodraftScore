@@ -34,7 +34,8 @@ export const SECRETS = [
 
 /** Looked for only in what the sites serve: in the repository's notes these are normal. */
 export const SERVED = [
-  ['path of a computer', /\b[A-Za-z]:[\\/]{1,2}Users[\\/]{1,2}\w+|\/home\/[a-z]\w+\/|\/Users\/\w+\//, 'C:\\Users\\somebody\\x'],
+  // (/home/runner is GitHub's own machine, the same for everybody: the engine built there has it inside)
+  ['path of a computer', /\b[A-Za-z]:[\\/]{1,2}Users[\\/]{1,2}\w+|\/home\/(?!runner\/)[a-z]\w+\/|\/Users\/\w+\//, 'C:\\Users\\somebody\\x'],
   ['address of a local server', /\bhttps?:\/\/(?:localhost|127\.0\.0\.1|192\.168\.\d+\.\d+)\b/, 'http://localhost:4321/'],
   ['source map', /[#@]\s*sourceMappingURL=/, '//# sourceMappingURL=app.js.map'],
   ['address of the server panel', /\bcoolify\b|\bsslip\.io\b|\bhstgr\.cloud\b/i, 'https://coolify.example.com'],

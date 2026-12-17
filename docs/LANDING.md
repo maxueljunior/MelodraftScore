@@ -8,7 +8,7 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 **Ao começar o `/landing`, o orquestrador lembra o usuário da lista "Pendentes com o usuário" (logo abaixo), em poucas linhas, antes da primeira tarefa (pedido do usuário em 2026-12-13).**
 
-**A landing está no ar desde 2026-12-16: https://melodraft.com (L11), e no Cloudflare Pages desde 2026-12-17 (L57).** **A fila acabou com a L58** (a varredura de dados expostos, `npm run check:exposed`); o orquestrador confere a primeira rodada do GitHub com ela depois do push. Quem publica é o **push no `main`**: o GitHub testa e põe no ar a landing e o app, só o que mudou (`docs/PUBLICAR.md`). Por isso os agentes não fazem push. À mão: `node landing/deploy-pages.mjs`. O recurso antigo no Coolify fica de reserva; desligar, só com o OK do usuário. O que falta está em "Pendentes com o usuário".
+**A landing está no ar desde 2026-12-16: https://melodraft.com (L11), e no Cloudflare Pages desde 2026-12-17 (L57).** **A fila acabou com a L58** (a varredura de dados expostos, `npm run check:exposed`; na primeira rodada do GitHub ela barrou o motor do app por causa de `/home/runner/`, a pasta da máquina do GitHub: alarme falso, regra ajustada com teste). Quem publica é o **push no `main`**: o GitHub testa e põe no ar a landing e o app, só o que mudou (`docs/PUBLICAR.md`). Por isso os agentes não fazem push. À mão: `node landing/deploy-pages.mjs`. O recurso antigo no Coolify fica de reserva; desligar, só com o OK do usuário. O que falta está em "Pendentes com o usuário".
 
 ### O nome novo: Melodraft (decisão do usuário em 2026-12-16)
 

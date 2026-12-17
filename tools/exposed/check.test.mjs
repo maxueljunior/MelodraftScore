@@ -81,6 +81,19 @@ test('a build is also checked for what only matters in public', () => {
   eachFound(rules, said, 'dist/');
 });
 
+test("a person's folder counts, GitHub's own machine does not", () => {
+  const { repo } = repository();
+  put(repo, { 'out/engine.wasm': 'x /home/runner/work/a/b.cpp y\n' });
+  const clean = check(repo, ['out']);
+  assert.equal(clean.code, 0, clean.said);
+  for (const path of ['/home/somebody/a.cpp', '/home/runner2/a.cpp', '/Users/somebody/a.cpp']) {
+    put(repo, { 'out/engine.wasm': `x /home/runner/work/a/b.cpp ${path} y\n` });
+    const found = check(repo, ['out']);
+    assert.equal(found.code, 1, `${path}: not found`);
+    assert.ok(found.said.includes('path of a computer'), found.said);
+  }
+});
+
 test('files that should not be there, by their names', () => {
   const { repo, start } = repository(Object.fromEntries(SECRET_FILES.map(([, , path]) => [path, 'x'])));
   const inGit = check(repo, ['--since', start]);
