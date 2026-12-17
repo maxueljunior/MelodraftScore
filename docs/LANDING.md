@@ -10,6 +10,8 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 **A landing está no ar desde 2026-12-16: https://melodraft.com (L11), e no Cloudflare Pages desde 2026-12-17 (L57).** **A fila acabou com a L60** (o vídeo, as capturas e as imagens `og` com o ícone novo, a última da troca do ícone pedida pelo usuário em 2026-12-17; antes dela, a L58, a varredura de dados expostos, `npm run check:exposed`; na primeira rodada do GitHub ela barrou o motor do app por causa de `/home/runner/`, a pasta da máquina do GitHub: alarme falso, regra ajustada com teste). Quem publica é o **push no `main`**: o GitHub testa e põe no ar a landing e o app, só o que mudou (`docs/PUBLICAR.md`). Por isso os agentes não fazem push. À mão: `node landing/deploy-pages.mjs`. O recurso antigo no Coolify fica de reserva; desligar, só com o OK do usuário. O que falta está em "Pendentes com o usuário". Não há tarefa na fila: a próxima sai de um pedido novo do usuário.
 
+**Parada desde 2026-12-17 (decisão do usuário):** a L61 e o resto esperam o pedido dele; a prioridade é o L21 de `docs/LEVE.md`.
+
 ### O nome novo: Melodraft (decisão do usuário em 2026-12-16)
 
 O Notavia passa a se chamar **Melodraft**, para atender o mundo todo: `notavia.io` é um app em português que ensina a ler e tocar música, `notavia.com.br` emite notas fiscais, e o `.com` está à venda num revendedor. Endereços previstos: landing em `melodraft.com`, app em `app.melodraft.com`. Plano B: Pautavia.
