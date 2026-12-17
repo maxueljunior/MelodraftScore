@@ -1,15 +1,16 @@
-# The landing's server, inside the image (landing/Dockerfile). Plain http on port 8080: HTTPS is the job of
+# The landing's server, inside the image (landing/Dockerfile): the spare of Cloudflare Pages, whose rules are in
+# scripts/pages.mjs. The two say the same: change them together. Plain http on port 8080: HTTPS is the job of
 # the proxy in front of it (Coolify's Traefik).
 #
 # No access log: without a `log` directive Caddy writes no line per request (no address, time or page).
-# Keep it that way, or say it on the privacy page (privacy.rest, in the seven languages).
+# Keep it that way, or say it on the privacy page (privacy.delivery, in the seven languages).
 {
 	admin off
 	auto_https off
 	persist_config off
 }
 
-# The same on every answer: pages, files, the 404 page and the other errors. deploy-coolify.mjs asks for them all.
+# The same on every answer: pages, files, the 404 page and the other errors. scripts/check-site.mjs asks for them all.
 (common_headers) {
 	header {
 		-Server

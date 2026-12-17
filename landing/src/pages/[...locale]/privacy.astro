@@ -23,6 +23,7 @@ const dict = t(locale);
 const pv = dict.privacy;
 const withAnalytics = Boolean(GA_ID);
 const GOOGLE_PARTNER_SITES = 'https://policies.google.com/technologies/partner-sites';
+const CLOUDFLARE_PRIVACY = 'https://www.cloudflare.com/privacypolicy/';
 ---
 
 <Base locale={locale} page="privacy">
@@ -95,6 +96,18 @@ const GOOGLE_PARTNER_SITES = 'https://policies.google.com/technologies/partner-s
             </section>
           )
         }
+
+        <section class="entry" aria-labelledby="pv-delivery">
+          <h2 class="entry__heading" id="pv-delivery">{pv.delivery.heading}</h2>
+          <div class="entry__body">
+            {pv.delivery.body.map((p) => <p><NoBreak text={p} /></p>)}
+            <p>
+              <a class="entry__link" href={CLOUDFLARE_PRIVACY} hreflang="en" rel="noopener">
+                {pv.delivery.policy}
+              </a>
+            </p>
+          </div>
+        </section>
 
         <section class="entry" aria-labelledby="pv-rest">
           <h2 class="entry__heading" id="pv-rest">{pv.rest.heading}</h2>

@@ -429,6 +429,7 @@ try {
 
   // ---------- The Content-Security-Policy ----------
   {
+    check([gaPolicy, nonePolicy].every((policy) => /connect-src 'self'/.test(policy)), "Policy header: the page can fetch the site's own files (the clip, llms.txt)");
     check(!/unsafe/.test(gaPolicy + nonePolicy), 'Policy header: no unsafe-inline and no unsafe-eval');
     check(/google/.test(gaPolicy) && !/https?:/.test(nonePolicy), 'Policy header: Google only with the ID, no other address without it');
     const { context, google } = await newContext(browser, { viewport: { width: 1440, height: 900 } });

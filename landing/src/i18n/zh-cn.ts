@@ -477,7 +477,7 @@ export default {
   },
   privacy: {
     title: '隐私 | Melodraft',
-    description: 'Melodraft 的网站和应用会记录你的哪些信息：除非你接受 Google Analytics 的 Cookie，否则什么都不记录。以及如何更改你的选择。',
+    description: '只有在你接受 Cookie 后，Melodraft 的网站和应用才会加载 Google Analytics。说明届时会记录什么，以及如何更改你的选择。',
     descriptionNone: 'Melodraft 网站不设置 Cookie，也不加载任何分析工具。没有注册、没有表单，也没有广告。',
     heading: '隐私',
     lead: {
@@ -524,10 +524,17 @@ export default {
         '本网站不设置 Cookie，也不加载任何分析工具。',
       ],
     },
+    delivery: {
+      heading: '网站如何送达你',
+      body: [
+        '本网站和应用由 Cloudflare 公司负责传送。为了传送并防御攻击，它会收到浏览器访问任何网站时都会发送的信息：你的 IP 地址、你打开的网址，以及浏览器的相关信息。每次访问都是如此。',
+      ],
+      policy: 'Cloudflare 隐私政策',
+    },
     rest: {
       heading: '别无其他',
       body: [
-        '本网站没有注册、没有表单，也没有广告。字体和图片都由本网站自己提供，而不是来自其他公司。',
+        '本网站没有注册、没有表单，也没有广告。字体和图片都来自本网站自己的网址。',
         '应用在你自己的设备上处理你的乐谱：乐谱从设备打开，也保存回设备，绝不会上传。',
       ],
     },

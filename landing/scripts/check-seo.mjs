@@ -98,7 +98,7 @@ if (!existsSync(dist)) {
 const expected = new Map(); // canonical URL -> { locale, page }
 for (const page of [...PAGES, ...GUIDES]) for (const locale of LOCALES) expected.set(abs(pathOf(locale, page)), { locale, page });
 
-// The 404 page of each language: the server sends it for addresses it has no file for (landing/Caddyfile).
+// The 404 page of each language: the server sends it for addresses it has no file for (scripts/pages.mjs).
 const notFound = new Map(LOCALES.map((l) => [abs(pathOf(l, '404')), l])); // its file's URL -> locale
 const notFoundSeen = new Set();
 const titlesSeen = new Map();

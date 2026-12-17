@@ -276,21 +276,16 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.16.0
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          username: maxuelt123
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Publish on Coolify and check from outside
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            landing/package-lock.json
+      # (wrangler is in the repository's root)
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+        working-directory: landing
+      - name: Publish on Cloudflare Pages and check from outside
         env:
-          COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
-          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
-          COOLIFY_APP_UUID: ${{ secrets.COOLIFY_APP_UUID }}
-          IMAGE: docker.io/maxuelt123/melodraft-landing
-        run: |
-          umask 077
-          mkdir -p ~/.config/notavia
-          for name in COOLIFY_URL COOLIFY_TOKEN COOLIFY_APP_UUID IMAGE SITE_URL PUBLIC_APP_URL PUBLIC_SOURCE_URL PUBLIC_GA_ID; do
-            echo "$name=${!name}"
-          done > ~/.config/notavia/coolify-landing.env
-          node landing/deploy-coolify.mjs
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node landing/deploy-pages.mjs

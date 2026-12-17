@@ -514,7 +514,7 @@ const en = {
   privacy: {
     title: 'Privacy | Melodraft',
     description:
-      'What the Melodraft website and app record about you: nothing, unless you accept Google Analytics cookies. How to change your choice.',
+      'The Melodraft website and app load Google Analytics only if you accept its cookies. What it records then, and how to change your choice.',
     // The description of the version without Analytics (no PUBLIC_GA_ID), made only of what that page says.
     descriptionNone:
       'The Melodraft website sets no cookies and loads no analytics. There is no sign-up, no form and no advertising.',
@@ -561,10 +561,18 @@ const en = {
       heading: 'No cookies',
       body: ['This website sets no cookies and loads no analytics.'],
     },
+    // Who the pages come through (Cloudflare Pages, since the move of task L57; the app always did).
+    delivery: {
+      heading: 'How it reaches you',
+      body: [
+        'Cloudflare is the company that delivers this website and the app. To do that, and to protect them from attacks, it receives what a browser sends to any website: your IP address, the address you open and details about the browser. This happens on every visit.',
+      ],
+      policy: 'Cloudflare’s privacy policy',
+    },
     rest: {
       heading: 'Nothing else',
       body: [
-        'There is no sign-up, no form and no advertising on this website. The fonts and images come from this website itself, not from another company.',
+        'There is no sign-up, no form and no advertising on this website. The fonts and images come from this website’s own address.',
         'The app works with your scores on your own device: they open from it and save back to it, and are never uploaded.',
       ],
     },

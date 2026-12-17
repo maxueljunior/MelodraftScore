@@ -1,5 +1,5 @@
 // IndexNow (https://www.indexnow.org/documentation): tells Bing and the other engines that share it (not Google) that the
-// site's pages changed. Used by deploy-coolify.mjs, after the published site passed its check.
+// site's pages changed. Used by deploy-pages.mjs and deploy-coolify.mjs, after the published site passed its check.
 //
 // The key is the name and the whole content of public/<key>.txt, which the site serves at its root: that file is what
 // proves the notice comes from the site's owner. It is public by design. To change it, replace the file.
@@ -74,4 +74,19 @@ export async function sendIndexNow(base, site) {
     console.log(`${process.env.GITHUB_ACTIONS ? '::warning title=IndexNow::' : ''}IndexNow notice not sent (the site is up all the same): ${why}`);
     return false;
   }
+}
+
+/** What follows --indexnow in either script, "<url> [site] [--send]": shows the notice, or with --send sends it. Returns false
+ *  when the arguments are wrong. */
+export async function indexNowCommand(args) {
+  const send = args.at(-1) === '--send';
+  const [url, site = url] = send ? args.slice(0, -1) : args;
+  if (!url || url.startsWith('--')) return false;
+  if (send) {
+    if (!(await sendIndexNow(url, site))) process.exitCode = 1;
+  } else {
+    console.log(JSON.stringify(await indexNowNotice(url, site), null, 2));
+    console.error('(not sent)');
+  }
+  return true;
 }

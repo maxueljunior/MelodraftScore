@@ -498,7 +498,7 @@ export default {
   },
   privacy: {
     title: 'Confidentialité | Melodraft',
-    description: 'Ce que le site et l’application Melodraft enregistrent sur vous : rien, sauf si vous acceptez les cookies de Google Analytics. Comment changer votre choix.',
+    description: 'Le site et l’application Melodraft ne chargent Google Analytics que si vous acceptez ses cookies. Ce qu’il enregistre alors, et comment changer votre choix.',
     descriptionNone: 'Le site de Melodraft ne dépose aucun cookie et ne charge aucun outil de mesure d’audience. Ni inscription, ni formulaire, ni publicité.',
     // A soft hyphen: where the word breaks when the phone is narrower than it (360 px).
     heading: 'Confiden­tialité',
@@ -546,10 +546,17 @@ export default {
         'Ce site ne dépose aucun cookie et ne charge aucun outil de mesure d’audience.',
       ],
     },
+    delivery: {
+      heading: 'Comment le site vous parvient',
+      body: [
+        'Cloudflare est l’entreprise qui distribue ce site et l’application. Pour cela, et pour les protéger des attaques, elle reçoit ce qu’un navigateur envoie à n’importe quel site : votre adresse IP, l’adresse que vous ouvrez et des informations sur le navigateur. Cela vaut pour chaque visite.',
+      ],
+      policy: 'Politique de confidentialité de Cloudflare',
+    },
     rest: {
       heading: 'Rien d’autre',
       body: [
-        'Il n’y a ni inscription, ni formulaire, ni publicité sur ce site. Les polices et les images viennent du site lui-même, pas d’une autre entreprise.',
+        'Il n’y a ni inscription, ni formulaire, ni publicité sur ce site. Les polices et les images viennent de l’adresse du site lui-même.',
         'L’application travaille avec vos partitions sur votre propre appareil : elles s’ouvrent depuis lui et y sont enregistrées, et ne sont jamais envoyées.',
       ],
     },

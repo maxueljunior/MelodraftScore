@@ -43,7 +43,9 @@ O build (o `.wasm` tem 82 MB) não fica no Git, então o Coolify não consegue m
 
 **Depois:** diga ao agente o endereço do repositório público, que vai para a página do código-fonte (item 3f).
 
-# Landing page
+# Landing page (reserva)
+
+**Desde a L57 (2026-12-17) a landing é publicada no Cloudflare Pages** (`node landing/deploy-pages.mjs`, `docs/PUBLICAR.md`). O que segue é a reserva: o recurso do Coolify e `landing/deploy-coolify.mjs` continuam funcionando, até o usuário mandar desligar. Para voltar a ele: publicar com `node landing/deploy-coolify.mjs` e apontar `melodraft.com` e `www` de novo para o servidor, no DNS do Cloudflare, sem proxy. Os cabeçalhos estão em dois lugares, iguais: o `landing/Caddyfile` daqui e o `landing/scripts/pages.mjs` do Pages; ao mudar um, mudar o outro. E a página `privacy` diz que quem entrega o site é o Cloudflare (`privacy.delivery`): se a reserva virar o caminho de sempre, o texto muda.
 
 A página de entrada (`landing/`, ver `docs/LANDING.md`) é um recurso separado do app no Coolify: landing em `https://melodraft.com`, app em `https://app.melodraft.com`. Como o app, a imagem é montada neste computador e o Coolify a baixa do registro (recurso **Docker Image**).
 
@@ -74,7 +76,7 @@ A imagem (`landing/Dockerfile`) monta o site com `npm run build:release`, que **
 
 ## Para publicar
 
-Desde 2026-12-17, o push no `main` publica sozinho, com este mesmo script (`docs/PUBLICAR.md`). À mão: `node landing/deploy-coolify.mjs` (tag padrão: o commit curto, com `-dirty` se houver mudança em `landing/`). Ele confere as variáveis, monta e envia a imagem (`linux/amd64`; outra com `PLATFORMS`), troca a tag no Coolify, faz o deploy, espera e confere o site de fora: as páginas respondem 200 em Brotli com o `canonical` no `SITE_URL`, o CSS com cache `immutable`, um endereço inexistente com 404 e a página no idioma certo, o `robots.txt` e o sitemap com o endereço certo, e os cabeçalhos de segurança em todos. Se o painel não responder, tenta até três vezes e diz o motivo; sai com o código 75 quando não o alcançou e nada mudou no Coolify (pode ser rodado de novo, de outra máquina). Por último, avisa o IndexNow (Bing e outros) dos endereços do sitemap; se o aviso falhar, só mostra o motivo. Para ver o que seria enviado, sem enviar: `node landing/deploy-coolify.mjs --indexnow https://melodraft.com` (com `--send` no fim, envia).
+O push no `main` não usa mais este caminho. À mão: `node landing/deploy-coolify.mjs` (tag padrão: o commit curto, com `-dirty` se houver mudança em `landing/`). Ele confere as variáveis, monta e envia a imagem (`linux/amd64`; outra com `PLATFORMS`), troca a tag no Coolify, faz o deploy, espera e confere o site de fora: as páginas respondem 200 em Brotli com o `canonical` no `SITE_URL`, o CSS com cache `immutable`, um endereço inexistente com 404 e a página no idioma certo, o `robots.txt` e o sitemap com o endereço certo, e os cabeçalhos de segurança em todos. Se o painel não responder, tenta até três vezes e diz o motivo; sai com o código 75 quando não o alcançou e nada mudou no Coolify (pode ser rodado de novo, de outra máquina). Por último, avisa o IndexNow (Bing e outros) dos endereços do sitemap; se o aviso falhar, só mostra o motivo. Para ver o que seria enviado, sem enviar: `node landing/deploy-coolify.mjs --indexnow https://melodraft.com` (com `--send` no fim, envia).
 
 **Testar aqui, sem publicar:**
 

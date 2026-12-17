@@ -2513,6 +2513,8 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
 </style>
 
 <script>
+  import { needsClipSource, setClipSource } from '../../scripts/clip-source';
+
   // The pull: scrolling (or pointing at the thumb notch) slides the app out of the jacket. The motion is a
   // critically damped spring: it starts with the hand, carries weight, and settles without a bounce. The app
   // tilts with its speed, the way a card does when it is dragged across paper.
@@ -2543,6 +2545,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     let raf = 0;
     let out = false;
     let userPaused = false;
+    let playWanted = false;
 
     const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
@@ -2589,7 +2592,15 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     };
 
     const play = () => {
+      playWanted = true;
       setPoster();
+      if (needsClipSource(video)) {
+        // Not if the clip was put away meanwhile.
+        void setClipSource(video).then(() => {
+          if (playWanted) play();
+        });
+        return;
+      }
       video.preload = 'auto';
       video.play().then(
         () => setPlaying(true),
@@ -2603,6 +2614,13 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
           setPlaying(false);
         },
       );
+    };
+
+    const stop = () => {
+      playWanted = false;
+      if (video.paused) return;
+      video.pause();
+      setPlaying(false);
     };
 
     const chained = () => out && !still();
@@ -2620,10 +2638,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
       controls.hidden = !out;
       orderControls();
       if (out && !userPaused && !still()) play();
-      if (!out && !video.paused) {
-        video.pause();
-        setPlaying(false);
-      }
+      if (!out) stop();
     };
 
     const apply = () => {
@@ -2731,8 +2746,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
         play();
       } else {
         userPaused = true;
-        video.pause();
-        setPlaying(false);
+        stop();
       }
     });
 

@@ -34,108 +34,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { coolify, why } from './scripts/coolify.mjs';
-import { inlineHashes } from './scripts/csp.mjs';
-import { indexNowNotice, sendIndexNow } from './scripts/indexnow.mjs';
+import { checkSite } from './scripts/check-site.mjs';
+import { coolify } from './scripts/coolify.mjs';
+import { indexNowCommand, sendIndexNow } from './scripts/indexnow.mjs';
+import { fail, startStep, why } from './scripts/steps.mjs';
 
 const landing = path.dirname(fileURLToPath(import.meta.url));
 
-// What is wrong with an answer's security headers (landing/Caddyfile). With a page's HTML, also whether the policy allows
-// that page's own inline scripts and styles: a policy from another build would leave the site without them.
-function headerProblems(headers, html) {
-  const found = [];
-  const hsts = headers.get('strict-transport-security') || '';
-  if (!(Number(hsts.match(/max-age=(\d+)/)?.[1]) >= 31536000) || /includeSubDomains|preload/i.test(hsts)) {
-    found.push(`Strict-Transport-Security "${hsts}"`);
-  }
-  const frame = headers.get('x-frame-options');
-  if (frame !== 'DENY') found.push(`X-Frame-Options "${frame ?? ''}"`);
-  const permissions = headers.get('permissions-policy') || '';
-  if (!['camera', 'microphone', 'geolocation'].every((name) => permissions.includes(`${name}=()`))) {
-    found.push(`Permissions-Policy "${permissions}"`);
-  }
-  const csp = headers.get('content-security-policy') || '';
-  const policy = new Map(csp.split(';').map((d) => d.trim().split(/\s+/)).map(([name, ...sources]) => [name, sources]));
-  const closed = ['default-src', 'object-src', 'base-uri', 'form-action', 'frame-ancestors'];
-  if (!closed.every((name) => policy.get(name)?.join() === "'none'") || /unsafe-/.test(csp)) {
-    found.push(`Content-Security-Policy "${csp}"`);
-  } else if (html) {
-    const { scripts, styles } = inlineHashes(html);
-    const missing = [...scripts.filter((h) => !policy.get('script-src')?.includes(h)), ...styles.filter((h) => !policy.get('style-src')?.includes(h))];
-    if (missing.length) found.push(`Content-Security-Policy without ${missing.length} of the page's own inline scripts and styles`);
-    if (/\sdata-ga-id="[^"]/.test(html) !== /googletagmanager/.test(csp)) found.push('Content-Security-Policy and page disagree on Google Analytics');
-  }
-  return found;
-}
-
-// Step 4, also run on its own with --check. Returns what is wrong, as text; nothing when all is well.
-async function checkSite(base, site) {
-  base = base.replace(/\/+$/, '');
-  site = site.replace(/\/+$/, '');
-  const problems = [];
-  const get = async (p, headers = {}) => {
-    const r = await fetch(base + p, { headers: { 'Accept-Encoding': 'br, gzip', ...headers }, redirect: 'manual' });
-    const body = await r.text();
-    const html = /^text\/html/.test(r.headers.get('content-type') || '') ? body : '';
-    problems.push(...headerProblems(r.headers, html).map((found) => `${p}: ${found}`));
-    return { r, body };
-  };
-  let css = '';
-  for (const p of ['/', '/pt-br/', '/ja/', '/open-source/', '/privacy/', '/de/privacy/', '/cookie-policy/']) {
-    const { r, body } = await get(p);
-    const enc = r.headers.get('content-encoding');
-    const canonical = body.match(/<link rel="canonical" href="([^"]*)"/)?.[1];
-    console.log(`${p} ${r.status} ${enc} cache=${r.headers.get('cache-control')} canonical=${canonical}`);
-    if (r.status !== 200) problems.push(`${p}: ${r.status}`);
-    if (enc !== 'br') problems.push(`${p}: content-encoding ${enc}, not br`);
-    if (canonical !== site + p) problems.push(`${p}: canonical ${canonical}, not ${site + p}`);
-    css ||= body.match(/\/_astro\/[^"]+\.css/)?.[0] || '';
-  }
-  if (!css) problems.push('/: no stylesheet in /_astro/');
-  else {
-    const { r } = await get(css);
-    const cache = r.headers.get('cache-control') || '';
-    console.log(`${css} ${r.status} ${r.headers.get('content-encoding')} cache=${cache}`);
-    if (r.status !== 200 || r.headers.get('content-encoding') !== 'br' || !/immutable/.test(cache)) {
-      problems.push(`${css}: ${r.status}, ${r.headers.get('content-encoding')}, ${cache}`);
-    }
-  }
-  // An address that does not exist: the 404 page, in the language of the prefix, with status 404 and in Brotli.
-  for (const [p, lang] of [['/no-such-page/', 'en'], ['/de/no-such-page/', 'de'], ['/404/', 'en']]) {
-    const { r, body } = await get(p);
-    const enc = r.headers.get('content-encoding');
-    const pageLang = body.match(/<html lang="([^"]*)"/)?.[1];
-    console.log(`${p} ${r.status} ${enc} lang=${pageLang}`);
-    if (r.status !== 404 || enc !== 'br' || pageLang !== lang || !body.includes('content="noindex"')) {
-      problems.push(`${p}: ${r.status}, ${enc}, lang ${pageLang}: not the ${lang} 404 page`);
-    }
-  }
-  for (const p of ['/robots.txt', '/sitemap-index.xml']) {
-    const { r, body } = await get(p);
-    console.log(`${p} ${r.status}`);
-    if (r.status !== 200 || !body.includes(site)) problems.push(`${p}: ${r.status}, or without ${site}`);
-  }
-  if (!problems.length) console.log('security headers: all there');
-  return problems.length ? `site check failed:\n  ${problems.join('\n  ')}` : '';
-}
-
-// process.exit() right after a fetch trips a libuv assertion on Windows (Node 24, "UV_HANDLE_CLOSING"):
-// set the exit code and return instead.
-// On GitHub the message is also an annotation, which is read on the run's page without signing in.
-let step = '';
 const UNREACHED = 75;
-const fail = (message, code = 1) => {
-  const text = step ? `step ${step}: ${message}` : message;
-  console.error(text);
-  if (process.env.GITHUB_ACTIONS) {
-    console.log(`::error title=Landing not published::${text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')}`);
-  }
-  process.exitCode = code;
-};
-const startStep = (name) => {
-  step = name;
-  console.log(name);
-};
 
 try {
   await main();
@@ -150,15 +56,7 @@ async function main() {
     const wrong = await checkSite(url, process.argv[4] || url);
     if (wrong) fail(wrong);
   } else if (process.argv[2] === '--indexnow') {
-    const send = process.argv.at(-1) === '--send';
-    const [url, site = url] = process.argv.slice(3, send ? -1 : undefined);
-    if (!url || url.startsWith('--')) return fail('usage: node landing/deploy-coolify.mjs --indexnow <url> [site] [--send]', 2);
-    if (send) {
-      if (!(await sendIndexNow(url, site))) process.exitCode = 1;
-    } else {
-      console.log(JSON.stringify(await indexNowNotice(url, site), null, 2));
-      console.error('(not sent)');
-    }
+    if (!(await indexNowCommand(process.argv.slice(3)))) fail('usage: node landing/deploy-coolify.mjs --indexnow <url> [site] [--send]', 2);
   } else {
     await deploy();
   }

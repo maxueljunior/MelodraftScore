@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-pages/
 .astro/
 .consent-test/
 .og-tmp/
@@ -8,3 +9,4 @@ dist/
 Dockerfile
 .dockerignore
 deploy-coolify.mjs
+deploy-pages.mjs

@@ -1,6 +1,7 @@
 // The site's Content-Security-Policy, made from the built pages so it never goes stale: every inline script and style
-// is allowed by the hash of its own text, and nothing else inline runs. Run on the finished build, before the server
-// starts (landing/Dockerfile), it writes the line the Caddyfile imports:
+// is allowed by the hash of its own text, and nothing else inline runs. scripts/pages.mjs puts it in the _headers of
+// Cloudflare Pages. In the Docker image (landing/Dockerfile) this file, run on the finished build, writes the line the
+// Caddyfile imports:
 //   node scripts/csp.mjs dist csp.caddy
 // Without a second argument it prints the policy.
 //
@@ -75,8 +76,10 @@ export function contentSecurityPolicy(dist) {
     ["style-src 'self'", ...[...styles].sort()].join(' '),
     "img-src 'self'",
     "font-src 'self'",
-    "media-src 'self'",
-    ...(analytics ? [`connect-src ${GOOGLE_EVENTS}`] : []),
+    // The cover's clip, which src/scripts/clip-source.ts may play from memory (blob:). It fetches it first, hence 'self' in
+    // connect-src, which tools that read llms.txt from inside the page need too (Lighthouse's "Agentic Browsing").
+    "media-src 'self' blob:",
+    ["connect-src 'self'", ...(analytics ? [GOOGLE_EVENTS] : [])].join(' '),
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",

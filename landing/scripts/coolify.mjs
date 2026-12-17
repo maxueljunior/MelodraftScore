@@ -2,6 +2,8 @@
 // refused or timed-out connection, a 5xx), and the error says why. A deploy Coolify may have accepted is never asked for
 // twice: its list of deployments is read first.
 
+import { why } from './steps.mjs';
+
 // Before the second and the third try: enough for a short failure. Some of GitHub's machines never reach the server at all
 // (seen on 2026-12-17: none of their packets arrives), and there only another machine helps, however long this one waits.
 const WAITS = [5_000, 15_000];
@@ -13,17 +15,6 @@ const POLLS = 60;
 const NEVER_OPEN = new Set(['UND_ERR_CONNECT_TIMEOUT', 'ETIMEDOUT', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH']);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-/** An error in one line, with its causes: fetch says only "fetch failed", and the reason is in error.cause. */
-export function why(error) {
-  const said = [];
-  for (let e = error; e && said.length < 4; e = e.cause ?? e.errors?.[0]) {
-    const message = e.message || e.name || String(e);
-    const line = typeof e.code === 'string' && !message.includes(e.code) ? `${message} (${e.code})` : message;
-    if (!said.includes(line)) said.push(line);
-  }
-  return said.join(': ').replace(/\s+/g, ' ').trim();
-}
 
 const neverOpen = (error) => {
   const cause = error.cause;

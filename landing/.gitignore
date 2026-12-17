@@ -5,3 +5,4 @@ dist/
 .env.*
 .consent-test/
 .og-tmp/
+dist-pages/

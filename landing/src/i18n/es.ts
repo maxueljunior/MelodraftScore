@@ -494,7 +494,7 @@ export default {
   },
   privacy: {
     title: 'Privacidad | Melodraft',
-    description: 'Qué registran sobre ti el sitio y la aplicación de Melodraft: nada, salvo que aceptes las cookies de Google Analytics. Cómo cambiar tu elección.',
+    description: 'El sitio y la aplicación de Melodraft solo cargan Google Analytics si aceptas sus cookies. Qué registra entonces y cómo cambiar tu elección.',
     descriptionNone: 'El sitio de Melodraft no guarda cookies y no carga herramientas de analítica. No hay registro, formulario ni publicidad.',
     heading: 'Privacidad',
     lead: {
@@ -541,10 +541,17 @@ export default {
         'Este sitio no guarda cookies y no carga herramientas de analítica.',
       ],
     },
+    delivery: {
+      heading: 'Cómo te llega el sitio',
+      body: [
+        'Cloudflare es la empresa que entrega este sitio y la aplicación. Para hacerlo, y para protegerlos de ataques, recibe lo que el navegador envía a cualquier sitio: tu dirección IP, la dirección que abres y datos sobre el navegador. Ocurre en cada visita.',
+      ],
+      policy: 'Política de privacidad de Cloudflare',
+    },
     rest: {
       heading: 'Nada más',
       body: [
-        'No hay registro, formulario ni publicidad en este sitio. Las fuentes y las imágenes vienen del propio sitio, no de otra empresa.',
+        'No hay registro, formulario ni publicidad en este sitio. Las fuentes y las imágenes vienen de la dirección del propio sitio.',
         'La aplicación trabaja con tus partituras en tu propio dispositivo: se abren desde él y se guardan de vuelta en él, y nunca se suben.',
       ],
     },
