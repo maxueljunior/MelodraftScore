@@ -11,6 +11,8 @@ Pedido do usuário em 2026-12-16. Todo envio (push) ao `main` no GitHub testa e 
 
 Se um teste falha, nada é publicado e o que está no ar continua. A próxima rodada inclui o que ficou para trás.
 
+Se a publicação da landing falha, a página da rodada mostra a etapa e o motivo ("Landing not published"), sem precisar de login. Com "no connection to the Coolify panel", a máquina que o GitHub sorteou não alcança o servidor (visto em 2026-12-17: acontece com algumas, e a causa está na rede antes dele): rodar de novo, que sorteia outra, ou publicar à mão com `node landing/deploy-coolify.mjs`.
+
 ## Regras
 
 - **O `main` é o que vai ao ar.** Trabalho inacabado não vai para lá: use outro branch (`wip/...`).

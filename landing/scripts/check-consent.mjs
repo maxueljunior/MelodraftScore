@@ -10,6 +10,8 @@
 //     deletes the two of Google;
 //   - without PUBLIC_GA_ID: no banner, no settings button, no request, nothing of Analytics in the HTML, and nothing
 //     kept in the browser, which the privacy page and the cookie policy say.
+//   - the site's Content-Security-Policy (scripts/csp.mjs) on every answer, as the server sends it: nothing the pages do
+//     here breaks it, and a script put in on purpose does not run.
 // It builds the site twice into .consent-test/ (the test ID G-TEST000000 exists only here) and serves each build
 // itself. Run from landing/: `npm run check:consent`. Screenshots of the banner go to .consent-test/shots/.
 import { chromium } from '@playwright/test';
@@ -18,6 +20,7 @@ import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, sta
 import { createServer } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 
+import { contentSecurityPolicy } from './csp.mjs';
 import { CONSENT_COOKIE, CONSENT_SECONDS, CONSENT_STORAGE as STORAGE_KEY } from '../src/cookies.ts';
 
 const TEST_ID = 'G-TEST000000';
@@ -56,7 +59,7 @@ const TYPES = {
   '.txt': 'text/plain',
 };
 
-function serve(dir) {
+function serve(dir, policy) {
   const server = createServer((req, res) => {
     let path = join(dir, decodeURIComponent(new URL(req.url, 'http://x').pathname));
     if (existsSync(path) && statSync(path).isDirectory()) path = join(path, 'index.html');
@@ -64,7 +67,7 @@ function serve(dir) {
       res.writeHead(404).end('not found');
       return;
     }
-    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' });
+    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'content-security-policy': policy });
     createReadStream(path).pipe(res);
   });
   return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(server)));
@@ -82,11 +85,14 @@ const isGoogle = (url) => {
   return /(^|\.)google-analytics\.com$/.test(host) || /(^|\.)googletagmanager\.com$/.test(host);
 };
 
-/** A browser context that records every request to Google Analytics or Google Tag Manager. */
+const violations = [];
+
+/** A browser context that records every request to Google Analytics or Google Tag Manager, and what the policy blocks. */
 async function newContext(browser, options = {}) {
   const context = await browser.newContext(options);
   const google = [];
   context.on('request', (r) => isGoogle(r.url()) && google.push(r.url()));
+  context.on('console', (m) => /Content Security Policy/i.test(m.text()) && violations.push(`${m.page()?.url()}: ${m.text()}`));
   return { context, google };
 }
 
@@ -119,8 +125,10 @@ for (const [dir, what] of [[gaDir, 'with the test ID'], [noneDir, 'no ID']]) {
 }
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
-const gaServer = await serve(gaDir);
-const noneServer = await serve(noneDir);
+const gaPolicy = contentSecurityPolicy(gaDir);
+const nonePolicy = contentSecurityPolicy(noneDir);
+const gaServer = await serve(gaDir, gaPolicy);
+const noneServer = await serve(noneDir, nonePolicy);
 const GA = `http://127.0.0.1:${gaServer.address().port}`;
 const NONE = `http://127.0.0.1:${noneServer.address().port}`;
 
@@ -309,7 +317,10 @@ try {
         let file = join(gaDir, decodeURIComponent(new URL(route.request().url()).pathname));
         if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html');
         if (!existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
-        return route.fulfill({ contentType: TYPES[extname(file)] ?? 'application/octet-stream', body: readFileSync(file) });
+        return route.fulfill({
+          headers: { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-security-policy': gaPolicy },
+          body: readFileSync(file),
+        });
       });
       await context.route(`${APP}/**`, (route) => route.fulfill({ contentType: 'text/html', body: '<title>app</title>' }));
       // Google's script stands in here for itself: it sets the two cookies as the real one does (measured with the real
@@ -416,6 +427,27 @@ try {
     }
   }
 
+  // ---------- The Content-Security-Policy ----------
+  {
+    check(!/unsafe/.test(gaPolicy + nonePolicy), 'Policy header: no unsafe-inline and no unsafe-eval');
+    check(/google/.test(gaPolicy) && !/https?:/.test(nonePolicy), 'Policy header: Google only with the ID, no other address without it');
+    const { context, google } = await newContext(browser, { viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    const before = violations.length;
+    await page.goto(`${GA}/`);
+    const ran = await page.evaluate(() => {
+      const script = document.createElement('script');
+      script.textContent = 'window.__planted = true';
+      document.head.append(script);
+      return Boolean(window.__planted);
+    });
+    await page.waitForTimeout(300);
+    check(!ran && violations.length > before, 'Policy header: a script put into the page on purpose does not run');
+    violations.length = before;
+    check(google.length === 0, 'Policy header: and asks nothing of Google');
+    await context.close();
+  }
+
   // ---------- Without PUBLIC_GA_ID ----------
   {
     const { context, google } = await newContext(browser, { viewport: { width: 1440, height: 900 } });
@@ -448,6 +480,11 @@ try {
     const leaks = walkHtml(noneDir).filter((f) => /googletagmanager|google-analytics|data-consent|melodraft-consent|notavia-consent|G-TEST/.test(readFileSync(f, 'utf8')));
     check(leaks.length === 0, `no ID: nothing of Analytics in the built HTML or JS (${leaks.length} file(s))`);
   }
+  // gtag.js comes from Google's server, so an address new to it is a change of Google's: said, but not a failure here.
+  const theirs = violations.filter((v) => /google|doubleclick/i.test(v.slice(v.indexOf(': '))));
+  for (const v of theirs) console.log(`note blocked, and asked for by Google's script (see scripts/csp.mjs): ${v}`);
+  const own = violations.filter((v) => !theirs.includes(v));
+  check(own.length === 0, `Policy header: nothing else on any page was blocked (${own.join('; ') || 'none'})`);
 } finally {
   await browser.close();
   gaServer.close();

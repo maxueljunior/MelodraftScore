@@ -9,13 +9,28 @@
 	persist_config off
 }
 
-# The same on every answer, pages and the 404 page alike.
+# The same on every answer: pages, files, the 404 page and the other errors. deploy-coolify.mjs asks for them all.
 (common_headers) {
 	header {
 		-Server
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
+
+		# A year of https only, for this address alone: app.melodraft.com (Cloudflare) and the other names under the
+		# domain are other services, so no includeSubDomains and no preload.
+		Strict-Transport-Security "max-age=31536000"
+
+		# No page of anybody's shows this site in a frame (frame-ancestors in the policy below says it to newer browsers).
+		X-Frame-Options DENY
+
+		# What the site never asks for. Not here, because the clip on the cover uses them: autoplay, fullscreen and
+		# picture-in-picture.
+		Permissions-Policy "accelerometer=(), bluetooth=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), idle-detection=(), local-fonts=(), magnetometer=(), microphone=(), midi=(), payment=(), publickey-credentials-create=(), publickey-credentials-get=(), screen-wake-lock=(), serial=(), usb=(), window-management=(), xr-spatial-tracking=()"
 	}
+
+	# The Content-Security-Policy, one line made by the build from its own pages (scripts/csp.mjs): it holds the hash of
+	# each inline script and style. Without the file the server does not start.
+	import csp.caddy
 }
 
 :8080 {
@@ -56,5 +71,16 @@
 		file_server {
 			precompressed br gzip
 		}
+	}
+
+	# Any other error (a POST answers 405, say): Caddy's own answer carries none of the headers. The two deleted here
+	# are left by file_server, about the file it did not send.
+	handle_errors {
+		import common_headers
+		header {
+			-Content-Encoding
+			-Content-Length
+		}
+		respond "{err.status_code} {err.status_text}"
 	}
 }

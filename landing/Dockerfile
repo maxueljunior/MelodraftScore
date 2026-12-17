@@ -18,7 +18,7 @@ ARG PUBLIC_SOURCE_URL
 # Without it the site has no cookie banner and no Analytics at all.
 ARG PUBLIC_GA_ID=
 ENV SITE_URL=$SITE_URL PUBLIC_APP_URL=$PUBLIC_APP_URL PUBLIC_SOURCE_URL=$PUBLIC_SOURCE_URL PUBLIC_GA_ID=$PUBLIC_GA_ID
-RUN npm run build:release && node scripts/precompress.mjs dist
+RUN npm run build:release && node scripts/csp.mjs dist csp.caddy && node scripts/precompress.mjs dist
 
 # 2.11 or later: 2.10.2 answers a precompressed file with "206 Partial Content" to a request with no Range.
 FROM caddy:2.11.3-alpine
@@ -26,7 +26,11 @@ LABEL org.opencontainers.image.title="Melodraft landing" \
       org.opencontainers.image.licenses="GPL-3.0-only" \
       org.opencontainers.image.description="The Melodraft landing page: a static site served by Caddy, with Brotli and gzip copies"
 COPY Caddyfile /etc/caddy/Caddyfile
+# The Content-Security-Policy of these very pages, which the Caddyfile imports.
+COPY --from=build /landing/csp.caddy /etc/caddy/csp.caddy
 COPY --from=build /landing/dist /srv
+# A mistake in either file stops the build here, not the site.
+RUN caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 # Port 8080 needs no root; Caddy keeps nothing on disk (admin off, no HTTPS here).
 USER nobody
 ENV XDG_CONFIG_HOME=/tmp XDG_DATA_HOME=/tmp

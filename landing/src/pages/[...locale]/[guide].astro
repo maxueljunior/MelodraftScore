@@ -30,15 +30,13 @@ interface Props {
 const { locale, guide } = Astro.props;
 const dict = t(locale);
 const page = dict.guides.pages[guide];
-// A phone is too narrow for the whole window to be read: it shows a square of it, from this point of its width.
 const PICTURES = {
-  mscz: { src: msczPicture, from: '72%' },
-  chromebook: { src: chromebookPicture, from: '20%' },
-  tablet: { src: tabletPicture, from: '0%' },
-  export: { src: exportPicture, from: '56%' },
-  musicxml: { src: musicxmlPicture, from: '72%' },
+  mscz: msczPicture,
+  chromebook: chromebookPicture,
+  tablet: tabletPicture,
+  export: exportPicture,
+  musicxml: musicxmlPicture,
 };
-const picture = PICTURES[guide];
 // The sticker crosses the picture's top right corner. In the Export picture that is where the app's own Export button
 // is, the one the page says to press: there it crosses the left edge, near the foot, over the app's rail of panels.
 const low = guide === 'export';
@@ -62,17 +60,16 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
         </header>
 
         <!-- The app doing it, with the sticker across the picture's edge: the one action, near the top. -->
-        <figure class:list={['plate', { 'plate--low': low }]}>
+        <figure class:list={['plate', `plate--${guide}`, { 'plate--low': low }]}>
           <div class="plate__frame">
           <Picture
             class="plate__picture"
-            src={picture.src}
+            src={PICTURES[guide]}
             widths={[640, 1000, 1500, 2000]}
             sizes="(max-width: 560px) 140vw, (max-width: 1180px) 84vw, 974px"
             formats={['avif', 'webp']}
             alt={page.figure.alt}
             loading="eager"
-            style={`--from: ${picture.from}`}
           />
           <a class="stamp plate__stamp" href={APP_URL}>
             <span class="stamp__verb">{dict.cta.stickerVerb}</span>
@@ -148,6 +145,25 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     width: 100%;
     height: auto;
     border: 1px solid var(--ink);
+  }
+
+  /* A phone is too narrow for the whole window to be read: it shows a square of it, from this point of its width. (A
+     class for each guide, not a style attribute: the site's Content-Security-Policy blocks those.) */
+  .plate--mscz,
+  .plate--musicxml {
+    --from: 72%;
+  }
+
+  .plate--chromebook {
+    --from: 20%;
+  }
+
+  .plate--tablet {
+    --from: 0%;
+  }
+
+  .plate--export {
+    --from: 56%;
   }
 
   .plate__caption {
