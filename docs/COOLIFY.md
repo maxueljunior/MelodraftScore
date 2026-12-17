@@ -66,7 +66,7 @@ A imagem (`landing/Dockerfile`) monta o site com `npm run build:release`, que **
    IMAGE=docker.io/<usuario>/melodraft-landing
    SITE_URL=https://melodraft.com
    PUBLIC_APP_URL=https://app.melodraft.com
-   PUBLIC_SOURCE_URL=https://github.com/maxueljunior/NotaviaScore
+   PUBLIC_SOURCE_URL=https://github.com/maxueljunior/MelodraftScore
    PUBLIC_GA_ID=G-XXXXXXXXXX
    ```
 

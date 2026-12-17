@@ -42,7 +42,7 @@ const GUIDES = [
 
 const site = (process.env.SITE_URL || 'https://melodraft.com').replace(/\/+$/, '') + '/';
 const appUrl = (process.env.PUBLIC_APP_URL || 'https://app.melodraft.com').replace(/\/+$/, '');
-const sourceUrl = (process.env.PUBLIC_SOURCE_URL || 'https://github.com/maxueljunior/NotaviaScore').replace(/\/+$/, '');
+const sourceUrl = (process.env.PUBLIC_SOURCE_URL || 'https://github.com/maxueljunior/MelodraftScore').replace(/\/+$/, '');
 const distArg = process.argv.indexOf('--dist');
 const dist =
   distArg > 0 ? resolve(process.argv[distArg + 1]) + sep : fileURLToPath(new URL('../dist/', import.meta.url));

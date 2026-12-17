@@ -3,7 +3,7 @@ export const APP_URL = (import.meta.env.PUBLIC_APP_URL || 'https://app.melodraft
 
 // The complete source code: the project's repository on GitHub (user decision of 2026-12-15), which keeps the name it was
 // created with. The release build still asks for the address, so a published page never relies on this default.
-export const SOURCE_URL = (import.meta.env.PUBLIC_SOURCE_URL || 'https://github.com/maxueljunior/NotaviaScore').replace(/\/+$/, '');
+export const SOURCE_URL = (import.meta.env.PUBLIC_SOURCE_URL || 'https://github.com/maxueljunior/MelodraftScore').replace(/\/+$/, '');
 
 // The license text is always linked in English.
 export const GPL_URL = 'https://www.gnu.org/licenses/gpl-3.0.html';

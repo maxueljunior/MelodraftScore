@@ -66,7 +66,7 @@ function build() {
     'It is an independent project, not affiliated with or endorsed by Muse Group. MuseScore is a trademark of',
     'MuseScore Limited. The program is distributed under the GNU General Public License, version 3',
     '(GPL-3.0-only), without any warranty. Its complete source code:',
-    '', '  https://github.com/maxueljunior/NotaviaScore', '',
+    '', '  https://github.com/maxueljunior/MelodraftScore', '',
     'Below: the libraries, fonts and sounds inside it, then the full text of each licence.', '',
     rule(), '1. MuseScore Studio, the libraries in its source tree, its fonts and its sound', rule(), '',
   ];

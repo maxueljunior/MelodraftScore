@@ -47,7 +47,7 @@ Não é um editor online simplificado: a notação e o som são os do próprio c
 - Grátis e de código aberto, sob a GPL-3.0. Sem cadastro e sem plano pago.
 - Feito do código do MuseScore Studio 4.7.6 (GPL-3.0). Projeto independente, não afiliado nem endossado pela Muse Group. Isso é dito com clareza, em toda página.
 - "MuseScore" aparece só em texto, para dizer a origem: sem logotipo, e sem o nome no título, no domínio ou no nome do produto.
-- O código-fonte completo é oferecido no repositório do projeto no GitHub (decisão do usuário em 2026-12-15). O endereço é https://github.com/maxueljunior/NotaviaScore; o repositório mantém o nome antigo.
+- O código-fonte completo é oferecido no repositório do projeto no GitHub (decisão do usuário em 2026-12-15). O endereço é https://github.com/maxueljunior/MelodraftScore (até 2026-12-16 chamava-se NotaviaScore, e esse endereço leva ao novo).
 - Idiomas da landing: inglês (padrão), português (Brasil), espanhol, francês, alemão, japonês e chinês simplificado.
 - Google Analytics só depois de o visitante aceitar os cookies, com uma resposta só para a landing e o app, e nunca com nada da partitura.
 

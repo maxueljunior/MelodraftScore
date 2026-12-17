@@ -27,7 +27,7 @@ registerHooks({
 const { t, GUIDE_KEYS, LOCALES, localePath } = await import('../src/i18n/index.ts');
 
 const APP_URL = (process.env.PUBLIC_APP_URL || 'https://app.melodraft.com').replace(/\/+$/, '');
-const SOURCE_URL = (process.env.PUBLIC_SOURCE_URL || 'https://github.com/maxueljunior/NotaviaScore').replace(/\/+$/, '');
+const SOURCE_URL = (process.env.PUBLIC_SOURCE_URL || 'https://github.com/maxueljunior/MelodraftScore').replace(/\/+$/, '');
 const GPL_URL = 'https://www.gnu.org/licenses/gpl-3.0.html';
 const { CONTACT_NAME, CONTACT_EMAIL } = await import('../src/contact.ts');
 const { COOKIES_UPDATED } = await import('../src/cookies.ts');

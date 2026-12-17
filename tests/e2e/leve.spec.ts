@@ -17652,7 +17652,7 @@ test.describe('light version', () => {
       await expect(fine).not.toContainText(/notavia/i);
       // Item L15: where the source code is, and the licences, which the site serves
       const links = page.locator('.fine-links a');
-      await expect(links.first()).toHaveAttribute('href', 'https://github.com/maxueljunior/NotaviaScore');
+      await expect(links.first()).toHaveAttribute('href', 'https://github.com/maxueljunior/MelodraftScore');
       for (const link of await links.all()) await expect(link).toHaveText(/\S/);
       const notices = await page.request.get(new URL((await links.last().getAttribute('href'))!, url).href);
       expect(await notices.text()).toContain('MELODRAFT: THIRD-PARTY NOTICES');

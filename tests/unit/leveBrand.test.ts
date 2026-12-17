@@ -99,7 +99,6 @@ describe('the name MuseScore is not in the app\'s texts', () => {
 // file dialogs, and the clipboard's format, shared with tabs of an older version). Changing one of them loses what people
 // kept, so this list is exact both ways: a name that changes fails, and so does a new text with the old name.
 const OLD_NAMES: Record<string, string[]> = {
-  'leve/index.html': ['https://github.com/maxueljunior/NotaviaScore'],
   // IndexedDB: the recent scores (with the files), the auto saved copies, the plugins folder, the user's plugins
   'leve/src/recent.ts': ['notavia-leve'],
   'leve/src/autosave.ts': ['notavia-leve-autosave'],
@@ -131,15 +130,16 @@ describe('the old name, Notavia, is only in the names that keep what people save
     const names: Record<string, string[]> = {};
     for (const [file, , text] of found(/notavia|\bNTV\b/i)) {
       const key = file.replace(/\\/g, '/');
-      (names[key] ??= []).push(/https:\/\/github\.com\/\w+\/NotaviaScore(?=")/.exec(text)?.[0] ?? text);
+      (names[key] ??= []).push(text);
     }
     for (const list of Object.values(names)) list.sort();
     expect(names).toEqual(OLD_NAMES);
   });
 
-  it('in the notices: only the address of the source code', () => {
+  it('not in the notices, which give the address of the source code', () => {
     const notices = readFileSync('leve/public/THIRD-PARTY-NOTICES.txt', 'utf8');
-    expect(notices.match(/.*notavia.*/gi)?.map((line) => line.trim())).toEqual(['https://github.com/maxueljunior/NotaviaScore']);
+    expect(notices).not.toMatch(/notavia/i);
+    expect(notices).toContain('https://github.com/maxueljunior/MelodraftScore');
   });
 
   it('the icon is the reference, and the header draws the same shapes', () => {
