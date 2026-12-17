@@ -1,10 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <title>Melodraft</title>
-  <!-- The icon chosen on 2026-12-16 (L45, option A): the palette "Cobalt and tangerine", flat, no gradient -->
+  <!-- The icon chosen on 2026-12-17 (v2, "the pen and the note"), in place of the M of two notes of 2026-12-16: a
+       fountain pen whose barrel is an eighth note's stem, with the flag at its top, writing a tangerine note head. The
+       palette "Cobalt and tangerine", flat, no gradient. The marks are one ink (here white) and the one tangerine; the
+       nib's slit and breather hole are holes (fill-rule evenodd), so the mark works on any ground without the card. This
+       is the reference: the landing (public/favicon.svg, Mark.astro), the app (leve/public/icon.svg, the i-logo of
+       leve/index.html) and the social images (social/render.mjs) draw these shapes. -->
   <rect width="512" height="512" rx="112" fill="#1f3e9e"/>
-  <!-- An M drawn as two notes: the stems are its sides, the beam between them its valley -->
-  <path d="M190 352V140L292 280L394 140V352" fill="none" stroke="#fff" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/>
-  <ellipse cx="148" cy="370" rx="56" ry="41" transform="rotate(-24 148 370)" fill="#fff"/>
-  <ellipse cx="352" cy="370" rx="56" ry="41" transform="rotate(-24 352 370)" fill="#ff7a33"/>
-  <path d="M394 140V352" fill="none" stroke="#fff" stroke-width="42" stroke-linecap="round"/>
+  <ellipse cx="138" cy="398" rx="68" ry="48" transform="rotate(-22 138 398)" fill="#ff7a33"/>
+  <g transform="translate(284 232) rotate(35) scale(1.12)" fill="#fff">
+    <path d="M-38 -14V-153a22 22 0 0 1 22-22H16a22 22 0 0 1 22 22V-14Z"/>
+    <path d="M30 -175C44 -128 128 -118 118 -36C115 -10 100 6 86 14C98 -32 78 -68 38 -84Z"/>
+    <path fill-rule="evenodd" d="M-50 0H50C50 64 28 116 0 162C-28 116 -50 64 -50 0ZM0 43a15 15 0 1 0 0 30a15 15 0 1 0 0-30ZM-6 76H6L2.5 152H-2.5Z"/>
+  </g>
 </svg>

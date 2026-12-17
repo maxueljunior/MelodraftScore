@@ -43,7 +43,7 @@ Não é um editor online simplificado: a notação e o som são os do próprio c
 
 ## Brand Commitments
 
-- Nome: Melodraft (decisão do usuário em 2026-12-16; antes, Notavia). Ícone: "Duas notas", `landing/brand/melodraft-icon.svg`: um M feito de duas notas ligadas, branco sobre o cobalto `#1f3e9e`, com a cabeça da nota da direita em tangerina `#ff7a33`. O app leve ainda mostra o nome e o N antigos (`leve/public/icon.svg`) até a L47.
+- Nome: Melodraft (decisão do usuário em 2026-12-16; antes, Notavia). Ícone (decisão do usuário em 2026-12-17): a caneta com a nota, `landing/brand/melodraft-icon.svg`: uma caneta-tinteiro na diagonal cujo corpo é a haste de uma colcheia, com a bandeirola no alto, branca sobre o cobalto `#1f3e9e`, escrevendo uma cabeça de nota tangerina `#ff7a33`. A landing, o app leve e as redes usam o mesmo desenho.
 - Grátis e de código aberto, sob a GPL-3.0. Sem cadastro e sem plano pago.
 - Feito do código do MuseScore Studio 4.7.6 (GPL-3.0). Projeto independente, não afiliado nem endossado pela Muse Group. Isso é dito com clareza, em toda página.
 - "MuseScore" aparece só em texto, para dizer a origem: sem logotipo, e sem o nome no título, no domínio ou no nome do produto.

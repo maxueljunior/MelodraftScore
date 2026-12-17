@@ -229,7 +229,8 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
             <circle cx="100" cy="100" r="88" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width=".8"></circle>
             {/* Once round the label: the spacing (.disc__ring) is set so the words end where they begin. */}
             <text class="disc__ring"><textPath href="#disc-ring">MELODRAFT · MLD 4.7.6 · MELODRAFT · 33⅓ RPM · GPL-3.0 · </textPath></text>
-            <g transform="translate(62 62) scale(.1484)">
+            {/* Above and to the left of the spindle's hole, which falls clear under the nib and the flag, never on the pen. */}
+            <g transform="translate(42.4 38.2) scale(.175)">
               <Mark ink="#fff" />
             </g>
             <circle cx="100" cy="100" r="5" fill="var(--paper)"></circle>
