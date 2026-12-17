@@ -236,8 +236,14 @@ if (only.has('takes')) {
     await page.waitForTimeout(2200);
     const endAt = Date.now() / 1000;
     await cdp.send('Page.stopScreencast');
+    // The screencast may leave out the last change of a page that then stays still, which here is the pause itself: the
+    // window would end the clip still "playing". So its paused state is a screenshot, put right after the pause.
+    const paused = join(dir, 'paused.png');
+    await page.screenshot({ path: paused });
     const live = await page.evaluate(() => ({ rate: window.__tap.rate, env: window.__env, clock: window.__clock, status: window.__status, cursor: window.__cursor }));
     await browser.close();
+    const pausedAt = live.status.find(([s, t]) => s === 'paused' && t > playAt)[1];
+    frames.push({ file: paused, t: Math.max(pausedAt, frames.at(-1).t) + 0.001 });
     writeFileSync(join(dir, 'take.json'), JSON.stringify({ ...screen, frames, playAt, endAt, live }));
     say(`${screen.name}: ${frames.length} frames in ${(endAt - frames[0].t).toFixed(1)} s; ${live.env.length} blocks of live sound at ${live.rate} Hz; ${JSON.stringify(live.status.map(([s, t]) => [s, Number((t - playAt).toFixed(3))]))}`);
   }

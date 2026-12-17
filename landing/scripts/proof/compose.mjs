@@ -12,7 +12,9 @@ import { fileURLToPath } from 'node:url';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const FPS = 30;
 const LEAD = 1.4; // seconds of the score still before the first note
-const TAIL = 1.3; // and after it stops
+// The whole clip, always the same (Base.astro states it): the takes pause a few hundredths apart from one recording to the
+// next, and the still at the end, some 1.3 s, takes up the difference.
+const DURATION = 323 / FPS;
 const RELEASE = 0.25; // the fade where the takes paused
 const BAR = (4 * 60) / 116;
 
@@ -78,7 +80,10 @@ function placeTake(take, wavBlocks) {
     const [a, b, c] = [scores[k - 1] ?? scores[k], scores[k], scores[k + 1] ?? scores[k]];
     return lo + k + (a - 2 * b + c < 0 ? (0.5 * (a - c)) / (a - 2 * b + c) : 0);
   };
-  const lag = match(0, live.length, 0, Math.round(2.5 / STEP));
+  // The score goes by steady beats, so it also matches itself a beat away (0.517 s). The first note sounds just after
+  // the app says it plays (some 50 ms): only there, less than a beat wide, is it looked for.
+  const running = status.findLast(([s, t]) => s === 'running' && t < pausedAt)[1];
+  const lag = match(0, live.length, Math.round((running - start) / STEP), Math.round((running + 0.4 - start) / STEP));
   const third = (pausedAt - take.playAt) / 3;
   const thirds = [0, 1, 2].map((k) => (match(Math.round((0.5 + k * third) / STEP), Math.round((0.5 + (k + 1) * third) / STEP), Math.round(lag) - 40, Math.round(lag) + 40) - lag) * STEP * 1000);
   return { startAt: start + lag * STEP, pausedAt, thirds };
@@ -166,9 +171,10 @@ export async function compose({ work, wav, out, screens, say }) {
     spread.push(Math.max(...at) - Math.min(...at));
   }
   say(`the three cursors at the same moment: at most ${(Math.max(...spread) * 100).toFixed(2)} % of the page's width apart, ${((spread.reduce((a, b) => a + b, 0) / spread.length) * 100).toFixed(2)} % on average`);
+  if (!(Math.max(...spread) < 0.005)) throw new Error('the three cursors are not together: a take is off the sound, or it froze for a moment; record it again');
 
   const stop = Math.min(...takes.map((take) => take.pausedAt - take.startAt));
-  const duration = Math.round((LEAD + stop + TAIL) * FPS) / FPS;
+  const duration = DURATION;
   const frameAt = (take, time) => {
     const s = time - LEAD;
     const at = s <= stop ? take.startAt + s : take.pausedAt + (s - stop);
@@ -248,7 +254,7 @@ export async function compose({ work, wav, out, screens, say }) {
     `atrim=0:${duration}[a]`,
   ].join(',');
   for (const clip of clips) {
-    const comment = `${SOURCE}. Picture: each window's own Chrome screencast while the app played the score, the three put on one clock by the sound the app played in each take (tapped from its audio output)${clip.file.endsWith('phone') ? '; for a phone width, a camera over that arrangement' : ''}; encoded by ffmpeg. Sound: the same score exported by the app itself (File > Export > WAV), from ${LEAD} s in, cut with a ${RELEASE * 1000} ms fade where the takes paused; level raised ${gain.toFixed(1)} dB to peak at -1 dBFS; AAC.`;
+    const comment = `${SOURCE}. Picture: each window's own Chrome screencast while the app played the score (a page screenshot once it had paused), the three put on one clock by the sound the app played in each take (tapped from its audio output)${clip.file.endsWith('phone') ? '; for a phone width, a camera over that arrangement' : ''}; encoded by ffmpeg. Sound: the same score exported by the app itself (File > Export > WAV), from ${LEAD} s in, cut with a ${RELEASE * 1000} ms fade where the takes paused; level raised ${gain.toFixed(1)} dB to peak at -1 dBFS; AAC.`;
     ff(['-i', clip.silent, '-i', wav, '-filter_complex', filter, '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', '-metadata', `comment=${comment}`, join(out, `${clip.file}.mp4`)]);
   }
   ff(['-i', join(out, 'app-playback.mp4'), '-frames:v', '1', join(out, 'app-playback-poster.png')]);

@@ -80,15 +80,15 @@ const webApplication = {
   featureList: [...dict.home.sides.a.tracks, ...dict.home.sides.b.tracks].map((track) => track.title),
 };
 // The cover's clip (app-playback.mp4; the phone's file is a cut of it), in the words of the video's own label: the name
-// is what the label says before its first colon or full stop. When the clip is recorded again, change the date and the
-// duration here; check-seo.mjs compares the duration with the file.
+// is what the label says before its first colon or full stop. When the clip is recorded again, change the date here
+// (compose.mjs keeps the duration); check-seo.mjs compares the duration with the file.
 const video = proof && {
   '@type': 'VideoObject',
   name: dict.home.videoLabel.split(/\s*[:：。]/)[0],
   description: dict.home.videoLabel,
   thumbnailUrl: absolute(proof.poster),
   contentUrl: absolute(proof.clip),
-  uploadDate: '2026-12-16T13:38:00-03:00',
+  uploadDate: '2026-12-17T19:01:00-03:00',
   duration: 'PT10.77S',
 };
 // The questions and answers the page shows, word for word (never a text of its own): Side C of the home page, the one
