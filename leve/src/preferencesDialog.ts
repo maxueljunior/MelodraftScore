@@ -1298,7 +1298,8 @@ export function showPreferences(opener: HTMLElement | null, host: PreferencesHos
       if (draft.appearance) applyAppearance(loadAppearance());
     }
     dialog.el.remove();
-    opener?.focus();
+    // (this event comes a moment after the window closed: whoever is on the score already stays there, and the keys too)
+    if (!document.activeElement?.closest('#score')) opener?.focus();
     open?.closed?.();
   });
   document.body.append(dialog.el);

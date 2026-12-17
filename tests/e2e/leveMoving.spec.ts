@@ -66,7 +66,6 @@ const kept = (page: Page) =>
         const request = opened.transaction(store).objectStore(store).getAll();
         request.onsuccess = () => resolve(request.result as Record<string, unknown>[]);
       });
-      opened.close();
       const sha = async (bytes: ArrayBuffer) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].slice(0, 8).join('.');
       const out: Record<string, unknown> = {};
       for (const entry of all) {
@@ -80,6 +79,8 @@ const kept = (page: Page) =>
           ...(folder ? { folder: await Promise.all(folder.map(async (f) => [f.path, await sha(await f.file.arrayBuffer())])) } : {}),
         };
       }
+      // (only now: WebKit may not find a file's contents once its database is closed)
+      opened.close();
       return out;
     };
     return {
@@ -203,7 +204,8 @@ for (const [name, type] of Object.entries(BROWSERS)) {
       await expect(page.locator('.mv-status')).toContainText('suas partituras estão em app.melodraft.com');
       expect(popup.url()).toBe(`${NEW}/`);
       expect(await popup.evaluate(() => window.opener)).toBeNull();
-      checkMoved(old, before, await kept(popup));
+      const arrived = await kept(popup);
+      checkMoved(old, before, arrived);
       const { settings: oldSettings, ...oldNow } = await kept(page);
       expect(oldNow).toEqual({ recents: old.recents, copies: old.copies, plugins: old.plugins });
       expect(oldSettings).toMatchObject(old.settings);
@@ -216,8 +218,12 @@ for (const [name, type] of Object.entries(BROWSERS)) {
       await expect(popup.locator('.mv, .mv-again')).toHaveCount(0);
       await popup.locator('#recent .rec-name', { hasText: 'triumph' }).click();
       await expect(popup.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
-      // (the list keeps what arrived, though it is longer than the app's own)
-      expect(Object.keys((await kept(popup)).recents)).toHaveLength(13);
+      // (the list keeps what arrived, though it is longer than the app's own, and every file in it. Tried again: the app
+      // writes the opened score's entry now, and WebKit does not read a file whose entry is written over meanwhile)
+      const contents = (recents: Record<string, unknown>) =>
+        Object.fromEntries(Object.entries(recents as Record<string, { sha: string; folder?: unknown }>).map(([id, { sha, folder }]) => [id, { sha, folder }]));
+      expect(Object.keys(arrived.recents)).toHaveLength(13);
+      await expect(async () => expect(contents((await kept(popup)).recents)).toEqual(contents(arrived.recents))).toPass({ timeout: 20_000 });
 
       // Again: there is nothing new
       await page.bringToFront();

@@ -87,18 +87,26 @@ export async function getRecent(id: string): Promise<Recent | undefined> {
   }
 }
 
-/** Puts a score at the top of the list (or changes its entry), and drops the oldest past MAX_RECENT. A list that the
- *  scores of the old address made longer (addRecents) keeps its length: only the one the new entry takes the place of goes.
- *  All in one transaction, so that scores another window adds meanwhile are not taken for the ones past the end. */
-export async function putRecent(entry: Recent): Promise<void> {
+/** Puts a score at the top of the list (or changes its entry), and drops the oldest past MAX_RECENT. `entryOf` gives the
+ *  entry from the one that is there, or undefined to leave the list as it is. A list that the scores of the old address
+ *  made longer (addRecents) keeps its length: only the one the new entry takes the place of goes.
+ *  All in one transaction, from reading the entry to writing it: so a picture that is ready while the score is being
+ *  saved does not bring back the file from before, and scores another window adds meanwhile are not taken for the ones
+ *  past the end. */
+export async function putRecent(id: string, entryOf: (old: Recent | undefined) => Recent | undefined): Promise<void> {
   try {
     await run('readwrite', (s) => {
-      const count = s.count();
-      s.put(entry);
-      const all = s.getAll() as IDBRequest<Recent[]>;
-      all.onsuccess = () => {
-        const most = Math.max(MAX_RECENT, count.result);
-        for (const old of all.result.sort((a, b) => b.opened - a.opened).slice(most)) s.delete(old.id);
+      const there = s.get(id) as IDBRequest<Recent | undefined>;
+      there.onsuccess = () => {
+        const entry = entryOf(there.result);
+        if (!entry) return;
+        const count = s.count();
+        s.put(entry);
+        const all = s.getAll() as IDBRequest<Recent[]>;
+        all.onsuccess = () => {
+          const most = Math.max(MAX_RECENT, count.result);
+          for (const old of all.result.sort((a, b) => b.opened - a.opened).slice(most)) s.delete(old.id);
+        };
       };
     });
   } catch (error) {
@@ -114,8 +122,7 @@ export async function addRecents(entries: Recent[]): Promise<number> {
 
 /** Changes some fields of an entry, if it is still there. */
 export async function updateRecent(id: string, change: Partial<Recent>): Promise<void> {
-  const entry = await getRecent(id);
-  if (entry) await putRecent({ ...entry, ...change });
+  await putRecent(id, (entry) => entry && { ...entry, ...change });
 }
 
 export async function clearRecent(): Promise<void> {

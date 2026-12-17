@@ -305,6 +305,8 @@ interface OpenScore {
   zoomType: ZoomType;
   scroll: [number, number];
   thumbDone: boolean;
+  /** Its picture for the recent list, once made */
+  thumb?: Blob;
   /** The mixer changed since the file was first opened: the engine's audiosettings.json for it is kept here when
    *  the engine opens another score, and given back when this one opens again (the engine holds one at a time). */
   mixerChanged?: boolean;
@@ -890,20 +892,22 @@ function watchOpening<T>(opening: Promise<T>, name: string): Promise<T> {
 }
 
 async function putRecentFrom(score: OpenScore, file: Blob, modified: number): Promise<void> {
-  const old = await getRecent(score.id);
-  await putRecent({
-    id: score.id,
-    name: score.name,
-    modified,
-    opened: Date.now(),
-    pages: score.sizes.length,
-    file,
-    folder: score.folderFiles?.map((other) => ({ path: other.path, file: new Blob([other.bytes.slice()]) })),
-    dir: score.folderFiles ? score.folder?.dir : undefined,
-    handle: score.folderFiles ? undefined : (score.handle ?? score.opened?.handle),
-    thumb: old?.thumb,
+  await putRecent(score.id, (old) => {
+    if (old?.thumb) score.thumbDone = true;
+    return {
+      id: score.id,
+      name: score.name,
+      modified,
+      opened: Date.now(),
+      pages: score.sizes.length,
+      file,
+      folder: score.folderFiles?.map((other) => ({ path: other.path, file: new Blob([other.bytes.slice()]) })),
+      dir: score.folderFiles ? score.folder?.dir : undefined,
+      handle: score.folderFiles ? undefined : (score.handle ?? score.opened?.handle),
+      // (the picture may be ready before the entry is there)
+      thumb: score.thumb ?? old?.thumb,
+    };
   });
-  if (old?.thumb) score.thumbDone = true;
   await renderRecent();
 }
 
@@ -918,7 +922,9 @@ function makeThumb(score: OpenScore, page: HTMLCanvasElement): void {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(page, 0, 0, thumb.width, thumb.height);
   thumb.toBlob((blob) => {
-    if (blob) void updateRecent(score.id, { thumb: blob }).then(renderRecent);
+    if (!blob) return;
+    score.thumb = blob;
+    void updateRecent(score.id, { thumb: blob }).then(renderRecent);
   }, 'image/png');
 }
 
