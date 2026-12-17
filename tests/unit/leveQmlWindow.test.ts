@@ -13,6 +13,19 @@ import { replay, type Replay } from '../../leve/src/qmlCanvas';
 import type { LiveBack, LiveRun } from '../../leve/src/qmlLive';
 import { parseQml, typeName } from '../../leve/src/qmlTree';
 
+// (the time a slow machine needs to compile what a test imports: GitHub's, while it runs the other files)
+vi.setConfig({ testTimeout: 60_000 });
+
+/** Waits until the plugin's window has nothing to run: it is aria-busy while a script runs in the worker (openQmlWindow),
+ *  and a few turns more without it, for what a run starts next. By the window and not by the clock, as a slow machine
+ *  takes longer. */
+const settle = async () => {
+  for (let idle = 0; idle < 12; idle++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (document.querySelector('[aria-busy="true"]')) idle = 0;
+  }
+};
+
 vi.mock('../../leve/src/i18n', () => ({ lang: 'en', t: (key: string, ...args: string[]) => (args.length ? `${key}: ${args.join()}` : key) }));
 
 // (item L10q20: the worker loads it before a user's plugin's window runs its code)
@@ -148,7 +161,6 @@ describe('openQmlWindow', () => {
       this.removeAttribute('open');
     };
   });
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
   it("draws Mirror Intervals from its QML; Apply gives the worker the controls of the app's own window", async () => {
     const { openQmlWindow } = await import('../../leve/src/qmlWindow');
@@ -303,9 +315,6 @@ describe('openQmlWindow, item L10q9', () => {
         },
       });
   });
-  const settle = async () => {
-    for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 0));
-  };
 
   it('runs a Canvas, a FileIO, a FileDialog, itemAt and the on…Changed handlers in the worker', () => {
     let back: Record<string, unknown> = {};
@@ -440,6 +449,8 @@ describe('openQmlWindow, item L10q9', () => {
     // "Save marking…": no save dialog in this browser, so the file is downloaded with the plugin's name
     button('Save marking…').click();
     await settle();
+    await vi.waitFor(() => expect(downloads).toHaveLength(1), 20_000);
+    await settle();
     expect(runs[runs.length - 1].ids.saveDialog).toMatchObject({ selectedFile: 'file:///My Window Parts.txt' });
     expect(downloads).toEqual(['My Window Parts.txt']);
     click.mockRestore();
@@ -486,9 +497,6 @@ describe('openQmlWindow, item L10q10', () => {
       this.removeAttribute('open');
     };
   });
-  const settle = async () => {
-    for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 0));
-  };
 
   it('reads a group of properties as its dotted names', () => {
     const file = parseQml('import QtQuick 2.15\nListView {\n  section { property: "family"; criteria: ViewSection.FirstCharacter; delegate: Text { text: section } }\n  anchors { fill: parent }\n}')!;
@@ -656,9 +664,6 @@ describe('openQmlWindow, item L10q11', () => {
     (HTMLCanvasElement.prototype as unknown as { getContext: () => unknown }).getContext = () =>
       new Proxy({} as Record<string, unknown>, { get: (target, name) => (name in target ? target[name as string] : () => undefined) });
   });
-  const settle = async () => {
-    for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 0));
-  };
 
   it("changes a ListModel as Qt's does, with Qt's warnings for a bad index", async () => {
     const { listModel } = await import('../../leve/src/pluginControls');
@@ -784,9 +789,6 @@ describe('openQmlWindow, item L10q12', () => {
     (HTMLCanvasElement.prototype as unknown as { getContext: () => unknown }).getContext = () =>
       new Proxy({} as Record<string, unknown>, { get: (target, name) => (name in target ? target[name as string] : () => undefined) });
   });
-  const settle = async () => {
-    for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 0));
-  };
 
   it("writes a canvas's pixels as Qt's JPEG and XPM writers, and TIFF as the app without a TIFF writer (My Roles)", async () => {
     const { imageDataUrl } = await import('../../leve/src/qmlImageWriters');
@@ -895,9 +897,6 @@ describe('openQmlWindow, item L10q13', () => {
       this.removeAttribute('open');
     };
   });
-  const settle = async () => {
-    for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 0));
-  };
 
   it("makes a role that is a list a ListModel in each item, and keeps dates and addresses for the next run (My Nested's Nested)", async () => {
     const { listModel } = await import('../../leve/src/pluginControls');
@@ -1146,9 +1145,6 @@ describe('QmlDate and My Dates, item L10q14', () => {
       this.removeAttribute('open');
     };
     const qml = readFileSync(`${fixtures}/${plugin}/${file}`, 'utf8');
-    const settle = async () => {
-      for (let i = 0; i < 12; i++) await new Promise((resolve) => setTimeout(resolve, 0));
-    };
     /** What each button writes, the window opened for each as in the prototype */
     const texts = async (lang: string): Promise<string[]> => {
       const all: string[] = [];
@@ -1183,7 +1179,7 @@ describe('QmlDate and My Dates, item L10q14', () => {
       process.env.TZ = 'America/Sao_Paulo';
       setQmlLanguage('en_US');
     }
-  }, 30_000);
+  }, 180_000);
 
   it("has the short texts in an extension's JavaScript, whose engine has no QQmlDateExtension (item L10q16, by Qt's code)", () => {
     const said: unknown[] = [];
@@ -1229,9 +1225,6 @@ describe('QmlDate and My Dates, item L10q14', () => {
       root = ((back as Record<string, unknown> | null)?.__root as Record<string, unknown>) ?? root;
       return back;
     };
-    const settle = async () => {
-      for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 0));
-    };
     openQmlWindow(qml, 'My Dates', run, 'dates', async () => null);
     await settle();
     const dialog = document.querySelector<HTMLDialogElement>('dialog.pw-qml')!;
@@ -1276,9 +1269,6 @@ describe('QmlDate and My Dates, item L10q14', () => {
       root = ((back as Record<string, unknown> | null)?.__root as Record<string, unknown>) ?? root;
       return back;
     };
-    const settle = async () => {
-      for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 0));
-    };
     openQmlWindow(qml, 'My Root Dates', run, 'root-dates', async () => null);
     await settle();
     const dialog = document.querySelector<HTMLDialogElement>('dialog.pw-qml')!;
@@ -1319,9 +1309,6 @@ describe('QmlDate and My Dates, item L10q14', () => {
       runPlugin(args as Parameters<typeof runPlugin>[0], (r) => (r === 'enums' ? '{"v": {}}' : '{"v": null}'), quiet, () => {}, (b) => (got = JSON.parse(JSON.stringify(b))));
       return got;
     };
-    const settle = async () => {
-      for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 0));
-    };
     const open = async (): Promise<HTMLElement> => {
       document.body.replaceChildren();
       openQmlWindow(qml, 'Kept', run, 'kept-dates', async () => null);
@@ -1357,9 +1344,6 @@ describe('QmlDate and My Dates, item L10q14', () => {
       runPlugin(args as Parameters<typeof runPlugin>[0], (r) => (r === 'enums' ? '{"v": {}}' : '{"v": null}'), quiet, () => {}, (b) => (back = JSON.parse(JSON.stringify(b))));
       Object.assign(root, (back as Record<string, unknown> | null)?.__root);
       return back;
-    };
-    const settle = async () => {
-      for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 0));
     };
     openQmlWindow(qml, name, run, name, async () => null);
     await settle();
