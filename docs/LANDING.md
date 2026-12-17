@@ -31,6 +31,8 @@ Anotados em 2026-12-13, depois da rodada de SEO e GEO; nenhum é tarefa de agent
 5. ~~Decidir o que o app mostra aos buscadores.~~ **Feito:** `noindex` em https://app.melodraft.com e em https://notavia.pages.dev, conferido de fora em 2026-12-17.
 6. ~~Decidir os achados da L37.~~ Respondido em 2026-12-16 (ver "Decisões do usuário"): vira a L44.
 
+7. **Desligar a landing antiga no Coolify**, de reserva desde 2026-12-17 (L57): perguntar ao usuário a partir de 2026-12-21, se nada der errado no Cloudflare. Junto, conferir o A+ de `melodraft.com` no securityheaders.com, que em 2026-12-17 ainda via o servidor antigo.
+
 Lembrar também, sem ser tarefa: o FAQ não gera resultado especial no Google para sites comuns desde 2023 (o ganho é o texto visível, o Bing e as IAs), e o `llms.txt` não tem uso confirmado por nenhum buscador grande (custa pouco, fica). A regra de "MuseScore" só no texto (ver "Regras fixas") deixa de fora a busca "musescore online": é escolha consciente, contra risco de marca; o uso descritivo ("abre arquivos do MuseScore, .mscz") é o caminho seguro.
 
 A L11 foi feita em 2026-12-16, com a publicação autorizada pelo usuário no mesmo dia.
