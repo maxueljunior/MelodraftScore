@@ -2,7 +2,7 @@
 // Melodraft is made from its code (and the licence's notices). This scans the texts of the app's sources, in every
 // language (leve/index.html, leve/src, leve/src/locales, the manifest), and fails when a new text has the name
 // (MuseScore, MuseHub, Muse Sounds). Comments are not texts. What the page shows is checked by tests/e2e/leveBrand.spec.ts.
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -143,8 +143,10 @@ describe('the old name, Notavia, is only in the names that keep what people save
   });
 
   it('the icon is the reference, and the header draws the same shapes', () => {
-    const shapes = (svg: string) => [...svg.matchAll(/ (?:d|cx|cy|rx|ry|transform)="([^"]+)"/g)].map((m) => m[1]);
-    const mark = shapes(readFileSync('landing/brand/melodraft-icon.svg', 'utf8'));
+    const shapes = (svg: string) => [...svg.matchAll(/ (?:d|cx|cy|rx|ry|transform|fill-rule)="([^"]+)"/g)].map((m) => m[1]);
+    // The pen and the note (item L20 of docs/LEVE.md); L59 of docs/LANDING.md gives the file the plain name
+    const pen = 'landing/brand/melodraft-icon-pen.svg';
+    const mark = shapes(readFileSync(existsSync(pen) ? pen : 'landing/brand/melodraft-icon.svg', 'utf8'));
     expect(shapes(readFileSync('leve/public/icon.svg', 'utf8'))).toEqual(mark);
     const logo = /<symbol id="i-logo".*?<\/symbol>/s.exec(readFileSync('leve/index.html', 'utf8'))![0];
     // (all but the card's corner radius, which the header's tile draws itself)
