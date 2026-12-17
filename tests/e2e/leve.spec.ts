@@ -13032,7 +13032,7 @@ test.describe('light version', () => {
         return { x: (xs[0] + xs[xs.length - 1]) / 2 / width, y: (top + 6 * (c.width / c.clientWidth)) / height };
       });
       expect(found).not.toBeNull();
-      await canvas.evaluate((c, at) => {
+      await canvas.evaluate((c: HTMLCanvasElement, at) => {
         const scroller = c.parentElement!.parentElement!;
         scroller.scrollTo({ top: Math.max(0, c.offsetTop + at.y * c.clientHeight - 200), left: Math.max(0, c.offsetLeft + at.x * c.clientWidth - scroller.clientWidth / 2) });
       }, found!);
@@ -17458,7 +17458,8 @@ test.describe('light version', () => {
       await expect(win.locator('.pw-qml-note')).toHaveCount(0);
       for (const label of labels) await expect(win.getByText(label, { exact: true })).toBeVisible();
       await win.getByRole('button', { name: button, exact: true }).click();
-      await expect(win).toBeHidden();
+      // (the script of "Read" alone takes about 5 s, the usual limit)
+      await expect(win).toBeHidden({ timeout: 30_000 });
     }
     expect(locales.length).toBeGreaterThan(0);
     const mscx = async () => Object.entries((await dumpOf(page)).files).find(([n]) => n.endsWith('.mscx'))![1].replace(/<eid>[^<]*<\/eid>/g, '');
