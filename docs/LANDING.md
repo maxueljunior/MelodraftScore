@@ -8,7 +8,7 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 **Ao começar o `/landing`, o orquestrador lembra o usuário da lista "Pendentes com o usuário" (logo abaixo), em poucas linhas, antes da primeira tarefa (pedido do usuário em 2026-12-13).**
 
-**A landing está no ar desde 2026-12-16: https://melodraft.com (L11).** **A L54 está feita e ainda não publicada** (as redes sociais e a seção de apoiadores, pedido do usuário em 2026-12-17). **Próximo passo:** o orquestrador mostra as capturas ao usuário (`.impeccable/review/l54/`), e só com o OK dele vem o push. Depois disso, nenhuma tarefa aberta. Quem publica é o **push no `main`**: o GitHub testa e põe no ar a landing e o app, só o que mudou (`docs/PUBLICAR.md`). Por isso os agentes não fazem push. O que falta está em "Pendentes com o usuário".
+**A landing está no ar desde 2026-12-16: https://melodraft.com (L11).** **Próxima: nenhuma tarefa na fila** (a L54 foi publicada em 2026-12-17, com o OK do usuário). Quem publica é o **push no `main`**: o GitHub testa e põe no ar a landing e o app, só o que mudou (`docs/PUBLICAR.md`). Por isso os agentes não fazem push. O que falta está em "Pendentes com o usuário".
 
 ### O nome novo: Melodraft (decisão do usuário em 2026-12-16)
 
@@ -543,3 +543,5 @@ Antes de devolver PRONTO: atualize "Próxima tarefa" e acrescente uma linha em "
   *Conferido:* os sete endereços respondem com o perfil certo, pelo título da página ou pelos dados públicos do serviço (três do Melodraft, quatro do Álvaro). `npm run build`, `check:seo` (agora exige as redes no `sameAs`, no rodapé de todas as páginas e no `llms.txt`; falha no site de antes), `check:notices`, `check:consent`, `check-nobreak`, `check-focus`, `check-sides`, `check-menus`, `check-first-screen`, `check-motion`, `check-clip` e `shots-i18n` nos sete idiomas. A primeira tela é igual à de antes em 42 comparações (seis tamanhos, sete idiomas). Ao carregar a página inicial, nenhum pedido do site vai para fora; a `privacy` e a `cookie-policy` continuam verdadeiras. `impeccable detect`: só o texto em degradê que já estava aprovado. `impeccable-finish-reviewer`: aprovado, sem correções. `DESIGN.md` e `.impeccable/design.json` com a peça nova.
 
   *Não conferido:* as páginas num aparelho de verdade. Capturas em `.impeccable/review/l54/` (fora do Git).
+
+  *Publicado em 2026-12-17* (imagem `02c11b0`). A rodada do GitHub falhou: os testes passaram e a imagem chegou ao Docker Hub, mas o passo parou uns 10 s depois, antes de o Coolify trocar a tag; sem login, o GitHub não mostra o registro, e a causa exata não foi vista (parece conexão com o painel, que daqui respondia). Publicado em seguida à mão com `node landing/deploy-coolify.mjs`, do mesmo commit: conferência de fora sem erros, IndexNow 200, a seção e as redes nos sete idiomas no ar. O próximo push publica a landing de novo; se falhar no mesmo ponto, ler o registro do job `publish-landing`.
