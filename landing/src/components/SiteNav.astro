@@ -1,5 +1,5 @@
 ---
-// The menu: what it does, who supports it, open source, privacy, and the language.
+// The menu: what it does, who uses it, open source, privacy, and the language.
 // "full" is printed on the inner sleeve (and in the other pages' header); "compact" sits in the jacket's top
 // band on narrow screens, as one Menu control that also holds the languages, and on the sleeve's paper where the
 // full menu does not fit beside the jacket.
@@ -16,8 +16,8 @@ interface Props {
 const { locale, page, variant = 'full', onPaper = false } = Astro.props;
 const dict = t(locale);
 
-// The supporters' link is in every compact menu and, where it fits, in the other pages' header. The paper beside the
-// home page's jacket has no room for a fourth link (518px at 1440; English needs 539, Portuguese 633), and the section
+// The link to who uses it is in every compact menu and, where it fits, in the other pages' header. The paper beside the
+// home page's jacket has no room for a fourth link (518px at 1440; English needs 536, Portuguese 592), and the section
 // comes right after that first screen.
 const supporters = { href: `${localePath(locale, 'home')}#supporters`, label: dict.nav.supporters, current: false, wide: variant === 'full' };
 const links = [

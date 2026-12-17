@@ -14,7 +14,8 @@ const rawGaId = (import.meta.env.PUBLIC_GA_ID || '').trim();
 export const GA_ID = /^G-[A-Z0-9]{4,20}$/.test(rawGaId) ? rawGaId : '';
 
 // Melodraft's own profiles: the footer of every page, the Organization in the structured data and llms.txt.
-export const SOCIAL = [
+export type Platform = 'Instagram' | 'TikTok' | 'YouTube';
+export const SOCIAL: { name: Platform; href: string }[] = [
   { name: 'Instagram', href: 'https://www.instagram.com/melodraftapp/' },
   { name: 'TikTok', href: 'https://www.tiktok.com/@melodraftapp' },
   { name: 'YouTube', href: 'https://www.youtube.com/@melodraftapp' },

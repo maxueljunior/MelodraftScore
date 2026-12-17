@@ -10,7 +10,7 @@ export default {
     label: 'メイン',
     home: 'ホーム',
     whatItDoes: 'できること',
-    supporters: 'サポーター',
+    supporters: '使っている人',
     openSource: 'オープンソース',
     privacy: 'プライバシー',
     cookies: 'Cookie ポリシー',
@@ -58,14 +58,15 @@ export default {
     pause: 'クリップを一時停止',
     soundOn: '音を出す',
     soundOff: '音を消す',
-    // Who supports the project (src/supporters.ts has the names and the links): only what each one says of themselves.
+    // Who uses Melodraft and approves of it (src/supporters.ts has the names and the links): that, and only what each one
+    // says of themselves.
     supporters: {
-      heading: 'サポーター',
+      heading: '使って、すすめている人',
       website: 'ウェブサイト',
       people: {
         alvaro: {
           role: 'バイオリン奏者、バイオリン講師。',
-          supports: 'Melodraft を応援しています。',
+          approves: 'Melodraft を使い、すすめています。',
           body: [
             'Álvaro は音楽の学位を持ち、高等教育の教授法を専門に修めました。Orquestra Joseense の一員で、Centro Musical Ysaÿe® の創設者の一人です。',
             'La Folia プロジェクトを率い、オンラインレッスン、教材の制作、音楽学習のためのデジタルツールの開発を通して音楽教育に取り組んでいます。その活動には、SNS で 9 万人を超えるフォロワーがいます。',

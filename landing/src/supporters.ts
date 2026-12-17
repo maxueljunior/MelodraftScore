@@ -1,8 +1,11 @@
-// Who supports Melodraft: the home page's "Supporters" section, in the order it prints them. A new supporter is one entry
-// here and one under home.supporters.people in each src/i18n/<locale>.ts; the page needs no change. Names are never
-// translated, and each text says only what the supporter wrote about themselves (docs/LANDING.md, task L54).
+// Who uses Melodraft and approves of it: the home page's "Used and approved by" section, in the order it prints them.
+// "Supporter", here and in #supporters, is only the code's word for such a person and does not mean a sponsor. A new
+// one is one entry here and one under home.supporters.people in each src/i18n/<locale>.ts; the page needs no change. Names
+// are never translated. Each text says only what the person wrote about themselves (docs/LANDING.md, task L54), and that
+// they use and recommend Melodraft, which has to be true of everyone added here (task L55).
 import type { ImageMetadata } from 'astro';
 import laFolia from './assets/supporters/la-folia.png';
+import type { Platform } from './config';
 import type { Dict } from './i18n';
 
 export interface Supporter {
@@ -13,7 +16,7 @@ export interface Supporter {
   logo: ImageMetadata;
   /** The supporter's own site, shown by its address; its name is translated (home.supporters.website). */
   site: { href: string; label: string };
-  profiles: { name: string; href: string; label: string }[];
+  profiles: { name: Platform; href: string; label: string }[];
 }
 
 export const SUPPORTERS: Supporter[] = [

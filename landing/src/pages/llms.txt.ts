@@ -35,7 +35,7 @@ export const GET: APIRoute = ({ site }) => {
       return [
         `### ${name}, ${project}`,
         '',
-        [person.role, person.supports, ...person.body].join(' '),
+        [person.role, person.approves, ...person.body].join(' '),
         '',
         `- [${home.supporters.website}](${site.href})`,
         ...profiles.map((profile) => `- [${profile.name}](${profile.href})`),

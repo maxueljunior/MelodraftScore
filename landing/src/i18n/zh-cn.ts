@@ -8,7 +8,7 @@ export default {
     label: '主菜单',
     home: '首页',
     whatItDoes: '功能',
-    supporters: '支持者',
+    supporters: '谁在用',
     openSource: '开源',
     privacy: '隐私',
     cookies: 'Cookie 政策',
@@ -55,14 +55,16 @@ export default {
     pause: '暂停片段',
     soundOn: '打开声音',
     soundOff: '关闭声音',
-    // Who supports the project (src/supporters.ts has the names and the links): only what each one says of themselves.
+    // Who uses Melodraft and approves of it (src/supporters.ts has the names and the links): that, and only what each one
+    // says of themselves.
     supporters: {
-      heading: '支持者',
+      // The word joiner (U+2060) keeps 认可 whole where the heading takes two lines (320 px).
+      heading: '使用并认\u2060可它的人',
       website: '网站',
       people: {
         alvaro: {
           role: '小提琴演奏者、小提琴教师。',
-          supports: '他支持 Melodraft。',
+          approves: '他使用并推荐 Melodraft。',
           body: [
             'Álvaro 拥有音乐学位，并专修高等教育教学。他是 Orquestra Joseense 的成员，也是 Centro Musical Ysaÿe® 的创始人之一。',
             '他主持 La Folia 项目，以在线课程、教学内容和用于音乐学习的数字工具从事音乐教育。他的社交媒体账号共有 9 万多名关注者。',

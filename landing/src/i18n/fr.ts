@@ -10,7 +10,7 @@ export default {
     label: 'Principale',
     home: 'Accueil',
     whatItDoes: 'Ce qu’il fait',
-    supporters: 'Soutiens',
+    supporters: 'Qui l’utilise',
     openSource: 'Open source',
     privacy: 'Confidentialité',
     cookies: 'Politique de cookies',
@@ -58,14 +58,15 @@ export default {
     pause: 'Mettre l’extrait en pause',
     soundOn: 'Activer le son',
     soundOff: 'Couper le son',
-    // Who supports the project (src/supporters.ts has the names and the links): only what each one says of themselves.
+    // Who uses Melodraft and approves of it (src/supporters.ts has the names and the links): that, and only what each one
+    // says of themselves.
     supporters: {
-      heading: 'Soutiens',
+      heading: 'Utilisé et approuvé par',
       website: 'Site web',
       people: {
         alvaro: {
           role: 'Violoniste et professeur de violon.',
-          supports: 'Il soutient Melodraft.',
+          approves: 'Il utilise et recommande Melodraft.',
           body: [
             'Álvaro est diplômé en musique, avec une spécialisation en enseignement supérieur. Il est membre de l’Orquestra Joseense et l’un des fondateurs du Centro Musical Ysaÿe®.',
             'À la tête du projet La Folia, il œuvre à l’éducation musicale avec des cours en ligne, des contenus pédagogiques et des outils numériques pour l’étude de la musique. Son travail réunit plus de 90 000 abonnés sur les réseaux sociaux.',

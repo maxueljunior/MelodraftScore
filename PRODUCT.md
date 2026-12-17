@@ -56,7 +56,7 @@ Não é um editor online simplificado: a notação e o som são os do próprio c
 
 - O app publicado e funcionando, de onde saem capturas e vídeo reais.
 - O registro de comparações com o programa original, em `docs/EVIDENCE.md`.
-- Um apoiador, com material enviado por ele: Álvaro Benfica, do projeto La Folia (L54, 2026-12-17). A landing diz que ele apoia, sem dizer como.
+- Uma pessoa que usa e aprova o Melodraft, com material enviado por ela: Álvaro Benfica, do projeto La Folia (L54 e L55, 2026-12-17). A landing diz que ele usa e recomenda o Melodraft (confirmado pelo usuário), sem citação e sem falar de patrocínio.
 - Não há depoimentos, número de usuários, clientes, imprensa nem medições de desempenho comparadas: nada disso pode ser inventado.
 
 ## Product Principles

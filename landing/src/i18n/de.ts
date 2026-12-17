@@ -8,7 +8,7 @@ export default {
     label: 'Hauptmenü',
     home: 'Startseite',
     whatItDoes: 'Was es kann',
-    supporters: 'Unterstützer',
+    supporters: 'Wer es nutzt',
     openSource: 'Open Source',
     privacy: 'Datenschutz',
     cookies: 'Cookie-Richtlinie',
@@ -56,14 +56,15 @@ export default {
     pause: 'Clip anhalten',
     soundOn: 'Ton einschalten',
     soundOff: 'Ton ausschalten',
-    // Who supports the project (src/supporters.ts has the names and the links): only what each one says of themselves.
+    // Who uses Melodraft and approves of it (src/supporters.ts has the names and the links): that, and only what each one
+    // says of themselves.
     supporters: {
-      heading: 'Unter\u00adstützer',
+      heading: 'Genutzt und empfohlen von',
       website: 'Website',
       people: {
         alvaro: {
           role: 'Geiger und Violinlehrer.',
-          supports: 'Er unterstützt Melodraft.',
+          approves: 'Er nutzt und empfiehlt Melodraft.',
           body: [
             'Álvaro hat einen Abschluss in Musik und eine Spezialisierung in Hochschullehre. Er ist Mitglied der Orquestra Joseense und einer der Gründer des Centro Musical Ysaÿe®.',
             'Als Leiter des Projekts La Folia arbeitet er in der musikalischen Bildung, mit Online-Unterricht, Lehrmaterial und digitalen Werkzeugen zum Lernen von Musik. Seine Arbeit hat in den sozialen Netzwerken mehr als 90.000 Follower.',

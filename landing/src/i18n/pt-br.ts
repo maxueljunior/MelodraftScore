@@ -8,7 +8,7 @@ export default {
     label: 'Principal',
     home: 'Início',
     whatItDoes: 'O que ele faz',
-    supporters: 'Apoiadores',
+    supporters: 'Quem usa',
     openSource: 'Código aberto',
     privacy: 'Privacidade',
     cookies: 'Política de cookies',
@@ -56,14 +56,15 @@ export default {
     pause: 'Pausar o trecho',
     soundOn: 'Ligar o som',
     soundOff: 'Desligar o som',
-    // Who supports the project (src/supporters.ts has the names and the links): only what each one says of themselves.
+    // Who uses Melodraft and approves of it (src/supporters.ts has the names and the links): that, and only what each one
+    // says of themselves.
     supporters: {
-      heading: 'Apoiadores',
+      heading: 'Quem usa e aprova',
       website: 'Site',
       people: {
         alvaro: {
           role: 'Violinista e professor de violino.',
-          supports: 'Ele apoia o Melodraft.',
+          approves: 'Ele usa e recomenda o Melodraft.',
           body: [
             'Álvaro é licenciado em Música e especialista em Docência do Ensino Superior. Integra a Orquestra Joseense e é um dos fundadores do Centro Musical Ysaÿe®.',
             'À frente do projeto La Folia, atua na educação musical com aulas online, conteúdos didáticos e ferramentas digitais para o estudo da música. Seu trabalho reúne mais de 90 mil seguidores nas redes sociais.',

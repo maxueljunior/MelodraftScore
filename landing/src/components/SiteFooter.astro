@@ -2,6 +2,7 @@
 // The bottom of the back cover: catalogue number, the required notices (free, where it comes from, the license,
 // not affiliated, whose name MuseScore is), the links and the languages.
 import NoBreak from './NoBreak.astro';
+import PlatformIcon from './PlatformIcon.astro';
 import { GA_ID, GPL_URL, SOCIAL, SOURCE_URL } from '../config';
 import { GUIDE_KEYS, LANG_TAGS, LOCALES, languageTarget, localePath, t, type Locale, type SitePage } from '../i18n';
 
@@ -45,7 +46,10 @@ const dict = t(locale);
         {
           SOCIAL.map((profile) => (
             <li>
-              <a href={profile.href} rel="me noopener">{profile.name}</a>
+              <a href={profile.href} rel="me noopener">
+                <PlatformIcon name={profile.name} />
+                {profile.name}
+              </a>
             </li>
           ))
         }
@@ -189,7 +193,7 @@ const dict = t(locale);
     letter-spacing: 0.02em;
   }
 
-  /* Melodraft's own profiles, by name: the one row set large. */
+  /* Melodraft's own profiles, each by its symbol and its name: the one row set large. */
   .site-footer__social {
     display: flex;
     flex-wrap: wrap;
@@ -214,6 +218,19 @@ const dict = t(locale);
     text-transform: uppercase;
   }
 
+  .site-footer__social a {
+    white-space: nowrap;
+  }
+
+  /* Centred on the capitals beside it. */
+  .site-footer__social :global(.platform-icon) {
+    display: inline-block;
+    width: 0.84em;
+    height: 0.84em;
+    margin-right: 0.3em;
+    vertical-align: -0.075em;
+  }
+
   .site-footer__langs ul {
     letter-spacing: 0.04em;
   }
@@ -230,6 +247,16 @@ const dict = t(locale);
   @media (max-width: 760px) {
     .site-footer__inner {
       grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* With their symbols the three names do not fit one line of a phone: one under the other, rather than two and one. */
+  @media (max-width: 480px) {
+    .site-footer__social,
+    .site-footer__social ul {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
     }
   }
 </style>
