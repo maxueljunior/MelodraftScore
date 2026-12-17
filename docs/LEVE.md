@@ -70,6 +70,8 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
 
+- [ ] **L16b. A passagem do L16 no iPhone (com o usuário) [Opus]**: nos dois endereços de verdade, num iPhone: a passagem entre as abas, baixar e abrir o arquivo (também no app instalado), o ícone na Tela de Início e a faixa de cookies (registro, L16 e L17).
+
 *Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
 
 - [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: o motor escreve "Welcome to MuseScore Studio!" em braille (`leve::brailleInit`, `levebraille.cpp`); trocar por "Welcome to Melodraft!" pede recompilar o motor (Docker, como no L4m; sem o Emscripten neste computador). Ao terminar, o orquestrador publica de novo.
