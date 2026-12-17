@@ -71,6 +71,8 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 
 
 - [ ] **L16b. A passagem do L16 no iPhone (com o usuário) [Opus]**: nos dois endereços de verdade, num iPhone: a passagem entre as abas, baixar e abrir o arquivo (também no app instalado), o ícone na Tela de Início e a faixa de cookies (registro, L16 e L17).
+- [ ] **L18. O Vite com falha de segurança conhecida [Opus]**: 8.3.6 tem o aviso crítico GHSA-p4f5-76q4-ffq7 (servidor de desenvolvimento aberto na rede); ir para uma versão corrigida (8.4.4 ou mais), com `npm audit` limpo, `build:leve` e os testes iguais.
+- [ ] **L19. Os cabeçalhos de segurança do app [Opus]**: pedido do usuário em 2026-12-17. CSP, `X-Frame-Options`, HSTS e `Permissions-Policy` no `_headers`, sem quebrar motor, plugins, MIDI, área de transferência, Analytics nem a passagem de `notavia.pages.dev` (por isso, sem COOP). Ver a L56 de `docs/LANDING.md`.
 
 *Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
 
