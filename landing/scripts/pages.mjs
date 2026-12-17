@@ -37,14 +37,18 @@ const headers = (policy) => `\
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
-# Same name across builds: a day, then the browser asks again.
+# Same name across builds: a day, then the browser asks again. The zone of melodraft.com has a cache of its own in front
+# of Pages, which keeps .svg and .jpg files by their ending, and would serve the old file for that day after a new build.
+# The header Cloudflare reads there, and does not pass on, says "ask Pages every time" (a 304 while the file is the same).
 /og/*
   ! Cache-Control
   Cache-Control: public, max-age=86400
+  Cloudflare-CDN-Cache-Control: no-cache
 
 /favicon.svg
   ! Cache-Control
   Cache-Control: public, max-age=86400
+  Cloudflare-CDN-Cache-Control: no-cache
 
 # Only melodraft.com is for search engines.
 https://:project.pages.dev/*
