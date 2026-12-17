@@ -30,7 +30,7 @@ Anotados em 2026-12-13, depois da rodada de SEO e GEO; nenhum é tarefa de agent
 4. **Medir depois de publicar:** Core Web Vitals de campo (PageSpeed/CrUX, não só o Lighthouse local), o Analytics quando houver o ID, e as visitas vindas de IAs (chatgpt.com, perplexity.ai e outras).
 5. ~~Decidir o que o app mostra aos buscadores.~~ **Feito:** `noindex` em https://app.melodraft.com e em https://notavia.pages.dev, conferido de fora em 2026-12-17.
 6. ~~Decidir os achados da L37.~~ Respondido em 2026-12-16 (ver "Decisões do usuário"): vira a L44.
-7. **Subir a foto de perfil e o banner novos** (prontos desde a L59): `landing/brand/social/avatar.png` no YouTube, no Instagram e no TikTok, e `youtube-banner.png` no YouTube. É com o usuário (as contas são dele).
+7. ~~Subir a foto de perfil e o banner novos.~~ **Feito em 2026-12-17** pelo Claude, no Chrome do usuário, com o OK dele: a foto da caneta no YouTube, no Instagram e no TikTok, e o banner novo no YouTube, conferidos nas páginas públicas.
 
 7. **Desligar a landing antiga no Coolify**, de reserva desde 2026-12-17 (L57): perguntar ao usuário a partir de 2026-12-21, se nada der errado no Cloudflare. Junto, conferir o A+ de `melodraft.com` no securityheaders.com, que em 2026-12-17 ainda via o servidor antigo.
 
