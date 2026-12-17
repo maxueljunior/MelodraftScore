@@ -1,0 +1,298 @@
+---
+// Who supports Melodraft: each supporter is a gatefold of the jacket's cobalt card. The left leaf is die-cut, as a
+// single's sleeve is, and the record shows through it with the supporter's own round logo as its label; the right
+// leaf says who they are, with their links. The list is src/supporters.ts; the words are home.supporters.
+import { Picture } from 'astro:assets';
+import { t, type Locale } from '../i18n';
+import { SUPPORTERS } from '../supporters';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const text = t(locale).home.supporters;
+// The grooves between the die-cut's edge and the label.
+const grooves = [99, 96.5, 94, 91.5, 89, 86.5];
+---
+
+<section class="supporters" id="supporters" aria-labelledby="supporters-heading">
+  <div class="supporters__inner">
+    <h2 class="supporters__heading" id="supporters-heading">{text.heading}</h2>
+    <ul class="supporters__list">
+      {
+        SUPPORTERS.map(({ key, name, project, logo, site, profiles }) => {
+          const person = text.people[key];
+          const links = [{ ...site, name: text.website }, ...profiles];
+          return (
+            <li class="supporter">
+              <div class="supporter__leaf">
+                <div class="supporter__record">
+                  <svg class="supporter__grooves" viewBox="0 0 200 200" aria-hidden="true">
+                    {grooves.map((r) => (
+                      <circle cx="100" cy="100" r={r} fill="none" stroke="currentColor" stroke-width=".5" />
+                    ))}
+                  </svg>
+                  <Picture
+                    src={logo}
+                    widths={[320, 480, 720, 936]}
+                    sizes="(max-width: 860px) min(66vw, 320px), min(29vw, 370px)"
+                    formats={['avif', 'webp']}
+                    alt={person.logoAlt}
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+              <div class="supporter__print">
+                <h3 class="supporter__title">
+                  <span class="supporter__name">{name}</span> <span class="supporter__project">{project}</span>
+                </h3>
+                <p class="supporter__lead">
+                  <span>{person.role}</span> <span>{person.supports}</span>
+                </p>
+                <div class="supporter__text">
+                  {person.body.map((paragraph) => (
+                    <p>{paragraph}</p>
+                  ))}
+                </div>
+                <ul class="supporter__links">
+                  {links.map((link) => (
+                    <li>
+                      <a href={link.href} rel="noopener">
+                        <span class="supporter__place">{link.name}</span> <span class="supporter__handle">{link.label}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </li>
+          );
+        })
+      }
+    </ul>
+  </div>
+</section>
+
+<style>
+  .supporters {
+    position: relative;
+    z-index: 1;
+    padding: clamp(56px, 7vw, 104px) clamp(12px, 4vw, 56px) clamp(48px, 6vw, 88px);
+    background: var(--paper);
+  }
+
+  .supporters__inner {
+    max-width: 1328px;
+    margin: 0 auto;
+  }
+
+  .supporters__heading {
+    margin-bottom: clamp(18px, 2.2vw, 32px);
+    /* On the narrowest phones a little under 52px, so the longest word (Unterstützer) keeps its line. */
+    font-size: min(clamp(52px, 6.8vw, 96px), 15vw);
+    line-height: 0.84;
+    font-weight: 900;
+    font-stretch: 62%;
+    text-transform: uppercase;
+    text-wrap: balance;
+  }
+
+  .supporters__list {
+    display: grid;
+    gap: clamp(24px, 3vw, 40px);
+  }
+
+  /* The gatefold, lying open on the sleeve's paper. */
+  .supporter {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    background: var(--jacket);
+    color: var(--on-jacket);
+    box-shadow:
+      0 24px 48px rgb(13 17 32 / 0.18),
+      0 2px 6px rgb(13 17 32 / 0.12);
+  }
+
+  .supporter :focus-visible {
+    outline-color: var(--sticker);
+  }
+
+  .supporter__leaf {
+    display: grid;
+    place-items: center;
+    padding: clamp(28px, 3.6vw, 56px);
+  }
+
+  /* The die-cut: the record lies under the card, so the card's edge casts its shadow onto it. */
+  .supporter__record {
+    position: relative;
+    width: min(100%, 440px);
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--ink);
+    color: rgb(210 219 244 / 0.3);
+  }
+
+  .supporter__record::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    box-shadow: inset 0 10px 18px rgb(0 0 0 / 0.6);
+    pointer-events: none;
+  }
+
+  .supporter__grooves {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .supporter__record :global(picture) {
+    position: relative;
+    width: 84%;
+  }
+
+  .supporter__record :global(img) {
+    width: 100%;
+    height: auto;
+  }
+
+  /* The fold between the two leaves. */
+  .supporter__print {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    padding: clamp(32px, 4.4vw, 64px) clamp(24px, 4.4vw, 64px);
+    border-left: 1px solid rgb(13 17 32 / 0.5);
+    box-shadow: inset 22px 0 22px -22px rgb(13 17 32 / 0.55);
+  }
+
+  .supporter__title {
+    text-transform: uppercase;
+    font-weight: 900;
+    font-stretch: 62%;
+  }
+
+  .supporter__name {
+    display: block;
+    font-size: clamp(56px, 6.9vw, 100px);
+    line-height: 0.9;
+    letter-spacing: -0.01em;
+  }
+
+  .supporter__project {
+    display: block;
+    margin-top: 0.12em;
+    font-size: clamp(36px, 3.6vw, 52px);
+    line-height: 1;
+    color: var(--on-jacket-soft);
+  }
+
+  .supporter__lead {
+    margin-top: clamp(18px, 2vw, 28px);
+    max-width: 30ch;
+    font-size: clamp(20px, 1.9vw, 26px);
+    line-height: 1.2;
+    font-weight: 700;
+    font-stretch: 84%;
+  }
+
+  /* Who they are, and that they support the project: a line each. */
+  .supporter__lead span {
+    display: block;
+  }
+
+  .supporter__text {
+    display: grid;
+    gap: 0.7em;
+    margin-top: 16px;
+    max-width: 62ch;
+    font-size: 17px;
+    line-height: 1.5;
+  }
+
+  .supporter__links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: clamp(20px, 2.4vw, 36px);
+    margin-top: clamp(22px, 2.4vw, 32px);
+    border-bottom: 1px solid var(--on-jacket-soft);
+  }
+
+  .supporter__links li {
+    border-top: 1px solid var(--on-jacket-soft);
+  }
+
+  .supporter__links a {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 12px;
+    padding: 11px 0;
+    line-height: 1.3;
+    text-decoration: none;
+  }
+
+  .supporter__place {
+    font-size: 19px;
+    font-weight: 800;
+    font-stretch: 78%;
+  }
+
+  .supporter__handle {
+    font-size: 15px;
+    font-stretch: 106%;
+    text-decoration: underline;
+    text-decoration-thickness: 0.08em;
+    text-underline-offset: 0.2em;
+  }
+
+  @media (hover: hover) {
+    .supporter__links a:hover .supporter__handle {
+      text-decoration-thickness: 0.16em;
+    }
+  }
+
+  /* On a narrow screen the gatefold opens downward: the record above, the print under the fold. */
+  @media (max-width: 860px) {
+    .supporter {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .supporter__leaf {
+      padding-block: clamp(28px, 6vw, 48px);
+    }
+
+    .supporter__record {
+      width: min(100%, 380px);
+    }
+
+    .supporter__print {
+      border-left: 0;
+      border-top: 1px solid rgb(13 17 32 / 0.5);
+      box-shadow: inset 0 22px 22px -22px rgb(13 17 32 / 0.55);
+    }
+
+    /* The name has the whole card's width here. */
+    .supporter__name {
+      font-size: clamp(56px, 11.5vw, 96px);
+    }
+  }
+
+  @media (max-width: 560px) {
+    .supporter__links {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* Japanese and Chinese: each glyph is a full em wide, as in the back cover's headings. */
+  .supporters__heading:is(:lang(ja), :lang(zh)) {
+    font-size: clamp(40px, 5vw, 72px);
+    line-height: 1;
+  }
+</style>

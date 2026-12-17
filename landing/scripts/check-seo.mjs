@@ -2,7 +2,7 @@
 // Open Graph, JSON-LD (the home page a WebApplication whose url is the app, with its publisher and screenshot, and a
 // VideoObject for the cover's clip, whose files are in dist/; the other pages a WebPage about it, and the guide pages
 // the question they answer, as a FAQPage),
-// robots.txt and sitemap; and the 404 page of each language (noindex, no canonical, no
+// robots.txt and sitemap; Melodraft's own profiles (the publisher's sameAs, the footer of every page, llms.txt); and the 404 page of each language (noindex, no canonical, no
 // hreflang, not in the sitemap). Run after `npm run build`: `npm run check:seo`. Another build: `--dist <dir>`
 // (check-consent.mjs runs it on its builds with and without the test Analytics ID).
 // The privacy page's description follows its version: it names Google Analytics (the cookies to accept) only in a build
@@ -45,6 +45,12 @@ const GUIDES = [
 const site = (process.env.SITE_URL || 'https://melodraft.com').replace(/\/+$/, '') + '/';
 const appUrl = (process.env.PUBLIC_APP_URL || 'https://app.melodraft.com').replace(/\/+$/, '');
 const sourceUrl = (process.env.PUBLIC_SOURCE_URL || 'https://github.com/maxueljunior/MelodraftScore').replace(/\/+$/, '');
+// Melodraft's own profiles, as src/config.ts (SOCIAL) has them: written out here so a wrong address there is caught.
+const SOCIAL = [
+  'https://www.instagram.com/melodraftapp/',
+  'https://www.tiktok.com/@melodraftapp',
+  'https://www.youtube.com/@melodraftapp',
+];
 const distArg = process.argv.indexOf('--dist');
 const dist =
   distArg > 0 ? resolve(process.argv[distArg + 1]) + sep : fileURLToPath(new URL('../dist/', import.meta.url));
@@ -102,6 +108,8 @@ const pages = new Map(); // canonical URL -> parsed page
 for (const file of htmlFiles) {
   const rel = relative(dist, file).split(sep).join('/');
   const url = abs('/' + rel.replace(/index\.html$/, ''));
+  const footerLinks = tags(readFileSync(file, 'utf8').split('<footer')[1] ?? '', 'a').map((a) => a.href);
+  for (const profile of SOCIAL) if (!footerLinks.includes(profile)) fail(rel, `the footer does not link ${profile}`);
   if (notFound.has(url)) {
     const html = readFileSync(file, 'utf8');
     const locale = notFound.get(url);
@@ -187,6 +195,7 @@ for (const file of htmlFiles) {
           fail(where, `JSON-LD publisher is ${JSON.stringify(org)}, expected the Organization Melodraft at ${site}`);
         else {
           if (!imageFile(org.logo)) fail(where, `JSON-LD publisher logo not in dist/: ${org.logo}`);
+          if (JSON.stringify(org.sameAs) !== JSON.stringify(SOCIAL)) fail(where, `JSON-LD publisher sameAs is ${JSON.stringify(org.sameAs)}, expected ${SOCIAL}`);
           if (!org['@id'] || ld.author?.['@id'] !== org['@id']) fail(where, 'JSON-LD author is not the publisher');
         }
         if (!imageFile(ld.screenshot)) fail(where, `JSON-LD screenshot not in dist/: ${ld.screenshot}`);
@@ -324,6 +333,7 @@ else {
   if (!llms.includes(appUrl)) fail('llms.txt', `does not link the app (${appUrl})`);
   if (!llms.includes(`](${sourceUrl})`)) fail('llms.txt', `does not link the source code (${sourceUrl})`);
   if (!/GPL-3\.0/.test(llms) || !llms.includes('Muse Group')) fail('llms.txt', 'does not say the license and the affiliation');
+  for (const profile of SOCIAL) if (!llms.includes(`](${profile})`)) fail('llms.txt', `does not link ${profile}`);
   for (const guide of GUIDES) if (!llms.includes(`](${abs(pathOf('en', guide))})`)) fail('llms.txt', `does not link ${guide}`);
   for (const locale of LOCALES) if (!llms.includes(abs(pathOf(locale, '')))) fail('llms.txt', `does not link the ${locale} home page`);
 }

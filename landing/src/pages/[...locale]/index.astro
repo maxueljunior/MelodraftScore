@@ -7,6 +7,7 @@ import Base from '../../layouts/Base.astro';
 import Mark from '../../components/Mark.astro';
 import SiteNav from '../../components/SiteNav.astro';
 import NoBreak from '../../components/NoBreak.astro';
+import Supporters from '../../components/Supporters.astro';
 import { APP_URL, SOURCE_URL } from '../../config';
 import { GUIDE_KEYS, localePath, localeStaticPaths, stickerNoteParts, t, type Locale } from '../../i18n';
 import appScore from '../../assets/proof/app-score.png';
@@ -194,6 +195,9 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
       </a>
     </div>
   </section>
+
+  <!-- Right after the first screen, so it is seen: who supports the project (user request of 2026-12-17). -->
+  <Supporters locale={locale} />
 
   <!-- The back of the jacket: a card of its own, with a spine, a catalogue block, the two sides, the liner
        notes, and the sticker stamped again across its bottom edge. -->

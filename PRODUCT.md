@@ -48,6 +48,7 @@ Não é um editor online simplificado: a notação e o som são os do próprio c
 - Feito do código do MuseScore Studio 4.7.6 (GPL-3.0). Projeto independente, não afiliado nem endossado pela Muse Group. Isso é dito com clareza, em toda página.
 - "MuseScore" aparece só em texto, para dizer a origem: sem logotipo, e sem o nome no título, no domínio ou no nome do produto.
 - O código-fonte completo é oferecido no repositório do projeto no GitHub (decisão do usuário em 2026-12-15). O endereço é https://github.com/maxueljunior/MelodraftScore (até 2026-12-16 chamava-se NotaviaScore, e esse endereço leva ao novo).
+- Perfis do projeto: @melodraftapp no Instagram, no TikTok e no YouTube (2026-12-17).
 - Idiomas da landing: inglês (padrão), português (Brasil), espanhol, francês, alemão, japonês e chinês simplificado.
 - Google Analytics só depois de o visitante aceitar os cookies, com uma resposta só para a landing e o app, e nunca com nada da partitura.
 
@@ -55,6 +56,7 @@ Não é um editor online simplificado: a notação e o som são os do próprio c
 
 - O app publicado e funcionando, de onde saem capturas e vídeo reais.
 - O registro de comparações com o programa original, em `docs/EVIDENCE.md`.
+- Um apoiador, com material enviado por ele: Álvaro Benfica, do projeto La Folia (L54, 2026-12-17). A landing diz que ele apoia, sem dizer como.
 - Não há depoimentos, número de usuários, clientes, imprensa nem medições de desempenho comparadas: nada disso pode ser inventado.
 
 ## Product Principles

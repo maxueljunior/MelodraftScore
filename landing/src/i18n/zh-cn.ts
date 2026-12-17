@@ -8,6 +8,7 @@ export default {
     label: '主菜单',
     home: '首页',
     whatItDoes: '功能',
+    supporters: '支持者',
     openSource: '开源',
     privacy: '隐私',
     cookies: 'Cookie 政策',
@@ -54,6 +55,22 @@ export default {
     pause: '暂停片段',
     soundOn: '打开声音',
     soundOff: '关闭声音',
+    // Who supports the project (src/supporters.ts has the names and the links): only what each one says of themselves.
+    supporters: {
+      heading: '支持者',
+      website: '网站',
+      people: {
+        alvaro: {
+          role: '小提琴演奏者、小提琴教师。',
+          supports: '他支持 Melodraft。',
+          body: [
+            'Álvaro 拥有音乐学位，并专修高等教育教学。他是 Orquestra Joseense 的成员，也是 Centro Musical Ysaÿe® 的创始人之一。',
+            '他主持 La Folia 项目，以在线课程、教学内容和用于音乐学习的数字工具从事音乐教育。他的社交媒体账号共有 9 万多名关注者。',
+          ],
+          logoAlt: 'La Folia 的标志：黑底金环之中，一个带花饰的金色字母 L，配笔记本和羽毛笔。',
+        },
+      },
+    },
     sides: {
       heading: '功能',
       intro: '桌面版的排版、菜单和快捷键，配上为电脑、平板和手机设计的界面。',
@@ -647,6 +664,7 @@ export default {
     change: '更改你的选择',
   },
   footer: {
+    follow: '关注 Melodraft',
     free: 'Melodraft 免费开源。无需注册，也没有付费方案。',
     origin:
       'Melodraft 基于 MuseScore Studio 4.7.6 的源代码构建，该源代码采用 GPL-3.0 许可证。Melodraft 同样采用 GPL-3.0 许可证。',

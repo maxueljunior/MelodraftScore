@@ -55,7 +55,7 @@
    as tight as the condensed Latin cut instead of reading spaced out. */
 :is(:lang(ja), :lang(zh))
   :is(h1, h2, h3, .cover__tag, .compat__plays, .os-head__lead, .jb-head__intro, .track__title, .site-footer__free,
-    .sticker, .stamp, .cover__edition) {
+    .site-footer__follow, .supporter__lead, .sticker, .stamp, .cover__edition) {
   font-feature-settings: 'palt';
 }
 
@@ -71,7 +71,7 @@ html:is(:lang(ja), :lang(zh))
 :lang(ja)
   :is(h1, h2, h3, .cover__tag, .cover__origin, .compat__plays, .compat__note, .os-head__lead, .jb-head__intro, .track__title,
     .site-footer__legal p, .way__detail, .entry__body, .track__detail, .faq__a, .notes__body p, .notes__fine,
-    .close__compat) {
+    .close__compat, .supporter__lead, .supporter__text p) {
   word-break: auto-phrase;
   /* A Latin word stays joined to the particle after it (ja.ts, task L36: "Melodraft も", never "Melodraft / も"); where the
      joined run is wider than the column ("THIRD-PARTY-NOTICES.txt）は、" at 320 px), it breaks instead of running out. */

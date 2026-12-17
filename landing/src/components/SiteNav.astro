@@ -1,5 +1,5 @@
 ---
-// The menu: what it does, open source, privacy, and the language.
+// The menu: what it does, who supports it, open source, privacy, and the language.
 // "full" is printed on the inner sleeve (and in the other pages' header); "compact" sits in the jacket's top
 // band on narrow screens, as one Menu control that also holds the languages, and on the sleeve's paper where the
 // full menu does not fit beside the jacket.
@@ -16,8 +16,13 @@ interface Props {
 const { locale, page, variant = 'full', onPaper = false } = Astro.props;
 const dict = t(locale);
 
+// The supporters' link is in every compact menu and, where it fits, in the other pages' header. The paper beside the
+// home page's jacket has no room for a fourth link (518px at 1440; English needs 539, Portuguese 633), and the section
+// comes right after that first screen.
+const supporters = { href: `${localePath(locale, 'home')}#supporters`, label: dict.nav.supporters, current: false, wide: variant === 'full' };
 const links = [
   { href: `${localePath(locale, 'home')}#what-it-does`, label: dict.nav.whatItDoes, current: false },
+  ...(variant === 'full' && page === 'home' ? [] : [supporters]),
   { href: localePath(locale, 'openSource'), label: dict.nav.openSource, current: page === 'openSource' },
   { href: localePath(locale, 'privacy'), label: dict.nav.privacy, current: page === 'privacy' },
 ];
@@ -36,7 +41,7 @@ const langId = `lang-${variant}${onPaper ? '-paper' : ''}`;
     <nav class="site-nav" aria-label={dict.nav.label}>
       <ul class="site-nav__list">
         {links.map((link) => (
-          <li>
+          <li class:list={{ 'site-nav__wide': 'wide' in link && link.wide }}>
             <a href={link.href} aria-current={link.current ? 'page' : undefined}>
               {link.label}
             </a>
@@ -141,6 +146,13 @@ const langId = `lang-${variant}${onPaper ? '-paper' : ''}`;
     gap: clamp(18px, 2.4vw, 34px);
     font-size: 16px;
     font-weight: 600;
+  }
+
+  /* Between the compact header (760px) and this, four links and the longest languages do not fit one line. */
+  @media (max-width: 899px) {
+    .site-nav__wide {
+      display: none;
+    }
   }
 
   .site-nav a,

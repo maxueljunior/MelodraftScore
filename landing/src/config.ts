@@ -12,3 +12,10 @@ export const GPL_URL = 'https://www.gnu.org/licenses/gpl-3.0.html';
 // Only a well-formed ID is used, since it ends up in a script URL.
 const rawGaId = (import.meta.env.PUBLIC_GA_ID || '').trim();
 export const GA_ID = /^G-[A-Z0-9]{4,20}$/.test(rawGaId) ? rawGaId : '';
+
+// Melodraft's own profiles: the footer of every page, the Organization in the structured data and llms.txt.
+export const SOCIAL = [
+  { name: 'Instagram', href: 'https://www.instagram.com/melodraftapp/' },
+  { name: 'TikTok', href: 'https://www.tiktok.com/@melodraftapp' },
+  { name: 'YouTube', href: 'https://www.youtube.com/@melodraftapp' },
+];

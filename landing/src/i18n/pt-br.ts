@@ -8,6 +8,7 @@ export default {
     label: 'Principal',
     home: 'Início',
     whatItDoes: 'O que ele faz',
+    supporters: 'Apoiadores',
     openSource: 'Código aberto',
     privacy: 'Privacidade',
     cookies: 'Política de cookies',
@@ -55,6 +56,22 @@ export default {
     pause: 'Pausar o trecho',
     soundOn: 'Ligar o som',
     soundOff: 'Desligar o som',
+    // Who supports the project (src/supporters.ts has the names and the links): only what each one says of themselves.
+    supporters: {
+      heading: 'Apoiadores',
+      website: 'Site',
+      people: {
+        alvaro: {
+          role: 'Violinista e professor de violino.',
+          supports: 'Ele apoia o Melodraft.',
+          body: [
+            'Álvaro é licenciado em Música e especialista em Docência do Ensino Superior. Integra a Orquestra Joseense e é um dos fundadores do Centro Musical Ysaÿe®.',
+            'À frente do projeto La Folia, atua na educação musical com aulas online, conteúdos didáticos e ferramentas digitais para o estudo da música. Seu trabalho reúne mais de 90 mil seguidores nas redes sociais.',
+          ],
+          logoAlt: 'Logo do La Folia: uma letra L dourada e ornamentada, com um caderno e uma pena, sobre preto, dentro de um aro dourado.',
+        },
+      },
+    },
     sides: {
       heading: 'O que ele faz',
       intro: 'A gravura, os menus e os atalhos do programa de computador, numa interface desenhada para computador, tablet e celular.',
@@ -666,6 +683,7 @@ export default {
     change: 'Mudar a sua escolha',
   },
   footer: {
+    follow: 'Siga o Melodraft',
     free: 'O Melodraft é grátis e de código aberto. Não há cadastro nem plano pago.',
     origin:
       'O Melodraft é feito do código-fonte do MuseScore Studio 4.7.6, que é licenciado sob a GPL-3.0. O Melodraft também é licenciado sob a GPL-3.0.',

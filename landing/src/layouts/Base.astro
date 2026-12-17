@@ -6,7 +6,7 @@ import CookieConsent from '../components/CookieConsent.astro';
 import Mark from '../components/Mark.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteNav from '../components/SiteNav.astro';
-import { APP_URL, GA_ID, GPL_URL, SOURCE_URL } from '../config';
+import { APP_URL, GA_ID, GPL_URL, SOCIAL, SOURCE_URL } from '../config';
 import {
   DEFAULT_LOCALE,
   LANG_TAGS,
@@ -52,6 +52,8 @@ const organization = {
   name: 'Melodraft',
   url: absolute('/'),
   logo: absolute('/favicon.svg'),
+  // The project's own profiles, the same the footer links.
+  sameAs: SOCIAL.map((profile) => profile.href),
 };
 // The app itself: its address is where it runs (PUBLIC_APP_URL), not this page.
 const webApplication = {

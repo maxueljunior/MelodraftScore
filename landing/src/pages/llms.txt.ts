@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
-import { APP_URL, GPL_URL, SOURCE_URL } from '../config';
+import { APP_URL, GPL_URL, SOCIAL, SOURCE_URL } from '../config';
 import { GUIDE_KEYS, LOCALES, localePath, t } from '../i18n';
+import { SUPPORTERS } from '../supporters';
 
 // llms.txt (llmstxt.org): the site in plain text for answer engines and AI assistants. Every line is a text the pages
 // already print, in English, so nothing here can say more than the page does.
@@ -27,6 +28,20 @@ export const GET: APIRoute = ({ site }) => {
     '',
     ...tracks.map((track) => `- ${track.title}: ${track.detail}`),
     '',
+    `## ${home.supporters.heading}`,
+    '',
+    ...SUPPORTERS.flatMap(({ key, name, project, site, profiles }) => {
+      const person = home.supporters.people[key];
+      return [
+        `### ${name}, ${project}`,
+        '',
+        [person.role, person.supports, ...person.body].join(' '),
+        '',
+        `- [${home.supporters.website}](${site.href})`,
+        ...profiles.map((profile) => `- [${profile.name}](${profile.href})`),
+        '',
+      ];
+    }),
     '## Questions',
     '',
     ...home.faq.items.flatMap((item) => [`### ${item.q}`, '', item.a, '']),
@@ -43,6 +58,7 @@ export const GET: APIRoute = ({ site }) => {
     `- [Open source and license](${url(localePath('en', 'openSource'))})`,
     `- [Complete source code](${SOURCE_URL})`,
     `- [GNU General Public License v3.0](${GPL_URL})`,
+    ...SOCIAL.map((profile) => `- [Melodraft on ${profile.name}](${profile.href})`),
     '',
     '## Other languages',
     '',
