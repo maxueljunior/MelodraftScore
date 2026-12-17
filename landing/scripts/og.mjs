@@ -10,6 +10,8 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const base = process.argv[2] ?? 'http://localhost:4321';
+// The address written in the image's origin text, which travels with the published file: the site's, not the local server's.
+const SITE = 'https://melodraft.com';
 const out = resolve('landing/public/og');
 const tmp = resolve('landing/.og-tmp');
 mkdirSync(out, { recursive: true });
@@ -46,7 +48,7 @@ for (const [locale, path] of LOCALES) {
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', png, '-q:v', '3', jpg]);
   // The origin text holds no double quotes, so it can be quoted whole for cmd.exe on Windows.
   const origin =
-    `Origin: a screenshot of the Melodraft landing page's own first screen (${base}${path}, locale ${locale}), ` +
+    `Origin: a screenshot of the Melodraft landing page's own first screen (${SITE}${path}, locale ${locale}), ` +
     'captured at 1200x630 by landing/scripts/og.mjs from the built site, with the menu hidden. The app shown in ' +
     'the sleeve is the real app, captured in three browser windows (landing/src/assets/proof/app-score.png). Nothing generated.';
   if (process.platform === 'win32') {

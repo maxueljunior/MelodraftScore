@@ -44,6 +44,7 @@ jobs:
       app: ${{ steps.diff.outputs.app }}
       landing: ${{ steps.diff.outputs.landing }}
       engine-key: ${{ steps.diff.outputs.engine-key }}
+      checked: ${{ steps.diff.outputs.checked }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,11 +58,12 @@ jobs:
         run: |
           echo "engine-key=$ENGINE_KEY" >> "$GITHUB_OUTPUT"
           app=true landing=true
-          base=""
-          if [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
-            base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/publish.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')
-          fi
-          if [ -n "$base" ] && git merge-base --is-ancestor "$base" HEAD; then
+          base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/publish.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')
+          [ -n "$base" ] && git merge-base --is-ancestor "$base" HEAD || base=""
+          # Where the job "exposed" starts to read the history
+          echo "checked=$base" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" != push ] || [ "$GITHUB_REF" != refs/heads/main ]; then base=""; fi
+          if [ -n "$base" ]; then
             changed() { ! git diff --quiet "$base" HEAD -- "$@"; }
             changed leve tools/leve tools/engine-probe/overlay package.json package-lock.json .github/workflows/publish.yml || app=false
             changed landing .github/workflows/publish.yml || landing=false
@@ -69,6 +71,29 @@ jobs:
           echo "app=$app" >> "$GITHUB_OUTPUT"
           echo "landing=$landing" >> "$GITHUB_OUTPUT"
           echo "Since ${base:-the beginning}: app $app, landing $landing" >> "$GITHUB_STEP_SUMMARY"
+
+  # Keys, tokens and passwords in Git: every file, and every version that the commits since the last good run brought (not
+  # only the last push's: GitHub drops a push from the queue when a newer one comes). The builds are checked where they are
+  # made, below. The log is public, so it says the place and never the value.
+  exposed:
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CHECKED: ${{ needs.changes.outputs.checked }}
+    steps:
+      # The whole history: the files of today, needed anyway, are 60 of its 62 MB (2026-12-17).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.16.0
+      - run: npm run test:exposed
+      - run: |
+          if [ -n "$CHECKED" ]; then set -- --since "$CHECKED"; else set -- --history; fi
+          node tools/exposed/check.mjs "$@"
 
   # The engine takes about an hour to build, so it is kept and built again only when its source changes (or when
   # GitHub drops it, after a week without use).
@@ -141,6 +166,8 @@ jobs:
       - run: npm test
       - run: npm run build:leve
       - run: node tools/leve/check-pages-limits.mjs dist-leve
+      # Before the artifact, which anybody can download
+      - run: node tools/exposed/check.mjs dist-leve
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-leve
@@ -219,9 +246,11 @@ jobs:
       - run: npm run check:seo
       - run: npm run check:notices
       - run: npm run check:consent
+      # (deploy-pages.mjs does the same with the build it publishes)
+      - run: node ../tools/exposed/check.mjs dist
 
   publish-app:
-    needs: [changes, app-build, app-tests]
+    needs: [changes, exposed, app-build, app-tests]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -258,10 +287,11 @@ jobs:
           echo "::error::app.melodraft.com does not answer with this build"; exit 1
 
   publish-landing:
-    needs: [changes, landing-check, publish-app]
+    needs: [changes, exposed, landing-check, publish-app]
     # Not when the app should have gone first and did not
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' && needs.landing-check.result == 'success' &&
+      needs.exposed.result == 'success' &&
       (needs.changes.outputs.app != 'true' || needs.publish-app.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 30

@@ -14,7 +14,9 @@
     "preview:leve": "node tools/leve/serve.mjs dist-leve",
     "iphone:leve": "node tools/leve/serve.mjs dist-leve --https",
     "pages:leve": "wrangler pages dev dist-leve --port 8788",
-    "deploy:leve": "npm run build:leve && node tools/leve/check-pages-limits.mjs dist-leve && wrangler pages deploy dist-leve --project-name=notavia --branch=main --commit-dirty=true",
+    "deploy:leve": "npm run build:leve && node tools/leve/check-pages-limits.mjs dist-leve && node tools/exposed/check.mjs dist-leve && wrangler pages deploy dist-leve --project-name=notavia --branch=main --commit-dirty=true",
+    "check:exposed": "node tools/exposed/check.mjs",
+    "test:exposed": "node --test tools/exposed/check.test.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:leve": "npm run build:leve && playwright test -c leve/playwright.config.ts"

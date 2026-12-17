@@ -57,9 +57,9 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
 
   <section class="pull" data-pull aria-labelledby="cover-title">
     <div class="stage">
-      <!-- The inner sleeve: the paper the app comes out on. -->
+      {/* The inner sleeve: the paper the app comes out on. */}
       <div class="sleeve">
-        <!-- The menu on the sleeve's paper: in full where it fits beside the jacket, else the one Menu control. -->
+        {/* The menu on the sleeve's paper: in full where it fits beside the jacket, else the one Menu control. */}
         <div class="sleeve__nav">
           <div class="sleeve__full">
             <SiteNav locale={locale} page="home" />
@@ -70,8 +70,8 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
         </div>
 
         <figure class="record" id="record" data-record>
-          <!-- The app's screen, clipped to its corners; the clip's controls sit outside it, so a narrow screen can set
-               them under the app instead of over its score. -->
+          {/* The app's screen, clipped to its corners; the clip's controls sit outside it, so a narrow screen can set
+              them under the app instead of over its score. */}
           <div class="record__screen">
             <Picture
               class="record__still"
@@ -94,14 +94,14 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
               aria-label={home.videoLabel}
             >
               {/* With reduced motion a phone gets the still arrangement too: only the playback cursors move in it. A browser
-                  that does not read media here takes the first one. */}
+                 that does not read media here takes the first one. */}
               <source src={playbackMp4} type="video/mp4" media="(min-width: 601px), (prefers-reduced-motion: reduce)" />
               <source src={playbackPhoneMp4} type="video/mp4" />
             </video>
           </div>
-          <!-- The two buttons name what they will do and change their label (no aria-pressed: one model only). -->
+          {/* The two buttons name what they will do and change their label (no aria-pressed: one model only). */}
           <div class="record__controls" data-controls hidden>
-            <!-- The clip starts muted (browsers only let a page play sound after a press); this is that press. -->
+            {/* The clip starts muted (browsers only let a page play sound after a press); this is that press. */}
             <button class="record__button record__sound" type="button" data-sound>
               <svg class="record__icon record__icon--sound-on" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                 <path d="M1.5 5.8h3L8.6 2.5v11L4.5 10.2h-3z" fill="currentColor"></path>
@@ -141,10 +141,10 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
         </div>
       </div>
 
-      <!-- What the thumb notch shows: the inner sleeve's paper, over the record inside it. -->
+      {/* What the thumb notch shows: the inner sleeve's paper, over the record inside it. */}
       <span class="notch-paper" aria-hidden="true"></span>
 
-      <!-- The jacket: two inks on cobalt card, with a thumb notch on the opening edge. -->
+      {/* The jacket: two inks on cobalt card, with a thumb notch on the opening edge. */}
       <div class="cover-wrap" data-cover>
         <div class="cover">
           <div class="cover__engraving" aria-hidden="true" set:html={engraving} />
@@ -156,14 +156,14 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
             <span class="cover__name" aria-hidden="true">Melodraft</span>
             <span class="cover__cat">MLD 4.7.6<span class="cover__edition"> · {home.edition}</span></span>
           </div>
-          <!-- Each letter in a box of its own: the wordmark breathes wider under the pointer (scripts/wordmark.ts). -->
+          {/* Each letter in a box of its own: the wordmark breathes wider under the pointer (scripts/wordmark.ts). */}
           <span class="cover__wordmark" aria-hidden="true" data-wordmark
             >{['Melo', 'draft'].map((line) => (
               <span class="cover__line">{[...line].map((letter) => <span class="cover__letter"><span>{letter}</span></span>)}</span>
             ))}</span
           >
-          <!-- The line and the origin note flow as one block: a longer translation pushes the note down instead
-               of printing over it. -->
+          {/* The line and the origin note flow as one block: a longer translation pushes the note down instead
+              of printing over it. */}
           <div class="cover__words">
             <h1 class="cover__title" id="cover-title">
               <span class="sr-only">Melodraft: </span>
@@ -173,7 +173,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
               <NoBreak text={home.origin} />
             </p>
           </div>
-          <!-- What the jacket's opening edge reads like once the app is out: a spine. -->
+          {/* What the jacket's opening edge reads like once the app is out: a spine. */}
           <p class="cover__spine" aria-hidden="true">
             <span>Melodraft</span><span>MLD 4.7.6</span>
           </p>
@@ -196,15 +196,15 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     </div>
   </section>
 
-  <!-- Right after the first screen, so it is seen: who supports the project (user request of 2026-12-17). -->
+  {/* Right after the first screen, so it is seen: who supports the project (user request of 2026-12-17). */}
   <Supporters locale={locale} />
 
-  <!-- The back of the jacket: a card of its own, with a spine, a catalogue block, the two sides, the liner
-       notes, and the sticker stamped again across its bottom edge. -->
+  {/* The back of the jacket: a card of its own, with a spine, a catalogue block, the two sides, the liner
+      notes, and the sticker stamped again across its bottom edge. */}
   <div class="back">
-    <!-- The obi: a paper band across the page, as on a Japanese pressing. It slides once, when it first comes into view,
-         and stops (scripts/obi.ts). The screen's edges cut it, so it is decoration only: each of its words is said in
-         full elsewhere on the page (the catalogue, the notice, Side C). -->
+    {/* The obi: a paper band across the page, as on a Japanese pressing. It slides once, when it first comes into view,
+        and stops (scripts/obi.ts). The screen's edges cut it, so it is decoration only: each of its words is said in
+        full elsewhere on the page (the catalogue, the notice, Side C). */}
     <div class="obi" aria-hidden="true" data-obi>
       <div class="obi__track">
         {[0, 1, 2].map(() => (
@@ -218,8 +218,8 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     </div>
 
     <article class="jacket-back" id="what-it-does" aria-labelledby="sides-heading" tabindex="-1">
-      <!-- The record, half out of the back of the sleeve: it slides out and turns as the page scrolls, and its
-           grooves catch the light where the pointer is (scripts/disc.ts). -->
+      {/* The record, half out of the back of the sleeve: it slides out and turns as the page scrolls, and its
+          grooves catch the light where the pointer is (scripts/disc.ts). */}
       <div class="disc" aria-hidden="true" data-disc>
         <div class="disc__body">
           <canvas class="disc__canvas" data-disc-canvas></canvas>
@@ -227,7 +227,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
             <defs><path id="disc-ring" d="M100 100m-66 0a66 66 0 1 1 132 0a66 66 0 1 1 -132 0"></path></defs>
             <circle cx="100" cy="100" r="96" fill="currentColor"></circle>
             <circle cx="100" cy="100" r="88" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width=".8"></circle>
-            <!-- Once round the label: the spacing (.disc__ring) is set so the words end where they begin. -->
+            {/* Once round the label: the spacing (.disc__ring) is set so the words end where they begin. */}
             <text class="disc__ring"><textPath href="#disc-ring">MELODRAFT · MLD 4.7.6 · MELODRAFT · 33⅓ RPM · GPL-3.0 · </textPath></text>
             <g transform="translate(62 62) scale(.1484)">
               <Mark ink="#fff" />
@@ -253,7 +253,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
           </dl>
         </header>
 
-        <!-- The sides as inner sleeves in a crate: on a wide screen each one stops at the top and the next slides over it. -->
+        {/* The sides as inner sleeves in a crate: on a wide screen each one stops at the top and the next slides over it. */}
         <div class="sides" data-sides>
           {
             [
@@ -282,8 +282,8 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
             ))
           }
 
-          <!-- Side C: the questions. Native disclosure, one open at a time; the answers are in the page whether open or
-               not, and the same text is the page's FAQPage data. -->
+          {/* Side C: the questions. Native disclosure, one open at a time; the answers are in the page whether open or
+              not, and the same text is the page's FAQPage data. */}
           <section class="side side--c" aria-labelledby="side-c">
             <span class="side__letter" aria-hidden="true">C</span>
             <h3 class="side__heading" id="side-c">
@@ -347,8 +347,8 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
         <section class="close" aria-labelledby="close-heading">
           <h2 class="close__heading" id="close-heading">{home.close.heading}</h2>
           {/* "Phones: tested on an iPhone." is one thought: on a phone it takes a line of its own, and splits only where it is
-              wider than that line (a reader's own text spacing). A full-width stop (Japanese, Chinese) carries its own
-              space, so no space after it. */}
+             wider than that line (a reader's own text spacing). A full-width stop (Japanese, Chinese) carries its own
+             space, so no space after it. */}
           <p class="close__compat">{home.compat.yes}{/[。！？]$/.test(home.compat.yes) ? '' : ' '}<span class="close__phone">{home.compat.phone}</span></p>
         </section>
       </div>

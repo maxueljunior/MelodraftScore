@@ -6,12 +6,12 @@ Pedido do usuário em 2026-12-16. Todo envio (push) ao `main` no GitHub testa e 
 
 1. **O que mudou** desde a última rodada que terminou bem. Mudou só documentação: nada é publicado. Mudou só a landing: só ela.
 2. **O motor**, guardado pelo GitHub. Só é recompilado quando o código dele muda, ou depois de uma semana sem uso (cerca de uma hora).
-3. **Os testes**: `npm test`, o `build:leve` e os testes de navegador, divididos em seis máquinas; na landing, o build e as três conferências (`check:seo`, `check:notices`, `check:consent`).
+3. **Os testes**: `npm test`, o `build:leve` e os testes de navegador, divididos em seis máquinas; na landing, o build e as três conferências (`check:seo`, `check:notices`, `check:consent`). E a **varredura de dados expostos** (abaixo), no Git e em cada build: se ela acha algo, nada é publicado.
 4. **A publicação**, primeiro o app e depois a landing, cada um no seu projeto do Cloudflare Pages (`notavia` e `melodraft`). No fim, cada um é conferido de fora. Depois da landing, o IndexNow (Bing e outros buscadores) recebe os endereços do sitemap; se esse aviso falhar, a rodada continua verde e mostra um aviso amarelo.
 
 Se um teste falha, nada é publicado e o que está no ar continua. A próxima rodada inclui o que ficou para trás.
 
-Se a publicação da landing falha, a página da rodada mostra a etapa e o motivo ("Landing not published"), sem precisar de login. A conferência de fora espera a versão nova aparecer por até uns 3 minutos e compara todos os arquivos com os publicados: "not the file published" quer dizer que a versão no ar é outra, ou que algo do Cloudflare mudou a página no caminho (Email Address Obfuscation, Rocket Loader e Web Analytics ficam desligados na zona `melodraft.com`). "The server set a cookie" também é coisa da zona (Bot Fight Mode, por exemplo): a política de cookies diz que não há outros.
+Se a publicação da landing falha, a página da rodada mostra a etapa e o motivo ("Landing not published"), sem precisar de login. A conferência de fora espera a versão nova aparecer por até uns 3 minutos e compara todos os arquivos com os publicados, pedindo as páginas também como um navegador (o Cloudflare só acrescenta código para navegadores: "to a browser"): "not the file published" quer dizer que a versão no ar é outra, ou que algo do Cloudflare mudou a página no caminho (Email Address Obfuscation, Rocket Loader e Web Analytics ficam desligados na zona `melodraft.com`). "The server set a cookie" também é coisa da zona (Bot Fight Mode, por exemplo): a política de cookies diz que não há outros.
 
 ## Regras
 
@@ -21,6 +21,23 @@ Se a publicação da landing falha, a página da rodada mostra a etapa e o motiv
 - Voltar atrás: `git revert <commit>` e push. Na pressa, no painel do Cloudflare Pages, no projeto do app (`notavia`) ou da landing (`melodraft`): Deployments > Rollback.
 - Os comandos à mão continuam valendo: `npm run deploy:leve` e `node landing/deploy-pages.mjs`.
 - **Reserva da landing:** o Coolify (`node landing/deploy-coolify.mjs`, com o DNS de `melodraft.com` de volta ao servidor; `docs/COOLIFY.md`).
+
+## Varredura de dados expostos
+
+`npm run check:exposed` procura chaves, tokens e senhas nos arquivos do Git, nos commits que ainda não foram ao GitHub e nos builds que estiverem na pasta (`landing/dist`, `landing/dist-pages`, `dist-leve`). Nos builds, procura também caminhos do computador, `localhost`, mapas de código e arquivos do projeto. No computador do usuário, compara ainda com os valores reais de `~/.config/notavia/*.env`, só na memória. Diz o arquivo, a linha e a regra; **nunca o valor**. Leva uns 10 segundos e só precisa do Node.
+
+- `npm run check:exposed -- --history`: todos os commits (uns 50 s). `-- --since <commit>`: só os de lá para cá.
+- `npm run check:exposed -- --live`: os quatro endereços no ar (a landing e o app, e os `pages.dev`): arquivos internos que respondam, a página inicial com os scripts dela, e os cabeçalhos. No app, a falta de cabeçalhos é só aviso, até a L19 de `docs/LEVE.md`.
+- `npm run test:exposed`: prova que cada regra acha o seu exemplo (falso).
+
+No GitHub, roda a cada push (job `exposed`, com os commits desde a última rodada boa). **O repositório é público: o que foi no push já foi visto.** O job impede a publicação nos sites, não o vazamento; por isso, rode o comando antes do push.
+
+**Se ele achar algo:**
+
+1. É uma chave de verdade: **troque-a primeiro** no serviço (Cloudflare, Coolify, Docker Hub, GitHub), apagando a antiga, e atualize onde ela é usada. Só depois limpe o arquivo. Se o commit não foi ao GitHub, refaça-o; se foi, apagar do histórico não resolve: o que protege é a chave antiga não valer mais. Registre então a exceção, para a conferência voltar a passar.
+2. Não é segredo: registre em `tools/exposed/allow.json`, com o código entre colchetes que o comando mostra no computador (no GitHub ele não aparece): `[{ "rule": "GitHub token", "path": "docs/exemplo.md", "value": "0123456789ab", "why": "exemplo inventado" }]`. O `path` aceita `*` (os arquivos dos builds mudam de nome). Um valor real de `~/.config/notavia` não tem exceção.
+
+Não olha dentro de arquivos compactados (`.mscz`) nem o desenho das imagens. O número do servidor, que está em commits antigos, não conta no `--history` (o histórico não foi reescrito).
 
 ## Senhas (Settings > Environments > `production`)
 

@@ -8,6 +8,7 @@
 // The privacy page's description follows its version: it names Google Analytics (the cookies to accept) only in a build
 // with PUBLIC_GA_ID, and without it is no longer than the home and open-source descriptions of its language. The cookie
 // policy's description follows its version too (the texts of src/i18n), and every page links the policy.
+// No page carries an HTML comment: notes for whoever works on the page go in {/* */}, which stays in the source.
 // The IndexNow key file (scripts/indexnow.mjs) is at the root, and out of the sitemap like every text file.
 // Exits with 1 and lists every problem when something is wrong.
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
@@ -108,7 +109,9 @@ const pages = new Map(); // canonical URL -> parsed page
 for (const file of htmlFiles) {
   const rel = relative(dist, file).split(sep).join('/');
   const url = abs('/' + rel.replace(/index\.html$/, ''));
-  const footerLinks = tags(readFileSync(file, 'utf8').split('<footer')[1] ?? '', 'a').map((a) => a.href);
+  const source = readFileSync(file, 'utf8');
+  if (source.includes('<!--')) fail(rel, `an HTML comment is published: ${source.match(/<!--[^]{0,60}/)[0]}`);
+  const footerLinks = tags(source.split('<footer')[1] ?? '', 'a').map((a) => a.href);
   for (const profile of SOCIAL) if (!footerLinks.includes(profile)) fail(rel, `the footer does not link ${profile}`);
   if (notFound.has(url)) {
     const html = readFileSync(file, 'utf8');

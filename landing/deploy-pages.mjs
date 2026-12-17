@@ -94,6 +94,8 @@ function build() {
   pagesSite(path.join(landing, 'dist'), out);
   const limits = spawnSync(process.execPath, [path.join(root, 'tools', 'leve', 'check-pages-limits.mjs'), out], { stdio: 'inherit' });
   if (limits.status !== 0) return void fail('the site does not fit Cloudflare Pages (above)');
+  const exposed = spawnSync(process.execPath, [path.join(root, 'tools', 'exposed', 'check.mjs'), out], { cwd: root, stdio: 'inherit' });
+  if (exposed.status !== 0) return void fail('the site has something that should not be public (above; docs/PUBLICAR.md)');
   return values;
 }
 
