@@ -19,7 +19,8 @@
     "test:exposed": "node --test tools/exposed/check.test.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:leve": "npm run build:leve && playwright test -c leve/playwright.config.ts"
+    "test:leve": "npm run build:leve && playwright test -c leve/playwright.config.ts",
+    "test:linux": "node tools/leve/test-linux.mjs"
   },
   "dependencies": {
     "fflate": "0.8.3",

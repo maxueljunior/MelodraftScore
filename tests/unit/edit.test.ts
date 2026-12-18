@@ -294,5 +294,6 @@ describe('templates', () => {
       expect(parse(result.musicxml).getElementsByTagName('parsererror'), template.file).toHaveLength(0);
       expect(parse(result.musicxml).getElementsByTagName('measure').length, template.file).toBeGreaterThan(0);
     }
-  });
+    // (Over 5 s with the other tests running alongside, on Windows and in npm run test:linux: L21)
+  }, 60_000);
 });

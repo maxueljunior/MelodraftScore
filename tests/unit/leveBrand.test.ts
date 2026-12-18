@@ -80,8 +80,10 @@ describe('the name MuseScore is not in the app\'s texts', () => {
   });
 
   it('the phrase is in the seven languages, once each, and nowhere else in a language file', () => {
+    // Read once: reading every file again for each language took 3 s on Windows and more than 5 on Linux (L21)
+    const all = found();
     for (const file of ['i18n.ts', ...['de', 'es', 'fr', 'ja', 'zh'].map((l) => `locales/${l}.ts`)]) {
-      const phrases = found().filter(([f, , text]) => f.replace(/\\/g, '/').endsWith(`leve/src/${file}`) && NAME.test(text) && /4\.7\.6/.test(text));
+      const phrases = all.filter(([f, , text]) => f.replace(/\\/g, '/').endsWith(`leve/src/${file}`) && NAME.test(text) && /4\.7\.6/.test(text));
       // English and Portuguese share i18n.ts
       expect(phrases.length, file).toBe(file === 'i18n.ts' ? 2 : 1);
     }

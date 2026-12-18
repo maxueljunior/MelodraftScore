@@ -16,6 +16,7 @@ Se a publicação da landing falha, a página da rodada mostra a etapa e o motiv
 ## Regras
 
 - **O `main` é o que vai ao ar.** Trabalho inacabado não vai para lá: use outro branch (`wip/...`).
+- **Antes de todo push que mude o app** (`leve/`, `tools/leve/`, `package.json`): `npm run test:linux`, com o Docker ligado. Roda no Docker o que o GitHub roda antes de publicar (o Ubuntu 24.04, os mesmos navegadores, o Node do `publish.yml` e a placa de som virtual): `npm test`, o `build:leve` e todos os testes de navegador, numa cópia da pasta como ela está, sem mexer no `node_modules/` nem no `dist-leve/` daqui. Leva de 45 a 60 minutos (a primeira vez, uns 10 a mais, para fazer a imagem de 4 GB, que fica no Docker); o que falhar fica em `.cache/test-linux/`. O Chromium do Linux não é o do Windows: em 2026-12-17 ele recusou um nome da `Permissions-Policy` que o Windows aceitava, e os testes só falharam no GitHub. Com `-- --no-unit -g "<nome>"`, só os testes de navegador com esse nome.
 - Para testar uma mudança na própria automação, envie a um branch `ci/...`: roda tudo, menos publicar.
 - Publicar sem mudança nenhuma: Actions > Publish > **Run workflow** (no `main`).
 - Voltar atrás: `git revert <commit>` e push. Na pressa, no painel do Cloudflare Pages, no projeto do app (`notavia`) ou da landing (`melodraft`): Deployments > Rollback.

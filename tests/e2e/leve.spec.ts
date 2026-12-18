@@ -12506,15 +12506,17 @@ test.describe('light version', () => {
     await page.keyboard.type('dolcx');
     await page.keyboard.press('Backspace');
     await page.keyboard.type('e "a"');
-    await page.waitForTimeout(300);
-    const dolce = (await frame.boundingBox())!;
+    // (each redraw of the text puts a new frame in place of the old, whose box is then null: L21 saw that on Linux)
+    let dolce = null as Awaited<ReturnType<typeof frame.boundingBox>>;
+    await expect.poll(async () => (dolce = await frame.boundingBox())?.width ?? 0).toBeGreaterThan(4);
     await page.keyboard.press('Escape');
     await expect(frame).toHaveCount(0);
     expect(await textOf()).toEqual(['dolce “a”']);
     await expect(undo).toHaveAttribute('title', /text/i);
 
     // A double click on the first text edits it again; End and a letter type at its end
-    await page.mouse.dblclick(dolce.x + dolce.width / 2, dolce.y + dolce.height / 2);
+    const { x, y, width, height } = dolce!;
+    await page.mouse.dblclick(x + width / 2, y + height / 2);
     await expect(frame).toHaveCount(1);
     await expect(input).toBeFocused();
     await page.keyboard.press('End');
@@ -14040,6 +14042,7 @@ test.describe('light version', () => {
     // Select instrument on an instrument change (Add > Text > Instrument change): the Instruments dialog with one
     // instrument, and the change gets it ("Substituir instrumento")
     const undo = page.locator('.undo [data-a="action://notation/undo"]');
+    const undoBefore = (await undo.getAttribute('title')) ?? '';
     await page.getByRole('menuitem', { name: 'Adicionar' }).click();
     await page.getByRole('menuitem', { name: /^Texto$/ }).hover();
     await page.getByRole('menuitem', { name: /^Mudança de instrumento/ }).click();
@@ -14048,11 +14051,16 @@ test.describe('light version', () => {
     await dialog.getByRole('listbox', { name: 'Instrumentos' }).locator('.inst-row').first().click();
     await dialog.getByRole('button', { name: 'OK' }).click();
     await expect(dialog).toBeHidden();
+    // (the change in the score before walking to it: on Linux the keys came first, L21)
+    await expect(undo).not.toHaveAttribute('title', undoBefore);
     // (the change added is not selected: Alt+Right from the note to it, the next element of its segment)
     await desk.focus();
-    for (let i = 0; i < 8 && !/^Mudança de instrumento/.test((await status.textContent()) ?? ''); i++) {
+    // (each step waits for the status to change: with a fixed wait, a slower status took the next key past the change, L21)
+    for (let i = 0; i < 8; i++) {
+      const was = (await status.textContent()) ?? '';
+      if (/^Mudança de instrumento/.test(was)) break;
       await page.keyboard.press('Alt+ArrowRight');
-      await page.waitForTimeout(150);
+      await expect(status).not.toHaveText(was);
     }
     await expect(status).toContainText(/^Mudança de instrumento/);
     await page.keyboard.press('Shift+F10');
