@@ -1,0 +1,6 @@
+# Medidas da análise "Converter arquivo" (docs/LEVE-REGISTRO.md, 2026-12-19). O .deb do Audiveris é extraído: o script de instalação dele falha no Docker; ele pede a GTK mesmo em -batch.
+FROM ubuntu:24.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl time python3 python3-venv python3-pip poppler-utils libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL -o /tmp/a.deb https://github.com/Audiveris/audiveris/releases/download/5.11.0/Audiveris-5.11.0-ubuntu24.04-x86_64.deb && dpkg-deb -x /tmp/a.deb / && rm -f /tmp/a.deb && apt-get update && apt-get install -y --no-install-recommends fontconfig libfreetype6 libx11-6 libxext6 libxrender1 libxtst6 libxi6 libasound2t64 libgtk-3-0t64 && rm -rf /var/lib/apt/lists/*
+RUN python3 -m venv /opt/homr && /opt/homr/bin/pip install --no-cache-dir 'homr[cpu]'

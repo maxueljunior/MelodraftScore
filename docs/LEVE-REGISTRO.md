@@ -7297,3 +7297,37 @@ O trecho "Onde estamos" sobre os plugins dizia: os plugins de fábrica e as jane
 
 - Feito pelo orquestrador no Chrome do usuário, a pedido dele: na propriedade Melodraft (570430255, conta 421066641; no Chrome é a `authuser=0`, não a 1), Administrador > Definições personalizadas, duas dimensões de escopo Evento: `formato` (parâmetro `formato`, de `score_open` e `export`) e `plugin` (parâmetro `plugin`, de `plugin_run`).
 - `painel/.segredos/config.json` (fora do Git) ganhou `"gaDimensoesEventos": ["formato", "plugin"]`; o `painel/coletar/ga.mjs` pede cada uma como `customEvent:<nome>`. O Analytics só mostra os valores dos eventos que chegarem depois do registro, e o L22 ainda não estava no ar nesse dia (o push é da sessão da landing, com o app e a landing juntos).
+
+## Análise: Converter arquivo, de áudio, link, PDF e imagem para partitura (2026-12-19)
+
+Pedido do usuário: ver se o MuseScore transforma qualquer música em partitura, e se o Melodraft pode ter isso. Respostas dele: entram o arquivo de áudio e o link do YouTube; ele tem uma VPS, e todo custo é avisado antes. Os scripts e os Dockerfiles das medidas estão em `tools/leve/conversao/`.
+
+**O que o MuseScore 4.7.6 tem.** Arquivo > Converter arquivo… (`file-convert-to-score`; `src/project/internal/convertfiletoscore*` e a tela em `src/project/qml/MuseScore/Project/internal/ConvertFileToScore/`). São dois tipos: OMR (um PDF de até 50 páginas e 75 MB, ou até 15 imagens JPG ou PNG) e Audio2Score (um MP3, WAV ou FLAC de até 50 MB, ou um link do YouTube ou do Audio.com, marcado "beta"); os limites são os do `upload-config.json` público deles, lido no dia. Nada é convertido no app: o arquivo vai ao musescore.com (`desktop.musescore.com/editor/v1/score/convert/...`), que exige uma conta MuseScore ("Log in or create a free account on MuseScore.com to convert a file."). O app consulta a fila uma vez por minuto; a partitura pronta fica na nuvem (página Partituras) e, ao abrir, pede uma nota da qualidade (boa ou ruim, com comentário). No áudio, o próprio app avisa "Recommended for solo arrangements only". Abrir um PDF ou um áudio pelo Abrir oferece a conversão ("This file needs to be converted online").
+
+**Usar o serviço deles: não.** É uma API privada do app de mesa, pede conta MuseScore e põe o nome MuseScore na tela (decisão de 2026-12-10). O caminho é um serviço nosso, na VPS do usuário, que devolve MusicXML ou MIDI para os importadores que o motor já tem (o MIDI já abre igual ao app, L5r2).
+
+**Como foi medido.** Quatro demos do MuseScore exportados pelo app de mesa (`MuseScore4.exe -o`) em PDF, MIDI, MusicXML e WAV (som de fábrica): piano (`All_Dudes`), coral SATB (`Amazing_grace`), quarteto de cordas (`Fugue_1`) e metais (`Brassed_Up`). Áudio: notas certas (mesma altura, início a até 50 ms; `mir_eval`) contra o MIDI do app; entre parênteses, com 100 ms e o melhor atraso. Partitura: notas certas por compasso, altura e duração, contra o MusicXML do app. "Foto" é a página a 180 dpi, torta (±1,5°), em perspectiva, com luz desigual, ruído e JPEG 70.
+
+**Áudio para partitura.**
+- Basic Pitch (Spotify, Apache-2.0; roda também no navegador, `@spotify/basic-pitch`, com o TensorFlow.js): piano 82% (83%), cordas 60% (85%), metais 55% (76%), coral 2% (34%: as vozes entram 0,3 s depois e ele inventa harmônicos), piano e metais juntos 51% (66%). Devolve tudo numa pauta só, sem separar os instrumentos.
+- Transkun (MIT, só piano): piano 98%, com 99,6% das notas que ele dá certas.
+- Não testados: MuScriptor (Kyutai, 2026), o melhor modelo aberto para vários instrumentos juntos (60 contra 32,5 do YourMT3+ no teste dos autores), mas os pesos são CC BY-NC 4.0 (uso não comercial), o que não combina com os anúncios planejados (decisão de 2026-11-20); YourMT3 (GPL-3.0), vários instrumentos, pede GPU; Demucs (MIT), que separa voz, bateria, baixo e o resto antes de transcrever.
+- Resumo: um instrumento só sai bem (piano muito bem); uma música inteira, com voz e banda, sai como rascunho, com metade das notas ou menos, como o próprio MuseScore avisa.
+
+**PDF e imagem para partitura** (altura e duração por compasso; foto entre parênteses).
+- homr (AGPL-3.0; imagem ou PDF): coral 100% (100%), cordas 94%, metais 99,6% (99,3%), piano 16% (16%). No piano ele viu 48 compassos em vez de 37, mas 99% das alturas estão lá. Lê só notas e ritmo: sem dinâmica, articulação nem letra.
+- Audiveris 5.11 (AGPL-3.0): coral 100% (35%), cordas 100%, metais 67% (57%), piano 19% (25%; perdeu 2 compassos, 86% das alturas). Lê mais símbolos que o homr, mas cai muito em foto.
+- Resumo: PDF limpo sai quase perfeito; foto sai bem com o homr. O piano dos dois pede um olhar no item (compassos).
+
+**Peso na VPS** (Docker deste computador limitado a 2 processadores e 4 GB, uma VPS pequena): Transkun 2,3 vezes a duração da música (139 s de áudio em 326 s), 1,5 GB; Basic Pitch 0,34 vez (86 s em 29 s), 1,3 GB; Audiveris 11 s por página, 1,0 GB; homr 131 s por página, 1,4 GB (com 16 processadores, de 12 a 28 s). Uma conversão de cada vez cabe em 2 GB de memória. Disco: a imagem do OMR (Audiveris e homr) tem 1,5 GB; a de áudio, com o TensorFlow e o PyTorch juntos, 5,5 GB (com um só, bem menos). Não há custo novo se a VPS tiver folga; com 2 processadores, um PDF de 4 páginas pelo homr leva uns 9 minutos (pelo Audiveris, 45 s). O plano da VPS (processadores, memória, disco livre) não foi visto: perguntar ao usuário.
+
+**Link do YouTube.** Os termos do YouTube proíbem baixar o conteúdo sem um botão de download do próprio YouTube ou permissão por escrito, e proíbem o acesso automatizado. Na prática, o YouTube bloqueia downloads (yt-dlp) vindos de IP de servidor ("Sign in to confirm you're not a bot"), e o contorno conhecido é um proxy residencial pago, que contorna uma proteção dele. Proposta: não baixar do YouTube na VPS. Alternativas: a pessoa envia o arquivo; ou, no computador, o app grava o som de uma aba que está tocando (`getDisplayMedia` com o áudio da aba, no Chrome e no Edge de mesa; não no iPhone), com a pessoa escolhendo a aba. A escolha é do usuário. Em todo caso, transcrever uma música com direitos autorais para uso pessoal é responsabilidade de quem converte; o app não publica nada.
+
+**Outro cuidado.** Parte das redes não alcança a VPS da Hostinger (2026-12-17, máquinas do GitHub): o serviço deve passar pelo proxy do Cloudflare (o DNS de `melodraft.com` já está lá). Sem contas (L10p adiado), o serviço precisa de limite por endereço para não ser abusado.
+
+**Itens propostos** (na Fila como L23, parados até o usuário pedir):
+- L23a. O serviço na VPS [Fable]: receber o arquivo com os limites do MuseScore, fila de uma conversão por vez, apagar os arquivos depois, limite por endereço, atrás do Cloudflare; código aberto (AGPL do homr e do Audiveris: o código do serviço fica público).
+- L23b. Arquivo > Converter arquivo… no app [Opus]: a tela e o fluxo do MuseScore (escolher arquivo, requisitos, progresso, cancelar, avaliar), sem o nome MuseScore, sem conta; o resultado abre numa aba nova pelo importador de MusicXML ou de MIDI.
+- L23c. PDF e imagem [Opus]: homr e Audiveris na VPS; achar por que o piano sai com outros compassos.
+- L23d. Áudio [Opus]: Transkun para piano, Basic Pitch para o resto (talvez no navegador, sem servidor: medir o peso, regra 5).
+- L23e. Link do YouTube e do Audio.com (com o usuário) [Opus]: depende da escolha acima.
