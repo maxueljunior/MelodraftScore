@@ -6,6 +6,7 @@ import CookieConsent from '../components/CookieConsent.astro';
 import Mark from '../components/Mark.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteNav from '../components/SiteNav.astro';
+import { redirectScript } from '../scripts/language-choice';
 import { APP_URL, GA_ID, GPL_URL, SOCIAL, SOURCE_URL } from '../config';
 import {
   DEFAULT_LOCALE,
@@ -129,6 +130,9 @@ const jsonLd = {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {/* Only on /, first in the head: the visitor whose browser asks for another of the seven languages goes on to it
+        (src/scripts/language-choice.ts says when, and when never). */}
+    {locale === DEFAULT_LOCALE && page === 'home' && <script is:inline set:html={redirectScript()} />}
     <title>{title}</title>
     <meta name="description" content={description} />
     {notFound && <meta name="robots" content="noindex" />}
@@ -200,6 +204,9 @@ const jsonLd = {
 <script>
   // Every page carries the sticker (the home page's, and the stamp on each insert).
   import '../scripts/sticker-fit';
+  // A language picked by hand (the menu's or the footer's links) is kept, and / follows it from then on.
+  import { keepLanguageChoice } from '../scripts/language-choice';
+  keepLanguageChoice();
 </script>
 
 <style>

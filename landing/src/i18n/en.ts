@@ -637,16 +637,21 @@ const en = {
     },
     stored: {
       heading: 'Kept, but not a cookie',
-      body: 'Your answer is also kept in your browser’s local storage. Only this website’s address can read it there, and it is not sent anywhere.',
+      body: 'Two things can be kept in your browser’s local storage: a copy of your answer, and the language you pick by hand. Only this website’s address can read them there, and they are not sent anywhere.',
       answer: {
         purpose: 'A copy of your answer, used if the cookie is missing. The name is from when Melodraft was called Notavia.',
+        lasts: 'Until you or your browser delete it',
+      },
+      // The language picked by hand in the menu or the footer (task L62, src/scripts/language-choice.ts).
+      language: {
+        purpose: 'The language you picked by hand, in the menu or at the foot of a page, so that the home page opens in it next time. Kept only if you pick one.',
         lasts: 'Until you or your browser delete it',
       },
     },
     none: {
       heading: 'No cookies',
       body: [
-        'This website sets no cookies and loads no analytics, so there is nothing to accept or decline. It does not use your browser’s local storage either.',
+        'This website sets no cookies and loads no analytics, so there is nothing to accept or decline. It uses your browser’s local storage for one thing only: if you pick a language by hand, in the menu or at the foot of a page, it is kept there under the name melodraft-language, so that the home page opens in it next time. Only this website’s address can read it, it is not sent anywhere, and it stays until you or your browser delete it.',
       ],
       privacy: 'Read the privacy page',
     },

@@ -380,9 +380,16 @@ try {
         listed.length === 3 && listed.toSorted().join() === kept.toSorted().join(),
         `Policy: it lists exactly the cookies in the browser (${listed.join(', ')})`,
       );
+      // A language picked by hand in the footer is kept too (task L62): pick English (this same page) and compare.
+      await Promise.all([page.waitForEvent('load'), page.locator('footer a[data-language="en"]').click()]);
+      check(page.url() === `${SITE}/cookie-policy/`, `Policy: the footer's English link stays on the page (${page.url()})`);
+      await idle(page);
       const storedListed = await page.locator('#ck-stored ~ .entry__body .kept__name').allTextContents();
       const storedKept = await page.evaluate(() => Object.keys(localStorage));
-      check(storedListed.join() === storedKept.join(), `Policy: it lists what is in localStorage (${storedKept.join(', ')})`);
+      check(
+        storedListed.length === 2 && storedListed.toSorted().join() === storedKept.toSorted().join(),
+        `Policy: it lists what is in localStorage (${storedKept.join(', ')})`,
+      );
 
       await page.goto(`${SITE}/`);
       await idle(page);
@@ -475,6 +482,7 @@ try {
       policy.includes('This website sets no cookies and loads no analytics') && !/Google|_ga|-consent/.test(policy),
       'no ID: the cookie policy says there are no cookies, and lists none',
     );
+    check(policy.includes('melodraft-language'), 'no ID: the cookie policy names the language kept when picked by hand');
     const held = await page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)]);
     check((await context.cookies()).length === 0 && held.length === 0, 'no ID: nothing kept in the browser, cookie or not');
     await context.close();

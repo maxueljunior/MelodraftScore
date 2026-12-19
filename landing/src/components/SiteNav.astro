@@ -27,6 +27,7 @@ const links = [
   { href: localePath(locale, 'privacy'), label: dict.nav.privacy, current: page === 'privacy' },
 ];
 const languages = LOCALES.map((l) => ({
+  locale: l,
   href: localePath(l, languageTarget(page)),
   tag: LANG_TAGS[l],
   label: t(l).langName,
@@ -59,7 +60,7 @@ const langId = `lang-${variant}${onPaper ? '-paper' : ''}`;
             <ul class="slip lang__list">
               {languages.map((l) => (
                 <li>
-                  <a href={l.href} hreflang={l.tag} lang={l.tag} aria-current={l.current ? 'page' : undefined}>
+                  <a href={l.href} hreflang={l.tag} lang={l.tag} data-language={l.locale} aria-current={l.current ? 'page' : undefined}>
                     {l.label}
                   </a>
                 </li>
@@ -94,7 +95,7 @@ const langId = `lang-${variant}${onPaper ? '-paper' : ''}`;
           <ul class="menu__langs" aria-labelledby={langId}>
             {languages.map((l) => (
               <li>
-                <a href={l.href} hreflang={l.tag} lang={l.tag} aria-current={l.current ? 'page' : undefined}>
+                <a href={l.href} hreflang={l.tag} lang={l.tag} data-language={l.locale} aria-current={l.current ? 'page' : undefined}>
                   {l.label}
                 </a>
               </li>

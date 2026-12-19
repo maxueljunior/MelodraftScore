@@ -77,6 +77,7 @@ const dict = t(locale);
                 href={localePath(l, languageTarget(page))}
                 hreflang={LANG_TAGS[l]}
                 lang={LANG_TAGS[l]}
+                data-language={l}
                 aria-current={l === locale ? 'page' : undefined}
               >
                 {t(l).langName}

@@ -616,16 +616,20 @@ export default {
     },
     stored: {
       heading: 'Gespeichert, aber kein Cookie',
-      body: 'Ihre Antwort liegt auch im lokalen Speicher Ihres Browsers. Dort kann nur die Adresse dieser Website sie lesen, und sie wird nirgendwohin gesendet.',
+      body: 'Im lokalen Speicher Ihres Browsers können zwei Dinge liegen: eine Kopie Ihrer Antwort und die Sprache, die Sie selbst wählen. Dort kann nur die Adresse dieser Website sie lesen, und sie werden nirgendwohin gesendet.',
       answer: {
         purpose: 'Eine Kopie Ihrer Antwort, falls der Cookie fehlt. Der Name stammt aus der Zeit, als Melodraft noch Notavia hieß.',
+        lasts: 'Bis Sie oder Ihr Browser sie löschen',
+      },
+      language: {
+        purpose: 'Die Sprache, die Sie selbst im Menü oder unten auf der Seite gewählt haben, damit sich die Startseite beim nächsten Mal in ihr öffnet. Nur vorhanden, wenn Sie eine wählen.',
         lasts: 'Bis Sie oder Ihr Browser sie löschen',
       },
     },
     none: {
       heading: 'Keine Cookies',
       body: [
-        'Diese Website setzt keine Cookies und lädt keine Analysewerkzeuge; es gibt also nichts zu akzeptieren oder abzulehnen. Auch den lokalen Speicher Ihres Browsers nutzt sie nicht.',
+        'Diese Website setzt keine Cookies und lädt keine Analysewerkzeuge; es gibt also nichts zu akzeptieren oder abzulehnen. Den lokalen Speicher Ihres Browsers nutzt sie nur für eines: Wählen Sie die Sprache selbst, im Menü oder unten auf der Seite, legt sie sie dort unter dem Namen melodraft-language ab, damit sich die Startseite beim nächsten Mal in ihr öffnet. Nur die Adresse dieser Website kann sie lesen, sie wird nirgendwohin gesendet und bleibt, bis Sie oder Ihr Browser sie löschen.',
       ],
       privacy: 'Zur Datenschutzseite',
     },

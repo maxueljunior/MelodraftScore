@@ -614,16 +614,20 @@ export default {
     },
     stored: {
       heading: 'Guardado, mas não é cookie',
-      body: 'A sua resposta também fica no armazenamento local do navegador. Ali, só o endereço deste site pode lê-la, e ela não é enviada a lugar nenhum.',
+      body: 'Duas coisas podem ficar no armazenamento local do navegador: uma cópia da sua resposta e a língua que você escolher à mão. Ali, só o endereço deste site pode lê-las, e elas não são enviadas a lugar nenhum.',
       answer: {
         purpose: 'Uma cópia da sua resposta, usada se o cookie não existir. O nome vem de quando o Melodraft se chamava Notavia.',
+        lasts: 'Até você ou o navegador apagar',
+      },
+      language: {
+        purpose: 'A língua que você escolheu à mão, no menu ou no pé da página, para a página inicial abrir nela da próxima vez. Só existe se você escolher uma.',
         lasts: 'Até você ou o navegador apagar',
       },
     },
     none: {
       heading: 'Sem cookies',
       body: [
-        'Este site não grava cookies e não carrega ferramentas de análise; não há nada para aceitar ou recusar. Ele também não usa o armazenamento local do navegador.',
+        'Este site não grava cookies e não carrega ferramentas de análise; não há nada para aceitar ou recusar. Ele usa o armazenamento local do navegador para uma coisa só: se você escolher a língua à mão, no menu ou no pé da página, ela fica guardada ali com o nome melodraft-language, para a página inicial abrir nela da próxima vez. Só o endereço deste site pode lê-la, ela não é enviada a lugar nenhum e fica até você ou o navegador apagar.',
       ],
       privacy: 'Ler a página de privacidade',
     },

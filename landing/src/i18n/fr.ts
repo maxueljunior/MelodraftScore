@@ -618,16 +618,20 @@ export default {
     },
     stored: {
       heading: 'Gardé, mais pas un cookie',
-      body: 'Votre réponse est aussi gardée dans le stockage local du navigateur. Là, seule l’adresse de ce site peut la lire, et elle n’est envoyée nulle part.',
+      body: 'Deux choses peuvent être gardées dans le stockage local du navigateur : une copie de votre réponse et la langue que vous choisissez vous-même. Là, seule l’adresse de ce site peut les lire, et elles ne sont envoyées nulle part.',
       answer: {
         purpose: 'Une copie de votre réponse, utilisée si le cookie manque. Le nom date de l’époque où Melodraft s’appelait Notavia.',
+        lasts: 'Jusqu’à ce que vous ou votre navigateur la supprimiez',
+      },
+      language: {
+        purpose: 'La langue que vous avez choisie vous-même, dans le menu ou en bas de page, pour que la page d’accueil s’ouvre dans cette langue la prochaine fois. Elle n’existe que si vous en choisissez une.',
         lasts: 'Jusqu’à ce que vous ou votre navigateur la supprimiez',
       },
     },
     none: {
       heading: 'Aucun cookie',
       body: [
-        'Ce site ne dépose aucun cookie et ne charge aucun outil de mesure d’audience : il n’y a donc rien à accepter ni à refuser. Il n’utilise pas non plus le stockage local du navigateur.',
+        'Ce site ne dépose aucun cookie et ne charge aucun outil de mesure d’audience : il n’y a donc rien à accepter ni à refuser. Il n’utilise le stockage local du navigateur que pour une chose : si vous choisissez vous-même la langue, dans le menu ou en bas de page, il la garde là sous le nom melodraft-language, pour que la page d’accueil s’ouvre dans cette langue la prochaine fois. Seule l’adresse de ce site peut la lire, elle n’est envoyée nulle part et elle reste jusqu’à ce que vous ou votre navigateur la supprimiez.',
       ],
       privacy: 'Lire la page de confidentialité',
     },
