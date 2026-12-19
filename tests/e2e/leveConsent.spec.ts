@@ -1,6 +1,7 @@
-// Item L17 of docs/LEVE.md: Google Analytics in the light version (leve/src/consent.ts). The built page (dist-leve/) is
-// answered at its real addresses from the disk, with the headers of _headers; nothing reaches Google. Google's script is
-// a stand-in that sends what the real one would: the title, address and referrer it was given, or else the page's own.
+// Item L17 of docs/LEVE.md: Google Analytics in the light version (leve/src/consent.ts), and the app's own events (item
+// L22, leve/src/appEvents.ts). The built page (dist-leve/) is answered at its real addresses from the disk, with the
+// headers of _headers; nothing reaches Google. Google's script is a stand-in that sends what the real one would: the
+// title, address and referrer it was given, or else the page's own, and each event with its parameters ("ep.").
 // With REAL_GTAG=1 the real script is downloaded instead, and what it sends is read and dropped here.
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
@@ -26,9 +27,14 @@ const STAND_IN = `(() => {
   const id = '${GA}', off = () => window['ga-disable-' + id];
   for (const name of ['_ga', '_ga_' + id.slice(2)]) if (!off()) document.cookie = name + '=GS1.1; Domain=.melodraft.com; Path=/; Max-Age=63072000';
   const config = [...dataLayer].find((entry) => entry[0] === 'config')[2];
-  const send = (en) => off() || navigator.sendBeacon('https://www.google-analytics.com/g/collect?' + new URLSearchParams({
-    tid: id, en, dl: config.page_location ?? location.href, dt: config.page_title ?? document.title, dr: config.page_referrer ?? document.referrer }));
+  const send = (en, params = {}) => off() || navigator.sendBeacon('https://www.google-analytics.com/g/collect?' + new URLSearchParams({
+    tid: id, en, dl: config.page_location ?? location.href, dt: config.page_title ?? document.title, dr: config.page_referrer ?? document.referrer,
+    ...Object.fromEntries(Object.entries(params).map(([key, value]) => ['ep.' + key, value])) }));
   send('page_view');
+  const take = (entry) => entry[0] === 'event' && send(entry[1], entry[2]);
+  [...dataLayer].forEach(take);
+  const push = dataLayer.push.bind(dataLayer);
+  dataLayer.push = (...entries) => (entries.forEach(take), push(...entries));
   addEventListener('visibilitychange', () => send('user_engagement'));
   addEventListener('pagehide', () => send('user_engagement'));
 })()`;
@@ -80,6 +86,12 @@ const settings = (page: Page) => page.getByRole('button', { name: 'Cookie settin
 const googles = async (context: BrowserContext) => (await context.cookies(APP)).filter((cookie) => cookie.name.startsWith('_ga'));
 const answer = async (context: BrowserContext) => (await context.cookies(APP)).find((cookie) => cookie.name === CONSENT_COOKIE);
 const collected = (out: string[]) => out.filter((line) => line.includes('/g/collect'));
+/** The app's own events sent (item L22), each with its parameters */
+const appEvents = (out: string[]) =>
+  collected(out)
+    .map((line) => new URL(line.split(' {')[0]).searchParams)
+    .filter((params) => !['page_view', 'user_engagement'].includes(params.get('en')!))
+    .map((params) => [params.get('en'), Object.fromEntries([...params].filter(([key]) => key.startsWith('ep.')).map(([key, value]) => [key.slice(3), value]))]);
 /** Long enough for what waits for the page to be idle (5 s at most). */
 const settle = (page: Page) => page.waitForTimeout(6500);
 
@@ -263,6 +275,138 @@ test('nothing of a score is sent', async () => {
     expect(['', `${SITE}/`, null]).toContain(params.get('dr'));
   }
   if (REAL) console.log(hits.join('\n'));
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+// Item L22: what is used in the app, and nothing of the score: never before the answer nor after Decline
+test("the app's own events: none before Accept nor after Decline, each with its parameters after Accept", async () => {
+  test.setTimeout(300_000);
+  const { context, page, out, errors } = await visit();
+  await page.addInitScript(() => {
+    delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker;
+    delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker;
+    localStorage.setItem('leve.plugins', '["musescore://extensions/v1/note_names/notenames.qml"]');
+  });
+  await open(page);
+  const command = (code: string) => page.evaluate((c) => void (window as unknown as { leveCommand(code: string): boolean }).leveCommand(c), code);
+  /** A file not open yet: its name becomes the window's title (with "*" for an import, not saved) */
+  const openScore = async (file: string) => {
+    await page.locator('#file').setInputFiles(file);
+    await expect(page).toHaveTitle(new RegExp(`^\\*?${file.split('/').pop()!.split('.')[0]}`), { timeout: 60_000 });
+    await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
+  };
+  const dialog = page.getByRole('dialog', { name: 'New score' });
+  const made = page.getByRole('tab', { name: /^Untitled score/ });
+  const newScore = async (template: boolean) => {
+    const tabs = await made.count();
+    await command('file-new');
+    await expect(dialog).toBeVisible();
+    if (template) {
+      await dialog.getByRole('tab', { name: 'Create from template' }).click();
+      await expect(dialog.getByRole('listbox', { name: 'Template' }).locator('[aria-selected="true"]')).toHaveText('Treble Clef');
+    } else {
+      await dialog.getByRole('tab', { name: 'Choose instruments' }).click();
+      await dialog.getByRole('searchbox').fill('flute');
+      await dialog.getByRole('listbox', { name: 'Instruments' }).locator('.inst-row', { has: page.locator('.inst-name', { hasText: /^Flute$/ }) }).dblclick();
+    }
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => made.count(), { timeout: 60_000 }).toBeGreaterThan(tabs);
+    await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
+  };
+  const exportPdf = async () => {
+    await page.locator('.tool .btn.exp').click();
+    await expect(page.locator('#export-format')).toHaveValue('pdf');
+    const download = page.waitForEvent('download');
+    await page.locator('#export-dlg .dlg-foot .btn.primary').click();
+    await download;
+  };
+  const runPlugin = async () => {
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await page.getByRole('menuitem', { name: 'Plugins', exact: true }).click();
+    let menu = page.getByRole('menu', { name: 'Plugins', exact: true });
+    for (const item of ['Composing/arranging tools', 'Note Names']) {
+      await menu.getByRole('menuitem', { name: item, exact: true }).click();
+      menu = page.getByRole('menu', { name: item, exact: true });
+    }
+    await expect(page.locator('.undo [data-a="action://notation/undo"]')).toHaveAttribute('aria-label', /^Undo ‘Add note names/);
+  };
+  const guide = async () => {
+    await page.locator('.logo').click();
+    await page.locator('[data-guide-open]').locator('visible=true').first().click();
+    const tip = page.locator('.g-tip');
+    await tip.getByRole('button', { name: 'Start' }).click();
+    // (Next on each step, for who only reads; a step the app finds done goes on by itself)
+    for (let step = 0; step < 15 && (await tip.getAttribute('data-step')) !== 'end'; step++) {
+      await tip.getByRole('button', { name: 'Next', exact: true }).click({ timeout: 3000 }).catch(() => {});
+    }
+    await expect(tip).toHaveAttribute('data-step', 'end');
+    await tip.getByRole('button', { name: 'Finish' }).click();
+  };
+
+  // No answer yet: a score opened, played and exported, the guide; nothing goes
+  await openScore('tests/fixtures/playback/repeats.mscz');
+  await page.locator('#play').click();
+  await exportPdf();
+  await guide();
+  await settle(page);
+  expect(out).toEqual([]);
+
+  // Declined: a score made and opened, a plugin; still nothing
+  await strip(page).getByRole('button', { name: 'Decline' }).click();
+  await newScore(false);
+  await openScore('tests/fixtures/import-names/instrument_grand.mid');
+  await runPlugin();
+  await settle(page);
+  expect(out).toEqual([]);
+
+  // Accepted: each event once, with its parameters, and nothing else
+  await page.locator('.logo').click();
+  await settings(page).click();
+  await strip(page).getByRole('button', { name: 'Accept' }).click();
+  await expect.poll(() => collected(out).length, { timeout: 15_000 }).toBeGreaterThan(0);
+  await newScore(false);
+  await newScore(true);
+  await openScore('tests/fixtures/playback/chords.mscz');
+  await openScore('tests/fixtures/import-names/instrument_channels.mid');
+  // Play, pause and play again in the same score: one event
+  await page.locator('#play').click();
+  await expect.poll(() => appEvents(out).some(([name]) => name === 'play'), { timeout: 15_000 }).toBe(true);
+  await expect(page.locator('#play')).not.toHaveAttribute('aria-busy', 'true', { timeout: 60_000 });
+  for (let press = 0; press < 3; press++) await page.locator('#play').click();
+  await exportPdf();
+  await runPlugin();
+  await guide();
+  const expected = [
+    ['score_new', {}],
+    ['score_open', { formato: 'modelo' }],
+    ['score_open', { formato: 'mscz' }],
+    ['score_open', { formato: 'midi' }],
+    ['play', {}],
+    ['export', { formato: 'pdf' }],
+    ['plugin_run', { plugin: 'notenames' }],
+    ['guide_start', {}],
+    ['guide_done', {}],
+  ];
+  await expect.poll(() => appEvents(out).length, { timeout: 15_000 }).toBe(expected.length);
+  await settle(page);
+  expect(appEvents(out)).toEqual(expected);
+  // (the page's title and address stay fixed on every one)
+  for (const line of collected(out)) {
+    const params = new URL(line.split(' {')[0]).searchParams;
+    expect([params.get('dt'), params.get('dl')]).toEqual(['Melodraft', `${APP}/`]);
+  }
+
+  // Declined again: the events stop at once
+  await page.locator('.logo').click();
+  await settings(page).click();
+  await strip(page).getByRole('button', { name: 'Decline' }).click();
+  const seen = out.length;
+  await openScore('tests/fixtures/playback/metronome.mscz');
+  await settle(page);
+  expect(out.slice(seen)).toEqual([]);
   expect(errors).toEqual([]);
   await context.close();
 });

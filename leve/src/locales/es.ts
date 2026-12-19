@@ -64,7 +64,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   sourceCode: 'Código fuente en GitHub',
   licences: 'Licencias de terceros',
   consentTitle: '¿Contamos sus visitas a la aplicación?',
-  consentText: 'Si acepta, Google Analytics guarda cookies para contar las visitas a la aplicación. No se envía nada de sus partituras, ni siquiera sus nombres. Si rechaza, no se carga nada de Google. La respuesta vale también para el sitio, melodraft.com.',
+  consentText: 'Si acepta, Google Analytics guarda cookies para contar las visitas a la aplicación y las funciones usadas. No se envía nada de sus partituras, ni siquiera sus nombres. Si rechaza, no se carga nada de Google. La respuesta vale también para el sitio, melodraft.com.',
   consentAccept: 'Aceptar',
   consentDecline: 'Rechazar',
   consentPolicy: 'Política de cookies',

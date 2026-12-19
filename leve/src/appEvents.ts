@@ -1,0 +1,105 @@
+// The app's own events in Google Analytics (item L22 of docs/LEVE.md): what is used, never what a score is. They go
+// only while the answer to the cookie question is yes (consent.ts says so here); before it, after Decline, and anywhere
+// without the question, nothing is kept and nothing goes. A parameter is never a file's name, a title or what a score
+// holds: only a format or a built-in plugin, from the fixed lists below.
+
+/** The events and what each one carries. */
+export interface AppEvents {
+  score_new: undefined;
+  /** a file opened, or a score made from a template ("modelo") */
+  score_open: { formato: string };
+  export: { formato: string };
+  /** once for each score opened */
+  play: undefined;
+  /** a built-in plugin by its name; one the person installed is only "usuario" */
+  plugin_run: { plugin: string };
+  guide_start: undefined;
+  guide_done: undefined;
+}
+export type AppEvent = keyof AppEvents;
+type Params = Record<string, string>;
+export type EventSink = (name: AppEvent, params: Params) => void;
+
+let allowed = false;
+let sink: EventSink | null = null;
+/** Events from before Google's script was asked for (a yes given before waits for the page to be idle): sent then. */
+const waiting: [AppEvent, Params][] = [];
+const MOST_WAITING = 20;
+
+/** consent.ts: yes or no. A no forgets what was waiting. */
+export function allowEvents(on: boolean): void {
+  allowed = on;
+  if (on) return;
+  sink = null;
+  waiting.length = 0;
+}
+
+/** consent.ts: where the events go now that Google's script is there (gtag's 'event'). */
+export function sendEventsTo(to: EventSink): void {
+  if (!allowed) return;
+  sink = to;
+  for (const [name, params] of waiting.splice(0)) to(name, params);
+}
+
+/** Says that something was used; nothing at all without the yes. */
+export function appEvent<E extends AppEvent>(name: E, ...[params]: AppEvents[E] extends undefined ? [] : [AppEvents[E]]): void {
+  if (!allowed) return;
+  const sent: Params = { ...(params ?? {}) };
+  if (sink) sink(name, sent);
+  else if (waiting.length < MOST_WAITING) waiting.push([name, sent]);
+}
+
+/** A file's suffix as the format's name: one for each format, whatever suffix it came with (the suffixes the engine
+ *  opens, protocol.ts's OPEN_SUFFIXES, and the ones File > Export writes). Another one: "outro". */
+const FORMATS: Record<string, string> = {
+  mscz: 'mscz',
+  'mscz~': 'mscz',
+  mscx: 'mscx',
+  mscs: 'mscs',
+  musicxml: 'musicxml',
+  xml: 'musicxml',
+  mxl: 'musicxml',
+  gp: 'guitarpro',
+  gpx: 'guitarpro',
+  gp3: 'guitarpro',
+  gp4: 'guitarpro',
+  gp5: 'guitarpro',
+  gtp: 'guitarpro',
+  ptb: 'powertab',
+  mei: 'mei',
+  tef: 'tabledit',
+  mid: 'midi',
+  midi: 'midi',
+  kar: 'midi',
+  mgu: 'bandinabox',
+  sgu: 'bandinabox',
+  md: 'musedata',
+  bmw: 'bagpipe',
+  bww: 'bagpipe',
+  cap: 'capella',
+  capx: 'capella',
+  ove: 'overture',
+  scw: 'overture',
+  mnx: 'mnx',
+  json: 'mnx',
+  pdf: 'pdf',
+  png: 'png',
+  svg: 'svg',
+  mp3: 'mp3',
+  wav: 'wav',
+  ogg: 'ogg',
+  flac: 'flac',
+  aac: 'aac',
+  mp4: 'mp4',
+  brf: 'braille',
+  lrc: 'lrc',
+};
+export const formatOf = (suffix: string): string => (Object.hasOwn(FORMATS, suffix.toLowerCase()) ? FORMATS[suffix.toLowerCase()] : 'outro');
+
+/** A plugin's name for plugin_run: the last part of a built-in one's address ("colornotes", "notenames"); a plugin the
+ *  person installed may carry their own name, and is only "usuario". */
+export function pluginName(uri: string, builtIn: boolean): string {
+  if (!builtIn) return 'usuario';
+  const parts = uri.replace(/\.qml$/, '').split('/');
+  return parts[parts.length - 1] || 'usuario';
+}

@@ -64,7 +64,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   sourceCode: 'GitHub 上的源代码',
   licences: '第三方许可证',
   consentTitle: '统计您对应用的访问吗？',
-  consentText: '如果您接受，Google Analytics 会设置 Cookie 来统计对应用的访问。不会发送您乐谱的任何内容，连名称也不会。如果您拒绝，就不会从 Google 加载任何内容。您的回答对网站 melodraft.com 同样有效。',
+  consentText: '如果您接受，Google Analytics 会设置 Cookie 来统计对应用的访问和用到的功能。不会发送您乐谱的任何内容，连名称也不会。如果您拒绝，就不会从 Google 加载任何内容。您的回答对网站 melodraft.com 同样有效。',
   consentAccept: '接受',
   consentDecline: '拒绝',
   consentPolicy: 'Cookie 政策',

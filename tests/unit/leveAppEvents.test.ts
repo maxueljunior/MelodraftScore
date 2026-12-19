@@ -1,0 +1,94 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { allowEvents, appEvent, formatOf, pluginName, sendEventsTo, type AppEvent } from '../../leve/src/appEvents';
+import { PLUGINS } from '../../leve/src/pluginCatalog';
+import { OPEN_SUFFIXES } from '../../leve/src/protocol';
+
+// The app's own events in Analytics (item L22 of docs/LEVE.md): sent only with the yes, and never anything of a score.
+describe("the app's events", () => {
+  let sent: [AppEvent, Record<string, string>][];
+  const sink = (name: AppEvent, params: Record<string, string>) => void sent.push([name, params]);
+  beforeEach(() => {
+    sent = [];
+    allowEvents(false);
+  });
+
+  it('go nowhere without the yes, and are not kept for later', () => {
+    appEvent('score_new');
+    appEvent('export', { formato: 'pdf' });
+    sendEventsTo(sink);
+    expect(sent).toEqual([]);
+    allowEvents(true);
+    sendEventsTo(sink);
+    expect(sent).toEqual([]);
+  });
+
+  it('go with their parameters once the yes is given', () => {
+    allowEvents(true);
+    sendEventsTo(sink);
+    appEvent('score_new');
+    appEvent('score_open', { formato: 'musicxml' });
+    appEvent('export', { formato: 'mp3' });
+    appEvent('play');
+    appEvent('plugin_run', { plugin: 'colornotes' });
+    appEvent('guide_start');
+    appEvent('guide_done');
+    expect(sent).toEqual([
+      ['score_new', {}],
+      ['score_open', { formato: 'musicxml' }],
+      ['export', { formato: 'mp3' }],
+      ['play', {}],
+      ['plugin_run', { plugin: 'colornotes' }],
+      ['guide_start', {}],
+      ['guide_done', {}],
+    ]);
+  });
+
+  it('done while Google is being loaded wait for it, and a no forgets them', () => {
+    allowEvents(true);
+    appEvent('score_open', { formato: 'mscz' });
+    appEvent('play');
+    sendEventsTo(sink);
+    expect(sent).toEqual([
+      ['score_open', { formato: 'mscz' }],
+      ['play', {}],
+    ]);
+
+    sent = [];
+    allowEvents(false);
+    allowEvents(true);
+    appEvent('play');
+    allowEvents(false);
+    sendEventsTo(sink);
+    appEvent('play');
+    expect(sent).toEqual([]);
+  });
+
+  it('stop at a no, and start again at a new yes', () => {
+    allowEvents(true);
+    sendEventsTo(sink);
+    appEvent('play');
+    allowEvents(false);
+    appEvent('play');
+    expect(sent).toHaveLength(1);
+    allowEvents(true);
+    sendEventsTo(sink);
+    appEvent('guide_start');
+    expect(sent.map(([name]) => name)).toEqual(['play', 'guide_start']);
+  });
+
+  it('name each format by a fixed list, never by what the file is called', () => {
+    for (const suffix of OPEN_SUFFIXES) expect(formatOf(suffix)).toMatch(/^[a-z0-9]+$/);
+    expect(['xml', 'mxl', 'musicxml', 'MXL'].map(formatOf)).toEqual(['musicxml', 'musicxml', 'musicxml', 'musicxml']);
+    expect(['mid', 'midi', 'kar'].map(formatOf)).toEqual(['midi', 'midi', 'midi']);
+    expect(['mscz', 'mscz~', 'mscx'].map(formatOf)).toEqual(['mscz', 'mscz', 'mscx']);
+    expect(['pdf', 'png', 'svg', 'wav', 'mp4', 'brf'].map(formatOf)).toEqual(['pdf', 'png', 'svg', 'wav', 'mp4', 'braille']);
+    expect(formatOf('my-secret-song')).toBe('outro');
+    expect(formatOf('toString')).toBe('outro');
+  });
+
+  it("name a built-in plugin, and not one the person installed", () => {
+    const names = PLUGINS.map((plugin) => pluginName(plugin.uri, true));
+    expect(names).toEqual(['colornotes', 'courtesy_accidentals', 'lilyrics', 'mirror-intervals-3', 'notenames', 'newretrograde', 'tuning']);
+    expect(pluginName('musescore://extensions/my-own-plugin', false)).toBe('usuario');
+  });
+});

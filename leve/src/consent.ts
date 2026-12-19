@@ -5,7 +5,10 @@
 //
 // The question is a strip of Home, never over anything, and a link at the foot of Home opens it again. Nothing about a
 // score goes to Google: gtag.js would read the window's title, which has the score's name, so the title, the address and
-// the referrer it sends are set here. No event of the app's own is sent.
+// the referrer it sends are set here. The app's own events (item L22: a score made, opened, exported, played, a plugin
+// run, the guide) go through appEvents.ts, only while the answer is yes, with a format or a built-in plugin's name and
+// nothing of the score.
+import { allowEvents, sendEventsTo } from './appEvents';
 import { CONSENT_COOKIE, CONSENT_SECONDS } from './consentCookie';
 import { NEW_ADDRESS } from './addresses';
 import { button } from './dialog';
@@ -41,10 +44,17 @@ function switchOff(off: boolean): void {
 }
 
 let loaded = false;
+/** The app's events to gtag, from now on (and those that waited for it). */
+function sendEvents(): void {
+  allowEvents(true);
+  sendEventsTo((name, params) => window.gtag?.('event', name, params));
+}
+
 function startAnalytics(): void {
   switchOff(false);
   if (loaded) {
     window.gtag?.('consent', 'update', { analytics_storage: 'granted' });
+    sendEvents();
     return;
   }
   loaded = true;
@@ -65,6 +75,7 @@ function startAnalytics(): void {
     // (the site the visitor came from, without the page)
     page_referrer: document.referrer ? `${new URL(document.referrer).origin}/` : '',
   });
+  sendEvents();
   const script = document.createElement('script');
   script.async = true;
   script.src = `https://www.googletagmanager.com/gtag/js?id=${GA_ID}`;
@@ -73,6 +84,7 @@ function startAnalytics(): void {
 }
 
 function stopAnalytics(): void {
+  allowEvents(false);
   switchOff(true);
   window.gtag?.('consent', 'update', { analytics_storage: 'denied' });
   for (const cookie of document.cookie.split('; ')) {
@@ -145,6 +157,8 @@ export function startConsent({ heading, links, next }: { heading: HTMLElement; l
     // (a yes given before: not before the app's own first screen)
     if (choice === 'granted' && !loaded) {
       current = choice;
+      // (what is done meanwhile waits for gtag, and goes with it)
+      allowEvents(true);
       whenIdle(() => current === 'granted' && startAnalytics());
     } else apply(choice);
   };

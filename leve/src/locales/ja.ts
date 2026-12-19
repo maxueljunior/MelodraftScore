@@ -64,7 +64,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   sourceCode: 'GitHub のソースコード',
   licences: 'サードパーティのライセンス',
   consentTitle: 'アプリへの訪問を数えてもいいですか？',
-  consentText: '同意すると、Google アナリティクスがアプリへの訪問を数えるために Cookie を保存します。スコアの内容は、名前も含めて何も送信されません。拒否すると、Google からは何も読み込みません。この答えはサイト（melodraft.com）でも有効です。',
+  consentText: '同意すると、Google アナリティクスがアプリへの訪問と使われた機能を数えるために Cookie を保存します。スコアの内容は、名前も含めて何も送信されません。拒否すると、Google からは何も読み込みません。この答えはサイト（melodraft.com）でも有効です。',
   consentAccept: '同意する',
   consentDecline: '拒否する',
   consentPolicy: 'Cookie ポリシー',

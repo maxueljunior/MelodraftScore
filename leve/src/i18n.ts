@@ -207,7 +207,7 @@ const en = {
   licences: 'Third-party licenses',
   // Item L17: the question about Google Analytics (consent.ts)
   consentTitle: 'Count your visits to the app?',
-  consentText: 'If you accept, Google Analytics sets cookies to count visits to the app. Nothing about your scores is sent, not even their names. If you decline, nothing loads from Google. Your answer also counts for the site, melodraft.com.',
+  consentText: 'If you accept, Google Analytics sets cookies to count visits to the app and which of its functions are used. Nothing about your scores is sent, not even their names. If you decline, nothing loads from Google. Your answer also counts for the site, melodraft.com.',
   consentAccept: 'Accept',
   consentDecline: 'Decline',
   consentPolicy: 'Cookie policy',
@@ -764,7 +764,7 @@ const pt: Record<Key, string> = {
   sourceCode: 'Código-fonte no GitHub',
   licences: 'Licenças de terceiros',
   consentTitle: 'Contar as suas visitas ao app?',
-  consentText: 'Se você aceitar, o Google Analytics grava cookies para contar as visitas ao app. Nada das suas partituras é enviado, nem o nome delas. Se recusar, nada é carregado do Google. A resposta vale também para o site, melodraft.com.',
+  consentText: 'Se você aceitar, o Google Analytics grava cookies para contar as visitas ao app e as funções usadas. Nada das suas partituras é enviado, nem o nome delas. Se recusar, nada é carregado do Google. A resposta vale também para o site, melodraft.com.',
   consentAccept: 'Aceitar',
   consentDecline: 'Recusar',
   consentPolicy: 'Política de cookies',

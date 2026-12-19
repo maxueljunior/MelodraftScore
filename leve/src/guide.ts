@@ -35,6 +35,8 @@ export interface GuideHost {
   /** the four notes' picture (Home's strip has it) */
   picture: string;
   closed(): void;
+  /** its end reached (item L22) */
+  ended(): void;
 }
 
 type Need = 'dialog' | 'score' | 'input';
@@ -342,6 +344,7 @@ function go(to: number): void {
   if (index <= 1) flags.score = false;
   expanded = false;
   render();
+  if (index === END) host.ended();
   const step = current();
   if (step || index === END) {
     const t = text();

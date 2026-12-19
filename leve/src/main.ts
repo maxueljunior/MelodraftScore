@@ -10,6 +10,8 @@ import { setAccept } from './fileAccept';
 import { addFont } from './fonts';
 import { ACTIONS, CELL_ACTIONS, UNDO_TITLES } from './actionData';
 import { KEPT_SUFFIX, OLD_ADDRESS } from './addresses';
+import { appEvent, formatOf, pluginName } from './appEvents';
+import { PLUGINS } from './pluginCatalog';
 import { startConsent } from './consent';
 import { altShortcut, BROWSER_KEYS, browserKeeps, shownShortcut, viaAlt } from './browserKeys';
 import { loadBar, saveBar, shownButtons, type BarItem } from './toolbarConfig';
@@ -676,6 +678,8 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     if (current === score) desk.focus({ preventScroll: true });
     if (alone) tell(t('withoutFolder', name));
     if (!restored) void putRecentFrom(score, file, modified);
+    // (item L22: the format alone, never the name)
+    if (!restored) appEvent('score_open', { formato: formatOf(suffix) });
   } catch (error) {
     desk.dataset.state = 'error';
     if (engineCancelled(error)) {
@@ -827,6 +831,9 @@ async function newScore(): Promise<void> {
     await activate(score);
     if (current === score) desk.focus({ preventScroll: true });
     guideSignal({ type: 'score' });
+    // (item L22: a score made from a template counts as one opened, as the template's format)
+    if (chosen.fromTemplate) appEvent('score_open', { formato: 'modelo' });
+    else appEvent('score_new');
   } catch (error) {
     if (!current) desk.dataset.state = 'error';
     const text = t('openFailed', t('newScore'), error instanceof Error ? error.message : String(error));
@@ -1808,8 +1815,14 @@ async function doStartAudio(): Promise<boolean> {
 /** A Play waits for the sound: another press in the meantime is the same one. (Not audioStarting: the sound may be getting
  *  ready for a note just written, and Play then plays once it is.) */
 let playWaits = false;
+/** Item L22: the scores Play was pressed in (the event goes once for each) */
+const playCounted = new WeakSet<OpenScore>();
 async function playOnceReady(command: PlayCommand): Promise<void> {
   guideSignal({ type: 'play' });
+  if (current && !playCounted.has(current)) {
+    playCounted.add(current);
+    appEvent('play');
+  }
   await holdingAudio(async () => {
     if (!audio) {
       playWaits = true;
@@ -2918,6 +2931,8 @@ async function runPluginAction(plugin: Plugin, pluginAction: PluginAction): Prom
     ? await import('./userPlugins').then(({ userScript }) => userScript(plugin, pluginAction)).catch(() => null)
     : (await import('./pluginScripts')).SCRIPTS[`${plugin.uri}#${pluginAction.code}`];
   if (!script) return tell(t('pluginFailed', plugin.title));
+  // (item L22: a built-in plugin by its name; one the person installed, without it)
+  appEvent('plugin_run', { plugin: pluginName(plugin.uri, PLUGINS.includes(plugin)) });
   const run = async (more: object = {}): Promise<Record<string, unknown> | null> => {
     const args = { source: script.source, lang: languageCode(), func: script.qml ? '__leveOnRun' : pluginAction.func, ...(script.qml ? { qml: true } : {}), ...(script.libs ? { libs: script.libs } : {}), ...more };
     const result = await noteAction('plugin-run', JSON.stringify(args));
@@ -7431,6 +7446,9 @@ async function openGuide(): Promise<void> {
   keepGuideStore({ seen: 1 });
   const module = await import('./guide');
   guide = module;
+  // (item L22: once for each opening, also when its end is reached again after Back)
+  let ended = false;
+  appEvent('guide_start');
   module.openGuide({
     area: () => app.dataset.area ?? 'home',
     hasScore: () => !!current,
@@ -7459,6 +7477,10 @@ async function openGuide(): Promise<void> {
       mod: 'Ctrl',
     },
     closed: () => keepGuideStore({ seen: 1 }),
+    ended: () => {
+      if (!ended) appEvent('guide_done');
+      ended = true;
+    },
   });
 }
 

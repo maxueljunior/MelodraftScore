@@ -2,6 +2,7 @@
 // dialog. Where the browser has the File System Access API (Chrome, Edge), the user picks the place and the name in
 // the browser's own save dialog, and Save writes to the same file again later; elsewhere (Firefox, Safari) the file
 // is downloaded, and the page says so. The prototype made the same choice (docs/PARIDADE.md, items 2a, 2c and 2g).
+import { appEvent, formatOf } from './appEvents';
 import { button, makeDialog } from './dialog';
 import { msText, t } from './i18n';
 import { VIDEO_RESOLUTIONS, type AudioFormat, type ExportRow, type VideoOptions, type VideoResolution, type WriteFormat, type WrittenFile } from './protocol';
@@ -1032,6 +1033,7 @@ export async function openExport(host: ExportHost, opener: HTMLElement | null): 
         }
         progress.close();
         host.tell(sink.done());
+        appEvent('export', { formato: formatOf(write) });
       } catch (error) {
         progress.close();
         await dropPicked();
@@ -1081,6 +1083,8 @@ export async function openExport(host: ExportHost, opener: HTMLElement | null): 
         }
       }
       host.tell(sink.done());
+      // (item L22: the format alone, once for each export, whatever the parts and pages)
+      appEvent('export', { formato: formatOf(write) });
       dialog.el.close();
     } catch (error) {
       host.tell(t('exportFailed', name, error instanceof Error ? error.message : String(error)));

@@ -525,8 +525,8 @@ export default {
       heading: 'Se você aceitar',
       body: [
         'Este site carrega o Google Analytics 4, um serviço do Google. Ele registra as páginas que você abre aqui e quando, os cliques que abrem o app, o site que trouxe você, o seu idioma, o tipo de aparelho e de navegador, o tamanho da tela, e uma localização aproximada (país e cidade) que o Google calcula a partir do seu endereço IP. O Google Analytics não registra nem guarda endereços IP.',
-        'O app também o carrega. Lá, ele registra que o app foi aberto, quando e por quanto tempo, com os mesmos dados de aparelho, idioma e localização. Nada das suas partituras é enviado ao Google: nem o nome, nem o conteúdo.',
-        'A publicidade fica desligada: os Google signals e a personalização de anúncios estão desativados, e nenhum consentimento para anúncios é dado. Os números só mostram quantas pessoas visitam, quais páginas leem e quantas usam o app.',
+        'O app também o carrega. Lá, ele registra que o app foi aberto, quando e por quanto tempo, e quais funções são usadas: uma partitura nova, o formato de uma partitura aberta ou exportada (como PDF ou MusicXML), o Tocar, um plugin de fábrica pelo nome, e o guia começado e concluído. Vão também os mesmos dados de aparelho, idioma e localização. Nada das suas partituras é enviado ao Google: nem o nome, nem o título, nem o conteúdo.',
+        'A publicidade fica desligada: os Google signals e a personalização de anúncios estão desativados, e nenhum consentimento para anúncios é dado. Os números só mostram quantas pessoas visitam, quais páginas leem, quantas usam o app e quais funções dele.',
       ],
       google: 'Como o Google usa as informações dos sites que usam os serviços dele',
     },
@@ -607,7 +607,7 @@ export default {
         lasts: '2 anos desde a sua última visita',
       },
       after: [
-        'Os três valem para melodraft.com e os endereços abaixo dele; por isso, servem também ao app, em app.melodraft.com: uma resposta só para os dois. O app usa os mesmos três, com as mesmas regras.',
+        'Os três valem para melodraft.com e os endereços abaixo dele; por isso, servem também ao app, em app.melodraft.com: uma resposta só para os dois. O app usa os mesmos três, com as mesmas regras, e com eles conta também quais funções são usadas, nunca o conteúdo das suas partituras.',
         'O navegador pode encurtar esses prazos: o Chrome não guarda nenhum cookie por mais de 400 dias, e o Safari pode apagá-los depois de 7 dias de uso sem visita.',
       ],
       privacy: 'O que o Google Analytics registra',
@@ -629,7 +629,7 @@ export default {
     },
     app: {
       heading: 'O que o app guarda',
-      body: 'O app abre em app.melodraft.com. Se você aceitar, ele usa o Google Analytics para contar as visitas; se recusar, não carrega nada do Google. Nos dois casos, nada das suas partituras é enviado. Para funcionar, ele guarda estas coisas no seu navegador, no seu aparelho, e não envia nenhuma delas a lugar nenhum:',
+      body: 'O app abre em app.melodraft.com. Se você aceitar, ele usa o Google Analytics para contar as visitas e quais funções são usadas (uma partitura nova, o formato de uma partitura aberta ou exportada, o Tocar, um plugin, o guia); se recusar, não carrega nada do Google. Nos dois casos, nada das suas partituras é enviado. Para funcionar, ele guarda estas coisas no seu navegador, no seu aparelho, e não envia nenhuma delas a lugar nenhum:',
       items: [
         'As últimas 10 partituras que você abriu ou salvou, e as que trouxe do endereço antigo do app: uma cópia de cada arquivo e uma imagem pequena da primeira página.',
         'Uma cópia da partitura com alterações não salvas, a cada 5 minutos, a menos que você mude isso nas Preferências. Ela some quando você salva ou fecha a partitura.',
@@ -680,7 +680,7 @@ export default {
   consent: {
     label: 'Cookies',
     heading: 'Contar esta visita?',
-    body: 'Se você aceitar, o Google Analytics grava cookies para contar as visitas a este site e ao app, as páginas lidas e os cliques que abrem o app. Se recusar, nada é carregado do Google.',
+    body: 'Se você aceitar, o Google Analytics grava cookies para contar as visitas a este site e ao app, as páginas lidas, os cliques que abrem o app e as funções usadas no app. Se recusar, nada é carregado do Google.',
     accept: 'Aceitar',
     decline: 'Recusar',
     settings: 'Configurar cookies',

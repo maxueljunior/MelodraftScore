@@ -529,8 +529,8 @@ export default {
       heading: 'Si vous acceptez',
       body: [
         'Ce site charge Google Analytics 4, un service de Google. Il enregistre les pages que vous ouvrez ici et quand, les clics qui ouvrent l’application, le site qui vous a amené, votre langue, le type d’appareil et de navigateur, la taille de l’écran, et une localisation approximative (pays et ville) que Google déduit de votre adresse IP. Google Analytics n’enregistre ni ne conserve les adresses IP.',
-        'L’application le charge aussi. Il y enregistre que l’application a été ouverte, quand et pendant combien de temps, avec les mêmes informations sur l’appareil, la langue et la localisation. Rien de vos partitions n’est envoyé à Google : ni leur nom, ni leur contenu.',
-        'La publicité est désactivée : les Google signals et la personnalisation des annonces sont coupés, et aucun consentement publicitaire n’est donné. Les chiffres montrent seulement combien de personnes viennent, quelles pages elles lisent et combien utilisent l’application.',
+        'L’application le charge aussi. Il y enregistre que l’application a été ouverte, quand et pendant combien de temps, et quelles fonctions sont utilisées : une nouvelle partition, le format d’une partition ouverte ou exportée (comme PDF ou MusicXML), Lecture, un plugin intégré par son nom, et le guide commencé et terminé. S’y ajoutent les mêmes informations sur l’appareil, la langue et la localisation. Rien de vos partitions n’est envoyé à Google : ni leur nom, ni leur titre, ni leur contenu.',
+        'La publicité est désactivée : les Google signals et la personnalisation des annonces sont coupés, et aucun consentement publicitaire n’est donné. Les chiffres montrent seulement combien de personnes viennent, quelles pages elles lisent, combien utilisent l’application et quelles fonctions.',
       ],
       google: 'Comment Google utilise les informations des sites qui utilisent ses services',
     },
@@ -611,7 +611,7 @@ export default {
         lasts: '2 ans après votre dernière visite',
       },
       after: [
-        'Tous les trois valent pour melodraft.com et les adresses qui en dépendent ; ils servent donc aussi à l’application, sur app.melodraft.com : une seule réponse pour les deux. L’application utilise les trois mêmes, avec les mêmes règles.',
+        'Tous les trois valent pour melodraft.com et les adresses qui en dépendent ; ils servent donc aussi à l’application, sur app.melodraft.com : une seule réponse pour les deux. L’application utilise les trois mêmes, avec les mêmes règles, et compte aussi avec eux quelles fonctions sont utilisées, jamais le contenu de vos partitions.',
         'Votre navigateur peut raccourcir ces durées : Chrome ne garde aucun cookie plus de 400 jours, et Safari peut les supprimer après 7 jours d’utilisation sans visite.',
       ],
       privacy: 'Ce que Google Analytics enregistre',
@@ -633,7 +633,7 @@ export default {
     },
     app: {
       heading: 'Ce que garde l’application',
-      body: 'L’application s’ouvre sur app.melodraft.com. Si vous acceptez, elle utilise Google Analytics pour compter les visites ; si vous refusez, elle ne charge rien depuis Google. Dans les deux cas, rien de vos partitions n’est envoyé. Pour fonctionner, elle garde ceci dans votre navigateur, sur votre appareil, et n’en envoie rien nulle part :',
+      body: 'L’application s’ouvre sur app.melodraft.com. Si vous acceptez, elle utilise Google Analytics pour compter les visites et les fonctions utilisées (une nouvelle partition, le format d’une partition ouverte ou exportée, Lecture, un plugin, le guide) ; si vous refusez, elle ne charge rien depuis Google. Dans les deux cas, rien de vos partitions n’est envoyé. Pour fonctionner, elle garde ceci dans votre navigateur, sur votre appareil, et n’en envoie rien nulle part :',
       items: [
         'Les 10 dernières partitions que vous avez ouvertes ou enregistrées, et celles apportées de l’ancienne adresse de l’application : une copie de chaque fichier et une petite image de sa première page.',
         'Une copie de la partition dont les modifications ne sont pas enregistrées, toutes les 5 minutes, sauf si vous changez cela dans les Préférences. Elle disparaît quand vous enregistrez ou fermez la partition.',
@@ -684,7 +684,7 @@ export default {
   consent: {
     label: 'Cookies',
     heading: 'On compte cette visite ?',
-    body: 'Si vous acceptez, Google Analytics dépose des cookies pour compter les visites de ce site et de l’application, les pages lues et les clics qui ouvrent l’application. Si vous refusez, rien n’est chargé depuis Google.',
+    body: 'Si vous acceptez, Google Analytics dépose des cookies pour compter les visites de ce site et de l’application, les pages lues, les clics qui ouvrent l’application et les fonctions utilisées dans l’application. Si vous refusez, rien n’est chargé depuis Google.',
     accept: 'Accepter',
     decline: 'Refuser',
     settings: 'Gérer les cookies',

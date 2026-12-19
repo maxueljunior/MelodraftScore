@@ -546,8 +546,8 @@ const en = {
       heading: 'If you accept',
       body: [
         'This website loads Google Analytics 4, a service of Google. It records the pages you open here and when, the clicks that open the app, the site that sent you, your language, the kind of device and browser, the screen size, and an approximate location (country and city) that Google works out from your IP address. Google Analytics does not log or store IP addresses.',
-        'The app loads it too. There it records that the app was opened, when and for how long, with the same details about your device, language and location. Nothing about your scores is sent to Google: not their names, not what is in them.',
-        'Advertising is off: Google signals and ad personalization are switched off, and no consent for advertising is given. The numbers only show how many people visit, which pages they read and how many use the app.',
+        'The app loads it too. There it records that the app was opened, when and for how long, and which of its functions are used: a new score, the format of a score opened or exported (such as PDF or MusicXML), Play, a built-in plugin by its name, and the guide started and finished. It sends the same details about your device, language and location. Nothing about your scores is sent to Google: not their names, not their titles, not what is in them.',
+        'Advertising is off: Google signals and ad personalization are switched off, and no consent for advertising is given. The numbers only show how many people visit, which pages they read, how many use the app and which of its functions.',
       ],
       google: 'How Google uses information from sites that use its services',
     },
@@ -630,7 +630,7 @@ const en = {
         lasts: '2 years from your last visit',
       },
       after: [
-        'All three belong to melodraft.com and the addresses under it, so they serve the app too, at app.melodraft.com: one answer for both. The app uses the same three, with the same rules.',
+        'All three belong to melodraft.com and the addresses under it, so they serve the app too, at app.melodraft.com: one answer for both. The app uses the same three, with the same rules, and with them it also counts which of its functions are used, never what is in your scores.',
         'Your browser may shorten these times: Chrome keeps no cookie for more than 400 days, and Safari may delete them after 7 days of use without a visit.',
       ],
       privacy: 'What Google Analytics records',
@@ -652,7 +652,7 @@ const en = {
     },
     app: {
       heading: 'What the app keeps',
-      body: 'The app opens at app.melodraft.com. If you accept, it uses Google Analytics to count visits; if you decline, it loads nothing from Google. Either way, nothing about your scores is sent. To do its work, it keeps these things in your browser, on your device, and sends none of them anywhere:',
+      body: 'The app opens at app.melodraft.com. If you accept, it uses Google Analytics to count visits and which of its functions are used (a new score, the format of a score opened or exported, Play, a plugin, the guide); if you decline, it loads nothing from Google. Either way, nothing about your scores is sent. To do its work, it keeps these things in your browser, on your device, and sends none of them anywhere:',
       items: [
         'The last 10 scores you opened or saved, and any you brought from the app’s old address: a copy of each file and a small picture of its first page.',
         'A copy of a score with unsaved changes, every 5 minutes unless you change that in Preferences. It goes when you save or close the score.',
@@ -706,7 +706,7 @@ const en = {
   consent: {
     label: 'Cookies',
     heading: 'Count this visit?',
-    body: 'If you accept, Google Analytics sets cookies to count visits to this website and to the app, the pages read and the clicks that open the app. If you decline, nothing loads from Google.',
+    body: 'If you accept, Google Analytics sets cookies to count visits to this website and to the app, the pages read, the clicks that open the app and which of the app’s functions are used. If you decline, nothing loads from Google.',
     accept: 'Accept',
     decline: 'Decline',
     settings: 'Cookie settings',

@@ -527,8 +527,8 @@ export default {
       heading: 'Wenn Sie akzeptieren',
       body: [
         'Diese Website lädt Google Analytics 4, einen Dienst von Google. Es erfasst, welche Seiten Sie hier wann öffnen, die Klicks, die die App öffnen, von welcher Website Sie kommen, Ihre Sprache, die Art von Gerät und Browser, die Bildschirmgröße und einen ungefähren Standort (Land und Stadt), den Google aus Ihrer IP-Adresse ableitet. Google Analytics protokolliert und speichert keine IP-Adressen.',
-        'Auch die App lädt es. Dort erfasst es, dass die App geöffnet wurde, wann und wie lange, mit denselben Angaben zu Gerät, Sprache und Standort. Von Ihren Partituren wird nichts an Google gesendet: weder ihr Name noch ihr Inhalt.',
-        'Werbung ist ausgeschaltet: Google Signals und personalisierte Werbung sind deaktiviert, und es wird keine Einwilligung für Werbung erteilt. Die Zahlen zeigen nur, wie viele Menschen die Website besuchen, welche Seiten sie lesen und wie viele die App nutzen.',
+        'Auch die App lädt es. Dort erfasst es, dass die App geöffnet wurde, wann und wie lange, und welche ihrer Funktionen genutzt werden: eine neue Partitur, das Format einer geöffneten oder exportierten Partitur (etwa PDF oder MusicXML), Abspielen, ein mitgeliefertes Plugin mit seinem Namen sowie der begonnene und abgeschlossene Leitfaden. Dazu kommen dieselben Angaben zu Gerät, Sprache und Standort. Von Ihren Partituren wird nichts an Google gesendet: weder ihr Name noch ihr Titel noch ihr Inhalt.',
+        'Werbung ist ausgeschaltet: Google Signals und personalisierte Werbung sind deaktiviert, und es wird keine Einwilligung für Werbung erteilt. Die Zahlen zeigen nur, wie viele Menschen die Website besuchen, welche Seiten sie lesen, wie viele die App nutzen und welche ihrer Funktionen.',
       ],
       google: 'Wie Google Daten von Websites nutzt, die Google-Dienste verwenden',
     },
@@ -609,7 +609,7 @@ export default {
         lasts: '2 Jahre ab Ihrem letzten Besuch',
       },
       after: [
-        'Alle drei gelten für melodraft.com und die Adressen darunter; deshalb dienen sie auch der App unter app.melodraft.com: eine Antwort für beide. Die App verwendet dieselben drei nach denselben Regeln.',
+        'Alle drei gelten für melodraft.com und die Adressen darunter; deshalb dienen sie auch der App unter app.melodraft.com: eine Antwort für beide. Die App verwendet dieselben drei nach denselben Regeln und zählt damit auch, welche ihrer Funktionen genutzt werden, nie den Inhalt Ihrer Partituren.',
         'Ihr Browser kann diese Zeiten verkürzen: Chrome behält keinen Cookie länger als 400 Tage, und Safari kann sie nach 7 Tagen Nutzung ohne Besuch löschen.',
       ],
       privacy: 'Was Google Analytics erfasst',
@@ -631,7 +631,7 @@ export default {
     },
     app: {
       heading: 'Was die App speichert',
-      body: 'Die App öffnet sich unter app.melodraft.com. Wenn Sie akzeptieren, zählt sie Besuche mit Google Analytics; wenn Sie ablehnen, lädt sie nichts von Google. In beiden Fällen wird von Ihren Partituren nichts gesendet. Für ihre Arbeit speichert sie Folgendes in Ihrem Browser auf Ihrem Gerät und sendet nichts davon irgendwohin:',
+      body: 'Die App öffnet sich unter app.melodraft.com. Wenn Sie akzeptieren, zählt sie mit Google Analytics Besuche und welche ihrer Funktionen genutzt werden (eine neue Partitur, das Format einer geöffneten oder exportierten Partitur, Abspielen, ein Plugin, der Leitfaden); wenn Sie ablehnen, lädt sie nichts von Google. In beiden Fällen wird von Ihren Partituren nichts gesendet. Für ihre Arbeit speichert sie Folgendes in Ihrem Browser auf Ihrem Gerät und sendet nichts davon irgendwohin:',
       items: [
         'Die letzten 10 Partituren, die Sie geöffnet oder gespeichert haben, und die von der alten Adresse der App mitgebrachten: eine Kopie jeder Datei und ein kleines Bild der ersten Seite.',
         'Eine Kopie einer Partitur mit nicht gespeicherten Änderungen, alle 5 Minuten, sofern Sie das nicht in den Einstellungen ändern. Sie verschwindet, wenn Sie die Partitur speichern oder schließen.',
@@ -682,7 +682,7 @@ export default {
   consent: {
     label: 'Cookies',
     heading: 'Diesen Besuch zählen?',
-    body: 'Wenn Sie akzeptieren, setzt Google Analytics Cookies, um Besuche dieser Website und der App, gelesene Seiten und Klicks zu zählen, die die App öffnen. Wenn Sie ablehnen, wird nichts von Google geladen.',
+    body: 'Wenn Sie akzeptieren, setzt Google Analytics Cookies, um Besuche dieser Website und der App, gelesene Seiten, Klicks, die die App öffnen, und die in der App genutzten Funktionen zu zählen. Wenn Sie ablehnen, wird nichts von Google geladen.',
     accept: 'Akzeptieren',
     decline: 'Ablehnen',
     settings: 'Cookie-Einstellungen',
