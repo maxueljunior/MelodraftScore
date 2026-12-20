@@ -6070,3 +6070,24 @@ Gallagher p2 95.8% / 93.6%, p1 41.9% / 41.6% (22 bars for 23: the transcription 
 p3 27.5% / 27.8% (17 bars for 16: one more at the top). Pitches over the page: 96.5% to 100%. The patch changes none of
 them. Locally 24 to 46 s a page (16 threads); through the public address 'Taint So p2's photo (0.6 MB JPEG) took
 26.9 s, 1333 MB, 100%.
+
+### L23d2: the two real photos whose bars came out of place (2026-12-20)
+
+Checked against the scans of "Mister Gallagher and Mister Shean" (sheet-music-photos, commit e03314b). Page 3: homr is
+right, the dataset is not: page 3's first bar (the voice's "Shean", a half note) is the last bar of page 2's
+transcription, while page 2's scan ends with "Why Mis-ter". `tools/leve/conversao/fotos_ref.py` moves it and writes
+both transcriptions to `.cache/conversao/photos-ref/`. Page 1: the transcription is right, homr misses a thin barline
+between the bar before the "Vamp" (G chord, eighth rest) and the pickup (an eighth D4 alone in its bar): the
+transformer reads the three as one 2/4 bar, and segmentation drops the line because a 10 px piece of it became the stem
+of the D4 notehead 3 px away (`combine_noteheads_with_stems` takes any line within 15 px; `main.py` drops a bar line
+that touches a stem). New item L23d3.
+
+| homr by bar (pitch and duration), photo / scan | dataset transcription | fixed transcription |
+|---|---|---|
+| Gallagher p3 | 27.5% / 27.8% (17 bars for 16) | 99.1% / 97.4% (17 of 17; pitch 99.5% / 99.6%) |
+| Gallagher p2 | 95.8% / 93.6% (17 bars for 18) | 98.5% / 96.4% (17 of 17) |
+| Gallagher p1 | 41.9% / 41.6% (22 bars for 23) | not changed; 99.4% / 98.3% against bars 4 and 5 joined |
+
+Ignoring "stems" shorter than half the bar line and in its column finds page 1's bar line on both staves (x 638 and
+640 in the staff image, between the rest at 632 and the D4 at 645), and a false one on staff 2 (a sixteenth's stem):
+not shipped. The service did not change (no deploy): demos and the other photos as in L23d.

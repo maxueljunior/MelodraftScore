@@ -71,7 +71,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Análise e detalhe de cada parte: registro, "Análise: Converter arquivo".*
 
-- [ ] **L23d2. homr: um compasso a mais ou a menos em fotos de verdade [Opus]**: em 2 das 7 fotos de `sheet-music-photos` as alturas saem certas (100% e 97%), mas a nota por compasso cai a 42% e 28%: um compasso que a partitura corta numa barra de repetição, e um a mais no começo da página (registro, L23d).
+- [ ] **L23d3. homr: a barra fina ao lado de uma nota [Opus]**: na foto 1 de "Mister Gallagher" o homr perde a barra antes da anacruse do "Vamp", e o resto desloca: 41,9% por compasso, 99,4% com ela. Separar a barra da haste e pô-la no que o transformer leu, sem barras falsas em muitas páginas (registro, L23d2).
 - [ ] **L23e. Áudio [Opus]**: Transkun para piano, na VPS (L23a); Basic Pitch para o resto, no navegador.
 - [ ] **L23f. Gravar o som de uma aba, no computador [Opus]**: no lugar do link do YouTube.
 - [ ] **L23a3. O resto do homr no navegador, no computador [Opus]**: os modelos já rodam lá (L23a); falta a parte sem modelos (OpenCV e numpy: Pyodide ou porte), numa página com COOP e COEP para 4 núcleos, e o peso (152 MB; ver int8). Mesma nota.
@@ -112,20 +112,14 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - 2026-11-15 (usuário): economizar sem perder qualidade (regra 8); o modelo de cada item, na regra 9.
 - 2026-11-16 (usuário): a direção visual do app é a B, "Trilho", a mais próxima da arrumação do MuseScore (as outras, A e C, em `.impeccable/mocks/leve/`).
 
-- 2026-11-17 (usuário): o essencial é tudo o que o protótipo faz; nenhum item vai para depois do L8, que fecha a fila. A lista "Feitos" e as decisões técnicas de 2026-11-15 estão em `docs/LEVE-REGISTRO.md`, e valem.
 - 2026-11-20 (usuário): contas opcionais: sem conta, o app segue como hoje; com conta, as partituras ficam na nuvem, em qualquer aparelho, e o convidado leva o que já fez; compartilhar por link, copiar, editar junto e página pública; no servidor próprio do usuário (perguntar os detalhes ao planejar, L10p). Anúncios de afiliados mais tarde, com aviso e opção de desligar (LGPD); o texto inteiro: registro, L9g2.
 - 2026-11-17 (usuário): a interface é didática e se explica sozinha, sem mudar os nomes, os menus, os atalhos nem os fluxos do MuseScore (`PRODUCT.md`, "Light Version").
 - 2026-12-01 (usuário): os acabamentos seguem até o pixel: toda diferença que sobra vira item novo.
-- 2026-12-03 (usuário): lançar o mais rápido possível. O primeiro lançamento é abrir, ver, tocar e exportar, e escrever notas (o L9 planeja); depois vêm a medição no celular (L7h, L5u) e o L8. Os acabamentos e o MIDI (L5r2) vão para "Depois do lançamento", sem sair do escopo.
 - 2026-12-08 (usuário): o usuário só tem iPhone. A medição em aparelho de verdade (L7h, L5u) é no iPhone, com os números mostrados pela própria página (L7i), e não num Android pelo USB.
 - 2026-12-10 (usuário): o nome MuseScore não aparece no app, fora a frase de que ele foi feito em cima do MuseScore (L14). Vale para todo texto novo. Desde 2026-12-11, saem também as telas que só falam dele (Sobre, partes da Ajuda e do Aprender): não construí-las; a lista, com o usuário.
-- 2026-12-15 (usuário): a ordem agora é: os itens de plugins (L10q), o L14 e publicar uma versão nova. O L7q, o L10p, o L10t e os acabamentos ficam adiados, sem sair do escopo.
 - 2026-12-16 (usuário): o nome é Melodraft e o ícone, o M de duas notas (L47 de `docs/LANDING.md`, feito; o ícone foi trocado em 2026-12-17, abaixo). **Os nomes internos que guardam dados continuam `notavia-…`** (bancos, `localStorage`, cache dos sons, área de transferência, janelas de arquivo), assim como o projeto `notavia` do Cloudflare Pages: mudá-los apagaria o que as pessoas guardaram. `tests/unit/leveBrand.test.ts` falha se um deles mudar ou se o nome antigo voltar a um texto.
-- 2026-12-16 (usuário): a pesquisa da marca Melodraft (INPI, USPTO, WIPO, TMview) ainda não foi feita; seguir assim mesmo, e o risco é dele. Fazer agora L16, L17 e L14b, nessa ordem (o L14b sai dos adiados).
-- 2026-12-17 (usuário): depois do L21 (feito), o L16b e todo o resto ficam para quando ele pedir.
 
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
-- 2026-12-19 (usuário): o L22 (eventos anônimos, só com o aceite) ia antes dos itens parados, que seguem parados até ele pedir.
 - 2026-12-20 (usuário): a barra de ferramentas embaixo (L25) é uma preferência que cada um liga, não a arrumação padrão.
 - 2026-12-20 (usuário): o L23 segue sozinho, parte por parte (L23a a L23f); só a medida no iPhone é com ele (L23a2). Para a VPS, o Coolify fica aberto no Chrome dele, e o agente pode fazer o que precisar por lá.
 

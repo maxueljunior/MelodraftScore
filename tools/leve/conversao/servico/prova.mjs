@@ -195,6 +195,8 @@ async function vizinhos() {
 // L23d: a photo (or any image or PDF) through the service by homr, scored against its MusicXML, e.g. a page of
 // sheet-music-photos (https://github.com/liebharc/sheet-music-photos, cloned to .cache/conversao/photos):
 //   prova.mjs foto .cache/conversao/photos/scans/<id>/photos/01.jpg .cache/conversao/photos/scans/<id>/page.musicxml
+// L23d2: pages 2 and 3 of "Mister Gallagher" have a measure in the wrong transcription; score them against
+// .cache/conversao/photos-ref/<id>/page.musicxml, written by tools/leve/conversao/fotos_ref.py.
 async function foto([image, reference]) {
     if (!image || !reference) throw new Error('prova.mjs foto <image> <reference.musicxml>');
     const data = fs.readFileSync(image);
