@@ -312,12 +312,12 @@ function buildShortcuts(panel: HTMLElement, draft: Draft, host: PreferencesHost)
     const entries = rows
       .filter((row) => effective(row.code) || mine[row.code] !== undefined)
       .map((row) => ({ code: row.code, sequences: sequencesOf(effective(row.code)) }));
-    void import('./saving').then(async ({ download, pickFile, writeFile }) => {
+    void import('./saving').then(async ({ download, pickFile, writeOrDownload }) => {
       const bytes = new TextEncoder().encode(shortcutsXml(entries));
       const picked = await pickFile('shortcuts.xml', [{ description: 'XML', mime: 'text/xml', suffix: 'xml' }], 'shortcuts');
       if (picked === 'cancel') return;
       if (picked === 'download') download('shortcuts.xml', bytes, 'text/xml');
-      else await writeFile(picked.handle, bytes);
+      else await writeOrDownload(picked.handle, bytes, 'text/xml', true);
     });
   });
 

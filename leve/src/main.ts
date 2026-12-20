@@ -2228,7 +2228,7 @@ async function save(mode: 'save' | 'as' | 'copy' | 'selection'): Promise<boolean
   saving = true;
   try {
     if (mode === 'selection') return await saveSelection(score);
-    const { canPickFolder, changedAt, download, mscVersionOf, pickFile, pickFolder, savesInPlace, writeFile } = await loadSaving();
+    const { canPickFolder, changedAt, download, mscVersionOf, pickFile, pickFolder, savesInPlace, writeOrDownload } = await loadSaving();
     if (mode === 'save' && score.folder && (await mscVersionOf(new Uint8Array(score.bytes), score.bytesName)) >= 400) {
       await saveFolder(score, { dir: score.folder.dir }, score.folder.name, false);
       return true;
@@ -2239,9 +2239,17 @@ async function save(mode: 'save' | 'as' | 'copy' | 'selection'): Promise<boolean
     if (mode === 'save' && score.handle) {
       setStatus(t('saving', score.handle.name));
       const [file] = await writeScore('mscz', score.title);
-      await writeFile(score.handle, file.bytes);
-      keep(score, score.handle.name, file.bytes, score.handle.name, await changedAt(score.handle));
-      tell(t('saved', score.handle.name));
+      const name = score.handle.name;
+      if ((await writeOrDownload(score.handle, file.bytes, MSCZ_MIME, false)) === 'downloaded') {
+        // The browser no longer lets the page write in the score's file: it was downloaded, as where the browser has
+        // no save dialog, and Save asks again (its file stays as it was).
+        score.handle = undefined;
+        keep(score, name, file.bytes);
+        tell(t('writeRefused', name));
+        return true;
+      }
+      keep(score, name, file.bytes, name, await changedAt(score.handle));
+      tell(t('saved', name));
       return true;
     }
     const base = mode === 'copy' ? `${score.title} - ${t('copySuffix')}` : score.title;
@@ -2268,7 +2276,12 @@ async function save(mode: 'save' | 'as' | 'copy' | 'selection'): Promise<boolean
     }
     setStatus(t('saving', chosen));
     const [file] = await writeScore('mscz', titleOf(chosen));
-    await writeFile(picked.handle, file.bytes);
+    if ((await writeOrDownload(picked.handle, file.bytes, MSCZ_MIME, true)) === 'downloaded') {
+      // (the browser gave the file but refused to write in it: downloaded instead, as above)
+      if (mode !== 'copy') keep(score, chosen, file.bytes);
+      tell(t('writeRefused', chosen));
+      return true;
+    }
     if (mode !== 'copy') {
       score.handle = picked.handle;
       score.folder = undefined;
@@ -2291,7 +2304,7 @@ async function save(mode: 'save' | 'as' | 'copy' | 'selection'): Promise<boolean
  *  (also a list of elements, Score::selectionEmpty) gives the desktop's "Your score could not be saved" window, here
  *  before the browser's save dialog, which would leave an empty file. */
 async function saveSelection(score: OpenScore): Promise<boolean> {
-  const { canPickFolder, download, pickFile, pickFolder, writeFile } = await loadSaving();
+  const { canPickFolder, download, pickFile, pickFolder, writeOrDownload } = await loadSaving();
   const base = `${score.title} - ${t('selectionSuffix')}`;
   let first: WrittenFile;
   try {
@@ -2320,8 +2333,8 @@ async function saveSelection(score: OpenScore): Promise<boolean> {
   }
   setStatus(t('saving', chosen));
   const [file] = titleOf(chosen) === base ? [first] : await writeScore('mscz', titleOf(chosen), [1, 0]);
-  await writeFile(picked.handle, file.bytes);
-  tell(t('saved', chosen));
+  const how = await writeOrDownload(picked.handle, file.bytes, MSCZ_MIME, true);
+  tell(t(how === 'downloaded' ? 'writeRefused' : 'saved', chosen));
   return true;
 }
 

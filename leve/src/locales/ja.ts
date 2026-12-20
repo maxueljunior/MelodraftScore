@@ -119,6 +119,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   downloadNote: 'このブラウザーではページがフォルダーを選べません。ファイルはダウンロードに保存されます。',
   exported: 'エクスポートしました：%1。',
   downloaded: '%1 はダウンロードにあります。',
+  writeRefused: 'ブラウザーが選んだ場所への書き込みを許可しませんでした。%1 はダウンロードにあります。',
+  writeRefusedFiles: 'ブラウザーが選んだ場所への書き込みを許可しませんでした。%1 個のファイルがダウンロードにあります。',
   exportFailed: '%1 をエクスポートできませんでした：%2',
   saved: '保存しました：%1。',
   saveFailed: '%1 を保存できませんでした：%2',

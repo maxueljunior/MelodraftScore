@@ -1439,9 +1439,11 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
   /** A file a FileIO wrote, to where its FileDialog said: the file the user chose, or a download */
   const saveFile = async (target: FileSystemFileHandle | 'download', path: string, data: string, binary: boolean): Promise<void> => {
     const bytes = binary ? Uint8Array.from(data, (ch) => ch.charCodeAt(0) & 0xff) : new TextEncoder().encode(data);
-    const { download, writeFile } = await import('./saving');
-    if (target === 'download') download(path.slice(1), bytes, binary ? 'application/octet-stream' : 'text/plain');
-    else await writeFile(target, bytes).catch((error: unknown) => console.error('[plugin]', error));
+    const { download, writeOrDownload } = await import('./saving');
+    const mime = binary ? 'application/octet-stream' : 'text/plain';
+    if (target === 'download') download(path.slice(1), bytes, mime);
+    // (a FileIO may write the file again: the next writes go to the downloads too, once the browser refused this one)
+    else if ((await writeOrDownload(target, bytes, mime, false).catch((error: unknown) => console.error('[plugin]', error))) === 'downloaded') saveTargets.set(path, 'download');
   };
 
   // --- Item L10q9: a Canvas: its onPaint in the worker, whose drawing comes back to be drawn here; once the window has

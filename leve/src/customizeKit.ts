@@ -13,7 +13,7 @@ import { ask, button, makeDialog } from './dialog';
 import { drawPage } from './draw';
 import { lang, t } from './i18n';
 import { shortcutDialog } from './percussion';
-import { canPickFile, download, pickFile, writeFile } from './saving';
+import { canPickFile, download, pickFile, writeOrDownload } from './saving';
 import type { EngineClient } from './engineClient';
 import type { KitData, KitDrum, KitExample, KitLoaded, KitNoteheads, PageFont } from './protocol';
 
@@ -910,7 +910,7 @@ export async function openCustomizeKit(host: KitHost, opener: HTMLElement | null
     if (xml === null) return;
     const bytes = new TextEncoder().encode(xml);
     if (picked === 'download' || !canPickFile()) download('drumset.drm', bytes, DRUMSET_KIND.mime);
-    else await writeFile(picked.handle, bytes);
+    else await writeOrDownload(picked.handle, bytes, DRUMSET_KIND.mime, true);
   });
 
   let closedBy: 'ok' | 'cancel' | null = null;

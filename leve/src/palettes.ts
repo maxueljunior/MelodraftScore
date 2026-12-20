@@ -35,7 +35,7 @@ import { addDropZone, dragMoved, pressCell, setCellDragHost, type CellDragHost }
 import { scrollerOf } from './edgeScroll';
 import { pressHeader } from './paletteDrag';
 import { ask, button } from './dialog';
-import { download, escapeFileName, pickFile, writeFile } from './saving';
+import { download, escapeFileName, pickFile, writeOrDownload } from './saving';
 import { openPropertiesDialog } from './paletteProperties';
 import { paletteScaling, paletteSprite, paletteTexts, paletteTextsSource } from './paletteCommon';
 export { PALETTE_SCALE_STORE, paletteScaling, paletteTexts } from './paletteCommon';
@@ -1084,7 +1084,7 @@ export class Palettes {
     const result = await this.edit(() => ({ command: `save ${index}` }));
     if (!result?.done || !result.file) return;
     if (picked === 'download') download(name, result.file, kind.mime);
-    else await writeFile(picked.handle, result.file);
+    else await writeOrDownload(picked.handle, result.file, kind.mime, true);
   }
 
   /** UserPaletteController::editPaletteProperties: Palette properties (the name, the cells' size, the elements' offset,

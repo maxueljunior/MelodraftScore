@@ -1940,6 +1940,90 @@ test.describe('light version', () => {
     await page.context().close();
   });
 
+  // A user's report (2026-12-19): Opera on an Android tablet shows the save dialog, makes the file, then refuses to write
+  // in it (createWritable: NotAllowedError), and the same user's phone wrote nothing without an error. The file is
+  // downloaded instead, and from then on this browser downloads without opening the dialog.
+  for (const mode of ['refuses', 'empty'] as const) {
+    test(`a save dialog whose file the browser ${mode === 'refuses' ? 'refuses to write' : 'leaves empty'}: Export and Save download instead`, async ({ browser }) => {
+      const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+      await context.addInitScript((how) => {
+        const w = window as unknown as Record<string, unknown>;
+        w.__asked = 0;
+        w.showSaveFilePicker = async (options: { suggestedName: string }) => {
+          (w.__asked as number) += 1;
+          return {
+            kind: 'file',
+            name: options.suggestedName,
+            createWritable: async () => {
+              if (how === 'refuses') throw new DOMException('The request is not allowed by the user agent or the platform in the current context.', 'NotAllowedError');
+              return { write: async () => {}, close: async () => {} };
+            },
+            getFile: async () => new File([], options.suggestedName),
+            remove: async () => {},
+          };
+        };
+        delete w.showDirectoryPicker;
+      }, mode);
+      const page = await context.newPage();
+      await start(page);
+      await page.locator('#file').setInputFiles(TRIUMPH);
+      await expectTriumph(page);
+      const asked = () => page.evaluate(() => (window as unknown as { __asked: number }).__asked);
+      const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+      const dialog = page.getByRole('dialog', { name: 'Exportar' });
+      const format = dialog.getByLabel('Formato:');
+
+      await button.click();
+      await expect(dialog.getByText('Este navegador não deixa a página escolher a pasta')).toBeHidden();
+      await format.selectOption('musicxml');
+      await dialog.getByLabel('Tipo de arquivo:').selectOption('musicxml');
+      const xml = await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click());
+      expect(xml.name).toBe('triumph.musicxml');
+      expect(xml.bytes.toString('utf8', 0, 200)).toMatch(/^<\?xml version="1.0"/);
+      await expect(dialog).toBeHidden();
+      await expect(page.locator('#toast')).toHaveText('O navegador não deixou gravar no lugar escolhido: triumph.musicxml foi para os downloads.');
+      expect(await asked()).toBe(1);
+
+      // The next export downloads at once, and says so; so does Save.
+      await button.click();
+      await expect(dialog.getByText('Este navegador não deixa a página escolher a pasta')).toBeVisible();
+      const again = await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click());
+      expect(again.name).toBe('triumph.musicxml');
+      await expect(page.locator('#toast')).toHaveText('triumph.musicxml foi para os downloads.');
+      await page.locator('#score').focus();
+      const saved = await downloaded(page, () => page.keyboard.press('Control+S'));
+      expect(saved.name).toBe('triumph.mscz');
+      expect(saved.bytes.toString('latin1', 0, 2)).toBe('PK');
+      expect(await asked()).toBe(1);
+      await context.close();
+    });
+  }
+
+  test('Save as where the browser leaves the chosen file empty: the score is downloaded instead', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      const w = window as unknown as Record<string, unknown>;
+      w.showSaveFilePicker = async (options: { suggestedName: string }) => ({
+        kind: 'file',
+        name: options.suggestedName,
+        createWritable: async () => ({ write: async () => {}, close: async () => {} }),
+        getFile: async () => new File([], options.suggestedName),
+        remove: async () => {},
+      });
+      delete w.showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expectTriumph(page);
+    await page.locator('#score').focus();
+    const saved = await downloaded(page, () => page.keyboard.press('Control+S'));
+    expect(saved.name).toBe('triumph.mscz');
+    expect(saved.bytes.toString('latin1', 0, 2)).toBe('PK');
+    await expect(page.locator('#toast')).toHaveText('O navegador não deixou gravar no lugar escolhido: triumph.mscz foi para os downloads.');
+    await context.close();
+  });
+
   test('File > Export as MEI, MNX, LRC and Braille, with their options', async ({ browser }) => {
     const page = await downloadingPage(browser);
     const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });

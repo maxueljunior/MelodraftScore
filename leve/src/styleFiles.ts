@@ -2,7 +2,7 @@
 // (NotationActionController's loadStyle and saveStyle). Downloaded when first used.
 import { setAccept } from './fileAccept';
 import { lang } from './i18n';
-import { download, escapeFileName, pickFile, writeFile } from './saving';
+import { download, escapeFileName, pickFile, writeOrDownload } from './saving';
 
 const KIND = {
   description: { en: 'Style files', pt: 'Arquivos de estilo', es: 'Archivos de estilo', fr: 'Fichiers de style', de: 'Stildateien', ja: 'スタイルファイル', zh: '样式文件' }[lang],
@@ -66,5 +66,5 @@ export async function saveStyle(title: string, styleOf: () => Promise<string | n
   if (style === null) return;
   const bytes = new TextEncoder().encode(style);
   if (picked === 'download') download(name, bytes, KIND.mime);
-  else await writeFile(picked.handle, bytes);
+  else await writeOrDownload(picked.handle, bytes, KIND.mime, true);
 }

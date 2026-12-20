@@ -119,6 +119,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   downloadNote: 'Este navegador no deja que una página elija la carpeta: el archivo va a sus descargas.',
   exported: 'Exportado: %1.',
   downloaded: '%1 está en sus descargas.',
+  writeRefused: 'El navegador no permitió escribir en el lugar elegido: %1 está en sus descargas.',
+  writeRefusedFiles: 'El navegador no permitió escribir en el lugar elegido: %1 archivos están en sus descargas.',
   exportFailed: 'No se pudo exportar %1: %2',
   saved: 'Guardado: %1.',
   saveFailed: 'No se pudo guardar %1: %2',

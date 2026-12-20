@@ -119,6 +119,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   downloadNote: '此浏览器不允许页面选择文件夹：文件会保存到您的下载内容中。',
   exported: '已导出：%1。',
   downloaded: '%1 在您的下载内容中。',
+  writeRefused: '浏览器不允许写入所选位置：%1 在您的下载内容中。',
+  writeRefusedFiles: '浏览器不允许写入所选位置：%1 个文件在您的下载内容中。',
   exportFailed: '无法导出 %1：%2',
   saved: '已保存：%1。',
   saveFailed: '无法保存 %1：%2',

@@ -120,6 +120,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   downloadNote: 'Ce navigateur ne laisse pas une page choisir le dossier : le fichier va dans vos téléchargements.',
   exported: 'Exporté : %1.',
   downloaded: '%1 est dans vos téléchargements.',
+  writeRefused: 'Le navigateur n’a pas permis d’écrire à l’endroit choisi : %1 est dans vos téléchargements.',
+  writeRefusedFiles: 'Le navigateur n’a pas permis d’écrire à l’endroit choisi : %1 fichiers sont dans vos téléchargements.',
   exportFailed: 'Impossible d’exporter %1 : %2',
   saved: 'Enregistré : %1.',
   saveFailed: 'Impossible d’enregistrer %1 : %2',

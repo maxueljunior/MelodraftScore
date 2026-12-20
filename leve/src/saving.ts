@@ -26,8 +26,34 @@ interface Pickers {
 }
 const pickers = window as unknown as Pickers;
 
+// Some browsers show the save dialog but refuse to write in the file it gives: Opera on an Android tablet (a user's
+// report, 2026-12-19) makes the empty file, then createWritable fails with NotAllowedError. Once a write is refused,
+// this browser downloads from then on, as Firefox and Safari do, without opening the dialog (which would leave an
+// empty file each time). Kept with the browser's user agent: an update of the browser tries the dialog again.
+const REFUSED = 'leve.writeRefused';
+let writeRefused = (() => {
+  try {
+    return localStorage.getItem(REFUSED) === navigator.userAgent;
+  } catch {
+    return false;
+  }
+})();
+/** Remembers that this browser refused to write in a file it gave. */
+export function rememberRefusal(): void {
+  writeRefused = true;
+  try {
+    localStorage.setItem(REFUSED, navigator.userAgent);
+  } catch {
+    // no storage: for this visit only
+  }
+}
+/** Whether an error is the browser refusing to let the page write. */
+const isRefusal = (error: unknown) => error instanceof DOMException && (error.name === 'NotAllowedError' || error.name === 'SecurityError');
+/** Whether writing a file failed in the browser (refused, no room...), not by the user cancelling nor in the page. */
+const isWriteFailure = (error: unknown) => error instanceof DOMException && error.name !== 'AbortError';
+
 /** Whether the browser lets the page ask where to save (else files are downloaded). */
-export const canPickFile = () => typeof pickers.showSaveFilePicker === 'function';
+export const canPickFile = () => !writeRefused && typeof pickers.showSaveFilePicker === 'function';
 /** Whether it can write a folder (MuseScore's "Uncompressed MuseScore folder"). */
 export const canPickFolder = () => canPickFile() && typeof pickers.showDirectoryPicker === 'function';
 
@@ -63,9 +89,41 @@ export async function pickFile(suggestedName: string, kinds: FileKind[], id: str
 }
 
 export async function writeFile(handle: FileSystemFileHandle, bytes: Uint8Array): Promise<void> {
-  const writable = await handle.createWritable();
+  let writable: FileSystemWritableFileStream;
+  try {
+    // (a browser with the save dialog but without writing gives a file that cannot be written at all)
+    if (typeof handle.createWritable !== 'function') throw new DOMException('This browser cannot write files', 'NotAllowedError');
+    writable = await handle.createWritable();
+  } catch (error) {
+    if (isRefusal(error)) rememberRefusal();
+    throw error;
+  }
   await writable.write(bytes as Uint8Array<ArrayBuffer>);
   await writable.close();
+  // The same user's phone wrote without any error, and the file stayed empty: the file is read back, and one that did
+  // not take the bytes is a refusal too. (A browser that does not let the page read it back is trusted.)
+  const written = await (async () => handle.getFile())().catch(() => null);
+  if (written && written.size !== bytes.length) {
+    rememberRefusal();
+    throw new DOMException(`The browser wrote ${written.size} of ${bytes.length} bytes`, 'NotAllowedError');
+  }
+}
+
+/** Writes into the file the save dialog gave (`fresh`: just made by it, so empty) or the score's own file. When the
+ *  browser refuses (see `writeRefused`), the file is downloaded under the same name instead, and the empty file the
+ *  dialog made is taken away (where the browser lets the page). */
+export async function writeOrDownload(handle: FileSystemFileHandle, bytes: Uint8Array, mime: string, fresh: boolean): Promise<'written' | 'downloaded'> {
+  try {
+    await writeFile(handle, bytes);
+    return 'written';
+  } catch (error) {
+    if (!isWriteFailure(error)) throw error;
+    console.warn('the browser did not write the file, downloading instead:', error);
+    if (isRefusal(error)) rememberRefusal();
+    if (fresh) await (handle as unknown as { remove?(): Promise<void> }).remove?.().catch(() => {});
+    download(handle.name, bytes, mime);
+    return 'downloaded';
+  }
 }
 
 export function download(name: string, bytes: Uint8Array, mime: string): void {
@@ -928,27 +986,51 @@ export async function openExport(host: ExportHost, opener: HTMLElement | null): 
   });
   show();
 
-  /** Where the files go: the file chosen in the save dialog, a folder (several files), or the downloads. */
-  const sinkOf = (picked: Picked | { folder: FileSystemDirectoryHandle }, mime: string) => {
+  /** Where the files go: the file chosen in the save dialog, a folder (several files), or the downloads. When the
+   *  browser refuses to write where the user chose, the files are downloaded instead (`onRefused`: the place is not
+   *  kept), and the status bar says so. */
+  const sinkOf = (chosen: Picked | { folder: FileSystemDirectoryHandle }, mime: string, onRefused: () => void) => {
     const policy = { answer: null as Answer | null };
+    let picked = chosen;
+    let refused = false;
     let count = 0;
     let last = '';
+    const downloadAll = (files: WrittenFile[]) => {
+      for (const file of files) download(file.path, file.bytes, mime);
+      count += files.length;
+      last = files[files.length - 1]?.path ?? last;
+    };
+    const fallBack = () => {
+      refused = true;
+      picked = 'download';
+      onRefused();
+    };
     return {
       async write(files: WrittenFile[]) {
         if (picked === 'cancel') return;
         if (picked === 'download') {
-          for (const file of files) download(file.path, file.bytes, mime);
-          count += files.length;
-          last = files[files.length - 1]?.path ?? last;
+          downloadAll(files);
         } else if ('folder' in picked) {
-          count += await writeInto(picked.folder, files, policy);
+          try {
+            count += await writeInto(picked.folder, files, policy);
+          } catch (error) {
+            if (!(error instanceof DOMException) || error.name === 'AbortError') throw error;
+            // (writeFile remembered a refusal)
+            console.warn('the browser did not write in the folder, downloading instead:', error);
+            fallBack();
+            downloadAll(files);
+          }
+        } else if ((await writeOrDownload(picked.handle, files[0].bytes, mime, true)) === 'downloaded') {
+          last = picked.handle.name;
+          fallBack();
+          count = 1;
         } else {
-          await writeFile(picked.handle, files[0].bytes);
           count = 1;
         }
       },
       /** What the status bar says once done. */
       done(): string {
+        if (refused) return count > 1 ? t('writeRefusedFiles', count) : t('writeRefused', last);
         if (picked === 'download') return count > 1 ? t('downloadedFiles', count) : t('downloaded', last);
         if (picked !== 'cancel' && 'folder' in picked) return t('exportedFiles', count, picked.folder.name);
         return picked !== 'cancel' ? t('exported', picked.handle.name) : '';
@@ -996,7 +1078,8 @@ export async function openExport(host: ExportHost, opener: HTMLElement | null): 
     if (picked === 'cancel') return; // as in the desktop app, the Export dialog stays open
     // ExportDialogModel keeps the path chosen (m_exportPath) before it writes.
     if (picked !== 'download') host.keepPlace('folder' in picked ? picked.folder : picked.handle);
-    const sink = sinkOf(picked, mime);
+    // (refused: the next export starts where this one did, as after a Cancel)
+    const sink = sinkOf(picked, mime, () => host.keepPlace(startIn));
     /** On Cancel or an error the desktop removes the file it had started; here the empty one the save dialog made,
      *  and the next export starts where this one did (the browser can't start next to a removed file). */
     const dropPicked = async () => {

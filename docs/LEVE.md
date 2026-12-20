@@ -94,8 +94,9 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - [ ] **L9b2. Menos páginas redesenhadas pelas linhas entre páginas [Opus]**: o L9b lista páginas das outras partes de toda linha de uma página refeita (detalhe: registro, L9g2).
 - [ ] **L9c2. Uma nota mais rápida no navegador [Opus]**: da tecla ao desenho, mediana 63 ms, 12,5 ms até o worker; o resto é o JSON da página e o desenho. Medir e cortar.
 - [ ] **L4d2. A ordem das linhas das letras no `compare-engines` [Opus]**: de 3 a 6 arquivos com letras (de 3039) saem com as mesmas linhas em outra ordem, conforme o que o motor abriu antes (iguais num motor novo; registro, L10m3). Achar o que muda a ordem e torná-la fixa.
-- [ ] **L5y. O tempo do Play depois de um Export de áudio [Opus]**: depois de pausar e exportar um WAV, a barra segue no tempo da pausa, mas o Play começa do 00:00 (vídeo 7; detalhe: registro, "Detalhe dos itens L5y e L5z"). Deixar a tela igual ao que vai tocar, como o app de mesa.
+- [ ] **L5y. O tempo do Play depois de um Export de áudio [Opus]**: depois de pausar e exportar um WAV, a barra segue no tempo da pausa, mas o Play começa do 00:00 (vídeo 7; detalhe: registro, "Detalhe dos itens L5y e L5z"). Igualar ao app de mesa.
 - [ ] **L5z. O ponto do aviso de idioma em japonês e chinês [Sonnet]**: o `showRestart` de `leve/src/preferencesDialog.ts` junta as frases com ". "; em japonês o certo é "。" sem espaço (vídeo 9; detalhe: registro, "Detalhe dos itens L5y e L5z").
+- [ ] **L25. A barra de ferramentas embaixo, no tablet (com o usuário) [Opus]**: pedido de um usuário em 2026-12-19: as ferramentas da partitura ao alcance da mão, embaixo, como no Flat (registro, L24).
 
 ## Decisões tomadas
 
