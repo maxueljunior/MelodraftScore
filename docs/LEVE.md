@@ -72,8 +72,10 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Análise e detalhe de cada parte: registro, "Análise: Converter arquivo".*
 
 - [ ] **L23a4. O homr da L23a3 no Converter arquivo, no computador [Opus]**: numa página própria com COOP e COEP, modelos de 8 bits (84,6 MB, guardados depois da 1ª vez), o PDF desenhado no navegador e as licenças; a VPS sem JSPI, no celular e quando a fila for menor (registro, L23a3). Mesma nota.
-- [ ] **L23a2. O tempo da L23a num iPhone (com o usuário) [Opus]**: com a página de teste da L23a (registro, L23a).
 - [ ] **L23g. "Ruim": o que deu errado, por escrito [Opus]**: no app de mesa, depois de "Bad" vem um texto para contar o que deu errado; aqui só vão "Boa" e "Ruim" como evento (L23c). Pede um lugar no serviço para guardar o texto, sem nome e sem a partitura (registro, L23c).
+- [ ] **L23i. Um destaque "surreal" para o Converter arquivo no app [Opus]**: pedido do usuário em 2026-12-20 ("uma das mais aguardadas"): com a impeccable, achado de cara no início e no menu, mostrando a foto, o PDF ou o áudio virando partitura, e se explicando sozinho. Pode usar componentes do 21st.dev (licença, adaptados ao TypeScript e às cores do app, sem pesar). Sem mudar os nomes e os menus do MuseScore. A L63 da landing usa as capturas dele.
+- [ ] **L23h. MT3 contra Basic Pitch [Opus]**: pedido do usuário em 2026-12-20: o MT3 (Google Magenta, aberto) e o Basic Pitch (L23e) nos mesmos áudios, com as notas comparadas, o tempo e o peso; dizer se vale trocar ou somar (por exemplo, o MT3 na VPS para áudio com vários instrumentos).
+- [ ] **L23a2. O tempo da L23a num iPhone (com o usuário) [Opus]**: com a página de teste da L23a (registro, L23a). Por último, depois do L23h (decisão do usuário em 2026-12-20).
 
 *Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
 
@@ -119,6 +121,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
 - 2026-12-20 (usuário): a barra de ferramentas embaixo (L25) é uma preferência que cada um liga, não a arrumação padrão.
 - 2026-12-20 (usuário): o L23 segue sozinho, parte por parte (L23a a L23f); só a medida no iPhone é com ele (L23a2). Para a VPS, o Coolify fica aberto no Chrome dele, e o agente pode fazer o que precisar por lá.
+- 2026-12-20 (usuário): o Converter arquivo ganha um destaque "surreal" no app (L23i) e na landing (L63 de `docs/LANDING.md`), e podem entrar componentes do 21st.dev; o MT3 é comparado com o Basic Pitch (L23h); o teste no iPhone (L23a2) fica por último.
 
 ## Onde estamos
 
