@@ -96,7 +96,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - [ ] **L4d2. A ordem das linhas das letras no `compare-engines` [Opus]**: de 3 a 6 arquivos com letras (de 3039) saem com as mesmas linhas em outra ordem, conforme o que o motor abriu antes (iguais num motor novo; registro, L10m3). Achar o que muda a ordem e torná-la fixa.
 - [ ] **L5y. O tempo do Play depois de um Export de áudio [Opus]**: depois de pausar e exportar um WAV, a barra segue no tempo da pausa, mas o Play começa do 00:00 (vídeo 7; detalhe: registro, "Detalhe dos itens L5y e L5z"). Igualar ao app de mesa.
 - [ ] **L5z. O ponto do aviso de idioma em japonês e chinês [Sonnet]**: o `showRestart` de `leve/src/preferencesDialog.ts` junta as frases com ". "; em japonês o certo é "。" sem espaço (vídeo 9; detalhe: registro, "Detalhe dos itens L5y e L5z").
-- [ ] **L25. A barra de ferramentas embaixo, no tablet (com o usuário) [Opus]**: pedido de um usuário em 2026-12-19: as ferramentas da partitura ao alcance da mão, embaixo, como no Flat (registro, L24).
+- [ ] **L25. A barra de ferramentas embaixo, como preferência [Opus]**: pedido de um usuário em 2026-12-19 (registro, L24): uma opção nas Preferências põe as barras da partitura embaixo da tela, ao alcance da mão, como no Flat; por padrão, tudo fica como está (decisão de 2026-12-20).
 
 ## Decisões tomadas
 
@@ -118,6 +118,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
 - 2026-12-19 (usuário): o L22 (eventos anônimos, só com o aceite) ia antes dos itens parados, que seguem parados até ele pedir.
+- 2026-12-20 (usuário): a barra de ferramentas embaixo (L25) é uma preferência que cada um liga, não a arrumação padrão.
 
 ## Onde estamos
 
