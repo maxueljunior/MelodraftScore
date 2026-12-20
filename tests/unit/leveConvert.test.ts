@@ -1,8 +1,12 @@
 // File > Convert file… (item L23c of docs/LEVE.md): what may be sent to the conversion service, checked as the desktop's
 // ConvertFileToScoreService::validateFiles does, the service's limits read from its answer, the progress shown for a job,
-// and the dialog's texts in the seven languages. The dialog itself is tested in the browser (tests/e2e/leve.spec.ts).
+// where a PDF or images are converted (this computer or the service, item L23a4), and the dialog's texts in the seven
+// languages. The dialog itself is tested in the browser (tests/e2e/leve.spec.ts).
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LIMITS, baseName, categoryOf, checkFiles, limitsFrom, progressOf } from '../../leve/src/convertRules';
+import {
+  DEFAULT_LIMITS, HERE_TIMES, SERVICE_TIMES, baseName, categoryOf, checkFiles, hereSeconds, limitsFrom, pdfPagesGuess, progressOf, serviceSeconds, todayFrom,
+  whereToConvert, type WhereFacts,
+} from '../../leve/src/convertRules';
 import { CONVERT_TEXTS } from '../../leve/src/convertTexts';
 
 const MiB = 1024 * 1024;
@@ -65,6 +69,53 @@ describe('the progress of a job', () => {
     expect(progressOf({ id: 'x', state: 'running', estimate_s: 100, elapsed_s: 25 })).toEqual({ step: 'converting', share: 0.25, left: 75 });
     expect(progressOf({ id: 'x', state: 'running', estimate_s: 100, elapsed_s: 140 })).toEqual({ step: 'converting', share: null, left: 0 });
     expect(progressOf({ id: 'x', state: 'done' })).toEqual({ step: 'done' });
+  });
+});
+
+describe('where a PDF or images are converted (item L23a4)', () => {
+  const MB = 1e6;
+  // a computer that can, with homr/ kept, 10 Mbit/s, a service with no line and everything left today
+  const facts = (more: Partial<WhereFacts> = {}): WhereFacts => ({
+    here: true, pages: 1, missingBytes: 0, bytesPerSecond: 10e6 / 8, line: 0, left: { jobs: 10, units: 30 }, servicePageS: 20, ...more,
+  });
+
+  it('goes to the service when this browser cannot (no JSPI, a phone, too little memory, or no homr/ on the site)', () => {
+    expect(whereToConvert(facts({ here: false, line: 50 }))).toBe('service');
+    expect(whereToConvert(facts({ here: false, line: null }))).toBe('service');
+  });
+
+  it('goes to the service when its line is shorter, and here when it is longer', () => {
+    // one page: 35 s on the service with no line; 83 s here
+    expect(serviceSeconds(facts())).toBe(SERVICE_TIMES.startS + 20);
+    expect(hereSeconds(facts())).toBe(HERE_TIMES.startS + HERE_TIMES.pageS);
+    expect(whereToConvert(facts())).toBe('service');
+    expect(whereToConvert(facts({ line: 1 }))).toBe('here');
+    // the first time, the download counts (130 MB as stored, 84.5 with Brotli: about 68 s at 10 Mbit/s)
+    expect(Math.round(hereSeconds(facts({ missingBytes: 130 * MB })))).toBe(Math.round((130 * MB * HERE_TIMES.compressed) / (10e6 / 8)) + 83);
+    expect(whereToConvert(facts({ missingBytes: 130 * MB, line: 1 }))).toBe('service');
+    expect(whereToConvert(facts({ missingBytes: 130 * MB, line: 2 }))).toBe('here');
+    // more pages weigh more here (75 s) than there (20 s)
+    expect(whereToConvert(facts({ pages: 4, line: 2 }))).toBe('service');
+    expect(whereToConvert(facts({ pages: 4, line: 3 }))).toBe('here');
+  });
+
+  it('converts here when the service does not answer or has nothing left today', () => {
+    expect(whereToConvert(facts({ line: null }))).toBe('here');
+    expect(whereToConvert(facts({ left: { jobs: 0, units: 30 } }))).toBe('here');
+    expect(whereToConvert(facts({ pages: 3, left: { jobs: 2, units: 2 } }))).toBe('here');
+    expect(whereToConvert(facts({ left: null }))).toBe('service');
+  });
+
+  it('reads what is left today from GET /limits', () => {
+    expect(todayFrom({ today: { jobs: 6, units: 15, jobs_left: 4, units_left: 15 } })).toEqual({ jobs: 4, units: 15 });
+    expect(todayFrom({})).toBeNull();
+    expect(todayFrom(null)).toBeNull();
+  });
+
+  it('guesses the pages of a PDF by its page objects, and 1 when they are packed', () => {
+    const pdf = (body: string) => new TextEncoder().encode(`%PDF-1.4\n${body}\n%%EOF`);
+    expect(pdfPagesGuess(pdf('1 0 obj << /Type /Pages /Count 2 >> 2 0 obj << /Type /Page >> 3 0 obj <</Type/Page/Parent 1 0 R>>'))).toBe(2);
+    expect(pdfPagesGuess(pdf('1 0 obj << /Type /ObjStm /N 9 >> stream x endstream'))).toBe(1);
   });
 });
 

@@ -1,7 +1,7 @@
 # Item L23a3: homr 1.0.0 (with homr_patch.py, as on the conversion service) in Pyodide, on images already in Pyodide's
 # file system. What the service runs is `homr --no-title <images>` (run-engine.sh); this does the same as main() then,
-# without its arguments: no title (no OCR), no download of the models (onnxruntime.py fetches them), no PDF (the page
-# gives images). Returns the MusicXML text.
+# without its arguments: no title (no OCR), no download of the models (onnxruntime.py fetches them), and a PDF as the
+# pages PDFium drew in the browser (convert_pdf, item L23a4). Returns the MusicXML text.
 import os
 import sys
 import types
@@ -41,3 +41,23 @@ def convert(paths: list[str]) -> str:
     out = os.path.splitext(paths[0])[0] + '.musicxml'
     with open(out, encoding='utf-8') as f:
         return f.read()
+
+
+def convert_pdf(pdf_path: str, pages: list[tuple[str, int, int]]) -> str:
+    """A PDF whose pages PDFium drew in the browser (item L23a4, homr.worker.ts): each one a file of raw BGR pixels,
+    packed, as pypdfium2's page.render(scale=300 / 72) gives them. Then what homr's render_pdf_to_image (pdf_utils.py)
+    does with each bitmap: autocrop, a PNG next to the PDF (<name>.png, <name>_1.png...), and homr on those."""
+    import cv2
+    import numpy as np
+    from homr.autocrop import autocrop
+
+    prefix = os.path.splitext(pdf_path)[0]
+    paths = []
+    for i, (raw, width, height) in enumerate(pages):
+        with open(raw, 'rb') as f:
+            bgr = np.frombuffer(f.read(), dtype=np.uint8).reshape(height, width, 3).copy()
+        os.remove(raw)
+        out = f'{prefix}.png' if i == 0 else f'{prefix}_{i}.png'
+        cv2.imwrite(out, autocrop(bgr))
+        paths.append(out)
+    return convert(paths)

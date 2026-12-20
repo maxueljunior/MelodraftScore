@@ -18,9 +18,13 @@ import { CONVERTER_ADDRESS } from './addresses';
 import { appEvent, eventsAllowed } from './appEvents';
 import { convertOnDevice, decodeAudio, type DeviceRun } from './audioToScore';
 import { SAMPLE_RATE } from './basicPitch';
-import { ALL_SUFFIXES, DEFAULT_LIMITS, SUFFIXES, baseName, checkFiles, limitsFrom, progressOf, type Category, type Job, type Limits, type Refusal } from './convertRules';
+import {
+  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, baseName, checkFiles, limitsFrom, pdfPagesGuess, progressOf, todayFrom, whereToConvert,
+  type Category, type Job, type Limits, type Refusal,
+} from './convertRules';
 import { cn, ct } from './convertTexts';
 import { ask, button, makeDialog } from './dialog';
+import { HereError, canConvertHere, convertHereWithHomr, homrMissing, type HereRun } from './homrHere';
 import { clock, recordRate, recordTab, tabRecording, type RecordEnd, type RecordRefusal, type TabRecorder } from './tabRecorder';
 import { langTag } from './i18n';
 import { allowedName } from './workspaces';
@@ -45,6 +49,10 @@ interface Conversion {
   recorded?: boolean;
   /** a conversion on the device: where it is, and the model's windows done of all */
   device?: { run?: DeviceRun; step: 'reading' | 'preparing' | 'running'; done: number; total: number; began: number };
+  /** choosing between this computer and the service (a PDF or images, item L23a4) */
+  choosing?: boolean;
+  /** a PDF or images converted on this computer by homr (item L23a4): the first download, then each page */
+  here?: HereProgress;
   /** the score's name (Save as) */
   name: string;
   xhr?: XMLHttpRequest;
@@ -59,6 +67,19 @@ interface Conversion {
 }
 
 type Page = 'select' | 'record' | 'chosen' | 'progress' | 'ready';
+
+/** How a conversion on this computer goes: the bytes of the first download, then the page homr is on, when it began
+ *  it, and how long each page before it took. */
+interface HereProgress {
+  run?: HereRun;
+  step: 'download' | 'start' | 'page';
+  done: number;
+  total: number;
+  page: number;
+  pages: number;
+  began: number;
+  took: number[];
+}
 
 /** The sound of a tab being recorded (the record page): idle, the browser asking for the tab, or recording (from the
  *  sharing on; the seconds count from the first sound). */
@@ -75,6 +96,9 @@ interface Recording {
 let host: ConvertHost;
 let limits: Limits = DEFAULT_LIMITS;
 let limitsAsked = false;
+/** what the service has left today for this address, and its seconds a page (GET /limits), for where to convert */
+let today: { jobs: number; units: number } | null = null;
+let servicePageS = 20;
 let dialog: ReturnType<typeof makeDialog> | null = null;
 /** the files chosen, before Convert */
 let chosen: { files: File[]; category: Category; name: string; source?: Source; recorded?: boolean } | null = null;
@@ -120,11 +144,18 @@ function askLimits(): void {
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
     .then((body: unknown) => {
       limits = limitsFrom(body);
+      readToday(body);
       if (dialog && (page === 'select' || page === 'chosen')) render();
     })
     .catch(() => {
       limitsAsked = false;
     });
+}
+
+function readToday(body: unknown): void {
+  today = todayFrom(body);
+  const seconds = (body as { seconds?: { homr_page?: unknown } } | null)?.seconds?.homr_page;
+  if (typeof seconds === 'number' && seconds > 0) servicePageS = seconds;
 }
 
 // --- The texts of the desktop's warnings (ConvertFileToScoreScenario::showValidationError) and of the service's errors
@@ -419,7 +450,7 @@ function renderSelect(): void {
 
   const note = document.createElement('p');
   note.className = 'dlg-where';
-  note.textContent = ct('privacy');
+  note.textContent = ct(canConvertHere() ? 'privacyHere' : 'privacy');
   const cancel = button(ct('cancel'), 'btn');
   cancel.addEventListener('click', () => d.el.close());
   d.foot.append(note, cancel);
@@ -906,6 +937,16 @@ function showProgress(): void {
     setShare(1);
     return;
   }
+  if (c.choosing) {
+    status.textContent = ct('preparing');
+    detail.textContent = '';
+    setShare(null);
+    return;
+  }
+  if (c.here) {
+    showHere(c.here, status, detail, setShare);
+    return;
+  }
   if (c.device) {
     const at = c.device;
     status.textContent = ct(at.step === 'reading' ? 'reading' : at.step === 'preparing' ? 'preparing' : 'convertingHere');
@@ -963,6 +1004,15 @@ async function start(): Promise<void> {
     await convertHere(c);
     return;
   }
+  if (c.category !== 'audio' && (await whereFor(c)) === 'here') {
+    await convertHereByHomr(c);
+    return;
+  }
+  await send(c);
+}
+
+/** The files to the service, and then its line and the conversion (poll). */
+async function send(c: Conversion): Promise<void> {
   const form = new FormData();
   for (const file of c.files) form.append('file', file, file.name);
   const answer = await new Promise<{ status: number; body: Record<string, unknown> | null }>((resolve) => {
@@ -1003,6 +1053,123 @@ async function start(): Promise<void> {
     return;
   }
   await warn(serviceWarning(answer.body ?? {}));
+}
+
+/** Where a PDF or images go (convertRules.ts's whereToConvert): here when this browser can and the service would take
+ *  longer (its line now, GET /health), has nothing left today, or does not answer; the service otherwise. */
+async function whereFor(c: Conversion): Promise<'here' | 'service'> {
+  if (!canConvertHere()) return 'service';
+  c.choosing = true;
+  showProgress();
+  const query = (path: string) => fetch(`${CONVERTER_ADDRESS}${path}`, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(5000) })
+    .then((r) => (r.ok ? (r.json() as Promise<unknown>) : null))
+    .catch(() => null);
+  const [missing, health, limitsNow, pages] = await Promise.all([
+    homrMissing(),
+    query('/health'),
+    query('/limits'),
+    c.category === 'pdf' ? c.files[0].arrayBuffer().then((b) => pdfPagesGuess(new Uint8Array(b))) : Promise.resolve(c.files.length),
+  ]);
+  c.choosing = false;
+  if (limitsNow) readToday(limitsNow);
+  const h = health as { queued?: unknown; running?: unknown } | null;
+  const line = h && typeof h.queued === 'number' && typeof h.running === 'number' ? h.queued + h.running : null;
+  const downlink = (navigator as Navigator & { connection?: { downlink?: number } }).connection?.downlink;
+  return whereToConvert({
+    here: missing !== null,
+    pages,
+    missingBytes: missing ?? 0,
+    bytesPerSecond: downlink ? (downlink * 1e6) / 8 : DEFAULT_BYTES_PER_SECOND,
+    line,
+    left: today,
+    servicePageS,
+  });
+}
+
+/** A PDF or images converted on this computer (homrHere.ts): the first download, then page after page, and the
+ *  MusicXML. A refusal (pages, a file it cannot read) is the service's; when the converter breaks here (memory, a
+ *  browser that stopped it), the files go to the service instead. */
+async function convertHereByHomr(c: Conversion): Promise<void> {
+  const at: HereProgress = { step: 'start', done: 0, total: 0, page: 0, pages: 0, began: 0, took: [] };
+  c.here = at;
+  showProgress();
+  // (the time of the page homr is on moves the bar and what is left)
+  c.timer = window.setInterval(showProgress, 1000);
+  const maxPages = c.category === 'pdf' ? limits.pdf.maxPages : limits.images.maxFiles;
+  at.run = convertHereWithHomr(c.files, c.category === 'pdf' ? 'pdf' : 'image', maxPages, (step) => {
+    if (step.type === 'download') {
+      at.step = 'download';
+      at.done = step.done;
+      at.total = step.total;
+    } else if (step.type === 'start') {
+      at.step = 'start';
+    } else if (step.type === 'page') {
+      const time = performance.now();
+      if (at.page) at.took.push((time - at.began) / 1000);
+      at.step = 'page';
+      at.page = step.page;
+      at.pages = step.pages;
+      at.began = time;
+    }
+    showProgress();
+  });
+  let xml: string;
+  try {
+    xml = await at.run.done;
+  } catch (error) {
+    clearInterval(c.timer);
+    if (conversion !== c) return;
+    const e = error instanceof HereError ? error : new HereError('broke', String(error));
+    c.here = undefined;
+    if (e.code === 'too_many_pages') {
+      backToChosen(c);
+      await warn(serviceWarning({ error: 'too_many_pages', pages: e.pages, max_pages: maxPages }));
+    } else if (e.code === 'invalid_file') {
+      backToChosen(c);
+      await warn(serviceWarning({ error: 'invalid_file' }));
+    } else if (e.code === 'dont_recognize_notes') {
+      await failed(c, 'failed');
+    } else {
+      showProgress();
+      await send(c);
+    }
+    return;
+  }
+  clearInterval(c.timer);
+  if (conversion !== c) return;
+  await finish(c, new File([xml], `${c.name}.musicxml`, { type: 'application/vnd.recordare.musicxml+xml' }));
+}
+
+/** A length of time as "1 min 12 s" (Intl.DurationFormat: the browsers that convert here all have it). */
+function durationText(seconds: number): string {
+  const whole = Math.max(1, Math.round(seconds));
+  const Format = (Intl as unknown as { DurationFormat?: new (tag: string, options: object) => { format(d: object): string } }).DurationFormat;
+  const parts = whole >= 60 ? { minutes: Math.floor(whole / 60), seconds: whole % 60 } : { seconds: whole };
+  return Format ? new Format(langTag, { style: 'short' }).format(parts) : `${whole} s`;
+}
+
+/** The progress page while converting here: the first download (with its size), then the page homr is on, how long a
+ *  page takes here (the pages done, or the measure of L23a3 before the first), and what is left. */
+function showHere(at: HereProgress, status: HTMLElement, detail: HTMLElement, setShare: (share: number | null) => void): void {
+  if (at.step === 'download') {
+    const share = at.total ? at.done / at.total : 0;
+    status.textContent = ct('downloadingHere', Math.floor(share * 100));
+    detail.textContent = ct('downloadOnce', sizeText(at.total * HERE_TIMES.compressed));
+    setShare(share);
+    return;
+  }
+  if (at.step === 'start' || !at.pages) {
+    status.textContent = ct('startingHere');
+    detail.textContent = '';
+    setShare(null);
+    return;
+  }
+  const perPage = at.took.length ? at.took.reduce((a, b) => a + b, 0) / at.took.length : HERE_TIMES.pageS;
+  const inPage = (performance.now() - at.began) / 1000;
+  const left = Math.max(0, perPage - inPage) + (at.pages - at.page) * perPage;
+  status.textContent = ct('pageHere', at.page, at.pages);
+  detail.textContent = `${ct('pageTime', durationText(perPage))} ${left < 60 ? ct('leftShort') : ct('left', minutesText(left))}`;
+  setShare(Math.min(0.95, (at.page - 1 + Math.min(0.95, inPage / perPage)) / at.pages));
 }
 
 /** A conversion that did not start: the files chosen again, as they were. */
@@ -1178,7 +1345,7 @@ async function failed(c: Conversion, why: 'failed' | 'timeout' | 'broke' | 'lost
 async function cancelConversion(): Promise<void> {
   const c = conversion;
   if (!c) return;
-  const answer = await ask(ct('sureCancelConversion'), ct(c.device ? 'cancelLocalText' : 'cancelConversionText'), [
+  const answer = await ask(ct('sureCancelConversion'), ct(c.device || c.here ? 'cancelLocalText' : 'cancelConversionText'), [
     { label: ct('keepConverting'), value: 'keep', primary: true },
     { label: ct('yesCancel'), value: 'cancel' },
   ]);
@@ -1187,6 +1354,8 @@ async function cancelConversion(): Promise<void> {
   conversion = null;
   c.xhr?.abort();
   c.device?.run?.cancel();
+  clearInterval(c.timer);
+  c.here?.run?.cancel();
   if (c.job) void fetch(`${CONVERTER_ADDRESS}/jobs/${c.job.id}`, { method: 'DELETE', credentials: 'omit', keepalive: true }).catch(() => {});
   page = 'select';
   if (dialog) {

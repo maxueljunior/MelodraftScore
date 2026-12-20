@@ -6,6 +6,7 @@ import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin, type Rollup } from 'vite';
 import { AUDIO_FILES, HB_FILES, VIDEO_FILES, buildBrailleIndex, buildManifest, engineDir, engineFiles, hbDir, resDir, soundDir, videoDir } from '../tools/leve/manifest.mjs';
+import { homrDir } from '../tools/leve/homr-files.mjs';
 import { localHeaders } from '../tools/leve/pages-headers.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -20,6 +21,7 @@ const TYPES: Record<string, string> = {
   '.ttf': 'font/ttf',
   '.bin': 'application/octet-stream',
   '.mp4': 'video/mp4',
+  '.zip': 'application/zip',
 };
 
 function leveEngine(): Plugin {
@@ -63,6 +65,8 @@ function leveEngine(): Plugin {
           ['/export/', hbDir],
           // The video encoder and its resources for exporting an MP4 video.
           ['/video/', videoDir],
+          // homr in the browser, for File > Convert file… on a computer (item L23a4; tools/leve/homr-files.mjs).
+          ['/homr/', homrDir],
         ];
         for (const [prefix, root] of roots) {
           if (!path.startsWith(prefix)) continue;
@@ -97,6 +101,9 @@ function leveEngine(): Plugin {
         cpSync(file, join(out, name));
       }
       if (existsSync(soundDir)) cpSync(soundDir, join(out, 'sound'), { recursive: true });
+      // homr in the browser (item L23a4): without it, File > Convert file… sends every PDF and image to the service.
+      if (existsSync(join(homrDir, 'files.json'))) cpSync(homrDir, join(out, 'homr'), { recursive: true });
+      else if (process.env.CI) throw new Error('no .cache/leve/homr: run node tools/leve/homr-files.mjs');
     },
   };
 }
@@ -110,7 +117,8 @@ function preloadApp(): Plugin {
       order: 'post',
       handler(_html, ctx) {
         const bundle = ctx.bundle;
-        if (!bundle) return;
+        // (only the app's page: homr.html, the converter's frame, item L23a4, needs none of it)
+        if (!bundle || !ctx.filename.replace(/\\/g, '/').endsWith('/leve/index.html')) return;
         const chunks = Object.values(bundle).filter((file): file is Rollup.OutputChunk => file.type === 'chunk');
         const main = chunks.find((chunk) => chunk.facadeModuleId?.replace(/\\/g, '/').endsWith('/src/main.ts'));
         if (!main) throw new Error('no chunk for src/main.ts');
@@ -155,5 +163,11 @@ export default defineConfig({
   worker: { format: 'es' },
   server: { port: 5174 },
   preview: { port: 4174 },
-  build: { outDir: resolve(here, '../dist-leve'), emptyOutDir: true, target: 'es2022' },
+  build: {
+    outDir: resolve(here, '../dist-leve'),
+    emptyOutDir: true,
+    target: 'es2022',
+    // homr.html: the page of File > Convert file… that converts on this computer, in a hidden frame (item L23a4)
+    rollupOptions: { input: { index: resolve(here, 'index.html'), homr: resolve(here, 'homr.html') } },
+  },
 });

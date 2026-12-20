@@ -39,7 +39,21 @@ const LIGHT = [
   { name: 'zlib 1.3', license: 'Zlib', note: 'Copyright (C) 1995-2023 Jean-loup Gailly and Mark Adler.', files: [] },
   // Item L23e: File > Convert file…, audio that is not piano, converted on the device; downloaded only then.
   { name: 'Basic Pitch 0.4.0 (its model, nmp.onnx, and how it makes notes, rewritten in TypeScript)', license: 'Apache-2.0', note: 'Copyright 2022 Spotify AB. Downloaded only to convert audio that is not piano.', files: ['leve/src/models/basic-pitch-NOTICE.txt'] },
-  { name: 'ONNX Runtime Web 1.31.1 (onnxruntime-web), with the libraries built into its WebAssembly', license: 'MIT', note: 'Downloaded only to convert audio that is not piano.', files: ['leve/src/models/onnxruntime-LICENSE.txt', 'leve/src/models/onnxruntime-ThirdPartyNotices.txt'] },
+  { name: 'ONNX Runtime Web 1.31.1 (onnxruntime-web), with the libraries built into its WebAssembly', license: 'MIT', note: 'Downloaded only to convert audio that is not piano, or a PDF or images on a computer.', files: ['leve/src/models/onnxruntime-LICENSE.txt', 'leve/src/models/onnxruntime-ThirdPartyNotices.txt'] },
+  // Item L23a4: File > Convert file…, a PDF or images converted on a computer, by homr in the browser; downloaded only
+  // then (tools/leve/homr-files.mjs). The texts come from the wheels and packages it downloads (tools/leve/homr-licenses/),
+  // the weights' licence and CPython's from their repositories at the versions used, the MPL from mozilla.org.
+  { name: 'homr 1.0.0 (its Python code, with this project\'s changes, tools/leve/conversao/servico/homr_patch.py)', license: 'AGPL-3.0-only, with the homr app permission (its text is below)',
+    note: 'Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0. Its source, with the changes, is in this project\'s repository (tools/leve/homr-files.mjs puts it together).',
+    files: ['tools/leve/homr-licenses/homr-LICENSE', 'tools/leve/homr-licenses/homr-LICENSE_EXCEPTION.md'] },
+  { name: 'homr\'s model weights (made smaller: 8-bit weights, tools/leve/conversao/homr_int8.py)', license: 'CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/legalcode); the smaller weights are shared under the same licence',
+    note: 'homr model weights by the homr contributors, https://github.com/liebharc/homr, licensed under CC BY-SA 4.0.', files: ['tools/leve/homr-licenses/homr-LICENSE_WEIGHTS.md'] },
+  { name: 'Pyodide 314.0.8 (Python in WebAssembly), with CPython 3.14.2', license: 'MPL-2.0 (Pyodide); PSF-2.0 and the other licences of CPython (its text is below)', note: 'Downloaded only to convert a PDF or images on a computer.', files: ['tools/leve/homr-licenses/MPL-2.0.txt', 'tools/leve/homr-licenses/cpython-LICENSE.txt'] },
+  { name: 'NumPy 2.4.6 (Pyodide\'s build)', license: 'BSD-3-Clause, and the licences of the code inside it (below)', note: 'Downloaded only to convert a PDF or images on a computer.', files: ['tools/leve/homr-licenses/numpy-LICENSES.txt'] },
+  { name: 'OpenCV 4.11.0 (opencv-python 4.11.0.86, Pyodide\'s build), with the libraries built into it', license: 'Apache-2.0 (OpenCV); MIT (the opencv-python package); the others below', note: 'Downloaded only to convert a PDF or images on a computer.', files: ['tools/leve/homr-licenses/opencv-python-LICENSE.txt', 'tools/leve/homr-licenses/opencv-python-LICENSE-3RD-PARTY.txt'] },
+  { name: 'Pillow 12.2.0 (Pyodide\'s build)', license: 'MIT-CMU', note: 'Downloaded only to convert a PDF or images on a computer.', files: ['tools/leve/homr-licenses/pillow-LICENSE'] },
+  { name: 'typing_extensions 4.15.0', license: 'PSF-2.0', note: 'Downloaded only to convert a PDF or images on a computer.', files: ['tools/leve/homr-licenses/typing_extensions-LICENSE'] },
+  { name: 'PDFium (@embedpdf/pdfium 2.15.1, its WebAssembly build)', license: 'BSD-3-Clause and Apache-2.0 (PDFium); MIT (@embedpdf/pdfium)', note: 'Downloaded only to convert a PDF on a computer.', files: ['node_modules/@embedpdf/pdfium/LICENSE.pdfium', 'node_modules/@embedpdf/pdfium/LICENSE'] },
 ];
 /** The standard texts the lists above name. */
 const STANDARD = ['Apache-2.0', 'BSD-3-Clause', 'GPL-3.0-only', 'LGPL-3.0-only', 'MIT', 'OFL-1.1', 'Unicode-3.0', 'Zlib'];

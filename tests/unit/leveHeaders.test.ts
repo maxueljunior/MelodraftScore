@@ -51,9 +51,32 @@ describe("the app's security headers", () => {
       'https://converter.melodraft.com',
     ]);
     expect(policy('/assets/engineStart.worker-x.js')['script-src']).toEqual(["'self'", "'unsafe-eval'"]);
+    // (item L23a4: the app frames only its own page, the converter's)
+    expect(policy('/')['frame-src']).toEqual(["'self'"]);
+  });
+  it('make the converter\'s page cross-origin isolated on its own, framed only by the app (item L23a4)', () => {
+    const page = headersFor(rules, '/homr.html');
+    expect(page['x-frame-options']).toBe('SAMEORIGIN');
+    expect(policy('/homr.html')['frame-ancestors']).toEqual(["'self'"]);
+    expect(policy('/homr.html')['script-src']).toEqual(["'self'"]);
+    expect(page['content-security-policy']).not.toContain('google');
+    expect(page['document-isolation-policy']).toBe('isolate-and-require-corp');
+    expect(page['cross-origin-opener-policy']).toBe('same-origin');
+    expect(page['cross-origin-embedder-policy']).toBe('require-corp');
+    // its worker, and what it downloads (with the threads of onnxruntime-web)
+    const worker = headersFor(rules, '/assets/homr.worker-x.js');
+    expect(worker['cross-origin-embedder-policy']).toBe('require-corp');
+    expect(policy('/assets/homr.worker-x.js')['connect-src']).toEqual(["'self'"]);
+    expect(policy('/assets/homr.worker-x.js')['script-src']).toEqual(["'self'", "'unsafe-eval'"]);
+    expect(headersFor(rules, '/homr/ort/ort-wasm-simd-threaded.mjs')['cross-origin-embedder-policy']).toBe('require-corp');
+    // nothing else of the app gets them
+    for (const path of ['/', '/index.html', '/assets/main-x.js', '/assets/engineStart.worker-x.js']) {
+      expect(headersFor(rules, path)['cross-origin-embedder-policy'], path).toBeUndefined();
+      expect(headersFor(rules, path)['document-isolation-policy'], path).toBeUndefined();
+    }
   });
   it('fit the pages, which have no inline script, style or event of their own', () => {
-    for (const file of ['leve/index.html', 'leve/public/404.html']) {
+    for (const file of ['leve/index.html', 'leve/homr.html', 'leve/public/404.html']) {
       const html = read(file).replace(/<!--[\s\S]*?-->/g, '');
       expect(html, file).not.toMatch(/<style|\sstyle=|\son[a-z]+=|javascript:/i);
       expect([...html.matchAll(/<script\b([^>]*)>/g)].every((tag) => /\ssrc=/.test(tag[1])), file).toBe(true);

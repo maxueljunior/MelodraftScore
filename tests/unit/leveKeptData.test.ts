@@ -207,7 +207,9 @@ describe('the app at its two addresses', () => {
   it('is not for search engines, and keeps the link between its windows', () => {
     const rules = read('leve/public/_headers').replace(/^#.*$/gm, '');
     expect(rules).toMatch(/^\/\*\r?\n {2}X-Robots-Tag: noindex\r?$/m);
-    expect(rules).not.toMatch(/Cross-Origin-/i);
+    // (only the converter's own frame, its worker and its files are cross-origin isolated: item L23a4)
+    const blocks = rules.split(/\r?\n(?=\/)/).filter((block) => /Cross-Origin-/i.test(block));
+    expect(blocks.map((block) => block.split(/\r?\n/)[0].trim())).toEqual(['/homr.html', '/assets/homr.worker-*', '/homr/*']);
     expect(read('leve/index.html')).toContain('<meta name="robots" content="noindex" />');
   });
 

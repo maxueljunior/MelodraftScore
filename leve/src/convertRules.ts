@@ -114,3 +114,59 @@ export function progressOf(job: Job): { step: 'waiting'; ahead: number; startsIn
   }
   return { step: job.state };
 }
+
+// --- Where a PDF or images are converted (item L23a4): on this computer, by homr in the browser (homrHere.ts), or on
+// the service. The service is faster when it has no line (about 20 s a page there, 65 to 82 s here, item L23a3), so
+// the browser is for when the service's line would take longer, when the service has nothing left for today, or when
+// it does not answer; and only where the browser can (homrHere's canConvertHere: JSPI, a computer, enough memory).
+
+/** What the choice goes by. */
+export interface WhereFacts {
+  /** this browser can convert here, and the site has homr/ */
+  here: boolean;
+  pages: number;
+  /** what is still to download the first time, in bytes as stored (0 once kept) */
+  missingBytes: number;
+  /** the speed the browser says it downloads at, in bytes a second */
+  bytesPerSecond: number;
+  /** conversions waiting or running on the service (GET /health); null when it does not answer */
+  line: number | null;
+  /** what is left today for this address (GET /limits); null when not known */
+  left: { jobs: number; units: number } | null;
+  /** the service's seconds a page for homr (GET /limits) */
+  servicePageS: number;
+}
+
+/** The times measured (L23a3, L23b): here, 3 to 4 s to open Python and 4 to prepare the models, and 65 to 82 s a page with
+ *  4 threads; homr/ is about 0.65 of its size with Brotli (84.6 MB of 129.5). On the service, about 15 s to start and, for
+ *  each conversion ahead in its line, about 90 s (two pages of homr take about 51 s; audio takes longer). */
+export const HERE_TIMES = { startS: 8, pageS: 75, compressed: 0.65 };
+export const SERVICE_TIMES = { startS: 15, jobS: 90 };
+/** The speed when the browser does not say (navigator.connection.downlink, which Chrome rounds and caps at 10 Mbit/s). */
+export const DEFAULT_BYTES_PER_SECOND = 10e6 / 8;
+
+export const hereSeconds = (f: Pick<WhereFacts, 'pages' | 'missingBytes' | 'bytesPerSecond'>): number =>
+  (f.missingBytes * HERE_TIMES.compressed) / Math.max(1, f.bytesPerSecond) + HERE_TIMES.startS + f.pages * HERE_TIMES.pageS;
+
+export const serviceSeconds = (f: Pick<WhereFacts, 'pages' | 'line' | 'servicePageS'>): number =>
+  f.line === null ? Infinity : SERVICE_TIMES.startS + f.pages * f.servicePageS + f.line * SERVICE_TIMES.jobS;
+
+export function whereToConvert(f: WhereFacts): 'here' | 'service' {
+  if (!f.here) return 'service';
+  if (f.left && (f.left.jobs < 1 || f.left.units < f.pages)) return 'here';
+  return serviceSeconds(f) <= hereSeconds(f) ? 'service' : 'here';
+}
+
+/** What is left today, from GET /limits (its "today"). */
+export function todayFrom(body: unknown): { jobs: number; units: number } | null {
+  const today = (typeof body === 'object' && body ? (body as Record<string, unknown>).today : null) as Record<string, unknown> | null;
+  if (!today || typeof today.jobs_left !== 'number' || typeof today.units_left !== 'number') return null;
+  return { jobs: today.jobs_left, units: today.units_left };
+}
+
+/** How many pages a PDF seems to have, for the choice only (homr counts them for real): its page objects, when they are
+ *  not packed in compressed streams; 1 otherwise. */
+export function pdfPagesGuess(bytes: Uint8Array): number {
+  const text = new TextDecoder('latin1').decode(bytes);
+  return Math.max(1, (text.match(/\/Type\s*\/Page(?![a-zA-Z])/g) ?? []).length);
+}

@@ -163,6 +163,25 @@ jobs:
           key: ${{ needs.changes.outputs.engine-key }}
           fail-on-cache-miss: true
       - run: npm ci --no-audit --no-fund
+      # homr in the browser, for File > Convert file… on a computer (item L23a4 of docs/LEVE.md): Pyodide and its
+      # packages, homr's code and its models in 8 bits (made from homr's own with Python, and checked byte for byte
+      # against the ones measured). Kept, and made again only when what makes it changes.
+      - id: homr
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/leve/homr
+          key: homr-${{ hashFiles('tools/leve/homr-files.mjs', 'tools/leve/conversao/homr_int8.py', 'tools/leve/conversao/servico/homr_patch.py', 'tools/leve/conversao/homr-web/*.py', 'package-lock.json') }}
+      - if: steps.homr.outputs.cache-hit != 'true'
+        name: Prepare homr in the browser
+        run: |
+          python3 -m venv .cache/leve/homr-py
+          .cache/leve/homr-py/bin/pip install -q onnx==1.24.0 numpy==2.5.5
+          HOMR_PYTHON=.cache/leve/homr-py/bin/python node tools/leve/homr-files.mjs
+      - if: steps.homr.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/leve/homr
+          key: ${{ steps.homr.outputs.cache-primary-key }}
       - run: npm test
       - run: npm run build:leve
       - run: node tools/leve/check-pages-limits.mjs dist-leve

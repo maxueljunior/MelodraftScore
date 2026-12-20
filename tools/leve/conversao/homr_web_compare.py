@@ -2,6 +2,7 @@
 # last run of L23d3, .cache/conversao/l23d3/outfinal/, or another folder of the same names), and gives the note of each
 # against the transcription (evalxml.py, as in L23d to L23d3: by measure, pitch and duration).
 #   python -I homr_web_compare.py [<results folder>] [<python folder>]
+# The Python folder has <test>/in0.musicxml (outfinal), or <test>.<anything>.musicxml (int8py-cmp, item L23a4).
 # "same music": equal once the comments with the position in the image (<!-- imgpos: x, y -->, which homr writes for
 # each note and which no reader uses) are taken out; those positions are counted apart ("positions off").
 import glob
@@ -41,7 +42,7 @@ def main() -> None:
     for path in sorted(glob.glob(os.path.join(results, '*.musicxml'))):
         test, variant = os.path.basename(path).split('.', 1)
         variant = variant.rsplit('.', 1)[0]
-        theirs = glob.glob(os.path.join(python, test, 'in0.musicxml'))
+        theirs = glob.glob(os.path.join(python, test, 'in0.musicxml')) or glob.glob(os.path.join(python, f'{test}.*.musicxml'))
         if not theirs:
             print(test, variant, 'no Python result')
             continue

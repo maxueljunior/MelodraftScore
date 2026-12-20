@@ -470,6 +470,8 @@ test.describe('light version', () => {
       asked.push(`${request.method()} ${pathname}`);
       const json = (status: number, body: unknown) =>
         route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
+      // (no line: on a computer that could convert it, the service is quicker; item L23a4)
+      if (pathname === '/health') return json(200, { ok: true, queued: 0, running: 0 });
       if (pathname === '/limits') {
         return json(200, {
           pdf: { max_files: 1, max_bytes: 75 * 1024 * 1024, max_pages: { homr: 10, audiveris: 50 } },
@@ -598,6 +600,79 @@ test.describe('light version', () => {
     await expect(page.locator('#cv-rate')).toHaveCount(0);
   });
 
+  // Item L23a4: on a computer whose browser can (JavaScript Promise Integration: Chromium), a PDF or images go to homr in
+  // the browser when the service's line would take longer: in a hidden frame of its own, cross-origin isolated, which
+  // downloads the converter the first time only. A blank page has no music, as on the service.
+  test('converts a PDF on this computer when the service has a line, and keeps what it downloaded', async ({ page, context }) => {
+    test.setTimeout(300_000);
+    const SERVICE = 'https://converter.melodraft.com';
+    const asked: string[] = [];
+    await page.route(`${SERVICE}/**`, (route) => {
+      const { pathname } = new URL(route.request().url());
+      asked.push(`${route.request().method()} ${pathname}`);
+      const json = (status: number, body: unknown) =>
+        route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
+      if (pathname === '/health') return json(200, { ok: true, queued: 10, running: 1 });
+      return json(404, { error: 'not_found' });
+    });
+    const downloaded: string[] = [];
+    context.on('request', (request) => downloaded.push(new URL(request.url()).pathname));
+    const converter = () => downloaded.filter((path) => path === '/homr.html' || path.startsWith('/homr/'));
+    await start(page);
+    const dialog = page.locator('#convert-dlg');
+    const question = page.locator('#ask-dlg');
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    await page.getByRole('menuitem', { name: 'Convert file…' }).click();
+    // (where it goes, said before anything is chosen; nothing of the converter downloaded yet)
+    await expect(dialog).toContainText('PDF e imagens são convertidos neste computador ou, quando for mais rápido, pelo serviço de conversão');
+    expect(converter()).toEqual([]);
+
+    // A PDF of one blank page (PDFium mends its missing cross-reference table)
+    const pdf = {
+      name: 'branco.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n'),
+    };
+    let chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
+    await (await chooser).setFiles(pdf);
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    // The first time: the download, with how much
+    await expect(dialog.getByRole('status')).toContainText('Baixando o conversor para este computador', { timeout: 30_000 });
+    await expect(dialog).toContainText('Só na primeira vez: cerca de');
+    await expect(dialog).toContainText('Depois, este navegador o guarda.');
+    // In a frame of its own, cross-origin isolated (the app is not)
+    await expect.poll(() => page.frames().some((f) => f.url().endsWith('/homr.html'))).toBe(true);
+    const frame = page.frames().find((f) => f.url().endsWith('/homr.html'))!;
+    await expect.poll(() => frame.evaluate(() => crossOriginIsolated)).toBe(true);
+    expect(await page.evaluate(() => crossOriginIsolated)).toBe(false);
+    // Then page after page, with the time a page takes here; a blank page has no music
+    await expect(dialog.getByRole('status')).toHaveText('Convertendo neste computador: página 1 de 1', { timeout: 120_000 });
+    await expect(dialog).toContainText('Cada página leva cerca de');
+    await expect(question).toContainText('Erro ao processar a partitura', { timeout: 180_000 });
+    await expect(question).toContainText('Não conseguimos converter ‘branco’.');
+    await question.getByRole('button', { name: 'OK' }).click();
+    await expect(page.locator('iframe')).toHaveCount(0);
+    expect(converter().some((path) => path.startsWith('/homr/models/'))).toBe(true);
+
+    // Again: nothing downloaded a second time (the modules the browser imports are only asked whether they changed)
+    const before = downloaded.length;
+    chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
+    await (await chooser).setFiles(pdf);
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(dialog.getByRole('status')).toHaveText('Convertendo neste computador: página 1 de 1', { timeout: 120_000 });
+    expect(downloaded.slice(before).filter((path) => /^\/homr\/models\/|\.(whl|wasm|zip)$/.test(path))).toEqual([]);
+    // Cancel conversion stops it
+    await dialog.getByRole('button', { name: 'Cancelar a conversão' }).click();
+    await expect(question).toContainText('O processamento será cancelado.');
+    await question.getByRole('button', { name: 'Sim, cancelar' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'select');
+    await expect(page.locator('iframe')).toHaveCount(0);
+    // (nothing went to the service: it was only asked about its line)
+    expect(asked.filter((a) => !/^GET \/(health|limits)$/.test(a))).toEqual([]);
+  });
+
   // Item L23e: audio that is not piano is converted on the device by Basic Pitch (ONNX Runtime and its model, downloaded
   // only then), never sent to the service; the dialog asks what plays in the audio first.
   test('converts audio that is not piano on the device, and the MIDI it makes opens in a new tab', async ({ page, context }) => {
@@ -652,7 +727,8 @@ test.describe('light version', () => {
     const question = page.locator('#ask-dlg');
     await page.getByRole('menuitem', { name: 'Arquivo' }).click();
     await page.getByRole('menuitem', { name: 'Convert file…' }).click();
-    await expect(dialog).toContainText('o áudio de outros instrumentos é convertido neste aparelho');
+    // (on a computer that can, PDF and images may also be converted here: item L23a4)
+    await expect(dialog).toContainText(/[oO] áudio de outros instrumentos é convertido neste aparelho/);
     let chooser = page.waitForEvent('filechooser');
     await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
     await (await chooser).setFiles(wav);

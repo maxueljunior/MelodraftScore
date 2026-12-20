@@ -23,8 +23,10 @@
     "test:linux": "node tools/leve/test-linux.mjs"
   },
   "dependencies": {
+    "@embedpdf/pdfium": "2.15.1",
     "fflate": "0.8.3",
     "onnxruntime-web": "1.31.1",
+    "pyodide": "314.0.8",
     "verovio": "6.4.1"
   },
   "devDependencies": {
