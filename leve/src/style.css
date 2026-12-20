@@ -1640,6 +1640,30 @@ body.dropping .drop {
   text-decoration: underline dotted;
   text-underline-offset: 3px;
 }
+/* Item L23i: a word beside a title (File > Convert file…'s "New"), a catalogue label in the accent ink, inverted with its
+   row */
+.mi .k:has(.m-badge) {
+  opacity: 1;
+}
+.m-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid var(--accent-ink);
+  color: var(--accent-ink);
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  font-variation-settings: 'wdth' 112;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+.mi:is(:hover, :focus) .m-badge {
+  border-color: currentColor;
+  color: inherit;
+}
+html:is(:lang(ja), :lang(zh)) .m-badge {
+  letter-spacing: 0;
+}
 /* A submenu opened in its menu's place (a phone): the first row, with the submenu's title, goes back. */
 .mi.back {
   font-weight: 700;

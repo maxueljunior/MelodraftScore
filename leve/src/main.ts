@@ -7,6 +7,7 @@
 import { loadImages, qimageDpi, wholeFontOf, type DrawPage } from './draw';
 import { EngineClient, engineCancelled, engineDownloadFailed, engineReadError, engineRestarted } from './engineClient';
 import { setAccept } from './fileAccept';
+import { startConvertBand, type ConvertBand } from './convertBand';
 import { addFont } from './fonts';
 import { ACTIONS, CELL_ACTIONS, UNDO_TITLES } from './actionData';
 import { KEPT_SUFFIX, OLD_ADDRESS } from './addresses';
@@ -2743,11 +2744,15 @@ for (const sel of $$('[data-title-sel]')) {
 
 // --- Areas: Home, Score, Publish
 
+/** Item L23i: Home's band of Convert file (set at the start, below) */
+let convertBandShow: ConvertBand | null = null;
+
 function setArea(area: 'home' | 'score'): void {
   if (area === 'score' && !current) return;
   closeMenus();
   app.dataset.area = area;
   if (area === 'home') void renderRecent();
+  if (area === 'home') convertBandShow?.shown();
   setAreaButtons();
   showPanel();
   resetToolbars();
@@ -6893,6 +6898,8 @@ function itemFor(code: string, label: string, ownShortcut?: string, checkable = 
     hint: enabled ? undefined : (command.why?.() ?? t('notYet')),
     checked: checkable || command.checked ? (command.checked?.() ?? false) : undefined,
     run: command.run,
+    // Item L23i: the function most awaited, marked in the File menu
+    badge: code === 'file-convert-to-score' ? t('newBadge') : undefined,
   };
 }
 
@@ -7482,7 +7489,9 @@ narrow.addEventListener('change', () => {
 // Skip, the cross and Finish keep it from coming back by itself; Help, Home's strip and the Learn page open it again.
 
 const GUIDE_STORE = 'leve.guide';
-type GuideStore = { seen?: 1; stripHidden?: 1 };
+/** (item L23i: `convertHidden`, Home's band of Convert file hidden by its cross, kept here and not under a key of its own,
+ *  so what the app keeps in the browser stays as the cookie policy lists it) */
+type GuideStore = { seen?: 1; stripHidden?: 1; convertHidden?: 1 };
 function guideStore(): GuideStore {
   try {
     return JSON.parse(localStorage.getItem(GUIDE_STORE) ?? '{}') as GuideStore;
@@ -7555,6 +7564,24 @@ $('#guide-strip-hide').addEventListener('click', () => {
   // (the keyboard goes on to the next thing on the page, the drop zone's line has none: the page's own button)
   $('#new-score').focus();
 });
+
+// Item L23i: Home's band of File > Convert file… (convertBand.ts), over everything else under the heading; its cross
+// hides it for good, and the function stays in the File menu, where the band's line says it is
+const convertBand = $('#convert-band');
+void menuEntryTitle('file-convert-to-score').then((title) => {
+  const place = `${plain(t('menuFile'))} > ${noDots(title)}`;
+  $('#cvb-where').textContent = t('cvbWhere', place);
+  $('#cvb-hide').setAttribute('aria-label', t('cvbHide', place));
+  $('#cvb-hide').title = t('cvbHide', place);
+});
+convertBand.hidden = !!guideStore().convertHidden;
+$('#cvb-go').addEventListener('click', () => openConvert());
+$('#cvb-hide').addEventListener('click', () => {
+  keepGuideStore({ convertHidden: 1 });
+  convertBand.hidden = true;
+  $('#new-score').focus();
+});
+convertBandShow = startConvertBand(convertBand, { photo: t('cvbPhoto'), pdf: t('cvbPdf'), audio: t('cvbAudio'), score: t('cvbScore') }, () => openConvert());
 
 // --- Start
 

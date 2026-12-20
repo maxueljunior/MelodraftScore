@@ -457,6 +457,76 @@ test.describe('light version', () => {
     await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES));
   });
 
+  // Item L23i: Home's band of File > Convert file…: its pass of a photo, a PDF and a recording under the line, once; its
+  // button opens the dialog; the File menu marks the function as new; the cross hides the band for good, and the
+  // function stays in the menu
+  test('Home shows the band of Convert file, which opens it, and its cross hides it for good', async ({ page }) => {
+    await start(page);
+    const band = page.locator('#convert-band');
+    await expect(band).toBeVisible();
+    await expect(band.getByRole('heading', { name: 'Foto, PDF ou áudio viram partitura' })).toBeVisible();
+    await expect(band).toContainText('o Melodraft escreve as notas e abre a partitura numa aba nova');
+    await expect(page.locator('#cvb-where')).toHaveText('Também em Arquivo > Convert file');
+    // The drawing: three sheets on each side of the line, hidden from screen readers; the pass runs by itself, once
+    const stage = band.locator('.cvb-stage');
+    await expect(stage).toHaveAttribute('aria-hidden', 'true');
+    await expect(stage.locator('.cvb-in .cvb-sheet')).toHaveCount(3);
+    await expect(stage.locator('.cvb-out .cvb-sheet')).toHaveCount(3);
+    await expect(stage.locator('.cvb-in .cvb-tag')).toHaveText(['Foto', 'PDF', 'Áudio']);
+    await expect(band.locator('.cvb')).toBeVisible();
+    await expect(band).toHaveClass(/cvb-run/);
+    const passed = await stage.locator('.cvb-out .cvb-track').evaluate((el) => el.getAnimations().map((a) => a.effect?.getComputedTiming().duration));
+    expect(passed).toEqual([4600]);
+    // The picture is the app's own engraving, small
+    const picture = await page.evaluate(() => performance.getEntriesByType('resource').find((r) => /convert-band[^/]*\.webp$/.test(r.name)) as PerformanceResourceTiming | undefined);
+    expect(picture).toBeTruthy();
+    expect(picture!.encodedBodySize).toBeLessThan(10_000);
+
+    // The button opens File > Convert file…
+    await band.getByRole('button', { name: 'Converter um arquivo' }).click();
+    const dialog = page.locator('#convert-dlg');
+    await expect(dialog.getByRole('heading', { name: 'Converter um arquivo em partitura' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+
+    // The File menu: the item keeps MuseScore's name, with "Novo" beside it
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    const item = page.getByRole('menuitem', { name: 'Convert file…', exact: true });
+    await expect(item).toBeVisible();
+    await expect(item.locator('.m-badge')).toHaveText('Novo');
+    await expect(item).toHaveAttribute('aria-description', 'Novo');
+    await page.keyboard.press('Escape');
+
+    // The cross hides it, also after a reload
+    await expect(page.locator('#cvb-hide')).toHaveAccessibleName('Esconder (continua em Arquivo > Convert file)');
+    await page.locator('#cvb-hide').click();
+    await expect(band).toBeHidden();
+    await expect(page.locator('#new-score')).toBeFocused();
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await expect(band).toBeHidden();
+  });
+
+  // Item L23i: with reduced motion the band stands at rest, the photo half read and half engraved
+  test('the band of Convert file stands still with reduced motion', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.goto(url);
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    const band = page.locator('#convert-band');
+    await expect(band).toBeVisible();
+    await page.waitForTimeout(600);
+    await expect(band).not.toHaveClass(/cvb-run/);
+    const moving = await band.evaluate((el) => el.getAnimations({ subtree: true }).length);
+    expect(moving).toBe(0);
+    // (on a phone the button takes the band's width, and the band its column's)
+    const go = await band.getByRole('button', { name: 'Converter um arquivo' }).boundingBox();
+    const box = await band.boundingBox();
+    expect(go!.width).toBeGreaterThan(box!.width - 60);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+    await context.close();
+  });
+
   // Item L23c: File > Convert file… (the desktop's ConvertFileToScoreDialog), with the conversion service of L23b played
   // here: what it refuses, the line, a conversion cancelled, one that fails, and one whose score opens in a new tab.
   test('converts a PDF into a score with the conversion service, through its line, its refusals and a cancel', async ({ page }) => {

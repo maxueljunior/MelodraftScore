@@ -3,6 +3,7 @@
 // which only runs once the texts are here, so nothing shows in another language first.
 import './style.css';
 import './consent.css'; // (here, with the first style sheet: in main.ts it would be one more file to wait for)
+import './convertBand.css'; // (item L23i, Home's band of Convert file: the same)
 import { isBringing } from './addresses';
 import { startAppearance } from './appearance';
 import { localeReady } from './i18n';

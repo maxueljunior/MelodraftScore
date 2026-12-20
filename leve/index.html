@@ -323,6 +323,22 @@
             <button class="btn" type="button" id="new-score" data-new-score><svg class="i" aria-hidden="true"><use href="#i-new" /></svg><span data-t="newScore"></span></button>
             <button class="btn go" type="button" id="open" data-t="openOther"></button>
           </div>
+          <!-- Item L23i: the band of File > Convert file… (convertBand.ts fills the stage); its cross hides it, and the
+               function stays in the File menu -->
+          <section class="cvb-box" id="convert-band" aria-labelledby="cvb-h" hidden>
+            <div class="cvb dark">
+              <div class="cvb-stage ink-island" aria-hidden="true"></div>
+              <div class="cvb-words">
+                <h2 id="cvb-h" data-t="cvbTitle"></h2>
+                <p data-t="cvbText"></p>
+                <div class="cvb-act">
+                  <button class="btn cvb-go" type="button" id="cvb-go" data-t="cvbGo"></button>
+                  <span class="cvb-where" id="cvb-where"></span>
+                </div>
+              </div>
+              <button class="b ic cvb-hide" type="button" id="cvb-hide"><svg class="i" aria-hidden="true"><use href="#i-close" /></svg></button>
+            </div>
+          </section>
           <table class="tbl" id="recent" hidden>
             <thead><tr><th></th><th class="lab" data-t="name"></th><th class="lab" data-t="modified"></th><th class="lab c3" data-t="pages"></th></tr></thead>
             <tbody></tbody>
