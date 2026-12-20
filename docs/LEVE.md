@@ -71,7 +71,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Análise e detalhe de cada parte: registro, "Análise: Converter arquivo".*
 
-- [ ] **L23a3. O resto do homr no navegador, no computador [Opus]**: os modelos já rodam lá (L23a); falta a parte sem modelos (OpenCV e numpy: Pyodide ou porte), numa página com COOP e COEP para 4 núcleos, e o peso (152 MB; ver int8). Mesma nota.
+- [ ] **L23a4. O homr da L23a3 no Converter arquivo, no computador [Opus]**: numa página própria com COOP e COEP, modelos de 8 bits (84,6 MB, guardados depois da 1ª vez), o PDF desenhado no navegador e as licenças; a VPS sem JSPI, no celular e quando a fila for menor (registro, L23a3). Mesma nota.
 - [ ] **L23a2. O tempo da L23a num iPhone (com o usuário) [Opus]**: com a página de teste da L23a (registro, L23a).
 - [ ] **L23g. "Ruim": o que deu errado, por escrito [Opus]**: no app de mesa, depois de "Bad" vem um texto para contar o que deu errado; aqui só vão "Boa" e "Ruim" como evento (L23c). Pede um lugar no serviço para guardar o texto, sem nome e sem a partitura (registro, L23c).
 

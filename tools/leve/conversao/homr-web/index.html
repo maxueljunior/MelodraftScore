@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Converter no aparelho: homr inteiro</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="homr.css">
+<script type="module" src="pagina.mjs"></script>
+</head>
+<body>
+<main>
+  <h1>Converter no aparelho: homr inteiro</h1>
+  <p>Lê uma foto ou imagem de partitura neste computador, com o homr inteiro (o Python dele e os modelos), como o
+    serviço de conversão faz, e compara com o que o homr deu fora do navegador. Leva de meio minuto a alguns minutos por
+    página.</p>
+  <form id="form">
+    <label for="doc">Teste</label>
+    <select id="doc" name="doc"></select>
+    <label for="file">Ou uma imagem sua</label>
+    <input type="file" id="file" accept="image/jpeg,image/png" multiple>
+    <label for="threads">Núcleos para os modelos</label>
+    <select id="threads" name="threads">
+      <option value="4">4</option>
+      <option value="1">1</option>
+    </select>
+    <label for="models">Modelos</label>
+    <select id="models" name="models">
+      <option value="fp32">Originais (32 bits)</option>
+      <option value="int8">Reduzidos (8 bits)</option>
+    </select>
+    <button type="submit" id="go">Converter</button>
+  </form>
+  <p id="status" role="status" aria-live="polite">Escolha o teste ou uma imagem e clique em Converter.</p>
+  <section id="out" hidden>
+    <h2>Resultado</h2>
+    <table id="table"><tbody></tbody></table>
+    <p><a id="download" download="partitura.musicxml">Baixar o MusicXML</a></p>
+    <h2>Para copiar</h2>
+    <pre id="json"></pre>
+    <button type="button" id="copy">Copiar o resultado</button>
+  </section>
+</main>
+</body>
+</html>

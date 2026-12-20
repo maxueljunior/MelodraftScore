@@ -6167,3 +6167,44 @@ The captured sound against the WAV, aligned: gain 0.9995, 61 to 67 dB signal to 
 not with 32000 Hz mono (59.3%). An earlier run with the tab's WAV streamed from the server: a 42 ms stop of the tab near
 30 s in both demos (zeros, the rest 42 ms later; strings 57.3%). Headless
 Chrome records silence from the tab. Conversion, from Convert to the MIDI: 6.6 s (strings), 5.0 s (brass), as a file.
+
+### L23a3: the whole of homr in the browser (2026-12-20)
+
+homr 1.0.0 with `homr_patch.py` (as on the service) runs whole in one worker of a page with COOP and COEP
+(`crossOriginIsolated` true): its Python code in Pyodide 314.0.8 (Python 3.14, numpy 2.4.6, OpenCV 4.11.0.86, Pillow 12.2.0
+from Pyodide's distribution) and its models in onnxruntime-web 1.31.1, 4 threads. `onnxruntime.py` is the part of
+onnxruntime's Python API homr uses (sessions, `io_binding`, `OrtValue`); Python waits for each model with `run_sync`
+(JavaScript Promise Integration, Chrome 137 and newer); the decoder's cache stays in JavaScript. `--no-title`, no PDF: the
+page takes images; for a PDF, the pages pdfium drew on the run outside. `tools/leve/conversao/`: `homr-web/`,
+`homr-web-prepare.mjs`, `homr-web-measure.mjs`, `homr_web_compare.py`, `homr_int8.py`. This computer (Ryzen 7 7735HS),
+Chrome 159 headless, a new profile per run, served by `serve.mjs` (Brotli 11) on this machine.
+
+**Same note.** The 19 tests of L23d3's last run (outside: Python 3.12, onnxruntime 1.32, OpenCV 5.1), 25 pages. Without the
+`<!-- imgpos -->` comments (the position of each note in the image: half of them move 1 to 10 px), 13 MusicXML are the same;
+6 differ by a near tie (a `ppp` for a `pp`, a slur, a dynamic, a rest or a tied note of a second voice). The note by bar,
+pitch and duration (`evalxml.py`) is the same on 18; `metais` 99.3% instead of 99.4%, the same near tie as L23a's browser
+reading and the VPS (L23b). OpenCV 4.11 outside the browser gives `coral` byte for byte as 5.1: the differences are not
+OpenCV's version. 1 thread gives the same as 4.
+
+| test | pages | note, browser = Python | browser, 4 threads (models / Python part) |
+|---|---|---|---|
+| photos, 7 (sheet-music-photos) | 1 each | 98.5% to 100%, all the same | 65 to 82 s (43 to 59 / 13 to 19 s) |
+| scans of the same, 7 | 1 each | 96.4% to 100%, all the same | 65 to 82 s |
+| `coral`, `piano` (demos), `piano` photo simulated | 2 | 100%, 96.7%, 96.5% | 93, 119, 94 s |
+| `cordas`, `metais` | 4 | 100%; 99.3% (Python 99.4%) | 191, 165 s (137, 116 / 48, 42 s) |
+
+- Gallagher p1 photo: 82 s with 4 threads (segnet 15 s, encoder 9 s, decoder 33 s in 678 steps, Python 15 s), 127 s with
+  1. Before it, 3 to 4 s to start Pyodide and its packages and 4 s to make the sessions (files already here: no network
+  wait). Outside the browser here (16 threads) 30 to 48 s a page; the VPS 51 s for 2 pages (L23b).
+- Memory: Chrome's private memory (all its processes, sampled each 0.7 s), peak less before: 1.44 to 1.74 GB.
+  `measureUserAgentSpecificMemory` leaves the worker out (2 MB).
+- Download (Brotli 11, as served): Pyodide 20.1 MB (core 9.6 MB wasm and the stdlib, numpy, OpenCV, Pillow), onnxruntime-web
+  2.5 MB, homr's code 0.12 MB, the models 138.4 MB: 161.1 MB.
+
+**Smaller models (`homr_int8.py`).** Each weight of a Conv, Gemm or MatMul of 1024 values or more as 8-bit integers, a scale
+per output channel, a DequantizeLinear in front; the decoder is already 8-bit (homr's MatMulInteger) and stays. Files
+174.7 to 81.7 MB; served 138.4 to 61.9 MB; the page 161.1 to 84.6 MB. Time the same or a bit less (Gallagher p1 77 s, 4
+threads); memory the same. Note, Python with the int8 models against Python with the originals, all 19 tests: 11 MusicXML
+the same; the note changes on 5: metais 99.4 to 99.3%, piano 96.7 to 96.3%, piano photo simulated 96.5 to 96.7%, Gallagher
+scan p1 98.3 to 98.5%, Taint scan p2 100 to 99.5%. The browser with int8 against Python with int8,
+8 tests: the same note on 6, Taint scan p2 100% (Python 99.5%), piano photo simulated 96.5% (Python 96.7%).
