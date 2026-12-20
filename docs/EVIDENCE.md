@@ -6038,3 +6038,35 @@ L23a's (`evalxml.py`, `evalnotes.py`); "same as L23a" compares with L23a's run o
 - Disk (`df -B1M /`): 12 GB used before; 18,689 MB used and 79,418 MB free after the first deploy (the image 4.2 GB, the
   rest build cache); 18,692 MB after all the runs, with `/work` empty and the container's layer 16.4 kB. Before the
   `JAVA_TOOL_OPTIONS=-Duser.home` fix, Audiveris' Java left 14 MB of unpacked libraries in the container user's home.
+
+### L23d: why the piano came out with other bars (2026-12-20)
+
+The piano demo (`All_Dudes`) is a lead sheet: melody and bass on two single staves in the first two systems, the
+melody alone after (the bass staff hidden). homr 1.0.0 grouped the staffs right (`[2, 2, 1, 1, 1, 1, 1]` on page 1,
+`[2, 1, 2]` on page 2), but `staff_parsing._assign_parts` gives up when a smaller system fits the largest one in more
+than one way, and two single staffs fit a lone single staff both ways: "The layout changes on the page, reading every
+staff on its own", one part of 48 bars with the intro's bass after its melody. `tools/leve/conversao/servico/homr_patch.py`
+(run by the Dockerfile after pip) assigns such staffs by their leading clef against the full systems' slots, reading
+each staff once; when the clefs don't decide, homr does what it did. `evalxml.py` now leaves out bars that are not on
+the page (every note and rest `print-object="no"` in every part): MuseScore exports a 1-beat invisible bar before the
+intro, which shifted every bar by one. No such bar in the other demos.
+
+| run (homr, by bar: pitch and duration; pitch only) | L23b | L23d |
+|---|---|---|
+| `piano`, old scorer | 16.2%; 23.2% (48 bars) | 31.9%; 45.1% (36 bars) |
+| `piano`, scorer without the invisible bar | 27.1%; 35.0% | 96.7%; 99.3% (36 of 36) |
+| `piano`, simulated photo (`degrade.py`, ±1.5°) | 16% (analysis) | 96.5%; 99.1% |
+| `coral`, `cordas`, `metais` (public address) | 100%, 100%, 99.3% | the same bytes |
+| Audiveris `piano` (not changed) | 18.9% | 72.5% with the new scorer |
+
+The piano's rest: bars 28 and 36 (a triplet with a third voice in slash notes), read as eighths. Public address after
+the deploy (`prova.mjs demos homr`): coral 50.4 s, piano 47.2 s, cordas 90.5 s, metais 90.5 s (wall, the engine's own),
+peak 1507 to 1555 MB; `prova.mjs limites`: all 14 checks as in L23b.
+
+Real photos: the 7 verified pages of https://github.com/liebharc/sheet-music-photos (commit e03314b; phone photos of
+printed public-domain scores, CC0; the dataset is homr's author's, and its transcriptions start from homr's reading),
+homr by bar, photo / clean scan: 'Taint So p1 100% / 99.3%, p2 100% / 100%, p3 99.6% / 100%, p4 100% / 99.0%; Mister
+Gallagher p2 95.8% / 93.6%, p1 41.9% / 41.6% (22 bars for 23: the transcription splits a bar at a mid-bar repeat),
+p3 27.5% / 27.8% (17 bars for 16: one more at the top). Pitches over the page: 96.5% to 100%. The patch changes none of
+them. Locally 24 to 46 s a page (16 threads); through the public address 'Taint So p2's photo (0.6 MB JPEG) took
+26.9 s, 1333 MB, 100%.

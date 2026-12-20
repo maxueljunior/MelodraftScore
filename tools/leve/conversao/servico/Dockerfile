@@ -16,10 +16,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 # Audiveris: its .deb is unpacked (its install script fails in Docker).
 RUN curl -fsSL -o /tmp/a.deb https://github.com/Audiveris/audiveris/releases/download/5.11.0/Audiveris-5.11.0-ubuntu24.04-x86_64.deb \
     && dpkg-deb -x /tmp/a.deb / && rm -f /tmp/a.deb && test -x /opt/audiveris/bin/Audiveris
-COPY homr.txt transkun.txt /tmp/
-# homr and its models (downloaded here, once: --init).
+COPY homr.txt transkun.txt homr_patch.py /tmp/
+# homr and its models (downloaded here, once: --init). homr_patch.py (L23d): staffs hidden in some systems, told apart
+# by their clefs.
 RUN python3 -m venv /opt/homr && /opt/homr/bin/pip install --no-cache-dir -r /tmp/homr.txt \
-    && /opt/homr/bin/homr --init --no-title
+    && /opt/homr/bin/python -I /tmp/homr_patch.py && /opt/homr/bin/homr --init --no-title
 # Transkun does not run on PyTorch 2.6 or newer (torch.jit.script); 2.5.1 for the processor only.
 RUN python3 -m venv /opt/transkun \
     && /opt/transkun/bin/pip install --no-cache-dir torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu \

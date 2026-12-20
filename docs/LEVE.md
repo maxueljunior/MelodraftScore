@@ -71,7 +71,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Análise e detalhe de cada parte: registro, "Análise: Converter arquivo".*
 
-- [ ] **L23d. PDF e imagem [Opus]**: homr e Audiveris; achar por que o piano sai com outros compassos.
+- [ ] **L23d2. homr: um compasso a mais ou a menos em fotos de verdade [Opus]**: em 2 das 7 fotos de `sheet-music-photos` as alturas saem certas (100% e 97%), mas a nota por compasso cai a 42% e 28%: um compasso que a partitura corta numa barra de repetição, e um a mais no começo da página (registro, L23d).
 - [ ] **L23e. Áudio [Opus]**: Transkun para piano, na VPS (L23a); Basic Pitch para o resto, no navegador.
 - [ ] **L23f. Gravar o som de uma aba, no computador [Opus]**: no lugar do link do YouTube.
 - [ ] **L23a3. O resto do homr no navegador, no computador [Opus]**: os modelos já rodam lá (L23a); falta a parte sem modelos (OpenCV e numpy: Pyodide ou porte), numa página com COOP e COEP para 4 núcleos, e o peso (152 MB; ver int8). Mesma nota.

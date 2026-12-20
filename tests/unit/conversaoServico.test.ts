@@ -163,7 +163,8 @@ describe('the service', { timeout: 30_000 }, () => {
     expect(await r.text()).toBe('<score engine="homr" inputs="1"/>');
     await t.until(b.id, '203.0.113.2', ['done']);
     expect((await t.call(`/jobs/${b.id}/result`, { from: '203.0.113.2' })).status).toBe(200);
-    await new Promise((r2) => setTimeout(r2, 100));
+    // The folder goes after the download ends; on a busy computer that can take more than 100 ms (L23d)
+    for (let i = 0; i < 50 && fs.readdirSync(t.work).length > 0; i++) await new Promise((r2) => setTimeout(r2, 100));
     expect(fs.readdirSync(t.work)).toEqual([]);
     expect((await t.call(`/jobs/${a.id}/result`, { from: '203.0.113.1' })).status).toBe(410);
   });
@@ -274,7 +275,7 @@ describe('the image Coolify builds', () => {
   it('carries every file the Dockerfile copies, unchanged', () => {
     const text = inlineDockerfile();
     const dir = 'tools/leve/conversao/servico';
-    for (const name of ['homr.txt', 'transkun.txt', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs', 'queue.mjs', 'probe.py', 'transkun_run.py']) {
+    for (const name of ['homr.txt', 'transkun.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs', 'queue.mjs', 'probe.py', 'transkun_run.py']) {
       const end = 'L23B_END_OF_' + name.replace(/\W/g, '_').toUpperCase();
       const start = text.indexOf(`<<"${end}"`);
       expect(start, name).toBeGreaterThan(0);
@@ -282,6 +283,8 @@ describe('the image Coolify builds', () => {
       expect(body, name).toBe(fs.readFileSync(path.join(dir, name), 'utf8').replace(/\r\n/g, '\n'));
     }
     expect(text).not.toMatch(/^COPY (?!--from|--chmod=\S+ <<|<<).*\/app\/$/m);
+    // L23d: homr is changed right after pip installs it, before anything runs it
+    expect(text).toMatch(/pip install --no-cache-dir -r \/tmp\/homr\.txt \\\n\s+&& \/opt\/homr\/bin\/python -I \/tmp\/homr_patch\.py &&/);
     // Coolify sends it in one command line, which takes up to 128 KB
     expect(Buffer.from(text).toString('base64').length).toBeLessThan(120_000);
   });

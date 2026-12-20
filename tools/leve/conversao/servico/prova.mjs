@@ -10,6 +10,8 @@
 //       sends and cancels a one-page PDF until the day's limit answers (spends the day of this address).
 //   node tools/leve/conversao/servico/prova.mjs vizinhos
 //       the other sites of the VPS (the list comes from Coolify): status and time, to run before, during and after.
+//   node tools/leve/conversao/servico/prova.mjs foto <image> <reference.musicxml>
+//       one image (a real photo, L23d) through homr, with its note against the reference.
 // Needs .cache/conversao/ from L23a (ref/, homr-rec/, transkun-rec/, the Python of pyt/). Writes .cache/conversao/servico/.
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -190,7 +192,29 @@ async function vizinhos() {
     fs.appendFileSync(path.join(out, 'vizinhos.jsonl'), JSON.stringify({ when: new Date().toISOString(), rows }) + '\n');
 }
 
+// L23d: a photo (or any image or PDF) through the service by homr, scored against its MusicXML, e.g. a page of
+// sheet-music-photos (https://github.com/liebharc/sheet-music-photos, cloned to .cache/conversao/photos):
+//   prova.mjs foto .cache/conversao/photos/scans/<id>/photos/01.jpg .cache/conversao/photos/scans/<id>/page.musicxml
+async function foto([image, reference]) {
+    if (!image || !reference) throw new Error('prova.mjs foto <image> <reference.musicxml>');
+    const data = fs.readFileSync(image);
+    const sent = await send([[data, path.basename(image)]]);
+    console.log(`${path.basename(image)}: ${sent.status} in ${sent.upload_s} s (${(data.length / 1048576).toFixed(1)} MB)`, sent.body?.error || '');
+    if (sent.status !== 202) { process.exitCode = 1; return; }
+    const job = await wait(sent.body.id, b => console.log(`  ${b.state}`));
+    const entry = { image, when: new Date().toISOString(), state: job.state, error: job.error, stats: job.stats };
+    if (job.state === 'done') {
+        const r = await fetch(`${SITE}/jobs/${job.id}/result`, { headers: UA });
+        const target = path.join(out, 'fotos', path.basename(path.dirname(path.dirname(image))) + '-' + job.result.name);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, Buffer.from(await r.arrayBuffer()));
+        entry.note = py(path.join(root, 'tools/leve/conversao/evalxml.py'), reference, target);
+    } else process.exitCode = 1;
+    console.log(JSON.stringify(entry));
+    fs.appendFileSync(path.join(out, 'fotos.jsonl'), JSON.stringify(entry) + '\n');
+}
+
 const [what, ...rest] = process.argv.slice(2);
-const run = { demos: () => demos(rest.length ? rest : ['homr', 'transkun']), limites, diario, vizinhos }[what];
-if (!run) { console.error('prova.mjs demos|limites|diario|vizinhos'); process.exit(2); }
+const run = { demos: () => demos(rest.length ? rest : ['homr', 'transkun']), limites, diario, vizinhos, foto: () => foto(rest) }[what];
+if (!run) { console.error('prova.mjs demos|limites|diario|vizinhos|foto'); process.exit(2); }
 await run();
