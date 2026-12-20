@@ -12,10 +12,10 @@
 // goes on, as the desktop's "Your
 // score is being processed", and the app says when the score is ready. Once open, the desktop's "How does your score
 // look?" (ReviewScoreQualityPanel) asks for a rating, which goes only as an anonymous event (appEvents.ts), so only with
-// the yes to the cookies. Downloaded the first time it is used, with its texts (convertTexts.ts).
+// the yes to the cookies; after Bad, what went wrong can be written and sent to the service (item L23g). Downloaded the first time it is used, with its texts (convertTexts.ts).
 import './convertFile.css';
 import { CONVERTER_ADDRESS } from './addresses';
-import { appEvent, eventsAllowed } from './appEvents';
+import { appEvent } from './appEvents';
 import { convertOnDevice, decodeAudio, type DeviceRun } from './audioToScore';
 import { SAMPLE_RATE } from './basicPitch';
 import {
@@ -26,7 +26,7 @@ import { cn, ct } from './convertTexts';
 import { ask, button, makeDialog } from './dialog';
 import { HereError, canConvertHere, convertHereWithHomr, homrMissing, type HereRun } from './homrHere';
 import { clock, recordRate, recordTab, tabRecording, type RecordEnd, type RecordRefusal, type TabRecorder } from './tabRecorder';
-import { langTag } from './i18n';
+import { lang, langTag } from './i18n';
 import { allowedName } from './workspaces';
 
 /** What the app gives the dialog. */
@@ -1322,7 +1322,7 @@ async function openResult(c: Conversion): Promise<void> {
   if (conversion === c) conversion = null;
   page = 'select';
   if (dialog?.el.open) dialog.el.close();
-  if (opened) rate(eventKind(c));
+  if (opened) rate(eventKind(c), converterOf(c));
 }
 
 /** The conversion ended without a score: the desktop's "Error processing score", with Try another file. */
@@ -1406,9 +1406,14 @@ function renderReady(): void {
 
 // --- How does your score look? (ReviewScoreQualityPanel: over the score, at the bottom)
 
-function rate(kind: string): void {
-  // The answer goes only as an anonymous event: without the yes to the cookies there is no one to tell
-  if (!eventsAllowed()) return;
+/** What converted it, for the feedback (feedback.mjs's CONVERTERS). */
+const converterOf = (c: Conversion): string =>
+  c.here ? 'homr_navegador' : c.device ? 'basic_pitch' : (c.job?.engine ?? (c.category === 'audio' ? 'transkun' : 'homr'));
+
+/** The desktop's rating, then, after Bad, its ScoreQualityFeedbackPanel. Good and Bad go as anonymous events, only with
+ *  the yes to the cookies; the words after Bad go to the conversion service only when Submit feedback is pressed, with
+ *  the kind of file, the converter and the app's language, and nothing else (item L23g). */
+function rate(kind: string, converter: string): void {
   document.getElementById('cv-rate')?.remove();
   const panel = document.createElement('section');
   panel.id = 'cv-rate';
@@ -1432,10 +1437,92 @@ function rate(kind: string): void {
     const b = button(ct(key), 'btn');
     b.addEventListener('click', () => {
       appEvent('convert_rating', { nota: value, tipo: kind });
-      panel.remove();
+      if (value === 'boa') panel.remove();
+      else askFeedback(panel, kind, converter);
     });
     row.append(b);
   }
   panel.append(head, p, row);
   document.body.append(panel);
+}
+
+/** After Bad: what went wrong, in words (the desktop's 3000 characters, the count shown in the last 100). */
+function askFeedback(panel: HTMLElement, kind: string, converter: string): void {
+  panel.replaceChildren();
+  panel.classList.add('cv-feedback');
+  const head = document.createElement('div');
+  head.className = 'cv-rate-head';
+  const h = document.createElement('h2');
+  h.id = 'cv-rate-title';
+  h.textContent = ct('feedbackT');
+  head.append(h, iconButton('i-close', ct('close'), () => panel.remove()));
+  const area = document.createElement('textarea');
+  area.id = 'cv-feedback-text';
+  area.className = 'cv-feedback-text';
+  area.placeholder = ct('feedbackHint');
+  area.setAttribute('aria-label', ct('feedbackLabel'));
+  area.maxLength = FEEDBACK_MAX;
+  area.rows = 4;
+  const note = document.createElement('p');
+  note.id = 'cv-feedback-note';
+  note.className = 'cv-feedback-note';
+  note.textContent = ct('feedbackPrivacy');
+  area.setAttribute('aria-describedby', note.id);
+  const row = document.createElement('div');
+  row.className = 'cv-feedback-row';
+  const count = document.createElement('span');
+  count.className = 'cv-feedback-count';
+  count.setAttribute('aria-live', 'polite');
+  const error = document.createElement('p');
+  error.className = 'cv-feedback-error';
+  error.setAttribute('role', 'alert');
+  const send = button(ct('submitFeedback'), 'btn primary');
+  send.disabled = true;
+  const update = (): void => {
+    const used = [...area.value].length;
+    count.textContent = FEEDBACK_MAX - used <= 100 ? ct('chars', used, FEEDBACK_MAX) : '';
+    send.disabled = !area.value.trim();
+  };
+  area.addEventListener('input', () => {
+    error.textContent = '';
+    update();
+  });
+  send.addEventListener('click', async () => {
+    const texto = area.value.trim();
+    if (!texto) return;
+    send.disabled = true;
+    area.readOnly = true;
+    send.setAttribute('aria-busy', 'true');
+    const answer = await sendFeedback({ texto, tipo: kind, motor: converter, lingua: lang });
+    send.removeAttribute('aria-busy');
+    if (answer === 'sent') {
+      panel.remove();
+      host.tell(ct('feedbackThanks'));
+      return;
+    }
+    area.readOnly = false;
+    update();
+    error.textContent = ct(answer === 'limit' ? 'feedbackLimit' : 'feedbackFailed');
+  });
+  row.append(count, send);
+  panel.append(head, area, note, error, row);
+  area.focus();
+}
+
+const FEEDBACK_MAX = 3000;
+
+async function sendFeedback(body: { texto: string; tipo: string; motor: string; lingua: string }): Promise<'sent' | 'limit' | 'failed'> {
+  try {
+    const r = await fetch(`${CONVERTER_ADDRESS}/feedback`, {
+      method: 'POST',
+      credentials: 'omit',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (r.ok) return 'sent';
+    return r.status === 429 ? 'limit' : 'failed';
+  } catch {
+    return 'failed';
+  }
 }

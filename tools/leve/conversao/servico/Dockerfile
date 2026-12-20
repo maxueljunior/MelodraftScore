@@ -26,10 +26,11 @@ RUN python3 -m venv /opt/transkun \
     && /opt/transkun/bin/pip install --no-cache-dir torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu \
     && /opt/transkun/bin/pip install --no-cache-dir -r /tmp/transkun.txt
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
-RUN useradd --create-home conv && mkdir /work && chown conv /work
+# /feedback: what went wrong, in words (L23g); a volume of Coolify there keeps it from one image to the next.
+RUN useradd --create-home conv && mkdir /work /feedback && chown conv /work /feedback && chmod 700 /feedback
 COPY --chmod=755 run-engine.sh /app/
-COPY server.mjs config.mjs address.mjs files.mjs queue.mjs probe.py transkun_run.py /app/
+COPY server.mjs config.mjs address.mjs files.mjs queue.mjs feedback.mjs probe.py transkun_run.py /app/
 USER conv
-ENV NODE_ENV=production WORK_DIR=/work PORT=8000 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
+ENV NODE_ENV=production WORK_DIR=/work FEEDBACK_DIR=/feedback PORT=8000 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
 EXPOSE 8000
 CMD ["node", "/app/server.mjs"]

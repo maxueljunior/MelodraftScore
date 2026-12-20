@@ -77,6 +77,18 @@ export function settings(env = process.env) {
             audiverisPageS: n('AUDIVERIS_PAGE_S', 13),
             transkunFactor: n('TRANSKUN_FACTOR', 1.7),
         },
+        // What went wrong, in the words of who rated a score "Bad" (L23g, feedback.mjs): kept in dir (a volume of
+        // Coolify), up to perAddress a day for each address and perDay in all, maxBytes kept, for keepMonths. Read with
+        // the token (respostas.mjs); without one, nobody reads them through the service.
+        feedback: {
+            dir: env.FEEDBACK_DIR || '/feedback',
+            token: env.FEEDBACK_TOKEN || '',
+            perAddress: n('FEEDBACK_PER_ADDRESS', 5),
+            perDay: n('FEEDBACK_PER_DAY', 300),
+            maxBytes: n('FEEDBACK_MAX_BYTES', 20 * MiB),
+            keepMonths: n('FEEDBACK_KEEP_MONTHS', 12),
+            bodyMaxBytes: 32 * 1024,
+        },
         // A conversion is stopped when it takes this many times its estimate (and at least timeoutMinS).
         timeoutFactor: n('TIMEOUT_FACTOR', 3),
         timeoutMinS: n('TIMEOUT_MIN_S', 300),

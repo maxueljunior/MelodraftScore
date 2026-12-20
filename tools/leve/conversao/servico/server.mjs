@@ -10,6 +10,8 @@
 //   GET    /jobs/<id>/result the MusicXML (.musicxml, .mxl) or MIDI (.mid); deleted as soon as it is downloaded
 //   DELETE /jobs/<id>        cancels it (stops it if running) and deletes its files
 //   GET    /health           for Coolify's health check
+//   POST   /feedback         what went wrong with a converted score, in words (L23g, feedback.mjs)
+//   GET    /feedback         the feedback kept, with the token of the service (respostas.mjs)
 //
 // Errors answer { error: <code>, message, ... } (files.mjs). Nothing is logged about who asked or what was sent: only
 // the engine, the result, the time and the memory of each conversion.
@@ -22,6 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addressKeyer, clientAddress } from './address.mjs';
 import { ENGINES, SOURCE_URL, settings as readSettings } from './config.mjs';
+import { Feedback, MAX_TEXT, feedbackRecord } from './feedback.mjs';
 import { ServiceError, checkFiles, chooseEngine, contentDisposition, parseMultipart, resultName } from './files.mjs';
 import { Jobs } from './queue.mjs';
 
@@ -87,6 +90,7 @@ async function readStats(dir) {
 
 export function createService(s = readSettings(), { log = (...a) => console.log(new Date().toISOString(), ...a) } = {}) {
     const jobs = new Jobs(s);
+    const feedback = new Feedback(s);
     const keyOf = addressKeyer();
     const uploading = new Set(); // address keys with a request being read
     let child = null;
@@ -124,6 +128,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             audio: { types: ['mp3', 'wav', 'flac'], max_files: l.audioMaxFiles, max_bytes: l.audioMaxBytes, max_seconds: l.transkunMaxSeconds },
             per_address: { at_once: l.activePerAddress, jobs_per_day: l.dailyJobs, units_per_day: l.dailyUnits },
             queue_max: l.queueMax,
+            feedback: { max_chars: MAX_TEXT, per_day: s.feedback.perAddress },
             seconds: { homr_page: s.speed.homrPageS, audiveris_page: s.speed.audiverisPageS, transkun_per_audio_second: s.speed.transkunFactor },
         };
     }
@@ -316,6 +321,19 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             return json(req, res, 200, { ...limitsBody(), today: jobs.used(keyOf(who.address)) });
         }
         if (url.pathname === '/jobs' && req.method === 'POST') return create(req, res, who);
+        if (url.pathname === '/feedback' && req.method === 'POST') {
+            const key = keyOf(who.address);
+            feedback.admit(key);
+            if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) throw new ServiceError(415, 'bad_request', 'Send the feedback as JSON.');
+            await feedback.save(key, feedbackRecord(await readBody(req, s.feedback.bodyMaxBytes)));
+            log('feedback kept');
+            res.writeHead(204, headers(req));
+            return res.end();
+        }
+        if (url.pathname === '/feedback' && req.method === 'GET') {
+            if (!feedback.reader(req.headers.authorization)) throw new ServiceError(404, 'not_found', 'Not found.');
+            return json(req, res, 200, await feedback.read());
+        }
         if (m) {
             const job = jobs.all.get(m[1]);
             if (!job) throw new ServiceError(404, 'not_found', 'There is no such conversion (or it ended over an hour ago).');
@@ -349,6 +367,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             }
         }
         jobs.sweep();
+        feedback.sweep();
     }, s.sweepS * 1000);
     sweeper.unref();
 

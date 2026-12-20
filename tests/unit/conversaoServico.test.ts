@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { addressKeyer, addressPrefix, clientAddress } from '../../tools/leve/conversao/servico/address.mjs';
 import { settings } from '../../tools/leve/conversao/servico/config.mjs';
 import { inlineDockerfile } from '../../tools/leve/conversao/servico/deploy.mjs';
+import { feedbackRecord } from '../../tools/leve/conversao/servico/feedback.mjs';
 import { checkFiles, contentDisposition, fileType, parseMultipart, resultName } from '../../tools/leve/conversao/servico/files.mjs';
 import { createService } from '../../tools/leve/conversao/servico/server.mjs';
 
@@ -271,11 +272,67 @@ describe('the service', { timeout: 30_000 }, () => {
   });
 });
 
+describe('what went wrong, in words (L23g)', () => {
+  const post = (t: Awaited<ReturnType<typeof start>>, body: unknown, from = '203.0.113.1', type = 'application/json') =>
+    t.call('/feedback', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), from, origin: 'https://app.melodraft.com', headers: { 'content-type': type } });
+  const kept = (dir: string) => fs.readdirSync(dir).flatMap((n) => fs.readFileSync(path.join(dir, n), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)));
+
+  it('keeps only the text, the kind, the converter, the language and the day', () => {
+    const r = feedbackRecord(Buffer.from(JSON.stringify({
+      texto: '  As colcheias\r\nsaíram\u0000 erradas\u202e ', tipo: 'pdf', motor: 'homr', lingua: 'pt', nome: 'Ana', email: 'a@b.c', arquivo: 'x',
+    })), Date.UTC(2026, 11, 20, 15, 4));
+    expect(r).toEqual({ dia: '2026-12-20', tipo: 'pdf', motor: 'homr', lingua: 'pt', texto: 'As colcheias\nsaíram erradas' });
+    expect(feedbackRecord(Buffer.from(JSON.stringify({ texto: 'x', tipo: '<b>', motor: 1 }))).tipo).toBe('outro');
+    const code = (body: string) => { try { feedbackRecord(Buffer.from(body)); return 'ok'; } catch (e) { return (e as { code: string }).code; } };
+    expect(code('{"texto":"   "}')).toBe('no_text');
+    expect(code('[1]')).toBe('bad_request');
+    expect(code('not json')).toBe('bad_request');
+    expect(code(JSON.stringify({ texto: 'é'.repeat(3000) }))).toBe('ok');
+    expect(code(JSON.stringify({ texto: 'é'.repeat(3001) }))).toBe('text_too_long');
+  });
+
+  it('takes it from the app, a few a day for each address, and gives it only with the token', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feedback-'));
+    const t = await start({ FEEDBACK_DIR: dir, FEEDBACK_PER_ADDRESS: '2', FEEDBACK_PER_DAY: '3', FEEDBACK_TOKEN: 'segredo-de-teste' });
+    const pre = await t.call('/feedback', { method: 'OPTIONS', origin: 'https://app.melodraft.com', headers: { 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' } });
+    expect(pre.status).toBe(204);
+    const ok = await post(t, { texto: 'Faltou a segunda pauta.', tipo: 'imagem', motor: 'homr', lingua: 'pt' });
+    expect(ok.status).toBe(204);
+    expect(ok.headers.get('access-control-allow-origin')).toBe('https://app.melodraft.com');
+    expect((await post(t, { texto: 'De novo.', tipo: 'pdf', motor: 'audiveris', lingua: 'en' })).status).toBe(204);
+    const third = await post(t, { texto: 'Mais uma.' });
+    expect([third.status, (await third.json()).error]).toEqual([429, 'feedback_limit']);
+    expect((await post(t, { texto: 'Outra pessoa.' }, '198.51.100.7')).status).toBe(204);
+    const all = await post(t, { texto: 'Uma quarta, do dia.' }, '198.51.100.8');
+    expect([all.status, (await all.json()).error]).toEqual([503, 'feedback_full']);
+    const records = kept(dir);
+    expect(records.map((r) => r.texto)).toEqual(['Faltou a segunda pauta.', 'De novo.', 'Outra pessoa.']);
+    expect(Object.keys(records[0]).sort()).toEqual(['dia', 'lingua', 'motor', 'texto', 'tipo']);
+    expect(JSON.stringify(records)).not.toMatch(/203\.0\.113|198\.51\.100/);
+    expect((await t.call('/feedback')).status).toBe(404);
+    expect((await t.call('/feedback', { headers: { authorization: 'Bearer errado' } })).status).toBe(404);
+    const read = await t.call('/feedback', { headers: { authorization: 'Bearer segredo-de-teste' } });
+    expect((await read.json()).map((r: { motor: string }) => r.motor)).toEqual(['homr', 'audiveris', 'outro']);
+    expect((await (await t.call('/')).json()).limits.feedback).toEqual({ max_chars: 3000, per_day: 2 });
+  });
+
+  it('keeps no more than its ceiling of bytes, and nobody reads it without a token', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feedback-'));
+    const t = await start({ FEEDBACK_DIR: dir, FEEDBACK_MAX_BYTES: '200' });
+    expect((await post(t, { texto: 'x' }, '203.0.113.1', 'text/plain')).status).toBe(415);
+    expect((await post(t, 'x'.repeat(40_000))).status).toBe(413);
+    expect((await post(t, { texto: 'a'.repeat(100) })).status).toBe(204);
+    const full = await post(t, { texto: 'b'.repeat(100) }, '198.51.100.7');
+    expect([full.status, (await full.json()).error]).toEqual([503, 'feedback_full']);
+    expect((await t.call('/feedback', { headers: { authorization: 'Bearer ' } })).status).toBe(404);
+  });
+});
+
 describe('the image Coolify builds', () => {
   it('carries every file the Dockerfile copies, unchanged', () => {
     const text = inlineDockerfile();
     const dir = 'tools/leve/conversao/servico';
-    for (const name of ['homr.txt', 'transkun.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs', 'queue.mjs', 'probe.py', 'transkun_run.py']) {
+    for (const name of ['homr.txt', 'transkun.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs', 'queue.mjs', 'feedback.mjs', 'probe.py', 'transkun_run.py']) {
       const end = 'L23B_END_OF_' + name.replace(/\W/g, '_').toUpperCase();
       const start = text.indexOf(`<<"${end}"`);
       expect(start, name).toBeGreaterThan(0);

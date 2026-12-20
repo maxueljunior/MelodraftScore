@@ -38,8 +38,7 @@ export function allowEvents(on: boolean): void {
   waiting.length = 0;
 }
 
-/** Whether an event would be kept now (the yes to the cookies): a question asked only for an event (item L23c's rating)
- *  is not asked without it. */
+/** Whether an event would be kept now (the yes to the cookies). */
 export const eventsAllowed = (): boolean => allowed;
 
 /** consent.ts: where the events go now that Google's script is there (gtag's 'event'). */

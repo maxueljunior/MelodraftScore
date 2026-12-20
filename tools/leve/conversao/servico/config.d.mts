@@ -13,6 +13,7 @@ export interface Settings {
   probe: string[];
   limits: Record<string, number>;
   speed: { startS: number; homrPageS: number; audiverisPageS: number; transkunFactor: number };
+  feedback: { dir: string; token: string; perAddress: number; perDay: number; maxBytes: number; keepMonths: number; bodyMaxBytes: number };
   timeoutFactor: number;
   timeoutMinS: number;
   probeTimeoutS: number;

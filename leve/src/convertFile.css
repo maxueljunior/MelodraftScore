@@ -1,7 +1,7 @@
 /* File > Convert file… (convertFile.ts, item L23c). The tokens are style.css's; the frame is its .dlg. The first page is
    Home's dashed drop area made big (the drop outline in cobalt while a file is over it), the files a bordered list of
    rows as the Workspaces dialog's, the progress style.css's bar, and "How does your score look?" a slip over the score
-   at the bottom, as the desktop's review panel. */
+   at the bottom, as the desktop's review panel; after Bad, the same slip asks what went wrong (item L23g). */
 #convert-dlg {
   width: min(616px, calc(100vw - 32px));
 }
@@ -462,6 +462,62 @@
 .cv-rate-row .btn {
   flex: 1 1 0;
 }
+/* After Bad: what went wrong, in words (item L23g; the desktop's ScoreQualityFeedbackPanel) */
+.cv-feedback {
+  width: min(480px, calc(100vw - 24px));
+}
+.cv-feedback .cv-rate-head h2 {
+  padding: 10px 0 8px;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.cv-feedback-text {
+  display: block;
+  width: 100%;
+  min-height: 100px;
+  max-height: 40vh;
+  padding: 8px 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.4;
+  resize: vertical;
+}
+.cv-feedback-text::placeholder {
+  color: var(--ink-soft);
+}
+.cv-feedback-text:hover:not(:focus) {
+  background-color: var(--paper);
+}
+.cv-feedback-text:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 1px;
+}
+.cv-rate .cv-feedback-note {
+  margin: 8px 0 0;
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+.cv-rate .cv-feedback-error {
+  margin: 8px 0 0;
+  color: var(--ink);
+  font-weight: 700;
+}
+.cv-rate .cv-feedback-error:empty {
+  display: none;
+}
+.cv-feedback-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+.cv-feedback-count {
+  flex: 1;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
 
 /* A finger does not drag files onto a page: there, the area says what to use and offers Select */
 @media (hover: none) and (pointer: coarse) {
@@ -517,5 +573,10 @@
   }
   .cv-rate {
     bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+  /* The words go at the top: the keyboard that comes up covers the bottom of the screen */
+  .cv-rate.cv-feedback {
+    top: calc(8px + env(safe-area-inset-top));
+    bottom: auto;
   }
 }

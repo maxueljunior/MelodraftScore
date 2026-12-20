@@ -491,8 +491,18 @@ test.describe('light version', () => {
       if (pathname === '/jobs/job1/result') {
         return route.fulfill({ status: 200, contentType: 'application/vnd.recordare.musicxml+xml', headers: { 'Access-Control-Allow-Origin': '*' }, body: readFileSync(MUSICXML) });
       }
+      // Item L23g: what went wrong, in words (the JSON asks the browser for a preflight first)
+      if (pathname === '/feedback' && request.method() === 'OPTIONS') {
+        return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, DELETE', 'Access-Control-Allow-Headers': 'Content-Type' } });
+      }
+      if (pathname === '/feedback' && request.method() === 'POST') {
+        feedback.push(request.postDataJSON());
+        if (feedback.length === 1) return json(503, { error: 'feedback_unavailable' });
+        return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*' } });
+      }
       return json(404, { error: 'not_found' });
     });
+    const feedback: unknown[] = [];
     await start(page);
     const pdf = { name: 'coral.pdf', mimeType: 'application/pdf', buffer: readFileSync('tests/fixtures/canvas/triumph.mscz') };
     const dialog = page.locator('#convert-dlg');
@@ -596,8 +606,36 @@ test.describe('light version', () => {
     await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES), { timeout: 60_000 });
     await expect(dialog).toBeHidden();
     expect(asked).toContain('GET /jobs/job1/result');
-    // (no yes to the cookies here: no How does your score look?, which goes only as an event)
-    await expect(page.locator('#cv-rate')).toHaveCount(0);
+
+    // How does your score look? Bad asks what went wrong (item L23g; with no yes to the cookies here, the rating itself
+    // is not sent), and only the words, the kind, the converter and the language go to the service
+    const slip = page.locator('#cv-rate');
+    await expect(slip.getByRole('heading', { name: 'Como ficou a sua partitura?' })).toBeVisible();
+    await slip.getByRole('button', { name: 'Ruim' }).click();
+    await expect(slip.getByRole('heading', { name: 'Ajude-nos a melhorar a conversão contando o que deu errado' })).toBeVisible();
+    const words = slip.getByRole('textbox', { name: 'Comentário' });
+    await expect(words).toBeFocused();
+    await expect(words).toHaveAttribute('placeholder', 'Conte como a sua partitura poderia ficar melhor');
+    await expect(slip).toContainText('Só este texto vai ao serviço de conversão do Melodraft, com o tipo de arquivo e o conversor usado: não o seu nome, o arquivo nem a partitura.');
+    const submit = slip.getByRole('button', { name: 'Enviar comentário' });
+    await expect(submit).toBeDisabled();
+    await words.fill('   ');
+    await expect(submit).toBeDisabled();
+    // The count shows in the last 100 characters, and the desktop's 3000 is the most
+    await words.fill('x'.repeat(2950));
+    await expect(slip).toContainText('2950/3000 caracteres');
+    await words.fill('x'.repeat(3100));
+    await expect(words).toHaveValue('x'.repeat(3000));
+    await words.fill('A segunda voz saiu na primeira pauta.');
+    await expect(slip).not.toContainText('caracteres');
+    // Not sent (the service down): the words stay, and it can be sent again
+    await submit.click();
+    await expect(slip.getByRole('alert')).toHaveText('Não foi possível enviar o comentário. Confira a conexão e tente de novo.');
+    await expect(words).toHaveValue('A segunda voz saiu na primeira pauta.');
+    await submit.click();
+    await expect(slip).toHaveCount(0);
+    await expect(page.locator('#toast')).toContainText('Obrigado! O seu comentário foi enviado.');
+    expect(feedback[1]).toEqual({ texto: 'A segunda voz saiu na primeira pauta.', tipo: 'pdf', motor: 'homr', lingua: 'pt' });
   });
 
   // Item L23a4: on a computer whose browser can (JavaScript Promise Integration: Chromium), a PDF or images go to homr in

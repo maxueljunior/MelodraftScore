@@ -94,6 +94,8 @@ export interface Job {
   id: string;
   state: 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
   kind?: Category;
+  /** what converts it on the service: homr, audiveris or transkun */
+  engine?: string;
   estimate_s?: number;
   ahead?: number;
   wait_s?: number;
