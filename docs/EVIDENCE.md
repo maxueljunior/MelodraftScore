@@ -5958,3 +5958,48 @@ The desktop's SvgPaintEngine writes what QSvgRenderer paints. Read with qtsvg 6.
 | clip paths of markers and symbols | `M1.42109e-14,0 ...`, `M0,0 ...` | other noise | unchanged (item L4w10) |
 
 Lines of the desktop's files in the light app's (browser export with the layers drawn; `.cache/leve/l4w8/browser-svg.mjs`): svg-effects 111 -> 116 of 140 (126 without the PNG data), svg-text 73 -> 76 of 81; 23 other SVG-image scores of items L4u to L4z4, L4t and L4t2: 2060 -> 2104 of 2223, none worse (svg-bounds 74 -> 102 of 112 with the bounds' ascent and descent cut to 1/64, QFixed::fromReal). Node (`check-svg.mjs`, the 6 scores of L6l): 2261 -> 2269 of 2300; reunion 1168 of 1168.
+
+### L23a: homr and Transkun in the browser (2026-12-20)
+
+The models of homr 1.0.0 (OMR, its ONNX files) and of Transkun 2.0.1 (piano audio, PyTorch exported to ONNX here) run in
+onnxruntime-web 1.31.1, on this computer (AMD Ryzen 7 7735HS, 8 cores and 16 threads, 15 GB; WebGPU on its Radeon 680M,
+`amd rdna-2`) in Chrome 159, by `tools/leve/conversao/` (`homr_record.py`, `transkun_export.py`, `web-prepare.mjs`,
+`web-measure.mjs`, the page in `web/`). The inputs are those of the run outside the browser (Python, onnxruntime 1.32 and
+PyTorch 2.5.1 on all 16 threads), recorded, and each output is compared with it. References: four MuseScore demos exported
+by MuseScore Studio 4.7.6 (`-o`: PDF, MusicXML, MIDI, WAV), as in the analysis "Converter arquivo" of LEVE-REGISTRO.
+
+**Same result.** homr: segnet's labels are the same pixel for pixel on all 12 pages; the transformer's symbols are the
+same on every staff of `coral` (12), `piano` (14) and, with one exception each, `cordas` and `metais` (27 of 28): on
+staff 15 of `cordas` a near tie reads a `dynamic_mf` before the `note_16` (the same on WASM and WebGPU), and the score
+written with the browser's tokens (`homr_replay.py`) has the same notes, with an extra *mf* in bar 15; on staff 6 of
+`metais` a near tie gives a whole note no pitch (outside: E2 flat), and that score has 344 notes instead of 345. The small models
+(staff relations, numbers) differ by at most 3.1e-5 with the same choices. Transkun: S of the semi-CRF within 4.4e-5 of
+PyTorch's (relative), 575 of the 578 notes the same within 1 ms, and the same note.
+
+| test | note (evalxml / evalnotes) | Python here | browser, WASM 4 threads | WASM 1 thread | WebGPU |
+|---|---|---|---|---|---|
+| homr `coral`, 2 pages | 100% by bar | 17.3 s models, 28 s all | 48 s | 119 s | 177 s |
+| homr `piano`, 2 pages | 16% by bar (99.3% of the pitches) | 16.5 s, 28 s | 57 s | 133 s | 166 s |
+| homr `cordas`, 4 pages | 100% | 35.7 s, 60 s | 114 to 155 s | | 612 s |
+| homr `metais`, 4 pages | 99.4% (99.3% with the browser's reading) | 33.8 s, 57 s | 108 to 127 s | | |
+| Transkun `piano`, 139.5 s of audio | onset F1 98.3% (P 99.6%, R 97.0%) | 67 to 86 s | 222 s | 400 s | device lost |
+
+- homr per page in the browser: about 25 to 28 s with 4 threads, 60 to 66 s with 1. Of each, segnet about half with one
+  thread. WebGPU is quicker for segnet and the encoder (10 and 3 s a page) but its decoder runs token by token and reads
+  the 32 cache tensors back each step (0.4 s a token): slower in total. The "rest" of homr (Python, OpenCV, numpy, the PDF
+  drawn, the sessions made) took 11 s a test outside; it does not run in the browser yet.
+- Transkun: 1.6 times the audio's length with 4 threads, 2.9 with 1. The network of one 16 s segment is 97 to 99% of the
+  time; the Viterbi in JavaScript 0.1 to 0.16 s a segment. WebGPU loses the device on the segment's tensors
+  (S is 691 x 691 x 90 floats, 172 MB, with intermediates as big).
+- Memory (`performance.measureUserAgentSpecificMemory`): homr 505 to 509 MB on WASM, 175 to 209 MB on WebGPU (GPU memory
+  not counted); Transkun 2.04 GB.
+- Download with Brotli: onnxruntime-web 2.4 MB (WASM) or 4.2 MB (WebGPU); homr's models 152.5 MB (segnet 52.5, encoder
+  46.2, decoder 38.2, numbers 13.1, staff relations 1.4 and 1.3); Transkun's 50.3 MB (47.1 and 3.2). The page measured
+  154.5 to 156.5 MB for a homr test, 96.7 MB for Transkun (with its 49 MB WAV).
+- A simulated phone (WASM, 1 thread, Chrome's CPU throttling, which slows only the main thread): homr `coral` 888 s at
+  4x (444 s a page, 7.4 times the unthrottled run: segnet 551 s, encoder 215 s, decoder 121 s), the same result;
+  Transkun 84 s for each 8 s of audio at 4x (10.5 times the length) and 224 s at 6x (28 times), still 2.04 GB. The 6x
+  run of homr was stopped (over 20 minutes). An estimate: the iPhone is item L23a2.
+- Exporting Transkun as it is turned its mel product into an Expand of the 2049 x 229 matrix to every frame (1.3 GB);
+  the wrapper in `transkun_export.py` does the same product as one 2-D matrix product, and the segment went from 14 s to
+  5 to 7 s in onnxruntime (16 threads).

@@ -71,13 +71,13 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Análise e detalhe de cada parte: registro, "Análise: Converter arquivo".*
 
-- [ ] **L23a. O homr e o Transkun no navegador, antes de tudo [Opus]**: medir se rodam no aparelho de quem usa (homr em ONNX no `onnxruntime-web`; Transkun exportado para ONNX), com a mesma nota dos testes de `tools/leve/conversao/`, o tempo neste computador e num celular simulado, e o tamanho baixado (regra 5). O iPhone fica para a L23a2.
-- [ ] **L23b. O serviço na VPS [Fable]**: só o que a L23a não levou ao navegador; fila de uma conversão por vez, limites, apagar os arquivos, atrás do Cloudflare, código aberto. A VPS pelo Coolify aberto no Chrome do usuário (liberado em 2026-12-20); conferir o disco só lendo.
+- [ ] **L23b. O serviço na VPS [Fable]**: homr, Audiveris e Transkun (registro, L23a); fila de uma conversão por vez, limites, apagar os arquivos, atrás do Cloudflare, código aberto. A VPS pelo Coolify aberto no Chrome do usuário (liberado em 2026-12-20); conferir o disco só lendo.
 - [ ] **L23c. Arquivo > Converter arquivo… no app [Opus]**: a tela e o fluxo do MuseScore, sem o nome e sem conta; o resultado abre numa aba nova.
 - [ ] **L23d. PDF e imagem [Opus]**: homr e Audiveris; achar por que o piano sai com outros compassos.
-- [ ] **L23e. Áudio [Opus]**: Transkun para piano, Basic Pitch para o resto, no navegador onde a L23a mostrar que dá.
+- [ ] **L23e. Áudio [Opus]**: Transkun para piano, na VPS (L23a); Basic Pitch para o resto, no navegador.
 - [ ] **L23f. Gravar o som de uma aba, no computador [Opus]**: no lugar do link do YouTube.
-- [ ] **L23a2. O tempo da L23a num iPhone (com o usuário) [Opus]**: com a página de teste da L23a.
+- [ ] **L23a3. O resto do homr no navegador, no computador [Opus]**: os modelos já rodam lá (L23a); falta a parte sem modelos (OpenCV e numpy: Pyodide ou porte), numa página com COOP e COEP para 4 núcleos, e o peso (152 MB; ver int8). Mesma nota.
+- [ ] **L23a2. O tempo da L23a num iPhone (com o usuário) [Opus]**: com a página de teste da L23a (registro, L23a).
 
 *Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
 
