@@ -6091,3 +6091,29 @@ that touches a stem). New item L23d3.
 Ignoring "stems" shorter than half the bar line and in its column finds page 1's bar line on both staves (x 638 and
 640 in the staff image, between the rest at 632 and the D4 at 645), and a false one on staff 2 (a sixteenth's stem):
 not shipped. The service did not change (no deploy): demos and the other photos as in L23d.
+
+### L23d3: the thin bar line next to a note (2026-12-20)
+
+`tools/leve/conversao/servico/homr_patch.py` now also (1) keeps a bar line apart as "thin" when the only stems it
+touches are shorter than half of it and in its own column (0.25 staff space), and (2) after the transformer, puts into
+the reading a bar line of the segmentation which goes through both staves of a grand staff and which the reading lacks,
+between the two chords on its sides, only if: no bar of the reading lies between them, no transformer bar line is
+within 2 spaces, both chords are within 1.5 spaces of the line, and the joined bar is longer than the staff's usual bar
+or ends at a repeat or double bar (a pickup). The number recognition still sees only the bar lines it saw before.
+
+Measured on 173 pages, homr run once with every rule logged (one run failed: Goldberg's title page, no staff): the 4
+demos, the simulated piano photo, the 7 photos and their 7 scans, 112 more scans of sheet-music-photos (homr-made
+references), and 42 pages of MuseScore's own demos exported at 300 dpi (`MuseScore4.exe -o -r 300`: Dawn, Dynamic
+Strings, Reunion, Triumph, Unclaimed Gift, Adeste and every fourth page of the Goldberg Variations). 640 segmentation
+lines are missing from the reading (692 thin lines found); 49 go through both staves of a grand staff; of these only 2
+have no bar of the reading between their neighbours, and both are this bar line (photo and scan of Gallagher p1), the
+only bar lines added. Single staves were left out: there the transformer's positions are off by up to 19 spaces, and
+the lines were real bar lines already read elsewhere, or stems (more would pass the other rules without the two-staff
+one: 7 lines, e.g. on Goldberg p61 and "Ain't We Got Fun" p23).
+
+| homr by bar (pitch and duration), before / after | photo | scan |
+|---|---|---|
+| Gallagher p1 | 41.9% / 99.4% (23 of 23 bars; pitch 100%) | 41.6% / 98.3% (pitch 99.8%) |
+| Gallagher p2, p3; 'Taint So p1 to p4 | the same bytes | the same bytes |
+
+Demos, the same bytes before and after: piano 96.7%, coral 100%, strings 100%, brass 99.4%, simulated photo 96.5%.

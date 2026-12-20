@@ -18,7 +18,7 @@ RUN curl -fsSL -o /tmp/a.deb https://github.com/Audiveris/audiveris/releases/dow
     && dpkg-deb -x /tmp/a.deb / && rm -f /tmp/a.deb && test -x /opt/audiveris/bin/Audiveris
 COPY homr.txt transkun.txt homr_patch.py /tmp/
 # homr and its models (downloaded here, once: --init). homr_patch.py (L23d): staffs hidden in some systems, told apart
-# by their clefs.
+# by their clefs; (L23d3) a thin bar line through a grand staff which the transformer didn't read.
 RUN python3 -m venv /opt/homr && /opt/homr/bin/pip install --no-cache-dir -r /tmp/homr.txt \
     && /opt/homr/bin/python -I /tmp/homr_patch.py && /opt/homr/bin/homr --init --no-title
 # Transkun does not run on PyTorch 2.6 or newer (torch.jit.script); 2.5.1 for the processor only.

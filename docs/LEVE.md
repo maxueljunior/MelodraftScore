@@ -71,7 +71,6 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Análise e detalhe de cada parte: registro, "Análise: Converter arquivo".*
 
-- [ ] **L23d3. homr: a barra fina ao lado de uma nota [Opus]**: na foto 1 de "Mister Gallagher" o homr perde a barra antes da anacruse do "Vamp", e o resto desloca: 41,9% por compasso, 99,4% com ela. Separar a barra da haste e pô-la no que o transformer leu, sem barras falsas em muitas páginas (registro, L23d2).
 - [ ] **L23e. Áudio [Opus]**: Transkun para piano, na VPS (L23a); Basic Pitch para o resto, no navegador.
 - [ ] **L23f. Gravar o som de uma aba, no computador [Opus]**: no lugar do link do YouTube.
 - [ ] **L23a3. O resto do homr no navegador, no computador [Opus]**: os modelos já rodam lá (L23a); falta a parte sem modelos (OpenCV e numpy: Pyodide ou porte), numa página com COOP e COEP para 4 núcleos, e o peso (152 MB; ver int8). Mesma nota.
