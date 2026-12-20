@@ -37,6 +37,9 @@ const LIGHT = [
   { name: 'Unicode Character Database and CLDR data (in the tables taken from Qt)', license: 'Unicode-3.0', files: [] },
   { name: 'emoji-segmenter 0.4.0', license: 'Apache-2.0', note: 'Copyright 2019 Google LLC.', files: [] },
   { name: 'zlib 1.3', license: 'Zlib', note: 'Copyright (C) 1995-2023 Jean-loup Gailly and Mark Adler.', files: [] },
+  // Item L23e: File > Convert file…, audio that is not piano, converted on the device; downloaded only then.
+  { name: 'Basic Pitch 0.4.0 (its model, nmp.onnx, and how it makes notes, rewritten in TypeScript)', license: 'Apache-2.0', note: 'Copyright 2022 Spotify AB. Downloaded only to convert audio that is not piano.', files: ['leve/src/models/basic-pitch-NOTICE.txt'] },
+  { name: 'ONNX Runtime Web 1.31.1 (onnxruntime-web), with the libraries built into its WebAssembly', license: 'MIT', note: 'Downloaded only to convert audio that is not piano.', files: ['leve/src/models/onnxruntime-LICENSE.txt', 'leve/src/models/onnxruntime-ThirdPartyNotices.txt'] },
 ];
 /** The standard texts the lists above name. */
 const STANDARD = ['Apache-2.0', 'BSD-3-Clause', 'GPL-3.0-only', 'LGPL-3.0-only', 'MIT', 'OFL-1.1', 'Unicode-3.0', 'Zlib'];

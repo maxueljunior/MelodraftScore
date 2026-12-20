@@ -6117,3 +6117,28 @@ one: 7 lines, e.g. on Goldberg p61 and "Ain't We Got Fun" p23).
 | Gallagher p2, p3; 'Taint So p1 to p4 | the same bytes | the same bytes |
 
 Demos, the same bytes before and after: piano 96.7%, coral 100%, strings 100%, brass 99.4%, simulated photo 96.5%.
+
+### L23e: audio that is not piano, by Basic Pitch on the device (2026-12-20)
+
+Basic Pitch 0.4.0 (`nmp.onnx` from its Python package) in ONNX Runtime Web 1.31.1 (one core, the processor), with its
+windowing and note making rewritten in TypeScript (`leve/src/basicPitch.ts`, `basicPitchRun.ts`, the worker
+`basicPitch.worker.ts`). Outside the browser: `basicpitch_run.py` (the same ONNX model, which is what the package picks
+on this Python, as TensorFlow has no build for it). Notes against the app's MIDI with the analysis' measure
+(`evalnotes.py`; in brackets `evalbest.py`: 100 ms and the best shift). Browser runs: `basicpitch-measure.mjs page`
+(Chrome 1600x1000, this computer: Ryzen 7 7735HS), compared by `basicpitch_compare.py`.
+
+| run | strings (85.9 s) | brass (48.8 s) |
+|---|---|---|
+| Python, ONNX (the analysis had TensorFlow: the same numbers) | 59.6% (84.9%), 984 notes | 55.4% (76.1%), 404 notes |
+| browser, Python's samples | the same 984 notes (start, end, pitch to 1 µs; amplitude within 2.4e-5) | the same 404 notes (1.8e-5) |
+| browser, its own decoding (`decodeAudioData` at 22050 Hz) | 59.1% (84.2%), 996 notes | 55.4% (76.1%), 404 notes (17 moved by a frame) |
+| time, worker (as the app runs it) | 5.0 s (0.058x the music; model 3.6 s) | 3.6 s (0.073x) |
+| time, page thread, CPU x4 (simulated phone, an estimate) | 21.5 s (0.25x; model 18.6 s) | 13.2 s (0.27x) |
+| renderer private memory, peak added | 113 to 187 MB | 113 to 203 MB |
+
+Python's run of the other two demos, for the record: piano 82.2% (83.2%), choir 2.3% (33.9%), as the analysis.
+The app itself (`basicpitch-measure.mjs app`, dist-leve, File > Convert file…, the WAV, "Another instrument or voice",
+Convert): the score in its tab 8.9 s (strings, 5 pages) and 4.6 s (brass, 3 pages) after Convert, the first time.
+Downloaded with Brotli, only then: the worker 22,852 B, the model 106,700 B, ONNX Runtime's WebAssembly 2,449,236 B
+(2.58 MB in all); the dialog's chunk 20,012 B of JS and 1,421 B of CSS (17,830 and 1,266 before). Nothing else of the
+page changed.

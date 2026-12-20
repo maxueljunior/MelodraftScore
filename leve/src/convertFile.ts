@@ -3,14 +3,18 @@
 // SaveAsField; the questions of ConvertFileToScoreModel), with its rules (convertRules.ts). The desktop sends the files to
 // its maker's site, which needs an account, and the score comes back to its online scores; here they go to Melodraft's
 // own conversion service (tools/leve/conversao/servico/, item L23b), with no account, and the score it gives back
-// (MusicXML or MIDI) opens in a new tab through the importers the engine has. While it converts, the dialog shows the
-// place in the line, the wait and the time left; it can be closed and the conversion goes on, as the desktop's "Your
+// (MusicXML or MIDI) opens in a new tab through the importers the engine has. Audio that is not piano is converted on
+// the device instead and never sent (audioToScore.ts, item L23e): for audio the dialog asks what plays in it. While it
+// converts, the dialog shows the place in the line, the wait and the time left; it can be closed and the conversion
+// goes on, as the desktop's "Your
 // score is being processed", and the app says when the score is ready. Once open, the desktop's "How does your score
 // look?" (ReviewScoreQualityPanel) asks for a rating, which goes only as an anonymous event (appEvents.ts), so only with
 // the yes to the cookies. Downloaded the first time it is used, with its texts (convertTexts.ts).
 import './convertFile.css';
 import { CONVERTER_ADDRESS } from './addresses';
 import { appEvent, eventsAllowed } from './appEvents';
+import { convertOnDevice, decodeAudio, type DeviceRun } from './audioToScore';
+import { SAMPLE_RATE } from './basicPitch';
 import { ALL_SUFFIXES, DEFAULT_LIMITS, SUFFIXES, baseName, checkFiles, limitsFrom, progressOf, type Category, type Job, type Limits, type Refusal } from './convertRules';
 import { cn, ct } from './convertTexts';
 import { ask, button, makeDialog } from './dialog';
@@ -25,10 +29,16 @@ export interface ConvertHost {
   tell(text: string): void;
 }
 
+/** What plays in an audio file: piano goes to the service (Transkun), anything else is converted on the device. */
+type Source = 'piano' | 'other';
+
 /** One conversion, from the files chosen to the score given back. */
 interface Conversion {
   files: File[];
   category: Category;
+  source?: Source;
+  /** a conversion on the device: where it is, and the model's windows done of all */
+  device?: { run?: DeviceRun; step: 'reading' | 'preparing' | 'running'; done: number; total: number; began: number };
   /** the score's name (Save as) */
   name: string;
   xhr?: XMLHttpRequest;
@@ -49,7 +59,7 @@ let limits: Limits = DEFAULT_LIMITS;
 let limitsAsked = false;
 let dialog: ReturnType<typeof makeDialog> | null = null;
 /** the files chosen, before Convert */
-let chosen: { files: File[]; category: Category; name: string } | null = null;
+let chosen: { files: File[]; category: Category; name: string; source?: Source } | null = null;
 let conversion: Conversion | null = null;
 let page: Page = 'select';
 let saveAsField: HTMLInputElement | null = null;
@@ -324,7 +334,7 @@ function requirements(category: Category | null): HTMLElement {
     const formats = SUFFIXES.audio.map((s) => s.toUpperCase()).join(', ');
     sections.push([
       ct('reqAudio'),
-      [ct('format', formats), ct('maxSize', sizeText(limits.audio.maxBytes)), cn('maxMinutes', Math.floor(limits.audio.maxSeconds / 60)), cn('perConversion', limits.audio.maxFiles), ct('pianoOnly')],
+      [ct('format', formats), ct('maxSize', sizeText(limits.audio.maxBytes)), cn('maxMinutes', Math.floor(limits.audio.maxSeconds / 60)), cn('perConversion', limits.audio.maxFiles), ct('soloOnly')],
     ]);
   }
   for (const [title, items] of sections) {
@@ -382,7 +392,7 @@ async function add(files: File[]): Promise<void> {
     return;
   }
   const name = chosen?.name ?? (saveAsField ? saveAsField.value : baseName(all[0].name));
-  chosen = { files: all, category: checked.category, name: name || ct('untitled') };
+  chosen = { files: all, category: checked.category, name: name || ct('untitled'), source: chosen?.source };
   page = 'chosen';
   if (dialog) {
     render();
@@ -539,8 +549,54 @@ function renderChosen(): void {
   });
   check();
   convert.addEventListener('click', () => void start());
-  d.body.append(box, field);
+  d.body.append(box);
+  if (now.category === 'audio') d.body.append(sourceChoice(now));
+  d.body.append(field);
   d.foot.append(cancel, back, convert);
+}
+
+/** What plays in the audio: two options, none chosen at first (the choice decides where the file goes, so it is
+ *  asked and not guessed); Convert without one says so under them. */
+function sourceChoice(now: NonNullable<typeof chosen>): HTMLElement {
+  const set = document.createElement('fieldset');
+  set.className = 'cv-source';
+  set.setAttribute('aria-describedby', 'cv-source-error');
+  const legend = document.createElement('legend');
+  legend.textContent = ct('source');
+  const list = document.createElement('div');
+  list.className = 'cv-options';
+  const error = document.createElement('p');
+  error.id = 'cv-source-error';
+  error.className = 'cv-error';
+  error.setAttribute('role', 'status');
+  for (const [value, title, note] of [
+    ['piano', ct('sourcePiano'), ct('sourcePianoNote')],
+    ['other', ct('sourceOther'), ct('sourceOtherNote')],
+  ] as const) {
+    const label = document.createElement('label');
+    label.className = 'cv-option';
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'cv-source';
+    input.value = value;
+    input.checked = now.source === value;
+    input.addEventListener('change', () => {
+      now.source = value;
+      error.textContent = '';
+      delete set.dataset.invalid;
+    });
+    const text = document.createElement('span');
+    const strong = document.createElement('strong');
+    strong.textContent = title;
+    const small = document.createElement('span');
+    small.className = 'cv-option-note';
+    small.textContent = note;
+    text.append(strong, small);
+    label.append(input, text);
+    list.append(label);
+  }
+  set.append(legend, list, error);
+  return set;
 }
 
 // --- The conversion
@@ -609,6 +665,19 @@ function showProgress(): void {
     setShare(1);
     return;
   }
+  if (c.device) {
+    const at = c.device;
+    status.textContent = ct(at.step === 'reading' ? 'reading' : at.step === 'preparing' ? 'preparing' : 'convertingHere');
+    if (at.step !== 'running' || !at.total) {
+      detail.textContent = '';
+      setShare(null);
+      return;
+    }
+    const left = at.done ? (((performance.now() - at.began) / at.done) * (at.total - at.done)) / 1000 : Infinity;
+    detail.textContent = !Number.isFinite(left) ? '' : left < 60 ? ct('leftShort') : ct('left', minutesText(left));
+    setShare(Math.min(0.95, at.done / at.total));
+    return;
+  }
   if (!c.job) {
     status.textContent = ct('sending', Math.round(c.sent * 100));
     detail.textContent = '';
@@ -635,13 +704,24 @@ function showProgress(): void {
 /** Convert: the files go to the service, and the dialog shows how the conversion goes. */
 async function start(): Promise<void> {
   const now = chosen!;
+  if (now.category === 'audio' && !now.source) {
+    const set = dialog!.body.querySelector<HTMLElement>('.cv-source')!;
+    set.dataset.invalid = '';
+    set.querySelector('.cv-error')!.textContent = ct('sourceMissing');
+    set.querySelector<HTMLInputElement>('input')!.focus();
+    return;
+  }
   const name = now.name.trim() || ct('untitled');
-  const c: Conversion = { files: now.files, category: now.category, name, sent: 0, misses: 0 };
+  const c: Conversion = { files: now.files, category: now.category, source: now.source, name, sent: 0, misses: 0 };
   conversion = c;
   chosen = null;
   page = 'progress';
   render();
   focusPage();
+  if (c.category === 'audio' && c.source === 'other') {
+    await convertHere(c);
+    return;
+  }
   const form = new FormData();
   for (const file of c.files) form.append('file', file, file.name);
   const answer = await new Promise<{ status: number; body: Record<string, unknown> | null }>((resolve) => {
@@ -669,12 +749,7 @@ async function start(): Promise<void> {
     return;
   }
   // Refused or not sent: back to the files chosen, with the reason
-  conversion = null;
-  chosen = { files: c.files, category: c.category, name: c.name };
-  page = 'chosen';
-  if (dialog?.el.open) {
-    render();
-  }
+  backToChosen(c);
   if (answer.status === 0) {
     const again = await ask(ct('offlineT'), ct('offline'), [
       { label: ct('ok'), value: 'ok' },
@@ -688,6 +763,66 @@ async function start(): Promise<void> {
   }
   await warn(serviceWarning(answer.body ?? {}));
 }
+
+/** A conversion that did not start: the files chosen again, as they were. */
+function backToChosen(c: Conversion): void {
+  conversion = null;
+  chosen = { files: c.files, category: c.category, name: c.name, source: c.source };
+  page = 'chosen';
+  if (dialog?.el.open) render();
+}
+
+/** Audio that is not piano, converted on the device (audioToScore.ts): read, checked against the same length the
+ *  service takes, and turned into a MIDI file by Basic Pitch. */
+async function convertHere(c: Conversion): Promise<void> {
+  const at: NonNullable<Conversion['device']> = { step: 'reading', done: 0, total: 0, began: 0 };
+  c.device = at;
+  showProgress();
+  let audio: Float32Array;
+  try {
+    audio = await decodeAudio(c.files[0]);
+  } catch {
+    if (conversion !== c) return;
+    backToChosen(c);
+    await warn({ title: ct('unreadableT'), text: ct('unreadable') });
+    return;
+  }
+  if (conversion !== c) return;
+  const seconds = audio.length / SAMPLE_RATE;
+  if (seconds > limits.audio.maxSeconds) {
+    backToChosen(c);
+    await warn(serviceWarning({ error: 'too_long', seconds, max_seconds: limits.audio.maxSeconds }));
+    return;
+  }
+  at.step = 'preparing';
+  showProgress();
+  at.run = convertOnDevice(audio, (done, total) => {
+    if (at.step !== 'running') {
+      at.step = 'running';
+      at.began = performance.now();
+    }
+    at.done = done;
+    at.total = total;
+    showProgress();
+  });
+  let result: { midi: Uint8Array; notes: number };
+  try {
+    result = await at.run.done;
+  } catch {
+    await failed(c, 'broke');
+    return;
+  }
+  if (conversion !== c) return;
+  if (!result.notes) {
+    await failed(c, 'failed');
+    return;
+  }
+  await finish(c, new File([result.midi as Uint8Array<ArrayBuffer>], `${c.name}.mid`, { type: 'audio/midi' }));
+}
+
+/** The kind of a conversion in the events of item L22 (the kind alone, never the name). */
+const eventKind = (c: Pick<Conversion, 'category' | 'source'>): string =>
+  c.category === 'image' ? 'imagem' : c.category === 'audio' && c.source === 'other' ? 'audio_outro' : c.category;
 
 const POLL_MS = 3000;
 function schedulePoll(c: Conversion, after = POLL_MS): void {
@@ -750,9 +885,14 @@ async function fetchResult(c: Conversion): Promise<void> {
   }
   if (conversion !== c) return;
   const ext = /\.(musicxml|mxl|mid)$/i.exec(c.job!.result?.name ?? '')?.[1]?.toLowerCase() ?? (c.category === 'audio' ? 'mid' : 'musicxml');
-  c.result = new File([blob], `${c.name}.${ext}`, { type: blob.type });
-  // (item L22: the kind alone, never the name)
-  appEvent('score_convert', { tipo: c.category === 'image' ? 'imagem' : c.category });
+  await finish(c, new File([blob], `${c.name}.${ext}`, { type: blob.type }));
+}
+
+/** The score is here: opened at once when the dialog is open; otherwise the desktop's "Your score is ready!", with
+ *  Open score. */
+async function finish(c: Conversion, file: File): Promise<void> {
+  c.result = file;
+  appEvent('score_convert', { tipo: eventKind(c) });
   if (dialog?.el.open) {
     showProgress();
     await openResult(c);
@@ -773,7 +913,7 @@ async function openResult(c: Conversion): Promise<void> {
   if (conversion === c) conversion = null;
   page = 'select';
   if (dialog?.el.open) dialog.el.close();
-  if (opened) rate(c.category);
+  if (opened) rate(eventKind(c));
 }
 
 /** The conversion ended without a score: the desktop's "Error processing score", with Try another file. */
@@ -796,7 +936,7 @@ async function failed(c: Conversion, why: 'failed' | 'timeout' | 'broke' | 'lost
 async function cancelConversion(): Promise<void> {
   const c = conversion;
   if (!c) return;
-  const answer = await ask(ct('sureCancelConversion'), ct('cancelConversionText'), [
+  const answer = await ask(ct('sureCancelConversion'), ct(c.device ? 'cancelLocalText' : 'cancelConversionText'), [
     { label: ct('keepConverting'), value: 'keep', primary: true },
     { label: ct('yesCancel'), value: 'cancel' },
   ]);
@@ -804,6 +944,7 @@ async function cancelConversion(): Promise<void> {
   clearTimeout(c.timer);
   conversion = null;
   c.xhr?.abort();
+  c.device?.run?.cancel();
   if (c.job) void fetch(`${CONVERTER_ADDRESS}/jobs/${c.job.id}`, { method: 'DELETE', credentials: 'omit', keepalive: true }).catch(() => {});
   page = 'select';
   if (dialog) {
@@ -854,7 +995,7 @@ function renderReady(): void {
 
 // --- How does your score look? (ReviewScoreQualityPanel: over the score, at the bottom)
 
-function rate(category: Category): void {
+function rate(kind: string): void {
   // The answer goes only as an anonymous event: without the yes to the cookies there is no one to tell
   if (!eventsAllowed()) return;
   document.getElementById('cv-rate')?.remove();
@@ -879,7 +1020,7 @@ function rate(category: Category): void {
   ] as const) {
     const b = button(ct(key), 'btn');
     b.addEventListener('click', () => {
-      appEvent('convert_rating', { nota: value, tipo: category === 'image' ? 'imagem' : category });
+      appEvent('convert_rating', { nota: value, tipo: kind });
       panel.remove();
     });
     row.append(b);

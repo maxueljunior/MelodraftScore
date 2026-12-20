@@ -194,6 +194,70 @@
   margin-left: auto;
 }
 
+/* What plays in an audio file: two rows to choose from, as the Workspaces dialog's list */
+.cv-source {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.cv-source legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 700;
+}
+.cv-options {
+  border: 1px solid var(--ink);
+  background: var(--field);
+}
+.cv-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--rule);
+  cursor: pointer;
+}
+.cv-option:last-child {
+  border-bottom: 0;
+}
+.cv-option:hover {
+  background: color-mix(in srgb, var(--jacket) 6%, transparent);
+}
+.cv-option:has(input:checked) {
+  background: color-mix(in srgb, var(--jacket) 12%, transparent);
+}
+.cv-option input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  cursor: inherit;
+}
+.cv-option > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cv-option strong {
+  font-weight: 700;
+}
+.cv-option-note {
+  max-width: 60ch;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+/* (Convert with nothing chosen: the list outlined, as an invalid Save as) */
+.cv-source[data-invalid] .cv-options {
+  outline: 2px solid var(--sticker-rim);
+  outline-offset: -2px;
+}
+.cv-source .cv-error:empty {
+  min-height: 0;
+  margin: 0;
+}
+
 /* Save as */
 .cv-saveas label {
   display: block;

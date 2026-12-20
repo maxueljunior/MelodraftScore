@@ -513,7 +513,7 @@ test.describe('light version', () => {
     await requirements.click();
     await expect(requirements).toHaveAttribute('aria-expanded', 'true');
     await expect(dialog).toContainText('Até 10 páginas');
-    await expect(dialog).toContainText('Só piano, por enquanto');
+    await expect(dialog).toContainText('Recomendado só para arranjos solo');
 
     // A file that cannot be converted: the desktop's warning, and the first page again
     let chooser = page.waitForEvent('filechooser');
@@ -596,6 +596,110 @@ test.describe('light version', () => {
     expect(asked).toContain('GET /jobs/job1/result');
     // (no yes to the cookies here: no How does your score look?, which goes only as an event)
     await expect(page.locator('#cv-rate')).toHaveCount(0);
+  });
+
+  // Item L23e: audio that is not piano is converted on the device by Basic Pitch (ONNX Runtime and its model, downloaded
+  // only then), never sent to the service; the dialog asks what plays in the audio first.
+  test('converts audio that is not piano on the device, and the MIDI it makes opens in a new tab', async ({ page, context }) => {
+    test.setTimeout(180_000);
+    const SERVICE = 'https://converter.melodraft.com';
+    const asked: string[] = [];
+    await page.route(`${SERVICE}/**`, (route) => {
+      asked.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+      return route.fulfill({ status: 404, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"error":"not_found"}' });
+    });
+    // (what the page and its workers download)
+    const downloaded: string[] = [];
+    context.on('request', (request) => downloaded.push(new URL(request.url()).pathname));
+    const converter = () => downloaded.filter((path) => /\/(basicPitch\.worker-[^/]+\.js|basic-pitch-nmp-[^/]+\.onnx|ort-wasm-simd-threaded-[^/]+\.wasm)$/.test(path));
+    // ONNX Runtime held back until the cancel is asked, so the conversion is still going then
+    let release: () => void = () => {};
+    let hold = true;
+    await context.route('**/ort-wasm-simd-threaded-*.wasm', async (route) => {
+      if (hold) await new Promise<void>((resolve) => (release = resolve));
+      // (the worker that asked may be gone by then: cancelled)
+      await route.continue().catch(() => {});
+    });
+    // Three seconds of a violin-like tone (a saw, with its harmonics): C4, E4 and G4, at 22050 Hz, 16 bits
+    const wav = (() => {
+      const rate = 22050;
+      const samples = new Int16Array(rate * 3);
+      [261.63, 329.63, 392].forEach((hz, n) => {
+        for (let i = 0; i < rate * 0.9; i += 1) {
+          const t = i / rate;
+          let v = 0;
+          for (let h = 1; h <= 8; h += 1) v += Math.sin(2 * Math.PI * hz * h * t) / h;
+          samples[n * rate + i] = Math.round(v * 0.25 * Math.min(1, t * 50, (0.9 - t) * 50) * 32767);
+        }
+      });
+      const head = Buffer.alloc(44);
+      head.write('RIFF', 0);
+      head.writeUInt32LE(36 + samples.byteLength, 4);
+      head.write('WAVEfmt ', 8);
+      head.writeUInt32LE(16, 16);
+      head.writeUInt16LE(1, 20);
+      head.writeUInt16LE(1, 22);
+      head.writeUInt32LE(rate, 24);
+      head.writeUInt32LE(rate * 2, 28);
+      head.writeUInt16LE(2, 32);
+      head.writeUInt16LE(16, 34);
+      head.write('data', 36);
+      head.writeUInt32LE(samples.byteLength, 40);
+      return { name: 'violino.wav', mimeType: 'audio/wav', buffer: Buffer.concat([head, Buffer.from(samples.buffer)]) };
+    })();
+    await start(page);
+    const dialog = page.locator('#convert-dlg');
+    const question = page.locator('#ask-dlg');
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    await page.getByRole('menuitem', { name: 'Convert file…' }).click();
+    await expect(dialog).toContainText('o áudio de outros instrumentos é convertido neste aparelho');
+    let chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
+    await (await chooser).setFiles(wav);
+    await expect(dialog.getByRole('heading', { name: 'Converter áudio em partitura (beta)' })).toBeVisible();
+
+    // What plays in it: asked, with nothing chosen at first; Convert without an answer says so
+    const choice = dialog.getByRole('group', { name: 'O que toca neste áudio?' });
+    const piano = choice.getByRole('radio', { name: /^Piano/ });
+    const other = choice.getByRole('radio', { name: /^Outro instrumento ou voz/ });
+    await expect(piano).not.toBeChecked();
+    await expect(other).not.toBeChecked();
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(choice).toContainText('Escolha o que toca neste áudio.');
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    await expect(piano).toBeFocused();
+    await other.check();
+    await expect(choice).not.toContainText('Escolha o que toca neste áudio.');
+    // Nothing of the converter yet (rule 5)
+    expect(converter()).toEqual([]);
+
+    // Convert, and cancel: no question about today's conversions (nothing is counted), and the first page again
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(dialog.getByRole('status')).toHaveText('Preparando o conversor…', { timeout: 30_000 });
+    await dialog.getByRole('button', { name: 'Cancelar a conversão' }).click();
+    await expect(question).toContainText('O processamento será cancelado.');
+    await expect(question).not.toContainText('conversões de hoje');
+    await question.getByRole('button', { name: 'Sim, cancelar' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'select');
+    hold = false;
+    release();
+
+    // Again, to the end: the score opens in a new tab, through the engine's MIDI importer
+    const tabs = await page.getByRole('tab').count();
+    chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
+    await (await chooser).setFiles(wav);
+    await dialog.getByRole('radio', { name: /^Outro instrumento ou voz/ }).check();
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(page.getByRole('tab', { name: /violino\.mid/ })).toHaveAttribute('aria-selected', 'true', { timeout: 120_000 });
+    await expect(page.getByRole('tab')).toHaveCount(tabs + 1);
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', /^[1-9]/, { timeout: 60_000 });
+    await expect(page.getByRole('img', { name: /^Página 1 de / })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    expect(await inkOf(page, 0)).toBeGreaterThan(0.005);
+    await expect(dialog).toBeHidden();
+    // ONNX Runtime, the model and the worker came only with the conversion; the service got nothing but the limits
+    for (const name of ['basicPitch.worker', 'basic-pitch-nmp', 'ort-wasm-simd-threaded']) expect(converter().some((path) => path.includes(`/${name}-`))).toBe(true);
+    expect(asked.filter((a) => a !== 'GET /limits')).toEqual([]);
   });
 
   test('in Chromium, Firefox and WebKit, a MuseScore file asks for no part of the engine, and the MusicXML part comes once', async () => {
