@@ -29,7 +29,8 @@ describe("the app's security headers", () => {
       expect(headers['x-frame-options'], path).toBe('DENY');
       // (this address alone, and no promise that cannot be taken back)
       expect(headers['strict-transport-security'], path).toBe('max-age=31536000');
-      expect(headers['permissions-policy'].split(', ').every((part) => /^[a-z-]+=\(\)$/.test(part)), path).toBe(true);
+      // (all off, but the capture of a tab's sound, for the app itself and no frame: item L23f)
+      expect(headers['permissions-policy'].split(', ').filter((part) => !/^[a-z-]+=\(\)$/.test(part)), path).toEqual(['display-capture=(self)']);
       expect(headers['content-security-policy'].match(/default-src 'none'/g), path).toHaveLength(1);
       expect(policy(path)['frame-ancestors'], path).toEqual(["'none'"]);
       expect(policy(path)['base-uri'], path).toEqual(["'none'"]);

@@ -702,6 +702,201 @@ test.describe('light version', () => {
     expect(asked.filter((a) => a !== 'GET /limits')).toEqual([]);
   });
 
+  // Item L23f: in place of the desktop's link from YouTube or Audio.com, the sound of a tab, recorded. The browser's
+  // capture is played here by a stream made in the page (getDisplayMedia replaced): a tab with no sound shared, a
+  // window closed, a silent tab, and a tab that plays three notes after a second of silence, recorded to the longest
+  // audio the service takes (3 s here), which goes to the service as a WAV file for piano and opens as a score from
+  // the device's conversion for another instrument.
+  test('records the sound of a tab, and the recording converts as an audio file into a score in a new tab', async ({ page }) => {
+    test.setTimeout(180_000);
+    const SERVICE = 'https://converter.melodraft.com';
+    const posted: Buffer[] = [];
+    await page.route(`${SERVICE}/**`, (route) => {
+      const request = route.request();
+      const { pathname } = new URL(request.url());
+      const json = (status: number, body: unknown) =>
+        route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
+      if (pathname === '/limits') {
+        return json(200, {
+          pdf: { max_files: 1, max_bytes: 75 * 1024 * 1024, max_pages: { homr: 10, audiveris: 50 } },
+          images: { max_files: 10, max_bytes: 75 * 1024 * 1024, max_pixels: 60e6 },
+          audio: { max_files: 1, max_bytes: 50 * 1024 * 1024, max_seconds: 3 },
+          per_address: { at_once: 1, jobs_per_day: 10, units_per_day: 30 },
+        });
+      }
+      if (pathname === '/jobs' && request.method() === 'POST') {
+        posted.push(request.postDataBuffer()!);
+        return json(429, { error: 'daily_limit', resets_at: '2026-12-21T00:00:00Z' });
+      }
+      return json(404, { error: 'not_found' });
+    });
+    await page.addInitScript(() => {
+      const w = window as unknown as { shareMode: string; shareOptions: unknown };
+      w.shareMode = 'music';
+      navigator.mediaDevices.getDisplayMedia = async (options?: DisplayMediaStreamOptions) => {
+        w.shareOptions = JSON.parse(JSON.stringify(options));
+        if (w.shareMode === 'cancel') throw new DOMException('Permission denied', 'NotAllowedError');
+        const canvas = document.createElement('canvas');
+        canvas.getContext('2d')!.fillRect(0, 0, 8, 8);
+        const tracks: MediaStreamTrack[] = canvas.captureStream(1).getVideoTracks();
+        if (w.shareMode !== 'noAudio') {
+          const context = new AudioContext();
+          const out = context.createMediaStreamDestination();
+          // (silent, or a second of silence and C4, E4 and G4 as a saw, 0.9 s each)
+          if (w.shareMode === 'music') {
+            const at = context.currentTime + 1;
+            [261.63, 329.63, 392].forEach((hz, n) => {
+              const tone = context.createOscillator();
+              tone.type = 'sawtooth';
+              tone.frequency.value = hz;
+              const gain = context.createGain();
+              gain.gain.value = 0;
+              gain.gain.setValueAtTime(0.25, at + n);
+              gain.gain.setValueAtTime(0, at + n + 0.9);
+              tone.connect(gain).connect(out);
+              tone.start();
+            });
+          }
+          tracks.push(...out.stream.getAudioTracks());
+        }
+        return new MediaStream(tracks);
+      };
+    });
+    const mode = (value: string) => page.evaluate((v) => ((window as unknown as { shareMode: string }).shareMode = v), value);
+    await start(page);
+    const dialog = page.locator('#convert-dlg');
+    const question = page.locator('#ask-dlg');
+    const status = dialog.getByRole('status');
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    await page.getByRole('menuitem', { name: 'Convert file…' }).click();
+
+    // Under the drop area, where the desktop has its link: the sound of a tab
+    await expect(dialog).toContainText('Ou grave o som de uma aba que está tocando (beta)');
+    await dialog.getByRole('button', { name: 'Gravar uma aba' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'record');
+    await expect(dialog.getByRole('heading', { name: 'Converter áudio em partitura (beta)' })).toBeVisible();
+    await expect(dialog.getByRole('listitem')).toHaveText([
+      'Abra a música em outra aba, pronta para tocar.',
+      'Clique em Gravar, escolha essa aba e deixe o áudio dela compartilhado.',
+      'Toque a música do começo. Quando ela acabar, volte aqui e clique em Parar.',
+    ]);
+    await expect(dialog).toContainText('Grave só músicas que você tem o direito de usar.');
+    await expect(dialog.locator('.cv-time')).toHaveText('0:00 / 0:03');
+    await expect(status).toHaveText('Pronto para gravar.');
+    const record = dialog.getByRole('button', { name: 'Gravar', exact: true });
+    await expect(record).toBeFocused();
+
+    // The browser's window closed: nothing said. A window with no sound shared: said, with what to do.
+    await mode('cancel');
+    await record.click();
+    await expect(status).toHaveText('Pronto para gravar.');
+    await expect(question).toBeHidden();
+    await mode('noAudio');
+    await record.click();
+    await expect(question).toContainText('Nenhum som veio da aba');
+    await expect(question).toContainText('Escolha uma aba, e não uma janela ou a tela inteira');
+    await question.getByRole('button', { name: 'OK' }).click();
+    await expect(status).toHaveText('Pronto para gravar.');
+
+    // A silent tab: the recording waits for its sound; Back asks first; Stop says it was silent, and the page stays
+    await mode('silent');
+    await record.click();
+    await expect(status).toHaveText('Esperando o som da aba…');
+    const options = (await page.evaluate(() => (window as unknown as { shareOptions: Record<string, unknown> }).shareOptions)) as Record<string, unknown>;
+    expect(options).toMatchObject({ video: { displaySurface: 'browser' }, audio: { suppressLocalAudioPlayback: false }, selfBrowserSurface: 'exclude', systemAudio: 'exclude' });
+    await dialog.getByRole('button', { name: 'Voltar' }).click();
+    await expect(question).toContainText('Tem certeza que deseja voltar?');
+    await expect(question).toContainText('A gravação será perdida.');
+    await question.getByRole('button', { name: 'Não, ficar aqui' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'record');
+    await dialog.getByRole('button', { name: 'Parar' }).click();
+    await expect(question).toContainText('A gravação ficou em silêncio');
+    await question.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'record');
+    await expect(status).toHaveText('Pronto para gravar.');
+
+    // The music: recorded from its first sound, stopped by itself at the longest audio, with the time it got
+    await mode('music');
+    await record.click();
+    await expect(status).toHaveText('Gravando a aba…', { timeout: 10_000 });
+    await expect(dialog).toHaveAttribute('data-recording', '');
+    await expect(question).toContainText('A gravação chegou ao limite', { timeout: 15_000 });
+    await expect(question).toContainText('Ela parou sozinha em 0:03');
+    await question.getByRole('button', { name: 'OK' }).click();
+
+    // It goes on as an audio file: its row, Save as, what plays in it
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    await expect(dialog.getByRole('list', { name: 'Arquivos selecionados' }).getByRole('listitem')).toHaveText([/Gravação da aba\.wav/]);
+    await expect(dialog.getByLabel('Salvar como')).toHaveValue('Gravação da aba');
+    // Piano: to the service, as a WAV file of 3 s, mono, 16 bits
+    await dialog.getByRole('radio', { name: /^Piano/ }).check();
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(question).toContainText('Você chegou ao limite de conversões de hoje');
+    await question.getByRole('button', { name: 'OK' }).click();
+    expect(posted).toHaveLength(1);
+    const body = posted[0];
+    const riff = body.indexOf('RIFF');
+    expect(body.subarray(riff + 8, riff + 16).toString('latin1')).toBe('WAVEfmt ');
+    expect([body.readUInt16LE(riff + 22), body.readUInt32LE(riff + 24), body.readUInt16LE(riff + 34)]).toEqual([1, 44100, 16]);
+    expect(body.readUInt32LE(riff + 40)).toBe(3 * 44100 * 2);
+
+    // Another instrument: on the device, and the score opens in a new tab
+    const tabs = await page.getByRole('tab').count();
+    await dialog.getByRole('radio', { name: /^Outro instrumento ou voz/ }).check();
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(page.getByRole('tab', { name: /Gravação da aba\.mid/ })).toHaveAttribute('aria-selected', 'true', { timeout: 120_000 });
+    await expect(page.getByRole('tab')).toHaveCount(tabs + 1);
+    await expect(page.getByRole('img', { name: /^Página 1 de / })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    expect(await inkOf(page, 0)).toBeGreaterThan(0.005);
+    await expect(dialog).toBeHidden();
+  });
+
+  // Item L23f: the sound of a tab is offered only where the browser records it (Chrome and Edge on a computer); Firefox
+  // and Safari on a computer say where it can be done, and a phone or a tablet without a mouse shows nothing of it.
+  test('offers the recording of a tab only where the browser can, and says where in the browsers that cannot', async ({ browser }) => {
+    test.setTimeout(300_000);
+    const openConvert = async (page: Page) => {
+      await page.route('https://converter.melodraft.com/**', (route) =>
+        route.fulfill({ status: 404, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"error":"not_found"}' }),
+      );
+      await start(page);
+      await page.evaluate(() => (window as unknown as { leveCommand(name: string): void }).leveCommand('file-convert-to-score'));
+      await expect(page.locator('#convert-dlg')).toHaveAttribute('data-page', 'select');
+    };
+    const elsewhere = 'Para gravar o som de uma aba, como a de um vídeo, abra o Melodraft no Chrome ou no Edge, num computador.';
+    // A phone and a tablet (touch, no mouse), in Chromium: nothing
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 820, height: 1180 },
+    ]) {
+      const context = await browser.newContext({ locale: 'pt-BR', viewport, isMobile: true, hasTouch: true });
+      const page = await context.newPage();
+      await openConvert(page);
+      await expect(page.locator('#convert-dlg')).toContainText('Use um PDF, imagens ou um arquivo de áudio (beta)');
+      await expect(page.locator('#convert-dlg .cv-tab')).toHaveCount(0);
+      await context.close();
+    }
+    // Firefox and WebKit on a computer: where it can be done, and no button
+    for (const { name, type } of [
+      { name: 'firefox', type: firefox },
+      { name: 'webkit', type: webkit },
+    ]) {
+      if (!existsSync(type.executablePath())) {
+        test.info().annotations.push({ type: 'skipped browser', description: `${name} is not installed` });
+        continue;
+      }
+      const other = await type.launch();
+      try {
+        const page = await (await other.newContext({ locale: 'pt-BR', viewport: { width: 1280, height: 800 } })).newPage();
+        await openConvert(page);
+        await expect(page.locator('#convert-dlg .cv-tab'), name).toHaveText(elsewhere);
+        await expect(page.locator('#convert-dlg').getByRole('button', { name: 'Gravar uma aba' }), name).toHaveCount(0);
+      } finally {
+        await other.close();
+      }
+    }
+  });
+
   test('in Chromium, Firefox and WebKit, a MuseScore file asks for no part of the engine, and the MusicXML part comes once', async () => {
     // Item L4j: seen in L3p, the MusicXML part asked for while triumph opened, and again for an .mxl, in Firefox and
     // WebKit. Every request for a part is counted here, from the page and from its workers (the short-lived one

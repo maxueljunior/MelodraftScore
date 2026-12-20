@@ -54,6 +54,127 @@
   min-width: 9em;
 }
 
+/* The sound of a tab (item L23f): under the drop area, as the desktop's link panel; the area gives it some room */
+.cv-zone:has(~ .cv-tab) {
+  min-height: 248px;
+}
+.cv-tab {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 14px;
+  border: 1px solid var(--ink);
+  background: var(--field);
+}
+.cv-tab p {
+  flex: 1 1 auto;
+  margin: 0;
+  line-height: 1.45;
+}
+.cv-tab .cv-kind {
+  align-self: flex-start;
+  margin-top: 1px;
+}
+
+/* The record page: the steps on the left, the time, the level and Record on the right */
+.cv-rec {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(190px, 220px);
+  gap: 20px 28px;
+  padding: 22px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+}
+.cv-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding-left: 1.4em;
+  line-height: 1.45;
+}
+.cv-steps li::marker {
+  color: var(--accent-ink);
+  font-weight: 800;
+}
+.cv-rec-now {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cv-time {
+  display: flex;
+  align-items: baseline;
+  margin: 0;
+  font-size: calc(30px * var(--ui-scale, 1));
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+/* (the dot that says it records: grey before, tangerine while the sound comes in) */
+.cv-time::before {
+  content: '';
+  align-self: center;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--rule);
+}
+#convert-dlg[data-recording] .cv-time::before {
+  background: var(--sticker-rim);
+  animation: cv-recording 1.6s var(--ease) infinite;
+}
+@keyframes cv-recording {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #convert-dlg[data-recording] .cv-time::before {
+    animation: none;
+  }
+}
+.cv-time-max {
+  margin-left: 0.35em;
+  color: var(--ink-soft);
+  font-size: calc(14px * var(--ui-scale, 1));
+  font-weight: 650;
+}
+.cv-meter {
+  height: 6px;
+  overflow: hidden;
+  border: 1px solid var(--ink);
+  background: var(--card);
+}
+.cv-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--jacket);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.1s linear;
+}
+.cv-rec-now .cv-status {
+  min-height: calc(1.45em * 3);
+  font-weight: 650;
+  line-height: 1.45;
+}
+.cv-rec-go {
+  margin-top: auto;
+}
+.cv-rec-go .i {
+  width: 14px;
+  height: 14px;
+}
+.cv-rec-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 /* "File requirements": a link that opens the list under it */
 .cv-req {
   display: flex;
@@ -358,9 +479,26 @@
   #convert-dlg {
     width: 100vw;
   }
-  .cv-zone {
+  .cv-zone,
+  .cv-zone:has(~ .cv-tab) {
     flex: 1 1 auto;
     min-height: 0;
+  }
+  .cv-tab {
+    flex-wrap: wrap;
+  }
+  .cv-tab p {
+    flex-basis: calc(100% - 44px);
+  }
+  .cv-tab-go {
+    flex: 1 1 auto;
+  }
+  .cv-rec {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 18px 16px;
+  }
+  .cv-rec-now .cv-status {
+    min-height: calc(1.45em * 2);
   }
   /* (the images' rows keep the room for the name: the size goes, the buttons stay) */
   .cv-file:has([data-move]) .cv-size {

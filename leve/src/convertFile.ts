@@ -4,7 +4,10 @@
 // its maker's site, which needs an account, and the score comes back to its online scores; here they go to Melodraft's
 // own conversion service (tools/leve/conversao/servico/, item L23b), with no account, and the score it gives back
 // (MusicXML or MIDI) opens in a new tab through the importers the engine has. Audio that is not piano is converted on
-// the device instead and never sent (audioToScore.ts, item L23e): for audio the dialog asks what plays in it. While it
+// the device instead and never sent (audioToScore.ts, item L23e): for audio the dialog asks what plays in it. In place of
+// the desktop's link from YouTube or Audio.com (ConvertFromLinkPanel and LinkEntryPage), which this app does not download,
+// a computer's Chrome or Edge records the sound of a tab that plays (tabRecorder.ts, item L23f), and the recording goes on
+// as an audio file chosen; elsewhere the first page says where it can be done, or, on a phone, says nothing. While it
 // converts, the dialog shows the place in the line, the wait and the time left; it can be closed and the conversion
 // goes on, as the desktop's "Your
 // score is being processed", and the app says when the score is ready. Once open, the desktop's "How does your score
@@ -18,6 +21,7 @@ import { SAMPLE_RATE } from './basicPitch';
 import { ALL_SUFFIXES, DEFAULT_LIMITS, SUFFIXES, baseName, checkFiles, limitsFrom, progressOf, type Category, type Job, type Limits, type Refusal } from './convertRules';
 import { cn, ct } from './convertTexts';
 import { ask, button, makeDialog } from './dialog';
+import { clock, recordRate, recordTab, tabRecording, type RecordEnd, type RecordRefusal, type TabRecorder } from './tabRecorder';
 import { langTag } from './i18n';
 import { allowedName } from './workspaces';
 
@@ -37,6 +41,8 @@ interface Conversion {
   files: File[];
   category: Category;
   source?: Source;
+  /** the sound of a tab recorded here (item L23f), and not a file chosen */
+  recorded?: boolean;
   /** a conversion on the device: where it is, and the model's windows done of all */
   device?: { run?: DeviceRun; step: 'reading' | 'preparing' | 'running'; done: number; total: number; began: number };
   /** the score's name (Save as) */
@@ -52,14 +58,27 @@ interface Conversion {
   misses: number;
 }
 
-type Page = 'select' | 'chosen' | 'progress' | 'ready';
+type Page = 'select' | 'record' | 'chosen' | 'progress' | 'ready';
+
+/** The sound of a tab being recorded (the record page): idle, the browser asking for the tab, or recording (from the
+ *  sharing on; the seconds count from the first sound). */
+interface Recording {
+  state: 'idle' | 'asking' | 'on';
+  recorder?: TabRecorder;
+  seconds: number;
+  started: boolean;
+  /** when the sharing began, to say after a while that no sound came */
+  since: number;
+  peak: number;
+}
 
 let host: ConvertHost;
 let limits: Limits = DEFAULT_LIMITS;
 let limitsAsked = false;
 let dialog: ReturnType<typeof makeDialog> | null = null;
 /** the files chosen, before Convert */
-let chosen: { files: File[]; category: Category; name: string; source?: Source } | null = null;
+let chosen: { files: File[]; category: Category; name: string; source?: Source; recorded?: boolean } | null = null;
+let recording: Recording | null = null;
 let conversion: Conversion | null = null;
 let page: Page = 'select';
 let saveAsField: HTMLInputElement | null = null;
@@ -70,6 +89,9 @@ const ICONS: Record<Category, string> = {
   image: svg('<rect x="2.8" y="4" width="14.4" height="12" rx="0"/><path d="m2.8 14 4.4-4.6 3.4 3.4 2-2 4.6 4.6"/><circle cx="13" cy="7.6" r="1.2"/>'),
   audio: svg('<path d="M7.6 15.2V4.4l8-1.6v10.6"/><ellipse cx="5.6" cy="15.2" rx="2" ry="1.6"/><ellipse cx="13.6" cy="13.4" rx="2" ry="1.6"/>'),
 };
+const TAB_ICON = svg('<rect x="2.8" y="3.6" width="14.4" height="12.8"/><path d="M2.8 7h14.4"/><path d="M7.2 10v4M10 9.2v5.6M12.8 10.8v2.4"/>');
+const RECORD_ICON = svg('<circle cx="10" cy="10" r="5" fill="currentColor" stroke="none"/>');
+const STOP_ICON = svg('<rect x="5.6" y="5.6" width="8.8" height="8.8" fill="currentColor" stroke="none"/>');
 const ADD_ICON = svg('<path d="M10 13.2V3.4M6 7.2l4-4 4 4"/><path d="M3.4 11.6v4.8h13.2v-4.8"/>', 40);
 const useIcon = (name: string) => `<svg class="i" aria-hidden="true"><use href="#${name}"/></svg>`;
 
@@ -244,6 +266,10 @@ function build(): void {
     if (files.length && (page === 'select' || (page === 'chosen' && chosen?.category === 'image'))) void add(files);
   });
   d.el.addEventListener('close', () => {
+    if (page === 'record') {
+      dropRecording();
+      page = 'select';
+    }
     if (page === 'chosen' && !conversion) {
       chosen = null;
       page = 'select';
@@ -254,6 +280,13 @@ function build(): void {
 }
 
 async function requestClose(): Promise<void> {
+  if (page === 'record' && recording && recording.state !== 'idle') {
+    const answer = await ask(ct('sureCancel'), ct('recordingLost'), [
+      { label: ct('stay'), value: 'stay', primary: true },
+      { label: ct('yesCancel'), value: 'cancel' },
+    ]);
+    if (answer !== 'cancel' || page !== 'record') return;
+  }
   if (page === 'chosen') {
     const answer = await ask(ct('sureCancel'), ct('selectionLost'), [
       { label: ct('stay'), value: 'stay', primary: true },
@@ -268,6 +301,7 @@ async function requestClose(): Promise<void> {
 
 const pageTitle = (): string => {
   const category = conversion?.category ?? chosen?.category;
+  if (page === 'record') return ct('titleAudio');
   return category === 'pdf' ? ct('titlePdf') : category === 'image' ? ct('titleImages') : category === 'audio' ? ct('titleAudio') : ct('titleAny');
 };
 
@@ -279,6 +313,7 @@ function render(): void {
   d.foot.replaceChildren();
   saveAsField = null;
   if (page === 'select') renderSelect();
+  else if (page === 'record') renderRecord();
   else if (page === 'chosen') renderChosen();
   else if (page === 'progress') renderProgress();
   else renderReady();
@@ -287,7 +322,13 @@ function render(): void {
 function focusPage(): void {
   const d = dialog!;
   const target =
-    page === 'chosen' ? saveAsField : page === 'select' ? d.body.querySelector<HTMLElement>('.cv-select') : d.foot.querySelector<HTMLElement>('.btn.primary, .btn:last-child');
+    page === 'chosen'
+      ? saveAsField
+      : page === 'select'
+        ? d.body.querySelector<HTMLElement>('.cv-select')
+        : page === 'record'
+          ? d.body.querySelector<HTMLElement>('.cv-rec-go')
+          : d.foot.querySelector<HTMLElement>('.btn.primary, .btn:last-child');
   target?.focus();
 }
 
@@ -373,6 +414,8 @@ function renderSelect(): void {
   select.addEventListener('click', () => input.click());
   zone.append(icon, title, use, requirements(null), select, input);
   d.body.append(zone);
+  const can = tabRecording();
+  if (can !== 'no') d.body.append(recordPanel(can));
 
   const note = document.createElement('p');
   note.className = 'dlg-where';
@@ -380,6 +423,204 @@ function renderSelect(): void {
   const cancel = button(ct('cancel'), 'btn');
   cancel.addEventListener('click', () => d.el.close());
   d.foot.append(note, cancel);
+}
+
+// --- The sound of a tab (item L23f), in place of the desktop's link (ConvertFromLinkPanel and LinkEntryPage)
+
+/** Under the drop area, as the desktop's "Or paste a link from YouTube (beta)" with Convert from link: here "Or record
+ *  the sound of a tab", with Record a tab; where the browser cannot, where it can be done. */
+function recordPanel(can: 'yes' | 'browser'): HTMLElement {
+  const panel = document.createElement('div');
+  panel.className = 'cv-tab';
+  const icon = document.createElement('span');
+  icon.className = 'cv-kind';
+  icon.innerHTML = TAB_ICON;
+  const text = document.createElement('p');
+  text.textContent = ct(can === 'yes' ? 'recordOr' : 'recordElsewhere');
+  panel.append(icon, text);
+  if (can === 'yes') {
+    const go = button(ct('recordTab'), 'btn cv-tab-go');
+    go.addEventListener('click', () => {
+      recording = { state: 'idle', seconds: 0, started: false, since: 0, peak: 0 };
+      page = 'record';
+      render();
+      focusPage();
+    });
+    panel.append(go);
+  }
+  return panel;
+}
+
+/** The record page (the desktop's LinkEntryPage): what to do, in three steps; the time recorded of the longest that
+ *  can be converted, the sound's level and where the recording is; Record, then Stop; and Cancel and Back. */
+function renderRecord(): void {
+  const d = dialog!;
+  const box = document.createElement('div');
+  box.className = 'cv-rec';
+  const steps = document.createElement('ol');
+  steps.className = 'cv-steps';
+  for (const key of ['recordStep1', 'recordStep2', 'recordStep3'] as const) {
+    const li = document.createElement('li');
+    li.textContent = ct(key);
+    steps.append(li);
+  }
+  const now = document.createElement('div');
+  now.className = 'cv-rec-now';
+  const time = document.createElement('p');
+  time.className = 'cv-time';
+  const at = document.createElement('span');
+  at.className = 'cv-time-at';
+  const max = document.createElement('span');
+  max.className = 'cv-time-max';
+  time.append(at, max);
+  const meter = document.createElement('div');
+  meter.className = 'cv-meter';
+  meter.setAttribute('aria-hidden', 'true');
+  meter.append(document.createElement('span'));
+  const status = document.createElement('p');
+  status.className = 'cv-status';
+  status.setAttribute('role', 'status');
+  const go = button('', 'btn primary cv-rec-go');
+  go.addEventListener('click', () => {
+    if (recording?.state === 'on') void stopRecording();
+    else if (recording?.state === 'idle') startRecording();
+  });
+  now.append(time, meter, status, go);
+  box.append(steps, now);
+  const notes = document.createElement('div');
+  notes.className = 'cv-rec-notes';
+  for (const key of ['soloOnly', 'recordRights'] as const) {
+    const p = document.createElement('p');
+    p.className = 'cv-note';
+    p.textContent = ct(key);
+    notes.append(p);
+  }
+  d.body.append(box, notes);
+  const cancel = button(ct('cancel'), 'btn dlg-left');
+  cancel.addEventListener('click', () => void requestClose());
+  const back = button(ct('back'), 'btn');
+  back.addEventListener('click', () => void leaveRecord());
+  d.foot.append(cancel, back);
+  showRecording();
+}
+
+/** The record page's time, level, status and button for where the recording is now. */
+function showRecording(): void {
+  const d = dialog;
+  const r = recording;
+  if (!d || !r || page !== 'record') return;
+  d.body.querySelector('.cv-time-at')!.textContent = clock(r.seconds);
+  d.body.querySelector('.cv-time-max')!.textContent = ` / ${clock(limits.audio.maxSeconds)}`;
+  // (the peak of the last block, from -60 dB to 0 dB)
+  const level = r.state === 'on' && r.peak > 0 ? Math.max(0, Math.min(1, 1 + Math.log10(r.peak) / 3)) : 0;
+  d.body.querySelector<HTMLElement>('.cv-meter > span')!.style.transform = `scaleX(${level})`;
+  const text =
+    r.state === 'idle'
+      ? ct('recordReady')
+      : r.state === 'asking'
+        ? ct('recordAsking')
+        : r.started
+          ? ct('recording')
+          : performance.now() - r.since > 8000
+            ? ct('recordQuiet')
+            : ct('recordWaiting');
+  const status = d.body.querySelector<HTMLElement>('.cv-status')!;
+  // (a status read aloud only when it changes, not at each block)
+  if (status.textContent !== text) status.textContent = text;
+  const on = r.state === 'on';
+  d.el.toggleAttribute('data-recording', on && r.started);
+  const go = d.body.querySelector<HTMLButtonElement>('.cv-rec-go')!;
+  const label = ct(on ? 'stop' : 'record');
+  if (go.textContent !== label) go.innerHTML = `${on ? STOP_ICON : RECORD_ICON}<span>${label}</span>`;
+  go.disabled = r.state === 'asking';
+}
+
+/** Record: the browser's window to choose the tab (asked right in the click, as the browser wants), then the sound. */
+function startRecording(): void {
+  const r = recording!;
+  Object.assign(r, { state: 'asking', seconds: 0, started: false, peak: 0 });
+  showRecording();
+  recordTab(recordRate(limits.audio.maxBytes, limits.audio.maxSeconds), limits.audio.maxSeconds, {
+    block(peak, seconds, started) {
+      if (recording !== r) return;
+      Object.assign(r, { peak, seconds, started });
+      showRecording();
+    },
+    ended(why) {
+      if (recording === r) void stopRecording(why);
+    },
+  }).then(
+    (recorder) => {
+      // (the page left while the browser asked)
+      if (recording !== r) {
+        recorder.stop();
+        return;
+      }
+      Object.assign(r, { recorder, state: 'on', since: performance.now() });
+      showRecording();
+    },
+    async (why: RecordRefusal) => {
+      if (recording !== r) return;
+      r.state = 'idle';
+      showRecording();
+      if (why === 'noAudio') await warn({ title: ct('noAudioT'), text: ct('noAudio') });
+      else if (why === 'failed') await warn({ title: ct('recordFailedT'), text: ct('recordFailed') });
+      if (recording === r) focusPage();
+    },
+  );
+}
+
+/** Stop (or the longest audio reached, or the tab's sharing ended): the recording becomes a WAV file, chosen as an
+ *  audio file is; a silent one is said, and the page stays. */
+async function stopRecording(why?: RecordEnd): Promise<void> {
+  const r = recording;
+  if (!r?.recorder) return;
+  const taken = r.recorder.stop();
+  Object.assign(r, { recorder: undefined, state: 'idle', peak: 0 });
+  if (!taken) {
+    Object.assign(r, { seconds: 0, started: false });
+    showRecording();
+    await warn({ title: ct('silentT'), text: ct('silent') });
+    if (recording === r) focusPage();
+    return;
+  }
+  const name = ct('recordingName');
+  const file = new File([taken.wav], `${name}.wav`, { type: 'audio/wav' });
+  const checked = checkFiles([file], limits);
+  if ('refused' in checked) {
+    showRecording();
+    await warn(refusalWarning(checked));
+    return;
+  }
+  recording = null;
+  chosen = { files: [file], category: 'audio', name, recorded: true };
+  page = 'chosen';
+  if (dialog?.el.open) {
+    render();
+    focusPage();
+  }
+  if (why === 'limit') await warn({ title: ct('limitT'), text: ct('limit', clock(taken.seconds)) });
+}
+
+/** Back from the record page: asks first while recording. */
+async function leaveRecord(): Promise<void> {
+  if (recording && recording.state !== 'idle') {
+    const answer = await ask(ct('sureBack'), ct('recordingLost'), [
+      { label: ct('stay'), value: 'stay', primary: true },
+      { label: ct('yesBack'), value: 'back' },
+    ]);
+    if (answer !== 'back' || page !== 'record') return;
+  }
+  dropRecording();
+  page = 'select';
+  render();
+  focusPage();
+}
+
+/** The recording, if any, stopped and left. */
+function dropRecording(): void {
+  recording?.recorder?.stop();
+  recording = null;
 }
 
 /** Adds files to the ones chosen (the desktop's validateAndAddFiles): all of them are checked together, and a refusal
@@ -392,7 +633,7 @@ async function add(files: File[]): Promise<void> {
     return;
   }
   const name = chosen?.name ?? (saveAsField ? saveAsField.value : baseName(all[0].name));
-  chosen = { files: all, category: checked.category, name: name || ct('untitled'), source: chosen?.source };
+  chosen = { files: all, category: checked.category, name: name || ct('untitled'), source: chosen?.source, recorded: chosen?.recorded };
   page = 'chosen';
   if (dialog) {
     render();
@@ -712,7 +953,7 @@ async function start(): Promise<void> {
     return;
   }
   const name = now.name.trim() || ct('untitled');
-  const c: Conversion = { files: now.files, category: now.category, source: now.source, name, sent: 0, misses: 0 };
+  const c: Conversion = { files: now.files, category: now.category, source: now.source, recorded: now.recorded, name, sent: 0, misses: 0 };
   conversion = c;
   chosen = null;
   page = 'progress';
@@ -767,7 +1008,7 @@ async function start(): Promise<void> {
 /** A conversion that did not start: the files chosen again, as they were. */
 function backToChosen(c: Conversion): void {
   conversion = null;
-  chosen = { files: c.files, category: c.category, name: c.name, source: c.source };
+  chosen = { files: c.files, category: c.category, name: c.name, source: c.source, recorded: c.recorded };
   page = 'chosen';
   if (dialog?.el.open) render();
 }
@@ -820,9 +1061,10 @@ async function convertHere(c: Conversion): Promise<void> {
   await finish(c, new File([result.midi as Uint8Array<ArrayBuffer>], `${c.name}.mid`, { type: 'audio/midi' }));
 }
 
-/** The kind of a conversion in the events of item L22 (the kind alone, never the name). */
-const eventKind = (c: Pick<Conversion, 'category' | 'source'>): string =>
-  c.category === 'image' ? 'imagem' : c.category === 'audio' && c.source === 'other' ? 'audio_outro' : c.category;
+/** The kind of a conversion in the events of item L22 (the kind alone, never the name): pdf, imagem, audio (piano),
+ *  audio_outro, and for the sound of a tab, gravacao (piano) and gravacao_outro. */
+const eventKind = (c: Pick<Conversion, 'category' | 'source' | 'recorded'>): string =>
+  c.category === 'image' ? 'imagem' : c.category === 'audio' ? `${c.recorded ? 'gravacao' : 'audio'}${c.source === 'other' ? '_outro' : ''}` : c.category;
 
 const POLL_MS = 3000;
 function schedulePoll(c: Conversion, after = POLL_MS): void {

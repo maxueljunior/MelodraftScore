@@ -6142,3 +6142,28 @@ Convert): the score in its tab 8.9 s (strings, 5 pages) and 4.6 s (brass, 3 page
 Downloaded with Brotli, only then: the worker 22,852 B, the model 106,700 B, ONNX Runtime's WebAssembly 2,449,236 B
 (2.58 MB in all); the dialog's chunk 20,012 B of JS and 1,421 B of CSS (17,830 and 1,266 before). Nothing else of the
 page changed.
+
+### L23f: the sound of a tab, recorded (2026-12-20)
+
+`leve/src/tabRecorder.ts`: `getDisplayMedia` (a tab, its audio unprocessed and still heard, no system audio), an
+`AudioWorklet` in an `AudioContext` at the recording's rate, mono, 16-bit PCM from a quarter of a second before the first
+sound to a quarter after the last; 32000 Hz, the highest usual rate at which the service's 10 minutes fit its 50 MB.
+Real recordings: `tools/leve/conversao/tabrecord-measure.mjs` (this computer's Chrome in a window, the tab picked by
+`--auto-select-tab-capture-source-by-title`, the demo's WAV loaded whole in that tab and played; the app records through
+File > Convert file… > Record a tab and converts with "Another instrument or voice"; then the same WAV chosen as a file),
+put on the WAV's time by `tabrec_align.py` (cross-correlation; onset within 50 ms, as `evalnotes.py`).
+
+The desktop's onsets and Basic Pitch's sit near the 50 ms edge (10 ms more or less takes the brass from 43% to 61%):
+the fair comparison is at the best shift, the same for both (-60 to 60 ms in 5 ms steps); unshifted in brackets.
+
+| browser, demo | recorded | the WAV as a file | recorded against file | recording |
+|---|---|---|---|---|
+| Chrome, strings (85.9 s) | 74.5% (59.4%), 1012 notes | 74.6% (59.1%), 996 | 86.8% | 84.73 s kept, 5,422,764 B; one 41.7 ms stop of the tab at 1.5 s |
+| Chrome, brass (48.8 s) | 70.7% (54.2%), 399 | 70.8% (55.4%), 404 | 91.9% | 47.23 s kept, 3,022,508 B; no stop; the clock slips up to 15 ms |
+| Edge, brass | 67.9% (47.2%), 416 | 70.8% (55.4%), 404 | 82.2% | 47.35 s kept; one 41.6 ms stop of the tab at 0.5 s |
+
+The captured sound against the WAV, aligned: gain 0.9995, 61 to 67 dB signal to error in 2 s windows. Basic Pitch moves
+1 to 2 points with the audio's start alone (the strings' WAV with 100 ms of silence first: 58.2%; with 318 ms: 59.4%), and
+not with 32000 Hz mono (59.3%). An earlier run with the tab's WAV streamed from the server: a 42 ms stop of the tab near
+30 s in both demos (zeros, the rest 42 ms later; strings 57.3%). Headless
+Chrome records silence from the tab. Conversion, from Convert to the MIDI: 6.6 s (strings), 5.0 s (brass), as a file.
