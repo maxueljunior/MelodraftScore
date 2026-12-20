@@ -22,8 +22,10 @@
   # - script-src blob: is the audio engine's script, put together by the page (src/audio.ts, item L5v).
   # - img-src https: is the Image of a plugin's window, which QML also takes from the web.
   # - Google's three addresses are the ones Analytics asked for (item L17, and L56 of docs/LANDING.md): only after Accept.
+  # - connect-src https://converter.melodraft.com is the conversion service of File > Convert file… (item L23c): the
+  #   files sent, the line and the score given back (src/convertFile.ts).
   # This computer's servers and the tests read this same file (tools/leve/pages-headers.mjs).
-  Content-Security-Policy: default-src 'none'; script-src 'self' blob: 'unsafe-eval' https://www.googletagmanager.com/gtag/js; worker-src 'self'; style-src 'self'; img-src 'self' blob: data: https:; font-src 'self'; connect-src 'self' https://*.google-analytics.com https://www.google.com/g/collect; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' blob: 'unsafe-eval' https://www.googletagmanager.com/gtag/js; worker-src 'self'; style-src 'self'; img-src 'self' blob: data: https:; font-src 'self'; connect-src 'self' https://*.google-analytics.com https://www.google.com/g/collect https://converter.melodraft.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 
 /
   Cache-Control: no-cache

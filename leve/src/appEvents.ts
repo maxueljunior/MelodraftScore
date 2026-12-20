@@ -15,6 +15,10 @@ export interface AppEvents {
   plugin_run: { plugin: string };
   guide_start: undefined;
   guide_done: undefined;
+  /** item L23c: a file converted to a score by the conversion service, by its kind ("pdf", "imagem", "audio") */
+  score_convert: { tipo: string };
+  /** item L23c: the answer to "How does your score look?" ("boa", "ruim"), with the kind converted */
+  convert_rating: { nota: string; tipo: string };
 }
 export type AppEvent = keyof AppEvents;
 type Params = Record<string, string>;
@@ -33,6 +37,10 @@ export function allowEvents(on: boolean): void {
   sink = null;
   waiting.length = 0;
 }
+
+/** Whether an event would be kept now (the yes to the cookies): a question asked only for an event (item L23c's rating)
+ *  is not asked without it. */
+export const eventsAllowed = (): boolean => allowed;
 
 /** consent.ts: where the events go now that Google's script is there (gtag's 'event'). */
 export function sendEventsTo(to: EventSink): void {

@@ -2,6 +2,9 @@
 // old one a notice offers to take it to the new one (moving.ts); the new one receives it at #bring (bring.ts).
 export const OLD_ADDRESS = 'https://notavia.pages.dev';
 export const NEW_ADDRESS = 'https://app.melodraft.com';
+/** Item L23c: the conversion service of File > Convert file… (tools/leve/conversao/servico/, item L23b), in the app's
+ *  Content-Security-Policy's connect-src (public/_headers). */
+export const CONVERTER_ADDRESS = 'https://converter.melodraft.com';
 /** The end of the new address's URL that receives instead of starting the app. */
 export const BRING = '#bring';
 /** A page that is to receive, not to start the app. */

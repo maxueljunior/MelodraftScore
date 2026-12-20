@@ -457,6 +457,147 @@ test.describe('light version', () => {
     await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES));
   });
 
+  // Item L23c: File > Convert file… (the desktop's ConvertFileToScoreDialog), with the conversion service of L23b played
+  // here: what it refuses, the line, a conversion cancelled, one that fails, and one whose score opens in a new tab.
+  test('converts a PDF into a score with the conversion service, through its line, its refusals and a cancel', async ({ page }) => {
+    const SERVICE = 'https://converter.melodraft.com';
+    const asked: string[] = [];
+    let refuse: Record<string, unknown> | null = { error: 'too_many_pages', pages: 14, max_pages: 10 };
+    let answers: Record<string, unknown>[] = [];
+    await page.route(`${SERVICE}/**`, async (route) => {
+      const request = route.request();
+      const { pathname } = new URL(request.url());
+      asked.push(`${request.method()} ${pathname}`);
+      const json = (status: number, body: unknown) =>
+        route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
+      if (pathname === '/limits') {
+        return json(200, {
+          pdf: { max_files: 1, max_bytes: 75 * 1024 * 1024, max_pages: { homr: 10, audiveris: 50 } },
+          images: { max_files: 10, max_bytes: 75 * 1024 * 1024, max_pixels: 60e6 },
+          audio: { max_files: 1, max_bytes: 50 * 1024 * 1024, max_seconds: 600 },
+          per_address: { at_once: 1, jobs_per_day: 10, units_per_day: 30 },
+        });
+      }
+      if (pathname === '/jobs' && request.method() === 'POST') {
+        // (the file goes as the desktop sends it: a form with the file)
+        expect(request.postDataBuffer()!.includes('filename="coral.pdf"')).toBe(true);
+        if (refuse) return json(422, refuse);
+        return json(202, { id: 'job1', state: 'queued', kind: 'pdf', units: 2, estimate_s: 95, ahead: 2, wait_s: 240 });
+      }
+      if (pathname === '/jobs/job1' && request.method() === 'DELETE') return json(200, { id: 'job1', state: 'cancelled' });
+      if (pathname === '/jobs/job1') return json(200, answers.length > 1 ? answers.shift() : answers[0]);
+      if (pathname === '/jobs/job1/result') {
+        return route.fulfill({ status: 200, contentType: 'application/vnd.recordare.musicxml+xml', headers: { 'Access-Control-Allow-Origin': '*' }, body: readFileSync(MUSICXML) });
+      }
+      return json(404, { error: 'not_found' });
+    });
+    await start(page);
+    const pdf = { name: 'coral.pdf', mimeType: 'application/pdf', buffer: readFileSync('tests/fixtures/canvas/triumph.mscz') };
+    const dialog = page.locator('#convert-dlg');
+    const question = page.locator('#ask-dlg');
+    // The dialog is downloaded only when it is used (rule 5)
+    const loaded = () => page.evaluate(() => performance.getEntriesByType('resource').some((r) => /\/convertFile-[^/]+\.js$/.test(r.name)));
+    expect(await loaded()).toBe(false);
+
+    // File > Convert file…: the first page, with the requirements behind their link
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    await page.getByRole('menuitem', { name: 'Convert file…' }).click();
+    await expect(dialog).toBeVisible();
+    expect(await loaded()).toBe(true);
+    await expect(dialog.getByRole('heading', { name: 'Converter um arquivo em partitura' })).toBeVisible();
+    await expect(dialog).toContainText('Arraste o seu arquivo para cá');
+    await expect(dialog).toContainText('Use um PDF, imagens ou um arquivo de áudio (beta)');
+    await expect(dialog).toContainText('Sem conta.');
+    const requirements = dialog.getByRole('button', { name: 'Requisitos do arquivo' });
+    await expect(requirements).toHaveAttribute('aria-expanded', 'false');
+    await requirements.click();
+    await expect(requirements).toHaveAttribute('aria-expanded', 'true');
+    await expect(dialog).toContainText('Até 10 páginas');
+    await expect(dialog).toContainText('Só piano, por enquanto');
+
+    // A file that cannot be converted: the desktop's warning, and the first page again
+    let chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
+    await (await chooser).setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+    await expect(question).toContainText('Este tipo de arquivo não é compatível');
+    await question.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'select');
+
+    // The PDF: its row, Save as with the file's name, and Back asks first
+    chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
+    await (await chooser).setFiles(pdf);
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    await expect(dialog.getByRole('heading', { name: 'Converter PDF em partitura' })).toBeVisible();
+    await expect(dialog.getByRole('list', { name: 'Arquivos selecionados' }).getByRole('listitem')).toHaveText([/coral\.pdf/]);
+    const name = dialog.getByLabel('Salvar como');
+    await expect(name).toHaveValue('coral');
+    await name.fill('a?b');
+    await expect(dialog.getByRole('button', { name: 'Converter', exact: true })).toBeDisabled();
+    await expect(dialog).toContainText('“a?b” não pode ser usado como nome de arquivo.');
+    await name.fill('coral');
+    await dialog.getByRole('button', { name: 'Voltar' }).click();
+    await expect(question).toContainText('Tem certeza que deseja voltar?');
+    await question.getByRole('button', { name: 'Não, ficar aqui' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+
+    // Refused by the service (too many pages): its reason in words, and the files still chosen
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(question).toContainText('Este PDF tem páginas demais');
+    await expect(question).toContainText('Ele tem 14 páginas, e dá para converter até 10 de cada vez.');
+    await question.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+
+    // In the line, then converting; Cancel conversion asks, and cancels the job on the service
+    refuse = null;
+    answers = [{ id: 'job1', state: 'queued', ahead: 2, wait_s: 240, estimate_s: 95 }];
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(dialog.getByRole('status')).toHaveText('Na fila: 2 conversões vêm antes da sua.');
+    await expect(dialog).toContainText('Deve começar em cerca de 4 minutos.');
+    answers = [{ id: 'job1', state: 'running', elapsed_s: 5, estimate_s: 95 }];
+    await expect(dialog.getByRole('status')).toHaveText('Convertendo…', { timeout: 10_000 });
+    await expect(dialog).toContainText('Tempo restante: cerca de 2 minutos.');
+    await dialog.getByRole('button', { name: 'Cancelar a conversão' }).click();
+    await expect(question).toContainText('Tem certeza que deseja cancelar a conversão deste arquivo?');
+    await question.getByRole('button', { name: 'Sim, cancelar' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'select');
+    await expect.poll(() => asked.includes('DELETE /jobs/job1')).toBe(true);
+
+    // A conversion that finds no notes: the desktop's Error processing score
+    chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
+    await (await chooser).setFiles(pdf);
+    answers = [{ id: 'job1', state: 'failed', error: { code: 'dont_recognize_notes' } }];
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(question).toContainText('Erro ao processar a partitura', { timeout: 10_000 });
+    await expect(question).toContainText('Não conseguimos converter ‘coral’.');
+    await question.getByRole('button', { name: 'OK' }).click();
+
+    // A PDF opened as a score asks to convert it, and the score given back opens in a new tab
+    const tabs = await page.getByRole('tab').count();
+    await page.evaluate((data) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([new Uint8Array(data)], 'coral.pdf', { type: 'application/pdf' }));
+      document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    }, [...pdf.buffer.subarray(0, 64)]);
+    await expect(question).toContainText('Quer converter este arquivo em partitura?');
+    await question.getByRole('button', { name: 'Continuar' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    answers = [
+      { id: 'job1', state: 'queued', ahead: 0, wait_s: 0, estimate_s: 95 },
+      { id: 'job1', state: 'running', elapsed_s: 40, estimate_s: 95 },
+      { id: 'job1', state: 'done', result: { name: 'coral.musicxml', bytes: 1000 } },
+    ];
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(page.getByRole('tab', { name: /coral\.musicxml/ })).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
+    await expect(page.getByRole('tab')).toHaveCount(tabs + 1);
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES), { timeout: 60_000 });
+    await expect(dialog).toBeHidden();
+    expect(asked).toContain('GET /jobs/job1/result');
+    // (no yes to the cookies here: no How does your score look?, which goes only as an event)
+    await expect(page.locator('#cv-rate')).toHaveCount(0);
+  });
+
   test('in Chromium, Firefox and WebKit, a MuseScore file asks for no part of the engine, and the MusicXML part comes once', async () => {
     // Item L4j: seen in L3p, the MusicXML part asked for while triumph opened, and again for an .mxl, in Firefox and
     // WebKit. Every request for a part is counted here, from the page and from its workers (the short-lived one

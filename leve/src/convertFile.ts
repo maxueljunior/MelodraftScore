@@ -1,0 +1,889 @@
+// File > Convert file… (item L23c of docs/LEVE.md): the desktop's Convert file to score dialog (ConvertFileToScoreDialog.qml
+// and its pages: SelectFilePage, SelectedFilesPage with SingleFilePanel or MultipleFilesPanel, FileRequirements and
+// SaveAsField; the questions of ConvertFileToScoreModel), with its rules (convertRules.ts). The desktop sends the files to
+// its maker's site, which needs an account, and the score comes back to its online scores; here they go to Melodraft's
+// own conversion service (tools/leve/conversao/servico/, item L23b), with no account, and the score it gives back
+// (MusicXML or MIDI) opens in a new tab through the importers the engine has. While it converts, the dialog shows the
+// place in the line, the wait and the time left; it can be closed and the conversion goes on, as the desktop's "Your
+// score is being processed", and the app says when the score is ready. Once open, the desktop's "How does your score
+// look?" (ReviewScoreQualityPanel) asks for a rating, which goes only as an anonymous event (appEvents.ts), so only with
+// the yes to the cookies. Downloaded the first time it is used, with its texts (convertTexts.ts).
+import './convertFile.css';
+import { CONVERTER_ADDRESS } from './addresses';
+import { appEvent, eventsAllowed } from './appEvents';
+import { ALL_SUFFIXES, DEFAULT_LIMITS, SUFFIXES, baseName, checkFiles, limitsFrom, progressOf, type Category, type Job, type Limits, type Refusal } from './convertRules';
+import { cn, ct } from './convertTexts';
+import { ask, button, makeDialog } from './dialog';
+import { langTag } from './i18n';
+import { allowedName } from './workspaces';
+
+/** What the app gives the dialog. */
+export interface ConvertHost {
+  /** Opens the converted file in a new tab; true when the tab is there. */
+  open(file: File): Promise<boolean>;
+  /** A short message in the app's toast. */
+  tell(text: string): void;
+}
+
+/** One conversion, from the files chosen to the score given back. */
+interface Conversion {
+  files: File[];
+  category: Category;
+  /** the score's name (Save as) */
+  name: string;
+  xhr?: XMLHttpRequest;
+  /** the share of the upload sent, 0 to 1 */
+  sent: number;
+  job?: Job;
+  /** the score given back, once downloaded */
+  result?: File;
+  timer?: number;
+  /** polls that failed in a row */
+  misses: number;
+}
+
+type Page = 'select' | 'chosen' | 'progress' | 'ready';
+
+let host: ConvertHost;
+let limits: Limits = DEFAULT_LIMITS;
+let limitsAsked = false;
+let dialog: ReturnType<typeof makeDialog> | null = null;
+/** the files chosen, before Convert */
+let chosen: { files: File[]; category: Category; name: string } | null = null;
+let conversion: Conversion | null = null;
+let page: Page = 'select';
+let saveAsField: HTMLInputElement | null = null;
+
+const svg = (body: string, size = 20) => `<svg class="i" width="${size}" height="${size}" viewBox="0 0 20 20" aria-hidden="true">${body}</svg>`;
+const ICONS: Record<Category, string> = {
+  pdf: svg('<path d="M5 2.8h6.6L15.2 6.4V17.2H5Z"/><path d="M11.4 2.8v3.8h3.8"/><path d="M7.6 10.4h4.8M7.6 13.4h4.8"/>'),
+  image: svg('<rect x="2.8" y="4" width="14.4" height="12" rx="0"/><path d="m2.8 14 4.4-4.6 3.4 3.4 2-2 4.6 4.6"/><circle cx="13" cy="7.6" r="1.2"/>'),
+  audio: svg('<path d="M7.6 15.2V4.4l8-1.6v10.6"/><ellipse cx="5.6" cy="15.2" rx="2" ry="1.6"/><ellipse cx="13.6" cy="13.4" rx="2" ry="1.6"/>'),
+};
+const ADD_ICON = svg('<path d="M10 13.2V3.4M6 7.2l4-4 4 4"/><path d="M3.4 11.6v4.8h13.2v-4.8"/>', 40);
+const useIcon = (name: string) => `<svg class="i" aria-hidden="true"><use href="#${name}"/></svg>`;
+
+/** A size as the desktop's DataFormatter::formatFileSize: KB under a megabyte, MB with one decimal at most. */
+function sizeText(bytes: number): string {
+  const number = (n: number, digits: number) => new Intl.NumberFormat(langTag, { maximumFractionDigits: digits }).format(n);
+  return bytes >= 1024 * 1024 ? ct('mb', number(bytes / (1024 * 1024), 1)) : ct('kb', number(Math.max(1, Math.round(bytes / 1024)), 0));
+}
+/** A wait or what is left, in whole minutes, or "less than a minute". */
+const minutesText = (seconds: number): string => cn('minutes', Math.round(seconds / 60));
+
+function iconButton(icon: string, label: string, run: () => void): HTMLButtonElement {
+  const b = button('', 'b ic');
+  b.setAttribute('aria-label', label);
+  b.title = label;
+  b.innerHTML = useIcon(icon);
+  b.addEventListener('click', run);
+  return b;
+}
+
+/** The limits the service gives now, asked once a session (the defaults when it cannot be reached). */
+function askLimits(): void {
+  if (limitsAsked) return;
+  limitsAsked = true;
+  fetch(`${CONVERTER_ADDRESS}/limits`, { credentials: 'omit' })
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+    .then((body: unknown) => {
+      limits = limitsFrom(body);
+      if (dialog && (page === 'select' || page === 'chosen')) render();
+    })
+    .catch(() => {
+      limitsAsked = false;
+    });
+}
+
+// --- The texts of the desktop's warnings (ConvertFileToScoreScenario::showValidationError) and of the service's errors
+
+interface Warning {
+  title: string;
+  text: string;
+}
+function refusalWarning(refusal: Refusal): Warning {
+  switch (refusal.refused) {
+    case 'unsupported':
+      return { title: ct('unsupportedT'), text: ct('unsupported') };
+    case 'mixed':
+      return { title: ct('mixedT'), text: ct('mixed') };
+    case 'multiplePdf':
+      return { title: ct('multiplePdfT'), text: ct('multiplePdf') };
+    case 'tooManyAudio':
+      return { title: ct('tooManyAudioT'), text: cn('tooManyAudio', refusal.limit) };
+    case 'tooManyImages':
+      return { title: ct('tooManyImagesT'), text: cn('tooManyImages', refusal.limit) };
+    case 'tooLarge':
+      return { title: ct('tooLargeT'), text: ct('tooLarge', sizeText(refusal.limit)) };
+    case 'combinedTooLarge':
+      return { title: ct('combinedT'), text: ct('combined', sizeText(refusal.limit)) };
+  }
+}
+
+/** The service's answer to a refused file (files.mjs's and queue.mjs's codes) as a warning in the app's language. */
+export function serviceWarning(body: Record<string, unknown>): Warning {
+  const num = (key: string) => (typeof body[key] === 'number' ? (body[key] as number) : 0);
+  switch (body.error) {
+    case 'unsupported_format':
+      return refusalWarning({ refused: 'unsupported' });
+    case 'mixed_file_types':
+      return refusalWarning({ refused: 'mixed' });
+    case 'multiple_pdf_files':
+      return refusalWarning({ refused: 'multiplePdf' });
+    case 'too_many_audio_files':
+      return refusalWarning({ refused: 'tooManyAudio', limit: limits.audio.maxFiles });
+    case 'too_many_images':
+      return refusalWarning({ refused: 'tooManyImages', limit: num('max_files') || limits.images.maxFiles });
+    case 'file_too_large':
+    case 'audio_file_too_large':
+    case 'body_too_large':
+      return refusalWarning({ refused: 'tooLarge', limit: num('max_bytes') || limits.pdf.maxBytes });
+    case 'combined_image_too_large':
+      return refusalWarning({ refused: 'combinedTooLarge', limit: num('max_bytes') || limits.images.maxBytes });
+    case 'too_many_pages':
+      return { title: ct('tooManyPagesT'), text: ct('tooManyPages', num('pages'), num('max_pages')) };
+    case 'too_long':
+      return { title: ct('tooLongT'), text: ct('tooLong', cn('minutes', Math.ceil(num('seconds') / 60)), cn('minutes', Math.floor(num('max_seconds') / 60))) };
+    case 'image_too_large':
+      return { title: ct('imageTooLargeT'), text: ct('imageTooLarge', Math.floor(num('max_pixels') / 1e6)) };
+    case 'invalid_file':
+    case 'no_file':
+      return { title: ct('unreadableT'), text: ct('unreadable') };
+    case 'one_at_a_time':
+      return { title: ct('oneAtATimeT'), text: ct('oneAtATime') };
+    case 'daily_limit': {
+      const at = typeof body.resets_at === 'string' ? new Date(body.resets_at) : null;
+      const when = at && !Number.isNaN(at.getTime()) ? new Intl.DateTimeFormat(langTag, { dateStyle: 'medium', timeStyle: 'short' }).format(at) : '';
+      return { title: ct('dailyT'), text: ct('daily', limits.perDay.jobs, limits.perDay.units, when) };
+    }
+    case 'queue_full':
+    case 'busy':
+    case 'low_disk':
+      return { title: ct('busyT'), text: ct('busy') };
+    default:
+      return { title: ct('wrongT'), text: ct('wrong') };
+  }
+}
+
+const okButton = () => [{ label: ct('ok'), value: 'ok' as const, primary: true }];
+const warn = (warning: Warning) => ask(warning.title, warning.text, okButton());
+
+// --- The dialog
+
+/** Opens File > Convert file…; `files` are ones already chosen (dropped on the app, or opened with File > Open, which
+ *  asks first: offerConversion). While a conversion runs, the dialog shows it. */
+export function showConvert(given: ConvertHost, files: File[] = []): void {
+  host = given;
+  askLimits();
+  if (!dialog) build();
+  if (conversion?.result) page = 'ready';
+  else if (conversion) page = 'progress';
+  else if (files.length) {
+    page = 'select';
+    chosen = null;
+  } else if (page !== 'chosen') page = 'select';
+  render();
+  if (!dialog!.el.open) dialog!.el.showModal();
+  focusPage();
+  // (the files given go in as if dropped on the first page: a refusal says why over it)
+  if (!conversion && files.length) void add(files);
+}
+
+/** A PDF, an image or an audio file opened as a score (File > Open, a drop on the app): the desktop's question
+ *  (ConvertFileToScoreScenario::confirmConvert), and the dialog with the files when the answer is Proceed. */
+export async function offerConversion(given: ConvertHost, files: File[]): Promise<void> {
+  host = given;
+  const answer = await ask(ct('askT'), ct('ask'), [
+    { label: ct('cancel'), value: 'cancel' },
+    { label: ct('proceed'), value: 'proceed', primary: true },
+  ]);
+  if (answer === 'proceed') showConvert(given, conversion ? [] : files);
+}
+
+function build(): void {
+  const d = makeDialog('convert-dlg', ct('titleAny'));
+  d.el.classList.add('cv');
+  // The close cross and Esc ask first while files are chosen (the desktop's onAboutToClose); during a conversion they
+  // only close the window, and the conversion goes on.
+  const cross = d.el.querySelector<HTMLButtonElement>('.dlg-head .b.ic')!;
+  const own = cross.cloneNode(true) as HTMLButtonElement;
+  cross.replaceWith(own);
+  own.addEventListener('click', () => void requestClose());
+  d.el.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    void requestClose();
+  });
+  // Files dropped anywhere on the dialog (and never on the app behind it, which would open them)
+  d.el.addEventListener('dragover', (event) => {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const accepts = page === 'select' || (page === 'chosen' && chosen?.category === 'image');
+    event.dataTransfer.dropEffect = accepts ? 'copy' : 'none';
+    d.el.classList.toggle('cv-over', accepts);
+  });
+  d.el.addEventListener('dragleave', (event) => {
+    if (!event.relatedTarget || !d.el.contains(event.relatedTarget as Node)) d.el.classList.remove('cv-over');
+  });
+  d.el.addEventListener('drop', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    d.el.classList.remove('cv-over');
+    document.body.classList.remove('dropping');
+    const files = [...(event.dataTransfer?.files ?? [])];
+    if (files.length && (page === 'select' || (page === 'chosen' && chosen?.category === 'image'))) void add(files);
+  });
+  d.el.addEventListener('close', () => {
+    if (page === 'chosen' && !conversion) {
+      chosen = null;
+      page = 'select';
+    }
+  });
+  document.body.append(d.el);
+  dialog = d;
+}
+
+async function requestClose(): Promise<void> {
+  if (page === 'chosen') {
+    const answer = await ask(ct('sureCancel'), ct('selectionLost'), [
+      { label: ct('stay'), value: 'stay', primary: true },
+      { label: ct('yesCancel'), value: 'cancel' },
+    ]);
+    if (answer !== 'cancel') return;
+    chosen = null;
+    page = 'select';
+  }
+  dialog?.el.close();
+}
+
+const pageTitle = (): string => {
+  const category = conversion?.category ?? chosen?.category;
+  return category === 'pdf' ? ct('titlePdf') : category === 'image' ? ct('titleImages') : category === 'audio' ? ct('titleAudio') : ct('titleAny');
+};
+
+function render(): void {
+  const d = dialog!;
+  d.el.querySelector('.dlg-head h2')!.textContent = pageTitle();
+  d.el.dataset.page = page;
+  d.body.replaceChildren();
+  d.foot.replaceChildren();
+  saveAsField = null;
+  if (page === 'select') renderSelect();
+  else if (page === 'chosen') renderChosen();
+  else if (page === 'progress') renderProgress();
+  else renderReady();
+}
+
+function focusPage(): void {
+  const d = dialog!;
+  const target =
+    page === 'chosen' ? saveAsField : page === 'select' ? d.body.querySelector<HTMLElement>('.cv-select') : d.foot.querySelector<HTMLElement>('.btn.primary, .btn:last-child');
+  target?.focus();
+}
+
+/** The hidden file input the Select buttons open (the browser's own dialog, also on a phone). */
+function filePicker(multiple: boolean, suffixes: string[]): HTMLInputElement {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.hidden = true;
+  input.multiple = multiple;
+  input.accept = suffixes.map((s) => `.${s}`).join(',');
+  input.addEventListener('change', () => {
+    const files = [...(input.files ?? [])];
+    input.value = '';
+    if (files.length) void add(files);
+  });
+  return input;
+}
+
+/** "File requirements" (FileRequirements.qml): a link that shows and hides the limits of each kind, or of the kind
+ *  chosen. */
+function requirements(category: Category | null): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'cv-req';
+  const toggle = button('', 'cv-req-toggle');
+  toggle.innerHTML = `<span>${ct('requirements')}</span>${svg('<circle cx="10" cy="10" r="7.2"/><path d="M10 9.2v4.4M10 6.6v.2"/>')}`;
+  const list = document.createElement('div');
+  list.className = 'cv-req-list';
+  list.id = `cv-req-${category ?? 'all'}`;
+  list.hidden = true;
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.setAttribute('aria-controls', list.id);
+  toggle.addEventListener('click', () => {
+    list.hidden = !list.hidden;
+    toggle.setAttribute('aria-expanded', String(!list.hidden));
+  });
+  const sections: [string, string[]][] = [];
+  if (!category || category === 'pdf') {
+    sections.push([ct('reqPdf'), [ct('maxSize', sizeText(limits.pdf.maxBytes)), cn('maxPages', limits.pdf.maxPages), cn('perConversion', limits.pdf.maxFiles)]]);
+  }
+  if (!category || category === 'image') {
+    sections.push([ct('reqImages'), ['PNG, JPG', ct('maxCombined', sizeText(limits.images.maxBytes)), cn('maxImages', limits.images.maxFiles)]]);
+  }
+  if (!category || category === 'audio') {
+    const formats = SUFFIXES.audio.map((s) => s.toUpperCase()).join(', ');
+    sections.push([
+      ct('reqAudio'),
+      [ct('format', formats), ct('maxSize', sizeText(limits.audio.maxBytes)), cn('maxMinutes', Math.floor(limits.audio.maxSeconds / 60)), cn('perConversion', limits.audio.maxFiles), ct('pianoOnly')],
+    ]);
+  }
+  for (const [title, items] of sections) {
+    const section = document.createElement('section');
+    const h = document.createElement('h3');
+    h.textContent = title;
+    const ul = document.createElement('ul');
+    for (const item of items) {
+      const li = document.createElement('li');
+      li.textContent = item;
+      ul.append(li);
+    }
+    section.append(h, ul);
+    list.append(section);
+  }
+  wrap.append(toggle, list);
+  return wrap;
+}
+
+/** SelectFilePage: the drop area, what can be sent, Select; and Cancel. */
+function renderSelect(): void {
+  const d = dialog!;
+  const zone = document.createElement('div');
+  zone.className = 'cv-zone';
+  const icon = document.createElement('div');
+  icon.className = 'cv-zone-icon';
+  icon.innerHTML = ADD_ICON;
+  const title = document.createElement('p');
+  title.className = 'cv-zone-title';
+  title.textContent = ct('drag');
+  const use = document.createElement('p');
+  use.className = 'cv-zone-use';
+  use.textContent = ct('use');
+  const input = filePicker(true, ALL_SUFFIXES);
+  const select = button(ct('select'), 'btn primary cv-select');
+  select.addEventListener('click', () => input.click());
+  zone.append(icon, title, use, requirements(null), select, input);
+  d.body.append(zone);
+
+  const note = document.createElement('p');
+  note.className = 'dlg-where';
+  note.textContent = ct('privacy');
+  const cancel = button(ct('cancel'), 'btn');
+  cancel.addEventListener('click', () => d.el.close());
+  d.foot.append(note, cancel);
+}
+
+/** Adds files to the ones chosen (the desktop's validateAndAddFiles): all of them are checked together, and a refusal
+ *  says why and adds none. */
+async function add(files: File[]): Promise<void> {
+  const all = [...(chosen?.files ?? []), ...files];
+  const checked = checkFiles(all, limits);
+  if ('refused' in checked) {
+    await warn(refusalWarning(checked));
+    return;
+  }
+  const name = chosen?.name ?? (saveAsField ? saveAsField.value : baseName(all[0].name));
+  chosen = { files: all, category: checked.category, name: name || ct('untitled') };
+  page = 'chosen';
+  if (dialog) {
+    render();
+    focusPage();
+  }
+}
+
+/** The question before going back or removing the only file (ConvertFileToScoreModel::confirmGoingBack). */
+async function goBack(): Promise<void> {
+  const answer = await ask(ct('sureBack'), ct('selectionLost'), [
+    { label: ct('stay'), value: 'stay', primary: true },
+    { label: ct('yesBack'), value: 'back' },
+  ]);
+  if (answer !== 'back') return;
+  chosen = null;
+  page = 'select';
+  render();
+  focusPage();
+}
+
+/** SelectedFilesPage: the file, or the images in their order (to move up and down, remove and add more), the
+ *  requirements of their kind, Save as, and Cancel, Back and Convert. */
+function renderChosen(): void {
+  const d = dialog!;
+  const now = chosen!;
+  const many = now.category === 'image';
+  const box = document.createElement('div');
+  box.className = 'cv-files';
+  const list = document.createElement('ul');
+  list.className = 'cv-list';
+  list.setAttribute('aria-label', ct('selectedFiles'));
+  now.files.forEach((file, index) => {
+    const li = document.createElement('li');
+    li.className = 'cv-file';
+    const kind = document.createElement('span');
+    kind.className = 'cv-kind';
+    kind.innerHTML = ICONS[now.category];
+    const name = document.createElement('span');
+    name.className = 'cv-name';
+    name.textContent = file.name;
+    name.title = file.name;
+    const size = document.createElement('span');
+    size.className = 'cv-size';
+    size.textContent = sizeText(file.size);
+    li.append(kind, name, size);
+    const move = (by: number) => {
+      const files = [...now.files];
+      const [moved] = files.splice(index, 1);
+      files.splice(index + by, 0, moved);
+      now.files = files;
+      render();
+      // (the focus stays on the file moved: on the same button, or the other one at the end of the list)
+      const row = d.body.querySelectorAll('.cv-file')[index + by];
+      (row?.querySelector<HTMLButtonElement>(`[data-move="${by}"]:not(:disabled)`) ?? row?.querySelector<HTMLButtonElement>('[data-move]:not(:disabled)'))?.focus();
+    };
+    if (many && now.files.length > 1) {
+      const up = iconButton('i-up', `${ct('moveUp')}: ${file.name}`, () => move(-1));
+      up.dataset.move = '-1';
+      up.disabled = index === 0;
+      const down = iconButton('i-down', `${ct('moveDown')}: ${file.name}`, () => move(1));
+      down.dataset.move = '1';
+      down.disabled = index === now.files.length - 1;
+      li.append(up, down);
+    }
+    const remove = iconButton('i-trash', `${ct('remove')}: ${file.name}`, () => {
+      if (now.files.length === 1) {
+        void goBack();
+        return;
+      }
+      now.files = now.files.filter((_, i) => i !== index);
+      render();
+      d.body.querySelectorAll<HTMLElement>('[data-remove]')[Math.min(index, now.files.length - 1)]?.focus();
+    });
+    remove.dataset.remove = '';
+    li.append(remove);
+    list.append(li);
+  });
+  box.append(list);
+
+  const under = document.createElement('div');
+  under.className = 'cv-under';
+  const counts = document.createElement('div');
+  counts.className = 'cv-counts';
+  if (many) {
+    if (now.files.length > 1) {
+      const note = document.createElement('p');
+      note.className = 'cv-note';
+      note.textContent = ct('combinedNote');
+      box.append(note);
+      const count = document.createElement('p');
+      count.textContent = cn('filesMax', limits.images.maxFiles, now.files.length);
+      counts.append(count);
+    }
+    const total = now.files.reduce((sum, f) => sum + f.size, 0);
+    // (FileListModel::updateUsedSizeLabel: shown once three quarters of the limit are used)
+    if (total >= limits.images.maxBytes * 0.75) {
+      const used = document.createElement('p');
+      used.textContent = ct('used', sizeText(total), sizeText(limits.images.maxBytes));
+      counts.append(used);
+    }
+  }
+  under.append(counts);
+  const right = document.createElement('div');
+  right.className = 'cv-right';
+  if (many) {
+    const input = filePicker(true, SUFFIXES.image);
+    const more = button(ct('selectMore'), 'btn');
+    more.disabled = now.files.length >= limits.images.maxFiles;
+    more.addEventListener('click', () => input.click());
+    right.append(more, input);
+  }
+  right.append(requirements(now.category));
+  under.append(right);
+  box.append(under);
+
+  const field = document.createElement('div');
+  field.className = 'cv-saveas';
+  const label = document.createElement('label');
+  label.htmlFor = 'cv-name';
+  label.textContent = ct('saveAs');
+  const input = document.createElement('input');
+  input.id = 'cv-name';
+  input.type = 'text';
+  input.maxLength = 255;
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  input.value = now.name;
+  input.setAttribute('aria-describedby', 'cv-name-error');
+  const error = document.createElement('p');
+  error.id = 'cv-name-error';
+  error.className = 'cv-error';
+  error.setAttribute('role', 'status');
+  field.append(label, input, error);
+  saveAsField = input;
+
+  const cancel = button(ct('cancel'), 'btn dlg-left');
+  cancel.addEventListener('click', () => void requestClose());
+  const back = button(ct('back'), 'btn');
+  back.addEventListener('click', () => void goBack());
+  const convert = button(ct('convert'), 'btn primary');
+  const check = () => {
+    const name = input.value.trim();
+    now.name = input.value;
+    const bad = !!name && !allowedName(name);
+    error.textContent = bad ? ct('badName', name) : '';
+    input.setAttribute('aria-invalid', String(bad));
+    convert.disabled = !name || bad;
+  };
+  input.addEventListener('input', check);
+  input.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    if (!convert.disabled) convert.click();
+  });
+  check();
+  convert.addEventListener('click', () => void start());
+  d.body.append(box, field);
+  d.foot.append(cancel, back, convert);
+}
+
+// --- The conversion
+
+/** The progress page: the file, where the conversion is (sending, waiting, converting), a bar, and that the window can
+ *  be closed; Cancel conversion and Close. */
+function renderProgress(): void {
+  const d = dialog!;
+  const c = conversion!;
+  const row = document.createElement('div');
+  row.className = 'cv-file cv-going';
+  const kind = document.createElement('span');
+  kind.className = 'cv-kind';
+  kind.innerHTML = ICONS[c.category];
+  const name = document.createElement('span');
+  name.className = 'cv-name';
+  name.textContent = c.name;
+  row.append(kind, name);
+  const status = document.createElement('p');
+  status.className = 'cv-status';
+  status.setAttribute('role', 'status');
+  const detail = document.createElement('p');
+  detail.className = 'cv-detail';
+  const bar = document.createElement('div');
+  bar.className = 'dlg-progress';
+  bar.setAttribute('role', 'progressbar');
+  bar.setAttribute('aria-label', c.name);
+  bar.append(document.createElement('span'));
+  const note = document.createElement('p');
+  note.className = 'cv-note';
+  note.textContent = ct('background');
+  d.body.append(row, status, detail, bar, note);
+  const cancel = button(ct('cancelConversion'), 'btn dlg-left');
+  cancel.addEventListener('click', () => void cancelConversion());
+  const close = button(ct('close'), 'btn primary');
+  close.addEventListener('click', () => d.el.close());
+  d.foot.append(cancel, close);
+  showProgress();
+}
+
+/** The progress page's texts and bar for where the conversion is now. */
+function showProgress(): void {
+  const d = dialog;
+  const c = conversion;
+  if (!d || !c || page !== 'progress') return;
+  const status = d.body.querySelector<HTMLElement>('.cv-status')!;
+  const detail = d.body.querySelector<HTMLElement>('.cv-detail')!;
+  const bar = d.body.querySelector<HTMLElement>('.dlg-progress')!;
+  const fill = bar.firstElementChild as HTMLElement;
+  const setShare = (share: number | null) => {
+    if (share === null) {
+      bar.dataset.busy = '';
+      bar.removeAttribute('aria-valuenow');
+      fill.style.removeProperty('transform');
+      return;
+    }
+    delete bar.dataset.busy;
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', '100');
+    bar.setAttribute('aria-valuenow', String(Math.round(share * 100)));
+    fill.style.transform = `scaleX(${share})`;
+  };
+  if (c.result) {
+    status.textContent = ct('opening');
+    detail.textContent = '';
+    setShare(1);
+    return;
+  }
+  if (!c.job) {
+    status.textContent = ct('sending', Math.round(c.sent * 100));
+    detail.textContent = '';
+    setShare(c.sent);
+    return;
+  }
+  const at = progressOf(c.job);
+  if (at.step === 'waiting') {
+    status.textContent = at.ahead > 0 ? cn('waiting', at.ahead) : ct('waitingFirst');
+    detail.textContent = at.startsIn <= 0 ? '' : at.startsIn < 60 ? ct('startsSoon') : ct('startsIn', minutesText(at.startsIn));
+    setShare(null);
+  } else if (at.step === 'converting') {
+    status.textContent = ct('converting');
+    detail.textContent = at.share === null ? ct('almost') : at.left < 60 ? ct('leftShort') : ct('left', minutesText(at.left));
+    // (a little short of the end until the score comes)
+    setShare(at.share === null ? null : Math.min(0.95, at.share));
+  } else {
+    status.textContent = ct('converting');
+    detail.textContent = '';
+    setShare(null);
+  }
+}
+
+/** Convert: the files go to the service, and the dialog shows how the conversion goes. */
+async function start(): Promise<void> {
+  const now = chosen!;
+  const name = now.name.trim() || ct('untitled');
+  const c: Conversion = { files: now.files, category: now.category, name, sent: 0, misses: 0 };
+  conversion = c;
+  chosen = null;
+  page = 'progress';
+  render();
+  focusPage();
+  const form = new FormData();
+  for (const file of c.files) form.append('file', file, file.name);
+  const answer = await new Promise<{ status: number; body: Record<string, unknown> | null }>((resolve) => {
+    const xhr = new XMLHttpRequest();
+    c.xhr = xhr;
+    xhr.open('POST', `${CONVERTER_ADDRESS}/jobs`);
+    xhr.responseType = 'json';
+    xhr.upload.addEventListener('progress', (event) => {
+      if (!event.lengthComputable) return;
+      c.sent = event.loaded / event.total;
+      showProgress();
+    });
+    xhr.addEventListener('load', () => resolve({ status: xhr.status, body: (xhr.response as Record<string, unknown> | null) ?? null }));
+    xhr.addEventListener('error', () => resolve({ status: 0, body: null }));
+    xhr.addEventListener('abort', () => resolve({ status: -1, body: null }));
+    xhr.send(form);
+  });
+  c.xhr = undefined;
+  if (conversion !== c) return;
+  if (answer.status === -1) return;
+  if (answer.status === 202 && answer.body && typeof answer.body.id === 'string') {
+    c.job = answer.body as unknown as Job;
+    showProgress();
+    schedulePoll(c, 1500);
+    return;
+  }
+  // Refused or not sent: back to the files chosen, with the reason
+  conversion = null;
+  chosen = { files: c.files, category: c.category, name: c.name };
+  page = 'chosen';
+  if (dialog?.el.open) {
+    render();
+  }
+  if (answer.status === 0) {
+    const again = await ask(ct('offlineT'), ct('offline'), [
+      { label: ct('ok'), value: 'ok' },
+      { label: ct('retry'), value: 'retry', primary: true },
+    ]);
+    if (again === 'retry' && chosen && !conversion) {
+      if (!dialog?.el.open) showConvert(host);
+      void start();
+    }
+    return;
+  }
+  await warn(serviceWarning(answer.body ?? {}));
+}
+
+const POLL_MS = 3000;
+function schedulePoll(c: Conversion, after = POLL_MS): void {
+  clearTimeout(c.timer);
+  c.timer = window.setTimeout(() => void poll(c), after);
+}
+
+/** Asks the service how the job goes (the service drops a waiting job nobody asks about for 3 minutes). */
+async function poll(c: Conversion): Promise<void> {
+  if (conversion !== c || !c.job) return;
+  let job: Job;
+  try {
+    const r = await fetch(`${CONVERTER_ADDRESS}/jobs/${c.job.id}`, { credentials: 'omit', cache: 'no-store' });
+    if (r.status === 404) {
+      await failed(c, 'lost');
+      return;
+    }
+    if (!r.ok) throw new Error(String(r.status));
+    job = (await r.json()) as Job;
+  } catch {
+    c.misses += 1;
+    // About a minute and a half without an answer: the service will have dropped the job by the time it is reached
+    if (c.misses >= 30) await failed(c, 'offline');
+    else schedulePoll(c);
+    return;
+  }
+  if (conversion !== c) return;
+  c.misses = 0;
+  c.job = job;
+  if (job.state === 'done') {
+    await fetchResult(c);
+    return;
+  }
+  if (job.state === 'failed') {
+    const code = job.error?.code;
+    await failed(c, code === 'timeout' ? 'timeout' : code === 'dont_recognize_notes' ? 'failed' : 'broke');
+    return;
+  }
+  if (job.state === 'cancelled') {
+    await failed(c, 'lost');
+    return;
+  }
+  showProgress();
+  schedulePoll(c);
+}
+
+/** The score: downloaded (the service deletes it then), and opened at once when the dialog is open; otherwise the
+ *  desktop's "Your score is ready!", with Open score. */
+async function fetchResult(c: Conversion): Promise<void> {
+  let blob: Blob;
+  try {
+    const r = await fetch(`${CONVERTER_ADDRESS}/jobs/${c.job!.id}/result`, { credentials: 'omit', cache: 'no-store' });
+    if (!r.ok) throw new Error(String(r.status));
+    blob = await r.blob();
+  } catch {
+    c.misses += 1;
+    if (c.misses >= 5) await failed(c, 'broke');
+    else schedulePoll(c);
+    return;
+  }
+  if (conversion !== c) return;
+  const ext = /\.(musicxml|mxl|mid)$/i.exec(c.job!.result?.name ?? '')?.[1]?.toLowerCase() ?? (c.category === 'audio' ? 'mid' : 'musicxml');
+  c.result = new File([blob], `${c.name}.${ext}`, { type: blob.type });
+  // (item L22: the kind alone, never the name)
+  appEvent('score_convert', { tipo: c.category === 'image' ? 'imagem' : c.category });
+  if (dialog?.el.open) {
+    showProgress();
+    await openResult(c);
+    return;
+  }
+  page = 'ready';
+  const answer = await ask(ct('readyT'), ct('ready', c.name), [
+    { label: ct('dismiss'), value: 'dismiss' },
+    { label: ct('openScore'), value: 'open', primary: true },
+  ]);
+  if (answer === 'open' && conversion === c) await openResult(c);
+}
+
+/** Opens the score in a new tab, closes the dialog, and asks how it looks. */
+async function openResult(c: Conversion): Promise<void> {
+  const file = c.result!;
+  const opened = await host.open(file);
+  if (conversion === c) conversion = null;
+  page = 'select';
+  if (dialog?.el.open) dialog.el.close();
+  if (opened) rate(c.category);
+}
+
+/** The conversion ended without a score: the desktop's "Error processing score", with Try another file. */
+async function failed(c: Conversion, why: 'failed' | 'timeout' | 'broke' | 'lost' | 'offline'): Promise<void> {
+  clearTimeout(c.timer);
+  if (conversion !== c) return;
+  conversion = null;
+  page = 'select';
+  if (dialog?.el.open) render();
+  const another = [
+    { label: ct('tryAnother'), value: 'again' as const },
+    { label: ct('ok'), value: 'ok' as const, primary: true },
+  ];
+  const answer = why === 'offline' ? await ask(ct('offlineT'), ct('offline'), another) : await ask(ct('failedT'), ct(why, c.name), another);
+  if (answer === 'again') showConvert(host);
+}
+
+/** Cancel conversion: the desktop's question, then the upload stopped or the job cancelled on the service, and the
+ *  first page again. */
+async function cancelConversion(): Promise<void> {
+  const c = conversion;
+  if (!c) return;
+  const answer = await ask(ct('sureCancelConversion'), ct('cancelConversionText'), [
+    { label: ct('keepConverting'), value: 'keep', primary: true },
+    { label: ct('yesCancel'), value: 'cancel' },
+  ]);
+  if (answer !== 'cancel' || conversion !== c) return;
+  clearTimeout(c.timer);
+  conversion = null;
+  c.xhr?.abort();
+  if (c.job) void fetch(`${CONVERTER_ADDRESS}/jobs/${c.job.id}`, { method: 'DELETE', credentials: 'omit', keepalive: true }).catch(() => {});
+  page = 'select';
+  if (dialog) {
+    render();
+    focusPage();
+  }
+}
+
+// A page closed or reloaded in the middle frees its place in the line at once (the service would wait 3 minutes).
+addEventListener('pagehide', () => {
+  const job = conversion?.job;
+  if (job && (job.state === 'queued' || job.state === 'running')) {
+    void fetch(`${CONVERTER_ADDRESS}/jobs/${job.id}`, { method: 'DELETE', credentials: 'omit', keepalive: true }).catch(() => {});
+  }
+});
+
+/** The score given back and not opened yet (Dismiss): Open score, or Convert more, which leaves it. */
+function renderReady(): void {
+  const d = dialog!;
+  const c = conversion!;
+  const row = document.createElement('div');
+  row.className = 'cv-file cv-going';
+  const kind = document.createElement('span');
+  kind.className = 'cv-kind';
+  kind.innerHTML = ICONS[c.category];
+  const name = document.createElement('span');
+  name.className = 'cv-name';
+  name.textContent = c.name;
+  row.append(kind, name);
+  const text = document.createElement('p');
+  text.className = 'cv-status';
+  text.textContent = ct('ready', c.name);
+  d.body.append(row, text);
+  const more = button(ct('convertMore'), 'btn dlg-left');
+  more.addEventListener('click', () => {
+    conversion = null;
+    page = 'select';
+    render();
+    focusPage();
+  });
+  const open = button(ct('openScore'), 'btn primary');
+  open.addEventListener('click', () => {
+    open.disabled = true;
+    void openResult(c);
+  });
+  d.foot.append(more, open);
+}
+
+// --- How does your score look? (ReviewScoreQualityPanel: over the score, at the bottom)
+
+function rate(category: Category): void {
+  // The answer goes only as an anonymous event: without the yes to the cookies there is no one to tell
+  if (!eventsAllowed()) return;
+  document.getElementById('cv-rate')?.remove();
+  const panel = document.createElement('section');
+  panel.id = 'cv-rate';
+  panel.className = 'cv-rate';
+  panel.setAttribute('aria-labelledby', 'cv-rate-title');
+  const head = document.createElement('div');
+  head.className = 'cv-rate-head';
+  const h = document.createElement('h2');
+  h.id = 'cv-rate-title';
+  h.textContent = ct('rateT');
+  const close = iconButton('i-close', ct('close'), () => panel.remove());
+  head.append(h, close);
+  const p = document.createElement('p');
+  p.textContent = ct('rate');
+  const row = document.createElement('div');
+  row.className = 'cv-rate-row';
+  for (const [key, value] of [
+    ['good', 'boa'],
+    ['bad', 'ruim'],
+  ] as const) {
+    const b = button(ct(key), 'btn');
+    b.addEventListener('click', () => {
+      appEvent('convert_rating', { nota: value, tipo: category === 'image' ? 'imagem' : category });
+      panel.remove();
+    });
+    row.append(b);
+  }
+  panel.append(head, p, row);
+  document.body.append(panel);
+}

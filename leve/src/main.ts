@@ -539,8 +539,24 @@ interface FromFolder {
 /** Opens a file: from the device, a drop, or the recent list. An .mscx picked on the device is the main file of an
  *  uncompressed score folder, and the page asks for that folder too (item L6e); one from the recent list comes with
  *  the folder's files the list kept. `handle`: the file on the device, from the browser's open dialog or the list. */
-async function openFile(file: Blob, name: string, id: string, modified: number, from?: FromFolder, handle?: FileSystemFileHandle, restored = false, handleSize?: number): Promise<void> {
+async function openFile(
+  file: Blob,
+  name: string,
+  id: string,
+  modified: number,
+  from?: FromFolder,
+  handle?: FileSystemFileHandle,
+  restored = false,
+  handleSize?: number,
+  converted = false,
+): Promise<void> {
   const suffix = suffixOf(name);
+  // Item L23c: a PDF, an image or an audio file is converted first (the desktop's ConvertFileToScoreScenario::
+  // convertFiles: its question, then File > Convert file… with the file)
+  if (!converted && CONVERTIBLE.test(name) && file instanceof File) {
+    offerConversion([file]);
+    return;
+  }
   // Item L16 of docs/LEVE.md: the file with what the old address kept
   if (suffix === KEPT_SUFFIX) {
     const { bringFile } = await import('./bring');
@@ -678,8 +694,8 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     if (current === score) desk.focus({ preventScroll: true });
     if (alone) tell(t('withoutFolder', name));
     if (!restored) void putRecentFrom(score, file, modified);
-    // (item L22: the format alone, never the name)
-    if (!restored) appEvent('score_open', { formato: formatOf(suffix) });
+    // (item L22: the format alone, never the name; item L23c: a score converted counts as score_convert, sent there)
+    if (!restored && !converted) appEvent('score_open', { formato: formatOf(suffix) });
   } catch (error) {
     desk.dataset.state = 'error';
     if (engineCancelled(error)) {
@@ -3124,8 +3140,34 @@ document.addEventListener('drop', (event) => {
     void import('./pluginsPage').then(({ installGiven }) => installGiven(given));
     return;
   }
+  // Item L23c: images dropped together go to File > Convert file… together, as the desktop's drop does
+  const dropped = [...(event.dataTransfer?.files ?? [])];
+  if (dropped.length > 1 && dropped.every((f) => CONVERTIBLE.test(f.name))) {
+    offerConversion(dropped);
+    return;
+  }
   if (file) void openFile(file, file.name, recentId(file), file.lastModified);
 });
+
+// --- File > Convert file… (item L23c of docs/LEVE.md: convertFile.ts, downloaded when first used)
+
+/** The files the conversion service reads (convertRules.ts's SUFFIXES), kept here so the app does not download the
+ *  rules to know a dropped file is one. */
+const CONVERTIBLE = /\.(pdf|png|jpe?g|mp3|wav|flac)$/i;
+const convertHost: import('./convertFile').ConvertHost = {
+  open: async (file) => {
+    const id = `convert\u0000${file.name}\u0000${Date.now()}`;
+    await openFile(file, file.name, id, Date.now(), undefined, undefined, false, undefined, true);
+    return scores.some((s) => s.id === id);
+  },
+  tell,
+};
+function openConvert(files: File[] = []): void {
+  void import('./convertFile').then(({ showConvert }) => showConvert(convertHost, files));
+}
+function offerConversion(files: File[]): void {
+  void import('./convertFile').then(({ offerConversion: offer }) => offer(convertHost, files));
+}
 
 // --- Panels
 
@@ -6480,6 +6522,8 @@ const COMMANDS: Record<string, Command> = {
   quit: { run: () => void quit() },
   'manage-plugins': { run: managePlugins },
   'file-export': { ...needsScore, run: () => void exportScore() },
+  // Item L23c: File > Convert file… (on with no score open, as on the desktop)
+  'file-convert-to-score': { run: () => openConvert() },
   parts: {
     ...needsScore,
     run: () => {

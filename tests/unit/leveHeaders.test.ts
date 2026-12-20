@@ -40,10 +40,15 @@ describe("the app's security headers", () => {
       expect(headersFor(rules, '/')['permissions-policy']).not.toContain(used);
     }
   });
-  it('let nothing inline run, and only Analytics come from another address', () => {
+  it('let nothing inline run, and only Analytics and the conversion service come from another address', () => {
     for (const path of paths) for (const sources of Object.values(policy(path))) expect(sources).not.toContain("'unsafe-inline'");
     expect(policy('/')['script-src']).toEqual(["'self'", 'blob:', "'unsafe-eval'", 'https://www.googletagmanager.com/gtag/js']);
-    expect(policy('/')['connect-src'].filter((source) => source !== "'self'")).toEqual(['https://*.google-analytics.com', 'https://www.google.com/g/collect']);
+    // (item L23c: File > Convert file… talks to the service of item L23b, and to nothing else)
+    expect(policy('/')['connect-src'].filter((source) => source !== "'self'")).toEqual([
+      'https://*.google-analytics.com',
+      'https://www.google.com/g/collect',
+      'https://converter.melodraft.com',
+    ]);
     expect(policy('/assets/engineStart.worker-x.js')['script-src']).toEqual(["'self'", "'unsafe-eval'"]);
   });
   it('fit the pages, which have no inline script, style or event of their own', () => {

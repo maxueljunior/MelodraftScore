@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { allowEvents, appEvent, formatOf, pluginName, sendEventsTo, type AppEvent } from '../../leve/src/appEvents';
+import { allowEvents, appEvent, eventsAllowed, formatOf, pluginName, sendEventsTo, type AppEvent } from '../../leve/src/appEvents';
 import { PLUGINS } from '../../leve/src/pluginCatalog';
 import { OPEN_SUFFIXES } from '../../leve/src/protocol';
 
@@ -20,6 +20,10 @@ describe("the app's events", () => {
     allowEvents(true);
     sendEventsTo(sink);
     expect(sent).toEqual([]);
+    // (and Convert file asks how the score looks only with the yes: item L23c)
+    expect(eventsAllowed()).toBe(true);
+    allowEvents(false);
+    expect(eventsAllowed()).toBe(false);
   });
 
   it('go with their parameters once the yes is given', () => {
@@ -32,6 +36,8 @@ describe("the app's events", () => {
     appEvent('plugin_run', { plugin: 'colornotes' });
     appEvent('guide_start');
     appEvent('guide_done');
+    appEvent('score_convert', { tipo: 'pdf' });
+    appEvent('convert_rating', { nota: 'boa', tipo: 'pdf' });
     expect(sent).toEqual([
       ['score_new', {}],
       ['score_open', { formato: 'musicxml' }],
@@ -40,6 +46,8 @@ describe("the app's events", () => {
       ['plugin_run', { plugin: 'colornotes' }],
       ['guide_start', {}],
       ['guide_done', {}],
+      ['score_convert', { tipo: 'pdf' }],
+      ['convert_rating', { nota: 'boa', tipo: 'pdf' }],
     ]);
   });
 
