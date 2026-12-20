@@ -98,3 +98,9 @@
 
 /video/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Item L23a5: homr's models (File > Convert file… on a computer, L23a4) are .onnx files, and Cloudflare does not compress
+# application/octet-stream (measured on the published address: 103.4 MiB for the first visit). Called text/plain they are
+# compressed with Brotli (88.3 MiB). The page reads them with fetch and never looks at the type.
+/homr/models/*
+  Content-Type: text/plain
