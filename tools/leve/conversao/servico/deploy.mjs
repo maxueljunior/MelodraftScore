@@ -1,0 +1,130 @@
+// Item L23b: puts the conversion service on the VPS through Coolify's API, as landing/deploy-coolify.mjs does for the
+// landing. Coolify's "Dockerfile without Git" has only the Dockerfile, so this writes every file of its COPY lines into it
+// (heredocs), sends it, deploys (Coolify builds it on the VPS) and checks the service from outside, through Cloudflare.
+//
+//   node tools/leve/conversao/servico/deploy.mjs --print     the Dockerfile Coolify gets, on stdout
+//   node tools/leve/conversao/servico/deploy.mjs --create    once: makes the resource (project "Notavia (teste)")
+//   node tools/leve/conversao/servico/deploy.mjs             sends the Dockerfile and deploys
+//   node tools/leve/conversao/servico/deploy.mjs --env K=V   sets a variable of the service (config.mjs) and deploys
+//   node tools/leve/conversao/servico/deploy.mjs --unset K   takes it away (back to config.mjs's value) and deploys
+//
+// Reads COOLIFY_URL and COOLIFY_TOKEN (write and deploy) from ~/.config/notavia/coolify-landing.env, and keeps the
+// resource's uuid in ~/.config/notavia/conversao.env (both outside the repository, never committed).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+export const SITE = 'https://converter.melodraft.com';
+const PROJECT = 'ca57jie3q9yfwmhhkilfju45'; // "Notavia (teste)", where the landing is
+const SERVER = 'caxxegeropfu5hnss3g0vh7x'; // localhost: the VPS itself
+// The limits of the container (decision of the user, 2026-12-19: about --cpus=1.5 --memory=3g), so the rest of the VPS
+// (2 processors, 8 GB) keeps running. No swap: the memory limit is the swap limit.
+const LIMITS = { limits_cpus: '1.5', limits_memory: '3g', limits_memory_swap: '3g', limits_memory_reservation: '0' };
+
+// The Dockerfile with each "COPY [--chmod=..] <files> <dir>/" of local files written as heredocs.
+export function inlineDockerfile() {
+    const text = fs.readFileSync(path.join(here, 'Dockerfile'), 'utf8').replace(/\r\n/g, '\n');
+    return text.split('\n').map(line => {
+        const m = /^COPY\s+((?:--chmod=\S+\s+)?)(?!--from)(.+?)\s+(\S+\/)$/.exec(line);
+        if (!m) return line;
+        return m[2].split(/\s+/).map(name => {
+            const body = fs.readFileSync(path.join(here, name), 'utf8').replace(/\r\n/g, '\n');
+            const end = 'L23B_END_OF_' + name.replace(/\W/g, '_').toUpperCase();
+            if (body.split('\n').includes(end)) throw new Error(`${name} has a line ${end}`);
+            return `COPY ${m[1]}<<"${end}" ${m[3]}${name}\n${body.replace(/\n$/, '')}\n${end}`;
+        }).join('\n');
+    }).join('\n');
+}
+
+function readEnv(file) {
+    if (!fs.existsSync(file)) return {};
+    return Object.fromEntries(fs.readFileSync(file, 'utf8').split(/\r?\n/)
+        .filter(l => l && !l.startsWith('#') && l.includes('='))
+        .map(l => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()]));
+}
+
+async function main(args) {
+    const dockerfile = inlineDockerfile();
+    if (args.includes('--print')) {
+        process.stdout.write(dockerfile + '\n');
+        return;
+    }
+    const config = path.join(os.homedir(), '.config', 'notavia');
+    const env = readEnv(path.join(config, 'coolify-landing.env'));
+    const ours = path.join(config, 'conversao.env');
+    for (const k of ['COOLIFY_URL', 'COOLIFY_TOKEN']) if (!env[k]) throw new Error(`${k} is missing in ${config}/coolify-landing.env`);
+    const api = async (method, p, body) => {
+        const r = await fetch(env.COOLIFY_URL.replace(/\/$/, '') + '/api/v1' + p, {
+            method,
+            headers: { Authorization: 'Bearer ' + env.COOLIFY_TOKEN, 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: body ? JSON.stringify(body) : undefined,
+        });
+        const text = await r.text();
+        if (!r.ok) throw new Error(`${method} ${p}: ${r.status} ${text.slice(0, 500)}`);
+        return text ? JSON.parse(text) : {};
+    };
+    const encoded = Buffer.from(dockerfile).toString('base64');
+    console.log(`Dockerfile: ${dockerfile.length} characters, ${encoded.length} in base64`);
+    let uuid = readEnv(ours).COOLIFY_CONVERSAO_UUID;
+
+    if (args.includes('--create')) {
+        if (uuid) throw new Error(`the resource exists already (${ours})`);
+        const made = await api('POST', '/applications/dockerfile', {
+            project_uuid: PROJECT, server_uuid: SERVER, environment_name: 'production', dockerfile: encoded,
+            ports_exposes: '8000', name: 'Melodraft Conversão', description: 'Converter arquivo (L23b) - homr, Audiveris, Transkun',
+            domains: SITE, instant_deploy: false,
+        });
+        uuid = made.uuid;
+        fs.mkdirSync(config, { recursive: true });
+        fs.writeFileSync(ours, `# Item L23b (tools/leve/conversao/servico/deploy.mjs). Outside the repository.\nCOOLIFY_CONVERSAO_UUID=${uuid}\n`);
+        console.log(`made ${uuid}`);
+    }
+    if (!uuid) throw new Error(`no resource yet: run with --create (${ours})`);
+
+    await api('PATCH', `/applications/${uuid}`, {
+        dockerfile: encoded, ...LIMITS,
+        health_check_enabled: true, health_check_path: '/health', health_check_port: '8000', health_check_host: '127.0.0.1',
+        health_check_start_period: 30,
+    });
+    // Only at run time: a value given to the build too would change the image's cache and rebuild it all.
+    const envs = await api('GET', `/applications/${uuid}/envs`);
+    for (const kv of args.filter((a, i) => args[i - 1] === '--env')) {
+        const [key, value] = [kv.slice(0, kv.indexOf('=')), kv.slice(kv.indexOf('=') + 1)];
+        const body = { key, value, is_preview: false, is_buildtime: false, is_runtime: true };
+        if (envs.some(e => e.key === key && !e.is_preview)) await api('PATCH', `/applications/${uuid}/envs`, body);
+        else await api('POST', `/applications/${uuid}/envs`, body);
+        console.log(`set ${key}`);
+    }
+    for (const key of args.filter((a, i) => args[i - 1] === '--unset')) {
+        for (const e of envs.filter(x => x.key === key)) await api('DELETE', `/applications/${uuid}/envs/${e.uuid}`);
+        console.log(`unset ${key}`);
+    }
+    if (args.includes('--no-deploy')) return;
+
+    console.log('deploy: Coolify builds the image on the VPS');
+    const q = await api('POST', `/deploy?uuid=${uuid}&force=false`, { uuid, force: false });
+    const depUuid = q.deployments?.[0]?.deployment_uuid;
+    let dep;
+    for (let i = 0; i < 180; i++) {
+        await new Promise(r => setTimeout(r, 10000));
+        const list = await api('GET', `/deployments/applications/${uuid}`);
+        const all = list.deployments || list;
+        dep = all.find(d => d.deployment_uuid === depUuid) || all[0];
+        if (['finished', 'failed', 'cancelled-by-user'].includes(dep.status)) break;
+    }
+    let logs = [];
+    try { logs = JSON.parse(dep.logs || '[]'); } catch { /* none */ }
+    console.log(logs.map(e => e.output).filter(o => o && !/^#\d+ (sha256|extracting|DONE|CACHED)/.test(o)).slice(-15).join('\n'));
+    const app = await api('GET', `/applications/${uuid}`);
+    console.log(`deployment ${dep.status}; app ${app.status}`);
+    if (dep.status !== 'finished') process.exit(1);
+
+    const r = await fetch(SITE + '/health');
+    console.log(`${SITE}/health ${r.status} ${await r.text()}`);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+    main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exit(1); });
+}

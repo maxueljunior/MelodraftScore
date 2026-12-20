@@ -1,0 +1,288 @@
+// Item L23b of docs/LEVE.md: the conversion service (tools/leve/conversao/servico), with stand-ins for homr, Audiveris,
+// Transkun and the probe (conversaoFake.mjs): the line of one conversion at a time and the place each one sees, the limits
+// of MuseScore and of the VPS, the limits per address and per day, the files deleted after, who may call it (Cloudflare,
+// the app's origins). The real programs and the same notes as L23a were proved on the VPS (docs/LEVE-REGISTRO.md, L23b).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+import { addressKeyer, addressPrefix, clientAddress } from '../../tools/leve/conversao/servico/address.mjs';
+import { settings } from '../../tools/leve/conversao/servico/config.mjs';
+import { inlineDockerfile } from '../../tools/leve/conversao/servico/deploy.mjs';
+import { checkFiles, contentDisposition, fileType, parseMultipart, resultName } from '../../tools/leve/conversao/servico/files.mjs';
+import { createService } from '../../tools/leve/conversao/servico/server.mjs';
+
+const fake = path.join(path.dirname(fileURLToPath(import.meta.url)), 'conversaoFake.mjs');
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const pdf = (text: string) => Buffer.from('%PDF-1.7 ' + text);
+const png = (text: string) => Buffer.concat([PNG, Buffer.from(' ' + text)]);
+const wav = (text: string) => Buffer.from('RIFF\0\0\0\0WAVE ' + text);
+const CF = '173.245.48.1'; // an address of Cloudflare's
+
+let running: { close: () => Promise<void> }[] = [];
+afterEach(async () => {
+  await Promise.all(running.map((s) => s.close()));
+  running = [];
+});
+
+async function start(env: Record<string, string> = {}) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'conversao-'));
+  const s = settings({ WORK_DIR: work, SWEEP_S: '3600', START_S: '1', HOMR_PAGE_S: '2', ...env });
+  s.runner = [process.execPath, fake, 'run'];
+  s.probe = [process.execPath, fake, 'probe'];
+  const service = createService(s, { log: () => {} });
+  running.push(service);
+  await new Promise<void>((resolve) => service.server.listen(0, '127.0.0.1', resolve));
+  const port = (service.server.address() as { port: number }).port;
+  const call = (p: string, init: RequestInit & { from?: string; origin?: string } = {}) => {
+    const headers = new Headers(init.headers);
+    headers.set('x-forwarded-for', CF);
+    headers.set('cf-connecting-ip', init.from ?? '203.0.113.1');
+    if (init.origin) headers.set('origin', init.origin);
+    return fetch(`http://127.0.0.1:${port}${p}`, { ...init, headers });
+  };
+  const send = (files: [Buffer, string][], from = '203.0.113.1', engine?: string, origin?: string) => {
+    const form = new FormData();
+    for (const [data, name] of files) form.append('file', new Blob([new Uint8Array(data)]), name);
+    if (engine) form.append('engine', engine);
+    return call('/jobs', { method: 'POST', body: form, from, origin });
+  };
+  const until = async (id: string, from: string, states: string[]) => {
+    for (let i = 0; i < 800; i++) {
+      const j = await (await call(`/jobs/${id}`, { from })).json();
+      if (states.includes(j.state)) return j;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    throw new Error(`job ${id} never reached ${states}`);
+  };
+  return { work, s, service, call, send, until, port };
+}
+
+describe('the files, by MuseScore rules', () => {
+  const limits = settings({}).limits;
+  const part = (data: Buffer, filename = 'x') => ({ name: 'file', filename, data });
+
+  it('knows a file by its first bytes, not by its name', () => {
+    expect(fileType(pdf(''))).toBe('pdf');
+    expect(fileType(png(''))).toBe('png');
+    expect(fileType(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe('jpeg');
+    expect(fileType(wav(''))).toBe('wav');
+    expect(fileType(Buffer.from('fLaC...'))).toBe('flac');
+    expect(fileType(Buffer.from('ID3\x04'))).toBe('mp3');
+    expect(fileType(Buffer.from([0xff, 0xfb, 0x90, 0x00]))).toBe('mp3'); // MPEG-1 layer III
+    expect(fileType(Buffer.from([0xff, 0xfd, 0x90, 0x00]))).toBe(null); // layer II
+    expect(fileType(Buffer.from('<?xml version="1.0"?>'))).toBe(null);
+    expect(fileType(Buffer.from('PK\x03\x04'))).toBe(null);
+  });
+
+  it('reads a form as the browser sends it', async () => {
+    const form = new FormData();
+    form.append('engine', 'audiveris');
+    form.append('file', new Blob([new Uint8Array(png('a'))]), 'página 1.png');
+    form.append('file', new Blob([new Uint8Array(png('b\r\n--x'))]), 'b.png');
+    const request = new Request('http://x/', { method: 'POST', body: form });
+    const body = Buffer.from(await request.arrayBuffer());
+    const parts = parseMultipart(body, request.headers.get('content-type')!);
+    expect(parts.map((p) => [p.name, p.filename])).toEqual([['engine', undefined], ['file', 'página 1.png'], ['file', 'b.png']]);
+    expect(parts[0].data.toString()).toBe('audiveris');
+    expect(parts[2].data.equals(png('b\r\n--x'))).toBe(true);
+    expect(() => parseMultipart(body, 'application/json')).toThrow(/multipart/);
+  });
+
+  it('takes one kind at a time, one PDF, up to 15 images of 75 MiB together, one audio file of 50 MiB', () => {
+    expect(checkFiles([part(pdf(''))], limits).category).toBe('pdf');
+    const code = (parts: ReturnType<typeof part>[], l = limits) => {
+      try { checkFiles(parts, l); return 'ok'; } catch (e) { return (e as { code: string }).code; }
+    };
+    expect(code([part(pdf('')), part(png(''))])).toBe('mixed_file_types');
+    expect(code([part(pdf('')), part(pdf(''))])).toBe('multiple_pdf_files');
+    expect(code([part(wav('')), part(wav(''))])).toBe('too_many_audio_files');
+    expect(code(Array.from({ length: 16 }, () => part(png(''))))).toBe('too_many_images');
+    expect(code(Array.from({ length: 15 }, () => part(png(''))))).toBe('ok');
+    expect(code([part(Buffer.from('hello'))])).toBe('unsupported_format');
+    expect(code([part(png('')), part(png(''))], { ...limits, imagesMaxBytes: 12 })).toBe('combined_image_too_large');
+    expect(code([part(pdf('xx'))], { ...limits, pdfMaxBytes: 5 })).toBe('file_too_large');
+    expect(code([part(wav('xx'))], { ...limits, audioMaxBytes: 5 })).toBe('audio_file_too_large');
+    expect(code([])).toBe('no_file');
+    expect([limits.pdfMaxBytes, limits.imagesMaxBytes, limits.imagesMaxFiles, limits.audioMaxBytes]).toEqual([78643200, 78643200, 15, 52428800]);
+  });
+
+  it('names the result after the file, safely', () => {
+    expect(resultName('C:\\Users\\x\\Ave Maria (coro).pdf', 'musicxml')).toBe('Ave Maria (coro).musicxml');
+    expect(resultName('../../etc/passwd', 'mid')).toBe('passwd.mid');
+    expect(resultName('', 'mxl')).toBe('score.mxl');
+    expect(contentDisposition('Canção "1".mid')).toBe('attachment; filename="Can__o _1_.mid"; filename*=UTF-8\'\'Can%C3%A7%C3%A3o%20%221%22.mid');
+  });
+});
+
+describe('who is asking', () => {
+  it('trusts the address Cloudflare gives only when Cloudflare is the one connecting', () => {
+    expect(clientAddress('10.0.1.5', { 'x-forwarded-for': CF, 'cf-connecting-ip': '198.51.100.7' })).toEqual({ address: '198.51.100.7', viaCloudflare: true, local: false });
+    // Someone reaching the VPS directly, with a made-up header
+    expect(clientAddress('10.0.1.5', { 'x-forwarded-for': '198.51.100.9, 198.51.100.8', 'cf-connecting-ip': '1.2.3.4' })).toEqual({ address: '198.51.100.8', viaCloudflare: false, local: false });
+    expect(clientAddress('::ffff:198.51.100.8', { 'cf-connecting-ip': '1.2.3.4' }).viaCloudflare).toBe(false);
+    expect(clientAddress('127.0.0.1', {}).local).toBe(true);
+    expect(clientAddress('10.0.1.5', { 'x-forwarded-for': '2400:cb00::1', 'cf-connecting-ip': '2001:db8::1' }).viaCloudflare).toBe(true);
+  });
+
+  it('counts an IPv6 address by its /64, and keeps only a keyed hash', () => {
+    expect(addressPrefix('2001:db8:1:2:3:4:5:6')).toBe('2001:db8:1:2::/64');
+    expect(addressPrefix('2001:db8::5')).toBe('2001:db8:0:0::/64');
+    expect(addressPrefix('198.51.100.7')).toBe('198.51.100.7');
+    const key = addressKeyer(Buffer.alloc(32, 1));
+    expect(key('2001:db8:1:2::9')).toBe(key('2001:db8:1:2:ffff::1'));
+    expect(key('198.51.100.7')).not.toContain('198');
+    expect(key('198.51.100.7')).not.toBe(addressKeyer(Buffer.alloc(32, 2))('198.51.100.7'));
+  });
+});
+
+// Each job starts two Node processes (the stand-in probe and runner): with the whole suite running at once, Windows takes
+// over 5 s for the five jobs of a test.
+describe('the service', { timeout: 30_000 }, () => {
+  it('runs one conversion at a time; the second person sees their place, and the files are gone after', async () => {
+    const t = await start();
+    const a = await (await t.send([[pdf('pages=2 sleep=400'), 'Hino.pdf']], '203.0.113.1')).json();
+    const b0 = await t.send([[pdf('pages=3'), 'b.pdf']], '203.0.113.2');
+    expect(b0.status).toBe(202);
+    const b = await b0.json();
+    const first = await t.until(a.id, '203.0.113.1', ['running']);
+    expect(first.engine).toBe('homr');
+    const second = await (await t.call(`/jobs/${b.id}`, { from: '203.0.113.2' })).json();
+    expect(second).toMatchObject({ state: 'queued', ahead: 1, pages: 3, units: 3 });
+    expect(second.wait_s).toBeGreaterThan(0);
+    expect(t.service.jobs.line.length).toBe(1);
+    const done = await t.until(a.id, '203.0.113.1', ['done']);
+    expect(done.result).toMatchObject({ name: 'Hino.musicxml', deleted: false });
+    expect(done.stats).toEqual({ peak_mb: 50, wall_s: 0.5, cpu_s: 0.5 });
+    // The input is deleted when the conversion ends; the result when it is downloaded.
+    expect(fs.readdirSync(path.join(t.work, a.id))).not.toContain('in');
+    const r = await t.call(`/jobs/${a.id}/result`, { from: '203.0.113.1' });
+    expect(r.headers.get('content-disposition')).toContain('filename="Hino.musicxml"');
+    expect(r.headers.get('content-type')).toBe('application/vnd.recordare.musicxml+xml');
+    expect(await r.text()).toBe('<score engine="homr" inputs="1"/>');
+    await t.until(b.id, '203.0.113.2', ['done']);
+    expect((await t.call(`/jobs/${b.id}/result`, { from: '203.0.113.2' })).status).toBe(200);
+    await new Promise((r2) => setTimeout(r2, 100));
+    expect(fs.readdirSync(t.work)).toEqual([]);
+    expect((await t.call(`/jobs/${a.id}/result`, { from: '203.0.113.1' })).status).toBe(410);
+  });
+
+  it('takes one conversion at a time per address, and a number of conversions and pages a day', async () => {
+    const t = await start({ DAILY_JOBS: '2', DAILY_UNITS: '5' });
+    const a = await (await t.send([[pdf('pages=1 sleep=300'), 'a.pdf']])).json();
+    const again = await t.send([[pdf('pages=1'), 'b.pdf']]);
+    expect(again.status).toBe(429);
+    expect((await again.json()).error).toBe('one_at_a_time');
+    expect((await t.call(`/jobs/${a.id}`, { method: 'DELETE' })).status).toBe(200);
+    // Four pages more than the five of the day: refused after reading them, with what is left.
+    const big = await t.send([[pdf('pages=5'), 'c.pdf']]);
+    expect(big.status).toBe(429);
+    expect(await big.json()).toMatchObject({ error: 'daily_limit', units_left: 4, units: 5 });
+    const b = await (await t.send([[pdf('pages=1'), 'd.pdf']])).json();
+    await t.until(b.id, '203.0.113.1', ['done']);
+    const third = await t.send([[pdf('pages=1'), 'e.pdf']]);
+    expect(third.status).toBe(429);
+    const why = await third.json();
+    expect(why).toMatchObject({ error: 'daily_limit', jobs: 2, jobs_left: 0 });
+    expect(Date.parse(why.resets_at)).toBeGreaterThan(Date.now());
+    // Another address is not affected.
+    expect((await t.send([[pdf('pages=1'), 'f.pdf']], '203.0.113.9')).status).toBe(202);
+    const limits = await (await t.call('/limits')).json();
+    expect(limits.today).toMatchObject({ jobs: 2, jobs_left: 0 });
+    expect(limits.pdf.max_pages).toEqual({ homr: 10, audiveris: 50 });
+  });
+
+  it('refuses more pages, longer music and larger files than the VPS takes, and what is not PDF, image or audio', async () => {
+    const t = await start({ BODY_MAX_BYTES: String(4096), DAILY_UNITS: '100' });
+    const tooMany = await t.send([[pdf('pages=11'), 'a.pdf']]);
+    expect(tooMany.status).toBe(422);
+    expect(await tooMany.json()).toMatchObject({ error: 'too_many_pages', max_pages: 10, pages: 11 });
+    const viaAudiveris = await t.send([[pdf('pages=11'), 'a.pdf']], '203.0.113.3', 'audiveris');
+    expect(viaAudiveris.status).toBe(202);
+    const long = await t.send([[wav('seconds=601'), 'a.wav']], '203.0.113.4');
+    expect(await long.json()).toMatchObject({ error: 'too_long', max_seconds: 600 });
+    expect((await (await t.send(Array.from({ length: 11 }, (_, i) => [png('w=10'), `${i}.png`] as [Buffer, string]), '203.0.113.5')).json()).error).toBe('too_many_pages');
+    expect((await (await t.send([[png('w=9000 h=9000'), 'a.png']], '203.0.113.5')).json()).error).toBe('image_too_large');
+    const text = await t.send([[Buffer.from('<score-partwise/>'), 'a.musicxml']], '203.0.113.6');
+    expect(text.status).toBe(415);
+    expect((await text.json()).error).toBe('unsupported_format');
+    expect((await (await t.send([[wav('seconds=10'), 'a.wav']], '203.0.113.6', 'homr')).json()).error).toBe('bad_engine');
+    expect((await (await t.send([[pdf('broken'), 'a.pdf']], '203.0.113.6')).json()).error).toBe('invalid_file');
+    const huge = await t.send([[Buffer.concat([pdf(''), Buffer.alloc(5000)]), 'a.pdf']], '203.0.113.7');
+    expect(huge.status).toBe(413);
+    expect((await huge.json()).error).toBe('body_too_large');
+    // Nothing refused stays on the disk (only the job sent to Audiveris).
+    expect(fs.readdirSync(t.work).length).toBeLessThanOrEqual(1);
+  });
+
+  it('cancels, stops what takes too long, says when no music was found, and deletes the files each time', async () => {
+    const t = await start({ TIMEOUT_MIN_S: '0.3', TIMEOUT_FACTOR: '0.1' });
+    const a = await (await t.send([[pdf('sleep=5000'), 'a.pdf']], '203.0.113.1')).json();
+    await t.until(a.id, '203.0.113.1', ['failed']).then((j) => expect(j.error.code).toBe('timeout'));
+    const t2 = await start();
+    const b = await (await t2.send([[pdf('sleep=5000'), 'a.pdf']], '203.0.113.1')).json();
+    await t2.until(b.id, '203.0.113.1', ['running']);
+    expect(await (await t2.call(`/jobs/${b.id}`, { method: 'DELETE' })).json()).toMatchObject({ state: 'cancelled' });
+    const c = await (await t2.send([[pdf('exit=2'), 'a.pdf']], '203.0.113.2')).json();
+    expect((await t2.until(c.id, '203.0.113.2', ['failed'])).error.code).toBe('dont_recognize_notes');
+    const d = await (await t2.send([[pdf('exit=1'), 'a.pdf']], '203.0.113.3')).json();
+    expect((await t2.until(d.id, '203.0.113.3', ['failed'])).error.code).toBe('conversion_failed');
+    await new Promise((r) => setTimeout(r, 300));
+    expect(fs.readdirSync(t.work)).toEqual([]);
+    expect(fs.readdirSync(t2.work)).toEqual([]);
+  });
+
+  it('keeps a line of at most QUEUE_MAX, and drops a waiting job nobody asks about', async () => {
+    const t = await start({ QUEUE_MAX: '1', ABANDON_S: '0.2' });
+    const a = await (await t.send([[pdf('sleep=600'), 'a.pdf']], '203.0.113.1')).json();
+    await t.until(a.id, '203.0.113.1', ['running']);
+    const b = await (await t.send([[pdf(''), 'b.pdf']], '203.0.113.2')).json();
+    const full = await t.send([[pdf(''), 'c.pdf']], '203.0.113.3');
+    expect(full.status).toBe(503);
+    expect((await full.json()).error).toBe('queue_full');
+    // Nobody asks about b while a runs: when a ends, b is dropped.
+    await t.until(a.id, '203.0.113.1', ['done']);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(await (await t.call(`/jobs/${b.id}`, { from: '203.0.113.2' })).json()).toMatchObject({ state: 'cancelled', reason: 'abandoned' });
+  });
+
+  it('answers only what came through Cloudflare, and browsers only from the app', async () => {
+    const t = await start();
+    const direct = await fetch(`http://127.0.0.1:${t.port}/limits`);
+    expect(direct.status).toBe(403);
+    expect((await direct.json()).error).toBe('not_through_cloudflare');
+    const health = await fetch(`http://127.0.0.1:${t.port}/health`);
+    expect(await health.json()).toEqual({ ok: true, queued: 0, running: 0 });
+    const app = await t.call('/limits', { origin: 'https://app.melodraft.com' });
+    expect(app.headers.get('access-control-allow-origin')).toBe('https://app.melodraft.com');
+    expect(app.headers.get('cache-control')).toBe('no-store');
+    const other = await t.send([[pdf(''), 'a.pdf']], '203.0.113.1', undefined, 'https://example.com');
+    expect(other.status).toBe(403);
+    expect(other.headers.get('access-control-allow-origin')).toBe(null);
+    const pre = await t.call('/jobs', { method: 'OPTIONS', origin: 'http://localhost:5174', headers: { 'access-control-request-method': 'POST' } });
+    expect(pre.status).toBe(204);
+    expect(pre.headers.get('access-control-allow-methods')).toBe('GET, POST, DELETE');
+    const info = await (await t.call('/')).json();
+    expect(info.engines.map((e: { name: string; license: string }) => `${e.name} ${e.license}`)).toEqual(['homr AGPL-3.0', 'Audiveris AGPL-3.0', 'Transkun MIT']);
+    expect(info.source).toMatch(/^https:\/\/github\.com\/maxueljunior\/MelodraftScore\/tree\/main\/tools\/leve\/conversao\/servico$/);
+    expect((await t.call('/jobs/AAAAAAAAAAAAAAAAAAAAAA')).status).toBe(404);
+  });
+});
+
+describe('the image Coolify builds', () => {
+  it('carries every file the Dockerfile copies, unchanged', () => {
+    const text = inlineDockerfile();
+    const dir = 'tools/leve/conversao/servico';
+    for (const name of ['homr.txt', 'transkun.txt', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs', 'queue.mjs', 'probe.py', 'transkun_run.py']) {
+      const end = 'L23B_END_OF_' + name.replace(/\W/g, '_').toUpperCase();
+      const start = text.indexOf(`<<"${end}"`);
+      expect(start, name).toBeGreaterThan(0);
+      const body = text.slice(text.indexOf('\n', start) + 1, text.indexOf('\n' + end + '\n', start) + 1);
+      expect(body, name).toBe(fs.readFileSync(path.join(dir, name), 'utf8').replace(/\r\n/g, '\n'));
+    }
+    expect(text).not.toMatch(/^COPY (?!--from|--chmod=\S+ <<|<<).*\/app\/$/m);
+    // Coolify sends it in one command line, which takes up to 128 KB
+    expect(Buffer.from(text).toString('base64').length).toBeLessThan(120_000);
+  });
+});

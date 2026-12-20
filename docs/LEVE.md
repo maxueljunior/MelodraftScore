@@ -71,8 +71,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Análise e detalhe de cada parte: registro, "Análise: Converter arquivo".*
 
-- [ ] **L23b. O serviço na VPS [Fable]**: homr, Audiveris e Transkun (registro, L23a); fila de uma conversão por vez, limites, apagar os arquivos, atrás do Cloudflare, código aberto. A VPS pelo Coolify aberto no Chrome do usuário (liberado em 2026-12-20); conferir o disco só lendo.
-- [ ] **L23c. Arquivo > Converter arquivo… no app [Opus]**: a tela e o fluxo do MuseScore, sem o nome e sem conta; o resultado abre numa aba nova.
+- [ ] **L23c. Arquivo > Converter arquivo… no app [Opus]**: a tela e o fluxo do MuseScore, sem o nome e sem conta; o resultado abre numa aba nova. O serviço e a API: registro, L23b; pôr o endereço no `connect-src` do app.
 - [ ] **L23d. PDF e imagem [Opus]**: homr e Audiveris; achar por que o piano sai com outros compassos.
 - [ ] **L23e. Áudio [Opus]**: Transkun para piano, na VPS (L23a); Basic Pitch para o resto, no navegador.
 - [ ] **L23f. Gravar o som de uma aba, no computador [Opus]**: no lugar do link do YouTube.

@@ -1,0 +1,91 @@
+// Item L23b: the settings of the conversion service (docs/LEVE-REGISTRO.md, L23b). Every number can be changed by an
+// environment variable of the same name, in Coolify, without a new image.
+//
+// The limits of the files are MuseScore Studio 4.7.6's (src/project/internal/convertfiletoscoreservice.cpp, the fallback
+// of its upload-config.json): one PDF of up to 75 MiB and 50 pages, up to 15 JPG or PNG images of 75 MiB together, one
+// MP3, WAV or FLAC of up to 50 MiB. On top of them, what a VPS of 2 processors can do one conversion at a time (the
+// analysis "Converter arquivo" and L23a): about 10 pages with homr and 10 minutes of music with Transkun.
+
+export const MiB = 1024 * 1024;
+
+// Who may call the service from a browser (L23c calls it from the app). The CSP of the app is L23c's.
+export const DEFAULT_ORIGINS = [
+    'https://app.melodraft.com',
+    'https://notavia.pages.dev',
+    'http://localhost:5174',
+    'http://127.0.0.1:5174',
+    'http://localhost:4174',
+    'http://127.0.0.1:4174',
+];
+
+export const SOURCE_URL = 'https://github.com/maxueljunior/MelodraftScore/tree/main/tools/leve/conversao/servico';
+
+// What runs behind the service, with its licence and its code (homr and Audiveris are AGPL-3.0: the code of this service
+// is public, at SOURCE_URL).
+export const ENGINES = {
+    homr: { name: 'homr', version: '1.0.0', license: 'AGPL-3.0', source: 'https://github.com/liebharc/homr', reads: ['pdf', 'image'], gives: 'musicxml' },
+    audiveris: { name: 'Audiveris', version: '5.11.0', license: 'AGPL-3.0', source: 'https://github.com/Audiveris/audiveris', reads: ['pdf'], gives: 'mxl' },
+    transkun: { name: 'Transkun', version: '2.0.1', license: 'MIT', source: 'https://github.com/Yujia-Yan/Transkun', reads: ['audio'], gives: 'mid' },
+};
+
+export function settings(env = process.env) {
+    const n = (key, fallback) => {
+        const v = env[key];
+        if (v === undefined || v === '') return fallback;
+        const x = Number(v);
+        if (!Number.isFinite(x)) throw new Error(`${key} is not a number: ${v}`);
+        return x;
+    };
+    return {
+        port: n('PORT', 8000),
+        host: env.HOST || '0.0.0.0',
+        workDir: env.WORK_DIR || '/work',
+        // Only what came through Cloudflare (whose address is in its published ranges) is served; the address of the
+        // person is then the one Cloudflare gives (CF-Connecting-IP). Off only in the tests.
+        requireCloudflare: env.REQUIRE_CLOUDFLARE !== '0',
+        origins: (env.ALLOWED_ORIGINS ? env.ALLOWED_ORIGINS.split(',') : DEFAULT_ORIGINS).map(s => s.trim()).filter(Boolean),
+        // The programs: run-engine.sh <engine> <job dir> <input>... and probe.py <kind> <input>... (in the image).
+        runner: (env.RUNNER || '/app/run-engine.sh').split(' '),
+        probe: (env.PROBE || '/opt/homr/bin/python /app/probe.py').split(' '),
+        limits: {
+            pdfMaxBytes: n('PDF_MAX_BYTES', 78643200),
+            pdfMaxFiles: 1,
+            imagesMaxBytes: n('IMAGES_MAX_BYTES', 78643200),
+            imagesMaxFiles: n('IMAGES_MAX_FILES', 15),
+            audioMaxBytes: n('AUDIO_MAX_BYTES', 52428800),
+            audioMaxFiles: 1,
+            homrMaxPages: n('HOMR_MAX_PAGES', 10),
+            audiverisMaxPages: n('AUDIVERIS_MAX_PAGES', 50),
+            transkunMaxSeconds: n('TRANSKUN_MAX_SECONDS', 600),
+            imageMaxPixels: n('IMAGE_MAX_PIXELS', 60e6),
+            // The whole request: Cloudflare Free takes up to 100 MB in one.
+            bodyMaxBytes: n('BODY_MAX_BYTES', 80 * MiB),
+            queueMax: n('QUEUE_MAX', 20),
+            activePerAddress: n('ACTIVE_PER_ADDRESS', 1),
+            dailyJobs: n('DAILY_JOBS', 10),
+            // A page (homr or Audiveris) or a minute of music (begun) is one unit.
+            dailyUnits: n('DAILY_UNITS', 30),
+            uploadsAtOnce: n('UPLOADS_AT_ONCE', 2),
+            minFreeDiskBytes: n('MIN_FREE_DISK_BYTES', 2048 * MiB),
+        },
+        // Seconds, measured on the VPS with the demos of L23a (L23b): homr 51 s for 2 pages and 86 to 88 s for 4,
+        // Audiveris 35 to 42 s for 2 and 63 s for 4, Transkun 238 s for 139.5 s of music. For the wait shown and the time
+        // limit of each conversion.
+        speed: {
+            startS: n('START_S', 15),
+            homrPageS: n('HOMR_PAGE_S', 20),
+            audiverisPageS: n('AUDIVERIS_PAGE_S', 13),
+            transkunFactor: n('TRANSKUN_FACTOR', 1.7),
+        },
+        // A conversion is stopped when it takes this many times its estimate (and at least timeoutMinS).
+        timeoutFactor: n('TIMEOUT_FACTOR', 3),
+        timeoutMinS: n('TIMEOUT_MIN_S', 300),
+        probeTimeoutS: n('PROBE_TIMEOUT_S', 60),
+        // A result is deleted as soon as it is downloaded, or after keepResultS; the record of a job (no file, no address)
+        // after keepJobS. A queued job nobody asked about for abandonS is dropped when its turn comes.
+        keepResultS: n('KEEP_RESULT_S', 1800),
+        keepJobS: n('KEEP_JOB_S', 3600),
+        abandonS: n('ABANDON_S', 180),
+        sweepS: n('SWEEP_S', 60),
+    };
+}

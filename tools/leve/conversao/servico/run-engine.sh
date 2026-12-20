@@ -1,0 +1,46 @@
+#!/bin/bash
+# Item L23b: one conversion, as server.mjs asks for it: run-engine.sh <engine> <job dir> <input>...
+# Writes the result in <job dir>/out/ and GNU time's "%M %e %U %S" (peak KB, wall, user and system seconds) in
+# <job dir>/stats.txt. Exits 0 with a result, 2 when no music was found, anything else on a failure. Runs below the
+# service in priority (nice), inside the container's limits (Coolify: 1.5 processors, 3 GB). Whatever a program writes
+# in its home (Audiveris' settings, logs and caches) stays in the job's folder, which the service deletes.
+set -u
+engine=$1
+dir=$2
+shift 2
+out=$dir/out
+mkdir -p "$out" "$dir/home"
+export HOME=$dir/home XDG_CONFIG_HOME=$dir/home/.config XDG_DATA_HOME=$dir/home/.local/share XDG_CACHE_HOME=$dir/home/.cache
+# Java takes its home from the system, not from HOME: Audiveris' Java would leave there the libraries it unpacks
+# (Tesseract and Leptonica, 14 MB) and its font list.
+export JAVA_TOOL_OPTIONS="-Duser.home=$dir/home"
+timed() { /usr/bin/time -o "$dir/stats.txt" -f '%M %e %U %S' nice -n 10 "$@"; }
+
+case $engine in
+homr)
+    # homr writes <first input>.musicxml next to the inputs (and a PNG of each page of a PDF, deleted with them).
+    # --no-title as in L23a (homr_record.py): no title detection, no OCR.
+    timed /opt/homr/bin/homr --no-title "$@"
+    code=$?
+    result=${1%.*}.musicxml
+    if [ -f "$result" ]; then mv "$result" "$out/result.musicxml"; fi
+    exit $code
+    ;;
+audiveris)
+    timed /opt/audiveris/bin/Audiveris -batch -export -output "$dir/work" -- "$@"
+    code=$?
+    # One .mxl per movement (name.mxl, or name.mvt1.mxl, name.mvt2.mxl...): the first one.
+    result=$(find "$dir/work" -name '*.mxl' | sort | head -n 1)
+    if [ -n "$result" ]; then mv "$result" "$out/result.mxl"; exit 0; fi
+    if [ $code -eq 0 ]; then exit 2; fi
+    exit $code
+    ;;
+transkun)
+    timed /opt/transkun/bin/python /app/transkun_run.py "$1" "$out/result.mid"
+    exit $?
+    ;;
+*)
+    echo "unknown engine $engine" >&2
+    exit 64
+    ;;
+esac

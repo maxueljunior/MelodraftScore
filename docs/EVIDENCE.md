@@ -6003,3 +6003,38 @@ PyTorch's (relative), 575 of the 578 notes the same within 1 ms, and the same no
 - Exporting Transkun as it is turned its mel product into an Expand of the 2049 x 229 matrix to every frame (1.3 GB);
   the wrapper in `transkun_export.py` does the same product as one 2-D matrix product, and the segment went from 14 s to
   5 to 7 s in onnxruntime (16 threads).
+
+### L23b: the conversion service on the VPS (2026-12-20)
+
+`tools/leve/conversao/servico/` runs on the Hostinger VPS (2 vCPU, 7940 MB, 96 GB disk, no swap) through Coolify 4.7.13,
+one container limited to 1.5 CPUs and 3 GB without swap, behind Cloudflare's proxy at https://converter.melodraft.com.
+Every run below went through that public address from this computer (`prova.mjs`); times are the engine's own (GNU time
+in the container: wall, user+system CPU, peak resident memory), without upload or polling. References and scorers are
+L23a's (`evalxml.py`, `evalnotes.py`); "same as L23a" compares with L23a's run outside the browser.
+
+| run | wall | CPU | peak | note | same as L23a |
+|---|---|---|---|---|---|
+| homr `coral`, 2 pages | 52.8 s | 62.2 s | 1538 MB | 100% by bar | 175 of 175 notes, 100% |
+| homr `piano`, 2 pages | 51.3 s | 62.6 s | 1511 MB | 16.2% by bar (pitch 23.2%), 99.3% of the pitches | 227 of 227, 100% |
+| homr `cordas`, 4 pages | 85.9 s | 110.3 s | 1554 MB | 100% | 913 of 913, 100% |
+| homr `metais`, 4 pages | 88.4 s | 111.0 s | 1551 MB | 99.3% (pitch 99.6%) | 344 of 345 notes, 99.9% |
+| Audiveris `coral`, 2 pages | 42.5 s (34.9 s again) | 50.6 s | 807 to 927 MB | 100% | |
+| Audiveris `piano`, 2 pages | 35.4 s | 45.3 s | 897 MB | 18.9% (pitch 33.7%), 85.9% of the pitches | |
+| Audiveris `cordas`, 4 pages | 62.6 s | 76.1 s | 880 MB | 100% | |
+| Audiveris `metais`, 4 pages | 58.7 s | 71.0 s | 794 MB | 66.6% (pitch 71.5%), 77.6% of the pitches | |
+| Transkun `piano`, 139.5 s | 237.8 s | 306.6 s | 1506 MB | onset F1 98.3% (P 99.6%, R 97.0%) | 547 of 547 notes within 5 ms |
+
+- homr on the VPS: about 17.5 s a page plus 17 s; the analysis had 131 s a page in a local Docker with 2 CPUs. The metais
+  score loses the same note as L23a's browser reading did (a near tie), 99.3% instead of 99.4%. Audiveris: about 11 s a
+  page plus 15 s, the analysis's notes. Transkun: 1.70 times the music's length.
+- Upload through Cloudflare: the 46.9 MB WAV in 7.3 s; a 76 MiB PDF in 9.7 s (refused, 413).
+- Container while converting (`docker stats`): up to 155% CPU, 1.40 GiB of 3 GiB with Transkun; 103 MiB idle at start.
+  VPS `free -m` available: 3910 MB before, 2809 MB at worst (Transkun), 3904 MB after. `top`: 0% idle with Transkun
+  (10 to 70% nice, steal up to 42%), 11 to 47% idle with homr.
+- Other sites (`prova.mjs vizinhos`, status and seconds, before / homr running / Transkun running / after): ClaveMTJ Web
+  200 2.22 / 0.51 / 0.56 / 1.03; the reserve landing 200 1.02 / 1.06 / 1.11 / 1.00; PropEasy Client 200 0.72 / 0.75 /
+  0.71 / 0.76; Truco Client 200 0.88 / 0.74 / 0.76 / 0.75; Coolify 200 0.59 / 0.57 / 0.55 / 0.58; the same codes for all
+  (Compras CCB Worker was 502 before the service; two APIs answer 404 at their root).
+- Disk (`df -B1M /`): 12 GB used before; 18,689 MB used and 79,418 MB free after the first deploy (the image 4.2 GB, the
+  rest build cache); 18,692 MB after all the runs, with `/work` empty and the container's layer 16.4 kB. Before the
+  `JAVA_TOOL_OPTIONS=-Duser.home` fix, Audiveris' Java left 14 MB of unpacked libraries in the container user's home.
