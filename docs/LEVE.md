@@ -69,13 +69,14 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
+- [ ] **L23. Converter arquivo para partitura (com o usuário) [Fable]**: prioridade do usuário (2026-12-20); partes L23a a L23f, a começar pela L23a, no navegador. Análise: registro, "Análise: Converter arquivo".
+
 *Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
 
 - [ ] **L16b. A passagem do L16 no iPhone (com o usuário) [Opus]**: nos dois endereços de verdade, num iPhone: a passagem entre as abas, baixar e abrir o arquivo (também no app instalado), o ícone na Tela de Início e a faixa de cookies (registro, L16 e L17). Também, com os cabeçalhos do L19: abrir a janela de um plugin instalado e exportar um PDF e, depois de cada um, editar, tocar e imprimir.
 - [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: o motor escreve "Welcome to MuseScore Studio!" em braille (`leve::brailleInit`, `levebraille.cpp`); trocar por "Welcome to Melodraft!" pede recompilar o motor (Docker, como no L4m; sem o Emscripten neste computador). Ao terminar, o orquestrador publica de novo.
 - [ ] **L7q. O teste do Braille na tablatura que falha às vezes [Opus]**: `the Braille keys on a tablature, done again with one layout` volta com a pauta noutra largura (2116452, não 2268110) em 1 de cada 3 ou 4 vezes, já antes do L10q19; achar se é o motor ou o teste (registro, L10q19). No `test:linux` (L21), cinco só na segunda ou terceira vez (registro, L21).
 - [ ] **L10p. Contas, nuvem e publicar (com o usuário) [Opus]**: Salvar na nuvem, Publicar, Compartilhar, a área Publicar (Converter arquivo: L23).
-- [ ] **L23. Converter arquivo: PDF, imagem, áudio e link para partitura (com o usuário) [Fable]**: o do MuseScore, num serviço na VPS do usuário, em partes L23a a L23f; o YouTube entra pelo som da aba. Análise: registro, "Análise: Converter arquivo".
 - [ ] **L10t. Ajuda e Sobre (com o usuário) [Sonnet]**: atualizações, diagnóstico, Sobre, acessibilidade, F1, configurações de fábrica e Aprender.
 - [ ] **L2k36. Os espaços do grego e do cirílico de `segoe-greek` no `pdftotext` [Opus]**: linhas que o xpdf junta ou separa diferente do app.
 - [ ] **L2k28. O "♭" e o "♮" num texto em Segoe UI [Opus]**: a fonte do Windows que o app usa para eles, e os avanços.

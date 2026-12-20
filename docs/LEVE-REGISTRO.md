@@ -7292,6 +7292,7 @@ O trecho "Onde estamos" sobre os plugins dizia: os plugins de fábrica e as jane
 - 2026-12-08 (usuário): os atalhos que o navegador toma (Ctrl+N e outros) ganham uma versão com Alt, mostrada no menu, e o Ctrl continua valendo (L12). Publicar até o L10c antes de anunciar aos usuários; depois, o usuário decide os próximos passos.
 - 2026-12-15 (usuário): nada de `source.html` por enquanto; o código-fonte será o link do repositório no GitHub, https://github.com/maxueljunior/MelodraftScore (L15, feito em 2026-12-16; o usuário trocou o nome do repositório no mesmo dia, e o endereço antigo leva ao novo).
 - 2026-12-17 (usuário): o ícone passa a ser a caneta com a nota ("v2"): uma caneta-tinteiro cujo corpo é a haste de uma colcheia, com a bandeirola no alto, escrevendo uma cabeça de nota tangerina. Referência: `landing/brand/melodraft-icon.svg`. No app, feito (L20); depois, a L59 e a L60 de `docs/LANDING.md`, que regravam o vídeo da landing.
+- 2026-12-20 (usuário): o L23 (Converter arquivo) passa a ser a prioridade e sai dos adiados, no topo de "Depois do lançamento"; começa pela L23a, no navegador.
 
 ## L22b. As dimensões dos eventos no Analytics (2026-12-19)
 
