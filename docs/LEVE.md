@@ -69,7 +69,15 @@ O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver,
 
 Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui. O detalhe de cada item até o L5r2 está em `docs/LEVE-REGISTRO.md`, seção "Depois do lançamento: o detalhe dos itens"; o dos L10a a L10t (as funções dos menus que faltavam, auditoria L9g2), na seção L9g2.
 
-- [ ] **L23. Converter arquivo para partitura (com o usuário) [Fable]**: prioridade do usuário (2026-12-20); partes L23a a L23f, a começar pela L23a, no navegador. Análise: registro, "Análise: Converter arquivo".
+*L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Análise e detalhe de cada parte: registro, "Análise: Converter arquivo".*
+
+- [ ] **L23a. O homr e o Transkun no navegador, antes de tudo [Opus]**: medir se rodam no aparelho de quem usa (homr em ONNX no `onnxruntime-web`; Transkun exportado para ONNX), com a mesma nota dos testes de `tools/leve/conversao/`, o tempo neste computador e num celular simulado, e o tamanho baixado (regra 5). O iPhone fica para a L23a2.
+- [ ] **L23b. O serviço na VPS [Fable]**: só o que a L23a não levou ao navegador; fila de uma conversão por vez, limites, apagar os arquivos, atrás do Cloudflare, código aberto. A VPS pelo Coolify aberto no Chrome do usuário (liberado em 2026-12-20); conferir o disco só lendo.
+- [ ] **L23c. Arquivo > Converter arquivo… no app [Opus]**: a tela e o fluxo do MuseScore, sem o nome e sem conta; o resultado abre numa aba nova.
+- [ ] **L23d. PDF e imagem [Opus]**: homr e Audiveris; achar por que o piano sai com outros compassos.
+- [ ] **L23e. Áudio [Opus]**: Transkun para piano, Basic Pitch para o resto, no navegador onde a L23a mostrar que dá.
+- [ ] **L23f. Gravar o som de uma aba, no computador [Opus]**: no lugar do link do YouTube.
+- [ ] **L23a2. O tempo da L23a num iPhone (com o usuário) [Opus]**: com a página de teste da L23a.
 
 *Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
 
@@ -120,6 +128,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
 - 2026-12-19 (usuário): o L22 (eventos anônimos, só com o aceite) ia antes dos itens parados, que seguem parados até ele pedir.
 - 2026-12-20 (usuário): a barra de ferramentas embaixo (L25) é uma preferência que cada um liga, não a arrumação padrão.
+- 2026-12-20 (usuário): o L23 segue sozinho, parte por parte (L23a a L23f); só a medida no iPhone é com ele (L23a2). Para a VPS, o Coolify fica aberto no Chrome dele, e o agente pode fazer o que precisar por lá.
 
 ## Onde estamos
 
