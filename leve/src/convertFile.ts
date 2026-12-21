@@ -13,18 +13,22 @@
 // goes on, as the desktop's "Your
 // score is being processed", and the app says when the score is ready. Once open, the desktop's "How does your score
 // look?" (ReviewScoreQualityPanel) asks for a rating, which goes only as an anonymous event (appEvents.ts), so only with
-// the yes to the cookies; after Bad, what went wrong can be written and sent to the service (item L23g). Downloaded the first time it is used, with its texts (convertTexts.ts).
+// the yes to the cookies; after Bad, what went wrong can be written and sent to the service (item L23g). On a phone or tablet
+// the pages are also photographed one after the other with the camera (item L23r: Safari gives one photo at a time), each
+// with its small picture, to enlarge, take again, move or remove before Convert. Downloaded the first time it is used,
+// with its texts (convertTexts.ts).
 import './convertFile.css';
 import { CONVERTER_ADDRESS } from './addresses';
 import { appEvent } from './appEvents';
 import {
-  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, baseName, checkFiles, limitsFrom, pdfPagesGuess, progressOf, todayFrom, whereToConvert,
+  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, checkFiles, limitsFrom, pagesLeftOut, pdfPagesGuess, photoName, progressOf, todayFrom, whereToConvert,
   type Category, type Job, type Limits, type Refusal,
 } from './convertRules';
 import { cn, ct } from './convertTexts';
 import { ask, button, makeDialog } from './dialog';
 import { HereError, canConvertHere, convertHereWithHomr, homrMissing, type HereRun } from './homrHere';
-import { CHECK_SIDE, grayFromRgba, photoAdvice, type PhotoAdvice } from './photoCheck';
+import type { PhotoAdvice } from './photoCheck';
+import { forget, look, readable, showPhoto } from './convertPhotos';
 import { clock, recordRate, recordTab, tabRecording, type RecordEnd, type RecordRefusal, type TabRecorder } from './tabRecorder';
 import { lang, langTag } from './i18n';
 import { allowedName } from './workspaces';
@@ -110,9 +114,12 @@ let recording: Recording | null = null;
 let conversion: Conversion | null = null;
 let page: Page = 'select';
 let saveAsField: HTMLInputElement | null = null;
-/** Item L23m: what each photo chosen says (photoCheck.ts), once it has been looked at; and the row of each file shown */
-const advice = new WeakMap<File, PhotoAdvice[]>();
-const rows = new Map<File, HTMLLIElement>();
+/** Item L23r: the camera's own file input, kept in the dialog (never drawn again while the camera is up), and the photo
+ *  the next one taken replaces */
+let camera: HTMLInputElement;
+let retaking: File | null = null;
+/** A phone or tablet, where a file input can open the camera */
+const hasCamera = () => matchMedia('(hover: none) and (pointer: coarse)').matches;
 const ADVICE_TEXT = { dark: 'adviceDark', cut: 'adviceCut' } as const;
 
 const svg = (body: string, size = 20) => `<svg class="i" width="${size}" height="${size}" viewBox="0 0 20 20" aria-hidden="true">${body}</svg>`;
@@ -125,7 +132,7 @@ const TAB_ICON = svg('<rect x="2.8" y="3.6" width="14.4" height="12.8"/><path d=
 const RECORD_ICON = svg('<circle cx="10" cy="10" r="5" fill="currentColor" stroke="none"/>');
 const STOP_ICON = svg('<rect x="5.6" y="5.6" width="8.8" height="8.8" fill="currentColor" stroke="none"/>');
 const ADD_ICON = svg('<path d="M10 13.2V3.4M6 7.2l4-4 4 4"/><path d="M3.4 11.6v4.8h13.2v-4.8"/>', 40);
-// Item L23m: a camera (how to take the photo) and a warning (what to take again)
+// Item L23m: a camera (how to take the photo, and L23r's buttons) and a warning (what to take again)
 const CAMERA_ICON = svg('<path d="M2.8 6.4h3.4l1.4-2h4.8l1.4 2h3.4v9.6H2.8Z"/><circle cx="10" cy="11" r="2.8"/>', 18);
 const ADVICE_ICON = svg('<path d="M10 3.2 17.6 16.4H2.4Z"/><path d="M10 8.2v3.8M10 13.8v.2"/>', 18);
 const useIcon = (name: string) => `<svg class="i" aria-hidden="true"><use href="#${name}"/></svg>`;
@@ -312,6 +319,20 @@ function build(): void {
     const files = [...(event.dataTransfer?.files ?? [])];
     if (files.length && (page === 'select' || (page === 'chosen' && chosen?.category === 'image'))) void add(files);
   });
+  camera = document.createElement('input');
+  camera.type = 'file';
+  camera.hidden = true;
+  camera.className = 'cv-camera';
+  camera.accept = 'image/*';
+  camera.setAttribute('capture', 'environment');
+  camera.addEventListener('change', () => {
+    const files = [...(camera.files ?? [])];
+    camera.value = '';
+    const old = retaking;
+    retaking = null;
+    if (files.length) void add(files, old);
+  });
+  d.el.append(camera);
   d.el.addEventListener('close', () => {
     if (page === 'record') {
       dropRecording();
@@ -368,11 +389,12 @@ function render(): void {
 
 function focusPage(): void {
   const d = dialog!;
+  // (on a phone, the next page's photo, and not the name, whose keyboard would cover it)
   const target =
     page === 'chosen'
-      ? saveAsField
+      ? (d.body.querySelector<HTMLElement>('.cv-shoot:not(:disabled)') ?? saveAsField)
       : page === 'select'
-        ? d.body.querySelector<HTMLElement>('.cv-select')
+        ? d.body.querySelector<HTMLElement>('.cv-shoot, .cv-select')
         : page === 'record'
           ? d.body.querySelector<HTMLElement>('.cv-rec-go')
           : d.foot.querySelector<HTMLElement>('.btn.primary, .btn:last-child');
@@ -392,6 +414,20 @@ function filePicker(multiple: boolean, suffixes: string[]): HTMLInputElement {
     if (files.length) void add(files);
   });
   return input;
+}
+
+/** Opens the camera: for a new page, or in place of a photo. */
+function takePhoto(replacing: File | null = null): void {
+  retaking = replacing;
+  camera.click();
+}
+
+function cameraButton(label: string, className: string): HTMLButtonElement {
+  const b = button('', className);
+  b.innerHTML = CAMERA_ICON;
+  b.append(label);
+  b.addEventListener('click', () => takePhoto());
+  return b;
 }
 
 /** "File requirements" (FileRequirements.qml): a link that shows and hides the limits of each kind, or of the kind
@@ -462,9 +498,14 @@ function renderSelect(): void {
   tip.innerHTML = CAMERA_ICON;
   tip.append(ct('photoTip'));
   const input = filePicker(true, ALL_SUFFIXES);
-  const select = button(ct('select'), 'btn primary cv-select');
+  // Item L23r: on a phone or tablet the camera first, then Select for what is already there
+  const shoot = hasCamera() ? cameraButton(ct('takePhoto'), 'btn primary cv-shoot') : null;
+  const select = button(ct('select'), shoot ? 'btn cv-select' : 'btn primary cv-select');
   select.addEventListener('click', () => input.click());
-  zone.append(icon, title, use, requirements(null), tip, select, input);
+  const buttons = document.createElement('div');
+  buttons.className = 'cv-zone-buttons';
+  buttons.append(...(shoot ? [shoot] : []), select);
+  zone.append(icon, title, use, requirements(null), tip, buttons, input);
   d.body.append(zone);
   const can = tabRecording();
   // Item L23j: how to convert from YouTube, said on every device (no link; a file, or the sound of a tab)
@@ -680,63 +721,59 @@ function dropRecording(): void {
   recording = null;
 }
 
-/** Adds files to the ones chosen (the desktop's validateAndAddFiles): all of them are checked together, and a refusal
- *  says why and adds none. */
-async function add(files: File[]): Promise<void> {
-  const all = [...(chosen?.files ?? []), ...files];
+/** Adds files to the ones chosen (the desktop's validateAndAddFiles), or puts one in the place of a photo taken again:
+ *  all of them are checked together, and a refusal says why and changes nothing. */
+async function add(given: File[], replacing: File | null = null): Promise<void> {
+  const files = await readable(given);
+  if (!files) {
+    await warn({ title: ct('heicT'), text: ct('heic') });
+    return;
+  }
+  const before = chosen?.files ?? [];
+  const at = replacing ? before.indexOf(replacing) : -1;
+  const all = at < 0 ? [...before, ...files] : before.flatMap((f, i) => (i === at ? files : [f]));
   const checked = checkFiles(all, limits);
   if ('refused' in checked) {
     await warn(refusalWarning(checked));
     return;
   }
-  const name = chosen?.name ?? (saveAsField ? saveAsField.value : baseName(all[0].name));
+  const name = chosen?.name ?? (saveAsField ? saveAsField.value : photoName(all[0].name));
   chosen = { files: all, category: checked.category, name: name || ct('untitled'), source: chosen?.source, recorded: chosen?.recorded };
   page = 'chosen';
   if (dialog) {
     render();
-    focusPage();
-  }
-  if (checked.category === 'image') {
-    for (const file of files) {
-      if (advice.has(file)) continue;
-      void checkPhoto(file).then((said) => {
-        advice.set(file, said);
-        const row = rows.get(file);
-        if (row?.isConnected && said.length) row.append(adviceLine(said));
-      });
-    }
+    if (at < 0) focusPage();
+    else dialog.body.querySelectorAll<HTMLElement>('.cv-thumb')[at]?.focus();
   }
 }
 
-/** Item L23m: the advice for a photo (photoCheck.ts), from a gray copy made here; none if the browser can't read it
- *  (the service says so then). */
-async function checkPhoto(file: File): Promise<PhotoAdvice[]> {
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, CHECK_SIDE / Math.max(bitmap.width, bitmap.height));
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext('2d', { willReadFrequently: true })!;
-    context.drawImage(bitmap, 0, 0, width, height);
-    bitmap.close();
-    return photoAdvice(grayFromRgba(width, height, context.getImageData(0, 0, width, height).data));
-  } catch {
-    return [];
-  }
+/** Item L23r: a photo's row begins with its small picture, which shows it large. */
+function thumbButton(now: NonNullable<typeof chosen>, file: File, index: number): HTMLButtonElement {
+  const b = button('', 'cv-thumb');
+  b.setAttribute('aria-label', `${ct('enlarge')}: ${ct('page', index + 1)}`);
+  b.title = ct('enlarge');
+  b.innerHTML = ICONS.image;
+  b.addEventListener('click', () => showPhoto(file, index, now.files.length, hasCamera() ? () => takePhoto(file) : undefined));
+  return b;
 }
 
-/** Under a photo's row: what to do to take it again. */
-function adviceLine(said: PhotoAdvice[]): HTMLElement {
-  const line = document.createElement('p');
+/** Item L23m: under a photo, what to do to take it again, and on a phone or tablet the button that does (L23r). */
+function adviceLine(said: PhotoAdvice[], file: File, index: number): HTMLElement {
+  const line = document.createElement('div');
   line.className = 'cv-advice';
-  line.setAttribute('role', 'status');
   line.innerHTML = ADVICE_ICON;
-  const text = document.createElement('span');
+  const words = document.createElement('div');
+  const text = document.createElement('p');
+  text.setAttribute('role', 'status');
   text.textContent = said.map((a) => ct(ADVICE_TEXT[a])).join(' ');
-  line.append(text);
+  words.append(text);
+  if (hasCamera()) {
+    const again = button(ct('retake'), 'btn cv-retake');
+    again.setAttribute('aria-label', `${ct('retake')}: ${ct('page', index + 1)}`);
+    again.addEventListener('click', () => takePhoto(file));
+    words.append(again);
+  }
+  line.append(words);
   return line;
 }
 
@@ -764,18 +801,29 @@ function renderChosen(): void {
   const list = document.createElement('ul');
   list.className = 'cv-list';
   list.setAttribute('aria-label', ct('selectedFiles'));
-  rows.clear();
+  forget(many ? now.files : []);
   now.files.forEach((file, index) => {
     const li = document.createElement('li');
-    li.className = 'cv-file';
-    rows.set(file, li);
-    const kind = document.createElement('span');
-    kind.className = 'cv-kind';
-    kind.innerHTML = ICONS[now.category];
+    li.className = many ? 'cv-file cv-photo' : 'cv-file';
+    let kind: HTMLElement;
     const name = document.createElement('span');
     name.className = 'cv-name';
-    name.textContent = file.name;
     name.title = file.name;
+    // (an image is a page of the score: its number, and its file's name under it; every camera photo of an iPhone has
+    // the same name)
+    const what = many ? ct('page', index + 1) : file.name;
+    if (many) {
+      kind = thumbButton(now, file, index);
+      const of = document.createElement('span');
+      of.className = 'cv-of';
+      of.textContent = file.name;
+      name.append(what, of);
+    } else {
+      kind = document.createElement('span');
+      kind.className = 'cv-kind';
+      kind.innerHTML = ICONS[now.category];
+      name.textContent = what;
+    }
     const size = document.createElement('span');
     size.className = 'cv-size';
     size.textContent = sizeText(file.size);
@@ -791,15 +839,15 @@ function renderChosen(): void {
       (row?.querySelector<HTMLButtonElement>(`[data-move="${by}"]:not(:disabled)`) ?? row?.querySelector<HTMLButtonElement>('[data-move]:not(:disabled)'))?.focus();
     };
     if (many && now.files.length > 1) {
-      const up = iconButton('i-up', `${ct('moveUp')}: ${file.name}`, () => move(-1));
+      const up = iconButton('i-up', `${ct('moveUp')}: ${what}`, () => move(-1));
       up.dataset.move = '-1';
       up.disabled = index === 0;
-      const down = iconButton('i-down', `${ct('moveDown')}: ${file.name}`, () => move(1));
+      const down = iconButton('i-down', `${ct('moveDown')}: ${what}`, () => move(1));
       down.dataset.move = '1';
       down.disabled = index === now.files.length - 1;
       li.append(up, down);
     }
-    const remove = iconButton('i-trash', `${ct('remove')}: ${file.name}`, () => {
+    const remove = iconButton('i-trash', `${ct('remove')}: ${what}`, () => {
       if (now.files.length === 1) {
         void goBack();
         return;
@@ -810,9 +858,15 @@ function renderChosen(): void {
     });
     remove.dataset.remove = '';
     li.append(remove);
-    const said = advice.get(file);
-    if (said?.length) li.append(adviceLine(said));
     list.append(li);
+    if (many) {
+      void look(file).then(({ thumb, advice }) => {
+        // (the row drawn again while the photo was read has its own)
+        if (!list.contains(li)) return;
+        if (thumb) kind.replaceChildren(thumb);
+        if (advice.length) li.append(adviceLine(advice, file, index));
+      });
+    }
   });
   box.append(list);
 
@@ -821,6 +875,27 @@ function renderChosen(): void {
   const counts = document.createElement('div');
   counts.className = 'cv-counts';
   if (many) {
+    // Item L23r: the next page's photo, and more from the device
+    const full = now.files.length >= limits.images.maxFiles;
+    const input = filePicker(true, SUFFIXES.image);
+    const more = button(ct('selectMore'), 'btn');
+    more.disabled = full;
+    more.addEventListener('click', () => input.click());
+    const bar = document.createElement('div');
+    bar.className = 'cv-add';
+    if (hasCamera()) {
+      const shoot = cameraButton(ct('takeNext'), 'btn cv-shoot');
+      shoot.disabled = full;
+      bar.append(shoot);
+    }
+    bar.append(more, input);
+    box.append(bar);
+    if (full) {
+      const note = document.createElement('p');
+      note.className = 'cv-note';
+      note.textContent = ct('full');
+      box.append(note);
+    }
     if (now.files.length > 1) {
       const note = document.createElement('p');
       note.className = 'cv-note';
@@ -841,13 +916,6 @@ function renderChosen(): void {
   under.append(counts);
   const right = document.createElement('div');
   right.className = 'cv-right';
-  if (many) {
-    const input = filePicker(true, SUFFIXES.image);
-    const more = button(ct('selectMore'), 'btn');
-    more.disabled = now.files.length >= limits.images.maxFiles;
-    more.addEventListener('click', () => input.click());
-    right.append(more, input);
-  }
   right.append(requirements(now.category));
   under.append(right);
   box.append(under);
@@ -1375,7 +1443,28 @@ async function openResult(c: Conversion): Promise<void> {
   if (conversion === c) conversion = null;
   page = 'select';
   if (dialog?.el.open) dialog.el.close();
-  if (opened) rate(eventKind(c), converterOf(c));
+  if (opened) {
+    rate(eventKind(c), converterOf(c));
+    if (c.category === 'image' && c.files.length > 1) await tellLeftOut(c, await file.text());
+  }
+}
+
+/** Item L23r: a photo where the converter found no staff is not in the score, and it says nothing: the app does, with
+ *  the photos chosen again to take that one anew. */
+async function tellLeftOut(c: Conversion, xml: string): Promise<void> {
+  const out = pagesLeftOut(xml, c.files.length);
+  if (!out.length) return;
+  const pages = new Intl.ListFormat(langTag, { style: 'narrow', type: 'conjunction' }).format(out.map((i) => ct('page', i + 1)));
+  const answer = await ask(ct('leftOutT'), ct('leftOut', pages), [
+    { label: ct('ok'), value: 'ok' },
+    { label: ct('redo'), value: 'again', primary: true },
+  ]);
+  if (answer !== 'again' || conversion) return;
+  chosen = { files: c.files, category: c.category, name: c.name };
+  page = 'chosen';
+  render();
+  dialog!.el.showModal();
+  focusPage();
 }
 
 /** The conversion ended without a score: the desktop's "Error processing score", with Try another file. */

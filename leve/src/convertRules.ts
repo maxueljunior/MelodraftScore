@@ -89,6 +89,20 @@ export function checkFiles(files: readonly { name: string; size: number }[], lim
 /** The name the score gets by default: the first file's, without its suffix (ConvertFileToScoreModel::defaultSaveAsName). */
 export const baseName = (name: string): string => name.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '');
 
+/** Item L23r: the name a score of photos gets by default: none for a photo from the camera, which Safari names
+ *  "image.jpg" every time (the app's "Untitled score" then). */
+export const photoName = (name: string): string => (/^image$/i.test(baseName(name)) ? '' : baseName(name));
+
+/** Item L23r: an iPhone photo still in HEIC, by its name or type (the app makes a JPG of it where it can). */
+export const isHeic = (file: { name: string; type?: string }): boolean => /\.hei[cf]$/i.test(file.name) || /^image\/hei[cf]/i.test(file.type ?? '');
+
+/** Item L23r: the images, by their place from 0, that gave the converted score no measure: homr skips a page with no
+ *  staff without a word. By the converter's <!-- imgpage: page ... --> marks (L23n); none without any mark. */
+export function pagesLeftOut(xml: string, images: number): number[] {
+  const marked = new Set([...xml.matchAll(/<!--\s*imgpage:\s*(\d+) /g)].map((m) => Number(m[1])));
+  return marked.size ? Array.from({ length: images }, (_, i) => i).filter((i) => !marked.has(i)) : [];
+}
+
 /** A job as the service tells it (GET /jobs/<id>; queue.mjs's status). */
 export interface Job {
   id: string;

@@ -50,9 +50,22 @@
   color: var(--ink-soft);
   line-height: 1.45;
 }
-.cv-zone .cv-select {
+.cv-zone-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
   margin-top: 16px;
+}
+.cv-zone-buttons .btn {
   min-width: 9em;
+}
+/* Item L23r: the camera's buttons, with its icon */
+.cv-shoot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
 /* Item L23m: how to take a good photo, on a device whose Select opens the camera (shown by the media query below) */
 .cv-zone-tip {
@@ -309,10 +322,59 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-/* Item L23m: under a photo, what to do to take it again (its own line in the row, under the name) */
-.cv-file:has(.cv-advice) {
-  padding-top: 6px;
+/* Item L23r: a photo is a page: its small picture (pressed, the photo large), its number, and the file's name under it */
+.cv-thumb {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 64px;
+  margin: 6px 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--accent-ink);
+  cursor: zoom-in;
 }
+.cv-thumb canvas {
+  max-width: 100%;
+  max-height: 100%;
+}
+.cv-photo {
+  padding-left: 8px;
+}
+.cv-list:has(.cv-photo) {
+  max-height: min(420px, 40dvh);
+}
+.cv-of {
+  display: block;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+.cv-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cv-add .btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+#cv-photo-dlg {
+  width: min(720px, calc(100vw - 32px));
+}
+#cv-photo-dlg img {
+  display: block;
+  max-width: 100%;
+  max-height: 68dvh;
+  margin: 0 auto;
+}
+/* Item L23m: under a photo, what to do to take it again (its own line in the row, under the name) */
 .cv-advice {
   display: flex;
   align-items: flex-start;
@@ -323,7 +385,13 @@
   line-height: 1.45;
   text-wrap: pretty;
 }
-.cv-advice .i {
+.cv-advice p {
+  margin: 0;
+}
+.cv-advice .btn {
+  margin-top: 6px;
+}
+.cv-advice > .i {
   flex: none;
   margin-top: 1px;
   color: var(--sticker-rim);
@@ -587,8 +655,17 @@
 }
 /* Phone: the dialog takes the screen (style.css); the drop area fills it, and the slip sits over the bottom bar */
 @media (max-width: 600px) {
-  #convert-dlg {
+  #convert-dlg,
+  #cv-photo-dlg {
     width: 100vw;
+  }
+  /* (one scroll on a phone, the dialog's: not the list's inside it) */
+  .cv-list {
+    flex-shrink: 0;
+    max-height: none;
+  }
+  .cv-add .btn {
+    flex: 1 1 100%;
   }
   .cv-zone,
   .cv-zone:has(~ .cv-tab) {

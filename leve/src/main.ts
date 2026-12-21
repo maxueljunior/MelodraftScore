@@ -3178,7 +3178,7 @@ document.addEventListener('drop', (event) => {
 
 /** The files the conversion service reads (convertRules.ts's SUFFIXES), kept here so the app does not download the
  *  rules to know a dropped file is one. */
-const CONVERTIBLE = /\.(pdf|png|jpe?g|mp3|wav|flac)$/i;
+const CONVERTIBLE = /\.(pdf|png|jpe?g|hei[cf]|mp3|wav|flac)$/i;
 const convertHost: import('./convertFile').ConvertHost = {
   open: async (file, from) => {
     const id = `convert\u0000${file.name}\u0000${Date.now()}`;

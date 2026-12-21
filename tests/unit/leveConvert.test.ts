@@ -5,8 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_LIMITS, HERE_TIMES, SERVICE_TIMES, baseName, categoryOf, checkFiles, hereSeconds, limitsFrom, pdfPagesGuess, progressOf, serviceSeconds, todayFrom,
-  whereToConvert, type WhereFacts,
-} from '../../leve/src/convertRules';
+  whereToConvert, type WhereFacts, isHeic, pagesLeftOut, photoName } from '../../leve/src/convertRules';
 import { CONVERT_TEXTS } from '../../leve/src/convertTexts';
 
 const MiB = 1024 * 1024;
@@ -144,4 +143,19 @@ describe('the texts of the dialog', () => {
       }
     });
   }
+});
+
+describe('photos of pages (item L23r)', () => {
+  it('give no name to a photo the camera calls image', () => {
+    expect([photoName('image.jpg'), photoName('IMG_12.jpeg'), photoName('imagem.png')]).toEqual(['', 'IMG_12', 'imagem']);
+  });
+  it('know an iPhone photo still in HEIC', () => {
+    expect([isHeic({ name: 'a.HEIC' }), isHeic({ name: 'b.heif' }), isHeic({ name: 'x', type: 'image/heic' }), isHeic({ name: 'c.jpg', type: 'image/jpeg' })]).toEqual([true, true, true, false]);
+  });
+  it('tell the pages that gave the score no measure, by the converter\'s marks', () => {
+    const xml = '<!-- imgpage: 0 0 0 0 0 --><!-- imgpage: 2 10 20 800 900 --><!-- imgpage: 0 0 0 0 0 -->';
+    expect(pagesLeftOut(xml, 4)).toEqual([1, 3]);
+    expect(pagesLeftOut(xml.slice(0, 30), 1)).toEqual([]);
+    expect(pagesLeftOut('<score-partwise/>', 3)).toEqual([]);
+  });
 });

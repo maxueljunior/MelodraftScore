@@ -581,11 +581,11 @@ test.describe('light version', () => {
       );
       await expect(dialog).toHaveAttribute('data-page', 'chosen');
       const rows = dialog.locator('.cv-file');
-      await expect(rows.nth(1).locator('.cv-advice')).toHaveText('Esta foto está escura. Acenda uma luz ou chegue perto de uma janela e tire de novo.');
-      await expect(rows.nth(2).locator('.cv-advice')).toHaveText('Parte da música ficou cortada na borda desta foto. Tire de novo com a página inteira.');
+      await expect(rows.nth(1).locator('.cv-advice p')).toHaveText('Esta foto está escura. Acenda uma luz ou chegue perto de uma janela e tire de novo.');
+      await expect(rows.nth(2).locator('.cv-advice p')).toHaveText('Parte da música ficou cortada na borda desta foto. Tire de novo com a página inteira.');
       await expect(rows.nth(0).locator('.cv-advice')).toHaveCount(0);
       // (the advice stays with its photo when the order changes; the row keeps its buttons on one line above it)
-      await rows.nth(2).getByRole('button', { name: 'Mover para cima: cut.png' }).click();
+      await rows.nth(2).getByRole('button', { name: 'Mover para cima: Página 3' }).click();
       await expect(rows.nth(1)).toContainText('cut.png');
       await expect(rows.nth(1).locator('.cv-advice')).toContainText('cortada');
       const name = await rows.nth(1).locator('.cv-name').boundingBox();
@@ -594,6 +594,138 @@ test.describe('light version', () => {
       expect(advice!.x + advice!.width).toBeLessThanOrEqual(390);
     }
     await desktop.close();
+    await context.close();
+  });
+
+  // Item L23r: several photos into one score, from the phone's camera, one page at a time (Safari gives one photo a
+  // shot, all named image.jpg): seen, enlarged, taken again, moved, and sent in the order shown; the original beside the
+  // score in that order; a page where no music was found, said; an iPhone's HEIC photo; and the most pages at a time.
+  test('photographs the pages one after the other on a phone, and makes one score of them in the order shown', async ({ browser }) => {
+    test.setTimeout(180_000);
+    const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const posted: Buffer[] = [];
+    let result = '';
+    await page.route('https://converter.melodraft.com/**', (route) => {
+      const request = route.request();
+      const { pathname } = new URL(request.url());
+      const headers = { 'Access-Control-Allow-Origin': '*' };
+      const json = (status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', headers, body: JSON.stringify(body) });
+      if (pathname === '/jobs') {
+        posted.push(request.postDataBuffer()!);
+        return json(202, { id: 'j', state: 'queued', kind: 'image', units: 3, estimate_s: 1, ahead: 0, wait_s: 1 });
+      }
+      if (pathname === '/jobs/j') return json(200, { id: 'j', state: 'done', engine: 'homr' });
+      if (pathname === '/jobs/j/result') return route.fulfill({ status: 200, headers, body: result });
+      return json(404, { error: 'not_found' });
+    });
+    await start(page);
+    // A photo of its own for each page, told apart by its width
+    const photo = async (width: number) =>
+      Buffer.from(
+        await page.evaluate(async (w) => {
+          const canvas = Object.assign(document.createElement('canvas'), { width: w, height: 1400 });
+          const g = canvas.getContext('2d')!;
+          g.fillStyle = '#ddd';
+          g.fillRect(0, 0, w, 1400);
+          const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/jpeg'));
+          return [...new Uint8Array(await blob.arrayBuffer())];
+        }, width),
+      );
+    const [a, b, c, d] = [await photo(700), await photo(800), await photo(900), await photo(1000)];
+    const camera = (buffer: Buffer) => ({ name: 'image.jpg', mimeType: 'image/jpeg', buffer });
+    const take = async (press: Locator, file: { name: string; mimeType: string; buffer: Buffer } | { name: string; mimeType: string; buffer: Buffer }[]) => {
+      const chooser = page.waitForEvent('filechooser');
+      await press.click();
+      await (await chooser).setFiles(file);
+    };
+    const dialog = page.locator('#convert-dlg');
+    const question = page.locator('#ask-dlg');
+    const rows = dialog.locator('.cv-file');
+    await page.locator('#convert-band').getByRole('button', { name: 'Converter um arquivo' }).click();
+    // The camera itself, the one at the back
+    await expect(dialog.locator('.cv-camera')).toHaveAttribute('capture', 'environment');
+    await expect(dialog.locator('.cv-camera')).toHaveAttribute('accept', 'image/*');
+    await take(dialog.getByRole('button', { name: 'Tirar foto' }), camera(a));
+    await expect(rows).toHaveCount(1);
+    await expect(dialog.getByLabel('Salvar como')).toHaveValue('Partitura sem título');
+    const next = dialog.getByRole('button', { name: 'Fotografar a próxima página' });
+    await expect(next).toBeFocused();
+    await take(next, camera(b));
+    await take(next, camera(c));
+    await expect(rows.locator('.cv-name')).toContainText(['Página 1', 'Página 2', 'Página 3']);
+    await expect(rows.locator('.cv-thumb canvas')).toHaveCount(3);
+
+    // Page 3 before page 2; page 1 enlarged and taken again
+    await rows.nth(2).getByRole('button', { name: 'Mover para cima: Página 3' }).click();
+    await rows.nth(0).getByRole('button', { name: 'Ampliar: Página 1' }).click();
+    const large = page.locator('#cv-photo-dlg');
+    await expect(large.getByRole('heading', { name: 'Página 1 de 3' })).toBeVisible();
+    await expect.poll(() => large.locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(700);
+    await take(large.getByRole('button', { name: 'Tirar de novo' }), camera(d));
+    await expect(large).toHaveCount(0);
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(0).locator('.cv-thumb')).toBeFocused();
+
+    // A HEIC photo: made a JPG where the browser reads it (here the bytes are a JPEG's), said where it does not
+    const heic = dialog.locator('input[type=file][multiple]');
+    await heic.setInputFiles({ name: 'IMG_1.HEIC', mimeType: 'image/heic', buffer: Buffer.from('\0\0\0\x18ftypheic not a picture Chromium reads') });
+    await expect(question).toContainText('Este navegador não lê fotos HEIC');
+    await question.getByRole('button', { name: 'OK' }).click();
+    await expect(rows).toHaveCount(3);
+    await heic.setInputFiles({ name: 'IMG_2.HEIC', mimeType: 'image/heic', buffer: a });
+    await expect(rows.nth(3).locator('.cv-of')).toHaveText('IMG_2.jpg');
+    await rows.nth(3).getByRole('button', { name: 'Remover: Página 4' }).click();
+    await expect(rows).toHaveCount(3);
+
+    // Convert: the photos go in the order shown: the one taken again, the third, the second
+    const measure = (m: number, sheet: number) =>
+      `<measure number="${m + 1}"><!-- imgpage: ${sheet} 0 0 0 0 -->${m ? '<print new-system="yes"/>' : '<attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>'}<note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>whole</type><!-- imgpos: 300, 600 --></note></measure>`;
+    const xml = (sheets: number[]) =>
+      `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>A</part-name></score-part></part-list><part id="P1">${sheets.map((s, m) => measure(m, s)).join('')}</part></score-partwise>`;
+    result = xml([0, 1, 2]);
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    const order = [d, c, b].map((file) => posted[0].indexOf(file));
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+    expect(posted[0].includes(a)).toBe(false);
+    await expect(page.locator('#original')).toHaveAttribute('data-state', 'ready');
+    await expect(page.locator('#original .or-page')).toHaveCount(3);
+    for (const [i, width] of [1000, 900, 800].entries()) {
+      await page.locator('#original .or-page').nth(i).scrollIntoViewIfNeeded();
+      await expect.poll(() => page.locator('#original .or-page').nth(i).locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth).catch(() => 0)).toBe(width);
+    }
+    await expect(question).toBeHidden();
+
+    // A photo with no music found in it: said, and the photos are there again
+    await page.locator('#cv-rate').getByRole('button', { name: 'Fechar' }).click();
+    await page.locator('.menu1').first().click();
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    await page.getByRole('menuitem', { name: 'Convert file…' }).click();
+    await take(dialog.getByRole('button', { name: 'Selecionar', exact: true }), [camera(a), camera(b), camera(c)]);
+    result = xml([0, 2]);
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(question).toContainText('Não foi encontrada música em: Página 2.', { timeout: 30_000 });
+    await question.getByRole('button', { name: 'Tirar de novo' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    await expect(rows).toHaveCount(3);
+
+    // Ten pages at most: no more to take or choose, and why; an eleventh is refused
+    await dialog.locator('input[type=file][multiple]').setInputFiles(Array.from({ length: 7 }, () => camera(a)));
+    await expect(rows).toHaveCount(10);
+    await expect(next).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Selecionar mais' })).toBeDisabled();
+    await expect(dialog).toContainText('É o máximo de imagens de uma conversão.');
+    await dialog.locator('input[type=file][multiple]').setInputFiles(camera(a));
+    await expect(question).toContainText('Imagens demais selecionadas');
+    await question.getByRole('button', { name: 'OK' }).click();
+    await expect(rows).toHaveCount(10);
+    // (the phone's width holds each row)
+    expect(await dialog.locator('.dlg-body').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    expect(errors).toEqual([]);
     await context.close();
   });
 
