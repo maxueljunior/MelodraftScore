@@ -2,13 +2,16 @@
 # beat_level) is measured on more than the four demos: 52 pieces of music21's corpus (Bach chorales, quartets by Mozart,
 # Beethoven and Haydn, and folk tunes in 3/4, 6/8, 9/8, 12/8, 2/4, 4/4 and 3/8), at most 32 measures each, a pickup
 # padded to a whole measure, a tempo drawn per piece. Run in a venv with music21 (pip install music21):
-#   python -I tools/leve/conversao/l23k3_corpus.py <out pieces.json>
-# then l23k3_synth.py makes the audio and the MIDIs.
+#   python -I tools/leve/conversao/l23k3_corpus.py <out pieces.json> [--seed=N] [--exclude=<pieces.json>]
+# then l23k3_synth.py makes the audio and the MIDIs. L23k4's second set, to check on other pieces what was chosen on
+# this one: --seed=11 --exclude=<this set's pieces.json>.
 import json, random, sys
 from music21 import corpus, meter, note, chord, stream
 
 out = sys.argv[1]
-rng = random.Random(7)
+opts = dict(a[2:].split('=', 1) for a in sys.argv[2:] if a.startswith('--'))
+rng = random.Random(int(opts.get('seed', 7)))
+excluded = {p['source'] for p in json.load(open(opts['exclude']))} if 'exclude' in opts else set()
 MAXM = 32
 
 
@@ -80,6 +83,8 @@ def take(paths, n, tag):
             s = corpus.parse(p)
         except Exception:
             continue
+        if str(p).split('corpus')[-1] in excluded:
+            continue
         r = one(s, f'{tag}_{got:02d}')
         if r:
             r['source'] = str(p).split('corpus')[-1]
@@ -89,7 +94,7 @@ def take(paths, n, tag):
 
 take(bach, 8, 'bach')
 take(quart, 8, 'quartet')
-seen = {p['source'] for p in pieces}
+seen = {p['source'] for p in pieces} | excluded
 for sig, n in [('6/8', 10), ('3/4', 8), ('9/8', 4), ('12/8', 4), ('2/4', 4), ('4/4', 4), ('3/8', 3)]:
     hits = list(corpus.search(sig, field='timeSignature'))
     rng.shuffle(hits)

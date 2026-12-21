@@ -39,6 +39,15 @@ BEAT_GRID = 2
 # seconds. On the four demos, the notes in the right measure went from 40.7% to 51.6% (the strings: 59 measures to 30,
 # against 29); on 52 pieces of music21's corpus, synthesized, from 43.0% to 43.9% (docs/LEVE-REGISTRO.md, L23k3).
 HALF_BPM = 160
+# Item L23k4: the meter (bar_beats, subdivision). Three beats in a measure when every third beat is at least BAR_MIN
+# times as accented as the mean beat and more than every fourth beat by BAR_MARGIN; the beat in three (a dotted quarter,
+# 12/8 or 9/8) when at least TERNARY_MIN of the note starts fall on its thirds and TERNARY_RATIO times as many as on its
+# quarters. Otherwise 4/4, as before. On 52 pieces of music21's corpus, synthesized, the notes in the right measure went
+# from 43.9% to 47.2%, and from 44.0% to 50.4% on 49 others; the four demos did not change (docs/LEVE-REGISTRO.md, L23k4).
+BAR_MIN = 1.1
+BAR_MARGIN = 0.05
+TERNARY_MIN = 0.3
+TERNARY_RATIO = 2.5
 
 
 def merge_programs(notes, keep_share=KEEP_SHARE):
@@ -312,14 +321,85 @@ def beat_level(events, beats, grid, half_bpm=HALF_BPM):
     return beats[keep::2], grid * 2
 
 
-def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480):
+def note_spans(events):
+    """(start, end) in seconds of each note of events, (seconds, track, message) as on_beats reads them."""
+    spans, opened = [], {}
+    for sec, ti, msg in sorted(events, key=lambda e: e[0]):
+        key = (ti, getattr(msg, 'channel', 0), getattr(msg, 'note', -1))
+        if msg.type == 'note_on' and msg.velocity > 0:
+            opened[key] = sec
+        elif msg.type in ('note_on', 'note_off') and key in opened:
+            spans.append((opened.pop(key), sec))
+    return spans
+
+
+def beat_position(beats, sec):
+    """sec in beats: the index of the beat before it plus the part of the way to the next one; before the first beat
+    and after the last, the nearest beat's length goes on (as on_beats' tick)."""
+    import numpy as np
+
+    if sec <= beats[0]:
+        return (sec - beats[0]) / (beats[1] - beats[0])
+    if sec >= beats[-1]:
+        return (len(beats) - 1) + (sec - beats[-1]) / (beats[-1] - beats[-2])
+    i = int(np.searchsorted(beats, sec, side='right') - 1)
+    return i + (sec - beats[i]) / (beats[i + 1] - beats[i])
+
+
+def bar_beats(spans, beats, strength_min=BAR_MIN, margin=BAR_MARGIN):
+    """Item L23k4: the beats of a measure, 3 or 4. Each note start near a beat (a quarter of a beat or less) adds to
+    that beat 1 plus its length in beats (at most 4): the accents. For 3 and 4, the strength is the mean accent of the
+    best of every third (fourth) beat over the mean of all beats. 3 only when its strength is at least strength_min and
+    passes the strength of 4 by margin. Returns the beats in a measure. Where the measure begins stays as on_beats puts
+    it: the strong beat by the same accents put fewer notes in the right measure (L23k3 and L23k4)."""
+    import numpy as np
+
+    if len(beats) < 8:
+        return 4
+    d = float(np.median(np.diff(beats)))
+    accent = np.zeros(len(beats))
+    for begin, end in spans:
+        j = int(np.argmin(np.abs(beats - begin)))
+        if abs(beats[j] - begin) <= d / 4:
+            accent[j] += 1.0 + min(end - begin, 4 * d) / d
+    mean = accent.mean() + 1e-9
+    strength = {count: max(accent[k::count].mean() for k in range(count)) / mean for count in (3, 4)}
+    return 3 if strength[3] >= strength_min and strength[3] - strength[4] >= margin else 4
+
+
+def subdivision(spans, beats, near=0.05):
+    """Item L23k4: how the notes divide the beat. The phase (a fraction of a beat, in hundredths) that puts the most
+    note starts, weighted as bar_beats weights them, within `near` of a beat; then the share of the note starts within
+    `near` of a third of the beat (1/3, 2/3) and of a quarter (1/4, 1/2, 3/4). Returns (thirds, quarters, phase); the
+    phase from -0.5 to 0.5 (the beats of librosa come a little after the notes, L23k3)."""
+    import numpy as np
+
+    if len(beats) < 8 or not spans:
+        return 0.0, 1.0, 0.0
+    d = float(np.median(np.diff(beats)))
+    x = np.array([beat_position(beats, b) for b, _ in spans])
+    w = np.array([1.0 + min(e - b, 4 * d) / d for b, e in spans])
+
+    def close(f, c):
+        return np.minimum(np.abs(f - c), 1 - np.abs(f - c)) < near
+
+    phase = max(np.arange(0, 1, 0.01), key=lambda p: float(np.sum(w * close((x - p) % 1, 0.0))))
+    f = (x - phase) % 1
+    thirds = float(np.mean(close(f, 1 / 3) | close(f, 2 / 3)))
+    quarters = float(np.mean(close(f, 0.25) | close(f, 0.5) | close(f, 0.75)))
+    return thirds, quarters, float(phase if phase < 0.5 else phase - 1)
+
+
+def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480, meter=True):
     """Item L23k (c): the MIDI source with the notes on the beats of the audio. MT3 writes its MIDI at 120 BPM, so the
     bar lines and the beats of the score fell anywhere, and the importer took it for a human performance and found
     other beats by itself, from the notes (importmidi_quant.cpp, isHumanPerformance; importmidi_beat.cpp). Here each
     beat found in the audio becomes a quarter note, every note start and end goes to the nearest step of the grid (a
     quarter in `grid` parts; a note keeps at least one step), and the file has one tempo, the median beat: the importer
     reads the file as written, and writes one tempo marking (one tempo change per beat would be one marking per beat).
-    Before the first beat and after the last, the nearest beat's length goes on. Fewer than two beats: unchanged."""
+    Before the first beat and after the last, the nearest beat's length goes on. Fewer than two beats: unchanged.
+    Since L23k4 (meter=True), the measure has 3 beats (3/4) or the beat is a dotted quarter in three eighths (12/8,
+    9/8) when the notes say so with confidence (bar_beats, subdivision); otherwise 4/4."""
     import mido
     import numpy as np
 
@@ -337,9 +417,20 @@ def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480):
             if msg.is_meta and msg.type == 'set_tempo':
                 tempo = msg.tempo
                 continue
-            if not (msg.is_meta and msg.type == 'end_of_track'):
+            # (the meter is on_beats' own since L23k4: note_seq and pretty_midi write a 4/4 that would come first)
+            if not (msg.is_meta and msg.type in ('end_of_track', 'time_signature')):
                 events.append((t, ti, msg))
     beats, grid = beat_level(events, np.asarray(beats, dtype=float), grid)
+    count, unit = 4, ppq  # beats in a measure, ticks of a beat
+    if meter:
+        spans = note_spans(events)
+        count = bar_beats(spans, beats)
+        if grid == BEAT_GRID:  # (not when beat_level took every other beat: the beat is then a quarter)
+            thirds, quarters, phase = subdivision(spans, beats)
+            if thirds >= TERNARY_MIN and thirds >= TERNARY_RATIO * quarters:
+                # the beats onto the notes: a third of a beat leaves less room than an eighth (47.0 -> 47.2, 50.0 -> 50.4)
+                unit, grid = ppq * 3 // 2, 3
+                beats = beats + phase * float(np.median(np.diff(beats)))
     first, d0, d1 = beats[0], beats[1] - beats[0], beats[-1] - beats[-2]
     start = min([first] + [t for t, _, _ in events])
     before = int(np.ceil((first - start) / d0 - 1e-9)) if start < first else 0  # whole beats, so tick 0 is a beat
@@ -347,15 +438,20 @@ def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480):
 
     def tick(sec):
         if sec <= grid_times[0]:
-            return (sec - grid_times[0]) / d0 * ppq
+            return (sec - grid_times[0]) / d0 * unit
         if sec >= grid_times[-1]:
-            return ((len(grid_times) - 1) + (sec - grid_times[-1]) / d1) * ppq
+            return ((len(grid_times) - 1) + (sec - grid_times[-1]) / d1) * unit
         i = int(np.searchsorted(grid_times, sec, side='right') - 1)
-        return (i + (sec - grid_times[i]) / (grid_times[i + 1] - grid_times[i])) * ppq
+        return (i + (sec - grid_times[i]) / (grid_times[i + 1] - grid_times[i])) * unit
 
-    step = ppq // grid
+    step = unit // grid
     absolute = [[] for _ in src.tracks]
-    absolute[0].append((0, mido.MetaMessage('set_tempo', tempo=int(round(float(np.median(np.diff(grid_times))) * 1e6)))))
+    quarter = float(np.median(np.diff(grid_times))) * ppq / unit
+    absolute[0].append((0, mido.MetaMessage('set_tempo', tempo=int(round(quarter * 1e6)))))
+    if unit != ppq:
+        absolute[0].append((0, mido.MetaMessage('time_signature', numerator=3 * count, denominator=8)))
+    elif count != 4:
+        absolute[0].append((0, mido.MetaMessage('time_signature', numerator=count, denominator=4)))
     opened = {}
     for sec, ti, msg in events:
         at = max(0, int(round(tick(sec) / step)) * step)
