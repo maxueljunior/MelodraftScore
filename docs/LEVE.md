@@ -71,6 +71,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Análise e detalhe de cada parte: registro, "Análise: Converter arquivo".*
 
+- [ ] **L23s. Dois achados da L64 [Sonnet]**: em `queue.mjs` do serviço, o trabalho cancelado por 180 s sem consulta não apaga a pasta (os arquivos ficam na VPS até reiniciar): apagar e publicar o serviço; no app, `feedbackPrivacy` não diz que o idioma vai com o texto do "Ruim".
 - [ ] **L23p. Pôr no ar o L23a3 a L23h2 [Opus]**: os 3 testes de som do `test:leve` que falham aqui (registro, L23a4): corrigir ou provar que é só desta máquina; `npm run test:linux`; push no `main` (`docs/PUBLICAR.md`) e conferir. Antes, o orquestrador roda o `/landing` só com a L63 e a L64 (decisão do usuário em 2026-12-20). Corrigir o rodapé do Início ("…não é enviada a lugar nenhum") e medir o `tabRecorder.ts` que a L23j pôs no pacote principal.
 - [ ] **L23a6. O tamanho do conversor em `app.melodraft.com` depois do L23p [Sonnet]**: `node tools/leve/conversao/homr-download-measure.mjs https://app.melodraft.com`, uns 92,6 MB, e o `content-encoding: br` dos modelos (L23a5).
 - [ ] **L23k. Melhorar o áudio que não é piano, conforme os números [Opus]**: só o que provar melhor com os testes da L23e: (a) Demucs antes do MT3 (pouco ganha, L23h); (b) voz solo, com voz gravada; (c) as notas na batida e no compasso. O que não valer sai, com o número.
