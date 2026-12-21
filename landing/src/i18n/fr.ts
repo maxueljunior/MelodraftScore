@@ -75,6 +75,64 @@ export default {
         },
       },
     },
+    // Convert file (task L63): the insert between “Used and approved by” and the obi. Only what the app does today,
+    // checked against leve/src/convertTexts.ts and the band on the app’s Home (leve/src/i18n.ts, cvb…); the small print
+    // agrees with privacy.convert. The picture is a drawing made from the app’s own engraving, and says so.
+    convert: {
+      spine: 'Convertir un fichier',
+      formats: 'Photo · PDF · Audio',
+      heading: 'Photo, PDF ou audio, changés en partition.',
+      lead: 'Melodraft écrit les notes et ouvre la partition dans un nouvel onglet, prête à modifier, écouter et exporter. Sans compte.',
+      sourcesLabel: 'Ce qui entre',
+      beta: 'Bêta',
+      // D1 to D5, in this order: a photo, a PDF, a piano recording, another instrument or a voice, a tab's sound.
+      sources: [
+        {
+          title: 'Une photo d’une partition imprimée',
+          detail: 'Prise avec le téléphone\u00a0: une image de la page.',
+          tag: 'Photo',
+          caption: 'À gauche, une page imprimée telle qu’une photo de téléphone la montre\u00a0; à droite, les mêmes mesures en partition dans Melodraft.',
+        },
+        {
+          title: 'Un PDF',
+          detail: 'Téléchargé ou scanné.',
+          tag: 'PDF',
+          caption: 'À gauche, la page d’un PDF scanné\u00a0; à droite, les mêmes mesures en partition dans Melodraft.',
+        },
+        {
+          title: 'Un enregistrement de piano',
+          detail: 'Le plus précis\u00a0: il en sort une partition de piano.',
+          tag: 'Piano',
+          caption: 'À gauche, le son d’un piano\u00a0; à droite, une partition de piano, telle que Melodraft l’écrit.',
+        },
+        {
+          title: 'Un autre instrument, ou une voix',
+          detail: 'Une portée pour chaque instrument entendu\u00a0: un bon brouillon à relire.',
+          tag: 'Audio',
+          caption: 'À gauche, le son d’un violon\u00a0; à droite, une portée, comme Melodraft en écrit une par instrument.',
+        },
+        {
+          title: 'Le son d’un autre onglet',
+          detail: 'Enregistrez ce qui joue dans un onglet\u00a0: seulement dans Chrome et Edge, sur un ordinateur.',
+          tag: 'Onglet',
+          caption: 'À gauche, le son d’un onglet en cours de lecture\u00a0; à droite, la partition, telle que Melodraft l’écrit.',
+        },
+      ],
+      captionLead: 'Faites glisser la ligne.',
+      drawing: 'Un dessin, fait avec la gravure de l’application elle-même.',
+      drag: 'Glisser',
+      slider: 'La ligne entre ce qui entre et la partition',
+      value: '{in} {a}\u00a0%, partition {b}\u00a0%',
+      score: 'Partition',
+      youtube: {
+        heading: 'À partir d’une vidéo YouTube\u00a0? Il n’y a pas de lien à coller.',
+        steps: ['Choisissez un fichier audio que vous avez déjà.', 'Ou enregistrez le son de l’onglet de la vidéo, dans Chrome ou Edge, sur un ordinateur.'],
+      },
+      fine: 'La photo, le PDF et l’audio partent au service de conversion de Melodraft et sont effacés une fois convertis. Dans Chrome et Edge, sur un ordinateur, une photo ou un PDF peut être converti dans le navigateur même.',
+      privacy: 'Ce qui est envoyé, et pour combien de temps',
+      // The stamp's three lines: it opens the app's Home, where the Convert file band is (DESIGN.md, the One Sticker Rule).
+      stamp: { verb: 'Convertir', name: 'un fichier', note: 'gratuit · sans compte' },
+    },
     sides: {
       heading: 'Ce qu’il fait',
       intro: 'La gravure, les menus et les raccourcis du programme de bureau, dans une interface dessinée pour l’ordinateur, la tablette et le téléphone.',
@@ -130,7 +188,7 @@ export default {
           },
           {
             title: 'Vos fichiers, sur votre appareil',
-            detail: 'Ouvre ce qu’ouvre l’application de bureau, à commencer par .mscz et MusicXML, et enregistre sur votre appareil. Rien n’est envoyé.',
+            detail: 'Ouvre ce qu’ouvre l’application de bureau, à commencer par .mscz et MusicXML, et enregistre sur votre appareil. Ouvrir et enregistrer n’envoie rien.',
           },
           {
             title: 'Exporter',
@@ -491,7 +549,7 @@ export default {
         ],
         question: {
           q: 'Peut-il lire un PDF ou la photo d’une partition ?',
-          a: 'Non. Melodraft ouvre des fichiers qui contiennent les notes elles-mêmes, comme MusicXML, MIDI et .mscz. Il ne lit pas la musique d’un PDF ni d’une image.',
+          a: 'Oui. Dans l’application, Fichier › Convert file transforme un PDF ou la photo d’une partition imprimée en une partition que vous pouvez modifier, ouverte dans un nouvel onglet\u00a0: comparez-la avec la page. Les fichiers qui contiennent les notes elles-mêmes, comme MusicXML, MIDI et .mscz, s’ouvrent directement, sans conversion.',
         },
       },
     },

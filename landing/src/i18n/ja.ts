@@ -75,6 +75,64 @@ export default {
         },
       },
     },
+    // Convert file (task L63): the insert between “Used and approved by” and the obi. Only what the app does today,
+    // checked against leve/src/convertTexts.ts and the band on the app’s Home (leve/src/i18n.ts, cvb…); the small print
+    // agrees with privacy.convert. The picture is a drawing made from the app’s own engraving, and says so.
+    convert: {
+      spine: 'ファイルを変換',
+      formats: '写真・PDF・音声',
+      heading: '写真・PDF・音声を楽譜に。',
+      lead: 'Melodraft\u00a0が音符を書き起こし、新しいタブで楽譜を開きます。そのまま編集、再生、書き出しができます。アカウントは不要です。',
+      sourcesLabel: '入れられるもの',
+      beta: 'ベータ',
+      // D1 to D5, in this order: a photo, a PDF, a piano recording, another instrument or a voice, a tab's sound.
+      sources: [
+        {
+          title: '印刷された楽譜の写真',
+          detail: 'スマホで撮った、ページの画像。',
+          tag: '写真',
+          caption: '左は、スマホの写真に写った印刷のページ。右は、同じ小節を Melodraft\u00a0の楽譜にしたもの。',
+        },
+        {
+          title: 'PDF',
+          detail: 'ダウンロードしたものでも、スキャンしたものでも。',
+          tag: 'PDF',
+          caption: '左は、スキャンした PDF\u00a0のページ。右は、同じ小節を Melodraft\u00a0の楽譜にしたもの。',
+        },
+        {
+          title: 'ピアノの録音',
+          detail: '最も正確です。ピアノの楽譜になります。',
+          tag: 'ピアノ',
+          caption: '左は、ピアノの音。右は、Melodraft\u00a0が書くピアノの楽譜。',
+        },
+        {
+          title: 'ほかの楽器、または声',
+          detail: '聞こえた楽器ごとに 1\u00a0段の譜表。見直すためのよい下書きになります。',
+          tag: '音声',
+          caption: '左は、ヴァイオリンの音。右は、Melodraft\u00a0が楽器ごとに書く 1\u00a0段の譜表。',
+        },
+        {
+          title: 'ほかのタブの音',
+          detail: 'タブで流れている音を録音します。パソコンの Chrome\u00a0と Edge\u00a0だけです。',
+          tag: 'タブ',
+          caption: '左は、再生中のタブの音。右は、Melodraft\u00a0が書く楽譜。',
+        },
+      ],
+      captionLead: '線をドラッグしてください。',
+      drawing: 'アプリ自身の浄書から作った図です。',
+      drag: 'ドラッグ',
+      slider: '入れたものと楽譜の境目の線',
+      value: '{in} {a}%、楽譜 {b}%',
+      score: '楽譜',
+      youtube: {
+        heading: 'YouTube\u00a0の動画から？ リンクは貼り付けられません。',
+        steps: ['手元にある音声ファイルを選んでください。', 'または、動画のタブの音を録音してください（パソコンの Chrome\u00a0または Edge）。'],
+      },
+      fine: '写真、PDF、音声は Melodraft\u00a0の変換サービスに送られ、変換後に削除されます。パソコンの Chrome\u00a0と Edge\u00a0では、写真と PDF\u00a0をブラウザーの中で変換することもできます。',
+      privacy: '送られるものと、その保存期間',
+      // The stamp's three lines: it opens the app's Home, where the Convert file band is (DESIGN.md, the One Sticker Rule).
+      stamp: { verb: '変換', name: 'ファイル', note: '無料・アカウント不要' },
+    },
     sides: {
       heading: 'できること',
       intro: 'デスクトップ版の浄書、メニュー、ショートカットを、パソコン、タブレット、スマホのために作った画面で。',
@@ -130,7 +188,7 @@ export default {
           },
           {
             title: 'ファイルはあなたの端末に',
-            detail: '.mscz や MusicXML をはじめ、デスクトップ版で開けるファイルを開き、あなたの端末に保存します。何も送信されません。',
+            detail: '.mscz や MusicXML をはじめ、デスクトップ版で開けるファイルを開き、あなたの端末に保存します。開くときも保存するときも、何も送信されません。',
           },
           {
             title: '書き出し',
@@ -489,7 +547,7 @@ export default {
         ],
         question: {
           q: 'PDF や楽譜の写真を読み取れますか？',
-          a: 'いいえ。Melodraft が開くのは、MusicXML、MIDI、.mscz のように、音符そのものが入ったファイルです。PDF や画像から楽譜を読み取ることはできません。',
+          a: 'はい。アプリの「ファイル › Convert file」で、PDF\u00a0や印刷された楽譜の写真を、編集できる楽譜に変換できます。楽譜は新しいタブで開くので、元のページと見比べてください。MusicXML、MIDI、.mscz のように音符そのものが入ったファイルは、変換しなくてもそのまま開けます。',
         },
       },
     },
@@ -637,7 +695,7 @@ export default {
     none: {
       heading: 'Cookie なし',
       body: [
-        'このサイトは Cookie を保存せず、アクセス解析も読み込まないため、同意や拒否の必要はありません。ブラウザのローカルストレージは 1 つのことにだけ使います。メニューやページ下部で言語を自分で選ぶと、次回からトップページがその言語で開くように、melodraft-language という名前でそこに保存します。読むことができるのはこのサイトのアドレスだけで、どこにも送られず、あなたかブラウザが削除するまで残ります。',
+        'このサイトは Cookie を保存せず、アクセス解析も読み込まないため、同意や拒否の必要はありません。ブラウザのローカルストレージは 1 つのことにだけ使います。メニューやページ下部で言語を自分で選ぶと、次回からトップページがその言語で開くように、melodraft-language という名前でそこに保存します。読むことができるのはこのサイトのアドレスだけで、どこにも送られず、あなたかブラウザが削除するまで残ります。',
       ],
       privacy: 'プライバシーのページを読む',
     },

@@ -73,6 +73,64 @@ export default {
         },
       },
     },
+    // Convert file (task L63): the insert between “Used and approved by” and the obi. Only what the app does today,
+    // checked against leve/src/convertTexts.ts and the band on the app’s Home (leve/src/i18n.ts, cvb…); the small print
+    // agrees with privacy.convert. The picture is a drawing made from the app’s own engraving, and says so.
+    convert: {
+      spine: 'Converter arquivo',
+      formats: 'Foto · PDF · Áudio',
+      heading: 'Foto, PDF ou áudio viram partitura.',
+      lead: 'O Melodraft escreve as notas e abre a partitura numa aba nova, pronta para editar, tocar e exportar. Sem conta.',
+      sourcesLabel: 'O que entra',
+      beta: 'Beta',
+      // D1 to D5, in this order: a photo, a PDF, a piano recording, another instrument or a voice, a tab's sound.
+      sources: [
+        {
+          title: 'Uma foto da partitura impressa',
+          detail: 'Tirada com o celular: uma imagem da página.',
+          tag: 'Foto',
+          caption: 'À esquerda, uma página impressa como uma foto de celular a mostra; à direita, os mesmos compassos numa partitura do Melodraft.',
+        },
+        {
+          title: 'Um PDF',
+          detail: 'Baixado ou escaneado.',
+          tag: 'PDF',
+          caption: 'À esquerda, a página de um PDF escaneado; à direita, os mesmos compassos numa partitura do Melodraft.',
+        },
+        {
+          title: 'Uma gravação de piano',
+          detail: 'O mais preciso: sai uma partitura de piano.',
+          tag: 'Piano',
+          caption: 'À esquerda, o som de um piano; à direita, uma partitura de piano, como o Melodraft escreve.',
+        },
+        {
+          title: 'Outro instrumento, ou voz',
+          detail: 'Uma pauta para cada instrumento que ele ouvir: um bom rascunho para revisar.',
+          tag: 'Áudio',
+          caption: 'À esquerda, o som de um violino; à direita, uma pauta, como o Melodraft escreve para cada instrumento.',
+        },
+        {
+          title: 'O som de outra aba',
+          detail: 'Grave o que toca numa aba: só no Chrome e no Edge do computador.',
+          tag: 'Aba',
+          caption: 'À esquerda, o som de uma aba que está tocando; à direita, a partitura, como o Melodraft escreve.',
+        },
+      ],
+      captionLead: 'Arraste a linha.',
+      drawing: 'Um desenho, feito com a gravura do próprio app.',
+      drag: 'Arraste',
+      slider: 'A linha entre o que entra e a partitura',
+      value: '{in} {a}%, partitura {b}%',
+      score: 'Partitura',
+      youtube: {
+        heading: 'De um vídeo do YouTube? Não há link para colar.',
+        steps: ['Escolha um arquivo de áudio que você já tem.', 'Ou grave o som da aba do vídeo, no Chrome ou no Edge do computador.'],
+      },
+      fine: 'A foto, o PDF e o áudio vão para o serviço de conversão do Melodraft e são apagados depois de convertidos. No Chrome e no Edge do computador, a foto e o PDF podem ser convertidos no próprio navegador.',
+      privacy: 'O que é enviado, e por quanto tempo',
+      // The stamp's three lines: it opens the app's Home, where the Convert file band is (DESIGN.md, the One Sticker Rule).
+      stamp: { verb: 'Converter', name: 'um arquivo', note: 'grátis · sem conta' },
+    },
     sides: {
       heading: 'O que ele faz',
       intro: 'A gravura, os menus e os atalhos do programa de computador, numa interface desenhada para computador, tablet e celular.',
@@ -128,7 +186,7 @@ export default {
           },
           {
             title: 'Os seus arquivos, no seu aparelho',
-            detail: 'Abre o que o app de computador abre, de .mscz e MusicXML em diante, e salva de volta no seu aparelho. Nada é enviado.',
+            detail: 'Abre o que o app de computador abre, de .mscz e MusicXML em diante, e salva de volta no seu aparelho. Abrir e salvar não envia nada.',
           },
           {
             title: 'Exportar',
@@ -488,7 +546,7 @@ export default {
         ],
         question: {
           q: 'Ele lê um PDF ou a foto de uma partitura?',
-          a: 'Não. O Melodraft abre arquivos que guardam as próprias notas, como MusicXML, MIDI e .mscz. Ele não lê música de um PDF nem de uma imagem.',
+          a: 'Sim. No app, Arquivo › Convert file transforma um PDF ou a foto de uma partitura impressa numa partitura que você edita, aberta numa aba nova: confira com a página. Arquivos que guardam as próprias notas, como MusicXML, MIDI e .mscz, abrem direto, sem conversão.',
         },
       },
     },

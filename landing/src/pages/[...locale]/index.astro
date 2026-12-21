@@ -8,6 +8,7 @@ import Mark from '../../components/Mark.astro';
 import SiteNav from '../../components/SiteNav.astro';
 import NoBreak from '../../components/NoBreak.astro';
 import Supporters from '../../components/Supporters.astro';
+import Convert from '../../components/Convert.astro';
 import { APP_URL, SOURCE_URL } from '../../config';
 import { GUIDE_KEYS, localePath, localeStaticPaths, stickerNoteParts, t, type Locale } from '../../i18n';
 import appScore from '../../assets/proof/app-score.png';
@@ -47,6 +48,7 @@ const proof = {
 };
 // The sticker's small line breaks only at its dot: "sign-up" (and each translation's phrase) stays whole on its line.
 const stickerNote = stickerNoteParts(dict.cta.stickerNote);
+const convertNote = stickerNoteParts(home.convert.stamp.note);
 // The download note's last sentence on its own (in Japanese and Chinese, ended by "。"), so Chinese can keep it whole.
 const noteMatch = home.compat.note.match(/^([\s\S]*。)([^。]+。)$/);
 const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.compat.note, ''];
@@ -198,6 +200,20 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
 
   {/* Right after the first screen, so it is seen: who supports the project (user request of 2026-12-17). */}
   <Supporters locale={locale} />
+
+  {/* Convert file (task L63, the user's choice of 2026-12-21): an insert of its own, with the line to drag. Its stamp is the
+      sticker's face, so it is written here; it opens the app's Home, where the Convert file band is. */}
+  <Convert locale={locale}>
+    <a slot="stamp" class="stamp" href={APP_URL} data-magnetic>
+      <span class="sticker__verb">{home.convert.stamp.verb}</span>
+      <span class="sticker__name"
+        >{home.convert.stamp.name}<svg class="sticker__arrow" viewBox="0 0 28 20" aria-hidden="true"
+          ><path d="M2 10h21M15 2.5l8 7.5-8 7.5" fill="none" stroke="currentColor" stroke-width="3.6"></path></svg
+        ></span
+      >
+      <span class="sticker__note">{convertNote.map((part, i) => (i % 2 ? part : <span class="nowrap">{part}</span>))}</span>
+    </a>
+  </Convert>
 
   {/* The back of the jacket: a card of its own, with a spine, a catalogue block, the two sides, the liner
       notes, and the sticker stamped again across its bottom edge. */}
@@ -2824,6 +2840,8 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
   import '../../scripts/wordmark';
   import '../../scripts/magnetic';
   import '../../scripts/disc';
+  // The Convert file insert's line (Convert.astro): in this file, which loads anyway, not in one more request.
+  import '../../scripts/convert';
 </script>
 
 <script>

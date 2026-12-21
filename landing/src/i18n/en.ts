@@ -80,6 +80,64 @@ const en = {
         },
       },
     },
+    // Convert file (task L63): the insert between “Used and approved by” and the obi. Only what the app does today,
+    // checked against leve/src/convertTexts.ts and the band on the app’s Home (leve/src/i18n.ts, cvb…); the small print
+    // agrees with privacy.convert. The picture is a drawing made from the app’s own engraving, and says so.
+    convert: {
+      spine: 'Convert file',
+      formats: 'Photo · PDF · Audio',
+      heading: 'Photo, PDF or audio, made into a score.',
+      lead: 'Melodraft writes out the notes and opens the score in a new tab, ready to edit, play and export. No account.',
+      sourcesLabel: 'What goes in',
+      beta: 'Beta',
+      // D1 to D5, in this order: a photo, a PDF, a piano recording, another instrument or a voice, a tab's sound.
+      sources: [
+        {
+          title: 'A photo of a printed score',
+          detail: 'Taken with your phone: a picture of the page.',
+          tag: 'Photo',
+          caption: 'On the left, a printed page as a phone photo shows it; on the right, the same bars as a score in Melodraft.',
+        },
+        {
+          title: 'A PDF',
+          detail: 'Downloaded or scanned.',
+          tag: 'PDF',
+          caption: 'On the left, a page of a scanned PDF; on the right, the same bars as a score in Melodraft.',
+        },
+        {
+          title: 'A piano recording',
+          detail: 'The most accurate: it comes out as a piano score.',
+          tag: 'Piano',
+          caption: 'On the left, the sound of a piano; on the right, a piano score, as Melodraft writes one.',
+        },
+        {
+          title: 'Another instrument, or a voice',
+          detail: 'One staff for each instrument it hears: a good draft to look over.',
+          tag: 'Audio',
+          caption: 'On the left, the sound of a violin; on the right, one staff, as Melodraft writes one for each instrument.',
+        },
+        {
+          title: 'The sound of another tab',
+          detail: 'Record what plays in a tab: only in Chrome and Edge on a computer.',
+          tag: 'Tab',
+          caption: 'On the left, the sound of a tab that is playing; on the right, the score, as Melodraft writes one.',
+        },
+      ],
+      captionLead: 'Drag the line.',
+      drawing: 'A drawing, made from the app’s own engraving.',
+      drag: 'Drag',
+      slider: 'The line between what goes in and the score',
+      value: '{in} {a}%, score {b}%',
+      score: 'Score',
+      youtube: {
+        heading: 'From a YouTube video? There is no link to paste.',
+        steps: ['Choose an audio file you already have.', 'Or record the video’s sound from its tab, in Chrome or Edge on a computer.'],
+      },
+      fine: 'The photo, the PDF and the audio go to Melodraft’s conversion service and are deleted once converted. In Chrome and Edge on a computer, a photo or a PDF can be converted in the browser instead.',
+      privacy: 'What is sent, and for how long',
+      // The stamp's three lines: it opens the app's Home, where the Convert file band is (DESIGN.md, the One Sticker Rule).
+      stamp: { verb: 'Convert', name: 'a file', note: 'free · no account' },
+    },
     sides: {
       heading: 'What it does',
       intro: 'The engraving, the menus and the shortcuts of the desktop program, in an interface drawn for computer, tablet and phone.',
@@ -135,7 +193,7 @@ const en = {
           },
           {
             title: 'Your files, on your device',
-            detail: 'Opens what the desktop app opens, from .mscz and MusicXML on, and saves back to your device. Nothing is uploaded.',
+            detail: 'Opens what the desktop app opens, from .mscz and MusicXML on, and saves back to your device. Opening and saving upload nothing.',
           },
           {
             title: 'Export',
@@ -505,7 +563,7 @@ const en = {
         ],
         question: {
           q: 'Can it read a PDF or a photo of a score?',
-          a: 'No. Melodraft opens files that hold the notes themselves, such as MusicXML, MIDI and .mscz. It does not read music from a PDF or a picture.',
+          a: 'Yes. In the app, File › Convert file turns a PDF or a photo of a printed score into a score you can edit, opened in a new tab: check it against the page. Files that hold the notes themselves, such as MusicXML, MIDI and .mscz, open directly, with nothing to convert.',
         },
       },
     },

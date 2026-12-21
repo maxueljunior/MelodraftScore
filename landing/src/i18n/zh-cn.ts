@@ -73,6 +73,64 @@ export default {
         },
       },
     },
+    // Convert file (task L63): the insert between “Used and approved by” and the obi. Only what the app does today,
+    // checked against leve/src/convertTexts.ts and the band on the app’s Home (leve/src/i18n.ts, cvb…); the small print
+    // agrees with privacy.convert. The picture is a drawing made from the app’s own engraving, and says so.
+    convert: {
+      spine: '转换文件',
+      formats: '照片 · PDF · 音频',
+      heading: '照片、PDF 或音频变成乐谱。',
+      lead: 'Melodraft 会写出音符，并在新标签页中打开乐谱，可直接编辑、播放和导出。无需账户。',
+      sourcesLabel: '可以放入的',
+      beta: '实验性',
+      // D1 to D5, in this order: a photo, a PDF, a piano recording, another instrument or a voice, a tab's sound.
+      sources: [
+        {
+          title: '印刷乐谱的照片',
+          detail: '用手机拍下的页面图片。',
+          tag: '照片',
+          caption: '左边是手机照片里的印刷页面；右边是同样的小节在 Melodraft 中的乐谱。',
+        },
+        {
+          title: 'PDF',
+          detail: '下载的或扫描的。',
+          tag: 'PDF',
+          caption: '左边是扫描的 PDF 页面；右边是同样的小节在 Melodraft 中的乐谱。',
+        },
+        {
+          title: '钢琴录音',
+          detail: '最准确，生成钢琴谱。',
+          tag: '钢琴',
+          caption: '左边是钢琴的声音；右边是 Melodraft 写出的钢琴谱。',
+        },
+        {
+          title: '其他乐器或人声',
+          detail: '听到的每件乐器各一行谱表：可供修改的好草稿。',
+          tag: '音频',
+          caption: '左边是小提琴的声音；右边是一行谱表，Melodraft 为每件乐器各写一行。',
+        },
+        {
+          title: '另一个标签页的声音',
+          detail: '录下标签页中播放的声音：仅限电脑上的 Chrome 和 Edge。',
+          tag: '标签页',
+          caption: '左边是正在播放的标签页的声音；右边是 Melodraft 写出的乐谱。',
+        },
+      ],
+      captionLead: '拖动这条线。',
+      drawing: '这是用应用自己的刻谱制作的示意图。',
+      drag: '拖动',
+      slider: '放入的内容与乐谱之间的分界线',
+      value: '{in} {a}%，乐谱 {b}%',
+      score: '乐谱',
+      youtube: {
+        heading: '想用 YouTube 视频？无法粘贴链接。',
+        steps: ['选择你已有的音频文件。', '或者在电脑上的 Chrome 或 Edge 中，录制视频标签页的声音。'],
+      },
+      fine: '照片、PDF 和音频会发送到 Melodraft 的转换服务，转换后即被删除。在电脑上的 Chrome 和 Edge 中，照片和 PDF 也可以直接在浏览器里转换。',
+      privacy: '发送了什么，保留多久',
+      // The stamp's three lines: it opens the app's Home, where the Convert file band is (DESIGN.md, the One Sticker Rule).
+      stamp: { verb: '转换', name: '文件', note: '免费 · 无需账户' },
+    },
     sides: {
       heading: '功能',
       intro: '桌面版的排版、菜单和快捷键，配上为电脑、平板和手机设计的界面。',
@@ -128,7 +186,7 @@ export default {
           },
           {
             title: '你的文件，在你的设备上',
-            detail: '能打开桌面版能打开的文件，从 .mscz 和 MusicXML 开始，并保存回你的设备。不会上传任何内容。',
+            detail: '能打开桌面版能打开的文件，从 .mscz 和 MusicXML 开始，并保存回你的设备。打开和保存都不会上传任何内容。',
           },
           {
             title: '导出',
@@ -470,7 +528,7 @@ export default {
         ],
         question: {
           q: '能识别 PDF 或乐谱照片吗？',
-          a: '不能。Melodraft 打开的是包含音符本身的文件，例如 MusicXML、MIDI 和 .mscz。它不能从 PDF 或图片中识别乐谱。',
+          a: '能。在应用中，“文件 › Convert file”可以把 PDF 或印刷乐谱的照片转换为可编辑的乐谱，并在新标签页中打开：请对照原页检查。MusicXML、MIDI 和 .mscz 这类包含音符本身的文件可以直接打开，无需转换。',
         },
       },
     },
