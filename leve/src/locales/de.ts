@@ -88,6 +88,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   // Item L23i: Home's band of File > Convert file…, and the File menu's mark on it
   cvbTitle: 'Foto, PDF oder Audio wird zur Partitur',
   cvbText: 'Fotografieren Sie eine gedruckte Partitur oder wählen Sie ein PDF oder eine Aufnahme: Melodraft schreibt die Noten und öffnet die Partitur in einem neuen Tab, bereit zum Bearbeiten, Abspielen und Exportieren. Ohne Konto.',
+  cvbYt: 'Aus einem YouTube-Video? Einen Link zum Einfügen gibt es nicht: Wählen Sie eine Audiodatei, die Sie schon haben, oder nehmen Sie den Ton des Video-Tabs auf (Chrome oder Edge, auf einem Computer).',
+  cvbYtPhone: 'Aus einem YouTube-Video? Einen Link zum Einfügen gibt es nicht: Wählen Sie eine Audiodatei, die Sie schon haben, oder öffnen Sie Melodraft auf einem Computer in Chrome oder Edge, um den Ton des Videos aufzunehmen.',
   cvbGo: 'Eine Datei umwandeln',
   cvbWhere: 'Auch unter %1',
   cvbHide: 'Ausblenden (bleibt unter %1)',

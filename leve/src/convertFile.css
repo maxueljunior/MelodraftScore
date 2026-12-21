@@ -18,6 +18,7 @@
   align-items: center;
   gap: 6px;
   min-height: 300px;
+  flex-shrink: 0;
   justify-content: center;
   padding: 28px 20px;
   border: 1px dashed var(--ink);
@@ -57,6 +58,15 @@
 /* The sound of a tab (item L23f): under the drop area, as the desktop's link panel; the area gives it some room */
 .cv-zone:has(~ .cv-tab) {
   min-height: 248px;
+}
+/* How to convert from YouTube (item L23j): said on every device, over the record panel */
+.cv-yt {
+  margin: 0;
+  padding: 10px 14px;
+  background: var(--field);
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.45;
 }
 .cv-tab {
   display: flex;

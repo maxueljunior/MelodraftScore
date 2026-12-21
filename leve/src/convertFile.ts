@@ -446,6 +446,11 @@ function renderSelect(): void {
   zone.append(icon, title, use, requirements(null), select, input);
   d.body.append(zone);
   const can = tabRecording();
+  // Item L23j: how to convert from YouTube, said on every device (no link; a file, or the sound of a tab)
+  const youtube = document.createElement('p');
+  youtube.className = 'cv-yt';
+  youtube.textContent = ct(can === 'no' ? 'ytNotePhone' : 'ytNote');
+  d.body.append(youtube);
   if (can !== 'no') d.body.append(recordPanel(can));
 
   const note = document.createElement('p');

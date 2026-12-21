@@ -8,6 +8,7 @@ import { loadImages, qimageDpi, wholeFontOf, type DrawPage } from './draw';
 import { EngineClient, engineCancelled, engineDownloadFailed, engineReadError, engineRestarted } from './engineClient';
 import { setAccept } from './fileAccept';
 import { startConvertBand, type ConvertBand } from './convertBand';
+import { tabRecording } from './tabRecorder';
 import { addFont } from './fonts';
 import { ACTIONS, CELL_ACTIONS, UNDO_TITLES } from './actionData';
 import { KEPT_SUFFIX, OLD_ADDRESS } from './addresses';
@@ -7574,6 +7575,8 @@ void menuEntryTitle('file-convert-to-score').then((title) => {
   $('#cvb-hide').setAttribute('aria-label', t('cvbHide', place));
   $('#cvb-hide').title = t('cvbHide', place);
 });
+// (item L23j: the way from YouTube, by what this device can do: record a tab, or only a file)
+$('#cvb-yt').textContent = t(tabRecording() === 'no' ? 'cvbYtPhone' : 'cvbYt');
 convertBand.hidden = !!guideStore().convertHidden;
 $('#cvb-go').addEventListener('click', () => openConvert());
 $('#cvb-hide').addEventListener('click', () => {

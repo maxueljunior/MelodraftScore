@@ -37,13 +37,21 @@
   text-transform: uppercase;
   text-wrap: balance;
 }
-.cvb p {
+.cvb-text {
   grid-area: text;
+}
+.cvb p {
   max-width: 56ch;
   color: var(--on-jacket-soft);
   font-size: calc(14px * var(--ui-scale, 1));
   line-height: 1.45;
   text-wrap: pretty;
+}
+/* The way from YouTube, said plainly (item L23j): a line of its own, brighter than the text above it */
+.cvb .cvb-yt {
+  margin: 10px 0 0;
+  color: var(--on-jacket);
+  font-weight: 600;
 }
 .cvb-act {
   grid-area: act;
@@ -283,7 +291,7 @@ html[data-theme='hc-black'] .cvb {
   .cvb h2 {
     margin-top: 4px;
   }
-  .cvb p {
+  .cvb-text {
     margin-bottom: 14px;
   }
   .cvb-stage {

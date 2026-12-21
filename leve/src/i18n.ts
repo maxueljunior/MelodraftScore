@@ -232,6 +232,8 @@ const en = {
   // Item L23i: Home's band of File > Convert file…, and the File menu's mark on it
   cvbTitle: 'Photo, PDF or audio, made into a score',
   cvbText: 'Take a photo of a printed score, or choose a PDF or a recording: Melodraft writes out the notes and opens the score in a new tab, ready to edit, play and export. No account.',
+  cvbYt: 'From a YouTube video? There is no link to paste: choose an audio file you already have, or record the video’s sound from its tab (Chrome or Edge, on a computer).',
+  cvbYtPhone: 'From a YouTube video? There is no link to paste: choose an audio file you already have, or open Melodraft on a computer, in Chrome or Edge, to record the video’s sound.',
   cvbGo: 'Convert a file',
   cvbWhere: 'Also in %1',
   cvbHide: 'Hide (it stays in %1)',
@@ -800,6 +802,8 @@ const pt: Record<Key, string> = {
   // Item L23i: Home's band of File > Convert file…, and the File menu's mark on it
   cvbTitle: 'Foto, PDF ou áudio viram partitura',
   cvbText: 'Fotografe uma partitura impressa, ou escolha um PDF ou uma gravação: o Melodraft escreve as notas e abre a partitura numa aba nova, pronta para editar, tocar e exportar. Sem conta.',
+  cvbYt: 'De um vídeo do YouTube? Não há link para colar: escolha um arquivo de áudio que você já tem, ou grave o som da aba do vídeo (Chrome ou Edge, no computador).',
+  cvbYtPhone: 'De um vídeo do YouTube? Não há link para colar: escolha um arquivo de áudio que você já tem, ou abra o Melodraft no computador, no Chrome ou no Edge, para gravar o som do vídeo.',
   cvbGo: 'Converter um arquivo',
   cvbWhere: 'Também em %1',
   cvbHide: 'Esconder (continua em %1)',

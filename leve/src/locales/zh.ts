@@ -87,6 +87,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   // Item L23i: Home's band of File > Convert file…, and the File menu's mark on it
   cvbTitle: '照片、PDF 或音频变成乐谱',
   cvbText: '拍下印刷的乐谱，或选择 PDF 或录音：Melodraft 会写出音符，并在新标签页中打开乐谱，可直接编辑、播放和导出。无需账户。',
+  cvbYt: '想用 YouTube 视频？无法粘贴链接：请选择你已有的音频文件，或录制视频标签页的声音（电脑上的 Chrome 或 Edge）。',
+  cvbYtPhone: '想用 YouTube 视频？无法粘贴链接：请选择你已有的音频文件，或在电脑的 Chrome 或 Edge 中打开 Melodraft，录制视频的声音。',
   cvbGo: '转换文件',
   cvbWhere: '也在 %1 中',
   cvbHide: '隐藏（仍在 %1 中）',

@@ -87,6 +87,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   // Item L23i: Home's band of File > Convert file…, and the File menu's mark on it
   cvbTitle: '写真・PDF・音声を楽譜に',
   cvbText: '印刷された楽譜を撮影するか、PDF\u00a0や録音を選ぶと、Melodraft\u00a0が音符を書き起こし、新しいタブで楽譜を開きます。そのまま編集、再生、書き出しができます。アカウントは不要です。',
+  cvbYt: 'YouTube\u00a0の動画から？ リンクは貼り付けられません。手元にある音声ファイルを選ぶか、動画のタブの音を録音してください（パソコンの Chrome または Edge）。',
+  cvbYtPhone: 'YouTube\u00a0の動画から？ リンクは貼り付けられません。手元にある音声ファイルを選ぶか、パソコンの Chrome または Edge で Melodraft\u00a0を開き、動画の音を録音してください。',
   cvbWhere: '%1\u00a0にもあります',
   cvbGo: 'ファイルを変換',
   cvbHide: '隠す（%1\u00a0に残ります）',

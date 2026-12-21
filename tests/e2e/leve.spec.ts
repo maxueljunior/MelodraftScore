@@ -467,6 +467,8 @@ test.describe('light version', () => {
     await expect(band.getByRole('heading', { name: 'Foto, PDF ou áudio viram partitura' })).toBeVisible();
     await expect(band).toContainText('o Melodraft escreve as notas e abre a partitura numa aba nova');
     await expect(page.locator('#cvb-where')).toHaveText('Também em Arquivo > Convert file');
+    // Item L23j: the way from YouTube, plainly: no link, a file or the sound of a tab (Chrome or Edge on a computer)
+    await expect(band.locator('#cvb-yt')).toHaveText(/YouTube\? Não há link para colar: escolha um arquivo de áudio que você já tem, ou grave o som da aba do vídeo \(Chrome ou Edge, no computador\)\./);
     // The drawing: three sheets on each side of the line, hidden from screen readers; the pass runs by itself, once
     const stage = band.locator('.cvb-stage');
     await expect(stage).toHaveAttribute('aria-hidden', 'true');
@@ -505,6 +507,28 @@ test.describe('light version', () => {
     await page.reload();
     await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
     await expect(band).toBeHidden();
+  });
+
+  // Item L23j: on a phone and a tablet (touch, no mouse), the band and the first page of the dialog say how to convert
+  // from YouTube without a tab to record: a file, or the computer
+  test('on a phone and a tablet, Convert file says how to convert from YouTube: a file, or record on a computer', async ({ browser }) => {
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 820, height: 1180 },
+    ]) {
+      const context = await browser.newContext({ locale: 'pt-BR', viewport, isMobile: true, hasTouch: true });
+      const page = await context.newPage();
+      await page.route('https://converter.melodraft.com/**', (route) =>
+        route.fulfill({ status: 404, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"error":"not_found"}' }),
+      );
+      await start(page);
+      const how = /YouTube\? Não há link para colar: escolha um arquivo de áudio que você já tem, ou abra o Melodraft no computador, no Chrome ou no Edge, para gravar o som do vídeo\./;
+      await expect(page.locator('#cvb-yt')).toHaveText(how);
+      await page.locator('#convert-band').getByRole('button', { name: 'Converter um arquivo' }).click();
+      await expect(page.locator('#convert-dlg .cv-yt')).toHaveText(how);
+      await expect(page.locator('#convert-dlg .cv-tab')).toHaveCount(0);
+      await context.close();
+    }
   });
 
   // Item L23i: with reduced motion the band stands at rest, the photo half read and half engraved
@@ -1058,6 +1082,7 @@ test.describe('light version', () => {
       await openConvert(page);
       await expect(page.locator('#convert-dlg')).toContainText('Use um PDF, imagens ou um arquivo de áudio (beta)');
       await expect(page.locator('#convert-dlg .cv-tab')).toHaveCount(0);
+      await expect(page.locator('#convert-dlg .cv-yt')).toContainText('abra o Melodraft no computador, no Chrome ou no Edge');
       await context.close();
     }
     // Firefox and WebKit on a computer: where it can be done, and no button
@@ -1074,6 +1099,7 @@ test.describe('light version', () => {
         const page = await (await other.newContext({ locale: 'pt-BR', viewport: { width: 1280, height: 800 } })).newPage();
         await openConvert(page);
         await expect(page.locator('#convert-dlg .cv-tab'), name).toHaveText(elsewhere);
+        await expect(page.locator('#convert-dlg .cv-yt'), name).toContainText('grave o som da aba do vídeo (Chrome ou Edge, no computador)');
         await expect(page.locator('#convert-dlg').getByRole('button', { name: 'Gravar uma aba' }), name).toHaveCount(0);
       } finally {
         await other.close();

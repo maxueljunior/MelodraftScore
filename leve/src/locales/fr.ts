@@ -88,6 +88,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   // Item L23i: Home's band of File > Convert file…, and the File menu's mark on it
   cvbTitle: 'Photo, PDF ou audio, changés en partition',
   cvbText: 'Photographiez une partition imprimée, ou choisissez un PDF ou un enregistrement\u00a0: Melodraft écrit les notes et ouvre la partition dans un nouvel onglet, prête à modifier, écouter et exporter. Sans compte.',
+  cvbYt: 'À partir d’une vidéo YouTube\u00a0? Il n’y a pas de lien à coller\u00a0: choisissez un fichier audio que vous avez déjà, ou enregistrez le son de l’onglet de la vidéo (Chrome ou Edge, sur un ordinateur).',
+  cvbYtPhone: 'À partir d’une vidéo YouTube\u00a0? Il n’y a pas de lien à coller\u00a0: choisissez un fichier audio que vous avez déjà, ou ouvrez Melodraft sur un ordinateur, dans Chrome ou Edge, pour enregistrer le son de la vidéo.',
   cvbGo: 'Convertir un fichier',
   cvbWhere: 'Aussi dans %1',
   cvbHide: 'Masquer (reste dans %1)',
