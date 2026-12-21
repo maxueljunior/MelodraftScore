@@ -7573,3 +7573,19 @@ Pedido do usuário: ver se o MuseScore transforma qualquer música em partitura,
 - **Decisões.** O nome YouTube aparece (é o que a pessoa procura); nada promete baixar nem colar link, nem que o áudio fica no aparelho (o L23h2 muda isso). O realce não usa borda colorida de um lado (aviso side-tab da impeccable): é negrito mais fundo de campo no diálogo, e só negrito na faixa. A área de soltar ganhou `flex-shrink: 0`: com a frase a mais e a lista de requisitos aberta, a área encolhia e a lista cobria o botão Selecionar (o teste do PDF achou, 1280×800); agora o corpo do diálogo rola.
 - **Testes.** Novo: o celular e o tablet com toque dizem "abra o Melodraft no computador…" na faixa e no diálogo e não têm o painel de gravação; a faixa e o diálogo do computador, a do Firefox e do WebKit, e o teste do celular que já existia, conferem a frase. Conferido nos três tamanhos (1600×1000, 820×1180, 390×844), temas Claro e Escuro. As capturas de `docs/capturas/l23i/` do Início foram refeitas.
 - **Peso.** A faixa agora importa `tabRecorder.ts` (238 linhas) no pacote principal; o resto vai em textos.
+
+## Pedido do usuário: as melhorias do Converter arquivo (2026-12-21; itens L23m a L23r e L23p2)
+
+O usuário pediu, depois da L23j, que o Converter melhore ainda mais, e escolheu todas as propostas, "e o que achar interessante". Os itens 2 e 3 vão além do app de mesa (que não os tem): aprovados por ele, como extra do Melodraft. Cada um se prova medindo, como os anteriores.
+
+- **L23m. Foto boa e título.** Hoje a foto vai de 16% a 97% (L23d3): o que derruba é foto torta, escura ou cortada. Antes do homr, achar a página, endireitar (perspectiva) e recortar; no celular, dicas na hora da foto ("chegue mais perto", "falta luz", "a página está cortada"). Ler o título e o compositor da página (hoje `--no-title`, L23a3) e preencher a partitura. Provar com as fotos da L23d3: a nota antes e depois.
+- **L23n. O original ao lado da partitura.** Depois de converter uma foto ou PDF, a imagem aparece ao lado (ou embaixo, no celular) da partitura aberta, para comparar e corrigir; de preferência com o compasso da partitura ligado ao lugar na imagem (o homr dá a posição de cada nota, `imgpos`).
+- **L23o. As notas duvidosas pintadas.** Os modelos (homr, Transkun, MT3) sabem quanto confiam em cada nota: pintar as de pouca confiança (cor que some ao salvar ou exportar, ou uma camada que se liga e desliga), para revisar só elas. Provar que as pintadas concentram os erros (contra as respostas certas da L23d3 e da L23h).
+- **L23q. O servidor e os "Ruim".** Medir a fila do serviço (2 vCPU) com homr, Transkun e MT3 juntos, em uso simulado; dizer o limite e o que fazer (cota, fila, servidor maior: isso é pergunta ao usuário se custar dinheiro). E levar ao painel (`/painel`, `painel/`, fora do Git) um resumo dos comentários de "Ruim" (L23g, lidos por `respostas.mjs`), agrupados pelo que deu errado.
+- **L23r. Várias fotos numa partitura só** (sugestão do orquestrador, aprovada): no celular, tirar foto página por página pela câmera e juntar tudo numa partitura. Se o app já faz, só conferir e fechar.
+- **L23p2. Pôr no ar de novo** o L23k a L23r, como o L23p.
+
+## Decisões do usuário movidas de `docs/LEVE.md` em 2026-12-21 (para o arquivo voltar a menos de 25 KB; continuam valendo)
+
+- 2026-11-17 (usuário): a interface é didática e se explica sozinha, sem mudar os nomes, os menus, os atalhos nem os fluxos do MuseScore (`PRODUCT.md`, "Light Version").
+- O detalhe do L16b, tirado da fila: nos dois endereços de verdade, num iPhone: a passagem entre as abas, baixar e abrir o arquivo (também no app instalado), o ícone na Tela de Início e a faixa de cookies (L16 e L17). Também, com os cabeçalhos do L19: abrir a janela de um plugin instalado e exportar um PDF e, depois de cada um, editar, tocar e imprimir.

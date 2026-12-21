@@ -72,14 +72,23 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Análise e detalhe de cada parte: registro, "Análise: Converter arquivo".*
 
 - [ ] **L23h2. Todo áudio que não é piano vai ao MT3 no serviço [Fable]**: escolha do usuário em 2026-12-20 (registro, L23h): trocar, sem o Basic Pitch de reserva. Partir do MR-MT3 (MIT); o log-mel sem TensorFlow, com as mesmas notas; o MT3 na imagem e na fila do serviço, sem travar o homr (2 vCPU); no app, a tela diz que o arquivo vai ao serviço e quanto demora, e uma pauta por instrumento.
-- [ ] **L23p. Pôr no ar o L23a3 a L23h2 [Opus]**: os 3 testes de som do `test:leve` que falham aqui (Mixer, Play depois de escrever, metrônomo): corrigir ou provar que é só desta máquina; `npm run test:linux`; push no `main` (`docs/PUBLICAR.md`) e conferir. Antes, o orquestrador roda o `/landing` só com a L63 e a L64 (decisão do usuário em 2026-12-20). Corrigir o rodapé do Início ("…não é enviada a lugar nenhum").
+- [ ] **L23p. Pôr no ar o L23a3 a L23h2 [Opus]**: os 3 testes de som do `test:leve` que falham aqui (registro, L23a4): corrigir ou provar que é só desta máquina; `npm run test:linux`; push no `main` (`docs/PUBLICAR.md`) e conferir. Antes, o orquestrador roda o `/landing` só com a L63 e a L64 (decisão do usuário em 2026-12-20). Corrigir o rodapé do Início ("…não é enviada a lugar nenhum") e medir o `tabRecorder.ts` que a L23j pôs no pacote principal.
 - [ ] **L23a6. O tamanho do conversor em `app.melodraft.com` depois do L23p [Sonnet]**: `node tools/leve/conversao/homr-download-measure.mjs https://app.melodraft.com`, uns 92,6 MB, e o `content-encoding: br` dos modelos (L23a5).
-- [ ] **L23k. Melhorar o áudio que não é piano, conforme os números [Opus]**: só o que provar melhor com os testes da L23e (decisão do usuário em 2026-12-20): (a) Demucs antes do MT3 (pouco ganha, L23h); (b) voz solo, com voz gravada; (c) as notas na batida e no compasso. O que não valer sai, com o número.
-- [ ] **L23a2. O tempo da L23a num iPhone (com o usuário) [Opus]**: com a página de teste da L23a (registro, L23a). Por último (decisão do usuário em 2026-12-20).
+- [ ] **L23k. Melhorar o áudio que não é piano, conforme os números [Opus]**: só o que provar melhor com os testes da L23e: (a) Demucs antes do MT3 (pouco ganha, L23h); (b) voz solo, com voz gravada; (c) as notas na batida e no compasso. O que não valer sai, com o número.
+
+*Melhorias pedidas pelo usuário em 2026-12-21; o detalhe de cada uma: registro, "Pedido do usuário: as melhorias do Converter arquivo".*
+
+- [ ] **L23m. Foto boa e título [Opus]**: achar, endireitar e recortar a página antes do homr; dicas na hora da foto no celular; o título e o compositor da página. A nota antes e depois.
+- [ ] **L23n. O original ao lado da partitura [Opus]**: a foto ou o PDF ao lado da partitura convertida, para comparar e corrigir.
+- [ ] **L23o. As notas duvidosas pintadas [Opus]**: as de pouca confiança do modelo, para revisar só elas; provar que concentram os erros.
+- [ ] **L23q. O servidor e os "Ruim" [Opus]**: a fila do serviço com homr, Transkun e MT3 juntos; um resumo dos comentários de "Ruim" no painel.
+- [ ] **L23r. Várias fotos numa partitura só [Sonnet]**: pela câmera do celular, página por página; se já existe, conferir e fechar.
+- [ ] **L23p2. Pôr no ar o L23k a L23r [Opus]**: como o L23p.
+- [ ] **L23a2. O tempo da L23a num iPhone (com o usuário) [Opus]**: com a página de teste da L23a (registro, L23a). Por último.
 
 *Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
 
-- [ ] **L16b. A passagem do L16 no iPhone (com o usuário) [Opus]**: nos dois endereços de verdade, num iPhone: a passagem entre as abas, baixar e abrir o arquivo (também no app instalado), o ícone na Tela de Início e a faixa de cookies (registro, L16 e L17). Também, com os cabeçalhos do L19: abrir a janela de um plugin instalado e exportar um PDF e, depois de cada um, editar, tocar e imprimir.
+- [ ] **L16b. A passagem do L16 no iPhone (com o usuário) [Opus]**: nos dois endereços de verdade, num iPhone: a passagem entre as abas, o arquivo, o ícone, os cookies e os cabeçalhos do L19 (o que conferir: registro, L16, L17 e L19).
 - [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: o motor escreve "Welcome to MuseScore Studio!" em braille (`leve::brailleInit`, `levebraille.cpp`); trocar por "Welcome to Melodraft!" pede recompilar o motor (Docker, como no L4m; sem o Emscripten neste computador). Ao terminar, o orquestrador publica de novo.
 - [ ] **L7q. O teste do Braille na tablatura que falha às vezes [Opus]**: `the Braille keys on a tablature, done again with one layout` volta com a pauta noutra largura (2116452, não 2268110) em 1 de cada 3 ou 4 vezes, já antes do L10q19; achar se é o motor ou o teste (registro, L10q19). No `test:linux` (L21), cinco só na segunda ou terceira vez (registro, L21).
 - [ ] **L10p. Contas, nuvem e publicar (com o usuário) [Opus]**: Salvar na nuvem, Publicar, Compartilhar, a área Publicar (Converter arquivo: L23).
@@ -99,19 +108,18 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - [ ] **L2h5. O stem darkening dos textos de menos de 2 pontos [Opus]**: pede o contorno dos glifos.
 - [ ] **L2h6. O texto girado e o "3" itálico [Opus]**: o "gliss." de `triumph` e o "3" da FreeSerif.
 - [ ] **L9b2. Menos páginas redesenhadas pelas linhas entre páginas [Opus]**: o L9b lista páginas das outras partes de toda linha de uma página refeita (detalhe: registro, L9g2).
-- [ ] **L9c2. Uma nota mais rápida no navegador [Opus]**: da tecla ao desenho, mediana 63 ms, 12,5 ms até o worker; o resto é o JSON da página e o desenho. Medir e cortar.
-- [ ] **L4d2. A ordem das linhas das letras no `compare-engines` [Opus]**: de 3 a 6 arquivos com letras (de 3039) saem com as mesmas linhas em outra ordem, conforme o que o motor abriu antes (iguais num motor novo; registro, L10m3). Achar o que muda a ordem e torná-la fixa.
+- [ ] **L9c2. Uma nota mais rápida no navegador [Opus]**: da tecla ao desenho, mediana 63 ms (12,5 até o worker). Medir e cortar.
+- [ ] **L4d2. A ordem das linhas das letras no `compare-engines` [Opus]**: de 3 a 6 arquivos com letras saem com as linhas em outra ordem, conforme o que o motor abriu antes (registro, L10m3); torná-la fixa.
 - [ ] **L5y. O tempo do Play depois de um Export de áudio [Opus]**: depois de pausar e exportar um WAV, a barra segue no tempo da pausa, mas o Play começa do 00:00 (vídeo 7; detalhe: registro, "Detalhe dos itens L5y e L5z"). Igualar ao app de mesa.
 - [ ] **L5z. O ponto do aviso de idioma em japonês e chinês [Sonnet]**: o `showRestart` de `leve/src/preferencesDialog.ts` junta as frases com ". "; em japonês o certo é "。" sem espaço (vídeo 9; detalhe: registro, "Detalhe dos itens L5y e L5z").
-- [ ] **L25. A barra de ferramentas embaixo, como preferência [Opus]**: pedido de um usuário em 2026-12-19 (registro, L24): uma opção nas Preferências põe as barras da partitura embaixo da tela, ao alcance da mão, como no Flat; por padrão, tudo fica como está (decisão de 2026-12-20).
+- [ ] **L25. A barra de ferramentas embaixo, como preferência [Opus]**: pedido de um usuário (registro, L24): uma opção nas Preferências põe as barras da partitura embaixo da tela; por padrão, como está (decisão de 2026-12-20).
 
 ## Decisões tomadas
 
-- 2026-11-17 (usuário): a interface é didática e se explica sozinha, sem mudar os nomes, os menus, os atalhos nem os fluxos do MuseScore (`PRODUCT.md`, "Light Version").
 - 2026-12-10 (usuário): o nome MuseScore não aparece no app, fora a frase de que ele foi feito em cima do MuseScore (L14). Vale para todo texto novo. Desde 2026-12-11, saem também as telas que só falam dele (Sobre, partes da Ajuda e do Aprender): não construí-las; a lista, com o usuário.
 
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
-- 2026-12-20 (usuário): o L23 segue sozinho, parte por parte (L23a a L23f); só a medida no iPhone é com ele (L23a2). Para a VPS, o Coolify fica aberto no Chrome dele, e o agente pode fazer o que precisar por lá.
+- 2026-12-20 (usuário): o L23 segue sozinho; só o iPhone é com ele (L23a2). Na VPS, o agente usa o Coolify aberto no Chrome dele.
 - 2026-12-20 (usuário): o Converter arquivo ganha um destaque "surreal" no app (L23i) e na landing (L63 de `docs/LANDING.md`), e podem entrar componentes do 21st.dev; o teste no iPhone (L23a2) fica por último. Depois do L23h, todo áudio que não é piano vai ao MT3 no serviço, sem reserva no aparelho (L23h2).
 
 ## Onde estamos
