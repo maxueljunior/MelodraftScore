@@ -71,7 +71,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Análise e detalhe de cada parte: registro, "Análise: Converter arquivo".*
 
-- [ ] **L23p. Pôr no ar o L23a3 a L23i [Opus]**: os 3 testes de som do `test:leve` que falham neste computador (Mixer, Play depois de escrever, metrônomo; já antes da L23a4): achar a causa e corrigir, ou provar que é só desta máquina; `npm run test:linux` passando; então o push no `main` (regra 7, `docs/PUBLICAR.md`) e a publicação conferida. Antes do push, a L64 de `docs/LANDING.md` (a privacidade fala do Converter arquivo).
+- [ ] **L23p. Pôr no ar o L23a3 a L23i [Opus]**: os 3 testes de som do `test:leve` que falham neste computador (Mixer, Play depois de escrever, metrônomo; já antes da L23a4): achar a causa e corrigir, ou provar que é só desta máquina; `npm run test:linux` passando; então o push no `main` (regra 7, `docs/PUBLICAR.md`) e a publicação conferida. Antes do push, a L64 de `docs/LANDING.md` (a privacidade fala do Converter arquivo), feita pelo `/landing`: sem ela, o orquestrador pula este item. Corrigir também o rodapé do Início ("a partitura… não é enviada a lugar nenhum"), que o Converter deixou falso.
 - [ ] **L23a6. Conferir em `app.melodraft.com` o tamanho do conversor depois da primeira publicação com a L23a4 e a L23a5 [Sonnet]**: a medida da L23a5 foi numa prévia do Pages; repetir com `node tools/leve/conversao/homr-download-measure.mjs https://app.melodraft.com`, esperando uns 92,6 MB, e conferir o `content-type` e o `content-encoding: br` dos modelos.
 - [ ] **L23h. MT3 contra Basic Pitch [Opus]**: pedido do usuário em 2026-12-20: o MT3 (Google Magenta, aberto) e o Basic Pitch (L23e) nos mesmos áudios, com as notas comparadas, o tempo e o peso; dizer se vale trocar ou somar (por exemplo, o MT3 na VPS para áudio com vários instrumentos).
 - [ ] **L23a2. O tempo da L23a num iPhone (com o usuário) [Opus]**: com a página de teste da L23a (registro, L23a). Por último, depois do L23h (decisão do usuário em 2026-12-20).
@@ -111,7 +111,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
 - 2026-12-20 (usuário): o L23 segue sozinho, parte por parte (L23a a L23f); só a medida no iPhone é com ele (L23a2). Para a VPS, o Coolify fica aberto no Chrome dele, e o agente pode fazer o que precisar por lá.
-- 2026-12-20 (usuário): o Converter arquivo ganha um destaque "surreal" no app (L23i) e na landing (L63 de `docs/LANDING.md`), e podem entrar componentes do 21st.dev; o MT3 é comparado com o Basic Pitch (L23h); o teste no iPhone (L23a2) fica por último.
+- 2026-12-20 (usuário): o Converter arquivo ganha um destaque "surreal" no app (L23i) e na landing (L63 de `docs/LANDING.md`), e podem entrar componentes do 21st.dev; o MT3 é comparado com o Basic Pitch (L23h); o teste no iPhone (L23a2) fica por último. A L64 da landing roda quando ele usar o `/landing`; até lá, o L23p e o L23a6 esperam e a fila segue no L23h.
 
 ## Onde estamos
 
