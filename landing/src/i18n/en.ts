@@ -514,7 +514,7 @@ const en = {
   privacy: {
     title: 'Privacy | Melodraft',
     description:
-      'The Melodraft website and app load Google Analytics only if you accept its cookies. What it records then, and how to change your choice.',
+      'The Melodraft website and app load Google Analytics only if you accept its cookies. What it records then, what Convert file sends, and how to change your choice.',
     // The description of the version without Analytics (no PUBLIC_GA_ID), made only of what that page says.
     descriptionNone:
       'The Melodraft website sets no cookies and loads no analytics. There is no sign-up, no form and no advertising.',
@@ -546,7 +546,7 @@ const en = {
       heading: 'If you accept',
       body: [
         'This website loads Google Analytics 4, a service of Google. It records the pages you open here and when, the clicks that open the app, the site that sent you, your language, the kind of device and browser, the screen size, and an approximate location (country and city) that Google works out from your IP address. Google Analytics does not log or store IP addresses.',
-        'The app loads it too. There it records that the app was opened, when and for how long, and which of its functions are used: a new score, the format of a score opened or exported (such as PDF or MusicXML), Play, a built-in plugin by its name, and the guide started and finished. It sends the same details about your device, language and location. Nothing about your scores is sent to Google: not their names, not their titles, not what is in them.',
+        'The app loads it too. There it records that the app was opened, when and for how long, and which of its functions are used: a new score, the format of a score opened or exported (such as PDF or MusicXML), Play, a built-in plugin by its name, the guide started and finished, and a file converted into a score, with only its kind (image, PDF, audio file or tab recording; piano or not) and the Good or Bad you give the result. It sends the same details about your device, language and location. Nothing about your scores or the files you convert is sent to Google: not their names, not their titles, not what is in them.',
         'Advertising is off: Google signals and ad personalization are switched off, and no consent for advertising is given. The numbers only show how many people visit, which pages they read, how many use the app and which of its functions.',
       ],
       google: 'How Google uses information from sites that use its services',
@@ -561,11 +561,24 @@ const en = {
       heading: 'No cookies',
       body: ['This website sets no cookies and loads no analytics.'],
     },
-    // Who the pages come through (Cloudflare Pages, since the move of task L57; the app always did).
+    // Convert file, in the app (task L64): what goes to the conversion service, for how long, and the text after "Bad".
+    // Checked against leve/src/convertTexts.ts (what the app says) and tools/leve/conversao/servico/ (server.mjs,
+    // config.mjs, address.mjs, feedback.mjs: what the service keeps and when it deletes it). When one changes, change this.
+    convert: {
+      heading: 'Convert a file to score',
+      body: [
+        'In the app, File › Convert file turns a photo, a PDF or an audio file into a score. For that, the file you choose goes to Melodraft’s conversion service, at converter.melodraft.com: a program on a server that the person responsible for this website rents from Hostinger, delivered by Cloudflare. All audio goes there, piano or any other instrument or voice, and so does the sound of a tab recorded with “Record a tab” (in Chrome and Edge on a computer), which becomes an audio file first. Only in Chrome and Edge on a computer can a photo or a PDF be converted in the browser instead, when that is quicker or the service cannot take it; then it does not leave your device.',
+        'What you send is deleted as soon as its conversion ends, or when you cancel it. The score it becomes is deleted as soon as the app downloads it, or 30 minutes after it is ready if the app never does. There is no account and no name. To count each day’s conversions, the service keeps your IP address only as a scrambled code, in memory and never on disk, and forgets it the next day. Its log keeps only the converter, how long it took and the memory it used: nothing about who sent what.',
+        'After a conversion, the app asks how your score looks. If you answer Bad, a box lets you write what went wrong; it is sent only if you press Submit feedback. Only that text goes to the conversion service, with the day (not the time), the kind of file, the converter used and the app’s language: no name, no IP address, no file and no score. It is kept on that server so that the conversion can be improved, and each month’s texts are deleted 12 months after that month ends. Leave out anything that says who you are.',
+      ],
+      host: 'Hostinger’s privacy policy',
+    },
+    // Who the pages come through (Cloudflare Pages, since the move of task L57; the app always did; the conversion
+    // service too, since L23c of docs/LEVE.md).
     delivery: {
       heading: 'How it reaches you',
       body: [
-        'Cloudflare is the company that delivers this website and the app. To do that, and to protect them from attacks, it receives what a browser sends to any website: your IP address, the address you open and details about the browser. This happens on every visit.',
+        'Cloudflare is the company that delivers this website, the app and its conversion service. To do that, and to protect them from attacks, it receives what a browser sends to any website: your IP address, the address you open and details about the browser. This happens on every visit.',
       ],
       policy: 'Cloudflare’s privacy policy',
     },
@@ -573,7 +586,7 @@ const en = {
       heading: 'Nothing else',
       body: [
         'There is no sign-up, no form and no advertising on this website. The fonts and images come from this website’s own address.',
-        'The app works with your scores on your own device: they open from it and save back to it, and are never uploaded.',
+        'The app works with your scores on your own device: they open from it and save back to it, and are never uploaded. The app sends a file only when you convert one, as described above.',
       ],
     },
     policy: 'Read the cookie policy',
@@ -657,13 +670,14 @@ const en = {
     },
     app: {
       heading: 'What the app keeps',
-      body: 'The app opens at app.melodraft.com. If you accept, it uses Google Analytics to count visits and which of its functions are used (a new score, the format of a score opened or exported, Play, a plugin, the guide); if you decline, it loads nothing from Google. Either way, nothing about your scores is sent. To do its work, it keeps these things in your browser, on your device, and sends none of them anywhere:',
+      body: 'The app opens at app.melodraft.com. If you accept, it uses Google Analytics to count visits and which of its functions are used (a new score, the format of a score opened or exported, Play, a plugin, the guide, a file converted and the Good or Bad given to it); if you decline, it loads nothing from Google. Either way, nothing about your scores is sent. Convert file sends only the file you choose, to Melodraft’s conversion service, which deletes it once converted: the privacy page says more. To do its work, the app keeps these things in your browser, on your device, and sends none of them anywhere:',
       items: [
         'The last 10 scores you opened or saved, and any you brought from the app’s old address: a copy of each file and a small picture of its first page.',
         'A copy of a score with unsaved changes, every 5 minutes unless you change that in Preferences. It goes when you save or close the score.',
         'Your preferences, shortcuts, palettes and workspaces.',
         'The plugins you install, and the access you give to files and folders on your computer.',
         'The sounds, so that they are not downloaded again.',
+        'In Chrome and Edge on a computer, the converter for photos and PDFs, if it was downloaded to convert one there, so that it is not downloaded again.',
       ],
       after: 'They stay until you delete them or your browser does: Safari may clear them after 7 days of use without a visit. Keep the scores that matter as files on your device. “Clear recent files”, in the app’s File menu, deletes the recent scores. The next section says how to delete everything.',
     },

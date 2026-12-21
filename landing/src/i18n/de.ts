@@ -497,7 +497,7 @@ export default {
   },
   privacy: {
     title: 'Datenschutz | Melodraft',
-    description: 'Website und App von Melodraft laden Google Analytics nur, wenn Sie dessen Cookies akzeptieren. Was dann gespeichert wird und wie Sie Ihre Wahl ändern.',
+    description: 'Website und App von Melodraft laden Google Analytics nur, wenn Sie dessen Cookies akzeptieren. Was gespeichert wird, was Convert file sendet und wie Sie Ihre Wahl ändern.',
     descriptionNone: 'Die Website von Melodraft setzt keine Cookies und lädt keine Analysewerkzeuge. Keine Anmeldung, kein Formular, keine Werbung.',
     heading: 'Datenschutz',
     lead: {
@@ -527,7 +527,7 @@ export default {
       heading: 'Wenn Sie akzeptieren',
       body: [
         'Diese Website lädt Google Analytics 4, einen Dienst von Google. Es erfasst, welche Seiten Sie hier wann öffnen, die Klicks, die die App öffnen, von welcher Website Sie kommen, Ihre Sprache, die Art von Gerät und Browser, die Bildschirmgröße und einen ungefähren Standort (Land und Stadt), den Google aus Ihrer IP-Adresse ableitet. Google Analytics protokolliert und speichert keine IP-Adressen.',
-        'Auch die App lädt es. Dort erfasst es, dass die App geöffnet wurde, wann und wie lange, und welche ihrer Funktionen genutzt werden: eine neue Partitur, das Format einer geöffneten oder exportierten Partitur (etwa PDF oder MusicXML), Abspielen, ein mitgeliefertes Plugin mit seinem Namen sowie der begonnene und abgeschlossene Leitfaden. Dazu kommen dieselben Angaben zu Gerät, Sprache und Standort. Von Ihren Partituren wird nichts an Google gesendet: weder ihr Name noch ihr Titel noch ihr Inhalt.',
+        'Auch die App lädt es. Dort erfasst es, dass die App geöffnet wurde, wann und wie lange, und welche ihrer Funktionen genutzt werden: eine neue Partitur, das Format einer geöffneten oder exportierten Partitur (etwa PDF oder MusicXML), Abspielen, ein mitgeliefertes Plugin mit seinem Namen, der begonnene und abgeschlossene Leitfaden sowie eine zu Partitur konvertierte Datei, nur mit ihrer Art (Bild, PDF, Audiodatei oder Aufnahme eines Tabs; Klavier oder nicht) und dem Gut oder Schlecht, das Sie dem Ergebnis geben. Dazu kommen dieselben Angaben zu Gerät, Sprache und Standort. Von Ihren Partituren und den Dateien, die Sie konvertieren, wird nichts an Google gesendet: weder ihr Name noch ihr Titel noch ihr Inhalt.',
         'Werbung ist ausgeschaltet: Google Signals und personalisierte Werbung sind deaktiviert, und es wird keine Einwilligung für Werbung erteilt. Die Zahlen zeigen nur, wie viele Menschen die Website besuchen, welche Seiten sie lesen, wie viele die App nutzen und welche ihrer Funktionen.',
       ],
       google: 'Wie Google Daten von Websites nutzt, die Google-Dienste verwenden',
@@ -544,10 +544,19 @@ export default {
         'Diese Website setzt keine Cookies und lädt keine Analysewerkzeuge.',
       ],
     },
+    convert: {
+      heading: 'Eine Datei zu Partitur konvertieren',
+      body: [
+        'In der App macht Datei › Convert file aus einem Foto, einem PDF oder einer Audiodatei eine Partitur. Dafür geht die gewählte Datei an den Konvertierungsdienst von Melodraft unter converter.melodraft.com: ein Programm auf einem Server, den die für diese Website verantwortliche Person bei Hostinger mietet, ausgeliefert über Cloudflare. Jedes Audio geht dorthin, ob Klavier oder ein anderes Instrument oder Gesang, ebenso der Klang eines Tabs, aufgenommen mit „Tab aufnehmen“ (in Chrome und Edge auf einem Computer), der zuerst zu einer Audiodatei wird. Nur in Chrome und Edge auf einem Computer kann ein Foto oder ein PDF stattdessen im Browser selbst konvertiert werden, wenn das schneller geht oder der Dienst es nicht annehmen kann; dann verlässt es Ihr Gerät nicht.',
+        'Was Sie senden, wird gelöscht, sobald die Konvertierung endet oder Sie sie abbrechen. Die entstandene Partitur wird gelöscht, sobald die App sie herunterlädt, oder 30 Minuten nachdem sie fertig ist, wenn die App das nicht tut. Es gibt kein Konto und keinen Namen. Um die Konvertierungen jedes Tages zu zählen, behält der Dienst Ihre IP-Adresse nur als unkenntlich gemachten Code, im Arbeitsspeicher und nie auf der Festplatte, und vergisst sie am nächsten Tag. Sein Protokoll enthält nur den Konverter, die Dauer und den benutzten Speicher: nichts darüber, wer was gesendet hat.',
+        'Nach einer Konvertierung fragt die App, wie Ihre Partitur aussieht. Wenn Sie Schlecht antworten, können Sie in einem Feld schreiben, was schiefgelaufen ist; der Text wird nur gesendet, wenn Sie auf Rückmeldung senden drücken. Nur dieser Text geht an den Konvertierungsdienst, mit dem Tag (nicht der Uhrzeit), der Art der Datei, dem verwendeten Konverter und der Sprache der App: kein Name, keine IP-Adresse, keine Datei und keine Partitur. Er wird auf diesem Server aufbewahrt, um die Konvertierung zu verbessern, und die Texte jedes Monats werden 12 Monate nach dem Ende dieses Monats gelöscht. Schreiben Sie nichts hinein, das verrät, wer Sie sind.',
+      ],
+      host: 'Datenschutzerklärung von Hostinger',
+    },
     delivery: {
       heading: 'Wie die Website zu Ihnen kommt',
       body: [
-        'Cloudflare ist das Unternehmen, das diese Website und die App ausliefert. Dafür und zum Schutz vor Angriffen erhält es, was ein Browser an jede Website sendet: Ihre IP-Adresse, die Adresse, die Sie öffnen, und Angaben zum Browser. Das geschieht bei jedem Besuch.',
+        'Cloudflare ist das Unternehmen, das diese Website, die App und ihren Konvertierungsdienst ausliefert. Dafür und zum Schutz vor Angriffen erhält es, was ein Browser an jede Website sendet: Ihre IP-Adresse, die Adresse, die Sie öffnen, und Angaben zum Browser. Das geschieht bei jedem Besuch.',
       ],
       policy: 'Datenschutzerklärung von Cloudflare',
     },
@@ -555,7 +564,7 @@ export default {
       heading: 'Sonst nichts',
       body: [
         'Auf dieser Website gibt es keine Anmeldung, kein Formular und keine Werbung. Schriften und Bilder kommen von der Adresse dieser Website selbst.',
-        'Die App arbeitet mit Ihren Partituren auf Ihrem eigenen Gerät: Sie werden von dort geöffnet und dort wieder gespeichert und nie hochgeladen.',
+        'Die App arbeitet mit Ihren Partituren auf Ihrem eigenen Gerät: Sie werden von dort geöffnet und dort wieder gespeichert und nie hochgeladen. Die App sendet eine Datei nur, wenn Sie eine konvertieren, wie oben beschrieben.',
       ],
     },
     policy: 'Zur Cookie-Richtlinie',
@@ -635,13 +644,14 @@ export default {
     },
     app: {
       heading: 'Was die App speichert',
-      body: 'Die App öffnet sich unter app.melodraft.com. Wenn Sie akzeptieren, zählt sie mit Google Analytics Besuche und welche ihrer Funktionen genutzt werden (eine neue Partitur, das Format einer geöffneten oder exportierten Partitur, Abspielen, ein Plugin, der Leitfaden); wenn Sie ablehnen, lädt sie nichts von Google. In beiden Fällen wird von Ihren Partituren nichts gesendet. Für ihre Arbeit speichert sie Folgendes in Ihrem Browser auf Ihrem Gerät und sendet nichts davon irgendwohin:',
+      body: 'Die App öffnet sich unter app.melodraft.com. Wenn Sie akzeptieren, zählt sie mit Google Analytics Besuche und welche ihrer Funktionen genutzt werden (eine neue Partitur, das Format einer geöffneten oder exportierten Partitur, Abspielen, ein Plugin, der Leitfaden, eine konvertierte Datei und das Gut oder Schlecht dazu); wenn Sie ablehnen, lädt sie nichts von Google. In beiden Fällen wird von Ihren Partituren nichts gesendet. Convert file sendet nur die Datei, die Sie wählen, an den Konvertierungsdienst von Melodraft, der sie nach der Konvertierung löscht: Mehr dazu auf der Datenschutzseite. Für ihre Arbeit speichert die App Folgendes in Ihrem Browser auf Ihrem Gerät und sendet nichts davon irgendwohin:',
       items: [
         'Die letzten 10 Partituren, die Sie geöffnet oder gespeichert haben, und die von der alten Adresse der App mitgebrachten: eine Kopie jeder Datei und ein kleines Bild der ersten Seite.',
         'Eine Kopie einer Partitur mit nicht gespeicherten Änderungen, alle 5 Minuten, sofern Sie das nicht in den Einstellungen ändern. Sie verschwindet, wenn Sie die Partitur speichern oder schließen.',
         'Ihre Einstellungen, Tastenkürzel, Paletten und Arbeitsbereiche.',
         'Die Plugins, die Sie installieren, und den Zugriff, den Sie auf Dateien und Ordner Ihres Computers geben.',
         'Die Klänge, damit sie nicht erneut heruntergeladen werden.',
+        'In Chrome und Edge auf einem Computer den Konverter für Fotos und PDFs, wenn er heruntergeladen wurde, um dort eines zu konvertieren, damit er nicht erneut heruntergeladen wird.',
       ],
       after: 'Alles bleibt, bis Sie oder Ihr Browser es löschen: Safari kann es nach 7 Tagen Nutzung ohne Besuch entfernen. Bewahren Sie wichtige Partituren als Dateien auf Ihrem Gerät auf. „Zuletzt geöffnete Dateien löschen“ im Menü „Datei“ der App entfernt die letzten Partituren. Der nächste Abschnitt erklärt, wie Sie alles löschen.',
     },

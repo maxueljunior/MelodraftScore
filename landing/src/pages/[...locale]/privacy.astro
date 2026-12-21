@@ -24,6 +24,8 @@ const pv = dict.privacy;
 const withAnalytics = Boolean(GA_ID);
 const GOOGLE_PARTNER_SITES = 'https://policies.google.com/technologies/partner-sites';
 const CLOUDFLARE_PRIVACY = 'https://www.cloudflare.com/privacypolicy/';
+// The company that rents the server of the conversion service (task L64; docs/EVIDENCE.md, L23b).
+const HOSTINGER_PRIVACY = 'https://www.hostinger.com/legal/privacy-policy';
 ---
 
 <Base locale={locale} page="privacy">
@@ -96,6 +98,18 @@ const CLOUDFLARE_PRIVACY = 'https://www.cloudflare.com/privacypolicy/';
             </section>
           )
         }
+
+        <section class="entry" aria-labelledby="pv-convert">
+          <h2 class="entry__heading" id="pv-convert">{pv.convert.heading}</h2>
+          <div class="entry__body">
+            {pv.convert.body.map((p) => <p><NoBreak text={p} /></p>)}
+            <p>
+              <a class="entry__link" href={HOSTINGER_PRIVACY} hreflang="en" rel="noopener">
+                {pv.convert.host}
+              </a>
+            </p>
+          </div>
+        </section>
 
         <section class="entry" aria-labelledby="pv-delivery">
           <h2 class="entry__heading" id="pv-delivery">{pv.delivery.heading}</h2>

@@ -495,7 +495,7 @@ export default {
   },
   privacy: {
     title: 'Privacidade | Melodraft',
-    description: 'O site e o app do Melodraft só carregam o Google Analytics se você aceitar os cookies dele. O que ele registra e como mudar a sua escolha.',
+    description: 'O site e o app do Melodraft só carregam o Google Analytics se você aceitar os cookies. O que ele registra, o que a conversão de arquivos envia e como mudar a escolha.',
     descriptionNone: 'O site do Melodraft não grava cookies e não carrega ferramentas de análise. Não há cadastro, formulário nem publicidade.',
     heading: 'Privacidade',
     lead: {
@@ -525,7 +525,7 @@ export default {
       heading: 'Se você aceitar',
       body: [
         'Este site carrega o Google Analytics 4, um serviço do Google. Ele registra as páginas que você abre aqui e quando, os cliques que abrem o app, o site que trouxe você, o seu idioma, o tipo de aparelho e de navegador, o tamanho da tela, e uma localização aproximada (país e cidade) que o Google calcula a partir do seu endereço IP. O Google Analytics não registra nem guarda endereços IP.',
-        'O app também o carrega. Lá, ele registra que o app foi aberto, quando e por quanto tempo, e quais funções são usadas: uma partitura nova, o formato de uma partitura aberta ou exportada (como PDF ou MusicXML), o Tocar, um plugin de fábrica pelo nome, e o guia começado e concluído. Vão também os mesmos dados de aparelho, idioma e localização. Nada das suas partituras é enviado ao Google: nem o nome, nem o título, nem o conteúdo.',
+        'O app também o carrega. Lá, ele registra que o app foi aberto, quando e por quanto tempo, e quais funções são usadas: uma partitura nova, o formato de uma partitura aberta ou exportada (como PDF ou MusicXML), o Tocar, um plugin de fábrica pelo nome, o guia começado e concluído, e um arquivo convertido em partitura, só com o tipo dele (imagem, PDF, arquivo de áudio ou gravação de uma aba; piano ou não) e o Boa ou Ruim que você der ao resultado. Vão também os mesmos dados de aparelho, idioma e localização. Nada das suas partituras nem dos arquivos que você converte é enviado ao Google: nem o nome, nem o título, nem o conteúdo.',
         'A publicidade fica desligada: os Google signals e a personalização de anúncios estão desativados, e nenhum consentimento para anúncios é dado. Os números só mostram quantas pessoas visitam, quais páginas leem, quantas usam o app e quais funções dele.',
       ],
       google: 'Como o Google usa as informações dos sites que usam os serviços dele',
@@ -542,10 +542,19 @@ export default {
         'Este site não grava cookies e não carrega ferramentas de análise.',
       ],
     },
+    convert: {
+      heading: 'Converter um arquivo em partitura',
+      body: [
+        'No app, Arquivo › Convert file transforma uma foto, um PDF ou um arquivo de áudio em partitura. Para isso, o arquivo que você escolhe vai ao serviço de conversão do Melodraft, em converter.melodraft.com: um programa num servidor que quem responde por este site aluga da Hostinger, entregue pela Cloudflare. Todo áudio vai para lá, de piano ou de qualquer outro instrumento ou voz, e também o som de uma aba gravado com “Gravar uma aba” (no Chrome e no Edge do computador), que antes vira um arquivo de áudio. Só no Chrome e no Edge do computador uma foto ou um PDF pode ser convertido no próprio navegador, quando isso é mais rápido ou o serviço não pode recebê-lo; aí ele não sai do seu aparelho.',
+        'O que você envia é apagado assim que a conversão termina, ou quando você a cancela. A partitura que sai dela é apagada assim que o app a baixa, ou 30 minutos depois de pronta, se o app não a baixar. Não há conta nem nome. Para contar as conversões de cada dia, o serviço guarda o seu endereço IP só como um código embaralhado, na memória e nunca no disco, e o esquece no dia seguinte. O registro dele guarda só o conversor, quanto tempo levou e a memória usada: nada sobre quem enviou o quê.',
+        'Depois de uma conversão, o app pergunta como ficou a sua partitura. Se você responder Ruim, uma caixa deixa escrever o que deu errado; o texto só é enviado se você apertar Enviar comentário. Só esse texto vai ao serviço de conversão, com o dia (não a hora), o tipo de arquivo, o conversor usado e o idioma do app: nada de nome, endereço IP, arquivo ou partitura. Ele fica guardado naquele servidor para melhorar a conversão, e os textos de cada mês são apagados 12 meses depois do fim desse mês. Não escreva nada que diga quem você é.',
+      ],
+      host: 'Política de privacidade da Hostinger',
+    },
     delivery: {
       heading: 'Como o site chega até você',
       body: [
-        'A Cloudflare é a empresa que entrega este site e o app. Para isso, e para protegê-los de ataques, ela recebe o que o navegador envia a qualquer site: o seu endereço IP, o endereço que você abre e dados sobre o navegador. Isso acontece em toda visita.',
+        'A Cloudflare é a empresa que entrega este site, o app e o serviço de conversão dele. Para isso, e para protegê-los de ataques, ela recebe o que o navegador envia a qualquer site: o seu endereço IP, o endereço que você abre e dados sobre o navegador. Isso acontece em toda visita.',
       ],
       policy: 'Política de privacidade da Cloudflare',
     },
@@ -553,7 +562,7 @@ export default {
       heading: 'Nada mais',
       body: [
         'Não há cadastro, formulário nem publicidade neste site. As fontes e as imagens vêm do endereço do próprio site.',
-        'O app trabalha com as suas partituras no seu próprio aparelho: elas abrem dele e são salvas de volta nele, e nunca são enviadas.',
+        'O app trabalha com as suas partituras no seu próprio aparelho: elas abrem dele e são salvas de volta nele, e nunca são enviadas. O app só envia um arquivo quando você converte um, como dito acima.',
       ],
     },
     policy: 'Ler a política de cookies',
@@ -633,13 +642,14 @@ export default {
     },
     app: {
       heading: 'O que o app guarda',
-      body: 'O app abre em app.melodraft.com. Se você aceitar, ele usa o Google Analytics para contar as visitas e quais funções são usadas (uma partitura nova, o formato de uma partitura aberta ou exportada, o Tocar, um plugin, o guia); se recusar, não carrega nada do Google. Nos dois casos, nada das suas partituras é enviado. Para funcionar, ele guarda estas coisas no seu navegador, no seu aparelho, e não envia nenhuma delas a lugar nenhum:',
+      body: 'O app abre em app.melodraft.com. Se você aceitar, ele usa o Google Analytics para contar as visitas e quais funções são usadas (uma partitura nova, o formato de uma partitura aberta ou exportada, o Tocar, um plugin, o guia, um arquivo convertido e o Boa ou Ruim dado a ele); se recusar, não carrega nada do Google. Nos dois casos, nada das suas partituras é enviado. A conversão de arquivos (Convert file) envia só o arquivo que você escolhe, ao serviço de conversão do Melodraft, que o apaga depois de convertido: a página de privacidade diz mais. Para funcionar, o app guarda estas coisas no seu navegador, no seu aparelho, e não envia nenhuma delas a lugar nenhum:',
       items: [
         'As últimas 10 partituras que você abriu ou salvou, e as que trouxe do endereço antigo do app: uma cópia de cada arquivo e uma imagem pequena da primeira página.',
         'Uma cópia da partitura com alterações não salvas, a cada 5 minutos, a menos que você mude isso nas Preferências. Ela some quando você salva ou fecha a partitura.',
         'As suas preferências, atalhos, paletas e áreas de trabalho.',
         'Os plugins que você instala e o acesso que você dá a arquivos e pastas do computador.',
         'Os sons, para não baixar de novo.',
+        'No Chrome e no Edge do computador, o conversor de fotos e PDF, se ele foi baixado para converter um ali, para não baixar de novo.',
       ],
       after: 'Tudo fica até você ou o navegador apagar: o Safari pode limpar depois de 7 dias de uso sem visita. Guarde as partituras importantes como arquivos no aparelho. “Limpar arquivos recentes”, no menu Arquivo do app, apaga as partituras recentes. A próxima seção diz como apagar tudo.',
     },

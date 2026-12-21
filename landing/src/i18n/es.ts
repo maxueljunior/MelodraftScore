@@ -494,7 +494,7 @@ export default {
   },
   privacy: {
     title: 'Privacidad | Melodraft',
-    description: 'El sitio y la aplicación de Melodraft solo cargan Google Analytics si aceptas sus cookies. Qué registra entonces y cómo cambiar tu elección.',
+    description: 'El sitio y la aplicación de Melodraft solo cargan Google Analytics si aceptas sus cookies. Qué registra entonces, qué envía Convert file y cómo cambiar tu elección.',
     descriptionNone: 'El sitio de Melodraft no guarda cookies y no carga herramientas de analítica. No hay registro, formulario ni publicidad.',
     heading: 'Privacidad',
     lead: {
@@ -524,7 +524,7 @@ export default {
       heading: 'Si aceptas',
       body: [
         'Este sitio carga Google Analytics 4, un servicio de Google. Registra las páginas que abres aquí y cuándo, los clics que abren la aplicación, el sitio que te trajo, tu idioma, el tipo de dispositivo y de navegador, el tamaño de la pantalla, y una ubicación aproximada (país y ciudad) que Google deduce de tu dirección IP. Google Analytics no registra ni guarda direcciones IP.',
-        'La aplicación también lo carga. Allí registra que la aplicación se abrió, cuándo y durante cuánto tiempo, y qué funciones se usan: una partitura nueva, el formato de una partitura abierta o exportada (como PDF o MusicXML), Reproducir, un complemento incluido por su nombre, y la guía empezada y terminada. Van también los mismos datos de dispositivo, idioma y ubicación. No se envía a Google nada de tus partituras: ni su nombre, ni su título, ni su contenido.',
+        'La aplicación también lo carga. Allí registra que la aplicación se abrió, cuándo y durante cuánto tiempo, y qué funciones se usan: una partitura nueva, el formato de una partitura abierta o exportada (como PDF o MusicXML), Reproducir, un complemento incluido por su nombre, la guía empezada y terminada, y un archivo convertido en partitura, solo con su tipo (imagen, PDF, archivo de audio o grabación de una pestaña; piano o no) y el Bien o Mal que le des al resultado. Van también los mismos datos de dispositivo, idioma y ubicación. No se envía a Google nada de tus partituras ni de los archivos que conviertes: ni su nombre, ni su título, ni su contenido.',
         'La publicidad está desactivada: Google signals y la personalización de anuncios están apagados, y no se da ningún consentimiento para anuncios. Las cifras solo muestran cuántas personas visitan, qué páginas leen, cuántas usan la aplicación y qué funciones de ella.',
       ],
       google: 'Cómo usa Google la información de los sitios que utilizan sus servicios',
@@ -541,10 +541,19 @@ export default {
         'Este sitio no guarda cookies y no carga herramientas de analítica.',
       ],
     },
+    convert: {
+      heading: 'Convertir un archivo a partitura',
+      body: [
+        'En la aplicación, Archivo › Convert file convierte una foto, un PDF o un archivo de audio en partitura. Para ello, el archivo que eliges va al servicio de conversión de Melodraft, en converter.melodraft.com: un programa en un servidor que la persona responsable de este sitio alquila a Hostinger, entregado por Cloudflare. Todo el audio va allí, de piano o de cualquier otro instrumento o voz, y también el sonido de una pestaña grabado con «Grabar una pestaña» (en Chrome y Edge en un ordenador), que antes se convierte en un archivo de audio. Solo en Chrome y Edge en un ordenador una foto o un PDF puede convertirse en el propio navegador, cuando es más rápido o el servicio no puede recibirlo; entonces no sale de tu dispositivo.',
+        'Lo que envías se borra en cuanto termina su conversión, o cuando la cancelas. La partitura que resulta se borra en cuanto la aplicación la descarga, o 30 minutos después de estar lista si la aplicación no la descarga. No hay cuenta ni nombre. Para contar las conversiones de cada día, el servicio guarda tu dirección IP solo como un código revuelto, en memoria y nunca en el disco, y la olvida al día siguiente. Su registro guarda solo el conversor, cuánto tardó y la memoria usada: nada sobre quién envió qué.',
+        'Tras una conversión, la aplicación pregunta qué aspecto tiene tu partitura. Si respondes Mal, un cuadro te deja escribir qué salió mal; el texto solo se envía si pulsas Enviar comentario. Solo ese texto va al servicio de conversión, con el día (no la hora), el tipo de archivo, el conversor usado y el idioma de la aplicación: ni nombre, ni dirección IP, ni archivo, ni partitura. Se guarda en ese servidor para mejorar la conversión, y los textos de cada mes se borran 12 meses después del final de ese mes. No escribas nada que diga quién eres.',
+      ],
+      host: 'Política de privacidad de Hostinger',
+    },
     delivery: {
       heading: 'Cómo te llega el sitio',
       body: [
-        'Cloudflare es la empresa que entrega este sitio y la aplicación. Para hacerlo, y para protegerlos de ataques, recibe lo que el navegador envía a cualquier sitio: tu dirección IP, la dirección que abres y datos sobre el navegador. Ocurre en cada visita.',
+        'Cloudflare es la empresa que entrega este sitio, la aplicación y su servicio de conversión. Para hacerlo, y para protegerlos de ataques, recibe lo que el navegador envía a cualquier sitio: tu dirección IP, la dirección que abres y datos sobre el navegador. Ocurre en cada visita.',
       ],
       policy: 'Política de privacidad de Cloudflare',
     },
@@ -552,7 +561,7 @@ export default {
       heading: 'Nada más',
       body: [
         'No hay registro, formulario ni publicidad en este sitio. Las fuentes y las imágenes vienen de la dirección del propio sitio.',
-        'La aplicación trabaja con tus partituras en tu propio dispositivo: se abren desde él y se guardan de vuelta en él, y nunca se suben.',
+        'La aplicación trabaja con tus partituras en tu propio dispositivo: se abren desde él y se guardan de vuelta en él, y nunca se suben. La aplicación solo envía un archivo cuando conviertes uno, como se dice arriba.',
       ],
     },
     policy: 'Leer la política de cookies',
@@ -632,13 +641,14 @@ export default {
     },
     app: {
       heading: 'Qué guarda la aplicación',
-      body: 'La aplicación se abre en app.melodraft.com. Si aceptas, usa Google Analytics para contar las visitas y qué funciones se usan (una partitura nueva, el formato de una partitura abierta o exportada, Reproducir, un complemento, la guía); si rechazas, no carga nada de Google. En los dos casos, no se envía nada de tus partituras. Para funcionar, guarda estas cosas en tu navegador, en tu dispositivo, y no envía ninguna a ninguna parte:',
+      body: 'La aplicación se abre en app.melodraft.com. Si aceptas, usa Google Analytics para contar las visitas y qué funciones se usan (una partitura nueva, el formato de una partitura abierta o exportada, Reproducir, un complemento, la guía, un archivo convertido y el Bien o Mal que se le da); si rechazas, no carga nada de Google. En los dos casos, no se envía nada de tus partituras. Convert file envía solo el archivo que eliges, al servicio de conversión de Melodraft, que lo borra una vez convertido: la página de privacidad dice más. Para funcionar, la aplicación guarda estas cosas en tu navegador, en tu dispositivo, y no envía ninguna a ninguna parte:',
       items: [
         'Las últimas 10 partituras que abriste o guardaste, y las que trajiste de la dirección antigua de la aplicación: una copia de cada archivo y una imagen pequeña de su primera página.',
         'Una copia de la partitura con cambios sin guardar, cada 5 minutos, salvo que lo cambies en Preferencias. Desaparece cuando guardas o cierras la partitura.',
         'Tus preferencias, atajos, paletas y espacios de trabajo.',
         'Los plugins que instalas y el acceso que das a archivos y carpetas de tu ordenador.',
         'Los sonidos, para no descargarlos otra vez.',
+        'En Chrome y Edge en un ordenador, el conversor de fotos y PDF, si se descargó para convertir uno allí, para no descargarlo otra vez.',
       ],
       after: 'Todo se queda hasta que lo borres tú o tu navegador: Safari puede limpiarlo tras 7 días de uso sin visitas. Guarda las partituras importantes como archivos en tu dispositivo. «Borrar archivos recientes», en el menú Archivo de la aplicación, borra las partituras recientes. La sección siguiente dice cómo borrarlo todo.',
     },
