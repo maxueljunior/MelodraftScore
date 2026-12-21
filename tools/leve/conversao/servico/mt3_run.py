@@ -34,6 +34,11 @@ ONE_INSTRUMENT = {0, 2, 3, 4, 10, 11}
 # Item L23k (c): the notes go to the beats of the audio on a grid of eighths (on_beats). On the four demos, the notes in
 # the right measure went from 26.1% to 40.7% (sixteenths: 36.8%; eighths at 120 BPM, without the beats: 33.0%).
 BEAT_GRID = 2
+# Item L23k3: at this tempo or faster, the beat tracker (librosa's prior is centred on 120 BPM) has most likely found
+# the eighths: every other beat becomes the quarter, and the grid doubles, so the notes keep the same places in
+# seconds. On the four demos, the notes in the right measure went from 40.7% to 51.6% (the strings: 59 measures to 30,
+# against 29); on 52 pieces of music21's corpus, synthesized, from 43.0% to 43.9% (docs/LEVE-REGISTRO.md, L23k3).
+HALF_BPM = 160
 
 
 def merge_programs(notes, keep_share=KEEP_SHARE):
@@ -282,6 +287,31 @@ def find_beats(audio, sr=16000):
     return np.asarray(beats, dtype=float)
 
 
+def beat_level(events, beats, grid, half_bpm=HALF_BPM):
+    """Item L23k3: the beats of the score's quarter notes. When the beats are at half_bpm or faster (the tracker found
+    the eighths: the strings demo, at 84 BPM, came out at 170), every other beat is kept, the one where more notes
+    start, weighted by how long they last (the stronger beats), and the grid is doubled. Returns (beats, grid).
+    events: (seconds, track, message) as on_beats reads them."""
+    import numpy as np
+
+    if len(beats) < 4 or 60 / float(np.median(np.diff(beats))) < half_bpm:
+        return beats, grid
+    d = float(np.median(np.diff(beats)))
+    weight = np.zeros(len(beats))
+    opened = {}
+    for sec, ti, msg in sorted(events, key=lambda e: e[0]):
+        key = (ti, getattr(msg, 'channel', 0), getattr(msg, 'note', -1))
+        if msg.type == 'note_on' and msg.velocity > 0:
+            opened[key] = sec
+        elif msg.type in ('note_on', 'note_off') and key in opened:
+            begin = opened.pop(key)
+            j = int(np.argmin(np.abs(beats - begin)))
+            if abs(beats[j] - begin) <= d / 4:
+                weight[j] += 1.0 + min(sec - begin, 4 * d) / d
+    keep = int(weight[1::2].sum() > weight[0::2].sum())
+    return beats[keep::2], grid * 2
+
+
 def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480):
     """Item L23k (c): the MIDI source with the notes on the beats of the audio. MT3 writes its MIDI at 120 BPM, so the
     bar lines and the beats of the score fell anywhere, and the importer took it for a human performance and found
@@ -309,6 +339,7 @@ def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480):
                 continue
             if not (msg.is_meta and msg.type == 'end_of_track'):
                 events.append((t, ti, msg))
+    beats, grid = beat_level(events, np.asarray(beats, dtype=float), grid)
     first, d0, d1 = beats[0], beats[1] - beats[0], beats[-1] - beats[-2]
     start = min([first] + [t for t, _, _ in events])
     before = int(np.ceil((first - start) / d0 - 1e-9)) if start < first else 0  # whole beats, so tick 0 is a beat
