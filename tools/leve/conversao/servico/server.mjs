@@ -1,6 +1,8 @@
 // Item L23b: the conversion service of Melodraft (docs/LEVE-REGISTRO.md, L23b). It takes a PDF, images or an audio file,
 // converts them one at a time on the VPS (homr or Audiveris to MusicXML, Transkun to MIDI) and gives the result back,
 // for the app's File > Convert file... (L23c). It runs in the image of ./Dockerfile, behind Cloudflare and Coolify.
+// Item L23h2: MT3 converts audio that is not piano, and a long audio file no longer holds up a photo: the score lane
+// and the audio lane run side by side when their memory fits (queue.mjs).
 //
 //   GET    /                 what this is, its limits, the programs behind it, their licences and code
 //   GET    /limits           the limits, and what is left today for the one asking
@@ -9,7 +11,7 @@
 //   GET    /jobs/<id>        the job: queued (ahead, wait_s), running (elapsed_s), done, failed (error) or cancelled
 //   GET    /jobs/<id>/result the MusicXML (.musicxml, .mxl) or MIDI (.mid); deleted as soon as it is downloaded
 //   DELETE /jobs/<id>        cancels it (stops it if running) and deletes its files
-//   GET    /health           for Coolify's health check
+//   GET    /health           for Coolify's health check, and each lane's line (the app chooses where to convert by it)
 //   POST   /feedback         what went wrong with a converted score, in words (L23g, feedback.mjs)
 //   GET    /feedback         the feedback kept, with the token of the service (respostas.mjs)
 //
@@ -70,6 +72,24 @@ function run(cmd, args, timeoutS) {
     });
 }
 
+// What the container and the VPS use while conversions run (item L23h2), from cgroup v2 (or v1) and /proc/meminfo, which
+// in a container is the VPS's: the container's memory (MB), its processor time (seconds) and the VPS's available memory.
+function readUsage() {
+    const num = (file, re) => {
+        try {
+            const text = fs.readFileSync(file, 'utf8');
+            const m = re ? re.exec(text) : [null, text];
+            return m ? Number(m[1].trim()) : NaN;
+        } catch { return NaN; }
+    };
+    let memory = num('/sys/fs/cgroup/memory.current');
+    if (!Number.isFinite(memory)) memory = num('/sys/fs/cgroup/memory/memory.usage_in_bytes');
+    let cpu = num('/sys/fs/cgroup/cpu.stat', /usage_usec\s+(\d+)/) / 1e6;
+    if (!Number.isFinite(cpu)) cpu = num('/sys/fs/cgroup/cpuacct/cpuacct.usage') / 1e9;
+    const available = num('/proc/meminfo', /MemAvailable:\s+(\d+)/) * 1024;
+    return { memory, cpu, available };
+}
+
 function kill(p) {
     if (!p || p.exitCode !== null) return;
     try {
@@ -93,7 +113,19 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
     const feedback = new Feedback(s);
     const keyOf = addressKeyer();
     const uploading = new Set(); // address keys with a request being read
-    let child = null;
+    const children = new Map(); // job -> its process
+    // While something runs, every second: the container's memory and the VPS's available memory, kept for each job
+    // running (its stats: container_peak_mb, vps_available_min_mb, container_cpu_pct), and logged with it.
+    const sampler = setInterval(() => {
+        if (!children.size) return;
+        const u = readUsage();
+        for (const job of children.keys()) {
+            const w = job.watch;
+            if (Number.isFinite(u.memory)) w.peak = Math.max(w.peak, u.memory);
+            if (Number.isFinite(u.available)) w.available = Math.min(w.available, u.available);
+        }
+    }, 1000);
+    sampler.unref();
 
     fs.mkdirSync(s.workDir, { recursive: true });
     for (const e of fs.readdirSync(s.workDir)) fs.rmSync(path.join(s.workDir, e), { recursive: true, force: true });
@@ -129,7 +161,8 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             per_address: { at_once: l.activePerAddress, jobs_per_day: l.dailyJobs, units_per_day: l.dailyUnits },
             queue_max: l.queueMax,
             feedback: { max_chars: MAX_TEXT, per_day: s.feedback.perAddress },
-            seconds: { homr_page: s.speed.homrPageS, audiveris_page: s.speed.audiverisPageS, transkun_per_audio_second: s.speed.transkunFactor },
+            seconds: { start: s.speed.startS, homr_page: s.speed.homrPageS, audiveris_page: s.speed.audiverisPageS,
+                transkun_per_audio_second: s.speed.transkunFactor, mt3_per_audio_second: s.speed.mt3Factor },
         };
     }
 
@@ -203,15 +236,18 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
     }
 
     function pump() {
-        if (jobs.running) return;
-        const job = jobs.takeNext();
-        if (!job) return;
+        for (const job of jobs.takeNext()) startJob(job);
+    }
+
+    function startJob(job) {
         const timeoutS = Math.max(s.timeoutMinS, jobs.estimate(job) * s.timeoutFactor);
         const inputs = job.inputs.map(n => path.join(job.dir, 'in', n));
         const p = spawn(s.runner[0], [...s.runner.slice(1), job.engine, job.dir, ...inputs], {
             detached: process.platform !== 'win32', stdio: ['ignore', 'ignore', 'pipe'],
         });
-        child = p;
+        children.set(job, p);
+        const began = readUsage();
+        job.watch = { peak: began.memory, available: began.available, cpu: began.cpu, at: Date.now() };
         let err = '';
         p.stderr.on('data', d => { err = (err + d).slice(-3000); });
         const timer = setTimeout(() => { job.timedOut = true; kill(p); }, timeoutS * 1000);
@@ -220,9 +256,17 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             if (ended) return;
             ended = true;
             clearTimeout(timer);
-            if (child === p) child = null;
+            children.delete(job);
             await fsp.rm(path.join(job.dir, 'in'), { recursive: true, force: true });
             job.stats = await readStats(job.dir);
+            const w = job.watch;
+            const u = readUsage();
+            if (job.stats && w && Number.isFinite(w.peak)) {
+                job.stats.container_peak_mb = Math.round(w.peak / 1048576);
+                job.stats.vps_available_min_mb = Math.round(w.available / 1048576);
+                const wall = (Date.now() - w.at) / 1000;
+                if (Number.isFinite(u.cpu) && wall > 0) job.stats.container_cpu_pct = Math.round(((u.cpu - w.cpu) / wall) * 100);
+            }
             if (job.state === 'cancelled') {
                 await fsp.rm(job.dir, { recursive: true, force: true });
             } else {
@@ -251,7 +295,8 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             }
             const st = job.stats;
             log(`job ${job.id.slice(0, 6)} ${job.state}${job.error ? ' ' + job.error.code : ''}: ${job.engine}` +
-                (st ? `, ${st.wall_s} s, cpu ${st.cpu_s} s, peak ${st.peak_mb} MB` : ''));
+                (st ? `, ${st.wall_s} s, cpu ${st.cpu_s} s, peak ${st.peak_mb} MB` : '') +
+                (st?.container_peak_mb ? `; container peak ${st.container_peak_mb} MB, cpu ${st.container_cpu_pct}%, VPS available down to ${st.vps_available_min_mb} MB` : ''));
             pump();
         };
         p.on('error', () => end(-1));
@@ -264,7 +309,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             fsp.rm(job.dir, { recursive: true, force: true });
         } else if (job.state === 'running') {
             jobs.finish(job, 'cancelled', { reason: 'cancelled' });
-            kill(child);
+            kill(children.get(job));
             pump();
         } else if (job.resultPath) {
             job.resultPath = null;
@@ -296,7 +341,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
     async function handle(req, res) {
         const url = new URL(req.url, 'http://service');
         if (url.pathname === '/health' && req.method === 'GET') {
-            return json(req, res, 200, { ok: true, queued: jobs.line.length, running: jobs.running ? 1 : 0 });
+            return json(req, res, 200, { ok: true, queued: jobs.line.length, running: jobs.running.length, ...jobs.lanes() });
         }
         const who = clientAddress(req.socket.remoteAddress, req.headers);
         if (s.requireCloudflare && !who.viaCloudflare) throw new ServiceError(403, 'not_through_cloudflare', 'Use the public address of the service.');
@@ -313,7 +358,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         const m = /^\/jobs\/([A-Za-z0-9_-]{22})(\/result)?$/.exec(url.pathname);
         if (url.pathname === '/' && req.method === 'GET') {
             return json(req, res, 200, {
-                service: 'Melodraft file conversion: PDF and images to MusicXML, piano audio to MIDI.',
+                service: 'Melodraft file conversion: PDF and images to MusicXML, audio to MIDI.',
                 source: SOURCE_URL, license: 'GPL-3.0', engines: Object.values(ENGINES), limits: limitsBody(),
             });
         }
@@ -373,7 +418,8 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
 
     const close = () => new Promise(resolve => {
         clearInterval(sweeper);
-        kill(child);
+        clearInterval(sampler);
+        for (const p of children.values()) kill(p);
         server.close(() => resolve());
         server.closeAllConnections?.();
     });

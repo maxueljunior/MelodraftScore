@@ -2,7 +2,9 @@
 # (evalnotes.py: same pitch, start within 50 ms; evalbest.py: 100 ms and the best delay) against the app's MIDI, and one
 # more: the same notes counted only when the instrument family is right too (General MIDI program // 8: piano,
 # strings, ensemble/choir, brass...), which is what MT3 adds (one track per instrument; Basic Pitch gives one).
-#   python -I tools/leve/conversao/mt3_compare.py [names...]      (default: piano coral cordas metais mix)
+#   python -I tools/leve/conversao/mt3_compare.py [--l23h2] [names...]      (default: piano coral cordas metais mix)
+# Item L23h2: --l23h2 measures instead what mt3_logmel_compare.py wrote: MT3 with ddsp's log-mel (TensorFlow), with the
+# service's (mt3_logmel.py), and the service's MIDI, its instruments merged (servico/mt3_run.py's merge_programs).
 import json
 import os
 import subprocess
@@ -14,8 +16,11 @@ import pretty_midi
 
 here = os.path.dirname(os.path.abspath(__file__))
 cache = os.path.join(here, '..', '..', '..', '.cache', 'conversao')
-names = sys.argv[1:] or ['piano', 'coral', 'cordas', 'metais', 'mix']
+l23h2 = '--l23h2' in sys.argv
+names = [a for a in sys.argv[1:] if not a.startswith('--')] or ['piano', 'coral', 'cordas', 'metais', 'mix']
 systems = {'basic_pitch': os.path.join(cache, 'bp'), 'mt3': os.path.join(cache, 'mt3', 'out')}
+if l23h2:
+    systems = {f'mt3_{k}': os.path.join(cache, 'mt3', 'l23h2', k) for k in ('ddsp', 'numpy', 'merged')}
 references = {n: os.path.join(cache, 'ref', f'{n}.mid') for n in names}
 references['mix'] = os.path.join(cache, 'mt3', 'data', 'mix_ref.mid')
 
@@ -64,4 +69,4 @@ for name in names:
         rows.append(out)
         print(json.dumps({k: out[k] for k in ('audio', 'system', 'ref_notes', 'est_notes', 'onset_P', 'onset_R', 'onset_F1',
                                               'lenient_onset_F1', 'family_onset_F1', 'programs', 'ref_programs')}), flush=True)
-json.dump(rows, open(os.path.join(cache, 'mt3', 'compare.json'), 'w'), indent=1)
+json.dump(rows, open(os.path.join(cache, 'mt3', 'compare-l23h2.json' if l23h2 else 'compare.json'), 'w'), indent=1)

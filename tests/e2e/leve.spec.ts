@@ -805,28 +805,68 @@ test.describe('light version', () => {
     expect(asked.filter((a) => !/^GET \/(health|limits)$/.test(a))).toEqual([]);
   });
 
-  // Item L23e: audio that is not piano is converted on the device by Basic Pitch (ONNX Runtime and its model, downloaded
-  // only then), never sent to the service; the dialog asks what plays in the audio first.
-  test('converts audio that is not piano on the device, and the MIDI it makes opens in a new tab', async ({ page, context }) => {
+  // Item L23h2: audio that is not piano goes to the service's MT3 (from L23e to L23h2 it was converted on the device by
+  // Basic Pitch, now unused: nothing of it is downloaded); the dialog asks what plays in the audio first, says that the
+  // audio goes to the service and how long it should take, and the MIDI MT3 gives, a track for each instrument, opens with
+  // a staff for each.
+  test('sends audio that is not piano to MT3, says how long it takes, and opens a staff for each instrument', async ({ page, context }) => {
     test.setTimeout(180_000);
     const SERVICE = 'https://converter.melodraft.com';
     const asked: string[] = [];
+    const posted: Buffer[] = [];
+    let answers: Record<string, unknown>[] = [];
+    // A MIDI file as MT3 gives it (format 1, one track for each instrument): a violin and a cello, four beats each
+    const midi = (() => {
+      const vlq = (n: number) => {
+        const out = [n & 0x7f];
+        while ((n >>= 7)) out.unshift((n & 0x7f) | 0x80);
+        return out;
+      };
+      const track = (bytes: number[]) => {
+        const head = Buffer.alloc(8);
+        head.write('MTrk', 0);
+        head.writeUInt32BE(bytes.length, 4);
+        return Buffer.concat([head, Buffer.from(bytes)]);
+      };
+      const tempo = track([0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20, 0, 0xff, 0x2f, 0]);
+      const part = (channel: number, program: number, pitches: number[]) =>
+        track([0, 0xc0 | channel, program, ...pitches.flatMap((p) => [0, 0x90 | channel, p, 80, ...vlq(480), 0x80 | channel, p, 0]), 0, 0xff, 0x2f, 0]);
+      const head = Buffer.alloc(14);
+      head.write('MThd', 0);
+      head.writeUInt32BE(6, 4);
+      head.writeUInt16BE(1, 8);
+      head.writeUInt16BE(3, 10);
+      head.writeUInt16BE(480, 12);
+      return Buffer.concat([head, tempo, part(0, 40, [72, 74, 76, 77]), part(1, 42, [48, 50, 52, 53])]);
+    })();
     await page.route(`${SERVICE}/**`, (route) => {
-      asked.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
-      return route.fulfill({ status: 404, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"error":"not_found"}' });
+      const request = route.request();
+      const { pathname } = new URL(request.url());
+      asked.push(`${request.method()} ${pathname}`);
+      const json = (status: number, body: unknown) =>
+        route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
+      if (pathname === '/limits') {
+        return json(200, {
+          audio: { max_files: 1, max_bytes: 50 * 1024 * 1024, max_seconds: 600 },
+          per_address: { at_once: 1, jobs_per_day: 10, units_per_day: 30 },
+          // (MT3 made slow here, to see the minutes: 15 s to start and 30 s for each second of audio)
+          seconds: { start: 15, homr_page: 20, transkun_per_audio_second: 1.7, mt3_per_audio_second: 30 },
+        });
+      }
+      if (pathname === '/jobs' && request.method() === 'POST') {
+        posted.push(request.postDataBuffer()!);
+        return json(202, { id: 'job1', state: 'queued', kind: 'audio', engine: 'mt3', units: 1, estimate_s: 105, ahead: 1, wait_s: 60 });
+      }
+      if (pathname === '/jobs/job1' && request.method() === 'DELETE') return json(200, { id: 'job1', state: 'cancelled' });
+      if (pathname === '/jobs/job1') return json(200, answers.length > 1 ? answers.shift() : answers[0]);
+      if (pathname === '/jobs/job1/result') {
+        return route.fulfill({ status: 200, contentType: 'audio/midi', headers: { 'Access-Control-Allow-Origin': '*' }, body: midi });
+      }
+      return json(404, { error: 'not_found' });
     });
     // (what the page and its workers download)
     const downloaded: string[] = [];
     context.on('request', (request) => downloaded.push(new URL(request.url()).pathname));
-    const converter = () => downloaded.filter((path) => /\/(basicPitch\.worker-[^/]+\.js|basic-pitch-nmp-[^/]+\.onnx|ort-wasm-simd-threaded-[^/]+\.wasm)$/.test(path));
-    // ONNX Runtime held back until the cancel is asked, so the conversion is still going then
-    let release: () => void = () => {};
-    let hold = true;
-    await context.route('**/ort-wasm-simd-threaded-*.wasm', async (route) => {
-      if (hold) await new Promise<void>((resolve) => (release = resolve));
-      // (the worker that asked may be gone by then: cancelled)
-      await route.continue().catch(() => {});
-    });
     // Three seconds of a violin-like tone (a saw, with its harmonics): C4, E4 and G4, at 22050 Hz, 16 bits
     const wav = (() => {
       const rate = 22050;
@@ -859,8 +899,10 @@ test.describe('light version', () => {
     const question = page.locator('#ask-dlg');
     await page.getByRole('menuitem', { name: 'Arquivo' }).click();
     await page.getByRole('menuitem', { name: 'Convert file…' }).click();
-    // (on a computer that can, PDF and images may also be converted here: item L23a4)
-    await expect(dialog).toContainText(/[oO] áudio de outros instrumentos é convertido neste aparelho/);
+    // (no text says that audio stays on the device any more; on a computer that can, PDF and images may be converted
+    // here: item L23a4)
+    await expect(dialog).toContainText(/o áudio vai sempre para o serviço|Os arquivos vão para o serviço de conversão do Melodraft/);
+    await expect(dialog).not.toContainText('neste aparelho');
     let chooser = page.waitForEvent('filechooser');
     await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
     await (await chooser).setFiles(wav);
@@ -872,49 +914,62 @@ test.describe('light version', () => {
     const other = choice.getByRole('radio', { name: /^Outro instrumento ou voz/ });
     await expect(piano).not.toBeChecked();
     await expect(other).not.toBeChecked();
+    await expect(other).toHaveAccessibleName(/uma pauta para cada instrumento/);
+    await expect(choice).toContainText('O áudio vai para o serviço de conversão do Melodraft e é apagado depois de convertido.');
+    await expect(choice).not.toContainText('A conversão deve levar');
     await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
     await expect(choice).toContainText('Escolha o que toca neste áudio.');
     await expect(dialog).toHaveAttribute('data-page', 'chosen');
     await expect(piano).toBeFocused();
+    // How long, by what plays: 15 + 3 × 1.7 s for piano, 15 + 3 × 30 s for MT3 (its seconds from /limits)
+    await piano.check();
+    await expect(choice).toContainText('A conversão deve levar menos de um minuto, mais a fila, se houver.');
     await other.check();
     await expect(choice).not.toContainText('Escolha o que toca neste áudio.');
-    // Nothing of the converter yet (rule 5)
-    expect(converter()).toEqual([]);
+    await expect(choice).toContainText('A conversão deve levar cerca de 2 minutos, mais a fila, se houver.');
 
-    // Convert, and cancel: no question about today's conversions (nothing is counted), and the first page again
+    // Convert: to the service, asking for MT3; in its line; Cancel says it still counts today, and cancels the job
+    answers = [{ id: 'job1', state: 'queued', engine: 'mt3', ahead: 1, wait_s: 60, estimate_s: 105 }];
     await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
-    await expect(dialog.getByRole('status')).toHaveText('Preparando o conversor…', { timeout: 30_000 });
+    await expect(dialog.getByRole('status')).toHaveText('Na fila: 1 conversão vem antes da sua.');
+    expect(posted).toHaveLength(1);
+    expect(posted[0].toString('latin1')).toMatch(/name="engine"\r\n\r\nmt3\r\n/);
+    expect(posted[0].includes('filename="violino.wav"')).toBe(true);
     await dialog.getByRole('button', { name: 'Cancelar a conversão' }).click();
-    await expect(question).toContainText('O processamento será cancelado.');
-    await expect(question).not.toContainText('conversões de hoje');
+    await expect(question).toContainText('conversões de hoje');
     await question.getByRole('button', { name: 'Sim, cancelar' }).click();
     await expect(dialog).toHaveAttribute('data-page', 'select');
-    hold = false;
-    release();
+    await expect.poll(() => asked.includes('DELETE /jobs/job1')).toBe(true);
 
-    // Again, to the end: the score opens in a new tab, through the engine's MIDI importer
+    // Again, to the end: the score opens in a new tab, through the engine's MIDI importer, a staff for each instrument
     const tabs = await page.getByRole('tab').count();
     chooser = page.waitForEvent('filechooser');
     await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
     await (await chooser).setFiles(wav);
     await dialog.getByRole('radio', { name: /^Outro instrumento ou voz/ }).check();
+    answers = [
+      { id: 'job1', state: 'running', engine: 'mt3', elapsed_s: 30, estimate_s: 105 },
+      { id: 'job1', state: 'done', engine: 'mt3', result: { name: 'violino.mid', bytes: midi.length } },
+    ];
     await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
-    await expect(page.getByRole('tab', { name: /violino\.mid/ })).toHaveAttribute('aria-selected', 'true', { timeout: 120_000 });
+    await expect(page.getByRole('tab', { name: /violino\.mid/ })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
     await expect(page.getByRole('tab')).toHaveCount(tabs + 1);
-    await expect(page.locator('#score')).toHaveAttribute('data-pages', /^[1-9]/, { timeout: 60_000 });
     await expect(page.getByRole('img', { name: /^Página 1 de / })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
     expect(await inkOf(page, 0)).toBeGreaterThan(0.005);
     await expect(dialog).toBeHidden();
-    // ONNX Runtime, the model and the worker came only with the conversion; the service got nothing but the limits
-    for (const name of ['basicPitch.worker', 'basic-pitch-nmp', 'ort-wasm-simd-threaded']) expect(converter().some((path) => path.includes(`/${name}-`))).toBe(true);
-    expect(asked.filter((a) => a !== 'GET /limits')).toEqual([]);
+    const { files } = await dumpOf(page);
+    const mscx = Object.entries(files).find(([name]) => name.endsWith('.mscx'))![1];
+    expect(mscx.match(/<Part[ >]/g)).toHaveLength(2);
+    expect([...mscx.matchAll(/<instrumentId>([^<]+)</g)].map((m) => m[1])).toEqual(['strings.violin', 'strings.cello']);
+    // Nothing of Basic Pitch came down (rule 5: ONNX Runtime and its model, 2.58 MB, are no longer downloaded)
+    expect(downloaded.filter((path) => /basicPitch|basic-pitch|ort-wasm/.test(path))).toEqual([]);
   });
 
   // Item L23f: in place of the desktop's link from YouTube or Audio.com, the sound of a tab, recorded. The browser's
   // capture is played here by a stream made in the page (getDisplayMedia replaced): a tab with no sound shared, a
   // window closed, a silent tab, and a tab that plays three notes after a second of silence, recorded to the longest
-  // audio the service takes (3 s here), which goes to the service as a WAV file for piano and opens as a score from
-  // the device's conversion for another instrument.
+  // audio the service takes (3 s here), which goes to the service as a WAV file, for piano to Transkun and for another
+  // instrument to MT3 (item L23h2); here the service has nothing left today, and says so.
   test('records the sound of a tab, and the recording converts as an audio file into a score in a new tab', async ({ page }) => {
     test.setTimeout(180_000);
     const SERVICE = 'https://converter.melodraft.com';
@@ -1048,15 +1103,15 @@ test.describe('light version', () => {
     expect([body.readUInt16LE(riff + 22), body.readUInt32LE(riff + 24), body.readUInt16LE(riff + 34)]).toEqual([1, 44100, 16]);
     expect(body.readUInt32LE(riff + 40)).toBe(3 * 44100 * 2);
 
-    // Another instrument: on the device, and the score opens in a new tab
-    const tabs = await page.getByRole('tab').count();
+    // Another instrument: to the service too, asking for MT3, and the same answer
     await dialog.getByRole('radio', { name: /^Outro instrumento ou voz/ }).check();
     await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
-    await expect(page.getByRole('tab', { name: /Gravação da aba\.mid/ })).toHaveAttribute('aria-selected', 'true', { timeout: 120_000 });
-    await expect(page.getByRole('tab')).toHaveCount(tabs + 1);
-    await expect(page.getByRole('img', { name: /^Página 1 de / })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
-    expect(await inkOf(page, 0)).toBeGreaterThan(0.005);
-    await expect(dialog).toBeHidden();
+    await expect(question).toContainText('Você chegou ao limite de conversões de hoje');
+    await question.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    expect(posted).toHaveLength(2);
+    expect(posted[1].toString('latin1')).toMatch(/name="engine"\r\n\r\nmt3\r\n/);
+    expect(posted[0].toString('latin1')).toMatch(/name="engine"\r\n\r\ntranskun\r\n/);
   });
 
   // Item L23f: the sound of a tab is offered only where the browser records it (Chrome and Edge on a computer); Firefox

@@ -9,9 +9,11 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { addressKeyer, addressPrefix, clientAddress } from '../../tools/leve/conversao/servico/address.mjs';
 import { settings } from '../../tools/leve/conversao/servico/config.mjs';
-import { inlineDockerfile } from '../../tools/leve/conversao/servico/deploy.mjs';
+import zlib from 'node:zlib';
+import { PACK_OVER, inlineDockerfile } from '../../tools/leve/conversao/servico/deploy.mjs';
 import { feedbackRecord } from '../../tools/leve/conversao/servico/feedback.mjs';
 import { checkFiles, contentDisposition, fileType, parseMultipart, resultName } from '../../tools/leve/conversao/servico/files.mjs';
+import { Jobs } from '../../tools/leve/conversao/servico/queue.mjs';
 import { createService } from '../../tools/leve/conversao/servico/server.mjs';
 
 const fake = path.join(path.dirname(fileURLToPath(import.meta.url)), 'conversaoFake.mjs');
@@ -155,7 +157,7 @@ describe('the service', { timeout: 30_000 }, () => {
     expect(t.service.jobs.line.length).toBe(1);
     const done = await t.until(a.id, '203.0.113.1', ['done']);
     expect(done.result).toMatchObject({ name: 'Hino.musicxml', deleted: false });
-    expect(done.stats).toEqual({ peak_mb: 50, wall_s: 0.5, cpu_s: 0.5 });
+    expect(done.stats).toMatchObject({ peak_mb: 50, wall_s: 0.5, cpu_s: 0.5 });
     // The input is deleted when the conversion ends; the result when it is downloaded.
     expect(fs.readdirSync(path.join(t.work, a.id))).not.toContain('in');
     const r = await t.call(`/jobs/${a.id}/result`, { from: '203.0.113.1' });
@@ -249,13 +251,48 @@ describe('the service', { timeout: 30_000 }, () => {
     expect(await (await t.call(`/jobs/${b.id}`, { from: '203.0.113.2' })).json()).toMatchObject({ state: 'cancelled', reason: 'abandoned' });
   });
 
+  it('converts audio that is not piano with MT3, by the minute, and not a PDF', async () => {
+    const t = await start({ DAILY_UNITS: '100' });
+    const a = await (await t.send([[wav('seconds=150'), 'coro.wav']], '203.0.113.1', 'mt3')).json();
+    expect(a).toMatchObject({ engine: 'mt3', kind: 'audio', units: 3, seconds: 150 });
+    // (1 s to start, as these tests set it, and 2 s for each second of audio)
+    expect(a.estimate_s).toBe(301);
+    const done = await t.until(a.id, '203.0.113.1', ['done']);
+    expect(done.result.name).toBe('coro.mid');
+    expect(await (await t.call(`/jobs/${a.id}/result`, { from: '203.0.113.1' })).text()).toBe('<score engine="mt3" inputs="1"/>');
+    expect((await (await t.send([[pdf(''), 'a.pdf']], '203.0.113.2', 'mt3')).json()).error).toBe('bad_engine');
+    const limits = await (await t.call('/limits')).json();
+    expect(limits.seconds).toMatchObject({ start: 1, mt3_per_audio_second: 2, transkun_per_audio_second: 1.7 });
+  });
+
+  it('runs a photo beside a long audio file when their memory fits, and keeps each lane in order (L23h2)', async () => {
+    const t = await start({ DAILY_UNITS: '100' });
+    const long = await (await t.send([[wav('seconds=300 sleep=1500'), 'banda.wav']], '203.0.113.1', 'mt3')).json();
+    await t.until(long.id, '203.0.113.1', ['running']);
+    // A photo does not wait for MT3: homr and MT3 fit together (1600 + 1300 MB of 2900)
+    const photo = await (await t.send([[png('w=10'), 'foto.png']], '203.0.113.2')).json();
+    const p = await t.until(photo.id, '203.0.113.2', ['running', 'done']);
+    expect(p.state === 'running' || p.state === 'done').toBe(true);
+    // Piano waits for MT3 (one audio at a time), and says so
+    const piano = await (await t.send([[wav('seconds=30'), 'piano.wav']], '203.0.113.3')).json();
+    const waiting = await (await t.call(`/jobs/${piano.id}`, { from: '203.0.113.3' })).json();
+    expect(waiting).toMatchObject({ state: 'queued', engine: 'transkun' });
+    expect(waiting.ahead).toBeGreaterThanOrEqual(1);
+    expect(waiting.wait_s).toBeGreaterThan(550);
+    const health = await (await t.call('/health')).json();
+    expect(health.audio).toMatchObject({ queued: 1, running: 1 });
+    expect(health.score.wait_s).toBeLessThan(health.audio.wait_s);
+    await t.until(piano.id, '203.0.113.3', ['done']);
+    expect((await (await t.call(`/jobs/${long.id}`, { from: '203.0.113.1' })).json()).state).toBe('done');
+  });
+
   it('answers only what came through Cloudflare, and browsers only from the app', async () => {
     const t = await start();
     const direct = await fetch(`http://127.0.0.1:${t.port}/limits`);
     expect(direct.status).toBe(403);
     expect((await direct.json()).error).toBe('not_through_cloudflare');
     const health = await fetch(`http://127.0.0.1:${t.port}/health`);
-    expect(await health.json()).toEqual({ ok: true, queued: 0, running: 0 });
+    expect(await health.json()).toEqual({ ok: true, queued: 0, running: 0, score: { queued: 0, running: 0, wait_s: 0 }, audio: { queued: 0, running: 0, wait_s: 0 } });
     const app = await t.call('/limits', { origin: 'https://app.melodraft.com' });
     expect(app.headers.get('access-control-allow-origin')).toBe('https://app.melodraft.com');
     expect(app.headers.get('cache-control')).toBe('no-store');
@@ -266,9 +303,48 @@ describe('the service', { timeout: 30_000 }, () => {
     expect(pre.status).toBe(204);
     expect(pre.headers.get('access-control-allow-methods')).toBe('GET, POST, DELETE');
     const info = await (await t.call('/')).json();
-    expect(info.engines.map((e: { name: string; license: string }) => `${e.name} ${e.license}`)).toEqual(['homr AGPL-3.0', 'Audiveris AGPL-3.0', 'Transkun MIT']);
+    expect(info.engines.map((e: { name: string; license: string }) => `${e.name} ${e.license}`)).toEqual(['homr AGPL-3.0', 'Audiveris AGPL-3.0', 'Transkun MIT', 'MT3 Apache-2.0 (MT3), MIT (MR-MT3)']);
     expect(info.source).toMatch(/^https:\/\/github\.com\/maxueljunior\/MelodraftScore\/tree\/main\/tools\/leve\/conversao\/servico$/);
     expect((await t.call('/jobs/AAAAAAAAAAAAAAAAAAAAAA')).status).toBe(404);
+  });
+});
+
+describe('the two lanes (L23h2)', () => {
+  const s = settings({ START_S: '15' });
+  let id = 0;
+  const job = (engine: string, more: Record<string, unknown> = {}) => ({ id: String(++id), key: String(id), engine,
+    category: engine === 'homr' || engine === 'audiveris' ? 'pdf' : 'audio', pages: 1, seconds: 60, ...more });
+
+  it('starts a score and an audio file together only when their memory fits, and keeps the order of each lane', () => {
+    let now = 0;
+    const jobs = new Jobs(s, () => now);
+    const mt3 = jobs.add(job('mt3', { seconds: 600 }));
+    const transkun = jobs.add(job('transkun'));
+    const homr = jobs.add(job('homr', { pages: 2 }));
+    expect(jobs.takeNext()).toEqual([mt3, homr]);
+    // (homr ends first, but Transkun could not have run beside it either)
+    expect(jobs.wait(transkun)).toEqual({ ahead: 2, wait_s: 1215 });
+    jobs.finish(homr, 'done');
+    // Transkun and homr do not fit together (1600 + 1600 of 2900): a PDF sent while Transkun runs waits for it
+    jobs.finish(mt3, 'done');
+    expect(jobs.takeNext()).toEqual([transkun]);
+    const pdf = jobs.add(job('homr'));
+    const audiveris = jobs.add(job('audiveris'));
+    expect(jobs.takeNext()).toEqual([]);
+    expect(jobs.wait(pdf)).toEqual({ ahead: 1, wait_s: Math.round(15 + 60 * 1.7) });
+    // (Audiveris fits beside Transkun, but goes after the PDF in its lane)
+    expect(jobs.wait(audiveris).ahead).toBe(1);
+    now += 100_000;
+    expect(jobs.takeNext()).toEqual([]);
+    jobs.finish(transkun, 'done');
+    expect(jobs.takeNext()).toEqual([pdf]);
+    expect(jobs.lanes()).toEqual({ score: { queued: 1, running: 1, wait_s: 35 + 28 }, audio: { queued: 0, running: 0, wait_s: 0 } });
+  });
+
+  it('counts a minute begun of audio as a unit, for MT3 as for Transkun', () => {
+    expect(Jobs.units({ engine: 'mt3', seconds: 61 })).toBe(2);
+    expect(Jobs.units({ engine: 'transkun', seconds: 10 })).toBe(1);
+    expect(Jobs.units({ engine: 'homr', pages: 3 })).toBe(3);
   });
 });
 
@@ -332,13 +408,26 @@ describe('the image Coolify builds', () => {
   it('carries every file the Dockerfile copies, unchanged', () => {
     const text = inlineDockerfile();
     const dir = 'tools/leve/conversao/servico';
-    for (const name of ['homr.txt', 'transkun.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs', 'queue.mjs', 'feedback.mjs', 'probe.py', 'transkun_run.py']) {
-      const end = 'L23B_END_OF_' + name.replace(/\W/g, '_').toUpperCase();
-      const start = text.indexOf(`<<"${end}"`);
-      expect(start, name).toBeGreaterThan(0);
-      const body = text.slice(text.indexOf('\n', start) + 1, text.indexOf('\n' + end + '\n', start) + 1);
-      expect(body, name).toBe(fs.readFileSync(path.join(dir, name), 'utf8').replace(/\r\n/g, '\n'));
+    const names = ['homr.txt', 'transkun.txt', 'mt3.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs',
+      'queue.mjs', 'feedback.mjs', 'probe.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py'];
+    for (const name of names) {
+      const file = fs.readFileSync(path.join(dir, name), 'utf8').replace(/\r\n/g, '\n');
+      let body: string;
+      if (Buffer.byteLength(file) > PACK_OVER) {
+        // (L23h2: the larger ones packed, so the whole stays under Coolify's command line)
+        const packed = new RegExp(`echo '([A-Za-z0-9+/=]+)' \\| base64 -d \\| gzip -dc > /\\S+/${name.replace('.', '\\.')}`).exec(text);
+        expect(packed, name).not.toBe(null);
+        body = zlib.gunzipSync(Buffer.from(packed![1], 'base64')).toString('utf8');
+      } else {
+        const end = 'L23B_END_OF_' + name.replace(/\W/g, '_').toUpperCase();
+        const start = text.indexOf(`<<"${end}"`);
+        expect(start, name).toBeGreaterThan(0);
+        body = text.slice(text.indexOf('\n', start) + 1, text.indexOf('\n' + end + '\n', start) + 1);
+      }
+      expect(body, name).toBe(file);
     }
+    // run-engine.sh keeps its mode when packed
+    if (Buffer.byteLength(fs.readFileSync(path.join(dir, 'run-engine.sh'))) > PACK_OVER) expect(text).toMatch(/run-engine\.sh && chmod 755 /);
     expect(text).not.toMatch(/^COPY (?!--from|--chmod=\S+ <<|<<).*\/app\/$/m);
     // L23d: homr is changed right after pip installs it, before anything runs it
     expect(text).toMatch(/pip install --no-cache-dir -r \/tmp\/homr\.txt \\\n\s+&& \/opt\/homr\/bin\/python -I \/tmp\/homr_patch\.py &&/);

@@ -388,6 +388,13 @@
   min-height: 0;
   margin: 0;
 }
+/* (item L23h2: where the audio goes, and how long it should take there) */
+.cv-where {
+  max-width: 60ch;
+  margin: 8px 0 0;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
 
 /* Save as */
 .cv-saveas label {

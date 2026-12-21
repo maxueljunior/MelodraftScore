@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const SITE = 'https://converter.melodraft.com';
@@ -23,7 +24,11 @@ const SERVER = 'caxxegeropfu5hnss3g0vh7x'; // localhost: the VPS itself
 // (2 processors, 8 GB) keeps running. No swap: the memory limit is the swap limit.
 const LIMITS = { limits_cpus: '1.5', limits_memory: '3g', limits_memory_swap: '3g', limits_memory_reservation: '0' };
 
-// The Dockerfile with each "COPY [--chmod=..] <files> <dir>/" of local files written as heredocs.
+// Item L23h2: a file larger than this goes in gzip and base64 (a RUN that unpacks it), so the Dockerfile stays under the
+// command line Coolify writes it with (about 128 KB in base64); the smaller ones stay readable, as heredocs.
+export const PACK_OVER = 4096;
+
+// The Dockerfile with each "COPY [--chmod=..] <files> <dir>/" of local files written as heredocs (or packed: PACK_OVER).
 export function inlineDockerfile() {
     const text = fs.readFileSync(path.join(here, 'Dockerfile'), 'utf8').replace(/\r\n/g, '\n');
     return text.split('\n').map(line => {
@@ -31,6 +36,11 @@ export function inlineDockerfile() {
         if (!m) return line;
         return m[2].split(/\s+/).map(name => {
             const body = fs.readFileSync(path.join(here, name), 'utf8').replace(/\r\n/g, '\n');
+            if (Buffer.byteLength(body) > PACK_OVER) {
+                const packed = zlib.gzipSync(Buffer.from(body), { level: 9 }).toString('base64');
+                const mode = /--chmod=(\S+)/.exec(m[1])?.[1];
+                return `RUN mkdir -p ${m[3]} && echo '${packed}' | base64 -d | gzip -dc > ${m[3]}${name}` + (mode ? ` && chmod ${mode} ${m[3]}${name}` : '');
+            }
             const end = 'L23B_END_OF_' + name.replace(/\W/g, '_').toUpperCase();
             if (body.split('\n').includes(end)) throw new Error(`${name} has a line ${end}`);
             return `COPY ${m[1]}<<"${end}" ${m[3]}${name}\n${body.replace(/\n$/, '')}\n${end}`;

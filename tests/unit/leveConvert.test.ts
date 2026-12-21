@@ -97,6 +97,11 @@ describe('where a PDF or images are converted (item L23a4)', () => {
     // more pages weigh more here (75 s) than there (20 s)
     expect(whereToConvert(facts({ pages: 4, line: 2 }))).toBe('service');
     expect(whereToConvert(facts({ pages: 4, line: 3 }))).toBe('here');
+    // L23h2: the wait of the score lane, when the service says it, stands for the line (a long audio file in the
+    // other lane does not hold a photo up)
+    expect(whereToConvert(facts({ line: 2, waitS: 0 }))).toBe('service');
+    expect(serviceSeconds(facts({ line: 2, waitS: 40 }))).toBe(SERVICE_TIMES.startS + 20 + 40);
+    expect(whereToConvert(facts({ line: 0, waitS: 120 }))).toBe('here');
   });
 
   it('converts here when the service does not answer or has nothing left today', () => {

@@ -3,8 +3,9 @@
 // SaveAsField; the questions of ConvertFileToScoreModel), with its rules (convertRules.ts). The desktop sends the files to
 // its maker's site, which needs an account, and the score comes back to its online scores; here they go to Melodraft's
 // own conversion service (tools/leve/conversao/servico/, item L23b), with no account, and the score it gives back
-// (MusicXML or MIDI) opens in a new tab through the importers the engine has. Audio that is not piano is converted on
-// the device instead and never sent (audioToScore.ts, item L23e): for audio the dialog asks what plays in it. In place of
+// (MusicXML or MIDI) opens in a new tab through the importers the engine has. For audio the dialog asks what plays in it:
+// piano goes to Transkun, anything else to MT3, with a staff for each instrument (item L23h2; from L23e to L23h2 it was
+// converted on the device, by Basic Pitch: audioToScore.ts, now unused), and it says how long it should take. In place of
 // the desktop's link from YouTube or Audio.com (ConvertFromLinkPanel and LinkEntryPage), which this app does not download,
 // a computer's Chrome or Edge records the sound of a tab that plays (tabRecorder.ts, item L23f), and the recording goes on
 // as an audio file chosen; elsewhere the first page says where it can be done, or, on a phone, says nothing. While it
@@ -16,8 +17,6 @@
 import './convertFile.css';
 import { CONVERTER_ADDRESS } from './addresses';
 import { appEvent } from './appEvents';
-import { convertOnDevice, decodeAudio, type DeviceRun } from './audioToScore';
-import { SAMPLE_RATE } from './basicPitch';
 import {
   ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, baseName, checkFiles, limitsFrom, pdfPagesGuess, progressOf, todayFrom, whereToConvert,
   type Category, type Job, type Limits, type Refusal,
@@ -37,8 +36,9 @@ export interface ConvertHost {
   tell(text: string): void;
 }
 
-/** What plays in an audio file: piano goes to the service (Transkun), anything else is converted on the device. */
+/** What plays in an audio file: piano goes to the service's Transkun, anything else to its MT3 (item L23h2). */
 type Source = 'piano' | 'other';
+const ENGINE: Record<Source, string> = { piano: 'transkun', other: 'mt3' };
 
 /** One conversion, from the files chosen to the score given back. */
 interface Conversion {
@@ -47,8 +47,6 @@ interface Conversion {
   source?: Source;
   /** the sound of a tab recorded here (item L23f), and not a file chosen */
   recorded?: boolean;
-  /** a conversion on the device: where it is, and the model's windows done of all */
-  device?: { run?: DeviceRun; step: 'reading' | 'preparing' | 'running'; done: number; total: number; began: number };
   /** choosing between this computer and the service (a PDF or images, item L23a4) */
   choosing?: boolean;
   /** a PDF or images converted on this computer by homr (item L23a4): the first download, then each page */
@@ -99,9 +97,12 @@ let limitsAsked = false;
 /** what the service has left today for this address, and its seconds a page (GET /limits), for where to convert */
 let today: { jobs: number; units: number } | null = null;
 let servicePageS = 20;
+/** the service's seconds to start a conversion, and its seconds for each second of audio, by what plays (GET /limits) */
+let serviceStartS = 15;
+const audioFactor: Record<Source, number> = { piano: 1.7, other: 2 };
 let dialog: ReturnType<typeof makeDialog> | null = null;
 /** the files chosen, before Convert */
-let chosen: { files: File[]; category: Category; name: string; source?: Source; recorded?: boolean } | null = null;
+let chosen: { files: File[]; category: Category; name: string; source?: Source; recorded?: boolean; seconds?: number | null } | null = null;
 let recording: Recording | null = null;
 let conversion: Conversion | null = null;
 let page: Page = 'select';
@@ -154,8 +155,12 @@ function askLimits(): void {
 
 function readToday(body: unknown): void {
   today = todayFrom(body);
-  const seconds = (body as { seconds?: { homr_page?: unknown } } | null)?.seconds?.homr_page;
-  if (typeof seconds === 'number' && seconds > 0) servicePageS = seconds;
+  const seconds = (body as { seconds?: Record<string, unknown> } | null)?.seconds ?? {};
+  const read = (key: string, fallback: number) => (typeof seconds[key] === 'number' && (seconds[key] as number) > 0 ? (seconds[key] as number) : fallback);
+  servicePageS = read('homr_page', servicePageS);
+  serviceStartS = read('start', serviceStartS);
+  audioFactor.piano = read('transkun_per_audio_second', audioFactor.piano);
+  audioFactor.other = read('mt3_per_audio_second', audioFactor.other);
 }
 
 // --- The texts of the desktop's warnings (ConvertFileToScoreScenario::showValidationError) and of the service's errors
@@ -846,6 +851,26 @@ function sourceChoice(now: NonNullable<typeof chosen>): HTMLElement {
   error.id = 'cv-source-error';
   error.className = 'cv-error';
   error.setAttribute('role', 'status');
+  // Where the audio goes and, once it is chosen what plays, how long it should take there (item L23h2)
+  const where = document.createElement('p');
+  where.className = 'cv-where';
+  const tell = () => {
+    const seconds = now.seconds;
+    let text = ct('audioService');
+    if (now.source && typeof seconds === 'number') {
+      const take = serviceStartS + seconds * audioFactor[now.source];
+      text += ' ' + (take < 60 ? ct('audioTimeShort') : ct('audioTime', minutesText(take)));
+    }
+    where.textContent = text;
+  };
+  tell();
+  if (now.seconds === undefined) {
+    now.seconds = null;
+    void audioSeconds(now.files[0]).then((seconds) => {
+      now.seconds = seconds;
+      tell();
+    });
+  }
   for (const [value, title, note] of [
     ['piano', ct('sourcePiano'), ct('sourcePianoNote')],
     ['other', ct('sourceOther'), ct('sourceOtherNote')],
@@ -861,6 +886,7 @@ function sourceChoice(now: NonNullable<typeof chosen>): HTMLElement {
       now.source = value;
       error.textContent = '';
       delete set.dataset.invalid;
+      tell();
     });
     const text = document.createElement('span');
     const strong = document.createElement('strong');
@@ -872,8 +898,27 @@ function sourceChoice(now: NonNullable<typeof chosen>): HTMLElement {
     label.append(input, text);
     list.append(label);
   }
-  set.append(legend, list, error);
+  set.append(legend, list, error, where);
   return set;
+}
+
+/** How long an audio file lasts, by the browser's own reading of its header (no decoding); null when it cannot say. */
+function audioSeconds(file: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    const audio = document.createElement('audio');
+    const url = URL.createObjectURL(file);
+    const done = (seconds: number | null) => {
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      audio.removeAttribute('src');
+      resolve(seconds);
+    };
+    const timer = window.setTimeout(() => done(null), 5000);
+    audio.preload = 'metadata';
+    audio.addEventListener('loadedmetadata', () => done(Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : null));
+    audio.addEventListener('error', () => done(null));
+    audio.src = url;
+  });
 }
 
 // --- The conversion
@@ -952,19 +997,6 @@ function showProgress(): void {
     showHere(c.here, status, detail, setShare);
     return;
   }
-  if (c.device) {
-    const at = c.device;
-    status.textContent = ct(at.step === 'reading' ? 'reading' : at.step === 'preparing' ? 'preparing' : 'convertingHere');
-    if (at.step !== 'running' || !at.total) {
-      detail.textContent = '';
-      setShare(null);
-      return;
-    }
-    const left = at.done ? (((performance.now() - at.began) / at.done) * (at.total - at.done)) / 1000 : Infinity;
-    detail.textContent = !Number.isFinite(left) ? '' : left < 60 ? ct('leftShort') : ct('left', minutesText(left));
-    setShare(Math.min(0.95, at.done / at.total));
-    return;
-  }
   if (!c.job) {
     status.textContent = ct('sending', Math.round(c.sent * 100));
     detail.textContent = '';
@@ -1005,10 +1037,6 @@ async function start(): Promise<void> {
   page = 'progress';
   render();
   focusPage();
-  if (c.category === 'audio' && c.source === 'other') {
-    await convertHere(c);
-    return;
-  }
   if (c.category !== 'audio' && (await whereFor(c)) === 'here') {
     await convertHereByHomr(c);
     return;
@@ -1019,6 +1047,7 @@ async function start(): Promise<void> {
 /** The files to the service, and then its line and the conversion (poll). */
 async function send(c: Conversion): Promise<void> {
   const form = new FormData();
+  if (c.category === 'audio' && c.source) form.append('engine', ENGINE[c.source]);
   for (const file of c.files) form.append('file', file, file.name);
   const answer = await new Promise<{ status: number; body: Record<string, unknown> | null }>((resolve) => {
     const xhr = new XMLHttpRequest();
@@ -1077,8 +1106,10 @@ async function whereFor(c: Conversion): Promise<'here' | 'service'> {
   ]);
   c.choosing = false;
   if (limitsNow) readToday(limitsNow);
-  const h = health as { queued?: unknown; running?: unknown } | null;
+  // (since L23h2 the service says the wait of its score lane, which an audio file does not hold up; before, its line)
+  const h = health as { queued?: unknown; running?: unknown; score?: { wait_s?: unknown } } | null;
   const line = h && typeof h.queued === 'number' && typeof h.running === 'number' ? h.queued + h.running : null;
+  const waitS = typeof h?.score?.wait_s === 'number' ? h.score.wait_s : undefined;
   const downlink = (navigator as Navigator & { connection?: { downlink?: number } }).connection?.downlink;
   return whereToConvert({
     here: missing !== null,
@@ -1086,6 +1117,7 @@ async function whereFor(c: Conversion): Promise<'here' | 'service'> {
     missingBytes: missing ?? 0,
     bytesPerSecond: downlink ? (downlink * 1e6) / 8 : DEFAULT_BYTES_PER_SECOND,
     line,
+    waitS,
     left: today,
     servicePageS,
   });
@@ -1183,54 +1215,6 @@ function backToChosen(c: Conversion): void {
   chosen = { files: c.files, category: c.category, name: c.name, source: c.source, recorded: c.recorded };
   page = 'chosen';
   if (dialog?.el.open) render();
-}
-
-/** Audio that is not piano, converted on the device (audioToScore.ts): read, checked against the same length the
- *  service takes, and turned into a MIDI file by Basic Pitch. */
-async function convertHere(c: Conversion): Promise<void> {
-  const at: NonNullable<Conversion['device']> = { step: 'reading', done: 0, total: 0, began: 0 };
-  c.device = at;
-  showProgress();
-  let audio: Float32Array;
-  try {
-    audio = await decodeAudio(c.files[0]);
-  } catch {
-    if (conversion !== c) return;
-    backToChosen(c);
-    await warn({ title: ct('unreadableT'), text: ct('unreadable') });
-    return;
-  }
-  if (conversion !== c) return;
-  const seconds = audio.length / SAMPLE_RATE;
-  if (seconds > limits.audio.maxSeconds) {
-    backToChosen(c);
-    await warn(serviceWarning({ error: 'too_long', seconds, max_seconds: limits.audio.maxSeconds }));
-    return;
-  }
-  at.step = 'preparing';
-  showProgress();
-  at.run = convertOnDevice(audio, (done, total) => {
-    if (at.step !== 'running') {
-      at.step = 'running';
-      at.began = performance.now();
-    }
-    at.done = done;
-    at.total = total;
-    showProgress();
-  });
-  let result: { midi: Uint8Array; notes: number };
-  try {
-    result = await at.run.done;
-  } catch {
-    await failed(c, 'broke');
-    return;
-  }
-  if (conversion !== c) return;
-  if (!result.notes) {
-    await failed(c, 'failed');
-    return;
-  }
-  await finish(c, new File([result.midi as Uint8Array<ArrayBuffer>], `${c.name}.mid`, { type: 'audio/midi' }));
 }
 
 /** The kind of a conversion in the events of item L22 (the kind alone, never the name): pdf, imagem, audio (piano),
@@ -1350,7 +1334,7 @@ async function failed(c: Conversion, why: 'failed' | 'timeout' | 'broke' | 'lost
 async function cancelConversion(): Promise<void> {
   const c = conversion;
   if (!c) return;
-  const answer = await ask(ct('sureCancelConversion'), ct(c.device || c.here ? 'cancelLocalText' : 'cancelConversionText'), [
+  const answer = await ask(ct('sureCancelConversion'), ct(c.here ? 'cancelLocalText' : 'cancelConversionText'), [
     { label: ct('keepConverting'), value: 'keep', primary: true },
     { label: ct('yesCancel'), value: 'cancel' },
   ]);
@@ -1358,7 +1342,6 @@ async function cancelConversion(): Promise<void> {
   clearTimeout(c.timer);
   conversion = null;
   c.xhr?.abort();
-  c.device?.run?.cancel();
   clearInterval(c.timer);
   c.here?.run?.cancel();
   if (c.job) void fetch(`${CONVERTER_ADDRESS}/jobs/${c.job.id}`, { method: 'DELETE', credentials: 'omit', keepalive: true }).catch(() => {});
@@ -1413,7 +1396,7 @@ function renderReady(): void {
 
 /** What converted it, for the feedback (feedback.mjs's CONVERTERS). */
 const converterOf = (c: Conversion): string =>
-  c.here ? 'homr_navegador' : c.device ? 'basic_pitch' : (c.job?.engine ?? (c.category === 'audio' ? 'transkun' : 'homr'));
+  c.here ? 'homr_navegador' : (c.job?.engine ?? (c.category === 'audio' && c.source ? ENGINE[c.source] : c.category === 'audio' ? 'transkun' : 'homr'));
 
 /** The desktop's rating, then, after Bad, its ScoreQualityFeedbackPanel. Good and Bad go as anonymous events, only with
  *  the yes to the cookies; the words after Bad go to the conversion service only when Submit feedback is pressed, with

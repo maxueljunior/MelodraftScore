@@ -14,7 +14,10 @@ export HOME=$dir/home XDG_CONFIG_HOME=$dir/home/.config XDG_DATA_HOME=$dir/home/
 # Java takes its home from the system, not from HOME: Audiveris' Java would leave there the libraries it unpacks
 # (Tesseract and Leptonica, 14 MB) and its font list.
 export JAVA_TOOL_OPTIONS="-Duser.home=$dir/home"
-timed() { /usr/bin/time -o "$dir/stats.txt" -f '%M %e %U %S' nice -n 10 "$@"; }
+# Item L23h2: the audio programs (Transkun, MT3) run below the score programs (homr, Audiveris), so a photo sent while a
+# long audio file converts takes most of the container's processor (queue.mjs runs the two lanes side by side).
+case $engine in transkun|mt3) level=19 ;; *) level=10 ;; esac
+timed() { /usr/bin/time -o "$dir/stats.txt" -f '%M %e %U %S' nice -n $level "$@"; }
 
 case $engine in
 homr)
@@ -37,6 +40,11 @@ audiveris)
     ;;
 transkun)
     timed /opt/transkun/bin/python /app/transkun_run.py "$1" "$out/result.mid"
+    exit $?
+    ;;
+mt3)
+    # Item L23h2: any other instrument or voice; one track per instrument (mt3_run.py)
+    timed /opt/mt3/bin/python /app/mt3_run.py "$1" "$out/result.mid"
     exit $?
     ;;
 *)

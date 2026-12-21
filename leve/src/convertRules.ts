@@ -94,7 +94,7 @@ export interface Job {
   id: string;
   state: 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
   kind?: Category;
-  /** what converts it on the service: homr, audiveris or transkun */
+  /** what converts it on the service: homr, audiveris, transkun or mt3 */
   engine?: string;
   estimate_s?: number;
   ahead?: number;
@@ -133,6 +133,9 @@ export interface WhereFacts {
   bytesPerSecond: number;
   /** conversions waiting or running on the service (GET /health); null when it does not answer */
   line: number | null;
+  /** the seconds before a page would start on the service's score lane (GET /health since L23h2: an audio file no longer
+   *  holds up a PDF or images); when the service says it, it stands for the line */
+  waitS?: number;
   /** what is left today for this address (GET /limits); null when not known */
   left: { jobs: number; units: number } | null;
   /** the service's seconds a page for homr (GET /limits) */
@@ -151,8 +154,8 @@ export const DEFAULT_BYTES_PER_SECOND = 10e6 / 8;
 export const hereSeconds = (f: Pick<WhereFacts, 'pages' | 'missingBytes' | 'bytesPerSecond'>): number =>
   (f.missingBytes * HERE_TIMES.compressed) / Math.max(1, f.bytesPerSecond) + HERE_TIMES.startS + f.pages * HERE_TIMES.pageS;
 
-export const serviceSeconds = (f: Pick<WhereFacts, 'pages' | 'line' | 'servicePageS'>): number =>
-  f.line === null ? Infinity : SERVICE_TIMES.startS + f.pages * f.servicePageS + f.line * SERVICE_TIMES.jobS;
+export const serviceSeconds = (f: Pick<WhereFacts, 'pages' | 'line' | 'waitS' | 'servicePageS'>): number =>
+  f.line === null ? Infinity : SERVICE_TIMES.startS + f.pages * f.servicePageS + (f.waitS ?? f.line * SERVICE_TIMES.jobS);
 
 export function whereToConvert(f: WhereFacts): 'here' | 'service' {
   if (!f.here) return 'service';

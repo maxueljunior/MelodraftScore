@@ -18,7 +18,7 @@ import { ServiceError } from './files.mjs';
 export const MAX_TEXT = 3000;
 // What the app says the conversion was (convertFile.ts's eventKind) and what converted it.
 export const KINDS = ['pdf', 'imagem', 'audio', 'audio_outro', 'gravacao', 'gravacao_outro'];
-export const CONVERTERS = ['homr', 'audiveris', 'transkun', 'homr_navegador', 'basic_pitch'];
+export const CONVERTERS = ['homr', 'audiveris', 'transkun', 'mt3', 'homr_navegador', 'basic_pitch'];
 export const LANGS = ['en', 'pt', 'es', 'fr', 'de', 'ja', 'zh'];
 
 const dayOf = ms => new Date(ms).toISOString().slice(0, 10);

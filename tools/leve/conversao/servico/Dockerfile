@@ -1,10 +1,20 @@
 # syntax=docker/dockerfile:1
 # Item L23b: the image of the conversion service (server.mjs; docs/LEVE-REGISTRO.md, L23b): homr 1.0.0 and Audiveris
-# 5.11.0 (AGPL-3.0), Transkun 2.0.1 (MIT), each in its own place, with the versions L23a measured (homr.txt,
-# transkun.txt). Coolify builds it on the VPS from deploy.mjs, which writes the files of the COPY lines into this text
+# 5.11.0 (AGPL-3.0), Transkun 2.0.1 (MIT) and, since L23h2, MT3 (Apache-2.0, by MR-MT3, MIT), each in its own place,
+# with the versions L23a and L23h measured (homr.txt, transkun.txt, mt3.txt). Coolify builds it on the VPS from deploy.mjs, which writes the files of the COPY lines into this text
 # (Coolify's "Dockerfile without Git" has no other files). It also builds here, with this folder as the context:
 #   docker build -t melodraft-conversao tools/leve/conversao/servico
 FROM node:24-bookworm-slim AS node
+
+# Item L23h2: MT3 for audio that is not piano. MR-MT3's code (MIT) at a fixed commit, and the weights its
+# pretrained/mt3.pth points to (Git LFS; MR-MT3's LFS does not hold them, kunato/mt3-pytorch's does: the official "mt3"
+# checkpoint, Apache-2.0, converted to PyTorch), checked by their sha256.
+FROM ubuntu:24.04 AS mt3src
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git && rm -rf /var/lib/apt/lists/*
+RUN git clone https://github.com/gudgud96/MR-MT3 /mr-mt3 && git -C /mr-mt3 checkout 826ea84a933f93cd707d11e91af711f1d19c8d79 \
+    && rm -rf /mr-mt3/.git \
+    && curl -fsSL -o /mr-mt3/pretrained/mt3.pth https://media.githubusercontent.com/media/kunato/mt3-pytorch/e203122fb40eefd3f9068dc6efd1870fe54ca57b/pretrained/mt3.pth \
+    && echo "b8a3807ed265059abd25ad7f68142c06c35e8f6144dcaa45bd55946a3745398f  /mr-mt3/pretrained/mt3.pth" | sha256sum -c
 
 FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
@@ -16,7 +26,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 # Audiveris: its .deb is unpacked (its install script fails in Docker).
 RUN curl -fsSL -o /tmp/a.deb https://github.com/Audiveris/audiveris/releases/download/5.11.0/Audiveris-5.11.0-ubuntu24.04-x86_64.deb \
     && dpkg-deb -x /tmp/a.deb / && rm -f /tmp/a.deb && test -x /opt/audiveris/bin/Audiveris
-COPY homr.txt transkun.txt homr_patch.py /tmp/
+COPY homr.txt transkun.txt homr_patch.py mt3.txt /tmp/
 # homr and its models (downloaded here, once: --init). homr_patch.py (L23d): staffs hidden in some systems, told apart
 # by their clefs; (L23d3) a thin bar line through a grand staff which the transformer didn't read.
 RUN python3 -m venv /opt/homr && /opt/homr/bin/pip install --no-cache-dir -r /tmp/homr.txt \
@@ -25,11 +35,19 @@ RUN python3 -m venv /opt/homr && /opt/homr/bin/pip install --no-cache-dir -r /tm
 RUN python3 -m venv /opt/transkun \
     && /opt/transkun/bin/pip install --no-cache-dir torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu \
     && /opt/transkun/bin/pip install --no-cache-dir -r /tmp/transkun.txt
+# Item L23h2: MT3 in its own Python 3.10 (uv's build, as L23h measured it: transformers 4.18 has no wheels for the
+# system's 3.12), with the versions of mt3.txt and PyTorch 2.5.1 for the processor, without TensorFlow (mt3_logmel.py).
+RUN python3 -m venv /opt/uv && /opt/uv/bin/pip install --no-cache-dir uv==0.14.0 \
+    && UV_PYTHON_INSTALL_DIR=/opt/python /opt/uv/bin/uv python install 3.10 \
+    && UV_PYTHON_INSTALL_DIR=/opt/python /opt/uv/bin/uv venv --seed --python 3.10 /opt/mt3 \
+    && /opt/mt3/bin/pip install --no-cache-dir torch==2.5.1+cpu --index-url https://download.pytorch.org/whl/cpu \
+    && /opt/mt3/bin/pip install --no-cache-dir -r /tmp/mt3.txt && rm -rf /opt/uv /root/.cache
+COPY --from=mt3src /mr-mt3 /opt/mt3/src
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 # /feedback: what went wrong, in words (L23g); a volume of Coolify there keeps it from one image to the next.
 RUN useradd --create-home conv && mkdir /work /feedback && chown conv /work /feedback && chmod 700 /feedback
 COPY --chmod=755 run-engine.sh /app/
-COPY server.mjs config.mjs address.mjs files.mjs queue.mjs feedback.mjs probe.py transkun_run.py /app/
+COPY server.mjs config.mjs address.mjs files.mjs queue.mjs feedback.mjs probe.py transkun_run.py mt3_run.py mt3_logmel.py /app/
 USER conv
 ENV NODE_ENV=production WORK_DIR=/work FEEDBACK_DIR=/feedback PORT=8000 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
 EXPOSE 8000

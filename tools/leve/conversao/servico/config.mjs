@@ -26,6 +26,9 @@ export const ENGINES = {
     homr: { name: 'homr', version: '1.0.0', license: 'AGPL-3.0', source: 'https://github.com/liebharc/homr', reads: ['pdf', 'image'], gives: 'musicxml' },
     audiveris: { name: 'Audiveris', version: '5.11.0', license: 'AGPL-3.0', source: 'https://github.com/Audiveris/audiveris', reads: ['pdf'], gives: 'mxl' },
     transkun: { name: 'Transkun', version: '2.0.1', license: 'MIT', source: 'https://github.com/Yujia-Yan/Transkun', reads: ['audio'], gives: 'mid' },
+    // Item L23h2: audio that is not piano. MR-MT3's code (MIT) runs Google Magenta's MT3 checkpoint "mt3" (Apache-2.0).
+    mt3: { name: 'MT3', version: 'mt3 checkpoint, MR-MT3 826ea84', license: 'Apache-2.0 (MT3), MIT (MR-MT3)',
+        source: 'https://github.com/gudgud96/MR-MT3', model: 'https://github.com/magenta/mt3', reads: ['audio'], gives: 'mid' },
 };
 
 export function settings(env = process.env) {
@@ -76,6 +79,16 @@ export function settings(env = process.env) {
             homrPageS: n('HOMR_PAGE_S', 20),
             audiverisPageS: n('AUDIVERIS_PAGE_S', 13),
             transkunFactor: n('TRANSKUN_FACTOR', 1.7),
+            mt3Factor: n('MT3_FACTOR', 2),
+        },
+        // Item L23h2: the peak memory of each program (MB, measured on the VPS) and what the container has for them
+        // together (its 3 GB, less the service): the score lane and the audio lane run at once only when they fit.
+        memory: {
+            budget: n('MEMORY_BUDGET_MB', 2900),
+            homr: n('HOMR_MB', 1600),
+            audiveris: n('AUDIVERIS_MB', 1000),
+            transkun: n('TRANSKUN_MB', 1600),
+            mt3: n('MT3_MB', 1300),
         },
         // What went wrong, in the words of who rated a score "Bad" (L23g, feedback.mjs): kept in dir (a volume of
         // Coolify), up to perAddress a day for each address and perDay in all, maxBytes kept, for keepMonths. Read with

@@ -6257,3 +6257,79 @@ model and TensorFlow; greedy decoding gives the same MIDI with 2 and 16 threads,
   file; `gudgud96/MR-MT3` (MIT) builds on it (its `inference.py` and `contrib/` are kunato's, changed) and points to the same `mt3.pth` by hash (its LFS copy is
   gone; kunato's serves it). YourMT3 (GPL-3.0,
   weights' licence not stated) and MuScriptor (weights CC BY-NC 4.0) were not run.
+
+### L23h2: MT3 on the service, for all audio that is not piano (2026-12-21)
+
+**The log-mel without TensorFlow** (`tools/leve/conversao/servico/mt3_logmel.py`, numpy: TensorFlow's periodic Hann
+window, `pad_end` framing, FFT 2048, hop 128, its HTK mel matrix 512 x 1025 from 20 to 7600 Hz built the way `mel_ops`
+builds it in float32, and `log(max(x, 1e-5))`), against ddsp's `compute_logmel` (TensorFlow 2.15.1, L23h) on the same
+audio read the same way (ffmpeg to float WAV, then `librosa.load` at 16 kHz: equal to L23h's read), value by value, every
+segment of 256 frames (`mt3_logmel_compare.py`, in `Dockerfile.mt3`; MR-MT3's code at 826ea84 with the same weights):
+
+| audio | values | largest difference (where: the values) | above 1e-3 | notes, ddsp / numpy | the same notes |
+|---|---|---|---|---|---|
+| `piano` | 8.93 M | 0.0118 (bin 482: -10.110 / -10.122) | 7076 | 534 / 534 | yes |
+| `coral` | 2.64 M | 0.0061 (bin 20: -11.610 / -11.616) | 3 | 137 / 137 | yes |
+| `cordas` | 5.50 M | 0.00084 | 0 | 968 / 968 | yes |
+| `metais` | 3.13 M | 0.0027 (bin 509: -5.927 / -5.924) | 16 | 524 / 524 | yes |
+| `mix` | 3.13 M | 0.0028 (bin 509: -6.485 / -6.488) | 9 | 613 / 613 | yes |
+
+The mel matrix differs from TensorFlow's by 9.1e-5 at most and the window by 6e-8: the largest log differences are in
+quiet bins and in the top bins and change no token. With either log-mel the MIDI
+files are byte for byte L23h's (`.cache/conversao/mt3/out`), so the F1 of L23h stands: piano 94.8%, coral 89.4%, cordas
+90.2%, metais 53.1%, mix 56.0% (`mt3_compare.py --l23h2`).
+
+**Instruments made up** (MT3 gives 13 programs on `metais` and `mix`). `merge_programs` in `servico/mt3_run.py`: a
+program with fewer than 0.2 of the notes of the biggest goes to a kept program of its General MIDI family, else to the
+kept one nearest in median pitch; in the families that are one instrument played another way (pianos, organs, guitars,
+basses, synth leads and pads) all go to the biggest; and each program is one track (note_seq made a track per MT3
+instrument number: 13 tracks for 5 programs in the mix), same-pitch overlaps cut, no track names. Thresholds tried on
+L23h's MIDI (tracks, family F1):
+
+| | piano | coral | cordas | metais | mix |
+|---|---|---|---|---|---|
+| MT3 as it is | 1, 94.8% | 1 | 8, 73.5% | 13, 40.6% | 13, 37.5% |
+| 0.05 | 1 | 1 | 4, 76.5% | 7, 41.4% | 8, 37.6% |
+| 0.10 | 1 | 1 | 4, 76.5% | 5, 41.4% | 6, 37.6% |
+| 0.15 | 1 | 1 | 4, 76.5% | 3, 53.1% | 6, 37.6% |
+| 0.20 (chosen) to 0.30 | 1 | 1 | 4, 76.5% | 3, 53.1% | 5, 41.3% |
+
+With the tracks and overlaps tidied: onset F1 piano 94.8%, coral 89.4%, cordas 90.2%, metais 53.5%, mix 56.8%;
+family F1 cordas 76.5% (violin, viola, cello, string ensemble), metais 53.5% (trumpet, trombone, brass section), mix 42.0%
+(piano, strings, trumpet, trombone, brass section).
+
+**On the VPS** (`prova.mjs mt3`, through Cloudflare; MT3 in the service's image: MR-MT3 826ea84, Python 3.10 by uv,
+torch 2.5.1+cpu, no TensorFlow; 2 threads, `nice 19`, container 1.5 CPU and 3 GB):
+
+| audio | MT3 alone | x audio | estimate | peak of MT3 | container peak | VPS available, least | onset F1 | same notes as here (5 ms) |
+|---|---|---|---|---|---|---|---|---|
+| `piano`, 139.5 s | 115.1 s | 0.83 | 294 s | 971 MB | 1452 MB | 2689 MB | 94.8% | 534 of 534 |
+| `coral`, 41.3 s | 56.6 s | 1.37 | 98 s | 932 MB | 1388 MB | 2826 MB | 89.4% | 137 of 137 |
+| `cordas`, 85.9 s | 124.2 s | 1.45 | 187 s | 966 MB | 1471 MB | 2772 MB | 90.3% | 966 of 967 |
+| `metais`, 48.8 s | 109.7 s | 2.25 | 113 s | 955 MB | 1456 MB | 2812 MB | 53.5% | 516 of 520 |
+| `mix`, 48.8 s | 108.4 s | 2.22 | 113 s | 977 MB | 1388 MB | 2790 MB | 56.8% | 594 of 596 |
+
+"Same notes as here" is against MT3 run here with the same log-mel, merged by a copy of the service's merge working on
+the MIDI's rounded times: the few notes apart are same-pitch overlaps cut a tick differently. Without TensorFlow MT3's
+peak fell from 1246-1307 MB (L23h) to 932-977 MB. The estimate is 15 s + 2 s per second of audio (`MT3_FACTOR`).
+
+**Beside a photo** (`prova.mjs junto`: a real photo, `own-taint-so-honey-taint-so-p2/photos/01.jpg`, while MT3 converts
+`cordas`). The score lane (homr, Audiveris) and the audio lane (Transkun, MT3) each run one at a time, side by side
+when their memory fits (homr 1600 + MT3 1300 MB of 2900; homr and Transkun, 1600 + 1600, never together):
+
+| | photo, sent to score open | homr | MT3 `cordas` | container peak | VPS available, least |
+|---|---|---|---|---|---|
+| alone | 34.3 s | 31.8 s | 124.2 s | 1479 MB (photo) | 2530 MB |
+| together | 42.4 s (started after 1 s) | 37.5 s | 157.9 s | 2085 MB | 1853 MB |
+
+Before, one conversion at a time, the photo would have waited for MT3 (about 124 s) before its 34 s.
+
+**Through the app** (`tools/leve/conversao/mt3-app-measure.mjs`, `dist-leve/` at 127.0.0.1:4174 against
+`https://converter.melodraft.com`, Chrome 1600 x 1000): `cordas.wav` (28.9 MB, 85.9 s) from Convert to the open tab
+130.8 s, 4 staves (violin, viola, cello, strings), 6 pages; `coral.wav` (13.9 MB, 41.3 s) 55.8 s, 1 staff (voice). The
+app polls the job every 3 s, so no request waits for the conversion: Cloudflare's 100 s limit does not apply.
+
+**App weight** (`npm run build:leve`, `measure-app.mjs`, `triumph.mscz`): 3.76 MB and 49 requests before and after,
+app 314.8 / 314.7 KB (the dialog is loaded only when used). No longer in the build: `basic-pitch-nmp.onnx` (230 KB, 107 KB
+Brotli), `basicPitch.worker.js` (79 KB, 23 KB) and `ort-wasm-simd-threaded.wasm` (14.8 MB, 2.39 MB Brotli), which the
+first audio conversion downloaded. The dialog's chunk went from 105.4 to 104.8 KB.

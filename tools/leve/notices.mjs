@@ -37,9 +37,9 @@ const LIGHT = [
   { name: 'Unicode Character Database and CLDR data (in the tables taken from Qt)', license: 'Unicode-3.0', files: [] },
   { name: 'emoji-segmenter 0.4.0', license: 'Apache-2.0', note: 'Copyright 2019 Google LLC.', files: [] },
   { name: 'zlib 1.3', license: 'Zlib', note: 'Copyright (C) 1995-2023 Jean-loup Gailly and Mark Adler.', files: [] },
-  // Item L23e: File > Convert file…, audio that is not piano, converted on the device; downloaded only then.
-  { name: 'Basic Pitch 0.4.0 (its model, nmp.onnx, and how it makes notes, rewritten in TypeScript)', license: 'Apache-2.0', note: 'Copyright 2022 Spotify AB. Downloaded only to convert audio that is not piano.', files: ['leve/src/models/basic-pitch-NOTICE.txt'] },
-  { name: 'ONNX Runtime Web 1.31.1 (onnxruntime-web), with the libraries built into its WebAssembly', license: 'MIT', note: 'Downloaded only to convert audio that is not piano, or a PDF or images on a computer.', files: ['leve/src/models/onnxruntime-LICENSE.txt', 'leve/src/models/onnxruntime-ThirdPartyNotices.txt'] },
+  // (Item L23h2: Basic Pitch, which converted audio that is not piano on the device from L23e, is no longer downloaded:
+  // that audio goes to the service's MT3, below.)
+  { name: 'ONNX Runtime Web 1.31.1 (onnxruntime-web), with the libraries built into its WebAssembly', license: 'MIT', note: 'Downloaded only to convert a PDF or images on a computer.', files: ['leve/src/models/onnxruntime-LICENSE.txt', 'leve/src/models/onnxruntime-ThirdPartyNotices.txt'] },
   // Item L23a4: File > Convert file…, a PDF or images converted on a computer, by homr in the browser; downloaded only
   // then (tools/leve/homr-files.mjs). The texts come from the wheels and packages it downloads (tools/leve/homr-licenses/),
   // the weights' licence and CPython's from their repositories at the versions used, the MPL from mozilla.org.
@@ -54,6 +54,15 @@ const LIGHT = [
   { name: 'Pillow 12.2.0 (Pyodide\'s build)', license: 'MIT-CMU', note: 'Downloaded only to convert a PDF or images on a computer.', files: ['tools/leve/homr-licenses/pillow-LICENSE'] },
   { name: 'typing_extensions 4.15.0', license: 'PSF-2.0', note: 'Downloaded only to convert a PDF or images on a computer.', files: ['tools/leve/homr-licenses/typing_extensions-LICENSE'] },
   { name: 'PDFium (@embedpdf/pdfium 2.15.1, its WebAssembly build)', license: 'BSD-3-Clause and Apache-2.0 (PDFium); MIT (@embedpdf/pdfium)', note: 'Downloaded only to convert a PDF on a computer.', files: ['node_modules/@embedpdf/pdfium/LICENSE.pdfium', 'node_modules/@embedpdf/pdfium/LICENSE'] },
+];
+/** Item L23h2: what converts the files sent to Melodraft's conversion service (tools/leve/conversao/servico/), which
+ *  runs there and is not downloaded; its source is in this project's repository. */
+const SERVICE = [
+  { name: 'homr 1.0.0', license: 'AGPL-3.0-only, with the homr app permission', note: 'PDFs and images. Its text is above (homr in section 2).', files: [] },
+  { name: 'Audiveris 5.11.0', license: 'AGPL-3.0-only', note: 'PDFs with more pages than homr takes. https://github.com/Audiveris/audiveris', files: [] },
+  { name: 'Transkun 2.0.1', license: 'MIT', note: 'Piano audio. https://github.com/Yujia-Yan/Transkun', files: [] },
+  { name: 'MT3, its checkpoint "mt3" (converted to PyTorch)', license: 'Apache-2.0', note: 'Audio of any other instrument or voice. Copyright Google LLC (Magenta), https://github.com/magenta/mt3.', files: [] },
+  { name: 'MR-MT3 (commit 826ea84)', license: 'MIT (its code taken from MT3: Apache-2.0)', note: 'The code that runs MT3, https://github.com/gudgud96/MR-MT3.', files: ['tools/leve/mt3-licenses/MR-MT3-LICENSE'] },
 ];
 /** The standard texts the lists above name. */
 const STANDARD = ['Apache-2.0', 'BSD-3-Clause', 'GPL-3.0-only', 'LGPL-3.0-only', 'MIT', 'OFL-1.1', 'Unicode-3.0', 'Zlib'];
@@ -98,7 +107,9 @@ function build() {
   out.push(rule(), '3. The Emscripten runtime compiled into the program', rule(), '');
   for (const e of EMSCRIPTEN) out.push(`* ${e.name}`, `  Version: ${e.version}`, `  Licence: ${e.license}`, '');
 
-  out.push(rule(), '4. Licence texts and copyright notices', rule(), '');
+  out.push(rule(), '4. On Melodraft\'s conversion service, for File > Convert file… (it runs there: nothing of it is downloaded)', rule(), '');
+  for (const c of SERVICE) out.push(`* ${c.name}`, `  Licence: ${c.license}`, `  ${c.note}`, '');
+  out.push(rule(), '5. Licence texts and copyright notices', rule(), '');
   const section = (title, text) => {
     if (!text?.trim()) missing.push(title);
     else out.push(rule('-'), title, rule('-'), text.trimEnd(), '');
@@ -107,7 +118,7 @@ function build() {
     for (const file of c.files) section(`${c.name}: ${file}`, texts.get(`${c.name}: ${file}`));
     if (c.header) section(`${c.name}: the notice in ${c.header}`, texts.get(`${c.name}: the notice in ${c.header}`));
   }
-  for (const c of LIGHT) for (const file of c.files) section(`${c.name}: ${file.split('/').pop()}`, existsSync(join(root, file)) ? read(file) : '');
+  for (const c of [...LIGHT, ...SERVICE]) for (const file of c.files) section(`${c.name}: ${file.split('/').pop()}`, existsSync(join(root, file)) ? read(file) : '');
   for (const e of EMSCRIPTEN) section(`${e.name}: ${e.file}`, texts.get(`${e.name}: ${e.file}`));
   for (const id of STANDARD) section(`Licence text: ${id}`, texts.get(`License text: ${id}`));
   if (missing.length) throw new Error(`Missing licence texts:\n  ${missing.join('\n  ')}`);

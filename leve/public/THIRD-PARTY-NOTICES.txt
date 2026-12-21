@@ -293,13 +293,9 @@ Below: the libraries, fonts and sounds inside it, then the full text of each lic
   Licence: Zlib
   Copyright (C) 1995-2023 Jean-loup Gailly and Mark Adler.
 
-* Basic Pitch 0.4.0 (its model, nmp.onnx, and how it makes notes, rewritten in TypeScript)
-  Licence: Apache-2.0
-  Copyright 2022 Spotify AB. Downloaded only to convert audio that is not piano.
-
 * ONNX Runtime Web 1.31.1 (onnxruntime-web), with the libraries built into its WebAssembly
   Licence: MIT
-  Downloaded only to convert audio that is not piano, or a PDF or images on a computer.
+  Downloaded only to convert a PDF or images on a computer.
 
 * homr 1.0.0 (its Python code, with this project's changes, tools/leve/conversao/servico/homr_patch.py)
   Licence: AGPL-3.0-only, with the homr app permission (its text is below)
@@ -358,7 +354,31 @@ Below: the libraries, fonts and sounds inside it, then the full text of each lic
   Licence: Apache-2.0 WITH LLVM-exception
 
 ==============================================================================
-4. Licence texts and copyright notices
+4. On Melodraft's conversion service, for File > Convert file… (it runs there: nothing of it is downloaded)
+==============================================================================
+
+* homr 1.0.0
+  Licence: AGPL-3.0-only, with the homr app permission
+  PDFs and images. Its text is above (homr in section 2).
+
+* Audiveris 5.11.0
+  Licence: AGPL-3.0-only
+  PDFs with more pages than homr takes. https://github.com/Audiveris/audiveris
+
+* Transkun 2.0.1
+  Licence: MIT
+  Piano audio. https://github.com/Yujia-Yan/Transkun
+
+* MT3, its checkpoint "mt3" (converted to PyTorch)
+  Licence: Apache-2.0
+  Audio of any other instrument or voice. Copyright Google LLC (Magenta), https://github.com/magenta/mt3.
+
+* MR-MT3 (commit 826ea84)
+  Licence: MIT (its code taken from MT3: Apache-2.0)
+  The code that runs MT3, https://github.com/gudgud96/MR-MT3.
+
+==============================================================================
+5. Licence texts and copyright notices
 ==============================================================================
 
 ------------------------------------------------------------------------------
@@ -7976,41 +7996,6 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
-
-------------------------------------------------------------------------------
-Basic Pitch 0.4.0 (its model, nmp.onnx, and how it makes notes, rewritten in TypeScript): basic-pitch-NOTICE.txt
-------------------------------------------------------------------------------
-Basic Pitch
-Copyright 2022 Spotify AB
-
-This product includes software developed at
-Spotify AB (http://www.spotify.com/).
-
-This product includes software from Librosa (ISC).
-* Copyright (C) 2013--2017, librosa development team.
-
-This product includes software from mir_eval (MIT)
-* Copyright (C) 2014 Colin Raffel
-
-This product includes software from numpy (BSD)
-* Copyright (C) 2005-2022, NumPy Developers.
-
-This product includes software from pretty-midi (MIT)
-* Copyright (C) 2014 Colin Raffel
-
-This product includes software from resampy (ISC)
-* Copyright (C) 2016, Brian McFee
-
-This product includes software from scipy (BSD)
-* Copyright (C) 2001-2002 Enthought, Inc. 2003-2022, SciPy Developers
-
-This product includes software from tensorflow (Apache 2.0)
-* Copyright (C) 2019 Google, LLC <packages@tensorflow.org>
-
-The tests for `basic-pitch` include audio files from the
-Vocadito dataset liscened under Creative Commons
-Attribution 4.0 International. The dataset can be found at:
-https://zenodo.org/record/5578807#.YnRm5vPMKDU
 
 ------------------------------------------------------------------------------
 ONNX Runtime Web 1.31.1 (onnxruntime-web), with the libraries built into its WebAssembly: onnxruntime-LICENSE.txt
@@ -20406,6 +20391,31 @@ PDFium (@embedpdf/pdfium 2.15.1, its WebAssembly build): LICENSE
 MIT License
 
 Copyright (c) 2024 CloudPDF, Ji Chang
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+MR-MT3 (commit 826ea84): MR-MT3-LICENSE
+------------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2024 Hao Hao Tan, Kin Wai Cheuk, Taemin Cho, Wei-Hsiang Liao, Yuki Mitsufuji
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

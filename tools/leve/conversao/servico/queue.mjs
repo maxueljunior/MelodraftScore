@@ -1,10 +1,18 @@
-// Item L23b: the line of conversions (one runs at a time) and the limits per address: one conversion at a time
-// (waiting or running) and, per day (UTC), a number of conversions and of units (a page, or a minute of music begun).
-// Plain logic, with the clock passed in, so tests/unit/conversaoServico.test.ts can drive it.
+// Item L23b: the line of conversions and the limits per address: one conversion at a time (waiting or running) and, per
+// day (UTC), a number of conversions and of units (a page, or a minute of music begun). Plain logic, with the clock
+// passed in, so tests/unit/conversaoServico.test.ts can drive it.
+//
+// Item L23h2: two lanes, so a photo is not stuck behind a long audio file (MT3 takes up to about 20 minutes): the score
+// lane (homr, Audiveris) and the audio lane (Transkun, MT3) each run one conversion at a time, and the two run together
+// when their memory fits the container's (config.mjs, memory). In each lane the line keeps its order; a job that waits
+// for memory keeps its lane's place, so nothing behind it in that lane goes first.
 import { ServiceError } from './files.mjs';
 
 const dayOf = ms => new Date(ms).toISOString().slice(0, 10);
 const nextDay = ms => { const d = new Date(ms); d.setUTCHours(24, 0, 0, 0); return d.toISOString(); };
+
+export const LANES = { homr: 'score', audiveris: 'score', transkun: 'audio', mt3: 'audio' };
+const AUDIO = new Set(['transkun', 'mt3']);
 
 export class Jobs {
     constructor(settings, now = () => Date.now()) {
@@ -12,19 +20,35 @@ export class Jobs {
         this.now = now;
         this.all = new Map(); // id -> job
         this.line = []; // the waiting jobs, in order
-        this.running = null;
+        this.running = []; // at most one per lane
         this.days = new Map(); // address key -> { day, jobs, units }
     }
 
-    // Seconds this conversion should take on the VPS (L23b's measures; config.mjs).
+    // Seconds this conversion should take on the VPS (L23b's and L23h2's measures; config.mjs).
     estimate(job) {
         const sp = this.s.speed;
         if (job.engine === 'transkun') return sp.startS + job.seconds * sp.transkunFactor;
+        if (job.engine === 'mt3') return sp.startS + job.seconds * sp.mt3Factor;
         return sp.startS + job.pages * (job.engine === 'audiveris' ? sp.audiverisPageS : sp.homrPageS);
     }
 
     static units(job) {
-        return job.engine === 'transkun' ? Math.max(1, Math.ceil(job.seconds / 60)) : job.pages;
+        return AUDIO.has(job.engine) ? Math.max(1, Math.ceil(job.seconds / 60)) : job.pages;
+    }
+
+    memory(job) {
+        return this.s.memory[job.engine] ?? this.s.memory.budget;
+    }
+
+    // May `job` start while `others` run: its lane is free, and their memory and its own fit (one alone always may).
+    fits(job, others) {
+        if (others.some(o => LANES[o.engine] === LANES[job.engine])) return false;
+        return others.length === 0 || others.reduce((sum, o) => sum + this.memory(o), this.memory(job)) <= this.s.memory.budget;
+    }
+
+    // Do a and b keep each other from running: the same lane, or more memory together than there is.
+    clash(a, b) {
+        return LANES[a.engine] === LANES[b.engine] || this.memory(a) + this.memory(b) > this.s.memory.budget;
     }
 
     today(key) {
@@ -45,7 +69,7 @@ export class Jobs {
     }
 
     active(key) {
-        let n = this.running && this.running.key === key ? 1 : 0;
+        let n = this.running.filter(j => j.key === key).length;
         for (const j of this.line) if (j.key === key) n++;
         return n;
     }
@@ -86,24 +110,34 @@ export class Jobs {
         return job;
     }
 
-    // The next job to run. A waiting job nobody asked about for abandonS (the page was closed) is dropped.
+    // The jobs that may start now, in the line's order (each lane keeps its order; see fits). A waiting job nobody asked
+    // about for abandonS (the page was closed) is dropped.
     takeNext() {
-        while (this.line.length) {
-            const job = this.line.shift();
+        const started = [];
+        const held = new Set(); // lanes whose first waiting job cannot start yet
+        for (const job of [...this.line]) {
+            const lane = LANES[job.engine];
+            if (held.has(lane)) continue;
+            if (!this.fits(job, this.running)) {
+                held.add(lane);
+                continue;
+            }
+            this.line.splice(this.line.indexOf(job), 1);
             if (this.now() - job.lastSeen > this.s.abandonS * 1000) {
                 this.finish(job, 'cancelled', { reason: 'abandoned' });
                 continue;
             }
             job.state = 'running';
             job.started = this.now();
-            this.running = job;
-            return job;
+            this.running.push(job);
+            started.push(job);
         }
-        return null;
+        return started;
     }
 
     finish(job, state, extra = {}) {
-        if (this.running === job) this.running = null;
+        const r = this.running.indexOf(job);
+        if (r >= 0) this.running.splice(r, 1);
         const i = this.line.indexOf(job);
         if (i >= 0) this.line.splice(i, 1);
         job.state = state;
@@ -112,20 +146,62 @@ export class Jobs {
         return job;
     }
 
-    // How many run before this one (the running one included) and in how many seconds it should start.
-    wait(job) {
+    // When each waiting job should start, in seconds from now, by the estimates: the line played forward, with the rules
+    // of takeNext. `extra`: a job not in the line yet, put at its end (what /health tells a newcomer).
+    schedule(extra) {
+        const now = this.now();
+        // (what runs past its estimate is taken as ending in a second)
+        let active = this.running.map(job => ({ job, end: Math.max(1, this.estimate(job) - (now - job.started) / 1000) }));
+        const waiting = extra ? [...this.line, extra] : [...this.line];
+        const starts = new Map();
+        let t = 0;
+        while (waiting.length) {
+            active = active.filter(a => a.end > t);
+            const held = new Set();
+            for (const job of [...waiting]) {
+                const lane = LANES[job.engine];
+                if (held.has(lane)) continue;
+                if (!this.fits(job, active.map(a => a.job))) {
+                    held.add(lane);
+                    continue;
+                }
+                starts.set(job, t);
+                active.push({ job, end: t + this.estimate(job) });
+                waiting.splice(waiting.indexOf(job), 1);
+            }
+            if (!waiting.length) break;
+            t = Math.min(...active.map(a => a.end));
+        }
+        return starts;
+    }
+
+    // How many run or wait before this one in its way (its lane, or what it cannot run beside), and in how many seconds
+    // it should start.
+    wait(job, starts = this.schedule()) {
         const i = this.line.indexOf(job);
         if (i < 0) return { ahead: 0, wait_s: 0 };
-        let wait = 0;
-        if (this.running) wait += Math.max(0, this.estimate(this.running) - (this.now() - this.running.started) / 1000);
-        for (let k = 0; k < i; k++) wait += this.estimate(this.line[k]);
-        return { ahead: i + (this.running ? 1 : 0), wait_s: Math.round(wait) };
+        const before = [...this.running, ...this.line.slice(0, i)];
+        return { ahead: before.filter(o => this.clash(o, job)).length, wait_s: Math.round(starts.get(job) ?? 0) };
+    }
+
+    // What /health says of each lane: what waits and runs in it, and the wait of a newcomer (a page, or a minute of music).
+    lanes() {
+        const out = {};
+        for (const [lane, engine] of [['score', 'homr'], ['audio', 'mt3']]) {
+            const probe = { engine, pages: 1, seconds: 60 };
+            out[lane] = {
+                queued: this.line.filter(j => LANES[j.engine] === lane).length,
+                running: this.running.filter(j => LANES[j.engine] === lane).length,
+                wait_s: Math.round(this.schedule(probe).get(probe) ?? 0),
+            };
+        }
+        return out;
     }
 
     status(job) {
         const out = { id: job.id, state: job.state, engine: job.engine, kind: job.category, units: job.units,
             estimate_s: Math.round(this.estimate(job)) };
-        if (job.engine === 'transkun') out.seconds = Math.round(job.seconds * 10) / 10;
+        if (job.category === 'audio') out.seconds = Math.round(job.seconds * 10) / 10;
         else out.pages = job.pages;
         if (job.state === 'queued') Object.assign(out, this.wait(job));
         if (job.state === 'running') out.elapsed_s = Math.round((this.now() - job.started) / 1000);

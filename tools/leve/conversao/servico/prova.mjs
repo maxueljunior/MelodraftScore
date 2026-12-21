@@ -12,6 +12,13 @@
 //       the other sites of the VPS (the list comes from Coolify): status and time, to run before, during and after.
 //   node tools/leve/conversao/servico/prova.mjs foto <image> <reference.musicxml>
 //       one image (a real photo, L23d) through homr, with its note against the reference.
+//   node tools/leve/conversao/servico/prova.mjs mt3 [names...]
+//       L23h2: the four demos' WAV and L23h's mix through MT3, one after the other: the time of each, the container's
+//       peak, its note (mt3_compare.py's, evalnotes.py), and the same notes as MT3 here with the same log-mel
+//       (.cache/conversao/mt3/l23h2/merged, written from mt3_logmel_compare.py's MIDI with the service's merge).
+//   node tools/leve/conversao/servico/prova.mjs junto [audio]
+//       L23h2: a photo through homr alone, then the same photo while MT3 converts a long audio file (the cordas demo by
+//       default): the photo's time each way, and the container's peak with both running.
 // Needs .cache/conversao/ from L23a (ref/, homr-rec/, transkun-rec/, the Python of pyt/). Writes .cache/conversao/servico/.
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -216,7 +223,75 @@ async function foto([image, reference]) {
     fs.appendFileSync(path.join(out, 'fotos.jsonl'), JSON.stringify(entry) + '\n');
 }
 
+// L23h2: MT3 on the service.
+const MT3_AUDIOS = { piano: 'ref/piano.wav', coral: 'ref/coral.wav', cordas: 'ref/cordas.wav', metais: 'ref/metais.wav', mix: 'mt3/data/mix.wav' };
+const MT3_REFS = { piano: 'ref/piano.mid', coral: 'ref/coral.mid', cordas: 'ref/cordas.mid', metais: 'ref/metais.mid', mix: 'mt3/data/mix_ref.mid' };
+
+async function convert(file, engine, label) {
+    const data = fs.readFileSync(file);
+    const t = Date.now();
+    const sent = await send([[data, path.basename(file)]], engine);
+    console.log(`${label}: ${sent.status} in ${sent.upload_s} s`, sent.body?.error || '');
+    if (sent.status !== 202) return { refused: sent.body };
+    let started = null;
+    const job = await wait(sent.body.id, b => {
+        if (b.state === 'running' && started === null) started = (Date.now() - t) / 1000;
+        console.log(`  ${label} ${b.state}${b.ahead !== undefined ? ', ahead ' + b.ahead + ', wait ' + b.wait_s + ' s' : ''}${b.estimate_s ? ', estimate ' + b.estimate_s + ' s' : ''}`);
+    });
+    const entry = { label, engine, when: new Date().toISOString(), upload_s: sent.upload_s, started_after_s: started,
+        total_s: (Date.now() - t) / 1000, seconds: job.seconds, pages: job.pages, estimate_s: job.estimate_s, state: job.state, error: job.error, stats: job.stats };
+    if (job.state === 'done') {
+        const r = await fetch(`${SITE}/jobs/${job.id}/result`, { headers: UA });
+        entry.data = Buffer.from(await r.arrayBuffer());
+        entry.result = job.result.name;
+    }
+    return entry;
+}
+
+async function mt3(names) {
+    const dir = path.join(out, 'mt3');
+    fs.mkdirSync(dir, { recursive: true });
+    const rows = [];
+    for (const name of names.length ? names : Object.keys(MT3_AUDIOS)) {
+        const entry = await convert(path.join(cache, MT3_AUDIOS[name]), 'mt3', `mt3 ${name}`);
+        if (entry.data) {
+            const target = path.join(dir, `${name}.mid`);
+            fs.writeFileSync(target, entry.data);
+            delete entry.data;
+            entry.note = py(path.join(root, 'tools/leve/conversao/evalnotes.py'), path.join(cache, MT3_REFS[name]), target);
+            entry.same_as_here = py(path.join(here, 'compare_midi.py'), target, path.join(cache, 'mt3/l23h2/merged', `${name}.mid`));
+        }
+        console.log(JSON.stringify(entry));
+        rows.push(entry);
+        fs.writeFileSync(path.join(dir, 'mt3.json'), JSON.stringify(rows, null, 1));
+    }
+}
+
+async function junto([audio]) {
+    const photo = path.join(cache, 'photos/scans/own-taint-so-honey-taint-so-p2/photos/01.jpg');
+    const long = path.join(cache, audio ? MT3_AUDIOS[audio] : MT3_AUDIOS.cordas);
+    const alone = await convert(photo, undefined, 'photo alone');
+    delete alone.data;
+    console.log(JSON.stringify(alone));
+    const sound = convert(long, 'mt3', 'mt3 beside');
+    // (the photo goes once MT3 runs)
+    for (let i = 0; i < 120; i++) {
+        await sleep(5000);
+        const h = await get('/health');
+        if (h.body?.audio?.running) break;
+    }
+    await sleep(10000);
+    const beside = await convert(photo, undefined, 'photo beside MT3');
+    delete beside.data;
+    console.log(JSON.stringify(beside));
+    const music = await sound;
+    delete music.data;
+    console.log(JSON.stringify(music));
+    fs.mkdirSync(out, { recursive: true });
+    fs.appendFileSync(path.join(out, 'junto.jsonl'), JSON.stringify({ when: new Date().toISOString(), alone, beside, music }) + '\n');
+}
+
 const [what, ...rest] = process.argv.slice(2);
-const run = { demos: () => demos(rest.length ? rest : ['homr', 'transkun']), limites, diario, vizinhos, foto: () => foto(rest) }[what];
-if (!run) { console.error('prova.mjs demos|limites|diario|vizinhos|foto'); process.exit(2); }
+const run = { demos: () => demos(rest.length ? rest : ['homr', 'transkun']), limites, diario, vizinhos, foto: () => foto(rest), mt3: () => mt3(rest), junto: () => junto(rest) }[what];
+if (!run) { console.error('prova.mjs demos|limites|diario|vizinhos|foto|mt3|junto'); process.exit(2); }
 await run();
