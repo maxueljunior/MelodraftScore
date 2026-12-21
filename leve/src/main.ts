@@ -340,6 +340,8 @@ interface OpenScore {
   noteInput?: string;
   /** Item L23n: the photos or the PDF it was converted from, for the pane next to the score (original.ts). */
   original?: import('./original').Original;
+  /** Item L23o: the notes the converter was least sure of, to check (doubtBar.ts). */
+  review?: import('./doubtBar').Review;
 }
 const scores: OpenScore[] = [];
 let current: OpenScore | null = null;
@@ -554,6 +556,7 @@ async function openFile(
   handleSize?: number,
   converted = false,
   original?: import('./original').Original,
+  review?: import('./doubtBar').Review,
 ): Promise<void> {
   const suffix = suffixOf(name);
   // Item L23c: a PDF, an image or an audio file is converted first (the desktop's ConvertFileToScoreScenario::
@@ -673,6 +676,7 @@ async function openFile(
       scroll: [0, 0],
       thumbDone: false,
       original,
+      review,
     };
     // Opening changed the file's mixer (a Muse Sounds sound became MS Basic, item L5q): not saved, outside the undo
     // stack, as the desktop's ProjectAudioSettings marks it; the mixer goes with the tab like a changed one
@@ -1095,6 +1099,7 @@ function activate(score: OpenScore, textEnded = false): Promise<void> {
     current = score;
     score.used = ++shownCount;
     showOriginal();
+    showReview();
     if (!score.zoom) {
       // The score area shown first, so the default zoom fits the view as it will be
       app.dataset.area = 'score';
@@ -1148,6 +1153,7 @@ function showTitleAgain(score: OpenScore): void {
 function showTitle(score: OpenScore): void {
   const part = partShown(score);
   showWindowTitle(score);
+  if (score === current) showReview();
   $('#score-title').textContent = part ? t('partOf', part, score.shown) : `${t('score')}: ${score.shown}`;
   const name = part ? `${score.name} – ${part}` : score.name;
   setStatus(score.sizes.length === 1 ? `${name}: ${t('pageCount1')}` : `${name}: ${t('pagesCount', score.sizes.length)}`);
@@ -2615,6 +2621,7 @@ function dropScore(score: OpenScore): void {
     } else {
       view.clear();
       showOriginal();
+      showReview();
       heldByEngine({ open: 0, kept: [], usedMB: 0 });
       // No score left: the audio engine goes at once (item L5v), and every score the engine held.
       void engine.request('close', {}).finally(() => void releaseAudio(true));
@@ -3177,7 +3184,9 @@ const convertHost: import('./convertFile').ConvertHost = {
     const id = `convert\u0000${file.name}\u0000${Date.now()}`;
     // Item L23n: what it was converted from, next to it (without it when the pane does not come)
     const original = from && (await loadOriginal().then(({ makeOriginal }) => makeOriginal(from.files, from.kind), () => undefined));
-    await openFile(file, file.name, id, Date.now(), undefined, undefined, false, undefined, true, original);
+    // Item L23o: and the notes the converter was least sure of, to check
+    const review = await loadReview(file).catch(() => undefined);
+    await openFile(file, file.name, id, Date.now(), undefined, undefined, false, undefined, true, original, review);
     return scores.some((s) => s.id === id);
   },
   tell,
@@ -3412,7 +3421,7 @@ let piano: import('./pianoKeyboard').PianoKeyboard | null = null;
  *  (style.css's --dock). */
 const dockWatch = new ResizeObserver(() => {
   let height = 0;
-  for (const band of [drumset?.el, piano?.el, scoreTimeline?.el]) if (band && !band.hidden) height += band.offsetHeight;
+  for (const band of [drumset?.el, piano?.el, scoreTimeline?.el, doubtBar?.el]) if (band && !band.hidden) height += band.offsetHeight;
   // (item L10n: and the Navigator's, when it is under the score)
   if (scoreNavigator?.under) height += scoreNavigator.el.offsetHeight;
   document.documentElement.style.setProperty('--dock', `${height}px`);
@@ -3555,6 +3564,74 @@ function setOriginalOpen(open: boolean): void {
 }
 originalButton.title = t('original');
 originalButton.addEventListener('click', () => setOriginalOpen(!current?.original?.open));
+
+// Item L23o: the notes the converter was least sure of (doubtBar.ts), ringed on the pages, with the band under the score
+// that goes through them. Downloaded when a converted file says how sure it was of its notes. The rail's button closes
+// it and opens it again.
+let doubtBar: import('./doubtBar').DoubtBar | null = null;
+const doubtsButton = $<HTMLButtonElement>('#rail-doubts');
+/** A look at the score by the plugins' interface (leveplugins.cpp), or a selection by it, in turn with the actions; null
+ *  when it can't be: another score, a part, or a text being edited, which it would end. */
+function askScore(source: string, select = false): Promise<unknown> {
+  const score = current;
+  const run = selectionQueue.then(async () => {
+    if (!score || score !== current || score.parts.view >= 0 || view.textShown) return null;
+    await currentInEngine();
+    if (score !== current || inEngineScore() !== score) return null;
+    const args = JSON.stringify({ source: '', func: '__leveAsk', accept: source, ids: { out: { value: null } } });
+    const result = await engine.request('action', { code: 'plugin-run', args, view: view.noteInputView(), errors: errorsState() });
+    if (score !== current) return null;
+    if (result.edit) notationEdited(score, result.edit.op, result.edit.shown);
+    if (select) applySelection(result.selection);
+    return (result.pluginIds?.out as { value?: unknown } | undefined)?.value ?? null;
+  });
+  selectionQueue = run.then(() => {}, () => {});
+  return run;
+}
+async function loadReview(file: File): Promise<import('./doubtBar').Review | undefined> {
+  const bytes = await file.arrayBuffer();
+  // (what the converters write: doubts.ts)
+  if (!/<!-- sure: |MDcf/.test(new TextDecoder('latin1').decode(bytes))) return undefined;
+  const [{ DoubtBar, makeReview }, { NOTES, noteScript, readNotes }] = await Promise.all([import('./doubtBar'), import('./doubtNotes')]);
+  if (!doubtBar) {
+    doubtBar = new DoubtBar({
+      view,
+      timeline: async () => {
+        const score = current;
+        if (!score || score.parts.view >= 0) return null;
+        await currentInEngine();
+        return score === current && inEngineScore() === score ? engine.request('timeline', {}) : null;
+      },
+      notes: async (measures) => readNotes(await askScore(NOTES(measures))),
+      select: async (note) => {
+        await askScore(noteScript(note), true);
+        view.showRect(note.page, note.x - 4 * note.space, note.y - 6 * note.space, note.w + 8 * note.space, note.h + 12 * note.space);
+      },
+      close: () => {
+        setReviewOpen(false);
+        doubtsButton.focus();
+      },
+    });
+    app.append(doubtBar.el);
+    dockWatch.observe(doubtBar.el);
+    doubtsButton.setAttribute('aria-controls', 'doubts');
+  }
+  return makeReview(bytes) ?? undefined;
+}
+/** The notes to check of the score shown, when it has any and they are not closed; its parts have none. */
+function showReview(): void {
+  const review = current && current.parts.view < 0 ? current.review : undefined;
+  doubtsButton.hidden = !review;
+  doubtsButton.setAttribute('aria-expanded', String(!!review?.open));
+  doubtBar?.show(review?.open ? review : null);
+}
+function setReviewOpen(open: boolean): void {
+  if (!current?.review) return;
+  current.review.open = open;
+  showReview();
+}
+doubtsButton.title = t('doubts');
+doubtsButton.addEventListener('click', () => setReviewOpen(!current?.review?.open));
 
 {
   const { title, shortcut } = action('toggle-timeline');

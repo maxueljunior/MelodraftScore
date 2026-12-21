@@ -451,7 +451,7 @@ describe('the image Coolify builds', () => {
     const text = inlineDockerfile();
     const dir = 'tools/leve/conversao/servico';
     const names = ['homr.txt', 'transkun.txt', 'mt3.txt', 'basicpitch.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs',
-      'queue.mjs', 'feedback.mjs', 'probe.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py'];
+      'queue.mjs', 'feedback.mjs', 'probe.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py', 'confidence.py'];
     for (const name of names) {
       const file = fs.readFileSync(path.join(dir, name), 'utf8').replace(/\r\n/g, '\n');
       let body: string;

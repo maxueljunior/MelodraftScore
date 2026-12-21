@@ -165,14 +165,20 @@ function place(read: Read[], from: number, staves: number): System | null {
     above = band ?? above;
   }
 
-  // The barlines: half way between the last notes of a measure and the first of the next; the measures without a
-  // position between them share what is left
+  // The barlines: between the last notes of a measure and the first of the next; the measures without a position between
+  // them share what is left
   const edges: number[] = [];
   const gaps: number[] = [];
   for (let k = 0; k + 1 < known.length; k += 1) {
     const [a, b] = [known[k], known[k + 1]];
     const [low, high] = between(across.slice(0, a + 1).flat(), across.slice(b).flat());
-    for (let i = a; i < b; i += 1) edges[i + 1] = low + ((high - low) * (i - a + 0.5)) / (b - a);
+    // (a barline is close to the note after it, and far from a long one before it: a little before where most staves
+    // begin the measure, since one position in a few is off; measured in L23o)
+    if (b === a + 1) {
+      const firsts = [...read[b].notes.values()].map(([[x]]) => x).sort((p, q) => p - q);
+      edges[b] = Math.max((low + high) / 2, firsts[(firsts.length - 1) >> 1] - pad / 2);
+    }
+    else for (let i = a; i < b; i += 1) edges[i + 1] = low + ((high - low) * (i - a + 0.5)) / (b - a);
     if (b === a + 1) gaps.push((high - low) / 2);
   }
   const margin = Math.max(pad, median(gaps));
@@ -260,4 +266,35 @@ export function relink(links: Links, before: Signature, after: Signature, near: 
   return change > 0
     ? [...links.slice(0, at), ...Array<null>(size).fill(null), ...links.slice(at)]
     : [...links.slice(0, at), ...links.slice(at + size)];
+}
+
+/** What follows the measures of a converted score while it is edited. */
+export interface Followed {
+  /** Which measure of the score as converted each measure of the score is. */
+  links?: Links;
+  signature?: Signature;
+  /** The links by the score they were of: an undo finds its own again. */
+  known: Map<string, Links>;
+  /** The first measure selected, before the last change. */
+  near: number;
+}
+/** The scores remembered for an undo. */
+const KNOWN = 200;
+
+/** The links of the score as it is now (`cells` is the Timeline's: a text per staff, a digit per measure, 1 with notes in
+ *  it and 2 selected); `measures`, how many it had when it was converted. */
+export function follow(followed: Followed, cells: string[], total: number, measures: number): Links {
+  const digit = (row: string, m: number) => Number(row[m] ?? 0);
+  const signature = Array.from({ length: total }, (_, m) => cells.map((row) => digit(row, m) & 1).join(''));
+  const key = signature.join();
+  followed.links ??= Array.from({ length: total }, (_, m) => (m < measures ? m : null));
+  if (followed.signature && followed.signature.length !== total) {
+    followed.links = followed.known.get(key) ?? relink(followed.links, followed.signature, signature, followed.near);
+  }
+  followed.signature = signature;
+  if (!followed.known.has(key) && followed.known.size >= KNOWN) followed.known.delete(followed.known.keys().next().value!);
+  followed.known.set(key, followed.links);
+  const near = signature.findIndex((_, m) => cells.some((row) => digit(row, m) & 2));
+  if (near >= 0) followed.near = near;
+  return followed.links;
 }

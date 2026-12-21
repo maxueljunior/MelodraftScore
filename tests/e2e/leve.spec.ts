@@ -803,6 +803,167 @@ test.describe('light version', () => {
     await phone.context.close();
   });
 
+  // Item L23o: the notes the converter was least sure of, ringed in the score and gone through by the band under it; with
+  // the service played here. The rings are of the page: not in what is saved nor printed.
+  test('marks the notes of a converted score to check, and goes through them', async ({ browser }) => {
+    test.setTimeout(120_000);
+    const xml = (sure: boolean) => {
+      const low = new Set(['0 0', '1 2', '2 1']);
+      const measures = [0, 1, 2, 3].map((m) => {
+        const start = m ? '' : '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>';
+        const notes = [0, 1, 2, 3].map(
+          (k) => `<note><pitch><step>${'CDEF'[k]}</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type>${sure ? `<!-- sure: ${low.has(`${m} ${k}`) ? 300 : 990} -->` : ''}</note>`,
+        );
+        return `<measure number="${m + 1}">${start}${notes.join('')}</measure>`;
+      });
+      return `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>A</part-name></score-part></part-list><part id="P1">${measures.join('')}</part></score-partwise>`;
+    };
+    const open = async (size: { width: number; height: number }, touch: boolean) => {
+      const context = await browser.newContext({ locale: 'pt-BR', viewport: size, isMobile: touch, hasTouch: touch });
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await withFileInput(page);
+      await page.addInitScript(() => delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker);
+      let result = '';
+      await page.route('https://converter.melodraft.com/**', (route) => {
+        const { pathname } = new URL(route.request().url());
+        const headers = { 'Access-Control-Allow-Origin': '*' };
+        const json = (status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', headers, body: JSON.stringify(body) });
+        if (pathname === '/health') return json(200, { ok: true, queued: 0, running: 0 });
+        if (pathname === '/jobs') return json(202, { id: 'j', state: 'queued', kind: 'image', units: 1, estimate_s: 1, ahead: 0, wait_s: 1 });
+        if (pathname === '/jobs/j') return json(200, { id: 'j', state: 'done', engine: 'homr' });
+        if (pathname === '/jobs/j/result') return route.fulfill({ status: 200, headers, body: result });
+        return json(404, { error: 'not_found' });
+      });
+      await start(page);
+      const photo = Buffer.from(
+        await page.evaluate(async () => {
+          const canvas = Object.assign(document.createElement('canvas'), { width: 600, height: 800 });
+          const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/png'));
+          return [...new Uint8Array(await blob.arrayBuffer())];
+        }),
+      );
+      const convert = async (name: string, music: string) => {
+        result = music;
+        if (await page.locator('.menu1').first().isVisible()) await page.locator('.menu1').first().click();
+        await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+        await page.getByRole('menuitem', { name: 'Convert file…' }).click();
+        const chooser = page.waitForEvent('filechooser');
+        await page.locator('#convert-dlg').getByRole('button', { name: 'Selecionar', exact: true }).click();
+        await (await chooser).setFiles({ name, mimeType: 'image/png', buffer: photo });
+        await page.locator('#convert-dlg').getByRole('button', { name: 'Converter', exact: true }).click();
+        await expect(page.locator('#convert-dlg')).toBeHidden({ timeout: 30_000 });
+      };
+      return { context, page, errors, convert };
+    };
+    const { context, page, errors, convert } = await open({ width: 1600, height: 1000 }, false);
+    const band = page.getByRole('region', { name: 'Notas para conferir' });
+    const rings = page.locator('.pages .doubt-ring');
+    const button = page.locator('#rail-doubts');
+    const status = page.locator('#status');
+
+    // Nothing to check when the converter did not say, or was sure of all: nothing downloaded either
+    await convert('certa.png', xml(false));
+    await expect(page.locator('#rail-original')).toBeVisible();
+    await expect(button).toBeHidden();
+    expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /doubt/.test(r.name)))).toBe(false);
+
+    await convert('duvida.png', xml(true));
+    await expect(band).toContainText('3 notas para conferir');
+    await expect(band).toContainText('Pode haver erros em outras, e notas faltando.');
+    await expect(rings).toHaveCount(3);
+    await expect(page.getByRole('button', { name: 'Desfazer' }).first()).toBeDisabled();
+
+    // Through them, each selected in the score, and round again
+    const next = band.getByRole('button', { name: 'Próxima nota para conferir' });
+    const right = band.getByRole('button', { name: 'Está certa' });
+    await expect(right).toHaveAttribute('aria-disabled', 'true');
+    await next.click();
+    await expect(band).toContainText('Nota 1 de 3 para conferir, compasso 1');
+    await expect(status).toContainText('Altura: C5');
+    await expect(page.locator('.doubt-ring.at')).toHaveCount(1);
+    // (the ring is around the note: a press in its middle selects it)
+    const ring = (await page.locator('.doubt-ring.at').boundingBox())!;
+    await page.mouse.click(ring.x + ring.width / 2, ring.y + ring.height / 2);
+    await expect(status).toContainText('Altura: C5');
+    await next.click();
+    await expect(band).toContainText('Nota 2 de 3 para conferir, compasso 2');
+    await expect(status).toContainText('Altura: E5');
+
+    // Corrected, its ring goes; undone, it comes back
+    await page.locator('#score').focus();
+    await page.keyboard.press('ArrowUp');
+    await expect(rings).toHaveCount(2);
+    await expect(band).toContainText('2 notas para conferir');
+    await page.keyboard.press('Control+Z');
+    await expect(rings).toHaveCount(3);
+    await expect(band).toContainText('Nota 2 de 3 para conferir');
+
+    // Said right, it goes to the next one
+    await right.click();
+    await expect(rings).toHaveCount(2);
+    await expect(band).toContainText('Nota 2 de 2 para conferir, compasso 3');
+    await expect(status).toContainText('Altura: D5');
+
+    // A measure written before them: they follow their notes
+    await page.locator('#score').focus();
+    const place = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.pages .doubt-ring')].at(-1)?.getAttribute('style') ?? '');
+    const was = await place();
+    expect(was).not.toBe('');
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('Insert');
+    await expect.poll(place).not.toBe(was);
+    await expect(rings).toHaveCount(2);
+    await page.keyboard.press('Control+Z');
+    await expect.poll(place).toBe(was);
+
+    // Closed by the band and opened again by the rail; the other tab has none
+    await band.getByRole('button', { name: 'Esconder as notas para conferir' }).click();
+    await expect(band).toBeHidden();
+    await expect(rings).toHaveCount(0);
+    await expect(button).toBeFocused();
+    await button.click();
+    await expect(rings).toHaveCount(2);
+    await page.getByRole('tab', { name: /certa/ }).click();
+    await expect(band).toBeHidden();
+    await expect(button).toBeHidden();
+    await expect(rings).toHaveCount(0);
+    await page.getByRole('tab', { name: /duvida/ }).click();
+    await expect(rings).toHaveCount(2);
+
+    // Saved, the notes have no color, and nothing says they were to check
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const files = unzipSync(readFileSync(await download.path()));
+    const mscx = strFromU8(files[Object.keys(files).find((f) => f.endsWith('.mscx'))!]);
+    expect(mscx).toContain('<pitch>76</pitch>');
+    expect(mscx).not.toMatch(/<color|sure:/);
+    // nor printed
+    await expect(rings).toHaveCount(2);
+    await page.evaluate(() => void (window.print = () => {}));
+    await page.keyboard.press('Control+P');
+    await expect(page.locator('#print-root .print-page')).toHaveCount(1);
+    await expect(page.locator('#print-root .doubt-ring')).toHaveCount(0);
+    await page.emulateMedia({ media: 'print' });
+    await expect(rings.first()).toBeHidden();
+    await page.emulateMedia({ media: null });
+    expect(errors).toEqual([]);
+    await context.close();
+
+    // On a phone, over the note's keys, within the screen
+    const phone = await open({ width: 390, height: 844 }, true);
+    await phone.convert('duvida.png', xml(true));
+    const there = phone.page.getByRole('region', { name: 'Notas para conferir' });
+    await there.getByRole('button', { name: 'Próxima nota para conferir' }).tap();
+    await there.getByRole('button', { name: 'Próxima nota para conferir' }).tap();
+    await expect(there).toContainText('Nota 2 de 3 para conferir, compasso 2');
+    await expect(phone.page.locator('.pages .doubt-ring')).toHaveCount(3);
+    expect(await phone.page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    expect(phone.errors).toEqual([]);
+    await phone.context.close();
+  });
+
   // Item L23i: with reduced motion the band stands at rest, the photo half read and half engraved
   test('the band of Convert file stands still with reduced motion', async ({ browser }) => {
     const context = await browser.newContext({ locale: 'pt-BR', reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });

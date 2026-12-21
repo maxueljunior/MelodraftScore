@@ -6367,3 +6367,39 @@ strings, 41.2 s, `l23k_mix.py`) 70.4 / 68.2, 47 s. Peak 2294 MB (MT3 alone 947 M
 `l23k_voz.py` (pitch within 50 cents, onset within 50 ms; mean of the two annotators; then 100 ms): MT3 19.1% (23.4%),
 its notes on piano, synths and others; Basic Pitch 0.4.0 49.1% (59.9%); Basic Pitch with one note at a time 49.5%
 (60.5%). MT3 ran 559 s for the 817 s of audio (here, 1.5 CPU). Moving voice to Basic Pitch is item L23k2.
+
+### L23o: the notes to check, and whether the marks hold the errors (2026-12-21)
+
+A note is wrong when the truth has no such note (homr: same place in the bar and pitch; audio: same pitch, onset within
+50 ms). "Holds": share of the errors that are marked. Limits chosen on set A, then run on set B. AUC: .5 is chance.
+
+| model | set | notes | wrong | AUC | marked | holds | wrong in marked / others |
+|---|---|---|---|---|---|---|---|
+| homr, `sure` < 800 | A | 7368 | 164 | .832 | 250 (3.4%) | 60% | 39% / 0.9% |
+| homr | B | 9703 | 130 | .717 | 340 (3.5%) | 19% | 7% / 1.1% |
+| Transkun, < 980 | A | 4911 | 52 | .941 | 83 (1.7%) | 58% | 36% / 0.5% |
+| Transkun | B | 5036 | 27 | .950 | 91 (1.8%) | 78% | 23% / 0.1% |
+| MT3, min(time, pitch) < .5 (not used) | demos | 2242 | 682 | .718 | 256 (11.4%) | 21% | 55% / 27% |
+| MT3 (not used) | A | 5489 | 2002 | .623 | 437 (8.0%) | 13% | 57% / 35% |
+| Basic Pitch, onset < .4 (not used) | vocadito 1-20 | 1033 | 28.1% | .687 | 20% | 31% | 43% / 24% |
+| Basic Pitch (not used) | vocadito 21-40 | 1031 | 30.5% | .677 | 15.8% | 18% | 36% / 30% |
+
+homr by kind of page, A: photo 10 wrong of 1934, 10% held; scan 28 wrong, 21%; dim 79 wrong, 81%; small 47 wrong, 57%.
+B: clean 59 wrong of 4838, 19% held (8% / 1.0%); degraded 71 of 4865, 20% (7% / 1.2%). Three passages of B (a wrong
+clef in `goldberg83_clean` and `metais1_deg`; a chord too many, repeated in five bars, in `Dawn1_deg`) are 59 of the 130 errors, 3 of them marked; without them (a
+split made after seeing the results) 71 wrong, 31% held, 7% / 0.5%, AUC .777. MT3 was not run on set B: A had settled it.
+Transkun by kind: A clean 4 wrong of 2435, poor 48 of 2476; B clean 1 of 2508, poor 26 of 2528.
+
+**The clock of the test audio.** First measured with one delay per recording, Transkun had 14.5% (A clean) and 15.7% (A
+poor) wrong and AUC .60. The offset to the reference grows in a line with time (`m68_09`: 9 ms at 0 s, 153 ms at 38 s,
+interquartile range 4 to 8 ms; `quartet_01`: -274 ms at 58 s): the synthesizer rounds the tempo. The tables above fit a
+delay (within 100 ms) and a rate (within 0.8%) to each recording; MT3 on A went from 44.6% to 36.5% wrong, demos 30.4%.
+
+**Transkun's confidence**: the marginal of its semi-CRF for a note of the key to start within two frames (46 ms);
+`start_marginals` equals the gradient of the package's `computeLogZ` to 4e-14 on random scores. `demo_piano` (139.5 s of
+audio, this computer, twice): 68.8 and 69.4 s before, 81.1 and 82.2 s now; peak 1756 and 1757 MB; the same MIDI apart
+from the events. The app's import of it with and without the events gives the same MusicXML.
+
+**The divisions of the original** (L23n's marks), against the barlines found in the rendered PDF, in staff spaces, median
+distance before / now: metais 2.92 / 0.73 (20 divisions; over one space 18 / 8), coral 1.23 / 0.33 (14; 10 / 2), cordas
+0.54 / 0.55 (22; 6 / 5), piano 2.67 / 1.14 (26; 17 / 18).

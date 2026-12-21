@@ -23,13 +23,13 @@ describe('the places of the measures', () => {
     ),
   );
 
-  it('are its systems, the columns between the notes and the staves of every part', () => {
+  it('are its systems, the columns just before the notes that begin each measure and the staves of every part', () => {
     const places = readPlaces(xml, true)!;
     expect(places.measures).toBe(3);
     expect(places.staves).toBe(3);
     expect(places.systems.map((s) => s.columns.map((c) => c.measure))).toEqual([[0, 1], [2]]);
-    expect(places.systems[0].columns[0].right).toBe(220);
-    expect(places.systems[0].columns[1].left).toBe(220);
+    expect(places.systems[0].columns[0].right).toBe(249);
+    expect(places.systems[0].columns[1].left).toBe(249);
     expect(placeAt(places, 0, 150, 105)).toEqual({ measure: 0, staff: 0 });
     expect(placeAt(places, 0, 250, 300)).toEqual({ measure: 1, staff: 2 });
     expect(placeAt(places, 0, 200, 600)).toEqual({ measure: 2, staff: 1 });
@@ -56,7 +56,7 @@ describe('the places of the measures', () => {
     // (the third measure's third note is where the first measure is)
     const row = [0, 1, 2].map((m) => measure([0, 40, 80].map((x) => note([m === 2 && x === 80 ? 105 : 100 + m * 200 + x, 100])).join('')));
     const { columns } = readPlaces(score(part('P1', ...row)), true)!.systems[0];
-    expect(columns.map((c) => Math.round(c.left))).toEqual([columns[0].left, 240, 440].map(Math.round));
+    expect(columns.map((c) => Math.round(c.left))).toEqual([columns[0].left, 296, 496].map(Math.round));
   });
 
   it('share the space between two measures with one that has no position', () => {

@@ -64,7 +64,7 @@ RUN /opt/mt3/bin/pip install --no-cache-dir --no-deps -r /tmp/basicpitch.txt && 
     from basic_pitch.inference import predict; predict('/tmp/noise.wav')" \
     && rm -f /tmp/noise.wav && chown -R conv /opt/numba-cache
 COPY --chmod=755 run-engine.sh /app/
-COPY server.mjs config.mjs address.mjs files.mjs queue.mjs feedback.mjs probe.py transkun_run.py mt3_run.py mt3_logmel.py basicpitch_run.py /app/
+COPY server.mjs config.mjs address.mjs files.mjs queue.mjs feedback.mjs probe.py transkun_run.py mt3_run.py mt3_logmel.py basicpitch_run.py confidence.py /app/
 USER conv
 ENV NODE_ENV=production WORK_DIR=/work FEEDBACK_DIR=/feedback PORT=8000 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
 EXPOSE 8000

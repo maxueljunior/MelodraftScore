@@ -6,12 +6,12 @@
 // files live with the score's tab, in memory.
 import './original.css';
 import { ot } from './originalTexts';
-import { placeAt, readPlaces, relink, shapesOf, type Links, type Places, type Quad, type Signature } from './originalPlaces';
+import { follow, placeAt, readPlaces, shapesOf, type Followed, type Places, type Quad } from './originalPlaces';
 import type { PdfAnswer, PdfRequest } from './pdfPages.worker';
 import type { TimelineData } from './protocol';
 
 /** The original of a score, kept with its tab. */
-export interface Original {
+export interface Original extends Followed {
   files: File[];
   kind: 'pdf' | 'image';
   open: boolean;
@@ -19,13 +19,6 @@ export interface Original {
   scroll: [left: number, top: number];
   /** Read from the MusicXML the first time; null when it has no positions. */
   places?: Places | null;
-  /** Which measure of the original each measure of the score is, as the score is edited. */
-  links?: Links;
-  signature?: Signature;
-  /** The links by the score they were of: an undo finds its own again. */
-  known: Map<string, Links>;
-  /** The first measure selected, before the last change. */
-  near: number;
 }
 export const makeOriginal = (files: File[], kind: 'pdf' | 'image'): Original => ({
   files,
@@ -36,8 +29,6 @@ export const makeOriginal = (files: File[], kind: 'pdf' | 'image'): Original => 
   known: new Map(),
   near: 0,
 });
-/** The scores remembered for an undo. */
-const KNOWN = 200;
 
 export interface OriginalHost {
   /** The score's measures and what is selected (the Timeline's), or null when it is not the one shown. */
@@ -337,32 +328,21 @@ export class OriginalPane {
     if (!this.sheets.length) return;
     const total = data.measures.length;
     const digit = (row: string, m: number) => Number(row[m] ?? 0);
-    const signature = Array.from({ length: total }, (_, m) => data.cells.map((row) => digit(row, m) & 1).join(''));
-    const key = signature.join();
-    original.links ??= Array.from({ length: total }, (_, m) => (m < places.measures ? m : null));
-    if (original.signature && original.signature.length !== total) {
-      original.links = original.known.get(key) ?? relink(original.links, original.signature, signature, original.near);
-    }
-    original.signature = signature;
-    if (!original.known.has(key) && original.known.size >= KNOWN) original.known.delete(original.known.keys().next().value!);
-    original.known.set(key, original.links);
+    const links = follow(original, data.cells, total, places.measures);
 
     // The staves are the image's own while the score has as many of them; otherwise the whole measure is marked
     const same = data.staves.length === places.staves;
     const shapes = new Map<number, Quad[]>();
     let first: { page: number; quad: Quad } | null = null;
-    let near = -1;
     for (let m = 0; m < total; m += 1) {
       const staves = new Set(data.cells.flatMap((row, s) => (digit(row, m) & 2 ? [s] : [])));
       if (!staves.size) continue;
-      if (near < 0) near = m;
-      const at = original.links[m];
+      const at = links[m];
       const shape = at === null || at === undefined ? null : shapesOf(places, at, same ? staves : undefined);
       if (!shape?.quads.length) continue;
       first ??= { page: shape.page, quad: shape.quads[0] };
       shapes.set(shape.page, [...(shapes.get(shape.page) ?? []), ...shape.quads]);
     }
-    if (near >= 0) original.near = near;
     const { pressed } = this;
     this.pressed = false;
     const now = JSON.stringify([...shapes]);

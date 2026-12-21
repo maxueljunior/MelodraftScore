@@ -36,6 +36,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   selection: 'Selección',
   piano: 'Piano',
   original: 'Original',
+  doubts: 'Revisar',
   closePanel: 'Cerrar el panel',
   panelOptions: 'Más opciones',
   resizeBand: 'Cambiar la altura',

@@ -543,6 +543,11 @@ export class ScoreView {
     return { left: slot.canvas.offsetLeft + x * css, top: slot.canvas.offsetTop + y * css, width: w * css, height: h * css };
   }
 
+  /** Item L23o: an element over the pages, whose content is placed by pageBox; it stays until the view shows other pages. */
+  layOver(el: HTMLElement): void {
+    if (el.parentElement !== this.pages) this.pages.append(el);
+  }
+
   /** Item L9k2: the point of the window at (x, y) of page `index`, in the units of its draw commands (pointAt's
    *  inverse), null when the page has no place. */
   clientPoint(index: number, x: number, y: number): { x: number; y: number } | null {

@@ -1,5 +1,6 @@
 # Items L23d, L23d3 and L23m: small changes to homr 1.0.0 (AGPL-3.0, https://github.com/liebharc/homr), applied after
-# pip installs it (L23m's are at the end: the page of a photo straightened, and the title and composer):
+# pip installs it (L23m's, L23n's and L23o's are at the end: the page of a photo straightened, the title and composer,
+# where each page begins, and how sure homr was of each note):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -604,6 +605,54 @@ MAIN_L23N = [
 '''),
 ]
 
+# Item L23o (docs/LEVE-REGISTRO.md, L23o): the app marks the notes homr was least sure of, to check only them. The
+# decoder writes a note as five choices (rhythm, pitch, accidental, staff, plus the ones that don't change the note), each
+# the likeliest: the note's confidence is the product of the probabilities of the first four, times the lesser of the
+# rhythm's of the symbols before and after it (where a symbol was missed, its neighbours are unsure). A rhythm's is
+# counted out of 0.9, which is as sure as homr gets of one (it was trained with smoothed labels). It goes after the
+# note's position, <!-- sure: 0 to 1000 -->; the app has the limit (leve/src/doubts.ts). The music is the same.
+MARK_L23O = '# Melodraft L23o'
+
+DECODER_L23O = [
+    ('            symbols.append(symbol)\n', '''            # Melodraft L23o: how sure the decoder was of the symbol, and of the rhythms around it
+            rhythm_sure = min(1.0, _probability(rhythmsp) / 0.9)
+            symbol.melodraft_sure = [
+                rhythm_sure * _probability(pitchsp) * _probability(liftsp) * _probability(positionsp),
+                symbols[-1].melodraft_sure[-1] if symbols else 1.0,
+                1.0,
+                rhythm_sure,
+            ]
+            if symbols:
+                symbols[-1].melodraft_sure[2] = rhythm_sure
+            symbols.append(symbol)
+'''),
+    ('class ScoreDecoder', '''def _probability(output: NDArray) -> float:  # Melodraft L23o
+    """The probability of the choice made: the largest of the last step's."""
+    last = output[:, -1, :].reshape(-1).astype(np.float64)
+    odds = np.exp(last - last.max())
+    return float(odds.max() / odds.sum())
+
+
+class ScoreDecoder'''),
+]
+
+BUILDER_L23O = [
+    ('            note.image_position = (round(x), round(y))\n',
+     '''            note.image_position = (round(x), round(y))
+        sure = getattr(symbol, "melodraft_sure", None)  # Melodraft L23o
+        if sure is not None:
+            note.melodraft_sure = int(1000 * sure[0] * min(sure[1], sure[2]))
+'''),
+]
+
+WRITER_L23O = [
+    ('''        xml.append(ET.Comment(f" imgpos: {x}, {y} "))
+''', '''        xml.append(ET.Comment(f" imgpos: {x}, {y} "))
+    if getattr(note, "melodraft_sure", None) is not None:  # Melodraft L23o
+        xml.append(ET.Comment(f" sure: {note.melodraft_sure} "))
+'''),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order
 STEPS = [
     ('staff_parsing.py', 'def _assign_parts_by_clef(', REPLACEMENTS),
@@ -616,6 +665,9 @@ STEPS = [
     ('pdf_utils.py', MARK_L23N, PDF_UTILS_L23N),
     ('relieur.py', MARK_L23N, RELIEUR_L23N),
     ('main.py', MARK_L23N, MAIN_L23N),
+    ('transformer/decoder_inference.py', MARK_L23O, DECODER_L23O),
+    ('music_xml/builder.py', MARK_L23O, BUILDER_L23O),
+    ('music_xml/writer.py', MARK_L23O, WRITER_L23O),
 ]
 
 

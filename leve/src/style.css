@@ -1322,6 +1322,9 @@ body.dropping .drop {
 /* Item L10s: the workspace's button (the layout's icon, "Workspace: Default" and the arrow) keeps to one line, its name
    cut with an ellipsis when long */
 .stat .ws {
+  /* (on an upright tablet it gives the room the zoom's last button needs) */
+  flex: 0 1 auto;
+  min-width: calc(var(--hit) * 2);
   max-width: 34ch;
   white-space: nowrap;
 }

@@ -480,7 +480,7 @@
 .cv-rate {
   position: fixed;
   left: 50%;
-  bottom: calc(30px * var(--ui-scale, 1) + 16px);
+  bottom: calc(30px * var(--ui-scale, 1) + 16px + var(--dock, 0px));
   z-index: 40;
   width: min(420px, calc(100vw - 24px));
   padding: 4px 16px 16px;
@@ -582,7 +582,7 @@
 }
 @media (max-width: 1100px) {
   .cv-rate {
-    bottom: calc(44px * var(--ui-scale, 1) + 16px);
+    bottom: calc(44px * var(--ui-scale, 1) + 16px + var(--dock, 0px));
   }
 }
 /* Phone: the dialog takes the screen (style.css); the drop area fills it, and the slip sits over the bottom bar */
@@ -627,7 +627,11 @@
     align-items: flex-start;
   }
   .cv-rate {
-    bottom: calc(72px + env(safe-area-inset-bottom));
+    bottom: calc(72px + env(safe-area-inset-bottom) + var(--dock, 0px));
+  }
+  /* (over the note's keys it would hide them, and the notes to check: it waits for the selection to go) */
+  body:has(.app[data-writing]) .cv-rate:not(.cv-feedback) {
+    display: none;
   }
   /* The words go at the top: the keyboard that comes up covers the bottom of the screen */
   .cv-rate.cv-feedback {
