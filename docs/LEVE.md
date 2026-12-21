@@ -76,6 +76,8 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - [ ] **L23r. Várias fotos numa partitura só [Sonnet]**: pela câmera do celular, página por página; se já existe, conferir e fechar.
 - [ ] **L23m2. O título e o compositor também no navegador [Opus]**: o caminho do homr no navegador (L23a4) segue sem título (o RapidOCR e seus modelos, uns 30 MB, não estão no Pyodide); provar que cabem, ou ler o título de outro jeito (registro, L23m).
 - [ ] **L23m3. A página curvada e a página que enche a foto [Opus]**: o endireitar da L23m só acha a folha com as quatro bordas à vista (5 das 31 fotos reais; 9 das 10 viradas). Provar com as fotos da L23m (registro) se vale endireitar pelas pautas.
+- [ ] **L23t. Revisão do serviço do Converter [Fable]** (usuário, 2026-12-21): reler e provar de novo tudo o que o L23 pôs em `tools/leve/conversao/` (fila, limites, segurança e fim dos arquivos, motores, "Ruim"), contra os números do registro; corrigir com teste.
+- [ ] **L23u. Revisão do Converter no app [Fable]** (usuário, 2026-12-21): o mesmo em `leve/`: homr no navegador, gravação da aba, original ao lado, anéis, erros, sete idiomas, três larguras.
 - [ ] **L23a2. O tempo da L23a num iPhone (com o usuário) [Opus]**: com a página de teste da L23a (registro, L23a), e o Converter inteiro, pela rede local (`npm run iphone:leve`), antes do L23p.
 - [ ] **L23p. Pôr no ar o L23 inteiro, de uma vez [Opus]**: só depois de todos os itens acima, também o L23a2 (decisão do usuário em 2026-12-21: tudo logo da primeira vez); os 4 testes de som do `test:leve` que falham aqui (registro, L23a4 e L23n): corrigir ou provar que é só desta máquina; `npm run test:linux`; publicar o serviço antes (`deploy.mjs`: `imgpage` da L23n e confiança da L23o, a fila da L23q; se o Coolify tiver `TRANSKUN_FACTOR`, tirá-la; medir o Transkun, +18% aqui), push no `main` (`docs/PUBLICAR.md`) e conferir. A L63 e a L64 da landing vão juntas. Corrigir o rodapé do Início ("…não é enviada a lugar nenhum") e medir o `tabRecorder.ts` que a L23j pôs no pacote principal.
 - [ ] **L23a6. O tamanho do conversor em `app.melodraft.com` depois do L23p [Sonnet]**: `node tools/leve/conversao/homr-download-measure.mjs https://app.melodraft.com`, uns 92,6 MB, e o `content-encoding: br` dos modelos (L23a5).
@@ -116,8 +118,8 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - 2026-12-10 (usuário): o nome MuseScore não aparece no app, fora a frase de que ele foi feito em cima do MuseScore (L14). Vale para todo texto novo. Desde 2026-12-11, saem também as telas que só falam dele (Sobre, partes da Ajuda e do Aprender): não construí-las; a lista, com o usuário.
 
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
-- 2026-12-20 (usuário): o L23 segue sozinho; só o iPhone é com ele (L23a2). Na VPS, o agente usa o Coolify aberto no Chrome dele.
-- 2026-12-20 (usuário): o teste no iPhone (L23a2) fica por último; o destaque na landing é a L63 de `docs/LANDING.md`. Todo áudio que não é piano vai ao MT3 no serviço, sem reserva no aparelho (L23h2).
+- 2026-12-20 (usuário): o L23 segue sozinho; só o iPhone é com ele, por último (L23a2). Na VPS, o agente usa o Coolify aberto no Chrome dele.
+- 2026-12-20 (usuário): o destaque na landing é a L63. Todo áudio que não é piano vai ao MT3 no serviço, sem reserva no aparelho (L23h2).
 
 ## Onde estamos
 
