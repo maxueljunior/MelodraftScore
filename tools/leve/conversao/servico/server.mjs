@@ -247,6 +247,8 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         const inputs = job.inputs.map(n => path.join(job.dir, 'in', n));
         const p = spawn(s.runner[0], [...s.runner.slice(1), job.engine, job.dir, ...inputs], {
             detached: process.platform !== 'win32', stdio: ['ignore', 'ignore', 'pipe'],
+            // (L23m: the title only when queue.mjs found the memory for it)
+            env: job.engine === 'homr' ? { ...process.env, HOMR_TITLE: job.title ? '1' : '0' } : process.env,
         });
         children.set(job, p);
         const began = readUsage();

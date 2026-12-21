@@ -1,7 +1,8 @@
 # Item L23a3: homr 1.0.0 (with homr_patch.py, as on the conversion service) in Pyodide, on images already in Pyodide's
-# file system. What the service runs is `homr --no-title <images>` (run-engine.sh); this does the same as main() then,
-# without its arguments: no title (no OCR), no download of the models (onnxruntime.py fetches them), and a PDF as the
-# pages PDFium drew in the browser (convert_pdf, item L23a4). Returns the MusicXML text.
+# file system. What the service ran is `homr --no-title <images>` (run-engine.sh; with the title since L23m); this does
+# the same as main() then, without its arguments: no title (no OCR: RapidOCR isn't in Pyodide), no download of the
+# models (onnxruntime.py fetches them), and a PDF as the pages PDFium drew in the browser
+# (convert_pdf, item L23a4). Returns the MusicXML text.
 import os
 import sys
 import types

@@ -1,5 +1,5 @@
-# Items L23d and L23d3: two small changes to homr 1.0.0 (AGPL-3.0, https://github.com/liebharc/homr), applied after pip
-# installs it:
+# Items L23d, L23d3 and L23m: small changes to homr 1.0.0 (AGPL-3.0, https://github.com/liebharc/homr), applied after
+# pip installs it (L23m's are at the end: the page of a photo straightened, and the title and composer):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -307,11 +307,256 @@ STAFF_PARSING_L23D3 = [
 '''),
 ]
 
+# Item L23m (docs/LEVE-REGISTRO.md, L23m): a photo of a page held at an angle, or taken from the side, is read badly or
+# not at all: homr's autocrop only cuts the photo to the box around the paper, and a page turned 14 degrees failed in
+# 4 of 5 photos (no staff found). Before the autocrop, the sheet of paper is found (its four corners: the largest
+# four-sided outline among the paper's color and the photo's edges, with paper inside and something else around it)
+# and the photo is turned into the page seen from straight above. When no such outline is found (a scan, a page that
+# fills the photo or runs out of it, a bent page), or the page lies almost square in the photo (a corner less than 3%
+# of the page off its box), the photo goes on as it was, so a scan or PDF reads as before. The positions of the notes
+# in the image (imgpos) still point into the photo as it was sent.
+MARK_L23M = '# Melodraft L23m'
+
+STRAIGHTEN = '''# Melodraft L23m: the sheet of paper found and seen from straight above (docs/LEVE-REGISTRO.md, L23m)
+_PAGE_SIDE = 800
+
+
+def _page_corners(quad: NDArray) -> NDArray:
+    """The four corners in the order top left, top right, bottom right, bottom left."""
+    total, diff = quad.sum(1), quad[:, 0] - quad[:, 1]
+    return np.float32(
+        [quad[np.argmin(total)], quad[np.argmax(diff)], quad[np.argmax(total)], quad[np.argmin(diff)]]
+    )
+
+
+def _page_quad(contour: NDArray, height: int, width: int) -> NDArray | None:
+    """The four corners of an outline which can be a sheet of paper, or None."""
+    hull = cv2.convexHull(contour)
+    hull_area = cv2.contourArea(hull)
+    if hull_area < 0.15 * height * width:
+        return None
+    perimeter = cv2.arcLength(hull, True)
+    for epsilon in (0.01, 0.015, 0.02, 0.03, 0.04, 0.05):
+        approx = cv2.approxPolyDP(hull, epsilon * perimeter, True)
+        if len(approx) == 4:
+            break
+    else:
+        return None
+    quad = approx.reshape(4, 2).astype(np.float32)
+    if not 0.9 * hull_area <= cv2.contourArea(quad) <= 1.1 * hull_area:
+        return None
+    quad = _page_corners(quad)
+    for i in range(4):
+        a, b, c = quad[i - 1], quad[i], quad[(i + 1) % 4]
+        v1, v2 = a - b, c - b
+        # corners between about 70 and 110 degrees
+        if abs(float(np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2) + 1e-6))) > 0.35:
+            return None
+    # a corner on the edge of the photo: the page runs out of it, or fills it
+    margin = 3
+    if any(x < margin or y < margin or x > width - 1 - margin or y > height - 1 - margin for x, y in quad):
+        return None
+    return quad
+
+
+def find_page(img: NDArray) -> NDArray | None:
+    """
+    The corners (top left, top right, bottom right, bottom left) of the sheet of paper in
+    the photo, or None when it isn't seen whole on something else.
+    """
+    height, width = img.shape[:2]
+    scale = _PAGE_SIDE / max(height, width)
+    small = cv2.resize(img, (round(width * scale), round(height * scale)), interpolation=cv2.INTER_AREA)
+    sh, sw = small.shape[:2]
+    gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+    hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
+    saturation = hsv[:, :, 1]
+    value = cv2.GaussianBlur(hsv[:, :, 2], (5, 5), 0)
+    threshold, _ = cv2.threshold(value, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    k = max(3, round(min(sh, sw) / 40)) | 1
+    close, opening = np.ones((k, k), np.uint8), np.ones((5, 5), np.uint8)
+    # Where to look for the outline: bright paper without color; paper as bright as the middle of the photo;
+    # the edges of the photo, joined a little and more
+    bright = ((value >= threshold) & (saturation < 60)).astype(np.uint8) * 255
+    cy, cx = sh // 2, sw // 2
+    middle = (slice(cy - sh // 6, cy + sh // 6), slice(cx - sw // 6, cx + sw // 6))
+    middle_value, middle_saturation = np.percentile(value[middle], 75), np.percentile(saturation[middle], 50)
+    like_middle = ((value > 0.85 * middle_value) & (saturation < middle_saturation + 15)).astype(np.uint8) * 255
+    edges = cv2.Canny(cv2.GaussianBlur(gray, (5, 5), 0), 30, 90)
+    masks = [
+        (cv2.morphologyEx(cv2.morphologyEx(bright, cv2.MORPH_CLOSE, close), cv2.MORPH_OPEN, opening), cv2.RETR_EXTERNAL),
+        (cv2.morphologyEx(cv2.morphologyEx(like_middle, cv2.MORPH_CLOSE, close), cv2.MORPH_OPEN, opening), cv2.RETR_EXTERNAL),
+        (cv2.dilate(edges, np.ones((3, 3), np.uint8)), cv2.RETR_LIST),
+        (cv2.dilate(edges, np.ones((7, 7), np.uint8)), cv2.RETR_LIST),
+    ]
+    best: tuple[float, NDArray] | None = None
+    ring_width = max(5, round(0.015 * max(sh, sw)))
+    for mask, mode in masks:
+        contours = cv2.findContours(mask, mode, cv2.CHAIN_APPROX_SIMPLE)[0]
+        for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:8]:
+            quad = _page_quad(contour, sh, sw)
+            if quad is None:
+                continue
+            # Paper inside, and not around it (a box inside the page has paper around it)
+            inside = np.zeros((sh, sw), np.uint8)
+            cv2.fillConvexPoly(inside, quad.astype(np.int32), 255)
+            ring = cv2.dilate(inside, np.ones((3 * ring_width, 3 * ring_width), np.uint8))
+            ring[cv2.dilate(inside, np.ones((ring_width, ring_width), np.uint8)) > 0] = 0
+            is_inside = inside > 0
+            paper_value = np.percentile(value[is_inside], 75)
+            paper_saturation = np.percentile(saturation[is_inside], 50)
+            paper = (value > 0.75 * paper_value) & (saturation < paper_saturation + 20)
+            if paper[is_inside].mean() < 0.55 or (np.any(ring) and paper[ring > 0].mean() > 0.5):
+                continue
+            area = cv2.contourArea(quad)
+            if best is None or area > best[0]:
+                best = (area, quad)
+    return None if best is None else best[1] / scale
+
+
+def straighten_page(img: NDArray) -> tuple[NDArray, Callable[[tuple[float, float]], tuple[float, float]]]:
+    """
+    The sheet of paper of the photo seen from straight above, and the mapping of its
+    points back into the photo; the photo as it is when the sheet isn't found.
+    """
+    quad = find_page(img)
+    if quad is None:
+        return img, lambda point: point
+    # A page lying almost square in the photo (a scan on its scanner's glass, a photo from right above) is left to
+    # homr's autocrop and staff dewarping, as before: only a corner 3% of the page or more off the page's box turns it
+    # (scans: 0.4% to 1.8%; photos with the page whole: 2.8% to 5.5%; tilted: 19% to 25%)
+    left, top = quad.min(0)
+    right, bottom = quad.max(0)
+    box = np.float32([[left, top], [right, top], [right, bottom], [left, bottom]])
+    if np.abs(quad - box).max() < 0.03 * max(right - left, bottom - top):
+        return img, lambda point: point
+    top_left, top_right, bottom_right, bottom_left = quad
+    width = round(max(np.linalg.norm(top_right - top_left), np.linalg.norm(bottom_right - bottom_left)))
+    height = round(max(np.linalg.norm(bottom_left - top_left), np.linalg.norm(bottom_right - top_right)))
+    target = np.float32([[0, 0], [width - 1, 0], [width - 1, height - 1], [0, height - 1]])
+    matrix = cv2.getPerspectiveTransform(quad, target)
+    page = cv2.warpPerspective(
+        img, matrix, (width, height), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE
+    )
+    back = np.linalg.inv(matrix)
+    eprint("Found the sheet of paper, seen from above:", [[round(float(v)) for v in c] for c in quad])
+
+    def mapping(point: tuple[float, float]) -> tuple[float, float]:
+        x, y, w = back @ np.array([point[0], point[1], 1.0])
+        return float(x / w), float(y / w)
+
+    return page, mapping
+
+
+'''
+
+AUTOCROP_L23M = [
+    ('import cv2\nimport numpy as np\n',
+     'from collections.abc import Callable  # Melodraft L23m\n\nimport cv2\nimport numpy as np\n'),
+    ('from homr.type_definitions import NDArray\n',
+     'from homr.simple_logging import eprint  # Melodraft L23m\nfrom homr.type_definitions import NDArray\n'),
+    ('def autocrop_with_offset(', STRAIGHTEN + 'def autocrop_with_offset('),
+]
+
+MAIN_L23M = [
+    ('from homr.autocrop import autocrop_with_offset\n',
+     'from homr.autocrop import autocrop_with_offset, straighten_page  # Melodraft L23m\n'),
+    ('''    image, crop_top_left = autocrop_with_offset(image)
+    cropped_shape = image.shape
+''', '''    image, undo_straighten = straighten_page(image)  # Melodraft L23m
+    image, crop_top_left = autocrop_with_offset(image)
+    cropped_shape = image.shape
+'''),
+    ('''        undo_resize(cropped_shape, predictions.preprocessed.shape), undo_crop(*crop_top_left)
+    )''', '''        undo_resize(cropped_shape, predictions.preprocessed.shape),
+        undo_crop(*crop_top_left),
+        undo_straighten,  # Melodraft L23m
+    )'''),
+]
+
+# Item L23m, the title and composer: homr's title (with --no-title off: RapidOCR reads the text above the top staff,
+# and the box nearest the middle, then the tallest, is the title) is kept only when it is also the tallest text there,
+# has 4 letters or more, and the top staff is 13% of the page's width or more below the top (a first page's head), so a
+# page from inside a score (a chord name, "To Coda", a page number) has none. The composer is new, and only with a
+# title: the text on the right half above the top staff that reads as a name ("Marc Sabatella", "VICTOR HERBERT."), or follows "Music by" or
+# "By" (on the same line or on the next), and not "Words by" alone, an arranger, nor a word of the music ("Vamp",
+# "dim."). It goes in the MusicXML as <creator type="composer">, which MuseScore's import puts in the score's header,
+# as it does the work-title as the title (docs/LEVE-REGISTRO.md, L23m, has the pages measured).
+TITLE = '''
+
+class _Title(str):  # Melodraft L23m: the title, with the composer found with it
+    composer = ""
+
+
+def _composer_name(text: str) -> str:  # Melodraft L23m
+    import re
+
+    name = re.sub(r"^[^A-Za-z]+|[^A-Za-z.]+$", "", text).rstrip(".").strip()
+    words = name.split()
+    if not 2 <= len(words) <= 4 or not all(re.fullmatch(r"[A-Za-z][A-Za-z.'-]*", word) for word in words):
+        return ""
+    if sum(len(word) >= 3 for word in words) < 2:
+        return ""
+    return name
+
+
+def _melodraft_title(ranked: list[TextBox], width: int, top: float) -> "_Title":  # Melodraft L23m
+    import re
+
+    text = ranked[0].text.strip().strip('"').strip()
+    tallest = ranked[0].height >= max(other.height for other in ranked)
+    letters = len(re.findall(r"[A-Za-z]", text)) >= 4
+    room = top >= 0.13 * width
+    if not (tallest and letters and room):
+        eprint("Title not kept:", repr(text), "tallest", tallest, "letters", letters, "room above the staffs", room)
+        return _Title("")
+    title = _Title(text)
+    right = sorted((text for text in ranked if text.left > width / 2), key=lambda text: text.top)
+    for index, text in enumerate(right):
+        words = text.text.strip()
+        lower = words.lower()
+        if re.search(r"\\bwords\\b", lower) and "music" not in lower:
+            continue
+        if re.search(r"\\barr\\b|\\barranged\\b", lower):
+            continue
+        if re.search(r"\\bby\\s*$", lower):
+            name = _composer_name(right[index + 1].text) if index + 1 < len(right) else ""
+        else:
+            after = re.search(r"\\bby\\b\\s*(.*)$", words, re.IGNORECASE)
+            name = _composer_name(after.group(1) if after else words)
+        if name:
+            title.composer = name
+            eprint("Found composer:", name)
+            break
+    return title
+'''
+
+TITLE_DETECTION_L23M = [
+    ('    return ranked[0].text\n',
+     '    return _melodraft_title(ranked, image.shape[1], top_staff.min_y)  # Melodraft L23m\n'),
+    ('\n\ndef download_ocr_weights() -> None:', TITLE + '\n\ndef download_ocr_weights() -> None:'),
+]
+
+MUSIC_XML_L23M = [
+    ('''    root.append(build_identification())
+''', '''    root.append(build_identification())
+    composer = getattr(title, "composer", "")  # Melodraft L23m: the composer found with the title
+    if composer:
+        creator = ET.Element("creator", type="composer")
+        creator.text = composer
+        root[-1].insert(0, creator)
+'''),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order
 STEPS = [
     ('staff_parsing.py', 'def _assign_parts_by_clef(', REPLACEMENTS),
     ('staff_parsing.py', MARK_L23D3, STAFF_PARSING_L23D3),
     ('main.py', MARK_L23D3, MAIN_L23D3),
+    ('autocrop.py', MARK_L23M, AUTOCROP_L23M),
+    ('main.py', MARK_L23M, MAIN_L23M),
+    ('title_detection.py', MARK_L23M, TITLE_DETECTION_L23M),
+    ('music_xml_generator.py', MARK_L23M, MUSIC_XML_L23M),
 ]
 
 

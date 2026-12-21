@@ -75,10 +75,10 @@ export function settings(env = process.env) {
         },
         // Seconds, measured on the VPS with the demos of L23a (L23b): homr 51 s for 2 pages and 86 to 88 s for 4,
         // Audiveris 35 to 42 s for 2 and 63 s for 4, Transkun 238 s for 139.5 s of music. For the wait shown and the time
-        // limit of each conversion.
+        // limit of each conversion. L23m: homr with the title and the composer, 57 s for 2 pages and 99 to 105 s for 4.
         speed: {
             startS: n('START_S', 15),
-            homrPageS: n('HOMR_PAGE_S', 20),
+            homrPageS: n('HOMR_PAGE_S', 23),
             audiverisPageS: n('AUDIVERIS_PAGE_S', 13),
             transkunFactor: n('TRANSKUN_FACTOR', 1.7),
             mt3Factor: n('MT3_FACTOR', 2),
@@ -90,6 +90,8 @@ export function settings(env = process.env) {
         memory: {
             budget: n('MEMORY_BUDGET_MB', 2900),
             homr: n('HOMR_MB', 1600),
+            // (L23m: with the title and the composer, 1738 to 1844 MB on the VPS; queue.mjs starts it so only when it fits)
+            homrTitle: n('HOMR_TITLE_MB', 2000),
             audiveris: n('AUDIVERIS_MB', 1000),
             transkun: n('TRANSKUN_MB', 1600),
             mt3: n('MT3_MB', 1300),

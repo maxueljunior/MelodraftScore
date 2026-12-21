@@ -1,5 +1,5 @@
 // File > Convert file…, a PDF or images converted on this computer (item L23a4 of docs/LEVE.md): homr 1.0.0 whole, as
-// the conversion service runs it (`homr --no-title`, with homr_patch.py), in the browser (item L23a3). Its Python code in
+// the conversion service runs it (with homr_patch.py, but without the title: L23m), in the browser (item L23a3). Its Python code in
 // Pyodide, with numpy, OpenCV and Pillow, and its models (in 8 bits) in onnxruntime-web, in this worker; Python waits
 // for each model with run_sync (onnxruntime.py), which needs JavaScript Promise Integration (Chrome and Edge 137 or
 // newer). A PDF is drawn here by PDFium, as homr draws it with pypdfium2 (300 dpi, white, with the annotations).

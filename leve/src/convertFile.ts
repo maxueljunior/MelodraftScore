@@ -24,6 +24,7 @@ import {
 import { cn, ct } from './convertTexts';
 import { ask, button, makeDialog } from './dialog';
 import { HereError, canConvertHere, convertHereWithHomr, homrMissing, type HereRun } from './homrHere';
+import { CHECK_SIDE, grayFromRgba, photoAdvice, type PhotoAdvice } from './photoCheck';
 import { clock, recordRate, recordTab, tabRecording, type RecordEnd, type RecordRefusal, type TabRecorder } from './tabRecorder';
 import { lang, langTag } from './i18n';
 import { allowedName } from './workspaces';
@@ -108,6 +109,10 @@ let recording: Recording | null = null;
 let conversion: Conversion | null = null;
 let page: Page = 'select';
 let saveAsField: HTMLInputElement | null = null;
+/** Item L23m: what each photo chosen says (photoCheck.ts), once it has been looked at; and the row of each file shown */
+const advice = new WeakMap<File, PhotoAdvice[]>();
+const rows = new Map<File, HTMLLIElement>();
+const ADVICE_TEXT = { dark: 'adviceDark', cut: 'adviceCut' } as const;
 
 const svg = (body: string, size = 20) => `<svg class="i" width="${size}" height="${size}" viewBox="0 0 20 20" aria-hidden="true">${body}</svg>`;
 const ICONS: Record<Category, string> = {
@@ -119,6 +124,9 @@ const TAB_ICON = svg('<rect x="2.8" y="3.6" width="14.4" height="12.8"/><path d=
 const RECORD_ICON = svg('<circle cx="10" cy="10" r="5" fill="currentColor" stroke="none"/>');
 const STOP_ICON = svg('<rect x="5.6" y="5.6" width="8.8" height="8.8" fill="currentColor" stroke="none"/>');
 const ADD_ICON = svg('<path d="M10 13.2V3.4M6 7.2l4-4 4 4"/><path d="M3.4 11.6v4.8h13.2v-4.8"/>', 40);
+// Item L23m: a camera (how to take the photo) and a warning (what to take again)
+const CAMERA_ICON = svg('<path d="M2.8 6.4h3.4l1.4-2h4.8l1.4 2h3.4v9.6H2.8Z"/><circle cx="10" cy="11" r="2.8"/>', 18);
+const ADVICE_ICON = svg('<path d="M10 3.2 17.6 16.4H2.4Z"/><path d="M10 8.2v3.8M10 13.8v.2"/>', 18);
 const useIcon = (name: string) => `<svg class="i" aria-hidden="true"><use href="#${name}"/></svg>`;
 
 /** A size as the desktop's DataFormatter::formatFileSize: KB under a megabyte, MB with one decimal at most. */
@@ -447,10 +455,15 @@ function renderSelect(): void {
   const use = document.createElement('p');
   use.className = 'cv-zone-use';
   use.textContent = ct('use');
+  // Item L23m: on a phone or tablet, Select also takes a photo: how to take a good one, before it is taken
+  const tip = document.createElement('p');
+  tip.className = 'cv-zone-tip';
+  tip.innerHTML = CAMERA_ICON;
+  tip.append(ct('photoTip'));
   const input = filePicker(true, ALL_SUFFIXES);
   const select = button(ct('select'), 'btn primary cv-select');
   select.addEventListener('click', () => input.click());
-  zone.append(icon, title, use, requirements(null), select, input);
+  zone.append(icon, title, use, requirements(null), tip, select, input);
   d.body.append(zone);
   const can = tabRecording();
   // Item L23j: how to convert from YouTube, said on every device (no link; a file, or the sound of a tab)
@@ -682,6 +695,48 @@ async function add(files: File[]): Promise<void> {
     render();
     focusPage();
   }
+  if (checked.category === 'image') {
+    for (const file of files) {
+      if (advice.has(file)) continue;
+      void checkPhoto(file).then((said) => {
+        advice.set(file, said);
+        const row = rows.get(file);
+        if (row?.isConnected && said.length) row.append(adviceLine(said));
+      });
+    }
+  }
+}
+
+/** Item L23m: the advice for a photo (photoCheck.ts), from a gray copy made here; none if the browser can't read it
+ *  (the service says so then). */
+async function checkPhoto(file: File): Promise<PhotoAdvice[]> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, CHECK_SIDE / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    context.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+    return photoAdvice(grayFromRgba(width, height, context.getImageData(0, 0, width, height).data));
+  } catch {
+    return [];
+  }
+}
+
+/** Under a photo's row: what to do to take it again. */
+function adviceLine(said: PhotoAdvice[]): HTMLElement {
+  const line = document.createElement('p');
+  line.className = 'cv-advice';
+  line.setAttribute('role', 'status');
+  line.innerHTML = ADVICE_ICON;
+  const text = document.createElement('span');
+  text.textContent = said.map((a) => ct(ADVICE_TEXT[a])).join(' ');
+  line.append(text);
+  return line;
 }
 
 /** The question before going back or removing the only file (ConvertFileToScoreModel::confirmGoingBack). */
@@ -708,9 +763,11 @@ function renderChosen(): void {
   const list = document.createElement('ul');
   list.className = 'cv-list';
   list.setAttribute('aria-label', ct('selectedFiles'));
+  rows.clear();
   now.files.forEach((file, index) => {
     const li = document.createElement('li');
     li.className = 'cv-file';
+    rows.set(file, li);
     const kind = document.createElement('span');
     kind.className = 'cv-kind';
     kind.innerHTML = ICONS[now.category];
@@ -752,6 +809,8 @@ function renderChosen(): void {
     });
     remove.dataset.remove = '';
     li.append(remove);
+    const said = advice.get(file);
+    if (said?.length) li.append(adviceLine(said));
     list.append(li);
   });
   box.append(list);

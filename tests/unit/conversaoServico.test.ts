@@ -353,7 +353,32 @@ describe('the two lanes (L23h2)', () => {
     expect(jobs.takeNext()).toEqual([]);
     jobs.finish(transkun, 'done');
     expect(jobs.takeNext()).toEqual([pdf]);
-    expect(jobs.lanes()).toEqual({ score: { queued: 1, running: 1, wait_s: 35 + 28 }, audio: { queued: 0, running: 0, wait_s: 0 } });
+    // (the PDF runs alone, so with its title (L23m): an audio file sent now would wait for it)
+    expect(jobs.lanes()).toEqual({ score: { queued: 1, running: 1, wait_s: 38 + 28 }, audio: { queued: 0, running: 0, wait_s: 38 } });
+  });
+
+  it('reads the title of a page only when its memory fits beside what runs, and an audio file waits for it then (L23m)', () => {
+    const jobs = new Jobs(s, () => 0);
+    // Alone, or beside Basic Pitch (2000 + 800 of 2900): with the title
+    const alone = jobs.add(job('homr'));
+    expect(jobs.takeNext()).toEqual([alone]);
+    expect(alone.title).toBe(true);
+    // MT3 does not fit beside homr with the title (2000 + 1300): it waits for it
+    const mt3 = jobs.add(job('mt3'));
+    expect(jobs.takeNext()).toEqual([]);
+    jobs.finish(alone, 'done');
+    expect(jobs.takeNext()).toEqual([mt3]);
+    // A photo sent while MT3 runs does not wait: it goes without the title (1600 + 1300)
+    const photo = jobs.add(job('homr'));
+    expect(jobs.takeNext()).toEqual([photo]);
+    expect(photo.title).toBe(false);
+    jobs.finish(mt3, 'done');
+    jobs.finish(photo, 'done');
+    const voice = jobs.add(job('basicpitch'));
+    expect(jobs.takeNext()).toEqual([voice]);
+    const page = jobs.add(job('homr'));
+    expect(jobs.takeNext()).toEqual([page]);
+    expect(page.title).toBe(true);
   });
 
   it('counts a minute begun of audio as a unit, for MT3 as for Transkun', () => {

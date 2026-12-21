@@ -39,6 +39,7 @@ export class Jobs {
     }
 
     memory(job) {
+        if (job.engine === 'homr' && job.title) return this.s.memory.homrTitle;
         return this.s.memory[job.engine] ?? this.s.memory.budget;
     }
 
@@ -129,6 +130,11 @@ export class Jobs {
                 this.finish(job, 'cancelled', { reason: 'abandoned' });
                 this.onAbandoned?.(job); // the server deletes the job's folder (L23s)
                 continue;
+            }
+            // Item L23m: homr reads the title and the composer only when that memory fits beside what runs (a photo sent
+            // while MT3 converts goes without, as fast as before); an audio file waits for it then.
+            if (job.engine === 'homr') {
+                job.title = this.fits({ ...job, title: true }, this.running);
             }
             job.state = 'running';
             job.started = this.now();

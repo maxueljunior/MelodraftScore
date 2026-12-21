@@ -531,6 +531,72 @@ test.describe('light version', () => {
     }
   });
 
+  // Item L23m: where Select also takes a photo (touch, no mouse), the first page says how to take a good one; and each
+  // photo chosen that is dark or has the music cut at its edge says so in its row, before it is sent (photoCheck.ts)
+  test('on a phone, Convert file says how to take a photo of a page, and which photo to take again', async ({ browser }) => {
+    const desktop = await browser.newContext({ locale: 'pt-BR', viewport: { width: 1600, height: 1000 } });
+    const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    for (const [one, phone] of [[desktop, false], [context, true]] as const) {
+      const page = await one.newPage();
+      await page.route('https://converter.melodraft.com/**', (route) =>
+        route.fulfill({ status: 404, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"error":"not_found"}' }),
+      );
+      await start(page);
+      await page.locator('#convert-band').getByRole('button', { name: 'Converter um arquivo' }).click();
+      const dialog = page.locator('#convert-dlg');
+      const tip = dialog.locator('.cv-zone-tip');
+      if (!phone) {
+        // (a computer's Select opens its files, not a camera)
+        await expect(tip).toBeHidden();
+        await page.close();
+        continue;
+      }
+      await expect(tip).toBeVisible();
+      await expect(tip).toHaveText('Vai tirar uma foto? Pegue a página inteira, segure o celular bem em cima dela e procure boa luz.');
+      // Three photos of a page drawn here: a good one, a dark one, and one whose staffs run out of its right edge
+      const photos = await page.evaluate(async () => {
+        const draw = async (paper: number, ink: number, table: number, right: number) => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 900;
+          canvas.height = 1200;
+          const g = canvas.getContext('2d')!;
+          g.fillStyle = `rgb(${table},${table},${table})`;
+          g.fillRect(0, 0, 900, 1200);
+          g.fillStyle = `rgb(${paper},${paper},${paper})`;
+          g.fillRect(60, 60, right - 60, 1080);
+          g.fillStyle = `rgb(${ink},${ink},${ink})`;
+          for (let s = 0; s < 9; s++) {
+            for (let l = 0; l < 5; l++) g.fillRect(120, 160 + s * 110 + l * 14, right - (right === 900 ? 120 : 180), 2);
+            for (let x = 160; x < right - 80; x += 60) g.fillRect(x, 160 + s * 110 + ((x / 60) % 5) * 14 - 6, 14, 12);
+          }
+          const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/png'));
+          return [...new Uint8Array(await blob.arrayBuffer())];
+        };
+        return { good: await draw(230, 30, 90, 840), dark: await draw(70, 10, 30, 840), cut: await draw(230, 30, 90, 900) };
+      });
+      const chooser = page.waitForEvent('filechooser');
+      await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
+      await (await chooser).setFiles(
+        (['good', 'dark', 'cut'] as const).map((name) => ({ name: `${name}.png`, mimeType: 'image/png', buffer: Buffer.from(photos[name]) })),
+      );
+      await expect(dialog).toHaveAttribute('data-page', 'chosen');
+      const rows = dialog.locator('.cv-file');
+      await expect(rows.nth(1).locator('.cv-advice')).toHaveText('Esta foto está escura. Acenda uma luz ou chegue perto de uma janela e tire de novo.');
+      await expect(rows.nth(2).locator('.cv-advice')).toHaveText('Parte da música ficou cortada na borda desta foto. Tire de novo com a página inteira.');
+      await expect(rows.nth(0).locator('.cv-advice')).toHaveCount(0);
+      // (the advice stays with its photo when the order changes; the row keeps its buttons on one line above it)
+      await rows.nth(2).getByRole('button', { name: 'Mover para cima: cut.png' }).click();
+      await expect(rows.nth(1)).toContainText('cut.png');
+      await expect(rows.nth(1).locator('.cv-advice')).toContainText('cortada');
+      const name = await rows.nth(1).locator('.cv-name').boundingBox();
+      const advice = await rows.nth(1).locator('.cv-advice').boundingBox();
+      expect(advice!.y).toBeGreaterThan(name!.y + name!.height - 1);
+      expect(advice!.x + advice!.width).toBeLessThanOrEqual(390);
+    }
+    await desktop.close();
+    await context.close();
+  });
+
   // Item L23i: with reduced motion the band stands at rest, the photo half read and half engraved
   test('the band of Convert file stands still with reduced motion', async ({ browser }) => {
     const context = await browser.newContext({ locale: 'pt-BR', reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });

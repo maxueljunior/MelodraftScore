@@ -7,6 +7,7 @@
 // private bytes, sampled every 0.7 s, less what they were before). The first test runs with nothing kept (the first
 // visit); the others in the same profile, as a person who converts again.
 //   node tools/leve/conversao/homr-app-measure.mjs [--tests=photo_own-...,demo_coral] [--channel=chrome|msedge] [--shots]
+//     [--from=<folder of the tests' inputs>] [--out=<folder of the results>]
 // Then:  py/Scripts/python -I tools/leve/conversao/homr_web_compare.py .cache/conversao/homr-app-results
 // --shots keeps a picture of the progress (downloading, a page) in .cache/conversao/homr-app-results/.
 import { spawn } from 'node:child_process';
@@ -17,11 +18,13 @@ import { serve } from '../serve.mjs';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const cache = join(repo, '.cache/conversao');
-const finals = join(cache, 'l23d3/outfinal');
-const out = join(cache, 'homr-app-results');
-mkdirSync(out, { recursive: true });
 const args = process.argv.slice(2);
 const option = (name) => args.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
+// (--from=<folder>: the tests' inputs from another folder of <test>/in0.jpg..., as L23m's photos turned and seen from
+// the side; --out=<folder>: the results elsewhere)
+const finals = option('from') ?? join(cache, 'l23d3/outfinal');
+const out = option('out') ?? join(cache, 'homr-app-results');
+mkdirSync(out, { recursive: true });
 const ALL = ['photo_own-mister-gallagher-and-mister-shean-p1', 'demo_coral', 'demo_cordas', 'demo_metais', 'demo_piano', 'sim_piano',
   ...['p2', 'p3'].map((p) => `photo_own-mister-gallagher-and-mister-shean-${p}`), ...['p1', 'p2', 'p3', 'p4'].map((p) => `photo_own-taint-so-honey-taint-so-${p}`),
   ...['p1', 'p2', 'p3'].map((p) => `scan_own-mister-gallagher-and-mister-shean-${p}`), ...['p1', 'p2', 'p3', 'p4'].map((p) => `scan_own-taint-so-honey-taint-so-${p}`)];

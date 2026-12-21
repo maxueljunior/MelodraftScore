@@ -22,8 +22,12 @@ timed() { /usr/bin/time -o "$dir/stats.txt" -f '%M %e %U %S' nice -n $level "$@"
 case $engine in
 homr)
     # homr writes <first input>.musicxml next to the inputs (and a PNG of each page of a PDF, deleted with them).
-    # --no-title as in L23a (homr_record.py): no title detection, no OCR.
-    timed /opt/homr/bin/homr --no-title "$@"
+    # Item L23m: with the title (RapidOCR above the top staff) and the composer (homr_patch.py); HOMR_TITLE=0 (the service,
+    # when the memory isn't there for it: queue.mjs), without.
+    # The title is read in a thread of its own; glibc gives each thread its own memory arenas, so fewer of them
+    # (HOMR_ARENAS, 0 for glibc's default).
+    if [ "${HOMR_ARENAS:-2}" != 0 ]; then export MALLOC_ARENA_MAX=${HOMR_ARENAS:-2}; fi
+    if [ "${HOMR_TITLE:-1}" = 0 ]; then timed /opt/homr/bin/homr --no-title "$@"; else timed /opt/homr/bin/homr "$@"; fi
     code=$?
     result=${1%.*}.musicxml
     if [ -f "$result" ]; then mv "$result" "$out/result.musicxml"; fi
