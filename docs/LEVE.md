@@ -72,8 +72,6 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Análise e detalhe de cada parte: registro, "Análise: Converter arquivo".*
 
 - [ ] **L23s. Dois achados da L64 [Sonnet]**: em `queue.mjs` do serviço, o trabalho cancelado por 180 s sem consulta não apaga a pasta (os arquivos ficam na VPS até reiniciar): apagar e publicar o serviço; no app, `feedbackPrivacy` não diz que o idioma vai com o texto do "Ruim".
-- [ ] **L23p. Pôr no ar o L23a3 a L23h2 [Opus]**: os 3 testes de som do `test:leve` que falham aqui (registro, L23a4): corrigir ou provar que é só desta máquina; `npm run test:linux`; push no `main` (`docs/PUBLICAR.md`) e conferir. Antes, o orquestrador roda o `/landing` só com a L63 e a L64 (decisão do usuário em 2026-12-20). Corrigir o rodapé do Início ("…não é enviada a lugar nenhum") e medir o `tabRecorder.ts` que a L23j pôs no pacote principal.
-- [ ] **L23a6. O tamanho do conversor em `app.melodraft.com` depois do L23p [Sonnet]**: `node tools/leve/conversao/homr-download-measure.mjs https://app.melodraft.com`, uns 92,6 MB, e o `content-encoding: br` dos modelos (L23a5).
 - [ ] **L23k. Melhorar o áudio que não é piano, conforme os números [Opus]**: só o que provar melhor com os testes da L23e: (a) Demucs antes do MT3 (pouco ganha, L23h); (b) voz solo, com voz gravada; (c) as notas na batida e no compasso. O que não valer sai, com o número.
 
 *Melhorias pedidas pelo usuário em 2026-12-21; o detalhe de cada uma: registro, "Pedido do usuário: as melhorias do Converter arquivo".*
@@ -83,8 +81,9 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - [ ] **L23o. As notas duvidosas pintadas [Opus]**: as de pouca confiança do modelo, para revisar só elas; provar que concentram os erros.
 - [ ] **L23q. O servidor e os "Ruim" [Opus]**: a fila do serviço com homr, Transkun e MT3 juntos; um resumo dos comentários de "Ruim" no painel.
 - [ ] **L23r. Várias fotos numa partitura só [Sonnet]**: pela câmera do celular, página por página; se já existe, conferir e fechar.
-- [ ] **L23p2. Pôr no ar o L23k a L23r [Opus]**: como o L23p.
-- [ ] **L23a2. O tempo da L23a num iPhone (com o usuário) [Opus]**: com a página de teste da L23a (registro, L23a). Por último.
+- [ ] **L23a2. O tempo da L23a num iPhone (com o usuário) [Opus]**: com a página de teste da L23a (registro, L23a), e o Converter inteiro, pela rede local (`npm run iphone:leve`), antes do L23p.
+- [ ] **L23p. Pôr no ar o L23 inteiro, de uma vez [Opus]**: só depois de todos os itens acima, também o L23a2 (decisão do usuário em 2026-12-21: tudo logo da primeira vez); os 3 testes de som do `test:leve` que falham aqui (registro, L23a4): corrigir ou provar que é só desta máquina; `npm run test:linux`; push no `main` (`docs/PUBLICAR.md`) e conferir. A L63 e a L64 da landing vão juntas. Corrigir o rodapé do Início ("…não é enviada a lugar nenhum") e medir o `tabRecorder.ts` que a L23j pôs no pacote principal.
+- [ ] **L23a6. O tamanho do conversor em `app.melodraft.com` depois do L23p [Sonnet]**: `node tools/leve/conversao/homr-download-measure.mjs https://app.melodraft.com`, uns 92,6 MB, e o `content-encoding: br` dos modelos (L23a5).
 
 *Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
 
