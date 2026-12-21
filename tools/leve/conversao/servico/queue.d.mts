@@ -22,6 +22,10 @@ export class Jobs {
   static units(job: Pick<Job, 'engine' | 'pages' | 'seconds'>): number;
   add<T extends Job>(job: T): T;
   takeNext(): Job[];
+  stop(job: Job): void;
+  left(job: Job): number;
+  admit(key: string): void;
+  active(key: string): number;
   finish(job: Job, state: string, extra?: Record<string, unknown>): Job;
   wait(job: Job): { ahead: number; wait_s: number };
   lanes(): { score: Lane; audio: Lane };

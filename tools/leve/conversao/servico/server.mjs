@@ -262,6 +262,18 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             ended = true;
             clearTimeout(timer);
             children.delete(job);
+            // (whatever goes wrong here, a full disk for one, the lane is freed and the line goes on: L23q)
+            try {
+                await conclude(code);
+            } catch (e) {
+                log(`job ${job.id.slice(0, 6)} end: ${e}`);
+                jobs.finish(job, job.state === 'cancelled' ? 'cancelled' : 'failed',
+                    job.state === 'cancelled' ? {} : { error: { code: 'conversion_failed', message: 'Something went wrong in the conversion.' } });
+                await fsp.rm(job.dir, { recursive: true, force: true }).catch(() => {});
+            }
+            pump();
+        };
+        const conclude = async code => {
             await fsp.rm(path.join(job.dir, 'in'), { recursive: true, force: true });
             job.stats = await readStats(job.dir);
             const w = job.watch;
@@ -272,18 +284,23 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
                 const wall = (Date.now() - w.at) / 1000;
                 if (Number.isFinite(u.cpu) && wall > 0) job.stats.container_cpu_pct = Math.round(((u.cpu - w.cpu) / wall) * 100);
             }
-            if (job.state === 'cancelled') {
+            let result = null;
+            let bytes = 0;
+            if (code === 0 && job.state !== 'cancelled') {
+                const out = await fsp.readdir(path.join(job.dir, 'out')).catch(() => []);
+                const pick = out.find(n => /\.(musicxml|mxl|mid)$/.test(n));
+                if (pick) {
+                    result = path.join(job.dir, 'out', pick);
+                    bytes = (await fsp.stat(result)).size;
+                }
+            }
+            if (job.state === 'cancelled') { // (also when it was cancelled while its result was read)
+                jobs.finish(job, 'cancelled');
                 await fsp.rm(job.dir, { recursive: true, force: true });
             } else {
-                let result = null;
-                if (code === 0) {
-                    const out = await fsp.readdir(path.join(job.dir, 'out')).catch(() => []);
-                    const pick = out.find(n => /\.(musicxml|mxl|mid)$/.test(n));
-                    if (pick) result = path.join(job.dir, 'out', pick);
-                }
                 if (result) {
                     job.resultPath = result;
-                    job.resultBytes = (await fsp.stat(result)).size;
+                    job.resultBytes = bytes;
                     job.resultType = path.extname(result).slice(1);
                     job.resultName = job.resultName.replace(/\.[^.]+$/, '.' + job.resultType);
                     jobs.finish(job, 'done');
@@ -302,20 +319,21 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             log(`job ${job.id.slice(0, 6)} ${job.state}${job.error ? ' ' + job.error.code : ''}: ${job.engine}` +
                 (st ? `, ${st.wall_s} s, cpu ${st.cpu_s} s, peak ${st.peak_mb} MB` : '') +
                 (st?.container_peak_mb ? `; container peak ${st.container_peak_mb} MB, cpu ${st.container_cpu_pct}%, VPS available down to ${st.vps_available_min_mb} MB` : ''));
-            pump();
         };
         p.on('error', () => end(-1));
         p.on('close', code => end(code));
+        // (a program of its own still holding the pipe must not hold the lane)
+        p.on('exit', code => { setTimeout(() => end(code), 5000).unref(); });
     }
 
     function cancel(job) {
         if (job.state === 'queued') {
             jobs.finish(job, 'cancelled', { reason: 'cancelled' });
-            fsp.rm(job.dir, { recursive: true, force: true });
+            fsp.rm(job.dir, { recursive: true, force: true }).catch(() => {});
+            pump(); // (what waited behind it, in its lane, may fit now)
         } else if (job.state === 'running') {
-            jobs.finish(job, 'cancelled', { reason: 'cancelled' });
+            jobs.stop(job); // (the lane is freed when the program is gone: startJob's end)
             kill(children.get(job));
-            pump();
         } else if (job.resultPath) {
             job.resultPath = null;
             fsp.rm(job.dir, { recursive: true, force: true });
@@ -346,7 +364,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
     async function handle(req, res) {
         const url = new URL(req.url, 'http://service');
         if (url.pathname === '/health' && req.method === 'GET') {
-            return json(req, res, 200, { ok: true, queued: jobs.line.length, running: jobs.running.length, ...jobs.lanes() });
+            return json(req, res, 200, { ok: true, queued: jobs.waiting().length, running: jobs.running.length, ...jobs.lanes() });
         }
         const who = clientAddress(req.socket.remoteAddress, req.headers);
         if (s.requireCloudflare && !who.viaCloudflare) throw new ServiceError(403, 'not_through_cloudflare', 'Use the public address of the service.');

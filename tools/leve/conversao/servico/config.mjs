@@ -80,7 +80,8 @@ export function settings(env = process.env) {
             startS: n('START_S', 15),
             homrPageS: n('HOMR_PAGE_S', 23),
             audiverisPageS: n('AUDIVERIS_PAGE_S', 13),
-            transkunFactor: n('TRANSKUN_FACTOR', 1.7),
+            // (L23q: 2, and not L23b's 1.7: the confidence of each note, L23o, made Transkun 18% slower)
+            transkunFactor: n('TRANSKUN_FACTOR', 2),
             mt3Factor: n('MT3_FACTOR', 2),
             // (L23k2: Basic Pitch 5.4 to 6.4 s for 9 to 33 s of a voice, 30 s for 10 minutes: half of this)
             basicpitchFactor: n('BASICPITCH_FACTOR', 0.1),
@@ -93,7 +94,8 @@ export function settings(env = process.env) {
             // (L23m: with the title and the composer, 1738 to 1844 MB on the VPS; queue.mjs starts it so only when it fits)
             homrTitle: n('HOMR_TITLE_MB', 2000),
             audiveris: n('AUDIVERIS_MB', 1000),
-            transkun: n('TRANSKUN_MB', 1600),
+            // (L23q: 1497 to 1527 MB for 2 minutes of music, 1861 MB for 10: Audiveris no longer goes beside it)
+            transkun: n('TRANSKUN_MB', 2000),
             mt3: n('MT3_MB', 1300),
             basicpitch: n('BASICPITCH_MB', 800), // (L23k2: 271 to 286 MB for under a minute, 709 MB for 10 minutes)
         },

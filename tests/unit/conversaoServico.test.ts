@@ -227,7 +227,15 @@ describe('the service', { timeout: 30_000 }, () => {
     const t2 = await start();
     const b = await (await t2.send([[pdf('sleep=5000'), 'a.pdf']], '203.0.113.1')).json();
     await t2.until(b.id, '203.0.113.1', ['running']);
+    // A second conversion waits; the first is cancelled while it runs: the second starts once the program is gone (L23q)
+    const behind = await (await t2.send([[pdf('pages=1'), 'c.pdf']], '203.0.113.9')).json();
     expect(await (await t2.call(`/jobs/${b.id}`, { method: 'DELETE' })).json()).toMatchObject({ state: 'cancelled' });
+    const again = await t2.send([[pdf('pages=1 sleep=10'), 'again.pdf']], '203.0.113.1');
+    expect(again.status).toBe(202);
+    const againId = (await again.json()).id;
+    await t2.until(behind.id, '203.0.113.9', ['done']);
+    await t2.until(againId, '203.0.113.1', ['done']);
+    for (const [id, from] of [[behind.id, '203.0.113.9'], [againId, '203.0.113.1']]) await (await t2.call(`/jobs/${id}/result`, { from })).text();
     const c = await (await t2.send([[pdf('exit=2'), 'a.pdf']], '203.0.113.2')).json();
     expect((await t2.until(c.id, '203.0.113.2', ['failed'])).error.code).toBe('dont_recognize_notes');
     const d = await (await t2.send([[pdf('exit=1'), 'a.pdf']], '203.0.113.3')).json();
@@ -264,7 +272,7 @@ describe('the service', { timeout: 30_000 }, () => {
     expect(await (await t.call(`/jobs/${a.id}/result`, { from: '203.0.113.1' })).text()).toBe('<score engine="mt3" inputs="1"/>');
     expect((await (await t.send([[pdf(''), 'a.pdf']], '203.0.113.2', 'mt3')).json()).error).toBe('bad_engine');
     const limits = await (await t.call('/limits')).json();
-    expect(limits.seconds).toMatchObject({ start: 1, mt3_per_audio_second: 2, transkun_per_audio_second: 1.7 });
+    expect(limits.seconds).toMatchObject({ start: 1, mt3_per_audio_second: 2, transkun_per_audio_second: 2 });
   });
 
   it('converts a solo voice with Basic Pitch, in the audio lane, by the minute (L23k2)', async () => {
@@ -340,15 +348,15 @@ describe('the two lanes (L23h2)', () => {
     // (homr ends first, but Transkun could not have run beside it either)
     expect(jobs.wait(transkun)).toEqual({ ahead: 2, wait_s: 1215 });
     jobs.finish(homr, 'done');
-    // Transkun and homr do not fit together (1600 + 1600 of 2900): a PDF sent while Transkun runs waits for it
+    // Transkun and homr do not fit together (2000 + 1600 of 2900): a PDF sent while Transkun runs waits for it
     jobs.finish(mt3, 'done');
     expect(jobs.takeNext()).toEqual([transkun]);
     const pdf = jobs.add(job('homr'));
     const audiveris = jobs.add(job('audiveris'));
     expect(jobs.takeNext()).toEqual([]);
-    expect(jobs.wait(pdf)).toEqual({ ahead: 1, wait_s: Math.round(15 + 60 * 1.7) });
-    // (Audiveris fits beside Transkun, but goes after the PDF in its lane)
-    expect(jobs.wait(audiveris).ahead).toBe(1);
+    expect(jobs.wait(pdf)).toEqual({ ahead: 1, wait_s: Math.round(15 + 60 * 2) });
+    // (Audiveris doesn't fit beside Transkun either (L23q: 2000 + 1000), and goes after the PDF in its lane)
+    expect(jobs.wait(audiveris).ahead).toBe(2);
     now += 100_000;
     expect(jobs.takeNext()).toEqual([]);
     jobs.finish(transkun, 'done');
@@ -379,6 +387,54 @@ describe('the two lanes (L23h2)', () => {
     const page = jobs.add(job('homr'));
     expect(jobs.takeNext()).toEqual([page]);
     expect(page.title).toBe(true);
+  });
+
+  it('tells the wait by the line played forward: homr with its title keeps MT3 waiting, and says so (L23q)', () => {
+    const jobs = new Jobs(s, () => 0);
+    const page = jobs.add(job('homr', { pages: 2 }));
+    const mt3 = jobs.add(job('mt3', { seconds: 30 }));
+    // Before either starts: the page will run with its title (2000 + 1300 of 2900), so MT3 is told it waits for it
+    expect(jobs.wait(mt3)).toEqual({ ahead: 1, wait_s: 15 + 2 * 23 });
+    expect(jobs.takeNext()).toEqual([page]);
+    expect(jobs.wait(mt3)).toEqual({ ahead: 1, wait_s: 15 + 2 * 23 });
+  });
+
+  it('tells no one to wait for a page that was closed, and gives it back its place if it asks again (L23q)', () => {
+    let now = 0;
+    const jobs = new Jobs({ ...s, abandonS: 180, limits: { ...s.limits, queueMax: 2 } }, () => now);
+    const running = jobs.add(job('transkun', { seconds: 100 }));
+    expect(jobs.takeNext()).toEqual([running]);
+    const closed = jobs.add(job('mt3', { seconds: 60 }));
+    now = 60_000;
+    const later = jobs.add(job('basicpitch', { seconds: 60 }));
+    expect(jobs.wait(later).ahead).toBe(2);
+    now = 200_000; // closed: 200 s without a question; later asked 140 s ago
+    expect(jobs.wait(later)).toEqual({ ahead: 1, wait_s: 20 });
+    expect(jobs.lanes().audio.queued).toBe(1);
+    expect(() => jobs.admit('someone')).not.toThrow(); // (the line has room: the closed one doesn't count)
+    // Past its estimate, what runs is taken as ending in a tenth of the time it took, not in a second
+    expect(jobs.left(running)).toBe(20);
+    // The closed page asks again before its turn: its place is back
+    closed.lastSeen = now;
+    expect(jobs.wait(later).ahead).toBe(2);
+    jobs.finish(running, 'done');
+    expect(jobs.takeNext()).toEqual([closed]);
+  });
+
+  it('frees the lane of a cancelled conversion only when its program is gone (L23q)', () => {
+    const jobs = new Jobs(s, () => 0);
+    const piano = jobs.add(job('transkun'));
+    expect(jobs.takeNext()).toEqual([piano]);
+    const strings = jobs.add(job('mt3'));
+    jobs.stop(piano);
+    expect(piano.state).toBe('cancelled');
+    // (its memory is still there)
+    expect(jobs.takeNext()).toEqual([]);
+    expect(jobs.wait(strings).wait_s).toBe(1);
+    // Who cancelled may send another one already
+    expect(jobs.active(piano.key)).toBe(0);
+    jobs.finish(piano, 'cancelled');
+    expect(jobs.takeNext()).toEqual([strings]);
   });
 
   it('counts a minute begun of audio as a unit, for MT3 as for Transkun', () => {

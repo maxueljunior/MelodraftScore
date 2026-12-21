@@ -6,6 +6,10 @@
 // lane (homr, Audiveris) and the audio lane (Transkun, MT3) each run one conversion at a time, and the two run together
 // when their memory fits the container's (config.mjs, memory). In each lane the line keeps its order; a job that waits
 // for memory keeps its lane's place, so nothing behind it in that lane goes first.
+//
+// Item L23q: the wait shown is the line played forward by takeNext's own rules (plan), a cancelled conversion keeps its
+// lane until its program is really gone (its memory with it: stop), and a waiting job whose page was closed counts for
+// nobody, though it has its place back if it asks again before its turn.
 import { ServiceError } from './files.mjs';
 
 const dayOf = ms => new Date(ms).toISOString().slice(0, 10);
@@ -72,9 +76,18 @@ export class Jobs {
     }
 
     active(key) {
-        let n = this.running.filter(j => j.key === key).length;
-        for (const j of this.line) if (j.key === key) n++;
+        let n = this.running.filter(j => j.key === key && j.state === 'running').length; // (one being stopped doesn't count)
+        for (const j of this.line) if (j.key === key && !this.gone(j)) n++;
         return n;
+    }
+
+    // A waiting job nobody asked about for abandonS: the page was closed.
+    gone(job) {
+        return this.now() - job.lastSeen > this.s.abandonS * 1000;
+    }
+
+    waiting() {
+        return this.line.filter(j => !this.gone(j));
     }
 
     // Before the file is read: may this address send one more?
@@ -87,7 +100,7 @@ export class Jobs {
         if (d.jobs >= l.dailyJobs || d.units >= l.dailyUnits) {
             throw new ServiceError(429, 'daily_limit', 'You reached the conversions of today.', { ...this.used(key) });
         }
-        if (this.line.length >= l.queueMax) {
+        if (this.waiting().length >= l.queueMax) {
             throw new ServiceError(503, 'queue_full', 'Too many conversions are waiting. Try again in a few minutes.');
         }
     }
@@ -121,27 +134,38 @@ export class Jobs {
         for (const job of [...this.line]) {
             const lane = LANES[job.engine];
             if (held.has(lane)) continue;
+            const gone = this.gone(job);
             if (!this.fits(job, this.running)) {
-                held.add(lane);
+                if (!gone) held.add(lane); // (one that is gone holds up nobody)
                 continue;
             }
             this.line.splice(this.line.indexOf(job), 1);
-            if (this.now() - job.lastSeen > this.s.abandonS * 1000) {
+            if (gone) {
                 this.finish(job, 'cancelled', { reason: 'abandoned' });
                 this.onAbandoned?.(job); // the server deletes the job's folder (L23s)
                 continue;
             }
             // Item L23m: homr reads the title and the composer only when that memory fits beside what runs (a photo sent
             // while MT3 converts goes without, as fast as before); an audio file waits for it then.
-            if (job.engine === 'homr') {
-                job.title = this.fits({ ...job, title: true }, this.running);
-            }
+            if (job.engine === 'homr') job.title = this.withTitle(job, this.running);
             job.state = 'running';
             job.started = this.now();
             this.running.push(job);
             started.push(job);
         }
         return started;
+    }
+
+    withTitle(job, others) {
+        return this.fits({ ...job, title: true }, others);
+    }
+
+    // A running job was cancelled: it is so for who asks, but its lane is free only when its program ended (finish), or
+    // the next one would start beside the memory of the one being stopped.
+    stop(job) {
+        job.state = 'cancelled';
+        job.reason = 'cancelled';
+        job.finished = this.now();
     }
 
     finish(job, state, extra = {}) {
@@ -155,14 +179,22 @@ export class Jobs {
         return job;
     }
 
+    // Seconds a running job should still take. Past its estimate nobody knows: a tenth of what it took so far, so the wait
+    // of who comes next doesn't stand at "in a second".
+    left(job) {
+        if (job.state === 'cancelled') return 1;
+        const elapsed = (this.now() - job.started) / 1000;
+        return Math.max(1, this.estimate(job) - elapsed, elapsed / 10);
+    }
+
     // When each waiting job should start, in seconds from now, by the estimates: the line played forward, with the rules
-    // of takeNext. `extra`: a job not in the line yet, put at its end (what /health tells a newcomer).
-    schedule(extra) {
-        const now = this.now();
-        // (what runs past its estimate is taken as ending in a second)
-        let active = this.running.map(job => ({ job, end: Math.max(1, this.estimate(job) - (now - job.started) / 1000) }));
-        const waiting = extra ? [...this.line, extra] : [...this.line];
-        const starts = new Map();
+    // of takeNext (also homr's title, whose memory may keep an audio file waiting). Returns job -> { start, as }: as is
+    // the job as it would run. `extra`: a job not in the line yet, put at its end (what /health tells a newcomer).
+    plan(extra) {
+        let active = this.running.map(job => ({ as: job, end: this.left(job) }));
+        const waiting = this.waiting();
+        if (extra) waiting.push(extra);
+        const plan = new Map();
         let t = 0;
         while (waiting.length) {
             active = active.filter(a => a.end > t);
@@ -170,27 +202,30 @@ export class Jobs {
             for (const job of [...waiting]) {
                 const lane = LANES[job.engine];
                 if (held.has(lane)) continue;
-                if (!this.fits(job, active.map(a => a.job))) {
+                const others = active.map(a => a.as);
+                if (!this.fits(job, others)) {
                     held.add(lane);
                     continue;
                 }
-                starts.set(job, t);
-                active.push({ job, end: t + this.estimate(job) });
+                const as = job.engine === 'homr' ? { ...job, title: this.withTitle(job, others) } : job;
+                plan.set(job, { start: t, as });
+                active.push({ as, end: t + this.estimate(job) });
                 waiting.splice(waiting.indexOf(job), 1);
             }
             if (!waiting.length) break;
             t = Math.min(...active.map(a => a.end));
         }
-        return starts;
+        return plan;
     }
 
-    // How many run or wait before this one in its way (its lane, or what it cannot run beside), and in how many seconds
-    // it should start.
-    wait(job, starts = this.schedule()) {
-        const i = this.line.indexOf(job);
-        if (i < 0) return { ahead: 0, wait_s: 0 };
-        const before = [...this.running, ...this.line.slice(0, i)];
-        return { ahead: before.filter(o => this.clash(o, job)).length, wait_s: Math.round(starts.get(job) ?? 0) };
+    // How many go before this one in its way (what runs or should start first, in its lane or too large to run beside
+    // it), and in how many seconds it should start.
+    wait(job, plan = this.plan()) {
+        const mine = plan.get(job);
+        if (!mine) return { ahead: 0, wait_s: 0 };
+        const before = [...this.running];
+        for (const [other, o] of plan) if (other !== job && o.start < mine.start) before.push(o.as);
+        return { ahead: before.filter(o => this.clash(o, mine.as)).length, wait_s: Math.round(mine.start) };
     }
 
     // What /health says of each lane: what waits and runs in it, and the wait of a newcomer (a page, or a minute of music).
@@ -199,9 +234,9 @@ export class Jobs {
         for (const [lane, engine] of [['score', 'homr'], ['audio', 'mt3']]) {
             const probe = { engine, pages: 1, seconds: 60 };
             out[lane] = {
-                queued: this.line.filter(j => LANES[j.engine] === lane).length,
+                queued: this.waiting().filter(j => LANES[j.engine] === lane).length,
                 running: this.running.filter(j => LANES[j.engine] === lane).length,
-                wait_s: Math.round(this.schedule(probe).get(probe) ?? 0),
+                wait_s: this.wait(probe, this.plan(probe)).wait_s,
             };
         }
         return out;
