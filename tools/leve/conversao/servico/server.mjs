@@ -110,6 +110,8 @@ async function readStats(dir) {
 
 export function createService(s = readSettings(), { log = (...a) => console.log(new Date().toISOString(), ...a) } = {}) {
     const jobs = new Jobs(s);
+    // a waiting job nobody asked about for abandonS is dropped by the line: its files go with it (L23s)
+    jobs.onAbandoned = job => { fsp.rm(job.dir, { recursive: true, force: true }).catch(() => {}); };
     const feedback = new Feedback(s);
     const keyOf = addressKeyer();
     const uploading = new Set(); // address keys with a request being read

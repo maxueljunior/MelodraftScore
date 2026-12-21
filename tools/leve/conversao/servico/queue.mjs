@@ -22,6 +22,7 @@ export class Jobs {
         this.line = []; // the waiting jobs, in order
         this.running = []; // at most one per lane
         this.days = new Map(); // address key -> { day, jobs, units }
+        this.onAbandoned = null; // called with a waiting job dropped for lack of questions (L23s)
     }
 
     // Seconds this conversion should take on the VPS (L23b's and L23h2's measures; config.mjs).
@@ -125,6 +126,7 @@ export class Jobs {
             this.line.splice(this.line.indexOf(job), 1);
             if (this.now() - job.lastSeen > this.s.abandonS * 1000) {
                 this.finish(job, 'cancelled', { reason: 'abandoned' });
+                this.onAbandoned?.(job); // the server deletes the job's folder (L23s)
                 continue;
             }
             job.state = 'running';

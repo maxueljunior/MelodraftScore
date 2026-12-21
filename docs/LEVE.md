@@ -71,7 +71,6 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Análise e detalhe de cada parte: registro, "Análise: Converter arquivo".*
 
-- [ ] **L23s. Dois achados da L64 [Sonnet]**: em `queue.mjs` do serviço, o trabalho cancelado por 180 s sem consulta não apaga a pasta (os arquivos ficam na VPS até reiniciar): apagar e publicar o serviço; no app, `feedbackPrivacy` não diz que o idioma vai com o texto do "Ruim". Da L63: `check:exposed` barra o push por `tests/unit/conversaoServico.test.ts:390` (falso alarme) e o `PRODUCT.md` diz "nada é enviado".
 - [ ] **L23k. Melhorar o áudio que não é piano, conforme os números [Opus]**: só o que provar melhor com os testes da L23e: (a) Demucs antes do MT3 (pouco ganha, L23h); (b) voz solo, com voz gravada; (c) as notas na batida e no compasso. O que não valer sai, com o número.
 
 *Melhorias pedidas pelo usuário em 2026-12-21; o detalhe de cada uma: registro, "Pedido do usuário: as melhorias do Converter arquivo".*

@@ -710,7 +710,7 @@ test.describe('light version', () => {
     const words = slip.getByRole('textbox', { name: 'Comentário' });
     await expect(words).toBeFocused();
     await expect(words).toHaveAttribute('placeholder', 'Conte como a sua partitura poderia ficar melhor');
-    await expect(slip).toContainText('Só este texto vai ao serviço de conversão do Melodraft, com o tipo de arquivo e o conversor usado: não o seu nome, o arquivo nem a partitura.');
+    await expect(slip).toContainText('Só este texto vai ao serviço de conversão do Melodraft, com o tipo de arquivo, o conversor usado e o idioma do app: não o seu nome, o arquivo nem a partitura.');
     const submit = slip.getByRole('button', { name: 'Enviar comentário' });
     await expect(submit).toBeDisabled();
     await words.fill('   ');

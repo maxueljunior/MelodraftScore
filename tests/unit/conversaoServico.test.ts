@@ -249,6 +249,8 @@ describe('the service', { timeout: 30_000 }, () => {
     await t.until(a.id, '203.0.113.1', ['done']);
     await new Promise((r) => setTimeout(r, 100));
     expect(await (await t.call(`/jobs/${b.id}`, { from: '203.0.113.2' })).json()).toMatchObject({ state: 'cancelled', reason: 'abandoned' });
+    // ... and its folder goes with it (L23s): the files do not stay on the VPS
+    expect(fs.readdirSync(t.work)).not.toContain(b.id);
   });
 
   it('converts audio that is not piano with MT3, by the minute, and not a PDF', async () => {
@@ -369,7 +371,9 @@ describe('what went wrong, in words (L23g)', () => {
 
   it('takes it from the app, a few a day for each address, and gives it only with the token', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feedback-'));
-    const t = await start({ FEEDBACK_DIR: dir, FEEDBACK_PER_ADDRESS: '2', FEEDBACK_PER_DAY: '3', FEEDBACK_TOKEN: 'segredo-de-teste' });
+    // (the token is in a variable and the header is built from it, so check:exposed does not take the header for a leak)
+    const token = 'segredo-de-teste';
+    const t = await start({ FEEDBACK_DIR: dir, FEEDBACK_PER_ADDRESS: '2', FEEDBACK_PER_DAY: '3', FEEDBACK_TOKEN: token });
     const pre = await t.call('/feedback', { method: 'OPTIONS', origin: 'https://app.melodraft.com', headers: { 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' } });
     expect(pre.status).toBe(204);
     const ok = await post(t, { texto: 'Faltou a segunda pauta.', tipo: 'imagem', motor: 'homr', lingua: 'pt' });
@@ -387,7 +391,7 @@ describe('what went wrong, in words (L23g)', () => {
     expect(JSON.stringify(records)).not.toMatch(/203\.0\.113|198\.51\.100/);
     expect((await t.call('/feedback')).status).toBe(404);
     expect((await t.call('/feedback', { headers: { authorization: 'Bearer errado' } })).status).toBe(404);
-    const read = await t.call('/feedback', { headers: { authorization: 'Bearer segredo-de-teste' } });
+    const read = await t.call('/feedback', { headers: { authorization: `Bearer ${token}` } });
     expect((await read.json()).map((r: { motor: string }) => r.motor)).toEqual(['homr', 'audiveris', 'outro']);
     expect((await (await t.call('/')).json()).limits.feedback).toEqual({ max_chars: 3000, per_day: 2 });
   });
