@@ -6208,3 +6208,52 @@ threads); memory the same. Note, Python with the int8 models against Python with
 the same; the note changes on 5: metais 99.4 to 99.3%, piano 96.7 to 96.3%, piano photo simulated 96.5 to 96.7%, Gallagher
 scan p1 98.3 to 98.5%, Taint scan p2 100 to 99.5%. The browser with int8 against Python with int8,
 8 tests: the same note on 6, Taint scan p2 100% (Python 99.5%), piano photo simulated 96.5% (Python 96.7%).
+
+### L23h: MT3 against Basic Pitch (2026-12-20)
+
+MT3 (Google Magenta, the "mt3" multi-instrument checkpoint, Apache-2.0) in PyTorch by `kunato/mt3-pytorch` (its
+`pretrained/mt3.pth` is the official checkpoint converted; 46.9 M parameters, 176 MiB), with the spectrogram MT3 was
+trained with (ddsp's `compute_logmel`, in TensorFlow; copied into `mt3_run.py`, so ddsp and t5 are not installed),
+greedy decoding, CPU only, in `tools/leve/conversao/Dockerfile.mt3` (Python 3.10, torch 2.5.1+cpu, tensorflow-cpu 2.15.1,
+transformers 4.18.0; image 3.69 GB, deleted after). Basic Pitch 0.4.0 is L23e's run (`basicpitch_run.py`, its ONNX model,
+the notes the app gives). Same references and scorer as the analysis and L23e (`evalnotes.py`: same pitch, onset within
+50 ms; `evalbest.py`: 100 ms and the best delay), the four demos exported by the desktop app plus `mix` (`mix.py`: the
+piano and brass WAVs summed, 48.8 s, its reference both MIDIs). "Family" counts a note only if the General MIDI family
+(program // 8) is right too: what MT3 adds, one track per instrument. `mt3_compare.py` writes it all.
+
+| audio | Basic Pitch P / R / F1 (best delay) | MT3 P / R / F1 (best delay) | MT3 family F1 | MT3 programs |
+|---|---|---|---|---|
+| `piano`, 139.5 s | 75.0 / 90.9 / 82.2% (83.2%) | 97.4 / 92.3 / 94.8% (95.0%) | 94.8% | 0 |
+| `coral`, SATB, 41.2 s | 1.7 / 3.4 / 2.3% (33.9%) | 92.0 / 86.9 / 89.4% (89.4%) | n/a (1) | 52 (choir) |
+| `cordas`, quartet, 85.9 s | 57.4 / 62.0 / 59.6% (84.9%) | 87.7 / 92.9 / 90.2% (90.4%) | 73.5% | 40, 41, 42 and 5 more |
+| `metais`, brass, 48.8 s | 56.9 / 53.9 / 55.4% (76.1%) | 48.8 / 58.3 / 53.1% (53.8%) | 40.6% | 13, of them 56, 57 |
+| `mix`, piano + brass, 48.8 s | 59.7 / 44.3 / 50.9% (65.7%) | 54.8 / 57.2 / 56.0% (57.3%) | 37.5% | 13 |
+
+(1) The app's MIDI gives the four voices programs 11, 57, 71 and 85, so the family measure does not apply.
+Transkun (piano only, on the VPS) gives `piano` 98.3% (L23b). Basic Pitch's best delay is 60 to 80 ms (300 ms on `coral`);
+MT3's is within 60 ms either way and changes little: its onsets are where the app's are.
+
+Time and memory of MT3 (seconds for the audio; one process per audio, peak resident memory of that process with the
+model and TensorFlow; greedy decoding gives the same MIDI with 2 and 16 threads, checked on `coral` and `metais`):
+
+| audio | this PC, 16 threads | `--cpus=2 --memory=8g`, 2 threads | `--cpus=1.5 --memory=3g` (the service's limits), 2 threads |
+|---|---|---|---|
+| `piano` | 78.8 s (0.56x) | | 63.8 s (0.46x) |
+| `coral` | 30.5 s (0.74x) | 27.1 s (0.66x) | |
+| `cordas` | 118.1 s (1.38x) | | 75.7 s (0.88x) |
+| `metais` | 96.0 s (1.97x) | 48.8 s (1.00x) | |
+| `mix` | 97.7 s (2.00x) | | 103.1 s (2.11x) |
+
+- Peak 1246 to 1307 MB; loading the model 1.7 to 6 s. The time follows the number of notes (one token each, decoded one
+  at a time per 2.048 s segment), not the length: 0.46 to 2.1 minutes per minute of audio with the service's limits.
+  More threads are slower (small matrices). Transkun on the VPS took 1.70x and in this local 2-CPU Docker 2.3x, so the
+  VPS should be about as fast as the local runs above.
+- Basic Pitch, for the same audios: 0.8 to 2.7 s outside the browser here (16 threads), 0.06 to 0.07x in the app's
+  worker (L23e), 0.34x in a 2-CPU Docker (analysis); 0.1 MB of model plus ORT's 2.45 MB wasm, on the device.
+- Weights: fp32 187.8 MB, fp16 93.9 MB (86.7 MB zlib), 8-bit per channel 46.9 MB (43.1 MB zlib). In the browser (not
+  done): the log-mel in JavaScript, the encoder and a decoder with its cache exported to ONNX, about 45 MB to download
+  with 8-bit weights on top of ORT, and a token-by-token decoder in wasm, several times slower than here.
+- Licences: `magenta/mt3` (code, and the checkpoints it publishes) Apache-2.0; `kunato/mt3-pytorch` has no licence
+  file; `gudgud96/MR-MT3` (MIT) builds on it (its `inference.py` and `contrib/` are kunato's, changed) and points to the same `mt3.pth` by hash (its LFS copy is
+  gone; kunato's serves it). YourMT3 (GPL-3.0,
+  weights' licence not stated) and MuScriptor (weights CC BY-NC 4.0) were not run.

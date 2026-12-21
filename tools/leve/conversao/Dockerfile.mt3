@@ -1,0 +1,11 @@
+# Item L23h: MT3 (Google Magenta, Apache-2.0; the "mt3" multi-instrument checkpoint) in PyTorch, by the port in
+# github.com/kunato/mt3-pytorch (its weights are the official checkpoint converted by its tools/convert_weight.py).
+# TensorFlow is only here for the spectrogram, which must be the one MT3 was trained with (ddsp's compute_logmel).
+#   docker build -t melodraft-mt3 -f tools/leve/conversao/Dockerfile.mt3 tools/leve/conversao
+#   docker run --rm -v <mt3-pytorch>:/mt3:ro -v <ref>:/ref:ro -v <out>:/out -v <this folder>:/tools:ro melodraft-mt3 \
+#     python /tools/mt3_run.py /out /ref/cordas.wav ...
+FROM python:3.10-slim
+RUN apt-get update && apt-get install -y --no-install-recommends libsndfile1 && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir "torch==2.5.1+cpu" --extra-index-url https://download.pytorch.org/whl/cpu
+RUN pip install --no-cache-dir "tensorflow-cpu==2.15.1" "numpy<2" "transformers==4.18.0" "note-seq==0.0.5" "librosa==0.10.2.post1" \
+    "pretty_midi==0.2.10" "mir_eval==0.7" einops immutabledict absl-py soundfile
