@@ -23,7 +23,7 @@ if (mode === 'probe') {
         const code = num(text, 'exit', 0);
         if (code === 0) {
             fs.mkdirSync(path.join(dir, 'out'), { recursive: true });
-            const ext = { homr: 'musicxml', audiveris: 'mxl', transkun: 'mid', mt3: 'mid' }[engine];
+            const ext = { homr: 'musicxml', audiveris: 'mxl', transkun: 'mid', mt3: 'mid', basicpitch: 'mid' }[engine];
             fs.writeFileSync(path.join(dir, 'out', 'result.' + ext), `<score engine="${engine}" inputs="${inputs.length}"/>`);
         }
         fs.writeFileSync(path.join(dir, 'stats.txt'), '51200 0.50 0.40 0.10\n');

@@ -1,0 +1,11 @@
+# Item L23k2: what Basic Pitch 0.4.0 needs besides what MT3's environment has (mt3.txt: librosa, numpy, scipy,
+# scikit-learn, pretty_midi, numba, typing_extensions, protobuf, sympy, packaging), installed with --no-deps (Dockerfile):
+# basic-pitch's own dependencies would bring TensorFlow or tflite-runtime; its ONNX model runs in onnxruntime (the last
+# release for Python 3.10). resampy below 0.4.3, as basic-pitch asks.
+basic-pitch==0.4.0
+mir_eval==0.8.2
+resampy==0.4.2
+onnxruntime==1.23.2
+coloredlogs==15.0.1
+humanfriendly==10.1
+flatbuffers==25.9.23

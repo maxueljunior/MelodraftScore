@@ -61,8 +61,10 @@ const SERVICE = [
   { name: 'homr 1.0.0', license: 'AGPL-3.0-only, with the homr app permission', note: 'PDFs and images. Its text is above (homr in section 2).', files: [] },
   { name: 'Audiveris 5.11.0', license: 'AGPL-3.0-only', note: 'PDFs with more pages than homr takes. https://github.com/Audiveris/audiveris', files: [] },
   { name: 'Transkun 2.0.1', license: 'MIT', note: 'Piano audio. https://github.com/Yujia-Yan/Transkun', files: [] },
-  { name: 'MT3, its checkpoint "mt3" (converted to PyTorch)', license: 'Apache-2.0', note: 'Audio of any other instrument or voice. Copyright Google LLC (Magenta), https://github.com/magenta/mt3.', files: [] },
+  { name: 'MT3, its checkpoint "mt3" (converted to PyTorch)', license: 'Apache-2.0', note: 'Audio of other instruments, a choir or a band. Copyright Google LLC (Magenta), https://github.com/magenta/mt3.', files: [] },
   { name: 'MR-MT3 (commit 826ea84)', license: 'MIT (its code taken from MT3: Apache-2.0)', note: 'The code that runs MT3, https://github.com/gudgud96/MR-MT3.', files: ['tools/leve/mt3-licenses/MR-MT3-LICENSE'] },
+  // Item L23k2: a solo voice goes to Basic Pitch on the service (MT3 was not trained on voices).
+  { name: 'Basic Pitch 0.4.0, with its ONNX model, run by ONNX Runtime 1.23.2 (MIT)', license: 'Apache-2.0', note: 'Audio of a solo voice. Copyright 2022 Spotify AB, https://github.com/spotify/basic-pitch.', files: ['leve/src/models/basic-pitch-NOTICE.txt'] },
 ];
 /** The standard texts the lists above name. */
 const STANDARD = ['Apache-2.0', 'BSD-3-Clause', 'GPL-3.0-only', 'LGPL-3.0-only', 'MIT', 'OFL-1.1', 'Unicode-3.0', 'Zlib'];

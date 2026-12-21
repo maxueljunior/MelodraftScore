@@ -1,0 +1,15 @@
+# Item L23k2: the service's Basic Pitch (servico/basicpitch_run.py) with the packages of the service's environment
+# (servico/mt3.txt, then servico/basicpitch.txt, both with --no-deps, as the service's Dockerfile), without PyTorch, which
+# Basic Pitch does not use. Only for the measures (time, memory and the note on vocadito with l23k_voz.py):
+#   docker build -t melodraft-l23k2 -f tools/leve/conversao/Dockerfile.l23k2 tools/leve/conversao
+#   docker run --rm --cpus=1.5 --memory=3g -v <.cache/conversao>:/c -v <this folder>:/tools:ro melodraft-l23k2 \
+#     bash -c 'for f in /c/l23k/vocadito-dl/Audio/*.wav; do /usr/bin/time -f "%M %e" python /tools/servico/basicpitch_run.py $f ...; done'
+FROM python:3.10-slim
+RUN apt-get update && apt-get install -y --no-install-recommends libsndfile1 ffmpeg time && rm -rf /var/lib/apt/lists/*
+COPY servico/mt3.txt servico/basicpitch.txt /tmp/
+RUN pip install --no-cache-dir --no-deps -r /tmp/mt3.txt && pip install --no-cache-dir --no-deps -r /tmp/basicpitch.txt \
+    && mkdir /numba && NUMBA_CACHE_DIR=/numba python -c "import numpy, soundfile, librosa; \
+    soundfile.write('/tmp/noise.wav', 0.1 * numpy.random.default_rng(0).standard_normal(22050 * 8).astype('float32'), 22050); \
+    from basic_pitch.inference import predict; predict('/tmp/noise.wav'); \
+    librosa.beat.beat_track(y=numpy.random.default_rng(0).standard_normal(16000 * 8).astype('float32'), sr=16000)"
+ENV NUMBA_CACHE_DIR=/numba OMP_NUM_THREADS=2 MKL_NUM_THREADS=2

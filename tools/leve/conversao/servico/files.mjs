@@ -101,10 +101,10 @@ export function checkFiles(parts, limits) {
 }
 
 // Which program reads it: homr for PDF and images unless Audiveris is asked for (PDF only); for audio, Transkun (piano)
-// unless MT3 is asked for (any other instrument or voice, item L23h2).
+// unless MT3 is asked for (any other instrument, item L23h2) or Basic Pitch (a solo voice, item L23k2).
 export function chooseEngine(category, asked) {
     const engine = asked || (category === 'audio' ? 'transkun' : 'homr');
-    const ok = { pdf: ['homr', 'audiveris'], image: ['homr'], audio: ['transkun', 'mt3'] }[category] || [];
+    const ok = { pdf: ['homr', 'audiveris'], image: ['homr'], audio: ['transkun', 'mt3', 'basicpitch'] }[category] || [];
     if (!ok.includes(engine)) throw new ServiceError(422, 'bad_engine', `This kind of file cannot be read by "${engine}".`, { engines: ok });
     return engine;
 }

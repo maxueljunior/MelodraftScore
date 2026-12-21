@@ -11,8 +11,8 @@ import { ServiceError } from './files.mjs';
 const dayOf = ms => new Date(ms).toISOString().slice(0, 10);
 const nextDay = ms => { const d = new Date(ms); d.setUTCHours(24, 0, 0, 0); return d.toISOString(); };
 
-export const LANES = { homr: 'score', audiveris: 'score', transkun: 'audio', mt3: 'audio' };
-const AUDIO = new Set(['transkun', 'mt3']);
+export const LANES = { homr: 'score', audiveris: 'score', transkun: 'audio', mt3: 'audio', basicpitch: 'audio' };
+const AUDIO = new Set(['transkun', 'mt3', 'basicpitch']);
 
 export class Jobs {
     constructor(settings, now = () => Date.now()) {
@@ -30,6 +30,7 @@ export class Jobs {
         const sp = this.s.speed;
         if (job.engine === 'transkun') return sp.startS + job.seconds * sp.transkunFactor;
         if (job.engine === 'mt3') return sp.startS + job.seconds * sp.mt3Factor;
+        if (job.engine === 'basicpitch') return sp.startS + job.seconds * sp.basicpitchFactor;
         return sp.startS + job.pages * (job.engine === 'audiveris' ? sp.audiverisPageS : sp.homrPageS);
     }
 

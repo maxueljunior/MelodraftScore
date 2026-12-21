@@ -809,7 +809,7 @@ test.describe('light version', () => {
   // Basic Pitch, now unused: nothing of it is downloaded); the dialog asks what plays in the audio first, says that the
   // audio goes to the service and how long it should take, and the MIDI MT3 gives, a track for each instrument, opens with
   // a staff for each.
-  test('sends audio that is not piano to MT3, says how long it takes, and opens a staff for each instrument', async ({ page, context }) => {
+  test('sends a solo voice to Basic Pitch and other audio to MT3, says how long it takes, and opens a staff for each instrument', async ({ page, context }) => {
     test.setTimeout(180_000);
     const SERVICE = 'https://converter.melodraft.com';
     const asked: string[] = [];
@@ -850,7 +850,7 @@ test.describe('light version', () => {
           audio: { max_files: 1, max_bytes: 50 * 1024 * 1024, max_seconds: 600 },
           per_address: { at_once: 1, jobs_per_day: 10, units_per_day: 30 },
           // (MT3 made slow here, to see the minutes: 15 s to start and 30 s for each second of audio)
-          seconds: { start: 15, homr_page: 20, transkun_per_audio_second: 1.7, mt3_per_audio_second: 30 },
+          seconds: { start: 15, homr_page: 20, transkun_per_audio_second: 1.7, mt3_per_audio_second: 30, basicpitch_per_audio_second: 0.2 },
         });
       }
       if (pathname === '/jobs' && request.method() === 'POST') {
@@ -911,10 +911,16 @@ test.describe('light version', () => {
     // What plays in it: asked, with nothing chosen at first; Convert without an answer says so
     const choice = dialog.getByRole('group', { name: 'O que toca neste áudio?' });
     const piano = choice.getByRole('radio', { name: /^Piano/ });
-    const other = choice.getByRole('radio', { name: /^Outro instrumento ou voz/ });
+    const voice = choice.getByRole('radio', { name: /^Voz/ });
+    const other = choice.getByRole('radio', { name: /^Outros instrumentos/ });
+    // (three, in this order: a solo voice goes to Basic Pitch, item L23k2)
+    await expect(choice.getByRole('radio')).toHaveCount(3);
+    await expect(choice.getByRole('radio').nth(1)).toHaveAccessibleName(/^Voz/);
     await expect(piano).not.toBeChecked();
+    await expect(voice).not.toBeChecked();
     await expect(other).not.toBeChecked();
-    await expect(other).toHaveAccessibleName(/uma pauta para cada instrumento/);
+    await expect(voice).toHaveAccessibleName(/Uma pessoa cantando sozinha, sem acompanhamento/);
+    await expect(other).toHaveAccessibleName(/um coral ou uma banda: uma pauta para cada instrumento/);
     await expect(choice).toContainText('O áudio vai para o serviço de conversão do Melodraft e é apagado depois de convertido.');
     await expect(choice).not.toContainText('A conversão deve levar');
     await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
@@ -927,13 +933,16 @@ test.describe('light version', () => {
     await other.check();
     await expect(choice).not.toContainText('Escolha o que toca neste áudio.');
     await expect(choice).toContainText('A conversão deve levar cerca de 2 minutos, mais a fila, se houver.');
+    // (15 + 3 × 0.2 s for a voice)
+    await voice.check();
+    await expect(choice).toContainText('A conversão deve levar menos de um minuto, mais a fila, se houver.');
 
-    // Convert: to the service, asking for MT3; in its line; Cancel says it still counts today, and cancels the job
+    // Convert: to the service, asking for Basic Pitch; in its line; Cancel says it still counts today, and cancels the job
     answers = [{ id: 'job1', state: 'queued', engine: 'mt3', ahead: 1, wait_s: 60, estimate_s: 105 }];
     await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
     await expect(dialog.getByRole('status')).toHaveText('Na fila: 1 conversão vem antes da sua.');
     expect(posted).toHaveLength(1);
-    expect(posted[0].toString('latin1')).toMatch(/name="engine"\r\n\r\nmt3\r\n/);
+    expect(posted[0].toString('latin1')).toMatch(/name="engine"\r\n\r\nbasicpitch\r\n/);
     expect(posted[0].includes('filename="violino.wav"')).toBe(true);
     await dialog.getByRole('button', { name: 'Cancelar a conversão' }).click();
     await expect(question).toContainText('conversões de hoje');
@@ -946,7 +955,7 @@ test.describe('light version', () => {
     chooser = page.waitForEvent('filechooser');
     await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
     await (await chooser).setFiles(wav);
-    await dialog.getByRole('radio', { name: /^Outro instrumento ou voz/ }).check();
+    await dialog.getByRole('radio', { name: /^Outros instrumentos/ }).check();
     answers = [
       { id: 'job1', state: 'running', engine: 'mt3', elapsed_s: 30, estimate_s: 105 },
       { id: 'job1', state: 'done', engine: 'mt3', result: { name: 'violino.mid', bytes: midi.length } },
@@ -957,6 +966,7 @@ test.describe('light version', () => {
     await expect(page.getByRole('img', { name: /^Página 1 de / })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
     expect(await inkOf(page, 0)).toBeGreaterThan(0.005);
     await expect(dialog).toBeHidden();
+    expect(posted[1].toString('latin1')).toMatch(/name="engine"\r\n\r\nmt3\r\n/);
     const { files } = await dumpOf(page);
     const mscx = Object.entries(files).find(([name]) => name.endsWith('.mscx'))![1];
     expect(mscx.match(/<Part[ >]/g)).toHaveLength(2);
@@ -1104,7 +1114,7 @@ test.describe('light version', () => {
     expect(body.readUInt32LE(riff + 40)).toBe(3 * 44100 * 2);
 
     // Another instrument: to the service too, asking for MT3, and the same answer
-    await dialog.getByRole('radio', { name: /^Outro instrumento ou voz/ }).check();
+    await dialog.getByRole('radio', { name: /^Outros instrumentos/ }).check();
     await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
     await expect(question).toContainText('Você chegou ao limite de conversões de hoje');
     await question.getByRole('button', { name: 'OK' }).click();

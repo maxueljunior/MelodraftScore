@@ -16,7 +16,7 @@ export HOME=$dir/home XDG_CONFIG_HOME=$dir/home/.config XDG_DATA_HOME=$dir/home/
 export JAVA_TOOL_OPTIONS="-Duser.home=$dir/home"
 # Item L23h2: the audio programs (Transkun, MT3) run below the score programs (homr, Audiveris), so a photo sent while a
 # long audio file converts takes most of the container's processor (queue.mjs runs the two lanes side by side).
-case $engine in transkun|mt3) level=19 ;; *) level=10 ;; esac
+case $engine in transkun|mt3|basicpitch) level=19 ;; *) level=10 ;; esac
 timed() { /usr/bin/time -o "$dir/stats.txt" -f '%M %e %U %S' nice -n $level "$@"; }
 
 case $engine in
@@ -47,6 +47,12 @@ mt3)
     # compiled it when the image was built (Dockerfile), not compiled again in each run.
     export NUMBA_CACHE_DIR=/opt/numba-cache
     timed /opt/mt3/bin/python /app/mt3_run.py "$1" "$out/result.mid"
+    exit $?
+    ;;
+basicpitch)
+    # Item L23k2: a solo voice, one note at a time, on the beats of the audio (basicpitch_run.py).
+    export NUMBA_CACHE_DIR=/opt/numba-cache
+    timed /opt/mt3/bin/python /app/basicpitch_run.py "$1" "$out/result.mid"
     exit $?
     ;;
 *)

@@ -2,7 +2,7 @@
 export const MiB: number;
 export const DEFAULT_ORIGINS: string[];
 export const SOURCE_URL: string;
-export const ENGINES: Record<'homr' | 'audiveris' | 'transkun' | 'mt3', { name: string; version: string; license: string; source: string; model?: string; reads: string[]; gives: string }>;
+export const ENGINES: Record<'homr' | 'audiveris' | 'transkun' | 'mt3' | 'basicpitch', { name: string; version: string; license: string; source: string; model?: string; reads: string[]; gives: string }>;
 export interface Settings {
   port: number;
   host: string;
@@ -12,9 +12,9 @@ export interface Settings {
   runner: string[];
   probe: string[];
   limits: Record<string, number>;
-  speed: { startS: number; homrPageS: number; audiverisPageS: number; transkunFactor: number; mt3Factor: number };
+  speed: { startS: number; homrPageS: number; audiverisPageS: number; transkunFactor: number; mt3Factor: number; basicpitchFactor: number };
   /** item L23h2: the peak memory of each program and what they have together, in MB */
-  memory: { budget: number; homr: number; audiveris: number; transkun: number; mt3: number };
+  memory: { budget: number; homr: number; audiveris: number; transkun: number; mt3: number; basicpitch: number };
   feedback: { dir: string; token: string; perAddress: number; perDay: number; maxBytes: number; keepMonths: number; bodyMaxBytes: number };
   timeoutFactor: number;
   timeoutMinS: number;

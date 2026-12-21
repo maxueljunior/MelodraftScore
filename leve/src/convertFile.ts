@@ -36,9 +36,10 @@ export interface ConvertHost {
   tell(text: string): void;
 }
 
-/** What plays in an audio file: piano goes to the service's Transkun, anything else to its MT3 (item L23h2). */
-type Source = 'piano' | 'other';
-const ENGINE: Record<Source, string> = { piano: 'transkun', other: 'mt3' };
+/** What plays in an audio file: piano goes to the service's Transkun, a solo voice to its Basic Pitch (item L23k2),
+ *  anything else to its MT3 (item L23h2). */
+type Source = 'piano' | 'voice' | 'other';
+const ENGINE: Record<Source, string> = { piano: 'transkun', voice: 'basicpitch', other: 'mt3' };
 
 /** One conversion, from the files chosen to the score given back. */
 interface Conversion {
@@ -99,7 +100,7 @@ let today: { jobs: number; units: number } | null = null;
 let servicePageS = 20;
 /** the service's seconds to start a conversion, and its seconds for each second of audio, by what plays (GET /limits) */
 let serviceStartS = 15;
-const audioFactor: Record<Source, number> = { piano: 1.7, other: 2 };
+const audioFactor: Record<Source, number> = { piano: 1.7, voice: 0.1, other: 2 };
 let dialog: ReturnType<typeof makeDialog> | null = null;
 /** the files chosen, before Convert */
 let chosen: { files: File[]; category: Category; name: string; source?: Source; recorded?: boolean; seconds?: number | null } | null = null;
@@ -160,6 +161,7 @@ function readToday(body: unknown): void {
   servicePageS = read('homr_page', servicePageS);
   serviceStartS = read('start', serviceStartS);
   audioFactor.piano = read('transkun_per_audio_second', audioFactor.piano);
+  audioFactor.voice = read('basicpitch_per_audio_second', audioFactor.voice);
   audioFactor.other = read('mt3_per_audio_second', audioFactor.other);
 }
 
@@ -873,6 +875,7 @@ function sourceChoice(now: NonNullable<typeof chosen>): HTMLElement {
   }
   for (const [value, title, note] of [
     ['piano', ct('sourcePiano'), ct('sourcePianoNote')],
+    ['voice', ct('sourceVoice'), ct('sourceVoiceNote')],
     ['other', ct('sourceOther'), ct('sourceOtherNote')],
   ] as const) {
     const label = document.createElement('label');
@@ -1218,9 +1221,10 @@ function backToChosen(c: Conversion): void {
 }
 
 /** The kind of a conversion in the events of item L22 (the kind alone, never the name): pdf, imagem, audio (piano),
- *  audio_outro, and for the sound of a tab, gravacao (piano) and gravacao_outro. */
+ *  audio_voz, audio_outro, and for the sound of a tab, gravacao (piano), gravacao_voz and gravacao_outro. */
+const KIND_SUFFIX: Record<Source, string> = { piano: '', voice: '_voz', other: '_outro' };
 const eventKind = (c: Pick<Conversion, 'category' | 'source' | 'recorded'>): string =>
-  c.category === 'image' ? 'imagem' : c.category === 'audio' ? `${c.recorded ? 'gravacao' : 'audio'}${c.source === 'other' ? '_outro' : ''}` : c.category;
+  c.category === 'image' ? 'imagem' : c.category === 'audio' ? `${c.recorded ? 'gravacao' : 'audio'}${KIND_SUFFIX[c.source ?? 'piano']}` : c.category;
 
 const POLL_MS = 3000;
 function schedulePoll(c: Conversion, after = POLL_MS): void {

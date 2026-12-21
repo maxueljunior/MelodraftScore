@@ -13,7 +13,7 @@ import zlib from 'node:zlib';
 import { PACK_OVER, inlineDockerfile } from '../../tools/leve/conversao/servico/deploy.mjs';
 import { feedbackRecord } from '../../tools/leve/conversao/servico/feedback.mjs';
 import { checkFiles, contentDisposition, fileType, parseMultipart, resultName } from '../../tools/leve/conversao/servico/files.mjs';
-import { Jobs } from '../../tools/leve/conversao/servico/queue.mjs';
+import { Jobs, LANES } from '../../tools/leve/conversao/servico/queue.mjs';
 import { createService } from '../../tools/leve/conversao/servico/server.mjs';
 
 const fake = path.join(path.dirname(fileURLToPath(import.meta.url)), 'conversaoFake.mjs');
@@ -267,6 +267,19 @@ describe('the service', { timeout: 30_000 }, () => {
     expect(limits.seconds).toMatchObject({ start: 1, mt3_per_audio_second: 2, transkun_per_audio_second: 1.7 });
   });
 
+  it('converts a solo voice with Basic Pitch, in the audio lane, by the minute (L23k2)', async () => {
+    const t = await start({ DAILY_UNITS: '100' });
+    const a = await (await t.send([[wav('seconds=90'), 'canto.wav']], '203.0.113.1', 'basicpitch')).json();
+    expect(a).toMatchObject({ engine: 'basicpitch', kind: 'audio', units: 2, seconds: 90 });
+    // (1 s to start, as these tests set it, and 0.1 s for each second of audio)
+    expect(a.estimate_s).toBe(10);
+    await t.until(a.id, '203.0.113.1', ['done']);
+    expect(await (await t.call(`/jobs/${a.id}/result`, { from: '203.0.113.1' })).text()).toBe('<score engine="basicpitch" inputs="1"/>');
+    expect((await (await t.send([[png('w=10'), 'a.png']], '203.0.113.2', 'basicpitch')).json()).error).toBe('bad_engine');
+    expect((await (await t.call('/limits')).json()).seconds).toMatchObject({ basicpitch_per_audio_second: 0.1 });
+    expect(LANES.basicpitch).toBe('audio');
+  });
+
   it('runs a photo beside a long audio file when their memory fits, and keeps each lane in order (L23h2)', async () => {
     const t = await start({ DAILY_UNITS: '100' });
     const long = await (await t.send([[wav('seconds=300 sleep=1500'), 'banda.wav']], '203.0.113.1', 'mt3')).json();
@@ -305,7 +318,7 @@ describe('the service', { timeout: 30_000 }, () => {
     expect(pre.status).toBe(204);
     expect(pre.headers.get('access-control-allow-methods')).toBe('GET, POST, DELETE');
     const info = await (await t.call('/')).json();
-    expect(info.engines.map((e: { name: string; license: string }) => `${e.name} ${e.license}`)).toEqual(['homr AGPL-3.0', 'Audiveris AGPL-3.0', 'Transkun MIT', 'MT3 Apache-2.0 (MT3), MIT (MR-MT3)']);
+    expect(info.engines.map((e: { name: string; license: string }) => `${e.name} ${e.license}`)).toEqual(['homr AGPL-3.0', 'Audiveris AGPL-3.0', 'Transkun MIT', 'MT3 Apache-2.0 (MT3), MIT (MR-MT3)', 'Basic Pitch Apache-2.0']);
     expect(info.source).toMatch(/^https:\/\/github\.com\/maxueljunior\/MelodraftScore\/tree\/main\/tools\/leve\/conversao\/servico$/);
     expect((await t.call('/jobs/AAAAAAAAAAAAAAAAAAAAAA')).status).toBe(404);
   });
@@ -412,8 +425,8 @@ describe('the image Coolify builds', () => {
   it('carries every file the Dockerfile copies, unchanged', () => {
     const text = inlineDockerfile();
     const dir = 'tools/leve/conversao/servico';
-    const names = ['homr.txt', 'transkun.txt', 'mt3.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs',
-      'queue.mjs', 'feedback.mjs', 'probe.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py'];
+    const names = ['homr.txt', 'transkun.txt', 'mt3.txt', 'basicpitch.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs',
+      'queue.mjs', 'feedback.mjs', 'probe.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py'];
     for (const name of names) {
       const file = fs.readFileSync(path.join(dir, name), 'utf8').replace(/\r\n/g, '\n');
       let body: string;

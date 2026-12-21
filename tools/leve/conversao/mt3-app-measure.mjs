@@ -1,5 +1,5 @@
 // Item L23h2: audio that is not piano converted by the app itself through the real service (MT3 on the VPS), as a person
-// does it: File > Convert file…, the WAV, "Another instrument or voice", Convert, until the score is open in its tab.
+// does it: File > Convert file…, the WAV, "Other instruments" (until L23k2, "Another instrument or voice"), Convert, until the score is open in its tab.
 //   node tools/leve/conversao/mt3-app-measure.mjs [cordas coral ...]
 // Needs dist-leve/ (npm run build:leve) served at http://127.0.0.1:4174 (npm run preview:leve), an origin the service
 // takes. Gives the time from Convert to the open tab, the staves (parts) of the score with their instruments, and a

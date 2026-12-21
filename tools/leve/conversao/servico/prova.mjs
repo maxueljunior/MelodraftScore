@@ -21,6 +21,10 @@
 //   node tools/leve/conversao/servico/prova.mjs junto [audio]
 //       L23h2: a photo through homr alone, then the same photo while MT3 converts a long audio file (the cordas demo by
 //       default): the photo's time each way, and the container's peak with both running.
+//   node tools/leve/conversao/servico/prova.mjs voz [numbers...]
+//       L23k2: tracks of vocadito (.cache/conversao/l23k/vocadito-dl, L23k) through Basic Pitch, one after the other: the
+//       time of each, the container's peak, and the same notes as the service's Basic Pitch measured here
+//       (.cache/conversao/l23k2/svc/beats, from Dockerfile.l23k2).
 // Needs .cache/conversao/ from L23a (ref/, homr-rec/, transkun-rec/, the Python of pyt/). Writes .cache/conversao/servico/.
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -269,6 +273,25 @@ async function mt3(names) {
     }
 }
 
+async function voz(numbers) {
+    const dir = path.join(out, 'voz');
+    fs.mkdirSync(dir, { recursive: true });
+    const rows = [];
+    for (const n of numbers.length ? numbers : ['1', '10', '20', '30', '40']) {
+        const name = `vocadito_${n}`;
+        const entry = await convert(path.join(cache, 'l23k/vocadito-dl/Audio', `${name}.wav`), 'basicpitch', `voz ${name}`);
+        if (entry.data) {
+            const target = path.join(dir, `${name}.mid`);
+            fs.writeFileSync(target, entry.data);
+            delete entry.data;
+            entry.same_as_here = py(path.join(here, 'compare_midi.py'), target, path.join(cache, 'l23k2/svc/beats', `${name}.mid`));
+        }
+        console.log(JSON.stringify(entry));
+        rows.push(entry);
+        fs.writeFileSync(path.join(dir, 'voz.json'), JSON.stringify(rows, null, 1));
+    }
+}
+
 async function junto([audio]) {
     const photo = path.join(cache, 'photos/scans/own-taint-so-honey-taint-so-p2/photos/01.jpg');
     const long = path.join(cache, audio ? MT3_AUDIOS[audio] : MT3_AUDIOS.cordas);
@@ -294,6 +317,6 @@ async function junto([audio]) {
 }
 
 const [what, ...rest] = process.argv.slice(2);
-const run = { demos: () => demos(rest.length ? rest : ['homr', 'transkun']), limites, diario, vizinhos, foto: () => foto(rest), mt3: () => mt3(rest), junto: () => junto(rest) }[what];
-if (!run) { console.error('prova.mjs demos|limites|diario|vizinhos|foto|mt3|junto'); process.exit(2); }
+const run = { demos: () => demos(rest.length ? rest : ['homr', 'transkun']), limites, diario, vizinhos, foto: () => foto(rest), mt3: () => mt3(rest), voz: () => voz(rest), junto: () => junto(rest) }[what];
+if (!run) { console.error('prova.mjs demos|limites|diario|vizinhos|foto|mt3|voz|junto'); process.exit(2); }
 await run();

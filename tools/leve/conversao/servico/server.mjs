@@ -164,7 +164,8 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             queue_max: l.queueMax,
             feedback: { max_chars: MAX_TEXT, per_day: s.feedback.perAddress },
             seconds: { start: s.speed.startS, homr_page: s.speed.homrPageS, audiveris_page: s.speed.audiverisPageS,
-                transkun_per_audio_second: s.speed.transkunFactor, mt3_per_audio_second: s.speed.mt3Factor },
+                transkun_per_audio_second: s.speed.transkunFactor, mt3_per_audio_second: s.speed.mt3Factor,
+                basicpitch_per_audio_second: s.speed.basicpitchFactor },
         };
     }
 

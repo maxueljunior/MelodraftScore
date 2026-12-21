@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 # Item L23b: the image of the conversion service (server.mjs; docs/LEVE-REGISTRO.md, L23b): homr 1.0.0 and Audiveris
-# 5.11.0 (AGPL-3.0), Transkun 2.0.1 (MIT) and, since L23h2, MT3 (Apache-2.0, by MR-MT3, MIT), each in its own place,
-# with the versions L23a and L23h measured (homr.txt, transkun.txt, mt3.txt). Coolify builds it on the VPS from deploy.mjs, which writes the files of the COPY lines into this text
+# 5.11.0 (AGPL-3.0), Transkun 2.0.1 (MIT), since L23h2 MT3 (Apache-2.0, by MR-MT3, MIT) and since L23k2 Basic Pitch
+# (Apache-2.0), each in its own place, with the versions L23a, L23h and L23k2 measured (homr.txt, transkun.txt, mt3.txt,
+# basicpitch.txt). Coolify builds it on the VPS from deploy.mjs, which writes the files of the COPY lines into this text
 # (Coolify's "Dockerfile without Git" has no other files). It also builds here, with this folder as the context:
 #   docker build -t melodraft-conversao tools/leve/conversao/servico
 FROM node:24-bookworm-slim AS node
@@ -52,8 +53,17 @@ RUN useradd --create-home conv && mkdir /work /feedback && chown conv /work /fee
 RUN mkdir /opt/numba-cache && NUMBA_CACHE_DIR=/opt/numba-cache /opt/mt3/bin/python -c "import numpy, librosa; \
     librosa.beat.beat_track(y=numpy.random.default_rng(0).standard_normal(16000 * 8).astype('float32'), sr=16000)" \
     && chown -R conv /opt/numba-cache
+# Item L23k2: Basic Pitch 0.4.0 (Apache-2.0) for a solo voice, in MT3's environment, which has the librosa, numpy and
+# pretty_midi it asks for: only what it needs more (basicpitch.txt, without their dependencies), and its ONNX model run
+# by onnxruntime, without TensorFlow. One run here, on noise, so numba compiles what it uses once (as for MT3 above).
+COPY basicpitch.txt /tmp/
+RUN /opt/mt3/bin/pip install --no-cache-dir --no-deps -r /tmp/basicpitch.txt && rm -rf /root/.cache \
+    && NUMBA_CACHE_DIR=/opt/numba-cache /opt/mt3/bin/python -c "import numpy, soundfile; \
+    soundfile.write('/tmp/noise.wav', 0.1 * numpy.random.default_rng(0).standard_normal(22050 * 8).astype('float32'), 22050); \
+    from basic_pitch.inference import predict; predict('/tmp/noise.wav')" \
+    && rm -f /tmp/noise.wav && chown -R conv /opt/numba-cache
 COPY --chmod=755 run-engine.sh /app/
-COPY server.mjs config.mjs address.mjs files.mjs queue.mjs feedback.mjs probe.py transkun_run.py mt3_run.py mt3_logmel.py /app/
+COPY server.mjs config.mjs address.mjs files.mjs queue.mjs feedback.mjs probe.py transkun_run.py mt3_run.py mt3_logmel.py basicpitch_run.py /app/
 USER conv
 ENV NODE_ENV=production WORK_DIR=/work FEEDBACK_DIR=/feedback PORT=8000 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
 EXPOSE 8000

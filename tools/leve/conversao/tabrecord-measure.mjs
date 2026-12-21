@@ -3,7 +3,7 @@
 // (after npm run build:leve, with the WAV files of the demos in .cache/conversao/ref/, item L23a)
 // A second tab ("Melodraft tab demo") plays the WAV; the browser picks it by its title
 // (--auto-select-tab-capture-source-by-title), and the app records it through File > Convert file… > Record a tab, as a
-// person does, then converts it as "Another instrument or voice". The same WAV is then chosen as a file and converted
+// person does, then converts it as "Other instruments" (until L23k2, "Another instrument or voice"). The same WAV is then chosen as a file and converted
 // the same way. For each, the WAV the app made, the MIDI file the converter gave back (taken from its worker's answer)
 // and the time go to .cache/conversao/tabrec/ (tabrec/msedge/ for Edge); then tabrec_align.py puts the recording on
 // the WAV's time and gives both their notes against the desktop's MIDI, and the one against the other.
