@@ -597,6 +597,212 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L23n: the photo or the PDF next to the score converted from it, each measure linked to its place in the image by
+  // the positions the converter writes (originalPlaces.ts); with the service played here.
+  test('shows the photo or the PDF next to the score converted from it, with the measure selected marked in both', async ({ browser }) => {
+    test.setTimeout(180_000);
+    // Two staves in two pages of two measures each, four quarters a measure, 1000 by 1400 pixels a page
+    const xml = (pages: boolean) => {
+      const part = (id: string, y: number) =>
+        `<part id="${id}">${[0, 1, 2, 3]
+          .map((m) => {
+            const page = m >> 1;
+            const start = `${m % 2 ? '' : `${pages ? `<!-- imgpage: ${page} 0 0 1000 1400 -->` : ''}${m ? '<print new-system="yes"/>' : ''}`}`;
+            const first = m ? '' : '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>';
+            const notes = [0, 1, 2, 3]
+              .map((n) => `<note><pitch><step>${'CDEF'[(m + n) % 4]}</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff><!-- imgpos: ${150 + (m % 2) * 400 + n * 100}, ${y + (pages ? 0 : page * 500)} --></note>`)
+              .join('');
+            return `<measure number="${m + 1}">${start}${first}${notes}</measure>`;
+          })
+          .join('')}</part>`;
+      return `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>A</part-name></score-part><score-part id="P2"><part-name>B</part-name></score-part></part-list>${part('P1', 300)}${part('P2', 500)}</score-partwise>`;
+    };
+    // A PDF of two pages of that shape, with a black band where the first staff is
+    const pdf = (() => {
+      const draw = '0 0 0 rg 100 1080 800 40 re f';
+      const objects = [
+        '<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>',
+        '<</Type/Page/Parent 2 0 R/MediaBox[0 0 1000 1400]/Contents 5 0 R>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 1000 1400]/Contents 5 0 R>>',
+        `<</Length ${draw.length}>>stream\n${draw}\nendstream`,
+      ];
+      let text = '%PDF-1.4\n';
+      const at = objects.map((o, i) => {
+        const from = text.length;
+        text += `${i + 1} 0 obj${o}endobj\n`;
+        return from;
+      });
+      const table = text.length;
+      return `${text}xref\n0 6\n0000000000 65535 f \n${at.map((a) => `${String(a).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${table}\n%%EOF`;
+    })();
+    const open = async (size: { width: number; height: number }, touch: boolean) => {
+      const context = await browser.newContext({ locale: 'pt-BR', viewport: size, isMobile: touch, hasTouch: touch });
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await withFileInput(page);
+      let result = '';
+      await page.route('https://converter.melodraft.com/**', (route) => {
+        const { pathname } = new URL(route.request().url());
+        const headers = { 'Access-Control-Allow-Origin': '*' };
+        const json = (status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', headers, body: JSON.stringify(body) });
+        if (pathname === '/health') return json(200, { ok: true, queued: 0, running: 0 });
+        if (pathname === '/jobs') return json(202, { id: 'j', state: 'queued', kind: 'pdf', units: 1, estimate_s: 1, ahead: 0, wait_s: 1 });
+        if (pathname === '/jobs/j') return json(200, { id: 'j', state: 'done', engine: 'homr' });
+        if (pathname === '/jobs/j/result') return route.fulfill({ status: 200, headers, body: result });
+        return json(404, { error: 'not_found' });
+      });
+      await start(page);
+      const convert = async (file: { name: string; mimeType: string; buffer: Buffer }, music: string) => {
+        result = music;
+        const chooser = page.waitForEvent('filechooser');
+        await openConvertFile(page);
+        await page.locator('#convert-dlg').getByRole('button', { name: 'Selecionar', exact: true }).click();
+        await (await chooser).setFiles(file);
+        await page.locator('#convert-dlg').getByRole('button', { name: 'Converter', exact: true }).click();
+        await expect(page.locator('#convert-dlg')).toBeHidden({ timeout: 30_000 });
+      };
+      return { context, page, errors, convert };
+    };
+    const openConvertFile = async (page: Page) => {
+      if (await page.locator('.menu1').first().isVisible()) await page.locator('.menu1').first().click();
+      await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+      await page.getByRole('menuitem', { name: 'Convert file…' }).click();
+    };
+    const downloaded = (page: Page, name: RegExp) =>
+      page.evaluate((source) => performance.getEntriesByType('resource').some((r) => new RegExp(source).test(r.name)), name.source);
+
+    const { context, page, errors, convert } = await open({ width: 1600, height: 1000 }, false);
+    const photo = await page.evaluate(async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1000;
+      canvas.height = 1400;
+      const g = canvas.getContext('2d')!;
+      g.fillStyle = '#ddd';
+      g.fillRect(0, 0, 1000, 1400);
+      const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/png'));
+      return [...new Uint8Array(await blob.arrayBuffer())];
+    });
+    const photoFile = { name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from(photo) };
+
+    // The photo: next to the score, which fits its width; the pane came only now, and PDFium did not
+    await expect(page.locator('#rail-original')).toBeHidden();
+    expect(await downloaded(page, /\/original-[^/]+\.js$/)).toBe(false);
+    await convert(photoFile, xml(false));
+    const pane = page.locator('#original');
+    await expect(pane).toHaveAttribute('data-state', 'ready');
+    await expect(pane).toContainText('foto.png');
+    await expect(pane.locator('.or-hint')).toBeVisible();
+    await expect(pane.locator('.or-page img')).toHaveCount(1);
+    expect(await downloaded(page, /pdfium/)).toBe(false);
+    const desk = (await page.locator('#score').boundingBox())!;
+    const side = (await pane.boundingBox())!;
+    expect(side.x).toBeCloseTo(desk.x + desk.width, 0);
+    expect(Math.abs(side.width - desk.width)).toBeLessThan(3);
+    expect(await page.locator('#score').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+
+    // A measure pressed in the photo is selected in the score, and marked in the photo: the second staff's second measure
+    const press = async (x: number, y: number, of = 0) => {
+      const box = (await pane.locator('.or-page').nth(of).boundingBox())!;
+      await page.mouse.click(box.x + (box.width * x) / 1000, box.y + (box.height * y) / 1400);
+    };
+    /** The middle of the mark in the photo */
+    const mark = () =>
+      pane.locator('.or-mark').evaluateAll((all) =>
+        all.map((e) => {
+          const points = e.getAttribute('points')!.split(' ').map((p) => p.split(',').map(Number));
+          return [0, 1].map((i) => Math.round((Math.min(...points.map((p) => p[i])) + Math.max(...points.map((p) => p[i]))) / 100) * 50);
+        }),
+      );
+    await page.locator('.cv-rate button').first().click();
+    await press(700, 500);
+    await expect(page.locator('#status')).toContainText('Compasso inicial: 2');
+    await expect.poll(mark).toEqual([[700, 500]]);
+    await expect(pane.locator('.or-hint')).toBeHidden();
+    // From the score: the arrow goes to the next measure's note, and the mark with it
+    await page.locator('#score').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => (await mark())[0]?.[1]).toBeGreaterThan(900);
+
+    // A measure deleted: the ones after it keep their places; the undo brings its own back
+    await press(300, 300);
+    await expect(page.locator('#status')).toContainText('Compasso inicial: 1');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Delete');
+    await expect(page.locator('.tool [data-a="action://notation/undo"]').first()).not.toHaveAttribute('aria-disabled', 'true');
+    await press(300, 1000);
+    await expect(page.locator('#status')).toContainText('Compasso inicial: 2');
+    await expect.poll(mark).toEqual([[300, 1000]]);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(async () => {
+      await press(300, 1000);
+      await expect(page.locator('#status')).toContainText('Compasso inicial: 3', { timeout: 1000 });
+    }).toPass({ timeout: 10_000 });
+
+    // The zoom, the edge by the keys (kept), and closed and open again by the rail
+    await pane.getByRole('button', { name: 'Aumentar o original' }).click();
+    expect((await pane.locator('.or-page').boundingBox())!.width).toBeGreaterThan(side.width);
+    await pane.getByRole('button', { name: 'Ajustar o original à largura' }).click();
+    expect((await pane.locator('.or-page').boundingBox())!.width).toBeLessThan(side.width);
+    await pane.getByRole('separator').press('ArrowLeft');
+    await expect(pane.getByRole('separator')).toHaveAttribute('aria-valuenow', '55');
+    expect((await pane.boundingBox())!.width).toBeGreaterThan(side.width + 20);
+    expect(await page.evaluate(() => localStorage.getItem('leve.originalShare'))).toBe('55');
+    await pane.getByRole('button', { name: 'Fechar o original' }).click();
+    await expect(pane).toBeHidden();
+    await expect(page.locator('#rail-original')).toBeFocused();
+    expect((await page.locator('#score').boundingBox())!.width).toBeGreaterThan(desk.width * 1.8);
+    await page.locator('#rail-original').click();
+    await expect(pane).toHaveAttribute('data-state', 'ready');
+    await expect.poll(mark).toEqual([[300, 1000]]);
+
+    // A PDF that cannot be read says so; the score is there
+    await convert({ name: 'ruim.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 nothing') }, xml(true));
+    await expect(pane).toHaveAttribute('data-state', 'error');
+    await expect(pane).toContainText('Não foi possível mostrar o original. A partitura não é afetada.');
+
+    // A PDF, drawn by PDFium: its second page, and the first tab with its photo again
+    if (existsSync('dist-leve/homr/pdfium.wasm')) {
+      await convert({ name: 'duas.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf) }, xml(true));
+      await expect(pane.locator('.or-page')).toHaveCount(2);
+      await expect(pane.locator('.or-page').first().locator('canvas')).toHaveCount(1);
+      const ink = await pane.locator('.or-page canvas').first().evaluate((c: HTMLCanvasElement) => {
+        const g = c.getContext('2d')!;
+        return [300, 700].map((y) => g.getImageData(c.width / 2, Math.round((c.height * y) / 1400), 1, 1).data[0]);
+      });
+      expect(ink).toEqual([0, 255]);
+      await pane.locator('.or-page').nth(1).scrollIntoViewIfNeeded();
+      await press(700, 300, 1);
+      await expect(page.locator('#status')).toContainText('Compasso inicial: 4');
+      await expect(pane.locator('.or-page').nth(1).locator('.or-mark')).toHaveCount(1);
+    }
+    await page.getByRole('tab', { name: /foto/ }).click();
+    await expect(pane).toContainText('foto.png');
+    await expect(pane.locator('.or-page img')).toHaveCount(1);
+    // A score that was not converted has none
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expect(pane).toBeHidden();
+    await expect(page.locator('#rail-original')).toBeHidden();
+    expect(errors).toEqual([]);
+    await context.close();
+
+    // On a phone, under the score, with a finger
+    const phone = await open({ width: 390, height: 844 }, true);
+    await phone.convert(photoFile, xml(false));
+    const under = phone.page.locator('#original');
+    await expect(under).toHaveAttribute('data-state', 'ready');
+    const [above, below] = [(await phone.page.locator('#score').boundingBox())!, (await under.boundingBox())!];
+    expect(below.y).toBeCloseTo(above.y + above.height, 0);
+    expect(below.width).toBe(390);
+    await phone.page.locator('.cv-rate button').first().tap();
+    const box = (await under.locator('.or-page').boundingBox())!;
+    await phone.page.touchscreen.tap(box.x + box.width * 0.3, box.y + (box.height * 300) / 1400);
+    await expect(under.locator('.or-mark')).toHaveCount(1);
+    expect(await phone.page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    expect(phone.errors).toEqual([]);
+    await phone.context.close();
+  });
+
   // Item L23i: with reduced motion the band stands at rest, the photo half read and half engraved
   test('the band of Convert file stands still with reduced motion', async ({ browser }) => {
     const context = await browser.newContext({ locale: 'pt-BR', reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });

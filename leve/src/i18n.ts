@@ -166,6 +166,8 @@ const en = {
   piano: 'Piano',
   pianoKeyboard: 'Piano keyboard',
   timeline: 'Timeline',
+  // Item L23n: the photo or the PDF a score was converted from, next to it
+  original: 'Original',
   closePanel: 'Close the panel',
   panelOptions: 'More options',
   // Item L10n3: the Timeline's band, its height changed by its top edge or its head
@@ -740,6 +742,7 @@ const pt: Record<Key, string> = {
   piano: 'Piano',
   pianoKeyboard: 'Teclado de piano',
   timeline: 'Linha do tempo',
+  original: 'Original',
   closePanel: 'Fechar o painel',
   panelOptions: 'Mais opções',
   resizeBand: 'Mudar a altura',

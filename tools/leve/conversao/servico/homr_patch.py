@@ -548,6 +548,62 @@ MUSIC_XML_L23M = [
 '''),
 ]
 
+# Item L23n (docs/LEVE-REGISTRO.md, L23n): the app shows the photo or PDF next to the score, and marks in it the measure
+# selected, by the position homr gives each note (<!-- imgpos: x, y -->). Two things were missing for a score of several
+# pages or of a PDF: the pages were joined by reading each one's MusicXML without its comments, and a PDF's positions
+# count from the crop of the page, not from the page. Now the comments are kept, and the first measure of each page, in
+# each part, says <!-- imgpage: page x y width height -->: the page (from 0, a page without music counted), the corner
+# of the crop in the page as it was drawn, and that drawing's size (0 0 0 0 for an image). The music is the same.
+MARK_L23N = '# Melodraft L23n'
+
+PDF_UTILS_L23N = [
+    ('from homr.autocrop import autocrop\n',
+     'from homr.autocrop import autocrop_with_offset  # Melodraft L23n\n\n'
+     '# Melodraft L23n: where each page drawn was cropped (x, y) and its size before that, by its PNG\n'
+     'PAGE_CROPS: dict[str, tuple[int, int, int, int]] = {}\n'),
+    ('            cv2.imwrite(output_path, autocrop(bgr))\n',
+     '            crop, (x, y) = autocrop_with_offset(bgr)  # Melodraft L23n\n'
+     '            PAGE_CROPS[output_path] = (x, y, bgr.shape[1], bgr.shape[0])\n'
+     '            cv2.imwrite(output_path, crop)\n'),
+]
+
+RELIEUR_L23N = [
+    ('def get_children_of_type(element, tag_):\n',
+     '''def parse_with_comments(path: str) -> ET.ElementTree:  # Melodraft L23n
+    parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True))  # noqa: S314
+    return ET.parse(path, parser=parser)  # noqa: S314
+
+
+def mark_page(path: str, page: int, crop: tuple[int, int, int, int]) -> None:  # Melodraft L23n
+    """Says in the first measure of each part which page of the original it begins."""
+    tree = parse_with_comments(path)
+    for part in tree.getroot().findall("part"):
+        measure = part.find("measure")
+        if measure is not None:
+            measure.insert(0, ET.Comment(f" imgpage: {page} {' '.join(str(v) for v in crop)} "))
+    tree.write(path, encoding="UTF-8", xml_declaration=True)
+
+
+def get_children_of_type(element, tag_):
+'''),
+    ('    m = ET.parse(main_file).getroot()  # noqa: S314\n',
+     '    m = parse_with_comments(main_file).getroot()  # Melodraft L23n\n'),
+    ('        b = ET.parse(f).getroot()  # noqa: S314\n',
+     '        b = parse_with_comments(f).getroot()  # Melodraft L23n\n'),
+]
+
+MAIN_L23N = [
+    ('from homr.pdf_utils import render_pdf_to_image\n',
+     'from homr.pdf_utils import PAGE_CROPS, render_pdf_to_image  # Melodraft L23n\n'),
+    ('from homr.relieur import process_concat\n',
+     'from homr.relieur import mark_page, process_concat  # Melodraft L23n\n'),
+    ('    for image_file in images:\n', '    for page, image_file in enumerate(images):  # Melodraft L23n\n'),
+    ('''            times = last_time_signatures(ET.parse(xml_path).getroot())  # noqa: S314
+''', '''            times = last_time_signatures(ET.parse(xml_path).getroot())  # noqa: S314
+            mark_page(xml_path, page, PAGE_CROPS.get(image_file, (0, 0, 0, 0)))  # Melodraft L23n
+'''),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order
 STEPS = [
     ('staff_parsing.py', 'def _assign_parts_by_clef(', REPLACEMENTS),
@@ -557,6 +613,9 @@ STEPS = [
     ('main.py', MARK_L23M, MAIN_L23M),
     ('title_detection.py', MARK_L23M, TITLE_DETECTION_L23M),
     ('music_xml_generator.py', MARK_L23M, MUSIC_XML_L23M),
+    ('pdf_utils.py', MARK_L23N, PDF_UTILS_L23N),
+    ('relieur.py', MARK_L23N, RELIEUR_L23N),
+    ('main.py', MARK_L23N, MAIN_L23N),
 ]
 
 

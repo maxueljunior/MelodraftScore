@@ -37,6 +37,7 @@ export const TAKEN: Record<string, Shape> = {
   'leve.export': 'object',
   'leve.metricUnit': 'number',
   'leve.timelineHeight': 'number',
+  'leve.originalShare': 'number',
   'leve.plugins': 'list',
   'leve.guide': 'object',
   'leve.noteInputTipHidden': 'number',

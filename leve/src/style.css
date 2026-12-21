@@ -827,6 +827,13 @@ input {
   background: var(--ink);
   color: var(--card);
 }
+/* (a finger leaves no button looking open: the hover of a touch stays where it last pressed) */
+@media (hover: none) {
+  .rb:not([aria-expanded='true'], [aria-current]):hover {
+    background: none;
+    color: inherit;
+  }
+}
 .rb:focus-visible {
   outline-offset: -3px;
 }

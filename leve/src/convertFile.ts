@@ -31,8 +31,9 @@ import { allowedName } from './workspaces';
 
 /** What the app gives the dialog. */
 export interface ConvertHost {
-  /** Opens the converted file in a new tab; true when the tab is there. */
-  open(file: File): Promise<boolean>;
+  /** Opens the converted file in a new tab, next to what it came from when that has pages (item L23n); true when the tab
+   *  is there. */
+  open(file: File, from?: { files: File[]; kind: 'pdf' | 'image' }): Promise<boolean>;
   /** A short message in the app's toast. */
   tell(text: string): void;
 }
@@ -1370,7 +1371,7 @@ async function finish(c: Conversion, file: File): Promise<void> {
 /** Opens the score in a new tab, closes the dialog, and asks how it looks. */
 async function openResult(c: Conversion): Promise<void> {
   const file = c.result!;
-  const opened = await host.open(file);
+  const opened = await host.open(file, c.category === 'audio' ? undefined : { files: c.files, kind: c.category });
   if (conversion === c) conversion = null;
   page = 'select';
   if (dialog?.el.open) dialog.el.close();

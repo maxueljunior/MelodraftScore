@@ -50,7 +50,8 @@ def convert_pdf(pdf_path: str, pages: list[tuple[str, int, int]]) -> str:
     does with each bitmap: autocrop, a PNG next to the PDF (<name>.png, <name>_1.png...), and homr on those."""
     import cv2
     import numpy as np
-    from homr.autocrop import autocrop
+    from homr.autocrop import autocrop_with_offset
+    from homr.pdf_utils import PAGE_CROPS
 
     prefix = os.path.splitext(pdf_path)[0]
     paths = []
@@ -59,6 +60,9 @@ def convert_pdf(pdf_path: str, pages: list[tuple[str, int, int]]) -> str:
             bgr = np.frombuffer(f.read(), dtype=np.uint8).reshape(height, width, 3).copy()
         os.remove(raw)
         out = f'{prefix}.png' if i == 0 else f'{prefix}_{i}.png'
-        cv2.imwrite(out, autocrop(bgr))
+        # (item L23n: where the page was cropped, as homr_patch.py keeps it in render_pdf_to_image)
+        crop, (x, y) = autocrop_with_offset(bgr)
+        PAGE_CROPS[out] = (x, y, width, height)
+        cv2.imwrite(out, crop)
         paths.append(out)
     return convert(paths)

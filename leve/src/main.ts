@@ -338,6 +338,8 @@ interface OpenScore {
    *  note input): the score the engine lets go comes back in it, as the one the engine keeps does (item L7f). Item L9c:
    *  or as the actions keep it (leve_action_state), without the panel. */
   noteInput?: string;
+  /** Item L23n: the photos or the PDF it was converted from, for the pane next to the score (original.ts). */
+  original?: import('./original').Original;
 }
 const scores: OpenScore[] = [];
 let current: OpenScore | null = null;
@@ -551,6 +553,7 @@ async function openFile(
   restored = false,
   handleSize?: number,
   converted = false,
+  original?: import('./original').Original,
 ): Promise<void> {
   const suffix = suffixOf(name);
   // Item L23c: a PDF, an image or an audio file is converted first (the desktop's ConvertFileToScoreScenario::
@@ -669,6 +672,7 @@ async function openFile(
       zoomType: 0,
       scroll: [0, 0],
       thumbDone: false,
+      original,
     };
     // Opening changed the file's mixer (a Muse Sounds sound became MS Basic, item L5q): not saved, outside the undo
     // stack, as the desktop's ProjectAudioSettings marks it; the mixer goes with the tab like a changed one
@@ -1090,11 +1094,18 @@ function activate(score: OpenScore, textEnded = false): Promise<void> {
     if (current !== score) midiNoteInput.reset();
     current = score;
     score.used = ++shownCount;
+    showOriginal();
     if (!score.zoom) {
       // The score area shown first, so the default zoom fits the view as it will be
       app.dataset.area = 'score';
       score.zoom = firstZoom(paperOf(score));
       score.zoomType = appPrefs.zoomType;
+      // Item L23n: next to its original, the page whole in its width at first
+      const width = originalPane && score.original?.open ? zoomOf(1, paperOf(score)) : Infinity;
+      if (width < score.zoom) {
+        score.zoom = width;
+        score.zoomType = 1;
+      }
     }
     view.show(score.sizes, score.zoom);
     refreshSelection();
@@ -2603,6 +2614,7 @@ function dropScore(score: OpenScore): void {
       void activate(next).then(() => $<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus());
     } else {
       view.clear();
+      showOriginal();
       heldByEngine({ open: 0, kept: [], usedMB: 0 });
       // No score left: the audio engine goes at once (item L5v), and every score the engine held.
       void engine.request('close', {}).finally(() => void releaseAudio(true));
@@ -3161,9 +3173,11 @@ document.addEventListener('drop', (event) => {
  *  rules to know a dropped file is one. */
 const CONVERTIBLE = /\.(pdf|png|jpe?g|mp3|wav|flac)$/i;
 const convertHost: import('./convertFile').ConvertHost = {
-  open: async (file) => {
+  open: async (file, from) => {
     const id = `convert\u0000${file.name}\u0000${Date.now()}`;
-    await openFile(file, file.name, id, Date.now(), undefined, undefined, false, undefined, true);
+    // Item L23n: what it was converted from, next to it (without it when the pane does not come)
+    const original = from && (await loadOriginal().then(({ makeOriginal }) => makeOriginal(from.files, from.kind), () => undefined));
+    await openFile(file, file.name, id, Date.now(), undefined, undefined, false, undefined, true, original);
     return scores.some((s) => s.id === id);
   },
   tell,
@@ -3497,6 +3511,51 @@ function setTimelineOpen(open: boolean): void {
     scoreTimeline.setOpen(timelineOpen);
   });
 }
+// Item L23n: the photo or the PDF a score was converted from, next to it (original.ts), downloaded when the first one
+// has been converted. It opens with the score; the rail's button closes it and opens it again.
+let originalPane: import('./original').OriginalPane | null = null;
+const originalButton = $<HTMLButtonElement>('#rail-original');
+async function loadOriginal(): Promise<typeof import('./original')> {
+  const module = await import('./original');
+  if (!originalPane) {
+    originalPane = new module.OriginalPane({
+      load: async () => {
+        const score = current;
+        if (!score) return null;
+        await currentInEngine();
+        if (score !== current || inEngineScore() !== score) return null;
+        return engine.request('timeline', {});
+      },
+      press: (measure, staff) => void selectRequest('selectAction', { code: `timeline 0 cell ${measure} ${staff}` }),
+      close: () => {
+        setOriginalOpen(false);
+        originalButton.focus();
+      },
+    });
+    app.append(originalPane.el);
+    originalButton.setAttribute('aria-controls', 'original');
+    // (the measures that came or went)
+    view.watch((change) => {
+      if (change.kind === 'reload') originalPane!.refresh();
+    });
+  }
+  return module;
+}
+/** The original of the score shown, when it has one and it is open. */
+function showOriginal(): void {
+  const original = current?.original;
+  originalButton.hidden = !original;
+  originalButton.setAttribute('aria-expanded', String(!!original?.open));
+  originalPane?.show(original?.open ? original : null, current?.source.bytes);
+}
+function setOriginalOpen(open: boolean): void {
+  if (!current?.original) return;
+  current.original.open = open;
+  showOriginal();
+}
+originalButton.title = t('original');
+originalButton.addEventListener('click', () => setOriginalOpen(!current?.original?.open));
+
 {
   const { title, shortcut } = action('toggle-timeline');
   timelineButton.title = shortcut ? `${title} (${shortcut})` : title;
@@ -4269,6 +4328,8 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   if (panel === 'selection') void selectionFilterPanel?.refresh();
   // Item L10n2: the Timeline marks the selection's measures and values (TimelineView: selectionChanged)
   if (selection.changed) scoreTimeline?.refresh();
+  // Item L23n: and the original its measure
+  if (selection.changed) originalPane?.refresh();
   // Item L5j2: the selection said in the status bar, as the desktop's (NotationStatusBarModel's accessibilityInfo); the
   // line keeps what it said before until there is a selection to say
   if (selection.info !== selectionInfo) {

@@ -35,6 +35,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   panels: '面板',
   selection: '选择',
   piano: '钢琴',
+  original: '原件',
   closePanel: '关闭面板',
   panelOptions: '更多选项',
   resizeBand: '更改高度',

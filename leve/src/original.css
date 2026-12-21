@@ -1,0 +1,250 @@
+/* The original next to the score (original.ts, item L23n), downloaded with it. A pane that shares the score's space:
+   beside it, or under it on a tablet held upright and on a phone (original.ts's `stacked` is the same query). The edge
+   between the two changes their sizes, as the Timeline's changes its height. The tokens are style.css's. */
+.app[data-area='score'][data-original] {
+  grid-template-areas:
+    'head head head head'
+    'tool tool tool tool'
+    'note note note note'
+    'rail panel desk orig'
+    'rail panel find find'
+    'rail panel time time'
+    'rail panel drum drum'
+    'rail panel piano piano'
+    'stat stat stat stat';
+  grid-template-columns: var(--rail-w) 0 minmax(0, var(--or-score)) minmax(0, var(--or-size));
+}
+.app[data-area='score'][data-original][data-panel] {
+  grid-template-columns: var(--rail-w) 300px minmax(0, var(--or-score)) minmax(0, var(--or-size));
+}
+@media (max-width: 1100px) {
+  .app[data-area='score'][data-original][data-panel] {
+    grid-template-columns: var(--rail-w) 0 minmax(0, var(--or-score)) minmax(0, var(--or-size));
+  }
+}
+.original {
+  grid-area: orig;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--card);
+  border-left: 1px solid var(--ink);
+}
+.or-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: calc(var(--hit) + 8px);
+  padding: 0 4px 0 14px;
+}
+.or-head h2 {
+  flex: none;
+  font-size: calc(16px * var(--ui-scale, 1));
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+}
+.or-name {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0 8px 0 10px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.or-head .b:disabled {
+  opacity: 0.4;
+  cursor: default;
+  background: none;
+  color: inherit;
+}
+.or-hint {
+  flex: none;
+  padding: 0 14px 10px;
+  color: var(--ink-soft);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+.or-note {
+  margin: auto;
+  max-width: 34ch;
+  padding: 16px;
+  text-align: center;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+.or-note:empty {
+  display: none;
+}
+.or-view {
+  flex: 1 1 0;
+  min-height: 0;
+  position: relative;
+  overflow: auto;
+  overscroll-behavior: contain;
+  /* (the pages' width does not change when the scroll bar comes) */
+  scrollbar-gutter: stable;
+  padding: 12px;
+  border-top: 1px solid var(--rule);
+  background: var(--paper);
+  touch-action: pan-x pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.or-view:focus-visible {
+  outline-offset: -3px;
+}
+.or-view.or-over {
+  cursor: pointer;
+}
+.or-view.or-dragging {
+  cursor: grabbing;
+}
+/* A page: as wide as the view at 100% */
+.or-page {
+  position: relative;
+  width: calc(100% * var(--or-zoom, 1));
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(13 17 32 / 26%);
+}
+.or-page + .or-page {
+  margin-top: 12px;
+}
+.or-page > * {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: inherit;
+}
+.or-page > svg {
+  pointer-events: none;
+}
+/* The measures selected, and the one under the mouse: the accent of the band, which holds on white in every theme (the
+   photo stays paper) */
+.or-mark,
+.or-hover {
+  fill: color-mix(in srgb, var(--jacket) 16%, transparent);
+  stroke: var(--jacket);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.or-hover {
+  fill: color-mix(in srgb, var(--jacket) 6%, transparent);
+  stroke-width: 1px;
+  stroke-dasharray: 4 3;
+}
+/* The edge: 9 pixels over the pane's rule, a cobalt bar under the mouse, while dragged and with the focus */
+.or-grip {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: -5px;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.or-grip::after {
+  content: '';
+  position: absolute;
+  inset: 0 3px;
+  background: var(--accent-ink);
+  opacity: 0;
+  transition: opacity 150ms var(--ease);
+}
+.or-grip:hover::after,
+.or-grip:focus-visible::after,
+.or-resizing .or-grip::after {
+  opacity: 1;
+}
+.or-grip:focus-visible {
+  outline: 0;
+}
+.or-resizing,
+.or-resizing * {
+  cursor: col-resize;
+  user-select: none;
+  -webkit-user-select: none;
+}
+@media (pointer: coarse) {
+  .or-grip {
+    left: -12px;
+    width: 24px;
+  }
+  .or-grip::after {
+    inset: 0 10px;
+  }
+}
+
+/* Under the score: a tablet held upright, and a phone */
+@media (max-width: 1100px) and (orientation: portrait) {
+  .app[data-area='score'][data-original],
+  .app[data-area='score'][data-original][data-panel] {
+    grid-template:
+      'head head head' auto
+      'tool tool tool' auto
+      'note note note' auto
+      'rail panel desk' minmax(0, var(--or-score))
+      'rail panel orig' minmax(0, var(--or-size))
+      'rail panel find' auto
+      'rail panel time' auto
+      'rail panel drum' auto
+      'rail panel piano' auto
+      'stat stat stat' auto / var(--rail-w) 0 minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .app[data-area='score'][data-original],
+  .app[data-area='score'][data-original][data-panel] {
+    grid-template:
+      'head' auto
+      'tool' auto
+      'desk' minmax(0, var(--or-score))
+      'orig' minmax(0, var(--or-size))
+      'find' auto
+      'time' auto
+      'drum' auto
+      'piano' auto
+      'note' auto
+      'rail' auto / minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px), (max-width: 1100px) and (orientation: portrait) {
+  .original {
+    border-left: 0;
+    border-top: 1px solid var(--ink);
+  }
+  /* (a panel opened over the score covers the two) */
+  .app[data-original] .panel {
+    grid-row: desk-start / orig-end;
+  }
+  .or-head {
+    height: calc(var(--hit) + 4px);
+    touch-action: none;
+  }
+  .or-grip {
+    inset: -5px 0 auto;
+    width: auto;
+    height: 9px;
+    cursor: row-resize;
+  }
+  .or-grip::after {
+    inset: 3px 0;
+  }
+  .or-resizing,
+  .or-resizing * {
+    cursor: row-resize;
+  }
+}
+/* (a phone on its side has no height for the hint) */
+@media (max-height: 500px) {
+  .or-hint {
+    display: none;
+  }
+}
