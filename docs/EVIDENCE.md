@@ -6333,3 +6333,37 @@ app polls the job every 3 s, so no request waits for the conversion: Cloudflare'
 app 314.8 / 314.7 KB (the dialog is loaded only when used). No longer in the build: `basic-pitch-nmp.onnx` (230 KB, 107 KB
 Brotli), `basicPitch.worker.js` (79 KB, 23 KB) and `ort-wasm-simd-threaded.wasm` (14.8 MB, 2.39 MB Brotli), which the
 first audio conversion downloaded. The dialog's chunk went from 105.4 to 104.8 KB.
+
+### L23k: audio that is not piano, by the numbers (2026-12-21)
+
+**(c) The notes on the beat** (`servico/mt3_run.py`: `find_beats`, librosa's `beat_track` on the 16 kHz audio MT3 reads;
+`on_beats`, each beat a quarter, every note start and end to the nearest eighth, one tempo, the median beat). The VPS's
+MT3 MIDI through the engine's MIDI importer to MusicXML (`l23k-midi2xml.mjs`), `evalxml.py` against the desktop app's
+MusicXML; pitch in the right measure / pitch and duration in the right measure / pitch in the whole piece:
+
+| | piano | coral | cordas | metais | mean |
+|---|---|---|---|---|---|
+| MT3 at 120 BPM (before) | 20.2 / 9.1 / 44.1 | 47.7 / 17.8 / 84.8 | 20.3 / 5.0 / 92.3 | 16.0 / 6.1 / 61.9 | 26.1 / 9.5 / 70.8 |
+| eighths at 120 BPM, no beats (control) | 20.3 / 10.2 / 44.3 | 47.7 / 17.8 / 84.8 | 37.0 / 7.4 / 93.0 | 27.0 / 11.6 / 67.4 | 33.0 / 11.8 / 72.4 |
+| beats, sixteenths | 18.0 / 4.0 / 38.0 | 70.3 / 9.2 / 75.5 | 27.9 / 14.4 / 79.4 | 31.1 / 9.5 / 57.6 | 36.8 / 9.3 / 62.6 |
+| beats, eighths (chosen) | 19.5 / 11.1 / 44.8 | 81.7 / 34.9 / 89.3 | 28.5 / 5.7 / 92.3 | 33.1 / 20.1 / 66.1 | 40.7 / 18.0 / 73.1 |
+
+Measures written: piano 69 (36 in the reference), coral 17 (17), cordas 59 (29), metais 32 (27). With a tempo change at
+each beat the importer wrote a tempo marking at each (138 in `cordas`). The beats at 22050 Hz gave 42.3% (close). The VPS
+gave the same (coral byte for byte). Finding the beats: under 0.5 s once librosa's numba code is compiled.
+
+**numba's cache.** In the service each MT3 run compiled librosa's numba code again in the job's home (deleted after):
+in a 1.5-CPU container 14.7 s to read the audio and 9.5 s to find the beats; with `/opt/numba-cache` compiled when the
+image is built, 1.9 s and 1.8 s. On the VPS after publishing: coral (41.3 s) 47.4 s (L23h2: 56.6 s), cordas (85.9 s)
+91.1 s (124.2 s); MT3's peak 845 and 860 MB (932 and 966).
+
+**(a) Demucs before MT3** (Demucs 4.0.1 `htdemucs`; MT3 on each part not 30 dB under the whole, drums left out; the notes
+together, merged as the service merges; `Dockerfile.l23k`, `l23k_demucs.py`, `l23k_compare.py`; container 1.5 CPU, 3 GB).
+Onset F1 (50 ms), MT3 / Demucs then MT3, and Demucs' seconds: piano (139.5 s) 94.8 / 94.3, 183 s; coral 89.4 / 89.4, 50 s;
+cordas 90.2 / 88.0, 97 s; metais 53.1 / 52.2, 54 s; mix (piano and brass) 56.0 / 53.3, 61 s; coralcordas (choir and
+strings, 41.2 s, `l23k_mix.py`) 70.4 / 68.2, 47 s. Peak 2294 MB (MT3 alone 947 MB). Not used.
+
+**(b) Recorded solo voice**: vocadito (40 excerpts, 7 languages, two annotators; CC BY 4.0, zenodo.org/records/5578807),
+`l23k_voz.py` (pitch within 50 cents, onset within 50 ms; mean of the two annotators; then 100 ms): MT3 19.1% (23.4%),
+its notes on piano, synths and others; Basic Pitch 0.4.0 49.1% (59.9%); Basic Pitch with one note at a time 49.5%
+(60.5%). MT3 ran 559 s for the 817 s of audio (here, 1.5 CPU). Moving voice to Basic Pitch is item L23k2.

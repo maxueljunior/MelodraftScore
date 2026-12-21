@@ -16,6 +16,8 @@
 //       L23h2: the four demos' WAV and L23h's mix through MT3, one after the other: the time of each, the container's
 //       peak, its note (mt3_compare.py's, evalnotes.py), and the same notes as MT3 here with the same log-mel
 //       (.cache/conversao/mt3/l23h2/merged, written from mt3_logmel_compare.py's MIDI with the service's merge).
+//       Since L23k the service puts the notes on the beats of the audio, in one tempo, so their seconds move: the note in
+//       seconds and "the same notes" no longer say much; l23k-midi2xml.mjs and evalxml.py give the note by measure.
 //   node tools/leve/conversao/servico/prova.mjs junto [audio]
 //       L23h2: a photo through homr alone, then the same photo while MT3 converts a long audio file (the cordas demo by
 //       default): the photo's time each way, and the container's peak with both running.

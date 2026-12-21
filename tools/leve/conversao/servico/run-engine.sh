@@ -43,7 +43,9 @@ transkun)
     exit $?
     ;;
 mt3)
-    # Item L23h2: any other instrument or voice; one track per instrument (mt3_run.py)
+    # Item L23h2: any other instrument or voice; one track per instrument (mt3_run.py). L23k: librosa's code as numba
+    # compiled it when the image was built (Dockerfile), not compiled again in each run.
+    export NUMBA_CACHE_DIR=/opt/numba-cache
     timed /opt/mt3/bin/python /app/mt3_run.py "$1" "$out/result.mid"
     exit $?
     ;;

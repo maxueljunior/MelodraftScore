@@ -46,6 +46,12 @@ COPY --from=mt3src /mr-mt3 /opt/mt3/src
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 # /feedback: what went wrong, in words (L23g); a volume of Coolify there keeps it from one image to the next.
 RUN useradd --create-home conv && mkdir /work /feedback && chown conv /work /feedback && chmod 700 /feedback
+# Item L23k: librosa's code compiled by numba once, here, for MT3's runs (run-engine.sh gives them NUMBA_CACHE_DIR):
+# without it each run compiled it again in its own home, which the service deletes (about 24 s of a 1.5-processor
+# container: 14 s to read the audio, 9 s to find the beats; with it, about 4 s). numba keeps a cache only where it can write.
+RUN mkdir /opt/numba-cache && NUMBA_CACHE_DIR=/opt/numba-cache /opt/mt3/bin/python -c "import numpy, librosa; \
+    librosa.beat.beat_track(y=numpy.random.default_rng(0).standard_normal(16000 * 8).astype('float32'), sr=16000)" \
+    && chown -R conv /opt/numba-cache
 COPY --chmod=755 run-engine.sh /app/
 COPY server.mjs config.mjs address.mjs files.mjs queue.mjs feedback.mjs probe.py transkun_run.py mt3_run.py mt3_logmel.py /app/
 USER conv

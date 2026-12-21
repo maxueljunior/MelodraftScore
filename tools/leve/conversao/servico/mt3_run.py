@@ -7,6 +7,7 @@
 #   - MR-MT3's own generate (a loop that decodes the whole sequence again at each token, for training experiments) and
 #     its forward, which gives only the logits, are put back as its base has them, so the cache works;
 #   - the programs with few notes are given to an instrument that stays (merge_programs), one staff per instrument.
+# And, since L23k, the notes are put on the beats of the audio (find_beats, on_beats), so they fall in the measure.
 #   mt3_run.py <audio> <out.mid> [--threads=N]
 # Writes the MIDI (one track per instrument), and exits 2 when no note was found. The audio is decoded by ffmpeg (MP3,
 # WAV or FLAC) into float WAV in its own rate and channels, and librosa.load makes it mono and 16 kHz, as L23h's run did.
@@ -30,6 +31,9 @@ KEEP_SHARE = 0.2
 # electric piano, the organs, the guitars, the basses, synth leads and pads): what stays of them becomes one staff, the
 # program with the most notes. Strings, brass, reeds, pipes and ensembles are different instruments and keep theirs.
 ONE_INSTRUMENT = {0, 2, 3, 4, 10, 11}
+# Item L23k (c): the notes go to the beats of the audio on a grid of eighths (on_beats). On the four demos, the notes in
+# the right measure went from 26.1% to 40.7% (sixteenths: 36.8%; eighths at 120 BPM, without the beats: 33.0%).
+BEAT_GRID = 2
 
 
 def merge_programs(notes, keep_share=KEEP_SHARE):
@@ -269,14 +273,88 @@ def drop_track_names(target):
     midi.save(target)
 
 
+def find_beats(audio, sr=16000):
+    """The beats of the audio, in seconds (librosa's beat tracker, its defaults)."""
+    import librosa
+    import numpy as np
+
+    _, beats = librosa.beat.beat_track(y=audio, sr=sr, units='time')
+    return np.asarray(beats, dtype=float)
+
+
+def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480):
+    """Item L23k (c): the MIDI source with the notes on the beats of the audio. MT3 writes its MIDI at 120 BPM, so the
+    bar lines and the beats of the score fell anywhere, and the importer took it for a human performance and found
+    other beats by itself, from the notes (importmidi_quant.cpp, isHumanPerformance; importmidi_beat.cpp). Here each
+    beat found in the audio becomes a quarter note, every note start and end goes to the nearest step of the grid (a
+    quarter in `grid` parts; a note keeps at least one step), and the file has one tempo, the median beat: the importer
+    reads the file as written, and writes one tempo marking (one tempo change per beat would be one marking per beat).
+    Before the first beat and after the last, the nearest beat's length goes on. Fewer than two beats: unchanged."""
+    import mido
+    import numpy as np
+
+    src = mido.MidiFile(source)
+    if len(beats) < 2:
+        if source != target:
+            src.save(target)
+        return
+    events = []  # (seconds, track, message); MT3's MIDI (note_seq) has one tempo, at its start
+    tempo = 500000
+    for ti, track in enumerate(src.tracks):
+        t = 0.0
+        for msg in track:
+            t += mido.tick2second(msg.time, src.ticks_per_beat, tempo) if msg.time else 0.0
+            if msg.is_meta and msg.type == 'set_tempo':
+                tempo = msg.tempo
+                continue
+            if not (msg.is_meta and msg.type == 'end_of_track'):
+                events.append((t, ti, msg))
+    first, d0, d1 = beats[0], beats[1] - beats[0], beats[-1] - beats[-2]
+    start = min([first] + [t for t, _, _ in events])
+    before = int(np.ceil((first - start) / d0 - 1e-9)) if start < first else 0  # whole beats, so tick 0 is a beat
+    grid_times = np.concatenate([first - d0 * np.arange(before, 0, -1), beats])
+
+    def tick(sec):
+        if sec <= grid_times[0]:
+            return (sec - grid_times[0]) / d0 * ppq
+        if sec >= grid_times[-1]:
+            return ((len(grid_times) - 1) + (sec - grid_times[-1]) / d1) * ppq
+        i = int(np.searchsorted(grid_times, sec, side='right') - 1)
+        return (i + (sec - grid_times[i]) / (grid_times[i + 1] - grid_times[i])) * ppq
+
+    step = ppq // grid
+    absolute = [[] for _ in src.tracks]
+    absolute[0].append((0, mido.MetaMessage('set_tempo', tempo=int(round(float(np.median(np.diff(grid_times))) * 1e6)))))
+    opened = {}
+    for sec, ti, msg in events:
+        at = max(0, int(round(tick(sec) / step)) * step)
+        key = (ti, getattr(msg, 'channel', 0), getattr(msg, 'note', -1))
+        if msg.type == 'note_on' and msg.velocity > 0:
+            opened[key] = at
+        elif msg.type in ('note_on', 'note_off') and key in opened:
+            at = max(at, opened.pop(key) + step)
+        absolute[ti].append((at, msg))
+    out = mido.MidiFile(ticks_per_beat=ppq, type=src.type)
+    for events_of_track in absolute:
+        track, now = mido.MidiTrack(), 0
+        for at, msg in sorted(events_of_track, key=lambda e: e[0]):
+            track.append(msg.copy(time=at - now))
+            now = at
+        track.append(mido.MetaMessage('end_of_track', time=0))
+        out.tracks.append(track)
+    out.save(target)
+
+
 def main(argv):
     args = [a for a in argv if not a.startswith('--')]
     threads = int(next((a.split('=')[1] for a in argv if a.startswith('--threads=')), 0)) or None
     source, target = args[0], args[1]
-    ns = Transcriber(threads).transcribe(load_audio(source))
+    audio = load_audio(source)
+    ns = Transcriber(threads).transcribe(audio)
     if not ns.notes:
         return 2  # no note
     write_midi(ns, target)
+    on_beats(target, target, find_beats(audio))
     return 0
 
 
