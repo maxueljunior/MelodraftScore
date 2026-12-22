@@ -1,7 +1,7 @@
 # Items L23d, L23d3, L23m and others: small changes to homr 1.0.0 (AGPL-3.0, https://github.com/liebharc/homr), applied after
 # pip installs it (L23m's, L23n's and L23o's are at the end: the page of a photo straightened, the title and composer,
 # where each page begins, how sure homr was of each note; L23w's, the dots of a screen; and L23x's, the parts' names;
-# L27's, how far it is, said as it goes):
+# L27's, how far it is, said as it goes; L23o5's, the staffs of the other side of the sheet):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -583,16 +583,30 @@ def _is_instruction(text: str) -> bool:  # Melodraft L23x
 
 
 def _lesson_name(ranked: list[TextBox], width: int) -> "TextBox | None":  # Melodraft L23o3
-    """The name of a lesson, in capitals at the top and in the middle, with instructions to the player under it, which
-    may be as tall and as centered. There a word of the music ("STACCATO") is the name too."""
-    first = min(ranked, key=lambda text: text.top)
-    if not any(_is_instruction(text.text) for text in ranked if text is not first):
+    """The name of a lesson, in capitals and in the middle, with instructions to the player under it, which may be as
+    tall and as centered. There a word of the music ("STACCATO") is the name too. L23o5: the headings of the book may be
+    over it, taller; the name is the first line of those closest to the music, with no room between them."""
+    import re
+
+    notes = [text for text in ranked if _is_instruction(text.text)]
+    if not notes:
         return None
-    capitals = sum(letter.isupper() for letter in first.text) >= 4 and first.text == first.text.upper()
-    middle = abs(first.center - width / 2) < 0.05 * width
-    tall = first.height >= 0.8 * max(text.height for text in ranked)
-    sure = getattr(first, "sure", 1.0) >= 0.9 and not _is_instruction(first.text)
-    return first if capitals and middle and tall and sure else None
+    last = max(text.top for text in notes)
+    tallest = max(text.height for text in ranked if text.top >= min(note.top for note in notes))
+
+    def heads(text: TextBox) -> bool:
+        capitals = sum(letter.isupper() for letter in text.text) >= 4 and text.text == text.text.upper()
+        middle = abs(text.center - width / 2) < 0.05 * width
+        sure = getattr(text, "sure", 1.0) >= 0.9 and not _is_instruction(text.text)
+        initials = re.search(r"\\b[A-Z]\\. ", text.text)  # ("J. S. BACH")
+        return capitals and middle and sure and not initials and text.top < last and text.height >= 0.8 * tallest
+
+    name = None
+    for text in sorted(filter(heads, ranked), key=lambda text: -text.top):
+        if name is not None and name.top - text.top > 2.2 * text.height:
+            break
+        name = text
+    return name
 
 
 def _melodraft_title(ranked: list[TextBox], width: int, top: float) -> "_Title":  # Melodraft L23m
@@ -1554,6 +1568,70 @@ def process_image(
             xml_path = process_image('''),
 ]
 
+# Item L23o5 (docs/LEVE-REGISTRO.md, L23o5): thin paper lets the staffs printed on the other side of the sheet show
+# through, and homr reads them as music: measures of chords that are not there, and no title, as it looks for it above the
+# first staff. Such a staff is much paler than the ones of the page, in its lines and in everything else on it. Both are
+# measured against the paper beside them, so a shadow over a part of the page changes neither, and against the staffs of
+# the same page, so a pale print keeps its own. Done before anything else looks at the staffs.
+MARK_L23O5 = '# Melodraft L23o5'
+
+THROUGH = '''# Melodraft L23o5: the staffs of the other side of the sheet (docs/LEVE-REGISTRO.md, L23o5)
+THROUGH_LINES = 0.4  # how dark a staff's lines are, of the darkest staff's on the page, under which it may be one of those
+THROUGH_INK = 0.5  # and the same of the darkest ink on it: a staff of this side with worn lines still has black notes
+
+
+def staff_ink(staff: Staff, gray: NDArray) -> tuple[float, float]:
+    """How much darker than the paper beside them the lines of a staff are, and its darkest ink: 0 to 1."""
+    height, width = gray.shape
+    unit = float(staff.average_unit_size)
+    across = np.arange(max(0, int(staff.min_x)), min(width, int(staff.max_x)), 3)
+    at, rows = [p.x for p in staff.grid], np.array([p.y for p in staff.grid])
+    near, half, lines = max(1, round(0.2 * unit)), round(0.5 * unit), []
+    for line in rows.T:
+        y = np.round(np.interp(across, at, line)).astype(int)
+        inside = (y >= half + near) & (y < height - half - near)
+        x, y = across[inside], y[inside]
+        ink = np.min([gray[y + d, x] for d in range(-near, near + 1)], axis=0).astype(float)
+        paper = np.maximum(gray[y - half, x], gray[y + half, x]).astype(float)
+        lines.append(1 - ink / np.maximum(paper, 1))
+    if not sum(len(line) for line in lines):
+        return 1.0, 1.0
+    # from its first line to its last, along them: the text or the notes just over or under it are not its own
+    top, bottom = np.interp(across, at, rows[:, 0]), np.interp(across, at, rows[:, -1])
+    down = np.linspace(-0.05, 1.05, 50)[:, None]
+    darkest, paper = np.percentile(gray[np.clip(top + down * (bottom - top), 0, height - 1).astype(int), across], (5, 80))
+    return float(np.median(np.concatenate(lines))), float(1 - darkest / max(paper, 1))
+
+
+def printed_here(staffs: list[Staff], image: NDArray) -> list[Staff]:
+    """The staffs without those that only show through the paper."""
+    if len(staffs) < 2:
+        return staffs
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    seen = [staff_ink(staff, gray) for staff in staffs]
+    lines, ink = (max(values) for values in zip(*seen, strict=True))
+    kept = [s for s, (a, b) in zip(staffs, seen, strict=True) if a >= THROUGH_LINES * lines or b >= THROUGH_INK * ink]
+    if len(kept) < len(staffs):
+        eprint(len(staffs) - len(kept), "staffs only show through the paper:", [(round(a, 2), round(b, 2)) for a, b in seen])
+    return kept
+
+
+'''
+
+MAIN_L23O5 = [
+    ('def detect_single_staffs(\n', THROUGH + 'def detect_single_staffs(\n'),
+    ("""    if len(staffs) == 0:
+        raise NoStaffDetectedError("No staffs found")
+
+    debug.write_bounding_boxes_alternating_colors("staffs", staffs)
+""", """    if len(staffs) == 0:
+        raise NoStaffDetectedError("No staffs found")
+    staffs = printed_here(staffs, predictions.original)  # Melodraft L23o5
+
+    debug.write_bounding_boxes_alternating_colors("staffs", staffs)
+"""),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order
 STEPS = [
     ('staff_parsing.py', 'def _assign_parts_by_clef(', REPLACEMENTS),
@@ -1584,6 +1662,7 @@ STEPS = [
     ('simple_logging.py', MARK_L27, SIMPLE_LOGGING_L27),
     ('staff_parsing.py', MARK_L27, STAFF_PARSING_L27),
     ('main.py', MARK_L27, MAIN_L27),
+    ('main.py', MARK_L23O5, MAIN_L23O5),
 ]
 
 

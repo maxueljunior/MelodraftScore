@@ -91,6 +91,19 @@ describe.skipIf(missing)('the title and the composer homr keeps', () => {
       .toEqual([['', ''], ['', ''], ['', ''], ['', '']]);
   });
 
+  // Item L23o5: the headings of the book over the name of the lesson, taller than it
+  it('gives the name closest to the music, not the headings of the book over it', () => {
+    const book = (...names: [name: string, top: number, height: number][]): Text[] => [
+      ...names.map(([name, top, height]): Text => [name, height, 0.4, 1, 0.6, top]),
+      ['Play it near the frog, broadly, and well detached.', 65, 0.2, 1, 0.65, 516],
+    ];
+    expect(titles([
+      book(['THE BOW', 16, 110], ['TEN SMALL STUDIES', 163, 65], ['LARGE STACCATO', 352, 58]),
+      book(['THE BOW', 16, 110], ['LARGE STACCATO', 330, 70], ['FOR THE WHOLE ARM', 410, 56]),
+      book(['LARGE STACCATO', 200, 70], ['J. S. BACH', 400, 56]),
+    ])).toEqual([['LARGE STACCATO', ''], ['LARGE STACCATO', ''], ['LARGE STACCATO', '']]);
+  });
+
   it('takes the name alone as the composer', () => {
     const names = ['par MAURICE STRAKOSCH', 'Théodore Lack.Op. 12', 'Ludwig van Beethoven', 'Vieille chanson française', 'Music by HARRY ROSEY', 'Words by ALEX SULLIVAN'];
     expect(titles(names.map((name) => page('A Song', name))).map(([, composer]) => composer))

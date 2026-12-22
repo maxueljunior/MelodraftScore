@@ -28,7 +28,7 @@ const LIMITS = { limits_cpus: '1.5', limits_memory: '3g', limits_memory_swap: '3
 // Coolify writes it with: Linux takes 128 KiB (131,072 bytes) in one argument, and the whole goes there in base64. The
 // smaller ones stay readable, as heredocs. Item L23t: the files of one COPY line go in one tar, not each in its own:
 // what they have in common is written once (125 KB became 112 KB). Item L23x: packed with Brotli, not gzip, which Node
-// unpacks in the image (125 KB became 110 KB).
+// unpacks in the image (125 KB became 110 KB). Item L23o5: without the Dockerfile's own comments (121 KB became 117 KB).
 export const PACK_OVER = 3000;
 const UNPACK = `node -e "process.stdin.pipe(require('zlib').createBrotliDecompress()).pipe(process.stdout)"`;
 
@@ -56,7 +56,7 @@ export function tar(files) {
 // The Dockerfile with each "COPY [--chmod=..] <files> <dir>/" of local files written as heredocs (or packed: PACK_OVER).
 export function inlineDockerfile() {
     const text = fs.readFileSync(path.join(here, 'Dockerfile'), 'utf8').replace(/\r\n/g, '\n');
-    return text.split('\n').map(line => {
+    return text.split('\n').filter((line, i) => i === 0 || !/^\s*#/.test(line)).map(line => {
         const m = /^COPY\s+((?:--chmod=\S+\s+)?)(?!--from)(.+?)\s+(\S+\/)$/.exec(line);
         if (!m) return line;
         const mode = /--chmod=(\S+)/.exec(m[1])?.[1];
