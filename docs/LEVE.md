@@ -73,8 +73,9 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 
 *Melhorias pedidas pelo usuário em 2026-12-21; detalhe: registro, "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L23a2. O tempo da L23a num iPhone (com o usuário) [Opus]**: o passo a passo do Converter (registro, L23u), pela rede local; a foto e o "Ruim" já passaram (2026-12-22).
-- [ ] **L23p. Pôr no ar o L23 inteiro, de uma vez [Opus]**: só depois de todos os itens acima, também o L23a2 (decisão do usuário em 2026-12-21: tudo logo da primeira vez); os 4 testes de som do `test:leve` que falham aqui (registro, L23a4 e L23n): corrigir ou provar que é só desta máquina; `npm run test:linux`; o serviço está no ar (L23v), mas mudou na L23w e na L23x (nomes das partes; os arquivos vão com Brotli): `deploy.mjs` de novo e conferir com uma foto; push no `main` (`docs/PUBLICAR.md`) e conferir. A L63 e a L64 da landing vão juntas.
+- [ ] **L23z. O anel que sai da nota [Opus]**: a página muda de lugar quando a janela muda de tamanho (390 para 820 px) e o anel do "Conferir" fica onde estava; e com o iPhone deitado (750 × 342) a partitura some e "Como ficou" cobre o tocar.
+- [ ] **L23a2. O Converter num iPhone (com o usuário) [Opus]**: o passo a passo (registro, L23u); a foto e o "Ruim" já passaram, e o áudio converteu (2026-12-22).
+- [ ] **L23p. Pôr no ar o L23 inteiro, de uma vez [Opus]**: só depois de todos os itens acima, também o L23a2 (decisão do usuário em 2026-12-21: tudo logo da primeira vez); os 4 testes de som do `test:leve` que falham aqui (registro, L23a4 e L23n): corrigir ou provar que é só desta máquina; `npm run test:linux`; o serviço está no ar (L23v), mas mudou na L23w e na L23x: `deploy.mjs` de novo e conferir com uma foto; push no `main` (`docs/PUBLICAR.md`) e conferir. A L63 e a L64 da landing vão juntas.
 - [ ] **L23a6. O tamanho do conversor em `app.melodraft.com` depois do L23p [Sonnet]**: `node tools/leve/conversao/homr-download-measure.mjs https://app.melodraft.com`, uns 99,7 MB, e o `content-encoding: br` dos modelos (L23a5).
 - [ ] **L23o2. Os erros em série do homr [Opus]** (depois do L23p): uma clave errada ou um acorde repetido saem com confiança alta (59 dos 130 erros, 3 com anel; registro, L23o); avisar.
 - [ ] **L23w2. A pauta apagada como repetida [Opus]** (depois do L23p): o homr às vezes tira uma pauta boa, e a página sai com 14% das notas (registro, L23w).
@@ -82,7 +83,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - [ ] **L23x2. Os nomes que faltam [Opus]** (não segura o L23p): o ♭ de "B♭ Trumpet" não é lido, e um nome só para duas pautas ("Horns in F") fica "Voice" (registro, L23x).
 - [ ] **L23y. A letra da música na foto e no PDF [Opus]** (depois do L23p): o homr só lê as notas; cada sílaba na nota certa.
 - [ ] **L23n2. A marca do compasso no original [Opus]** (depois do L23p): 18 das 26 divisões do piano a mais de um espaço da barra (registro, L23o); procurar a barra na imagem.
-- [ ] **L23u2. Um painel aberto sem internet [Sonnet]** (não segura o L23p): se o código dele não baixou, fica quebrado até recarregar (`main.ts`, os `...Loading ??= import(...)`); como o de salvar (registro, L23u).
+- [ ] **L23u2. Um painel aberto sem internet [Sonnet]** (não segura o L23p): se o código dele não baixou, fica quebrado até recarregar (registro, L23u).
 - [ ] **L23k5. O que falta do compasso do áudio [Opus]** (não segura o L23p): o 2/4 (sai 4/4), o 9/8 quando o rastreador pega a semínima (4,5 batidas), o 6/8 contra o 12/8 e o começo do compasso (anacruse); provar com `l23k4_meter.py` nos dois conjuntos e nos demos (registro, L23k4).
 
 *Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
