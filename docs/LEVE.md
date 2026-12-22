@@ -76,7 +76,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - [ ] **L23o3. Anéis demais numa foto difícil [Opus]**: numa foto real do usuário, 42 das 168 notas com anel e todas certas; e achar o que faz a mesma página sair com notas muito diferentes.
 - [ ] **L27. O andamento da conversão, claro e bonito [Opus]**: pedido do usuário em 2026-12-22 (registro, L27).
 - [ ] **L23p. Pôr no ar o L23 inteiro, de uma vez [Opus]**: o usuário testou no iPhone e deu o ok (L23a2, 2026-12-22); tudo de uma vez (2026-12-21); os 4 testes de som do `test:leve` que falham aqui (registro, L23a4 e L23n): corrigir ou provar que é só desta máquina; `npm run test:linux`; o serviço está no ar (L23v), mas mudou na L23w e na L23x: `deploy.mjs` de novo e conferir com uma foto; push no `main` (`docs/PUBLICAR.md`) e conferir. A L63 e a L64 da landing vão juntas.
-- [ ] **L28. Aguentar muita gente ao mesmo tempo [Opus]**: antes de uma divulgação grande (registro, L28); servidor pago só com o ok do usuário.
+- [ ] **L28. Aguentar muita gente ao mesmo tempo [Opus]**: antes de uma divulgação grande (registro, L28); no KVM 8 do usuário, sem tocar no que já roda lá.
 - [ ] **L23a6. O tamanho do conversor em `app.melodraft.com` depois do L23p [Sonnet]**: `node tools/leve/conversao/homr-download-measure.mjs https://app.melodraft.com`, uns 99,7 MB, e o `content-encoding: br` dos modelos (L23a5).
 - [ ] **L23o2. Os erros em série do homr [Opus]** (depois do L23p): uma clave errada ou um acorde repetido saem com confiança alta (59 dos 130 erros, 3 com anel; registro, L23o); avisar.
 - [ ] **L23w2. A pauta apagada como repetida [Opus]** (depois do L23p): o homr às vezes tira uma pauta boa, e a página sai com 14% das notas (registro, L23w).
