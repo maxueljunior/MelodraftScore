@@ -1,9 +1,13 @@
 /* File > Convert file… (convertFile.ts, item L23c). The tokens are style.css's; the frame is its .dlg. The first page is
    Home's dashed drop area made big (the drop outline in cobalt while a file is over it), the files a bordered list of
-   rows as the Workspaces dialog's, the progress style.css's bar, and "How does your score look?" a slip over the score
+   rows as the Workspaces dialog's, the progress convertProgress.css's, and "How does your score look?" a slip over the score
    at the bottom, as the desktop's review panel; after Bad, the same slip asks what went wrong (item L23g). */
 #convert-dlg {
   width: min(616px, calc(100vw - 32px));
+}
+/* (the progress page: the picture and the steps side by side, item L27) */
+#convert-dlg[data-page='progress'] {
+  width: min(780px, calc(100vw - 32px));
 }
 #convert-dlg .dlg-body {
   display: flex;
@@ -544,7 +548,7 @@
   line-height: 1.45;
 }
 
-/* The conversion going on */
+/* The score ready and not opened */
 .cv-going {
   border: 1px solid var(--ink);
   background: var(--field);
@@ -554,15 +558,6 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.cv-detail {
-  margin: -12px 0 0;
-  min-height: 1.45em;
-  color: var(--ink-soft);
-}
-#convert-dlg[data-page='progress'] .dlg-progress {
-  margin-top: -4px;
-}
-
 /* How does your score look? A slip over the score, at the bottom in the middle, clear of the status bar */
 .cv-rate {
   position: fixed;
@@ -678,6 +673,7 @@
 /* Phone: the dialog takes the screen (style.css); the drop area fills it, and the slip sits over the bottom bar */
 @media (max-width: 600px) {
   #convert-dlg,
+  #convert-dlg[data-page='progress'],
   #cv-photo-dlg {
     width: 100vw;
   }

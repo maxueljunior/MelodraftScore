@@ -195,6 +195,9 @@ export class Jobs {
     left(job) {
         if (job.state === 'cancelled') return 1;
         const elapsed = (this.now() - job.started) / 1000;
+        // (L27: by the pace it goes at, once it says it: a page of many staffs takes longer than the estimate)
+        const measured = job.progress?.left();
+        if (measured != null) return Math.max(1, measured);
         return Math.max(1, this.estimate(job) - elapsed, elapsed / 10);
     }
 
@@ -259,7 +262,10 @@ export class Jobs {
         if (job.category === 'audio') out.seconds = Math.round(job.seconds * 10) / 10;
         else out.pages = job.pages;
         if (job.state === 'queued') Object.assign(out, this.wait(job));
-        if (job.state === 'running') out.elapsed_s = Math.round((this.now() - job.started) / 1000);
+        if (job.state === 'running') {
+            out.elapsed_s = Math.round((this.now() - job.started) / 1000);
+            if (job.progress) out.progress = job.progress.tell();
+        }
         if (job.state === 'done') out.result = { name: job.resultName, bytes: job.resultBytes, deleted: !job.resultPath };
         if (job.error) out.error = job.error;
         if (job.reason) out.reason = job.reason;

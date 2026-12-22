@@ -29,8 +29,9 @@ describe("the app's security headers", () => {
       expect(headers['x-frame-options'], path).toBe('DENY');
       // (this address alone, and no promise that cannot be taken back)
       expect(headers['strict-transport-security'], path).toBe('max-age=31536000');
-      // (all off, but the capture of a tab's sound, for the app itself and no frame: item L23f)
-      expect(headers['permissions-policy'].split(', ').filter((part) => !/^[a-z-]+=\(\)$/.test(part)), path).toEqual(['display-capture=(self)']);
+      // (all off, but for the app itself and no frame: the capture of a tab's sound, item L23f; the screen kept on while a
+      //  conversion is waited for, item L27)
+      expect(headers['permissions-policy'].split(', ').filter((part) => !/^[a-z-]+=\(\)$/.test(part)), path).toEqual(['display-capture=(self)', 'screen-wake-lock=(self)']);
       expect(headers['content-security-policy'].match(/default-src 'none'/g), path).toHaveLength(1);
       expect(policy(path)['frame-ancestors'], path).toEqual(["'none'"]);
       expect(policy(path)['base-uri'], path).toEqual(["'none'"]);

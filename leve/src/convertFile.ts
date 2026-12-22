@@ -9,9 +9,9 @@
 // the desktop's link from YouTube or Audio.com (ConvertFromLinkPanel and LinkEntryPage), which this app does not download,
 // a computer's Chrome or Edge records the sound of a tab that plays (tabRecorder.ts, item L23f), and the recording goes on
 // as an audio file chosen; elsewhere the first page says where it can be done, or, on a phone, says nothing. While it
-// converts, the dialog shows the place in the line, the wait and the time left; it can be closed and the conversion
-// goes on, as the desktop's "Your
-// score is being processed", and the app says when the score is ready. Once open, the desktop's "How does your score
+// converts, the dialog shows the person's page or sound with what the converter does on it, the steps, the place in the
+// line and the time left (convertProgress.ts, item L27); it can be closed and the conversion goes on, as the desktop's
+// "Your score is being processed", with a slip that says the step, and the app says when the score is ready. Once open, the desktop's "How does your score
 // look?" (ReviewScoreQualityPanel) asks for a rating, which goes only as an anonymous event (appEvents.ts), so only with
 // the yes to the cookies; after Bad, what went wrong can be written and sent to the service (item L23g). On a phone or tablet
 // the pages are also photographed one after the other with the camera (item L23r: Safari gives one photo at a time), each
@@ -21,9 +21,10 @@ import './convertFile.css';
 import { CONVERTER_ADDRESS } from './addresses';
 import { appEvent } from './appEvents';
 import {
-  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, checkFiles, limitsFrom, pagesLeftOut, pagesMisread, pdfPagesGuess, photoName, progressOf, todayFrom, whereToConvert,
-  type Category, type Job, type Limits, type Refusal,
+  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, checkFiles, limitsFrom, pagesLeftOut, pagesMisread, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
+  type Category, type Going, type Job, type Limits, type Refusal, type StepKey,
 } from './convertRules';
+import { progressView, type ProgressNow, type ProgressView } from './convertProgress';
 import { cn, ct } from './convertTexts';
 import { ask, button, makeDialog } from './dialog';
 import { HereError, canConvertHere, convertHereWithHomr, homrMissing, type HereRun } from './homrHere';
@@ -33,6 +34,7 @@ import { clock, recordRate, recordTab, type RecordEnd, type RecordRefusal, type 
 import { tabRecording } from './tabRecording';
 import { lang, langTag, t } from './i18n';
 import { allowedName } from './workspaces';
+import { Progress, type Told } from '../../tools/leve/conversao/servico/progress.mjs';
 
 /** What the app gives the dialog. */
 export interface ConvertHost {
@@ -65,6 +67,10 @@ interface Conversion {
   /** the share of the upload sent, 0 to 1 */
   sent: number;
   job?: Job;
+  /** it was in the line for a while (its step stays in the list, item L27) */
+  waited?: boolean;
+  /** what was said last of how far it was: a finished job says no more, and the page read stays marked */
+  told?: Told;
   /** the score given back, once downloaded */
   result?: File;
   timer?: number;
@@ -79,17 +85,14 @@ interface Conversion {
 
 type Page = 'select' | 'record' | 'chosen' | 'progress' | 'ready';
 
-/** How a conversion on this computer goes: the bytes of the first download, then the page homr is on, when it began
- *  it, and how long each page before it took. */
+/** How a conversion on this computer goes: the bytes of the first download, then what homr says (item L27). */
 interface HereProgress {
   run?: HereRun;
-  step: 'download' | 'start' | 'page';
+  step: 'download' | 'start' | 'convert';
+  downloaded: boolean;
   done: number;
   total: number;
-  page: number;
-  pages: number;
-  began: number;
-  took: number[];
+  progress: Progress;
 }
 
 /** The sound of a tab being recorded (the record page): idle, the browser asking for the tab, or recording (from the
@@ -110,6 +113,8 @@ let limitsAsked = false;
 /** what the service has left today for this address, and its seconds a page (GET /limits), for where to convert */
 let today: { jobs: number; units: number } | null = null;
 let servicePageS = 20;
+/** whether the service says how far a conversion is (item L27), and the pages a PDF seems to have */
+let serviceTells = false;
 /** the service's seconds to start a conversion, and its seconds for each second of audio, by what plays (GET /limits) */
 let serviceStartS = 15;
 const audioFactor: Record<Source, number> = { piano: 2, voice: 0.1, other: 2 };
@@ -118,6 +123,9 @@ let dialog: ReturnType<typeof makeDialog> | null = null;
 let chosen: { files: File[]; category: Category; name: string; source?: Source; recorded?: boolean; seconds?: number | null } | null = null;
 let recording: Recording | null = null;
 let conversion: Conversion | null = null;
+/** the progress page's picture and steps, and the slip shown while the window is closed (item L27) */
+let view: ProgressView | null = null;
+let slip: HTMLElement | null = null;
 let page: Page = 'select';
 let saveAsField: HTMLInputElement | null = null;
 /** Item L23r: the camera's own file input, kept in the dialog (never drawn again while the camera is up), and the photo
@@ -178,6 +186,7 @@ function askLimits(): void {
 
 function readToday(body: unknown): void {
   today = todayFrom(body);
+  serviceTells = tellsProgress(body);
   const seconds = (body as { seconds?: Record<string, unknown> } | null)?.seconds ?? {};
   const read = (key: string, fallback: number) => (typeof seconds[key] === 'number' && (seconds[key] as number) > 0 ? (seconds[key] as number) : fallback);
   servicePageS = read('homr_page', servicePageS);
@@ -280,6 +289,7 @@ export function showConvert(given: ConvertHost, files: File[] = []): void {
   } else if (page !== 'chosen') page = 'select';
   render();
   if (!dialog!.el.open) dialog!.el.showModal();
+  showProgress();
   focusPage();
   // (the files given go in as if dropped on the first page: a refusal says why over it)
   if (!conversion && files.length) void add(files);
@@ -356,6 +366,11 @@ function build(): void {
   });
   d.el.append(camera);
   d.el.addEventListener('close', () => {
+    showProgress();
+    if (page !== 'progress') {
+      view?.drop();
+      view = null;
+    }
     if (page === 'record') {
       dropRecording();
       page = 'select';
@@ -399,6 +414,8 @@ function render(): void {
   const d = dialog!;
   d.el.querySelector('.dlg-head h2')!.textContent = pageTitle();
   d.el.dataset.page = page;
+  view?.drop();
+  view = null;
   d.body.replaceChildren();
   d.foot.replaceChildren();
   saveAsField = null;
@@ -1092,34 +1109,17 @@ function audioSeconds(file: File): Promise<number | null> {
 
 // --- The conversion
 
-/** The progress page: the file, where the conversion is (sending, waiting, converting), a bar, and that the window can
- *  be closed; Cancel conversion and Close. */
+/** The progress page: the page or the sound with what the converter does on it and the steps (convertProgress.ts), and
+ *  that the window can be closed; Cancel conversion and Close. */
 function renderProgress(): void {
   const d = dialog!;
   const c = conversion!;
-  const row = document.createElement('div');
-  row.className = 'cv-file cv-going';
-  const kind = document.createElement('span');
-  kind.className = 'cv-kind';
-  kind.innerHTML = ICONS[c.category];
-  const name = document.createElement('span');
-  name.className = 'cv-name';
-  name.textContent = c.name;
-  row.append(kind, name);
-  const status = document.createElement('p');
-  status.className = 'cv-status';
-  status.setAttribute('role', 'status');
-  const detail = document.createElement('p');
-  detail.className = 'cv-detail';
-  const bar = document.createElement('div');
-  bar.className = 'dlg-progress';
-  bar.setAttribute('role', 'progressbar');
-  bar.setAttribute('aria-label', c.name);
-  bar.append(document.createElement('span'));
+  view = progressView(c.files, c.category, c.name, ICONS[c.category]);
   const note = document.createElement('p');
   note.className = 'cv-note';
   note.textContent = ct('background');
-  d.body.append(row, status, detail, bar, note);
+  view.el.lastElementChild!.append(note);
+  d.body.append(view.el);
   const cancel = button(ct('cancelConversion'), 'btn dlg-left');
   cancel.addEventListener('click', () => void cancelConversion());
   const close = button(ct('close'), 'btn primary');
@@ -1128,71 +1128,132 @@ function renderProgress(): void {
   showProgress();
 }
 
-/** The progress page's texts and bar for where the conversion is now. */
-function showProgress(): void {
-  const d = dialog;
-  const c = conversion;
-  if (!d || !c || page !== 'progress') return;
-  const status = d.body.querySelector<HTMLElement>('.cv-status')!;
-  const detail = d.body.querySelector<HTMLElement>('.cv-detail')!;
-  const bar = d.body.querySelector<HTMLElement>('.dlg-progress')!;
-  const fill = bar.firstElementChild as HTMLElement;
-  const setShare = (share: number | null) => {
-    if (share === null) {
-      bar.dataset.busy = '';
-      bar.removeAttribute('aria-valuenow');
-      fill.style.removeProperty('transform');
-      return;
-    }
-    delete bar.dataset.busy;
-    bar.setAttribute('aria-valuemin', '0');
-    bar.setAttribute('aria-valuemax', '100');
-    bar.setAttribute('aria-valuenow', String(Math.round(share * 100)));
-    fill.style.transform = `scaleX(${share})`;
+/** Seconds left in words: tens of seconds when they were measured in this conversion, whole minutes otherwise. */
+function leftText(seconds: number, measured: boolean): string {
+  if (seconds >= 60) return ct('left', minutesText(seconds));
+  return measured && seconds <= 50 ? ct('leftSeconds', Math.max(10, Math.ceil(seconds / 10) * 10)) : ct('leftShort');
+}
+
+const STEP_TEXT = {
+  send: 'stepSend', wait: 'stepWait', get: 'stepGet', start: 'stepStart', staffs: 'stepStaffs', read: 'stepRead', listen: 'stepListen', beat: 'stepBeat',
+  write: 'stepWrite', convert: 'stepConvert', open: 'openScore', prepare: 'preparing',
+} as const satisfies Record<Exclude<StepKey, 'pages'>, string>;
+const TOLD_TEXT = { start: 'converting', staffs: 'findingStaffs', read: 'reading', listen: 'listening', beat: 'findingBeat', write: 'writing' } as const satisfies Record<Told['step'], string>;
+
+/** Where a conversion is, in the progress page's words: only what the service or homr here said. */
+function progressNow(c: Conversion): ProgressNow {
+  const job = c.job ? progressOf(c.job) : null;
+  const last = c.here ? (c.here.step === 'convert' ? c.here.progress.tell() : undefined) : c.job?.progress;
+  if (last) c.told = last;
+  const told: Told | undefined = c.result && c.told ? { ...c.told, step: 'write', staff: undefined, left_s: undefined } : last;
+  const at: Going['at'] = c.result
+    ? 'open'
+    : c.choosing
+      ? 'prepare'
+      : c.here
+        ? c.here.step === 'download' ? 'get' : c.here.step
+        : !job
+          ? 'send'
+          : job.step === 'waiting' ? 'wait' : 'convert';
+  if (at === 'wait') c.waited = true;
+  const going: Going = {
+    at,
+    category: c.category,
+    pages: c.job?.pages ?? (c.category === 'image' ? c.files.length : 1),
+    here: !!c.here,
+    waited: !!c.waited,
+    downloaded: !!c.here?.downloaded,
+    tells: !!c.here || !!told || (at !== 'convert' && serviceTells),
+    told,
+    beat: c.source !== 'piano',
   };
-  if (c.result) {
-    status.textContent = ct('opening');
-    detail.textContent = '';
-    setShare(1);
-    return;
-  }
-  if (c.choosing) {
-    status.textContent = ct('preparing');
-    detail.textContent = '';
-    setShare(null);
-    return;
-  }
-  if (c.here) {
-    showHere(c.here, status, detail, setShare);
-    return;
-  }
-  if (!c.job) {
-    status.textContent = ct('sending', Math.round(c.sent * 100));
-    detail.textContent = '';
-    setShare(c.sent);
-    return;
-  }
-  if (c.misses > 1) {
-    status.textContent = ct('reconnecting');
-    detail.textContent = '';
-    setShare(null);
-    return;
-  }
-  const at = progressOf(c.job);
-  if (at.step === 'waiting') {
-    status.textContent = at.ahead > 0 ? cn('waiting', at.ahead) : ct('waitingFirst');
-    detail.textContent = at.startsIn <= 0 ? '' : at.startsIn < 60 ? ct('startsSoon') : ct('startsIn', minutesText(at.startsIn));
-    setShare(null);
-  } else if (at.step === 'converting') {
-    status.textContent = ct('converting');
-    detail.textContent = at.share === null ? ct('almost') : at.left < 60 ? ct('leftShort') : ct('left', minutesText(at.left));
-    // (a little short of the end until the score comes)
-    setShare(at.share === null ? null : Math.min(0.95, at.share));
+  const staff = staffOf(told);
+  const pages = told?.pages ?? going.pages;
+  const steps = stepsOf(going).map(({ key, state }) => ({
+    key,
+    state,
+    text: key === 'pages' ? cn('stepPages', pages) : ct(STEP_TEXT[key]),
+    note: key === 'staffs' && state === 'done' && staff ? cn('staffsFound', staff.staffs) : undefined,
+  }));
+  const now: ProgressNow = { steps, doing: '', detail: [], share: null, sent: null, working: false, told };
+  const details: string[] = [];
+  if (at === 'open') now.doing = ct('opening');
+  else if (at === 'prepare') now.doing = ct('preparing');
+  else if (at === 'send') {
+    now.doing = ct('sending');
+    now.sent = now.share = c.sent;
+    details.push(ct('percent', Math.round(c.sent * 100)));
+  } else if (at === 'get') {
+    now.doing = ct('downloadingHere');
+    now.share = c.here!.total ? c.here!.done / c.here!.total : 0;
+    details.push(ct('percent', Math.floor(now.share * 100)), ct('downloadOnce', sizeText(c.here!.total * HERE_TIMES.compressed)));
+  } else if (at === 'start') now.doing = ct('startingHere');
+  else if (at === 'wait' && job?.step === 'waiting') {
+    now.doing = job.ahead > 0 ? cn('waiting', job.ahead) : ct('waitingFirst');
+    if (job.startsIn > 0) details.push(job.startsIn < 60 ? ct('startsSoon') : ct('startsIn', minutesText(job.startsIn)));
   } else {
-    status.textContent = ct('converting');
-    detail.textContent = '';
-    setShare(null);
+    // (opening its models, it is already at the first step there is)
+    const step = !told ? 'start' : told.step === 'start' ? (c.category === 'audio' ? 'listen' : 'staffs') : told.step;
+    now.doing = ct(TOLD_TEXT[step]);
+    now.working = step !== 'write';
+    now.share = shareOf(told);
+    if (told?.step === 'read' && staff) details.push(ct('staffOf', staff.staff, staff.staffs));
+    if (told?.step === 'listen' && now.share !== null && c.job?.seconds) details.push(ct('heardOf', clock(c.job.seconds * now.share), clock(c.job.seconds)));
+    if (typeof told?.left_s === 'number') details.push(leftText(told.left_s, told.step === 'read' || told.step === 'listen'));
+    else if (job?.step === 'converting' && told?.step !== 'write') details.push(job.share === null ? ct('longer') : leftText(job.left, false));
   }
+  // (the internet gone: said in place of the step, and nothing moves)
+  if (at !== 'open' && c.job && c.misses > 1) Object.assign(now, { doing: ct('reconnecting'), working: false, share: null });
+  now.detail = c.misses > 1 && c.job ? [] : details;
+  const row = steps.find((s) => s.state === 'now');
+  if (row) row.text = now.doing;
+  return now;
+}
+
+/** The screen kept on while the progress page shows (item L27): a phone that locks stops asking the service, which gives up
+ *  a place in the line after three minutes without a question. Asked again after the tab was hidden, which ends it. */
+let awake: Promise<WakeLockSentinel | null> | null = null;
+function keepAwake(): void {
+  const wanted = page === 'progress' && !!conversion && !!dialog?.el.open && document.visibilityState === 'visible';
+  if (!wanted && awake) {
+    void awake.then((lock) => lock?.release().catch(() => {}));
+    awake = null;
+  } else if (wanted && !awake && 'wakeLock' in navigator) {
+    // (refused on a low battery, for one: the conversion goes on all the same)
+    awake = navigator.wakeLock.request('screen').catch(() => null);
+  }
+}
+document.addEventListener('visibilitychange', keepAwake);
+
+/** The progress page, or the slip while the window is closed, for where the conversion is now. */
+function showProgress(): void {
+  keepAwake();
+  const c = conversion;
+  if (!c || page !== 'progress' || (c.result && !dialog?.el.open)) {
+    slip?.remove();
+    slip = null;
+    return;
+  }
+  const now = progressNow(c);
+  view?.show(now);
+  if (dialog?.el.open) {
+    slip?.remove();
+    slip = null;
+    return;
+  }
+  if (!slip) {
+    slip = document.createElement('section');
+    slip.className = 'cvp-slip';
+    slip.setAttribute('aria-label', c.name);
+    const words = document.createElement('p');
+    words.append(document.createElement('strong'), document.createElement('span'));
+    const show = button(ct('showIt'), 'btn');
+    show.addEventListener('click', () => showConvert(host));
+    slip.append(words, show);
+    document.body.append(slip);
+  }
+  slip.querySelector('strong')!.textContent = now.doing;
+  slip.querySelector('span')!.textContent = now.detail.at(-1) ?? '';
 }
 
 /** Convert: the files go to the service, and the dialog shows how the conversion goes. */
@@ -1206,7 +1267,7 @@ async function start(): Promise<void> {
     return;
   }
   const name = now.name.trim() || ct('untitled');
-  const c: Conversion = { files: now.files, category: now.category, source: now.source, recorded: now.recorded, name, sent: 0, misses: 0, answered: Date.now(), lostDownloads: 0 };
+  const c: Conversion = { files: now.files, category: now.category, source: now.source, recorded: now.recorded, name, choosing: now.category !== 'audio', sent: 0, misses: 0, answered: Date.now(), lostDownloads: 0 };
   conversion = c;
   chosen = null;
   page = 'progress';
@@ -1243,6 +1304,8 @@ function retry(): void {
 
 /** The files to the service, and then its line and the conversion (poll). */
 async function send(c: Conversion): Promise<void> {
+  c.choosing = false;
+  showProgress();
   const form = new FormData();
   if (c.category === 'audio' && c.source) form.append('engine', ENGINE[c.source]);
   for (const file of c.files) form.append('file', file, file.name);
@@ -1292,8 +1355,6 @@ async function send(c: Conversion): Promise<void> {
  *  longer (its line now, GET /health), has nothing left today, or does not answer; the service otherwise. */
 async function whereFor(c: Conversion): Promise<'here' | 'service'> {
   if (!canConvertHere()) return 'service';
-  c.choosing = true;
-  showProgress();
   const query = (path: string) => fetch(`${CONVERTER_ADDRESS}${path}`, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(5000) })
     .then((r) => (r.ok ? (r.json() as Promise<unknown>) : null))
     .catch(() => null);
@@ -1303,7 +1364,6 @@ async function whereFor(c: Conversion): Promise<'here' | 'service'> {
     query('/limits'),
     c.category === 'pdf' ? c.files[0].arrayBuffer().then((b) => pdfPagesGuess(new Uint8Array(b)), () => 1) : Promise.resolve(c.files.length),
   ]);
-  c.choosing = false;
   if (limitsNow) readToday(limitsNow);
   // (since L23h2 the service says the wait of its score lane, which an audio file does not hold up; before, its line)
   const h = health as { queued?: unknown; running?: unknown; score?: { wait_s?: unknown } } | null;
@@ -1326,26 +1386,24 @@ async function whereFor(c: Conversion): Promise<'here' | 'service'> {
  *  MusicXML. A refusal (pages, a file it cannot read) is the service's; when the converter breaks here (memory, a
  *  browser that stopped it), the files go to the service instead. */
 async function convertHereByHomr(c: Conversion): Promise<void> {
-  const at: HereProgress = { step: 'start', done: 0, total: 0, page: 0, pages: 0, began: 0, took: [] };
+  const at: HereProgress = { step: 'start', downloaded: false, done: 0, total: 0, progress: new Progress({ pageS: HERE_TIMES.pageS }) };
+  c.choosing = false;
   c.here = at;
   showProgress();
-  // (the time of the page homr is on moves the bar and what is left)
+  // (what is left goes down between one thing homr says and the next)
   c.timer = window.setInterval(showProgress, 1000);
   const maxPages = c.category === 'pdf' ? limits.pdf.maxPages : limits.images.maxFiles;
   at.run = convertHereWithHomr(c.files, c.category === 'pdf' ? 'pdf' : 'image', maxPages, (step) => {
     if (step.type === 'download') {
       at.step = 'download';
+      at.downloaded = true;
       at.done = step.done;
       at.total = step.total;
     } else if (step.type === 'start') {
       at.step = 'start';
-    } else if (step.type === 'page') {
-      const time = performance.now();
-      if (at.page) at.took.push((time - at.began) / 1000);
-      at.step = 'page';
-      at.page = step.page;
-      at.pages = step.pages;
-      at.began = time;
+    } else if (step.type === 'progress') {
+      at.step = 'convert';
+      at.progress.line(step.line);
     }
     showProgress();
   });
@@ -1376,43 +1434,12 @@ async function convertHereByHomr(c: Conversion): Promise<void> {
   await finish(c, new File([xml], `${c.name}.musicxml`, { type: 'application/vnd.recordare.musicxml+xml' }));
 }
 
-/** A length of time as "1 min 12 s" (Intl.DurationFormat: the browsers that convert here all have it). */
-function durationText(seconds: number): string {
-  const whole = Math.max(1, Math.round(seconds));
-  const Format = (Intl as unknown as { DurationFormat?: new (tag: string, options: object) => { format(d: object): string } }).DurationFormat;
-  const parts = whole >= 60 ? { minutes: Math.floor(whole / 60), seconds: whole % 60 } : { seconds: whole };
-  return Format ? new Format(langTag, { style: 'short' }).format(parts) : `${whole} s`;
-}
-
-/** The progress page while converting here: the first download (with its size), then the page homr is on, how long a
- *  page takes here (the pages done, or the measure of L23a3 before the first), and what is left. */
-function showHere(at: HereProgress, status: HTMLElement, detail: HTMLElement, setShare: (share: number | null) => void): void {
-  if (at.step === 'download') {
-    const share = at.total ? at.done / at.total : 0;
-    status.textContent = ct('downloadingHere', Math.floor(share * 100));
-    detail.textContent = ct('downloadOnce', sizeText(at.total * HERE_TIMES.compressed));
-    setShare(share);
-    return;
-  }
-  if (at.step === 'start' || !at.pages) {
-    status.textContent = ct('startingHere');
-    detail.textContent = '';
-    setShare(null);
-    return;
-  }
-  const perPage = at.took.length ? at.took.reduce((a, b) => a + b, 0) / at.took.length : HERE_TIMES.pageS;
-  const inPage = (performance.now() - at.began) / 1000;
-  const left = Math.max(0, perPage - inPage) + (at.pages - at.page) * perPage;
-  status.textContent = ct('pageHere', at.page, at.pages);
-  detail.textContent = `${ct('pageTime', durationText(perPage))} ${left < 60 ? ct('leftShort') : ct('left', minutesText(left))}`;
-  setShare(Math.min(0.95, (at.page - 1 + Math.min(0.95, inPage / perPage)) / at.pages));
-}
-
 /** A conversion that did not start: the files chosen again, as they were. */
 function backToChosen(c: Conversion): void {
   conversion = null;
   chosen = { files: c.files, category: c.category, name: c.name, source: c.source, recorded: c.recorded };
   page = 'chosen';
+  showProgress();
   if (dialog?.el.open) render();
 }
 
@@ -1423,6 +1450,8 @@ const eventKind = (c: Pick<Conversion, 'category' | 'source' | 'recorded'>): str
   c.category === 'image' ? 'imagem' : c.category === 'audio' ? `${c.recorded ? 'gravacao' : 'audio'}${KIND_SUFFIX[c.source ?? 'piano']}` : c.category;
 
 const POLL_MS = 3000;
+/** While it converts and says how far it is: a staff is read in about two seconds (item L27) */
+const POLL_TOLD_MS = 1500;
 /** The soonest the service cuts an upload: 30 s with nothing coming (config.mjs's UPLOAD_IDLE_S). */
 const SLOW_CUT_MS = 28_000;
 /** The longest a poll may take: a network that is there but gives nothing must not hold the conversion. */
@@ -1478,7 +1507,7 @@ async function poll(c: Conversion): Promise<void> {
     return;
   }
   showProgress();
-  schedulePoll(c);
+  schedulePoll(c, job.progress ? POLL_TOLD_MS : POLL_MS);
 }
 
 /** The score: downloaded (the service deletes it then), and opened at once when the dialog is open; otherwise the
@@ -1515,6 +1544,7 @@ async function finish(c: Conversion, file: File): Promise<void> {
     return;
   }
   page = 'ready';
+  showProgress();
   const answer = await ask(ct('readyT'), ct('ready', c.name), [
     { label: ct('dismiss'), value: 'dismiss' },
     { label: ct('openScore'), value: 'open', primary: true },

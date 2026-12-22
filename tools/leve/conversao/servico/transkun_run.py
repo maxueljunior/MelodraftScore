@@ -4,6 +4,7 @@
 # Transkun's own command reads the audio with pydub as 16-bit, whatever the file: ffmpeg decodes here instead (MP3, WAV
 # or FLAC), so a 24-bit or float WAV is not scaled wrong.
 #   transkun_run.py <audio> <out.mid>
+import math
 import os
 import sys
 import tempfile
@@ -67,6 +68,26 @@ checkpoint = torch.load(os.path.join(package, "pretrained/2.0.pt"), map_location
 model.load_state_dict(checkpoint.get("best_state_dict", checkpoint.get("state_dict")), strict=False)
 model.eval()
 with_confidence(model)
+
+
+def with_progress(model, samples):
+    """Item L27: transcribe goes through the audio in steps (its loop: the audio padded at both ends); each one is told."""
+    frames_of, done = model.transcribeFrames, 0
+    pad = model.segmentSizeInSecond - model.segmentHopSizeInSecond
+    step = math.ceil(model.segmentHopSizeInSecond * model.fs / model.hopSize) * model.hopSize
+    total = math.ceil((samples + 2 * math.ceil(pad * model.fs)) / step)
+    audio_in.say(step='listen', done=0, total=total)
+
+    def transcribe(*args, **options):
+        nonlocal done
+        out = frames_of(*args, **options)
+        done += 1
+        audio_in.say(step='listen', done=min(done, total), total=total)
+        return out
+
+    model.transcribeFrames = transcribe
+
+
 torch.set_grad_enabled(False)
 
 with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(target))) as folder:
@@ -74,8 +95,10 @@ with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(target))) a
     audio_in.decode(source, wav, model.fs)
     audio, fs = sf.read(wav, dtype="float32", always_2d=True)
 
+with_progress(model, audio.shape[0])
 notes = model.transcribe(torch.from_numpy(audio), discardSecondHalf=False)
 if not [n for n in notes if n.pitch >= 0]:
     sys.exit(2)  # no note (the pedals have negative pitches)
+audio_in.say(step='write')
 writeMidi(notes).write(target)
 confidence.write(target, 't', [(n.start, n.pitch, n.confidence) for n in notes if n.pitch >= 0])

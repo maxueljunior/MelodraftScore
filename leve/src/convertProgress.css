@@ -1,0 +1,474 @@
+/* The progress page of File > Convert file… (convertProgress.ts, item L27): the page or the sound on the desk paper, as the
+   score's pages lie on it, and the steps beside it; under it on a phone. What is read is marked in cobalt, as the
+   selected measure of the original (original.css). Everything that moves says that something works, and stops with it. */
+.cvp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 300px);
+  gap: 24px;
+  min-height: 0;
+}
+.cvp-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+.cvp-desk {
+  display: grid;
+  flex: 1 1 auto;
+  height: min(460px, 56dvh);
+  place-items: center;
+  overflow: hidden;
+  container-type: size;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+.cvp[data-kind='audio'] .cvp-desk {
+  height: min(260px, 56dvh);
+}
+.cvp-sheet {
+  --ratio: 0.72;
+  position: relative;
+  width: min(100cqw - 32px, (100cqh - 32px) * var(--ratio));
+  aspect-ratio: var(--ratio);
+  overflow: hidden;
+  background: #fff;
+  color: var(--accent);
+  box-shadow: 0 10px 22px rgb(13 17 32 / 20%), 0 2px 5px rgb(13 17 32 / 12%);
+}
+.cvp[data-kind='audio'] .cvp-sheet {
+  --ratio: 2;
+}
+.cvp-blank,
+.cvp-pic,
+.cvp-marks,
+.cvp-veil,
+.cvp-scan {
+  position: absolute;
+  inset: 0;
+}
+.cvp-blank {
+  display: grid;
+  place-items: center;
+}
+.cvp-blank .i {
+  width: 40px;
+  height: 40px;
+  stroke-width: 1.2;
+}
+.cvp-sheet[data-seen] .cvp-blank {
+  display: none;
+}
+.cvp-pic > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: cvp-in 0.3s var(--ease);
+}
+.cvp-pic > svg {
+  position: absolute;
+  inset: 18% 6%;
+  width: 88%;
+  height: 64%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+}
+@keyframes cvp-in {
+  from {
+    opacity: 0;
+  }
+}
+/* What was not sent or heard yet, under a sheet of tracing paper */
+.cvp-veil {
+  border-top: 2px solid var(--accent);
+  background: rgb(247 245 238 / 74%);
+  transform: translateY(100%);
+  transition: transform 0.6s var(--ease);
+}
+.cvp[data-kind='audio'] .cvp-veil {
+  border-top: 0;
+  border-left: 2px solid var(--accent);
+  transform: translateX(100%);
+}
+/* It works, and says nothing of where: a line that goes down the page, or along the sound */
+.cvp-scan {
+  display: none;
+  border-bottom: 2px solid var(--accent);
+  background: linear-gradient(to bottom, transparent 72%, color-mix(in srgb, var(--accent) 22%, transparent));
+}
+.cvp-sheet[data-working] .cvp-scan {
+  display: block;
+  animation: cvp-scan 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.cvp[data-kind='audio'] .cvp-scan {
+  border-right: 2px solid var(--accent);
+  border-bottom: 0;
+  background: linear-gradient(to right, transparent 72%, color-mix(in srgb, var(--accent) 22%, transparent));
+}
+.cvp[data-kind='audio'] .cvp-sheet[data-working] .cvp-scan {
+  animation-name: cvp-scan-along;
+}
+@keyframes cvp-scan {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes cvp-scan-along {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* The staffs, where they were found */
+.cvp-marks {
+  width: 100%;
+  height: 100%;
+}
+.cvp-marks polygon {
+  fill: transparent;
+  stroke: var(--accent);
+  stroke-width: 1px;
+  stroke-opacity: 0.55;
+  vector-effect: non-scaling-stroke;
+  transition: fill 0.35s var(--ease) var(--after, 0ms), stroke-opacity 0.35s var(--ease) var(--after, 0ms);
+  animation: cvp-in 0.35s var(--ease) calc(var(--i, 0) * 60ms) backwards;
+}
+.cvp-marks polygon[data-state='now'] {
+  stroke-width: 2px;
+  stroke-opacity: 1;
+}
+.cvp-marks polygon[data-state='read'] {
+  fill: color-mix(in srgb, var(--accent) 20%, transparent);
+  stroke-opacity: 0;
+}
+.cvp-sweep {
+  display: none;
+  fill: color-mix(in srgb, var(--accent) 30%, transparent);
+  transform-box: fill-box;
+}
+.cvp-marks[data-reading] .cvp-sweep {
+  display: block;
+  animation: cvp-sweep 1.5s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+/* (the bar is 22% of the staff's width) */
+@keyframes cvp-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(455%);
+  }
+}
+
+.cvp-caption {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.cvp-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cvp-page {
+  flex: none;
+  color: var(--ink);
+  font-weight: 650;
+}
+
+/* The steps: a mark, the name, and under the one going on what is counted of it, with its bar */
+.cvp-side {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+.cvp-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cvp-steps li {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding: 6px 0;
+}
+.cvp-mark {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: calc(1.45em);
+}
+.cvp-mark .i {
+  width: 18px;
+  height: 18px;
+  color: var(--accent-ink);
+  stroke-width: 2.2;
+}
+/* (what is to come, an empty mark; what goes on, a full one that beats) */
+.cvp-steps li:not([data-state='done']) .cvp-mark::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--ink-soft);
+  border-radius: 50%;
+}
+.cvp-steps li[data-state='now'] .cvp-mark::before {
+  width: 11px;
+  height: 11px;
+  border-color: var(--accent-ink);
+  background: var(--accent-ink);
+  animation: cvp-beat 1.6s ease-in-out infinite;
+}
+@keyframes cvp-beat {
+  50% {
+    opacity: 0.35;
+  }
+}
+.cvp-words {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.cvp-step {
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.cvp-steps li[data-state='next'] .cvp-step {
+  color: var(--ink-soft);
+}
+.cvp-steps li[data-state='now'] {
+  padding: 10px 0 12px;
+}
+.cvp-steps li[data-state='now'] .cvp-mark {
+  height: calc(17px * 1.3 * var(--ui-scale, 1));
+}
+.cvp-steps li[data-state='now'] .cvp-step {
+  font-size: calc(17px * var(--ui-scale, 1));
+  font-weight: 800;
+  font-variation-settings: 'wdth' 88;
+  line-height: 1.3;
+}
+.cvp-note {
+  color: var(--ink-soft);
+}
+.cvp-note::before {
+  content: '· ';
+}
+.cvp-detail {
+  min-height: 2.9em;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+/* (one under the other beside the picture, in room for two; in a line on a phone) */
+.cvp-detail span {
+  display: block;
+}
+/* (its room stays when there is nothing counted, so the steps under it do not move) */
+.cvp-bar {
+  height: 6px;
+  margin-top: 8px;
+  overflow: hidden;
+  border: 1px solid var(--ink);
+  background: var(--card);
+}
+.cvp-bar[data-on='false'] {
+  visibility: hidden;
+}
+.cvp-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent-ink);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.6s var(--ease);
+}
+
+/* The window closed and the conversion going on: a slip with the step, where the rating comes after */
+.cvp-slip {
+  position: fixed;
+  left: 50%;
+  bottom: calc(30px * var(--ui-scale, 1) + 16px + var(--dock, 0px));
+  z-index: 29;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 24px);
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  translate: -50% 0;
+}
+.cvp-slip::before {
+  content: '';
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent-ink);
+  animation: cvp-beat 1.6s ease-in-out infinite;
+}
+.cvp-slip p {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+.cvp-slip strong {
+  font-weight: 700;
+}
+.cvp-slip span {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.cvp-slip span:empty {
+  display: none;
+}
+body:has(#cv-rate) .cvp-slip {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .cvp-slip {
+    bottom: calc(44px * var(--ui-scale, 1) + 16px + var(--dock, 0px));
+  }
+}
+
+/* Phone: the picture takes the room the steps leave */
+@media (max-width: 600px) {
+  .cvp {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .cvp-figure {
+    flex: 1 1 auto;
+  }
+  .cvp .cvp-desk {
+    height: auto;
+    min-height: 190px;
+  }
+  .cvp-sheet {
+    width: min(100cqw - 24px, (100cqh - 24px) * var(--ratio));
+  }
+  .cvp-side {
+    flex: none;
+    gap: 10px;
+  }
+  .cvp-detail {
+    min-height: 1.45em;
+  }
+  .cvp-detail span {
+    display: inline;
+  }
+  .cvp-detail span + span::before {
+    content: '· ';
+  }
+  .cvp-steps li {
+    padding: 3px 0;
+  }
+  .cvp-steps li[data-state='now'] {
+    padding: 6px 0 8px;
+  }
+  .cvp-slip {
+    bottom: calc(72px + env(safe-area-inset-bottom) + var(--dock, 0px));
+    width: max-content;
+  }
+  body:has(.app[data-writing]) .cvp-slip {
+    display: none;
+  }
+}
+/* Phone on its side: the two side by side, in the height there is */
+@media (min-width: 601px) and (max-height: 500px) {
+  #convert-dlg[data-page='progress'] {
+    max-height: calc(100dvh - 8px);
+  }
+  #convert-dlg[data-page='progress'] .dlg-head {
+    min-height: 44px;
+  }
+  #convert-dlg[data-page='progress'] .dlg-body {
+    padding: 10px 20px;
+  }
+  #convert-dlg[data-page='progress'] .dlg-foot {
+    padding-block: 5px;
+  }
+  .cvp {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    gap: 20px;
+  }
+  /* (the picture stays while long steps scroll) */
+  .cvp-figure {
+    position: sticky;
+    top: 0;
+    align-self: start;
+  }
+  .cvp .cvp-desk {
+    flex: none;
+    height: calc(100dvh - 164px);
+    min-height: 130px;
+  }
+  .cvp-sheet {
+    width: min(100cqw - 16px, (100cqh - 16px) * var(--ratio));
+  }
+  .cvp-side {
+    gap: 8px;
+  }
+  .cvp-detail {
+    min-height: 1.45em;
+  }
+  .cvp-detail span {
+    display: inline;
+  }
+  .cvp-detail span + span::before {
+    content: '· ';
+  }
+  .cvp-steps li {
+    padding: 2px 0;
+  }
+  .cvp-steps li[data-state='now'] {
+    padding: 4px 0 6px;
+  }
+  .cvp-slip {
+    bottom: calc(52px * var(--ui-scale, 1) + var(--dock, 0px));
+  }
+}
+@media (min-width: 601px) and (max-height: 500px) and (pointer: coarse) {
+  .cvp-slip {
+    bottom: calc(8px + var(--dock, 0px));
+  }
+  body:has(.app[data-writing]) .cvp-slip {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cvp *,
+  .cvp *::before,
+  .cvp-slip::before {
+    animation: none !important;
+    transition: none !important;
+  }
+  /* (still, the line would lie somewhere it says nothing) */
+  .cvp-sheet[data-working] .cvp-scan,
+  .cvp-marks[data-reading] .cvp-sweep {
+    display: none;
+  }
+  .cvp-marks polygon[data-state='now'] {
+    fill: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+}

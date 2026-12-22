@@ -194,8 +194,11 @@ class Transcriber:
         segments, segment_times, paddings = self.segments(frames, times)
         inputs = torch.from_numpy(self.spectrograms(segments, paddings))
         results = []
+        import audio_in
+
         with torch.no_grad():
             for start in range(0, inputs.shape[0], BATCH):
+                audio_in.say(step='listen', done=start, total=inputs.shape[0])  # (L27)
                 batch = inputs[start:start + BATCH]
                 out = self.model.generate(inputs=batch, max_length=1024, num_beams=1, do_sample=False, length_penalty=0.4,
                                           eos_token_id=self.model.config.eos_token_id, early_stopping=False, bad_words_ids=None)
@@ -482,7 +485,12 @@ def main(argv):
     if not ns.notes:
         return 2  # no note
     write_midi(ns, target)
-    on_beats(target, target, find_beats(audio))
+    import audio_in
+
+    audio_in.say(step='beat')  # (L27)
+    beats = find_beats(audio)
+    audio_in.say(step='write')
+    on_beats(target, target, beats)
     return 0
 
 

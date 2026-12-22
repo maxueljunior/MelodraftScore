@@ -2,6 +2,7 @@
 // desktop's ConvertFileToScoreService::validateFiles checks them before anything leaves (one kind of file at a time, one
 // PDF, one audio file, a number of images and their sizes), with the limits the service gives (GET /limits; the code of
 // the service is tools/leve/conversao/servico/). Plain logic with no page, so tests/unit/leveConvert.test.ts drives it.
+import type { Told } from '../../tools/leve/conversao/servico/progress.mjs';
 import { badlyRead } from './badlyRead';
 
 export type Category = 'pdf' | 'image' | 'audio';
@@ -138,6 +139,11 @@ export interface Job {
   ahead?: number;
   wait_s?: number;
   elapsed_s?: number;
+  /** of a PDF or images, and of an audio */
+  pages?: number;
+  seconds?: number;
+  /** how far it is (item L27); a service older than that does not say */
+  progress?: Told;
   result?: { name: string; bytes: number; deleted: boolean };
   error?: { code: string; message?: string };
   reason?: string;
@@ -154,6 +160,71 @@ export function progressOf(job: Job): { step: 'waiting'; ahead: number; startsIn
   }
   return { step: job.state };
 }
+
+// --- The steps of a conversion, as the progress page lists them (item L27): only steps that there are, and only what is
+// known to be done marked so. A service that does not say how far it is (before L27) has one step for all it does.
+
+export type StepKey = 'prepare' | 'send' | 'wait' | 'get' | 'start' | 'staffs' | 'read' | 'pages' | 'listen' | 'beat' | 'write' | 'convert' | 'open';
+export type StepState = 'done' | 'now' | 'next';
+
+export interface Going {
+  /** where it is: choosing where to convert, sending, in the line, the first download and the opening of the converter
+   *  of this computer, converting, and opening the score */
+  at: 'prepare' | 'send' | 'wait' | 'get' | 'start' | 'convert' | 'open';
+  category: Category;
+  pages: number;
+  /** converted on this computer */
+  here: boolean;
+  /** it was in the line; the converter had to be downloaded */
+  waited: boolean;
+  downloaded: boolean;
+  /** whether what converts it says how far it is, and what it said last */
+  tells: boolean;
+  told?: Told;
+  /** an audio whose beat is looked for (MT3 and Basic Pitch) */
+  beat: boolean;
+}
+
+export function stepsOf(g: Going): { key: StepKey; state: StepState }[] {
+  const pages = g.told?.pages ?? g.pages;
+  const many = g.category !== 'audio' && pages > 1;
+  const work: StepKey[] = !g.tells ? ['convert'] : g.category === 'audio' ? ['listen', ...(g.beat ? ['beat' as const] : []), 'write'] : many ? ['pages', 'write'] : ['staffs', 'read', 'write'];
+  const before: StepKey[] = g.at === 'prepare' ? ['prepare'] : g.here ? [...(g.downloaded ? ['get' as const] : []), 'start'] : ['send', ...(g.waited ? ['wait' as const] : [])];
+  const keys: StepKey[] = [...before, ...work, 'open'];
+  let now: StepKey = work[0];
+  if (g.at !== 'convert') now = g.at;
+  else if (g.tells && g.told && g.told.step !== 'start') {
+    const step = g.told.step;
+    now = many && (step !== 'write' || (g.told.page ?? 1) < pages) ? 'pages' : step;
+  }
+  const at = Math.max(0, keys.indexOf(now));
+  return keys.map((key, i) => ({ key, state: i < at ? 'done' : i === at ? 'now' : 'next' }));
+}
+
+/** Which staff of the page is being read, counted from 1, of how many (a grand staff read at once is two): null before
+ *  the staffs are found. */
+export function staffOf(told: Told | undefined): { staff: number; staffs: number } | null {
+  if (!told?.count?.length) return null;
+  const count = told.count;
+  const staffs = count.reduce((a, b) => a + b, 0);
+  const read = (told.read ?? []).reduce((n, i) => n + (count[i] ?? 0), 0);
+  return { staff: Math.min(staffs, read + 1), staffs };
+}
+
+/** The share done that was really counted, 0 to 1: staffs read (of all pages, each page the same) or audio heard; null
+ *  when there is nothing counted. */
+export function shareOf(told: Told | undefined): number | null {
+  if (!told) return null;
+  if (told.step === 'listen') return told.total && told.total > 1 ? (told.done ?? 0) / told.total : null;
+  if (!told.page || !told.pages) return null;
+  const at = staffOf(told);
+  if (!at && told.pages === 1) return null;
+  const page = at ? (told.step === 'write' ? 1 : (at.staff - 1) / at.staffs) : 0;
+  return (told.page - 1 + page) / told.pages;
+}
+
+/** Whether the service says how far a conversion is (GET /limits, since item L27). */
+export const tellsProgress = (body: unknown): boolean => (body as { progress?: unknown } | null)?.progress === true;
 
 // --- Where a PDF or images are converted (item L23a4): on this computer, by homr in the browser (homrHere.ts), or on
 // the service. The service is faster when it has no line (about 20 s a page there, 65 to 82 s here, item L23a3), so

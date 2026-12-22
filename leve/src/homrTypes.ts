@@ -14,8 +14,8 @@ export type HomrAnswer =
   | { type: 'download'; done: number; total: number }
   /** Python and the models are getting ready */
   | { type: 'start' }
-  /** homr began the page `page` (from 1) of `pages` */
-  | { type: 'page'; page: number; pages: number }
+  /** a line in which homr says how far it is, for progress.mjs (item L27) */
+  | { type: 'progress'; line: string }
   | { type: 'done'; xml: string; ms: Record<string, number> }
   | { type: 'error'; code: 'too_many_pages' | 'invalid_file' | 'dont_recognize_notes' | 'broke'; message: string; pages?: number };
 

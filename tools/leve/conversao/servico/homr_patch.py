@@ -1,6 +1,7 @@
 # Items L23d, L23d3, L23m and others: small changes to homr 1.0.0 (AGPL-3.0, https://github.com/liebharc/homr), applied after
 # pip installs it (L23m's, L23n's and L23o's are at the end: the page of a photo straightened, the title and composer,
-# where each page begins, how sure homr was of each note; L23w's, the dots of a screen; and L23x's, the parts' names):
+# where each page begins, how sure homr was of each note; L23w's, the dots of a screen; and L23x's, the parts' names;
+# L27's, how far it is, said as it goes):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -1458,6 +1459,101 @@ RELIEUR_L23O3 = [
 '''),
 ]
 
+# Item L27: how far homr is, for the person who waits: a line in stderr, "melodraft: {json}", as each page begins, once its
+# staffs are found (where each one is on the page as it was sent, or turned as homr read it) and as each staff is read
+# (progress.mjs reads them, on the service and in the browser). A grand staff is read at once and counts as its two staffs.
+MARK_L27 = 'Melodraft L27'
+
+SIMPLE_LOGGING_L27 = [
+    ('import sys\n', 'import json  # Melodraft L27\nimport sys\n'),
+    ('def eprint(', '''def progress(**what: Any) -> None:  # Melodraft L27
+    print("melodraft: " + json.dumps(what, separators=(",", ":")), file=sys.stderr, flush=True)  # noqa: T201
+
+
+def eprint('''),
+]
+
+STAFF_PARSING_L27 = [
+    ('from homr.simple_logging import eprint\n', 'from homr.simple_logging import eprint, progress  # Melodraft L27\n'),
+    ('def parse_staffs(\n', '''def _staff_outline(staff: Staff, place: PointMapping) -> list[float]:  # Melodraft L27
+    """The staff's outline as x, y, x, y... in parts of the page: its top from left to right, its bottom back."""
+    points = [staff.grid[round(i * (len(staff.grid) - 1) / 4)] for i in range(5)]
+    room = 1.5 * float(staff.average_unit_size)
+    outline = [(p.x, min(p.y) - room) for p in points] + [(p.x, max(p.y) + room) for p in reversed(points)]
+    return [round(min(1.0, max(0.0, float(v))), 4) for point in outline for v in place(point)]
+
+
+def parse_staffs(
+'''),
+    ('''    page_to_input_image: PointMapping = identity,
+) -> list[list[EncodedSymbol]]:
+''', '''    page_to_input_image: PointMapping = identity,
+    place_on_page: PointMapping | None = None,  # Melodraft L27
+) -> list[list[EncodedSymbol]]:
+'''),
+    ('''    def read(staff: Staff) -> list[EncodedSymbol]:
+        if id(staff) not in readings:
+''', '''    numbers: dict[int, int] = {}
+
+    def tell_staffs(rows: list[MultiStaff]) -> None:  # Melodraft L27
+        every = [staff for row in rows for staff in row.staffs]
+        numbers.clear()
+        numbers.update({id(staff): i for i, staff in enumerate(every)})
+        if place_on_page is None:
+            return
+        progress(
+            step="staffs",
+            count=[2 if staff.is_grandstaff else 1 for staff in every],
+            at=[_staff_outline(s, lambda p: place_on_page(page_to_input_image(p))) for s in every],
+        )
+
+    tell_staffs(staffs)
+
+    def read(staff: Staff) -> list[EncodedSymbol]:
+        if id(staff) not in readings:
+            if id(staff) in numbers:  # Melodraft L27
+                progress(step="read", staff=numbers[id(staff)])
+'''),
+]
+
+MAIN_L27 = [
+    ('from homr.simple_logging import eprint\n', 'from homr.simple_logging import eprint, progress  # Melodraft L27\n'),
+    ('def process_image(\n', '''def place_on_page(image_path: str) -> PointMapping:  # Melodraft L27
+    """From the image homr read (turned) to parts of the page as it was sent, turned the same way."""
+    turn, height, width = PAGE_TURNS[image_path]
+    x, y, page_width, page_height = turn_crop(PAGE_CROPS.get(image_path, (0, 0, 0, 0)), height, width, turn)
+    if not page_width:
+        x, y = 0, 0
+        page_width, page_height = (height, width) if turn % 2 else (width, height)
+    return lambda point: ((point[0] + x) / page_width, (point[1] + y) / page_height)
+
+
+def process_image(
+'''),
+    ('''        result_staffs = parse_staffs(
+''', '''        if not config.read_staff_positions:  # Melodraft L27
+            progress(step="turn", turn=PAGE_TURNS[image_path][0])
+        result_staffs = parse_staffs(
+'''),
+    ('''            page_to_input_image=to_input_image,
+        )
+
+        if not config.read_staff_positions:
+''', '''            page_to_input_image=to_input_image,
+            place_on_page=None if config.read_staff_positions else place_on_page(image_path),
+        )
+
+        progress(step="write")  # Melodraft L27
+        if not config.read_staff_positions:
+'''),
+    ('''        eprint("=========================================")
+        try:
+            xml_path = process_image(''', '''        eprint("=========================================")
+        progress(step="page", page=page + 1, pages=len(images))  # Melodraft L27
+        try:
+            xml_path = process_image('''),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order
 STEPS = [
     ('staff_parsing.py', 'def _assign_parts_by_clef(', REPLACEMENTS),
@@ -1485,6 +1581,9 @@ STEPS = [
     ('autocrop.py', MARK_L23O3, AUTOCROP_L23O3),
     ('main.py', MARK_L23O3, MAIN_L23O3),
     ('relieur.py', 'Melodraft L23n, L23o3', RELIEUR_L23O3),
+    ('simple_logging.py', MARK_L27, SIMPLE_LOGGING_L27),
+    ('staff_parsing.py', MARK_L27, STAFF_PARSING_L27),
+    ('main.py', MARK_L27, MAIN_L27),
 ]
 
 

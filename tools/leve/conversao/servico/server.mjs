@@ -8,7 +8,8 @@
 //   GET    /limits           the limits, and what is left today for the one asking
 //   POST   /jobs             multipart/form-data: "file" (one PDF, up to 15 images, or one audio file), "engine" optional
 //                            (homr or audiveris for a PDF); 202 with the job, its place in line and the expected wait
-//   GET    /jobs/<id>        the job: queued (ahead, wait_s), running (elapsed_s), done, failed (error) or cancelled
+//   GET    /jobs/<id>        the job: queued (ahead, wait_s), running (elapsed_s, and since L27 progress: progress.mjs),
+//                            done, failed (error) or cancelled
 //   GET    /jobs/<id>/result the MusicXML (.musicxml, .mxl) or MIDI (.mid); deleted as soon as it is downloaded
 //   DELETE /jobs/<id>        cancels it (stops it if running) and deletes its files
 //   GET    /health           for Coolify's health check, and each lane's line (the app chooses where to convert by it)
@@ -28,6 +29,7 @@ import { addressKeyer, clientAddress } from './address.mjs';
 import { ENGINES, SOURCE_URL, settings as readSettings } from './config.mjs';
 import { Feedback, MAX_TEXT, feedbackRecord } from './feedback.mjs';
 import { ServiceError, checkFiles, chooseEngine, contentDisposition, parseMultipart, resultName } from './files.mjs';
+import { Progress } from './progress.mjs';
 import { Jobs } from './queue.mjs';
 
 const TYPES = { musicxml: 'application/vnd.recordare.musicxml+xml', mxl: 'application/vnd.recordare.musicxml', mid: 'audio/midi' };
@@ -194,6 +196,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             per_address: { at_once: l.activePerAddress, jobs_per_day: l.dailyJobs, units_per_day: l.dailyUnits },
             queue_max: l.queueMax,
             feedback: { max_chars: MAX_TEXT, per_day: s.feedback.perAddress },
+            progress: true, // (L27: a running job says how far it is)
             seconds: { start: s.speed.startS, homr_page: s.speed.homrPageS, audiveris_page: s.speed.audiverisPageS,
                 transkun_per_audio_second: s.speed.transkunFactor, mt3_per_audio_second: s.speed.mt3Factor,
                 basicpitch_per_audio_second: s.speed.basicpitchFactor },
@@ -316,7 +319,10 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         const began = readUsage();
         job.watch = { peak: began.memory, available: began.available, cpu: began.cpu, at: Date.now() };
         let err = '';
-        p.stderr.on('data', d => { err = (err + d).slice(-3000); });
+        // Item L27: how far it is, for who asks; the lines that say it stay out of the log
+        if (job.engine !== 'audiveris') job.progress = new Progress({ pageS: s.speed.homrPageS });
+        p.stderr.setEncoding('utf8');
+        p.stderr.on('data', d => { err = (err + (job.progress ? job.progress.take(d) : d)).slice(-3000); });
         const timer = setTimeout(() => { job.timedOut = true; kill(p); }, timeoutS * 1000);
         let ended = false;
         const end = async code => {

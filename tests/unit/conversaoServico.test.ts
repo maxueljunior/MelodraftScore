@@ -15,6 +15,7 @@ import { inlineDockerfile } from '../../tools/leve/conversao/servico/deploy.mjs'
 import { feedbackRecord } from '../../tools/leve/conversao/servico/feedback.mjs';
 import { checkFiles, contentDisposition, fileType, parseMultipart, resultName } from '../../tools/leve/conversao/servico/files.mjs';
 import { Jobs, LANES } from '../../tools/leve/conversao/servico/queue.mjs';
+import { Progress } from '../../tools/leve/conversao/servico/progress.mjs';
 import { createService, whatFailed } from '../../tools/leve/conversao/servico/server.mjs';
 
 const fake = path.join(path.dirname(fileURLToPath(import.meta.url)), 'conversaoFake.mjs');
@@ -66,6 +67,70 @@ async function start(env: Record<string, string> = {}) {
   };
   return { work, s, service, call, send, until, port, lines };
 }
+
+describe('how far a conversion is (item L27)', () => {
+  const clock = () => { let t = 0; return { now: () => t * 1000, to: (s: number) => { t = s; } }; };
+  const say = (p: Progress, what: unknown) => p.take(`melodraft: ${JSON.stringify(what)}\n`);
+
+  it('takes only its own lines, also cut in pieces, and leaves the others for the log', () => {
+    const p = new Progress();
+    expect(p.tell()).toEqual({ step: 'start' });
+    expect(p.take('Loading\nmelodraft: {"step":"pa')).toBe('Loading\n');
+    expect(p.take('ge","page":1,"pages":2}\nAn error')).toBe('An error');
+    expect(p.tell()).toMatchObject({ step: 'staffs', page: 1, pages: 2 });
+    expect(p.take('melodraft: not json\n')).toBe('');
+    expect(p.take('melodraft: {"step":"read","staff":7}\n')).toBe('');
+    expect(p.tell()).toMatchObject({ step: 'staffs', page: 1 });
+  });
+
+  it('measures what is left by the staffs read, without the first one’s opening', () => {
+    const c = clock();
+    const p = new Progress({ pageS: 23, now: c.now });
+    say(p, { step: 'page', page: 1, pages: 1 });
+    expect(p.tell().left_s).toBe(23);
+    c.to(13);
+    say(p, { step: 'staffs', count: [1, 1, 1, 1, 1, 1], at: [[], [], [], [], [], []] });
+    say(p, { step: 'read', staff: 0 });
+    expect(p.tell().left_s).toBe(18); // 6 × 1.8 + 6 to open + 1
+    c.to(20);
+    say(p, { step: 'read', staff: 1 });
+    expect(p.tell().left_s).toBe(10);
+    c.to(23);
+    say(p, { step: 'read', staff: 2 });
+    c.to(26);
+    say(p, { step: 'read', staff: 3 });
+    expect(p.tell()).toMatchObject({ step: 'read', staff: 3, read: [0, 1, 2], left_s: 10 }); // 3 × 3 measured + 1
+    say(p, { step: 'write' });
+    expect(p.tell()).toMatchObject({ step: 'write', read: [0, 1, 2, 3], left_s: 1 });
+    expect(p.tell().staff).toBeUndefined();
+  });
+
+  it('measures an audio by the pieces heard, and says no time before one was', () => {
+    const c = clock();
+    const p = new Progress({ now: c.now });
+    say(p, { step: 'listen', done: 0, total: 4 });
+    expect(p.tell()).toEqual({ step: 'listen', done: 0, total: 4 });
+    c.to(10);
+    say(p, { step: 'listen', done: 1, total: 4 });
+    c.to(15);
+    expect(p.tell()).toEqual({ step: 'listen', done: 1, total: 4, left_s: 25 });
+    say(p, { step: 'beat' });
+    expect(p.tell()).toEqual({ step: 'beat' });
+  });
+
+  it('comes in the job’s status while it runs, and /limits says so', async () => {
+    const { call, send, until } = await start();
+    expect((await (await call('/limits')).json()).progress).toBe(true);
+    const { id } = await (await send([[png('tells sleep=1500'), 'a.png']])).json();
+    let told;
+    for (let i = 0; i < 100 && told?.step !== 'read'; i++) {
+      told = (await (await call(`/jobs/${id}`)).json()).progress;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(told).toMatchObject({ step: 'read', page: 1, pages: 1, turn: 1, count: [1, 1, 1], read: [0], staff: 1 });
+    expect((await until(id, '203.0.113.1', ['done'])).progress).toBeUndefined();
+  });
+});
 
 describe('the files, by MuseScore rules', () => {
   const limits = settings({}).limits;

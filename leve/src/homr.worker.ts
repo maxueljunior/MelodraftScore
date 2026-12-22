@@ -226,7 +226,6 @@ async function convert(request: HomrRequest): Promise<void> {
   } else if (request.files.length > request.maxPages) {
     throw Object.assign(new Error(`${request.files.length} images`), { code: 'too_many_pages', pages: request.files.length });
   }
-  const pageCount = request.kind === 'pdf' ? pages.length : request.files.length;
 
   t = now();
   const ort = (await import(/* @vite-ignore */ address(manifest, 'ort/ort.wasm.min.mjs'))) as Ort;
@@ -274,13 +273,9 @@ async function convert(request: HomrRequest): Promise<void> {
     },
   };
 
-  // homr says "Processing <image>" as it begins each page
-  const begun = new Set<string>();
+  // homr says how far it is in lines of its own (homr_patch.py, item L27)
   const log = (line: string) => {
-    const at = /^Processing (\S+)/.exec(line)?.[1];
-    if (!at || begun.has(at)) return;
-    begun.add(at);
-    say({ type: 'page', page: begun.size, pages: pageCount });
+    if (line.startsWith('melodraft: ')) say({ type: 'progress', line });
   };
   const { loadPyodide } = (await import(/* @vite-ignore */ address(manifest, 'pyodide/pyodide.mjs'))) as { loadPyodide(options: object): Promise<Pyodide> };
   const py = await loadPyodide({ indexURL: `${base}pyodide/`, stdout: () => {}, stderr: log });

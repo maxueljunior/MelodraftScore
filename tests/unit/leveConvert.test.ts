@@ -4,8 +4,8 @@
 // languages. The dialog itself is tested in the browser (tests/e2e/leve.spec.ts).
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_LIMITS, HERE_TIMES, SERVICE_TIMES, baseName, categoryOf, checkFiles, hereSeconds, limitsFrom, pdfPagesGuess, progressOf, serviceSeconds, todayFrom,
-  whereToConvert, type WhereFacts, isHeic, pagesLeftOut, pagesMisread, photoName } from '../../leve/src/convertRules';
+  DEFAULT_LIMITS, HERE_TIMES, SERVICE_TIMES, baseName, categoryOf, checkFiles, hereSeconds, limitsFrom, pdfPagesGuess, progressOf, serviceSeconds, shareOf, staffOf, stepsOf, tellsProgress, todayFrom,
+  whereToConvert, type Going, type WhereFacts, isHeic, pagesLeftOut, pagesMisread, photoName } from '../../leve/src/convertRules';
 import { CONVERT_TEXTS } from '../../leve/src/convertTexts';
 import { pageScale } from '../../leve/src/homrTypes';
 
@@ -69,6 +69,56 @@ describe('the progress of a job', () => {
     expect(progressOf({ id: 'x', state: 'running', estimate_s: 100, elapsed_s: 25 })).toEqual({ step: 'converting', share: 0.25, left: 75 });
     expect(progressOf({ id: 'x', state: 'running', estimate_s: 100, elapsed_s: 140 })).toEqual({ step: 'converting', share: null, left: 0 });
     expect(progressOf({ id: 'x', state: 'done' })).toEqual({ step: 'done' });
+  });
+});
+
+describe('the steps of a conversion (item L27)', () => {
+  const photo: Going = { at: 'convert', category: 'image', pages: 1, here: false, waited: false, downloaded: false, tells: true, beat: false };
+  // (each with what it is: + done, > going on)
+  const steps = (g: Partial<Going>) => stepsOf({ ...photo, ...g }).map((s) => ({ done: '+', now: '>', next: '' })[s.state] + s.key).join(' ');
+  const at = { page: 1, pages: 1, turn: 0, count: [1, 2, 1] as (1 | 2)[], at: [[], [], []], read: [0] };
+
+  it('are those there are, the line only if it waited, and only what was said is done', () => {
+    expect(steps({ at: 'send' })).toBe('>send staffs read write open');
+    expect(steps({ at: 'wait', waited: true })).toBe('+send >wait staffs read write open');
+    expect(steps({})).toBe('+send >staffs read write open');
+    expect(steps({ told: { step: 'start' } })).toBe('+send >staffs read write open');
+    expect(steps({ waited: true, told: { step: 'read', ...at, staff: 1 } })).toBe('+send +wait +staffs >read write open');
+    expect(steps({ told: { step: 'write', ...at } })).toBe('+send +staffs +read >write open');
+    expect(steps({ at: 'open' })).toBe('+send +staffs +read +write >open');
+  });
+
+  it('have the pages together when there are several, written after the last', () => {
+    expect(steps({ pages: 3, told: { step: 'staffs', page: 2, pages: 3 } })).toBe('+send >pages write open');
+    expect(steps({ pages: 3, told: { step: 'write', page: 2, pages: 3 } })).toBe('+send >pages write open');
+    expect(steps({ pages: 3, told: { step: 'write', page: 3, pages: 3 } })).toBe('+send +pages >write open');
+  });
+
+  it('are those of the audio’s program, and one alone for a service that does not say', () => {
+    expect(steps({ category: 'audio', told: { step: 'listen', done: 1, total: 4 } })).toBe('+send >listen write open');
+    expect(steps({ category: 'audio', beat: true, told: { step: 'beat' } })).toBe('+send +listen >beat write open');
+    expect(steps({ tells: false })).toBe('+send >convert open');
+    expect(tellsProgress({ progress: true })).toBe(true);
+    expect(tellsProgress({ pdf: {} })).toBe(false);
+    expect(tellsProgress(null)).toBe(false);
+  });
+
+  it('on this computer, with the download only when there is one', () => {
+    expect(steps({ here: true, at: 'get', downloaded: true })).toBe('>get start staffs read write open');
+    expect(steps({ here: true, at: 'start' })).toBe('>start staffs read write open');
+    expect(steps({ here: true, downloaded: true, told: { step: 'staffs', page: 1, pages: 1 } })).toBe('+get +start >staffs read write open');
+  });
+
+  it('count the staffs, a grand staff as two, and what is done of all', () => {
+    expect(staffOf({ step: 'read', ...at, staff: 1 })).toEqual({ staff: 2, staffs: 4 });
+    expect(staffOf({ step: 'staffs', page: 1, pages: 1 })).toBeNull();
+    expect(shareOf({ step: 'read', ...at, staff: 1 })).toBe(0.25);
+    expect(shareOf({ step: 'read', ...at, page: 2, pages: 2, staff: 1 })).toBe(0.625);
+    expect(shareOf({ step: 'staffs', page: 1, pages: 1 })).toBeNull();
+    expect(shareOf({ step: 'staffs', page: 3, pages: 4 })).toBe(0.5);
+    expect(shareOf({ step: 'listen', done: 3, total: 4 })).toBe(0.75);
+    expect(shareOf({ step: 'listen', done: 0, total: 1 })).toBeNull();
+    expect(shareOf({ step: 'start' })).toBeNull();
   });
 });
 

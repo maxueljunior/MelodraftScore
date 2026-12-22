@@ -5,7 +5,7 @@
 //   run <engine> <dir> <input>.. waits "sleep=MS", exits "exit=N" (0 writes out/result.<ext> and stats.txt); "env=NAME"
 //                                writes that variable in the result, "says" an error as homr's, with a title in it; "music" gives
 //                                a score that opens (item L23u): a MusicXML with a measure for each input, as homr marks
-//                                them, or a MIDI with one note
+//                                them, or a MIDI with one note; "tells" says how far it is, as homr does (item L27)
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -31,6 +31,15 @@ if (mode === 'probe') {
     const [engine, dir, ...inputs] = args;
     const text = read(inputs[0]);
     if (text.includes('says')) console.error(`Found title: Minha Valsa\nAn error occurred while processing ${inputs[0]}: Minha Valsa\nValueError at writer.py:12`);
+    if (text.includes('tells')) {
+        const say = o => process.stderr.write('melodraft: ' + JSON.stringify(o) + '\n');
+        const outline = y => [0.1, y, 0.3, y, 0.5, y, 0.7, y, 0.9, y, 0.9, y + 0.05, 0.7, y + 0.05, 0.5, y + 0.05, 0.3, y + 0.05, 0.1, y + 0.05];
+        say({ step: 'page', page: 1, pages: 1 });
+        say({ step: 'turn', turn: 1 });
+        say({ step: 'staffs', count: [1, 1, 1], at: [outline(0.2), outline(0.4), outline(0.6)] });
+        say({ step: 'read', staff: 0 });
+        say({ step: 'read', staff: 1 });
+    }
     const name = /env=(\w+)/.exec(text)?.[1];
     setTimeout(() => {
         const code = num(text, 'exit', 0);

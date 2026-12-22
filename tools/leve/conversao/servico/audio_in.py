@@ -6,6 +6,7 @@
 import json
 import os
 import subprocess
+import sys
 
 MAX_SECONDS = float(os.environ.get('AUDIO_MAX_SECONDS') or 600) + 5
 
@@ -50,3 +51,8 @@ def decode(source, target, rate=None):
     # (-fs: the size too, should the times written in the file not advance)
     size = int(MAX_SECONDS + 1) * rate * min(channels, 2) * 4 + 4096
     subprocess.run([*_command(source, *ways, '-c:a', 'pcm_f32le', '-fs', str(size)), target], check=True)
+
+
+def say(**what):
+    """Item L27: how far the program is, for the person who waits (progress.mjs reads it): one line of stderr."""
+    print('melodraft: ' + json.dumps(what, separators=(',', ':')), file=sys.stderr, flush=True)

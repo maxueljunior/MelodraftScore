@@ -17,7 +17,8 @@
   # name the sound outputs: src/audioOutputs.ts), speaker-selection, clipboard-read, clipboard-write, autoplay, fullscreen.
   # display-capture only for the app itself (self, never a frame): File > Convert file… records the sound of a tab
   # (item L23f, src/tabRecorder.ts), always after a click and with the browser's own window to choose the tab.
-  Permissions-Policy: accelerometer=(), camera=(), display-capture=(self), geolocation=(), gyroscope=(), hid=(), idle-detection=(), local-fonts=(), magnetometer=(), payment=(), picture-in-picture=(), publickey-credentials-create=(), publickey-credentials-get=(), screen-wake-lock=(), serial=(), usb=(), window-management=(), xr-spatial-tracking=()
+  # screen-wake-lock the same way: a phone that locks while it waits loses its place in the line (item L27, src/convertFile.ts).
+  Permissions-Policy: accelerometer=(), camera=(), display-capture=(self), geolocation=(), gyroscope=(), hid=(), idle-detection=(), local-fonts=(), magnetometer=(), payment=(), picture-in-picture=(), publickey-credentials-create=(), publickey-credentials-get=(), screen-wake-lock=(self), serial=(), usb=(), window-management=(), xr-spatial-tracking=()
   # Nothing inline runs, neither a script nor a style. Wider than one would like, and why:
   # - script-src 'unsafe-eval': a plugin is JavaScript read at run time (new Function), in the worker and, for the bindings of
   #   its window, in the page (src/qmlWindow.ts). It also lets WebAssembly compile.

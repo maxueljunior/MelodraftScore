@@ -65,7 +65,7 @@ RUN /opt/mt3/bin/pip install --no-cache-dir --no-deps -r /tmp/basicpitch.txt && 
     from basic_pitch.inference import predict; predict('/tmp/noise.wav')" \
     && rm -f /tmp/noise.wav && chown -R conv /opt/numba-cache
 COPY --chmod=755 run-engine.sh /app/
-COPY server.mjs config.mjs address.mjs files.mjs queue.mjs feedback.mjs probe.py transkun_run.py mt3_run.py mt3_logmel.py basicpitch_run.py audio_in.py confidence.py /app/
+COPY server.mjs config.mjs address.mjs files.mjs queue.mjs feedback.mjs progress.mjs probe.py transkun_run.py mt3_run.py mt3_logmel.py basicpitch_run.py audio_in.py confidence.py /app/
 # Item L23t: the first process of a container inherits the programs left by one that was stopped (a cancelled conversion),
 # and Node never clears them away: tini does.
 RUN apt-get update && apt-get install -y --no-install-recommends tini && rm -rf /var/lib/apt/lists/*

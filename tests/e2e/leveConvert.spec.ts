@@ -125,7 +125,7 @@ test.describe('light version, Convert file with the service', () => {
     // The first, watched: sent, converting, open in a tab of its own; nothing of it stays on the service
     await choose(on, pdf('music sleep=1500'));
     await convert(on);
-    await expect(status(on)).toHaveText(T.converting, { timeout: 15_000 });
+    await expect(status(on)).toHaveText(T.findingStaffs, { timeout: 15_000 });
     await expect(page.getByRole('tab', { name: /coral\.musicxml/ })).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
     await expect(dialog).toBeHidden();
     await expect.poll(kept).toEqual([]);
@@ -138,18 +138,53 @@ test.describe('light version, Convert file with the service', () => {
     expect(words).toContain('Faltou o segundo compasso.');
     // The second, with the window closed: said when it is ready, dismissed, and still there to open
     await command(page);
-    await choose(on, [png('music sleep=2500', 'a.png'), png('', 'b.png')]);
+    await choose(on, [png('music sleep=5000', 'a.png'), png('', 'b.png')]);
     await convert(on);
-    await expect(status(on)).toHaveText(T.converting, { timeout: 15_000 });
+    await expect(status(on)).toHaveText(T.findingStaffs, { timeout: 15_000 });
     await dialog.getByRole('button', { name: T.close, exact: true }).last().click();
     await expect(dialog).toBeHidden();
+    // (the step it is at, meanwhile, and the way back to the window: item L27)
+    await expect(page.locator('.cvp-slip')).toContainText(T.findingStaffs);
+    await page.locator('.cvp-slip').getByRole('button', { name: T.showIt }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'progress');
+    await expect(page.locator('.cvp-slip')).toHaveCount(0);
+    await dialog.getByRole('button', { name: T.close, exact: true }).last().click();
     await expect(question).toContainText(T.readyT, { timeout: 20_000 });
+    await expect(page.locator('.cvp-slip')).toHaveCount(0);
     await question.getByRole('button', { name: T.dismiss }).click();
     await command(page);
     await expect(dialog).toHaveAttribute('data-page', 'ready');
     await dialog.getByRole('button', { name: T.openScore }).click();
     await expect(page.getByRole('tab', { name: /^a\.musicxml/ })).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
     await expect(page.locator('#original .or-page')).toHaveCount(0);
+    await on.done();
+  });
+
+  test('the steps of a conversion on a phone, as the service says them (item L27)', async () => {
+    serve({ TIMEOUT_MIN_S: '60' });
+    const on = await open(true);
+    const { page, dialog } = on;
+    // A real picture, sent on its side: the page of the progress is it, turned as it was read
+    const picture = Buffer.from(await page.evaluate(async () => {
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [80, 60];
+      canvas.getContext('2d')!.fillRect(10, 10, 20, 20);
+      const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/png'));
+      return [...new Uint8Array(await blob.arrayBuffer())];
+    }));
+    await choose(on, { name: 'valsa.png', mimeType: 'image/png', buffer: Buffer.concat([picture, Buffer.from(' music tells sleep=5000')]) });
+    await convert(on);
+    await expect(status(on)).toHaveText(T.reading, { timeout: 15_000 });
+    const steps = dialog.getByRole('listitem');
+    await expect(steps).toHaveText([/^Enviar o arquivo/, /^Achar as pautas · ?3 pautas|^Achar as pautas 3 pautas/, /^Lendo as notas com IA…\s*Pauta 2 de 3/, 'Escrever a partitura', 'Abrir partitura']);
+    await expect(dialog.locator('[aria-current=step]')).toHaveCount(1);
+    await expect(dialog.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '33');
+    // (a staff read, one being read, one found; and the picture upright)
+    await expect.poll(() => dialog.locator('.cvp-marks > polygon').evaluateAll((all) => all.map((p) => (p as SVGElement).dataset.state))).toEqual(['read', 'now', 'found']);
+    expect(await dialog.locator('.cvp-pic canvas').evaluate((c: HTMLCanvasElement) => [c.width, c.height])).toEqual([60, 80]);
+    // All of it on the phone's screen, without scrolling
+    expect(await dialog.locator('.dlg-body').evaluate((b) => b.scrollHeight - b.clientHeight)).toBeLessThanOrEqual(0);
+    await expect(page.locator('#cv-rate')).toBeVisible({ timeout: 40_000 });
     await on.done();
   });
 
@@ -180,7 +215,8 @@ test.describe('light version, Convert file with the service', () => {
     await network.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: 1e6, uploadThroughput: 200_000 });
     await choose(on, pdf('music', 'grande.pdf', 3_000_000));
     await convert(on);
-    await expect(status(on)).toHaveText(/^Enviando o arquivo… [1-9]\d?%$/, { timeout: 15_000 });
+    await expect(status(on)).toHaveText(T.sending);
+    await expect(on.dialog.locator('.cvp-detail')).toHaveText(/^[1-9]\d?%$/, { timeout: 15_000 });
     await cancel(on);
     await expect.poll(kept).toEqual([]);
     await network.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
@@ -188,7 +224,7 @@ test.describe('light version, Convert file with the service', () => {
     // While it converts; and the next one is taken at once
     await choose(on, pdf('music sleep=60000'));
     await convert(on);
-    await expect(status(on)).toHaveText(T.converting, { timeout: 15_000 });
+    await expect(status(on)).toHaveText(T.findingStaffs, { timeout: 15_000 });
     await cancel(on);
     await expect.poll(kept, { timeout: 15_000 }).toEqual([]);
     await choose(on, pdf('music sleep=100', 'outra.pdf'));
@@ -253,7 +289,7 @@ test.describe('light version, Convert file with the service', () => {
     const { page, context, question } = on;
     await choose(on, pdf('music sleep=6000'));
     await convert(on);
-    await expect(status(on)).toHaveText(T.converting, { timeout: 15_000 });
+    await expect(status(on)).toHaveText(T.findingStaffs, { timeout: 15_000 });
     await context.setOffline(true);
     await expect(status(on)).toHaveText(T.reconnecting, { timeout: 20_000 });
     await context.setOffline(false);
@@ -284,7 +320,7 @@ test.describe('light version, Convert file with the service', () => {
     // Sent again as it was, without choosing nor photographing anything again; and the service restarts in the middle
     await expect.poll(posted, { timeout: 20_000 }).toBe(2);
     // (only once it converts: the photos still being read, their folder gone, would be refused as files that do not open)
-    await expect(status(on)).toHaveText(T.converting, { timeout: 20_000 });
+    await expect(status(on)).toHaveText(T.findingStaffs, { timeout: 20_000 });
     await service!.close();
     const old = work;
     serve();

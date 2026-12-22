@@ -68,6 +68,7 @@ def main(argv):
     with tempfile.TemporaryDirectory() as folder:
         wav = os.path.join(folder, 'audio.wav')
         audio_in.decode(source, wav)
+        audio_in.say(step='listen', done=0, total=1)  # (L27: heard at once, in seconds)
         notes = transcribe(wav)
         if not notes:
             return 2  # no note
@@ -76,7 +77,10 @@ def main(argv):
         write_midi(notes, target)
         if ON_BEATS and '--no-beats' not in argv:
             audio, _ = librosa.load(wav, sr=16000)
-            mt3_run.on_beats(target, target, mt3_run.find_beats(audio))
+            audio_in.say(step='beat')
+            beats = mt3_run.find_beats(audio)
+            audio_in.say(step='write')
+            mt3_run.on_beats(target, target, beats)
     return 0
 
 

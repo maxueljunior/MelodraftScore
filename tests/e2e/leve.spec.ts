@@ -1426,8 +1426,8 @@ test.describe('light version', () => {
     await expect.poll(() => frame.evaluate(() => crossOriginIsolated)).toBe(true);
     expect(await page.evaluate(() => crossOriginIsolated)).toBe(false);
     // Then page after page, with the time a page takes here; a blank page has no music
-    await expect(dialog.getByRole('status')).toHaveText('Convertendo neste computador: página 1 de 1', { timeout: 120_000 });
-    await expect(dialog).toContainText('Cada página leva cerca de');
+    await expect(dialog.getByRole('status')).toHaveText('Achando as pautas…', { timeout: 120_000 });
+    await expect(dialog.locator('.cvp-steps li[data-state=done]')).toHaveText([/^Baixar o conversor/, /^Abrir o conversor/]);
     await expect(question).toContainText('Erro ao processar a partitura', { timeout: 180_000 });
     await expect(question).toContainText('Não conseguimos converter ‘branco’.');
     await question.getByRole('button', { name: 'OK' }).click();
@@ -1439,7 +1439,7 @@ test.describe('light version', () => {
     const before = downloaded.length;
     await expect(dialog.locator('.cv-file')).toHaveCount(1);
     await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
-    await expect(dialog.getByRole('status')).toHaveText('Convertendo neste computador: página 1 de 1', { timeout: 120_000 });
+    await expect(dialog.getByRole('status')).toHaveText('Achando as pautas…', { timeout: 120_000 });
     expect(downloaded.slice(before).filter((path) => /^\/homr\/models\/|\.(whl|wasm|zip)$/.test(path))).toEqual([]);
     // Cancel conversion stops it
     await dialog.getByRole('button', { name: 'Cancelar a conversão' }).click();

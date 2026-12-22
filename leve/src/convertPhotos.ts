@@ -109,3 +109,29 @@ export function showPhoto(file: File, index: number, count: number, retake?: () 
   d.el.showModal();
   close.focus();
 }
+
+/** A photo at `side` pixels, for the progress page (item L27), turned by quarters counterclockwise as it was read; in the
+ *  same line as the others, so two are never decoded at once. Null when the browser cannot read it. */
+export function pagePicture(file: File, side: number, turn: number): Promise<HTMLCanvasElement | null> {
+  const picture = last.then(async () => {
+    const bitmap = await createImageBitmap(file).catch(() => null);
+    if (!bitmap) return null;
+    const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+    const small = draw(bitmap, scale);
+    bitmap.close();
+    return turnedPicture(small, turn);
+  });
+  last = picture;
+  return picture;
+}
+
+export function turnedPicture(from: HTMLCanvasElement, turn: number): HTMLCanvasElement {
+  if (!(turn % 4)) return from;
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = turn % 2 ? [from.height, from.width] : [from.width, from.height];
+  const ctx = canvas.getContext('2d')!;
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate((-turn * Math.PI) / 2);
+  ctx.drawImage(from, -from.width / 2, -from.height / 2);
+  return canvas;
+}

@@ -1,0 +1,26 @@
+// Types for progress.mjs: the service, the app (convertRules.ts, homr.worker.ts) and the unit tests.
+export interface Told {
+  /** start: the program is opening; staffs: homr looks for them; read: it reads them; listen and beat: audio */
+  step: 'start' | 'staffs' | 'read' | 'listen' | 'beat' | 'write';
+  left_s?: number;
+  /** audio: how much of it was heard, in the program's own pieces */
+  done?: number;
+  total?: number;
+  page?: number;
+  pages?: number;
+  /** the quarters, counterclockwise, the page was turned to be read */
+  turn?: number;
+  /** the staffs each reading counts for (a grand staff, 2), and where each is: x, y, x, y... in parts of the page */
+  count?: number[];
+  at?: number[][];
+  /** the ones read, and the one being read, by their place in `count` */
+  read?: number[];
+  staff?: number;
+}
+export class Progress {
+  constructor(options?: { pageS?: number; now?: () => number });
+  take(text: string, changed?: () => void): string;
+  line(line: string): boolean;
+  left(): number | null;
+  tell(): Told;
+}
