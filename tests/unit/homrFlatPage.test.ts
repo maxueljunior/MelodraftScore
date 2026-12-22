@@ -36,7 +36,9 @@ bent = lambda x, at: at + 320 * ((x - 960) / 960) ** 2 * (1 - at / 1300) + 0.03 
 turned = lambda x, at: at + (x - 960) * np.tan(np.radians(8))
 slightly = lambda x, at: at + (x - 960) * np.tan(np.radians(5))
 torn = lambda x, at: at + (90 if (x // 200 + at // 400) % 2 else -90)
+rough = lambda degrees: lambda x, at: at + (x - 960) * np.tan(np.radians(degrees)) + (10 if (x // 200 + at // 400) % 2 else -10)
 print(json.dumps({
+    'far from level, rough': look(rough(12)), 'nearly level, rough': look(rough(5)),
     'level': look(lambda x, at: at),
     'little': look(lambda x, at: at + (x - 960) * 0.02),
     'bent': look(bent), 'turned': look(turned), 'indented': look(turned, begin=600),
@@ -70,6 +72,9 @@ describe.skipIf(missing)('the page flattened by its staffs', () => {
     // where the photo cuts the clefs, only a page turned further
     expect(pages.slightly).not.toBeNull();
     expect(pages.cut).toBeNull();
+    // L23o6: the staffs of a page held far from level are found in pieces, and agree less
+    expect(pages['far from level, rough']).not.toBeNull();
+    expect(pages['nearly level, rough']).toBeNull();
     // one staff doesn't tell how the page lies, nor do staffs that disagree
     expect(pages.one).toBeNull();
     expect(pages.torn).toBeNull();

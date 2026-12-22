@@ -29,6 +29,7 @@ const LIMITS = { limits_cpus: '1.5', limits_memory: '3g', limits_memory_swap: '3
 // smaller ones stay readable, as heredocs. Item L23t: the files of one COPY line go in one tar, not each in its own:
 // what they have in common is written once (125 KB became 112 KB). Item L23x: packed with Brotli, not gzip, which Node
 // unpacks in the image (125 KB became 110 KB). Item L23o5: without the Dockerfile's own comments (121 KB became 117 KB).
+// Item L23o6: nor the lines of the Python files that are only a comment (withoutComments: 122 KB became 110 KB).
 export const PACK_OVER = 3000;
 const UNPACK = `node -e "process.stdin.pipe(require('zlib').createBrotliDecompress()).pipe(process.stdout)"`;
 
@@ -53,6 +54,26 @@ export function tar(files) {
     return Buffer.concat([...out, Buffer.alloc(1024)]);
 }
 
+// A Python file without the lines that are only a comment, outside its strings (homr_patch.py has code in them, whose
+// comments homr's files get). The test reads both with Python: the same program.
+export function withoutComments(python) {
+    let open = ''; // the three quotes of the string the line begins in
+    return python.split('\n').filter((line, i) => {
+        const kept = open || i === 0 || !/^\s*#/.test(line);
+        for (let at = 0; at < line.length;) {
+            // inside: up to its end; outside: past a short string or a comment, up to where a long one begins
+            const next = (open ? /\\.|'{3}|"{3}/g : /'{3}|"{3}|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|#.*/g);
+            next.lastIndex = at;
+            const found = next.exec(line);
+            if (!found) break;
+            at = next.lastIndex;
+            if (open) open = found[0] === open ? '' : open;
+            else if (/^('{3}|"{3})$/.test(found[0])) open = found[0];
+        }
+        return kept;
+    }).join('\n');
+}
+
 // The Dockerfile with each "COPY [--chmod=..] <files> <dir>/" of local files written as heredocs (or packed: PACK_OVER).
 export function inlineDockerfile() {
     const text = fs.readFileSync(path.join(here, 'Dockerfile'), 'utf8').replace(/\r\n/g, '\n');
@@ -60,7 +81,10 @@ export function inlineDockerfile() {
         const m = /^COPY\s+((?:--chmod=\S+\s+)?)(?!--from)(.+?)\s+(\S+\/)$/.exec(line);
         if (!m) return line;
         const mode = /--chmod=(\S+)/.exec(m[1])?.[1];
-        const files = m[2].split(/\s+/).map(name => ({ name, mode, body: fs.readFileSync(path.join(here, name), 'utf8').replace(/\r\n/g, '\n') }));
+        const files = m[2].split(/\s+/).map(name => {
+            const body = fs.readFileSync(path.join(here, name), 'utf8').replace(/\r\n/g, '\n');
+            return { name, mode, body: name.endsWith('.py') ? withoutComments(body) : body };
+        });
         if (files.reduce((sum, f) => sum + Buffer.byteLength(f.body), 0) > PACK_OVER) {
             const all = tar(files);
             const packed = zlib.brotliCompressSync(all, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_LGWIN]: 24, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: all.length } }).toString('base64');

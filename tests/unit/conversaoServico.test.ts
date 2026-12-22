@@ -2,6 +2,7 @@
 // Transkun and the probe (conversaoFake.mjs): the line of one conversion at a time and the place each one sees, the limits
 // of MuseScore and of the VPS, the limits per address and per day, the files deleted after, who may call it (Cloudflare,
 // the app's origins). The real programs and the same notes as L23a were proved on the VPS (docs/LEVE-REGISTRO.md, L23b).
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -702,7 +703,7 @@ describe('what went wrong, in words (L23g)', () => {
 });
 
 describe('the image Coolify builds', () => {
-  it('carries every file the Dockerfile copies, unchanged', () => {
+  it('carries every file the Dockerfile copies, unchanged but for the comments of the Python ones', () => {
     const text = inlineDockerfile();
     const dir = 'tools/leve/conversao/servico';
     const names = ['homr.txt', 'transkun.txt', 'mt3.txt', 'basicpitch.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs',
@@ -720,6 +721,7 @@ describe('the image Coolify builds', () => {
         at += 512 + Math.ceil(size / 512) * 512;
       }
     }
+    const programs: [string, string][] = [];
     for (const name of names) {
       const file = fs.readFileSync(path.join(dir, name), 'utf8').replace(/\r\n/g, '\n');
       const found = packed.get('/app/' + name) ?? packed.get('/tmp/' + name);
@@ -730,8 +732,14 @@ describe('the image Coolify builds', () => {
         expect(start, name).toBeGreaterThan(0);
         body = text.slice(text.indexOf('\n', start) + 1, text.indexOf('\n' + end + '\n', start) + 1);
       }
-      expect(body, name).toBe(file);
+      if (name.endsWith('.py')) programs.push([body, file]); // L23o6
+      else expect(body, name).toBe(file);
     }
+    // the same programs, as Python reads them
+    const same = 'import ast, json, sys; print(json.dumps([ast.dump(ast.parse(a)) == ast.dump(ast.parse(b)) for a, b in json.load(sys.stdin)]))';
+    const answer = spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-X', 'utf8', '-c', same], { input: JSON.stringify(programs), encoding: 'utf8' });
+    if (!answer.error) expect(JSON.parse(answer.stdout)).toEqual(programs.map(() => true)); // (a computer without Python skips it)
+    expect(programs.length).toBe(8);
     // run-engine.sh keeps its mode when packed
     expect(packed.get('/app/run-engine.sh')?.mode).toBe('0000755');
     expect(text).not.toMatch(/^COPY (?!--from|--chmod=\S+ <<|<<).*\/app\/$/m);

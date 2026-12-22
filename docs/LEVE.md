@@ -88,8 +88,8 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe de cad
 *Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
 
 - [ ] **L16b. A passagem do L16 no iPhone (com o usuário) [Opus]**: nos dois endereços de verdade, num iPhone: a passagem entre as abas, o arquivo, o ícone, os cookies e os cabeçalhos do L19 (o que conferir: registro, L16, L17 e L19).
-- [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: o motor escreve "Welcome to MuseScore Studio!" em braille (`leve::brailleInit`, `levebraille.cpp`); trocar por "Welcome to Melodraft!" pede recompilar o motor (Docker, como no L4m; sem o Emscripten neste computador). Ao terminar, o orquestrador publica de novo.
-- [ ] **L7q. O teste do Braille na tablatura que falha às vezes [Opus]**: `the Braille keys on a tablature, done again with one layout` volta com a pauta noutra largura (2116452, não 2268110) em 1 de cada 3 ou 4 vezes, já antes do L10q19; achar se é o motor ou o teste (registro, L10q19). No `test:linux` (L21), cinco só na segunda ou terceira vez (registro, L21).
+- [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: trocar pede recompilar o motor (registro, L23o6). Ao terminar, o orquestrador publica de novo.
+- [ ] **L7q. O teste do Braille na tablatura que falha às vezes [Opus]**: 1 em cada 3 ou 4; o motor ou o teste? (registro, L10q19, L21 e L23o6).
 - [ ] **L10p. Contas, nuvem e publicar (com o usuário) [Opus]**: Salvar na nuvem, Publicar, Compartilhar, a área Publicar (Converter arquivo: L23).
 - [ ] **L10t. Ajuda e Sobre (com o usuário) [Sonnet]**: atualizações, diagnóstico, Sobre, acessibilidade, F1, configurações de fábrica e Aprender.
 - [ ] **L2k36. Os espaços do grego e do cirílico de `segoe-greek` no `pdftotext` [Opus]**: linhas que o xpdf junta ou separa diferente do app.
@@ -107,11 +107,11 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe de cad
 - [ ] **L2h5. O stem darkening dos textos de menos de 2 pontos [Opus]**: pede o contorno dos glifos.
 - [ ] **L2h6. O texto girado e o "3" itálico [Opus]**: o "gliss." de `triumph` e o "3" da FreeSerif.
 - [ ] **L9b2. Menos páginas redesenhadas pelas linhas entre páginas [Opus]**: o L9b lista páginas das outras partes de toda linha de uma página refeita.
-- [ ] **L9c2. Uma nota mais rápida no navegador [Opus]**: da tecla ao desenho, mediana 63 ms (12,5 até o worker). Medir e cortar.
-- [ ] **L4d2. A ordem das linhas das letras no `compare-engines` [Opus]**: de 3 a 6 arquivos com letras saem com as linhas em outra ordem, conforme o que o motor abriu antes (registro, L10m3); torná-la fixa.
-- [ ] **L5y. O tempo do Play depois de um Export de áudio [Opus]**: depois de pausar e exportar um WAV, a barra segue no tempo da pausa, mas o Play começa do 00:00 (vídeo 7; detalhe: registro, "Detalhe dos itens L5y e L5z"). Igualar ao app de mesa.
-- [ ] **L5z. O ponto do aviso de idioma em japonês e chinês [Sonnet]**: o `showRestart` de `leve/src/preferencesDialog.ts` junta as frases com ". "; em japonês o certo é "。" sem espaço (vídeo 9; detalhe: registro, "Detalhe dos itens L5y e L5z").
-- [ ] **L25. A barra de ferramentas embaixo, como preferência [Opus]**: pedido de um usuário (registro, L24): uma opção nas Preferências põe as barras da partitura embaixo da tela; por padrão, como está (decisão de 2026-12-20).
+- [ ] **L9c2. Uma nota mais rápida no navegador [Opus]**: da tecla ao desenho, mediana 63 ms (12,5 até o worker).
+- [ ] **L4d2. A ordem das linhas das letras no `compare-engines` [Opus]**: muda conforme o que o motor abriu antes; torná-la fixa (registro, L10m3 e L23o6).
+- [ ] **L5y. O tempo do Play depois de um Export de áudio [Opus]** (registro, "Detalhe dos itens L5y e L5z" e L23o6): igualar ao app de mesa.
+- [ ] **L5z. O ponto do aviso de idioma em japonês e chinês [Sonnet]**: "。" sem espaço (registro, as mesmas seções).
+- [ ] **L25. A barra de ferramentas embaixo, como preferência [Opus]** (registro, L24): uma opção nas Preferências; por padrão, como está.
 
 ## Decisões tomadas
 

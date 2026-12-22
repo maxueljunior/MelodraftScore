@@ -559,10 +559,14 @@ def _composer_name(text: str) -> str:  # Melodraft L23m
 
     text = re.sub(r"[\\s.,]+op\\b.*$|^\\s*(?:par|por)\\s", "", text, flags=re.IGNORECASE)  # "Lack.Op. 12", "par M. Ravel"
     name = re.sub(rf"^[^{_LATIN}]+|[^{_LATIN}.]+$", "", text).rstrip(".").strip()
+    name = re.sub(rf"\\.(?=[{_LATIN}])", ". ", name)  # Melodraft L23o6: "F.Schubert"
     words = name.split()
+    if re.search(r"\\b(?:maior|menor|major|minor|majeur|mineur|dur|moll|mayor)\\b", name.lower()):
+        return ""  # Melodraft L23o6: "ESCALA DE LA MENOR"
     if not 2 <= len(words) <= 4 or not all(re.fullmatch(rf"[{_LATIN}][{_LATIN}.'-]*", word) for word in words):
         return ""
-    if sum(len(word) >= 3 for word in words) < 2:
+    initials = all(re.fullmatch(r"[A-Z]\\.", word) for word in words[:-1]) and len(words[-1]) >= 4  # Melodraft L23o6
+    if sum(len(word) >= 3 for word in words) < 2 and not (initials and not _is_direction(words[-1].lower())):
         return ""
     if any(word[0].islower() and word.lower() not in ("de", "da", "do", "dos", "das", "di", "du", "del", "della", "la", "le",
            "van", "von", "der", "den", "ten", "ter", "af", "av", "y", "e", "d'") for word in words) or _only_directions(name):
@@ -572,13 +576,15 @@ def _composer_name(text: str) -> str:  # Melodraft L23m
 
 def _is_instruction(text: str) -> bool:  # Melodraft L23x
     """A note to the player printed over a staff, and not a title: it begins with a footnote's mark ("(*) Deixar os
-    dedos..."), or is a sentence of six words or more, most without a capital, with a comma or a period in it."""
+    dedos..."), or numbers its ways ("1) Com todo o arco 2) Na ponta"; L23o6), or is a sentence of six words or more, most
+    without a capital, with a comma or a period in it."""
     import re
 
     words = re.findall(rf"[{_LATIN}]+", text)
     small = sum(word[0].islower() for word in words)
-    return bool(re.match(r"\\W*\\*", text)) or (
-        len(words) >= 6 and small > 0.6 * len(words) and bool(re.search(rf"[{_LATIN}][,.;:](\\s|$)", text))
+    loud = sum(word.isupper() for word in words) if small > 3 else 0  # L23o6: "tocar a ESCALA DE SOL MAIOR"
+    return bool(re.match(r"\\W*\\*", text)) or len(re.findall(r"\\d\\S?\\)", text)) > 1 or (
+        len(words) >= 6 and small > 0.6 * (len(words) - loud) and bool(re.search(rf"[{_LATIN})][,.;:](\\s|$)", text))
     )
 
 
@@ -592,11 +598,15 @@ def _lesson_name(ranked: list[TextBox], width: int) -> "TextBox | None":  # Melo
     if not notes:
         return None
     last = max(text.top for text in notes)
-    tallest = max(text.height for text in ranked if text.top >= min(note.top for note in notes))
+    first = min(note.top for note in notes)
+    # (L23o6: two lines of a note may be read as one, twice as tall)
+    tallest = max([min(note.height for note in notes), *(t.height for t in ranked if t.top >= first and t not in notes)])
 
     def heads(text: TextBox) -> bool:
         capitals = sum(letter.isupper() for letter in text.text) >= 4 and text.text == text.text.upper()
-        middle = abs(text.center - width / 2) < 0.05 * width
+        # L23o6: in a photo that cuts a side of the page, in the middle of the other headings
+        under = sum(abs(text.center - other.center) < 0.02 * width and other.text.isupper() for other in ranked) > 2
+        middle = under or abs(text.center - width / 2) < 0.05 * width
         sure = getattr(text, "sure", 1.0) >= 0.9 and not _is_instruction(text.text)
         initials = re.search(r"\\b[A-Z]\\. ", text.text)  # ("J. S. BACH")
         return capitals and middle and sure and not initials and text.top < last and text.height >= 0.8 * tallest
@@ -609,14 +619,22 @@ def _lesson_name(ranked: list[TextBox], width: int) -> "TextBox | None":  # Melo
     return name
 
 
-def _melodraft_title(ranked: list[TextBox], width: int, top: float) -> "_Title":  # Melodraft L23m
+def _melodraft_title(ranked: list[TextBox], width: int, top: float, end: float = 0) -> "_Title":  # Melodraft L23m
     import re
 
+    # Melodraft L23o6: the rings of a notebook, read as a letter or two over and over in a tall box ("wllllll")
+    rings = [text for text in ranked if text.height > 1.5 * text.width and len(text.text) > 2 >= len(set(text.text))]
+    ranked = [text for text in ranked if text not in rings] or ranked
     lesson = _lesson_name(ranked, width)  # Melodraft L23o3
     if lesson:
         ranked = [lesson, *(text for text in ranked if text is not lesson)]
+    head = max((text for text in ranked if not _is_instruction(text.text)), key=lambda text: text.height, default=ranked[0])
+    shared = min(head.right, ranked[0].right) - max(head.left, ranked[0].left)
+    over = head.top < ranked[0].top and shared > 0.5 * min(head.width, ranked[0].width)
+    if not lesson and over and abs(head.center - width / 2) < 0.2 * width:  # Melodraft L23o6: a subtitle nearer the middle
+        ranked = [head, *(text for text in ranked if text is not head)]
     text = ranked[0].text.strip().strip('"').strip().lstrip(",.;: ")
-    tallest = bool(lesson) or ranked[0].height >= max(other.height for other in ranked)
+    tallest = bool(lesson) or all(ranked[0].height >= t.height or _is_instruction(t.text) for t in ranked)
     latin = re.findall(rf"[{_LATIN}]", text)
     others = [letter for letter in text if letter.isalpha() and letter not in latin and letter not in "\\u00aa\\u00ba"]
     letters = len(latin) >= 4 and not others
@@ -627,7 +645,9 @@ def _melodraft_title(ranked: list[TextBox], width: int, top: float) -> "_Title":
         eprint("Title not kept:", repr(text), "tallest", tallest, "a title", sure, "room above the staffs", room)
         return _Title("")
     title = _Title(text)
-    right = sorted((text for text in ranked if text.left > width / 2), key=lambda text: text.top)
+    # Melodraft L23o6: not another heading over or under the title
+    apart = [text for text in ranked if abs(text.center - ranked[0].center) > 0.05 * width]
+    right = sorted((text for text in apart if text.left > width / 2), key=lambda text: text.top)
     for index, text in enumerate(right):
         words = text.text.strip()
         lower = words.lower()
@@ -644,6 +664,13 @@ def _melodraft_title(ranked: list[TextBox], width: int, top: float) -> "_Title":
             title.composer = name
             eprint("Found composer:", name)
             break
+    if not title.composer:  # Melodraft L23o6: a surname alone, where the first staff ends and under the title
+        for text in right:
+            word, sure = text.text.strip(), getattr(text, "sure", 1.0) >= 0.9 and text.top > ranked[0].top
+            surname = re.fullmatch(rf"[{_LATIN}]{{5,}}", word) and word.istitle() and not _is_direction(word.lower())
+            if surname and sure and abs(text.right - end) < 0.06 * width:
+                title.composer = word
+                eprint("Found composer:", word)
     if not title.composer and not re.sub("[ABCEHIKMNOPTXYZ]", "", "".join(latin)):  # Melodraft L23m2
         eprint("Title not kept:", repr(str(title)), "may be Cyrillic or Greek")
         return _Title("")
@@ -652,7 +679,7 @@ def _melodraft_title(ranked: list[TextBox], width: int, top: float) -> "_Title":
 
 TITLE_DETECTION_L23M = [
     ('    return ranked[0].text\n',
-     '    return _melodraft_title(ranked, image.shape[1], top_staff.min_y)  # Melodraft L23m\n'),
+     '    return _melodraft_title(ranked, image.shape[1], top_staff.min_y, top_staff.max_x)  # Melodraft L23m\n'),
     ('\n\ndef download_ocr_weights() -> None:', TITLE + '\n\ndef download_ocr_weights() -> None:'),
     # Item L23m2: how sure RapidOCR is of each text, and the least sure of those joined
     ('    texts = _merge_texts(texts)\n',
@@ -907,7 +934,9 @@ def find_flat_page(staffs: list[Staff], stems: NDArray, height: int, width: int)
     flat.drift = float(max(np.ptp(bends[staff_of == k]) for k in range(len(lines))) * width / unit)
     # without its clef a staff is a guess, which a second look changes more than it corrects
     cut = sum(line[0, 0] < 1.5 * unit for line in lines) > len(lines) / 2
-    if flat.drift < (FLAT_FROM_CUT if cut else FLAT_FROM) or np.sqrt(np.mean(np.minimum(np.abs(off) * width / unit, 3) ** 2)) > 0.6:
+    apart = np.sqrt(np.mean(np.minimum(np.abs(off) * width / unit, 3) ** 2))
+    # (Melodraft L23o6: a page far from level is found in pieces, which agree less)
+    if flat.drift < (FLAT_FROM_CUT if cut else FLAT_FROM) or apart > max(0.6, 0.045 * flat.drift):
         return None
 
     slopes = _stem_slopes(stems, unit)
@@ -993,9 +1022,12 @@ MAIN_L23M3 = [
     except (NoStaffDetectedError, np.linalg.LinAlgError, cv2.error) as e:
         eprint("Not flattened:", e)
         return single
-    if len(again.staffs) < len(single.staffs):
-        eprint("Fewer staffs on the flat page: the photo is read as it was")
+    # Melodraft L23o6: fewer staffs, but more of them, is a page whose staffs were found in pieces
+    seen = [sum((s.max_x - s.min_x) / s.average_unit_size for s in found.staffs) for found in (single, again)]
+    if len(again.staffs) < len(single.staffs) and seen[1] < 1.1 * seen[0]:
+        eprint("Fewer staffs on the flat page: the photo is read as it was", [round(float(v)) for v in seen])
         return single
+    eprint("Staffs:", len(single.staffs), "on the photo,", len(again.staffs), "on the flat page", [round(float(v)) for v in seen])
     return again
 
 
@@ -1632,6 +1664,133 @@ MAIN_L23O5 = [
 """),
 ]
 
+# Item L23o6 (docs/LEVE-REGISTRO.md, L23o6): thirteen photos of the pages of a violin book. (1) A fingering of 3 over two or four
+# notes was read as a triplet: in a measure of one voice that only fits its time signature without some of its triplets,
+# they are notes as written. (2) A footnote which shows how a sign is played, a small staff at the bottom of the page with
+# an "=" between two pieces, or a small and short one beside the title, was read as measures of the piece. (3) One pair of
+# staffs taken for a system, with doubt, on a page whose other staffs all stand alone, stands alone too. And in the steps
+# above, the title and composer (L23m) and the flat page (L23m3). (4) A false staff no longer ends the whole conversion.
+MARK_L23O6 = '# Melodraft L23o6'
+
+VOCABULARY_L23O6 = [
+    ('def _only_keep_lower_staff_if_there_is_a_clef(', '''def _straight_by_the_time(chords: list[list[EncodedSymbol]]) -> list[list[EncodedSymbol]]:  # Melodraft L23o6
+    """A fingering over the notes ("3") may be read as a triplet: the measures of one voice which only fit their time
+    signature with some of their triplets as plain notes have them so, as few as it takes."""
+    measures, time = _group_into_measures(chords), Fraction(0)
+    for number, measure in enumerate(measures):
+        for symbol in (symbol for chord in measure for symbol in chord):
+            signature = re.match(r"timeSignature(\\d+)/(\\d+)", symbol.rhythm)
+            if signature:
+                time = Fraction(int(signature[1]), int(signature[2]))
+        runs: list[list[int]] = []
+        for i, chord in enumerate(measure):
+            if any(symbol.is_tuplet() for symbol in chord):
+                if runs and runs[-1][-1] == i - 1:
+                    runs[-1].append(i)
+                else:
+                    runs.append([i])
+        played = [s for chord in measure for s in chord if s.rhythm.startswith(("note", "rest"))]
+        voices = len({s.position for s in played}) > 1 or any(
+            len({s.get_duration().fraction for s in chord if s in played}) > 1 for chord in measure
+        )
+        if not time or not 0 < len(runs) < 7 or voices or _get_duration_of_measure(measure) == time:  # noqa: PLR2004
+            continue
+        for some in (some for count in range(1, len(runs) + 1) for some in itertools.combinations(runs, count)):
+            plain = {i for run in some for i in run}
+            straight = [_remove_tuplets([chord])[0] if i in plain else chord for i, chord in enumerate(measure)]
+            if _get_duration_of_measure(straight) == time:
+                eprint("Triplets which do not fit the time signature, in measure", number + 1)
+                measures[number] = straight
+                break
+    return _flatten_measures(measures)
+
+
+def _only_keep_lower_staff_if_there_is_a_clef('''),
+    ('        chords = _fix_over_eager_tuplets(chords)\n',
+     '        chords = _straight_by_the_time(_fix_over_eager_tuplets(chords))  # Melodraft L23o6\n'),
+]
+
+FOOTNOTE = '''# Melodraft L23o6: the footnotes with music (docs/LEVE-REGISTRO.md, L23o6)
+def is_footnote(staff: Staff, above: Staff, gray: NDArray) -> bool:
+    """A staff smaller than the one above it, with "=" in a gap of its lines: how a sign of the piece is played."""
+    unit = float(staff.average_unit_size)
+    if unit > 0.93 * above.average_unit_size:
+        return False
+    across = np.arange(max(0, int(staff.min_x)), min(gray.shape[1], int(staff.max_x)))
+    ends = [np.interp(across, [p.x for p in staff.grid], [p.y[line] for p in staff.grid]) for line in (0, -1)]
+    down = np.arange(-0.125, 1.126, 0.025)[:, None]  # 10 rows for each space, from half a space over the staff
+    rows = np.clip(ends[0] + down * (ends[1] - ends[0]), 0, gray.shape[0] - 1).astype(int)
+    strip = gray[rows, across].astype(float)
+    light = np.percentile(strip, 80, axis=0)[None].astype(np.float32)  # of each column: a photo has shadows
+    ink = strip < 0.8 * cv2.blur(light, (int(4 * unit) | 1, 1))
+    empty = np.flatnonzero(~ink[2:9].any(0) & ~ink[42:49].any(0))  # neither the first line nor the last
+    for gap in np.split(empty, np.flatnonzero(np.diff(empty) > 1) + 1):
+        if not 0.8 * unit <= len(gap) <= 4 * unit:
+            continue
+        bars = ink[:, gap].mean(1) > 0.3
+        starts = np.flatnonzero(np.diff(bars.astype(int), prepend=0) == 1)
+        if len(starts) != 2 or not 10 <= starts[0] < starts[1] <= 35 or not 4 <= starts[1] - starts[0] <= 14:  # noqa: PLR2004
+            continue
+        first, second = (ink[start : start + 3, gap].any(0) for start in starts)
+        if bars.sum() <= 12 and (first & second).sum() >= 0.7 * ink[10:40, gap].any(0).sum():  # noqa: PLR2004
+            return True
+    return False
+
+
+def without_examples(staffs: list[Staff], image: NDArray, read: NDArray) -> list[Staff]:
+    """The staffs of the piece: not a small and short one beside the title (a scale to play first), nor a footnote.
+    The others are painted over in the image which the notes are read from: they reach into the piece of a neighbor."""
+    every = staffs
+    if len(staffs) > 3:  # noqa: PLR2004
+        unit = float(np.median([staff.average_unit_size for staff in staffs]))
+        width = float(np.median([staff.max_x - staff.min_x for staff in staffs]))
+        kept = [s for s in staffs if s.average_unit_size > 0.85 * unit or s.max_x - s.min_x > 0.5 * width]
+        if len(kept) < len(staffs):
+            eprint(len(staffs) - len(kept), "small staffs are examples, not a part of the piece")
+            staffs = kept
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    while len(staffs) > 1 and is_footnote(staffs[-1], max(staffs[-3:-1], key=lambda s: s.average_unit_size), gray):
+        eprint("The last staff is a footnote, not a part of the piece")
+        staffs = staffs[:-1]
+    for staff in every:
+        if not any(staff is one for one in staffs):
+            beyond = 3.5 * staff.average_unit_size
+            edge = [(p.x, p.y[0] - beyond) for p in staff.grid] + [(p.x, p.y[-1] + beyond) for p in staff.grid[::-1]]
+            edge = [(x + (beyond if x > staff.grid[0].x else -beyond) / 2, y) for x, y in edge]
+            shape = cv2.fillPoly(np.zeros(read.shape[:2], np.uint8), [np.array(edge, np.int32)], 1) > 0
+            read[shape] = np.percentile(read[shape], 70) if shape.any() else 0
+    return staffs
+
+
+'''
+
+STAFF_PARSING_L23O6 = [
+    ("""            readings[id(staff)] = parse_staff_image(
+                debug, len(readings), staff, image, regions, config, page_to_input_image
+            )
+""", """            try:
+                readings[id(staff)] = parse_staff_image(
+                    debug, len(readings), staff, image, regions, config, page_to_input_image
+                )
+            except cv2.error as e:  # Melodraft L23o6: a false staff with nothing to cut out: the others are read
+                eprint("Staff", len(readings), "cannot be cut out of the page:", e)
+                readings[id(staff)] = []
+"""),
+]
+
+MAIN_L23O6 = [
+    ('def detect_staffs_in_image(\n', FOOTNOTE + 'def detect_staffs_in_image(\n'),
+    ('    debug, staffs = single.debug, single.staffs\n',
+     '    debug, staffs = single.debug, without_examples(  # Melodraft L23o6\n        single.staffs, single.predictions.original, single.predictions.preprocessed\n    )\n'),
+    ('    return staff_relations.group_staffs(staffs, pairs, probabilities)\n', '''    # Melodraft L23o6: one pair taken for a system, with doubt, on a page of staffs which all stand alone
+    joined = [p for p in probabilities if int(p.argmax()) != staff_relations.SEPARATE]
+    if len(pairs) > 3 and len(joined) == 1 and joined[0][staff_relations.SEPARATE] > 0.1:  # noqa: PLR2004
+        eprint("One pair of staffs only, and with doubt: separate")
+        joined[0][:] = [1, 0, 0]
+    return staff_relations.group_staffs(staffs, pairs, probabilities)
+'''),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order
 STEPS = [
     ('staff_parsing.py', 'def _assign_parts_by_clef(', REPLACEMENTS),
@@ -1663,6 +1822,9 @@ STEPS = [
     ('staff_parsing.py', MARK_L27, STAFF_PARSING_L27),
     ('main.py', MARK_L27, MAIN_L27),
     ('main.py', MARK_L23O5, MAIN_L23O5),
+    ('transformer/vocabulary.py', MARK_L23O6, VOCABULARY_L23O6),
+    ('main.py', 'def is_footnote(', MAIN_L23O6),
+    ('staff_parsing.py', MARK_L23O6, STAFF_PARSING_L23O6),
 ]
 
 

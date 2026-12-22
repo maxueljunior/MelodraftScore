@@ -31,8 +31,13 @@ else:
 
 def convert(paths: list[str]) -> str:
     import homr.main as hm
+    from homr import number_recognition
     from homr.music_xml_generator import XmlGeneratorArguments
 
+    # (item L23o6: homr reads the numbers of the time signatures and of the rests of many measures only when their model
+    # is a file on the disk; here an empty one, and onnxruntime.py fetches the model by its name)
+    os.makedirs(os.path.dirname(number_recognition.model_path), exist_ok=True)
+    open(number_recognition.model_path, 'ab').close()
     if TITLES:
         melodraft_ocr.read_titles('/work')
     config = hm.ProcessingConfig(

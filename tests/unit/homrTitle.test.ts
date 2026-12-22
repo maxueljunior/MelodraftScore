@@ -19,8 +19,10 @@ names = {'TextBox': object, 'eprint': lambda *a: None}
 exec(homr_patch.TITLE, names)
 out = []
 for texts in json.load(sys.stdin):
-    ranked = [types.SimpleNamespace(text=t, height=h, left=x * 1920, center=(x + s[1]) * 960 if len(s) > 1 else x * 1920, top=s[2] if len(s) > 2 else i, sure=(s or [1])[0]) for i, (t, h, x, *s) in enumerate(texts)]
-    title = names['_melodraft_title'](ranked, 1920, 400.0)
+    ranked = [types.SimpleNamespace(text=t, height=h, left=x * 1920, center=(x + s[1]) * 960 if len(s) > 1 else x * 1920, top=s[2] if len(s) > 2 else i, sure=(s or [1])[0],
+                                    right=s[1] * 1920 if len(s) > 1 else x * 1920 + h * len(t) / 2) for i, (t, h, x, *s) in enumerate(texts)]
+    for text in ranked: text.width = text.right - text.left
+    title = names['_melodraft_title'](ranked, 1920, 400.0, 0.92 * 1920)
     out.append([str(title), title.composer])
 print(json.dumps(out))
 `;
@@ -102,6 +104,32 @@ describe.skipIf(missing)('the title and the composer homr keeps', () => {
       book(['THE BOW', 16, 110], ['LARGE STACCATO', 330, 70], ['FOR THE WHOLE ARM', 410, 56]),
       book(['LARGE STACCATO', 200, 70], ['J. S. BACH', 400, 56]),
     ])).toEqual([['LARGE STACCATO', ''], ['LARGE STACCATO', ''], ['LARGE STACCATO', '']]);
+  });
+
+  // Item L23o6: photos of the pages of a book, held by hand
+  it('reads the title of a page cut on one side, or with a ring and a note beside it', () => {
+    const cut = (...more: Text[]): Text[] => [
+      ['THE BOW', 60, 0.56, 1, 0.72, 16], ['TEN SMALL STUDIES', 40, 0.52, 1, 0.76, 80], ['LARGE STACCATO', 44, 0.54, 1, 0.74, 200],
+      ['Play it near the frog, broadly, and well detached.', 45, 0.2, 1, 0.75, 300], ...more,
+    ];
+    expect(titles([cut(), cut(['JJJJJ', 200, 0.01, 1, 0.03, 100])])).toEqual([['LARGE STACCATO', ''], ['LARGE STACCATO', '']]);
+    // a fingering, taken for the title because of the tall ring
+    expect(titles([[['2', 12, 0.484, 1, 0.493, 300], ['Gavotte', 78, 0.44, 1, 0.68, 60], ['wlllll', 400, 0.04, 1, 0.13, 0]]])).toEqual([['Gavotte', '']]);
+    // but not a page read on its side, whose words stand on end
+    expect(titles([[['to the end', 60, 0.5, 1, 0.55], ['and the same words flow', 240, 0.3, 1, 0.33]]])).toEqual([['', '']]);
+    // a subtitle nearer the middle than the title over it, and the notes under them, taller when two lines are one
+    expect(titles([[['(from the second suite)', 36, 0.42, 1, 0.6, 120], ['Gavotte', 80, 0.4, 1, 0.52, 20], ['Before the piece, play the SCALE OF G three times, slowly.', 95, 0.1, 1, 0.8, 200]]]))
+      .toEqual([['Gavotte', '']]);
+  });
+
+  it('gives none for the ways to play a study', () => {
+    expect(titles([page('Slow 1)With the whole bow 2)At the point 3)In the middle', ''), page('Antes de tocar este estudo, tocar a ESCALA DE SOL MAIOR.', '')])).toEqual([['', ''], ['', '']]);
+  });
+
+  it('takes a surname with its initials, or alone where the staff ends, as the composer', () => {
+    const under = (name: string, right = 0.92, top = 200): Text[] => [['Gavotte', 80, 0.4, 1, 0.55, 20], [name, 36, right - 0.12, 1, right, top]];
+    expect(titles([under('F.Schubert'), under('CHAS.A. YOUNG'), under('J. S. Bach'), under('Boccherini'), under('Boccherini', 0.75), under('Boccherini', 0.92, 10), under('Moderato'), under('ESCALA DE LA MENOR'), under('G Major')])
+      .map(([, composer]) => composer)).toEqual(['F. Schubert', 'CHAS. A. YOUNG', 'J. S. Bach', 'Boccherini', '', '', '', '', '']);
   });
 
   it('takes the name alone as the composer', () => {
