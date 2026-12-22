@@ -11,7 +11,6 @@
 # reads at 22050 Hz (librosa) and the beats at 16 kHz, as MT3's run reads them.
 import logging
 import os
-import subprocess
 import sys
 import tempfile
 
@@ -63,11 +62,12 @@ def main(argv):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import librosa
 
+    import audio_in
     import mt3_run
 
     with tempfile.TemporaryDirectory() as folder:
         wav = os.path.join(folder, 'audio.wav')
-        subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', source, '-vn', '-c:a', 'pcm_f32le', wav], check=True)
+        audio_in.decode(source, wav)
         notes = transcribe(wav)
         if not notes:
             return 2  # no note

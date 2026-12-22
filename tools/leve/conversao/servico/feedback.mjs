@@ -29,8 +29,9 @@ export function feedbackRecord(body, now = Date.now()) {
     try { data = JSON.parse(body.toString('utf8')); } catch { data = null; }
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new ServiceError(400, 'bad_request', 'Send the feedback as JSON.');
     if (typeof data.texto !== 'string') throw new ServiceError(400, 'no_text', 'Write what went wrong.');
-    // Control characters out (a line break and a tab stay), the same form for the same letters
-    const texto = data.texto.normalize('NFC').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+    // Control characters out (a line break and a tab stay; L23t: also the C1 ones, which a terminal may obey, and the other
+    // marks of direction and of line), the same form for the same letters
+    const texto = data.texto.normalize('NFC').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, '').trim();
     if (!texto) throw new ServiceError(400, 'no_text', 'Write what went wrong.');
     if ([...texto].length > MAX_TEXT) throw new ServiceError(413, 'text_too_long', `Write up to ${MAX_TEXT} characters.`, { max_chars: MAX_TEXT });
     const pick = (value, list) => (list.includes(value) ? value : 'outro');

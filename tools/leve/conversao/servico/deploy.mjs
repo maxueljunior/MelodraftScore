@@ -24,9 +24,32 @@ const SERVER = 'caxxegeropfu5hnss3g0vh7x'; // localhost: the VPS itself
 // (2 processors, 8 GB) keeps running. No swap: the memory limit is the swap limit.
 const LIMITS = { limits_cpus: '1.5', limits_memory: '3g', limits_memory_swap: '3g', limits_memory_reservation: '0' };
 
-// Item L23h2: a file larger than this goes in gzip and base64 (a RUN that unpacks it), so the Dockerfile stays under the
-// command line Coolify writes it with (about 128 KB in base64); the smaller ones stay readable, as heredocs.
+// Item L23h2: files larger than this go packed (a RUN that unpacks them), so the Dockerfile stays under the command line
+// Coolify writes it with: Linux takes 128 KiB (131,072 bytes) in one argument, and the whole goes there in base64. The
+// smaller ones stay readable, as heredocs. Item L23t: the files of one COPY line go in one tar.gz, not each in its own:
+// what they have in common is written once (125 KB became 112 KB).
 export const PACK_OVER = 3000;
+
+// A tar (ustar) of the files: { name, body, mode }. No owner and no date, so the same files give the same line, and
+// Docker's cache of it.
+export function tar(files) {
+    const out = [];
+    for (const { name, body, mode = '644' } of files) {
+        const data = Buffer.from(body);
+        const h = Buffer.alloc(512);
+        h.write(name, 0, 100);
+        h.write(mode.padStart(7, '0'), 100);
+        h.write('0000000', 108);
+        h.write('0000000', 116);
+        h.write(data.length.toString(8).padStart(11, '0'), 124);
+        h.write('00000000000', 136);
+        h.write('        0', 148); // (the sum is taken with its own place blank; then the kind: a file)
+        h.write('ustar\0' + '00', 257);
+        h.write(h.reduce((sum, b) => sum + b, 0).toString(8).padStart(6, '0') + '\0 ', 148);
+        out.push(h, data, Buffer.alloc((512 - (data.length % 512)) % 512));
+    }
+    return Buffer.concat([...out, Buffer.alloc(1024)]);
+}
 
 // The Dockerfile with each "COPY [--chmod=..] <files> <dir>/" of local files written as heredocs (or packed: PACK_OVER).
 export function inlineDockerfile() {
@@ -34,13 +57,13 @@ export function inlineDockerfile() {
     return text.split('\n').map(line => {
         const m = /^COPY\s+((?:--chmod=\S+\s+)?)(?!--from)(.+?)\s+(\S+\/)$/.exec(line);
         if (!m) return line;
-        return m[2].split(/\s+/).map(name => {
-            const body = fs.readFileSync(path.join(here, name), 'utf8').replace(/\r\n/g, '\n');
-            if (Buffer.byteLength(body) > PACK_OVER) {
-                const packed = zlib.gzipSync(Buffer.from(body), { level: 9 }).toString('base64');
-                const mode = /--chmod=(\S+)/.exec(m[1])?.[1];
-                return `RUN mkdir -p ${m[3]} && echo '${packed}' | base64 -d | gzip -dc > ${m[3]}${name}` + (mode ? ` && chmod ${mode} ${m[3]}${name}` : '');
-            }
+        const mode = /--chmod=(\S+)/.exec(m[1])?.[1];
+        const files = m[2].split(/\s+/).map(name => ({ name, mode, body: fs.readFileSync(path.join(here, name), 'utf8').replace(/\r\n/g, '\n') }));
+        if (files.reduce((sum, f) => sum + Buffer.byteLength(f.body), 0) > PACK_OVER) {
+            const packed = zlib.gzipSync(tar(files), { level: 9 }).toString('base64');
+            return `RUN mkdir -p ${m[3]} && echo '${packed}' | base64 -d | tar -xz --no-same-owner -C ${m[3]}`;
+        }
+        return files.map(({ name, body }) => {
             const end = 'L23B_END_OF_' + name.replace(/\W/g, '_').toUpperCase();
             if (body.split('\n').includes(end)) throw new Error(`${name} has a line ${end}`);
             return `COPY ${m[1]}<<"${end}" ${m[3]}${name}\n${body.replace(/\n$/, '')}\n${end}`;

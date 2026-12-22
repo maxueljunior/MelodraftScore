@@ -22,6 +22,7 @@ export class Jobs {
   static units(job: Pick<Job, 'engine' | 'pages' | 'seconds'>): number;
   add<T extends Job>(job: T): T;
   takeNext(): Job[];
+  dropForgotten(): number;
   stop(job: Job): void;
   left(job: Job): number;
   admit(key: string): void;

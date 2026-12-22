@@ -367,6 +367,8 @@ def find_page(img: NDArray) -> NDArray | None:
     """
     height, width = img.shape[:2]
     scale = _PAGE_SIDE / max(height, width)
+    if min(height, width) * scale < 12:  # Melodraft L23t: a strip, not a page
+        return None
     small = cv2.resize(img, (round(width * scale), round(height * scale)), interpolation=cv2.INTER_AREA)
     sh, sw = small.shape[:2]
     gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
@@ -507,9 +509,32 @@ _NOT_A_TITLE = set(  # Melodraft L23m2: words of the music, not of its name (wit
     violin violino violine viola cello violoncello bass basso contrabass flute flauto flote oboe clarinet klarinette
     bassoon fagott horn corno trumpet trompete cornet tromba trombone posaune tuba drums percussion timpani harp harfe arpa
     organ orgel guitar guitarra guitare gitarre ukulele tune soprano alto tenor baritone voice voices vocal canto gesang
-    singstimme chant klavier score conductor part parts accompaniment accomp acc strings 1st 2nd 3rd 4th iii the and per"""
+    singstimme chant klavier score conductor part parts accompaniment accomp acc schluss strings 1st 2nd 3rd 4th iii the and per"""
     .split()
 )
+
+
+_LOUDNESS = {"f", "ff", "p", "pp", "mf", "mp", "sf", "sfz", "fp"}  # Melodraft L23t
+_LOOK_ALIKE = {"ci", "ce", "co", "il", "it", "lt", "ft", "rt", "nu", "bh", "eo"}  # letters read one for the other
+
+
+def _is_direction(word: str) -> bool:  # Melodraft L23t
+    \"\"\"A word of the music, also one with a letter read wrong ("Sihluss" for "Schluss"), or several which lost
+    their spaces, with how loud after them ("pocof", "conmoto").\"\"\"
+    if word in _NOT_A_TITLE:
+        return True
+    if len(word) >= 7 and any(
+        len(other) == len(word)
+        and len(wrong := [a + b for a, b in zip(word, other, strict=True) if a != b]) == 1
+        and "".join(sorted(wrong[0])) in _LOOK_ALIKE
+        for other in _NOT_A_TITLE
+    ):
+        return True
+    ends = {0}
+    for end in range(3, len(word) + 1):
+        if any(end - start >= 3 and word[start:end] in _NOT_A_TITLE for start in ends):
+            ends.add(end)
+    return any(end and (end == len(word) or word[end:] in _LOUDNESS) for end in ends)
 
 
 def _only_directions(text: str) -> bool:  # Melodraft L23m2
@@ -520,7 +545,7 @@ def _only_directions(text: str) -> bool:  # Melodraft L23m2
     words = [word for word in re.findall(r"[a-z0-9]+", plain) if len(word) > 2]
     if any(word in ("publication", "copyright", "published") for word in words):
         return True  # the publisher's line, read together with the title
-    return all(word in _NOT_A_TITLE for word in words) or words[0] in ("tempo", "chorus", "refrain")
+    return all(_is_direction(word) for word in words) or words[0] in ("tempo", "chorus", "refrain")
 
 
 def _composer_name(text: str) -> str:  # Melodraft L23m
@@ -934,6 +959,52 @@ def group_staffs(predictions: InputPredictions, staffs: list[Staff]) -> list[Mul
 '''),
 ]
 
+# Item L23t (docs/LEVE-REGISTRO.md, L23t), the review: (1) a title that could not be read, or took too long, leaves the
+# score without one, and no longer ends the conversion; (2) a page is drawn from a PDF with 40 megapixels at most (a sheet
+# scanned at one point for each pixel gave 151; homr then reads it 1920 pixels wide), and what is left of a photo or page
+# is not read when it is TALLEST times as tall as wide (1920 pixels wide, it would take more memory than there is) or
+# only a line (32 pixels tall), nor is a sheet of paper looked for in such a strip; (3) an error says its kind and its
+# place, which is all the service writes in its log.
+MARK_L23T = '# Melodraft L23t'
+
+PDF_UTILS_L23T = [
+    ('import os\n', 'import math  # Melodraft L23t\nimport os\n'),
+    ('def render_pdf_to_image(', 'PAGE_PIXELS = 40e6  # Melodraft L23t\n\n\ndef render_pdf_to_image('),
+    ('            bitmap = page.render(scale=scale)\n',
+     '            width, height = page.get_size()  # Melodraft L23t\n'
+     '            bitmap = page.render(scale=min(scale, math.sqrt(PAGE_PIXELS / max(1.0, width * height))))\n'),
+]
+
+MAIN_L23T = [
+    ('class PredictedSymbols:\n', 'TALLEST = 8  # Melodraft L23t\n\n\nclass PredictedSymbols:\n'),
+    ('''    cropped_shape = image.shape
+    image = resize_image(image)
+    preprocessed''', '''    cropped_shape = image.shape
+    if image.shape[0] > TALLEST * image.shape[1] or image.shape[1] > 60 * image.shape[0]:  # Melodraft L23t
+        raise NoStaffDetectedError("A strip, not a page")
+    image = resize_image(image)
+    preprocessed'''),
+    ('''            title = title_future.result(60)
+''', '''            try:
+                title = title_future.result(60)
+            except Exception as e:  # Melodraft L23t: a score without its title, not no score
+                eprint("The title could not be read:", type(e).__name__)
+                title = ""
+'''),
+    ('''            eprint(f"An error occurred while processing {image_file}: {e}")
+            raise
+''', '''            eprint(f"An error occurred while processing {image_file}: {e}")
+            place, at = e.__traceback__, ""  # Melodraft L23t: the last place in homr's own code
+            while place is not None:
+                name = place.tb_frame.f_code.co_filename.replace("\\\\", "/")
+                if "/homr/" in name.replace("/opt/homr/", ""):
+                    at = f"{os.path.basename(name)}:{place.tb_lineno}"
+                place = place.tb_next
+            eprint(f"{type(e).__name__} at {at}")
+            raise
+'''),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order
 STEPS = [
     ('staff_parsing.py', 'def _assign_parts_by_clef(', REPLACEMENTS),
@@ -951,6 +1022,8 @@ STEPS = [
     ('music_xml/writer.py', MARK_L23O, WRITER_L23O),
     ('staff_dewarping.py', MARK_L23M3, STAFF_DEWARPING_L23M3),
     ('main.py', MARK_L23M3, MAIN_L23M3),
+    ('pdf_utils.py', MARK_L23T, PDF_UTILS_L23T),
+    ('main.py', MARK_L23T, MAIN_L23T),
 ]
 
 

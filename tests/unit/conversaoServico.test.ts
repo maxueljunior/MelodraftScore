@@ -3,6 +3,7 @@
 // of MuseScore and of the VPS, the limits per address and per day, the files deleted after, who may call it (Cloudflare,
 // the app's origins). The real programs and the same notes as L23a were proved on the VPS (docs/LEVE-REGISTRO.md, L23b).
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,11 +11,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { addressKeyer, addressPrefix, clientAddress } from '../../tools/leve/conversao/servico/address.mjs';
 import { settings } from '../../tools/leve/conversao/servico/config.mjs';
 import zlib from 'node:zlib';
-import { PACK_OVER, inlineDockerfile } from '../../tools/leve/conversao/servico/deploy.mjs';
+import { inlineDockerfile } from '../../tools/leve/conversao/servico/deploy.mjs';
 import { feedbackRecord } from '../../tools/leve/conversao/servico/feedback.mjs';
 import { checkFiles, contentDisposition, fileType, parseMultipart, resultName } from '../../tools/leve/conversao/servico/files.mjs';
 import { Jobs, LANES } from '../../tools/leve/conversao/servico/queue.mjs';
-import { createService } from '../../tools/leve/conversao/servico/server.mjs';
+import { createService, whatFailed } from '../../tools/leve/conversao/servico/server.mjs';
 
 const fake = path.join(path.dirname(fileURLToPath(import.meta.url)), 'conversaoFake.mjs');
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -24,17 +25,21 @@ const wav = (text: string) => Buffer.from('RIFF\0\0\0\0WAVE ' + text);
 const CF = '173.245.48.1'; // an address of Cloudflare's
 
 let running: { close: () => Promise<void> }[] = [];
+const folders: string[] = [];
+const folder = (prefix: string) => { folders.push(fs.mkdtempSync(path.join(os.tmpdir(), prefix))); return folders.at(-1)!; };
 afterEach(async () => {
   await Promise.all(running.map((s) => s.close()));
   running = [];
+  for (const f of folders.splice(0)) fs.rmSync(f, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 async function start(env: Record<string, string> = {}) {
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'conversao-'));
+  const work = folder('conversao-');
   const s = settings({ WORK_DIR: work, SWEEP_S: '3600', START_S: '1', HOMR_PAGE_S: '2', ...env });
   s.runner = [process.execPath, fake, 'run'];
   s.probe = [process.execPath, fake, 'probe'];
-  const service = createService(s, { log: () => {} });
+  const lines: string[] = [];
+  const service = createService(s, { log: (...a) => { lines.push(a.join(' ')); } });
   running.push(service);
   await new Promise<void>((resolve) => service.server.listen(0, '127.0.0.1', resolve));
   const port = (service.server.address() as { port: number }).port;
@@ -59,7 +64,7 @@ async function start(env: Record<string, string> = {}) {
     }
     throw new Error(`job ${id} never reached ${states}`);
   };
-  return { work, s, service, call, send, until, port };
+  return { work, s, service, call, send, until, port, lines };
 }
 
 describe('the files, by MuseScore rules', () => {
@@ -116,6 +121,118 @@ describe('the files, by MuseScore rules', () => {
     expect(resultName('../../etc/passwd', 'mid')).toBe('passwd.mid');
     expect(resultName('', 'mxl')).toBe('score.mxl');
     expect(contentDisposition('Canção "1".mid')).toBe('attachment; filename="Can__o _1_.mid"; filename*=UTF-8\'\'Can%C3%A7%C3%A3o%20%221%22.mid');
+  });
+});
+
+// Item L23t: the review of the service.
+describe('a file made to do harm, or a page that goes away (L23t)', { timeout: 30_000 }, () => {
+  /** A request written by hand: its headers, what is sent of its body, and the answer (or none, when it was given up). */
+  const raw = (port: number, options: http.RequestOptions, body: Buffer | null, from = '203.0.113.50') => {
+    const req = http.request({ host: '127.0.0.1', port, method: 'POST', path: '/jobs', ...options,
+      headers: { 'x-forwarded-for': CF, 'cf-connecting-ip': from, 'content-type': 'multipart/form-data; boundary=b', ...options.headers } });
+    const answer = new Promise<{ status: number; error?: string }>((resolve) => {
+      req.on('response', (res) => { let t = ''; res.on('data', (d) => { t += d; }); res.on('end', () => resolve({ status: res.statusCode!, error: t ? JSON.parse(t).error : undefined })); });
+      req.on('error', () => resolve({ status: 0 }));
+    });
+    if (body) req.write(body); else req.flushHeaders();
+    return { req, answer };
+  };
+  const form = (text: string) => Buffer.from(`--b\r\ncontent-disposition: form-data; name="file"; filename="a.pdf"\r\n\r\n%PDF-1.7 ${text}\r\n--b--\r\n`);
+  const soon = async (is: () => boolean) => { for (let i = 0; i < 200 && !is(); i++) await new Promise((r) => setTimeout(r, 25)); return is(); };
+
+  it('takes no time over a very long name, and never cuts a letter in half', () => {
+    const began = Date.now();
+    expect(resultName('a' + ' '.repeat(300_000) + 'x.pdf', 'mid')).toBe('x.mid');
+    expect(Date.now() - began).toBeLessThan(200);
+    const long = resultName('a'.repeat(79) + '\u{20BB7}\u{20BB7}.pdf', 'mid');
+    expect(long).toBe('a'.repeat(79) + '\u{20BB7}.mid');
+    expect(() => contentDisposition(long)).not.toThrow();
+    const part = (n: number) => Buffer.from(`--b\r\ncontent-disposition: form-data; name="file"; filename="${'x'.repeat(n)}"\r\n\r\nA\r\n--b--\r\n`);
+    expect(parseMultipart(part(1000), 'multipart/form-data; boundary=b').length).toBe(1);
+    expect(() => parseMultipart(part(20_000), 'multipart/form-data; boundary=b')).toThrow(/broken/);
+  });
+
+  it('cuts an upload which sends nothing or comes too slowly, and small files do not wait for slow large ones', async () => {
+    const t = await start({ UPLOAD_IDLE_S: '0.6', UPLOADS_AT_ONCE: '1', SMALL_UPLOAD_BYTES: '1000' });
+    const still = raw(t.port, { headers: { 'content-length': '5000' } }, null);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(await raw(t.port, { headers: { 'content-length': '5000' } }, null, '203.0.113.51').answer).toEqual({ status: 503, error: 'busy' });
+    expect((await t.send([[pdf('pages=1'), 'a.pdf']], '203.0.113.52')).status).toBe(202);
+    expect(await still.answer).toEqual({ status: 408, error: 'too_slow' });
+    // The place is free again
+    const slow = await start({ UPLOAD_IDLE_S: '5', UPLOAD_GRACE_S: '0.5', UPLOAD_MIN_BYTES_PER_S: '1000' });
+    const drip = raw(slow.port, { headers: { 'content-length': '5000' } }, Buffer.from('--b'));
+    const more = setInterval(() => drip.req.write('x'), 100);
+    expect((await drip.answer).error).toBe('too_slow');
+    clearInterval(more);
+    drip.req.destroy();
+  });
+
+  it('makes no job for a page closed before it knew of it', async () => {
+    const t = await start();
+    const body = form('pages=1 slowprobe=700');
+    const { req, answer } = raw(t.port, { headers: { 'content-length': String(body.length) } }, body);
+    req.end();
+    expect(await soon(() => fs.readdirSync(t.work).length === 1)).toBe(true);
+    req.destroy();
+    await answer;
+    expect(await soon(() => fs.readdirSync(t.work).length === 0)).toBe(true);
+    expect(t.service.jobs.all.size).toBe(0);
+    expect((await (await t.call('/limits', { from: '203.0.113.50' })).json()).today.jobs).toBe(0);
+  });
+
+  it('logs the kind of an error and its place, never what the page says nor the name of a folder', async () => {
+    const t = await start();
+    const a = await (await t.send([[pdf('exit=1 says'), 'Minha Valsa.pdf']])).json();
+    await t.until(a.id, '203.0.113.1', ['failed']);
+    expect(await soon(() => t.lines.some((l) => l.includes('exit 1')))).toBe(true);
+    const log = t.lines.join('\n');
+    expect(log).toContain('exit 1: ValueError at writer.py:12');
+    expect(log).not.toContain('Valsa');
+    expect(log).not.toContain(a.id);
+    expect(whatFailed('Traceback (most recent call last):\n  File "/app/mt3_run.py", line 20, in main\n    x\nsoundfile.LibsndfileError: Error opening \'/work/abc/tmp/audio.wav\'')).toBe('LibsndfileError at mt3_run.py:20');
+    expect(whatFailed('java.lang.IllegalStateException: Minha Valsa')).toBe('IllegalStateException');
+    expect(whatFailed('Found title: Minha Valsa')).toBe('no error named');
+  });
+
+  it('gives the programs no token of the service', async () => {
+    process.env.FEEDBACK_TOKEN = 'segredo-de-teste';
+    try {
+      const t = await start();
+      for (const [name, want] of [['FEEDBACK_TOKEN', ''], ['HOMR_TITLE', '1']]) {
+        const a = await (await t.send([[pdf(`env=${name}`), 'a.pdf']])).json();
+        await t.until(a.id, '203.0.113.1', ['done']);
+        expect(await (await t.call(`/jobs/${a.id}/result`)).text()).toContain(`env="${want}"`);
+      }
+    } finally { delete process.env.FEEDBACK_TOKEN; }
+  });
+
+  it('sweeps a folder nobody needs any more, and keeps those of the jobs there are', async () => {
+    const t = await start({ SWEEP_S: '0.2' });
+    fs.mkdirSync(path.join(t.work, 'left-behind'));
+    const a = await (await t.send([[pdf('sleep=700'), 'a.pdf']])).json();
+    const b = await (await t.send([[pdf(''), 'b.pdf']], '203.0.113.2')).json();
+    expect(await soon(() => !fs.readdirSync(t.work).includes('left-behind'))).toBe(true);
+    expect(fs.readdirSync(t.work).sort()).toEqual([a.id, b.id].sort());
+    for (const [j, from] of [[a, '203.0.113.1'], [b, '203.0.113.2']] as const) {
+      await t.until(j.id, from, ['done']);
+      expect((await t.call(`/jobs/${j.id}/result`, { from })).status).toBe(200);
+    }
+  });
+
+  it('looks into two files at a time, however many come together', async () => {
+    const t = await start();
+    const began = Date.now();
+    const sent = await Promise.all([1, 2, 3].map((n) => t.send([[png('slowprobe=1000'), 'a.png']], `203.0.113.${n}`)));
+    expect(sent.map((r) => r.status)).toEqual([202, 202, 202]);
+    expect(Date.now() - began).toBeGreaterThan(2000);
+  });
+
+  it('answers an address that is not one', async () => {
+    const t = await start();
+    const { req, answer } = raw(t.port, { method: 'GET', path: '//' }, null);
+    req.end();
+    expect(await answer).toEqual({ status: 404, error: 'not_found' });
   });
 });
 
@@ -437,6 +554,23 @@ describe('the two lanes (L23h2)', () => {
     expect(jobs.takeNext()).toEqual([strings]);
   });
 
+  it('lets go of a waiting file nobody asks about for half an hour, though its turn has not come (L23t)', () => {
+    let now = 0;
+    const jobs = new Jobs(s, () => now);
+    const gone: unknown[] = [];
+    (jobs as unknown as { onAbandoned: (job: unknown) => void }).onAbandoned = (job) => { gone.push(job); };
+    const long = jobs.add(job('mt3', { seconds: 600 }));
+    expect(jobs.takeNext()).toEqual([long]);
+    const [closed, open] = [jobs.add(job('mt3')), jobs.add(job('mt3'))];
+    now = 1_000_000; // (17 minutes: its place is still kept)
+    open.lastSeen = now;
+    expect(jobs.dropForgotten()).toBe(0);
+    now = 1_800_000;
+    expect(jobs.dropForgotten()).toBe(1);
+    expect(gone).toEqual([closed]);
+    expect([closed.state, closed.reason, jobs.line]).toEqual(['cancelled', 'abandoned', [open]]);
+  });
+
   it('counts a minute begun of audio as a unit, for MT3 as for Transkun', () => {
     expect(Jobs.units({ engine: 'mt3', seconds: 61 })).toBe(2);
     expect(Jobs.units({ engine: 'transkun', seconds: 10 })).toBe(1);
@@ -451,9 +585,9 @@ describe('what went wrong, in words (L23g)', () => {
 
   it('keeps only the text, the kind, the converter, the language and the day', () => {
     const r = feedbackRecord(Buffer.from(JSON.stringify({
-      texto: '  As colcheias\r\nsaíram\u0000 erradas\u202e ', tipo: 'pdf', motor: 'homr', lingua: 'pt', nome: 'Ana', email: 'a@b.c', arquivo: 'x',
+      texto: '  As colcheias\r\nsaíram\u0000 erradas\u202e\u009b31m\u2028 ', tipo: 'pdf', motor: 'homr', lingua: 'pt', nome: 'Ana', email: 'a@b.c', arquivo: 'x',
     })), Date.UTC(2026, 11, 20, 15, 4));
-    expect(r).toEqual({ dia: '2026-12-20', tipo: 'pdf', motor: 'homr', lingua: 'pt', texto: 'As colcheias\nsaíram erradas' });
+    expect(r).toEqual({ dia: '2026-12-20', tipo: 'pdf', motor: 'homr', lingua: 'pt', texto: 'As colcheias\nsaíram erradas31m' });
     expect(feedbackRecord(Buffer.from(JSON.stringify({ texto: 'x', tipo: '<b>', motor: 1 }))).tipo).toBe('outro');
     const code = (body: string) => { try { feedbackRecord(Buffer.from(body)); return 'ok'; } catch (e) { return (e as { code: string }).code; } };
     expect(code('{"texto":"   "}')).toBe('no_text');
@@ -464,7 +598,7 @@ describe('what went wrong, in words (L23g)', () => {
   });
 
   it('takes it from the app, a few a day for each address, and gives it only with the token', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feedback-'));
+    const dir = folder('feedback-');
     // (the token is in a variable and the header is built from it, so check:exposed does not take the header for a leak)
     const token = 'segredo-de-teste';
     const t = await start({ FEEDBACK_DIR: dir, FEEDBACK_PER_ADDRESS: '2', FEEDBACK_PER_DAY: '3', FEEDBACK_TOKEN: token });
@@ -491,7 +625,7 @@ describe('what went wrong, in words (L23g)', () => {
   });
 
   it('keeps no more than its ceiling of bytes, and nobody reads it without a token', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feedback-'));
+    const dir = folder('feedback-');
     const t = await start({ FEEDBACK_DIR: dir, FEEDBACK_MAX_BYTES: '200' });
     expect((await post(t, { texto: 'x' }, '203.0.113.1', 'text/plain')).status).toBe(415);
     expect((await post(t, 'x'.repeat(40_000))).status).toBe(413);
@@ -507,16 +641,25 @@ describe('the image Coolify builds', () => {
     const text = inlineDockerfile();
     const dir = 'tools/leve/conversao/servico';
     const names = ['homr.txt', 'transkun.txt', 'mt3.txt', 'basicpitch.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs',
-      'queue.mjs', 'feedback.mjs', 'probe.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py', 'confidence.py'];
+      'queue.mjs', 'feedback.mjs', 'probe.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py', 'audio_in.py', 'confidence.py'];
+    // The files of each packed line (L23t), by where they go: the tar read back, block by block
+    const packed = new Map<string, { body: string; mode: string }>();
+    for (const [, data, to] of text.matchAll(/echo '([A-Za-z0-9+/=]+)' \| base64 -d \| tar -xz --no-same-owner -C (\S+\/)$/gm)) {
+      const tar = zlib.gunzipSync(Buffer.from(data, 'base64'));
+      const str = (from: number, size: number) => tar.subarray(from, from + size).toString('latin1').replace(/\0.*$/s, '');
+      for (let at = 0; tar[at];) {
+        const size = parseInt(str(at + 124, 12), 8);
+        const sum = tar.subarray(at, at + 512).reduce((s, b, i) => s + (i >= 148 && i < 156 ? 32 : b), 0);
+        expect(parseInt(str(at + 148, 8), 8)).toBe(sum);
+        packed.set(to + str(at, 100), { body: tar.subarray(at + 512, at + 512 + size).toString('utf8'), mode: str(at + 100, 8) });
+        at += 512 + Math.ceil(size / 512) * 512;
+      }
+    }
     for (const name of names) {
       const file = fs.readFileSync(path.join(dir, name), 'utf8').replace(/\r\n/g, '\n');
-      let body: string;
-      if (Buffer.byteLength(file) > PACK_OVER) {
-        // (L23h2: the larger ones packed, so the whole stays under Coolify's command line)
-        const packed = new RegExp(`echo '([A-Za-z0-9+/=]+)' \\| base64 -d \\| gzip -dc > /\\S+/${name.replace('.', '\\.')}`).exec(text);
-        expect(packed, name).not.toBe(null);
-        body = zlib.gunzipSync(Buffer.from(packed![1], 'base64')).toString('utf8');
-      } else {
+      const found = packed.get('/app/' + name) ?? packed.get('/tmp/' + name);
+      let body = found?.body;
+      if (body === undefined) {
         const end = 'L23B_END_OF_' + name.replace(/\W/g, '_').toUpperCase();
         const start = text.indexOf(`<<"${end}"`);
         expect(start, name).toBeGreaterThan(0);
@@ -525,10 +668,17 @@ describe('the image Coolify builds', () => {
       expect(body, name).toBe(file);
     }
     // run-engine.sh keeps its mode when packed
-    if (Buffer.byteLength(fs.readFileSync(path.join(dir, 'run-engine.sh'))) > PACK_OVER) expect(text).toMatch(/run-engine\.sh && chmod 755 /);
+    expect(packed.get('/app/run-engine.sh')?.mode).toBe('0000755');
     expect(text).not.toMatch(/^COPY (?!--from|--chmod=\S+ <<|<<).*\/app\/$/m);
     // L23d: homr is changed right after pip installs it, before anything runs it
     expect(text).toMatch(/pip install --no-cache-dir -r \/tmp\/homr\.txt \\\n\s+&& \/opt\/homr\/bin\/python -I \/tmp\/homr_patch\.py &&/);
+    // L23t: the temporary files of a program (MT3 writes the whole audio in one) go in the job's folder, which is deleted
+    // however it ends; the audio is read in one place, with its limits; a stopped program leaves no process behind
+    const engine = fs.readFileSync(path.join(dir, 'run-engine.sh'), 'utf8');
+    expect(engine).toMatch(/^export TMPDIR=\$dir\/tmp$/m);
+    expect(engine).toMatch(/-Djava\.io\.tmpdir=\$dir\/tmp/);
+    for (const name of names.filter((n) => n.endsWith('.py') && n !== 'audio_in.py')) expect(fs.readFileSync(path.join(dir, name), 'utf8'), name).not.toMatch(/['"]ffmpeg['"]/);
+    expect(text).toMatch(/^ENTRYPOINT \["tini", "--"\]$/m);
     // Coolify sends it in one command line, which takes up to 128 KB
     expect(Buffer.from(text).toString('base64').length).toBeLessThan(120_000);
   });

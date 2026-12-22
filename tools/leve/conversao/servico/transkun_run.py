@@ -5,7 +5,6 @@
 # or FLAC), so a 24-bit or float WAV is not scaled wrong.
 #   transkun_run.py <audio> <out.mid>
 import os
-import subprocess
 import sys
 import tempfile
 
@@ -17,6 +16,7 @@ from transkun import ModelTransformer
 from transkun.Data import writeMidi
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import audio_in
 import confidence
 
 
@@ -71,8 +71,7 @@ torch.set_grad_enabled(False)
 
 with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(target))) as folder:
     wav = os.path.join(folder, "audio.wav")
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", source, "-vn", "-ar", str(model.fs), "-c:a", "pcm_f32le", wav],
-                   check=True)
+    audio_in.decode(source, wav, model.fs)
     audio, fs = sf.read(wav, dtype="float32", always_2d=True)
 
 notes = model.transcribe(torch.from_numpy(audio), discardSecondHalf=False)

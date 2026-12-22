@@ -33,7 +33,9 @@ import { Jobs } from './queue.mjs';
 const TYPES = { musicxml: 'application/vnd.recordare.musicxml+xml', mxl: 'application/vnd.recordare.musicxml', mid: 'audio/midi' };
 const EXT = { pdf: 'pdf', png: 'png', jpeg: 'jpg', wav: 'wav', flac: 'flac', mp3: 'mp3' };
 
-function readBody(req, max) {
+// slow (L23t): { idleS, graceS, minBytesPerS }: an upload that sends nothing for idleS, or that after graceS comes slower
+// than minBytesPerS, is cut, so it doesn't keep its place among the uploads for as long as it likes.
+function readBody(req, max, slow) {
     const declared = req.headers['content-length'] === undefined ? NaN : Number(req.headers['content-length']);
     if (declared > max) return Promise.reject(new ServiceError(413, 'body_too_large', 'The files are too large to send.', { max_bytes: max }));
     return new Promise((resolve, reject) => {
@@ -41,14 +43,25 @@ function readBody(req, max) {
         const chunks = [];
         let size = 0;
         let done = false;
-        const stop = err => { if (!done) { done = true; reject(err); } };
+        const began = Date.now();
+        let last = began;
+        const watch = slow && setInterval(() => {
+            const now = Date.now();
+            const s = (now - began) / 1000;
+            if (now - last > slow.idleS * 1000 || (s > slow.graceS && size / s < slow.minBytesPerS)) {
+                stop(new ServiceError(408, 'too_slow', 'The files were coming too slowly.'));
+            }
+        }, Math.min(1000, slow.idleS * 500));
+        const stop = err => { clearInterval(watch); if (!done) { done = true; reject(err); } };
         req.on('data', c => {
             if (done) return;
+            last = Date.now();
             if (size + c.length > (fixed ? declared : max)) return stop(new ServiceError(413, 'body_too_large', 'The files are too large to send.', { max_bytes: max }));
             if (fixed) c.copy(fixed, size); else chunks.push(c);
             size += c.length;
         });
         req.on('end', () => {
+            clearInterval(watch);
             if (done) return;
             done = true;
             if (fixed && size !== declared) reject(new ServiceError(400, 'bad_request', 'The upload was cut.'));
@@ -59,14 +72,27 @@ function readBody(req, max) {
     });
 }
 
-function run(cmd, args, timeoutS) {
+// What the programs get of the service's environment (L23t): not its token, which a file made to break one of them could
+// then read out.
+const childEnv = extra => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/TOKEN|SECRET|PASSWORD|_KEY$/i.test(k))), ...extra });
+
+// Why a program failed, for the log (L23t): the kind of error and the line of code, never its message, which may have a
+// text read from the page (its title) or the whole name of the job's folder.
+export function whatFailed(stderr) {
+    const last = re => [...stderr.matchAll(re)].pop();
+    const kind = last(/^(?:[\w$]+[.:] ?)*?([\w$]*(?:Error|Exception|Interrupt|Exit))\b/gm)?.[1];
+    const at = last(/^[\w$]+(?:Error|Exception) at ([\w.]+:\d+)$/gm)?.[1] ?? last(/File "[^"\n]*?([\w.]+)", line (\d+)/g)?.slice(1).join(':');
+    return `${kind ?? 'no error named'}${at ? ' at ' + at : ''}`;
+}
+
+function run(cmd, args, timeoutS, env) {
     return new Promise(resolve => {
-        const p = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+        const p = spawn(cmd, args, { detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env });
         let out = '';
         let err = '';
         p.stdout.on('data', d => { out += d; });
         p.stderr.on('data', d => { err = (err + d).slice(-2000); });
-        const t = setTimeout(() => p.kill('SIGKILL'), timeoutS * 1000);
+        const t = setTimeout(() => kill(p), timeoutS * 1000); // (with ffmpeg, if it runs: L23t)
         p.on('error', e => { clearTimeout(t); resolve({ code: -1, out, err: String(e) }); });
         p.on('close', code => { clearTimeout(t); resolve({ code, out, err }); });
     });
@@ -90,8 +116,9 @@ function readUsage() {
     return { memory, cpu, available };
 }
 
-function kill(p) {
-    if (!p || p.exitCode !== null) return;
+// after: also when the program itself has ended, for one of its own it left running (L23t).
+function kill(p, after = false) {
+    if (!p?.pid || (!after && p.exitCode !== null)) return;
     try {
         if (process.platform === 'win32') p.kill('SIGKILL');
         else process.kill(-p.pid, 'SIGKILL'); // the whole group: homr, Audiveris' Java, Python
@@ -110,11 +137,15 @@ async function readStats(dir) {
 
 export function createService(s = readSettings(), { log = (...a) => console.log(new Date().toISOString(), ...a) } = {}) {
     const jobs = new Jobs(s);
+    // Deletes a job's folder; one that could not be deleted now is tried again by the sweeper (L23t).
+    const discard = dir => fsp.rm(dir, { recursive: true, force: true }).catch(e => log(`a folder was not deleted yet: ${e.code}`));
+    const making = new Set(); // the folders of jobs not in the line yet
+    let closing = false;
     // a waiting job nobody asked about for abandonS is dropped by the line: its files go with it (L23s)
-    jobs.onAbandoned = job => { fsp.rm(job.dir, { recursive: true, force: true }).catch(() => {}); };
+    jobs.onAbandoned = job => { discard(job.dir); };
     const feedback = new Feedback(s);
     const keyOf = addressKeyer();
-    const uploading = new Set(); // address keys with a request being read
+    const uploading = new Map(); // address key with a request being read -> is it a large one
     const children = new Map(); // job -> its process
     // While something runs, every second: the container's memory and the VPS's available memory, kept for each job
     // running (its stats: container_peak_mb, vps_available_min_mb, container_cpu_pct), and logged with it.
@@ -169,8 +200,23 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         };
     }
 
+    // Two files are looked into at a time (L23t): a large image takes hundreds of MB while it is opened.
+    let probing = 0;
+    const turns = [];
     async function probe(category, files) {
-        const r = await run(s.probe[0], [...s.probe.slice(1), category, ...files], s.probeTimeoutS);
+        if (probing < 2) probing++;
+        else await new Promise(go => { turns.push(go); });
+        try {
+            return await look(category, files);
+        } finally {
+            const next = turns.shift();
+            if (next) next();
+            else probing--;
+        }
+    }
+
+    async function look(category, files) {
+        const r = await run(s.probe[0], [...s.probe.slice(1), category, ...files], s.probeTimeoutS, childEnv({ AUDIO_MAX_SECONDS: String(s.limits.transkunMaxSeconds) }));
         let out;
         try { out = JSON.parse(r.out); } catch { out = null; }
         if (r.code !== 0 || !out || out.error) {
@@ -184,20 +230,23 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         const key = keyOf(who.address);
         jobs.admit(key);
         if (uploading.has(key)) throw new ServiceError(429, 'one_at_a_time', 'Wait for your conversion to finish before sending another.');
-        if (uploading.size >= s.limits.uploadsAtOnce) throw new ServiceError(503, 'busy', 'The service is receiving other files. Try again in a minute.');
+        // (L23t: a small file doesn't wait for two large ones coming slowly; the memory is what is counted)
+        const large = !(Number(req.headers['content-length']) <= s.limits.smallUploadBytes);
+        if ([...uploading.values()].filter(v => v === large).length >= (large ? s.limits.uploadsAtOnce : s.limits.smallUploadsAtOnce)) throw new ServiceError(503, 'busy', 'The service is receiving other files. Try again in a minute.');
         const disk = fs.statfsSync(s.workDir);
         if (disk.bavail * disk.bsize < s.limits.minFreeDiskBytes) throw new ServiceError(503, 'low_disk', 'The service is full. Try again later.');
-        uploading.add(key);
+        uploading.set(key, large);
         let dir = null;
         try {
-            let body = await readBody(req, s.limits.bodyMaxBytes);
+            let body = await readBody(req, s.limits.bodyMaxBytes, s.slowUpload);
             const parts = parseMultipart(body, req.headers['content-type']);
-            const asked = parts.find(p => p.name === 'engine' && p.filename === undefined)?.data.toString('utf8').trim() || undefined;
+            const asked = parts.find(p => p.name === 'engine' && p.filename === undefined)?.data.subarray(0, 100).toString('utf8').trim() || undefined;
             const { category, files } = checkFiles(parts, s.limits);
             const engine = chooseEngine(category, asked);
             jobs.admit(key); // again: the line may have grown during the upload
             const id = randomBytes(16).toString('base64url');
             dir = path.join(s.workDir, id);
+            making.add(id);
             await fsp.mkdir(path.join(dir, 'in'), { recursive: true });
             const names = files.map((f, i) => (category === 'image' ? `p${String(i + 1).padStart(2, '0')}` : 'input') + '.' + EXT[f.type]);
             for (let i = 0; i < files.length; i++) await fsp.writeFile(path.join(dir, 'in', names[i]), files[i].data);
@@ -226,20 +275,33 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             }
             jobs.checkUnits(key, Jobs.units(job));
             jobs.admit(key);
+            // The page was closed meanwhile (L23t): nobody would know the job to ask about it or to cancel it
+            if (res.closed || res.destroyed) throw new ServiceError(400, 'bad_request', 'The upload was cut.');
             job.resultName = resultName(first, ENGINES[engine].gives);
             jobs.add(job);
+            making.delete(id);
             dir = null; // the job owns it now
             log(`job ${id.slice(0, 6)} queued: ${engine}, ${job.pages ? job.pages + ' pages' : Math.round(job.seconds) + ' s of audio'}, ${jobs.line.length} waiting`);
             pump();
             json(req, res, 202, jobs.status(job));
         } finally {
             uploading.delete(key);
-            if (dir) await fsp.rm(dir, { recursive: true, force: true });
+            if (dir) await discard(dir);
+            if (dir) making.delete(path.basename(dir));
         }
     }
 
     function pump() {
-        for (const job of jobs.takeNext()) startJob(job);
+        if (closing) return;
+        for (const job of jobs.takeNext()) {
+            try {
+                startJob(job);
+            } catch (e) { // (no process could be made: the lane is not left taken by a job that never ran, L23t)
+                log(`job ${job.id.slice(0, 6)} not started: ${e.code}`);
+                jobs.finish(job, 'failed', { error: { code: 'conversion_failed', message: 'Something went wrong in the conversion.' } });
+                discard(job.dir);
+            }
+        }
     }
 
     function startJob(job) {
@@ -248,7 +310,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         const p = spawn(s.runner[0], [...s.runner.slice(1), job.engine, job.dir, ...inputs], {
             detached: process.platform !== 'win32', stdio: ['ignore', 'ignore', 'pipe'],
             // (L23m: the title only when queue.mjs found the memory for it)
-            env: job.engine === 'homr' ? { ...process.env, HOMR_TITLE: job.title ? '1' : '0' } : process.env,
+            env: childEnv(job.engine === 'homr' ? { HOMR_TITLE: job.title ? '1' : '0' } : { AUDIO_MAX_SECONDS: String(s.limits.transkunMaxSeconds) }),
         });
         children.set(job, p);
         const began = readUsage();
@@ -262,14 +324,15 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             ended = true;
             clearTimeout(timer);
             children.delete(job);
+            kill(p, true);
             // (whatever goes wrong here, a full disk for one, the lane is freed and the line goes on: L23q)
             try {
                 await conclude(code);
             } catch (e) {
-                log(`job ${job.id.slice(0, 6)} end: ${e}`);
+                log(`job ${job.id.slice(0, 6)} end: ${e.code || e.name}`);
                 jobs.finish(job, job.state === 'cancelled' ? 'cancelled' : 'failed',
                     job.state === 'cancelled' ? {} : { error: { code: 'conversion_failed', message: 'Something went wrong in the conversion.' } });
-                await fsp.rm(job.dir, { recursive: true, force: true }).catch(() => {});
+                await discard(job.dir);
             }
             pump();
         };
@@ -296,7 +359,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             }
             if (job.state === 'cancelled') { // (also when it was cancelled while its result was read)
                 jobs.finish(job, 'cancelled');
-                await fsp.rm(job.dir, { recursive: true, force: true });
+                await discard(job.dir);
             } else {
                 if (result) {
                     job.resultPath = result;
@@ -311,8 +374,8 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
                             ? { code: 'dont_recognize_notes', message: 'No music was found in the file.' }
                             : { code: 'conversion_failed', message: 'Something went wrong in the conversion.' };
                     jobs.finish(job, 'failed', { error });
-                    await fsp.rm(job.dir, { recursive: true, force: true });
-                    if (error.code === 'conversion_failed') log(`job ${job.id.slice(0, 6)} exit ${code}: ${err.split('\n').slice(-6).join(' | ')}`);
+                    await discard(job.dir);
+                    if (error.code === 'conversion_failed') log(`job ${job.id.slice(0, 6)} exit ${code}: ${whatFailed(err)}`);
                 }
             }
             const st = job.stats;
@@ -329,14 +392,14 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
     function cancel(job) {
         if (job.state === 'queued') {
             jobs.finish(job, 'cancelled', { reason: 'cancelled' });
-            fsp.rm(job.dir, { recursive: true, force: true }).catch(() => {});
+            discard(job.dir);
             pump(); // (what waited behind it, in its lane, may fit now)
         } else if (job.state === 'running') {
             jobs.stop(job); // (the lane is freed when the program is gone: startJob's end)
             kill(children.get(job));
         } else if (job.resultPath) {
             job.resultPath = null;
-            fsp.rm(job.dir, { recursive: true, force: true });
+            discard(job.dir);
         }
     }
 
@@ -354,15 +417,17 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         const stream = fs.createReadStream(file);
         stream.on('error', () => res.destroy());
         stream.pipe(res);
+        res.on('close', () => stream.destroy()); // (a download given up: L23t)
         res.on('finish', () => {
             if (job.resultPath !== file) return;
             job.resultPath = null;
-            fsp.rm(job.dir, { recursive: true, force: true });
+            discard(job.dir);
         });
     }
 
     async function handle(req, res) {
-        const url = new URL(req.url, 'http://service');
+        const url = URL.parse(req.url, 'http://service');
+        if (!url) throw new ServiceError(404, 'not_found', 'Not found.');
         if (url.pathname === '/health' && req.method === 'GET') {
             return json(req, res, 200, { ok: true, queued: jobs.waiting().length, running: jobs.running.length, ...jobs.lanes() });
         }
@@ -416,7 +481,8 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
     const server = http.createServer((req, res) => {
         handle(req, res).catch(e => {
             const known = e instanceof ServiceError;
-            if (!known) log('error', e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : String(e));
+            // (L23t: not its message, which may have the whole name of a job's folder)
+            if (!known) log('error', e?.code || e?.name, String(e?.stack).split('\n').filter(l => /^\s+at /.test(l)).slice(0, 2).join(' | '));
             if (res.headersSent) return res.destroy();
             const extra = req.complete ? {} : { Connection: 'close' };
             json(req, res, known ? e.status : 500, known ? { error: e.code, message: e.message, ...e.extra } : { error: 'internal', message: 'Something went wrong.' }, extra);
@@ -431,8 +497,16 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         for (const job of jobs.all.values()) {
             if (job.resultPath && now - job.finished > s.keepResultS * 1000) {
                 job.resultPath = null;
-                fsp.rm(job.dir, { recursive: true, force: true });
+                discard(job.dir);
             }
+        }
+        if (jobs.dropForgotten()) pump();
+        // Whatever is left of a job that no longer needs its folder (L23t)
+        let names = [];
+        try { names = fs.readdirSync(s.workDir); } catch { /* next time */ }
+        for (const name of names) {
+            const job = jobs.all.get(name);
+            if (!making.has(name) && !(job && (job.resultPath || jobs.line.includes(job) || jobs.running.includes(job)))) discard(path.join(s.workDir, name));
         }
         jobs.sweep();
         feedback.sweep();
@@ -440,6 +514,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
     sweeper.unref();
 
     const close = () => new Promise(resolve => {
+        closing = true;
         clearInterval(sweeper);
         clearInterval(sampler);
         for (const p of children.values()) kill(p);
@@ -454,7 +529,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const { server, close } = createService(s);
     server.listen(s.port, s.host, () => console.log(`conversion service on ${s.host}:${s.port}`));
     const stop = () => close().then(() => {
-        for (const e of fs.readdirSync(s.workDir)) fs.rmSync(path.join(s.workDir, e), { recursive: true, force: true });
+        // (a program being stopped may still be writing: tried again for a second; the next start also clears it, L23t)
+        for (const e of fs.readdirSync(s.workDir)) fs.rmSync(path.join(s.workDir, e), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
         process.exit(0);
     });
     process.on('SIGTERM', stop);

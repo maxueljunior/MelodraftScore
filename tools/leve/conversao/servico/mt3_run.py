@@ -12,7 +12,6 @@
 # Writes the MIDI (one track per instrument), and exits 2 when no note was found. The audio is decoded by ffmpeg (MP3,
 # WAV or FLAC) into float WAV in its own rate and channels, and librosa.load makes it mono and 16 kHz, as L23h's run did.
 import os
-import subprocess
 import sys
 import tempfile
 import types
@@ -219,9 +218,11 @@ def load_audio(source):
     """ffmpeg decodes it (its own rate and channels, float), librosa makes it mono at 16 kHz (soxr), as L23h."""
     import librosa
 
+    import audio_in
+
     with tempfile.TemporaryDirectory() as folder:
         wav = os.path.join(folder, 'audio.wav')
-        subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', source, '-vn', '-c:a', 'pcm_f32le', wav], check=True)
+        audio_in.decode(source, wav)
         audio, _ = librosa.load(wav, sr=16000)
     return audio
 

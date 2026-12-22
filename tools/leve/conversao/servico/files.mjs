@@ -15,6 +15,8 @@ export class ServiceError extends Error {
 }
 
 const CRLF = Buffer.from('\r\n');
+// Item L23t: a part's headers hold a name and a type; a browser's take a few hundred bytes.
+const PART_HEADER_MAX = 8192;
 
 // The parts of a multipart/form-data body held in one Buffer: [{ name, filename, data }], data a view into body.
 export function parseMultipart(body, contentType, maxParts = 32) {
@@ -33,7 +35,7 @@ export function parseMultipart(body, contentType, maxParts = 32) {
         if (body[pos] !== 0x0d || body[pos + 1] !== 0x0a) throw new ServiceError(400, 'bad_request', 'The form is broken.');
         pos += 2;
         const headerEnd = body.indexOf('\r\n\r\n', pos);
-        if (headerEnd < 0) throw new ServiceError(400, 'bad_request', 'The form is broken.');
+        if (headerEnd < 0 || headerEnd - pos > PART_HEADER_MAX) throw new ServiceError(400, 'bad_request', 'The form is broken.');
         const headers = body.subarray(pos, headerEnd).toString('utf8');
         const next = body.indexOf(between, headerEnd + 4);
         if (next < 0) throw new ServiceError(400, 'bad_request', 'The form is broken.');
@@ -105,15 +107,17 @@ export function checkFiles(parts, limits) {
 export function chooseEngine(category, asked) {
     const engine = asked || (category === 'audio' ? 'transkun' : 'homr');
     const ok = { pdf: ['homr', 'audiveris'], image: ['homr'], audio: ['transkun', 'mt3', 'basicpitch'] }[category] || [];
-    if (!ok.includes(engine)) throw new ServiceError(422, 'bad_engine', `This kind of file cannot be read by "${engine}".`, { engines: ok });
+    if (!ok.includes(engine)) throw new ServiceError(422, 'bad_engine', `This kind of file cannot be read by "${engine.slice(0, 40)}".`, { engines: ok });
     return engine;
 }
 
 // The name of the result, from the first file's name: letters, digits, spaces and a few signs; at most 80 characters.
 export function resultName(filename, ext) {
-    const base = String(filename || '').replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '');
-    const clean = base.normalize('NFC').replace(/[^\p{L}\p{N} _().,'-]+/gu, '_').replace(/^[\s._-]+|[\s._-]+$/g, '').slice(0, 80);
-    return `${clean || 'score'}.${ext}`;
+    // (L23t: only the end of a name too long to be one is looked at, and it is cut between letters, not inside one:
+    // half of a letter of two UTF-16 units could not be written in the header of the download)
+    const base = String(filename || '').slice(-400).replace(/^.*[\\/]/s, '').replace(/\.[^.]*$/, '');
+    const clean = base.normalize('NFC').replace(/[^\p{L}\p{N} _().,'-]+/gu, '_').replace(/^[\s._-]+|[\s._-]+$/g, '');
+    return `${[...clean].slice(0, 80).join('') || 'score'}.${ext}`;
 }
 
 export function contentDisposition(name) {

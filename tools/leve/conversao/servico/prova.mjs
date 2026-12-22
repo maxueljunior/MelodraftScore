@@ -25,6 +25,8 @@
 //       L23k2: tracks of vocadito (.cache/conversao/l23k/vocadito-dl, L23k) through Basic Pitch, one after the other: the
 //       time of each, the container's peak, and the same notes as the service's Basic Pitch measured here
 //       (.cache/conversao/l23k2/svc/beats, from Dockerfile.l23k2).
+// Item L23t: the same against a container on this computer (fila-measure.mjs has how to start one with the VPS's limits),
+// which answers as if Cloudflare had brought the request: PROVA_SITE=http://127.0.0.1:8124 node .../prova.mjs demos
 // Needs .cache/conversao/ from L23a (ref/, homr-rec/, transkun-rec/, the Python of pyt/). Writes .cache/conversao/servico/.
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -32,7 +34,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dns from 'node:dns/promises';
-import { SITE } from './deploy.mjs';
+import { SITE as PUBLIC } from './deploy.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../../../..');
@@ -45,7 +47,9 @@ const coolify = () => Object.fromEntries(fs.readFileSync(path.join(os.homedir(),
     .split(/\r?\n/).filter(l => l.includes('=') && !l.startsWith('#')).map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
 const vpsAddress = async () => (await dns.lookup(new URL(coolify().COOLIFY_URL).hostname, { family: 4 })).address;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0 Safari/537.36' };
+const SITE = process.env.PROVA_SITE || PUBLIC;
+const local = SITE !== PUBLIC;
+const UA = { ...(local ? { 'x-forwarded-for': '173.245.48.1', 'cf-connecting-ip': '203.0.113.1' } : {}), 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0 Safari/537.36' };
 
 async function send(files, engine, extra = {}) {
     const form = new FormData();
@@ -154,7 +158,7 @@ async function limites() {
     const app = await fetch(SITE + '/limits', { headers: { ...UA, Origin: 'https://app.melodraft.com' } });
     check('from the app: CORS', app.headers.get('access-control-allow-origin'), 'https://app.melodraft.com');
     // The VPS reached directly, without Cloudflare (as the address of the DNS would allow)
-    const direct = spawnSync('curl', ['-sk', '--max-time', '20', '--resolve', `converter.melodraft.com:443:${await vpsAddress()}`, SITE + '/limits'], { encoding: 'utf8' });
+    const direct = spawnSync('curl', ['-sk', '--max-time', '20', ...(local ? [] : ['--resolve', `converter.melodraft.com:443:${await vpsAddress()}`]), SITE + '/limits'], { encoding: 'utf8' });
     check('the VPS without Cloudflare', (/"error":"(\w+)"/.exec(direct.stdout) || [])[1], 'not_through_cloudflare');
     // One at a time per address: a real conversion, then another while it waits or runs.
     const first = await send([[fs.readFileSync(path.join(cache, 'ref/coral.pdf')), 'coral.pdf']]);

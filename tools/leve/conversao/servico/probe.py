@@ -2,9 +2,9 @@
 # or hostile file can only take this process down): the pages of a PDF, the size of each image, the length of an audio
 # file. Prints one JSON line: {"pages": n}, {"images": [{"width", "height"}]}, {"seconds": s}, or {"error": ...}.
 #   probe.py pdf <file> | probe.py image <file>... | probe.py audio <file>
-# Runs with homr's Python (pypdfium2 and Pillow) and ffprobe.
+# Runs with homr's Python (pypdfium2 and Pillow) and ffmpeg (audio_in.py).
 import json
-import subprocess
+import os
 import sys
 
 
@@ -14,6 +14,11 @@ def answer(value):
 
 
 kind, files = sys.argv[1], sys.argv[2:]
+try:  # L23t: should the memory end, this process goes, not the service
+    with open("/proc/self/oom_score_adj", "w") as f:
+        f.write("1000")
+except OSError:
+    pass
 try:
     if kind == "pdf":
         import pypdfium2 as pdfium
@@ -37,14 +42,12 @@ try:
                 images.append({"width": width, "height": height})
         answer({"images": images})
     elif kind == "audio":
-        run = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=format_name,duration:stream=codec_type",
-                              "-of", "json", files[0]], capture_output=True, text=True, timeout=50)
-        data = json.loads(run.stdout or "{}")
-        names = set(data.get("format", {}).get("format_name", "").split(","))
-        audio = any(stream.get("codec_type") == "audio" for stream in data.get("streams", []))
-        if run.returncode != 0 or not audio or not names & {"mp3", "wav", "flac"}:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import audio_in
+
+        if audio_in.header(files[0]) is None:
             answer({"error": "unsupported_format"})
-        answer({"seconds": float(data["format"].get("duration") or 0)})
+        answer({"seconds": audio_in.seconds(files[0])})
     else:
         answer({"error": "unknown_kind"})
 except SystemExit:

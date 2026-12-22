@@ -9,11 +9,16 @@ engine=$1
 dir=$2
 shift 2
 out=$dir/out
-mkdir -p "$out" "$dir/home"
+mkdir -p "$out" "$dir/home" "$dir/tmp"
 export HOME=$dir/home XDG_CONFIG_HOME=$dir/home/.config XDG_DATA_HOME=$dir/home/.local/share XDG_CACHE_HOME=$dir/home/.cache
 # Java takes its home from the system, not from HOME: Audiveris' Java would leave there the libraries it unpacks
 # (Tesseract and Leptonica, 14 MB) and its font list.
-export JAVA_TOOL_OPTIONS="-Duser.home=$dir/home"
+export JAVA_TOOL_OPTIONS="-Duser.home=$dir/home -Djava.io.tmpdir=$dir/tmp -XX:-UsePerfData"
+# Item L23t: the temporary files too (MT3 and Basic Pitch write the whole audio in one), so they go with the job's folder
+# also when the program is stopped halfway.
+export TMPDIR=$dir/tmp
+# Item L23t: should the container's memory end, the conversion goes, not the service.
+echo 1000 2>/dev/null > /proc/self/oom_score_adj || true
 # Item L23h2: the audio programs (Transkun, MT3) run below the score programs (homr, Audiveris), so a photo sent while a
 # long audio file converts takes most of the container's processor (queue.mjs runs the two lanes side by side).
 case $engine in transkun|mt3|basicpitch) level=19 ;; *) level=10 ;; esac

@@ -156,6 +156,17 @@ export class Jobs {
         return started;
     }
 
+    // Item L23t: a waiting job nobody asked about for keepWaitingS goes without waiting for its turn, which behind long
+    // audio files could take hours, with the person's file kept all that time. Returns how many went.
+    dropForgotten() {
+        const old = this.line.filter(j => this.now() - j.lastSeen > this.s.keepWaitingS * 1000);
+        for (const job of old) {
+            this.finish(job, 'cancelled', { reason: 'abandoned' });
+            this.onAbandoned?.(job);
+        }
+        return old.length;
+    }
+
     withTitle(job, others) {
         return this.fits({ ...job, title: true }, others);
     }

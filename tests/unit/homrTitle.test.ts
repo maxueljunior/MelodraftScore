@@ -51,6 +51,12 @@ describe.skipIf(missing)('the title and the composer homr keeps', () => {
     // Texts found above inner pages and parts of old prints; and one RapidOCR was not sure of
     const inner = ['Violin I', 'atempo', 'REFRAIN. espress.', 'sotto voce.', 'Allegro moderato.', "L'istesso tempo, il canto marcato.", 'A Robbins Publication ANCHORS'];
     expect(titles([...inner.map((text) => page(text, 'sotto voce')), [['Brdeo S one', 90, 0.35, 0.55]]])).toEqual([...inner, ''].map(() => ['', '']));
+    // (L23t) such words that lost their spaces, or with a letter read wrong
+    const glued = ['pocof', 'conmoto', 'pocorit.', 'Sihluss.', 'Moderalo', 'Andanle'];
+    expect(titles(glued.map((text) => page(text, '')))).toEqual(glued.map(() => ['', '']));
+    // but not a name that looks like one
+    const names = ['Violetta', 'Sonata', 'Canon', 'Coral', 'Tempest', 'Basso Nova', 'Organza', 'Harper', 'Partita', 'Celeste', 'Tenorio', 'Scored', 'Hornpipe', 'Tromba Blues'];
+    expect(titles(names.map((text) => page(text, 'Samuel Barber'))).map(([title]) => title)).toEqual(names);
     // but a name with such a word in it
     expect(titles([page('Adagio for Strings', 'Samuel Barber')])).toEqual([['Adagio for Strings', 'Samuel Barber']]);
   });

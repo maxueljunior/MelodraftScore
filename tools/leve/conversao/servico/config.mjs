@@ -71,6 +71,8 @@ export function settings(env = process.env) {
             // A page (homr or Audiveris) or a minute of music (begun) is one unit.
             dailyUnits: n('DAILY_UNITS', 30),
             uploadsAtOnce: n('UPLOADS_AT_ONCE', 2),
+            smallUploadBytes: n('SMALL_UPLOAD_BYTES', 8 * MiB), // (L23t: up to this size, their own places)
+            smallUploadsAtOnce: n('SMALL_UPLOADS_AT_ONCE', 6),
             minFreeDiskBytes: n('MIN_FREE_DISK_BYTES', 2048 * MiB),
         },
         // Seconds, measured on the VPS with the demos of L23a (L23b): homr 51 s for 2 pages and 86 to 88 s for 4,
@@ -111,13 +113,18 @@ export function settings(env = process.env) {
             keepMonths: n('FEEDBACK_KEEP_MONTHS', 12),
             bodyMaxBytes: 32 * 1024,
         },
+        // Item L23t: an upload is cut when nothing comes for idleS, or when after graceS it is slower than minBytesPerS.
+        slowUpload: { idleS: n('UPLOAD_IDLE_S', 30), graceS: n('UPLOAD_GRACE_S', 60), minBytesPerS: n('UPLOAD_MIN_BYTES_PER_S', 16 * 1024) },
         // A conversion is stopped when it takes this many times its estimate (and at least timeoutMinS).
         timeoutFactor: n('TIMEOUT_FACTOR', 3),
         timeoutMinS: n('TIMEOUT_MIN_S', 300),
         probeTimeoutS: n('PROBE_TIMEOUT_S', 60),
         // A result is deleted as soon as it is downloaded, or after keepResultS; the record of a job (no file, no address)
-        // after keepJobS. A queued job nobody asked about for abandonS is dropped when its turn comes.
-        keepResultS: n('KEEP_RESULT_S', 1800),
+        // after keepJobS. A queued job nobody asked about for abandonS is dropped when its turn comes, or after keepWaitingS
+        // if its turn takes longer (L23t: its files are not kept for hours). The sweeper comes each sweepS, so a result is
+        // gone within the 30 minutes the privacy page tells.
+        keepResultS: n('KEEP_RESULT_S', 1740),
+        keepWaitingS: n('KEEP_WAITING_S', 1740),
         keepJobS: n('KEEP_JOB_S', 3600),
         abandonS: n('ABANDON_S', 180),
         sweepS: n('SWEEP_S', 60),

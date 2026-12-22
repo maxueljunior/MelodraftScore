@@ -11,11 +11,13 @@
 //   node tools/leve/conversao/fila-measure.mjs livre              cancelled while running, and failing: who is next starts
 //   node tools/leve/conversao/fila-measure.mjs pior               10 pages beside 10 minutes of MT3, 10 minutes of
 //                                                                 Transkun, and uploads of 75 MB meanwhile: the peak
+//   --image=NAME  another image (default melodraft-l23q)
 //   --env K=V    a setting of config.mjs (more than one may be given); --imagem: the code of the image, not of this folder
 //
 // Needs .cache/conversao/ref/ (L23a). Writes .cache/conversao/l23q/. The container is taken away at the end.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,10 +25,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../../..');
 const ref = path.join(root, '.cache/conversao/ref');
 const out = path.join(root, '.cache/conversao/l23q');
-const IMAGE = 'melodraft-l23q';
 const NAME = 'melodraft-l23q-fila';
 const PORT = 8123;
 const args = process.argv.slice(2);
+const IMAGE = args.find(a => a.startsWith('--image='))?.slice(8) ?? 'melodraft-l23q';
 const envs = args.filter((a, i) => args[i - 1] === '--env');
 const words = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--env');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -148,6 +150,20 @@ async function livre() {
     report('livre', { cancelled: said.state, mb_before: MB(before.anon), started_after_ms: started, mb_after: peak, nothing, last, voice, container: down() });
 }
 
+// 75 MB sent again and again (item L23t): one buffer for all, by http. With fetch, Node kept each one: 11 GB at the end,
+// this computer's page file grown over what was left of its disk, and the times of the containers 25% longer.
+const HEAVY = Buffer.concat([Buffer.from('--b\r\ncontent-disposition: form-data; name="file"; filename="a.pdf"\r\n\r\n'), blank(74 * 1048576), Buffer.from('\r\n--b--\r\n')]);
+const heavy = person => new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port: PORT, path: '/jobs', method: 'POST', headers: { 'x-forwarded-for': '173.245.48.1',
+        'cf-connecting-ip': `203.0.113.${person}`, 'content-type': 'multipart/form-data; boundary=b', 'content-length': HEAVY.length } }, res => {
+        let text = '';
+        res.on('data', d => { text += d; });
+        res.on('end', () => { const b = JSON.parse(text); if (res.statusCode === 202) resolve(b); else reject(new Error(`${res.statusCode} ${b.error}`)); });
+    });
+    req.on('error', reject);
+    req.end(HEAVY);
+});
+
 async function pior() {
     // 10 pages (the piano's 4 pages and others', joined) and 10 minutes of music, made with the image's own tools
     if (!fs.existsSync(path.join(out, 'dez-cordas.mp3'))) {
@@ -162,7 +178,7 @@ async function pior() {
     const uploads = (async () => {
         let n = 0;
         while (busy) {
-            await Promise.all([10, 11].map(async p => { try { const j = await send(blank(74 * 1048576), p); await call(`/jobs/${j.id}`, p, { method: 'DELETE' }); n++; } catch (e) { console.log('  upload', e.message); } }));
+            await Promise.all([10, 11].map(async p => { try { const j = await heavy(p); await call(`/jobs/${j.id}`, p, { method: 'DELETE' }); n++; } catch (e) { console.log('  upload', e.message); } }));
             await sleep(20000);
         }
         return n;
