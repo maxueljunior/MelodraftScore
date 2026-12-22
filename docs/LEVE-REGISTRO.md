@@ -7905,18 +7905,35 @@ O usuário pediu, depois da L23j, que o Converter melhore ainda mais, e escolheu
 - **Não provado:** um iPhone de verdade; o contêiner por trás do `--converter` (provado com o serviço em Node); os conversores de verdade do serviço (L23t). O arquivo que sumiu do disco e a conexão que cai foram simulados.
 - **Testes.** `npm test`: 1360 passam, 1 pulado. `test:leve` inteiro, em dez partes: 298 de 302. Falham os três de som já conhecidos desta máquina (Mixer, Play depois de escrever, metrônomo; L23p) e um do Firefox (Tocar não começou em 60 s em `leveHeaders.spec.ts`), que passou sozinho em seguida. Novos: `leveConvert.spec.ts` (9), `leveConvertErrors.test.ts` (22), `leveServeConverter.test.ts` (2), e casos em `leveTabRecord.test.ts` e `leveConvert.test.ts`. Vistos no app de antes, pelos mesmos testes: o arquivo mandado depois de cancelar, a partitura pedida para sempre, o arquivo que sumiu travando a janela, e o Salvar morto. Os outros defeitos foram achados pela leitura e provados só no app corrigido.
 
-**Para o L23a2: o Converter no iPhone, passo a passo.** O agente antes: `docker run -d --name melodraft-l23a2 --memory 3g -p 127.0.0.1:8124:8000 melodraft-l23t`, `npm run build:leve` e `npm run iphone:leve -- --converter=http://127.0.0.1:8124`. Depois, no Safari, com o certificado já instalado (seção L7i):
+**Para o L23a2: o Converter no iPhone, passo a passo** (revisto em 2026-12-22, na preparação do L23a2: provado neste computador no endereço da rede, com o iPhone simulado no WebKit e no Chromium). O agente antes, na raiz do repositório, no PowerShell:
 
-1. Abra o Melodraft e, na faixa azul, toque em **Converter um arquivo**. Deve aparecer a janela com o selo "Em testes" e o botão **Tirar foto**.
-2. Toque em **Tirar foto**, fotografe uma página e toque em **Usar Foto**. A miniatura deve aparecer em pé, como "Página 1". Se a página recarregar ou a janela sumir, anote.
-3. Toque em **Fotografar a próxima página** e tire outra. Troque a ordem com as setas e apague uma com a lixeira.
-4. Toque em **Selecionar mais** e escolha uma foto da Fototeca. Ela deve entrar na lista, sem aviso de HEIC.
-5. Toque em **Converter**. Deve aparecer "Enviando…", depois a fila ou "Convertendo…", e a partitura abre sozinha.
-6. Toque num compasso da foto, embaixo: ele deve ficar marcado na foto e na partitura. As notas com anel são as que o app pede para conferir.
-7. Toque em **Ruim**, escreva uma frase e envie. O teclado não pode cobrir o campo, e a tela não pode dar zoom.
-8. Toque em tocar: deve sair som, também com a chave de silencioso ligada (se não sair, anote).
-9. Toque na seta de salvar, no alto. O arquivo deve ir para o app Arquivos, em Downloads; abra-o de novo no Melodraft.
-10. Converta outra foto e, durante "Convertendo…", vá para outro app por um minuto e volte. A partitura deve chegar.
-11. Converta mais uma e ligue o modo avião por 20 segundos. Deve aparecer "Sem conexão com o serviço de conversão. Tentando de novo…" e, desligado o modo avião, a partitura chega.
-12. Converta um PDF e um áudio do app Arquivos. O áudio pergunta o que está tocando.
-13. Vire o iPhone de lado na janela do Converter e com a partitura aberta: nada pode ficar cortado nem embaixo da barra do Safari.
+- A imagem: `docker build -t melodraft-converter-iphone tools/leve/conversao/servico`.
+- O contêiner tem de ver só 2 processadores, como a VPS. Sem os três `-v`, o onnxruntime conta os 16 daqui e uma página passa de 6 minutos e é cortada (`timeout`); com eles, 28 s. `.cache/conversao/l23a2/two-cpus` é um arquivo com `0-1`: `$c="$PWD\.cache\conversao\l23a2\two-cpus:/sys/devices/system/cpu"; docker run -d --name melodraft-converter-iphone --cpus 1.5 --cpuset-cpus 0,1 --memory 3g --memory-swap 3g -v "${c}/possible:ro" -v "${c}/present:ro" -v "${c}/online:ro" -e DAILY_JOBS=100 -e DAILY_UNITS=300 -p 127.0.0.1:8124:8000 melodraft-converter-iphone`.
+- O app: `npm run build:leve` e `npm run iphone:leve -- --converter=http://127.0.0.1:8124`. O npm do PowerShell perdia o `--converter` sem avisar (o app ia ao serviço publicado); corrigido no `serve.mjs`. Na janela tem de aparecer "Converter arquivo: pelo serviço deste computador".
+- A página de tempo da L23a: `node tools/leve/serve.mjs .cache/conversao/web --https --port 4184`.
+- Um PDF e um áudio para baixar no iPhone ficam em `.cache/leve/iphone/` e aparecem na página da porta 4175. O Gravador do iPhone faz `.m4a`, que o Converter não aceita.
+- Os tempos de cada conversão: `docker logs melodraft-converter-iphone`.
+
+Não apagar `.cache/leve/https/ca.*`: é a autoridade em que o iPhone já confia. No Safari, em `https://192.168.15.114:4174/`:
+
+*O essencial para o lançamento:*
+
+1. Abra o endereço e recarregue. Na faixa azul "Foto, PDF ou áudio viram partitura" tem de aparecer o selo "Em testes": é a versão nova. As letras não podem estar encavaladas.
+2. Toque em **Converter um arquivo** e em **Tirar foto**, fotografe uma página e toque em **Usar Foto**. Ela aparece em pé, como "Página 1".
+3. Toque em **Fotografar a próxima página** e tire outra. As duas ficam na lista.
+4. Toque em **Converter** e deixe a tela acesa. "Enviando o arquivo…", "Convertendo…", e a partitura abre sozinha.
+5. No quadro "Como ficou a sua partitura?", toque em **Ruim**, escreva uma frase e envie. O teclado não cobre o campo, e a tela não dá zoom. (O quadro cobre a foto: antes do passo 6 ele tem de sair.)
+6. Toque num compasso da foto, embaixo: ele fica marcado na foto e na partitura.
+7. Toque em tocar: sai som.
+8. Menu (três riscos) > **Arquivo** > **Salvar**: "… foi para os downloads". Abra-o de novo no Melodraft. (A seta do alto é Exportar, não Salvar.)
+9. Converta outra foto e, durante "Convertendo…", vá para outro app por um minuto e volte. A partitura chega.
+10. Converta um áudio: o app pergunta o que toca nele; escolha Piano.
+
+*Extra:*
+
+11. Na lista de fotos: trocar a ordem com as setas, apagar com a lixeira, e **Selecionar mais** com uma foto da Fototeca, sem aviso de HEIC.
+12. Durante "Convertendo…", modo avião por 20 segundos: "Sem conexão com o serviço de conversão. Tentando de novo…", e depois a partitura chega.
+13. Um PDF do app Arquivos.
+14. O iPhone de lado, na janela do Converter e na partitura: nada cortado.
+15. O som com a chave de silencioso ligada.
+16. O tempo da L23a: `https://192.168.15.114:4184/`, o primeiro teste, "Processador, 1 núcleo", **Medir**; baixa 155 MB e pode levar uns 15 minutos; **Copiar o resultado**. Não segura o lançamento: no celular o app sempre usa o serviço. Neste computador, 111 s, igual ao de fora do navegador.

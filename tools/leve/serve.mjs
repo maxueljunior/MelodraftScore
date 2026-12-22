@@ -204,7 +204,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = i < 0 ? 4174 : Number(args.splice(i, 2)[1]);
   const compress = !args.includes('--no-brotli');
   const https = args.includes('--https');
-  const converter = args.find((a) => a.startsWith('--converter='))?.slice('--converter='.length);
+  // (item L23a2: PowerShell's npm drops the `--` before it, and npm then keeps the option for itself, in this variable)
+  const converter = args.find((a) => a.startsWith('--converter='))?.slice('--converter='.length) ?? process.env.npm_config_converter;
   const dir = args.find((a) => !a.startsWith('--')) ?? 'dist-leve';
   const served = await serve(dir, { port, compress, https, converter });
   console.log(`${dir} at ${served.url}${compress ? ' (Brotli)' : ''}`);

@@ -1,5 +1,6 @@
 // Item L23u of docs/LEVE.md: `npm run iphone:leve -- --converter=http://127.0.0.1:8124` (tools/leve/serve.mjs), Convert file
 // on a phone of the network with a conversion service of this computer: the published one answers only the published app.
+import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -40,6 +41,18 @@ describe('the app served with a conversion service of this computer', () => {
     const { id } = (await sent.json()) as { id: string };
     await expect.poll(async () => ((await (await fetch(`${app.url}converter/jobs/${id}`)).json()) as { state: string }).state, { timeout: 10_000 }).toBe('done');
     expect(await (await fetch(`${app.url}converter/jobs/${id}/result`)).text()).toContain('<score-partwise');
+  });
+
+  // Item L23a2: PowerShell's npm drops the `--` of `npm run iphone:leve -- --converter=…`, and the app was served without it
+  it.each([
+    ['as an option', ['--converter=http://127.0.0.1:8124'], {}],
+    ['kept by npm in PowerShell', [], { npm_config_converter: 'http://127.0.0.1:8124' }],
+  ])('taken %s', async (_, args, env) => {
+    const run = spawn(process.execPath, ['tools/leve/serve.mjs', 'leve/public', '--port', '0', ...args], { env: { ...process.env, ...env } });
+    ending.push(() => run.kill());
+    let said = '';
+    run.stdout.on('data', (text) => (said += text));
+    await expect.poll(() => said, { timeout: 10_000 }).toContain('pelo serviço deste computador, http://127.0.0.1:8124');
   });
 
   it('never the published service', async () => {
