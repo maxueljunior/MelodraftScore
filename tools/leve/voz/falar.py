@@ -5,6 +5,7 @@ beat, for how well the recognizer's times give the durations back.
 import json, os, subprocess, sys, wave
 import numpy as np
 from piper import PiperVoice, SynthesisConfig
+from sala import PLACES, room
 
 work, lang, name = sys.argv[1:4]
 here = os.path.dirname(os.path.abspath(__file__))
@@ -26,26 +27,6 @@ def say(text, speed=1.0):
     audio = np.fft.irfft(spectrum, len(audio))
     n = int(len(audio) * RATE / source)
     return np.interp(np.arange(n) * source / RATE, np.arange(len(audio)), audio).astype(np.float32)
-
-
-# How strong the voice is over its echo and over the noise, in dB: the device in the hand or on the music stand, and
-# across the room
-PLACES = {'limpo': None, 'perto': (6, 20), 'longe': (-9, 15)}
-
-
-def room(audio, place):
-    if not PLACES[place]:
-        return audio
-    over_echo, over_noise = PLACES[place]
-    tail = np.exp(-np.arange(int(0.35 * RATE)) / (0.07 * RATE)) * rng.normal(size=int(0.35 * RATE))
-    tail *= np.sqrt(10 ** (-over_echo / 10) / np.sum(tail**2))
-    tail[0] += 1
-    wet = np.fft.irfft(np.fft.rfft(audio, len(audio) + len(tail)) * np.fft.rfft(tail, len(audio) + len(tail)))
-    spectrum = np.fft.rfft(rng.normal(size=len(wet)))
-    spectrum[1:] /= np.sqrt(np.arange(1, len(spectrum)))
-    noise = np.fft.irfft(spectrum, len(wet))[: len(wet)]
-    wet = wet[: len(noise)]
-    return wet + noise / np.sqrt(np.mean(noise**2)) * np.sqrt(np.mean(wet**2)) * 10 ** (-over_noise / 20)
 
 
 def kept(path):
@@ -73,7 +54,7 @@ for group in ('treino', 'prova', 'conversa'):
             for place in PLACES:
                 file = f'{out}/{group}-{i:02d}-{speed}-{place}.wav'
                 if file != clean or not os.path.exists(clean):
-                    write(file, room(audio, place))
+                    write(file, room(audio, place, RATE, rng))
                 index.append(dict(file=file, group=group, i=i, speed=speed, place=place, voice=name))
 
 # The notes said in rhythm: their durations in eighths, at three tempos
@@ -95,7 +76,7 @@ for i, rhythm in enumerate(RHYTHMS):
             audio[at: at + len(sound)] += sound[: len(audio) - at]
         for place in PLACES:
             file = f'{out}/ritmo-{i:02d}-{bpm}-{place}.wav'
-            write(file, room(audio, place))
+            write(file, room(audio, place, RATE, rng))
             index.append(dict(file=file, group='ritmo', i=i, bpm=bpm, place=place, voice=name, names=names, rhythm=rhythm))
 json.dump(index, open(f'{out}/index.json', 'w'))
 print(lang, name, len(index), 'files')
