@@ -1,6 +1,6 @@
 # Items L23d, L23d3, L23m and others: small changes to homr 1.0.0 (AGPL-3.0, https://github.com/liebharc/homr), applied after
 # pip installs it (L23m's, L23n's and L23o's are at the end: the page of a photo straightened, the title and composer,
-# where each page begins, how sure homr was of each note; and L23w's, the dots of a screen):
+# where each page begins, how sure homr was of each note; L23w's, the dots of a screen; and L23x's, the parts' names):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -506,12 +506,17 @@ _NOT_A_TITLE = set(  # Melodraft L23m2: words of the music, not of its name (wit
     mezzo forte piano pianissimo fortissimo sfz solo tutti soli pizz arco sordino capo segno coda fine dal volti subito
     simile ped pedal corda corde senza slowly slow fast moderately lively brightly medium swing marcia
     chorus refrain verse intro introduction interlude bridge vamp patter till ready ending lib
-    violin violino violine viola cello violoncello bass basso contrabass flute flauto flote oboe clarinet klarinette
-    bassoon fagott horn corno trumpet trompete cornet tromba trombone posaune tuba drums percussion timpani harp harfe arpa
-    organ orgel guitar guitarra guitare gitarre ukulele tune soprano alto tenor baritone voice voices vocal canto gesang
-    singstimme chant klavier score conductor part parts accompaniment accomp acc schluss strings 1st 2nd 3rd 4th iii the and per"""
+    tune score conductor part parts accompaniment accomp acc schluss 1st 2nd 3rd 4th iii the and per"""
     .split()
 )
+_INSTRUMENTS = set(  # Melodraft L23m2
+    """violin violino violine viola cello violoncello bass basso contrabass flute flauto flote oboe clarinet klarinette
+    bassoon fagott horn corno trumpet trompete cornet tromba trombone posaune tuba drums percussion timpani harp harfe arpa
+    organ orgel guitar guitarra guitare gitarre ukulele soprano alto tenor baritone voice voices vocal canto gesang
+    singstimme chant klavier strings"""
+    .split()
+)
+_NOT_A_TITLE |= _INSTRUMENTS
 
 
 _LOUDNESS = {"f", "ff", "p", "pp", "mf", "mp", "sf", "sfz", "fp"}  # Melodraft L23t
@@ -564,6 +569,18 @@ def _composer_name(text: str) -> str:  # Melodraft L23m
     return name
 
 
+def _is_instruction(text: str) -> bool:  # Melodraft L23x
+    """A note to the player printed over a staff, and not a title: it begins with a footnote's mark ("(*) Deixar os
+    dedos..."), or is a sentence of six words or more, most without a capital, with a comma or a period in it."""
+    import re
+
+    words = re.findall(rf"[{_LATIN}]+", text)
+    small = sum(word[0].islower() for word in words)
+    return bool(re.match(r"\\W*\\*", text)) or (
+        len(words) >= 6 and small > 0.6 * len(words) and bool(re.search(rf"[{_LATIN}][,.;:](\\s|$)", text))
+    )
+
+
 def _melodraft_title(ranked: list[TextBox], width: int, top: float) -> "_Title":  # Melodraft L23m
     import re
 
@@ -574,6 +591,7 @@ def _melodraft_title(ranked: list[TextBox], width: int, top: float) -> "_Title":
     letters = len(latin) >= 4 and not others
     room = top >= 0.13 * width
     sure = getattr(ranked[0], "sure", 1.0) >= 0.65 and letters and not _only_directions(text)
+    sure = sure and not _is_instruction(ranked[0].text)  # Melodraft L23x
     if not (tallest and sure and room):
         eprint("Title not kept:", repr(text), "tallest", tallest, "a title", sure, "room above the staffs", room)
         return _Title("")
@@ -1061,6 +1079,245 @@ MAIN_L23W = [
     preprocessed'''),
 ]
 
+# Item L23x (docs/LEVE-REGISTRO.md, L23x): homr calls every part "Voice", or "Piano" with two staves. Now the text printed
+# to the left of the first system's staffs, read by the title's reader (RapidOCR) on the first page with music, names the
+# parts, and the one of a later system gives the abbreviations. A wrong name is worse than "Voice", so a text counts only
+# at the middle of its staff, read with little doubt, and when it names an instrument or a voice in one of the languages
+# below (a lesson's or a measure's number, a tempo or a scribble does not), or when every staff of the system has such a
+# text beside it (the characters of an opera); an abbreviation only when its letters are in the name in the same order.
+# The systems are grouped before the title is read, not after, and the later pages, whose titles were dropped, are not
+# read for one any more.
+MARK_L23X = '# Melodraft L23x'
+
+NAMES = '''
+
+_PLAYERS = _INSTRUMENTS | set(  # Melodraft L23x: the instruments and voices, without accents
+    """violins violas violini viole violon violons violines violinen bratsche bratschen alti cellos violoncelli violoncelle
+    violoncelles violoncellos violoncelo violoncelos contrabasses contrabassi contrabasso contrabaixo contrabajo
+    contrebasse contrebasses kontrabass kontrabasse baixo bajo basse bassi basses flutes flauti flauta flautas floten piccolo
+    ottavino flautim flautin oboes oboi hautbois oboen clarinets clarinetto clarinetti clarinete clarinetes clarinette
+    clarinettes klarinetten bassoons fagotto fagotti fagote fagotes fagot basson bassons fagotte contrabassoon kontrafagott
+    horns corni cor cors trompa trompas horner trumpets trombe trompeta trompetas trompette trompettes trompeten
+    cornets cornetto corneta kornett flugelhorn fliscorne trombon trombones tromboni posaunen tubas euphonium bombardino saxophone
+    saxophones sax saxofone saxofono saxofon saxophon tympani timpano pauken timpanos marimba xylophone vibraphone glockenspiel celesta harpa
+    harpe piano pianoforte
+    fortepiano keyboard cravo harpsichord cembalo clavecin clave organo orgao orgue accordion acordeao akkordeon
+    guitars violao violoes chitarra banjo mandolin mandolino bandolim lute sopranos altos tenors tenore tenori tenores contralto alt fiddle
+    contraltos mezzo baritono barytono baryton bariton baritones bas sopran sopranes voz vozes voces voix voce voci stimme
+    coro choir chor choeur melody melodia melodie recorder recorders blockflote cavaquinho ob fl picc cl
+    clar kl klar bsn bn fg fag hn hr cor tpt trp tr tbn trb pos tba tb timp pk hrp gtr pno pf vln vlns vl vn vni viol
+    vla vlas va br vc vcl vcs vlc cb cbs db kb sop ten bar mar xyl vib glock cel org acc euph"""
+    .split()
+)
+# The app opens a part of one of these names with a drum's staff, where the notes homr read change places: no name
+_DRUMS = set(
+    """drum drums drumset percussion percussao percusion percussioni percussione perc bateria batteria batterie schlagzeug
+    schlagwerk snare caixa cymbal cymbals triangle triangulo triangolo tambourine tamburo tambor tam gong bongo bongos conga timbales
+    congas claves cowbell maracas cajon guiro shaker castanets kit block blocks tom toms""".split()
+)
+# what a name may have beside an instrument: which one, in what key
+_BESIDE = set("in e et und y and the 1st 2nd 3rd 4th i ii iii iv v vi a b bb c d eb f g h es as si sib mi mib la do fa".split())
+
+
+def _name_words(text: str) -> list[str]:  # Melodraft L23x
+    import re
+    import unicodedata
+
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+    return re.findall(r"[a-z]+|[0-9]+", plain)
+
+
+def _part_name(text: str, sure: float, short: bool = False) -> str:  # Melodraft L23x
+    """The name of a part in the text beside its staff, or none."""
+    import re
+
+    text = " ".join(text.split()).strip(" ,;:-_|'")
+    # "Violin l" and "Violinll" for "Violin I" and "Violin II"
+    numeral = re.fullmatch(rf"([{_LATIN}]+\\.?) ?([Il|]{{1,3}})", text)
+    if numeral and "".join(_name_words(numeral[1])) in _PLAYERS and "".join(_name_words(text)) not in _PLAYERS:
+        text = f"{numeral[1]} {'I' * len(numeral[2])}"
+    words = _name_words(text)
+    foreign = any(letter.isalpha() and not re.match(rf"[{_LATIN}]", letter) for letter in text)
+    if not words or foreign or not _DRUMS.isdisjoint(words) or len(text) > 40 or not (text[0].isupper() or text[0].isdigit()):
+        return ""
+    if any(word.isdigit() and not 1 <= int(word) <= 8 for word in words):
+        return ""  # a lesson's number, or "Fl.12" for "Fl. 1 2"
+    text = re.sub(r"\\b([ABDEG])b\\b", "\\\\1\u266d", text)  # "Bb Trumpet"
+    text = re.sub(r"\\.(?=\\w)", ". ", text)  # "Cl.1"
+    if short:
+        text = re.sub(r"^([FKV])I(?![A-Za-z])", r"\\1l", text)  # "VI. 1" and "KI." for "Vl. 1" and "Kl."
+        return text if sure >= 0.6 and len(text) <= 12 else ""
+    others = [word for word in words if word not in _PLAYERS and word not in _BESIDE and not word.isdigit()]
+    if not any(word in _PLAYERS for word in words) or sure < (0.9 if others else 0.8) or any(map(_is_direction, others)):
+        return ""
+    return text
+
+
+def _short_name(text: str, sure: float, name: str) -> str:  # Melodraft L23x
+    """The abbreviation read beside a later system, when it is one of this name: "Vln. I" of "Violin I"."""
+    short = _part_name(text, sure, short=True)
+    letters, whole = "".join(_name_words(short)), "".join(_name_words(name))
+    left = iter(whole)
+    if not letters or letters[0] != whole[0] or not all(letter in left for letter in letters):
+        return ""
+    return short
+
+
+def _names_from(first: list[tuple[str, float]], later: list[tuple[str, float]]) -> list[tuple[str, str]]:  # Melodraft L23x
+    """The name and the abbreviation of each part ("" without one), from the texts beside a system and a later one."""
+    names = [_part_name(text, sure) for text, sure in first]
+    words = ["".join(_name_words(text)) for text, _ in first]
+    if "".join(words) in ("satb", "sab", "ssa", "ssaa", "ttbb"):
+        names = [text for text, _ in first]  # a page from inside a choral score: the voices by their letters
+    elif len(first) > 1 and all(
+        sure >= 0.95 and text[:1].isupper() and len(word) >= 3 and word.isalpha() and not _only_directions(text)
+        and _DRUMS.isdisjoint(_name_words(text))
+        for (text, sure), word in zip(first, words, strict=True)
+    ):
+        names = [name or text for name, (text, _) in zip(names, first, strict=True)]
+    short = [_short_name(text, sure, name) if name else "" for name, (text, sure) in zip(names, later, strict=True)]
+    return list(zip(names, short, strict=True))
+
+
+def _texts_beside(image: np.ndarray, staffs: list[Staff]) -> list[tuple[str, float]]:  # Melodraft L23x
+    """The text to the left of each staff of a system, at its middle, and how sure RapidOCR was of it."""
+    none = [("", 0.0)] * len(staffs)
+    unit = float(np.median([staff.average_unit_size for staff in staffs]))
+    lines = [staff.grid[0].y for staff in staffs]  # the staff's lines where it begins
+    edges = [float(staff.min_x) for staff in staffs]
+    top, bottom = max(0, int(lines[0][0] - 3 * unit)), int(lines[-1][-1] + 3 * unit)
+    if min(edges) < 2 * unit:
+        return none
+    beside = image[top:bottom, : int(max(edges))].copy()
+    # in a photo the staffs begin one further than the other: what is past each one's beginning is music
+    begins = np.interp(np.arange(beside.shape[0]) + top, [(line[0] + line[-1]) / 2 for line in lines], edges)
+    music = np.arange(beside.shape[1])[None, :] > begins[:, None]
+    beside[music] = np.median(beside.reshape(-1, beside.shape[2]), axis=0)
+    read = _reader(beside)
+    if not isinstance(read, RapidOCROutput) or read.boxes is None or read.txts is None:
+        return none
+    texts = [TextBox(text, box) for box, text in zip(read.boxes, read.txts, strict=True)]
+    for text, score in zip(texts, read.scores or (), strict=False):
+        text.sure = score
+    texts = [text for text in _merge_texts(texts) if unit <= text.height <= 6 * unit]
+    found = []
+    for staff, line in zip(staffs, lines, strict=True):
+        reach = 0 if staff.is_grandstaff else 1.5 * unit
+        own = [text for text in texts if line[0] - reach <= top + (text.top + text.bottom) / 2 <= line[-1] + reach]
+        own.sort(key=lambda text: text.top)
+        if own and abs(top + (own[0].top + own[-1].bottom) / 2 - (line[0] + line[-1]) / 2) <= 2.5 * unit:
+            sure = min(getattr(text, "sure", 1.0) for text in own)
+            found.append((" ".join(text.text.strip() for text in own), float(sure)))
+        else:
+            found.append(("", 0.0))
+    return found
+
+
+def _read_names(debug: Debug, systems: list[list[Staff]]) -> list[tuple[str, str]]:  # Melodraft L23x
+    """The parts' names, when the first system has every part: then its staffs are the parts, in this order."""
+    most = max(len(staffs) for staffs in systems)
+    if len(systems[0]) != most:
+        return []
+    first = _texts_beside(debug.original_image, systems[0])
+    if not any(text for text, _ in first):
+        return []
+    later = next((staffs for staffs in systems[1:] if len(staffs) == most), None)
+    names = _names_from(first, _texts_beside(debug.original_image, later) if later else [("", 0.0)] * most)
+    eprint("Texts beside the staffs:", first, "the parts' names:", names)
+    return names
+
+
+def _detect_title_and_names(debug: Debug, top_staff: Staff, systems: list[list[Staff]]) -> "_Title":  # Melodraft L23x
+    found = _detect_title_task(debug, top_staff)
+    title = _Title(found)
+    title.composer = getattr(found, "composer", "")
+    try:
+        title.names = _read_names(debug, systems)
+    except Exception as e:  # noqa: BLE001 (a score without the parts' names, not without its title)
+        eprint("The names of the parts could not be read:", repr(e))
+    return title
+'''
+
+TITLE_DETECTION_L23X = [
+    ('\n\ndef download_ocr_weights() -> None:', NAMES + '\n\ndef download_ocr_weights() -> None:'),
+    ('def detect_title(debug: Debug, top_staff: Staff) -> Future[str]:\n',
+     'def detect_title(debug: Debug, top_staff: Staff, systems: list[list[Staff]]) -> Future[str]:  # Melodraft L23x\n'),
+    ('    return _executor.submit(_detect_title_task, debug, top_staff)\n',
+     '    return _executor.submit(_detect_title_and_names, debug, top_staff, systems)  # Melodraft L23x\n'),
+    ('    composer = ""\n\n\n_LATIN', '    composer = ""\n    names: tuple = ()  # Melodraft L23x\n\n\n_LATIN'),
+]
+
+MAIN_L23X = [
+    ('''    if config.title_detection:
+        title_future = detect_title(debug, staffs[0])
+    else:
+        title_future = Future()
+        title_future.set_result("")
+
+    multi_staffs = group_staffs(single.predictions, staffs)
+''', '''    multi_staffs = repair_systems(debug, group_staffs(single.predictions, staffs))  # Melodraft L23x: before the title
+    if config.title_detection:
+        title_future = detect_title(debug, staffs[0], [row.staffs for row in multi_staffs])
+    else:
+        title_future = Future()
+        title_future.set_result("")
+'''),
+    ('        multi_staffs = repair_systems(debug, multi_staffs)\n',
+     '        if config.read_staff_positions:  # Melodraft L23x: the others were repaired before the title\n'
+     '            multi_staffs = repair_systems(debug, multi_staffs)\n'),
+    ('            xml_paths.append(xml_path)\n',
+     '            xml_paths.append(xml_path)\n'
+     '            config.title_detection = False  # Melodraft L23x: a score has the title and the names of its first page\n'),
+]
+
+# The instrument by its name too, only of those which sound as they are written: homr writes no transposition.
+MUSIC_XML_L23X = [
+    ('def _part_metadata(', '''_SOUNDS = {  # Melodraft L23x: MusicXML's sound, the MIDI program (from 1), and the names, without accents
+    ("voice.soprano", 53): "soprano", ("voice.alto", 53): "alto contralto", ("voice.tenor", 53): "tenor tenore",
+    ("voice.bass", 53): "bass basso baixo bajo basse",
+    ("strings.violin", 41): "violin violins violino violine violon violini violines",
+    ("strings.viola", 42): "viola violas bratsche", ("strings.cello", 43): "cello violoncello violoncellos violoncelo violoncelle",
+    ("wind.flutes.flute", 74): "flute flutes flauta flauto flote", ("wind.reed.oboe", 69): "oboe oboes hautbois",
+    ("wind.reed.bassoon", 71): "bassoon bassoons fagott fagote fagotto basson",
+    ("brass.trombone", 58): "trombone posaune", ("brass.tuba", 59): "tuba",
+}
+
+
+def name_parts(part_list: ET.Element, names: list[tuple[str, str]]) -> None:  # Melodraft L23x
+    """The names read beside the first system, when there is one for each part; a part without one stays as it was."""
+    from homr.title_detection import _name_words  # noqa: PLC0415
+
+    parts = part_list.findall("score-part")
+    if len(parts) != len(names):
+        return
+    words = [[word for word in _name_words(name) if not word.isdigit() and word not in ("i", "ii", "iii", "iv")] for name, _ in names]
+    choir = any(word in (["soprano"], ["tenor"], ["tenore"]) for word in words)
+    for part, (name, short), its in zip(parts, names, words, strict=True):
+        if not name:
+            continue
+        written = part.find("part-name")
+        written.text = name
+        if short:
+            abbreviation = ET.Element("part-abbreviation")
+            abbreviation.text = short
+            part.insert(list(part).index(written) + 1, abbreviation)
+        part.find("score-instrument/instrument-name").text = name
+        sound = part.find("score-instrument/instrument-sound")
+        if sound.text != "voice" or len(its) != 1:  # ("Bass Clarinet" is no bass)
+            continue
+        for (its_sound, program), known in _SOUNDS.items():
+            # ("Alto" and "Bass" are voices only next to a soprano or a tenor)
+            if its[0] in known.split() and (choir or not its_sound.startswith("voice.")):
+                sound.text = its_sound
+                part.find("midi-instrument/midi-program").text = str(program)
+
+
+def _part_metadata('''),
+    ('    root.append(build_part_list([part.has_two_staves for part in parts]))\n',
+     '    root.append(build_part_list([part.has_two_staves for part in parts]))\n'
+     '    name_parts(root[-1], getattr(title, "names", ()))  # Melodraft L23x\n'),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order
 STEPS = [
     ('staff_parsing.py', 'def _assign_parts_by_clef(', REPLACEMENTS),
@@ -1082,6 +1339,9 @@ STEPS = [
     ('main.py', MARK_L23T, MAIN_L23T),
     ('color_adjust.py', MARK_L23W, COLOR_ADJUST_L23W),
     ('main.py', MARK_L23W, MAIN_L23W),
+    ('title_detection.py', 'def _part_name(', TITLE_DETECTION_L23X),
+    ('main.py', MARK_L23X, MAIN_L23X),
+    ('music_xml_generator.py', MARK_L23X, MUSIC_XML_L23X),
 ]
 
 

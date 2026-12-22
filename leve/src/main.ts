@@ -616,7 +616,7 @@ async function openFile(
   const names = importsWithNames(suffix) ? giveInstrumentTexts(engine).catch(() => {}) : null;
   try {
     const bytes = await file.arrayBuffer();
-    const kept = bytes.slice(0);
+    let kept = bytes.slice(0);
     await ready;
     await names;
     // Preferences > Import as they are now (item L4e); the tab keeps them, to open the file the same way again
@@ -640,6 +640,26 @@ async function openFile(
         got = await send(kept.slice(0), false);
       }
       if ('needsNames' in got) throw new Error(`could not open ${name}`);
+      // Item L23x: a score from a photo or a PDF whose original systems do not fit in our page's width, opened again so
+      // that none leaves a measure alone, stretched over a line; the tab and the recent list keep that version
+      if (converted && original) {
+        const xml = new TextDecoder().decode(kept);
+        const { SYSTEMS, fitSystems } = await import('./fitSystems');
+        let last = xml;
+        const fitted = await fitSystems(xml, async (version) => {
+          if (version !== last) {
+            const again = await send(new TextEncoder().encode(version).buffer as ArrayBuffer, false);
+            if ('needsNames' in again) throw new Error(`could not open ${name}`);
+            got = again;
+            last = version;
+          }
+          return askLines(SYSTEMS);
+        });
+        if (fitted !== xml) {
+          kept = new TextEncoder().encode(fitted).buffer as ArrayBuffer;
+          file = new File([kept], name, { type: file.type });
+        }
+      }
       heldByEngine(got.held);
       return got;
     });
@@ -3190,7 +3210,8 @@ const convertHost: import('./convertFile').ConvertHost = {
   open: async (file, from) => {
     const id = `convert\u0000${file.name}\u0000${Date.now()}`;
     // Item L23n: what it was converted from, next to it (without it when the pane does not come)
-    const original = from && (await loadOriginal().then(({ makeOriginal }) => makeOriginal(from.files, from.kind), () => undefined));
+    // (item L23x: its places from the file as it came, whose breaks are the original's systems; openFile may take them out)
+    const original = from && (await loadOriginal().then(async ({ makeOriginal }) => makeOriginal(from.files, from.kind, await file.arrayBuffer()), () => undefined));
     // Item L23o: and the notes the converter was least sure of, to check
     const review = await loadReview(file).catch(() => undefined);
     await openFile(file, file.name, id, Date.now(), undefined, undefined, false, undefined, true, original, review);
@@ -3577,6 +3598,19 @@ originalButton.addEventListener('click', () => setOriginalOpen(!current?.origina
 // it and opens it again.
 let doubtBar: import('./doubtBar').DoubtBar | null = null;
 const doubtsButton = $<HTMLButtonElement>('#rail-doubts');
+/** The plugins' interface's request for a script that answers in `out` (doubtNotes.ts, fitSystems.ts). */
+const askArgs = (source: string) => JSON.stringify({ source: '', func: '__leveAsk', accept: source, ids: { out: { value: null } } });
+/** Item L23x: a script's numbers about the score just opened, before it has a tab; null when it could not answer. */
+async function askLines(source: string): Promise<number[] | null> {
+  try {
+    const result = await engine.request('action', { code: 'plugin-run', args: askArgs(source), view: view.noteInputView(), errors: errorsState() });
+    const value = (result.pluginIds?.out as { value?: unknown } | undefined)?.value;
+    return Array.isArray(value) ? (value as number[]) : null;
+  } catch (error) {
+    if (engineRestarted(error)) throw error;
+    return null;
+  }
+}
 /** A look at the score by the plugins' interface (leveplugins.cpp), or a selection by it, in turn with the actions; null
  *  when it can't be: another score, a part, or a text being edited, which it would end. */
 function askScore(source: string, select = false): Promise<unknown> {
@@ -3585,8 +3619,7 @@ function askScore(source: string, select = false): Promise<unknown> {
     if (!score || score !== current || score.parts.view >= 0 || view.textShown) return null;
     await currentInEngine();
     if (score !== current || inEngineScore() !== score) return null;
-    const args = JSON.stringify({ source: '', func: '__leveAsk', accept: source, ids: { out: { value: null } } });
-    const result = await engine.request('action', { code: 'plugin-run', args, view: view.noteInputView(), errors: errorsState() });
+    const result = await engine.request('action', { code: 'plugin-run', args: askArgs(source), view: view.noteInputView(), errors: errorsState() });
     if (score !== current) return null;
     if (result.edit) notationEdited(score, result.edit.op, result.edit.shown);
     if (select) applySelection(result.selection);
@@ -7804,6 +7837,8 @@ Object.assign(window, {
     await switching;
     for (const key of [...engineKept]) heldByEngine((await engine.request('drop', { key })).held);
   },
+  // Item L23x: what a script of the plugins' interface answers about the score shown (where fitSystems.ts laid it out)
+  leveAsk: (source: string) => askScore(source),
   // Item L9r2: a command run as its button or menu item runs it, for the actions without a key whose buttons the
   // toolbar hides (rhythm, real-time and insert), for tools/leve/check-note-input-app.mjs
   leveCommand: (code: string) => {

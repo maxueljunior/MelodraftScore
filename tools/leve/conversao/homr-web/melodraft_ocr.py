@@ -119,21 +119,21 @@ def _reader(models: str) -> object:
 
 def read_titles(models: str) -> None:
     """homr's detect_title from here on: read at once (Pyodide has no threads), and only on the first page with music,
-    whose title is the one the score of all the pages gets. A title that cannot be read is no title: the score goes on.
-    The models are let go before the notes are read, which takes far more memory."""
+    whose title, and names of the parts (item L23x), are those the score of all the pages gets. A title that cannot be
+    read is no title: the score goes on. The models are let go before the notes are read, which takes far more memory."""
     import homr.main as hm
     import homr.title_detection as td
 
     read = False
 
-    def detect_title(debug: object, top_staff: object) -> Future:
+    def detect_title(debug: object, top_staff: object, systems: object) -> Future:
         nonlocal read
         title = ''
         if not read:
             read = True
             try:
                 td._reader = _reader(models)
-                title = td._detect_title_task(debug, top_staff)
+                title = td._detect_title_and_names(debug, top_staff, systems)
             except Exception as error:  # noqa: BLE001
                 hm.eprint('The title could not be read:', repr(error))
             finally:

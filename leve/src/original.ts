@@ -20,9 +20,14 @@ export interface Original extends Followed {
   /** Read from the MusicXML the first time; null when it has no positions. */
   places?: Places | null;
 }
-export const makeOriginal = (files: File[], kind: 'pdf' | 'image'): Original => ({
+const placesOf = (xml: ArrayBuffer, kind: 'pdf' | 'image', count: number): Places | null =>
+  readPlaces(new TextDecoder().decode(xml), kind === 'image' && count === 1);
+/** `xml`: the score as the converter wrote it, before fitSystems.ts changed its line breaks, which say where the systems
+ *  of the original begin. */
+export const makeOriginal = (files: File[], kind: 'pdf' | 'image', xml?: ArrayBuffer): Original => ({
   files,
   kind,
+  places: xml && placesOf(xml, kind, files.length),
   open: true,
   zoom: 1,
   scroll: [0, 0],
@@ -136,7 +141,7 @@ export class OriginalPane {
     document.querySelector<HTMLElement>('.app')!.toggleAttribute('data-original', !!original);
     if (!original) return;
     if (original.places === undefined) {
-      original.places = xml ? readPlaces(new TextDecoder().decode(xml), original.kind === 'image' && original.files.length === 1) : null;
+      original.places = xml ? placesOf(xml, original.kind, original.files.length) : null;
     }
     const others = original.files.length - 1;
     this.name.textContent = others ? `${original.files[0].name} +${others}` : original.files[0].name;

@@ -642,10 +642,10 @@ describe('the image Coolify builds', () => {
     const dir = 'tools/leve/conversao/servico';
     const names = ['homr.txt', 'transkun.txt', 'mt3.txt', 'basicpitch.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs',
       'queue.mjs', 'feedback.mjs', 'probe.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py', 'audio_in.py', 'confidence.py'];
-    // The files of each packed line (L23t), by where they go: the tar read back, block by block
+    // The files of each packed line (L23t; with Brotli since L23x), by where they go: the tar read back, block by block
     const packed = new Map<string, { body: string; mode: string }>();
-    for (const [, data, to] of text.matchAll(/echo '([A-Za-z0-9+/=]+)' \| base64 -d \| tar -xz --no-same-owner -C (\S+\/)$/gm)) {
-      const tar = zlib.gunzipSync(Buffer.from(data, 'base64'));
+    for (const [, data, to] of text.matchAll(/echo '([A-Za-z0-9+/=]+)' \| base64 -d \| node -e "[^"]+" \| tar -x --no-same-owner -C (\S+\/)$/gm)) {
+      const tar = zlib.brotliDecompressSync(Buffer.from(data, 'base64'));
       const str = (from: number, size: number) => tar.subarray(from, from + size).toString('latin1').replace(/\0.*$/s, '');
       for (let at = 0; tar[at];) {
         const size = parseInt(str(at + 124, 12), 8);

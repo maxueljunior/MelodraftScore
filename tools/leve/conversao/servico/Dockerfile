@@ -27,6 +27,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 # Audiveris: its .deb is unpacked (its install script fails in Docker).
 RUN curl -fsSL -o /tmp/a.deb https://github.com/Audiveris/audiveris/releases/download/5.11.0/Audiveris-5.11.0-ubuntu24.04-x86_64.deb \
     && dpkg-deb -x /tmp/a.deb / && rm -f /tmp/a.deb && test -x /opt/audiveris/bin/Audiveris
+# Node here, before the first files: Coolify's version of this text has them packed, and Node unpacks them (deploy.mjs).
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY homr.txt transkun.txt homr_patch.py mt3.txt /tmp/
 # homr and its models (downloaded here, once: --init). homr_patch.py (L23d): staffs hidden in some systems, told apart
 # by their clefs; (L23d3) a thin bar line through a grand staff which the transformer didn't read; (L23m) the page of a
@@ -45,7 +47,6 @@ RUN python3 -m venv /opt/uv && /opt/uv/bin/pip install --no-cache-dir uv==0.14.0
     && /opt/mt3/bin/pip install --no-cache-dir torch==2.5.1+cpu --index-url https://download.pytorch.org/whl/cpu \
     && /opt/mt3/bin/pip install --no-cache-dir -r /tmp/mt3.txt && rm -rf /opt/uv /root/.cache
 COPY --from=mt3src /mr-mt3 /opt/mt3/src
-COPY --from=node /usr/local/bin/node /usr/local/bin/node
 # /feedback: what went wrong, in words (L23g); a volume of Coolify there keeps it from one image to the next.
 RUN useradd --create-home conv && mkdir /work /feedback && chown conv /work /feedback && chmod 700 /feedback
 # Item L23k: librosa's code compiled by numba once, here, for MT3's runs (run-engine.sh gives them NUMBA_CACHE_DIR):

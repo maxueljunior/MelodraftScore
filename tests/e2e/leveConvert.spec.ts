@@ -283,6 +283,8 @@ test.describe('light version, Convert file with the service', () => {
     await question.getByRole('button', { name: T.retry }).click();
     // Sent again as it was, without choosing nor photographing anything again; and the service restarts in the middle
     await expect.poll(posted, { timeout: 20_000 }).toBe(2);
+    // (only once it converts: the photos still being read, their folder gone, would be refused as files that do not open)
+    await expect(status(on)).toHaveText(T.converting, { timeout: 20_000 });
     await service!.close();
     const old = work;
     serve();

@@ -61,6 +61,19 @@ describe.skipIf(missing)('the title and the composer homr keeps', () => {
     expect(titles([page('Adagio for Strings', 'Samuel Barber')])).toEqual([['Adagio for Strings', 'Samuel Barber']]);
   });
 
+  // Item L23x: an exercise's note to the player, over the staff
+  it('gives none for an instruction over the staff', () => {
+    const notes = [
+      '(*) Mantener el arco siempre recto, sin levantar el codo. 4',
+      '* Repeat each bar four times',
+      'Conte em voz alta enquanto toca, sem parar nas barras.',
+      'Play the first line slowly; then repeat it with a lighter bow.',
+    ];
+    expect(titles(notes.map((text) => page(text, '')))).toEqual(notes.map(() => ['', '']));
+    const songs = ['If You Knew Susie, Like I Knew Susie', 'Nobody knows the trouble I see', "'Taint So, Honey, 'Taint So", 'Sonata in C, Op. 2', '(I Want To) Go Home', 'Ein feste Burg ist unser Gott'];
+    expect(titles(songs.map((text) => page(text, 'Samuel Barber'))).map(([title]) => title)).toEqual(songs);
+  });
+
   it('takes the name alone as the composer', () => {
     const names = ['par MAURICE STRAKOSCH', 'Théodore Lack.Op. 12', 'Ludwig van Beethoven', 'Vieille chanson française', 'Music by HARRY ROSEY', 'Words by ALEX SULLIVAN'];
     expect(titles(names.map((name) => page('A Song', name))).map(([, composer]) => composer))

@@ -7,6 +7,7 @@ import { chromium, expect, firefox, webkit, type Locator, type Page } from '@pla
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { preview, type PreviewServer } from 'vite';
 import { test } from './leveCsp';
+import { SYSTEMS } from '../../leve/src/fitSystems';
 
 const TRIUMPH = 'tests/fixtures/canvas/triumph.mscz';
 const SECOND = 'tests/fixtures/playback/repeats.mscz';
@@ -560,11 +561,15 @@ test.describe('light version', () => {
       if (!phone) {
         // (a computer's Select opens its files, not a camera)
         await expect(tip).toBeHidden();
+        // (item L23x: a photo of a computer's screen comes out worse; here, in what is said of the images)
+        await dialog.getByRole('button', { name: 'Requisitos do arquivo' }).click();
+        await expect(dialog.locator('.cv-req-screen')).toHaveText('Fotografar a tela do computador pode sair pior: prefira o papel ou escolha o próprio arquivo (PDF ou imagem).');
+        await expect(dialog.locator('.cv-req-screen')).toBeVisible();
         await page.close();
         continue;
       }
       await expect(tip).toBeVisible();
-      await expect(tip).toHaveText('Vai tirar uma foto? Pegue a página inteira, segure o celular bem em cima dela e procure boa luz.');
+      await expect(tip).toHaveText('Vai tirar uma foto? Pegue a página inteira, segure o celular bem em cima dela e procure boa luz. Fotografar a tela do computador pode sair pior: prefira o papel ou escolha o próprio arquivo (PDF ou imagem).');
       // Three photos of a page drawn here: a good one, a dark one, and one whose staffs run out of its right edge
       const photos = await page.evaluate(async () => {
         const draw = async (paper: number, ink: number, table: number, right: number) => {
@@ -949,6 +954,23 @@ test.describe('light version', () => {
     await page.getByRole('tab', { name: /foto/ }).click();
     await expect(pane).toContainText('foto.png');
     await expect(pane.locator('.or-page img')).toHaveCount(1);
+    // Item L23x: two systems of six measures, a little wider than our page: the staff gets smaller, and no measure is left
+    // alone on a line; the pane keeps the original's places
+    const wide = `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><defaults/><part-list><score-part id="P1"><part-name>Soprano</part-name></score-part></part-list><part id="P1">${Array.from({ length: 12 }, (_, m) => {
+      const notes = Array.from({ length: 6 }, (__, n) => `<note><pitch><step>${'CDEFGA'[n]}</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type><staff>1</staff><!-- imgpos: ${100 + (m % 6) * 140 + n * 15}, ${m < 6 ? 300 : 800} --></note>`).join('');
+      const first = m ? '' : '<attributes><divisions>2</divisions><time><beats>3</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>';
+      return `<measure number="${m + 1}">${m === 6 ? '<print new-system="yes"/>' : ''}${first}${notes}</measure>`;
+    }).join('')}</part></score-partwise>`;
+    await convert(photoFile, wide);
+    await expect(pane).toHaveAttribute('data-state', 'ready');
+    const lines = () => page.evaluate((ask) => (window as unknown as { leveAsk(source: string): Promise<number[]> }).leveAsk(ask), SYSTEMS);
+    await expect.poll(async () => (await lines())?.slice(1)).toEqual([0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
+    const space = ((await lines())[0] / 1200) * 25.4;
+    expect(space).toBeLessThan(1.74);
+    expect(space).toBeGreaterThan(1.39);
+    await press(170, 800);
+    await expect(page.locator('#status')).toContainText('Compasso inicial: 7');
+
     // A score that was not converted has none
     await page.locator('#file').setInputFiles(TRIUMPH);
     await expect(pane).toBeHidden();

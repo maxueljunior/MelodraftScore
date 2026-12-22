@@ -502,6 +502,13 @@ function requirements(category: Category | null): HTMLElement {
     section.append(h, ul);
     list.append(section);
   }
+  // Item L23x: that a photo of a computer's screen comes out worse (on a phone the drop area's tip says it, not this too)
+  if (category !== 'pdf' && category !== 'audio') {
+    const screen = document.createElement('p');
+    screen.className = 'cv-req-screen';
+    screen.textContent = ct('screenTip');
+    list.append(screen);
+  }
   wrap.append(toggle, list);
   return wrap;
 }
@@ -524,7 +531,8 @@ function renderSelect(): void {
   const tip = document.createElement('p');
   tip.className = 'cv-zone-tip';
   tip.innerHTML = CAMERA_ICON;
-  tip.append(ct('photoTip'));
+  // (item L23x: and that a photo of a computer's screen comes out worse; in a script without spaces, none between the two)
+  tip.append(`${ct('photoTip')}${/^(ja|zh)/.test(langTag) ? '' : ' '}${ct('screenTip')}`);
   const input = filePicker(true, ALL_SUFFIXES);
   // Item L23r: on a phone or tablet the camera first, then Select for what is already there
   const shoot = hasCamera() ? cameraButton(ct('takePhoto'), 'btn primary cv-shoot') : null;

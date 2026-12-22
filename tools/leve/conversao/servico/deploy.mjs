@@ -26,9 +26,11 @@ const LIMITS = { limits_cpus: '1.5', limits_memory: '3g', limits_memory_swap: '3
 
 // Item L23h2: files larger than this go packed (a RUN that unpacks them), so the Dockerfile stays under the command line
 // Coolify writes it with: Linux takes 128 KiB (131,072 bytes) in one argument, and the whole goes there in base64. The
-// smaller ones stay readable, as heredocs. Item L23t: the files of one COPY line go in one tar.gz, not each in its own:
-// what they have in common is written once (125 KB became 112 KB).
+// smaller ones stay readable, as heredocs. Item L23t: the files of one COPY line go in one tar, not each in its own:
+// what they have in common is written once (125 KB became 112 KB). Item L23x: packed with Brotli, not gzip, which Node
+// unpacks in the image (125 KB became 110 KB).
 export const PACK_OVER = 3000;
+const UNPACK = `node -e "process.stdin.pipe(require('zlib').createBrotliDecompress()).pipe(process.stdout)"`;
 
 // A tar (ustar) of the files: { name, body, mode }. No owner and no date, so the same files give the same line, and
 // Docker's cache of it.
@@ -60,8 +62,9 @@ export function inlineDockerfile() {
         const mode = /--chmod=(\S+)/.exec(m[1])?.[1];
         const files = m[2].split(/\s+/).map(name => ({ name, mode, body: fs.readFileSync(path.join(here, name), 'utf8').replace(/\r\n/g, '\n') }));
         if (files.reduce((sum, f) => sum + Buffer.byteLength(f.body), 0) > PACK_OVER) {
-            const packed = zlib.gzipSync(tar(files), { level: 9 }).toString('base64');
-            return `RUN mkdir -p ${m[3]} && echo '${packed}' | base64 -d | tar -xz --no-same-owner -C ${m[3]}`;
+            const all = tar(files);
+            const packed = zlib.brotliCompressSync(all, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_LGWIN]: 24, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: all.length } }).toString('base64');
+            return `RUN mkdir -p ${m[3]} && echo '${packed}' | base64 -d | ${UNPACK} | tar -x --no-same-owner -C ${m[3]}`;
         }
         return files.map(({ name, body }) => {
             const end = 'L23B_END_OF_' + name.replace(/\W/g, '_').toUpperCase();
