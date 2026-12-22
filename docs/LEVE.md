@@ -73,6 +73,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 
 *Melhorias pedidas pelo usuário em 2026-12-21; detalhe: registro, "Pedido do usuário: as melhorias do Converter arquivo".*
 
+- [ ] **L23w. A foto grande e a foto de uma tela [Fable]** (teste do usuário no iPhone, 2026-12-22): a foto de 12 MP de um monitor saiu com 28% das notas; a mesma, suavizada e com metade do tamanho, 100%. Preparar a foto antes do homr, nos dois caminhos, sem piorar as da L23m; publicar o serviço de novo no L23p.
 - [ ] **L23a2. O tempo da L23a num iPhone (com o usuário) [Opus]**: com a página de teste da L23a (registro, L23a) e o passo a passo do Converter (registro, L23u: antes, o serviço num contêiner daqui), pela rede local, antes do L23p.
 - [ ] **L23p. Pôr no ar o L23 inteiro, de uma vez [Opus]**: só depois de todos os itens acima, também o L23a2 (decisão do usuário em 2026-12-21: tudo logo da primeira vez); os 4 testes de som do `test:leve` que falham aqui (registro, L23a4 e L23n): corrigir ou provar que é só desta máquina; `npm run test:linux`; o serviço já está no ar (L23v): `deploy.mjs` de novo só se `servico/` mudar; push no `main` (`docs/PUBLICAR.md`) e conferir. A L63 e a L64 da landing vão juntas.
 - [ ] **L23a6. O tamanho do conversor em `app.melodraft.com` depois do L23p [Sonnet]**: `node tools/leve/conversao/homr-download-measure.mjs https://app.melodraft.com`, uns 99,7 MB, e o `content-encoding: br` dos modelos (L23a5).
