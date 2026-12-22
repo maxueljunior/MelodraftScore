@@ -6,9 +6,9 @@
 import type { HomrAnswer, HomrRequest } from './homrTypes';
 
 /** What the frame says to the app. */
-export type FrameAnswer = { type: 'ready'; isolated: boolean; cores: number } | HomrAnswer;
+export type FrameAnswer = { type: 'ready'; isolated: boolean; cores: number } | { type: 'pong' } | HomrAnswer;
 /** What the app says to the frame. */
-export type FrameRequest = { type: 'convert'; request: HomrRequest } | { type: 'cancel' };
+export type FrameRequest = { type: 'convert'; request: HomrRequest } | { type: 'cancel' } | { type: 'ping' };
 
 let worker: Worker | null = null;
 const tell = (answer: FrameAnswer) => parent.postMessage(answer, location.origin);
@@ -16,6 +16,10 @@ const tell = (answer: FrameAnswer) => parent.postMessage(answer, location.origin
 addEventListener('message', (event: MessageEvent<FrameRequest>) => {
   if (event.origin !== location.origin || event.source !== parent) return;
   const message = event.data;
+  if (message.type === 'ping') {
+    tell({ type: 'pong' });
+    return;
+  }
   if (message.type === 'cancel') {
     worker?.terminate();
     worker = null;

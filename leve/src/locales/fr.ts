@@ -63,7 +63,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   removeRecent: 'Retirer %1 de la liste',
   searchScores: 'Rechercher des partitions',
   drop: 'Déposez ici un fichier de partition pour l’ouvrir, ou une photo, un PDF ou un audio pour le convertir.',
-  fine: 'Melodraft est libre et open source (GPL-3.0), fait à partir du code de MuseScore Studio 4.7.6. Un projet indépendant, sans lien avec Muse Group ni approuvé par elle. Votre partition reste sur votre appareil : elle n’est envoyée nulle part.',
+  fine: 'Melodraft est libre et open source (GPL-3.0), fait à partir du code de MuseScore Studio 4.7.6. Un projet indépendant, sans lien avec Muse Group ni approuvé par elle. Vos partitions restent sur votre appareil. Seul un fichier que vous convertissez (photo, PDF ou enregistrement) peut partir au service de conversion de Melodraft, qui l’efface ensuite.',
   sourceCode: 'Code source sur GitHub',
   licences: 'Licences tierces',
   consentTitle: 'Compter vos visites dans l’application ?',

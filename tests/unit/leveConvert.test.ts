@@ -7,6 +7,7 @@ import {
   DEFAULT_LIMITS, HERE_TIMES, SERVICE_TIMES, baseName, categoryOf, checkFiles, hereSeconds, limitsFrom, pdfPagesGuess, progressOf, serviceSeconds, todayFrom,
   whereToConvert, type WhereFacts, isHeic, pagesLeftOut, photoName } from '../../leve/src/convertRules';
 import { CONVERT_TEXTS } from '../../leve/src/convertTexts';
+import { pageScale } from '../../leve/src/homrTypes';
 
 const MiB = 1024 * 1024;
 const f = (name: string, size = 1000) => ({ name, size });
@@ -120,6 +121,20 @@ describe('where a PDF or images are converted (item L23a4)', () => {
     const pdf = (body: string) => new TextEncoder().encode(`%PDF-1.4\n${body}\n%%EOF`);
     expect(pdfPagesGuess(pdf('1 0 obj << /Type /Pages /Count 2 >> 2 0 obj << /Type /Page >> 3 0 obj <</Type/Page/Parent 1 0 R>>'))).toBe(2);
     expect(pdfPagesGuess(pdf('1 0 obj << /Type /ObjStm /N 9 >> stream x endstream'))).toBe(1);
+  });
+});
+
+describe('a page of a PDF drawn on this computer (item L23u)', () => {
+  it('is drawn at 300 dpi, and a very large one at 40 megapixels, as on the service', () => {
+    expect(pageScale(595, 842)).toBe(300 / 72);
+    // A2 is under the 40 megapixels; A0, and the largest page a PDF may have, are not
+    expect(pageScale(1191, 1684)).toBe(300 / 72);
+    for (const [w, h] of [[2384, 3370], [14400, 14400]]) {
+      const s = pageScale(w, h);
+      expect(s).toBeLessThan(300 / 72);
+      expect(w * s * h * s).toBeCloseTo(40e6, 0);
+    }
+    expect(pageScale(0, 0)).toBe(300 / 72);
   });
 });
 

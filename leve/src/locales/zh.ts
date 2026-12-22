@@ -62,7 +62,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   removeRecent: '从列表中移除 %1',
   searchScores: '搜索乐谱',
   drop: '将乐谱文件拖放到这里以打开，或拖放照片、PDF 或音频以转换。',
-  fine: 'Melodraft 是免费的开源软件（GPL-3.0），由 MuseScore Studio 4.7.6 的代码制作。这是一个独立项目，与 Muse Group 无关，也未获其认可。您的乐谱保留在您的设备上：不会发送到任何地方。',
+  fine: 'Melodraft 是免费的开源软件（GPL-3.0），由 MuseScore Studio 4.7.6 的代码制作。这是一个独立项目，与 Muse Group 无关，也未获其认可。您的乐谱保留在您的设备上。只有您要转换的照片、PDF 或录音可能会发送到 Melodraft 的转换服务，转换后即被删除。',
   sourceCode: 'GitHub 上的源代码',
   licences: '第三方许可证',
   consentTitle: '统计您对应用的访问吗？',

@@ -3,14 +3,14 @@
 // Its Python code in Pyodide, with numpy, OpenCV and Pillow, and its models (in 8 bits) in onnxruntime-web, in this
 // worker; Python waits for each model with run_sync (onnxruntime.py), which needs JavaScript Promise Integration (Chrome
 // and Edge 137 or newer). A PDF is drawn here by PDFium, as homr draws it with pypdfium2 (300 dpi, white, with the
-// annotations).
+// annotations; at most 40 megapixels a page).
 // The worker runs in homr.html, a page of its own that is cross-origin isolated, so that the models get more than one
 // thread (homrFrame.ts). Everything it downloads (homr/, made by tools/leve/homr-files.mjs) is kept in Cache Storage
 // after the first time, by the short hash of its content in homr/files.json: a file that changes is downloaded again,
 // and what is no longer used is deleted.
 //   in:  HomrRequest; out: HomrAnswer ... until 'done' or 'error'.
 
-import { HOMR_CACHE, type HomrAnswer, type HomrRequest } from './homrTypes';
+import { HOMR_CACHE, pageScale, type HomrAnswer, type HomrRequest } from './homrTypes';
 
 interface Manifest {
   bytes: number;
@@ -109,7 +109,8 @@ interface Pdfium {
   FPDF_CloseDocument(doc: number): void;
 }
 
-/** The pages of a PDF as packed BGR pixels at 300 dpi, as pypdfium2's page.render(scale=300 / 72): a bitmap of
+/** The pages of a PDF as packed BGR pixels at 300 dpi (or less, a very large page: pageScale), as pypdfium2's
+ *  page.render(scale): a bitmap of
  *  ceil(width × scale) by ceil(height × scale), filled white, drawn with the annotations (FPDF_ANNOT). */
 async function drawPdf(manifest: Manifest, cache: Cache, pdf: ArrayBuffer, maxPages: number, page: (index: number, width: number, height: number, bgr: Uint8Array) => void): Promise<number> {
   const { init } = (await import(/* @vite-ignore */ address(manifest, 'pdfium.mjs'))) as { init(options: { wasmBinary: ArrayBuffer }): Promise<Pdfium> };
@@ -128,11 +129,12 @@ async function drawPdf(manifest: Manifest, cache: Cache, pdf: ArrayBuffer, maxPa
     const count = p.FPDF_GetPageCount(doc);
     if (count < 1) throw Object.assign(new Error('a PDF without pages'), { code: 'invalid_file' });
     if (count > maxPages) throw Object.assign(new Error(`${count} pages`), { code: 'too_many_pages', pages: count });
-    const scale = 300 / 72;
     for (let i = 0; i < count; i += 1) {
       const handle = p.FPDF_LoadPage(doc, i);
-      const width = Math.ceil(p.FPDF_GetPageWidthF(handle) * scale);
-      const height = Math.ceil(p.FPDF_GetPageHeightF(handle) * scale);
+      const points = [p.FPDF_GetPageWidthF(handle), p.FPDF_GetPageHeightF(handle)];
+      const scale = pageScale(points[0], points[1]);
+      const width = Math.ceil(points[0] * scale);
+      const height = Math.ceil(points[1] * scale);
       const stride = width * 3;
       const buffer = memory.malloc(stride * height);
       // FPDFBitmap_BGR = 2; FPDF_ANNOT = 0x01; white as 0xAARRGGBB
@@ -179,7 +181,7 @@ interface Pyodide {
   runPython(code: string): unknown;
   pyimport(name: string): Record<string, PyProxy>;
   toPy(value: unknown): unknown;
-  FS: { mkdirTree(path: string): void; writeFile(path: string, data: Uint8Array): void };
+  FS: { mkdirTree(path: string): void; writeFile(path: string, data: Uint8Array, options?: { canOwn?: boolean }): void };
 }
 
 /** RapidOCR's models (item L23m2): without onnxruntime's memory arena, as RapidOCR runs them on the service: what they
@@ -295,7 +297,8 @@ async function convert(request: HomrRequest): Promise<void> {
   let xml: unknown;
   try {
     if (request.kind === 'pdf') {
-      pages.forEach(([path], i) => py.FS.writeFile(path, raws[i]));
+      // (each page handed over, not copied: at 40 megapixels it is 120 MB)
+      pages.forEach(([path], i) => py.FS.writeFile(path, raws[i], { canOwn: true }));
       raws.length = 0;
       xml = await module.convert_pdf.callPromising('/work/in0.pdf', py.toPy(pages));
     } else {
@@ -309,7 +312,7 @@ async function convert(request: HomrRequest): Promise<void> {
   } catch (error) {
     const text = String(error);
     if (/NoStaffDetectedError/.test(text)) throw Object.assign(new Error('no music found'), { code: 'dont_recognize_notes' });
-    if (/cannot identify image file|Unsupported image|imread/i.test(text)) throw Object.assign(new Error('unreadable image'), { code: 'invalid_file' });
+    if (/cannot identify image file|Unsupported image|file format is not supported|Failed to read/i.test(text)) throw Object.assign(new Error('unreadable image'), { code: 'invalid_file' });
     throw error;
   } finally {
     for (const [id, session] of sessions.entries()) if (!released.has(id)) await session.release();

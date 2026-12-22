@@ -29,7 +29,8 @@ import { ask, button, makeDialog } from './dialog';
 import { HereError, canConvertHere, convertHereWithHomr, homrMissing, type HereRun } from './homrHere';
 import type { PhotoAdvice } from './photoCheck';
 import { forget, look, readable, showPhoto } from './convertPhotos';
-import { clock, recordRate, recordTab, tabRecording, type RecordEnd, type RecordRefusal, type TabRecorder } from './tabRecorder';
+import { clock, recordRate, recordTab, type RecordEnd, type RecordRefusal, type TabRecorder } from './tabRecorder';
+import { tabRecording } from './tabRecording';
 import { lang, langTag, t } from './i18n';
 import { allowedName } from './workspaces';
 
@@ -67,8 +68,13 @@ interface Conversion {
   /** the score given back, once downloaded */
   result?: File;
   timer?: number;
-  /** polls that failed in a row */
+  /** polls that failed in a row, and when the service last answered (Date.now) */
   misses: number;
+  answered: number;
+  /** when it began to be sent (Date.now) */
+  sending?: number;
+  /** downloads of the score that failed */
+  lostDownloads: number;
 }
 
 type Page = 'select' | 'record' | 'chosen' | 'progress' | 'ready';
@@ -106,7 +112,7 @@ let today: { jobs: number; units: number } | null = null;
 let servicePageS = 20;
 /** the service's seconds to start a conversion, and its seconds for each second of audio, by what plays (GET /limits) */
 let serviceStartS = 15;
-const audioFactor: Record<Source, number> = { piano: 1.7, voice: 0.1, other: 2 };
+const audioFactor: Record<Source, number> = { piano: 2, voice: 0.1, other: 2 };
 let dialog: ReturnType<typeof makeDialog> | null = null;
 /** the files chosen, before Convert */
 let chosen: { files: File[]; category: Category; name: string; source?: Source; recorded?: boolean; seconds?: number | null } | null = null;
@@ -240,12 +246,16 @@ export function serviceWarning(body: Record<string, unknown>): Warning {
     case 'daily_limit': {
       const at = typeof body.resets_at === 'string' ? new Date(body.resets_at) : null;
       const when = at && !Number.isNaN(at.getTime()) ? new Intl.DateTimeFormat(langTag, { dateStyle: 'medium', timeStyle: 'short' }).format(at) : '';
+      // (something is left today, but less than this file takes: item L23u)
+      if (num('units') && num('units_left') && num('jobs_left')) return { title: ct('unitsT'), text: ct('units', num('units'), num('units_left'), when) };
       return { title: ct('dailyT'), text: ct('daily', limits.perDay.jobs, limits.perDay.units, when) };
     }
     case 'queue_full':
     case 'busy':
     case 'low_disk':
       return { title: ct('busyT'), text: ct('busy') };
+    case 'too_slow':
+      return { title: ct('slowT'), text: ct('slow') };
     default:
       return { title: ct('wrongT'), text: ct('wrong') };
   }
@@ -279,6 +289,12 @@ export function showConvert(given: ConvertHost, files: File[] = []): void {
  *  (ConvertFileToScoreScenario::confirmConvert), and the dialog with the files when the answer is Proceed. */
 export async function offerConversion(given: ConvertHost, files: File[]): Promise<void> {
   host = given;
+  // (one at a time, as on the service: said, and not the files left without a word; item L23u)
+  if (conversion && !conversion.result) {
+    await warn({ title: ct('oneAtATimeT'), text: ct('oneAtATime') });
+    showConvert(given);
+    return;
+  }
   const answer = await ask(ct('askT'), ct('ask'), [
     { label: ct('cancel'), value: 'cancel' },
     { label: ct('proceed'), value: 'proceed', primary: true },
@@ -737,6 +753,8 @@ function dropRecording(): void {
  *  all of them are checked together, and a refusal says why and changes nothing. */
 async function add(given: File[], replacing: File | null = null): Promise<void> {
   const files = await readable(given);
+  // (an iPhone's photos take a moment to read: Convert was pressed meanwhile, or the window closed; item L23u)
+  if (conversion || !dialog?.el.open) return;
   if (!files) {
     await warn({ title: ct('heicT'), text: ct('heic') });
     return;
@@ -1146,6 +1164,12 @@ function showProgress(): void {
     setShare(c.sent);
     return;
   }
+  if (c.misses > 1) {
+    status.textContent = ct('reconnecting');
+    detail.textContent = '';
+    setShare(null);
+    return;
+  }
   const at = progressOf(c.job);
   if (at.step === 'waiting') {
     status.textContent = at.ahead > 0 ? cn('waiting', at.ahead) : ct('waitingFirst');
@@ -1174,17 +1198,39 @@ async function start(): Promise<void> {
     return;
   }
   const name = now.name.trim() || ct('untitled');
-  const c: Conversion = { files: now.files, category: now.category, source: now.source, recorded: now.recorded, name, sent: 0, misses: 0 };
+  const c: Conversion = { files: now.files, category: now.category, source: now.source, recorded: now.recorded, name, sent: 0, misses: 0, answered: Date.now(), lostDownloads: 0 };
   conversion = c;
   chosen = null;
   page = 'progress';
   render();
   focusPage();
-  if (c.category !== 'audio' && (await whereFor(c)) === 'here') {
-    await convertHereByHomr(c);
+  const there = await stillThere(c.files);
+  if (conversion !== c) return;
+  if (!there) {
+    backToChosen(c);
+    await warn(serviceWarning({ error: 'invalid_file' }));
     return;
   }
-  await send(c);
+  const where = c.category === 'audio' ? 'service' : await whereFor(c);
+  // (cancelled while it was choosing: nothing goes to the service, nor starts here; item L23u)
+  if (conversion !== c) return;
+  if (where === 'here') await convertHereByHomr(c);
+  else await send(c);
+}
+
+/** Whether the files can still be read (item L23u): one moved, changed or deleted after it was chosen cannot, and would
+ *  look like the internet gone. */
+const stillThere = (files: File[]): Promise<boolean> =>
+  Promise.all(files.map((f) => f.slice(0, 1).arrayBuffer())).then(
+    () => true,
+    () => false,
+  );
+
+/** The files chosen again (backToChosen) converted once more, as they are. */
+function retry(): void {
+  if (!chosen || conversion) return;
+  if (!dialog?.el.open) showConvert(host);
+  void start();
 }
 
 /** The files to the service, and then its line and the conversion (poll). */
@@ -1195,6 +1241,7 @@ async function send(c: Conversion): Promise<void> {
   const answer = await new Promise<{ status: number; body: Record<string, unknown> | null }>((resolve) => {
     const xhr = new XMLHttpRequest();
     c.xhr = xhr;
+    c.sending = Date.now();
     xhr.open('POST', `${CONVERTER_ADDRESS}/jobs`);
     xhr.responseType = 'json';
     xhr.upload.addEventListener('progress', (event) => {
@@ -1212,21 +1259,22 @@ async function send(c: Conversion): Promise<void> {
   if (answer.status === -1) return;
   if (answer.status === 202 && answer.body && typeof answer.body.id === 'string') {
     c.job = answer.body as unknown as Job;
+    c.answered = Date.now();
     showProgress();
     schedulePoll(c, 1500);
     return;
   }
   // Refused or not sent: back to the files chosen, with the reason
   backToChosen(c);
-  if (answer.status === 0) {
-    const again = await ask(ct('offlineT'), ct('offline'), [
+  // (the service cuts an upload that is too slow, and most browsers then see only a connection that broke: half sent, after
+  // this long, with the internet there, it is that; item L23u)
+  const slow = answer.body?.error === 'too_slow' || (answer.status === 0 && navigator.onLine && c.sent > 0 && Date.now() - c.sending! >= SLOW_CUT_MS);
+  if (answer.status === 0 || slow) {
+    const again = await ask(ct(slow ? 'slowT' : 'offlineT'), ct(slow ? 'slow' : 'offline'), [
       { label: ct('ok'), value: 'ok' },
       { label: ct('retry'), value: 'retry', primary: true },
     ]);
-    if (again === 'retry' && chosen && !conversion) {
-      if (!dialog?.el.open) showConvert(host);
-      void start();
-    }
+    if (again === 'retry') retry();
     return;
   }
   await warn(serviceWarning(answer.body ?? {}));
@@ -1245,7 +1293,7 @@ async function whereFor(c: Conversion): Promise<'here' | 'service'> {
     homrMissing(),
     query('/health'),
     query('/limits'),
-    c.category === 'pdf' ? c.files[0].arrayBuffer().then((b) => pdfPagesGuess(new Uint8Array(b))) : Promise.resolve(c.files.length),
+    c.category === 'pdf' ? c.files[0].arrayBuffer().then((b) => pdfPagesGuess(new Uint8Array(b)), () => 1) : Promise.resolve(c.files.length),
   ]);
   c.choosing = false;
   if (limitsNow) readToday(limitsNow);
@@ -1367,6 +1415,14 @@ const eventKind = (c: Pick<Conversion, 'category' | 'source' | 'recorded'>): str
   c.category === 'image' ? 'imagem' : c.category === 'audio' ? `${c.recorded ? 'gravacao' : 'audio'}${KIND_SUFFIX[c.source ?? 'piano']}` : c.category;
 
 const POLL_MS = 3000;
+/** The soonest the service cuts an upload: 30 s with nothing coming (config.mjs's UPLOAD_IDLE_S). */
+const SLOW_CUT_MS = 28_000;
+/** The longest a poll may take: a network that is there but gives nothing must not hold the conversion. */
+const POLL_TIMEOUT_MS = 20_000;
+const RESULT_TIMEOUT_MS = 60_000;
+/** Without an answer for this long the conversion is given up (item L23u). Before, it was a minute and a half; but the
+ *  service goes on with what it converts, and keeps the score for 29 minutes. */
+const GIVE_UP_MS = 10 * 60_000;
 function schedulePoll(c: Conversion, after = POLL_MS): void {
   clearTimeout(c.timer);
   c.timer = window.setTimeout(() => void poll(c), after);
@@ -1377,7 +1433,7 @@ async function poll(c: Conversion): Promise<void> {
   if (conversion !== c || !c.job) return;
   let job: Job;
   try {
-    const r = await fetch(`${CONVERTER_ADDRESS}/jobs/${c.job.id}`, { credentials: 'omit', cache: 'no-store' });
+    const r = await fetch(`${CONVERTER_ADDRESS}/jobs/${c.job.id}`, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(POLL_TIMEOUT_MS) });
     if (r.status === 404) {
       await failed(c, 'lost');
       return;
@@ -1385,14 +1441,20 @@ async function poll(c: Conversion): Promise<void> {
     if (!r.ok) throw new Error(String(r.status));
     job = (await r.json()) as Job;
   } catch {
+    if (conversion !== c) return;
     c.misses += 1;
-    // About a minute and a half without an answer: the service will have dropped the job by the time it is reached
-    if (c.misses >= 30) await failed(c, 'offline');
-    else schedulePoll(c);
+    // (the number too: a phone that slept for an hour asks again before giving up)
+    if (c.misses >= 10 && Date.now() - c.answered > GIVE_UP_MS) {
+      await failed(c, 'offline');
+      return;
+    }
+    showProgress();
+    schedulePoll(c);
     return;
   }
   if (conversion !== c) return;
   c.misses = 0;
+  c.answered = Date.now();
   c.job = job;
   if (job.state === 'done') {
     await fetchResult(c);
@@ -1415,13 +1477,17 @@ async function poll(c: Conversion): Promise<void> {
  *  desktop's "Your score is ready!", with Open score. */
 async function fetchResult(c: Conversion): Promise<void> {
   let blob: Blob;
+  let gone = false;
   try {
-    const r = await fetch(`${CONVERTER_ADDRESS}/jobs/${c.job!.id}/result`, { credentials: 'omit', cache: 'no-store' });
+    const r = await fetch(`${CONVERTER_ADDRESS}/jobs/${c.job!.id}/result`, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(RESULT_TIMEOUT_MS) });
+    // (given once and deleted, though the connection broke before it all came; or kept too long: item L23u)
+    gone = r.status === 410 || r.status === 404;
     if (!r.ok) throw new Error(String(r.status));
     blob = await r.blob();
   } catch {
-    c.misses += 1;
-    if (c.misses >= 5) await failed(c, 'broke');
+    if (conversion !== c) return;
+    c.lostDownloads += 1;
+    if (gone || c.lostDownloads >= 5) await failed(c, gone ? 'lost' : 'broke');
     else schedulePoll(c);
     return;
   }
@@ -1452,6 +1518,12 @@ async function finish(c: Conversion, file: File): Promise<void> {
 async function openResult(c: Conversion): Promise<void> {
   const file = c.result!;
   const opened = await host.open(file, c.category === 'audio' ? undefined : { files: c.files, kind: c.category });
+  // (not opened, and the service no longer has it: kept, to try again; item L23u)
+  if (!opened && conversion === c) {
+    page = 'ready';
+    if (dialog?.el.open) render();
+    return;
+  }
   if (conversion === c) conversion = null;
   page = 'select';
   if (dialog?.el.open) dialog.el.close();
@@ -1479,19 +1551,33 @@ async function tellLeftOut(c: Conversion, xml: string): Promise<void> {
   focusPage();
 }
 
-/** The conversion ended without a score: the desktop's "Error processing score", with Try another file. */
+/** The conversion ended without a score: the desktop's "Error processing score", with Try another file; or with Retry,
+ *  when it was not the file. The files stay chosen (item L23u): a photo taken with the camera from here, or a tab
+ *  recorded, is nowhere else. */
 async function failed(c: Conversion, why: 'failed' | 'timeout' | 'broke' | 'lost' | 'offline'): Promise<void> {
   clearTimeout(c.timer);
   if (conversion !== c) return;
-  conversion = null;
-  page = 'select';
-  if (dialog?.el.open) render();
-  const another = [
-    { label: ct('tryAnother'), value: 'again' as const },
-    { label: ct('ok'), value: 'ok' as const, primary: true },
-  ];
-  const answer = why === 'offline' ? await ask(ct('offlineT'), ct('offline'), another) : await ask(ct('failedT'), ct(why, c.name), another);
-  if (answer === 'again') showConvert(host);
+  if (why === 'offline' && c.job) dropJob(c.job.id);
+  backToChosen(c);
+  const theFile = why === 'failed' || why === 'timeout';
+  const answer = await ask(ct(why === 'offline' ? 'offlineT' : 'failedT'), why === 'offline' ? ct('offline') : ct(why, c.name), [
+    ...(theFile ? [{ label: ct('tryAnother'), value: 'another' as const }] : []),
+    { label: ct('ok'), value: 'ok' as const, primary: theFile },
+    ...(theFile ? [] : [{ label: ct('retry'), value: 'retry' as const, primary: true }]),
+  ]);
+  if (answer === 'retry') retry();
+  else if (answer === 'another' && !conversion) {
+    chosen = null;
+    page = 'select';
+    showConvert(host);
+  }
+}
+
+/** Cancels a job on the service and deletes its files; tried again for a while when the internet is gone. */
+function dropJob(id: string, tries = 10): void {
+  fetch(`${CONVERTER_ADDRESS}/jobs/${id}`, { method: 'DELETE', credentials: 'omit', keepalive: true }).catch(() => {
+    if (tries > 1) window.setTimeout(() => dropJob(id, tries - 1), POLL_MS * 2);
+  });
 }
 
 /** Cancel conversion: the desktop's question, then the upload stopped or the job cancelled on the service, and the
@@ -1499,7 +1585,7 @@ async function failed(c: Conversion, why: 'failed' | 'timeout' | 'broke' | 'lost
 async function cancelConversion(): Promise<void> {
   const c = conversion;
   if (!c) return;
-  const answer = await ask(ct('sureCancelConversion'), ct(c.here ? 'cancelLocalText' : 'cancelConversionText'), [
+  const answer = await ask(ct('sureCancelConversion'), ct(c.job ? 'cancelConversionText' : 'cancelLocalText'), [
     { label: ct('keepConverting'), value: 'keep', primary: true },
     { label: ct('yesCancel'), value: 'cancel' },
   ]);
@@ -1509,7 +1595,7 @@ async function cancelConversion(): Promise<void> {
   c.xhr?.abort();
   clearInterval(c.timer);
   c.here?.run?.cancel();
-  if (c.job) void fetch(`${CONVERTER_ADDRESS}/jobs/${c.job.id}`, { method: 'DELETE', credentials: 'omit', keepalive: true }).catch(() => {});
+  if (c.job) dropJob(c.job.id);
   page = 'select';
   if (dialog) {
     render();
@@ -1520,9 +1606,7 @@ async function cancelConversion(): Promise<void> {
 // A page closed or reloaded in the middle frees its place in the line at once (the service would wait 3 minutes).
 addEventListener('pagehide', () => {
   const job = conversion?.job;
-  if (job && (job.state === 'queued' || job.state === 'running')) {
-    void fetch(`${CONVERTER_ADDRESS}/jobs/${job.id}`, { method: 'DELETE', credentials: 'omit', keepalive: true }).catch(() => {});
-  }
+  if (job && (job.state === 'queued' || job.state === 'running')) dropJob(job.id, 1);
 });
 
 /** The score given back and not opened yet (Dismiss): Open score, or Convert more, which leaves it. */

@@ -19,5 +19,10 @@ export type HomrAnswer =
   | { type: 'done'; xml: string; ms: Record<string, number> }
   | { type: 'error'; code: 'too_many_pages' | 'invalid_file' | 'dont_recognize_notes' | 'broke'; message: string; pages?: number };
 
+/** How much a page of a PDF is enlarged from its points: to 300 dpi, or to 40 megapixels when that is more, as the
+ *  service draws it (homr_patch.py, item L23t). */
+export const PAGE_PIXELS = 40e6;
+export const pageScale = (width: number, height: number): number => Math.min(300 / 72, Math.sqrt(PAGE_PIXELS / Math.max(1, width * height)));
+
 /** The name of the place in Cache Storage. A new name only if what is kept changes shape. */
 export const HOMR_CACHE = 'melodraft-homr-v1';

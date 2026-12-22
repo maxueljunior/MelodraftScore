@@ -1,0 +1,356 @@
+// Item L23u of docs/LEVE.md: File > Convert file… (leve/src/convertFile.ts) against the conversion service itself
+// (tools/leve/conversao/servico/server.mjs), run here behind https://converter.melodraft.com with stand-ins for its
+// converters (tests/unit/conversaoFake.mjs): the whole way of a person through real requests, uploads that are cut, the
+// line, the refusals in words, a conversion cancelled at each moment, the internet gone in the middle, the service down.
+// leve.spec.ts has the dialog's own details, with the service's answers written in the tests.
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { createServer, get, type Server } from 'node:https';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { chromium, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { preview, type PreviewServer } from 'vite';
+import { settings } from '../../tools/leve/conversao/servico/config.mjs';
+import { createService } from '../../tools/leve/conversao/servico/server.mjs';
+import { CONVERT_TEXTS } from '../../leve/src/convertTexts';
+import { headerComplaint, test } from './leveCsp';
+import { localCert } from './localCert';
+
+const HOST = 'converter.melodraft.com';
+const FAKE = resolve('tests/unit/conversaoFake.mjs');
+const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
+const T = CONVERT_TEXTS.pt;
+
+/** Files the stand-ins understand: what they do is written in them. */
+const pdf = (text: string, name = 'coral.pdf', size = 0) => ({ name, mimeType: 'application/pdf', buffer: Buffer.concat([Buffer.from(`%PDF-1.7 ${text} `), Buffer.alloc(size, 0x20)]) });
+const png = (text: string, name = 'p.png') => ({ name, mimeType: 'image/png', buffer: Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from(` ${text}`)]) });
+const wav = (text: string, name = 'som.wav') => ({ name, mimeType: 'audio/wav', buffer: Buffer.from(`RIFF\0\0\0\0WAVE ${text}`) });
+type Given = ReturnType<typeof pdf>;
+
+test.describe('light version, Convert file with the service', () => {
+  test.skip(!existsSync('.cache/leve/engine/leve_engine.wasm'), 'the engine is not built (bash tools/leve/setup.sh)');
+
+  let app: PreviewServer;
+  let url = '';
+  let browser: Browser;
+  let https: Server;
+  /** The service of the test going on: made again for each one, with its own limits */
+  let service: ReturnType<typeof createService> | null = null;
+  let work = '';
+  let requests: string[] = [];
+
+  test.beforeAll(async () => {
+    test.setTimeout(120_000);
+    app = await preview({ configFile: 'leve/vite.config.ts', preview: { port: 4175, strictPort: false, open: false } });
+    url = app.resolvedUrls!.local[0];
+    https = createServer(localCert(HOST), (req, res) => {
+      requests.push(`${req.method} ${req.url}`);
+      if (service) service.server.emit('request', req, res);
+      else req.socket.destroy();
+    });
+    await new Promise<void>((done) => https.listen(0, '127.0.0.1', done));
+    const { port } = https.address() as { port: number };
+    browser = await chromium.launch({ executablePath, args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1:${port}`] });
+  });
+  test.afterAll(async () => {
+    await browser?.close();
+    https?.closeAllConnections();
+    https?.close();
+    await app?.close();
+  });
+  test.afterEach(async () => {
+    await service?.close();
+    service = null;
+    if (work) rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    work = '';
+  });
+
+  function serve(env: Record<string, string> = {}): void {
+    work = mkdtempSync(join(tmpdir(), 'converter-'));
+    requests = [];
+    const s = settings({
+      WORK_DIR: join(work, 'jobs'), FEEDBACK_DIR: join(work, 'feedback'), REQUIRE_CLOUDFLARE: '0', ALLOWED_ORIGINS: new URL(url).origin, MIN_FREE_DISK_BYTES: '0', START_S: '1', HOMR_PAGE_S: '2', ...env,
+    });
+    s.runner = [process.execPath, FAKE, 'run'];
+    s.probe = [process.execPath, FAKE, 'probe'];
+    service = createService(s, { log: () => {} });
+  }
+  /** The folders of files the service has now */
+  const kept = () => readdirSync(join(work, 'jobs'));
+  const posted = () => requests.filter((r) => r === 'POST /jobs').length;
+
+  /** The app open; `phone`: one that never converts by itself, and has a camera. */
+  async function open(phone = false): Promise<{ context: BrowserContext; page: Page; dialog: ReturnType<Page['locator']>; question: ReturnType<Page['locator']>; done(): Promise<void> }> {
+    const context = await browser.newContext({
+      ignoreHTTPSErrors: true, locale: 'pt-BR', ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 800 } }),
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => headerComplaint(m) && errors.push(m.text()));
+    await page.goto(url);
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await page.evaluate(() => (window as unknown as { leveCommand(name: string): void }).leveCommand('file-convert-to-score'));
+    const dialog = page.locator('#convert-dlg');
+    await expect(dialog).toBeVisible();
+    return {
+      context, page, dialog, question: page.locator('#ask-dlg'),
+      async done() {
+        expect(errors).toEqual([]);
+        await context.close();
+      },
+    };
+  }
+  type Opened = Awaited<ReturnType<typeof open>>;
+  const choose = async ({ dialog }: Opened, files: Given | Given[]) => {
+    await dialog.locator('input[type=file][multiple]').setInputFiles(files);
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+  };
+  const convert = ({ dialog }: Opened) => dialog.getByRole('button', { name: T.convert, exact: true }).click();
+  const status = ({ dialog }: Opened) => dialog.getByRole('status').first();
+  const cancel = async ({ dialog, question }: Opened) => {
+    await dialog.getByRole('button', { name: T.cancelConversion }).click();
+    await question.getByRole('button', { name: T.yesCancel }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'select');
+  };
+  const command = (page: Page) => page.evaluate(() => (window as unknown as { leveCommand(name: string): void }).leveCommand('file-convert-to-score'));
+
+  test('two conversions one after the other, the window closed in one of them, and "Bad" kept by the service', async () => {
+    serve({ TIMEOUT_MIN_S: '60' });
+    const on = await open();
+    const { page, dialog, question } = on;
+    // The first, watched: sent, converting, open in a tab of its own; nothing of it stays on the service
+    await choose(on, pdf('music sleep=1500'));
+    await convert(on);
+    await expect(status(on)).toHaveText(T.converting, { timeout: 15_000 });
+    await expect(page.getByRole('tab', { name: /coral\.musicxml/ })).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
+    await expect(dialog).toBeHidden();
+    await expect.poll(kept).toEqual([]);
+    const slip = page.locator('#cv-rate');
+    await slip.getByRole('button', { name: T.bad }).click();
+    await slip.getByRole('textbox').fill('Faltou o segundo compasso.');
+    await slip.getByRole('button', { name: T.submitFeedback }).click();
+    await expect(slip).toHaveCount(0);
+    const words = readdirSync(join(work, 'feedback')).map((f) => readFileSync(join(work, 'feedback', f), 'utf8')).join('');
+    expect(words).toContain('Faltou o segundo compasso.');
+    // The second, with the window closed: said when it is ready, dismissed, and still there to open
+    await command(page);
+    await choose(on, [png('music sleep=2500', 'a.png'), png('', 'b.png')]);
+    await convert(on);
+    await expect(status(on)).toHaveText(T.converting, { timeout: 15_000 });
+    await dialog.getByRole('button', { name: T.close, exact: true }).last().click();
+    await expect(dialog).toBeHidden();
+    await expect(question).toContainText(T.readyT, { timeout: 20_000 });
+    await question.getByRole('button', { name: T.dismiss }).click();
+    await command(page);
+    await expect(dialog).toHaveAttribute('data-page', 'ready');
+    await dialog.getByRole('button', { name: T.openScore }).click();
+    await expect(page.getByRole('tab', { name: /^a\.musicxml/ })).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
+    await expect(page.locator('#original .or-page')).toHaveCount(0);
+    await on.done();
+  });
+
+  test('a conversion cancelled at each moment leaves nothing on the service, and another can start at once', async () => {
+    serve({ UPLOAD_GRACE_S: '600' });
+    const on = await open();
+    const { page, context } = on;
+    // While it is choosing where to convert (this browser can convert a PDF itself, and asks the service for its line):
+    // the file never leaves
+    let asked = false;
+    await page.route(`https://${HOST}/health`, async (route) => {
+      asked = true;
+      await new Promise((r) => setTimeout(r, 2500));
+      await route.continue().catch(() => {});
+    });
+    await choose(on, pdf('music sleep=4000'));
+    await convert(on);
+    await expect(status(on)).toHaveText(T.preparing);
+    await expect.poll(() => asked).toBe(true);
+    await cancel(on);
+    await page.waitForTimeout(4000);
+    expect(posted()).toBe(0);
+    await page.unroute(`https://${HOST}/health`);
+
+    // While it is being sent
+    const network = await context.newCDPSession(page);
+    await network.send('Network.enable');
+    await network.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: 1e6, uploadThroughput: 200_000 });
+    await choose(on, pdf('music', 'grande.pdf', 3_000_000));
+    await convert(on);
+    await expect(status(on)).toHaveText(/^Enviando o arquivo… [1-9]\d?%$/, { timeout: 15_000 });
+    await cancel(on);
+    await expect.poll(kept).toEqual([]);
+    await network.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+
+    // While it converts; and the next one is taken at once
+    await choose(on, pdf('music sleep=60000'));
+    await convert(on);
+    await expect(status(on)).toHaveText(T.converting, { timeout: 15_000 });
+    await cancel(on);
+    await expect.poll(kept, { timeout: 15_000 }).toEqual([]);
+    await choose(on, pdf('music sleep=100', 'outra.pdf'));
+    await convert(on);
+    await expect(page.getByRole('tab', { name: /outra\.musicxml/ })).toBeVisible({ timeout: 30_000 });
+    await on.done();
+  });
+
+  test('says in words each refusal and each failure, and keeps the files chosen', async () => {
+    test.setTimeout(180_000);
+    serve({ DAILY_JOBS: '100', DAILY_UNITS: '40', TIMEOUT_MIN_S: '1', TIMEOUT_FACTOR: '0', UPLOAD_GRACE_S: '29', UPLOAD_MIN_BYTES_PER_S: '400000' });
+    const on = await open();
+    const { page, context, dialog, question } = on;
+    const say = async (files: Given | Given[], title: string, text: string | RegExp, within = 20_000) => {
+      if ((await dialog.getAttribute('data-page')) === 'chosen') {
+        await dialog.getByRole('button', { name: T.back }).click();
+        await question.getByRole('button', { name: T.yesBack }).click();
+        await expect(dialog).toHaveAttribute('data-page', 'select');
+      }
+      await choose(on, files);
+      if ([files].flat()[0].name.endsWith('.wav')) await dialog.getByRole('radio').first().check();
+      await convert(on);
+      await expect(question).toContainText(title, { timeout: within });
+      await expect(question).toContainText(text);
+      // (never a code of the service's)
+      expect(await question.innerText()).not.toMatch(/[a-z]+_[a-z]+/);
+      await question.getByRole('button', { name: T.ok, exact: true }).click();
+      await expect(dialog).toHaveAttribute('data-page', 'chosen');
+      await expect(dialog.locator('.cv-file')).toHaveCount([files].flat().length);
+    };
+    await say(pdf('pages=14'), T.tooManyPagesT, '14 páginas');
+    await say(pdf('broken'), T.unreadableT, T.unreadable);
+    await say({ ...pdf(''), buffer: Buffer.from('a letter') }, T.unsupportedT, T.unsupported);
+    await say(png('w=10000 h=9000'), T.imageTooLargeT, '60 megapixels');
+    await say(wav('seconds=1200'), T.tooLongT, '20 minutos');
+    // The conversion itself: no music found, broken, stopped for taking too long
+    await say(pdf('exit=2'), T.failedT, /Não conseguimos converter ‘coral’/);
+    await say([png('exit=1', '1.png'), png('', '2.png')], T.failedT, /Algo deu errado na conversão de ‘1’/);
+    await say(pdf('sleep=60000'), T.failedT, /demorou demais/);
+    // More pages than what is left today, and then nothing left
+    for (const units of [9, 9, 9]) service!.jobs.add({ id: `x${units}${Math.random()}`, key: service!.jobs.all.values().next().value!.key, engine: 'homr', pages: units, category: 'pdf', dir: '' } as never);
+    for (const job of [...service!.jobs.line]) service!.jobs.finish(job, 'cancelled');
+    await say(pdf('pages=10'), T.unitsT, /10.*hoje/s);
+    // Too slow to be worth waiting for: cut by the service
+    const network = await context.newCDPSession(page);
+    await network.send('Network.enable');
+    await network.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: 1e6, uploadThroughput: 100_000 });
+    await say(pdf('music', 'grande.pdf', 4_000_000), T.slowT, T.slow, 60_000);
+    await network.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    // The service down
+    await service!.close();
+    service = null;
+    await page.route(`https://${HOST}/health`, (route) => route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: { ok: true, queued: 0, running: 0 } }));
+    await say(pdf('music'), T.offlineT, T.offline);
+    await on.done();
+  });
+
+  test('the internet gone while it converts: said, and the score still comes when it is back', async () => {
+    test.setTimeout(120_000);
+    serve({ TIMEOUT_MIN_S: '60' });
+    const on = await open(true);
+    const { page, context, question } = on;
+    await choose(on, pdf('music sleep=6000'));
+    await convert(on);
+    await expect(status(on)).toHaveText(T.converting, { timeout: 15_000 });
+    await context.setOffline(true);
+    await expect(status(on)).toHaveText(T.reconnecting, { timeout: 20_000 });
+    await context.setOffline(false);
+    await expect(page.locator('#cv-rate')).toBeVisible({ timeout: 40_000 });
+    await expect(question).toBeHidden();
+    await on.done();
+  });
+
+  test('a score the service no longer has, or lost with it: said, with the photos still there', async () => {
+    test.setTimeout(120_000);
+    serve();
+    const on = await open(true);
+    const { page, dialog, question } = on;
+    const photos = [png('music sleep=5000', '1.png'), png('', '2.png')];
+    await choose(on, photos);
+    // (the connection breaks in the middle of the download: the service has given the score, and deleted it)
+    await page.route(`https://${HOST}/jobs/*/result`, async (route) => {
+      // (asked of the service here, never with route.fetch: Playwright would look the real address up)
+      const { pathname } = new URL(route.request().url());
+      await new Promise<void>((done, fail) => {
+        get({ host: '127.0.0.1', port: (https.address() as { port: number }).port, path: pathname, rejectUnauthorized: false }, (answer) => answer.resume().on('end', done)).on('error', fail);
+      });
+      await route.abort();
+    }, { times: 1 });
+    await convert(on);
+    await expect(question).toContainText('se perdeu', { timeout: 40_000 });
+    await question.getByRole('button', { name: T.retry }).click();
+    // Sent again as it was, without choosing nor photographing anything again; and the service restarts in the middle
+    await expect.poll(posted, { timeout: 20_000 }).toBe(2);
+    await service!.close();
+    const old = work;
+    serve();
+    rmSync(old, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await expect(question).toContainText('se perdeu', { timeout: 40_000 });
+    await question.getByRole('button', { name: T.ok, exact: true }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    await expect(dialog.locator('.cv-file')).toHaveCount(2);
+    await on.done();
+  });
+
+  test('the converter of this computer ended by the browser (no memory): the file goes to the service, and nothing hangs', async () => {
+    serve();
+    const on = await open();
+    const { page } = on;
+    await page.route(`https://${HOST}/health`, (route) => route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: { ok: true, queued: 9, running: 1 } }));
+    // (a frame that began, and answers nothing more: what the app sees of one whose process is gone)
+    await page.route('**/homr.html', (route) => route.fulfill({ contentType: 'text/html', body: '<script>parent.postMessage({ type: "ready", isolated: true, cores: 4 }, location.origin)</script>' }));
+    await choose(on, pdf('music sleep=100'));
+    await convert(on);
+    await expect(page.locator('iframe')).toHaveCount(1);
+    await expect.poll(posted, { timeout: 60_000 }).toBe(1);
+    await expect(page.locator('iframe')).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: /coral\.musicxml/ })).toBeVisible({ timeout: 30_000 });
+    await on.context.close();
+  });
+
+  test('the saving code, missed once with no internet, is asked again', async () => {
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    const page = await context.newPage();
+    await page.addInitScript(() => delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker);
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    let missed = 0;
+    await page.route('**/assets/saving-*.js', (route) => {
+      missed += 1;
+      return route.abort();
+    });
+    await page.goto(url);
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await expect.poll(() => missed, { timeout: 10_000 }).toBeGreaterThan(0);
+    await page.waitForTimeout(2000);
+    await page.unroute('**/assets/saving-*.js');
+    await page.locator('#file').setInputFiles('tests/fixtures/search-fixture.musicxml');
+    await expect(page.getByRole('tab', { selected: true })).toContainText('search-fixture', { timeout: 30_000 });
+    const download = page.waitForEvent('download', { timeout: 20_000 });
+    await page.evaluate(() => (window as unknown as { leveCommand(name: string): void }).leveCommand('file-save'));
+    expect((await download).suggestedFilename()).toMatch(/\.mscz$/);
+    expect(errors.filter((e) => /saving/.test(e))).toEqual([]);
+    await context.close();
+  });
+
+  test('a file that is gone from the disk is said, and nothing hangs', async () => {
+    serve();
+    const on = await open();
+    const { page, dialog, question } = on;
+    // (a File whose bytes can no longer be read, as one moved or deleted after it was chosen)
+    await page.evaluate(() => {
+      const gone = () => Promise.reject(new DOMException('gone', 'NotReadableError'));
+      const file = new File(['%PDF-1.7 music'], 'sumiu.pdf', { type: 'application/pdf' });
+      Object.assign(file, { arrayBuffer: gone, slice: () => ({ arrayBuffer: gone }) });
+      const transfer = { types: ['Files'], files: [file], dropEffect: 'none' };
+      const drop = new Event('drop', { bubbles: true, cancelable: true });
+      Object.assign(drop, { dataTransfer: transfer });
+      document.querySelector('#convert-dlg')!.dispatchEvent(drop);
+    });
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    await convert(on);
+    await expect(question).toContainText(T.unreadableT, { timeout: 15_000 });
+    await question.getByRole('button', { name: T.ok, exact: true }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    expect(posted()).toBe(0);
+    await on.done();
+  });
+});

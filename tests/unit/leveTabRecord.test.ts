@@ -1,8 +1,8 @@
 // Item L23f of docs/LEVE.md: the sound of a tab, kept as a WAV file (leve/src/tabRecorder.ts): the rate that fits the
 // service's longest audio in its largest file, the file, and what is kept of the sound (from a quarter of a second
 // before the first sound to a quarter of a second after the last, never more than the longest audio).
-import { describe, expect, it } from 'vitest';
-import { QUIET, Takes, clock, recordRate, wavFile } from '../../leve/src/tabRecorder';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { QUIET, Takes, clock, recordRate, recordTab, wavFile } from '../../leve/src/tabRecorder';
 
 const MiB = 1024 * 1024;
 const block = (n: number, value: number) => new Float32Array(n).fill(value);
@@ -66,5 +66,44 @@ describe('the recording of a tab', () => {
 
   it('says the time as minutes and seconds', () => {
     expect([clock(0), clock(9.9), clock(62), clock(600)]).toEqual(['0:00', '0:09', '1:02', '10:00']);
+  });
+});
+
+describe('the recording of a tab that cannot go on (item L23u)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const track = (readyState: string) => Object.assign(new EventTarget(), { readyState, stop: () => {} });
+  const browser = (readyState: string, AudioContextGiven?: unknown) => {
+    const tracks = [track(readyState)];
+    const asked: string[] = [];
+    vi.stubGlobal('navigator', { mediaDevices: {
+      getDisplayMedia: async () => (asked.push('tab'), { getTracks: () => tracks, getAudioTracks: () => tracks }),
+      getUserMedia: async () => asked.push('microphone'),
+    } });
+    vi.stubGlobal('MediaStream', class {});
+    vi.stubGlobal('AudioWorkletNode', class { port = {}; connect() {} });
+    vi.stubGlobal('AudioContext', AudioContextGiven ?? class {
+      audioWorklet = { addModule: async () => {} };
+      resume = async () => {};
+      close = async () => {};
+      createMediaStreamSource = () => ({ connect() {} });
+    });
+    return asked;
+  };
+
+  it('ends when the sharing had stopped before the recorder was ready, once the caller has it', async () => {
+    const asked = browser('ended');
+    const said: string[] = [];
+    const recorder = await recordTab(16000, 10, { block: () => {}, ended: (why) => said.push(why) });
+    expect(said).toEqual([]);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(said).toEqual(['tab']);
+    expect(recorder.stop()).toBeNull();
+    expect(asked).toEqual(['tab']);
+  });
+
+  it('is refused, and not broken, where the browser gives no sound context', async () => {
+    const asked = browser('live', class { constructor() { throw new DOMException('no', 'NotSupportedError'); } });
+    await expect(recordTab(16000, 10, { block: () => {}, ended: () => {} })).rejects.toBe('failed');
+    expect(asked).toEqual([]);
   });
 });

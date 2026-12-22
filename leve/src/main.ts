@@ -8,7 +8,7 @@ import { loadImages, qimageDpi, wholeFontOf, type DrawPage } from './draw';
 import { EngineClient, engineCancelled, engineDownloadFailed, engineReadError, engineRestarted } from './engineClient';
 import { setAccept } from './fileAccept';
 import { startConvertBand, type ConvertBand } from './convertBand';
-import { tabRecording } from './tabRecorder';
+import { tabRecording } from './tabRecording';
 import { addFont } from './fonts';
 import { ACTIONS, CELL_ACTIONS, UNDO_TITLES } from './actionData';
 import { KEPT_SUFFIX, OLD_ADDRESS } from './addresses';
@@ -2081,7 +2081,11 @@ $('#speed-pop').addEventListener('beforetoggle', (event) => {
 const MSCZ_MIME = 'application/x-musescore';
 // Saving and the Export dialog are downloaded on their own, after the page (as the menus' table).
 let savingModule: Promise<typeof import('./saving')> | null = null;
-const loadSaving = () => (savingModule ??= import('./saving'));
+// (a download that failed, with no internet at that moment, is tried again the next time and not remembered: item L23u)
+const loadSaving = () => (savingModule ??= import('./saving').catch((error: unknown) => {
+  savingModule = null;
+  throw error;
+}));
 /** The types of MuseScore's save dialog (OpenSaveProjectScenario::askLocalPath). The folder needs the browser's
  *  folder picker too, which Firefox and Safari do not have. */
 const saveKinds = (canPickFolder: () => boolean): FileKind[] => [
@@ -2157,7 +2161,10 @@ const AUTOSAVE_FLAG = 'leve.autosave';
 const autoSigOf = (score: OpenScore): string => `${score.parts.index}|${score.rev ?? 0}|${score.changedOutsideStack ? 1 : 0}`;
 
 let autosaveLoad: Promise<typeof import('./autosave')> | null = null;
-const loadAutosave = () => (autosaveLoad ??= import('./autosave'));
+const loadAutosave = () => (autosaveLoad ??= import('./autosave').catch((error: unknown) => {
+  autosaveLoad = null;
+  throw error;
+}));
 
 /** The .mscz on the device that Save writes for `score` (item L10r7), with its size and change time as the page knows them:
  *  the copy kept goes back to it, so Save of the restored score writes in the same file. Nothing for a score with no file of
@@ -7761,7 +7768,7 @@ if (location.origin === OLD_ADDRESS) {
   );
 }
 // What saving needs, ready before the first Ctrl+S (the browser's save dialog wants it soon after the key).
-setTimeout(() => void loadSaving(), 1500);
+setTimeout(() => void loadSaving().catch(() => {}), 1500);
 
 // For the browser test and tools/leve/measure-app.mjs: what the worker downloaded, how much memory the engine has,
 // and the playback state.

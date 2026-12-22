@@ -63,7 +63,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   removeRecent: '%1 aus der Liste entfernen',
   searchScores: 'Partituren durchsuchen',
   drop: 'Ziehen Sie eine Partiturdatei hierher, um sie zu öffnen, oder ein Foto, ein PDF oder eine Aufnahme, um sie umzuwandeln.',
-  fine: 'Melodraft ist frei und quelloffen (GPL-3.0), gemacht aus dem Code von MuseScore Studio 4.7.6. Ein unabhängiges Projekt, weder mit Muse Group verbunden noch von ihr unterstützt. Ihre Partitur bleibt auf Ihrem Gerät: Sie wird nirgendwohin gesendet.',
+  fine: 'Melodraft ist frei und quelloffen (GPL-3.0), gemacht aus dem Code von MuseScore Studio 4.7.6. Ein unabhängiges Projekt, weder mit Muse Group verbunden noch von ihr unterstützt. Ihre Partituren bleiben auf Ihrem Gerät. Nur ein Foto, ein PDF oder eine Aufnahme, die Sie konvertieren, kann an den Konvertierungsdienst von Melodraft gehen, der die Datei danach löscht.',
   sourceCode: 'Quellcode auf GitHub',
   licences: 'Lizenzen Dritter',
   consentTitle: 'Ihre Besuche in der App zählen?',

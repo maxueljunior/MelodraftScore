@@ -17,6 +17,10 @@ export function canConvertHere(): boolean {
   return memory === undefined || memory >= 4;
 }
 
+/** The frame is asked this often whether it is there, and given up after this many questions with no answer. */
+const PING_MS = 10_000;
+const PINGS_LOST = 3;
+
 const homrUrl = (path: string) => new URL(`homr/${path}`, document.baseURI).href;
 
 /** What homr/ still has to download (bytes as stored; 0 once kept), or null when the site does not have it. */
@@ -63,6 +67,7 @@ export function convertHereWithHomr(files: File[], kind: HomrRequest['kind'], ma
   let stop: (error: Error) => void = () => {};
   const end = () => {
     clearTimeout(waiting);
+    clearInterval(asking);
     removeEventListener('message', listen);
     frame.remove();
   };
@@ -76,11 +81,34 @@ export function convertHereWithHomr(files: File[], kind: HomrRequest['kind'], ma
     end();
     stop(new HereError('broke', 'the converter page did not answer'));
   }, 30_000);
+  // (the frame has a process of its own, which the browser may end when memory runs out, and nothing tells the app: it
+  // would wait for ever; item L23u. By questions and not by time, for a computer that slept)
+  let unanswered = 0;
+  let asking: number | undefined;
+  const ask = () => {
+    if (unanswered >= PINGS_LOST) {
+      end();
+      stop(new HereError('broke', 'the converter page is gone'));
+      return;
+    }
+    unanswered += 1;
+    frame.contentWindow?.postMessage({ type: 'ping' } satisfies FrameRequest, location.origin);
+  };
   const handle = async (message: FrameAnswer) => {
+    unanswered = 0;
+    if (message.type === 'pong') return;
     if (message.type === 'ready') {
       clearTimeout(waiting);
+      asking = window.setInterval(ask, PING_MS);
+      const given = await Promise.all(files.map(async (f) => ({ name: f.name, bytes: await f.arrayBuffer() }))).catch(() => null);
+      if (!given) {
+        // (a file that can no longer be read: item L23u)
+        end();
+        stop(new HereError('invalid_file', 'a file that cannot be read'));
+        return;
+      }
       const request: HomrRequest = {
-        files: await Promise.all(files.map(async (f) => ({ name: f.name, bytes: await f.arrayBuffer() }))),
+        files: given,
         kind,
         // (four threads, as measured: more gave no more speed in L23a; one when the frame is not isolated)
         threads: message.isolated ? Math.max(1, Math.min(4, message.cores)) : 1,

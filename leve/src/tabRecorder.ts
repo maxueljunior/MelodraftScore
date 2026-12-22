@@ -5,20 +5,6 @@
 // a rate that lets the service's longest audio fit in its largest file, until Stop, the end of the sharing, or that
 // longest audio. It becomes a WAV file, which goes on as any audio file chosen (convertFile.ts).
 
-/** Where the sound of a tab can be recorded: here; not in this browser (a computer: Firefox, Safari), which is said; or
- *  not at all (a phone or a tablet without a mouse, where no browser records a tab), where nothing is shown. */
-export type TabRecording = 'yes' | 'browser' | 'no';
-
-export function tabRecording(): TabRecording {
-  const ua = (navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData;
-  if (ua?.mobile || !matchMedia('(any-pointer: fine)').matches) return 'no';
-  const devices = navigator.mediaDevices as MediaDevices | undefined;
-  // (the tab's audio comes only where the browser knows its constraint for it: the Chromium browsers; Firefox and
-  // Safari share a screen without its sound)
-  const supported = devices?.getSupportedConstraints?.() as Record<string, boolean> | undefined;
-  return typeof devices?.getDisplayMedia === 'function' && supported?.suppressLocalAudioPlayback && typeof AudioWorkletNode === 'function' ? 'yes' : 'browser';
-}
-
 /** The highest usual rate at which `maxSeconds` of 16-bit mono audio fit in `maxBytes` (a WAV file): 32000 for the
  *  service's 10 minutes and 50 MB. Basic Pitch reads at 22050 and Transkun at 44100 (its ffmpeg resamples). */
 export function recordRate(maxBytes: number, maxSeconds: number): number {
@@ -171,7 +157,13 @@ export interface TabRecorder {
 /** Asks for a tab (the browser's own window) and records its sound. Called right in a click: the browser asks for it.
  *  Rejects with a RecordRefusal. */
 export async function recordTab(rate: number, maxSeconds: number, hooks: RecordHooks): Promise<TabRecorder> {
-  const context = new AudioContext({ sampleRate: rate, latencyHint: 'playback' });
+  let context: AudioContext;
+  try {
+    context = new AudioContext({ sampleRate: rate, latencyHint: 'playback' });
+  } catch {
+    // (no sound device, or too many contexts open: item L23u)
+    throw 'failed' satisfies RecordRefusal;
+  }
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getDisplayMedia({
@@ -225,6 +217,13 @@ export async function recordTab(rate: number, maxSeconds: number, hooks: RecordH
   node.connect(context.destination);
   for (const track of stream.getTracks()) {
     track.addEventListener('ended', () => {
+      if (finish()) hooks.ended('tab');
+    });
+  }
+  // (the sharing already stopped while the recorder got ready: its event has passed; told once the caller has this
+  // recorder; item L23u)
+  if (stream.getTracks().some((track) => track.readyState === 'ended')) {
+    setTimeout(() => {
       if (finish()) hooks.ended('tab');
     });
   }

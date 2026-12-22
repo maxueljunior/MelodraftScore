@@ -1333,7 +1333,7 @@ test.describe('light version', () => {
     await page.getByRole('menuitem', { name: 'Arquivo' }).click();
     await page.getByRole('menuitem', { name: 'Convert file…' }).click();
     // (where it goes, said before anything is chosen; nothing of the converter downloaded yet)
-    await expect(dialog).toContainText('PDF e imagens são convertidos neste computador ou, quando for mais rápido, pelo serviço de conversão');
+    await expect(dialog).toContainText('PDF e imagens são convertidos neste computador ou, quando for mais rápido ou ele não conseguir, pelo serviço de conversão');
     expect(converter()).toEqual([]);
 
     // A PDF of one blank page (PDFium mends its missing cross-reference table)
@@ -1342,7 +1342,7 @@ test.describe('light version', () => {
       mimeType: 'application/pdf',
       buffer: Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n'),
     };
-    let chooser = page.waitForEvent('filechooser');
+    const chooser = page.waitForEvent('filechooser');
     await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
     await (await chooser).setFiles(pdf);
     await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
@@ -1365,10 +1365,9 @@ test.describe('light version', () => {
     expect(converter().some((path) => path.startsWith('/homr/models/'))).toBe(true);
 
     // Again: nothing downloaded a second time (the modules the browser imports are only asked whether they changed)
+    // (the file stays chosen after the failure: item L23u)
     const before = downloaded.length;
-    chooser = page.waitForEvent('filechooser');
-    await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
-    await (await chooser).setFiles(pdf);
+    await expect(dialog.locator('.cv-file')).toHaveCount(1);
     await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
     await expect(dialog.getByRole('status')).toHaveText('Convertendo neste computador: página 1 de 1', { timeout: 120_000 });
     expect(downloaded.slice(before).filter((path) => /^\/homr\/models\/|\.(whl|wasm|zip)$/.test(path))).toEqual([]);

@@ -62,7 +62,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   removeRecent: '%1 を一覧から削除',
   searchScores: 'スコアを検索',
   drop: 'スコアファイルをここにドロップして開きます。写真、PDF、音声をドロップすると変換します。',
-  fine: 'Melodraft は MuseScore Studio 4.7.6 のコードから作られた、無料のオープンソース（GPL-3.0）です。独立したプロジェクトで、Muse Group とは提携しておらず、承認も受けていません。スコアはお使いのデバイスに残ります。どこにも送信されません。',
+  fine: 'Melodraft は MuseScore Studio 4.7.6 のコードから作られた、無料のオープンソース（GPL-3.0）です。独立したプロジェクトで、Muse Group とは提携しておらず、承認も受けていません。スコアはお使いのデバイスに残ります。変換する写真、PDF、録音だけが Melodraft の変換サービスに送られることがあり、変換後に削除されます。',
   sourceCode: 'GitHub のソースコード',
   licences: 'サードパーティのライセンス',
   consentTitle: 'アプリへの訪問を数えてもいいですか？',

@@ -206,7 +206,7 @@ const en = {
   noMatch: 'No recent score matches “%1”.',
   removeRecent: 'Remove %1 from the list',
   drop: 'Drop a score file here to open it, or a photo, a PDF or a recording to convert it.',
-  fine: 'Melodraft is free and open source (GPL-3.0), made from the code of MuseScore Studio 4.7.6. An independent project, not affiliated with or endorsed by Muse Group. Your score stays on your device: it is not sent anywhere.',
+  fine: 'Melodraft is free and open source (GPL-3.0), made from the code of MuseScore Studio 4.7.6. An independent project, not affiliated with or endorsed by Muse Group. Your scores stay on your device. Only a photo, a PDF or a recording you convert can go to Melodraft’s conversion service, which deletes it once converted.',
   sourceCode: 'Source code on GitHub',
   licences: 'Third-party licenses',
   // Item L17: the question about Google Analytics (consent.ts)
@@ -782,7 +782,7 @@ const pt: Record<Key, string> = {
   noMatch: 'Nenhuma partitura recente com “%1”.',
   removeRecent: 'Tirar %1 da lista',
   drop: 'Solte aqui um arquivo de partitura para abrir, ou uma foto, um PDF ou um áudio para converter.',
-  fine: 'O Melodraft é grátis e de código aberto (GPL-3.0), feito do código do MuseScore Studio 4.7.6. Projeto independente, sem vínculo com a Muse Group nem endosso dela. A partitura fica no seu aparelho: ela não é enviada a lugar nenhum.',
+  fine: 'O Melodraft é grátis e de código aberto (GPL-3.0), feito do código do MuseScore Studio 4.7.6. Projeto independente, sem vínculo com a Muse Group nem endosso dela. As suas partituras ficam no seu aparelho. Só a foto, o PDF ou a gravação que você converter pode ir para o serviço de conversão do Melodraft, que apaga o arquivo depois.',
   sourceCode: 'Código-fonte no GitHub',
   licences: 'Licenças de terceiros',
   consentTitle: 'Contar as suas visitas ao app?',
