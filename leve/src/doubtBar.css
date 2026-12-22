@@ -76,3 +76,13 @@
     margin-right: auto;
   }
 }
+/* (a phone on its side has no height for the hint: item L23z) */
+@media (min-width: 601px) and (max-height: 500px) {
+  .doubts {
+    min-height: calc(var(--hit) + 4px);
+    padding-block: 2px;
+  }
+  .doubt-hint {
+    display: none;
+  }
+}

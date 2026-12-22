@@ -37,7 +37,7 @@
   text-transform: uppercase;
   text-wrap: balance;
 }
-/* Item L26: "In testing" after the title, the menu's label in the band's white */
+/* Item L26: "Beta" after the title, the menu's label in the band's white */
 .cvb h2 .m-badge {
   margin-left: 6px;
   border-color: var(--on-jacket-soft);

@@ -5523,6 +5523,7 @@ function showDynamicPopup(changed: boolean): void {
 view.onLayout = () => {
   dynamicPopup?.replace(dynamicPlace());
   elementPopup?.replace(elementPlace());
+  if (!drumPopup.hidden) showDrumPopup(true);
 };
 
 // --- Item L10i8: the other element popups (elementPopup.ts: the harp pedal diagram's, the capo's, the string tunings',
@@ -6620,7 +6621,7 @@ function setupToolbar(bar: HTMLElement): void {
 }
 $$('[role="toolbar"]').forEach(setupToolbar);
 const resetToolbars = () => requestAnimationFrame(() => toolbarResets.forEach((reset) => reset()));
-matchMedia('(max-width: 600px)').addEventListener('change', resetToolbars);
+for (const query of ['(max-width: 600px)', '(max-height: 500px)']) matchMedia(query).addEventListener('change', resetToolbars);
 
 // --- Commands: what menus and shortcuts can run today
 

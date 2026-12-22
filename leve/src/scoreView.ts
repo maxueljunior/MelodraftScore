@@ -234,6 +234,11 @@ export class ScoreView {
     };
     scroller.addEventListener('scroll', moved, { passive: true });
     addEventListener('resize', moved);
+    // Item L23z: the stylesheet centers the pages, so they also move with no zoom when the view changes size (the window,
+    // a phone turned, a panel opened): what lies over them goes with them, before the frame is painted
+    const sizes = new ResizeObserver(() => this.followPages());
+    sizes.observe(scroller);
+    sizes.observe(this.pages);
     matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => this.redrawAll(), { once: true });
   }
 
@@ -1080,10 +1085,32 @@ export class ScoreView {
       slot.canvas.style.width = `${slot.size.width * CSS_PX_PER_UNIT * this.zoomValue}px`;
       slot.canvas.style.height = `${slot.size.height * CSS_PX_PER_UNIT * this.zoomValue}px`;
     }
+    this.placeOver();
+  }
+
+  /** Item L23z: where the pages were when what lies over them was last placed. */
+  private placedAt: number[] = [];
+  private pagePlaces(): number[] {
+    return this.slots.flatMap(({ canvas }) => [canvas.offsetLeft, canvas.offsetTop]);
+  }
+
+  /** Item L23z: the pages may have moved, at the same zoom: what lies over them is placed again if they did. */
+  private followPages(): void {
+    const now = this.pagePlaces();
+    if (now.length === this.placedAt.length && now.every((at, i) => at === this.placedAt[i])) return;
+    for (const slot of this.slots) this.placePiece(slot);
+    this.placeOver();
+    this.schedule();
+  }
+
+  /** Everything that lies over the pages, at the zoom and the pages' places now. */
+  private placeOver(): void {
+    this.placedAt = this.pagePlaces();
     this.placeCursor();
     this.placeLoop();
     this.placeRange();
     this.placeInput();
+    this.placeLasso();
     this.placeShadow();
     this.placeGrips();
     this.placeText();
@@ -1092,7 +1119,7 @@ export class ScoreView {
     this.tellWatchers({ kind: 'layout' });
   }
 
-  /** Item L10c5: told after the pages took a new size (the zoom), for what the page lays over them by pageBox. */
+  /** Item L10c5: told after the pages took a new size (the zoom) or moved, for what the page lays over them by pageBox. */
   onLayout: (() => void) | null = null;
 
   /** The engine laid the score out again (as after a video export, item L6g): each page is asked for again. Item L9b:
@@ -1246,6 +1273,15 @@ export class ScoreView {
     this.freePiece(slot);
     slot.drawnScale = 0;
     delete slot.canvas.dataset.drawn;
+  }
+
+  /** The page's piece at its place over the page's canvas. */
+  private placePiece({ canvas, piece, pieceRect }: Slot): void {
+    if (!piece || !pieceRect || this.pages.style.transform) return;
+    const pages = this.pages.getBoundingClientRect();
+    const box = canvas.getBoundingClientRect();
+    piece.style.left = `${box.left - pages.left - this.pages.clientLeft + pieceRect[0] / devicePixelRatio}px`;
+    piece.style.top = `${box.top - pages.top - this.pages.clientTop + pieceRect[1] / devicePixelRatio}px`;
   }
 
   private freePiece(slot: Slot): void {
@@ -1502,17 +1538,14 @@ export class ScoreView {
       canvas = slot.piece;
       [left, top] = rect;
       const ratio = devicePixelRatio;
-      const pages = this.pages.getBoundingClientRect();
-      const box = slot.canvas.getBoundingClientRect();
       const style = canvas.style;
-      style.left = `${box.left - pages.left - this.pages.clientLeft + left / ratio}px`;
-      style.top = `${box.top - pages.top - this.pages.clientTop + top / ratio}px`;
       style.width = `${rect[2] / ratio}px`;
       style.height = `${rect[3] / ratio}px`;
       canvas.width = rect[2];
       canvas.height = rect[3];
       canvas.dataset.rect = rect.join(' ');
       slot.pieceRect = rect;
+      this.placePiece(slot);
     }
     const ctx = canvas.getContext('2d')!;
     if (sheetFill()) {

@@ -82,7 +82,7 @@ export default {
       heading: '照片、PDF 或音频变成乐谱。',
       lead: 'Melodraft 会写出音符，并在新标签页中打开乐谱，可直接编辑、播放和导出。无需账户。',
       sourcesLabel: '可以放入的',
-      beta: '实验性',
+      beta: '测试版',
       // D1 to D5, in this order: a photo, a PDF, a piano recording, another instrument or a voice, a tab's sound.
       sources: [
         {

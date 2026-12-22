@@ -84,7 +84,7 @@ export default {
       heading: '写真・PDF・音声を楽譜に。',
       lead: 'Melodraft\u00a0が音符を書き起こし、新しいタブで楽譜を開きます。そのまま編集、再生、書き出しができます。アカウントは不要です。',
       sourcesLabel: '入れられるもの',
-      beta: 'ベータ',
+      beta: 'ベータ版',
       // D1 to D5, in this order: a photo, a PDF, a piano recording, another instrument or a voice, a tab's sound.
       sources: [
         {

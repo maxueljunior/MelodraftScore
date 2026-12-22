@@ -489,15 +489,15 @@ test.describe('light version', () => {
     await band.getByRole('button', { name: 'Converter um arquivo' }).click();
     const dialog = page.locator('#convert-dlg');
     await expect(dialog.getByRole('heading', { name: 'Converter um arquivo em partitura' })).toBeVisible();
-    // Item L26: the converter says it is in testing, beside its title and in a sentence before anything is converted;
+    // Item L26: the converter says it is a beta, beside its title and in a sentence before anything is converted;
     // the band says it after its title; the app's band of menus does not
-    await expect(dialog.locator('.dlg-head .cv-badge')).toHaveText('Em testes');
+    await expect(dialog.locator('.dlg-head .cv-badge')).toHaveText('Beta');
     const testing = dialog.locator('.cv-testing');
     await expect(testing).toBeInViewport();
     await expect(testing).toHaveText('A conversão já funciona bem, mas ainda está em testes: confira a partitura antes de usar.');
     await expect(dialog).toHaveAccessibleDescription(/ainda está em testes/);
-    await expect(band.locator('h2 .m-badge')).toHaveText('Em testes');
-    await expect(page.locator('.head')).not.toContainText('Em testes');
+    await expect(band.locator('h2 .m-badge')).toHaveText('Beta');
+    await expect(page.locator('.head')).not.toContainText('Beta');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
 

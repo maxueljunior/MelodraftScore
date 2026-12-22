@@ -164,7 +164,8 @@ export default defineConfig({
   server: { port: 5174 },
   preview: { port: 4174 },
   build: {
-    outDir: resolve(here, '../dist-leve'),
+    // (LEVE_OUT: another folder to build and test in, while dist-leve/ is served to someone)
+    outDir: resolve(here, '..', process.env.LEVE_OUT || 'dist-leve'),
     emptyOutDir: true,
     target: 'es2022',
     // homr.html: the page of File > Convert file… that converts on this computer, in a hidden frame (item L23a4)

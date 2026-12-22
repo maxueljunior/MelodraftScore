@@ -98,7 +98,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   cvbPdf: 'PDF',
   cvbAudio: 'Audio',
   cvbScore: 'Partitura',
-  cvbBeta: 'En pruebas',
+  cvbBeta: 'Beta',
   newBadge: 'Nuevo',
   publishNotYet: 'Publicar: aún no disponible',
   restoreTitle: 'La última visita terminó con cambios sin guardar.',

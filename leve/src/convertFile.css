@@ -11,7 +11,7 @@
   gap: 18px;
 }
 
-/* Item L26: the title, then "In testing" beside it, and the sentence that says what that means */
+/* Item L26: the title, then "Beta" beside it, and the sentence that says what that means */
 #convert-dlg .dlg-head h2 {
   flex: 0 1 auto;
 }
@@ -737,5 +737,46 @@
   .cv-rate.cv-feedback {
     top: calc(8px + env(safe-area-inset-top));
     bottom: auto;
+  }
+}
+/* Phone on its side (item L23z): the slip in one line at the score's foot, so the score and Play stay in view; it waits
+   while a note is selected, as on a phone held upright, and the words go at the top, away from the keyboard */
+@media (min-width: 601px) and (max-height: 500px) {
+  .cv-rate {
+    bottom: calc(52px * var(--ui-scale, 1) + var(--dock, 0px));
+  }
+  .cv-rate:not(.cv-feedback) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    padding: 4px 4px 4px 14px;
+  }
+  .cv-rate:not(.cv-feedback) .cv-rate-head {
+    display: contents;
+  }
+  .cv-rate:not(.cv-feedback) .cv-rate-head .b {
+    order: 1;
+  }
+  .cv-rate:not(.cv-feedback) p {
+    display: none;
+  }
+  .cv-rate.cv-feedback {
+    top: 8px;
+    bottom: auto;
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+  }
+  .cv-feedback-text {
+    min-height: 64px;
+  }
+}
+@media (min-width: 601px) and (max-height: 500px) and (pointer: coarse) {
+  .cv-rate {
+    bottom: calc(8px + var(--dock, 0px));
+  }
+  body:has(.app[data-writing]) .cv-rate:not(.cv-feedback) {
+    display: none;
   }
 }

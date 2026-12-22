@@ -248,3 +248,22 @@
     display: none;
   }
 }
+/* Beside the score still, with the rows of a phone on its side (style.css, item L23z) */
+@media (min-width: 601px) and (max-height: 500px) and (pointer: coarse) {
+  .app[data-area='score'][data-original],
+  .app[data-area='score'][data-original][data-panel] {
+    grid-template:
+      'head head head head' auto
+      'tool tool tool tool' auto
+      'rail panel desk orig' minmax(0, 1fr)
+      'rail panel find find' auto
+      'rail panel time time' auto
+      'rail panel drum drum' auto
+      'rail panel piano piano' auto
+      'note note note note' auto / var(--rail-w) 0 minmax(0, var(--or-score)) minmax(0, var(--or-size));
+  }
+  /* (with two bands open under the score, the pane is lower than its own head: nothing of it goes over them) */
+  .original {
+    clip-path: inset(-12px 0 0 -12px);
+  }
+}

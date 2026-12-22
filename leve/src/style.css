@@ -2809,6 +2809,83 @@ body.mnemonics .menubar u {
   }
 }
 
+/* Phone on its side (item L23z): the height goes to the score. As on a phone held upright, no status bar, and the note
+   input bar comes up at the bottom while there is a selection or note input; here on one row, the durations beside the
+   keys, each half scrolling by itself. */
+@media (min-width: 601px) and (max-height: 500px) and (pointer: coarse) {
+  .app:not([data-writing]) .note,
+  .note-tip,
+  .stat {
+    display: none !important;
+  }
+  .tp .p-only {
+    display: inline-flex;
+  }
+  .page-chip.p-only {
+    display: block;
+  }
+  .app[data-area='score'],
+  .app[data-area='score']:not([data-panel]) {
+    grid-template:
+      'head head head' auto
+      'tool tool tool' auto
+      'rail panel desk' minmax(0, 1fr)
+      'rail panel find' auto
+      'rail panel time' auto
+      'rail panel drum' auto
+      'rail panel piano' auto
+      'note note note' auto / var(--rail-w) 0 minmax(0, 1fr);
+  }
+  .tool {
+    height: 48px;
+  }
+  .note {
+    flex-wrap: nowrap;
+    padding: 0;
+    border-bottom: 0;
+    border-top: 1px solid var(--ink);
+  }
+  .notes,
+  .keys {
+    flex: 1 1 0;
+    min-height: 48px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .keys {
+    border-top: 0;
+    border-left: 1px solid var(--rule);
+  }
+  .kgroup {
+    flex: none;
+  }
+  .toast,
+  .slow-open {
+    bottom: calc(12px + var(--dock, 0px));
+  }
+  /* (over the keys, a message would hide them) */
+  body:has(.app[data-writing]) .toast {
+    bottom: auto;
+    top: 108px;
+  }
+}
+/* (the narrow ones: Export without its word, which the score's name needs more) */
+@media (min-width: 601px) and (max-width: 820px) and (max-height: 500px) and (pointer: coarse) {
+  .tool .exp {
+    width: var(--hit);
+    padding: 0;
+    gap: 0;
+  }
+  .tool .exp span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 /* Less motion: what moves across the screen stops moving; the fades, the color changes and the ring that says the
    sound is loading stay (the progress band has its own rule, above). */
 @media (prefers-reduced-motion: reduce) {

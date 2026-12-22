@@ -305,7 +305,7 @@ export async function offerConversion(given: ConvertHost, files: File[]): Promis
 function build(): void {
   const d = makeDialog('convert-dlg', ct('titleAny'));
   d.el.classList.add('cv');
-  // Item L26: "In testing" beside the title of every page; the pages before a conversion say what that means
+  // Item L26: "Beta" beside the title of every page; the pages before a conversion say what that means
   const badge = document.createElement('span');
   badge.className = 'm-badge cv-badge';
   badge.textContent = t('cvbBeta');

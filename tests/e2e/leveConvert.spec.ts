@@ -371,6 +371,98 @@ test.describe('light version, Convert file with the service', () => {
     await context.close();
   });
 
+  // Item L23z: the pages are centered by the stylesheet, so they move with no zoom when the view changes size
+  test('what lies over the pages follows them when the window changes size, and a phone on its side keeps the score and Play in view', async () => {
+    serve();
+    const on = await open(true);
+    const { page } = on;
+    await page.setViewportSize({ width: 390, height: 664 });
+    await choose(on, pdf('music'));
+    await convert(on);
+    const ring = page.locator('.pages .doubt-ring');
+    await expect(ring).toHaveCount(1, { timeout: 40_000 });
+    // (the original's pane closed: the whole view is the score's)
+    await page.locator('#rail-original').tap();
+    await expect(page.locator('#original')).toBeHidden();
+    /** Where the middle of what is laid over is, from the page's corner, and where the page is */
+    const place = (of: string, p = page) => p.evaluate((selector) => {
+      const sheet = document.querySelector('.pages canvas.page')!.getBoundingClientRect();
+      const box = document.querySelector(`.pages ${selector}`)!.getBoundingClientRect();
+      return { x: box.left + box.width / 2 - sheet.left, y: box.top + box.height / 2 - sheet.top, left: sheet.left };
+    }, of);
+    const first = await place('.doubt-ring');
+    const lefts = new Set([first.left]);
+    for (const [width, height] of [[820, 1180], [1180, 820], [750, 342], [844, 390], [390, 664]]) {
+      await page.setViewportSize({ width, height });
+      await expect(async () => {
+        const now = await place('.doubt-ring');
+        expect(Math.hypot(now.x - first.x, now.y - first.y), `${width}x${height}`).toBeLessThan(0.6);
+        lefts.add(now.left);
+      }).toPass({ timeout: 5000 });
+    }
+    expect(lefts.size).toBeGreaterThan(3);
+
+    // On its side, with the band and the slip open: the score between the bars and the slip, and Play free
+    for (const [width, height] of [[750, 342], [844, 390]]) {
+      await page.setViewportSize({ width, height });
+      await expect(page.locator('#doubts')).toBeVisible();
+      const [slip, desk] = [(await page.locator('#cv-rate').boundingBox())!, (await page.locator('#score').boundingBox())!];
+      expect(slip.y - desk.y, `${width}x${height}`).toBeGreaterThan(120);
+      expect(slip.y + slip.height).toBeLessThanOrEqual(desk.y + desk.height);
+      const free = (selector: string) => page.locator(selector).evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      });
+      for (const selector of ['#play', '#doubts .doubt-right']) expect(await free(selector), selector).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+    // (a note gone to: its keys come under the band, and the score stays in view)
+    await page.locator('#doubts').getByRole('button', { name: 'Próxima nota para conferir' }).tap();
+    await expect(page.locator('#note-keys')).toBeVisible();
+    expect((await page.locator('#score').boundingBox())!.height).toBeGreaterThan(120);
+    await on.done();
+
+    // On a computer: a panel opened, the window made narrower, and the piece a page drawn large is shown by
+    const pc = await open();
+    await pc.page.setViewportSize({ width: 1600, height: 1000 });
+    await choose(pc, pdf('music'));
+    await convert(pc);
+    await expect(pc.page.locator('.pages .doubt-ring')).toHaveCount(1, { timeout: 40_000 });
+    const zoom = async (value: string) => {
+      await pc.page.locator('#zoom-level').fill(value);
+      await pc.page.locator('#zoom-level').press('Enter');
+    };
+    await zoom('40');
+    await pc.page.locator('#score').focus();
+    await pc.page.keyboard.press('Control+a');
+    await expect(pc.page.locator('.pages .sel-range').first()).toBeVisible();
+    const over = ['.doubt-ring', '.sel-range'];
+    const were = await Promise.all(over.map((of) => place(of, pc.page)));
+    const stay = (what: string) => expect(async () => {
+      const now = await Promise.all(over.map((of) => place(of, pc.page)));
+      now.forEach((at, i) => expect(Math.hypot(at.x - were[i].x, at.y - were[i].y), `${over[i]}, ${what}`).toBeLessThan(0.6));
+      expect(Math.abs(now[0].left - were[0].left), what).toBeGreaterThan(20);
+    }).toPass({ timeout: 5000 });
+    await pc.page.locator('#rail [data-panel="palettes"]').click();
+    await stay('a panel');
+    await pc.page.setViewportSize({ width: 1300, height: 900 });
+    await stay('a smaller window');
+    await zoom('600');
+    const off = () => pc.page.evaluate(() => {
+      const piece = document.querySelector<HTMLElement>('.pages .piece')!;
+      const sheet = document.querySelector(`.pages canvas.page[data-index="${piece.dataset.index}"]`)!.getBoundingClientRect();
+      const [x, y] = piece.dataset.rect!.split(' ').map((n) => Number(n) / devicePixelRatio);
+      const box = piece.getBoundingClientRect();
+      return Math.hypot(box.left - sheet.left - x, box.top - sheet.top - y);
+    });
+    await expect(pc.page.locator('.pages .piece')).toHaveCount(1);
+    expect(await off()).toBeLessThan(0.6);
+    await pc.page.setViewportSize({ width: 1090, height: 900 });
+    await pc.page.waitForTimeout(300);
+    expect(await off()).toBeLessThan(0.6);
+    await pc.done();
+  });
+
   test('the converter of this computer ended by the browser (no memory): the file goes to the service, and nothing hangs', async () => {
     serve();
     const on = await open();

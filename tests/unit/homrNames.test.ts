@@ -33,7 +33,11 @@ type Beside = [text: string, sure: number][];
 const sure = (...texts: string[]): Beside => texts.map((text) => [text, 0.98]);
 /** Each part's name, abbreviation and sound, from the texts beside the first system and beside a later one. */
 function parts(first: Beside, later?: Beside): [string, string, string][] {
-  return JSON.parse(execFileSync(python, ['-X', 'utf8', '-c', SCRIPT], { input: JSON.stringify([[first, later ?? null]]), encoding: 'utf8' }))[0];
+  return run([[first, later ?? null]])[0];
+}
+/** Several pages by one start of Python, the slow part with every test running at once. */
+function run(pages: [first: Beside, later: Beside | null][]): [string, string, string][][] {
+  return JSON.parse(execFileSync(python, ['-X', 'utf8', '-c', SCRIPT], { input: JSON.stringify(pages), encoding: 'utf8' }));
 }
 const nameOf = (text: string, howSure = 0.98): string => parts([[text, howSure]])[0][0];
 
@@ -80,7 +84,8 @@ describe.skipIf(missing)("the parts' names homr takes from the page", () => {
   });
 
   it('keeps "Voice" where the text is no name, or was not read well', () => {
-    for (const text of ['118', '120', '12', '8', 'A', 'ACET', 'LIVELY.', 'Moderato', "BY'S ALBUM of SONG SOUVENIR", 'Fl.12', '一', '', 'Сопрано', 'violin and']) expect([text, nameOf(text)]).toEqual([text, 'Voice']);
+    const texts = ['118', '120', '12', '8', 'A', 'ACET', 'LIVELY.', 'Moderato', "BY'S ALBUM of SONG SOUVENIR", 'Fl.12', '一', '', 'Сопрано', 'violin and'];
+    expect(run(texts.map((text) => [sure(text), null])).map(([[name]], i) => [texts[i], name])).toEqual(texts.map((text) => [text, 'Voice']));
     expect(nameOf('Trombone', 0.7)).toBe('Voice');
     // as a flat sign was read, next to names that were read well
     expect(parts([['Bbuup pet', 0.69], ['Trombone', 1], ['Tuba', 1]]).map(([name]) => name)).toEqual(['Voice', 'Trombone', 'Tuba']);
