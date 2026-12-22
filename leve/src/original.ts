@@ -50,6 +50,9 @@ interface Sheet {
   canvas?: HTMLCanvasElement;
   /** The width it was drawn at. */
   drawn: number;
+  /** Quarters it is turned, counterclockwise (item L23o3), and its width by its height as it came. */
+  turn: number;
+  shape: number;
 }
 
 /** The pane's part of the space it shares with the score, in percent. */
@@ -229,20 +232,24 @@ export class OriginalPane {
       },
       { root: this.view, rootMargin: '60%' },
     );
-    this.sheets = sizes.map(([width, height], i) => {
+    this.sheets = sizes.map(([wide, high], i) => {
+      let [width, height] = [wide, high];
       const el = document.createElement('div');
       el.className = 'or-page';
-      el.style.aspectRatio = `${width} / ${height}`;
       el.setAttribute('role', 'img');
       el.setAttribute('aria-label', ot('page', i + 1));
       const marks = document.createElementNS(SVG, 'svg');
       // (the size the positions of the page count in)
       const size = original.places?.pages.get(i);
+      // Item L23o3: a photo on its side or upside down is shown as it was read
+      const turn = size?.turn ?? 0;
+      if (turn % 2) [width, height] = [height, width];
+      el.style.aspectRatio = `${width} / ${height}`;
       marks.setAttribute('viewBox', `0 0 ${size?.width || width} ${size?.height || height}`);
       marks.setAttribute('preserveAspectRatio', 'none');
       marks.setAttribute('aria-hidden', 'true');
       el.append(marks);
-      return { el, marks, shown: false, drawn: 0 };
+      return { el, marks, shown: false, drawn: 0, turn, shape: wide / high };
     });
     this.view.replaceChildren(...this.sheets.map((s) => s.el));
     for (const sheet of this.sheets) this.near.observe(sheet.el);
@@ -261,11 +268,12 @@ export class OriginalPane {
     image.draggable = false;
     image.decoding = 'async';
     image.src = sheet.url = URL.createObjectURL(this.original!.files[this.sheets.indexOf(sheet)]);
+    turned(image, sheet);
     sheet.el.prepend(image);
   }
 
   private ask(sheet: Sheet): void {
-    const width = Math.round(sheet.el.clientWidth * devicePixelRatio);
+    const width = Math.round((sheet.turn % 2 ? sheet.el.clientHeight : sheet.el.clientWidth) * devicePixelRatio);
     if (!width || width === sheet.drawn) return;
     sheet.drawn = width;
     this.count += 1;
@@ -279,6 +287,7 @@ export class OriginalPane {
     if (!sheet?.shown) return;
     if (!sheet.canvas) {
       sheet.canvas = document.createElement('canvas');
+      turned(sheet.canvas, sheet);
       sheet.el.prepend(sheet.canvas);
     }
     sheet.canvas.width = width;
@@ -569,6 +578,14 @@ export class OriginalPane {
       keep();
     });
   }
+}
+
+/** The page's image turned as it was read, filling its sheet. */
+function turned(el: HTMLElement, { turn, shape }: Sheet): void {
+  if (!turn) return;
+  // (on its side, its width is the sheet's height)
+  if (turn % 2) Object.assign(el.style, { inset: 'auto', left: '50%', top: '50%', width: `${shape * 100}%`, height: `${100 / shape}%`, translate: '-50% -50%' });
+  el.style.rotate = `${turn * -90}deg`;
 }
 
 function empty(sheet: Sheet): void {

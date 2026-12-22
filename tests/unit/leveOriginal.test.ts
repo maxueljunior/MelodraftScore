@@ -72,6 +72,12 @@ describe('the places of the measures', () => {
     expect(placeAt(places, 2, 130, 140)).toEqual({ measure: 1, staff: 0 });
   });
 
+  it('are of the page as it was turned to be read (item L23o3)', () => {
+    const places = readPlaces(score(part('P1', measure(note([100, 100]), '<!-- imgpage: 0 0 0 0 0 --><!-- imgturn: 2 -->'), measure(note([100, 100]), '<!-- imgpage: 1 0 0 0 0 -->'))), false)!;
+    expect(places.pages.get(0)).toEqual({ width: 0, height: 0, turn: 2 });
+    expect(places.pages.get(1)?.turn).toBeUndefined();
+  });
+
   it('are none when the converter wrote no position, or several pages without saying where they begin', () => {
     expect(readPlaces(score(part('P1', measure(note()))), true)).toBeNull();
     expect(readPlaces(xml, false)).toBeNull();

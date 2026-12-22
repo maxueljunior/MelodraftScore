@@ -30,6 +30,24 @@ describe('the notes to check of a MusicXML', () => {
     expect(readWritten(bytes(part(note('C', LIMITS.homr))))).toBeNull();
   });
 
+  // Item L23o3
+  it('are fewer in a page that is hard to read, but not in one read badly', () => {
+    const page = (n: number, ...sures: number[]) => `<!-- imgpage: ${n} 0 0 0 0 -->${sures.map((s) => note('C', s)).join('')}`;
+    const doubtful = (...measures: string[]) => readWritten(bytes(part(...measures)))?.map((n) => n.doubtful);
+    const count = (...measures: string[]) => doubtful(...measures)?.filter(Boolean).length;
+    const sure = (n: number) => Array<number>(n).fill(999);
+    const low = [700, 700, 700, 400, 700, 700];
+    // six notes in sixty; six in thirty, of which one under the lower limit; that page after another; five in ten
+    expect(count(page(0, ...low, ...sure(54)))).toBe(6);
+    expect(doubtful(page(0, ...low, ...sure(24)))?.flatMap((d, i) => (d ? [i] : []))).toEqual([3]);
+    expect(count(page(0, ...low, ...sure(54)), page(1, ...low, ...sure(24)))).toBe(7);
+    expect(count(page(0, 700, 700, 700, 700, 400, ...sure(5)))).toBe(5);
+    // none left to mark
+    expect(doubtful(page(0, ...low.map(() => 700), ...sure(24)))).toBeUndefined();
+    // read badly: all of them
+    expect(count(page(0, ...low, 999))).toBe(6);
+  });
+
   it('do not take the place of a sure neighbour of the same pitch', () => {
     const written = readWritten(bytes(part(note('C', 1000) + note('C', LOW))))!;
     // (the import moved the second one)

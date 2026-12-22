@@ -563,13 +563,13 @@ test.describe('light version', () => {
         await expect(tip).toBeHidden();
         // (item L23x: a photo of a computer's screen comes out worse; here, in what is said of the images)
         await dialog.getByRole('button', { name: 'Requisitos do arquivo' }).click();
-        await expect(dialog.locator('.cv-req-screen')).toHaveText('Fotografar a tela do computador pode sair pior: prefira o papel ou escolha o próprio arquivo (PDF ou imagem).');
+        await expect(dialog.locator('.cv-req-screen')).toHaveText('Foto da tela do computador sai pior: use o papel ou o próprio arquivo.');
         await expect(dialog.locator('.cv-req-screen')).toBeVisible();
         await page.close();
         continue;
       }
       await expect(tip).toBeVisible();
-      await expect(tip).toHaveText('Vai tirar uma foto? Pegue a página inteira, segure o celular bem em cima dela e procure boa luz. Fotografar a tela do computador pode sair pior: prefira o papel ou escolha o próprio arquivo (PDF ou imagem).');
+      await expect(tip).toHaveText('Na foto, pegue a página inteira, bem de cima e com boa luz. Se não ficar boa, talvez seja preciso tirar outra. Foto da tela do computador sai pior: use o papel ou o próprio arquivo.');
       // Three photos of a page drawn here: a good one, a dark one, and one whose staffs run out of its right edge
       const photos = await page.evaluate(async () => {
         const draw = async (paper: number, ink: number, table: number, right: number) => {
@@ -739,7 +739,7 @@ test.describe('light version', () => {
     result = uneven([2, 2, 6]);
     await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
     await expect(question).toContainText('Esta partitura pode ter saído errada', { timeout: 30_000 });
-    await expect(question).toContainText('Página 3: As pautas saíram com números de compassos diferentes');
+    await expect(question).toContainText('Página 3: O conversor teve dificuldade para ler a página');
     await question.getByRole('button', { name: 'Tirar de novo' }).click();
     await expect(rows).toHaveCount(3);
     for (const left of [2, 1]) {
@@ -748,11 +748,33 @@ test.describe('light version', () => {
     }
     result = uneven([6]);
     await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
-    await expect(question).toContainText('As pautas saíram com números', { timeout: 30_000 });
+    await expect(question).toContainText('O conversor teve dificuldade para ler a página', { timeout: 30_000 });
     await expect(question).not.toContainText('Página 1');
     expect(await question.evaluate((e) => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight)).toBe(true);
     await question.getByRole('button', { name: 'Tirar de novo' }).click();
     await expect(dialog).toHaveAttribute('data-page', 'select');
+    // Item L23o3: so is a page of one staff the converter was little sure of; one it was sure of opens with nothing more,
+    // and a photo sent on its side is shown next to the score as it was read
+    const sure = (value: number, more = '') => xml([0]).replace(/<!-- imgpos/, `<!-- sure: ${value} -->$&`).replace(/<!-- imgpage[^>]*>/, `$&${more}`);
+    await take(dialog.getByRole('button', { name: 'Selecionar', exact: true }), [camera(b)]);
+    result = sure(700);
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(question).toContainText('muitas notas podem estar erradas', { timeout: 30_000 });
+    await question.getByRole('button', { name: 'Tirar de novo' }).click();
+    await take(dialog.getByRole('button', { name: 'Selecionar', exact: true }), [camera(b)]);
+    result = sure(900, '<!-- imgturn: 1 -->');
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    const sheet = page.locator('#original .or-page');
+    await expect(sheet.locator('img')).toHaveCSS('rotate', '-90deg');
+    const [of, image] = await Promise.all([sheet, sheet.locator('img')].map((e) => e.evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect)));
+    for (const side of ['left', 'top', 'width', 'height'] as const) expect(image[side]).toBeCloseTo(of[side], 0);
+    expect(await sheet.locator('img').evaluate((img: HTMLImageElement) => img.naturalHeight / img.naturalWidth)).toBeCloseTo(of.width / of.height, 2);
+    await expect(question).toBeHidden();
+    await page.locator('#cv-rate').getByRole('button', { name: 'Fechar' }).click();
+    await page.locator('.menu1').first().click();
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    await page.getByRole('menuitem', { name: 'Convert file…' }).click();
     await take(dialog.getByRole('button', { name: 'Selecionar', exact: true }), [camera(a), camera(b), camera(c)]);
     await expect(rows).toHaveCount(3);
 

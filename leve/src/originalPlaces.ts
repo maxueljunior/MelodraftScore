@@ -9,6 +9,8 @@ export interface PlacePage {
   /** The size the positions of the page count in; 0 when they are the image's own pixels. */
   width: number;
   height: number;
+  /** Item L23o3: how many quarters, counterclockwise, the original was turned to be read; the positions are of it turned. */
+  turn?: number;
 }
 interface Column {
   measure: number;
@@ -43,7 +45,7 @@ interface Read {
 }
 
 const TOKEN =
-  /<part\s|<measure\b|<print\b[^>]*\bnew-(?:system|page)="yes"|<staves>\s*(\d+)|<note\b|<staff>\s*(\d+)|<!--\s*imgpos:\s*(-?\d+),?\s*(-?\d+)\s*-->|<!--\s*imgpage:\s*(\d+) (-?\d+) (-?\d+) (\d+) (\d+)\s*-->/g;
+  /<part\s|<measure\b|<print\b[^>]*\bnew-(?:system|page)="yes"|<staves>\s*(\d+)|<note\b|<staff>\s*(\d+)|<!--\s*imgpos:\s*(-?\d+),?\s*(-?\d+)\s*-->|<!--\s*imgpage:\s*(\d+) (-?\d+) (-?\d+) (\d+) (\d+)\s*-->|<!--\s*imgturn:\s*([1-3])\s*-->/g;
 
 /** The places in a converted score, or null when it says none that can be trusted: a score of several images or of a
  *  PDF whose converter did not say where the pages begin (`single` is false then). */
@@ -85,7 +87,7 @@ export function readPlaces(xml: string, single: boolean): Places | null {
       pages.set(origin.page, { width: Number(m[8]), height: Number(m[9]) });
       measures[at].page = origin.page;
       measures[at].first = true;
-    }
+    } else if (m[10]) pages.get(origin.page)!.turn = Number(m[10]);
   }
   if (!any || (!marked && !single)) return null;
   if (!marked) pages.set(0, { width: 0, height: 0 });

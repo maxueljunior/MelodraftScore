@@ -1,11 +1,14 @@
 // Items L23m and L23m2: what homr keeps as the title and the composer of a page (tools/leve/conversao/servico/
 // homr_patch.py, the same rules on the service and in the browser), run by Python on the texts read above the top staff.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// (each test starts Python a few times, slow with everything else running)
+vi.setConfig({ testTimeout: 30_000 });
 
 /** Each text: what it says, its height, and where it begins, from 0 to 1 of the page's width, and how sure RapidOCR was;
- *  the title first. */
-type Text = [text: string, height: number, left: number, sure?: number];
+ *  then where it ends, and its place from the top (by default their order); the title first. */
+type Text = [text: string, height: number, left: number, sure?: number, right?: number, top?: number];
 
 const SCRIPT = `
 import json, sys, types
@@ -16,7 +19,7 @@ names = {'TextBox': object, 'eprint': lambda *a: None}
 exec(homr_patch.TITLE, names)
 out = []
 for texts in json.load(sys.stdin):
-    ranked = [types.SimpleNamespace(text=t, height=h, left=x * 1920, top=i, sure=(s or [1])[0]) for i, (t, h, x, *s) in enumerate(texts)]
+    ranked = [types.SimpleNamespace(text=t, height=h, left=x * 1920, center=(x + s[1]) * 960 if len(s) > 1 else x * 1920, top=s[2] if len(s) > 2 else i, sure=(s or [1])[0]) for i, (t, h, x, *s) in enumerate(texts)]
     title = names['_melodraft_title'](ranked, 1920, 400.0)
     out.append([str(title), title.composer])
 print(json.dumps(out))
@@ -72,6 +75,20 @@ describe.skipIf(missing)('the title and the composer homr keeps', () => {
     expect(titles(notes.map((text) => page(text, '')))).toEqual(notes.map(() => ['', '']));
     const songs = ['If You Knew Susie, Like I Knew Susie', 'Nobody knows the trouble I see', "'Taint So, Honey, 'Taint So", 'Sonata in C, Op. 2', '(I Want To) Go Home', 'Ein feste Burg ist unser Gott'];
     expect(titles(songs.map((text) => page(text, 'Samuel Barber'))).map(([title]) => title)).toEqual(songs);
+  });
+
+  // Item L23o3: the page of a method, "STACCATO" over three lines of instructions, as RapidOCR read it
+  it('gives the name of a lesson over its instructions', () => {
+    const lines = (name: string, height = 48, left = 0.43, right = 0.57): Text[] => [
+      ['As notas largas devem ser tocadas bem marcadas; as notas', 54, 0.18, 1, 0.77, 4],
+      [name, height, left, 1, right, 1],
+      ['prolongadas e as pontuadas devem ser tocadas bem articuladas.', 47, 0.18, 1, 0.82, 5],
+      ['Moderato', 44, 0.07, 1, 0.17, 3],
+    ];
+    expect(titles([lines('STACCATO'), lines('ESCALA EM TERÇAS')])).toEqual([['STACCATO', ''], ['ESCALA EM TERÇAS', '']]);
+    // not a word on one side, a small one, one that is not in capitals, nor such a word without instructions under it
+    expect(titles([lines('STACCATO', 48, 0.1, 0.24), lines('STACCATO', 20), lines('Staccato'), [['STACCATO', 48, 0.43, 1, 0.57], ['Moderato', 44, 0.07]]]))
+      .toEqual([['', ''], ['', ''], ['', ''], ['', '']]);
   });
 
   it('takes the name alone as the composer', () => {

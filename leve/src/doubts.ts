@@ -4,11 +4,16 @@
 // tools/leve/conversao/servico. Here: which notes are under the limit, which notes of the score they are, and whether
 // they are still there as the converter wrote them after the score is edited. Nothing here touches the page nor the
 // engine: tests/unit/leveDoubts.test.ts.
+import { badlyRead } from './badlyRead';
 import type { Links } from './originalPlaces';
 
 /** Under it a note is marked, by converter: chosen on one set of files with their truth and confirmed on another
  *  (docs/LEVE-REGISTRO.md, L23o, has the numbers). A converter whose confidence does not tell its errors is not here. */
 export const LIMITS: Readonly<Record<string, number>> = { homr: 800, transkun: 980 };
+/** Item L23o3: a page can be hard to read and still come out right, with a ring on every fourth note, and then the rings
+ *  tell nothing apart. Where more than this part of a page's notes is under homr's limit, only the ones under the lower
+ *  limit are marked; but not in a page read badly (BADLY_READ), where most of them are wrong, nor with a handful. */
+export const CROWDED = { share: 0.15, more: 5, limit: 500 } as const;
 
 /** A note as the converter wrote it. */
 interface Written {
@@ -44,14 +49,17 @@ const inside = (xml: string, name: string): string | undefined => xml.match(new 
 
 function readXml(xml: string): Written[] {
   const notes: Written[] = [];
+  /** By page of the original: how sure homr was of each symbol, and its notes. */
+  const pages = new Map<number, { sures: number[]; notes: [note: Written, sure: number][] }>();
+  let page = 0;
   let base = 0;
   let staves = 0;
   let measure = -1;
   let divisions = 1;
   let at = 0;
   let chord = 0;
-  for (const m of xml.matchAll(/<part\s|<measure\b|<divisions>\s*(\d+)|<staves>\s*(\d+)|<(note|backup|forward)\b[^>]*>([\s\S]*?)<\/\3>/g)) {
-    const [token, division, staffCount, name, body = ''] = m;
+  for (const m of xml.matchAll(/<part\s|<measure\b|<divisions>\s*(\d+)|<staves>\s*(\d+)|<(note|backup|forward)\b[^>]*>([\s\S]*?)<\/\3>|<!--\s*imgpage:\s*(\d+) /g)) {
+    const [token, division, staffCount, name, body = '', imgpage] = m;
     if (token.startsWith('<part')) {
       base += staves;
       staves = 1;
@@ -59,7 +67,8 @@ function readXml(xml: string): Written[] {
     } else if (token.startsWith('<measure')) {
       measure += 1;
       at = 0;
-    } else if (division) divisions = Number(division);
+    } else if (imgpage) page = Number(imgpage);
+    else if (division) divisions = Number(division);
     else if (staffCount) staves = Math.max(staves, Number(staffCount));
     else {
       const long = Number(inside(body, 'duration') ?? 0) / divisions;
@@ -70,12 +79,22 @@ function readXml(xml: string): Written[] {
       const start = /<chord\s*\/>/.test(body) ? chord : at;
       chord = start;
       at = Math.max(at, start + long);
+      const sure = body.match(/<!--\s*sure:\s*(\d+)\s*-->/)?.[1];
+      const of = pages.get(page) ?? { sures: [], notes: [] };
+      pages.set(page, of);
+      if (sure !== undefined) of.sures.push(Number(sure));
       const step = inside(body, 'step');
       if (!step || /<tie\b[^>]*type="stop"/.test(body)) continue;
       const pitch = 12 * (Number(inside(body, 'octave')) + 1) + STEPS[step] + Math.round(Number(inside(body, 'alter') ?? 0));
-      const sure = body.match(/<!--\s*sure:\s*(\d+)\s*-->/)?.[1];
-      notes.push({ measure, staff: base + Number(inside(body, 'staff') ?? 1) - 1, at: start, pitch, doubtful: sure !== undefined && Number(sure) < LIMITS.homr });
+      const note = { measure, staff: base + Number(inside(body, 'staff') ?? 1) - 1, at: start, pitch, doubtful: false };
+      notes.push(note);
+      if (sure !== undefined) of.notes.push([note, Number(sure)]);
     }
+  }
+  for (const { sures, notes: all } of pages.values()) {
+    const low = all.filter(([, sure]) => sure < LIMITS.homr).length;
+    const crowded = low > CROWDED.more && low > CROWDED.share * all.length && !badlyRead(sures);
+    for (const [note, sure] of all) note.doubtful = sure < (crowded ? CROWDED.limit : LIMITS.homr);
   }
   return notes;
 }

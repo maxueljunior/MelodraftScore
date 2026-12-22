@@ -2,6 +2,7 @@
 // desktop's ConvertFileToScoreService::validateFiles checks them before anything leaves (one kind of file at a time, one
 // PDF, one audio file, a number of images and their sizes), with the limits the service gives (GET /limits; the code of
 // the service is tools/leve/conversao/servico/). Plain logic with no page, so tests/unit/leveConvert.test.ts drives it.
+import { badlyRead } from './badlyRead';
 
 export type Category = 'pdf' | 'image' | 'audio';
 
@@ -106,19 +107,24 @@ export function pagesLeftOut(xml: string, images: number): number[] {
 /** Item L23w: the pages, by their place from 0, read too badly to be of use: the parts on a page came out with numbers of
  *  measures a fifth apart or more. Of 719 readings with several parts it spoke on 19: 18 with a tenth of the notes wrong
  *  or many more, and one with empty measures too many (docs/LEVE-REGISTRO.md, L23w). A page of one part never shows it,
- *  nor do most of the readings half wrong. */
+ *  nor do most of the readings half wrong. Item L23o3: or homr was little sure of the page as a whole (badlyRead.ts). */
 export function pagesMisread(xml: string): number[] {
   const pages = new Map<number, number[]>();
+  const sures = new Map<number, number[]>();
   for (const part of xml.split(/<part\s/).slice(1)) {
     const counts = new Map<number, number>();
     let page = 0;
-    for (const [, mark] of part.matchAll(/<!--\s*imgpage:\s*(\d+) |<\/measure>/g)) {
+    for (const [, mark, sure] of part.matchAll(/<!--\s*imgpage:\s*(\d+) |<!--\s*sure:\s*(\d+)|<\/measure>/g)) {
       if (mark !== undefined) page = Number(mark);
+      else if (sure !== undefined) {
+        if (!sures.has(page)) sures.set(page, []);
+        sures.get(page)!.push(Number(sure));
+      }
       else counts.set(page, (counts.get(page) ?? 0) + 1);
     }
     for (const [of, count] of counts) pages.set(of, [...(pages.get(of) ?? []), count]);
   }
-  return [...pages].filter(([, counts]) => Math.min(...counts) <= 0.8 * Math.max(...counts)).map(([page]) => page).sort((a, b) => a - b);
+  return [...pages].filter(([of, counts]) => Math.min(...counts) <= 0.8 * Math.max(...counts) || badlyRead(sures.get(of) ?? [])).map(([page]) => page).sort((a, b) => a - b);
 }
 
 /** A job as the service tells it (GET /jobs/<id>; queue.mjs's status). */

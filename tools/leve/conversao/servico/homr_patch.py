@@ -581,16 +581,32 @@ def _is_instruction(text: str) -> bool:  # Melodraft L23x
     )
 
 
+def _lesson_name(ranked: list[TextBox], width: int) -> "TextBox | None":  # Melodraft L23o3
+    """The name of a lesson, in capitals at the top and in the middle, with instructions to the player under it, which
+    may be as tall and as centered. There a word of the music ("STACCATO") is the name too."""
+    first = min(ranked, key=lambda text: text.top)
+    if not any(_is_instruction(text.text) for text in ranked if text is not first):
+        return None
+    capitals = sum(letter.isupper() for letter in first.text) >= 4 and first.text == first.text.upper()
+    middle = abs(first.center - width / 2) < 0.05 * width
+    tall = first.height >= 0.8 * max(text.height for text in ranked)
+    sure = getattr(first, "sure", 1.0) >= 0.9 and not _is_instruction(first.text)
+    return first if capitals and middle and tall and sure else None
+
+
 def _melodraft_title(ranked: list[TextBox], width: int, top: float) -> "_Title":  # Melodraft L23m
     import re
 
+    lesson = _lesson_name(ranked, width)  # Melodraft L23o3
+    if lesson:
+        ranked = [lesson, *(text for text in ranked if text is not lesson)]
     text = ranked[0].text.strip().strip('"').strip().lstrip(",.;: ")
-    tallest = ranked[0].height >= max(other.height for other in ranked)
+    tallest = bool(lesson) or ranked[0].height >= max(other.height for other in ranked)
     latin = re.findall(rf"[{_LATIN}]", text)
     others = [letter for letter in text if letter.isalpha() and letter not in latin and letter not in "\\u00aa\\u00ba"]
     letters = len(latin) >= 4 and not others
     room = top >= 0.13 * width
-    sure = getattr(ranked[0], "sure", 1.0) >= 0.65 and letters and not _only_directions(text)
+    sure = getattr(ranked[0], "sure", 1.0) >= 0.65 and letters and (bool(lesson) or not _only_directions(text))
     sure = sure and not _is_instruction(ranked[0].text)  # Melodraft L23x
     if not (tallest and sure and room):
         eprint("Title not kept:", repr(text), "tallest", tallest, "a title", sure, "room above the staffs", room)
@@ -1318,6 +1334,130 @@ def _part_metadata('''),
      '    name_parts(root[-1], getattr(title, "names", ()))  # Melodraft L23x\n'),
 ]
 
+# Item L23o3 (docs/LEVE-REGISTRO.md, L23o3): a phone held flat above a page does not know which way is up, so its photo may
+# say it is upright and lie on its side or be upside down: homr then found no staff, or read the page backwards (3% to 31%
+# of the notes, and as sure of them as of good ones). Now a photo whose long thin lines run down is turned a quarter
+# before anything else; and when most of the staffs found don't begin with a clef, the page is looked at upside down too,
+# and kept so when most of them do then. A page read upright at once costs nothing more. The positions (imgpos) are of the
+# page as it was read: <!-- imgturn: 1 to 3 -->, after imgpage, says by how many quarters, counterclockwise, the original
+# was turned, and the app turns it as well (leve/src/original.ts).
+MARK_L23O3 = '# Melodraft L23o3'
+
+TURN = '''# Melodraft L23o3: which way up the page is (docs/LEVE-REGISTRO.md, L23o3)
+def lines_run_down(img: NDArray) -> bool:
+    \"\"\"The long thin lines of ink (the staffs') go from the top to the bottom of the image, and not across it.\"\"\"
+    height, width = img.shape[:2]
+    scale = min(1.0, 1200 / min(max(height, width), 2 * min(height, width)))
+    size = (max(1, round(width * scale)), max(1, round(height * scale)))
+    # (a sheet held at an angle has its lines neither across nor down)
+    small, _ = straighten_page(cv2.resize(img, size, interpolation=cv2.INTER_AREA))
+    gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+    ink = (cv2.blur(gray, (15, 15)).astype(np.int16) - gray > 10).astype(np.uint8)
+    across = int(cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((1, 40), np.uint8)).sum())
+    down = int(cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((40, 1), np.uint8)).sum())
+    return down > 1.15 * across
+
+
+def turn_page(img: NDArray, quarters: int) -> NDArray:
+    \"\"\"The image turned by quarters, counterclockwise.\"\"\"
+    return np.ascontiguousarray(np.rot90(img, quarters)) if quarters else img
+
+
+def turn_crop(
+    crop: tuple[int, int, int, int], height: int, width: int, quarters: int
+) -> tuple[int, int, int, int]:
+    \"\"\"A PDF page's crop (x, y and the size of the whole page) once the page is turned; height and width: the crop's.\"\"\"
+    x, y, page_width, page_height = crop
+    if not page_width:
+        return crop
+    for _ in range(quarters):
+        x, y, page_width, page_height = y, page_width - x - width, page_height, page_width
+        height, width = width, height
+    return x, y, page_width, page_height
+
+
+'''
+
+AUTOCROP_L23O3 = [('def autocrop_with_offset(', TURN + 'def autocrop_with_offset(')]
+
+UPRIGHT = '''# Melodraft L23o3: how each image read was turned (quarters, counterclockwise), and its height and width as sent
+PAGE_TURNS: dict[str, tuple[int, int, int]] = {}
+
+
+def share_with_clefs(single: SingleStaffs | None) -> float:  # Melodraft L23o3
+    \"\"\"The share of the staffs that begin with a clef, and don't end with one.\"\"\"
+    if single is None:
+        return -1.0
+    ink, begun = single.predictions.clefs_keys > 0, 0
+    for staff in single.staffs:
+        unit = staff.average_unit_size
+        rows = ink[max(0, round(staff.min_y - 2 * unit)) : round(staff.max_y + 2 * unit)]
+        begin = rows[:, max(0, round(staff.min_x - 2 * unit)) : max(1, round(staff.min_x + 5 * unit))].sum()
+        end = rows[:, max(0, round(staff.max_x - 5 * unit)) : max(1, round(staff.max_x + 2 * unit))].sum()
+        begun += bool(begin >= unit * unit and begin >= 2 * end)
+    return begun / len(single.staffs)
+
+
+def detect_upright_staffs(image_path: str, config: ProcessingConfig) -> SingleStaffs:  # Melodraft L23o3
+    \"\"\"The staffs of the page, turned when the photo is on its side or upside down.\"\"\"
+    image = cv2.imread(image_path)
+    side = int(image is not None and lines_run_down(image))
+    found: dict[int, SingleStaffs | None] = {}
+
+    def look(turn: int) -> float:
+        PAGE_TURNS[image_path] = (turn, *(image.shape[:2] if image is not None else (0, 0)))
+        try:
+            found[turn] = detect_single_staffs(image_path, config)
+        except NoStaffDetectedError:
+            found[turn] = None
+        return share_with_clefs(found[turn])
+
+    best, share = side, look(side)
+    if share < 0.5:
+        other = look(side + 2)
+        eprint("Few staffs begin with a clef:", round(share, 2), "of them; upside down", round(other, 2))
+        if other >= 0.5 and other >= share + 0.25:
+            best = side + 2
+    if found[best] is None and side:  # (not a page on its side after all)
+        best = 0
+        look(0)
+    PAGE_TURNS[image_path] = (best, *PAGE_TURNS[image_path][1:])
+    if best:
+        eprint("The page was turned by", best, "quarters")
+    single = found[best]
+    if single is None:
+        raise NoStaffDetectedError("No staffs found")
+    return single
+
+
+'''
+
+MAIN_L23O3 = [
+    ('from homr.autocrop import autocrop_with_offset, straighten_page  # Melodraft L23m\n',
+     'from homr.autocrop import (  # Melodraft L23o3: the turns\n'
+     '    autocrop_with_offset,\n    lines_run_down,\n    straighten_page,\n    turn_crop,\n    turn_page,\n)\n'),
+    ('    image, undo_straighten = straighten_page(image)  # Melodraft L23m\n',
+     '    image = turn_page(image, PAGE_TURNS.get(image_path, (0,))[0])  # Melodraft L23o3\n'
+     '    image, undo_straighten = straighten_page(image)  # Melodraft L23m\n'),
+    ('def detect_flat_staffs(', UPRIGHT + 'def detect_flat_staffs('),
+    ('    single = detect_single_staffs(image_path, config)\n    try:\n        flat =',
+     '    single = detect_upright_staffs(image_path, config)  # Melodraft L23o3\n    try:\n        flat ='),
+    ('            mark_page(xml_path, page, PAGE_CROPS.get(image_file, (0, 0, 0, 0)))  # Melodraft L23n\n',
+     '            turn, *size = PAGE_TURNS.get(image_file, (0, 0, 0))  # Melodraft L23o3\n'
+     '            crop = turn_crop(PAGE_CROPS.get(image_file, (0, 0, 0, 0)), *size, turn)\n'
+     '            mark_page(xml_path, page, crop, turn)  # Melodraft L23n\n'),
+]
+
+RELIEUR_L23O3 = [
+    ('def mark_page(path: str, page: int, crop: tuple[int, int, int, int]) -> None:  # Melodraft L23n\n',
+     'def mark_page(path: str, page: int, crop: tuple[int, int, int, int], turn: int = 0) -> None:  # Melodraft L23n, L23o3\n'),
+    ('''            measure.insert(0, ET.Comment(f" imgpage: {page} {' '.join(str(v) for v in crop)} "))
+''', '''            if turn:  # Melodraft L23o3
+                measure.insert(0, ET.Comment(f" imgturn: {turn} "))
+            measure.insert(0, ET.Comment(f" imgpage: {page} {' '.join(str(v) for v in crop)} "))
+'''),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order
 STEPS = [
     ('staff_parsing.py', 'def _assign_parts_by_clef(', REPLACEMENTS),
@@ -1342,6 +1482,9 @@ STEPS = [
     ('title_detection.py', 'def _part_name(', TITLE_DETECTION_L23X),
     ('main.py', MARK_L23X, MAIN_L23X),
     ('music_xml_generator.py', MARK_L23X, MUSIC_XML_L23X),
+    ('autocrop.py', MARK_L23O3, AUTOCROP_L23O3),
+    ('main.py', MARK_L23O3, MAIN_L23O3),
+    ('relieur.py', 'Melodraft L23n, L23o3', RELIEUR_L23O3),
 ]
 
 

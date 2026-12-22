@@ -188,4 +188,12 @@ describe('photos of pages (item L23r)', () => {
     expect(pagesMisread(score(part(8, 6), part(8, 11)))).toEqual([1]);
     expect(pagesMisread('<score-partwise/>')).toEqual([]);
   });
+  it('tell the pages the converter was little sure of, also of one staff (item L23o3)', () => {
+    const page = (n: number, ...sures: number[]) => `<measure><!-- imgpage: ${n} 0 0 0 0 -->${sures.map((s) => `<note><!-- sure: ${s} --></note>`).join('')}</measure>`;
+    const score = (...pages: string[]) => `<score-partwise><part id="P1">${pages.join('')}</part></score-partwise>`;
+    // a hard photo that came out right (871 on average); one in the dark; the second page alone
+    expect(pagesMisread(score(page(0, 999, 999, 615)))).toEqual([]);
+    expect(pagesMisread(score(page(0, 999, 300, 615)))).toEqual([0]);
+    expect(pagesMisread(score(page(0, 999, 980), page(1, 700, 800)))).toEqual([1]);
+  });
 });

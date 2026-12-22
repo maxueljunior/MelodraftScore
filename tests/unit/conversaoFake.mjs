@@ -13,7 +13,9 @@ const [mode, ...args] = process.argv.slice(2);
 const read = f => fs.readFileSync(f, 'latin1');
 const num = (text, key, fallback) => Number((new RegExp(key + '=(\\d+(?:\\.\\d+)?)').exec(text) || [])[1] ?? fallback);
 
-const MEASURE = i => `<measure number="${i + 1}"><!-- imgpage: ${i} 0 0 0 0 -->${i ? '<print new-system="yes"/>' : '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>'}<note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>whole</type><!-- imgpos: 300, 600 --><!-- sure: ${i ? 990 : 300} --></note></measure>`;
+// (the first note is a doubtful one, above others of its chord that are not: a page of doubtful ones only is one read badly)
+const SURE = ['A', 'F', 'D', 'B'].map((step, k) => `<note><chord/><pitch><step>${step}</step><octave>${k === 3 ? 3 : 4}</octave></pitch><duration>4</duration><type>whole</type><!-- sure: 990 --></note>`).join('');
+const MEASURE = i => `<measure number="${i + 1}"><!-- imgpage: ${i} 0 0 0 0 -->${i ? '<print new-system="yes"/>' : '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>'}<note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>whole</type><!-- imgpos: 300, 600 --><!-- sure: ${i ? 990 : 300} --></note>${i ? '' : SURE}</measure>`;
 const XML = n => `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>A</part-name></score-part></part-list><part id="P1">${Array.from({ length: n }, (_, i) => MEASURE(i)).join('')}</part></score-partwise>`;
 const MIDI = Buffer.from('4d546864000000060000000101e04d54726b0000000d00903c508f00803c0000ff2f00', 'hex');
 
