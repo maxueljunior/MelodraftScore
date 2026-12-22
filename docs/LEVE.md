@@ -73,6 +73,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 
 *Melhorias pedidas pelo usuário em 2026-12-21; detalhe: registro, "Pedido do usuário: as melhorias do Converter arquivo".*
 
+- [ ] **L26. O aviso "Em testes" [Sonnet]** (usuário, 2026-12-21): um selo ao lado do nome, no Início e na tela da partitura, e uma frase curta: o app ainda está em testes, algo pode falhar. Sem janela para fechar; sete idiomas.
 - [ ] **L23t. Revisão do serviço do Converter [Fable]** (usuário, 2026-12-21): reler e provar de novo tudo o que o L23 pôs em `tools/leve/conversao/` (fila, limites, segurança e fim dos arquivos, motores, "Ruim"), contra os números do registro; corrigir com teste.
 - [ ] **L23u. Revisão do Converter no app [Fable]** (usuário, 2026-12-21): o mesmo em `leve/`: homr no navegador, gravação da aba, original ao lado, anéis, erros, sete idiomas, três larguras.
 - [ ] **L23a2. O tempo da L23a num iPhone (com o usuário) [Opus]**: com a página de teste da L23a (registro, L23a), o Converter inteiro e as fotos página a página (L23r), pela rede local (`npm run iphone:leve`), antes do L23p.
