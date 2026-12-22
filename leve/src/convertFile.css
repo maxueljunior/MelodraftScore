@@ -11,6 +11,19 @@
   gap: 18px;
 }
 
+/* Item L26: the title, then "In testing" beside it, and the sentence that says what that means */
+#convert-dlg .dlg-head h2 {
+  flex: 0 1 auto;
+}
+.cv-badge {
+  margin-right: auto;
+  white-space: nowrap;
+}
+.cv-testing {
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
 /* The first page: the drop area */
 .cv-zone {
   display: flex;

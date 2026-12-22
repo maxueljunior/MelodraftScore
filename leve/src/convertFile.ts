@@ -30,7 +30,7 @@ import { HereError, canConvertHere, convertHereWithHomr, homrMissing, type HereR
 import type { PhotoAdvice } from './photoCheck';
 import { forget, look, readable, showPhoto } from './convertPhotos';
 import { clock, recordRate, recordTab, tabRecording, type RecordEnd, type RecordRefusal, type TabRecorder } from './tabRecorder';
-import { lang, langTag } from './i18n';
+import { lang, langTag, t } from './i18n';
 import { allowedName } from './workspaces';
 
 /** What the app gives the dialog. */
@@ -289,6 +289,12 @@ export async function offerConversion(given: ConvertHost, files: File[]): Promis
 function build(): void {
   const d = makeDialog('convert-dlg', ct('titleAny'));
   d.el.classList.add('cv');
+  // Item L26: "In testing" beside the title of every page; the pages before a conversion say what that means
+  const badge = document.createElement('span');
+  badge.className = 'm-badge cv-badge';
+  badge.textContent = t('cvbBeta');
+  d.el.querySelector('.dlg-head h2')!.after(badge);
+  d.el.setAttribute('aria-describedby', 'cv-testing');
   // The close cross and Esc ask first while files are chosen (the desktop's onAboutToClose); during a conversion they
   // only close the window, and the conversion goes on.
   const cross = d.el.querySelector<HTMLButtonElement>('.dlg-head .b.ic')!;
@@ -380,6 +386,12 @@ function render(): void {
   d.body.replaceChildren();
   d.foot.replaceChildren();
   saveAsField = null;
+  if (page === 'select' || page === 'chosen') {
+    const testing = document.createElement('p');
+    testing.id = testing.className = 'cv-testing';
+    testing.textContent = ct('testing');
+    d.body.append(testing);
+  }
   if (page === 'select') renderSelect();
   else if (page === 'record') renderRecord();
   else if (page === 'chosen') renderChosen();

@@ -488,6 +488,15 @@ test.describe('light version', () => {
     await band.getByRole('button', { name: 'Converter um arquivo' }).click();
     const dialog = page.locator('#convert-dlg');
     await expect(dialog.getByRole('heading', { name: 'Converter um arquivo em partitura' })).toBeVisible();
+    // Item L26: the converter says it is in testing, beside its title and in a sentence before anything is converted;
+    // the band says it after its title; the app's band of menus does not
+    await expect(dialog.locator('.dlg-head .cv-badge')).toHaveText('Em testes');
+    const testing = dialog.locator('.cv-testing');
+    await expect(testing).toBeInViewport();
+    await expect(testing).toHaveText('A conversão já funciona bem, mas ainda está em testes: confira a partitura antes de usar.');
+    await expect(dialog).toHaveAccessibleDescription(/ainda está em testes/);
+    await expect(band.locator('h2 .m-badge')).toHaveText('Em testes');
+    await expect(page.locator('.head')).not.toContainText('Em testes');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
 
@@ -526,6 +535,9 @@ test.describe('light version', () => {
       await expect(page.locator('#cvb-yt')).toHaveText(how);
       await page.locator('#convert-band').getByRole('button', { name: 'Converter um arquivo' }).click();
       await expect(page.locator('#convert-dlg .cv-yt')).toHaveText(how);
+      // Item L26: on a phone too, the sentence is on the first screen of the window
+      await expect(page.locator('#convert-dlg .cv-testing')).toBeInViewport();
+      await expect(page.locator('#convert-dlg .cv-badge')).toBeInViewport();
       await expect(page.locator('#convert-dlg .cv-tab')).toHaveCount(0);
       await context.close();
     }
@@ -1177,7 +1189,7 @@ test.describe('light version', () => {
     expect(await loaded()).toBe(true);
     await expect(dialog.getByRole('heading', { name: 'Converter um arquivo em partitura' })).toBeVisible();
     await expect(dialog).toContainText('Arraste o seu arquivo para cá');
-    await expect(dialog).toContainText('Use um PDF, imagens ou um arquivo de áudio (beta)');
+    await expect(dialog).toContainText('Use um PDF, imagens ou um arquivo de áudio');
     await expect(dialog).toContainText('Sem conta.');
     const requirements = dialog.getByRole('button', { name: 'Requisitos do arquivo' });
     await expect(requirements).toHaveAttribute('aria-expanded', 'false');
@@ -1505,7 +1517,7 @@ test.describe('light version', () => {
     let chooser = page.waitForEvent('filechooser');
     await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
     await (await chooser).setFiles(wav);
-    await expect(dialog.getByRole('heading', { name: 'Converter áudio em partitura (beta)' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Converter áudio em partitura' })).toBeVisible();
 
     // What plays in it: asked, with nothing chosen at first; Convert without an answer says so
     const choice = dialog.getByRole('group', { name: 'O que toca neste áudio?' });
@@ -1643,10 +1655,10 @@ test.describe('light version', () => {
     await page.getByRole('menuitem', { name: 'Convert file…' }).click();
 
     // Under the drop area, where the desktop has its link: the sound of a tab
-    await expect(dialog).toContainText('Ou grave o som de uma aba que está tocando (beta)');
+    await expect(dialog).toContainText('Ou grave o som de uma aba que está tocando');
     await dialog.getByRole('button', { name: 'Gravar uma aba' }).click();
     await expect(dialog).toHaveAttribute('data-page', 'record');
-    await expect(dialog.getByRole('heading', { name: 'Converter áudio em partitura (beta)' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Converter áudio em partitura' })).toBeVisible();
     await expect(dialog.getByRole('listitem')).toHaveText([
       'Abra a música em outra aba, pronta para tocar.',
       'Clique em Gravar, escolha essa aba e deixe o áudio dela compartilhado.',
@@ -1744,7 +1756,7 @@ test.describe('light version', () => {
       const context = await browser.newContext({ locale: 'pt-BR', viewport, isMobile: true, hasTouch: true });
       const page = await context.newPage();
       await openConvert(page);
-      await expect(page.locator('#convert-dlg')).toContainText('Use um PDF, imagens ou um arquivo de áudio (beta)');
+      await expect(page.locator('#convert-dlg')).toContainText('Use um PDF, imagens ou um arquivo de áudio');
       await expect(page.locator('#convert-dlg .cv-tab')).toHaveCount(0);
       await expect(page.locator('#convert-dlg .cv-yt')).toContainText('abra o Melodraft no computador, no Chrome ou no Edge');
       await context.close();
