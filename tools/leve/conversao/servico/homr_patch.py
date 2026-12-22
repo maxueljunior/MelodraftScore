@@ -1,6 +1,6 @@
 # Items L23d, L23d3, L23m and others: small changes to homr 1.0.0 (AGPL-3.0, https://github.com/liebharc/homr), applied after
 # pip installs it (L23m's, L23n's and L23o's are at the end: the page of a photo straightened, the title and composer,
-# where each page begins, and how sure homr was of each note):
+# where each page begins, how sure homr was of each note; and L23w's, the dots of a screen):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -1005,6 +1005,62 @@ MAIN_L23T = [
 '''),
 ]
 
+# Item L23w (docs/LEVE-REGISTRO.md, L23w): a photo of a screen shows the dots of the screen, as strong as the staff lines of
+# a page drawn there, and homr then lost measures (28% of the notes of an iPhone's photo of a monitor; the same photos
+# without the dots, 12 megapixels too, are read whole). The page is made 1920 pixels wide before homr looks at it, and the
+# dots are then 2 to 5 pixels apart: a pattern all over the page, which paper does not have (at most 0.0067 of its
+# brightness, in 430 photos and scanned pages; the weakest screen that spoiled a reading, 0.015). Only when it is there,
+# the page is blurred by half of that distance, which takes the dots away and leaves the staff lines; any other photo or
+# page stays as it is, bit by bit.
+MARK_L23W = '# Melodraft L23w'
+
+SCREEN = '''
+
+DOTS_FROM = 0.01  # Melodraft L23w: how strong the pattern is, of the paper's brightness
+
+
+def smooth_screen(image: NDArray) -> NDArray:  # Melodraft L23w
+    """The page without the dots of the screen it was photographed on; any other page as it is."""
+    size = 256
+    height, width = image.shape[:2]
+    if min(height, width) < size:
+        return image
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    window = np.outer(np.hanning(size), np.hanning(size)).astype(np.float32)
+    down, across = np.meshgrid(np.abs(np.fft.fftfreq(size)), np.fft.rfftfreq(size), indexing="ij")
+    rate = np.hypot(across, down)
+    # up to 5 pixels apart, and not one above the other: so are the staff lines
+    looked = (rate > 0.2) & (rate <= 0.55) & (across > 0.35 * down)
+    seen = []
+    for y in np.linspace(0, height - size, max(1, min(8, height // size))).astype(int):
+        for x in np.linspace(0, width - size, max(1, min(6, width // size))).astype(int):
+            tile = gray[y : y + size, x : x + size].astype(np.float32)
+            light = max(1.0, float(tile.mean()))
+            waves = np.abs(np.fft.rfft2((tile - light) * window)) * looked
+            at = int(waves.argmax())
+            seen.append((light, waves.flat[at] * 2 / window.sum() / light, 1 / max(0.2, rate.flat[at])))
+    tiles = np.array(seen)
+    tiles = tiles[tiles[:, 0] >= 0.4 * tiles[:, 0].max()]  # not what is dark around the page
+    # the dots are everywhere, also where nothing is printed; the pattern of close stems isn't
+    if np.percentile(tiles[:, 1], 25) < DOTS_FROM:
+        return image
+    apart = np.median(tiles[:, 2])
+    eprint("The dots of a screen,", round(float(apart), 1), "pixels apart: smoothed")
+    return cv2.GaussianBlur(image, (0, 0), max(1.0, 0.5 * float(apart)))
+'''
+
+COLOR_ADJUST_L23W = [
+    ('import cv2\n\nfrom homr.type_definitions import NDArray\n',
+     'import cv2\nimport numpy as np  # Melodraft L23w\n\nfrom homr.simple_logging import eprint\n'
+     'from homr.type_definitions import NDArray\n' + SCREEN),
+]
+
+MAIN_L23W = [
+    ('''    image = resize_image(image)
+    preprocessed''', '''    image = color_adjust.smooth_screen(resize_image(image))  # Melodraft L23w
+    preprocessed'''),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order
 STEPS = [
     ('staff_parsing.py', 'def _assign_parts_by_clef(', REPLACEMENTS),
@@ -1024,6 +1080,8 @@ STEPS = [
     ('main.py', MARK_L23M3, MAIN_L23M3),
     ('pdf_utils.py', MARK_L23T, PDF_UTILS_L23T),
     ('main.py', MARK_L23T, MAIN_L23T),
+    ('color_adjust.py', MARK_L23W, COLOR_ADJUST_L23W),
+    ('main.py', MARK_L23W, MAIN_L23W),
 ]
 
 

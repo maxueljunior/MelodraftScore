@@ -21,7 +21,7 @@ import './convertFile.css';
 import { CONVERTER_ADDRESS } from './addresses';
 import { appEvent } from './appEvents';
 import {
-  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, checkFiles, limitsFrom, pagesLeftOut, pdfPagesGuess, photoName, progressOf, todayFrom, whereToConvert,
+  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, checkFiles, limitsFrom, pagesLeftOut, pagesMisread, pdfPagesGuess, photoName, progressOf, todayFrom, whereToConvert,
   type Category, type Job, type Limits, type Refusal,
 } from './convertRules';
 import { cn, ct } from './convertTexts';
@@ -1529,26 +1529,59 @@ async function openResult(c: Conversion): Promise<void> {
   if (dialog?.el.open) dialog.el.close();
   if (opened) {
     rate(eventKind(c), converterOf(c));
-    if (c.category === 'image' && c.files.length > 1) await tellLeftOut(c, await file.text());
+    if (c.category === 'audio') return;
+    const xml = await file.text();
+    if (c.category === 'image' && c.files.length > 1 && (await tellLeftOut(c, xml))) return;
+    await tellMisread(c, xml);
   }
 }
 
 /** Item L23r: a photo where the converter found no staff is not in the score, and it says nothing: the app does, with
  *  the photos chosen again to take that one anew. */
-async function tellLeftOut(c: Conversion, xml: string): Promise<void> {
+async function tellLeftOut(c: Conversion, xml: string): Promise<boolean> {
   const out = pagesLeftOut(xml, c.files.length);
-  if (!out.length) return;
-  const pages = new Intl.ListFormat(langTag, { style: 'narrow', type: 'conjunction' }).format(out.map((i) => ct('page', i + 1)));
+  if (!out.length) return false;
+  const pages = pageList(out);
   const answer = await ask(ct('leftOutT'), ct('leftOut', pages), [
     { label: ct('ok'), value: 'ok' },
     { label: ct('redo'), value: 'again', primary: true },
   ]);
-  if (answer !== 'again' || conversion) return;
+  if (answer !== 'again') return false;
+  takeAgain(c);
+  return true;
+}
+const pageList = (pages: number[]): string =>
+  new Intl.ListFormat(langTag, { style: 'narrow', type: 'conjunction' }).format(pages.map((i) => ct('page', i + 1)));
+
+/** The photos chosen again, to take one of them anew. */
+function takeAgain(c: Conversion): void {
+  if (conversion) return;
   chosen = { files: c.files, category: c.category, name: c.name };
   page = 'chosen';
   render();
   dialog!.el.showModal();
   focusPage();
+}
+
+/** Item L23w: a page read so badly that its staves don't have the same measures is not given as if it were good. The
+ *  score stays open; a photo can be taken again. */
+async function tellMisread(c: Conversion, xml: string): Promise<void> {
+  const bad = pagesMisread(xml);
+  if (!bad.length) return;
+  const image = c.category === 'image';
+  const several = (xml.match(/<!--\s*imgpage: (?!0 )/) ?? []).length > 0;
+  const text = ct(image ? 'misread' : 'misreadPdf');
+  const answer = await ask(ct('misreadT'), several ? `${pageList(bad)}: ${text}` : text, [
+    { label: ct('ok'), value: 'ok', primary: !image },
+    ...(image ? [{ label: ct('redoOne'), value: 'again', primary: true }] : []),
+  ]);
+  if (answer !== 'again') return;
+  if (c.files.length > 1) takeAgain(c);
+  else if (!conversion) {
+    chosen = null;
+    page = 'select';
+    showConvert(host);
+  }
 }
 
 /** The conversion ended without a score: the desktop's "Error processing score", with Try another file; or with Retry,

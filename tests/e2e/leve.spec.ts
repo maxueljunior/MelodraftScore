@@ -725,6 +725,32 @@ test.describe('light version', () => {
     await expect(dialog).toHaveAttribute('data-page', 'chosen');
     await expect(rows).toHaveCount(3);
 
+    // Item L23w: a page whose staves came out with different measures was not read well: said, by its page when there are
+    // several, and the photos are there again; a single photo is taken anew
+    const uneven = (sheets: number[]) => {
+      const part = (id: string, counts: number[]) => `<part id="${id}">${counts.flatMap((n, s) => Array.from({ length: n }, () => measure(1, s))).join('')}</part>`;
+      return `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><part-list>${['P1', 'P2'].map((id) => `<score-part id="${id}"><part-name>${id}</part-name></score-part>`).join('')}</part-list>${part('P1', sheets)}${part('P2', sheets.map((n, s) => (s === sheets.length - 1 ? n + 4 : n)))}</score-partwise>`;
+    };
+    result = uneven([2, 2, 6]);
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(question).toContainText('Esta partitura pode ter saído errada', { timeout: 30_000 });
+    await expect(question).toContainText('Página 3: As pautas saíram com números de compassos diferentes');
+    await question.getByRole('button', { name: 'Tirar de novo' }).click();
+    await expect(rows).toHaveCount(3);
+    for (const left of [2, 1]) {
+      await rows.nth(left).getByRole('button', { name: `Remover: Página ${left + 1}` }).click();
+      await expect(rows).toHaveCount(left);
+    }
+    result = uneven([6]);
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(question).toContainText('As pautas saíram com números', { timeout: 30_000 });
+    await expect(question).not.toContainText('Página 1');
+    expect(await question.evaluate((e) => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight)).toBe(true);
+    await question.getByRole('button', { name: 'Tirar de novo' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'select');
+    await take(dialog.getByRole('button', { name: 'Selecionar', exact: true }), [camera(a), camera(b), camera(c)]);
+    await expect(rows).toHaveCount(3);
+
     // Ten pages at most: no more to take or choose, and why; an eleventh is refused
     await dialog.locator('input[type=file][multiple]').setInputFiles(Array.from({ length: 7 }, () => camera(a)));
     await expect(rows).toHaveCount(10);

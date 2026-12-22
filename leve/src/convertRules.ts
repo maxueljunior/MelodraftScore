@@ -103,6 +103,24 @@ export function pagesLeftOut(xml: string, images: number): number[] {
   return marked.size ? Array.from({ length: images }, (_, i) => i).filter((i) => !marked.has(i)) : [];
 }
 
+/** Item L23w: the pages, by their place from 0, read too badly to be of use: the parts on a page came out with numbers of
+ *  measures a fifth apart or more. Of 719 readings with several parts it spoke on 19: 18 with a tenth of the notes wrong
+ *  or many more, and one with empty measures too many (docs/LEVE-REGISTRO.md, L23w). A page of one part never shows it,
+ *  nor do most of the readings half wrong. */
+export function pagesMisread(xml: string): number[] {
+  const pages = new Map<number, number[]>();
+  for (const part of xml.split(/<part\s/).slice(1)) {
+    const counts = new Map<number, number>();
+    let page = 0;
+    for (const [, mark] of part.matchAll(/<!--\s*imgpage:\s*(\d+) |<\/measure>/g)) {
+      if (mark !== undefined) page = Number(mark);
+      else counts.set(page, (counts.get(page) ?? 0) + 1);
+    }
+    for (const [of, count] of counts) pages.set(of, [...(pages.get(of) ?? []), count]);
+  }
+  return [...pages].filter(([, counts]) => Math.min(...counts) <= 0.8 * Math.max(...counts)).map(([page]) => page).sort((a, b) => a - b);
+}
+
 /** A job as the service tells it (GET /jobs/<id>; queue.mjs's status). */
 export interface Job {
   id: string;

@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_LIMITS, HERE_TIMES, SERVICE_TIMES, baseName, categoryOf, checkFiles, hereSeconds, limitsFrom, pdfPagesGuess, progressOf, serviceSeconds, todayFrom,
-  whereToConvert, type WhereFacts, isHeic, pagesLeftOut, photoName } from '../../leve/src/convertRules';
+  whereToConvert, type WhereFacts, isHeic, pagesLeftOut, pagesMisread, photoName } from '../../leve/src/convertRules';
 import { CONVERT_TEXTS } from '../../leve/src/convertTexts';
 import { pageScale } from '../../leve/src/homrTypes';
 
@@ -172,5 +172,20 @@ describe('photos of pages (item L23r)', () => {
     expect(pagesLeftOut(xml, 4)).toEqual([1, 3]);
     expect(pagesLeftOut(xml.slice(0, 30), 1)).toEqual([]);
     expect(pagesLeftOut('<score-partwise/>', 3)).toEqual([]);
+  });
+  it('tell the pages whose staves came out with different measures (item L23w)', () => {
+    /** A part by its pages: how many measures on each, null for a page it isn't on. */
+    const part = (...pages: (number | null)[]) =>
+      `<part id="P1">${pages.flatMap((n, page) => Array.from({ length: n ?? 0 }, (_, i) => `<measure number="1">${i ? '' : `<!-- imgpage: ${page} 0 0 0 0 -->`}<note/></measure>`)).join('')}</part>`;
+    const score = (...parts: string[]) => `<score-partwise><part-list><score-part id="P1"/></part-list>${parts.join('')}</score-partwise>`;
+    // the iPhone's photo of a monitor; the same page read well; one measure more in twelve
+    expect(pagesMisread(score(part(10), part(14), part(13), part(8)))).toEqual([0]);
+    expect(pagesMisread(score(part(12), part(12), part(12), part(12)))).toEqual([]);
+    expect(pagesMisread(score(part(12), part(13)))).toEqual([]);
+    // one part says nothing; a second piece with more staves than the first is not a mistake; only the second page
+    expect(pagesMisread(score(part(12)))).toEqual([]);
+    expect(pagesMisread(score(part(23, 5), part(null, 5)))).toEqual([]);
+    expect(pagesMisread(score(part(8, 6), part(8, 11)))).toEqual([1]);
+    expect(pagesMisread('<score-partwise/>')).toEqual([]);
   });
 });
