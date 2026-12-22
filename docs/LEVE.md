@@ -117,7 +117,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe de cad
 
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
 - 2026-12-20 (usuário): o L23 segue sozinho; só o iPhone é com ele, por último (L23a2). Na VPS, o Coolify, no Chrome dele.
-- 2026-12-22 (usuário): a publicação do Converter já sai pronta para a divulgação grande, com limite por pessoa, o mais rápido possível: o L28 vem antes do L23p, e o serviço vai direto para o KVM 8.
+- 2026-12-22 (usuário): a publicação do Converter já sai pronta para a divulgação grande, com limite por pessoa, o mais rápido possível: o L28 vem antes do L23p, e o serviço vai direto para o KVM 8. O limite é generoso, para todos testarem à vontade, e existe só para segurar abuso: uns 40 arquivos por dia por aparelho, no mínimo, e um teto por conexão que caiba uma turma inteira.
 - 2026-12-22 (usuário): o L23p publica direto, sem novo teste dele: nenhuma das 13 fotos saiu muito errada e nada piorou (L23o6); na dúvida, parar e perguntar.
 - 2026-12-22 (usuário): esforço high no L23p, no L28 e na leitura da foto (L23o2, L23o4 e L23w2); o resto segue no medium.
 - 2026-12-22 (usuário): o selo do Converter é "Beta", não "Em testes", e só no Converter (L26, L23z).
