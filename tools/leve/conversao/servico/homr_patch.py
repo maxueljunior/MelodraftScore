@@ -1,4 +1,4 @@
-# Items L23d, L23d3 and L23m: small changes to homr 1.0.0 (AGPL-3.0, https://github.com/liebharc/homr), applied after
+# Items L23d, L23d3, L23m and others: small changes to homr 1.0.0 (AGPL-3.0, https://github.com/liebharc/homr), applied after
 # pip installs it (L23m's, L23n's and L23o's are at the end: the page of a photo straightened, the title and composer,
 # where each page begins, and how sure homr was of each note):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
@@ -709,6 +709,231 @@ WRITER_L23O = [
 '''),
 ]
 
+# Item L23m3 (docs/LEVE-REGISTRO.md, L23m3): a page which fills the photo, or a bent one, has no four corners for L23m's
+# straightening, and homr then loses staffs or reads their measures out of order (it flattens each staff on its own, but
+# only after it has found and grouped them on the crooked page). Now the staffs found say how the page lies: one smooth
+# surface through all of them, and the slope of the stems and bar lines, turn the photo into the flat page, and the
+# staffs are found once more on it. Only when a staff climbs or falls by FLAT_FROM staff spaces or more; less than that
+# homr reads as well without it, and a second look costs time; twice that when the photo cuts the beginning of most
+# staffs (their clefs). The positions (imgpos) still point into the photo sent.
+MARK_L23M3 = '# Melodraft L23m3'
+
+FLATTEN = '''# Melodraft L23m3: the page flattened by its staffs (docs/LEVE-REGISTRO.md, L23m3)
+FLAT_FROM = 7  # staff spaces a staff climbs, falls or bends by, from which the page is flattened
+FLAT_FROM_CUT = 14  # the same when the photo cuts the beginning of most staffs
+_FLAT_SOURCE_WIDTH = 2400  # homr reads the page 1920 pixels wide: more of a large photo is only memory
+
+
+class FlatPage:
+    """
+    Where each point (u, v) of the flat page is in the photo, both in pixels of the page homr analysed (width, height):
+      y = v + the sum of X^p (a_p0 + a_p1 V + a_p2 V^2), p from 1 to 4: the curve of the staff at the height v
+      x = u + V (b0 + b1 U + b2 V): the direction of the stems and bar lines
+    with X, U and V counted from the middle of the page, in page widths.
+    """
+
+    def __init__(self, width: int, height: int) -> None:
+        self.width, self.height = width, height
+        self.curve = np.zeros((4, 1))
+        self.slant = np.zeros(3)
+        self.box = (0.0, 0.0, float(width), float(height))
+        self.drift = 0.0
+
+    def to_photo(self, u: NDArray, v: NDArray) -> tuple[NDArray, NDArray]:
+        across, down = (u - self.width / 2) / self.width, (v - self.height / 2) / self.width
+        x = u + self.width * down * (self.slant[0] + self.slant[1] * across + self.slant[2] * down)
+        return x, v + self.width * (_flat_terms((x - self.width / 2) / self.width, down, self.curve.shape[1]) @ self.curve.ravel())
+
+    def flatten(self, photo: NDArray) -> tuple[NDArray, Callable[[tuple[float, float]], tuple[float, float]]]:
+        """The flat page, and the mapping of its points back into the photo."""
+        full = photo.shape[1] / self.width
+        if photo.shape[1] > _FLAT_SOURCE_WIDTH:
+            size = (_FLAT_SOURCE_WIDTH, round(photo.shape[0] * _FLAT_SOURCE_WIDTH / photo.shape[1]))
+            photo = cv2.resize(photo, size, interpolation=cv2.INTER_AREA)
+        scale = photo.shape[1] / self.width
+        left, top, right, bottom = self.box
+        width, height = round((right - left) * scale), round((bottom - top) * scale)
+        # the surface is smooth: worked out every 16 pixels, and in between by interpolation
+        columns, rows = max(2, width // 16), max(2, height // 16)
+        u = left + (np.arange(columns) + 0.5) * (right - left) / columns
+        v = top + (np.arange(rows) + 0.5) * (bottom - top) / rows
+        map_x, map_y = (
+            cv2.resize(((part + 0.5) * scale - 0.5).astype(np.float32), (width, height), interpolation=cv2.INTER_LINEAR)
+            for part in self.to_photo(*np.meshgrid(u, v))
+        )
+        # outside the photo, plain paper: its last pixels drawn on would look like staff lines
+        some = photo[::16, ::16].reshape(-1, photo.shape[2])
+        light = some.sum(1)
+        paper = [float(c) for c in np.median(some[light >= np.median(light)], 0)]
+        page = cv2.remap(photo, map_x, map_y, cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=paper)
+
+        def mapping(point: tuple[float, float]) -> tuple[float, float]:
+            x, y = self.to_photo(
+                np.float64(left + (point[0] + 0.5) * (right - left) / width),
+                np.float64(top + (point[1] + 0.5) * (bottom - top) / height),
+            )
+            return float((x + 0.5) * full - 0.5), float((y + 0.5) * full - 0.5)
+
+        return page, mapping
+
+
+def _flat_terms(across: NDArray, down: NDArray, powers: int) -> NDArray:
+    return np.stack([across**p * down**q for p in (1, 2, 3, 4) for q in range(powers)], -1)
+
+
+def _stem_slopes(stems: NDArray, unit: float) -> NDArray:
+    """x, y and dx/dy of each long thin upright mark of the segmentation: stems and bar lines."""
+    count, labels, stats, centers = cv2.connectedComponentsWithStats((stems > 0).astype(np.uint8), connectivity=8)
+    result = []
+    for i in range(1, count):
+        x, y, w, h, area = stats[i]
+        if h < 2.5 * unit or area > 0.9 * unit * h or w > 0.6 * h:
+            continue
+        ys, xs = np.nonzero(labels[y : y + h, x : x + w] == i)
+        dy, dx = ys - ys.mean(), xs - xs.mean()
+        slope = float((dy * dx).sum() / (dy * dy).sum())
+        if np.sqrt(np.mean((dx - slope * dy) ** 2)) <= 0.3 * unit:
+            result.append((centers[i][0], centers[i][1], slope))
+    return np.array(result, float).reshape(-1, 3)
+
+
+def find_flat_page(staffs: list[Staff], stems: NDArray, height: int, width: int) -> FlatPage | None:
+    """How the page lies, by its staffs; None when it is flat enough, or they don't agree."""
+    lines = [np.array([(p.x, np.mean(p.y)) for p in staff.grid], float) for staff in staffs]
+    lines = [line for line in lines if len(line) >= 5]
+    if len(lines) < 2:
+        return None
+    unit = float(np.median([staff.average_unit_size for staff in staffs]))
+    flat = FlatPage(width, height)
+    across = [(line[:, 0] - width / 2) / width for line in lines]
+    # the height of each staff in the middle of the page, first by its own line or parabola
+    at = np.array([
+        np.polyval(np.polyfit(x, line[:, 1] / width, 2 if np.ptp(x) > 0.3 else 1), np.clip(0, x.min(), x.max()))
+        for x, line in zip(across, lines, strict=True)
+    ])
+    staff_of = np.concatenate([np.full(len(x), k) for k, x in enumerate(across)])
+    xs, ys = np.concatenate(across), np.concatenate([line[:, 1] / width for line in lines])
+    powers, middle = min(3, len(lines) - 1), height / 2 / width
+    # little weight against bends the staffs don't show, more for the finer ones
+    ridge = np.diag([1e-6 * len(xs) * a * b for a in (1, 3, 30, 100) for b in (1, 0.3, 0.6)[:powers]])
+    curve, off = np.zeros(4 * powers), np.zeros(len(xs))
+    for _ in range(12):
+        terms = _flat_terms(xs, at[staff_of] - middle, powers)
+        weights = 1 / np.maximum(1, np.abs(off) * width / (0.3 * unit))
+        weighted = (terms * weights[:, None]).T
+        curve = np.linalg.solve(weighted @ terms + ridge, weighted @ (ys - at[staff_of]))
+        off = ys - at[staff_of] - terms @ curve
+        for k in range(len(lines)):
+            shift = np.median(off[staff_of == k])
+            at[k] += shift
+            off[staff_of == k] -= shift
+    bends = _flat_terms(xs, at[staff_of] - middle, powers) @ curve
+    off = ys - at[staff_of] - bends
+    flat.curve = curve.reshape(4, powers)
+    flat.drift = float(max(np.ptp(bends[staff_of == k]) for k in range(len(lines))) * width / unit)
+    # without its clef a staff is a guess, which a second look changes more than it corrects
+    cut = sum(line[0, 0] < 1.5 * unit for line in lines) > len(lines) / 2
+    if flat.drift < (FLAT_FROM_CUT if cut else FLAT_FROM) or np.sqrt(np.mean(np.minimum(np.abs(off) * width / unit, 3) ** 2)) > 0.6:
+        return None
+
+    slopes = _stem_slopes(stems, unit)
+    if len(slopes) >= 12:
+        down = (slopes[:, 1] - height / 2) / width
+        terms = np.stack([np.ones(len(slopes)), (slopes[:, 0] - width / 2) / width, 2 * down], -1)
+        weights = np.ones(len(slopes))
+        for _ in range(15):
+            weighted = (terms * weights[:, None]).T
+            flat.slant = np.linalg.solve(
+                weighted @ terms + 2e-4 * len(slopes) * np.diag([0, 1, 1]), weighted @ slopes[:, 2]
+            )
+            weights = 1 / np.maximum(1, np.abs(slopes[:, 2] - terms @ flat.slant) / 0.015)
+
+    # What to keep: the width of the staffs with a margin, and all the photo has above and below them
+    u, v = np.meshgrid(np.linspace(-0.2 * width, 1.2 * width, 141), np.linspace(-0.3 * height, 1.3 * height, 161))
+    x, y = flat.to_photo(u, v)
+    first = max(0, min(line[0, 0] for line in lines) - 0.07 * width)
+    last = min(width - 1, max(line[-1, 0] for line in lines) + 0.05 * width)
+    among = (v >= at.min() * width) & (v <= at.max() * width) & (x >= first) & (x <= last)
+    if not among.any():
+        return None
+    left, right = u[among].min(), u[among].max()
+    kept = (u >= left) & (u <= right) & (x >= 0) & (x <= width - 1) & (y >= 0) & (y <= height - 1)
+    top, bottom = v[kept].min(), v[kept].max()
+    inside = (u >= left) & (u <= right) & (v >= top) & (v <= bottom)
+    # a surface which folds over itself, or draws a part of the page much larger, is not a sheet of paper
+    stretch_x = np.gradient(x, axis=1) / (u[0, 1] - u[0, 0])
+    stretch_y = np.gradient(y, axis=0) / (v[1, 0] - v[0, 0])
+    if min(stretch_x[inside].min(), stretch_y[inside].min()) < 0.4:
+        return None
+    flat.box = (float(left), float(top), float(right), float(bottom))
+    return flat
+
+
+'''
+
+STAFF_DEWARPING_L23M3 = [
+    ('import cv2\nimport numpy as np\n',
+     'from collections.abc import Callable  # Melodraft L23m3\n\nimport cv2\nimport numpy as np\n'),
+    ('def warp_image_randomly(', FLATTEN + 'def warp_image_randomly('),
+]
+
+MAIN_L23M3 = [
+    ('from homr.staff_parsing import parse_staffs\n',
+     'from homr.staff_dewarping import FlatPage, find_flat_page  # Melodraft L23m3\n'
+     'from homr.staff_parsing import parse_staffs\n'),
+    ('''    image_path: str, enable_debug: bool, enable_cache: bool, segnet_use_gpu: bool
+) -> tuple[InputPredictions, Debug, PointMapping]:
+''', '''    image_path: str, enable_debug: bool, enable_cache: bool, segnet_use_gpu: bool,
+    flat: FlatPage | None = None,  # Melodraft L23m3
+) -> tuple[InputPredictions, Debug, PointMapping]:
+'''),
+    ('''    image, crop_top_left = autocrop_with_offset(image)
+''', '''    image, crop_top_left = autocrop_with_offset(image)
+    image, undo_flatten = flat.flatten(image) if flat else (image, lambda point: point)  # Melodraft L23m3
+'''),
+    ('''        undo_crop(*crop_top_left),
+''', '''        undo_flatten,  # Melodraft L23m3
+        undo_crop(*crop_top_left),
+'''),
+    ('''def detect_single_staffs(image_path: str, config: ProcessingConfig) -> SingleStaffs:
+    predictions, debug, to_input_image = load_and_preprocess_predictions(
+        image_path, config.enable_debug, config.enable_cache, config.segnet_use_gpu
+    )
+''', '''def detect_single_staffs(
+    image_path: str, config: ProcessingConfig, flat: FlatPage | None = None  # Melodraft L23m3
+) -> SingleStaffs:
+    predictions, debug, to_input_image = load_and_preprocess_predictions(
+        image_path, config.enable_debug, config.enable_cache, config.segnet_use_gpu, flat
+    )
+'''),
+    ('''def group_staffs(predictions: InputPredictions, staffs: list[Staff]) -> list[MultiStaff]:
+''', '''def detect_flat_staffs(image_path: str, config: ProcessingConfig) -> SingleStaffs:  # Melodraft L23m3
+    """The staffs of the page, found again on the flat page when they show it bent or held at an angle."""
+    single = detect_single_staffs(image_path, config)
+    try:
+        flat = find_flat_page(single.staffs, single.predictions.stems_rest, *single.predictions.staff.shape[:2])
+        if flat is None:
+            return single
+        eprint("The page is bent or at an angle, by", round(flat.drift, 1), "staff spaces: flattened by its staffs")
+        again = detect_single_staffs(image_path, config, flat)
+    except (NoStaffDetectedError, np.linalg.LinAlgError, cv2.error) as e:
+        eprint("Not flattened:", e)
+        return single
+    if len(again.staffs) < len(single.staffs):
+        eprint("Fewer staffs on the flat page: the photo is read as it was")
+        return single
+    return again
+
+
+def group_staffs(predictions: InputPredictions, staffs: list[Staff]) -> list[MultiStaff]:
+'''),
+    ('''    single = detect_single_staffs(image_path, config)
+    debug, staffs = single.debug, single.staffs
+''', '''    single = detect_flat_staffs(image_path, config)  # Melodraft L23m3
+    debug, staffs = single.debug, single.staffs
+'''),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order
 STEPS = [
     ('staff_parsing.py', 'def _assign_parts_by_clef(', REPLACEMENTS),
@@ -724,6 +949,8 @@ STEPS = [
     ('transformer/decoder_inference.py', MARK_L23O, DECODER_L23O),
     ('music_xml/builder.py', MARK_L23O, BUILDER_L23O),
     ('music_xml/writer.py', MARK_L23O, WRITER_L23O),
+    ('staff_dewarping.py', MARK_L23M3, STAFF_DEWARPING_L23M3),
+    ('main.py', MARK_L23M3, MAIN_L23M3),
 ]
 
 
