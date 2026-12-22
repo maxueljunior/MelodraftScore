@@ -50,6 +50,10 @@ test.describe('light version, Convert file with the service', () => {
     await new Promise<void>((done) => https.listen(0, '127.0.0.1', done));
     const { port } = https.address() as { port: number };
     browser = await chromium.launch({ executablePath, args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1:${port}`] });
+    // (the browser takes seconds over the first secure address it opens, and the app would take the service for silent)
+    const first = await browser.newContext({ ignoreHTTPSErrors: true });
+    await (await first.newPage()).goto(`https://${HOST}/`).catch(() => {});
+    await first.close();
   });
   test.afterAll(async () => {
     await browser?.close();
@@ -288,6 +292,81 @@ test.describe('light version, Convert file with the service', () => {
     await expect(dialog).toHaveAttribute('data-page', 'chosen');
     await expect(dialog.locator('.cv-file')).toHaveCount(2);
     await on.done();
+  });
+
+  test('the rings stay on their notes with the zoom and in every view, and neither they nor the original are in the file saved; closed, the photos are let go', async () => {
+    serve();
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'pt-BR', viewport: { width: 1600, height: 1000 } });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(() => {
+      delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker;
+      // (the photos' addresses: given out, and taken back)
+      const live = new Set<string>();
+      Object.assign(window, { livePhotos: live });
+      const [make, drop] = [URL.createObjectURL, URL.revokeObjectURL];
+      URL.createObjectURL = (of) => {
+        const address = make.call(URL, of);
+        if (of instanceof File && of.name.endsWith('.png')) live.add(address);
+        return address;
+      };
+      URL.revokeObjectURL = (address) => (live.delete(address), drop.call(URL, address));
+    });
+    await page.goto(url);
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    const command = (name: string) => page.evaluate((n) => (window as unknown as { leveCommand(name: string): void }).leveCommand(n), name);
+    await command('file-convert-to-score');
+    const dialog = page.locator('#convert-dlg');
+    // (real pictures, with the stand-in's words after their end)
+    const photo = Buffer.from(await page.evaluate(async () => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 600, height: 800 });
+      const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/png'));
+      return [...new Uint8Array(await blob.arrayBuffer())];
+    }));
+    const file = (name: string) => ({ name, mimeType: 'image/png', buffer: Buffer.concat([photo, Buffer.from(' music')]) });
+    await dialog.locator('input[type=file][multiple]').setInputFiles([file('a.png'), file('b.png')]);
+    await expect(dialog.locator('.cv-file')).toHaveCount(2);
+    await dialog.getByRole('button', { name: T.convert, exact: true }).click();
+    const original = page.locator('#original');
+    await expect(original).toHaveAttribute('data-state', 'ready', { timeout: 40_000 });
+    await expect(original.locator('.or-page')).toHaveCount(2);
+    await page.locator('#cv-rate').getByRole('button', { name: T.close }).click();
+    const rings = page.locator('.pages .doubt-ring');
+    await expect(rings).toHaveCount(1);
+    // The note under the middle of the ring is the one it is for (the stand-in marks the first, a C5)
+    const onTheNote = async () => {
+      await page.locator('#score').focus();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#status')).not.toContainText('Altura: C5');
+      const ring = (await rings.first().boundingBox())!;
+      await page.mouse.click(ring.x + ring.width / 2, ring.y + ring.height / 2);
+      await expect(page.locator('#status')).toContainText('Altura: C5', { timeout: 2000 });
+      await expect(page.locator('#status')).toContainText('Compasso: 1;');
+    };
+    await onTheNote();
+    for (const name of ['zoom-whole-page', 'view-mode-continuous', 'view-mode-single', 'view-mode-page', 'zoom-page-width']) {
+      await command(name);
+      await expect(onTheNote, name).toPass({ timeout: 10_000 });
+    }
+
+    const download = page.waitForEvent('download', { timeout: 20_000 });
+    await page.locator('#score').focus();
+    await command('file-save');
+    const saved = await (await download).path();
+    expect(await page.evaluate(() => (window as unknown as { livePhotos: Set<string> }).livePhotos.size)).toBeGreaterThan(0);
+    await command('file-close');
+    await expect(original).toBeHidden();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { livePhotos: Set<string> }).livePhotos.size)).toBe(0);
+    await page.locator('#file').setInputFiles({ name: 'salva.mscz', mimeType: 'application/zip', buffer: readFileSync(saved) });
+    await expect(page.getByRole('tab', { name: /salva/ })).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
+    await expect(page.locator('.pages .page, .pages svg, .pages canvas').first()).toBeVisible();
+    await expect(rings).toHaveCount(0);
+    await expect(original).toBeHidden();
+    await expect(page.locator('#rail-original')).toBeHidden();
+    await expect(page.locator('#rail-doubts')).toBeHidden();
+    expect(errors).toEqual([]);
+    await context.close();
   });
 
   test('the converter of this computer ended by the browser (no memory): the file goes to the service, and nothing hangs', async () => {
