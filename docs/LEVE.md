@@ -73,12 +73,14 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 
 *Melhorias pedidas pelo usuário em 2026-12-21; detalhe: registro, "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L23a2. O tempo da L23a num iPhone (com o usuário) [Opus]**: com a página de teste da L23a (registro, L23a) e o passo a passo do Converter (registro, L23u: antes, o serviço num contêiner daqui), pela rede local, antes do L23p.
+- [ ] **L23x. Os nomes das vozes e a linha esticada [Opus]** (teste do usuário no iPhone, 2026-12-22): as pautas de Soprano, Alto, Tenor e Bass saem todas "Voice"; um compasso sozinho estica na linha toda quando o sistema do original não cabe; uma instrução acima da pauta vira título.
+- [ ] **L23a2. O tempo da L23a num iPhone (com o usuário) [Opus]**: o passo a passo do Converter (registro, L23u), pela rede local; a foto e o "Ruim" já passaram (2026-12-22).
 - [ ] **L23p. Pôr no ar o L23 inteiro, de uma vez [Opus]**: só depois de todos os itens acima, também o L23a2 (decisão do usuário em 2026-12-21: tudo logo da primeira vez); os 4 testes de som do `test:leve` que falham aqui (registro, L23a4 e L23n): corrigir ou provar que é só desta máquina; `npm run test:linux`; o serviço está no ar (L23v), mas mudou na L23w (a foto de uma tela): `deploy.mjs` de novo e conferir com uma foto; push no `main` (`docs/PUBLICAR.md`) e conferir. A L63 e a L64 da landing vão juntas.
 - [ ] **L23a6. O tamanho do conversor em `app.melodraft.com` depois do L23p [Sonnet]**: `node tools/leve/conversao/homr-download-measure.mjs https://app.melodraft.com`, uns 99,7 MB, e o `content-encoding: br` dos modelos (L23a5).
 - [ ] **L23o2. Os erros em série do homr [Opus]** (depois do L23p): uma clave errada ou um acorde repetido saem com confiança alta (59 dos 130 erros, 3 com anel; registro, L23o); avisar.
 - [ ] **L23w2. A pauta apagada como repetida [Opus]** (depois do L23p): o homr às vezes tira uma pauta boa, e a página sai com 14% das notas (registro, L23w).
-- [ ] **L23m4. O título em duas linhas [Sonnet]** (não segura o L23p): só a primeira sai (registro, L23m2). E uma instrução acima da pauta vira título (`.cache/conversao/l23w/papel/licao-120.jpg`, 2026-12-22).
+- [ ] **L23m4. O título em duas linhas [Sonnet]** (não segura o L23p): só a primeira sai (registro, L23m2).
+- [ ] **L23y. A letra da música na foto e no PDF [Opus]** (depois do L23p): o homr só lê as notas; cada sílaba na nota certa.
 - [ ] **L23n2. A marca do compasso no original [Opus]** (depois do L23p): 18 das 26 divisões do piano a mais de um espaço da barra (registro, L23o); procurar a barra na imagem.
 - [ ] **L23u2. Um painel aberto sem internet [Sonnet]** (não segura o L23p): se o código dele não baixou, fica quebrado até recarregar (`main.ts`, os `...Loading ??= import(...)`); como o de salvar (registro, L23u).
 - [ ] **L23k5. O que falta do compasso do áudio [Opus]** (não segura o L23p): o 2/4 (sai 4/4), o 9/8 quando o rastreador pega a semínima (4,5 batidas), o 6/8 contra o 12/8 e o começo do compasso (anacruse); provar com `l23k4_meter.py` nos dois conjuntos e nos demos (registro, L23k4).
