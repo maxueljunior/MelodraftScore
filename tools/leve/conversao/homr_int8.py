@@ -2,7 +2,8 @@
 # with 1024 values or more goes from 32-bit floats to 8-bit integers, one scale per output channel (symmetric), and a
 # DequantizeLinear in front gives the floats back; the computation stays in floats, as in the original model. The
 # decoder is already in 8 bits (homr's own MatMulInteger): it is copied as it is. The models keep their names, so homr
-# (in Python or in the browser) runs them in place of the original ones.
+# (in Python or in the browser) runs them in place of the original ones. The text reader's models (RapidOCR, item L23m2)
+# are older than DequantizeLinear by channel (opset 13): there a Cast and a Mul do the same.
 #   python -I homr_int8.py <folder with homr's .onnx> <out folder>     (needs onnx and numpy: .cache/conversao/pyt)
 import os
 import sys
@@ -32,6 +33,7 @@ def quantize(model: onnx.ModelProto) -> tuple[int, int]:
     for node in graph.node:
         for name in node.input:
             users.setdefault(name, []).append(node)
+    by_channel = next(o.version for o in model.opset_import if o.domain in ('', 'ai.onnx')) >= 13
     done = 0
     kept = 0
     new_nodes = []
@@ -57,6 +59,17 @@ def quantize(model: onnx.ModelProto) -> tuple[int, int]:
         shape[axis] = -1
         q = np.clip(np.round(w / scale.reshape(shape)), -127, 127).astype(np.int8)
         graph.initializer.remove(init)
+        done += w.size
+        if not by_channel:
+            graph.initializer.extend([
+                numpy_helper.from_array(q, f'{name}_q8'),
+                numpy_helper.from_array(scale.astype(np.float32).reshape(shape), f'{name}_q8_scale'),
+            ])
+            new_nodes += [
+                helper.make_node('Cast', [f'{name}_q8'], [f'{name}_q8_float'], to=onnx.TensorProto.FLOAT, name=f'{name}_cast'),
+                helper.make_node('Mul', [f'{name}_q8_float', f'{name}_q8_scale'], [name], name=f'{name}_scale'),
+            ]
+            continue
         graph.initializer.extend([
             numpy_helper.from_array(q, f'{name}_q8'),
             numpy_helper.from_array(scale.astype(np.float32), f'{name}_q8_scale'),
@@ -65,7 +78,6 @@ def quantize(model: onnx.ModelProto) -> tuple[int, int]:
         new_nodes.append(helper.make_node(
             'DequantizeLinear', [f'{name}_q8', f'{name}_q8_scale', f'{name}_q8_zero'], [name], axis=axis,
             name=f'{name}_dequantize'))
-        done += w.size
     # in front of everything (the order of a graph is topological)
     for node in reversed(new_nodes):
         graph.node.insert(0, node)
@@ -86,6 +98,11 @@ def main() -> None:
         done, kept = quantize(model)
         onnx.checker.check_model(model)
         onnx.save(model, os.path.join(out, file))
+        # the letters RapidOCR's reader knows, which onnxruntime-web does not give from the model (homr-web/onnxruntime.py)
+        for entry in model.metadata_props:
+            if entry.key == 'character':
+                with open(os.path.join(out, f'{file}.character.txt'), 'w', encoding='utf-8', newline='') as f:
+                    f.write(entry.value)
         before = os.path.getsize(os.path.join(source, file))
         after = os.path.getsize(os.path.join(out, file))
         print(f'{file}: {done} weights in 8 bits, {kept} left; {before / 1e6:.1f} MB -> {after / 1e6:.1f} MB')

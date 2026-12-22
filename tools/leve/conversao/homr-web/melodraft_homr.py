@@ -1,8 +1,8 @@
 # Item L23a3: homr 1.0.0 (with homr_patch.py, as on the conversion service) in Pyodide, on images already in Pyodide's
-# file system. What the service ran is `homr --no-title <images>` (run-engine.sh; with the title since L23m); this does
-# the same as main() then, without its arguments: no title (no OCR: RapidOCR isn't in Pyodide), no download of the
-# models (onnxruntime.py fetches them), and a PDF as the pages PDFium drew in the browser
-# (convert_pdf, item L23a4). Returns the MusicXML text.
+# file system. What the service runs is `homr <images>` (run-engine.sh); this does the same as main() then, without its
+# arguments: the title and the composer read by melodraft_ocr.py (item L23m2), no download of the models (onnxruntime.py
+# fetches them), and a PDF as the pages PDFium drew in the browser (convert_pdf, item L23a4). Returns the MusicXML text.
+import importlib.util
 import os
 import sys
 import types
@@ -14,19 +14,27 @@ def _stub(name: str, **names: object) -> None:
     sys.modules[name] = module
 
 
-# Imported by homr's main module but used only for the title (rapidocr), a PDF (pypdfium2) or downloading the models
-# (requests): none of them runs here.
-_stub('rapidocr', RapidOCR=None)
-_stub('rapidocr.utils')
-_stub('rapidocr.utils.output', RapidOCROutput=None)
+# Imported by homr's main module but used only for a PDF (pypdfium2) or downloading the models (requests): neither runs
+# here. The page of L23a3's measure (homr-web-prepare.mjs) comes without RapidOCR, and then homr gives no title.
+TITLES = importlib.util.find_spec('rapidocr') is not None
 _stub('pypdfium2')
 _stub('requests')
+if TITLES:
+    import melodraft_ocr
+
+    melodraft_ocr.stand_ins()
+else:
+    _stub('rapidocr', RapidOCR=None)
+    _stub('rapidocr.utils')
+    _stub('rapidocr.utils.output', RapidOCROutput=None)
 
 
 def convert(paths: list[str]) -> str:
     import homr.main as hm
     from homr.music_xml_generator import XmlGeneratorArguments
 
+    if TITLES:
+        melodraft_ocr.read_titles('/work')
     config = hm.ProcessingConfig(
         enable_debug=False,
         enable_cache=False,
@@ -36,7 +44,7 @@ def convert(paths: list[str]) -> str:
         transformer_use_gpu=False,
         segnet_use_gpu=False,
         coreml_encoder=False,
-        title_detection=False,
+        title_detection=TITLES,
     )
     hm.run_homr(list(paths), config, XmlGeneratorArguments(False, None, None))
     out = os.path.splitext(paths[0])[0] + '.musicxml'

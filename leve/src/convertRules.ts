@@ -157,10 +157,11 @@ export interface WhereFacts {
 }
 
 /** The times measured (L23a3, L23b): here, 3 to 4 s to open Python and 4 to prepare the models, and 65 to 82 s a page with
- *  4 threads; homr/ is about 0.72 of its size on Cloudflare Pages, as sent with Brotli (L23a5: 92.6 MB of 129.8; the models go as text/plain in
- *  leve/public/_headers, or Cloudflare would not compress them: 108.4 MB). On the service, about 15 s to start and, for
+ *  4 threads; the title, 2 to 4 s once (L23m2). homr/ is about 0.72 of its size on Cloudflare Pages, as sent with Brotli
+ *  (L23a5: 92.6 MB of 129.8, and with the title's models about 99.7 of 138.9; the models go as text/plain in
+ *  leve/public/_headers, or Cloudflare would not compress them). On the service, about 15 s to start and, for
  *  each conversion ahead in its line, about 90 s (two pages of homr take about 51 s; audio takes longer). */
-export const HERE_TIMES = { startS: 8, pageS: 75, compressed: 0.72 };
+export const HERE_TIMES = { startS: 11, pageS: 75, compressed: 0.72 };
 export const SERVICE_TIMES = { startS: 15, jobS: 90 };
 /** The speed when the browser does not say (navigator.connection.downlink, which Chrome rounds and caps at 10 Mbit/s). */
 export const DEFAULT_BYTES_PER_SECOND = 10e6 / 8;

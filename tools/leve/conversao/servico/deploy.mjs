@@ -26,7 +26,7 @@ const LIMITS = { limits_cpus: '1.5', limits_memory: '3g', limits_memory_swap: '3
 
 // Item L23h2: a file larger than this goes in gzip and base64 (a RUN that unpacks it), so the Dockerfile stays under the
 // command line Coolify writes it with (about 128 KB in base64); the smaller ones stay readable, as heredocs.
-export const PACK_OVER = 4096;
+export const PACK_OVER = 3000;
 
 // The Dockerfile with each "COPY [--chmod=..] <files> <dir>/" of local files written as heredocs (or packed: PACK_OVER).
 export function inlineDockerfile() {

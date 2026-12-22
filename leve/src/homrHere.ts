@@ -1,6 +1,6 @@
 // File > Convert file…, a PDF or images converted on this computer (item L23a4 of docs/LEVE.md), by homr whole in the
 // browser (homr.worker.ts), in a hidden frame of its own that is cross-origin isolated (homr.html, homrFrame.ts). The
-// first time it downloads about 85 MB (homr/, with Brotli), kept after that. Only where it can: JavaScript Promise
+// first time it downloads about 100 MB (homr/, with Brotli), kept after that. Only where it can: JavaScript Promise
 // Integration (Chrome and Edge 137 or newer), a computer, and memory for it (it takes 1.4 to 1.7 GB, L23a3); the
 // service converts everywhere else (convertRules.ts's whereToConvert decides between the two).
 import { HOMR_CACHE, type HomrAnswer, type HomrRequest } from './homrTypes';

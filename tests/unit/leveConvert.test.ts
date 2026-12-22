@@ -90,7 +90,7 @@ describe('where a PDF or images are converted (item L23a4)', () => {
     expect(whereToConvert(facts())).toBe('service');
     expect(whereToConvert(facts({ line: 1 }))).toBe('here');
     // the first time, the download counts (130 MB as stored, 84.5 with Brotli: about 68 s at 10 Mbit/s)
-    expect(Math.round(hereSeconds(facts({ missingBytes: 130 * MB })))).toBe(Math.round((130 * MB * HERE_TIMES.compressed) / (10e6 / 8)) + 83);
+    expect(Math.round(hereSeconds(facts({ missingBytes: 130 * MB })))).toBe(Math.round((130 * MB * HERE_TIMES.compressed) / (10e6 / 8)) + HERE_TIMES.startS + HERE_TIMES.pageS);
     expect(whereToConvert(facts({ missingBytes: 130 * MB, line: 1 }))).toBe('service');
     expect(whereToConvert(facts({ missingBytes: 130 * MB, line: 2 }))).toBe('here');
     // more pages weigh more here (75 s) than there (20 s)

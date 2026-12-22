@@ -1,0 +1,63 @@
+// Items L23m and L23m2: what homr keeps as the title and the composer of a page (tools/leve/conversao/servico/
+// homr_patch.py, the same rules on the service and in the browser), run by Python on the texts read above the top staff.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { describe, expect, it } from 'vitest';
+
+/** Each text: what it says, its height, and where it begins, from 0 to 1 of the page's width, and how sure RapidOCR was;
+ *  the title first. */
+type Text = [text: string, height: number, left: number, sure?: number];
+
+const SCRIPT = `
+import json, sys, types
+sys.path.insert(0, 'tools/leve/conversao/servico')
+sys.dont_write_bytecode = True
+import homr_patch
+names = {'TextBox': object, 'eprint': lambda *a: None}
+exec(homr_patch.TITLE, names)
+out = []
+for texts in json.load(sys.stdin):
+    ranked = [types.SimpleNamespace(text=t, height=h, left=x * 1920, top=i, sure=(s or [1])[0]) for i, (t, h, x, *s) in enumerate(texts)]
+    title = names['_melodraft_title'](ranked, 1920, 400.0)
+    out.append([str(title), title.composer])
+print(json.dumps(out))
+`;
+
+const python = process.platform === 'win32' ? 'python' : 'python3';
+// (GitHub's machine has it; a computer without Python skips these)
+const missing = spawnSync(python, ['--version']).status !== 0;
+
+function titles(pages: Text[][]): [string, string][] {
+  return JSON.parse(execFileSync(python, ['-X', 'utf8', '-c', SCRIPT], { input: JSON.stringify(pages), encoding: 'utf8' }));
+}
+
+const page = (title: string, composer: string): Text[] => [[title, 90, 0.35], [composer, 40, 0.8]];
+
+describe.skipIf(missing)('the title and the composer homr keeps', () => {
+  it('keeps names with accents whole', () => {
+    expect(titles([page('Élégie', 'Émile Waldteufel'), page('Humoreska č. 7', 'Antonín Dvořák'), page('Canção Nº 5', 'Antônio Carlos Gomes')]))
+      .toEqual([['Élégie', 'Émile Waldteufel'], ['Humoreska č. 7', 'Antonín Dvořák'], ['Canção Nº 5', 'Antônio Carlos Gomes']]);
+  });
+
+  it('gives no title rather than a wrong one for other alphabets', () => {
+    // As RapidOCR read РОМАНС, ΖΟΡΜΠΑΣ, a Hebrew title and さくらさくら
+    expect(titles([page('POMAHC', '. '), page('ZOPMIIAΣ', 'Mη εδη'), page("'ワIU7'D U7 7ユ", "'"), page('さくらさくら', '滝廉太郎')]))
+      .toEqual([['', ''], ['', ''], ['', ''], ['', '']]);
+    // The same capitals in a Latin title, told by the composer
+    expect(titles([page('MOMENT', 'Franz Schubert')])).toEqual([['MOMENT', 'Franz Schubert']]);
+  });
+
+  it('gives none for what is not a title', () => {
+    expect(titles([page('Bbm7', ''), [['To Coda', 30, 0.5], ['CHORUS', 60, 0.1]]])).toEqual([['', ''], ['', '']]);
+    // Texts found above inner pages and parts of old prints; and one RapidOCR was not sure of
+    const inner = ['Violin I', 'atempo', 'REFRAIN. espress.', 'sotto voce.', 'Allegro moderato.', "L'istesso tempo, il canto marcato.", 'A Robbins Publication ANCHORS'];
+    expect(titles([...inner.map((text) => page(text, 'sotto voce')), [['Brdeo S one', 90, 0.35, 0.55]]])).toEqual([...inner, ''].map(() => ['', '']));
+    // but a name with such a word in it
+    expect(titles([page('Adagio for Strings', 'Samuel Barber')])).toEqual([['Adagio for Strings', 'Samuel Barber']]);
+  });
+
+  it('takes the name alone as the composer', () => {
+    const names = ['par MAURICE STRAKOSCH', 'Théodore Lack.Op. 12', 'Ludwig van Beethoven', 'Vieille chanson française', 'Music by HARRY ROSEY', 'Words by ALEX SULLIVAN'];
+    expect(titles(names.map((name) => page('A Song', name))).map(([, composer]) => composer))
+      .toEqual(['MAURICE STRAKOSCH', 'Théodore Lack', 'Ludwig van Beethoven', '', 'HARRY ROSEY', '']);
+  });
+});

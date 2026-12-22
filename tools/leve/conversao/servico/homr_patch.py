@@ -479,37 +479,78 @@ MAIN_L23M = [
 # and the box nearest the middle, then the tallest, is the title) is kept only when it is also the tallest text there,
 # has 4 letters or more, and the top staff is 13% of the page's width or more below the top (a first page's head), so a
 # page from inside a score (a chord name, "To Coda", a page number) has none. The composer is new, and only with a
-# title: the text on the right half above the top staff that reads as a name ("Marc Sabatella", "VICTOR HERBERT."), or follows "Music by" or
-# "By" (on the same line or on the next), and not "Words by" alone, an arranger, nor a word of the music ("Vamp",
-# "dim."). It goes in the MusicXML as <creator type="composer">, which MuseScore's import puts in the score's header,
-# as it does the work-title as the title (docs/LEVE-REGISTRO.md, L23m, has the pages measured).
+# title: the text on the right half above the top staff that reads as a name ("Marc Sabatella", "VICTOR HERBERT."), or
+# follows "Music by" or "By" (on the same line or on the next), and not "Words by" alone, an arranger, nor a word of the music ("Vamp",
+# "dim."). Item L23m2: accents count as letters, and other alphabets give no title: one with a letter that is not Latin
+# (RapidOCR reads capitals in Greek or Hebrew as a mixture), and one in capitals that Cyrillic and Greek share with
+# Latin ("POMAHC" for a Russian romance) unless the composer's name is Latin. Nor is it a title when RapidOCR was little
+# sure of it, or when it only says how or by whom the music is played ("Violin I", "atempo", "REFRAIN."), as the text
+# above an inner page or a part often does, or has the publisher's line in it. The composer goes in the MusicXML as <creator type="composer">, which
+# MuseScore's import puts in the score's header, as it does the work-title as the title (docs/LEVE-REGISTRO.md, L23m and
+# L23m2, has the pages measured). The browser runs these same rules (homr-web/melodraft_ocr.py).
 TITLE = '''
 
 class _Title(str):  # Melodraft L23m: the title, with the composer found with it
     composer = ""
 
 
+_LATIN = "A-Za-z\\u00c0-\\u00d6\\u00d8-\\u00f6\\u00f8-\\u024f\\u1e00-\\u1eff"  # Melodraft L23m2: with the accents
+_NOT_A_TITLE = set(  # Melodraft L23m2: words of the music, not of its name (without accents)
+    """adagio allegro allegretto andante andantino moderato largo larghetto lento presto prestissimo vivace vivo maestoso
+    grave tempo atempo primo istesso listesso rubato giusto marziale cantabile dolce dolcissimo espressivo espress espr
+    legato staccato marcato risoluto animato agitato tranquillo grazioso scherzando sostenuto con moto mosso brio fuoco
+    spirito anima espressione non troppo tanto molto poco piu meno assai quasi sempre rit ritard ritardando
+    rall rallentando accel accelerando cresc crescendo dim diminuendo decresc morendo smorzando calando sotto voce mezza
+    mezzo forte piano pianissimo fortissimo sfz solo tutti soli pizz arco sordino capo segno coda fine dal volti subito
+    simile ped pedal corda corde senza slowly slow fast moderately lively brightly medium swing marcia
+    chorus refrain verse intro introduction interlude bridge vamp patter till ready ending lib
+    violin violino violine viola cello violoncello bass basso contrabass flute flauto flote oboe clarinet klarinette
+    bassoon fagott horn corno trumpet trompete cornet tromba trombone posaune tuba drums percussion timpani harp harfe arpa
+    organ orgel guitar guitarra guitare gitarre ukulele tune soprano alto tenor baritone voice voices vocal canto gesang
+    singstimme chant klavier score conductor part parts accompaniment accomp acc strings 1st 2nd 3rd 4th iii the and per"""
+    .split()
+)
+
+
+def _only_directions(text: str) -> bool:  # Melodraft L23m2
+    import re
+    import unicodedata
+
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+    words = [word for word in re.findall(r"[a-z0-9]+", plain) if len(word) > 2]
+    if any(word in ("publication", "copyright", "published") for word in words):
+        return True  # the publisher's line, read together with the title
+    return all(word in _NOT_A_TITLE for word in words) or words[0] in ("tempo", "chorus", "refrain")
+
+
 def _composer_name(text: str) -> str:  # Melodraft L23m
     import re
 
-    name = re.sub(r"^[^A-Za-z]+|[^A-Za-z.]+$", "", text).rstrip(".").strip()
+    text = re.sub(r"[\\s.,]+op\\b.*$|^\\s*(?:par|por)\\s", "", text, flags=re.IGNORECASE)  # "Lack.Op. 12", "par M. Ravel"
+    name = re.sub(rf"^[^{_LATIN}]+|[^{_LATIN}.]+$", "", text).rstrip(".").strip()
     words = name.split()
-    if not 2 <= len(words) <= 4 or not all(re.fullmatch(r"[A-Za-z][A-Za-z.'-]*", word) for word in words):
+    if not 2 <= len(words) <= 4 or not all(re.fullmatch(rf"[{_LATIN}][{_LATIN}.'-]*", word) for word in words):
         return ""
     if sum(len(word) >= 3 for word in words) < 2:
         return ""
+    if any(word[0].islower() and word.lower() not in ("de", "da", "do", "dos", "das", "di", "du", "del", "della", "la", "le",
+           "van", "von", "der", "den", "ten", "ter", "af", "av", "y", "e", "d'") for word in words) or _only_directions(name):
+        return ""  # "sotto voce", "vieille chanson"
     return name
 
 
 def _melodraft_title(ranked: list[TextBox], width: int, top: float) -> "_Title":  # Melodraft L23m
     import re
 
-    text = ranked[0].text.strip().strip('"').strip()
+    text = ranked[0].text.strip().strip('"').strip().lstrip(",.;: ")
     tallest = ranked[0].height >= max(other.height for other in ranked)
-    letters = len(re.findall(r"[A-Za-z]", text)) >= 4
+    latin = re.findall(rf"[{_LATIN}]", text)
+    others = [letter for letter in text if letter.isalpha() and letter not in latin and letter not in "\\u00aa\\u00ba"]
+    letters = len(latin) >= 4 and not others
     room = top >= 0.13 * width
-    if not (tallest and letters and room):
-        eprint("Title not kept:", repr(text), "tallest", tallest, "letters", letters, "room above the staffs", room)
+    sure = getattr(ranked[0], "sure", 1.0) >= 0.65 and letters and not _only_directions(text)
+    if not (tallest and sure and room):
+        eprint("Title not kept:", repr(text), "tallest", tallest, "a title", sure, "room above the staffs", room)
         return _Title("")
     title = _Title(text)
     right = sorted((text for text in ranked if text.left > width / 2), key=lambda text: text.top)
@@ -529,6 +570,9 @@ def _melodraft_title(ranked: list[TextBox], width: int, top: float) -> "_Title":
             title.composer = name
             eprint("Found composer:", name)
             break
+    if not title.composer and not re.sub("[ABCEHIKMNOPTXYZ]", "", "".join(latin)):  # Melodraft L23m2
+        eprint("Title not kept:", repr(str(title)), "may be Cyrillic or Greek")
+        return _Title("")
     return title
 '''
 
@@ -536,6 +580,18 @@ TITLE_DETECTION_L23M = [
     ('    return ranked[0].text\n',
      '    return _melodraft_title(ranked, image.shape[1], top_staff.min_y)  # Melodraft L23m\n'),
     ('\n\ndef download_ocr_weights() -> None:', TITLE + '\n\ndef download_ocr_weights() -> None:'),
+    # Item L23m2: how sure RapidOCR is of each text, and the least sure of those joined
+    ('    texts = _merge_texts(texts)\n',
+     '    for text, score in zip(texts, ocr_results.scores or (), strict=False):  # Melodraft L23m2\n'
+     '        text.sure = score\n    texts = _merge_texts(texts)\n'),
+    ('        self.text = self.text + " " + other.text\n',
+     '        self.text = self.text + " " + other.text\n'
+     '        self.sure = min(getattr(self, "sure", 1.0), getattr(other, "sure", 1.0))  # Melodraft L23m2\n'),
+    # Item L23m2: RapidOCR draws the strip above the staff larger, up to a shorter side of 736 pixels, before it looks for
+    # text; 544 finds the same titles in less memory, which matters most in the browser (the same number on both sides).
+    ('    _reader = RapidOCR()\n', '    _reader = RapidOCR(params=OCR_PARAMS)\n'),
+    ('_reader: RapidOCR | None = None\n',
+     '_reader: RapidOCR | None = None\nOCR_PARAMS = {"Det.limit_side_len": 544}  # Melodraft L23m2\n'),
 ]
 
 MUSIC_XML_L23M = [

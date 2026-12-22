@@ -1370,6 +1370,40 @@ test.describe('light version', () => {
     expect(asked.filter((a) => !/^GET \/(health|limits)$/.test(a))).toEqual([]);
   });
 
+  // Item L23m2: homr in the browser reads the title and the composer too (RapidOCR in Pyodide), by the same rules as the
+  // service, and the score has them. The page: "Adeste Fideles" (John F. Wade), one system.
+  test('reads the title and the composer of a page converted on this computer', async ({ page }) => {
+    test.setTimeout(420_000);
+    await page.route('https://converter.melodraft.com/**', (route) => {
+      const health = new URL(route.request().url()).pathname === '/health';
+      return route.fulfill({ status: health ? 200 : 404, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(health ? { ok: true, queued: 10, running: 1 } : { error: 'not_found' }) });
+    });
+    // (the score as the converter gives it: the File the app makes of it)
+    await page.addInitScript(() => {
+      const Real = window.File;
+      const made: File[] = [];
+      Object.assign(window, { madeScores: made });
+      window.File = class extends Real {
+        constructor(bits: BlobPart[], name: string, options?: FilePropertyBag) {
+          super(bits, name, options);
+          if (name.endsWith('.musicxml')) made.push(this);
+        }
+      };
+    });
+    await start(page);
+    const dialog = page.locator('#convert-dlg');
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    await page.getByRole('menuitem', { name: 'Convert file…' }).click();
+    const chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
+    await (await chooser).setFiles('tests/fixtures/conversao/adeste.png');
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    const xml = () => page.evaluate(() => (window as unknown as { madeScores: File[] }).madeScores.at(-1)?.text() ?? '');
+    await expect.poll(xml, { timeout: 360_000, intervals: [1000] }).toContain('<work-title>Adeste Fideles</work-title>');
+    expect(await xml()).toContain('<creator type="composer">John F. Wade</creator>');
+    await expect(dialog).toBeHidden();
+  });
+
   // Item L23h2: audio that is not piano goes to the service's MT3 (from L23e to L23h2 it was converted on the device by
   // Basic Pitch, now unused: nothing of it is downloaded); the dialog asks what plays in the audio first, says that the
   // audio goes to the service and how long it should take, and the MIDI MT3 gives, a track for each instrument, opens with

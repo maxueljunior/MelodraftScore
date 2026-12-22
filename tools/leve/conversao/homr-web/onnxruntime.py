@@ -3,6 +3,7 @@
 # waits for it with run_sync (JavaScript Promise Integration), so homr's own code runs as it is. The worker puts this
 # file in Pyodide as the module onnxruntime. The tensors of the decoder's key-value cache stay in JavaScript between
 # the steps (OrtValue), as on the processor outside the browser.
+import os
 from typing import Any
 
 import numpy as np
@@ -13,6 +14,10 @@ import melodraft_ort as _js
 
 def get_available_providers() -> list[str]:
     return ['CPUExecutionProvider']
+
+
+def get_device() -> str:
+    return 'CPU'
 
 
 def set_default_logger_severity(level: int) -> None:
@@ -32,6 +37,18 @@ class GraphOptimizationLevel:
 
 class SessionOptions:
     pass
+
+
+class _ModelMeta:
+    """What the model's file says of itself, which onnxruntime-web does not give: the letters that RapidOCR's reader
+    knows, kept by homr_int8.py next to the code as <model>.character.txt (item L23m2)."""
+
+    def __init__(self, model: str) -> None:
+        self.custom_metadata_map: dict[str, str] = {}
+        letters = os.path.join(os.path.dirname(__file__), f'{model}.character.txt')
+        if os.path.exists(letters):
+            with open(letters, encoding='utf-8', newline='') as f:
+                self.custom_metadata_map['character'] = f.read()
 
 
 class _NodeArg:
@@ -95,9 +112,17 @@ class IOBinding:
 
 class InferenceSession:
     def __init__(self, path: str, sess_options: Any = None, providers: Any = None, **kwargs: Any) -> None:
-        self._id, inputs, outputs = run_sync(_js.create(str(path).replace('\\', '/').split('/')[-1])).to_py()
+        self._file = str(path).replace('\\', '/').split('/')[-1]
+        self._id, inputs, outputs = run_sync(_js.create(self._file)).to_py()
         self._inputs = [_NodeArg(n) for n in inputs]
         self._outputs = [_NodeArg(n) for n in outputs]
+
+    def get_modelmeta(self) -> _ModelMeta:
+        return _ModelMeta(self._file)
+
+    def release(self) -> None:
+        """Not in Python's onnxruntime, which lets a model go by itself: gives its memory back (item L23m2)."""
+        run_sync(_js.release(self._id))
 
     def get_providers(self) -> list[str]:
         return ['CPUExecutionProvider']

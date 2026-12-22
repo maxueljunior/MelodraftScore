@@ -1,8 +1,9 @@
 // File > Convert file…, a PDF or images converted on this computer (item L23a4 of docs/LEVE.md): homr 1.0.0 whole, as
-// the conversion service runs it (with homr_patch.py, but without the title: L23m), in the browser (item L23a3). Its Python code in
-// Pyodide, with numpy, OpenCV and Pillow, and its models (in 8 bits) in onnxruntime-web, in this worker; Python waits
-// for each model with run_sync (onnxruntime.py), which needs JavaScript Promise Integration (Chrome and Edge 137 or
-// newer). A PDF is drawn here by PDFium, as homr draws it with pypdfium2 (300 dpi, white, with the annotations).
+// the conversion service runs it (with homr_patch.py, and RapidOCR for the title: L23m2), in the browser (item L23a3).
+// Its Python code in Pyodide, with numpy, OpenCV and Pillow, and its models (in 8 bits) in onnxruntime-web, in this
+// worker; Python waits for each model with run_sync (onnxruntime.py), which needs JavaScript Promise Integration (Chrome
+// and Edge 137 or newer). A PDF is drawn here by PDFium, as homr draws it with pypdfium2 (300 dpi, white, with the
+// annotations).
 // The worker runs in homr.html, a page of its own that is cross-origin isolated, so that the models get more than one
 // thread (homrFrame.ts). Everything it downloads (homr/, made by tools/leve/homr-files.mjs) is kept in Cache Storage
 // after the first time, by the short hash of its content in homr/files.json: a file that changes is downloaded again,
@@ -181,6 +182,10 @@ interface Pyodide {
   FS: { mkdirTree(path: string): void; writeFile(path: string, data: Uint8Array): void };
 }
 
+/** RapidOCR's models (item L23m2): without onnxruntime's memory arena, as RapidOCR runs them on the service: what they
+ *  used is free for homr's models after them. */
+const TITLE_MODELS = /ocr/i;
+
 const TYPES: Record<string, new (buffer: ArrayBuffer, offset: number, length: number) => ArrayBufferView> = {
   float32: Float32Array, float64: Float64Array, int64: BigInt64Array, int32: Int32Array, uint8: Uint8Array, bool: Uint8Array, int8: Int8Array,
 };
@@ -228,11 +233,13 @@ async function convert(request: HomrRequest): Promise<void> {
   const options = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
   const sessions: OrtSession[] = [];
   const byName = new Map<string, number>();
+  const released = new Set<number>();
   // The module onnxruntime.py talks to
   const bridge = {
     async create(file: string) {
       if (!byName.has(file)) {
-        const session = await ort.InferenceSession.create(await bytesOf(manifest, cache, `models/${file}`), options);
+        const session = await ort.InferenceSession.create(await bytesOf(manifest, cache, `models/${file}`),
+          TITLE_MODELS.test(file) ? { ...options, enableCpuMemArena: false, enableMemPattern: false } : options);
         sessions.push(session);
         byName.set(file, sessions.length - 1);
       }
@@ -249,6 +256,11 @@ async function convert(request: HomrRequest): Promise<void> {
     },
     put_tensor(feeds: Record<string, OrtTensor>, name: string, tensor: OrtTensor) {
       feeds[name] = tensor;
+    },
+    async release(id: number) {
+      await sessions[id].release();
+      for (const [file, at] of byName) if (at === id) byName.delete(file);
+      released.add(id);
     },
     async run(id: number, feeds: Record<string, OrtTensor>, names: string[]) {
       const out = await sessions[id].run(feeds, names);
@@ -271,7 +283,7 @@ async function convert(request: HomrRequest): Promise<void> {
   const { loadPyodide } = (await import(/* @vite-ignore */ address(manifest, 'pyodide/pyodide.mjs'))) as { loadPyodide(options: object): Promise<Pyodide> };
   const py = await loadPyodide({ indexURL: `${base}pyodide/`, stdout: () => {}, stderr: log });
   py.registerJsModule('melodraft_ort', bridge);
-  await py.loadPackage(['numpy', 'opencv-python', 'pillow', 'typing-extensions'], { messageCallback: () => {}, errorCallback: () => {} });
+  await py.loadPackage(['numpy', 'opencv-python', 'pillow', 'typing-extensions', 'pyclipper'], { messageCallback: () => {}, errorCallback: () => {} });
   const code = await bytesOf(manifest, cache, 'homr.zip');
   py.unpackArchive(code.buffer.slice(code.byteOffset, code.byteOffset + code.byteLength) as ArrayBuffer, 'zip', { extractDir: '/homr' });
   py.runPython("import sys; sys.path.insert(0, '/homr')");
@@ -300,7 +312,7 @@ async function convert(request: HomrRequest): Promise<void> {
     if (/cannot identify image file|Unsupported image|imread/i.test(text)) throw Object.assign(new Error('unreadable image'), { code: 'invalid_file' });
     throw error;
   } finally {
-    for (const session of sessions) await session.release();
+    for (const [id, session] of sessions.entries()) if (!released.has(id)) await session.release();
   }
   ms.homr = Math.round(now() - t);
   say({ type: 'done', xml: String(xml), ms });
