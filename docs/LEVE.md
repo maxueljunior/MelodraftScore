@@ -73,9 +73,8 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 
 *Melhorias pedidas pelo usuário em 2026-12-21; detalhe: registro, "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L23v. Publicar já só o serviço do Converter [Opus]** (usuário, 2026-12-22): a versão da L23t na VPS, pelo passo a passo do registro (L23t, "Para o L23p"), sem push e sem o app; conferir e medir lá.
 - [ ] **L23a2. O tempo da L23a num iPhone (com o usuário) [Opus]**: com a página de teste da L23a (registro, L23a) e o passo a passo do Converter (registro, L23u: antes, o serviço num contêiner daqui), pela rede local, antes do L23p.
-- [ ] **L23p. Pôr no ar o L23 inteiro, de uma vez [Opus]**: só depois de todos os itens acima, também o L23a2 (decisão do usuário em 2026-12-21: tudo logo da primeira vez); os 4 testes de som do `test:leve` que falham aqui (registro, L23a4 e L23n): corrigir ou provar que é só desta máquina; `npm run test:linux`; publicar o serviço antes (`deploy.mjs`; passo a passo no registro, L23t, "Para o L23p"), push no `main` (`docs/PUBLICAR.md`) e conferir. A L63 e a L64 da landing vão juntas.
+- [ ] **L23p. Pôr no ar o L23 inteiro, de uma vez [Opus]**: só depois de todos os itens acima, também o L23a2 (decisão do usuário em 2026-12-21: tudo logo da primeira vez); os 4 testes de som do `test:leve` que falham aqui (registro, L23a4 e L23n): corrigir ou provar que é só desta máquina; `npm run test:linux`; o serviço já está no ar (L23v): `deploy.mjs` de novo só se `servico/` mudar; push no `main` (`docs/PUBLICAR.md`) e conferir. A L63 e a L64 da landing vão juntas.
 - [ ] **L23a6. O tamanho do conversor em `app.melodraft.com` depois do L23p [Sonnet]**: `node tools/leve/conversao/homr-download-measure.mjs https://app.melodraft.com`, uns 99,7 MB, e o `content-encoding: br` dos modelos (L23a5).
 - [ ] **L23o2. Os erros em série do homr [Opus]** (depois do L23p): uma clave errada ou um acorde repetido saem com confiança alta (59 dos 130 erros, 3 com anel; registro, L23o); avisar.
 - [ ] **L23m4. O título em duas linhas [Sonnet]** (não segura o L23p): só a primeira sai (registro, L23m2).
