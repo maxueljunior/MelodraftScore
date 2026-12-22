@@ -119,6 +119,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe de cad
 
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
 - 2026-12-20 (usuário): o L23 segue sozinho; só o iPhone é com ele, por último (L23a2). Na VPS, o Coolify, no Chrome dele.
+- 2026-12-22 (usuário): o L23p publica direto depois do L23o6, sem novo teste dele, se nenhuma das 13 fotos sair muito errada sem o aviso e nada piorar; na dúvida, parar e perguntar.
 - 2026-12-22 (usuário): esforço high no L23p, no L28 e na leitura da foto (L23o2, L23o4 e L23w2); o resto segue no medium.
 - 2026-12-22 (usuário): o selo do Converter é "Beta", não "Em testes", e só no Converter (L26, L23z).
 - 2026-12-20 (usuário): o destaque na landing é a L63. Todo áudio que não é piano vai ao MT3 no serviço, sem reserva no aparelho (L23h2).
