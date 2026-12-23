@@ -15,6 +15,8 @@ interface Item {
   acc?: string;
   weak?: boolean;
   dur?: string;
+  /** A duration said of one note ("mínima", not "mínimas"). */
+  one?: boolean;
   dot?: boolean;
   beats?: number;
   chord?: boolean;
@@ -106,6 +108,9 @@ const GOTO = {
 };
 const FIX: Words = { pt: new Set(['não', 'era', 'digo']), en: new Set(['no', 'was', 'sorry', 'actually']) };
 
+/** Whether a word is a note's name. */
+export const isNote = (word: string, lang: VoiceLang): boolean => word.toLowerCase() in NOTE[lang];
+
 /** The events of a phrase heard (`text`, lower case, "[unk]" for what the recognizer did not know). */
 export function understand(text: string, lang: VoiceLang): string[] {
   let line = written(text, lang).toLowerCase().replace(/[.,;:!?…"]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -159,7 +164,7 @@ export function understand(text: string, lang: VoiceLang): string[] {
       } else strange++;
       strong++;
     } else if (DUR[lang][w]) {
-      items.push({ dur: DUR[lang][w] });
+      items.push({ dur: DUR[lang][w], one: lang === 'pt' ? !w.endsWith('s') : !w.endsWith('s') && next !== 'notes' });
       strong++;
     } else if (DOT[lang].has(w)) {
       items.push({ dot: true });
@@ -202,7 +207,7 @@ export function understand(text: string, lang: VoiceLang): string[] {
       if (last?.dur && !last.dur.endsWith('.')) last.dur += '.';
       else dotNext = true;
     } else if (item.dur) {
-      flat.push({ dur: item.dur + (dotNext ? '.' : '') });
+      flat.push({ dur: item.dur + (dotNext ? '.' : ''), one: item.one });
       dotNext = false;
     } else if (item.beats !== undefined) {
       const last = flat.findLast((other) => other.note);
@@ -212,6 +217,7 @@ export function understand(text: string, lang: VoiceLang): string[] {
 
   // The durations: before their notes, or after them when the phrase begins with a note and ends with a duration
   const parts = flat.filter((item) => item.note || item.dur);
+  const together = items.some((item) => item.chord || item.tuplet);
   const after = !!parts[0]?.note && parts[0].note !== 'R' && !!parts.at(-1)?.dur;
   let now = '_';
   let waiting: Item[] = [];
@@ -227,7 +233,8 @@ export function understand(text: string, lang: VoiceLang): string[] {
         rest.dur = item.dur;
         rest.open = false;
       } else if (item.after && waiting.length) waiting.at(-1)!.dur = item.dur;
-      else if (after) for (const note of waiting) note.dur = item.dur;
+      // "dó ré mi, fá mínima" makes one minim, "dó ré mi colcheias" three quavers
+      else if (after) for (const note of item.one && !together ? waiting.slice(-1) : waiting) note.dur = item.dur;
       now = item.dur!;
       waiting = [];
     }

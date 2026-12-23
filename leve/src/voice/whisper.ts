@@ -5,7 +5,8 @@
 //
 // The model's files are put together by tools/leve/voz/montar_modelo.py. Also imported by the Node tools in
 // tools/leve/voz/, which measure this very code: only erasable TypeScript here.
-import { understand } from './understand.ts';
+import { alike } from './talk.ts';
+import { isNote, understand } from './understand.ts';
 import { Grammar, type States, type VoiceLang } from './grammar.ts';
 import { BANDS, HOP, RATE, melOf } from './mel.ts';
 
@@ -85,6 +86,12 @@ export interface Options {
 /** Letters a second (their logarithm, and how much it varies), measured on the phrases of `treino` (tools/leve/voz). */
 const PACE: Record<VoiceLang, [number, number]> = { pt: [2.6, 0.35], en: [2.5, 0.6] };
 const PACE_WEIGHT = 0.075;
+/** Whisper leaves out a note said twice ("lá, lá"), which tunes are full of: how much each one said again is helped along, in the
+ *  logarithm of the likelihood, and how many of a run count, so that a note repeated for ever gains nothing (tools/leve/voz). */
+const AGAIN = 1.5;
+const RUN = { helped: 5, counted: 4 };
+/** A longer run is a slip of the model's, unless what it writes by itself is as like it as this (0 to 1). */
+const ALIKE = 0.5;
 
 /** A word's pieces, as a tree: `word` where one ends. */
 interface Node {
@@ -98,6 +105,10 @@ interface Beam {
   node: Node | null;
   states: States;
   comma: boolean;
+  /** The last whole word, how many times over it was said, and what `score` has for it (AGAIN). */
+  last: string;
+  run: number;
+  helped: number;
 }
 
 /** The logarithm of the sum of the exponentials of one row. */
@@ -117,6 +128,19 @@ function pace(text: string, voiced: number, lang: VoiceLang): number {
   const letters = text.replace(/[^\p{L}\p{N}_]/gu, '').length;
   const [mean, spread] = PACE[lang];
   return -0.5 * ((Math.log(Math.max(letters, 1) / Math.max(voiced, 0.1)) - mean) / spread) ** 2 * PACE_WEIGHT;
+}
+
+/** The words of a phrase; of one said over and over, the first few. */
+function wordsOf(text: string): { counted: number; longest: number } {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  let run = 0;
+  let longest = 0;
+  const counted = words.filter((word, i) => {
+    run = word === words[i - 1] ? run + 1 : 1;
+    longest = Math.max(longest, run);
+    return run <= RUN.counted;
+  }).length;
+  return { counted: Math.max(1, counted), longest };
 }
 
 /** Seconds of the sound that are louder than a small part of its loudest. */
@@ -305,8 +329,8 @@ export class Whisper {
 
     const grammar = this.grammar(lang);
     const longest = 60;
-    let beams: Beam[] = [{ score: 0, ids: [], node: null, states: Grammar.START, comma: false }];
-    const done = new Map<string, Phrase>();
+    let beams: Beam[] = [{ score: 0, ids: [], node: null, states: Grammar.START, comma: false, last: '', run: 0, helped: 0 }];
+    const done = new Map<string, Phrase & { helped: number }>();
     const free: Phrase = { text: '', score: 0, count: 0 };
     const freeIds: number[] = [];
     let writing = true;
@@ -320,20 +344,24 @@ export class Whisper {
       beams.forEach((beam, b) => {
         const row = logs[rowOf[b]];
         const total = beam.score - totals[rowOf[b]];
-        const grow = (piece: number, node: Node | null, states: States, comma: boolean): void => {
-          grown.push({ score: total + row[piece], ids: beam.ids, node, states, comma, row: rowOf[b], piece });
-        };
-        if (beam.node) for (const [piece, under] of beam.node.next) grow(piece, under, beam.states, false);
+        if (beam.node) for (const [piece, under] of beam.node.next) grown.push({ ...beam, score: total + row[piece], node: under, comma: false, row: rowOf[b], piece });
         const word = beam.node?.word ?? null;
         if (beam.node && !word) return;
         const after = word ? grammar.after(beam.states, word) : beam.states;
         if (!after) return;
+        const last = word ?? beam.last;
+        const run = !word ? beam.run : word === beam.last ? beam.run + 1 : 1;
+        const help = word && run > 1 && run <= RUN.helped && isNote(word, lang) ? AGAIN : 0;
+        const helped = beam.helped + help;
+        const grow = (piece: number, node: Node | null, states: States, comma: boolean): void => {
+          grown.push({ score: total + help + row[piece], ids: beam.ids, node, states, comma, last, run, helped, row: rowOf[b], piece });
+        };
         for (const [piece, under] of this.tree(lang, after).next) grow(piece, under, after, false);
         if (word) for (const piece of pieces.breaks) grow(piece, null, after, piece === pieces.breaks[0]);
         if (beam.ids.length && grammar.endsAt(after) && !beam.comma) {
           const text = this.write(beam.ids);
-          const score = total + row[pieces.end];
-          if (score > (done.get(text)?.score ?? -Infinity)) done.set(text, { text, score, count: beam.ids.length + 1 });
+          const score = total + help + row[pieces.end];
+          if (score > (done.get(text)?.score ?? -Infinity)) done.set(text, { text, score, count: beam.ids.length + 1, helped });
         }
       });
       grown.sort((a, b) => b.score - a.score);
@@ -353,7 +381,7 @@ export class Whisper {
         if (last === pieces.end || free.count >= longest) writing = false;
         else freeIds.push(last);
       }
-      beams = grown.map(({ score, ids, node, states, comma, piece }) => ({ score, ids: [...ids, piece], node, states, comma }));
+      beams = grown.map(({ row: _, piece, ids, ...beam }) => ({ ...beam, ids: [...ids, piece] }));
       if (!beams.length && !writing) break;
       // (the free writing often is one of the hypotheses: the same pieces so far are the same row)
       const from: number[] = [];
@@ -388,10 +416,10 @@ export class Whisper {
       totals = logs.map(whole);
     }
     free.text = this.write(freeIds);
-    // The same music may be written in several ways ("dó, ré" and "dó ré"): their likelihoods add up. Then by piece: a phrase
-    // cut short is always the likelier one as a whole. The pace is of the whole phrase: divided too, a note repeated for ever
-    // (which Whisper finds likely) would win
-    const same = new Map<string, Phrase[]>();
+    // The same music may be written in several ways ("dó, ré" and "dó ré"): their likelihoods add up. Then by word: a phrase
+    // cut short is always the likelier one as a whole (and by piece, the commas would make the one that has them win). The pace is
+    // of the whole phrase
+    const same = new Map<string, (Phrase & { helped: number })[]>();
     for (const one of done.values()) {
       const events = understand(one.text, lang).join(' ');
       same.set(events, [...(same.get(events) ?? []), one]);
@@ -400,11 +428,13 @@ export class Whisper {
       .map((ways) => {
         const first = ways.reduce((a, one) => (one.score > a.score ? one : a));
         const likely = first.score + Math.log(ways.reduce((sum, one) => sum + Math.exp(one.score - first.score), 0));
-        return { first, worth: likely / first.count + pace(first.text, voiced, lang) };
+        const { counted, longest } = wordsOf(first.text);
+        const slip = longest > RUN.counted && alike(free.text, first.text) < ALIKE;
+        return { first, worth: likely / counted + pace(first.text, voiced, lang) - (slip ? 100 : 0) };
       })
       .sort((a, b) => b.worth - a.worth)
       .slice(0, 10)
-      .map(({ first }) => first);
+      .map(({ first: { text, score, count, helped } }) => ({ text, score: score - helped, count }));
     return { music, free, voiced, times: [middle - began, performance.now() - middle], rows: worked };
   }
 }

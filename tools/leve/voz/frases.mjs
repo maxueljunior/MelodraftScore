@@ -254,4 +254,71 @@ the bus was half empty
 wow it is cold
 close the door please`);
 
+
+// Item L26b: tunes, which say a note again far more often than the phrases above. `melodia` was for adjusting how a reading is chosen;
+// `melodia2` was only scored, with voices nothing was adjusted on.
+FRASES.pt.melodia = list(`
+sol sol lá sol dó si = G_ G_ A_ G_ C_ B_
+sol sol lá sol ré dó = G_ G_ A_ G_ D_ C_
+mi mi mi, mi mi mi = E_ E_ E_ E_ E_ E_
+mi sol dó ré mi = E_ G_ C_ D_ E_
+fá fá fá fá fá mi mi mi = F_ F_ F_ F_ F_ E_ E_ E_
+ré ré mi fá fá mi ré ré = D_ D_ E_ F_ F_ E_ D_ D_
+lá lá si dó dó = A_ A_ B_ C_ C_
+dó dó ré ré mi mi, fá mínima = C_ C_ D_ D_ E_ E_ F2
+colcheias sol sol sol, mínima mi bemol = G8 G8 G8 Eb2
+si si dó ré ré dó si lá = B_ B_ C_ D_ D_ C_ B_ A_
+ré ré colcheias, ré semínima, sol semínima = D8 D8 D4 G4
+dó mi mi sol sol mi semínimas = C4 E4 E4 G4 G4 E4
+lá lá lá fá dó = A_ A_ A_ F_ C_
+mi mi ré ré, dó mínima = E_ E_ D_ D_ C2
+si lá lá sol sol fá sustenido = B_ A_ A_ G_ G_ F#_
+ré ré ré ré mínimas = D2 D2 D2 D2
+fá sol sol lá lá si bemol = F_ G_ G_ A_ A_ Bb_
+mi ré dó ré mi mi mi = E_ D_ C_ D_ E_ E_ E_
+ré ré ré mi sol sol = D_ D_ D_ E_ G_ G_
+semicolcheias dó dó dó ré = C16 C16 C16 D16
+lá semínima pontuada, sol colcheia, fá mínima = A4. G8 F2
+sol sol fá fá mi mi ré = G_ G_ F_ F_ E_ E_ D_`);
+FRASES.pt.melodia2 = list(`
+mi mi fá sol sol fá mi ré = E_ E_ F_ G_ G_ F_ E_ D_
+dó dó ré mi = C_ C_ D_ E_
+mi semínima pontuada, ré colcheia, ré mínima = E4. D8 D2
+dó dó sol sol lá lá, sol mínima = C_ C_ G_ G_ A_ A_ G2
+fá fá mi mi ré ré semínimas, dó mínima = F4 F4 E4 E4 D4 D4 C2
+sol sol ré ré mi mi, ré mínima = G_ G_ D_ D_ E_ E_ D2
+dó dó si si lá lá sol = C_ C_ B_ B_ A_ A_ G_
+lá sol lá lá sol lá = A_ G_ A_ A_ G_ A_
+mi fá sol sol sol lá sol = E_ F_ G_ G_ G_ A_ G_
+dó ré ré mi mi fá fá semínimas = C4 D4 D4 E4 E4 F4 F4
+ré si si lá lá sol = D_ B_ B_ A_ A_ G_
+mi mi mi ré ré dó = E_ E_ E_ D_ D_ C_
+colcheias dó dó ré ré mi mi = C8 C8 D8 D8 E8 E8
+sol mi mi, fá ré ré = G_ E_ E_ F_ D_ D_
+si bemol si bemol lá lá sol = Bb_ Bb_ A_ A_ G_
+fá fá sol lá lá sol, fá mínima = F_ F_ G_ A_ A_ G_ F2
+sol sol sol sol colcheias = G8 G8 G8 G8
+ré fá fá mi ré ré = D_ F_ F_ E_ D_ D_`);
+FRASES.en.melodia = list(`
+G G A G C B = G_ G_ A_ G_ C_ B_
+E E E, E E E = E_ E_ E_ E_ E_ E_
+E G C D E = E_ G_ C_ D_ E_
+D D E F F E D D = D_ D_ E_ F_ F_ E_ D_ D_
+C C D D E E, F half note = C_ C_ D_ D_ E_ E_ F2
+eighth notes G G G, half note E flat = G8 G8 G8 Eb2
+C E E G G E quarter notes = C4 E4 E4 G4 G4 E4
+B A A G G F sharp = B_ A_ A_ G_ G_ F#_
+D D D D half notes = D2 D2 D2 D2
+G G F F E E D = G_ G_ F_ F_ E_ E_ D_`);
+FRASES.en.melodia2 = list(`
+E E F G G F E D = E_ E_ F_ G_ G_ F_ E_ D_
+C C G G A A, G half note = C_ C_ G_ G_ A_ A_ G2
+F F E E D D quarter notes, C half note = F4 F4 E4 E4 D4 D4 C2
+C C B B A A G = C_ C_ B_ B_ A_ A_ G_
+E F G G G A G = E_ F_ G_ G_ G_ A_ G_
+D B B A A G = D_ B_ B_ A_ A_ G_
+eighth notes C C D D E E = C8 C8 D8 D8 E8 E8
+G E E, F D D = G_ E_ E_ F_ D_ D_
+G G G G eighth notes = G8 G8 G8 G8`);
+
 if (import.meta.url === `file://${process.argv[1]}`) console.log(JSON.stringify(FRASES));
