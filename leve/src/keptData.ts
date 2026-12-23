@@ -54,6 +54,7 @@ export const NOT_TAKEN: Record<string, string> = {
   'leve.audio.outputDevice': 'the browser gives a device another id at each address',
   'leve.moveNotice': 'the notice of the old address was closed',
   'leve.guideTest': 'for the browser test',
+  'leve.voice': 'which recognizer this browser has downloaded: each address downloads its own',
   'leve.writeRefused': 'what this browser does with a file it gave (saving.ts): found again by the next save',
 };
 

@@ -38,6 +38,8 @@ export interface StaffInks {
   /** The lines, the words, and the notes when they dry. */
   line: string;
   fresh: string;
+  /** The size of the words, in pixels. */
+  letters: number;
 }
 
 const LINES = 5;
@@ -63,7 +65,6 @@ export class LivingStaff {
   private readonly draw2d = this.canvas.getContext('2d')!;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
   private inks: StaffInks;
-  private readonly font: string;
   private width = 0;
   private height = 0;
   /** A staff space, in pixels. */
@@ -96,9 +97,8 @@ export class LivingStaff {
   /** The pen's stroke: when it began. */
   private stroke = -Infinity;
 
-  constructor(inks: StaffInks, font: string) {
+  constructor(inks: StaffInks) {
     this.inks = inks;
-    this.font = font;
     this.canvas.className = 'speech-staff';
     this.canvas.setAttribute('aria-hidden', 'true');
     new ResizeObserver(() => this.resize()).observe(this.canvas);
@@ -461,7 +461,7 @@ export class LivingStaff {
     });
     c.globalAlpha = alpha * clamp((age - 0.1) / 0.2);
     c.fillStyle = inks.line;
-    c.font = this.font;
+    c.font = `600 ${inks.letters}px 'Archivo Variable', Archivo, sans-serif`;
     c.textAlign = 'center';
     c.textBaseline = 'alphabetic';
     c.fillText(one.word, x + space * 0.65, this.height - 16, this.gap * 1.35);
@@ -546,9 +546,11 @@ export class LivingStaff {
       }
     }
     const size = space * 0.0185;
+    // (and in a low band it lies down enough to be seen whole)
+    const lying = (Math.acos(clamp((y - space * 0.9) / (337 * size))) * 180) / Math.PI;
     c.save();
     c.translate(x, y);
-    c.rotate((lean * Math.PI) / 180);
+    c.rotate((Math.max(lean, lying) * Math.PI) / 180);
     c.scale(size, size);
     c.translate(0, -162);
     c.fillStyle = inks.line;

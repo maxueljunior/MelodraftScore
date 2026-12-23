@@ -15,7 +15,7 @@
   X-Frame-Options: DENY
   # Item L26b: the page apart from the others, which is what lets the recognizer of the voice (src/voice/whisper.worker.ts) work in
   # several threads; where the browser does not know it (Safari, Firefox) it works in one. Unlike
-  # Cross-Origin-Opener-Policy, it does not cut the link between the two windows of the move.
+  # the opener's policy, it does not cut the link between the two windows of the move.
   Document-Isolation-Policy: isolate-and-credentialless
   # What the app never asks for. Not here, because it uses them: midi, microphone (only with its permission does the browser
   # name the sound outputs: src/audioOutputs.ts), speaker-selection, clipboard-read, clipboard-write, autoplay, fullscreen.

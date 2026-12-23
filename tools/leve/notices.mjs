@@ -37,6 +37,9 @@ const LIGHT = [
   { name: 'Unicode Character Database and CLDR data (in the tables taken from Qt)', license: 'Unicode-3.0', files: [] },
   { name: 'emoji-segmenter 0.4.0', license: 'Apache-2.0', note: 'Copyright 2019 Google LLC.', files: [] },
   { name: 'zlib 1.3', license: 'Zlib', note: 'Copyright (C) 1995-2023 Jean-loup Gailly and Mark Adler.', files: [] },
+  // Item L26b: the voice dictation, downloaded only when it is first used
+  { name: 'ONNX Runtime Web 1.31.1 (onnxruntime-web), with the libraries built into its WebAssembly', license: 'MIT', note: 'Downloaded only to dictate notes.', files: ['leve/src/models/onnxruntime-LICENSE.txt', 'leve/src/models/onnxruntime-ThirdPartyNotices.txt'] },
+  { name: 'Whisper small and base, the speech models of OpenAI, as onnx-community converted them to ONNX', license: 'MIT', note: 'https://github.com/openai/whisper. The graphs and the table of pieces were changed by this project (tools/leve/voz/montar_modelo.py). Downloaded only to dictate notes.', files: ['leve/src/models/whisper-LICENSE.txt'] },
 ];
 /** The standard texts the lists above name. */
 const STANDARD = ['Apache-2.0', 'BSD-3-Clause', 'GPL-3.0-only', 'LGPL-3.0-only', 'MIT', 'OFL-1.1', 'Unicode-3.0', 'Zlib'];

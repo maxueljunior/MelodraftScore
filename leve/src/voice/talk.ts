@@ -5,16 +5,29 @@
 import type { Heard } from './whisper.ts';
 
 /** How alike the two must be (0 to 1), and how much less likely the music may be than the free writing, by piece. */
-const ALIKE = 0.3;
+const ALIKE = 0.35;
 const LESS = 1.5;
 
-const NUMBERS = ['zero', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze'];
+const NUMBERS = [
+  ['zero', 'um', 'dois', 'tres', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze'],
+  ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'],
+];
+/** Whisper by itself writes "F#", "4/8 notes" and "16th" for what the music says in words: both go to the short way. */
+const SHORT = new Map([
+  ...NUMBERS.flatMap((words) => words.map((word, number): [string, string] => [word, String(number)])),
+  ...['sharp', 'sharps', 'sustenido', 'sustenidos'].map((word): [string, string] => [word, '#']),
+  ...['half', 'halves'].map((word): [string, string] => [word, '12']),
+  ...['quarter', 'quarters'].map((word): [string, string] => [word, '14']),
+  ...['eighth', 'eighths', '8th', '8ths'].map((word): [string, string] => [word, '8']),
+  ...['sixteenth', 'sixteenths', '16th', '16ths'].map((word): [string, string] => [word, '16']),
+]);
 const plain = (text: string): string =>
   text
     .toLowerCase()
-    .replace(/\d+/g, (number) => NUMBERS[Number(number)] ?? number)
     .normalize('NFD')
-    .replace(/[^a-z0-9]/g, '');
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[a-z0-9]+/g, (word) => SHORT.get(word) ?? word)
+    .replace(/[^a-z0-9#]/g, '');
 
 /** How many letters of `a` and `b` go together: the longest piece they share, and the same on each side of it. */
 function shared(a: string, b: string): number {

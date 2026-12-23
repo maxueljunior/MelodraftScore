@@ -109,7 +109,7 @@ test('a scale is dictated, its last note put right, talk writes nothing, and the
   await expect(page.locator('[data-a="action://notation/undo"]:visible').first()).toHaveAttribute('aria-disabled', 'true');
 
   await page.getByRole('button', { name: 'Desligar o microfone' }).click();
-  await expect(page.locator('.speech-state')).toHaveText('Microfone desligado');
+  await expect(page.locator('.speech-state')).toHaveText('Desligado');
   expect(await page.evaluate(() => (window as unknown as Say).micOpen())).toBe(false);
   expect(sent).toEqual([]);
   expect(wrong).toEqual([]);
@@ -131,7 +131,7 @@ test('without the microphone the band says what to do, and hears once it is ther
   await expect(page.locator('.speech-state')).toHaveText('Ouvindo');
   // The keyboard's way, and the way out
   await page.getByRole('button', { name: 'Desligar o microfone' }).press('Enter');
-  await expect(page.locator('.speech-state')).toHaveText('Microfone desligado');
+  await expect(page.locator('.speech-state')).toHaveText('Desligado');
   await page.locator('.speech [data-do="close"]').click();
   await expect(page.locator('#speech')).toBeHidden();
   await expect(page.locator('#rail-voice')).toBeFocused();

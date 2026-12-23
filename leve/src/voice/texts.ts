@@ -45,6 +45,9 @@ export interface VoiceTexts {
   offlineHint: string;
   again: string;
   language: string;
+  /** English hears a little under what was agreed (tools/leve/voz/RESULTADO-GRAMATICA.md): the band says so. */
+  englishName: string;
+  trying: string;
   help: string;
   helpNotes: string;
   helpCommands: string;
@@ -68,7 +71,7 @@ const pt: VoiceTexts = {
   opening: 'Quase lá',
   micOn: 'Ligar o microfone',
   micOff: 'Desligar o microfone',
-  off: 'Microfone desligado',
+  off: 'Desligado',
   offHint: 'Ligue o microfone, ou segure-o para falar.',
   listening: 'Ouvindo',
   listeningHint: 'Diga as notas e faça uma pausa.',
@@ -96,6 +99,8 @@ const pt: VoiceTexts = {
   offlineHint: 'Sem internet. O que já baixou fica guardado.',
   again: 'Tentar de novo',
   language: 'Idioma da fala',
+  englishName: 'Inglês (em teste)',
+  trying: 'O inglês está em teste: confira as notas.',
   help: 'O que posso dizer',
   helpNotes: 'Notas',
   helpCommands: 'Comandos',
@@ -121,7 +126,7 @@ const en: VoiceTexts = {
   opening: 'Almost there',
   micOn: 'Turn the microphone on',
   micOff: 'Turn the microphone off',
-  off: 'Microphone off',
+  off: 'Off',
   offHint: 'Turn the microphone on, or hold it to speak.',
   listening: 'Listening',
   listeningHint: 'Say the notes, then pause.',
@@ -149,6 +154,8 @@ const en: VoiceTexts = {
   offlineHint: 'You are offline. What was downloaded is kept.',
   again: 'Try again',
   language: 'Spoken language',
+  englishName: 'English (in testing)',
+  trying: 'English is in testing: check the notes.',
   help: 'What can I say',
   helpNotes: 'Notes',
   helpCommands: 'Commands',

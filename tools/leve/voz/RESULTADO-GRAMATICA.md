@@ -1,6 +1,6 @@
 # Escrever falando, segunda tentativa: só frases de música (L26a1c)
 
-23/12/2026. Prova feita sem mexer no app, neste branch descartável. A meta continua **95% das notas certas**. Só português; o inglês ainda não foi medido com este método.
+23/12/2026. Prova feita sem mexer no app, neste branch descartável. A meta continua **95% das notas certas**. Só português; o inglês foi medido depois, já no app (abaixo).
 
 ## Resposta curta
 
@@ -35,7 +35,25 @@ O corte compara o que o reconhecedor escreveria livremente com a frase de músic
 - **Uma pessoa de verdade ditando.** É o que mais pesa.
 - **Tempo no celular.** Num núcleo de um servidor, cada frase leva de 4 a 6 segundos. No navegador com placa de vídeo deve ser menos, e num celular simples pode ser mais.
 - **O download.** 249 MB na primeira vez é muito para um app que hoje abre com 5 MB.
-- **Inglês** com este método, e o microfone longe.
+- **O microfone longe.** (O inglês foi medido depois, abaixo.)
+
+## No app (L26b, 23/12/2026)
+
+O mesmo reconhecedor, agora dentro do navegador (`leve/src/voice/`), medido com `ouvir_app.mjs` nas mesmas gravações guardadas. Todas as vozes são sintéticas.
+
+| O que | Português | Inglês |
+|---|---|---|
+| Notas certas, som limpo | 91,3% (207 notas) | 94,3% (141 notas) |
+| Notas certas, sala | 91,3% | 91,5% |
+| Notas certas com o corte de conversa ligado, os dois lugares | **91,3%** | **89,4%** |
+| Pessoas falando de outra coisa que viraram nota | **0 de 75** | **0 de 75** |
+
+- **O português ficou 3,4 pontos abaixo da referência em Python com som limpo (94,7%): a meta de no máximo 1 ponto não foi cumprida.** São 2 frases em 90. As duas versões acertam as mesmas 79 e erram juntas 9. A referência usa outro formato do mesmo modelo.
+- **Ouvir os 30 segundos inteiros não ajuda:** 90,8%, e o som leva cerca de dez vezes mais para ser lido. Descartado.
+- **O corte de conversa** (`talk.ts`) foi ajustado com metade das gravações de pessoas e com as frases de prática, e medido com a outra metade. Em inglês ele rejeitava ditados certos, porque o Whisper abrevia ("F#", "4/8 notes"); as duas escritas passaram a usar a mesma forma curta. Depois disso, as frases finais em inglês foram medidas pela segunda vez.
+- **O inglês fica como "em teste"**, por estar abaixo de 90%.
+- **Tempo** neste servidor, da pausa até a nota escrita: perto de 2 s; o pior caso, uns 3,2 s. No Safari e no Firefox, cerca de 1,7 vez mais. Num notebook comum e num celular, não medido.
+- **O modelo leve** (60 MB, oferecido no celular) fica em 88,4% com som limpo na referência; não foi medido no app.
 
 ## Como repetir
 

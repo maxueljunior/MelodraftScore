@@ -87,7 +87,7 @@ export class VoicePanel {
       <div class="speech-side">
         <div class="speech-bar">
           <div class="speech-lang" role="group" aria-label="${texts.language}">
-            <button type="button" data-spoken="pt" lang="pt" title="Português">PT</button><button type="button" data-spoken="en" lang="en" title="English">EN</button>
+            <button type="button" data-spoken="pt" lang="pt" title="Português">PT</button><button type="button" data-spoken="en" title="${texts.englishName}"><span lang="en">EN</span></button>
           </div>
           <button class="speech-tool" type="button" data-do="help" aria-expanded="false" aria-controls="speech-help" title="${texts.help}" aria-label="${texts.help}">${icon('help')}</button>
           <button class="speech-tool" type="button" data-do="close" title="${texts.close}" aria-label="${texts.close}">${icon('close')}</button>
@@ -114,7 +114,7 @@ export class VoicePanel {
       <p class="speech-hint"></p>
       <p class="speech-said" role="status"></p>
       <div class="speech-help" id="speech-help" popover></div>`;
-    this.staff = new LivingStaff(this.inks(), "600 14px 'Archivo Variable', Archivo, sans-serif");
+    this.staff = new LivingStaff(this.inks());
     el.prepend(this.staff.canvas);
     new MutationObserver(() => this.staff.setInks(this.inks())).observe(document.documentElement, { attributeFilter: ['style', 'data-theme'] });
 
@@ -150,6 +150,7 @@ export class VoicePanel {
       this.speak(spoken);
       this.keep({ spoken });
       if (this.state === 'intro') this.demo();
+      else if (spoken === 'en') this.hint(texts.trying, false, 7000);
     });
     el.addEventListener('click', (event) => {
       const does = (event.target as HTMLElement).closest<HTMLElement>('[data-do]')?.dataset.do;
@@ -162,12 +163,22 @@ export class VoicePanel {
     const help = this.find('.speech-help');
     help.addEventListener('toggle', (event) => {
       this.find('[data-do="help"]').setAttribute('aria-expanded', String((event as ToggleEvent).newState === 'open'));
-      document.documentElement.style.setProperty('--speech-top', `${innerHeight - el.getBoundingClientRect().top}px`);
+      this.placeHelp();
     });
     this.micEvents();
     this.speak(this.spoken);
     document.addEventListener('visibilitychange', this.away);
     new ResizeObserver(this.lay).observe(el);
+  }
+
+  /** What can be said stands on the band, at its right end. */
+  private placeHelp(): void {
+    const band = this.el.getBoundingClientRect();
+    const wide = Math.min(460, band.right);
+    const { style } = this.find('.speech-help');
+    style.setProperty('--speech-top', `${innerHeight - band.top}px`);
+    style.setProperty('--speech-left', `${band.right - wide}px`);
+    style.setProperty('--speech-wide', `${wide}px`);
   }
 
   /** The band is shown: with the model already here, it listens at once. */
@@ -204,7 +215,7 @@ export class VoicePanel {
   private inks(): StaffInks {
     const css = getComputedStyle(document.documentElement);
     const ink = (name: string): string => css.getPropertyValue(name).trim();
-    return { line: ink('--on-jacket'), fresh: ink('--sticker') };
+    return { line: ink('--on-jacket'), fresh: ink('--sticker'), letters: 14 * (parseFloat(ink('--ui-scale')) || 1) };
   }
 
   private find<T extends HTMLElement = HTMLElement>(what: string): T {
@@ -226,7 +237,8 @@ export class VoicePanel {
     const { texts } = this;
     const said = sayings(spoken);
     const list = (title: string, items: string[]): string => `<div><h3>${title}</h3><ul lang="${spoken}">${items.map((item) => `<li>${item}</li>`).join('')}</ul></div>`;
-    this.find('.speech-help').innerHTML = `<h2>${texts.help}</h2><div class="speech-says">${list(texts.helpNotes, said.notes)}${list(texts.helpCommands, said.commands)}</div>`;
+    this.find('.speech-help').innerHTML = `<h2>${texts.help}</h2>${spoken === 'en' ? `<p>${texts.trying}</p>` : ''}<div class="speech-says">${list(texts.helpNotes, said.notes)}${list(texts.helpCommands, said.commands)}</div>`;
+    this.find('.speech-size').textContent = this.about && spoken === 'en' ? `${this.about} ${texts.trying}` : this.about;
   }
 
   // ---- The shapes of the band
@@ -287,6 +299,8 @@ export class VoicePanel {
   /** The sizes offered, the first the one advised: a phone has less memory, and its connection may be paid by the byte. */
   private offered: VoiceSize[] = ['small'];
   private asked: VoiceSize = 'small';
+  /** What the first use says of the download. */
+  private about = '';
 
   private async offer(): Promise<void> {
     this.demo();
@@ -300,7 +314,8 @@ export class VoicePanel {
       }),
     );
     const size = (one: VoiceSize): number => megabytes(this.sizes[one]?.size ?? (one === 'small' ? 225e6 : 60e6));
-    this.find('.speech-size').textContent = filled(texts.introText, { size: size('small') }) + (small ? ` ${filled(texts.smallNote, { size: size('base') })}` : '');
+    this.about = filled(texts.introText, { size: size('small') }) + (small ? ` ${filled(texts.smallNote, { size: size('base') })}` : '');
+    this.speak(this.spoken);
     this.find('[data-do="start"]').textContent = small ? texts.startSmall : texts.start;
     const other = this.find('[data-do="other"]');
     other.hidden = !small;

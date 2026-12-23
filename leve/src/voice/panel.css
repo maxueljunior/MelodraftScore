@@ -14,7 +14,7 @@
   --level: 0;
   grid-area: piano;
   position: relative;
-  height: var(--staff-h);
+  min-height: var(--staff-h);
   min-width: 0;
   overflow: hidden;
   background: var(--jacket);
@@ -32,6 +32,7 @@
   inset: 0;
   width: 100%;
   height: var(--staff-h);
+  pointer-events: none;
 }
 .speech-bar {
   position: absolute;
@@ -52,7 +53,7 @@
   place-items: center;
   height: var(--hit);
   min-width: var(--hit);
-  padding: 0;
+  padding: 0 4px;
   border: 0;
   background: none;
   color: var(--on-jacket-soft);
@@ -157,16 +158,17 @@
   white-space: nowrap;
 }
 
-/* The first use, and the download */
+/* The first use, and the download: under the bar, and the band grows with them (a finger's buttons, or larger letters) */
 .speech-first,
 .speech-load {
-  position: absolute;
-  inset: 34px 0 0 calc(100% - var(--beside));
+  position: relative;
   display: none;
   align-content: center;
   justify-items: start;
   gap: 8px;
-  padding: 0 24px 14px;
+  min-height: var(--staff-h);
+  margin-left: calc(100% - var(--beside));
+  padding: calc(var(--hit) + 10px) 24px 16px;
 }
 .speech h2 {
   margin: 0;
@@ -174,7 +176,8 @@
 }
 .speech-first h2,
 .speech-load h2 {
-  font-size: calc(28px * var(--ui-scale, 1));
+  /* (its longest line fits beside the staff with the largest letters too) */
+  font-size: min(calc(28px * var(--ui-scale, 1)), 36px);
   font-weight: 900;
   font-variation-settings: 'wdth' 62;
   line-height: 1;
@@ -264,8 +267,9 @@
 /* What can be said */
 .speech-help {
   position: fixed;
-  inset: auto 0 var(--speech-top, 208px) auto;
-  width: min(460px, 100vw);
+  /* (panel.ts: over the band, at its right end; the page can be wider than the screen on a touch screen) */
+  inset: auto auto var(--speech-top, 208px) var(--speech-left, 0);
+  width: var(--speech-wide, 460px);
   max-height: calc(100dvh - var(--speech-top, 208px) - 12px);
   margin: 0;
   padding: 16px 20px 20px;
@@ -280,6 +284,11 @@
   border-bottom: 2px solid var(--ink);
   font-size: calc(16px * var(--ui-scale, 1));
   font-weight: 800;
+}
+.speech-help > p {
+  margin: 12px 0 0;
+  color: var(--ink-soft);
+  font-size: calc(14px * var(--ui-scale, 1));
 }
 .speech-says {
   display: grid;
@@ -340,10 +349,17 @@
     --mic-at: 60px;
   }
   .speech:is([data-state='on'], [data-state='off'], [data-state='problem']) {
-    height: calc(var(--staff-h) + 26px);
+    min-height: calc(var(--staff-h) + 26px);
   }
   .speech-bar {
     left: 6px;
+  }
+  /* (the pen stands under the other end) */
+  .speech-lang {
+    margin-right: 0;
+  }
+  .speech-tool[data-do='help'] {
+    margin-right: auto;
   }
   /* What can be said has a line of its own, under the notes' words */
   .speech-state {
@@ -362,7 +378,6 @@
     --staff-h: 164px;
     --middle: 0.61;
     --beside: 0px;
-    height: auto;
     padding-top: var(--staff-h);
   }
   .speech:is([data-state='intro'], [data-state='loading'], [data-state='failed']) .speech-bar {
@@ -370,8 +385,46 @@
   }
   .speech-first,
   .speech-load {
-    position: static;
+    min-height: 0;
+    margin-left: 0;
     padding: 4px 16px 16px;
+  }
+}
+/* A phone on its side: a low band, with the bar and the words at the microphone's right, and the score keeps the rest */
+@media (max-height: 500px) and (min-width: 601px) {
+  .app:has(> .speech:not([hidden])) .note {
+    display: none;
+  }
+  .speech {
+    --staff-h: 118px;
+    --middle: 0.44;
+    --mic: 60px;
+    --mic-at: 238px;
+    --beside: 420px;
+  }
+  .speech-bar {
+    left: calc(100% - 190px);
+  }
+  .speech-state {
+    bottom: 8px;
+    font-size: calc(14px * var(--ui-scale, 1));
+  }
+  .speech-hint {
+    top: calc(var(--hit) + 10px);
+    right: 14px;
+    bottom: auto;
+    left: auto;
+    width: 172px;
+    text-align: left;
+  }
+  .speech-first,
+  .speech-load {
+    gap: 6px;
+    padding-bottom: 10px;
+  }
+  .speech-first h2,
+  .speech-load h2 {
+    font-size: calc(22px * var(--ui-scale, 1));
   }
 }
 @media (prefers-reduced-motion: reduce) {

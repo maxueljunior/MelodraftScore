@@ -1,0 +1,35 @@
+// Item L26b: talk near the microphone is told apart from dictated music by how alike the recognizer's two writings are.
+import { describe, expect, it } from 'vitest';
+import { alike, isMusic } from '../../leve/src/voice/talk';
+import type { Heard } from '../../leve/src/voice/whisper';
+
+const heard = (free: string, music: string, behind = 0): Heard =>
+  ({ free: { text: free, score: 0, count: 10 }, music: [{ text: music, score: -behind * 10, count: 10 }] }) as unknown as Heard;
+
+describe('music or talk', () => {
+  it('takes the short ways of writing for the words that were said', () => {
+    expect(alike('F#, G, A.', 'F sharp, G, A.')).toBe(1);
+    expect(alike('4/16 notes, G, F, E, D.', 'Four sixteenth notes, G, F, E, D.')).toBe(1);
+    expect(alike('Dó 2 tempos.', 'Dó dois tempos.')).toBe(1);
+    expect(alike('1/2 note C', 'Half note C.')).toBe(1);
+  });
+  it('writes what was dictated', () => {
+    for (const [free, music] of [
+      ['Dó, ré, mi, fá, sol.', 'Dó, ré, mi, fá, sol.'],
+      ['A pai daíso.', 'Apaga isso.'],
+      ['No, F#', 'No, that was F sharp.'],
+      ['Faça o Tenido, sol, lá.', 'Fá, sustenido, sol, lá.'],
+    ])
+      expect(isMusic(heard(free, music)), free).toBe(true);
+  });
+  it('leaves talk alone', () => {
+    for (const [free, music] of [
+      ['Ele montou uma companhia sem fio, disse.', 'Lá, em si, em si, em si'],
+      ['Scientists find animals by smell.', 'C, C, D, A, B'],
+      ['A maior parte da vida familiar acontecia ao ar livre.', 'A semibreve, mi, fá, sol.'],
+    ])
+      expect(isMusic(heard(free, music)), free).toBe(false);
+    expect(isMusic(heard('Dó ré mi', 'Dó ré mi', 2))).toBe(false);
+    expect(isMusic({ free: { text: '', score: 0, count: 0 }, music: [] } as unknown as Heard)).toBe(false);
+  });
+});

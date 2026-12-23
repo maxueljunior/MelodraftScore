@@ -97,6 +97,7 @@ Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item no
 - [ ] **L5y. O tempo do Play depois de um Export de áudio [Opus]**: depois de pausar e exportar um WAV, a barra segue no tempo da pausa, mas o Play começa do 00:00 (vídeo 7; detalhe: registro, "Detalhe dos itens L5y e L5z"). Igualar ao app de mesa.
 - [ ] **L5z. O ponto do aviso de idioma em japonês e chinês [Sonnet]**: o `showRestart` de `leve/src/preferencesDialog.ts` junta as frases com ". "; em japonês o certo é "。" sem espaço (vídeo 9; detalhe: registro, "Detalhe dos itens L5y e L5z").
 - [ ] **L25. A barra de ferramentas embaixo, no tablet (com o usuário) [Opus]**: pedido de um usuário em 2026-12-19: as ferramentas da partitura ao alcance da mão, embaixo, como no Flat (registro, L24).
+- [ ] **L26. Ditar as notas com a voz (com o usuário) [Opus]**: só no branch `claude/inspiring-goodall-lf4lhk`, que pode ser descartado; nada dele vai para a `main` sem o usuário pedir. Pronto: a faixa de voz (`leve/src/voice/`), em português, e em inglês em teste, com o reconhecedor dentro do navegador. Números: `tools/leve/voz/RESULTADO-GRAMATICA.md`. Falta: uma pessoa de verdade ditando, o tempo num celular. Antes de publicar: juntar com a `main` (`_headers`, `main.ts` e `vite.config.ts` mudaram dos dois lados), testar de novo o conversor com a página isolada, `node tools/leve/notices.mjs`, e pôr os modelos (`tools/leve/voz/montar_modelo.py`) em `.cache/leve/voice`.
 
 ## Decisões tomadas
 
