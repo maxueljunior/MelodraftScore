@@ -12,7 +12,7 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 **No ar desde a noite de 2026-12-22**, com o L23p de `docs/LEVE.md` (commit `f417479`): a L62 (cada visitante de `/` vai para a língua dele), a L63 (o encarte do Converter arquivo, direção B, "Na sua mão") e a L64 (a privacidade do Converter). O branch `wip/l62` pode ser apagado.
 
-**A L65 (a IA do Converter em destaque) foi feita em 2026-12-23** (ver "Estado"), sem push: vai num envio próprio, depois de o usuário aprovar a frase. Não há tarefa na fila: a próxima sai de um pedido novo do usuário; antes dela, o orquestrador lembra os "Pendentes com o usuário".
+**A L65 (a IA do Converter em destaque) foi feita em 2026-12-23** (ver "Estado") e está no ar desde o mesmo dia, com o ok do usuário. Não há tarefa na fila: a próxima sai de um pedido novo do usuário; antes dela, o orquestrador lembra os "Pendentes com o usuário".
 
 **Parada desde 2026-12-17 (decisão do usuário):** a L61 e o resto esperam o pedido dele; a prioridade é o L21 de `docs/LEVE.md`. Liberada no mesmo dia ("pode continuar"), **a L61 foi feita** (ver "Estado"). Não há tarefa na fila.
 
