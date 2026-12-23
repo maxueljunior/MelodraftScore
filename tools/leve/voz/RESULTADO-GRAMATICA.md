@@ -53,7 +53,44 @@ O mesmo reconhecedor, agora dentro do navegador (`leve/src/voice/`), medido com 
 - **O corte de conversa** (`talk.ts`) foi ajustado com metade das gravações de pessoas e com as frases de prática, e medido com a outra metade. Em inglês ele rejeitava ditados certos, porque o Whisper abrevia ("F#", "4/8 notes"); as duas escritas passaram a usar a mesma forma curta. Depois disso, as frases finais em inglês foram medidas pela segunda vez.
 - **O inglês fica como "em teste"**, por estar abaixo de 90%.
 - **Tempo** neste servidor, da pausa até a nota escrita: perto de 2 s; o pior caso, uns 3,2 s. No Safari e no Firefox, cerca de 1,7 vez mais. Num notebook comum e num celular, não medido.
-- **O modelo leve** (60 MB, oferecido no celular) fica em 88,4% com som limpo na referência; não foi medido no app.
+- **O modelo leve**: abaixo, medido no app.
+
+### Melodias com notas repetidas (23/12/2026)
+
+As frases acima quase não repetem notas. Uma melodia repete ("sol sol lá lá"), e o Whisper engolia a segunda, ou a repetia sem parar. Frases novas: `melodia` (prática) e `melodia2` (medida só com as vozes guardadas).
+
+| Notas certas, som limpo e sala juntos | Antes | Agora | Modelo leve, agora |
+|---|---|---|---|
+| Português, `melodia2` (654 notas) | 68,5% | **86,9%** | 74,5% |
+| Português, `prova2` (414 notas) | 91,3% | **93,2%** | 83,6% |
+| Inglês, `melodia2` (348 notas) | 71,8% | **81,9%** | 73,0% |
+| Inglês, `prova` (282 notas) | 92,9% | **93,3%** | 87,6% |
+
+Com o corte de conversa ligado: português 86,9% e 93,0%; inglês 81,9% e 89,4%. Pessoas falando de outra coisa que viraram nota: 0 de 150 em português, 1 de 150 em inglês.
+
+**A primeira voz de verdade:** em 23/12/2026 o usuário testou na página privada e disse que "escreveu quase tudo". Não há contagem das notas, nem se sabe ainda o que falhou.
+
+- **O que mudou** em `whisper.ts`: uma nota dita de novo ganha um empurrão na busca (`AGAIN`); as leituras são comparadas por palavra, e não por pedaço, porque as vírgulas faziam ganhar a leitura errada; e uma nota repetida mais de 4 vezes só vale se o Whisper, livre, escreve parecido (`ALIKE`).
+- **Parte do ganho é regra, não ouvido:** "dó dó ré, mi mínima" agora faz só o mi mínima, e "colcheias", no plural, vale para todas. Cerca de 14 dos 18 pontos do português vêm daí, e as frases de prova foram escritas com essa regra.
+- **A última mudança** (`ALIKE`) nasceu de erros vistos no app com as vozes guardadas. Não mudou o acerto; as notas a mais caíram de 5,2% para 3,4%.
+- **Frases inteiras certas ainda são poucas nas melodias:** 47,2% em português e 29,6% em inglês.
+- **Contar as sílabas pelo som** (certo em 55% das frases, erro de no máximo uma em 84%) não ajudou a escolher a leitura. Descartado.
+- **"Ré ré" sai destas vozes como "cheche"**, e o Whisper livre também não entende. Pode ser só da voz sintética; falta uma pessoa dizendo.
+- **O modelo leve é o primeiro que o celular oferece, e erra bem mais.** Falta medir o completo num celular de verdade para decidir a troca.
+
+### Falar ou tocar na tela
+
+Duas melodias de 8 compassos ("Ode à Alegria", 30 notas; "Brilha, Brilha, Estrelinha", 28), três vozes guardadas com som de sala, no app construído. Foi antes de "toca a partitura" entrar na gramática.
+
+| | Tempo | Notas erradas |
+|---|---|---|
+| Tocando os botões de nota | 38 toques: 23 a 38 s, a 0,6 a 1 s por toque (ritmo suposto) | 0 |
+| Falando, esperando cada resposta | 24 a 35 s | 1 a 11 |
+| Falando sem esperar | 18 a 26 s | 1 a 11 |
+
+- **Falar ainda não ganha do toque:** nenhuma das 12 vezes saiu inteira certa. Uma duração errada estraga as notas seguintes, e por isso os números altos.
+- **O que mais falha:** "mi semínima pontuada, ré colcheia, ré mínima" e "ré ré semínimas".
+- **Tempo da resposta** aqui: 1,2 a 4 s, quase sempre perto de 2,5 s. Sem a página isolada (Safari, Firefox, a página de teste do claude.ai), 4,4 a 5,5 s numa frase de 8 notas.
 
 ## Como repetir
 
