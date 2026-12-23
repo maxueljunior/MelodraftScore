@@ -30,11 +30,16 @@ test('the score is asked for by its name too, and plays from its start', () => {
 test('a phrase says the octave of its notes, of one note, or of all from there on', () => {
   const pt = (text: string): string => understand(text, 'pt').join(' ');
   // As the recognizer writes it, or a general one
-  expect(pt('dó 5')).toBe('@octave:5');
-  expect(pt('lá, si, dó 5')).toBe('A_ B_ C_@5');
-  expect(pt('dó, ré, oitava 3, mi')).toBe('C_ D_ @octave:3 E_');
+  expect(pt('dó 5')).toBe('@octave:6');
+  expect(pt('lá, si, dó 5')).toBe('A_ B_ C_@6');
+  expect(pt('dó, ré, oitava 3, mi')).toBe('C_ D_ @octave:4 E_');
   expect(pt('dó central')).toBe('@octave:4');
-  expect(pt('muda para o dó cinco')).toBe('@octave:5');
+  expect(pt('muda para o dó cinco')).toBe('@octave:6');
+  // The middle C is "dó 3" in Brazil and C4 in English; the events have MuseScore's number
+  expect(pt('oitava três dó')).toBe('@octave:4 C_');
+  expect(pt('terceira oitava')).toBe('@octave:4');
+  expect(pt('sol dois')).toBe('G_@3');
+  expect(understand('octave four c', 'en')).toEqual(['@octave:4', 'C_']);
   // "Mi uma" sounds like "mínima"; with a note before, it is one
   expect(pt('mínima oitava abaixo')).toBe('E_@<');
   expect(pt('não era mínima oitava acima')).toBe('@fix:E@>');

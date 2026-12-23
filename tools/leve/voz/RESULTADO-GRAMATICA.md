@@ -80,7 +80,7 @@ Com o corte de conversa ligado: português 86,9% e 93,0%; inglês 81,9% e 89,4%.
 
 ### A oitava (L26c, 23/12/2026)
 
-No teste do usuário, "si uma oitava acima" não escreveu a nota certa. Agora todas as notas ficam na oitava escolhida (dó a si), por voz ou pelos botões da faixa, até a pessoa mudar: "oitava cinco", "dó cinco", também no meio da frase. "Si uma oitava acima", "sol cinco" e "dó agudo" valem só para aquela nota. Frases novas: `oitava` (prática) e `oitava2` (só para medir, com as vozes guardadas).
+No teste do usuário, "si uma oitava acima" não escreveu a nota certa. Agora todas as notas ficam na oitava escolhida (dó a si), por voz ou pelos botões da faixa, até a pessoa mudar: "oitava quatro", "dó quatro", também no meio da frase. "Si uma oitava acima", "sol cinco" e "dó agudo" valem só para aquela nota. Frases novas: `oitava` (prática) e `oitava2` (só para medir, com as vozes guardadas).
 
 | Notas certas, som limpo e sala juntos | Primeira medida | Agora | Com o corte de conversa | Modelo leve, agora |
 |---|---|---|---|---|
@@ -92,7 +92,8 @@ No teste do usuário, "si uma oitava acima" não escreveu a nota certa. Agora to
 - **As outras frases não pioraram:** `prova2` 93,5% e `melodia2` 86,2% em português (antes 93,2% e 86,9%); `prova` 93,3% e `melodia2` 84,5% em inglês (antes 93,3% e 81,9%). Diferenças de até um ponto são do acaso: a mesma gravação muda de leitura quando duas estão empatadas.
 - **Conversa de pessoas que virou nota:** 0 de 150 em cada idioma.
 - **O que ainda falha:** "dó três" (soa como "dó, ré"; "oitava três" funciona) e "si quatro, colcheia" ("e quatro colcheias").
-- **O número da oitava é o do MuseScore:** o dó central é o dó 4. Muitos músicos no Brasil o chamam de dó 3. "Dó central" serve para os dois. O usuário decidiu em 23/12/2026 manter o dó 4, igual ao resto do app.
+- **O número da oitava em português é o brasileiro (L26d):** o dó central é o dó 3, na fala e na faixa. O usuário tinha escolhido o dó 4 do MuseScore; depois de testar, mostrou uma imagem com o dó central como dó 3, e a escolha mudou. Em inglês ele continua C4, e a barra de baixo do app mostra sempre o número do MuseScore. Os eventos (`@octave:4`) também têm o número do MuseScore; `understand.ts` faz a troca (`MIDDLE`).
+- **A faixa tem clave de fá** da oitava 2 para baixo: cada nota aparece no lugar em que um pianista a lê. O "8" na clave só fica na oitava 0 e da 5 para cima.
 
 ### Falar ou tocar na tela
 

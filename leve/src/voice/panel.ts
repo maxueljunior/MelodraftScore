@@ -11,9 +11,9 @@ import { placesOf, spotNow, type Landing, type ScorePages, type Spot } from './p
 import { LivingStaff, type StaffInks, type StaffNote } from './staff';
 import { isMusic } from './talk';
 import { filled, sayings, voiceTexts } from './texts';
-import { understand } from './understand';
+import { octaveSaid, understand } from './understand';
 import type { FromWorker, ModelIndex, ToWorker, VoiceSize } from './whisper.worker';
-import { drawnUp, OCTAVES, Writer, type ScoreHands } from './writer';
+import { drawnAt, octaveEnds, OCTAVES, Writer, type ScoreHands } from './writer';
 
 export interface VoiceHost {
   hands: Omit<ScoreHands, 'spot'>;
@@ -166,7 +166,7 @@ export class VoicePanel {
       if (!by || to < OCTAVES.least || to > OCTAVES.most) return;
       this.asking = to;
       this.octave();
-      this.announce(filled(texts.octaveNow, { octave: to }));
+      this.announce(filled(texts.octaveNow, octaveEnds(to, this.spoken)));
       this.turn += 1;
       this.waiting.set(-this.turn, { ended: true, octave: to });
       this.next();
@@ -268,18 +268,18 @@ export class VoicePanel {
     const list = (title: string, items: string[]): string => `<div><h3>${title}</h3><ul lang="${spoken}">${items.map((item) => `<li>${item}</li>`).join('')}</ul></div>`;
     this.find('.speech-help').innerHTML = `<h2>${texts.help}</h2>${spoken === 'en' ? `<p>${texts.trying}</p>` : ''}<div class="speech-says">${list(texts.helpNotes, said.notes)}${list(texts.helpCommands, said.commands)}</div>`;
     this.find('.speech-size').textContent = this.about && spoken === 'en' ? `${this.about} ${texts.trying}` : this.about;
+    // (each language has its own number for it)
+    this.octave();
   }
 
   /** The octave the notes go to, said beside the staff and lit across it. */
   private octave(): void {
     const octave = this.asking ?? this.writer.octave;
-    this.find('.speech-octave b').textContent = filled(this.texts.octaveName, { octave });
+    this.find('.speech-octave b').textContent = octaveEnds(octave, this.spoken).low;
     for (const button of this.el.querySelectorAll<HTMLElement>('[data-octave]'))
       button.setAttribute('aria-disabled', String(octave === (button.dataset.octave === '1' ? OCTAVES.most : OCTAVES.least)));
     const first = this.state === 'intro' || this.state === 'loading' || this.state === 'failed';
-    const written = this.writer.octave;
-    const up = drawnUp(written);
-    this.staff.setOctave(first ? null : (written + up - 4) * 7 - 2, up);
+    this.staff.setOctave(first ? null : drawnAt(this.writer.octave));
   }
 
   // ---- The shapes of the band
@@ -638,16 +638,16 @@ export class VoicePanel {
             this.tell(filled(events[0].startsWith('@fix') ? texts.fixed : texts.wrote, { notes: this.notes.join(', ') }));
             // (a note of another octave: the next phrase goes back to the one worked in)
             const { at, octave } = this.writer;
-            const stay = at !== octave && sayings(spoken).octaves[at - 1];
+            const stay = at !== octave && sayings(spoken).octaves[octaveSaid(at, spoken) - 1];
             const taught = kept().taught ?? 0;
             const tip = stay ? filled(texts.octaveStay, { say: stay }) : taught < texts.tips.length ? filled(texts.tips[taught], sayings(spoken).say) : '';
             if (tip && !stay) this.keep({ taught: taught + 1 });
             // (a phrase longer than the staff, as on a phone: its words are read here)
             if (!seen) this.hint(this.notes.join(' '), false, 4000, tip);
             else if (tip) this.hint(tip, false, 7000);
-          } else if (this.writer.octave !== before) this.announce(filled(texts.octaveNow, { octave: this.writer.octave }));
+          } else if (this.writer.octave !== before) this.announce(filled(texts.octaveNow, octaveEnds(this.writer.octave, spoken)));
           else if (events[0] === '@undo') this.announce(texts.undone);
-          else if (events[0].startsWith('@octave:')) this.announce(filled(texts.octaveNow, { octave: this.writer.octave }));
+          else if (events[0].startsWith('@octave:')) this.announce(filled(texts.octaveNow, octaveEnds(this.writer.octave, spoken)));
           else if (events[0].startsWith('@goto:')) this.announce(filled(texts.went, { measure: events[0].slice(6) }));
           else if (events[0] === '@up' || events[0] === '@down') this.announce(events[0] === '@up' ? texts.up : texts.down);
         })

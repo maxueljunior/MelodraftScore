@@ -243,7 +243,7 @@ test('the octave one works in is always in sight, changes by voice and by hand, 
   const octave = page.locator('.speech-octave');
   await expect(octave).toBeHidden();
   await start(page);
-  await expect(octave).toContainText('dó 4');
+  await expect(octave).toContainText('dó 3');
   const dictate = async (text: string): Promise<void> => {
     await page.evaluate((one) => void ((window as unknown as Told).hears = one), text);
     await say(page, 'apaga-isso');
@@ -252,20 +252,20 @@ test('the octave one works in is always in sight, changes by voice and by hand, 
   await expect(told(page)).toHaveText('Escrito: dó, si');
   await expect(status(page)).toContainText('Altura: B4;');
   await dictate('si uma oitava acima');
-  await expect(told(page)).toHaveText('Escrito: si 5');
+  await expect(told(page)).toHaveText('Escrito: si 4');
   await expect(status(page)).toContainText('Altura: B5;');
-  await expect(page.locator('.speech-hint')).toHaveText('Para seguir nessa oitava, diga “oitava cinco”.');
+  await expect(page.locator('.speech-hint')).toHaveText('Para seguir nessa oitava, diga “oitava quatro”.');
   // (that note alone)
   await dictate('dó ré');
   await expect(status(page)).toContainText('Altura: D4;');
-  await dictate('oitava cinco');
-  await expect(told(page)).toHaveText('As notas vão do dó 5 ao si 5.');
-  await expect(octave).toContainText('dó 5');
-  await dictate('dó ré oitava três mi fá');
-  await expect(octave).toContainText('dó 3');
+  await dictate('oitava quatro');
+  await expect(told(page)).toHaveText('As notas vão do dó 4 ao si 4.');
+  await expect(octave).toContainText('dó 4');
+  await dictate('dó ré oitava dois mi fá');
+  await expect(octave).toContainText('dó 2');
   await expect(status(page)).toContainText('Altura: F3; Duração: Semínima; Voz: 1; Compasso: 3; Batida: 1');
   await dictate('apaga isso');
-  await expect(octave).toContainText('dó 5');
+  await expect(octave).toContainText('dó 4');
   await expect(status(page)).toContainText('Altura: D4;');
 
   // By hand: what was said before the button is still of the octave before
@@ -273,7 +273,7 @@ test('the octave one works in is always in sight, changes by voice and by hand, 
   await dictate('sol');
   await expect(page.locator('.speech-state')).toHaveText('Escrevendo');
   await page.getByRole('button', { name: 'Oitava mais aguda' }).click();
-  await expect(octave).toContainText('dó 6');
+  await expect(octave).toContainText('dó 5');
   await expect(told(page)).toHaveText('Escrito: sol');
   await expect(status(page)).toContainText('Altura: G5;');
   await dictate('sol');
@@ -283,10 +283,10 @@ test('the octave one works in is always in sight, changes by voice and by hand, 
   const higher = page.getByRole('button', { name: 'Oitava mais aguda' });
   await higher.click();
   await higher.click();
-  await expect(octave).toContainText('dó 8');
+  await expect(octave).toContainText('dó 7');
   await expect(higher).toHaveAttribute('aria-disabled', 'true');
   await higher.click({ force: true });
-  await expect(octave).toContainText('dó 8');
+  await expect(octave).toContainText('dó 7');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('leve.voice')!).octave)).toBe(8);
   expect(wrong).toEqual([]);
   await close();

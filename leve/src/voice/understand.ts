@@ -138,8 +138,17 @@ const PLACE: Record<VoiceLang, RegExp[]> = {
     new RegExp(`^${WAY.en}(middle) c(?: (c\\b.*))?$`),
   ],
 };
-/** The octave of the middle C has the number MuseScore gives it. */
-const octaveOf = (word: string, lang: VoiceLang): number | null => (word === 'central' || word === 'middle' ? 4 : (ORD[lang][word] ?? (NUM[lang][word] >= 1 && NUM[lang][word] <= 7 ? NUM[lang][word] : null)));
+/** What the octave of the middle C is called: in Brazil it is the third ("dó 3"); in English the fourth, as in MuseScore. The events have
+ *  MuseScore's number in both. */
+const MIDDLE: Record<VoiceLang, number> = { pt: 3, en: 4 };
+/** An octave's number as it is said, from MuseScore's. */
+export const octaveSaid = (octave: number, lang: VoiceLang): number => octave - 4 + MIDDLE[lang];
+const octaveMeant = (said: number, lang: VoiceLang): number => said + 4 - MIDDLE[lang];
+const octaveOf = (word: string, lang: VoiceLang): number | null => {
+  if (word === 'central' || word === 'middle') return 4;
+  const said = ORD[lang][word] ?? NUM[lang][word];
+  return said >= 1 && said <= 7 ? octaveMeant(said, lang) : null;
+};
 const SIDES: Record<string, string> = { acima: '>', abaixo: '<', agudo: '>', aguda: '>', grave: '<', cima: '>', baixo: '<', up: '>', higher: '>', high: '>', down: '<', lower: '<', low: '<' };
 
 /** The octave changed in the middle of a phrase. */
@@ -205,7 +214,7 @@ function octaves(words: string[], lang: VoiceLang): { words: string[]; said: Map
     const names = many ? words.filter((one) => NOTE[lang][one]).length : 0;
     const count = BEAT[lang].has(next) || (many && (names === NUM[lang][w] || words.slice(i).some((one) => NOTE[lang][one])));
     if (close && NUM[lang][w] >= 2 && NUM[lang][w] <= 7 && !count) {
-      give(String(NUM[lang][w]));
+      give(String(octaveMeant(NUM[lang][w], lang)));
       continue;
     }
     if (NOTE[lang][w]) {

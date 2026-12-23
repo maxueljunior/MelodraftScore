@@ -27,12 +27,10 @@ export interface VoiceTexts {
   went: string;
   up: string;
   down: string;
-  /** The octave the notes go to: the group's name, its two buttons, and what is said of it. In braces: {octave}, its number. */
+  /** The octave the notes go to: the group's name, its two buttons, and what is said of it. In braces: {low} and {high}, its C and its B. */
   octave: string;
   octaveUp: string;
   octaveDown: string;
-  /** The name of its C. */
-  octaveName: string;
   octaveNow: string;
   /** After a note of another octave. In braces, what to say: {say}. */
   octaveStay: string;
@@ -40,7 +38,7 @@ export interface VoiceTexts {
   /** One after each of the first phrases written. In braces, what to say in the language that is spoken: `say`. */
   tips: string[];
   say: { undo: string; fix: string; length: string; octave: string };
-  /** What to say for each octave, from the first. */
+  /** What to say for each octave, from the one called one. */
   octaves: string[];
   notDone: string;
   silence: string;
@@ -99,12 +97,11 @@ const pt: VoiceTexts = {
   octave: 'Oitava',
   octaveUp: 'Oitava mais aguda',
   octaveDown: 'Oitava mais grave',
-  octaveName: 'dó {octave}',
-  octaveNow: 'As notas vão do dó {octave} ao si {octave}.',
+  octaveNow: 'As notas vão do {low} ao {high}.',
   octaveStay: 'Para seguir nessa oitava, diga “{say}”.',
   nothing: 'Não ouvi notas nessa frase.',
   tips: ['Errou? Diga “{undo}”.', 'Outra oitava? Diga “{octave}”.', 'Para trocar a última nota, diga “{fix}”.', 'Outra duração? Diga “{length}”.'],
-  say: { undo: 'apaga isso', fix: 'não, era fá', length: 'dó mínima', octave: 'oitava cinco' },
+  say: { undo: 'apaga isso', fix: 'não, era fá', length: 'dó mínima', octave: 'oitava quatro' },
   octaves: ['um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete'].map((one) => `oitava ${one}`),
   notDone: 'Entendi, mas não deu para fazer isso aqui.',
   silence: 'Desligado depois de 20 segundos de silêncio.',
@@ -129,8 +126,8 @@ const pt: VoiceTexts = {
   helpNotes: 'Notas',
   helpCommands: 'Comandos',
   close: 'Fechar',
-  notes: ['dó ré mi fá sol', 'sol lá si colcheias', 'si uma oitava acima', 'lá, si, dó cinco', 'dó mínima pontuada', 'pausa de semínima', 'acorde dó mi sol', 'tercina dó ré mi'],
-  commands: ['oitava cinco', 'não, era fá sustenido', 'uma oitava acima', 'apaga isso', 'de novo', 'vai para o compasso oito', 'toca a partitura'],
+  notes: ['dó ré mi fá sol', 'sol lá si colcheias', 'si uma oitava acima', 'lá, si, dó quatro', 'dó mínima pontuada', 'pausa de semínima', 'acorde dó mi sol', 'tercina dó ré mi'],
+  commands: ['oitava quatro', 'não, era fá sustenido', 'uma oitava acima', 'apaga isso', 'de novo', 'vai para o compasso oito', 'toca a partitura'],
   demo: [
     [['dó', 5, 4, ''], ['ré', 6, 4, ''], ['mi', 7, 4, ''], ['fá', 8, 4, ''], ['sol', 9, 2, '']],
     [['sol', 2, 8, ''], ['lá', 3, 8, ''], ['si♭', 4, 8, 'b'], ['dó', 5, 8, ''], ['fá♯', 8, 1, '#']],
@@ -164,8 +161,7 @@ const en: VoiceTexts = {
   octave: 'Octave',
   octaveUp: 'Higher octave',
   octaveDown: 'Lower octave',
-  octaveName: 'C{octave}',
-  octaveNow: 'The notes go from C{octave} to B{octave}.',
+  octaveNow: 'The notes go from {low} to {high}.',
   octaveStay: 'To stay in that octave, say “{say}”.',
   nothing: 'I heard no notes in that.',
   tips: ['Wrong? Say “{undo}”.', 'Another octave? Say “{octave}”.', 'To change the last note, say “{fix}”.', 'Another length? Say “{length}”.'],

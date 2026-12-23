@@ -2,6 +2,7 @@
 // and the keys do. A phrase is one thing for whoever dictates: it is taken back whole.
 import type { Spot } from './places';
 import type { StaffNote } from './staff';
+import { octaveSaid } from './understand';
 
 /** The score, as the writer needs it (main.ts). */
 export interface ScoreHands {
@@ -37,15 +38,26 @@ export interface WriterEars {
 
 /** The octaves one can work in, by the number MuseScore gives them: 4 begins at the middle C. */
 export const OCTAVES = { least: 1, usual: 4, most: 8 };
-/** The living staff has a treble clef, and as in print an 8 or a 15 at it when the octave is out of its reach.
- *  @returns how many octaves higher than they are its notes are drawn */
-export const drawnUp = (octave: number): number => (octave < 4 ? 4 - octave : octave > 5 ? 5 - octave : 0);
+/** How the living staff shows an octave: under a treble clef from the middle C up, a bass clef below it, and as in print an 8 or a 15 at
+ *  the clef when the octave is out of its reach.
+ *  @returns `low`, the step its C is drawn at; `up`, how many octaves higher than they are the notes are drawn */
+export const drawnAt = (octave: number): { bass: boolean; up: number; low: number } => {
+  const bass = octave < 4;
+  const up = octave > 5 ? 5 - octave : octave < 2 ? 2 - octave : 0;
+  // (the lines at the bottom are of the E4 and of the G2)
+  return { bass, up, low: 7 * (octave + up) - (bass ? 18 : 30) };
+};
 
 const LETTERS = 'CDEFGAB';
 const NAMES = {
   pt: { C: 'dó', D: 'ré', E: 'mi', F: 'fá', G: 'sol', A: 'lá', B: 'si', R: 'pausa' },
   en: { C: 'C', D: 'D', E: 'E', F: 'F', G: 'G', A: 'A', B: 'B', R: 'rest' },
 } as Record<'pt' | 'en', Record<string, string>>;
+/** The names of an octave's C and B, as they are said: "dó 3" and "si 3" are "C4" and "B4". */
+export const octaveEnds = (octave: number, lang: 'pt' | 'en'): { low: string; high: string } => {
+  const [low, high] = ['C', 'B'].map((letter) => NAMES[lang][letter] + (lang === 'pt' ? ' ' : '') + octaveSaid(octave, lang));
+  return { low, high };
+};
 const SIGNS: Record<string, string> = { '#': '♯', b: '♭', '': '', n: '♮' };
 
 interface Said {
@@ -118,7 +130,7 @@ export class Writer {
     this.told.octave(this.octave);
   }
 
-  private octaveSaid(said: string): number {
+  private octaveOf(said: string): number {
     return said === '>' ? this.octave + 1 : said === '<' ? this.octave - 1 : said ? Number(said) : this.octave;
   }
 
@@ -220,7 +232,7 @@ export class Writer {
       for (const [i, { letter, accidental }] of one.names.entries()) {
         if (accidental) await hands.act(accidental === '#' ? 'sharp' : 'flat');
         // (a chord goes up from its first note)
-        const octave = this.octaveSaid(one.octave);
+        const octave = this.octaveOf(one.octave);
         const done = await (i ? hands.act(`chord-${letter.toLowerCase()}`) : hands.act(`note-${letter.toLowerCase()}`, String(octave)));
         if (!i && !done) return false;
         if (!i) {
@@ -239,10 +251,10 @@ export class Writer {
     let under = -Infinity;
     const steps = names.map(({ letter, accidental }, i) => {
       // Where the score has it, as the clef here shows it; a chord's go up from its first. All within reach of the staff
-      let step = LETTERS.indexOf(letter) - 2;
+      let step = LETTERS.indexOf(letter) + drawnAt(this.octave).low;
       if (i) while (step <= under) step += 7;
       else {
-        step += 7 * (this.at + drawnUp(this.octave) - 4);
+        step += 7 * (this.at - this.octave);
         while (step > 13) step -= 7;
         while (step < -4) step += 7;
       }
@@ -250,7 +262,7 @@ export class Writer {
       return { step, accidental };
     });
     // (a note of another octave says which)
-    const other = this.at === this.octave ? '' : ` ${this.at}`;
+    const other = this.at === this.octave ? '' : ` ${octaveSaid(this.at, this.lang)}`;
     return {
       steps,
       duration: this.duration,
@@ -314,7 +326,7 @@ export class Writer {
     const { accidental, letter } = one.names[0];
     if (accidental) await hands.act(accidental === '#' ? 'sharp' : 'flat');
     // (in the octave it was in, if none is said)
-    const at = octave ? this.octaveSaid(octave) : (last.at ?? this.octave);
+    const at = octave ? this.octaveOf(octave) : (last.at ?? this.octave);
     if (!(await hands.act(`note-${letter.toLowerCase()}`, String(at)))) return false;
     this.at = at;
     last.at = at;
