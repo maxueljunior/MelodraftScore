@@ -20,7 +20,7 @@
 import './convertFile.css';
 import { CONVERTER_ADDRESS } from './addresses';
 import { deviceOfDay } from './deviceId';
-import { appEvent } from './appEvents';
+import { appEvent, refusalReason, type ConvertFailure, type ConvertPlace } from './appEvents';
 import {
   ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, checkFiles, limitsFrom, pagesLeftOut, pagesMisread, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
   type Category, type Going, type Job, type Limits, type Refusal, type StepKey,
@@ -58,6 +58,8 @@ interface Conversion {
   source?: Source;
   /** the sound of a tab recorded here (item L23f), and not a file chosen */
   recorded?: boolean;
+  /** where it goes, once chosen: for the events of item L28b, one when it begins and one when it ends */
+  where?: ConvertPlace;
   /** choosing between this computer and the service (a PDF or images, item L23a4) */
   choosing?: boolean;
   /** a PDF or images converted on this computer by homr (item L23a4): the first download, then each page */
@@ -1288,8 +1290,15 @@ async function start(): Promise<void> {
   const where = c.category === 'audio' ? 'service' : await whereFor(c);
   // (cancelled while it was choosing: nothing goes to the service, nor starts here; item L23u)
   if (conversion !== c) return;
+  c.where = where === 'here' ? 'navegador' : 'servico';
+  appEvent('convert_start', { tipo: eventKind(c), onde: c.where });
   if (where === 'here') await convertHereByHomr(c);
   else await send(c);
+}
+
+/** Item L28b: a conversion begun that gave no score (one given up while it was still choosing where to go never began). */
+function countFailed(c: Conversion, motivo: ConvertFailure): void {
+  if (c.where) appEvent('convert_fail', { tipo: eventKind(c), onde: c.where, motivo });
 }
 
 /** Whether the files can still be read (item L23u): one moved, changed or deleted after it was chosen cannot, and would
@@ -1311,6 +1320,7 @@ function retry(): void {
 const NO_ROOM = new Set(['busy', 'queue_full', 'low_disk', 'daily_limit', 'one_at_a_time']);
 /** The files to the service, and then its line and the conversion (poll). */
 async function send(c: Conversion): Promise<void> {
+  c.where = 'servico';
   c.choosing = false;
   showProgress();
   const form = new FormData();
@@ -1354,6 +1364,7 @@ async function send(c: Conversion): Promise<void> {
   // (the service cuts an upload that is too slow, and most browsers then see only a connection that broke: half sent, after
   // this long, with the internet there, it is that; item L23u)
   const slow = answer.body?.error === 'too_slow' || (answer.status === 0 && navigator.onLine && c.sent > 0 && Date.now() - c.sending! >= SLOW_CUT_MS);
+  countFailed(c, slow ? 'lento' : answer.status === 0 ? 'sem_conexao' : refusalReason(answer.body?.error));
   if (answer.status === 0 || slow) {
     const again = await ask(ct(slow ? 'slowT' : 'offlineT'), ct(slow ? 'slow' : 'offline'), [
       { label: ct('ok'), value: 'ok' },
@@ -1401,6 +1412,7 @@ async function whereFor(c: Conversion): Promise<'here' | 'service'> {
  *  browser that stopped it), the files go to the service instead. */
 async function convertHereByHomr(c: Conversion): Promise<void> {
   const at: HereProgress = { step: 'start', downloaded: false, done: 0, total: 0, progress: new Progress({ pageS: HERE_TIMES.pageS }) };
+  c.where = 'navegador';
   c.choosing = false;
   c.here = at;
   showProgress();
@@ -1429,6 +1441,7 @@ async function convertHereByHomr(c: Conversion): Promise<void> {
     if (conversion !== c) return;
     const e = error instanceof HereError ? error : new HereError('broke', String(error));
     c.here = undefined;
+    if (e.code === 'too_many_pages' || e.code === 'invalid_file') countFailed(c, 'arquivo');
     if (e.code === 'too_many_pages') {
       backToChosen(c);
       await warn(serviceWarning({ error: 'too_many_pages', pages: e.pages, max_pages: maxPages }));
@@ -1552,7 +1565,7 @@ async function fetchResult(c: Conversion): Promise<void> {
  *  Open score. */
 async function finish(c: Conversion, file: File): Promise<void> {
   c.result = file;
-  appEvent('score_convert', { tipo: eventKind(c) });
+  appEvent('score_convert', { tipo: eventKind(c), onde: c.where! });
   if (dialog?.el.open) {
     showProgress();
     await openResult(c);
@@ -1637,13 +1650,15 @@ async function tellMisread(c: Conversion, xml: string): Promise<void> {
   }
 }
 
+const FAILED_REASON = { failed: 'sem_notas', timeout: 'demorou', broke: 'erro', lost: 'perdida', offline: 'sem_conexao' } as const satisfies Record<string, ConvertFailure>;
 /** The conversion ended without a score: the desktop's "Error processing score", with Try another file; or with Retry,
  *  when it was not the file. The files stay chosen (item L23u): a photo taken with the camera from here, or a tab
  *  recorded, is nowhere else. */
-async function failed(c: Conversion, why: 'failed' | 'timeout' | 'broke' | 'lost' | 'offline'): Promise<void> {
+async function failed(c: Conversion, why: keyof typeof FAILED_REASON): Promise<void> {
   clearTimeout(c.timer);
   if (conversion !== c) return;
   if (why === 'offline' && c.job) dropJob(c.job.id);
+  countFailed(c, FAILED_REASON[why]);
   backToChosen(c);
   const theFile = why === 'failed' || why === 'timeout';
   const answer = await ask(ct(why === 'offline' ? 'offlineT' : 'failedT'), why === 'offline' ? ct('offline') : ct(why, c.name), [
@@ -1676,6 +1691,7 @@ async function cancelConversion(): Promise<void> {
     { label: ct('yesCancel'), value: 'cancel' },
   ]);
   if (answer !== 'cancel' || conversion !== c) return;
+  countFailed(c, 'cancelada');
   clearTimeout(c.timer);
   conversion = null;
   c.xhr?.abort();

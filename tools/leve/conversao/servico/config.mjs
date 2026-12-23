@@ -130,6 +130,8 @@ export function settings(env = process.env) {
             keepMonths: n('FEEDBACK_KEEP_MONTHS', 12),
             bodyMaxBytes: 32 * 1024,
         },
+        // Item L28b: the sums of each day (totals.mjs), in the volume of the feedback, saved this long after a change.
+        totals: { file: `${env.FEEDBACK_DIR || '/feedback'}/totais.json`, saveS: n('TOTALS_SAVE_S', 5), keepDays: n('TOTALS_KEEP_DAYS', 800) },
         // Item L23t: an upload is cut when nothing comes for idleS, or when after graceS it is slower than minBytesPerS.
         slowUpload: { idleS: n('UPLOAD_IDLE_S', 30), graceS: n('UPLOAD_GRACE_S', 60), minBytesPerS: n('UPLOAD_MIN_BYTES_PER_S', 16 * 1024) },
         // A conversion is stopped when it takes this many times its estimate (and at least timeoutMinS).

@@ -20,6 +20,8 @@ export interface Settings {
   /** item L23h2: the peak memory of each program and what they have together, in MB */
   memory: { budget: number; homr: number; audiveris: number; transkun: number; mt3: number; basicpitch: number };
   feedback: { dir: string; token: string; tokenSha256: string; perAddress: number; perDay: number; maxBytes: number; keepMonths: number; bodyMaxBytes: number };
+  /** item L28b: the sums of each day */
+  totals: { file: string; saveS: number; keepDays: number };
   timeoutFactor: number;
   timeoutMinS: number;
   probeTimeoutS: number;

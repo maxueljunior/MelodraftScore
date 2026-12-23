@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { allowEvents, appEvent, eventsAllowed, formatOf, pluginName, sendEventsTo, type AppEvent } from '../../leve/src/appEvents';
+import { allowEvents, appEvent, eventsAllowed, formatOf, pluginName, refusalReason, sendEventsTo, type AppEvent } from '../../leve/src/appEvents';
 import { PLUGINS } from '../../leve/src/pluginCatalog';
 import { OPEN_SUFFIXES } from '../../leve/src/protocol';
 
@@ -36,7 +36,9 @@ describe("the app's events", () => {
     appEvent('plugin_run', { plugin: 'colornotes' });
     appEvent('guide_start');
     appEvent('guide_done');
-    appEvent('score_convert', { tipo: 'pdf' });
+    appEvent('convert_start', { tipo: 'pdf', onde: 'navegador' });
+    appEvent('score_convert', { tipo: 'pdf', onde: 'servico' });
+    appEvent('convert_fail', { tipo: 'imagem', onde: 'servico', motivo: 'cheio' });
     appEvent('convert_rating', { nota: 'boa', tipo: 'pdf' });
     expect(sent).toEqual([
       ['score_new', {}],
@@ -46,7 +48,9 @@ describe("the app's events", () => {
       ['plugin_run', { plugin: 'colornotes' }],
       ['guide_start', {}],
       ['guide_done', {}],
-      ['score_convert', { tipo: 'pdf' }],
+      ['convert_start', { tipo: 'pdf', onde: 'navegador' }],
+      ['score_convert', { tipo: 'pdf', onde: 'servico' }],
+      ['convert_fail', { tipo: 'imagem', onde: 'servico', motivo: 'cheio' }],
       ['convert_rating', { nota: 'boa', tipo: 'pdf' }],
     ]);
   });
@@ -98,5 +102,12 @@ describe("the app's events", () => {
     const names = PLUGINS.map((plugin) => pluginName(plugin.uri, true));
     expect(names).toEqual(['colornotes', 'courtesy_accidentals', 'lilyrics', 'mirror-intervals-3', 'notenames', 'newretrograde', 'tuning']);
     expect(pluginName('musescore://extensions/my-own-plugin', false)).toBe('usuario');
+  });
+});
+
+describe('why a conversion gave no score (item L28b)', () => {
+  it('is one of a closed list, whatever the service says', () => {
+    expect(['queue_full', 'daily_limit', 'too_slow', 'too_many_pages', 'internal', 'coral.pdf', 'toString', undefined, 3].map(refusalReason))
+      .toEqual(['cheio', 'limite', 'lento', 'arquivo', 'erro', 'erro', 'erro', 'erro', 'erro']);
   });
 });

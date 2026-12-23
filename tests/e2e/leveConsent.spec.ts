@@ -7,6 +7,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { chromium, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { CONVERTER_ADDRESS } from '../../leve/src/addresses';
+import { CONVERT_TEXTS } from '../../leve/src/convertTexts';
 import { CONSENT_COOKIE, CONSENT_SECONDS } from '../../leve/src/consentCookie';
 import { headersFor, readRules } from '../../tools/leve/pages-headers.mjs';
 import { headerComplaint } from './leveCsp';
@@ -50,13 +52,18 @@ let browser: Browser;
 test.beforeAll(async () => void (browser = await chromium.launch({ executablePath })));
 test.afterAll(() => browser.close());
 
-async function visit(options: { blocked?: boolean; mobile?: boolean; locale?: string } = {}): Promise<Visit> {
+/** `converter`: what the conversion service answers (item L28b); without it, nobody is there. */
+async function visit(options: { converter?: (method: string, path: string) => { status?: number; body: unknown }; blocked?: boolean; mobile?: boolean; locale?: string } = {}): Promise<Visit> {
   const context = await browser.newContext({ locale: options.locale ?? 'en-US', viewport: options.mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 }, hasTouch: options.mobile });
   const out: string[] = [];
   await context.route('**/*', async (route) => {
     const request = route.request();
     const { origin, pathname } = new URL(request.url());
     if (origin === SITE) return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>site</title>' });
+    if (origin === CONVERTER_ADDRESS && options.converter) {
+      const { status = 200, body } = options.converter(request.method(), pathname);
+      return route.fulfill({ status, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': '*' }, contentType: 'application/json', body: typeof body === 'string' ? body : JSON.stringify(body) });
+    }
     if (origin !== APP && origin !== OLD) {
       out.push(`${decodeURIComponent(request.url())} ${request.postData() ?? ''} ${JSON.stringify(request.headers())}`);
       if (options.blocked) return route.abort('blockedbyclient');
@@ -407,6 +414,74 @@ test("the app's own events: none before Accept nor after Decline, each with its 
   await openScore('tests/fixtures/playback/metronome.mscz');
   await settle(page);
   expect(out.slice(seen)).toEqual([]);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+// Item L28b: a conversion begun and how it ended, by kind, place and reason, and nothing of the file
+test('the events of Convert file: none before Accept, then one at the start and one at the end', async () => {
+  test.setTimeout(180_000);
+  const T = CONVERT_TEXTS.en;
+  const XML = '<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>A</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes><note><rest/><duration>4</duration></note></measure></part></score-partwise>';
+  let mode: 'done' | 'failed' | 'full' | 'running' = 'done';
+  const { context, page, out, errors } = await visit({
+    converter: (method, path) => {
+      const job = { id: 'a'.repeat(22), engine: 'homr', units: 1, estimate_s: 1, ahead: 0, wait_s: 0, elapsed_s: 1 };
+      if (path === '/health') return { body: { ok: true, queued: 0, running: 0 } };
+      if (path.endsWith('/result')) return { body: XML };
+      if (path === '/jobs') return mode === 'full' ? { status: 503, body: { error: 'queue_full' } } : { status: 202, body: { ...job, state: 'queued' } };
+      if (path.startsWith('/jobs/')) return { body: { ...job, state: mode, error: mode === 'failed' ? { code: 'dont_recognize_notes' } : undefined, result: { name: 'a.musicxml', bytes: XML.length } } };
+      return { status: 404, body: { error: 'not_found' } };
+    },
+  });
+  await open(page);
+  const dialog = page.locator('#convert-dlg');
+  const question = page.locator('#ask-dlg[open]');
+  const convert = async (how: typeof mode, audio = false) => {
+    mode = how;
+    await page.evaluate(() => void (window as unknown as { leveCommand(code: string): boolean }).leveCommand('file-convert-to-score'));
+    await expect(dialog).toBeVisible();
+    await dialog.locator('input[type=file][multiple]').setInputFiles(
+      audio ? { name: `${SECRET}.wav`, mimeType: 'audio/wav', buffer: Buffer.from('RIFF\0\0\0\0WAVE ') } : { name: `${SECRET}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 ') });
+    if (audio) await dialog.locator('.cv-source input').first().check({ force: true });
+    await dialog.getByRole('button', { name: T.convert as string, exact: true }).click();
+  };
+  const dismiss = async () => {
+    await question.getByRole('button', { name: T.ok as string, exact: true }).click();
+    // (the files are still chosen: the app asks before it lets them go)
+    await dialog.press('Escape');
+    await question.getByRole('button', { name: T.yesCancel as string, exact: true }).click();
+    await expect(dialog).toBeHidden();
+  };
+
+  await convert('done');
+  await expect(page).toHaveTitle(new RegExp(SECRET), { timeout: 60_000 });
+  await settle(page);
+  expect(out).toEqual([]);
+
+  await page.locator('.logo').click();
+  await strip(page).getByRole('button', { name: 'Accept' }).click();
+  await expect.poll(() => collected(out).length, { timeout: 15_000 }).toBeGreaterThan(0);
+  await convert('done');
+  await expect(dialog).toBeHidden({ timeout: 60_000 });
+  await convert('failed');
+  await dismiss();
+  await convert('full', true);
+  await dismiss();
+  await convert('running');
+  await dialog.getByRole('button', { name: T.cancelConversion as string }).click();
+  await question.getByRole('button', { name: T.yesCancel as string }).click();
+
+  const at = (tipo: string) => ({ tipo, onde: 'servico' });
+  const expected = [
+    ['convert_start', at('pdf')], ['score_convert', at('pdf')],
+    ['convert_start', at('pdf')], ['convert_fail', { ...at('pdf'), motivo: 'sem_notas' }],
+    ['convert_start', at('audio')], ['convert_fail', { ...at('audio'), motivo: 'cheio' }],
+    ['convert_start', at('pdf')], ['convert_fail', { ...at('pdf'), motivo: 'cancelada' }],
+  ];
+  await expect.poll(() => appEvents(out).length, { timeout: 15_000 }).toBeGreaterThanOrEqual(expected.length);
+  expect(appEvents(out)).toEqual(expected);
+  for (const line of out) expect(line).not.toContain(SECRET);
   expect(errors).toEqual([]);
   await context.close();
 });

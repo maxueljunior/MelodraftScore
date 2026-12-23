@@ -16,6 +16,7 @@
 //   GET    /jobs/<id>/result the MusicXML (.musicxml, .mxl) or MIDI (.mid); deleted as soon as it is downloaded
 //   DELETE /jobs/<id>        cancels it (stops it if running) and deletes its files
 //   GET    /health           for Coolify's health check, and each lane's line (the app chooses where to convert by it)
+//   GET    /totals           the sums of each day, for who has the token (L28b, totals.mjs)
 //   POST   /feedback         what went wrong with a converted score, in words (L23g, feedback.mjs)
 //   GET    /feedback         the feedback kept, with the token of the service (respostas.mjs)
 //
@@ -34,6 +35,7 @@ import { Feedback, MAX_TEXT, feedbackRecord } from './feedback.mjs';
 import { ServiceError, checkFiles, chooseEngine, contentDisposition, parseMultipart, resultName } from './files.mjs';
 import { Progress } from './progress.mjs';
 import { Jobs } from './queue.mjs';
+import { Totals } from './totals.mjs';
 
 const TYPES = { musicxml: 'application/vnd.recordare.musicxml+xml', mxl: 'application/vnd.recordare.musicxml', mid: 'audio/midi' };
 const EXT = { pdf: 'pdf', png: 'png', jpeg: 'jpg', wav: 'wav', flac: 'flac', mp3: 'mp3' };
@@ -149,6 +151,8 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
     // a waiting job nobody asked about for abandonS is dropped by the line: its files go with it (L23s)
     jobs.onAbandoned = job => { discard(job.dir); };
     const feedback = new Feedback(s);
+    const totals = new Totals(s, { log, now: () => jobs.now() });
+    jobs.onFinished = job => totals.ended(job);
     const keyOf = addressKeyer();
     const deviceOf = deviceKeyer();
     const uploading = new Set(); // the requests being read: { from: address key, large }
@@ -304,6 +308,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             if (res.closed || res.destroyed) throw new ServiceError(400, 'bad_request', 'The upload was cut.');
             job.resultName = resultName(first, ENGINES[engine].gives);
             jobs.add(job);
+            totals.begun(job);
             making.delete(id);
             dir = null; // the job owns it now
             log(`job ${id.slice(0, 6)} queued: ${engine}, ${job.pages ? job.pages + ' pages' : Math.round(job.seconds) + ' s of audio'}, ${jobs.line.length} waiting`);
@@ -319,6 +324,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
     function pump() {
         if (closing) return;
         for (const job of jobs.takeNext()) {
+            totals.started(job);
             try {
                 startJob(job);
             } catch (e) { // (no process could be made: the lane is not left taken by a job that never ran, L23t)
@@ -482,7 +488,12 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         if (url.pathname === '/limits' && req.method === 'GET') {
             return json(req, res, 200, { ...limitsBody(), today: jobs.used(keyOf(who.address)) });
         }
-        if (url.pathname === '/jobs' && req.method === 'POST') return create(req, res, who);
+        if (url.pathname === '/jobs' && req.method === 'POST') {
+            return create(req, res, who).catch(e => {
+                totals.refused(e instanceof ServiceError ? e.code : undefined);
+                throw e;
+            });
+        }
         if (url.pathname === '/feedback' && req.method === 'POST') {
             const key = keyOf(who.address);
             feedback.admit(key);
@@ -495,6 +506,10 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         if (url.pathname === '/feedback' && req.method === 'GET') {
             if (!feedback.reader(req.headers.authorization)) throw new ServiceError(404, 'not_found', 'Not found.');
             return json(req, res, 200, await feedback.read());
+        }
+        if (url.pathname === '/totals' && req.method === 'GET') {
+            if (!feedback.reader(req.headers.authorization)) throw new ServiceError(404, 'not_found', 'Not found.');
+            return json(req, res, 200, totals.read());
         }
         if (m) {
             const job = jobs.all.get(m[1]);
@@ -544,10 +559,11 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
 
     const close = () => new Promise(resolve => {
         closing = true;
+        const kept = totals.close(); // (before the programs are stopped: those did not fail)
         clearInterval(sweeper);
         clearInterval(sampler);
         for (const p of children.values()) kill(p);
-        server.close(() => resolve());
+        server.close(() => kept.then(resolve));
         server.closeAllConnections?.();
     });
     return { server, jobs, close };

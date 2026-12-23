@@ -32,6 +32,7 @@ export class Jobs {
         this.running = []; // at most atOnce per lane
         this.days = new Map(); // device or address key -> { day, jobs, units }
         this.kept = new Map(); // what `recent` keeps for a second
+        this.onFinished = null; // called with each job that ended, also an abandoned one (L28b)
         this.onAbandoned = null; // called with a waiting job dropped for lack of questions (L23s)
     }
 
@@ -233,6 +234,7 @@ export class Jobs {
         job.state = state;
         job.finished = this.now();
         Object.assign(job, extra);
+        this.onFinished?.(job);
         return job;
     }
 

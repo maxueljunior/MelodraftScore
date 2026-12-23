@@ -17,6 +17,7 @@ import { inlineDockerfile } from '../../tools/leve/conversao/servico/deploy.mjs'
 import { feedbackRecord } from '../../tools/leve/conversao/servico/feedback.mjs';
 import { checkFiles, contentDisposition, fileType, parseMultipart, resultName } from '../../tools/leve/conversao/servico/files.mjs';
 import { Jobs, LANES } from '../../tools/leve/conversao/servico/queue.mjs';
+import { refusal } from '../../tools/leve/conversao/servico/totals.mjs';
 import { Progress } from '../../tools/leve/conversao/servico/progress.mjs';
 import { createService, whatFailed } from '../../tools/leve/conversao/servico/server.mjs';
 
@@ -38,7 +39,7 @@ afterEach(async () => {
 
 async function start(env: Record<string, string> = {}) {
   const work = folder('conversao-');
-  const s = settings({ WORK_DIR: work, SWEEP_S: '3600', START_S: '1', HOMR_PAGE_S: '2', ...env });
+  const s = settings({ WORK_DIR: work, FEEDBACK_DIR: folder('conversao-feedback-'), SWEEP_S: '3600', START_S: '1', HOMR_PAGE_S: '2', ...env });
   s.runner = [process.execPath, fake, 'run'];
   s.probe = [process.execPath, fake, 'probe'];
   const lines: string[] = [];
@@ -854,12 +855,80 @@ describe('what went wrong, in words (L23g)', () => {
   });
 });
 
+describe('the sums of each day (item L28b)', () => {
+  const token = 'segredo-dos-testes';
+  const D1 = 'aparelho-numero-0001';
+  const D2 = 'aparelho-numero-0002';
+  type Day = { dia: string; aparelhos: number; sem_numero: number; partidas: number; espera: number[]; espera_maior_s: number } & Record<'foto' | 'pdf' | 'audio' | 'motivos' | 'recusados', Record<string, number>>;
+  const totals = async (t: Awaited<ReturnType<typeof start>>) => (await (await t.call('/totals', { headers: { authorization: `Bearer ${token}` } })).json()) as Day[];
+
+  it('counts devices, conversions, failures, refusals and waits, keeps only numbers, and goes on after a new start', async () => {
+    const dir = folder('totals-');
+    const env = { FEEDBACK_DIR: dir, FEEDBACK_TOKEN: token, TOTALS_SAVE_S: '0.02' };
+    const t = await start(env);
+    const go = async (files: [Buffer, string][], device: string | undefined, end: string, from = '203.0.113.1') => {
+      const { id } = await (await t.send(files, from, undefined, undefined, device)).json();
+      await t.until(id, from, [end]);
+    };
+    await go([[png('a'), 'Valsa da Maria.png']], D1, 'done');
+    await go([[pdf('exit=2'), 'a.pdf']], D1, 'failed');
+    await go([[wav('exit=1'), 'a.wav']], D2, 'failed');
+    await go([[png('b'), 'b.png']], undefined, 'done', '198.51.100.7');
+    expect((await t.send([[Buffer.from('nada'), 'a.txt']], '203.0.113.1', undefined, undefined, D2)).status).toBe(415);
+    const { id } = await (await t.send([[png('sleep=20000'), 'c.png']], '203.0.113.1', undefined, undefined, D2)).json();
+    await t.until(id, '203.0.113.1', ['running']);
+    await t.call(`/jobs/${id}`, { method: 'DELETE' });
+    await expect.poll(async () => (await totals(t))[0].foto.canceladas).toBe(1);
+
+    const [day] = await totals(t);
+    expect(day).toMatchObject({
+      aparelhos: 2, sem_numero: 1, partidas: 1,
+      foto: { comecadas: 3, terminadas: 2, falhas: 0, canceladas: 1 },
+      pdf: { comecadas: 1, terminadas: 0, falhas: 1, canceladas: 0 },
+      audio: { comecadas: 1, terminadas: 0, falhas: 1, canceladas: 0 },
+      motivos: { sem_notas: 1, erro: 1, tempo: 0 }, recusados: { arquivo: 1, cheio: 0, limite: 0, envio: 0, erro: 0 },
+    });
+    expect(day.espera.reduce((a, b) => a + b, 0)).toBe(5);
+    // Who has no token, or the wrong one, doesn't know that they are there
+    expect((await t.call('/totals')).status).toBe(404);
+    expect((await t.call('/totals', { headers: { authorization: 'Bearer errado' } })).status).toBe(404);
+
+    // Stopped with one running: begun, and not a failure; the next start goes on from the same numbers
+    const last = await (await t.send([[pdf('sleep=20000'), 'd.pdf']], '203.0.113.1', undefined, undefined, D1)).json();
+    await t.until(last.id, '203.0.113.1', ['running']);
+    await t.service.close();
+    const kept = fs.readFileSync(path.join(dir, 'totais.json'), 'utf8');
+    expect(fs.readdirSync(dir)).toEqual(['totais.json']);
+    expect(kept.replace(/"\d{4}-\d{2}-\d{2}"|"[a-z_]+"/g, '')).toMatch(/^[\d{}[\]:,]+$/); // (the names of the sums, and digits)
+    const again = await start(env);
+    expect((await totals(again))[0]).toMatchObject({ partidas: 2, aparelhos: 2, pdf: { comecadas: 2, falhas: 1, canceladas: 0 }, foto: { terminadas: 2 } });
+  });
+
+  it('never holds a conversion when the numbers cannot be kept or read', async () => {
+    const dir = folder('totals-');
+    fs.writeFileSync(path.join(dir, 'totais.json'), '{"2026-12-2');
+    const t = await start({ FEEDBACK_DIR: dir, FEEDBACK_TOKEN: token, TOTALS_SAVE_S: '0.02' });
+    expect(fs.existsSync(path.join(dir, 'totais.json.broken'))).toBe(true);
+    await expect.poll(() => fs.existsSync(path.join(dir, 'totais.json'))).toBe(true);
+    fs.rmSync(dir, { recursive: true });
+    fs.writeFileSync(dir, 'not a folder');
+    const { id } = await (await t.send([[png('a'), 'a.png']], undefined, undefined, undefined, D1)).json();
+    await t.until(id, '203.0.113.1', ['done']);
+    await expect.poll(() => t.lines.filter((l) => l.startsWith('totals not kept')).length).toBe(1);
+    expect((await totals(t))[0].foto.terminadas).toBe(1);
+  });
+
+  it('says why in a few words', () => {
+    expect(['queue_full', 'one_at_a_time', 'bad_request', 'too_long', undefined].map((c) => refusal(c))).toEqual(['cheio', 'limite', 'envio', 'arquivo', 'erro']);
+  });
+});
+
 describe('the image Coolify builds', () => {
   it('carries every file the Dockerfile copies, unchanged but for the comments of the Python ones', () => {
     const text = inlineDockerfile();
     const dir = 'tools/leve/conversao/servico';
     const names = ['homr.txt', 'transkun.txt', 'mt3.txt', 'basicpitch.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs',
-      'queue.mjs', 'feedback.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py', 'audio_in.py', 'confidence.py'];
+      'queue.mjs', 'feedback.mjs', 'totals.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py', 'audio_in.py', 'confidence.py'];
     // The files of each packed line (L23t; with Brotli since L23x), by where they go: the tar read back, block by block
     const packed = new Map<string, { body: string; mode: string }>();
     for (const [, data, to] of text.matchAll(/echo '([A-Za-z0-9+/=]+)' \| base64 -d \| node -e "[^"]+" \| tar -x --no-same-owner -C (\S+\/)$/gm)) {
