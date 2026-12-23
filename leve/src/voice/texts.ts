@@ -25,9 +25,12 @@ export interface VoiceTexts {
   fixed: string;
   undone: string;
   went: string;
+  up: string;
+  down: string;
   nothing: string;
-  /** One after each of the first phrases written. */
+  /** One after each of the first phrases written. In braces, what to say in the language that is spoken: `say`. */
   tips: string[];
+  say: { undo: string; fix: string; length: string };
   notDone: string;
   silence: string;
   playing: string;
@@ -80,11 +83,14 @@ const pt: VoiceTexts = {
   fixed: 'Corrigido: {notes}',
   undone: 'Frase desfeita',
   went: 'No compasso {measure}',
+  up: 'Uma oitava acima',
+  down: 'Uma oitava abaixo',
   nothing: 'Não ouvi notas nessa frase.',
-  tips: ['Errou? Diga “apaga isso”.', 'Para trocar a última nota, diga “não, era fá”.', 'Outra duração? Diga “dó mínima”.'],
+  tips: ['Errou? Diga “{undo}”.', 'Para trocar a última nota, diga “{fix}”.', 'Outra duração? Diga “{length}”.'],
+  say: { undo: 'apaga isso', fix: 'não, era fá', length: 'dó mínima' },
   notDone: 'Entendi, mas não deu para fazer isso aqui.',
   silence: 'Desligado depois de 20 segundos de silêncio.',
-  playing: 'Desligado enquanto a partitura toca.',
+  playing: 'Volto a ouvir quando a partitura parar.',
   denied: 'Sem permissão',
   deniedHint: 'Libere o microfone no cadeado do endereço.',
   none: 'Nenhum microfone',
@@ -135,11 +141,14 @@ const en: VoiceTexts = {
   fixed: 'Corrected: {notes}',
   undone: 'Phrase taken back',
   went: 'At measure {measure}',
+  up: 'Up an octave',
+  down: 'Down an octave',
   nothing: 'I heard no notes in that.',
-  tips: ['Wrong? Say “undo that”.', 'To change the last note, say “no, it was F”.', 'Another length? Say “C half note”.'],
+  tips: ['Wrong? Say “{undo}”.', 'To change the last note, say “{fix}”.', 'Another length? Say “{length}”.'],
+  say: { undo: 'undo that', fix: 'no, it was F', length: 'C half note' },
   notDone: 'Understood, but it cannot be done here.',
   silence: 'Turned off after 20 seconds of silence.',
-  playing: 'Off while the score plays.',
+  playing: 'I listen again when the score stops.',
   denied: 'No permission',
   deniedHint: 'Allow it from the padlock by the address.',
   none: 'No microphone',
@@ -171,5 +180,5 @@ const en: VoiceTexts = {
 /** The band's own texts, in the app's language. */
 export const voiceTexts = (): VoiceTexts => (lang === 'pt' ? pt : en);
 /** What can be said, in the language that is spoken. */
-export const sayings = (spoken: 'pt' | 'en'): Pick<VoiceTexts, 'notes' | 'commands' | 'demo'> => (spoken === 'pt' ? pt : en);
+export const sayings = (spoken: 'pt' | 'en'): Pick<VoiceTexts, 'notes' | 'commands' | 'demo' | 'say'> => (spoken === 'pt' ? pt : en);
 export const filled = (text: string, values: Record<string, string | number>): string => text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? ''));

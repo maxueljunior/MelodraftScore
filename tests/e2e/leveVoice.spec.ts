@@ -24,9 +24,36 @@ test.afterAll(async () => {
 test.skip(!ready, 'the recognizer is not in dist-leve/voice');
 
 type Say = { say(audio: string): Promise<number>; micFails?: string; micOpen(): boolean };
+/** A recognizer that hears at once what the test tells it, for what does not depend on hearing well. */
+type Told = { hears: string; holds?: boolean; kept?: boolean };
+const quick = (): void => {
+  const own = window as unknown as Told;
+  const Real = window.Worker;
+  own.hears = '';
+  own.kept = true;
+  window.Worker = class extends EventTarget {
+    onmessage: ((event: { data: unknown }) => void) | null = null;
+    constructor(at: string | URL, options?: WorkerOptions) {
+      super();
+      if (options?.name !== 'voice') return new Real(at, options) as never;
+    }
+    postMessage(message: { type: string; id: number }): void {
+      const tell = (data: unknown, after: number): void => void setTimeout(() => this.onmessage?.({ data }), after);
+      const text = own.hears;
+      if (message.type === 'hear') tell({ type: 'heard', id: message.id, heard: { music: [{ text, score: 0, count: 5 }], free: { text, score: 0, count: 5 } } }, 50);
+      if (message.type !== 'load') return;
+      tell({ type: 'progress', loaded: 9e7, size: 225e6, kept: own.kept }, 50);
+      const open = (): void => (own.holds ? void setTimeout(open, 50) : tell({ type: 'ready', threads: 1 }, 50));
+      setTimeout(open, 100);
+    }
+    terminate(): void {
+      this.onmessage = null;
+    }
+  } as unknown as typeof Worker;
+};
 
 /** A new score for a flute, with the voice band open. */
-async function band(options: BrowserContextOptions = {}): Promise<{ page: Page; wrong: string[]; sent: string[]; close(): Promise<void> }> {
+async function band(options: BrowserContextOptions = {}, first?: () => void): Promise<{ page: Page; wrong: string[]; sent: string[]; close(): Promise<void> }> {
   const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 1280, height: 800 }, ...options });
   await context.addInitScript(() => {
     const own = window as unknown as Say;
@@ -53,6 +80,7 @@ async function band(options: BrowserContextOptions = {}): Promise<{ page: Page; 
       return sound.duration;
     };
   });
+  if (first) await context.addInitScript(first);
   const wrong: string[] = [];
   const sent: string[] = [];
   const page = await context.newPage();
@@ -170,6 +198,68 @@ test('with reduced motion nothing flies, and the note is written all the same', 
   await say(page, 'escala');
   await expect(status(page)).toContainText('Altura: C6; Duração: Semínima; Voz: 1; Compasso: 2; Batida: 4', { timeout: 30_000 });
   expect(await page.evaluate(() => (window as unknown as { flew: number }).flew)).toBe(0);
+  expect(wrong).toEqual([]);
+  await close();
+});
+
+test('the last note goes up an octave and is put right, the staff says so, and the microphone comes back after the playback', async () => {
+  const { page, wrong, close } = await band({}, quick);
+  await start(page);
+  const dictate = async (text: string): Promise<void> => {
+    await page.evaluate((one) => void ((window as unknown as Told).hears = one), text);
+    await say(page, 'apaga-isso');
+  };
+  await dictate('dó ré mi');
+  await expect(told(page)).toHaveText('Escrito: dó, ré, mi');
+  await expect(page.locator('.speech-hint')).toHaveText('Errou? Diga “apaga isso”.');
+  await dictate('uma oitava acima');
+  await expect(told(page)).toHaveText('Uma oitava acima');
+  await expect(status(page)).toContainText('Altura: E6;');
+  await dictate('não era fá');
+  await expect(told(page)).toHaveText('Corrigido: fá');
+  await expect(status(page)).toContainText('Altura: F5; Duração: Semínima; Voz: 1; Compasso: 1; Batida: 3');
+  await dictate('uma oitava acima');
+  await expect(status(page)).toContainText('Altura: F6;');
+  await dictate('apaga isso');
+  await expect(told(page)).toHaveText('Frase desfeita');
+  await expect(status(page)).toContainText('Altura: F5;');
+
+  // While the score plays the microphone is off, or it would hear it
+  await page.keyboard.press('Escape');
+  await dictate('toca');
+  await expect(page.locator('.speech-hint')).toHaveText('Volto a ouvir quando a partitura parar.', { timeout: 20_000 });
+  expect(await page.evaluate(() => (window as unknown as Say).micOpen())).toBe(false);
+  await page.getByRole('button', { name: 'Pausar' }).first().click();
+  await expect(page.locator('#speech')).toHaveAttribute('data-state', 'on');
+  expect(wrong).toEqual([]);
+  await close();
+});
+
+test('the microphone does not open for a band that was closed, and what is downloaded again is told', async () => {
+  const { page, wrong, close } = await band({}, quick);
+  const set = (more: Partial<Told>) => page.evaluate((one) => void Object.assign(window, one), more);
+  await set({ holds: true });
+  await page.getByRole('button', { name: 'Baixar e começar' }).click();
+  await expect(page.locator('#speech')).toHaveAttribute('data-state', 'loading');
+  await page.locator('.speech [data-do="close"]').click();
+  await set({ holds: false });
+  await expect(page.locator('#speech')).toHaveAttribute('data-state', 'off');
+  expect(await page.evaluate(() => (window as unknown as Say).micOpen())).toBe(false);
+  await page.locator('#rail-voice').click();
+  await expect(page.locator('#speech')).toHaveAttribute('data-state', 'on');
+
+  // Another visit, with the browser's storage emptied
+  await page.context().addInitScript(() => void Object.assign(window, { holds: true, kept: false }));
+  await page.reload();
+  await page.getByRole('button', { name: 'Nova partitura' }).first().click();
+  await page.getByText('Flauta', { exact: true }).dblclick();
+  await page.getByRole('button', { name: 'Concluído' }).click();
+  await page.locator('#rail-voice').click();
+  await expect(page.locator('#speech')).toHaveAttribute('data-state', 'loading');
+  await expect(page.locator('.speech-count')).toHaveText('90 de 225 MB');
+  expect(await page.evaluate(() => (window as unknown as Say).micOpen())).toBe(false);
+  await set({ holds: false });
+  await expect(page.locator('#speech')).toHaveAttribute('data-state', 'on');
   expect(wrong).toEqual([]);
   await close();
 });

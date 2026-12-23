@@ -28,6 +28,8 @@ export interface WriterEars {
   wrote(note: StaffNote, spots: (Spot | null)[]): void;
   fixed(note: StaffNote, spots: (Spot | null)[]): void;
   tookBack(notes: number): void;
+  /** The last note went up or down, by this many lines and spaces. */
+  moved(steps: number): void;
 }
 
 const LETTERS = 'CDEFGAB';
@@ -53,6 +55,8 @@ interface Written {
   from: number;
   notes: number;
   events: string[];
+  /** Of "uma oitava acima": how far the last note went. */
+  moved?: number;
 }
 
 /** "F#8.", "C_", "R4", "C2+E+G", "D8t". */
@@ -76,6 +80,8 @@ export class Writer {
   private step = 6;
   /** The pitch of the last note written, of a chord its first. */
   private pitch: number | null = null;
+  /** The steps Undo had with the last note written. */
+  private written = 0;
   /** The score's changes as the last phrase left them: others since, and what was written is not ours to take back. */
   private seen = -1;
   lang: 'pt' | 'en' = 'pt';
@@ -116,7 +122,7 @@ export class Writer {
       await hands.goTo(Number(first.slice(6)));
       return true;
     }
-    if (first === '@up' || first === '@down') return hands.act(first === '@up' ? 'pitch-up-octave' : 'pitch-down-octave');
+    if (first === '@up' || first === '@down') return this.octave(first);
     if (first.startsWith('@fix:')) return this.fix(first.slice(5));
     if (first.startsWith('@')) return true;
 
@@ -171,7 +177,10 @@ export class Writer {
         if (accidental) await hands.act(accidental === '#' ? 'sharp' : 'flat');
         const done = await hands.act(`${i ? 'chord' : 'note'}-${letter.toLowerCase()}`);
         if (!i && !done) return false;
-        if (!i) this.pitch = hands.pitch();
+        if (!i) {
+          this.pitch = hands.pitch();
+          this.written = hands.place();
+        }
         spots.push(await hands.spot());
       }
     }
@@ -204,33 +213,53 @@ export class Writer {
     };
   }
 
+  /** Moves the last note; it is a phrase of its own, taken back by itself. */
+  private async octave(way: '@up' | '@down'): Promise<boolean> {
+    const { hands } = this;
+    const from = hands.place();
+    if (!(await hands.act(way === '@up' ? 'pitch-up-octave' : 'pitch-down-octave'))) return false;
+    this.pitch = hands.pitch();
+    const moved = way === '@up' ? 7 : -7;
+    this.told.moved(moved);
+    this.phrases.push({ from, notes: 0, events: [way], moved });
+    return true;
+  }
+
+  private async undoTo(place: number): Promise<void> {
+    while (this.hands.place() > place) {
+      const before = this.hands.place();
+      await this.hands.undo();
+      if (this.hands.place() >= before) break;
+    }
+  }
+
   private async undo(): Promise<boolean> {
     const last = this.phrases.pop();
     // (nothing of ours, or written over by hand since: one step back, as Undo's button)
     const from = last ? last.from : this.hands.place() - 1;
     if (from < 0) return false;
-    while (this.hands.place() > from) {
-      const before = this.hands.place();
-      await this.hands.undo();
-      if (this.hands.place() >= before) break;
-    }
-    if (last) this.told.tookBack(last.notes);
+    await this.undoTo(from);
+    if (last?.moved) this.told.moved(-last.moved);
+    else if (last) this.told.tookBack(last.notes);
     return true;
   }
 
   /** "não, era fá sustenido": the last note written, put right. */
   private async fix(name: string): Promise<boolean> {
     const { hands } = this;
-    const last = this.phrases.at(-1);
+    const last = this.phrases.findLast((one) => one.notes);
     const old = last && parseNote(last.events.at(-1)!);
     if (!last || !old || old.names.length !== 1) return false;
-    await hands.undo();
+    // (what moved it since goes too)
+    this.phrases.length = this.phrases.indexOf(last) + 1;
+    await this.undoTo(this.written - 1);
     this.readDuration();
     const one: Said = { ...old, names: [{ letter: name[0], accidental: name.slice(1) as '' | '#' | 'b' }] };
     const { accidental, letter } = one.names[0];
     if (accidental) await hands.act(accidental === '#' ? 'sharp' : 'flat');
     if (!(await hands.act(`note-${letter.toLowerCase()}`))) return false;
     this.pitch = hands.pitch();
+    this.written = hands.place();
     this.told.fixed(this.staffNote(one), [await hands.spot()]);
     last.events = [...last.events.slice(0, -1), last.events.at(-1)!.replace(/^[A-G][#b]?/, name)];
     return true;

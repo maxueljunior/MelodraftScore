@@ -122,7 +122,7 @@ export class VoicePanel {
       heard: (event) => this.sound(event),
       lost: () => {
         this.show('off');
-        this.hint(texts.lost);
+        this.announce(texts.lost);
       },
     });
     this.writer = new Writer(
@@ -141,6 +141,7 @@ export class VoicePanel {
           if (id !== null) void this.fly(id, note, this.places(spots));
         },
         tookBack: (notes) => this.staff.undo(notes),
+        moved: (steps) => this.staff.move(steps),
       },
     );
 
@@ -174,7 +175,8 @@ export class VoicePanel {
   /** What can be said stands on the band, at its right end. */
   private placeHelp(): void {
     const band = this.el.getBoundingClientRect();
-    const wide = Math.min(460, band.right);
+    // (on a phone lying down there is little height: it takes the band's whole width)
+    const wide = matchMedia('(max-height: 500px)').matches ? band.width : Math.min(460, band.right);
     const { style } = this.find('.speech-help');
     style.setProperty('--speech-top', `${innerHeight - band.top}px`);
     style.setProperty('--speech-left', `${band.right - wide}px`);
@@ -257,7 +259,7 @@ export class VoicePanel {
     this.lay();
     if (state === 'on' || state === 'off' || state === 'problem') {
       this.say(title || (on ? texts.listening : texts.off));
-      this.hint(text || (on ? texts.listeningHint : texts.offHint), !text);
+      this.hint(text || (on ? texts.listeningHint : texts.offHint), !text || text === texts.playing);
     } else this.hint('');
     // (for whoever does not see the band; what is heard and written is told by `next`)
     if (text) this.tell(`${title} ${text}`);
@@ -285,13 +287,20 @@ export class VoicePanel {
   }
 
   /** The line under the waves; without `stays`, it goes back to what one can do after a while. */
-  private hint(text: string, stays = true, time = 4500): void {
+  private hint(text: string, stays = true, time = 4500, next = ''): void {
     clearTimeout(this.hintTimer);
     this.find('.speech-hint').textContent = text;
     if (stays || !text) return;
     this.hintTimer = window.setTimeout(() => {
-      if (this.state === 'on' || this.state === 'off') this.find('.speech-hint').textContent = this.state === 'on' ? this.texts.listeningHint : this.texts.offHint;
+      if (next) this.hint(next, false, 7000);
+      else if (this.state === 'on' || this.state === 'off') this.find('.speech-hint').textContent = this.state === 'on' ? this.texts.listeningHint : this.texts.offHint;
     }, time);
+  }
+
+  /** What was done, for who looks and for who hears. */
+  private announce(text: string): void {
+    this.hint(text, false);
+    this.tell(text);
   }
 
   // ---- The first use
@@ -339,6 +348,7 @@ export class VoicePanel {
       const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
       this.demoTimer = window.setTimeout(
         () => {
+          this.staff.expect(phrase.length);
           this.staff.write(phrase.map(([word, step, duration, accidental]) => ({ steps: [{ step, accidental }], duration, dots: 0, word })), (id) => window.setTimeout(() => this.staff.dry(id), 700));
           if (!calm) this.demoTimer = window.setTimeout(turn, 3400);
         },
@@ -360,10 +370,20 @@ export class VoicePanel {
     const title = this.find('.speech-load h2');
     const count = this.find('.speech-count');
     const meter = this.find('.speech-meter');
-    const post = (message: ToWorker): void => worker.postMessage(message);
+    const downloading = (): void => {
+      this.quiet();
+      title.textContent = texts.loading;
+      count.textContent = '';
+      this.staff.clear();
+      this.staff.levels = null;
+      this.staff.setInked(0);
+      this.show('loading');
+    };
     worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
       if (worker !== this.worker) return;
       if (data.type === 'progress') {
+        // (the browser let go of what it kept, or there is a newer model: it is told, as the first time)
+        if (!data.kept && this.state !== 'loading') downloading();
         const part = data.loaded / data.size;
         meter.setAttribute('aria-valuenow', String(Math.round(part * 100)));
         this.find('.speech-meter i').style.transform = `scaleX(${part})`;
@@ -374,21 +394,21 @@ export class VoicePanel {
         this.ready = true;
         this.keep({ model: size });
         this.staff.setInked(1);
-        if (this.state === 'loading') void this.listen();
+        if (this.state !== 'loading') return;
+        // (closed meanwhile, or behind another page: nobody expects the microphone there)
+        if (this.el.hidden || document.hidden) this.show('off');
+        else void this.listen();
       } else if (data.type === 'heard') this.understood(data.id, data.heard);
-      else this.broke(data.offline);
+      else {
+        console.error('voice:', data.message);
+        this.broke(data.offline);
+      }
     };
     worker.onerror = () => {
       if (worker === this.worker) this.broke(!navigator.onLine);
     };
-    post({ type: 'load', base: new URL('.', document.baseURI).href, size });
-    if (!first) return;
-    title.textContent = texts.loading;
-    count.textContent = '';
-    this.staff.clear();
-    this.staff.levels = null;
-    this.staff.setInked(0);
-    this.show('loading');
+    worker.postMessage({ type: 'load', base: new URL('.', document.baseURI).href, size } satisfies ToWorker);
+    if (first) downloading();
   }
 
   private broke(offline: boolean): void {
@@ -435,9 +455,10 @@ export class VoicePanel {
 
   private async listen(): Promise<void> {
     const { texts } = this;
-    if (this.ears.open) return;
+    if (this.ears.open || this.el.hidden || document.hidden) return;
     if (this.host.playing()) {
       this.show('off', '', texts.playing);
+      this.afterPlaying();
       return;
     }
     this.staff.levels = () => {
@@ -462,9 +483,21 @@ export class VoicePanel {
     this.quietSince = performance.now();
     clearInterval(this.guard);
     this.guard = window.setInterval(() => {
-      if (this.host.playing()) this.quiet(texts.playing);
-      else if (!this.el.offsetParent && getComputedStyle(this.el).display === 'none') this.quiet();
+      if (this.host.playing()) {
+        this.quiet(texts.playing);
+        this.afterPlaying();
+      } else if (!this.el.offsetParent && getComputedStyle(this.el).display === 'none') this.quiet();
       else if (this.quietSince && performance.now() - this.quietSince > SILENCE * 1000) this.quiet(texts.silence);
+    }, 400);
+  }
+
+  /** It hears again when the score stops, unless the band is closed or the page left before (`quiet`). */
+  private afterPlaying(): void {
+    clearInterval(this.guard);
+    this.guard = window.setInterval(() => {
+      if (this.host.playing()) return;
+      clearInterval(this.guard);
+      void this.listen();
     }, 400);
   }
 
@@ -539,26 +572,29 @@ export class VoicePanel {
           const events = heard && isMusic(heard) ? understand(heard.music[0].text, spoken) : [];
           this.notes = [];
           if (!events.length) {
-            this.hint(this.texts.nothing, false);
-            this.tell(this.texts.nothing);
+            this.announce(this.texts.nothing);
             return;
           }
           this.phraseIn = new Promise((done) => (this.phraseIsIn = done));
           this.spots = [];
+          const many = events.filter((event) => !event.startsWith('@')).length;
+          const seen = !many || this.staff.expect(many);
           const did = await this.writer.write(events);
           this.phraseIsIn(await placesOf(this.spots, this.host.pages).catch(() => []));
           const { texts } = this;
-          if (!did) this.hint(texts.notDone, false);
+          if (!did) this.announce(texts.notDone);
           else if (this.notes.length) {
             // (the words are under the notes already: the line teaches what to say next, the first times)
             this.tell(filled(events[0].startsWith('@fix') ? texts.fixed : texts.wrote, { notes: this.notes.join(', ') }));
             const taught = kept().taught ?? 0;
-            if (taught < texts.tips.length) {
-              this.hint(texts.tips[taught], false, 7000);
-              this.keep({ taught: taught + 1 });
-            }
-          } else if (events[0] === '@undo') this.hint(texts.undone, false);
-          else if (events[0].startsWith('@goto:')) this.hint(filled(texts.went, { measure: events[0].slice(6) }), false);
+            const tip = taught < texts.tips.length ? filled(texts.tips[taught], sayings(spoken).say) : '';
+            if (tip) this.keep({ taught: taught + 1 });
+            // (a phrase longer than the staff, as on a phone: its words are read here)
+            if (!seen) this.hint(this.notes.join(' '), false, 4000, tip);
+            else if (tip) this.hint(tip, false, 7000);
+          } else if (events[0] === '@undo') this.announce(texts.undone);
+          else if (events[0].startsWith('@goto:')) this.announce(filled(texts.went, { measure: events[0].slice(6) }));
+          else if (events[0] === '@up' || events[0] === '@down') this.announce(events[0] === '@up' ? texts.up : texts.down);
         })
         .catch((error: unknown) => console.error('voice:', error))
         .finally(() => {

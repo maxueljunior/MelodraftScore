@@ -168,7 +168,7 @@
   gap: 8px;
   min-height: var(--staff-h);
   margin-left: calc(100% - var(--beside));
-  padding: calc(var(--hit) + 10px) 24px 16px;
+  padding: calc(var(--hit) + 14px) 24px 16px;
 }
 .speech h2 {
   margin: 0;
@@ -257,7 +257,7 @@
   display: none;
 }
 .speech:is([data-state='intro'], [data-state='loading'], [data-state='failed']) .speech-bar {
-  left: calc(100% - var(--beside) + 12px);
+  left: calc(100% - var(--beside) + 24px);
 }
 /* (the keys' way to write a note is not what one needs here, and its line would push the score down at the first word) */
 .app:has(> .speech:not([hidden])) .note-tip {
@@ -358,8 +358,8 @@
   .speech-lang {
     margin-right: 0;
   }
-  .speech-tool[data-do='help'] {
-    margin-right: auto;
+  .speech-tool[data-do='close'] {
+    margin-left: auto;
   }
   /* What can be said has a line of its own, under the notes' words */
   .speech-state {
@@ -372,7 +372,12 @@
     left: 12px;
     width: auto;
     min-width: 0;
+    overflow: hidden;
+    /* (one line, with the largest letters too) */
+    font-size: min(calc(14px * var(--ui-scale, 1)), 3.9vw);
     text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .speech:is([data-state='intro'], [data-state='loading'], [data-state='failed']) {
     --staff-h: 164px;
@@ -425,6 +430,24 @@
   .speech-first h2,
   .speech-load h2 {
     font-size: calc(22px * var(--ui-scale, 1));
+  }
+  .speech-help {
+    padding: 12px 20px;
+  }
+  .speech-help h2 {
+    padding-bottom: 6px;
+  }
+  .speech-says {
+    gap: 32px;
+    margin-top: 10px;
+  }
+  .speech-says ul {
+    columns: 2;
+    column-gap: 20px;
+  }
+  .speech-says li {
+    padding: 4px 0;
+    break-inside: avoid;
   }
 }
 @media (prefers-reduced-motion: reduce) {

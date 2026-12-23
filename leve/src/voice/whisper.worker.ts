@@ -25,7 +25,8 @@ export type ToWorker =
   | { type: 'hear'; id: number; sound: Float32Array; lang: VoiceLang }
   | { type: 'cancel'; id: number };
 export type FromWorker =
-  | { type: 'progress'; loaded: number; size: number }
+  /** `kept`: all of it so far was already in the browser. */
+  | { type: 'progress'; loaded: number; size: number; kept: boolean }
   | { type: 'opening' }
   | { type: 'ready'; threads: number }
   | { type: 'heard'; id: number; heard: Heard | null }
@@ -51,11 +52,12 @@ async function load(base: string, size: VoiceSize): Promise<void> {
 
   let loaded = 0;
   let told = 0;
+  let allKept = true;
   const count = (bytes: number): void => {
     loaded += bytes;
     if (performance.now() - told < 80 && loaded < index.size) return;
     told = performance.now();
-    post({ type: 'progress', loaded, size: index.size });
+    post({ type: 'progress', loaded, size: index.size, kept: allKept });
   };
   const part = async (file: string, into: Uint8Array): Promise<void> => {
     const url = `${at}${file}?v=${index.version}`;
@@ -67,6 +69,7 @@ async function load(base: string, size: VoiceSize): Promise<void> {
     }
     const response = await fetch(url);
     if (!response.ok || !response.body) throw new Error(`${file}: ${response.status}`);
+    allKept = false;
     let filled = 0;
     for (const reader = response.body.getReader(); ; ) {
       const { done, value } = await reader.read();

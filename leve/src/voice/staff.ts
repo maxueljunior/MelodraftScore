@@ -43,6 +43,13 @@ export interface StaffInks {
 }
 
 const LINES = 5;
+/** The most and the least room of a note, in staff spaces. */
+const WIDE = 3.6;
+const TIGHT = 2.4;
+/** Where the clef ends and where a note is no longer under it, in staff spaces. */
+const CLEAR = [3.6, 6];
+/** From the last note to the pen, in staff spaces. */
+const REACH = 2.6;
 /** Seconds a wave takes from the microphone to the pen. */
 const TRAVEL = 1.5;
 const HISTORY = 240;
@@ -76,6 +83,9 @@ export class LivingStaff {
   private middle = 0.52;
   /** The part of the lines' length where the pen stands. */
   private penAt = 0.58;
+  /** The room of a note, in staff spaces, and what it runs to: a phrase is seen whole while it can be. */
+  private spread = WIDE;
+  private spreadTo = WIDE;
   private notes: Shown[] = [];
   private queue: { note: StaffNote; done: (id: number) => void }[] = [];
   private nextId = 1;
@@ -135,6 +145,25 @@ export class LivingStaff {
   /** A phrase is being understood: the pen waits over the paper. */
   setThinking(on: boolean): void {
     this.thinking = on ? performance.now() : 0;
+    this.wake();
+  }
+
+  /** A phrase of so many notes comes: they stand closer when there are many.
+   *  @returns whether all of them can be seen at once */
+  expect(notes: number): boolean {
+    const room = this.penX / this.space - REACH - CLEAR[1];
+    const each = room / Math.max(1, notes - 1);
+    this.spreadTo = clamp(each, TIGHT, WIDE);
+    this.wake();
+    return each >= TIGHT;
+  }
+
+  /** The last note written goes up or down, as far as the staff's room lets it. */
+  move(steps: number): void {
+    const last = this.notes.findLast((one) => !one.left && one.steps.length);
+    if (!last || last.steps.some(({ step }) => step + steps > 13 || step + steps < -4)) return;
+    last.steps = last.steps.map((one) => ({ ...one, step: one.step + steps }));
+    this.stroke = performance.now();
     this.wake();
   }
 
@@ -217,13 +246,13 @@ export class LivingStaff {
     return Math.round(this.height * this.middle + this.space * 2) + 0.5;
   }
   private get gap(): number {
-    return this.space * (this.width < 480 ? 3.1 : 3.6);
+    return this.space * this.spread;
   }
   private yOf(step: number): number {
     return this.bottom - (step * this.space) / 2;
   }
   private xOf(one: Shown): number {
-    return this.penX - this.space * 2.6 + (one.place - this.head + 1) * this.gap;
+    return this.penX - this.space * REACH + (one.place - this.head + 1) * this.gap;
   }
 
   private readonly tick = (now: number): void => {
@@ -235,6 +264,7 @@ export class LivingStaff {
     const still = this.calm.matches;
     const speed = still ? 1 : 1 - Math.exp(-passed * 11);
     this.head += (this.count - this.head) * speed;
+    this.spread += (this.spreadTo - this.spread) * speed;
     this.inset += (this.insetTo - this.inset) * (still ? 1 : 1 - Math.exp(-passed * 7));
     for (const one of this.notes) one.steps.forEach((to, i) => (one.drawn[i] += (to.step - one.drawn[i]) * speed));
     this.notes = this.notes.filter((one) => (!one.left || now - one.left < 420) && this.xOf(one) > -this.gap);
@@ -251,7 +281,7 @@ export class LivingStaff {
     this.paint(now);
 
     const moving =
-      this.listening || this.inked < 1 || Math.abs(this.insetTo - this.inset) > 0.3 || this.thinking || this.queue.length || this.history.length || this.heat > 0.01 || Math.abs(this.count - this.head) > 0.002 ||
+      this.listening || this.inked < 1 || Math.abs(this.insetTo - this.inset) > 0.3 || Math.abs(this.spreadTo - this.spread) > 0.005 || this.thinking || this.queue.length || this.history.length || this.heat > 0.01 || Math.abs(this.count - this.head) > 0.002 ||
       now - this.stroke < 900 || this.notes.some((one) => one.left || now - one.born < 900 || (one.dried && now - one.dried < 1700));
     if (moving) this.wake();
     else this.before = 0;
@@ -426,7 +456,7 @@ export class LivingStaff {
 
   /** The notes near the left edge go out under the clef. */
   private fade(x: number): number {
-    return smooth(clamp((x - this.space * 3.6) / (this.space * (this.width < 480 ? 2.4 : 5))));
+    return smooth(clamp((x / this.space - CLEAR[0]) / (CLEAR[1] - CLEAR[0])));
   }
 
   private note(c: CanvasRenderingContext2D, one: Shown, now: number): void {
@@ -464,7 +494,7 @@ export class LivingStaff {
     c.font = `600 ${inks.letters}px 'Archivo Variable', Archivo, sans-serif`;
     c.textAlign = 'center';
     c.textBaseline = 'alphabetic';
-    c.fillText(one.word, x + space * 0.65, this.height - 16, this.gap * 1.35);
+    c.fillText(one.word, x + space * 0.65, this.height - 16, this.gap - 5);
     c.restore();
   }
 
