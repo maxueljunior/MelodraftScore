@@ -69,25 +69,24 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe de cad
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L23p. Pôr no ar o L23 inteiro, de uma vez [Opus]**: o usuário aprovou no iPhone, em 2026-12-22, a conversão (L23a2), a foto da lição 114 (L23o5) e a tela do andamento (L27); tudo de uma vez (2026-12-21); os 4 testes de som do `test:leve` que falham aqui (registro, L23a4 e L23n): corrigir ou provar que é só desta máquina; `npm run test:linux`; o serviço novo já está no ar (L28): atualizar e conferir pelo `docs/CONVERSOR.md`, sem o `deploy.mjs`; push no `main` (`docs/PUBLICAR.md`) e conferir. A L63, a L64 e a privacidade nova (L28b) da landing vão juntas; no Analytics, registrar as dimensões `tipo`, `onde`, `motivo` e `nota` (como no L22b).
-- [ ] **L27b. A tira da conversão, mais bonita e sem tapar a partitura [Opus]** (logo depois do L23p; pedido do usuário, 2026-12-22): a miniatura da página, uma barra fina, o lugar na fila descendo, recolher num botão pequeno e, no fim, "Pronta" com "Abrir"; só com o que é medido (registro, L27).
-- [ ] **L23a6. O tamanho do conversor em `app.melodraft.com` depois do L23p [Sonnet]**: `node tools/leve/conversao/homr-download-measure.mjs https://app.melodraft.com`, uns 99,7 MB, e o `content-encoding: br` dos modelos (L23a5).
-- [ ] **L23o2. Os erros em série do homr [Opus]** (depois do L23p): uma clave errada ou um acorde repetido saem com confiança alta (59 dos 130 erros, 3 com anel; registro, L23o); avisar.
-- [ ] **L23o4. O que ainda faz uma foto sair muito errada [Opus]** (depois do L23p): sombra forte, 10 graus torta, sem as claves; o aviso pega 24 das 63 ruins (registro, L23o3; a pauta do verso da folha já sai, L23o5).
-- [ ] **L23o7. A barra final lida como repetição, de longe [Opus]** (depois do L23p): em 3 de 10 pautas da foto das escalas (e 2 sem barra); e uma foto que corta o fim das pautas perde a última nota sem dizer (registro, L23o6).
-- [ ] **L23w2. A pauta apagada como repetida [Opus]** (depois do L23p): o homr às vezes tira uma pauta boa, e a página sai com 14% das notas (registro, L23w).
-- [ ] **L23m4. O título em duas linhas [Sonnet]** (não segura o L23p): só a primeira sai (registro, L23m2).
-- [ ] **L23x2. Os nomes que faltam [Opus]** (não segura o L23p): "B♭ Trumpet" e um nome só para duas pautas (registro, L23x).
-- [ ] **L23y. A letra da música na foto e no PDF [Opus]** (depois do L23p): o homr só lê as notas; cada sílaba na nota certa.
-- [ ] **L23n2. A marca do compasso no original [Opus]** (depois do L23p): 18 das 26 divisões do piano longe da barra (registro, L23o).
-- [ ] **L23u2. Um painel aberto sem internet [Sonnet]** (não segura o L23p): fica quebrado até recarregar (registro, L23u).
-- [ ] **L23k5. O que falta do compasso do áudio [Opus]** (não segura o L23p): o 2/4 (sai 4/4), o 9/8 quando o rastreador pega a semínima (4,5 batidas), o 6/8 contra o 12/8 e o começo do compasso (anacruse); provar com `l23k4_meter.py` nos dois conjuntos e nos demos (registro, L23k4).
+- [ ] **L27b. A tira da conversão, mais bonita e sem tapar a partitura [Opus]** (pedido do usuário, 2026-12-22): a miniatura da página, uma barra fina, o lugar na fila descendo, recolher num botão pequeno e, no fim, "Pronta" com "Abrir"; só com o que é medido (registro, L27).
+- [ ] **L23a6. O tamanho do conversor em `app.melodraft.com` [Sonnet]**: `node tools/leve/conversao/homr-download-measure.mjs https://app.melodraft.com`, uns 99,7 MB, e o `content-encoding: br` dos modelos (L23a5).
+- [ ] **L23o2. Os erros em série do homr [Opus]**: uma clave errada ou um acorde repetido saem com confiança alta (59 dos 130 erros, 3 com anel; registro, L23o); avisar.
+- [ ] **L23o4. O que ainda faz uma foto sair muito errada [Opus]**: sombra forte, 10 graus torta, sem as claves; o aviso pega 24 das 63 ruins (registro, L23o3; a pauta do verso da folha já sai, L23o5).
+- [ ] **L23o7. A barra final lida como repetição, de longe [Opus]**: em 3 de 10 pautas da foto das escalas (e 2 sem barra); e uma foto que corta o fim das pautas perde a última nota sem dizer (registro, L23o6).
+- [ ] **L23w2. A pauta apagada como repetida [Opus]**: o homr às vezes tira uma pauta boa, e a página sai com 14% das notas (registro, L23w).
+- [ ] **L23m4. O título em duas linhas [Sonnet]**: só a primeira sai (registro, L23m2).
+- [ ] **L23x2. Os nomes que faltam [Opus]**: "B♭ Trumpet" e um nome só para duas pautas (registro, L23x).
+- [ ] **L23y. A letra da música na foto e no PDF [Opus]**: o homr só lê as notas; cada sílaba na nota certa.
+- [ ] **L23n2. A marca do compasso no original [Opus]**: 18 das 26 divisões do piano longe da barra (registro, L23o).
+- [ ] **L23u2. Um painel aberto sem internet [Sonnet]**: fica quebrado até recarregar (registro, L23u).
+- [ ] **L23k5. O que falta do compasso do áudio [Opus]**: o 2/4 (sai 4/4), o 9/8 quando o rastreador pega a semínima (4,5 batidas), o 6/8 contra o 12/8 e o começo do compasso (anacruse); provar com `l23k4_meter.py` nos dois conjuntos e nos demos (registro, L23k4).
 
 *Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
 
 - [ ] **L16b. A passagem do L16 no iPhone (com o usuário) [Opus]**: nos dois endereços de verdade, num iPhone: a passagem entre as abas, o arquivo, o ícone, os cookies e os cabeçalhos do L19 (o que conferir: registro, L16, L17 e L19).
 - [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: trocar pede recompilar o motor (registro, L23o6). Ao terminar, o orquestrador publica de novo.
-- [ ] **L7q. O teste do Braille na tablatura que falha às vezes [Opus]**: 1 em cada 3 ou 4; o motor ou o teste? (registro, L10q19, L21 e L23o6).
+- [ ] **L7q. O teste do Braille na tablatura que falha às vezes [Opus]**: 1 em cada 3 ou 4; o motor ou o teste? (registro, L10q19, L21, L23o6 e L23p, com mais dois que falham às vezes).
 - [ ] **L10p. Contas, nuvem e publicar (com o usuário) [Opus]**: Salvar na nuvem, Publicar, Compartilhar, a área Publicar (Converter arquivo: L23).
 - [ ] **L10t. Ajuda e Sobre (com o usuário) [Sonnet]**: atualizações, diagnóstico, Sobre, acessibilidade, F1, configurações de fábrica e Aprender.
 - [ ] **L2k36. Os espaços do grego e do cirílico de `segoe-greek` no `pdftotext` [Opus]**: linhas que o xpdf junta ou separa diferente do app.
@@ -118,8 +117,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe de cad
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
 - 2026-12-20 (usuário): o L23 segue sozinho; só o iPhone é com ele, por último (L23a2). Na VPS, o Coolify, no Chrome dele.
 - 2026-12-22 (usuário): a publicação do Converter já sai pronta para a divulgação grande, com limite por pessoa, o mais rápido possível: o L28 vem antes do L23p, e o serviço vai direto para o KVM 8. O limite é generoso, só contra abuso: uns 40 arquivos por dia por aparelho, no mínimo, e um teto por conexão que caiba uma turma inteira.
-- 2026-12-22 (usuário): o L23p publica direto, sem novo teste dele: nenhuma das 13 fotos saiu muito errada e nada piorou (L23o6); na dúvida, parar e perguntar.
-- 2026-12-22 (usuário): esforço high no L23p, no L28 e na leitura da foto (L23o2, L23o4 e L23w2); o resto segue no medium.
+- 2026-12-22 (usuário): esforço high na leitura da foto (L23o2, L23o4 e L23w2); o resto segue no medium.
 - 2026-12-22 (usuário): o selo do Converter é "Beta", não "Em testes", e só no Converter (L26, L23z).
 - 2026-12-20 (usuário): o destaque na landing é a L63. Todo áudio que não é piano vai ao MT3 no serviço, sem reserva no aparelho (L23h2).
 
