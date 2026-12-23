@@ -92,7 +92,7 @@ No teste do usuário, "si uma oitava acima" não escreveu a nota certa. Agora to
 - **As outras frases não pioraram:** `prova2` 93,5% e `melodia2` 86,2% em português (antes 93,2% e 86,9%); `prova` 93,3% e `melodia2` 84,5% em inglês (antes 93,3% e 81,9%). Diferenças de até um ponto são do acaso: a mesma gravação muda de leitura quando duas estão empatadas.
 - **Conversa de pessoas que virou nota:** 0 de 150 em cada idioma.
 - **O que ainda falha:** "dó três" (soa como "dó, ré"; "oitava três" funciona) e "si quatro, colcheia" ("e quatro colcheias").
-- **O número da oitava é o do MuseScore:** o dó central é o dó 4. Muitos músicos no Brasil o chamam de dó 3. "Dó central" serve para os dois. Falta perguntar a um músico.
+- **O número da oitava é o do MuseScore:** o dó central é o dó 4. Muitos músicos no Brasil o chamam de dó 3. "Dó central" serve para os dois. O usuário decidiu em 23/12/2026 manter o dó 4, igual ao resto do app.
 
 ### Falar ou tocar na tela
 
