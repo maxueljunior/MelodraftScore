@@ -6,6 +6,7 @@
 import * as ort from 'onnxruntime-web/wasm';
 import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { PITCHES, midiOf, notesFrom, unwrap, windowAt, windowCount, WINDOW_SAMPLES, type Note } from './basicPitch';
+import { fetchAgain, fetchFirst } from './fetchAgain';
 import model from './models/basic-pitch-nmp.onnx?url';
 
 export interface Transcription {
@@ -22,7 +23,8 @@ ort.env.wasm.wasmPaths = { wasm };
  *  ready. */
 export async function transcribe(audio: Float32Array, progress: (done: number, total: number) => void): Promise<Transcription> {
   const began = performance.now();
-  const bytes = new Uint8Array(await (await fetch(model)).arrayBuffer());
+  // (ONNX Runtime asks for its WebAssembly once: item L29)
+  const [bytes] = await Promise.all([fetchAgain(model, async (response) => new Uint8Array(await response.arrayBuffer())), fetchFirst([wasm])]);
   const session = await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] });
   const loaded = performance.now();
   const total = windowCount(audio.length);

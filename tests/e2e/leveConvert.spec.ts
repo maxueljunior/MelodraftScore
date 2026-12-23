@@ -10,6 +10,7 @@ import { join, resolve } from 'node:path';
 import { chromium, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { preview, type PreviewServer } from 'vite';
 import { settings } from '../../tools/leve/conversao/servico/config.mjs';
+import type { Job, Jobs } from '../../tools/leve/conversao/servico/queue.mjs';
 import { createService } from '../../tools/leve/conversao/servico/server.mjs';
 import { CONVERT_TEXTS } from '../../leve/src/convertTexts';
 import { headerComplaint, test } from './leveCsp';
@@ -365,8 +366,10 @@ test.describe('light version, Convert file with the service', () => {
     await say([png('exit=1', '1.png'), png('', '2.png')], T.failedT, /Algo deu errado na conversão de ‘1’/);
     await say(pdf('sleep=60000'), T.failedT, /demorou demais/);
     // More pages than what is left today, and then nothing left
-    for (const units of [9, 9, 9]) service!.jobs.add({ id: `x${units}${Math.random()}`, key: service!.jobs.all.values().next().value!.key, engine: 'homr', pages: units, category: 'pdf', dir: '' } as never);
-    for (const job of [...service!.jobs.line]) service!.jobs.finish(job, 'cancelled');
+    const jobs = service!.jobs as unknown as Jobs;
+    const { key } = service!.jobs.all.values().next().value as Job;
+    for (const units of [9, 9, 9]) jobs.add({ id: `x${units}${Math.random()}`, key, engine: 'homr', pages: units, category: 'pdf', dir: '' });
+    for (const job of [...jobs.line]) jobs.finish(job, 'cancelled');
     // (where the app cannot convert by itself, as on a phone)
     await page.route('**/homr/files.json*', (route) => route.fulfill({ status: 404 }));
     await say(pdf('pages=10'), T.unitsT, /10.*hoje/s);

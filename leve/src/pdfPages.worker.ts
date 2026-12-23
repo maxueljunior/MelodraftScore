@@ -2,6 +2,7 @@
 // docs/LEVE.md) by the PDFium the converter in the browser has (homr/pdfium.mjs and .wasm), one page at a time and at
 // the size it shows.
 //   in: {type: 'open', bytes}, then {type: 'draw', id, page, width}; out: PdfAnswer.
+import { fetchAgain, fetchFirst } from './fetchAgain';
 import { HOMR_CACHE } from './homrTypes';
 
 export type PdfRequest = { type: 'open'; bytes: ArrayBuffer } | { type: 'draw'; id: number; page: number; width: number };
@@ -36,17 +37,17 @@ let doc = 0;
 let sizes: [number, number][] = [];
 
 async function open(bytes: ArrayBuffer): Promise<void> {
-  const manifest = (await (await fetch(`${base}files.json`, { cache: 'no-cache' })).json()) as { files: Record<string, { hash: string }> };
+  const manifest = await fetchAgain(`${base}files.json`, (response) => response.json() as Promise<{ files: Record<string, { hash: string }> }>, { cache: 'no-cache' });
   // (the same address the converter keeps it under)
   const address = (path: string) => `${base}${path}?v=${manifest.files[path].hash}`;
   const kept = await caches
     .open(HOMR_CACHE)
     .then((cache) => cache.match(address('pdfium.wasm')))
     .catch(() => undefined);
-  const wasm = kept ?? (await fetch(address('pdfium.wasm')));
-  if (!wasm.ok) throw new Error(`pdfium.wasm: ${wasm.status}`);
+  const wasmBinary = await (kept ? kept.arrayBuffer() : fetchAgain(address('pdfium.wasm'), (response) => response.arrayBuffer()));
+  await fetchFirst([address('pdfium.mjs')]);
   const { init } = (await import(/* @vite-ignore */ address('pdfium.mjs'))) as { init(options: { wasmBinary: ArrayBuffer }): Promise<Pdfium> };
-  library = await init({ wasmBinary: await wasm.arrayBuffer() });
+  library = await init({ wasmBinary });
   library.FPDF_InitLibrary();
   // (PDFium reads from these bytes as long as the document is open)
   const data = library.pdfium.wasmExports.malloc(bytes.byteLength);

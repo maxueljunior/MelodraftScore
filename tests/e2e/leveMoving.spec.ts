@@ -7,12 +7,12 @@ import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import { chromium, expect, firefox, test, webkit, type BrowserContext, type Page } from '@playwright/test';
 import { headersFor, readRules } from '../../tools/leve/pages-headers.mjs';
-import { headerComplaint } from './leveCsp';
+import { headerComplaint, refusedInLeaving } from './leveCsp';
 
 const OLD = 'https://notavia.pages.dev';
 const NEW = 'https://app.melodraft.com';
 const OTHER = 'https://other.example';
-const DIST = 'dist-leve';
+const DIST = process.env.LEVE_OUT || 'dist-leve';
 const TRIUMPH = 'tests/fixtures/canvas/triumph.mscz';
 const SECOND = 'tests/fixtures/playback/repeats.mscz';
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
@@ -183,7 +183,7 @@ for (const [name, type] of Object.entries(BROWSERS)) {
       profile = mkdtempSync(join(tmpdir(), 'mv-'));
       context = await type.launchPersistentContext(profile, { executablePath: name === 'chromium' ? executablePath : undefined, locale: 'pt-BR', viewport: { width: 1280, height: 800 }, acceptDownloads: true });
       errors.length = 0;
-      context.on('weberror', (error) => errors.push(error.error().message));
+      context.on('weberror', (error) => refusedInLeaving(error.error().message) || errors.push(error.error().message));
       context.on('console', (message) => {
         const complaint = headerComplaint(message);
         if (complaint) errors.push(complaint);

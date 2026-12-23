@@ -474,7 +474,7 @@ for (const score of scores) {
     then = {
       score: basename(thenFile),
       downloadedMB: MB(sum(forThen)),
-      dataFiles: forThen.filter((s) => s.path.startsWith('/res/')).map((s) => basename(s.path)),
+      dataFiles: forThen.filter((s) => s.path.includes('/res/')).map((s) => basename(s.path)),
       pageProcessPrivateMB: await pageProcessMB(browser),
     };
   }
@@ -531,10 +531,10 @@ for (const score of scores) {
       toRunningS: Number((toSoundMs / 1000).toFixed(2)),
       peakIn5s: Number(peak.toFixed(3)),
       downloadedMB: MB(sum(forPlay)),
-      audioEngineMB: of((path) => path.startsWith('/audio/')),
-      soundFontMB: of((path) => path.startsWith('/sound/')),
-      engineMB: of((path) => path.startsWith('/engine/')),
-      dataMB: of((path) => path.startsWith('/res/')),
+      audioEngineMB: of((path) => path.includes('/audio/')),
+      soundFontMB: of((path) => path.includes('/sound/')),
+      engineMB: of((path) => path.includes('/engine/')),
+      dataMB: of((path) => path.includes('/res/')),
       appKB: Number((sum(forPlay.filter((s) => s.path.startsWith('/assets/'))) / 1e3).toFixed(1)),
       wasmHeapMB: Math.round(playing.wasmHeapBytes / 1e6),
       audioHeapMB: Math.round((await page.evaluate(() => window.leveAudioHeap())) / 1e6),
@@ -577,9 +577,9 @@ for (const score of scores) {
       fileMB: MB(readFileSync(file).length),
       clickToFileS: Number((exportMs / 1000).toFixed(2)),
       downloadedMB: MB(sum(forExport)),
-      audioEngineMB: of((path) => path.startsWith('/audio/')),
-      soundFontMB: of((path) => path.startsWith('/sound/')),
-      videoMB: of((path) => path.startsWith('/video/')),
+      audioEngineMB: of((path) => path.includes('/audio/')),
+      soundFontMB: of((path) => path.includes('/sound/')),
+      videoMB: of((path) => path.includes('/video/')),
       appKB: Number((sum(forExport.filter((s) => s.path.startsWith('/assets/'))) / 1e3).toFixed(1)),
       appFiles: forExport.filter((s) => s.path.startsWith('/assets/')).map((s) => basename(s.path)),
       peakWhileExportingMB: peakMB,
@@ -630,10 +630,11 @@ for (const score of scores) {
     await page.waitForTimeout(1000);
     released.playingAgainAfterGarbageCollectionMB = await pageProcessMB(browser);
   }
-  const app = sent.filter((s) => !s.path.startsWith('/engine/') && !s.path.startsWith('/res/'));
-  const engine = sent.filter((s) => s.path.startsWith('/engine/'));
-  const atStart = sent.slice(0, beforeScore).filter((s) => s.path.startsWith('/res/'));
-  const forScore = sent.slice(beforeScore).filter((s) => s.path.startsWith('/res/'));
+  // (item L29: in the folder of its hash, /v/<hash>/engine/…)
+  const app = sent.filter((s) => !s.path.includes('/engine/') && !s.path.includes('/res/'));
+  const engine = sent.filter((s) => s.path.includes('/engine/'));
+  const atStart = sent.slice(0, beforeScore).filter((s) => s.path.includes('/res/'));
+  const forScore = sent.slice(beforeScore).filter((s) => s.path.includes('/res/'));
   console.log(
     JSON.stringify({
       score: basename(score),

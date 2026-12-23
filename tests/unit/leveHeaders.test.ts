@@ -22,7 +22,7 @@ describe('the rules, read as Cloudflare Pages does', () => {
 });
 
 describe("the app's security headers", () => {
-  const paths = ['/', '/index.html', '/no-such-page', '/404.css', '/manifest.webmanifest', '/assets/main-x.js', '/assets/engineStart.worker-x.js', '/engine/leve_engine.wasm', '/res/manifest.json', '/sound/x/y.bin', '/audio/MuseAudio.js', '/video/leve_video.mjs'];
+  const paths = ['/', '/index.html', '/no-such-page', '/404.css', '/manifest.webmanifest', '/assets/main-x.js', '/assets/engineStart.worker-x.js', '/v/0a1b2c/engine/leve_engine.wasm', '/v/0a1b2c/res/manifest.json', '/sound/x/y.bin', '/v/0a1b2c/audio/MuseAudio.js', '/v/0a1b2c/video/leve_video.mjs'];
   it('are on every answer, once each', () => {
     for (const path of paths) {
       const headers = headersFor(rules, path);
@@ -44,7 +44,8 @@ describe("the app's security headers", () => {
   });
   it('let nothing inline run, and only Analytics and the conversion service come from another address', () => {
     for (const path of paths) for (const sources of Object.values(policy(path))) expect(sources).not.toContain("'unsafe-inline'");
-    expect(policy('/')['script-src']).toEqual(["'self'", 'blob:', "'unsafe-eval'", 'https://www.googletagmanager.com/gtag/js']);
+    // (item L29: but the page's own first script, whose hash the build puts there)
+    expect(policy('/')['script-src']).toEqual(["'self'", "'sha256-guard'", 'blob:', "'unsafe-eval'", 'https://www.googletagmanager.com/gtag/js']);
     // (item L23c: File > Convert file… talks to the service of item L23b, and to nothing else)
     expect(policy('/')['connect-src'].filter((source) => source !== "'self'")).toEqual([
       'https://*.google-analytics.com',

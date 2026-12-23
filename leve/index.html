@@ -399,6 +399,14 @@
       <div class="dlg-progress" data-busy aria-hidden="true"><span></span></div>
       <button class="btn" type="button" id="slow-open-cancel" data-t="cancel"></button>
     </section>
+    <section class="slow-open notice" id="notice" aria-labelledby="notice-text" hidden>
+      <div class="slow-open-words" role="alert">
+        <p class="slow-open-head" id="notice-text"></p>
+        <p class="slow-open-hint" id="notice-hint"></p>
+      </div>
+      <div class="dlg-progress" data-busy aria-hidden="true"><span></span></div>
+      <div class="notice-acts"><button class="btn" type="button" id="notice-close" data-t="notNow"></button><button class="btn primary" type="button" id="notice-go"></button></div>
+    </section>
     <p id="print-note" data-t="printNote"></p>
     <input id="file" type="file" hidden />
     <script type="module" src="./src/boot.ts"></script>

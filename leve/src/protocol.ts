@@ -1819,12 +1819,18 @@ export interface RasterizedMessage {
  *  of MuseScore's tests) and the worker started a clean one in its place (item L4k): it has no score open, and the
  *  audio engine is no longer linked to it. With `download`, what broke it was a download it waited for that failed
  *  (item L4o). */
+/** `missing`: a file the worker downloads for the request did not come (item L29); the engine is as it was. */
 /** `readError`: the engine did not open the file (leve_open gave 0), with what its importer or the reader of .mscz files
  *  said ('' when it said nothing), for the desktop's window for a file it cannot read (item L4c); `readCode`, the code
  *  it said that with (engravingerrors.h's Err, by which the desktop picks the window, item L4o3). */
 export type EngineResponse =
   | { id: number; ok: true; result: unknown }
-  | { id: number; ok: false; error: string; restarted?: true; download?: true; readError?: string; readCode?: number };
+  | { id: number; ok: false; error: string; restarted?: true; download?: true; missing?: true; readError?: string; readCode?: number };
+
+/** Item L29: the worker's own script did not come (engineStart.worker.ts), so there is no engine to answer. */
+export interface MissingEvent {
+  event: 'missing';
+}
 
 /** The file suffixes the engine opens: MuseScore's own files and the importers in tools/leve/engine/main.cpp
  *  (initReaders), with the suffixes each MuseScore module registers. */
@@ -1854,7 +1860,8 @@ export const EMPTY_SELECTION = 'EmptySelection';
 /** A file name's suffix, in lower case ("score.MXL" gives "mxl"; "score.mscz~" gives "mscz~"). */
 export const suffixOf = (name: string): string => name.toLowerCase().match(/\.([a-z0-9]+~?)$/)?.[1] ?? '';
 
-/** What the build puts at res/manifest.json (tools/leve/manifest.mjs). */
+/** What the build puts at v/<its hash>/res/manifest.json (tools/leve/manifest.mjs, leve/vite.config.ts); each file of the
+ *  lists below is in the folder of its hash too (item L29). */
 export interface ResManifest {
   engine: string;
   /** The engine's parts (engine/leve_engine.<part>.wasm, item L4d): the importers, the exporters and playback. */

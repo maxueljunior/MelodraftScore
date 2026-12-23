@@ -7,6 +7,7 @@
 // mute of a hidden instrument when the Layout panel hides or shows one, and Braille's when the Braille panel starts
 // or OK keeps them.
 import { OUTPUT_STORE } from './audioOutputs';
+import { PREFS_STORE } from './languages';
 
 /** ZoomType (notationtypes.h): Percentage, PageWidth, WholePage, TwoPages. */
 export type ZoomType = 0 | 1 | 2 | 3;
@@ -217,7 +218,7 @@ const NOTE_INPUT_SWITCHES = [
   'midiUseRemoteControl',
 ] as const;
 
-const STORE = 'leve.prefs.app';
+const STORE = PREFS_STORE;
 
 /** Everything the app keeps in the browser as the desktop keeps its settings, which "Reset preferences" removes
  *  (Settings::reset): Preferences > Import (importPrefs.ts), this file's settings, the audio output (audioOutputs.ts),

@@ -1,7 +1,10 @@
 # Cloudflare Pages (item L8 of docs/LEVE.md): how long the browser keeps each file.
-# Every address the app asks for in these folders is versioned: by the file name (assets/, sound/) or by ?v=<hash>
-# from res/manifest.json (engine/, res/, audio/, export/, video/). So the browser keeps them for a year without
-# asking. The page, res/manifest.json and the rest are asked again each time (an ETag answers 304 when unchanged).
+# Every address the app asks for in these folders is of one content alone: by the file name (assets/, sound/) or by the
+# folder, v/<hash>/ (the engine, its data, the audio engine and what exporting downloads: leve/vite.config.ts). So the browser
+# keeps them for a year without asking. The page and the rest are asked again each time (an ETag answers 304 when
+# unchanged). Item L29: never by ?v=<hash>, which Cloudflare Pages does not look at: at the moment of a publishing the new
+# address could get the old file, and the browser would keep it for a year. A file that is not there is 404.html, which
+# Cloudflare sends with no-store: nothing keeps it.
 #
 # No page of the app is for search engines (item L16 of docs/LEVE.md), at either of its addresses; the site, melodraft.com,
 # is another project and keeps its own rules. No Cross-Origin-Opener-Policy here: it would cut the link between the
@@ -19,7 +22,8 @@
   # (item L23f, src/tabRecorder.ts), always after a click and with the browser's own window to choose the tab.
   # screen-wake-lock the same way: a phone that locks while it waits loses its place in the line (item L27, src/convertFile.ts).
   Permissions-Policy: accelerometer=(), camera=(), display-capture=(self), geolocation=(), gyroscope=(), hid=(), idle-detection=(), local-fonts=(), magnetometer=(), payment=(), picture-in-picture=(), publickey-credentials-create=(), publickey-credentials-get=(), screen-wake-lock=(self), serial=(), usb=(), window-management=(), xr-spatial-tracking=()
-  # Nothing inline runs, neither a script nor a style. Wider than one would like, and why:
+  # Nothing inline runs, neither a script nor a style, but the page's own first script (item L29: src/guard.ts, which has to be
+  # there when the app's files are not), whose hash the build puts in script-src. Wider than one would like, and why:
   # - script-src 'unsafe-eval': a plugin is JavaScript read at run time (new Function), in the worker and, for the bindings of
   #   its window, in the page (src/qmlWindow.ts). It also lets WebAssembly compile.
   # - script-src blob: is the audio engine's script, put together by the page (src/audio.ts, item L5v).
@@ -31,7 +35,7 @@
   # - media-src blob: is the audio file chosen in File > Convert file…, whose length the browser reads from its header to
   #   say how long the conversion should take (item L23h2); it is not played.
   # This computer's servers and the tests read this same file (tools/leve/pages-headers.mjs).
-  Content-Security-Policy: default-src 'none'; script-src 'self' blob: 'unsafe-eval' https://www.googletagmanager.com/gtag/js; worker-src 'self'; style-src 'self'; img-src 'self' blob: data: https:; font-src 'self'; connect-src 'self' https://*.google-analytics.com https://www.google.com/g/collect https://convert.melodraft.com https://converter.melodraft.com; frame-src 'self'; media-src blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-guard' blob: 'unsafe-eval' https://www.googletagmanager.com/gtag/js; worker-src 'self'; style-src 'self'; img-src 'self' blob: data: https:; font-src 'self'; connect-src 'self' https://*.google-analytics.com https://www.google.com/g/collect https://convert.melodraft.com https://converter.melodraft.com; frame-src 'self'; media-src blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 
 /
   Cache-Control: no-cache
@@ -91,28 +95,12 @@
   Cache-Control: no-cache
   Cross-Origin-Embedder-Policy: require-corp
 
-/engine/*
-  Cache-Control: public, max-age=31536000, immutable
-
-/res/*
-  Cache-Control: public, max-age=31536000, immutable
-
-/res/manifest.json
-  ! Cache-Control
-  Cache-Control: no-cache
-
-/audio/*
+/v/*
   Cache-Control: public, max-age=31536000, immutable
 
 /sound/*
   Cache-Control: public, max-age=31536000, immutable
   Content-Type: text/plain
-
-/export/*
-  Cache-Control: public, max-age=31536000, immutable
-
-/video/*
-  Cache-Control: public, max-age=31536000, immutable
 
 # Item L23a5: homr's models (File > Convert file… on a computer, L23a4) are .onnx files, and Cloudflare does not compress
 # application/octet-stream (measured on the published address: 103.4 MiB for the first visit). Called text/plain they are

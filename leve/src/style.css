@@ -111,6 +111,10 @@ h2,
 p {
   margin: 0;
 }
+/* (no word alone on the last line) */
+p {
+  text-wrap: pretty;
+}
 /* Item L13: no double-tap zoom anywhere (a key tapped twice is two taps); the browser's pinch zoom stays outside the
    score, for whoever needs the page larger. Elements that set their own touch-action keep it. */
 * {
@@ -1352,6 +1356,8 @@ body.dropping .drop {
 }
 .home-in {
   max-width: 1040px;
+  /* (its last lines scroll clear of the slip that stays: item L29) */
+  padding-bottom: calc(var(--notice, 0px) + min(24px, var(--notice, 0px)));
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -1703,12 +1709,12 @@ body.mnemonics .menubar u {
   margin: 4px 0;
 }
 
-/* Messages: over the bands under the score (--dock, their height: Drumset tools, the piano keyboard and the Timeline)
-   and the slip of a conversion (--slip, convertTray.ts) */
+/* Messages: over the bands under the score (--dock, their height: Drumset tools, the piano keyboard and the Timeline),
+   the slip of a conversion (--slip, convertTray.ts) and the one that stays (--notice, notice.ts) */
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(48px + var(--dock, 0px) + var(--slip, 0px));
+  bottom: calc(48px + var(--dock, 0px) + var(--slip, 0px) + var(--notice, 0px));
   z-index: 30;
   max-width: min(520px, calc(100vw - 32px));
   padding: 10px 14px;
@@ -1729,7 +1735,7 @@ body.mnemonics .menubar u {
 .slow-open {
   position: fixed;
   left: 50%;
-  bottom: calc(48px + var(--dock, 0px) + var(--slip, 0px));
+  bottom: calc(48px + var(--dock, 0px) + var(--slip, 0px) + var(--notice, 0px));
   z-index: 31;
   width: min(480px, calc(100vw - 32px));
   display: grid;
@@ -1754,6 +1760,7 @@ body.mnemonics .menubar u {
   margin: 0;
   font-weight: 800;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .slow-open-hint {
   margin: 4px 0 0;
@@ -1762,6 +1769,25 @@ body.mnemonics .menubar u {
 }
 .slow-open .dlg-progress {
   align-self: center;
+}
+/* Item L29: the same slip, which stays while it is true (notice.ts): the engine has not arrived, or the site no longer has
+   this page's version. The band while it only waits, the buttons when there is something to press. */
+.notice {
+  --notice: 0px;
+}
+.notice .dlg-progress,
+.notice-acts {
+  grid-column: 1 / -1;
+}
+.notice:not([data-busy]) .dlg-progress,
+.notice[data-busy] .notice-acts {
+  display: none;
+}
+.notice-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 @keyframes slow-open-in {
   from {
@@ -1863,7 +1889,7 @@ body.mnemonics .menubar u {
   position: absolute;
   inset: 0 auto 0 0;
   width: 100%;
-  background: var(--jacket);
+  background: var(--accent-ink);
   transform: scaleX(0);
   transform-origin: left;
   transition: transform 0.2s var(--ease);
@@ -1872,7 +1898,8 @@ body.mnemonics .menubar u {
   width: 30%;
   transform: none;
   transition: none;
-  animation: dlg-progress 1.2s var(--ease) infinite;
+  /* (at one speed: with --ease the band was empty half of the time) */
+  animation: dlg-progress 1.4s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .dlg-progress[data-busy] > span {
@@ -2745,9 +2772,9 @@ body.mnemonics .menubar u {
     padding-left: 10px;
   }
   /* (over the keys, a message would hide them: it shows above the score's bottom instead) */
-  body:has(.app[data-writing]) .toast {
+  body:has(.app[data-writing]) :is(.toast, .notice) {
     bottom: auto;
-    top: calc(116px + var(--slip, 0px));
+    top: calc(116px + var(--slip, 0px) + var(--notice, 0px));
   }
   .app[data-area='home'] {
     grid-template:
@@ -2806,7 +2833,7 @@ body.mnemonics .menubar u {
   }
   .toast,
   .slow-open {
-    bottom: calc(76px + var(--dock, 0px) + var(--slip, 0px));
+    bottom: calc(76px + var(--dock, 0px) + var(--slip, 0px) + var(--notice, 0px));
   }
 }
 
@@ -2873,12 +2900,12 @@ body.mnemonics .menubar u {
   }
   .toast,
   .slow-open {
-    bottom: calc(12px + var(--dock, 0px) + var(--slip, 0px));
+    bottom: calc(12px + var(--dock, 0px) + var(--slip, 0px) + var(--notice, 0px));
   }
   /* (over the keys, a message would hide them) */
-  body:has(.app[data-writing]) .toast {
+  body:has(.app[data-writing]) :is(.toast, .notice) {
     bottom: auto;
-    top: calc(108px + var(--slip, 0px));
+    top: calc(108px + var(--slip, 0px) + var(--notice, 0px));
   }
 }
 /* (the narrow ones: Export without its word, which the score's name needs more) */

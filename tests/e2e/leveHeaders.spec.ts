@@ -1,7 +1,7 @@
 // Item L19 of docs/LEVE.md: the security headers the app is published with (leve/public/_headers), in the browser: what the
 // policy has to let through in the three engines, and what it has to stop. The rest of the app runs under the same headers
 // in leve.spec.ts, leveMoving.spec.ts and leveConsent.spec.ts, where anything blocked is an error (leveCsp.ts).
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +9,7 @@ import { chromium, expect, firefox, test, webkit, type BrowserType, type Page } 
 import { preview, type PreviewServer } from 'vite';
 import { headerComplaint } from './leveCsp';
 
+const DIST = process.env.LEVE_OUT || 'dist-leve';
 const SCORE = 'tests/fixtures/playback/repeats.mscz';
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
 
@@ -107,7 +108,7 @@ for (const type of [chromium, firefox, webkit]) {
     expect(await page.evaluate(() => [...document.styleSheets[0].cssRules].some((rule) => rule.cssText.startsWith('@page')))).toBe(false);
 
     // The audio engine: its script from memory (blob:), and its WebAssembly compiled in the worklet
-    if (existsSync('dist-leve/audio/MuseAudio.js') && (await page.evaluate(() => typeof AudioWorkletNode === 'function'))) {
+    if (readdirSync(`${DIST}/v`).some((hash) => existsSync(`${DIST}/v/${hash}/audio/MuseAudio.js`)) && (await page.evaluate(() => typeof AudioWorkletNode === 'function'))) {
       await page.locator('#score').focus();
       await page.keyboard.press('Space');
       await expect(page.getByRole('button', { name: /^Pause/ }).first()).toBeVisible({ timeout: 60_000 });

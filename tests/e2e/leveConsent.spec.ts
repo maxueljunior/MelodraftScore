@@ -16,7 +16,7 @@ import { headerComplaint } from './leveCsp';
 const APP = 'https://app.melodraft.com';
 const OLD = 'https://notavia.pages.dev';
 const SITE = 'https://melodraft.com';
-const DIST = 'dist-leve';
+const DIST = process.env.LEVE_OUT || 'dist-leve';
 const GA = 'G-M07SJB12B6';
 const SECRET = 'Zanzibarquartett';
 const REAL = process.env.REAL_GTAG === '1';
@@ -425,7 +425,7 @@ test('the events of Convert file: none before Accept, then one at the start and 
   const XML = '<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>A</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes><note><rest/><duration>4</duration></note></measure></part></score-partwise>';
   let mode: 'done' | 'failed' | 'full' | 'running' = 'done';
   const { context, page, out, errors } = await visit({
-    converter: (method, path) => {
+    converter: (_method, path) => {
       const job = { id: 'a'.repeat(22), engine: 'homr', units: 1, estimate_s: 1, ahead: 0, wait_s: 0, elapsed_s: 1 };
       if (path === '/health') return { body: { ok: true, queued: 0, running: 0 } };
       if (path.endsWith('/result')) return { body: XML };

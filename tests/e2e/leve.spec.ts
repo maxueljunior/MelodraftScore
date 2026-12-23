@@ -1,7 +1,7 @@
 // The light version (leve/, docs/LEVE.md): the engine in a page, inside the app's shell. Serves the built page
 // (dist-leve/) itself, so it runs both with `npm run test:leve` and inside `npm run test:e2e`.
 import { execSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { chromium, expect, firefox, webkit, type Locator, type Page } from '@playwright/test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
@@ -90,6 +90,14 @@ const SVG_TEXTAREA_SCRIPTS = 'tests/fixtures/canvas/svg-textarea-scripts.mscz';
 const SVG_TEXTAREA_INDIC = 'tests/fixtures/canvas/svg-textarea-indic.mscz';
 const SVG_EFFECTS = 'tests/fixtures/canvas/svg-effects.mscz';
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
+// (LEVE_OUT: another build, as leve/vite.config.ts)
+const DIST = process.env.LEVE_OUT || 'dist-leve';
+/** Whether the build has a file of those it puts in the folder of their hash (item L29: v/<hash>/<path>). */
+const built = (path: string): boolean => existsSync(`${DIST}/v`) && readdirSync(`${DIST}/v`).some((hash) => existsSync(`${DIST}/v/${hash}/${path}`));
+/** The files asked for, each named once (item L29): the app fetches a piece, again if it does not come, and then runs it,
+ *  which the browser lists as another request, answered by its cache. That the server sends it once, levePublish.spec.ts
+ *  counts. */
+const once = (files: string[]): string[] => [...new Set(files)];
 // A browser already on the machine, when Playwright's own download is not there (as in tools/leve/render.mjs).
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
 
@@ -107,7 +115,7 @@ test.describe('light version', () => {
   let url = '';
   test.beforeAll(async () => {
     test.setTimeout(180_000);
-    if (!existsSync('dist-leve/index.html')) execSync('npm run build:leve', { stdio: 'inherit' });
+    if (!existsSync(`${DIST}/index.html`)) execSync('npm run build:leve', { stdio: 'inherit' });
     server = await preview({ configFile: 'leve/vite.config.ts', preview: { port: 4175, strictPort: false, open: false } });
     url = server.resolvedUrls!.local[0];
   });
@@ -963,7 +971,7 @@ test.describe('light version', () => {
     await expect(pane).toContainText('Não foi possível mostrar o original. A partitura não é afetada.');
 
     // A PDF, drawn by PDFium: its second page, and the first tab with its photo again
-    if (existsSync('dist-leve/homr/pdfium.wasm')) {
+    if (existsSync(`${DIST}/homr/pdfium.wasm`)) {
       await convert({ name: 'duas.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf) }, xml(true));
       await expect(pane.locator('.or-page')).toHaveCount(2);
       await expect(pane.locator('.or-page').first().locator('canvas')).toHaveCount(1);
@@ -2254,7 +2262,7 @@ test.describe('light version', () => {
       await expect(page.getByRole('img', { name: /^Página 1 de/ })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
       const resources = (await engineStats(page)).resources;
       for (const one of wanted) {
-        expect(resources.filter((r) => r.name.includes(`/res/${one}?`)).map((r) => r.initiatorType)).toEqual(['fetch']);
+        expect(resources.filter((r) => r.name.endsWith(`/res/${one}`)).map((r) => r.initiatorType)).toEqual(['fetch']);
       }
       expect(resources.filter((r) => r.name.includes('/res/') && r.initiatorType === 'xmlhttprequest').map((r) => r.name)).toEqual([]);
     }
@@ -2803,7 +2811,7 @@ test.describe('light version', () => {
   // Item L3i: Preferences > Audio & MIDI. The filter's sound is proven by tools/leve/check-sound.mjs; here the page,
   // the setting kept and sent while a score plays, the buffer size once the sound has started, and Reset.
   test('Edit > Preferences > Audio & MIDI: the warmer sound kept and used while playing, the rest switched off', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     const openPrefs = async () => {
       await page.getByRole('menuitem', { name: 'Editar' }).click();
@@ -3518,7 +3526,7 @@ test.describe('light version', () => {
     expect(text).toMatch(/\/BaseFont\/[A-Z]{6}\+MuseJazzText/);
     expect(text).toMatch(/\/BaseFont\/[A-Z]{6}\+Bravura/);
     expect(text).toContain('/Title<FEFF0074007200690075006d00700068>');
-    expect(requested.filter((path) => path.includes('/export/')).sort()).toEqual(['/export/leve_hb.mjs', '/export/leve_hb.wasm']);
+    expect(once(requested.filter((path) => path.includes('/export/')).map((path) => path.replace(/^\/v\/\w+/, ''))).sort()).toEqual(['/export/leve_hb.mjs', '/export/leve_hb.wasm']);
     await expect(page.locator('#toast')).toHaveText('triumph.pdf foi para os downloads.');
 
     // PNG: one image per page, named as the desktop names them, at the chosen resolution.
@@ -3557,7 +3565,7 @@ test.describe('light version', () => {
     expect(svg.indexOf('class="StaffLines"')).toBeLessThan(svg.search(/class="(?!StaffLines|")/));
     expect(svg).not.toMatch(/^<(path|polyline)(?! class=)/m);
     // FreeType comes only now, for the glyphs' points (item L6l2): the PDF did not download it.
-    expect(requested.filter((path) => path.includes('/export/')).sort()).toEqual([
+    expect(once(requested.filter((path) => path.includes('/export/')).map((path) => path.replace(/^\/v\/\w+/, ''))).sort()).toEqual([
       '/export/leve_ft.mjs',
       '/export/leve_ft.wasm',
       '/export/leve_hb.mjs',
@@ -3768,7 +3776,7 @@ test.describe('light version', () => {
     expect(decoders).toEqual([]);
     await page.locator('#file').setInputFiles('tests/fixtures/canvas/qt-images.mscz');
     await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
-    expect(decoders).toHaveLength(2);
+    expect(once(decoders)).toHaveLength(2);
 
     const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
     const dialog = page.getByRole('dialog', { name: 'Exportar' });
@@ -5142,7 +5150,7 @@ test.describe('light version', () => {
 
   // Item L6c: the audio formats, written by the audio engine (offline, with the score's mixer), which comes only now.
   test('File > Export of audio: WAV and MP3 with their settings, the sound got ready for it, the mixer in the file', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
     await context.addInitScript(() => {
       delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
@@ -5234,7 +5242,7 @@ test.describe('light version', () => {
   });
 
   test('File > Export > MP4 video: the settings page, the encoder downloaded only then, and the video with its sound', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/video/leve_video.wasm'), 'the video encoder is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('video/leve_video.wasm'), 'the video encoder is not built (bash tools/leve/setup.sh)');
     test.setTimeout(600_000);
     const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
     await context.addInitScript(() => {
@@ -5248,7 +5256,7 @@ test.describe('light version', () => {
     // The encoder's worker downloads most of it: the requests are listened to (the page's own record has not the worker's).
     const requested: string[] = [];
     context.on('request', (request) => requested.push(new URL(request.url()).pathname));
-    const video = async () => requested.filter((p) => /\/video\//.test(p));
+    const video = async () => once(requested.filter((p) => /\/video\//.test(p)));
     expect(await video()).toEqual([]);
     const dialog = page.getByRole('dialog', { name: 'Exportar' });
     await page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true }).click();
@@ -5271,7 +5279,7 @@ test.describe('light version', () => {
     await expect(page.locator('#toast')).toHaveText('real-hide-off.mp4 foi para os downloads.');
     expect((await video()).map((p) => p.replace(/^.*\/video\//, '')).sort()).toEqual(['MuseSans-Medium.ttf', 'leve_video.mjs', 'leve_video.wasm', 'video_made_with.mp4']);
     // L47 of docs/LANDING.md: the clip at the end is the repository's, "Made with Melodraft", not one left in .cache/leve
-    const clip = await (await page.request.get(new URL('video/video_made_with.mp4', url).href)).body();
+    const clip = await (await page.request.get(new URL(requested.find((p) => p.endsWith('/video/video_made_with.mp4'))!, url).href)).body();
     expect(clip.equals(readFileSync('tools/leve/video/video_made_with.mp4'))).toBe(true);
 
     // The MP4's boxes, as the real app's video of this score (ffprobe): an H.264 track of 1920×1080 with 336 frames at
@@ -5844,7 +5852,7 @@ test.describe('light version', () => {
   });
 
   test('plays a score: sound comes out, the cursor moves, Space pauses, the speed changes the tempo', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     await page.locator('#file').setInputFiles(SECOND);
     await expect(page.locator('#score')).toHaveAttribute('data-pages', '1', { timeout: 60_000 });
@@ -5861,7 +5869,7 @@ test.describe('light version', () => {
     // The audio engine's three scripts, the sound font's index, and only the pieces of the font this piano needs
     // (item L5d): never the whole font.
     const played = await soundFiles();
-    expect(played.filter((path) => path.startsWith('/audio/'))).toHaveLength(3);
+    expect(played.filter((path) => path.includes('/audio/'))).toHaveLength(3);
     expect(played.filter((path) => path.endsWith('/index.json'))).toHaveLength(1);
     const pieces = played.filter((path) => path.endsWith('.bin')).length;
     expect(pieces).toBeGreaterThan(1);
@@ -5936,7 +5944,7 @@ test.describe('light version', () => {
   });
 
   test("plays with the score's saved mixer: the tracks muted in its audiosettings.json are silent", async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     // The loudest sample over two seconds of playing.
     const loudest = async () => {
@@ -6180,7 +6188,7 @@ test.describe('light version', () => {
 
   // Item L5f: the Mixer panel. The changes reach the sound while it plays, and are saved with the score.
   test('the Mixer panel: mute and volume change the sound at once, and are saved with the score', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
     await context.addInitScript(() => {
       delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
@@ -6254,7 +6262,7 @@ test.describe('light version', () => {
   // Item L5l: the Layout panel's eye. Hiding an instrument is an undoable change of the score (with its staff, as the
   // desktop), mutes its tracks with Preferences > Audio & MIDI's option on, pauses when nothing is shown, and is saved.
   test('the Layout panel: the eye hides an instrument and mutes it, Undo shows it, and the score is saved as the desktop saves it', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
     await context.addInitScript(() => {
       delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
@@ -6879,7 +6887,7 @@ test.describe('light version', () => {
     const row = (list: Locator, name: string | RegExp) => list.locator('.inst-row', { has: page.locator('.inst-name', { hasText: name }) });
     const names = (list: Locator) => list.locator('.inst-name').allTextContents();
     // At first: Common, the first family, the score's instruments and its order, "(Customized)"
-    expect(namesFiles.map((u) => /instruments\.(\w+)\.data/.exec(u)?.[1])).toEqual(['pt']);
+    expect(once(namesFiles).map((u) => /instruments\.(\w+)\.data/.exec(u)?.[1])).toEqual(['pt']);
     await expect(row(lists().families, 'Madeiras')).toHaveAttribute('aria-selected', 'true');
     await expect.poll(() => names(lists().score)).toEqual(['Flute', 'Violoncello']);
     await expect(dialog.getByRole('combobox', { name: 'Ordem:' })).toHaveValue(/\d+/);
@@ -6925,7 +6933,7 @@ test.describe('light version', () => {
     await dialog.getByRole('button', { name: 'OK' }).click();
     await expect(dialog).toBeHidden();
     await expect.poll(order).toEqual(['Andamento', 'Clarinete', 'Violoncello']);
-    expect(namesFiles.length).toBe(1);
+    expect(once(namesFiles)).toHaveLength(1);
     expect(main(await save())).toBe(main(real('real-pt-replace.mscz')));
     await context.close();
   });
@@ -6951,7 +6959,7 @@ test.describe('light version', () => {
     const shownTab = page.locator('[role="tab"][aria-selected="true"]');
     await expect(shownTab).toHaveText('mixer');
     await openShort(page, 'tests/fixtures/import-names/instrument_channels.mid');
-    expect(namesFiles).toEqual(['pt']);
+    expect(once(namesFiles)).toEqual(['pt']);
     // NotationProject::displayName (item L5l15): an import shows its suffix, on the tab and in the window's title
     await expect(shownTab).toHaveText('*instrument_channels.mid');
     await expect(page).toHaveTitle('*instrument_channels.mid – Melodraft');
@@ -6976,7 +6984,7 @@ test.describe('light version', () => {
         .replace(/<metaTag name="(platform|creationDate)">[^<]*<\/metaTag>/g, '');
     const real = unzipSync(readFileSync('tests/fixtures/import-names/real-pt-instrument_channels.mid.mscz'));
     expect(main(unzipSync(readFileSync(await download.path())))).toBe(main(real));
-    expect(namesFiles).toEqual(['pt']);
+    expect(once(namesFiles)).toEqual(['pt']);
     // Saved as a .mscz, it is no longer newly created (markAsSaved): the suffix goes
     await expect(shownTab).toHaveText('instrument_channels');
     await expect(page).toHaveTitle('instrument_channels – Melodraft');
@@ -7006,7 +7014,7 @@ test.describe('light version', () => {
     await expect(page.locator('#recent .rec-name')).toHaveText(['reunion']);
     expect(namesFiles).toEqual([]);
     await openShort(page, 'tests/fixtures/import-names/ms1-flute.mscz');
-    expect(namesFiles).toEqual(['pt']);
+    expect(once(namesFiles)).toEqual(['pt']);
     await page.locator('#score').focus();
     const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
     const main = (files: Record<string, Uint8Array>) =>
@@ -7075,7 +7083,7 @@ test.describe('light version', () => {
   // Item L5l3: an instrument removed while the score plays leaves the audio engine and the mixer (PlaybackController's
   // removeTrack, on the playback model's trackRemoved); the other goes on playing, and Undo brings its track back.
   test('the Layout panel: an instrument removed while playing leaves the mixer, and the other plays on', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR' });
     const page = await context.newPage();
     await start(page);
@@ -7102,7 +7110,7 @@ test.describe('light version', () => {
   // Item L5v: once nothing played for a while, the audio engine goes (its WebAssembly memory comes back only so), and
   // the next Play links a new one, which goes on from where it paused, with the mixer, the speed and the loop.
   test('the audio engine goes once nothing plays for a while; the next Play goes on from the pause with the mixer, speed and loop', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR' });
     // A second and a half without playing, instead of a minute.
     await context.addInitScript(() => Object.assign(window, { leveAudioIdleMs: 1500 }));
@@ -7176,7 +7184,7 @@ test.describe('light version', () => {
   // browser's devices, the microphone permission and setSinkId are made up here (a real second output is not on the
   // machine that runs the tests), and every setSinkId is recorded.
   test('Preferences > Audio & MIDI > Audio device: the microphone asked when the box opens, the output chosen plays at once, also after the audio engine was let go, and an output unplugged goes back to the default', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR' });
     await context.addInitScript(() => {
       // (only in the page)
@@ -7388,7 +7396,7 @@ test.describe('light version', () => {
   };
 
   test('Preferences > Audio & MIDI > MIDI input and output: connected at start, chosen at once and kept by OK, a key heard on the first instrument and sent with what plays to the MIDI output', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR' });
     await context.addInitScript(fakeMidiScript, { permission: 'granted' });
     const page = await context.newPage();
@@ -7726,7 +7734,7 @@ test.describe('light version', () => {
 
     // Audio, of a score with notes and no parts made (Flute and Cello): the Flute part, not made yet, is made for the
     // export only, with the Cello muted (initNotationSoloMuteState), so its WAV has less in it than the score's.
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await openShort(page, 'tests/fixtures/audio-midi/real-hide-off.mscz');
     await button.click();
     await expect(dialog.locator('#export-parts-list .dlg-check')).toHaveText(['Partitura principal', 'Flute', 'Violoncello']);
@@ -8383,7 +8391,7 @@ test.describe('light version', () => {
   // Item L5k: a track's sound, from the mixer's sound menu (InputResourceItem). The new sound's part of the sound font
   // is downloaded before the change reaches the audio engine; the sound is saved with the score.
   test("the Mixer panel: a track's sound changes before and while playing, and is saved with the score", async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
     await context.addInitScript(() => {
       delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
@@ -8438,7 +8446,7 @@ test.describe('light version', () => {
   // Item L5m: a channel's effects (MixerFxSection; on the web only Muse Reverb), saved with the score; and before a
   // new sound takes a track's sound flags away, MuseScore's warning (MixerChannelItem::askAboutChangingSound).
   test('the Mixer panel: Audio FX saved with the score, and the warning before a new sound takes sound flags away', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
     await context.addInitScript(() => {
       delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
@@ -8517,7 +8525,7 @@ test.describe('light version', () => {
 
   // Item L5n: the meters (VolumePressureMeter) show what the audio engine streams, and only while the panel is shown.
   test('the Mixer panel: the meters follow the sound, and cost nothing with the panel closed', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR' });
     // What the worker sends the page about the meters, and the frames the page asks for.
     await context.addInitScript(() => {
@@ -8643,7 +8651,7 @@ test.describe('light version', () => {
   });
 
   test('the loop: its markers over the score, and the playback goes back to its start', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     await openShort(page, 'tests/fixtures/playback/metronome.mscz');
     const loop = page.getByRole('button', { name: 'Repetir a reprodução' });
@@ -8697,7 +8705,7 @@ test.describe('light version', () => {
   // Item L5j: the selection, as MuseScore's view makes it, and playing with it. mixer.mscz: a flute and a cello, four
   // bars of 4/4 on one system. The flute's staff and bar lines are found in the page's pixels.
   test('the selection: a click selects a bar, Shift+click a range, the loop and "Play from selection" use it, Escape clears it', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     await openShort(page, 'tests/fixtures/playback/mixer.mscz');
     const sheet = page.locator('canvas.page').first();
@@ -8800,7 +8808,7 @@ test.describe('light version', () => {
   // keys of NotationActionController, the selection said in the status bar (in Portuguese, MuseScore's translation),
   // Shift and a drag, the note heard, and the selection kept while another tab is shown.
   test('the rest of the selection: the arrows and Shift with them, Ctrl+A, the status bar, Shift and a drag, a tab that comes back, the note heard', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     await openShort(page, 'tests/fixtures/playback/mixer.mscz');
     const status = page.locator('#status');
@@ -8921,7 +8929,7 @@ test.describe('light version', () => {
   // Item L5j3: the first element heard once the audio engine it started is ready, the lasso from one page to another,
   // and the selection of each part open put back when its score's tab comes back
   test('what was left of the selection: the first note heard, the lasso across pages, the parts\' selections when the tab comes back', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     const status = page.locator('#status');
     const ranges = page.locator('.sel-range');
@@ -9247,7 +9255,7 @@ test.describe('light version', () => {
   // model made at the first Play follows the score: PlaybackModel's changesChannel, sent at the next Play); undone, the
   // rests are silent again (tools/leve/check-playback.mjs, part 22, compares every note sent with the score saved)
   test('what was written is heard, and Play after writing plays the new notes; undone, silence again', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     // 100 bars of rests: the first Play, before writing, is silent
     await openShort(page, 'tests/fixtures/note-input/base.mscz');
@@ -9289,7 +9297,7 @@ test.describe('light version', () => {
   // clicks the metronome, switched on for 500 ms (tools/leve/check-input-preview.mjs compares the preview's line and the
   // pitch heard with the note written)
   test('by duration: the pitch chosen drawn at the cursor and heard; the real-time advance clicks the metronome', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     await openShort(page, 'tests/fixtures/note-input/base.mscz');
     await playAndWait(page);
@@ -9539,6 +9547,19 @@ test.describe('light version', () => {
       await page.keyboard.press('Control+z');
       await expect(undo).not.toHaveAttribute('title', name);
     }
+    // A key right after an Undo, before the engine has said what is selected, is done too (item L29)
+    await page.keyboard.press('x');
+    await expect(undo).toHaveAttribute('title', /Inverter direção/);
+    await undo.evaluate((undone) => {
+      new MutationObserver((_, watch) => {
+        watch.disconnect();
+        document.body.dataset.undone = '';
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'KeyX', bubbles: true, cancelable: true }));
+      }).observe(undone, { attributes: true, attributeFilter: ['title'] });
+    });
+    await page.keyboard.press('Control+z');
+    await expect(page.locator('body')).toHaveAttribute('data-undone', '');
+    await expect(undo).toHaveAttribute('title', /Inverter direção/);
     // Alt and a digit opened no menu
     await expect(page.getByRole('menu')).toHaveCount(0);
     await button('add-marcato').click();
@@ -11908,10 +11929,12 @@ test.describe('light version', () => {
     await page.keyboard.press('Control+ArrowRight');
     await page.keyboard.press('Control+ArrowRight');
     await idle();
-    for (let k = 0; k < 6 && !(await section.isVisible()); k += 1) {
+    // (by the status bar, which leveIdle waits for: the panel asks the engine after it, and a look at it at once walked past)
+    for (let k = 0; k < 6 && !(await page.locator('#status').textContent())?.startsWith('Afinação de cordas'); k += 1) {
       await page.keyboard.press('Alt+ArrowRight');
       await idle();
     }
+    await expect(section).toBeVisible();
     await expect(section.locator('h3')).toHaveText('Instrumentos de cordas trastejadas');
     const edit = page.locator('#props-edit-strings');
     await expect(edit).toHaveText('Editar cordas');
@@ -13151,7 +13174,7 @@ test.describe('light version', () => {
     await start(page);
     const status = page.locator('#status');
     await openShort(page, 'tests/fixtures/braille/lyrics-tables.mscz');
-    const downloaded = async (name: string) => (await engineStats(page)).resources.some((r) => r.name.includes(`/res/braille/${name}?`));
+    const downloaded = async (name: string) => (await engineStats(page)).resources.some((r) => r.name.endsWith(`/res/braille/${name}`));
     const openPrefs = async () => {
       await page.getByRole('menuitem', { name: 'Editar' }).click();
       await page.getByRole('menuitem', { name: 'Preferências…' }).click();
@@ -13301,7 +13324,7 @@ test.describe('light version', () => {
   });
 
   test('the metronome and the count-in sound over rests, with nothing more downloaded', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     // Only rests: nothing sounds without the metronome.
     await openShort(page, 'tests/fixtures/playback/metronome.mscz');
@@ -13344,7 +13367,7 @@ test.describe('light version', () => {
   });
 
   test('the playback settings: repeats, chord symbols, and the score panned with the cursor', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     // Without repeats the score is shorter: 4 bars fewer at 120, 8 s.
     await openShort(page, SECOND);

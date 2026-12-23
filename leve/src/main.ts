@@ -89,9 +89,17 @@ import {
   type Plugin,
   type PluginAction,
 } from './plugins';
+import { engineAwaited, engineBroken, pieceNews, startNotices } from './notice';
+import { ahead, first, piecesTold } from './pieces';
+import { looksAgain } from './looksAgain';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 import type { GuideSignal } from './guide';
+
+// Item L29: from here on something can be open, and the page's guard (guard.ts) no longer loads the page again: a piece that
+// does not come is asked for again here, and said (pieces.ts, notice.ts)
+window.leveGuard?.started();
+piecesTold((news) => void pieceNews(news));
 
 /** MuseScore's zoom steps (NotationConfiguration::possibleZoomPercentageList), the first and last its limits
  *  (NotationViewInputController::setZoom). */
@@ -138,6 +146,27 @@ const setStatus = (text: string) => {
 const engine = new EngineClient();
 document.body.dataset.engine = 'starting';
 setStatus(t('starting'));
+/** The engine did not start: said in the slip that stays (notice.ts), as nothing opens without it; why, in the status line
+ *  and in the browser's console. */
+function engineDidNotStart(error: unknown): void {
+  document.body.dataset.engine = 'failed';
+  setStatus(t('engineFailed', error instanceof Error ? error.message : String(error)));
+  console.error('the engine did not start:', error);
+  engineBroken();
+}
+startNotices({
+  engine,
+  tell,
+  untell: (texts) => {
+    if (texts.includes(toast.textContent ?? '')) toast.textContent = '';
+  },
+  engineAsked: (coming) => {
+    document.body.dataset.engine = coming ? 'starting' : 'failed';
+    setStatus(t(coming ? 'starting' : 'engineMissing'));
+  },
+  keep: autosaveTick,
+  focus: () => (current ? desk : $('#new-score')).focus({ preventScroll: true }),
+});
 /** With #log at the end of the address, the engines' own logs go to the browser's console. */
 const LOG = location.hash === '#log';
 /** Preferences > Score's styles for full score and for parts go to the engine as it starts, as the desktop reads
@@ -191,12 +220,7 @@ ready.then(
     document.body.dataset.engine = 'ready';
     if (statusLine.textContent === t('starting')) setStatus(t('ready'));
   },
-  (error: unknown) => {
-    document.body.dataset.engine = 'failed';
-    const text = t('engineFailed', error instanceof Error ? error.message : String(error));
-    setStatus(text);
-    tell(text);
-  },
+  engineDidNotStart,
 );
 
 /** Each font file is registered once, under the family the score asks for; drawing waits for it. */
@@ -736,12 +760,14 @@ async function openFile(
       tell(text);
       return;
     }
-    if (engineRestarted(error) && engineDownloadFailed(error)) {
+    if (engineDownloadFailed(error)) {
       // A download the engine waited for failed (item L4o): a clean engine took its place, and the tab shown opens again
       // in it (onRestart). Not the window for a file that cannot be read: the file may open once the download comes.
       const text = t('downloadFailed', name);
       setStatus(text);
       tell(text);
+      // (one the worker needed before the engine began, item L29: the same engine, which put the tab shown aside)
+      if (!engineRestarted(error) && current) reopenCurrent();
       return;
     }
     if (engineRestarted(error)) {
@@ -913,10 +939,16 @@ const slowOpenCancel = $<HTMLButtonElement>('#slow-open-cancel');
 /** Shows the "taking long" slip while `opening` (the engine opening `name`) runs past SLOW_OPEN_MS. */
 function watchOpening<T>(opening: Promise<T>, name: string): Promise<T> {
   let running = true;
-  const timer = window.setTimeout(() => {
-    $('#slow-open-text').textContent = t('slowOpen', name);
-    slowOpen.hidden = false;
-  }, SLOW_OPEN_MS);
+  let timer = 0;
+  const watch = () => {
+    timer = window.setTimeout(() => {
+      // (item L29: while the engine is not here the opening has not begun, and another slip says so)
+      if (engineAwaited()) return watch();
+      $('#slow-open-text').textContent = t('slowOpen', name);
+      slowOpen.hidden = false;
+    }, SLOW_OPEN_MS);
+  };
+  watch();
   slowOpenCancel.onclick = () => {
     if (!running) return;
     // The slip goes at once; the request fails as cancelled, and openFile says so.
@@ -924,15 +956,7 @@ function watchOpening<T>(opening: Promise<T>, name: string): Promise<T> {
     // The focus was on Cancel, now hidden: back to the score, or the page's start
     if (current) desk.focus({ preventScroll: true });
     document.body.dataset.engine = 'starting';
-    engine.replace().then(
-      () => (document.body.dataset.engine = 'ready'),
-      (error: unknown) => {
-        document.body.dataset.engine = 'failed';
-        const text = t('engineFailed', error instanceof Error ? error.message : String(error));
-        setStatus(text);
-        tell(text);
-      },
-    );
+    engine.replace().then(() => (document.body.dataset.engine = 'ready'), engineDidNotStart);
   };
   const end = () => {
     running = false;
@@ -1197,7 +1221,7 @@ function applyShown(score: OpenScore, result: ShownNotation, before: string, was
   score.scroll = kept?.scroll ?? [0, 0];
   if (score !== current) return;
   view.show(score.sizes, score.zoom);
-  refreshSelection();
+  refreshSelection(wasShown && partShown(score) === before);
   desk.dataset.pages = String(score.sizes.length);
   desk.dataset.state = 'opening';
   desk.scrollLeft = score.scroll[0];
@@ -1273,7 +1297,7 @@ function changeParts<R extends ShownNotation>(
       score.parts = result.parts;
       takeSizes(score, result);
       view.reload(result.pages);
-      refreshSelection();
+      refreshSelection(true);
       showTitle(score);
       renderTabs();
       void engine.request('playState', {}).then(showPlay, () => {});
@@ -3244,7 +3268,6 @@ const panelEl = $('#panel');
 
 // The Mixer panel (mixer.ts) is downloaded when it first opens.
 let mixer: import('./mixer').Mixer | null = null;
-let mixerLoading: Promise<void> | null = null;
 /** The sound font's index, for the mixer's sound menus: downloaded when one first opens (playing downloads the same). */
 let soundIndex: Promise<import('./soundParts').SoundFontIndex | null> | null = null;
 const panelBody = $('#panel .p-body');
@@ -3252,7 +3275,6 @@ const panelEmpty = $('#panel .p-body .empty');
 const panelMore = $<HTMLButtonElement>('#panel-more');
 // The Layout panel (layout.ts, item L5l), downloaded when it first opens, as the Mixer.
 let layout: import('./layout').Layout | null = null;
-let layoutLoading: Promise<void> | null = null;
 /** The notation the Layout panel last asked about (its "More options" is built again for another, item L5l9). */
 let notationShown: { score: OpenScore | null; view: number; serial: number } = { score: null, view: -1, serial: 0 };
 function showLayout(): void {
@@ -3270,7 +3292,7 @@ function showLayout(): void {
 }
 /** The Layout panel made (hidden unless it is the panel open), when first needed. */
 function loadLayout(): Promise<void> {
-  return (layoutLoading ??= import('./layout').then(({ Layout }) => {
+  return first('layout', () => import('./layout').then(({ Layout }) => {
     layout = new Layout({
       engine,
       ready: async () => {
@@ -3320,7 +3342,6 @@ function refreshPanels(): void {
 // The Percussion panel (percussion.ts, item L9r10), downloaded when it first opens: the pads of the note input's
 // drumset, which write their drums as the drumset's keys do.
 let percussion: import('./percussion').Percussion | null = null;
-let percussionLoading: Promise<void> | null = null;
 function showPercussion(): void {
   const open = panel === 'percussion';
   if (percussion) percussion.el.hidden = !open;
@@ -3329,7 +3350,7 @@ function showPercussion(): void {
     void percussion.refresh();
     return;
   }
-  percussionLoading ??= import('./percussion').then(({ Percussion }) => {
+  void first('percussion', () => import('./percussion').then(({ Percussion }) => {
     percussion = new Percussion({
       engine,
       ready: drumsReady,
@@ -3371,7 +3392,7 @@ function showPercussion(): void {
     });
     panelBody.append(percussion.el);
     showPercussion();
-  });
+  }));
 }
 
 /** The engine has the score shown, with the drums' names in the app's language (Drumset::translatedName, with the
@@ -3388,7 +3409,6 @@ async function drumsReady(): Promise<boolean> {
 // Preferences > Percussion > "Use legacy percussion panel" is on; it has no button to open or close it (the desktop's
 // dock is not closable and is in no menu). It is a band under the score, on every screen.
 let drumset: import('./drumsetPanel').DrumsetPanel | null = null;
-let drumsetLoading: Promise<void> | null = null;
 let drumsetOpen = false;
 function updateDrumsetPanelVisibility(): void {
   const open = !appPrefs.useNewPercussionPanel && !!current && app.dataset.area === 'score' && inNoteInput() && !!selectionShown?.bar?.kit;
@@ -3407,7 +3427,7 @@ function updateDrumsetPanelVisibility(): void {
     void drumset.refresh();
     return;
   }
-  drumsetLoading ??= import('./drumsetPanel').then(({ DrumsetPanel }) => {
+  void first('drumset', () => import('./drumsetPanel').then(({ DrumsetPanel }) => {
     drumset = new DrumsetPanel({
       engine,
       ready: drumsReady,
@@ -3437,7 +3457,7 @@ function updateDrumsetPanelVisibility(): void {
     // (item L9k: the messages stay over the band)
     dockWatch.observe(drumset.el);
     if (drumsetOpen) void drumset.refresh();
-  });
+  }));
 }
 
 // Item L9k: View > Piano keyboard (pianoKeyboard.ts), a band under the score as the desktop's dock at the bottom, beside
@@ -3454,7 +3474,6 @@ const dockWatch = new ResizeObserver(() => {
   if (scoreNavigator?.under) height += scoreNavigator.el.offsetHeight;
   document.documentElement.style.setProperty('--dock', `${height}px`);
 });
-let pianoLoading: Promise<void> | null = null;
 let pianoOpen = false;
 let pianoMarks: PianoMarks = { keys: new Set(), other: new Set(), fromMidi: false };
 /** The selection's keys last marked: a selection state with other keys marks them (selectionChanged). */
@@ -3470,7 +3489,7 @@ function setPianoOpen(open: boolean): void {
     return;
   }
   if (!open) return;
-  pianoLoading ??= import('./pianoKeyboard').then(({ PianoKeyboard }) => {
+  void first('piano', () => import('./pianoKeyboard').then(({ PianoKeyboard }) => {
     piano = new PianoKeyboard({
       key: (key, pressed) => midiNoteInput.pianoKey(key, pressed),
       hover: (key) => pianoHover(key),
@@ -3491,7 +3510,7 @@ function setPianoOpen(open: boolean): void {
     dockWatch.observe(piano.el);
     pianoButton.setAttribute('aria-controls', 'piano');
     if (pianoOpen) piano.refresh();
-  });
+  }));
 }
 /** PianoKeyboardController::updateNotesKeys: the keys of `keys` by "MIDI input pitch" (written or sounding), marked as
  *  a MIDI key's (`fromMidi`, notesReceived) or as the selection's. */
@@ -3509,7 +3528,6 @@ function setPianoMarks(keys: PianoKeys, fromMidi: boolean): void {
 // Item L10n2: View > Timeline (timeline.ts), a band under the score as the desktop's dock at the bottom, downloaded when
 // it first opens: the meta rows and the grid of measures by staff, which selects (leve::selectionTimeline).
 let scoreTimeline: import('./timeline').Timeline | null = null;
-let timelineLoading: Promise<void> | null = null;
 let timelineOpen = false;
 const timelineButton = $<HTMLButtonElement>('#rail-timeline');
 function setTimelineOpen(open: boolean): void {
@@ -3520,7 +3538,7 @@ function setTimelineOpen(open: boolean): void {
     scoreTimeline?.setOpen(open);
     return;
   }
-  timelineLoading ??= import('./timeline').then(({ Timeline }) => {
+  void first('timeline', () => import('./timeline').then(({ Timeline }) => {
     scoreTimeline = new Timeline({
       main: view,
       load: async () => {
@@ -3546,7 +3564,7 @@ function setTimelineOpen(open: boolean): void {
     dockWatch.observe(scoreTimeline.el);
     timelineButton.setAttribute('aria-controls', 'timeline');
     scoreTimeline.setOpen(timelineOpen);
-  });
+  }));
 }
 // Item L23n: the photo or the PDF a score was converted from, next to it (original.ts), downloaded when the first one
 // has been converted. It opens with the score; the rail's button closes it and opens it again.
@@ -3683,7 +3701,6 @@ doubtsButton.addEventListener('click', () => setReviewOpen(!current?.review?.ope
 // the pages in a column), with the part in view in a rectangle; downloaded when it first opens. Shown or not is kept
 // (AppShellConfiguration::isNotationNavigatorVisible): kept shown, it is downloaded when a score is first shown.
 let scoreNavigator: import('./navigator').Navigator | null = null;
-let navigatorLoading: Promise<void> | null = null;
 function setNavigatorOpen(open: boolean): void {
   if (appPrefs.navigatorVisible !== open) {
     appPrefs = { ...appPrefs, navigatorVisible: open };
@@ -3693,7 +3710,7 @@ function setNavigatorOpen(open: boolean): void {
     scoreNavigator?.setOpen(open);
     return;
   }
-  navigatorLoading ??= import('./navigator').then(({ Navigator }) => {
+  void first('navigator', () => import('./navigator').then(({ Navigator }) => {
     scoreNavigator = new Navigator({
       main: view,
       load: (index, region) => loadPage(index, undefined, undefined, region, true),
@@ -3710,7 +3727,7 @@ function setNavigatorOpen(open: boolean): void {
     app.append(scoreNavigator.el);
     dockWatch.observe(scoreNavigator.el);
     scoreNavigator.setOpen(appPrefs.navigatorVisible);
-  });
+  }));
 }
 // (kept shown: opened with the first score shown)
 view.watch((change) => {
@@ -3774,7 +3791,6 @@ function updatePercussionPanelVisibility(selection: SelectionState, force = fals
 // The Braille panel (braille.ts, item L3f), downloaded when it first opens, with the engine's braille part and the
 // liblouis tables.
 let braille: import('./braille').Braille | null = null;
-let brailleLoading: Promise<void> | null = null;
 /** Preferences > Braille (item L3f3), as OK keeps them. */
 const braillePrefs = (): BraillePrefs => ({ table: appPrefs.brailleTable, direction: appPrefs.brailleIntervalDirection });
 function showBraille(): void {
@@ -3785,7 +3801,7 @@ function showBraille(): void {
     braille.open();
     return;
   }
-  brailleLoading ??= import('./braille').then(({ Braille }) => {
+  void first('braille', () => import('./braille').then(({ Braille }) => {
     braille = new Braille({
       engine,
       ready: async () => {
@@ -3806,7 +3822,7 @@ function showBraille(): void {
     });
     panelBody.append(braille.el);
     showBraille();
-  });
+  }));
 }
 
 // The History panel (history.ts, item L10i3), downloaded when it first opens: the undo stack of the notation shown,
@@ -3936,7 +3952,7 @@ function showPalettes(): void {
     void palettes.refresh();
     return;
   }
-  palettesLoading ??= import('./palettes').then(({ Palettes }) => {
+  palettesLoading = first('palettes', () => import('./palettes').then(({ Palettes }) => {
     palettes = new Palettes({
       engine,
       // (the engine started, with the status bar's texts: the cells' names of the engraving, such as the clefs')
@@ -3954,7 +3970,7 @@ function showPalettes(): void {
     });
     panelBody.append(palettes.el);
     showPalettes();
-  });
+  }));
 }
 /** The Palettes panel shown, once its code has come */
 async function openPalettes(): Promise<import('./palettes').Palettes | null> {
@@ -3975,7 +3991,7 @@ function showMixer(): void {
     void mixer.refresh();
     return;
   }
-  mixerLoading ??= import('./mixer').then(({ Mixer }) => {
+  void first('mixer', () => import('./mixer').then(({ Mixer }) => {
     mixer = new Mixer({
       engine,
       ready: async () => {
@@ -4018,7 +4034,7 @@ function showMixer(): void {
     });
     panelBody.append(mixer.el);
     showMixer();
-  });
+  }));
 }
 
 // The meters are drawn only while the Mixer is open in a tab on screen.
@@ -4535,9 +4551,11 @@ function selectRequest<T extends 'select' | 'selectClear' | 'selection' | 'selec
   });
 }
 
-/** The notation shown changed (another tab, a part, a change of the layout): its selection, as it is. */
-function refreshSelection(): void {
-  selectionShown = null;
+/** The notation shown changed (another tab, a part, a change of the layout): its selection, as it is. With `same`, it is the
+ *  one that was shown, after an Undo or another change of it: what was selected counts until the engine answers, or a key
+ *  pressed meanwhile that needs a selection, as Delete, would do nothing (item L29). */
+function refreshSelection(same = false): void {
+  if (!same) selectionShown = null;
   showNoteBar();
   // (the status bar shows the notation's line now: its selection's text goes over it)
   selectionInfo = '';
@@ -4982,7 +5000,7 @@ let contextAnchor: HTMLElement | null = null;
  *  menu items of their actions (the menu bar's: on, off and why); from the keyboard the first one is focused. */
 async function showContextMenu(state: ContextMenuState, x: number, y: number, keyboard: boolean): Promise<void> {
   const score = current;
-  const [{ contextMenuNodes }] = await Promise.all([import('./contextMenu'), menuDataReady]);
+  const [{ contextMenuNodes }] = await Promise.all([import('./contextMenu'), loadMenus()]);
   const data = contextMenuData;
   if (!data || !score || score !== current || app.dataset.area !== 'score') return;
   const named = (name: string): MenuEntry => data[name];
@@ -5470,7 +5488,6 @@ window.addEventListener('blur', () => {
 // --- Item L10c5: the dynamics popup (dynamicPopup.ts), downloaded with the first dynamic selected, while a dynamic is
 // selected alone or edited, out of note input and of a grip's drag
 let dynamicPopup: import('./dynamicPopup').DynamicPopup | null = null;
-let dynamicLoading: Promise<unknown> | null = null;
 /** The music font the popup's icons were drawn in */
 let dynamicFont = '';
 /** A button of the popup was used: the reply's selection is the same dynamic's (the popup keeps its page) */
@@ -5499,7 +5516,7 @@ function showDynamicPopup(changed: boolean): void {
     return;
   }
   if (!dynamicPopup) {
-    dynamicLoading ??= import('./dynamicPopup').then(({ DynamicPopup }) => {
+    void first('dynamic popup', () => import('./dynamicPopup').then(({ DynamicPopup }) => {
       dynamicPopup = new DynamicPopup({
         engine,
         fontsReady: (list) => fontsReady(list).then(() => {}),
@@ -5510,7 +5527,7 @@ function showDynamicPopup(changed: boolean): void {
         leave: () => desk.focus({ preventScroll: true }),
       });
       showDynamicPopup(true);
-    });
+    }));
     return;
   }
   if (dynamicPopup.el.parentElement !== view.pages) view.pages.append(dynamicPopup.el);
@@ -5530,7 +5547,6 @@ view.onLayout = () => {
 // the staff visibility indicator's and, item L10i12, the sound flag's and the partial tie's), downloaded with
 // the first one, while their element is selected alone, out of note input and of a grip's drag
 let elementPopup: import('./elementPopup').ElementPopup | null = null;
-let elementLoading: Promise<unknown> | null = null;
 /** A control of the popup was used: the reply's selection is the same element's */
 let elementApplied = false;
 function elementPlace(): import('./elementPopup').ElementPlace | null {
@@ -5552,7 +5568,7 @@ function showElementPopup(changed: boolean): void {
     return;
   }
   if (!elementPopup) {
-    elementLoading ??= import('./elementPopup').then(({ ElementPopup }) => {
+    void first('element popup', () => import('./elementPopup').then(({ ElementPopup }) => {
       elementPopup = new ElementPopup({
         apply: (args) => {
           elementApplied = true;
@@ -5563,7 +5579,7 @@ function showElementPopup(changed: boolean): void {
         tieClosed: (tie) => void noteAction('partial-tie-closed', tie),
       });
       showElementPopup(true);
-    });
+    }));
     return;
   }
   if (elementPopup.el.parentElement !== view.pages) view.pages.append(elementPopup.el);
@@ -5912,7 +5928,6 @@ for (const [input, code] of [
 // --- Item L10c4: Insert special characters (show-keys, Shift+F2; PaletteActionsController::toggleSpecialCharactersDialog:
 // opened only while a text is edited, closed by the same action, or by its own button), downloaded when first opened.
 let specialChars: import('./specialChars').SpecialCharacters | null = null;
-let specialLoading: Promise<unknown> | null = null;
 function toggleSpecialChars(): void {
   if (specialChars?.open) {
     specialChars.close(true);
@@ -5920,7 +5935,9 @@ function toggleSpecialChars(): void {
     return;
   }
   if (!selectionShown?.text) return;
-  specialLoading ??= import('./specialChars').then(({ SpecialCharacters }) => {
+  void first('special characters', async () => {
+    if (specialChars) return;
+    const { SpecialCharacters } = await import('./specialChars');
     specialChars = new SpecialCharacters({
       engine,
       fontsReady: (list) => fontsReady(list).then(() => {}),
@@ -5938,8 +5955,7 @@ function toggleSpecialChars(): void {
     });
     specialChars.el.classList.add('score-only');
     app.append(specialChars.el);
-  });
-  void specialLoading.then(() => {
+  }).then(() => {
     if (!selectionShown?.text) return;
     specialChars!.show();
     showTextBar();
@@ -5951,7 +5967,6 @@ function toggleSpecialChars(): void {
 // from a palette's "More" (PaletteElementEditor), downloaded when first opened (masterPalette.ts).
 let masterPalette: import('./masterPalette').MasterPalette | null = null;
 let sigEditorWindow: import('./masterPalette').EditorWindow | null = null;
-let masterLoading: Promise<typeof import('./masterPalette')> | null = null;
 const masterHost = (): import('./masterPalette').MasterHost => ({
   engine,
   ready: async () => {
@@ -5970,8 +5985,7 @@ function toggleMasterPalette(): void {
     masterPalette.close();
     return;
   }
-  masterLoading ??= import('./masterPalette');
-  void masterLoading.then(({ MasterPalette }) => {
+  void import('./masterPalette').then(({ MasterPalette }) => {
     if (!masterPalette) {
       masterPalette = new MasterPalette(masterHost());
       masterPalette.el.classList.add('score-only');
@@ -5981,8 +5995,7 @@ function toggleMasterPalette(): void {
   });
 }
 function openSigEditor(kind: 'key' | 'time', added: () => Promise<void>): void {
-  masterLoading ??= import('./masterPalette');
-  void masterLoading.then(({ EditorWindow }) => {
+  void import('./masterPalette').then(({ EditorWindow }) => {
     if (!sigEditorWindow) {
       sigEditorWindow = new EditorWindow(masterHost());
       sigEditorWindow.el.classList.add('score-only');
@@ -7117,15 +7130,20 @@ let playbackSettingsData: (MenuEntry | 0)[] | null = null;
 let noteInputMenus: MenuEntry[] | null = null;
 /** Item L10i: the score's context menu's items by name. */
 let contextMenuData: Record<string, MenuEntry> | null = null;
-const menuDataReady = import('./menuData').then(async (m) => {
-  playbackSettingsData = m.PLAYBACK_SETTINGS;
-  noteInputMenus = m.NOTE_INPUT_MENUS;
-  contextMenuData = m.CONTEXT_MENU;
-  localizeMenus(m.MENUS, m.PLAYBACK_SETTINGS, m.NOTE_INPUT_MENUS, Object.values(m.CONTEXT_MENU));
-  // (item L10s: View > Workspaces lists the workspaces as the menu opens, with its texts already here)
-  await loadWorkspaceTexts().catch(() => {});
-  return (menuData = m.MENUS);
-});
+async function loadMenus(): Promise<MenuEntry[]> {
+  return menuData ?? first('menus', async () => {
+    // (item L10s: View > Workspaces lists the workspaces as the menu opens, with its texts already here)
+    const [m] = await Promise.all([import('./menuData'), loadWorkspaceTexts().catch(() => {})]);
+    playbackSettingsData = m.PLAYBACK_SETTINGS;
+    noteInputMenus = m.NOTE_INPUT_MENUS;
+    contextMenuData = m.CONTEXT_MENU;
+    localizeMenus(m.MENUS, m.PLAYBACK_SETTINGS, m.NOTE_INPUT_MENUS, Object.values(m.CONTEXT_MENU));
+    menuData = m.MENUS;
+    takeMenuKeys(menuData);
+    void nameConvertPlace();
+    return menuData;
+  });
+}
 /** Item L10b: the title of a menu bar item by its code (the actions only the menus have, like Add > Measures'). */
 async function menuEntryTitle(code: string): Promise<string> {
   const find = (list: (MenuEntry | 0)[]): MenuEntry | undefined => {
@@ -7137,12 +7155,16 @@ async function menuEntryTitle(code: string): Promise<string> {
     }
     return undefined;
   };
-  const entry = find(await menuDataReady);
+  const entry = find(await loadMenus());
   return entry ? menuTitle(entry) : code;
 }
 const TOP = ['menuFile','menuEdit', 'menuView', 'menuAdd', 'menuFormat', 'menuTools', 'menuPlugins', 'menuHelp'] as const;
 function topItems(index: number): MenuNode[] {
-  if (!menuData) return [];
+  if (!menuData) {
+    // (item L29: they did not come as the page started; a menu opened asks for them again)
+    void loadMenus().catch(() => {});
+    return [];
+  }
   const list = (menuData[index].sub as (MenuEntry | 0)[]) ?? [];
   const nodes = toNodes(list);
   // Item L11: Help > "Guide: your first score", the Melodraft's own item (MuseScore has none), after "Ask for help"
@@ -7160,13 +7182,9 @@ const menuBar = new MenuBar(
 );
 // Before the menus are downloaded, a click waits for them.
 for (const [index, button] of menuBar.buttons.entries()) {
-  button.addEventListener(
-    'pointerdown',
-    () => {
-      if (!menuData) void menuDataReady.then(() => menuBar.show(index, 'none'));
-    },
-    { once: true },
-  );
+  button.addEventListener('pointerdown', () => {
+    if (!menuData) void loadMenus().then(() => menuBar.show(index, 'none'), () => {});
+  });
 }
 // The playback toolbar's "Playback settings" menu (PlaybackToolBarModel).
 menuButton($('#play-settings'), () => action('playback-settings').title, () => (playbackSettingsData ? toNodes(playbackSettingsData) : []));
@@ -7206,7 +7224,6 @@ const workspaces = new Workspaces(
       if (palettes) {
         palettes.dispose();
         palettes = null;
-        palettesLoading = null;
         showPalettes();
       }
     },
@@ -7245,9 +7262,9 @@ view.watch((change) => {
 /** The workspaces' texts (workspacesData.ts), downloaded when a score is first shown or the menus are (with menuData.ts):
  *  not needed on the first screen. */
 let workspaceText: typeof import('./workspacesData').WORKSPACE_TEXTS | null = null;
-let workspaceTexts: Promise<void> | null = null;
-function loadWorkspaceTexts(): Promise<void> {
-  return (workspaceTexts ??= import('./workspacesData').then((data) => {
+async function loadWorkspaceTexts(): Promise<void> {
+  if (workspaceText) return;
+  await first('workspace texts', () => import('./workspacesData').then((data) => {
     workspaceText = data.WORKSPACE_TEXTS;
     showWorkspace();
   }));
@@ -7342,7 +7359,7 @@ for (const code of Object.keys(COMMANDS)) {
 }
 // Item L11: the actions only the menus have (Add > Measures' Ctrl+B, Ins, Ctrl+Ins and Alt+Shift+B, item L10b) have
 // their keys in menuData.ts, not in actionData.ts: theirs too, once the menus are here
-void menuDataReady.then((menus) => {
+function takeMenuKeys(menus: MenuEntry[]): void {
   const walk = (list: (MenuEntry | 0)[]) => {
     for (const entry of list) {
       if (!entry) continue;
@@ -7359,7 +7376,7 @@ void menuDataReady.then((menus) => {
   // Item L10r: the keys as they are by default, then the user's (Preferences > Shortcuts, shortcuts.xml)
   baseShortcuts = Object.fromEntries(Object.entries(SHORTCUTS).map(([key, codes]) => [key, [...codes]]));
   applyUserShortcuts();
-});
+}
 /** Item L10r: SHORTCUTS as it is by default, once the menus' keys are in */
 let baseShortcuts: Record<string, string[]> | null = null;
 /** Item L10r: the keys the user set for the app's actions (Preferences > Shortcuts): an action that has an entry in the
@@ -7382,7 +7399,7 @@ function applyUserShortcuts(): void {
 /** Item L10r: Preferences > Shortcuts' actions (UiActionsRegister's list, here the ones that run): the title, as the
  *  menus and the toolbars have it, and the keys the action has by default, then the plugins' actions (no key) */
 async function shortcutRows(): Promise<ShortcutRow[]> {
-  const menus = await menuDataReady;
+  const menus = await loadMenus();
   const titles = new Map<string, string>();
   const take = (list: (MenuEntry | 0)[]) => {
     for (const entry of list) {
@@ -7748,12 +7765,12 @@ $('#guide-strip-hide').addEventListener('click', () => {
 // Item L23i: Home's band of File > Convert file… (convertBand.ts), over everything else under the heading; its cross
 // hides it for good, and the function stays in the File menu, where the band's line says it is
 const convertBand = $('#convert-band');
-void menuEntryTitle('file-convert-to-score').then((title) => {
-  const place = `${plain(t('menuFile'))} > ${noDots(title)}`;
+async function nameConvertPlace(): Promise<void> {
+  const place = `${plain(t('menuFile'))} > ${noDots(await menuEntryTitle('file-convert-to-score'))}`;
   $('#cvb-where').textContent = t('cvbWhere', place);
   $('#cvb-hide').setAttribute('aria-label', t('cvbHide', place));
   $('#cvb-hide').title = t('cvbHide', place);
-});
+}
 // (item L23j: the way from YouTube, by what this device can do: record a tab, or only a file)
 $('#cvb-yt').textContent = t(tabRecording() === 'no' ? 'cvbYtPhone' : 'cvbYt');
 convertBand.hidden = !!guideStore().convertHidden;
@@ -7767,6 +7784,8 @@ convertBandShow = startConvertBand(convertBand, { photo: t('cvbPhoto'), pdf: t('
 
 // --- Start
 
+void ahead(loadMenus).catch(() => {});
+looksAgain();
 showPanel();
 showZoom();
 showOrientation();
@@ -7801,8 +7820,9 @@ if (location.origin === OLD_ADDRESS) {
     }),
   );
 }
-// What saving needs, ready before the first Ctrl+S (the browser's save dialog wants it soon after the key).
-setTimeout(() => void loadSaving().catch(() => {}), 1500);
+// What saving needs, ready before the first Ctrl+S (the browser's save dialog wants it soon after the key), and what keeps
+// a copy of the changes: in a page left open while a new version is published, both go on working (item L29).
+setTimeout(() => void ahead(() => Promise.all([loadSaving(), loadAutosave()])).catch(() => {}), 1500);
 
 // For the browser test and tools/leve/measure-app.mjs: what the worker downloaded, how much memory the engine has,
 // and the playback state.

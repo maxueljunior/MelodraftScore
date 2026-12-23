@@ -57,6 +57,8 @@ export const NOT_TAKEN: Record<string, string> = {
   'leve.moveNotice': 'the notice of the old address was closed',
   'leve.guideTest': 'for the browser test',
   'leve.writeRefused': 'what this browser does with a file it gave (saving.ts): found again by the next save',
+  'leve.again': 'how far a window is in its tries to load a version that is not all there yet (guard.ts)',
+  'leve.newer': 'the version a window was loaded again for (notice.ts)',
 };
 
 const shapeOf = (key: string): Shape | undefined => (Object.hasOwn(TAKEN, key) ? TAKEN[key] : key.startsWith(PLUGIN_SETTINGS) ? 'object' : undefined);

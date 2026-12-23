@@ -4,6 +4,7 @@
 // file. Piano goes to the conversion service instead (Transkun, item L23b), which is more accurate for it.
 import { SAMPLE_RATE } from './basicPitch';
 import type { BasicPitchAnswer } from './basicPitch.worker';
+import { pieceMissing } from './pieces';
 
 /** The audio as Basic Pitch reads it: 22050 samples a second, the channels averaged. Throws when the browser cannot
  *  read the file. */
@@ -42,6 +43,8 @@ export function convertOnDevice(audio: Float32Array, progress: (done: number, to
     };
     worker.onerror = (event) => {
       worker.terminate();
+      // (with nothing to say, its script did not come: item L29)
+      if (!event.message) pieceMissing();
       reject(new Error(event.message || 'the converter did not start'));
     };
   });

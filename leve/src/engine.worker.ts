@@ -1,7 +1,8 @@
 /// <reference lib="webworker" />
 // The engine (MuseScore's engraving code in WebAssembly, tools/leve/engine/) runs here, off the page's thread.
 //
-// Its data files (fonts, styles, tables: res/ on the site, listed in res/manifest.json) are downloaded on demand.
+// Its data files (fonts, styles, tables: res/ on the site, listed in res/manifest.json) are downloaded on demand, each
+// from the folder of its hash (item L29: v/<hash>/…, leve/vite.config.ts).
 // Before the engine starts, the worker downloads only what it reads to start (manifest.start). Every other file
 // is in the engine's file system from the beginning with its real size, but empty: the first time the engine
 // opens it, the worker downloads it then and there, with a synchronous request (allowed in a worker; it blocks
@@ -29,6 +30,7 @@ import {
 import type { PatternTileAt } from './svgLayer';
 import type { SvgFaceOf } from './svgImage';
 import type { FilterAt } from './svgFilter';
+import { again, fetchAgain, fetchFirst, fetchOnce, NotArrived, offline } from './fetchAgain';
 import { fontForBrowser } from './fonts';
 import { runPlugin, setPluginWindows, type PluginMessage, type PluginRun } from './pluginRuntime';
 import { localeTables, namesLocale, setLocaleTables } from './qmlLocale';
@@ -203,7 +205,7 @@ let scoresRead = 0;
 let keysDoneAgainAlone = 0;
 let keysWaited = 0;
 
-const resUrl = (file: string) => `${base}res/${file}?v=${manifest.files[file][1]}`;
+const resUrl = (file: string) => `${base}v/${manifest.files[file][1]}/res/${file}`;
 
 // The engine's parts (item L4d): tools/leve/split-engine.mjs moves the code of each importer, exporter and of
 // playback out of the engine into a file of its own, engine/leve_engine.<part>.wasm. The worker downloads a part
@@ -251,7 +253,7 @@ async function loadPart(name: string | undefined): Promise<void> {
   try {
     const parts = engine.leveParts;
     if (parts.loaded[name]) return;
-    const module = await (partsCompiling[name] ??= compileApart(parts.url(name)).catch((error: unknown) => {
+    const module = await (partsCompiling[name] ??= again(() => compileApart(parts.url(name))).catch((error: unknown) => {
       delete partsCompiling[name];
       throw error;
     }));
@@ -267,35 +269,32 @@ async function loadPart(name: string | undefined): Promise<void> {
 // module, and is closed: what it leaves goes with it. The download is still compiled as it comes.
 
 /** The short-lived worker's whole script: it compiles the file at the address it is given, and sends the module
- *  with the browser's record of what it downloaded (for leveStats). */
+ *  with the server's answer and the browser's record of what it downloaded (for leveStats). */
 const COMPILER = `onmessage = async ({ data: url }) => {
-  let module;
+  let module, status = 0;
   try {
-    try {
-      module = await WebAssembly.compileStreaming(fetch(url, { credentials: 'same-origin' }));
-    } catch {
-      // a server that does not say application/wasm: the bytes then, as Emscripten does
-      module = await WebAssembly.compile(await (await fetch(url, { credentials: 'same-origin' })).arrayBuffer());
-    }
+    const response = await fetch(url, { credentials: 'same-origin' });
+    status = response.status;
+    // (a server that does not say application/wasm: the bytes then, as Emscripten does)
+    if (response.ok) module = await (/^application.wasm/.test(response.headers.get('content-type')) ? WebAssembly.compileStreaming(response) : response.arrayBuffer().then((bytes) => WebAssembly.compile(bytes)));
   } catch (e) {
     module = String(e);
   }
   const resources = performance.getEntriesByType('resource').map((r) =>
     ({ name: r.name, initiatorType: r.initiatorType, transferSize: r.transferSize, decodedBodySize: r.decodedBodySize }));
-  postMessage({ module, resources });
+  postMessage({ module, status, resources });
 };`;
 
 /** What the short-lived workers downloaded (leveStats' resources). */
 const apartResources: EngineStats['resources'] = [];
 
 /** Compiles the WebAssembly file at `url` here, as the engine itself would. */
-async function compileHere(url: string): Promise<WebAssembly.Module> {
-  try {
-    return await WebAssembly.compileStreaming(fetch(url, { credentials: 'same-origin' }));
-  } catch {
-    return WebAssembly.compile(await (await fetch(url, { credentials: 'same-origin' })).arrayBuffer());
-  }
-}
+const compileHere = (url: string): Promise<WebAssembly.Module> =>
+  fetchOnce(
+    url,
+    async (response) => (/^application.wasm/.test(response.headers.get('content-type') ?? '') ? WebAssembly.compileStreaming(response) : WebAssembly.compile(await response.arrayBuffer())),
+    { credentials: 'same-origin' },
+  );
 
 /** Compiles the WebAssembly file at `url` in a worker of its own, closed once it has sent the module; here, where a
  *  worker cannot start one or cannot send a module. */
@@ -311,15 +310,17 @@ function compileApart(url: string): Promise<WebAssembly.Module> {
       compileHere(url).then(resolve, reject);
       return;
     }
-    const end = (module: unknown) => {
+    const end = (module: unknown, status = 0) => {
       worker.terminate();
       URL.revokeObjectURL(script);
       if (module instanceof WebAssembly.Module) resolve(module);
+      // (the server does not have it, now: item L29)
+      else if (status >= 400) reject(new NotArrived(url, status));
       else compileHere(url).then(resolve, reject);
     };
     worker.onmessage = ({ data }) => {
       apartResources.push(...(data.resources ?? []));
-      end(data.module);
+      end(data.module, data.status);
     };
     worker.onmessageerror = () => end(null);
     worker.onerror = (event) => {
@@ -344,12 +345,8 @@ function withParts(imports: WebAssembly.Imports, parts: () => LeveParts): WebAss
           get:
             (_, index) =>
             (...args: unknown[]) => {
-              try {
-                parts().loadNow(name, String(index));
-              } catch {
-                // (item L4o: the engine is half way through the call that needs the part)
-                throw new DownloadInEngine(`could not download the engine's part ${name}`);
-              }
+              // (item L4o: the engine is half way through the call that needs the part)
+              if (!tryHere(() => parts().loadNow(name, String(index)))) throw new DownloadInEngine(`could not download the engine's part ${name}`);
               return (parts().exports![`${name}.table`] as WebAssembly.Table).get(Number(index))(...args);
             },
         },
@@ -367,25 +364,40 @@ class DownloadInEngine extends Error {}
  *  it was. */
 let readingHere = 0;
 
+/** The waits before each new try of a download the engine is stopped for, in milliseconds (item L29). */
+const TRY_HERE_MS = [500, 1500];
+/** What `get` gives, a download the engine waits for in the middle of a call, asked for again after each wait when it throws;
+ *  null when it never came. The thread itself waits, turning: nothing else can stop it here (Atomics.wait needs a shared
+ *  memory, which the page has not). */
+function tryHere<T>(get: () => T): { got: T } | null {
+  for (let tries = 0; ; tries += 1) {
+    try {
+      return { got: get() };
+    } catch {
+      if (tries >= TRY_HERE_MS.length || offline()) return null;
+    }
+    const until = performance.now() + TRY_HERE_MS[tries];
+    while (performance.now() < until);
+  }
+}
+
 /** Downloads a data file the engine is opening, while it waits. */
 function loadNow(node: FsNode, file: string): void {
-  let bytes: Uint8Array | null = null;
   let status = 0;
-  try {
+  const came = tryHere(() => {
     const request = new XMLHttpRequest();
     request.open('GET', resUrl(file), false);
     request.responseType = 'arraybuffer';
+    status = 0;
+    // (with no answer, the network's, this throws)
     request.send();
     status = request.status;
-    if (status === 200) bytes = new Uint8Array(request.response as ArrayBuffer);
-  } catch {
-    // no answer (the network): as one that failed
-  }
-  if (!bytes) {
-    const message = `could not download ${file} (${status})`;
-    throw readingHere ? new Error(message) : new DownloadInEngine(message);
-  }
-  put(node, bytes, file);
+    if (status !== 200) throw new Error();
+    return new Uint8Array(request.response as ArrayBuffer);
+  });
+  if (came) return put(node, came.got, file);
+  const message = `could not download ${file} (${status})`;
+  throw readingHere ? new Error(message) : new DownloadInEngine(message);
 }
 
 /** Downloads, all at once, the data files in `files` the engine does not have yet, while it waits for none of them. */
@@ -399,13 +411,11 @@ async function loadAhead(files: string[]): Promise<void> {
       // A font the engine has read: its file stays empty here (releaseFonts), and the engine never opens it again
       // (item L2s).
       if (FONT_FILE.test(file) && engineHasFont(file, e)) return;
-      // A file that does not come is downloaded again when the engine opens it.
       try {
-        const response = await fetch(resUrl(file));
-        const bytes = response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
-        if (bytes && missing.has(node)) put(node, bytes, file);
+        const bytes = await fetchAgain(resUrl(file), (response) => response.arrayBuffer());
+        if (missing.has(node)) put(node, new Uint8Array(bytes), file);
       } catch {
-        // the same: the engine asks for it again
+        // it did not come: the engine asks for it once more when it opens it (loadNow)
       }
     }),
   );
@@ -534,18 +544,29 @@ function translateStatus(e: Engine): number {
   return count;
 }
 
+/** The hash of res/manifest.json, which the build puts here (leve/vite.config.ts). */
+declare const __LEVE_MANIFEST__: string;
+const engineUrl = (file: string) => `${base}v/${manifest.engine}/engine/${file}`;
+
 async function init(pageBase: string, log = false, scoreStyle?: string, partStyle?: string): Promise<EngineResult['init']> {
   if (engine) return { ready: true, audio: manifest.audio ?? null, video: manifest.video ?? null };
   base = pageBase;
-  manifest = await (await fetch(`${base}res/manifest.json`, { cache: 'no-cache' })).json();
-  const v = manifest.engine;
-  const engineUrl = `${base}engine/leve_engine.js?v=${v}`;
+  // Item L29: what does not come here is asked for again by the page, with a new worker (engineClient.ts), so each file is
+  // asked for once. The list has its hash in this code: it is always the one this code was made with.
+  manifest = await fetchOnce(`${base}v/${__LEVE_MANIFEST__}/res/manifest.json`, (response) => response.json() as Promise<ResManifest>);
   // The engine's code, its JavaScript and the files it reads to start come down together.
-  engineCode = compileApart(`${base}engine/leve_engine.wasm?v=${v}`);
+  engineCode = compileApart(engineUrl('leve_engine.wasm'));
   engineCode.catch(() => {}); // (seen in startEngine)
+  const script = engineUrl('leve_engine.js');
   const [create, first] = await Promise.all([
-    import(/* @vite-ignore */ engineUrl).then((m: { default: CreateEngine }) => m.default),
-    Promise.all(manifest.start.map(async (file) => [file, new Uint8Array(await (await fetch(resUrl(file))).arrayBuffer())] as const)),
+    import(/* @vite-ignore */ script).then(
+      (m: { default: CreateEngine }) => m.default,
+      (error: unknown) => {
+        // (what a browser says of a script that did not come)
+        throw error instanceof TypeError ? new NotArrived(script, 0) : error;
+      },
+    ),
+    Promise.all(manifest.start.map(async (file) => [file, new Uint8Array(await fetchOnce(resUrl(file), (response) => response.arrayBuffer()))] as const)),
   ]);
   createEngine = create;
   startedWith = { log, scoreStyle, partStyle };
@@ -573,15 +594,13 @@ function addDataFiles(e: Engine, files: ResManifest['files']): void {
 
 /** Makes an engine and starts it, with `files` (data files already downloaded, by their name) in its file system. */
 async function startEngine(files: Map<string, Uint8Array>): Promise<Engine> {
-  const v = manifest.engine;
-  const locateFile = (path: string) => `${base}engine/${path}?v=${v}`;
   const { log, scoreStyle, partStyle } = startedWith;
   let failed!: (reason: unknown) => void;
   const failure = new Promise<never>((_, reject) => (failed = reject));
   const options: EngineOptions = {
     print: log ? (line) => console.log('[engine]', line) : () => {},
     printErr: log ? (line) => console.log('[engine]', line) : () => {},
-    locateFile,
+    locateFile: engineUrl,
     preRun: [(module) => (module.ENV.PAPERSIZE = usesLetter() ? 'letter' : 'a4')],
     instantiateWasm(imports, done) {
       const parts = () => options.leveParts!;
@@ -1435,12 +1454,15 @@ async function write(
 // --- File > Export as PDF or SVG (item L6b): drawn from the pages' draw commands with the engine's font files.
 // HarfBuzz (export/leve_hb.*) and the writers are downloaded the first time, and stay.
 
+/** The address of a file of export/, and its script, imported once it and its WebAssembly are there (item L29). */
+const exportUrl = (file: string) => `${base}v/${manifest.fonts}/export/${file}`;
+const exportScript = (name: string) => fetchFirst([exportUrl(`${name}.mjs`), exportUrl(`${name}.wasm`)]).then(() => import(/* @vite-ignore */ exportUrl(`${name}.mjs`)));
+
 let harfBuzz: Promise<import('./hb').HarfBuzz> | null = null;
 
 function loadHarfBuzz(): Promise<import('./hb').HarfBuzz> {
-  const at = (path: string) => `${base}export/${path}?v=${manifest.fonts}`;
-  harfBuzz ??= Promise.all([import('./hb'), import(/* @vite-ignore */ at('leve_hb.mjs'))]).then(([{ HarfBuzz }, m]: [typeof import('./hb'), { default: import('./hb').CreateHarfBuzz }]) =>
-    HarfBuzz.load(m.default, at),
+  harfBuzz ??= Promise.all([import('./hb'), exportScript('leve_hb')]).then(([{ HarfBuzz }, m]: [typeof import('./hb'), { default: import('./hb').CreateHarfBuzz }]) =>
+    HarfBuzz.load(m.default, exportUrl),
   );
   return harfBuzz.catch((error: unknown) => {
     harfBuzz = null;
@@ -1452,9 +1474,8 @@ function loadHarfBuzz(): Promise<import('./hb').HarfBuzz> {
 let freeType: Promise<import('./ft').FreeType> | null = null;
 
 function loadFreeType(): Promise<import('./ft').FreeType> {
-  const at = (path: string) => `${base}export/${path}?v=${manifest.fonts}`;
-  freeType ??= Promise.all([import('./ft'), import(/* @vite-ignore */ at('leve_ft.mjs'))]).then(([{ FreeType }, m]: [typeof import('./ft'), { default: import('./ft').CreateFreeType }]) =>
-    FreeType.load(m.default, at),
+  freeType ??= Promise.all([import('./ft'), exportScript('leve_ft')]).then(([{ FreeType }, m]: [typeof import('./ft'), { default: import('./ft').CreateFreeType }]) =>
+    FreeType.load(m.default, exportUrl),
   );
   return freeType.catch((error: unknown) => {
     freeType = null;
@@ -1975,10 +1996,7 @@ function brailleTables(names: string[], index: BrailleIndex): string[] {
 /** res/braille.json, its tables put in the engine's file system (and kept in the list of data files, for an engine
  *  started again). */
 async function brailleTableIndex(e: Engine): Promise<BrailleIndex> {
-  brailleIndex ??= fetch(`${base}res/braille.json?v=${manifest.braille ?? ''}`).then((response) => {
-    if (!response.ok) throw new Error(`could not download res/braille.json (${response.status})`);
-    return response.json() as Promise<BrailleIndex>;
-  });
+  brailleIndex ??= fetchAgain(`${base}v/${manifest.braille}/res/braille.json`, (response) => response.json() as Promise<BrailleIndex>);
   let index: BrailleIndex;
   try {
     index = await brailleIndex;
@@ -2298,6 +2316,25 @@ async function rasterizeOnPage(bytes: Uint8Array, width: number, height: number)
     scope.postMessage({ event: 'rasterize', raster, bytes, width, height } satisfies RasterizeEvent);
   });
 }
+
+// Item L29: the build puts this before each import() of the worker's pieces (exportPages.ts, pdf.ts, hb.ts…; leve/vite.config.ts,
+// workerPieces): a piece's files are taken first, asked for again when they do not come. One download for each, also when
+// two pieces that share it are asked for together (Safari would do both), and another the next time when it did not come.
+const pieceFiles = new Map<string, Promise<unknown>>();
+Object.assign(scope, {
+  levePiece: (files: string[], from: string): Promise<unknown> =>
+    Promise.all(
+      files.map((file) => {
+        const url = new URL(file, from).href;
+        let taken = pieceFiles.get(url);
+        if (!taken) {
+          pieceFiles.set(url, (taken = fetchFirst([url])));
+          taken.catch(() => pieceFiles.delete(url));
+        }
+        return taken;
+      }),
+    ),
+});
 
 // One request at a time, in order: an "open" sent right after "init" waits for the engine to start.
 let queue = Promise.resolve();
@@ -3443,7 +3480,13 @@ async function handle(data: EngineRequest): Promise<void> {
       reply({ id: data.id, ok: false, error: message, restarted: true, ...(error instanceof DownloadInEngine ? { download: true as const } : {}) });
     } else {
       const { readError, readCode } = (error ?? {}) as { readError?: unknown; readCode?: unknown };
-      reply({ id: data.id, ok: false, error: message, ...(typeof readError === 'string' ? { readError, readCode: typeof readCode === 'number' ? readCode : 0 } : {}) });
+      reply({
+        id: data.id,
+        ok: false,
+        error: message,
+        ...(typeof readError === 'string' ? { readError, readCode: typeof readCode === 'number' ? readCode : 0 } : {}),
+        ...(error instanceof NotArrived ? { missing: true as const } : {}),
+      });
     }
   } finally {
     releaseFonts();

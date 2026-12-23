@@ -9,6 +9,8 @@
 //     the audio export);
 //   - then "Made with Melodraft" from the project's clip, and the AAC put into the MP4 (addAudio).
 import { drawPage, loadImages, qimageDpi, type DrawPage } from './draw';
+import { fetchAgain } from './fetchAgain';
+import { pieceMissing } from './pieces';
 import type { VideoOptions, VideoPlan, VideoResolution } from './protocol';
 
 /** The sizes VideoWriter::makeConfig gives the resolutions. */
@@ -89,9 +91,8 @@ let titleFont: Promise<void> | null = null;
 /** The title's font: Muse Sans Medium, from the video writer's resources, under the family it asks for. */
 function loadTitleFont(base: string, hash: string): Promise<void> {
   titleFont ??= (async () => {
-    const response = await fetch(`${base}video/MuseSans-Medium.ttf?v=${hash}`);
-    if (!response.ok) throw new Error(`MuseSans-Medium.ttf: ${response.status}`);
-    const face = await new FontFace('Muse Sans', await response.arrayBuffer(), { weight: '500' }).load();
+    const bytes = await fetchAgain(`${base}v/${hash}/video/MuseSans-Medium.ttf`, (response) => response.arrayBuffer());
+    const face = await new FontFace('Muse Sans', bytes, { weight: '500' }).load();
     document.fonts.add(face);
   })();
   titleFont.catch(() => (titleFont = null));
@@ -154,7 +155,11 @@ export async function writeVideo(host: VideoHost, options: VideoOptions, progres
     replies.push(data);
     wake?.();
   };
-  worker.onerror = (event) => stop?.(new Error(event.message || 'the video encoder stopped'));
+  worker.onerror = (event) => {
+    // (with nothing to say, its script did not come: item L29)
+    if (!event.message) pieceMissing();
+    stop?.(new Error(event.message || 'the video encoder stopped'));
+  };
   const stopped = new Promise<never>((_, reject) => (stop = reject));
   stopped.catch(() => {});
   /** The worker's next answer of this type (a failure stops the export). */

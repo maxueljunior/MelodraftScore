@@ -5,6 +5,7 @@
 // and this worker puts the playback cursor on each frame, as VideoWriter::generateScoreFrames paints it, and encodes
 // it, off the page's thread. Then "Made with Melodraft", decoded from the project's clip, and the AAC the
 // audio engine wrote, as VideoWriter::write does.
+import { fetchAgain, fetchFirst } from './fetchAgain';
 import type { VideoWorkerReply, VideoWorkerRequest } from './video';
 
 interface VideoModule {
@@ -79,13 +80,13 @@ function encode(picture: ImageBitmap, cursor: ArrayLike<number> | null, at: numb
 async function handle(data: VideoWorkerRequest): Promise<void> {
   switch (data.type) {
     case 'open': {
-      const at = (path: string) => `${data.base}video/${path}?v=${data.hash}`;
+      const at = (path: string) => `${data.base}v/${data.hash}/video/${path}`;
       const [create, clipBytes] = await Promise.all([
-        import(/* @vite-ignore */ at('leve_video.mjs')).then((m: { default: CreateVideo }) => m.default),
-        fetch(at('video_made_with.mp4')).then(async (response) => {
-          if (!response.ok) throw new Error(`video_made_with.mp4: ${response.status}`);
-          return new Uint8Array(await response.arrayBuffer());
-        }),
+        // (its script and its WebAssembly are asked for only once: item L29)
+        fetchFirst([at('leve_video.mjs'), at('leve_video.wasm')])
+          .then(() => import(/* @vite-ignore */ at('leve_video.mjs')))
+          .then((m: { default: CreateVideo }) => m.default),
+        fetchAgain(at('video_made_with.mp4'), async (response) => new Uint8Array(await response.arrayBuffer())),
       ]);
       video = await create({ locateFile: (path) => at(path), print: () => {}, printErr: (line) => errors.push(line) });
       clip = clipBytes;

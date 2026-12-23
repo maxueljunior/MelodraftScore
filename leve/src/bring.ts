@@ -37,6 +37,8 @@ async function add(data: KeptData): Promise<Added | null> {
 
 /** The page at #bring. */
 export function startBring(): void {
+  // (item L29: from here on the page's guard does not load it again)
+  window.leveGuard?.started();
   document.documentElement.lang = langTag;
   document.getElementById('app')?.remove();
   const main = document.createElement('main');

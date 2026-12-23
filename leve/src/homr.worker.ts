@@ -10,6 +10,7 @@
 // and what is no longer used is deleted.
 //   in:  HomrRequest; out: HomrAnswer ... until 'done' or 'error'.
 
+import { again, fetchAgain, fetchFirst, fetchOnce, NotArrived } from './fetchAgain';
 import { HOMR_CACHE, pageScale, type HomrAnswer, type HomrRequest } from './homrTypes';
 
 interface Manifest {
@@ -25,6 +26,12 @@ const realFetch = globalThis.fetch.bind(globalThis);
 /** Each file's address with its hash, which is also the name it is kept under. */
 const address = (manifest: Manifest, path: string) => `${base}${path}?v=${manifest.files[path].hash}`;
 
+/** A script of homr/, which a browser asks for only once (item L29). */
+async function script<T>(manifest: Manifest, path: string): Promise<T> {
+  await fetchFirst([address(manifest, path)]);
+  return (await import(/* @vite-ignore */ address(manifest, path))) as T;
+}
+
 /** The files of a path: the path itself, or its parts (<path>.0, <path>.1...: a model over 20 MiB). */
 const partsOf = (manifest: Manifest, path: string): string[] => {
   if (manifest.files[path]) return [path];
@@ -32,6 +39,12 @@ const partsOf = (manifest: Manifest, path: string): string[] => {
   while (manifest.files[`${path}.${parts.length}`]) parts.push(`${path}.${parts.length}`);
   return parts;
 };
+
+/** The short hash of homr/files.json (tools/leve/homr-files.mjs). */
+async function hashOf(bytes: Blob): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', await bytes.arrayBuffer()));
+  return [...hash.subarray(0, 6)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 
 /** Downloads what is not kept yet (four at a time), saying how far it is, and deletes what is kept and no longer used. */
 async function keep(manifest: Manifest, cache: Cache): Promise<void> {
@@ -50,23 +63,37 @@ async function keep(manifest: Manifest, cache: Cache): Promise<void> {
   };
   tell(true);
   const one = async (path: string) => {
-    const response = await realFetch(address(manifest, path), { cache: 'no-store' });
-    if (!response.ok || !response.body) throw new Error(`${path}: ${response.status}`);
-    const reader = response.body.getReader();
-    const chunks: Uint8Array<ArrayBuffer>[] = [];
-    for (;;) {
-      const { done: end, value } = await reader.read();
-      if (end) break;
-      chunks.push(value);
-      done += value.byteLength;
-      tell();
+    let got = 0;
+    try {
+      const file = await fetchOnce(
+        address(manifest, path),
+        async (response) => {
+          const reader = response.body!.getReader();
+          const chunks: Uint8Array<ArrayBuffer>[] = [];
+          for (;;) {
+            const { done: end, value } = await reader.read();
+            if (end) break;
+            chunks.push(value);
+            got += value.byteLength;
+            done += value.byteLength;
+            tell();
+          }
+          return new Blob(chunks, { type: response.headers.get('content-type') ?? 'application/octet-stream' });
+        },
+        { cache: 'no-store' },
+      );
+      // (item L29: the site does not look at the hash in the address, and while a new version is being published it may
+      // still answer with the old file, which would be kept as the new one)
+      if ((await hashOf(file)) !== manifest.files[path].hash) throw new NotArrived(path, 200);
+      await cache.put(address(manifest, path), new Response(file, { headers: { 'content-type': file.type } }));
+    } catch (error) {
+      done -= got;
+      throw error;
     }
-    const type = response.headers.get('content-type') ?? 'application/octet-stream';
-    await cache.put(address(manifest, path), new Response(new Blob(chunks), { headers: { 'content-type': type } }));
   };
   const line = [...missing];
   await Promise.all(Array.from({ length: 4 }, async () => {
-    for (let path = line.shift(); path; path = line.shift()) await one(path);
+    for (let path = line.shift(); path; path = line.shift()) await again(() => one(path!));
   }));
   tell(true);
 }
@@ -113,7 +140,7 @@ interface Pdfium {
  *  page.render(scale): a bitmap of
  *  ceil(width × scale) by ceil(height × scale), filled white, drawn with the annotations (FPDF_ANNOT). */
 async function drawPdf(manifest: Manifest, cache: Cache, pdf: ArrayBuffer, maxPages: number, page: (index: number, width: number, height: number, bgr: Uint8Array) => void): Promise<number> {
-  const { init } = (await import(/* @vite-ignore */ address(manifest, 'pdfium.mjs'))) as { init(options: { wasmBinary: ArrayBuffer }): Promise<Pdfium> };
+  const { init } = await script<{ init(options: { wasmBinary: ArrayBuffer }): Promise<Pdfium> }>(manifest, 'pdfium.mjs');
   const wasm = await bytesOf(manifest, cache, 'pdfium.wasm');
   const p = await init({ wasmBinary: wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength) as ArrayBuffer });
   p.FPDF_InitLibrary();
@@ -195,7 +222,7 @@ const TYPES: Record<string, new (buffer: ArrayBuffer, offset: number, length: nu
 async function convert(request: HomrRequest): Promise<void> {
   const ms: Record<string, number> = {};
   let t = now();
-  const manifest = (await (await realFetch(`${base}files.json`, { cache: 'no-cache' })).json()) as Manifest;
+  const manifest = await fetchAgain(`${base}files.json`, (response) => response.json() as Promise<Manifest>, { cache: 'no-cache' });
   const cache = await caches.open(HOMR_CACHE);
   await keep(manifest, cache);
   ms.download = Math.round(now() - t);
@@ -228,7 +255,7 @@ async function convert(request: HomrRequest): Promise<void> {
   }
 
   t = now();
-  const ort = (await import(/* @vite-ignore */ address(manifest, 'ort/ort.wasm.min.mjs'))) as Ort;
+  const ort = await script<Ort>(manifest, 'ort/ort.wasm.min.mjs');
   ort.env.wasm.wasmPaths = `${base}ort/`;
   ort.env.wasm.numThreads = request.threads;
   const options = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
@@ -277,7 +304,7 @@ async function convert(request: HomrRequest): Promise<void> {
   const log = (line: string) => {
     if (line.startsWith('melodraft: ')) say({ type: 'progress', line });
   };
-  const { loadPyodide } = (await import(/* @vite-ignore */ address(manifest, 'pyodide/pyodide.mjs'))) as { loadPyodide(options: object): Promise<Pyodide> };
+  const { loadPyodide } = await script<{ loadPyodide(options: object): Promise<Pyodide> }>(manifest, 'pyodide/pyodide.mjs');
   const py = await loadPyodide({ indexURL: `${base}pyodide/`, stdout: () => {}, stderr: log });
   py.registerJsModule('melodraft_ort', bridge);
   await py.loadPackage(['numpy', 'opencv-python', 'pillow', 'typing-extensions', 'pyclipper'], { messageCallback: () => {}, errorCallback: () => {} });

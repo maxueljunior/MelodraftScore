@@ -16,7 +16,7 @@ import zlib from 'node:zlib';
 import { inlineDockerfile } from '../../tools/leve/conversao/servico/deploy.mjs';
 import { feedbackRecord } from '../../tools/leve/conversao/servico/feedback.mjs';
 import { checkFiles, contentDisposition, fileType, parseMultipart, resultName } from '../../tools/leve/conversao/servico/files.mjs';
-import { Jobs, LANES } from '../../tools/leve/conversao/servico/queue.mjs';
+import { Jobs, LANES, type Job } from '../../tools/leve/conversao/servico/queue.mjs';
 import { refusal } from '../../tools/leve/conversao/servico/totals.mjs';
 import { Progress } from '../../tools/leve/conversao/servico/progress.mjs';
 import { createService, whatFailed } from '../../tools/leve/conversao/servico/server.mjs';
@@ -522,7 +522,7 @@ describe('the service', { timeout: 30_000 }, () => {
 describe('the two lanes (L23h2)', () => {
   const s = settings({ START_S: '15' });
   let id = 0;
-  const job = (engine: string, more: Record<string, unknown> = {}) => ({ id: String(++id), key: String(id), engine,
+  const job = (engine: string, more: Record<string, unknown> = {}): Job => ({ id: String(++id), key: String(id), engine,
     category: engine === 'homr' || engine === 'audiveris' ? 'pdf' : 'audio', pages: 1, seconds: 60, ...more });
 
   it('starts a score and an audio file together only when their memory fits, and keeps the order of each lane', () => {

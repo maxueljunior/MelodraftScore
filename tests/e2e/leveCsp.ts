@@ -7,6 +7,10 @@ import { expect, test as base, type BrowserContext, type ConsoleMessage } from '
 export const headerComplaint = (message: ConsoleMessage): string | null =>
   /Content[- ]Security[- ]Policy|Permissions[- ]Policy/i.test(message.text()) ? message.text() : null;
 
+/** What WebKit's console says, and Playwright gives as an error of the page, of a file of the app it refused to download
+ *  because the page was being left: loaded again, or for another address, while it was still starting (item L29). */
+export const refusedInLeaving = (message: string): boolean => /\/(?:assets|v)\/\S+ due to access control checks\.$/.test(message);
+
 export const test = base.extend<{ allowedByPolicy: void }>({
   allowedByPolicy: [
     async ({ browser }, use) => {

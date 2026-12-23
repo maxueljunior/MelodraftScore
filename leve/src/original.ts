@@ -8,6 +8,7 @@ import './original.css';
 import { ot } from './originalTexts';
 import { follow, placeAt, readPlaces, shapesOf, type Followed, type Places, type Quad } from './originalPlaces';
 import type { PdfAnswer, PdfRequest } from './pdfPages.worker';
+import { pieceMissing } from './pieces';
 import type { TimelineData } from './protocol';
 
 /** The original of a score, kept with its tab. */
@@ -208,7 +209,11 @@ export class OriginalPane {
     if (original !== this.original) return;
     const worker = new Worker(new URL('./pdfPages.worker.ts', import.meta.url), { type: 'module', name: 'pdf-pages' });
     this.worker = worker;
-    worker.onerror = (event) => this.fail(original, event.message);
+    worker.onerror = (event) => {
+      // (with nothing to say, its script did not come: item L29)
+      if (!event.message) pieceMissing();
+      this.fail(original, event.message);
+    };
     worker.onmessage = ({ data }: MessageEvent<PdfAnswer>) => {
       if (worker !== this.worker) return;
       if (data.type === 'pages') this.lay(original, data.sizes);

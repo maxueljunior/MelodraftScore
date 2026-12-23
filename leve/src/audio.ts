@@ -11,6 +11,7 @@
 import type { EngineClient } from './engineClient';
 import type { AudioFiles } from './protocol';
 import { setContextSink } from './audioOutputs';
+import { fetchAgain } from './fetchAgain';
 import { groupsFor, loadIndex, place, type SoundFontIndex, type TrackSounds } from './soundParts';
 
 /** What the page is told while the sound gets ready: the step, and for the sound font how much has come. */
@@ -189,9 +190,7 @@ const WASM_IN_SCRIPT = 'function findWasmBinary(){return base64Decode("';
 /** One of the audio engine's scripts. Its address has the scripts' hash, so the copy the browser keeps (on disk) is
  *  never stale: `kept` takes it without asking the server (an audio engine made again, item L5w). */
 async function audioScript(base: string, version: string, name: string, kept = false): Promise<string> {
-  const response = await fetch(`${base}${name}?v=${version}`, kept ? { cache: 'force-cache' } : undefined);
-  if (!response.ok) throw new Error(`could not download ${name} (${response.status})`);
-  return response.text();
+  return fetchAgain(`${base}v/${version}/${name}`, (response) => response.text(), kept ? { cache: 'force-cache' } : undefined);
 }
 
 /** MuseAudio.js without its WebAssembly, and the WebAssembly's bytes (null if the script has it elsewhere). */
@@ -260,8 +259,8 @@ async function fetchPiece(cache: Cache | null, url: string, size: number, onByte
       return bytes;
     }
   }
-  const response = await fetch(url, cache ? { cache: 'no-store' } : undefined);
-  if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+  const response = await fetchAgain(url, (answer) => Promise.resolve(answer), cache ? { cache: 'no-store' } : undefined);
+  if (!response.body) throw new Error('a piece of the sound font came empty');
   const bytes = new Uint8Array(size);
   let received = 0;
   const reader = response.body.getReader();

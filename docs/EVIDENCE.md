@@ -6403,3 +6403,90 @@ from the events. The app's import of it with and without the events gives the sa
 **The divisions of the original** (L23n's marks), against the barlines found in the rendered PDF, in staff spaces, median
 distance before / now: metais 2.92 / 0.73 (20 divisions; over one space 18 / 8), coral 1.23 / 0.33 (14; 10 / 2), cordas
 0.54 / 0.55 (22; 6 / 5), piano 2.67 / 1.14 (26; 17 / 18).
+
+
+### L29: a page loaded while a new version is being published (2026-12-23)
+
+Windows 11, Chromium 156, Firefox 157 and WebKit 27.2 of Playwright 1.64.1. "Before" is the build of `0d7a624`, "after"
+the one of this item, both served with the headers of their own `_headers`.
+
+**Reproduced** (`tests/e2e/levePublish.spec.ts`, its first 14 tests, run on both builds). The server answers 404 for 4 s to
+one file, or for 9 s to every file of the version:
+
+| not there | before | after |
+|---|---|---|
+| the entry script; a script it imports; the app's script; a script the app's imports | blank page, never opens | opens |
+| the style sheet | opens with no style | opens |
+| the worker's script; the engine's worker; the list of the data; the engine's JavaScript; the engine | the engine "failed", nothing opens | opens |
+| a data file of the engine's start | opens | opens |
+| the whole version: Chromium, Firefox, WebKit | blank page, never opens | opens |
+
+**The live site** (`app.melodraft.com`, 2026-12-23): 404 with `cache-control: no-store` for a missing file under `assets/`,
+`homr/`, `engine/`, `res/`, `v/` and elsewhere. The query string is not part of a file's address there: `?v=` with any
+value gives the file of the version that is live.
+
+**What a browser keeps of a module that failed**: a second `import()` of the same address, in the same page or worker, does
+not ask again in WebKit, in Chromium before 156 and in Firefox before 155. `fetch` and then `import()` downloads the file
+once in Chromium, in Firefox and in WebKit with a profile, and twice in a private WebKit window.
+
+**What a browser does with downloads when the page begins to be left**, while it still shows and the next one has not
+answered (3 s here):
+
+| | on their way | asked for after that | says so |
+|---|---|---|---|
+| Chromium | go on, and fail as the page goes | come | `beforeunload` |
+| Firefox | fail at once | come | `beforeunload` |
+| WebKit | fail at once | fail at once, `data:` and `blob:` too | `beforeunload`; on an iPhone nothing (MDN's data) |
+
+With the first form of the guard, Firefox loaded the app's page again in the place of the address someone was going to.
+
+**What a normal visit costs.** Interleaved, medians (lowest-highest), KB in Brotli:
+
+| visit, network | build | first paint, ms | texts, ms | engine ready, ms | requests | KB |
+|---|---|---|---|---|---|---|
+| first, none, 40 rounds | before | 112 (68-168) | 223 (147-396) | 897 (639-1436) | 35 | 2621.1 |
+| | after | 112 (76-184) | 220 (179-409) | 894 (707-1583) | 35-36 | 2627.6 |
+| next, none, 40 rounds | before | 96 (56-148) | 189 (120-277) | 829 (561-1306) | 2 | 0 |
+| | after | 84 (52-160) | 200 (123-391) | 869 (605-1263) | 1 | 0 |
+| first, fast 4G, 7 rounds | before | 484 (476-492) | 712 (696-726) | 4482 (4466-4643) | 35 | 2621.1 |
+| | after | 496 (480-520) | 722 (718-780) | 4515 (4467-4606) | 36 | 2628.2 |
+| next, fast 4G, 7 rounds | before | 248 (240-272) | 313 (304-379) | 1022 (951-1114) | 2 | 0 |
+| | after | 248 (240-288) | 322 (305-382) | 804 (747-1011) | 1 | 0 |
+
+The request more is `autosave.js` (594 bytes), taken early so that a page left open can keep a copy of the changes; the one
+less is the list of the data, no longer asked for at each start.
+
+**What a piece opened later costs.** Each is fetched and then imported from the browser's cache. The Properties panel opened
+for the first time, with a string tunings selected (`strings-base.mscz`, no throttling, 25 new visits a run, two runs of
+each build in turns): from the click to its section, 192 and 198 ms before, 178 and 178 after; the first key pressed after
+the click is handled 158 and 167 ms after it before, 54 and 55 after. The server counts every file once in Chromium, in
+Firefox and in WebKit with a profile, for a visit that opens a score and Preferences and writes a PDF. (Until the item's last
+change WebKit took three files of the PDF twice, 27 KB before compression: two pieces that share them are asked for together.)
+
+`measure-app.mjs` with `triumph.mscz` (the runs after in turns with four of the ones before): 3.76 MB and 49 requests
+before, 3.77 MB and 50 after (the app 315.1 and 322.6 KB, the engine 2.27 MB, the data 1.18 MB in both).
+
+| network | build | ready + first page, s | memory, MB | after a collection, MB |
+|---|---|---|---|---|
+| fast 4G | before, 5 runs | 7.19-7.86 | 188-192 | 164-168 |
+| | after, 3 runs | 6.75, 7.97, 7.81 | 192, 192, 191 | 167, 167, 167 |
+| none | before, 4 runs | 2.2-4.55 | 177-181 | 154-159 |
+| | after, 2 runs | 3.83, 2.89 | 182, 183 | 157, 159 |
+
+(The times above are from before the item's last two changes, which add 0.3 KB and touch neither the start nor the opening of a
+score. On the final build: 3.77 MB, 50 requests, 188-193 MB, 166-170 after a collection, against 189-191 and 164-167 before,
+with the computer busy.)
+
+**With every core busy.** The antivirus of this computer puts a script of its own at the top of each page, and with the
+processor full it now and then holds all of a browser's traffic: the page's scripts, its pictures and its own script stop
+together, and go on together. Firefox started anew each time with a new profile, 13 busy processes on 16 cores, the two
+builds in turns, 9 starts of each, to the app running:
+
+| build | median, ms | starts that took over 2 s |
+|---|---|---|
+| before | 1027 | 5.4 s, 38.4 s |
+| after | 1075 | 13.1 s, one not there after 45 s |
+
+The guard's script inside the page gives the antivirus no more to do. Its processor time for each page, medians of 9 with
+the computer quiet: 78 ms for the page before and 62 with the script added to it, 47 for the page after and 78 with the
+script taken out.

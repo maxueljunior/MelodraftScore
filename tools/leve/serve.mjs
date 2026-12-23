@@ -79,7 +79,10 @@ export async function serve(dir, { port = 0, compress = true, https = false, con
     }
     let body = readFileSync(file);
     if (converter && extname(file) === '.js') body = Buffer.from(body.toString('utf8').replaceAll(CONVERTER_ADDRESS, '/converter'));
-    const headers = { ...published(path), 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' };
+    // (what has its hash in its address is kept, as from the published site: the app takes the files of a piece before it
+    // imports them, item L29; not with --converter, which changes what is in them)
+    const cache = !converter && /^\/(assets|v)\//.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache';
+    const headers = { ...published(path), 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': cache };
     let encoding = 'identity';
     if (compress && /\bbr\b/.test(request.headers['accept-encoding'] ?? '') && !['.png', '.sf3', '.mp4'].includes(extname(file))) {
       body = brotli(body);

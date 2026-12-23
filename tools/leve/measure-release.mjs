@@ -223,8 +223,10 @@ for (const how of ['xhr', 'fetch']) {
     returnByValue: true,
     expression: `(async () => {
       const base = new URL('../', location.href.replace(/\\/assets\\/.*$/, '/assets/')).href;
-      const manifest = await (await fetch(base + 'res/manifest.json')).json();
-      const url = base + 'res/${file}?v=' + manifest.files['${file}'][1];
+      // (the list's own address has its hash, item L29: the worker has downloaded it)
+      const list = performance.getEntriesByType('resource').find((r) => r.name.endsWith('/res/manifest.json')).name;
+      const manifest = await (await fetch(list)).json();
+      const url = base + 'v/' + manifest.files['${file}'][1] + '/res/${file}';
       let bytes = 0;
       for (let i = 0; i < ${Number(times)}; i += 1) {
         if ('${how}' === 'xhr') {
