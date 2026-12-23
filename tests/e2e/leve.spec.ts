@@ -94,7 +94,11 @@ const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
 
 // Portuguese, so the names checked are those of MuseScore's Portuguese translation (leve/src/i18n.ts).
-test.use({ launchOptions: { executablePath }, locale: 'pt-BR' });
+// Without the sound card on a person's computer (L23p): the audio clock then follows it, and on the user's it runs at half
+// speed in any page, an empty one too, so what is timed in the music came late. Chrome's own silent output keeps the time and
+// the same audio. GitHub and npm run test:linux (CI) keep their virtual sound card.
+const args = process.env.CI ? [] : ['--disable-audio-output'];
+test.use({ launchOptions: { executablePath, args }, locale: 'pt-BR' });
 
 test.describe('light version', () => {
   test.skip(!ENGINE_BUILT, 'the engine is not built (bash tools/leve/setup.sh)');

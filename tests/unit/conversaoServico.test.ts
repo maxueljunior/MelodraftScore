@@ -331,7 +331,7 @@ describe('who is asking', () => {
 describe('the service', { timeout: 30_000 }, () => {
   it('runs one conversion at a time; the second person sees their place, and the files are gone after', async () => {
     const t = await start();
-    const a = await (await t.send([[pdf('pages=2 sleep=400'), 'Hino.pdf']], '203.0.113.1')).json();
+    const a = await (await t.send([[pdf('pages=2 sleep=2000'), 'Hino.pdf']], '203.0.113.1')).json();
     const b0 = await t.send([[pdf('pages=3'), 'b.pdf']], '203.0.113.2');
     expect(b0.status).toBe(202);
     const b = await b0.json();
@@ -360,7 +360,7 @@ describe('the service', { timeout: 30_000 }, () => {
 
   it('takes one conversion at a time per address, and a number of conversions and pages a day', async () => {
     const t = await start({ ACTIVE_PER_ADDRESS: '1', DAILY_JOBS: '2', DAILY_UNITS: '5' });
-    const a = await (await t.send([[pdf('pages=1 sleep=300'), 'a.pdf']])).json();
+    const a = await (await t.send([[pdf('pages=1 sleep=5000'), 'a.pdf']])).json();
     const again = await t.send([[pdf('pages=1'), 'b.pdf']]);
     expect(again.status).toBe(429);
     expect((await again.json()).error).toBe('one_at_a_time');
@@ -432,8 +432,9 @@ describe('the service', { timeout: 30_000 }, () => {
   });
 
   it('keeps a line of at most QUEUE_MAX, and drops a waiting job nobody asks about', async () => {
-    const t = await start({ QUEUE_MAX: '1', ABANDON_S: '0.2' });
-    const a = await (await t.send([[pdf('sleep=600'), 'a.pdf']], '203.0.113.1')).json();
+    // (2 s before a waiting job counts as abandoned: with 0.2 s, on a busy computer b already did when c came, L23p)
+    const t = await start({ QUEUE_MAX: '1', ABANDON_S: '2' });
+    const a = await (await t.send([[pdf('sleep=4000'), 'a.pdf']], '203.0.113.1')).json();
     await t.until(a.id, '203.0.113.1', ['running']);
     const b = await (await t.send([[pdf(''), 'b.pdf']], '203.0.113.2')).json();
     const full = await t.send([[pdf(''), 'c.pdf']], '203.0.113.3');
@@ -476,7 +477,7 @@ describe('the service', { timeout: 30_000 }, () => {
 
   it('runs a photo beside a long audio file when their memory fits, and keeps each lane in order (L23h2)', async () => {
     const t = await start({ DAILY_UNITS: '100' });
-    const long = await (await t.send([[wav('seconds=300 sleep=1500'), 'banda.wav']], '203.0.113.1', 'mt3')).json();
+    const long = await (await t.send([[wav('seconds=300 sleep=4000'), 'banda.wav']], '203.0.113.1', 'mt3')).json();
     await t.until(long.id, '203.0.113.1', ['running']);
     // A photo does not wait for MT3: homr and MT3 fit together (1600 + 1300 MB of 2900)
     const photo = await (await t.send([[png('w=10'), 'foto.png']], '203.0.113.2')).json();
@@ -750,7 +751,7 @@ describe('many people at once (L28)', { timeout: 30_000 }, () => {
   it('runs two at once for real, and the third is told its place', async () => {
     const t = await start({ SCORES_AT_ONCE: '2', MEMORY_BUDGET_MB: '6000' });
     const sent = [];
-    for (const n of [1, 2, 3]) sent.push(await (await t.send([[png('sleep=1200'), 'a.png']], '203.0.113.1', undefined, undefined, DEVICE(n))).json());
+    for (const n of [1, 2, 3]) sent.push(await (await t.send([[png('sleep=3000'), 'a.png']], '203.0.113.1', undefined, undefined, DEVICE(n))).json());
     await t.until(sent[0].id, '203.0.113.1', ['running']);
     expect((await (await t.call(`/jobs/${sent[1].id}`)).json()).state).toBe('running');
     expect(await (await t.call(`/jobs/${sent[2].id}`)).json()).toMatchObject({ state: 'queued', ahead: 2 });
