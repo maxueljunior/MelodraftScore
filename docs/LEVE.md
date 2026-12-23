@@ -69,7 +69,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe de cad
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L23a6. O tamanho do conversor em `app.melodraft.com` [Sonnet]**: `node tools/leve/conversao/homr-download-measure.mjs https://app.melodraft.com`, uns 99,7 MB, e o `content-encoding: br` dos modelos (L23a5).
 - [ ] **L23o2. Os erros em série do homr [Opus]**: uma clave errada ou um acorde repetido saem com confiança alta (59 dos 130 erros, 3 com anel; registro, L23o); avisar.
 - [ ] **L23o4. O que ainda faz uma foto sair muito errada [Opus]**: sombra forte, 10 graus torta, sem as claves; o aviso pega 24 das 63 ruins (registro, L23o3; a pauta do verso da folha já sai, L23o5).
 - [ ] **L23o7. A barra final lida como repetição, de longe [Opus]**: em 3 de 10 pautas da foto das escalas (e 2 sem barra); e uma foto que corta o fim das pautas perde a última nota sem dizer (registro, L23o6).
