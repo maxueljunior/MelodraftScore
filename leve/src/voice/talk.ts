@@ -2,11 +2,15 @@
 // Whisper writes by itself, in the same pass, is compared with it: for dictated music the two are alike.
 //
 // Also imported by the Node tools: only erasable TypeScript here.
-import type { Heard } from './whisper.ts';
+import type { Heard, Phrase } from './whisper.ts';
 
 /** How alike the two must be (0 to 1), and how much less likely the music may be than the free writing, by piece. */
 const ALIKE = 0.35;
 const LESS = 1.5;
+/** The same of what sounds farther than the one who dictates (phrases.ts). */
+const FAR = { alike: 0.5, less: 1.2 };
+/** In noise alone Whisper writes "E aí" or "Tchau", and hardly believes it: this likely, by piece (in the logarithm), or less. */
+const NOISE = -1.4;
 
 const NUMBERS = [
   ['zero', 'um', 'dois', 'tres', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze'],
@@ -55,8 +59,17 @@ export function alike(a: string, b: string): number {
   return x.length + y.length ? (2 * shared(x, y)) / (x.length + y.length) : 1;
 }
 
-export function isMusic({ music, free }: Heard, least = ALIKE, less = LESS): boolean {
+/** Whether nobody spoke. */
+export const isNoise = ({ free }: Pick<Heard, 'free'>): boolean => free.score < free.count * NOISE;
+
+/** How much likelier than the music the free writing is, by piece. */
+const likelier = (free: Phrase, music: Phrase): number => free.score / Math.max(free.count, 1) - music.score / Math.max(music.count, 1);
+
+/** Whether talk is told from music before its end: both signs of it at once. */
+export const isTalk = (free: Phrase, music: Phrase): boolean => likelier(free, music) > LESS && alike(free.text, music.text) < ALIKE;
+
+export function isMusic({ music, free }: Pick<Heard, 'music' | 'free'>, far = false): boolean {
   const [best] = music;
-  if (!best) return false;
-  return alike(free.text, best.text) >= least && free.score / Math.max(free.count, 1) - best.score / best.count <= less;
+  if (!best || isNoise({ free })) return false;
+  return alike(free.text, best.text) >= (far ? FAR.alike : ALIKE) && likelier(free, best) <= (far ? FAR.less : LESS);
 }

@@ -1,6 +1,6 @@
 // Item L26b: talk near the microphone is told apart from dictated music by how alike the recognizer's two writings are.
 import { describe, expect, it } from 'vitest';
-import { alike, isMusic } from '../../leve/src/voice/talk';
+import { alike, isMusic, isNoise } from '../../leve/src/voice/talk';
 import type { Heard } from '../../leve/src/voice/whisper';
 
 const heard = (free: string, music: string, behind = 0): Heard =>
@@ -31,5 +31,19 @@ describe('music or talk', () => {
       expect(isMusic(heard(free, music)), free).toBe(false);
     expect(isMusic(heard('Dó ré mi', 'Dó ré mi', 2))).toBe(false);
     expect(isMusic({ free: { text: '', score: 0, count: 0 }, music: [] } as unknown as Heard)).toBe(false);
+  });
+  it('takes what Whisper hardly believes for the street', () => {
+    const street = { free: { text: 'E aí,', score: -8, count: 5 }, music: [{ text: 'Vem lá', score: -9.2, count: 5 }] } as unknown as Heard;
+    expect(isNoise(street)).toBe(true);
+    expect(isMusic(street)).toBe(false);
+    expect(isNoise({ free: { text: 'Dó, ré.', score: -6, count: 5 } })).toBe(false);
+  });
+  it('asks for more of what sounds far', () => {
+    const [free, music] = ['O local está bem latinho.', 'Lá, em lá, em lá.'];
+    expect(alike(free, music)).toBeGreaterThan(0.35);
+    expect(alike(free, music)).toBeLessThan(0.5);
+    expect(isMusic(heard(free, music))).toBe(true);
+    expect(isMusic(heard(free, music), true)).toBe(false);
+    expect(isMusic(heard('Dó, ré, mi.', 'Dó, ré, mi.'), true)).toBe(true);
   });
 });

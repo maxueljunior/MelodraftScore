@@ -23,7 +23,7 @@ test.afterAll(async () => {
 });
 test.skip(!ready, 'the recognizer is not in dist-leve/voice');
 
-type Say = { say(audio: string): Promise<number>; micFails?: string; micOpen(): boolean };
+type Say = { say(audio: string, loud?: number, forEver?: boolean): Promise<number>; micFails?: string; micOpen(): boolean };
 /** A recognizer that hears at once what the test tells it, for what does not depend on hearing well. */
 type Told = { hears: string; holds?: boolean; kept?: boolean; takes?: number };
 const quick = (): void => {
@@ -71,11 +71,12 @@ async function band(options: BrowserContextOptions = {}, first?: () => void): Pr
       return to.stream;
     };
     own.micOpen = () => tracks.some((track) => track.readyState === 'live');
-    own.say = async (data) => {
+    own.say = async (data, loud = 1, forEver = false) => {
       const sound = await audio!.decodeAudioData(Uint8Array.from(atob(data), (one) => one.charCodeAt(0)).buffer);
       const source = audio!.createBufferSource();
       source.buffer = sound;
-      source.connect(out);
+      source.loop = forEver;
+      source.connect(new GainNode(audio!, { gain: loud })).connect(out);
       source.start();
       return sound.duration;
     };
@@ -105,8 +106,9 @@ const start = async (page: Page): Promise<void> => {
   await page.getByRole('button', { name: 'Baixar e começar' }).click();
   await expect(page.locator('#speech')).toHaveAttribute('data-state', 'on', { timeout: 60_000 });
 };
-const say = (page: Page, what: string): Promise<number> =>
-  page.evaluate((data) => (window as unknown as Say).say(data), readFileSync(`tests/fixtures/voice/${what}.flac`).toString('base64'));
+/** A recording at the microphone; `loud`: 1 is near it. */
+const say = (page: Page, what: string, loud = 1, forEver = false): Promise<number> =>
+  page.evaluate(({ data, loud, forEver }) => (window as unknown as Say).say(data, loud, forEver), { data: readFileSync(`tests/fixtures/voice/${what}.flac`).toString('base64'), loud, forEver });
 const status = (page: Page) => page.locator('#status');
 const told = (page: Page) => page.locator('.speech-said');
 
@@ -317,6 +319,40 @@ test('the microphone does not open for a band that was closed, and what is downl
   expect(await page.evaluate(() => (window as unknown as Say).micOpen())).toBe(false);
   await set({ holds: false });
   await expect(page.locator('#speech')).toHaveAttribute('data-state', 'on');
+  expect(wrong).toEqual([]);
+  await close();
+});
+
+test('someone talking nearby neither writes nor keeps who dictates waiting', async () => {
+  const { page, wrong, close } = await band();
+  await start(page);
+  await say(page, 'escala');
+  await expect(told(page)).toHaveText('Escrito: dó, ré, mi, fá, sol, lá, si, dó', { timeout: 30_000 });
+
+  // A television that never stops, and the voice over it, four times louder
+  await say(page, 'conversa', 0.25, true);
+  await page.waitForTimeout(6000);
+  await expect(status(page)).toContainText('Compasso: 2; Batida: 4');
+  const said = await say(page, 'nao-era-fa-sustenido');
+  await page.waitForTimeout(said * 1000);
+  await expect(told(page)).toHaveText('Corrigido: fá♯', { timeout: 12_000 });
+  await expect(status(page)).toContainText('Altura: F♯4; Duração: Semínima; Voz: 1; Compasso: 2; Batida: 4');
+  expect(wrong).toEqual([]);
+  await close();
+});
+
+test('when it is loud around, the band says to hold the microphone, and says it once', async () => {
+  const { page, wrong, close } = await band({}, quick);
+  await start(page);
+  const hint = page.locator('.speech-hint');
+  const loud = 'Muito barulho. Segure o microfone para falar.';
+  for (const next of ['Não ouvi notas nessa frase.', 'Não ouvi notas nessa frase.', loud, 'Não ouvi notas nessa frase.']) {
+    await page.waitForTimeout((await say(page, 'conversa')) * 1000);
+    await expect(hint).toHaveText(next, { timeout: 3000 });
+    // (read by who does not see the band too)
+    await expect(told(page)).toHaveText(next);
+    await expect(page.locator('.speech-state')).toHaveText('Ouvindo');
+  }
   expect(wrong).toEqual([]);
   await close();
 });

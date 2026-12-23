@@ -35,6 +35,8 @@ export interface VoiceTexts {
   /** After a note of another octave. In braces, what to say: {say}. */
   octaveStay: string;
   nothing: string;
+  /** What is around is nearly as loud as the voice. */
+  noisy: string;
   /** One after each of the first phrases written. In braces, what to say in the language that is spoken: `say`. */
   tips: string[];
   say: { undo: string; fix: string; length: string; octave: string };
@@ -100,6 +102,7 @@ const pt: VoiceTexts = {
   octaveNow: 'As notas vão do {low} ao {high}.',
   octaveStay: 'Para seguir nessa oitava, diga “{say}”.',
   nothing: 'Não ouvi notas nessa frase.',
+  noisy: 'Muito barulho. Segure o microfone para falar.',
   tips: ['Errou? Diga “{undo}”.', 'Outra oitava? Diga “{octave}”.', 'Para trocar a última nota, diga “{fix}”.', 'Outra duração? Diga “{length}”.'],
   say: { undo: 'apaga isso', fix: 'não, era fá', length: 'dó mínima', octave: 'oitava quatro' },
   octaves: ['um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete'].map((one) => `oitava ${one}`),
@@ -164,6 +167,7 @@ const en: VoiceTexts = {
   octaveNow: 'The notes go from {low} to {high}.',
   octaveStay: 'To stay in that octave, say “{say}”.',
   nothing: 'I heard no notes in that.',
+  noisy: 'It is loud here. Hold the microphone to speak.',
   tips: ['Wrong? Say “{undo}”.', 'Another octave? Say “{octave}”.', 'To change the last note, say “{fix}”.', 'Another length? Say “{length}”.'],
   say: { undo: 'undo that', fix: 'no, it was F', length: 'C half note', octave: 'octave five' },
   octaves: ['one', 'two', 'three', 'four', 'five', 'six', 'seven'].map((one) => `octave ${one}`),

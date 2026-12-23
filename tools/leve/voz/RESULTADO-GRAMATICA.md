@@ -95,6 +95,40 @@ No teste do usuário, "si uma oitava acima" não escreveu a nota certa. Agora to
 - **O número da oitava em português é o brasileiro (L26d):** o dó central é o dó 3, na fala e na faixa. O usuário tinha escolhido o dó 4 do MuseScore; depois de testar, mostrou uma imagem com o dó central como dó 3, e a escolha mudou. Em inglês ele continua C4, e a barra de baixo do app mostra sempre o número do MuseScore. Os eventos (`@octave:4`) também têm o número do MuseScore; `understand.ts` faz a troca (`MIDDLE`).
 - **A faixa tem clave de fá** da oitava 2 para baixo: cada nota aparece no lugar em que um pianista a lê. O "8" na clave só fica na oitava 0 e da 5 para cima.
 
+### Barulho e demora (L26d, 23/12/2026)
+
+O usuário testou e disse que o microfone pegava muito ruído dos lados e às vezes demorava. As duas queixas eram, em boa parte, o mesmo defeito: com barulho, o app não percebia o fim da frase, e tudo o que se ouvia em volta entrava na fila na frente da voz.
+
+Medido com `ruido.mjs`: 6 vozes guardadas (3 em cada idioma) ditando frases seguidas, com um barulho que nunca para, 12 dB mais baixo que a voz. "Antes" é a versão da L26c. O redutor de ruído do navegador não entra nesta conta.
+
+| Barulho em volta | Fim percebido em 1 s: antes | Agora | Notas certas (português): antes | Agora | Notas a mais: antes | Agora |
+|---|---|---|---|---|---|---|
+| Silêncio | 100% | 100% | 92,5% | 91,2% | 0% | 0% |
+| Ventilador | 41% | **100%** | 88,1% | 84,9% | 94% | **0%** |
+| Teclas e batidas | 8% | **100%** | 80,5% | **90,6%** | 158% | **0%** |
+| Rua | 45% | **92%** | 86,8% | **89,3%** | 19% | **0%** |
+| TV ou várias pessoas | 11% | **80%** | 37,1% | **76,7%** | 266% | **0%** |
+| Uma pessoa falando ao lado | 12% | **58%** | 58,5% | **73,6%** | 70% | **3,8%** |
+
+- "Notas a mais" são quase todas das frases vizinhas, emendadas porque o fim não era percebido. As notas certas são de uma amostra pequena (159 por linha): uma diferença de 2 ou 3 pontos é de 3 a 5 notas.
+- **Metas:** o fim da frase com ventilador e teclas (95%) e com TV ou pessoas (80%) foi cumprido. **Uma pessoa sozinha falando ao lado ficou em 58%**: se fala tão alto e tão perto quanto quem dita, não há como separar. Para isso há o aviso na faixa: "Muito barulho. Segure o microfone para falar."
+- **Com 6 dB (barulho a metade da voz) ainda falha:** 42% com várias pessoas e 34% com uma. Com 20 dB, 98% e 92%.
+- **O que mudou:** `phrases.ts` mede o barulho constante pelo momento mais quieto dos últimos 2 s, ignora batidas mais curtas que uma palavra, aprende a altura da voz de quem dita (pelas frases que viraram música) e a do resto da sala. O detector de fala (Silero) não foi preciso.
+- **Conversa ao lado gasta menos:** o reconhecedor desiste no meio quando o que se ouve é claramente conversa (`isTalk`) ou só barulho (`isNoise`). Em 300 gravações de pessoas, a escrita foi de 269 para 103 linhas de trabalho, contra 105 de uma frase ditada. O som é mais longo que o de uma frase, e por isso cada uma ainda leva 1,5 s contra 1 s (antes, 3,5 s). Nenhuma das 300 virou nota.
+- **O acerto no silêncio não mudou** nas 2.370 notas em português e inglês das frases guardadas: `prova2` 93,5%, `melodia2` 86,2%, `oitava2` 96,9%; em inglês, 93,3%, 84,2% (antes 84,5%) e 95,1%.
+
+**A demora, na página de teste** (moldura igual à do claude.ai, um núcleo só), do fim da voz até as notas escritas, numa frase de 8 notas dita três vezes:
+
+| Em volta | Antes | Agora |
+|---|---|---|
+| Silêncio | 3,9 a 5 s | 3,9 a 5,9 s |
+| Ventilador | 5,4 a 23,9 s, com notas a mais | 4 a 5,8 s |
+| TV ligada | nada em 40 s em 2 de 3 vezes | 4,5 a 6,3 s |
+
+- **A meta de 3 s não foi cumprida, e no silêncio nada mudou.** De uns 4 s de trabalho, 1,4 s é ouvir e 2,2 s é escrever, quase tudo em contas do próprio modelo; não sobrou trabalho repetido para cortar.
+- **Cortes testados e descartados por perderem acerto:** menos leituras ao mesmo tempo (5 em vez de 8: um terço mais rápido, mas perde de 5 a 11 pontos com som de sala); ler a dica uma vez só (5 a 6 pontos); dica mais curta (6 a 11 pontos); adivinhar pedaços à frente (não ganha tempo).
+- **O que ainda pode acelerar sem perder acerto:** uma compilação do `onnxruntime-web` com SIMD relaxado, que o pacote não traz, ou a placa de vídeo (outro formato do modelo). No app de verdade, com a página isolada, Chrome e Edge já usam vários núcleos.
+
 ### Falar ou tocar na tela
 
 Duas melodias de 8 compassos ("Ode à Alegria", 30 notas; "Brilha, Brilha, Estrelinha", 28), três vozes guardadas com som de sala, no app construído. Foi antes de "toca a partitura" entrar na gramática.
@@ -107,7 +141,7 @@ Duas melodias de 8 compassos ("Ode à Alegria", 30 notas; "Brilha, Brilha, Estre
 
 - **Falar ainda não ganha do toque:** nenhuma das 12 vezes saiu inteira certa. Uma duração errada estraga as notas seguintes, e por isso os números altos.
 - **O que mais falha:** "mi semínima pontuada, ré colcheia, ré mínima" e "ré ré semínimas".
-- **Tempo da resposta** aqui: 1,2 a 4 s, quase sempre perto de 2,5 s. Sem a página isolada (Safari, Firefox, a página de teste do claude.ai), 4,4 a 5,5 s numa frase de 8 notas.
+- **Tempo da resposta** aqui: 1,2 a 4 s, quase sempre perto de 2,5 s. Sem a página isolada (Safari, Firefox, a página de teste do claude.ai), 4 a 6 s numa frase de 8 notas.
 
 ## Como repetir
 
@@ -119,4 +153,10 @@ python ouvir_nuvem.py pt gemini-3.5-flash-lite <index.json> saida.json
 ```
 ```bash
 node contar.mjs pt saida.json --show
+```
+```bash
+node ouvir_app.mjs <pasta do modelo> pt <index.json> saida.json
+```
+```bash
+node ruido.mjs pt <index.json> <index.json de pessoas falando> [pasta para as frases cortadas]
 ```

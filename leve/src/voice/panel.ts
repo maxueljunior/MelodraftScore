@@ -9,7 +9,7 @@ import { GLYPHS } from './glyphs';
 import type { PhraseEvent } from './phrases';
 import { placesOf, spotNow, type Landing, type ScorePages, type Spot } from './places';
 import { LivingStaff, type StaffInks, type StaffNote } from './staff';
-import { isMusic } from './talk';
+import { isMusic, isNoise } from './talk';
 import { filled, sayings, voiceTexts } from './texts';
 import { octaveSaid, understand } from './understand';
 import type { FromWorker, ModelIndex, ToWorker, VoiceSize } from './whisper.worker';
@@ -39,6 +39,11 @@ export const VOICE_STORE = 'leve.voice';
 const SILENCE = 20;
 /** Milliseconds: a press longer than this is held to speak. */
 const HOLD = 350;
+/** When the noise around is told of: a phrase with no end after so many seconds, or so many in a row with no music in them; and after how
+ *  many seconds it may be said again. */
+const LONG = 8;
+const STRAYS = 3;
+const AGAIN = 60;
 
 const kept = (): Kept => {
   try {
@@ -66,12 +71,16 @@ export class VoicePanel {
   private phrase = 0;
   /** How many times the octave's buttons were used: their number among what waits, under 0. */
   private turn = 0;
-  private readonly waiting = new Map<number, { ended: boolean; heard?: Extract<FromWorker, { type: 'heard' }>['heard']; octave?: number }>();
+  private readonly waiting = new Map<number, { ended: boolean; loud?: number; far?: boolean; heard?: Extract<FromWorker, { type: 'heard' }>['heard']; octave?: number }>();
   /** The octave asked for by the buttons: what was said before it is still written in the one before. */
   private asking: number | null = null;
   private writing: Promise<void> = Promise.resolve();
   private pendingWrites = 0;
   private quietSince = 0;
+  /** When the phrase being said began (0: none is), what was heard lately with no music in it, and when the noise was last told of. */
+  private saidSince = 0;
+  private strays = 0;
+  private toldNoisy = -Infinity;
   private guard = 0;
   private demoTimer = 0;
   private demoTurn = 0;
@@ -523,12 +532,16 @@ export class VoicePanel {
     }
     this.show('on');
     this.quietSince = performance.now();
+    this.saidSince = 0;
+    this.strays = 0;
     clearInterval(this.guard);
     this.guard = window.setInterval(() => {
       if (this.host.playing()) {
         this.quiet(texts.playing);
         this.afterPlaying();
       } else if (!this.el.offsetParent && getComputedStyle(this.el).display === 'none') this.quiet();
+      // (long for a phrase: it may be over, and what is around goes on)
+      else if (this.saidSince && performance.now() - this.saidSince > LONG * 1000) this.noisy();
       else if (this.quietSince && performance.now() - this.quietSince > SILENCE * 1000) this.quiet(texts.silence);
     }, 400);
   }
@@ -561,6 +574,16 @@ export class VoicePanel {
 
   // ---- A phrase
 
+  /** Says what helps when what is around covers the voice, now and then; returns whether it did. */
+  private noisy(sure = false): boolean {
+    if (this.state !== 'on' || this.heldFrom || !(sure || this.ears.crowded) || performance.now() - this.toldNoisy < AGAIN * 1000) return false;
+    this.toldNoisy = performance.now();
+    this.strays = 0;
+    this.hint(this.texts.noisy, false, 9000);
+    this.tell(this.texts.noisy);
+    return true;
+  }
+
   private ask(sound: Float32Array): void {
     this.waiting.set(this.phrase, { ended: false });
     this.worker?.postMessage({ type: 'hear', id: this.phrase, sound, lang: this.spoken } satisfies ToWorker);
@@ -570,26 +593,30 @@ export class VoicePanel {
     if (event.type === 'start') {
       this.phrase += 1;
       this.quietSince = 0;
+      this.saidSince = performance.now();
       return;
     }
     if (event.type === 'pause') {
-      // It may be over: the work begins while the pause goes on
+      // It may be over: the work begins while the pause goes on. (Not of someone else, probably: the one who dictates would wait for it)
+      if (event.far) return;
       this.ask(event.sound);
       this.staff.setThinking(true);
       return;
     }
     if (event.type === 'resume') {
-      this.worker?.postMessage({ type: 'cancel', id: this.phrase } satisfies ToWorker);
-      this.waiting.delete(this.phrase);
+      if (this.waiting.delete(this.phrase)) this.worker?.postMessage({ type: 'cancel', id: this.phrase } satisfies ToWorker);
       this.phrase += 1;
       this.staff.setThinking(this.waiting.size > 0);
       return;
     }
     this.quietSince = performance.now();
+    this.saidSince = 0;
     if (event.type === 'drop') return;
     if (!this.waiting.has(this.phrase)) this.ask(event.sound);
     const one = this.waiting.get(this.phrase)!;
     one.ended = true;
+    one.loud = event.loud;
+    one.far = event.far;
     this.staff.setThinking(true);
     if (this.state === 'on') this.say(this.texts.thinking);
     this.next();
@@ -604,7 +631,7 @@ export class VoicePanel {
 
   /** Writes the phrases understood, in the order they were said. */
   private next(): void {
-    for (const [id, { ended, heard, octave }] of this.waiting) {
+    for (const [id, { ended, loud = 0, far, heard, octave }] of this.waiting) {
       if (!ended || (heard === undefined && !octave)) return;
       this.waiting.delete(id);
       if (octave) {
@@ -615,13 +642,16 @@ export class VoicePanel {
         continue;
       }
       const { spoken } = this;
+      const events = heard && isMusic(heard, far) ? understand(heard.music[0].text, spoken) : [];
+      this.ears.judge(loud, events.length > 0);
+      this.strays = events.length ? 0 : this.strays + 1;
       this.pendingWrites += 1;
       this.writing = this.writing
         .then(async () => {
-          const events = heard && isMusic(heard) ? understand(heard.music[0].text, spoken) : [];
           this.notes = [];
           if (!events.length) {
-            this.announce(this.texts.nothing);
+            // (of a knock, the street or someone farther away, nothing is said)
+            if (!this.noisy(this.strays >= STRAYS) && heard && !far && !isNoise(heard)) this.announce(this.texts.nothing);
             return;
           }
           this.phraseIn = new Promise((done) => (this.phraseIsIn = done));

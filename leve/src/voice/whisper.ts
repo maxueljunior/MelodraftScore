@@ -5,7 +5,7 @@
 //
 // The model's files are put together by tools/leve/voz/montar_modelo.py. Also imported by the Node tools in
 // tools/leve/voz/, which measure this very code: only erasable TypeScript here.
-import { alike } from './talk.ts';
+import { alike, isNoise, isTalk } from './talk.ts';
 import { isNote, understand } from './understand.ts';
 import { Grammar, type States, type VoiceLang } from './grammar.ts';
 import { BANDS, HOP, RATE, melOf } from './mel.ts';
@@ -49,7 +49,7 @@ export interface Phrase {
 }
 
 export interface Heard {
-  /** The phrases of music that fit the sound, the best first. */
+  /** The phrases of music that fit the sound, the best first; none of talk that was told from music before its end. */
   music: Phrase[];
   /** What Whisper writes with no rule. */
   free: Phrase;
@@ -94,6 +94,10 @@ const RUN = { helped: 5, counted: 4 };
 const RARE = { words: /^(?:(?:si|mi) sustenido|(?:fá|dó) bemol|[be] sharp|[cf] flat)$/, loses: 4 };
 /** A longer run is a slip of the model's, unless what it writes by itself is as like it as this (0 to 1). */
 const ALIKE = 0.5;
+
+/** From this step on, what is clearly talk is not worked on any more: in 60 recordings of talk it saves seven rows in ten, and none of 539
+ *  dictated phrases is lost (tools/leve/voz). */
+const PARTED = 6;
 
 /** A word's pieces, as a tree: `word` where one ends. */
 interface Node {
@@ -279,6 +283,12 @@ export class Whisper {
       weights: weight,
     });
     const middle = performance.now();
+    // (the messages that say so only arrive while nothing runs)
+    const over = async (): Promise<boolean> => {
+      if (stop) await new Promise((resolve) => setTimeout(resolve));
+      return !!stop?.();
+    };
+    if (await over()) return null;
     const cross: Record<string, Value> = { weights: weight };
     const names: string[] = [];
     for (let layer = 0; layer < layers; layer += 1) {
@@ -322,7 +332,8 @@ export class Whisper {
       return Array.from({ length: asked }, (_, row) => logits.subarray(row * size, (row + 1) * size));
     };
 
-    // The first step: the hint and the beginning, each piece after the one before
+    // The first step: the hint and the beginning, each piece after the one before. (The hint takes a third of a second each time; read once
+    // and kept, it loses five notes in a hundred: what is remembered of it goes by the sound)
     const opening = [...(hint ? pieces.hint[lang] : []), ...pieces.start[lang]];
     const back = new Float32Array(opening.length ** 2);
     for (let row = 0; row < opening.length; row += 1) back.fill(FAR, row * opening.length + row + 1, (row + 1) * opening.length);
@@ -388,6 +399,11 @@ export class Whisper {
       }
       beams = grown.map(({ row: _, piece, ids, ...beam }) => ({ ...beam, ids: [...ids, piece] }));
       if (!beams.length && !writing) break;
+      const parted = (best: Beam): boolean => isTalk({ ...free, text: this.write(freeIds) }, { text: this.write(best.ids), score: best.score, count: best.ids.length });
+      if (writing ? turn >= PARTED && beams.length > 0 && parted(beams[0]) : isNoise({ free })) {
+        done.clear();
+        break;
+      }
       // (the free writing often is one of the hypotheses: the same pieces so far are the same row)
       const from: number[] = [];
       const next: number[] = [];
@@ -404,11 +420,7 @@ export class Whisper {
       };
       rowOf = grown.map((one, i) => rowFor(one.row, one.piece, beams[i].ids));
       if (writing) freeRow = rowFor(freeRow, last, freeIds);
-      if (stop) {
-        // (the messages that say so only arrive while nothing runs)
-        await new Promise((resolve) => setTimeout(resolve));
-        if (stop()) return null;
-      }
+      if (await over()) return null;
       worked += from.length;
       branches = from.map((row, i) => [...branches[row], length + i]);
       const mask = new Float32Array(next.length * (length + next.length)).fill(FAR);

@@ -1,33 +1,79 @@
-// Item L26b: where a spoken phrase begins and ends, from how loud the sound is against the room's own noise.
+// Items L26b and L26d: where a spoken phrase begins and ends, from how loud the sound is against what else is heard in the room: its steady
+// noise (a fan, the street), short knocks (keys, a door), and people farther from the microphone. The figures were adjusted on
+// tools/leve/voz/ruido.mjs.
 //
 // Also imported by the Node tools and the tests: only erasable TypeScript here.
 
 /** What a piece of sound brought: `start` a phrase began; `pause` it may have ended (the sound so far comes along, so that it can
- *  be worked on already); `resume` it had not; `end` it had, `sound` is the phrase; `drop` what began was no phrase (a knock). */
+ *  be worked on already); `resume` it had not; `end` it had, `sound` is the phrase and `loud` how loud the voice was; `drop` what
+ *  began was no phrase (a knock). `far`: much quieter than the last phrases of the one who dictates, so probably someone else. */
 export type PhraseEvent =
   | { type: 'start' }
   | { type: 'resume' }
   | { type: 'drop' }
-  | { type: 'pause' | 'end'; sound: Float32Array };
+  | { type: 'pause'; sound: Float32Array; far: boolean }
+  | { type: 'end'; sound: Float32Array; loud: number; far: boolean };
 
 const FRAME = 0.02;
-/** Seconds: of sound over the noise for a phrase to begin; of quiet for a pause, and for the end; kept from before the beginning;
- *  the least a phrase has; the most (Whisper hears 30). */
-const BEGIN = 0.06;
-const PAUSE = 0.28;
-const END = 0.65;
-const BEFORE = 0.3;
-const LEAST = 0.14;
-const MOST = 20;
-/** How many times louder than the noise a voice is, to begin and to go on, and the quietest that counts at all. */
-const OVER = 3.2;
-const STILL = 2;
+const frames = (seconds: number): number => Math.round(seconds / FRAME);
+/** Of sound over the noise for a phrase to begin; of quiet for a pause (each time the voice comes back, `MORE` for the next one: who
+ *  hesitates once does it again), and for the end; kept from before the beginning and after the end; the least a phrase has; the most
+ *  (Whisper hears 30 s). */
+const BEGIN = frames(0.06);
+const PAUSE = frames(0.24);
+const MORE = frames(0.1);
+const END = frames(0.64);
+const BEFORE = frames(0.3);
+const AFTER = frames(0.24);
+const LEAST = frames(0.14);
+const MOST = frames(20);
+/** A frame is as loud as the middle one of so many: a knock is shorter than that, a word is not. */
+const WIDE = 5;
+/** The steady noise is the quietest moment of the last seconds. How many times louder than it a voice is, to begin and to go on, and the
+ *  quietest that counts at all. */
+const STEADY = frames(2);
+const OVER = 2.4;
+const STILL = 1.6;
 const FLOOR = 0.0025;
 /** In a phrase, what is this much quieter than its loudest is a pause: a microphone that turns itself up in the silence
  *  makes the room's noise as loud as it likes. */
 const BELOW = 0.09;
 /** What is left of the loudest after each frame: half in about 3 s. */
 const FADES = 0.9955;
+/** What else is heard: how loud the loudest twentieth of the last seconds between phrases was. A voice is twice as loud as that, but
+ *  never asked to be louder than a part of how loud it is itself: `NEAR` of its last phrases to begin, `CAP` of this one to go on, `BACK`
+ *  to go on after a pause. */
+const AROUND = frames(8);
+const HIGH = 0.95;
+const TWICE = 2;
+const NEAR = 0.5;
+const CAP = 0.22;
+const BACK = 0.6;
+/** A phrase quieter than this part of the last ones is `far`: three in four of other people's are, and one in twenty of one's own. */
+const FARTHER = 0.7;
+/** What is left of how loud the last phrases were after each frame: half in about a minute, for one who moves away. */
+const FORGETS = 0.9998;
+/** Going on takes `LOUD` loud frames among the last `AMONG`. */
+const LOUD = 2;
+const AMONG = 10;
+/** The voice has gone and only what is around goes on: nearly all of the last moment is quieter than this part of the voice, and no louder
+ *  than what is around; or, louder than that (someone began to talk), nearly all of a longer one. */
+const GONE = frames(0.64);
+const LESS = 0.65;
+const ALIKE = 1.1;
+const LONG = frames(2);
+/** What a phrase begins with, quieter than this part of its voice for this long, was not the voice, but what is around; what is quieter
+ *  still (`FAR`), for longer, is left out of the phrase. */
+const LEAD = 0.75;
+const LEADS = frames(0.5);
+const FAR = 0.55;
+const FARS = frames(1);
+
+/** The value that a part (0 to 1) of these are under. */
+function part(values: ArrayLike<number>, of: number): number {
+  const sorted = Float32Array.from(values).sort();
+  return sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * of))] : 0;
+}
 
 export class Phrases {
   private readonly rate: number;
@@ -35,22 +81,48 @@ export class Phrases {
   private rest = new Float32Array(0);
   /** The sound kept: all of the phrase, or the last moment before one. */
   private frames: Float32Array[] = [];
-  private noise = 0.004;
+  /** How loud the last frames were, as they are and with the knocks out. (It begins in silence: who speaks as soon as the microphone opens
+   *  is not the noise of the room.) */
+  private readonly raw: number[] = [];
+  private readonly last: number[] = [0];
   private loudest = 0;
   private speaking = false;
   private paused = false;
   /** Frames in a row over the noise, before a phrase; under it, in one. */
   private run = 0;
-  private voiced = 0;
+  private pauses = 0;
+  /** How loud the phrase's loud frames were, and most of them; whether each of its last frames was one. */
+  private voiced: number[] = [];
+  private usual = 0;
+  /** How loud each frame of it was, from the first loud one. */
+  private lead: number[] = [];
+  private marks: boolean[] = [];
+  private around: number[] = [];
+  private others = 0;
+  /** How loud the phrases that were music were, lately. */
+  private near = 0;
+  private count = 0;
 
   constructor(rate: number) {
     this.rate = rate;
     this.size = Math.round(rate * FRAME);
   }
 
-  /** The noise of the room as measured: for the tests. */
-  get quiet(): number {
-    return this.noise;
+  /** The room's steady noise. */
+  private get quiet(): number {
+    return Math.min(...this.last);
+  }
+
+  /** Whether what is around is nearly as loud as the voice: no gate can tell them apart for sure. */
+  get crowded(): boolean {
+    return this.near > 0 && Math.max(this.others, this.quiet * STILL) > this.near * 0.4;
+  }
+
+  /** What a phrase that ended was, once it is understood: the voice that dictates, or something else in the room. (What is no music and as
+   *  loud as that voice may well be the same person, speaking of something else.) */
+  judge(loud: number, music: boolean): void {
+    if (music) this.near = this.near ? this.near * 0.7 + loud * 0.3 : loud;
+    else if (loud < this.near * FARTHER) for (let i = 0; i < AROUND / 10; i += 1) this.around.push(loud);
   }
 
   /** Takes a piece of sound, of any length. */
@@ -77,52 +149,94 @@ export class Phrases {
   private frame(frame: Float32Array, events: PhraseEvent[]): void {
     let sum = 0;
     for (const v of frame) sum += v * v;
-    const loud = Math.sqrt(sum / frame.length);
+    this.raw.push(Math.sqrt(sum / frame.length));
+    if (this.raw.length > WIDE) this.raw.shift();
+    const loud = [...this.raw].sort((a, b) => a - b)[this.raw.length >> 1];
+    this.last.push(loud);
+    if (this.last.length > STEADY) this.last.shift();
+    this.count += 1;
+    this.near *= FORGETS;
     this.loudest = this.speaking || this.run ? Math.max(loud, this.loudest * FADES) : loud;
-    const over = loud > Math.max(FLOOR, this.noise * (this.speaking ? STILL : OVER), this.speaking ? this.loudest * BELOW : 0);
-    // The noise follows what is quiet at once, and what is loud very slowly (a fan that was turned on)
-    this.noise += (loud - this.noise) * (loud < this.noise ? 0.2 : this.speaking ? 0.0004 : 0.006);
     this.frames.push(frame);
+    const noise = this.quiet;
 
     if (!this.speaking) {
+      this.around.push(loud);
+      if (this.around.length > AROUND) this.around.splice(0, this.around.length - AROUND);
+      // (what is as loud as the voice was the voice, saying something else)
+      if (this.count % 10 === 0) this.others = part(this.around, HIGH);
+      const over = loud > Math.max(FLOOR, noise * OVER, Math.min(this.others * TWICE, this.near * NEAR));
       this.run = over ? this.run + 1 : 0;
-      const keep = Math.round(BEFORE / FRAME) + this.run;
+      const keep = BEFORE + this.run;
       if (this.frames.length > keep) this.frames.splice(0, this.frames.length - keep);
-      if (this.run * FRAME < BEGIN) return;
+      if (this.run < BEGIN) return;
       this.speaking = true;
       this.paused = false;
-      this.voiced = this.run;
+      this.pauses = 0;
+      this.voiced = this.last.slice(-this.run);
+      this.usual = loud;
+      this.lead = [...this.voiced];
+      this.marks = [];
       this.run = 0;
       events.push({ type: 'start' });
       return;
     }
-    if (over) {
-      this.voiced += 1;
+
+    const over = loud > Math.max(FLOOR, noise * STILL, this.loudest * BELOW, Math.min(this.others * TWICE, this.usual * (this.paused ? BACK : CAP)));
+    if (over) this.voiced.push(loud);
+    this.lead.push(loud);
+    if (this.count % 10 === 0 || this.voiced.length < 20) this.usual = part(this.voiced, 0.8);
+    if (this.count % 10 === 0) this.begins();
+    this.marks.push(over);
+    if (this.marks.length > AMONG) this.marks.shift();
+    if (over && this.marks.filter(Boolean).length >= LOUD) {
       this.run = 0;
       if (this.paused) {
         this.paused = false;
+        this.pauses += 1;
         events.push({ type: 'resume' });
       }
     } else this.run += 1;
-    const quiet = this.run * FRAME;
-    if (quiet >= END || this.frames.length * FRAME >= MOST) this.close(events);
-    else if (!this.paused && quiet >= PAUSE && this.voiced * FRAME >= LEAST) {
+    if (this.frames.length > BEFORE + GONE && this.count % 5 === 0) {
+      const now = part(this.last.slice(-GONE), 0.85);
+      const gone = now < this.usual * LESS && now < this.others * ALIKE;
+      if (gone || (this.frames.length > BEFORE + LONG && part(this.last.slice(-LONG), 0.9) < this.usual * LESS)) this.run = Math.max(this.run, GONE);
+    }
+    if (this.run >= END || this.frames.length >= MOST) this.close(events);
+    else if (!this.paused && this.run >= Math.min(END - 5, PAUSE + this.pauses * MORE) && this.voiced.length >= LEAST) {
       this.paused = true;
-      events.push({ type: 'pause', sound: this.sound() });
+      events.push({ type: 'pause', sound: this.sound(), far: this.far });
     }
   }
 
+  /** Someone else was heard first, farther away, and the voice came over it: what it began with tells how loud the room is. */
+  private begins(): void {
+    const before = this.lead.findIndex((one) => one > this.usual * LEAD);
+    if (before >= LEADS) {
+      this.others = Math.max(this.others, part(this.lead.slice(0, before), HIGH));
+      this.voiced = this.voiced.filter((one) => one > (this.usual * LEAD) / 2);
+    }
+    const far = this.lead.findIndex((one) => one > this.usual * FAR);
+    if (far < FARS || this.paused) return;
+    this.frames.splice(0, far);
+    this.lead.splice(0, far);
+  }
+
   private close(events: PhraseEvent[]): void {
-    events.push(this.voiced * FRAME >= LEAST ? { type: 'end', sound: this.sound() } : { type: 'drop' });
+    events.push(this.voiced.length >= LEAST ? { type: 'end', sound: this.sound(), loud: part(this.voiced, 0.8), far: this.far } : { type: 'drop' });
     this.speaking = false;
     this.paused = false;
     this.run = 0;
     this.frames = [];
   }
 
+  private get far(): boolean {
+    return part(this.voiced, 0.8) < this.near * FARTHER;
+  }
+
   /** The phrase up to its last loud frame and a little more: a pause and the end that follows give the same sound. */
   private sound(): Float32Array {
-    const count = Math.max(1, this.frames.length - Math.max(0, this.run - Math.round(0.16 / FRAME)));
+    const count = Math.max(1, this.frames.length - Math.max(0, this.run - AFTER));
     const out = new Float32Array(count * this.size);
     for (let i = 0; i < count; i += 1) out.set(this.frames[i], i * this.size);
     return out;

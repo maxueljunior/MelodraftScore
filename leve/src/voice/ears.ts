@@ -117,6 +117,16 @@ export class Ears {
     void this.context?.suspend();
   }
 
+  /** What a phrase was, once it is understood: so it learns how loud the one who dictates is, and how loud the others. */
+  judge(loud: number, music: boolean): void {
+    this.phrases?.judge(loud, music);
+  }
+
+  /** Whether what is around is nearly as loud as the voice. */
+  get crowded(): boolean {
+    return !!this.phrases?.crowded;
+  }
+
   /** The bands now, from the lowest, 0 to 1. */
   levels(): number[] {
     const { analyser, context, bins } = this;

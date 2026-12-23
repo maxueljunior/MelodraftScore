@@ -122,6 +122,8 @@ self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
       if (data.type === 'load') await load(data.base, data.size);
       else {
         const { id, sound, lang } = data;
+        // (that it is not wanted any more may have been said while the one before was worked on)
+        await new Promise((resolve) => setTimeout(resolve));
         const heard = whisper && !cancelled.has(id) ? await whisper.hear(sound, lang, { stop: () => cancelled.has(id) }) : null;
         post({ type: 'heard', id, heard: cancelled.delete(id) ? null : heard });
       }
