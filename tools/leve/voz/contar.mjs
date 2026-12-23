@@ -10,7 +10,7 @@ const spoken = (lang) => (say) => say.toLowerCase().replace(/[.,]/g, '');
 const args = process.argv.slice(2);
 if (args[0] === '--texto') {
   for (const lang of ['pt', 'en'])
-    for (const group of ['treino', 'prova', 'conversa'])
+    for (const group of Object.keys(FRASES[lang]))
       for (const { say, events } of FRASES[lang][group]) {
         const got = understand(spoken(lang)(say), lang);
         if (got.join(' ') !== events.join(' ')) console.log(`${lang} ${group}: "${say}"\n   want ${events.join(' ') || '(nothing)'}\n   got  ${got.join(' ') || '(nothing)'}`);

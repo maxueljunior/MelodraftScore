@@ -137,4 +137,121 @@ export const FRASES = {
   },
 };
 
+
+// A second set, written before the recognizer that must choose among musical phrases was tried, and read by voices nothing was
+// adjusted on: `prova` had been looked at by then.
+const list = (text) => text.trim().split('\n').map((line) => { const [say, events] = line.split('=').map((part) => part.trim()); return { say, events: events ? events.split(' ') : [] }; });
+FRASES.pt.prova2 = list(`
+semínima sol, duas colcheias lá si = G4 A8 B8
+dó, dó, sol, sol, lá, lá, sol = C_ C_ G_ G_ A_ A_ G_
+agora mi bemol = Eb_
+fá, mi, ré, dó = F_ E_ D_ C_
+mínima lá, mínima sol = A2 G2
+semibreve de dó = C1
+põe um ré sustenido = D#_
+pausa de colcheia = R8
+si, lá, sol, lá, si, si, si = B_ A_ G_ A_ B_ B_ B_
+semicolcheias mi fá sol lá, semínima si = E16 F16 G16 A16 B4
+um sol de três tempos = G2.
+apaga = @undo
+repete = @repeat
+vai pro compasso doze = @goto:12
+toca = @play
+acorde de fá, lá e dó = F_+A+C
+semínima pontuada ré, colcheia mi = D4. E8
+colcheia sol, colcheia fá, semínima mi = G8 F8 E4
+não, era si bemol = @fix:Bb
+tercina de colcheias, sol lá si = G8t A8t B8t
+agora dó sustenido, ré, mi = C#_ D_ E_
+depois vem um fá de dois tempos = F2
+ré, ré, mi, ré, sol, fá sustenido = D_ D_ E_ D_ G_ F#_
+lá semínima, sol semínima, fá mínima = A4 G4 F2
+volta pro compasso um = @goto:1
+uma oitava acima = @up
+mínima si bemol = Bb2
+mi, sol, dó = E_ G_ C_
+pausa de um tempo, depois sol = R4 G4
+espera = @wait`);
+FRASES.en.prova2 = list(`
+quarter note G, two eighth notes A and B = G4 A8 B8
+C, C, G, G, A, A, G = C_ C_ G_ G_ A_ A_ G_
+now E flat = Eb_
+F, E, D, C = F_ E_ D_ C_
+half note A, half note G = A2 G2
+whole note C = C1
+put a D sharp = D#_
+eighth rest = R8
+B, A, G, A, B, B, B = B_ A_ G_ A_ B_ B_ B_
+sixteenth notes E F G A, quarter note B = E16 F16 G16 A16 B4
+a G for three beats = G2.
+undo = @undo
+repeat that = @repeat
+go to measure twelve = @goto:12
+play = @play
+chord with F, A and C = F_+A+C
+dotted quarter D, eighth E = D4. E8
+eighth G, eighth F, quarter E = G8 F8 E4
+no, B flat = @fix:Bb
+triplet eighth notes, G A B = G8t A8t B8t
+then C sharp, D, E = C#_ D_ E_
+and an F for two beats = F2
+D, D, E, D, G, F sharp = D_ D_ E_ D_ G_ F#_
+A quarter, G quarter, F half = A4 G4 F2
+back to measure one = @goto:1
+octave up = @up
+half note B flat = Bb2
+E, G, C = E_ G_ C_
+a quarter rest, then G = R4 G4
+wait = @wait`);
+FRASES.pt.conversa2 = list(`
+vamos lá então
+só um instante por favor
+me dá um copo de água
+se você quiser a gente vai amanhã
+faz sol hoje em São Paulo
+eu dou aula de piano na quarta
+meu filho tem oito anos
+o tempo está bom
+acho que ele já foi embora
+tira o prato da mesa
+a música é linda demais
+que horas são agora
+não sei se vai dar tempo
+pode deixar que eu faço
+oi tudo bem com você
+ela mora lá perto da praia
+o menino caiu da escada
+liga para mim mais tarde
+hoje tem ensaio às sete
+esse violão está desafinado
+vou tomar um banho rápido
+a mínima hoje foi de doze graus
+nossa que frio
+fecha a porta por favor`);
+FRASES.en.conversa2 = list(`
+let us go then
+just a moment please
+can you give me a glass of water
+if you want we can go tomorrow
+it is sunny in London today
+I teach piano on Wednesdays
+my son is eight years old
+the weather is nice
+I think he has already left
+take the plate off the table
+that song is so beautiful
+what time is it now
+I am not sure we have time
+do not worry I will do it
+hi how are you doing
+she lives there near the beach
+the boy fell down the stairs
+call me later today
+rehearsal is at seven tonight
+this guitar is out of tune
+I am going to take a quick shower
+the bus was half empty
+wow it is cold
+close the door please`);
+
 if (import.meta.url === `file://${process.argv[1]}`) console.log(JSON.stringify(FRASES));

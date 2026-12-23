@@ -87,7 +87,7 @@ const FIX = { pt: new Set(['não', 'era', 'digo']), en: new Set(['no', 'was', 's
 export function understand(text, lang) {
   let line = written(text, lang).toLowerCase().replace(/[.,;:!?…"]/g, ' ').replace(/\s+/g, ' ').trim();
   for (const [from, to] of JOIN[lang]) line = line.replace(from, to);
-  const plain = line.replace(/\[unk\]/g, ' ').replace(/\b(hum|um|uh)\b/g, (w) => (lang === 'pt' && w === 'um' ? w : ' ')).replace(/\s+/g, ' ').trim();
+  const plain = line.replace(/\[unk\]/g, ' ').replace(/\b(hum|um|uh)\b/g, (w) => (lang === 'pt' && w === 'um' ? w : ' ')).replace(/\s+/g, ' ').trim().replace(lang === 'pt' ? /^(?:é|e|aí|então|agora) (?=\S)/ : /^(?:and|then|now|okay) (?=\S)/, '');
   const unknown = (line.match(/\[unk\]/g) ?? []).length;
 
   if (!unknown) {
@@ -119,8 +119,9 @@ export function understand(text, lang) {
     }
     // "a" of English is the note after another note's name, an accidental or a duration ("F, G, A", "dotted eighth A"), and
     // the article before a duration, a rest, a chord or one note ("a quarter rest", "a C sharp", "and a D for one beat");
-    // before an accidental it is always the note ("an A flat")
-    if (lang === 'en' && w === 'a' && !ACC.en[next]) {
+    // before an accidental ("an A flat"), after another note ("G A, quarter note B") and at the head of a phrase that says the
+    // durations last ("A quarter, G quarter") it is always the note
+    if (lang === 'en' && w === 'a' && !ACC.en[next] && !NOTE.en[words[i - 1]] && !(i === 0 && DUR.en[next] && DUR.en[words.at(-1)] && !['note', 'rest'].includes(words[2]))) {
       const before = words[i - 1];
       const thing = DUR.en[next] || DOT.en.has(next) || REST.en.has(next) || CHORD.en.has(next) || TUPLET.en.has(next);
       const listed = NOTE.en[before] || ACC.en[before] || (before === 'and' && !thing && !NOTE.en[next]);
