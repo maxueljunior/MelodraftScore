@@ -68,6 +68,18 @@
   Cross-Origin-Embedder-Policy: require-corp
   Document-Isolation-Policy: isolate-and-require-corp
 
+# The same page by the address Cloudflare Pages sends the browser on to (308, without .html): the rules go by the address,
+# and without these the frame was refused there and nowhere else (item L23p).
+/homr
+  Cache-Control: no-cache
+  ! X-Frame-Options
+  X-Frame-Options: SAMEORIGIN
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  Document-Isolation-Policy: isolate-and-require-corp
+
 /assets/homr.worker-*
   Cross-Origin-Embedder-Policy: require-corp
   ! Content-Security-Policy

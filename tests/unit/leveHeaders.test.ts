@@ -65,6 +65,8 @@ describe("the app's security headers", () => {
     expect(page['document-isolation-policy']).toBe('isolate-and-require-corp');
     expect(page['cross-origin-opener-policy']).toBe('same-origin');
     expect(page['cross-origin-embedder-policy']).toBe('require-corp');
+    // the address without .html, where Cloudflare Pages sends the browser on to (308): the same, or the frame is refused
+    expect(headersFor(rules, '/homr')).toEqual(page);
     // its worker, and what it downloads (with the threads of onnxruntime-web)
     const worker = headersFor(rules, '/assets/homr.worker-x.js');
     expect(worker['cross-origin-embedder-policy']).toBe('require-corp');

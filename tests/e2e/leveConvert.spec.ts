@@ -280,13 +280,31 @@ test.describe('light version, Convert file with the service', () => {
     const network = await context.newCDPSession(page);
     await network.send('Network.enable');
     await network.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: 1e6, uploadThroughput: 100_000 });
-    await say(pdf('music', 'grande.pdf', 4_000_000), T.slowT, T.slow, 60_000);
+    await say(pdf('music', 'grande.pdf', 4_000_000), T.slowT, T.slow, 80_000);
     await network.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     // The service down
     await service!.close();
     service = null;
     await page.route(`https://${HOST}/health`, (route) => route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: { ok: true, queued: 0, running: 0 } }));
     await say(pdf('music'), T.offlineT, T.offline);
+    await on.done();
+  });
+
+  test('an upload that stops in the middle, with nothing said by the service, is told as slow (item L23p)', async () => {
+    test.setTimeout(120_000);
+    serve();
+    const on = await open(true);
+    const { page, dialog, question } = on;
+    await choose(on, pdf('music', 'grande.pdf', 40_000_000));
+    // A service that answers its other addresses, and takes the upload without ever reading it
+    const real = service!.server.emit.bind(service!.server);
+    service!.server.emit = ((name: string, req: { method: string } | undefined, res: never) => (req?.method === 'POST' ? true : real(name, req as never, res))) as never;
+    await convert(on);
+    await expect(status(on)).toHaveText(T.sending);
+    await expect(question).toContainText(T.slowT, { timeout: 60_000 });
+    await question.getByRole('button', { name: T.ok, exact: true }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    await expect(page.locator('.cvp-slip')).toHaveCount(0);
     await on.done();
   });
 

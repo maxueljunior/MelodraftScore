@@ -1330,11 +1330,22 @@ async function send(c: Conversion): Promise<void> {
   const answer = await new Promise<{ status: number; body: Record<string, unknown> | null }>((resolve) => {
     const xhr = new XMLHttpRequest();
     c.xhr = xhr;
+    // Nothing more goes out: some browsers never say that the service cut a slow upload, and the screen stayed at a
+    // percentage for good (item L23p). Seconds counted, not the clock: a phone asleep does not count.
+    let still = 0;
+    const watch = window.setInterval(() => {
+      still += 1;
+      if (c.sent >= 1 || still < STALLED_S) return;
+      resolve({ status: 0, body: null });
+      xhr.abort();
+    }, 1000);
+    xhr.addEventListener('loadend', () => clearInterval(watch));
     c.sending = Date.now();
     xhr.open('POST', `${CONVERTER_ADDRESS}/jobs`);
     xhr.responseType = 'json';
     xhr.upload.addEventListener('progress', (event) => {
       if (!event.lengthComputable) return;
+      still = 0;
       c.sent = event.loaded / event.total;
       showProgress();
     });
@@ -1482,6 +1493,8 @@ const POLL_MS = 3000;
 const POLL_TOLD_MS = 1500;
 /** The soonest the service cuts an upload: 30 s with nothing coming (config.mjs's UPLOAD_IDLE_S). */
 const SLOW_CUT_MS = 28_000;
+/** An upload with nothing more sent for this long is given up: the service has cut it by then (UPLOAD_IDLE_S). */
+const STALLED_S = 35;
 /** The longest a poll may take: a network that is there but gives nothing must not hold the conversion. */
 const POLL_TIMEOUT_MS = 20_000;
 const RESULT_TIMEOUT_MS = 60_000;
