@@ -52,8 +52,8 @@ const quick = (): void => {
   } as unknown as typeof Worker;
 };
 
-/** A new score for a flute, with the voice band open. */
-async function band(options: BrowserContextOptions = {}, first?: () => void): Promise<{ page: Page; wrong: string[]; sent: string[]; close(): Promise<void> }> {
+/** A new score for a flute, or a piano, with the voice band open. */
+async function band(options: BrowserContextOptions = {}, first?: (() => void) | string, piano = false): Promise<{ page: Page; wrong: string[]; sent: string[]; close(): Promise<void> }> {
   const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 1280, height: 800 }, ...options });
   await context.addInitScript(() => {
     const own = window as unknown as Say;
@@ -95,7 +95,8 @@ async function band(options: BrowserContextOptions = {}, first?: () => void): Pr
   });
   await page.goto(url);
   await page.getByRole('button', { name: 'Nova partitura' }).first().click();
-  await page.getByText('Flauta', { exact: true }).dblclick();
+  if (piano) await page.getByText('Teclados', { exact: true }).locator('visible=true').first().click();
+  await page.getByText(piano ? 'Piano' : 'Flauta', { exact: true }).locator('visible=true').last().dblclick();
   await page.getByRole('button', { name: 'Concluído' }).click();
   await expect(page.locator('#rail-voice')).toBeVisible({ timeout: 30_000 });
   await page.locator('#rail-voice').click();
@@ -114,8 +115,14 @@ const told = (page: Page) => page.locator('.speech-said');
 
 test('a scale is dictated, its last note put right, talk writes nothing, and the phrase is taken back', async () => {
   const { page, wrong, sent, close } = await band();
+  const asked: string[] = [];
+  page.on('request', (request) => void asked.push(new URL(request.url()).pathname));
   await expect(page.locator('.speech-first')).toContainText('Sua voz não sai deste aparelho');
   await start(page);
+  // One runtime alone is downloaded: the faster one, where it was built (this browser takes it)
+  const runtimes = asked.filter((path) => path.endsWith('.wasm') && path.includes('ort-wasm'));
+  expect(runtimes).toHaveLength(1);
+  expect(runtimes[0].includes('relaxedsimd')).toBe(existsSync('dist-leve/voice/ort/index.json'));
   // (what speeds the recognizer up: the page apart, by the headers it is published with)
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
 
@@ -289,7 +296,29 @@ test('the octave one works in is always in sight, changes by voice and by hand, 
   await expect(higher).toHaveAttribute('aria-disabled', 'true');
   await higher.click({ force: true });
   await expect(octave).toContainText('dó 7');
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('leve.voice')!).octave)).toBe(8);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('leve.voice')!).worksIn)).toBe(8);
+  expect(wrong).toEqual([]);
+  await close();
+});
+
+test('the middle C is "dó 3" on both staves of a piano, whatever octave was kept while it was "dó 4"', async () => {
+  const before = (): void => localStorage.setItem('leve.voice', JSON.stringify({ octave: 3 }));
+  const { page, wrong, close } = await band({}, `(${quick})(); (${before})();`, true);
+  const dictate = async (text: string): Promise<void> => {
+    await page.evaluate((one) => void ((window as unknown as Told).hears = one), text);
+    await say(page, 'apaga-isso');
+    await expect(told(page)).toHaveText(`Escrito: ${text.replace('oitava três ', '')}`);
+  };
+  await start(page);
+  await expect(page.locator('.speech-octave')).toContainText('dó 3');
+  await dictate('dó');
+  await expect(status(page)).toContainText('Altura: C4; Duração: Semínima; Voz: 1; Compasso: 1; Batida: 1; Pauta 1 (Piano)');
+  // The second measure, in the staff of the bass clef
+  await page.keyboard.press('Escape');
+  await page.locator('canvas.page[data-index="0"]').click({ position: { x: 275, y: 247 } });
+  await expect(status(page)).toContainText('Compasso inicial: 2');
+  await dictate('oitava três dó');
+  await expect(status(page)).toContainText('Altura: C4; Duração: Semínima; Voz: 1; Compasso: 2; Batida: 1; Pauta 2 (Piano)');
   expect(wrong).toEqual([]);
   await close();
 });

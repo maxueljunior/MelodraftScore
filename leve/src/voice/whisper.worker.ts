@@ -34,6 +34,11 @@ export type FromWorker =
 
 export const CACHE = 'melodraft-voice';
 
+/** The smallest program with a sum that only Relaxed SIMD has: a browser takes it or not (the one onnxruntime-web asks with). */
+const RELAXED = new Uint8Array([
+  0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 19, 1, 17, 0, 65, 1, 253, 15, 65, 2, 253, 15, 65, 3, 253, 15, 253, 147, 2, 11,
+]);
+
 const post = (message: FromWorker): void => self.postMessage(message);
 let whisper: Whisper | null = null;
 const cancelled = new Set<number>();
@@ -43,12 +48,18 @@ async function load(base: string, size: VoiceSize): Promise<void> {
   const at = `${base}voice/${size}/`;
   // (no storage in a private window of some browsers: the model is then downloaded at each visit)
   const store = await caches.open(CACHE).catch(() => null);
-  const cached = await store?.match(`${at}index.json`);
-  const fresh = await fetch(`${at}index.json`, { cache: 'no-cache' }).catch(() => null);
-  const answer = fresh?.ok ? fresh : cached;
-  if (!answer) throw new Error(`index.json: ${fresh?.status ?? 'offline'}`);
-  if (answer === fresh) await store?.put(`${at}index.json`, fresh.clone()).catch(() => {});
-  const index = (await answer.json()) as ModelIndex;
+  /** What a folder has now or, with no network, had the last time. */
+  const read = async (url: string): Promise<unknown> => {
+    const cached = await store?.match(url);
+    const fresh = await fetch(url, { cache: 'no-cache' }).catch(() => null);
+    const answer = fresh?.ok ? fresh : cached;
+    if (!answer) throw new Error(`index.json: ${fresh?.status ?? 'offline'}`);
+    const copy = answer.clone();
+    const index: unknown = await answer.json();
+    if (answer === fresh) await store?.put(url, copy).catch(() => {});
+    return index;
+  };
+  const index = (await read(`${at}index.json`)) as ModelIndex;
 
   let loaded = 0;
   let told = 0;
@@ -93,7 +104,11 @@ async function load(base: string, size: VoiceSize): Promise<void> {
     return bytes;
   };
 
-  ort.env.wasm.wasmPaths = { wasm: new URL(runtimeUrl, self.location.href).href, mjs: new URL(runtimeModule, self.location.href).href };
+  // The runtime built with Relaxed SIMD (tools/leve/voz/montar_ort.sh), a third faster on newer processors, where the browser takes it and
+  // it was built; the package's own everywhere else
+  const faster = WebAssembly.validate(RELAXED) && ((await read(`${base}voice/ort/index.json`).catch(() => null)) as { version: string } | null);
+  const runtime = (kind: 'wasm' | 'mjs', own: string): string => new URL(faster ? `${base}voice/ort/ort-wasm-relaxedsimd-threaded.${kind}?v=${faster.version}` : own, self.location.href).href;
+  ort.env.wasm.wasmPaths = { wasm: runtime('wasm', runtimeUrl), mjs: runtime('mjs', runtimeModule) };
   // More than one thread needs a page that the browser keeps apart from others (Document-Isolation-Policy in _headers); one of the
   // processor's cores is left for the page and the score
   const threads = self.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;

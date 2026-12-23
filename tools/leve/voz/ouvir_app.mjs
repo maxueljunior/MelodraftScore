@@ -2,6 +2,7 @@
 // wav files of falar.py. Gives rows as ouvir_gramatica.py does, for contar.mjs.
 //   node ouvir_app.mjs <model folder> <pt|en> <index.json> <out.json>
 // SO=<regular expression> on the file name; PARTE=0/4; FEIXE: hypotheses kept; FOLGA: how far behind one may be; CAUDA: seconds of silence after; PASSO and GRAU: `stride` and `grade`; FIM: `margin`; DICA=0: without telling it is music;
+// ORT=<folder of montar_ort.sh>: with that runtime in place of the package's;
 // NATIVO=<folder of onnxruntime-node>: for counting only, ten times faster (its time is not a browser's)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -13,6 +14,7 @@ const env = process.env;
 const module = env.NATIVO ? await import(pathToFileURL(join(env.NATIVO, 'dist/index.js'))) : await import('onnxruntime-web');
 const ort = env.NATIVO ? module.default : module;
 if (!env.NATIVO) ort.env.wasm.numThreads = 1;
+if (env.ORT) ort.env.wasm.wasmPaths = { wasm: pathToFileURL(join(env.ORT, 'ort-wasm-relaxedsimd-threaded.wasm')).href, mjs: pathToFileURL(join(env.ORT, 'ort-wasm-relaxedsimd-threaded.mjs')).href };
 ort.env.logLevel = 'error';
 const read = (name) => JSON.parse(readFileSync(join(folder, name), 'utf8'));
 const open = (name) => ort.InferenceSession.create(readFileSync(join(folder, name)), { executionProviders: [env.NATIVO ? 'cpu' : 'wasm'], logSeverityLevel: 3, intraOpNumThreads: 1 });

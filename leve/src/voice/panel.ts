@@ -30,8 +30,8 @@ interface Kept {
   spoken?: 'pt' | 'en';
   /** How many of the tips were shown. */
   taught?: number;
-  /** The octave the notes go to. */
-  octave?: number;
+  /** The octave the notes go to. (`octave` is no longer read: it was chosen while the middle C was "dó 4", and is one too low since.) */
+  worksIn?: number;
 }
 
 export const VOICE_STORE = 'leve.voice';
@@ -163,12 +163,12 @@ export class VoicePanel {
         tookBack: (notes) => this.staff.undo(notes),
         moved: (steps) => this.staff.move(steps),
         octave: (octave) => {
-          this.keep({ octave });
+          this.keep({ worksIn: octave });
           this.octave();
         },
       },
     );
-    this.writer.octave = Math.min(OCTAVES.most, Math.max(OCTAVES.least, Math.round(Number(kept().octave)) || OCTAVES.usual));
+    this.writer.octave = Math.min(OCTAVES.most, Math.max(OCTAVES.least, Math.round(Number(kept().worksIn)) || OCTAVES.usual));
     this.find('.speech-octave').addEventListener('click', (event) => {
       const by = Number((event.target as HTMLElement).closest<HTMLElement>('[data-octave]')?.dataset.octave);
       const to = (this.asking ?? this.writer.octave) + by;

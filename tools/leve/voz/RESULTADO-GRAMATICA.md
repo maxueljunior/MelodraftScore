@@ -127,7 +127,32 @@ Medido com `ruido.mjs`: 6 vozes guardadas (3 em cada idioma) ditando frases segu
 
 - **A meta de 3 s não foi cumprida, e no silêncio nada mudou.** De uns 4 s de trabalho, 1,4 s é ouvir e 2,2 s é escrever, quase tudo em contas do próprio modelo; não sobrou trabalho repetido para cortar.
 - **Cortes testados e descartados por perderem acerto:** menos leituras ao mesmo tempo (5 em vez de 8: um terço mais rápido, mas perde de 5 a 11 pontos com som de sala); ler a dica uma vez só (5 a 6 pontos); dica mais curta (6 a 11 pontos); adivinhar pedaços à frente (não ganha tempo).
-- **O que ainda pode acelerar sem perder acerto:** uma compilação do `onnxruntime-web` com SIMD relaxado, que o pacote não traz, ou a placa de vídeo (outro formato do modelo). No app de verdade, com a página isolada, Chrome e Edge já usam vários núcleos.
+- **O que ainda pode acelerar sem perder acerto:** uma compilação do `onnxruntime-web` com SIMD relaxado, que o pacote não traz (feita depois: L26e, abaixo), ou a placa de vídeo (outro formato do modelo). No app de verdade, com a página isolada, Chrome e Edge já usam vários núcleos.
+
+### Resposta mais rápida (L26e, 23/12/2026)
+
+As mesmas contas, feitas mais depressa: `montar_ort.sh` compila o `onnxruntime-web` 1.31.1 com SIMD relaxado, que o pacote do npm não traz. Medido no Chromium deste servidor, na mesma página de teste (um núcleo só), com a frase de 8 notas:
+
+| | Biblioteca do pacote | Compilada |
+|---|---|---|
+| Trabalho por frase | 4,4 s | **3,1 s** (−31%) |
+| Do fim da voz às notas escritas, em silêncio (6 vezes cada) | 4,7 a 5,5 s | **3,5 a 3,8 s** |
+| Em lote, 16 frases (Node 26, um núcleo) | 3,3 s | **2,1 s** (−37%), as 16 iguais |
+
+Na página final: 2,9 a 3,9 s em silêncio, 3 a 4,3 s com ventilador, 3,3 a 4,2 s com TV. **A meta de 3 s ainda não foi cumprida**, embora esteja perto. O que sobra está espalhado em muitas contas pequenas.
+
+| Notas certas, vozes guardadas | Antes | Compilada |
+|---|---|---|
+| Português: `prova2` / `melodia2` / `oitava2` | 93,5% / 86,2% / 96,9% | 94,7% / 87,6% / 97,1% |
+| Inglês: `prova` / `melodia2` / `oitava2` | 93,3% / 84,2% / 95,1% | 92,6% / 84,2% / 95,1% |
+| Conversa que virou nota | 0 de 300 | 1 de 300 (3 notas) |
+
+- **As diferenças de acerto são do acaso** (leituras quase empatadas que trocam de lugar), para os dois lados.
+- **Quem ganha:** Chrome e Edge 114, Firefox 145 e Safari 27.3 em diante, num processador com soma de produtos de 8 bits (nos Intel, AVX-VNNI). Sem isso no processador, a biblioteca usa o caminho antigo; sem SIMD relaxado no navegador, `whisper.worker.ts` baixa a do pacote. Só uma das duas é baixada (19 MB contra 15 MB).
+- **Medir no Node 22 engana:** ele não faz essa soma como o Chromium, e a biblioteca volta ao caminho antigo sem avisar. Use o Node 26 ou mais novo.
+- **A cada troca de versão do `onnxruntime-web`**, compilar de novo (perto de 35 minutos com 4 núcleos).
+
+**A oitava guardada:** a página lembra a última oitava. Quem a escolheu quando o dó central era "dó 4" voltava uma oitava abaixo ("dó 2"); essa escolha antiga agora é esquecida, e a faixa abre no dó 3. Um teste com piano confere o dó central nas duas claves.
 
 ### Falar ou tocar na tela
 
@@ -141,7 +166,7 @@ Duas melodias de 8 compassos ("Ode à Alegria", 30 notas; "Brilha, Brilha, Estre
 
 - **Falar ainda não ganha do toque:** nenhuma das 12 vezes saiu inteira certa. Uma duração errada estraga as notas seguintes, e por isso os números altos.
 - **O que mais falha:** "mi semínima pontuada, ré colcheia, ré mínima" e "ré ré semínimas".
-- **Tempo da resposta** aqui: 1,2 a 4 s, quase sempre perto de 2,5 s. Sem a página isolada (Safari, Firefox, a página de teste do claude.ai), 4 a 6 s numa frase de 8 notas.
+- **Tempo da resposta** aqui: 1,2 a 4 s, quase sempre perto de 2,5 s. Sem a página isolada (Safari, Firefox, a página de teste do claude.ai), 4 a 6 s numa frase de 8 notas (depois da L26e, 2,9 a 3,9 s em processador recente).
 
 ## Como repetir
 
@@ -159,4 +184,7 @@ node ouvir_app.mjs <pasta do modelo> pt <index.json> saida.json
 ```
 ```bash
 node ruido.mjs pt <index.json> <index.json de pessoas falando> [pasta para as frases cortadas]
+```
+```bash
+bash montar_ort.sh
 ```

@@ -81,3 +81,7 @@
 /voice/base/index.json
   ! Cache-Control
   Cache-Control: no-cache
+
+/voice/ort/index.json
+  ! Cache-Control
+  Cache-Control: no-cache
