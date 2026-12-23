@@ -107,6 +107,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe de cad
 - [ ] **L5y. O tempo do Play depois de um Export de áudio [Opus]** (registro, "Detalhe dos itens L5y e L5z" e L23o6): igualar ao app de mesa.
 - [ ] **L5z. O ponto do aviso de idioma em japonês e chinês [Sonnet]**: "。" sem espaço (registro, as mesmas seções).
 - [ ] **L25. A barra de ferramentas embaixo, como preferência [Opus]** (registro, L24): uma opção nas Preferências; por padrão, como está.
+- [ ] **L29. Quem recarrega no instante de uma publicação [Opus]**: por alguns segundos o Cloudflare deu 404 em arquivos da versão nova, e a página ficou sem abrir até recarregar de novo (registro, L27b); tentar de novo sozinha.
 
 ## Decisões tomadas
 
@@ -117,6 +118,7 @@ As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e 
 - 2026-12-22 (usuário): a publicação do Converter já sai pronta para a divulgação grande, com limite por pessoa, o mais rápido possível: o L28 vem antes do L23p, e o serviço vai direto para o KVM 8. O limite é generoso, só contra abuso: uns 40 arquivos por dia por aparelho, no mínimo, e um teto por conexão que caiba uma turma inteira.
 - 2026-12-22 (usuário): esforço high na leitura da foto (L23o2, L23o4 e L23w2); o resto segue no medium.
 - 2026-12-22 (usuário): o selo do Converter é "Beta", não "Em testes", e só no Converter (L26, L23z).
+- 2026-12-23 (usuário): a tira da conversão (L27b), vista por ele no iPhone, aprovada e publicada no mesmo dia.
 - 2026-12-20 (usuário): o destaque na landing é a L63. Todo áudio que não é piano vai ao MT3 no serviço, sem reserva no aparelho (L23h2).
 
 ## Onde estamos

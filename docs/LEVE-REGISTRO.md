@@ -8327,6 +8327,8 @@ Não apagar `.cache/leve/https/ca.*`: é a autoridade em que o iPhone já confia
 - **Não provado, e fica para o iPhone:** o toque e a fluidez no Safari. Com a janela fechada a tela do celular pode apagar (só a janela aberta a mantém acesa, L27), e aí o lugar na fila se perde depois de 3 minutos, como antes.
 - **Peso:** a primeira tela não muda: com `triumph.mscz`, 3,76 MB baixados, 154 a 175 MB de memória. O pedaço do Converter, que só desce ao abrir a janela, cresce uns 3 KB em Brotli.
 - **Testes.** `npm test`: 1419 passam, 1 pulado. Do `test:leve`, os 29 do Converter, dos cabeçalhos e da abertura demorada passam (novo: a tira, com a fila, recolher, escrever notas, "Pronta!" e a falha); depois dos dois últimos ajustes de CSS só os 3 da tira rodaram de novo. O resto do `test:leve` e o `test:linux` ficam para a publicação.
+- **Publicada em 2026-12-23** (commit `250f0f8`), aprovada pelo usuário no iPhone. `test:linux`: 307 testes de navegador e 1409 de lógica passam; as rodadas do GitHub também. No ar, no WebKit com tela de iPhone, com uma conversão de verdade (`adeste.png`, 13 s): a miniatura, a barra, recolher e abrir, "Pronta!" e "Abrir" até a partitura. Os textos da landing seguem os mesmos.
+- **Um defeito da troca de versão, não da tira:** uma página aberta na versão anterior, recarregada 27 s depois do fim da publicação, recebeu 404 em dois arquivos e não abriu em 90 s. Dois minutos depois, tudo respondia, e a passagem da versão anterior para a nova com uma recarga funcionou (a anterior veio do endereço dela no Pages). O 404 vai com `no-store`: outra recarga resolve. A causa provável é o Cloudflare ainda espalhar os arquivos novos; não provado. Virou o item L29.
 
 ## L23a6. O tamanho do conversor em `app.melodraft.com` (2026-12-23)
 
