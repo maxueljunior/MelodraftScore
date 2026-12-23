@@ -11,7 +11,7 @@
 // as an audio file chosen; elsewhere the first page says where it can be done, or, on a phone, says nothing. While it
 // converts, the dialog shows the person's page or sound with what the converter does on it, the steps, the place in the
 // line and the time left (convertProgress.ts, item L27); it can be closed and the conversion goes on, as the desktop's
-// "Your score is being processed", with a slip that says the step, and the app says when the score is ready. Once open, the desktop's "How does your score
+// "Your score is being processed", with a slip that says the step, that the score is ready or what went wrong (convertTray.ts, item L27b). Once open, the desktop's "How does your score
 // look?" (ReviewScoreQualityPanel) asks for a rating, which goes only as an anonymous event (appEvents.ts), so only with
 // the yes to the cookies; after Bad, what went wrong can be written and sent to the service (item L23g). On a phone or tablet
 // the pages are also photographed one after the other with the camera (item L23r: Safari gives one photo at a time), each
@@ -27,6 +27,7 @@ import {
 } from './convertRules';
 import { progressView, type ProgressNow, type ProgressView } from './convertProgress';
 import { cn, ct } from './convertTexts';
+import { makeTray, type Tray, type TrayNow } from './convertTray';
 import { ask, button, makeDialog } from './dialog';
 import { HereError, canConvertHere, convertHereWithHomr, homrMissing, type HereRun } from './homrHere';
 import type { PhotoAdvice } from './photoCheck';
@@ -86,7 +87,14 @@ interface Conversion {
   sending?: number;
   /** downloads of the score that failed */
   lostDownloads: number;
+  /** the score is being opened; or its slip was put away, and it waits in File > Convert file… (item L27b) */
+  opening?: boolean;
+  dismissed?: boolean;
 }
+
+/** What can be done about a conversion that gave no score: see the files chosen, which stay; send them again as they are;
+ *  or choose another. */
+type WayOut = 'see' | 'retry' | 'another';
 
 type Page = 'select' | 'record' | 'chosen' | 'progress' | 'ready';
 
@@ -128,9 +136,11 @@ let dialog: ReturnType<typeof makeDialog> | null = null;
 let chosen: { files: File[]; category: Category; name: string; source?: Source; recorded?: boolean; seconds?: number | null } | null = null;
 let recording: Recording | null = null;
 let conversion: Conversion | null = null;
-/** the progress page's picture and steps, and the slip shown while the window is closed (item L27) */
+/** the progress page's picture and steps, and the slip shown while the window is closed (items L27 and L27b) */
 let view: ProgressView | null = null;
-let slip: HTMLElement | null = null;
+let tray: Tray | null = null;
+/** what went wrong with the window closed, for the slip */
+let notice: (Warning & { way: WayOut; name: string }) | null = null;
 let page: Page = 'select';
 let saveAsField: HTMLInputElement | null = null;
 /** Item L23r: the camera's own file input, kept in the dialog (never drawn again while the camera is up), and the photo
@@ -286,6 +296,7 @@ const warn = (warning: Warning) => ask(warning.title, warning.text, okButton());
  *  asks first: offerConversion). While a conversion runs, the dialog shows it. */
 export function showConvert(given: ConvertHost, files: File[] = []): void {
   host = given;
+  notice = null;
   askLimits();
   if (!dialog) build();
   if (conversion?.result) page = 'ready';
@@ -389,6 +400,7 @@ function build(): void {
   });
   document.body.append(d.el);
   dialog = d;
+  tray = makeTray();
 }
 
 async function requestClose(): Promise<void> {
@@ -1121,7 +1133,7 @@ function audioSeconds(file: File): Promise<number | null> {
 function renderProgress(): void {
   const d = dialog!;
   const c = conversion!;
-  view = progressView(c.files, c.category, c.name, ICONS[c.category]);
+  view = progressView(c.files, c.category, c.name, ICONS[c.category], (picture) => tray?.picture(picture, ICONS[c.category]));
   const note = document.createElement('p');
   note.className = 'cv-note';
   note.textContent = ct('background');
@@ -1235,32 +1247,84 @@ document.addEventListener('visibilitychange', keepAwake);
 /** The progress page, or the slip while the window is closed, for where the conversion is now. */
 function showProgress(): void {
   keepAwake();
+  const open = !!dialog?.el.open;
+  if (page !== 'progress' && !open) {
+    view?.drop();
+    view = null;
+  }
+  const now = conversion && page === 'progress' ? progressNow(conversion) : null;
+  if (now) view?.show(now);
+  tray?.show(open ? null : trayNow(now));
+}
+
+/** What the slip says: how the conversion goes, that the score is ready, or what went wrong; one conversion at a time, as
+ *  everywhere here. */
+function trayNow(now: ProgressNow | null): TrayNow | null {
+  const still = { share: null, ahead: 0, working: false };
+  const dismiss = { key: 'dismiss', label: ct('dismiss'), run: () => putAway() };
+  if (notice) {
+    const { title, text, name, way } = notice;
+    const label = ct(way === 'retry' ? 'retry' : way === 'another' ? 'tryAnother' : 'showIt');
+    return { ...still, state: 'failed', name, title, text, said: `${title}. ${text}`, acts: [{ key: way, label, primary: true, run: () => takeWay(way) }, dismiss] };
+  }
   const c = conversion;
-  if (!c || page !== 'progress' || (c.result && !dialog?.el.open)) {
-    slip?.remove();
-    slip = null;
+  if (!c || c.dismissed) return null;
+  if (c.opening) return { ...still, state: 'going', name: c.name, title: ct('opening'), text: c.name, said: ct('opening'), working: true, acts: [] };
+  if (c.result) {
+    const open = { key: 'open', label: ct('openIt'), primary: true, run: () => void openResult(c) };
+    return { ...still, state: 'ready', name: c.name, title: ct('readyShort'), text: c.name, said: ct('ready', c.name), acts: [open, dismiss] };
+  }
+  if (!now) return null;
+  const job = c.job && c.misses <= 1 ? progressOf(c.job) : null;
+  const ahead = job?.step === 'waiting' ? job.ahead : 0;
+  return {
+    state: 'going',
+    name: c.name,
+    title: ahead > 0 ? cn('inLine', ahead) : now.doing,
+    text: now.detail.at(-1) ?? '',
+    share: now.share,
+    ahead,
+    working: now.working && now.share === null,
+    // (each place of the line is seen, not read aloud: a long line goes down every few seconds)
+    said: ahead > 0 ? ct('stepWait') : now.doing,
+    acts: [{ key: 'show', label: ct('showIt'), run: () => showConvert(host) }],
+  };
+}
+
+/** The slip put away: a score ready waits in File > Convert file…, and the files of one that failed stay chosen there. */
+function putAway(): void {
+  notice = null;
+  if (conversion?.result) conversion.dismissed = true;
+  showProgress();
+  document.getElementById('score')?.focus({ preventScroll: true });
+}
+
+function takeWay(way: WayOut): void {
+  notice = null;
+  if (way === 'retry') retry();
+  else {
+    if (way === 'another' && !conversion) {
+      chosen = null;
+      page = 'select';
+    }
+    showConvert(host);
+  }
+}
+
+/** A conversion that gave no score, said: in a question over the window when it is open, and in the slip when it is
+ *  closed, so that nothing comes over what the person does. */
+async function endWithout(c: Conversion, why: Warning, way: WayOut = 'see'): Promise<void> {
+  if (!dialog?.el.open) {
+    notice = { ...why, way, name: c.name };
+    showProgress();
     return;
   }
-  const now = progressNow(c);
-  view?.show(now);
-  if (dialog?.el.open) {
-    slip?.remove();
-    slip = null;
-    return;
-  }
-  if (!slip) {
-    slip = document.createElement('section');
-    slip.className = 'cvp-slip';
-    slip.setAttribute('aria-label', c.name);
-    const words = document.createElement('p');
-    words.append(document.createElement('strong'), document.createElement('span'));
-    const show = button(ct('showIt'), 'btn');
-    show.addEventListener('click', () => showConvert(host));
-    slip.append(words, show);
-    document.body.append(slip);
-  }
-  slip.querySelector('strong')!.textContent = now.doing;
-  slip.querySelector('span')!.textContent = now.detail.at(-1) ?? '';
+  const answer = await ask(why.title, why.text, [
+    ...(way === 'another' ? [{ label: ct('tryAnother'), value: 'another' as const }] : []),
+    { label: ct('ok'), value: 'ok' as const, primary: way !== 'retry' },
+    ...(way === 'retry' ? [{ label: ct('retry'), value: 'retry' as const, primary: true }] : []),
+  ]);
+  if (answer === 'retry' || (answer === 'another' && !conversion)) takeWay(answer);
 }
 
 /** Convert: the files go to the service, and the dialog shows how the conversion goes. */
@@ -1277,14 +1341,19 @@ async function start(): Promise<void> {
   const c: Conversion = { files: now.files, category: now.category, source: now.source, recorded: now.recorded, name, choosing: now.category !== 'audio', sent: 0, misses: 0, answered: Date.now(), lostDownloads: 0 };
   conversion = c;
   chosen = null;
+  notice = null;
   page = 'progress';
+  tray?.unfold();
+  tray?.picture(null, ICONS[c.category]);
+  // (the rating of the score before gives its place to the slip; words being written stay)
+  document.querySelector('#cv-rate:not(.cv-feedback)')?.remove();
   render();
   focusPage();
   const there = await stillThere(c.files);
   if (conversion !== c) return;
   if (!there) {
     backToChosen(c);
-    await warn(serviceWarning({ error: 'invalid_file' }));
+    await endWithout(c, serviceWarning({ error: 'invalid_file' }));
     return;
   }
   const where = c.category === 'audio' ? 'service' : await whereFor(c);
@@ -1376,15 +1445,8 @@ async function send(c: Conversion): Promise<void> {
   // this long, with the internet there, it is that; item L23u)
   const slow = answer.body?.error === 'too_slow' || (answer.status === 0 && navigator.onLine && c.sent > 0 && Date.now() - c.sending! >= SLOW_CUT_MS);
   countFailed(c, slow ? 'lento' : answer.status === 0 ? 'sem_conexao' : refusalReason(answer.body?.error));
-  if (answer.status === 0 || slow) {
-    const again = await ask(ct(slow ? 'slowT' : 'offlineT'), ct(slow ? 'slow' : 'offline'), [
-      { label: ct('ok'), value: 'ok' },
-      { label: ct('retry'), value: 'retry', primary: true },
-    ]);
-    if (again === 'retry') retry();
-    return;
-  }
-  await warn(serviceWarning(answer.body ?? {}));
+  if (answer.status === 0 || slow) await endWithout(c, { title: ct(slow ? 'slowT' : 'offlineT'), text: ct(slow ? 'slow' : 'offline') }, 'retry');
+  else await endWithout(c, serviceWarning(answer.body ?? {}));
 }
 
 /** Where a PDF or images go (convertRules.ts's whereToConvert): here when this browser can and the service would take
@@ -1455,10 +1517,10 @@ async function convertHereByHomr(c: Conversion): Promise<void> {
     if (e.code === 'too_many_pages' || e.code === 'invalid_file') countFailed(c, 'arquivo');
     if (e.code === 'too_many_pages') {
       backToChosen(c);
-      await warn(serviceWarning({ error: 'too_many_pages', pages: e.pages, max_pages: maxPages }));
+      await endWithout(c, serviceWarning({ error: 'too_many_pages', pages: e.pages, max_pages: maxPages }));
     } else if (e.code === 'invalid_file') {
       backToChosen(c);
-      await warn(serviceWarning({ error: 'invalid_file' }));
+      await endWithout(c, serviceWarning({ error: 'invalid_file' }));
     } else if (e.code === 'dont_recognize_notes') {
       await failed(c, 'failed');
     } else {
@@ -1551,8 +1613,7 @@ async function poll(c: Conversion): Promise<void> {
   schedulePoll(c, job.progress ? POLL_TOLD_MS : POLL_MS);
 }
 
-/** The score: downloaded (the service deletes it then), and opened at once when the dialog is open; otherwise the
- *  desktop's "Your score is ready!", with Open score. */
+/** The score: downloaded (the service deletes it then). */
 async function fetchResult(c: Conversion): Promise<void> {
   let blob: Blob;
   let gone = false;
@@ -1574,8 +1635,8 @@ async function fetchResult(c: Conversion): Promise<void> {
   await finish(c, new File([blob], `${c.name}.${ext}`, { type: blob.type }));
 }
 
-/** The score is here: opened at once when the dialog is open; otherwise the desktop's "Your score is ready!", with
- *  Open score. */
+/** The score is here: opened at once when the dialog is open; otherwise the slip says it is ready, with Open, and stays
+ *  until the person acts (item L27b; the desktop's "Your score is ready!" is a question over the score). */
 async function finish(c: Conversion, file: File): Promise<void> {
   c.result = file;
   appEvent('score_convert', { tipo: eventKind(c), onde: c.where! });
@@ -1586,26 +1647,26 @@ async function finish(c: Conversion, file: File): Promise<void> {
   }
   page = 'ready';
   showProgress();
-  const answer = await ask(ct('readyT'), ct('ready', c.name), [
-    { label: ct('dismiss'), value: 'dismiss' },
-    { label: ct('openScore'), value: 'open', primary: true },
-  ]);
-  if (answer === 'open' && conversion === c) await openResult(c);
 }
 
 /** Opens the score in a new tab, closes the dialog, and asks how it looks. */
 async function openResult(c: Conversion): Promise<void> {
   const file = c.result!;
-  const opened = await host.open(file, c.category === 'audio' ? undefined : { files: c.files, kind: c.category });
+  c.opening = true;
+  showProgress();
+  const opened = await host.open(file, c.category === 'audio' ? undefined : { files: c.files, kind: c.category }).catch(() => false);
+  c.opening = false;
   // (not opened, and the service no longer has it: kept, to try again; item L23u)
   if (!opened && conversion === c) {
     page = 'ready';
     if (dialog?.el.open) render();
+    showProgress();
     return;
   }
   if (conversion === c) conversion = null;
   page = 'select';
   if (dialog?.el.open) dialog.el.close();
+  showProgress();
   if (opened) {
     rate(eventKind(c), converterOf(c));
     if (c.category === 'audio') return;
@@ -1673,18 +1734,8 @@ async function failed(c: Conversion, why: keyof typeof FAILED_REASON): Promise<v
   if (why === 'offline' && c.job) dropJob(c.job.id);
   countFailed(c, FAILED_REASON[why]);
   backToChosen(c);
-  const theFile = why === 'failed' || why === 'timeout';
-  const answer = await ask(ct(why === 'offline' ? 'offlineT' : 'failedT'), why === 'offline' ? ct('offline') : ct(why, c.name), [
-    ...(theFile ? [{ label: ct('tryAnother'), value: 'another' as const }] : []),
-    { label: ct('ok'), value: 'ok' as const, primary: theFile },
-    ...(theFile ? [] : [{ label: ct('retry'), value: 'retry' as const, primary: true }]),
-  ]);
-  if (answer === 'retry') retry();
-  else if (answer === 'another' && !conversion) {
-    chosen = null;
-    page = 'select';
-    showConvert(host);
-  }
+  const text = why === 'offline' ? ct('offline') : ct(why, c.name);
+  await endWithout(c, { title: ct(why === 'offline' ? 'offlineT' : 'failedT'), text }, why === 'failed' || why === 'timeout' ? 'another' : 'retry');
 }
 
 /** Cancels a job on the service and deletes its files; tried again for a while when the internet is gone. */

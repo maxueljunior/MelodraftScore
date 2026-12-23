@@ -95,7 +95,8 @@ const pointsOf = (outline: number[]): string => {
   return points.join(' ');
 };
 
-export function progressView(files: File[], category: Category, name: string, icon: string): ProgressView {
+/** `seen` is told of the picture each time it changes (null: none), for the slip (convertTray.ts). */
+export function progressView(files: File[], category: Category, name: string, icon: string, seen: (picture: HTMLCanvasElement | SVGSVGElement | null) => void): ProgressView {
   const el = document.createElement('div');
   el.className = 'cvp';
   el.dataset.kind = category;
@@ -159,6 +160,7 @@ export function progressView(files: File[], category: Category, name: string, ic
     sheet.style.setProperty('--ratio', String(canvas.width / canvas.height));
     sheet.dataset.seen = '';
     pic.replaceChildren(canvas);
+    seen(canvas);
   };
   const picture = async (page: number, turn: number) => {
     if (category === 'audio' || (page === shown.page && turn === shown.turn)) return;
@@ -177,6 +179,7 @@ export function progressView(files: File[], category: Category, name: string, ic
     else {
       pic.replaceChildren();
       delete sheet.dataset.seen;
+      seen(null);
     }
   };
 
@@ -190,6 +193,7 @@ export function progressView(files: File[], category: Category, name: string, ic
       path.setAttribute('d', peaks.map((p, i) => { const h = 2 + p * 46; return `M${i * 3 + 1.5} ${50 - h}V${50 + h}`; }).join(''));
       wave.append(path);
       pic.replaceChildren(wave);
+      seen(wave);
       sheet.dataset.seen = '';
     });
   } else void picture(0, 0);

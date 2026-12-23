@@ -298,57 +298,6 @@
   transition: transform 0.6s var(--ease);
 }
 
-/* The window closed and the conversion going on: a slip with the step, where the rating comes after */
-.cvp-slip {
-  position: fixed;
-  left: 50%;
-  bottom: calc(30px * var(--ui-scale, 1) + 16px + var(--dock, 0px));
-  z-index: 29;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  max-width: calc(100vw - 24px);
-  padding: 6px 6px 6px 14px;
-  border: 1px solid var(--ink);
-  background: var(--card);
-  color: var(--ink);
-  box-shadow: var(--shadow);
-  translate: -50% 0;
-}
-.cvp-slip::before {
-  content: '';
-  flex: none;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--accent-ink);
-  animation: cvp-beat 1.6s ease-in-out infinite;
-}
-.cvp-slip p {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.35;
-}
-.cvp-slip strong {
-  font-weight: 700;
-}
-.cvp-slip span {
-  color: var(--ink-soft);
-  font-variant-numeric: tabular-nums;
-}
-.cvp-slip span:empty {
-  display: none;
-}
-body:has(#cv-rate) .cvp-slip {
-  display: none;
-}
-@media (max-width: 1100px) {
-  .cvp-slip {
-    bottom: calc(44px * var(--ui-scale, 1) + 16px + var(--dock, 0px));
-  }
-}
-
 /* Phone: the picture takes the room the steps leave */
 @media (max-width: 600px) {
   .cvp {
@@ -385,13 +334,6 @@ body:has(#cv-rate) .cvp-slip {
   }
   .cvp-steps li[data-state='now'] {
     padding: 6px 0 8px;
-  }
-  .cvp-slip {
-    bottom: calc(72px + env(safe-area-inset-bottom) + var(--dock, 0px));
-    width: max-content;
-  }
-  body:has(.app[data-writing]) .cvp-slip {
-    display: none;
   }
 }
 /* Phone on its side: the two side by side, in the height there is */
@@ -444,22 +386,10 @@ body:has(#cv-rate) .cvp-slip {
   .cvp-steps li[data-state='now'] {
     padding: 4px 0 6px;
   }
-  .cvp-slip {
-    bottom: calc(52px * var(--ui-scale, 1) + var(--dock, 0px));
-  }
-}
-@media (min-width: 601px) and (max-height: 500px) and (pointer: coarse) {
-  .cvp-slip {
-    bottom: calc(8px + var(--dock, 0px));
-  }
-  body:has(.app[data-writing]) .cvp-slip {
-    display: none;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .cvp *,
-  .cvp *::before,
-  .cvp-slip::before {
+  .cvp *::before {
     animation: none !important;
     transition: none !important;
   }

@@ -1703,11 +1703,12 @@ body.mnemonics .menubar u {
   margin: 4px 0;
 }
 
-/* Messages: over the bands under the score (--dock, their height: Drumset tools, the piano keyboard and the Timeline) */
+/* Messages: over the bands under the score (--dock, their height: Drumset tools, the piano keyboard and the Timeline)
+   and the slip of a conversion (--slip, convertTray.ts) */
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(48px + var(--dock, 0px));
+  bottom: calc(48px + var(--dock, 0px) + var(--slip, 0px));
   z-index: 30;
   max-width: min(520px, calc(100vw - 32px));
   padding: 10px 14px;
@@ -1728,7 +1729,7 @@ body.mnemonics .menubar u {
 .slow-open {
   position: fixed;
   left: 50%;
-  bottom: calc(48px + var(--dock, 0px));
+  bottom: calc(48px + var(--dock, 0px) + var(--slip, 0px));
   z-index: 31;
   width: min(480px, calc(100vw - 32px));
   display: grid;
@@ -2746,7 +2747,7 @@ body.mnemonics .menubar u {
   /* (over the keys, a message would hide them: it shows above the score's bottom instead) */
   body:has(.app[data-writing]) .toast {
     bottom: auto;
-    top: 116px;
+    top: calc(116px + var(--slip, 0px));
   }
   .app[data-area='home'] {
     grid-template:
@@ -2805,7 +2806,18 @@ body.mnemonics .menubar u {
   }
   .toast,
   .slow-open {
-    bottom: calc(76px + var(--dock, 0px));
+    bottom: calc(76px + var(--dock, 0px) + var(--slip, 0px));
+  }
+}
+
+/* The narrowest phones (item L27b): the toolbar's seven targets fit in 360px, or the whole page would be wider than the screen */
+@media (max-width: 374px) {
+  .tp {
+    gap: 0;
+  }
+  .read {
+    gap: 0;
+    padding: 0;
   }
 }
 
@@ -2861,12 +2873,12 @@ body.mnemonics .menubar u {
   }
   .toast,
   .slow-open {
-    bottom: calc(12px + var(--dock, 0px));
+    bottom: calc(12px + var(--dock, 0px) + var(--slip, 0px));
   }
   /* (over the keys, a message would hide them) */
   body:has(.app[data-writing]) .toast {
     bottom: auto;
-    top: 108px;
+    top: calc(108px + var(--slip, 0px));
   }
 }
 /* (the narrow ones: Export without its word, which the score's name needs more) */

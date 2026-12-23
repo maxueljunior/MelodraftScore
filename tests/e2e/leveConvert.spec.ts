@@ -116,7 +116,7 @@ test.describe('light version, Convert file with the service', () => {
     await question.getByRole('button', { name: T.yesCancel }).click();
     await expect(dialog).toHaveAttribute('data-page', 'select');
   };
-  const command = (page: Page) => page.evaluate(() => (window as unknown as { leveCommand(name: string): void }).leveCommand('file-convert-to-score'));
+  const command = (page: Page, name = 'file-convert-to-score') => page.evaluate((n) => (window as unknown as { leveCommand(name: string): void }).leveCommand(n), name);
 
   test('two conversions one after the other, the window closed in one of them, and "Bad" kept by the service', async () => {
     serve({ TIMEOUT_MIN_S: '60' });
@@ -147,11 +147,12 @@ test.describe('light version, Convert file with the service', () => {
     await expect(page.locator('.cvp-slip')).toContainText(T.findingStaffs);
     await page.locator('.cvp-slip').getByRole('button', { name: T.showIt }).click();
     await expect(dialog).toHaveAttribute('data-page', 'progress');
-    await expect(page.locator('.cvp-slip')).toHaveCount(0);
+    await expect(page.locator('.cvp-slip')).toBeHidden();
     await dialog.getByRole('button', { name: T.close, exact: true }).last().click();
-    await expect(question).toContainText(T.readyT, { timeout: 20_000 });
-    await expect(page.locator('.cvp-slip')).toHaveCount(0);
-    await question.getByRole('button', { name: T.dismiss }).click();
+    await expect(page.locator('.cvp-slip')).toContainText(T.readyShort, { timeout: 20_000 });
+    await expect(question).toBeHidden();
+    await page.locator('.cvp-slip').getByRole('button', { name: T.dismiss }).click();
+    await expect(page.locator('.cvp-slip')).toBeHidden();
     await command(page);
     await expect(dialog).toHaveAttribute('data-page', 'ready');
     await dialog.getByRole('button', { name: T.openScore }).click();
@@ -185,6 +186,105 @@ test.describe('light version, Convert file with the service', () => {
     // All of it on the phone's screen, without scrolling
     expect(await dialog.locator('.dlg-body').evaluate((b) => b.scrollHeight - b.clientHeight)).toBeLessThanOrEqual(0);
     await expect(page.locator('#cv-rate')).toBeVisible({ timeout: 40_000 });
+    await on.done();
+  });
+
+  test('with the window closed, the slip: the line going down, folded off the score, ready with Open, and a failure with its way out (item L27b)', async () => {
+    test.setTimeout(150_000);
+    serve();
+    const on = await open(true);
+    const { page, dialog, question } = on;
+    await page.locator('#convert-dlg .dlg-head .b.ic').click();
+    await page.locator('#file').setInputFiles('tests/fixtures/search-fixture.musicxml');
+    const name = page.locator('.head .title-name');
+    await expect(name).toContainText('search-fixture', { timeout: 30_000 });
+    const [slip, small] = [page.locator('.cvp-slip'), page.locator('.cvp-small')];
+    const line = slip.locator('.cvp-tile-line b:not([data-gone])');
+    // The service as it says it: three before this one, then two, one, none, and the conversion
+    let job: Record<string, unknown> = { state: 'queued', ahead: 3, wait_s: 90 };
+    await page.route(`https://${HOST}/jobs/*`, async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      await route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: { id: 'job', estimate_s: 40, elapsed_s: 5, pages: 1, engine: 'homr', ...job } });
+    });
+    await page.route(`https://${HOST}/jobs/*/result`, (route) => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, body: readFileSync('tests/fixtures/search-fixture.musicxml') }));
+    const begin = async (name: string) => {
+      await command(page);
+      await choose(on, png('music sleep=100', name));
+      await convert(on);
+      await dialog.getByRole('button', { name: T.close, exact: true }).last().click();
+      await expect(slip).toBeVisible();
+    };
+    await begin('valsa.png');
+    await expect(line).toHaveText('3', { timeout: 15_000 });
+    await expect(slip).toContainText('3 conversões antes da sua');
+    job = { state: 'queued', ahead: 2, wait_s: 60 };
+    await expect(line).toHaveText('2', { timeout: 10_000 });
+    // (read aloud once, and not at each place)
+    const said = page.locator('body > .vh[role=status]');
+    await expect(said).toHaveText(T.stepWait);
+
+    // While notes are written on a phone it folds by itself, off their keys, and comes back after
+    await command(page, 'note-input');
+    await expect(slip).toBeHidden();
+    await expect(small).toBeVisible();
+    await command(page, 'note-input');
+    await page.keyboard.press('Escape');
+    await expect(slip).toBeVisible();
+    await expect(small).toBeHidden();
+
+    // Folded: nothing over the score, and the place still goes down; every target is a finger's
+    for (const b of await slip.getByRole('button').all()) {
+      const box = (await b.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    }
+    await slip.getByRole('button', { name: T.fold }).click();
+    await expect(slip).toBeHidden();
+    await expect(small).toBeFocused();
+    for (const [width, height] of [[390, 664], [844, 390], [820, 1180], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      const [button, score] = [(await small.boundingBox())!, (await page.locator('#score').boundingBox())!];
+      expect(button.y + button.height, `${width}x${height}`).toBeLessThanOrEqual(score.y);
+      expect(Math.min(button.width, button.height), `${width}x${height}`).toBeGreaterThanOrEqual(44);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+    job = { state: 'queued', ahead: 1, wait_s: 30 };
+    await expect(small.locator('.cvp-tile-line b:not([data-gone])')).toHaveText('1', { timeout: 10_000 });
+    await expect(small).toHaveAttribute('aria-label', `${T.unfold}: 1 conversão antes da sua`);
+    const outline = [0.1, 0.2, 0.9, 0.2, 0.9, 0.3, 0.1, 0.3];
+    job = { state: 'running', progress: { step: 'read', page: 1, pages: 1, count: [1, 1, 1, 1], at: [outline, outline, outline, outline], staff: 1, read: [0], left_s: 18 } };
+    await expect(small).toHaveAttribute('aria-label', `${T.unfold}: ${T.reading}`, { timeout: 10_000 });
+    await small.click();
+    await expect(slip.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
+    await expect(slip).toContainText('20 segundos');
+    await slip.getByRole('button', { name: T.fold }).click();
+
+    // Ready, folded as it was left: said in the band, and nothing opens nor asks
+    job = { state: 'done', result: { name: 'valsa.musicxml', bytes: 10 } };
+    await expect(small).toContainText(T.readyShort, { timeout: 10_000 });
+    await expect(said).toContainText('valsa');
+    await expect(question).toBeHidden();
+    await expect(slip).toBeHidden();
+    await expect(name).toContainText('search-fixture');
+    await small.click();
+    await slip.getByRole('button', { name: T.openIt, exact: true }).click();
+    await expect(page.locator('#cv-rate')).toBeVisible({ timeout: 30_000 });
+    await expect(name).toContainText('valsa');
+    await expect(slip).toBeHidden();
+    await expect(small).toBeHidden();
+
+    // A failure is said there too, over nothing the person does, and its way out sends the same file again
+    job = { state: 'failed', error: { code: 'internal' } };
+    await begin('outra.png');
+    await expect(slip).toContainText('Algo deu errado na conversão de ‘outra’', { timeout: 15_000 });
+    await expect(page.locator('#cv-rate')).toHaveCount(0);
+    await expect(question).toBeHidden();
+    const before = posted();
+    await slip.getByRole('button', { name: T.retry }).click();
+    await expect.poll(posted).toBe(before + 1);
+    // (with the window open, it is the question it was)
+    await expect(question).toContainText('Algo deu errado', { timeout: 15_000 });
+    await question.getByRole('button', { name: T.ok, exact: true }).click();
+    await expect(slip).toBeHidden();
     await on.done();
   });
 
@@ -304,7 +404,7 @@ test.describe('light version, Convert file with the service', () => {
     await expect(question).toContainText(T.slowT, { timeout: 60_000 });
     await question.getByRole('button', { name: T.ok, exact: true }).click();
     await expect(dialog).toHaveAttribute('data-page', 'chosen');
-    await expect(page.locator('.cvp-slip')).toHaveCount(0);
+    await expect(page.locator('.cvp-slip')).toBeHidden();
     await on.done();
   });
 
