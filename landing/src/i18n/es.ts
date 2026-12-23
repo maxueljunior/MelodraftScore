@@ -130,7 +130,7 @@ export default {
         heading: '¿De un vídeo de YouTube? No hay enlace que pegar.',
         steps: ['Elige un archivo de audio que ya tengas.', 'O graba el sonido de la pestaña del vídeo, en Chrome o Edge, en un ordenador.'],
       },
-      fine: 'La foto, el PDF y el audio van al servicio de conversión de Melodraft, se borran una vez convertidos y no entrenan ninguna IA. En Chrome y Edge, en un ordenador, una foto o un PDF se pueden convertir en el propio navegador.',
+      fine: 'La foto, el PDF y el audio van al servicio de conversión de Melodraft y no entrenan ninguna IA. Se borran una vez convertidos, salvo que elijas enviarnos uno para ayudar a mejorar. En Chrome y Edge, en un ordenador, una foto o un PDF se pueden convertir en el propio navegador.',
       privacy: 'Qué se envía y por cuánto tiempo',
       // The stamp's three lines: it opens the app's Home, where the Convert file band is (DESIGN.md, the One Sticker Rule).
       stamp: { verb: 'Convertir', name: 'un archivo', note: 'gratis · sin cuenta' },
@@ -246,7 +246,7 @@ export default {
         },
         {
           q: '¿Dónde usa IA Melodraft?',
-          a: 'Solo para convertir archivos. Ahí, modelos de IA leen la foto o el PDF, o escuchan el audio, y escriben las notas que contiene: no componen. La edición, el grabado y la reproducción no usan IA. Los archivos que conviertes se borran después y no se usan para entrenar ninguna IA.',
+          a: 'Solo para convertir archivos. Ahí, modelos de IA leen la foto o el PDF, o escuchan el audio, y escriben las notas que contiene: no componen. La edición, el grabado y la reproducción no usan IA. Los archivos que conviertes no se usan para entrenar ninguna IA. Se borran después, salvo que elijas enviarnos uno para ayudar a mejorar.',
         },
         {
           q: '¿A qué formatos puedo exportar?',
@@ -614,10 +614,12 @@ export default {
     convert: {
       heading: 'Convertir un archivo a partitura',
       body: [
-        'En la aplicación, Archivo › Convert file convierte una foto, un PDF o un archivo de audio en partitura. Para ello, el archivo que eliges va al servicio de conversión de Melodraft, en convert.melodraft.com: un programa en un servidor que la persona responsable de este sitio alquila a Hostinger, entregado por Cloudflare. La IA que lo lee o lo escucha funciona en ese mismo servidor: el archivo no va a ningún otro servicio de IA. Todo el audio va allí, de piano o de cualquier otro instrumento o voz, y también el sonido de una pestaña grabado con «Grabar una pestaña» (en Chrome y Edge en un ordenador), que antes se convierte en un archivo de audio. Solo en Chrome y Edge en un ordenador una foto o un PDF puede convertirse en el propio navegador, cuando es más rápido o el servicio no puede recibirlo; entonces no sale de tu dispositivo.',
-        'Lo que envías se borra en cuanto termina su conversión, o cuando la cancelas. No se usa para entrenar ninguna IA. La partitura que resulta se borra en cuanto la aplicación la descarga, o 30 minutos después de estar lista si la aplicación no la descarga. No hay cuenta ni nombre. Para limitar cuántas conversiones hace cada persona al día, la aplicación envía con el archivo un número sorteado en tu dispositivo, que cambia cada día: no dice quién eres ni relaciona un día con otro. El servicio guarda ese número y tu dirección IP solo como códigos revueltos, en memoria y nunca en el disco, y los olvida al día siguiente. Su registro guarda solo el conversor, cuántas páginas o segundos tenía el archivo, cuánto tardó y la memoria usada: nada sobre quién envió qué.',
+        'En la aplicación, Archivo › Convert file convierte una foto, un PDF o un archivo de audio en partitura. Para ello, el archivo que eliges va al servicio de conversión de Melodraft, en convert.melodraft.com: un programa en un servidor que la persona responsable de este sitio alquila a Hostinger, entregado por Cloudflare. La IA que lo lee o lo escucha funciona en ese mismo servidor: el archivo no va a ningún otro servicio de IA. Todo el audio va allí, de piano o de cualquier otro instrumento o voz, y también el sonido de una pestaña grabado con «Grabar una pestaña» (en Chrome y Edge en un ordenador), que antes se convierte en un archivo de audio. Solo en Chrome y Edge en un ordenador una foto o un PDF puede convertirse en el propio navegador, cuando es más rápido o el servicio no puede recibirlo; entonces no sale de tu dispositivo, salvo que nos lo envíes con tu comentario, como se explica abajo.',
+        'Lo que envías para convertir se borra en cuanto termina su conversión, o cuando la cancelas. No se usa para entrenar ninguna IA. La partitura que resulta se borra en cuanto la aplicación la descarga, o 30 minutos después de estar lista si la aplicación no la descarga. No hay cuenta ni nombre. Para limitar cuántas conversiones hace cada persona al día, la aplicación envía con el archivo un número sorteado en tu dispositivo, que cambia cada día: no dice quién eres ni relaciona un día con otro. El servicio guarda ese número y tu dirección IP solo como códigos revueltos, en memoria y nunca en el disco, y los olvida al día siguiente. Su registro guarda solo el conversor, cuántas páginas o segundos tenía el archivo, cuánto tardó y la memoria usada: nada sobre quién envió qué.',
         'El servicio guarda también totales de cada día: cuántos dispositivos lo usaron, cuántas conversiones de fotos, PDF y audio empezaron, terminaron, fallaron o se cancelaron y por qué, cuántos archivos se rechazaron y cuánto se esperó en la cola. Son solo sumas, que no dicen quién es nadie; por eso cuentan a todos, también a quien rechaza las cookies.',
-        'Tras una conversión, la aplicación pregunta qué aspecto tiene tu partitura. Si respondes Mal, un cuadro te deja escribir qué salió mal; el texto solo se envía si pulsas Enviar comentario. Solo ese texto va al servicio de conversión, con el día (no la hora), el tipo de archivo, el conversor usado y el idioma de la aplicación: ni nombre, ni dirección IP, ni archivo, ni partitura. Se guarda en ese servidor para mejorar la conversión, y los textos de cada mes se borran 12 meses después del final de ese mes. No escribas nada que diga quién eres.',
+        'Tras una conversión, la aplicación pregunta qué aspecto tiene tu partitura. Si respondes Mal, un cuadro te deja escribir qué salió mal; el texto solo se envía si pulsas Enviar comentario. Ese texto va al servicio de conversión con el día (no la hora), el tipo de archivo, el conversor usado y el idioma de la aplicación: ni nombre ni dirección IP. El archivo y la partitura solo van con él si marcas la opción que se describe abajo. El texto se guarda en ese servidor para mejorar la conversión, y los textos de cada mes se borran 12 meses después del final de ese mes. No escribas nada que diga quién eres.',
+        'En ese mismo cuadro puede aparecer la opción «Enviar también el archivo, para ayudar a mejorar», que siempre viene sin marcar. Solo si la marcas y envías, van también el archivo que convertiste (todas las páginas, si son varias) y la partitura que salió, para encontrar la causa del error y mejorar la conversión. El nombre del archivo no se envía. De las fotos e imágenes, la aplicación quita antes el lugar, la fecha y los demás datos que la cámara guarda en ellas; un PDF o un audio va tal como está, con lo que lleve escrito dentro. Los archivos se quedan en el mismo servidor alquilado a Hostinger que hace la conversión, solo la persona responsable de este sitio puede abrirlos y no se usan para entrenar ninguna IA. Pueden copiarse al ordenador de esa persona para estudiar el error, y esa copia sigue el mismo plazo. No envíes un archivo que no puedas compartir.',
+        'El archivo y la partitura se borran en un máximo de 90 días; el texto, en su propio plazo, indicado arriba. Para que se borre todo antes, escribe a la dirección de contacto de esta página con el código que la aplicación muestra tras el envío. Sin el código no sabemos qué archivos son los tuyos, porque no registramos quién los envió. El servidor hace además copias de seguridad automáticas: después de que algo se borra de él, al acabar su plazo o porque lo pediste, esas copias pueden conservarlo hasta tres semanas más.',
       ],
       host: 'Política de privacidad de Hostinger',
     },
@@ -625,6 +627,7 @@ export default {
       heading: 'Cómo te llega el sitio',
       body: [
         'Cloudflare es la empresa que entrega este sitio, la aplicación y su servicio de conversión. Para hacerlo, y para protegerlos de ataques, recibe lo que el navegador envía a cualquier sitio: tu dirección IP, la dirección que abres y datos sobre el navegador. Ocurre en cada visita.',
+        'Los mensajes enviados a la dirección de contacto de esta página también pasan por Cloudflare, que los reenvía al buzón de la persona responsable de este sitio.',
       ],
       policy: 'Política de privacidad de Cloudflare',
     },
@@ -632,7 +635,7 @@ export default {
       heading: 'Nada más',
       body: [
         'No hay registro, formulario ni publicidad en este sitio. Las fuentes y las imágenes vienen de la dirección del propio sitio.',
-        'La aplicación trabaja con tus partituras en tu propio dispositivo: se abren desde él y se guardan de vuelta en él, y nunca se suben. La aplicación solo envía un archivo cuando conviertes uno, como se dice arriba.',
+        'La aplicación trabaja con tus partituras en tu propio dispositivo: se abren desde él y se guardan de vuelta en él, y abrir y guardar no sube nada. La aplicación solo envía un archivo cuando conviertes uno, y solo nos manda el archivo y su partitura para estudiarlos si tú lo eliges después de responder Mal, como se dice arriba.',
       ],
     },
     policy: 'Leer la política de cookies',
@@ -712,7 +715,7 @@ export default {
     },
     app: {
       heading: 'Qué guarda la aplicación',
-      body: 'La aplicación se abre en app.melodraft.com. Si aceptas, usa Google Analytics para contar las visitas y qué funciones se usan (una partitura nueva, el formato de una partitura abierta o exportada, Reproducir, un complemento, la guía, la conversión de un archivo, cómo terminó y el Bien o Mal que se le da); si rechazas, no carga nada de Google. En los dos casos, no se envía nada de tus partituras. Convert file envía solo el archivo que eliges y el número del día descrito abajo, al servicio de conversión de Melodraft, que borra el archivo una vez convertido: la página de privacidad dice más. Para funcionar, la aplicación guarda estas cosas en tu navegador, en tu dispositivo, y, salvo ese número, no envía ninguna a ninguna parte:',
+      body: 'La aplicación se abre en app.melodraft.com. Si aceptas, usa Google Analytics para contar las visitas y qué funciones se usan (una partitura nueva, el formato de una partitura abierta o exportada, Reproducir, un complemento, la guía, la conversión de un archivo, cómo terminó y el Bien o Mal que se le da); si rechazas, no carga nada de Google. En los dos casos, no se envía a Google nada de tus partituras. Convert file envía el archivo que eliges y el número del día descrito abajo al servicio de conversión de Melodraft, que borra el archivo una vez convertido. Si respondes Mal al resultado, la aplicación también puede enviar el comentario que escribas y, solo si tú lo eliges, el archivo y la partitura: la página de privacidad dice más. Para funcionar, la aplicación guarda estas cosas en tu navegador, en tu dispositivo, y, salvo ese número, no envía ninguna a ninguna parte:',
       items: [
         'Las últimas 10 partituras que abriste o guardaste, y las que trajiste de la dirección antigua de la aplicación: una copia de cada archivo y una imagen pequeña de su primera página.',
         'Una copia de la partitura con cambios sin guardar, cada 5 minutos, salvo que lo cambies en Preferencias. Desaparece cuando guardas o cierras la partitura.',

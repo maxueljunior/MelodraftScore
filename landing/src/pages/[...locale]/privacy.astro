@@ -8,7 +8,8 @@ import Contact from '../../components/Contact.astro';
 import NoBreak from '../../components/NoBreak.astro';
 import '../../styles/insert.css';
 import { APP_URL, GA_ID } from '../../config';
-import { localePath, localeStaticPaths, stickerNoteParts, t, type Locale } from '../../i18n';
+import { PRIVACY_UPDATED } from '../../cookies';
+import { LANG_TAGS, localePath, localeStaticPaths, stickerNoteParts, t, type Locale } from '../../i18n';
 
 export function getStaticPaths() {
   return localeStaticPaths();
@@ -22,6 +23,9 @@ const { locale } = Astro.props;
 const dict = t(locale);
 const pv = dict.privacy;
 const withAnalytics = Boolean(GA_ID);
+const updated = new Intl.DateTimeFormat(LANG_TAGS[locale], { dateStyle: 'medium', timeZone: 'UTC' }).format(
+  new Date(PRIVACY_UPDATED),
+);
 const GOOGLE_PARTNER_SITES = 'https://policies.google.com/technologies/partner-sites';
 const CLOUDFLARE_PRIVACY = 'https://www.cloudflare.com/privacypolicy/';
 // The company that rents the server of the conversion service (task L64; docs/EVIDENCE.md, L23b).
@@ -50,6 +54,7 @@ const HOSTINGER_PRIVACY = 'https://www.hostinger.com/legal/privacy-policy';
             </div>
             <div><dt>{pv.facts.signUp}</dt><dd>{pv.facts.signUpValue}</dd></div>
             <div><dt>{pv.facts.ads}</dt><dd>{pv.facts.adsValue}</dd></div>
+            <div><dt>{dict.cookies.facts.updated}</dt><dd><time datetime={PRIVACY_UPDATED}>{updated}</time></dd></div>
           </dl>
         </header>
 

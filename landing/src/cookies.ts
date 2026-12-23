@@ -11,4 +11,7 @@ export const CONSENT_STORAGE = 'notavia-consent';
 export const CONSENT_SECONDS = 365 * 24 * 60 * 60;
 
 /** The date printed on the cookie policy: change it whenever what the page says changes. */
-export const COOKIES_UPDATED = '2026-12-22';
+export const COOKIES_UPDATED = '2026-12-23';
+
+/** The same for the privacy page (task L66). */
+export const PRIVACY_UPDATED = '2026-12-23';

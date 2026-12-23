@@ -137,7 +137,7 @@ const en = {
         heading: 'From a YouTube video? There is no link to paste.',
         steps: ['Choose an audio file you already have.', 'Or record the video’s sound from its tab, in Chrome or Edge on a computer.'],
       },
-      fine: 'The photo, the PDF and the audio go to Melodraft’s conversion service, are deleted once converted and train no AI. In Chrome and Edge on a computer, a photo or a PDF can be converted in the browser instead.',
+      fine: 'The photo, the PDF and the audio go to Melodraft’s conversion service and train no AI. They are deleted once converted, unless you choose to send us one to help us improve. In Chrome and Edge on a computer, a photo or a PDF can be converted in the browser instead.',
       privacy: 'What is sent, and for how long',
       // The stamp's three lines: it opens the app's Home, where the Convert file band is (DESIGN.md, the One Sticker Rule).
       stamp: { verb: 'Convert', name: 'a file', note: 'free · no account' },
@@ -258,7 +258,7 @@ const en = {
         },
         {
           q: 'Where does Melodraft use AI?',
-          a: 'Only to convert files. There, AI models read the photo or the PDF, or listen to the audio, and write down the notes that are in it: they do not compose. Editing, engraving and playback use no AI. The files you convert are deleted afterwards and are not used to train any AI.',
+          a: 'Only to convert files. There, AI models read the photo or the PDF, or listen to the audio, and write down the notes that are in it: they do not compose. Editing, engraving and playback use no AI. The files you convert are not used to train any AI. They are deleted afterwards, unless you choose to send us one to help us improve.',
         },
         {
           q: 'What can I export?',
@@ -633,14 +633,18 @@ const en = {
     },
     // Convert file, in the app (task L64): what goes to the conversion service, for how long, and the text after "Bad".
     // Checked against leve/src/convertTexts.ts (what the app says) and tools/leve/conversao/servico/ (server.mjs,
-    // config.mjs, address.mjs, feedback.mjs: what the service keeps and when it deletes it). When one changes, change this.
+    // config.mjs, address.mjs, feedback.mjs, feedbackFiles.mjs: what the service keeps and when it deletes it). The option's name is the app's
+    // `sendFileToo`, word for word, in every language. The three weeks: the server's backups are weekly and the last two
+    // are kept (task L66). When one changes, change this, and PRIVACY_UPDATED in src/cookies.ts.
     convert: {
       heading: 'Convert a file to score',
       body: [
-        'In the app, File › Convert file turns a photo, a PDF or an audio file into a score. For that, the file you choose goes to Melodraft’s conversion service, at convert.melodraft.com: a program on a server that the person responsible for this website rents from Hostinger, delivered by Cloudflare. The AI that reads or listens to it runs on that server: the file goes to no other AI service. All audio goes there, piano or any other instrument or voice, and so does the sound of a tab recorded with “Record a tab” (in Chrome and Edge on a computer), which becomes an audio file first. Only in Chrome and Edge on a computer can a photo or a PDF be converted in the browser instead, when that is quicker or the service cannot take it; then it does not leave your device.',
-        'What you send is deleted as soon as its conversion ends, or when you cancel it. It is not used to train any AI. The score it becomes is deleted as soon as the app downloads it, or 30 minutes after it is ready if the app never does. There is no account and no name. To limit how many conversions each person makes in a day, the app sends with the file a number drawn at random on your device and replaced by another each day: it does not say who you are, nor link one day to the next. The service keeps that number and your IP address only as scrambled codes, in memory and never on disk, and forgets them the next day. Its log keeps only the converter, how many pages or seconds the file had, how long it took and the memory it used: nothing about who sent what.',
+        'In the app, File › Convert file turns a photo, a PDF or an audio file into a score. For that, the file you choose goes to Melodraft’s conversion service, at convert.melodraft.com: a program on a server that the person responsible for this website rents from Hostinger, delivered by Cloudflare. The AI that reads or listens to it runs on that server: the file goes to no other AI service. All audio goes there, piano or any other instrument or voice, and so does the sound of a tab recorded with “Record a tab” (in Chrome and Edge on a computer), which becomes an audio file first. Only in Chrome and Edge on a computer can a photo or a PDF be converted in the browser instead, when that is quicker or the service cannot take it; then it does not leave your device, unless you send it to us with your feedback, as explained below.',
+        'What you send to be converted is deleted as soon as its conversion ends, or when you cancel it. It is not used to train any AI. The score it becomes is deleted as soon as the app downloads it, or 30 minutes after it is ready if the app never does. There is no account and no name. To limit how many conversions each person makes in a day, the app sends with the file a number drawn at random on your device and replaced by another each day: it does not say who you are, nor link one day to the next. The service keeps that number and your IP address only as scrambled codes, in memory and never on disk, and forgets them the next day. Its log keeps only the converter, how many pages or seconds the file had, how long it took and the memory it used: nothing about who sent what.',
         'The service also keeps totals for each day: how many devices used it, how many conversions of photos, PDFs and audio started, finished, failed or were cancelled and why, how many files were refused and how long the wait in line was. They are only sums, which say nothing about who anyone is; so they count everyone, including people who decline the cookies.',
-        'After a conversion, the app asks how your score looks. If you answer Bad, a box lets you write what went wrong; it is sent only if you press Submit feedback. Only that text goes to the conversion service, with the day (not the time), the kind of file, the converter used and the app’s language: no name, no IP address, no file and no score. It is kept on that server so that the conversion can be improved, and each month’s texts are deleted 12 months after that month ends. Leave out anything that says who you are.',
+        'After a conversion, the app asks how your score looks. If you answer Bad, a box lets you write what went wrong; it is sent only if you press Submit feedback. That text goes to the conversion service, with the day (not the time), the kind of file, the converter used and the app’s language: no name and no IP address. The file and the score go with it only if you tick the option described below. The text is kept on that server so that the conversion can be improved, and each month’s texts are deleted 12 months after that month ends. Leave out anything that says who you are.',
+        'The same box may offer the option “Also send the file, to help us improve”, which always starts unticked. Only if you tick it and submit do we also receive the file you converted (every page, if there are several) and the score it became, so that we can find what caused the mistake and improve the conversion. The file’s name is not sent. From photos and images, the app first removes the place, the date and the other data a camera keeps in them; a PDF or an audio file goes as it is, with whatever is written inside it. The files stay on the same server rented from Hostinger that does the conversion, only the person responsible for this website can open them, and they are not used to train any AI. They may be copied to that person’s computer to study the mistake, and that copy follows the same time limit. Do not send a file you may not share.',
+        'The file and the score are deleted within 90 days; the text, within its own time limit, given above. To have all of it deleted sooner, write to the contact address on this page with the code the app shows after sending. Without the code we cannot tell which files are yours, because we do not record who sent them. The server also makes automatic backup copies: after anything is deleted from it, when its time is up or because you asked, those copies may still hold it for up to three weeks.',
       ],
       host: 'Hostinger’s privacy policy',
     },
@@ -650,6 +654,7 @@ const en = {
       heading: 'How it reaches you',
       body: [
         'Cloudflare is the company that delivers this website, the app and its conversion service. To do that, and to protect them from attacks, it receives what a browser sends to any website: your IP address, the address you open and details about the browser. This happens on every visit.',
+        'Messages sent to the contact address on this page also pass through Cloudflare, which forwards them to the mailbox of the person responsible for this website.',
       ],
       policy: 'Cloudflare’s privacy policy',
     },
@@ -657,7 +662,7 @@ const en = {
       heading: 'Nothing else',
       body: [
         'There is no sign-up, no form and no advertising on this website. The fonts and images come from this website’s own address.',
-        'The app works with your scores on your own device: they open from it and save back to it, and are never uploaded. The app sends a file only when you convert one, as described above.',
+        'The app works with your scores on your own device: they open from it and save back to it, and opening and saving upload nothing. The app sends a file only when you convert one, and sends us the file and its score to study only if you choose to after answering Bad, as described above.',
       ],
     },
     policy: 'Read the cookie policy',
@@ -741,7 +746,7 @@ const en = {
     },
     app: {
       heading: 'What the app keeps',
-      body: 'The app opens at app.melodraft.com. If you accept, it uses Google Analytics to count visits and which of its functions are used (a new score, the format of a score opened or exported, Play, a plugin, the guide, the conversion of a file, how it ended and the Good or Bad given to it); if you decline, it loads nothing from Google. Either way, nothing about your scores is sent. Convert file sends only the file you choose and the day’s number described below, to Melodraft’s conversion service, which deletes the file once converted: the privacy page says more. To do its work, the app keeps these things in your browser, on your device, and, apart from that number, sends none of them anywhere:',
+      body: 'The app opens at app.melodraft.com. If you accept, it uses Google Analytics to count visits and which of its functions are used (a new score, the format of a score opened or exported, Play, a plugin, the guide, the conversion of a file, how it ended and the Good or Bad given to it); if you decline, it loads nothing from Google. Either way, nothing about your scores is sent to Google. Convert file sends the file you choose and the day’s number described below to Melodraft’s conversion service, which deletes the file once converted. If you answer Bad to the result, the app can also send the comment you write and, only if you choose to, the file and the score: the privacy page says more. To do its work, the app keeps these things in your browser, on your device, and, apart from that number, sends none of them anywhere:',
       items: [
         'The last 10 scores you opened or saved, and any you brought from the app’s old address: a copy of each file and a small picture of its first page.',
         'A copy of a score with unsaved changes, every 5 minutes unless you change that in Preferences. It goes when you save or close the score.',
