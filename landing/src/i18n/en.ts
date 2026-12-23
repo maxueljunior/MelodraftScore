@@ -30,9 +30,9 @@ const en = {
     stickerNote: 'free · no sign-up',
   },
   home: {
-    title: 'Melodraft: the score editor in your browser, free',
+    title: 'Melodraft: free score editor and AI sheet music converter',
     description:
-      'Write and edit sheet music in your browser, on a computer, a tablet or a phone. Free and open source, no sign-up, nothing to install.',
+      'Write and edit sheet music in your browser, and turn a photo, a PDF or audio into a score with AI. On a computer, a tablet or a phone. Free and open source, no sign-up.',
     heading: 'A full score editor, in a browser tab.',
     lead: 'Free, no sign-up, nothing to install.',
     edition: 'Free edition',
@@ -42,6 +42,8 @@ const en = {
       yes: 'Plays on desktop, tablet and phone.',
       phone: 'Phones: tested on an iPhone.',
       note: 'Nothing to install. The first visit downloads about 5 MB, and the sounds about 11 MB more on the first play. After that, it opens from your browser’s cache.',
+      /** On the first screen, under the notice: a link to the Convert file insert (task L65). */
+      convert: 'Photo, PDF or audio, made into a score with AI',
     },
     pull: 'Pull the app out of the sleeve',
     // The catalogue block on the back of the jacket. Every value is a fact: the version, the price, the license.
@@ -58,7 +60,7 @@ const en = {
     videoLabel:
       'Melodraft playing “Ode to Joy” in windows the size of a computer, a tablet and a phone: in all three the playback cursor runs over the first four bars together.',
     ogImageAlt:
-      'The Melodraft cover: a cobalt-blue LP jacket printed with the name and a score, the real app sliding out of it, and an orange Open Melodraft sticker.',
+      'The Melodraft cover: a cobalt-blue LP jacket printed with the name and a score, the real app sliding out of it, and an orange Open Melodraft sticker. Photo, PDF or audio, made into a score with AI.',
     play: 'Play the clip',
     pause: 'Pause the clip',
     soundOn: 'Turn sound on',
@@ -86,8 +88,10 @@ const en = {
     convert: {
       spine: 'Convert file',
       formats: 'Photo · PDF · Audio',
-      heading: 'Photo, PDF or audio, made into a score.',
-      lead: 'Melodraft writes out the notes and opens the score in a new tab, ready to edit, play and export. No account.',
+      heading: 'Photo, PDF or audio, made into a score with AI.',
+      /** The words of the heading printed in cobalt, as they stand in it. */
+      ai: 'with AI.',
+      lead: 'The AI reads the page or listens to the recording, writes out the notes and opens the score, ready to edit, play and export. It gets some notes wrong, so look the score over.',
       sourcesLabel: 'What goes in',
       beta: 'Beta',
       // D1 to D5, in this order: a photo, a PDF, a piano recording, another instrument or a voice, a tab's sound.
@@ -133,7 +137,7 @@ const en = {
         heading: 'From a YouTube video? There is no link to paste.',
         steps: ['Choose an audio file you already have.', 'Or record the video’s sound from its tab, in Chrome or Edge on a computer.'],
       },
-      fine: 'The photo, the PDF and the audio go to Melodraft’s conversion service and are deleted once converted. In Chrome and Edge on a computer, a photo or a PDF can be converted in the browser instead.',
+      fine: 'The photo, the PDF and the audio go to Melodraft’s conversion service, are deleted once converted and train no AI. In Chrome and Edge on a computer, a photo or a PDF can be converted in the browser instead.',
       privacy: 'What is sent, and for how long',
       // The stamp's three lines: it opens the app's Home, where the Convert file band is (DESIGN.md, the One Sticker Rule).
       stamp: { verb: 'Convert', name: 'a file', note: 'free · no account' },
@@ -249,12 +253,20 @@ const en = {
           a: 'Yes. Melodraft opens what the desktop app opens, from .mscz and MusicXML on, and saves back to your device.',
         },
         {
+          q: 'Can it turn a photo, a PDF or audio into sheet music?',
+          a: 'Yes, with AI. Melodraft has a free AI sheet music converter: in the app, File › Convert file reads a photo of a printed score or a PDF, or listens to a recording, and opens a score you can edit in a new tab. From audio, piano comes out most accurate; other instruments and voices come out as a draft. The AI gets some notes wrong, so check the score before you use it. There is a limit of conversions per day.',
+        },
+        {
+          q: 'Where does Melodraft use AI?',
+          a: 'Only to convert files. There, AI models read the photo or the PDF, or listen to the audio, and write down the notes that are in it: they do not compose. Editing, engraving and playback use no AI. The files you convert are deleted afterwards and are not used to train any AI.',
+        },
+        {
           q: 'What can I export?',
           a: 'PDF, PNG, SVG, MIDI, MusicXML, MEI, MNX, Braille and LRC; audio as MP3, WAV, OGG, FLAC and AAC; and an MP4 video of the score as it plays.',
         },
         {
           q: 'Where are my scores saved?',
-          a: 'On your own device: scores open from it and save back to it, and nothing is uploaded. If the tab closes before you save, the next visit offers back the last copy, kept in your browser every five minutes.',
+          a: 'On your own device: scores open from it and save back to it, and opening and saving upload nothing. If the tab closes before you save, the next visit offers back the last copy, kept in your browser every five minutes.',
         },
         {
           q: 'What does the browser version leave out?',
@@ -563,7 +575,7 @@ const en = {
         ],
         question: {
           q: 'Can it read a PDF or a photo of a score?',
-          a: 'Yes. In the app, File › Convert file turns a PDF or a photo of a printed score into a score you can edit, opened in a new tab: check it against the page. Files that hold the notes themselves, such as MusicXML, MIDI and .mscz, open directly, with nothing to convert.',
+          a: 'Yes, with AI. In the app, File › Convert file turns a PDF or a photo of a printed score into a score you can edit, opened in a new tab: check it against the page. Files that hold the notes themselves, such as MusicXML, MIDI and .mscz, open directly, with nothing to convert.',
         },
       },
     },
@@ -625,8 +637,8 @@ const en = {
     convert: {
       heading: 'Convert a file to score',
       body: [
-        'In the app, File › Convert file turns a photo, a PDF or an audio file into a score. For that, the file you choose goes to Melodraft’s conversion service, at convert.melodraft.com: a program on a server that the person responsible for this website rents from Hostinger, delivered by Cloudflare. All audio goes there, piano or any other instrument or voice, and so does the sound of a tab recorded with “Record a tab” (in Chrome and Edge on a computer), which becomes an audio file first. Only in Chrome and Edge on a computer can a photo or a PDF be converted in the browser instead, when that is quicker or the service cannot take it; then it does not leave your device.',
-        'What you send is deleted as soon as its conversion ends, or when you cancel it. The score it becomes is deleted as soon as the app downloads it, or 30 minutes after it is ready if the app never does. There is no account and no name. To limit how many conversions each person makes in a day, the app sends with the file a number drawn at random on your device and replaced by another each day: it does not say who you are, nor link one day to the next. The service keeps that number and your IP address only as scrambled codes, in memory and never on disk, and forgets them the next day. Its log keeps only the converter, how many pages or seconds the file had, how long it took and the memory it used: nothing about who sent what.',
+        'In the app, File › Convert file turns a photo, a PDF or an audio file into a score. For that, the file you choose goes to Melodraft’s conversion service, at convert.melodraft.com: a program on a server that the person responsible for this website rents from Hostinger, delivered by Cloudflare. The AI that reads or listens to it runs on that server: the file goes to no other AI service. All audio goes there, piano or any other instrument or voice, and so does the sound of a tab recorded with “Record a tab” (in Chrome and Edge on a computer), which becomes an audio file first. Only in Chrome and Edge on a computer can a photo or a PDF be converted in the browser instead, when that is quicker or the service cannot take it; then it does not leave your device.',
+        'What you send is deleted as soon as its conversion ends, or when you cancel it. It is not used to train any AI. The score it becomes is deleted as soon as the app downloads it, or 30 minutes after it is ready if the app never does. There is no account and no name. To limit how many conversions each person makes in a day, the app sends with the file a number drawn at random on your device and replaced by another each day: it does not say who you are, nor link one day to the next. The service keeps that number and your IP address only as scrambled codes, in memory and never on disk, and forgets them the next day. Its log keeps only the converter, how many pages or seconds the file had, how long it took and the memory it used: nothing about who sent what.',
         'The service also keeps totals for each day: how many devices used it, how many conversions of photos, PDFs and audio started, finished, failed or were cancelled and why, how many files were refused and how long the wait in line was. They are only sums, which say nothing about who anyone is; so they count everyone, including people who decline the cookies.',
         'After a conversion, the app asks how your score looks. If you answer Bad, a box lets you write what went wrong; it is sent only if you press Submit feedback. Only that text goes to the conversion service, with the day (not the time), the kind of file, the converter used and the app’s language: no name, no IP address, no file and no score. It is kept on that server so that the conversion can be improved, and each month’s texts are deleted 12 months after that month ends. Leave out anything that says who you are.',
       ],

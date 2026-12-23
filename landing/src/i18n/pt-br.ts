@@ -24,9 +24,9 @@ export default {
     stickerNote: 'grátis · sem cadastro',
   },
   home: {
-    title: 'Melodraft: o editor de partituras no navegador, grátis',
+    title: 'Melodraft: editor de partituras grátis e conversor com IA',
     description:
-      'Escreva e edite partituras no navegador, no computador, no tablet ou no celular. Grátis e de código aberto, sem cadastro e sem instalar nada.',
+      'Escreva e edite partituras no navegador, e transforme foto, PDF ou áudio em partitura com IA. No computador, tablet ou celular. Grátis, sem cadastro e sem instalar nada.',
     heading: 'Um editor de partituras completo, numa aba do navegador.',
     lead: 'Grátis, sem cadastro e sem instalar nada.',
     edition: 'Edição gratuita',
@@ -36,6 +36,8 @@ export default {
       yes: 'Em computador, tablet e celular.',
       phone: 'No celular: testado num iPhone.',
       note: 'Nada para instalar. A primeira visita baixa cerca de 5 MB, e os sons, mais uns 11 MB na primeira reprodução. Depois, abre do cache do navegador.',
+      /** On the first screen, under the notice: a link to the Convert file insert (task L65). */
+      convert: 'Foto, PDF ou áudio viram partitura com IA',
     },
     pull: 'Puxar o app para fora do envelope',
     catalog: {
@@ -51,7 +53,7 @@ export default {
     videoLabel:
       'O Melodraft tocando a “Ode à Alegria” em janelas do tamanho de um computador, de um tablet e de um celular: nas três, o cursor de reprodução percorre junto os quatro primeiros compassos.',
     ogImageAlt:
-      'A capa do Melodraft: a capa de um disco azul-cobalto com o nome e uma partitura, o app de verdade saindo dela e um adesivo laranja “Abrir Melodraft”.',
+      'A capa do Melodraft: a capa de um disco azul-cobalto com o nome e uma partitura, o app de verdade saindo dela e um adesivo laranja “Abrir Melodraft”. Foto, PDF ou áudio viram partitura com IA.',
     play: 'Tocar o trecho',
     pause: 'Pausar o trecho',
     soundOn: 'Ligar o som',
@@ -79,8 +81,10 @@ export default {
     convert: {
       spine: 'Converter arquivo',
       formats: 'Foto · PDF · Áudio',
-      heading: 'Foto, PDF ou áudio viram partitura.',
-      lead: 'O Melodraft escreve as notas e abre a partitura numa aba nova, pronta para editar, tocar e exportar. Sem conta.',
+      heading: 'Foto, PDF ou áudio viram partitura com IA.',
+      /** The words of the heading printed in cobalt, as they stand in it. */
+      ai: 'com IA.',
+      lead: 'A IA lê a página ou ouve a gravação, escreve as notas e abre a partitura, pronta para editar, tocar e exportar. Ela erra algumas notas: vale conferir.',
       sourcesLabel: 'O que entra',
       beta: 'Beta',
       // D1 to D5, in this order: a photo, a PDF, a piano recording, another instrument or a voice, a tab's sound.
@@ -126,7 +130,7 @@ export default {
         heading: 'De um vídeo do YouTube? Não há link para colar.',
         steps: ['Escolha um arquivo de áudio que você já tem.', 'Ou grave o som da aba do vídeo, no Chrome ou no Edge do computador.'],
       },
-      fine: 'A foto, o PDF e o áudio vão para o serviço de conversão do Melodraft e são apagados depois de convertidos. No Chrome e no Edge do computador, a foto e o PDF podem ser convertidos no próprio navegador.',
+      fine: 'A foto, o PDF e o áudio vão para o serviço de conversão do Melodraft, são apagados depois de convertidos e não treinam nenhuma IA. No Chrome e no Edge do computador, a foto e o PDF podem ser convertidos no próprio navegador.',
       privacy: 'O que é enviado, e por quanto tempo',
       // The stamp's three lines: it opens the app's Home, where the Convert file band is (DESIGN.md, the One Sticker Rule).
       stamp: { verb: 'Converter', name: 'um arquivo', note: 'grátis · sem conta' },
@@ -237,12 +241,20 @@ export default {
           a: 'Sim. O Melodraft abre o que o programa de computador abre, do .mscz e do MusicXML em diante, e salva de volta no seu aparelho.',
         },
         {
+          q: 'Dá para transformar uma foto, um PDF ou um áudio em partitura?',
+          a: 'Sim, com IA. O Melodraft tem um conversor de partituras com IA, grátis: no app, Arquivo › Convert file lê a foto de uma partitura impressa ou um PDF, ou ouve uma gravação, e abre numa aba nova uma partitura que você edita. No áudio, o piano sai mais preciso; outros instrumentos e voz saem como um rascunho. A IA erra algumas notas, então confira a partitura antes de usar. Há um limite de conversões por dia.',
+        },
+        {
+          q: 'Onde o Melodraft usa IA?',
+          a: 'Só para converter arquivos. Ali, modelos de IA leem a foto ou o PDF, ou ouvem o áudio, e escrevem as notas que estão lá: eles não compõem. A edição, a gravura e a reprodução não usam IA. Os arquivos que você converte são apagados depois e não são usados para treinar nenhuma IA.',
+        },
+        {
           q: 'Para quais formatos posso exportar?',
           a: 'PDF, PNG, SVG, MIDI, MusicXML, MEI, MNX, Braille e LRC; áudio em MP3, WAV, OGG, FLAC e AAC; e um vídeo MP4 da partitura tocando.',
         },
         {
           q: 'Onde ficam salvas as minhas partituras?',
-          a: 'No seu próprio aparelho: as partituras abrem dele e são salvas de volta nele, e nada é enviado. Se a aba fechar antes de você salvar, a próxima visita oferece a última cópia, guardada no navegador a cada cinco minutos.',
+          a: 'No seu próprio aparelho: as partituras abrem dele e são salvas de volta nele, e abrir e salvar não envia nada. Se a aba fechar antes de você salvar, a próxima visita oferece a última cópia, guardada no navegador a cada cinco minutos.',
         },
         {
           q: 'O que fica de fora da versão no navegador?',
@@ -546,7 +558,7 @@ export default {
         ],
         question: {
           q: 'Ele lê um PDF ou a foto de uma partitura?',
-          a: 'Sim. No app, Arquivo › Convert file transforma um PDF ou a foto de uma partitura impressa numa partitura que você edita, aberta numa aba nova: confira com a página. Arquivos que guardam as próprias notas, como MusicXML, MIDI e .mscz, abrem direto, sem conversão.',
+          a: 'Sim, com IA. No app, Arquivo › Convert file transforma um PDF ou a foto de uma partitura impressa numa partitura que você edita, aberta numa aba nova: confira com a página. Arquivos que guardam as próprias notas, como MusicXML, MIDI e .mscz, abrem direto, sem conversão.',
         },
       },
     },
@@ -603,8 +615,8 @@ export default {
     convert: {
       heading: 'Converter um arquivo em partitura',
       body: [
-        'No app, Arquivo › Convert file transforma uma foto, um PDF ou um arquivo de áudio em partitura. Para isso, o arquivo que você escolhe vai ao serviço de conversão do Melodraft, em convert.melodraft.com: um programa num servidor que quem responde por este site aluga da Hostinger, entregue pela Cloudflare. Todo áudio vai para lá, de piano ou de qualquer outro instrumento ou voz, e também o som de uma aba gravado com “Gravar uma aba” (no Chrome e no Edge do computador), que antes vira um arquivo de áudio. Só no Chrome e no Edge do computador uma foto ou um PDF pode ser convertido no próprio navegador, quando isso é mais rápido ou o serviço não pode recebê-lo; aí ele não sai do seu aparelho.',
-        'O que você envia é apagado assim que a conversão termina, ou quando você a cancela. A partitura que sai dela é apagada assim que o app a baixa, ou 30 minutos depois de pronta, se o app não a baixar. Não há conta nem nome. Para limitar quantas conversões cada pessoa faz por dia, o app envia junto com o arquivo um número sorteado no seu aparelho, trocado por outro a cada dia: ele não diz quem você é nem liga um dia ao outro. O serviço guarda esse número e o seu endereço IP só como códigos embaralhados, na memória e nunca no disco, e os esquece no dia seguinte. O registro dele guarda só o conversor, quantas páginas ou segundos o arquivo tinha, quanto tempo levou e a memória usada: nada sobre quem enviou o quê.',
+        'No app, Arquivo › Convert file transforma uma foto, um PDF ou um arquivo de áudio em partitura. Para isso, o arquivo que você escolhe vai ao serviço de conversão do Melodraft, em convert.melodraft.com: um programa num servidor que quem responde por este site aluga da Hostinger, entregue pela Cloudflare. A IA que o lê ou ouve roda nesse mesmo servidor: o arquivo não vai a nenhum outro serviço de IA. Todo áudio vai para lá, de piano ou de qualquer outro instrumento ou voz, e também o som de uma aba gravado com “Gravar uma aba” (no Chrome e no Edge do computador), que antes vira um arquivo de áudio. Só no Chrome e no Edge do computador uma foto ou um PDF pode ser convertido no próprio navegador, quando isso é mais rápido ou o serviço não pode recebê-lo; aí ele não sai do seu aparelho.',
+        'O que você envia é apagado assim que a conversão termina, ou quando você a cancela. Não é usado para treinar nenhuma IA. A partitura que sai dela é apagada assim que o app a baixa, ou 30 minutos depois de pronta, se o app não a baixar. Não há conta nem nome. Para limitar quantas conversões cada pessoa faz por dia, o app envia junto com o arquivo um número sorteado no seu aparelho, trocado por outro a cada dia: ele não diz quem você é nem liga um dia ao outro. O serviço guarda esse número e o seu endereço IP só como códigos embaralhados, na memória e nunca no disco, e os esquece no dia seguinte. O registro dele guarda só o conversor, quantas páginas ou segundos o arquivo tinha, quanto tempo levou e a memória usada: nada sobre quem enviou o quê.',
         'O serviço também guarda totais de cada dia: quantos aparelhos o usaram, quantas conversões de foto, PDF e áudio começaram, terminaram, falharam ou foram canceladas e por quê, quantos arquivos foram recusados e quanto se esperou na fila. São só números somados, que não dizem quem é ninguém; por isso contam todos, também quem recusa os cookies.',
         'Depois de uma conversão, o app pergunta como ficou a sua partitura. Se você responder Ruim, uma caixa deixa escrever o que deu errado; o texto só é enviado se você apertar Enviar comentário. Só esse texto vai ao serviço de conversão, com o dia (não a hora), o tipo de arquivo, o conversor usado e o idioma do app: nada de nome, endereço IP, arquivo ou partitura. Ele fica guardado naquele servidor para melhorar a conversão, e os textos de cada mês são apagados 12 meses depois do fim desse mês. Não escreva nada que diga quem você é.',
       ],

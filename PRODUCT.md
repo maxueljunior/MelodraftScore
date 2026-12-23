@@ -36,6 +36,7 @@ Não é um editor online simplificado: a notação e o som são os do próprio c
 
 - O que o app faz hoje está em `docs/LEVE.md` e no próprio app. Toda afirmação da landing tem de ser conferida ali antes de ser escrita (o que `docs/PARIDADE.md` diz é do protótipo).
 - Não existem no navegador: MuseSounds e Muse Sampler, plugins VST, Muse Hub, SoundFonts do próprio usuário, e as contas do MuseScore.com e do Audio.com (salvar na nuvem e publicar).
+- IA: só o Converter arquivo usa (redes neurais que leem a foto e o PDF ou ouvem o áudio, no serviço do Melodraft ou no navegador). Erra algumas notas, não compõe, e o que é enviado não treina nenhum modelo. A edição, a gravura e o som não usam IA: o app não é chamado de "app de IA".
 - Celular: o aparelho medido de verdade é o iPhone. A landing não promete "qualquer celular".
 - Algumas funções dependem do navegador (por exemplo, as pastas do computador só no Chrome e no Edge).
 - A primeira visita ao app baixa cerca de 5 MB, e os sons cerca de 11 MB a mais na primeira reprodução (medido em 2026-12-15).

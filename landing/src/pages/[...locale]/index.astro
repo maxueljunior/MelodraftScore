@@ -49,8 +49,8 @@ const proof = {
 // The sticker's small line breaks only at its dot: "sign-up" (and each translation's phrase) stays whole on its line.
 const stickerNote = stickerNoteParts(dict.cta.stickerNote);
 const convertNote = stickerNoteParts(home.convert.stamp.note);
-// The download note's last sentence on its own (in Japanese and Chinese, ended by "。"), so Chinese can keep it whole.
-const noteMatch = home.compat.note.match(/^([\s\S]*。)([^。]+。)$/);
+// The download note's last sentence on its own, so Chinese can keep it whole and a low phone can leave it to Side C.
+const noteMatch = home.compat.note.match(/^([\s\S]*[.。]\s?)([^.。]+[.。])$/);
 const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.compat.note, ''];
 ---
 
@@ -139,7 +139,11 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
 
         <div class="compat">
           <p class="compat__plays">{home.compat.yes}<span>{home.compat.phone}</span></p>
-          <p class="compat__note">{noteHead}{noteLast && <span class="compat__last">{noteLast}</span>}</p>
+          <p class="compat__note">
+            {/* The converter, further down, is said on the first screen too (task L65). */}
+            <a class="compat__convert" href="#convert">{home.compat.convert}<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"
+                ><path d="M8 2.5v10M3.8 8.6 8 12.8l4.2-4.2" fill="none" stroke="currentColor" stroke-width="2"></path></svg
+              ></a>{noteHead}{noteLast && <span class="compat__last">{noteLast}</span>}</p>
         </div>
       </div>
 
@@ -397,7 +401,8 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
        own text spacing): the script measures its height (--compat-room). Where it would run past the foot of the
        screen, at rest or pulled out (it drops 32 design pixels then), it rises into the paper under the app, and the app
        gives up height to keep clear of it. Nothing changes where it fits. */
-    --compat-h: var(--compat-room, 0px);
+    /* (Until it is measured, about what it takes, so the notice hardly moves when it is.) */
+    --compat-h: var(--compat-room, calc(258 * var(--u)));
     --compat-top: max(470 * var(--u), min(690 * var(--u), 100svh - 48 * var(--u) - var(--compat-h)));
     /* The clip's two controls sit under the app, at its right edge (they would cover the score and the app's status bar
        over it). The row they take, its gap included, is measured by the script (--controls-room). */
@@ -711,6 +716,34 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     color: var(--ink-soft);
     /* No word left alone on the note's last line. */
     text-wrap: pretty;
+  }
+
+  .compat__convert {
+    display: block;
+    width: fit-content;
+    margin-bottom: 0.35em;
+    /* 24px tall at least, for a finger. */
+    padding: 3px 0;
+    font-size: 1.1em;
+    font-weight: 700;
+    font-stretch: 92%;
+    text-wrap: balance;
+    color: var(--jacket);
+  }
+
+  .compat__convert svg {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    margin-left: 0.3em;
+    vertical-align: -0.12em;
+  }
+
+  @media (hover: hover) {
+    .compat__convert:hover {
+      color: var(--ink);
+      text-decoration-thickness: 0.16em;
+    }
   }
 
   /* Chrome's "pretty" does not reach Chinese: there the note's last sentence breaks only at its punctuation, so it
@@ -1090,7 +1123,7 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
        the screen. The width, not a scale, so the app's picture stays sharp; only here, and only while it moves. */
     @media (orientation: portrait) and (min-width: 700px) {
       .pull {
-        --rec-peek: max(70 * var(--m), var(--rec-h) * 0.35 - var(--grow));
+        --rec-peek: max(70 * var(--m), var(--rec-h) * 0.33 - var(--grow));
         --rec-out: calc(312 * var(--m) - var(--controls));
         --rec-w-out: max(
           var(--rec-w),
@@ -1105,6 +1138,22 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
          it smaller). */
       .stage .cover__origin:is(:lang(ja), :lang(de)) {
         width: calc(236 * var(--m));
+      }
+
+      /* The notice runs to both margins, so its note keeps to two lines and the converter's line does not cost the app,
+         pulled out, its width. */
+      .stage .compat {
+        width: calc(100vw - 32 * var(--m));
+      }
+
+      .stage .compat__note {
+        max-width: 44em;
+        margin-top: calc(2 * var(--m));
+      }
+
+      .stage .compat__convert {
+        margin-bottom: 0;
+        padding-bottom: 2px;
       }
 
       /* (After the narrow drawing's own width, further down: hence the stage in the selector.) */
@@ -1187,6 +1236,32 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
       max-width: 36em;
       margin-top: calc(8 * var(--m));
       font-size: max(0.75rem, calc(12.5 * var(--m)));
+    }
+
+    /* On a low phone (an iPhone between Safari's bars) the converter's line takes the room of the note's last sentence,
+       "After that, it opens from your browser's cache", which Side C's answer on installing still says: the rest of the
+       notice stays whole on the first screen. */
+    @media (max-width: 480px) and (max-height: 860px) {
+      .compat__convert {
+        margin-bottom: 1px;
+      }
+
+      .compat__last {
+        display: none;
+      }
+    }
+
+    /* The lowest phones, in the languages whose jacket runs a line longer: the two set closer. */
+    @media (max-width: 480px) and (max-height: 730px) {
+      .compat__note:is(:lang(es), :lang(fr), :lang(de)) {
+        margin-top: calc(2 * var(--m));
+        line-height: 1.3;
+      }
+
+      .compat__convert:is(:lang(es), :lang(fr), :lang(de)) {
+        margin-bottom: 0;
+        padding-bottom: 2px;
+      }
     }
 
     .cover-wrap {

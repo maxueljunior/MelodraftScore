@@ -15,6 +15,9 @@ interface Props {
 
 const { locale } = Astro.props;
 const text = t(locale).home.convert;
+// The words that say it is AI, printed in the second ink and never broken across a line (task L65).
+const [headingBefore, headingAfter] = text.heading.split(text.ai);
+if (headingAfter === undefined) throw new Error(`home.convert.heading (${locale}) does not have "${text.ai}"`);
 
 // What each of D1 to D5 puts on the left of the line, and the score that comes out on the right: one staff for an
 // instrument that is not a piano (the app writes one for each instrument it hears), a piano score otherwise. Audio is a
@@ -62,7 +65,7 @@ const sp = locale === 'ja' || locale === 'zh-cn' ? '' : ' ';
     <div class="convert__inner">
       <div class="convert__left">
         <div class="convert__head">
-          <h2 class="convert__heading" id="convert-heading">{text.heading}</h2>
+          <h2 class="convert__heading" id="convert-heading">{headingBefore}<span class="convert__ai">{text.ai}</span>{headingAfter}</h2>
           <p class="convert__lead">{text.lead}</p>
         </div>
 
@@ -268,6 +271,12 @@ const sp = locale === 'ja' || locale === 'zh-cn' ? '' : ' ';
     letter-spacing: -0.01em;
     text-transform: uppercase;
     text-wrap: balance;
+  }
+
+  /* The heading's second ink: what does the work is AI, and only here (Side C says where it is not). */
+  .convert__ai {
+    color: var(--jacket);
+    white-space: nowrap;
   }
 
   .convert__lead {
