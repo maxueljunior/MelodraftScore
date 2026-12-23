@@ -53,6 +53,7 @@ export const NOT_TAKEN: Record<string, string> = {
   'leve.userPlugins': 'the list read from the plugins installed: read again where they arrive',
   'leve.pluginsFolder': 'the name of a folder that only this address may read',
   'leve.audio.outputDevice': 'the browser gives a device another id at each address',
+  'leve.deviceOfDay': 'a number made anew each day (deviceId.ts)',
   'leve.moveNotice': 'the notice of the old address was closed',
   'leve.guideTest': 'for the browser test',
   'leve.writeRefused': 'what this browser does with a file it gave (saving.ts): found again by the next save',

@@ -3,13 +3,14 @@
 // of MuseScore and of the VPS, the limits per address and per day, the files deleted after, who may call it (Cloudflare,
 // the app's origins). The real programs and the same notes as L23a were proved on the VPS (docs/LEVE-REGISTRO.md, L23b).
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { addressKeyer, addressPrefix, clientAddress } from '../../tools/leve/conversao/servico/address.mjs';
+import { addressKeyer, addressPrefix, clientAddress, deviceKeyer } from '../../tools/leve/conversao/servico/address.mjs';
 import { settings } from '../../tools/leve/conversao/servico/config.mjs';
 import zlib from 'node:zlib';
 import { inlineDockerfile } from '../../tools/leve/conversao/servico/deploy.mjs';
@@ -52,10 +53,11 @@ async function start(env: Record<string, string> = {}) {
     if (init.origin) headers.set('origin', init.origin);
     return fetch(`http://127.0.0.1:${port}${p}`, { ...init, headers });
   };
-  const send = (files: [Buffer, string][], from = '203.0.113.1', engine?: string, origin?: string) => {
+  const send = (files: [Buffer, string][], from = '203.0.113.1', engine?: string, origin?: string, device?: string) => {
     const form = new FormData();
     for (const [data, name] of files) form.append('file', new Blob([new Uint8Array(data)]), name);
     if (engine) form.append('engine', engine);
+    if (device) form.append('device', device);
     return call('/jobs', { method: 'POST', body: form, from, origin });
   };
   const until = async (id: string, from: string, states: string[]) => {
@@ -356,7 +358,7 @@ describe('the service', { timeout: 30_000 }, () => {
   });
 
   it('takes one conversion at a time per address, and a number of conversions and pages a day', async () => {
-    const t = await start({ DAILY_JOBS: '2', DAILY_UNITS: '5' });
+    const t = await start({ ACTIVE_PER_ADDRESS: '1', DAILY_JOBS: '2', DAILY_UNITS: '5' });
     const a = await (await t.send([[pdf('pages=1 sleep=300'), 'a.pdf']])).json();
     const again = await t.send([[pdf('pages=1'), 'b.pdf']]);
     expect(again.status).toBe(429);
@@ -644,6 +646,156 @@ describe('the two lanes (L23h2)', () => {
   });
 });
 
+describe('many people at once (L28)', { timeout: 30_000 }, () => {
+  const s = settings({ START_S: '10', HOMR_PAGE_S: '20', SCORES_AT_ONCE: '3', MEMORY_BUDGET_MB: '9000', QUEUE_MAX: '100' });
+  let id = 0;
+  const job = (key: string, engine = 'homr', more: Record<string, unknown> = {}) => ({ id: String(++id), key, engine,
+    category: engine === 'homr' ? 'image' : 'audio', pages: 1, seconds: 60, ...more });
+  const error = (run: () => unknown) => { try { run(); return 'ok'; } catch (e) { const x = e as { code: string; extra?: { scope?: string } }; return x.extra?.scope ? `${x.code} ${x.extra.scope}` : x.code; } };
+  const DEVICE = (n: number) => `device-number-${String(n).padStart(4, '0')}`;
+
+  it('runs as many scores at once as it is told, with their titles, and an audio beside them', () => {
+    const jobs = new Jobs(s, () => 0);
+    const photos = ['a', 'b', 'c', 'd', 'e'].map((k) => jobs.add(job(k)));
+    const audio = jobs.add(job('f', 'mt3'));
+    const audio2 = jobs.add(job('g', 'mt3'));
+    expect(jobs.takeNext()).toEqual([...photos.slice(0, 3), audio]);
+    expect(photos.slice(0, 3).every((p) => (p as { title?: boolean }).title)).toBe(true);
+    expect(jobs.wait(photos[3])).toEqual({ ahead: 3, wait_s: 30 });
+    expect(jobs.wait(photos[4])).toEqual({ ahead: 3, wait_s: 30 });
+    expect(jobs.wait(audio2)).toEqual({ ahead: 1, wait_s: 130 });
+    jobs.finish(photos[1], 'done');
+    expect(jobs.takeNext()).toEqual([photos[3]]);
+  });
+
+  it('never starts more than the memory takes, whatever the number says', () => {
+    const jobs = new Jobs({ ...s, memory: { ...s.memory, budget: 4500 } }, () => 0);
+    for (const k of ['a', 'b', 'c', 'd']) jobs.add(job(k));
+    const audio = jobs.add(job('e', 'mt3'));
+    const started = jobs.takeNext();
+    expect(started.length).toBe(2);
+    expect(started).not.toContain(audio);
+    // (the audio waits for one photo, and is not left behind by those that came before it)
+    jobs.finish(started[0], 'done');
+    expect(jobs.takeNext().length).toBe(1);
+  });
+
+  it('takes turns: who sent ten does not go before who sent one, and still nobody waits for ever', () => {
+    let now = 0;
+    const jobs = new Jobs({ ...s, atOnce: { score: 1, audio: 1 } }, () => now);
+    const ten = Array.from({ length: 10 }, () => jobs.add(job('ten')));
+    expect(jobs.takeNext()).toEqual([ten[0]]);
+    now = 1000;
+    const one = jobs.add(job('one'));
+    const other = jobs.add(job('other'));
+    expect(jobs.wait(one).ahead).toBe(1);
+    expect(jobs.wait(ten[1]).ahead).toBe(3);
+    const order: unknown[] = [];
+    let running: ReturnType<typeof job> = ten[0];
+    for (let i = 0; i < 11; i++) { jobs.finish(running, 'done'); [running] = jobs.takeNext() as (typeof running)[]; order.push(running); }
+    expect(order).toEqual([one, other, ...ten.slice(1)]);
+    // Newcomers without end: the second file of one person goes before those who came ten minutes after it
+    const crowd = new Jobs({ ...s, atOnce: { score: 1, audio: 1 } }, () => now);
+    crowd.add(job('a'));
+    const second = crowd.add(job('a'));
+    now += 599_000;
+    const early = crowd.add(job('b'));
+    now += 2000;
+    const late = crowd.add(job('c'));
+    expect(crowd.line.slice(1)).toEqual([early, second, late]);
+  });
+
+  it('counts by device and, wider, by address; the app that sends no device, by address', () => {
+    const jobs = new Jobs({ ...s, limits: { ...s.limits, activePerDevice: 2, dailyJobsPerDevice: 3, dailyUnitsPerDevice: 9, activePerAddress: 5, dailyJobs: 6, dailyUnits: 20 } }, () => 0);
+    const send = (key: string, from: string, pages = 1) => error(() => { jobs.admit(key, from); jobs.checkUnits(key, pages, from); jobs.add(job(key, 'homr', { from, pages })); });
+    const end = () => { for (const j of [...jobs.line]) jobs.finish(j, 'done'); };
+    expect([send('d1', 'school'), send('d1', 'school'), send('d1', 'school')]).toEqual(['ok', 'ok', 'one_at_a_time']);
+    end();
+    expect([send('d1', 'school', 8), send('d1', 'school'), send('d1', 'home')]).toEqual(['daily_limit device', 'ok', 'daily_limit device']);
+    // Another device of the same school goes on, up to the address's own ceiling
+    expect([send('d2', 'school'), send('d3', 'school'), send('d4', 'school'), send('d5', 'school')]).toEqual(['ok', 'ok', 'ok', 'daily_limit address']);
+    end();
+    // Without a device: only the address counts
+    expect(Array.from({ length: 7 }, () => send('old', 'old'))).toEqual(['ok', 'ok', 'ok', 'ok', 'ok', 'one_at_a_time', 'one_at_a_time']);
+    end();
+    expect([send('old', 'old'), send('old', 'old')]).toEqual(['ok', 'daily_limit address']);
+  });
+
+  it('gives each person at least 40 files a day, and a class its own room', () => {
+    const l = settings({}).limits;
+    expect(l.dailyJobsPerDevice).toBeGreaterThanOrEqual(40);
+    expect(l.dailyUnitsPerDevice / l.dailyJobsPerDevice).toBe(3);
+    expect(l.activePerAddress).toBeGreaterThan(40);
+    expect(l.requestsPerMinute).toBeGreaterThan(2 * l.activePerAddress * 40);
+  });
+
+  it('knows the device through the service, and takes the app that sends none or a made-up one by its address', async () => {
+    const t = await start({ DAILY_JOBS_PER_DEVICE: '1', DAILY_JOBS: '3' });
+    const send = async (device?: string, from = '203.0.113.1') => {
+      const r = await t.send([[pdf('pages=1'), 'a.pdf']], from, undefined, undefined, device);
+      const b = await r.json();
+      return r.status === 202 ? 'ok' : `${b.error} ${b.scope}`;
+    };
+    expect([await send(DEVICE(1)), await send(DEVICE(1)), await send(DEVICE(1), '198.51.100.1')]).toEqual(['ok', 'daily_limit device', 'daily_limit device']);
+    expect([await send(DEVICE(2)), await send('<b>'), await send(DEVICE(3)), await send()]).toEqual(['ok', 'ok', 'daily_limit address', 'daily_limit address']);
+    const l = await (await t.call('/limits')).json();
+    expect(l).toMatchObject({ per_device: { jobs_per_day: 1 }, per_address: { jobs_per_day: 3 }, at_once: { score: 1, audio: 1 }, today: { jobs_left: 0 } });
+    expect(t.lines.join('\n')).not.toContain('device-number');
+    const key = deviceKeyer(Buffer.alloc(32, 1));
+    expect([key(undefined), key('short'), key('x'.repeat(65))]).toEqual([null, null, null]);
+    expect(key(DEVICE(1))).not.toContain('device');
+  });
+
+  it('runs two at once for real, and the third is told its place', async () => {
+    const t = await start({ SCORES_AT_ONCE: '2', MEMORY_BUDGET_MB: '6000' });
+    const sent = [];
+    for (const n of [1, 2, 3]) sent.push(await (await t.send([[png('sleep=1200'), 'a.png']], '203.0.113.1', undefined, undefined, DEVICE(n))).json());
+    await t.until(sent[0].id, '203.0.113.1', ['running']);
+    expect((await (await t.call(`/jobs/${sent[1].id}`)).json()).state).toBe('running');
+    expect(await (await t.call(`/jobs/${sent[2].id}`)).json()).toMatchObject({ state: 'queued', ahead: 2 });
+    for (const j of sent) await t.until(j.id, '203.0.113.1', ['done']);
+  });
+
+  it('stops a robot for the rest of the minute, and nobody else', async () => {
+    const t = await start({ REQUESTS_PER_MINUTE: '20' });
+    const codes = [];
+    for (let i = 0; i < 45; i++) codes.push((await t.call('/limits')).status); // (more than two minutes' worth, should the minute turn)
+    expect(codes).toContain(429);
+    expect(codes.slice(0, 20)).not.toContain(429);
+    expect((await t.call('/limits', { from: '203.0.113.2' })).status).toBe(200);
+  });
+
+  it('behind a tunnel believes only Cloudflare’s own header, and only from inside', () => {
+    const ask = (socket: string, headers: Record<string, string>) => clientAddress(socket, headers, true);
+    expect(ask('172.20.0.3', { 'cf-connecting-ip': '198.51.100.7', 'x-forwarded-for': '1.2.3.4, 198.51.100.7' })).toEqual({ address: '198.51.100.7', viaCloudflare: true, local: false });
+    expect(ask('198.51.100.8', { 'cf-connecting-ip': '1.2.3.4' })).toEqual({ address: '198.51.100.8', viaCloudflare: false, local: false });
+    expect(ask('172.20.0.3', { 'x-forwarded-for': CF })).toMatchObject({ viaCloudflare: false });
+    expect(ask('127.0.0.1', {}).local).toBe(true);
+    expect([settings({ REQUIRE_CLOUDFLARE: 'tunnel' }), settings({})].map((x) => [x.requireCloudflare, x.tunnel])).toEqual([[true, true], [true, false]]);
+  });
+
+  it('gives the feedback to who has the token, knowing only its SHA-256', async () => {
+    const token = 'segredo-de-teste';
+    const t = await start({ FEEDBACK_DIR: folder('feedback-'), FEEDBACK_READER_SHA256: createHash('sha256').update(token).digest('hex') });
+    expect((await t.call('/feedback', { headers: { authorization: `Bearer ${token}` } })).status).toBe(200);
+    expect((await t.call('/feedback', { headers: { authorization: 'Bearer errado' } })).status).toBe(404);
+  });
+
+  it('answers hundreds who wait without working the line out each time', () => {
+    let now = 0;
+    const jobs = new Jobs(s, () => now);
+    const all = Array.from({ length: 400 }, (_, i) => jobs.add(job(`p${i}`)));
+    jobs.takeNext();
+    const began = Date.now();
+    for (const j of all) jobs.status(j);
+    expect(Date.now() - began).toBeLessThan(1000);
+    const before = jobs.status(all[399]) as { wait_s: number; ahead: number };
+    expect(before).toMatchObject({ ahead: 399, wait_s: 132 * 30 + 30 });
+    now = 900;
+    expect((jobs.status(all[399]) as { wait_s: number }).wait_s).toBe(before.wait_s - 1);
+  });
+});
+
 describe('what went wrong, in words (L23g)', () => {
   const post = (t: Awaited<ReturnType<typeof start>>, body: unknown, from = '203.0.113.1', type = 'application/json') =>
     t.call('/feedback', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), from, origin: 'https://app.melodraft.com', headers: { 'content-type': type } });
@@ -707,7 +859,7 @@ describe('the image Coolify builds', () => {
     const text = inlineDockerfile();
     const dir = 'tools/leve/conversao/servico';
     const names = ['homr.txt', 'transkun.txt', 'mt3.txt', 'basicpitch.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs',
-      'queue.mjs', 'feedback.mjs', 'probe.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py', 'audio_in.py', 'confidence.py'];
+      'queue.mjs', 'feedback.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py', 'audio_in.py', 'confidence.py'];
     // The files of each packed line (L23t; with Brotli since L23x), by where they go: the tar read back, block by block
     const packed = new Map<string, { body: string; mode: string }>();
     for (const [, data, to] of text.matchAll(/echo '([A-Za-z0-9+/=]+)' \| base64 -d \| node -e "[^"]+" \| tar -x --no-same-owner -C (\S+\/)$/gm)) {
@@ -739,7 +891,7 @@ describe('the image Coolify builds', () => {
     const same = 'import ast, json, sys; print(json.dumps([ast.dump(ast.parse(a)) == ast.dump(ast.parse(b)) for a, b in json.load(sys.stdin)]))';
     const answer = spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-X', 'utf8', '-c', same], { input: JSON.stringify(programs), encoding: 'utf8' });
     if (!answer.error) expect(JSON.parse(answer.stdout)).toEqual(programs.map(() => true)); // (a computer without Python skips it)
-    expect(programs.length).toBe(8);
+    expect(programs.length).toBe(9);
     // run-engine.sh keeps its mode when packed
     expect(packed.get('/app/run-engine.sh')?.mode).toBe('0000755');
     expect(text).not.toMatch(/^COPY (?!--from|--chmod=\S+ <<|<<).*\/app\/$/m);

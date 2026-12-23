@@ -49,6 +49,7 @@ describe("the app's security headers", () => {
     expect(policy('/')['connect-src'].filter((source) => source !== "'self'")).toEqual([
       'https://*.google-analytics.com',
       'https://www.google.com/g/collect',
+      'https://convert.melodraft.com',
       'https://converter.melodraft.com',
     ]);
     expect(policy('/assets/engineStart.worker-x.js')['script-src']).toEqual(["'self'", "'unsafe-eval'"]);

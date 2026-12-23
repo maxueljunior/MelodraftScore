@@ -528,7 +528,7 @@ test.describe('light version', () => {
     ]) {
       const context = await browser.newContext({ locale: 'pt-BR', viewport, isMobile: true, hasTouch: true });
       const page = await context.newPage();
-      await page.route('https://converter.melodraft.com/**', (route) =>
+      await page.route('https://convert.melodraft.com/**', (route) =>
         route.fulfill({ status: 404, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"error":"not_found"}' }),
       );
       await start(page);
@@ -551,7 +551,7 @@ test.describe('light version', () => {
     const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     for (const [one, phone] of [[desktop, false], [context, true]] as const) {
       const page = await one.newPage();
-      await page.route('https://converter.melodraft.com/**', (route) =>
+      await page.route('https://convert.melodraft.com/**', (route) =>
         route.fulfill({ status: 404, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"error":"not_found"}' }),
       );
       await start(page);
@@ -625,7 +625,7 @@ test.describe('light version', () => {
     page.on('pageerror', (e) => errors.push(e.message));
     const posted: Buffer[] = [];
     let result = '';
-    await page.route('https://converter.melodraft.com/**', (route) => {
+    await page.route('https://convert.melodraft.com/**', (route) => {
       const request = route.request();
       const { pathname } = new URL(request.url());
       const headers = { 'Access-Control-Allow-Origin': '*' };
@@ -838,7 +838,7 @@ test.describe('light version', () => {
       page.on('pageerror', (e) => errors.push(e.message));
       await withFileInput(page);
       let result = '';
-      await page.route('https://converter.melodraft.com/**', (route) => {
+      await page.route('https://convert.melodraft.com/**', (route) => {
         const { pathname } = new URL(route.request().url());
         const headers = { 'Access-Control-Allow-Origin': '*' };
         const json = (status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', headers, body: JSON.stringify(body) });
@@ -1040,7 +1040,7 @@ test.describe('light version', () => {
       await withFileInput(page);
       await page.addInitScript(() => delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker);
       let result = '';
-      await page.route('https://converter.melodraft.com/**', (route) => {
+      await page.route('https://convert.melodraft.com/**', (route) => {
         const { pathname } = new URL(route.request().url());
         const headers = { 'Access-Control-Allow-Origin': '*' };
         const json = (status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', headers, body: JSON.stringify(body) });
@@ -1201,7 +1201,7 @@ test.describe('light version', () => {
   // Item L23c: File > Convert file… (the desktop's ConvertFileToScoreDialog), with the conversion service of L23b played
   // here: what it refuses, the line, a conversion cancelled, one that fails, and one whose score opens in a new tab.
   test('converts a PDF into a score with the conversion service, through its line, its refusals and a cancel', async ({ page }) => {
-    const SERVICE = 'https://converter.melodraft.com';
+    const SERVICE = 'https://convert.melodraft.com';
     const asked: string[] = [];
     let refuse: Record<string, unknown> | null = { error: 'too_many_pages', pages: 14, max_pages: 10 };
     let answers: Record<string, unknown>[] = [];
@@ -1384,7 +1384,7 @@ test.describe('light version', () => {
   // downloads the converter the first time only. A blank page has no music, as on the service.
   test('converts a PDF on this computer when the service has a line, and keeps what it downloaded', async ({ page, context }) => {
     test.setTimeout(300_000);
-    const SERVICE = 'https://converter.melodraft.com';
+    const SERVICE = 'https://convert.melodraft.com';
     const asked: string[] = [];
     await page.route(`${SERVICE}/**`, (route) => {
       const { pathname } = new URL(route.request().url());
@@ -1455,7 +1455,7 @@ test.describe('light version', () => {
   // service, and the score has them. The page: "Adeste Fideles" (John F. Wade), one system.
   test('reads the title and the composer of a page converted on this computer', async ({ page }) => {
     test.setTimeout(420_000);
-    await page.route('https://converter.melodraft.com/**', (route) => {
+    await page.route('https://convert.melodraft.com/**', (route) => {
       const health = new URL(route.request().url()).pathname === '/health';
       return route.fulfill({ status: health ? 200 : 404, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(health ? { ok: true, queued: 10, running: 1 } : { error: 'not_found' }) });
     });
@@ -1491,7 +1491,7 @@ test.describe('light version', () => {
   // a staff for each.
   test('sends a solo voice to Basic Pitch and other audio to MT3, says how long it takes, and opens a staff for each instrument', async ({ page, context }) => {
     test.setTimeout(180_000);
-    const SERVICE = 'https://converter.melodraft.com';
+    const SERVICE = 'https://convert.melodraft.com';
     const asked: string[] = [];
     const posted: Buffer[] = [];
     let answers: Record<string, unknown>[] = [];
@@ -1662,7 +1662,7 @@ test.describe('light version', () => {
   // instrument to MT3 (item L23h2); here the service has nothing left today, and says so.
   test('records the sound of a tab, and the recording converts as an audio file into a score in a new tab', async ({ page }) => {
     test.setTimeout(180_000);
-    const SERVICE = 'https://converter.melodraft.com';
+    const SERVICE = 'https://convert.melodraft.com';
     const posted: Buffer[] = [];
     await page.route(`${SERVICE}/**`, (route) => {
       const request = route.request();
@@ -1809,7 +1809,7 @@ test.describe('light version', () => {
   test('offers the recording of a tab only where the browser can, and says where in the browsers that cannot', async ({ browser }) => {
     test.setTimeout(300_000);
     const openConvert = async (page: Page) => {
-      await page.route('https://converter.melodraft.com/**', (route) =>
+      await page.route('https://convert.melodraft.com/**', (route) =>
         route.fulfill({ status: 404, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"error":"not_found"}' }),
       );
       await start(page);

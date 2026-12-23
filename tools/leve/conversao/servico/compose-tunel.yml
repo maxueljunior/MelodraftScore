@@ -1,0 +1,48 @@
+# Item L28: the way in to the conversion service on the larger server (docs/CONVERSOR.md): Cloudflare Tunnel's program,
+# which opens the connection from inside, so no port of the server is published and its firewall is not touched. It is a
+# project of its own, so the service (compose.yml) is changed and restarted without it, and without its secret.
+#
+# The secret, the tunnel's token, is not here: `key` makes a pair of keys that stays on the server, in the volume, and
+# says the public one in its log; TOKEN_BOX is the token closed with it (tunel-token.mjs), which only the server opens.
+name: melodraft-tunel
+services:
+  key:
+    image: node:24-alpine
+    environment:
+      TOKEN_BOX: ${TOKEN_BOX:-}
+    volumes: [secret:/s]
+    network_mode: none
+    mem_limit: 256m
+    command:
+      - node
+      - -e
+      - |
+        const fs = require('fs'), c = require('crypto');
+        if (!fs.existsSync('/s/key.pem')) {
+          const k = c.generateKeyPairSync('rsa', { modulusLength: 3072 });
+          fs.writeFileSync('/s/key.pem', k.privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
+        }
+        const key = c.createPrivateKey(fs.readFileSync('/s/key.pem'));
+        console.log('public key ' + c.createPublicKey(key).export({ type: 'spki', format: 'der' }).toString('base64'));
+        if (process.env.TOKEN_BOX) {
+          const t = c.privateDecrypt({ key, oaepHash: 'sha256' }, Buffer.from(process.env.TOKEN_BOX, 'base64'));
+          fs.writeFileSync('/s/token', t, { mode: 0o444 });
+          console.log('token kept');
+        }
+        if (!fs.existsSync('/s/token')) { console.log('no token yet'); process.exit(1); }
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.2
+    depends_on:
+      key: { condition: service_completed_successfully }
+    command: tunnel --no-autoupdate run --token-file /s/token
+    volumes: ['secret:/s:ro']
+    networks: [melodraft]
+    restart: unless-stopped
+    cpu_shares: 512
+    mem_limit: 512m
+    pids_limit: 200
+    logging: { driver: json-file, options: { max-size: 5m, max-file: '2' } }
+volumes:
+  secret:
+networks:
+  melodraft: { name: melodraft-converter }

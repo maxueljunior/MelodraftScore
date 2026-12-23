@@ -10,6 +10,11 @@
 // Item L23q: the wait shown is the line played forward by takeNext's own rules (plan), a cancelled conversion keeps its
 // lane until its program is really gone (its memory with it: stop), and a waiting job whose page was closed counts for
 // nobody, though it has its place back if it asks again before its turn.
+//
+// Item L28: many people at once. Each lane runs as many conversions as config.mjs's atOnce says, while their memory fits.
+// The limits count by device (job.key) and, wider, by address (job.from); who sends no device counts by the address alone.
+// The turns are fair: each file more that a person has waiting takes its turn as if it had come fairS later, so who sends
+// ten does not go before who sent one, and still nobody waits for ever.
 import { ServiceError } from './files.mjs';
 
 const dayOf = ms => new Date(ms).toISOString().slice(0, 10);
@@ -24,8 +29,9 @@ export class Jobs {
         this.now = now;
         this.all = new Map(); // id -> job
         this.line = []; // the waiting jobs, in order
-        this.running = []; // at most one per lane
-        this.days = new Map(); // address key -> { day, jobs, units }
+        this.running = []; // at most atOnce per lane
+        this.days = new Map(); // device or address key -> { day, jobs, units }
+        this.kept = new Map(); // what `recent` keeps for a second
         this.onAbandoned = null; // called with a waiting job dropped for lack of questions (L23s)
     }
 
@@ -49,7 +55,8 @@ export class Jobs {
 
     // May `job` start while `others` run: its lane is free, and their memory and its own fit (one alone always may).
     fits(job, others) {
-        if (others.some(o => LANES[o.engine] === LANES[job.engine])) return false;
+        const lane = LANES[job.engine];
+        if (others.filter(o => LANES[o.engine] === lane).length >= this.s.atOnce[lane]) return false;
         return others.length === 0 || others.reduce((sum, o) => sum + this.memory(o), this.memory(job)) <= this.s.memory.budget;
     }
 
@@ -68,17 +75,30 @@ export class Jobs {
         return d;
     }
 
-    used(key) {
+    used(key, device = false) {
         const d = this.today(key);
         const l = this.s.limits;
-        return { jobs: d.jobs, units: d.units, jobs_left: Math.max(0, l.dailyJobs - d.jobs),
-            units_left: Math.max(0, l.dailyUnits - d.units), resets_at: nextDay(this.now()) };
+        const [jobs, units] = device ? [l.dailyJobsPerDevice, l.dailyUnitsPerDevice] : [l.dailyJobs, l.dailyUnits];
+        return { jobs: d.jobs, units: d.units, jobs_left: Math.max(0, jobs - d.jobs),
+            units_left: Math.max(0, units - d.units), resets_at: nextDay(this.now()) };
     }
 
+    // The conversions a device or an address has waiting or running.
     active(key) {
-        let n = this.running.filter(j => j.key === key && j.state === 'running').length; // (one being stopped doesn't count)
-        for (const j of this.line) if (j.key === key && !this.gone(j)) n++;
+        const its = j => j.key === key || j.from === key;
+        let n = this.running.filter(j => its(j) && j.state === 'running').length; // (one being stopped doesn't count)
+        for (const j of this.line) if (its(j) && !this.gone(j)) n++;
         return n;
+    }
+
+    // The same answer for a second, or until the line changes: hundreds of waiting people ask how it goes every 3 s.
+    recent(what, make) {
+        const k = this.kept.get(what);
+        const now = this.now();
+        if (k && now >= k.at && now - k.at < 1000) return k;
+        const made = { at: now, value: make() };
+        this.kept.set(what, made);
+        return made;
     }
 
     // A waiting job nobody asked about for abandonS: the page was closed.
@@ -90,40 +110,63 @@ export class Jobs {
         return this.line.filter(j => !this.gone(j));
     }
 
-    // Before the file is read: may this address send one more?
-    admit(key) {
+    // May this device send one more? Before the file is read only the address is known (key and from are then the same,
+    // as for who sends no device). `sending`: the files of this address being received now.
+    admit(key, from = key, sending = 0) {
         const l = this.s.limits;
-        if (this.active(key) >= l.activePerAddress) {
+        const device = key !== from;
+        if (device) {
+            if (this.active(key) >= l.activePerDevice) {
+                throw new ServiceError(429, 'one_at_a_time', 'Wait for one of your conversions to finish before sending another.');
+            }
+            const u = this.used(key, true);
+            if (!u.jobs_left || !u.units_left) throw new ServiceError(429, 'daily_limit', 'You reached the conversions of today.', { ...u, scope: 'device' });
+        }
+        if (this.active(from) + sending >= l.activePerAddress) {
             throw new ServiceError(429, 'one_at_a_time', 'Wait for your conversion to finish before sending another.');
         }
-        const d = this.today(key);
-        if (d.jobs >= l.dailyJobs || d.units >= l.dailyUnits) {
-            throw new ServiceError(429, 'daily_limit', 'You reached the conversions of today.', { ...this.used(key) });
-        }
+        const u = this.used(from);
+        if (!u.jobs_left || !u.units_left) throw new ServiceError(429, 'daily_limit', 'Your internet address reached the conversions of today.', { ...u, scope: 'address' });
         if (this.waiting().length >= l.queueMax) {
             throw new ServiceError(503, 'queue_full', 'Too many conversions are waiting. Try again in a few minutes.');
         }
     }
 
     // After the file is read: are its pages or minutes within what is left today?
-    checkUnits(key, units) {
-        const d = this.today(key);
-        if (d.units + units > this.s.limits.dailyUnits) {
-            throw new ServiceError(429, 'daily_limit', 'This file has more pages or minutes than you have left today.',
-                { ...this.used(key), units });
+    checkUnits(key, units, from = key) {
+        for (const [k, device] of key === from ? [[from, false]] : [[key, true], [from, false]]) {
+            const u = this.used(k, device);
+            if (units > u.units_left) {
+                throw new ServiceError(429, 'daily_limit', 'This file has more pages or minutes than you have left today.',
+                    { ...u, units, scope: device ? 'device' : 'address' });
+            }
         }
     }
 
     add(job) {
-        const d = this.today(job.key);
         job.units = Jobs.units(job);
-        d.jobs += 1;
-        d.units += job.units;
+        for (const key of new Set([job.key, job.from ?? job.key])) {
+            const d = this.today(key);
+            d.jobs += 1;
+            d.units += job.units;
+        }
         job.state = 'queued';
         job.created = job.lastSeen = this.now();
+        // (its turn, by the last of its own in this lane that still waits or runs)
+        const own = [...this.line.filter(j => !this.gone(j)), ...this.running.filter(j => j.state === 'running')]
+            .filter(j => j.key === job.key && LANES[j.engine] === LANES[job.engine]);
+        job.turn = Math.max(job.created, ...own.map(j => j.turn + this.s.fairS * 1000));
         this.all.set(job.id, job);
-        this.line.push(job);
+        Jobs.place(this.line, job);
+        this.kept.clear();
         return job;
+    }
+
+    // Puts a job in the line by its turn, after those of the same turn.
+    static place(line, job) {
+        let at = line.length;
+        while (at > 0 && line[at - 1].turn > job.turn) at--;
+        line.splice(at, 0, job);
     }
 
     // The jobs that may start now, in the line's order (each lane keeps its order; see fits). A waiting job nobody asked
@@ -148,6 +191,7 @@ export class Jobs {
             // Item L23m: homr reads the title and the composer only when that memory fits beside what runs (a photo sent
             // while MT3 converts goes without, as fast as before); an audio file waits for it then.
             if (job.engine === 'homr') job.title = this.withTitle(job, this.running);
+            this.kept.clear();
             job.state = 'running';
             job.started = this.now();
             this.running.push(job);
@@ -174,12 +218,14 @@ export class Jobs {
     // A running job was cancelled: it is so for who asks, but its lane is free only when its program ended (finish), or
     // the next one would start beside the memory of the one being stopped.
     stop(job) {
+        this.kept.clear();
         job.state = 'cancelled';
         job.reason = 'cancelled';
         job.finished = this.now();
     }
 
     finish(job, state, extra = {}) {
+        this.kept.clear();
         const r = this.running.indexOf(job);
         if (r >= 0) this.running.splice(r, 1);
         const i = this.line.indexOf(job);
@@ -203,11 +249,11 @@ export class Jobs {
 
     // When each waiting job should start, in seconds from now, by the estimates: the line played forward, with the rules
     // of takeNext (also homr's title, whose memory may keep an audio file waiting). Returns job -> { start, as }: as is
-    // the job as it would run. `extra`: a job not in the line yet, put at its end (what /health tells a newcomer).
+    // the job as it would run. `extra`: a job not in the line yet, put where it would go (what /health tells a newcomer).
     plan(extra) {
         let active = this.running.map(job => ({ as: job, end: this.left(job) }));
         const waiting = this.waiting();
-        if (extra) waiting.push(extra);
+        if (extra) Jobs.place(waiting, extra);
         const plan = new Map();
         let t = 0;
         while (waiting.length) {
@@ -246,7 +292,7 @@ export class Jobs {
     lanes() {
         const out = {};
         for (const [lane, engine] of [['score', 'homr'], ['audio', 'mt3']]) {
-            const probe = { engine, pages: 1, seconds: 60 };
+            const probe = { engine, pages: 1, seconds: 60, turn: this.now() };
             out[lane] = {
                 queued: this.waiting().filter(j => LANES[j.engine] === lane).length,
                 running: this.running.filter(j => LANES[j.engine] === lane).length,
@@ -261,7 +307,11 @@ export class Jobs {
             estimate_s: Math.round(this.estimate(job)) };
         if (job.category === 'audio') out.seconds = Math.round(job.seconds * 10) / 10;
         else out.pages = job.pages;
-        if (job.state === 'queued') Object.assign(out, this.wait(job));
+        if (job.state === 'queued') {
+            const { at, value } = this.recent('plan', () => this.plan());
+            const { ahead, wait_s } = this.wait(job, value);
+            Object.assign(out, { ahead, wait_s: Math.max(0, Math.round(wait_s - (this.now() - at) / 1000)) });
+        }
         if (job.state === 'running') {
             out.elapsed_s = Math.round((this.now() - job.started) / 1000);
             if (job.progress) out.progress = job.progress.tell();

@@ -8,14 +8,18 @@ export interface Settings {
   host: string;
   workDir: string;
   requireCloudflare: boolean;
+  tunnel: boolean;
   origins: string[];
   runner: string[];
   probe: string[];
   limits: Record<string, number>;
+  /** item L28: the conversions at once in each lane, and how much later each file more of one person takes its turn */
+  atOnce: { score: number; audio: number };
+  fairS: number;
   speed: { startS: number; homrPageS: number; audiverisPageS: number; transkunFactor: number; mt3Factor: number; basicpitchFactor: number };
   /** item L23h2: the peak memory of each program and what they have together, in MB */
   memory: { budget: number; homr: number; audiveris: number; transkun: number; mt3: number; basicpitch: number };
-  feedback: { dir: string; token: string; perAddress: number; perDay: number; maxBytes: number; keepMonths: number; bodyMaxBytes: number };
+  feedback: { dir: string; token: string; tokenSha256: string; perAddress: number; perDay: number; maxBytes: number; keepMonths: number; bodyMaxBytes: number };
   timeoutFactor: number;
   timeoutMinS: number;
   probeTimeoutS: number;

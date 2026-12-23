@@ -9,6 +9,7 @@ engine=$1
 dir=$2
 shift 2
 out=$dir/out
+first=$1
 mkdir -p "$out" "$dir/home" "$dir/tmp"
 export HOME=$dir/home XDG_CONFIG_HOME=$dir/home/.config XDG_DATA_HOME=$dir/home/.local/share XDG_CACHE_HOME=$dir/home/.cache
 # Java takes its home from the system, not from HOME: Audiveris' Java would leave there the libraries it unpacks
@@ -32,9 +33,12 @@ homr)
     # The title is read in a thread of its own; glibc gives each thread its own memory arenas, so fewer of them
     # (HOMR_ARENAS, 0 for glibc's default).
     if [ "${HOMR_ARENAS:-2}" != 0 ]; then export MALLOC_ARENA_MAX=${HOMR_ARENAS:-2}; fi
-    if [ "${HOMR_TITLE:-1}" = 0 ]; then timed /opt/homr/bin/homr --no-title "$@"; else timed /opt/homr/bin/homr "$@"; fi
+    # Item L28: 2 threads for its models (homr_run.py), so that several photos convert at once.
+    export HOMR_THREADS=${HOMR_THREADS:-2}
+    if [ "${HOMR_TITLE:-1}" = 0 ]; then set -- --no-title "$@"; fi
+    timed /opt/homr/bin/python /app/homr_run.py "$@"
     code=$?
-    result=${1%.*}.musicxml
+    result=${first%.*}.musicxml
     if [ -f "$result" ]; then mv "$result" "$out/result.musicxml"; fi
     exit $code
     ;;

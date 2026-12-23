@@ -26,7 +26,7 @@ try {
     await page.addInitScript(() => delete window.showOpenFilePicker);
     page.on('pageerror', (e) => console.error('[page error]', e.message));
     const asked = [];
-    page.on('request', (r) => { if (r.url().startsWith('https://converter.melodraft.com/')) asked.push(`${r.method()} ${new URL(r.url()).pathname}`); });
+    page.on('request', (r) => { if (r.url().startsWith('https://convert.melodraft.com/')) asked.push(`${r.method()} ${new URL(r.url()).pathname}`); });
     await page.goto(APP);
     await page.locator('body[data-engine="ready"]').waitFor({ timeout: 120_000 });
     await page.evaluate(() => window.leveCommand('file-convert-to-score'));

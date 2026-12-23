@@ -38,8 +38,17 @@ function has(list, address) {
 export const isCloudflare = address => has(cloudflare, plain(address));
 
 // { address, viaCloudflare, local }: local is a request made inside the container (Coolify's health check).
-export function clientAddress(socketAddress, headers) {
+//
+// Item L28: tunnel, when Cloudflare Tunnel's program (cloudflared) brings the requests from inside the server. The
+// service's port is not published there, so only cloudflared, on their own Docker network, reaches it, and Cloudflare
+// writes CF-Connecting-IP itself (one sent by a visitor never gets here). X-Forwarded-For says nothing then.
+export function clientAddress(socketAddress, headers, tunnel = false) {
     const socket = plain(socketAddress);
+    if (tunnel) {
+        const given = plain(headers['cf-connecting-ip']);
+        const via = has(inside, socket) && net.isIP(given) > 0;
+        return { address: via ? given : socket, viaCloudflare: via, local: !via && has(inside, socket) };
+    }
     const forwarded = String(headers['x-forwarded-for'] || '').split(',').map(plain).filter(Boolean);
     const behindProxy = has(inside, socket) && forwarded.length > 0;
     const peer = behindProxy ? forwarded[forwarded.length - 1] : socket;
@@ -65,4 +74,9 @@ export function addressPrefix(address) {
 
 export function addressKeyer(secret = randomBytes(32)) {
     return address => createHmac('sha256', secret).update(addressPrefix(address)).digest('base64url').slice(0, 22);
+}
+
+// Item L28: the same for the number the app sends for its device (leve/src/deviceId.ts); null for anything else.
+export function deviceKeyer(secret = randomBytes(32)) {
+    return id => (/^[A-Za-z0-9_-]{16,64}$/.test(id ?? '') ? createHmac('sha256', secret).update('device ' + id).digest('base64url').slice(0, 22) : null);
 }

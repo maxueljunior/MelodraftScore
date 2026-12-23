@@ -1,5 +1,5 @@
 // Item L23u of docs/LEVE.md: File > Convert file… (leve/src/convertFile.ts) against the conversion service itself
-// (tools/leve/conversao/servico/server.mjs), run here behind https://converter.melodraft.com with stand-ins for its
+// (tools/leve/conversao/servico/server.mjs), run here behind https://convert.melodraft.com with stand-ins for its
 // converters (tests/unit/conversaoFake.mjs): the whole way of a person through real requests, uploads that are cut, the
 // line, the refusals in words, a conversion cancelled at each moment, the internet gone in the middle, the service down.
 // leve.spec.ts has the dialog's own details, with the service's answers written in the tests.
@@ -15,7 +15,7 @@ import { CONVERT_TEXTS } from '../../leve/src/convertTexts';
 import { headerComplaint, test } from './leveCsp';
 import { localCert } from './localCert';
 
-const HOST = 'converter.melodraft.com';
+const HOST = 'convert.melodraft.com';
 const FAKE = resolve('tests/unit/conversaoFake.mjs');
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
 const T = CONVERT_TEXTS.pt;
@@ -235,7 +235,7 @@ test.describe('light version, Convert file with the service', () => {
 
   test('says in words each refusal and each failure, and keeps the files chosen', async () => {
     test.setTimeout(180_000);
-    serve({ DAILY_JOBS: '100', DAILY_UNITS: '40', TIMEOUT_MIN_S: '1', TIMEOUT_FACTOR: '0', UPLOAD_GRACE_S: '29', UPLOAD_MIN_BYTES_PER_S: '400000' });
+    serve({ DAILY_UNITS_PER_DEVICE: '40', TIMEOUT_MIN_S: '1', TIMEOUT_FACTOR: '0', UPLOAD_GRACE_S: '29', UPLOAD_MIN_BYTES_PER_S: '400000' });
     const on = await open();
     const { page, context, dialog, question } = on;
     const say = async (files: Given | Given[], title: string, text: string | RegExp, within = 20_000) => {
@@ -267,7 +267,15 @@ test.describe('light version, Convert file with the service', () => {
     // More pages than what is left today, and then nothing left
     for (const units of [9, 9, 9]) service!.jobs.add({ id: `x${units}${Math.random()}`, key: service!.jobs.all.values().next().value!.key, engine: 'homr', pages: units, category: 'pdf', dir: '' } as never);
     for (const job of [...service!.jobs.line]) service!.jobs.finish(job, 'cancelled');
+    // (where the app cannot convert by itself, as on a phone)
+    await page.route('**/homr/files.json*', (route) => route.fulfill({ status: 404 }));
     await say(pdf('pages=10'), T.unitsT, /10.*hoje/s);
+    await page.unroute('**/homr/files.json*');
+    // Where it can, it converts here what the service has no room for (item L28): this one is no real PDF, and it is here
+    // that it is found out
+    const here = page.waitForRequest('**/homr.html*');
+    await say(pdf('pages=10'), T.unreadableT, T.unreadable, 60_000);
+    await here;
     // Too slow to be worth waiting for: cut by the service
     const network = await context.newCDPSession(page);
     await network.send('Network.enable');

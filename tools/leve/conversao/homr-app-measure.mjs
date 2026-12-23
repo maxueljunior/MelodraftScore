@@ -73,7 +73,7 @@ const { chromium } = await import('playwright');
 const browser = await chromium.launch({ channel, headless: true });
 const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 1600, height: 1000 } });
 const sent = [];
-await context.route('https://converter.melodraft.com/**', (route) => {
+await context.route('https://convert.melodraft.com/**', (route) => {
   const request = route.request();
   const { pathname } = new URL(request.url());
   sent.push(`${request.method()} ${pathname}`);

@@ -3,11 +3,14 @@
 // for the app's File > Convert file... (L23c). It runs in the image of ./Dockerfile, behind Cloudflare and Coolify.
 // Item L23h2: MT3 converts audio that is not piano, and a long audio file no longer holds up a photo: the score lane
 // and the audio lane run side by side when their memory fits (queue.mjs).
+// Item L28: several conversions at once in each lane, limits by device and by address, and fair turns (queue.mjs); on the
+// larger server it runs behind a Cloudflare Tunnel, from the image image.mjs publishes (compose.yml, docs/CONVERSOR.md).
 //
 //   GET    /                 what this is, its limits, the programs behind it, their licences and code
 //   GET    /limits           the limits, and what is left today for the one asking
 //   POST   /jobs             multipart/form-data: "file" (one PDF, up to 15 images, or one audio file), "engine" optional
-//                            (homr or audiveris for a PDF); 202 with the job, its place in line and the expected wait
+//                            (homr or audiveris for a PDF), "device" optional (L28: the app's number for the device, for
+//                            the limits); 202 with the job, its place in line and the expected wait
 //   GET    /jobs/<id>        the job: queued (ahead, wait_s), running (elapsed_s, and since L27 progress: progress.mjs),
 //                            done, failed (error) or cancelled
 //   GET    /jobs/<id>/result the MusicXML (.musicxml, .mxl) or MIDI (.mid); deleted as soon as it is downloaded
@@ -25,7 +28,7 @@ import fsp from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { addressKeyer, clientAddress } from './address.mjs';
+import { addressKeyer, clientAddress, deviceKeyer } from './address.mjs';
 import { ENGINES, SOURCE_URL, settings as readSettings } from './config.mjs';
 import { Feedback, MAX_TEXT, feedbackRecord } from './feedback.mjs';
 import { ServiceError, checkFiles, chooseEngine, contentDisposition, parseMultipart, resultName } from './files.mjs';
@@ -147,7 +150,21 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
     jobs.onAbandoned = job => { discard(job.dir); };
     const feedback = new Feedback(s);
     const keyOf = addressKeyer();
-    const uploading = new Map(); // address key with a request being read -> is it a large one
+    const deviceOf = deviceKeyer();
+    const uploading = new Set(); // the requests being read: { from: address key, large }
+    // Item L28: what each address asked for in this minute
+    let minute = { at: 0, by: new Map() };
+    function brake(from, sends) {
+        const at = Math.floor(jobs.now() / 60_000);
+        if (minute.at !== at) minute = { at, by: new Map() };
+        const n = minute.by.get(from) ?? { requests: 0, sends: 0 };
+        minute.by.set(from, n);
+        n.requests += 1;
+        if (sends) n.sends += 1;
+        if (n.requests > s.limits.requestsPerMinute || n.sends > s.limits.sendsPerMinute) {
+            throw new ServiceError(429, 'busy', 'Too many requests came from your address. Try again in a minute.');
+        }
+    }
     const children = new Map(); // job -> its process
     // While something runs, every second: the container's memory and the VPS's available memory, kept for each job
     // running (its stats: container_peak_mb, vps_available_min_mb, container_cpu_pct), and logged with it.
@@ -193,8 +210,10 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             pdf: { max_files: l.pdfMaxFiles, max_bytes: l.pdfMaxBytes, max_pages: { homr: l.homrMaxPages, audiveris: l.audiverisMaxPages } },
             images: { types: ['png', 'jpg'], max_files: Math.min(l.imagesMaxFiles, l.homrMaxPages), max_bytes: l.imagesMaxBytes, max_pixels: l.imageMaxPixels },
             audio: { types: ['mp3', 'wav', 'flac'], max_files: l.audioMaxFiles, max_bytes: l.audioMaxBytes, max_seconds: l.transkunMaxSeconds },
+            per_device: { at_once: l.activePerDevice, jobs_per_day: l.dailyJobsPerDevice, units_per_day: l.dailyUnitsPerDevice },
             per_address: { at_once: l.activePerAddress, jobs_per_day: l.dailyJobs, units_per_day: l.dailyUnits },
             queue_max: l.queueMax,
+            at_once: s.atOnce,
             feedback: { max_chars: MAX_TEXT, per_day: s.feedback.perAddress },
             progress: true, // (L27: a running job says how far it is)
             seconds: { start: s.speed.startS, homr_page: s.speed.homrPageS, audiveris_page: s.speed.audiverisPageS,
@@ -230,23 +249,26 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
     }
 
     async function create(req, res, who) {
-        const key = keyOf(who.address);
-        jobs.admit(key);
-        if (uploading.has(key)) throw new ServiceError(429, 'one_at_a_time', 'Wait for your conversion to finish before sending another.');
+        const from = keyOf(who.address);
+        const sending = () => [...uploading].filter(u => u.from === from).length;
+        jobs.admit(from, from, sending());
         // (L23t: a small file doesn't wait for two large ones coming slowly; the memory is what is counted)
         const large = !(Number(req.headers['content-length']) <= s.limits.smallUploadBytes);
-        if ([...uploading.values()].filter(v => v === large).length >= (large ? s.limits.uploadsAtOnce : s.limits.smallUploadsAtOnce)) throw new ServiceError(503, 'busy', 'The service is receiving other files. Try again in a minute.');
+        if ([...uploading].filter(u => u.large === large).length >= (large ? s.limits.uploadsAtOnce : s.limits.smallUploadsAtOnce)) throw new ServiceError(503, 'busy', 'The service is receiving other files. Try again in a minute.');
         const disk = fs.statfsSync(s.workDir);
         if (disk.bavail * disk.bsize < s.limits.minFreeDiskBytes) throw new ServiceError(503, 'low_disk', 'The service is full. Try again later.');
-        uploading.set(key, large);
+        const upload = { from, large };
+        uploading.add(upload);
         let dir = null;
         try {
             let body = await readBody(req, s.limits.bodyMaxBytes, s.slowUpload);
             const parts = parseMultipart(body, req.headers['content-type']);
-            const asked = parts.find(p => p.name === 'engine' && p.filename === undefined)?.data.subarray(0, 100).toString('utf8').trim() || undefined;
+            const field = name => parts.find(p => p.name === name && p.filename === undefined)?.data.subarray(0, 100).toString('utf8').trim() || undefined;
+            const asked = field('engine');
+            const key = deviceOf(field('device')) ?? from; // (L28: the app before it sends none)
             const { category, files } = checkFiles(parts, s.limits);
             const engine = chooseEngine(category, asked);
-            jobs.admit(key); // again: the line may have grown during the upload
+            jobs.admit(key, from, sending() - 1); // again: the line may have grown during the upload
             const id = randomBytes(16).toString('base64url');
             dir = path.join(s.workDir, id);
             making.add(id);
@@ -259,7 +281,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             files.length = 0;
 
             const p = await probe(category, names.map(n => path.join(dir, 'in', n)));
-            const job = { id, key, engine, category, dir, inputs: names, pages: 0, seconds: 0 };
+            const job = { id, key, from, engine, category, dir, inputs: names, pages: 0, seconds: 0 };
             const l = s.limits;
             if (category === 'audio') {
                 job.seconds = Number(p.seconds);
@@ -276,8 +298,8 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
                 if (!(job.pages > 0)) throw new ServiceError(422, 'invalid_file', 'The file could not be read.');
                 if (job.pages > max) throw new ServiceError(422, 'too_many_pages', `Send up to ${max} pages.`, { max_pages: max, pages: job.pages });
             }
-            jobs.checkUnits(key, Jobs.units(job));
-            jobs.admit(key);
+            jobs.checkUnits(key, Jobs.units(job), from);
+            jobs.admit(key, from, sending() - 1);
             // The page was closed meanwhile (L23t): nobody would know the job to ask about it or to cancel it
             if (res.closed || res.destroyed) throw new ServiceError(400, 'bad_request', 'The upload was cut.');
             job.resultName = resultName(first, ENGINES[engine].gives);
@@ -288,7 +310,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             pump();
             json(req, res, 202, jobs.status(job));
         } finally {
-            uploading.delete(key);
+            uploading.delete(upload);
             if (dir) await discard(dir);
             if (dir) making.delete(path.basename(dir));
         }
@@ -434,10 +456,11 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
     async function handle(req, res) {
         const url = URL.parse(req.url, 'http://service');
         if (!url) throw new ServiceError(404, 'not_found', 'Not found.');
+        const who = clientAddress(req.socket.remoteAddress, req.headers, s.tunnel);
+        if (!who.local) brake(keyOf(who.address), url.pathname === '/jobs' && req.method === 'POST');
         if (url.pathname === '/health' && req.method === 'GET') {
-            return json(req, res, 200, { ok: true, queued: jobs.waiting().length, running: jobs.running.length, ...jobs.lanes() });
+            return json(req, res, 200, jobs.recent('health', () => ({ ok: true, queued: jobs.waiting().length, running: jobs.running.length, ...jobs.lanes() })).value);
         }
-        const who = clientAddress(req.socket.remoteAddress, req.headers);
         if (s.requireCloudflare && !who.viaCloudflare) throw new ServiceError(403, 'not_through_cloudflare', 'Use the public address of the service.');
         const origin = req.headers.origin;
         if (origin && !s.origins.includes(origin)) throw new ServiceError(403, 'forbidden_origin', 'This site may not use the service.');

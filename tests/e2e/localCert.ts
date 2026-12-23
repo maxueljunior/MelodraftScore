@@ -1,5 +1,5 @@
 // Item L23u of docs/LEVE.md: a certificate made here, in memory, for a server of the tests that has to answer at an https
-// address of the app's (leveConvert.spec.ts plays https://converter.melodraft.com on this computer). Nothing signs it but
+// address of the app's (leveConvert.spec.ts plays https://convert.melodraft.com on this computer). Nothing signs it but
 // itself, so only a browser told to ignore certificate errors takes it. No openssl: the few fields it needs, in DER.
 import { generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 

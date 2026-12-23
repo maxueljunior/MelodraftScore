@@ -8,7 +8,7 @@
 //
 // Against abuse: a few a day for each address (counted in memory, by the same hashed key as the conversions), a few
 // hundred a day in all, and a ceiling on the bytes kept.
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -111,10 +111,11 @@ export class Feedback {
 
     /** May this request read the records (the token of the service, set in Coolify)? */
     reader(authorization) {
-        const token = this.s.feedback.token;
-        if (!token) return false;
-        const given = Buffer.from(String(authorization || '').replace(/^Bearer\s+/i, ''));
-        const want = Buffer.from(token);
+        const { token, tokenSha256 } = this.s.feedback;
+        if (!token && !tokenSha256) return false;
+        const said = String(authorization || '').replace(/^Bearer\s+/i, '');
+        const given = Buffer.from(tokenSha256 ? createHash('sha256').update(said).digest('hex') : said);
+        const want = Buffer.from(tokenSha256 || token);
         return given.length === want.length && timingSafeEqual(given, want);
     }
 

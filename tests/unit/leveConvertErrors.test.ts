@@ -52,4 +52,11 @@ describe('the refusals of the conversion service', () => {
     expect(some.title).not.toBe(none.title);
     expect(some.text).toMatch(/10.*3/);
   });
+
+  it('does not say a person sent too much when it was everybody of the same connection (L28)', () => {
+    const all = warning({ ...body('daily_limit'), units_left: 0, jobs_left: 0, scope: 'address' });
+    expect(all.text).not.toMatch(/%\d|undefined/);
+    expect([all.title, all.text]).not.toContain(warning({ ...body('daily_limit'), scope: 'device' }).title);
+    expect(all.text).toMatch(/connection/);
+  });
 });

@@ -21,7 +21,7 @@ export const DEFAULT_LIMITS: Limits = {
   pdf: { maxFiles: 1, maxBytes: 75 * MiB, maxPages: 10 },
   images: { maxFiles: 10, maxBytes: 75 * MiB, maxPixels: 60_000_000 },
   audio: { maxFiles: 1, maxBytes: 50 * MiB, maxSeconds: 600 },
-  perDay: { jobs: 10, units: 30 },
+  perDay: { jobs: 50, units: 150 },
 };
 
 const positive = (value: unknown, fallback: number): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback);
@@ -32,6 +32,7 @@ export function limitsFrom(body: unknown): Limits {
   const b = (typeof body === 'object' && body ? body : {}) as Record<string, Record<string, unknown> | undefined>;
   const d = DEFAULT_LIMITS;
   const pages = (b.pdf?.max_pages ?? {}) as Record<string, unknown>;
+  const perDay = b.per_device ?? b.per_address;
   return {
     pdf: { maxFiles: positive(b.pdf?.max_files, d.pdf.maxFiles), maxBytes: positive(b.pdf?.max_bytes, d.pdf.maxBytes), maxPages: positive(pages.homr, d.pdf.maxPages) },
     images: {
@@ -40,7 +41,8 @@ export function limitsFrom(body: unknown): Limits {
       maxPixels: positive(b.images?.max_pixels, d.images.maxPixels),
     },
     audio: { maxFiles: positive(b.audio?.max_files, d.audio.maxFiles), maxBytes: positive(b.audio?.max_bytes, d.audio.maxBytes), maxSeconds: positive(b.audio?.max_seconds, d.audio.maxSeconds) },
-    perDay: { jobs: positive(b.per_address?.jobs_per_day, d.perDay.jobs), units: positive(b.per_address?.units_per_day, d.perDay.units) },
+    // (by device since L28; before, by address)
+    perDay: { jobs: positive(perDay?.jobs_per_day, d.perDay.jobs), units: positive(perDay?.units_per_day, d.perDay.units) },
   };
 }
 

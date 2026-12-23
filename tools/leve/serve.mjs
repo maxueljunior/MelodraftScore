@@ -35,7 +35,7 @@ const TYPES = {
   '.ttf': 'font/ttf',
   '.mp4': 'video/mp4',
 };
-const CONVERTER_ADDRESS = 'https://converter.melodraft.com'; // (leve/src/addresses.ts)
+const CONVERTER_ADDRESS = 'https://convert.melodraft.com'; // (leve/src/addresses.ts)
 const APP_ADDRESS = 'https://app.melodraft.com';
 const brDir = join(cacheDir, 'br');
 

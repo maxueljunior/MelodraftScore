@@ -47,7 +47,9 @@ export function settings(env = process.env) {
         workDir: env.WORK_DIR || '/work',
         // Only what came through Cloudflare (whose address is in its published ranges) is served; the address of the
         // person is then the one Cloudflare gives (CF-Connecting-IP). Off only in the tests.
+        // Item L28: "tunnel" when a Cloudflare Tunnel brings the requests (address.mjs says who is trusted then).
         requireCloudflare: env.REQUIRE_CLOUDFLARE !== '0',
+        tunnel: env.REQUIRE_CLOUDFLARE === 'tunnel',
         origins: (env.ALLOWED_ORIGINS ? env.ALLOWED_ORIGINS.split(',') : DEFAULT_ORIGINS).map(s => s.trim()).filter(Boolean),
         // The programs: run-engine.sh <engine> <job dir> <input>... and probe.py <kind> <input>... (in the image).
         runner: (env.RUNNER || '/app/run-engine.sh').split(' '),
@@ -66,15 +68,28 @@ export function settings(env = process.env) {
             // The whole request: Cloudflare Free takes up to 100 MB in one.
             bodyMaxBytes: n('BODY_MAX_BYTES', 80 * MiB),
             queueMax: n('QUEUE_MAX', 20),
-            activePerAddress: n('ACTIVE_PER_ADDRESS', 1),
-            dailyJobs: n('DAILY_JOBS', 10),
+            // Item L28 (decision of the user, 2026-12-22): generous, only against abuse. By device, the number the app
+            // makes for itself each day (leve/src/deviceId.ts); and by address, wide enough for a class on one Wi-Fi or
+            // the many people of a phone network behind one address: it holds who makes up numbers, and who sends none.
+            activePerDevice: n('ACTIVE_PER_DEVICE', 10),
+            dailyJobsPerDevice: n('DAILY_JOBS_PER_DEVICE', 50),
             // A page (homr or Audiveris) or a minute of music (begun) is one unit.
-            dailyUnits: n('DAILY_UNITS', 30),
+            dailyUnitsPerDevice: n('DAILY_UNITS_PER_DEVICE', 150),
+            activePerAddress: n('ACTIVE_PER_ADDRESS', 60),
+            dailyJobs: n('DAILY_JOBS', 600),
+            dailyUnits: n('DAILY_UNITS', 1800),
+            // Per address and minute, against a robot: the app asks up to 40 times a minute for each conversion.
+            requestsPerMinute: n('REQUESTS_PER_MINUTE', 6000),
+            sendsPerMinute: n('SENDS_PER_MINUTE', 120),
             uploadsAtOnce: n('UPLOADS_AT_ONCE', 2),
             smallUploadBytes: n('SMALL_UPLOAD_BYTES', 8 * MiB), // (L23t: up to this size, their own places)
             smallUploadsAtOnce: n('SMALL_UPLOADS_AT_ONCE', 6),
             minFreeDiskBytes: n('MIN_FREE_DISK_BYTES', 2048 * MiB),
         },
+        // Item L28: how many conversions run at once in each lane (queue.mjs), as far as the memory below goes.
+        atOnce: { score: n('SCORES_AT_ONCE', 1), audio: n('AUDIO_AT_ONCE', 1) },
+        // Item L28: each file more that one person has waiting takes its turn as if it had come this much later.
+        fairS: n('FAIR_S', 600),
         // Seconds, measured on the VPS with the demos of L23a (L23b): homr 51 s for 2 pages and 86 to 88 s for 4,
         // Audiveris 35 to 42 s for 2 and 63 s for 4, Transkun 238 s for 139.5 s of music. For the wait shown and the time
         // limit of each conversion. L23m: homr with the title and the composer, 57 s for 2 pages and 99 to 105 s for 4.
@@ -107,6 +122,8 @@ export function settings(env = process.env) {
         feedback: {
             dir: env.FEEDBACK_DIR || '/feedback',
             token: env.FEEDBACK_TOKEN || '',
+            // (L28: or the token's SHA-256, so that no secret is in the service's settings)
+            tokenSha256: env.FEEDBACK_READER_SHA256 || '',
             perAddress: n('FEEDBACK_PER_ADDRESS', 5),
             perDay: n('FEEDBACK_PER_DAY', 300),
             maxBytes: n('FEEDBACK_MAX_BYTES', 20 * MiB),

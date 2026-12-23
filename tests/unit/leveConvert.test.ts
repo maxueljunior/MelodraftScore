@@ -53,6 +53,8 @@ describe('the files that can be converted', () => {
       audio: { maxFiles: 1, maxBytes: 5 * MiB, maxSeconds: 120 },
       perDay: { jobs: 4, units: 12 },
     });
+    // (by device since L28)
+    expect(limitsFrom({ ...answer, per_device: { at_once: 10, jobs_per_day: 50, units_per_day: 150 } }).perDay).toEqual({ jobs: 50, units: 150 });
     expect(limitsFrom(null)).toEqual(DEFAULT_LIMITS);
     expect(limitsFrom({ pdf: { max_bytes: -1, max_pages: 'x' } })).toEqual(DEFAULT_LIMITS);
   });

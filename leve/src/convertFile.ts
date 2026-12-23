@@ -19,6 +19,7 @@
 // with its texts (convertTexts.ts).
 import './convertFile.css';
 import { CONVERTER_ADDRESS } from './addresses';
+import { deviceOfDay } from './deviceId';
 import { appEvent } from './appEvents';
 import {
   ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, checkFiles, limitsFrom, pagesLeftOut, pagesMisread, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
@@ -64,6 +65,8 @@ interface Conversion {
   /** the score's name (Save as) */
   name: string;
   xhr?: XMLHttpRequest;
+  /** the converter of this browser broke with these files: only the service is left (item L28) */
+  brokeHere?: boolean;
   /** the share of the upload sent, 0 to 1 */
   sent: number;
   job?: Job;
@@ -257,6 +260,8 @@ export function serviceWarning(body: Record<string, unknown>): Warning {
       const when = at && !Number.isNaN(at.getTime()) ? new Intl.DateTimeFormat(langTag, { dateStyle: 'medium', timeStyle: 'short' }).format(at) : '';
       // (something is left today, but less than this file takes: item L23u)
       if (num('units') && num('units_left') && num('jobs_left')) return { title: ct('unitsT'), text: ct('units', num('units'), num('units_left'), when) };
+      // (many people behind one address, item L28: it is not this person who sent too much)
+      if (body.scope === 'address') return { title: ct('addressT'), text: ct('address', when) };
       return { title: ct('dailyT'), text: ct('daily', limits.perDay.jobs, limits.perDay.units, when) };
     }
     case 'queue_full':
@@ -1302,12 +1307,15 @@ function retry(): void {
   void start();
 }
 
+/** The service's refusals that say nothing of the file. */
+const NO_ROOM = new Set(['busy', 'queue_full', 'low_disk', 'daily_limit', 'one_at_a_time']);
 /** The files to the service, and then its line and the conversion (poll). */
 async function send(c: Conversion): Promise<void> {
   c.choosing = false;
   showProgress();
   const form = new FormData();
   if (c.category === 'audio' && c.source) form.append('engine', ENGINE[c.source]);
+  form.append('device', deviceOfDay());
   for (const file of c.files) form.append('file', file, file.name);
   const answer = await new Promise<{ status: number; body: Record<string, unknown> | null }>((resolve) => {
     const xhr = new XMLHttpRequest();
@@ -1335,6 +1343,12 @@ async function send(c: Conversion): Promise<void> {
     schedulePoll(c, 1500);
     return;
   }
+  // (no room on the service now, or nothing left there today: here, when this browser can; item L28)
+  if (!c.brokeHere && c.category !== 'audio' && NO_ROOM.has(String(answer.body?.error)) && canConvertHere() && (await homrMissing()) !== null) {
+    if (conversion === c) await convertHereByHomr(c);
+    return;
+  }
+  if (conversion !== c) return;
   // Refused or not sent: back to the files chosen, with the reason
   backToChosen(c);
   // (the service cuts an upload that is too slow, and most browsers then see only a connection that broke: half sent, after
@@ -1424,6 +1438,7 @@ async function convertHereByHomr(c: Conversion): Promise<void> {
     } else if (e.code === 'dont_recognize_notes') {
       await failed(c, 'failed');
     } else {
+      c.brokeHere = true;
       showProgress();
       await send(c);
     }
