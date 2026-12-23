@@ -78,6 +78,22 @@ Com o corte de conversa ligado: português 86,9% e 93,0%; inglês 81,9% e 89,4%.
 - **"Ré ré" sai destas vozes como "cheche"**, e o Whisper livre também não entende. Pode ser só da voz sintética; falta uma pessoa dizendo.
 - **O modelo leve é o primeiro que o celular oferece, e erra bem mais.** Falta medir o completo num celular de verdade para decidir a troca.
 
+### A oitava (L26c, 23/12/2026)
+
+No teste do usuário, "si uma oitava acima" não escreveu a nota certa. Agora todas as notas ficam na oitava escolhida (dó a si), por voz ou pelos botões da faixa, até a pessoa mudar: "oitava cinco", "dó cinco", também no meio da frase. "Si uma oitava acima", "sol cinco" e "dó agudo" valem só para aquela nota. Frases novas: `oitava` (prática) e `oitava2` (só para medir, com as vozes guardadas).
+
+| Notas certas, som limpo e sala juntos | Primeira medida | Agora | Com o corte de conversa | Modelo leve, agora |
+|---|---|---|---|---|
+| Português, `oitava2` (384 notas) | 89,6% | **96,9%** | 95,8% | 90,4% |
+| Inglês, `oitava2` (288 notas) | 87,5% | **95,1%** | 94,4% | 90,6% |
+
+- **Só a primeira medida é limpa.** Eu vi os erros dela antes de corrigir; a coluna "Agora" usa as mesmas frases e vozes. Nas vozes de prática o português foi de 87,4% para 88,9%: uma delas (jeff) erra quase todas as frases com "dó seis" e "dó agudo".
+- **O que mudou:** o reconhecedor pode escrever "5" no lugar de "cinco", como o Whisper prefere; "si sustenido" e "mi sustenido" perdem um pouco na busca (`RARE`), porque "si, dó cinco" soava assim (ditos de propósito, continuam certos em 6 de 6 gravações cada); "mínima oitava abaixo" é "mi uma oitava abaixo". Em inglês, "eight notes" é "eighth notes".
+- **As outras frases não pioraram:** `prova2` 93,5% e `melodia2` 86,2% em português (antes 93,2% e 86,9%); `prova` 93,3% e `melodia2` 84,5% em inglês (antes 93,3% e 81,9%). Diferenças de até um ponto são do acaso: a mesma gravação muda de leitura quando duas estão empatadas.
+- **Conversa de pessoas que virou nota:** 0 de 150 em cada idioma.
+- **O que ainda falha:** "dó três" (soa como "dó, ré"; "oitava três" funciona) e "si quatro, colcheia" ("e quatro colcheias").
+- **O número da oitava é o do MuseScore:** o dó central é o dó 4. Muitos músicos no Brasil o chamam de dó 3. "Dó central" serve para os dois. Falta perguntar a um músico.
+
 ### Falar ou tocar na tela
 
 Duas melodias de 8 compassos ("Ode à Alegria", 30 notas; "Brilha, Brilha, Estrelinha", 28), três vozes guardadas com som de sala, no app construído. Foi antes de "toca a partitura" entrar na gramática.

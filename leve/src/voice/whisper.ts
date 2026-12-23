@@ -90,6 +90,8 @@ const PACE_WEIGHT = 0.075;
  *  logarithm of the likelihood, and how many of a run count, so that a note repeated for ever gains nothing (tools/leve/voz). */
 const AGAIN = 1.5;
 const RUN = { helped: 5, counted: 4 };
+/** "Si, dó cinco", where every scale ends, sounds like "si sustenido", which is hardly ever written: how much it loses. */
+const RARE = { words: /^(?:(?:si|mi) sustenido|(?:fá|dó) bemol|[be] sharp|[cf] flat)$/, loses: 4 };
 /** A longer run is a slip of the model's, unless what it writes by itself is as like it as this (0 to 1). */
 const ALIKE = 0.5;
 
@@ -105,6 +107,8 @@ interface Beam {
   node: Node | null;
   states: States;
   comma: boolean;
+  /** The words so far, as the grammar spells them ("5" is "cinco"). */
+  words: string;
   /** The last whole word, how many times over it was said, and what `score` has for it (AGAIN). */
   last: string;
   run: number;
@@ -329,7 +333,7 @@ export class Whisper {
 
     const grammar = this.grammar(lang);
     const longest = 60;
-    let beams: Beam[] = [{ score: 0, ids: [], node: null, states: Grammar.START, comma: false, last: '', run: 0, helped: 0 }];
+    let beams: Beam[] = [{ score: 0, ids: [], node: null, states: Grammar.START, comma: false, words: '', last: '', run: 0, helped: 0 }];
     const done = new Map<string, Phrase & { helped: number }>();
     const free: Phrase = { text: '', score: 0, count: 0 };
     const freeIds: number[] = [];
@@ -350,18 +354,19 @@ export class Whisper {
         const after = word ? grammar.after(beam.states, word) : beam.states;
         if (!after) return;
         const last = word ?? beam.last;
+        const words = word ? `${beam.words} ${word}` : beam.words;
         const run = !word ? beam.run : word === beam.last ? beam.run + 1 : 1;
-        const help = word && run > 1 && run <= RUN.helped && isNote(word, lang) ? AGAIN : 0;
+        const help = word && run > 1 && run <= RUN.helped && isNote(word, lang) ? AGAIN : word && RARE.words.test(`${beam.last} ${word}`) ? -RARE.loses : 0;
         const helped = beam.helped + help;
         const grow = (piece: number, node: Node | null, states: States, comma: boolean): void => {
-          grown.push({ score: total + help + row[piece], ids: beam.ids, node, states, comma, last, run, helped, row: rowOf[b], piece });
+          grown.push({ score: total + help + row[piece], ids: beam.ids, node, states, comma, words, last, run, helped, row: rowOf[b], piece });
         };
         for (const [piece, under] of this.tree(lang, after).next) grow(piece, under, after, false);
         if (word) for (const piece of pieces.breaks) grow(piece, null, after, piece === pieces.breaks[0]);
         if (beam.ids.length && grammar.endsAt(after) && !beam.comma) {
           const text = this.write(beam.ids);
           const score = total + help + row[pieces.end];
-          if (score > (done.get(text)?.score ?? -Infinity)) done.set(text, { text, score, count: beam.ids.length + 1, helped });
+          if (score > (done.get(text)?.score ?? -Infinity)) done.set(text, { text: words.trim(), score, count: beam.ids.length + 1, helped });
         }
       });
       grown.sort((a, b) => b.score - a.score);

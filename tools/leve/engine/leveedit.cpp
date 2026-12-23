@@ -1146,14 +1146,18 @@ bool midiRealtimeAdvance(Score* score, const std::string& args, leve::ActionOut&
 }
 
 //! NotationActionController::handleNoteAction(note, NoteAddingMode::NextChord), by note name. Item L9d: and with
-//! NoteAddingMode::CurrentChord (`chord`), the note added to the chord before the input position
-void handleNoteAction(Score* score, int note, bool chord, leve::ActionOut& out, bool insert = false)
+//! NoteAddingMode::CurrentChord (`chord`), the note added to the chord before the input position. Item L26b: `octave`
+//! (4: the one of the middle C) is the octave asked for by voice, in the place of the one nearest to the note before
+void handleNoteAction(Score* score, int note, bool chord, leve::ActionOut& out, bool insert = false, int octave = -1)
 {
     startNoteInput(score, out);
 
     NoteInputParams params;
     if (!score->resolveNoteInputParams(note, chord, params)) {
         return;
+    }
+    if (octave >= 0) {
+        params.step = (octave + 1) * 7 + note;
     }
 
     //! Item L9r2: by duration a letter (NoteAddingMode::NextChord) is the note the next duration enters
@@ -9642,7 +9646,8 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
     } else if (padOf(code, pad)) {
         padNote(score, pad, out);
     } else if (note >= 0) {
-        handleNoteAction(score, note, chord, out, insert);
+        const int octave = args.size() == 1 && args[0] >= '0' && args[0] <= '9' ? args[0] - '0' : -1;
+        handleNoteAction(score, note, chord, out, insert, octave);
     } else if (code == DELETE_SELECTION) {
         //! NotationInteraction::deleteSelection
         noteInputDeleteSelection(score);

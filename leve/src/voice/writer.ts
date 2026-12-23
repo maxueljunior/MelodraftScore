@@ -5,11 +5,11 @@ import type { StaffNote } from './staff';
 
 /** The score, as the writer needs it (main.ts). */
 export interface ScoreHands {
-  /** Does an action of the note input by its MuseScore code; false when it was not done. */
-  act(code: string): Promise<boolean>;
+  /** Does an action of the note input by its MuseScore code; false when it was not done. A note's takes its octave. */
+  act(code: string, args?: string): Promise<boolean>;
   /** The codes marked in the note input toolbar. */
   checked(): readonly string[];
-  /** The pitch of the note just written (a MIDI key's number), as it sounds. */
+  /** The pitch of the note selected, which is the one just written (a MIDI key's number); null when there is none. */
   pitch(): number | null;
   /** How many steps Undo has behind it. */
   place(): number;
@@ -31,10 +31,17 @@ export interface WriterEars {
   tookBack(notes: number): void;
   /** The last note went up or down, by this many lines and spaces. */
   moved(steps: number): void;
+  /** The notes go to another octave from now on. */
+  octave(octave: number): void;
 }
 
+/** The octaves one can work in, by the number MuseScore gives them: 4 begins at the middle C. */
+export const OCTAVES = { least: 1, usual: 4, most: 8 };
+/** The living staff has a treble clef, and as in print an 8 or a 15 at it when the octave is out of its reach.
+ *  @returns how many octaves higher than they are its notes are drawn */
+export const drawnUp = (octave: number): number => (octave < 4 ? 4 - octave : octave > 5 ? 5 - octave : 0);
+
 const LETTERS = 'CDEFGAB';
-const SEMITONES = [0, 2, 4, 5, 7, 9, 11];
 const NAMES = {
   pt: { C: 'dó', D: 'ré', E: 'mi', F: 'fá', G: 'sol', A: 'lá', B: 'si', R: 'pausa' },
   en: { C: 'C', D: 'D', E: 'E', F: 'F', G: 'G', A: 'A', B: 'B', R: 'rest' },
@@ -48,6 +55,10 @@ interface Said {
   duration: number;
   dots: number;
   triplet: boolean;
+  /** From it on the notes go to this octave; 0: no change. */
+  change: number;
+  /** A number, or one over (">") or under ("<") the one the notes go to; none: that one. */
+  octave: string;
 }
 
 /** One phrase written: how to take it back. */
@@ -55,19 +66,23 @@ interface Written {
   /** The steps Undo had before it. */
   from: number;
   notes: number;
+  /** The octave of its last note. */
+  at?: number;
   events: string[];
   /** Of "uma oitava acima": how far the last note went. */
   moved?: number;
+  /** Of "oitava cinco": where the notes went before, and where they go since. */
+  octaves?: [number, number];
 }
 
-/** "F#8.", "C_", "R4", "C2+E+G", "D8t". */
+/** "F#8.", "C_", "R4", "C2+E+G", "D8t", "C4@5", "B_@>". */
 export function parseNote(event: string): Said | null {
-  const match = /^([A-GR])([#b]?)(\d+|_)(\.?)((?:\+[A-G][#b]?)*)(t?)$/.exec(event);
+  const match = /^([A-GR])([#b]?)(\d+|_)(\.?)((?:\+[A-G][#b]?)*)(t?)(?:@([\d<>]))?$/.exec(event);
   if (!match) return null;
-  const [, letter, accidental, duration, dot, more, triplet] = match;
+  const [, letter, accidental, duration, dot, more, triplet, octave] = match;
   const rest = letter === 'R';
   const names = rest ? [] : [{ letter, accidental }, ...more.split('+').filter(Boolean).map((one) => ({ letter: one[0], accidental: one.slice(1) }))];
-  return { names: names as Said['names'], duration: duration === '_' ? 0 : Number(duration), dots: dot ? 1 : 0, triplet: !!triplet };
+  return { names: names as Said['names'], duration: duration === '_' ? 0 : Number(duration), dots: dot ? 1 : 0, triplet: !!triplet, change: 0, octave: octave ?? '' };
 }
 
 export class Writer {
@@ -77,10 +92,10 @@ export class Writer {
   /** The duration now, as the last note written has it. */
   private duration = 4;
   private dots = 0;
-  /** Where the last note went on the living staff: the next takes the nearest octave, as the score's does. */
-  private step = 6;
-  /** The pitch of the last note written, of a chord its first. */
-  private pitch: number | null = null;
+  /** Where the notes go: every one stays in this octave, but for those said to be of another. */
+  octave = OCTAVES.usual;
+  /** The octave of the last note written, of a chord its first. */
+  at = OCTAVES.usual;
   /** The steps Undo had with the last note written. */
   private written = 0;
   /** The score's changes as the last phrase left them: others since, and what was written is not ours to take back. */
@@ -95,6 +110,16 @@ export class Writer {
   /** Another score is shown: what was written before cannot be taken back from here. */
   forget(): void {
     this.phrases = [];
+  }
+
+  /** The notes go to this octave from now on. */
+  work(octave: number): void {
+    this.octave = Math.min(OCTAVES.most, Math.max(OCTAVES.least, octave));
+    this.told.octave(this.octave);
+  }
+
+  private octaveSaid(said: string): number {
+    return said === '>' ? this.octave + 1 : said === '<' ? this.octave - 1 : said ? Number(said) : this.octave;
   }
 
   /** Does what a phrase says.
@@ -123,17 +148,34 @@ export class Writer {
       await hands.goTo(Number(first.slice(6)));
       return true;
     }
-    if (first === '@up' || first === '@down') return this.octave(first);
+    if (first === '@up' || first === '@down') return this.move(first);
     if (first.startsWith('@fix:')) return this.fix(first.slice(5));
-    if (first.startsWith('@')) return true;
+    if (first.startsWith('@') && !first.startsWith('@octave:')) return true;
 
     const from = hands.place();
+    const before = this.octave;
+    // The notes, each with the change of octave said before it
+    let change = 0;
+    const said: Said[] = [];
+    for (const event of events) {
+      const one = parseNote(event);
+      if (event.startsWith('@octave:')) change = Number(event.slice(8));
+      else if (one) {
+        said.push({ ...one, change });
+        change = 0;
+      }
+    }
+    if (!said.length) {
+      this.work(change);
+      this.phrases.push({ from, notes: 0, events, octaves: [before, this.octave] });
+      return true;
+    }
     if (!hands.checked().includes('note-input') && !(await hands.act('note-input'))) return false;
     this.readDuration();
     let notes = 0;
-    const said = events.map(parseNote).filter((one) => !!one);
     for (let i = 0; i < said.length; i += 1) {
       const one = said[i];
+      if (one.change) this.work(one.change);
       // Three of a triplet share the time of two
       if (one.triplet && (i === 0 || !said[i - 1].triplet || notesOfTriplet(said, i) % 3 === 0)) {
         const each = one.duration || this.duration;
@@ -144,8 +186,9 @@ export class Writer {
       if (!(await this.note(one))) break;
       notes += 1;
     }
+    if (change) this.work(change);
     if (!notes) return false;
-    this.phrases.push({ from, notes, events });
+    this.phrases.push({ from, notes, at: this.at, events, octaves: this.octave === before ? undefined : [before, this.octave] });
     return true;
   }
 
@@ -176,10 +219,12 @@ export class Writer {
     } else {
       for (const [i, { letter, accidental }] of one.names.entries()) {
         if (accidental) await hands.act(accidental === '#' ? 'sharp' : 'flat');
-        const done = await hands.act(`${i ? 'chord' : 'note'}-${letter.toLowerCase()}`);
+        // (a chord goes up from its first note)
+        const octave = this.octaveSaid(one.octave);
+        const done = await (i ? hands.act(`chord-${letter.toLowerCase()}`) : hands.act(`note-${letter.toLowerCase()}`, String(octave)));
         if (!i && !done) return false;
         if (!i) {
-          this.pitch = hands.pitch();
+          this.at = octave;
           this.written = hands.place();
         }
         spots.push(await hands.spot());
@@ -191,36 +236,40 @@ export class Writer {
 
   private staffNote({ names }: Said): StaffNote {
     const texts = NAMES[this.lang];
+    let under = -Infinity;
     const steps = names.map(({ letter, accidental }, i) => {
-      const at = LETTERS.indexOf(letter);
-      // Where the score has it, as a treble clef shows it; a chord's go up from its first. All within reach of the staff
-      const pitch = i ? null : this.pitch;
-      let step = at - 2;
-      if (i) while (step <= this.step) step += 7;
+      // Where the score has it, as the clef here shows it; a chord's go up from its first. All within reach of the staff
+      let step = LETTERS.indexOf(letter) - 2;
+      if (i) while (step <= under) step += 7;
       else {
-        step += pitch === null ? 7 * Math.round((this.step - step) / 7) : 7 * (Math.round((pitch - SEMITONES[at]) / 12) - 5);
+        step += 7 * (this.at + drawnUp(this.octave) - 4);
         while (step > 13) step -= 7;
         while (step < -4) step += 7;
       }
-      this.step = step;
+      under = step;
       return { step, accidental };
     });
-    if (steps.length) this.step = steps[0].step;
+    // (a note of another octave says which)
+    const other = this.at === this.octave ? '' : ` ${this.at}`;
     return {
       steps,
       duration: this.duration,
       dots: this.dots,
-      word: names.length ? names.map(({ letter, accidental }) => texts[letter] + SIGNS[accidental]).join(' ') : texts.R,
+      word: names.length ? names.map(({ letter, accidental }) => texts[letter] + SIGNS[accidental]).join(' ') + other : texts.R,
     };
   }
 
-  /** Moves the last note; it is a phrase of its own, taken back by itself. */
-  private async octave(way: '@up' | '@down'): Promise<boolean> {
+  /** Moves the last note; it is a phrase of its own, taken back by itself. With no note to move, it is where the notes go that changes. */
+  private async move(way: '@up' | '@down'): Promise<boolean> {
     const { hands } = this;
+    const last = this.phrases.at(-1);
+    if (last ? !last.notes && !last.moved : hands.pitch() === null) {
+      return this.perform([`@octave:${this.octave + (way === '@up' ? 1 : -1)}`]);
+    }
     const from = hands.place();
     if (!(await hands.act(way === '@up' ? 'pitch-up-octave' : 'pitch-down-octave'))) return false;
-    this.pitch = hands.pitch();
     const moved = way === '@up' ? 7 : -7;
+    this.at += moved / 7;
     this.told.moved(moved);
     this.phrases.push({ from, notes: 0, events: [way], moved });
     return true;
@@ -240,8 +289,12 @@ export class Writer {
     const from = last ? last.from : this.hands.place() - 1;
     if (from < 0) return false;
     await this.undoTo(from);
-    if (last?.moved) this.told.moved(-last.moved);
-    else if (last) this.told.tookBack(last.notes);
+    // (unless it was changed by hand since)
+    if (last?.octaves && this.octave === last.octaves[1]) this.work(last.octaves[0]);
+    if (last?.moved) {
+      this.at -= last.moved / 7;
+      this.told.moved(-last.moved);
+    } else if (last?.notes) this.told.tookBack(last.notes);
     return true;
   }
 
@@ -249,20 +302,25 @@ export class Writer {
   private async fix(name: string): Promise<boolean> {
     const { hands } = this;
     const last = this.phrases.findLast((one) => one.notes);
-    const old = last && parseNote(last.events.at(-1)!);
+    const which = last?.events.findLastIndex((one) => !one.startsWith('@')) ?? -1;
+    const old = parseNote(last?.events[which] ?? '');
     if (!last || !old || old.names.length !== 1) return false;
     // (what moved it since goes too)
     this.phrases.length = this.phrases.indexOf(last) + 1;
     await this.undoTo(this.written - 1);
     this.readDuration();
-    const one: Said = { ...old, names: [{ letter: name[0], accidental: name.slice(1) as '' | '#' | 'b' }] };
+    const [said, octave] = name.split('@');
+    const one: Said = { ...old, names: [{ letter: said[0], accidental: said.slice(1) as '' | '#' | 'b' }] };
     const { accidental, letter } = one.names[0];
     if (accidental) await hands.act(accidental === '#' ? 'sharp' : 'flat');
-    if (!(await hands.act(`note-${letter.toLowerCase()}`))) return false;
-    this.pitch = hands.pitch();
+    // (in the octave it was in, if none is said)
+    const at = octave ? this.octaveSaid(octave) : (last.at ?? this.octave);
+    if (!(await hands.act(`note-${letter.toLowerCase()}`, String(at)))) return false;
+    this.at = at;
+    last.at = at;
     this.written = hands.place();
     this.told.fixed(this.staffNote(one), [await hands.spot()]);
-    last.events = [...last.events.slice(0, -1), last.events.at(-1)!.replace(/^[A-G][#b]?/, name)];
+    last.events = last.events.map((event, i) => (i === which ? event.replace(/^[A-G][#b]?/, said).replace(/(@.)?$/, (now) => (octave ? `@${octave}` : now)) : event));
     return true;
   }
 }

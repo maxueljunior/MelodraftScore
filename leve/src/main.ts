@@ -3436,7 +3436,7 @@ function setVoiceOpen(open: boolean): void {
   voiceLoading ??= import('./voice/panel').then(({ VoicePanel }) => {
     voice = new VoicePanel({
       hands: {
-        act: (code) => noteAction(code).then((result) => !!result?.done),
+        act: (code, args) => noteAction(code, args).then((result) => !!result?.done),
         checked: () => selectionShown?.bar?.checked ?? [],
         pitch: () => selectionShown?.piano?.[0][0] ?? null,
         place: () => current?.parts.index ?? 0,

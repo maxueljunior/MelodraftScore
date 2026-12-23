@@ -106,6 +106,14 @@ export class LivingStaff {
   private inked = 1;
   /** The pen's stroke: when it began. */
   private stroke = -Infinity;
+  /** The octave the notes go to: the step its C is drawn at, and what that runs to; the clef's 8 or 15; how much of it is seen, 0 to 1. */
+  private low = -2;
+  private lowTo = -2;
+  private mark = 0;
+  private lit = 0;
+  private litTo = 0;
+  /** The octave changed after the last note: the pen goes to it. */
+  private aimed = true;
 
   constructor(inks: StaffInks) {
     this.inks = inks;
@@ -139,6 +147,21 @@ export class LivingStaff {
   /** Draws only this much of the lines (0 to 1), from the left: the pen goes along at the end of them. */
   setInked(part: number): void {
     this.inked = clamp(part);
+    this.wake();
+  }
+
+  /** The octave the notes go to, lit across the staff; null before the first use.
+   *  @param low the step its C is drawn at
+   *  @param up how many octaves higher than they are the notes are drawn, which the clef says */
+  setOctave(low: number | null, up = 0): void {
+    this.litTo = low === null ? 0 : 1;
+    if (low !== null) {
+      // (what stands under a clef that changes would be read wrong: it goes on, as at the end of a line)
+      if (up !== this.mark && this.notes.length) this.count += Math.ceil(this.width / this.gap) + 1;
+      this.mark = up;
+      this.lowTo = low;
+      this.aimed = true;
+    }
     this.wake();
   }
 
@@ -266,6 +289,8 @@ export class LivingStaff {
     this.head += (this.count - this.head) * speed;
     this.spread += (this.spreadTo - this.spread) * speed;
     this.inset += (this.insetTo - this.inset) * (still ? 1 : 1 - Math.exp(-passed * 7));
+    this.low += (this.lowTo - this.low) * (still ? 1 : 1 - Math.exp(-passed * 9));
+    this.lit += (this.litTo - this.lit) * (still ? 1 : 1 - Math.exp(-passed * 7));
     for (const one of this.notes) one.steps.forEach((to, i) => (one.drawn[i] += (to.step - one.drawn[i]) * speed));
     this.notes = this.notes.filter((one) => (!one.left || now - one.left < 420) && this.xOf(one) > -this.gap);
 
@@ -280,7 +305,7 @@ export class LivingStaff {
     this.paint(now);
 
     const moving =
-      this.listening || this.inked < 1 || Math.abs(this.insetTo - this.inset) > 0.3 || Math.abs(this.spreadTo - this.spread) > 0.005 || this.thinking || this.queue.length || this.history.length || this.heat > 0.01 || Math.abs(this.count - this.head) > 0.002 ||
+      this.listening || this.inked < 1 || Math.abs(this.lowTo - this.low) > 0.01 || Math.abs(this.litTo - this.lit) > 0.01 || Math.abs(this.insetTo - this.inset) > 0.3 || Math.abs(this.spreadTo - this.spread) > 0.005 || this.thinking || this.queue.length || this.history.length || this.heat > 0.01 || Math.abs(this.count - this.head) > 0.002 ||
       now - this.stroke < 900 || this.notes.some((one) => one.left || now - one.born < 900 || (one.dried && now - one.dried < 1700));
     if (moving) this.wake();
     else this.before = 0;
@@ -296,6 +321,7 @@ export class LivingStaff {
     this.count += 1;
     this.lastWritten = now;
     this.stroke = now;
+    this.aimed = false;
     done(id);
   }
 
@@ -329,6 +355,7 @@ export class LivingStaff {
       this.paintInked(c, now);
       return;
     }
+    this.octave(c);
     // The lines. After the pen they are ink on paper; before it, strings
     const since = (now - this.stroke) / 1000;
     const pluck = still || since > 0.9 ? 0 : Math.exp(-since * 6) * space * 0.16;
@@ -393,6 +420,16 @@ export class LivingStaff {
     this.pen(c, now, since);
   }
 
+  /** Where the notes go: the seven places from its C to its B, as far as the pen. */
+  private octave(c: CanvasRenderingContext2D): void {
+    if (this.lit < 0.01) return;
+    const top = this.yOf(this.low + 6.5);
+    c.globalAlpha = 0.14 * this.lit;
+    c.fillStyle = this.inks.line;
+    c.fillRect(0, top, this.penX, this.yOf(this.low - 0.5) - top);
+    c.globalAlpha = 1;
+  }
+
   /** The lines end as a staff does. */
   private barline(c: CanvasRenderingContext2D, x: number): void {
     c.globalAlpha = 0.75;
@@ -451,6 +488,13 @@ export class LivingStaff {
   private clef(c: CanvasRenderingContext2D): void {
     c.fillStyle = this.inks.line;
     this.stamp(c, 'clef', this.space * 0.9, this.yOf(2));
+    if (!this.mark || !this.litTo) return;
+    // As in print: 8 at its foot, the notes sound an octave lower than a treble clef has them; at its head, higher
+    const { space, mark } = this;
+    c.font = `italic 700 ${space * 1.15}px 'Archivo Variable', Archivo, sans-serif`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(String(Math.abs(mark) * 7 + 1), space * 2.2, mark > 0 ? this.yOf(-4.6) : this.yOf(12.6));
   }
 
   /** The notes near the left edge go out under the clef. */
@@ -558,7 +602,7 @@ export class LivingStaff {
     const { space, inks } = this;
     const still = this.calm.matches;
     const last = this.notes.findLast((one) => !one.left);
-    const target = over ?? (last?.drawn.length ? this.yOf(last.drawn[0]) : this.yOf(4));
+    const target = over ?? (last?.drawn.length && !this.aimed ? this.yOf(last.drawn[0]) : this.yOf(this.litTo ? this.low + 3 : 4));
     let y = target;
     // (it lies down to reach the high notes, as a hand does)
     const high = Math.max(0, (this.yOf(6) - target) / (space / 2));

@@ -2,7 +2,9 @@
 // what should be written. Each line is "phrase => events". The events, one per note:
 //   C4 a quarter C, F#8 an eighth F sharp, Bb2 a half B flat, C4. dotted, C8t in a triplet, R4 a rest, C_ with the
 //   duration already chosen, C2+E+G a chord. Commands: @fix:F# (the last note becomes F sharp), @undo, @repeat,
-//   @goto:8, @play (from the selection), @start (the score from its start), @wait, @go, @up and @down (an octave).
+//   @goto:8, @play (from the selection), @start (the score from its start), @wait, @go, @up and @down (the last note, by an octave).
+//   Octaves: @octave:5 is where the notes go from now on; C_@5 a note of another one, and of the rest of its phrase; B_@> and
+//   B_@< one octave over and under where the notes go.
 // `treino` (tuning) is what the interpreter and the word lists were adjusted on; `prova` was only scored.
 const parse = (text) =>
   text.trim().split('\n').map((line) => {
@@ -320,5 +322,115 @@ D B B A A G = D_ B_ B_ A_ A_ G_
 eighth notes C C D D E E = C8 C8 D8 D8 E8 E8
 G E E, F D D = G_ E_ E_ F_ D_ D_
 G G G G eighth notes = G8 G8 G8 G8`);
+
+// Item L26c: the octave one works in, and a note of another. `oitava` was for adjusting; `oitava2` was only scored, with voices nothing
+// was adjusted on.
+FRASES.pt.oitava = list(`
+oitava cinco = @octave:5
+oitava do dó quatro = @octave:4
+na oitava do dó três = @octave:3
+dó cinco = @octave:5
+dó seis = @octave:6
+muda para a oitava seis = @octave:6
+quarta oitava = @octave:4
+coloca na oitava sétima do dó = @octave:7
+oitava do dó central = @octave:4
+vai para o dó três = @octave:3
+sobe para a oitava cinco = @octave:5
+si uma oitava acima = B_@>
+lá, uma oitava abaixo = A_@<
+dó agudo = C_@>
+fá sol lá grave = F_ G_ A_@<
+dó cinco, ré, mi = C_@5 D_@5 E_@5
+sol cinco = G_@5
+dó, ré, mi, fá, sol, lá, si, dó cinco = C_ D_ E_ F_ G_ A_ B_ C_@5
+oitava quatro, dó, ré, mi, fá = @octave:4 C_ D_ E_ F_
+dó quatro, dó, ré, mi, fá, sol = @octave:4 C_ D_ E_ F_ G_
+uma oitava acima, dó, ré, mi = C_@> D_@> E_@>
+si bemol cinco, colcheia = Bb8@5
+fá sustenido quatro, sol, lá = F#_@4 G_@4 A_@4
+não, era si uma oitava acima = @fix:B@>
+mínima dó cinco = C2@5
+lá, si, dó cinco, si quatro = A_ B_ C_@5 B_@4
+dó ré mi, oitava cinco, fá sol = C_ D_ E_ @octave:5 F_ G_
+sol sol, na oitava do dó três, mi mi colcheias = G8 G8 @octave:3 E8 E8
+lá si, muda para a oitava cinco, dó ré = A_ B_ @octave:5 C_ D_
+três colcheias, dó ré mi = C8 D8 E8
+dó ré mi, três colcheias fá sol lá = C_ D_ E_ F8 G8 A8
+sol sustenido, lá sustenido, si sustenido = G#_ A#_ B#_
+ré sustenido, mi sustenido, colcheias = D#8 E#8
+mi uma oitava acima = E_@>`);
+FRASES.pt.oitava2 = list(`
+oitava três = @octave:3
+oitava do dó seis = @octave:6
+dó quatro = @octave:4
+troca para a oitava quatro = @octave:4
+quinta oitava = @octave:5
+escreve na oitava cinco = @octave:5
+volta para a oitava quatro = @octave:4
+muda para o dó cinco = @octave:5
+oitava dois = @octave:2
+sol uma oitava acima = G_@>
+mi uma oitava abaixo = E_@<
+ré cinco = D_@5
+mi cinco, fá, sol = E_@5 F_@5 G_@5
+sol, lá, si, dó cinco, ré, mi = G_ A_ B_ C_@5 D_@5 E_@5
+dó três, dó, mi, sol = @octave:3 C_ E_ G_
+oitava cinco, sol, fá, mi, ré = @octave:5 G_ F_ E_ D_
+lá bemol três = Ab_@3
+sol grave = G_@<
+mi agudo, semínima = E4@>
+colcheias dó ré mi fá sol lá si dó cinco = C8 D8 E8 F8 G8 A8 B8 C8@5
+não, era dó cinco = @fix:C@5
+ré cinco, colcheia, si quatro, colcheia = D8@5 B8@4
+fá sustenido uma oitava acima = F#_@>
+semínima lá, mínima dó cinco = A4 C2@5
+mi fá sol, oitava cinco, dó ré = E_ F_ G_ @octave:5 C_ D_
+dó si lá, na oitava três, sol fá = C_ B_ A_ @octave:3 G_ F_
+colcheias sol lá, oitava do dó seis, dó dó = G8 A8 @octave:6 C8 C8`);
+FRASES.en.oitava = list(`
+octave five = @octave:5
+C four = @octave:4
+C five = @octave:5
+go to octave three = @octave:3
+in octave six = @octave:6
+fourth octave = @octave:4
+middle C octave = @octave:4
+B an octave up = B_@>
+A, an octave lower = A_@<
+high C = C_@>
+low G = G_@<
+C five, D, E = C_@5 D_@5 E_@5
+G five = G_@5
+C, D, E, F, G, A, B, C five = C_ D_ E_ F_ G_ A_ B_ C_@5
+octave four, C, D, E, F = @octave:4 C_ D_ E_ F_
+B flat five, eighth note = Bb8@5
+F sharp four, G, A = F#_@4 G_@4 A_@4
+no, it was B an octave up = @fix:B@>
+half note C five = C2@5
+A, B, C five, B four = A_ B_ C_@5 B_@4
+three eighth notes, C D E = C8 D8 E8
+C D E, octave five, F G = C_ D_ E_ @octave:5 F_ G_
+A B, go to octave five, C D = A_ B_ @octave:5 C_ D_`);
+FRASES.en.oitava2 = list(`
+octave three = @octave:3
+C six = @octave:6
+go to octave four = @octave:4
+fifth octave = @octave:5
+go back to octave four = @octave:4
+G an octave up = G_@>
+E an octave down = E_@<
+D five = D_@5
+E five, F, G = E_@5 F_@5 G_@5
+G, A, B, C five, D, E = G_ A_ B_ C_@5 D_@5 E_@5
+octave five, G, F, E, D = @octave:5 G_ F_ E_ D_
+A flat three = Ab_@3
+low A = A_@<
+eighth notes C D E F G A B C five = C8 D8 E8 F8 G8 A8 B8 C8@5
+no, C five = @fix:C@5
+F sharp an octave up = F#_@>
+quarter note A, half note C five = A4 C2@5
+E F G, octave five, C D = E_ F_ G_ @octave:5 C_ D_
+C B A, in octave three, G F = C_ B_ A_ @octave:3 G_ F_`);
 
 if (import.meta.url === `file://${process.argv[1]}`) console.log(JSON.stringify(FRASES));

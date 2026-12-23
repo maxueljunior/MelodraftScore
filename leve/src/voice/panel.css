@@ -9,6 +9,8 @@
   --pen: 0.58;
   --mic: 84px;
   --mic-at: 116px;
+  /* The octave's buttons, before the staff */
+  --side: 84px;
   /* The words of the first use */
   --beside: 408px;
   --level: 0;
@@ -29,10 +31,45 @@
 }
 .speech-staff {
   position: absolute;
-  inset: 0;
-  width: 100%;
+  inset: 0 0 auto auto;
+  width: calc(100% - var(--side));
   height: var(--staff-h);
   pointer-events: none;
+}
+/* The octave the notes go to: the higher one up, the lower one down, as on the staff beside it */
+.speech-octave {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--staff-h) * var(--middle));
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: var(--side);
+  translate: 0 -50%;
+}
+.speech-octave p {
+  display: grid;
+  justify-items: center;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.speech-octave span {
+  color: var(--on-jacket-soft);
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+.speech-octave b {
+  font-size: calc(18px * var(--ui-scale, 1));
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+  font-variant-numeric: tabular-nums;
+}
+.speech-octave [data-octave] {
+  color: var(--on-jacket);
+}
+.speech-octave [aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
 }
 .speech-bar {
   position: absolute;
@@ -143,7 +180,7 @@
 .speech-hint {
   /* (from the pen to the word under the microphone) */
   right: calc(var(--mic-at) * 1.75);
-  left: calc((100% - var(--mic-at)) * var(--pen) + 6px);
+  left: calc(var(--side) + (100% - var(--side) - var(--mic-at)) * var(--pen) + 6px);
   color: var(--on-jacket-soft);
   font-size: calc(14px * var(--ui-scale, 1));
   text-align: center;
@@ -218,7 +255,7 @@
 }
 @media (hover: hover) {
   .speech-lang button:hover,
-  .speech-tool:hover,
+  .speech-tool:not([aria-disabled='true']):hover,
   .speech-second:hover {
     background: var(--on-jacket);
     color: var(--jacket);
@@ -250,11 +287,14 @@
 .speech[data-state='failed'] .speech-load {
   display: grid;
 }
-.speech:is([data-state='intro'], [data-state='loading'], [data-state='failed']) :is(.speech-use, .speech-hint),
+.speech:is([data-state='intro'], [data-state='loading'], [data-state='failed']) :is(.speech-use, .speech-hint, .speech-octave),
 .speech[data-state='loading'] [data-do='again'],
 .speech[data-state='failed'] .speech-meter,
 .speech:is([data-state='loading'], [data-state='failed']) [data-do='help'] {
   display: none;
+}
+.speech:is([data-state='intro'], [data-state='loading'], [data-state='failed']) {
+  --side: 0px;
 }
 .speech:is([data-state='intro'], [data-state='loading'], [data-state='failed']) .speech-bar {
   left: calc(100% - var(--beside) + 24px);
@@ -347,6 +387,21 @@
     --pen: 0.64;
     --mic: 72px;
     --mic-at: 60px;
+    --side: 0px;
+  }
+  /* (no room beside the staff: in the bar, after the languages, where the pen does not reach) */
+  .speech-octave {
+    top: 4px;
+    left: calc(var(--hit) * 2 + 6px);
+    flex-direction: row-reverse;
+    width: auto;
+    translate: none;
+  }
+  .speech-octave span {
+    display: none;
+  }
+  .speech-octave b {
+    font-size: calc(16px * var(--ui-scale, 1));
   }
   .speech:is([data-state='on'], [data-state='off'], [data-state='problem']) {
     min-height: calc(var(--staff-h) + 26px);
@@ -358,7 +413,7 @@
   .speech-lang {
     margin-right: 0;
   }
-  .speech-tool[data-do='close'] {
+  .speech-tool[data-do='help'] {
     margin-left: auto;
   }
   /* What can be said has a line of its own, under the notes' words */
@@ -406,6 +461,16 @@
     --mic: 60px;
     --mic-at: 238px;
     --beside: 420px;
+    --side: 64px;
+  }
+  .speech-octave {
+    top: 50%;
+  }
+  .speech-octave span {
+    display: none;
+  }
+  .speech-octave b {
+    font-size: calc(16px * var(--ui-scale, 1));
   }
   .speech-bar {
     left: calc(100% - 190px);

@@ -12,13 +12,15 @@ HINT = dict(
     en=' Dictating sheet music: whole note, half note, quarter note, eighth notes, sixteenth notes, dotted, C, D, E, F, G, A, B, sharp, flat, rest, triplet, chord, measure, beat.',
 )
 words = json.load(sys.stdin)
-forms = lambda word: sorted({word, word.capitalize(), *([word.upper()] if len(word) == 1 else [])})
+# (Whisper would rather write "dó 5" than "dó cinco"; one is left out, an article too)
+DIGITS = dict(pt='dois três quatro cinco seis sete oito'.split(), en='two three four five six seven eight'.split())
+forms = lambda word, lang: sorted({word, word.capitalize(), *([word.upper()] if len(word) == 1 else [])}) + [str(n) for n, name in enumerate(DIGITS[lang], 2) if name == word]
 out = dict(
     end=token('<|endoftext|>'),
     breaks=[ids(',')[0], ids('.')[0]],
     start={lang: [token('<|startoftranscript|>'), token(f'<|{lang}|>'), token('<|transcribe|>'), token('<|notimestamps|>')] for lang in HINT},
     hint={lang: [token('<|startofprev|>'), *ids(text)] for lang, text in HINT.items()},
-    words={lang: {word: [ids(' ' + form) for form in forms(word)] for word in words[lang]} for lang in words},
+    words={lang: {word: [ids(' ' + form) for form in forms(word, lang)] for word in words[lang]} for lang in words},
 )
 here = os.path.dirname(os.path.abspath(__file__))
 with open(f'{here}/../../../leve/src/voice/pieces.json', 'w') as file:

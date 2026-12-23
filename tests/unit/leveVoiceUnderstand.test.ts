@@ -25,3 +25,26 @@ test('the score is asked for by its name too, and plays from its start', () => {
   expect(understand('toca desde aqui', 'pt')).toEqual(['@play']);
   expect(understand('play from here', 'en')).toEqual(['@play']);
 });
+
+// Item L26c: the octave
+test('a phrase says the octave of its notes, of one note, or of all from there on', () => {
+  const pt = (text: string): string => understand(text, 'pt').join(' ');
+  // As the recognizer writes it, or a general one
+  expect(pt('dó 5')).toBe('@octave:5');
+  expect(pt('lá, si, dó 5')).toBe('A_ B_ C_@5');
+  expect(pt('dó, ré, oitava 3, mi')).toBe('C_ D_ @octave:3 E_');
+  expect(pt('dó central')).toBe('@octave:4');
+  expect(pt('muda para o dó cinco')).toBe('@octave:5');
+  // "Mi uma" sounds like "mínima"; with a note before, it is one
+  expect(pt('mínima oitava abaixo')).toBe('E_@<');
+  expect(pt('não era mínima oitava acima')).toBe('@fix:E@>');
+  // A number of notes is no octave
+  expect(pt('três colcheias dó ré mi')).toBe('C8 D8 E8');
+  expect(pt('sol três colcheias lá si dó')).toBe('G_ A8 B8 C8');
+  expect(pt('dó de dois tempos')).toBe('C2');
+  expect(understand('c d e octave five f g', 'en')).toEqual(['C_', 'D_', 'E_', '@octave:5', 'F_', 'G_']);
+  expect(understand('b an octave up', 'en')).toEqual(['B_@>']);
+  expect(understand('g in octave up', 'en')).toEqual(['G_@>']);
+  expect(understand('eight notes c d', 'en')).toEqual(['C8', 'D8']);
+  expect(understand('middle c', 'en')).toEqual(['@octave:4']);
+});

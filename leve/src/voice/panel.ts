@@ -13,7 +13,7 @@ import { isMusic } from './talk';
 import { filled, sayings, voiceTexts } from './texts';
 import { understand } from './understand';
 import type { FromWorker, ModelIndex, ToWorker, VoiceSize } from './whisper.worker';
-import { Writer, type ScoreHands } from './writer';
+import { drawnUp, OCTAVES, Writer, type ScoreHands } from './writer';
 
 export interface VoiceHost {
   hands: Omit<ScoreHands, 'spot'>;
@@ -30,6 +30,8 @@ interface Kept {
   spoken?: 'pt' | 'en';
   /** How many of the tips were shown. */
   taught?: number;
+  /** The octave the notes go to. */
+  octave?: number;
 }
 
 export const VOICE_STORE = 'leve.voice';
@@ -62,7 +64,11 @@ export class VoicePanel {
   private readonly sizes: Partial<Record<VoiceSize, ModelIndex>> = {};
   /** The phrase being understood, its number, and the ones before it still being written. */
   private phrase = 0;
-  private readonly waiting = new Map<number, { ended: boolean; heard?: Extract<FromWorker, { type: 'heard' }>['heard'] }>();
+  /** How many times the octave's buttons were used: their number among what waits, under 0. */
+  private turn = 0;
+  private readonly waiting = new Map<number, { ended: boolean; heard?: Extract<FromWorker, { type: 'heard' }>['heard']; octave?: number }>();
+  /** The octave asked for by the buttons: what was said before it is still written in the one before. */
+  private asking: number | null = null;
   private writing: Promise<void> = Promise.resolve();
   private pendingWrites = 0;
   private quietSince = 0;
@@ -111,6 +117,11 @@ export class VoicePanel {
           <p class="speech-state"></p>
         </div>
       </div>
+      <div class="speech-octave" role="group" aria-label="${texts.octave}">
+        <button class="speech-tool" type="button" data-octave="1" title="${texts.octaveUp}" aria-label="${texts.octaveUp}">${icon('octup')}</button>
+        <p><span>${texts.octave}</span> <b></b></p>
+        <button class="speech-tool" type="button" data-octave="-1" title="${texts.octaveDown}" aria-label="${texts.octaveDown}">${icon('octdown')}</button>
+      </div>
       <p class="speech-hint"></p>
       <p class="speech-said" role="status"></p>
       <div class="speech-help" id="speech-help" popover></div>`;
@@ -142,8 +153,24 @@ export class VoicePanel {
         },
         tookBack: (notes) => this.staff.undo(notes),
         moved: (steps) => this.staff.move(steps),
+        octave: (octave) => {
+          this.keep({ octave });
+          this.octave();
+        },
       },
     );
+    this.writer.octave = Math.min(OCTAVES.most, Math.max(OCTAVES.least, Math.round(Number(kept().octave)) || OCTAVES.usual));
+    this.find('.speech-octave').addEventListener('click', (event) => {
+      const by = Number((event.target as HTMLElement).closest<HTMLElement>('[data-octave]')?.dataset.octave);
+      const to = (this.asking ?? this.writer.octave) + by;
+      if (!by || to < OCTAVES.least || to > OCTAVES.most) return;
+      this.asking = to;
+      this.octave();
+      this.announce(filled(texts.octaveNow, { octave: to }));
+      this.turn += 1;
+      this.waiting.set(-this.turn, { ended: true, octave: to });
+      this.next();
+    });
 
     this.find('.speech-lang').addEventListener('click', (event) => {
       const spoken = (event.target as HTMLElement).closest<HTMLElement>('[data-spoken]')?.dataset.spoken as 'pt' | 'en' | undefined;
@@ -243,6 +270,18 @@ export class VoicePanel {
     this.find('.speech-size').textContent = this.about && spoken === 'en' ? `${this.about} ${texts.trying}` : this.about;
   }
 
+  /** The octave the notes go to, said beside the staff and lit across it. */
+  private octave(): void {
+    const octave = this.asking ?? this.writer.octave;
+    this.find('.speech-octave b').textContent = filled(this.texts.octaveName, { octave });
+    for (const button of this.el.querySelectorAll<HTMLElement>('[data-octave]'))
+      button.setAttribute('aria-disabled', String(octave === (button.dataset.octave === '1' ? OCTAVES.most : OCTAVES.least)));
+    const first = this.state === 'intro' || this.state === 'loading' || this.state === 'failed';
+    const written = this.writer.octave;
+    const up = drawnUp(written);
+    this.staff.setOctave(first ? null : (written + up - 4) * 7 - 2, up);
+  }
+
   // ---- The shapes of the band
 
   private show(state: State, title = '', text = ''): void {
@@ -257,6 +296,7 @@ export class VoicePanel {
     mic.title = on ? texts.micOff : texts.micOn;
     this.staff.setListening(on || state === 'intro');
     this.lay();
+    this.octave();
     if (state === 'on' || state === 'off' || state === 'problem') {
       this.say(title || (on ? texts.listening : texts.off));
       this.hint(text || (on ? texts.listeningHint : texts.offHint), !text || text === texts.playing);
@@ -417,6 +457,8 @@ export class VoicePanel {
     this.worker = null;
     this.ready = false;
     this.waiting.clear();
+    if (this.asking !== null) this.writer.work(this.asking);
+    this.asking = null;
     this.staff.setThinking(false);
     this.quiet();
     this.show('failed');
@@ -562,9 +604,16 @@ export class VoicePanel {
 
   /** Writes the phrases understood, in the order they were said. */
   private next(): void {
-    for (const [id, { ended, heard }] of this.waiting) {
-      if (!ended || heard === undefined) return;
+    for (const [id, { ended, heard, octave }] of this.waiting) {
+      if (!ended || (heard === undefined && !octave)) return;
       this.waiting.delete(id);
+      if (octave) {
+        this.writing = this.writing.then(() => {
+          if (this.asking === octave) this.asking = null;
+          this.writer.work(octave);
+        });
+        continue;
+      }
       const { spoken } = this;
       this.pendingWrites += 1;
       this.writing = this.writing
@@ -579,6 +628,7 @@ export class VoicePanel {
           this.spots = [];
           const many = events.filter((event) => !event.startsWith('@')).length;
           const seen = !many || this.staff.expect(many);
+          const before = this.writer.octave;
           const did = await this.writer.write(events);
           this.phraseIsIn(await placesOf(this.spots, this.host.pages).catch(() => []));
           const { texts } = this;
@@ -586,13 +636,18 @@ export class VoicePanel {
           else if (this.notes.length) {
             // (the words are under the notes already: the line teaches what to say next, the first times)
             this.tell(filled(events[0].startsWith('@fix') ? texts.fixed : texts.wrote, { notes: this.notes.join(', ') }));
+            // (a note of another octave: the next phrase goes back to the one worked in)
+            const { at, octave } = this.writer;
+            const stay = at !== octave && sayings(spoken).octaves[at - 1];
             const taught = kept().taught ?? 0;
-            const tip = taught < texts.tips.length ? filled(texts.tips[taught], sayings(spoken).say) : '';
-            if (tip) this.keep({ taught: taught + 1 });
+            const tip = stay ? filled(texts.octaveStay, { say: stay }) : taught < texts.tips.length ? filled(texts.tips[taught], sayings(spoken).say) : '';
+            if (tip && !stay) this.keep({ taught: taught + 1 });
             // (a phrase longer than the staff, as on a phone: its words are read here)
             if (!seen) this.hint(this.notes.join(' '), false, 4000, tip);
             else if (tip) this.hint(tip, false, 7000);
-          } else if (events[0] === '@undo') this.announce(texts.undone);
+          } else if (this.writer.octave !== before) this.announce(filled(texts.octaveNow, { octave: this.writer.octave }));
+          else if (events[0] === '@undo') this.announce(texts.undone);
+          else if (events[0].startsWith('@octave:')) this.announce(filled(texts.octaveNow, { octave: this.writer.octave }));
           else if (events[0].startsWith('@goto:')) this.announce(filled(texts.went, { measure: events[0].slice(6) }));
           else if (events[0] === '@up' || events[0] === '@down') this.announce(events[0] === '@up' ? texts.up : texts.down);
         })

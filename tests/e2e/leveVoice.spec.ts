@@ -25,7 +25,7 @@ test.skip(!ready, 'the recognizer is not in dist-leve/voice');
 
 type Say = { say(audio: string): Promise<number>; micFails?: string; micOpen(): boolean };
 /** A recognizer that hears at once what the test tells it, for what does not depend on hearing well. */
-type Told = { hears: string; holds?: boolean; kept?: boolean };
+type Told = { hears: string; holds?: boolean; kept?: boolean; takes?: number };
 const quick = (): void => {
   const own = window as unknown as Told;
   const Real = window.Worker;
@@ -40,7 +40,7 @@ const quick = (): void => {
     postMessage(message: { type: string; id: number }): void {
       const tell = (data: unknown, after: number): void => void setTimeout(() => this.onmessage?.({ data }), after);
       const text = own.hears;
-      if (message.type === 'hear') tell({ type: 'heard', id: message.id, heard: { music: [{ text, score: 0, count: 5 }], free: { text, score: 0, count: 5 } } }, 50);
+      if (message.type === 'hear') tell({ type: 'heard', id: message.id, heard: { music: [{ text, score: 0, count: 5 }], free: { text, score: 0, count: 5 } } }, own.takes ?? 50);
       if (message.type !== 'load') return;
       tell({ type: 'progress', loaded: 9e7, size: 225e6, kept: own.kept }, 50);
       const open = (): void => (own.holds ? void setTimeout(open, 50) : tell({ type: 'ready', threads: 1 }, 50));
@@ -119,14 +119,15 @@ test('a scale is dictated, its last note put right, talk writes nothing, and the
 
   await say(page, 'escala');
   await expect(told(page)).toHaveText('Escrito: dó, ré, mi, fá, sol, lá, si, dó', { timeout: 30_000 });
-  await expect(status(page)).toContainText('Altura: C6; Duração: Semínima; Voz: 1; Compasso: 2; Batida: 4');
+  // (all in the octave of the middle C, the last one too)
+  await expect(status(page)).toContainText('Altura: C4; Duração: Semínima; Voz: 1; Compasso: 2; Batida: 4');
   // The notes go to the score and leave nothing over it
   await expect(page.locator('.speech-ink')).toHaveCount(8);
   await expect(page.locator('.speech-ink, .speech-flight')).toHaveCount(0);
 
   await say(page, 'nao-era-fa-sustenido');
   await expect(told(page)).toHaveText('Corrigido: fá♯', { timeout: 30_000 });
-  await expect(status(page)).toContainText('Altura: F♯5; Duração: Semínima; Voz: 1; Compasso: 2; Batida: 4');
+  await expect(status(page)).toContainText('Altura: F♯4; Duração: Semínima; Voz: 1; Compasso: 2; Batida: 4');
 
   await say(page, 'conversa');
   await expect(told(page)).toHaveText('Não ouvi notas nessa frase.', { timeout: 30_000 });
@@ -196,7 +197,7 @@ test('with reduced motion nothing flies, and the note is written all the same', 
     new MutationObserver((all) => all.forEach(({ addedNodes }) => addedNodes.forEach((one) => (seen.flew += (one as Element).classList?.contains('speech-flight') ? 1 : 0)))).observe(document.body, { childList: true });
   });
   await say(page, 'escala');
-  await expect(status(page)).toContainText('Altura: C6; Duração: Semínima; Voz: 1; Compasso: 2; Batida: 4', { timeout: 30_000 });
+  await expect(status(page)).toContainText('Altura: C4; Duração: Semínima; Voz: 1; Compasso: 2; Batida: 4', { timeout: 30_000 });
   expect(await page.evaluate(() => (window as unknown as { flew: number }).flew)).toBe(0);
   expect(wrong).toEqual([]);
   await close();
@@ -214,15 +215,15 @@ test('the last note goes up an octave and is put right, the staff says so, and t
   await expect(page.locator('.speech-hint')).toHaveText('Errou? Diga “apaga isso”.');
   await dictate('uma oitava acima');
   await expect(told(page)).toHaveText('Uma oitava acima');
-  await expect(status(page)).toContainText('Altura: E6;');
+  await expect(status(page)).toContainText('Altura: E5;');
   await dictate('não era fá');
   await expect(told(page)).toHaveText('Corrigido: fá');
-  await expect(status(page)).toContainText('Altura: F5; Duração: Semínima; Voz: 1; Compasso: 1; Batida: 3');
+  await expect(status(page)).toContainText('Altura: F4; Duração: Semínima; Voz: 1; Compasso: 1; Batida: 3');
   await dictate('uma oitava acima');
-  await expect(status(page)).toContainText('Altura: F6;');
+  await expect(status(page)).toContainText('Altura: F5;');
   await dictate('apaga isso');
   await expect(told(page)).toHaveText('Frase desfeita');
-  await expect(status(page)).toContainText('Altura: F5;');
+  await expect(status(page)).toContainText('Altura: F4;');
 
   // While the score plays the microphone is off, or it would hear it
   await page.keyboard.press('Escape');
@@ -233,6 +234,60 @@ test('the last note goes up an octave and is put right, the staff says so, and t
   expect(await page.evaluate(() => (window as unknown as Say).micOpen())).toBe(false);
   await page.getByRole('button', { name: 'Pausar' }).first().click();
   await expect(page.locator('#speech')).toHaveAttribute('data-state', 'on');
+  expect(wrong).toEqual([]);
+  await close();
+});
+
+test('the octave one works in is always in sight, changes by voice and by hand, and holds every note', async () => {
+  const { page, wrong, close } = await band({}, quick);
+  const octave = page.locator('.speech-octave');
+  await expect(octave).toBeHidden();
+  await start(page);
+  await expect(octave).toContainText('dó 4');
+  const dictate = async (text: string): Promise<void> => {
+    await page.evaluate((one) => void ((window as unknown as Told).hears = one), text);
+    await say(page, 'apaga-isso');
+  };
+  await dictate('dó si');
+  await expect(told(page)).toHaveText('Escrito: dó, si');
+  await expect(status(page)).toContainText('Altura: B4;');
+  await dictate('si uma oitava acima');
+  await expect(told(page)).toHaveText('Escrito: si 5');
+  await expect(status(page)).toContainText('Altura: B5;');
+  await expect(page.locator('.speech-hint')).toHaveText('Para seguir nessa oitava, diga “oitava cinco”.');
+  // (that note alone)
+  await dictate('dó ré');
+  await expect(status(page)).toContainText('Altura: D4;');
+  await dictate('oitava cinco');
+  await expect(told(page)).toHaveText('As notas vão do dó 5 ao si 5.');
+  await expect(octave).toContainText('dó 5');
+  await dictate('dó ré oitava três mi fá');
+  await expect(octave).toContainText('dó 3');
+  await expect(status(page)).toContainText('Altura: F3; Duração: Semínima; Voz: 1; Compasso: 3; Batida: 1');
+  await dictate('apaga isso');
+  await expect(octave).toContainText('dó 5');
+  await expect(status(page)).toContainText('Altura: D4;');
+
+  // By hand: what was said before the button is still of the octave before
+  await page.evaluate(() => void ((window as unknown as Told).takes = 2500));
+  await dictate('sol');
+  await expect(page.locator('.speech-state')).toHaveText('Escrevendo');
+  await page.getByRole('button', { name: 'Oitava mais aguda' }).click();
+  await expect(octave).toContainText('dó 6');
+  await expect(told(page)).toHaveText('Escrito: sol');
+  await expect(status(page)).toContainText('Altura: G5;');
+  await dictate('sol');
+  await expect(status(page)).toContainText('Altura: G6;');
+
+  // It ends where the notes do, and is kept for the next visit
+  const higher = page.getByRole('button', { name: 'Oitava mais aguda' });
+  await higher.click();
+  await higher.click();
+  await expect(octave).toContainText('dó 8');
+  await expect(higher).toHaveAttribute('aria-disabled', 'true');
+  await higher.click({ force: true });
+  await expect(octave).toContainText('dó 8');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('leve.voice')!).octave)).toBe(8);
   expect(wrong).toEqual([]);
   await close();
 });
