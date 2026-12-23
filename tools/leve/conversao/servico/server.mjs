@@ -19,6 +19,7 @@
 //   GET    /totals           the sums of each day, for who has the token (L28b, totals.mjs)
 //   POST   /feedback         what went wrong with a converted score, in words (L23g, feedback.mjs)
 //   GET    /feedback         the feedback kept, with the token of the service (respostas.mjs)
+//   *      /feedback/files/  the file and the score of who chose to send them too (L30, feedbackFiles.mjs)
 //
 // Errors answer { error: <code>, message, ... } (files.mjs). Nothing is logged about who asked or what was sent: only
 // the engine, the result, the time and the memory of each conversion.
@@ -31,7 +32,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addressKeyer, clientAddress, deviceKeyer } from './address.mjs';
 import { ENGINES, SOURCE_URL, settings as readSettings } from './config.mjs';
-import { Feedback, MAX_TEXT, feedbackRecord } from './feedback.mjs';
+import { Feedback, MAX_TEXT, asksToSendFiles, feedbackRecord } from './feedback.mjs';
+import { CODE_ONLY, FILE_NAME, FeedbackFiles } from './feedbackFiles.mjs';
 import { ServiceError, checkFiles, chooseEngine, contentDisposition, parseMultipart, resultName } from './files.mjs';
 import { Progress } from './progress.mjs';
 import { Jobs } from './queue.mjs';
@@ -151,6 +153,8 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
     // a waiting job nobody asked about for abandonS is dropped by the line: its files go with it (L23s)
     jobs.onAbandoned = job => { discard(job.dir); };
     const feedback = new Feedback(s);
+    const feedbackFiles = new FeedbackFiles(s, { log, now: () => jobs.now() });
+    void feedbackFiles.sweep(); // (what passed its time while the service was off)
     const totals = new Totals(s, { log, now: () => jobs.now() });
     jobs.onFinished = job => totals.ended(job);
     const keyOf = addressKeyer();
@@ -218,7 +222,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             per_address: { at_once: l.activePerAddress, jobs_per_day: l.dailyJobs, units_per_day: l.dailyUnits },
             queue_max: l.queueMax,
             at_once: s.atOnce,
-            feedback: { max_chars: MAX_TEXT, per_day: s.feedback.perAddress },
+            feedback: { max_chars: MAX_TEXT, per_day: s.feedback.perAddress, files: feedbackFiles.limits() },
             progress: true, // (L27: a running job says how far it is)
             seconds: { start: s.speed.startS, homr_page: s.speed.homrPageS, audiveris_page: s.speed.audiverisPageS,
                 transkun_per_audio_second: s.speed.transkunFactor, mt3_per_audio_second: s.speed.mt3Factor,
@@ -459,11 +463,43 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         });
     }
 
+    // Item L30: the file and the score of one code (feedbackFiles.mjs)
+    async function filesOf(req, res, code, name) {
+        if (req.method === 'POST' && !name) {
+            const read = async () => parseMultipart(await readBody(req, s.feedback.files.bodyMaxBytes, s.slowUpload), req.headers['content-type']);
+            const kept = await feedbackFiles.receive(code, Number(req.headers['content-length']), read).catch(async e => {
+                // (what is still coming is let go by for a moment: refused in the middle, the person would only see a
+                // connection that broke, and not why)
+                if (!req.complete && !req.destroyed) {
+                    await new Promise(go => { req.on('end', go).on('close', go).on('error', go).resume(); setTimeout(go, 5000).unref(); });
+                }
+                throw e;
+            });
+            log('feedback files kept');
+            return json(req, res, 201, kept);
+        }
+        // Who has no token doesn't know what is here
+        const file = feedback.reader(req.headers.authorization) && (name ? feedbackFiles.find(code, name) : req.method === 'DELETE');
+        if (!file) throw new ServiceError(404, 'not_found', 'Not found.');
+        if (req.method === 'DELETE' && !name) {
+            const gone = [await feedbackFiles.remove(code), await feedback.drop(code)];
+            if (!gone.some(Boolean)) throw new ServiceError(404, 'not_found', 'There is nothing with this code.');
+            log('feedback deleted, as asked');
+            return json(req, res, 200, { arquivos: gone[0], texto: gone[1] });
+        }
+        if (req.method !== 'GET') throw new ServiceError(404, 'not_found', 'Not found.');
+        res.writeHead(200, headers(req, { 'Content-Type': 'application/octet-stream', 'Content-Length': file.bytes, 'Content-Disposition': contentDisposition(name) }));
+        const stream = fs.createReadStream(file.path);
+        stream.on('error', () => res.destroy());
+        res.on('close', () => stream.destroy());
+        stream.pipe(res);
+    }
+
     async function handle(req, res) {
         const url = URL.parse(req.url, 'http://service');
         if (!url) throw new ServiceError(404, 'not_found', 'Not found.');
         const who = clientAddress(req.socket.remoteAddress, req.headers, s.tunnel);
-        if (!who.local) brake(keyOf(who.address), url.pathname === '/jobs' && req.method === 'POST');
+        if (!who.local) brake(keyOf(who.address), (url.pathname === '/jobs' || url.pathname.startsWith('/feedback/')) && req.method === 'POST');
         if (url.pathname === '/health' && req.method === 'GET') {
             return json(req, res, 200, jobs.recent('health', () => ({ ok: true, queued: jobs.waiting().length, running: jobs.running.length, ...jobs.lanes() })).value);
         }
@@ -498,15 +534,27 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             const key = keyOf(who.address);
             feedback.admit(key);
             if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) throw new ServiceError(415, 'bad_request', 'Send the feedback as JSON.');
-            await feedback.save(key, feedbackRecord(await readBody(req, s.feedback.bodyMaxBytes)));
+            const body = await readBody(req, s.feedback.bodyMaxBytes);
+            const record = feedbackRecord(body);
+            // (L30: a code only for who asked to send the file, and only when there is room for one)
+            const asked = asksToSendFiles(body);
+            const code = asked && feedbackFiles.limits() ? feedbackFiles.newCode() : null;
+            await feedback.save(key, code ? { ...record, envio: code } : record);
             log('feedback kept');
+            if (asked) {
+                if (code) feedbackFiles.expect(code);
+                return json(req, res, 200, { envio: code, guarda_dias: s.feedback.files.keepDays });
+            }
             res.writeHead(204, headers(req));
             return res.end();
         }
         if (url.pathname === '/feedback' && req.method === 'GET') {
             if (!feedback.reader(req.headers.authorization)) throw new ServiceError(404, 'not_found', 'Not found.');
-            return json(req, res, 200, await feedback.read());
+            const records = await feedback.read();
+            return json(req, res, 200, records.map(r => (r.envio ? { ...r, arquivos: feedbackFiles.kept.get(r.envio)?.files ?? [] } : r)));
         }
+        const sent = /^\/feedback\/files\/([^/]+)(?:\/([^/]+))?$/.exec(url.pathname);
+        if (sent && CODE_ONLY.test(sent[1]) && (!sent[2] || FILE_NAME.test(sent[2]))) return filesOf(req, res, sent[1], sent[2]);
         if (url.pathname === '/totals' && req.method === 'GET') {
             if (!feedback.reader(req.headers.authorization)) throw new ServiceError(404, 'not_found', 'Not found.');
             return json(req, res, 200, totals.read());
@@ -554,6 +602,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         }
         jobs.sweep();
         feedback.sweep();
+        void feedbackFiles.sweep();
     }, s.sweepS * 1000);
     sweeper.unref();
 

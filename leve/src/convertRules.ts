@@ -228,6 +228,15 @@ export function shareOf(told: Told | undefined): number | null {
 /** Whether the service says how far a conversion is (GET /limits, since item L27). */
 export const tellsProgress = (body: unknown): boolean => (body as { progress?: unknown } | null)?.progress === true;
 
+/** Whether the service takes the file and the score with what is written after "Bad" (GET /limits, since item L30), for how
+ *  many days and up to how many bytes; null from a service that does not, or has no room now: it is then not offered. */
+export function feedbackFilesOf(body: unknown): { days: number; maxBytes: number } | null {
+  const files = (body as { feedback?: { files?: Record<string, unknown> } } | null)?.feedback?.files;
+  const days = files?.keep_days;
+  const maxBytes = files?.max_bytes;
+  return typeof days === 'number' && days > 0 && typeof maxBytes === 'number' && maxBytes > 0 ? { days, maxBytes } : null;
+}
+
 // --- Where a PDF or images are converted (item L23a4): on this computer, by homr in the browser (homrHere.ts), or on
 // the service. The service is faster when it has no line (about 20 s a page there, 65 to 82 s here, item L23a3), so
 // the browser is for when the service's line would take longer, when the service has nothing left for today, or when

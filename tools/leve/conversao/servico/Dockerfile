@@ -69,7 +69,7 @@ RUN /opt/mt3/bin/pip install --no-cache-dir --no-deps -r /tmp/basicpitch.txt && 
 RUN apt-get update && apt-get install -y --no-install-recommends tini && rm -rf /var/lib/apt/lists/*
 # (these last, L28: a change to the service is then a small download for the server)
 COPY --chmod=755 run-engine.sh /app/
-COPY server.mjs config.mjs address.mjs files.mjs queue.mjs feedback.mjs totals.mjs progress.mjs probe.py homr_run.py transkun_run.py mt3_run.py mt3_logmel.py basicpitch_run.py audio_in.py confidence.py /app/
+COPY server.mjs config.mjs address.mjs files.mjs queue.mjs feedback.mjs feedbackFiles.mjs totals.mjs progress.mjs probe.py homr_run.py transkun_run.py mt3_run.py mt3_logmel.py basicpitch_run.py audio_in.py confidence.py /app/
 USER conv
 ENV NODE_ENV=production WORK_DIR=/work FEEDBACK_DIR=/feedback PORT=8000 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
 EXPOSE 8000

@@ -1,7 +1,10 @@
 // Item L23m3: the page of a photo flattened by its staffs (tools/leve/conversao/servico/homr_patch.py, FLATTEN, the same
 // code on the service and in the browser), run by Python on staffs drawn here by a formula.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// (Python takes more than the usual 5 s to start on a busy machine)
+vi.setConfig({ testTimeout: 30_000 });
 
 const SCRIPT = `
 import json, sys, types

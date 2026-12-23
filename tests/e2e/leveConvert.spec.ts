@@ -3,7 +3,7 @@
 // converters (tests/unit/conversaoFake.mjs): the whole way of a person through real requests, uploads that are cut, the
 // line, the refusals in words, a conversion cancelled at each moment, the internet gone in the middle, the service down.
 // leve.spec.ts has the dialog's own details, with the service's answers written in the tests.
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, get, type Server } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -511,7 +511,8 @@ test.describe('light version, Convert file with the service', () => {
       await expect(page.locator('#status')).toContainText('Altura: C5', { timeout: 2000 });
       await expect(page.locator('#status')).toContainText('Compasso: 1;');
     };
-    await onTheNote();
+    // (the first note clicked starts the sound, which takes the status line until it is ready)
+    await expect(onTheNote).toPass({ timeout: 40_000 });
     for (const name of ['zoom-whole-page', 'view-mode-continuous', 'view-mode-single', 'view-mode-page', 'zoom-page-width']) {
       await command(name);
       await expect(onTheNote, name).toPass({ timeout: 10_000 });
@@ -690,5 +691,285 @@ test.describe('light version, Convert file with the service', () => {
     await expect(dialog).toHaveAttribute('data-page', 'chosen');
     expect(posted()).toBe(0);
     await on.done();
+  });
+
+  // --- Item L30: "Bad" with the file and the score
+
+  /** What the service keeps of the words, and of the files, by folder */
+  const words = () => {
+    const dir = join(work, 'feedback');
+    return (existsSync(dir) ? readdirSync(dir) : []).filter((f) => f.endsWith('.jsonl')).flatMap((f) => readFileSync(join(dir, f), 'utf8').split('\n').filter(Boolean)).map((l) => JSON.parse(l) as Record<string, string>);
+  };
+  const sent = (code: string) => {
+    const dir = join(work, 'feedback', 'arquivos');
+    const at = join(dir, readdirSync(dir).find((n) => n.endsWith(code))!);
+    return Object.fromEntries(readdirSync(at).map((n) => [n, readFileSync(join(at, n))]));
+  };
+  const filesAsked = () => requests.filter((r) => r.startsWith('POST /feedback/files/')).length;
+  const box = (page: Page) => page.locator('#cv-rate').getByRole('checkbox', { name: T.sendFileToo });
+  /** A conversion from its files to "Bad", with the words written */
+  async function toBad(on: Opened, files: Given | Given[], text: string): Promise<void> {
+    const { page, dialog } = on;
+    if (!(await dialog.isVisible())) await command(page);
+    await choose(on, files);
+    if ([files].flat()[0].name.endsWith('.wav')) await dialog.getByRole('radio').first().check();
+    await convert(on);
+    await page.locator('#cv-rate').getByRole('button', { name: T.bad }).click({ timeout: 60_000 });
+    await page.locator('#cv-rate').getByRole('textbox').fill(text);
+  }
+  const submit = (page: Page) => page.locator('#cv-rate').getByRole('button', { name: T.submitFeedback });
+
+  test('"Bad" sends the file and the score only with the box ticked, with no name and no place of the photo (item L30)', async () => {
+    test.setTimeout(180_000);
+    serve();
+    const on = await open();
+    const { page } = on;
+    const slip = page.locator('#cv-rate');
+    // What goes in each form, and each body in words, as the page gives them to the browser
+    await page.evaluate(() => {
+      const w = window as unknown as { forms: string[] };
+      w.forms = [];
+      const send = XMLHttpRequest.prototype.send;
+      XMLHttpRequest.prototype.send = function (body?: XMLHttpRequestBodyInit | null) {
+        if (body instanceof FormData) w.forms.push([...body].map(([k, v]) => `${k}=${typeof v === 'string' ? '' : v.name}`).join(' '));
+        send.call(this, body);
+      };
+    });
+    const forms = () => page.evaluate(() => (window as unknown as { forms: string[] }).forms);
+    const bodies: (string | null)[] = [];
+    page.on('request', (r) => { if (r.method() === 'POST' && new URL(r.url()).pathname === '/feedback') bodies.push(r.postData()); });
+    // A real photo, turned on its side, with the place and the phone in it, and a page of text in the PNG
+    const picture = async (type: string) => Buffer.from(await page.evaluate(async (t) => {
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [80, 60];
+      const c = canvas.getContext('2d')!;
+      for (let i = 0; i < 60; i++) { c.fillStyle = `hsl(${i * 40} 80% 50%)`; c.fillRect((i * 13) % 80, i, 30, 7); }
+      const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), t, 0.8));
+      return [...new Uint8Array(await blob.arrayBuffer())];
+    }, type));
+    const exif = Buffer.concat([Buffer.from('Exif\0\0MM\0\x2a\0\0\0\x08\0\x02\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\x88\x25\0\x04\0\0\0\x01\0\0\0\x26\0\0\0\0', 'latin1'), Buffer.from('GPS 23.5S 46.6W Fone da Maria')]);
+    const plain = await picture('image/jpeg');
+    const photo = { name: 'Quintal da Maria.jpg', mimeType: 'image/jpeg', buffer: Buffer.concat([plain.subarray(0, 2), Buffer.from([0xff, 0xe1, 0, exif.length + 2]), exif, plain.subarray(2), Buffer.from('video da Maria, music')]) };
+    const second = { name: 'Maria 2.png', mimeType: 'image/png', buffer: await picture('image/png') };
+
+    // Unticked, as it comes: the body is the one of before the box, and nothing else leaves
+    await toBad(on, [photo, second], 'Faltou o segundo compasso.');
+    await expect(box(page)).not.toBeChecked();
+    await expect(slip).toContainText(T.feedbackPrivacyBox);
+    await expect(box(page)).toHaveAccessibleDescription(T.sendFileHintPhoto.replace('%1', '90'));
+    await expect(slip.getByRole('textbox')).toHaveAccessibleDescription(T.feedbackPrivacyBox);
+    await submit(page).click();
+    await expect(slip).toHaveCount(0);
+    await expect(page.locator('#toast')).toContainText(T.feedbackThanks);
+    expect(bodies).toEqual([JSON.stringify({ texto: 'Faltou o segundo compasso.', tipo: 'imagem', motor: 'homr', lingua: 'pt' })]);
+    expect(words()).toEqual([{ dia: expect.any(String), tipo: 'imagem', motor: 'homr', lingua: 'pt', texto: 'Faltou o segundo compasso.' }]);
+    expect(filesAsked()).toBe(0);
+    expect((await forms()).filter((f) => f.includes('score='))).toEqual([]);
+    expect(existsSync(join(work, 'feedback', 'arquivos'))).toBe(false);
+
+    // Ticked, with the keyboard alone: from the words to the box, and on to the button
+    await toBad(on, [photo, second], 'Agora com as fotos.');
+    await expect(box(page)).toBeVisible();
+    await slip.getByRole('textbox').focus();
+    await page.keyboard.press('Tab');
+    await expect(box(page)).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(box(page)).toBeChecked();
+    await page.keyboard.press('Tab');
+    await expect(submit(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(slip.getByRole('heading', { name: T.fileSentT })).toBeFocused({ timeout: 15_000 });
+    await expect(slip.getByRole('textbox')).toHaveCount(0);
+    const code = (await slip.locator('strong').textContent())!;
+    expect(code).toMatch(/^[A-Z2-9]{5}-[A-Z2-9]{5}$/);
+    const until = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long', timeZone: 'UTC' }).format(Date.now() + 90 * 86_400_000);
+    await expect(slip).toContainText(T.fileSent.replace('%1', until));
+    await expect(slip.getByRole('link', { name: T.whereToWrite })).toHaveAttribute('href', 'https://melodraft.com/pt-br/privacy/');
+    expect(JSON.parse(bodies[1]!)).toEqual({ texto: 'Agora com as fotos.', tipo: 'imagem', motor: 'homr', lingua: 'pt', arquivo: true });
+    expect((await forms()).at(-1)).toBe('file=file file=file score=score');
+    expect(words()[1]).toMatchObject({ texto: 'Agora com as fotos.', envio: code });
+    const kept = sent(code);
+    expect(Object.keys(kept).sort()).toEqual(['original-01.jpg', 'original-02.png', 'partitura.musicxml']);
+    expect(kept['partitura.musicxml'].toString()).toContain('<score-partwise');
+    for (const file of Object.values(kept)) expect(file.toString('latin1')).not.toMatch(/Maria|GPS|Fone/);
+    // The same picture, point by point, turned the same way
+    const points = (bytes: Buffer) => page.evaluate(async (b) => {
+      const image = await createImageBitmap(new Blob([new Uint8Array(b)]));
+      const canvas = new OffscreenCanvas(image.width, image.height);
+      const c = canvas.getContext('2d')!;
+      c.drawImage(image, 0, 0);
+      return [image.width, image.height, ...c.getImageData(0, 0, image.width, image.height).data].join();
+    }, [...bytes]);
+    const before = await points(photo.buffer);
+    expect(before).toMatch(/^60,80,/);
+    expect(await points(kept['original-01.jpg'])).toBe(before);
+    expect(await points(kept['original-02.png'])).toBe(await points(second.buffer));
+    await slip.getByRole('button', { name: T.close }).click();
+    await expect(slip).toHaveCount(0);
+    await on.context.close();
+  });
+
+  test('the box in the other ways of a conversion: a PDF, an audio file, a tab recorded, and a photo read on this computer (item L30)', async () => {
+    test.setTimeout(240_000);
+    serve();
+    const on = await open();
+    const { page, dialog } = on;
+    const slip = page.locator('#cv-rate');
+    const go = async (): Promise<Record<string, Buffer>> => {
+      await box(page).check();
+      await submit(page).click();
+      await expect(slip.getByRole('heading', { name: T.fileSentT })).toBeVisible({ timeout: 15_000 });
+      const files = sent((await slip.locator('strong').textContent())!);
+      await slip.getByRole('button', { name: T.close }).click();
+      return files;
+    };
+    const coral = pdf('music');
+    await toBad(on, coral, 'Um PDF.');
+    await expect(box(page)).toHaveAccessibleDescription(T.sendFileHint.replace('%1', '90'));
+    expect(await go()).toEqual({ 'original-01.pdf': coral.buffer, 'partitura.musicxml': expect.any(Buffer) });
+    const song = wav('music');
+    await toBad(on, song, 'Um áudio.');
+    const audio = await go();
+    expect(audio['original-01.wav']).toEqual(song.buffer);
+    expect(audio['partitura.mid'].subarray(0, 4).toString()).toBe('MThd');
+
+    // The sound of a tab, recorded here: the recording goes as the file
+    await page.evaluate(() => {
+      navigator.mediaDevices.getDisplayMedia = async () => {
+        const canvas = document.createElement('canvas');
+        canvas.getContext('2d')!.fillRect(0, 0, 8, 8);
+        const context = new AudioContext();
+        const out = context.createMediaStreamDestination();
+        const tone = context.createOscillator();
+        tone.connect(out);
+        tone.start();
+        return new MediaStream([...canvas.captureStream(1).getVideoTracks(), ...out.stream.getAudioTracks()]);
+      };
+    });
+    await command(page);
+    await dialog.getByRole('button', { name: T.recordTab }).click();
+    await dialog.getByRole('button', { name: T.record, exact: true }).click();
+    await expect(status(on)).toHaveText(T.recording, { timeout: 15_000 });
+    await page.waitForTimeout(1200);
+    await dialog.getByRole('button', { name: T.stop, exact: true }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    await dialog.getByRole('radio').first().check();
+    await convert(on);
+    // (the stand-in of the converter gives no score that opens for a sound it does not know: the service's answer is
+    // the same MIDI as above)
+    await page.route(`https://${HOST}/jobs/*/result`, (route) => route.fulfill({ status: 200, contentType: 'audio/midi', headers: { 'Access-Control-Allow-Origin': '*' }, body: audio['partitura.mid'] }));
+    await slip.getByRole('button', { name: T.bad }).click({ timeout: 60_000 });
+    await slip.getByRole('textbox').fill('Uma aba.');
+    const recorded = await go();
+    expect(Object.keys(recorded).sort()).toEqual(['original-01.wav', 'partitura.mid']);
+    expect(recorded['original-01.wav'].length).toBeGreaterThan(20_000);
+    expect(words().at(-1)).toMatchObject({ tipo: 'gravacao', motor: 'transkun' });
+
+    // Read by this computer, with a line on the service (the converter's own page is a stand-in): the photo never went to
+    // be converted, and goes now because the person said so
+    const before = posted();
+    await page.route(`https://${HOST}/health`, (route) => route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: { ok: true, queued: 9, running: 1 } }));
+    const xml = readFileSync('tests/fixtures/search-fixture.musicxml', 'utf8');
+    await page.route('**/homr.html', (route) => route.fulfill({ contentType: 'text/html', body: `<script>
+      addEventListener('message', (e) => { if (e.data.type === 'convert') parent.postMessage({ type: 'done', xml: ${JSON.stringify(xml).replace(/</g, '\\u003c')} }, location.origin); });
+      parent.postMessage({ type: 'ready', isolated: true, cores: 4 }, location.origin);
+    </script>` }));
+    const score = pdf('music');
+    await toBad(on, score, 'Neste computador.');
+    expect(await go()).toEqual({ 'original-01.pdf': score.buffer, 'partitura.musicxml': Buffer.from(xml) });
+    expect(words().at(-1)).toMatchObject({ tipo: 'pdf', motor: 'homr_navegador' });
+    expect(posted()).toBe(before);
+    await on.context.close();
+  });
+
+  test('the box is not there when the service takes no files, and a file that does not get there never takes the words with it (item L30)', async () => {
+    test.setTimeout(240_000);
+    serve({ FEEDBACK_FILES_MAX_BYTES: '0', FEEDBACK_PER_ADDRESS: '50' });
+    let on = await open();
+    // A service with no room for files, or one from before there was a box: the slip as it was
+    await toBad(on, pdf('music'), 'Sem a opção.');
+    await expect(on.page.locator('#cv-rate')).toContainText(T.feedbackPrivacy);
+    await expect(box(on.page)).toHaveCount(0);
+    await submit(on.page).click();
+    await expect(on.page.locator('#cv-rate')).toHaveCount(0);
+    expect(words()).toHaveLength(1);
+    await on.done();
+    await service!.close();
+    rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+
+    serve({ FEEDBACK_PER_ADDRESS: '50' });
+    on = await open();
+    const { page } = on;
+    const slip = page.locator('#cv-rate');
+    const tick = async (text: string) => {
+      await toBad(on, pdf('music'), text);
+      await box(page).check();
+    };
+    const notSent = slip.getByRole('heading', { name: T.fileNotSentT });
+    // Full between the box and the button (or a service from before the box, in the middle of an update): said, and kept
+    await tick('Encheu.');
+    for (const status of [200, 204]) {
+      await page.route(`https://${HOST}/feedback`, (route) => (route.request().method() === 'POST' ? route.fulfill({ status, headers: { 'Access-Control-Allow-Origin': '*' }, ...(status === 200 ? { json: { envio: null } } : {}) }) : route.fallback()));
+      await submit(page).click();
+      await expect(notSent).toBeFocused();
+      await expect(slip).toContainText(T.fileNotSentFull);
+      await expect(slip.getByRole('button', { name: T.retry })).toHaveCount(0);
+      await page.unroute(`https://${HOST}/feedback`);
+      if (status === 200) await tick('Um serviço antigo.');
+    }
+    // The connection broken with the file on its way: the words are there, and the file goes again, by itself, when asked
+    await tick('Caiu a rede.');
+    await page.route(`https://${HOST}/feedback/files/*`, (route) => route.abort());
+    await submit(page).click();
+    await expect(notSent).toBeFocused();
+    await expect(slip).toContainText(T.fileNotSent);
+    expect(words().filter((w) => w.texto === 'Caiu a rede.')).toHaveLength(1);
+    await page.unroute(`https://${HOST}/feedback/files/*`);
+    await slip.getByRole('button', { name: T.retry }).click();
+    await expect(slip.getByRole('heading', { name: T.fileSentT })).toBeVisible();
+    expect(words().filter((w) => w.texto === 'Caiu a rede.')).toHaveLength(1);
+    expect(Object.keys(sent((await slip.locator('strong').textContent())!))).toHaveLength(2);
+    // Closed while the file goes: it stops, and says so
+    await tick('Fechei no meio.');
+    await page.route(`https://${HOST}/feedback/files/*`, () => {});
+    await submit(page).click();
+    await expect(slip.getByRole('status')).toHaveText(T.sending);
+    await slip.getByRole('button', { name: T.close }).click();
+    await expect(slip).toHaveCount(0);
+    await expect(page.locator('#toast')).toContainText(T.fileNotSentT);
+    await page.unroute(`https://${HOST}/feedback/files/*`);
+
+    // A file gone from the disk: before "Bad", not offered; after the box was ticked, said
+    const disk = join(work, 'no disco.pdf');
+    for (const late of [false, true]) {
+      writeFileSync(disk, '%PDF-1.7 music');
+      await command(page);
+      await on.dialog.locator('input[type=file][multiple]').setInputFiles(disk);
+      await convert(on);
+      const bad = slip.getByRole('button', { name: T.bad });
+      await expect(bad).toBeVisible({ timeout: 60_000 });
+      if (!late) rmSync(disk);
+      await bad.click();
+      await slip.getByRole('textbox').fill('Sumiu.');
+      if (late) {
+        await box(page).check();
+        rmSync(disk);
+        await submit(page).click();
+        await expect(notSent).toBeFocused();
+        await expect(slip).toContainText(T.fileNotSentGone);
+      } else {
+        await page.waitForTimeout(500);
+        await expect(box(page)).toHaveCount(0);
+        await expect(slip).toContainText(T.feedbackPrivacy);
+        await submit(page).click();
+        await expect(slip).toHaveCount(0);
+      }
+    }
+    expect(words().filter((w) => w.texto === 'Sumiu.')).toHaveLength(2);
+    // After a reload nothing is offered of what the page no longer has
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await expect(slip).toHaveCount(0);
+    await on.context.close();
   });
 });

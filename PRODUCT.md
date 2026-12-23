@@ -30,7 +30,7 @@ Não é um editor online simplificado: a notação e o som são os do próprio c
 
 - O visitante chega por uma busca, em qualquer país e idioma, em um aparelho onde não pode instalar programas.
 - A landing fica em `melodraft.com` (ainda não publicada) e o app em https://app.melodraft.com, o mesmo de https://notavia.pages.dev. A única ação da landing é abrir o app.
-- O app trabalha com os arquivos do próprio visitante, abertos e salvos no aparelho dele; a partitura não é enviada. Só o Converter arquivo manda a foto, o PDF ou o áudio ao serviço de conversão, que apaga os arquivos ao terminar, e o texto escrito em "Ruim" (com o tipo de arquivo, o conversor e o idioma) vai ao mesmo serviço.
+- O app trabalha com os arquivos do próprio visitante, abertos e salvos no aparelho dele; a partitura não é enviada. Só o Converter arquivo manda a foto, o PDF ou o áudio ao serviço de conversão, que apaga os arquivos ao terminar, e o texto escrito em "Ruim" (com o tipo de arquivo, o conversor e o idioma) vai ao mesmo serviço. Só se a pessoa marcar a opção (L30), o arquivo e a partitura que saiu vão junto, sem o nome dela nem o do arquivo, e são apagados em até 90 dias.
 
 ## Capabilities and Constraints
 

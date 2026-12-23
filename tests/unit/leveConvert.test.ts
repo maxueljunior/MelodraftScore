@@ -4,7 +4,7 @@
 // languages. The dialog itself is tested in the browser (tests/e2e/leve.spec.ts).
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_LIMITS, HERE_TIMES, SERVICE_TIMES, baseName, categoryOf, checkFiles, hereSeconds, limitsFrom, pdfPagesGuess, progressOf, serviceSeconds, shareOf, staffOf, stepsOf, tellsProgress, todayFrom,
+  DEFAULT_LIMITS, HERE_TIMES, SERVICE_TIMES, baseName, categoryOf, checkFiles, feedbackFilesOf, hereSeconds, limitsFrom, pdfPagesGuess, progressOf, serviceSeconds, shareOf, staffOf, stepsOf, tellsProgress, todayFrom,
   whereToConvert, type Going, type WhereFacts, isHeic, pagesLeftOut, pagesMisread, photoName } from '../../leve/src/convertRules';
 import { CONVERT_TEXTS } from '../../leve/src/convertTexts';
 import { pageScale } from '../../leve/src/homrTypes';
@@ -239,6 +239,12 @@ describe('photos of pages (item L23r)', () => {
     expect(pagesMisread(score(part(23, 5), part(null, 5)))).toEqual([]);
     expect(pagesMisread(score(part(8, 6), part(8, 11)))).toEqual([1]);
     expect(pagesMisread('<score-partwise/>')).toEqual([]);
+  });
+  it('take the file with "Bad" only from a service that says so (item L30)', () => {
+    expect(feedbackFilesOf({ feedback: { max_chars: 3000, files: { keep_days: 90, max_bytes: 1000 } } })).toEqual({ days: 90, maxBytes: 1000 });
+    // the service of before, one with no room, and answers that make no sense
+    for (const body of [null, {}, { feedback: { max_chars: 3000 } }, { feedback: { files: null } }, { feedback: { files: { keep_days: 90 } } }, { feedback: { files: { keep_days: 0, max_bytes: 1000 } } },
+      { feedback: { files: { keep_days: '90', max_bytes: 1000 } } }]) expect(feedbackFilesOf(body)).toBeNull();
   });
   it('tell the pages the converter was little sure of, also of one staff (item L23o3)', () => {
     const page = (n: number, ...sures: number[]) => `<measure><!-- imgpage: ${n} 0 0 0 0 -->${sures.map((s) => `<note><!-- sure: ${s} --></note>`).join('')}</measure>`;

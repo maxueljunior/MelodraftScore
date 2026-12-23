@@ -826,6 +826,10 @@ input {
   text-align: center;
   line-height: 1.05;
 }
+/* (item L30: a Japanese name of two lines breaks between phrases, not inside a word) */
+.rb:lang(ja) {
+  word-break: auto-phrase;
+}
 .rb[aria-current],
 .rb[aria-expanded='true'] {
   background: var(--ink);

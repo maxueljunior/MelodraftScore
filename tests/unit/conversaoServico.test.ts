@@ -2,13 +2,14 @@
 // Transkun and the probe (conversaoFake.mjs): the line of one conversion at a time and the place each one sees, the limits
 // of MuseScore and of the VPS, the limits per address and per day, the files deleted after, who may call it (Cloudflare,
 // the app's origins). The real programs and the same notes as L23a were proved on the VPS (docs/LEVE-REGISTRO.md, L23b).
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseAst } from 'vite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { addressKeyer, addressPrefix, clientAddress, deviceKeyer } from '../../tools/leve/conversao/servico/address.mjs';
 import { settings } from '../../tools/leve/conversao/servico/config.mjs';
@@ -841,7 +842,7 @@ describe('what went wrong, in words (L23g)', () => {
     expect((await t.call('/feedback', { headers: { authorization: 'Bearer errado' } })).status).toBe(404);
     const read = await t.call('/feedback', { headers: { authorization: `Bearer ${token}` } });
     expect((await read.json()).map((r: { motor: string }) => r.motor)).toEqual(['homr', 'audiveris', 'outro']);
-    expect((await (await t.call('/')).json()).limits.feedback).toEqual({ max_chars: 3000, per_day: 2 });
+    expect((await (await t.call('/')).json()).limits.feedback).toEqual({ max_chars: 3000, per_day: 2, files: { keep_days: 90, max_bytes: 88 * 1048576 } });
   });
 
   it('keeps no more than its ceiling of bytes, and nobody reads it without a token', async () => {
@@ -856,7 +857,183 @@ describe('what went wrong, in words (L23g)', () => {
   });
 });
 
-describe('the sums of each day (item L28b)', () => {
+describe('the file and the score with the words (L30)', { timeout: 30_000 }, () => {
+  const token = 'segredo-de-teste';
+  const auth = { authorization: `Bearer ${token}` };
+  const XML = Buffer.from('<?xml version="1.0"?>\n<score-partwise version="3.1"></score-partwise>');
+  const jpg = (words: string) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(words)]);
+  type On = Awaited<ReturnType<typeof start>>;
+  const write = (t: On, more: Record<string, unknown> = {}, from = '203.0.113.1') =>
+    t.call('/feedback', { method: 'POST', body: JSON.stringify({ texto: 'Faltou uma pauta.', tipo: 'imagem', motor: 'homr', lingua: 'pt', ...more }), from, origin: 'https://app.melodraft.com', headers: { 'content-type': 'application/json' } });
+  const code = async (t: On, from?: string) => (await (await write(t, { arquivo: true }, from)).json()).envio as string;
+  const give = (t: On, to: string, files: [Buffer, string][], score: Buffer | null = XML, from = '203.0.113.1') => {
+    const form = new FormData();
+    for (const [data, name] of files) form.append('file', new Blob([new Uint8Array(data)]), name);
+    if (score) form.append('score', new Blob([new Uint8Array(score)]), 'score');
+    return t.call(`/feedback/files/${to}`, { method: 'POST', body: form, from, origin: 'https://app.melodraft.com' });
+  };
+  const said = async (r: Response) => [r.status, (await r.json()).error];
+  const list = async (t: On) => (await (await t.call('/feedback', { headers: auth })).json()) as { texto: string; envio?: string; arquivos?: { nome: string; bytes: number }[] }[];
+  const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+
+  it('keeps the words alone as before when the box is not ticked', async () => {
+    const dir = folder('feedback-');
+    const t = await start({ FEEDBACK_DIR: dir, FEEDBACK_TOKEN: token });
+    const r = await write(t, { arquivo: false });
+    expect([r.status, await r.text()]).toEqual([204, '']);
+    expect(fs.readdirSync(dir)).toEqual([`${day(0).slice(0, 7)}.jsonl`]);
+    expect(Object.keys((await list(t))[0]).sort()).toEqual(['dia', 'lingua', 'motor', 'texto', 'tipo']);
+    expect((await (await t.call('/limits')).json()).feedback.files).toEqual({ keep_days: 90, max_bytes: 88 * 1048576 });
+  });
+
+  it('keeps every page and the score under names of its own, and gives them back only with the token', async () => {
+    const dir = folder('feedback-');
+    const t = await start({ FEEDBACK_DIR: dir, FEEDBACK_TOKEN: token });
+    const to = await code(t);
+    expect(to).toMatch(/^[A-Z2-9]{5}-[A-Z2-9]{5}$/);
+    const r = await give(t, to, [[jpg('um'), '../../Maria da Silva.jpg'], [png('dois'), 'C:\\fotos\\p2.exe']]);
+    expect(r.status).toBe(201);
+    expect(await r.json()).toEqual({ envio: to, apagado_em: day(-90) });
+    const at = path.join(dir, 'arquivos', `${day(0)}-${to}`);
+    expect(fs.readdirSync(at).sort()).toEqual(['original-01.jpg', 'original-02.png', 'partitura.musicxml']);
+    expect(fs.readFileSync(path.join(at, 'original-01.jpg'))).toEqual(jpg('um'));
+    const [record] = await list(t);
+    expect(record).toMatchObject({ envio: to, arquivos: [{ nome: 'original-01.jpg', bytes: jpg('um').length }, { nome: 'original-02.png' }, { nome: 'partitura.musicxml', bytes: XML.length }] });
+    const written = fs.readdirSync(dir).filter((n) => n.endsWith('.jsonl')).map((n) => fs.readFileSync(path.join(dir, n), 'utf8')).join('') + t.lines.join('\n');
+    expect(written).not.toMatch(/Maria|203\.0\.113/);
+    expect(t.lines.join('\n')).not.toContain(to);
+
+    const file = `/feedback/files/${to}/original-02.png`;
+    for (const headers of [{}, { authorization: 'Bearer errado' }] as Record<string, string>[]) {
+      expect((await t.call(file, { headers })).status).toBe(404);
+      expect((await t.call(`/feedback/files/${to}`, { headers })).status).toBe(404);
+      expect((await t.call(`/feedback/files/${to}`, { method: 'DELETE', headers })).status).toBe(404);
+    }
+    const got = await t.call(file, { headers: auth });
+    expect(Buffer.from(await got.arrayBuffer())).toEqual(png('dois'));
+    expect([got.headers.get('content-type'), got.headers.get('content-disposition')?.slice(0, 10)]).toEqual(['application/octet-stream', 'attachment']);
+    for (const name of ['..%2f..%2ftotais.json', 'original-09.png', 'comentario.json', '%2e%2e']) expect((await t.call(`/feedback/files/${to}/${name}`, { headers: auth })).status, name).toBe(404);
+    // Sent again because the answer was lost: the same answer, and nothing twice
+    expect(await (await give(t, to, [[jpg('um'), 'a']])).json()).toEqual({ envio: to, apagado_em: day(-90) });
+    expect(fs.readdirSync(at)).toHaveLength(3);
+  });
+
+  it('takes a PDF with a compressed score and an audio file with its MIDI, and nothing by its name', async () => {
+    const dir = folder('feedback-');
+    const t = await start({ FEEDBACK_DIR: dir, FEEDBACK_TOKEN: token, FEEDBACK_FILES_BODY_MAX_BYTES: '20000' });
+    const mxl = Buffer.from('PK\x03\x04resto', 'latin1');
+    const mid = Buffer.from('MThd\0\0\0\x06');
+    expect((await give(t, await code(t), [[pdf('x'), 'a.pdf']], mxl)).status).toBe(201);
+    expect((await give(t, await code(t), [[wav('x'), 'a.wav']], mid)).status).toBe(201);
+    expect((await list(t)).map((r) => r.arquivos!.map((f) => f.nome))).toEqual([['original-01.pdf', 'partitura.mxl'], ['original-01.wav', 'partitura.mid']]);
+    const to = await code(t, '198.51.100.7');
+    expect(await said(await give(t, to, [[Buffer.from('MZ um programa'), 'foto.jpg']]))).toEqual([415, 'unsupported_format']);
+    expect(await said(await give(t, to, [[jpg('a'), 'a.jpg'], [pdf('b'), 'b.pdf']]))).toEqual([415, 'mixed_file_types']);
+    expect(await said(await give(t, to, [[jpg('a'), 'a.jpg']], Buffer.from('<html>score-partwise</html>')))).toEqual([415, 'unsupported_format']);
+    expect(await said(await give(t, to, [[jpg('a'), 'a.jpg']], null))).toEqual([415, 'unsupported_format']);
+    expect(await said(await give(t, to, [[jpg('a'.repeat(30_000)), 'a.jpg']]))).toEqual([413, 'body_too_large']);
+    expect(await said(await give(t, 'AAAAA-BBBBB', [[jpg('a'), 'a.jpg']]))).toEqual([410, 'feedback_files_gone']);
+    // (refused, and still open to the right ones; the words were kept all along)
+    expect((await give(t, to, [[jpg('a'), 'a.jpg']])).status).toBe(201);
+    expect(await list(t)).toHaveLength(3);
+    expect(fs.readdirSync(path.join(dir, 'arquivos')).filter((n) => n.startsWith('.'))).toEqual([]);
+  });
+
+  it('gives as many codes as each connection may write, and a code that waited too long is over', async () => {
+    const t = await start({ FEEDBACK_PER_ADDRESS: '1', FEEDBACK_FILES_WAIT_S: '0.05' });
+    const to = await code(t);
+    expect(await said(await write(t, { arquivo: true }))).toEqual([429, 'feedback_limit']);
+    await new Promise((r) => setTimeout(r, 120));
+    expect(await said(await give(t, to, [[jpg('a'), 'a.jpg']]))).toEqual([410, 'feedback_files_gone']);
+    const brake = await start({ SENDS_PER_MINUTE: '1' });
+    expect((await give(brake, 'AAAAA-BBBBB', [[jpg('a'), 'a']])).status).toBe(410);
+    expect(await said(await give(brake, 'AAAAA-BBBBB', [[jpg('a'), 'a']]))).toEqual([429, 'busy']);
+  });
+
+  it('full, of all or of the day, or with the disk short: refuses the file, keeps the words and goes on converting', async () => {
+    const big = jpg('a'.repeat(3000));
+    for (const env of [{ FEEDBACK_FILES_MAX_BYTES: '6000' }, { FEEDBACK_FILES_DAY_MAX_BYTES: '6000' }] as Record<string, string>[]) {
+      const dir = folder('feedback-');
+      const t = await start({ FEEDBACK_DIR: dir, FEEDBACK_TOKEN: token, ...env });
+      const [first, second] = [await code(t), await code(t)];
+      expect((await give(t, first, [[big, 'a.jpg']])).status).toBe(201);
+      expect(await said(await give(t, second, [[big, 'a.jpg']]))).toEqual([503, 'feedback_files_full']);
+      // It counts what is there again after a new start
+      await t.service.close();
+      const again = await start({ FEEDBACK_DIR: dir, FEEDBACK_TOKEN: token, ...env });
+      expect(await said(await give(again, await code(again), [[big, 'a.jpg']]))).toEqual([503, 'feedback_files_full']);
+      expect((await list(again)).map((r) => r.arquivos!.length)).toEqual([2, 0, 0]);
+    }
+    for (const env of [{ FEEDBACK_FILES_MAX_BYTES: '0' }, { FEEDBACK_FILES_MIN_FREE_DISK_BYTES: '1e18' }] as Record<string, string>[]) {
+      const t = await start({ FEEDBACK_TOKEN: token, ...env });
+      expect((await (await t.call('/limits')).json()).feedback).toEqual({ max_chars: 3000, per_day: 5 });
+      expect(await (await write(t, { arquivo: true })).json()).toEqual({ envio: null, guarda_dias: 90 });
+      expect((await list(t)).map((r) => [r.texto, r.envio])).toEqual([['Faltou uma pauta.', undefined]]);
+      const { id } = await (await t.send([[png('a'), 'a.png']])).json();
+      await t.until(id, '203.0.113.1', ['done']);
+    }
+    // A disk that fails while it is written: nothing half kept, and the words are there
+    const dir = folder('feedback-');
+    fs.writeFileSync(path.join(dir, 'arquivos'), 'not a folder');
+    const t = await start({ FEEDBACK_DIR: dir, FEEDBACK_TOKEN: token });
+    expect(await said(await give(t, await code(t), [[big, 'a.jpg']]))).toEqual([503, 'feedback_files_full']);
+    expect(await list(t)).toHaveLength(1);
+  });
+
+  it('keeps nothing of an upload that was cut, and the code still takes it', async () => {
+    const dir = folder('feedback-');
+    const t = await start({ FEEDBACK_DIR: dir, FEEDBACK_TOKEN: token });
+    const to = await code(t);
+    await new Promise<void>((done) => {
+      const req = http.request({ host: '127.0.0.1', port: t.port, path: `/feedback/files/${to}`, method: 'POST', headers: { 'x-forwarded-for': CF, 'cf-connecting-ip': '203.0.113.1', 'content-type': 'multipart/form-data; boundary=x', 'content-length': '5000' } });
+      req.on('error', () => done());
+      req.write('--x\r\n');
+      setTimeout(() => req.destroy(), 100);
+    });
+    await expect.poll(async () => (await give(t, to, [[jpg('a'), 'a.jpg']])).status).toBe(201);
+    expect(fs.readdirSync(path.join(dir, 'arquivos'))).toEqual([`${day(0)}-${to}`]);
+  });
+
+  it('deletes them by itself after 90 days, also when it was off that day, and what was half written', async () => {
+    const dir = folder('feedback-');
+    const files = path.join(dir, 'arquivos');
+    const put = (name: string) => { fs.mkdirSync(path.join(files, name), { recursive: true }); fs.writeFileSync(path.join(files, name, 'original-01.pdf'), '%PDF-'); };
+    for (const name of [`${day(200)}-AAAAA-22222`, `${day(90)}-AAAAA-33333`, `${day(89)}-AAAAA-44444`, `${day(0)}-AAAAA-55555`, '.novo-AAAAA-66666']) put(name);
+    const t = await start({ FEEDBACK_DIR: dir, FEEDBACK_TOKEN: token, SWEEP_S: '0.05' });
+    await expect.poll(() => fs.readdirSync(files).sort()).toEqual([`${day(89)}-AAAAA-44444`, `${day(0)}-AAAAA-55555`]);
+    // The day passes with the service on
+    const now = Date.now();
+    t.service.jobs.now = () => now + 86_400_000;
+    await expect.poll(() => fs.readdirSync(files)).toEqual([`${day(0)}-AAAAA-55555`]);
+    t.service.jobs.now = () => now + 90 * 86_400_000;
+    await expect.poll(() => fs.readdirSync(files)).toEqual([]);
+  });
+
+  it('is read, downloaded and deleted by its code with respostas.mjs', async () => {
+    const dir = folder('feedback-');
+    const here = path.join(folder('ruins-'), 'ruins');
+    const t = await start({ FEEDBACK_DIR: dir, FEEDBACK_TOKEN: token, REQUIRE_CLOUDFLARE: '0' });
+    await write(t, { texto: 'Só o texto.' });
+    const to = await code(t);
+    await give(t, to, [[jpg('um'), 'Maria.jpg']]);
+    const run = (...args: string[]) => new Promise<string>((done, fail) => {
+      execFile(process.execPath, ['tools/leve/conversao/servico/respostas.mjs', '--site', `http://127.0.0.1:${t.port}`, ...args],
+        { env: { ...process.env, FEEDBACK_TOKEN: token, RUINS_DIR: here } }, (e, out, err) => (e ? fail(new Error(err + out)) : done(out)));
+    });
+    expect(await run()).toMatch(new RegExp(`Só o texto\\.[^]*\\[${to}\\] original-01\\.jpg \\(0\\.0 MB\\), partitura\\.musicxml[^]*2 kept, 1 with files`));
+    fs.mkdirSync(path.join(here, `${day(91)}-AAAAA-22222`), { recursive: true });
+    await run('--baixar');
+    expect(fs.readdirSync(here)).toEqual([`${day(0)}-${to}`]);
+    expect(fs.readFileSync(path.join(here, `${day(0)}-${to}`, 'original-01.jpg'))).toEqual(jpg('um'));
+    expect(await run('--apagar', to.toLowerCase())).toContain('the files and the words deleted');
+    expect(fs.readdirSync(here)).toEqual([]);
+    expect(fs.readdirSync(path.join(dir, 'arquivos'))).toEqual([]);
+    expect((await list(t)).map((r) => r.texto)).toEqual(['Só o texto.']);
+    await expect(run('--apagar', to)).rejects.toThrow();
+  });
+});
+
+describe('the sums of each day (item L28b)', { timeout: 30_000 }, () => {
   const token = 'segredo-dos-testes';
   const D1 = 'aparelho-numero-0001';
   const D2 = 'aparelho-numero-0002';
@@ -925,11 +1102,11 @@ describe('the sums of each day (item L28b)', () => {
 });
 
 describe('the image Coolify builds', () => {
-  it('carries every file the Dockerfile copies, unchanged but for the comments of the Python ones', () => {
+  it('carries every file the Dockerfile copies, unchanged but for the comments of the programs', () => {
     const text = inlineDockerfile();
     const dir = 'tools/leve/conversao/servico';
     const names = ['homr.txt', 'transkun.txt', 'mt3.txt', 'basicpitch.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs',
-      'queue.mjs', 'feedback.mjs', 'totals.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py', 'audio_in.py', 'confidence.py'];
+      'queue.mjs', 'feedback.mjs', 'feedbackFiles.mjs', 'totals.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py', 'audio_in.py', 'confidence.py'];
     // The files of each packed line (L23t; with Brotli since L23x), by where they go: the tar read back, block by block
     const packed = new Map<string, { body: string; mode: string }>();
     for (const [, data, to] of text.matchAll(/echo '([A-Za-z0-9+/=]+)' \| base64 -d \| node -e "[^"]+" \| tar -x --no-same-owner -C (\S+\/)$/gm)) {
@@ -955,7 +1132,10 @@ describe('the image Coolify builds', () => {
         body = text.slice(text.indexOf('\n', start) + 1, text.indexOf('\n' + end + '\n', start) + 1);
       }
       if (name.endsWith('.py')) programs.push([body, file]); // L23o6
-      else expect(body, name).toBe(file);
+      else if (name.endsWith('.mjs')) { // L30: the same program, wherever each thing is in it
+        const read = (code: string) => JSON.stringify(parseAst(code), (key, value) => (key === 'start' || key === 'end' ? undefined : value));
+        expect(read(body) === read(file), name).toBe(true);
+      } else expect(body, name).toBe(file);
     }
     // the same programs, as Python reads them
     const same = 'import ast, json, sys; print(json.dumps([ast.dump(ast.parse(a)) == ast.dump(ast.parse(b)) for a, b in json.load(sys.stdin)]))';

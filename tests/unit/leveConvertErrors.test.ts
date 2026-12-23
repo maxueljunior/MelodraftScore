@@ -6,11 +6,11 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 /** What the app never causes, or that nothing can be said of but that it went wrong */
 const GENERAL = ['bad_request', 'not_found', 'not_through_cloudflare', 'forbidden_origin', 'bad_engine', 'too_many_parts', 'internal'];
-/** Of the written feedback, which has its own texts */
-const FEEDBACK = ['no_text', 'text_too_long', 'feedback_limit', 'feedback_full', 'feedback_unavailable'];
+/** Of the written feedback and the file sent with it (item L30), which have their own texts */
+const FEEDBACK = ['no_text', 'text_too_long', 'feedback_limit', 'feedback_full', 'feedback_unavailable', 'feedback_files_gone', 'feedback_files_full'];
 
 const codes = new Set(
-  ['server', 'queue', 'files', 'feedback'].flatMap((name) => {
+  ['server', 'queue', 'files', 'feedback', 'feedbackFiles'].flatMap((name) => {
     const code = readFileSync(`tools/leve/conversao/servico/${name}.mjs`, 'utf8');
     return [...code.matchAll(/'([a-z]+(?:_[a-z]+)+|busy|internal)'/g)].map((m) => m[1]);
   }),
@@ -38,7 +38,7 @@ describe('the refusals of the conversion service', () => {
   it('leaves no new code of the service without words', () => {
     const known = new Set([...refusals, ...GENERAL, ...FEEDBACK]);
     const raised = new Set<string>();
-    for (const name of ['server', 'queue', 'files', 'feedback']) {
+    for (const name of ['server', 'queue', 'files', 'feedback', 'feedbackFiles']) {
       const code = readFileSync(`tools/leve/conversao/servico/${name}.mjs`, 'utf8');
       for (const m of code.matchAll(/(?:Error|error)\w*\(\s*\d{3},\s*'([a-z_]+)'/g)) raised.add(m[1]);
     }

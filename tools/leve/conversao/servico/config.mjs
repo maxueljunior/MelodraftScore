@@ -129,6 +129,22 @@ export function settings(env = process.env) {
             maxBytes: n('FEEDBACK_MAX_BYTES', 20 * MiB),
             keepMonths: n('FEEDBACK_KEEP_MONTHS', 12),
             bodyMaxBytes: 32 * 1024,
+            // Item L30: the file and the score, when the person ticks the box (feedbackFiles.mjs). One sending holds the
+            // largest file the converter takes (75 MiB) and its score, under the 100 MB Cloudflare lets through. At most
+            // maxBytes are kept, of them dayMaxBytes from one day, so that nobody fills it in an afternoon; and never the
+            // disk the conversions ask for (MIN_FREE_DISK_BYTES), with room to spare. FEEDBACK_FILES_MAX_BYTES=0 turns it
+            // off: the app then doesn't offer it. How many a person sends is held by perAddress, above.
+            files: {
+                dir: `${env.FEEDBACK_DIR || '/feedback'}/arquivos`,
+                maxBytes: n('FEEDBACK_FILES_MAX_BYTES', 10240 * MiB),
+                dayMaxBytes: n('FEEDBACK_FILES_DAY_MAX_BYTES', 1024 * MiB),
+                bodyMaxBytes: n('FEEDBACK_FILES_BODY_MAX_BYTES', 88 * MiB),
+                scoreMaxBytes: n('FEEDBACK_FILES_SCORE_MAX_BYTES', 12 * MiB),
+                keepDays: n('FEEDBACK_FILES_KEEP_DAYS', 90),
+                waitS: n('FEEDBACK_FILES_WAIT_S', 3600),
+                uploadsAtOnce: n('FEEDBACK_FILES_AT_ONCE', 2),
+                minFreeDiskBytes: n('FEEDBACK_FILES_MIN_FREE_DISK_BYTES', n('MIN_FREE_DISK_BYTES', 2048 * MiB) + 2048 * MiB),
+            },
         },
         // Item L28b: the sums of each day (totals.mjs), in the volume of the feedback, saved this long after a change.
         totals: { file: `${env.FEEDBACK_DIR || '/feedback'}/totais.json`, saveS: n('TOTALS_SAVE_S', 5), keepDays: n('TOTALS_KEEP_DAYS', 800) },

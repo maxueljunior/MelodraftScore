@@ -13,16 +13,18 @@
 // line and the time left (convertProgress.ts, item L27); it can be closed and the conversion goes on, as the desktop's
 // "Your score is being processed", with a slip that says the step, that the score is ready or what went wrong (convertTray.ts, item L27b). Once open, the desktop's "How does your score
 // look?" (ReviewScoreQualityPanel) asks for a rating, which goes only as an anonymous event (appEvents.ts), so only with
-// the yes to the cookies; after Bad, what went wrong can be written and sent to the service (item L23g). On a phone or tablet
+// the yes to the cookies; after Bad, what went wrong can be written and sent to the service (item L23g), and with it, only
+// if the box is ticked, the file and the score that came out (item L30). On a phone or tablet
 // the pages are also photographed one after the other with the camera (item L23r: Safari gives one photo at a time), each
 // with its small picture, to enlarge, take again, move or remove before Convert. Downloaded the first time it is used,
 // with its texts (convertTexts.ts).
 import './convertFile.css';
 import { CONVERTER_ADDRESS } from './addresses';
+import { cleanPhoto } from './cleanPhoto';
 import { deviceOfDay } from './deviceId';
 import { appEvent, refusalReason, type ConvertFailure, type ConvertPlace } from './appEvents';
 import {
-  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, checkFiles, limitsFrom, pagesLeftOut, pagesMisread, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
+  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, checkFiles, feedbackFilesOf, limitsFrom, pagesLeftOut, pagesMisread, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
   type Category, type Going, type Job, type Limits, type Refusal, type StepKey,
 } from './convertRules';
 import { progressView, type ProgressNow, type ProgressView } from './convertProgress';
@@ -83,8 +85,6 @@ interface Conversion {
   /** polls that failed in a row, and when the service last answered (Date.now) */
   misses: number;
   answered: number;
-  /** when it began to be sent (Date.now) */
-  sending?: number;
   /** downloads of the score that failed */
   lostDownloads: number;
   /** the score is being opened; or its slip was put away, and it waits in File > Convert file… (item L27b) */
@@ -122,12 +122,14 @@ interface Recording {
 
 let host: ConvertHost;
 let limits: Limits = DEFAULT_LIMITS;
-let limitsAsked = false;
+let limitsAsked: Promise<void> | null = null;
 /** what the service has left today for this address, and its seconds a page (GET /limits), for where to convert */
 let today: { jobs: number; units: number } | null = null;
 let servicePageS = 20;
 /** whether the service says how far a conversion is (item L27), and the pages a PDF seems to have */
 let serviceTells = false;
+/** whether the service takes the file with what is written after "Bad", and for how long it keeps it (item L30) */
+let feedbackFiles: ReturnType<typeof feedbackFilesOf> = null;
 /** the service's seconds to start a conversion, and its seconds for each second of audio, by what plays (GET /limits) */
 let serviceStartS = 15;
 const audioFactor: Record<Source, number> = { piano: 2, voice: 0.1, other: 2 };
@@ -184,10 +186,9 @@ function iconButton(icon: string, label: string, run: () => void): HTMLButtonEle
 }
 
 /** The limits the service gives now, asked once a session (the defaults when it cannot be reached). */
-function askLimits(): void {
-  if (limitsAsked) return;
-  limitsAsked = true;
-  fetch(`${CONVERTER_ADDRESS}/limits`, { credentials: 'omit' })
+function askLimits(): Promise<void> {
+  if (limitsAsked) return limitsAsked;
+  limitsAsked = fetch(`${CONVERTER_ADDRESS}/limits`, { credentials: 'omit' })
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
     .then((body: unknown) => {
       limits = limitsFrom(body);
@@ -195,13 +196,15 @@ function askLimits(): void {
       if (dialog && (page === 'select' || page === 'chosen')) render();
     })
     .catch(() => {
-      limitsAsked = false;
+      limitsAsked = null;
     });
+  return limitsAsked;
 }
 
 function readToday(body: unknown): void {
   today = todayFrom(body);
   serviceTells = tellsProgress(body);
+  feedbackFiles = feedbackFilesOf(body);
   const seconds = (body as { seconds?: Record<string, unknown> } | null)?.seconds ?? {};
   const read = (key: string, fallback: number) => (typeof seconds[key] === 'number' && (seconds[key] as number) > 0 ? (seconds[key] as number) : fallback);
   servicePageS = read('homr_page', servicePageS);
@@ -297,7 +300,7 @@ const warn = (warning: Warning) => ask(warning.title, warning.text, okButton());
 export function showConvert(given: ConvertHost, files: File[] = []): void {
   host = given;
   notice = null;
-  askLimits();
+  void askLimits();
   if (!dialog) build();
   if (conversion?.result) page = 'ready';
   else if (conversion) page = 'progress';
@@ -1396,33 +1399,12 @@ async function send(c: Conversion): Promise<void> {
   if (c.category === 'audio' && c.source) form.append('engine', ENGINE[c.source]);
   form.append('device', deviceOfDay());
   for (const file of c.files) form.append('file', file, file.name);
-  const answer = await new Promise<{ status: number; body: Record<string, unknown> | null }>((resolve) => {
-    const xhr = new XMLHttpRequest();
-    c.xhr = xhr;
-    // Nothing more goes out: some browsers never say that the service cut a slow upload, and the screen stayed at a
-    // percentage for good (item L23p). Seconds counted, not the clock: a phone asleep does not count.
-    let still = 0;
-    const watch = window.setInterval(() => {
-      still += 1;
-      if (c.sent >= 1 || still < STALLED_S) return;
-      resolve({ status: 0, body: null });
-      xhr.abort();
-    }, 1000);
-    xhr.addEventListener('loadend', () => clearInterval(watch));
-    c.sending = Date.now();
-    xhr.open('POST', `${CONVERTER_ADDRESS}/jobs`);
-    xhr.responseType = 'json';
-    xhr.upload.addEventListener('progress', (event) => {
-      if (!event.lengthComputable) return;
-      still = 0;
-      c.sent = event.loaded / event.total;
-      showProgress();
-    });
-    xhr.addEventListener('load', () => resolve({ status: xhr.status, body: (xhr.response as Record<string, unknown> | null) ?? null }));
-    xhr.addEventListener('error', () => resolve({ status: 0, body: null }));
-    xhr.addEventListener('abort', () => resolve({ status: -1, body: null }));
-    xhr.send(form);
+  const upload = postForm('/jobs', form, (share) => {
+    c.sent = share;
+    showProgress();
   });
+  c.xhr = upload.xhr;
+  const answer = await upload.answer;
   c.xhr = undefined;
   if (conversion !== c) return;
   if (answer.status === -1) return;
@@ -1441,12 +1423,55 @@ async function send(c: Conversion): Promise<void> {
   if (conversion !== c) return;
   // Refused or not sent: back to the files chosen, with the reason
   backToChosen(c);
-  // (the service cuts an upload that is too slow, and most browsers then see only a connection that broke: half sent, after
-  // this long, with the internet there, it is that; item L23u)
-  const slow = answer.body?.error === 'too_slow' || (answer.status === 0 && navigator.onLine && c.sent > 0 && Date.now() - c.sending! >= SLOW_CUT_MS);
+  const { slow } = answer;
   countFailed(c, slow ? 'lento' : answer.status === 0 ? 'sem_conexao' : refusalReason(answer.body?.error));
   if (answer.status === 0 || slow) await endWithout(c, { title: ct(slow ? 'slowT' : 'offlineT'), text: ct(slow ? 'slow' : 'offline') }, 'retry');
   else await endWithout(c, serviceWarning(answer.body ?? {}));
+}
+
+/** The answer to a form sent: status 0 when the connection broke, -1 when it was stopped here; `slow`, when the service cut
+ *  it for coming too slowly. */
+interface FormAnswer {
+  status: number;
+  body: Record<string, unknown> | null;
+  slow: boolean;
+}
+/** A form with files to the service, telling the share sent. */
+function postForm(path: string, form: FormData, sent: (share: number) => void): { xhr: XMLHttpRequest; answer: Promise<FormAnswer> } {
+  const xhr = new XMLHttpRequest();
+  const answer = new Promise<FormAnswer>((resolve) => {
+    let share = 0;
+    // (the service cuts an upload that is too slow, and most browsers then see only a connection that broke: half sent,
+    // after this long, with the internet there, it is that; item L23u)
+    const began = Date.now();
+    const broken = () => resolve({ status: 0, body: null, slow: navigator.onLine && share > 0 && Date.now() - began >= SLOW_CUT_MS });
+    // Nothing more goes out: some browsers never say that the service cut a slow upload, and the screen stayed at a
+    // percentage for good (item L23p). Seconds counted, not the clock: a phone asleep does not count.
+    let still = 0;
+    const watch = window.setInterval(() => {
+      still += 1;
+      if (share >= 1 || still < STALLED_S) return;
+      broken();
+      xhr.abort();
+    }, 1000);
+    xhr.addEventListener('loadend', () => clearInterval(watch));
+    xhr.open('POST', `${CONVERTER_ADDRESS}${path}`);
+    xhr.responseType = 'json';
+    xhr.upload.addEventListener('progress', (event) => {
+      if (!event.lengthComputable) return;
+      still = 0;
+      share = event.loaded / event.total;
+      sent(share);
+    });
+    xhr.addEventListener('load', () => {
+      const body = (xhr.response as Record<string, unknown> | null) ?? null;
+      resolve({ status: xhr.status, body, slow: body?.error === 'too_slow' });
+    });
+    xhr.addEventListener('error', broken);
+    xhr.addEventListener('abort', () => resolve({ status: -1, body: null, slow: false }));
+    xhr.send(form);
+  });
+  return { xhr, answer };
 }
 
 /** Where a PDF or images go (convertRules.ts's whereToConvert): here when this browser can and the service would take
@@ -1668,7 +1693,7 @@ async function openResult(c: Conversion): Promise<void> {
   if (dialog?.el.open) dialog.el.close();
   showProgress();
   if (opened) {
-    rate(eventKind(c), converterOf(c));
+    rate(eventKind(c), converterOf(c), { files: c.files, score: file, photo: c.category === 'image' });
     if (c.category === 'audio') return;
     const xml = await file.text();
     if (c.category === 'image' && c.files.length > 1 && (await tellLeftOut(c, xml))) return;
@@ -1813,10 +1838,19 @@ function renderReady(): void {
 const converterOf = (c: Conversion): string =>
   c.here ? 'homr_navegador' : (c.job?.engine ?? (c.category === 'audio' && c.source ? ENGINE[c.source] : c.category === 'audio' ? 'transkun' : 'homr'));
 
+/** What was converted and what came out, for who chooses to send them after Bad (item L30): held by the slip only, and
+ *  gone with it. */
+interface Converted {
+  files: File[];
+  score: File;
+  photo: boolean;
+}
+
 /** The desktop's rating, then, after Bad, its ScoreQualityFeedbackPanel. Good and Bad go as anonymous events, only with
  *  the yes to the cookies; the words after Bad go to the conversion service only when Submit feedback is pressed, with
- *  the kind of file, the converter and the app's language, and nothing else (item L23g). */
-function rate(kind: string, converter: string): void {
+ *  the kind of file, the converter and the app's language (item L23g), and the file and the score only when the box under
+ *  them is ticked (item L30). */
+function rate(kind: string, converter: string, converted: Converted): void {
   document.getElementById('cv-rate')?.remove();
   const panel = document.createElement('section');
   panel.id = 'cv-rate';
@@ -1841,7 +1875,7 @@ function rate(kind: string, converter: string): void {
     b.addEventListener('click', () => {
       appEvent('convert_rating', { nota: value, tipo: kind });
       if (value === 'boa') panel.remove();
-      else askFeedback(panel, kind, converter);
+      else askFeedback(panel, kind, converter, converted);
     });
     row.append(b);
   }
@@ -1849,16 +1883,26 @@ function rate(kind: string, converter: string): void {
   document.body.append(panel);
 }
 
-/** After Bad: what went wrong, in words (the desktop's 3000 characters, the count shown in the last 100). */
-function askFeedback(panel: HTMLElement, kind: string, converter: string): void {
+/** After Bad: what went wrong, in words (the desktop's 3000 characters, the count shown in the last 100), and the box that
+ *  sends the file and the score too (item L30), unticked, only when the service says it takes them and they can still be read. */
+function askFeedback(panel: HTMLElement, kind: string, converter: string, converted: Converted): void {
   panel.replaceChildren();
   panel.classList.add('cv-feedback');
+  /** the files going out, for the cross */
+  let upload: XMLHttpRequest | null = null;
   const head = document.createElement('div');
   head.className = 'cv-rate-head';
   const h = document.createElement('h2');
   h.id = 'cv-rate-title';
+  h.tabIndex = -1;
   h.textContent = ct('feedbackT');
-  head.append(h, iconButton('i-close', ct('close'), () => panel.remove()));
+  head.append(
+    h,
+    iconButton('i-close', ct('close'), () => {
+      panel.remove();
+      upload?.abort();
+    }),
+  );
   const area = document.createElement('textarea');
   area.id = 'cv-feedback-text';
   area.className = 'cv-feedback-text';
@@ -1890,31 +1934,169 @@ function askFeedback(panel: HTMLElement, kind: string, converter: string): void 
     error.textContent = '';
     update();
   });
+  let box: HTMLInputElement | null = null;
+  void askLimits().then(async () => {
+    const files = feedbackFiles;
+    if (!files || !(await stillThere([...converted.files, converted.score])) || !area.isConnected || area.readOnly) return;
+    const choice = fileChoice(files.days, converted.photo);
+    box = choice.box;
+    note.textContent = ct('feedbackPrivacyBox');
+    note.after(choice.el);
+  });
+
+  /** What became of it, in place of the form; in the app's toast when the slip is no longer there, or the person went on. */
+  const end = (title: string, ...rest: HTMLElement[]): void => {
+    const at = document.activeElement;
+    const here = panel.isConnected && (!at || at === document.body || panel.contains(at));
+    h.textContent = title;
+    panel.replaceChildren(head, ...rest);
+    if (here) h.focus();
+    else host.tell(title);
+  };
+  const text = (words: string): HTMLElement => {
+    const p = document.createElement('p');
+    p.className = 'cv-feedback-end';
+    p.textContent = words;
+    return p;
+  };
+  const sendFiles = async (code: string): Promise<void> => {
+    const status = document.createElement('p');
+    status.className = 'cv-feedback-sending';
+    const said = document.createElement('span');
+    said.setAttribute('role', 'status');
+    const share = document.createElement('span');
+    share.setAttribute('aria-hidden', 'true');
+    status.append(said, share);
+    row.replaceChildren(status);
+    panel.append(row);
+    said.textContent = ct('sending');
+    const form = await filesForm(converted);
+    const failed = (why: string, again = false): void => {
+      const retry = button(ct('retry'), 'btn primary');
+      retry.addEventListener('click', () => {
+        retry.disabled = true;
+        void sendFiles(code);
+      });
+      const buttons = document.createElement('div');
+      buttons.className = 'cv-feedback-row cv-feedback-acts';
+      buttons.append(retry);
+      end(ct('fileNotSentT'), text(why), ...(again ? [buttons] : []));
+    };
+    if (!panel.isConnected) return host.tell(ct('fileNotSentT'));
+    if (!form) return failed(ct('fileNotSentGone'));
+    if (feedbackFiles && form.bytes > feedbackFiles.maxBytes) return failed(ct('fileNotSentFull'));
+    const going = postForm(`/feedback/files/${code}`, form.data, (part) => {
+      share.textContent = ct('percent', Math.round(part * 100));
+    });
+    upload = going.xhr;
+    const answer = await going.answer;
+    upload = null;
+    if (answer.status === 201) {
+      const until = typeof answer.body?.apagado_em === 'string' ? new Date(answer.body.apagado_em) : null;
+      const day = until && !Number.isNaN(until.getTime()) ? new Intl.DateTimeFormat(langTag, { dateStyle: 'long', timeZone: 'UTC' }).format(until) : '';
+      const mark = document.createElement('p');
+      mark.className = 'cv-feedback-code';
+      const strong = document.createElement('strong');
+      strong.textContent = code;
+      const link = document.createElement('a');
+      link.href = `https://melodraft.com/${PRIVACY_PAGE[lang]}`;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = ct('whereToWrite');
+      mark.append(strong, link);
+      end(ct('fileSentT'), text(ct('fileSent', day)), mark);
+    } else if (answer.status === -1) host.tell(ct('fileNotSentT'));
+    else if (answer.slow) failed(ct('slow'), true);
+    else if (answer.status === 0 || answer.body?.error === 'busy') failed(ct('fileNotSent'), true);
+    else failed(ct('fileNotSentFull'));
+  };
+
   send.addEventListener('click', async () => {
     const texto = area.value.trim();
     if (!texto) return;
+    const withFiles = !!box?.checked;
     send.disabled = true;
     area.readOnly = true;
+    if (box) box.disabled = true;
     send.setAttribute('aria-busy', 'true');
-    const answer = await sendFeedback({ texto, tipo: kind, motor: converter, lingua: lang });
+    const answer = await sendFeedback({ texto, tipo: kind, motor: converter, lingua: lang, ...(withFiles ? { arquivo: true as const } : {}) });
     send.removeAttribute('aria-busy');
-    if (answer === 'sent') {
+    if (answer.sent && withFiles) {
+      // (closed meanwhile: the words are there, and the file stays here)
+      if (!panel.isConnected) host.tell(ct('fileNotSentT'));
+      else if (answer.code) await sendFiles(answer.code);
+      else end(ct('fileNotSentT'), text(ct('fileNotSentFull')));
+      return;
+    }
+    if (answer.sent) {
       panel.remove();
       host.tell(ct('feedbackThanks'));
       return;
     }
     area.readOnly = false;
+    if (box) box.disabled = false;
     update();
-    error.textContent = ct(answer === 'limit' ? 'feedbackLimit' : 'feedbackFailed');
+    error.textContent = ct(answer.limit ? 'feedbackLimit' : 'feedbackFailed');
   });
   row.append(count, send);
   panel.append(head, area, note, error, row);
   area.focus();
 }
 
+/** Where the privacy page is, in the app's language: it says who to write to. */
+const PRIVACY_PAGE: Record<typeof lang, string> = { en: 'privacy/', pt: 'pt-br/privacy/', es: 'es/privacy/', fr: 'fr/privacy/', de: 'de/privacy/', ja: 'ja/privacy/', zh: 'zh-cn/privacy/' };
+
+/** "Also send the file": never ticked by itself, with what goes, for what and for how long under it. */
+function fileChoice(days: number, photo: boolean): { el: HTMLElement; box: HTMLInputElement } {
+  const el = document.createElement('div');
+  el.className = 'cv-feedback-file';
+  const label = document.createElement('label');
+  label.className = 'dlg-check';
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.id = 'cv-feedback-files';
+  const name = document.createElement('span');
+  name.textContent = ct('sendFileToo');
+  label.append(box, name);
+  const hint = document.createElement('p');
+  hint.id = 'cv-feedback-file-hint';
+  hint.textContent = ct(photo ? 'sendFileHintPhoto' : 'sendFileHint', days);
+  box.setAttribute('aria-describedby', hint.id);
+  el.append(label, hint);
+  return { el, box };
+}
+
+/** The form with the files converted and the score that came out, none with its name, and the images without what the
+ *  camera wrote in them (cleanPhoto.ts); null when one can no longer be read. */
+async function filesForm({ files, score, photo }: Converted): Promise<{ data: FormData; bytes: number } | null> {
+  const data = new FormData();
+  let bytes = 0;
+  const add = (field: string, blob: Blob): void => {
+    data.append(field, blob, field);
+    bytes += blob.size;
+  };
+  try {
+    for (const file of files) {
+      if (!photo) {
+        await file.slice(0, 1).arrayBuffer();
+        add('file', file.slice());
+        continue;
+      }
+      const clean = cleanPhoto(new Uint8Array(await file.arrayBuffer()));
+      if (!clean) return null;
+      add('file', new Blob(clean as BlobPart[]));
+    }
+    add('score', score.slice());
+  } catch {
+    return null;
+  }
+  return { data, bytes };
+}
+
 const FEEDBACK_MAX = 3000;
 
-async function sendFeedback(body: { texto: string; tipo: string; motor: string; lingua: string }): Promise<'sent' | 'limit' | 'failed'> {
+/** The words to the service; `code`, when the files were asked for and it takes them (a service before item L30 gives none). */
+async function sendFeedback(body: { texto: string; tipo: string; motor: string; lingua: string; arquivo?: true }): Promise<{ sent: boolean; limit?: boolean; code?: string }> {
   try {
     const r = await fetch(`${CONVERTER_ADDRESS}/feedback`, {
       method: 'POST',
@@ -1923,9 +2105,10 @@ async function sendFeedback(body: { texto: string; tipo: string; motor: string; 
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    if (r.ok) return 'sent';
-    return r.status === 429 ? 'limit' : 'failed';
+    if (!r.ok) return { sent: false, limit: r.status === 429 };
+    const code = body.arquivo && r.status === 200 ? ((await r.json().catch(() => null)) as { envio?: unknown } | null)?.envio : undefined;
+    return { sent: true, code: typeof code === 'string' && /^[A-Z0-9-]+$/.test(code) ? code : undefined };
   } catch {
-    return 'failed';
+    return { sent: false };
   }
 }

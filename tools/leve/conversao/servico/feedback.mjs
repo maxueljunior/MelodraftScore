@@ -2,6 +2,8 @@
 // ScoreQualityFeedbackPanel, after ReviewScoreQualityPanel). The app sends the text, the kind of file, the converter and
 // the app's language; nothing else is kept: no address, no name, no file, no score, no time of day. One line of JSON a
 // record, in a file a month (feedbackDir, a volume of Coolify), deleted after keepMonths.
+// Item L30: who ticks "Also send the file" asks for it here ("arquivo": true) and gets a code, which goes in the record too
+// ("envio"); the files then go to feedbackFiles.mjs. Without it, everything is as before.
 //
 //   POST /feedback   {"texto": "...", "tipo": "pdf", "motor": "homr", "lingua": "pt"}   204
 //   GET  /feedback   Authorization: Bearer <FEEDBACK_TOKEN>: every record kept, for respostas.mjs; 404 without a token
@@ -36,6 +38,11 @@ export function feedbackRecord(body, now = Date.now()) {
     if ([...texto].length > MAX_TEXT) throw new ServiceError(413, 'text_too_long', `Write up to ${MAX_TEXT} characters.`, { max_chars: MAX_TEXT });
     const pick = (value, list) => (list.includes(value) ? value : 'outro');
     return { dia: dayOf(now), tipo: pick(data.tipo, KINDS), motor: pick(data.motor, CONVERTERS), lingua: pick(data.lingua, LANGS), texto };
+}
+
+/** Item L30: did the person tick the box that sends the file too? */
+export function asksToSendFiles(body) {
+    try { return JSON.parse(body.toString('utf8'))?.arquivo === true; } catch { return false; }
 }
 
 export class Feedback {
@@ -95,6 +102,28 @@ export class Feedback {
         return done;
     }
 
+    /** Item L30: deletes the record with this code (envio), for who asked; true when there was one. */
+    drop(code) {
+        const run = async () => {
+            const dir = this.s.feedback.dir;
+            for (const n of (await fsp.readdir(dir).catch(() => [])).filter(x => /^\d{4}-\d{2}\.jsonl$/.test(x))) {
+                const file = path.join(dir, n);
+                const lines = (await fsp.readFile(file, 'utf8')).split('\n');
+                const left = lines.filter(line => {
+                    try { return JSON.parse(line).envio !== code; } catch { return true; }
+                });
+                if (left.length === lines.length) continue;
+                await fsp.writeFile(file + '.novo', left.join('\n'), { mode: 0o600 });
+                await fsp.rename(file + '.novo', file);
+                return true;
+            }
+            return false;
+        };
+        const done = this.writing.then(run, run);
+        this.writing = done.catch(() => {});
+        return done;
+    }
+
     /** Every record kept, oldest first. */
     async read() {
         const dir = this.s.feedback.dir;
@@ -130,7 +159,7 @@ export class Feedback {
         let names = [];
         try { names = fs.readdirSync(this.s.feedback.dir); } catch { return; }
         for (const n of names) {
-            const m = /^(\d{4}-\d{2})\.jsonl$/.exec(n);
+            const m = /^(\d{4}-\d{2})\.jsonl(?:\.novo)?$/.exec(n);
             if (m && m[1] < oldest) fs.rmSync(path.join(this.s.feedback.dir, n), { force: true });
         }
     }

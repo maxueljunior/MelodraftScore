@@ -30,6 +30,7 @@ const LIMITS = { limits_cpus: '1.5', limits_memory: '3g', limits_memory_swap: '3
 // what they have in common is written once (125 KB became 112 KB). Item L23x: packed with Brotli, not gzip, which Node
 // unpacks in the image (125 KB became 110 KB). Item L23o5: without the Dockerfile's own comments (121 KB became 117 KB).
 // Item L23o6: nor the lines of the Python files that are only a comment (withoutComments: 122 KB became 110 KB).
+// Item L30: nor those of the service's own .mjs files (125 KB became 111 KB); they stay in the image GitHub builds.
 export const PACK_OVER = 3000;
 const UNPACK = `node -e "process.stdin.pipe(require('zlib').createBrotliDecompress()).pipe(process.stdout)"`;
 
@@ -83,7 +84,7 @@ export function inlineDockerfile() {
         const mode = /--chmod=(\S+)/.exec(m[1])?.[1];
         const files = m[2].split(/\s+/).map(name => {
             const body = fs.readFileSync(path.join(here, name), 'utf8').replace(/\r\n/g, '\n');
-            return { name, mode, body: name.endsWith('.py') ? withoutComments(body) : body };
+            return { name, mode, body: name.endsWith('.py') ? withoutComments(body) : name.endsWith('.mjs') ? body.replace(/^[ \t]*\/\/.*\n/gm, '') : body };
         });
         if (files.reduce((sum, f) => sum + Buffer.byteLength(f.body), 0) > PACK_OVER) {
             const all = tar(files);

@@ -1,7 +1,10 @@
 // Item L23x: the parts' names homr takes from the texts beside the staffs of a page (tools/leve/conversao/servico/
 // homr_patch.py, the same rules on the service and in the browser), run by Python on texts as RapidOCR read them.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// (Python takes more than the usual 5 s to start on a busy machine)
+vi.setConfig({ testTimeout: 30_000 });
 
 const SCRIPT = `
 import json, sys, types
