@@ -1,9 +1,9 @@
-// Item L26a1: scores what ouvir.py heard against frases.mjs, through entender.mjs.
+// Item L26a1: scores what ouvir.py heard against frases.mjs, through leve/src/voice/understand.ts.
 //   node contar.mjs <pt|en> <heard.json ...> [--voices a,b] [--group treino|prova|conversa] [--show]
 //   node contar.mjs --texto        (the phrases as written, with no recognizer: the interpreter alone)
 import { readFileSync } from 'node:fs';
 import { FRASES } from './frases.mjs';
-import { understand } from './entender.mjs';
+import { understand } from '../../../leve/src/voice/understand.ts';
 import { compare } from './comparar.mjs';
 
 const spoken = (lang) => (say) => say.toLowerCase().replace(/[.,]/g, '');

@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin, type Rollup } from 'vite';
-import { AUDIO_FILES, HB_FILES, VIDEO_FILES, buildBrailleIndex, buildManifest, engineDir, engineFiles, hbDir, resDir, soundDir, videoDir } from '../tools/leve/manifest.mjs';
+import { AUDIO_FILES, HB_FILES, VIDEO_FILES, buildBrailleIndex, buildManifest, engineDir, engineFiles, hbDir, resDir, soundDir, videoDir, voiceDir } from '../tools/leve/manifest.mjs';
 import { localHeaders } from '../tools/leve/pages-headers.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -63,6 +63,8 @@ function leveEngine(): Plugin {
           ['/export/', hbDir],
           // The video encoder and its resources for exporting an MP4 video.
           ['/video/', videoDir],
+          // The model that hears what is dictated.
+          ['/voice/', voiceDir],
         ];
         for (const [prefix, root] of roots) {
           if (!path.startsWith(prefix)) continue;
@@ -97,6 +99,7 @@ function leveEngine(): Plugin {
         cpSync(file, join(out, name));
       }
       if (existsSync(soundDir)) cpSync(soundDir, join(out, 'sound'), { recursive: true });
+      if (existsSync(voiceDir)) cpSync(voiceDir, join(out, 'voice'), { recursive: true });
     },
   };
 }
@@ -153,7 +156,8 @@ export default defineConfig({
   base: './',
   plugins: [leveEngine(), preloadApp(), publishedHeaders()],
   worker: { format: 'es' },
-  server: { port: 5174 },
+  // (the same as in _headers: the recognizer of the voice works in several threads only in a page kept apart)
+  server: { port: 5174, headers: { 'Document-Isolation-Policy': 'isolate-and-credentialless' } },
   preview: { port: 4174 },
   build: { outDir: resolve(here, '../dist-leve'), emptyOutDir: true, target: 'es2022' },
 });

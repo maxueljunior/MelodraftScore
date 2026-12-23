@@ -1,0 +1,490 @@
+// Item L26b: the living staff of the voice panel, on a canvas. The five lines are strings that the voice shakes: each has
+// a band of its sound, the low ones below, and the waves come in from the right. They still at the pen (Melodraft's own),
+// which writes what was understood: the note leaves the wave in tangerine, with the word it was understood from under it, as
+// a song's words are, so that whoever speaks can check without looking away. The time a wave takes from the edge to the pen is about the time it takes
+// to understand a phrase, and so the wait is something to look at.
+//
+// The live waveform (a level kept for each moment, that runs to the left) follows the behaviour of ElevenLabs' Live
+// Waveform on 21st.dev (https://21st.dev/@ElevenLabs-crawled/components/live-waveform); the rest is ours.
+import { GLYPHS, type GlyphName } from './glyphs';
+
+/** What one note (or rest) on the staff looks like. */
+export interface StaffNote {
+  /** Lines and spaces up from the bottom line; null for a rest. */
+  steps: { step: number; accidental: '' | '#' | 'b' | 'n' }[];
+  /** 1, 2, 4, 8 or 16. */
+  duration: number;
+  dots: number;
+  /** The word it was understood from. */
+  word: string;
+}
+
+interface Shown extends StaffNote {
+  id: number;
+  /** Where it goes to, counted in notes; `at` runs after it. */
+  place: number;
+  born: number;
+  /** When it began to leave (undone, or changed for another), or 0. */
+  left: number;
+  /** Where each head is drawn: it runs after `steps` when the note is put right. */
+  drawn: number[];
+  dried: number;
+}
+
+/** Levels of the five bands, from the lowest, 0 to 1. */
+export type Levels = readonly number[];
+
+export interface StaffInks {
+  line: string;
+  soft: string;
+  fresh: string;
+  dry: string;
+}
+
+const LINES = 5;
+/** The part of the width where the pen stands. */
+const PEN = 0.66;
+/** Seconds a wave takes from the right edge to the pen. */
+const TRAVEL = 1.5;
+const HISTORY = 240;
+const paths = new Map<GlyphName, Path2D>();
+const glyph = (name: GlyphName): Path2D => {
+  let path = paths.get(name);
+  if (!path) paths.set(name, (path = new Path2D(GLYPHS[name].path)));
+  return path;
+};
+
+const clamp = (v: number, low = 0, high = 1): number => Math.min(high, Math.max(low, v));
+const smooth = (v: number): number => v * v * (3 - 2 * v);
+/** Out past its place and back, once. */
+const spring = (v: number): number => 1 - Math.exp(-6 * v) * Math.cos(8 * v);
+
+export class LivingStaff {
+  readonly canvas = document.createElement('canvas');
+  /** The levels now; asked for at each frame while listening. */
+  levels: (() => Levels) | null = null;
+  private readonly draw2d = this.canvas.getContext('2d')!;
+  private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
+  private readonly watch: ResizeObserver;
+  private inks: StaffInks;
+  private readonly font: string;
+  private width = 0;
+  private height = 0;
+  /** A staff space, in pixels. */
+  private space = 12;
+  private notes: Shown[] = [];
+  private queue: { note: StaffNote; done: (id: number) => void }[] = [];
+  private nextId = 1;
+  /** How many notes have been written: the place of the next. */
+  private count = 0;
+  /** What `count` looks like while the staff runs. */
+  private head = 0;
+  private lastWritten = -Infinity;
+  /** The levels that came in, the newest first, and the time of each. */
+  private history: { at: number; levels: number[] }[] = [];
+  private frame = 0;
+  private before = 0;
+  private listening = false;
+  private thinking = 0;
+  /** How warm the strings are by the pen, 0 to 1: a phrase is being understood there. */
+  private heat = 0;
+  /** The pen's stroke: when it began. */
+  private stroke = -Infinity;
+
+  constructor(inks: StaffInks, font: string) {
+    this.inks = inks;
+    this.font = font;
+    this.canvas.className = 'voice-staff';
+    this.canvas.setAttribute('aria-hidden', 'true');
+    this.watch = new ResizeObserver(() => this.resize());
+    this.watch.observe(this.canvas);
+    this.calm.addEventListener('change', this.wake);
+  }
+
+  setInks(inks: StaffInks): void {
+    this.inks = inks;
+    this.wake();
+  }
+
+  setListening(on: boolean): void {
+    this.listening = on;
+    this.wake();
+  }
+
+  /** A phrase is being understood: the pen waits over the paper. */
+  setThinking(on: boolean): void {
+    this.thinking = on ? performance.now() : 0;
+    this.wake();
+  }
+
+  /** Writes notes one after the other.
+   *  @param written called for each when the pen has written it, with its number */
+  write(notes: StaffNote[], written: (id: number, index: number) => void = () => {}): void {
+    notes.forEach((note, index) => this.queue.push({ note, done: (id) => written(id, index) }));
+    this.wake();
+  }
+
+  /** The last note written changes for another in its place. */
+  fix(note: Partial<StaffNote>): number | null {
+    const last = this.notes.findLast((one) => !one.left && one.steps.length);
+    if (!last) return null;
+    Object.assign(last, note);
+    if (last.drawn.length !== last.steps.length) last.drawn = last.steps.map((one) => one.step);
+    last.dried = 0;
+    last.born = performance.now() - 200;
+    this.stroke = performance.now();
+    this.wake();
+    return last.id;
+  }
+
+  /** Takes the last `many` notes back, to the wave they came from. */
+  undo(many: number): void {
+    const now = performance.now();
+    const going = this.notes.filter((one) => !one.left).slice(-many);
+    going.reverse().forEach((one, i) => (one.left = now + i * 60));
+    this.count -= going.length;
+    this.wake();
+  }
+
+  /** The ink of a note dries: the score has it. */
+  dry(id: number): void {
+    const one = this.notes.find((note) => note.id === id);
+    if (one) one.dried = performance.now();
+    this.wake();
+  }
+
+  clear(): void {
+    this.notes = [];
+    this.queue = [];
+    this.count = 0;
+    this.head = 0;
+    this.wake();
+  }
+
+  /** Where a note's head is on the page, and its size: where its flight to the score begins. */
+  headOf(id: number): { x: number; y: number; space: number } | null {
+    const one = this.notes.find((note) => note.id === id);
+    if (!one) return null;
+    const box = this.canvas.getBoundingClientRect();
+    return { x: box.left + this.xOf(one), y: box.top + this.yOf(one.drawn[0] ?? 4), space: this.space };
+  }
+
+  destroy(): void {
+    cancelAnimationFrame(this.frame);
+    this.watch.disconnect();
+    this.calm.removeEventListener('change', this.wake);
+  }
+
+  readonly wake = (): void => {
+    if (!this.frame) this.frame = requestAnimationFrame(this.tick);
+  };
+
+  private resize(): void {
+    const box = this.canvas.getBoundingClientRect();
+    const ratio = Math.min(devicePixelRatio || 1, 3);
+    this.width = box.width;
+    this.height = box.height;
+    this.canvas.width = Math.round(box.width * ratio);
+    this.canvas.height = Math.round(box.height * ratio);
+    this.draw2d.setTransform(ratio, 0, 0, ratio, 0, 0);
+    // (a third of the height for what stands over the lines, and the words under them)
+    this.space = clamp(box.height / 12, 8, 16);
+    this.wake();
+  }
+
+  private get penX(): number {
+    return Math.round(this.width * PEN);
+  }
+  private get bottom(): number {
+    return this.height * 0.5 + this.space * 1.75;
+  }
+  private get gap(): number {
+    return this.space * 3.6;
+  }
+  private yOf(step: number): number {
+    return this.bottom - (step * this.space) / 2;
+  }
+  private xOf(one: Shown): number {
+    return this.penX - this.space * 2.6 + (one.place - this.head + 1) * this.gap;
+  }
+
+  private readonly tick = (now: number): void => {
+    this.frame = 0;
+    const passed = Math.min(0.05, (now - (this.before || now)) / 1000);
+    this.before = now;
+    if (!this.width) return;
+    this.next(now);
+    const still = this.calm.matches;
+    const speed = still ? 1 : 1 - Math.exp(-passed * 11);
+    this.head += (this.count - this.head) * speed;
+    for (const one of this.notes) one.steps.forEach((to, i) => (one.drawn[i] += (to.step - one.drawn[i]) * speed));
+    this.notes = this.notes.filter((one) => (!one.left || now - one.left < 420) && this.xOf(one) > -this.gap);
+
+    const levels = this.listening ? this.levels?.() : null;
+    if (levels) {
+      // (a string answers at once, and goes on shaking a little)
+      const last = this.history[0]?.levels;
+      this.history.unshift({ at: now, levels: levels.map((level, i) => (last ? last[i] + (level - last[i]) * (level > last[i] ? 0.35 : 0.12) : level)) });
+    }
+    const heat = this.thinking || this.queue.length ? 1 : 0;
+    this.heat += (heat - this.heat) * (still ? 1 : 1 - Math.exp(-passed * (heat ? 7 : 3)));
+    while (this.history.length > HISTORY || (this.history.length && now - this.history[this.history.length - 1].at > (TRAVEL + 0.4) * 1000)) this.history.pop();
+    this.paint(now);
+
+    const moving =
+      this.listening || this.thinking || this.queue.length || this.history.length || this.heat > 0.01 || Math.abs(this.count - this.head) > 0.002 ||
+      now - this.stroke < 900 || this.notes.some((one) => one.left || now - one.born < 900 || (one.dried && now - one.dried < 1700));
+    if (moving) this.wake();
+    else this.before = 0;
+  };
+
+  /** The pen writes the next of the queue, each a moment after the last. */
+  private next(now: number): void {
+    if (!this.queue.length || now - this.lastWritten < (this.calm.matches ? 0 : 130)) return;
+    const { note, done } = this.queue.shift()!;
+    const id = this.nextId;
+    this.nextId += 1;
+    this.notes.push({ ...note, id, place: this.count, born: now, left: 0, drawn: note.steps.map((one) => one.step), dried: 0 });
+    this.count += 1;
+    this.lastWritten = now;
+    this.stroke = now;
+    done(id);
+  }
+
+  /** The level that came in `age` seconds ago, 0 when there is none. */
+  private levelAt(line: number, age: number, now: number): number {
+    const { history } = this;
+    let low = 0;
+    let high = history.length - 1;
+    if (high < 1) return 0;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (now - history[middle].at < age * 1000) low = middle + 1;
+      else high = middle;
+    }
+    const older = history[low];
+    const newer = history[Math.max(0, low - 1)];
+    const between = older.at === newer.at ? 0 : clamp((newer.at - (now - age * 1000)) / (newer.at - older.at));
+    if (Math.abs(now - older.at - age * 1000) > 120) return 0;
+    return newer.levels[line] + (older.levels[line] - newer.levels[line]) * between;
+  }
+
+  private paint(now: number): void {
+    const c = this.draw2d;
+    const { width, height, space, penX, inks } = this;
+    const still = this.calm.matches;
+    c.clearRect(0, 0, width, height);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+
+    // The lines. After the pen they are ink on paper; before it, strings
+    const since = (now - this.stroke) / 1000;
+    const pluck = still || since > 0.9 ? 0 : Math.exp(-since * 6) * space * 0.16;
+    for (let line = 0; line < LINES; line += 1) {
+      const y = this.yOf(line * 2);
+      c.beginPath();
+      c.moveTo(0, y);
+      for (let x = Math.max(0, penX - space * 14); x < penX; x += 4) {
+        // (a note written plucks them, less the farther it is)
+        const near = 1 - (penX - x) / (space * 14);
+        c.lineTo(x, y + pluck * near * near * Math.sin(x * 0.11 + since * 60 + line));
+      }
+      c.lineTo(penX, y);
+      c.strokeStyle = inks.line;
+      c.globalAlpha = 0.6;
+      c.lineWidth = 1;
+      c.stroke();
+
+      const length = width - penX;
+      const wave = (offset: number): void => {
+        c.beginPath();
+        c.moveTo(penX, y);
+        for (let x = 0; x <= length + 3; x += 3) {
+          const age = (1 - x / length) * TRAVEL;
+          const level = this.levelAt(line, age, now);
+          // It stills on its way to the pen, the last part the most
+          const room = smooth(clamp(x / (length * 0.45)));
+          const turn = (x * (0.026 + line * 0.009)) / (space / 12) + now * 0.0052 + line * 1.9 + offset;
+          const shape = Math.sin(turn) * 0.8 + Math.sin(turn * 1.7 + line * 2) * 0.2;
+          c.lineTo(penX + x, y + shape * level * room * space * (1.9 + 0.35 * (LINES - line)));
+        }
+      };
+      if (still) {
+        c.beginPath();
+        c.moveTo(penX, y);
+        c.lineTo(width, y);
+        c.lineWidth = 1 + 3 * this.levelAt(line, 0, now);
+        c.globalAlpha = 0.75;
+        c.stroke();
+        continue;
+      }
+      const warm = c.createLinearGradient(penX, 0, penX + length * 0.55, 0);
+      warm.addColorStop(0, `color-mix(in srgb, ${inks.fresh} ${Math.round(this.heat * 100)}%, ${inks.line})`);
+      warm.addColorStop(1, inks.line);
+      c.strokeStyle = this.heat > 0.01 ? warm : inks.line;
+      // A second, fainter thread beside each: a string that shakes is seen in more than one place
+      wave(0.55);
+      c.globalAlpha = 0.28;
+      c.lineWidth = 1;
+      c.stroke();
+      wave(0);
+      c.globalAlpha = this.listening ? 0.95 : 0.6;
+      c.lineWidth = 1.4;
+      c.stroke();
+    }
+    c.globalAlpha = 1;
+
+    this.clef(c);
+    for (const one of this.notes) this.note(c, one, now);
+    this.pen(c, now, since);
+  }
+
+  private stamp(c: CanvasRenderingContext2D, name: GlyphName, x: number, y: number, size = this.space): void {
+    c.save();
+    c.translate(x, y);
+    c.scale(size, size);
+    c.fill(glyph(name));
+    c.restore();
+  }
+
+  private clef(c: CanvasRenderingContext2D): void {
+    c.fillStyle = this.inks.line;
+    this.stamp(c, 'clef', this.space * 0.9, this.yOf(2));
+  }
+
+  /** The notes near the left edge go out under the clef. */
+  private fade(x: number): number {
+    return smooth(clamp((x - this.space * 4) / (this.space * 5)));
+  }
+
+  private note(c: CanvasRenderingContext2D, one: Shown, now: number): void {
+    const { space, inks } = this;
+    const still = this.calm.matches;
+    let x = this.xOf(one);
+    const age = (now - one.born) / 1000;
+    const birth = still ? 1 : spring(clamp(age / 0.7, 0, 1));
+    let alpha = this.fade(x) * clamp(age / 0.08);
+    let shift = 0;
+    if (one.left) {
+      const out = still ? 1 : clamp((now - one.left) / 400);
+      if (now < one.left) shift = 0;
+      else {
+        // Back into the wave
+        x += smooth(out) * space * 7;
+        shift = Math.sin(out * 9) * space * 0.8 * out;
+        alpha *= 1 - out;
+      }
+    }
+    if (alpha <= 0) return;
+    c.save();
+    c.globalAlpha = alpha;
+    // Fresh ink is tangerine; as the score has it, it dries to the colour of the lines
+    const dried = one.dried ? smooth(clamp((now - one.dried) / 1600)) : 0;
+    const both = dried > 0 && dried < 1 ? [inks.fresh, inks.dry] : [dried ? inks.dry : inks.fresh];
+    both.forEach((ink, i) => {
+      c.globalAlpha = i ? alpha * dried : alpha;
+      c.fillStyle = ink;
+      c.strokeStyle = ink;
+      this.sign(c, one, x, shift, birth);
+    });
+    c.globalAlpha = alpha * clamp((age - 0.1) / 0.2);
+    c.fillStyle = inks.line;
+    c.font = this.font;
+    c.textAlign = 'center';
+    c.textBaseline = 'alphabetic';
+    c.fillText(one.word, x + space * 0.65, this.height - Math.max(10, space * 0.8), this.gap * 1.35);
+    c.restore();
+  }
+
+  private sign(c: CanvasRenderingContext2D, one: Shown, x: number, shift: number, birth: number): void {
+    const { space } = this;
+    if (!one.steps.length) {
+      const names: Record<number, GlyphName> = { 1: 'restWhole', 2: 'restHalf', 4: 'restQuarter', 8: 'rest8', 16: 'rest16' };
+      const y = this.yOf(one.duration === 1 ? 6 : 4) + shift;
+      this.stamp(c, names[one.duration], x, y, space * birth);
+      this.dots(c, one, x + space * 1.6, y - space / 2);
+      return;
+    }
+    const heads = one.drawn.map((step) => this.yOf(step) + shift);
+    const mean = one.drawn.reduce((a, b) => a + b, 0) / one.drawn.length;
+    const up = mean < 4;
+    const name: GlyphName = one.duration === 1 ? 'whole' : one.duration === 2 ? 'half' : 'black';
+    const size = space * birth;
+    const wide = GLYPHS[name].width;
+    one.drawn.forEach((step, i) => {
+      // The short lines over and under the staff
+      c.lineWidth = 1.4;
+      c.beginPath();
+      for (let ledger = -2; ledger >= Math.round(step); ledger -= 2) this.ledger(c, x, this.yOf(ledger) + shift, wide);
+      for (let ledger = 10; ledger <= Math.round(step); ledger += 2) this.ledger(c, x, this.yOf(ledger) + shift, wide);
+      c.stroke();
+      this.stamp(c, name, x + ((space - size) * wide) / 2, heads[i], size);
+      const accidental = one.steps[i]?.accidental;
+      if (accidental) {
+        const sign: GlyphName = accidental === '#' ? 'sharp' : accidental === 'b' ? 'flat' : 'natural';
+        this.stamp(c, sign, x - space * (GLYPHS[sign].width + 0.25), heads[i], size);
+      }
+    });
+    if (one.duration > 1) {
+      const thick = space * 0.13;
+      const stemX = up ? x + wide * space - thick / 2 : x + thick / 2;
+      const far = up ? Math.min(...heads) - space * 3.5 * birth : Math.max(...heads) + space * 3.5 * birth;
+      c.lineWidth = thick;
+      c.beginPath();
+      c.moveTo(stemX, up ? Math.max(...heads) - space * 0.15 : Math.min(...heads) + space * 0.15);
+      c.lineTo(stemX, far);
+      c.stroke();
+      if (one.duration >= 8) this.stamp(c, `flag${one.duration as 8 | 16}${up ? 'Up' : 'Down'}`, stemX - thick / 2, far, size);
+    }
+    heads.forEach((y, i) => this.dots(c, one, x + space * (wide + 0.45), Math.round(one.drawn[i]) % 2 ? y : y - space / 2));
+  }
+
+  private ledger(c: CanvasRenderingContext2D, x: number, y: number, wide: number): void {
+    c.moveTo(x - this.space * 0.35, y);
+    c.lineTo(x + this.space * (wide + 0.35), y);
+  }
+
+  private dots(c: CanvasRenderingContext2D, one: Shown, x: number, y: number): void {
+    for (let i = 0; i < one.dots; i += 1) {
+      c.beginPath();
+      c.arc(x + i * this.space * 0.5, y, this.space * 0.2, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+
+  /** Melodraft's pen, its nib on the staff. */
+  private pen(c: CanvasRenderingContext2D, now: number, since: number): void {
+    const { space, penX, inks } = this;
+    const still = this.calm.matches;
+    const last = this.notes.findLast((one) => !one.left);
+    const target = last?.drawn.length ? this.yOf(last.drawn[0]) : this.yOf(4);
+    let y = target;
+    let lean = 54;
+    if (!still) {
+      const dip = since < 0.5 ? Math.sin(clamp(since / 0.5) * Math.PI) : 0;
+      // It writes with a short stroke; while a phrase is understood it breathes over the paper; else it rests a little higher
+      y -= space * (0.55 - 0.55 * dip);
+      lean += dip * -9;
+      if (this.thinking) {
+        const breath = Math.sin((now - this.thinking) * 0.007);
+        y -= space * (0.35 + 0.2 * breath);
+        lean += 3 * breath;
+      }
+    }
+    const size = space * 0.0185;
+    c.save();
+    c.translate(penX, y);
+    c.rotate((lean * Math.PI) / 180);
+    c.scale(size, size);
+    c.translate(0, -162);
+    c.fillStyle = inks.line;
+    for (const part of PEN_PARTS) c.fill(part, 'evenodd');
+    c.restore();
+  }
+}
+
+/** The pen of the logo (index.html, i-logo), its nib's point at 0, 162. */
+const PEN_PARTS = [
+  'M-38 -14V-153a22 22 0 0 1 22-22H16a22 22 0 0 1 22 22V-14Z',
+  'M-50 0H50C50 64 28 116 0 162C-28 116 -50 64 -50 0ZM0 43a15 15 0 1 0 0 30a15 15 0 1 0 0-30ZM-6 76H6L2.5 152H-2.5Z',
+].map((path) => new Path2D(path));
