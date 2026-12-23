@@ -12,6 +12,20 @@ describe('music or talk', () => {
     expect(alike('4/16 notes, G, F, E, D.', 'Four sixteenth notes, G, F, E, D.')).toBe(1);
     expect(alike('Dó 2 tempos.', 'Dó dois tempos.')).toBe(1);
     expect(alike('1/2 note C', 'Half note C.')).toBe(1);
+    // An octave, in every way it was seen written
+    for (const [free, music] of [
+      ['8.3', 'oitava três'],
+      ['Oitava 3', 'oitava três'],
+      ['4/8', 'quarta oitava'],
+      ['4th octave', 'fourth octave'],
+    ])
+      expect(alike(free, music), free).toBe(1);
+    expect(alike('Oitava-treze.', 'oitava três')).toBeGreaterThan(0.6);
+  });
+  it('writes music likelier than what it would write freely, whatever the letters', () => {
+    expect(alike('Aca cinco.', 'ré cinco')).toBeLessThan(0.35);
+    const said = (behind: number, far = false) => isMusic(heard('Aca cinco.', 'ré cinco', behind), far);
+    expect([said(-0.1), said(0.1), said(-0.1, true)]).toEqual([true, false, false]);
   });
   it('writes what was dictated', () => {
     for (const [free, music] of [

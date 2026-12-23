@@ -151,7 +151,10 @@ function wordsOf(text: string): { counted: number; longest: number } {
   return { counted: Math.max(1, counted), longest };
 }
 
-/** Seconds of the sound that are louder than a small part of its loudest. */
+/** A fan is not a voice: how much louder than what never stops under the voice (its quietest tenth) it has to be to count. */
+const OVER = 1.5;
+
+/** Seconds of the sound that are louder than a small part of its loudest, and than the noise under it. */
 export function voicedSeconds(audio: Float32Array): number {
   const loud: number[] = [];
   let sum = 0;
@@ -162,7 +165,9 @@ export function voicedSeconds(audio: Float32Array): number {
     if (i - 200 >= 0) sum -= audio[i - 200] ** 2;
   }
   const top = loud.reduce((a, b) => Math.max(a, b), 0);
-  return loud.filter((one) => one > 0.06 * top).length / 100;
+  const under = [...loud].sort((a, b) => a - b)[Math.floor(loud.length / 10)] ?? 0;
+  const least = Math.max(0.06 * top, Math.min(OVER * under, 0.5 * top));
+  return loud.filter((one) => one > least).length / 100;
 }
 
 /** Whisper's byte alphabet: each character of its vocabulary is one byte. */

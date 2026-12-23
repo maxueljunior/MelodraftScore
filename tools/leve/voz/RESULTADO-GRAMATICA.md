@@ -139,7 +139,7 @@ As mesmas contas, feitas mais depressa: `montar_ort.sh` compila o `onnxruntime-w
 | Do fim da voz às notas escritas, em silêncio (6 vezes cada) | 4,7 a 5,5 s | **3,5 a 3,8 s** |
 | Em lote, 16 frases (Node 26, um núcleo) | 3,3 s | **2,1 s** (−37%), as 16 iguais |
 
-Na página final: 2,9 a 3,9 s em silêncio, 3 a 4,3 s com ventilador, 3,3 a 4,2 s com TV. **A meta de 3 s ainda não foi cumprida**, embora esteja perto. O que sobra está espalhado em muitas contas pequenas.
+Na página final, com as correções abaixo (6 vezes cada): 2,8 a 3,5 s em silêncio, 2,9 a 3,3 s com ventilador, 3,0 a 4,1 s com TV. **A meta de 3 s foi quase cumprida.** O que sobra está espalhado em muitas contas pequenas.
 
 | Notas certas, vozes guardadas | Antes | Compilada |
 |---|---|---|
@@ -154,6 +154,22 @@ Na página final: 2,9 a 3,9 s em silêncio, 3 a 4,3 s com ventilador, 3,3 a 4,2 
 
 **A oitava guardada:** a página lembra a última oitava. Quem a escolheu quando o dó central era "dó 4" voltava uma oitava abaixo ("dó 2"); essa escolha antiga agora é esquecida, e a faixa abre no dó 3. Um teste com piano confere o dó central nas duas claves.
 
+**Duas frases certas que se perdiam:**
+
+- **"Oitava três" virava conversa** (3 vezes em 13): a escrita livre do Whisper abrevia para "8.3", e "quarta oitava" para "4/8"; as letras não batiam. Agora as abreviações contam (`talk.ts`), e a música mais provável que a escrita livre é sempre aceita. Nas gravações já medidas, as frases certas jogadas fora caíram de 26 para 15 em 1.658, sem nenhuma conversa a mais; "oitava três" passou em 16 de 16.
+- **Com ventilador, a escala saía repetida** (16 vezes em 24): o ruído contava como tempo de voz, e a escala dita uma vez parecia curta demais. Agora só conta o que passa do ruído de fundo (`voicedSeconds`).
+
+| Com barulho 12 dB abaixo da voz | Antes | Agora |
+|---|---|---|
+| Escala com 24 ventiladores: notas a mais | 51% | **0** |
+| Escala com 24 ventiladores: inteiras certas | 12,5% | **62,5%** |
+| Vozes guardadas, melodias, notas a mais: rua / TV | 6% / 24% | 0 / 20% |
+| Vozes guardadas, melodias, notas certas: ventilador / rua / TV | 81,0 / 78,6 / 83,3% | 79,8 / 78,6 / 83,3% |
+
+No silêncio nada muda (o tempo de voz é o mesmo nas 566 frases conferidas).
+
+**A página de teste** tem limite de 256 MB no claude.ai: as duas bibliotecas e uma parte do modelo ficam compactadas nela, e um trecho só dela as abre (`DecompressionStream`). O app não usa isso.
+
 ### Falar ou tocar na tela
 
 Duas melodias de 8 compassos ("Ode à Alegria", 30 notas; "Brilha, Brilha, Estrelinha", 28), três vozes guardadas com som de sala, no app construído. Foi antes de "toca a partitura" entrar na gramática.
@@ -166,7 +182,7 @@ Duas melodias de 8 compassos ("Ode à Alegria", 30 notas; "Brilha, Brilha, Estre
 
 - **Falar ainda não ganha do toque:** nenhuma das 12 vezes saiu inteira certa. Uma duração errada estraga as notas seguintes, e por isso os números altos.
 - **O que mais falha:** "mi semínima pontuada, ré colcheia, ré mínima" e "ré ré semínimas".
-- **Tempo da resposta** aqui: 1,2 a 4 s, quase sempre perto de 2,5 s. Sem a página isolada (Safari, Firefox, a página de teste do claude.ai), 4 a 6 s numa frase de 8 notas (depois da L26e, 2,9 a 3,9 s em processador recente).
+- **Tempo da resposta** aqui: 1,2 a 4 s, quase sempre perto de 2,5 s. Sem a página isolada (Safari, Firefox, a página de teste do claude.ai), 4 a 6 s numa frase de 8 notas (depois da L26e, 2,8 a 3,5 s em processador recente).
 
 ## Como repetir
 

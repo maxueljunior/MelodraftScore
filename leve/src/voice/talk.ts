@@ -25,12 +25,22 @@ const SHORT = new Map([
   ...['eighth', 'eighths', '8th', '8ths'].map((word): [string, string] => [word, '8']),
   ...['sixteenth', 'sixteenths', '16th', '16ths'].map((word): [string, string] => [word, '16']),
 ]);
-const plain = (text: string): string =>
+/** An octave has a short way too, "8.3" for "oitava três" and "4/8" for "quarta oitava", but not always: "Oitava 3". */
+const OCTAVES = new Map([
+  ...SHORT,
+  ...['oitava', 'octave'].map((word): [string, string] => [word, '8']),
+  ...[
+    ['primeira', 'segunda', 'terceira', 'quarta', 'quinta', 'sexta', 'setima'],
+    ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'],
+    ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th'],
+  ].flatMap((words) => words.map((word, before): [string, string] => [word, String(before + 1)])),
+]);
+const plain = (text: string, short: Map<string, string>): string =>
   text
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[a-z0-9]+/g, (word) => SHORT.get(word) ?? word)
+    .replace(/[a-z0-9]+/g, (word) => short.get(word) ?? word)
     .replace(/[^a-z0-9#]/g, '');
 
 /** How many letters of `a` and `b` go together: the longest piece they share, and the same on each side of it. */
@@ -55,8 +65,11 @@ function shared(a: string, b: string): number {
 
 /** How alike two writings are, from 0 to 1, by their letters alone. */
 export function alike(a: string, b: string): number {
-  const [x, y] = [plain(a), plain(b)];
-  return x.length + y.length ? (2 * shared(x, y)) / (x.length + y.length) : 1;
+  const ways = [SHORT, OCTAVES].map((short) => {
+    const [x, y] = [plain(a, short), plain(b, short)];
+    return x.length + y.length ? (2 * shared(x, y)) / (x.length + y.length) : 1;
+  });
+  return Math.max(...ways);
 }
 
 /** Whether nobody spoke. */
@@ -71,5 +84,8 @@ export const isTalk = (free: Phrase, music: Phrase): boolean => likelier(free, m
 export function isMusic({ music, free }: Pick<Heard, 'music' | 'free'>, far = false): boolean {
   const [best] = music;
   if (!best || isNoise({ free })) return false;
-  return alike(free.text, best.text) >= (far ? FAR.alike : ALIKE) && likelier(free, best) <= (far ? FAR.less : LESS);
+  const behind = likelier(free, best);
+  // (likelier than anything it would write freely: dictated, whatever the letters)
+  if (!far && behind < 0) return true;
+  return alike(free.text, best.text) >= (far ? FAR.alike : ALIKE) && behind <= (far ? FAR.less : LESS);
 }
