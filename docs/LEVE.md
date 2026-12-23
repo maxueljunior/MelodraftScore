@@ -69,10 +69,10 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe até o
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L30b. O L30 no ar (o usuário é avisado antes) [Opus]**: o serviço, a política (L66 da landing) e o app, nesta ordem (`docs/CONVERSOR.md`, "Publicar o L30").
 - [ ] **L31. O copista contra o homr [Opus, xhigh, ultracode]**: comparar nos nossos conjuntos e nas fotos do hinário, sem mudar nada no ar; se ganhar, rever o L23w2, o L23o7 e o L23o2 (registro, "O acerto do Converter: L30 a L35").
 - [ ] **L32. As três pautas do hinário juntas [Opus, high]**: Sol, Dó e Fá, sem nome de instrumento, saem como linhas separadas em vez de um sistema só (idem).
 - [ ] **L33. O andamento impresso [Opus, high]**: "♩ = 66 - 88" e as palavras, na foto e no PDF; sem certeza, um aviso com o campo para escolher (idem).
+- [ ] **L30b. A publicação, tudo junto [Opus]**: L29, L30, L32 e L33, com a política (L66, pronta): serviço, política e app, nesta ordem (`docs/CONVERSOR.md`, "Publicar o L30"). Antes, a cópia baixada por `respostas.mjs` vence antes dos 90 dias.
 - [ ] **L23w2. A pauta apagada como repetida [Opus, high]**: o homr às vezes tira uma pauta boa, e a página sai com 14% das notas (registro, L23w).
 - [ ] **L23o4. O que ainda faz uma foto sair muito errada [Opus, xhigh, ultracode]**: sombra forte, 10 graus torta, sem as claves; o aviso pega 24 das 63 ruins (registro, L23o3; a pauta do verso da folha já sai, L23o5).
 - [ ] **L23o7. A barra final lida como repetição, de longe [Opus, high]**: em 3 de 10 pautas da foto das escalas (e 2 sem barra); e uma foto que corta o fim das pautas perde a última nota sem dizer (registro, L23o6).
@@ -121,6 +121,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe até o
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
 - 2026-12-20 (usuário): o L23 segue sozinho; só o iPhone é com ele, por último (L23a2).
 - 2026-12-23 (usuário): o acerto do Converter tem de ser o maior possível. Cada item que mexe na leitura mede antes e depois nos conjuntos que já existem, e não entra se piorar algum. A ordem é a da fila, e o esforço, o da marca (substitui o max em tudo). **Ultracode**: workflow com até 4 agentes juntos, um item por vez, só um escreve na pasta, e um comando pesado por vez (15 GB de memória). Depois do L35, o orquestrador para; os adiados continuam parados.
+- 2026-12-23 (usuário): o L30 vai ao ar junto com o hinário e o andamento, depois do L33 (L30b), não antes. Os arquivos do "Ruim" não treinam nenhuma IA. O contato é contato@melodraft.com, testado.
 - 2026-12-22 (usuário): o selo do Converter é "Beta", não "Em testes", e só no Converter (L26, L23z).
 
 ## Onde estamos
