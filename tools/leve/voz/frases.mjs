@@ -2,7 +2,7 @@
 // what should be written. Each line is "phrase => events". The events, one per note:
 //   C4 a quarter C, F#8 an eighth F sharp, Bb2 a half B flat, C4. dotted, C8t in a triplet, R4 a rest, C_ with the
 //   duration already chosen, C2+E+G a chord. Commands: @fix:F# (the last note becomes F sharp), @undo, @repeat,
-//   @goto:8, @play, @wait, @go, @up and @down (an octave).
+//   @goto:8, @play (from the selection), @start (the score from its start), @wait, @go, @up and @down (an octave).
 // `treino` (tuning) is what the interpreter and the word lists were adjusted on; `prova` was only scored.
 const parse = (text) =>
   text.trim().split('\n').map((line) => {
@@ -156,7 +156,7 @@ um sol de três tempos = G2.
 apaga = @undo
 repete = @repeat
 vai pro compasso doze = @goto:12
-toca = @play
+toca = @start
 acorde de fá, lá e dó = F_+A+C
 semínima pontuada ré, colcheia mi = D4. E8
 colcheia sol, colcheia fá, semínima mi = G8 F8 E4
@@ -187,7 +187,7 @@ a G for three beats = G2.
 undo = @undo
 repeat that = @repeat
 go to measure twelve = @goto:12
-play = @play
+play = @start
 chord with F, A and C = F_+A+C
 dotted quarter D, eighth E = D4. E8
 eighth G, eighth F, quarter E = G8 F8 E4

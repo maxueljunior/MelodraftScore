@@ -3450,7 +3450,11 @@ function setVoiceOpen(open: boolean): void {
           if (inNoteInput()) await noteAction('note-input');
           await selectRequest('selectAction', { code: `find ${measure}` });
         },
-        play: () => void playFromSelection(),
+        // (what is selected is the last note written: the score is heard from its start, if not told otherwise)
+        play: (from) => {
+          if (from === 'here') void playFromSelection();
+          else void (lastPlay.secs ? sendPlay('rewind', 0) : Promise.resolve()).then(togglePlay);
+        },
       },
       pages: {
         view,

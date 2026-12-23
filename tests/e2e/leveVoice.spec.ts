@@ -226,7 +226,9 @@ test('the last note goes up an octave and is put right, the staff says so, and t
 
   // While the score plays the microphone is off, or it would hear it
   await page.keyboard.press('Escape');
-  await dictate('toca');
+  await dictate('toca a partitura');
+  // (from its start, and not from the last note, which is what is selected)
+  await expect(page.locator('#play-time')).toHaveText(/^00:00\.\d$/);
   await expect(page.locator('.speech-hint')).toHaveText('Volto a ouvir quando a partitura parar.', { timeout: 20_000 });
   expect(await page.evaluate(() => (window as unknown as Say).micOpen())).toBe(false);
   await page.getByRole('button', { name: 'Pausar' }).first().click();

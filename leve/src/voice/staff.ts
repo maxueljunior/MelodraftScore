@@ -269,12 +269,11 @@ export class LivingStaff {
     for (const one of this.notes) one.steps.forEach((to, i) => (one.drawn[i] += (to.step - one.drawn[i]) * speed));
     this.notes = this.notes.filter((one) => (!one.left || now - one.left < 420) && this.xOf(one) > -this.gap);
 
-    const levels = this.listening ? this.levels?.() : null;
-    if (levels) {
-      // (a string answers at once, and goes on shaking a little)
-      const last = this.history[0]?.levels;
-      this.history.unshift({ at: now, levels: levels.map((level, i) => (last ? last[i] + (level - last[i]) * (level > last[i] ? 0.35 : 0.12) : level)) });
-    }
+    // (a string starts from rest, answers at once, and goes on shaking a little, also when the microphone closes)
+    if (!this.history.length && this.listening) this.history.push({ at: now - 80, levels: Array<number>(LINES).fill(0) });
+    const last = this.history[0]?.levels;
+    const levels = this.listening ? this.levels?.() : last?.some((level) => level > 0.01) ? last.map(() => 0) : null;
+    if (levels && last) this.history.unshift({ at: now, levels: levels.map((level, i) => last[i] + (level - last[i]) * (level > last[i] ? 0.35 : 0.12)) });
     const heat = this.thinking || this.queue.length ? 1 : 0;
     this.heat += (heat - this.heat) * (still ? 1 : 1 - Math.exp(-passed * (heat ? 7 : 3)));
     while (this.history.length > HISTORY || (this.history.length && now - this.history[this.history.length - 1].at > (TRAVEL + 0.4) * 1000)) this.history.pop();
@@ -357,8 +356,8 @@ export class LivingStaff {
         for (let x = 0; x <= length; x += 3) {
           const age = (1 - x / length) * TRAVEL;
           const level = this.levelAt(line, age, now);
-          // It stills on its way to the pen, the last part the most
-          const room = smooth(clamp(x / (length * 0.45)));
+          // It stills on its way to the pen, the last part the most; the other end is held too (under the microphone)
+          const room = smooth(clamp(x / (length * 0.45))) * smooth(clamp((length - x) / (space * 3)));
           const turn = (x * (0.026 + line * 0.009)) / (space / 12) + now * 0.0052 + line * 1.9 + offset;
           const shape = Math.sin(turn) * 0.8 + Math.sin(turn * 1.7 + line * 2) * 0.2;
           const far = shape * level * room * space * (1.9 + 0.35 * (LINES - line));
@@ -575,7 +574,8 @@ export class LivingStaff {
         lean += 3 * breath;
       }
     }
-    const size = space * 0.0185;
+    // (smaller where the lines are short, not to touch the microphone)
+    const size = space * 0.0185 * (over === undefined ? clamp(((this.end - x) / space - 2.6) / 5.6, 0.7) : 1);
     // (and in a low band it lies down enough to be seen whole)
     const lying = (Math.acos(clamp((y - space * 0.9) / (337 * size))) * 180) / Math.PI;
     c.save();

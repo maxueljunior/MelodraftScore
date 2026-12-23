@@ -342,9 +342,9 @@
     display: none;
   }
   .speech {
-    --staff-h: 190px;
-    --middle: 0.58;
-    --pen: 0.66;
+    --staff-h: 200px;
+    --middle: 0.53;
+    --pen: 0.64;
     --mic: 72px;
     --mic-at: 60px;
   }
@@ -380,8 +380,8 @@
     white-space: nowrap;
   }
   .speech:is([data-state='intro'], [data-state='loading'], [data-state='failed']) {
-    --staff-h: 164px;
-    --middle: 0.61;
+    --staff-h: 182px;
+    --middle: 0.565;
     --beside: 0px;
     padding-top: var(--staff-h);
   }

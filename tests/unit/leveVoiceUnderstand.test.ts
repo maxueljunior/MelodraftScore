@@ -18,3 +18,10 @@ test('a duration said of one note is of the last one, said of many is of them al
   expect(understand('c c g g half notes', 'en')).toEqual(['C2', 'C2', 'G2', 'G2']);
   expect(understand('acorde de dó mi sol mínima', 'pt')).toEqual(['C2+E+G']);
 });
+
+test('the score is asked for by its name too, and plays from its start', () => {
+  for (const say of ['toca', 'toca a partitura', 'toca a música']) expect(understand(say, 'pt')).toEqual(['@start']);
+  for (const say of ['play', 'play the score', 'play the song']) expect(understand(say, 'en')).toEqual(['@start']);
+  expect(understand('toca desde aqui', 'pt')).toEqual(['@play']);
+  expect(understand('play from here', 'en')).toEqual(['@play']);
+});

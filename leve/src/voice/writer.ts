@@ -19,7 +19,8 @@ export interface ScoreHands {
   goTo(measure: number): Promise<void>;
   /** Where the note just written was drawn. */
   spot(): Promise<Spot | null>;
-  play(): void;
+  /** From the start of the score, or from what is selected. */
+  play(from: 'start' | 'here'): void;
 }
 
 /** What the staff and the reader of the screen are told. */
@@ -114,8 +115,8 @@ export class Writer {
       const last = this.phrases.at(-1);
       return last ? this.perform(last.events) : false;
     }
-    if (first === '@play') {
-      hands.play();
+    if (first === '@play' || first === '@start') {
+      hands.play(first === '@start' ? 'start' : 'here');
       return true;
     }
     if (first.startsWith('@goto:')) {

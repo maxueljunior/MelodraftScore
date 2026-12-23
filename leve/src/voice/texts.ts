@@ -112,7 +112,7 @@ const pt: VoiceTexts = {
   helpCommands: 'Comandos',
   close: 'Fechar',
   notes: ['dó ré mi fá sol', 'sol lá si colcheias', 'fá sustenido', 'dó mínima pontuada', 'pausa de semínima', 'acorde dó mi sol', 'tercina dó ré mi'],
-  commands: ['não, era fá sustenido', 'apaga isso', 'de novo', 'uma oitava acima', 'vai para o compasso oito', 'toca'],
+  commands: ['não, era fá sustenido', 'apaga isso', 'de novo', 'uma oitava acima', 'vai para o compasso oito', 'toca a partitura'],
   demo: [
     [['dó', 5, 4, ''], ['ré', 6, 4, ''], ['mi', 7, 4, ''], ['fá', 8, 4, ''], ['sol', 9, 2, '']],
     [['sol', 2, 8, ''], ['lá', 3, 8, ''], ['si♭', 4, 8, 'b'], ['dó', 5, 8, ''], ['fá♯', 8, 1, '#']],
@@ -170,7 +170,7 @@ const en: VoiceTexts = {
   helpCommands: 'Commands',
   close: 'Close',
   notes: ['C D E F G', 'G A B eighth notes', 'F sharp', 'quarter rest', 'chord C E G', 'triplet C D E'],
-  commands: ['no, it was F sharp', 'undo that', 'again', 'up an octave', 'go to measure eight', 'play'],
+  commands: ['no, it was F sharp', 'undo that', 'again', 'up an octave', 'go to measure eight', 'play the score'],
   demo: [
     [['C', 5, 4, ''], ['D', 6, 4, ''], ['E', 7, 4, ''], ['F', 8, 4, ''], ['G', 9, 2, '']],
     [['G', 2, 8, ''], ['A', 3, 8, ''], ['B♭', 4, 8, 'b'], ['C', 5, 8, ''], ['F♯', 8, 1, '#']],
