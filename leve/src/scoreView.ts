@@ -614,6 +614,22 @@ export class ScoreView {
     return canvas;
   }
 
+  /** Item L26b: something just written by voice in fresh ink over the page, which dries to what is under it. */
+  inkFresh(shadow: ShadowNote): void {
+    const place = this.pageBox(shadow.index, shadow.rect);
+    if (!place) return;
+    const canvas = this.picture(shadow, this.zoomValue);
+    canvas.className = 'speech-ink';
+    // (the picture begins on a whole pixel of the page, as the page's own drawing)
+    const whole = (at: number, from: number): number => at - from * CSS_PX_PER_UNIT * this.zoomValue + Math.floor(from * CSS_PX_PER_UNIT * this.zoomValue * devicePixelRatio) / devicePixelRatio;
+    canvas.style.left = `${whole(place.left, shadow.rect[0])}px`;
+    canvas.style.top = `${whole(place.top, shadow.rect[1])}px`;
+    this.pages.append(canvas);
+    const dry = canvas.animate([{ opacity: 1 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }], { duration: 2200, easing: 'linear' });
+    const gone = (): void => canvas.remove();
+    dry.finished.then(gone, gone);
+  }
+
   /** The shadow note, the preview and the ruler at the zoom and the pages' places now. */
   private placeShadow(): void {
     this.placeOverlay(this.shadowEl, () => this.shadow);

@@ -34,6 +34,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   undoRedo: '元に戻す・やり直す',
   panels: 'パネル',
   selection: '選択',
+  voice: '音声',
   piano: 'ピアノ',
   closePanel: 'パネルを閉じる',
   panelOptions: 'その他のオプション',

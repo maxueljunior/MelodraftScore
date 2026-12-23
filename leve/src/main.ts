@@ -1069,7 +1069,10 @@ function activate(score: OpenScore, textEnded = false): Promise<void> {
       await openInEngine(score);
     }
     // (item L5r2: the real time's clocks are the score's, as each score has its NotationMidiInput)
-    if (current !== score) midiNoteInput.reset();
+    if (current !== score) {
+      midiNoteInput.reset();
+      voice?.scoreChanged();
+    }
     current = score;
     score.used = ++shownCount;
     if (!score.zoom) {
@@ -1178,7 +1181,10 @@ function changeParts<R extends ShownNotation>(
     if (current !== score || !wasInEngine) {
       if (current && current !== score) current.scroll = [desk.scrollLeft, desk.scrollTop];
       if (!wasInEngine) await openInEngine(score);
-      if (current !== score) midiNoteInput.reset();
+      if (current !== score) {
+        midiNoteInput.reset();
+        voice?.scoreChanged();
+      }
       current = score;
       score.used = ++shownCount;
     }
@@ -2579,6 +2585,7 @@ function dropScore(score: OpenScore): void {
   }
   if (score === current) {
     midiNoteInput.reset();
+    voice?.scoreChanged();
     current = null;
     const next = scores[Math.min(at, scores.length - 1)];
     if (next) {
@@ -3350,7 +3357,7 @@ let piano: import('./pianoKeyboard').PianoKeyboard | null = null;
  *  (style.css's --dock). */
 const dockWatch = new ResizeObserver(() => {
   let height = 0;
-  for (const band of [drumset?.el, piano?.el, scoreTimeline?.el]) if (band && !band.hidden) height += band.offsetHeight;
+  for (const band of [drumset?.el, piano?.el, voice?.el, scoreTimeline?.el]) if (band && !band.hidden) height += band.offsetHeight;
   // (item L10n: and the Navigator's, when it is under the score)
   if (scoreNavigator?.under) height += scoreNavigator.el.offsetHeight;
   document.documentElement.style.setProperty('--dock', `${height}px`);
@@ -3363,6 +3370,8 @@ let pianoSelectionKeys = '';
 const pianoButton = $<HTMLButtonElement>('#rail-piano');
 function setPianoOpen(open: boolean): void {
   pianoOpen = open;
+  // (the voice band has the same place)
+  if (open) setVoiceOpen(false);
   pianoButton.setAttribute('aria-expanded', String(open));
   if (piano) {
     piano.el.hidden = !open;
@@ -3406,6 +3415,70 @@ function setPianoMarks(keys: PianoKeys, fromMidi: boolean): void {
   pianoButton.title = shortcut ? `${title} (${shortcut})` : title;
   pianoButton.addEventListener('click', () => setPianoOpen(!pianoOpen));
 }
+
+// Item L26b: notes written by speaking (voice/panel.ts), a band in the piano keyboard's place, downloaded when it first opens. It writes
+// with the note input's actions, the ones the toolbar and the keys do; the microphone is on only while the band says so.
+let voice: import('./voice/panel').VoicePanel | null = null;
+let voiceLoading: Promise<void> | null = null;
+let voiceOpen = false;
+const voiceButton = $<HTMLButtonElement>('#rail-voice');
+function setVoiceOpen(open: boolean): void {
+  if (open === voiceOpen) return;
+  voiceOpen = open;
+  voiceButton.setAttribute('aria-expanded', String(open));
+  if (open) setPianoOpen(false);
+  if (voice) {
+    if (open) voice.open();
+    else voice.shut();
+    return;
+  }
+  if (!open) return;
+  voiceLoading ??= import('./voice/panel').then(({ VoicePanel }) => {
+    voice = new VoicePanel({
+      hands: {
+        act: (code) => noteAction(code).then((result) => !!result?.done),
+        checked: () => selectionShown?.bar?.checked ?? [],
+        pitch: () => selectionShown?.piano?.[0][0] ?? null,
+        place: () => current?.parts.index ?? 0,
+        edits: () => current?.rev ?? 0,
+        undo: async () => {
+          undoRedo(false);
+          await selectionQueue;
+        },
+        goTo: async (measure) => {
+          // (the search moves the selection, where the note input then begins)
+          if (inNoteInput()) await noteAction('note-input');
+          await selectRequest('selectAction', { code: `find ${measure}` });
+        },
+        play: () => void playFromSelection(),
+      },
+      pages: {
+        view,
+        cursor: () => {
+          const input = selectionShown?.input;
+          return input ? { index: input[0], height: input[4] } : null;
+        },
+        selected: async (index) => {
+          const drawn = await engine.request('selectionPage', { index });
+          if (drawn) await fontsReady(drawn.fonts);
+          return drawn;
+        },
+        part: (index, region) => engine.request('page', { index, region }),
+      },
+      playing: () => lastPlay.status === 'running',
+      close: () => {
+        setVoiceOpen(false);
+        voiceButton.focus();
+      },
+    });
+    app.append(voice.el);
+    dockWatch.observe(voice.el);
+    voiceButton.setAttribute('aria-controls', 'speech');
+    if (voiceOpen) voice.open();
+    else voice.shut();
+  });
+}
+voiceButton.addEventListener('click', () => setVoiceOpen(!voiceOpen));
 
 // Item L10n2: View > Timeline (timeline.ts), a band under the score as the desktop's dock at the bottom, downloaded when
 // it first opens: the meta rows and the grid of measures by staff, which selects (leve::selectionTimeline).
@@ -6241,7 +6314,8 @@ function noteAction(code: string, args?: string, pasted?: string, midi = false):
     if (result.playInput && !midi) hearInputNotes();
     if (result.metronome !== undefined && !midi) realtimeClick(result.metronome);
     // What the desktop says to the screen reader (NotationNoteInput: the method's name, "Normal mode")
-    const announced = result.announce && ANNOUNCED[result.announce];
+    // (not while notes are dictated: the voice band says what it does)
+    const announced = !voiceOpen && result.announce && ANNOUNCED[result.announce];
     if (announced) tell(t(announced));
     showErrors(result.errors);
     showActionError(result.error);

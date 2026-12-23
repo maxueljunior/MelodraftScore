@@ -142,15 +142,15 @@ export function understand(text: string, lang: VoiceLang): string[] {
     }
     // "a" of English is the note after another note's name, an accidental or a duration ("F, G, A", "dotted eighth A"), and
     // the article before a duration, a rest, a chord or one note ("a quarter rest", "a C sharp", "and a D for one beat");
-    // before an accidental ("an A flat"), after another note ("G A, quarter note B") and at the head of a phrase that says the
-    // durations last ("A quarter, G quarter") it is always the note
-    if (lang === 'en' && w === 'a' && !ACC.en[next] && !NOTE.en[words[i - 1]] && !(i === 0 && DUR.en[next] && DUR.en[words.at(-1)!] && !['note', 'rest'].includes(words[2]))) {
+    // before an accidental ("an A flat"), after another note ("G A, quarter note B"), at the end ("no, it was A") and at the head of
+    // a phrase that says the durations last ("A quarter, G quarter") it is always the note
+    if (lang === 'en' && w === 'a' && (next || !fix) && !ACC.en[next] && !NOTE.en[words[i - 1]] && !(i === 0 && DUR.en[next] && DUR.en[words.at(-1)!] && !['note', 'rest'].includes(words[2]))) {
       const before = words[i - 1];
       const thing = DUR.en[next] || DOT.en.has(next) || REST.en.has(next) || CHORD.en.has(next) || TUPLET.en.has(next);
       const listed = NOTE.en[before] || ACC.en[before] || (before === 'and' && !thing && !NOTE.en[next]);
       if (!DUR.en[before] && before !== 'note' && before !== 'notes' && (thing || (!listed && (NOTE.en[next] ? !!ACC.en[words[i + 2]] || words[i + 2] === 'for' || !NOTE.en[words[i + 2]] : words.length > 1)))) continue;
     }
-    if (NOTE[lang][w]) items.push({ note: NOTE[lang][w], acc: '', weak: WEAK[lang].has(w) });
+    if (NOTE[lang][w]) items.push({ note: NOTE[lang][w], acc: '', weak: WEAK[lang].has(w) && !(fix && !next) });
     else if (ACC[lang][w]) {
       const last = items.findLast((item) => item.note);
       if (last && !last.acc) {
@@ -182,7 +182,8 @@ export function understand(text: string, lang: VoiceLang): string[] {
   const sure = notes.filter((item) => !item.weak && item.note !== 'R').length;
   if (!notes.length) return [];
   if (strange > (sure + strong) / 3) return [];
-  if (!strong && sure < 2 && !(notes.length === 1 && sure === 1 && words.length <= 3)) return [];
+  // (one note alone is said in few words; put right, in a few more: "no, it was F")
+  if (!strong && sure < 2 && !(notes.length === 1 && sure === 1 && words.length <= (fix && !strange && FIX[lang].has(words[0]) ? 5 : 3))) return [];
   if (!strong && notes[0].note === 'R' && notes.length === 1) return [];
 
   if (notes.length === 1 && notes[0].note !== 'R') {

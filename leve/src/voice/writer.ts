@@ -1,5 +1,6 @@
 // Item L26b: writes in the score what was understood (understand.ts's events), with the note input's own actions, the ones the toolbar
 // and the keys do. A phrase is one thing for whoever dictates: it is taken back whole.
+import type { Spot } from './places';
 import type { StaffNote } from './staff';
 
 /** The score, as the writer needs it (main.ts). */
@@ -8,21 +9,29 @@ export interface ScoreHands {
   act(code: string): Promise<boolean>;
   /** The codes marked in the note input toolbar. */
   checked(): readonly string[];
-  /** Counts the changes to the score, whoever made them. */
-  changes(): number;
+  /** The pitch of the note just written (a MIDI key's number), as it sounds. */
+  pitch(): number | null;
+  /** How many steps Undo has behind it. */
+  place(): number;
+  /** Counts the changes to the score, whoever made them, Undo too. */
+  edits(): number;
   undo(): Promise<void>;
   goTo(measure: number): Promise<void>;
+  /** Where the note just written was drawn. */
+  spot(): Promise<Spot | null>;
   play(): void;
 }
 
 /** What the staff and the reader of the screen are told. */
 export interface WriterEars {
-  wrote(note: StaffNote): Promise<void> | void;
-  fixed(note: StaffNote): void;
+  /** `spots`: where each head was drawn, a chord's from its first. */
+  wrote(note: StaffNote, spots: (Spot | null)[]): void;
+  fixed(note: StaffNote, spots: (Spot | null)[]): void;
   tookBack(notes: number): void;
 }
 
 const LETTERS = 'CDEFGAB';
+const SEMITONES = [0, 2, 4, 5, 7, 9, 11];
 const NAMES = {
   pt: { C: 'dó', D: 'ré', E: 'mi', F: 'fá', G: 'sol', A: 'lá', B: 'si', R: 'pausa' },
   en: { C: 'C', D: 'D', E: 'E', F: 'F', G: 'G', A: 'A', B: 'B', R: 'rest' },
@@ -40,9 +49,8 @@ interface Said {
 
 /** One phrase written: how to take it back. */
 interface Written {
-  changes: number;
-  /** The score's changes after it: more than that, and someone else wrote. */
-  until: number;
+  /** The steps Undo had before it. */
+  from: number;
   notes: number;
   events: string[];
 }
@@ -66,6 +74,10 @@ export class Writer {
   private dots = 0;
   /** Where the last note went on the living staff: the next takes the nearest octave, as the score's does. */
   private step = 6;
+  /** The pitch of the last note written, of a chord its first. */
+  private pitch: number | null = null;
+  /** The score's changes as the last phrase left them: others since, and what was written is not ours to take back. */
+  private seen = -1;
   lang: 'pt' | 'en' = 'pt';
 
   constructor(hands: ScoreHands, told: WriterEars) {
@@ -81,13 +93,20 @@ export class Writer {
   /** Does what a phrase says.
    *  @returns whether anything was done */
   async write(events: string[]): Promise<boolean> {
+    if (this.seen !== this.hands.edits()) this.phrases = [];
+    const did = await this.perform(events);
+    this.seen = this.hands.edits();
+    return did;
+  }
+
+  private async perform(events: string[]): Promise<boolean> {
     const { hands } = this;
     const [first] = events;
     if (!first) return false;
     if (first === '@undo') return this.undo();
     if (first === '@repeat') {
       const last = this.phrases.at(-1);
-      return last ? this.write(last.events) : false;
+      return last ? this.perform(last.events) : false;
     }
     if (first === '@play') {
       hands.play();
@@ -101,7 +120,7 @@ export class Writer {
     if (first.startsWith('@fix:')) return this.fix(first.slice(5));
     if (first.startsWith('@')) return true;
 
-    const before = hands.changes();
+    const from = hands.place();
     if (!hands.checked().includes('note-input') && !(await hands.act('note-input'))) return false;
     this.readDuration();
     let notes = 0;
@@ -119,7 +138,7 @@ export class Writer {
       notes += 1;
     }
     if (!notes) return false;
-    this.phrases.push({ changes: hands.changes() - before, until: hands.changes(), notes, events });
+    this.phrases.push({ from, notes, events });
     return true;
   }
 
@@ -144,6 +163,7 @@ export class Writer {
   private async note(one: Said): Promise<boolean> {
     const { hands } = this;
     if (one.duration) await this.setDuration(one.duration, one.dots);
+    const spots: (Spot | null)[] = [];
     if (!one.names.length) {
       if (!(await hands.act('rest'))) return false;
     } else {
@@ -151,23 +171,26 @@ export class Writer {
         if (accidental) await hands.act(accidental === '#' ? 'sharp' : 'flat');
         const done = await hands.act(`${i ? 'chord' : 'note'}-${letter.toLowerCase()}`);
         if (!i && !done) return false;
+        if (!i) this.pitch = hands.pitch();
+        spots.push(await hands.spot());
       }
     }
-    await this.told.wrote(this.staffNote(one));
+    this.told.wrote(this.staffNote(one), spots);
     return true;
   }
 
   private staffNote({ names }: Said): StaffNote {
     const texts = NAMES[this.lang];
     const steps = names.map(({ letter, accidental }, i) => {
-      const plain = LETTERS.indexOf(letter) - 2;
-      // The nearest to the one before; a chord's go up from its first. All within reach of the staff
-      let step = plain;
+      const at = LETTERS.indexOf(letter);
+      // Where the score has it, as a treble clef shows it; a chord's go up from its first. All within reach of the staff
+      const pitch = i ? null : this.pitch;
+      let step = at - 2;
       if (i) while (step <= this.step) step += 7;
       else {
-        step += 7 * Math.round((this.step - plain) / 7);
-        while (step > 9) step -= 7;
-        while (step < -2) step += 7;
+        step += pitch === null ? 7 * Math.round((this.step - step) / 7) : 7 * (Math.round((pitch - SEMITONES[at]) / 12) - 5);
+        while (step > 13) step -= 7;
+        while (step < -4) step += 7;
       }
       this.step = step;
       return { step, accidental };
@@ -183,13 +206,15 @@ export class Writer {
 
   private async undo(): Promise<boolean> {
     const last = this.phrases.pop();
-    // (written over by hand since: one step back, as Undo's button)
-    const mine = last && last.until === this.hands.changes();
-    const steps = mine ? last.changes : 1;
-    for (let i = 0; i < steps; i += 1) await this.hands.undo();
-    if (mine) this.told.tookBack(last.notes);
-    const before = this.phrases.at(-1);
-    if (mine && before) before.until = this.hands.changes();
+    // (nothing of ours, or written over by hand since: one step back, as Undo's button)
+    const from = last ? last.from : this.hands.place() - 1;
+    if (from < 0) return false;
+    while (this.hands.place() > from) {
+      const before = this.hands.place();
+      await this.hands.undo();
+      if (this.hands.place() >= before) break;
+    }
+    if (last) this.told.tookBack(last.notes);
     return true;
   }
 
@@ -198,16 +223,16 @@ export class Writer {
     const { hands } = this;
     const last = this.phrases.at(-1);
     const old = last && parseNote(last.events.at(-1)!);
-    if (!last || !old || old.names.length !== 1 || last.until !== hands.changes()) return false;
+    if (!last || !old || old.names.length !== 1) return false;
     await hands.undo();
     this.readDuration();
     const one: Said = { ...old, names: [{ letter: name[0], accidental: name.slice(1) as '' | '#' | 'b' }] };
     const { accidental, letter } = one.names[0];
     if (accidental) await hands.act(accidental === '#' ? 'sharp' : 'flat');
     if (!(await hands.act(`note-${letter.toLowerCase()}`))) return false;
-    this.told.fixed(this.staffNote(one));
+    this.pitch = hands.pitch();
+    this.told.fixed(this.staffNote(one), [await hands.spot()]);
     last.events = [...last.events.slice(0, -1), last.events.at(-1)!.replace(/^[A-G][#b]?/, name)];
-    last.until = hands.changes();
     return true;
   }
 }

@@ -5,7 +5,9 @@
 /** What a piece of sound brought: `start` a phrase began; `pause` it may have ended (the sound so far comes along, so that it can
  *  be worked on already); `resume` it had not; `end` it had, `sound` is the phrase; `drop` what began was no phrase (a knock). */
 export type PhraseEvent =
-  | { type: 'start' | 'resume' | 'drop' }
+  | { type: 'start' }
+  | { type: 'resume' }
+  | { type: 'drop' }
   | { type: 'pause' | 'end'; sound: Float32Array };
 
 const FRAME = 0.02;
@@ -21,6 +23,11 @@ const MOST = 20;
 const OVER = 3.2;
 const STILL = 2;
 const FLOOR = 0.0025;
+/** In a phrase, what is this much quieter than its loudest is a pause: a microphone that turns itself up in the silence
+ *  makes the room's noise as loud as it likes. */
+const BELOW = 0.09;
+/** What is left of the loudest after each frame: half in about 3 s. */
+const FADES = 0.9955;
 
 export class Phrases {
   private readonly rate: number;
@@ -29,6 +36,7 @@ export class Phrases {
   /** The sound kept: all of the phrase, or the last moment before one. */
   private frames: Float32Array[] = [];
   private noise = 0.004;
+  private loudest = 0;
   private speaking = false;
   private paused = false;
   /** Frames in a row over the noise, before a phrase; under it, in one. */
@@ -70,7 +78,8 @@ export class Phrases {
     let sum = 0;
     for (const v of frame) sum += v * v;
     const loud = Math.sqrt(sum / frame.length);
-    const over = loud > Math.max(FLOOR, this.noise * (this.speaking ? STILL : OVER));
+    this.loudest = this.speaking || this.run ? Math.max(loud, this.loudest * FADES) : loud;
+    const over = loud > Math.max(FLOOR, this.noise * (this.speaking ? STILL : OVER), this.speaking ? this.loudest * BELOW : 0);
     // The noise follows what is quiet at once, and what is loud very slowly (a fan that was turned on)
     this.noise += (loud - this.noise) * (loud < this.noise ? 0.2 : this.speaking ? 0.0004 : 0.006);
     this.frames.push(frame);

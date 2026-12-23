@@ -38,6 +38,8 @@ export class Ears {
   private stream: MediaStream | null = null;
   private analyser: AnalyserNode | null = null;
   private bins = new Float32Array(0);
+  /** The loudest band of the last seconds, in dB. */
+  private top = -58;
   private phrases: Phrases | null = null;
   /** Counts the times it was opened: what comes from an earlier one is left out. */
   private turn = 0;
@@ -59,7 +61,7 @@ export class Ears {
     const { turn } = this;
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
     } catch (error) {
       const name = error instanceof DOMException ? error.name : '';
       return name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : name === 'NotFoundError' ? 'none' : 'busy';
@@ -121,11 +123,15 @@ export class Ears {
     if (!analyser || !context) return EDGES.slice(1).map(() => 0);
     analyser.getFloatFrequencyData(bins);
     const width = context.sampleRate / analyser.fftSize;
-    return GAINS.map((gain, i) => {
+    // (each microphone and each voice has its own loudness: against the loudest of the last seconds)
+    this.top = Math.max(-58, this.top - 0.04);
+    const levels = GAINS.map((_, i) => {
       let top = -Infinity;
       for (let bin = Math.max(1, Math.round(EDGES[i] / width)); bin <= Math.min(bins.length - 1, Math.round(EDGES[i + 1] / width)); bin += 1) top = Math.max(top, bins[bin]);
-      return Math.min(1, Math.max(0, (top + 72) / 48) ** 1.6 * gain);
+      return top;
     });
+    this.top = Math.max(this.top, ...levels);
+    return levels.map((level, i) => Math.min(1, Math.max(0, (level - this.top + 42) / 42) ** 1.8 * GAINS[i]));
   }
 
   private tell(events: PhraseEvent[], turn: number): void {

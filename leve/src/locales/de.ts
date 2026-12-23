@@ -35,6 +35,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   undoRedo: 'Rückgängig und Wiederherstellen',
   panels: 'Bedienfelder',
   selection: 'Auswahl',
+  voice: 'Stimme',
   piano: 'Klavier',
   closePanel: 'Bedienfeld schließen',
   panelOptions: 'Weitere Optionen',

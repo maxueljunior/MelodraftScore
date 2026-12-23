@@ -1,5 +1,5 @@
 // Item L26b: the living staff of the voice panel, on a canvas. The five lines are strings that the voice shakes: each has
-// a band of its sound, the low ones below, and the waves come in from the right. They still at the pen (Melodraft's own),
+// a band of its sound, the low ones below, and the waves come out of the microphone, at the right. They still at the pen (Melodraft's own),
 // which writes what was understood: the note leaves the wave in tangerine, with the word it was understood from under it, as
 // a song's words are, so that whoever speaks can check without looking away. The time a wave takes from the edge to the pen is about the time it takes
 // to understand a phrase, and so the wait is something to look at.
@@ -35,16 +35,13 @@ interface Shown extends StaffNote {
 export type Levels = readonly number[];
 
 export interface StaffInks {
+  /** The lines, the words, and the notes when they dry. */
   line: string;
-  soft: string;
   fresh: string;
-  dry: string;
 }
 
 const LINES = 5;
-/** The part of the width where the pen stands. */
-const PEN = 0.66;
-/** Seconds a wave takes from the right edge to the pen. */
+/** Seconds a wave takes from the microphone to the pen. */
 const TRAVEL = 1.5;
 const HISTORY = 240;
 const paths = new Map<GlyphName, Path2D>();
@@ -65,13 +62,19 @@ export class LivingStaff {
   levels: (() => Levels) | null = null;
   private readonly draw2d = this.canvas.getContext('2d')!;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
-  private readonly watch: ResizeObserver;
   private inks: StaffInks;
   private readonly font: string;
   private width = 0;
   private height = 0;
   /** A staff space, in pixels. */
   private space = 12;
+  /** How far from the right edge the lines end, and what it runs to: the microphone's middle, or the words of the first use. */
+  private inset = -1;
+  private insetTo = 0;
+  /** The part of the height where the middle line goes. */
+  private middle = 0.52;
+  /** The part of the lines' length where the pen stands. */
+  private penAt = 0.58;
   private notes: Shown[] = [];
   private queue: { note: StaffNote; done: (id: number) => void }[] = [];
   private nextId = 1;
@@ -88,26 +91,44 @@ export class LivingStaff {
   private thinking = 0;
   /** How warm the strings are by the pen, 0 to 1: a phrase is being understood there. */
   private heat = 0;
+  /** How much of the lines is drawn, 0 to 1: the download, before the first use. */
+  private inked = 1;
   /** The pen's stroke: when it began. */
   private stroke = -Infinity;
 
   constructor(inks: StaffInks, font: string) {
     this.inks = inks;
     this.font = font;
-    this.canvas.className = 'voice-staff';
+    this.canvas.className = 'speech-staff';
     this.canvas.setAttribute('aria-hidden', 'true');
-    this.watch = new ResizeObserver(() => this.resize());
-    this.watch.observe(this.canvas);
+    new ResizeObserver(() => this.resize()).observe(this.canvas);
     this.calm.addEventListener('change', this.wake);
   }
 
+  /** (the app's appearance can change its colours) */
   setInks(inks: StaffInks): void {
     this.inks = inks;
     this.wake();
   }
 
+  /** Where the lines end, in pixels from the right edge, the part of the height where the middle one goes, and the part of their
+   *  length where the pen stands. */
+  setPlace(inset: number, middle: number, pen: number): void {
+    this.penAt = pen;
+    this.middle = middle;
+    if (this.inset < 0) this.inset = inset;
+    this.insetTo = inset;
+    this.wake();
+  }
+
   setListening(on: boolean): void {
     this.listening = on;
+    this.wake();
+  }
+
+  /** Draws only this much of the lines (0 to 1), from the left: the pen goes along at the end of them. */
+  setInked(part: number): void {
+    this.inked = clamp(part);
     this.wake();
   }
 
@@ -162,17 +183,11 @@ export class LivingStaff {
   }
 
   /** Where a note's head is on the page, and its size: where its flight to the score begins. */
-  headOf(id: number): { x: number; y: number; space: number } | null {
+  headOf(id: number, head = 0): { x: number; y: number; space: number } | null {
     const one = this.notes.find((note) => note.id === id);
     if (!one) return null;
     const box = this.canvas.getBoundingClientRect();
-    return { x: box.left + this.xOf(one), y: box.top + this.yOf(one.drawn[0] ?? 4), space: this.space };
-  }
-
-  destroy(): void {
-    cancelAnimationFrame(this.frame);
-    this.watch.disconnect();
-    this.calm.removeEventListener('change', this.wake);
+    return { x: box.left + this.xOf(one), y: box.top + this.yOf(one.drawn[head] ?? 4), space: this.space };
   }
 
   readonly wake = (): void => {
@@ -192,14 +207,17 @@ export class LivingStaff {
     this.wake();
   }
 
+  private get end(): number {
+    return this.width - Math.max(0, this.inset);
+  }
   private get penX(): number {
-    return Math.round(this.width * PEN);
+    return Math.round(this.end * this.penAt);
   }
   private get bottom(): number {
-    return this.height * 0.5 + this.space * 1.75;
+    return Math.round(this.height * this.middle + this.space * 2) + 0.5;
   }
   private get gap(): number {
-    return this.space * 3.6;
+    return this.space * (this.width < 480 ? 3.1 : 3.6);
   }
   private yOf(step: number): number {
     return this.bottom - (step * this.space) / 2;
@@ -217,6 +235,7 @@ export class LivingStaff {
     const still = this.calm.matches;
     const speed = still ? 1 : 1 - Math.exp(-passed * 11);
     this.head += (this.count - this.head) * speed;
+    this.inset += (this.insetTo - this.inset) * (still ? 1 : 1 - Math.exp(-passed * 7));
     for (const one of this.notes) one.steps.forEach((to, i) => (one.drawn[i] += (to.step - one.drawn[i]) * speed));
     this.notes = this.notes.filter((one) => (!one.left || now - one.left < 420) && this.xOf(one) > -this.gap);
 
@@ -232,7 +251,7 @@ export class LivingStaff {
     this.paint(now);
 
     const moving =
-      this.listening || this.thinking || this.queue.length || this.history.length || this.heat > 0.01 || Math.abs(this.count - this.head) > 0.002 ||
+      this.listening || this.inked < 1 || Math.abs(this.insetTo - this.inset) > 0.3 || this.thinking || this.queue.length || this.history.length || this.heat > 0.01 || Math.abs(this.count - this.head) > 0.002 ||
       now - this.stroke < 900 || this.notes.some((one) => one.left || now - one.born < 900 || (one.dried && now - one.dried < 1700));
     if (moving) this.wake();
     else this.before = 0;
@@ -271,12 +290,16 @@ export class LivingStaff {
 
   private paint(now: number): void {
     const c = this.draw2d;
-    const { width, height, space, penX, inks } = this;
+    const { width, height, space, penX, end, inks } = this;
     const still = this.calm.matches;
     c.clearRect(0, 0, width, height);
     c.lineCap = 'round';
     c.lineJoin = 'round';
 
+    if (this.inked < 1) {
+      this.paintInked(c, now);
+      return;
+    }
     // The lines. After the pen they are ink on paper; before it, strings
     const since = (now - this.stroke) / 1000;
     const pluck = still || since > 0.9 ? 0 : Math.exp(-since * 6) * space * 0.16;
@@ -295,33 +318,34 @@ export class LivingStaff {
       c.lineWidth = 1;
       c.stroke();
 
-      const length = width - penX;
+      const length = end - penX;
+      // (a loud voice does not reach the words under the staff, nor the band's edge)
+      const reach = { up: Math.max(8, y - 14), down: Math.max(8, height - 40 - y) };
       const wave = (offset: number): void => {
         c.beginPath();
         c.moveTo(penX, y);
-        for (let x = 0; x <= length + 3; x += 3) {
+        for (let x = 0; x <= length; x += 3) {
           const age = (1 - x / length) * TRAVEL;
           const level = this.levelAt(line, age, now);
           // It stills on its way to the pen, the last part the most
           const room = smooth(clamp(x / (length * 0.45)));
           const turn = (x * (0.026 + line * 0.009)) / (space / 12) + now * 0.0052 + line * 1.9 + offset;
           const shape = Math.sin(turn) * 0.8 + Math.sin(turn * 1.7 + line * 2) * 0.2;
-          c.lineTo(penX + x, y + shape * level * room * space * (1.9 + 0.35 * (LINES - line)));
+          const far = shape * level * room * space * (1.9 + 0.35 * (LINES - line));
+          const most = far > 0 ? reach.down : reach.up;
+          c.lineTo(penX + x, y + most * Math.tanh(far / most));
         }
       };
       if (still) {
         c.beginPath();
         c.moveTo(penX, y);
-        c.lineTo(width, y);
+        c.lineTo(end, y);
         c.lineWidth = 1 + 3 * this.levelAt(line, 0, now);
         c.globalAlpha = 0.75;
         c.stroke();
         continue;
       }
-      const warm = c.createLinearGradient(penX, 0, penX + length * 0.55, 0);
-      warm.addColorStop(0, `color-mix(in srgb, ${inks.fresh} ${Math.round(this.heat * 100)}%, ${inks.line})`);
-      warm.addColorStop(1, inks.line);
-      c.strokeStyle = this.heat > 0.01 ? warm : inks.line;
+      c.strokeStyle = this.warm(c, length);
       // A second, fainter thread beside each: a string that shakes is seen in more than one place
       wave(0.55);
       c.globalAlpha = 0.28;
@@ -332,11 +356,59 @@ export class LivingStaff {
       c.lineWidth = 1.4;
       c.stroke();
     }
+    this.barline(c, end);
     c.globalAlpha = 1;
 
     this.clef(c);
     for (const one of this.notes) this.note(c, one, now);
     this.pen(c, now, since);
+  }
+
+  /** The lines end as a staff does. */
+  private barline(c: CanvasRenderingContext2D, x: number): void {
+    c.globalAlpha = 0.75;
+    c.strokeStyle = this.inks.line;
+    c.lineWidth = 1.4;
+    c.beginPath();
+    c.moveTo(x, this.yOf(0));
+    c.lineTo(x, this.yOf(8));
+    c.stroke();
+  }
+
+  /** The strings' ink: by the pen it warms up while a phrase is understood. */
+  private warm(c: CanvasRenderingContext2D, length: number): string | CanvasGradient {
+    const { inks, penX, heat } = this;
+    if (heat < 0.01) return inks.line;
+    const ink = c.createLinearGradient(penX, 0, penX + length * 0.55, 0);
+    try {
+      ink.addColorStop(0, `color-mix(in srgb, ${inks.fresh} ${Math.round(heat * 100)}%, ${inks.line})`);
+    } catch {
+      ink.addColorStop(0, heat > 0.5 ? inks.fresh : inks.line);
+    }
+    ink.addColorStop(1, inks.line);
+    return ink;
+  }
+
+  /** The staff drawn by the pen as the download goes. */
+  private paintInked(c: CanvasRenderingContext2D, now: number): void {
+    const { inks, end: width } = this;
+    const end = Math.max(this.space * 2, width * this.inked);
+    c.lineWidth = 1;
+    for (let line = 0; line < LINES; line += 1) {
+      const y = this.yOf(line * 2);
+      for (const [from, to, alpha] of [[0, end, 0.9], [end, width, 0.18]]) {
+        c.strokeStyle = inks.line;
+        c.globalAlpha = alpha;
+        c.beginPath();
+        c.moveTo(from, y);
+        c.lineTo(to, y);
+        c.stroke();
+      }
+    }
+    c.globalAlpha = 1;
+    if (end > this.space * 6) this.clef(c);
+    const bob = this.calm.matches ? 0 : Math.sin(now * 0.004) * 4;
+    this.pen(c, now, 9, Math.min(end, width - this.space * 4), this.yOf(4 + bob));
   }
 
   private stamp(c: CanvasRenderingContext2D, name: GlyphName, x: number, y: number, size = this.space): void {
@@ -354,7 +426,7 @@ export class LivingStaff {
 
   /** The notes near the left edge go out under the clef. */
   private fade(x: number): number {
-    return smooth(clamp((x - this.space * 4) / (this.space * 5)));
+    return smooth(clamp((x - this.space * 3.6) / (this.space * (this.width < 480 ? 2.4 : 5))));
   }
 
   private note(c: CanvasRenderingContext2D, one: Shown, now: number): void {
@@ -380,7 +452,7 @@ export class LivingStaff {
     c.globalAlpha = alpha;
     // Fresh ink is tangerine; as the score has it, it dries to the colour of the lines
     const dried = one.dried ? smooth(clamp((now - one.dried) / 1600)) : 0;
-    const both = dried > 0 && dried < 1 ? [inks.fresh, inks.dry] : [dried ? inks.dry : inks.fresh];
+    const both = dried > 0 && dried < 1 ? [inks.fresh, inks.line] : [dried ? inks.line : inks.fresh];
     both.forEach((ink, i) => {
       c.globalAlpha = i ? alpha * dried : alpha;
       c.fillStyle = ink;
@@ -392,7 +464,7 @@ export class LivingStaff {
     c.font = this.font;
     c.textAlign = 'center';
     c.textBaseline = 'alphabetic';
-    c.fillText(one.word, x + space * 0.65, this.height - Math.max(10, space * 0.8), this.gap * 1.35);
+    c.fillText(one.word, x + space * 0.65, this.height - 16, this.gap * 1.35);
     c.restore();
   }
 
@@ -453,13 +525,15 @@ export class LivingStaff {
   }
 
   /** Melodraft's pen, its nib on the staff. */
-  private pen(c: CanvasRenderingContext2D, now: number, since: number): void {
-    const { space, penX, inks } = this;
+  private pen(c: CanvasRenderingContext2D, now: number, since: number, x = this.penX, over?: number): void {
+    const { space, inks } = this;
     const still = this.calm.matches;
     const last = this.notes.findLast((one) => !one.left);
-    const target = last?.drawn.length ? this.yOf(last.drawn[0]) : this.yOf(4);
+    const target = over ?? (last?.drawn.length ? this.yOf(last.drawn[0]) : this.yOf(4));
     let y = target;
-    let lean = 54;
+    // (it lies down to reach the high notes, as a hand does)
+    const high = Math.max(0, (this.yOf(6) - target) / (space / 2));
+    let lean = 54 + Math.min(30, high * 4.5);
     if (!still) {
       const dip = since < 0.5 ? Math.sin(clamp(since / 0.5) * Math.PI) : 0;
       // It writes with a short stroke; while a phrase is understood it breathes over the paper; else it rests a little higher
@@ -473,7 +547,7 @@ export class LivingStaff {
     }
     const size = space * 0.0185;
     c.save();
-    c.translate(penX, y);
+    c.translate(x, y);
     c.rotate((lean * Math.PI) / 180);
     c.scale(size, size);
     c.translate(0, -162);

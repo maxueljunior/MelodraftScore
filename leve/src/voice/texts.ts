@@ -1,0 +1,168 @@
+// Item L26b: the texts of the voice band, in the two languages it hears. In the app's other languages the band is in English.
+import { lang } from '../i18n';
+
+export interface VoiceTexts {
+  name: string;
+  introTitle: string;
+  /** In braces: {size}, in MB. */
+  introText: string;
+  start: string;
+  startSmall: string;
+  startFull: string;
+  smallNote: string;
+  loading: string;
+  /** In braces: {done} and {size}, in MB. */
+  loaded: string;
+  opening: string;
+  micOn: string;
+  micOff: string;
+  off: string;
+  offHint: string;
+  listening: string;
+  listeningHint: string;
+  thinking: string;
+  wrote: string;
+  fixed: string;
+  undone: string;
+  went: string;
+  nothing: string;
+  /** One after each of the first phrases written. */
+  tips: string[];
+  notDone: string;
+  silence: string;
+  playing: string;
+  denied: string;
+  deniedHint: string;
+  none: string;
+  noneHint: string;
+  busy: string;
+  busyHint: string;
+  unsupported: string;
+  unsupportedHint: string;
+  lost: string;
+  failed: string;
+  failedHint: string;
+  offlineHint: string;
+  again: string;
+  language: string;
+  help: string;
+  helpNotes: string;
+  helpCommands: string;
+  close: string;
+  notes: string[];
+  commands: string[];
+  /** What the staff shows by itself before the first use. */
+  demo: [word: string, step: number, duration: number, accidental: '' | '#' | 'b'][][];
+}
+
+const pt: VoiceTexts = {
+  name: 'Ditar notas',
+  introTitle: 'Diga as notas. O\u00a0Melodraft\u00a0escreve.',
+  introText: 'Sua voz não sai deste aparelho. Para isso, o reconhecedor é baixado uma vez: {size} MB.',
+  start: 'Baixar e começar',
+  startSmall: 'Baixar o leve',
+  startFull: 'Baixar o completo',
+  smallNote: 'O leve tem {size} MB e erra mais.',
+  loading: 'Baixando',
+  loaded: '{done} de {size} MB',
+  opening: 'Quase lá',
+  micOn: 'Ligar o microfone',
+  micOff: 'Desligar o microfone',
+  off: 'Microfone desligado',
+  offHint: 'Ligue o microfone, ou segure-o para falar.',
+  listening: 'Ouvindo',
+  listeningHint: 'Diga as notas e faça uma pausa.',
+  thinking: 'Escrevendo',
+  wrote: 'Escrito: {notes}',
+  fixed: 'Corrigido: {notes}',
+  undone: 'Frase desfeita',
+  went: 'No compasso {measure}',
+  nothing: 'Não ouvi notas nessa frase.',
+  tips: ['Errou? Diga “apaga isso”.', 'Para trocar a última nota, diga “não, era fá”.', 'Outra duração? Diga “dó mínima”.'],
+  notDone: 'Entendi, mas não deu para fazer isso aqui.',
+  silence: 'Desligado depois de 20 segundos de silêncio.',
+  playing: 'Desligado enquanto a partitura toca.',
+  denied: 'Sem permissão',
+  deniedHint: 'Libere o microfone no cadeado do endereço.',
+  none: 'Nenhum microfone',
+  noneHint: 'Conecte um microfone e tente de novo.',
+  busy: 'Microfone ocupado',
+  busyHint: 'Feche o outro programa e tente de novo.',
+  unsupported: 'Sem suporte',
+  unsupportedHint: 'Tente no Chrome, no Edge ou no Safari.',
+  lost: 'O microfone foi desconectado.',
+  failed: 'Não carregou',
+  failedHint: 'O que já baixou fica guardado. Tente de novo para continuar.',
+  offlineHint: 'Sem internet. O que já baixou fica guardado.',
+  again: 'Tentar de novo',
+  language: 'Idioma da fala',
+  help: 'O que posso dizer',
+  helpNotes: 'Notas',
+  helpCommands: 'Comandos',
+  close: 'Fechar',
+  notes: ['dó ré mi fá sol', 'sol lá si colcheias', 'fá sustenido', 'dó mínima pontuada', 'pausa de semínima', 'acorde dó mi sol', 'tercina dó ré mi'],
+  commands: ['não, era fá sustenido', 'apaga isso', 'de novo', 'uma oitava acima', 'vai para o compasso oito', 'toca'],
+  demo: [
+    [['dó', 5, 4, ''], ['ré', 6, 4, ''], ['mi', 7, 4, ''], ['fá', 8, 4, ''], ['sol', 9, 2, '']],
+    [['sol', 2, 8, ''], ['lá', 3, 8, ''], ['si♭', 4, 8, 'b'], ['dó', 5, 8, ''], ['fá♯', 8, 1, '#']],
+  ],
+};
+
+const en: VoiceTexts = {
+  name: 'Dictate notes',
+  introTitle: 'Say the notes. Melodraft\u00a0writes\u00a0them.',
+  introText: 'Your voice never leaves this device. For that, the recognizer is downloaded once: {size} MB.',
+  start: 'Download and start',
+  startSmall: 'Download the light one',
+  startFull: 'Download the full one',
+  smallNote: 'The light one is {size} MB and makes more mistakes.',
+  loading: 'Downloading',
+  loaded: '{done} of {size} MB',
+  opening: 'Almost there',
+  micOn: 'Turn the microphone on',
+  micOff: 'Turn the microphone off',
+  off: 'Microphone off',
+  offHint: 'Turn the microphone on, or hold it to speak.',
+  listening: 'Listening',
+  listeningHint: 'Say the notes, then pause.',
+  thinking: 'Writing',
+  wrote: 'Written: {notes}',
+  fixed: 'Corrected: {notes}',
+  undone: 'Phrase taken back',
+  went: 'At measure {measure}',
+  nothing: 'I heard no notes in that.',
+  tips: ['Wrong? Say “undo that”.', 'To change the last note, say “no, it was F”.', 'Another length? Say “C half note”.'],
+  notDone: 'Understood, but it cannot be done here.',
+  silence: 'Turned off after 20 seconds of silence.',
+  playing: 'Off while the score plays.',
+  denied: 'No permission',
+  deniedHint: 'Allow it from the padlock by the address.',
+  none: 'No microphone',
+  noneHint: 'Connect a microphone and try again.',
+  busy: 'Microphone in use',
+  busyHint: 'Close the other program and try again.',
+  unsupported: 'Not supported',
+  unsupportedHint: 'Try Chrome, Edge or Safari.',
+  lost: 'The microphone was disconnected.',
+  failed: 'It did not load',
+  failedHint: 'What was downloaded is kept. Try again to go on.',
+  offlineHint: 'You are offline. What was downloaded is kept.',
+  again: 'Try again',
+  language: 'Spoken language',
+  help: 'What can I say',
+  helpNotes: 'Notes',
+  helpCommands: 'Commands',
+  close: 'Close',
+  notes: ['C D E F G', 'G A B eighth notes', 'F sharp', 'quarter rest', 'chord C E G', 'triplet C D E'],
+  commands: ['no, it was F sharp', 'undo that', 'again', 'up an octave', 'go to measure eight', 'play'],
+  demo: [
+    [['C', 5, 4, ''], ['D', 6, 4, ''], ['E', 7, 4, ''], ['F', 8, 4, ''], ['G', 9, 2, '']],
+    [['G', 2, 8, ''], ['A', 3, 8, ''], ['B♭', 4, 8, 'b'], ['C', 5, 8, ''], ['F♯', 8, 1, '#']],
+  ],
+};
+
+/** The band's own texts, in the app's language. */
+export const voiceTexts = (): VoiceTexts => (lang === 'pt' ? pt : en);
+/** What can be said, in the language that is spoken. */
+export const sayings = (spoken: 'pt' | 'en'): Pick<VoiceTexts, 'notes' | 'commands' | 'demo'> => (spoken === 'pt' ? pt : en);
+export const filled = (text: string, values: Record<string, string | number>): string => text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? ''));

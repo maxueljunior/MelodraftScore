@@ -163,6 +163,8 @@ const en = {
   history: 'History',
   fileOpened: 'File opened',
   mixer: 'Mixer',
+  // Item L26b: the voice band's button
+  voice: 'Voice',
   piano: 'Piano',
   pianoKeyboard: 'Piano keyboard',
   timeline: 'Timeline',
@@ -724,6 +726,7 @@ const pt: Record<Key, string> = {
   history: 'Histórico',
   fileOpened: 'Arquivo aberto',
   mixer: 'Mixer',
+  voice: 'Voz',
   piano: 'Piano',
   pianoKeyboard: 'Teclado de piano',
   timeline: 'Linha do tempo',

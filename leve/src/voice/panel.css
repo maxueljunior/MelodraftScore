@@ -1,0 +1,385 @@
+/* Item L26b: the voice band (panel.ts), under the score in the piano keyboard's place, downloaded with it. One sleeve of cobalt:
+   five lines run out of the microphone to the pen, and what the pen writes is the band's only tangerine (the round play
+   control is the screen's one tangerine action). The colours are style.css's; staff.ts reads the places. */
+.speech {
+  /* The staff: its height, the part of it where the middle line goes, the part of the lines where the pen stands, and how far
+     from the right edge the microphone's middle is */
+  --staff-h: 208px;
+  --middle: 0.52;
+  --pen: 0.58;
+  --mic: 84px;
+  --mic-at: 116px;
+  /* The words of the first use */
+  --beside: 408px;
+  --level: 0;
+  grid-area: piano;
+  position: relative;
+  height: var(--staff-h);
+  min-width: 0;
+  overflow: hidden;
+  background: var(--jacket);
+  color: var(--on-jacket);
+}
+.speech[hidden] {
+  display: none;
+}
+.speech :focus-visible {
+  outline: 2px solid var(--sticker);
+  outline-offset: 2px;
+}
+.speech-staff {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: var(--staff-h);
+}
+.speech-bar {
+  position: absolute;
+  z-index: 1;
+  top: 4px;
+  right: 6px;
+  left: calc(100% - var(--mic-at) * 2);
+  display: flex;
+  align-items: center;
+}
+.speech-lang {
+  display: flex;
+  margin-right: auto;
+}
+.speech-lang button,
+.speech-tool {
+  display: inline-grid;
+  place-items: center;
+  height: var(--hit);
+  min-width: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--on-jacket-soft);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.speech-lang button {
+  font-size: calc(13px * var(--ui-scale, 1));
+  font-weight: 700;
+}
+.speech-lang button[aria-pressed='true'] {
+  color: var(--on-jacket);
+  box-shadow: inset 0 -3px 0 var(--on-jacket);
+}
+
+/* The microphone: an outline when it is off, a full disc while it hears */
+.speech-mic {
+  position: absolute;
+  top: calc(var(--staff-h) * var(--middle));
+  right: var(--mic-at);
+  display: grid;
+  place-items: center;
+  width: var(--mic);
+  height: var(--mic);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--jacket);
+  box-shadow: inset 0 0 0 2px var(--on-jacket);
+  color: var(--on-jacket);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  translate: 50% -50%;
+  transition: background-color 0.2s var(--ease), color 0.2s var(--ease), scale 0.2s var(--ease);
+}
+.speech-mic .i {
+  width: 36px;
+  height: 36px;
+}
+.speech-mic:active {
+  scale: 0.95;
+}
+.speech-mic[aria-pressed='true'] {
+  background: var(--on-jacket);
+  color: var(--jacket);
+}
+/* The ring is as large as the voice is loud */
+.speech-use::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--staff-h) * var(--middle));
+  right: var(--mic-at);
+  width: var(--mic);
+  height: var(--mic);
+  border-radius: 50%;
+  background: var(--on-jacket);
+  opacity: 0;
+  translate: 50% -50%;
+  scale: calc(1 + var(--level) * 0.55);
+  transition: opacity 0.3s var(--ease);
+  pointer-events: none;
+}
+.speech[data-state='on'] .speech-use::before {
+  opacity: 0.28;
+}
+/* One line of words along the foot: the notes' (staff.ts), what can be said, and what the microphone is doing */
+.speech-state,
+.speech-hint {
+  position: absolute;
+  bottom: 11px;
+  line-height: 1.3;
+  pointer-events: none;
+}
+.speech-state {
+  right: 0;
+  bottom: 9px;
+  width: calc(var(--mic-at) * 2);
+  padding: 0 6px;
+  font-size: calc(16px * var(--ui-scale, 1));
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+  text-align: center;
+}
+.speech-hint {
+  /* (from the pen to the word under the microphone) */
+  right: calc(var(--mic-at) * 1.75);
+  left: calc((100% - var(--mic-at)) * var(--pen) + 6px);
+  color: var(--on-jacket-soft);
+  font-size: calc(14px * var(--ui-scale, 1));
+  text-align: center;
+  text-wrap: balance;
+}
+.speech-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The first use, and the download */
+.speech-first,
+.speech-load {
+  position: absolute;
+  inset: 34px 0 0 calc(100% - var(--beside));
+  display: none;
+  align-content: center;
+  justify-items: start;
+  gap: 8px;
+  padding: 0 24px 14px;
+}
+.speech h2 {
+  margin: 0;
+  text-wrap: balance;
+}
+.speech-first h2,
+.speech-load h2 {
+  font-size: calc(28px * var(--ui-scale, 1));
+  font-weight: 900;
+  font-variation-settings: 'wdth' 62;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.speech-size,
+.speech-count {
+  color: var(--on-jacket-soft);
+  font-size: calc(14px * var(--ui-scale, 1));
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.speech-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+.speech-main,
+.speech-second {
+  min-height: max(36px, var(--hit));
+  padding: 0 16px;
+  border: 1px solid var(--on-jacket);
+  background: none;
+  color: var(--on-jacket);
+  font-size: calc(14px * var(--ui-scale, 1));
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.speech-main {
+  background: var(--on-jacket);
+  color: var(--jacket);
+}
+.speech-main:active,
+.speech-second:active {
+  translate: 0 1px;
+}
+@media (hover: hover) {
+  .speech-lang button:hover,
+  .speech-tool:hover,
+  .speech-second:hover {
+    background: var(--on-jacket);
+    color: var(--jacket);
+  }
+  .speech-main:hover {
+    background: var(--jacket);
+    color: var(--on-jacket);
+  }
+  .speech-mic:hover {
+    scale: 1.04;
+  }
+}
+.speech-meter {
+  width: 100%;
+  height: 4px;
+  margin-top: 4px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--on-jacket) 24%, transparent);
+}
+.speech-meter i {
+  display: block;
+  height: 100%;
+  background: var(--on-jacket);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.speech[data-state='intro'] .speech-first,
+.speech[data-state='loading'] .speech-load,
+.speech[data-state='failed'] .speech-load {
+  display: grid;
+}
+.speech:is([data-state='intro'], [data-state='loading'], [data-state='failed']) :is(.speech-use, .speech-hint),
+.speech[data-state='loading'] [data-do='again'],
+.speech[data-state='failed'] .speech-meter,
+.speech:is([data-state='loading'], [data-state='failed']) [data-do='help'] {
+  display: none;
+}
+.speech:is([data-state='intro'], [data-state='loading'], [data-state='failed']) .speech-bar {
+  left: calc(100% - var(--beside) + 12px);
+}
+/* (the keys' way to write a note is not what one needs here, and its line would push the score down at the first word) */
+.app:has(> .speech:not([hidden])) .note-tip {
+  display: none;
+}
+
+/* What can be said */
+.speech-help {
+  position: fixed;
+  inset: auto 0 var(--speech-top, 208px) auto;
+  width: min(460px, 100vw);
+  max-height: calc(100dvh - var(--speech-top, 208px) - 12px);
+  margin: 0;
+  padding: 16px 20px 20px;
+  overflow: auto;
+  border: 1px solid var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.speech-help h2 {
+  padding-bottom: 10px;
+  border-bottom: 2px solid var(--ink);
+  font-size: calc(16px * var(--ui-scale, 1));
+  font-weight: 800;
+}
+.speech-says {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-top: 14px;
+}
+.speech-says h3 {
+  margin: 0 0 6px;
+  font-size: calc(14px * var(--ui-scale, 1));
+  font-weight: 800;
+}
+.speech-says ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.speech-says li {
+  padding: 6px 0;
+  border-top: 1px solid var(--rule);
+  font-size: calc(14px * var(--ui-scale, 1));
+}
+
+/* A note on its way to the score */
+.speech-flight {
+  position: fixed;
+  z-index: 40;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  transform-origin: 0 50%;
+  fill: var(--sticker);
+  pointer-events: none;
+}
+.speech-ink {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* A tablet's middle widths: the words of the first use keep their room, the staff gives way */
+@media (max-width: 900px) {
+  .speech {
+    --beside: 380px;
+    --mic-at: 104px;
+  }
+}
+@media (max-width: 600px) {
+  /* The voice in the place of the keys, which would take what is left of the score */
+  .app:has(> .speech:not([hidden])) .note {
+    display: none;
+  }
+  .speech {
+    --staff-h: 190px;
+    --middle: 0.58;
+    --pen: 0.66;
+    --mic: 72px;
+    --mic-at: 60px;
+  }
+  .speech:is([data-state='on'], [data-state='off'], [data-state='problem']) {
+    height: calc(var(--staff-h) + 26px);
+  }
+  .speech-bar {
+    left: 6px;
+  }
+  /* What can be said has a line of its own, under the notes' words */
+  .speech-state {
+    bottom: 36px;
+    font-size: calc(14px * var(--ui-scale, 1));
+  }
+  .speech-hint {
+    right: 12px;
+    bottom: 10px;
+    left: 12px;
+    width: auto;
+    min-width: 0;
+    text-align: left;
+  }
+  .speech:is([data-state='intro'], [data-state='loading'], [data-state='failed']) {
+    --staff-h: 164px;
+    --middle: 0.61;
+    --beside: 0px;
+    height: auto;
+    padding-top: var(--staff-h);
+  }
+  .speech:is([data-state='intro'], [data-state='loading'], [data-state='failed']) .speech-bar {
+    left: 6px;
+  }
+  .speech-first,
+  .speech-load {
+    position: static;
+    padding: 4px 16px 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .speech *,
+  .speech-use::before {
+    transition: none;
+  }
+  .speech-use::before {
+    scale: 1.14;
+  }
+}
