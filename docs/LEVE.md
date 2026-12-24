@@ -69,7 +69,9 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L30b. A publicação, tudo junto [Opus]**: L29, L30, L32, L33, L36 e L37, com a política (L66, pronta): serviço, política e app, nesta ordem (`docs/CONVERSOR.md`, "Publicar o L30"). Antes, a cópia baixada por `respostas.mjs` vence antes dos 90 dias.
+- [ ] **L38. Por que o Converter recusa arquivos [Sonnet]**: 66 em dois dias, sem dizer o motivo; contar cada um (registro, L38). Vai na próxima imagem do serviço.
+- [ ] **L39. Apoiar com Pix [Opus, high]**: "Apoiar" na barra do Início, a página, a faixa e o quadro depois de "Boa", como nos mockups aprovados (registro, L39). O Pix já foi testado.
+- [ ] **L39c. A segunda publicação [Opus]**: L38, L39 e L67, já autorizada, logo depois do L39. O push no `main` leva tudo; o que cuidar: registro, L30b.
 - [ ] **L23w2. A pauta apagada como repetida [Opus, high]**: o homr às vezes tira uma pauta boa: sobram 14% das notas (registro, L23w e L32).
 - [ ] **L32b. Pautas escondidas que viram uma parte só [Opus, high]**: se a clave não diz qual pauta falta no sistema, tudo toca em fila (registro, L32).
 - [ ] **L23o4. O que ainda faz uma foto sair muito errada [Opus, xhigh, ultracode]**: a tremida, as sem claves e o aviso, que pega 24 das 63 ruins (registro, L23o3); e a torta de 7 a 12 graus que o homr não aplaina (registro, L36).
@@ -82,10 +84,11 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L23k5. O que falta do compasso do áudio [Opus, xhigh, ultracode]**: o 2/4 (sai 4/4), o 9/8, o 6/8 contra o 12/8 e a anacruse; provar com `l23k4_meter.py` nos dois conjuntos e nos demos (registro, L23k4).
 - [ ] **L34. O ritmo do áudio que não é piano [Opus, xhigh]**: hoje tudo vai para a colcheia; escolher a grade por música (registro, "L30 a L35").
 - [ ] **L35. A dinâmica e as articulações do PDF limpo [Opus, xhigh]**: o copista ao lado do homr (dinâmica, 115 de 128 contra 76; registro, L31) ou o Audiveris, que já está no serviço.
-- [ ] **L29b. A troca de versão, na próxima publicação [Sonnet]**: recarregar a cada segundo enquanto o Pages troca de versão, também no iPhone, e ver se ela se recupera (registro, L29).
+- [ ] **L29b. A troca de versão, na próxima publicação [Sonnet]**: na do L30b nada faltou em 275 aberturas, e a recuperação não foi vista; de novo na L39c, também no iPhone (registro, L30b).
 
 *Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
 
+- [ ] **L39b. Ko-fi para quem é de fora (opcional, só quando o usuário pedir) [Opus]**: o "Apoiar" nos outros seis idiomas (registro, L39b).
 - [ ] **L16b. A passagem do L16 no iPhone (com o usuário) [Opus]**: nos dois endereços de verdade, num iPhone (o que conferir: registro, L16, L17 e L19).
 - [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: trocar pede recompilar o motor (registro, L23o6). Ao terminar, o orquestrador publica de novo.
 - [ ] **L7q. O teste do Braille na tablatura que falha às vezes [Opus]**: 1 em cada 3 ou 4; o motor ou o teste? (registro, L10q19, L21, L23o6 e L23p, com mais dois que falham às vezes).
@@ -118,8 +121,9 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - 2026-12-10 (usuário): o nome MuseScore não aparece no app, fora a frase de que ele foi feito em cima do MuseScore (L14). Vale para todo texto novo. Desde 2026-12-11, saem também as telas que só falam dele (Sobre, partes da Ajuda e do Aprender): não construí-las; a lista, com o usuário.
 
 As decisões de cada item estão em `docs/LEVE-REGISTRO.md`, e as antigas do usuário, lá, em "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar o que um item anterior fez, procure lá (Grep pelo assunto).
-- 2026-12-23 (usuário): o acerto do Converter tem de ser o maior possível. Cada item que mexe na leitura mede antes e depois nos conjuntos que já existem, e não entra se piorar algum. A ordem é a da fila, e o esforço, o da marca (substitui o max em tudo). **Ultracode**: workflow com até 4 agentes juntos, um item por vez, só um escreve na pasta, e um comando pesado por vez (15 GB de memória). Depois do L35, o orquestrador para; os adiados continuam parados.
-- 2026-12-23 (usuário): o L30 vai ao ar junto com o hinário, o andamento, a sombra e a foto torta, depois do L36 (L30b), não antes. Os arquivos do "Ruim" não treinam nenhuma IA. O contato é contato@melodraft.com, testado.
+- 2026-12-23 (usuário): o acerto do Converter tem de ser o maior possível. Cada item que mexe na leitura mede antes e depois nos conjuntos que já existem, e não entra se piorar algum. A ordem é a da fila, e o esforço, o da marca. **Ultracode**: workflow com até 4 agentes juntos, um item por vez, só um escreve na pasta, e um comando pesado por vez (15 GB de memória). Depois do L35, o orquestrador para.
+- 2026-12-24 (usuário): o apoio por Pix (L38, L39 e a L67 da landing) passa na frente de tudo, e a publicação dele vem assim que terminar, já autorizada (L39c).
+- 2026-12-23 (usuário): os arquivos do "Ruim" não treinam nenhuma IA.
 
 ## Onde estamos
 
