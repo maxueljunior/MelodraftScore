@@ -6568,3 +6568,50 @@ copista as it is): 98.2 / 92.4 / 84.4, against 98.4 / 92.2 / 84.7 here, and the 
 that the scorer's first version counted a note read twice (for two staves, or for a repeat), mostly in copista's favor, and six
 printed notes missing from the references of two pages; both are mended in the numbers above. In about 40 places where a
 reader and the reference differ, looked at on the page, and in two whole systems of each hymn book, the reference was right.
+
+### L32: where a system ends (2026-12-24)
+
+The rule: `between_systems` in `tools/leve/conversao/servico/homr_patch.py`; what it does and why: `docs/LEVE-REGISTRO.md`, L32.
+Every page's staffs, pairs and the model's three probabilities were recorded once, and the systems compared before and after.
+
+| set | pages | pages whose systems change | right before | right after | cuts at a wrong place |
+|---|---|---|---|---|---|
+| L31's 116 pages | 116 | 3 (one hymnal's photos) | not counted | the 3 right | 0 |
+| L23x's names and systems | 51 | 0 | not counted | not counted | 0 |
+| made here, 1 (seed 32; the rule was made with it) | 72 | 4 | 66 | 70 | 0 |
+| made here, 2 (seed 33; its bar line part was made with it) | 120 | 10 | 106 | 114 | 0 |
+| made here, 3 (seed 34; seen only with the rule done) | 70 | 7 | 52 | 59 | 0 |
+
+The ink between two staffs joined rightly is 1.00 of the way, between two systems 0.76 at most. Nine of the unchanged pages
+(clean, damaged, bent, a photo, the lesson book) read whole again: the same file, byte by byte.
+
+The 21 pages made here that change, read whole (notes right, in %: reading / in place, `leitores_eval.py`):
+
+| page | staves of each system | before | after | notes before | notes after |
+|---|---|---|---|---|---|
+| 1/five3_photo | 5, 5, 5 | 10, 5 | 5, 5, 5 | 91.2 / 8.2 | 100.0 / 100.0 |
+| 1/hidden1_photo | 3, 2, 2, 2, 2, 2 | 7, 6 | 3, 2, 2, 2, 2, 2 | 82.1 / 26.2 | 91.3 / 13.0 |
+| 1/hidden1_scan | 3, 2, 2, 2, 2, 2 | 7, 6 | 3, 2, 2, 2, 2, 2 | 83.0 / 17.5 | 91.3 / 6.1 |
+| 1/three5_photo | 3, 3, 3, 3 | 6, 6 | 3, 3, 3, 3 | 100.0 / 30.5 | 100.0 / 100.0 |
+| 2/five1_photo | 5, 5, 5 | 15 | 5, 5, 5 | 84.1 / 33.9 | 100.0 / 100.0 |
+| 2/five7_photo | 5, 5, 5 | 10, 5 | 5, 5, 5 | 96.2 / 9.9 | 100.0 / 100.0 |
+| 2/five7_scan | 5, 5, 5 | 10, 5 | 5, 5, 5 | 91.1 / 9.9 | 99.5 / 99.5 |
+| 2/hidden10_photo | 4, 4, 3, 2 | 11, 2 | 4, 4, 3, 2 | 83.6 / 13.8 | 100.0 / 11.5 |
+| 2/hidden10_scan | 4, 4, 3, 2 | 8, 3, 2 | 4, 4, 3, 2 | 91.6 / 12.6 | 100.0 / 11.5 |
+| 2/hidden2_photo | 4, 1, 3, 2 | 5, 5 | 4, 4, 2 | 99.7 / 18.2 | 100.0 / 50.0 |
+| 2/hidden2_scan | 4, 1, 3, 2 | 5, 5 | 4, 4, 2 | 100.0 / 41.8 | 100.0 / 50.0 |
+| 2/two4_photo | 2, 2, 2, 2, 2, 2 | 4, 4, 4 | 2, 2, 2, 2, 2, 2 | 72.2 / 24.7 | 73.2 / 72.2 |
+| 2/two4_scan | 2, 2, 2, 2, 2, 2 | 4, 4, 4 | 2, 2, 2, 2, 2, 2 | 80.4 / 24.7 | 81.4 / 80.4 |
+| 3/four10_photo | 4, 4, 4 | 8, 4 | 4, 4, 4 | 92.1 / 14.6 | 100.0 / 100.0 |
+| 3/four7_photo | 4, 4, 4, 4 | 4, 8, 4 | 4, 4, 4, 4 | 100.0 / 11.0 | 100.0 / 100.0 |
+| 3/hidden5_photo | 3, 3, 3, 3, 1, 3 | 3, 3, 7, 3 | 3, 3, 3, 3, 1, 3 | 100.0 / 60.7 | 100.0 / 100.0 |
+| 3/three10_photo | 3, 3, 3, 3 | 3, 9 | 3, 3, 3, 3 | 100.0 / 19.6 | 100.0 / 100.0 |
+| 3/three3_photo | 3, 3, 3, 3 | 9, 3 | 3, 3, 3, 3 | 86.8 / 15.2 | 100.0 / 100.0 |
+| 3/three7_photo | 3, 3, 3, 3 | 9, 3 | 3, 3, 3, 3 | 100.0 / 12.4 | 100.0 / 100.0 |
+| 3/two7_photo | 2, 2, 2, 2, 2 | 10 | 2, 2, 2, 2, 2 | 83.1 / 18.4 | 100.0 / 100.0 |
+| 2/five1_scan | 5, 5, 5 | 15 | 5, 5, 5 | 89.4 / 33.8 | 100.0 / 100.0 |
+| mean | | | | 90.8 / 21.8 | 97.0 / 75.9 |
+
+1/hidden1 and 2/hidden10 have their systems right now, but homr can't tell which staff each smaller system lacks and reads
+every staff in line (item L32b): in place they lose 1 to 13 points, out of 13 to 26. 2/hidden2 has a system of one staff that
+no sign tells apart from its neighbor. In 2/two4 homr misreads notes, before and after.

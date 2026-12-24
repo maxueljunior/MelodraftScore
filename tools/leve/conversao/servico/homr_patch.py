@@ -1,7 +1,7 @@
 # Items L23d, L23d3, L23m and others: small changes to homr 1.0.0 (AGPL-3.0, https://github.com/liebharc/homr), applied after
 # pip installs it (L23m's, L23n's and L23o's are at the end: the page of a photo straightened, the title and composer,
 # where each page begins, how sure homr was of each note; L23w's, the dots of a screen; and L23x's, the parts' names;
-# L27's, how far it is, said as it goes; L23o5's, the staffs of the other side of the sheet):
+# L27's, how far it is, said as it goes; L23o5's, the staffs of the other side of the sheet; and L32's, where a system ends):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -1791,6 +1791,93 @@ MAIN_L23O6 = [
 '''),
 ]
 
+# Item L32 (docs/LEVE-REGISTRO.md, L32): homr's model says of each two neighbor staffs whether they are of one system, and on a
+# hymnal page of three staves without names, with little room between the systems, it joined some systems to the next one:
+# their staves were then read one after the other, as one part. But a system of more than one staff begins with a line down
+# its left side, and between two systems there is none, or only the hooks of their brackets. Now two staffs taken for one
+# system, with no such line between them, are of two, when the whole page agrees: the line is there between all the others
+# of a system, and either nearly all the systems then have as many staves, none of them alone, or (staves hidden in some
+# systems) the bar lines of these two stand in other places, as those of one system never do. In doubt nothing changes.
+MARK_L32 = '# Melodraft L32'
+
+SYSTEMS = '''# Melodraft L32: where a system ends (docs/LEVE-REGISTRO.md, L32)
+LINE_SEEN, LINE_MISSING = 0.95, 0.85  # how much of the way between two staffs of a system has ink, and of two systems
+BARS_APART = 0.35  # the share of bar lines at the same place, under which two staffs are of two systems
+
+
+def ink_between(upper: Staff, lower: Staff, gray: NDArray, edge: tuple[float, float]) -> float:
+    """How much of the way from a staff to the next has ink, along the straight line down their left ends which has the most:
+    1 for the line a system begins with. Looked for where these two begin, where each of them does (a staff may have been
+    found to begin too far to the right) and where the page's staffs do (edge: how their left side leans, and where)."""
+    unit, rows = float(upper.average_unit_size + lower.average_unit_size) / 2, 80
+    (x0, y0), (x1, y1) = ((s.min_x, float(s.grid[0].y[line])) for s, line in ((upper, -1), (lower, 0)))
+    down, best, lean = (np.arange(rows)[:, None] + 0.5) / rows, 0.0, edge[0] * (y1 - y0)
+    y = np.clip(np.round(y0 + down * (y1 - y0)), 0, gray.shape[0] - 1).astype(int)
+    page = edge[0] * y0 + edge[1]
+    for start, end in ((x0, x1), (x0, x0 + lean), (x1 - lean, x1), (page, page + lean)):
+        x = np.round(start + down * (end - start) + np.arange(-32, 25) / 8 * unit)  # 4 units to the left, 3 to the right
+        strip = gray[y, np.clip(x, 0, gray.shape[1] - 1).astype(int)].astype(float)
+        ink = np.pad(strip < 0.84 * np.percentile(strip, 75, axis=1)[:, None], ((0, 0), (9, 9)))
+        ink |= np.roll(ink, 1, 1) | np.roll(ink, -1, 1)
+        for turn in range(-8, 9):
+            columns = np.arange(9, 66) + np.round(down * turn).astype(int)
+            best = max(best, float(np.take_along_axis(ink, columns, 1).mean(0).max()))
+    return best
+
+
+def bars_apart(upper: Staff, lower: Staff, slope: float) -> bool:
+    """Whether the bar lines inside the two staffs, two or more in each, stand in different places (see BARS_APART)."""
+    unit = float(upper.average_unit_size + lower.average_unit_size) / 2
+    left, right = max(upper.min_x, lower.min_x) + 6 * unit, min(upper.max_x, lower.max_x) - 3 * unit
+    lean = slope * float(np.mean(lower.grid[0].y) - np.mean(upper.grid[0].y))
+    a, b = (
+        np.array(sorted({x for bar in staff.symbols if isinstance(bar, BarLine) and left < (x := round(bar.center[0] + by)) < right}))
+        for staff, by in ((upper, lean), (lower, 0.0))
+    )
+    if min(len(a), len(b)) < 2:  # noqa: PLR2004
+        return False
+    near = np.abs(a[:, None] - b) < 1.5 * unit
+    return bool((near.any(0).sum() + near.any(1).sum()) / (len(a) + len(b)) < BARS_APART)
+
+
+def between_systems(staffs: list[Staff], pairs: list[tuple[int, int]], same: list[bool], gray: NDArray) -> list[int]:
+    """Which of the pairs taken for staffs of one system are the last staff of one and the first of the next."""
+    if sum(same) < 2:  # noqa: PLR2004
+        return []
+    ends = [(staff.min_x, float(np.mean(staff.grid[0].y))) for staff in staffs]
+    slopes = [(a[0] - b[0]) / (a[1] - b[1]) for i, a in enumerate(ends) for b in ends[:i] if abs(a[1] - b[1]) > 1]
+    slope = float(np.median(slopes)) if slopes else 0.0
+    edge = (slope, float(np.median([x - slope * y for x, y in ends])))
+    seen = {k: ink_between(staffs[i], staffs[j], gray, edge) for k, (i, j) in enumerate(pairs) if same[k]}
+    cut = [k for k, ink in seen.items() if ink < LINE_MISSING]
+    if not cut or any(LINE_MISSING <= ink < LINE_SEEN for ink in seen.values()):
+        return []
+    system = list(range(len(staffs)))
+    for k, (i, j) in enumerate(pairs):
+        if same[k] and k not in cut:
+            system = [system[i] if one == system[j] else one for one in system]
+    sizes = [system.count(one) for one in set(system)]
+    alone = any(system.count(system[i]) < 2 for k in cut for i in pairs[k])  # noqa: PLR2004
+    as_many = not alone and 3 * max(sizes.count(size) for size in sizes) > 2 * len(sizes)
+    if not as_many and not all(bars_apart(staffs[pairs[k][0]], staffs[pairs[k][1]], slope) for k in cut):
+        return []
+    eprint("No line joins these staffs, of two systems:", [(*pairs[k], round(seen[k], 2)) for k in cut])
+    return cut
+
+
+'''
+
+MAIN_L32 = [
+    ('from homr.model import InputPredictions,', 'from homr.model import BarLine, InputPredictions,'),
+    ('def group_staffs(predictions', SYSTEMS + 'def group_staffs(predictions'),
+    ('    return staff_relations.group_staffs(staffs, pairs, probabilities)\n', '''    # Melodraft L32
+    gray = cv2.cvtColor(predictions.original, cv2.COLOR_BGR2GRAY)
+    for k in between_systems(staffs, pairs, [bool(p[staff_relations.SEPARATE] < 0.5) for p in probabilities], gray):  # noqa: PLR2004
+        probabilities[k] = [1, 0, 0]
+    return staff_relations.group_staffs(staffs, pairs, probabilities)
+'''),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order
 STEPS = [
     ('staff_parsing.py', 'def _assign_parts_by_clef(', REPLACEMENTS),
@@ -1825,6 +1912,7 @@ STEPS = [
     ('transformer/vocabulary.py', MARK_L23O6, VOCABULARY_L23O6),
     ('main.py', 'def is_footnote(', MAIN_L23O6),
     ('staff_parsing.py', MARK_L23O6, STAFF_PARSING_L23O6),
+    ('main.py', MARK_L32, MAIN_L32),
 ]
 
 

@@ -1115,7 +1115,8 @@ test.describe('light version', () => {
     await expect(status).toContainText('Altura: C5');
     await next.click();
     await expect(band).toContainText('Nota 2 de 3 para conferir, compasso 2');
-    await expect(status).toContainText('Altura: E5');
+    // (the first note pressed downloads the sounds, and the line says so until they are here)
+    await expect(status).toContainText('Altura: E5', { timeout: 60_000 });
 
     // Corrected, its ring goes; undone, it comes back
     await page.locator('#score').focus();
