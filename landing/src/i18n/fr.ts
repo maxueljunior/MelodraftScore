@@ -26,9 +26,9 @@ export default {
     stickerNote: 'gratuit · sans inscription',
   },
   home: {
-    title: 'Melodraft : éditeur de partitions gratuit dans le navigateur',
+    title: 'Melodraft : éditeur de partitions gratuit, conversion par IA',
     description:
-      'Écrivez et modifiez des partitions dans le navigateur, sur ordinateur, tablette ou téléphone. Gratuit et open source, sans inscription, sans rien installer.',
+      'Écrivez et modifiez des partitions dans le navigateur, et changez une photo, un PDF ou un audio en partition par l’IA. Sur ordinateur, tablette ou téléphone. Gratuit.',
     heading: 'Un éditeur de partitions complet, dans un onglet du navigateur.',
     lead: 'Gratuit, sans inscription, sans rien installer.',
     edition: 'Édition gratuite',
@@ -38,6 +38,8 @@ export default {
       yes: 'Sur ordinateur, tablette et mobile.',
       phone: 'Mobile : testé sur un iPhone.',
       note: 'Rien à installer. La première visite télécharge environ 5 Mo, les sons environ 11 Mo de plus à la première lecture. Ensuite, tout s’ouvre depuis le cache.',
+      /** On the first screen, under the notice: a link to the Convert file insert (task L65). */
+      convert: 'Photo, PDF ou audio en partition, par l’IA',
     },
     pull: 'Sortir l’application de la pochette',
     catalog: {
@@ -53,7 +55,7 @@ export default {
     videoLabel:
       'Melodraft joue l’« Ode à la joie » dans des fenêtres de la taille d’un ordinateur, d’une tablette et d’un téléphone : dans les trois, le curseur de lecture parcourt ensemble les quatre premières mesures.',
     ogImageAlt:
-      'La pochette de Melodraft : la pochette bleu cobalt d’un disque avec le nom et une partition, la vraie application qui en sort, et une pastille orange Ouvrir Melodraft.',
+      'La pochette de Melodraft : la pochette bleu cobalt d’un disque avec le nom et une partition, la vraie application qui en sort, et une pastille orange Ouvrir Melodraft. Photo, PDF ou audio en partition, par l’IA.',
     play: 'Lire l’extrait',
     pause: 'Mettre l’extrait en pause',
     soundOn: 'Activer le son',
@@ -74,6 +76,66 @@ export default {
           logoAlt: 'Logo de La Folia : une lettre L dorée et ornée, avec un carnet et une plume, sur fond noir, dans un anneau doré.',
         },
       },
+    },
+    // Convert file (task L63): the insert between “Used and approved by” and the obi. Only what the app does today,
+    // checked against leve/src/convertTexts.ts and the band on the app’s Home (leve/src/i18n.ts, cvb…); the small print
+    // agrees with privacy.convert. The picture is a drawing made from the app’s own engraving, and says so.
+    convert: {
+      spine: 'Convertir un fichier',
+      formats: 'Photo · PDF · Audio',
+      heading: 'Photo, PDF ou audio en partition, par l’IA.',
+      /** The words of the heading printed in cobalt, as they stand in it. */
+      ai: 'par l’IA.',
+      lead: 'L’IA lit la page ou écoute l’enregistrement, écrit les notes et ouvre la partition, prête à modifier, écouter et exporter. Elle se trompe sur certaines notes : relisez la partition.',
+      sourcesLabel: 'Ce qui entre',
+      beta: 'Bêta',
+      // D1 to D5, in this order: a photo, a PDF, a piano recording, another instrument or a voice, a tab's sound.
+      sources: [
+        {
+          title: 'Une photo d’une partition imprimée',
+          detail: 'Prise avec le téléphone\u00a0: une image de la page.',
+          tag: 'Photo',
+          caption: 'À gauche, une page imprimée telle qu’une photo de téléphone la montre\u00a0; à droite, les mêmes mesures en partition dans Melodraft.',
+        },
+        {
+          title: 'Un PDF',
+          detail: 'Téléchargé ou scanné.',
+          tag: 'PDF',
+          caption: 'À gauche, la page d’un PDF scanné\u00a0; à droite, les mêmes mesures en partition dans Melodraft.',
+        },
+        {
+          title: 'Un enregistrement de piano',
+          detail: 'Le plus précis\u00a0: il en sort une partition de piano.',
+          tag: 'Piano',
+          caption: 'À gauche, le son d’un piano\u00a0; à droite, une partition de piano, telle que Melodraft l’écrit.',
+        },
+        {
+          title: 'Un autre instrument, ou une voix',
+          detail: 'Une portée pour chaque instrument entendu\u00a0: un bon brouillon à relire.',
+          tag: 'Audio',
+          caption: 'À gauche, le son d’un violon\u00a0; à droite, une portée, comme Melodraft en écrit une par instrument.',
+        },
+        {
+          title: 'Le son d’un autre onglet',
+          detail: 'Enregistrez ce qui joue dans un onglet\u00a0: seulement dans Chrome et Edge, sur un ordinateur.',
+          tag: 'Onglet',
+          caption: 'À gauche, le son d’un onglet en cours de lecture\u00a0; à droite, la partition, telle que Melodraft l’écrit.',
+        },
+      ],
+      captionLead: 'Faites glisser la ligne.',
+      drawing: 'Un dessin, fait avec la gravure de l’application elle-même.',
+      drag: 'Glisser',
+      slider: 'La ligne entre ce qui entre et la partition',
+      value: '{in} {a}\u00a0%, partition {b}\u00a0%',
+      score: 'Partition',
+      youtube: {
+        heading: 'À partir d’une vidéo YouTube\u00a0? Il n’y a pas de lien à coller.',
+        steps: ['Choisissez un fichier audio que vous avez déjà.', 'Ou enregistrez le son de l’onglet de la vidéo, dans Chrome ou Edge, sur un ordinateur.'],
+      },
+      fine: 'La photo, le PDF et l’audio partent au service de conversion de Melodraft et n’entraînent aucune IA. Ils sont effacés une fois convertis, sauf si vous choisissez de nous en envoyer un pour nous aider à progresser. Dans Chrome et Edge, sur un ordinateur, une photo ou un PDF peut être converti dans le navigateur même.',
+      privacy: 'Ce qui est envoyé, et pour combien de temps',
+      // The stamp's three lines: it opens the app's Home, where the Convert file band is (DESIGN.md, the One Sticker Rule).
+      stamp: { verb: 'Convertir', name: 'un fichier', note: 'gratuit · sans compte' },
     },
     sides: {
       heading: 'Ce qu’il fait',
@@ -130,7 +192,7 @@ export default {
           },
           {
             title: 'Vos fichiers, sur votre appareil',
-            detail: 'Ouvre ce qu’ouvre l’application de bureau, à commencer par .mscz et MusicXML, et enregistre sur votre appareil. Rien n’est envoyé.',
+            detail: 'Ouvre ce qu’ouvre l’application de bureau, à commencer par .mscz et MusicXML, et enregistre sur votre appareil. Ouvrir et enregistrer n’envoie rien.',
           },
           {
             title: 'Exporter',
@@ -181,12 +243,20 @@ export default {
           a: 'Oui. Melodraft ouvre ce qu’ouvre le programme de bureau, à commencer par .mscz et MusicXML, et enregistre sur votre appareil.',
         },
         {
+          q: 'Peut-il changer une photo, un PDF ou un audio en partition ?',
+          a: 'Oui, avec l’IA. Melodraft a un convertisseur de partitions par IA, gratuit : dans l’application, Fichier › Convert file lit la photo d’une partition imprimée ou un PDF, ou écoute un enregistrement, et ouvre dans un nouvel onglet une partition que vous pouvez modifier. Pour l’audio, le piano est le plus précis ; les autres instruments et les voix donnent un brouillon. L’IA se trompe sur certaines notes : relisez la partition avant de vous en servir. Le nombre de conversions par jour est limité.',
+        },
+        {
+          q: 'Où Melodraft utilise-t-il l’IA ?',
+          a: 'Seulement pour convertir des fichiers. Là, des modèles d’IA lisent la photo ou le PDF, ou écoutent l’audio, et écrivent les notes qui s’y trouvent : ils ne composent pas. L’édition, la gravure et la lecture n’utilisent pas d’IA. Les fichiers que vous convertissez ne servent à entraîner aucune IA. Ils sont ensuite effacés, sauf si vous choisissez de nous en envoyer un pour nous aider à progresser.',
+        },
+        {
           q: 'Vers quels formats puis-je exporter ?',
           a: 'PDF, PNG, SVG, MIDI, MusicXML, MEI, MNX, Braille et LRC ; l’audio en MP3, WAV, OGG, FLAC et AAC ; et une vidéo MP4 de la partition pendant la lecture.',
         },
         {
           q: 'Où sont enregistrées mes partitions ?',
-          a: 'Sur votre propre appareil : les partitions s’ouvrent depuis lui et s’y enregistrent, et rien n’est envoyé. Si l’onglet se ferme avant l’enregistrement, la visite suivante vous propose la dernière copie, gardée dans le navigateur toutes les cinq minutes.',
+          a: 'Sur votre propre appareil : les partitions s’ouvrent depuis lui et s’y enregistrent, et ouvrir et enregistrer n’envoie rien. Si l’onglet se ferme avant l’enregistrement, la visite suivante vous propose la dernière copie, gardée dans le navigateur toutes les cinq minutes.',
         },
         {
           q: 'Qu’est-ce qui manque dans la version navigateur ?',
@@ -491,14 +561,14 @@ export default {
         ],
         question: {
           q: 'Peut-il lire un PDF ou la photo d’une partition ?',
-          a: 'Non. Melodraft ouvre des fichiers qui contiennent les notes elles-mêmes, comme MusicXML, MIDI et .mscz. Il ne lit pas la musique d’un PDF ni d’une image.',
+          a: 'Oui, avec l’IA. Dans l’application, Fichier › Convert file transforme un PDF ou la photo d’une partition imprimée en une partition que vous pouvez modifier, ouverte dans un nouvel onglet\u00a0: comparez-la avec la page. Les fichiers qui contiennent les notes elles-mêmes, comme MusicXML, MIDI et .mscz, s’ouvrent directement, sans conversion.',
         },
       },
     },
   },
   privacy: {
     title: 'Confidentialité | Melodraft',
-    description: 'Le site et l’application Melodraft ne chargent Google Analytics que si vous acceptez ses cookies. Ce qu’il enregistre alors, et comment changer votre choix.',
+    description: 'Le site et l’app Melodraft ne chargent Google Analytics que si vous acceptez ses cookies. Ce qu’il enregistre alors, ce qu’envoie Convert file, et comment changer d’avis.',
     descriptionNone: 'Le site de Melodraft ne dépose aucun cookie et ne charge aucun outil de mesure d’audience. Ni inscription, ni formulaire, ni publicité.',
     // A soft hyphen: where the word breaks when the phone is narrower than it (360 px).
     heading: 'Confiden­tialité',
@@ -529,7 +599,7 @@ export default {
       heading: 'Si vous acceptez',
       body: [
         'Ce site charge Google Analytics 4, un service de Google. Il enregistre les pages que vous ouvrez ici et quand, les clics qui ouvrent l’application, le site qui vous a amené, votre langue, le type d’appareil et de navigateur, la taille de l’écran, et une localisation approximative (pays et ville) que Google déduit de votre adresse IP. Google Analytics n’enregistre ni ne conserve les adresses IP.',
-        'L’application le charge aussi. Il y enregistre que l’application a été ouverte, quand et pendant combien de temps, et quelles fonctions sont utilisées : une nouvelle partition, le format d’une partition ouverte ou exportée (comme PDF ou MusicXML), Lecture, un plugin intégré par son nom, et le guide commencé et terminé. S’y ajoutent les mêmes informations sur l’appareil, la langue et la localisation. Rien de vos partitions n’est envoyé à Google : ni leur nom, ni leur titre, ni leur contenu.',
+        'L’application le charge aussi. Il y enregistre que l’application a été ouverte, quand et pendant combien de temps, et quelles fonctions sont utilisées : une nouvelle partition, le format d’une partition ouverte ou exportée (comme PDF ou MusicXML), Lecture, un plugin intégré par son nom, le guide commencé et terminé, et la conversion d’un fichier en partition : qu’elle a commencé, abouti ou échoué, avec seulement le type de fichier (image, PDF, fichier audio ou enregistrement d’un onglet ; piano ou non), l’endroit où elle s’est faite (le service de conversion ou le navigateur), la raison d’un échec, tirée d’une liste fixe (comme service complet ou aucune musique trouvée), et le Bon ou Mauvais que vous donnez au résultat. S’y ajoutent les mêmes informations sur l’appareil, la langue et la localisation. Rien de vos partitions ni des fichiers que vous convertissez n’est envoyé à Google : ni leur nom, ni leur titre, ni leur contenu.',
         'La publicité est désactivée : les Google signals et la personnalisation des annonces sont coupés, et aucun consentement publicitaire n’est donné. Les chiffres montrent seulement combien de personnes viennent, quelles pages elles lisent, combien utilisent l’application et quelles fonctions.',
       ],
       google: 'Comment Google utilise les informations des sites qui utilisent ses services',
@@ -546,10 +616,23 @@ export default {
         'Ce site ne dépose aucun cookie et ne charge aucun outil de mesure d’audience.',
       ],
     },
+    convert: {
+      heading: 'Convertir un fichier en partition',
+      body: [
+        'Dans l’application, Fichier › Convert file transforme une photo, un PDF ou un fichier audio en partition. Pour cela, le fichier que vous choisissez part au service de conversion de Melodraft, sur convert.melodraft.com : un programme sur un serveur que la personne responsable de ce site loue à Hostinger, distribué par Cloudflare. L’IA qui le lit ou l’écoute tourne sur ce même serveur : le fichier ne part vers aucun autre service d’IA. Tout l’audio y part, piano ou tout autre instrument ou voix, de même que le son d’un onglet enregistré avec « Enregistrer un onglet » (dans Chrome et Edge sur un ordinateur), qui devient d’abord un fichier audio. Seulement dans Chrome et Edge sur un ordinateur, une photo ou un PDF peut être converti dans le navigateur lui-même, quand c’est plus rapide ou que le service ne peut pas le prendre ; il ne quitte alors pas votre appareil, sauf si vous nous l’envoyez avec votre commentaire, comme expliqué plus bas.',
+        'Ce que vous envoyez à convertir est effacé dès la fin de sa conversion, ou quand vous l’annulez. Il ne sert à entraîner aucune IA. La partition obtenue est effacée dès que l’application la télécharge, ou 30 minutes après qu’elle est prête si l’application ne le fait pas. Il n’y a ni compte ni nom. Pour limiter le nombre de conversions de chaque personne par jour, l’application envoie avec le fichier un nombre tiré au hasard sur votre appareil, remplacé par un autre chaque jour : il ne dit pas qui vous êtes et ne relie pas un jour à l’autre. Le service garde ce nombre et votre adresse IP seulement sous forme de codes brouillés, en mémoire et jamais sur le disque, et les oublie le lendemain. Son journal ne garde que le convertisseur, le nombre de pages ou de secondes du fichier, la durée et la mémoire utilisée : rien sur qui a envoyé quoi.',
+        'Le service garde aussi des totaux pour chaque jour : combien d’appareils l’ont utilisé, combien de conversions de photos, de PDF et d’audio ont commencé, abouti, échoué ou été annulées et pourquoi, combien de fichiers ont été refusés et combien de temps on a attendu dans la file. Ce ne sont que des sommes, qui ne disent rien de l’identité de quiconque ; elles comptent donc tout le monde, y compris les personnes qui refusent les cookies.',
+        'Après une conversion, l’application demande à quoi ressemble votre partition. Si vous répondez Mauvais, une zone vous laisse écrire ce qui n’a pas fonctionné ; le texte n’est envoyé que si vous appuyez sur Envoyer le commentaire. Ce texte part au service de conversion avec le jour (pas l’heure), le type de fichier, le convertisseur utilisé et la langue de l’application : ni nom, ni adresse IP. Le fichier et la partition ne partent avec lui que si vous cochez l’option décrite plus bas. Le texte est gardé sur ce serveur pour améliorer la conversion, et les textes de chaque mois sont effacés 12 mois après la fin de ce mois. N’y écrivez rien qui dise qui vous êtes.',
+        'La même zone peut proposer l’option « Envoyer aussi le fichier, pour nous aider à progresser », qui n’est jamais cochée d’avance. Seulement si vous la cochez et envoyez, nous recevons aussi le fichier que vous avez converti (toutes les pages, s’il y en a plusieurs) et la partition obtenue, pour trouver la cause de l’erreur et améliorer la conversion. Le nom du fichier n’est pas envoyé. Des photos et des images, l’application retire d’abord le lieu, la date et les autres données que l’appareil photo y enregistre ; un PDF ou un fichier audio part tel quel, avec ce qui est écrit dedans. Les fichiers restent sur le même serveur loué à Hostinger qui fait la conversion, seule la personne responsable de ce site peut les ouvrir, et ils ne servent à entraîner aucune IA. Ils peuvent être copiés sur l’ordinateur de cette personne pour étudier l’erreur, et cette copie suit le même délai. N’envoyez pas un fichier que vous n’avez pas le droit de partager.',
+        'Le fichier et la partition sont effacés sous 90 jours ; le texte, dans son propre délai, indiqué plus haut. Pour tout faire effacer plus tôt, écrivez à l’adresse de contact de cette page avec le code que l’application affiche après l’envoi. Sans ce code, nous ne savons pas quels fichiers sont les vôtres, car nous n’enregistrons pas qui les a envoyés. Le serveur fait aussi des copies de sauvegarde automatiques : après l’effacement d’un élément, à la fin de son délai ou à votre demande, ces copies peuvent encore le contenir pendant trois semaines au plus.',
+      ],
+      host: 'Politique de confidentialité de Hostinger',
+    },
     delivery: {
       heading: 'Comment le site vous parvient',
       body: [
-        'Cloudflare est l’entreprise qui distribue ce site et l’application. Pour cela, et pour les protéger des attaques, elle reçoit ce qu’un navigateur envoie à n’importe quel site : votre adresse IP, l’adresse que vous ouvrez et des informations sur le navigateur. Cela vaut pour chaque visite.',
+        'Cloudflare est l’entreprise qui distribue ce site, l’application et son service de conversion. Pour cela, et pour les protéger des attaques, elle reçoit ce qu’un navigateur envoie à n’importe quel site : votre adresse IP, l’adresse que vous ouvrez et des informations sur le navigateur. Cela vaut pour chaque visite.',
+        'Les messages envoyés à l’adresse de contact de cette page passent aussi par Cloudflare, qui les transmet à la boîte mail de la personne responsable de ce site.',
       ],
       policy: 'Politique de confidentialité de Cloudflare',
     },
@@ -557,7 +640,7 @@ export default {
       heading: 'Rien d’autre',
       body: [
         'Il n’y a ni inscription, ni formulaire, ni publicité sur ce site. Les polices et les images viennent de l’adresse du site lui-même.',
-        'L’application travaille avec vos partitions sur votre propre appareil : elles s’ouvrent depuis lui et y sont enregistrées, et ne sont jamais envoyées.',
+        'L’application travaille avec vos partitions sur votre propre appareil : elles s’ouvrent depuis lui et y sont enregistrées, et ouvrir et enregistrer n’envoie rien. L’application n’envoie un fichier que quand vous en convertissez un, et ne nous transmet le fichier et sa partition pour étude que si vous le choisissez après avoir répondu Mauvais, comme dit plus haut.',
       ],
     },
     policy: 'Lire la politique de cookies',
@@ -637,13 +720,15 @@ export default {
     },
     app: {
       heading: 'Ce que garde l’application',
-      body: 'L’application s’ouvre sur app.melodraft.com. Si vous acceptez, elle utilise Google Analytics pour compter les visites et les fonctions utilisées (une nouvelle partition, le format d’une partition ouverte ou exportée, Lecture, un plugin, le guide) ; si vous refusez, elle ne charge rien depuis Google. Dans les deux cas, rien de vos partitions n’est envoyé. Pour fonctionner, elle garde ceci dans votre navigateur, sur votre appareil, et n’en envoie rien nulle part :',
+      body: 'L’application s’ouvre sur app.melodraft.com. Si vous acceptez, elle utilise Google Analytics pour compter les visites et les fonctions utilisées (une nouvelle partition, le format d’une partition ouverte ou exportée, Lecture, un plugin, le guide, la conversion d’un fichier, son issue et le Bon ou Mauvais qui lui est donné) ; si vous refusez, elle ne charge rien depuis Google. Dans les deux cas, rien de vos partitions n’est envoyé à Google. Convert file envoie le fichier que vous choisissez et le nombre du jour décrit plus bas au service de conversion de Melodraft, qui efface le fichier une fois converti. Si vous répondez Mauvais au résultat, l’application peut aussi envoyer le commentaire que vous écrivez et, seulement si vous le choisissez, le fichier et la partition : la page de confidentialité en dit plus. Pour fonctionner, l’application garde ceci dans votre navigateur, sur votre appareil, et, à part ce nombre, n’en envoie rien nulle part :',
       items: [
         'Les 10 dernières partitions que vous avez ouvertes ou enregistrées, et celles apportées de l’ancienne adresse de l’application : une copie de chaque fichier et une petite image de sa première page.',
         'Une copie de la partition dont les modifications ne sont pas enregistrées, toutes les 5 minutes, sauf si vous changez cela dans les Préférences. Elle disparaît quand vous enregistrez ou fermez la partition.',
         'Vos préférences, raccourcis, palettes et espaces de travail.',
         'Les plugins que vous installez et l’accès que vous donnez à des fichiers et dossiers de votre ordinateur.',
         'Les sons, pour ne pas les télécharger à nouveau.',
+        'Dans Chrome et Edge sur un ordinateur, le convertisseur de photos et de PDF, s’il a été téléchargé pour en convertir un sur place, pour ne pas le télécharger à nouveau.',
+        'Un nombre tiré au hasard, remplacé chaque jour, créé quand vous convertissez un fichier. Il part avec le fichier au service de conversion, seulement pour limiter le nombre de conversions de chaque appareil par jour.',
       ],
       after: 'Tout reste jusqu’à ce que vous ou votre navigateur le supprimiez : Safari peut l’effacer après 7 jours d’utilisation sans visite. Gardez les partitions importantes comme fichiers sur votre appareil. « Effacer les fichiers récents », dans le menu Fichier de l’application, supprime les partitions récentes. La section suivante dit comment tout supprimer.',
     },

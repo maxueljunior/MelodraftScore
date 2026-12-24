@@ -15,13 +15,13 @@ async function loadSaving(): Promise<Saving> {
 
 /** A file the save dialog gave: `mode` says what the browser does with a write. */
 function fileHandle(name: string, mode: 'writes' | 'refuses' | 'empty') {
-  let stored = new Uint8Array(0);
+  let stored: Uint8Array = new Uint8Array(0);
   const handle = {
     name,
     removed: false,
     async createWritable() {
       if (mode === 'refuses') throw new DOMException('The request is not allowed by the user agent or the platform in the current context.', 'NotAllowedError');
-      let pending = new Uint8Array(0);
+      let pending: Uint8Array = new Uint8Array(0);
       return {
         async write(bytes: Uint8Array) {
           pending = bytes;

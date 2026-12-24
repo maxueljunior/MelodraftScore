@@ -1,0 +1,88 @@
+/* The notes to check of a converted score (doubtBar.ts, item L23o), downloaded with it: a band under the score, where
+   the search's is (which goes over it while it is open), and a ring around each note on the pages. The tokens are
+   style.css's. */
+.doubts {
+  grid-area: find;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: calc(var(--hit) + 16px);
+  padding: 6px 4px 6px 14px;
+  background: var(--card);
+  border-top: 1px solid var(--ink);
+}
+.doubts[hidden],
+.app:has(.find:not([hidden])) .doubts {
+  display: none;
+}
+.doubt-text {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-right: 8px;
+}
+.doubt-count {
+  font-size: calc(14px * var(--ui-scale, 1));
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.doubt-hint {
+  max-width: 90ch;
+  margin-top: 1px;
+  color: var(--ink-soft);
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.doubts .b[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+  background: none;
+  color: inherit;
+}
+.doubts .doubt-right {
+  width: auto;
+  gap: 6px;
+  padding: 0 10px 0 6px;
+  white-space: nowrap;
+}
+/* The rings: a shape the score has not, so the color is not what tells them; over the white of the page in every theme */
+.doubt-rings {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.doubt-ring {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--sticker-rim);
+  border-radius: 50%;
+}
+.doubt-ring.at {
+  border-width: 3px;
+  background: color-mix(in srgb, var(--sticker) 26%, transparent);
+}
+@media (max-width: 600px) {
+  .doubts {
+    flex-wrap: wrap;
+    padding-left: 10px;
+  }
+  .doubt-text {
+    flex: 1 0 100%;
+    margin: 4px 0 0;
+  }
+  .doubts .doubt-right {
+    margin-right: auto;
+  }
+}
+/* (a phone on its side has no height for the hint: item L23z) */
+@media (min-width: 601px) and (max-height: 500px) {
+  .doubts {
+    min-height: calc(var(--hit) + 4px);
+    padding-block: 2px;
+  }
+  .doubt-hint {
+    display: none;
+  }
+}

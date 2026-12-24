@@ -33,6 +33,7 @@ import { PALETTE_ACTIONS } from './paletteData';
 import { searchPalettes } from './paletteSearch';
 import { addDropZone, dragMoved, pressCell, setCellDragHost, type CellDragHost } from './cellDrag';
 import { scrollerOf } from './edgeScroll';
+import { setAccept } from './fileAccept';
 import { pressHeader } from './paletteDrag';
 import { ask, button } from './dialog';
 import { download, escapeFileName, pickFile, writeOrDownload } from './saving';
@@ -1160,7 +1161,7 @@ export class Palettes {
   private loadPalette(index: number): void {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.mpal';
+    setAccept(input, ['mpal']);
     input.addEventListener('change', async () => {
       const file = input.files?.[0];
       if (!file) return;

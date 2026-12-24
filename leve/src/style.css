@@ -111,6 +111,10 @@ h2,
 p {
   margin: 0;
 }
+/* (no word alone on the last line) */
+p {
+  text-wrap: pretty;
+}
 /* Item L13: no double-tap zoom anywhere (a key tapped twice is two taps); the browser's pinch zoom stays outside the
    score, for whoever needs the page larger. Elements that set their own touch-action keep it. */
 * {
@@ -822,10 +826,21 @@ input {
   text-align: center;
   line-height: 1.05;
 }
+/* (item L30: a Japanese name of two lines breaks between phrases, not inside a word) */
+.rb:lang(ja) {
+  word-break: auto-phrase;
+}
 .rb[aria-current],
 .rb[aria-expanded='true'] {
   background: var(--ink);
   color: var(--card);
+}
+/* (a finger leaves no button looking open: the hover of a touch stays where it last pressed) */
+@media (hover: none) {
+  .rb:not([aria-expanded='true'], [aria-current]):hover {
+    background: none;
+    color: inherit;
+  }
 }
 .rb:focus-visible {
   outline-offset: -3px;
@@ -1315,6 +1330,9 @@ body.dropping .drop {
 /* Item L10s: the workspace's button (the layout's icon, "Workspace: Default" and the arrow) keeps to one line, its name
    cut with an ellipsis when long */
 .stat .ws {
+  /* (on an upright tablet it gives the room the zoom's last button needs) */
+  flex: 0 1 auto;
+  min-width: calc(var(--hit) * 2);
   max-width: 34ch;
   white-space: nowrap;
 }
@@ -1342,6 +1360,8 @@ body.dropping .drop {
 }
 .home-in {
   max-width: 1040px;
+  /* (its last lines scroll clear of the slip that stays: item L29) */
+  padding-bottom: calc(var(--notice, 0px) + min(24px, var(--notice, 0px)));
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -1640,6 +1660,30 @@ body.dropping .drop {
   text-decoration: underline dotted;
   text-underline-offset: 3px;
 }
+/* Item L23i: a word beside a title (File > Convert file…'s "New"), a catalogue label in the accent ink, inverted with its
+   row */
+.mi .k:has(.m-badge) {
+  opacity: 1;
+}
+.m-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid var(--accent-ink);
+  color: var(--accent-ink);
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  font-variation-settings: 'wdth' 112;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+.mi:is(:hover, :focus) .m-badge {
+  border-color: currentColor;
+  color: inherit;
+}
+html:is(:lang(ja), :lang(zh)) .m-badge {
+  letter-spacing: 0;
+}
 /* A submenu opened in its menu's place (a phone): the first row, with the submenu's title, goes back. */
 .mi.back {
   font-weight: 700;
@@ -1669,11 +1713,12 @@ body.mnemonics .menubar u {
   margin: 4px 0;
 }
 
-/* Messages: over the bands under the score (--dock, their height: Drumset tools, the piano keyboard and the Timeline) */
+/* Messages: over the bands under the score (--dock, their height: Drumset tools, the piano keyboard and the Timeline),
+   the slip of a conversion (--slip, convertTray.ts) and the one that stays (--notice, notice.ts) */
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(48px + var(--dock, 0px));
+  bottom: calc(48px + var(--dock, 0px) + var(--slip, 0px) + var(--notice, 0px));
   z-index: 30;
   max-width: min(520px, calc(100vw - 32px));
   padding: 10px 14px;
@@ -1694,7 +1739,7 @@ body.mnemonics .menubar u {
 .slow-open {
   position: fixed;
   left: 50%;
-  bottom: calc(48px + var(--dock, 0px));
+  bottom: calc(48px + var(--dock, 0px) + var(--slip, 0px) + var(--notice, 0px));
   z-index: 31;
   width: min(480px, calc(100vw - 32px));
   display: grid;
@@ -1719,6 +1764,7 @@ body.mnemonics .menubar u {
   margin: 0;
   font-weight: 800;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .slow-open-hint {
   margin: 4px 0 0;
@@ -1727,6 +1773,25 @@ body.mnemonics .menubar u {
 }
 .slow-open .dlg-progress {
   align-self: center;
+}
+/* Item L29: the same slip, which stays while it is true (notice.ts): the engine has not arrived, or the site no longer has
+   this page's version. The band while it only waits, the buttons when there is something to press. */
+.notice {
+  --notice: 0px;
+}
+.notice .dlg-progress,
+.notice-acts {
+  grid-column: 1 / -1;
+}
+.notice:not([data-busy]) .dlg-progress,
+.notice[data-busy] .notice-acts {
+  display: none;
+}
+.notice-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 @keyframes slow-open-in {
   from {
@@ -1828,7 +1893,7 @@ body.mnemonics .menubar u {
   position: absolute;
   inset: 0 auto 0 0;
   width: 100%;
-  background: var(--jacket);
+  background: var(--accent-ink);
   transform: scaleX(0);
   transform-origin: left;
   transition: transform 0.2s var(--ease);
@@ -1837,7 +1902,8 @@ body.mnemonics .menubar u {
   width: 30%;
   transform: none;
   transition: none;
-  animation: dlg-progress 1.2s var(--ease) infinite;
+  /* (at one speed: with --ease the band was empty half of the time) */
+  animation: dlg-progress 1.4s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .dlg-progress[data-busy] > span {
@@ -2710,9 +2776,9 @@ body.mnemonics .menubar u {
     padding-left: 10px;
   }
   /* (over the keys, a message would hide them: it shows above the score's bottom instead) */
-  body:has(.app[data-writing]) .toast {
+  body:has(.app[data-writing]) :is(.toast, .notice) {
     bottom: auto;
-    top: 116px;
+    top: calc(116px + var(--slip, 0px) + var(--notice, 0px));
   }
   .app[data-area='home'] {
     grid-template:
@@ -2771,7 +2837,95 @@ body.mnemonics .menubar u {
   }
   .toast,
   .slow-open {
-    bottom: calc(76px + var(--dock, 0px));
+    bottom: calc(76px + var(--dock, 0px) + var(--slip, 0px) + var(--notice, 0px));
+  }
+}
+
+/* The narrowest phones (item L27b): the toolbar's seven targets fit in 360px, or the whole page would be wider than the screen */
+@media (max-width: 374px) {
+  .tp {
+    gap: 0;
+  }
+  .read {
+    gap: 0;
+    padding: 0;
+  }
+}
+
+/* Phone on its side (item L23z): the height goes to the score. As on a phone held upright, no status bar, and the note
+   input bar comes up at the bottom while there is a selection or note input; here on one row, the durations beside the
+   keys, each half scrolling by itself. */
+@media (min-width: 601px) and (max-height: 500px) and (pointer: coarse) {
+  .app:not([data-writing]) .note,
+  .note-tip,
+  .stat {
+    display: none !important;
+  }
+  .tp .p-only {
+    display: inline-flex;
+  }
+  .page-chip.p-only {
+    display: block;
+  }
+  .app[data-area='score'],
+  .app[data-area='score']:not([data-panel]) {
+    grid-template:
+      'head head head' auto
+      'tool tool tool' auto
+      'rail panel desk' minmax(0, 1fr)
+      'rail panel find' auto
+      'rail panel time' auto
+      'rail panel drum' auto
+      'rail panel piano' auto
+      'note note note' auto / var(--rail-w) 0 minmax(0, 1fr);
+  }
+  .tool {
+    height: 48px;
+  }
+  .note {
+    flex-wrap: nowrap;
+    padding: 0;
+    border-bottom: 0;
+    border-top: 1px solid var(--ink);
+  }
+  .notes,
+  .keys {
+    flex: 1 1 0;
+    min-height: 48px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .keys {
+    border-top: 0;
+    border-left: 1px solid var(--rule);
+  }
+  .kgroup {
+    flex: none;
+  }
+  .toast,
+  .slow-open {
+    bottom: calc(12px + var(--dock, 0px) + var(--slip, 0px) + var(--notice, 0px));
+  }
+  /* (over the keys, a message would hide them) */
+  body:has(.app[data-writing]) :is(.toast, .notice) {
+    bottom: auto;
+    top: calc(108px + var(--slip, 0px) + var(--notice, 0px));
+  }
+}
+/* (the narrow ones: Export without its word, which the score's name needs more) */
+@media (min-width: 601px) and (max-width: 820px) and (max-height: 500px) and (pointer: coarse) {
+  .tool .exp {
+    width: var(--hit);
+    padding: 0;
+    gap: 0;
+  }
+  .tool .exp span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 

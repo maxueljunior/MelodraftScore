@@ -33,6 +33,9 @@
 <symbol id="i-print" viewBox="0 0 20 20"><path d="M6 7V3h8v4M6 14H3.5V7.5h13V14H14M6 11.5h8V17H6z"/></symbol>
 <symbol id="i-new" viewBox="0 0 20 20"><path d="M5 3h7l3 3v11H5zM10 8.5v5M7.5 11h5"/></symbol>
 <symbol id="i-page" viewBox="0 0 20 20"><path d="M5 3h10v14H5zM7.5 7h5M7.5 10h5M7.5 13h3"/></symbol>
+<symbol id="i-doubts" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><ellipse cx="10" cy="10" rx="3.4" ry="2.4" transform="rotate(-20 10 10)" fill="currentColor"/></symbol>
+<symbol id="i-original" viewBox="0 0 20 20"><path d="M10.5 3H3v14h7.5M5.5 7h3M5.5 10h3M5.5 13h3M13.5 3H17v14h-3.5M10.5 1.5v17"/></symbol>
+<symbol id="i-fit-width" viewBox="0 0 20 20"><path d="M3 4v12M17 4v12M5.5 10h9M8 7.5 5.5 10 8 12.5M12 7.5l2.5 2.5-2.5 2.5"/></symbol>
 <symbol id="i-pal" viewBox="0 0 20 20"><path d="M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z"/></symbol>
 <symbol id="i-instr" viewBox="0 0 20 20"><path d="M8 5h9M8 10h9M8 15h9"/><path d="M4 5h.01M4 10h.01M4 15h.01" stroke-width="2.6"/></symbol>
 <symbol id="i-prop" viewBox="0 0 20 20"><path d="M3 6h3M10 6h7M3 14h8M15 14h2"/><circle cx="8" cy="6" r="2"/><circle cx="13" cy="14" r="2"/></symbol>
@@ -279,6 +282,8 @@
         <hr />
         <button class="b rb" type="button" id="rail-voice" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-mic" /></svg><span data-t="voice"></span></button>
         <button class="b rb" type="button" data-panel="mixer" data-code="toggle-mixer"><svg class="i" aria-hidden="true"><use href="#i-mixer" /></svg><span data-t="mixer"></span></button>
+        <button class="b rb" type="button" id="rail-doubts" aria-expanded="false" hidden><svg class="i" aria-hidden="true"><use href="#i-doubts" /></svg><span data-t="doubts"></span></button>
+        <button class="b rb" type="button" id="rail-original" aria-expanded="false" hidden><svg class="i" aria-hidden="true"><use href="#i-original" /></svg><span data-t="original"></span></button>
         <button class="b rb" type="button" id="rail-piano" data-code="toggle-piano-keyboard" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-piano" /></svg><span data-t="piano"></span></button>
         <button class="b rb p-hide" type="button" id="rail-timeline" data-code="toggle-timeline" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-time" /></svg><span data-t="timeline"></span></button>
         <button class="b rb p-hide" type="button" data-panel="braille" data-code="toggle-braille-panel"><svg class="i" aria-hidden="true"><use href="#i-braille" /></svg><span data-t="braille"></span></button>
@@ -326,6 +331,26 @@
             <button class="btn" type="button" id="new-score" data-new-score><svg class="i" aria-hidden="true"><use href="#i-new" /></svg><span data-t="newScore"></span></button>
             <button class="btn go" type="button" id="open" data-t="openOther"></button>
           </div>
+          <!-- Item L23i: the band of File > Convert file… (convertBand.ts fills the stage); its cross hides it, and the
+               function stays in the File menu -->
+          <section class="cvb-box" id="convert-band" aria-labelledby="cvb-h" hidden>
+            <div class="cvb dark">
+              <div class="cvb-stage ink-island" aria-hidden="true"></div>
+              <div class="cvb-words">
+                <!-- Item L26: the converter is a beta (the sentence that says what that means is in its window) -->
+                <h2 id="cvb-h"><span data-t="cvbTitle"></span> <span class="m-badge" data-t="cvbBeta"></span></h2>
+                <div class="cvb-text">
+                  <p data-t="cvbText"></p>
+                  <p class="cvb-yt" id="cvb-yt"></p>
+                </div>
+                <div class="cvb-act">
+                  <button class="btn cvb-go" type="button" id="cvb-go" data-t="cvbGo"></button>
+                  <span class="cvb-where" id="cvb-where"></span>
+                </div>
+              </div>
+              <button class="b ic cvb-hide" type="button" id="cvb-hide"><svg class="i" aria-hidden="true"><use href="#i-close" /></svg></button>
+            </div>
+          </section>
           <table class="tbl" id="recent" hidden>
             <thead><tr><th></th><th class="lab" data-t="name"></th><th class="lab" data-t="modified"></th><th class="lab c3" data-t="pages"></th></tr></thead>
             <tbody></tbody>
@@ -376,6 +401,14 @@
       </div>
       <div class="dlg-progress" data-busy aria-hidden="true"><span></span></div>
       <button class="btn" type="button" id="slow-open-cancel" data-t="cancel"></button>
+    </section>
+    <section class="slow-open notice" id="notice" aria-labelledby="notice-text" hidden>
+      <div class="slow-open-words" role="alert">
+        <p class="slow-open-head" id="notice-text"></p>
+        <p class="slow-open-hint" id="notice-hint"></p>
+      </div>
+      <div class="dlg-progress" data-busy aria-hidden="true"><span></span></div>
+      <div class="notice-acts"><button class="btn" type="button" id="notice-close" data-t="notNow"></button><button class="btn primary" type="button" id="notice-go"></button></div>
     </section>
     <p id="print-note" data-t="printNote"></p>
     <input id="file" type="file" hidden />

@@ -3,6 +3,8 @@
 // score's tracks can select, and puts each piece at its own place in a buffer of the font's size, which the audio
 // engine reads as the whole file. Shared with tools/leve/check-sound.mjs, which proves the sound is the same.
 
+import { fetchAgain } from './fetchAgain.ts';
+
 /** sound/<font>/index.json, as tools/leve/sound-parts.mjs writes it. */
 export interface SoundFontIndex {
   /** The file name the audio engine knows the font by ("MS Basic.sf3"). */
@@ -33,12 +35,12 @@ export interface TrackSounds {
   channels: number;
 }
 
-/** The index of the sound font the app serves (manifest.audio.soundFont: its path and hash), and its address. */
+/** The index of the sound font the app serves (manifest.audio.soundFont: its path and hash), and the address its pieces are
+ *  next to: they have their hash in their names, and the index is in the folder of its own (item L29). */
 export async function loadIndex(base: string, [path, hash]: [string, string]): Promise<{ index: SoundFontIndex; url: string }> {
-  const url = `${base}${path.split('/').map(encodeURIComponent).join('/')}`;
-  const response = await fetch(`${url}?v=${hash}`);
-  if (!response.ok) throw new Error(`could not download the sound font's index (${response.status})`);
-  return { index: (await response.json()) as SoundFontIndex, url };
+  const address = path.split('/').map(encodeURIComponent).join('/');
+  const index = await fetchAgain(`${base}v/${hash}/${address}`, (response) => response.json() as Promise<SoundFontIndex>);
+  return { index, url: `${base}${address}` };
 }
 
 /** FluidSynth plays this channel (the 10th) as drums (fluid_channel_init). */

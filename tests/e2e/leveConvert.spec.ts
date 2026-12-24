@@ -1,0 +1,1070 @@
+// Item L23u of docs/LEVE.md: File > Convert file… (leve/src/convertFile.ts) against the conversion service itself
+// (tools/leve/conversao/servico/server.mjs), run here behind https://convert.melodraft.com with stand-ins for its
+// converters (tests/unit/conversaoFake.mjs): the whole way of a person through real requests, uploads that are cut, the
+// line, the refusals in words, a conversion cancelled at each moment, the internet gone in the middle, the service down.
+// leve.spec.ts has the dialog's own details, with the service's answers written in the tests.
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, get, type Server } from 'node:https';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { strFromU8, unzipSync } from 'fflate';
+import { chromium, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { preview, type PreviewServer } from 'vite';
+import { settings } from '../../tools/leve/conversao/servico/config.mjs';
+import type { Job, Jobs } from '../../tools/leve/conversao/servico/queue.mjs';
+import { createService } from '../../tools/leve/conversao/servico/server.mjs';
+import { CONVERT_TEXTS } from '../../leve/src/convertTexts';
+import { headerComplaint, test } from './leveCsp';
+import { localCert } from './localCert';
+
+const HOST = 'convert.melodraft.com';
+const FAKE = resolve('tests/unit/conversaoFake.mjs');
+const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
+const T = CONVERT_TEXTS.pt;
+/** A score of the converter, with a tempo, so that the app does not ask for one (item L33). */
+const SCORE = readFileSync('tests/fixtures/search-fixture.musicxml', 'utf8').replace('</attributes>', '$&<sound tempo="120"/>');
+
+/** Files the stand-ins understand: what they do is written in them. */
+const pdf = (text: string, name = 'coral.pdf', size = 0) => ({ name, mimeType: 'application/pdf', buffer: Buffer.concat([Buffer.from(`%PDF-1.7 ${text} `), Buffer.alloc(size, 0x20)]) });
+const png = (text: string, name = 'p.png') => ({ name, mimeType: 'image/png', buffer: Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from(` ${text}`)]) });
+const wav = (text: string, name = 'som.wav') => ({ name, mimeType: 'audio/wav', buffer: Buffer.from(`RIFF\0\0\0\0WAVE ${text}`) });
+type Given = ReturnType<typeof pdf>;
+
+test.describe('light version, Convert file with the service', () => {
+  test.skip(!existsSync('.cache/leve/engine/leve_engine.wasm'), 'the engine is not built (bash tools/leve/setup.sh)');
+
+  let app: PreviewServer;
+  let url = '';
+  let browser: Browser;
+  let https: Server;
+  /** The service of the test going on: made again for each one, with its own limits */
+  let service: ReturnType<typeof createService> | null = null;
+  let work = '';
+  let requests: string[] = [];
+
+  test.beforeAll(async () => {
+    test.setTimeout(120_000);
+    app = await preview({ configFile: 'leve/vite.config.ts', preview: { port: 4175, strictPort: false, open: false } });
+    url = app.resolvedUrls!.local[0];
+    https = createServer(localCert(HOST), (req, res) => {
+      requests.push(`${req.method} ${req.url}`);
+      if (service) service.server.emit('request', req, res);
+      else req.socket.destroy();
+    });
+    await new Promise<void>((done) => https.listen(0, '127.0.0.1', done));
+    const { port } = https.address() as { port: number };
+    browser = await chromium.launch({ executablePath, args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1:${port}`] });
+    // (the browser takes seconds over the first secure address it opens, and the app would take the service for silent)
+    const first = await browser.newContext({ ignoreHTTPSErrors: true });
+    await (await first.newPage()).goto(`https://${HOST}/`).catch(() => {});
+    await first.close();
+  });
+  test.afterAll(async () => {
+    await browser?.close();
+    https?.closeAllConnections();
+    https?.close();
+    await app?.close();
+  });
+  test.afterEach(async () => {
+    await service?.close();
+    service = null;
+    if (work) rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    work = '';
+  });
+
+  function serve(env: Record<string, string> = {}): void {
+    work = mkdtempSync(join(tmpdir(), 'converter-'));
+    requests = [];
+    const s = settings({
+      WORK_DIR: join(work, 'jobs'), FEEDBACK_DIR: join(work, 'feedback'), REQUIRE_CLOUDFLARE: '0', ALLOWED_ORIGINS: new URL(url).origin, MIN_FREE_DISK_BYTES: '0', START_S: '1', HOMR_PAGE_S: '2', ...env,
+    });
+    s.runner = [process.execPath, FAKE, 'run'];
+    s.probe = [process.execPath, FAKE, 'probe'];
+    service = createService(s, { log: () => {} });
+  }
+  /** The folders of files the service has now */
+  const kept = () => readdirSync(join(work, 'jobs'));
+  const posted = () => requests.filter((r) => r === 'POST /jobs').length;
+
+  /** The app open; `phone`: one that never converts by itself, and has a camera. */
+  async function open(phone = false): Promise<{ context: BrowserContext; page: Page; dialog: ReturnType<Page['locator']>; question: ReturnType<Page['locator']>; done(): Promise<void> }> {
+    const context = await browser.newContext({
+      ignoreHTTPSErrors: true, locale: 'pt-BR', ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 800 } }),
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => headerComplaint(m) && errors.push(m.text()));
+    await page.goto(url);
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await page.evaluate(() => (window as unknown as { leveCommand(name: string): void }).leveCommand('file-convert-to-score'));
+    const dialog = page.locator('#convert-dlg');
+    await expect(dialog).toBeVisible();
+    return {
+      context, page, dialog, question: page.locator('#ask-dlg'),
+      async done() {
+        expect(errors).toEqual([]);
+        await context.close();
+      },
+    };
+  }
+  type Opened = Awaited<ReturnType<typeof open>>;
+  const choose = async ({ dialog }: Opened, files: Given | Given[]) => {
+    await dialog.locator('input[type=file][multiple]').setInputFiles(files);
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+  };
+  const convert = ({ dialog }: Opened) => dialog.getByRole('button', { name: T.convert, exact: true }).click();
+  const status = ({ dialog }: Opened) => dialog.getByRole('status').first();
+  const cancel = async ({ dialog, question }: Opened) => {
+    await dialog.getByRole('button', { name: T.cancelConversion }).click();
+    await question.getByRole('button', { name: T.yesCancel }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'select');
+  };
+  const command = (page: Page, name = 'file-convert-to-score') => page.evaluate((n) => (window as unknown as { leveCommand(name: string): void }).leveCommand(n), name);
+
+  test('two conversions one after the other, the window closed in one of them, and "Bad" kept by the service', async () => {
+    serve({ TIMEOUT_MIN_S: '60' });
+    const on = await open();
+    const { page, dialog, question } = on;
+    // The first, watched: sent, converting, open in a tab of its own; nothing of it stays on the service
+    await choose(on, pdf('music sleep=1500'));
+    await convert(on);
+    await expect(status(on)).toHaveText(T.findingStaffs, { timeout: 15_000 });
+    await expect(page.getByRole('tab', { name: /coral\.musicxml/ })).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
+    await expect(dialog).toBeHidden();
+    await expect.poll(kept).toEqual([]);
+    const slip = page.locator('#cv-rate');
+    await slip.getByRole('button', { name: T.bad }).click();
+    await slip.getByRole('textbox').fill('Faltou o segundo compasso.');
+    await slip.getByRole('button', { name: T.submitFeedback }).click();
+    await expect(slip).toHaveCount(0);
+    const words = readdirSync(join(work, 'feedback')).map((f) => readFileSync(join(work, 'feedback', f), 'utf8')).join('');
+    expect(words).toContain('Faltou o segundo compasso.');
+    // The second, with the window closed: said when it is ready, dismissed, and still there to open
+    await command(page);
+    await choose(on, [png('music sleep=5000', 'a.png'), png('', 'b.png')]);
+    await convert(on);
+    await expect(status(on)).toHaveText(T.findingStaffs, { timeout: 15_000 });
+    await dialog.getByRole('button', { name: T.close, exact: true }).last().click();
+    await expect(dialog).toBeHidden();
+    // (the step it is at, meanwhile, and the way back to the window: item L27)
+    await expect(page.locator('.cvp-slip')).toContainText(T.findingStaffs);
+    await page.locator('.cvp-slip').getByRole('button', { name: T.showIt }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'progress');
+    await expect(page.locator('.cvp-slip')).toBeHidden();
+    await dialog.getByRole('button', { name: T.close, exact: true }).last().click();
+    await expect(page.locator('.cvp-slip')).toContainText(T.readyShort, { timeout: 20_000 });
+    await expect(question).toBeHidden();
+    await page.locator('.cvp-slip').getByRole('button', { name: T.dismiss }).click();
+    await expect(page.locator('.cvp-slip')).toBeHidden();
+    await command(page);
+    await expect(dialog).toHaveAttribute('data-page', 'ready');
+    await dialog.getByRole('button', { name: T.openScore }).click();
+    await expect(page.getByRole('tab', { name: /^a\.musicxml/ })).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
+    await expect(page.locator('#original .or-page')).toHaveCount(0);
+    await on.done();
+  });
+
+  test('the steps of a conversion on a phone, as the service says them (item L27)', async () => {
+    serve({ TIMEOUT_MIN_S: '60' });
+    const on = await open(true);
+    const { page, dialog } = on;
+    // A real picture, sent on its side: the page of the progress is it, turned as it was read
+    const picture = Buffer.from(await page.evaluate(async () => {
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [80, 60];
+      canvas.getContext('2d')!.fillRect(10, 10, 20, 20);
+      const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/png'));
+      return [...new Uint8Array(await blob.arrayBuffer())];
+    }));
+    await choose(on, { name: 'valsa.png', mimeType: 'image/png', buffer: Buffer.concat([picture, Buffer.from(' music tells sleep=5000')]) });
+    await convert(on);
+    await expect(status(on)).toHaveText(T.reading, { timeout: 15_000 });
+    const steps = dialog.getByRole('listitem');
+    await expect(steps).toHaveText([/^Enviar o arquivo/, /^Achar as pautas · ?3 pautas|^Achar as pautas 3 pautas/, /^Lendo as notas com IA…\s*Pauta 2 de 3/, 'Escrever a partitura', 'Abrir partitura']);
+    await expect(dialog.locator('[aria-current=step]')).toHaveCount(1);
+    await expect(dialog.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '33');
+    // (a staff read, one being read, one found; and the picture upright)
+    await expect.poll(() => dialog.locator('.cvp-marks > polygon').evaluateAll((all) => all.map((p) => (p as SVGElement).dataset.state))).toEqual(['read', 'now', 'found']);
+    expect(await dialog.locator('.cvp-pic canvas').evaluate((c: HTMLCanvasElement) => [c.width, c.height])).toEqual([60, 80]);
+    // All of it on the phone's screen, without scrolling
+    expect(await dialog.locator('.dlg-body').evaluate((b) => b.scrollHeight - b.clientHeight)).toBeLessThanOrEqual(0);
+    await expect(page.locator('#cv-rate')).toBeVisible({ timeout: 40_000 });
+    await on.done();
+  });
+
+  test('with the window closed, the slip: the line going down, folded off the score, ready with Open, and a failure with its way out (item L27b)', async () => {
+    test.setTimeout(150_000);
+    serve();
+    const on = await open(true);
+    const { page, dialog, question } = on;
+    await page.locator('#convert-dlg .dlg-head .b.ic').click();
+    await page.locator('#file').setInputFiles('tests/fixtures/search-fixture.musicxml');
+    const name = page.locator('.head .title-name');
+    await expect(name).toContainText('search-fixture', { timeout: 30_000 });
+    const [slip, small] = [page.locator('.cvp-slip'), page.locator('.cvp-small')];
+    const line = slip.locator('.cvp-tile-line b:not([data-gone])');
+    // The service as it says it: three before this one, then two, one, none, and the conversion
+    let job: Record<string, unknown> = { state: 'queued', ahead: 3, wait_s: 90 };
+    await page.route(`https://${HOST}/jobs/*`, async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      await route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: { id: 'job', estimate_s: 40, elapsed_s: 5, pages: 1, engine: 'homr', ...job } });
+    });
+    await page.route(`https://${HOST}/jobs/*/result`, (route) => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, body: SCORE }));
+    const begin = async (name: string) => {
+      await command(page);
+      await choose(on, png('music sleep=100', name));
+      await convert(on);
+      await dialog.getByRole('button', { name: T.close, exact: true }).last().click();
+      await expect(slip).toBeVisible();
+    };
+    await begin('valsa.png');
+    await expect(line).toHaveText('3', { timeout: 15_000 });
+    await expect(slip).toContainText('3 conversões antes da sua');
+    job = { state: 'queued', ahead: 2, wait_s: 60 };
+    await expect(line).toHaveText('2', { timeout: 10_000 });
+    // (read aloud once, and not at each place)
+    const said = page.locator('body > .vh[role=status]');
+    await expect(said).toHaveText(T.stepWait);
+
+    // While notes are written on a phone it folds by itself, off their keys, and comes back after
+    await command(page, 'note-input');
+    await expect(slip).toBeHidden();
+    await expect(small).toBeVisible();
+    await command(page, 'note-input');
+    await page.keyboard.press('Escape');
+    await expect(slip).toBeVisible();
+    await expect(small).toBeHidden();
+
+    // Folded: nothing over the score, and the place still goes down; every target is a finger's
+    for (const b of await slip.getByRole('button').all()) {
+      const box = (await b.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    }
+    await slip.getByRole('button', { name: T.fold }).click();
+    await expect(slip).toBeHidden();
+    await expect(small).toBeFocused();
+    for (const [width, height] of [[390, 664], [844, 390], [820, 1180], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      const [button, score] = [(await small.boundingBox())!, (await page.locator('#score').boundingBox())!];
+      expect(button.y + button.height, `${width}x${height}`).toBeLessThanOrEqual(score.y);
+      expect(Math.min(button.width, button.height), `${width}x${height}`).toBeGreaterThanOrEqual(44);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+    job = { state: 'queued', ahead: 1, wait_s: 30 };
+    await expect(small.locator('.cvp-tile-line b:not([data-gone])')).toHaveText('1', { timeout: 10_000 });
+    await expect(small).toHaveAttribute('aria-label', `${T.unfold}: 1 conversão antes da sua`);
+    const outline = [0.1, 0.2, 0.9, 0.2, 0.9, 0.3, 0.1, 0.3];
+    job = { state: 'running', progress: { step: 'read', page: 1, pages: 1, count: [1, 1, 1, 1], at: [outline, outline, outline, outline], staff: 1, read: [0], left_s: 18 } };
+    await expect(small).toHaveAttribute('aria-label', `${T.unfold}: ${T.reading}`, { timeout: 10_000 });
+    await small.click();
+    await expect(slip.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
+    await expect(slip).toContainText('20 segundos');
+    await slip.getByRole('button', { name: T.fold }).click();
+
+    // Ready, folded as it was left: said in the band, and nothing opens nor asks
+    job = { state: 'done', result: { name: 'valsa.musicxml', bytes: 10 } };
+    await expect(small).toContainText(T.readyShort, { timeout: 10_000 });
+    await expect(said).toContainText('valsa');
+    await expect(question).toBeHidden();
+    await expect(slip).toBeHidden();
+    await expect(name).toContainText('search-fixture');
+    await small.click();
+    await slip.getByRole('button', { name: T.openIt, exact: true }).click();
+    await expect(page.locator('#cv-rate')).toBeVisible({ timeout: 30_000 });
+    await expect(name).toContainText('valsa');
+    await expect(slip).toBeHidden();
+    await expect(small).toBeHidden();
+
+    // A failure is said there too, over nothing the person does, and its way out sends the same file again
+    job = { state: 'failed', error: { code: 'internal' } };
+    await begin('outra.png');
+    await expect(slip).toContainText('Algo deu errado na conversão de ‘outra’', { timeout: 15_000 });
+    await expect(page.locator('#cv-rate')).toHaveCount(0);
+    await expect(question).toBeHidden();
+    const before = posted();
+    await slip.getByRole('button', { name: T.retry }).click();
+    await expect.poll(posted).toBe(before + 1);
+    // (with the window open, it is the question it was)
+    await expect(question).toContainText('Algo deu errado', { timeout: 15_000 });
+    await question.getByRole('button', { name: T.ok, exact: true }).click();
+    await expect(slip).toBeHidden();
+    await on.done();
+  });
+
+  test('a conversion cancelled at each moment leaves nothing on the service, and another can start at once', async () => {
+    serve({ UPLOAD_GRACE_S: '600' });
+    const on = await open();
+    const { page, context } = on;
+    // While it is choosing where to convert (this browser can convert a PDF itself, and asks the service for its line):
+    // the file never leaves
+    let asked = false;
+    await page.route(`https://${HOST}/health`, async (route) => {
+      asked = true;
+      await new Promise((r) => setTimeout(r, 2500));
+      await route.continue().catch(() => {});
+    });
+    await choose(on, pdf('music sleep=4000'));
+    await convert(on);
+    await expect(status(on)).toHaveText(T.preparing);
+    await expect.poll(() => asked).toBe(true);
+    await cancel(on);
+    await page.waitForTimeout(4000);
+    expect(posted()).toBe(0);
+    await page.unroute(`https://${HOST}/health`);
+
+    // While it is being sent
+    const network = await context.newCDPSession(page);
+    await network.send('Network.enable');
+    await network.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: 1e6, uploadThroughput: 200_000 });
+    await choose(on, pdf('music', 'grande.pdf', 3_000_000));
+    await convert(on);
+    await expect(status(on)).toHaveText(T.sending);
+    await expect(on.dialog.locator('.cvp-detail')).toHaveText(/^[1-9]\d?%$/, { timeout: 15_000 });
+    await cancel(on);
+    await expect.poll(kept).toEqual([]);
+    await network.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+
+    // While it converts; and the next one is taken at once
+    await choose(on, pdf('music sleep=60000'));
+    await convert(on);
+    await expect(status(on)).toHaveText(T.findingStaffs, { timeout: 15_000 });
+    await cancel(on);
+    await expect.poll(kept, { timeout: 15_000 }).toEqual([]);
+    await choose(on, pdf('music sleep=100', 'outra.pdf'));
+    await convert(on);
+    await expect(page.getByRole('tab', { name: /outra\.musicxml/ })).toBeVisible({ timeout: 30_000 });
+    await on.done();
+  });
+
+  test('says in words each refusal and each failure, and keeps the files chosen', async () => {
+    test.setTimeout(180_000);
+    serve({ DAILY_UNITS_PER_DEVICE: '40', TIMEOUT_MIN_S: '1', TIMEOUT_FACTOR: '0', UPLOAD_GRACE_S: '29', UPLOAD_MIN_BYTES_PER_S: '400000' });
+    const on = await open();
+    const { page, context, dialog, question } = on;
+    const say = async (files: Given | Given[], title: string, text: string | RegExp, within = 20_000) => {
+      if ((await dialog.getAttribute('data-page')) === 'chosen') {
+        await dialog.getByRole('button', { name: T.back }).click();
+        await question.getByRole('button', { name: T.yesBack }).click();
+        await expect(dialog).toHaveAttribute('data-page', 'select');
+      }
+      await choose(on, files);
+      if ([files].flat()[0].name.endsWith('.wav')) await dialog.getByRole('radio').first().check();
+      await convert(on);
+      await expect(question).toContainText(title, { timeout: within });
+      await expect(question).toContainText(text);
+      // (never a code of the service's)
+      expect(await question.innerText()).not.toMatch(/[a-z]+_[a-z]+/);
+      await question.getByRole('button', { name: T.ok, exact: true }).click();
+      await expect(dialog).toHaveAttribute('data-page', 'chosen');
+      await expect(dialog.locator('.cv-file')).toHaveCount([files].flat().length);
+    };
+    await say(pdf('pages=14'), T.tooManyPagesT, '14 páginas');
+    await say(pdf('broken'), T.unreadableT, T.unreadable);
+    await say({ ...pdf(''), buffer: Buffer.from('a letter') }, T.unsupportedT, T.unsupported);
+    await say(png('w=10000 h=9000'), T.imageTooLargeT, '60 megapixels');
+    await say(wav('seconds=1200'), T.tooLongT, '20 minutos');
+    // The conversion itself: no music found, broken, stopped for taking too long
+    await say(pdf('exit=2'), T.failedT, /Não conseguimos converter ‘coral’/);
+    await say([png('exit=1', '1.png'), png('', '2.png')], T.failedT, /Algo deu errado na conversão de ‘1’/);
+    await say(pdf('sleep=60000'), T.failedT, /demorou demais/);
+    // More pages than what is left today, and then nothing left
+    const jobs = service!.jobs as unknown as Jobs;
+    const { key } = service!.jobs.all.values().next().value as Job;
+    for (const units of [9, 9, 9]) jobs.add({ id: `x${units}${Math.random()}`, key, engine: 'homr', pages: units, category: 'pdf', dir: '' });
+    for (const job of [...jobs.line]) jobs.finish(job, 'cancelled');
+    // (where the app cannot convert by itself, as on a phone)
+    await page.route('**/homr/files.json*', (route) => route.fulfill({ status: 404 }));
+    await say(pdf('pages=10'), T.unitsT, /10.*hoje/s);
+    await page.unroute('**/homr/files.json*');
+    // Where it can, it converts here what the service has no room for (item L28): this one is no real PDF, and it is here
+    // that it is found out
+    const here = page.waitForRequest('**/homr.html*');
+    await say(pdf('pages=10'), T.unreadableT, T.unreadable, 60_000);
+    await here;
+    // Too slow to be worth waiting for: cut by the service
+    const network = await context.newCDPSession(page);
+    await network.send('Network.enable');
+    await network.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: 1e6, uploadThroughput: 100_000 });
+    await say(pdf('music', 'grande.pdf', 4_000_000), T.slowT, T.slow, 80_000);
+    await network.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    // The service down
+    await service!.close();
+    service = null;
+    await page.route(`https://${HOST}/health`, (route) => route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: { ok: true, queued: 0, running: 0 } }));
+    await say(pdf('music'), T.offlineT, T.offline);
+    await on.done();
+  });
+
+  test('an upload that stops in the middle, with nothing said by the service, is told as slow (item L23p)', async () => {
+    test.setTimeout(120_000);
+    serve();
+    const on = await open(true);
+    const { page, dialog, question } = on;
+    await choose(on, pdf('music', 'grande.pdf', 40_000_000));
+    // A service that answers its other addresses, and takes the upload without ever reading it
+    const real = service!.server.emit.bind(service!.server);
+    service!.server.emit = ((name: string, req: { method: string } | undefined, res: never) => (req?.method === 'POST' ? true : real(name, req as never, res))) as never;
+    await convert(on);
+    await expect(status(on)).toHaveText(T.sending);
+    await expect(question).toContainText(T.slowT, { timeout: 60_000 });
+    await question.getByRole('button', { name: T.ok, exact: true }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    await expect(page.locator('.cvp-slip')).toBeHidden();
+    await on.done();
+  });
+
+  test('the internet gone while it converts: said, and the score still comes when it is back', async () => {
+    test.setTimeout(120_000);
+    serve({ TIMEOUT_MIN_S: '60' });
+    const on = await open(true);
+    const { page, context, question } = on;
+    await choose(on, pdf('music sleep=6000'));
+    await convert(on);
+    await expect(status(on)).toHaveText(T.findingStaffs, { timeout: 15_000 });
+    await context.setOffline(true);
+    await expect(status(on)).toHaveText(T.reconnecting, { timeout: 20_000 });
+    await context.setOffline(false);
+    await expect(page.locator('#cv-rate')).toBeVisible({ timeout: 40_000 });
+    await expect(question).toBeHidden();
+    await on.done();
+  });
+
+  test('a score the service no longer has, or lost with it: said, with the photos still there', async () => {
+    test.setTimeout(120_000);
+    serve();
+    const on = await open(true);
+    const { page, dialog, question } = on;
+    const photos = [png('music sleep=5000', '1.png'), png('', '2.png')];
+    await choose(on, photos);
+    // (the connection breaks in the middle of the download: the service has given the score, and deleted it)
+    await page.route(`https://${HOST}/jobs/*/result`, async (route) => {
+      // (asked of the service here, never with route.fetch: Playwright would look the real address up)
+      const { pathname } = new URL(route.request().url());
+      await new Promise<void>((done, fail) => {
+        get({ host: '127.0.0.1', port: (https.address() as { port: number }).port, path: pathname, rejectUnauthorized: false }, (answer) => answer.resume().on('end', done)).on('error', fail);
+      });
+      await route.abort();
+    }, { times: 1 });
+    await convert(on);
+    await expect(question).toContainText('se perdeu', { timeout: 40_000 });
+    await question.getByRole('button', { name: T.retry }).click();
+    // Sent again as it was, without choosing nor photographing anything again; and the service restarts in the middle
+    await expect.poll(posted, { timeout: 20_000 }).toBe(2);
+    // (only once it converts: the photos still being read, their folder gone, would be refused as files that do not open)
+    await expect(status(on)).toHaveText(T.findingStaffs, { timeout: 20_000 });
+    await service!.close();
+    const old = work;
+    serve();
+    rmSync(old, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await expect(question).toContainText('se perdeu', { timeout: 40_000 });
+    await question.getByRole('button', { name: T.ok, exact: true }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    await expect(dialog.locator('.cv-file')).toHaveCount(2);
+    await on.done();
+  });
+
+  test('the rings stay on their notes with the zoom and in every view, and neither they nor the original are in the file saved; closed, the photos are let go', async () => {
+    serve();
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'pt-BR', viewport: { width: 1600, height: 1000 } });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(() => {
+      delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker;
+      // (the photos' addresses: given out, and taken back)
+      const live = new Set<string>();
+      Object.assign(window, { livePhotos: live });
+      const [make, drop] = [URL.createObjectURL, URL.revokeObjectURL];
+      URL.createObjectURL = (of) => {
+        const address = make.call(URL, of);
+        if (of instanceof File && of.name.endsWith('.png')) live.add(address);
+        return address;
+      };
+      URL.revokeObjectURL = (address) => (live.delete(address), drop.call(URL, address));
+    });
+    await page.goto(url);
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    const command = (name: string) => page.evaluate((n) => (window as unknown as { leveCommand(name: string): void }).leveCommand(n), name);
+    await command('file-convert-to-score');
+    const dialog = page.locator('#convert-dlg');
+    // (real pictures, with the stand-in's words after their end)
+    const photo = Buffer.from(await page.evaluate(async () => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 600, height: 800 });
+      const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/png'));
+      return [...new Uint8Array(await blob.arrayBuffer())];
+    }));
+    const file = (name: string) => ({ name, mimeType: 'image/png', buffer: Buffer.concat([photo, Buffer.from(' music')]) });
+    await dialog.locator('input[type=file][multiple]').setInputFiles([file('a.png'), file('b.png')]);
+    await expect(dialog.locator('.cv-file')).toHaveCount(2);
+    await dialog.getByRole('button', { name: T.convert, exact: true }).click();
+    const original = page.locator('#original');
+    await expect(original).toHaveAttribute('data-state', 'ready', { timeout: 40_000 });
+    await expect(original.locator('.or-page')).toHaveCount(2);
+    await page.locator('#cv-rate').getByRole('button', { name: T.close }).click();
+    const rings = page.locator('.pages .doubt-ring');
+    await expect(rings).toHaveCount(1);
+    // The note under the middle of the ring is the one it is for (the stand-in marks the first, a C5)
+    const onTheNote = async () => {
+      await page.locator('#score').focus();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#status')).not.toContainText('Altura: C5');
+      const ring = (await rings.first().boundingBox())!;
+      await page.mouse.click(ring.x + ring.width / 2, ring.y + ring.height / 2);
+      await expect(page.locator('#status')).toContainText('Altura: C5', { timeout: 2000 });
+      await expect(page.locator('#status')).toContainText('Compasso: 1;');
+    };
+    // (the first note clicked starts the sound, which takes the status line until it is ready)
+    await expect(onTheNote).toPass({ timeout: 40_000 });
+    for (const name of ['zoom-whole-page', 'view-mode-continuous', 'view-mode-single', 'view-mode-page', 'zoom-page-width']) {
+      await command(name);
+      await expect(onTheNote, name).toPass({ timeout: 10_000 });
+    }
+
+    const download = page.waitForEvent('download', { timeout: 20_000 });
+    await page.locator('#score').focus();
+    await command('file-save');
+    const saved = await (await download).path();
+    expect(await page.evaluate(() => (window as unknown as { livePhotos: Set<string> }).livePhotos.size)).toBeGreaterThan(0);
+    await command('file-close');
+    await expect(original).toBeHidden();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { livePhotos: Set<string> }).livePhotos.size)).toBe(0);
+    await page.locator('#file').setInputFiles({ name: 'salva.mscz', mimeType: 'application/zip', buffer: readFileSync(saved) });
+    await expect(page.getByRole('tab', { name: /salva/ })).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
+    await expect(page.locator('.pages .page, .pages svg, .pages canvas').first()).toBeVisible();
+    await expect(rings).toHaveCount(0);
+    await expect(original).toBeHidden();
+    await expect(page.locator('#rail-original')).toBeHidden();
+    await expect(page.locator('#rail-doubts')).toBeHidden();
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  // Item L23z: the pages are centered by the stylesheet, so they move with no zoom when the view changes size
+  test('a photo with no tempo asks for one: put over the first note, undone, closed; with one, or from audio, nothing is asked (item L33)', async () => {
+    serve();
+    const marked = async (page: Page) => {
+      const { mscz } = await page.evaluate(() => (window as unknown as { leveDump(): Promise<{ mscz: string }> }).leveDump());
+      const files = unzipSync(Buffer.from(mscz, 'base64'));
+      const mscx = strFromU8(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!]);
+      return [...mscx.matchAll(/<Tempo>[\s\S]*?<tempo>([\d.]+)<\/tempo>[\s\S]*?<text>([\s\S]*?)<\/text>/g)].map(([, speed, text]) => [Number(speed) * 60, text]);
+    };
+    const [asks, checks, slip] = ['#tempo-ask', '#doubts', '#cv-rate'];
+    const on = await open();
+    const { page } = on;
+    await choose(on, png('music notempo'));
+    await convert(on);
+    const ask = page.getByRole('region', { name: 'Andamento' });
+    await expect(ask).toContainText('Não achamos o andamento desta partitura. Quer escolher?', { timeout: 40_000 });
+    // One thing at a time: the notes to check and "how did it go?" come after it
+    await expect(page.locator('.pages .doubt-ring')).toHaveCount(1);
+    await expect(page.locator(checks)).toBeHidden();
+    await expect(page.locator(slip)).toBeHidden();
+    expect(await marked(page)).toEqual([]);
+    // By the keyboard: the figure, the number, Enter
+    const [figure, number] = [ask.getByRole('combobox', { name: 'Figura' }), ask.getByRole('spinbutton', { name: 'Batidas por minuto' })];
+    await figure.focus();
+    await figure.selectOption('Semínima pontuada');
+    await page.keyboard.press('Tab');
+    await expect(number).toBeFocused();
+    await page.keyboard.type('60');
+    await page.keyboard.press('Enter');
+    await expect(ask).toBeHidden();
+    await expect(page.locator('#score')).toBeFocused();
+    const dotted = [[90, '<sym>metNoteQuarterUp</sym><sym>space</sym><sym>metAugmentationDot</sym> = 60']];
+    expect(await marked(page)).toEqual(dotted);
+    await expect(page.locator(checks)).toBeVisible();
+    await expect(page.locator(slip)).toBeVisible();
+    // One step to undo, which asks again; and again
+    await page.keyboard.press('Control+z');
+    await expect(ask).toBeVisible();
+    expect(await marked(page)).toEqual([]);
+    await page.keyboard.press('Control+Shift+z');
+    await expect(ask).toBeHidden();
+    expect(await marked(page)).toEqual(dotted);
+    await page.keyboard.press('Control+z');
+    // Nothing without a number, and none out of what a score takes
+    await number.fill('');
+    await ask.getByRole('button', { name: 'Pôr andamento' }).click();
+    await expect(number).toBeFocused();
+    await number.fill('9');
+    await number.press('Tab');
+    await expect(number).toHaveValue('20');
+    // Closed, it stays closed, and the score has none
+    await ask.getByRole('button', { name: 'Fechar sem andamento' }).click();
+    await expect(ask).toBeHidden();
+    await expect(page.locator(checks)).toBeVisible();
+    expect(await marked(page)).toEqual([]);
+
+    // With a tempo nothing is asked, nor downloaded; what is heard has its own
+    await on.done();
+    for (const file of [png('music range'), wav('music')]) {
+      const other = await open();
+      await choose(other, file);
+      if (file.name.endsWith('.wav')) await other.dialog.getByRole('radio').first().check();
+      await convert(other);
+      await expect(other.page.locator(slip)).toBeVisible({ timeout: 40_000 });
+      expect(await other.page.evaluate(() => performance.getEntriesByType('resource').some((r) => /tempoBar/.test(r.name)))).toBe(false);
+      // (a range stays as it is printed, and plays in the middle of it: 111 eighth notes a minute)
+      if (file.name.endsWith('.png')) expect(await marked(other.page)).toEqual([[55.5, '(<sym>metNote8thUp</sym> = 96 - 126)']]);
+      await other.done();
+    }
+
+    // On a phone and on a tablet, by touch, within the screen
+    const phone = await open(true);
+    await choose(phone, pdf('music notempo'));
+    await convert(phone);
+    const there = phone.page.locator(asks);
+    await expect(there).toBeVisible({ timeout: 40_000 });
+    for (const [width, height] of [[820, 1180], [844, 390], [390, 844]]) {
+      await phone.page.setViewportSize({ width, height });
+      for (const field of await there.locator('select, input, button').all()) {
+        const box = (await field.boundingBox())!;
+        expect(box.x + box.width, `${width}x${height}`).toBeLessThanOrEqual(width);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+      expect(await phone.page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+    await there.locator('select').selectOption('Colcheia');
+    await there.locator('input').fill('126');
+    await there.getByRole('button', { name: 'Pôr andamento' }).tap();
+    await expect(there).toBeHidden();
+    expect(await marked(phone.page)).toEqual([[63, '<sym>metNote8thUp</sym> = 126']]);
+    await phone.done();
+  });
+
+  test('what lies over the pages follows them when the window changes size, and a phone on its side keeps the score and Play in view', async () => {
+    serve();
+    const on = await open(true);
+    const { page } = on;
+    await page.setViewportSize({ width: 390, height: 664 });
+    await choose(on, pdf('music'));
+    await convert(on);
+    const ring = page.locator('.pages .doubt-ring');
+    await expect(ring).toHaveCount(1, { timeout: 40_000 });
+    // (the original's pane closed: the whole view is the score's)
+    await page.locator('#rail-original').tap();
+    await expect(page.locator('#original')).toBeHidden();
+    /** Where the middle of what is laid over is, from the page's corner, and where the page is */
+    const place = (of: string, p = page) => p.evaluate((selector) => {
+      const sheet = document.querySelector('.pages canvas.page')!.getBoundingClientRect();
+      const box = document.querySelector(`.pages ${selector}`)!.getBoundingClientRect();
+      return { x: box.left + box.width / 2 - sheet.left, y: box.top + box.height / 2 - sheet.top, left: sheet.left };
+    }, of);
+    const first = await place('.doubt-ring');
+    const lefts = new Set([first.left]);
+    for (const [width, height] of [[820, 1180], [1180, 820], [750, 342], [844, 390], [390, 664]]) {
+      await page.setViewportSize({ width, height });
+      await expect(async () => {
+        const now = await place('.doubt-ring');
+        expect(Math.hypot(now.x - first.x, now.y - first.y), `${width}x${height}`).toBeLessThan(0.6);
+        lefts.add(now.left);
+      }).toPass({ timeout: 5000 });
+    }
+    expect(lefts.size).toBeGreaterThan(3);
+
+    // On its side, with the band and the slip open: the score between the bars and the slip, and Play free
+    for (const [width, height] of [[750, 342], [844, 390]]) {
+      await page.setViewportSize({ width, height });
+      await expect(page.locator('#doubts')).toBeVisible();
+      const [slip, desk] = [(await page.locator('#cv-rate').boundingBox())!, (await page.locator('#score').boundingBox())!];
+      expect(slip.y - desk.y, `${width}x${height}`).toBeGreaterThan(120);
+      expect(slip.y + slip.height).toBeLessThanOrEqual(desk.y + desk.height);
+      const free = (selector: string) => page.locator(selector).evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      });
+      for (const selector of ['#play', '#doubts .doubt-right']) expect(await free(selector), selector).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+    // (a note gone to: its keys come under the band, and the score stays in view)
+    await page.locator('#doubts').getByRole('button', { name: 'Próxima nota para conferir' }).tap();
+    await expect(page.locator('#note-keys')).toBeVisible();
+    expect((await page.locator('#score').boundingBox())!.height).toBeGreaterThan(120);
+    await on.done();
+
+    // On a computer: a panel opened, the window made narrower, and the piece a page drawn large is shown by
+    const pc = await open();
+    await pc.page.setViewportSize({ width: 1600, height: 1000 });
+    await choose(pc, pdf('music'));
+    await convert(pc);
+    await expect(pc.page.locator('.pages .doubt-ring')).toHaveCount(1, { timeout: 40_000 });
+    const zoom = async (value: string) => {
+      await pc.page.locator('#zoom-level').fill(value);
+      await pc.page.locator('#zoom-level').press('Enter');
+    };
+    await zoom('40');
+    await pc.page.locator('#score').focus();
+    await pc.page.keyboard.press('Control+a');
+    await expect(pc.page.locator('.pages .sel-range').first()).toBeVisible();
+    const over = ['.doubt-ring', '.sel-range'];
+    const were = await Promise.all(over.map((of) => place(of, pc.page)));
+    const stay = (what: string) => expect(async () => {
+      const now = await Promise.all(over.map((of) => place(of, pc.page)));
+      now.forEach((at, i) => expect(Math.hypot(at.x - were[i].x, at.y - were[i].y), `${over[i]}, ${what}`).toBeLessThan(0.6));
+      expect(Math.abs(now[0].left - were[0].left), what).toBeGreaterThan(20);
+    }).toPass({ timeout: 5000 });
+    await pc.page.locator('#rail [data-panel="palettes"]').click();
+    await stay('a panel');
+    await pc.page.setViewportSize({ width: 1300, height: 900 });
+    await stay('a smaller window');
+    await zoom('600');
+    const off = () => pc.page.evaluate(() => {
+      const piece = document.querySelector<HTMLElement>('.pages .piece')!;
+      const sheet = document.querySelector(`.pages canvas.page[data-index="${piece.dataset.index}"]`)!.getBoundingClientRect();
+      const [x, y] = piece.dataset.rect!.split(' ').map((n) => Number(n) / devicePixelRatio);
+      const box = piece.getBoundingClientRect();
+      return Math.hypot(box.left - sheet.left - x, box.top - sheet.top - y);
+    });
+    await expect(pc.page.locator('.pages .piece')).toHaveCount(1);
+    expect(await off()).toBeLessThan(0.6);
+    await pc.page.setViewportSize({ width: 1090, height: 900 });
+    await pc.page.waitForTimeout(300);
+    expect(await off()).toBeLessThan(0.6);
+    await pc.done();
+  });
+
+  test('the converter of this computer ended by the browser (no memory): the file goes to the service, and nothing hangs', async () => {
+    serve();
+    const on = await open();
+    const { page } = on;
+    await page.route(`https://${HOST}/health`, (route) => route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: { ok: true, queued: 9, running: 1 } }));
+    // (a frame that began, and answers nothing more: what the app sees of one whose process is gone)
+    await page.route('**/homr.html', (route) => route.fulfill({ contentType: 'text/html', body: '<script>parent.postMessage({ type: "ready", isolated: true, cores: 4 }, location.origin)</script>' }));
+    await choose(on, pdf('music sleep=100'));
+    await convert(on);
+    await expect(page.locator('iframe')).toHaveCount(1);
+    await expect.poll(posted, { timeout: 60_000 }).toBe(1);
+    await expect(page.locator('iframe')).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: /coral\.musicxml/ })).toBeVisible({ timeout: 30_000 });
+    await on.context.close();
+  });
+
+  test('the saving code, missed once with no internet, is asked again', async () => {
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    const page = await context.newPage();
+    await page.addInitScript(() => delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker);
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    let missed = 0;
+    await page.route('**/assets/saving-*.js', (route) => {
+      missed += 1;
+      return route.abort();
+    });
+    await page.goto(url);
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await expect.poll(() => missed, { timeout: 10_000 }).toBeGreaterThan(0);
+    await page.waitForTimeout(2000);
+    await page.unroute('**/assets/saving-*.js');
+    await page.locator('#file').setInputFiles('tests/fixtures/search-fixture.musicxml');
+    await expect(page.getByRole('tab', { selected: true })).toContainText('search-fixture', { timeout: 30_000 });
+    const download = page.waitForEvent('download', { timeout: 20_000 });
+    await page.evaluate(() => (window as unknown as { leveCommand(name: string): void }).leveCommand('file-save'));
+    expect((await download).suggestedFilename()).toMatch(/\.mscz$/);
+    expect(errors.filter((e) => /saving/.test(e))).toEqual([]);
+    await context.close();
+  });
+
+  test('a file that is gone from the disk is said, and nothing hangs', async () => {
+    serve();
+    const on = await open();
+    const { page, dialog, question } = on;
+    // (a File whose bytes can no longer be read, as one moved or deleted after it was chosen)
+    await page.evaluate(() => {
+      const gone = () => Promise.reject(new DOMException('gone', 'NotReadableError'));
+      const file = new File(['%PDF-1.7 music'], 'sumiu.pdf', { type: 'application/pdf' });
+      Object.assign(file, { arrayBuffer: gone, slice: () => ({ arrayBuffer: gone }) });
+      const transfer = { types: ['Files'], files: [file], dropEffect: 'none' };
+      const drop = new Event('drop', { bubbles: true, cancelable: true });
+      Object.assign(drop, { dataTransfer: transfer });
+      document.querySelector('#convert-dlg')!.dispatchEvent(drop);
+    });
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    await convert(on);
+    await expect(question).toContainText(T.unreadableT, { timeout: 15_000 });
+    await question.getByRole('button', { name: T.ok, exact: true }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    expect(posted()).toBe(0);
+    await on.done();
+  });
+
+  // --- Item L30: "Bad" with the file and the score
+
+  /** What the service keeps of the words, and of the files, by folder */
+  const words = () => {
+    const dir = join(work, 'feedback');
+    return (existsSync(dir) ? readdirSync(dir) : []).filter((f) => f.endsWith('.jsonl')).flatMap((f) => readFileSync(join(dir, f), 'utf8').split('\n').filter(Boolean)).map((l) => JSON.parse(l) as Record<string, string>);
+  };
+  const sent = (code: string) => {
+    const dir = join(work, 'feedback', 'arquivos');
+    const at = join(dir, readdirSync(dir).find((n) => n.endsWith(code))!);
+    return Object.fromEntries(readdirSync(at).map((n) => [n, readFileSync(join(at, n))]));
+  };
+  const filesAsked = () => requests.filter((r) => r.startsWith('POST /feedback/files/')).length;
+  const box = (page: Page) => page.locator('#cv-rate').getByRole('checkbox', { name: T.sendFileToo });
+  /** A conversion from its files to "Bad", with the words written */
+  async function toBad(on: Opened, files: Given | Given[], text: string): Promise<void> {
+    const { page, dialog } = on;
+    if (!(await dialog.isVisible())) await command(page);
+    await choose(on, files);
+    if ([files].flat()[0].name.endsWith('.wav')) await dialog.getByRole('radio').first().check();
+    await convert(on);
+    await page.locator('#cv-rate').getByRole('button', { name: T.bad }).click({ timeout: 60_000 });
+    await page.locator('#cv-rate').getByRole('textbox').fill(text);
+  }
+  const submit = (page: Page) => page.locator('#cv-rate').getByRole('button', { name: T.submitFeedback });
+
+  test('"Bad" sends the file and the score only with the box ticked, with no name and no place of the photo (item L30)', async () => {
+    test.setTimeout(180_000);
+    serve();
+    const on = await open();
+    const { page } = on;
+    const slip = page.locator('#cv-rate');
+    // What goes in each form, and each body in words, as the page gives them to the browser
+    await page.evaluate(() => {
+      const w = window as unknown as { forms: string[] };
+      w.forms = [];
+      const send = XMLHttpRequest.prototype.send;
+      XMLHttpRequest.prototype.send = function (body?: XMLHttpRequestBodyInit | null) {
+        if (body instanceof FormData) w.forms.push([...body].map(([k, v]) => `${k}=${typeof v === 'string' ? '' : v.name}`).join(' '));
+        send.call(this, body);
+      };
+    });
+    const forms = () => page.evaluate(() => (window as unknown as { forms: string[] }).forms);
+    const bodies: (string | null)[] = [];
+    page.on('request', (r) => { if (r.method() === 'POST' && new URL(r.url()).pathname === '/feedback') bodies.push(r.postData()); });
+    // A real photo, turned on its side, with the place and the phone in it, and a page of text in the PNG
+    const picture = async (type: string) => Buffer.from(await page.evaluate(async (t) => {
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [80, 60];
+      const c = canvas.getContext('2d')!;
+      for (let i = 0; i < 60; i++) { c.fillStyle = `hsl(${i * 40} 80% 50%)`; c.fillRect((i * 13) % 80, i, 30, 7); }
+      const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), t, 0.8));
+      return [...new Uint8Array(await blob.arrayBuffer())];
+    }, type));
+    const exif = Buffer.concat([Buffer.from('Exif\0\0MM\0\x2a\0\0\0\x08\0\x02\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\x88\x25\0\x04\0\0\0\x01\0\0\0\x26\0\0\0\0', 'latin1'), Buffer.from('GPS 23.5S 46.6W Fone da Maria')]);
+    const plain = await picture('image/jpeg');
+    const photo = { name: 'Quintal da Maria.jpg', mimeType: 'image/jpeg', buffer: Buffer.concat([plain.subarray(0, 2), Buffer.from([0xff, 0xe1, 0, exif.length + 2]), exif, plain.subarray(2), Buffer.from('video da Maria, music')]) };
+    const second = { name: 'Maria 2.png', mimeType: 'image/png', buffer: await picture('image/png') };
+
+    // Unticked, as it comes: the body is the one of before the box, and nothing else leaves
+    await toBad(on, [photo, second], 'Faltou o segundo compasso.');
+    await expect(box(page)).not.toBeChecked();
+    await expect(slip).toContainText(T.feedbackPrivacyBox);
+    await expect(box(page)).toHaveAccessibleDescription(T.sendFileHintPhoto.replace('%1', '90'));
+    await expect(slip.getByRole('textbox')).toHaveAccessibleDescription(T.feedbackPrivacyBox);
+    await submit(page).click();
+    await expect(slip).toHaveCount(0);
+    await expect(page.locator('#toast')).toContainText(T.feedbackThanks);
+    expect(bodies).toEqual([JSON.stringify({ texto: 'Faltou o segundo compasso.', tipo: 'imagem', motor: 'homr', lingua: 'pt' })]);
+    expect(words()).toEqual([{ dia: expect.any(String), tipo: 'imagem', motor: 'homr', lingua: 'pt', texto: 'Faltou o segundo compasso.' }]);
+    expect(filesAsked()).toBe(0);
+    expect((await forms()).filter((f) => f.includes('score='))).toEqual([]);
+    expect(existsSync(join(work, 'feedback', 'arquivos'))).toBe(false);
+
+    // Ticked, with the keyboard alone: from the words to the box, and on to the button
+    await toBad(on, [photo, second], 'Agora com as fotos.');
+    await expect(box(page)).toBeVisible();
+    await slip.getByRole('textbox').focus();
+    await page.keyboard.press('Tab');
+    await expect(box(page)).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(box(page)).toBeChecked();
+    await page.keyboard.press('Tab');
+    await expect(submit(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(slip.getByRole('heading', { name: T.fileSentT })).toBeFocused({ timeout: 15_000 });
+    await expect(slip.getByRole('textbox')).toHaveCount(0);
+    const code = (await slip.locator('strong').textContent())!;
+    expect(code).toMatch(/^[A-Z2-9]{5}-[A-Z2-9]{5}$/);
+    const until = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long', timeZone: 'UTC' }).format(Date.now() + 90 * 86_400_000);
+    await expect(slip).toContainText(T.fileSent.replace('%1', until));
+    await expect(slip.getByRole('link', { name: T.whereToWrite })).toHaveAttribute('href', 'https://melodraft.com/pt-br/privacy/');
+    expect(JSON.parse(bodies[1]!)).toEqual({ texto: 'Agora com as fotos.', tipo: 'imagem', motor: 'homr', lingua: 'pt', arquivo: true });
+    expect((await forms()).at(-1)).toBe('file=file file=file score=score');
+    expect(words()[1]).toMatchObject({ texto: 'Agora com as fotos.', envio: code });
+    const kept = sent(code);
+    expect(Object.keys(kept).sort()).toEqual(['original-01.jpg', 'original-02.png', 'partitura.musicxml']);
+    expect(kept['partitura.musicxml'].toString()).toContain('<score-partwise');
+    for (const file of Object.values(kept)) expect(file.toString('latin1')).not.toMatch(/Maria|GPS|Fone/);
+    // The same picture, point by point, turned the same way
+    const points = (bytes: Buffer) => page.evaluate(async (b) => {
+      const image = await createImageBitmap(new Blob([new Uint8Array(b)]));
+      const canvas = new OffscreenCanvas(image.width, image.height);
+      const c = canvas.getContext('2d')!;
+      c.drawImage(image, 0, 0);
+      return [image.width, image.height, ...c.getImageData(0, 0, image.width, image.height).data].join();
+    }, [...bytes]);
+    const before = await points(photo.buffer);
+    expect(before).toMatch(/^60,80,/);
+    expect(await points(kept['original-01.jpg'])).toBe(before);
+    expect(await points(kept['original-02.png'])).toBe(await points(second.buffer));
+    await slip.getByRole('button', { name: T.close }).click();
+    await expect(slip).toHaveCount(0);
+    await on.context.close();
+  });
+
+  test('the box in the other ways of a conversion: a PDF, an audio file, a tab recorded, and a photo read on this computer (item L30)', async () => {
+    test.setTimeout(240_000);
+    serve();
+    const on = await open();
+    const { page, dialog } = on;
+    const slip = page.locator('#cv-rate');
+    const go = async (): Promise<Record<string, Buffer>> => {
+      await box(page).check();
+      await submit(page).click();
+      await expect(slip.getByRole('heading', { name: T.fileSentT })).toBeVisible({ timeout: 15_000 });
+      const files = sent((await slip.locator('strong').textContent())!);
+      await slip.getByRole('button', { name: T.close }).click();
+      return files;
+    };
+    const coral = pdf('music');
+    await toBad(on, coral, 'Um PDF.');
+    await expect(box(page)).toHaveAccessibleDescription(T.sendFileHint.replace('%1', '90'));
+    expect(await go()).toEqual({ 'original-01.pdf': coral.buffer, 'partitura.musicxml': expect.any(Buffer) });
+    const song = wav('music');
+    await toBad(on, song, 'Um áudio.');
+    const audio = await go();
+    expect(audio['original-01.wav']).toEqual(song.buffer);
+    expect(audio['partitura.mid'].subarray(0, 4).toString()).toBe('MThd');
+
+    // The sound of a tab, recorded here: the recording goes as the file
+    await page.evaluate(() => {
+      navigator.mediaDevices.getDisplayMedia = async () => {
+        const canvas = document.createElement('canvas');
+        canvas.getContext('2d')!.fillRect(0, 0, 8, 8);
+        const context = new AudioContext();
+        const out = context.createMediaStreamDestination();
+        const tone = context.createOscillator();
+        tone.connect(out);
+        tone.start();
+        return new MediaStream([...canvas.captureStream(1).getVideoTracks(), ...out.stream.getAudioTracks()]);
+      };
+    });
+    await command(page);
+    await dialog.getByRole('button', { name: T.recordTab }).click();
+    await dialog.getByRole('button', { name: T.record, exact: true }).click();
+    await expect(status(on)).toHaveText(T.recording, { timeout: 15_000 });
+    await page.waitForTimeout(1200);
+    await dialog.getByRole('button', { name: T.stop, exact: true }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    await dialog.getByRole('radio').first().check();
+    await convert(on);
+    // (the stand-in of the converter gives no score that opens for a sound it does not know: the service's answer is
+    // the same MIDI as above)
+    await page.route(`https://${HOST}/jobs/*/result`, (route) => route.fulfill({ status: 200, contentType: 'audio/midi', headers: { 'Access-Control-Allow-Origin': '*' }, body: audio['partitura.mid'] }));
+    await slip.getByRole('button', { name: T.bad }).click({ timeout: 60_000 });
+    await slip.getByRole('textbox').fill('Uma aba.');
+    const recorded = await go();
+    expect(Object.keys(recorded).sort()).toEqual(['original-01.wav', 'partitura.mid']);
+    expect(recorded['original-01.wav'].length).toBeGreaterThan(20_000);
+    expect(words().at(-1)).toMatchObject({ tipo: 'gravacao', motor: 'transkun' });
+
+    // Read by this computer, with a line on the service (the converter's own page is a stand-in): the photo never went to
+    // be converted, and goes now because the person said so
+    const before = posted();
+    await page.route(`https://${HOST}/health`, (route) => route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: { ok: true, queued: 9, running: 1 } }));
+    const xml = SCORE;
+    await page.route('**/homr.html', (route) => route.fulfill({ contentType: 'text/html', body: `<script>
+      addEventListener('message', (e) => { if (e.data.type === 'convert') parent.postMessage({ type: 'done', xml: ${JSON.stringify(xml).replace(/</g, '\\u003c')} }, location.origin); });
+      parent.postMessage({ type: 'ready', isolated: true, cores: 4 }, location.origin);
+    </script>` }));
+    const score = pdf('music');
+    await toBad(on, score, 'Neste computador.');
+    expect(await go()).toEqual({ 'original-01.pdf': score.buffer, 'partitura.musicxml': Buffer.from(xml) });
+    expect(words().at(-1)).toMatchObject({ tipo: 'pdf', motor: 'homr_navegador' });
+    expect(posted()).toBe(before);
+    await on.context.close();
+  });
+
+  test('the box is not there when the service takes no files, and a file that does not get there never takes the words with it (item L30)', async () => {
+    test.setTimeout(240_000);
+    serve({ FEEDBACK_FILES_MAX_BYTES: '0', FEEDBACK_PER_ADDRESS: '50' });
+    let on = await open();
+    // A service with no room for files, or one from before there was a box: the slip as it was
+    await toBad(on, pdf('music'), 'Sem a opção.');
+    await expect(on.page.locator('#cv-rate')).toContainText(T.feedbackPrivacy);
+    await expect(box(on.page)).toHaveCount(0);
+    await submit(on.page).click();
+    await expect(on.page.locator('#cv-rate')).toHaveCount(0);
+    expect(words()).toHaveLength(1);
+    await on.done();
+    await service!.close();
+    rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+
+    serve({ FEEDBACK_PER_ADDRESS: '50' });
+    on = await open();
+    const { page } = on;
+    const slip = page.locator('#cv-rate');
+    const tick = async (text: string) => {
+      await toBad(on, pdf('music'), text);
+      await box(page).check();
+    };
+    const notSent = slip.getByRole('heading', { name: T.fileNotSentT });
+    // Full between the box and the button (or a service from before the box, in the middle of an update): said, and kept
+    await tick('Encheu.');
+    for (const status of [200, 204]) {
+      await page.route(`https://${HOST}/feedback`, (route) => (route.request().method() === 'POST' ? route.fulfill({ status, headers: { 'Access-Control-Allow-Origin': '*' }, ...(status === 200 ? { json: { envio: null } } : {}) }) : route.fallback()));
+      await submit(page).click();
+      await expect(notSent).toBeFocused();
+      await expect(slip).toContainText(T.fileNotSentFull);
+      await expect(slip.getByRole('button', { name: T.retry })).toHaveCount(0);
+      await page.unroute(`https://${HOST}/feedback`);
+      if (status === 200) await tick('Um serviço antigo.');
+    }
+    // The connection broken with the file on its way: the words are there, and the file goes again, by itself, when asked
+    await tick('Caiu a rede.');
+    await page.route(`https://${HOST}/feedback/files/*`, (route) => route.abort());
+    await submit(page).click();
+    await expect(notSent).toBeFocused();
+    await expect(slip).toContainText(T.fileNotSent);
+    expect(words().filter((w) => w.texto === 'Caiu a rede.')).toHaveLength(1);
+    await page.unroute(`https://${HOST}/feedback/files/*`);
+    await slip.getByRole('button', { name: T.retry }).click();
+    await expect(slip.getByRole('heading', { name: T.fileSentT })).toBeVisible();
+    expect(words().filter((w) => w.texto === 'Caiu a rede.')).toHaveLength(1);
+    expect(Object.keys(sent((await slip.locator('strong').textContent())!))).toHaveLength(2);
+    // Closed while the file goes: it stops, and says so
+    await tick('Fechei no meio.');
+    await page.route(`https://${HOST}/feedback/files/*`, () => {});
+    await submit(page).click();
+    await expect(slip.getByRole('status')).toHaveText(T.sending);
+    await slip.getByRole('button', { name: T.close }).click();
+    await expect(slip).toHaveCount(0);
+    await expect(page.locator('#toast')).toContainText(T.fileNotSentT);
+    await page.unroute(`https://${HOST}/feedback/files/*`);
+
+    // A file gone from the disk: before "Bad", not offered; after the box was ticked, said
+    const disk = join(work, 'no disco.pdf');
+    for (const late of [false, true]) {
+      writeFileSync(disk, '%PDF-1.7 music');
+      await command(page);
+      await on.dialog.locator('input[type=file][multiple]').setInputFiles(disk);
+      await convert(on);
+      const bad = slip.getByRole('button', { name: T.bad });
+      await expect(bad).toBeVisible({ timeout: 60_000 });
+      if (!late) rmSync(disk);
+      await bad.click();
+      await slip.getByRole('textbox').fill('Sumiu.');
+      if (late) {
+        await box(page).check();
+        rmSync(disk);
+        await submit(page).click();
+        await expect(notSent).toBeFocused();
+        await expect(slip).toContainText(T.fileNotSentGone);
+      } else {
+        await page.waitForTimeout(500);
+        await expect(box(page)).toHaveCount(0);
+        await expect(slip).toContainText(T.feedbackPrivacy);
+        await submit(page).click();
+        await expect(slip).toHaveCount(0);
+      }
+    }
+    expect(words().filter((w) => w.texto === 'Sumiu.')).toHaveLength(2);
+    // After a reload nothing is offered of what the page no longer has
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await expect(slip).toHaveCount(0);
+    await on.context.close();
+  });
+});

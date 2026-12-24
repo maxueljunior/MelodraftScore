@@ -1,0 +1,18 @@
+/* Item L23a3: what this page has beyond the measuring page of L23a (its style.css comes along). */
+input[type="file"] { max-width: 100%; font: inherit; min-height: 44px; padding: 8px 0; }
+input[type="file"]::file-selector-button {
+  font: inherit;
+  font-weight: 700;
+  min-height: 44px;
+  margin-right: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--ink);
+  background: var(--sheet);
+  color: var(--ink);
+  cursor: pointer;
+}
+input[type="file"]::file-selector-button:hover { background: #fff; }
+input[type="file"]:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 2px; }
+a { color: var(--cobalt); font-weight: 600; text-underline-offset: 3px; }
+a:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 2px; }
+#out table + p { margin-top: 16px; }

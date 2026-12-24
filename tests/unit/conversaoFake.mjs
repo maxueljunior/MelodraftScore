@@ -1,0 +1,57 @@
+// Item L23b: a stand-in for the programs of the conversion service (tools/leve/conversao/servico), for
+// conversaoServico.test.ts. What it does is written in the test files themselves:
+//   probe <kind> <file>...       pdf: "pages=N"; image: "w=W h=H"; audio: "seconds=S" ("broken" gives an error)
+//                                ("slowprobe=MS": it waits first)
+//   run <engine> <dir> <input>.. waits "sleep=MS", exits "exit=N" (0 writes out/result.<ext> and stats.txt); "env=NAME"
+//                                writes that variable in the result, "says" an error as homr's, with a title in it; "music" gives
+//                                a score that opens (item L23u): a MusicXML with a measure for each input, as homr marks
+//                                them (with a tempo, item L33: "notempo" for one without, "range" for "(♪ = 96 - 126)"), or a MIDI with one note; "tells" says how far it is, as homr does (item L27)
+import fs from 'node:fs';
+import path from 'node:path';
+
+const [mode, ...args] = process.argv.slice(2);
+const read = f => fs.readFileSync(f, 'latin1');
+const num = (text, key, fallback) => Number((new RegExp(key + '=(\\d+(?:\\.\\d+)?)').exec(text) || [])[1] ?? fallback);
+
+// (the first note is a doubtful one, above others of its chord that are not: a page of doubtful ones only is one read badly)
+const SURE = ['A', 'F', 'D', 'B'].map((step, k) => `<note><chord/><pitch><step>${step}</step><octave>${k === 3 ? 3 : 4}</octave></pitch><duration>4</duration><type>whole</type><!-- sure: 990 --></note>`).join('');
+const MEASURE = i => `<measure number="${i + 1}"><!-- imgpage: ${i} 0 0 0 0 -->${i ? '<print new-system="yes"/>' : '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><sound tempo="120"/>'}<note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>whole</type><!-- imgpos: 300, 600 --><!-- sure: ${i ? 990 : 300} --></note>${i ? '' : SURE}</measure>`;
+const XML = n => `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>A</part-name></score-part></part-list><part id="P1">${Array.from({ length: n }, (_, i) => MEASURE(i)).join('')}</part></score-partwise>`;
+// (the direction homr_patch.py writes for a range, item L33)
+const TEMPO = '<sound tempo="120"/>';
+const RANGE = '<direction placement="above"><direction-type><metronome parentheses="yes"><beat-unit>eighth</beat-unit><per-minute>96 - 126</per-minute></metronome></direction-type><sound tempo="55.5"/></direction>';
+const MIDI = Buffer.from('4d546864000000060000000101e04d54726b0000000d00903c508f00803c0000ff2f00', 'hex');
+
+if (mode === 'probe') {
+    const [kind, ...files] = args;
+    const text = read(files[0]);
+    await new Promise(r => setTimeout(r, num(text, 'slowprobe', 0)));
+    if (text.includes('broken')) { console.log(JSON.stringify({ error: 'invalid' })); process.exit(0); }
+    if (kind === 'pdf') console.log(JSON.stringify({ pages: num(text, 'pages', 1) }));
+    if (kind === 'image') console.log(JSON.stringify({ images: files.map(f => ({ width: num(read(f), 'w', 100), height: num(read(f), 'h', 100) })) }));
+    if (kind === 'audio') console.log(JSON.stringify({ seconds: num(text, 'seconds', 30) }));
+} else {
+    const [engine, dir, ...inputs] = args;
+    const text = read(inputs[0]);
+    if (text.includes('says')) console.error(`Found title: Minha Valsa\nAn error occurred while processing ${inputs[0]}: Minha Valsa\nValueError at writer.py:12`);
+    if (text.includes('tells')) {
+        const say = o => process.stderr.write('melodraft: ' + JSON.stringify(o) + '\n');
+        const outline = y => [0.1, y, 0.3, y, 0.5, y, 0.7, y, 0.9, y, 0.9, y + 0.05, 0.7, y + 0.05, 0.5, y + 0.05, 0.3, y + 0.05, 0.1, y + 0.05];
+        say({ step: 'page', page: 1, pages: 1 });
+        say({ step: 'turn', turn: 1 });
+        say({ step: 'staffs', count: [1, 1, 1], at: [outline(0.2), outline(0.4), outline(0.6)] });
+        say({ step: 'read', staff: 0 });
+        say({ step: 'read', staff: 1 });
+    }
+    const name = /env=(\w+)/.exec(text)?.[1];
+    setTimeout(() => {
+        const code = num(text, 'exit', 0);
+        if (code === 0) {
+            fs.mkdirSync(path.join(dir, 'out'), { recursive: true });
+            const ext = { homr: 'musicxml', audiveris: 'mxl', transkun: 'mid', mt3: 'mid', basicpitch: 'mid' }[engine];
+            fs.writeFileSync(path.join(dir, 'out', 'result.' + ext), text.includes('music') ? (ext === 'mid' ? MIDI : XML(inputs.length).replace(TEMPO, text.includes('notempo') ? '' : text.includes('range') ? RANGE : TEMPO)) : `<score engine="${engine}" inputs="${inputs.length}"${name ? ` env="${process.env[name] ?? ''}"` : ''}/>`);
+        }
+        fs.writeFileSync(path.join(dir, 'stats.txt'), '51200 0.50 0.40 0.10\n');
+        process.exit(code);
+    }, num(text, 'sleep', 0));
+}

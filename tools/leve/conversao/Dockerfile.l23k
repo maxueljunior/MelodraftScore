@@ -1,0 +1,13 @@
+# Item L23k: the service's MT3 (servico/mt3_run.py, the packages of servico/mt3.txt) with Demucs 4.0.1 (Meta, MIT) in
+# front, to measure whether separating the audio first gives better notes (l23k_demucs.py). Only for the measures: the
+# service does not have Demucs.
+#   docker build -t melodraft-l23k -f tools/leve/conversao/Dockerfile.l23k tools/leve/conversao
+#   docker run --rm --cpus=1.5 --memory=3g -v <.cache/conversao>:/c -v <this folder>:/tools:ro \
+#     -e MT3_SRC=/c/mt3/src -e MT3_WEIGHTS=/c/mt3/kunato/pretrained/mt3.pth -e TORCH_HOME=/c/l23k/torch \
+#     melodraft-l23k python /tools/l23k_demucs.py ...
+FROM python:3.10-slim
+RUN apt-get update && apt-get install -y --no-install-recommends libsndfile1 ffmpeg && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir "torch==2.5.1+cpu" "torchaudio==2.5.1+cpu" --extra-index-url https://download.pytorch.org/whl/cpu
+COPY servico/mt3.txt /tmp/mt3.txt
+RUN pip install --no-cache-dir -r /tmp/mt3.txt && pip freeze > /mt3-freeze.txt
+RUN pip install --no-cache-dir "demucs==4.0.1" && pip freeze > /demucs-freeze.txt

@@ -5958,3 +5958,755 @@ The desktop's SvgPaintEngine writes what QSvgRenderer paints. Read with qtsvg 6.
 | clip paths of markers and symbols | `M1.42109e-14,0 ...`, `M0,0 ...` | other noise | unchanged (item L4w10) |
 
 Lines of the desktop's files in the light app's (browser export with the layers drawn; `.cache/leve/l4w8/browser-svg.mjs`): svg-effects 111 -> 116 of 140 (126 without the PNG data), svg-text 73 -> 76 of 81; 23 other SVG-image scores of items L4u to L4z4, L4t and L4t2: 2060 -> 2104 of 2223, none worse (svg-bounds 74 -> 102 of 112 with the bounds' ascent and descent cut to 1/64, QFixed::fromReal). Node (`check-svg.mjs`, the 6 scores of L6l): 2261 -> 2269 of 2300; reunion 1168 of 1168.
+
+### L23a: homr and Transkun in the browser (2026-12-20)
+
+The models of homr 1.0.0 (OMR, its ONNX files) and of Transkun 2.0.1 (piano audio, PyTorch exported to ONNX here) run in
+onnxruntime-web 1.31.1, on this computer (AMD Ryzen 7 7735HS, 8 cores and 16 threads, 15 GB; WebGPU on its Radeon 680M,
+`amd rdna-2`) in Chrome 159, by `tools/leve/conversao/` (`homr_record.py`, `transkun_export.py`, `web-prepare.mjs`,
+`web-measure.mjs`, the page in `web/`). The inputs are those of the run outside the browser (Python, onnxruntime 1.32 and
+PyTorch 2.5.1 on all 16 threads), recorded, and each output is compared with it. References: four MuseScore demos exported
+by MuseScore Studio 4.7.6 (`-o`: PDF, MusicXML, MIDI, WAV), as in the analysis "Converter arquivo" of LEVE-REGISTRO.
+
+**Same result.** homr: segnet's labels are the same pixel for pixel on all 12 pages; the transformer's symbols are the
+same on every staff of `coral` (12), `piano` (14) and, with one exception each, `cordas` and `metais` (27 of 28): on
+staff 15 of `cordas` a near tie reads a `dynamic_mf` before the `note_16` (the same on WASM and WebGPU), and the score
+written with the browser's tokens (`homr_replay.py`) has the same notes, with an extra *mf* in bar 15; on staff 6 of
+`metais` a near tie gives a whole note no pitch (outside: E2 flat), and that score has 344 notes instead of 345. The small models
+(staff relations, numbers) differ by at most 3.1e-5 with the same choices. Transkun: S of the semi-CRF within 4.4e-5 of
+PyTorch's (relative), 575 of the 578 notes the same within 1 ms, and the same note.
+
+| test | note (evalxml / evalnotes) | Python here | browser, WASM 4 threads | WASM 1 thread | WebGPU |
+|---|---|---|---|---|---|
+| homr `coral`, 2 pages | 100% by bar | 17.3 s models, 28 s all | 48 s | 119 s | 177 s |
+| homr `piano`, 2 pages | 16% by bar (99.3% of the pitches) | 16.5 s, 28 s | 57 s | 133 s | 166 s |
+| homr `cordas`, 4 pages | 100% | 35.7 s, 60 s | 114 to 155 s | | 612 s |
+| homr `metais`, 4 pages | 99.4% (99.3% with the browser's reading) | 33.8 s, 57 s | 108 to 127 s | | |
+| Transkun `piano`, 139.5 s of audio | onset F1 98.3% (P 99.6%, R 97.0%) | 67 to 86 s | 222 s | 400 s | device lost |
+
+- homr per page in the browser: about 25 to 28 s with 4 threads, 60 to 66 s with 1. Of each, segnet about half with one
+  thread. WebGPU is quicker for segnet and the encoder (10 and 3 s a page) but its decoder runs token by token and reads
+  the 32 cache tensors back each step (0.4 s a token): slower in total. The "rest" of homr (Python, OpenCV, numpy, the PDF
+  drawn, the sessions made) took 11 s a test outside; it does not run in the browser yet.
+- Transkun: 1.6 times the audio's length with 4 threads, 2.9 with 1. The network of one 16 s segment is 97 to 99% of the
+  time; the Viterbi in JavaScript 0.1 to 0.16 s a segment. WebGPU loses the device on the segment's tensors
+  (S is 691 x 691 x 90 floats, 172 MB, with intermediates as big).
+- Memory (`performance.measureUserAgentSpecificMemory`): homr 505 to 509 MB on WASM, 175 to 209 MB on WebGPU (GPU memory
+  not counted); Transkun 2.04 GB.
+- Download with Brotli: onnxruntime-web 2.4 MB (WASM) or 4.2 MB (WebGPU); homr's models 152.5 MB (segnet 52.5, encoder
+  46.2, decoder 38.2, numbers 13.1, staff relations 1.4 and 1.3); Transkun's 50.3 MB (47.1 and 3.2). The page measured
+  154.5 to 156.5 MB for a homr test, 96.7 MB for Transkun (with its 49 MB WAV).
+- A simulated phone (WASM, 1 thread, Chrome's CPU throttling, which slows only the main thread): homr `coral` 888 s at
+  4x (444 s a page, 7.4 times the unthrottled run: segnet 551 s, encoder 215 s, decoder 121 s), the same result;
+  Transkun 84 s for each 8 s of audio at 4x (10.5 times the length) and 224 s at 6x (28 times), still 2.04 GB. The 6x
+  run of homr was stopped (over 20 minutes). An estimate: the iPhone is item L23a2.
+- Exporting Transkun as it is turned its mel product into an Expand of the 2049 x 229 matrix to every frame (1.3 GB);
+  the wrapper in `transkun_export.py` does the same product as one 2-D matrix product, and the segment went from 14 s to
+  5 to 7 s in onnxruntime (16 threads).
+
+### L23b: the conversion service on the VPS (2026-12-20)
+
+`tools/leve/conversao/servico/` runs on the Hostinger VPS (2 vCPU, 7940 MB, 96 GB disk, no swap) through Coolify 4.7.13,
+one container limited to 1.5 CPUs and 3 GB without swap, behind Cloudflare's proxy at https://converter.melodraft.com.
+Every run below went through that public address from this computer (`prova.mjs`); times are the engine's own (GNU time
+in the container: wall, user+system CPU, peak resident memory), without upload or polling. References and scorers are
+L23a's (`evalxml.py`, `evalnotes.py`); "same as L23a" compares with L23a's run outside the browser.
+
+| run | wall | CPU | peak | note | same as L23a |
+|---|---|---|---|---|---|
+| homr `coral`, 2 pages | 52.8 s | 62.2 s | 1538 MB | 100% by bar | 175 of 175 notes, 100% |
+| homr `piano`, 2 pages | 51.3 s | 62.6 s | 1511 MB | 16.2% by bar (pitch 23.2%), 99.3% of the pitches | 227 of 227, 100% |
+| homr `cordas`, 4 pages | 85.9 s | 110.3 s | 1554 MB | 100% | 913 of 913, 100% |
+| homr `metais`, 4 pages | 88.4 s | 111.0 s | 1551 MB | 99.3% (pitch 99.6%) | 344 of 345 notes, 99.9% |
+| Audiveris `coral`, 2 pages | 42.5 s (34.9 s again) | 50.6 s | 807 to 927 MB | 100% | |
+| Audiveris `piano`, 2 pages | 35.4 s | 45.3 s | 897 MB | 18.9% (pitch 33.7%), 85.9% of the pitches | |
+| Audiveris `cordas`, 4 pages | 62.6 s | 76.1 s | 880 MB | 100% | |
+| Audiveris `metais`, 4 pages | 58.7 s | 71.0 s | 794 MB | 66.6% (pitch 71.5%), 77.6% of the pitches | |
+| Transkun `piano`, 139.5 s | 237.8 s | 306.6 s | 1506 MB | onset F1 98.3% (P 99.6%, R 97.0%) | 547 of 547 notes within 5 ms |
+
+- homr on the VPS: about 17.5 s a page plus 17 s; the analysis had 131 s a page in a local Docker with 2 CPUs. The metais
+  score loses the same note as L23a's browser reading did (a near tie), 99.3% instead of 99.4%. Audiveris: about 11 s a
+  page plus 15 s, the analysis's notes. Transkun: 1.70 times the music's length.
+- Upload through Cloudflare: the 46.9 MB WAV in 7.3 s; a 76 MiB PDF in 9.7 s (refused, 413).
+- Container while converting (`docker stats`): up to 155% CPU, 1.40 GiB of 3 GiB with Transkun; 103 MiB idle at start.
+  VPS `free -m` available: 3910 MB before, 2809 MB at worst (Transkun), 3904 MB after. `top`: 0% idle with Transkun
+  (10 to 70% nice, steal up to 42%), 11 to 47% idle with homr.
+- Other sites (`prova.mjs vizinhos`, status and seconds, before / homr running / Transkun running / after): ClaveMTJ Web
+  200 2.22 / 0.51 / 0.56 / 1.03; the reserve landing 200 1.02 / 1.06 / 1.11 / 1.00; PropEasy Client 200 0.72 / 0.75 /
+  0.71 / 0.76; Truco Client 200 0.88 / 0.74 / 0.76 / 0.75; Coolify 200 0.59 / 0.57 / 0.55 / 0.58; the same codes for all
+  (Compras CCB Worker was 502 before the service; two APIs answer 404 at their root).
+- Disk (`df -B1M /`): 12 GB used before; 18,689 MB used and 79,418 MB free after the first deploy (the image 4.2 GB, the
+  rest build cache); 18,692 MB after all the runs, with `/work` empty and the container's layer 16.4 kB. Before the
+  `JAVA_TOOL_OPTIONS=-Duser.home` fix, Audiveris' Java left 14 MB of unpacked libraries in the container user's home.
+
+### L23d: why the piano came out with other bars (2026-12-20)
+
+The piano demo (`All_Dudes`) is a lead sheet: melody and bass on two single staves in the first two systems, the
+melody alone after (the bass staff hidden). homr 1.0.0 grouped the staffs right (`[2, 2, 1, 1, 1, 1, 1]` on page 1,
+`[2, 1, 2]` on page 2), but `staff_parsing._assign_parts` gives up when a smaller system fits the largest one in more
+than one way, and two single staffs fit a lone single staff both ways: "The layout changes on the page, reading every
+staff on its own", one part of 48 bars with the intro's bass after its melody. `tools/leve/conversao/servico/homr_patch.py`
+(run by the Dockerfile after pip) assigns such staffs by their leading clef against the full systems' slots, reading
+each staff once; when the clefs don't decide, homr does what it did. `evalxml.py` now leaves out bars that are not on
+the page (every note and rest `print-object="no"` in every part): MuseScore exports a 1-beat invisible bar before the
+intro, which shifted every bar by one. No such bar in the other demos.
+
+| run (homr, by bar: pitch and duration; pitch only) | L23b | L23d |
+|---|---|---|
+| `piano`, old scorer | 16.2%; 23.2% (48 bars) | 31.9%; 45.1% (36 bars) |
+| `piano`, scorer without the invisible bar | 27.1%; 35.0% | 96.7%; 99.3% (36 of 36) |
+| `piano`, simulated photo (`degrade.py`, ±1.5°) | 16% (analysis) | 96.5%; 99.1% |
+| `coral`, `cordas`, `metais` (public address) | 100%, 100%, 99.3% | the same bytes |
+| Audiveris `piano` (not changed) | 18.9% | 72.5% with the new scorer |
+
+The piano's rest: bars 28 and 36 (a triplet with a third voice in slash notes), read as eighths. Public address after
+the deploy (`prova.mjs demos homr`): coral 50.4 s, piano 47.2 s, cordas 90.5 s, metais 90.5 s (wall, the engine's own),
+peak 1507 to 1555 MB; `prova.mjs limites`: all 14 checks as in L23b.
+
+Real photos: the 7 verified pages of https://github.com/liebharc/sheet-music-photos (commit e03314b; phone photos of
+printed public-domain scores, CC0; the dataset is homr's author's, and its transcriptions start from homr's reading),
+homr by bar, photo / clean scan: 'Taint So p1 100% / 99.3%, p2 100% / 100%, p3 99.6% / 100%, p4 100% / 99.0%; Mister
+Gallagher p2 95.8% / 93.6%, p1 41.9% / 41.6% (22 bars for 23: the transcription splits a bar at a mid-bar repeat),
+p3 27.5% / 27.8% (17 bars for 16: one more at the top). Pitches over the page: 96.5% to 100%. The patch changes none of
+them. Locally 24 to 46 s a page (16 threads); through the public address 'Taint So p2's photo (0.6 MB JPEG) took
+26.9 s, 1333 MB, 100%.
+
+### L23d2: the two real photos whose bars came out of place (2026-12-20)
+
+Checked against the scans of "Mister Gallagher and Mister Shean" (sheet-music-photos, commit e03314b). Page 3: homr is
+right, the dataset is not: page 3's first bar (the voice's "Shean", a half note) is the last bar of page 2's
+transcription, while page 2's scan ends with "Why Mis-ter". `tools/leve/conversao/fotos_ref.py` moves it and writes
+both transcriptions to `.cache/conversao/photos-ref/`. Page 1: the transcription is right, homr misses a thin barline
+between the bar before the "Vamp" (G chord, eighth rest) and the pickup (an eighth D4 alone in its bar): the
+transformer reads the three as one 2/4 bar, and segmentation drops the line because a 10 px piece of it became the stem
+of the D4 notehead 3 px away (`combine_noteheads_with_stems` takes any line within 15 px; `main.py` drops a bar line
+that touches a stem). New item L23d3.
+
+| homr by bar (pitch and duration), photo / scan | dataset transcription | fixed transcription |
+|---|---|---|
+| Gallagher p3 | 27.5% / 27.8% (17 bars for 16) | 99.1% / 97.4% (17 of 17; pitch 99.5% / 99.6%) |
+| Gallagher p2 | 95.8% / 93.6% (17 bars for 18) | 98.5% / 96.4% (17 of 17) |
+| Gallagher p1 | 41.9% / 41.6% (22 bars for 23) | not changed; 99.4% / 98.3% against bars 4 and 5 joined |
+
+Ignoring "stems" shorter than half the bar line and in its column finds page 1's bar line on both staves (x 638 and
+640 in the staff image, between the rest at 632 and the D4 at 645), and a false one on staff 2 (a sixteenth's stem):
+not shipped. The service did not change (no deploy): demos and the other photos as in L23d.
+
+### L23d3: the thin bar line next to a note (2026-12-20)
+
+`tools/leve/conversao/servico/homr_patch.py` now also (1) keeps a bar line apart as "thin" when the only stems it
+touches are shorter than half of it and in its own column (0.25 staff space), and (2) after the transformer, puts into
+the reading a bar line of the segmentation which goes through both staves of a grand staff and which the reading lacks,
+between the two chords on its sides, only if: no bar of the reading lies between them, no transformer bar line is
+within 2 spaces, both chords are within 1.5 spaces of the line, and the joined bar is longer than the staff's usual bar
+or ends at a repeat or double bar (a pickup). The number recognition still sees only the bar lines it saw before.
+
+Measured on 173 pages, homr run once with every rule logged (one run failed: Goldberg's title page, no staff): the 4
+demos, the simulated piano photo, the 7 photos and their 7 scans, 112 more scans of sheet-music-photos (homr-made
+references), and 42 pages of MuseScore's own demos exported at 300 dpi (`MuseScore4.exe -o -r 300`: Dawn, Dynamic
+Strings, Reunion, Triumph, Unclaimed Gift, Adeste and every fourth page of the Goldberg Variations). 640 segmentation
+lines are missing from the reading (692 thin lines found); 49 go through both staves of a grand staff; of these only 2
+have no bar of the reading between their neighbours, and both are this bar line (photo and scan of Gallagher p1), the
+only bar lines added. Single staves were left out: there the transformer's positions are off by up to 19 spaces, and
+the lines were real bar lines already read elsewhere, or stems (more would pass the other rules without the two-staff
+one: 7 lines, e.g. on Goldberg p61 and "Ain't We Got Fun" p23).
+
+| homr by bar (pitch and duration), before / after | photo | scan |
+|---|---|---|
+| Gallagher p1 | 41.9% / 99.4% (23 of 23 bars; pitch 100%) | 41.6% / 98.3% (pitch 99.8%) |
+| Gallagher p2, p3; 'Taint So p1 to p4 | the same bytes | the same bytes |
+
+Demos, the same bytes before and after: piano 96.7%, coral 100%, strings 100%, brass 99.4%, simulated photo 96.5%.
+
+### L23e: audio that is not piano, by Basic Pitch on the device (2026-12-20)
+
+Basic Pitch 0.4.0 (`nmp.onnx` from its Python package) in ONNX Runtime Web 1.31.1 (one core, the processor), with its
+windowing and note making rewritten in TypeScript (`leve/src/basicPitch.ts`, `basicPitchRun.ts`, the worker
+`basicPitch.worker.ts`). Outside the browser: `basicpitch_run.py` (the same ONNX model, which is what the package picks
+on this Python, as TensorFlow has no build for it). Notes against the app's MIDI with the analysis' measure
+(`evalnotes.py`; in brackets `evalbest.py`: 100 ms and the best shift). Browser runs: `basicpitch-measure.mjs page`
+(Chrome 1600x1000, this computer: Ryzen 7 7735HS), compared by `basicpitch_compare.py`.
+
+| run | strings (85.9 s) | brass (48.8 s) |
+|---|---|---|
+| Python, ONNX (the analysis had TensorFlow: the same numbers) | 59.6% (84.9%), 984 notes | 55.4% (76.1%), 404 notes |
+| browser, Python's samples | the same 984 notes (start, end, pitch to 1 µs; amplitude within 2.4e-5) | the same 404 notes (1.8e-5) |
+| browser, its own decoding (`decodeAudioData` at 22050 Hz) | 59.1% (84.2%), 996 notes | 55.4% (76.1%), 404 notes (17 moved by a frame) |
+| time, worker (as the app runs it) | 5.0 s (0.058x the music; model 3.6 s) | 3.6 s (0.073x) |
+| time, page thread, CPU x4 (simulated phone, an estimate) | 21.5 s (0.25x; model 18.6 s) | 13.2 s (0.27x) |
+| renderer private memory, peak added | 113 to 187 MB | 113 to 203 MB |
+
+Python's run of the other two demos, for the record: piano 82.2% (83.2%), choir 2.3% (33.9%), as the analysis.
+The app itself (`basicpitch-measure.mjs app`, dist-leve, File > Convert file…, the WAV, "Another instrument or voice",
+Convert): the score in its tab 8.9 s (strings, 5 pages) and 4.6 s (brass, 3 pages) after Convert, the first time.
+Downloaded with Brotli, only then: the worker 22,852 B, the model 106,700 B, ONNX Runtime's WebAssembly 2,449,236 B
+(2.58 MB in all); the dialog's chunk 20,012 B of JS and 1,421 B of CSS (17,830 and 1,266 before). Nothing else of the
+page changed.
+
+### L23f: the sound of a tab, recorded (2026-12-20)
+
+`leve/src/tabRecorder.ts`: `getDisplayMedia` (a tab, its audio unprocessed and still heard, no system audio), an
+`AudioWorklet` in an `AudioContext` at the recording's rate, mono, 16-bit PCM from a quarter of a second before the first
+sound to a quarter after the last; 32000 Hz, the highest usual rate at which the service's 10 minutes fit its 50 MB.
+Real recordings: `tools/leve/conversao/tabrecord-measure.mjs` (this computer's Chrome in a window, the tab picked by
+`--auto-select-tab-capture-source-by-title`, the demo's WAV loaded whole in that tab and played; the app records through
+File > Convert file… > Record a tab and converts with "Another instrument or voice"; then the same WAV chosen as a file),
+put on the WAV's time by `tabrec_align.py` (cross-correlation; onset within 50 ms, as `evalnotes.py`).
+
+The desktop's onsets and Basic Pitch's sit near the 50 ms edge (10 ms more or less takes the brass from 43% to 61%):
+the fair comparison is at the best shift, the same for both (-60 to 60 ms in 5 ms steps); unshifted in brackets.
+
+| browser, demo | recorded | the WAV as a file | recorded against file | recording |
+|---|---|---|---|---|
+| Chrome, strings (85.9 s) | 74.5% (59.4%), 1012 notes | 74.6% (59.1%), 996 | 86.8% | 84.73 s kept, 5,422,764 B; one 41.7 ms stop of the tab at 1.5 s |
+| Chrome, brass (48.8 s) | 70.7% (54.2%), 399 | 70.8% (55.4%), 404 | 91.9% | 47.23 s kept, 3,022,508 B; no stop; the clock slips up to 15 ms |
+| Edge, brass | 67.9% (47.2%), 416 | 70.8% (55.4%), 404 | 82.2% | 47.35 s kept; one 41.6 ms stop of the tab at 0.5 s |
+
+The captured sound against the WAV, aligned: gain 0.9995, 61 to 67 dB signal to error in 2 s windows. Basic Pitch moves
+1 to 2 points with the audio's start alone (the strings' WAV with 100 ms of silence first: 58.2%; with 318 ms: 59.4%), and
+not with 32000 Hz mono (59.3%). An earlier run with the tab's WAV streamed from the server: a 42 ms stop of the tab near
+30 s in both demos (zeros, the rest 42 ms later; strings 57.3%). Headless
+Chrome records silence from the tab. Conversion, from Convert to the MIDI: 6.6 s (strings), 5.0 s (brass), as a file.
+
+### L23a3: the whole of homr in the browser (2026-12-20)
+
+homr 1.0.0 with `homr_patch.py` (as on the service) runs whole in one worker of a page with COOP and COEP
+(`crossOriginIsolated` true): its Python code in Pyodide 314.0.8 (Python 3.14, numpy 2.4.6, OpenCV 4.11.0.86, Pillow 12.2.0
+from Pyodide's distribution) and its models in onnxruntime-web 1.31.1, 4 threads. `onnxruntime.py` is the part of
+onnxruntime's Python API homr uses (sessions, `io_binding`, `OrtValue`); Python waits for each model with `run_sync`
+(JavaScript Promise Integration, Chrome 137 and newer); the decoder's cache stays in JavaScript. `--no-title`, no PDF: the
+page takes images; for a PDF, the pages pdfium drew on the run outside. `tools/leve/conversao/`: `homr-web/`,
+`homr-web-prepare.mjs`, `homr-web-measure.mjs`, `homr_web_compare.py`, `homr_int8.py`. This computer (Ryzen 7 7735HS),
+Chrome 159 headless, a new profile per run, served by `serve.mjs` (Brotli 11) on this machine.
+
+**Same note.** The 19 tests of L23d3's last run (outside: Python 3.12, onnxruntime 1.32, OpenCV 5.1), 25 pages. Without the
+`<!-- imgpos -->` comments (the position of each note in the image: half of them move 1 to 10 px), 13 MusicXML are the same;
+6 differ by a near tie (a `ppp` for a `pp`, a slur, a dynamic, a rest or a tied note of a second voice). The note by bar,
+pitch and duration (`evalxml.py`) is the same on 18; `metais` 99.3% instead of 99.4%, the same near tie as L23a's browser
+reading and the VPS (L23b). OpenCV 4.11 outside the browser gives `coral` byte for byte as 5.1: the differences are not
+OpenCV's version. 1 thread gives the same as 4.
+
+| test | pages | note, browser = Python | browser, 4 threads (models / Python part) |
+|---|---|---|---|
+| photos, 7 (sheet-music-photos) | 1 each | 98.5% to 100%, all the same | 65 to 82 s (43 to 59 / 13 to 19 s) |
+| scans of the same, 7 | 1 each | 96.4% to 100%, all the same | 65 to 82 s |
+| `coral`, `piano` (demos), `piano` photo simulated | 2 | 100%, 96.7%, 96.5% | 93, 119, 94 s |
+| `cordas`, `metais` | 4 | 100%; 99.3% (Python 99.4%) | 191, 165 s (137, 116 / 48, 42 s) |
+
+- Gallagher p1 photo: 82 s with 4 threads (segnet 15 s, encoder 9 s, decoder 33 s in 678 steps, Python 15 s), 127 s with
+  1. Before it, 3 to 4 s to start Pyodide and its packages and 4 s to make the sessions (files already here: no network
+  wait). Outside the browser here (16 threads) 30 to 48 s a page; the VPS 51 s for 2 pages (L23b).
+- Memory: Chrome's private memory (all its processes, sampled each 0.7 s), peak less before: 1.44 to 1.74 GB.
+  `measureUserAgentSpecificMemory` leaves the worker out (2 MB).
+- Download (Brotli 11, as served): Pyodide 20.1 MB (core 9.6 MB wasm and the stdlib, numpy, OpenCV, Pillow), onnxruntime-web
+  2.5 MB, homr's code 0.12 MB, the models 138.4 MB: 161.1 MB.
+
+**Smaller models (`homr_int8.py`).** Each weight of a Conv, Gemm or MatMul of 1024 values or more as 8-bit integers, a scale
+per output channel, a DequantizeLinear in front; the decoder is already 8-bit (homr's MatMulInteger) and stays. Files
+174.7 to 81.7 MB; served 138.4 to 61.9 MB; the page 161.1 to 84.6 MB. Time the same or a bit less (Gallagher p1 77 s, 4
+threads); memory the same. Note, Python with the int8 models against Python with the originals, all 19 tests: 11 MusicXML
+the same; the note changes on 5: metais 99.4 to 99.3%, piano 96.7 to 96.3%, piano photo simulated 96.5 to 96.7%, Gallagher
+scan p1 98.3 to 98.5%, Taint scan p2 100 to 99.5%. The browser with int8 against Python with int8,
+8 tests: the same note on 6, Taint scan p2 100% (Python 99.5%), piano photo simulated 96.5% (Python 96.7%).
+
+### L23h: MT3 against Basic Pitch (2026-12-20)
+
+MT3 (Google Magenta, the "mt3" multi-instrument checkpoint, Apache-2.0) in PyTorch by `kunato/mt3-pytorch` (its
+`pretrained/mt3.pth` is the official checkpoint converted; 46.9 M parameters, 176 MiB), with the spectrogram MT3 was
+trained with (ddsp's `compute_logmel`, in TensorFlow; copied into `mt3_run.py`, so ddsp and t5 are not installed),
+greedy decoding, CPU only, in `tools/leve/conversao/Dockerfile.mt3` (Python 3.10, torch 2.5.1+cpu, tensorflow-cpu 2.15.1,
+transformers 4.18.0; image 3.69 GB, deleted after). Basic Pitch 0.4.0 is L23e's run (`basicpitch_run.py`, its ONNX model,
+the notes the app gives). Same references and scorer as the analysis and L23e (`evalnotes.py`: same pitch, onset within
+50 ms; `evalbest.py`: 100 ms and the best delay), the four demos exported by the desktop app plus `mix` (`mix.py`: the
+piano and brass WAVs summed, 48.8 s, its reference both MIDIs). "Family" counts a note only if the General MIDI family
+(program // 8) is right too: what MT3 adds, one track per instrument. `mt3_compare.py` writes it all.
+
+| audio | Basic Pitch P / R / F1 (best delay) | MT3 P / R / F1 (best delay) | MT3 family F1 | MT3 programs |
+|---|---|---|---|---|
+| `piano`, 139.5 s | 75.0 / 90.9 / 82.2% (83.2%) | 97.4 / 92.3 / 94.8% (95.0%) | 94.8% | 0 |
+| `coral`, SATB, 41.2 s | 1.7 / 3.4 / 2.3% (33.9%) | 92.0 / 86.9 / 89.4% (89.4%) | n/a (1) | 52 (choir) |
+| `cordas`, quartet, 85.9 s | 57.4 / 62.0 / 59.6% (84.9%) | 87.7 / 92.9 / 90.2% (90.4%) | 73.5% | 40, 41, 42 and 5 more |
+| `metais`, brass, 48.8 s | 56.9 / 53.9 / 55.4% (76.1%) | 48.8 / 58.3 / 53.1% (53.8%) | 40.6% | 13, of them 56, 57 |
+| `mix`, piano + brass, 48.8 s | 59.7 / 44.3 / 50.9% (65.7%) | 54.8 / 57.2 / 56.0% (57.3%) | 37.5% | 13 |
+
+(1) The app's MIDI gives the four voices programs 11, 57, 71 and 85, so the family measure does not apply.
+Transkun (piano only, on the VPS) gives `piano` 98.3% (L23b). Basic Pitch's best delay is 60 to 80 ms (300 ms on `coral`);
+MT3's is within 60 ms either way and changes little: its onsets are where the app's are.
+
+Time and memory of MT3 (seconds for the audio; one process per audio, peak resident memory of that process with the
+model and TensorFlow; greedy decoding gives the same MIDI with 2 and 16 threads, checked on `coral` and `metais`):
+
+| audio | this PC, 16 threads | `--cpus=2 --memory=8g`, 2 threads | `--cpus=1.5 --memory=3g` (the service's limits), 2 threads |
+|---|---|---|---|
+| `piano` | 78.8 s (0.56x) | | 63.8 s (0.46x) |
+| `coral` | 30.5 s (0.74x) | 27.1 s (0.66x) | |
+| `cordas` | 118.1 s (1.38x) | | 75.7 s (0.88x) |
+| `metais` | 96.0 s (1.97x) | 48.8 s (1.00x) | |
+| `mix` | 97.7 s (2.00x) | | 103.1 s (2.11x) |
+
+- Peak 1246 to 1307 MB; loading the model 1.7 to 6 s. The time follows the number of notes (one token each, decoded one
+  at a time per 2.048 s segment), not the length: 0.46 to 2.1 minutes per minute of audio with the service's limits.
+  More threads are slower (small matrices). Transkun on the VPS took 1.70x and in this local 2-CPU Docker 2.3x, so the
+  VPS should be about as fast as the local runs above.
+- Basic Pitch, for the same audios: 0.8 to 2.7 s outside the browser here (16 threads), 0.06 to 0.07x in the app's
+  worker (L23e), 0.34x in a 2-CPU Docker (analysis); 0.1 MB of model plus ORT's 2.45 MB wasm, on the device.
+- Weights: fp32 187.8 MB, fp16 93.9 MB (86.7 MB zlib), 8-bit per channel 46.9 MB (43.1 MB zlib). In the browser (not
+  done): the log-mel in JavaScript, the encoder and a decoder with its cache exported to ONNX, about 45 MB to download
+  with 8-bit weights on top of ORT, and a token-by-token decoder in wasm, several times slower than here.
+- Licences: `magenta/mt3` (code, and the checkpoints it publishes) Apache-2.0; `kunato/mt3-pytorch` has no licence
+  file; `gudgud96/MR-MT3` (MIT) builds on it (its `inference.py` and `contrib/` are kunato's, changed) and points to the same `mt3.pth` by hash (its LFS copy is
+  gone; kunato's serves it). YourMT3 (GPL-3.0,
+  weights' licence not stated) and MuScriptor (weights CC BY-NC 4.0) were not run.
+
+### L23h2: MT3 on the service, for all audio that is not piano (2026-12-21)
+
+**The log-mel without TensorFlow** (`tools/leve/conversao/servico/mt3_logmel.py`, numpy: TensorFlow's periodic Hann
+window, `pad_end` framing, FFT 2048, hop 128, its HTK mel matrix 512 x 1025 from 20 to 7600 Hz built the way `mel_ops`
+builds it in float32, and `log(max(x, 1e-5))`), against ddsp's `compute_logmel` (TensorFlow 2.15.1, L23h) on the same
+audio read the same way (ffmpeg to float WAV, then `librosa.load` at 16 kHz: equal to L23h's read), value by value, every
+segment of 256 frames (`mt3_logmel_compare.py`, in `Dockerfile.mt3`; MR-MT3's code at 826ea84 with the same weights):
+
+| audio | values | largest difference (where: the values) | above 1e-3 | notes, ddsp / numpy | the same notes |
+|---|---|---|---|---|---|
+| `piano` | 8.93 M | 0.0118 (bin 482: -10.110 / -10.122) | 7076 | 534 / 534 | yes |
+| `coral` | 2.64 M | 0.0061 (bin 20: -11.610 / -11.616) | 3 | 137 / 137 | yes |
+| `cordas` | 5.50 M | 0.00084 | 0 | 968 / 968 | yes |
+| `metais` | 3.13 M | 0.0027 (bin 509: -5.927 / -5.924) | 16 | 524 / 524 | yes |
+| `mix` | 3.13 M | 0.0028 (bin 509: -6.485 / -6.488) | 9 | 613 / 613 | yes |
+
+The mel matrix differs from TensorFlow's by 9.1e-5 at most and the window by 6e-8: the largest log differences are in
+quiet bins and in the top bins and change no token. With either log-mel the MIDI
+files are byte for byte L23h's (`.cache/conversao/mt3/out`), so the F1 of L23h stands: piano 94.8%, coral 89.4%, cordas
+90.2%, metais 53.1%, mix 56.0% (`mt3_compare.py --l23h2`).
+
+**Instruments made up** (MT3 gives 13 programs on `metais` and `mix`). `merge_programs` in `servico/mt3_run.py`: a
+program with fewer than 0.2 of the notes of the biggest goes to a kept program of its General MIDI family, else to the
+kept one nearest in median pitch; in the families that are one instrument played another way (pianos, organs, guitars,
+basses, synth leads and pads) all go to the biggest; and each program is one track (note_seq made a track per MT3
+instrument number: 13 tracks for 5 programs in the mix), same-pitch overlaps cut, no track names. Thresholds tried on
+L23h's MIDI (tracks, family F1):
+
+| | piano | coral | cordas | metais | mix |
+|---|---|---|---|---|---|
+| MT3 as it is | 1, 94.8% | 1 | 8, 73.5% | 13, 40.6% | 13, 37.5% |
+| 0.05 | 1 | 1 | 4, 76.5% | 7, 41.4% | 8, 37.6% |
+| 0.10 | 1 | 1 | 4, 76.5% | 5, 41.4% | 6, 37.6% |
+| 0.15 | 1 | 1 | 4, 76.5% | 3, 53.1% | 6, 37.6% |
+| 0.20 (chosen) to 0.30 | 1 | 1 | 4, 76.5% | 3, 53.1% | 5, 41.3% |
+
+With the tracks and overlaps tidied: onset F1 piano 94.8%, coral 89.4%, cordas 90.2%, metais 53.5%, mix 56.8%;
+family F1 cordas 76.5% (violin, viola, cello, string ensemble), metais 53.5% (trumpet, trombone, brass section), mix 42.0%
+(piano, strings, trumpet, trombone, brass section).
+
+**On the VPS** (`prova.mjs mt3`, through Cloudflare; MT3 in the service's image: MR-MT3 826ea84, Python 3.10 by uv,
+torch 2.5.1+cpu, no TensorFlow; 2 threads, `nice 19`, container 1.5 CPU and 3 GB):
+
+| audio | MT3 alone | x audio | estimate | peak of MT3 | container peak | VPS available, least | onset F1 | same notes as here (5 ms) |
+|---|---|---|---|---|---|---|---|---|
+| `piano`, 139.5 s | 115.1 s | 0.83 | 294 s | 971 MB | 1452 MB | 2689 MB | 94.8% | 534 of 534 |
+| `coral`, 41.3 s | 56.6 s | 1.37 | 98 s | 932 MB | 1388 MB | 2826 MB | 89.4% | 137 of 137 |
+| `cordas`, 85.9 s | 124.2 s | 1.45 | 187 s | 966 MB | 1471 MB | 2772 MB | 90.3% | 966 of 967 |
+| `metais`, 48.8 s | 109.7 s | 2.25 | 113 s | 955 MB | 1456 MB | 2812 MB | 53.5% | 516 of 520 |
+| `mix`, 48.8 s | 108.4 s | 2.22 | 113 s | 977 MB | 1388 MB | 2790 MB | 56.8% | 594 of 596 |
+
+"Same notes as here" is against MT3 run here with the same log-mel, merged by a copy of the service's merge working on
+the MIDI's rounded times: the few notes apart are same-pitch overlaps cut a tick differently. Without TensorFlow MT3's
+peak fell from 1246-1307 MB (L23h) to 932-977 MB. The estimate is 15 s + 2 s per second of audio (`MT3_FACTOR`).
+
+**Beside a photo** (`prova.mjs junto`: a real photo, `own-taint-so-honey-taint-so-p2/photos/01.jpg`, while MT3 converts
+`cordas`). The score lane (homr, Audiveris) and the audio lane (Transkun, MT3) each run one at a time, side by side
+when their memory fits (homr 1600 + MT3 1300 MB of 2900; homr and Transkun, 1600 + 1600, never together):
+
+| | photo, sent to score open | homr | MT3 `cordas` | container peak | VPS available, least |
+|---|---|---|---|---|---|
+| alone | 34.3 s | 31.8 s | 124.2 s | 1479 MB (photo) | 2530 MB |
+| together | 42.4 s (started after 1 s) | 37.5 s | 157.9 s | 2085 MB | 1853 MB |
+
+Before, one conversion at a time, the photo would have waited for MT3 (about 124 s) before its 34 s.
+
+**Through the app** (`tools/leve/conversao/mt3-app-measure.mjs`, `dist-leve/` at 127.0.0.1:4174 against
+`https://converter.melodraft.com`, Chrome 1600 x 1000): `cordas.wav` (28.9 MB, 85.9 s) from Convert to the open tab
+130.8 s, 4 staves (violin, viola, cello, strings), 6 pages; `coral.wav` (13.9 MB, 41.3 s) 55.8 s, 1 staff (voice). The
+app polls the job every 3 s, so no request waits for the conversion: Cloudflare's 100 s limit does not apply.
+
+**App weight** (`npm run build:leve`, `measure-app.mjs`, `triumph.mscz`): 3.76 MB and 49 requests before and after,
+app 314.8 / 314.7 KB (the dialog is loaded only when used). No longer in the build: `basic-pitch-nmp.onnx` (230 KB, 107 KB
+Brotli), `basicPitch.worker.js` (79 KB, 23 KB) and `ort-wasm-simd-threaded.wasm` (14.8 MB, 2.39 MB Brotli), which the
+first audio conversion downloaded. The dialog's chunk went from 105.4 to 104.8 KB.
+
+### L23k: audio that is not piano, by the numbers (2026-12-21)
+
+**(c) The notes on the beat** (`servico/mt3_run.py`: `find_beats`, librosa's `beat_track` on the 16 kHz audio MT3 reads;
+`on_beats`, each beat a quarter, every note start and end to the nearest eighth, one tempo, the median beat). The VPS's
+MT3 MIDI through the engine's MIDI importer to MusicXML (`l23k-midi2xml.mjs`), `evalxml.py` against the desktop app's
+MusicXML; pitch in the right measure / pitch and duration in the right measure / pitch in the whole piece:
+
+| | piano | coral | cordas | metais | mean |
+|---|---|---|---|---|---|
+| MT3 at 120 BPM (before) | 20.2 / 9.1 / 44.1 | 47.7 / 17.8 / 84.8 | 20.3 / 5.0 / 92.3 | 16.0 / 6.1 / 61.9 | 26.1 / 9.5 / 70.8 |
+| eighths at 120 BPM, no beats (control) | 20.3 / 10.2 / 44.3 | 47.7 / 17.8 / 84.8 | 37.0 / 7.4 / 93.0 | 27.0 / 11.6 / 67.4 | 33.0 / 11.8 / 72.4 |
+| beats, sixteenths | 18.0 / 4.0 / 38.0 | 70.3 / 9.2 / 75.5 | 27.9 / 14.4 / 79.4 | 31.1 / 9.5 / 57.6 | 36.8 / 9.3 / 62.6 |
+| beats, eighths (chosen) | 19.5 / 11.1 / 44.8 | 81.7 / 34.9 / 89.3 | 28.5 / 5.7 / 92.3 | 33.1 / 20.1 / 66.1 | 40.7 / 18.0 / 73.1 |
+
+Measures written: piano 69 (36 in the reference), coral 17 (17), cordas 59 (29), metais 32 (27). With a tempo change at
+each beat the importer wrote a tempo marking at each (138 in `cordas`). The beats at 22050 Hz gave 42.3% (close). The VPS
+gave the same (coral byte for byte). Finding the beats: under 0.5 s once librosa's numba code is compiled.
+
+**numba's cache.** In the service each MT3 run compiled librosa's numba code again in the job's home (deleted after):
+in a 1.5-CPU container 14.7 s to read the audio and 9.5 s to find the beats; with `/opt/numba-cache` compiled when the
+image is built, 1.9 s and 1.8 s. On the VPS after publishing: coral (41.3 s) 47.4 s (L23h2: 56.6 s), cordas (85.9 s)
+91.1 s (124.2 s); MT3's peak 845 and 860 MB (932 and 966).
+
+**(a) Demucs before MT3** (Demucs 4.0.1 `htdemucs`; MT3 on each part not 30 dB under the whole, drums left out; the notes
+together, merged as the service merges; `Dockerfile.l23k`, `l23k_demucs.py`, `l23k_compare.py`; container 1.5 CPU, 3 GB).
+Onset F1 (50 ms), MT3 / Demucs then MT3, and Demucs' seconds: piano (139.5 s) 94.8 / 94.3, 183 s; coral 89.4 / 89.4, 50 s;
+cordas 90.2 / 88.0, 97 s; metais 53.1 / 52.2, 54 s; mix (piano and brass) 56.0 / 53.3, 61 s; coralcordas (choir and
+strings, 41.2 s, `l23k_mix.py`) 70.4 / 68.2, 47 s. Peak 2294 MB (MT3 alone 947 MB). Not used.
+
+**(b) Recorded solo voice**: vocadito (40 excerpts, 7 languages, two annotators; CC BY 4.0, zenodo.org/records/5578807),
+`l23k_voz.py` (pitch within 50 cents, onset within 50 ms; mean of the two annotators; then 100 ms): MT3 19.1% (23.4%),
+its notes on piano, synths and others; Basic Pitch 0.4.0 49.1% (59.9%); Basic Pitch with one note at a time 49.5%
+(60.5%). MT3 ran 559 s for the 817 s of audio (here, 1.5 CPU). Moving voice to Basic Pitch is item L23k2.
+
+### L23o: the notes to check, and whether the marks hold the errors (2026-12-21)
+
+A note is wrong when the truth has no such note (homr: same place in the bar and pitch; audio: same pitch, onset within
+50 ms). "Holds": share of the errors that are marked. Limits chosen on set A, then run on set B. AUC: .5 is chance.
+
+| model | set | notes | wrong | AUC | marked | holds | wrong in marked / others |
+|---|---|---|---|---|---|---|---|
+| homr, `sure` < 800 | A | 7368 | 164 | .832 | 250 (3.4%) | 60% | 39% / 0.9% |
+| homr | B | 9703 | 130 | .717 | 340 (3.5%) | 19% | 7% / 1.1% |
+| Transkun, < 980 | A | 4911 | 52 | .941 | 83 (1.7%) | 58% | 36% / 0.5% |
+| Transkun | B | 5036 | 27 | .950 | 91 (1.8%) | 78% | 23% / 0.1% |
+| MT3, min(time, pitch) < .5 (not used) | demos | 2242 | 682 | .718 | 256 (11.4%) | 21% | 55% / 27% |
+| MT3 (not used) | A | 5489 | 2002 | .623 | 437 (8.0%) | 13% | 57% / 35% |
+| Basic Pitch, onset < .4 (not used) | vocadito 1-20 | 1033 | 28.1% | .687 | 20% | 31% | 43% / 24% |
+| Basic Pitch (not used) | vocadito 21-40 | 1031 | 30.5% | .677 | 15.8% | 18% | 36% / 30% |
+
+homr by kind of page, A: photo 10 wrong of 1934, 10% held; scan 28 wrong, 21%; dim 79 wrong, 81%; small 47 wrong, 57%.
+B: clean 59 wrong of 4838, 19% held (8% / 1.0%); degraded 71 of 4865, 20% (7% / 1.2%). Three passages of B (a wrong
+clef in `goldberg83_clean` and `metais1_deg`; a chord too many, repeated in five bars, in `Dawn1_deg`) are 59 of the 130 errors, 3 of them marked; without them (a
+split made after seeing the results) 71 wrong, 31% held, 7% / 0.5%, AUC .777. MT3 was not run on set B: A had settled it.
+Transkun by kind: A clean 4 wrong of 2435, poor 48 of 2476; B clean 1 of 2508, poor 26 of 2528.
+
+**The clock of the test audio.** First measured with one delay per recording, Transkun had 14.5% (A clean) and 15.7% (A
+poor) wrong and AUC .60. The offset to the reference grows in a line with time (`m68_09`: 9 ms at 0 s, 153 ms at 38 s,
+interquartile range 4 to 8 ms; `quartet_01`: -274 ms at 58 s): the synthesizer rounds the tempo. The tables above fit a
+delay (within 100 ms) and a rate (within 0.8%) to each recording; MT3 on A went from 44.6% to 36.5% wrong, demos 30.4%.
+
+**Transkun's confidence**: the marginal of its semi-CRF for a note of the key to start within two frames (46 ms);
+`start_marginals` equals the gradient of the package's `computeLogZ` to 4e-14 on random scores. `demo_piano` (139.5 s of
+audio, this computer, twice): 68.8 and 69.4 s before, 81.1 and 82.2 s now; peak 1756 and 1757 MB; the same MIDI apart
+from the events. The app's import of it with and without the events gives the same MusicXML.
+
+**The divisions of the original** (L23n's marks), against the barlines found in the rendered PDF, in staff spaces, median
+distance before / now: metais 2.92 / 0.73 (20 divisions; over one space 18 / 8), coral 1.23 / 0.33 (14; 10 / 2), cordas
+0.54 / 0.55 (22; 6 / 5), piano 2.67 / 1.14 (26; 17 / 18).
+
+
+### L29: a page loaded while a new version is being published (2026-12-23)
+
+Windows 11, Chromium 156, Firefox 157 and WebKit 27.2 of Playwright 1.64.1. "Before" is the build of `0d7a624`, "after"
+the one of this item, both served with the headers of their own `_headers`.
+
+**Reproduced** (`tests/e2e/levePublish.spec.ts`, its first 14 tests, run on both builds). The server answers 404 for 4 s to
+one file, or for 9 s to every file of the version:
+
+| not there | before | after |
+|---|---|---|
+| the entry script; a script it imports; the app's script; a script the app's imports | blank page, never opens | opens |
+| the style sheet | opens with no style | opens |
+| the worker's script; the engine's worker; the list of the data; the engine's JavaScript; the engine | the engine "failed", nothing opens | opens |
+| a data file of the engine's start | opens | opens |
+| the whole version: Chromium, Firefox, WebKit | blank page, never opens | opens |
+
+**The live site** (`app.melodraft.com`, 2026-12-23): 404 with `cache-control: no-store` for a missing file under `assets/`,
+`homr/`, `engine/`, `res/`, `v/` and elsewhere. The query string is not part of a file's address there: `?v=` with any
+value gives the file of the version that is live.
+
+**What a browser keeps of a module that failed**: a second `import()` of the same address, in the same page or worker, does
+not ask again in WebKit, in Chromium before 156 and in Firefox before 155. `fetch` and then `import()` downloads the file
+once in Chromium, in Firefox and in WebKit with a profile, and twice in a private WebKit window.
+
+**What a browser does with downloads when the page begins to be left**, while it still shows and the next one has not
+answered (3 s here):
+
+| | on their way | asked for after that | says so |
+|---|---|---|---|
+| Chromium | go on, and fail as the page goes | come | `beforeunload` |
+| Firefox | fail at once | come | `beforeunload` |
+| WebKit | fail at once | fail at once, `data:` and `blob:` too | `beforeunload`; on an iPhone nothing (MDN's data) |
+
+With the first form of the guard, Firefox loaded the app's page again in the place of the address someone was going to.
+
+**What a normal visit costs.** Interleaved, medians (lowest-highest), KB in Brotli:
+
+| visit, network | build | first paint, ms | texts, ms | engine ready, ms | requests | KB |
+|---|---|---|---|---|---|---|
+| first, none, 40 rounds | before | 112 (68-168) | 223 (147-396) | 897 (639-1436) | 35 | 2621.1 |
+| | after | 112 (76-184) | 220 (179-409) | 894 (707-1583) | 35-36 | 2627.6 |
+| next, none, 40 rounds | before | 96 (56-148) | 189 (120-277) | 829 (561-1306) | 2 | 0 |
+| | after | 84 (52-160) | 200 (123-391) | 869 (605-1263) | 1 | 0 |
+| first, fast 4G, 7 rounds | before | 484 (476-492) | 712 (696-726) | 4482 (4466-4643) | 35 | 2621.1 |
+| | after | 496 (480-520) | 722 (718-780) | 4515 (4467-4606) | 36 | 2628.2 |
+| next, fast 4G, 7 rounds | before | 248 (240-272) | 313 (304-379) | 1022 (951-1114) | 2 | 0 |
+| | after | 248 (240-288) | 322 (305-382) | 804 (747-1011) | 1 | 0 |
+
+The request more is `autosave.js` (594 bytes), taken early so that a page left open can keep a copy of the changes; the one
+less is the list of the data, no longer asked for at each start.
+
+**What a piece opened later costs.** Each is fetched and then imported from the browser's cache. The Properties panel opened
+for the first time, with a string tunings selected (`strings-base.mscz`, no throttling, 25 new visits a run, two runs of
+each build in turns): from the click to its section, 192 and 198 ms before, 178 and 178 after; the first key pressed after
+the click is handled 158 and 167 ms after it before, 54 and 55 after. The server counts every file once in Chromium, in
+Firefox and in WebKit with a profile, for a visit that opens a score and Preferences and writes a PDF. (Until the item's last
+change WebKit took three files of the PDF twice, 27 KB before compression: two pieces that share them are asked for together.)
+
+`measure-app.mjs` with `triumph.mscz` (the runs after in turns with four of the ones before): 3.76 MB and 49 requests
+before, 3.77 MB and 50 after (the app 315.1 and 322.6 KB, the engine 2.27 MB, the data 1.18 MB in both).
+
+| network | build | ready + first page, s | memory, MB | after a collection, MB |
+|---|---|---|---|---|
+| fast 4G | before, 5 runs | 7.19-7.86 | 188-192 | 164-168 |
+| | after, 3 runs | 6.75, 7.97, 7.81 | 192, 192, 191 | 167, 167, 167 |
+| none | before, 4 runs | 2.2-4.55 | 177-181 | 154-159 |
+| | after, 2 runs | 3.83, 2.89 | 182, 183 | 157, 159 |
+
+(The times above are from before the item's last two changes, which add 0.3 KB and touch neither the start nor the opening of a
+score. On the final build: 3.77 MB, 50 requests, 188-193 MB, 166-170 after a collection, against 189-191 and 164-167 before,
+with the computer busy.)
+
+**With every core busy.** The antivirus of this computer puts a script of its own at the top of each page, and with the
+processor full it now and then holds all of a browser's traffic: the page's scripts, its pictures and its own script stop
+together, and go on together. Firefox started anew each time with a new profile, 13 busy processes on 16 cores, the two
+builds in turns, 9 starts of each, to the app running:
+
+| build | median, ms | starts that took over 2 s |
+|---|---|---|
+| before | 1027 | 5.4 s, 38.4 s |
+| after | 1075 | 13.1 s, one not there after 45 s |
+
+The guard's script inside the page gives the antivirus no more to do. Its processor time for each page, medians of 9 with
+the computer quiet: 78 ms for the page before and 62 with the script added to it, 47 for the page after and 78 with the
+script taken out.
+
+### L31: copista against homr (2026-12-23)
+
+Two readers of the same 116 pages, against the same references, with the same count (`tools/leve/conversao/leitores_eval.py`):
+homr 1.0.0 with today's `homr_patch.py`, and copista 1.3.4 (`copisteria` commit `9d7583ff`, weights `copista-28m`
+`44464d11`), in containers without a network. "Reading" is the F1 of the notes (pitch and length) wherever the reader put
+them, each note read counted once; "in place", `evalxml.py`'s, with every measure at its own number. "Bad" is under 60, by the
+reading and by the aligned measures (L23o3). The last columns: pages with the clefs, the key, the meter (of those that print one) and the system right.
+
+| set | pages | homr, reading / in place | copista, homr's prepared page | copista, the photo as it is (pages) | copista better, same, worse | bad: homr | bad: copista | homr: clefs, keys, meter, system | copista |
+|---|---|---|---|---|---|---|---|---|---|
+| Clean PDF | 20 | 97.8 / 97.8 | 97.6 / 94.1 | 96.9 / 93.4 (20) | 5, 2, 13 | 0 / 0 | 0 / 0 | 20, 19, 10 of 11, 20 | 20, 18, 10 of 11, 20 |
+| PDF made to look scanned | 12 | 96.9 / 96.9 | 90.7 / 70.9 | 91.9 / 69.9 (12) | 3, 0, 9 | 0 / 0 | 1 / 1 | 12, 12, 6 of 6, 12 | 9, 9, 5 of 6, 8 |
+| Scan | 7 | 98.8 / 98.8 | 96.5 / 95.2 | 95.9 / 94.1 (5) | 0, 0, 7 | 0 / 0 | 0 / 0 | 7, 7, 2 of 2, 7 | 7, 7, 2 of 2, 7 |
+| Photo | 7 | 99.7 / 99.7 | 97.4 / 77.3 | 97.3 / 74.7 (7) | 0, 1, 6 | 0 / 0 | 0 / 0 | 7, 7, 2 of 2, 7 | 3, 3, 2 of 2, 3 |
+| Photo, the user's lesson book | 14 | 99.4 / 99.4 | 90.8 / 54.7 | 60.7 / 25.6 (12) | 1, 1, 12 | 0 / 0 | 0 / 4 | 14, 14, 14 of 14, 14 | 7, 5, 12 of 14, 6 |
+| Photo, the user's two hymn books | 5 | 99.3 / 48.5 | 86.8 / 45.5 | 69.2 / 41.6 (5) | 0, 0, 5 | 0 / 3 | 0 / 1 | 2, 2, 5 of 5, 2 | 0, 0, 5 of 5, 0 |
+| Photo of a screen (2 real) | 22 | 97.8 / 97.8 | 96.4 / 88.8 | 96.7 / 80.8 (5) | 6, 1, 15 | 0 / 0 | 0 / 0 | 22, 22, 8 of 8, 22 | 22, 19, 7 of 8, 22 |
+| In shadow (simulated) | 7 | 86.3 / 86.0 | 95.0 / 77.5 | 97.7 / 83.8 (7) | 6, 0, 1 | 0 / 0 | 0 / 0 | 7, 7, 2 of 2, 5 | 4, 4, 2 of 2, 4 |
+| Bent or tilted (simulated) | 12 | 83.1 / 83.1 | 77.3 / 62.1 | 57.4 / 18.0 (3) | 0, 2, 10 | 2 / 2 | 2 / 2 | 10, 10, 3 of 4, 10 | 6, 6, 3 of 4, 6 |
+| One photo, 10 ways (simulated) | 10 | 91.3 / 81.5 | 77.7 / 33.8 | 68.6 / 17.3 (10) | 1, 0, 9 | 1 / 1 | 1 / 3 | 10, 9, 9 of 10, 9 | 6, 6, 10 of 10, 4 |
+| All | 116 | 95.4 / 92.3 | 91.3 / 73.4 | 84.9 / 63.2 (86) | 22, 7, 87 | 3 / 6 | 4 / 11 | 111, 109, 61 of 64, 108 | 84, 77, 58 of 64, 80 |
+
+On the 86 pages read both ways homr has 96.6 / 92.5 and copista, prepared, 92.1 / 71.3. The lesson book's photos have EXIF
+turns: copista's runner applies them; its own command doesn't.
+
+**A probe of homr's own repair** (15 pages; the light evened before homr begins, and no turning on its side; reading / in place):
+
+| pages | homr | homr, light evened | copista |
+|---|---|---|---|
+| the 7 in shadow | 86.3 / 86.0 | 99.7 / 99.7 | 95.0 / 77.5 |
+| the lesson page made 35% as bright | 38.9 / 8.2 | 100 / 100 | 94.6 / 43.7 |
+| the same with a hard shadow | 97.6 / 29.9 | 99.1 / 99.1 | 77.7 / 6.0 |
+| the same, shaken | 82.7 / 82.7 | 82.7 / 82.7 | 50.6 / 28.3 |
+| the 2 pages at 10 degrees which give 0 | 0 / 0 | 99.2 / 99.2 | 0 / 0 |
+| 2 good photos, 1 hymn page | 99.5 / 99.5 | 99.5 / 99.5 | 89.9 / 51.4 |
+
+The evening: the paper's brightness (the largest of the three channels at 400 pixels, dilated by 13, blurred by 8), and a gain of
+225 over it, from 1 to 6; only where its 95th percentile is under 150 or its 10th under 55% of that.
+
+**Both together**, rules written on the first 44 pages and measured on the other 72 (notes right, F1 over each group's notes):
+
+| rule | clean PDF, 8 pages which made it | clean PDF, 12 others | all the 72 others |
+|---|---|---|---|
+| homr alone | 97.70 | 97.12 | 94.34 |
+| homr's measure doesn't add up and copista's does: copista's | 98.80 | 97.12 (never used) | 94.91 (the dark pages) |
+| the best choice of each measure, knowing the answer | 99.75 | 99.40 | 96.80 |
+
+**Copista as a check on homr:** measures of a staff which homr has wrong and right, and how many of each are pointed at.
+
+| pages | wrong: all, copista differs, ring under 800 | right: all, copista differs, ring under 800 |
+|---|---|---|
+| clean PDF, 20 | 24, 22, 9 | 603, 47, 39 |
+| screen, 22 | 30, 29, 20 | 710, 52, 75 |
+| scans and PDFs made to look scanned, 19 | 35, 34, 18 | 740, 82, 53 |
+| real photos, 26 | 28, 25, 16 | 1481, 377, 107 |
+| simulated photos, 29 | 85, 80, 67 | 1117, 250, 144 |
+
+**Marks in the right measure** (right / printed / written; 20 clean PDFs, then 22 screens):
+
+| | homr | copista | homr, screen | copista, screen |
+|---|---|---|---|---|
+| dynamics | 76 / 128 / 89 | 115 / 128 / 126 | 31 / 175 / 63 | 146 / 175 / 173 |
+| hairpins | 0 / 85 / 0 | 83 / 85 / 84 | 0 / 98 / 0 | 97 / 98 / 97 |
+| articulations | 53 / 99 / 56 | 95 / 99 / 95 | 119 / 188 / 120 | 180 / 188 / 180 |
+| slurs | 83 / 84 / 94 | 81 / 84 / 93 | 32 / 32 / 37 | 30 / 32 / 44 |
+
+**Time and memory** (a container with 7.5 processors as in `compose.yml`, 4 GB and 2 threads; a process per page, nothing else
+running; six pages: two PDFs, two photos, one of the lesson book, one hymn page): homr 27.0 to 43.5 s, mean 32.9, peak 1399 to
+1426 MB; copista 28m 29.6 to 45.1 s, mean 39.7, peak 1151 to 1278 MB; copista 2m 11.1 to 13.3 s, mean 12.0, peak 616 to 686 MB.
+On five of the six (the sixth lies on its side for copista's own command) the 2m reads 98.3, 93.1, 96.7, 92.9 and 79.0; the 28m
+98.3, 96.1, 97.4, 98.6 and 83.2; homr 100, 100, 99.3, 100 and 100.
+
+**The independent check** (another agent, its own parser and scorer, the first 44 pages; reading, homr / copista prepared /
+copista as it is): 98.2 / 92.4 / 84.4, against 98.4 / 92.2 / 84.7 here, and the same in place within 0.8 on every page. It found
+that the scorer's first version counted a note read twice (for two staves, or for a repeat), mostly in copista's favor, and six
+printed notes missing from the references of two pages; both are mended in the numbers above. In about 40 places where a
+reader and the reference differ, looked at on the page, and in two whole systems of each hymn book, the reference was right.
+
+### L32: where a system ends (2026-12-24)
+
+The rule: `between_systems` in `tools/leve/conversao/servico/homr_patch.py`; what it does and why: `docs/LEVE-REGISTRO.md`, L32.
+Every page's staffs, pairs and the model's three probabilities were recorded once, and the systems compared before and after.
+
+| set | pages | pages whose systems change | right before | right after | cuts at a wrong place |
+|---|---|---|---|---|---|
+| L31's 116 pages | 116 | 3 (one hymnal's photos) | not counted | the 3 right | 0 |
+| L23x's names and systems | 51 | 0 | not counted | not counted | 0 |
+| made here, 1 (seed 32; the rule was made with it) | 72 | 4 | 66 | 70 | 0 |
+| made here, 2 (seed 33; its bar line part was made with it) | 120 | 10 | 106 | 114 | 0 |
+| made here, 3 (seed 34; seen only with the rule done) | 70 | 7 | 52 | 59 | 0 |
+
+The ink between two staffs joined rightly is 1.00 of the way, between two systems 0.76 at most. Nine of the unchanged pages
+(clean, damaged, bent, a photo, the lesson book) read whole again: the same file, byte by byte.
+
+The 21 pages made here that change, read whole (notes right, in %: reading / in place, `leitores_eval.py`):
+
+| page | staves of each system | before | after | notes before | notes after |
+|---|---|---|---|---|---|
+| 1/five3_photo | 5, 5, 5 | 10, 5 | 5, 5, 5 | 91.2 / 8.2 | 100.0 / 100.0 |
+| 1/hidden1_photo | 3, 2, 2, 2, 2, 2 | 7, 6 | 3, 2, 2, 2, 2, 2 | 82.1 / 26.2 | 91.3 / 13.0 |
+| 1/hidden1_scan | 3, 2, 2, 2, 2, 2 | 7, 6 | 3, 2, 2, 2, 2, 2 | 83.0 / 17.5 | 91.3 / 6.1 |
+| 1/three5_photo | 3, 3, 3, 3 | 6, 6 | 3, 3, 3, 3 | 100.0 / 30.5 | 100.0 / 100.0 |
+| 2/five1_photo | 5, 5, 5 | 15 | 5, 5, 5 | 84.1 / 33.9 | 100.0 / 100.0 |
+| 2/five7_photo | 5, 5, 5 | 10, 5 | 5, 5, 5 | 96.2 / 9.9 | 100.0 / 100.0 |
+| 2/five7_scan | 5, 5, 5 | 10, 5 | 5, 5, 5 | 91.1 / 9.9 | 99.5 / 99.5 |
+| 2/hidden10_photo | 4, 4, 3, 2 | 11, 2 | 4, 4, 3, 2 | 83.6 / 13.8 | 100.0 / 11.5 |
+| 2/hidden10_scan | 4, 4, 3, 2 | 8, 3, 2 | 4, 4, 3, 2 | 91.6 / 12.6 | 100.0 / 11.5 |
+| 2/hidden2_photo | 4, 1, 3, 2 | 5, 5 | 4, 4, 2 | 99.7 / 18.2 | 100.0 / 50.0 |
+| 2/hidden2_scan | 4, 1, 3, 2 | 5, 5 | 4, 4, 2 | 100.0 / 41.8 | 100.0 / 50.0 |
+| 2/two4_photo | 2, 2, 2, 2, 2, 2 | 4, 4, 4 | 2, 2, 2, 2, 2, 2 | 72.2 / 24.7 | 73.2 / 72.2 |
+| 2/two4_scan | 2, 2, 2, 2, 2, 2 | 4, 4, 4 | 2, 2, 2, 2, 2, 2 | 80.4 / 24.7 | 81.4 / 80.4 |
+| 3/four10_photo | 4, 4, 4 | 8, 4 | 4, 4, 4 | 92.1 / 14.6 | 100.0 / 100.0 |
+| 3/four7_photo | 4, 4, 4, 4 | 4, 8, 4 | 4, 4, 4, 4 | 100.0 / 11.0 | 100.0 / 100.0 |
+| 3/hidden5_photo | 3, 3, 3, 3, 1, 3 | 3, 3, 7, 3 | 3, 3, 3, 3, 1, 3 | 100.0 / 60.7 | 100.0 / 100.0 |
+| 3/three10_photo | 3, 3, 3, 3 | 3, 9 | 3, 3, 3, 3 | 100.0 / 19.6 | 100.0 / 100.0 |
+| 3/three3_photo | 3, 3, 3, 3 | 9, 3 | 3, 3, 3, 3 | 86.8 / 15.2 | 100.0 / 100.0 |
+| 3/three7_photo | 3, 3, 3, 3 | 9, 3 | 3, 3, 3, 3 | 100.0 / 12.4 | 100.0 / 100.0 |
+| 3/two7_photo | 2, 2, 2, 2, 2 | 10 | 2, 2, 2, 2, 2 | 83.1 / 18.4 | 100.0 / 100.0 |
+| 2/five1_scan | 5, 5, 5 | 15 | 5, 5, 5 | 89.4 / 33.8 | 100.0 / 100.0 |
+| mean | | | | 90.8 / 21.8 | 97.0 / 75.9 |
+
+1/hidden1 and 2/hidden10 have their systems right now, but homr can't tell which staff each smaller system lacks and reads
+every staff in line (item L32b): in place they lose 1 to 13 points, out of 13 to 26. 2/hidden2 has a system of one staff that
+no sign tells apart from its neighbor. In 2/two4 homr misreads notes, before and after.
+
+### L33: the tempo printed over the first staff (2026-12-24)
+
+The reader: `TEMPO` in `tools/leve/conversao/servico/homr_patch.py`; what it does and why: `docs/LEVE-REGISTRO.md`, L33. Three
+counts for the pages with a tempo printed: right (the note, the number and the words), not found (the app asks), wrong.
+
+Pages homr had read before (its image of the page and its first staff, recorded in L32):
+
+| set | pages | tempo printed | right | not found | wrong note | wrong number | another text taken for one |
+|---|---|---|---|---|---|---|---|
+| a hymnal, the user's photos | 5 | 5 | 5 | 0 | 0 | 0 | 0 |
+| the rest of L31's 116 pages | 111 | 41 | 34 | 1, and 6 with a style only | 0 | 0 | 0 |
+| L23x's names and systems | 51 | 17 | 11 | 6 with a style only | 0 | 0 | 0 |
+
+"A style only": "Fast swing", "Med. swing", "Tempo giusto", "FOX TROT", "March Tempo", which have no speed of their own. The one
+not found is a photo from the side ("Allegro moderato"). 11 of the 50 right have a note and a number (9 a quarter, 2 an eighth);
+the others are words. For the other notes, pages made here (`andamento_make.py`: a tempo, or a text that is none, painted
+over the first staff of pages drawn by us, then as a scan or as a phone's photo):
+
+| group | with a tempo | right | right speed, words lost | not found | wrong note | wrong number | without one, or a 16th | one taken from them |
+|---|---|---|---|---|---|---|---|---|
+| 1 and 2, the rules were made with them | 257 | 216 | 0 | 41 | 0 | 0 | 103 | 0 |
+| 3 (fonts not seen before), corrected after it | 149 | 135 | 0 | 14 | 0 | 0 | 61 | 0 |
+| 4 (another draw), corrected after it | 157 | 147 | 1 | 9 | 0 | 0 | 53 | 0 |
+| 5 (another draw), corrected after it | 161 | 150 | 1 | 10 | 0 | 0 | 49 | 0 |
+| **6, measured once, with the rules done** | **164** | **144** | **1** | **19** | **0** | **0** | **46** | **0** |
+
+Group 3, before its correction, had 1 wrong (a dotted eighth read as an eighth, its dot touching the flag); group 4 had 2 (a dotted
+half filled by the blur, read as a dotted quarter; a number cut off, so that only the word was read).
+
+By the note, groups 3 to 6 together (right / printed): quarter 157 / 168, dotted quarter 108 / 113, eighth 61 / 81, dotted eighth
+23 / 28, half 72 / 80, dotted half 50 / 56; words only 105 / 105. The
+3 whose words were lost are not among the right. Every 16th (30) gives none.
+
+homr whole, in its container, before and after, on 13 of these pages (the five photos, four drawn pages, two of the lesson
+book, two photos of old prints): but for the tempo's own element the files are the same, byte by byte (notes, title, composer,
+names). The reading takes 0.4 to 1.7 s of a page's 25 to 120 s; in Chrome on this computer, 0.8 to 1.9 s of about 95 s.
+
+### L36: a dark photo, a shadow, and a page held at an angle (2026-12-24)
+
+The code: `LIGHT`, `AUTOCROP_L36`, `MAIN_L36` and `NUMBERS_L36` in `tools/leve/conversao/servico/homr_patch.py`; what it does and why:
+`docs/LEVE-REGISTRO.md`, L36. Before is homr as of L33 (commit 28b80be), after is the same with L36, both whole, in the
+service's container. Reading / in place: % of the notes right (pitch and length, F1), by `leitores_eval.py`.
+
+What homr gets of each page (turn, straightened, cut) was compared byte for byte on 950 images at hand: 913 are identical, among
+them every clean PDF page, scan, screen photo, page with the other side showing through, name and system page, and the five photos
+of a hymnal. The 37 others were read again: 24 better, 13 the same, 0 worse, by the reading and in place. For the identical pages
+the L31 readings stand (made before L32 and L33: the hymnal's three pages are now 97.5 to 100 in place).
+
+| set | pages | before | after | better / same / worse |
+|---|---|---|---|---|
+| L31, in shadow (made) | 7 | 86.3 / 86.0 | 99.6 / 99.6 | 6 / 1 / 0 |
+| L31, tilted and bent | 12 | 83.1 / 83.1 | 99.7 / 99.7 | 2 / 10 / 0 |
+| L31, lesson 112 varied | 10 | 91.3 / 81.4 | 97.6 / 97.6 | 2 / 8 / 0 |
+| L31, the user's lesson book | 14 | 99.4 / 99.4 | 99.6 / 99.6 | 1 / 13 / 0 |
+| L31, all | 116 | 95.4 | 98.5 | 11 / 105 / 0 |
+| L23m3, held out then, the pages that change | 13 | 37.0 / 37.0 | 94.2 / 86.5 | 8 / 5 / 0 |
+| L23o3, lessons 112 and 119, the pages that change | 6 | 48.1 / 35.7 | 99.9 / 99.9 | 5 / 1 / 0 |
+| made for L36, to find the rule | 26 | 78.6 / 70.7 | 98.3 / 96.8 | 9 / 16 / 1 (98.7 to 97.9) |
+| **made for L36, held out: shadows** | 32 | 87.2 / 83.2 | 99.3 / 98.1 | 7 / 25 / 0 |
+| **held out: 3 to 20 degrees** | 12 | 64.0 / 62.4 | 92.0 / 91.2 | 6 / 6 / 0 |
+| **held out: at an angle and in shadow** | 12 | 84.7 / 82.1 | 98.9 / 98.5 | 3 / 8 / 1 (100 to 99.3) |
+| **held out, all** | 56 | 81.7 / 78.5 | 97.7 / 96.7 | 16 / 39 / 1 |
+
+The held-out group was measured with the rule done. Two changes came after it: the crash below (first measured, that page gave
+nothing: 97.5 / 96.7 for the group), and a cloth's threads no longer counted as staff lines, which changed the decision on none
+of the 56 (the pages made brighter were read again, with the same scores).
+
+No photo really taken in the dark is at hand: the dark ones are good photos darkened by computer. Two real photos have a shadow
+deep enough for the rule (the worst staff at 0.37 and 0.44 of the best one's light): 97.2 and 100 before and after.
+
+How the limits were chosen: with the worst lit staff at 0.45 or more of the best (and that at 125 or more of 255), homr read
+every page at hand as well as without a shadow; under that it began to lose music. Made brighter from 0.6 on, and turned from
+7 degrees on, 13 pages of 89 lost a little (one 82.2 to 47.7 in place). The whole page made flat (0.78), three real photos of the
+lesson book lost: 100 to 32.1 in place, 100 to 98.0, 99.6 to 91.8.
+
+Time (the steps before the models, the best of 3 or 4; this computer, busy):
+
+| photo | Python, before and after | Chrome (Pyodide), before and after |
+|---|---|---|
+| 4032 x 3024, straight | 2.6 and 3.2 s | 3.0 and 5.4 s |
+| 4032 x 3024, in shadow | 0.8 and 1.4 s | 1.3 and 2.8 s |
+| 2832 x 2000, 20 degrees | 0.2 and 1.0 s | 0.7 and 6.5 s |
+| 1600 x 1200, shadow | 0.2 and 0.5 s | 0.5 and 1.3 s |
+
+A page took 29 s in the container before and 34 after (medians of 109 pages read on different hours: mostly the computer's own load).
+The light map takes 63 MB for a moment on a 12 megapixel photo, before the models are loaded.
+
+In Chrome, by the app's window (reading / in place, service and browser): a hand's shadow 95.5 / 95.5 and 95.9 / 95.9; dark all over
+99.2 / 99.2 and 98.9 / 41.9 (one thin bar line lost); 20 degrees 99.2 / 99.2 and 99.1 / 99.1; -18 degrees in shadow, a real
+shadow, and a clean page: the same notes, 100. 87 to 124 s a page.
+
+Also found: homr stopped the whole page with an IndexError in `number_recognition._staff_extent` when a staff's lowest line fell
+below the image cut for it (2 of the 56 held-out pages). Left for L23o4: pages from 7 to 12 degrees which homr's own flattening
+(L23m3) does not hold, 9.5, 58.4 and 84.6% of the notes; turned level, the last two gave 70.9 and 100.

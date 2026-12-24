@@ -11,16 +11,29 @@ def load(path):
     for el in root.iter():
         if '}' in el.tag: el.tag = el.tag.split('}',1)[1]
     return root
+def hidden(root):
+    # L23d: measures which aren't on the page (in every part, only notes and rests with print-object="no"), as the
+    # 1-beat measure before the intro of All_Dudes: a reader of the page can't count them, so they don't count.
+    parts = [p.findall('measure') for p in root.findall('part')]
+    out = set()
+    for i in range(max((len(ms) for ms in parts), default=0)):
+        notes = [n for ms in parts if i < len(ms) for n in ms[i].iter('note')]
+        if notes and all(n.get('print-object') == 'no' for n in notes): out.add(i)
+    return out
 def measures(root):
     out = collections.defaultdict(lambda: (collections.Counter(), collections.Counter()))
     nmeas = 0
+    skip = hidden(root)
     for part in root.findall('part'):
         div = 1
-        ms = part.findall('measure'); nmeas = max(nmeas, len(ms))
-        for i, m in enumerate(ms):
+        ms = part.findall('measure'); nmeas = max(nmeas, len(ms) - len([k for k in skip if k < len(ms)]))
+        i = -1
+        for k, m in enumerate(ms):
             for a in m.iter('attributes'):
                 d = a.find('divisions')
                 if d is not None: div = float(d.text)
+            if k in skip: continue
+            i += 1
             for n in m.iter('note'):
                 if n.find('grace') is not None or n.find('rest') is not None: continue
                 p = n.find('pitch')

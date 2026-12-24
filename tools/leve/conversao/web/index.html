@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Converter no aparelho: medida</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="medir.mjs"></script>
+</head>
+<body>
+<main>
+  <h1>Converter no aparelho: medida</h1>
+  <p>Roda os modelos do homr (partitura em PDF) e do Transkun (áudio de piano) neste aparelho, com as mesmas entradas
+    da medida feita fora do navegador, e compara o resultado. Deixe a tela acesa até o fim.</p>
+  <form id="form">
+    <label for="doc">Teste</label>
+    <select id="doc" name="doc"></select>
+    <label for="ep">Onde roda</label>
+    <select id="ep" name="ep">
+      <option value="wasm-1">Processador, 1 núcleo</option>
+      <option value="wasm-4">Processador, 4 núcleos</option>
+      <option value="webgpu">Placa de vídeo (WebGPU)</option>
+    </select>
+    <button type="submit" id="go">Medir</button>
+  </form>
+  <p id="status" role="status" aria-live="polite">Escolha o teste e toque em Medir.</p>
+  <section id="out" hidden>
+    <h2>Resultado</h2>
+    <table id="table"><tbody></tbody></table>
+    <h2>Para copiar</h2>
+    <pre id="json"></pre>
+    <button type="button" id="copy">Copiar o resultado</button>
+  </section>
+</main>
+</body>
+</html>

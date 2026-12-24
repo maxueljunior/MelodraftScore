@@ -1,0 +1,41 @@
+# Item L28: builds the image of the conversion service (tools/leve/conversao/servico/Dockerfile) and puts it in GitHub's
+# registry, where the server takes it from (docs/CONVERSOR.md). It runs only on the branch wip/converter-image, which
+# tools/leve/conversao/servico/image.mjs makes with the files of the image and nothing else: a push to main never builds it.
+name: Converter image
+
+on:
+  push:
+    branches: [wip/converter-image]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: converter-image
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/maxueljunior/melodraft-converter
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Room for an image of 7 GB
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache && df -h /
+      - name: Build and publish
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use
+          # (the layers of the last image are used again: only what changed is built, and downloaded by the server)
+          docker buildx build --push --provenance=false \
+            --label org.opencontainers.image.source=https://github.com/maxueljunior/MelodraftScore \
+            --cache-from type=registry,ref=$IMAGE:latest --cache-to type=inline \
+            -t $IMAGE:latest -t "$IMAGE:$(git log -1 --format=%s)" \
+            tools/leve/conversao/servico
+          docker buildx imagetools inspect $IMAGE:latest

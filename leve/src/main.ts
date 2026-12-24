@@ -6,7 +6,9 @@
 // place, switched off. Started by boot.ts once the texts of the app's language are here.
 import { loadImages, qimageDpi, wholeFontOf, type DrawPage } from './draw';
 import { EngineClient, engineCancelled, engineDownloadFailed, engineReadError, engineRestarted } from './engineClient';
-import { setAccept } from './fileAccept';
+import { openFilter, setAccept } from './fileAccept';
+import { startConvertBand, type ConvertBand } from './convertBand';
+import { tabRecording } from './tabRecording';
 import { addFont } from './fonts';
 import { ACTIONS, CELL_ACTIONS, UNDO_TITLES } from './actionData';
 import { KEPT_SUFFIX, OLD_ADDRESS } from './addresses';
@@ -87,9 +89,17 @@ import {
   type Plugin,
   type PluginAction,
 } from './plugins';
+import { engineAwaited, engineBroken, pieceNews, startNotices } from './notice';
+import { ahead, first, piecesTold } from './pieces';
+import { looksAgain } from './looksAgain';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 import type { GuideSignal } from './guide';
+
+// Item L29: from here on something can be open, and the page's guard (guard.ts) no longer loads the page again: a piece that
+// does not come is asked for again here, and said (pieces.ts, notice.ts)
+window.leveGuard?.started();
+piecesTold((news) => void pieceNews(news));
 
 /** MuseScore's zoom steps (NotationConfiguration::possibleZoomPercentageList), the first and last its limits
  *  (NotationViewInputController::setZoom). */
@@ -136,6 +146,27 @@ const setStatus = (text: string) => {
 const engine = new EngineClient();
 document.body.dataset.engine = 'starting';
 setStatus(t('starting'));
+/** The engine did not start: said in the slip that stays (notice.ts), as nothing opens without it; why, in the status line
+ *  and in the browser's console. */
+function engineDidNotStart(error: unknown): void {
+  document.body.dataset.engine = 'failed';
+  setStatus(t('engineFailed', error instanceof Error ? error.message : String(error)));
+  console.error('the engine did not start:', error);
+  engineBroken();
+}
+startNotices({
+  engine,
+  tell,
+  untell: (texts) => {
+    if (texts.includes(toast.textContent ?? '')) toast.textContent = '';
+  },
+  engineAsked: (coming) => {
+    document.body.dataset.engine = coming ? 'starting' : 'failed';
+    setStatus(t(coming ? 'starting' : 'engineMissing'));
+  },
+  keep: autosaveTick,
+  focus: () => (current ? desk : $('#new-score')).focus({ preventScroll: true }),
+});
 /** With #log at the end of the address, the engines' own logs go to the browser's console. */
 const LOG = location.hash === '#log';
 /** Preferences > Score's styles for full score and for parts go to the engine as it starts, as the desktop reads
@@ -189,12 +220,7 @@ ready.then(
     document.body.dataset.engine = 'ready';
     if (statusLine.textContent === t('starting')) setStatus(t('ready'));
   },
-  (error: unknown) => {
-    document.body.dataset.engine = 'failed';
-    const text = t('engineFailed', error instanceof Error ? error.message : String(error));
-    setStatus(text);
-    tell(text);
-  },
+  engineDidNotStart,
 );
 
 /** Each font file is registered once, under the family the score asks for; drawing waits for it. */
@@ -336,6 +362,12 @@ interface OpenScore {
    *  note input): the score the engine lets go comes back in it, as the one the engine keeps does (item L7f). Item L9c:
    *  or as the actions keep it (leve_action_state), without the panel. */
   noteInput?: string;
+  /** Item L23n: the photos or the PDF it was converted from, for the pane next to the score (original.ts). */
+  original?: import('./original').Original;
+  /** Item L23o: the notes the converter was least sure of, to check (doubtBar.ts). */
+  review?: import('./doubtBar').Review;
+  /** Item L33: it came from a photo or a PDF without a tempo, to be chosen (tempoBar.ts). */
+  tempo?: import('./tempoBar').TempoAsk;
 }
 const scores: OpenScore[] = [];
 let current: OpenScore | null = null;
@@ -444,7 +476,7 @@ const titleOf = (name: string) => {
   const suffix = suffixOf(name);
   return suffix ? name.slice(0, -suffix.length - 1) : name;
 };
-// The device's file picker offers only the files the engine opens (every file on iOS, which greys out .mscz).
+// The device's file picker offers only the files the engine opens (every file on iOS and Android: fileAccept.ts).
 setAccept(fileInput, [...OPEN_SUFFIXES, KEPT_SUFFIX]);
 
 /** Preferences > General and Canvas (item L3g): the default zoom, the mouse's zoom precision, the pages' orientation. */
@@ -539,8 +571,38 @@ interface FromFolder {
 /** Opens a file: from the device, a drop, or the recent list. An .mscx picked on the device is the main file of an
  *  uncompressed score folder, and the page asks for that folder too (item L6e); one from the recent list comes with
  *  the folder's files the list kept. `handle`: the file on the device, from the browser's open dialog or the list. */
-async function openFile(file: Blob, name: string, id: string, modified: number, from?: FromFolder, handle?: FileSystemFileHandle, restored = false, handleSize?: number): Promise<void> {
-  const suffix = suffixOf(name);
+async function openFile(
+  file: Blob,
+  name: string,
+  id: string,
+  modified: number,
+  from?: FromFolder,
+  handle?: FileSystemFileHandle,
+  restored = false,
+  handleSize?: number,
+  converted = false,
+  original?: import('./original').Original,
+  review?: import('./doubtBar').Review,
+  tempo?: import('./tempoBar').TempoAsk,
+): Promise<void> {
+  let suffix = suffixOf(name);
+  // Item L23c: a PDF, an image or an audio file is converted first (the desktop's ConvertFileToScoreScenario::
+  // convertFiles: its question, then File > Convert file… with the file)
+  if (!converted && CONVERTIBLE.test(name) && file instanceof File) {
+    offerConversion([file]);
+    return;
+  }
+  // Item L37: a file whose name does not say it is a score, or says "xml" of an .mei (which Android adds), by its content
+  if (suffix === 'xml' || (!OPEN_SUFFIXES.includes(suffix) && suffix !== KEPT_SUFFIX)) {
+    const found = await Promise.all([import('./scoreContent'), file.arrayBuffer()]).then(
+      ([content, bytes]) => ({ suffix: content.suffixOfContent(new Uint8Array(bytes)), nameFor: content.nameForSuffix }),
+      () => null,
+    );
+    if (found?.suffix && !(suffix === 'xml' && found.suffix === 'musicxml')) {
+      name = found.nameFor(name, found.suffix);
+      suffix = found.suffix;
+    }
+  }
   // Item L16 of docs/LEVE.md: the file with what the old address kept
   if (suffix === KEPT_SUFFIX) {
     const { bringFile } = await import('./bring');
@@ -592,7 +654,7 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
   const names = importsWithNames(suffix) ? giveInstrumentTexts(engine).catch(() => {}) : null;
   try {
     const bytes = await file.arrayBuffer();
-    const kept = bytes.slice(0);
+    let kept = bytes.slice(0);
     await ready;
     await names;
     // Preferences > Import as they are now (item L4e); the tab keeps them, to open the file the same way again
@@ -616,6 +678,26 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
         got = await send(kept.slice(0), false);
       }
       if ('needsNames' in got) throw new Error(`could not open ${name}`);
+      // Item L23x: a score from a photo or a PDF whose original systems do not fit in our page's width, opened again so
+      // that none leaves a measure alone, stretched over a line; the tab and the recent list keep that version
+      if (converted && original) {
+        const xml = new TextDecoder().decode(kept);
+        const { SYSTEMS, fitSystems } = await import('./fitSystems');
+        let last = xml;
+        const fitted = await fitSystems(xml, async (version) => {
+          if (version !== last) {
+            const again = await send(new TextEncoder().encode(version).buffer as ArrayBuffer, false);
+            if ('needsNames' in again) throw new Error(`could not open ${name}`);
+            got = again;
+            last = version;
+          }
+          return askLines(SYSTEMS);
+        });
+        if (fitted !== xml) {
+          kept = new TextEncoder().encode(fitted).buffer as ArrayBuffer;
+          file = new File([kept], name, { type: file.type });
+        }
+      }
       heldByEngine(got.held);
       return got;
     });
@@ -651,6 +733,9 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
       zoomType: 0,
       scroll: [0, 0],
       thumbDone: false,
+      original,
+      review,
+      tempo,
     };
     // Opening changed the file's mixer (a Muse Sounds sound became MS Basic, item L5q): not saved, outside the undo
     // stack, as the desktop's ProjectAudioSettings marks it; the mixer goes with the tab like a changed one
@@ -678,8 +763,8 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     if (current === score) desk.focus({ preventScroll: true });
     if (alone) tell(t('withoutFolder', name));
     if (!restored) void putRecentFrom(score, file, modified);
-    // (item L22: the format alone, never the name)
-    if (!restored) appEvent('score_open', { formato: formatOf(suffix) });
+    // (item L22: the format alone, never the name; item L23c: a score converted counts as score_convert, sent there)
+    if (!restored && !converted) appEvent('score_open', { formato: formatOf(suffix) });
   } catch (error) {
     desk.dataset.state = 'error';
     if (engineCancelled(error)) {
@@ -690,12 +775,14 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
       tell(text);
       return;
     }
-    if (engineRestarted(error) && engineDownloadFailed(error)) {
+    if (engineDownloadFailed(error)) {
       // A download the engine waited for failed (item L4o): a clean engine took its place, and the tab shown opens again
       // in it (onRestart). Not the window for a file that cannot be read: the file may open once the download comes.
       const text = t('downloadFailed', name);
       setStatus(text);
       tell(text);
+      // (one the worker needed before the engine began, item L29: the same engine, which put the tab shown aside)
+      if (!engineRestarted(error) && current) reopenCurrent();
       return;
     }
     if (engineRestarted(error)) {
@@ -867,10 +954,16 @@ const slowOpenCancel = $<HTMLButtonElement>('#slow-open-cancel');
 /** Shows the "taking long" slip while `opening` (the engine opening `name`) runs past SLOW_OPEN_MS. */
 function watchOpening<T>(opening: Promise<T>, name: string): Promise<T> {
   let running = true;
-  const timer = window.setTimeout(() => {
-    $('#slow-open-text').textContent = t('slowOpen', name);
-    slowOpen.hidden = false;
-  }, SLOW_OPEN_MS);
+  let timer = 0;
+  const watch = () => {
+    timer = window.setTimeout(() => {
+      // (item L29: while the engine is not here the opening has not begun, and another slip says so)
+      if (engineAwaited()) return watch();
+      $('#slow-open-text').textContent = t('slowOpen', name);
+      slowOpen.hidden = false;
+    }, SLOW_OPEN_MS);
+  };
+  watch();
   slowOpenCancel.onclick = () => {
     if (!running) return;
     // The slip goes at once; the request fails as cancelled, and openFile says so.
@@ -878,15 +971,7 @@ function watchOpening<T>(opening: Promise<T>, name: string): Promise<T> {
     // The focus was on Cancel, now hidden: back to the score, or the page's start
     if (current) desk.focus({ preventScroll: true });
     document.body.dataset.engine = 'starting';
-    engine.replace().then(
-      () => (document.body.dataset.engine = 'ready'),
-      (error: unknown) => {
-        document.body.dataset.engine = 'failed';
-        const text = t('engineFailed', error instanceof Error ? error.message : String(error));
-        setStatus(text);
-        tell(text);
-      },
-    );
+    engine.replace().then(() => (document.body.dataset.engine = 'ready'), engineDidNotStart);
   };
   const end = () => {
     running = false;
@@ -1075,11 +1160,19 @@ function activate(score: OpenScore, textEnded = false): Promise<void> {
     }
     current = score;
     score.used = ++shownCount;
+    showOriginal();
+    showReview();
     if (!score.zoom) {
       // The score area shown first, so the default zoom fits the view as it will be
       app.dataset.area = 'score';
       score.zoom = firstZoom(paperOf(score));
       score.zoomType = appPrefs.zoomType;
+      // Item L23n: next to its original, the page whole in its width at first
+      const width = originalPane && score.original?.open ? zoomOf(1, paperOf(score)) : Infinity;
+      if (width < score.zoom) {
+        score.zoom = width;
+        score.zoomType = 1;
+      }
     }
     view.show(score.sizes, score.zoom);
     refreshSelection();
@@ -1122,6 +1215,7 @@ function showTitleAgain(score: OpenScore): void {
 function showTitle(score: OpenScore): void {
   const part = partShown(score);
   showWindowTitle(score);
+  if (score === current) showReview();
   $('#score-title').textContent = part ? t('partOf', part, score.shown) : `${t('score')}: ${score.shown}`;
   const name = part ? `${score.name} – ${part}` : score.name;
   setStatus(score.sizes.length === 1 ? `${name}: ${t('pageCount1')}` : `${name}: ${t('pagesCount', score.sizes.length)}`);
@@ -1145,7 +1239,7 @@ function applyShown(score: OpenScore, result: ShownNotation, before: string, was
   score.scroll = kept?.scroll ?? [0, 0];
   if (score !== current) return;
   view.show(score.sizes, score.zoom);
-  refreshSelection();
+  refreshSelection(wasShown && partShown(score) === before);
   desk.dataset.pages = String(score.sizes.length);
   desk.dataset.state = 'opening';
   desk.scrollLeft = score.scroll[0];
@@ -1224,7 +1318,7 @@ function changeParts<R extends ShownNotation>(
       score.parts = result.parts;
       takeSizes(score, result);
       view.reload(result.pages);
-      refreshSelection();
+      refreshSelection(true);
       showTitle(score);
       renderTabs();
       void engine.request('playState', {}).then(showPlay, () => {});
@@ -2052,7 +2146,11 @@ $('#speed-pop').addEventListener('beforetoggle', (event) => {
 const MSCZ_MIME = 'application/x-musescore';
 // Saving and the Export dialog are downloaded on their own, after the page (as the menus' table).
 let savingModule: Promise<typeof import('./saving')> | null = null;
-const loadSaving = () => (savingModule ??= import('./saving'));
+// (a download that failed, with no internet at that moment, is tried again the next time and not remembered: item L23u)
+const loadSaving = () => (savingModule ??= import('./saving').catch((error: unknown) => {
+  savingModule = null;
+  throw error;
+}));
 /** The types of MuseScore's save dialog (OpenSaveProjectScenario::askLocalPath). The folder needs the browser's
  *  folder picker too, which Firefox and Safari do not have. */
 const saveKinds = (canPickFolder: () => boolean): FileKind[] => [
@@ -2128,7 +2226,10 @@ const AUTOSAVE_FLAG = 'leve.autosave';
 const autoSigOf = (score: OpenScore): string => `${score.parts.index}|${score.rev ?? 0}|${score.changedOutsideStack ? 1 : 0}`;
 
 let autosaveLoad: Promise<typeof import('./autosave')> | null = null;
-const loadAutosave = () => (autosaveLoad ??= import('./autosave'));
+const loadAutosave = () => (autosaveLoad ??= import('./autosave').catch((error: unknown) => {
+  autosaveLoad = null;
+  throw error;
+}));
 
 /** The .mscz on the device that Save writes for `score` (item L10r7), with its size and change time as the page knows them:
  *  the copy kept goes back to it, so Save of the restored score writes in the same file. Nothing for a score with no file of
@@ -2592,6 +2693,8 @@ function dropScore(score: OpenScore): void {
       void activate(next).then(() => $<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus());
     } else {
       view.clear();
+      showOriginal();
+      showReview();
       heldByEngine({ open: 0, kept: [], usedMB: 0 });
       // No score left: the audio engine goes at once (item L5v), and every score the engine held.
       void engine.request('close', {}).finally(() => void releaseAudio(true));
@@ -2734,11 +2837,15 @@ for (const sel of $$('[data-title-sel]')) {
 
 // --- Areas: Home, Score, Publish
 
+/** Item L23i: Home's band of Convert file (set at the start, below) */
+let convertBandShow: ConvertBand | null = null;
+
 function setArea(area: 'home' | 'score'): void {
   if (area === 'score' && !current) return;
   closeMenus();
   app.dataset.area = area;
   if (area === 'home') void renderRecent();
+  if (area === 'home') convertBandShow?.shown();
   setAreaButtons();
   showPanel();
   resetToolbars();
@@ -3091,8 +3198,7 @@ async function pickFile(): Promise<void> {
     [handle] = await openPicker.showOpenFilePicker({
       id: 'notavia-open',
       startIn: 'documents',
-      excludeAcceptAllOption: true,
-      types: types.map(([key, suffixes]) => ({ description: t(key), accept: { 'application/octet-stream': suffixes.map((suffix) => `.${suffix}`) } })),
+      ...openFilter(types.map(([key, suffixes]) => ({ description: t(key), accept: { 'application/octet-stream': suffixes.map((suffix) => `.${suffix}`) } }))),
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') return;
@@ -3131,8 +3237,41 @@ document.addEventListener('drop', (event) => {
     void import('./pluginsPage').then(({ installGiven }) => installGiven(given));
     return;
   }
+  // Item L23c: images dropped together go to File > Convert file… together, as the desktop's drop does
+  const dropped = [...(event.dataTransfer?.files ?? [])];
+  if (dropped.length > 1 && dropped.every((f) => CONVERTIBLE.test(f.name))) {
+    offerConversion(dropped);
+    return;
+  }
   if (file) void openFile(file, file.name, recentId(file), file.lastModified);
 });
+
+// --- File > Convert file… (item L23c of docs/LEVE.md: convertFile.ts, downloaded when first used)
+
+/** The files the conversion service reads (convertRules.ts's SUFFIXES), kept here so the app does not download the
+ *  rules to know a dropped file is one. */
+const CONVERTIBLE = /\.(pdf|png|jpe?g|hei[cf]|mp3|wav|flac)$/i;
+const convertHost: import('./convertFile').ConvertHost = {
+  open: async (file, from) => {
+    const id = `convert\u0000${file.name}\u0000${Date.now()}`;
+    // Item L23n: what it was converted from, next to it (without it when the pane does not come)
+    // (item L23x: its places from the file as it came, whose breaks are the original's systems; openFile may take them out)
+    const original = from && (await loadOriginal().then(async ({ makeOriginal }) => makeOriginal(from.files, from.kind, await file.arrayBuffer()), () => undefined));
+    // Item L23o: and the notes the converter was least sure of, to check
+    const review = await loadReview(file).catch(() => undefined);
+    // Item L33: and its tempo, when the converter found none (what it heard has one of its own)
+    const tempo = from && (await loadTempo(file).catch(() => undefined));
+    await openFile(file, file.name, id, Date.now(), undefined, undefined, false, undefined, true, original, review, tempo);
+    return scores.some((s) => s.id === id);
+  },
+  tell,
+};
+function openConvert(files: File[] = []): void {
+  void import('./convertFile').then(({ showConvert }) => showConvert(convertHost, files));
+}
+function offerConversion(files: File[]): void {
+  void import('./convertFile').then(({ offerConversion: offer }) => offer(convertHost, files));
+}
 
 // --- Panels
 
@@ -3152,7 +3291,6 @@ const panelEl = $('#panel');
 
 // The Mixer panel (mixer.ts) is downloaded when it first opens.
 let mixer: import('./mixer').Mixer | null = null;
-let mixerLoading: Promise<void> | null = null;
 /** The sound font's index, for the mixer's sound menus: downloaded when one first opens (playing downloads the same). */
 let soundIndex: Promise<import('./soundParts').SoundFontIndex | null> | null = null;
 const panelBody = $('#panel .p-body');
@@ -3160,7 +3298,6 @@ const panelEmpty = $('#panel .p-body .empty');
 const panelMore = $<HTMLButtonElement>('#panel-more');
 // The Layout panel (layout.ts, item L5l), downloaded when it first opens, as the Mixer.
 let layout: import('./layout').Layout | null = null;
-let layoutLoading: Promise<void> | null = null;
 /** The notation the Layout panel last asked about (its "More options" is built again for another, item L5l9). */
 let notationShown: { score: OpenScore | null; view: number; serial: number } = { score: null, view: -1, serial: 0 };
 function showLayout(): void {
@@ -3178,7 +3315,7 @@ function showLayout(): void {
 }
 /** The Layout panel made (hidden unless it is the panel open), when first needed. */
 function loadLayout(): Promise<void> {
-  return (layoutLoading ??= import('./layout').then(({ Layout }) => {
+  return first('layout', () => import('./layout').then(({ Layout }) => {
     layout = new Layout({
       engine,
       ready: async () => {
@@ -3228,7 +3365,6 @@ function refreshPanels(): void {
 // The Percussion panel (percussion.ts, item L9r10), downloaded when it first opens: the pads of the note input's
 // drumset, which write their drums as the drumset's keys do.
 let percussion: import('./percussion').Percussion | null = null;
-let percussionLoading: Promise<void> | null = null;
 function showPercussion(): void {
   const open = panel === 'percussion';
   if (percussion) percussion.el.hidden = !open;
@@ -3237,7 +3373,7 @@ function showPercussion(): void {
     void percussion.refresh();
     return;
   }
-  percussionLoading ??= import('./percussion').then(({ Percussion }) => {
+  void first('percussion', () => import('./percussion').then(({ Percussion }) => {
     percussion = new Percussion({
       engine,
       ready: drumsReady,
@@ -3279,7 +3415,7 @@ function showPercussion(): void {
     });
     panelBody.append(percussion.el);
     showPercussion();
-  });
+  }));
 }
 
 /** The engine has the score shown, with the drums' names in the app's language (Drumset::translatedName, with the
@@ -3296,7 +3432,6 @@ async function drumsReady(): Promise<boolean> {
 // Preferences > Percussion > "Use legacy percussion panel" is on; it has no button to open or close it (the desktop's
 // dock is not closable and is in no menu). It is a band under the score, on every screen.
 let drumset: import('./drumsetPanel').DrumsetPanel | null = null;
-let drumsetLoading: Promise<void> | null = null;
 let drumsetOpen = false;
 function updateDrumsetPanelVisibility(): void {
   const open = !appPrefs.useNewPercussionPanel && !!current && app.dataset.area === 'score' && inNoteInput() && !!selectionShown?.bar?.kit;
@@ -3315,7 +3450,7 @@ function updateDrumsetPanelVisibility(): void {
     void drumset.refresh();
     return;
   }
-  drumsetLoading ??= import('./drumsetPanel').then(({ DrumsetPanel }) => {
+  void first('drumset', () => import('./drumsetPanel').then(({ DrumsetPanel }) => {
     drumset = new DrumsetPanel({
       engine,
       ready: drumsReady,
@@ -3345,7 +3480,7 @@ function updateDrumsetPanelVisibility(): void {
     // (item L9k: the messages stay over the band)
     dockWatch.observe(drumset.el);
     if (drumsetOpen) void drumset.refresh();
-  });
+  }));
 }
 
 // Item L9k: View > Piano keyboard (pianoKeyboard.ts), a band under the score as the desktop's dock at the bottom, beside
@@ -3357,12 +3492,11 @@ let piano: import('./pianoKeyboard').PianoKeyboard | null = null;
  *  (style.css's --dock). */
 const dockWatch = new ResizeObserver(() => {
   let height = 0;
-  for (const band of [drumset?.el, piano?.el, voice?.el, scoreTimeline?.el]) if (band && !band.hidden) height += band.offsetHeight;
+  for (const band of [drumset?.el, piano?.el, voice?.el, scoreTimeline?.el, doubtBar?.el, tempoBar?.el]) if (band && !band.hidden) height += band.offsetHeight;
   // (item L10n: and the Navigator's, when it is under the score)
   if (scoreNavigator?.under) height += scoreNavigator.el.offsetHeight;
   document.documentElement.style.setProperty('--dock', `${height}px`);
 });
-let pianoLoading: Promise<void> | null = null;
 let pianoOpen = false;
 let pianoMarks: PianoMarks = { keys: new Set(), other: new Set(), fromMidi: false };
 /** The selection's keys last marked: a selection state with other keys marks them (selectionChanged). */
@@ -3380,7 +3514,7 @@ function setPianoOpen(open: boolean): void {
     return;
   }
   if (!open) return;
-  pianoLoading ??= import('./pianoKeyboard').then(({ PianoKeyboard }) => {
+  void first('piano', () => import('./pianoKeyboard').then(({ PianoKeyboard }) => {
     piano = new PianoKeyboard({
       key: (key, pressed) => midiNoteInput.pianoKey(key, pressed),
       hover: (key) => pianoHover(key),
@@ -3401,7 +3535,7 @@ function setPianoOpen(open: boolean): void {
     dockWatch.observe(piano.el);
     pianoButton.setAttribute('aria-controls', 'piano');
     if (pianoOpen) piano.refresh();
-  });
+  }));
 }
 /** PianoKeyboardController::updateNotesKeys: the keys of `keys` by "MIDI input pitch" (written or sounding), marked as
  *  a MIDI key's (`fromMidi`, notesReceived) or as the selection's. */
@@ -3499,7 +3633,6 @@ voiceButton.addEventListener('click', () => setVoiceOpen(!voiceOpen));
 // Item L10n2: View > Timeline (timeline.ts), a band under the score as the desktop's dock at the bottom, downloaded when
 // it first opens: the meta rows and the grid of measures by staff, which selects (leve::selectionTimeline).
 let scoreTimeline: import('./timeline').Timeline | null = null;
-let timelineLoading: Promise<void> | null = null;
 let timelineOpen = false;
 const timelineButton = $<HTMLButtonElement>('#rail-timeline');
 function setTimelineOpen(open: boolean): void {
@@ -3510,7 +3643,7 @@ function setTimelineOpen(open: boolean): void {
     scoreTimeline?.setOpen(open);
     return;
   }
-  timelineLoading ??= import('./timeline').then(({ Timeline }) => {
+  void first('timeline', () => import('./timeline').then(({ Timeline }) => {
     scoreTimeline = new Timeline({
       main: view,
       load: async () => {
@@ -3536,8 +3669,156 @@ function setTimelineOpen(open: boolean): void {
     dockWatch.observe(scoreTimeline.el);
     timelineButton.setAttribute('aria-controls', 'timeline');
     scoreTimeline.setOpen(timelineOpen);
-  });
+  }));
 }
+// Item L23n: the photo or the PDF a score was converted from, next to it (original.ts), downloaded when the first one
+// has been converted. It opens with the score; the rail's button closes it and opens it again.
+let originalPane: import('./original').OriginalPane | null = null;
+const originalButton = $<HTMLButtonElement>('#rail-original');
+async function loadOriginal(): Promise<typeof import('./original')> {
+  const module = await import('./original');
+  if (!originalPane) {
+    originalPane = new module.OriginalPane({
+      load: async () => {
+        const score = current;
+        if (!score) return null;
+        await currentInEngine();
+        if (score !== current || inEngineScore() !== score) return null;
+        return engine.request('timeline', {});
+      },
+      press: (measure, staff) => void selectRequest('selectAction', { code: `timeline 0 cell ${measure} ${staff}` }),
+      close: () => {
+        setOriginalOpen(false);
+        originalButton.focus();
+      },
+    });
+    app.append(originalPane.el);
+    originalButton.setAttribute('aria-controls', 'original');
+    // (the measures that came or went)
+    view.watch((change) => {
+      if (change.kind === 'reload') originalPane!.refresh();
+    });
+  }
+  return module;
+}
+/** The original of the score shown, when it has one and it is open. */
+function showOriginal(): void {
+  const original = current?.original;
+  originalButton.hidden = !original;
+  originalButton.setAttribute('aria-expanded', String(!!original?.open));
+  originalPane?.show(original?.open ? original : null, current?.source.bytes);
+}
+function setOriginalOpen(open: boolean): void {
+  if (!current?.original) return;
+  current.original.open = open;
+  showOriginal();
+}
+originalButton.title = t('original');
+originalButton.addEventListener('click', () => setOriginalOpen(!current?.original?.open));
+
+// Item L23o: the notes the converter was least sure of (doubtBar.ts), ringed on the pages, with the band under the score
+// that goes through them. Downloaded when a converted file says how sure it was of its notes. The rail's button closes
+// it and opens it again.
+let doubtBar: import('./doubtBar').DoubtBar | null = null;
+const doubtsButton = $<HTMLButtonElement>('#rail-doubts');
+/** The plugins' interface's request for a script that answers in `out` (doubtNotes.ts, fitSystems.ts). */
+const askArgs = (source: string) => JSON.stringify({ source: '', func: '__leveAsk', accept: source, ids: { out: { value: null } } });
+/** Item L23x: a script's numbers about the score just opened, before it has a tab; null when it could not answer. */
+async function askLines(source: string): Promise<number[] | null> {
+  try {
+    const result = await engine.request('action', { code: 'plugin-run', args: askArgs(source), view: view.noteInputView(), errors: errorsState() });
+    const value = (result.pluginIds?.out as { value?: unknown } | undefined)?.value;
+    return Array.isArray(value) ? (value as number[]) : null;
+  } catch (error) {
+    if (engineRestarted(error)) throw error;
+    return null;
+  }
+}
+/** A look at the score by the plugins' interface (leveplugins.cpp), or a selection by it, in turn with the actions; null
+ *  when it can't be: another score, a part, or a text being edited, which it would end. */
+function askScore(source: string, select = false): Promise<unknown> {
+  const score = current;
+  const run = selectionQueue.then(async () => {
+    if (!score || score !== current || score.parts.view >= 0 || view.textShown) return null;
+    await currentInEngine();
+    if (score !== current || inEngineScore() !== score) return null;
+    const result = await engine.request('action', { code: 'plugin-run', args: askArgs(source), view: view.noteInputView(), errors: errorsState() });
+    if (score !== current) return null;
+    if (result.edit) notationEdited(score, result.edit.op, result.edit.shown);
+    if (select) applySelection(result.selection);
+    return (result.pluginIds?.out as { value?: unknown } | undefined)?.value ?? null;
+  });
+  selectionQueue = run.then(() => {}, () => {});
+  return run;
+}
+async function loadReview(file: File): Promise<import('./doubtBar').Review | undefined> {
+  const bytes = await file.arrayBuffer();
+  // (what the converters write: doubts.ts)
+  if (!/<!-- sure: |MDcf/.test(new TextDecoder('latin1').decode(bytes))) return undefined;
+  const [{ DoubtBar, makeReview }, { NOTES, noteScript, readNotes }] = await Promise.all([import('./doubtBar'), import('./doubtNotes')]);
+  if (!doubtBar) {
+    doubtBar = new DoubtBar({
+      view,
+      timeline: async () => {
+        const score = current;
+        if (!score || score.parts.view >= 0) return null;
+        await currentInEngine();
+        return score === current && inEngineScore() === score ? engine.request('timeline', {}) : null;
+      },
+      notes: async (measures) => readNotes(await askScore(NOTES(measures))),
+      select: async (note) => {
+        await askScore(noteScript(note), true);
+        view.showRect(note.page, note.x - 4 * note.space, note.y - 6 * note.space, note.w + 8 * note.space, note.h + 12 * note.space);
+      },
+      close: () => {
+        setReviewOpen(false);
+        doubtsButton.focus();
+      },
+    });
+    app.append(doubtBar.el);
+    dockWatch.observe(doubtBar.el);
+    doubtsButton.setAttribute('aria-controls', 'doubts');
+  }
+  return makeReview(bytes) ?? undefined;
+}
+// Item L33: the tempo of a score converted from a photo or a PDF, chosen in a band (tempoBar.ts) when the converter found
+// none. Downloaded then. One band at a time: the notes to check come after it.
+let tempoBar: import('./tempoBar').TempoBar | null = null;
+async function loadTempo(file: File): Promise<import('./tempoBar').TempoAsk | undefined> {
+  const xml = await file.text();
+  // (a score with one downloads nothing)
+  if (!xml.includes('<score-partwise') || /<metronome[\s>]|<sound\s[^>]*tempo=/.test(xml)) return undefined;
+  const { TempoBar } = await import('./tempoBar');
+  if (!tempoBar) {
+    tempoBar = new TempoBar({ view, run: askScore, tell, leave: () => desk.focus({ preventScroll: true }) });
+    app.append(tempoBar.el);
+    dockWatch.observe(tempoBar.el);
+  }
+  return { closed: false };
+}
+/** The tempo to choose and the notes to check of the score shown, when it has any and they are not closed; its parts have
+ *  none. */
+function showReview(): void {
+  const review = current && current.parts.view < 0 ? current.review : undefined;
+  tempoBar?.show(current?.tempo && !current.tempo.closed && current.parts.view < 0 ? current.tempo : null);
+  doubtsButton.hidden = !review;
+  doubtsButton.setAttribute('aria-expanded', String(!!review?.open));
+  doubtBar?.show(review?.open ? review : null);
+}
+function setReviewOpen(open: boolean): void {
+  if (!current?.review) return;
+  current.review.open = open;
+  showReview();
+}
+doubtsButton.title = t('doubts');
+doubtsButton.addEventListener('click', () => {
+  // (asked for while the tempo is being chosen, they take its place)
+  if (tempoBar && !tempoBar.el.hidden) {
+    tempoBar.close();
+    setReviewOpen(true);
+  } else setReviewOpen(!current?.review?.open);
+});
+
 {
   const { title, shortcut } = action('toggle-timeline');
   timelineButton.title = shortcut ? `${title} (${shortcut})` : title;
@@ -3548,7 +3829,6 @@ function setTimelineOpen(open: boolean): void {
 // the pages in a column), with the part in view in a rectangle; downloaded when it first opens. Shown or not is kept
 // (AppShellConfiguration::isNotationNavigatorVisible): kept shown, it is downloaded when a score is first shown.
 let scoreNavigator: import('./navigator').Navigator | null = null;
-let navigatorLoading: Promise<void> | null = null;
 function setNavigatorOpen(open: boolean): void {
   if (appPrefs.navigatorVisible !== open) {
     appPrefs = { ...appPrefs, navigatorVisible: open };
@@ -3558,7 +3838,7 @@ function setNavigatorOpen(open: boolean): void {
     scoreNavigator?.setOpen(open);
     return;
   }
-  navigatorLoading ??= import('./navigator').then(({ Navigator }) => {
+  void first('navigator', () => import('./navigator').then(({ Navigator }) => {
     scoreNavigator = new Navigator({
       main: view,
       load: (index, region) => loadPage(index, undefined, undefined, region, true),
@@ -3575,7 +3855,7 @@ function setNavigatorOpen(open: boolean): void {
     app.append(scoreNavigator.el);
     dockWatch.observe(scoreNavigator.el);
     scoreNavigator.setOpen(appPrefs.navigatorVisible);
-  });
+  }));
 }
 // (kept shown: opened with the first score shown)
 view.watch((change) => {
@@ -3639,7 +3919,6 @@ function updatePercussionPanelVisibility(selection: SelectionState, force = fals
 // The Braille panel (braille.ts, item L3f), downloaded when it first opens, with the engine's braille part and the
 // liblouis tables.
 let braille: import('./braille').Braille | null = null;
-let brailleLoading: Promise<void> | null = null;
 /** Preferences > Braille (item L3f3), as OK keeps them. */
 const braillePrefs = (): BraillePrefs => ({ table: appPrefs.brailleTable, direction: appPrefs.brailleIntervalDirection });
 function showBraille(): void {
@@ -3650,7 +3929,7 @@ function showBraille(): void {
     braille.open();
     return;
   }
-  brailleLoading ??= import('./braille').then(({ Braille }) => {
+  void first('braille', () => import('./braille').then(({ Braille }) => {
     braille = new Braille({
       engine,
       ready: async () => {
@@ -3671,7 +3950,7 @@ function showBraille(): void {
     });
     panelBody.append(braille.el);
     showBraille();
-  });
+  }));
 }
 
 // The History panel (history.ts, item L10i3), downloaded when it first opens: the undo stack of the notation shown,
@@ -3801,7 +4080,7 @@ function showPalettes(): void {
     void palettes.refresh();
     return;
   }
-  palettesLoading ??= import('./palettes').then(({ Palettes }) => {
+  palettesLoading = first('palettes', () => import('./palettes').then(({ Palettes }) => {
     palettes = new Palettes({
       engine,
       // (the engine started, with the status bar's texts: the cells' names of the engraving, such as the clefs')
@@ -3819,7 +4098,7 @@ function showPalettes(): void {
     });
     panelBody.append(palettes.el);
     showPalettes();
-  });
+  }));
 }
 /** The Palettes panel shown, once its code has come */
 async function openPalettes(): Promise<import('./palettes').Palettes | null> {
@@ -3840,7 +4119,7 @@ function showMixer(): void {
     void mixer.refresh();
     return;
   }
-  mixerLoading ??= import('./mixer').then(({ Mixer }) => {
+  void first('mixer', () => import('./mixer').then(({ Mixer }) => {
     mixer = new Mixer({
       engine,
       ready: async () => {
@@ -3883,7 +4162,7 @@ function showMixer(): void {
     });
     panelBody.append(mixer.el);
     showMixer();
-  });
+  }));
 }
 
 // The meters are drawn only while the Mixer is open in a tab on screen.
@@ -4311,6 +4590,8 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   if (panel === 'selection') void selectionFilterPanel?.refresh();
   // Item L10n2: the Timeline marks the selection's measures and values (TimelineView: selectionChanged)
   if (selection.changed) scoreTimeline?.refresh();
+  // Item L23n: and the original its measure
+  if (selection.changed) originalPane?.refresh();
   // Item L5j2: the selection said in the status bar, as the desktop's (NotationStatusBarModel's accessibilityInfo); the
   // line keeps what it said before until there is a selection to say
   if (selection.info !== selectionInfo) {
@@ -4399,9 +4680,11 @@ function selectRequest<T extends 'select' | 'selectClear' | 'selection' | 'selec
   });
 }
 
-/** The notation shown changed (another tab, a part, a change of the layout): its selection, as it is. */
-function refreshSelection(): void {
-  selectionShown = null;
+/** The notation shown changed (another tab, a part, a change of the layout): its selection, as it is. With `same`, it is the
+ *  one that was shown, after an Undo or another change of it: what was selected counts until the engine answers, or a key
+ *  pressed meanwhile that needs a selection, as Delete, would do nothing (item L29). */
+function refreshSelection(same = false): void {
+  if (!same) selectionShown = null;
   showNoteBar();
   // (the status bar shows the notation's line now: its selection's text goes over it)
   selectionInfo = '';
@@ -4846,7 +5129,7 @@ let contextAnchor: HTMLElement | null = null;
  *  menu items of their actions (the menu bar's: on, off and why); from the keyboard the first one is focused. */
 async function showContextMenu(state: ContextMenuState, x: number, y: number, keyboard: boolean): Promise<void> {
   const score = current;
-  const [{ contextMenuNodes }] = await Promise.all([import('./contextMenu'), menuDataReady]);
+  const [{ contextMenuNodes }] = await Promise.all([import('./contextMenu'), loadMenus()]);
   const data = contextMenuData;
   if (!data || !score || score !== current || app.dataset.area !== 'score') return;
   const named = (name: string): MenuEntry => data[name];
@@ -5337,7 +5620,6 @@ window.addEventListener('blur', () => {
 // --- Item L10c5: the dynamics popup (dynamicPopup.ts), downloaded with the first dynamic selected, while a dynamic is
 // selected alone or edited, out of note input and of a grip's drag
 let dynamicPopup: import('./dynamicPopup').DynamicPopup | null = null;
-let dynamicLoading: Promise<unknown> | null = null;
 /** The music font the popup's icons were drawn in */
 let dynamicFont = '';
 /** A button of the popup was used: the reply's selection is the same dynamic's (the popup keeps its page) */
@@ -5366,7 +5648,7 @@ function showDynamicPopup(changed: boolean): void {
     return;
   }
   if (!dynamicPopup) {
-    dynamicLoading ??= import('./dynamicPopup').then(({ DynamicPopup }) => {
+    void first('dynamic popup', () => import('./dynamicPopup').then(({ DynamicPopup }) => {
       dynamicPopup = new DynamicPopup({
         engine,
         fontsReady: (list) => fontsReady(list).then(() => {}),
@@ -5377,7 +5659,7 @@ function showDynamicPopup(changed: boolean): void {
         leave: () => desk.focus({ preventScroll: true }),
       });
       showDynamicPopup(true);
-    });
+    }));
     return;
   }
   if (dynamicPopup.el.parentElement !== view.pages) view.pages.append(dynamicPopup.el);
@@ -5390,13 +5672,13 @@ function showDynamicPopup(changed: boolean): void {
 view.onLayout = () => {
   dynamicPopup?.replace(dynamicPlace());
   elementPopup?.replace(elementPlace());
+  if (!drumPopup.hidden) showDrumPopup(true);
 };
 
 // --- Item L10i8: the other element popups (elementPopup.ts: the harp pedal diagram's, the capo's, the string tunings',
 // the staff visibility indicator's and, item L10i12, the sound flag's and the partial tie's), downloaded with
 // the first one, while their element is selected alone, out of note input and of a grip's drag
 let elementPopup: import('./elementPopup').ElementPopup | null = null;
-let elementLoading: Promise<unknown> | null = null;
 /** A control of the popup was used: the reply's selection is the same element's */
 let elementApplied = false;
 function elementPlace(): import('./elementPopup').ElementPlace | null {
@@ -5418,7 +5700,7 @@ function showElementPopup(changed: boolean): void {
     return;
   }
   if (!elementPopup) {
-    elementLoading ??= import('./elementPopup').then(({ ElementPopup }) => {
+    void first('element popup', () => import('./elementPopup').then(({ ElementPopup }) => {
       elementPopup = new ElementPopup({
         apply: (args) => {
           elementApplied = true;
@@ -5429,7 +5711,7 @@ function showElementPopup(changed: boolean): void {
         tieClosed: (tie) => void noteAction('partial-tie-closed', tie),
       });
       showElementPopup(true);
-    });
+    }));
     return;
   }
   if (elementPopup.el.parentElement !== view.pages) view.pages.append(elementPopup.el);
@@ -5778,7 +6060,6 @@ for (const [input, code] of [
 // --- Item L10c4: Insert special characters (show-keys, Shift+F2; PaletteActionsController::toggleSpecialCharactersDialog:
 // opened only while a text is edited, closed by the same action, or by its own button), downloaded when first opened.
 let specialChars: import('./specialChars').SpecialCharacters | null = null;
-let specialLoading: Promise<unknown> | null = null;
 function toggleSpecialChars(): void {
   if (specialChars?.open) {
     specialChars.close(true);
@@ -5786,7 +6067,9 @@ function toggleSpecialChars(): void {
     return;
   }
   if (!selectionShown?.text) return;
-  specialLoading ??= import('./specialChars').then(({ SpecialCharacters }) => {
+  void first('special characters', async () => {
+    if (specialChars) return;
+    const { SpecialCharacters } = await import('./specialChars');
     specialChars = new SpecialCharacters({
       engine,
       fontsReady: (list) => fontsReady(list).then(() => {}),
@@ -5804,8 +6087,7 @@ function toggleSpecialChars(): void {
     });
     specialChars.el.classList.add('score-only');
     app.append(specialChars.el);
-  });
-  void specialLoading.then(() => {
+  }).then(() => {
     if (!selectionShown?.text) return;
     specialChars!.show();
     showTextBar();
@@ -5817,7 +6099,6 @@ function toggleSpecialChars(): void {
 // from a palette's "More" (PaletteElementEditor), downloaded when first opened (masterPalette.ts).
 let masterPalette: import('./masterPalette').MasterPalette | null = null;
 let sigEditorWindow: import('./masterPalette').EditorWindow | null = null;
-let masterLoading: Promise<typeof import('./masterPalette')> | null = null;
 const masterHost = (): import('./masterPalette').MasterHost => ({
   engine,
   ready: async () => {
@@ -5836,8 +6117,7 @@ function toggleMasterPalette(): void {
     masterPalette.close();
     return;
   }
-  masterLoading ??= import('./masterPalette');
-  void masterLoading.then(({ MasterPalette }) => {
+  void import('./masterPalette').then(({ MasterPalette }) => {
     if (!masterPalette) {
       masterPalette = new MasterPalette(masterHost());
       masterPalette.el.classList.add('score-only');
@@ -5847,8 +6127,7 @@ function toggleMasterPalette(): void {
   });
 }
 function openSigEditor(kind: 'key' | 'time', added: () => Promise<void>): void {
-  masterLoading ??= import('./masterPalette');
-  void masterLoading.then(({ EditorWindow }) => {
+  void import('./masterPalette').then(({ EditorWindow }) => {
     if (!sigEditorWindow) {
       sigEditorWindow = new EditorWindow(masterHost());
       sigEditorWindow.el.classList.add('score-only');
@@ -6488,7 +6767,7 @@ function setupToolbar(bar: HTMLElement): void {
 }
 $$('[role="toolbar"]').forEach(setupToolbar);
 const resetToolbars = () => requestAnimationFrame(() => toolbarResets.forEach((reset) => reset()));
-matchMedia('(max-width: 600px)').addEventListener('change', resetToolbars);
+for (const query of ['(max-width: 600px)', '(max-height: 500px)']) matchMedia(query).addEventListener('change', resetToolbars);
 
 // --- Commands: what menus and shortcuts can run today
 
@@ -6574,6 +6853,8 @@ const COMMANDS: Record<string, Command> = {
   quit: { run: () => void quit() },
   'manage-plugins': { run: managePlugins },
   'file-export': { ...needsScore, run: () => void exportScore() },
+  // Item L23c: File > Convert file… (on with no score open, as on the desktop)
+  'file-convert-to-score': { run: () => openConvert() },
   parts: {
     ...needsScore,
     run: () => {
@@ -6943,6 +7224,8 @@ function itemFor(code: string, label: string, ownShortcut?: string, checkable = 
     hint: enabled ? undefined : (command.why?.() ?? t('notYet')),
     checked: checkable || command.checked ? (command.checked?.() ?? false) : undefined,
     run: command.run,
+    // Item L23i: the function most awaited, marked in the File menu
+    badge: code === 'file-convert-to-score' ? t('newBadge') : undefined,
   };
 }
 
@@ -6980,15 +7263,20 @@ let playbackSettingsData: (MenuEntry | 0)[] | null = null;
 let noteInputMenus: MenuEntry[] | null = null;
 /** Item L10i: the score's context menu's items by name. */
 let contextMenuData: Record<string, MenuEntry> | null = null;
-const menuDataReady = import('./menuData').then(async (m) => {
-  playbackSettingsData = m.PLAYBACK_SETTINGS;
-  noteInputMenus = m.NOTE_INPUT_MENUS;
-  contextMenuData = m.CONTEXT_MENU;
-  localizeMenus(m.MENUS, m.PLAYBACK_SETTINGS, m.NOTE_INPUT_MENUS, Object.values(m.CONTEXT_MENU));
-  // (item L10s: View > Workspaces lists the workspaces as the menu opens, with its texts already here)
-  await loadWorkspaceTexts().catch(() => {});
-  return (menuData = m.MENUS);
-});
+async function loadMenus(): Promise<MenuEntry[]> {
+  return menuData ?? first('menus', async () => {
+    // (item L10s: View > Workspaces lists the workspaces as the menu opens, with its texts already here)
+    const [m] = await Promise.all([import('./menuData'), loadWorkspaceTexts().catch(() => {})]);
+    playbackSettingsData = m.PLAYBACK_SETTINGS;
+    noteInputMenus = m.NOTE_INPUT_MENUS;
+    contextMenuData = m.CONTEXT_MENU;
+    localizeMenus(m.MENUS, m.PLAYBACK_SETTINGS, m.NOTE_INPUT_MENUS, Object.values(m.CONTEXT_MENU));
+    menuData = m.MENUS;
+    takeMenuKeys(menuData);
+    void nameConvertPlace();
+    return menuData;
+  });
+}
 /** Item L10b: the title of a menu bar item by its code (the actions only the menus have, like Add > Measures'). */
 async function menuEntryTitle(code: string): Promise<string> {
   const find = (list: (MenuEntry | 0)[]): MenuEntry | undefined => {
@@ -7000,12 +7288,16 @@ async function menuEntryTitle(code: string): Promise<string> {
     }
     return undefined;
   };
-  const entry = find(await menuDataReady);
+  const entry = find(await loadMenus());
   return entry ? menuTitle(entry) : code;
 }
 const TOP = ['menuFile','menuEdit', 'menuView', 'menuAdd', 'menuFormat', 'menuTools', 'menuPlugins', 'menuHelp'] as const;
 function topItems(index: number): MenuNode[] {
-  if (!menuData) return [];
+  if (!menuData) {
+    // (item L29: they did not come as the page started; a menu opened asks for them again)
+    void loadMenus().catch(() => {});
+    return [];
+  }
   const list = (menuData[index].sub as (MenuEntry | 0)[]) ?? [];
   const nodes = toNodes(list);
   // Item L11: Help > "Guide: your first score", the Melodraft's own item (MuseScore has none), after "Ask for help"
@@ -7023,13 +7315,9 @@ const menuBar = new MenuBar(
 );
 // Before the menus are downloaded, a click waits for them.
 for (const [index, button] of menuBar.buttons.entries()) {
-  button.addEventListener(
-    'pointerdown',
-    () => {
-      if (!menuData) void menuDataReady.then(() => menuBar.show(index, 'none'));
-    },
-    { once: true },
-  );
+  button.addEventListener('pointerdown', () => {
+    if (!menuData) void loadMenus().then(() => menuBar.show(index, 'none'), () => {});
+  });
 }
 // The playback toolbar's "Playback settings" menu (PlaybackToolBarModel).
 menuButton($('#play-settings'), () => action('playback-settings').title, () => (playbackSettingsData ? toNodes(playbackSettingsData) : []));
@@ -7069,7 +7357,6 @@ const workspaces = new Workspaces(
       if (palettes) {
         palettes.dispose();
         palettes = null;
-        palettesLoading = null;
         showPalettes();
       }
     },
@@ -7108,9 +7395,9 @@ view.watch((change) => {
 /** The workspaces' texts (workspacesData.ts), downloaded when a score is first shown or the menus are (with menuData.ts):
  *  not needed on the first screen. */
 let workspaceText: typeof import('./workspacesData').WORKSPACE_TEXTS | null = null;
-let workspaceTexts: Promise<void> | null = null;
-function loadWorkspaceTexts(): Promise<void> {
-  return (workspaceTexts ??= import('./workspacesData').then((data) => {
+async function loadWorkspaceTexts(): Promise<void> {
+  if (workspaceText) return;
+  await first('workspace texts', () => import('./workspacesData').then((data) => {
     workspaceText = data.WORKSPACE_TEXTS;
     showWorkspace();
   }));
@@ -7205,7 +7492,7 @@ for (const code of Object.keys(COMMANDS)) {
 }
 // Item L11: the actions only the menus have (Add > Measures' Ctrl+B, Ins, Ctrl+Ins and Alt+Shift+B, item L10b) have
 // their keys in menuData.ts, not in actionData.ts: theirs too, once the menus are here
-void menuDataReady.then((menus) => {
+function takeMenuKeys(menus: MenuEntry[]): void {
   const walk = (list: (MenuEntry | 0)[]) => {
     for (const entry of list) {
       if (!entry) continue;
@@ -7222,7 +7509,7 @@ void menuDataReady.then((menus) => {
   // Item L10r: the keys as they are by default, then the user's (Preferences > Shortcuts, shortcuts.xml)
   baseShortcuts = Object.fromEntries(Object.entries(SHORTCUTS).map(([key, codes]) => [key, [...codes]]));
   applyUserShortcuts();
-});
+}
 /** Item L10r: SHORTCUTS as it is by default, once the menus' keys are in */
 let baseShortcuts: Record<string, string[]> | null = null;
 /** Item L10r: the keys the user set for the app's actions (Preferences > Shortcuts): an action that has an entry in the
@@ -7245,7 +7532,7 @@ function applyUserShortcuts(): void {
 /** Item L10r: Preferences > Shortcuts' actions (UiActionsRegister's list, here the ones that run): the title, as the
  *  menus and the toolbars have it, and the keys the action has by default, then the plugins' actions (no key) */
 async function shortcutRows(): Promise<ShortcutRow[]> {
-  const menus = await menuDataReady;
+  const menus = await loadMenus();
   const titles = new Map<string, string>();
   const take = (list: (MenuEntry | 0)[]) => {
     for (const entry of list) {
@@ -7532,7 +7819,9 @@ narrow.addEventListener('change', () => {
 // Skip, the cross and Finish keep it from coming back by itself; Help, Home's strip and the Learn page open it again.
 
 const GUIDE_STORE = 'leve.guide';
-type GuideStore = { seen?: 1; stripHidden?: 1 };
+/** (item L23i: `convertHidden`, Home's band of Convert file hidden by its cross, kept here and not under a key of its own,
+ *  so what the app keeps in the browser stays as the cookie policy lists it) */
+type GuideStore = { seen?: 1; stripHidden?: 1; convertHidden?: 1 };
 function guideStore(): GuideStore {
   try {
     return JSON.parse(localStorage.getItem(GUIDE_STORE) ?? '{}') as GuideStore;
@@ -7606,8 +7895,30 @@ $('#guide-strip-hide').addEventListener('click', () => {
   $('#new-score').focus();
 });
 
+// Item L23i: Home's band of File > Convert file… (convertBand.ts), over everything else under the heading; its cross
+// hides it for good, and the function stays in the File menu, where the band's line says it is
+const convertBand = $('#convert-band');
+async function nameConvertPlace(): Promise<void> {
+  const place = `${plain(t('menuFile'))} > ${noDots(await menuEntryTitle('file-convert-to-score'))}`;
+  $('#cvb-where').textContent = t('cvbWhere', place);
+  $('#cvb-hide').setAttribute('aria-label', t('cvbHide', place));
+  $('#cvb-hide').title = t('cvbHide', place);
+}
+// (item L23j: the way from YouTube, by what this device can do: record a tab, or only a file)
+$('#cvb-yt').textContent = t(tabRecording() === 'no' ? 'cvbYtPhone' : 'cvbYt');
+convertBand.hidden = !!guideStore().convertHidden;
+$('#cvb-go').addEventListener('click', () => openConvert());
+$('#cvb-hide').addEventListener('click', () => {
+  keepGuideStore({ convertHidden: 1 });
+  convertBand.hidden = true;
+  $('#new-score').focus();
+});
+convertBandShow = startConvertBand(convertBand, { photo: t('cvbPhoto'), pdf: t('cvbPdf'), audio: t('cvbAudio'), score: t('cvbScore') }, () => openConvert());
+
 // --- Start
 
+void ahead(loadMenus).catch(() => {});
+looksAgain();
 showPanel();
 showZoom();
 showOrientation();
@@ -7642,8 +7953,9 @@ if (location.origin === OLD_ADDRESS) {
     }),
   );
 }
-// What saving needs, ready before the first Ctrl+S (the browser's save dialog wants it soon after the key).
-setTimeout(() => void loadSaving(), 1500);
+// What saving needs, ready before the first Ctrl+S (the browser's save dialog wants it soon after the key), and what keeps
+// a copy of the changes: in a page left open while a new version is published, both go on working (item L29).
+setTimeout(() => void ahead(() => Promise.all([loadSaving(), loadAutosave()])).catch(() => {}), 1500);
 
 // For the browser test and tools/leve/measure-app.mjs: what the worker downloaded, how much memory the engine has,
 // and the playback state.
@@ -7679,6 +7991,8 @@ Object.assign(window, {
     await switching;
     for (const key of [...engineKept]) heldByEngine((await engine.request('drop', { key })).held);
   },
+  // Item L23x: what a script of the plugins' interface answers about the score shown (where fitSystems.ts laid it out)
+  leveAsk: (source: string) => askScore(source),
   // Item L9r2: a command run as its button or menu item runs it, for the actions without a key whose buttons the
   // toolbar hides (rhythm, real-time and insert), for tools/leve/check-note-input-app.mjs
   leveCommand: (code: string) => {

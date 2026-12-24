@@ -17,6 +17,9 @@ export interface MenuItem {
   /** The items of a submenu, built when it opens. */
   sub?: () => MenuNode[];
   run?: () => void;
+  /** Item L23i: a short word beside the title, in the shortcut's place (the File menu's "New" on Convert file…); read
+   *  with the item, not as part of its name. */
+  badge?: string;
 }
 export type MenuNode = MenuItem | 'sep';
 
@@ -139,6 +142,13 @@ class Popup {
       const key = document.createElement('span');
       key.className = 'k';
       if (node.shortcut) key.textContent = node.shortcut;
+      else if (node.badge) {
+        const badge = document.createElement('span');
+        badge.className = 'm-badge';
+        badge.textContent = node.badge;
+        badge.setAttribute('aria-hidden', 'true');
+        key.append(badge);
+      }
       if (node.shortcut && node.shortcutNote) {
         key.classList.add('kept');
         key.title = node.shortcutNote;
@@ -150,7 +160,9 @@ class Popup {
         button.setAttribute('aria-expanded', 'false');
       }
       button.append(check, text, key, arrow);
-      const description = [node.disabled ? node.hint : undefined, node.shortcut ? node.shortcutNote : undefined].filter(Boolean).join(' ');
+      const description = [node.disabled ? node.hint : undefined, node.shortcut ? node.shortcutNote : undefined, node.shortcut ? undefined : node.badge]
+        .filter(Boolean)
+        .join(' ');
       if (node.disabled) {
         button.setAttribute('aria-disabled', 'true');
         if (node.hint) button.title = node.hint;

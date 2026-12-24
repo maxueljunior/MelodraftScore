@@ -37,6 +37,7 @@ export const TAKEN: Record<string, Shape> = {
   'leve.export': 'object',
   'leve.metricUnit': 'number',
   'leve.timelineHeight': 'number',
+  'leve.originalShare': 'number',
   'leve.plugins': 'list',
   'leve.guide': 'object',
   'leve.noteInputTipHidden': 'number',
@@ -52,10 +53,13 @@ export const NOT_TAKEN: Record<string, string> = {
   'leve.userPlugins': 'the list read from the plugins installed: read again where they arrive',
   'leve.pluginsFolder': 'the name of a folder that only this address may read',
   'leve.audio.outputDevice': 'the browser gives a device another id at each address',
+  'leve.deviceOfDay': 'a number made anew each day (deviceId.ts)',
   'leve.moveNotice': 'the notice of the old address was closed',
   'leve.guideTest': 'for the browser test',
   'leve.voice': 'which recognizer this browser has downloaded: each address downloads its own',
   'leve.writeRefused': 'what this browser does with a file it gave (saving.ts): found again by the next save',
+  'leve.again': 'how far a window is in its tries to load a version that is not all there yet (guard.ts)',
+  'leve.newer': 'the version a window was loaded again for (notice.ts)',
 };
 
 const shapeOf = (key: string): Shape | undefined => (Object.hasOwn(TAKEN, key) ? TAKEN[key] : key.startsWith(PLUGIN_SETTINGS) ? 'object' : undefined);

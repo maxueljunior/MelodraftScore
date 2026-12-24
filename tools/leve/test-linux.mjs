@@ -5,7 +5,8 @@
 //
 // What it tests is this folder as it is, commits or not: Git's files, also new ones not ignored, and of .cache/ only
 // publish.yml's ENGINE_FILES (bash tools/leve/setup.sh makes them). npm test, npm run build:leve and the browser tests run
-// in the container, in a copy, so node_modules/ and dist-leve/ here are not touched. The results, when there are, go to
+// in the container, in a copy, so node_modules/ and dist-leve/ here are not touched. And .cache/leve/homr/ (item L23a4,
+// tools/leve/homr-files.mjs). The results, when there are, go to
 // .cache/test-linux/. Needs Docker; the first time it makes the image (about 4 GB, 10 minutes) and keeps it.
 //
 //   npm run test:linux                          everything, as on GitHub (45 to 60 minutes)
@@ -45,6 +46,9 @@ if (!engineBlock) fail('publish.yml has no ENGINE_FILES');
 const engineFiles = engineBlock[1].split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 const missing = engineFiles.filter((file) => !existsSync(resolve(root, file)));
 if (missing.length) fail(`the engine is not prepared (bash tools/leve/setup.sh): no ${missing.join(', ')}`);
+// homr in the browser (item L23a4), which GitHub makes and keeps apart (publish.yml, app-build)
+if (!existsSync(resolve(root, '.cache/leve/homr/files.json'))) fail('homr in the browser is not prepared: node tools/leve/homr-files.mjs');
+engineFiles.push('.cache/leve/homr');
 
 const listed = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
   cwd: root,

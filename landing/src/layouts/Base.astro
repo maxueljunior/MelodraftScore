@@ -77,8 +77,11 @@ const webApplication = {
   author: { '@id': organization['@id'] },
   image: ogImage,
   ...(proof && { screenshot: absolute(proof.screenshot) }),
-  // What it does: the track titles of Side A and Side B, as the page prints them.
-  featureList: [...dict.home.sides.a.tracks, ...dict.home.sides.b.tracks].map((track) => track.title),
+  // What it does: the track titles of Side A and Side B, as the page prints them, and the Convert file insert's heading.
+  featureList: [
+    ...[...dict.home.sides.a.tracks, ...dict.home.sides.b.tracks].map((track) => track.title),
+    dict.home.convert.heading.replace(/\u00ad/g, '').replace(/[.。]$/, ''),
+  ],
 };
 // The cover's clip (app-playback.mp4; the phone's file is a cut of it), in the words of the video's own label: the name
 // is what the label says before its first colon or full stop. When the clip is recorded again, change the date here

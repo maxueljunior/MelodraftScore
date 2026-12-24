@@ -22,14 +22,16 @@ describe('the rules, read as Cloudflare Pages does', () => {
 });
 
 describe("the app's security headers", () => {
-  const paths = ['/', '/index.html', '/no-such-page', '/404.css', '/manifest.webmanifest', '/assets/main-x.js', '/assets/engineStart.worker-x.js', '/engine/leve_engine.wasm', '/res/manifest.json', '/sound/x/y.bin', '/audio/MuseAudio.js', '/video/leve_video.mjs'];
+  const paths = ['/', '/index.html', '/no-such-page', '/404.css', '/manifest.webmanifest', '/assets/main-x.js', '/assets/engineStart.worker-x.js', '/v/0a1b2c/engine/leve_engine.wasm', '/v/0a1b2c/res/manifest.json', '/sound/x/y.bin', '/v/0a1b2c/audio/MuseAudio.js', '/v/0a1b2c/video/leve_video.mjs'];
   it('are on every answer, once each', () => {
     for (const path of paths) {
       const headers = headersFor(rules, path);
       expect(headers['x-frame-options'], path).toBe('DENY');
       // (this address alone, and no promise that cannot be taken back)
       expect(headers['strict-transport-security'], path).toBe('max-age=31536000');
-      expect(headers['permissions-policy'].split(', ').every((part) => /^[a-z-]+=\(\)$/.test(part)), path).toBe(true);
+      // (all off, but for the app itself and no frame: the capture of a tab's sound, item L23f; the screen kept on while a
+      //  conversion is waited for, item L27)
+      expect(headers['permissions-policy'].split(', ').filter((part) => !/^[a-z-]+=\(\)$/.test(part)), path).toEqual(['display-capture=(self)', 'screen-wake-lock=(self)']);
       expect(headers['content-security-policy'].match(/default-src 'none'/g), path).toHaveLength(1);
       expect(policy(path)['frame-ancestors'], path).toEqual(["'none'"]);
       expect(policy(path)['base-uri'], path).toEqual(["'none'"]);
@@ -40,14 +42,48 @@ describe("the app's security headers", () => {
       expect(headersFor(rules, '/')['permissions-policy']).not.toContain(used);
     }
   });
-  it('let nothing inline run, and only Analytics come from another address', () => {
+  it('let nothing inline run, and only Analytics and the conversion service come from another address', () => {
     for (const path of paths) for (const sources of Object.values(policy(path))) expect(sources).not.toContain("'unsafe-inline'");
-    expect(policy('/')['script-src']).toEqual(["'self'", 'blob:', "'unsafe-eval'", 'https://www.googletagmanager.com/gtag/js']);
-    expect(policy('/')['connect-src'].filter((source) => source !== "'self'")).toEqual(['https://*.google-analytics.com', 'https://www.google.com/g/collect']);
+    // (item L29: but the page's own first script, whose hash the build puts there)
+    expect(policy('/')['script-src']).toEqual(["'self'", "'sha256-guard'", 'blob:', "'unsafe-eval'", 'https://www.googletagmanager.com/gtag/js']);
+    // (item L23c: File > Convert file… talks to the service of item L23b, and to nothing else)
+    expect(policy('/')['connect-src'].filter((source) => source !== "'self'")).toEqual([
+      'https://*.google-analytics.com',
+      'https://www.google.com/g/collect',
+      'https://convert.melodraft.com',
+      'https://converter.melodraft.com',
+    ]);
     expect(policy('/assets/engineStart.worker-x.js')['script-src']).toEqual(["'self'", "'unsafe-eval'"]);
+    // (item L23a4: the app frames only its own page, the converter's)
+    expect(policy('/')['frame-src']).toEqual(["'self'"]);
+  });
+  it('make the converter\'s page cross-origin isolated on its own, framed only by the app (item L23a4)', () => {
+    const page = headersFor(rules, '/homr.html');
+    expect(page['x-frame-options']).toBe('SAMEORIGIN');
+    expect(policy('/homr.html')['frame-ancestors']).toEqual(["'self'"]);
+    expect(policy('/homr.html')['script-src']).toEqual(["'self'"]);
+    expect(page['content-security-policy']).not.toContain('google');
+    expect(page['document-isolation-policy']).toBe('isolate-and-require-corp');
+    expect(page['cross-origin-opener-policy']).toBe('same-origin');
+    expect(page['cross-origin-embedder-policy']).toBe('require-corp');
+    // the address without .html, where Cloudflare Pages sends the browser on to (308): the same, or the frame is refused
+    expect(headersFor(rules, '/homr')).toEqual(page);
+    // its worker, and what it downloads (with the threads of onnxruntime-web)
+    const worker = headersFor(rules, '/assets/homr.worker-x.js');
+    expect(worker['cross-origin-embedder-policy']).toBe('require-corp');
+    expect(policy('/assets/homr.worker-x.js')['connect-src']).toEqual(["'self'"]);
+    expect(policy('/assets/homr.worker-x.js')['script-src']).toEqual(["'self'", "'unsafe-eval'"]);
+    expect(headersFor(rules, '/homr/ort/ort-wasm-simd-threaded.mjs')['cross-origin-embedder-policy']).toBe('require-corp');
+    // nothing else of the app gets them; its own isolation (item L26b: the threads of the voice's recognizer) is the one that
+    // leaves the images of other sites, and the link between the two windows of the move
+    for (const path of ['/', '/index.html', '/assets/main-x.js', '/assets/engineStart.worker-x.js']) {
+      expect(headersFor(rules, path)['cross-origin-embedder-policy'], path).toBeUndefined();
+      expect(headersFor(rules, path)['cross-origin-opener-policy'], path).toBeUndefined();
+      expect(headersFor(rules, path)['document-isolation-policy'], path).toBe('isolate-and-credentialless');
+    }
   });
   it('fit the pages, which have no inline script, style or event of their own', () => {
-    for (const file of ['leve/index.html', 'leve/public/404.html']) {
+    for (const file of ['leve/index.html', 'leve/homr.html', 'leve/public/404.html']) {
       const html = read(file).replace(/<!--[\s\S]*?-->/g, '');
       expect(html, file).not.toMatch(/<style|\sstyle=|\son[a-z]+=|javascript:/i);
       expect([...html.matchAll(/<script\b([^>]*)>/g)].every((tag) => /\ssrc=/.test(tag[1])), file).toBe(true);

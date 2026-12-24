@@ -8,7 +8,8 @@ import Contact from '../../components/Contact.astro';
 import NoBreak from '../../components/NoBreak.astro';
 import '../../styles/insert.css';
 import { APP_URL, GA_ID } from '../../config';
-import { localePath, localeStaticPaths, stickerNoteParts, t, type Locale } from '../../i18n';
+import { PRIVACY_UPDATED } from '../../cookies';
+import { LANG_TAGS, localePath, localeStaticPaths, stickerNoteParts, t, type Locale } from '../../i18n';
 
 export function getStaticPaths() {
   return localeStaticPaths();
@@ -22,8 +23,13 @@ const { locale } = Astro.props;
 const dict = t(locale);
 const pv = dict.privacy;
 const withAnalytics = Boolean(GA_ID);
+const updated = new Intl.DateTimeFormat(LANG_TAGS[locale], { dateStyle: 'medium', timeZone: 'UTC' }).format(
+  new Date(PRIVACY_UPDATED),
+);
 const GOOGLE_PARTNER_SITES = 'https://policies.google.com/technologies/partner-sites';
 const CLOUDFLARE_PRIVACY = 'https://www.cloudflare.com/privacypolicy/';
+// The company that rents the server of the conversion service (task L64; docs/EVIDENCE.md, L23b).
+const HOSTINGER_PRIVACY = 'https://www.hostinger.com/legal/privacy-policy';
 ---
 
 <Base locale={locale} page="privacy">
@@ -48,6 +54,7 @@ const CLOUDFLARE_PRIVACY = 'https://www.cloudflare.com/privacypolicy/';
             </div>
             <div><dt>{pv.facts.signUp}</dt><dd>{pv.facts.signUpValue}</dd></div>
             <div><dt>{pv.facts.ads}</dt><dd>{pv.facts.adsValue}</dd></div>
+            <div><dt>{dict.cookies.facts.updated}</dt><dd><time datetime={PRIVACY_UPDATED}>{updated}</time></dd></div>
           </dl>
         </header>
 
@@ -96,6 +103,18 @@ const CLOUDFLARE_PRIVACY = 'https://www.cloudflare.com/privacypolicy/';
             </section>
           )
         }
+
+        <section class="entry" aria-labelledby="pv-convert">
+          <h2 class="entry__heading" id="pv-convert">{pv.convert.heading}</h2>
+          <div class="entry__body">
+            {pv.convert.body.map((p) => <p><NoBreak text={p} /></p>)}
+            <p>
+              <a class="entry__link" href={HOSTINGER_PRIVACY} hreflang="en" rel="noopener">
+                {pv.convert.host}
+              </a>
+            </p>
+          </div>
+        </section>
 
         <section class="entry" aria-labelledby="pv-delivery">
           <h2 class="entry__heading" id="pv-delivery">{pv.delivery.heading}</h2>

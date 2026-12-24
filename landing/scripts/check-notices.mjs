@@ -30,7 +30,11 @@ const APP_URL = (process.env.PUBLIC_APP_URL || 'https://app.melodraft.com').repl
 const SOURCE_URL = (process.env.PUBLIC_SOURCE_URL || 'https://github.com/maxueljunior/MelodraftScore').replace(/\/+$/, '');
 const GPL_URL = 'https://www.gnu.org/licenses/gpl-3.0.html';
 const { CONTACT_NAME, CONTACT_EMAIL } = await import('../src/contact.ts');
-const { COOKIES_UPDATED } = await import('../src/cookies.ts');
+const { COOKIES_UPDATED, PRIVACY_UPDATED } = await import('../src/cookies.ts');
+
+// The option of the app that sends the file after "Bad", as the app writes it: the privacy page names it (task L66).
+const { CONVERT_TEXTS } = await import('../../leve/src/convertTexts.ts');
+const SEND_FILE_TOO = Object.fromEntries(LOCALES.map((locale) => [locale, CONVERT_TEXTS[locale.slice(0, 2)].sendFileToo]));
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 if (!existsSync(dist)) {
@@ -119,13 +123,16 @@ for (const locale of LOCALES) {
     seen.openSource++;
   }
 
-  // The privacy page carries the notices in its footer, and says who answers for the website and how to write.
+  // The privacy page carries the notices in its footer, says who answers for the website and how to write, what Convert
+  // file sends (with the option's name as the app shows it), and its date.
   {
     const where = localePath(locale, 'privacy');
     const page = load(where);
     noNameInTitleOrImages(where, page);
     footer(where, page);
     expect(where + ' contact', '-', page, [d.privacy.contact.body, CONTACT_NAME, CONTACT_EMAIL], [`mailto:${CONTACT_EMAIL}`]);
+    expect(where + ' convert', '-', page, [...d.privacy.convert.body, SEND_FILE_TOO[locale]]);
+    if (!page.html.includes(`<time datetime="${PRIVACY_UPDATED}"`)) problems.push(`${where}: no date of the last update`);
   }
 
   // The cookie policy: the footer, who answers for it, its date, and what the app keeps. The footer of every page and

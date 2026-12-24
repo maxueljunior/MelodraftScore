@@ -1,0 +1,409 @@
+/* The slip of a conversion that goes on with its window closed (convertTray.ts, item L27b): over the score's foot, where the
+   rating comes after, and folded into a button of the menu band, off the music. The page in it is the person's own, white
+   as the score's pages are, in every theme. */
+.cvp-slip {
+  position: fixed;
+  left: 50%;
+  bottom: calc(30px * var(--ui-scale, 1) + 16px + var(--dock, 0px));
+  z-index: 29;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0 12px;
+  width: max-content;
+  min-width: min(340px, calc(100vw - 24px));
+  max-width: min(480px, calc(100vw - 24px));
+  padding: 10px 6px 14px 12px;
+  border: 1px solid var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  translate: -50% 0;
+  animation: cvp-slip-in 0.25s var(--ease);
+}
+@keyframes cvp-slip-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.cvp-slip[hidden],
+.cvp-slip[data-folded],
+.cvp-small[hidden],
+.cvp-small:not([data-folded]) {
+  display: none;
+}
+.cvp-slip p {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  line-height: 1.35;
+}
+.cvp-slip strong {
+  font-weight: 800;
+  text-wrap: balance;
+}
+.cvp-slip p span {
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+}
+.cvp-slip p span:empty {
+  display: none;
+}
+.cvp-slip-acts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+/* (at the end there is nothing more to wait for: the cross in the fold's place) */
+.cvp-slip:not([data-state='going']) .cvp-slip-fold {
+  display: none;
+}
+.cvp-slip:not([data-state='going']) .cvp-slip-acts {
+  grid-column: 3 / -1;
+}
+/* What went wrong is a sentence or two: its answers come under it */
+.cvp-slip[data-state='failed'] {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  width: min(440px, calc(100vw - 24px));
+  padding-bottom: 12px;
+}
+.cvp-slip[data-state='failed'] p {
+  gap: 4px;
+  padding: 2px 6px 0 0;
+}
+.cvp-slip[data-state='failed'] .cvp-slip-acts {
+  grid-column: 2 / -1;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+
+/* (what is read aloud: out of the page's height) */
+.cvp-said {
+  top: 0;
+}
+
+/* The small page */
+.cvp-tile {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+.cvp-tile-pic {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #fff;
+  color: var(--accent);
+  box-shadow: 0 3px 7px rgb(13 17 32 / 24%), 0 0 0 1px rgb(13 17 32 / 14%);
+}
+.cvp-tile-pic > canvas {
+  display: block;
+  width: auto;
+  max-width: 64px;
+  height: auto;
+  max-height: 56px;
+}
+.cvp-tile-pic[data-kind='sound'] {
+  width: 64px;
+  height: 44px;
+}
+.cvp-tile-pic[data-kind='sound'] > svg {
+  width: 54px;
+  height: 34px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+}
+.cvp-tile-pic[data-kind='none'] {
+  width: 40px;
+  height: 56px;
+}
+/* It works, and says nothing of where: the line of the window's page, going down */
+.cvp-tile-scan {
+  position: absolute;
+  inset: 0;
+  display: none;
+  overflow: hidden;
+}
+.cvp-tile-scan::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-bottom: 2px solid var(--accent);
+  background: linear-gradient(to bottom, transparent 55%, color-mix(in srgb, var(--accent) 28%, transparent));
+  animation: cvp-tile-scan 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.cvp-tile[data-working] .cvp-tile-scan {
+  display: block;
+}
+@keyframes cvp-tile-scan {
+  from {
+    transform: translateY(-100%);
+  }
+}
+/* In the line: how many go first, over the page that waits */
+.cvp-tile-line {
+  position: absolute;
+  inset: 0;
+  display: none;
+  overflow: hidden;
+  background: rgb(255 255 255 / 84%);
+  color: var(--accent);
+}
+.cvp-tile[data-line] .cvp-tile-line {
+  display: block;
+}
+.cvp-tile-line b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 25px;
+  font-variant-numeric: tabular-nums;
+  font-variation-settings: 'wdth' 84;
+  font-weight: 850;
+  line-height: 1;
+}
+.cvp-tile-line b[data-digits='3'] {
+  font-size: 17px;
+}
+.cvp-tile-line b[data-gone] {
+  animation: cvp-line-gone 0.35s var(--ease) forwards;
+}
+.cvp-tile-line b[data-came] {
+  animation: cvp-line-came 0.35s var(--ease);
+}
+@keyframes cvp-line-gone {
+  to {
+    opacity: 0;
+    transform: translateY(70%);
+  }
+}
+@keyframes cvp-line-came {
+  from {
+    opacity: 0;
+    transform: translateY(-70%);
+  }
+}
+/* The end, on the page's corner */
+.cvp-tile-mark {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  display: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--sticker);
+  color: var(--on-sticker);
+}
+.cvp-tile:not([data-state='going']) .cvp-tile-mark {
+  display: grid;
+}
+.cvp-tile[data-state='ready'] .cvp-tile-mark {
+  animation: cvp-mark-in 0.35s var(--ease);
+}
+@keyframes cvp-mark-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+.cvp-tile-mark .i {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.4;
+}
+.cvp-tile[data-state='failed'] .cvp-tile-mark {
+  background: var(--ink);
+  color: var(--card);
+}
+.cvp-tile-mark b {
+  font-size: 16px;
+  font-weight: 850;
+  line-height: 1;
+}
+
+/* The bar: along the slip's foot, and only with something counted */
+.cvp-thin {
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  overflow: hidden;
+  background: var(--rule);
+  visibility: hidden;
+}
+.cvp-thin[data-on] {
+  visibility: visible;
+}
+.cvp-thin > span {
+  display: block;
+  height: 100%;
+  background: var(--accent-ink);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.6s var(--ease);
+}
+
+/* Folded, in the menu band */
+.cvp-small {
+  position: relative;
+  flex: none;
+  gap: 10px;
+  min-width: max(44px, var(--hit));
+  height: 40px;
+  padding: 0 8px;
+  justify-content: center;
+}
+.cvp-small .cvp-tile-pic {
+  box-shadow: none;
+}
+.cvp-small .cvp-tile-pic > canvas {
+  max-width: 34px;
+  max-height: 28px;
+}
+.cvp-small .cvp-tile-pic[data-kind='sound'] {
+  width: 34px;
+  height: 26px;
+}
+.cvp-small .cvp-tile-pic[data-kind='sound'] > svg {
+  width: 30px;
+  height: 20px;
+}
+.cvp-small .cvp-tile-pic[data-kind='none'] {
+  width: 24px;
+  height: 28px;
+}
+.cvp-small .cvp-tile-line {
+  inset: 0 -4px;
+  background: #fff;
+}
+.cvp-small .cvp-tile-line b {
+  font-size: 20px;
+}
+.cvp-small .cvp-tile-line b[data-digits='2'] {
+  font-size: 17px;
+}
+.cvp-small .cvp-tile-line b[data-digits='3'] {
+  font-size: 13px;
+}
+.cvp-small .cvp-tile-mark {
+  right: -6px;
+  bottom: -4px;
+  width: 16px;
+  height: 16px;
+}
+.cvp-small .cvp-tile-mark .i {
+  width: 12px;
+  height: 12px;
+}
+.cvp-small .cvp-tile-mark b {
+  font-size: 13px;
+}
+.cvp-small-word {
+  font-weight: 700;
+}
+.cvp-small-word:empty {
+  display: none;
+}
+.cvp-small .cvp-thin {
+  inset: auto 4px 1px;
+  height: 3px;
+  background: color-mix(in srgb, currentColor 32%, transparent);
+}
+.cvp-small .cvp-thin > span {
+  background: currentColor;
+}
+
+/* "How does your score look?" of the conversion before is where the slip goes: folded until asked for */
+body:has(#cv-rate) .cvp-slip:not([data-asked]) {
+  display: none;
+}
+body:has(#cv-rate) .cvp-small:not([hidden], [data-asked]) {
+  display: inline-flex;
+}
+body:has(#cv-rate) .cvp-slip[data-asked] {
+  z-index: 41;
+}
+
+@media (max-width: 1100px) {
+  .cvp-slip {
+    bottom: calc(44px * var(--ui-scale, 1) + 16px + var(--dock, 0px));
+  }
+  .cvp-small {
+    height: 44px;
+  }
+  .cvp-small .cvp-tile-pic > canvas {
+    max-height: 32px;
+  }
+}
+@media (max-width: 600px) {
+  .cvp-slip,
+  .cvp-slip[data-state='failed'] {
+    bottom: calc(72px + env(safe-area-inset-bottom) + var(--dock, 0px));
+    width: calc(100vw - 24px);
+  }
+  .cvp-slip {
+    column-gap: 10px;
+    padding-left: 10px;
+  }
+  .cvp-small {
+    margin-left: auto;
+  }
+  /* Over the note keys it would hide them: folded until asked for, and then under the toolbar, as the messages */
+  body:has(.app[data-writing]) .cvp-slip:not([data-asked]) {
+    display: none;
+  }
+  body:has(.app[data-writing]) .cvp-small:not([hidden], [data-asked]) {
+    display: inline-flex;
+  }
+  body:has(.app[data-writing]) .cvp-slip[data-asked] {
+    top: 112px;
+    bottom: auto;
+  }
+}
+/* Phone on its side: at the score's foot */
+@media (min-width: 601px) and (max-height: 500px) {
+  .cvp-slip {
+    bottom: calc(52px * var(--ui-scale, 1) + var(--dock, 0px));
+    padding-block: 6px 10px;
+  }
+  .cvp-slip .cvp-tile-pic > canvas {
+    max-height: 44px;
+  }
+}
+@media (min-width: 601px) and (max-height: 500px) and (pointer: coarse) {
+  .cvp-slip {
+    bottom: calc(8px + var(--dock, 0px));
+  }
+  body:has(.app[data-writing]) .cvp-slip:not([data-asked]) {
+    display: none;
+  }
+  body:has(.app[data-writing]) .cvp-small:not([hidden], [data-asked]) {
+    display: inline-flex;
+  }
+  body:has(.app[data-writing]) .cvp-slip[data-asked] {
+    top: 104px;
+    bottom: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cvp-slip,
+  .cvp-slip *,
+  .cvp-small * {
+    animation: none !important;
+    transition: none !important;
+  }
+  /* (still, they would lie somewhere they say nothing, or over the number that stays) */
+  .cvp-tile .cvp-tile-scan,
+  .cvp-tile-line b[data-gone] {
+    display: none;
+  }
+}

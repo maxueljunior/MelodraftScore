@@ -5,8 +5,8 @@
 //   OK insert that many, Cancel and Esc nothing.
 // - The image file (NotationActionController::addImage: selectOpeningFileSync "Insert Image" with its filters), read and
 //   given to the engine as "<name>\n<base64 of its bytes>".
-import { setAccept } from './fileAccept';
 import { button, makeDialog } from './dialog';
+import { ANDROID, setAccept } from './fileAccept';
 import { lang, t } from './i18n';
 
 export const MEASURES_MIN = 1;
@@ -107,7 +107,9 @@ export async function pickImage(): Promise<string | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    setAccept(input, IMAGE_SUFFIXES);
+    // (a picker only of pictures: Android knows their types and shows its photos)
+    if (ANDROID) input.accept = IMAGE_SUFFIXES.map((suffix) => `.${suffix}`).join(',');
+    else setAccept(input, IMAGE_SUFFIXES);
     input.hidden = true;
     input.setAttribute('aria-label', word('insertImage'));
     document.body.append(input);

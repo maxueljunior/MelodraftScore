@@ -67,3 +67,9 @@
     height: 104px;
   }
 }
+/* (a phone on its side: the score keeps some of the height, item L23z) */
+@media (min-width: 601px) and (max-height: 500px) {
+  .piano-keys {
+    height: 88px;
+  }
+}

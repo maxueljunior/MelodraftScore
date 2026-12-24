@@ -1,0 +1,46 @@
+# Item L28: the conversion service on the larger server, which has other systems of its owner in use (docs/CONVERSOR.md):
+# they go first. No port is published: the visitors come by the tunnel's project (compose-tunel.yml, first), on its network.
+# There is no secret here. What may be changed without a new image goes in the project's environment: SCORES_AT_ONCE (the
+# photos and PDFs at once), IMAGE_TAG (an image before), and the rest of config.mjs by adding it below.
+name: melodraft-converter
+services:
+  converter:
+    image: ghcr.io/maxueljunior/melodraft-converter:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    networks: [melodraft]
+    # Nearly all the processors, but only when nobody else asks: each service of the server, in Docker or not,
+    # has a weight of 100 (system.slice), and this one, with all its conversions together, of 4.
+    cpus: 7.5
+    cpu_shares: 10
+    # Never more than this, and the first to go should the server's memory end. (No swap.)
+    mem_limit: 20g
+    memswap_limit: 20g
+    oom_score_adj: 500
+    pids_limit: 2000
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+    environment:
+      REQUIRE_CLOUDFLARE: tunnel
+      SCORES_AT_ONCE: ${SCORES_AT_ONCE:-6}
+      AUDIO_AT_ONCE: ${AUDIO_AT_ONCE:-1}
+      QUEUE_MAX: ${QUEUE_MAX:-400}
+      # (each photo up to 2 GB, one audio up to 2 GB: 8 and 1 fit; the rest of the 20 GB is for the service and the files)
+      MEMORY_BUDGET_MB: 18000
+      HOMR_PAGE_S: ${HOMR_PAGE_S:-23}
+      UPLOADS_AT_ONCE: 6
+      SMALL_UPLOAD_BYTES: 16777216
+      SMALL_UPLOADS_AT_ONCE: 40
+      MIN_FREE_DISK_BYTES: 53687091200
+      # (the SHA-256 of the token that respostas.mjs has: only who has the token reads the feedback)
+      FEEDBACK_READER_SHA256: 06d4921c7800c25c604ecaa4e667a553d5522074022fc98cce2aafaf914739bb
+    volumes: [feedback:/feedback]
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8000/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+    logging: { driver: json-file, options: { max-size: 10m, max-file: '3' } }
+volumes:
+  feedback:
+networks:
+  melodraft: { name: melodraft-converter, external: true }

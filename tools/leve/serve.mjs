@@ -1,13 +1,16 @@
 // A plain static server for the built light version (dist-leve/), compressing with Brotli as a web host would.
-//   node tools/leve/serve.mjs [dir] [--port N] [--no-brotli] [--https]
+//   node tools/leve/serve.mjs [dir] [--port N] [--no-brotli] [--https] [--converter=http://127.0.0.1:8124]
 // Compressed copies are kept in .cache/leve/br/ (keyed by content), so only the first run is slow.
 // `serve()` is also used by the browser test and by measure-app.mjs, which read `sent` to know what was downloaded.
 // `--https` (item L7i, npm run iphone:leve): on https, to the whole network, with this computer's own certificate
 // (https-cert.mjs), for an iPhone on the same Wi-Fi; and on http at the next port, a page that gives the iPhone the
 // certificate to install and scores to open (for items L7h and L5u: some of tests/fixtures, MuseScore's bigger demo
 // scores this computer has in .cache/, and any put in .cache/leve/iphone/), and sends the rest to the app.
+// `--converter=` (item L23u): Convert file with a conversion service run on this computer (the container of
+// tools/leve/conversao/servico/), through this server: the published one answers only the published app, and never an
+// address of the network. The app served has the service's address changed to this server's /converter.
 import { createHash } from 'node:crypto';
-import { createServer } from 'node:http';
+import { createServer, request as ask } from 'node:http';
 import { createServer as createSecureServer } from 'node:https';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve, sep } from 'node:path';
@@ -32,6 +35,8 @@ const TYPES = {
   '.ttf': 'font/ttf',
   '.mp4': 'video/mp4',
 };
+const CONVERTER_ADDRESS = 'https://convert.melodraft.com'; // (leve/src/addresses.ts)
+const APP_ADDRESS = 'https://app.melodraft.com';
 const brDir = join(cacheDir, 'br');
 
 function brotli(bytes) {
@@ -49,16 +54,22 @@ const closing = (server) => new Promise((done) => server.close(() => done()));
 
 /**
  * @param {string} dir
- * @param {{ port?: number, compress?: boolean, https?: boolean }} [options]
+ * @param {{ port?: number, compress?: boolean, https?: boolean, converter?: string }} [options]
  * @returns {Promise<{ url: string, certificateUrl?: string, addresses?: string[], sent: { path: string, bytes: number, encoding: string }[], close: () => Promise<unknown> }>}
  */
-export async function serve(dir, { port = 0, compress = true, https = false } = {}) {
+export async function serve(dir, { port = 0, compress = true, https = false, converter } = {}) {
+  // (a service of this computer only: what the phone sends must not go to the published one as if from the app)
+  if (converter && !/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(converter)) throw new Error('--converter takes a service of this computer, as http://127.0.0.1:8124');
   const root = resolve(dir);
   const sent = [];
   const secure = https ? httpsCert() : null;
   // Item L19: under the published app's headers, its Content-Security-Policy above all (a folder may have none)
   const published = existsSync(join(root, '_headers')) ? localHeaders(join(root, '_headers')) : () => ({});
   const handle = (request, response) => {
+    if (converter && request.url.startsWith('/converter/')) {
+      toConverter(converter, request, response);
+      return;
+    }
     let path = decodeURIComponent(new URL(request.url, 'http://x').pathname);
     if (path.endsWith('/')) path += 'index.html';
     const file = resolve(join(root, path));
@@ -67,7 +78,11 @@ export async function serve(dir, { port = 0, compress = true, https = false } = 
       return;
     }
     let body = readFileSync(file);
-    const headers = { ...published(path), 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' };
+    if (converter && extname(file) === '.js') body = Buffer.from(body.toString('utf8').replaceAll(CONVERTER_ADDRESS, '/converter'));
+    // (what has its hash in its address is kept, as from the published site: the app takes the files of a piece before it
+    // imports them, item L29; not with --converter, which changes what is in them)
+    const cache = !converter && /^\/(assets|v)\//.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache';
+    const headers = { ...published(path), 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': cache };
     let encoding = 'identity';
     if (compress && /\bbr\b/.test(request.headers['accept-encoding'] ?? '') && !['.png', '.sf3', '.mp4'].includes(extname(file))) {
       body = brotli(body);
@@ -90,6 +105,23 @@ export async function serve(dir, { port = 0, compress = true, https = false } = 
     sent,
     close: () => Promise.all([closing(server), closing(helper)]),
   };
+}
+
+/** A request of Convert file, to the service of this computer, as Cloudflare brings one of the app's (each phone its own
+ *  person: the service counts by address). */
+function toConverter(converter, request, response) {
+  const headers = { ...request.headers, origin: APP_ADDRESS, 'x-forwarded-for': '173.245.48.1', 'cf-connecting-ip': request.socket.remoteAddress?.replace(/^::ffff:/, '') ?? '127.0.0.1' };
+  delete headers.host;
+  const there = ask(`${converter}${request.url.slice('/converter'.length)}`, { method: request.method, headers }, (answer) => {
+    response.writeHead(answer.statusCode ?? 502, answer.headers);
+    answer.pipe(response);
+  });
+  there.on('error', () => {
+    if (response.headersSent) response.destroy();
+    else response.writeHead(502, { 'content-type': 'application/json' }).end('{"error":"internal"}');
+  });
+  response.on('close', () => there.destroy());
+  request.pipe(there);
 }
 
 /** Item L7i: scores for the measures on the iPhone, as { name: path }: some of tests/fixtures, MuseScore's demo scores
@@ -142,7 +174,7 @@ function certificatePage(ca, httpsPort, scores) {
 <title>Melodraft no iPhone</title>
 <style>
   body { font: 17px/1.45 -apple-system, system-ui, sans-serif; margin: 24px; max-width: 34em; color: #0d1120; background: #eeeae0; }
-  h1 { font-size: 24px; margin: 0 0 12px; }
+  h1 { font-size: 25px; margin: 0 0 12px; }
   h2 { font-size: 20px; margin: 32px 0 8px; }
   ol { padding-left: 1.2em; }
   li { margin: 6px 0; }
@@ -175,9 +207,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = i < 0 ? 4174 : Number(args.splice(i, 2)[1]);
   const compress = !args.includes('--no-brotli');
   const https = args.includes('--https');
+  // (item L23a2: PowerShell's npm drops the `--` before it, and npm then keeps the option for itself, in this variable)
+  const converter = args.find((a) => a.startsWith('--converter='))?.slice('--converter='.length) ?? process.env.npm_config_converter;
   const dir = args.find((a) => !a.startsWith('--')) ?? 'dist-leve';
-  const served = await serve(dir, { port, compress, https });
+  const served = await serve(dir, { port, compress, https, converter });
   console.log(`${dir} at ${served.url}${compress ? ' (Brotli)' : ''}`);
+  if (converter) console.log(`Converter arquivo: pelo serviço deste computador, ${converter}`);
   if (https) {
     console.log(`\nNo iPhone, no Safari, na mesma rede Wi-Fi: ${served.certificateUrl}`);
     console.log(`Depois de confiar no certificado: ${served.url}#medir`);

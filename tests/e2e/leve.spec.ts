@@ -1,12 +1,13 @@
 // The light version (leve/, docs/LEVE.md): the engine in a page, inside the app's shell. Serves the built page
 // (dist-leve/) itself, so it runs both with `npm run test:leve` and inside `npm run test:e2e`.
 import { execSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { chromium, expect, firefox, webkit, type Locator, type Page } from '@playwright/test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { preview, type PreviewServer } from 'vite';
 import { test } from './leveCsp';
+import { SYSTEMS } from '../../leve/src/fitSystems';
 
 const TRIUMPH = 'tests/fixtures/canvas/triumph.mscz';
 const SECOND = 'tests/fixtures/playback/repeats.mscz';
@@ -89,11 +90,26 @@ const SVG_TEXTAREA_SCRIPTS = 'tests/fixtures/canvas/svg-textarea-scripts.mscz';
 const SVG_TEXTAREA_INDIC = 'tests/fixtures/canvas/svg-textarea-indic.mscz';
 const SVG_EFFECTS = 'tests/fixtures/canvas/svg-effects.mscz';
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
+// (LEVE_OUT: another build, as leve/vite.config.ts)
+const DIST = process.env.LEVE_OUT || 'dist-leve';
+/** Whether the build has a file of those it puts in the folder of their hash (item L29: v/<hash>/<path>). */
+const built = (path: string): boolean => existsSync(`${DIST}/v`) && readdirSync(`${DIST}/v`).some((hash) => existsSync(`${DIST}/v/${hash}/${path}`));
+/** The files asked for, each named once (item L29): the app fetches a piece, again if it does not come, and then runs it,
+ *  which the browser lists as another request, answered by its cache. That the server sends it once, levePublish.spec.ts
+ *  counts. */
+const once = (files: string[]): string[] => [...new Set(files)];
 // A browser already on the machine, when Playwright's own download is not there (as in tools/leve/render.mjs).
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
 
 // Portuguese, so the names checked are those of MuseScore's Portuguese translation (leve/src/i18n.ts).
-test.use({ launchOptions: { executablePath }, locale: 'pt-BR' });
+// Without the sound card on a person's computer (L23p): the audio clock then follows it, and on the user's it runs at half
+// speed in any page, an empty one too, so what is timed in the music came late. Chrome's own silent output keeps the time and
+// the same audio. GitHub and npm run test:linux (CI) keep their virtual sound card.
+const args = process.env.CI ? [] : ['--disable-audio-output'];
+test.use({ launchOptions: { executablePath, args }, locale: 'pt-BR' });
+
+/** Item L33: a photo's score with a tempo, as most printed ones, so that the app does not ask for one. */
+const withTempo = (xml: string) => xml.replace('</attributes>', '$&<sound tempo="120"/>');
 
 test.describe('light version', () => {
   test.skip(!ENGINE_BUILT, 'the engine is not built (bash tools/leve/setup.sh)');
@@ -102,7 +118,7 @@ test.describe('light version', () => {
   let url = '';
   test.beforeAll(async () => {
     test.setTimeout(180_000);
-    if (!existsSync('dist-leve/index.html')) execSync('npm run build:leve', { stdio: 'inherit' });
+    if (!existsSync(`${DIST}/index.html`)) execSync('npm run build:leve', { stdio: 'inherit' });
     server = await preview({ configFile: 'leve/vite.config.ts', preview: { port: 4175, strictPort: false, open: false } });
     url = server.resolvedUrls!.local[0];
   });
@@ -455,6 +471,1476 @@ test.describe('light version', () => {
     });
     await expect(page.locator('#toast')).toContainText('notes.txt não é um arquivo de partitura que o Melodraft abre.');
     await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES));
+  });
+
+  // Item L37: Android filters by the file's type and greys out files the app opens, so there no picker has a filter; and
+  // each MusicXML the app exports opens again, also under the names Android and its browsers may give it
+  test('on Android the pickers offer every file, and an exported MusicXML opens again whatever its name', async ({ browser }) => {
+    test.setTimeout(240_000);
+    const context = await browser.newContext({
+      locale: 'pt-BR', viewport: { width: 1180, height: 820 }, isMobile: true, hasTouch: true, acceptDownloads: true,
+      userAgent: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36',
+    });
+    // The browser's open dialog answered with the file in __open
+    await context.addInitScript(() => {
+      const w = window as unknown as Record<string, unknown>;
+      w.__asked = [];
+      w.showOpenFilePicker = async (options: unknown) => {
+        (w.__asked as unknown[]).push(options);
+        const file = w.__open as File;
+        return [{ kind: 'file', name: file.name, getFile: async () => file }];
+      };
+    });
+    const page = await context.newPage();
+    await start(page);
+    const open = async (name: string, bytes: Buffer) => {
+      await page.evaluate(([n, b64]) => {
+        (window as unknown as { __open: File }).__open = new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], n);
+      }, [name, bytes.toString('base64')] as const);
+      await page.locator('#open').evaluate((el: HTMLElement) => el.click());
+    };
+
+    await open('triumph.mscz', readFileSync(TRIUMPH));
+    await expectTriumph(page);
+    // No filter: neither types nor excludeAcceptAllOption (which Chrome refuses without types)
+    const [asked] = await page.evaluate(() => (window as unknown as { __asked: Record<string, unknown>[] }).__asked);
+    expect(Object.keys(asked).sort()).toEqual(['id', 'startIn']);
+    expect(await page.locator('#file').getAttribute('accept')).toBeNull();
+
+    // The three kinds of MusicXML of File > Export, downloaded
+    await page.evaluate(() => void delete (window as unknown as Record<string, unknown>).showSaveFilePicker);
+    const exported: Record<string, Buffer> = {};
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    for (const kind of ['mxl', 'musicxml', 'xml']) {
+      await page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true }).click();
+      await dialog.getByLabel('Formato:').selectOption('musicxml');
+      await dialog.getByLabel('Tipo de arquivo:').selectOption(kind);
+      const file = await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click());
+      expect(file.name).toBe(`triumph.${kind}`);
+      exported[kind] = file.bytes;
+    }
+
+    const names: [string, Buffer][] = [
+      ['a1.mxl', exported.mxl],
+      ['a2.musicxml', exported.musicxml],
+      ['a3.xml', exported.xml],
+      ['a4 (1).mxl', exported.mxl],
+      ['a5.mxl.zip', exported.mxl],
+      ['a6.zip', exported.mxl],
+      ['a7', exported.mxl],
+      ['a8.musicxml.xml', exported.musicxml],
+      ['a9', exported.musicxml],
+      ['b1', readFileSync(TRIUMPH)],
+      ['b2.mid', readFileSync(MIDI)],
+      ['b3.mei.xml', readFileSync('tests/fixtures/open-formats/score-03.mei')],
+    ];
+    for (const [name, bytes] of names) {
+      await open(name, bytes);
+      await expect(page).toHaveTitle(new RegExp(name.slice(0, 2)), { timeout: 60_000 });
+      await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
+    }
+
+    // What the app does not open says so, and the score open stays
+    await open('contrato.zip', Buffer.from(zipSync({ 'a.txt': strToU8('a') })));
+    await expect(page.locator('#toast')).toContainText('contrato.zip não é um arquivo de partitura que o Melodraft abre.');
+    await expect(page.locator('#toast')).toContainText('MIDI');
+    await expect(page).toHaveTitle(/b3/);
+    await context.close();
+  });
+
+  // Item L23i: Home's band of File > Convert file…: its pass of a photo, a PDF and a recording under the line, once; its
+  // button opens the dialog; the File menu marks the function as new; the cross hides the band for good, and the
+  // function stays in the menu
+  test('Home shows the band of Convert file, which opens it, and its cross hides it for good', async ({ page }) => {
+    await start(page);
+    const band = page.locator('#convert-band');
+    await expect(band).toBeVisible();
+    await expect(band.getByRole('heading', { name: 'Foto, PDF ou áudio viram partitura' })).toBeVisible();
+    await expect(band).toContainText('o Melodraft escreve as notas e abre a partitura numa aba nova');
+    await expect(page.locator('#cvb-where')).toHaveText('Também em Arquivo > Convert file');
+    // Item L23j: the way from YouTube, plainly: no link, a file or the sound of a tab (Chrome or Edge on a computer)
+    await expect(band.locator('#cvb-yt')).toHaveText(/YouTube\? Não há link para colar: escolha um arquivo de áudio que você já tem, ou grave o som da aba do vídeo \(Chrome ou Edge, no computador\)\./);
+    // The drawing: three sheets on each side of the line, hidden from screen readers; the pass runs by itself, once
+    const stage = band.locator('.cvb-stage');
+    await expect(stage).toHaveAttribute('aria-hidden', 'true');
+    await expect(stage.locator('.cvb-in .cvb-sheet')).toHaveCount(3);
+    await expect(stage.locator('.cvb-out .cvb-sheet')).toHaveCount(3);
+    await expect(stage.locator('.cvb-in .cvb-tag')).toHaveText(['Foto', 'PDF', 'Áudio']);
+    await expect(band.locator('.cvb')).toBeVisible();
+    await expect(band).toHaveClass(/cvb-run/);
+    const passed = await stage.locator('.cvb-out .cvb-track').evaluate((el) => el.getAnimations().map((a) => a.effect?.getComputedTiming().duration));
+    expect(passed).toEqual([4600]);
+    // The picture is the app's own engraving, small
+    const picture = await page.evaluate(() => performance.getEntriesByType('resource').find((r) => /convert-band[^/]*\.webp$/.test(r.name)) as PerformanceResourceTiming | undefined);
+    expect(picture).toBeTruthy();
+    expect(picture!.encodedBodySize).toBeLessThan(10_000);
+
+    // The button opens File > Convert file…
+    await band.getByRole('button', { name: 'Converter um arquivo' }).click();
+    const dialog = page.locator('#convert-dlg');
+    await expect(dialog.getByRole('heading', { name: 'Converter um arquivo em partitura' })).toBeVisible();
+    // Item L26: the converter says it is a beta, beside its title and in a sentence before anything is converted;
+    // the band says it after its title; the app's band of menus does not
+    await expect(dialog.locator('.dlg-head .cv-badge')).toHaveText('Beta');
+    const testing = dialog.locator('.cv-testing');
+    await expect(testing).toBeInViewport();
+    await expect(testing).toHaveText('A conversão já funciona bem, mas ainda está em testes: confira a partitura antes de usar.');
+    await expect(dialog).toHaveAccessibleDescription(/ainda está em testes/);
+    await expect(band.locator('h2 .m-badge')).toHaveText('Beta');
+    await expect(page.locator('.head')).not.toContainText('Beta');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+
+    // The File menu: the item keeps MuseScore's name, with "Novo" beside it
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    const item = page.getByRole('menuitem', { name: 'Convert file…', exact: true });
+    await expect(item).toBeVisible();
+    await expect(item.locator('.m-badge')).toHaveText('Novo');
+    await expect(item).toHaveAttribute('aria-description', 'Novo');
+    await page.keyboard.press('Escape');
+
+    // The cross hides it, also after a reload
+    await expect(page.locator('#cvb-hide')).toHaveAccessibleName('Esconder (continua em Arquivo > Convert file)');
+    await page.locator('#cvb-hide').click();
+    await expect(band).toBeHidden();
+    await expect(page.locator('#new-score')).toBeFocused();
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await expect(band).toBeHidden();
+  });
+
+  // Item L23j: on a phone and a tablet (touch, no mouse), the band and the first page of the dialog say how to convert
+  // from YouTube without a tab to record: a file, or the computer
+  test('on a phone and a tablet, Convert file says how to convert from YouTube: a file, or record on a computer', async ({ browser }) => {
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 820, height: 1180 },
+    ]) {
+      const context = await browser.newContext({ locale: 'pt-BR', viewport, isMobile: true, hasTouch: true });
+      const page = await context.newPage();
+      await page.route('https://convert.melodraft.com/**', (route) =>
+        route.fulfill({ status: 404, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"error":"not_found"}' }),
+      );
+      await start(page);
+      const how = /YouTube\? Não há link para colar: escolha um arquivo de áudio que você já tem, ou abra o Melodraft no computador, no Chrome ou no Edge, para gravar o som do vídeo\./;
+      await expect(page.locator('#cvb-yt')).toHaveText(how);
+      await page.locator('#convert-band').getByRole('button', { name: 'Converter um arquivo' }).click();
+      await expect(page.locator('#convert-dlg .cv-yt')).toHaveText(how);
+      // Item L26: on a phone too, the sentence is on the first screen of the window
+      await expect(page.locator('#convert-dlg .cv-testing')).toBeInViewport();
+      await expect(page.locator('#convert-dlg .cv-badge')).toBeInViewport();
+      await expect(page.locator('#convert-dlg .cv-tab')).toHaveCount(0);
+      await context.close();
+    }
+  });
+
+  // Item L23m: where Select also takes a photo (touch, no mouse), the first page says how to take a good one; and each
+  // photo chosen that is dark or has the music cut at its edge says so in its row, before it is sent (photoCheck.ts)
+  test('on a phone, Convert file says how to take a photo of a page, and which photo to take again', async ({ browser }) => {
+    const desktop = await browser.newContext({ locale: 'pt-BR', viewport: { width: 1600, height: 1000 } });
+    const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    for (const [one, phone] of [[desktop, false], [context, true]] as const) {
+      const page = await one.newPage();
+      await page.route('https://convert.melodraft.com/**', (route) =>
+        route.fulfill({ status: 404, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"error":"not_found"}' }),
+      );
+      await start(page);
+      await page.locator('#convert-band').getByRole('button', { name: 'Converter um arquivo' }).click();
+      const dialog = page.locator('#convert-dlg');
+      const tip = dialog.locator('.cv-zone-tip');
+      if (!phone) {
+        // (a computer's Select opens its files, not a camera)
+        await expect(tip).toBeHidden();
+        // (item L23x: a photo of a computer's screen comes out worse; here, in what is said of the images)
+        await dialog.getByRole('button', { name: 'Requisitos do arquivo' }).click();
+        await expect(dialog.locator('.cv-req-screen')).toHaveText('Foto da tela do computador sai pior: use o papel ou o próprio arquivo.');
+        await expect(dialog.locator('.cv-req-screen')).toBeVisible();
+        await page.close();
+        continue;
+      }
+      await expect(tip).toBeVisible();
+      await expect(tip).toHaveText('Na foto, pegue a página inteira, bem de cima e com boa luz. Se não ficar boa, talvez seja preciso tirar outra. Foto da tela do computador sai pior: use o papel ou o próprio arquivo.');
+      // Three photos of a page drawn here: a good one, a dark one, and one whose staffs run out of its right edge
+      const photos = await page.evaluate(async () => {
+        const draw = async (paper: number, ink: number, table: number, right: number) => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 900;
+          canvas.height = 1200;
+          const g = canvas.getContext('2d')!;
+          g.fillStyle = `rgb(${table},${table},${table})`;
+          g.fillRect(0, 0, 900, 1200);
+          g.fillStyle = `rgb(${paper},${paper},${paper})`;
+          g.fillRect(60, 60, right - 60, 1080);
+          g.fillStyle = `rgb(${ink},${ink},${ink})`;
+          for (let s = 0; s < 9; s++) {
+            for (let l = 0; l < 5; l++) g.fillRect(120, 160 + s * 110 + l * 14, right - (right === 900 ? 120 : 180), 2);
+            for (let x = 160; x < right - 80; x += 60) g.fillRect(x, 160 + s * 110 + ((x / 60) % 5) * 14 - 6, 14, 12);
+          }
+          const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/png'));
+          return [...new Uint8Array(await blob.arrayBuffer())];
+        };
+        return { good: await draw(230, 30, 90, 840), dark: await draw(70, 10, 30, 840), cut: await draw(230, 30, 90, 900) };
+      });
+      const chooser = page.waitForEvent('filechooser');
+      await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
+      await (await chooser).setFiles(
+        (['good', 'dark', 'cut'] as const).map((name) => ({ name: `${name}.png`, mimeType: 'image/png', buffer: Buffer.from(photos[name]) })),
+      );
+      await expect(dialog).toHaveAttribute('data-page', 'chosen');
+      const rows = dialog.locator('.cv-file');
+      await expect(rows.nth(1).locator('.cv-advice p')).toHaveText('Esta foto está escura. Acenda uma luz ou chegue perto de uma janela e tire de novo.');
+      await expect(rows.nth(2).locator('.cv-advice p')).toHaveText('Parte da música ficou cortada na borda desta foto. Tire de novo com a página inteira.');
+      await expect(rows.nth(0).locator('.cv-advice')).toHaveCount(0);
+      // (the advice stays with its photo when the order changes; the row keeps its buttons on one line above it)
+      await rows.nth(2).getByRole('button', { name: 'Mover para cima: Página 3' }).click();
+      await expect(rows.nth(1)).toContainText('cut.png');
+      await expect(rows.nth(1).locator('.cv-advice')).toContainText('cortada');
+      const name = await rows.nth(1).locator('.cv-name').boundingBox();
+      const advice = await rows.nth(1).locator('.cv-advice').boundingBox();
+      expect(advice!.y).toBeGreaterThan(name!.y + name!.height - 1);
+      expect(advice!.x + advice!.width).toBeLessThanOrEqual(390);
+    }
+    await desktop.close();
+    await context.close();
+  });
+
+  // Item L23r: several photos into one score, from the phone's camera, one page at a time (Safari gives one photo a
+  // shot, all named image.jpg): seen, enlarged, taken again, moved, and sent in the order shown; the original beside the
+  // score in that order; a page where no music was found, said; an iPhone's HEIC photo; and the most pages at a time.
+  test('photographs the pages one after the other on a phone, and makes one score of them in the order shown', async ({ browser }) => {
+    test.setTimeout(180_000);
+    const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const posted: Buffer[] = [];
+    let result = '';
+    await page.route('https://convert.melodraft.com/**', (route) => {
+      const request = route.request();
+      const { pathname } = new URL(request.url());
+      const headers = { 'Access-Control-Allow-Origin': '*' };
+      const json = (status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', headers, body: JSON.stringify(body) });
+      if (pathname === '/jobs') {
+        posted.push(request.postDataBuffer()!);
+        return json(202, { id: 'j', state: 'queued', kind: 'image', units: 3, estimate_s: 1, ahead: 0, wait_s: 1 });
+      }
+      if (pathname === '/jobs/j') return json(200, { id: 'j', state: 'done', engine: 'homr' });
+      if (pathname === '/jobs/j/result') return route.fulfill({ status: 200, headers, body: withTempo(result) });
+      return json(404, { error: 'not_found' });
+    });
+    await start(page);
+    // A photo of its own for each page, told apart by its width
+    const photo = async (width: number) =>
+      Buffer.from(
+        await page.evaluate(async (w) => {
+          const canvas = Object.assign(document.createElement('canvas'), { width: w, height: 1400 });
+          const g = canvas.getContext('2d')!;
+          g.fillStyle = '#ddd';
+          g.fillRect(0, 0, w, 1400);
+          const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/jpeg'));
+          return [...new Uint8Array(await blob.arrayBuffer())];
+        }, width),
+      );
+    const [a, b, c, d] = [await photo(700), await photo(800), await photo(900), await photo(1000)];
+    const camera = (buffer: Buffer) => ({ name: 'image.jpg', mimeType: 'image/jpeg', buffer });
+    const take = async (press: Locator, file: { name: string; mimeType: string; buffer: Buffer } | { name: string; mimeType: string; buffer: Buffer }[]) => {
+      const chooser = page.waitForEvent('filechooser');
+      await press.click();
+      await (await chooser).setFiles(file);
+    };
+    const dialog = page.locator('#convert-dlg');
+    const question = page.locator('#ask-dlg');
+    const rows = dialog.locator('.cv-file');
+    await page.locator('#convert-band').getByRole('button', { name: 'Converter um arquivo' }).click();
+    // The camera itself, the one at the back
+    await expect(dialog.locator('.cv-camera')).toHaveAttribute('capture', 'environment');
+    await expect(dialog.locator('.cv-camera')).toHaveAttribute('accept', 'image/*');
+    await take(dialog.getByRole('button', { name: 'Tirar foto' }), camera(a));
+    await expect(rows).toHaveCount(1);
+    await expect(dialog.getByLabel('Salvar como')).toHaveValue('Partitura sem título');
+    const next = dialog.getByRole('button', { name: 'Fotografar a próxima página' });
+    await expect(next).toBeFocused();
+    await take(next, camera(b));
+    await take(next, camera(c));
+    await expect(rows.locator('.cv-name')).toContainText(['Página 1', 'Página 2', 'Página 3']);
+    await expect(rows.locator('.cv-thumb canvas')).toHaveCount(3);
+
+    // Page 3 before page 2; page 1 enlarged and taken again
+    await rows.nth(2).getByRole('button', { name: 'Mover para cima: Página 3' }).click();
+    await rows.nth(0).getByRole('button', { name: 'Ampliar: Página 1' }).click();
+    const large = page.locator('#cv-photo-dlg');
+    await expect(large.getByRole('heading', { name: 'Página 1 de 3' })).toBeVisible();
+    await expect.poll(() => large.locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(700);
+    await take(large.getByRole('button', { name: 'Tirar de novo' }), camera(d));
+    await expect(large).toHaveCount(0);
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(0).locator('.cv-thumb')).toBeFocused();
+
+    // A HEIC photo: made a JPG where the browser reads it (here the bytes are a JPEG's), said where it does not
+    const heic = dialog.locator('input[type=file][multiple]');
+    await heic.setInputFiles({ name: 'IMG_1.HEIC', mimeType: 'image/heic', buffer: Buffer.from('\0\0\0\x18ftypheic not a picture Chromium reads') });
+    await expect(question).toContainText('Este navegador não lê fotos HEIC');
+    await question.getByRole('button', { name: 'OK' }).click();
+    await expect(rows).toHaveCount(3);
+    await heic.setInputFiles({ name: 'IMG_2.HEIC', mimeType: 'image/heic', buffer: a });
+    await expect(rows.nth(3).locator('.cv-of')).toHaveText('IMG_2.jpg');
+    await rows.nth(3).getByRole('button', { name: 'Remover: Página 4' }).click();
+    await expect(rows).toHaveCount(3);
+
+    // Convert: the photos go in the order shown: the one taken again, the third, the second
+    const measure = (m: number, sheet: number) =>
+      `<measure number="${m + 1}"><!-- imgpage: ${sheet} 0 0 0 0 -->${m ? '<print new-system="yes"/>' : '<attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>'}<note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>whole</type><!-- imgpos: 300, 600 --></note></measure>`;
+    const xml = (sheets: number[]) =>
+      `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>A</part-name></score-part></part-list><part id="P1">${sheets.map((s, m) => measure(m, s)).join('')}</part></score-partwise>`;
+    result = xml([0, 1, 2]);
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    const order = [d, c, b].map((file) => posted[0].indexOf(file));
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+    expect(posted[0].includes(a)).toBe(false);
+    await expect(page.locator('#original')).toHaveAttribute('data-state', 'ready');
+    await expect(page.locator('#original .or-page')).toHaveCount(3);
+    for (const [i, width] of [1000, 900, 800].entries()) {
+      await page.locator('#original .or-page').nth(i).scrollIntoViewIfNeeded();
+      await expect.poll(() => page.locator('#original .or-page').nth(i).locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth).catch(() => 0)).toBe(width);
+    }
+    await expect(question).toBeHidden();
+
+    // A photo with no music found in it: said, and the photos are there again
+    await page.locator('#cv-rate').getByRole('button', { name: 'Fechar' }).click();
+    await page.locator('.menu1').first().click();
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    await page.getByRole('menuitem', { name: 'Convert file…' }).click();
+    await take(dialog.getByRole('button', { name: 'Selecionar', exact: true }), [camera(a), camera(b), camera(c)]);
+    result = xml([0, 2]);
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(question).toContainText('Não foi encontrada música em: Página 2.', { timeout: 30_000 });
+    await question.getByRole('button', { name: 'Tirar de novo' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    await expect(rows).toHaveCount(3);
+
+    // Item L23w: a page whose staves came out with different measures was not read well: said, by its page when there are
+    // several, and the photos are there again; a single photo is taken anew
+    const uneven = (sheets: number[]) => {
+      const part = (id: string, counts: number[]) => `<part id="${id}">${counts.flatMap((n, s) => Array.from({ length: n }, () => measure(1, s))).join('')}</part>`;
+      return `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><part-list>${['P1', 'P2'].map((id) => `<score-part id="${id}"><part-name>${id}</part-name></score-part>`).join('')}</part-list>${part('P1', sheets)}${part('P2', sheets.map((n, s) => (s === sheets.length - 1 ? n + 4 : n)))}</score-partwise>`;
+    };
+    result = uneven([2, 2, 6]);
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(question).toContainText('Esta partitura pode ter saído errada', { timeout: 30_000 });
+    await expect(question).toContainText('Página 3: O conversor teve dificuldade para ler a página');
+    await question.getByRole('button', { name: 'Tirar de novo' }).click();
+    await expect(rows).toHaveCount(3);
+    for (const left of [2, 1]) {
+      await rows.nth(left).getByRole('button', { name: `Remover: Página ${left + 1}` }).click();
+      await expect(rows).toHaveCount(left);
+    }
+    result = uneven([6]);
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(question).toContainText('O conversor teve dificuldade para ler a página', { timeout: 30_000 });
+    await expect(question).not.toContainText('Página 1');
+    expect(await question.evaluate((e) => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight)).toBe(true);
+    await question.getByRole('button', { name: 'Tirar de novo' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'select');
+    // Item L23o3: so is a page of one staff the converter was little sure of; one it was sure of opens with nothing more,
+    // and a photo sent on its side is shown next to the score as it was read
+    const sure = (value: number, more = '') => xml([0]).replace(/<!-- imgpos/, `<!-- sure: ${value} -->$&`).replace(/<!-- imgpage[^>]*>/, `$&${more}`);
+    await take(dialog.getByRole('button', { name: 'Selecionar', exact: true }), [camera(b)]);
+    result = sure(700);
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(question).toContainText('muitas notas podem estar erradas', { timeout: 30_000 });
+    await question.getByRole('button', { name: 'Tirar de novo' }).click();
+    await take(dialog.getByRole('button', { name: 'Selecionar', exact: true }), [camera(b)]);
+    result = sure(900, '<!-- imgturn: 1 -->');
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    const sheet = page.locator('#original .or-page');
+    await expect(sheet.locator('img')).toHaveCSS('rotate', '-90deg');
+    const [of, image] = await Promise.all([sheet, sheet.locator('img')].map((e) => e.evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect)));
+    for (const side of ['left', 'top', 'width', 'height'] as const) expect(image[side]).toBeCloseTo(of[side], 0);
+    expect(await sheet.locator('img').evaluate((img: HTMLImageElement) => img.naturalHeight / img.naturalWidth)).toBeCloseTo(of.width / of.height, 2);
+    await expect(question).toBeHidden();
+    await page.locator('#cv-rate').getByRole('button', { name: 'Fechar' }).click();
+    await page.locator('.menu1').first().click();
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    await page.getByRole('menuitem', { name: 'Convert file…' }).click();
+    await take(dialog.getByRole('button', { name: 'Selecionar', exact: true }), [camera(a), camera(b), camera(c)]);
+    await expect(rows).toHaveCount(3);
+
+    // Ten pages at most: no more to take or choose, and why; an eleventh is refused
+    await dialog.locator('input[type=file][multiple]').setInputFiles(Array.from({ length: 7 }, () => camera(a)));
+    await expect(rows).toHaveCount(10);
+    await expect(next).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Selecionar mais' })).toBeDisabled();
+    await expect(dialog).toContainText('É o máximo de imagens de uma conversão.');
+    await dialog.locator('input[type=file][multiple]').setInputFiles(camera(a));
+    await expect(question).toContainText('Imagens demais selecionadas');
+    await question.getByRole('button', { name: 'OK' }).click();
+    await expect(rows).toHaveCount(10);
+    // (the phone's width holds each row)
+    expect(await dialog.locator('.dlg-body').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  // Item L23n: the photo or the PDF next to the score converted from it, each measure linked to its place in the image by
+  // the positions the converter writes (originalPlaces.ts); with the service played here.
+  test('shows the photo or the PDF next to the score converted from it, with the measure selected marked in both', async ({ browser }) => {
+    test.setTimeout(180_000);
+    // Two staves in two pages of two measures each, four quarters a measure, 1000 by 1400 pixels a page
+    const xml = (pages: boolean) => {
+      const part = (id: string, y: number) =>
+        `<part id="${id}">${[0, 1, 2, 3]
+          .map((m) => {
+            const page = m >> 1;
+            const start = `${m % 2 ? '' : `${pages ? `<!-- imgpage: ${page} 0 0 1000 1400 -->` : ''}${m ? '<print new-system="yes"/>' : ''}`}`;
+            const first = m ? '' : '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>';
+            const notes = [0, 1, 2, 3]
+              .map((n) => `<note><pitch><step>${'CDEF'[(m + n) % 4]}</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff><!-- imgpos: ${150 + (m % 2) * 400 + n * 100}, ${y + (pages ? 0 : page * 500)} --></note>`)
+              .join('');
+            return `<measure number="${m + 1}">${start}${first}${notes}</measure>`;
+          })
+          .join('')}</part>`;
+      return `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>A</part-name></score-part><score-part id="P2"><part-name>B</part-name></score-part></part-list>${part('P1', 300)}${part('P2', 500)}</score-partwise>`;
+    };
+    // A PDF of two pages of that shape, with a black band where the first staff is
+    const pdf = (() => {
+      const draw = '0 0 0 rg 100 1080 800 40 re f';
+      const objects = [
+        '<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>',
+        '<</Type/Page/Parent 2 0 R/MediaBox[0 0 1000 1400]/Contents 5 0 R>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 1000 1400]/Contents 5 0 R>>',
+        `<</Length ${draw.length}>>stream\n${draw}\nendstream`,
+      ];
+      let text = '%PDF-1.4\n';
+      const at = objects.map((o, i) => {
+        const from = text.length;
+        text += `${i + 1} 0 obj${o}endobj\n`;
+        return from;
+      });
+      const table = text.length;
+      return `${text}xref\n0 6\n0000000000 65535 f \n${at.map((a) => `${String(a).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${table}\n%%EOF`;
+    })();
+    const open = async (size: { width: number; height: number }, touch: boolean) => {
+      const context = await browser.newContext({ locale: 'pt-BR', viewport: size, isMobile: touch, hasTouch: touch });
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await withFileInput(page);
+      let result = '';
+      await page.route('https://convert.melodraft.com/**', (route) => {
+        const { pathname } = new URL(route.request().url());
+        const headers = { 'Access-Control-Allow-Origin': '*' };
+        const json = (status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', headers, body: JSON.stringify(body) });
+        if (pathname === '/health') return json(200, { ok: true, queued: 0, running: 0 });
+        if (pathname === '/jobs') return json(202, { id: 'j', state: 'queued', kind: 'pdf', units: 1, estimate_s: 1, ahead: 0, wait_s: 1 });
+        if (pathname === '/jobs/j') return json(200, { id: 'j', state: 'done', engine: 'homr' });
+        if (pathname === '/jobs/j/result') return route.fulfill({ status: 200, headers, body: withTempo(result) });
+        return json(404, { error: 'not_found' });
+      });
+      await start(page);
+      const convert = async (file: { name: string; mimeType: string; buffer: Buffer }, music: string) => {
+        result = music;
+        const chooser = page.waitForEvent('filechooser');
+        await openConvertFile(page);
+        await page.locator('#convert-dlg').getByRole('button', { name: 'Selecionar', exact: true }).click();
+        await (await chooser).setFiles(file);
+        await page.locator('#convert-dlg').getByRole('button', { name: 'Converter', exact: true }).click();
+        await expect(page.locator('#convert-dlg')).toBeHidden({ timeout: 30_000 });
+      };
+      return { context, page, errors, convert };
+    };
+    const openConvertFile = async (page: Page) => {
+      if (await page.locator('.menu1').first().isVisible()) await page.locator('.menu1').first().click();
+      await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+      await page.getByRole('menuitem', { name: 'Convert file…' }).click();
+    };
+    const downloaded = (page: Page, name: RegExp) =>
+      page.evaluate((source) => performance.getEntriesByType('resource').some((r) => new RegExp(source).test(r.name)), name.source);
+
+    const { context, page, errors, convert } = await open({ width: 1600, height: 1000 }, false);
+    const photo = await page.evaluate(async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1000;
+      canvas.height = 1400;
+      const g = canvas.getContext('2d')!;
+      g.fillStyle = '#ddd';
+      g.fillRect(0, 0, 1000, 1400);
+      const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/png'));
+      return [...new Uint8Array(await blob.arrayBuffer())];
+    });
+    const photoFile = { name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from(photo) };
+
+    // The photo: next to the score, which fits its width; the pane came only now, and PDFium did not
+    await expect(page.locator('#rail-original')).toBeHidden();
+    expect(await downloaded(page, /\/original-[^/]+\.js$/)).toBe(false);
+    await convert(photoFile, xml(false));
+    const pane = page.locator('#original');
+    await expect(pane).toHaveAttribute('data-state', 'ready');
+    await expect(pane).toContainText('foto.png');
+    await expect(pane.locator('.or-hint')).toBeVisible();
+    await expect(pane.locator('.or-page img')).toHaveCount(1);
+    expect(await downloaded(page, /pdfium/)).toBe(false);
+    const desk = (await page.locator('#score').boundingBox())!;
+    const side = (await pane.boundingBox())!;
+    expect(side.x).toBeCloseTo(desk.x + desk.width, 0);
+    expect(Math.abs(side.width - desk.width)).toBeLessThan(3);
+    expect(await page.locator('#score').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+
+    // A measure pressed in the photo is selected in the score, and marked in the photo: the second staff's second measure
+    const press = async (x: number, y: number, of = 0) => {
+      const box = (await pane.locator('.or-page').nth(of).boundingBox())!;
+      await page.mouse.click(box.x + (box.width * x) / 1000, box.y + (box.height * y) / 1400);
+    };
+    /** The middle of the mark in the photo */
+    const mark = () =>
+      pane.locator('.or-mark').evaluateAll((all) =>
+        all.map((e) => {
+          const points = e.getAttribute('points')!.split(' ').map((p) => p.split(',').map(Number));
+          return [0, 1].map((i) => Math.round((Math.min(...points.map((p) => p[i])) + Math.max(...points.map((p) => p[i]))) / 100) * 50);
+        }),
+      );
+    await page.locator('.cv-rate button').first().click();
+    await press(700, 500);
+    await expect(page.locator('#status')).toContainText('Compasso inicial: 2');
+    await expect.poll(mark).toEqual([[700, 500]]);
+    await expect(pane.locator('.or-hint')).toBeHidden();
+    // From the score: the arrow goes to the next measure's note, and the mark with it
+    await page.locator('#score').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => (await mark())[0]?.[1]).toBeGreaterThan(900);
+
+    // A measure deleted: the ones after it keep their places; the undo brings its own back
+    await press(300, 300);
+    await expect(page.locator('#status')).toContainText('Compasso inicial: 1');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Delete');
+    await expect(page.locator('.tool [data-a="action://notation/undo"]').first()).not.toHaveAttribute('aria-disabled', 'true');
+    await press(300, 1000);
+    await expect(page.locator('#status')).toContainText('Compasso inicial: 2');
+    await expect.poll(mark).toEqual([[300, 1000]]);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(async () => {
+      await press(300, 1000);
+      await expect(page.locator('#status')).toContainText('Compasso inicial: 3', { timeout: 1000 });
+    }).toPass({ timeout: 10_000 });
+
+    // The zoom, the edge by the keys (kept), and closed and open again by the rail
+    await pane.getByRole('button', { name: 'Aumentar o original' }).click();
+    expect((await pane.locator('.or-page').boundingBox())!.width).toBeGreaterThan(side.width);
+    await pane.getByRole('button', { name: 'Ajustar o original à largura' }).click();
+    expect((await pane.locator('.or-page').boundingBox())!.width).toBeLessThan(side.width);
+    await pane.getByRole('separator').press('ArrowLeft');
+    await expect(pane.getByRole('separator')).toHaveAttribute('aria-valuenow', '55');
+    expect((await pane.boundingBox())!.width).toBeGreaterThan(side.width + 20);
+    expect(await page.evaluate(() => localStorage.getItem('leve.originalShare'))).toBe('55');
+    await pane.getByRole('button', { name: 'Fechar o original' }).click();
+    await expect(pane).toBeHidden();
+    await expect(page.locator('#rail-original')).toBeFocused();
+    expect((await page.locator('#score').boundingBox())!.width).toBeGreaterThan(desk.width * 1.8);
+    await page.locator('#rail-original').click();
+    await expect(pane).toHaveAttribute('data-state', 'ready');
+    await expect.poll(mark).toEqual([[300, 1000]]);
+
+    // A PDF that cannot be read says so; the score is there
+    await convert({ name: 'ruim.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 nothing') }, xml(true));
+    await expect(pane).toHaveAttribute('data-state', 'error');
+    await expect(pane).toContainText('Não foi possível mostrar o original. A partitura não é afetada.');
+
+    // A PDF, drawn by PDFium: its second page, and the first tab with its photo again
+    if (existsSync(`${DIST}/homr/pdfium.wasm`)) {
+      await convert({ name: 'duas.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf) }, xml(true));
+      await expect(pane.locator('.or-page')).toHaveCount(2);
+      await expect(pane.locator('.or-page').first().locator('canvas')).toHaveCount(1);
+      const ink = await pane.locator('.or-page canvas').first().evaluate((c: HTMLCanvasElement) => {
+        const g = c.getContext('2d')!;
+        return [300, 700].map((y) => g.getImageData(c.width / 2, Math.round((c.height * y) / 1400), 1, 1).data[0]);
+      });
+      expect(ink).toEqual([0, 255]);
+      await pane.locator('.or-page').nth(1).scrollIntoViewIfNeeded();
+      await press(700, 300, 1);
+      await expect(page.locator('#status')).toContainText('Compasso inicial: 4');
+      await expect(pane.locator('.or-page').nth(1).locator('.or-mark')).toHaveCount(1);
+    }
+    await page.getByRole('tab', { name: /foto/ }).click();
+    await expect(pane).toContainText('foto.png');
+    await expect(pane.locator('.or-page img')).toHaveCount(1);
+    // Item L23x: two systems of six measures, a little wider than our page: the staff gets smaller, and no measure is left
+    // alone on a line; the pane keeps the original's places
+    const wide = `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><defaults/><part-list><score-part id="P1"><part-name>Soprano</part-name></score-part></part-list><part id="P1">${Array.from({ length: 12 }, (_, m) => {
+      const notes = Array.from({ length: 6 }, (__, n) => `<note><pitch><step>${'CDEFGA'[n]}</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type><staff>1</staff><!-- imgpos: ${100 + (m % 6) * 140 + n * 15}, ${m < 6 ? 300 : 800} --></note>`).join('');
+      const first = m ? '' : '<attributes><divisions>2</divisions><time><beats>3</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>';
+      return `<measure number="${m + 1}">${m === 6 ? '<print new-system="yes"/>' : ''}${first}${notes}</measure>`;
+    }).join('')}</part></score-partwise>`;
+    await convert(photoFile, wide);
+    await expect(pane).toHaveAttribute('data-state', 'ready');
+    const lines = () => page.evaluate((ask) => (window as unknown as { leveAsk(source: string): Promise<number[]> }).leveAsk(ask), SYSTEMS);
+    await expect.poll(async () => (await lines())?.slice(1)).toEqual([0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
+    const space = ((await lines())[0] / 1200) * 25.4;
+    expect(space).toBeLessThan(1.74);
+    expect(space).toBeGreaterThan(1.39);
+    await press(170, 800);
+    await expect(page.locator('#status')).toContainText('Compasso inicial: 7');
+
+    // A score that was not converted has none
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expect(pane).toBeHidden();
+    await expect(page.locator('#rail-original')).toBeHidden();
+    expect(errors).toEqual([]);
+    await context.close();
+
+    // On a phone, under the score, with a finger
+    const phone = await open({ width: 390, height: 844 }, true);
+    await phone.convert(photoFile, xml(false));
+    const under = phone.page.locator('#original');
+    await expect(under).toHaveAttribute('data-state', 'ready');
+    const [above, below] = [(await phone.page.locator('#score').boundingBox())!, (await under.boundingBox())!];
+    expect(below.y).toBeCloseTo(above.y + above.height, 0);
+    expect(below.width).toBe(390);
+    await phone.page.locator('.cv-rate button').first().tap();
+    const box = (await under.locator('.or-page').boundingBox())!;
+    await phone.page.touchscreen.tap(box.x + box.width * 0.3, box.y + (box.height * 300) / 1400);
+    await expect(under.locator('.or-mark')).toHaveCount(1);
+    expect(await phone.page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    expect(phone.errors).toEqual([]);
+    await phone.context.close();
+  });
+
+  // Item L23o: the notes the converter was least sure of, ringed in the score and gone through by the band under it; with
+  // the service played here. The rings are of the page: not in what is saved nor printed.
+  test('marks the notes of a converted score to check, and goes through them', async ({ browser }) => {
+    test.setTimeout(120_000);
+    const xml = (sure: boolean) => {
+      const low = new Set(['0 0', '1 2', '2 1']);
+      const measures = [0, 1, 2, 3].map((m) => {
+        const start = m ? '' : '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>';
+        const notes = [0, 1, 2, 3].map(
+          (k) => `<note><pitch><step>${'CDEF'[k]}</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type>${sure ? `<!-- sure: ${low.has(`${m} ${k}`) ? 300 : 990} -->` : ''}</note>`,
+        );
+        return `<measure number="${m + 1}">${start}${notes.join('')}</measure>`;
+      });
+      return `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>A</part-name></score-part></part-list><part id="P1">${measures.join('')}</part></score-partwise>`;
+    };
+    const open = async (size: { width: number; height: number }, touch: boolean) => {
+      const context = await browser.newContext({ locale: 'pt-BR', viewport: size, isMobile: touch, hasTouch: touch });
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await withFileInput(page);
+      await page.addInitScript(() => delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker);
+      let result = '';
+      await page.route('https://convert.melodraft.com/**', (route) => {
+        const { pathname } = new URL(route.request().url());
+        const headers = { 'Access-Control-Allow-Origin': '*' };
+        const json = (status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', headers, body: JSON.stringify(body) });
+        if (pathname === '/health') return json(200, { ok: true, queued: 0, running: 0 });
+        if (pathname === '/jobs') return json(202, { id: 'j', state: 'queued', kind: 'image', units: 1, estimate_s: 1, ahead: 0, wait_s: 1 });
+        if (pathname === '/jobs/j') return json(200, { id: 'j', state: 'done', engine: 'homr' });
+        if (pathname === '/jobs/j/result') return route.fulfill({ status: 200, headers, body: withTempo(result) });
+        return json(404, { error: 'not_found' });
+      });
+      await start(page);
+      const photo = Buffer.from(
+        await page.evaluate(async () => {
+          const canvas = Object.assign(document.createElement('canvas'), { width: 600, height: 800 });
+          const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/png'));
+          return [...new Uint8Array(await blob.arrayBuffer())];
+        }),
+      );
+      const convert = async (name: string, music: string) => {
+        result = music;
+        if (await page.locator('.menu1').first().isVisible()) await page.locator('.menu1').first().click();
+        await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+        await page.getByRole('menuitem', { name: 'Convert file…' }).click();
+        const chooser = page.waitForEvent('filechooser');
+        await page.locator('#convert-dlg').getByRole('button', { name: 'Selecionar', exact: true }).click();
+        await (await chooser).setFiles({ name, mimeType: 'image/png', buffer: photo });
+        await page.locator('#convert-dlg').getByRole('button', { name: 'Converter', exact: true }).click();
+        await expect(page.locator('#convert-dlg')).toBeHidden({ timeout: 30_000 });
+      };
+      return { context, page, errors, convert };
+    };
+    const { context, page, errors, convert } = await open({ width: 1600, height: 1000 }, false);
+    const band = page.getByRole('region', { name: 'Notas para conferir' });
+    const rings = page.locator('.pages .doubt-ring');
+    const button = page.locator('#rail-doubts');
+    const status = page.locator('#status');
+
+    // Nothing to check when the converter did not say, or was sure of all: nothing downloaded either
+    await convert('certa.png', xml(false));
+    await expect(page.locator('#rail-original')).toBeVisible();
+    await expect(button).toBeHidden();
+    expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /doubt/.test(r.name)))).toBe(false);
+
+    await convert('duvida.png', xml(true));
+    await expect(band).toContainText('3 notas para conferir');
+    await expect(band).toContainText('Pode haver erros em outras, e notas faltando.');
+    await expect(rings).toHaveCount(3);
+    await expect(page.getByRole('button', { name: 'Desfazer' }).first()).toBeDisabled();
+
+    // Through them, each selected in the score, and round again
+    const next = band.getByRole('button', { name: 'Próxima nota para conferir' });
+    const right = band.getByRole('button', { name: 'Está certa' });
+    await expect(right).toHaveAttribute('aria-disabled', 'true');
+    await next.click();
+    await expect(band).toContainText('Nota 1 de 3 para conferir, compasso 1');
+    await expect(status).toContainText('Altura: C5');
+    await expect(page.locator('.doubt-ring.at')).toHaveCount(1);
+    // (the ring is around the note: a press in its middle selects it)
+    const ring = (await page.locator('.doubt-ring.at').boundingBox())!;
+    await page.mouse.click(ring.x + ring.width / 2, ring.y + ring.height / 2);
+    await expect(status).toContainText('Altura: C5');
+    await next.click();
+    await expect(band).toContainText('Nota 2 de 3 para conferir, compasso 2');
+    // (the first note pressed downloads the sounds, and the line says so until they are here)
+    await expect(status).toContainText('Altura: E5', { timeout: 60_000 });
+
+    // Corrected, its ring goes; undone, it comes back
+    await page.locator('#score').focus();
+    await page.keyboard.press('ArrowUp');
+    await expect(rings).toHaveCount(2);
+    await expect(band).toContainText('2 notas para conferir');
+    await page.keyboard.press('Control+Z');
+    await expect(rings).toHaveCount(3);
+    await expect(band).toContainText('Nota 2 de 3 para conferir');
+
+    // Said right, it goes to the next one
+    await right.click();
+    await expect(rings).toHaveCount(2);
+    await expect(band).toContainText('Nota 2 de 2 para conferir, compasso 3');
+    await expect(status).toContainText('Altura: D5');
+
+    // A measure written before them: they follow their notes
+    await page.locator('#score').focus();
+    const place = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.pages .doubt-ring')].at(-1)?.getAttribute('style') ?? '');
+    const was = await place();
+    expect(was).not.toBe('');
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('Insert');
+    await expect.poll(place).not.toBe(was);
+    await expect(rings).toHaveCount(2);
+    await page.keyboard.press('Control+Z');
+    await expect.poll(place).toBe(was);
+
+    // Closed by the band and opened again by the rail; the other tab has none
+    await band.getByRole('button', { name: 'Esconder as notas para conferir' }).click();
+    await expect(band).toBeHidden();
+    await expect(rings).toHaveCount(0);
+    await expect(button).toBeFocused();
+    await button.click();
+    await expect(rings).toHaveCount(2);
+    await page.getByRole('tab', { name: /certa/ }).click();
+    await expect(band).toBeHidden();
+    await expect(button).toBeHidden();
+    await expect(rings).toHaveCount(0);
+    await page.getByRole('tab', { name: /duvida/ }).click();
+    await expect(rings).toHaveCount(2);
+
+    // Saved, the notes have no color, and nothing says they were to check
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const files = unzipSync(readFileSync(await download.path()));
+    const mscx = strFromU8(files[Object.keys(files).find((f) => f.endsWith('.mscx'))!]);
+    expect(mscx).toContain('<pitch>76</pitch>');
+    expect(mscx).not.toMatch(/<color|sure:/);
+    // nor printed
+    await expect(rings).toHaveCount(2);
+    await page.evaluate(() => void (window.print = () => {}));
+    await page.keyboard.press('Control+P');
+    await expect(page.locator('#print-root .print-page')).toHaveCount(1);
+    await expect(page.locator('#print-root .doubt-ring')).toHaveCount(0);
+    await page.emulateMedia({ media: 'print' });
+    await expect(rings.first()).toBeHidden();
+    await page.emulateMedia({ media: null });
+    expect(errors).toEqual([]);
+    await context.close();
+
+    // On a phone, over the note's keys, within the screen
+    const phone = await open({ width: 390, height: 844 }, true);
+    await phone.convert('duvida.png', xml(true));
+    const there = phone.page.getByRole('region', { name: 'Notas para conferir' });
+    await there.getByRole('button', { name: 'Próxima nota para conferir' }).tap();
+    await there.getByRole('button', { name: 'Próxima nota para conferir' }).tap();
+    await expect(there).toContainText('Nota 2 de 3 para conferir, compasso 2');
+    await expect(phone.page.locator('.pages .doubt-ring')).toHaveCount(3);
+    expect(await phone.page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    expect(phone.errors).toEqual([]);
+    await phone.context.close();
+  });
+
+  // Item L23i: with reduced motion the band stands at rest, the photo half read and half engraved
+  test('the band of Convert file stands still with reduced motion', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.goto(url);
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    const band = page.locator('#convert-band');
+    await expect(band).toBeVisible();
+    await page.waitForTimeout(600);
+    await expect(band).not.toHaveClass(/cvb-run/);
+    const moving = await band.evaluate((el) => el.getAnimations({ subtree: true }).length);
+    expect(moving).toBe(0);
+    // (on a phone the button takes the band's width, and the band its column's)
+    const go = await band.getByRole('button', { name: 'Converter um arquivo' }).boundingBox();
+    const box = await band.boundingBox();
+    expect(go!.width).toBeGreaterThan(box!.width - 60);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+    await context.close();
+  });
+
+  // Item L23c: File > Convert file… (the desktop's ConvertFileToScoreDialog), with the conversion service of L23b played
+  // here: what it refuses, the line, a conversion cancelled, one that fails, and one whose score opens in a new tab.
+  test('converts a PDF into a score with the conversion service, through its line, its refusals and a cancel', async ({ page }) => {
+    const SERVICE = 'https://convert.melodraft.com';
+    const asked: string[] = [];
+    let refuse: Record<string, unknown> | null = { error: 'too_many_pages', pages: 14, max_pages: 10 };
+    let answers: Record<string, unknown>[] = [];
+    await page.route(`${SERVICE}/**`, async (route) => {
+      const request = route.request();
+      const { pathname } = new URL(request.url());
+      asked.push(`${request.method()} ${pathname}`);
+      const json = (status: number, body: unknown) =>
+        route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
+      // (no line: on a computer that could convert it, the service is quicker; item L23a4)
+      if (pathname === '/health') return json(200, { ok: true, queued: 0, running: 0 });
+      if (pathname === '/limits') {
+        return json(200, {
+          pdf: { max_files: 1, max_bytes: 75 * 1024 * 1024, max_pages: { homr: 10, audiveris: 50 } },
+          images: { max_files: 10, max_bytes: 75 * 1024 * 1024, max_pixels: 60e6 },
+          audio: { max_files: 1, max_bytes: 50 * 1024 * 1024, max_seconds: 600 },
+          per_address: { at_once: 1, jobs_per_day: 10, units_per_day: 30 },
+        });
+      }
+      if (pathname === '/jobs' && request.method() === 'POST') {
+        // (the file goes as the desktop sends it: a form with the file)
+        expect(request.postDataBuffer()!.includes('filename="coral.pdf"')).toBe(true);
+        if (refuse) return json(422, refuse);
+        return json(202, { id: 'job1', state: 'queued', kind: 'pdf', units: 2, estimate_s: 95, ahead: 2, wait_s: 240 });
+      }
+      if (pathname === '/jobs/job1' && request.method() === 'DELETE') return json(200, { id: 'job1', state: 'cancelled' });
+      if (pathname === '/jobs/job1') return json(200, answers.length > 1 ? answers.shift() : answers[0]);
+      if (pathname === '/jobs/job1/result') {
+        return route.fulfill({ status: 200, contentType: 'application/vnd.recordare.musicxml+xml', headers: { 'Access-Control-Allow-Origin': '*' }, body: withTempo(readFileSync(MUSICXML, 'utf8')) });
+      }
+      // Item L23g: what went wrong, in words (the JSON asks the browser for a preflight first)
+      if (pathname === '/feedback' && request.method() === 'OPTIONS') {
+        return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, DELETE', 'Access-Control-Allow-Headers': 'Content-Type' } });
+      }
+      if (pathname === '/feedback' && request.method() === 'POST') {
+        feedback.push(request.postDataJSON());
+        if (feedback.length === 1) return json(503, { error: 'feedback_unavailable' });
+        return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*' } });
+      }
+      return json(404, { error: 'not_found' });
+    });
+    const feedback: unknown[] = [];
+    await start(page);
+    const pdf = { name: 'coral.pdf', mimeType: 'application/pdf', buffer: readFileSync('tests/fixtures/canvas/triumph.mscz') };
+    const dialog = page.locator('#convert-dlg');
+    const question = page.locator('#ask-dlg');
+    // The dialog is downloaded only when it is used (rule 5)
+    const loaded = () => page.evaluate(() => performance.getEntriesByType('resource').some((r) => /\/convertFile-[^/]+\.js$/.test(r.name)));
+    expect(await loaded()).toBe(false);
+
+    // File > Convert file…: the first page, with the requirements behind their link
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    await page.getByRole('menuitem', { name: 'Convert file…' }).click();
+    await expect(dialog).toBeVisible();
+    expect(await loaded()).toBe(true);
+    await expect(dialog.getByRole('heading', { name: 'Converter um arquivo em partitura' })).toBeVisible();
+    await expect(dialog).toContainText('Arraste o seu arquivo para cá');
+    await expect(dialog).toContainText('Use um PDF, imagens ou um arquivo de áudio');
+    await expect(dialog).toContainText('Sem conta.');
+    const requirements = dialog.getByRole('button', { name: 'Requisitos do arquivo' });
+    await expect(requirements).toHaveAttribute('aria-expanded', 'false');
+    await requirements.click();
+    await expect(requirements).toHaveAttribute('aria-expanded', 'true');
+    await expect(dialog).toContainText('Até 10 páginas');
+    await expect(dialog).toContainText('Recomendado só para arranjos solo');
+
+    // A file that cannot be converted: the desktop's warning, and the first page again
+    let chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
+    await (await chooser).setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+    await expect(question).toContainText('Este tipo de arquivo não é compatível');
+    await question.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'select');
+
+    // The PDF: its row, Save as with the file's name, and Back asks first
+    chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
+    await (await chooser).setFiles(pdf);
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    await expect(dialog.getByRole('heading', { name: 'Converter PDF em partitura' })).toBeVisible();
+    await expect(dialog.getByRole('list', { name: 'Arquivos selecionados' }).getByRole('listitem')).toHaveText([/coral\.pdf/]);
+    const name = dialog.getByLabel('Salvar como');
+    await expect(name).toHaveValue('coral');
+    await name.fill('a?b');
+    await expect(dialog.getByRole('button', { name: 'Converter', exact: true })).toBeDisabled();
+    await expect(dialog).toContainText('“a?b” não pode ser usado como nome de arquivo.');
+    await name.fill('coral');
+    await dialog.getByRole('button', { name: 'Voltar' }).click();
+    await expect(question).toContainText('Tem certeza que deseja voltar?');
+    await question.getByRole('button', { name: 'Não, ficar aqui' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+
+    // Refused by the service (too many pages): its reason in words, and the files still chosen
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(question).toContainText('Este PDF tem páginas demais');
+    await expect(question).toContainText('Ele tem 14 páginas, e dá para converter até 10 de cada vez.');
+    await question.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+
+    // In the line, then converting; Cancel conversion asks, and cancels the job on the service
+    refuse = null;
+    answers = [{ id: 'job1', state: 'queued', ahead: 2, wait_s: 240, estimate_s: 95 }];
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(dialog.getByRole('status')).toHaveText('Na fila: 2 conversões vêm antes da sua.');
+    await expect(dialog).toContainText('Deve começar em cerca de 4 minutos.');
+    answers = [{ id: 'job1', state: 'running', elapsed_s: 5, estimate_s: 95 }];
+    await expect(dialog.getByRole('status')).toHaveText('Convertendo…', { timeout: 10_000 });
+    await expect(dialog).toContainText('Tempo restante: cerca de 2 minutos.');
+    await dialog.getByRole('button', { name: 'Cancelar a conversão' }).click();
+    await expect(question).toContainText('Tem certeza que deseja cancelar a conversão deste arquivo?');
+    await question.getByRole('button', { name: 'Sim, cancelar' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'select');
+    await expect.poll(() => asked.includes('DELETE /jobs/job1')).toBe(true);
+
+    // A conversion that finds no notes: the desktop's Error processing score
+    chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
+    await (await chooser).setFiles(pdf);
+    answers = [{ id: 'job1', state: 'failed', error: { code: 'dont_recognize_notes' } }];
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(question).toContainText('Erro ao processar a partitura', { timeout: 10_000 });
+    await expect(question).toContainText('Não conseguimos converter ‘coral’.');
+    await question.getByRole('button', { name: 'OK' }).click();
+
+    // A PDF opened as a score asks to convert it, and the score given back opens in a new tab
+    const tabs = await page.getByRole('tab').count();
+    await page.evaluate((data) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([new Uint8Array(data)], 'coral.pdf', { type: 'application/pdf' }));
+      document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    }, [...pdf.buffer.subarray(0, 64)]);
+    await expect(question).toContainText('Quer converter este arquivo em partitura?');
+    await question.getByRole('button', { name: 'Continuar' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    answers = [
+      { id: 'job1', state: 'queued', ahead: 0, wait_s: 0, estimate_s: 95 },
+      { id: 'job1', state: 'running', elapsed_s: 40, estimate_s: 95 },
+      { id: 'job1', state: 'done', result: { name: 'coral.musicxml', bytes: 1000 } },
+    ];
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(page.getByRole('tab', { name: /coral\.musicxml/ })).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
+    await expect(page.getByRole('tab')).toHaveCount(tabs + 1);
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES), { timeout: 60_000 });
+    await expect(dialog).toBeHidden();
+    expect(asked).toContain('GET /jobs/job1/result');
+
+    // How does your score look? Bad asks what went wrong (item L23g; with no yes to the cookies here, the rating itself
+    // is not sent), and only the words, the kind, the converter and the language go to the service
+    const slip = page.locator('#cv-rate');
+    await expect(slip.getByRole('heading', { name: 'Como ficou a sua partitura?' })).toBeVisible();
+    await slip.getByRole('button', { name: 'Ruim' }).click();
+    await expect(slip.getByRole('heading', { name: 'Ajude-nos a melhorar a conversão contando o que deu errado' })).toBeVisible();
+    const words = slip.getByRole('textbox', { name: 'Comentário' });
+    await expect(words).toBeFocused();
+    await expect(words).toHaveAttribute('placeholder', 'Conte como a sua partitura poderia ficar melhor');
+    await expect(slip).toContainText('Só este texto vai ao serviço de conversão do Melodraft, com o tipo de arquivo, o conversor usado e o idioma do app: não o seu nome, o arquivo nem a partitura.');
+    const submit = slip.getByRole('button', { name: 'Enviar comentário' });
+    await expect(submit).toBeDisabled();
+    await words.fill('   ');
+    await expect(submit).toBeDisabled();
+    // The count shows in the last 100 characters, and the desktop's 3000 is the most
+    await words.fill('x'.repeat(2950));
+    await expect(slip).toContainText('2950/3000 caracteres');
+    await words.fill('x'.repeat(3100));
+    await expect(words).toHaveValue('x'.repeat(3000));
+    await words.fill('A segunda voz saiu na primeira pauta.');
+    await expect(slip).not.toContainText('caracteres');
+    // Not sent (the service down): the words stay, and it can be sent again
+    await submit.click();
+    await expect(slip.getByRole('alert')).toHaveText('Não foi possível enviar o comentário. Confira a conexão e tente de novo.');
+    await expect(words).toHaveValue('A segunda voz saiu na primeira pauta.');
+    await submit.click();
+    await expect(slip).toHaveCount(0);
+    await expect(page.locator('#toast')).toContainText('Obrigado! O seu comentário foi enviado.');
+    expect(feedback[1]).toEqual({ texto: 'A segunda voz saiu na primeira pauta.', tipo: 'pdf', motor: 'homr', lingua: 'pt' });
+  });
+
+  // Item L23a4: on a computer whose browser can (JavaScript Promise Integration: Chromium), a PDF or images go to homr in
+  // the browser when the service's line would take longer: in a hidden frame of its own, cross-origin isolated, which
+  // downloads the converter the first time only. A blank page has no music, as on the service.
+  test('converts a PDF on this computer when the service has a line, and keeps what it downloaded', async ({ page, context }) => {
+    test.setTimeout(300_000);
+    const SERVICE = 'https://convert.melodraft.com';
+    const asked: string[] = [];
+    await page.route(`${SERVICE}/**`, (route) => {
+      const { pathname } = new URL(route.request().url());
+      asked.push(`${route.request().method()} ${pathname}`);
+      const json = (status: number, body: unknown) =>
+        route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
+      if (pathname === '/health') return json(200, { ok: true, queued: 10, running: 1 });
+      return json(404, { error: 'not_found' });
+    });
+    const downloaded: string[] = [];
+    context.on('request', (request) => downloaded.push(new URL(request.url()).pathname));
+    const converter = () => downloaded.filter((path) => path === '/homr.html' || path.startsWith('/homr/'));
+    await start(page);
+    const dialog = page.locator('#convert-dlg');
+    const question = page.locator('#ask-dlg');
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    await page.getByRole('menuitem', { name: 'Convert file…' }).click();
+    // (where it goes, said before anything is chosen; nothing of the converter downloaded yet)
+    await expect(dialog).toContainText('PDF e imagens são convertidos neste computador ou, quando for mais rápido ou ele não conseguir, pelo serviço de conversão');
+    expect(converter()).toEqual([]);
+
+    // A PDF of one blank page (PDFium mends its missing cross-reference table)
+    const pdf = {
+      name: 'branco.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n'),
+    };
+    const chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
+    await (await chooser).setFiles(pdf);
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    // The first time: the download, with how much
+    await expect(dialog.getByRole('status')).toContainText('Baixando o conversor para este computador', { timeout: 30_000 });
+    await expect(dialog).toContainText('Só na primeira vez: cerca de');
+    await expect(dialog).toContainText('Depois, este navegador o guarda.');
+    // In a frame of its own, cross-origin isolated (the app is not)
+    await expect.poll(() => page.frames().some((f) => f.url().endsWith('/homr.html'))).toBe(true);
+    const frame = page.frames().find((f) => f.url().endsWith('/homr.html'))!;
+    await expect.poll(() => frame.evaluate(() => crossOriginIsolated)).toBe(true);
+    expect(await page.evaluate(() => crossOriginIsolated)).toBe(true); // (item L26b: the app too, by its own policy)
+    // Then page after page, with the time a page takes here; a blank page has no music
+    await expect(dialog.getByRole('status')).toHaveText('Achando as pautas…', { timeout: 120_000 });
+    await expect(dialog.locator('.cvp-steps li[data-state=done]')).toHaveText([/^Baixar o conversor/, /^Abrir o conversor/]);
+    await expect(question).toContainText('Erro ao processar a partitura', { timeout: 180_000 });
+    await expect(question).toContainText('Não conseguimos converter ‘branco’.');
+    await question.getByRole('button', { name: 'OK' }).click();
+    await expect(page.locator('iframe')).toHaveCount(0);
+    expect(converter().some((path) => path.startsWith('/homr/models/'))).toBe(true);
+
+    // Again: nothing downloaded a second time (the modules the browser imports are only asked whether they changed)
+    // (the file stays chosen after the failure: item L23u)
+    const before = downloaded.length;
+    await expect(dialog.locator('.cv-file')).toHaveCount(1);
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(dialog.getByRole('status')).toHaveText('Achando as pautas…', { timeout: 120_000 });
+    expect(downloaded.slice(before).filter((path) => /^\/homr\/models\/|\.(whl|wasm|zip)$/.test(path))).toEqual([]);
+    // Cancel conversion stops it
+    await dialog.getByRole('button', { name: 'Cancelar a conversão' }).click();
+    await expect(question).toContainText('O processamento será cancelado.');
+    await question.getByRole('button', { name: 'Sim, cancelar' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'select');
+    await expect(page.locator('iframe')).toHaveCount(0);
+    // (nothing went to the service: it was only asked about its line)
+    expect(asked.filter((a) => !/^GET \/(health|limits)$/.test(a))).toEqual([]);
+  });
+
+  // Item L23m2: homr in the browser reads the title and the composer too (RapidOCR in Pyodide), by the same rules as the
+  // service, and the score has them. The page: "Adeste Fideles" (John F. Wade), one system.
+  test('reads the title and the composer of a page converted on this computer', async ({ page }) => {
+    test.setTimeout(420_000);
+    await page.route('https://convert.melodraft.com/**', (route) => {
+      const health = new URL(route.request().url()).pathname === '/health';
+      return route.fulfill({ status: health ? 200 : 404, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(health ? { ok: true, queued: 10, running: 1 } : { error: 'not_found' }) });
+    });
+    // (the score as the converter gives it: the File the app makes of it)
+    await page.addInitScript(() => {
+      const Real = window.File;
+      const made: File[] = [];
+      Object.assign(window, { madeScores: made });
+      window.File = class extends Real {
+        constructor(bits: BlobPart[], name: string, options?: FilePropertyBag) {
+          super(bits, name, options);
+          if (name.endsWith('.musicxml')) made.push(this);
+        }
+      };
+    });
+    await start(page);
+    const dialog = page.locator('#convert-dlg');
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    await page.getByRole('menuitem', { name: 'Convert file…' }).click();
+    const chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
+    await (await chooser).setFiles('tests/fixtures/conversao/adeste.png');
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    const xml = () => page.evaluate(() => (window as unknown as { madeScores: File[] }).madeScores.at(-1)?.text() ?? '');
+    await expect.poll(xml, { timeout: 360_000, intervals: [1000] }).toContain('<work-title>Adeste Fideles</work-title>');
+    expect(await xml()).toContain('<creator type="composer">John F. Wade</creator>');
+    await expect(dialog).toBeHidden();
+  });
+
+  // Item L23h2: audio that is not piano goes to the service's MT3 (from L23e to L23h2 it was converted on the device by
+  // Basic Pitch, now unused: nothing of it is downloaded); the dialog asks what plays in the audio first, says that the
+  // audio goes to the service and how long it should take, and the MIDI MT3 gives, a track for each instrument, opens with
+  // a staff for each.
+  test('sends a solo voice to Basic Pitch and other audio to MT3, says how long it takes, and opens a staff for each instrument', async ({ page, context }) => {
+    test.setTimeout(180_000);
+    const SERVICE = 'https://convert.melodraft.com';
+    const asked: string[] = [];
+    const posted: Buffer[] = [];
+    let answers: Record<string, unknown>[] = [];
+    // A MIDI file as MT3 gives it (format 1, one track for each instrument): a violin and a cello, four beats each
+    const midi = (() => {
+      const vlq = (n: number) => {
+        const out = [n & 0x7f];
+        while ((n >>= 7)) out.unshift((n & 0x7f) | 0x80);
+        return out;
+      };
+      const track = (bytes: number[]) => {
+        const head = Buffer.alloc(8);
+        head.write('MTrk', 0);
+        head.writeUInt32BE(bytes.length, 4);
+        return Buffer.concat([head, Buffer.from(bytes)]);
+      };
+      const tempo = track([0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20, 0, 0xff, 0x2f, 0]);
+      const part = (channel: number, program: number, pitches: number[]) =>
+        track([0, 0xc0 | channel, program, ...pitches.flatMap((p) => [0, 0x90 | channel, p, 80, ...vlq(480), 0x80 | channel, p, 0]), 0, 0xff, 0x2f, 0]);
+      const head = Buffer.alloc(14);
+      head.write('MThd', 0);
+      head.writeUInt32BE(6, 4);
+      head.writeUInt16BE(1, 8);
+      head.writeUInt16BE(3, 10);
+      head.writeUInt16BE(480, 12);
+      return Buffer.concat([head, tempo, part(0, 40, [72, 74, 76, 77]), part(1, 42, [48, 50, 52, 53])]);
+    })();
+    await page.route(`${SERVICE}/**`, (route) => {
+      const request = route.request();
+      const { pathname } = new URL(request.url());
+      asked.push(`${request.method()} ${pathname}`);
+      const json = (status: number, body: unknown) =>
+        route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
+      if (pathname === '/limits') {
+        return json(200, {
+          audio: { max_files: 1, max_bytes: 50 * 1024 * 1024, max_seconds: 600 },
+          per_address: { at_once: 1, jobs_per_day: 10, units_per_day: 30 },
+          // (MT3 made slow here, to see the minutes: 15 s to start and 30 s for each second of audio)
+          seconds: { start: 15, homr_page: 20, transkun_per_audio_second: 1.7, mt3_per_audio_second: 30, basicpitch_per_audio_second: 0.2 },
+        });
+      }
+      if (pathname === '/jobs' && request.method() === 'POST') {
+        posted.push(request.postDataBuffer()!);
+        return json(202, { id: 'job1', state: 'queued', kind: 'audio', engine: 'mt3', units: 1, estimate_s: 105, ahead: 1, wait_s: 60 });
+      }
+      if (pathname === '/jobs/job1' && request.method() === 'DELETE') return json(200, { id: 'job1', state: 'cancelled' });
+      if (pathname === '/jobs/job1') return json(200, answers.length > 1 ? answers.shift() : answers[0]);
+      if (pathname === '/jobs/job1/result') {
+        return route.fulfill({ status: 200, contentType: 'audio/midi', headers: { 'Access-Control-Allow-Origin': '*' }, body: midi });
+      }
+      return json(404, { error: 'not_found' });
+    });
+    // (what the page and its workers download)
+    const downloaded: string[] = [];
+    context.on('request', (request) => downloaded.push(new URL(request.url()).pathname));
+    // Three seconds of a violin-like tone (a saw, with its harmonics): C4, E4 and G4, at 22050 Hz, 16 bits
+    const wav = (() => {
+      const rate = 22050;
+      const samples = new Int16Array(rate * 3);
+      [261.63, 329.63, 392].forEach((hz, n) => {
+        for (let i = 0; i < rate * 0.9; i += 1) {
+          const t = i / rate;
+          let v = 0;
+          for (let h = 1; h <= 8; h += 1) v += Math.sin(2 * Math.PI * hz * h * t) / h;
+          samples[n * rate + i] = Math.round(v * 0.25 * Math.min(1, t * 50, (0.9 - t) * 50) * 32767);
+        }
+      });
+      const head = Buffer.alloc(44);
+      head.write('RIFF', 0);
+      head.writeUInt32LE(36 + samples.byteLength, 4);
+      head.write('WAVEfmt ', 8);
+      head.writeUInt32LE(16, 16);
+      head.writeUInt16LE(1, 20);
+      head.writeUInt16LE(1, 22);
+      head.writeUInt32LE(rate, 24);
+      head.writeUInt32LE(rate * 2, 28);
+      head.writeUInt16LE(2, 32);
+      head.writeUInt16LE(16, 34);
+      head.write('data', 36);
+      head.writeUInt32LE(samples.byteLength, 40);
+      return { name: 'violino.wav', mimeType: 'audio/wav', buffer: Buffer.concat([head, Buffer.from(samples.buffer)]) };
+    })();
+    await start(page);
+    const dialog = page.locator('#convert-dlg');
+    const question = page.locator('#ask-dlg');
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    await page.getByRole('menuitem', { name: 'Convert file…' }).click();
+    // (no text says that audio stays on the device any more; on a computer that can, PDF and images may be converted
+    // here: item L23a4)
+    await expect(dialog).toContainText(/o áudio vai sempre para o serviço|Os arquivos vão para o serviço de conversão do Melodraft/);
+    await expect(dialog).not.toContainText('neste aparelho');
+    let chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
+    await (await chooser).setFiles(wav);
+    await expect(dialog.getByRole('heading', { name: 'Converter áudio em partitura' })).toBeVisible();
+
+    // What plays in it: asked, with nothing chosen at first; Convert without an answer says so
+    const choice = dialog.getByRole('group', { name: 'O que toca neste áudio?' });
+    const piano = choice.getByRole('radio', { name: /^Piano/ });
+    const voice = choice.getByRole('radio', { name: /^Voz/ });
+    const other = choice.getByRole('radio', { name: /^Outros instrumentos/ });
+    // (three, in this order: a solo voice goes to Basic Pitch, item L23k2)
+    await expect(choice.getByRole('radio')).toHaveCount(3);
+    await expect(choice.getByRole('radio').nth(1)).toHaveAccessibleName(/^Voz/);
+    await expect(piano).not.toBeChecked();
+    await expect(voice).not.toBeChecked();
+    await expect(other).not.toBeChecked();
+    await expect(voice).toHaveAccessibleName(/Uma pessoa cantando sozinha, sem acompanhamento/);
+    await expect(other).toHaveAccessibleName(/um coral ou uma banda: uma pauta para cada instrumento/);
+    await expect(choice).toContainText('O áudio vai para o serviço de conversão do Melodraft e é apagado depois de convertido.');
+    await expect(choice).not.toContainText('A conversão deve levar');
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(choice).toContainText('Escolha o que toca neste áudio.');
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    await expect(piano).toBeFocused();
+    // How long, by what plays: 15 + 3 × 1.7 s for piano, 15 + 3 × 30 s for MT3 (its seconds from /limits)
+    await piano.check();
+    await expect(choice).toContainText('A conversão deve levar menos de um minuto, mais a fila, se houver.');
+    await other.check();
+    await expect(choice).not.toContainText('Escolha o que toca neste áudio.');
+    await expect(choice).toContainText('A conversão deve levar cerca de 2 minutos, mais a fila, se houver.');
+    // (15 + 3 × 0.2 s for a voice)
+    await voice.check();
+    await expect(choice).toContainText('A conversão deve levar menos de um minuto, mais a fila, se houver.');
+
+    // Convert: to the service, asking for Basic Pitch; in its line; Cancel says it still counts today, and cancels the job
+    answers = [{ id: 'job1', state: 'queued', engine: 'mt3', ahead: 1, wait_s: 60, estimate_s: 105 }];
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(dialog.getByRole('status')).toHaveText('Na fila: 1 conversão vem antes da sua.');
+    expect(posted).toHaveLength(1);
+    expect(posted[0].toString('latin1')).toMatch(/name="engine"\r\n\r\nbasicpitch\r\n/);
+    expect(posted[0].includes('filename="violino.wav"')).toBe(true);
+    await dialog.getByRole('button', { name: 'Cancelar a conversão' }).click();
+    await expect(question).toContainText('conversões de hoje');
+    await question.getByRole('button', { name: 'Sim, cancelar' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'select');
+    await expect.poll(() => asked.includes('DELETE /jobs/job1')).toBe(true);
+
+    // Again, to the end: the score opens in a new tab, through the engine's MIDI importer, a staff for each instrument
+    const tabs = await page.getByRole('tab').count();
+    chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
+    await (await chooser).setFiles(wav);
+    await dialog.getByRole('radio', { name: /^Outros instrumentos/ }).check();
+    answers = [
+      { id: 'job1', state: 'running', engine: 'mt3', elapsed_s: 30, estimate_s: 105 },
+      { id: 'job1', state: 'done', engine: 'mt3', result: { name: 'violino.mid', bytes: midi.length } },
+    ];
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(page.getByRole('tab', { name: /violino\.mid/ })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
+    await expect(page.getByRole('tab')).toHaveCount(tabs + 1);
+    await expect(page.getByRole('img', { name: /^Página 1 de / })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    expect(await inkOf(page, 0)).toBeGreaterThan(0.005);
+    await expect(dialog).toBeHidden();
+    expect(posted[1].toString('latin1')).toMatch(/name="engine"\r\n\r\nmt3\r\n/);
+    const { files } = await dumpOf(page);
+    const mscx = Object.entries(files).find(([name]) => name.endsWith('.mscx'))![1];
+    expect(mscx.match(/<Part[ >]/g)).toHaveLength(2);
+    expect([...mscx.matchAll(/<instrumentId>([^<]+)</g)].map((m) => m[1])).toEqual(['strings.violin', 'strings.cello']);
+    // Nothing of Basic Pitch came down (rule 5: ONNX Runtime and its model, 2.58 MB, are no longer downloaded)
+    expect(downloaded.filter((path) => /basicPitch|basic-pitch|ort-wasm/.test(path))).toEqual([]);
+  });
+
+  // Item L23f: in place of the desktop's link from YouTube or Audio.com, the sound of a tab, recorded. The browser's
+  // capture is played here by a stream made in the page (getDisplayMedia replaced): a tab with no sound shared, a
+  // window closed, a silent tab, and a tab that plays three notes after a second of silence, recorded to the longest
+  // audio the service takes (3 s here), which goes to the service as a WAV file, for piano to Transkun and for another
+  // instrument to MT3 (item L23h2); here the service has nothing left today, and says so.
+  test('records the sound of a tab, and the recording converts as an audio file into a score in a new tab', async ({ page }) => {
+    test.setTimeout(180_000);
+    const SERVICE = 'https://convert.melodraft.com';
+    const posted: Buffer[] = [];
+    await page.route(`${SERVICE}/**`, (route) => {
+      const request = route.request();
+      const { pathname } = new URL(request.url());
+      const json = (status: number, body: unknown) =>
+        route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
+      if (pathname === '/limits') {
+        return json(200, {
+          pdf: { max_files: 1, max_bytes: 75 * 1024 * 1024, max_pages: { homr: 10, audiveris: 50 } },
+          images: { max_files: 10, max_bytes: 75 * 1024 * 1024, max_pixels: 60e6 },
+          audio: { max_files: 1, max_bytes: 50 * 1024 * 1024, max_seconds: 3 },
+          per_address: { at_once: 1, jobs_per_day: 10, units_per_day: 30 },
+        });
+      }
+      if (pathname === '/jobs' && request.method() === 'POST') {
+        posted.push(request.postDataBuffer()!);
+        return json(429, { error: 'daily_limit', resets_at: '2026-12-21T00:00:00Z' });
+      }
+      return json(404, { error: 'not_found' });
+    });
+    await page.addInitScript(() => {
+      const w = window as unknown as { shareMode: string; shareOptions: unknown };
+      w.shareMode = 'music';
+      navigator.mediaDevices.getDisplayMedia = async (options?: DisplayMediaStreamOptions) => {
+        w.shareOptions = JSON.parse(JSON.stringify(options));
+        if (w.shareMode === 'cancel') throw new DOMException('Permission denied', 'NotAllowedError');
+        const canvas = document.createElement('canvas');
+        canvas.getContext('2d')!.fillRect(0, 0, 8, 8);
+        const tracks: MediaStreamTrack[] = canvas.captureStream(1).getVideoTracks();
+        if (w.shareMode !== 'noAudio') {
+          const context = new AudioContext();
+          const out = context.createMediaStreamDestination();
+          // (silent, or a second of silence and C4, E4 and G4 as a saw, 0.9 s each)
+          if (w.shareMode === 'music') {
+            const at = context.currentTime + 1;
+            [261.63, 329.63, 392].forEach((hz, n) => {
+              const tone = context.createOscillator();
+              tone.type = 'sawtooth';
+              tone.frequency.value = hz;
+              const gain = context.createGain();
+              gain.gain.value = 0;
+              gain.gain.setValueAtTime(0.25, at + n);
+              gain.gain.setValueAtTime(0, at + n + 0.9);
+              tone.connect(gain).connect(out);
+              tone.start();
+            });
+          }
+          tracks.push(...out.stream.getAudioTracks());
+        }
+        return new MediaStream(tracks);
+      };
+    });
+    const mode = (value: string) => page.evaluate((v) => ((window as unknown as { shareMode: string }).shareMode = v), value);
+    await start(page);
+    const dialog = page.locator('#convert-dlg');
+    const question = page.locator('#ask-dlg');
+    const status = dialog.getByRole('status');
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    await page.getByRole('menuitem', { name: 'Convert file…' }).click();
+
+    // Under the drop area, where the desktop has its link: the sound of a tab
+    await expect(dialog).toContainText('Ou grave o som de uma aba que está tocando');
+    await dialog.getByRole('button', { name: 'Gravar uma aba' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'record');
+    await expect(dialog.getByRole('heading', { name: 'Converter áudio em partitura' })).toBeVisible();
+    await expect(dialog.getByRole('listitem')).toHaveText([
+      'Abra a música em outra aba, pronta para tocar.',
+      'Clique em Gravar, escolha essa aba e deixe o áudio dela compartilhado.',
+      'Toque a música do começo. Quando ela acabar, volte aqui e clique em Parar.',
+    ]);
+    await expect(dialog).toContainText('Grave só músicas que você tem o direito de usar.');
+    await expect(dialog.locator('.cv-time')).toHaveText('0:00 / 0:03');
+    await expect(status).toHaveText('Pronto para gravar.');
+    const record = dialog.getByRole('button', { name: 'Gravar', exact: true });
+    await expect(record).toBeFocused();
+
+    // The browser's window closed: nothing said. A window with no sound shared: said, with what to do.
+    await mode('cancel');
+    await record.click();
+    await expect(status).toHaveText('Pronto para gravar.');
+    await expect(question).toBeHidden();
+    await mode('noAudio');
+    await record.click();
+    await expect(question).toContainText('Nenhum som veio da aba');
+    await expect(question).toContainText('Escolha uma aba, e não uma janela ou a tela inteira');
+    await question.getByRole('button', { name: 'OK' }).click();
+    await expect(status).toHaveText('Pronto para gravar.');
+
+    // A silent tab: the recording waits for its sound; Back asks first; Stop says it was silent, and the page stays
+    await mode('silent');
+    await record.click();
+    await expect(status).toHaveText('Esperando o som da aba…');
+    const options = (await page.evaluate(() => (window as unknown as { shareOptions: Record<string, unknown> }).shareOptions)) as Record<string, unknown>;
+    expect(options).toMatchObject({ video: { displaySurface: 'browser' }, audio: { suppressLocalAudioPlayback: false }, selfBrowserSurface: 'exclude', systemAudio: 'exclude' });
+    await dialog.getByRole('button', { name: 'Voltar' }).click();
+    await expect(question).toContainText('Tem certeza que deseja voltar?');
+    await expect(question).toContainText('A gravação será perdida.');
+    await question.getByRole('button', { name: 'Não, ficar aqui' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'record');
+    await dialog.getByRole('button', { name: 'Parar' }).click();
+    await expect(question).toContainText('A gravação ficou em silêncio');
+    await question.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'record');
+    await expect(status).toHaveText('Pronto para gravar.');
+
+    // The music: recorded from its first sound, stopped by itself at the longest audio, with the time it got
+    await mode('music');
+    await record.click();
+    await expect(status).toHaveText('Gravando a aba…', { timeout: 10_000 });
+    await expect(dialog).toHaveAttribute('data-recording', '');
+    await expect(question).toContainText('A gravação chegou ao limite', { timeout: 15_000 });
+    await expect(question).toContainText('Ela parou sozinha em 0:03');
+    await question.getByRole('button', { name: 'OK' }).click();
+
+    // It goes on as an audio file: its row, Save as, what plays in it
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    await expect(dialog.getByRole('list', { name: 'Arquivos selecionados' }).getByRole('listitem')).toHaveText([/Gravação da aba\.wav/]);
+    await expect(dialog.getByLabel('Salvar como')).toHaveValue('Gravação da aba');
+    // Piano: to the service, as a WAV file of 3 s, mono, 16 bits
+    await dialog.getByRole('radio', { name: /^Piano/ }).check();
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(question).toContainText('Você chegou ao limite de conversões de hoje');
+    await question.getByRole('button', { name: 'OK' }).click();
+    expect(posted).toHaveLength(1);
+    const body = posted[0];
+    const riff = body.indexOf('RIFF');
+    expect(body.subarray(riff + 8, riff + 16).toString('latin1')).toBe('WAVEfmt ');
+    expect([body.readUInt16LE(riff + 22), body.readUInt32LE(riff + 24), body.readUInt16LE(riff + 34)]).toEqual([1, 44100, 16]);
+    expect(body.readUInt32LE(riff + 40)).toBe(3 * 44100 * 2);
+
+    // Another instrument: to the service too, asking for MT3, and the same answer
+    await dialog.getByRole('radio', { name: /^Outros instrumentos/ }).check();
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(question).toContainText('Você chegou ao limite de conversões de hoje');
+    await question.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    expect(posted).toHaveLength(2);
+    expect(posted[1].toString('latin1')).toMatch(/name="engine"\r\n\r\nmt3\r\n/);
+    expect(posted[0].toString('latin1')).toMatch(/name="engine"\r\n\r\ntranskun\r\n/);
+  });
+
+  // Item L23f: the sound of a tab is offered only where the browser records it (Chrome and Edge on a computer); Firefox
+  // and Safari on a computer say where it can be done, and a phone or a tablet without a mouse shows nothing of it.
+  test('offers the recording of a tab only where the browser can, and says where in the browsers that cannot', async ({ browser }) => {
+    test.setTimeout(300_000);
+    const openConvert = async (page: Page) => {
+      await page.route('https://convert.melodraft.com/**', (route) =>
+        route.fulfill({ status: 404, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"error":"not_found"}' }),
+      );
+      await start(page);
+      await page.evaluate(() => (window as unknown as { leveCommand(name: string): void }).leveCommand('file-convert-to-score'));
+      await expect(page.locator('#convert-dlg')).toHaveAttribute('data-page', 'select');
+    };
+    const elsewhere = 'Para gravar o som de uma aba, como a de um vídeo, abra o Melodraft no Chrome ou no Edge, num computador.';
+    // A phone and a tablet (touch, no mouse), in Chromium: nothing
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 820, height: 1180 },
+    ]) {
+      const context = await browser.newContext({ locale: 'pt-BR', viewport, isMobile: true, hasTouch: true });
+      const page = await context.newPage();
+      await openConvert(page);
+      await expect(page.locator('#convert-dlg')).toContainText('Use um PDF, imagens ou um arquivo de áudio');
+      await expect(page.locator('#convert-dlg .cv-tab')).toHaveCount(0);
+      await expect(page.locator('#convert-dlg .cv-yt')).toContainText('abra o Melodraft no computador, no Chrome ou no Edge');
+      await context.close();
+    }
+    // Firefox and WebKit on a computer: where it can be done, and no button
+    for (const { name, type } of [
+      { name: 'firefox', type: firefox },
+      { name: 'webkit', type: webkit },
+    ]) {
+      if (!existsSync(type.executablePath())) {
+        test.info().annotations.push({ type: 'skipped browser', description: `${name} is not installed` });
+        continue;
+      }
+      const other = await type.launch();
+      try {
+        const page = await (await other.newContext({ locale: 'pt-BR', viewport: { width: 1280, height: 800 } })).newPage();
+        await openConvert(page);
+        await expect(page.locator('#convert-dlg .cv-tab'), name).toHaveText(elsewhere);
+        await expect(page.locator('#convert-dlg .cv-yt'), name).toContainText('grave o som da aba do vídeo (Chrome ou Edge, no computador)');
+        await expect(page.locator('#convert-dlg').getByRole('button', { name: 'Gravar uma aba' }), name).toHaveCount(0);
+      } finally {
+        await other.close();
+      }
+    }
   });
 
   test('in Chromium, Firefox and WebKit, a MuseScore file asks for no part of the engine, and the MusicXML part comes once', async () => {
@@ -855,7 +2341,7 @@ test.describe('light version', () => {
       await expect(page.getByRole('img', { name: /^Página 1 de/ })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
       const resources = (await engineStats(page)).resources;
       for (const one of wanted) {
-        expect(resources.filter((r) => r.name.includes(`/res/${one}?`)).map((r) => r.initiatorType)).toEqual(['fetch']);
+        expect(resources.filter((r) => r.name.endsWith(`/res/${one}`)).map((r) => r.initiatorType)).toEqual(['fetch']);
       }
       expect(resources.filter((r) => r.name.includes('/res/') && r.initiatorType === 'xmlhttprequest').map((r) => r.name)).toEqual([]);
     }
@@ -1404,7 +2890,7 @@ test.describe('light version', () => {
   // Item L3i: Preferences > Audio & MIDI. The filter's sound is proven by tools/leve/check-sound.mjs; here the page,
   // the setting kept and sent while a score plays, the buffer size once the sound has started, and Reset.
   test('Edit > Preferences > Audio & MIDI: the warmer sound kept and used while playing, the rest switched off', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     const openPrefs = async () => {
       await page.getByRole('menuitem', { name: 'Editar' }).click();
@@ -2119,7 +3605,7 @@ test.describe('light version', () => {
     expect(text).toMatch(/\/BaseFont\/[A-Z]{6}\+MuseJazzText/);
     expect(text).toMatch(/\/BaseFont\/[A-Z]{6}\+Bravura/);
     expect(text).toContain('/Title<FEFF0074007200690075006d00700068>');
-    expect(requested.filter((path) => path.includes('/export/')).sort()).toEqual(['/export/leve_hb.mjs', '/export/leve_hb.wasm']);
+    expect(once(requested.filter((path) => path.includes('/export/')).map((path) => path.replace(/^\/v\/\w+/, ''))).sort()).toEqual(['/export/leve_hb.mjs', '/export/leve_hb.wasm']);
     await expect(page.locator('#toast')).toHaveText('triumph.pdf foi para os downloads.');
 
     // PNG: one image per page, named as the desktop names them, at the chosen resolution.
@@ -2158,7 +3644,7 @@ test.describe('light version', () => {
     expect(svg.indexOf('class="StaffLines"')).toBeLessThan(svg.search(/class="(?!StaffLines|")/));
     expect(svg).not.toMatch(/^<(path|polyline)(?! class=)/m);
     // FreeType comes only now, for the glyphs' points (item L6l2): the PDF did not download it.
-    expect(requested.filter((path) => path.includes('/export/')).sort()).toEqual([
+    expect(once(requested.filter((path) => path.includes('/export/')).map((path) => path.replace(/^\/v\/\w+/, ''))).sort()).toEqual([
       '/export/leve_ft.mjs',
       '/export/leve_ft.wasm',
       '/export/leve_hb.mjs',
@@ -2369,7 +3855,7 @@ test.describe('light version', () => {
     expect(decoders).toEqual([]);
     await page.locator('#file').setInputFiles('tests/fixtures/canvas/qt-images.mscz');
     await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
-    expect(decoders).toHaveLength(2);
+    expect(once(decoders)).toHaveLength(2);
 
     const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
     const dialog = page.getByRole('dialog', { name: 'Exportar' });
@@ -3743,7 +5229,7 @@ test.describe('light version', () => {
 
   // Item L6c: the audio formats, written by the audio engine (offline, with the score's mixer), which comes only now.
   test('File > Export of audio: WAV and MP3 with their settings, the sound got ready for it, the mixer in the file', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
     await context.addInitScript(() => {
       delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
@@ -3835,7 +5321,7 @@ test.describe('light version', () => {
   });
 
   test('File > Export > MP4 video: the settings page, the encoder downloaded only then, and the video with its sound', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/video/leve_video.wasm'), 'the video encoder is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('video/leve_video.wasm'), 'the video encoder is not built (bash tools/leve/setup.sh)');
     test.setTimeout(600_000);
     const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
     await context.addInitScript(() => {
@@ -3849,7 +5335,7 @@ test.describe('light version', () => {
     // The encoder's worker downloads most of it: the requests are listened to (the page's own record has not the worker's).
     const requested: string[] = [];
     context.on('request', (request) => requested.push(new URL(request.url()).pathname));
-    const video = async () => requested.filter((p) => /\/video\//.test(p));
+    const video = async () => once(requested.filter((p) => /\/video\//.test(p)));
     expect(await video()).toEqual([]);
     const dialog = page.getByRole('dialog', { name: 'Exportar' });
     await page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true }).click();
@@ -3872,7 +5358,7 @@ test.describe('light version', () => {
     await expect(page.locator('#toast')).toHaveText('real-hide-off.mp4 foi para os downloads.');
     expect((await video()).map((p) => p.replace(/^.*\/video\//, '')).sort()).toEqual(['MuseSans-Medium.ttf', 'leve_video.mjs', 'leve_video.wasm', 'video_made_with.mp4']);
     // L47 of docs/LANDING.md: the clip at the end is the repository's, "Made with Melodraft", not one left in .cache/leve
-    const clip = await (await page.request.get(new URL('video/video_made_with.mp4', url).href)).body();
+    const clip = await (await page.request.get(new URL(requested.find((p) => p.endsWith('/video/video_made_with.mp4'))!, url).href)).body();
     expect(clip.equals(readFileSync('tools/leve/video/video_made_with.mp4'))).toBe(true);
 
     // The MP4's boxes, as the real app's video of this score (ffprobe): an H.264 track of 1920×1080 with 336 frames at
@@ -4445,7 +5931,7 @@ test.describe('light version', () => {
   });
 
   test('plays a score: sound comes out, the cursor moves, Space pauses, the speed changes the tempo', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     await page.locator('#file').setInputFiles(SECOND);
     await expect(page.locator('#score')).toHaveAttribute('data-pages', '1', { timeout: 60_000 });
@@ -4462,7 +5948,7 @@ test.describe('light version', () => {
     // The audio engine's three scripts, the sound font's index, and only the pieces of the font this piano needs
     // (item L5d): never the whole font.
     const played = await soundFiles();
-    expect(played.filter((path) => path.startsWith('/audio/'))).toHaveLength(3);
+    expect(played.filter((path) => path.includes('/audio/'))).toHaveLength(3);
     expect(played.filter((path) => path.endsWith('/index.json'))).toHaveLength(1);
     const pieces = played.filter((path) => path.endsWith('.bin')).length;
     expect(pieces).toBeGreaterThan(1);
@@ -4537,7 +6023,7 @@ test.describe('light version', () => {
   });
 
   test("plays with the score's saved mixer: the tracks muted in its audiosettings.json are silent", async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     // The loudest sample over two seconds of playing.
     const loudest = async () => {
@@ -4781,7 +6267,7 @@ test.describe('light version', () => {
 
   // Item L5f: the Mixer panel. The changes reach the sound while it plays, and are saved with the score.
   test('the Mixer panel: mute and volume change the sound at once, and are saved with the score', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
     await context.addInitScript(() => {
       delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
@@ -4855,7 +6341,7 @@ test.describe('light version', () => {
   // Item L5l: the Layout panel's eye. Hiding an instrument is an undoable change of the score (with its staff, as the
   // desktop), mutes its tracks with Preferences > Audio & MIDI's option on, pauses when nothing is shown, and is saved.
   test('the Layout panel: the eye hides an instrument and mutes it, Undo shows it, and the score is saved as the desktop saves it', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
     await context.addInitScript(() => {
       delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
@@ -5480,7 +6966,7 @@ test.describe('light version', () => {
     const row = (list: Locator, name: string | RegExp) => list.locator('.inst-row', { has: page.locator('.inst-name', { hasText: name }) });
     const names = (list: Locator) => list.locator('.inst-name').allTextContents();
     // At first: Common, the first family, the score's instruments and its order, "(Customized)"
-    expect(namesFiles.map((u) => /instruments\.(\w+)\.data/.exec(u)?.[1])).toEqual(['pt']);
+    expect(once(namesFiles).map((u) => /instruments\.(\w+)\.data/.exec(u)?.[1])).toEqual(['pt']);
     await expect(row(lists().families, 'Madeiras')).toHaveAttribute('aria-selected', 'true');
     await expect.poll(() => names(lists().score)).toEqual(['Flute', 'Violoncello']);
     await expect(dialog.getByRole('combobox', { name: 'Ordem:' })).toHaveValue(/\d+/);
@@ -5526,7 +7012,7 @@ test.describe('light version', () => {
     await dialog.getByRole('button', { name: 'OK' }).click();
     await expect(dialog).toBeHidden();
     await expect.poll(order).toEqual(['Andamento', 'Clarinete', 'Violoncello']);
-    expect(namesFiles.length).toBe(1);
+    expect(once(namesFiles)).toHaveLength(1);
     expect(main(await save())).toBe(main(real('real-pt-replace.mscz')));
     await context.close();
   });
@@ -5552,7 +7038,7 @@ test.describe('light version', () => {
     const shownTab = page.locator('[role="tab"][aria-selected="true"]');
     await expect(shownTab).toHaveText('mixer');
     await openShort(page, 'tests/fixtures/import-names/instrument_channels.mid');
-    expect(namesFiles).toEqual(['pt']);
+    expect(once(namesFiles)).toEqual(['pt']);
     // NotationProject::displayName (item L5l15): an import shows its suffix, on the tab and in the window's title
     await expect(shownTab).toHaveText('*instrument_channels.mid');
     await expect(page).toHaveTitle('*instrument_channels.mid – Melodraft');
@@ -5577,7 +7063,7 @@ test.describe('light version', () => {
         .replace(/<metaTag name="(platform|creationDate)">[^<]*<\/metaTag>/g, '');
     const real = unzipSync(readFileSync('tests/fixtures/import-names/real-pt-instrument_channels.mid.mscz'));
     expect(main(unzipSync(readFileSync(await download.path())))).toBe(main(real));
-    expect(namesFiles).toEqual(['pt']);
+    expect(once(namesFiles)).toEqual(['pt']);
     // Saved as a .mscz, it is no longer newly created (markAsSaved): the suffix goes
     await expect(shownTab).toHaveText('instrument_channels');
     await expect(page).toHaveTitle('instrument_channels – Melodraft');
@@ -5607,7 +7093,7 @@ test.describe('light version', () => {
     await expect(page.locator('#recent .rec-name')).toHaveText(['reunion']);
     expect(namesFiles).toEqual([]);
     await openShort(page, 'tests/fixtures/import-names/ms1-flute.mscz');
-    expect(namesFiles).toEqual(['pt']);
+    expect(once(namesFiles)).toEqual(['pt']);
     await page.locator('#score').focus();
     const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
     const main = (files: Record<string, Uint8Array>) =>
@@ -5676,7 +7162,7 @@ test.describe('light version', () => {
   // Item L5l3: an instrument removed while the score plays leaves the audio engine and the mixer (PlaybackController's
   // removeTrack, on the playback model's trackRemoved); the other goes on playing, and Undo brings its track back.
   test('the Layout panel: an instrument removed while playing leaves the mixer, and the other plays on', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR' });
     const page = await context.newPage();
     await start(page);
@@ -5703,7 +7189,7 @@ test.describe('light version', () => {
   // Item L5v: once nothing played for a while, the audio engine goes (its WebAssembly memory comes back only so), and
   // the next Play links a new one, which goes on from where it paused, with the mixer, the speed and the loop.
   test('the audio engine goes once nothing plays for a while; the next Play goes on from the pause with the mixer, speed and loop', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR' });
     // A second and a half without playing, instead of a minute.
     await context.addInitScript(() => Object.assign(window, { leveAudioIdleMs: 1500 }));
@@ -5777,7 +7263,7 @@ test.describe('light version', () => {
   // browser's devices, the microphone permission and setSinkId are made up here (a real second output is not on the
   // machine that runs the tests), and every setSinkId is recorded.
   test('Preferences > Audio & MIDI > Audio device: the microphone asked when the box opens, the output chosen plays at once, also after the audio engine was let go, and an output unplugged goes back to the default', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR' });
     await context.addInitScript(() => {
       // (only in the page)
@@ -5989,7 +7475,7 @@ test.describe('light version', () => {
   };
 
   test('Preferences > Audio & MIDI > MIDI input and output: connected at start, chosen at once and kept by OK, a key heard on the first instrument and sent with what plays to the MIDI output', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR' });
     await context.addInitScript(fakeMidiScript, { permission: 'granted' });
     const page = await context.newPage();
@@ -6327,7 +7813,7 @@ test.describe('light version', () => {
 
     // Audio, of a score with notes and no parts made (Flute and Cello): the Flute part, not made yet, is made for the
     // export only, with the Cello muted (initNotationSoloMuteState), so its WAV has less in it than the score's.
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await openShort(page, 'tests/fixtures/audio-midi/real-hide-off.mscz');
     await button.click();
     await expect(dialog.locator('#export-parts-list .dlg-check')).toHaveText(['Partitura principal', 'Flute', 'Violoncello']);
@@ -6984,7 +8470,7 @@ test.describe('light version', () => {
   // Item L5k: a track's sound, from the mixer's sound menu (InputResourceItem). The new sound's part of the sound font
   // is downloaded before the change reaches the audio engine; the sound is saved with the score.
   test("the Mixer panel: a track's sound changes before and while playing, and is saved with the score", async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
     await context.addInitScript(() => {
       delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
@@ -7039,7 +8525,7 @@ test.describe('light version', () => {
   // Item L5m: a channel's effects (MixerFxSection; on the web only Muse Reverb), saved with the score; and before a
   // new sound takes a track's sound flags away, MuseScore's warning (MixerChannelItem::askAboutChangingSound).
   test('the Mixer panel: Audio FX saved with the score, and the warning before a new sound takes sound flags away', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
     await context.addInitScript(() => {
       delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
@@ -7118,7 +8604,7 @@ test.describe('light version', () => {
 
   // Item L5n: the meters (VolumePressureMeter) show what the audio engine streams, and only while the panel is shown.
   test('the Mixer panel: the meters follow the sound, and cost nothing with the panel closed', async ({ browser }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     const context = await browser.newContext({ locale: 'pt-BR' });
     // What the worker sends the page about the meters, and the frames the page asks for.
     await context.addInitScript(() => {
@@ -7244,7 +8730,7 @@ test.describe('light version', () => {
   });
 
   test('the loop: its markers over the score, and the playback goes back to its start', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     await openShort(page, 'tests/fixtures/playback/metronome.mscz');
     const loop = page.getByRole('button', { name: 'Repetir a reprodução' });
@@ -7298,7 +8784,7 @@ test.describe('light version', () => {
   // Item L5j: the selection, as MuseScore's view makes it, and playing with it. mixer.mscz: a flute and a cello, four
   // bars of 4/4 on one system. The flute's staff and bar lines are found in the page's pixels.
   test('the selection: a click selects a bar, Shift+click a range, the loop and "Play from selection" use it, Escape clears it', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     await openShort(page, 'tests/fixtures/playback/mixer.mscz');
     const sheet = page.locator('canvas.page').first();
@@ -7401,7 +8887,7 @@ test.describe('light version', () => {
   // keys of NotationActionController, the selection said in the status bar (in Portuguese, MuseScore's translation),
   // Shift and a drag, the note heard, and the selection kept while another tab is shown.
   test('the rest of the selection: the arrows and Shift with them, Ctrl+A, the status bar, Shift and a drag, a tab that comes back, the note heard', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     await openShort(page, 'tests/fixtures/playback/mixer.mscz');
     const status = page.locator('#status');
@@ -7522,7 +9008,7 @@ test.describe('light version', () => {
   // Item L5j3: the first element heard once the audio engine it started is ready, the lasso from one page to another,
   // and the selection of each part open put back when its score's tab comes back
   test('what was left of the selection: the first note heard, the lasso across pages, the parts\' selections when the tab comes back', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     const status = page.locator('#status');
     const ranges = page.locator('.sel-range');
@@ -7848,7 +9334,7 @@ test.describe('light version', () => {
   // model made at the first Play follows the score: PlaybackModel's changesChannel, sent at the next Play); undone, the
   // rests are silent again (tools/leve/check-playback.mjs, part 22, compares every note sent with the score saved)
   test('what was written is heard, and Play after writing plays the new notes; undone, silence again', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     // 100 bars of rests: the first Play, before writing, is silent
     await openShort(page, 'tests/fixtures/note-input/base.mscz');
@@ -7890,7 +9376,7 @@ test.describe('light version', () => {
   // clicks the metronome, switched on for 500 ms (tools/leve/check-input-preview.mjs compares the preview's line and the
   // pitch heard with the note written)
   test('by duration: the pitch chosen drawn at the cursor and heard; the real-time advance clicks the metronome', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     await openShort(page, 'tests/fixtures/note-input/base.mscz');
     await playAndWait(page);
@@ -8140,6 +9626,19 @@ test.describe('light version', () => {
       await page.keyboard.press('Control+z');
       await expect(undo).not.toHaveAttribute('title', name);
     }
+    // A key right after an Undo, before the engine has said what is selected, is done too (item L29)
+    await page.keyboard.press('x');
+    await expect(undo).toHaveAttribute('title', /Inverter direção/);
+    await undo.evaluate((undone) => {
+      new MutationObserver((_, watch) => {
+        watch.disconnect();
+        document.body.dataset.undone = '';
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'KeyX', bubbles: true, cancelable: true }));
+      }).observe(undone, { attributes: true, attributeFilter: ['title'] });
+    });
+    await page.keyboard.press('Control+z');
+    await expect(page.locator('body')).toHaveAttribute('data-undone', '');
+    await expect(undo).toHaveAttribute('title', /Inverter direção/);
     // Alt and a digit opened no menu
     await expect(page.getByRole('menu')).toHaveCount(0);
     await button('add-marcato').click();
@@ -10509,10 +12008,12 @@ test.describe('light version', () => {
     await page.keyboard.press('Control+ArrowRight');
     await page.keyboard.press('Control+ArrowRight');
     await idle();
-    for (let k = 0; k < 6 && !(await section.isVisible()); k += 1) {
+    // (by the status bar, which leveIdle waits for: the panel asks the engine after it, and a look at it at once walked past)
+    for (let k = 0; k < 6 && !(await page.locator('#status').textContent())?.startsWith('Afinação de cordas'); k += 1) {
       await page.keyboard.press('Alt+ArrowRight');
       await idle();
     }
+    await expect(section).toBeVisible();
     await expect(section.locator('h3')).toHaveText('Instrumentos de cordas trastejadas');
     const edit = page.locator('#props-edit-strings');
     await expect(edit).toHaveText('Editar cordas');
@@ -11752,7 +13253,7 @@ test.describe('light version', () => {
     await start(page);
     const status = page.locator('#status');
     await openShort(page, 'tests/fixtures/braille/lyrics-tables.mscz');
-    const downloaded = async (name: string) => (await engineStats(page)).resources.some((r) => r.name.includes(`/res/braille/${name}?`));
+    const downloaded = async (name: string) => (await engineStats(page)).resources.some((r) => r.name.endsWith(`/res/braille/${name}`));
     const openPrefs = async () => {
       await page.getByRole('menuitem', { name: 'Editar' }).click();
       await page.getByRole('menuitem', { name: 'Preferências…' }).click();
@@ -11902,7 +13403,7 @@ test.describe('light version', () => {
   });
 
   test('the metronome and the count-in sound over rests, with nothing more downloaded', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     // Only rests: nothing sounds without the metronome.
     await openShort(page, 'tests/fixtures/playback/metronome.mscz');
@@ -11945,7 +13446,7 @@ test.describe('light version', () => {
   });
 
   test('the playback settings: repeats, chord symbols, and the score panned with the cursor', async ({ page }) => {
-    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
     // Without repeats the score is shorter: 4 bars fewer at 120, 8 s.
     await openShort(page, SECOND);

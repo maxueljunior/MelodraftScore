@@ -1,6 +1,6 @@
 // Format > Load style and Save style (item L10j): the score's style from a .mss file and to one
 // (NotationActionController's loadStyle and saveStyle). Downloaded when first used.
-import { setAccept } from './fileAccept';
+import { openFilter, setAccept } from './fileAccept';
 import { lang } from './i18n';
 import { download, escapeFileName, pickFile, writeOrDownload } from './saving';
 
@@ -32,8 +32,7 @@ async function pick(kind: typeof KIND): Promise<File | null> {
     try {
       const [handle] = await picker.showOpenFilePicker({
         id: 'notavia-style',
-        excludeAcceptAllOption: true,
-        types: [{ description: kind.description, accept: { [kind.mime]: [`.${kind.suffix}`] } }],
+        ...openFilter([{ description: kind.description, accept: { [kind.mime]: [`.${kind.suffix}`] } }]),
       });
       return await handle.getFile();
     } catch (error) {

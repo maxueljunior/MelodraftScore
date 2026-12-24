@@ -1,7 +1,10 @@
 # Cloudflare Pages (item L8 of docs/LEVE.md): how long the browser keeps each file.
-# Every address the app asks for in these folders is versioned: by the file name (assets/, sound/) or by ?v=<hash>
-# from res/manifest.json (engine/, res/, audio/, export/, video/, voice/). So the browser keeps them for a year without
-# asking. The page, res/manifest.json and the rest are asked again each time (an ETag answers 304 when unchanged).
+# Every address the app asks for in these folders is of one content alone: by the file name (assets/, sound/) or by the
+# folder, v/<hash>/ (the engine, its data, the audio engine and what exporting downloads: leve/vite.config.ts). So the browser
+# keeps them for a year without asking. The page and the rest are asked again each time (an ETag answers 304 when
+# unchanged). Item L29: never by ?v=<hash>, which Cloudflare Pages does not look at: at the moment of a publishing the new
+# address could get the old file, and the browser would keep it for a year. A file that is not there is 404.html, which
+# Cloudflare sends with no-store: nothing keeps it.
 #
 # No page of the app is for search engines (item L16 of docs/LEVE.md), at either of its addresses; the site, melodraft.com,
 # is another project and keeps its own rules. No Cross-Origin-Opener-Policy here: it would cut the link between the
@@ -19,15 +22,24 @@
   Document-Isolation-Policy: isolate-and-credentialless
   # What the app never asks for. Not here, because it uses them: midi, microphone (only with its permission does the browser
   # name the sound outputs: src/audioOutputs.ts), speaker-selection, clipboard-read, clipboard-write, autoplay, fullscreen.
-  Permissions-Policy: accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), idle-detection=(), local-fonts=(), magnetometer=(), payment=(), picture-in-picture=(), publickey-credentials-create=(), publickey-credentials-get=(), screen-wake-lock=(), serial=(), usb=(), window-management=(), xr-spatial-tracking=()
-  # Nothing inline runs, neither a script nor a style. Wider than one would like, and why:
+  # display-capture only for the app itself (self, never a frame): File > Convert file… records the sound of a tab
+  # (item L23f, src/tabRecorder.ts), always after a click and with the browser's own window to choose the tab.
+  # screen-wake-lock the same way: a phone that locks while it waits loses its place in the line (item L27, src/convertFile.ts).
+  Permissions-Policy: accelerometer=(), camera=(), display-capture=(self), geolocation=(), gyroscope=(), hid=(), idle-detection=(), local-fonts=(), magnetometer=(), payment=(), picture-in-picture=(), publickey-credentials-create=(), publickey-credentials-get=(), screen-wake-lock=(self), serial=(), usb=(), window-management=(), xr-spatial-tracking=()
+  # Nothing inline runs, neither a script nor a style, but the page's own first script (item L29: src/guard.ts, which has to be
+  # there when the app's files are not), whose hash the build puts in script-src. Wider than one would like, and why:
   # - script-src 'unsafe-eval': a plugin is JavaScript read at run time (new Function), in the worker and, for the bindings of
   #   its window, in the page (src/qmlWindow.ts). It also lets WebAssembly compile.
   # - script-src blob: is the audio engine's script, put together by the page (src/audio.ts, item L5v).
   # - img-src https: is the Image of a plugin's window, which QML also takes from the web.
   # - Google's three addresses are the ones Analytics asked for (item L17, and L56 of docs/LANDING.md): only after Accept.
+  # - connect-src https://convert.melodraft.com is the conversion service of File > Convert file… (item L23c): the files
+  #   sent, the line and the score given back (src/convertFile.ts); https://converter.melodraft.com, the one in reserve (L28).
+  # - frame-src 'self' is the hidden page in which File > Convert file… converts on a computer (homr.html, item L23a4).
+  # - media-src blob: is the audio file chosen in File > Convert file…, whose length the browser reads from its header to
+  #   say how long the conversion should take (item L23h2); it is not played.
   # This computer's servers and the tests read this same file (tools/leve/pages-headers.mjs).
-  Content-Security-Policy: default-src 'none'; script-src 'self' blob: 'unsafe-eval' https://www.googletagmanager.com/gtag/js; worker-src 'self'; style-src 'self'; img-src 'self' blob: data: https:; font-src 'self'; connect-src 'self' https://*.google-analytics.com https://www.google.com/g/collect; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-guard' blob: 'unsafe-eval' https://www.googletagmanager.com/gtag/js; worker-src 'self'; style-src 'self'; img-src 'self' blob: data: https:; font-src 'self'; connect-src 'self' https://*.google-analytics.com https://www.google.com/g/collect https://convert.melodraft.com https://converter.melodraft.com; frame-src 'self'; media-src blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 
 /
   Cache-Control: no-cache
@@ -47,28 +59,60 @@
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 
-/engine/*
-  Cache-Control: public, max-age=31536000, immutable
-
-/res/*
-  Cache-Control: public, max-age=31536000, immutable
-
-/res/manifest.json
-  ! Cache-Control
+# Item L23a4: the page in which File > Convert file… converts a PDF or images on a computer (src/homrFrame.ts), in a
+# hidden frame of the app. It is cross-origin isolated on its own, so homr's models get more than one thread: in the
+# app's frame by Document-Isolation-Policy (Chrome and Edge 137 or newer, the same that have the JavaScript Promise
+# Integration homr needs), and opened by itself by COOP and COEP. Not the whole app: COOP would cut the link between
+# the two windows of the move from the old address (above), and COEP would stop a plugin's images from other sites.
+# Only the app may frame it. Its worker (src/homr.worker.ts) goes by the policy of its own file: Pyodide and the
+# WebAssembly of homr need 'unsafe-eval', and it reaches only this site.
+/homr.html
   Cache-Control: no-cache
+  ! X-Frame-Options
+  X-Frame-Options: SAMEORIGIN
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  ! Document-Isolation-Policy
+  Document-Isolation-Policy: isolate-and-require-corp
 
-/audio/*
+# The same page by the address Cloudflare Pages sends the browser on to (308, without .html): the rules go by the address,
+# and without these the frame was refused there and nowhere else (item L23p).
+/homr
+  Cache-Control: no-cache
+  ! X-Frame-Options
+  X-Frame-Options: SAMEORIGIN
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  ! Document-Isolation-Policy
+  Document-Isolation-Policy: isolate-and-require-corp
+
+/assets/homr.worker-*
+  Cross-Origin-Embedder-Policy: require-corp
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-eval'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+
+# What it downloads (tools/leve/homr-files.mjs): each address has ?v=<hash of the file> and the worker keeps them in
+# Cache Storage, but Pyodide imports two of its scripts by their names alone, so the browser asks each time (304).
+/homr/*
+  Cache-Control: no-cache
+  Cross-Origin-Embedder-Policy: require-corp
+
+/v/*
   Cache-Control: public, max-age=31536000, immutable
 
 /sound/*
   Cache-Control: public, max-age=31536000, immutable
   Content-Type: text/plain
 
-/export/*
-  Cache-Control: public, max-age=31536000, immutable
-
-/video/*
-  Cache-Control: public, max-age=31536000, immutable
+# Item L23a5: homr's models (File > Convert file… on a computer, L23a4) are .onnx files, and Cloudflare does not compress
+# application/octet-stream (measured on the published address: 103.4 MiB for the first visit). Called text/plain they are
+# compressed with Brotli (88.3 MiB). The page reads them with fetch and never looks at the type.
+/homr/models/*
+  Content-Type: text/plain
 
 # (the parts of the recognizer, asked for with their version; index.json says which)
 /voice/*

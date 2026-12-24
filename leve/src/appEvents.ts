@@ -15,8 +15,45 @@ export interface AppEvents {
   plugin_run: { plugin: string };
   guide_start: undefined;
   guide_done: undefined;
+  /** item L28b: a conversion begun, by its kind ("pdf", "imagem", "audio"...) and where ("servico", "navegador") */
+  convert_start: { tipo: string; onde: ConvertPlace };
+  /** item L23c: a file converted to a score; `onde` is where it ended (it may have begun in the other) */
+  score_convert: { tipo: string; onde: ConvertPlace };
+  /** item L28b: a conversion that gave no score, and why */
+  convert_fail: { tipo: string; onde: ConvertPlace; motivo: ConvertFailure };
+  /** item L23c: the answer to "How does your score look?" ("boa", "ruim"), with the kind converted */
+  convert_rating: { nota: string; tipo: string };
 }
 export type AppEvent = keyof AppEvents;
+export type ConvertPlace = 'servico' | 'navegador';
+/** Why a conversion gave no score: the service full, a limit of use, no connection, an upload too slow, a file refused,
+ *  no music found, too long a time, the conversion gone from the service, given up by the person, or anything else. */
+export type ConvertFailure = 'cheio' | 'limite' | 'sem_conexao' | 'lento' | 'arquivo' | 'sem_notas' | 'demorou' | 'perdida' | 'cancelada' | 'erro';
+
+/** A refusal of the service (files.mjs's and queue.mjs's codes, as convertFile.ts's serviceWarning) as a reason. */
+const REFUSALS: Record<string, ConvertFailure> = {
+  busy: 'cheio',
+  queue_full: 'cheio',
+  low_disk: 'cheio',
+  daily_limit: 'limite',
+  one_at_a_time: 'limite',
+  too_slow: 'lento',
+  unsupported_format: 'arquivo',
+  mixed_file_types: 'arquivo',
+  multiple_pdf_files: 'arquivo',
+  too_many_audio_files: 'arquivo',
+  too_many_images: 'arquivo',
+  file_too_large: 'arquivo',
+  audio_file_too_large: 'arquivo',
+  body_too_large: 'arquivo',
+  combined_image_too_large: 'arquivo',
+  too_many_pages: 'arquivo',
+  too_long: 'arquivo',
+  image_too_large: 'arquivo',
+  invalid_file: 'arquivo',
+  no_file: 'arquivo',
+};
+export const refusalReason = (error: unknown): ConvertFailure => (typeof error === 'string' && Object.hasOwn(REFUSALS, error) ? REFUSALS[error] : 'erro');
 type Params = Record<string, string>;
 export type EventSink = (name: AppEvent, params: Params) => void;
 
@@ -33,6 +70,9 @@ export function allowEvents(on: boolean): void {
   sink = null;
   waiting.length = 0;
 }
+
+/** Whether an event would be kept now (the yes to the cookies). */
+export const eventsAllowed = (): boolean => allowed;
 
 /** consent.ts: where the events go now that Google's script is there (gtag's 'event'). */
 export function sendEventsTo(to: EventSink): void {

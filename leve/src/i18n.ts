@@ -7,31 +7,11 @@ import { ACTIONS } from './actionData';
 import { shownShortcut } from './browserKeys';
 import { userShortcuts } from './shortcutStore';
 import { startLanguage } from './appPrefs';
+import { CODES, languageOf, type Lang } from './languages';
 import type { MenuEntry } from './menuData';
 import type { NoteKey } from './preferencesDialog';
 
-export type Lang = 'en' | 'pt' | 'es' | 'fr' | 'de' | 'ja' | 'zh';
-/** Each language by MuseScore's code (share/locale, Preferences > General) and its BCP 47 tag. */
-const CODES: Record<Lang, [string, string]> = {
-  en: ['en_US', 'en'],
-  pt: ['pt_BR', 'pt-BR'],
-  es: ['es', 'es'],
-  fr: ['fr', 'fr'],
-  de: ['de', 'de'],
-  ja: ['ja', 'ja'],
-  zh: ['zh_CN', 'zh-CN'],
-};
-/** With "System default", the first of the browser's languages the app has, as LanguagesService::effectiveLanguageCode
- *  takes the first of the system's (with "zh" for zh_CN and "en" for en_US); a language the app has only in another
- *  country's form (pt-PT, es-MX, zh-TW) gets that one (decision of items L3g and L3d), and English when none. */
-function systemLanguage(): Lang {
-  for (const tag of navigator.languages?.length ? navigator.languages : [navigator.language ?? 'en']) {
-    const base = tag.toLowerCase().split(/[-_]/)[0];
-    if (base in CODES) return base as Lang;
-  }
-  return 'en';
-}
-const chosen = (Object.keys(CODES) as Lang[]).find((l) => CODES[l][0] === startLanguage);
+export type { Lang };
 
 /** The titles of MuseScore's texts in a language other than English and Portuguese (locales/<code>.data.ts). */
 export interface LocaleData {
@@ -59,28 +39,18 @@ const LOADERS: Record<Exclude<Lang, 'en' | 'pt'>, () => Promise<{ default: Local
   zh: () => import('./locales/zh'),
 };
 
-/** The language of Preferences > General (item L3g) when the page loaded, or with "System default" the browser's.
- *  English if the file of the language did not come. */
-export let lang: Lang = chosen ?? systemLanguage();
+/** The language of Preferences > General (item L3g) when the page loaded, or with "System default" the browser's. */
+export const lang: Lang = languageOf(startLanguage);
 /** The file of the language, when it is not English or Portuguese. */
 export let locale: Locale | null = null;
 /** The app's language as a BCP 47 tag (for <html lang>, dates and numbers). */
-export let langTag = CODES[lang][1];
+export const langTag = CODES[lang][1];
 /** MuseScore's code of the app's language: "pt_BR" (item L10q16) */
 export const languageCode = (): string => CODES[lang][0];
-/** Done when the language's file has come (at once for English and Portuguese): boot.ts starts the app only then.
+/** Done when the language's file has come (at once for English and Portuguese): boot.ts starts the app only then, and the
+ *  page waits for a file that does not come as for any other the app starts with (guard.ts, item L29).
  *  Not a top-level await, which would make the bundler split the app's first download into more files. */
-export const localeReady: Promise<void> =
-  lang === 'en' || lang === 'pt'
-    ? Promise.resolve()
-    : LOADERS[lang]().then(
-        (module) => void (locale = module.default),
-        (error: unknown) => {
-          console.error(`The ${CODES[lang][0]} texts did not come:`, error);
-          lang = 'en';
-          langTag = CODES.en[1];
-        },
-      );
+export const localeReady: Promise<void> = lang === 'en' || lang === 'pt' ? Promise.resolve() : LOADERS[lang]().then((module) => void (locale = module.default));
 
 const en = {
   menus: 'Menus',
@@ -168,6 +138,10 @@ const en = {
   piano: 'Piano',
   pianoKeyboard: 'Piano keyboard',
   timeline: 'Timeline',
+  // Item L23n: the photo or the PDF a score was converted from, next to it
+  original: 'Original',
+  // Item L23o: the notes of a converted score to check
+  doubts: 'Review',
   closePanel: 'Close the panel',
   panelOptions: 'More options',
   // Item L10n3: the Timeline's band, its height changed by its top edge or its head
@@ -200,11 +174,11 @@ const en = {
   today: 'Today, %1',
   yesterday: 'Yesterday, %1',
   noRecent: 'No recent scores yet.',
-  noRecentHint: 'Open a score from your device (.mscz, MusicXML, Guitar Pro, MEI or TablEdit), or drop one here. It stays on this device, in this browser.',
+  noRecentHint: 'Open a score from your device (.mscz, MusicXML, MIDI, Guitar Pro, MEI or TablEdit), or drop one here. It stays on this device, in this browser.',
   noMatch: 'No recent score matches “%1”.',
   removeRecent: 'Remove %1 from the list',
-  drop: 'Drop a score file here to open it.',
-  fine: 'Melodraft is free and open source (GPL-3.0), made from the code of MuseScore Studio 4.7.6. An independent project, not affiliated with or endorsed by Muse Group. Your score stays on your device: it is not sent anywhere.',
+  drop: 'Drop a score file here to open it, or a photo, a PDF or a recording to convert it.',
+  fine: 'Melodraft is free and open source (GPL-3.0), made from the code of MuseScore Studio 4.7.6. An independent project, not affiliated with or endorsed by Muse Group. Your scores stay on your device. Only a photo, a PDF or a recording you convert can go to Melodraft’s conversion service, which deletes it once converted.',
   sourceCode: 'Source code on GitHub',
   licences: 'Third-party licenses',
   // Item L17: the question about Google Analytics (consent.ts)
@@ -231,6 +205,20 @@ const en = {
   guideStrip: 'A guide of about five minutes: create, write notes, play, save and export, on the real screen.',
   guideOpen: 'Open the guide',
   guideHide: 'Hide (the guide stays in Help and in Learn)',
+  // Item L23i: Home's band of File > Convert file…, and the File menu's mark on it
+  cvbTitle: 'Photo, PDF or audio, made into a score',
+  cvbText: 'Take a photo of a printed score, or choose a PDF or a recording: Melodraft writes out the notes and opens the score in a new tab, ready to edit, play and export. No account.',
+  cvbYt: 'From a YouTube video? There is no link to paste: choose an audio file you already have, or record the video’s sound from its tab (Chrome or Edge, on a computer).',
+  cvbYtPhone: 'From a YouTube video? There is no link to paste: choose an audio file you already have, or open Melodraft on a computer, in Chrome or Edge, to record the video’s sound.',
+  cvbGo: 'Convert a file',
+  cvbWhere: 'Also in %1',
+  cvbHide: 'Hide (it stays in %1)',
+  cvbPhoto: 'Photo',
+  cvbPdf: 'PDF',
+  cvbAudio: 'Audio',
+  cvbScore: 'Score',
+  cvbBeta: 'Beta',
+  newBadge: 'New',
   publishNotYet: 'Publish: not available yet',
   restoreTitle: 'The last visit ended with changes that were not saved.',
   restoreText: 'Do you want to restore %1? Saving or closing a score removes its copy.',
@@ -277,7 +265,22 @@ const en = {
   // Item L9f2: Score::addTuplet's window for a ratio that gives no note value (7/6 on a half note)
   tupletBadRatio: 'Cannot create tuplet with ratio %1 for duration %2',
   engineFailed: 'The engine did not start: %1',
-  notAScore: '%1 is not a score file Melodraft opens. It opens score files (.mscz, .mscx), MusicXML (.musicxml, .xml, .mxl), Guitar Pro, MEI and TablEdit.',
+  // Item L29: what the app needs to start, or a part it downloads when it is used, did not come: a new version going up, or
+  // the network. And the page of an older version, whose parts the site no longer has.
+  partWaiting: 'This part of the app has not arrived yet. Trying again…',
+  partMissing: 'This part of the app did not download. Check the connection and try again.',
+  engineLate: 'Part of the app has not arrived yet.',
+  engineLateHint: 'A new version may be going live right now. Melodraft keeps trying by itself, and scores open as soon as it is here.',
+  engineMissing: 'Part of the app did not download, and scores cannot open without it.',
+  engineMissingHint: 'Check the connection, wait a few minutes and try again.',
+  engineBroken: 'Part of the app did not start, and scores cannot open without it.',
+  engineFailedHint: 'Close other tabs or update the browser, then reload the page.',
+  updated: 'Melodraft was updated.',
+  updatedHint: 'Save your scores, then reload the page to keep going.',
+  reloadPage: 'Reload',
+  tryAgain: 'Try again',
+  notNow: 'Not now',
+  notAScore: '%1 is not a score file Melodraft opens. It opens score files (.mscz, .mscx), MusicXML (.musicxml, .xml, .mxl), MIDI, Guitar Pro, MEI and TablEdit.',
   formatNotYet: '%1 cannot be opened yet: Melodraft does not open %2 files yet.',
   recentGone: 'This recent file is no longer stored in this browser.',
   clearRecent: 'Clear recent files',
@@ -730,6 +733,8 @@ const pt: Record<Key, string> = {
   piano: 'Piano',
   pianoKeyboard: 'Teclado de piano',
   timeline: 'Linha do tempo',
+  original: 'Original',
+  doubts: 'Conferir',
   closePanel: 'Fechar o painel',
   panelOptions: 'Mais opções',
   resizeBand: 'Mudar a altura',
@@ -761,11 +766,11 @@ const pt: Record<Key, string> = {
   today: 'Hoje, %1',
   yesterday: 'Ontem, %1',
   noRecent: 'Nenhuma partitura recente ainda.',
-  noRecentHint: 'Abra uma partitura do seu aparelho (.mscz, MusicXML, Guitar Pro, MEI ou TablEdit), ou solte uma aqui. Ela fica neste aparelho, neste navegador.',
+  noRecentHint: 'Abra uma partitura do seu aparelho (.mscz, MusicXML, MIDI, Guitar Pro, MEI ou TablEdit), ou solte uma aqui. Ela fica neste aparelho, neste navegador.',
   noMatch: 'Nenhuma partitura recente com “%1”.',
   removeRecent: 'Tirar %1 da lista',
-  drop: 'Solte aqui um arquivo de partitura para abrir.',
-  fine: 'O Melodraft é grátis e de código aberto (GPL-3.0), feito do código do MuseScore Studio 4.7.6. Projeto independente, sem vínculo com a Muse Group nem endosso dela. A partitura fica no seu aparelho: ela não é enviada a lugar nenhum.',
+  drop: 'Solte aqui um arquivo de partitura para abrir, ou uma foto, um PDF ou um áudio para converter.',
+  fine: 'O Melodraft é grátis e de código aberto (GPL-3.0), feito do código do MuseScore Studio 4.7.6. Projeto independente, sem vínculo com a Muse Group nem endosso dela. As suas partituras ficam no seu aparelho. Só a foto, o PDF ou a gravação que você converter pode ir para o serviço de conversão do Melodraft, que apaga o arquivo depois.',
   sourceCode: 'Código-fonte no GitHub',
   licences: 'Licenças de terceiros',
   consentTitle: 'Contar as suas visitas ao app?',
@@ -789,6 +794,20 @@ const pt: Record<Key, string> = {
   guideStrip: 'Um guia de uns cinco minutos: criar, escrever notas, tocar, salvar e exportar, na tela de verdade.',
   guideOpen: 'Abrir o guia',
   guideHide: 'Esconder (o guia continua em Ajuda e em Aprender)',
+  // Item L23i: Home's band of File > Convert file…, and the File menu's mark on it
+  cvbTitle: 'Foto, PDF ou áudio viram partitura',
+  cvbText: 'Fotografe uma partitura impressa, ou escolha um PDF ou uma gravação: o Melodraft escreve as notas e abre a partitura numa aba nova, pronta para editar, tocar e exportar. Sem conta.',
+  cvbYt: 'De um vídeo do YouTube? Não há link para colar: escolha um arquivo de áudio que você já tem, ou grave o som da aba do vídeo (Chrome ou Edge, no computador).',
+  cvbYtPhone: 'De um vídeo do YouTube? Não há link para colar: escolha um arquivo de áudio que você já tem, ou abra o Melodraft no computador, no Chrome ou no Edge, para gravar o som do vídeo.',
+  cvbGo: 'Converter um arquivo',
+  cvbWhere: 'Também em %1',
+  cvbHide: 'Esconder (continua em %1)',
+  cvbPhoto: 'Foto',
+  cvbPdf: 'PDF',
+  cvbAudio: 'Áudio',
+  cvbScore: 'Partitura',
+  cvbBeta: 'Beta',
+  newBadge: 'Novo',
   publishNotYet: 'Publicar: ainda não disponível',
   restoreTitle: 'A última visita terminou com alterações que não foram salvas.',
   restoreText: 'Deseja restaurar %1? Ao salvar ou fechar uma partitura, a cópia dela é removida.',
@@ -825,7 +844,20 @@ const pt: Record<Key, string> = {
   importFailed: 'A importação falhou: %1',
   tupletBadRatio: 'Não é possível criar quiáltera com relação %1 para a duração %2',
   engineFailed: 'O motor não iniciou: %1',
-  notAScore: '%1 não é um arquivo de partitura que o Melodraft abre. Ele abre arquivos de partitura (.mscz, .mscx), MusicXML (.musicxml, .xml, .mxl), Guitar Pro, MEI e TablEdit.',
+  partWaiting: 'Esta parte do app ainda não chegou. Tentando de novo…',
+  partMissing: 'Esta parte do app não foi baixada. Confira a conexão e tente de novo.',
+  engineLate: 'Uma parte do app ainda não chegou.',
+  engineLateHint: 'Uma versão nova pode estar entrando no ar agora. O Melodraft continua tentando sozinho, e as partituras abrem assim que ela chegar.',
+  engineMissing: 'Uma parte do app não foi baixada, e sem ela nenhuma partitura abre.',
+  engineMissingHint: 'Confira a conexão, espere alguns minutos e tente de novo.',
+  engineBroken: 'Uma parte do app não iniciou, e sem ela nenhuma partitura abre.',
+  engineFailedHint: 'Feche outras abas ou atualize o navegador e recarregue a página.',
+  updated: 'O Melodraft foi atualizado.',
+  updatedHint: 'Salve suas partituras e recarregue a página para continuar.',
+  reloadPage: 'Recarregar',
+  tryAgain: 'Tentar de novo',
+  notNow: 'Agora não',
+  notAScore: '%1 não é um arquivo de partitura que o Melodraft abre. Ele abre arquivos de partitura (.mscz, .mscx), MusicXML (.musicxml, .xml, .mxl), MIDI, Guitar Pro, MEI e TablEdit.',
   formatNotYet: 'Ainda não é possível abrir %1: o Melodraft ainda não abre arquivos %2.',
   recentGone: 'Este arquivo recente não está mais guardado neste navegador.',
   clearRecent: 'Limpar arquivos recentes',

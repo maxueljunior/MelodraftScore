@@ -4,8 +4,10 @@
 // score's paper, its inversion and the background; here the themes are the app's own palette "Cobalt and tangerine"
 // (appearance.css and :root in style.css), changed only in their role tokens, and the accent is the jacket's color.
 import './appearance.css';
+import { APPEARANCE_STORE, darkQuery, themeCode, type ThemeCode } from './theme';
 
-export const APPEARANCE_STORE = 'leve.appearance';
+export { APPEARANCE_STORE, themeCode };
+export type { ThemeCode };
 
 /** The accent colors offered (UiConfiguration::possibleAccentColors has seven, pastel on a light theme and strong on a
  *  dark one; these are strong inks that keep the white text on them at 6:1 or more, and the first is the app's own) */
@@ -132,17 +134,6 @@ export function saveAppearance(appearance: Appearance): boolean {
   } catch {
     return false;
   }
-}
-
-const darkQuery = (): MediaQueryList | null => (typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null);
-
-export type ThemeCode = 'light' | 'dark' | 'hc-white' | 'hc-black';
-
-/** The theme in use: the browser's light or dark when following it, else the one chosen (the high-contrast pair when
- *  that is on) */
-export function themeCode(a: Appearance): ThemeCode {
-  const dark = a.follow ? !!darkQuery()?.matches : a.contrast ? a.contrastTheme === 'black' : a.theme === 'dark';
-  return a.contrast ? (dark ? 'hc-black' : 'hc-white') : dark ? 'dark' : 'light';
 }
 
 export const isDarkTheme = (code: ThemeCode): boolean => code === 'dark' || code === 'hc-black';

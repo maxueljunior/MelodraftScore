@@ -49,7 +49,7 @@ export const AUDIO_FILES = {
 export const SOUND_FONT = join(cacheDir, 'ms/share/sound/MS Basic.sf3');
 export const soundDir = join(cacheDir, 'sound');
 
-const hashOf = (bytes) => createHash('sha1').update(bytes).digest('hex').slice(0, 10);
+export const hashOf = (bytes) => createHash('sha1').update(bytes).digest('hex').slice(0, 10);
 
 /** Every file under `dir`, as paths relative to it with forward slashes. */
 export function listFiles(dir, base = dir) {

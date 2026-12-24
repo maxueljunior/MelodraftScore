@@ -1,0 +1,841 @@
+/* File > Convert file… (convertFile.ts, item L23c). The tokens are style.css's; the frame is its .dlg. The first page is
+   Home's dashed drop area made big (the drop outline in cobalt while a file is over it), the files a bordered list of
+   rows as the Workspaces dialog's, the progress convertProgress.css's, and "How does your score look?" a slip over the score
+   at the bottom, as the desktop's review panel; after Bad, the same slip asks what went wrong (item L23g). */
+#convert-dlg {
+  width: min(616px, calc(100vw - 32px));
+}
+/* (the progress page: the picture and the steps side by side, item L27) */
+#convert-dlg[data-page='progress'] {
+  width: min(780px, calc(100vw - 32px));
+}
+#convert-dlg .dlg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Item L26: the title, then "Beta" beside it, and the sentence that says what that means */
+#convert-dlg .dlg-head h2 {
+  flex: 0 1 auto;
+}
+.cv-badge {
+  margin-right: auto;
+  white-space: nowrap;
+}
+.cv-testing {
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+/* The first page: the drop area */
+.cv-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-height: 300px;
+  flex-shrink: 0;
+  justify-content: center;
+  padding: 28px 20px;
+  border: 1px dashed var(--ink);
+  background: var(--paper);
+  text-align: center;
+}
+.cv-over .cv-zone,
+.cv-over .cv-files {
+  outline: 3px dashed var(--accent-ink);
+  outline-offset: -1px;
+  background: var(--card);
+}
+.cv-zone-icon {
+  color: var(--accent-ink);
+  margin-bottom: 4px;
+}
+.cv-zone-icon .i {
+  width: 40px;
+  height: 40px;
+  stroke-width: 1.4;
+}
+.cv-zone-title {
+  font-size: calc(16px * var(--ui-scale, 1));
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+}
+.cv-zone-use {
+  max-width: 44ch;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+.cv-zone-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.cv-zone-buttons .btn {
+  min-width: 9em;
+}
+/* Item L23r: the camera's buttons, with its icon */
+.cv-shoot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+/* Item L23m: how to take a good photo, on a device whose Select opens the camera (shown by the media query below) */
+.cv-zone-tip {
+  display: none;
+  max-width: 44ch;
+  margin-top: 10px;
+  color: var(--ink);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.cv-zone-tip .i {
+  display: inline-block;
+  margin: 0 6px -3px 0;
+  color: var(--accent-ink);
+}
+
+/* The sound of a tab (item L23f): under the drop area, as the desktop's link panel; the area gives it some room */
+.cv-zone:has(~ .cv-tab) {
+  min-height: 248px;
+}
+/* How to convert from YouTube (item L23j): said on every device, over the record panel */
+.cv-yt {
+  margin: 0;
+  padding: 10px 14px;
+  background: var(--field);
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.45;
+}
+.cv-tab {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 14px;
+  border: 1px solid var(--ink);
+  background: var(--field);
+}
+.cv-tab p {
+  flex: 1 1 auto;
+  margin: 0;
+  line-height: 1.45;
+}
+.cv-tab .cv-kind {
+  align-self: flex-start;
+  margin-top: 1px;
+}
+
+/* The record page: the steps on the left, the time, the level and Record on the right */
+.cv-rec {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(190px, 220px);
+  gap: 20px 28px;
+  padding: 22px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+}
+.cv-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding-left: 1.4em;
+  line-height: 1.45;
+}
+.cv-steps li::marker {
+  color: var(--accent-ink);
+  font-weight: 800;
+}
+.cv-rec-now {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cv-time {
+  display: flex;
+  align-items: baseline;
+  margin: 0;
+  font-size: calc(30px * var(--ui-scale, 1));
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+/* (the dot that says it records: grey before, tangerine while the sound comes in) */
+.cv-time::before {
+  content: '';
+  align-self: center;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--rule);
+}
+#convert-dlg[data-recording] .cv-time::before {
+  background: var(--sticker-rim);
+  animation: cv-recording 1.6s var(--ease) infinite;
+}
+@keyframes cv-recording {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #convert-dlg[data-recording] .cv-time::before {
+    animation: none;
+  }
+}
+.cv-time-max {
+  margin-left: 0.35em;
+  color: var(--ink-soft);
+  font-size: calc(14px * var(--ui-scale, 1));
+  font-weight: 650;
+}
+.cv-meter {
+  height: 6px;
+  overflow: hidden;
+  border: 1px solid var(--ink);
+  background: var(--card);
+}
+.cv-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--jacket);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.1s linear;
+}
+.cv-rec-now .cv-status {
+  min-height: calc(1.45em * 3);
+  font-weight: 650;
+  line-height: 1.45;
+}
+.cv-rec-go {
+  margin-top: auto;
+}
+.cv-rec-go .i {
+  width: 14px;
+  height: 14px;
+}
+.cv-rec-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* "File requirements": a link that opens the list under it */
+.cv-req {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.cv-right .cv-req {
+  align-items: flex-end;
+}
+.cv-req-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--hit);
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--accent-ink);
+  font-weight: 650;
+  cursor: pointer;
+}
+.cv-req-toggle span {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.cv-req-toggle:hover span {
+  text-decoration-thickness: 2px;
+}
+.cv-req-toggle .i {
+  width: 16px;
+  height: 16px;
+}
+.cv-req-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px 20px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--ink);
+  background: var(--field);
+  text-align: left;
+}
+.cv-req-list[hidden] {
+  display: none;
+}
+.cv-req-list h3 {
+  margin-bottom: 4px;
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  font-variation-settings: 'wdth' 112;
+  text-transform: uppercase;
+}
+.cv-req-list ul {
+  margin: 0;
+  padding-left: 1.1em;
+  line-height: 1.45;
+}
+/* (item L23x: one line for the photos, under the lists) */
+.cv-req-screen {
+  grid-column: 1 / -1;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.cv-right .cv-req-list {
+  width: min(100%, 420px);
+}
+
+/* The files chosen */
+.cv-files {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cv-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(320px, 40dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--ink);
+  background: var(--field);
+}
+.cv-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: calc(var(--hit) + 12px);
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.cv-file:last-child {
+  border-bottom: 0;
+}
+.cv-kind {
+  display: inline-flex;
+  color: var(--accent-ink);
+}
+.cv-name {
+  /* (from no width: a long name shrinks to its ellipsis, and the row's buttons never wrap under it) */
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 650;
+}
+.cv-size {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Item L23r: a photo is a page: its small picture (pressed, the photo large), its number, and the file's name under it */
+.cv-thumb {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 64px;
+  margin: 6px 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--accent-ink);
+  cursor: zoom-in;
+}
+.cv-thumb canvas {
+  max-width: 100%;
+  max-height: 100%;
+}
+.cv-photo {
+  padding-left: 8px;
+}
+.cv-list:has(.cv-photo) {
+  max-height: min(420px, 40dvh);
+}
+.cv-of {
+  display: block;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+.cv-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cv-add .btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+#cv-photo-dlg {
+  width: min(720px, calc(100vw - 32px));
+}
+#cv-photo-dlg img {
+  display: block;
+  max-width: 100%;
+  max-height: 68dvh;
+  margin: 0 auto;
+}
+/* Item L23m: under a photo, what to do to take it again (its own line in the row, under the name) */
+.cv-advice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1 0 100%;
+  max-width: 60ch;
+  margin: 0 0 10px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.cv-advice p {
+  margin: 0;
+}
+.cv-advice .btn {
+  margin-top: 6px;
+}
+.cv-advice > .i {
+  flex: none;
+  margin-top: 1px;
+  color: var(--sticker-rim);
+}
+.cv-file .b:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: none;
+  color: inherit;
+}
+.cv-note {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+.cv-under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.cv-counts {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}
+.cv-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* What plays in an audio file: two rows to choose from, as the Workspaces dialog's list */
+.cv-source {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.cv-source legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 700;
+}
+.cv-options {
+  border: 1px solid var(--ink);
+  background: var(--field);
+}
+.cv-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--rule);
+  cursor: pointer;
+}
+.cv-option:last-child {
+  border-bottom: 0;
+}
+.cv-option:hover {
+  background: color-mix(in srgb, var(--jacket) 6%, transparent);
+}
+.cv-option:has(input:checked) {
+  background: color-mix(in srgb, var(--jacket) 12%, transparent);
+}
+.cv-option input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  cursor: inherit;
+}
+.cv-option > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cv-option strong {
+  font-weight: 700;
+}
+.cv-option-note {
+  max-width: 60ch;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+/* (Convert with nothing chosen: the list outlined, as an invalid Save as) */
+.cv-source[data-invalid] .cv-options {
+  outline: 2px solid var(--sticker-rim);
+  outline-offset: -2px;
+}
+.cv-source .cv-error:empty {
+  min-height: 0;
+  margin: 0;
+}
+/* (item L23h2: where the audio goes, and how long it should take there) */
+.cv-where {
+  max-width: 60ch;
+  margin: 8px 0 0;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+
+/* Save as */
+.cv-saveas label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+.cv-saveas input {
+  width: 100%;
+  height: var(--hit);
+  padding: 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+}
+.cv-saveas input[aria-invalid='true'] {
+  outline: 2px solid var(--sticker-rim);
+  outline-offset: -2px;
+}
+.cv-error {
+  margin: 6px 0 0;
+  min-height: 1.45em;
+  line-height: 1.45;
+}
+
+/* The score ready and not opened */
+.cv-going {
+  border: 1px solid var(--ink);
+  background: var(--field);
+}
+.cv-status {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* How does your score look? A slip over the score, at the bottom in the middle, clear of the status bar */
+.cv-rate {
+  position: fixed;
+  left: 50%;
+  bottom: calc(30px * var(--ui-scale, 1) + 16px + var(--dock, 0px));
+  z-index: 40;
+  width: min(420px, calc(100vw - 24px));
+  padding: 4px 16px 16px;
+  border: 1px solid var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  translate: -50% 0;
+}
+.cv-rate-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: -10px;
+}
+.cv-rate-head h2 {
+  flex: 1;
+  font-size: calc(16px * var(--ui-scale, 1));
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+}
+.cv-rate p {
+  margin: 0 0 12px;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+.cv-rate-row {
+  display: flex;
+  gap: 8px;
+}
+.cv-rate-row .btn {
+  flex: 1 1 0;
+}
+/* After Bad: what went wrong, in words (item L23g; the desktop's ScoreQualityFeedbackPanel) */
+.cv-feedback {
+  width: min(480px, calc(100vw - 24px));
+}
+.cv-feedback .cv-rate-head h2 {
+  padding: 10px 0 8px;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+/* (a Japanese title breaks between phrases, not inside a word, where the browser knows how) */
+.cv-feedback .cv-rate-head h2:lang(ja) {
+  word-break: auto-phrase;
+}
+.cv-feedback-text {
+  display: block;
+  width: 100%;
+  min-height: 100px;
+  max-height: 40vh;
+  padding: 8px 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.4;
+  resize: vertical;
+}
+.cv-feedback-text::placeholder {
+  color: var(--ink-soft);
+}
+.cv-feedback-text:hover:not(:focus) {
+  background-color: var(--paper);
+}
+.cv-feedback-text:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 1px;
+}
+.cv-rate .cv-feedback-note {
+  margin: 8px 0 0;
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+/* The file and the score too, only if ticked (item L30): the choice, and under its name what goes with it */
+.cv-feedback-file {
+  margin-top: 12px;
+  padding-top: 4px;
+  border-top: 1px solid var(--rule);
+}
+.cv-feedback-file .dlg-check {
+  font-weight: 700;
+}
+.cv-rate .cv-feedback-file p {
+  margin: 0 0 0 28px;
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+/* The file going, and what became of it, in place of the form */
+.cv-rate .cv-feedback-sending {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  color: var(--ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.cv-feedback .cv-rate-head h2:focus {
+  outline: none;
+}
+.cv-rate .cv-feedback-end {
+  margin: 0;
+}
+.cv-rate .cv-feedback-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  margin: 4px 0 -8px;
+}
+.cv-feedback-code strong {
+  color: var(--ink);
+  font-size: calc(17px * var(--ui-scale, 1));
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+}
+.cv-feedback-code a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+  color: var(--accent-ink);
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+.cv-feedback-acts {
+  justify-content: flex-end;
+}
+.cv-rate .cv-feedback-error {
+  margin: 8px 0 0;
+  color: var(--ink);
+  font-weight: 700;
+}
+.cv-rate .cv-feedback-error:empty {
+  display: none;
+}
+.cv-feedback-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+.cv-feedback-count {
+  flex: 1;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A finger does not drag files onto a page: there, the area says what to use and offers Select */
+@media (hover: none) and (pointer: coarse) {
+  .cv-zone-title {
+    display: none;
+  }
+  .cv-zone-tip {
+    display: block;
+  }
+  .cv-zone .cv-req-screen {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  .cv-rate {
+    bottom: calc(44px * var(--ui-scale, 1) + 16px + var(--dock, 0px));
+  }
+}
+/* Phone: the dialog takes the screen (style.css); the drop area fills it, and the slip sits over the bottom bar */
+@media (max-width: 600px) {
+  #convert-dlg,
+  #convert-dlg[data-page='progress'],
+  #cv-photo-dlg {
+    width: 100vw;
+  }
+  /* (one scroll on a phone, the dialog's: not the list's inside it) */
+  .cv-list {
+    flex-shrink: 0;
+    max-height: none;
+  }
+  .cv-add .btn {
+    flex: 1 1 100%;
+  }
+  .cv-zone,
+  .cv-zone:has(~ .cv-tab) {
+    /* (never less than what is in it: the window scrolls instead) */
+    flex: 1 0 auto;
+    min-height: 0;
+  }
+  .cv-tab {
+    flex-wrap: wrap;
+  }
+  .cv-tab p {
+    flex-basis: calc(100% - 44px);
+  }
+  .cv-tab-go {
+    flex: 1 1 auto;
+  }
+  .cv-rec {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 18px 16px;
+  }
+  .cv-rec-now .cv-status {
+    min-height: calc(1.45em * 2);
+  }
+  /* (the images' rows keep the room for the name: the size goes, the buttons stay) */
+  .cv-file:has([data-move]) .cv-size {
+    display: none;
+  }
+  .cv-under {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .cv-right {
+    align-items: stretch;
+    margin-left: 0;
+  }
+  .cv-right .cv-req {
+    align-items: flex-start;
+  }
+  .cv-rate {
+    bottom: calc(72px + env(safe-area-inset-bottom) + var(--dock, 0px));
+  }
+  /* (over the note's keys it would hide them, and the notes to check: it waits for the selection to go) */
+  body:has(.app[data-writing]) .cv-rate:not(.cv-feedback) {
+    display: none;
+  }
+  /* The words go at the top: the keyboard that comes up covers the bottom of the screen */
+  .cv-rate.cv-feedback {
+    top: calc(8px + env(safe-area-inset-top));
+    bottom: auto;
+    max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto;
+  }
+}
+/* Phone on its side (item L23z): the slip in one line at the score's foot, so the score and Play stay in view; it waits
+   while a note is selected, as on a phone held upright, and the words go at the top, away from the keyboard */
+@media (min-width: 601px) and (max-height: 500px) {
+  .cv-rate {
+    bottom: calc(52px * var(--ui-scale, 1) + var(--dock, 0px));
+  }
+  .cv-rate:not(.cv-feedback) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    padding: 4px 4px 4px 14px;
+  }
+  .cv-rate:not(.cv-feedback) .cv-rate-head {
+    display: contents;
+  }
+  .cv-rate:not(.cv-feedback) .cv-rate-head .b {
+    order: 1;
+  }
+  .cv-rate:not(.cv-feedback) p {
+    display: none;
+  }
+  .cv-rate.cv-feedback {
+    top: 8px;
+    bottom: auto;
+    width: min(640px, calc(100vw - 24px));
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+  }
+  .cv-feedback-text {
+    height: 64px;
+    min-height: 64px;
+  }
+}
+@media (min-width: 601px) and (max-height: 500px) and (pointer: coarse) {
+  .cv-rate {
+    bottom: calc(8px + var(--dock, 0px));
+  }
+  body:has(.app[data-writing]) .cv-rate:not(.cv-feedback) {
+    display: none;
+  }
+}

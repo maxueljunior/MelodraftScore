@@ -43,9 +43,9 @@ O build (o `.wasm` tem 82 MB) não fica no Git, então o Coolify não consegue m
 
 **Depois:** diga ao agente o endereço do repositório público, que vai para a página do código-fonte (item 3f).
 
-# Landing page (reserva)
+# Landing page (desligada)
 
-**Desde a L57 (2026-12-17) a landing é publicada no Cloudflare Pages** (`node landing/deploy-pages.mjs`, `docs/PUBLICAR.md`). O que segue é a reserva: o recurso do Coolify e `landing/deploy-coolify.mjs` continuam funcionando, até o usuário mandar desligar. Para voltar a ele: publicar com `node landing/deploy-coolify.mjs` e apontar `melodraft.com` e `www` de novo para o servidor, no DNS do Cloudflare, sem proxy. Os cabeçalhos estão em dois lugares, iguais: o `landing/Caddyfile` daqui e o `landing/scripts/pages.mjs` do Pages; ao mudar um, mudar o outro. E a página `privacy` diz que quem entrega o site é o Cloudflare (`privacy.delivery`): se a reserva virar o caminho de sempre, o texto muda.
+**Desde a L57 (2026-12-17) a landing é publicada no Cloudflare Pages** (`node landing/deploy-pages.mjs`, `docs/PUBLICAR.md`). **O recurso do Coolify está desligado desde 2026-12-23**, a pedido do usuário: parado (`POST /applications/<uuid>/stop?docker_cleanup=false`), não apagado. O que segue vale para voltar a ele: ligar o recurso (**Start** no painel), publicar com `node landing/deploy-coolify.mjs` e apontar `melodraft.com` e `www` de novo para o servidor, no DNS do Cloudflare, sem proxy. Os cabeçalhos estão em dois lugares, iguais: o `landing/Caddyfile` daqui e o `landing/scripts/pages.mjs` do Pages; ao mudar um, mudar o outro. E a página `privacy` diz que quem entrega o site é o Cloudflare (`privacy.delivery`): se a reserva virar o caminho de sempre, o texto muda.
 
 A página de entrada (`landing/`, ver `docs/LANDING.md`) é um recurso separado do app no Coolify: landing em `https://melodraft.com`, app em `https://app.melodraft.com`. Como o app, a imagem é montada neste computador e o Coolify a baixa do registro (recurso **Docker Image**).
 

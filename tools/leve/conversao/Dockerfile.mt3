@@ -1,0 +1,15 @@
+# Item L23h: MT3 (Google Magenta, Apache-2.0; the "mt3" multi-instrument checkpoint) in PyTorch, by the port in
+# github.com/kunato/mt3-pytorch (its weights are the official checkpoint converted by its tools/convert_weight.py).
+# TensorFlow is only here for the spectrogram, which must be the one MT3 was trained with (ddsp's compute_logmel).
+#   docker build -t melodraft-mt3 -f tools/leve/conversao/Dockerfile.mt3 tools/leve/conversao
+#   docker run --rm -v <mt3-pytorch>:/mt3:ro -v <ref>:/ref:ro -v <out>:/out -v <this folder>:/tools:ro melodraft-mt3 \
+#     python /tools/mt3_run.py /out /ref/cordas.wav ...
+# Item L23h2: the service's MT3 packages first (servico/mt3.txt; pip freeze writes them all to /mt3-freeze.txt, which
+# became servico/mt3.txt, the list the service's Dockerfile installs), then TensorFlow, only for ddsp's spectrogram
+# against servico/mt3_logmel.py (mt3_logmel_compare.py; /mt3-freeze-tf.txt shows it changed none of the others).
+FROM python:3.10-slim
+RUN apt-get update && apt-get install -y --no-install-recommends libsndfile1 ffmpeg && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir "torch==2.5.1+cpu" --extra-index-url https://download.pytorch.org/whl/cpu
+COPY servico/mt3.txt /tmp/mt3.txt
+RUN pip install --no-cache-dir -r /tmp/mt3.txt && pip freeze > /mt3-freeze.txt
+RUN pip install --no-cache-dir "tensorflow-cpu==2.15.1" "mir_eval==0.7" "immutabledict==4.3.1" && pip freeze > /mt3-freeze-tf.txt
