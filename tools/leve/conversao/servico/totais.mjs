@@ -20,6 +20,15 @@ if (!r.ok) {
     process.exit(1);
 }
 const all = await r.json();
+// Item L38: why a file was refused, by the service's codes (totals.mjs)
+const REASONS = {
+    no_file: 'sem arquivo', too_many_parts: 'partes demais no envio', body_too_large: 'envio grande demais', unsupported_format: 'formato não aceito',
+    mixed_file_types: 'tipos misturados', multiple_pdf_files: 'mais de um PDF', too_many_audio_files: 'mais de um áudio', too_many_images: 'imagens demais',
+    file_too_large: 'PDF grande demais', audio_file_too_large: 'áudio grande demais', combined_image_too_large: 'imagens grandes demais juntas',
+    bad_engine: 'programa que não lê esse tipo', invalid_file: 'não deu para ler', too_many_pages: 'páginas demais', image_too_large: 'imagem com pixels demais',
+    too_long: 'música longa demais', outro: 'outro motivo',
+};
+const most = (o, name = k => k) => Object.entries(o ?? {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${name(k)}`).join(', ');
 const time = s => (s < 60 ? `${s} s` : `${Math.round(s / 60)} min`);
 const some = (o, names) => Object.entries(names).filter(([k]) => o[k]).map(([k, name]) => `${o[k]} ${name}`).join(', ');
 if (process.argv.includes('--json')) process.stdout.write(JSON.stringify(all, null, 1) + '\n');
@@ -37,6 +46,11 @@ else {
         console.log(`  conversões: ${sum('comecadas')} (${d.foto.comecadas} foto, ${d.pdf.comecadas} PDF, ${d.audio.comecadas} áudio): ${sum('terminadas')} prontas, ${sum('falhas')} falharam${failed ? ` (${failed})` : ''}, ${sum('canceladas')} canceladas${open ? `, ${open} em andamento ou perdidas ao religar` : ''}`);
         if (waited) console.log(`  espera na fila: metade em até ${time(half)}; a maior, ${time(d.espera_maior_s)}`);
         if (refused) console.log(`  arquivos recusados: ${refused}`);
+        // (a day from before L38, or a service still without it, has neither)
+        const reasons = most(d.codigos, k => REASONS[k] ?? k);
+        if (reasons) console.log(`    motivos: ${reasons}`);
+        const formats = most(d.formatos);
+        if (formats) console.log(`    formatos não aceitos: ${formats}`);
     }
     if (!all.length) console.log('nothing counted yet');
 }

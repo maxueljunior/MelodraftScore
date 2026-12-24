@@ -69,9 +69,10 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L38. Por que o Converter recusa arquivos [Sonnet]**: 66 em dois dias, sem dizer o motivo; contar cada um (registro, L38). Vai na próxima imagem do serviço.
+- [ ] **L38b. A foto em MPO é recusada [Sonnet]**: o JPEG com segunda imagem, de alguns celulares, sai como formato não aceito (`probe.py`); vai na mesma imagem (registro, L38).
 - [ ] **L39. Apoiar com Pix [Opus, high]**: "Apoiar" na barra do Início, a página, a faixa e o quadro depois de "Boa", como nos mockups aprovados (registro, L39). O Pix já foi testado.
 - [ ] **L39c. A segunda publicação [Opus]**: L38, L39 e L67, já autorizada, logo depois do L39. O push no `main` leva tudo; o que cuidar: registro, L30b.
+- [ ] **L38c. As recusas do app, antes de enviar [Sonnet]**: formato, mistura, tamanho e quantidade não entram em total nenhum (registro, L38).
 - [ ] **L40. Um programa melhor para a voz [Opus, xhigh, ultracode]**: GAME, ROSVOT e STARS contra o Basic Pitch (49%), no molde do L31 (registro, "L40 e L41").
 - [ ] **L41. Um programa melhor para os outros instrumentos [Opus, xhigh, ultracode]**: YourMT3+ e MIROS contra o MT3 (registro, "L40 e L41").
 - [ ] **L34. O ritmo do áudio [Opus, xhigh]**: tudo vai para a colcheia; escolher a grade por música, testar o Beat This e medir o ritmo do piano (registro, "L30 a L35" e "L40 e L41").
