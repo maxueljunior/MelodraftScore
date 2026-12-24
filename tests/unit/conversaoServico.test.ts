@@ -1023,6 +1023,27 @@ describe('the file and the score with the words (L30)', { timeout: 30_000 }, () 
     await run('--baixar');
     expect(fs.readdirSync(here)).toEqual([`${day(0)}-${to}`]);
     expect(fs.readFileSync(path.join(here, `${day(0)}-${to}`, 'original-01.jpg'))).toEqual(jpg('um'));
+    // A copy goes 30 days after it was downloaded, and always before the service's own 90 (item L30b)
+    const copy = (sent: number, downloaded?: number) => {
+      const name = `${day(sent)}-AAAAA-${String(sent).padStart(2, '2')}${downloaded === undefined ? '999' : String(downloaded).padStart(3, '2')}`;
+      fs.mkdirSync(path.join(here, name), { recursive: true });
+      if (downloaded !== undefined) fs.writeFileSync(path.join(here, name, 'comentario.json'), JSON.stringify({ baixado: day(downloaded) }));
+      return name;
+    };
+    const stay = [copy(40, 29), copy(88, 2), copy(29)];
+    [copy(31, 30), copy(89, 1), copy(30)].forEach((name) => expect(fs.existsSync(path.join(here, name))).toBe(true));
+    // (downloading again does not start the 30 days again)
+    const mine = path.join(here, `${day(0)}-${to}`, 'comentario.json');
+    expect(JSON.parse(fs.readFileSync(mine, 'utf8')).baixado).toBe(day(0));
+    fs.writeFileSync(mine, JSON.stringify({ baixado: day(12) }));
+    await run('--baixar');
+    expect(JSON.parse(fs.readFileSync(mine, 'utf8')).baixado).toBe(day(12));
+    expect(fs.readdirSync(here).sort()).toEqual([...stay, `${day(0)}-${to}`].sort());
+    // (and check:exposed, run before each push, deletes them too)
+    copy(31, 30);
+    await new Promise<void>((done) => { execFile(process.execPath, ['tools/exposed/check.mjs', 'tools/exposed'], { env: { ...process.env, RUINS_DIR: here } }, () => done()); });
+    expect(fs.readdirSync(here).sort()).toEqual([...stay, `${day(0)}-${to}`].sort());
+    stay.forEach((name) => fs.rmSync(path.join(here, name), { recursive: true }));
     expect(await run('--apagar', to.toLowerCase())).toContain('the files and the words deleted');
     expect(fs.readdirSync(here)).toEqual([]);
     expect(fs.readdirSync(path.join(dir, 'arquivos'))).toEqual([]);

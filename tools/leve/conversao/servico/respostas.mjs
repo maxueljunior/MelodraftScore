@@ -11,12 +11,11 @@
 //   ... --site <address>    another service (a test); its token may come in FEEDBACK_TOKEN
 //
 // The files go to .cache/conversao/ruins/<day>-<code>/, outside Git. The person was told that they are deleted after 90
-// days, so each run also deletes the ones here that passed it. They come from people nobody knows: open them with that in mind.
+// days: each run also deletes the ones here 30 days after they were downloaded, or a day before the 90 (copias.mjs). They come from people nobody knows: open them with that in mind.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { settings } from './config.mjs';
+import { copies, copiesDir, copyEnds, downloadedOn, expireCopies } from './copias.mjs';
 import { CODE_ONLY, FILE_NAME } from './feedbackFiles.mjs';
 
 const args = process.argv.slice(2);
@@ -33,16 +32,8 @@ const sites = after('--site') ? [after('--site')] : ['https://convert.melodraft.
 const ask = (url, method = 'GET') => fetch(url, { method, headers: { Authorization: 'Bearer ' + token } }).catch((e) => e);
 const why = async (r) => (r.status ? `${r.status} ${(await r.text()).slice(0, 300)}` : r.message);
 
-const here = process.env.RUINS_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../../.cache/conversao/ruins');
-const keepDays = settings({}).feedback.files.keepDays;
-const folders = () => (fs.existsSync(here) ? fs.readdirSync(here) : []);
-for (const name of folders()) {
-    const day = /^(\d{4}-\d{2}-\d{2})-/.exec(name)?.[1];
-    if (day && Date.now() >= Date.parse(day) + keepDays * 86_400_000) {
-        fs.rmSync(path.join(here, name), { recursive: true, force: true });
-        console.error(`${name}: over ${keepDays} days, deleted here`);
-    }
-}
+const here = copiesDir();
+for (const name of expireCopies()) console.error(`${name}: its time here is over, deleted`);
 
 if (args.includes('--apagar')) {
     const code = String(after('--apagar') ?? '').trim().toUpperCase();
@@ -63,7 +54,7 @@ if (args.includes('--apagar')) {
             process.exitCode = 1;
         }
     }
-    for (const name of folders().filter(n => n.endsWith('-' + code))) {
+    for (const name of copies().filter(n => n.endsWith('-' + code))) {
         fs.rmSync(path.join(here, name), { recursive: true, force: true });
         found = true;
         console.log(`${name}: deleted here`);
@@ -92,8 +83,15 @@ if (args.includes('--baixar')) {
         // (the code and the names are checked again here: they become places on this computer)
         if (!f.arquivos?.length || !CODE_ONLY.test(f.envio) || !/^\d{4}-\d{2}-\d{2}$/.test(f.dia) || (one && f.envio !== one)) continue;
         const dir = path.join(here, `${f.dia}-${f.envio}`);
+        const today = new Date().toISOString().slice(0, 10);
+        if (copyEnds(f.dia) <= today) {
+            console.error(`${f.envio}: the service deletes it in a day, not downloaded`);
+            continue;
+        }
+        // (downloading again does not give it more days)
+        const baixado = fs.existsSync(dir) ? downloadedOn(dir, f.dia) : today;
         fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(path.join(dir, 'comentario.json'), JSON.stringify(f, null, 1) + '\n');
+        fs.writeFileSync(path.join(dir, 'comentario.json'), JSON.stringify({ ...f, baixado }, null, 1) + '\n');
         for (const { nome, bytes } of f.arquivos) {
             const to = path.join(dir, nome);
             if (!FILE_NAME.test(nome) || (fs.existsSync(to) && fs.statSync(to).size === bytes)) continue;
@@ -105,7 +103,7 @@ if (args.includes('--baixar')) {
             }
         }
         n += 1;
-        console.log(dir);
+        console.log(`${dir}  (deleted here on ${copyEnds(f.dia, baixado)})`);
     }
     console.log(`${n} with files`);
 } else if (args.includes('--json')) {

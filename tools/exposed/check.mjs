@@ -19,6 +19,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import os from 'node:os';
 import { join, relative, resolve } from 'node:path';
+import { expireCopies } from '../leve/conversao/servico/copias.mjs';
 import { SECRET_FILES, SECRETS, SERVED, SERVED_FILES } from './rules.mjs';
 
 const BUILDS = ['landing/dist', 'landing/dist-pages', 'dist-leve'];
@@ -40,6 +41,8 @@ try {
 }
 
 async function main(args) {
+  // (what people sent with "Bad", downloaded here: run before each push, this keeps the time limit the privacy page gives)
+  for (const name of expireCopies()) console.log(`${name}: a downloaded copy whose time is over, deleted`);
   root = git('rev-parse', '--show-toplevel').trim();
   readKnown();
   const file = join(root, 'tools/exposed/allow.json');
