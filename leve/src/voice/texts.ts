@@ -24,6 +24,10 @@ export interface VoiceTexts {
   wrote: string;
   fixed: string;
   undone: string;
+  dropped: string;
+  flipped: string;
+  voice: string;
+  hands: Record<'low' | 'high', string>;
   went: string;
   up: string;
   down: string;
@@ -34,6 +38,11 @@ export interface VoiceTexts {
   octaveNow: string;
   /** After a note of another octave. In braces, what to say: {say}. */
   octaveStay: string;
+  /** How long the next notes are: what it is called, each one's name (4: a quarter), and with a dot. In braces: {length}. */
+  length: string;
+  lengths: Record<number, string>;
+  dotted: string;
+  lengthNow: string;
   nothing: string;
   /** What is around is nearly as loud as the voice. */
   noisy: string;
@@ -64,9 +73,11 @@ export interface VoiceTexts {
   trying: string;
   help: string;
   helpNotes: string;
+  helpMarks: string;
   helpCommands: string;
   close: string;
   notes: string[];
+  marks: string[];
   commands: string[];
   /** What the staff shows by itself before the first use. */
   demo: [word: string, step: number, duration: number, accidental: '' | '#' | 'b'][][];
@@ -93,6 +104,10 @@ const pt: VoiceTexts = {
   wrote: 'Escrito: {notes}',
   fixed: 'Corrigido: {notes}',
   undone: 'Frase desfeita',
+  dropped: 'Última nota apagada',
+  flipped: 'Haste invertida',
+  voice: 'Voz {voice}',
+  hands: { low: 'Mão esquerda', high: 'Mão direita' },
   went: 'No compasso {measure}',
   up: 'Uma oitava acima',
   down: 'Uma oitava abaixo',
@@ -101,10 +116,14 @@ const pt: VoiceTexts = {
   octaveDown: 'Oitava mais grave',
   octaveNow: 'As notas vão do {low} ao {high}.',
   octaveStay: 'Para seguir nessa oitava, diga “{say}”.',
+  length: 'Figura das próximas notas',
+  lengths: { 1: 'semibreve', 2: 'mínima', 4: 'semínima', 8: 'colcheia', 16: 'semicolcheia', 32: 'fusa', 64: 'semifusa' },
+  dotted: '{length} pontuada',
+  lengthNow: 'Próximas notas: {length}.',
   nothing: 'Não ouvi notas nessa frase.',
   noisy: 'Muito barulho. Segure o microfone para falar.',
-  tips: ['Errou? Diga “{undo}”.', 'Outra oitava? Diga “{octave}”.', 'Para trocar a última nota, diga “{fix}”.', 'Outra duração? Diga “{length}”.'],
-  say: { undo: 'apaga isso', fix: 'não, era fá', length: 'dó mínima', octave: 'oitava quatro' },
+  tips: ['Errou? Diga “{undo}”.', 'Outra oitava? Diga “{octave}”.', 'Para trocar a última nota, diga “{fix}”.', 'Outra figura? Diga “{length}”.'],
+  say: { undo: 'apaga isso', fix: 'não, era fá', length: 'semicolcheia', octave: 'oitava quatro' },
   octaves: ['um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete'].map((one) => `oitava ${one}`),
   notDone: 'Entendi, mas não deu para fazer isso aqui.',
   silence: 'Desligado depois de 20 segundos de silêncio.',
@@ -127,10 +146,12 @@ const pt: VoiceTexts = {
   trying: 'O inglês está em teste: confira as notas.',
   help: 'O que posso dizer',
   helpNotes: 'Notas',
+  helpMarks: 'Sinais e ligaduras',
   helpCommands: 'Comandos',
   close: 'Fechar',
   notes: ['dó ré mi fá sol', 'sol lá si colcheias', 'si uma oitava acima', 'lá, si, dó quatro', 'dó mínima pontuada', 'pausa de semínima', 'acorde dó mi sol', 'tercina dó ré mi'],
-  commands: ['oitava quatro', 'não, era fá sustenido', 'uma oitava acima', 'apaga isso', 'de novo', 'vai para o compasso oito', 'toca a partitura'],
+  marks: ['dó ré mi em staccato', 'sol com acento', 'dó ré mi fá ligadas', 'dó mínima ligada com uma semínima', 'fá bequadro', 'quintina dó ré mi fá sol', 'acorde de ré maior'],
+  commands: ['semicolcheia', 'oitava quatro', 'mão esquerda', 'voz dois', 'não, era fá sustenido', 'não, era colcheia', 'apaga isso', 'apaga a última nota', 'próximo compasso', 'toca a partitura'],
   demo: [
     [['dó', 5, 4, ''], ['ré', 6, 4, ''], ['mi', 7, 4, ''], ['fá', 8, 4, ''], ['sol', 9, 2, '']],
     [['sol', 2, 8, ''], ['lá', 3, 8, ''], ['si♭', 4, 8, 'b'], ['dó', 5, 8, ''], ['fá♯', 8, 1, '#']],
@@ -158,6 +179,10 @@ const en: VoiceTexts = {
   wrote: 'Written: {notes}',
   fixed: 'Corrected: {notes}',
   undone: 'Phrase taken back',
+  dropped: 'Last note deleted',
+  flipped: 'Stem flipped',
+  voice: 'Voice {voice}',
+  hands: { low: 'Left hand', high: 'Right hand' },
   went: 'At measure {measure}',
   up: 'Up an octave',
   down: 'Down an octave',
@@ -166,10 +191,14 @@ const en: VoiceTexts = {
   octaveDown: 'Lower octave',
   octaveNow: 'The notes go from {low} to {high}.',
   octaveStay: 'To stay in that octave, say “{say}”.',
+  length: 'Length of the next notes',
+  lengths: { 1: 'whole', 2: 'half', 4: 'quarter', 8: 'eighth', 16: 'sixteenth', 32: 'thirty-second', 64: 'sixty-fourth' },
+  dotted: 'dotted {length}',
+  lengthNow: 'Next notes: {length}.',
   nothing: 'I heard no notes in that.',
   noisy: 'It is loud here. Hold the microphone to speak.',
   tips: ['Wrong? Say “{undo}”.', 'Another octave? Say “{octave}”.', 'To change the last note, say “{fix}”.', 'Another length? Say “{length}”.'],
-  say: { undo: 'undo that', fix: 'no, it was F', length: 'C half note', octave: 'octave five' },
+  say: { undo: 'undo that', fix: 'no, it was F', length: 'sixteenth notes', octave: 'octave five' },
   octaves: ['one', 'two', 'three', 'four', 'five', 'six', 'seven'].map((one) => `octave ${one}`),
   notDone: 'Understood, but it cannot be done here.',
   silence: 'Turned off after 20 seconds of silence.',
@@ -192,10 +221,12 @@ const en: VoiceTexts = {
   trying: 'English is in testing: check the notes.',
   help: 'What can I say',
   helpNotes: 'Notes',
+  helpMarks: 'Marks and slurs',
   helpCommands: 'Commands',
   close: 'Close',
   notes: ['C D E F G', 'G A B eighth notes', 'F sharp', 'B an octave up', 'A, B, C five', 'quarter rest', 'chord C E G', 'triplet C D E'],
-  commands: ['octave five', 'no, it was F sharp', 'up an octave', 'undo that', 'again', 'go to measure eight', 'play the score'],
+  marks: ['C D E staccato', 'G with an accent', 'C D E F slurred', 'half note C tied to a quarter note', 'F natural', 'quintuplet C D E F G', 'a D major chord'],
+  commands: ['sixteenth notes', 'octave five', 'left hand', 'voice two', 'no, it was F sharp', 'no, it was an eighth', 'undo that', 'delete the last note', 'next measure', 'play the score'],
   demo: [
     [['C', 5, 4, ''], ['D', 6, 4, ''], ['E', 7, 4, ''], ['F', 8, 4, ''], ['G', 9, 2, '']],
     [['G', 2, 8, ''], ['A', 3, 8, ''], ['B♭', 4, 8, 'b'], ['C', 5, 8, ''], ['F♯', 8, 1, '#']],
@@ -205,5 +236,5 @@ const en: VoiceTexts = {
 /** The band's own texts, in the app's language. */
 export const voiceTexts = (): VoiceTexts => (lang === 'pt' ? pt : en);
 /** What can be said, in the language that is spoken. */
-export const sayings = (spoken: 'pt' | 'en'): Pick<VoiceTexts, 'notes' | 'commands' | 'demo' | 'say' | 'octaves'> => (spoken === 'pt' ? pt : en);
+export const sayings = (spoken: 'pt' | 'en'): Pick<VoiceTexts, 'notes' | 'marks' | 'commands' | 'demo' | 'say' | 'octaves'> => (spoken === 'pt' ? pt : en);
 export const filled = (text: string, values: Record<string, string | number>): string => text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? ''));

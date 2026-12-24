@@ -20,15 +20,27 @@ interface Item {
   dot?: boolean;
   beats?: number;
   chord?: boolean;
-  tuplet?: boolean;
+  /** Of a chord by its name: "dó maior". */
+  quality?: 'major' | 'minor';
+  /** How many notes share the time: 3 of a triplet. */
+  tuplet?: number;
+  /** An articulation: s(taccato), t(enuto), a(ccent), m(arcato); of a note, all that is on it, with "=" for one tied to the note
+   *  before it, and "(" and ")" where a slur begins and ends. */
+  marks?: string;
+  /** Said of the notes before it, not of the last one ("em staccato", "acentuadas"). */
+  many?: boolean;
+  /** "ligada": a tie, or a slur. */
+  link?: boolean;
   /** A duration that belongs to the note before it. */
   after?: boolean;
   /** A rest whose duration has not come yet. */
   open?: boolean;
   /** The octave said of it: a number, or one over (">") or under ("<") the one the notes go to. */
   octave?: string;
-  /** From it on the notes go to this octave. */
-  change?: number;
+  /** What changes with it for the notes from then on: the octave, the voice, the hand (their events). */
+  change?: string[];
+  /** A length for the notes from now on, not for the ones before it. */
+  onward?: boolean;
 }
 
 const NOTE: Table<string> = {
@@ -42,8 +54,8 @@ const ACC: Table<string> = {
   en: { sharp: '#', flat: 'b', natural: 'n' },
 };
 const DUR: Table<string> = {
-  pt: { semibreve: '1', mínima: '2', mínimas: '2', semínima: '4', semínimas: '4', colcheia: '8', colcheias: '8', semicolcheia: '16', semicolcheias: '16' },
-  en: { whole: '1', half: '2', halves: '2', quarter: '4', quarters: '4', eighth: '8', eighths: '8', sixteenth: '16', sixteenths: '16' },
+  pt: { semibreve: '1', mínima: '2', mínimas: '2', semínima: '4', semínimas: '4', colcheia: '8', colcheias: '8', semicolcheia: '16', semicolcheias: '16', semibreves: '1', fusa: '32', fusas: '32', semifusa: '64', semifusas: '64' },
+  en: { whole: '1', half: '2', halves: '2', quarter: '4', quarters: '4', eighth: '8', eighths: '8', sixteenth: '16', sixteenths: '16', 'thirty-second': '32', 'sixty-fourth': '64' },
 };
 const NUM: Table<number> = {
   pt: { um: 1, uma: 1, dois: 2, duas: 2, três: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, vinte: 20, meio: 0.5 },
@@ -59,10 +71,20 @@ const BEAT: Words = { pt: new Set(['tempo', 'tempos']), en: new Set(['beat', 'be
 const DOT: Words = { pt: new Set(['pontuada', 'pontuado', 'ponto']), en: new Set(['dotted']) };
 const REST: Words = { pt: new Set(['pausa', 'silêncio']), en: new Set(['rest']) };
 const CHORD: Words = { pt: new Set(['acorde']), en: new Set(['chord']) };
-const TUPLET: Words = { pt: new Set(['tercina']), en: new Set(['triplet', 'triplets']) };
+const TUPLET: Table<number> = {
+  pt: { tercina: 3, tercinas: 3, duína: 2, quintina: 5, sextina: 6 },
+  en: { triplet: 3, triplets: 3, duplet: 2, quintuplet: 5, sextuplet: 6 },
+};
+const DOUBLE: Words = { pt: new Set(['dobrado', 'duplo']), en: new Set(['double']) };
+const MARK: Table<string> = {
+  pt: { staccato: 's', tenuto: 't', marcato: 'm', acento: 'a', acentuado: 'a', acentuada: 'a', acentuados: 'a', acentuadas: 'a' },
+  en: { staccato: 's', tenuto: 't', marcato: 'm', accent: 'a', accents: 'a', accented: 'a' },
+};
+const LINK: Words = { pt: new Set(['ligado', 'ligada', 'ligados', 'ligadas', 'ligadura']), en: new Set(['tied', 'slurred', 'slur']) };
+const QUALITY: Table<'major' | 'minor'> = { pt: { maior: 'major', menor: 'minor' }, en: { major: 'major', minor: 'minor' } };
 const FILLER: Words = {
-  pt: new Set('hum é e aí agora depois então vem começa bota põe coloca escreve mais outro outra isso esse aqui comece com de da em no na o a os as um uma pro para'.split(' ')),
-  en: new Set('um uh and now then start with put make it one more another there here for to the an a of note notes that was is'.split(' ')),
+  pt: new Set('hum é e aí agora depois então vem começa bota põe coloca escreve mais outro outra isso esse aqui comece com de da em no na o a os as um uma pro para pra ser quero usa faz nota notas figura com ao'.split(' ')),
+  en: new Set('um uh and now then start with put make it one more another there here for to the an a of note notes that was is use with together'.split(' ')),
 };
 /** The words that join two heard as apart, and what the general recognizers write in place of ours (seen in the tuning phrases). */
 const JOIN: Rules<string> = {
@@ -86,18 +108,27 @@ const written = (text: string, lang: VoiceLang): string =>
     .replace(/\b([A-G])#/g, '$1 sharp')
     .replace(/\b[A-G]{2,}\b/g, (run) => [...run].join(' '))
     .replace(/\b1\/4\b/g, 'quarter').replace(/\b1\/8(th)?\b|\b8th\b/g, 'eighth').replace(/\b1\/16(th)?\b|\b16th\b/g, 'sixteenth').replace(/\b1\/2\b/g, 'half')
+    .replace(/\b(?:1\/32(?:nd)?|32nds?|thirty[- ]seconds?)\b/g, 'thirty_second').replace(/\b(?:1\/64(?:th)?|64ths?|sixty[- ]fourths?)\b/g, 'sixty_fourth')
     .replace(/(?<=[\p{L}\d])-(?=[\p{L}\d])/gu, ' ')
-    .replace(/\b\d+\b/g, (n) => DIGITS[lang][Number(n)] ?? n);
+    .replace(/\b\d+\b/g, (n) => DIGITS[lang][Number(n)] ?? n)
+    .replace(/(thirty|sixty)_/g, '$1-');
 
 const COMMANDS: Rules<string> = {
   pt: [
-    [/^(não )?(apaga|desfaz|tira|apagar|desfazer)( isso| esse| o último| tudo)?$/, '@undo'],
+    [/^(não )?(apaga|desfaz|tira|apagar|desfazer)( isso| esse| tudo)?$/, '@undo'],
     [/^repete( isso| esse| o)?( compasso)?$/, '@repeat'],
     [/^(de novo|mais uma vez)$/, '@repeat'],
     [/^(toca|tocar)( isso| a partitura| a música)?$/, '@start'],
     [/^(toca|tocar)( desde| a partir)?( daqui| aqui)$/, '@play'],
     [/^espera( aí)?$/, '@wait'],
     [/^continua$/, '@go'],
+    [/^(não )?(apaga|tira) (a última( nota)?|o último)$/, '@drop'],
+    [/^(liga|ligadura)( de expressão)?( isso| tudo| (as|essas) notas)?$/, '@marks:()'],
+    [/^(prolonga( isso| (a|essa)( nota)?)?|ligadura de prolongamento)$/, '@marks:='],
+    [/^inverte a haste$/, '@flip'],
+    [/^((vai |volta )?(pro |para o |no )?)?(próximo compasso|compasso seguinte)$/, '@goto:+'],
+    [/^((vai |volta )?(pro |para o |no )?)?compasso anterior$/, '@goto:-'],
+    [/^(vai |volta )?(pro |para o |no )(começo|início)$/, '@goto:1'],
     [/^(não )?(era )?(sobe )?(uma )?oitava( acima)?$/, '@up'],
     [/^(não )?(era )?(desce uma oitava|(desce )?(uma )?oitava abaixo)$/, '@down'],
   ],
@@ -109,6 +140,13 @@ const COMMANDS: Rules<string> = {
     [/^play( from)? here$/, '@play'],
     [/^wait$/, '@wait'],
     [/^continue$/, '@go'],
+    [/^delete the last( note| one)$/, '@drop'],
+    [/^slur( it| that| them| this| (those|these)( notes)?)?$/, '@marks:()'],
+    [/^tie( it| that| them| this| (those|these)( notes)?)?$/, '@marks:='],
+    [/^flip( it)?( the stem)?$/, '@flip'],
+    [/^((go )?(back )?to )?(the )?next (measure|bar)$/, '@goto:+'],
+    [/^((go )?(back )?to )?(the )?previous (measure|bar)$/, '@goto:-'],
+    [/^((go )?(back )?to )(the )?(beginning|start)$/, '@goto:1'],
     [/^(no )?(it )?(was )?(up an octave|(an )?octave (up|higher))$/, '@up'],
     [/^(no )?(it )?(was )?(down an octave|(an )?octave (down|lower))$/, '@down'],
   ],
@@ -151,6 +189,14 @@ const octaveOf = (word: string, lang: VoiceLang): number | null => {
 };
 const SIDES: Record<string, string> = { acima: '>', abaixo: '<', agudo: '>', aguda: '>', grave: '<', cima: '>', baixo: '<', up: '>', higher: '>', high: '>', down: '<', lower: '<', low: '<' };
 
+/** The voice, and the staff of a piano's hand, the notes go to from now on. */
+const PART: Record<VoiceLang, RegExp> = {
+  pt: new RegExp(`^(?:(?:vai|volta|muda|troca) )?(?:(?:para a|pra|na) )?(?:voz (um|dois|três|quatro)|(${Object.keys(ORD.pt).slice(0, 4).join('|')}) voz|mão (esquerda|direita)|clave de (fá|sol))(?= |$)`),
+  en: new RegExp(`^(?:(?:go|back|switch) )*(?:(?:to the|to|in the|in|the) )?(?:voice (one|two|three|four)|(${Object.keys(ORD.en).slice(0, 4).join('|')}) voice|(left|right) hand|(bass|treble) clef)(?= |$)`),
+};
+const partOf = ([, number, order, hand, clef]: RegExpExecArray, lang: VoiceLang): string =>
+  number || order ? `@voice:${NUM[lang][number] ?? ORD[lang][order]}` : `@staff:${/^(?:esquerda|left|fá|bass)$/.test(hand ?? clef) ? 'low' : 'high'}`;
+
 /** The octave changed in the middle of a phrase. */
 const CHANGE: Record<VoiceLang, RegExp> = {
   pt: new RegExp(`^(?:(?:muda|troca) )?(?:(?:para a|pra|na) )?(?:oitava (?:do dó )?(\\S+)(?: do dó)?|(${Object.keys(ORD.pt).join('|')}) oitava)(?= |$)`),
@@ -159,10 +205,11 @@ const CHANGE: Record<VoiceLang, RegExp> = {
 
 /** Takes the octaves out of a phrase's words: those said of a note ("si uma oitava acima", "sol cinco", "low G"), and the changes.
  *  @returns the other words, the octave of the note at each place among them, and the changes before each (at the end, after the last) */
-function octaves(words: string[], lang: VoiceLang): { words: string[]; said: Map<number, string>; changes: Map<number, number> } {
+function octaves(words: string[], lang: VoiceLang): { words: string[]; said: Map<number, string>; changes: Map<number, string[]> } {
   const kept: string[] = [];
   const said = new Map<number, string>();
-  const changes = new Map<number, number>();
+  const changes = new Map<number, string[]>();
+  const changed = (to: string): void => void changes.set(kept.length, [...(changes.get(kept.length) ?? []), to]);
   let note = -1;
   /** Said before its note. */
   let waiting = '';
@@ -186,8 +233,14 @@ function octaves(words: string[], lang: VoiceLang): { words: string[]; said: Map
     const change = CHANGE[lang].exec(words.slice(i).join(' '));
     const to = change && octaveOf(change[1] ?? change[2], lang);
     if (to) {
-      changes.set(kept.length, to);
+      changed(`@octave:${to}`);
       i += change[0].split(' ').length - 1;
+      continue;
+    }
+    const part = PART[lang].exec(words.slice(i).join(' '));
+    if (part) {
+      changed(partOf(part, lang));
+      i += part[0].split(' ').length - 1;
       continue;
     }
     if (lang === 'pt' && close) {
@@ -227,7 +280,14 @@ function octaves(words: string[], lang: VoiceLang): { words: string[]; said: Map
   return { words: kept, said, changes };
 }
 
-const FIX: Words = { pt: new Set(['não', 'era', 'digo']), en: new Set(['no', 'was', 'sorry', 'actually']) };
+const FIX: Words = { pt: new Set(['não', 'era', 'eram', 'digo']), en: new Set(['no', 'was', 'were', 'sorry', 'actually']) };
+
+/** The length changed for the notes that come after it: "muda para semínima", "dó ré mi, agora em colcheias" (at the end; before other notes
+ *  the words say so by themselves). What is before the length, and nothing of the length itself. */
+const LENGTH: Record<VoiceLang, RegExp> = {
+  pt: new RegExp(`^(?:(?:muda|troca)(?: a)?(?: figura)?(?: (?:para|pra))?(?: (?:a|as|uma))? (?=(?:${Object.keys(DUR.pt).join('|')})(?: |$))|agora(?: em)? (?=(?:${Object.keys(DUR.pt).join('|')})(?: pontuad[ao]s?)?$))`),
+  en: new RegExp(`^(?:(?:switch|change|go)(?: to)?(?: an?| the)? (?=(?:dotted )?(?:${Object.keys(DUR.en).join('|')})(?: |$))|now(?: in)? (?=(?:dotted )?(?:${Object.keys(DUR.en).join('|')})(?: notes?)?$))`),
+};
 
 /** Whether a word is a note's name. */
 export const isNote = (word: string, lang: VoiceLang): boolean => word.toLowerCase() in NOTE[lang];
@@ -257,13 +317,22 @@ export function understand(text: string, lang: VoiceLang): string[] {
   let strange = unknown;
   let strong = 0;
   let fix = false;
-  /** The octave changed since the last note. */
-  let change = 0;
+  /** Whether a length was said before it. */
+  let late = false;
+  /** The octave, the voice or the hand changed since the last note. */
+  let change: string[] = [];
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
     const next = words[i + 1];
-    change = changes.get(i) ?? change;
+    change = [...change, ...(changes.get(i) ?? [])];
     if (!w || w === '[unk]') continue;
+    const onward = LENGTH[lang].exec(words.slice(i).join(' '));
+    if (onward) {
+      items.push({ onward: true });
+      strong++;
+      i += onward[0].trim().split(' ').length - 1;
+      continue;
+    }
     if (w === 'half-beat') {
       items.push({ beats: 0.5 });
       strong++;
@@ -279,14 +348,43 @@ export function understand(text: string, lang: VoiceLang): string[] {
     // the article before a duration, a rest, a chord or one note ("a quarter rest", "a C sharp", "and a D for one beat");
     // before an accidental ("an A flat"), after another note ("G A, quarter note B"), at the end ("no, it was A") and at the head of
     // a phrase that says the durations last ("A quarter, G quarter") it is always the note
-    if (lang === 'en' && w === 'a' && !said.has(i) && (next || !fix) && !ACC.en[next] && !NOTE.en[words[i - 1]] && !(i === 0 && DUR.en[next] && DUR.en[words.at(-1)!] && !['note', 'rest'].includes(words[2]))) {
+    if (lang === 'en' && w === 'a' && !said.has(i) && (next || !fix) && !QUALITY.en[next] && !ACC.en[next] && !NOTE.en[words[i - 1]] && !(i === 0 && DUR.en[next] && DUR.en[words.at(-1)!] && !['note', 'rest'].includes(words[2]))) {
       const before = words[i - 1];
-      const thing = DUR.en[next] || DOT.en.has(next) || REST.en.has(next) || CHORD.en.has(next) || TUPLET.en.has(next);
+      const thing = DUR.en[next] || DOT.en.has(next) || REST.en.has(next) || CHORD.en.has(next) || !!TUPLET.en[next] || !!MARK.en[next];
       const listed = NOTE.en[before] || ACC.en[before] || (before === 'and' && !thing && !NOTE.en[next]);
       if (!DUR.en[before] && before !== 'note' && before !== 'notes' && (thing || (!listed && (NOTE.en[next] ? !!ACC.en[words[i + 2]] || words[i + 2] === 'for' || !NOTE.en[words[i + 2]] : words.length > 1)))) continue;
     }
+    // ("in eighth notes")
+    if (lang === 'en' && w === 'in' && (DUR.en[next] || DOT.en.has(next))) continue;
     if (said.has(i)) strong++;
-    if (NOTE[lang][w]) items.push({ note: NOTE[lang][w], acc: '', weak: WEAK[lang].has(w) && !(fix && !next) && !said.has(i), octave: said.get(i), change });
+    // ("si dobrado bemol")
+    if (DOUBLE[lang].has(w) && ACC[lang][next] && ACC[lang][next] !== 'n') {
+      const last = items.findLast((item) => item.note);
+      if (last && !last.acc) Object.assign(last, { acc: ACC[lang][next].repeat(2), weak: false });
+      else strange++;
+      strong++;
+      i++;
+      continue;
+    }
+    if (MARK[lang][w]) {
+      const before = words[i - 1];
+      // (an accent is of one note, unless it is said of many; "staccato" goes for all of them)
+      const all = w.endsWith('s') || 'st'.includes(MARK[lang][w]) || before === 'em';
+      items.push({ marks: MARK[lang][w], many: all });
+      strong++;
+      continue;
+    }
+    if (LINK[lang].has(w)) {
+      items.push({ link: true, many: w.endsWith('s') || w.startsWith('slur') });
+      strong++;
+      continue;
+    }
+    if (QUALITY[lang][w] && items.at(-1)?.note && words.some((one) => CHORD[lang].has(one))) {
+      items.at(-1)!.quality = QUALITY[lang][w];
+      strong++;
+      continue;
+    }
+    if (NOTE[lang][w]) items.push({ note: NOTE[lang][w], acc: '', weak: WEAK[lang].has(w) && !(fix && !next) && !said.has(i), octave: said.get(i), change: change.length ? change : undefined });
     else if (ACC[lang][w]) {
       const last = items.findLast((item) => item.note);
       if (last && !last.acc) {
@@ -301,58 +399,78 @@ export function understand(text: string, lang: VoiceLang): string[] {
       items.push({ dot: true });
       strong++;
     } else if (REST[lang].has(w)) {
-      items.push({ note: 'R', acc: '', change });
+      items.push({ note: 'R', acc: '', change: change.length ? change : undefined });
     } else if (CHORD[lang].has(w)) {
       items.push({ chord: true });
       strong++;
-    } else if (TUPLET[lang].has(w)) {
-      items.push({ tuplet: true });
+    } else if (TUPLET[lang][w]) {
+      items.push({ tuplet: TUPLET[lang][w] });
       strong++;
-    } else if (FIX[lang].has(w) && !items.some((item) => item.note)) fix = true;
+    } else if (FIX[lang].has(w) && !items.some((item) => item.note)) {
+      late ||= !fix && items.some((item) => item.dur);
+      fix = true;
+    }
     else if (NUM[lang][w] !== undefined || FILLER[lang].has(w)) continue;
     else strange++;
-    if (items.at(-1)?.change) change = 0;
+    if (items.at(-1)?.change) change = [];
   }
-  change = changes.get(words.length) ?? change;
+  change = [...change, ...(changes.get(words.length) ?? [])];
   strong += changes.size;
 
   // Is it music? Every word not of music counts against it
   const notes = items.filter((item) => item.note);
   const sure = notes.filter((item) => !item.weak && item.note !== 'R').length;
-  if (!notes.length) return [];
+  if (!notes.length) {
+    // A length by itself: the last note's, put right ("não, era colcheia"; the whole phrase's when it is of many: "eram colcheias"), or that
+    // of the notes from now on. (Of two, the last: "semínima, não, colcheia")
+    const at = items.findLastIndex((item) => item.dur);
+    if (strange) return [];
+    // (an articulation by itself is of what was written last: the note, or all its phrase)
+    const mark = items.findLast((item) => item.marks || item.link);
+    if (at < 0 && mark) return [...change, `@mark${mark.many ? 's' : ''}:${mark.marks ?? '()'}`];
+    if (at < 0) return change;
+    const length = items[at].dur! + (items[at + 1]?.dot || items[at - 1]?.dot ? '.' : '');
+    return [...change, fix && !late ? `@fix${items[at].one ? '' : 'all'}:${length}` : `@duration:${length}`];
+  }
   if (strange > (sure + strong) / 3) return [];
   // (one note alone is said in few words; put right, in a few more: "no, it was F")
   if (!strong && sure < 2 && !(notes.length === 1 && sure === 1 && words.length <= (fix && !strange && FIX[lang].has(words[0]) ? 5 : 3))) return [];
   if (!strong && notes[0].note === 'R' && notes.length === 1) return [];
 
-  if (notes.length === 1 && notes[0].note !== 'R') {
+  if (notes.length === 1 && notes[0].note !== 'R' && !notes[0].quality) {
     // "não, fá sustenido", "o si é bemol": the last note written, put right
-    const name = notes[0].note! + (notes[0].acc === 'n' ? '' : notes[0].acc) + (notes[0].octave ? `@${notes[0].octave}` : '');
+    const name = notes[0].note! + notes[0].acc! + (notes[0].octave ? `@${notes[0].octave}` : '');
+    const [length, dot] = [items.findLast((item) => item.dur)?.dur ?? '', items.some((item) => item.dot) ? '.' : ''];
     const is = lang === 'pt' ? /\bo \S+ é (sustenido|bemol|natural)$/ : /\bthe \S+ is (sharp|flat|natural)$/;
-    if (fix || is.test(plain)) return [`@fix:${name}`];
+    if (fix || is.test(plain)) return [`@fix:${length ? name.replace(/(?=@|$)/, length + dot) : name}`];
   }
 
   // The dot goes with the duration beside it: before ("dotted quarter") or after ("semínima pontuada")
   const flat: Item[] = [];
   let dotNext = false;
+  let onward = false;
   for (const item of items) {
-    if (item.dot) {
+    if (item.onward) onward = true;
+    else if (item.dot) {
       const last = flat.at(-1);
       if (last?.dur && !last.dur.endsWith('.')) last.dur += '.';
       else dotNext = true;
     } else if (item.dur) {
-      flat.push({ dur: item.dur + (dotNext ? '.' : ''), one: item.one });
+      flat.push({ dur: item.dur + (dotNext ? '.' : ''), one: item.one, onward });
       dotNext = false;
+      onward = false;
     } else if (item.beats !== undefined) {
       const last = flat.findLast((other) => other.note);
       if (BEATS[item.beats]) flat.push({ dur: BEATS[item.beats], after: !!last });
     } else flat.push(item);
   }
 
+  link(flat);
+
   // The durations: before their notes, or after them when the phrase begins with a note and ends with a duration
   const parts = flat.filter((item) => item.note || item.dur);
   const together = items.some((item) => item.chord || item.tuplet);
-  const after = !!parts[0]?.note && parts[0].note !== 'R' && !!parts.at(-1)?.dur;
+  const after = !!parts[0]?.note && parts[0].note !== 'R' && !!parts.at(-1)?.dur && !parts.at(-1)?.onward;
   let now = '_';
   let waiting: Item[] = [];
   for (const item of parts) {
@@ -362,7 +480,9 @@ export function understand(text: string, lang: VoiceLang): string[] {
       if (item.note === 'R') item.open = true;
     } else {
       const rest = waiting.at(-1);
-      if (rest?.open) {
+      if (item.onward) {
+        // (what was said before it stays as it was)
+      } else if (rest?.open) {
         // "uma pausa de semínima", "rest for two beats"
         rest.dur = item.dur;
         rest.open = false;
@@ -375,18 +495,81 @@ export function understand(text: string, lang: VoiceLang): string[] {
   }
 
   // A rest without a duration: "a quarter rest" takes the one before it
-  const tuplet = items.some((item) => item.tuplet);
+  const tuplet = items.find((item) => item.tuplet)?.tuplet;
+  const shared = !tuplet ? '' : tuplet === 3 ? 't' : `t${tuplet}`;
   if (items.some((item) => item.chord)) {
     const chord = notes.filter((item) => item.note !== 'R');
-    const names = chord.map((item) => item.note! + (item.acc === 'n' ? '' : item.acc));
-    return names.length ? [[names[0] + chord[0].dur!, ...names.slice(1)].join('+') + (chord[0].octave ? `@${chord[0].octave}` : '')] : [];
+    const names = chord.flatMap((item) => [item.note! + item.acc!, ...(item.quality ? triad(item.note!, item.acc!, item.quality) : [])]);
+    const marks = [...new Set(chord.flatMap((item) => [...(item.marks ?? '')]))].filter((one) => !'()='.includes(one)).join('');
+    if (!names.length) return [];
+    return [...(chord[0].change ?? []), [names[0] + chord[0].dur!, ...names.slice(1)].join('+') + (chord[0].octave ? `@${chord[0].octave}` : '') + (marks ? `~${marks}` : ''), ...change];
   }
   // An octave said of a note is of the ones after it too, to the end of the phrase
   let octave = '';
-  const events = notes.flatMap((item) => {
-    if (item.octave || item.change) octave = item.octave ? `@${item.octave}` : '';
-    const event = item.note! + (item.acc === 'n' ? '' : item.acc) + item.dur! + (item.note === 'R' ? '' : (tuplet ? 't' : '') + octave);
-    return item.change ? [`@octave:${item.change}`, event] : [event];
+  const events = flat.filter((item) => item.note).flatMap((item) => {
+    if (item.octave || item.change?.some((one) => one.startsWith('@octave'))) octave = item.octave ? `@${item.octave}` : '';
+    const event = item.note! + item.acc! + item.dur! + shared + (item.note === 'R' ? '' : octave + (item.marks ? `~${item.marks}` : ''));
+    return item.change ? [...item.change, event] : [event];
   });
-  return change ? [...events, `@octave:${change}`] : events;
+  const last = parts.at(-1);
+  if (last?.onward && last.dur) events.push(`@duration:${last.dur}`);
+  return [...events, ...change];
+}
+
+/** Gives the notes their articulations, ties and slurs, which leave the list. */
+function link(flat: Item[]): void {
+  const real = (item?: Item): boolean => !!item?.note && item.note !== 'R';
+  const add = (item: Item, marks: string): void => void (item.marks = [...new Set((item.marks ?? '') + marks)].join(''));
+  for (let i = 0; i < flat.length; i += 1) {
+    const one = flat[i];
+    if (one.note || (!one.marks && !one.link)) continue;
+    flat.splice(i, 1);
+    const before = flat.slice(0, i).filter(real);
+    const after = flat.slice(i).filter(real);
+    const last = before.at(-1);
+    if (one.marks) {
+      // Said first, it is of all that comes; between notes, of the one before it; at the end, of that one or of them all
+      const of = !last ? after : after.length || !one.many ? [last] : before.some((note) => note.marks) ? [last] : before;
+      for (const note of of) add(note, one.marks);
+    } else if (last) {
+      const at = flat.slice(i).findIndex((item) => item.note || item.dur);
+      const next = flat[i + at];
+      if (at < 0 || one.many) {
+        // "dó ré mi fá ligadas"; "dó ligado" goes on for as long again
+        if (before.length > 1) {
+          add(before[0], '(');
+          add(last, ')');
+        } else if (at < 0) flat.splice(i, 0, { note: last.note, acc: last.acc, octave: last.octave, marks: '=' });
+      } else if (next.dur) {
+        // "ligada com uma semínima": the same note again, unless its name is said too
+        const named = flat[i + at + 1];
+        if (named?.note === last.note && named.acc === last.acc) add(named, '=');
+        else {
+          next.after = true;
+          flat.splice(i + at, 0, { note: last.note, acc: last.acc, octave: last.octave, marks: '=' });
+        }
+      } else if (next.note === last.note && next.acc === last.acc) add(next, '=');
+      else if (real(next)) {
+        add(last, '(');
+        add(next, ')');
+      }
+    }
+    i -= 1;
+  }
+}
+
+const LETTERS = 'CDEFGAB';
+const SEMITONES = [0, 2, 4, 5, 7, 9, 11];
+/** The third and the fifth of a chord said by its name. */
+function triad(letter: string, accidental: string, quality: 'major' | 'minor'): string[] {
+  const at = LETTERS.indexOf(letter);
+  const root = SEMITONES[at] + (accidental.startsWith('#') ? 1 : accidental.startsWith('b') ? -1 : 0) * accidental.length;
+  return [
+    [2, quality === 'major' ? 4 : 3],
+    [4, 7],
+  ].map(([steps, over]) => {
+    const to = at + steps;
+    const off = root + over - SEMITONES[to % 7] - (to > 6 ? 12 : 0);
+    return LETTERS[to % 7] + (off > 0 ? '#' : 'b').repeat(Math.abs(off));
+  });
 }

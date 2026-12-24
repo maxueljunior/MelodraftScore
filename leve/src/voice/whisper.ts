@@ -59,6 +59,10 @@ export interface Heard {
   times: [number, number];
   /** Rows the decoder worked out: what its time goes by. */
   rows: number;
+  /** And how many times it was run. */
+  steps: number;
+  /** As pieces, the phrase heard, the next likeliest ones and last the free writing: drafts for a better model. */
+  drafts: number[][];
 }
 
 /** What a piece may not look at, before the softmax. */
@@ -79,9 +83,18 @@ export interface Options {
   margin?: number;
   /** Whether to tell Whisper beforehand that music is dictated. */
   hint?: boolean;
+  /** What a lighter model heard: its phrases, as pieces, and last what it writes with no rule. They are read all at once, and most often one of
+   *  them is right. */
+  drafts?: number[][] | Promise<number[][]>;
   /** Asked before each step: whether nobody waits for the answer any more. */
   stop?: () => boolean;
 }
+
+/** How many phrases a lighter model gives a better one to choose from. */
+const DRAFTS = 20;
+/** As likely as this by piece, a phrase is music whatever would be written freely: three in four dictated ones are, and one in 300 recordings
+ *  of talk (tools/leve/voz). */
+const SURE = -0.6;
 
 /** Letters a second (their logarithm, and how much it varies), measured on the phrases of `treino` (tools/leve/voz). */
 const PACE: Record<VoiceLang, [number, number]> = { pt: [2.6, 0.35], en: [2.5, 0.6] };
@@ -90,8 +103,12 @@ const PACE_WEIGHT = 0.075;
  *  logarithm of the likelihood, and how many of a run count, so that a note repeated for ever gains nothing (tools/leve/voz). */
 const AGAIN = 1.5;
 const RUN = { helped: 5, counted: 4 };
-/** "Si, dó cinco", where every scale ends, sounds like "si sustenido", which is hardly ever written: how much it loses. */
-const RARE = { words: /^(?:(?:si|mi) sustenido|(?:fá|dó) bemol|[be] sharp|[cf] flat)$/, loses: 4 };
+/** What a phrase may end with that is hardly ever meant, and how much it loses: "si, dó cinco", where every scale ends, sounds like "si
+ *  sustenido"; "semicolcheias", like "cinco colcheias" or "semibreve a colcheias"; "em semínima", like "em si mínima". */
+const RARE = {
+  words: /(?:^| )(?:(?:si|mi) sustenido|(?:fá|dó) bemol|[be] sharp|[cf] flat|(?:cinco|seis|sete) (?:semi)?(?:colcheia|mínima)s|semibreves? (?:(?:a|e|mi) )+colcheias?|em si mínimas?)$/,
+  loses: 4,
+};
 /** A longer run is a slip of the model's, unless what it writes by itself is as like it as this (0 to 1). */
 const ALIKE = 0.5;
 
@@ -254,7 +271,7 @@ export class Whisper {
    * @returns null when `stop` said so
    */
   async hear(audio: Float32Array, lang: VoiceLang, options: Options = {}): Promise<Heard | null> {
-    const { beams: width = 8, lead = 99, tail = 1, stride = 20, grade = 4, margin = 6, hint = true, stop } = options;
+    const { beams: width = 8, lead = 99, tail = 1, stride = 20, grade = 4, margin = 6, hint = true, drafts: awaited = [], stop } = options;
     const { runtime, layers, heads, pieces } = this;
     const { Tensor } = runtime;
     const began = performance.now();
@@ -293,6 +310,7 @@ export class Whisper {
       if (stop) await new Promise((resolve) => setTimeout(resolve));
       return !!stop?.();
     };
+    const drafts = await awaited;
     if (await over()) return null;
     const cross: Record<string, Value> = { weights: weight };
     const names: string[] = [];
@@ -308,134 +326,173 @@ export class Whisper {
     // name. The hypotheses are the branches of a tree: each new piece looks only at the ones of its own branch
     let past = names.map(() => new Float32Array(0));
     let length = 0;
-    const step = async (ids: number[], places: number[], mask: Float32Array, asked: number): Promise<Float32Array[]> => {
-      const many = ids.length;
+    /** What is known after each run of pieces read: the logarithms of what may come next, their sum, and where its pieces are in what is
+     *  remembered. */
+    const known = new Map<string, { logs: Float32Array; total: number; branch: number[] }>();
+    // The first step reads the hint and the beginning, each piece after the one before. (The hint takes a third of a second each time; read once
+    // and kept, it loses five notes in a hundred: what is remembered of it goes by the sound)
+    const opening = [...(hint ? pieces.hint[lang] : []), ...pieces.start[lang]];
+    /** Reads one more piece of each phrase, all at once. The start of each is known, or is among the ones before it. */
+    const read = async (phrases: number[][]): Promise<void> => {
+      const before = length ? 0 : opening.length;
+      const many = before + phrases.length;
       const all = length + many;
+      const branches = new Map<string, number[]>([['', []]]);
+      for (const [i, ids] of phrases.entries()) {
+        const start = ids.slice(0, -1).join();
+        branches.set(ids.join(), [...(known.get(start)?.branch ?? branches.get(start)!), length + before + i]);
+      }
+      const mask = new Float32Array(many * all).fill(FAR);
+      for (let row = 0; row < before; row += 1) mask.fill(0, row * all, row * all + row + 1);
+      const rows = phrases.map((ids) => branches.get(ids.join())!);
+      rows.forEach((branch, i) => {
+        const start = (before + i) * all;
+        mask.fill(0, start, start + opening.length);
+        for (const at of branch) mask[start + at] = 0;
+      });
+      // (what the hint is followed by is not asked for, but for its last piece)
+      const asked = phrases.length + (before ? 1 : 0);
       const feeds: Record<string, Value> = {
         ...cross,
-        input_ids: new Tensor('int64', BigInt64Array.from(ids, (id) => BigInt(id)), [1, many]),
-        places: whole64(places),
+        input_ids: new Tensor('int64', BigInt64Array.from([...(before ? opening : []), ...phrases.map((ids) => ids.at(-1)!)], (id) => BigInt(id)), [1, many]),
+        places: whole64([...(before ? opening.keys() : []), ...phrases.map((ids) => opening.length + ids.length - 1)]),
         mask: new Tensor('float32', mask, [many, all]),
         asked: whole64([-asked]),
       };
       names.forEach((name, i) => (feeds[`past_key_values.${name}`] = new Tensor('float32', past[i], [1, heads, length, depth])));
       const got = await this.decoder.run(feeds);
-      const before = length * depth;
+      const old = length * depth;
       const added = many * depth;
       past = names.map((name, i) => {
         const fresh = got[`new.${name}`].data as Float32Array;
-        const joined = new Float32Array(heads * (before + added));
+        const joined = new Float32Array(heads * (old + added));
         for (let head = 0; head < heads; head += 1) {
-          joined.set(past[i].subarray(head * before, (head + 1) * before), head * (before + added));
-          joined.set(fresh.subarray(head * added, (head + 1) * added), head * (before + added) + before);
+          joined.set(past[i].subarray(head * old, (head + 1) * old), head * (old + added));
+          joined.set(fresh.subarray(head * added, (head + 1) * added), head * (old + added) + old);
         }
         return joined;
       });
       length = all;
+      worked += phrases.length;
+      steps += 1;
       const logits = got.logits.data as Float32Array;
       const size = logits.length / asked;
-      return Array.from({ length: asked }, (_, row) => logits.subarray(row * size, (row + 1) * size));
+      [...(before ? [[]] : []), ...phrases].forEach((ids, row) => {
+        const logs = logits.subarray(row * size, (row + 1) * size);
+        known.set(ids.join(), { logs, total: whole(logs), branch: branches.get(ids.join())! });
+      });
     };
-
-    // The first step: the hint and the beginning, each piece after the one before. (The hint takes a third of a second each time; read once
-    // and kept, it loses five notes in a hundred: what is remembered of it goes by the sound)
-    const opening = [...(hint ? pieces.hint[lang] : []), ...pieces.start[lang]];
-    const back = new Float32Array(opening.length ** 2);
-    for (let row = 0; row < opening.length; row += 1) back.fill(FAR, row * opening.length + row + 1, (row + 1) * opening.length);
-    let logs = await step(opening, [...opening.keys()], back, 1);
-    /** The branch of each row: where its pieces are in what is remembered. */
-    let branches: number[][] = [[]];
-    let totals = logs.map(whole);
 
     const grammar = this.grammar(lang);
     const longest = 60;
-    let beams: Beam[] = [{ score: 0, ids: [], node: null, states: Grammar.START, comma: false, words: '', last: '', run: 0, helped: 0 }];
-    const done = new Map<string, Phrase & { helped: number }>();
-    const free: Phrase = { text: '', score: 0, count: 0 };
-    const freeIds: number[] = [];
-    let writing = true;
     let worked = 0;
-    // The free writing goes on in the row after the hypotheses' (in the first step, all read the same row)
-    let freeRow = 0;
-    let rowOf = beams.map(() => 0);
+    let steps = 0;
+    // The drafts are read with the opening, each beginning they share only once
+    const starts = new Map<string, number[]>();
+    for (const draft of drafts) for (let i = 1; i <= draft.length; i += 1) starts.set(draft.slice(0, i).join(), draft.slice(0, i));
+    await read([...starts.values()].sort((a, b) => a.length - b.length));
+    let done = new Map<string, Phrase & { helped: number; ids: number[] }>();
+    let free: Phrase = { text: '', score: 0, count: 0 };
+    let freeIds: number[] = [];
 
-    for (let turn = 0; turn < longest && (writing || beams.length); turn += 1) {
-      const grown: (Beam & { row: number; piece: number })[] = [];
-      beams.forEach((beam, b) => {
-        const row = logs[rowOf[b]];
-        const total = beam.score - totals[rowOf[b]];
-        if (beam.node) for (const [piece, under] of beam.node.next) grown.push({ ...beam, score: total + row[piece], node: under, comma: false, row: rowOf[b], piece });
-        const word = beam.node?.word ?? null;
-        if (beam.node && !word) return;
-        const after = word ? grammar.after(beam.states, word) : beam.states;
-        if (!after) return;
-        const last = word ?? beam.last;
-        const words = word ? `${beam.words} ${word}` : beam.words;
-        const run = !word ? beam.run : word === beam.last ? beam.run + 1 : 1;
-        const help = word && run > 1 && run <= RUN.helped && isNote(word, lang) ? AGAIN : word && RARE.words.test(`${beam.last} ${word}`) ? -RARE.loses : 0;
-        const helped = beam.helped + help;
-        const grow = (piece: number, node: Node | null, states: States, comma: boolean): void => {
-          grown.push({ score: total + help + row[piece], ids: beam.ids, node, states, comma, words, last, run, helped, row: rowOf[b], piece });
-        };
-        for (const [piece, under] of this.tree(lang, after).next) grow(piece, under, after, false);
-        if (word) for (const piece of pieces.breaks) grow(piece, null, after, piece === pieces.breaks[0]);
-        if (beam.ids.length && grammar.endsAt(after) && !beam.comma) {
-          const text = this.write(beam.ids);
-          const score = total + help + row[pieces.end];
-          if (score > (done.get(text)?.score ?? -Infinity)) done.set(text, { text: words.trim(), score, count: beam.ids.length + 1, helped });
+    // With drafts, what they have is looked through first, and is enough where both models would write the same. Everywhere else the search
+    // is the whole one, so that a draft never costs a note
+    let drafted = drafts.length > 0;
+    for (;;) {
+      let beams: Beam[] = [{ score: 0, ids: [], node: null, states: Grammar.START, comma: false, words: '', last: '', run: 0, helped: 0 }];
+      let writing = true;
+      let lost = false;
+      let talk = false;
+      done = new Map();
+      free = { text: '', score: 0, count: 0 };
+      freeIds = [];
+      for (let turn = 0; turn < longest && (writing || beams.length); turn += 1) {
+        const grown: (Beam & { from: number[]; piece: number })[] = [];
+        for (const beam of beams) {
+          const { logs: row, total: sum } = known.get(beam.ids.join())!;
+          const total = beam.score - sum;
+          if (beam.node) for (const [piece, under] of beam.node.next) grown.push({ ...beam, score: total + row[piece], node: under, comma: false, from: beam.ids, piece });
+          const word = beam.node?.word ?? null;
+          if (beam.node && !word) continue;
+          const after = word ? grammar.after(beam.states, word) : beam.states;
+          if (!after) continue;
+          const last = word ?? beam.last;
+          const words = word ? `${beam.words} ${word}` : beam.words;
+          const run = !word ? beam.run : word === beam.last ? beam.run + 1 : 1;
+          const help = word && run > 1 && run <= RUN.helped && isNote(word, lang) ? AGAIN : word && RARE.words.test(words) ? -RARE.loses : 0;
+          const helped = beam.helped + help;
+          const grow = (piece: number, node: Node | null, states: States, comma: boolean): void => {
+            grown.push({ score: total + help + row[piece], ids: beam.ids, node, states, comma, words, last, run, helped, from: beam.ids, piece });
+          };
+          for (const [piece, under] of this.tree(lang, after).next) grow(piece, under, after, false);
+          if (word) for (const piece of pieces.breaks) grow(piece, null, after, piece === pieces.breaks[0]);
+          if (beam.ids.length && grammar.endsAt(after) && !beam.comma) {
+            const text = this.write(beam.ids);
+            const score = total + help + row[pieces.end];
+            if (score > (done.get(text)?.score ?? -Infinity)) done.set(text, { text: words.trim(), score, count: beam.ids.length + 1, helped, ids: beam.ids });
+          }
         }
-      });
-      grown.sort((a, b) => b.score - a.score);
-      grown.length = Math.min(grown.length, width);
-      // Most phrases are clear: what is far behind the first never wins, and each hypothesis costs a row of the step
-      while (grown.length > 1 && grown[grown.length - 1].score < grown[0].score - lead) grown.pop();
-      const best = [...done.values()].reduce((a, one) => Math.max(a, one.score), -Infinity);
-      if (turn > 4 + voiced * 9 || (grown.length && done.size && grown[0].score < best - margin)) grown.length = 0;
+        grown.sort((a, b) => b.score - a.score);
+        grown.length = Math.min(grown.length, width);
+        // Most phrases are clear: what is far behind the first never wins, and each hypothesis costs a row of the step
+        while (grown.length > 1 && grown[grown.length - 1].score < grown[0].score - lead) grown.pop();
+        const best = [...done.values()].reduce((a, one) => Math.max(a, one.score), -Infinity);
+        if (turn > 4 + voiced * 9 || (grown.length && done.size && grown[0].score < best - margin)) grown.length = 0;
 
-      let last = -1;
-      if (writing) {
-        const row = logs[freeRow];
-        last = 0;
-        for (let id = 1; id <= pieces.end; id += 1) if (row[id] > row[last]) last = id;
-        free.score += row[last] - totals[freeRow];
-        free.count += 1;
-        if (last === pieces.end || free.count >= longest) writing = false;
-        else freeIds.push(last);
+        if (writing) {
+          const { logs: row, total } = known.get(freeIds.join())!;
+          let last = 0;
+          for (let id = 1; id <= pieces.end; id += 1) if (row[id] > row[last]) last = id;
+          free.score += row[last] - total;
+          free.count += 1;
+          if (last === pieces.end || free.count >= longest) writing = false;
+          else freeIds.push(last);
+        }
+        beams = grown.map(({ from, piece, ...beam }) => ({ ...beam, ids: [...from, piece] }));
+        if (!beams.length && !writing) break;
+        const parted = (best: Beam): boolean => isTalk({ ...free, text: this.write(freeIds) }, { text: this.write(best.ids), score: best.score, count: best.ids.length });
+        if (!lost && (writing ? turn >= PARTED && beams.length > 0 && parted(beams[0]) : isNoise({ free }))) {
+          talk = true;
+          break;
+        }
+        if (drafted) {
+          beams = beams.filter(({ ids }) => known.has(ids.join()));
+          if (writing && !known.has(freeIds.join())) {
+            writing = false;
+            lost = true;
+          }
+          continue;
+        }
+        // (the free writing often is one of the hypotheses: the same pieces so far are the same row)
+        const next = new Map<string, number[]>();
+        for (const ids of [...beams.map((beam) => beam.ids), ...(writing ? [freeIds] : [])]) if (!known.has(ids.join())) next.set(ids.join(), [...ids]);
+        if (await over()) return null;
+        await read([...next.values()]);
       }
-      beams = grown.map(({ row: _, piece, ids, ...beam }) => ({ ...beam, ids: [...ids, piece] }));
-      if (!beams.length && !writing) break;
-      const parted = (best: Beam): boolean => isTalk({ ...free, text: this.write(freeIds) }, { text: this.write(best.ids), score: best.score, count: best.ids.length });
-      if (writing ? turn >= PARTED && beams.length > 0 && parted(beams[0]) : isNoise({ free })) {
-        done.clear();
+      if (talk) done.clear();
+      if (talk || !drafted) break;
+      const worth = (one: Phrase): number => one.score / wordsOf(one.text).counted + pace(one.text, voiced, lang);
+      const theirs = done.get(this.write(drafts[0]));
+      const best = [...done.values()].reduce<(Phrase & { helped: number; ids: number[] }) | null>((a, one) => (a && worth(a) >= worth(one) ? a : one), null);
+      const music = (one: Phrase): string => understand(one.text, lang).join(' ');
+      const agreed = best && theirs && music(best) === music(theirs);
+      if (await over()) return null;
+      if (!agreed) {
+        // (all over again: the sizes of a step's numbers are those of all its rows together, so what was read with the drafts is a little off)
+        drafted = false;
+        known.clear();
+        past = names.map(() => new Float32Array(0));
+        length = 0;
+        await read([]);
+        continue;
+      }
+      // What it would write freely only tells music from talk, and takes a step for each piece that is in no draft: not when it is this sure
+      if (!lost) break;
+      if (best.score - best.helped > best.count * SURE && wordsOf(best.text).longest <= RUN.counted) {
+        [free, freeIds] = [{ text: '', score: best.score - best.helped, count: best.count }, best.ids];
         break;
       }
-      // (the free writing often is one of the hypotheses: the same pieces so far are the same row)
-      const from: number[] = [];
-      const next: number[] = [];
-      const rows = new Map<string, number>();
-      const rowFor = (row: number, piece: number, written: number[]): number => {
-        const key = written.join();
-        let found = rows.get(key);
-        if (found === undefined) {
-          rows.set(key, (found = from.length));
-          from.push(row);
-          next.push(piece);
-        }
-        return found;
-      };
-      rowOf = grown.map((one, i) => rowFor(one.row, one.piece, beams[i].ids));
-      if (writing) freeRow = rowFor(freeRow, last, freeIds);
-      if (await over()) return null;
-      worked += from.length;
-      branches = from.map((row, i) => [...branches[row], length + i]);
-      const mask = new Float32Array(next.length * (length + next.length)).fill(FAR);
-      branches.forEach((branch, row) => {
-        const start = row * (length + next.length);
-        mask.fill(0, start, start + opening.length);
-        for (const at of branch) mask[start + at] = 0;
-      });
-      logs = await step(next, next.map(() => opening.length + turn), mask, next.length);
-      totals = logs.map(whole);
+      await read([freeIds]);
     }
     free.text = this.write(freeIds);
     // The same music may be written in several ways ("dó, ré" and "dó ré"): their likelihoods add up. Then by word: a phrase
@@ -457,6 +514,8 @@ export class Whisper {
       .sort((a, b) => b.worth - a.worth)
       .slice(0, 10)
       .map(({ first: { text, score, count, helped } }) => ({ text, score: score - helped, count }));
-    return { music, free, voiced, times: [middle - began, performance.now() - middle], rows: worked };
+    const others = [...done.values()].sort((a, b) => b.score - a.score).slice(0, DRAFTS);
+    const first = done.size ? others.sort((a, b) => Number(b.text === music[0].text) - Number(a.text === music[0].text)) : [];
+    return { music, free, voiced, times: [middle - began, performance.now() - middle], rows: worked, steps, drafts: [...first.map(({ ids }) => ids), freeIds] };
   }
 }

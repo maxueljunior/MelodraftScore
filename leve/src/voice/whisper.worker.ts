@@ -15,21 +15,30 @@ export interface ModelIndex {
   heads: number;
   /** The name of what is kept in the browser: another model is another name. */
   version: string;
+  /** Bytes to download. */
   size: number;
-  encoder: { file: string; size: number }[];
-  decoder: { file: string; size: number }[];
+  encoder: ModelPart[];
+  decoder: ModelPart[];
+}
+/** `packed`: how many bytes come down for its `size`. */
+interface ModelPart {
+  file: string;
+  size: number;
+  packed: number;
 }
 
 export type ToWorker =
-  | { type: 'load'; base: string; size: VoiceSize }
-  | { type: 'hear'; id: number; sound: Float32Array; lang: VoiceLang }
+  /** Two recognizers may work together: the light one gives `drafts` of each phrase to the full one, through this. */
+  | { type: 'load'; base: string; size: VoiceSize; drafts?: { port: MessagePort; gives: boolean } }
+  /** `drafted`: the light one was asked for the same phrase; `sketch`: it is still being said, and what comes after matters more. */
+  | { type: 'hear'; id: number; sound: Float32Array; lang: VoiceLang; drafted?: boolean; sketch?: boolean }
   | { type: 'cancel'; id: number };
 export type FromWorker =
   /** `kept`: all of it so far was already in the browser. */
   | { type: 'progress'; loaded: number; size: number; kept: boolean }
   | { type: 'opening' }
   | { type: 'ready'; threads: number }
-  | { type: 'heard'; id: number; heard: Heard | null }
+  | { type: 'heard'; id: number; heard: Heard | null; sketch?: boolean }
   | { type: 'failed'; message: string; offline: boolean };
 
 export const CACHE = 'melodraft-voice';
@@ -42,9 +51,41 @@ const RELAXED = new Uint8Array([
 const post = (message: FromWorker): void => self.postMessage(message);
 let whisper: Whisper | null = null;
 const cancelled = new Set<number>();
+/** Where the drafts go to, in the light recognizer; in the full one, those that came, by phrase, and who waits for them. */
+let gives: MessagePort | null = null;
+const came = new Map<number, number[][]>();
+let wanted: ((id: number) => void) | null = null;
+/** Milliseconds: a draft later than this after the sound was heard is not waited for. */
+const PATIENCE = 1200;
+/** How many phrases were asked for, sketches apart: a sketch gives way to one. */
+let phrases = 0;
+let sketches = 0;
+
+/** The drafts of a phrase, when the light one is done with it. */
+function draftsOf(id: number): Promise<number[][]> {
+  return new Promise((resolve) => {
+    const done = (drafts: number[][]): void => {
+      wanted = null;
+      clearTimeout(late);
+      for (const one of came.keys()) if (one <= id) came.delete(one);
+      resolve(drafts);
+    };
+    const late = setTimeout(() => done([]), PATIENCE);
+    wanted = (one) => {
+      if (one === id) done(came.get(id)!);
+    };
+    if (came.has(id)) wanted(id);
+  });
+}
 let line: Promise<void> = Promise.resolve();
 
-async function load(base: string, size: VoiceSize): Promise<void> {
+async function load(base: string, size: VoiceSize, drafts?: { port: MessagePort; gives: boolean }): Promise<void> {
+  if (drafts?.gives) gives = drafts.port;
+  else if (drafts)
+    drafts.port.onmessage = ({ data }: MessageEvent<{ id: number; drafts: number[][] }>) => {
+      came.set(data.id, data.drafts);
+      wanted?.(data.id);
+    };
   const at = `${base}voice/${size}/`;
   // (no storage in a private window of some browsers: the model is then downloaded at each visit)
   const store = await caches.open(CACHE).catch(() => null);
@@ -70,25 +111,31 @@ async function load(base: string, size: VoiceSize): Promise<void> {
     told = performance.now();
     post({ type: 'progress', loaded, size: index.size, kept: allKept });
   };
-  const part = async (file: string, into: Uint8Array): Promise<void> => {
+  const part = async ({ file, packed }: ModelPart, into: Uint8Array): Promise<void> => {
     const url = `${at}${file}?v=${index.version}`;
     const kept = await store?.match(url);
     if (kept) {
       into.set(new Uint8Array(await kept.arrayBuffer()));
-      count(into.length);
+      count(packed);
       return;
     }
     const response = await fetch(url);
     if (!response.ok || !response.body) throw new Error(`${file}: ${response.status}`);
     allKept = false;
     let filled = 0;
-    for (const reader = response.body.getReader(); ; ) {
+    const counted = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+      transform: (bytes, to) => {
+        count(bytes.length);
+        to.enqueue(bytes);
+      },
+    });
+    const plain = response.body.pipeThrough(counted).pipeThrough(new DecompressionStream('gzip'));
+    for (const reader = plain.getReader(); ; ) {
       const { done, value } = await reader.read();
       if (done) break;
       if (filled + value.length > into.length) throw new Error(`${file}: too long`);
       into.set(value, filled);
       filled += value.length;
-      count(value.length);
     }
     if (filled !== into.length) throw new Error(`${file}: cut short`);
     // (a full disk: the model works all the same, and is downloaded again next time)
@@ -98,7 +145,7 @@ async function load(base: string, size: VoiceSize): Promise<void> {
     const bytes = new Uint8Array(parts.reduce((sum, one) => sum + one.size, 0));
     let from = 0;
     for (const one of parts) {
-      await part(one.file, bytes.subarray(from, from + one.size));
+      await part(one, bytes.subarray(from, from + one.size));
       from += one.size;
     }
     return bytes;
@@ -110,14 +157,18 @@ async function load(base: string, size: VoiceSize): Promise<void> {
   const runtime = (kind: 'wasm' | 'mjs', own: string): string => new URL(faster ? `${base}voice/ort/ort-wasm-relaxedsimd-threaded.${kind}?v=${faster.version}` : own, self.location.href).href;
   ort.env.wasm.wasmPaths = { wasm: runtime('wasm', runtimeUrl), mjs: runtime('mjs', runtimeModule) };
   // More than one thread needs a page that the browser keeps apart from others (Document-Isolation-Policy in _headers); one of the
-  // processor's cores is left for the page and the score
-  const threads = self.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
+  // processor's cores is left for the page and the score, and the light recognizer needs its own
+  const cores = self.crossOriginIsolated ? Math.max(1, (navigator.hardwareConcurrency || 2) - 1) : 1;
+  const light = cores >= 6 ? 2 : 1;
+  const threads = drafts?.gives ? Math.min(cores, light) : Math.max(1, Math.min(4, drafts ? cores - light : cores));
   ort.env.wasm.numThreads = threads;
   ort.env.logLevel = 'error';
   const open = async (bytes: Uint8Array): Promise<ort.InferenceSession> => ort.InferenceSession.create(bytes, { executionProviders: ['wasm'], logSeverityLevel: 3 });
   const vocabulary = (await (await fetch(`${at}vocabulary.json?v=${index.version}`)).json()) as Vocabulary;
   const encoderBytes = await whole(index.encoder);
   const decoderBytes = await whole(index.decoder);
+  // (an older model takes as much room as this one)
+  for (const { url } of (await store?.keys().catch(() => [])) ?? []) if (url.startsWith(at) && url.includes('?v=') && !url.endsWith(`?v=${index.version}`)) await store?.delete(url);
   post({ type: 'opening' });
   const encoder = await open(encoderBytes);
   const decoder = await open(decoderBytes);
@@ -132,15 +183,23 @@ self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
     cancelled.add(data.id);
     return;
   }
+  if (data.type === 'hear') {
+    if (data.sketch) sketches += 1;
+    else phrases += 1;
+  }
+  const asked = phrases;
+  const drawn = sketches;
   line = line.then(async () => {
     try {
-      if (data.type === 'load') await load(data.base, data.size);
+      if (data.type === 'load') await load(data.base, data.size, data.drafts);
       else {
-        const { id, sound, lang } = data;
+        const { id, sound, lang, drafted, sketch } = data;
         // (that it is not wanted any more may have been said while the one before was worked on)
         await new Promise((resolve) => setTimeout(resolve));
-        const heard = whisper && !cancelled.has(id) ? await whisper.hear(sound, lang, { stop: () => cancelled.has(id) }) : null;
-        post({ type: 'heard', id, heard: cancelled.delete(id) ? null : heard });
+        const stop = (): boolean => (sketch ? phrases > asked : cancelled.has(id));
+        const heard = whisper && !stop() && !(sketch && drawn !== sketches) ? await whisper.hear(sound, lang, { stop, drafts: drafted ? draftsOf(id) : [] }) : null;
+        if (!sketch) gives?.postMessage({ id, drafts: heard?.drafts ?? [] });
+        post({ type: 'heard', id, sketch, heard: !sketch && cancelled.delete(id) ? null : heard });
       }
     } catch (error) {
       post({ type: 'failed', message: error instanceof Error ? error.message : String(error), offline: !navigator.onLine });

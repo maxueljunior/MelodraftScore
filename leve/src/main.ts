@@ -3422,6 +3422,14 @@ let voice: import('./voice/panel').VoicePanel | null = null;
 let voiceLoading: Promise<void> | null = null;
 let voiceOpen = false;
 const voiceButton = $<HTMLButtonElement>('#rail-voice');
+/** Item L26f: where the note selected is, by the status bar's text, whose last parts are the voice, the measure, the beat and the staff
+ *  in every language. */
+function noteShown(): { voice: number; measure: number; staff: number; name: string } {
+  // ("Nota; Altura: C4; Duração: Semínima; Voz: 1; Compasso: 1; Batida: 1; Pauta 2 (Piano)")
+  const [, voice = 0, measure = 0, staff = 0, name = ''] = /: (\d+); [^:;]+: (\d+); [^:;]+: [\d.,]+(?:; \D*(\d+)\D* \((.*)\))?$/.exec(selectionShown?.info ?? '') ?? [];
+  return { voice: Number(voice), measure: Number(measure), staff: Number(staff), name };
+}
+
 function setVoiceOpen(open: boolean): void {
   if (open === voiceOpen) return;
   voiceOpen = open;
@@ -3443,12 +3451,30 @@ function setVoiceOpen(open: boolean): void {
         edits: () => current?.rev ?? 0,
         undo: async () => {
           undoRedo(false);
-          await selectionQueue;
+          // (the selection after it, with the toolbar, is asked for once it is done)
+          for (let queue: unknown = null; queue !== selectionQueue; await queue) queue = selectionQueue;
         },
         goTo: async (measure) => {
           // (the search moves the selection, where the note input then begins)
           if (inNoteInput()) await noteAction('note-input');
           await selectRequest('selectAction', { code: `find ${measure}` });
+        },
+        measure: () => noteShown().measure,
+        // From staff to staff while they are of the same instrument (a piano's two have one name)
+        staff: async (low) => {
+          const from = noteShown();
+          for (let was = from, i = 0; i < 4; i += 1) {
+            await selectRequest('selectAction', { code: low ? 'next-track' : 'prev-track' });
+            const now = noteShown();
+            if (now.staff === was.staff && now.voice === was.voice) break;
+            if (now.staff !== from.staff) {
+              if (now.name === from.name) return now.voice === 1 || !!(await noteAction('voice-1'))?.done;
+              await selectRequest('selectAction', { code: low ? 'prev-track' : 'next-track' });
+              break;
+            }
+            was = now;
+          }
+          return false;
         },
         // (what is selected is the last note written: the score is heard from its start, if not told otherwise)
         play: (from) => {
@@ -4252,6 +4278,7 @@ type SelectionReply = { selection: SelectionState; play: PlayState | null };
 function applySelection(result: SelectionReply, fromBraille = false): void {
   const selection = result.selection;
   selectionShown = selection;
+  voice?.barChanged();
   // (item L9r14: the ruler instead of the note input cursor, before the cursor is placed)
   view.rulerMode = rulerWanted();
   view.setSelection(selection);

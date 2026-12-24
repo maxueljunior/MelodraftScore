@@ -26,7 +26,7 @@ async function resampled(sound: Float32Array, rate: number): Promise<Float32Arra
 }
 
 export interface EarsHost {
-  /** What happened in the sound; `sound`, with a pause or an end, is at 16,000 samples a second. */
+  /** What happened in the sound; `sound`, where there is one, is at 16,000 samples a second. */
   heard(event: PhraseEvent): void;
   /** The microphone went away (unplugged, or taken back by the person or the system). */
   lost(): void;
@@ -149,7 +149,7 @@ export class Ears {
     for (const event of events) {
       // (in the order they came: the resampler takes its time)
       this.order = this.order.then(async () => {
-        const ready = event.type === 'pause' || event.type === 'end' ? { ...event, sound: await resampled(event.sound, rate) } : event;
+        const ready = 'sound' in event ? { ...event, sound: await resampled(event.sound, rate) } : event;
         if (turn === this.turn || event.type === 'end') this.host.heard(ready);
       });
     }

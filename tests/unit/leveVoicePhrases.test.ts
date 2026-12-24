@@ -59,7 +59,7 @@ describe('where a phrase ends', () => {
   });
 
   it('gives the same sound at the pause and at the end, so that the work begun at the pause counts', () => {
-    const told = heard(inARow(nothing(1), voice(1.5, 0.1), nothing(1.5)));
+    const told = heard(inARow(nothing(1), voice(1.5, 0.1), nothing(1.5))).filter((one) => one.type !== 'more');
     expect(told.map(({ type }) => type)).toEqual(['start', 'pause', 'end']);
     const [, pause, end] = told as [Told, { sound: Float32Array }, { sound: Float32Array }];
     expect(end.sound).toEqual(pause.sound);
@@ -68,8 +68,17 @@ describe('where a phrase ends', () => {
     expect(end.sound.length / RATE).toBeLessThan(2.4);
   });
 
+  it('tells what was said so far while someone speaks, each time more of the same', () => {
+    const told = heard(inARow(nothing(1), voice(2.6, 0.1), nothing(1.5)));
+    const more = told.filter((one) => one.type === 'more');
+    expect(more).toHaveLength(3);
+    expect(more.at(-1)!.at).toBeLessThan(told.find((one) => one.type === 'pause')!.at);
+    const last = ends(told)[0].sound;
+    for (const { sound } of more) expect(sound).toEqual(last.slice(0, sound.length));
+  });
+
   it('waits for who hesitates', () => {
-    const told = heard(inARow(nothing(1), voice(1, 0.1), nothing(0.45), voice(1, 0.1), nothing(1.5)));
+    const told = heard(inARow(nothing(1), voice(1, 0.1), nothing(0.45), voice(1, 0.1), nothing(1.5))).filter((one) => one.type !== 'more');
     expect(told.map(({ type }) => type)).toEqual(['start', 'pause', 'resume', 'pause', 'end']);
   });
 

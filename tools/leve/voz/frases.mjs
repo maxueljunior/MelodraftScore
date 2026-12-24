@@ -142,7 +142,7 @@ export const FRASES = {
 
 // A second set, written before the recognizer that must choose among musical phrases was tried, and read by voices nothing was
 // adjusted on: `prova` had been looked at by then.
-const list = (text) => text.trim().split('\n').map((line) => { const [say, events] = line.split('=').map((part) => part.trim()); return { say, events: events ? events.split(' ') : [] }; });
+const list = (text) => text.trim().split('\n').map((line) => { const [say, events] = line.split(' = ').map((part) => part.trim()); return { say, events: events ? events.split(' ') : [] }; });
 FRASES.pt.prova2 = list(`
 semínima sol, duas colcheias lá si = G4 A8 B8
 dó, dó, sol, sol, lá, lá, sol = C_ C_ G_ G_ A_ A_ G_
@@ -432,5 +432,172 @@ F sharp an octave up = F#_@>
 quarter note A, half note C five = A4 C2@5
 E F G, octave five, C D = E_ F_ G_ @octave:5 C_ D_
 C B A, in octave three, G F = C_ B_ A_ @octave:3 G_ F_`);
+
+
+// Item L26f: how long the notes are, said by itself. `figura` was for adjusting; `figura2` only for measuring, with voices kept apart.
+FRASES.pt.figura = list(`
+semínima = @duration:4
+semicolcheia = @duration:16
+semibreve = @duration:1
+colcheias = @duration:8
+agora semicolcheias = @duration:16
+muda para colcheia = @duration:8
+muda para mínima = @duration:2
+troca para semicolcheias = @duration:16
+semínima pontuada = @duration:4.
+fusa = @duration:32
+quero semínimas = @duration:4
+não, era semínima = @fix:4
+não, era uma semicolcheia = @fix:16
+não, eram semínimas = @fixall:4
+dó ré mi fá em colcheias = C8 D8 E8 F8
+sol em semínima = G4
+semicolcheia, sol lá si dó = G16 A16 B16 C16
+mínima de pausa = R2
+dó ré mi, muda para semicolcheia, fá sol = C_ D_ E_ F16 G16
+mi, dó, si = E_ C_ B_
+si, mínima = B2
+não, era si bemol = @fix:Bb
+não, era sol mínima = @fix:G2
+`);
+FRASES.pt.figura2 = list(`
+mínima = @duration:2
+colcheia = @duration:8
+semínimas = @duration:4
+semicolcheias = @duration:16
+agora colcheias = @duration:8
+agora em semínimas = @duration:4
+muda para semínima = @duration:4
+muda para semicolcheia = @duration:16
+troca para mínima = @duration:2
+muda para semibreve = @duration:1
+colcheia pontuada = @duration:8.
+mínima pontuada = @duration:2.
+fusas = @duration:32
+usa semicolcheias = @duration:16
+não, era colcheia = @fix:8
+não, era mínima = @fix:2
+não, era uma semibreve = @fix:1
+não, eram colcheias = @fixall:8
+lá si dó ré em semicolcheias = A16 B16 C16 D16
+mi em mínima = E2
+fusa, dó ré mi fá = C32 D32 E32 F32
+colcheia de pausa = R8
+sol lá, muda para colcheias, si dó = G_ A_ B8 C8
+não, era lá bemol = @fix:Ab
+`);
+FRASES.en.figura = list(`
+quarter note = @duration:4
+sixteenth notes = @duration:16
+whole note = @duration:1
+now eighth notes = @duration:8
+switch to quarter notes = @duration:4
+change to half notes = @duration:2
+dotted quarter note = @duration:4.
+thirty-second notes = @duration:32
+make it quarter notes = @duration:4
+no, it was a quarter note = @fix:4
+no, eighth notes = @fixall:8
+C D E F in eighth notes = C8 D8 E8 F8
+C D E, switch to sixteenth notes, F G = C_ D_ E_ F16 G16
+no, it was B flat = @fix:Bb
+`);
+FRASES.en.figura2 = list(`
+eighth notes = @duration:8
+half note = @duration:2
+sixteenth note = @duration:16
+quarter notes = @duration:4
+now sixteenth notes = @duration:16
+switch to eighth notes = @duration:8
+change to a whole note = @duration:1
+dotted half note = @duration:2.
+use eighth notes = @duration:8
+no, it was an eighth note = @fix:8
+no, it was a half note = @fix:2
+no, sixteenth notes = @fixall:16
+G A B C in sixteenth notes = G16 A16 B16 C16
+G F, switch to eighth notes, C D = G_ F_ C8 D8
+no, it was A flat = @fix:Ab
+`);
+
+// Item L26f too: the rest of the note input toolbar. `marca` for adjusting, `marca2` only for measuring.
+FRASES.pt.marca = list(`
+dó ré mi em staccato = C_~s D_~s E_~s
+sol com acento = G_~a
+lá tenuto = A_~t
+dó ré mi fá ligadas = C_~( D_ E_ F_~)
+dó mínima ligada com uma semínima = C2 C4~=
+fá bequadro = Fn_
+dó dobrado sustenido = C##_
+quintina de semicolcheias, dó ré mi fá sol = C16t5 D16t5 E16t5 F16t5 G16t5
+acorde de dó maior = C_+E+G
+acorde de lá menor = A_+C+E
+voz dois = @voice:2
+mão esquerda = @staff:low
+na mão direita, dó mi sol = @staff:high C_ E_ G_
+clave de fá = @staff:low
+próximo compasso = @goto:+
+apaga a última nota = @drop
+liga essas notas = @marks:()
+staccato = @marks:s
+inverte a haste = @flip
+`);
+FRASES.pt.marca2 = list(`
+sol lá si em staccato = G_~s A_~s B_~s
+mi com acento = E_~a
+ré staccato = D_~s
+fá marcato = F_~m
+sol lá si dó ligadas = G_~( A_ B_ C_~)
+sol mínima ligada com uma colcheia = G2 G8~=
+si bequadro = Bn_
+fá natural = Fn_
+si dobrado bemol = Bbb_
+sextina de semicolcheias, sol lá si dó ré mi = G16t6 A16t6 B16t6 C16t6 D16t6 E16t6
+acorde de sol maior = G_+B+D
+acorde de ré menor = D_+F+A
+segunda voz = @voice:2
+na voz um, dó ré = @voice:1 C_ D_
+mão direita = @staff:high
+na mão esquerda, sol ré sol = @staff:low G_ D_ G_
+clave de sol = @staff:high
+compasso anterior = @goto:-
+apaga a última = @drop
+liga isso = @marks:()
+prolonga = @marks:=
+com acento = @mark:a
+`);
+FRASES.en.marca = list(`
+C D E staccato = C_~s D_~s E_~s
+G with an accent = G_~a
+C D E F slurred = C_~( D_ E_ F_~)
+half note C tied to a quarter note = C2 C4~=
+F natural = Fn_
+C double sharp = C##_
+a C major chord = C_+E+G
+voice two = @voice:2
+left hand = @staff:low
+in the right hand, C E G = @staff:high C_ E_ G_
+next measure = @goto:+
+delete the last note = @drop
+staccato = @marks:s
+`);
+FRASES.en.marca2 = list(`
+G A B staccato = G_~s A_~s B_~s
+D with an accent = D_~a
+G A B C slurred = G_~( A_ B_ C_~)
+half note G tied to an eighth note = G2 G8~=
+B natural = Bn_
+B double flat = Bbb_
+quintuplet, C D E F G = C_t5 D_t5 E_t5 F_t5 G_t5
+a G major chord = G_+B+D
+a D minor chord = D_+F+A
+voice one = @voice:1
+right hand = @staff:high
+in the left hand, G D G = @staff:low G_ D_ G_
+bass clef = @staff:low
+previous measure = @goto:-
+slur those notes = @marks:()
+flip the stem = @flip
+`);
 
 if (import.meta.url === `file://${process.argv[1]}`) console.log(JSON.stringify(FRASES));

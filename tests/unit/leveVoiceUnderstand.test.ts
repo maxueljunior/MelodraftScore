@@ -53,3 +53,39 @@ test('a phrase says the octave of its notes, of one note, or of all from there o
   expect(understand('eight notes c d', 'en')).toEqual(['C8', 'D8']);
   expect(understand('middle c', 'en')).toEqual(['@octave:4']);
 });
+
+// Item L26f: how long the notes are, and the rest of the note input
+test('a length by itself is of the next notes, and after "não, era" of the last', () => {
+  const pt = (text: string): string => understand(text, 'pt').join(' ');
+  expect(pt('semínima')).toBe('@duration:4');
+  expect(pt('agora semicolcheias')).toBe('@duration:16');
+  expect(pt('semínima pontuada')).toBe('@duration:4.');
+  expect(pt('muda para colcheia, dó ré')).toBe('C8 D8');
+  expect(pt('dó ré, muda para colcheia, mi')).toBe('C_ D_ E8');
+  expect(pt('não, era colcheia')).toBe('@fix:8');
+  expect(pt('não, era dó colcheia')).toBe('@fix:C8');
+  expect(pt('semínima, não, colcheia')).toBe('@duration:8');
+  // (a general recognizer writes them with numbers)
+  expect(understand('32nd notes', 'en')).toEqual(['@duration:32']);
+  expect(understand('no, it was an 8th note', 'en')).toEqual(['@fix:8']);
+});
+
+test('"ligada" is a tie between notes of one name, a slur between others', () => {
+  const pt = (text: string): string => understand(text, 'pt').join(' ');
+  expect(pt('dó mínima ligada com dó colcheia')).toBe('C2 C8~=');
+  expect(pt('semínima dó ligada com colcheia, ré mi')).toBe('C4 C8~= D8 E8');
+  expect(pt('dó ligado com ré')).toBe('C_~( D_~)');
+  expect(pt('dó ligado')).toBe('C_ C_~=');
+});
+
+test('a chord by its name is spelled as it is written', () => {
+  const chord = (name: string): string => understand(`acorde de ${name}`, 'pt').join(' ');
+  expect(['sol maior', 'si bemol maior', 'mi menor', 'fá menor', 'si maior', 'ré bemol maior'].map(chord)).toEqual(['G_+B+D', 'Bb_+D+F', 'E_+G+B', 'F_+Ab+C', 'B_+D#+F#', 'Db_+F+Ab']);
+});
+
+test('the voice and the hand change by themselves or in a phrase', () => {
+  const pt = (text: string): string => understand(text, 'pt').join(' ');
+  expect(pt('mão esquerda, semínimas')).toBe('@staff:low @duration:4');
+  expect(pt('dó ré, na mão esquerda, dó')).toBe('C_ D_ @staff:low C_');
+  expect(pt('na voz dois, oitava quatro, sol')).toBe('@voice:2 @octave:5 G_');
+});

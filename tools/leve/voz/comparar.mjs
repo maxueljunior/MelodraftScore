@@ -1,5 +1,5 @@
 // Items L26a1 and L26e1: how far the notes written are from the notes wanted, for contar.mjs (spoken) and provar_canto.mjs (sung).
-const pitch = (event) => event.replace(/^([A-GR][#b]?)[^+@]*/, '$1');
+const pitch = (event) => event.replace(/^([A-GR](?:##|bb|[#bn])?)[^+@~]*/, '$1');
 
 /** The fewest changes from `want` to `got`, as counts: right, wrong duration only, wrong, missed and extra. */
 export function compare(want, got) {

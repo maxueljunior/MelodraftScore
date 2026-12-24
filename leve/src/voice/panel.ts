@@ -5,13 +5,14 @@
 // over it: the behaviour of Morph Island on 21st.dev (https://21st.dev/@sajad/components/morph-island); the drawing is ours.
 import './panel.css';
 import { Ears, type EarsProblem } from './ears';
-import { GLYPHS } from './glyphs';
+import { GLYPHS, headFor, noteSvg } from './glyphs';
 import type { PhraseEvent } from './phrases';
 import { placesOf, spotNow, type Landing, type ScorePages, type Spot } from './places';
 import { LivingStaff, type StaffInks, type StaffNote } from './staff';
 import { isMusic, isNoise } from './talk';
 import { filled, sayings, voiceTexts } from './texts';
 import { octaveSaid, understand } from './understand';
+import type { Heard } from './whisper';
 import type { FromWorker, ModelIndex, ToWorker, VoiceSize } from './whisper.worker';
 import { drawnAt, octaveEnds, OCTAVES, Writer, type ScoreHands } from './writer';
 
@@ -53,6 +54,9 @@ const kept = (): Kept => {
   }
 };
 const icon = (name: string): string => `<svg class="i" aria-hidden="true"><use href="#i-${name}" /></svg>`;
+/** On a phone the full recognizer works alone, for its memory; and so where the page, the score and two of them would share few cores. */
+const phone = (): boolean => matchMedia('(pointer: coarse) and (max-width: 600px)').matches;
+const pairs = (size: VoiceSize): boolean => size === 'small' && !phone() && (navigator.hardwareConcurrency || 2) >= 4;
 const megabytes = (bytes: number): number => Math.round(bytes / 1e6);
 
 export class VoicePanel {
@@ -69,9 +73,14 @@ export class VoicePanel {
   private readonly sizes: Partial<Record<VoiceSize, ModelIndex>> = {};
   /** The phrase being understood, its number, and the ones before it still being written. */
   private phrase = 0;
+  /** The light recognizer: it gives the full one drafts of each phrase, and draws in pencil what is being said. */
+  private helper: Worker | null = null;
+  private helps = false;
+  /** Counts what is said, from the voice's beginning to its end: a phrase with a pause in it is still one. */
+  private spell = 0;
   /** How many times the octave's buttons were used: their number among what waits, under 0. */
   private turn = 0;
-  private readonly waiting = new Map<number, { ended: boolean; loud?: number; far?: boolean; heard?: Extract<FromWorker, { type: 'heard' }>['heard']; octave?: number }>();
+  private readonly waiting = new Map<number, { ended: boolean; spell?: number; since?: number; loud?: number; far?: boolean; heard?: Extract<FromWorker, { type: 'heard' }>['heard']; octave?: number }>();
   /** The octave asked for by the buttons: what was said before it is still written in the one before. */
   private asking: number | null = null;
   private writing: Promise<void> = Promise.resolve();
@@ -126,10 +135,13 @@ export class VoicePanel {
           <p class="speech-state"></p>
         </div>
       </div>
-      <div class="speech-octave" role="group" aria-label="${texts.octave}">
-        <button class="speech-tool" type="button" data-octave="1" title="${texts.octaveUp}" aria-label="${texts.octaveUp}">${icon('octup')}</button>
-        <p><span>${texts.octave}</span> <b></b></p>
-        <button class="speech-tool" type="button" data-octave="-1" title="${texts.octaveDown}" aria-label="${texts.octaveDown}">${icon('octdown')}</button>
+      <div class="speech-set">
+        <p class="speech-length" title="${texts.length}"><i></i><b></b></p>
+        <div class="speech-octave" role="group" aria-label="${texts.octave}">
+          <button class="speech-tool" type="button" data-octave="1" title="${texts.octaveUp}" aria-label="${texts.octaveUp}">${icon('octup')}</button>
+          <p><span>${texts.octave}</span> <b></b></p>
+          <button class="speech-tool" type="button" data-octave="-1" title="${texts.octaveDown}" aria-label="${texts.octaveDown}">${icon('octdown')}</button>
+        </div>
       </div>
       <p class="speech-hint"></p>
       <p class="speech-said" role="status"></p>
@@ -152,7 +164,7 @@ export class VoicePanel {
           this.notes.push(note.word);
           this.spots.push(...spots);
           const phrase = this.places(spots);
-          this.staff.write([note], (id) => void this.fly(id, note, phrase));
+          this.staff.write([note], (id) => void this.fly(id, note, phrase), this.inking);
         },
         fixed: (note, spots) => {
           this.notes.push(note.word);
@@ -166,6 +178,7 @@ export class VoicePanel {
           this.keep({ worksIn: octave });
           this.octave();
         },
+        length: () => this.length(),
       },
     );
     this.writer.octave = Math.min(OCTAVES.most, Math.max(OCTAVES.least, Math.round(Number(kept().worksIn)) || OCTAVES.usual));
@@ -275,10 +288,11 @@ export class VoicePanel {
     const { texts } = this;
     const said = sayings(spoken);
     const list = (title: string, items: string[]): string => `<div><h3>${title}</h3><ul lang="${spoken}">${items.map((item) => `<li>${item}</li>`).join('')}</ul></div>`;
-    this.find('.speech-help').innerHTML = `<h2>${texts.help}</h2>${spoken === 'en' ? `<p>${texts.trying}</p>` : ''}<div class="speech-says">${list(texts.helpNotes, said.notes)}${list(texts.helpCommands, said.commands)}</div>`;
+    this.find('.speech-help').innerHTML = `<h2>${texts.help}</h2>${spoken === 'en' ? `<p>${texts.trying}</p>` : ''}<div class="speech-says">${list(texts.helpNotes, said.notes)}${list(texts.helpMarks, said.marks)}${list(texts.helpCommands, said.commands)}</div>`;
     this.find('.speech-size').textContent = this.about && spoken === 'en' ? `${this.about} ${texts.trying}` : this.about;
     // (each language has its own number for it)
     this.octave();
+    this.length();
   }
 
   /** The octave the notes go to, said beside the staff and lit across it. */
@@ -289,6 +303,21 @@ export class VoicePanel {
       button.setAttribute('aria-disabled', String(octave === (button.dataset.octave === '1' ? OCTAVES.most : OCTAVES.least)));
     const first = this.state === 'intro' || this.state === 'loading' || this.state === 'failed';
     this.staff.setOctave(first ? null : drawnAt(this.writer.octave));
+  }
+
+  /** How long the next notes are, drawn beside the octave. */
+  private length(): void {
+    const { duration, dots } = this.writer.length;
+    const { lengths, dotted } = this.texts;
+    const el = this.find('.speech-length');
+    const name = lengths[duration] ?? '';
+    el.querySelector('i')!.innerHTML = noteSvg(duration, dots);
+    el.querySelector('b')!.textContent = dots ? filled(dotted, { length: name }) : name;
+  }
+
+  /** The score's toolbar shows another length, or none. */
+  barChanged(): void {
+    if (this.writer.look()) this.length();
   }
 
   // ---- The shapes of the band
@@ -362,22 +391,28 @@ export class VoicePanel {
 
   private async offer(): Promise<void> {
     this.demo();
-    const small = matchMedia('(pointer: coarse) and (max-width: 600px)').matches;
+    const small = phone();
     this.offered = small ? ['base', 'small'] : ['small'];
     const { texts } = this;
     await Promise.all(
-      this.offered.map(async (size) => {
+      (['small', 'base'] as const).map(async (size) => {
         const answer = await fetch(`voice/${size}/index.json`).catch(() => null);
         if (answer?.ok) this.sizes[size] = (await answer.json()) as ModelIndex;
       }),
     );
-    const size = (one: VoiceSize): number => megabytes(this.sizes[one]?.size ?? (one === 'small' ? 225e6 : 60e6));
+    const size = (one: VoiceSize): number => megabytes(this.download(one));
     this.about = filled(texts.introText, { size: size('small') }) + (small ? ` ${filled(texts.smallNote, { size: size('base') })}` : '');
     this.speak(this.spoken);
     this.find('[data-do="start"]').textContent = small ? texts.startSmall : texts.start;
     const other = this.find('[data-do="other"]');
     other.hidden = !small;
     other.textContent = texts.startFull;
+  }
+
+  /** Bytes to download for a choice. */
+  private download(size: VoiceSize): number {
+    const { small = { size: 144e6 }, base = { size: 38e6 } } = this.sizes;
+    return size === 'base' ? base.size : small.size + (pairs(size) ? base.size : 0);
   }
 
   /** Before the first use the staff shows what will happen: a phrase, its waves and its notes. */
@@ -412,8 +447,9 @@ export class VoicePanel {
   private load(size: VoiceSize): void {
     const { texts } = this;
     this.asked = size;
-    if (this.worker) this.worker.terminate();
-    const worker = new Worker(new URL('./whisper.worker.ts', import.meta.url), { type: 'module', name: 'voice' });
+    this.dismiss();
+    const open = (name: string): Worker => new Worker(new URL('./whisper.worker.ts', import.meta.url), { type: 'module', name });
+    const worker = open('voice');
     this.worker = worker;
     const first = kept().model !== size;
     const title = this.find('.speech-load h2');
@@ -428,16 +464,25 @@ export class VoicePanel {
       this.staff.setInked(0);
       this.show('loading');
     };
+    /** What came of each of the two models, in bytes. */
+    const came = new Map<Worker, { loaded: number; size: number }>();
+    const progress = (from: Worker, { loaded, size: whole }: { loaded: number; size: number }): void => {
+      came.set(from, { loaded, size: whole });
+      const all = [...came.values()];
+      const done = all.reduce((sum, one) => sum + one.loaded, 0);
+      const total = Math.max(this.download(size), all.reduce((sum, one) => sum + one.size, 0));
+      const part = done / total;
+      meter.setAttribute('aria-valuenow', String(Math.round(part * 100)));
+      this.find('.speech-meter i').style.transform = `scaleX(${part})`;
+      count.textContent = filled(texts.loaded, { done: megabytes(done), size: megabytes(total) });
+      if (this.state === 'loading') this.staff.setInked(part);
+    };
     worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
       if (worker !== this.worker) return;
       if (data.type === 'progress') {
         // (the browser let go of what it kept, or there is a newer model: it is told, as the first time)
         if (!data.kept && this.state !== 'loading') downloading();
-        const part = data.loaded / data.size;
-        meter.setAttribute('aria-valuenow', String(Math.round(part * 100)));
-        this.find('.speech-meter i').style.transform = `scaleX(${part})`;
-        count.textContent = filled(texts.loaded, { done: megabytes(data.loaded), size: megabytes(data.size) });
-        if (this.state === 'loading') this.staff.setInked(part);
+        progress(worker, data);
       } else if (data.type === 'opening') title.textContent = texts.opening;
       else if (data.type === 'ready') {
         this.ready = true;
@@ -456,14 +501,42 @@ export class VoicePanel {
     worker.onerror = () => {
       if (worker === this.worker) this.broke(!navigator.onLine);
     };
-    worker.postMessage({ type: 'load', base: new URL('.', document.baseURI).href, size } satisfies ToWorker);
+    const base = new URL('.', document.baseURI).href;
+    if (!pairs(size)) worker.postMessage({ type: 'load', base, size } satisfies ToWorker);
+    else {
+      // The light one's drafts go straight to the full one. Without it (it did not come, or broke) the full one works alone, as slowly as it does
+      const helper = open('voice-draft');
+      this.helper = helper;
+      const { port1, port2 } = new MessageChannel();
+      helper.onmessage = ({ data }: MessageEvent<FromWorker>) => {
+        if (helper !== this.helper) return;
+        if (data.type === 'progress') progress(helper, data);
+        else if (data.type === 'ready') this.helps = true;
+        else if (data.type === 'heard') this.sketched(data.id, data.heard);
+        else if (data.type === 'failed') {
+          console.warn('voice, drafts:', data.message);
+          this.helps = false;
+        }
+      };
+      helper.onerror = () => void (this.helps = helper !== this.helper && this.helps);
+      helper.postMessage({ type: 'load', base, size: 'base', drafts: { port: port1, gives: true } } satisfies ToWorker, [port1]);
+      worker.postMessage({ type: 'load', base, size, drafts: { port: port2, gives: false } } satisfies ToWorker, [port2]);
+    }
     if (first) downloading();
+  }
+
+  private dismiss(): void {
+    this.worker?.terminate();
+    this.helper?.terminate();
+    this.worker = null;
+    this.helper = null;
+    this.helps = false;
   }
 
   private broke(offline: boolean): void {
     const { texts } = this;
-    this.worker?.terminate();
-    this.worker = null;
+    this.dismiss();
+    this.staff.sketch(this.spell, []);
     this.ready = false;
     this.waiting.clear();
     if (this.asking !== null) this.writer.work(this.asking);
@@ -584,34 +657,53 @@ export class VoicePanel {
     return true;
   }
 
-  private ask(sound: Float32Array): void {
-    this.waiting.set(this.phrase, { ended: false });
-    this.worker?.postMessage({ type: 'hear', id: this.phrase, sound, lang: this.spoken } satisfies ToWorker);
+  private ask(sound: Float32Array, silent = 0): void {
+    const { phrase: id, spoken: lang, helps } = this;
+    this.waiting.set(id, { ended: false, spell: this.spell, since: performance.now() - silent * 1000 });
+    if (helps) this.helper?.postMessage({ type: 'hear', id, sound, lang } satisfies ToWorker);
+    this.worker?.postMessage({ type: 'hear', id, sound, lang, drafted: helps } satisfies ToWorker);
+  }
+
+  /** What the light recognizer makes of a phrase, said whole or not yet. */
+  private sketched(id: number, heard: Heard | null): void {
+    const spell = id === this.phrase ? this.spell : this.waiting.get(id)?.spell;
+    if (!spell || !heard || !isMusic(heard)) return;
+    const notes = this.writer.sketch(understand(heard.music[0].text, this.spoken));
+    if (notes.length) this.staff.expect(notes.length);
+    this.staff.sketch(spell, notes);
   }
 
   private sound(event: PhraseEvent): void {
     if (event.type === 'start') {
       this.phrase += 1;
+      this.spell += 1;
       this.quietSince = 0;
       this.saidSince = performance.now();
+      return;
+    }
+    if (event.type === 'more') {
+      if (this.helps && !event.far) this.helper?.postMessage({ type: 'hear', id: this.phrase, sound: event.sound, lang: this.spoken, sketch: true } satisfies ToWorker);
       return;
     }
     if (event.type === 'pause') {
       // It may be over: the work begins while the pause goes on. (Not of someone else, probably: the one who dictates would wait for it)
       if (event.far) return;
-      this.ask(event.sound);
+      this.ask(event.sound, event.silent);
       this.staff.setThinking(true);
       return;
     }
     if (event.type === 'resume') {
-      if (this.waiting.delete(this.phrase)) this.worker?.postMessage({ type: 'cancel', id: this.phrase } satisfies ToWorker);
+      if (this.waiting.delete(this.phrase)) for (const one of [this.worker, this.helper]) one?.postMessage({ type: 'cancel', id: this.phrase } satisfies ToWorker);
       this.phrase += 1;
       this.staff.setThinking(this.waiting.size > 0);
       return;
     }
     this.quietSince = performance.now();
     this.saidSince = 0;
-    if (event.type === 'drop') return;
+    if (event.type === 'drop') {
+      this.staff.sketch(this.spell, []);
+      return;
+    }
     if (!this.waiting.has(this.phrase)) this.ask(event.sound);
     const one = this.waiting.get(this.phrase)!;
     one.ended = true;
@@ -631,7 +723,7 @@ export class VoicePanel {
 
   /** Writes the phrases understood, in the order they were said. */
   private next(): void {
-    for (const [id, { ended, loud = 0, far, heard, octave }] of this.waiting) {
+    for (const [id, { ended, loud = 0, far, heard, octave, spell = 0, since }] of this.waiting) {
       if (!ended || (heard === undefined && !octave)) return;
       this.waiting.delete(id);
       if (octave) {
@@ -649,6 +741,7 @@ export class VoicePanel {
       this.writing = this.writing
         .then(async () => {
           this.notes = [];
+          this.inking = spell;
           if (!events.length) {
             // (of a knock, the street or someone farther away, nothing is said)
             if (!this.noisy(this.strays >= STRAYS) && heard && !far && !isNoise(heard)) this.announce(this.texts.nothing);
@@ -665,7 +758,7 @@ export class VoicePanel {
           if (!did) this.announce(texts.notDone);
           else if (this.notes.length) {
             // (the words are under the notes already: the line teaches what to say next, the first times)
-            this.tell(filled(events[0].startsWith('@fix') ? texts.fixed : texts.wrote, { notes: this.notes.join(', ') }));
+            this.tell(filled(/^@(?:fix|mark)/.test(events[0]) ? texts.fixed : texts.wrote, { notes: this.notes.join(', ') }));
             // (a note of another octave: the next phrase goes back to the one worked in)
             const { at, octave } = this.writer;
             const stay = at !== octave && sayings(spoken).octaves[octaveSaid(at, spoken) - 1];
@@ -675,14 +768,28 @@ export class VoicePanel {
             // (a phrase longer than the staff, as on a phone: its words are read here)
             if (!seen) this.hint(this.notes.join(' '), false, 4000, tip);
             else if (tip) this.hint(tip, false, 7000);
-          } else if (this.writer.octave !== before) this.announce(filled(texts.octaveNow, octaveEnds(this.writer.octave, spoken)));
-          else if (events[0] === '@undo') this.announce(texts.undone);
+          } else if (events[0].startsWith('@staff:')) this.announce(`${texts.hands[events[0].slice(7) as 'low' | 'high']}. ${filled(texts.octaveNow, octaveEnds(this.writer.octave, spoken))}`);
+          else if (this.writer.octave !== before) this.announce(filled(texts.octaveNow, octaveEnds(this.writer.octave, spoken)));
+          else if (events.at(-1)!.startsWith('@duration:') || (events[0].startsWith('@fix') && !this.notes.length)) {
+            // (its sign lights up: that is what was understood)
+            const sign = this.find('.speech-length');
+            this.announce(filled(texts.lengthNow, { length: sign.textContent ?? '' }));
+            sign.classList.remove('is-new');
+            void sign.offsetWidth;
+            sign.classList.add('is-new');
+          } else if (events[0] === '@undo') this.announce(texts.undone);
           else if (events[0].startsWith('@octave:')) this.announce(filled(texts.octaveNow, octaveEnds(this.writer.octave, spoken)));
-          else if (events[0].startsWith('@goto:')) this.announce(filled(texts.went, { measure: events[0].slice(6) }));
+          else if (events[0].startsWith('@goto:')) this.announce(filled(texts.went, { measure: this.writer.measure }));
+          else if (events[0].startsWith('@voice:')) this.announce(filled(texts.voice, { voice: events[0].slice(7) }));
+          else if (events[0] === '@drop') this.announce(texts.dropped);
+          else if (events[0] === '@flip') this.announce(texts.flipped);
           else if (events[0] === '@up' || events[0] === '@down') this.announce(events[0] === '@up' ? texts.up : texts.down);
         })
         .catch((error: unknown) => console.error('voice:', error))
         .finally(() => {
+          this.staff.sketch(spell, []);
+          // (for whoever measures it: from the end of the voice to the notes in the score, and what the recognizer took of it)
+          if (events.length) performance.measure('voice', { start: since, detail: { times: heard?.times, steps: heard?.steps, helped: this.helps } });
           this.pendingWrites -= 1;
           this.quietSince = this.quietSince && performance.now();
           if (this.waiting.size || this.pendingWrites) return;
@@ -692,8 +799,9 @@ export class VoicePanel {
     }
   }
 
-  /** The words of the notes of the phrase being written. */
+  /** The words of the notes of the phrase being written, and which one it is. */
   private notes: string[] = [];
+  private inking = 0;
 
   // ---- The flight
 
@@ -725,7 +833,7 @@ export class VoicePanel {
 
   private async flight(from: { x: number; y: number; space: number }, to: Landing, duration: number): Promise<void> {
     const seen = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    const head = GLYPHS[duration === 1 ? 'whole' : duration === 2 ? 'half' : 'black'];
+    const head = GLYPHS[headFor(duration)];
     seen.setAttribute('viewBox', `0 -1 ${head.width} 2`);
     seen.setAttribute('class', 'speech-flight');
     seen.setAttribute('aria-hidden', 'true');

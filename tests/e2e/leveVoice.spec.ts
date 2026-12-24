@@ -35,14 +35,14 @@ const quick = (): void => {
     onmessage: ((event: { data: unknown }) => void) | null = null;
     constructor(at: string | URL, options?: WorkerOptions) {
       super();
-      if (options?.name !== 'voice') return new Real(at, options) as never;
+      if (!/^voice/.test(options?.name ?? '')) return new Real(at, options) as never;
     }
     postMessage(message: { type: string; id: number }): void {
       const tell = (data: unknown, after: number): void => void setTimeout(() => this.onmessage?.({ data }), after);
       const text = own.hears;
       if (message.type === 'hear') tell({ type: 'heard', id: message.id, heard: { music: [{ text, score: 0, count: 5 }], free: { text, score: 0, count: 5 } } }, own.takes ?? 50);
       if (message.type !== 'load') return;
-      tell({ type: 'progress', loaded: 9e7, size: 225e6, kept: own.kept }, 50);
+      tell({ type: 'progress', loaded: 45e6, size: 200e6, kept: own.kept }, 50);
       const open = (): void => (own.holds ? void setTimeout(open, 50) : tell({ type: 'ready', threads: 1 }, 50));
       setTimeout(open, 100);
     }
@@ -344,7 +344,7 @@ test('the microphone does not open for a band that was closed, and what is downl
   await page.getByRole('button', { name: 'Concluído' }).click();
   await page.locator('#rail-voice').click();
   await expect(page.locator('#speech')).toHaveAttribute('data-state', 'loading');
-  await expect(page.locator('.speech-count')).toHaveText('90 de 225 MB');
+  await expect(page.locator('.speech-count')).toHaveText('90 de 400 MB');
   expect(await page.evaluate(() => (window as unknown as Say).micOpen())).toBe(false);
   await set({ holds: false });
   await expect(page.locator('#speech')).toHaveAttribute('data-state', 'on');
@@ -382,6 +382,75 @@ test('when it is loud around, the band says to hold the microphone, and says it 
     await expect(told(page)).toHaveText(next);
     await expect(page.locator('.speech-state')).toHaveText('Ouvindo');
   }
+  expect(wrong).toEqual([]);
+  await close();
+});
+
+// Item L26f: the length of the notes, and the rest of the note input
+test('a length said by itself stays for the next notes, and its sign follows the toolbar', async () => {
+  const { page, wrong, close } = await band({}, quick);
+  await start(page);
+  const sign = page.locator('.speech-length');
+  await expect(sign).toHaveText('semínima');
+  const dictate = async (text: string): Promise<void> => {
+    await page.evaluate((one) => void ((window as unknown as Told).hears = one), text);
+    await say(page, 'apaga-isso');
+  };
+  await dictate('semicolcheia');
+  await expect(told(page)).toHaveText('Próximas notas: semicolcheia.');
+  await expect(sign).toHaveText('semicolcheia');
+  await dictate('dó ré mi fá');
+  await expect(status(page)).toContainText('Altura: F4; Duração: Semicolcheia; Voz: 1; Compasso: 1; Batida: 1.75');
+  await dictate('muda para semínima pontuada');
+  await expect(sign).toHaveText('semínima pontuada');
+  // By hand, in the toolbar
+  await page.locator('#notes [data-note="pad-note-8"]').click();
+  await expect(sign).toHaveText('colcheia');
+  await dictate('sol');
+  await expect(status(page)).toContainText('Altura: G4; Duração: Colcheia; Voz: 1; Compasso: 1; Batida: 2');
+  await dictate('não era mínima');
+  await expect(status(page)).toContainText('Altura: G4; Duração: Mínima; Voz: 1; Compasso: 1; Batida: 2');
+  await expect(told(page)).toHaveText('Corrigido: sol');
+  await expect(sign).toHaveText('mínima');
+  // The whole phrase again, as long as it was
+  await dictate('semicolcheias lá si');
+  await dictate('liga essas notas');
+  await expect(told(page)).toHaveText('Corrigido: lá, si');
+  await expect(status(page)).toContainText('Altura: B4; Duração: Semicolcheia; Voz: 1; Compasso: 1; Batida: 4.25');
+  await dictate('apaga a última nota');
+  await expect(status(page)).toContainText('Altura: A4; Duração: Semicolcheia; Voz: 1; Compasso: 1; Batida: 4;');
+  expect(wrong).toEqual([]);
+  await close();
+});
+
+test('each hand of a piano has its staff and its octave, and each voice its notes', async () => {
+  const { page, wrong, close } = await band({}, quick, true);
+  await start(page);
+  const octave = page.locator('.speech-octave');
+  const dictate = async (text: string): Promise<void> => {
+    await page.evaluate((one) => void ((window as unknown as Told).hears = one), text);
+    await say(page, 'apaga-isso');
+  };
+  await dictate('dó ré mi');
+  await expect(status(page)).toContainText('Altura: E4; Duração: Semínima; Voz: 1; Compasso: 1; Batida: 3; Pauta 1');
+  await dictate('mão esquerda');
+  await expect(told(page)).toHaveText('Mão esquerda. As notas vão do dó 2 ao si 2.');
+  await expect(octave).toContainText('dó 2');
+  await dictate('acorde de dó maior');
+  await expect(status(page)).toContainText('Altura: G3; Duração: Semínima; Voz: 1; Compasso: 1; Batida: 1; Pauta 2');
+  await dictate('voz dois');
+  await expect(told(page)).toHaveText('Voz 2');
+  await dictate('sol');
+  await expect(status(page)).toContainText('Voz: 2;');
+  await dictate('voz um');
+  await dictate('vai para o compasso três');
+  await expect(told(page)).toHaveText('No compasso 3');
+  await dictate('dó');
+  await expect(status(page)).toContainText('Altura: C3; Duração: Semínima; Voz: 1; Compasso: 3; Batida: 1; Pauta 2');
+  await dictate('mão direita');
+  await expect(octave).toContainText('dó 3');
+  await dictate('fá');
+  await expect(status(page)).toContainText('Altura: F4; Duração: Semínima; Voz: 1; Compasso: 3; Batida: 1; Pauta 1');
   expect(wrong).toEqual([]);
   await close();
 });

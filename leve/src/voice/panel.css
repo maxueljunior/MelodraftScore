@@ -9,8 +9,8 @@
   --pen: 0.58;
   --mic: 84px;
   --mic-at: 116px;
-  /* The octave's buttons, before the staff */
-  --side: 84px;
+  /* The length of the notes and the octave, before the staff */
+  --side: 168px;
   /* The words of the first use */
   --beside: 408px;
   --level: 0;
@@ -36,17 +36,61 @@
   height: var(--staff-h);
   pointer-events: none;
 }
-/* The octave the notes go to: the higher one up, the lower one down, as on the staff beside it */
-.speech-octave {
+/* What the next notes are: how long, and in which octave */
+.speech-set {
   position: absolute;
   z-index: 1;
   top: calc(var(--staff-h) * var(--middle));
   left: 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
   width: var(--side);
   translate: 0 -50%;
+}
+.speech-length {
+  display: grid;
+  flex: 0 0 50%;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.speech-length i {
+  display: block;
+  height: 56px;
+}
+.speech-length svg {
+  display: block;
+  height: 100%;
+  overflow: visible;
+  fill: currentColor;
+}
+.speech-length b {
+  max-width: 84px;
+  font-size: calc(13px * var(--ui-scale, 1));
+  font-weight: 700;
+  line-height: 1.2;
+}
+/* A length just asked for is fresh ink, and dries */
+.speech-length.is-new i {
+  animation: speech-length 1.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes speech-length {
+  0% {
+    color: var(--sticker);
+    transform: translateY(-6px) scale(1.18);
+  }
+  22%,
+  60% {
+    color: var(--sticker);
+    transform: none;
+  }
+}
+/* The octave the notes go to: the higher one up, the lower one down, as on the staff beside it */
+.speech-octave {
+  display: flex;
+  flex: 0 0 50%;
+  flex-direction: column;
+  align-items: center;
 }
 .speech-octave p {
   display: grid;
@@ -287,7 +331,7 @@
 .speech[data-state='failed'] .speech-load {
   display: grid;
 }
-.speech:is([data-state='intro'], [data-state='loading'], [data-state='failed']) :is(.speech-use, .speech-hint, .speech-octave),
+.speech:is([data-state='intro'], [data-state='loading'], [data-state='failed']) :is(.speech-use, .speech-hint, .speech-set),
 .speech[data-state='loading'] [data-do='again'],
 .speech[data-state='failed'] .speech-meter,
 .speech:is([data-state='loading'], [data-state='failed']) [data-do='help'] {
@@ -390,12 +434,31 @@
     --side: 0px;
   }
   /* (no room beside the staff: in the bar, after the languages, where the pen does not reach) */
-  .speech-octave {
+  .speech-set {
     top: 4px;
     left: calc(var(--hit) * 2 + 6px);
     flex-direction: row-reverse;
+    gap: 4px;
     width: auto;
     translate: none;
+  }
+  .speech-octave {
+    flex: none;
+    flex-direction: row-reverse;
+  }
+  /* (its sign alone; the name is still read aloud) */
+  .speech-length {
+    flex: none;
+  }
+  .speech-length i {
+    height: 34px;
+  }
+  .speech-length b {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
   .speech-octave span {
     display: none;
@@ -515,7 +578,17 @@
     break-inside: avoid;
   }
 }
+/* (the same, in its place) */
+@keyframes speech-length-still {
+  0%,
+  60% {
+    color: var(--sticker);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  .speech-length.is-new i {
+    animation-name: speech-length-still;
+  }
   .speech *,
   .speech-use::before {
     transition: none;

@@ -4,14 +4,16 @@
 //
 // Also imported by the Node tools and the tests: only erasable TypeScript here.
 
-/** What a piece of sound brought: `start` a phrase began; `pause` it may have ended (the sound so far comes along, so that it can
+/** What a piece of sound brought: `start` a phrase began; `more` it goes on, and this is what was said so far; `pause` it may have ended (the sound so far comes along, so that it can
  *  be worked on already); `resume` it had not; `end` it had, `sound` is the phrase and `loud` how loud the voice was; `drop` what
  *  began was no phrase (a knock). `far`: much quieter than the last phrases of the one who dictates, so probably someone else. */
 export type PhraseEvent =
   | { type: 'start' }
   | { type: 'resume' }
   | { type: 'drop' }
-  | { type: 'pause'; sound: Float32Array; far: boolean }
+  | { type: 'more'; sound: Float32Array; far: boolean }
+  /** (`silent`: the seconds since the voice ended) */
+  | { type: 'pause'; sound: Float32Array; far: boolean; silent: number }
   | { type: 'end'; sound: Float32Array; loud: number; far: boolean };
 
 const FRAME = 0.02;
@@ -27,6 +29,8 @@ const BEFORE = frames(0.3);
 const AFTER = frames(0.24);
 const LEAST = frames(0.14);
 const MOST = frames(20);
+/** How often what was said so far is told. */
+const SO_FAR = frames(0.6);
 /** A frame is as loud as the middle one of so many: a knock is shorter than that, a word is not. */
 const WIDE = 5;
 /** The steady noise is the quietest moment of the last seconds. How many times louder than it a voice is, to begin and to go on, and the
@@ -205,8 +209,8 @@ export class Phrases {
     if (this.run >= END || this.frames.length >= MOST) this.close(events);
     else if (!this.paused && this.run >= Math.min(END - 5, PAUSE + this.pauses * MORE) && this.voiced.length >= LEAST) {
       this.paused = true;
-      events.push({ type: 'pause', sound: this.sound(), far: this.far });
-    }
+      events.push({ type: 'pause', sound: this.sound(), far: this.far, silent: this.run * FRAME });
+    } else if (!this.paused && this.lead.length % SO_FAR === 0 && this.voiced.length >= LEAST) events.push({ type: 'more', sound: this.sound(), far: this.far });
   }
 
   /** Someone else was heard first, farther away, and the voice came over it: what it began with tells how loud the room is. */
