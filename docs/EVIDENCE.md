@@ -6652,3 +6652,61 @@ By the note, groups 3 to 6 together (right / printed): quarter 157 / 168, dotted
 homr whole, in its container, before and after, on 13 of these pages (the five photos, four drawn pages, two of the lesson
 book, two photos of old prints): but for the tempo's own element the files are the same, byte by byte (notes, title, composer,
 names). The reading takes 0.4 to 1.7 s of a page's 25 to 120 s; in Chrome on this computer, 0.8 to 1.9 s of about 95 s.
+
+### L36: a dark photo, a shadow, and a page held at an angle (2026-12-24)
+
+The code: `LIGHT`, `AUTOCROP_L36`, `MAIN_L36` and `NUMBERS_L36` in `tools/leve/conversao/servico/homr_patch.py`; what it does and why:
+`docs/LEVE-REGISTRO.md`, L36. Before is homr as of L33 (commit 28b80be), after is the same with L36, both whole, in the
+service's container. Reading / in place: % of the notes right (pitch and length, F1), by `leitores_eval.py`.
+
+What homr gets of each page (turn, straightened, cut) was compared byte for byte on 950 images at hand: 913 are identical, among
+them every clean PDF page, scan, screen photo, page with the other side showing through, name and system page, and the five photos
+of a hymnal. The 37 others were read again: 24 better, 13 the same, 0 worse, by the reading and in place. For the identical pages
+the L31 readings stand (made before L32 and L33: the hymnal's three pages are now 97.5 to 100 in place).
+
+| set | pages | before | after | better / same / worse |
+|---|---|---|---|---|
+| L31, in shadow (made) | 7 | 86.3 / 86.0 | 99.6 / 99.6 | 6 / 1 / 0 |
+| L31, tilted and bent | 12 | 83.1 / 83.1 | 99.7 / 99.7 | 2 / 10 / 0 |
+| L31, lesson 112 varied | 10 | 91.3 / 81.4 | 97.6 / 97.6 | 2 / 8 / 0 |
+| L31, the user's lesson book | 14 | 99.4 / 99.4 | 99.6 / 99.6 | 1 / 13 / 0 |
+| L31, all | 116 | 95.4 | 98.5 | 11 / 105 / 0 |
+| L23m3, held out then, the pages that change | 13 | 37.0 / 37.0 | 94.2 / 86.5 | 8 / 5 / 0 |
+| L23o3, lessons 112 and 119, the pages that change | 6 | 48.1 / 35.7 | 99.9 / 99.9 | 5 / 1 / 0 |
+| made for L36, to find the rule | 26 | 78.6 / 70.7 | 98.3 / 96.8 | 9 / 16 / 1 (98.7 to 97.9) |
+| **made for L36, held out: shadows** | 32 | 87.2 / 83.2 | 99.3 / 98.1 | 7 / 25 / 0 |
+| **held out: 3 to 20 degrees** | 12 | 64.0 / 62.4 | 92.0 / 91.2 | 6 / 6 / 0 |
+| **held out: at an angle and in shadow** | 12 | 84.7 / 82.1 | 98.9 / 98.5 | 3 / 8 / 1 (100 to 99.3) |
+| **held out, all** | 56 | 81.7 / 78.5 | 97.7 / 96.7 | 16 / 39 / 1 |
+
+The held-out group was measured with the rule done. Two changes came after it: the crash below (first measured, that page gave
+nothing: 97.5 / 96.7 for the group), and a cloth's threads no longer counted as staff lines, which changed the decision on none
+of the 56 (the pages made brighter were read again, with the same scores).
+
+No photo really taken in the dark is at hand: the dark ones are good photos darkened by computer. Two real photos have a shadow
+deep enough for the rule (the worst staff at 0.37 and 0.44 of the best one's light): 97.2 and 100 before and after.
+
+How the limits were chosen: with the worst lit staff at 0.45 or more of the best (and that at 125 or more of 255), homr read
+every page at hand as well as without a shadow; under that it began to lose music. Made brighter from 0.6 on, and turned from
+7 degrees on, 13 pages of 89 lost a little (one 82.2 to 47.7 in place). The whole page made flat (0.78), three real photos of the
+lesson book lost: 100 to 32.1 in place, 100 to 98.0, 99.6 to 91.8.
+
+Time (the steps before the models, the best of 3 or 4; this computer, busy):
+
+| photo | Python, before and after | Chrome (Pyodide), before and after |
+|---|---|---|
+| 4032 x 3024, straight | 2.6 and 3.2 s | 3.0 and 5.4 s |
+| 4032 x 3024, in shadow | 0.8 and 1.4 s | 1.3 and 2.8 s |
+| 2832 x 2000, 20 degrees | 0.2 and 1.0 s | 0.7 and 6.5 s |
+| 1600 x 1200, shadow | 0.2 and 0.5 s | 0.5 and 1.3 s |
+
+A page took 29 s in the container before and 34 after (medians of 109 pages read on different hours: mostly the computer's own load).
+The light map takes 63 MB for a moment on a 12 megapixel photo, before the models are loaded.
+
+In Chrome, by the app's window (reading / in place, service and browser): a hand's shadow 95.5 / 95.5 and 95.9 / 95.9; dark all over
+99.2 / 99.2 and 98.9 / 41.9 (one thin bar line lost); 20 degrees 99.2 / 99.2 and 99.1 / 99.1; -18 degrees in shadow, a real
+shadow, and a clean page: the same notes, 100. 87 to 124 s a page.
+
+Also found: homr stopped the whole page with an IndexError in `number_recognition._staff_extent` when a staff's lowest line fell
+below the image cut for it (2 of the 56 held-out pages). Left for L23o4: pages from 7 to 12 degrees which homr's own flattening
+(L23m3) does not hold, 9.5, 58.4 and 84.6% of the notes; turned level, the last two gave 70.9 and 100.

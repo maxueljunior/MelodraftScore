@@ -2,7 +2,7 @@
 # pip installs it (L23m's, L23n's and L23o's are at the end: the page of a photo straightened, the title and composer,
 # where each page begins, how sure homr was of each note; L23w's, the dots of a screen; and L23x's, the parts' names;
 # L27's, how far it is, said as it goes; L23o5's, the staffs of the other side of the sheet; L32's, where a system ends;
-# and L33's, the tempo printed over the first staff):
+# L33's, the tempo printed over the first staff; and L36's, the light on the page, and a page held at an angle):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -2339,6 +2339,193 @@ WRITER_L33 = [
 '''),
 ]
 
+# Item L36 (docs/LEVE-REGISTRO.md, L36): a shadow over the page, or a photo taken in the dark, lost music: homr paints the
+# dark corner of the sheet with the color of the paper, notes and all (_remove_surroundings), and reads nothing, or something
+# else, in a staff the light does not reach. The light on the paper is now evened out before the sheet is cut: each place is
+# made brighter by how dark the paper is there. Only when the staffs show that it is needed (the darkest of them have much less
+# light than the brightest, or all have little): any other page stays as it is, bit by bit. And a page 10 degrees off was
+# taken for one on its side, as neither its staffs' lines nor its stems run straight across the photo or down it: they are
+# now looked for at every angle up to 20 degrees; and a page turned on its side which then has no clefs is looked at as it was.
+MARK_L36 = '# Melodraft L36'
+
+LIGHT = """# Melodraft L36: the light on the page (docs/LEVE-REGISTRO.md, L36)
+LITTLE_LIGHT = 125  # how bright (0 to 255) the paper is at the best lit staff lines, under which the page is dark
+UNEVEN_LIGHT = 0.45  # and at the worst lit ones, of the best lit, under which a shadow loses music
+LIFT_TO = 0.6  # of the best lit: how bright a shadow is made
+NO_PAPER = 0.2  # of the best lit: darker than that is no shadow, but the table or the black border of a scan
+_BRIGHTER = 8  # the most a place is made brighter
+PAINTED_LINES = 0.12  # of the staffs' lines (a table's grain, or the rings of a book, are taken for up to 0.06)
+LEVEL_FROM = 13  # degrees: less than that homr flattens by itself, and as well or better (L23m3)
+
+
+def paper_light(img: NDArray) -> NDArray:
+    \"\"\"How bright the paper is all over the image, without what is printed on it, in a copy 400 pixels tall or wide.\"\"\"
+    height, width = img.shape[:2]
+    scale = min(1.0, 400 / max(height, width))
+    size = (max(1, round(width * scale)), max(1, round(height * scale)))
+    small = cv2.resize(img, size, interpolation=cv2.INTER_AREA).max(axis=2)
+    # (closed, not only dilated: the edge of a shadow stays where it is)
+    return cv2.GaussianBlur(cv2.morphologyEx(small, cv2.MORPH_CLOSE, np.ones((13, 13), np.uint8)), (0, 0), 1.5)
+
+
+def _smaller(img: NDArray) -> NDArray:
+    \"\"\"The image about 1200 pixels wide, where the lines of a staff are 1 to 3 thick.\"\"\"
+    height, width = img.shape[:2]
+    scale = min(1.0, 1200 / min(max(height, width), 2 * min(height, width)))
+    return cv2.resize(img, (max(1, round(width * scale)), max(1, round(height * scale))), interpolation=cv2.INTER_AREA)
+
+
+def _thin_ink(img: NDArray) -> NDArray:
+    \"\"\"What is thin and darker than the paper beside it, in the image made smaller: 0 or 1.\"\"\"
+    gray = cv2.cvtColor(_smaller(img), cv2.COLOR_BGR2GRAY)
+    paper = cv2.morphologyEx(gray, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+    return (paper.astype(np.float32) - gray > 0.15 * paper + 2).astype(np.uint8)
+
+
+def light_on_staffs(img: NDArray, light: NDArray) -> tuple[float, float]:
+    \"\"\"How bright the paper is at the worst and at the best lit of the long thin lines of ink; 0, 0 without any.\"\"\"
+    thin = _thin_ink(img)
+    # (60 long: the threads of a cloth under the sheet are shorter. A page on its side has them the other way)
+    found = [cv2.morphologyEx(thin, cv2.MORPH_OPEN, np.ones(size, np.uint8)) for size in ((1, 60), (60, 1))]
+    lines = max(found, key=np.sum)
+    # (on a page held at an angle they are not found, or hardly: then all the thin ink)
+    y, x = np.nonzero(lines if lines.sum() > 8000 else thin)  # noqa: PLR2004
+    if len(y) < 500:  # noqa: PLR2004
+        return 0.0, 0.0
+    at = light[y * light.shape[0] // thin.shape[0], x * light.shape[1] // thin.shape[1]]
+    best = np.percentile(at, 95)
+    return float(np.percentile(at[at >= NO_PAPER * best], 5)), float(best)
+
+
+def even_light(img: NDArray) -> NDArray:
+    \"\"\"The image brighter when it is dark, or where a shadow lies on it, if there are staffs there; else as it is.\"\"\"
+    light = paper_light(img)
+    worst, best = light_on_staffs(img, light)
+    if best == 0 or (best >= LITTLE_LIGHT and worst >= UNEVEN_LIGHT * best):
+        return img
+    eprint("The light of the page was evened out: from", round(worst), "to", round(best), "on its staffs")
+    height, width = img.shape[:2]
+    # a dark page gets the same light all over; on the others a shadow is only lifted, and what is lit well stays as it is (all
+    # flat, some good photos were read worse)
+    aim = 225 if best < LITTLE_LIGHT else LIFT_TO * best
+    gain = np.clip(aim / np.maximum(light.astype(np.float32), 1), 1, _BRIGHTER)
+    gain = cv2.resize(gain, (width, len(gain)), interpolation=cv2.INTER_LINEAR)
+    result = np.empty_like(img)
+    for top in range(0, height, 256):  # (a photo of 12 megapixels whole would take 300 MB)
+        row = np.clip((np.arange(top, min(height, top + 256)) + 0.5) * len(gain) / height - 0.5, 0, len(gain) - 1)
+        above = np.minimum(row.astype(int), max(0, len(gain) - 2))
+        part = (row - above).astype(np.float32)[:, None]
+        by = gain[above] * (1 - part) + gain[np.minimum(above + 1, len(gain) - 1)] * part
+        result[top : top + 256] = np.minimum(img[top : top + 256] * by[:, :, None] + 0.5, 255).astype(np.uint8)
+    return result
+
+
+def staff_lines(img: NDArray) -> tuple[bool, int]:
+    \"\"\"Whether the long thin lines of ink (the staffs') go down the image and not across it, and how many degrees the image
+    has to turn, counterclockwise and up to about 20, for them to be straight.\"\"\"
+    gray = cv2.cvtColor(even_light(img), cv2.COLOR_BGR2GRAY)
+    ink = (cv2.blur(gray, (15, 15)).astype(np.int16) - gray > 10).astype(np.uint8)
+    height, width = ink.shape
+
+    def look(angle: int) -> tuple[int, int]:
+        turn = cv2.getRotationMatrix2D((width / 2, height / 2), angle, 1)
+        turned = (cv2.warpAffine(ink * 255, turn, (width, height)) > 100).astype(np.uint8) if angle else ink  # noqa: PLR2004
+        return tuple(int(cv2.morphologyEx(turned, cv2.MORPH_OPEN, np.ones(s, np.uint8)).sum()) for s in ((1, 40), (40, 1)))
+
+    across, down = look(0)
+    if max(across, down) >= max(0.15 * ink.sum(), 2 * min(across, down)):  # (most pages are straight, and it is plain)
+        return down > across, 0
+    seen = {angle: look(angle) for angle in range(-20, 21, 4)}
+    runs_down = max(down for _, down in seen.values()) > max(across for across, _ in seen.values())
+    best = max(seen, key=lambda angle: seen[angle][runs_down])
+    # the lines are found as well a few degrees to each side of their own angle: the middle of that
+    near = {angle: (seen.get(angle) or look(angle))[runs_down] for angle in range(best - 4, best + 5)}
+    return runs_down, round(np.mean([angle for angle, much in near.items() if much >= 0.5 * max(near.values())]))
+
+
+def level_page(img: NDArray) -> tuple[NDArray, Callable[[tuple[float, float]], tuple[float, float]]]:
+    \"\"\"A page held at an angle, whose edges are not in the photo, turned until its staffs are level (or upright, on its
+    side), and the mapping of its points back into the photo; the photo as it is when they are not far from it.\"\"\"
+    height, width = img.shape[:2]
+    angle = staff_lines(_smaller(img))[1]
+    if abs(angle) < LEVEL_FROM:
+        return img, lambda point: point
+    eprint("The page is turned by", angle, "degrees")
+    matrix = cv2.getRotationMatrix2D((width / 2, height / 2), angle, 1)
+    cos, sin = abs(matrix[0, 0]), abs(matrix[0, 1])
+    wide, tall = round(width * cos + height * sin), round(width * sin + height * cos)
+    matrix[:, 2] += (wide - width) / 2, (tall - height) / 2
+    paper = [float(v) for v in np.median(img[::8, ::8].reshape(-1, 3), axis=0)]
+    page = cv2.warpAffine(img, matrix, (wide, tall), flags=cv2.INTER_CUBIC, borderValue=paper)
+    back = cv2.invertAffineTransform(matrix)
+
+    def mapping(point: tuple[float, float]) -> tuple[float, float]:
+        x, y = back @ np.array([point[0], point[1], 1.0])
+        return float(x), float(y)
+
+    return page, mapping
+
+
+def paints_music(before: NDArray, after: NDArray) -> bool:
+    \"\"\"Whether what was painted over as not being the sheet, but the table beside it, has staffs on it.\"\"\"
+    painted = (before != after).any(axis=2)
+    if not painted.any():
+        return False
+    lines = cv2.morphologyEx(_thin_ink(before), cv2.MORPH_OPEN, np.ones((1, 25), np.uint8))
+    under = cv2.resize(painted.astype(np.uint8), (lines.shape[1], lines.shape[0]), interpolation=cv2.INTER_NEAREST)
+    return bool((lines & under).sum() > PAINTED_LINES * lines.sum())
+
+
+"""
+
+AUTOCROP_L36 = [
+    ('# Melodraft L23o3: which way up the page is (docs/LEVE-REGISTRO.md, L23o3)\n',
+     LIGHT + '# Melodraft L23o3: which way up the page is (docs/LEVE-REGISTRO.md, L23o3)\n'),
+    ('''    quad = find_page(img)
+    if quad is None:
+        return img, lambda point: point
+''', '''    quad = find_page(img)
+    if quad is None:
+        return level_page(img)  # Melodraft L36
+'''),
+    ('''    gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+    ink = (cv2.blur(gray, (15, 15)).astype(np.int16) - gray > 10).astype(np.uint8)
+    across = int(cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((1, 40), np.uint8)).sum())
+    down = int(cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((40, 1), np.uint8)).sum())
+    return down > 1.15 * across
+''', '    return staff_lines(small)[0]  # Melodraft L36\n'),
+    ('''    Same as autocrop, but also returns the top left corner of the crop in img.
+    """
+''', '''    Same as autocrop, but also returns the top left corner of the crop in img.
+    """
+    img = even_light(img)  # Melodraft L36
+'''),
+    ('    return _remove_surroundings(crop, big_contour - (x, y), paper), (x, y)  # type: ignore\n',
+     '    clean = _remove_surroundings(crop, big_contour - (x, y), paper)  # type: ignore\n'
+     '    if paints_music(crop, clean):  # Melodraft L36: that is not where the sheet is\n        return img, (0, 0)\n'
+     '    return clean, (x, y)\n'),
+]
+
+MAIN_L36 = [
+    ('''    if found[best] is None and side:  # (not a page on its side after all)
+        best = 0
+        look(0)
+''', '''    if best == side and side and share < 0.5:  # Melodraft L36: perhaps not a page on its side after all
+        as_sent = look(0)
+        eprint("As it was sent, the share with a clef is", round(as_sent, 2))
+        if found[best] is None or as_sent >= max(0.5, share + 0.25):
+            best = 0
+'''),
+]
+
+# On a page at an angle, homr can put a staff's lowest line below the image it cut for that staff: the numbers' reader then
+# stopped the whole page (IndexError).
+NUMBERS_L36 = [
+    ('    rows = [round(lines.top + i * lines.unit) for i in range(5)]\n',
+     '    rows = [round(lines.top + i * lines.unit) for i in range(5)]  # Melodraft L36: the ones in the image\n'
+     '    rows = [row for row in rows if 0 <= row < len(binary)]\n'),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order
 STEPS = [
     ('staff_parsing.py', 'def _assign_parts_by_clef(', REPLACEMENTS),
@@ -2378,6 +2565,9 @@ STEPS = [
     ('music_xml/model.py', MARK_L33, MODEL_L33),
     ('music_xml/writer.py', MARK_L33, WRITER_L33),
     ('music_xml_generator.py', MARK_L33, MUSIC_XML_L33),
+    ('autocrop.py', MARK_L36, AUTOCROP_L36),
+    ('main.py', MARK_L36, MAIN_L36),
+    ('number_recognition.py', MARK_L36, NUMBERS_L36),
 ]
 
 

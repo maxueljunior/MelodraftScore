@@ -34,7 +34,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dns from 'node:dns/promises';
-import { SITE as PUBLIC } from './deploy.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../../../..');
@@ -47,6 +46,7 @@ const coolify = () => Object.fromEntries(fs.readFileSync(path.join(os.homedir(),
     .split(/\r?\n/).filter(l => l.includes('=') && !l.startsWith('#')).map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
 const vpsAddress = async () => (await dns.lookup(new URL(coolify().COOLIFY_URL).hostname, { family: 4 })).address;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const PUBLIC = 'https://converter.melodraft.com'; // the one on the VPS, in reserve (docs/CONVERSOR.md)
 const SITE = process.env.PROVA_SITE || PUBLIC;
 const local = SITE !== PUBLIC;
 const UA = { ...(local ? { 'x-forwarded-for': '173.245.48.1', 'cf-connecting-ip': '203.0.113.1' } : {}), 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0 Safari/537.36' };

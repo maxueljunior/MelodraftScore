@@ -2,18 +2,17 @@
 // Transkun and the probe (conversaoFake.mjs): the line of one conversion at a time and the place each one sees, the limits
 // of MuseScore and of the VPS, the limits per address and per day, the files deleted after, who may call it (Cloudflare,
 // the app's origins). The real programs and the same notes as L23a were proved on the VPS (docs/LEVE-REGISTRO.md, L23b).
-import { execFile, spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseAst } from 'vite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { addressKeyer, addressPrefix, clientAddress, deviceKeyer } from '../../tools/leve/conversao/servico/address.mjs';
 import { settings } from '../../tools/leve/conversao/servico/config.mjs';
-import { inlineDockerfile } from '../../tools/leve/conversao/servico/deploy.mjs';
+import { imageFiles } from '../../tools/leve/conversao/servico/image.mjs';
 import { feedbackRecord } from '../../tools/leve/conversao/servico/feedback.mjs';
 import { checkFiles, contentDisposition, fileType, parseMultipart, resultName } from '../../tools/leve/conversao/servico/files.mjs';
 import { Jobs, LANES, type Job } from '../../tools/leve/conversao/servico/queue.mjs';
@@ -1100,50 +1099,18 @@ describe('the sums of each day (item L28b)', { timeout: 30_000 }, () => {
   });
 });
 
-describe('the image Coolify builds', () => {
-  it('carries every file the Dockerfile copies, unchanged but for the comments of the programs', () => {
-    const text = inlineDockerfile();
+describe('the image GitHub builds', () => {
+  it('has every file of the service, and homr changed before anything runs it', () => {
     const dir = 'tools/leve/conversao/servico';
+    const text = fs.readFileSync(path.join(dir, 'Dockerfile'), 'utf8').replace(/\r\n/g, '\n');
     const names = ['homr.txt', 'transkun.txt', 'mt3.txt', 'basicpitch.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs',
-      'queue.mjs', 'feedback.mjs', 'feedbackFiles.mjs', 'totals.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py', 'audio_in.py', 'confidence.py'];
-    // The files of each packed line (L23t; with Brotli since L23x), by where they go: the tar read back, block by block
-    const packed = new Map<string, { body: string; mode: string }>();
-    for (const [, data, program, to] of text.matchAll(/echo '([!#(-;=-[\]-|]+)' \| node -e "([^"$`\\]+)" \| tar -x --no-same-owner -C (\S+\/)$/gm)) {
-      const tar = spawnSync(process.execPath, ['-e', program], { input: data + '\n', maxBuffer: 1 << 24 }).stdout; // (by the image's own program, L33)
-      const str = (from: number, size: number) => tar.subarray(from, from + size).toString('latin1').replace(/\0.*$/s, '');
-      for (let at = 0; tar[at];) {
-        const size = parseInt(str(at + 124, 12), 8);
-        const sum = tar.subarray(at, at + 512).reduce((s, b, i) => s + (i >= 148 && i < 156 ? 32 : b), 0);
-        expect(parseInt(str(at + 148, 8), 8)).toBe(sum);
-        packed.set(to + str(at, 100), { body: tar.subarray(at + 512, at + 512 + size).toString('utf8'), mode: str(at + 100, 8) });
-        at += 512 + Math.ceil(size / 512) * 512;
-      }
-    }
-    const programs: [string, string][] = [];
-    for (const name of names) {
-      const file = fs.readFileSync(path.join(dir, name), 'utf8').replace(/\r\n/g, '\n');
-      const found = packed.get('/app/' + name) ?? packed.get('/tmp/' + name);
-      let body = found?.body;
-      if (body === undefined) {
-        const end = 'L23B_END_OF_' + name.replace(/\W/g, '_').toUpperCase();
-        const start = text.indexOf(`<<"${end}"`);
-        expect(start, name).toBeGreaterThan(0);
-        body = text.slice(text.indexOf('\n', start) + 1, text.indexOf('\n' + end + '\n', start) + 1);
-      }
-      if (name.endsWith('.py')) programs.push([body, file]); // L23o6
-      else if (name.endsWith('.mjs')) { // L30: the same program, wherever each thing is in it
-        const read = (code: string) => JSON.stringify(parseAst(code), (key, value) => (key === 'start' || key === 'end' ? undefined : value));
-        expect(read(body) === read(file), name).toBe(true);
-      } else expect(body, name).toBe(file);
-    }
-    // the same programs, as Python reads them
-    const same = 'import ast, json, sys; print(json.dumps([ast.dump(ast.parse(a)) == ast.dump(ast.parse(b)) for a, b in json.load(sys.stdin)]))';
-    const answer = spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-X', 'utf8', '-c', same], { input: JSON.stringify(programs), encoding: 'utf8' });
-    if (!answer.error) expect(JSON.parse(answer.stdout)).toEqual(programs.map(() => true)); // (a computer without Python skips it)
-    expect(programs.length).toBe(9);
-    // run-engine.sh keeps its mode when packed
-    expect(packed.get('/app/run-engine.sh')?.mode).toBe('0000755');
-    expect(text).not.toMatch(/^COPY (?!--from|--chmod=\S+ <<|<<).*\/app\/$/m);
+      'queue.mjs', 'feedback.mjs', 'feedbackFiles.mjs', 'totals.mjs', 'progress.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py', 'audio_in.py', 'confidence.py'];
+    // what image.mjs sends to GitHub: these, the Dockerfile and the workflow, and nothing else
+    expect(imageFiles().sort()).toEqual(['.github/workflows/converter-image.yml', ...['Dockerfile', ...names].map((n) => `${dir}/${n}`)].sort());
+    // every module a program of the image takes from beside it is in the image too
+    for (const name of names.filter((n) => n.endsWith('.mjs')))
+      for (const [, other] of fs.readFileSync(path.join(dir, name), 'utf8').matchAll(/from '\.\/([^']+)'/g)) expect(names, name).toContain(other);
+    expect(text).toMatch(/^COPY --chmod=755 run-engine\.sh \/app\/$/m);
     // L23d: homr is changed right after pip installs it, before anything runs it
     expect(text).toMatch(/pip install --no-cache-dir -r \/tmp\/homr\.txt \\\n\s+&& \/opt\/homr\/bin\/python -I \/tmp\/homr_patch\.py &&/);
     // L23t: the temporary files of a program (MT3 writes the whole audio in one) go in the job's folder, which is deleted
@@ -1153,7 +1120,5 @@ describe('the image Coolify builds', () => {
     expect(engine).toMatch(/-Djava\.io\.tmpdir=\$dir\/tmp/);
     for (const name of names.filter((n) => n.endsWith('.py') && n !== 'audio_in.py')) expect(fs.readFileSync(path.join(dir, name), 'utf8'), name).not.toMatch(/['"]ffmpeg['"]/);
     expect(text).toMatch(/^ENTRYPOINT \["tini", "--"\]$/m);
-    // Coolify sends it in one command line, which takes up to 128 KB
-    expect(Buffer.from(text).toString('base64').length).toBeLessThan(120_000);
   });
 });

@@ -26,11 +26,16 @@ def detect(path, config):
 names = {'np': np, 'NDArray': np.ndarray, 'SingleStaffs': object, 'ProcessingConfig': object, 'NoStaffDetectedError': NoStaffs,
          'eprint': lambda *a: None, 'cv2': types.SimpleNamespace(imread=lambda path: np.zeros((400, 300, 3), np.uint8)), 'detect_single_staffs': detect}
 exec(homr_patch.TURN, names)
-exec(homr_patch.UPRIGHT, names)
+upright = homr_patch.UPRIGHT
+for before, after in homr_patch.MAIN_L36: # (item L36)
+    assert upright.count(before) == 1
+    upright = upright.replace(before, after)
+exec(upright, names)
 out = {}
 for name, down, pages in (
     ('upright', False, {0: 'bbb'}), ('over', False, {0: 'e-e', 2: 'bbb'}), ('nothing', False, {2: 'bb'}), ('cut', False, {0: '---', 2: '---'}),
-    ('half', False, {0: 'b-', 2: 'bb'}), ('side', True, {1: 'bb'}), ('other side', True, {1: 'ee', 3: 'bb'}), ('not a side', True, {0: 'b'}), ('none', False, {}),
+    ('half', False, {0: 'b-', 2: 'bb'}), ('side', True, {1: 'bb'}), ('other side', True, {1: 'ee', 3: 'bb'}), ('not a side', True, {0: 'b'}),
+    ('tilted', True, {0: 'bbb', 1: '--', 3: '-'}), ('side, cut', True, {0: '-', 1: '---', 3: '--'}), ('none', False, {}),
 ):
     seen = []
     names['lines_run_down'] = lambda image: down
@@ -68,6 +73,9 @@ describe.skipIf(missing)('a photo that is not upright', () => {
       side: [[1, 400, 300], [1]],
       'other side': [[3, 400, 300], [1, 3]],
       'not a side': [[0, 400, 300], [1, 3, 0]],
+      // a page at an angle, taken for one on its side: a few false staffs there, and the real ones as it was sent (L36)
+      tilted: [[0, 400, 300], [1, 3, 0]],
+      'side, cut': [[1, 400, 300], [1, 3, 0]],
       none: [null, [0, 2]],
     });
   });

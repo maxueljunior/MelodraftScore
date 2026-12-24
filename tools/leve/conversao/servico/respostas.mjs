@@ -1,6 +1,6 @@
 // Item L23g: reads what people wrote after rating a converted score "Bad" (feedback.mjs), from the service's public
 // addresses (the one in use and the one before, kept in reserve: docs/CONVERSOR.md), with the token of the service. The token is FEEDBACK_TOKEN in ~/.config/notavia/conversao.env (outside the
-// repository, never committed), the same value deploy.mjs gave the service (--env FEEDBACK_TOKEN=...).
+// repository, never committed), the same value as the service's.
 // Item L30: who also sent the file has a code and the files' names under the words (feedbackFiles.mjs).
 //
 //   node tools/leve/conversao/servico/respostas.mjs                    each record, the newest last
@@ -17,7 +17,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { settings } from './config.mjs';
-import { SITE as BEFORE } from './deploy.mjs';
 import { CODE_ONLY, FILE_NAME } from './feedbackFiles.mjs';
 
 const args = process.argv.slice(2);
@@ -30,7 +29,7 @@ if (!token) {
     console.error(`FEEDBACK_TOKEN is missing in ${file}`);
     process.exit(1);
 }
-const sites = after('--site') ? [after('--site')] : ['https://convert.melodraft.com', BEFORE];
+const sites = after('--site') ? [after('--site')] : ['https://convert.melodraft.com', 'https://converter.melodraft.com'];
 const ask = (url, method = 'GET') => fetch(url, { method, headers: { Authorization: 'Bearer ' + token } }).catch((e) => e);
 const why = async (r) => (r.status ? `${r.status} ${(await r.text()).slice(0, 300)}` : r.message);
 
