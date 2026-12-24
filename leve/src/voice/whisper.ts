@@ -86,7 +86,8 @@ export interface Options {
   hint?: boolean;
   /** The phrases of a lighter model, as pieces, the likeliest first. They are read all at once, and this one searches from them. */
   drafts?: number[][] | Promise<number[][]>;
-  /** The names of the instruments in the score (`namesIn`): where one of them sounds much like another word, it is what was meant. */
+  /** The names of the instruments in the score (`namesIn`): where one of them sounds much like another word, it is what was meant.
+   *  (Left out: not known.) */
   played?: readonly string[];
   /** Asked before each step: whether nobody waits for the answer any more. */
   stop?: () => boolean;
@@ -115,7 +116,8 @@ const RARE = {
   loses: 4,
 };
 /** The name of an instrument that is in the score gains this much, and one that is not loses this much, as nobody goes where nothing is
- *  ("baixo" and "bass" are said of octaves and clefs too). */
+ *  ("baixo" and "bass" are said of octaves and clefs too). It loses it from its first piece that is of no other word: there are many names, and
+ *  until their end they took the places of the notes in the search (of 618 recordings of notes, one in a hundred was lost for it). */
 const PLAYED = { here: 2, elsewhere: 5, others: /^(?:baixo|bass)$/ };
 /** A longer run is a slip of the model's, unless what it writes by itself is as like it as this (0 to 1). */
 const ALIKE = 0.5;
@@ -128,6 +130,8 @@ const PARTED = 6;
 interface Node {
   next: Map<number, Node>;
   word: string | null;
+  /** The instruments it may be, where it can be nothing else. */
+  names: string[] | null;
 }
 interface Beam {
   score: number;
@@ -258,18 +262,23 @@ export class Whisper {
     const key = `${lang} ${states}`;
     let root = this.trees.get(key);
     if (!root) {
-      root = { next: new Map(), word: null };
+      root = { next: new Map(), word: null, names: null };
       for (const word of this.grammar(lang).allowed(states)) {
         for (const ids of this.pieces.words[lang][word]) {
           let node = root;
           for (const id of ids) {
             let under = node.next.get(id);
-            if (!under) node.next.set(id, (under = { next: new Map(), word: null }));
+            if (!under) node.next.set(id, (under = { next: new Map(), word: null, names: null }));
             node = under;
           }
           node.word = word;
         }
       }
+      const name = (node: Node): string[] | null => {
+        const all = [node.word ? (node.word in INSTRUMENTS[lang] ? [node.word] : null) : [], ...[...node.next.values()].map(name)];
+        return (node.names = all.some((one) => !one) ? null : all.flatMap((one) => one!));
+      };
+      name(root);
       this.trees.set(key, root);
     }
     return root;
@@ -280,7 +289,7 @@ export class Whisper {
    * @returns null when `stop` said so
    */
   async hear(audio: Float32Array, lang: VoiceLang, options: Options = {}): Promise<Heard | null> {
-    const { beams: width = 8, lead = 99, tail = 1, stride = 20, grade = 4, margin = 6, hint = true, drafts: awaited = [], played = [], stop } = options;
+    const { beams: width = 8, lead = 99, tail = 1, stride = 20, grade = 4, margin = 6, hint = true, drafts: awaited = [], played, stop } = options;
     const { runtime, layers, heads, pieces } = this;
     const { Tensor } = runtime;
     const began = performance.now();
@@ -391,6 +400,9 @@ export class Whisper {
       });
     };
 
+    /** What a hypothesis loses for being in the middle of the name of an instrument that is not in the score. */
+    const absent = (node: Node | null): number =>
+      played && node?.names?.every((name) => !played.includes(name) && !PLAYED.others.test(name)) ? -PLAYED.elsewhere : 0;
     const grammar = this.grammar(lang);
     const longest = 60;
     let worked = 0;
@@ -427,7 +439,10 @@ export class Whisper {
         for (const beam of beams) {
           const { logs: row, total: sum } = known.get(beam.ids.join())!;
           const total = beam.score - sum;
-          if (beam.node) for (const [piece, under] of beam.node.next) grown.push({ ...beam, score: total + row[piece], node: under, comma: false, from: beam.ids, piece });
+          for (const [piece, under] of beam.node?.next ?? []) {
+            const help = absent(under) - absent(beam.node);
+            grown.push({ ...beam, score: total + help + row[piece], helped: beam.helped + help, node: under, comma: false, from: beam.ids, piece });
+          }
           const word = beam.node?.word ?? null;
           if (beam.node && !word) continue;
           const after = word ? grammar.after(beam.states, word) : beam.states;
@@ -435,11 +450,12 @@ export class Whisper {
           const last = word ?? beam.last;
           const words = word ? `${beam.words} ${word}` : beam.words;
           const run = !word ? beam.run : word === beam.last ? beam.run + 1 : 1;
-          const named = word && played.length && word in INSTRUMENTS[lang] ? (played.includes(word) ? PLAYED.here : PLAYED.others.test(word) ? 0 : -PLAYED.elsewhere) : 0;
+          const named = word && played && word in INSTRUMENTS[lang] ? (played.includes(word) ? PLAYED.here : PLAYED.others.test(word) ? 0 : -PLAYED.elsewhere - absent(beam.node)) : 0;
           const help = named || (word && run > 1 && run <= RUN.helped && isNote(word, lang) ? AGAIN : word && RARE.words.test(words) ? -RARE.loses : 0);
           const helped = beam.helped + help;
           const grow = (piece: number, node: Node | null, states: States, comma: boolean): void => {
-            grown.push({ score: total + help + row[piece], ids: beam.ids, node, states, comma, words, last, run, helped, from: beam.ids, piece });
+            const less = absent(node);
+            grown.push({ score: total + help + less + row[piece], ids: beam.ids, node, states, comma, words, last, run, helped: helped + less, from: beam.ids, piece });
           };
           for (const [piece, under] of this.tree(lang, after).next) grow(piece, under, after, false);
           if (word) for (const piece of pieces.breaks) grow(piece, null, after, piece === pieces.breaks[0]);
