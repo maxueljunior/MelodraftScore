@@ -6490,3 +6490,81 @@ builds in turns, 9 starts of each, to the app running:
 The guard's script inside the page gives the antivirus no more to do. Its processor time for each page, medians of 9 with
 the computer quiet: 78 ms for the page before and 62 with the script added to it, 47 for the page after and 78 with the
 script taken out.
+
+### L31: copista against homr (2026-12-23)
+
+Two readers of the same 116 pages, against the same references, with the same count (`tools/leve/conversao/leitores_eval.py`):
+homr 1.0.0 with today's `homr_patch.py`, and copista 1.3.4 (`copisteria` commit `9d7583ff`, weights `copista-28m`
+`44464d11`), in containers without a network. "Reading" is the F1 of the notes (pitch and length) wherever the reader put
+them, each note read counted once; "in place", `evalxml.py`'s, with every measure at its own number. "Bad" is under 60, by the
+reading and by the aligned measures (L23o3). The last columns: pages with the clefs, the key, the meter (of those that print one) and the system right.
+
+| set | pages | homr, reading / in place | copista, homr's prepared page | copista, the photo as it is (pages) | copista better, same, worse | bad: homr | bad: copista | homr: clefs, keys, meter, system | copista |
+|---|---|---|---|---|---|---|---|---|---|
+| Clean PDF | 20 | 97.8 / 97.8 | 97.6 / 94.1 | 96.9 / 93.4 (20) | 5, 2, 13 | 0 / 0 | 0 / 0 | 20, 19, 10 of 11, 20 | 20, 18, 10 of 11, 20 |
+| PDF made to look scanned | 12 | 96.9 / 96.9 | 90.7 / 70.9 | 91.9 / 69.9 (12) | 3, 0, 9 | 0 / 0 | 1 / 1 | 12, 12, 6 of 6, 12 | 9, 9, 5 of 6, 8 |
+| Scan | 7 | 98.8 / 98.8 | 96.5 / 95.2 | 95.9 / 94.1 (5) | 0, 0, 7 | 0 / 0 | 0 / 0 | 7, 7, 2 of 2, 7 | 7, 7, 2 of 2, 7 |
+| Photo | 7 | 99.7 / 99.7 | 97.4 / 77.3 | 97.3 / 74.7 (7) | 0, 1, 6 | 0 / 0 | 0 / 0 | 7, 7, 2 of 2, 7 | 3, 3, 2 of 2, 3 |
+| Photo, the user's lesson book | 14 | 99.4 / 99.4 | 90.8 / 54.7 | 60.7 / 25.6 (12) | 1, 1, 12 | 0 / 0 | 0 / 4 | 14, 14, 14 of 14, 14 | 7, 5, 12 of 14, 6 |
+| Photo, the user's two hymn books | 5 | 99.3 / 48.5 | 86.8 / 45.5 | 69.2 / 41.6 (5) | 0, 0, 5 | 0 / 3 | 0 / 1 | 2, 2, 5 of 5, 2 | 0, 0, 5 of 5, 0 |
+| Photo of a screen (2 real) | 22 | 97.8 / 97.8 | 96.4 / 88.8 | 96.7 / 80.8 (5) | 6, 1, 15 | 0 / 0 | 0 / 0 | 22, 22, 8 of 8, 22 | 22, 19, 7 of 8, 22 |
+| In shadow (simulated) | 7 | 86.3 / 86.0 | 95.0 / 77.5 | 97.7 / 83.8 (7) | 6, 0, 1 | 0 / 0 | 0 / 0 | 7, 7, 2 of 2, 5 | 4, 4, 2 of 2, 4 |
+| Bent or tilted (simulated) | 12 | 83.1 / 83.1 | 77.3 / 62.1 | 57.4 / 18.0 (3) | 0, 2, 10 | 2 / 2 | 2 / 2 | 10, 10, 3 of 4, 10 | 6, 6, 3 of 4, 6 |
+| One photo, 10 ways (simulated) | 10 | 91.3 / 81.5 | 77.7 / 33.8 | 68.6 / 17.3 (10) | 1, 0, 9 | 1 / 1 | 1 / 3 | 10, 9, 9 of 10, 9 | 6, 6, 10 of 10, 4 |
+| All | 116 | 95.4 / 92.3 | 91.3 / 73.4 | 84.9 / 63.2 (86) | 22, 7, 87 | 3 / 6 | 4 / 11 | 111, 109, 61 of 64, 108 | 84, 77, 58 of 64, 80 |
+
+On the 86 pages read both ways homr has 96.6 / 92.5 and copista, prepared, 92.1 / 71.3. The lesson book's photos have EXIF
+turns: copista's runner applies them; its own command doesn't.
+
+**A probe of homr's own repair** (15 pages; the light evened before homr begins, and no turning on its side; reading / in place):
+
+| pages | homr | homr, light evened | copista |
+|---|---|---|---|
+| the 7 in shadow | 86.3 / 86.0 | 99.7 / 99.7 | 95.0 / 77.5 |
+| the lesson page made 35% as bright | 38.9 / 8.2 | 100 / 100 | 94.6 / 43.7 |
+| the same with a hard shadow | 97.6 / 29.9 | 99.1 / 99.1 | 77.7 / 6.0 |
+| the same, shaken | 82.7 / 82.7 | 82.7 / 82.7 | 50.6 / 28.3 |
+| the 2 pages at 10 degrees which give 0 | 0 / 0 | 99.2 / 99.2 | 0 / 0 |
+| 2 good photos, 1 hymn page | 99.5 / 99.5 | 99.5 / 99.5 | 89.9 / 51.4 |
+
+The evening: the paper's brightness (the largest of the three channels at 400 pixels, dilated by 13, blurred by 8), and a gain of
+225 over it, from 1 to 6; only where its 95th percentile is under 150 or its 10th under 55% of that.
+
+**Both together**, rules written on the first 44 pages and measured on the other 72 (notes right, F1 over each group's notes):
+
+| rule | clean PDF, 8 pages which made it | clean PDF, 12 others | all the 72 others |
+|---|---|---|---|
+| homr alone | 97.70 | 97.12 | 94.34 |
+| homr's measure doesn't add up and copista's does: copista's | 98.80 | 97.12 (never used) | 94.91 (the dark pages) |
+| the best choice of each measure, knowing the answer | 99.75 | 99.40 | 96.80 |
+
+**Copista as a check on homr:** measures of a staff which homr has wrong and right, and how many of each are pointed at.
+
+| pages | wrong: all, copista differs, ring under 800 | right: all, copista differs, ring under 800 |
+|---|---|---|
+| clean PDF, 20 | 24, 22, 9 | 603, 47, 39 |
+| screen, 22 | 30, 29, 20 | 710, 52, 75 |
+| scans and PDFs made to look scanned, 19 | 35, 34, 18 | 740, 82, 53 |
+| real photos, 26 | 28, 25, 16 | 1481, 377, 107 |
+| simulated photos, 29 | 85, 80, 67 | 1117, 250, 144 |
+
+**Marks in the right measure** (right / printed / written; 20 clean PDFs, then 22 screens):
+
+| | homr | copista | homr, screen | copista, screen |
+|---|---|---|---|---|
+| dynamics | 76 / 128 / 89 | 115 / 128 / 126 | 31 / 175 / 63 | 146 / 175 / 173 |
+| hairpins | 0 / 85 / 0 | 83 / 85 / 84 | 0 / 98 / 0 | 97 / 98 / 97 |
+| articulations | 53 / 99 / 56 | 95 / 99 / 95 | 119 / 188 / 120 | 180 / 188 / 180 |
+| slurs | 83 / 84 / 94 | 81 / 84 / 93 | 32 / 32 / 37 | 30 / 32 / 44 |
+
+**Time and memory** (a container with 7.5 processors as in `compose.yml`, 4 GB and 2 threads; a process per page, nothing else
+running; six pages: two PDFs, two photos, one of the lesson book, one hymn page): homr 27.0 to 43.5 s, mean 32.9, peak 1399 to
+1426 MB; copista 28m 29.6 to 45.1 s, mean 39.7, peak 1151 to 1278 MB; copista 2m 11.1 to 13.3 s, mean 12.0, peak 616 to 686 MB.
+On five of the six (the sixth lies on its side for copista's own command) the 2m reads 98.3, 93.1, 96.7, 92.9 and 79.0; the 28m
+98.3, 96.1, 97.4, 98.6 and 83.2; homr 100, 100, 99.3, 100 and 100.
+
+**The independent check** (another agent, its own parser and scorer, the first 44 pages; reading, homr / copista prepared /
+copista as it is): 98.2 / 92.4 / 84.4, against 98.4 / 92.2 / 84.7 here, and the same in place within 0.8 on every page. It found
+that the scorer's first version counted a note read twice (for two staves, or for a repeat), mostly in copista's favor, and six
+printed notes missing from the references of two pages; both are mended in the numbers above. In about 40 places where a
+reader and the reference differ, looked at on the page, and in two whole systems of each hymn book, the reference was right.
