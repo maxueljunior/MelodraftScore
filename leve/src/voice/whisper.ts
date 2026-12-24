@@ -61,7 +61,7 @@ export interface Heard {
   rows: number;
   /** And how many times it was run. */
   steps: number;
-  /** As pieces, the phrase heard, the next likeliest ones and last the free writing: drafts for a better model. */
+  /** As pieces, the phrase heard and the next likeliest ones: drafts for a better model. */
   drafts: number[][];
 }
 
@@ -83,18 +83,20 @@ export interface Options {
   margin?: number;
   /** Whether to tell Whisper beforehand that music is dictated. */
   hint?: boolean;
-  /** What a lighter model heard: its phrases, as pieces, and last what it writes with no rule. They are read all at once, and most often one of
-   *  them is right. */
+  /** The phrases of a lighter model, as pieces, the likeliest first. They are read all at once, and this one searches from them. */
   drafts?: number[][] | Promise<number[][]>;
   /** Asked before each step: whether nobody waits for the answer any more. */
   stop?: () => boolean;
 }
 
 /** How many phrases a lighter model gives a better one to choose from. */
-const DRAFTS = 20;
-/** As likely as this by piece, a phrase is music whatever would be written freely: three in four dictated ones are, and one in 300 recordings
- *  of talk (tools/leve/voz). */
-const SURE = -0.6;
+const DRAFTS = 10;
+/** As likely as this by piece, what was found from the drafts is what was said, and music whatever would be written freely: of 450
+ *  recordings (tools/leve/voz) nearly half were, for one note lost. */
+const SURE = -0.5;
+/** Besides the drafts, what this model would rather go on with: how many ways at once, how far behind the drafts (in the logarithm), and how
+ *  far behind the best whole phrase where the drafts have ended. */
+const ASIDE = { many: 2, near: 1, over: 2 };
 
 /** Letters a second (their logarithm, and how much it varies), measured on the phrases of `treino` (tools/leve/voz). */
 const PACE: Record<VoiceLang, [number, number]> = { pt: [2.6, 0.35], en: [2.5, 0.6] };
@@ -310,7 +312,6 @@ export class Whisper {
       if (stop) await new Promise((resolve) => setTimeout(resolve));
       return !!stop?.();
     };
-    const drafts = await awaited;
     if (await over()) return null;
     const cross: Record<string, Value> = { weights: weight };
     const names: string[] = [];
@@ -387,21 +388,29 @@ export class Whisper {
     const longest = 60;
     let worked = 0;
     let steps = 0;
-    // The drafts are read with the opening, each beginning they share only once
+    await read([]);
+    const opened = { past, length, known: known.get('')! };
+    // (a note said twice in a row is what both models leave out, however sure they are: drafts are of no use there)
+    const twice = (text: string): boolean => wordsOf(text).longest > 1;
+    const given = await awaited;
+    if (await over()) return null;
+    const drafts = given.length && !twice(this.write(given[0])) ? given : [];
+    // Each beginning that the drafts share is read only once
     const starts = new Map<string, number[]>();
     for (const draft of drafts) for (let i = 1; i <= draft.length; i += 1) starts.set(draft.slice(0, i).join(), draft.slice(0, i));
-    await read([...starts.values()].sort((a, b) => a.length - b.length));
+    if (starts.size) await read([...starts.values()].sort((a, b) => a.length - b.length));
     let done = new Map<string, Phrase & { helped: number; ids: number[] }>();
     let free: Phrase = { text: '', score: 0, count: 0 };
     let freeIds: number[] = [];
 
-    // With drafts, what they have is looked through first, and is enough where both models would write the same. Everywhere else the search
-    // is the whole one, so that a draft never costs a note
+    // With drafts, what they have is looked through first, and besides it only what this model would rather go on with; that is enough where it is
+    // sure of what comes out. Everywhere else the search is the whole one, so that a draft hardly ever costs a note
     let drafted = drafts.length > 0;
+    const plain = (ids: number[]): string => this.write(ids).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    const plains = drafts.map(plain);
     for (;;) {
       let beams: Beam[] = [{ score: 0, ids: [], node: null, states: Grammar.START, comma: false, words: '', last: '', run: 0, helped: 0 }];
-      let writing = true;
-      let lost = false;
+      let writing = !drafted;
       let talk = false;
       done = new Map();
       free = { text: '', score: 0, count: 0 };
@@ -450,18 +459,24 @@ export class Whisper {
         }
         beams = grown.map(({ from, piece, ...beam }) => ({ ...beam, ids: [...from, piece] }));
         if (!beams.length && !writing) break;
+        if (drafted) {
+          const theirs = beams.filter(({ ids }) => known.has(ids.join()));
+          const ended = [...done.values()].reduce((a, one) => Math.max(a, one.score), -Infinity);
+          const top = Math.max(theirs[0]?.score ?? -Infinity, ended - ASIDE.over);
+          // (a draft written another way, with other commas, is no other music)
+          const same = (text: string): boolean => plains.some((one) => one.length > text.length && one.startsWith(text));
+          const aside = beams.filter(({ ids, score }) => !known.has(ids.join()) && score > top - ASIDE.near && !same(plain(ids))).slice(0, ASIDE.many);
+          if (aside.length) {
+            if (await over()) return null;
+            await read(aside.map(({ ids }) => ids));
+          }
+          beams = [...theirs, ...aside];
+          continue;
+        }
         const parted = (best: Beam): boolean => isTalk({ ...free, text: this.write(freeIds) }, { text: this.write(best.ids), score: best.score, count: best.ids.length });
-        if (!lost && (writing ? turn >= PARTED && beams.length > 0 && parted(beams[0]) : isNoise({ free }))) {
+        if (writing ? turn >= PARTED && beams.length > 0 && parted(beams[0]) : isNoise({ free })) {
           talk = true;
           break;
-        }
-        if (drafted) {
-          beams = beams.filter(({ ids }) => known.has(ids.join()));
-          if (writing && !known.has(freeIds.join())) {
-            writing = false;
-            lost = true;
-          }
-          continue;
         }
         // (the free writing often is one of the hypotheses: the same pieces so far are the same row)
         const next = new Map<string, number[]>();
@@ -470,29 +485,20 @@ export class Whisper {
         await read([...next.values()]);
       }
       if (talk) done.clear();
-      if (talk || !drafted) break;
+      if (!drafted) break;
       const worth = (one: Phrase): number => one.score / wordsOf(one.text).counted + pace(one.text, voiced, lang);
-      const theirs = done.get(this.write(drafts[0]));
       const best = [...done.values()].reduce<(Phrase & { helped: number; ids: number[] }) | null>((a, one) => (a && worth(a) >= worth(one) ? a : one), null);
-      const music = (one: Phrase): string => understand(one.text, lang).join(' ');
-      const agreed = best && theirs && music(best) === music(theirs);
-      if (await over()) return null;
-      if (!agreed) {
-        // (all over again: the sizes of a step's numbers are those of all its rows together, so what was read with the drafts is a little off)
-        drafted = false;
-        known.clear();
-        past = names.map(() => new Float32Array(0));
-        length = 0;
-        await read([]);
-        continue;
-      }
-      // What it would write freely only tells music from talk, and takes a step for each piece that is in no draft: not when it is this sure
-      if (!lost) break;
-      if (best.score - best.helped > best.count * SURE && wordsOf(best.text).longest <= RUN.counted) {
+      if (best && best.score - best.helped > best.count * SURE && !twice(best.text)) {
+        // (what it would write freely only tells music from talk)
         [free, freeIds] = [{ text: '', score: best.score - best.helped, count: best.count }, best.ids];
         break;
       }
-      await read([freeIds]);
+      if (await over()) return null;
+      // (all over again: the numbers of a step are rounded by the largest of all its rows, so what was read with the drafts is a little off)
+      drafted = false;
+      known.clear();
+      known.set('', opened.known);
+      ({ past, length } = opened);
     }
     free.text = this.write(freeIds);
     // The same music may be written in several ways ("dó, ré" and "dó ré"): their likelihoods add up. Then by word: a phrase
@@ -516,6 +522,6 @@ export class Whisper {
       .map(({ first: { text, score, count, helped } }) => ({ text, score: score - helped, count }));
     const others = [...done.values()].sort((a, b) => b.score - a.score).slice(0, DRAFTS);
     const first = done.size ? others.sort((a, b) => Number(b.text === music[0].text) - Number(a.text === music[0].text)) : [];
-    return { music, free, voiced, times: [middle - began, performance.now() - middle], rows: worked, steps, drafts: [...first.map(({ ids }) => ids), freeIds] };
+    return { music, free, voiced, times: [middle - began, performance.now() - middle], rows: worked, steps, drafts: first.map(({ ids }) => ids) };
   }
 }

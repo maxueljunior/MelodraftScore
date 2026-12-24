@@ -7,7 +7,10 @@ import type { Heard, Phrase } from './whisper.ts';
 /** How alike the two must be (0 to 1), and how much less likely the music may be than the free writing, by piece. */
 const ALIKE = 0.35;
 const LESS = 1.5;
-/** The same of what sounds farther than the one who dictates (phrases.ts). */
+/** As alike as this, how likely each one is no longer matters: "ré staccato" is "Restacato" for Whisper by itself, and hardly likely as two
+ *  words. In 300 recordings of talk the most alike has 0.33 (tools/leve/voz). Only from so many letters on: "fala" is "fá, lá" too. */
+const SAME = { alike: 0.7, letters: 8 };
+/** The first two of what sounds farther than the one who dictates (phrases.ts). */
 const FAR = { alike: 0.5, less: 1.2 };
 /** In noise alone Whisper writes "E aí" or "Tchau", and hardly believes it: this likely, by piece (in the logarithm), or less. */
 const NOISE = -1.4;
@@ -87,5 +90,7 @@ export function isMusic({ music, free }: Pick<Heard, 'music' | 'free'>, far = fa
   const behind = likelier(free, best);
   // (likelier than anything it would write freely: dictated, whatever the letters)
   if (!far && behind < 0) return true;
-  return alike(free.text, best.text) >= (far ? FAR.alike : ALIKE) && behind <= (far ? FAR.less : LESS);
+  const like = alike(free.text, best.text);
+  if (!far && like >= SAME.alike && plain(best.text, SHORT).length >= SAME.letters) return true;
+  return like >= (far ? FAR.alike : ALIKE) && behind <= (far ? FAR.less : LESS);
 }

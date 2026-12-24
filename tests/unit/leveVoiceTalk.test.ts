@@ -27,6 +27,16 @@ describe('music or talk', () => {
     const said = (behind: number, far = false) => isMusic(heard('Aca cinco.', 'ré cinco', behind), far);
     expect([said(-0.1), said(0.1), said(-0.1, true)]).toEqual([true, false, false]);
   });
+  it('writes what reads as Whisper would write it by itself, however much likelier that is', () => {
+    for (const [free, music] of [
+      ['Restacato', 'ré staccato'],
+      ['Switched her eighth notes.', 'switch to eighth notes'],
+      ['Não será lá bemol.', 'não era lá bemol'],
+    ]) {
+      expect(isMusic(heard(free, music, 1.9)), free).toBe(true);
+      expect(isMusic(heard(free, music, 1.9), true), `${free} (far)`).toBe(false);
+    }
+  });
   it('writes what was dictated', () => {
     for (const [free, music] of [
       ['Dó, ré, mi, fá, sol.', 'Dó, ré, mi, fá, sol.'],
@@ -43,7 +53,9 @@ describe('music or talk', () => {
       ['A maior parte da vida familiar acontecia ao ar livre.', 'A semibreve, mi, fá, sol.'],
     ])
       expect(isMusic(heard(free, music)), free).toBe(false);
+    // (short words of every day sound like notes)
     expect(isMusic(heard('Dó ré mi', 'Dó ré mi', 2))).toBe(false);
+    expect(isMusic(heard('Fala!', 'fá lá', 2))).toBe(false);
     expect(isMusic({ free: { text: '', score: 0, count: 0 }, music: [] } as unknown as Heard)).toBe(false);
   });
   it('takes what Whisper hardly believes for the street', () => {

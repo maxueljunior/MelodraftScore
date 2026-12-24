@@ -102,7 +102,9 @@ const STATES: Record<VoiceLang, Record<string, string>> = {
     chord: 'de:chord com:chord F:chord N:note N:chordroot',
     // ("acorde de dó maior")
     chordroot: 'A:chordroot maior:noted menor:noted',
-    triplet: 'de:triplet em:em F:bare N:note',
+    // ("tercina colcheias" is what "semicolcheias" sounds like: the word between them has to be said)
+    triplet: 'de:tripletof em:em N:note',
+    tripletof: 'F:bare',
     of: 'BEATS:beats F:figure um:beats cima:noted baixo:noted',
     beats: 'TEMPO:time',
     time: 'e:andhalf N:note ART:art depois:start agora:start aí:start pausa:rest em:em',

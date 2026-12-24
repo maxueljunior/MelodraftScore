@@ -10,7 +10,7 @@
   --mic: 84px;
   --mic-at: 116px;
   /* The length of the notes and the octave, before the staff */
-  --side: 168px;
+  --side: 184px;
   /* The words of the first use */
   --beside: 408px;
   --level: 0;
@@ -41,10 +41,10 @@
   position: absolute;
   z-index: 1;
   top: calc(var(--staff-h) * var(--middle));
-  left: 0;
+  left: 12px;
   display: flex;
   align-items: center;
-  width: var(--side);
+  width: calc(var(--side) - 12px);
   translate: 0 -50%;
 }
 .speech-length {
@@ -524,7 +524,21 @@
     --mic: 60px;
     --mic-at: 238px;
     --beside: 420px;
-    --side: 64px;
+    --side: 124px;
+  }
+  /* (the sign alone here too) */
+  .speech-length {
+    flex: 0 0 44px;
+  }
+  .speech-length i {
+    height: 40px;
+  }
+  .speech-length b {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
   .speech-octave {
     top: 50%;

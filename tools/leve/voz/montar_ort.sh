@@ -19,7 +19,7 @@ echo '{ "type": "commonjs" }' > "$W/package.json"
 [ "$(cat "$SRC/VERSION_NUMBER")" = "$VERSION" ] || { echo "$SRC is not $VERSION: remove it and run again"; exit 1; }
 git -C "$SRC" submodule update --init --depth 1 cmake/external/emsdk cmake/external/onnx
 
-# In WebAssembly it lays the model's whole numbers out for its sums at every run, all 113 MB of the decoder's for one more syllable: 35 of the
+# In WebAssembly it lays the model's whole numbers out for its sums at every run, all 113 MB of the decoder's for one more syllable: 17 of the
 # 42 ms of a step. Everywhere else it does that once, when the model opens; so here too (item L26f)
 python3 - "$SRC/onnxruntime/core/mlas/lib/qgemm_kernel_wasmrelaxedsimd.cpp" <<'PATCH'
 import sys

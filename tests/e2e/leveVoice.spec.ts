@@ -119,8 +119,9 @@ test('a scale is dictated, its last note put right, talk writes nothing, and the
   page.on('request', (request) => void asked.push(new URL(request.url()).pathname));
   await expect(page.locator('.speech-first')).toContainText('Sua voz não sai deste aparelho');
   await start(page);
-  // One runtime alone is downloaded: the faster one, where it was built (this browser takes it)
-  const runtimes = asked.filter((path) => path.endsWith('.wasm') && path.includes('ort-wasm'));
+  // One runtime alone is downloaded: the faster one, where it was built (this browser takes it). Both recognizers ask for it, and the browser
+  // keeps it from one to the other
+  const runtimes = [...new Set(asked.filter((path) => path.endsWith('.wasm') && path.includes('ort-wasm')))];
   expect(runtimes).toHaveLength(1);
   expect(runtimes[0].includes('relaxedsimd')).toBe(existsSync('dist-leve/voice/ort/index.json'));
   // (what speeds the recognizer up: the page apart, by the headers it is published with)
@@ -414,6 +415,7 @@ test('a length said by itself stays for the next notes, and its sign follows the
   await expect(sign).toHaveText('mínima');
   // The whole phrase again, as long as it was
   await dictate('semicolcheias lá si');
+  await expect(told(page)).toHaveText('Escrito: lá, si');
   await dictate('liga essas notas');
   await expect(told(page)).toHaveText('Corrigido: lá, si');
   await expect(status(page)).toContainText('Altura: B4; Duração: Semicolcheia; Voz: 1; Compasso: 1; Batida: 4.25');
