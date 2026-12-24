@@ -263,6 +263,9 @@ function publishedHeaders(): Plugin {
 
 export default defineConfig({
   root: here,
+  // For landing/src/support.ts too (supportPage.ts), whose own landing/tsconfig.json needs the landing's packages: where they
+  // are not installed (GitHub, test:linux), the build stopped at it.
+  tsconfig: './tsconfig.json',
   base: './',
   plugins: [pieces(), leveEngine(), preloadApp(), pageGuard(), publishedHeaders()],
   worker: { format: 'es', plugins: () => [workerPieces()] },
