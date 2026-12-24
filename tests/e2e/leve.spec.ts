@@ -473,6 +473,81 @@ test.describe('light version', () => {
     await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES));
   });
 
+  // Item L37: Android filters by the file's type and greys out files the app opens, so there no picker has a filter; and
+  // each MusicXML the app exports opens again, also under the names Android and its browsers may give it
+  test('on Android the pickers offer every file, and an exported MusicXML opens again whatever its name', async ({ browser }) => {
+    test.setTimeout(240_000);
+    const context = await browser.newContext({
+      locale: 'pt-BR', viewport: { width: 1180, height: 820 }, isMobile: true, hasTouch: true, acceptDownloads: true,
+      userAgent: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36',
+    });
+    // The browser's open dialog answered with the file in __open
+    await context.addInitScript(() => {
+      const w = window as unknown as Record<string, unknown>;
+      w.__asked = [];
+      w.showOpenFilePicker = async (options: unknown) => {
+        (w.__asked as unknown[]).push(options);
+        const file = w.__open as File;
+        return [{ kind: 'file', name: file.name, getFile: async () => file }];
+      };
+    });
+    const page = await context.newPage();
+    await start(page);
+    const open = async (name: string, bytes: Buffer) => {
+      await page.evaluate(([n, b64]) => {
+        (window as unknown as { __open: File }).__open = new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], n);
+      }, [name, bytes.toString('base64')] as const);
+      await page.locator('#open').evaluate((el: HTMLElement) => el.click());
+    };
+
+    await open('triumph.mscz', readFileSync(TRIUMPH));
+    await expectTriumph(page);
+    // No filter: neither types nor excludeAcceptAllOption (which Chrome refuses without types)
+    const [asked] = await page.evaluate(() => (window as unknown as { __asked: Record<string, unknown>[] }).__asked);
+    expect(Object.keys(asked).sort()).toEqual(['id', 'startIn']);
+    expect(await page.locator('#file').getAttribute('accept')).toBeNull();
+
+    // The three kinds of MusicXML of File > Export, downloaded
+    await page.evaluate(() => void delete (window as unknown as Record<string, unknown>).showSaveFilePicker);
+    const exported: Record<string, Buffer> = {};
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    for (const kind of ['mxl', 'musicxml', 'xml']) {
+      await page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true }).click();
+      await dialog.getByLabel('Formato:').selectOption('musicxml');
+      await dialog.getByLabel('Tipo de arquivo:').selectOption(kind);
+      const file = await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click());
+      expect(file.name).toBe(`triumph.${kind}`);
+      exported[kind] = file.bytes;
+    }
+
+    const names: [string, Buffer][] = [
+      ['a1.mxl', exported.mxl],
+      ['a2.musicxml', exported.musicxml],
+      ['a3.xml', exported.xml],
+      ['a4 (1).mxl', exported.mxl],
+      ['a5.mxl.zip', exported.mxl],
+      ['a6.zip', exported.mxl],
+      ['a7', exported.mxl],
+      ['a8.musicxml.xml', exported.musicxml],
+      ['a9', exported.musicxml],
+      ['b1', readFileSync(TRIUMPH)],
+      ['b2.mid', readFileSync(MIDI)],
+      ['b3.mei.xml', readFileSync('tests/fixtures/open-formats/score-03.mei')],
+    ];
+    for (const [name, bytes] of names) {
+      await open(name, bytes);
+      await expect(page).toHaveTitle(new RegExp(name.slice(0, 2)), { timeout: 60_000 });
+      await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
+    }
+
+    // What the app does not open says so, and the score open stays
+    await open('contrato.zip', Buffer.from(zipSync({ 'a.txt': strToU8('a') })));
+    await expect(page.locator('#toast')).toContainText('contrato.zip não é um arquivo de partitura que o Melodraft abre.');
+    await expect(page.locator('#toast')).toContainText('MIDI');
+    await expect(page).toHaveTitle(/b3/);
+    await context.close();
+  });
+
   // Item L23i: Home's band of File > Convert file…: its pass of a photo, a PDF and a recording under the line, once; its
   // button opens the dialog; the File menu marks the function as new; the cross hides the band for good, and the
   // function stays in the menu

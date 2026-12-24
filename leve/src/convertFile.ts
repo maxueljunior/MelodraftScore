@@ -22,6 +22,7 @@ import './convertFile.css';
 import { CONVERTER_ADDRESS } from './addresses';
 import { cleanPhoto } from './cleanPhoto';
 import { deviceOfDay } from './deviceId';
+import { setAccept } from './fileAccept';
 import { appEvent, refusalReason, type ConvertFailure, type ConvertPlace } from './appEvents';
 import {
   ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, checkFiles, feedbackFilesOf, limitsFrom, pagesLeftOut, pagesMisread, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
@@ -474,7 +475,9 @@ function filePicker(multiple: boolean, suffixes: string[]): HTMLInputElement {
   input.type = 'file';
   input.hidden = true;
   input.multiple = multiple;
-  input.accept = suffixes.map((s) => `.${s}`).join(',');
+  // (a picker only of pictures keeps its filter everywhere: Android shows its photos)
+  if (suffixes === SUFFIXES.image) input.accept = suffixes.map((s) => `.${s}`).join(',');
+  else setAccept(input, suffixes, true);
   input.addEventListener('change', () => {
     const files = [...(input.files ?? [])];
     input.value = '';

@@ -4,6 +4,7 @@
 // is downloaded, and the page says so. The prototype made the same choice (docs/PARIDADE.md, items 2a, 2c and 2g).
 import { appEvent, formatOf } from './appEvents';
 import { button, makeDialog } from './dialog';
+import { savedType } from './fileAccept';
 import { msText, t } from './i18n';
 import { VIDEO_RESOLUTIONS, type AudioFormat, type ExportRow, type VideoOptions, type VideoResolution, type WriteFormat, type WrittenFile } from './protocol';
 import { mscVersionOf } from './scoreVersion';
@@ -78,7 +79,7 @@ export async function pickFile(suggestedName: string, kinds: FileKind[], id: str
       id,
       ...(startIn ? { startIn } : {}),
       excludeAcceptAllOption: true,
-      types: kinds.map((kind) => ({ description: kind.description, accept: { [kind.mime]: [`.${kind.suffix}`] } })),
+      types: kinds.map((kind) => ({ description: kind.description, accept: { [savedType(kind.mime, `.${kind.suffix}`)]: [`.${kind.suffix}`] } })),
     });
     return { handle };
   } catch (error) {
@@ -127,7 +128,7 @@ export async function writeOrDownload(handle: FileSystemFileHandle, bytes: Uint8
 }
 
 export function download(name: string, bytes: Uint8Array, mime: string): void {
-  const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mime }));
+  const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: savedType(mime, name) }));
   const link = document.createElement('a');
   link.href = url;
   link.download = name;

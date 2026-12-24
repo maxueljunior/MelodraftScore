@@ -7,7 +7,7 @@
 // (valueChanged: NotationParts::replaceDrumset, "Edit drumset"), and so are OK and Apply; Cancel puts the drumset back
 // as it was (cancel); Esc and the close cross close it as it is (reject). A name typed is kept when another pitch is
 // selected or something else changes. Load… reads a drumset file (.drm) into the dialog, Save as… writes one.
-import { setAccept } from './fileAccept';
+import { openFilter, setAccept } from './fileAccept';
 import './customizeKit.css';
 import { ask, button, makeDialog } from './dialog';
 import { drawPage } from './draw';
@@ -835,8 +835,7 @@ export async function openCustomizeKit(host: KitHost, opener: HTMLElement | null
       try {
         const [handle] = await picker.showOpenFilePicker({
           id: 'notavia-drumset',
-          excludeAcceptAllOption: true,
-          types: [{ description: DRUMSET_KIND.description, accept: { [DRUMSET_KIND.mime]: ['.drm'] } }],
+          ...openFilter([{ description: DRUMSET_KIND.description, accept: { [DRUMSET_KIND.mime]: ['.drm'] } }]),
         });
         return await (await handle.getFile()).text();
       } catch (error) {

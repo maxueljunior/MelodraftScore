@@ -69,7 +69,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L37. Abrir MusicXML no Android [Opus]** (relato de um usuário, 2026-12-24: o `.mscz` abre, o `.mxl` não): o seletor pede só `application/octet-stream` (`pickFile`, `main.ts`), e o Android filtra pelo tipo (provável, não provado). Lá, oferecer tudo, como no iOS (`fileAccept.ts`), em todo seletor.
 - [ ] **L30b. A publicação, tudo junto [Opus]**: L29, L30, L32, L33, L36 e L37, com a política (L66, pronta): serviço, política e app, nesta ordem (`docs/CONVERSOR.md`, "Publicar o L30"). Antes, a cópia baixada por `respostas.mjs` vence antes dos 90 dias.
 - [ ] **L23w2. A pauta apagada como repetida [Opus, high]**: o homr às vezes tira uma pauta boa: sobram 14% das notas (registro, L23w e L32).
 - [ ] **L32b. Pautas escondidas que viram uma parte só [Opus, high]**: se a clave não diz qual pauta falta no sistema, tudo toca em fila (registro, L32).
@@ -111,6 +110,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L4d2. A ordem das linhas das letras no `compare-engines` [Opus]**: muda conforme o que o motor abriu antes; torná-la fixa (registro, L10m3 e L23o6).
 - [ ] **L5y. O tempo do Play depois de um Export de áudio [Opus]** (registro, "Detalhe dos itens L5y e L5z" e L23o6): igualar ao app de mesa.
 - [ ] **L5z. O ponto do aviso de idioma em japonês e chinês [Sonnet]**: "。" sem espaço (registro, as mesmas seções).
+- [ ] **L37b. "Abrir com" e Compartilhar do Android para o app instalado [Opus]**: o manifest não tem `file_handlers` nem `share_target` (registro, L37).
 - [ ] **L25. A barra de ferramentas embaixo, como preferência [Opus]** (registro, L24): uma opção nas Preferências; por padrão, como está.
 
 ## Decisões tomadas

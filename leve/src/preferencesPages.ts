@@ -7,6 +7,7 @@
 import './preferencesPages.css';
 import { shownShortcut } from './browserKeys';
 import { button } from './dialog';
+import { setAccept } from './fileAccept';
 import { PALETTE_SCALE_RANGE, PALETTE_SCALE_STORE, paletteScaling } from './paletteScale';
 import { canChooseFolder, chooseFolder, keepFolder, pluginsFolderName } from './computerFolder';
 import { checkbox, id, lead, n, numberField, offNote, section, tr, type Draft, type PreferencesHost } from './preferencesDialog';
@@ -122,7 +123,7 @@ function buildShortcuts(panel: HTMLElement, draft: Draft, host: PreferencesHost)
   const reset = button(tr('scResetDefault'), 'btn');
   const picker = document.createElement('input');
   picker.type = 'file';
-  picker.accept = '.xml,text/xml';
+  setAccept(picker, ['xml', 'text/xml'], true);
   picker.hidden = true;
   picker.setAttribute('aria-label', tr('scImport'));
   bottom.append(importButton, exportButton, reset, picker);

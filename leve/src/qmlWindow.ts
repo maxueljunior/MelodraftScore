@@ -31,6 +31,7 @@ import './propertyDialogs.css';
 import './pluginWindows.css';
 import { button } from './dialog';
 import { make, newId } from './dialogFields';
+import { setAccept } from './fileAccept';
 import { encodePixels, replay, type Picture, type Pixels, type Replay } from './qmlCanvas';
 import { t } from './i18n';
 import type { PluginRun, PluginWrite } from './pluginRuntime';
@@ -1426,7 +1427,7 @@ export function openQmlWindow(qml: string, title: string, run: WindowRun, store:
     const input = document.createElement('input');
     input.type = 'file';
     input.multiple = Number(s.fileMode) === 1 || s.selectMultiple === true;
-    if (suffixes.length) input.accept = suffixes.join(',');
+    if (suffixes.length) setAccept(input, suffixes.map((suffix) => suffix.slice(1)));
     input.addEventListener('change', async () => {
       const picked = [...(input.files ?? [])];
       if (!picked.length) return fire(c, ['onRejected'], []);

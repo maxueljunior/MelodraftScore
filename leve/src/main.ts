@@ -6,7 +6,7 @@
 // place, switched off. Started by boot.ts once the texts of the app's language are here.
 import { loadImages, qimageDpi, wholeFontOf, type DrawPage } from './draw';
 import { EngineClient, engineCancelled, engineDownloadFailed, engineReadError, engineRestarted } from './engineClient';
-import { setAccept } from './fileAccept';
+import { openFilter, setAccept } from './fileAccept';
 import { startConvertBand, type ConvertBand } from './convertBand';
 import { tabRecording } from './tabRecording';
 import { addFont } from './fonts';
@@ -476,7 +476,7 @@ const titleOf = (name: string) => {
   const suffix = suffixOf(name);
   return suffix ? name.slice(0, -suffix.length - 1) : name;
 };
-// The device's file picker offers only the files the engine opens (every file on iOS, which greys out .mscz).
+// The device's file picker offers only the files the engine opens (every file on iOS and Android: fileAccept.ts).
 setAccept(fileInput, [...OPEN_SUFFIXES, KEPT_SUFFIX]);
 
 /** Preferences > General and Canvas (item L3g): the default zoom, the mouse's zoom precision, the pages' orientation. */
@@ -585,12 +585,23 @@ async function openFile(
   review?: import('./doubtBar').Review,
   tempo?: import('./tempoBar').TempoAsk,
 ): Promise<void> {
-  const suffix = suffixOf(name);
+  let suffix = suffixOf(name);
   // Item L23c: a PDF, an image or an audio file is converted first (the desktop's ConvertFileToScoreScenario::
   // convertFiles: its question, then File > Convert file… with the file)
   if (!converted && CONVERTIBLE.test(name) && file instanceof File) {
     offerConversion([file]);
     return;
+  }
+  // Item L37: a file whose name does not say it is a score, or says "xml" of an .mei (which Android adds), by its content
+  if (suffix === 'xml' || (!OPEN_SUFFIXES.includes(suffix) && suffix !== KEPT_SUFFIX)) {
+    const found = await Promise.all([import('./scoreContent'), file.arrayBuffer()]).then(
+      ([content, bytes]) => ({ suffix: content.suffixOfContent(new Uint8Array(bytes)), nameFor: content.nameForSuffix }),
+      () => null,
+    );
+    if (found?.suffix && !(suffix === 'xml' && found.suffix === 'musicxml')) {
+      name = found.nameFor(name, found.suffix);
+      suffix = found.suffix;
+    }
   }
   // Item L16 of docs/LEVE.md: the file with what the old address kept
   if (suffix === KEPT_SUFFIX) {
@@ -3180,8 +3191,7 @@ async function pickFile(): Promise<void> {
     [handle] = await openPicker.showOpenFilePicker({
       id: 'notavia-open',
       startIn: 'documents',
-      excludeAcceptAllOption: true,
-      types: types.map(([key, suffixes]) => ({ description: t(key), accept: { 'application/octet-stream': suffixes.map((suffix) => `.${suffix}`) } })),
+      ...openFilter(types.map(([key, suffixes]) => ({ description: t(key), accept: { 'application/octet-stream': suffixes.map((suffix) => `.${suffix}`) } }))),
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') return;

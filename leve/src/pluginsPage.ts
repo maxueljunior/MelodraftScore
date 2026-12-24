@@ -6,6 +6,7 @@
 // (item L10r) with the plugin's actions searched.
 import './plugins.css';
 import { ask } from './dialog';
+import { setAccept } from './fileAccept';
 import { t } from './i18n';
 import { PLUGIN_CATEGORIES } from './pluginsData';
 import {
@@ -144,7 +145,7 @@ class PluginsPage {
     fileInput.type = 'file';
     fileInput.multiple = true;
     fileInput.hidden = true;
-    fileInput.accept = '.qml,.mext,.js,.json,.png,.jpg,.jpeg,.svg';
+    setAccept(fileInput, ['qml', 'mext', 'js', 'json', 'png', 'jpg', 'jpeg', 'svg']);
     const folderInput = el('input');
     folderInput.type = 'file';
     folderInput.hidden = true;
