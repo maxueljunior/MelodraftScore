@@ -170,6 +170,63 @@ No silêncio nada muda (o tempo de voz é o mesmo nas 566 frases conferidas).
 
 **A página de teste** tem limite de 256 MB no claude.ai: as duas bibliotecas e uma parte do modelo ficam compactadas nela, e um trecho só dela as abre (`DecompressionStream`). O app não usa isso.
 
+### A figura por voz, a barra de notas e a resposta mais rápida (L26f, 24/12/2026)
+
+O usuário pediu "semínima", "semicolcheia" e "semibreve" e nada acontecia: a palavra era ouvida e jogada fora, porque só valia junto de uma nota. Depois pediu que tudo o que se faz para inserir notas funcione por voz, sem perder rapidez, nos dois idiomas.
+
+**O que se pode dizer agora** (português / inglês):
+
+| | Exemplos |
+|---|---|
+| Figura para as próximas notas | "semínima", "muda para colcheia", "semínima pontuada" / "quarter note", "change to eighth notes", "dotted quarter" |
+| Correção | "não, era mínima", "apaga a última nota" / "no, it was a half note", "delete the last note" |
+| Alteração, articulação e ligadura | "fá sustenido", "com staccato", "liga essas notas" / "F sharp", "staccato", "tie these notes", "slur these notes" |
+| Pausa, acorde e quiáltera | "pausa de semínima", "acorde de dó maior", "tercina dó ré mi" / "quarter rest", "C major chord", "triplet C D E" |
+| Onde escrever | "mão esquerda", "voz dois", "vai para o compasso três", "oitava quatro" / "left hand", "voice two", "go to measure three", "octave five" |
+
+**Ficou de fora:** apojaturas, figuras maiores que a semibreve ou menores que a semifusa, dois pontos de aumento, vozes além da 4, e os outros modos de entrada (só ritmo, trocar alturas, tempo real).
+
+Frases novas: `figura` e `marca` (prática), `figura2` e `marca2` (só para medir, com as vozes guardadas).
+
+| Notas ou pedidos certos, vozes guardadas | Português | Inglês |
+|---|---|---|
+| Figura (`figura2`) | 94,9% | 95,2% |
+| O resto da barra (`marca2`) | 92,1% | 91,4% |
+| Conversa que virou nota | 0 de 150 | 0 de 150 |
+
+- **Inglês:** quase todos os erros são letras parecidas ("B", "D", "E", "G") numa das três vozes, que são americanas; brasileiros falando inglês não foram medidos.
+- **As frases antigas**, com as palavras novas na gramática e a busca nova:
+
+| Notas certas | Antes (L26e) | Agora |
+|---|---|---|
+| Português: `prova2` / `melodia2` / `oitava2` | 94,0 / 85,5 / 96,6% | 95,2 / 85,0 / 95,6% |
+| Inglês: `melodia2` / `oitava2` | 83,9 / 94,8% | 83,9 / 94,4% |
+
+**De onde vem a rapidez:**
+
+1. **A biblioteca arrumava os pesos do modelo a cada sílaba.** Em WebAssembly, o `onnxruntime` não guarda essa arrumação, como faz nas outras plataformas. `montar_ort.sh` agora liga isso: cada passo caiu de 42 para 25 ms, com as mesmas contas.
+2. **Dois reconhecedores no computador.** O leve escreve um rascunho com até 10 opções; o completo as confere de uma vez. Onde ele preferiria outra sílaba, segue só esse desvio (até dois por vez, `ASIDE`), em vez de recomeçar. Se está seguro do que saiu (`SURE`), acabou; senão, faz a busca inteira, como antes. Frase com nota repetida vai sempre para a busca inteira: é o que os dois costumam engolir juntos, por mais seguros que estejam (56 aceitas pelo atalho custaram 10 notas; 212 sem repetição, 1).
+
+**O que foi tentado e não ficou:** aceitar o rascunho sempre (até 4 pontos a menos nas melodias); cinco hipóteses em vez de oito, e cortar cedo as que ficam para trás (pior nas notas repetidas); recomeçar do zero à primeira dúvida (o atalho quase não valia nas frases longas, que ficavam com o tempo de antes); somar várias linhas de uma vez no `onnxruntime` (7%, por 60 linhas de remendo).
+
+**As notas a lápis:** enquanto a pessoa fala, o leve mostra na pauta azul o que já ouviu; quando o completo confirma, elas viram tinta e vão para a partitura. O rascunho nunca entra nela.
+
+**Do fim da voz à nota**, na página de teste (moldura igual à do claude.ai, um núcleo só para o reconhecedor, processador com AVX-VNNI):
+
+| | Antes (L26e) | Agora |
+|---|---|---|
+| Só a figura, nos dois idiomas | não entendia | **1,2 s** (0,8 a 1,5 s) |
+| 6 a 8 notas, sem repetir | 3,4 s | 3,3 s no meio; de 1,3 a 1,8 s quando o atalho vale (4 de 9) |
+| 8 notas, com notas repetidas | 3,4 s | 3,0 s |
+| "colcheias dó ré mi fá sol lá si dó cinco", 4 vezes | 4,1 s | 2,6 s |
+
+- **A meta de 2 s para 8 notas não foi atingida.** Os dois reconhecedores ficaram assim mesmo: os pedidos curtos ganham, o acerto não muda além do acaso e o rascunho a lápis depende do leve. O custo é a memória de dois modelos no computador.
+- **Com a página isolada e 4 núcleos**, como no site: 0,6 s no pedido curto e perto de 2,9 s nas frases longas. Mais núcleos quase não ajudam nelas; o próximo caminho é a placa de vídeo.
+- **Os botões não mudaram:** figura, oitava e desfazer respondem em 0,01 s, e escrever 8 notas já entendidas leva 0,16 s, nos dois idiomas.
+- **Com ventilador, na página**, a última nota da escala ("dó") às vezes sai "sol", na versão de antes e na de agora: com os mesmos 14 sons captados, as duas responderam igual em todos.
+
+**Download:** os modelos viajam compactados (`cortar_modelo.mjs`) e o navegador os abre: 175 MB os dois, contra 225 MB antes só do completo. O celular continua só com o leve (36 MB).
+
 ### Falar ou tocar na tela
 
 Duas melodias de 8 compassos ("Ode à Alegria", 30 notas; "Brilha, Brilha, Estrelinha", 28), três vozes guardadas com som de sala, no app construído. Foi antes de "toca a partitura" entrar na gramática.
@@ -197,6 +254,9 @@ node contar.mjs pt saida.json --show
 ```
 ```bash
 node ouvir_app.mjs <pasta do modelo> pt <index.json> saida.json
+```
+```bash
+node conferir.mjs <modelo completo> <modelo leve> pt <index.json> saida.json
 ```
 ```bash
 node ruido.mjs pt <index.json> <index.json de pessoas falando> [pasta para as frases cortadas]
