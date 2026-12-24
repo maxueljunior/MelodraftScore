@@ -1,0 +1,217 @@
+# Item L26 of docs/LEVE.md: a test link of the app with the voice, https://voz.notavia.pages.dev, on every push to the voice's
+# branch that changes the app. It is a preview of the app's own project on Cloudflare Pages: app.melodraft.com stays as it is.
+# This file is on that branch alone. It follows publish.yml, whose steps, versions and caches are the same.
+#
+# The last job uses the secrets of the environment `production`, which takes only the branches listed in it: the voice's branch
+# has to be there (Settings > Environments > production > Deployment branches and tags) while the test lasts.
+name: Voice preview
+
+on:
+  push:
+    branches: ['claude/inspiring-goodall-lf4lhk']
+    paths: ['leve/**', 'tools/leve/**', 'tools/engine-probe/overlay/**', 'landing/src/support.ts', 'package.json', 'package-lock.json', '.github/workflows/previa-voz.yml']
+
+permissions:
+  contents: read
+
+# (never two at once, and none stopped in the middle: the first one builds the engine for an hour)
+concurrency:
+  group: previa-voz
+  cancel-in-progress: false
+
+env:
+  # As in publish.yml
+  ENGINE_FILES: |
+    .cache/leve/engine/leve_engine.js
+    .cache/leve/engine/leve_engine.wasm
+    .cache/leve/engine/split
+    .cache/leve/res
+    .cache/leve/hb
+    .cache/leve/video
+    .cache/leve/ms-audio/build.artifacts/MuseAudio.js
+    .cache/leve/ms/share/sound/MS Basic.sf3
+    .cache/leve/ms/src/playback/qml/MuseScore/Playback/msbasicpresetscategories.h
+
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    outputs:
+      key: ${{ steps.key.outputs.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          ENGINE_KEY: engine-${{ hashFiles('tools/leve/setup.sh', 'tools/leve/engine/**', 'tools/leve/hb/**', 'tools/leve/ft/**', 'tools/leve/video/**', 'tools/leve/engine.mjs', 'tools/leve/make-res.mjs', 'tools/leve/braille-tables.mjs', 'tools/leve/fallback-fonts.mjs', 'tools/leve/templates.mjs', 'tools/leve/split-engine.mjs', 'tools/leve/sym-codes.mjs', 'tools/leve/text-subsets.mjs', 'tools/engine-probe/overlay/**') }}
+        run: echo "engine=$ENGINE_KEY" >> "$GITHUB_OUTPUT"
+      - id: kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.ENGINE_FILES }}
+          key: ${{ steps.key.outputs.engine }}
+          lookup-only: true
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      # (what main's engine compiled is here too: most of it is the same)
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/leve/ccache
+          key: ccache-${{ steps.key.outputs.engine }}
+          restore-keys: ccache-
+      - if: steps.kept.outputs.cache-hit != 'true'
+        name: Build the engine
+        env:
+          CCACHE_MAXSIZE: 1G
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ccache ninja-build nasm xz-utils unzip dpkg-dev
+          npm ci --no-audit --no-fund
+          bash tools/leve/setup.sh
+      - if: ${{ !cancelled() && steps.kept.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/leve/ccache
+          key: ccache-${{ steps.key.outputs.engine }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.ENGINE_FILES }}
+          key: ${{ steps.key.outputs.engine }}
+
+  # The recognizer: its two models, checked against the ones measured, and the runtime with Relaxed SIMD. Kept, and made again
+  # only when what makes them changes.
+  voice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    outputs:
+      key: ${{ steps.key.outputs.voice }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      - id: key
+        env:
+          MADE_BY: ${{ hashFiles('tools/leve/voz/modelos.sh', 'tools/leve/voz/montar_modelo.py', 'tools/leve/voz/cortar_modelo.mjs', 'tools/leve/voz/vocabulary.json', 'tools/leve/voz/montar_ort.sh') }}
+        run: echo "voice=voice-$(node -p "require('./package.json').dependencies['onnxruntime-web']")-$MADE_BY" >> "$GITHUB_OUTPUT"
+      - id: kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/leve/voice
+          key: ${{ steps.key.outputs.voice }}
+          lookup-only: true
+      - if: steps.kept.outputs.cache-hit != 'true'
+        name: The models
+        run: |
+          python3 -m venv .cache/leve/voice-py
+          .cache/leve/voice-py/bin/pip install -q onnx==1.24.0 numpy==2.5.5
+          PYTHON=.cache/leve/voice-py/bin/python bash tools/leve/voz/modelos.sh
+      - if: steps.kept.outputs.cache-hit != 'true'
+        name: The runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build
+          npm ci --no-audit --no-fund
+          bash tools/leve/voz/montar_ort.sh
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/leve/voice
+          key: ${{ steps.key.outputs.voice }}
+
+  build:
+    needs: [engine, voice]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.ENGINE_FILES }}
+          key: ${{ needs.engine.outputs.key }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/leve/voice
+          key: ${{ needs.voice.outputs.key }}
+          fail-on-cache-miss: true
+      - run: npm ci --no-audit --no-fund
+      - id: homr
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/leve/homr
+          key: homr-${{ hashFiles('tools/leve/homr-files.mjs', 'tools/leve/conversao/homr_int8.py', 'tools/leve/conversao/servico/homr_patch.py', 'tools/leve/conversao/homr-web/*.py', 'package-lock.json') }}
+      - if: steps.homr.outputs.cache-hit != 'true'
+        name: Prepare homr in the browser
+        run: |
+          python3 -m venv .cache/leve/homr-py
+          .cache/leve/homr-py/bin/pip install -q onnx==1.24.0 numpy==2.5.5
+          HOMR_PYTHON=.cache/leve/homr-py/bin/python node tools/leve/homr-files.mjs
+      - if: steps.homr.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/leve/homr
+          key: ${{ steps.homr.outputs.cache-primary-key }}
+      - run: npm test
+      - run: npm run build:leve
+      # (the build leaves the voice out when its files are not there, and says nothing)
+      - run: ls dist-leve/voice/small/index.json dist-leve/voice/base/index.json dist-leve/voice/ort/index.json
+      - run: node tools/leve/check-pages-limits.mjs dist-leve
+      - run: node tools/exposed/check.mjs dist-leve
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test -c leve/playwright.config.ts leveVoice --fully-parallel --workers=2 --retries=2 --reporter=github,list
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-leve
+          path: dist-leve
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://voz.notavia.pages.dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist-leve
+          path: dist-leve
+      - run: npm ci --no-audit --no-fund
+      # --branch=voz is what makes it a preview: with main it would be app.melodraft.com
+      - name: Publish the preview on Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler pages deploy dist-leve --project-name=notavia --branch=voz --commit-hash="$GITHUB_SHA"
+      - name: Check that this build is the one up
+        run: |
+          for try in $(seq 1 30); do
+            if curl -fsS https://voz.notavia.pages.dev/ | cmp -s - dist-leve/index.html && curl -fsS https://voz.notavia.pages.dev/voice/small/index.json | cmp -s - dist-leve/voice/small/index.json; then echo "voz.notavia.pages.dev is this build"; exit 0; fi
+            sleep 6
+          done
+          echo "::error::voz.notavia.pages.dev does not answer with this build"; exit 1

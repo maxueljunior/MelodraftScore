@@ -48,7 +48,7 @@ const vpsAddress = async () => (await dns.lookup(new URL(coolify().COOLIFY_URL).
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const PUBLIC = 'https://converter.melodraft.com'; // the one on the VPS, in reserve (docs/CONVERSOR.md)
 const SITE = process.env.PROVA_SITE || PUBLIC;
-const local = SITE !== PUBLIC;
+const local = !SITE.startsWith('https://'); // (a real address goes through Cloudflare, which refuses these headers from outside)
 const UA = { ...(local ? { 'x-forwarded-for': '173.245.48.1', 'cf-connecting-ip': '203.0.113.1' } : {}), 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0 Safari/537.36' };
 
 async function send(files, engine, extra = {}) {

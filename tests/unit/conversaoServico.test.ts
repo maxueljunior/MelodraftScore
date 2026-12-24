@@ -16,7 +16,7 @@ import { imageFiles } from '../../tools/leve/conversao/servico/image.mjs';
 import { feedbackRecord } from '../../tools/leve/conversao/servico/feedback.mjs';
 import { checkFiles, contentDisposition, fileType, parseMultipart, resultName } from '../../tools/leve/conversao/servico/files.mjs';
 import { Jobs, LANES, type Job } from '../../tools/leve/conversao/servico/queue.mjs';
-import { refusal } from '../../tools/leve/conversao/servico/totals.mjs';
+import { FILE_CODES, FORMATS, Totals, formatOf, refusal } from '../../tools/leve/conversao/servico/totals.mjs';
 import { Progress } from '../../tools/leve/conversao/servico/progress.mjs';
 import { createService, whatFailed } from '../../tools/leve/conversao/servico/server.mjs';
 
@@ -1056,7 +1056,7 @@ describe('the sums of each day (item L28b)', { timeout: 30_000 }, () => {
   const token = 'segredo-dos-testes';
   const D1 = 'aparelho-numero-0001';
   const D2 = 'aparelho-numero-0002';
-  type Day = { dia: string; aparelhos: number; sem_numero: number; partidas: number; espera: number[]; espera_maior_s: number } & Record<'foto' | 'pdf' | 'audio' | 'motivos' | 'recusados', Record<string, number>>;
+  type Day = { dia: string; aparelhos: number; sem_numero: number; partidas: number; espera: number[]; espera_maior_s: number } & Record<'foto' | 'pdf' | 'audio' | 'motivos' | 'recusados' | 'codigos' | 'formatos', Record<string, number>>;
   const totals = async (t: Awaited<ReturnType<typeof start>>) => (await (await t.call('/totals', { headers: { authorization: `Bearer ${token}` } })).json()) as Day[];
 
   it('counts devices, conversions, failures, refusals and waits, keeps only numbers, and goes on after a new start', async () => {
@@ -1084,6 +1084,7 @@ describe('the sums of each day (item L28b)', { timeout: 30_000 }, () => {
       pdf: { comecadas: 1, terminadas: 0, falhas: 1, canceladas: 0 },
       audio: { comecadas: 1, terminadas: 0, falhas: 1, canceladas: 0 },
       motivos: { sem_notas: 1, erro: 1, tempo: 0 }, recusados: { arquivo: 1, cheio: 0, limite: 0, envio: 0, erro: 0 },
+      codigos: { unsupported_format: 1 }, formatos: { txt: 1 },
     });
     expect(day.espera.reduce((a, b) => a + b, 0)).toBe(5);
     // Who has no token, or the wrong one, doesn't know that they are there
@@ -1096,7 +1097,7 @@ describe('the sums of each day (item L28b)', { timeout: 30_000 }, () => {
     await t.service.close();
     const kept = fs.readFileSync(path.join(dir, 'totais.json'), 'utf8');
     expect(fs.readdirSync(dir)).toEqual(['totais.json']);
-    expect(kept.replace(/"\d{4}-\d{2}-\d{2}"|"[a-z_]+"/g, '')).toMatch(/^[\d{}[\]:,]+$/); // (the names of the sums, and digits)
+    expect(kept.replace(/"\d{4}-\d{2}-\d{2}"|"[a-z0-9_]+"/g, '')).toMatch(/^[\d{}[\]:,]+$/); // (the names of the sums, and digits)
     const again = await start(env);
     expect((await totals(again))[0]).toMatchObject({ partidas: 2, aparelhos: 2, pdf: { comecadas: 2, falhas: 1, canceladas: 0 }, foto: { terminadas: 2 } });
   });
@@ -1113,6 +1114,50 @@ describe('the sums of each day (item L28b)', { timeout: 30_000 }, () => {
     await t.until(id, '203.0.113.1', ['done']);
     await expect.poll(() => t.lines.filter((l) => l.startsWith('totals not kept')).length).toBe(1);
     expect((await totals(t))[0].foto.terminadas).toBe(1);
+  });
+
+  it('counts each reason a file is refused for, and the ending of a format not taken, only from its lists (item L38)', async () => {
+    const dir = folder('totals-');
+    const env = { FEEDBACK_DIR: dir, FEEDBACK_TOKEN: token, TOTALS_SAVE_S: '0.02', HOMR_MAX_PAGES: '2' };
+    const t = await start(env);
+    const send = async (name: string, content = Buffer.from('nada')) => (await t.send([[content, name]], '203.0.113.1', undefined, undefined, D1)).json();
+    for (const name of ['Carta da Maria.DOCX', 'b.m4a', 'sem-ponto', 'c.segredo', 'd.__proto__', 'e.constructor']) expect((await send(name)).error).toBe('unsupported_format');
+    // (refused by probe.py, after the first bytes passed)
+    expect((await send('f.png', png('otherformat'))).error).toBe('unsupported_format');
+    expect((await send('g.pdf', pdf('pages=3'))).error).toBe('too_many_pages');
+    const [day] = await totals(t);
+    expect(day.recusados.arquivo).toBe(8);
+    expect(day.codigos).toEqual({ unsupported_format: 7, too_many_pages: 1 });
+    expect(day.formatos).toEqual({ docx: 1, m4a: 1, png: 1, outra: 4 });
+    await t.service.close();
+    const kept = fs.readFileSync(path.join(dir, 'totais.json'), 'utf8');
+    expect(kept).not.toMatch(/Maria|segredo|proto|constructor/);
+    expect((await totals(await start(env)))[0]).toMatchObject({ codigos: day.codigos, formatos: day.formatos });
+  });
+
+  it('has a name in totais.mjs for every code, and every code the files are refused with is in the list (item L38)', () => {
+    const read = (name: string) => fs.readFileSync(`tools/leve/conversao/servico/${name}`, 'utf8');
+    const thrown = [...`${read('files.mjs')}\n${read('server.mjs')}`.matchAll(/ServiceError\(4(?:00|13|15|22), '(\w+)'/g)].map((m) => m[1]);
+    // (text_too_long and no_text are of the feedback, in another file; not_found is no file)
+    for (const code of thrown.filter((c) => refusal(c) === 'arquivo')) expect(FILE_CODES).toContain(code);
+    for (const code of [...FILE_CODES, 'outro']) expect(read('totais.mjs')).toMatch(new RegExp(`\\b${code}: '`));
+  });
+
+  it('counts each code of the list, and another as "outro"; a day from before opens as it was (item L38)', () => {
+    const dir = folder('totals-');
+    const old = { aparelhos: 4, recusados: { arquivo: 66, cheio: 1 }, codigos: { inventado: 9 }, formatos: { exe: 3, m4a: -1 } };
+    fs.writeFileSync(path.join(dir, 'totais.json'), JSON.stringify({ '2026-12-23': old }));
+    const sums = new Totals({ totals: { file: path.join(dir, 'totais.json'), saveS: 60, keepDays: 800 } }, { now: () => Date.parse('2026-12-24T12:00:00Z') });
+    for (const code of [...FILE_CODES, 'um_codigo_novo']) sums.refused(code, 'exe');
+    const [before, today] = sums.read();
+    expect(before).toMatchObject({ aparelhos: 4, recusados: { arquivo: 66, cheio: 1 } });
+    expect([before.codigos, before.formatos]).toEqual([{}, {}]);
+    expect(today.codigos).toEqual(Object.fromEntries([...FILE_CODES, 'outro'].map((c) => [c, 1])));
+    expect(today.formatos).toEqual({ outra: 1 });
+    expect(today.recusados.arquivo).toBe(FILE_CODES.length + 1);
+    for (const end of FORMATS) expect(formatOf(`Um nome.${end.toUpperCase()}`)).toBe(end);
+    expect(['nome.exe', 'nome', 'mp3', undefined, 'a.mp3.exe', 'a.\u212Aar'].map((n) => formatOf(n))).toEqual(Array(6).fill('outra'));
+    return sums.close();
   });
 
   it('says why in a few words', () => {

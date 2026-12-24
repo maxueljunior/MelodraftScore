@@ -4,6 +4,7 @@
 // band on narrow screens, as one Menu control that also holds the languages, and on the sleeve's paper where the
 // full menu does not fit beside the jacket.
 import { LANG_TAGS, LOCALES, languageTarget, localePath, t, type Locale, type SitePage } from '../i18n';
+import { SUPPORT, SUPPORT_ID } from '../support';
 
 interface Props {
   locale: Locale;
@@ -19,12 +20,15 @@ const dict = t(locale);
 // The link to who uses it is in every compact menu and, where it fits, in the other pages' header. The paper beside the
 // home page's jacket has no room for a fourth link (518px at 1440; English needs 536, Portuguese 592), and the section
 // comes right after that first screen.
-const supporters = { href: `${localePath(locale, 'home')}#supporters`, label: dict.nav.supporters, current: false, wide: variant === 'full' };
+const supporters = { href: `${localePath(locale, 'home')}#supporters`, label: dict.nav.supporters, current: false, room: variant === 'full' && 'site-nav__wide' };
+// The support by Pix, only where there is one (Portuguese, Brazil): last, after the page's own links.
+const support = SUPPORT[locale];
 const links = [
   { href: `${localePath(locale, 'home')}#what-it-does`, label: dict.nav.whatItDoes, current: false },
   ...(variant === 'full' && page === 'home' ? [] : [supporters]),
   { href: localePath(locale, 'openSource'), label: dict.nav.openSource, current: page === 'openSource' },
   { href: localePath(locale, 'privacy'), label: dict.nav.privacy, current: page === 'privacy' },
+  ...(support ? [{ href: `${localePath(locale, 'home')}#${SUPPORT_ID}`, label: support.link, current: false, room: variant === 'full' && 'site-nav__support' }] : []),
 ];
 const languages = LOCALES.map((l) => ({
   locale: l,
@@ -42,7 +46,7 @@ const langId = `lang-${variant}${onPaper ? '-paper' : ''}`;
     <nav class="site-nav" aria-label={dict.nav.label}>
       <ul class="site-nav__list">
         {links.map((link) => (
-          <li class:list={{ 'site-nav__wide': 'wide' in link && link.wide }}>
+          <li class:list={['room' in link && link.room]}>
             <a href={link.href} aria-current={link.current ? 'page' : undefined}>
               {link.label}
             </a>
@@ -152,6 +156,19 @@ const langId = `lang-${variant}${onPaper ? '-paper' : ''}`;
   /* Between the compact header (760px) and this, four links and the longest languages do not fit one line. */
   @media (max-width: 899px) {
     .site-nav__wide {
+      display: none;
+    }
+  }
+
+  /* In Portuguese the support by Pix is a fifth link: it gives way last. */
+  @media (max-width: 949px) {
+    .site-nav__wide:lang(pt) {
+      display: none;
+    }
+  }
+
+  @media (max-width: 829px) {
+    .site-nav__support {
       display: none;
     }
   }

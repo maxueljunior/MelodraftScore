@@ -60,59 +60,61 @@ if (args.includes('--apagar')) {
         console.log(`${name}: deleted here`);
     }
     if (!found) process.exitCode = 1;
-    process.exit();
-}
+    // (no process.exit(): on Windows Node stops with an error of its own when the connections are still being closed)
+} else await show();
 
-const all = [];
-for (const site of sites) {
-    // (one that is off, or refuses, doesn't hide what the other has)
-    const r = await ask(site + '/feedback');
-    if (r.ok) all.push(...(await r.json()).map((f) => ({ ...f, site })));
-    else {
-        console.error(`${site}/feedback ${await why(r)}`);
-        process.exitCode = 1;
-    }
-}
-all.sort((a, b) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0));
-
-if (args.includes('--baixar')) {
-    const given = after('--baixar');
-    const one = given && !given.startsWith('--') ? given.toUpperCase() : null;
-    let n = 0;
-    for (const { site, ...f } of all) {
-        // (the code and the names are checked again here: they become places on this computer)
-        if (!f.arquivos?.length || !CODE_ONLY.test(f.envio) || !/^\d{4}-\d{2}-\d{2}$/.test(f.dia) || (one && f.envio !== one)) continue;
-        const dir = path.join(here, `${f.dia}-${f.envio}`);
-        const today = new Date().toISOString().slice(0, 10);
-        if (copyEnds(f.dia) <= today) {
-            console.error(`${f.envio}: the service deletes it in a day, not downloaded`);
-            continue;
+async function show() {
+    const all = [];
+    for (const site of sites) {
+        // (one that is off, or refuses, doesn't hide what the other has)
+        const r = await ask(site + '/feedback');
+        if (r.ok) all.push(...(await r.json()).map((f) => ({ ...f, site })));
+        else {
+            console.error(`${site}/feedback ${await why(r)}`);
+            process.exitCode = 1;
         }
-        // (downloading again does not give it more days)
-        const baixado = fs.existsSync(dir) ? downloadedOn(dir, f.dia) : today;
-        fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(path.join(dir, 'comentario.json'), JSON.stringify({ ...f, baixado }, null, 1) + '\n');
-        for (const { nome, bytes } of f.arquivos) {
-            const to = path.join(dir, nome);
-            if (!FILE_NAME.test(nome) || (fs.existsSync(to) && fs.statSync(to).size === bytes)) continue;
-            const r = await ask(`${site}/feedback/files/${f.envio}/${nome}`);
-            if (r.ok) fs.writeFileSync(to, Buffer.from(await r.arrayBuffer()));
-            else {
-                console.error(`${f.envio}/${nome} ${await why(r)}`);
-                process.exitCode = 1;
+    }
+    all.sort((a, b) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0));
+
+    if (args.includes('--baixar')) {
+        const given = after('--baixar');
+        const one = given && !given.startsWith('--') ? given.toUpperCase() : null;
+        let n = 0;
+        for (const { site, ...f } of all) {
+            // (the code and the names are checked again here: they become places on this computer)
+            if (!f.arquivos?.length || !CODE_ONLY.test(f.envio) || !/^\d{4}-\d{2}-\d{2}$/.test(f.dia) || (one && f.envio !== one)) continue;
+            const dir = path.join(here, `${f.dia}-${f.envio}`);
+            const today = new Date().toISOString().slice(0, 10);
+            if (copyEnds(f.dia) <= today) {
+                console.error(`${f.envio}: the service deletes it in a day, not downloaded`);
+                continue;
             }
+            // (downloading again does not give it more days)
+            const baixado = fs.existsSync(dir) ? downloadedOn(dir, f.dia) : today;
+            fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(path.join(dir, 'comentario.json'), JSON.stringify({ ...f, baixado }, null, 1) + '\n');
+            for (const { nome, bytes } of f.arquivos) {
+                const to = path.join(dir, nome);
+                if (!FILE_NAME.test(nome) || (fs.existsSync(to) && fs.statSync(to).size === bytes)) continue;
+                const r = await ask(`${site}/feedback/files/${f.envio}/${nome}`);
+                if (r.ok) fs.writeFileSync(to, Buffer.from(await r.arrayBuffer()));
+                else {
+                    console.error(`${f.envio}/${nome} ${await why(r)}`);
+                    process.exitCode = 1;
+                }
+            }
+            n += 1;
+            console.log(`${dir}  (deleted here on ${copyEnds(f.dia, baixado)})`);
         }
-        n += 1;
-        console.log(`${dir}  (deleted here on ${copyEnds(f.dia, baixado)})`);
+        console.log(`${n} with files`);
+    } else if (args.includes('--json')) {
+        process.stdout.write(JSON.stringify(all.map(({ site, ...f }) => f), null, 1) + '\n');
+    } else {
+        const mb = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`;
+        for (const f of all) {
+            const files = !f.envio ? '' : `  [${f.envio}] ${f.arquivos?.length ? f.arquivos.map((x) => `${x.nome} (${mb(x.bytes)})`).join(', ') : 'the files did not come, or their 90 days are over'}\n`;
+            console.log(`${f.dia}  ${f.tipo} / ${f.motor} / ${f.lingua}\n  ${f.texto.replace(/\n/g, '\n  ')}\n${files}`);
+        }
+        console.log(`${all.length} kept, ${all.filter((f) => f.arquivos?.length).length} with files`);
     }
-    console.log(`${n} with files`);
-} else if (args.includes('--json')) {
-    process.stdout.write(JSON.stringify(all.map(({ site, ...f }) => f), null, 1) + '\n');
-} else {
-    const mb = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`;
-    for (const f of all) {
-        const files = !f.envio ? '' : `  [${f.envio}] ${f.arquivos?.length ? f.arquivos.map((x) => `${x.nome} (${mb(x.bytes)})`).join(', ') : 'the files did not come, or their 90 days are over'}\n`;
-        console.log(`${f.dia}  ${f.tipo} / ${f.motor} / ${f.lingua}\n  ${f.texto.replace(/\n/g, '\n  ')}\n${files}`);
-    }
-    console.log(`${all.length} kept, ${all.filter((f) => f.arquivos?.length).length} with files`);
 }

@@ -18,7 +18,12 @@ if threads:
 
     onnxruntime.InferenceSession = Session  # (before homr and RapidOCR are imported: both take it from here)
 
+from homr.autocrop import on_white  # noqa: E402
 from homr.main import main  # noqa: E402
+
+for path in sys.argv[1:]:  # Item L38b: a see-through PNG over white
+    if not path.startswith('-'):
+        on_white(path)
 
 sys.argv[0] = 'homr'
 sys.exit(main())

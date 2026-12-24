@@ -486,6 +486,78 @@ test('the events of Convert file: none before Accept, then one at the start and 
   await context.close();
 });
 
+// Item L39: the support page, with where it was opened from, and the code copied; nothing else of it
+test('the events of the support by Pix: none before Accept nor after Decline, then only the page opened and the code copied', async () => {
+  test.setTimeout(180_000);
+  const XML = '<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>A</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes><sound tempo="120"/><note><rest/><duration>4</duration></note></measure></part></score-partwise>';
+  const { context, page, out, errors } = await visit({
+    locale: 'pt-BR',
+    converter: (_method, path) => {
+      const job = { id: 'a'.repeat(22), engine: 'homr', units: 1, estimate_s: 1, ahead: 0, wait_s: 0, elapsed_s: 1 };
+      if (path === '/health') return { body: { ok: true, queued: 0, running: 0 } };
+      if (path.endsWith('/result')) return { body: XML };
+      return path === '/jobs' ? { status: 202, body: { ...job, state: 'queued' } } : { body: { ...job, state: 'done', result: { name: 'a.musicxml', bytes: XML.length } } };
+    },
+  });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: APP });
+  await open(page);
+  const rail = page.locator('nav.rail.home-only').getByRole('button');
+  const copy = page.locator('[data-home="support"]').getByRole('button');
+  const answer = (name: string) => strip(page).getByRole('button', { name, exact: true }).click();
+  const goThrough = async () => {
+    await rail.last().click();
+    // (pressed again, the page is already there)
+    await rail.last().click();
+    await copy.click();
+    await expect(copy).toHaveText('Código copiado');
+    await rail.first().click();
+    await page.locator('#support-strip .btn').click();
+    await expect(copy).toBeVisible();
+    await rail.first().click();
+  };
+  await page.locator('#file').setInputFiles('tests/fixtures/playback/repeats.mscz');
+  await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
+  await page.locator('.logo').click();
+  await goThrough();
+  await answer('Recusar');
+  await goThrough();
+  await settle(page);
+  expect(out).toEqual([]);
+
+  await page.getByRole('button', { name: 'Configurar cookies' }).click();
+  await answer('Aceitar');
+  await expect.poll(() => collected(out).length, { timeout: 15_000 }).toBeGreaterThan(0);
+  await goThrough();
+  // A browser that refuses the copy copied nothing
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('refused')) } }));
+  await rail.last().click();
+  await copy.click();
+  await expect(page.locator('.sup-code')).toBeVisible();
+  // And after "Good", from the slip
+  await page.evaluate(() => void (window as unknown as { leveCommand(code: string): boolean }).leveCommand('file-convert-to-score'));
+  await page.locator('#convert-dlg input[type=file][multiple]').setInputFiles({ name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 ') });
+  await page.locator('#convert-dlg').getByRole('button', { name: CONVERT_TEXTS.pt.convert as string, exact: true }).click();
+  await page.locator('#cv-rate').getByRole('button', { name: CONVERT_TEXTS.pt.good as string, exact: true }).click({ timeout: 60_000 });
+  await page.locator('#cv-rate').getByRole('button', { name: 'Apoiar com Pix' }).click({ delay: 600 });
+  await expect(page.locator('[data-home="support"] h1')).toBeFocused();
+  const expected = [
+    ['support_open', { onde: 'barra' }],
+    ['support_copy', {}],
+    ['support_open', { onde: 'faixa' }],
+    ['support_open', { onde: 'barra' }],
+    ['convert_start', { tipo: 'pdf', onde: 'servico' }],
+    ['score_convert', { tipo: 'pdf', onde: 'servico' }],
+    ['convert_rating', { nota: 'boa', tipo: 'pdf' }],
+    ['support_open', { onde: 'boa' }],
+  ];
+  await expect.poll(() => appEvents(out).length, { timeout: 15_000 }).toBe(expected.length);
+  await settle(page);
+  expect(appEvents(out)).toEqual(expected);
+  for (const line of out) expect(line).not.toMatch(/contato@|br\.gov\.bcb/);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
 test('the app works with the script blocked, and without a network', async () => {
   const { context, page, out, errors } = await visit({ blocked: true });
   await open(page);

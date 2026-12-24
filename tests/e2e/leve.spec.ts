@@ -16657,10 +16657,18 @@ test.describe('light version', () => {
     const cells = grid.locator('.pal-cell:not(.pal-placeholder)');
     await expect(cells.first().locator('.pal-icon')).toHaveAttribute('style', /blob:/);
     const labels = () => cells.evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')));
-    // (a palette drawn again after an edit replaces its cells: the box of the one there now)
-    const center = async (locator: import('@playwright/test').Locator) => {
-      await expect.poll(async () => (await locator.boundingBox()) !== null).toBe(true);
-      const box = (await locator.boundingBox())!;
+    // (a palette drawn again, after an edit or in another width, replaces its cells, a moment later: the box of the one
+    // that stays, in its place)
+    const center = async (locator: import('@playwright/test').Locator, scroll = false) => {
+      let box = { x: 0, y: 0, width: 0, height: 0 };
+      await expect(async () => {
+        const cell = (await locator.elementHandle({ timeout: 5000 }))!;
+        if (scroll) await cell.scrollIntoViewIfNeeded({ timeout: 5000 });
+        box = (await cell.boundingBox())!;
+        expect(box).not.toBeNull();
+        await page.waitForTimeout(250);
+        expect(await cell.boundingBox()).toEqual(box);
+      }).toPass({ timeout: 30_000 });
       return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     };
     const drag = async (from: { x: number; y: number }, to: { x: number; y: number }, during?: () => Promise<void>) => {
@@ -16790,10 +16798,8 @@ test.describe('light version', () => {
     for (const size of [{ width: 820, height: 1180 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(size);
       if (!(await panel.isVisible())) await page.locator('#rail [data-panel="palettes"]').click();
-      await expect(cells.first()).toBeVisible();
-      await cells.first().scrollIntoViewIfNeeded();
+      const a = await center(cells.nth(0), true);
       const before5 = await labels();
-      const a = await center(cells.nth(0));
       const c = await center(cells.nth(2));
       await touch('pointerdown', a.x, a.y, 'first');
       await page.waitForTimeout(500);

@@ -36,6 +36,15 @@ export function headerProblems(headers, html) {
   return found;
 }
 
+/** What is wrong with the answer of a file of /_astro/. Its name changes with its content, so Cloudflare's edge keeps it for
+ *  a year as it was first asked for there: in gzip, when that was a crawler without Brotli (it stopped a publishing that was
+ *  well, L30b of docs/LEVE.md). Either will do; not compressed, no. */
+export function styleProblems(status, headers) {
+  const encoding = headers.get('content-encoding');
+  const cache = headers.get('cache-control') || '';
+  return status === 200 && ['br', 'gzip'].includes(encoding) && /immutable/.test(cache) ? [] : [`${status}, ${encoding}, ${cache}`];
+}
+
 /** Asks for an address as a browser does when somebody opens it. Cloudflare adds its own code (Web Analytics, for one)
  *  only to those answers, so the same question from a script does not show it. Not with fetch, which always says
  *  "sec-fetch-mode: cors". Redirects are not followed. */
@@ -138,9 +147,7 @@ export async function checkSite(base, site, dir) {
     const { r } = await get(css);
     const cache = r.headers.get('cache-control') || '';
     console.log(`${css} ${r.status} ${r.headers.get('content-encoding')} cache=${cache}`);
-    if (r.status !== 200 || r.headers.get('content-encoding') !== 'br' || !/immutable/.test(cache)) {
-      problems.push(`${css}: ${r.status}, ${r.headers.get('content-encoding')}, ${cache}`);
-    }
+    problems.push(...styleProblems(r.status, r.headers).map((found) => `${css}: ${found}`));
   }
   // An address that does not exist: the 404 page, in the language of the prefix, with status 404 and in Brotli.
   for (const [p, lang] of [['/no-such-page/', 'en'], ['/de/no-such-page/', 'de'], ['/404/', 'en']]) {

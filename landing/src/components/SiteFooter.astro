@@ -5,6 +5,7 @@ import NoBreak from './NoBreak.astro';
 import PlatformIcon from './PlatformIcon.astro';
 import { GA_ID, GPL_URL, SOCIAL, SOURCE_URL } from '../config';
 import { GUIDE_KEYS, LANG_TAGS, LOCALES, languageTarget, localePath, t, type Locale, type SitePage } from '../i18n';
+import { SUPPORT, SUPPORT_ID } from '../support';
 
 interface Props {
   locale: Locale;
@@ -13,6 +14,7 @@ interface Props {
 
 const { locale, page } = Astro.props;
 const dict = t(locale);
+const support = SUPPORT[locale];
 ---
 
 <footer class="site-footer">
@@ -25,6 +27,7 @@ const dict = t(locale);
       <p class="site-footer__fine"><NoBreak text={dict.footer.trademark} /></p>
     </div>
     <ul class="site-footer__links">
+      {support && <li><a href={`${localePath(locale, 'home')}#${SUPPORT_ID}`}>{support.link}</a></li>}
       <li><a href={SOURCE_URL}><NoBreak text={dict.footer.source} /></a></li>
       <li><a href={GPL_URL} hreflang="en">{dict.footer.license}</a></li>
       <li><a href={localePath(locale, 'openSource')}>{dict.nav.openSource}</a></li>

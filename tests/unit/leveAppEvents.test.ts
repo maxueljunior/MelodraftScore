@@ -40,6 +40,8 @@ describe("the app's events", () => {
     appEvent('score_convert', { tipo: 'pdf', onde: 'servico' });
     appEvent('convert_fail', { tipo: 'imagem', onde: 'servico', motivo: 'cheio' });
     appEvent('convert_rating', { nota: 'boa', tipo: 'pdf' });
+    appEvent('support_open', { onde: 'boa' });
+    appEvent('support_copy');
     expect(sent).toEqual([
       ['score_new', {}],
       ['score_open', { formato: 'musicxml' }],
@@ -52,6 +54,8 @@ describe("the app's events", () => {
       ['score_convert', { tipo: 'pdf', onde: 'servico' }],
       ['convert_fail', { tipo: 'imagem', onde: 'servico', motivo: 'cheio' }],
       ['convert_rating', { nota: 'boa', tipo: 'pdf' }],
+      ['support_open', { onde: 'boa' }],
+      ['support_copy', {}],
     ]);
   });
 

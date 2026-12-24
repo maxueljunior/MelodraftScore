@@ -122,6 +122,43 @@ test.describe('light version, Convert file with the service', () => {
   };
   const command = (page: Page, name = 'file-convert-to-score') => page.evaluate((n) => (window as unknown as { leveCommand(name: string): void }).leveCommand(n), name);
 
+  // Item L38b: a PNG with no background is ink on paper, not a black page
+  test('a see-through PNG is shown on white, with the advice of the same page on white', async () => {
+    serve();
+    const o = await open();
+    const [clear, white] = await o.page.evaluate(async () => {
+      const made: number[][] = [];
+      for (const paper of [false, true]) {
+        const canvas = Object.assign(document.createElement('canvas'), { width: 1200, height: 1600 });
+        const ctx = canvas.getContext('2d')!;
+        if (paper) {
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, 1200, 1600);
+        }
+        ctx.fillStyle = '#000';
+        for (let y = 200; y < 1400; y += 24) ctx.fillRect(100, y, 1000, 3);
+        const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/png'));
+        made.push([...new Uint8Array(await blob.arrayBuffer())]);
+      }
+      return made;
+    });
+    const file = (name: string, bytes: number[]) => ({ name, mimeType: 'image/png', buffer: Buffer.from(bytes) });
+    await choose(o, [file('clear.png', clear), file('white.png', white)]);
+    await expect(o.dialog.locator('.cv-thumb canvas')).toHaveCount(2);
+    const [seen, expected] = await o.dialog.locator('.cv-file').evaluateAll((rows) => rows.map((row) => {
+      const canvas = row.querySelector('canvas')!;
+      return {
+        corner: [...canvas.getContext('2d')!.getImageData(0, 0, 1, 1).data],
+        advice: [...row.querySelectorAll('.cv-advice')].map((a) => a.textContent),
+      };
+    }));
+    expect(seen).toEqual(expected);
+    expect(seen.corner).toEqual([255, 255, 255, 255]);
+    await o.dialog.locator('.cv-thumb').first().click();
+    await expect(o.page.locator('#cv-photo-dlg img')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await o.done();
+  });
+
   test('two conversions one after the other, the window closed in one of them, and "Bad" kept by the service', async () => {
     serve({ TIMEOUT_MIN_S: '60' });
     const on = await open();

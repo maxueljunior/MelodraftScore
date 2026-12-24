@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
+    "jsqr": "1.4.0",
     "typescript": "6.0.3"
   },
   "overrides": {

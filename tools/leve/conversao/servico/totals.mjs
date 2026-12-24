@@ -1,5 +1,7 @@
 // Item L28b: how many people use the service, in sums by day (UTC) and nothing else: the devices, the conversions begun,
-// done, failed and cancelled, by kind (a photo, a PDF, an audio file), the files refused and the wait in the line. Everybody
+// done, failed and cancelled, by kind (a photo, a PDF, an audio file), the files refused and the wait in the line. Item L38:
+// of the files refused for what they are, how many by each code, and of a format not taken, how many by the ending of the
+// name, both only from the fixed lists below: what comes from outside never makes a new name in the file. Everybody
 // counts, also who declined the cookies of the app, because nothing here says who anybody is.
 //
 // What goes to the disk (settings.totals.file, in the volume of the feedback, so it outlives an update) is only those
@@ -27,12 +29,31 @@ export function refusal(code) {
     if (code === 'too_slow' || code === 'bad_request') return 'envio';
     return code === undefined ? 'erro' : 'arquivo';
 }
+/** Item L38: the codes of the refusals that are `arquivo` (files.mjs and server.mjs); another counts as `outro`. */
+export const FILE_CODES = ['no_file', 'too_many_parts', 'body_too_large', 'unsupported_format', 'mixed_file_types', 'multiple_pdf_files',
+    'too_many_audio_files', 'too_many_images', 'file_too_large', 'audio_file_too_large', 'combined_image_too_large', 'bad_engine',
+    'invalid_file', 'too_many_pages', 'image_too_large', 'too_long'];
+/** The endings counted of a format not taken (photo, document, audio, video, score); any other is `outra`. The ones the
+ *  service takes are here too: such a name over another content. */
+export const FORMATS = ['jpg', 'jpeg', 'png', 'heic', 'heif', 'webp', 'gif', 'bmp', 'tif', 'tiff', 'avif', 'svg', 'dng',
+    'pdf', 'doc', 'docx', 'odt', 'pages', 'txt', 'rtf', 'ppt', 'pptx', 'xls', 'xlsx', 'zip', 'rar',
+    'mp3', 'wav', 'flac', 'm4a', 'm4b', 'm4r', 'aac', 'ogg', 'oga', 'opus', 'wma', 'aif', 'aiff', 'amr', 'caf', 'mid', 'midi',
+    'mp4', 'm4v', 'mov', 'avi', 'mkv', 'webm', 'wmv', '3gp',
+    'mscz', 'mscx', 'mxl', 'musicxml', 'xml', 'mei', 'gp', 'gp3', 'gp4', 'gp5', 'gpx', 'ptb', 'cap', 'capx', 'ove', 'sib',
+    'musx', 'mus', 'enc', 'abc', 'ly', 'kar'];
+/** The ending of a file's name, when it is one of FORMATS; the name itself goes nowhere. */
+export function formatOf(filename) {
+    const end = /\.([a-z0-9]{1,8})$/i.exec(String(filename ?? '').slice(-10))?.[1].toLowerCase();
+    return FORMATS.includes(end) ? end : 'outra';
+}
+// (in a day, only the ones that happened are kept: most never do)
+const SPARSE = { codigos: [...FILE_CODES, 'outro'], formatos: [...FORMATS, 'outra'] };
 const FAILURE = { timeout: 'tempo', dont_recognize_notes: 'sem_notas' };
 
 const newDay = () => ({ aparelhos: 0, sem_numero: 0, partidas: 0,
     ...Object.fromEntries(Object.values(KIND).map(k => [k, { comecadas: 0, terminadas: 0, falhas: 0, canceladas: 0 }])),
     motivos: { sem_notas: 0, tempo: 0, erro: 0 }, recusados: { cheio: 0, limite: 0, envio: 0, arquivo: 0, erro: 0 },
-    espera: WAITS.map(() => 0), espera_maior_s: 0 });
+    codigos: {}, formatos: {}, espera: WAITS.map(() => 0), espera_maior_s: 0 });
 
 // Only the numbers this version knows, whatever the file has.
 function merge(into, from) {
@@ -41,6 +62,17 @@ function merge(into, from) {
         if (typeof v === 'number') { if (Number.isFinite(f) && f >= 0) into[k] = f; } else if (f && typeof f === 'object') merge(v, f);
     }
     return into;
+}
+
+function dayFrom(numbers) {
+    const day = merge(newDay(), numbers);
+    for (const [field, names] of Object.entries(SPARSE)) {
+        for (const name of names) {
+            const n = numbers?.[field]?.[name];
+            if (Number.isFinite(n) && n > 0) day[field][name] = n;
+        }
+    }
+    return day;
 }
 
 export class Totals {
@@ -63,7 +95,7 @@ export class Totals {
         try {
             const text = fs.readFileSync(this.s.file, 'utf8');
             for (const [day, numbers] of Object.entries(JSON.parse(text))) {
-                if (/^\d{4}-\d{2}-\d{2}$/.test(day)) this.days.set(day, merge(newDay(), numbers));
+                if (/^\d{4}-\d{2}-\d{2}$/.test(day)) this.days.set(day, dayFrom(numbers));
             }
         } catch (e) {
             if (e.code === 'ENOENT') return;
@@ -134,8 +166,20 @@ export class Totals {
         });
     }
 
-    refused(code) {
-        this.count(() => { this.of(dayOf(this.now())).recusados[refusal(code)] += 1; });
+    /** `format`: of an unsupported_format, what formatOf said of the name. */
+    refused(code, format) {
+        this.count(() => {
+            const d = this.of(dayOf(this.now()));
+            const why = refusal(code);
+            d.recusados[why] += 1;
+            if (why !== 'arquivo') return;
+            const add = (field, name) => {
+                const known = SPARSE[field].includes(name) ? name : SPARSE[field].at(-1);
+                d[field][known] = (d[field][known] ?? 0) + 1;
+            };
+            add('codigos', code);
+            if (code === 'unsupported_format') add('formatos', format);
+        });
     }
 
     read() {

@@ -27,7 +27,7 @@ const NOTICE_STORE = 'leve.moveNotice';
 /** How long the new address may take to start before the notice offers the file. */
 const ANSWER_MS = 30_000;
 /** The settings that a visit leaves by itself: with nothing more, there is nothing to take. */
-const TRIVIAL = new Set(['leve.guide', 'leve.noteInputTipHidden', 'leve.workspaces']);
+const TRIVIAL = new Set(['leve.guide', 'leve.support', 'leve.noteInputTipHidden', 'leve.workspaces']);
 
 function closedBefore(): boolean {
   try {

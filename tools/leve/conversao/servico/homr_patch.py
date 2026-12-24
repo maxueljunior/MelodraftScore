@@ -2526,6 +2526,34 @@ NUMBERS_L36 = [
      '    rows = [row for row in rows if 0 <= row < len(binary)]\n'),
 ]
 
+# Item L38b: cv2.imread drops the transparency of an image and keeps what is under it, most often black: a score saved
+# as a PNG with no background was read as a black page ("no music found"). Called before homr, on the service
+# (homr_run.py) and in the browser (homr-web/melodraft_homr.py).
+ON_WHITE = '''def on_white(path: str) -> None:  # Melodraft L38b
+    """A see-through PNG over white paper, as a viewer shows it; the file is written over. Others are left as they are."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:8] != b"\\x89PNG\\r\\n\\x1a\\n" or not (data[25:26] in (b"\\x04", b"\\x06") or b"tRNS" in data):
+        return
+    image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_UNCHANGED)
+    if image is None or image.ndim != 3 or image.shape[2] != 4:
+        return
+    shift = 8 if image.dtype == np.uint16 else 0
+    flat = np.empty(image.shape[:2] + (3,), np.uint8)
+    for top in range(0, image.shape[0], 256):  # in strips: a large photo takes little more than itself
+        strip = (image[top : top + 256] >> shift).astype(np.uint16)
+        alpha = strip[:, :, 3:]
+        flat[top : top + 256] = (strip[:, :, :3] * alpha + 255 * (255 - alpha) + 127) // 255
+    ok, png = cv2.imencode(".png", flat)
+    if ok:
+        with open(path, "wb") as f:
+            f.write(png.tobytes())
+
+
+'''
+
+AUTOCROP_L38B = [('def autocrop_with_offset(', ON_WHITE + 'def autocrop_with_offset(')]
+
 # (file, the text which says the change is there already, its replacements), in this order
 STEPS = [
     ('staff_parsing.py', 'def _assign_parts_by_clef(', REPLACEMENTS),
@@ -2568,6 +2596,7 @@ STEPS = [
     ('autocrop.py', MARK_L36, AUTOCROP_L36),
     ('main.py', MARK_L36, MAIN_L36),
     ('number_recognition.py', MARK_L36, NUMBERS_L36),
+    ('autocrop.py', 'def on_white(', AUTOCROP_L38B),
 ]
 
 

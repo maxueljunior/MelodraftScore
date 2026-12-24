@@ -40,6 +40,7 @@ export const TAKEN: Record<string, Shape> = {
   'leve.originalShare': 'number',
   'leve.plugins': 'list',
   'leve.guide': 'object',
+  'leve.support': 'object',
   'leve.noteInputTipHidden': 'number',
   'notavia-playback': 'object',
   'notavia-mixer': 'object',

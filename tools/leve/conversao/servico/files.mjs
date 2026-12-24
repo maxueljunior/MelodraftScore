@@ -14,6 +14,8 @@ export class ServiceError extends Error {
     }
 }
 
+import { formatOf } from './totals.mjs';
+
 const CRLF = Buffer.from('\r\n');
 // Item L23t: a part's headers hold a name and a type; a browser's take a few hundred bytes.
 const PART_HEADER_MAX = 8192;
@@ -79,7 +81,9 @@ export function checkFiles(parts, limits) {
     for (const f of files) {
         const type = fileType(f.data);
         const c = categoryOf(type);
-        if (!c) throw new ServiceError(415, 'unsupported_format', 'Only PDF, PNG, JPG, MP3, WAV and FLAC files can be converted.');
+        if (!c) { // (L38: the ending of its name, for the sums; not in the answer)
+            throw Object.assign(new ServiceError(415, 'unsupported_format', 'Only PDF, PNG, JPG, MP3, WAV and FLAC files can be converted.'), { format: formatOf(f.filename) });
+        }
         if (category && c !== category) throw new ServiceError(415, 'mixed_file_types', 'Send files of one kind only: one PDF, images, or one audio file.');
         category = c;
         total += f.data.length;

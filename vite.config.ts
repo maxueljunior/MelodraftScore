@@ -1,6 +1,9 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  // Also for the files of landing/ that a test reads (leveSupport.test.ts): landing/tsconfig.json needs the landing's packages,
+  // which GitHub and test:linux do not install for the app.
+  tsconfig: './tsconfig.json',
   base: './',
   worker: { format: 'es' },
   // Only this page: by default Vite looks for dependencies in every .html of the repository, .cache/ included.

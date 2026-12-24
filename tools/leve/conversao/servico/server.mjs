@@ -37,7 +37,7 @@ import { CODE_ONLY, FILE_NAME, FeedbackFiles } from './feedbackFiles.mjs';
 import { ServiceError, checkFiles, chooseEngine, contentDisposition, parseMultipart, resultName } from './files.mjs';
 import { Progress } from './progress.mjs';
 import { Jobs } from './queue.mjs';
-import { Totals } from './totals.mjs';
+import { Totals, formatOf } from './totals.mjs';
 
 const TYPES = { musicxml: 'application/vnd.recordare.musicxml+xml', mxl: 'application/vnd.recordare.musicxml', mid: 'audio/midi' };
 const EXT = { pdf: 'pdf', png: 'png', jpeg: 'jpg', wav: 'wav', flac: 'flac', mp3: 'mp3' };
@@ -288,7 +288,11 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             parts.length = 0;
             files.length = 0;
 
-            const p = await probe(category, names.map(n => path.join(dir, 'in', n)));
+            const p = await probe(category, names.map(n => path.join(dir, 'in', n))).catch(e => {
+                // (L38: probe.py doesn't say which of the images it was: the first one's ending)
+                if (e.code === 'unsupported_format') e.format = formatOf(first);
+                throw e;
+            });
             const job = { id, key, from, engine, category, dir, inputs: names, pages: 0, seconds: 0 };
             const l = s.limits;
             if (category === 'audio') {
@@ -526,7 +530,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         }
         if (url.pathname === '/jobs' && req.method === 'POST') {
             return create(req, res, who).catch(e => {
-                totals.refused(e instanceof ServiceError ? e.code : undefined);
+                totals.refused(e instanceof ServiceError ? e.code : undefined, e.format);
                 throw e;
             });
         }

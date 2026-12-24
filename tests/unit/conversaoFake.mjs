@@ -1,6 +1,6 @@
 // Item L23b: a stand-in for the programs of the conversion service (tools/leve/conversao/servico), for
 // conversaoServico.test.ts. What it does is written in the test files themselves:
-//   probe <kind> <file>...       pdf: "pages=N"; image: "w=W h=H"; audio: "seconds=S" ("broken" gives an error)
+//   probe <kind> <file>...       pdf: "pages=N"; image: "w=W h=H"; audio: "seconds=S" ("broken" gives an error; "otherformat", the one of a format not taken)
 //                                ("slowprobe=MS": it waits first)
 //   run <engine> <dir> <input>.. waits "sleep=MS", exits "exit=N" (0 writes out/result.<ext> and stats.txt); "env=NAME"
 //                                writes that variable in the result, "says" an error as homr's, with a title in it; "music" gives
@@ -27,6 +27,7 @@ if (mode === 'probe') {
     const text = read(files[0]);
     await new Promise(r => setTimeout(r, num(text, 'slowprobe', 0)));
     if (text.includes('broken')) { console.log(JSON.stringify({ error: 'invalid' })); process.exit(0); }
+    if (text.includes('otherformat')) { console.log(JSON.stringify({ error: 'unsupported_format' })); process.exit(0); }
     if (kind === 'pdf') console.log(JSON.stringify({ pages: num(text, 'pages', 1) }));
     if (kind === 'image') console.log(JSON.stringify({ images: files.map(f => ({ width: num(read(f), 'w', 100), height: num(read(f), 'h', 100) })) }));
     if (kind === 'audio') console.log(JSON.stringify({ seconds: num(text, 'seconds', 30) }));
