@@ -54,6 +54,7 @@ export interface VoiceTexts {
   /** What to say for each octave, from the one called one. */
   octaves: string[];
   notDone: string;
+  noMeasure: string;
   silence: string;
   playing: string;
   denied: string;
@@ -132,6 +133,7 @@ const pt: VoiceTexts = {
   say: { undo: 'apaga isso', fix: 'não, era fá', length: 'semicolcheia', octave: 'oitava quatro' },
   octaves: ['um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete'].map((one) => `oitava ${one}`),
   notDone: 'Entendi, mas não deu para fazer isso aqui.',
+  noMeasure: 'A partitura não tem esse compasso.',
   silence: 'Desligado depois de 20 segundos de silêncio.',
   playing: 'Volto a ouvir quando a partitura parar.',
   denied: 'Sem permissão',
@@ -154,7 +156,7 @@ const pt: VoiceTexts = {
   helpNotes: 'Notas',
   helpMarks: 'Sinais e ligaduras',
   helpCommands: 'Comandos',
-  forget: 'Apagar o reconhecedor deste navegador ({size} MB)',
+  forget: 'Apagar o reconhecedor ({size} MB)',
   forgotten: 'Reconhecedor apagado.',
   close: 'Fechar',
   notes: ['dó ré mi fá sol', 'sol lá si colcheias', 'si uma oitava acima', 'lá, si, dó quatro', 'dó mínima pontuada', 'pausa de semínima', 'acorde dó mi sol', 'tercina dó ré mi'],
@@ -210,6 +212,7 @@ const en: VoiceTexts = {
   say: { undo: 'undo that', fix: 'no, it was F', length: 'sixteenth notes', octave: 'octave five' },
   octaves: ['one', 'two', 'three', 'four', 'five', 'six', 'seven'].map((one) => `octave ${one}`),
   notDone: 'Understood, but it cannot be done here.',
+  noMeasure: 'The score has no such measure.',
   silence: 'Turned off after 20 seconds of silence.',
   playing: 'I listen again when the score stops.',
   denied: 'No permission',
@@ -232,7 +235,7 @@ const en: VoiceTexts = {
   helpNotes: 'Notes',
   helpMarks: 'Marks and slurs',
   helpCommands: 'Commands',
-  forget: 'Delete the recognizer from this browser ({size} MB)',
+  forget: 'Delete the recognizer ({size} MB)',
   forgotten: 'Recognizer deleted.',
   close: 'Close',
   notes: ['C D E F G', 'G A B eighth notes', 'F sharp', 'B an octave up', 'A, B, C five', 'quarter rest', 'chord C E G', 'triplet C D E'],

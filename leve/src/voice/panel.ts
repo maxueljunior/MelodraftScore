@@ -838,7 +838,7 @@ export class VoicePanel {
           const did = await this.writer.write(events);
           this.phraseIsIn(await placesOf(this.spots, this.host.pages).catch(() => []));
           const { texts } = this;
-          if (!did) this.announce(texts.notDone);
+          if (!did) this.announce(events.some((event) => event.startsWith('@goto')) ? texts.noMeasure : texts.notDone);
           else if (this.notes.length) {
             // (the words are under the notes already: the line teaches what to say next, the first times)
             this.tell(filled(/^@(?:fix|mark)/.test(events[0]) ? texts.fixed : texts.wrote, { notes: this.notes.join(', ') }));

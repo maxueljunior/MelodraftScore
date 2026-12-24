@@ -409,7 +409,7 @@ test('whoever does not use the voice spends nothing with it, and the band gives 
 
   // And leaves the browser when it is told to
   await page.locator('.speech [data-do="help"]').click();
-  await page.getByRole('button', { name: /^Apagar o reconhecedor deste navegador \(\d{3} MB\)$/ }).click();
+  await page.getByRole('button', { name: /^Apagar o reconhecedor \(\d{3} MB\)$/ }).click();
   await expect(speech).toHaveAttribute('data-state', 'intro');
   await expect(page.locator('.speech-size')).toContainText(/baixado uma vez: 1\d\d MB/);
   expect(await page.evaluate(() => caches.has('melodraft-voice'))).toBe(false);
@@ -510,14 +510,31 @@ test('each hand of a piano has its staff and its octave, and each voice its note
   await dictate('sol');
   await expect(status(page)).toContainText('Voz: 2;');
   await dictate('voz um');
+  await expect(told(page)).toHaveText('Voz 1');
   await dictate('vai para o compasso três');
   await expect(told(page)).toHaveText('No compasso 3');
   await dictate('dó');
   await expect(status(page)).toContainText('Altura: C3; Duração: Semínima; Voz: 1; Compasso: 3; Batida: 1; Pauta 2');
+  // (the hand, the voice and the length go on in the next measure)
+  await dictate('colcheia');
+  await expect(told(page)).toHaveText('Próximas notas: colcheia.');
+  await dictate('próximo compasso');
+  await expect(told(page)).toHaveText('No compasso 4');
+  await dictate('ré');
+  await expect(status(page)).toContainText('Altura: D3; Duração: Colcheia; Voz: 1; Compasso: 4; Batida: 1; Pauta 2');
+  await dictate('vai para o compasso três então semínima');
+  await expect(told(page)).toHaveText('Próximas notas: semínima.');
   await dictate('mão direita');
   await expect(octave).toContainText('dó 3');
   await dictate('fá');
   await expect(status(page)).toContainText('Altura: F4; Duração: Semínima; Voz: 1; Compasso: 3; Batida: 1; Pauta 1');
+  // A measure that is not there: nothing is written, and the place is not lost
+  await dictate('vai para o compasso 150 dó ré');
+  await expect(told(page)).toHaveText('A partitura não tem esse compasso.');
+  await expect(status(page)).toContainText('Altura: F4; Duração: Semínima; Voz: 1; Compasso: 3; Batida: 1; Pauta 1');
+  // What is asked for and the notes, in one breath
+  await dictate('apaga isso sol lá');
+  await expect(status(page)).toContainText('Altura: A4; Duração: Semínima; Voz: 1; Compasso: 3; Batida: 2; Pauta 1');
   expect(wrong).toEqual([]);
   await close();
 });

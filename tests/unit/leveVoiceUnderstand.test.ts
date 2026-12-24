@@ -89,3 +89,25 @@ test('the voice and the hand change by themselves or in a phrase', () => {
   expect(pt('dó ré, na mão esquerda, dó')).toBe('C_ D_ @staff:low C_');
   expect(pt('na voz dois, oitava quatro, sol')).toBe('@voice:2 @octave:5 G_');
 });
+
+test('what is asked for and the notes after it may come in one breath', () => {
+  const pt = (text: string): string => understand(text, 'pt').join(' ');
+  const en = (text: string): string => understand(text, 'en').join(' ');
+  expect(pt('apaga isso dó ré mi')).toBe('@undo C_ D_ E_');
+  expect(pt('apaga a última nota sol')).toBe('@drop G_');
+  expect(pt('próximo compasso colcheias sol lá si')).toBe('@goto:+ G8 A8 B8');
+  expect(pt('vai para o compasso três então dó mi sol')).toBe('@goto:3 C_ E_ G_');
+  expect(en('undo that c d e')).toBe('@undo C_ D_ E_');
+  expect(en('go to measure three c e g')).toBe('@goto:3 C_ E_ G_');
+  expect([en('g a'), en('undo that g a'), en('be a')]).toEqual(['G_ A_', '@undo G_ A_', '']);
+  // (the note is the one to be taken out)
+  expect([pt('apaga esse sol'), en('delete that c')]).toEqual(['@undo', '@undo']);
+});
+
+test('a measure is gone to by any number', () => {
+  const pt = (text: string): string => understand(text, 'pt').join(' ');
+  const en = (text: string): string => understand(text, 'en').join(' ');
+  expect(['três', 'doze', 'dezesseis', '16', 'vinte', 'vinte e um', '120'].map((one) => pt(`vai para o compasso ${one}`))).toEqual([3, 12, 16, 16, 20, 21, 120].map((one) => `@goto:${one}`));
+  expect(['three', 'sixteen', 'twenty', 'twenty one', '32'].map((one) => en(`go to measure ${one}`))).toEqual([3, 16, 20, 21, 32].map((one) => `@goto:${one}`));
+  expect(pt('compasso vinte e três dó ré')).toBe('@goto:23 C_ D_');
+});

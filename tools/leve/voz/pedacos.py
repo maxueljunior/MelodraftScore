@@ -14,7 +14,7 @@ HINT = dict(
 words = json.load(sys.stdin)
 # (Whisper would rather write "dó 5" than "dó cinco"; one is left out, an article too)
 DIGITS = dict(pt='dois três quatro cinco seis sete oito'.split(), en='two three four five six seven eight'.split())
-forms = lambda word, lang: sorted({word, word.capitalize(), *([word.upper()] if len(word) == 1 else [])}) + [str(n) for n, name in enumerate(DIGITS[lang], 2) if name == word]
+forms = lambda word, lang: [word] if word.isdigit() else sorted({word, word.capitalize(), *([word.upper()] if len(word) == 1 else [])}) + [str(n) for n, name in enumerate(DIGITS[lang], 2) if name == word]
 out = dict(
     end=token('<|endoftext|>'),
     breaks=[ids(',')[0], ids('.')[0]],

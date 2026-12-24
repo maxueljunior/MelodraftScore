@@ -21,7 +21,7 @@ function dictation() {
       place: () => steps.length,
       edits: () => 0,
       undo: async () => void (steps = steps.slice(0, -1)),
-      goTo: async () => {},
+      goTo: async () => true,
       measure: () => 1,
       staff: async () => false,
       spot: async () => null,
@@ -60,6 +60,21 @@ test('a note is said to be of another octave, and the next phrase goes back', as
   await say('mi');
   expect(score()).toBe('B5 C4 D4 E4 F4 G4 A4 B4 C5 C3 G5 A5 E4');
   expect(writer.octave).toBe(4);
+});
+
+test('what is asked for in the same breath as the notes, or as an octave, is of what was there before', async () => {
+  const { say, score, writer } = dictation();
+  await say('dó ré mi');
+  await say('fá sol');
+  await say('apaga isso lá si');
+  expect(score()).toBe('C4 D4 E4 A4 B4');
+  await say('oitava quatro agora apaga isso');
+  expect([score(), writer.octave]).toEqual(['C4 D4 E4', 5]);
+  // (what was said with it is a phrase of its own)
+  await say('apaga a última nota sol lá');
+  expect(score()).toBe('C4 D4 G5 A5');
+  await say('apaga isso');
+  expect(score()).toBe('C4 D4');
 });
 
 test('what changed the octave is taken back with it, unless it was changed by hand since', async () => {
@@ -166,7 +181,13 @@ function whole(lang: 'pt' | 'en' = 'pt') {
         steps = steps.slice(0, -1);
         Object.assign(bar, { pad: steps.at(-1)!.pad, dot: false });
       },
-      goTo: async (to) => void (measure = to),
+      goTo: async (to) => {
+        if (to > 32) return false;
+        measure = to;
+        // (as the app: the input begins again, with the first voice and as long as what is there)
+        Object.assign(bar, { pad: 4, dot: false, voice: 1, low: false });
+        return true;
+      },
       measure: () => measure,
       staff: async (low) => {
         bar.low = low;
@@ -302,6 +323,26 @@ test('one measure on and one back', async () => {
   expect(measure()).toBe(4);
   await say('volta para o começo');
   expect(await say('compasso anterior')).toBe(false);
+});
+
+test('the length, the voice and the hand go on in another measure', async () => {
+  const { say, score } = whole();
+  await say('mão esquerda');
+  await say('voz dois');
+  await say('mínima pontuada');
+  await say('sol');
+  await say('próximo compasso');
+  await say('lá');
+  await say('vai para o compasso nove dó');
+  expect(score()).toBe('G3:2d|2_ A3:2d|2_ C3:2d|2_');
+});
+
+test('a measure the score does not have is not gone to, and the notes said with it are not written', async () => {
+  const { say, measure, score } = whole();
+  await say('vai para o compasso trinta e dois');
+  await say('sol');
+  expect([await say('próximo compasso lá'), await say('vai para o compasso 150 dó ré')]).toEqual([false, false]);
+  expect([score(), measure()]).toEqual(['G4:4', 32]);
 });
 
 test('the same is said in English', async () => {

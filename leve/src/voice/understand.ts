@@ -61,6 +61,26 @@ const NUM: Table<number> = {
   pt: { um: 1, uma: 1, dois: 2, duas: 2, três: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, vinte: 20, meio: 0.5 },
   en: { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, twenty: 20 },
 };
+/** The number of a measure: "dezesseis", "vinte e um", "twenty one", "120". */
+const TEENS: Record<VoiceLang, string[]> = {
+  pt: ['treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'],
+  en: ['thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'],
+};
+const TENS: Record<VoiceLang, string[]> = {
+  pt: ['vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'],
+  en: ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'],
+};
+function measureOf([first = '', ...more]: string[], lang: VoiceLang): number | null {
+  const tens = TENS[lang].indexOf(first);
+  if (tens >= 0) {
+    const [unit, over] = more[0] === 'e' ? more.slice(1) : more;
+    const units = unit ? NUM[lang][unit] : 0;
+    return over || !(units < 10) ? null : 10 * (tens + 2) + units;
+  }
+  if (more.length) return null;
+  const number = first === 'catorze' ? 14 : /^\d+$/.test(first) ? Number(first) : TEENS[lang].includes(first) ? 13 + TEENS[lang].indexOf(first) : NUM[lang][first];
+  return number >= 1 ? number : null;
+}
 const ORD: Table<number> = {
   pt: { primeira: 1, segunda: 2, terceira: 3, quarta: 4, quinta: 5, sexta: 6, sétima: 7 },
   en: { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7 },
@@ -152,8 +172,8 @@ const COMMANDS: Rules<string> = {
   ],
 };
 const GOTO = {
-  pt: /^(?:vai |volta |ir |voltar )?(?:pro |para o |no |do |o )?compasso (\S+)$/,
-  en: /^(?:go |go back |back )?(?:to )?(?:the )?(?:measure|bar) (\S+)$/,
+  pt: /^(?:vai |volta |ir |voltar )?(?:pro |para o |no |do |o )?compasso (\S+(?: e \S+)?)$/,
+  en: /^(?:go |go back |back )?(?:to )?(?:the )?(?:measure|bar) (\S+(?: \S+)?)$/,
 };
 /** "Oitava cinco", "na oitava do dó cinco", "quinta oitava", "muda para o dó cinco": where the notes go from now on, and what else is said. */
 const WAY = {
@@ -292,6 +312,9 @@ const LENGTH: Record<VoiceLang, RegExp> = {
 /** Whether a word is a note's name. */
 export const isNote = (word: string, lang: VoiceLang): boolean => word.toLowerCase() in NOTE[lang];
 
+/** Whether a word is a note's name and little else ("G A" are two notes, "be a" is not). */
+const surely = (word: string | undefined, lang: VoiceLang): boolean => !!word && isNote(word, lang) && !WEAK[lang].has(word);
+
 /** The events of a phrase heard (`text`, lower case, "[unk]" for what the recognizer did not know). */
 export function understand(text: string, lang: VoiceLang): string[] {
   let line = written(text, lang).toLowerCase().replace(/[.,;:!?…"]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -300,9 +323,10 @@ export function understand(text: string, lang: VoiceLang): string[] {
   const unknown = (line.match(/\[unk\]/g) ?? []).length;
 
   if (!unknown) {
-    for (const [pattern, event] of COMMANDS[lang]) if (pattern.test(plain)) return [event];
-    const bar = plain.match(GOTO[lang]);
-    if (bar && NUM[lang][bar[1]] >= 1) return [`@goto:${NUM[lang][bar[1]]}`];
+    const asked = asks(plain, lang);
+    if (asked) return [asked];
+    const joined = inOneBreath(plain, lang);
+    if (joined) return joined;
     for (const place of PLACE[lang]) {
       const [, word, more] = place.exec(plain) ?? [];
       const octave = word && octaveOf(word, lang);
@@ -384,7 +408,7 @@ export function understand(text: string, lang: VoiceLang): string[] {
       strong++;
       continue;
     }
-    if (NOTE[lang][w]) items.push({ note: NOTE[lang][w], acc: '', weak: WEAK[lang].has(w) && !(fix && !next) && !said.has(i), octave: said.get(i), change: change.length ? change : undefined });
+    if (NOTE[lang][w]) items.push({ note: NOTE[lang][w], acc: '', weak: WEAK[lang].has(w) && !(fix && !next) && !said.has(i) && !surely(words[i - 1], lang), octave: said.get(i), change: change.length ? change : undefined });
     else if (ACC[lang][w]) {
       const last = items.findLast((item) => item.note);
       if (last && !last.acc) {
@@ -514,6 +538,28 @@ export function understand(text: string, lang: VoiceLang): string[] {
   const last = parts.at(-1);
   if (last?.onward && last.dur) events.push(`@duration:${last.dur}`);
   return [...events, ...change];
+}
+
+/** What is asked for by a whole phrase: "apaga isso", "vai para o compasso vinte e um". */
+function asks(plain: string, lang: VoiceLang): string | null {
+  for (const [pattern, event] of COMMANDS[lang]) if (pattern.test(plain)) return event;
+  const measure = measureOf(GOTO[lang].exec(plain)?.[1].split(' ') ?? [], lang);
+  return measure ? `@goto:${measure}` : null;
+}
+
+/** "Apaga isso, dó ré mi", "próximo compasso, colcheias sol lá": something asked for and the notes after it, in one breath. */
+function inOneBreath(plain: string, lang: VoiceLang): string[] | null {
+  const words = plain.split(' ');
+  // (of one word, "apaga", what comes after it is what it asks for)
+  for (let at = Math.min(words.length - 1, 8); at > 1; at -= 1) {
+    const event = asks(words.slice(0, at).join(' '), lang);
+    if (!event || !/^@(?:undo|drop|goto)/.test(event)) continue;
+    const rest = understand(words.slice(at).join(' '), lang);
+    if (!rest.length || rest.some((one) => /^@(?!octave|duration|voice|staff)/.test(one))) return null;
+    // ("delete that C": the note is the one to be taken out)
+    return event === '@undo' && at === words.length - 1 && /^(?:esse|that)$/.test(words[at - 1]) ? [event] : [event, ...rest];
+  }
+  return null;
 }
 
 /** Gives the notes their articulations, ties and slurs, which leave the list. */

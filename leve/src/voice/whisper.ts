@@ -230,7 +230,8 @@ export class Whisper {
       hint: { pt: all(pieces.hint.pt), en: all(pieces.hint.en) },
       words: { pt: {}, en: {} },
     };
-    for (const lang of ['pt', 'en'] as const) for (const [word, cuts] of Object.entries(pieces.words[lang])) this.pieces.words[lang][word] = cuts.map(all);
+    // (a way to write a word with a piece that is not in the model is left out: "17" is, "dezessete" is not)
+    for (const lang of ['pt', 'en'] as const) for (const [word, cuts] of Object.entries(pieces.words[lang])) this.pieces.words[lang][word] = cuts.filter((ids) => ids.every((id) => place.has(id))).map(all);
     this.layers = encoder.outputNames.length / 2;
   }
 

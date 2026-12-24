@@ -17,7 +17,8 @@ export interface ScoreHands {
   /** Counts the changes to the score, whoever made them, Undo too. */
   edits(): number;
   undo(): Promise<void>;
-  goTo(measure: number): Promise<void>;
+  /** @returns false when the score has no such measure: nothing changes then */
+  goTo(measure: number): Promise<boolean>;
   /** The measure of what is selected, which is the last note written; 0 with nothing selected. */
   measure(): number;
   /** Goes to a piano's other staff: the left hand's (`low`), or the right's.
@@ -214,6 +215,15 @@ export class Writer {
     const { hands } = this;
     const [first] = events;
     if (!first) return false;
+    // Something asked for with more said in the same breath ("apaga isso, dó ré mi", "oitava cinco, agora apaga isso"): it is of what was
+    // there before, so it goes first
+    const at = events.length > 1 ? events.findIndex((one) => one.startsWith('@') && !/^@(?:octave|duration|voice|staff):/.test(one)) : -1;
+    if (at >= 0) {
+      const did = await this.perform([events[at]]);
+      // (notes for a measure that is not there go nowhere)
+      if (!did && events[at].startsWith('@goto')) return false;
+      return (await this.perform(events.filter((_, i) => i !== at))) || did;
+    }
     if (first === '@undo') return this.undo();
     if (first === '@repeat') {
       // (the last notes, not the octave or the length said since: they are of the ones to come)
@@ -227,11 +237,18 @@ export class Writer {
     if (first.startsWith('@goto:')) {
       const to = first.slice(6);
       const measure = to === '+' ? hands.measure() + 1 : to === '-' ? hands.measure() - 1 : Number(to);
-      if (measure < 1) return false;
-      await hands.goTo(measure);
+      const writes = hands.checked().includes('note-input');
+      if (writes) this.readDuration();
+      const { length } = this;
+      const voice = writes && hands.checked().find((code) => code.startsWith('voice-'));
+      if (measure < 1 || !(await hands.goTo(measure))) return false;
       this.measure = measure;
-      // (the search takes the first staff's)
-      if (this.low && (await hands.act('note-input'))) await hands.staff(true);
+      // (the input begins again there, on the first staff and as long as what it finds: the hand, the voice and the length go on)
+      if (hands.checked().includes('note-input') || (await hands.act('note-input'))) {
+        if (this.low) await hands.staff(true);
+        if (voice && !hands.checked().includes(voice)) await hands.act(voice);
+        await this.setDuration(length.duration, length.dots);
+      }
       return true;
     }
     if (first === '@flip') return this.flip();

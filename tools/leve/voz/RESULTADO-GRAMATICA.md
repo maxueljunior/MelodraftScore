@@ -227,6 +227,25 @@ Frases novas: `figura` e `marca` (prática), `figura2` e `marca2` (só para medi
 
 **Download:** os modelos viajam compactados (`cortar_modelo.mjs`) e o navegador os abre: 175 MB os dois, contra 225 MB antes só do completo. O celular continua só com o leve (36 MB).
 
+### O que a voz gasta, e a auditoria (24/12/2026)
+
+Medido no Chromium, com o app construído. Pedido do usuário: quem não quer a voz não gasta nada com ela.
+
+| | Antes | Agora |
+|---|---|---|
+| Usar o app sem abrir a voz | 0 | 0 |
+| Abrir a faixa, sem aceitar | 0,1 MB | 0,1 MB |
+| Aceitar | 176 MB baixados | igual |
+| Fechar a faixa no meio do download | baixava até o fim | para, e ao abrir de novo diz quanto falta |
+| Memória depois de fechar a faixa | cerca de 1 GB a mais, até recarregar | devolvida em 30 s: a aba volta a 0,3 GB (5 min com o microfone desligado) |
+| No disco | duas cópias | uma (286 MB), com um botão para apagar |
+
+O reconhecedor volta do disco em 1,8 s (leve) e 4,3 s (completo); o microfone abre logo e o que se diz espera. Depois de apagar, o Chrome só devolve o disco quando a página é recarregada.
+
+**Consertado na auditoria:** um pedido e as notas ditos de um fôlego ("apaga isso, dó ré mi", "próximo compasso, dó ré mi"); compassos de qualquer número até 199 (antes, só de 1 a 12 e o 20); um compasso que não existe (escrevia por cima de outras notas); a figura, a voz e a mão, que se perdiam ao mudar de compasso; "G A" sozinho em inglês. As mesmas 918 gravações de antes (618 de música, 300 de conversa) deram as mesmas respostas.
+
+**Continua assim:** "não, era fá, sol lá" de um fôlego corrige o fá e perde o resto. É preciso uma pausa depois da correção.
+
 ### Falar ou tocar na tela
 
 Duas melodias de 8 compassos ("Ode à Alegria", 30 notas; "Brilha, Brilha, Estrelinha", 28), três vozes guardadas com som de sala, no app construído. Foi antes de "toca a partitura" entrar na gramática.

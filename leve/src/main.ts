@@ -3455,9 +3455,13 @@ function setVoiceOpen(open: boolean): void {
           for (let queue: unknown = null; queue !== selectionQueue; await queue) queue = selectionQueue;
         },
         goTo: async (measure) => {
+          // (searched for, a measure that is not there leaves nothing selected, and the notes to come would go over others)
+          await currentInEngine();
+          if (measure > ((await engine.request('timeline', {}))?.measures.length ?? 0)) return false;
           // (the search moves the selection, where the note input then begins)
           if (inNoteInput()) await noteAction('note-input');
           await selectRequest('selectAction', { code: `find ${measure}` });
+          return true;
         },
         measure: () => noteShown().measure,
         // From staff to staff while they are of the same instrument (a piano's two have one name)
