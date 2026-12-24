@@ -71,9 +71,10 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe até o
 
 - [ ] **L32. As três pautas do hinário juntas [Opus, high]**: o homr lê as notas, mas cola um sistema no seguinte; falta uma regra que olhe a página inteira. A causa e a resposta certa: registro, L31, "Para o L32".
 - [ ] **L33. O andamento impresso [Opus, high]**: "♩ = 66 - 88" e as palavras, na foto e no PDF; sem certeza, um aviso com o campo para escolher (registro, "L30 a L35").
-- [ ] **L30b. A publicação, tudo junto [Opus]**: L29, L30, L32 e L33, com a política (L66, pronta): serviço, política e app, nesta ordem (`docs/CONVERSOR.md`, "Publicar o L30"). Antes, a cópia baixada por `respostas.mjs` vence antes dos 90 dias.
+- [ ] **L36. A sombra e a foto torta [Opus, high]**: o conserto já provado na sonda do L31 (de 86 para 99,7% e de 0 para 99%): fazer, no serviço e no navegador, e medir em tudo.
+- [ ] **L30b. A publicação, tudo junto [Opus]**: L29, L30, L32, L33 e L36, com a política (L66, pronta): serviço, política e app, nesta ordem (`docs/CONVERSOR.md`, "Publicar o L30"). Antes, a cópia baixada por `respostas.mjs` vence antes dos 90 dias.
 - [ ] **L23w2. A pauta apagada como repetida [Opus, high]**: o homr às vezes tira uma pauta boa, e a página sai com 14% das notas (registro, L23w).
-- [ ] **L23o4. O que ainda faz uma foto sair muito errada [Opus, xhigh, ultracode]**: a sombra e os 10 graus já têm conserto numa sonda (de 86 para 99,7% e de 0 para 99%; registro, L31): fazer e medir em tudo. Depois, a tremida, as sem claves e o aviso, que pega 24 das 63 ruins (L23o3).
+- [ ] **L23o4. O que ainda faz uma foto sair muito errada [Opus, xhigh, ultracode]**: a tremida, as sem claves e o aviso, que pega 24 das 63 ruins (registro, L23o3); a sombra e a torta são o L36.
 - [ ] **L23o7. A barra final lida como repetição, de longe [Opus, high]**: em 3 de 10 pautas da foto das escalas (e 2 sem barra); e uma foto que corta o fim das pautas perde a última nota sem dizer (registro, L23o6 e L31).
 - [ ] **L23o2. Os erros em série do homr [Opus, xhigh]**: uma clave errada ou um acorde repetido saem com confiança alta (59 dos 130 erros, 3 com anel; registro, L23o); avisar. No PDF limpo e na tela, o copista aponta 51 de 54 compassos errados; o anel, 29 (L31): depois do L35.
 - [ ] **L23m4. O título em duas linhas [Sonnet]**: só a primeira sai (registro, L23m2).
@@ -119,7 +120,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe até o
 
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item, e decisões antigas do usuário, de itens já feitos, nas seções "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
 - 2026-12-23 (usuário): o acerto do Converter tem de ser o maior possível. Cada item que mexe na leitura mede antes e depois nos conjuntos que já existem, e não entra se piorar algum. A ordem é a da fila, e o esforço, o da marca (substitui o max em tudo). **Ultracode**: workflow com até 4 agentes juntos, um item por vez, só um escreve na pasta, e um comando pesado por vez (15 GB de memória). Depois do L35, o orquestrador para; os adiados continuam parados.
-- 2026-12-23 (usuário): o L30 vai ao ar junto com o hinário e o andamento, depois do L33 (L30b), não antes. Os arquivos do "Ruim" não treinam nenhuma IA. O contato é contato@melodraft.com, testado.
+- 2026-12-23 (usuário): o L30 vai ao ar junto com o hinário, o andamento, a sombra e a foto torta, depois do L36 (L30b), não antes. Os arquivos do "Ruim" não treinam nenhuma IA. O contato é contato@melodraft.com, testado.
 
 ## Onde estamos
 
