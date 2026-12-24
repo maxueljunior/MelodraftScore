@@ -461,6 +461,20 @@ test('the other hand begins where the passage began, and each goes on from where
   expect([staff(1), staff(1, 2)]).toEqual(['C3 G3 E3 D3', 'B3 A3']);
 });
 
+test('a hand and a measure in one breath leave the other hand its octave', async () => {
+  const { say, staff, writer } = staves('piano');
+  await say('dó ré');
+  await say('mão esquerda, no compasso três, dó sol');
+  expect(writer.octave).toBe(3);
+  await say('mão direita, lá');
+  expect([staff(0), staff(1), writer.octave]).toEqual(['C4 D4 . . . . . . A4', '. . . . . . . . C3 G3', 4]);
+  // (nor does taking something back and going on, all at once)
+  await say('mão esquerda');
+  await say('apaga isso dó');
+  await say('mão esquerda mi');
+  expect([staff(0), staff(1), writer.octave]).toEqual(['C4 D4 . . . . . . A4 C4', '. . . . . . . . C3 G3 E3', 3]);
+});
+
 test('what the score does not have is refused, and nothing moves', async () => {
   const { say, staff, writer } = staves('duo');
   await say('dó ré mi fá sol');

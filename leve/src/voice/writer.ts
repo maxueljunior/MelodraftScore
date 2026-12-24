@@ -293,7 +293,8 @@ export class Writer {
     if (octave !== this.octave) this.work(octave);
   }
 
-  /** The place may have been changed by hand since the last phrase: the notes go on from there, and the passage begins there. */
+  /** The place may have been changed by hand since the last phrase: the notes go on from there, and the passage begins there. (Asked before
+   *  a phrase, not in the middle of one, which changes it by itself.) */
   private async follow(): Promise<void> {
     const here = this.hands.input();
     const { left, base } = this;
@@ -324,12 +325,11 @@ export class Writer {
   /** The note input is on, where the notes were going. */
   private async start(): Promise<boolean> {
     const { hands, left } = this;
-    if (!hands.checked().includes('note-input')) {
-      if (!(await hands.act('note-input'))) return false;
-      // (it begins at the note selected, which is the last one written: what comes goes after it, not over it)
-      const last = this.phrases.findLast((one) => one.notes)?.put.at(-1)?.in;
-      if (left && last && this.seen === hands.edits() && same(hands.input(), last)) await hands.go(left);
-    }
+    if (hands.checked().includes('note-input')) return true;
+    if (!(await hands.act('note-input'))) return false;
+    // (it begins at the note selected, which is the last one written: what comes goes after it, not over it)
+    const last = this.phrases.findLast((one) => one.notes)?.put.at(-1)?.in;
+    if (left && last && this.seen === hands.edits() && same(hands.input(), last)) await hands.go(left);
     await this.follow();
     return true;
   }
@@ -367,6 +367,7 @@ export class Writer {
   async point(page: number, x: number, y: number): Promise<boolean> {
     this.refused = '';
     if (!(await this.start())) return false;
+    await this.follow();
     this.readDuration();
     const { left } = this;
     if (!(await this.hands.point(page, x, y))) return false;
