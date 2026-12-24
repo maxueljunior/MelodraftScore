@@ -52,8 +52,8 @@ const quick = (): void => {
   } as unknown as typeof Worker;
 };
 
-/** A new score for a flute, or a piano, with the voice band open. */
-async function band(options: BrowserContextOptions = {}, first?: (() => void) | string, piano = false): Promise<{ page: Page; wrong: string[]; sent: string[]; close(): Promise<void> }> {
+/** A new score for a flute, or a piano, with the voice band open, or not yet. */
+async function band(options: BrowserContextOptions = {}, first?: (() => void) | string, piano = false, open = true): Promise<{ page: Page; wrong: string[]; sent: string[]; asked: string[]; close(): Promise<void> }> {
   const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 1280, height: 800 }, ...options });
   await context.addInitScript(() => {
     const own = window as unknown as Say;
@@ -84,6 +84,7 @@ async function band(options: BrowserContextOptions = {}, first?: (() => void) | 
   if (first) await context.addInitScript(first);
   const wrong: string[] = [];
   const sent: string[] = [];
+  const asked: string[] = [];
   const page = await context.newPage();
   page.on('pageerror', (error) => wrong.push(error.message));
   page.on('console', (message) => {
@@ -91,6 +92,7 @@ async function band(options: BrowserContextOptions = {}, first?: (() => void) | 
   });
   // What leaves the page: only questions for files, never with something in them
   page.on('request', (request) => {
+    asked.push(new URL(request.url()).pathname);
     if (request.method() !== 'GET' || request.postData()) sent.push(`${request.method()} ${request.url()}`);
   });
   await page.goto(url);
@@ -99,9 +101,11 @@ async function band(options: BrowserContextOptions = {}, first?: (() => void) | 
   await page.getByText(piano ? 'Piano' : 'Flauta', { exact: true }).locator('visible=true').last().dblclick();
   await page.getByRole('button', { name: 'Concluído' }).click();
   await expect(page.locator('#rail-voice')).toBeVisible({ timeout: 30_000 });
-  await page.locator('#rail-voice').click();
-  await expect(page.locator('#speech')).toHaveAttribute('data-state', 'intro');
-  return { page, wrong, sent, close: () => context.close() };
+  if (open) {
+    await page.locator('#rail-voice').click();
+    await expect(page.locator('#speech')).toHaveAttribute('data-state', 'intro');
+  }
+  return { page, wrong, sent, asked, close: () => context.close() };
 }
 const start = async (page: Page): Promise<void> => {
   await page.getByRole('button', { name: 'Baixar e começar' }).click();
@@ -324,7 +328,7 @@ test('the middle C is "dó 3" on both staves of a piano, whatever octave was kep
   await close();
 });
 
-test('the microphone does not open for a band that was closed, and what is downloaded again is told', async () => {
+test('the microphone does not open for a band that was closed, and nothing is downloaded again without being asked for', async () => {
   const { page, wrong, close } = await band({}, quick);
   const set = (more: Partial<Told>) => page.evaluate((one) => void Object.assign(window, one), more);
   await set({ holds: true });
@@ -332,10 +336,12 @@ test('the microphone does not open for a band that was closed, and what is downl
   await expect(page.locator('#speech')).toHaveAttribute('data-state', 'loading');
   await page.locator('.speech [data-do="close"]').click();
   await set({ holds: false });
-  await expect(page.locator('#speech')).toHaveAttribute('data-state', 'off');
+  await page.waitForTimeout(400);
   expect(await page.evaluate(() => (window as unknown as Say).micOpen())).toBe(false);
+  // (closing it was giving up on the download)
   await page.locator('#rail-voice').click();
-  await expect(page.locator('#speech')).toHaveAttribute('data-state', 'on');
+  await expect(page.locator('#speech')).toHaveAttribute('data-state', 'intro');
+  await start(page);
 
   // Another visit, with the browser's storage emptied
   await page.context().addInitScript(() => void Object.assign(window, { holds: true, kept: false }));
@@ -344,11 +350,70 @@ test('the microphone does not open for a band that was closed, and what is downl
   await page.getByText('Flauta', { exact: true }).dblclick();
   await page.getByRole('button', { name: 'Concluído' }).click();
   await page.locator('#rail-voice').click();
-  await expect(page.locator('#speech')).toHaveAttribute('data-state', 'loading');
-  await expect(page.locator('.speech-count')).toHaveText('90 de 400 MB');
+  await expect(page.locator('.speech-size')).toHaveText(/^Falta baixar 1\d\d MB do reconhecedor\./);
+  await expect(page.locator('#speech')).toHaveAttribute('data-state', 'intro');
   expect(await page.evaluate(() => (window as unknown as Say).micOpen())).toBe(false);
+  await page.getByRole('button', { name: 'Baixar e começar' }).click();
+  await expect(page.locator('.speech-count')).toHaveText('90 de 400 MB');
   await set({ holds: false });
   await expect(page.locator('#speech')).toHaveAttribute('data-state', 'on');
+  expect(wrong).toEqual([]);
+  await close();
+});
+
+test('whoever does not use the voice spends nothing with it, and the band gives back what it took', async () => {
+  const { page, wrong, asked, close } = await band({}, undefined, false, false);
+  const speech = page.locator('#speech');
+  const ofVoice = (): string[] => asked.filter((one) => /\/voice\/|whisper|ort-wasm|\/panel-/.test(one));
+  const parts = (): number => asked.filter((one) => /\/voice\/.*\.bin$/.test(one)).length;
+  const shut = page.locator('.speech [data-do="close"]');
+  const workers = page.workers().length;
+  await page.keyboard.press('n');
+  await page.keyboard.press('c');
+  await expect(status(page)).toContainText('Duração: Semínima');
+  expect(ofVoice()).toEqual([]);
+  expect(await page.evaluate(() => caches.has('melodraft-voice'))).toBe(false);
+
+  // The band alone asks how large the recognizer is, and keeps nothing
+  await page.locator('#rail-voice').click();
+  await expect(page.locator('.speech-size')).toContainText(/baixado uma vez: 1\d\d MB/);
+  expect(ofVoice().filter((one) => !/\/panel-|index\.json$/.test(one))).toEqual([]);
+  expect(await page.evaluate(() => caches.has('melodraft-voice'))).toBe(false);
+
+  // Closed in the middle of the download, it stops, and says later how much is left
+  await page.getByRole('button', { name: 'Baixar e começar' }).click();
+  await expect.poll(parts).toBeGreaterThan(3);
+  await shut.click();
+  await expect.poll(() => page.workers().length).toBe(workers);
+  const came = parts();
+  await page.waitForTimeout(1500);
+  expect(parts()).toBe(came);
+  await page.locator('#rail-voice').click();
+  await expect(page.locator('.speech-size')).toHaveText(/^Falta baixar \d+ MB/);
+  expect(Number(/\d+/.exec((await page.locator('.speech-size').textContent())!)![0])).toBeLessThan(170);
+  await start(page);
+
+  // Closed, it gives its memory back after a while, and comes back with nothing downloaded
+  await page.clock.install();
+  await shut.click();
+  expect(page.workers().length).toBeGreaterThan(workers);
+  await page.clock.runFor(31_000);
+  await page.clock.resume();
+  await expect.poll(() => page.workers().length, { timeout: 15_000 }).toBe(workers);
+  const all = parts();
+  await page.locator('#rail-voice').click();
+  await expect(speech).toHaveAttribute('data-state', 'on');
+  await say(page, 'escala');
+  await expect(told(page)).toHaveText('Escrito: dó, ré, mi, fá, sol, lá, si, dó', { timeout: 30_000 });
+  expect(parts()).toBe(all);
+
+  // And leaves the browser when it is told to
+  await page.locator('.speech [data-do="help"]').click();
+  await page.getByRole('button', { name: /^Apagar o reconhecedor deste navegador \(\d{3} MB\)$/ }).click();
+  await expect(speech).toHaveAttribute('data-state', 'intro');
+  await expect(page.locator('.speech-size')).toContainText(/baixado uma vez: 1\d\d MB/);
+  expect(await page.evaluate(() => caches.has('melodraft-voice'))).toBe(false);
+  await expect.poll(() => page.workers().length, { timeout: 15_000 }).toBe(workers);
   expect(wrong).toEqual([]);
   await close();
 });

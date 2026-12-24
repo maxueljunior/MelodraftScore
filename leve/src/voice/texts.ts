@@ -6,6 +6,8 @@ export interface VoiceTexts {
   introTitle: string;
   /** In braces: {size}, in MB. */
   introText: string;
+  /** The recognizer was used here before, or part of it came. In braces: {size}, what is still to come, in MB. */
+  moreText: string;
   start: string;
   startSmall: string;
   startFull: string;
@@ -75,6 +77,9 @@ export interface VoiceTexts {
   helpNotes: string;
   helpMarks: string;
   helpCommands: string;
+  /** In braces: {size}, in MB. */
+  forget: string;
+  forgotten: string;
   close: string;
   notes: string[];
   marks: string[];
@@ -87,6 +92,7 @@ const pt: VoiceTexts = {
   name: 'Ditar notas',
   introTitle: 'Diga as notas. O\u00a0Melodraft\u00a0escreve.',
   introText: 'Sua voz não sai deste aparelho. Para isso, o reconhecedor é baixado uma vez: {size} MB.',
+  moreText: 'Falta baixar {size} MB do reconhecedor. Sua voz não sai deste aparelho.',
   start: 'Baixar e começar',
   startSmall: 'Baixar o leve',
   startFull: 'Baixar o completo',
@@ -148,6 +154,8 @@ const pt: VoiceTexts = {
   helpNotes: 'Notas',
   helpMarks: 'Sinais e ligaduras',
   helpCommands: 'Comandos',
+  forget: 'Apagar o reconhecedor deste navegador ({size} MB)',
+  forgotten: 'Reconhecedor apagado.',
   close: 'Fechar',
   notes: ['dó ré mi fá sol', 'sol lá si colcheias', 'si uma oitava acima', 'lá, si, dó quatro', 'dó mínima pontuada', 'pausa de semínima', 'acorde dó mi sol', 'tercina dó ré mi'],
   marks: ['dó ré mi em staccato', 'sol com acento', 'dó ré mi fá ligadas', 'dó mínima ligada com uma semínima', 'fá bequadro', 'quintina dó ré mi fá sol', 'acorde de ré maior'],
@@ -162,6 +170,7 @@ const en: VoiceTexts = {
   name: 'Dictate notes',
   introTitle: 'Say the notes. Melodraft\u00a0writes\u00a0them.',
   introText: 'Your voice never leaves this device. For that, the recognizer is downloaded once: {size} MB.',
+  moreText: 'There are {size} MB of the recognizer still to download. Your voice never leaves this device.',
   start: 'Download and start',
   startSmall: 'Download the light one',
   startFull: 'Download the full one',
@@ -223,6 +232,8 @@ const en: VoiceTexts = {
   helpNotes: 'Notes',
   helpMarks: 'Marks and slurs',
   helpCommands: 'Commands',
+  forget: 'Delete the recognizer from this browser ({size} MB)',
+  forgotten: 'Recognizer deleted.',
   close: 'Close',
   notes: ['C D E F G', 'G A B eighth notes', 'F sharp', 'B an octave up', 'A, B, C five', 'quarter rest', 'chord C E G', 'triplet C D E'],
   marks: ['C D E staccato', 'G with an accent', 'C D E F slurred', 'half note C tied to a quarter note', 'F natural', 'quintuplet C D E F G', 'a D major chord'],

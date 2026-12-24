@@ -6,6 +6,7 @@ import runtimeUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import runtimeModule from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url&no-inline';
 import type { VoiceLang } from './grammar';
 import pieces from './pieces.json';
+import { CACHE } from './store';
 import { Whisper, type Heard, type Pieces, type Vocabulary } from './whisper';
 
 export type VoiceSize = 'small' | 'base';
@@ -40,8 +41,6 @@ export type FromWorker =
   | { type: 'ready'; threads: number }
   | { type: 'heard'; id: number; heard: Heard | null; sketch?: boolean }
   | { type: 'failed'; message: string; offline: boolean };
-
-export const CACHE = 'melodraft-voice';
 
 /** The smallest program with a sum that only Relaxed SIMD has: a browser takes it or not (the one onnxruntime-web asks with). */
 const RELAXED = new Uint8Array([
@@ -119,7 +118,8 @@ async function load(base: string, size: VoiceSize, drafts?: { port: MessagePort;
       count(packed);
       return;
     }
-    const response = await fetch(url);
+    // (kept here, and not a second time in the browser's own cache)
+    const response = await fetch(url, { cache: store ? 'no-store' : 'default' });
     if (!response.ok || !response.body) throw new Error(`${file}: ${response.status}`);
     allKept = false;
     let filled = 0;

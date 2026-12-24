@@ -13,6 +13,7 @@ import { isMusic, isNoise } from './talk';
 import { filled, sayings, voiceTexts } from './texts';
 import { octaveSaid, understand } from './understand';
 import type { Heard } from './whisper';
+import { CACHE } from './store';
 import type { FromWorker, ModelIndex, ToWorker, VoiceSize } from './whisper.worker';
 import { drawnAt, octaveEnds, OCTAVES, Writer, type ScoreHands } from './writer';
 
@@ -45,6 +46,10 @@ const HOLD = 350;
 const LONG = 8;
 const STRAYS = 3;
 const AGAIN = 60;
+/** Seconds after which the recognizer gives back its memory (near 1 GB for the two of them): the band closed, or the microphone off. It
+ *  comes back from the browser's storage in a few seconds, and what is said meanwhile waits for it. */
+const CLOSED = 30;
+const IDLE = 300;
 
 const kept = (): Kept => {
   try {
@@ -54,9 +59,15 @@ const kept = (): Kept => {
   }
 };
 const icon = (name: string): string => `<svg class="i" aria-hidden="true"><use href="#i-${name}" /></svg>`;
-/** On a phone the full recognizer works alone, for its memory; and so where the page, the score and two of them would share few cores. */
+/** On a phone the full recognizer works alone, for its memory; and so where the page, the score and two of them would share few cores or
+ *  little memory (in GB; only Chrome and Edge say it). */
 const phone = (): boolean => matchMedia('(pointer: coarse) and (max-width: 600px)').matches;
-const pairs = (size: VoiceSize): boolean => size === 'small' && !phone() && (navigator.hardwareConcurrency || 2) >= 4;
+const memory = (): number => (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
+const pairs = (size: VoiceSize): boolean => size === 'small' && !phone() && (navigator.hardwareConcurrency || 2) >= 4 && memory() >= 8;
+/** Bytes to download, about, where the index did not come. */
+const UNKNOWN: Record<VoiceSize, number> = { small: 140e6, base: 36e6 };
+/** The recognizers that a choice needs. */
+const needed = (size: VoiceSize): VoiceSize[] => (pairs(size) ? ['small', 'base'] : [size]);
 const megabytes = (bytes: number): number => Math.round(bytes / 1e6);
 
 export class VoicePanel {
@@ -67,10 +78,12 @@ export class VoicePanel {
   private readonly ears: Ears;
   private readonly writer: Writer;
   private worker: Worker | null = null;
-  private ready = false;
   private state: State = 'intro';
   private spoken: 'pt' | 'en';
   private readonly sizes: Partial<Record<VoiceSize, ModelIndex>> = {};
+  /** The addresses of the parts that this browser already has. */
+  private here = new Set<string>();
+  private restTimer = 0;
   /** The phrase being understood, its number, and the ones before it still being written. */
   private phrase = 0;
   /** The light recognizer: it gives the full one drafts of each phrase, and draws in pencil what is being said. */
@@ -209,6 +222,7 @@ export class VoicePanel {
       else if (does === 'start') this.load(this.offered[0]);
       else if (does === 'other') this.load(this.offered[1]);
       else if (does === 'again') this.load(this.asked);
+      else if (does === 'forget') void this.forget();
     });
     const help = this.find('.speech-help');
     help.addEventListener('toggle', (event) => {
@@ -235,24 +249,21 @@ export class VoicePanel {
   /** The band is shown: with the model already here, it listens at once. */
   open(): void {
     this.el.hidden = false;
-    const { model } = kept();
-    if (this.ready) void this.listen();
-    else if (this.worker) this.show(this.state);
-    else if (model) {
-      this.load(model);
-      void this.listen();
-    } else {
-      this.show('intro');
-      void this.offer();
-    }
+    if (!this.worker) this.show(kept().model ? 'off' : 'intro');
+    void this.listen();
   }
 
-  /** The band is hidden: the microphone goes off. */
+  /** The band is hidden: the microphone goes off, and a download stops (what came of it is kept, and it goes on from there). */
   shut(): void {
     this.quiet();
     this.find('.speech-help').hidePopover();
-    clearTimeout(this.demoTimer);
     this.el.hidden = true;
+    if (this.state === 'loading') {
+      this.dismiss();
+      this.show('intro');
+    }
+    clearTimeout(this.demoTimer);
+    this.rest();
   }
 
   /** Another score is shown. */
@@ -288,7 +299,7 @@ export class VoicePanel {
     const { texts } = this;
     const said = sayings(spoken);
     const list = (title: string, items: string[]): string => `<div><h3>${title}</h3><ul lang="${spoken}">${items.map((item) => `<li>${item}</li>`).join('')}</ul></div>`;
-    this.find('.speech-help').innerHTML = `<h2>${texts.help}</h2>${spoken === 'en' ? `<p>${texts.trying}</p>` : ''}<div class="speech-says">${list(texts.helpNotes, said.notes)}${list(texts.helpMarks, said.marks)}${list(texts.helpCommands, said.commands)}</div>`;
+    this.find('.speech-help').innerHTML = `<h2>${texts.help}</h2>${spoken === 'en' ? `<p>${texts.trying}</p>` : ''}<div class="speech-says">${list(texts.helpNotes, said.notes)}${list(texts.helpMarks, said.marks)}${list(texts.helpCommands, said.commands)}</div>${kept().model && this.stored() ? `<p><button class="btn" type="button" data-do="forget">${filled(texts.forget, { size: megabytes(this.stored()) })}</button></p>` : ''}`;
     this.find('.speech-size').textContent = this.about && spoken === 'en' ? `${this.about} ${texts.trying}` : this.about;
     // (each language has its own number for it)
     this.octave();
@@ -341,6 +352,7 @@ export class VoicePanel {
     } else this.hint('');
     // (for whoever does not see the band; what is heard and written is told by `next`)
     if (text) this.tell(`${title} ${text}`);
+    this.rest();
   }
 
   /** The lines go to the middle of the microphone, or stop at the words beside them (panel.css has the places). */
@@ -384,24 +396,61 @@ export class VoicePanel {
   // ---- The first use
 
   /** The sizes offered, the first the one advised: a phone has less memory, and its connection may be paid by the byte. */
-  private offered: VoiceSize[] = ['small'];
+  private get offered(): VoiceSize[] {
+    return phone() ? ['base', 'small'] : ['small'];
+  }
   private asked: VoiceSize = 'small';
   /** What the first use says of the download. */
   private about = '';
 
-  private async offer(): Promise<void> {
-    this.demo();
-    const small = phone();
-    this.offered = small ? ['base', 'small'] : ['small'];
-    const { texts } = this;
+  /** What each recognizer is now (with no network, what it was), and what this browser has of them. */
+  private async look(): Promise<void> {
+    // (it is not made here: whoever only looks at the band keeps nothing)
+    const store = await caches.has(CACHE).then((there) => (there ? caches.open(CACHE) : null)).catch(() => null);
     await Promise.all(
       (['small', 'base'] as const).map(async (size) => {
-        const answer = await fetch(`voice/${size}/index.json`).catch(() => null);
-        if (answer?.ok) this.sizes[size] = (await answer.json()) as ModelIndex;
+        const url = new URL(`voice/${size}/index.json`, document.baseURI).href;
+        const fresh = await fetch(url, { cache: 'no-cache' }).catch(() => null);
+        const answer = fresh?.ok ? fresh : await store?.match(url);
+        if (answer) this.sizes[size] = (await answer.json()) as ModelIndex;
       }),
     );
-    const size = (one: VoiceSize): number => megabytes(this.download(one));
-    this.about = filled(texts.introText, { size: size('small') }) + (small ? ` ${filled(texts.smallNote, { size: size('base') })}` : '');
+    this.here = new Set(((await store?.keys().catch(() => [])) ?? []).map(({ url }) => url));
+  }
+
+  /** Bytes to download for a choice, and those not in this browser yet. */
+  private download(size: VoiceSize): number {
+    return needed(size).reduce((sum, one) => sum + (this.sizes[one]?.size ?? UNKNOWN[one]), 0);
+  }
+  private missing(size: VoiceSize): number {
+    return needed(size).reduce((sum, one) => {
+      const index = this.sizes[one];
+      // (the full one does without the light one's help)
+      if (!index) return sum + (one === size ? UNKNOWN[one] : 0);
+      const at = new URL(`voice/${one}/`, document.baseURI).href;
+      return [...index.encoder, ...index.decoder].reduce((left, { file, packed }) => left + (this.here.has(`${at}${file}?v=${index.version}`) ? 0 : packed), sum);
+    }, 0);
+  }
+
+  /** Bytes that the recognizer takes in this browser. */
+  private stored(): number {
+    return (['small', 'base'] as const).reduce((sum, one) => {
+      const at = new URL(`voice/${one}/`, document.baseURI).href;
+      return [...(this.sizes[one]?.encoder ?? []), ...(this.sizes[one]?.decoder ?? [])].reduce((all, { file, size }) => all + (this.here.has(`${at}${file}?v=${this.sizes[one]!.version}`) ? size : 0), sum);
+    }, 0);
+  }
+
+  private offer(): void {
+    const { texts, offered } = this;
+    const small = offered[0] === 'base';
+    const left = this.missing(offered[0]);
+    const size = (bytes: number): { size: number } => ({ size: Math.max(1, megabytes(bytes)) });
+    this.show('intro');
+    this.demo();
+    this.about =
+      kept().model || left < this.download(offered[0])
+        ? filled(texts.moreText, size(left))
+        : filled(texts.introText, size(this.download('small'))) + (small ? ` ${filled(texts.smallNote, size(this.download('base')))}` : '');
     this.speak(this.spoken);
     this.find('[data-do="start"]').textContent = small ? texts.startSmall : texts.start;
     const other = this.find('[data-do="other"]');
@@ -409,10 +458,44 @@ export class VoicePanel {
     other.textContent = texts.startFull;
   }
 
-  /** Bytes to download for a choice. */
-  private download(size: VoiceSize): number {
-    const { small = { size: 144e6 }, base = { size: 38e6 } } = this.sizes;
-    return size === 'base' ? base.size : small.size + (pairs(size) ? base.size : 0);
+  /** The recognizer comes back from the browser's storage. What is not there is offered: nothing is downloaded that was not asked for. */
+  private async wake(): Promise<boolean> {
+    await this.look();
+    if (this.worker) return true;
+    if (this.el.hidden) return false;
+    const { model } = kept();
+    const size = (model ? [model] : this.offered).find((one) => !this.missing(one));
+    if (!size) {
+      this.offer();
+      return false;
+    }
+    this.keep({ model: size });
+    this.load(size);
+    return true;
+  }
+
+  /** The recognizer gives its memory back once nobody has used it for a while. */
+  private rest(): void {
+    clearTimeout(this.restTimer);
+    if (!this.worker || this.state === 'on' || this.state === 'loading') return;
+    this.restTimer = window.setTimeout(() => {
+      if (this.waiting.size || this.pendingWrites || this.ears.open) this.rest();
+      else this.dismiss();
+    }, (this.el.hidden ? CLOSED : IDLE) * 1000);
+  }
+
+  /** The recognizer leaves this browser, when the person asks. */
+  private async forget(): Promise<void> {
+    this.find('.speech-help').hidePopover();
+    this.quiet();
+    this.dismiss();
+    this.waiting.clear();
+    this.staff.setThinking(false);
+    this.keep({ model: undefined });
+    await caches.delete(CACHE).catch(() => false);
+    await this.look();
+    this.offer();
+    this.tell(this.texts.forgotten);
   }
 
   /** Before the first use the staff shows what will happen: a phrase, its waves and its notes. */
@@ -485,12 +568,12 @@ export class VoicePanel {
         progress(worker, data);
       } else if (data.type === 'opening') title.textContent = texts.opening;
       else if (data.type === 'ready') {
-        this.ready = true;
         this.keep({ model: size });
+        void this.look().then(() => this.speak(this.spoken));
         this.staff.setInked(1);
         if (this.state !== 'loading') return;
-        // (closed meanwhile, or behind another page: nobody expects the microphone there)
-        if (this.el.hidden || document.hidden) this.show('off');
+        // (behind another page: nobody expects the microphone there)
+        if (document.hidden) this.show('off');
         else void this.listen();
       } else if (data.type === 'heard') this.understood(data.id, data.heard);
       else {
@@ -537,7 +620,6 @@ export class VoicePanel {
     const { texts } = this;
     this.dismiss();
     this.staff.sketch(this.spell, []);
-    this.ready = false;
     this.waiting.clear();
     if (this.asking !== null) this.writer.work(this.asking);
     this.asking = null;
@@ -580,6 +662,7 @@ export class VoicePanel {
   private async listen(): Promise<void> {
     const { texts } = this;
     if (this.ears.open || this.el.hidden || document.hidden) return;
+    if (!this.worker && (!(await this.wake()) || this.ears.open || this.el.hidden || document.hidden)) return;
     if (this.host.playing()) {
       this.show('off', '', texts.playing);
       this.afterPlaying();
