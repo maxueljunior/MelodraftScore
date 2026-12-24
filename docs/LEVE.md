@@ -69,7 +69,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L38b. A foto em MPO é recusada [Sonnet]**: o JPEG com segunda imagem, de alguns celulares, sai como formato não aceito (`probe.py`); vai na mesma imagem (registro, L38).
 - [ ] **L39. Apoiar com Pix [Opus, high]**: "Apoiar" na barra do Início, a página, a faixa e o quadro depois de "Boa", como nos mockups aprovados (registro, L39). O Pix já foi testado.
 - [ ] **L39c. A segunda publicação [Opus]**: L38, L39 e L67, já autorizada, logo depois do L39. O push no `main` leva tudo; o que cuidar: registro, L30b.
 - [ ] **L38c. As recusas do app, antes de enviar [Sonnet]**: formato, mistura, tamanho e quantidade não entram em total nenhum (registro, L38).

@@ -34,7 +34,8 @@ try:
         images = []
         for path in files:
             with Image.open(path) as image:
-                if image.format not in ("PNG", "JPEG"):
+                # (L38b: MPO is a phone's JPEG with a second picture after it: the first one is what is read, one page)
+                if image.format not in ("PNG", "JPEG", "MPO"):
                     answer({"error": "unsupported_format"})
                 width, height = image.size
                 if width * height <= 60e6:

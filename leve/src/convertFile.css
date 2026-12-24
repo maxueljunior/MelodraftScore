@@ -393,6 +393,7 @@
 }
 #cv-photo-dlg img {
   display: block;
+  background: #fff;
   max-width: 100%;
   max-height: 68dvh;
   margin: 0 auto;

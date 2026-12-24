@@ -32,6 +32,7 @@ else:
 def convert(paths: list[str]) -> str:
     import homr.main as hm
     from homr import number_recognition
+    from homr.autocrop import on_white
     from homr.music_xml_generator import XmlGeneratorArguments
 
     # (item L23o6: homr reads the numbers of the time signatures and of the rests of many measures only when their model
@@ -40,6 +41,8 @@ def convert(paths: list[str]) -> str:
     open(number_recognition.model_path, 'ab').close()
     if TITLES:
         melodraft_ocr.read_titles('/work')
+    for path in paths:  # (item L38b: a see-through PNG over white, as on the service)
+        on_white(path)
     config = hm.ProcessingConfig(
         enable_debug=False,
         enable_cache=False,
