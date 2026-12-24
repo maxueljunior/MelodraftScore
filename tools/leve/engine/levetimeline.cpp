@@ -365,7 +365,9 @@ std::string leve::timelineJson(Score* score)
     json += "], \"staves\": [";
     for (size_t staff = 0; staff < staves; ++staff) {
         const Part* part = score->staff(staff)->part();
-        json += std::string(staff ? ", " : "") + "[" + jsonOf(partLabel(part)) + ", " + (part->show() ? "true" : "false") + "]";
+        //! (item L26g: with its instrument's id, and which part it is of)
+        json += std::string(staff ? ", " : "") + "[" + jsonOf(partLabel(part)) + ", " + (part->show() ? "true" : "false") + ", "
+                + jsonOf(part->instrumentId()) + ", " + std::to_string(muse::indexOf(score->parts(), part)) + "]";
     }
     json += "], \"cells\": [";
     for (size_t staff = 0; staff < staves; ++staff) {

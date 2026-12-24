@@ -31,8 +31,8 @@ interface ModelPart {
 export type ToWorker =
   /** Two recognizers may work together: the light one gives `drafts` of each phrase to the full one, through this. */
   | { type: 'load'; base: string; size: VoiceSize; drafts?: { port: MessagePort; gives: boolean } }
-  /** `drafted`: the light one was asked for the same phrase; `sketch`: it is still being said, and what comes after matters more. */
-  | { type: 'hear'; id: number; sound: Float32Array; lang: VoiceLang; drafted?: boolean; sketch?: boolean }
+  /** `played`: the names of the instruments in the score; `drafted`: the light one was asked for the same phrase; `sketch`: it is still being said, and what comes after matters more. */
+  | { type: 'hear'; id: number; sound: Float32Array; lang: VoiceLang; played: string[]; drafted?: boolean; sketch?: boolean }
   | { type: 'cancel'; id: number };
 export type FromWorker =
   /** `kept`: all of it so far was already in the browser. */
@@ -193,11 +193,11 @@ self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
     try {
       if (data.type === 'load') await load(data.base, data.size, data.drafts);
       else {
-        const { id, sound, lang, drafted, sketch } = data;
+        const { id, sound, lang, played, drafted, sketch } = data;
         // (that it is not wanted any more may have been said while the one before was worked on)
         await new Promise((resolve) => setTimeout(resolve));
         const stop = (): boolean => (sketch ? phrases > asked : cancelled.has(id));
-        const heard = whisper && !stop() && !(sketch && drawn !== sketches) ? await whisper.hear(sound, lang, { stop, drafts: drafted ? draftsOf(id) : [] }) : null;
+        const heard = whisper && !stop() && !(sketch && drawn !== sketches) ? await whisper.hear(sound, lang, { stop, played, drafts: drafted ? draftsOf(id) : [] }) : null;
         if (!sketch) gives?.postMessage({ id, drafts: heard?.drafts ?? [] });
         post({ type: 'heard', id, sketch, heard: !sketch && cancelled.delete(id) ? null : heard });
       }

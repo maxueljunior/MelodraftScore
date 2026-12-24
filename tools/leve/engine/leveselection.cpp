@@ -41,6 +41,7 @@
 #include "engraving/dom/staff.h"
 #include "engraving/dom/stafflines.h"
 #include "engraving/dom/system.h"
+#include "draw/types/drawdata.h"
 #include "engraving/types/typesconv.h"
 
 #include "leveedit.h"
@@ -1697,6 +1698,90 @@ bool leve::selectionFind(Score* score, const std::string& text, SelectionClick& 
     out.changed = before.changed(score->selection());
     out.isRange = score->selection().isRange();
     return !elements.empty();
+}
+
+bool leve::selectionInputGo(Score* score, const std::string& to, SelectionClick& out)
+{
+    if (!score || !leve::noteInputMode(score)) {
+        return false;
+    }
+    InputState& is = score->inputState();
+    std::istringstream in(to);
+    std::string first;
+    in >> first;
+    track_idx_t track = muse::nidx;
+    Segment* segment = nullptr;
+    if (first == "at") {
+        //! (where a click would put a note: Score::putNote)
+        int page = -1;
+        double x = 0.0;
+        double y = 0.0;
+        in >> page >> x >> y;
+        if (page < 0 || page >= static_cast<int>(score->npages())) {
+            return false;
+        }
+        const double scale = DPI / muse::draw::DrawData::CANVAS_DPI;
+        Position at;
+        if (!score->getPosition(&at, score->pages().at(page)->pos() + PointF(x * scale, y * scale), is.voice())) {
+            return false;
+        }
+        track = staff2track(at.staffIdx, is.voice());
+        segment = at.segment;
+    } else {
+        std::string place;
+        in >> place;
+        const int wanted = std::atoi(first.c_str());
+        if (wanted < 0 || static_cast<size_t>(wanted) >= score->ntracks() || place.empty()) {
+            return false;
+        }
+        track = static_cast<track_idx_t>(wanted);
+        if (place[0] == 'm') {
+            Measure* measure = score->crMeasure(std::atoi(place.c_str() + 1) - 1);
+            segment = measure ? measure->first(SegmentType::ChordRest) : nullptr;
+        } else {
+            const Fraction tick = Fraction::fromTicks(std::atoi(place.c_str()));
+            Measure* measure = score->tick2measure(tick);
+            for (Segment* s = measure ? measure->first(SegmentType::ChordRest) : nullptr; s && s->tick() <= tick;
+                 s = s->next(SegmentType::ChordRest)) {
+                segment = s;
+            }
+        }
+        //! (in the middle of a note or a rest it is made shorter by the note put there, Score::handleOverlappingChordRest;
+        //! not in a tuplet)
+        for (Segment* s = segment; s; s = s->prev(SegmentType::ChordRest)) {
+            if (const ChordRest* cr = s->cr(track)) {
+                if (cr->tuplet() && cr->endTick() > segment->tick()) {
+                    segment = s;
+                }
+                break;
+            }
+        }
+    }
+    if (!segment) {
+        return false;
+    }
+
+    out.wasRange = score->selection().isRange();
+    const SelectionBefore before(score->selection());
+    s_play = nullptr;
+    //! What is there is selected, or with nothing in its voice what the staff has there or before it
+    EngravingItem* item = nullptr;
+    for (Segment* s = segment; s && !item; s = s->prev(SegmentType::ChordRest)) {
+        item = s == segment && s->cr(track) ? s->cr(track) : s->cr(staff2track(track2staff(track)));
+    }
+    if (item && item->isChord()) {
+        item = toChord(item)->upNote();
+    }
+    if (item) {
+        selectItems(score, { item }, SelectType::SINGLE, track2staff(track));
+    }
+    is.setTrack(track);
+    is.setSegment(segment);
+    leve::noteInputSelectionNotify(score);
+    out.show = item ? item : static_cast<EngravingItem*>(segment->measure());
+    out.changed = before.changed(score->selection());
+    out.isRange = score->selection().isRange();
+    return true;
 }
 
 // --- Item L10i4: the Selection filter panel (SelectionFilterPanel.qml and its three models, over the score's

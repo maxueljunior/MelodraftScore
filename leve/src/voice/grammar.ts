@@ -4,6 +4,8 @@
 //
 // Also imported by the Node tools in tools/leve/voz/: only erasable TypeScript here.
 
+import { INSTRUMENTS } from './instruments.ts';
+
 /** The languages one can dictate in. */
 export type VoiceLang = 'pt' | 'en';
 
@@ -32,6 +34,10 @@ const GROUPS: Record<VoiceLang, Record<string, string>> = {
     MARK: 'staccato tenuto marcato acentuado acentuada acentuados acentuadas',
     LINK: 'ligado ligada ligados ligadas',
     TUPLET: 'tercina tercinas duína quintina sextina',
+    INST: Object.keys(INSTRUMENTS.pt).join(' '),
+    // (which of them: "violino dois", "segundo violino")
+    WHICH: 'um dois três quatro',
+    ORDM: 'primeiro segundo terceiro quarto',
   },
   en: {
     N: 'c d e f g a b',
@@ -54,6 +60,8 @@ const GROUPS: Record<VoiceLang, Record<string, string>> = {
     MARK: 'staccato tenuto marcato accent accents accented',
     LINK: 'tied slurred',
     TUPLET: 'triplet triplets duplet quintuplet sextuplet',
+    INST: Object.keys(INSTRUMENTS.en).join(' '),
+    WHICH: 'one two three four',
     SIDEHAND: 'left right',
     CLEF: 'bass treble',
   },
@@ -62,7 +70,7 @@ const GROUPS: Record<VoiceLang, Record<string, string>> = {
 const STATES: Record<VoiceLang, Record<string, string>> = {
   pt: {
     start:
-      'LEAD:start com:start com:withm ART:art N:note F:bare pausa:rest silêncio:rest acorde:chord TUPLET:triplet COUNT:count em:em não:fix digo:fix era:fix na:actually quer:mean o:the eram:fix nota:art notas:art figura:length apaga:erase desfaz:erase tira:erase repete:repeat de:again mais:more toca:play espera:wait continua:end sobe:octave desce:octave uma:octave2 vai:go volta:go muda:go troca:go oitava:oct na:onoct ORD:ordoct MARK:marked LINK:linked voz:voice mão:hand clave:clef ligadura:slur liga:slur prolonga:slur inverte:flip próximo:nextbar compasso:beside',
+      'LEAD:start com:start com:withm ART:art N:note F:bare pausa:rest silêncio:rest acorde:chord TUPLET:triplet COUNT:count em:em não:fix digo:fix era:fix na:actually quer:mean o:the eram:fix nota:art notas:art figura:length apaga:erase desfaz:erase tira:erase repete:repeat de:again mais:more toca:play espera:wait continua:end sobe:octave desce:octave uma:octave2 vai:go volta:go muda:go troca:go oitava:oct na:onoct ORD:ordoct MARK:marked LINK:linked voz:voice mão:hand clave:clef ligadura:slur liga:slur prolonga:slur inverte:flip próximo:nextbar compasso:beside INST:inst instrumento:which ORDM:ordinst no:toinst',
     beside: 'anterior:done seguinte:done',
     art: 'N:note F:bare pausa:rest acorde:chord TUPLET:triplet figura:length',
     note:
@@ -84,7 +92,13 @@ const STATES: Record<VoiceLang, Record<string, string>> = {
     clef: 'de:clefof',
     clefof: 'fá:octdone sol:octdone',
     flip: 'a:flip haste:end',
-    nextbar: 'compasso:done',
+    nextbar: 'compasso:done instrumento:octdone',
+    // ("violino", "violino dois", "segundo violino", "instrumento dois", "próximo instrumento")
+    inst: 'WHICH:octdone compasso:number no:tobar próximo:nextbar mão:hand clave:clef voz:voice oitava:oct N:note F:bare ART:art pausa:rest acorde:chord TUPLET:triplet em:em e:and depois:start agora:start',
+    which: 'WHICH:octdone COUNT:octdone anterior:octdone seguinte:octdone',
+    ordinst: 'INST:octdone instrumento:octdone',
+    toinst: 'INST:inst ORDM:ordinst instrumento:which próximo:nextinst',
+    nextinst: 'instrumento:octdone',
     // (said of a note: "si uma oitava acima", "sol cinco", "dó agudo")
     noted:
       'N:note MARK:marked com:withm LINK:linked F:figure e:and de:of em:em ART:art pausa:rest acorde:chord depois:start agora:start aí:start por:please TUPLET:triplet CHANGE',
@@ -129,7 +143,7 @@ const STATES: Record<VoiceLang, Record<string, string>> = {
     fside: 'acima:end abaixo:end',
     mean: 'dizer:fix',
     actually: 'verdade:fix',
-    the: 'N:thenote',
+    the: 'N:thenote INST:inst ORDM:ordinst instrumento:which próximo:nextinst',
     thenote: 'é:is era:is',
     is: 'A:end',
     erase: 'isso:done essa:end esse:end tudo:done o:last a:last',
@@ -148,31 +162,33 @@ const STATES: Record<VoiceLang, Record<string, string>> = {
     octave2: 'oitava:side',
     eighth: 'oitava:side',
     side: 'acima:octdone abaixo:octdone',
-    go: 'pro:tobar pro:octof para:tothe pra:onoct pra:tolength no:tobar ao:tobar F:figure a:ofigure',
-    tothe: 'o:tobar o:octof a:onoct a:tolength as:tolength F:figure',
+    go: 'pro:tobar pro:octof pro:toinst para:tothe pra:onoct pra:tolength no:tobar no:toinst ao:tobar F:figure a:ofigure de:instof',
+    // ("troca de instrumento")
+    instof: 'instrumento:octdone',
+    tothe: 'o:tobar o:octof o:toinst os:toinst a:onoct a:tolength as:tolength as:toinst F:figure',
     tolength: 'a:tolength F:figure',
     ofigure: 'figura:length2',
     length2: 'para:tolength pra:tolength',
     // (the octave the notes go to from now on: "oitava cinco", "na oitava do dó cinco", "quinta oitava")
-    onoct: 'oitava:oct ORD:ordoct voz:voice mão:hand clave:clef',
-    ordoct: 'oitava:octdone voz:octdone',
+    onoct: 'oitava:oct ORD:ordoct voz:voice mão:hand clave:clef INST:inst',
+    ordoct: 'oitava:octdone voz:octdone INST:octdone',
     oct: 'um:octdone OCT:octdone ORD:octdone ORD:octord central:octdone do:octof acima:octdone abaixo:octdone',
     octord: 'do:octlast',
     octlast: 'dó:octdone',
     octof: 'dó:octc',
     octc: 'um:octdone OCT:octdone central:octdone',
-    octdone: 'N:note F:bare ART:art pausa:rest acorde:chord TUPLET:triplet COUNT:count em:em e:and depois:start agora:start',
+    octdone: 'compasso:number no:tobar N:note F:bare ART:art pausa:rest acorde:chord TUPLET:triplet COUNT:count em:em e:and depois:start agora:start',
     tobar: 'compasso:number próximo:nextbar começo:done início:done',
     number: 'NUM:done TENS:tens anterior:done seguinte:done',
     tens: 'e:units N:note depois:start agora:start',
     units: 'UNITS:done',
     // (what was asked for is done, and the notes may come in the same breath: "apaga isso, dó ré mi", "próximo compasso, sol")
-    done: 'N:note F:bare ART:art pausa:rest acorde:chord TUPLET:triplet em:em e:and depois:start agora:start',
+    done: 'mão:hand clave:clef voz:voice na:onoct no:toinst N:note F:bare ART:art pausa:rest acorde:chord TUPLET:triplet em:em e:and depois:start agora:start',
     end: '',
   },
   en: {
     start:
-      'LEAD:start with:start ART:art N:note N:triadroot F:figure P:dot rest:rest chord:chord TUPLET:triplet COUNT:count no:fix sorry:fix actually:fix i:mean was:fix were:fix it:art switch:length change:length the:the LINK:linked delete:erase undo:erase scratch:erase repeat:repeat again:end play:play wait:end continue:end up:octave down:octave an:octave2 go:go back:back start:start octave:oct in:onoct middle:middle HIGH:high ORD:ordoct MARK:marked with:withm voice:voice SIDEHAND:hand CLEF:clef tie:slur slur:slur flip:flip next:nextbar previous:nextbar',
+      'LEAD:start with:start ART:art N:note N:triadroot F:figure P:dot rest:rest chord:chord TUPLET:triplet COUNT:count no:fix sorry:fix actually:fix i:mean was:fix were:fix it:art switch:length change:length the:the LINK:linked delete:erase undo:erase scratch:erase repeat:repeat again:end play:play wait:end continue:end up:octave down:octave an:octave2 go:go back:back start:start octave:oct in:onoct middle:middle HIGH:high ORD:ordoct MARK:marked with:withm voice:voice SIDEHAND:hand CLEF:clef tie:slur slur:slur flip:flip next:nextbar previous:nextbar INST:inst instrument:which',
     art: 'N:note N:triadroot F:figure P:dot rest:rest chord:chord TUPLET:triplet',
     // ("a C major chord")
     triadroot: 'A:triadroot major:triad minor:triad',
@@ -194,7 +210,9 @@ const STATES: Record<VoiceLang, Record<string, string>> = {
     hand: 'hand:octdone',
     clef: 'clef:octdone',
     flip: 'the:flip it:end stem:end',
-    nextbar: 'measure:done bar:done',
+    nextbar: 'measure:done bar:done instrument:octdone',
+    inst: 'WHICH:octdone measure:number bar:number at:tobar SIDEHAND:hand CLEF:clef voice:voice octave:oct N:note F:figure P:dot ART:art rest:rest chord:chord TUPLET:triplet and:and then:start now:start',
+    which: 'WHICH:octdone COUNT:octdone',
     noted:
       'N:note MARK:marked with:withm LINK:linked F:figure P:dot and:and for:of ART:art rest:rest chord:chord then:start now:start here:end there:end please:end TUPLET:triplet CHANGE',
     uoct: 'octave:nside',
@@ -211,7 +229,9 @@ const STATES: Record<VoiceLang, Record<string, string>> = {
     em: 'N:note',
     // (the length of the notes from now on: "switch to eighth notes")
     length: 'to:tolength',
-    tolength: 'ART:tolength F:figure P:dot',
+    tolength: 'ART:tolength F:figure P:dot INST:inst ORD:ordinst instrument:which next:nextinst previous:nextinst',
+    ordinst: 'INST:octdone',
+    nextinst: 'instrument:octdone',
     count: 'FS:figure F:figure notes:named',
     rest: 'for:of and:and N:note F:figure P:dot ART:art then:start CHANGE',
     chord: 'of:chord with:chord N:note N:chordroot',
@@ -234,7 +254,7 @@ const STATES: Record<VoiceLang, Record<string, string>> = {
     foct: 'octave:fside',
     fside: 'SIDE:end',
     mean: 'mean:fix meant:fix',
-    the: 'N:thenote',
+    the: 'N:thenote INST:inst ORD:ordinst next:nextbar previous:nextbar',
     thenote: 'is:is was:is',
     is: 'A:end',
     erase: 'that:done it:done this:done the:last',
@@ -249,24 +269,24 @@ const STATES: Record<VoiceLang, Record<string, string>> = {
     octave2: 'octave:side',
     eighth: 'octave:octdone',
     side: 'SIDE:octdone',
-    onoct: 'octave:oct ORD:ordoct F:figure P:dot the:onoct voice:voice SIDEHAND:hand CLEF:clef',
-    ordoct: 'octave:octdone voice:octdone',
+    onoct: 'octave:oct ORD:ordoct F:figure P:dot the:onoct voice:voice SIDEHAND:hand CLEF:clef INST:inst',
+    ordoct: 'octave:octdone voice:octdone INST:octdone',
     oct: 'one:octdone OCT:octdone SIDE:octdone',
-    octdone: 'N:note F:figure P:dot ART:art rest:rest chord:chord TUPLET:triplet COUNT:count and:and then:start now:start',
+    octdone: 'measure:number bar:number at:tobar N:note F:figure P:dot ART:art rest:rest chord:chord TUPLET:triplet COUNT:count and:and then:start now:start',
     go: 'back:back to:tobar',
     back: 'to:tobar',
-    tobar: 'the:tobar next:nextbar previous:nextbar beginning:done start:done voice:voice SIDEHAND:hand CLEF:clef measure:number bar:number octave:oct ORD:ordoct',
+    tobar: 'the:tobar next:nextbar previous:nextbar beginning:done start:done voice:voice SIDEHAND:hand CLEF:clef measure:number bar:number octave:oct ORD:ordoct INST:inst instrument:which',
     number: 'NUM:done TENS:tens',
     tens: 'UNITS:done N:note then:start now:start',
     // (what was asked for is done, and the notes may come in the same breath: "undo that, C D E", "next measure, G")
-    done: 'N:note F:figure P:dot ART:art rest:rest chord:chord TUPLET:triplet and:and then:start now:start',
+    done: 'SIDEHAND:hand CLEF:clef voice:voice in:onoct N:note F:figure P:dot ART:art rest:rest chord:chord TUPLET:triplet and:and then:start now:start',
     end: '',
   },
 };
 
 const ENDS: Record<VoiceLang, string> = {
-  pt: 'note sharp marked linked slur those bare baredot figure dotted rest restfigure end2 time fixed end done tens lastnote erase repeat play wait side noted octdone fixeda fixfigured',
-  en: 'note sharp marked linked slur those figure named rest time fixed end done tens erase repeat play octave side noted octdone fixeda fixfigured',
+  pt: 'note sharp marked linked slur those bare baredot figure dotted rest restfigure end2 time fixed end done tens lastnote erase repeat play wait side noted octdone fixeda fixfigured inst',
+  en: 'note sharp marked linked slur those figure named rest time fixed end done tens erase repeat play octave side noted octdone fixeda fixfigured inst',
 };
 
 /** The octave and the length may change in the middle of a phrase too ("dó ré mi, oitava cinco, fá sol"). */

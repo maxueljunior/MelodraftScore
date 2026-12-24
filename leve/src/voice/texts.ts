@@ -30,7 +30,6 @@ export interface VoiceTexts {
   flipped: string;
   voice: string;
   hands: Record<'low' | 'high', string>;
-  went: string;
   up: string;
   down: string;
   /** The octave the notes go to: the group's name, its two buttons, and what is said of it. In braces: {low} and {high}, its C and its B. */
@@ -55,6 +54,13 @@ export interface VoiceTexts {
   octaves: string[];
   notDone: string;
   noMeasure: string;
+  /** The other hand of an instrument of one staff; an instrument that the score does not have; the one before the first or after the last. */
+  noHand: string;
+  noInstrument: string;
+  noOther: string;
+  noNames: string;
+  /** Where the notes go. In braces: {name} (the instrument, its hand and its voice) and {measure}. */
+  place: string;
   silence: string;
   playing: string;
   denied: string;
@@ -78,6 +84,7 @@ export interface VoiceTexts {
   helpNotes: string;
   helpMarks: string;
   helpCommands: string;
+  helpPen: string;
   /** In braces: {size}, in MB. */
   forget: string;
   forgotten: string;
@@ -113,9 +120,8 @@ const pt: VoiceTexts = {
   undone: 'Frase desfeita',
   dropped: 'Última nota apagada',
   flipped: 'Haste invertida',
-  voice: 'Voz {voice}',
+  voice: 'voz {voice}',
   hands: { low: 'Mão esquerda', high: 'Mão direita' },
-  went: 'No compasso {measure}',
   up: 'Uma oitava acima',
   down: 'Uma oitava abaixo',
   octave: 'Oitava',
@@ -134,6 +140,11 @@ const pt: VoiceTexts = {
   octaves: ['um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete'].map((one) => `oitava ${one}`),
   notDone: 'Entendi, mas não deu para fazer isso aqui.',
   noMeasure: 'A partitura não tem esse compasso.',
+  noHand: 'Este instrumento tem uma pauta só.',
+  noInstrument: 'Não achei esse instrumento na partitura.',
+  noOther: 'Não há outro instrumento nessa direção.',
+  noNames: 'Percussão não se escreve pelo nome das notas.',
+  place: '{name}\u00a0· compasso {measure}',
   silence: 'Desligado depois de 20 segundos de silêncio.',
   playing: 'Volto a ouvir quando a partitura parar.',
   denied: 'Sem permissão',
@@ -156,12 +167,13 @@ const pt: VoiceTexts = {
   helpNotes: 'Notas',
   helpMarks: 'Sinais e ligaduras',
   helpCommands: 'Comandos',
+  helpPen: 'Com o microfone ligado, clicar ou tocar na partitura leva a caneta para lá, sem escrever nota.',
   forget: 'Apagar o reconhecedor ({size} MB)',
   forgotten: 'Reconhecedor apagado.',
   close: 'Fechar',
   notes: ['dó ré mi fá sol', 'sol lá si colcheias', 'si uma oitava acima', 'lá, si, dó quatro', 'dó mínima pontuada', 'pausa de semínima', 'acorde dó mi sol', 'tercina dó ré mi'],
   marks: ['dó ré mi em staccato', 'sol com acento', 'dó ré mi fá ligadas', 'dó mínima ligada com uma semínima', 'fá bequadro', 'quintina dó ré mi fá sol', 'acorde de ré maior'],
-  commands: ['semicolcheia', 'oitava quatro', 'mão esquerda', 'voz dois', 'não, era fá sustenido', 'não, era colcheia', 'apaga isso', 'apaga a última nota', 'próximo compasso', 'toca a partitura'],
+  commands: ['semicolcheia', 'oitava quatro', 'mão esquerda', 'vai para o violino', 'próximo instrumento', 'voz dois', 'não, era fá sustenido', 'não, era colcheia', 'apaga isso', 'apaga a última nota', 'próximo compasso', 'toca a partitura'],
   demo: [
     [['dó', 5, 4, ''], ['ré', 6, 4, ''], ['mi', 7, 4, ''], ['fá', 8, 4, ''], ['sol', 9, 2, '']],
     [['sol', 2, 8, ''], ['lá', 3, 8, ''], ['si♭', 4, 8, 'b'], ['dó', 5, 8, ''], ['fá♯', 8, 1, '#']],
@@ -192,9 +204,8 @@ const en: VoiceTexts = {
   undone: 'Phrase taken back',
   dropped: 'Last note deleted',
   flipped: 'Stem flipped',
-  voice: 'Voice {voice}',
+  voice: 'voice {voice}',
   hands: { low: 'Left hand', high: 'Right hand' },
-  went: 'At measure {measure}',
   up: 'Up an octave',
   down: 'Down an octave',
   octave: 'Octave',
@@ -213,6 +224,11 @@ const en: VoiceTexts = {
   octaves: ['one', 'two', 'three', 'four', 'five', 'six', 'seven'].map((one) => `octave ${one}`),
   notDone: 'Understood, but it cannot be done here.',
   noMeasure: 'The score has no such measure.',
+  noHand: 'This instrument has only one staff.',
+  noInstrument: 'I did not find that instrument in the score.',
+  noOther: 'There is no other instrument that way.',
+  noNames: 'Percussion is not written by the names of notes.',
+  place: '{name}\u00a0· measure {measure}',
   silence: 'Turned off after 20 seconds of silence.',
   playing: 'I listen again when the score stops.',
   denied: 'No permission',
@@ -235,12 +251,13 @@ const en: VoiceTexts = {
   helpNotes: 'Notes',
   helpMarks: 'Marks and slurs',
   helpCommands: 'Commands',
+  helpPen: 'With the microphone on, a click or a tap on the score takes the pen there and writes no note.',
   forget: 'Delete the recognizer ({size} MB)',
   forgotten: 'Recognizer deleted.',
   close: 'Close',
   notes: ['C D E F G', 'G A B eighth notes', 'F sharp', 'B an octave up', 'A, B, C five', 'quarter rest', 'chord C E G', 'triplet C D E'],
   marks: ['C D E staccato', 'G with an accent', 'C D E F slurred', 'half note C tied to a quarter note', 'F natural', 'quintuplet C D E F G', 'a D major chord'],
-  commands: ['sixteenth notes', 'octave five', 'left hand', 'voice two', 'no, it was F sharp', 'no, it was an eighth', 'undo that', 'delete the last note', 'next measure', 'play the score'],
+  commands: ['sixteenth notes', 'octave five', 'left hand', 'go to the violin', 'next instrument', 'voice two', 'no, it was F sharp', 'no, it was an eighth', 'undo that', 'delete the last note', 'next measure', 'play the score'],
   demo: [
     [['C', 5, 4, ''], ['D', 6, 4, ''], ['E', 7, 4, ''], ['F', 8, 4, ''], ['G', 9, 2, '']],
     [['G', 2, 8, ''], ['A', 3, 8, ''], ['B♭', 4, 8, 'b'], ['C', 5, 8, ''], ['F♯', 8, 1, '#']],

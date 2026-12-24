@@ -7,6 +7,7 @@
 // The live waveform (a level kept for each moment, that runs to the left) follows the behaviour of ElevenLabs' Live
 // Waveform on 21st.dev (https://21st.dev/@ElevenLabs-crawled/components/live-waveform); the rest is ours.
 import { FLAG, GLYPHS, headFor, REST, type GlyphName } from './glyphs';
+import { PEN_PARTS } from './penShape';
 
 const SIGN: Record<string, GlyphName> = { '#': 'sharp', b: 'flat', n: 'natural', '##': 'doubleSharp', bb: 'doubleFlat' };
 
@@ -710,13 +711,9 @@ export class LivingStaff {
     c.scale(size, size);
     c.translate(0, -162);
     c.fillStyle = inks.line;
-    for (const part of PEN_PARTS) c.fill(part, 'evenodd');
+    for (const part of PEN) c.fill(part, 'evenodd');
     c.restore();
   }
 }
 
-/** The pen of the logo (index.html, i-logo), its nib's point at 0, 162. */
-const PEN_PARTS = [
-  'M-38 -14V-153a22 22 0 0 1 22-22H16a22 22 0 0 1 22 22V-14Z',
-  'M-50 0H50C50 64 28 116 0 162C-28 116 -50 64 -50 0ZM0 43a15 15 0 1 0 0 30a15 15 0 1 0 0-30ZM-6 76H6L2.5 152H-2.5Z',
-].map((path) => new Path2D(path));
+const PEN = PEN_PARTS.map((path) => new Path2D(path));

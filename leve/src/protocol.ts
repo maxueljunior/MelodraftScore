@@ -756,7 +756,8 @@ export interface LassoRect {
 }
 
 /** Item L10n2: View > Timeline's rows (leve::timelineJson): each measure's number and the irregular ones (the Measures
- *  row writes "( )" for them), each staff's name (its part's) and whether its part is shown, a text per staff with a digit per
+ *  row writes "( )" for them), each staff's name (its part's), whether its part is shown, its instrument's id and which part it is
+ *  of (item L26g), a text per staff with a digit per
  *  measure (1: notes in it, 2: selected), and the meta rows' values in the desktop's order: [row (0 Tempo to 5 Jumps and
  *  markers), measure, text, tooltip, at the measure's end, stagger (0 the row's, 1 the markers', 2 the jumps'), the
  *  barline's type for its picture or 0, selected, a press selects it, the go drawGrid adds it in (item L10n3: a segment's
@@ -765,7 +766,7 @@ export interface LassoRect {
 export interface TimelineData {
   measures: number[];
   irregular: number[];
-  staves: [string, boolean][];
+  staves: [name: string, shown: boolean, instrument: string, part: number][];
   cells: string[];
   metas: [number, number, string, string, number, number, number, number, number, number][];
   range: boolean;
@@ -790,8 +791,11 @@ export interface SelectionState {
   /** Item L5j2: the status bar's text for the selection (NotationAccessibility), '' without one. */
   info: string;
   /** Item L3f2: the note input cursor (NoteInputCursor::paint), in the same units, with the input's voice (its
-   *  selection color fills it) and the width of its left line; null out of note input. */
-  input?: [page: number, x: number, y: number, w: number, h: number, voice: number, line: number] | null;
+   *  selection color fills it) and the width of its left line; null out of note input. Item L26g: and the place it is at, by its
+   *  track, its tick and its measure's number. */
+  input?: [page: number, x: number, y: number, w: number, h: number, voice: number, line: number, track: number, tick: number, measure: number] | null;
+  /** Item L26g: of the selection action "input <where>": whether the score has such a place. */
+  found?: boolean;
   /** Item L9a: the note input toolbar (NoteInputBarModel::updateState): `allowed`, its buttons are on (the score has
    *  parts, isInputAllowed); `checked`, the codes of the buttons marked. Item L9f: `noteRest`, in note input or a note
    *  or rest selected (NotationActionController::noteOrRestSelected, which enables the tuplets). Item L9r5: `tab`, the

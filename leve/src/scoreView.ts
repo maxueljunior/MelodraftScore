@@ -250,6 +250,18 @@ export class ScoreView {
     return this.slots.map((slot) => slot.size);
   }
 
+  /** Item L26g: told when the note input's cursor is placed, or taken away. */
+  onInput: (() => void) | null = null;
+
+  /** Item L26g: the note input's cursor in the scroller's content, in CSS pixels: the element it is in, its box, and its `place` in the
+   *  score, the same at every zoom; null while there is none. */
+  get inputBox(): { place: string; layer: HTMLElement; left: number; top: number; width: number; height: number } | null {
+    if (!this.input || this.inputEl.hidden) return null;
+    const { style } = this.inputEl;
+    const [left, top, width, height] = [style.left, style.top, style.width, style.height].map(parseFloat);
+    return { place: this.input.slice(0, 6).join(' '), layer: this.pages, left, top, width, height };
+  }
+
   /** Item L10n: the scroller the pages scroll in. */
   get scrollBox(): HTMLElement {
     return this.scroller;
@@ -950,6 +962,7 @@ export class ScoreView {
     // (item L9r14: the ruler is drawn instead of the cursor)
     if (!input || !slot || this.rulerWanted) {
       this.inputEl.hidden = true;
+      this.onInput?.();
       return;
     }
     const [, x, y, w, h, voice, line] = input;
@@ -963,6 +976,7 @@ export class ScoreView {
     style.borderLeftWidth = `${Math.max(1, line * scale)}px`;
     this.inputEl.dataset.voice = String(voice + 1);
     this.inputEl.hidden = false;
+    this.onInput?.();
   }
 
   /** Shows the loop's markers (LoopMarker), or hides them with nulls. */

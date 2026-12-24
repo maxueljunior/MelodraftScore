@@ -1,5 +1,6 @@
 // Item L26b of docs/LEVE.md: what a dictated phrase means (leve/src/voice/understand.ts), against every phrase of tools/leve/voz/frases.mjs.
 import { expect, test } from 'vitest';
+import { namesIn } from '../../leve/src/voice/instruments';
 import { understand } from '../../leve/src/voice/understand';
 // @ts-expect-error (a Node tool, with no types)
 import { FRASES } from '../../tools/leve/voz/frases.mjs';
@@ -110,4 +111,24 @@ test('a measure is gone to by any number', () => {
   expect(['três', 'doze', 'dezesseis', '16', 'vinte', 'vinte e um', '120'].map((one) => pt(`vai para o compasso ${one}`))).toEqual([3, 12, 16, 16, 20, 21, 120].map((one) => `@goto:${one}`));
   expect(['three', 'sixteen', 'twenty', 'twenty one', '32'].map((one) => en(`go to measure ${one}`))).toEqual([3, 16, 20, 21, 32].map((one) => `@goto:${one}`));
   expect(pt('compasso vinte e três dó ré')).toBe('@goto:23 C_ D_');
+});
+
+test('the names of the instruments of a score, for the recognizer to prefer them', () => {
+  const score = [['flute', 'Flauta'], ['bb-clarinet', 'Clarinete em Sib'], ['piano', 'Piano'], ['piano', 'Piano'], ['drumset', 'Bateria'], ['', 'Oboé 1']].map(([instrument, name]) => ({ instrument, name }));
+  expect(namesIn(score, 'pt')).toEqual(['flauta', 'flautas', 'oboé', 'clarinete', 'clarinetes', 'piano', 'teclado', 'bateria']);
+  expect(namesIn(score, 'en')).toEqual(['flute', 'flutes', 'oboe', 'clarinet', 'clarinets', 'piano', 'keyboard', 'drums']);
+  expect(namesIn([], 'pt')).toEqual([]);
+});
+
+test('an instrument is asked for by its name, its number, or as the next one', () => {
+  const pt = (text: string): string => understand(text, 'pt').join(' ');
+  const en = (text: string): string => understand(text, 'en').join(' ');
+  expect(['vai pro violão', 'no contrabaixo', 'para as flautas', 'muda para a viola', 'volta ao piano'].map(pt)).toEqual(['guitar', 'contrabass', 'flute', 'viola', 'piano'].map((one) => `@part:${one}`));
+  expect(['violino um', 'segundo violino', 'primeira flauta', 'instrumento três', 'terceiro instrumento'].map(pt)).toEqual(['@part:violin:1', '@part:violin:2', '@part:flute:1', '@part::3', '@part::3']);
+  // (a number of notes is not the instrument's)
+  expect(pt('flauta duas colcheias sol lá')).toBe('@part:flute G8 A8');
+  expect(pt('dó ré vai para o oboé mi fá')).toBe('C_ D_ @part:oboe E_ F_');
+  expect(pt('trompa em semínimas dó sol')).toBe('@part:horn C4 G4');
+  expect(['switch to the clarinet', 'in the bass', 'go back to the piano', 'first violin', 'trumpet two', 'to the next instrument'].map(en)).toEqual(['clarinet', 'bass', 'piano', 'violin:1', 'trumpet:2', '+'].map((one) => `@part:${one}`));
+  expect(en('cello eighth notes c g')).toBe('@part:cello C8 G8');
 });

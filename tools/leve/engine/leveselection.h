@@ -110,6 +110,12 @@ bool selectionAction(mu::engraving::Score* score, const std::string& code, Selec
 //! it or not) selected, a measure on the staff of the input state, and shown. True when the text found something.
 bool selectionFind(mu::engraving::Score* score, const std::string& text, SelectionClick& out);
 
+//! Item L26g (writing notes by voice): the note input taken to another place, with its length and the rest of its state as they
+//! are, and no note put there: "<track> <tick>", "<track> m<measure>" (its start; the first is 1), or "at <page> <x> <y>",
+//! where a click would put one, in the units of leve_page_json. What is there is selected and shown. False out of note
+//! input, or when the score has no such place (nothing changes then).
+bool selectionInputGo(mu::engraving::Score* score, const std::string& to, SelectionClick& out);
+
 //! Item L10i4: the Selection filter panel of the score (SelectionFilterPanel: VoicesSelectionFilterModel,
 //! NotesInChordSelectionFilterModel and ElementsSelectionFilterModel over Score::selectionFilter), as JSON:
 //! {"voices": [4 on/off], "chords": null, or for a range with chords of several notes {"rows": [8 [shown, on]], from

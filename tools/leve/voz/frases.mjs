@@ -601,3 +601,40 @@ flip the stem = @flip
 `);
 
 if (import.meta.url === `file://${process.argv[1]}`) console.log(JSON.stringify(FRASES));
+
+// Item L26g: from one instrument to another
+FRASES.pt.instrumento = list(`
+vai para o violino = @part:violin
+troca para a flauta = @part:flute
+vai para o oboé, dó ré mi = @part:oboe C_ D_ E_
+violoncelo = @part:cello
+piano, sol lá si = @part:piano G_ A_ B_
+violino dois = @part:violin:2
+segundo violino, sol lá = @part:violin:2 G_ A_
+flauta, três colcheias dó ré mi = @part:flute C8 D8 E8
+próximo instrumento = @part:+
+instrumento anterior = @part:-
+instrumento dois = @part::2
+troca de instrumento = @part:+
+volta para o piano, mão esquerda, dó sol = @part:piano @staff:low C_ G_
+vai para o oboé, compasso nove = @part:oboe @goto:9
+mão esquerda, no compasso três, dó sol = @staff:low @goto:3 C_ G_
+vai para o compasso cinco, mão esquerda = @goto:5 @staff:low
+`);
+FRASES.en.instrumento = list(`
+go to the violin = @part:violin
+switch to the flute = @part:flute
+go to the oboe, C D E = @part:oboe C_ D_ E_
+cello = @part:cello
+piano, G A B = @part:piano G_ A_ B_
+violin two = @part:violin:2
+second violin, G A = @part:violin:2 G_ A_
+flute, C D E = @part:flute C_ D_ E_
+next instrument = @part:+
+previous instrument = @part:-
+instrument two = @part::2
+back to the piano, left hand, C G = @part:piano @staff:low C_ G_
+go to the oboe, measure nine = @part:oboe @goto:9
+left hand, at measure three, C G = @staff:low @goto:3 C_ G_
+go to measure five, left hand = @goto:5 @staff:low
+`);

@@ -52,8 +52,8 @@ const quick = (): void => {
   } as unknown as typeof Worker;
 };
 
-/** A new score for a flute, or a piano, with the voice band open, or not yet. */
-async function band(options: BrowserContextOptions = {}, first?: (() => void) | string, piano = false, open = true): Promise<{ page: Page; wrong: string[]; sent: string[]; asked: string[]; close(): Promise<void> }> {
+/** A new score for a flute, a piano (`true`) or other instruments, with the voice band open, or not yet. */
+async function band(options: BrowserContextOptions = {}, first?: (() => void) | string, piano: boolean | string[] = false, open = true): Promise<{ page: Page; wrong: string[]; sent: string[]; asked: string[]; close(): Promise<void> }> {
   const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 1280, height: 800 }, ...options });
   await context.addInitScript(() => {
     const own = window as unknown as Say;
@@ -97,8 +97,12 @@ async function band(options: BrowserContextOptions = {}, first?: (() => void) | 
   });
   await page.goto(url);
   await page.getByRole('button', { name: 'Nova partitura' }).first().click();
-  if (piano) await page.getByText('Teclados', { exact: true }).locator('visible=true').first().click();
-  await page.getByText(piano ? 'Piano' : 'Flauta', { exact: true }).locator('visible=true').last().dblclick();
+  if (piano === true) await page.getByText('Teclados', { exact: true }).locator('visible=true').first().click();
+  for (const name of Array.isArray(piano) ? piano : [piano ? 'Piano' : 'Flauta']) {
+    // (each in its family: looked for by its name)
+    if (Array.isArray(piano)) await page.getByRole('dialog').getByRole('searchbox').fill(name);
+    await page.getByText(name, { exact: true }).locator('visible=true').last().dblclick();
+  }
   await page.getByRole('button', { name: 'Concluído' }).click();
   await expect(page.locator('#rail-voice')).toBeVisible({ timeout: 30_000 });
   if (open) {
@@ -501,29 +505,29 @@ test('each hand of a piano has its staff and its octave, and each voice its note
   await dictate('dó ré mi');
   await expect(status(page)).toContainText('Altura: E4; Duração: Semínima; Voz: 1; Compasso: 1; Batida: 3; Pauta 1');
   await dictate('mão esquerda');
-  await expect(told(page)).toHaveText('Mão esquerda. As notas vão do dó 2 ao si 2.');
+  await expect(told(page)).toHaveText('Piano, mão esquerda · compasso 1. As notas vão do dó 2 ao si 2.');
   await expect(octave).toContainText('dó 2');
   await dictate('acorde de dó maior');
   await expect(status(page)).toContainText('Altura: G3; Duração: Semínima; Voz: 1; Compasso: 1; Batida: 1; Pauta 2');
   await dictate('voz dois');
-  await expect(told(page)).toHaveText('Voz 2');
+  await expect(told(page)).toHaveText('Piano, mão esquerda, voz 2 · compasso 1');
   await dictate('sol');
   await expect(status(page)).toContainText('Voz: 2;');
   await dictate('voz um');
-  await expect(told(page)).toHaveText('Voz 1');
+  await expect(told(page)).toHaveText('Piano, mão esquerda · compasso 1');
   await dictate('vai para o compasso três');
-  await expect(told(page)).toHaveText('No compasso 3');
+  await expect(told(page)).toHaveText('Piano, mão esquerda · compasso 3');
   await dictate('dó');
   await expect(status(page)).toContainText('Altura: C3; Duração: Semínima; Voz: 1; Compasso: 3; Batida: 1; Pauta 2');
   // (the hand, the voice and the length go on in the next measure)
   await dictate('colcheia');
   await expect(told(page)).toHaveText('Próximas notas: colcheia.');
   await dictate('próximo compasso');
-  await expect(told(page)).toHaveText('No compasso 4');
+  await expect(told(page)).toHaveText('Piano, mão esquerda · compasso 4');
   await dictate('ré');
   await expect(status(page)).toContainText('Altura: D3; Duração: Colcheia; Voz: 1; Compasso: 4; Batida: 1; Pauta 2');
   await dictate('vai para o compasso três então semínima');
-  await expect(told(page)).toHaveText('Próximas notas: semínima.');
+  await expect(told(page)).toHaveText('Piano, mão esquerda · compasso 3. Próximas notas: semínima.');
   await dictate('mão direita');
   await expect(octave).toContainText('dó 3');
   await dictate('fá');
@@ -535,6 +539,141 @@ test('each hand of a piano has its staff and its octave, and each voice its note
   // What is asked for and the notes, in one breath
   await dictate('apaga isso sol lá');
   await expect(status(page)).toContainText('Altura: A4; Duração: Semínima; Voz: 1; Compasso: 3; Batida: 2; Pauta 1');
+  expect(wrong).toEqual([]);
+  await close();
+});
+
+test('each hand goes on from where it stopped, the other begins where the passage did, and no note is lost', async () => {
+  const { page, wrong, close } = await band({}, quick, true);
+  await start(page);
+  const dictate = async (text: string, answer: string): Promise<void> => {
+    await page.evaluate((one) => void ((window as unknown as Told).hears = one), text);
+    await say(page, 'apaga-isso');
+    await expect(told(page)).toHaveText(answer);
+  };
+  // (before the first note too)
+  await expect(told(page)).toHaveText('Piano, mão direita · compasso 1');
+  await dictate('dó ré mi fá sol lá si', 'Escrito: dó, ré, mi, fá, sol, lá, si');
+  await dictate('mão esquerda', 'Piano, mão esquerda · compasso 1. As notas vão do dó 2 ao si 2.');
+  await dictate('dó sol', 'Escrito: dó, sol');
+  await expect(status(page)).toContainText('Altura: G3; Duração: Semínima; Voz: 1; Compasso: 1; Batida: 2; Pauta 2');
+  await dictate('mão direita', 'Piano, mão direita · compasso 2. As notas vão do dó 3 ao si 3.');
+  await dictate('sol', 'Escrito: sol');
+  await expect(status(page)).toContainText('Altura: G4; Duração: Semínima; Voz: 1; Compasso: 2; Batida: 4; Pauta 1');
+  // The last note written put right from the other staff, and the notes go on in that one
+  await dictate('clave de fá', 'Piano, mão esquerda · compasso 1. As notas vão do dó 2 ao si 2.');
+  await dictate('não era fá', 'Corrigido: fá 3');
+  await dictate('lá', 'Escrito: lá');
+  await expect(status(page)).toContainText('Altura: A3; Duração: Semínima; Voz: 1; Compasso: 1; Batida: 3; Pauta 2');
+  // Two phrases taken back: the A, and the change of staff
+  await dictate('apaga isso', 'Frase desfeita');
+  await dictate('mi', 'Escrito: mi');
+  await expect(status(page)).toContainText('Altura: E3; Duração: Semínima; Voz: 1; Compasso: 1; Batida: 3; Pauta 2');
+  // By hand: the F, which is what was put before the B
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+Home');
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
+  await expect(status(page)).toContainText('Altura: B4; Duração: Semínima; Voz: 1; Compasso: 2; Batida: 3; Pauta 1');
+  await page.keyboard.press('ArrowRight');
+  await expect(status(page)).toContainText('Altura: F4; Duração: Semínima; Voz: 1; Compasso: 2; Batida: 4; Pauta 1');
+  expect(wrong).toEqual([]);
+  await close();
+});
+
+test('the instruments by their names, a click takes the notes there and writes none, and the pen shows where they go', async () => {
+  const { page, wrong, close } = await band({ reducedMotion: 'reduce' }, quick, ['Flauta', 'Oboé']);
+  const pen = page.locator('.speech-pen');
+  await expect(pen).toHaveCount(0);
+  await start(page);
+  const dictate = async (text: string, answer: string): Promise<void> => {
+    await page.evaluate((one) => void ((window as unknown as Told).hears = one), text);
+    await say(page, 'apaga-isso');
+    await expect(told(page)).toHaveText(answer);
+  };
+  /** Its nib is over the note input's cursor, in the middle of the staff. */
+  const nib = async (): Promise<{ x: number; y: number }> => {
+    const at = (await pen.boundingBox())!;
+    const cursor = (await page.locator('.input-cursor').boundingBox())!;
+    expect(at.x).toBeGreaterThan(cursor.x);
+    expect(at.x).toBeLessThan(cursor.x + cursor.width);
+    expect(Math.abs(at.y - cursor.y - cursor.height / 2)).toBeLessThan(1);
+    return at;
+  };
+  await expect(page.locator('.speech-pen.is-named')).toHaveText('Flauta · compasso 1');
+  const first = await nib();
+  await dictate('dó ré mi fá sol', 'Escrito: dó, ré, mi, fá, sol');
+  // What the score has not: nothing moves, and nothing is lost
+  await dictate('mão esquerda', 'Este instrumento tem uma pauta só.');
+  await dictate('vai para o violino dó dó', 'Não achei esse instrumento na partitura.');
+  await dictate('instrumento anterior', 'Não há outro instrumento nessa direção.');
+  await dictate('lá', 'Escrito: lá');
+  await expect(status(page)).toContainText('Altura: A4; Duração: Semínima; Voz: 1; Compasso: 2; Batida: 2; Pauta 1 (Flauta)');
+  await dictate('vai para o oboé', 'Oboé · compasso 1');
+  await expect(page.locator('.speech-pen.is-named')).toHaveText('Oboé · compasso 1');
+  const second = await nib();
+  expect(Math.abs(second.x - first.x)).toBeLessThan(12);
+  expect(second.y).toBeGreaterThan(first.y + 30);
+  await dictate('dó ré', 'Escrito: dó, ré');
+  await dictate('flauta si', 'Escrito: si');
+  await expect(status(page)).toContainText('Altura: B4; Duração: Semínima; Voz: 1; Compasso: 2; Batida: 3; Pauta 1 (Flauta)');
+  await dictate('próximo instrumento', 'Oboé · compasso 1');
+  // A click on the flute: no note, and the next ones go there
+  await page.mouse.click(1000, first.y);
+  await expect(told(page)).toHaveText('Flauta · compasso 6');
+  await expect(status(page)).toContainText('Pausa; Duração: Compasso;');
+  const there = await nib();
+  expect(Math.abs(there.y - first.y)).toBeLessThan(2);
+  expect(there.x).toBeGreaterThan(second.x + 200);
+  await dictate('mi', 'Escrito: mi');
+  await expect(status(page)).toContainText('Altura: E4;');
+  await expect(status(page)).toContainText('Batida: 1; Pauta 1 (Flauta)');
+  // Without the microphone there is no pen, and a click is the note input's own
+  await page.locator('.speech-mic').click();
+  await expect(pen).toHaveCount(0);
+  const undo = page.getByRole('button', { name: /^Desfazer/ }).first();
+  await expect(undo).toBeEnabled();
+  await page.mouse.click(1150, first.y);
+  await expect(status(page)).toContainText('Nota; Altura: ');
+  // The microphone on and off with nothing said: the note input is as it was
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.input-cursor')).toBeHidden();
+  await page.locator('.speech-mic').click();
+  await expect(pen).toHaveCount(1);
+  await page.locator('.speech-mic').click();
+  await expect(pen).toHaveCount(0);
+  await expect(page.locator('.input-cursor')).toBeHidden();
+  expect(wrong).toEqual([]);
+  await close();
+});
+
+test('an instrument and a measure in one breath, a measure more at the end of the score, and no notes on a drum staff', async () => {
+  const { page, wrong, close } = await band({ reducedMotion: 'reduce' }, quick, ['Flauta', 'Oboé', 'Bateria (comum)']);
+  await start(page);
+  const dictate = async (text: string, answer: string): Promise<void> => {
+    await page.evaluate((one) => void ((window as unknown as Told).hears = one), text);
+    await say(page, 'apaga-isso');
+    await expect(told(page)).toHaveText(answer);
+  };
+  await dictate('vai para o oboé compasso trinta e dois', 'Oboé · compasso 32');
+  await dictate('dó ré mi fá sol lá', 'Escrito: dó, ré, mi, fá, sol, lá');
+  await expect(status(page)).toContainText('Altura: A4; Duração: Semínima; Voz: 1; Compasso: 33; Batida: 2; Pauta 2 (Oboé)');
+  // The one that is not there: nothing is written, and nothing moves
+  await dictate('flauta compasso noventa dó', 'A partitura não tem esse compasso.');
+  await expect(status(page)).toContainText('Pauta 2 (Oboé)');
+  // Nor on a drum staff, which takes no names of notes, and where the notes go stays there
+  await dictate('vai para a bateria', 'Bateria · compasso 32');
+  await dictate('dó ré mi', 'Percussão não se escreve pelo nome das notas.');
+  await expect(status(page)).toContainText('Pausa; Duração: Compasso; Voz: 1; Compasso: 32; Batida: 1; Pauta 3 (Bateria)');
+  await dictate('oboé dó', 'Escrito: dó');
+  await expect(status(page)).toContainText('Altura: C4; Duração: Semínima; Voz: 1; Compasso: 33; Batida: 3; Pauta 2 (Oboé)');
+  // Every note is there
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.input-cursor')).toBeHidden();
+  for (const [pitch, bar, beat] of [['A4', 33, 2], ['G4', 33, 1], ['F4', 32, 4], ['E4', 32, 3]]) {
+    await page.keyboard.press('ArrowLeft');
+    await expect(status(page)).toContainText(`Altura: ${pitch}; Duração: Semínima; Voz: 1; Compasso: ${bar}; Batida: ${beat}; Pauta 2 (Oboé)`);
+  }
   expect(wrong).toEqual([]);
   await close();
 });

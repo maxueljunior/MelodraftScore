@@ -6,7 +6,9 @@
 import './panel.css';
 import { Ears, type EarsProblem } from './ears';
 import { GLYPHS, headFor, noteSvg } from './glyphs';
+import { namesIn } from './instruments';
 import type { PhraseEvent } from './phrases';
+import { ScorePen } from './pen';
 import { placesOf, spotNow, type Landing, type ScorePages, type Spot } from './places';
 import { LivingStaff, type StaffInks, type StaffNote } from './staff';
 import { isMusic, isNoise } from './talk';
@@ -15,7 +17,7 @@ import { octaveSaid, understand } from './understand';
 import type { Heard } from './whisper';
 import { CACHE } from './store';
 import type { FromWorker, ModelIndex, ToWorker, VoiceSize } from './whisper.worker';
-import { drawnAt, octaveEnds, OCTAVES, Writer, type ScoreHands } from './writer';
+import { drawnAt, octaveEnds, OCTAVES, Writer, type ScoreHands, type ScoreStaff } from './writer';
 
 export interface VoiceHost {
   hands: Omit<ScoreHands, 'spot'>;
@@ -91,9 +93,13 @@ export class VoicePanel {
   private helps = false;
   /** Counts what is said, from the voice's beginning to its end: a phrase with a pause in it is still one. */
   private spell = 0;
-  /** How many times the octave's buttons were used: their number among what waits, under 0. */
+  /** How many times the octave's buttons were used, or the score pointed at: their number among what waits, under 0. */
   private turn = 0;
-  private readonly waiting = new Map<number, { ended: boolean; spell?: number; since?: number; loud?: number; far?: boolean; heard?: Extract<FromWorker, { type: 'heard' }>['heard']; octave?: number }>();
+  private readonly waiting = new Map<number, { ended: boolean; spell?: number; since?: number; loud?: number; far?: boolean; heard?: Extract<FromWorker, { type: 'heard' }>['heard']; octave?: number; point?: [page: number, x: number, y: number] }>();
+  /** The pen in the score, where the next note goes. */
+  private readonly pen: ScorePen;
+  /** The score's staves, for the recognizer to know which instruments may be asked for. */
+  private staves: ScoreStaff[] = [];
   /** The octave asked for by the buttons: what was said before it is still written in the one before. */
   private asking: number | null = null;
   private writing: Promise<void> = Promise.resolve();
@@ -159,6 +165,7 @@ export class VoicePanel {
       <p class="speech-hint"></p>
       <p class="speech-said" role="status"></p>
       <div class="speech-help" id="speech-help" popover></div>`;
+    this.pen = new ScorePen(host.pages.view);
     this.staff = new LivingStaff(this.inks());
     el.prepend(this.staff.canvas);
     new MutationObserver(() => this.staff.setInks(this.inks())).observe(document.documentElement, { attributeFilter: ['style', 'data-theme'] });
@@ -266,11 +273,25 @@ export class VoicePanel {
     this.rest();
   }
 
+  /** Whether a click on the score takes the notes there (`point`), and writes none. */
+  get listening(): boolean {
+    return this.state === 'on';
+  }
+
+  /** Someone points at a place in the score, on a page of it: the notes go there from now on, once what was said before is written. */
+  point(page: number, x: number, y: number): void {
+    this.turn += 1;
+    this.waiting.set(-this.turn, { ended: true, point: [page, x, y] });
+    this.quietSince = this.quietSince && performance.now();
+    this.next();
+  }
+
   /** Another score is shown. */
   scoreChanged(): void {
     this.quiet();
     this.writer.forget();
     if (this.state !== 'intro') this.staff.clear();
+    if (this.state === 'on') void this.meet();
   }
 
   /** The app's own colours, as its appearance has them now. */
@@ -299,7 +320,7 @@ export class VoicePanel {
     const { texts } = this;
     const said = sayings(spoken);
     const list = (title: string, items: string[]): string => `<div><h3>${title}</h3><ul lang="${spoken}">${items.map((item) => `<li>${item}</li>`).join('')}</ul></div>`;
-    this.find('.speech-help').innerHTML = `<h2>${texts.help}</h2>${spoken === 'en' ? `<p>${texts.trying}</p>` : ''}<div class="speech-says">${list(texts.helpNotes, said.notes)}${list(texts.helpMarks, said.marks)}${list(texts.helpCommands, said.commands)}</div>${kept().model && this.stored() ? `<p><button class="btn" type="button" data-do="forget">${filled(texts.forget, { size: megabytes(this.stored()) })}</button></p>` : ''}`;
+    this.find('.speech-help').innerHTML = `<h2>${texts.help}</h2>${spoken === 'en' ? `<p>${texts.trying}</p>` : ''}<div class="speech-says">${list(texts.helpNotes, said.notes)}${list(texts.helpMarks, said.marks)}${list(texts.helpCommands, said.commands)}</div><p>${texts.helpPen}</p>${kept().model && this.stored() ? `<p><button class="btn" type="button" data-do="forget">${filled(texts.forget, { size: megabytes(this.stored()) })}</button></p>` : ''}`;
     this.find('.speech-size').textContent = this.about && spoken === 'en' ? `${this.about} ${texts.trying}` : this.about;
     // (each language has its own number for it)
     this.octave();
@@ -353,6 +374,46 @@ export class VoicePanel {
     // (for whoever does not see the band; what is heard and written is told by `next`)
     if (text) this.tell(`${title} ${text}`);
     this.rest();
+    this.penned();
+  }
+
+  /** The pen is in the score while the microphone is on, and until what was said is written. */
+  private penned(): void {
+    const on = this.state === 'on';
+    const there = on || (this.pen.on && (this.waiting.size > 0 || this.pendingWrites > 0));
+    if (there === this.pen.on) return;
+    this.pen.show(there);
+    this.writing = this.writing
+      .then(async () => {
+        if (!there) return this.writer.rest();
+        await this.meet();
+        await this.writer.begin();
+        this.tell(await this.pointed());
+      })
+      .catch((error: unknown) => console.error('voice:', error));
+  }
+
+  /** Looks at which instruments the score has now. */
+  private async meet(): Promise<void> {
+    this.staves = await this.host.hands.staves().catch(() => []);
+  }
+
+  private think(thinking: boolean): void {
+    this.staff.setThinking(thinking);
+    this.pen.setThinking(thinking);
+  }
+
+  /** Says beside the pen where the notes go now.
+   *  @returns it, to be announced */
+  private async pointed(): Promise<string> {
+    const { texts } = this;
+    const at = await this.writer.where();
+    if (!at) return '';
+    const { hand, measure, voice } = at;
+    const name = [at.name, ...(hand ? [texts.hands[hand].toLowerCase()] : []), ...(voice > 1 ? [filled(texts.voice, { voice })] : [])].join(', ');
+    const place = filled(texts.place, { name, measure });
+    this.pen.say(place, !at.first);
+    return place;
   }
 
   /** The lines go to the middle of the microphone, or stop at the words beside them (panel.css has the places). */
@@ -490,7 +551,7 @@ export class VoicePanel {
     this.quiet();
     this.dismiss();
     this.waiting.clear();
-    this.staff.setThinking(false);
+    this.think(false);
     this.keep({ model: undefined });
     await caches.delete(CACHE).catch(() => false);
     await this.look();
@@ -623,7 +684,7 @@ export class VoicePanel {
     this.waiting.clear();
     if (this.asking !== null) this.writer.work(this.asking);
     this.asking = null;
-    this.staff.setThinking(false);
+    this.think(false);
     this.quiet();
     this.show('failed');
     this.find('.speech-load h2').textContent = texts.failed;
@@ -742,9 +803,10 @@ export class VoicePanel {
 
   private ask(sound: Float32Array, silent = 0): void {
     const { phrase: id, spoken: lang, helps } = this;
+    const played = namesIn(this.staves, lang);
     this.waiting.set(id, { ended: false, spell: this.spell, since: performance.now() - silent * 1000 });
-    if (helps) this.helper?.postMessage({ type: 'hear', id, sound, lang } satisfies ToWorker);
-    this.worker?.postMessage({ type: 'hear', id, sound, lang, drafted: helps } satisfies ToWorker);
+    if (helps) this.helper?.postMessage({ type: 'hear', id, sound, lang, played } satisfies ToWorker);
+    this.worker?.postMessage({ type: 'hear', id, sound, lang, played, drafted: helps } satisfies ToWorker);
   }
 
   /** What the light recognizer makes of a phrase, said whole or not yet. */
@@ -765,20 +827,20 @@ export class VoicePanel {
       return;
     }
     if (event.type === 'more') {
-      if (this.helps && !event.far) this.helper?.postMessage({ type: 'hear', id: this.phrase, sound: event.sound, lang: this.spoken, sketch: true } satisfies ToWorker);
+      if (this.helps && !event.far) this.helper?.postMessage({ type: 'hear', id: this.phrase, sound: event.sound, lang: this.spoken, played: namesIn(this.staves, this.spoken), sketch: true } satisfies ToWorker);
       return;
     }
     if (event.type === 'pause') {
       // It may be over: the work begins while the pause goes on. (Not of someone else, probably: the one who dictates would wait for it)
       if (event.far) return;
       this.ask(event.sound, event.silent);
-      this.staff.setThinking(true);
+      this.think(true);
       return;
     }
     if (event.type === 'resume') {
       if (this.waiting.delete(this.phrase)) for (const one of [this.worker, this.helper]) one?.postMessage({ type: 'cancel', id: this.phrase } satisfies ToWorker);
       this.phrase += 1;
-      this.staff.setThinking(this.waiting.size > 0);
+      this.think(this.waiting.size > 0);
       return;
     }
     this.quietSince = performance.now();
@@ -792,7 +854,7 @@ export class VoicePanel {
     one.ended = true;
     one.loud = event.loud;
     one.far = event.far;
-    this.staff.setThinking(true);
+    this.think(true);
     if (this.state === 'on') this.say(this.texts.thinking);
     this.next();
   }
@@ -806,9 +868,17 @@ export class VoicePanel {
 
   /** Writes the phrases understood, in the order they were said. */
   private next(): void {
-    for (const [id, { ended, loud = 0, far, heard, octave, spell = 0, since }] of this.waiting) {
-      if (!ended || (heard === undefined && !octave)) return;
+    for (const [id, { ended, loud = 0, far, heard, octave, point, spell = 0, since }] of this.waiting) {
+      if (!ended || (heard === undefined && !octave && !point)) return;
       this.waiting.delete(id);
+      if (point) {
+        this.writing = this.writing
+          .then(async () => {
+            if (await this.writer.point(...point)) this.announce(await this.pointed());
+          })
+          .catch((error: unknown) => console.error('voice:', error));
+        continue;
+      }
       if (octave) {
         this.writing = this.writing.then(() => {
           if (this.asking === octave) this.asking = null;
@@ -834,11 +904,15 @@ export class VoicePanel {
           this.spots = [];
           const many = events.filter((event) => !event.startsWith('@')).length;
           const seen = !many || this.staff.expect(many);
-          const before = this.writer.octave;
-          const did = await this.writer.write(events);
+          const { writer } = this;
+          const before = writer.octave;
+          const track = writer.track;
+          const did = await writer.write(events);
           this.phraseIsIn(await placesOf(this.spots, this.host.pages).catch(() => []));
           const { texts } = this;
-          if (!did) this.announce(events.some((event) => event.startsWith('@goto')) ? texts.noMeasure : texts.notDone);
+          // (another staff, voice or measure: the pen says which)
+          const place = did && (track !== writer.track || events.some((event) => event.startsWith('@goto'))) ? await this.pointed() : '';
+          if (!did || writer.refused) this.announce(this.refusal(writer.refused));
           else if (this.notes.length) {
             // (the words are under the notes already: the line teaches what to say next, the first times)
             this.tell(filled(/^@(?:fix|mark)/.test(events[0]) ? texts.fixed : texts.wrote, { notes: this.notes.join(', ') }));
@@ -851,8 +925,15 @@ export class VoicePanel {
             // (a phrase longer than the staff, as on a phone: its words are read here)
             if (!seen) this.hint(this.notes.join(' '), false, 4000, tip);
             else if (tip) this.hint(tip, false, 7000);
-          } else if (events[0].startsWith('@staff:')) this.announce(`${texts.hands[events[0].slice(7) as 'low' | 'high']}. ${filled(texts.octaveNow, octaveEnds(this.writer.octave, spoken))}`);
-          else if (this.writer.octave !== before) this.announce(filled(texts.octaveNow, octaveEnds(this.writer.octave, spoken)));
+          } else if (place) {
+            // (the place is beside the pen: the line says what it does not)
+            const more = [
+              before === writer.octave ? '' : filled(texts.octaveNow, octaveEnds(writer.octave, spoken)),
+              events.some((event) => event.startsWith('@duration:')) ? filled(texts.lengthNow, { length: this.find('.speech-length').textContent ?? '' }) : '',
+            ].filter(Boolean).join(' ');
+            this.hint(more || place, false);
+            this.tell(more ? `${place}. ${more}` : place);
+          } else if (this.writer.octave !== before) this.announce(filled(texts.octaveNow, octaveEnds(this.writer.octave, spoken)));
           else if (events.at(-1)!.startsWith('@duration:') || (events[0].startsWith('@fix') && !this.notes.length)) {
             // (its sign lights up: that is what was understood)
             const sign = this.find('.speech-length');
@@ -862,8 +943,7 @@ export class VoicePanel {
             sign.classList.add('is-new');
           } else if (events[0] === '@undo') this.announce(texts.undone);
           else if (events[0].startsWith('@octave:')) this.announce(filled(texts.octaveNow, octaveEnds(this.writer.octave, spoken)));
-          else if (events[0].startsWith('@goto:')) this.announce(filled(texts.went, { measure: this.writer.measure }));
-          else if (events[0].startsWith('@voice:')) this.announce(filled(texts.voice, { voice: events[0].slice(7) }));
+          else if (/^@(?:staff|part|voice):/.test(events[0])) this.announce(await this.pointed());
           else if (events[0] === '@drop') this.announce(texts.dropped);
           else if (events[0] === '@flip') this.announce(texts.flipped);
           else if (events[0] === '@up' || events[0] === '@down') this.announce(events[0] === '@up' ? texts.up : texts.down);
@@ -876,10 +956,21 @@ export class VoicePanel {
           this.pendingWrites -= 1;
           this.quietSince = this.quietSince && performance.now();
           if (this.waiting.size || this.pendingWrites) return;
-          this.staff.setThinking(false);
+          this.think(false);
+          this.penned();
           if (this.state === 'on') this.say(this.texts.listening);
         });
     }
+  }
+
+  /** Why what was asked for was not done, by the writer's event for it. */
+  private refusal(event: string): string {
+    const { texts } = this;
+    if (event.startsWith('@goto')) return texts.noMeasure;
+    if (event.startsWith('@staff')) return texts.noHand;
+    if (event === '@percussion') return texts.noNames;
+    if (event.startsWith('@part')) return /[+-]$/.test(event) ? texts.noOther : texts.noInstrument;
+    return texts.notDone;
   }
 
   /** The words of the notes of the phrase being written, and which one it is. */

@@ -152,12 +152,16 @@ void noteInputDeleteSelection(mu::engraving::Score* score);
 
 //! The note input cursor as NoteInputCursor::paint draws it: NotationNoteInput::cursorRect (empty out of note input),
 //! in the units of the page it is on (the desktop adds the page's place in its view), filled in the selection color of
-//! the input's voice, with a line of that color on its left (`line` wide)
+//! the input's voice, with a line of that color on its left (`line` wide). Item L26g: the place it is at, by its track, its tick
+//! and its measure's number
 struct NoteInputCursor {
     muse::RectF rect;
     const mu::engraving::Page* page = nullptr;
     int voice = 0;
     double line = 0;
+    int track = 0;
+    int tick = 0;
+    int measure = 0;
 };
 NoteInputCursor noteInputCursor(const mu::engraving::Score* score);
 }

@@ -21,9 +21,11 @@ function dictation() {
       place: () => steps.length,
       edits: () => 0,
       undo: async () => void (steps = steps.slice(0, -1)),
-      goTo: async () => true,
+      input: () => ({ track: 0, tick: now().length, measure: 1 }),
+      go: async () => true,
+      point: async () => true,
+      staves: async () => [],
       measure: () => 1,
-      staff: async () => false,
       spot: async () => null,
       play: () => {},
     },
@@ -181,18 +183,18 @@ function whole(lang: 'pt' | 'en' = 'pt') {
         steps = steps.slice(0, -1);
         Object.assign(bar, { pad: steps.at(-1)!.pad, dot: false });
       },
-      goTo: async (to) => {
-        if (to > 32) return false;
-        measure = to;
-        // (as the app: the input begins again, with the first voice and as long as what is there)
-        Object.assign(bar, { pad: 4, dot: false, voice: 1, low: false });
+      input: () => ({ track: (bar.low ? 4 : 0) + bar.voice - 1, tick: 1000 * measure + now().length, measure }),
+      go: async (to) => {
+        if ('measure' in to) {
+          if (to.measure > 32) return false;
+          measure = to.measure;
+        }
+        Object.assign(bar, { low: to.track > 3, voice: (to.track % 4) + 1 });
         return true;
       },
+      point: async () => false,
+      staves: async () => [0, 0].map((part) => ({ part, name: 'Piano', instrument: 'piano', shown: true })),
       measure: () => measure,
-      staff: async (low) => {
-        bar.low = low;
-        return true;
-      },
       spot: async () => null,
       play: () => {},
     },
@@ -365,4 +367,227 @@ test('a phrase is sketched as it would be written, and nothing is', async () => 
   expect(sketch('acorde de dó maior')).toEqual(['dó mi sol 16 3+5+7']);
   expect(sketch('não era colcheia')).toEqual([]);
   expect([score(), writer.length.duration, writer.octave]).toEqual(['', 16, 3]);
+});
+
+// Item L26g: where the notes go in each staff. A score of quarters, each at its place: "C4 D4 . F4", a dot where nothing was put
+const PARTS = { piano: ['piano', 'piano'], duo: ['flute', 'oboe'], quartet: ['violins', 'violins', 'viola', 'violoncello'] };
+function staves(kind: keyof typeof PARTS, measures = 32) {
+  type State = { notes: Map<string, string>; track: number; tick: number; long: number };
+  let steps: State[] = [{ notes: new Map(), track: 0, tick: 0, long: measures }];
+  let edits = 0;
+  let on = false;
+  let selected: { track: number; tick: number } = { track: 0, tick: 0 };
+  const now = (): State => steps.at(-1)!;
+  /** Where the input is, which moves with no step of Undo's. */
+  let input = { track: 0, tick: 0 };
+  const writer = new Writer(
+    {
+      act: async (code, args) => {
+        const note = /^note-([a-g])$/.exec(code);
+        if (note || code === 'rest') {
+          const { track, tick } = input;
+          steps.push({ ...now(), notes: new Map(now().notes).set(`${track}:${tick}`, note ? note[1].toUpperCase() + args : 'R'), track, tick });
+          selected = { track, tick };
+          // (as the score's, it stays at the end)
+          input = { track, tick: Math.min(tick + 1, now().long * 4 - 1) };
+          edits += 1;
+        } else if (code === 'append-measure') {
+          steps.push({ ...now(), ...input, long: now().long + 1 });
+          edits += 1;
+        } else if (code === 'note-input') {
+          on = !on;
+          if (on) input = selected;
+        }
+        return true;
+      },
+      checked: () => [...(on ? ['note-input'] : []), 'pad-note-4', `voice-${(input.track % 4) + 1}`],
+      pitch: () => (steps.length > 1 ? 60 : null),
+      place: () => steps.length - 1,
+      edits: () => edits,
+      undo: async () => {
+        const { track, tick } = steps.pop()!;
+        input = selected = { track, tick };
+        edits += 1;
+      },
+      input: () => (on ? { ...input, measure: Math.floor(input.tick / 4) + 1 } : null),
+      go: async (to) => {
+        if (!('tick' in to) && to.measure > now().long) return false;
+        input = selected = { track: to.track, tick: 'tick' in to ? to.tick : (to.measure - 1) * 4 };
+        return true;
+      },
+      point: async (_, x, y) => {
+        input = selected = { track: y * 4, tick: x };
+        return true;
+      },
+      staves: async () => PARTS[kind].map((instrument, i) => ({ part: kind === 'piano' ? 0 : i, name: instrument, instrument, shown: true })),
+      measure: () => Math.floor(selected.tick / 4) + 1,
+      spot: async () => null,
+      play: () => {},
+    },
+    { wrote: () => {}, fixed: () => {}, tookBack: () => {}, moved: () => {}, octave: () => {}, length: () => {} },
+  );
+  const line = (track: number): string => {
+    const at = [...now().notes].flatMap(([key, note]) => (key.startsWith(`${track}:`) ? [[Number(key.split(':')[1]), note] as const] : []));
+    const end = Math.max(-1, ...at.map(([tick]) => tick));
+    return Array.from({ length: end + 1 }, (_, tick) => at.find(([one]) => one === tick)?.[1] ?? '.').join(' ');
+  };
+  return {
+    writer,
+    say: (text: string, lang: 'pt' | 'en' = 'pt') => writer.write(understand(text, lang)),
+    staff: (n: number, voice = 1) => line(n * 4 + voice - 1),
+    /** By hand: the note input ended, Undo pressed. */
+    escape: () => void (on = false),
+    undo: () => {
+      const { track, tick } = steps.pop()!;
+      input = selected = { track, tick };
+      edits += 1;
+    },
+  };
+}
+
+test('the other hand begins where the passage began, and each goes on from where it stopped', async () => {
+  const { say, staff, writer } = staves('piano');
+  await say('dó ré mi fá sol lá si');
+  await say('mão esquerda');
+  await say('dó sol');
+  await say('mão direita');
+  await say('dó quatro ré quatro');
+  await say('clave de fá, mi');
+  expect([staff(0), staff(1)]).toEqual(['C4 D4 E4 F4 G4 A4 B4 C5 D5', 'C3 G3 E3']);
+  expect(writer.octave).toBe(3);
+  // (another voice of it too, from where the passage began)
+  await say('voz dois, si lá');
+  await say('voz um, ré');
+  expect([staff(1), staff(1, 2)]).toEqual(['C3 G3 E3 D3', 'B3 A3']);
+});
+
+test('what the score does not have is refused, and nothing moves', async () => {
+  const { say, staff, writer } = staves('duo');
+  await say('dó ré mi fá sol');
+  expect([await say('mão esquerda'), writer.refused]).toEqual([false, '@staff:low']);
+  expect([await say('vai para o violino, lá si'), writer.refused]).toEqual([false, '@part:violin']);
+  expect([await say('instrumento anterior'), writer.refused]).toEqual([false, '@part:-']);
+  await say('lá');
+  expect([staff(0), staff(1), writer.refused]).toEqual(['C4 D4 E4 F4 G4 A4', '', '']);
+  // (the notes said before it are written)
+  expect([await say('si, mão esquerda, dó'), writer.refused]).toEqual([true, '@staff:low']);
+  expect(staff(0)).toBe('C4 D4 E4 F4 G4 A4 B4');
+});
+
+test('instruments by their name, their place, and the next one', async () => {
+  const { say, staff, writer } = staves('quartet');
+  await say('dó ré mi');
+  await say('segundo violino, sol lá');
+  await say('vai para a viola');
+  await say('dó');
+  expect(writer.octave).toBe(4);
+  await say('próximo instrumento');
+  // (a low one begins under the middle C)
+  await say('sol');
+  await say('violino um');
+  await say('fá');
+  await say('go to the cello', 'en');
+  await say('f b', 'en');
+  await say('instrumento dois si');
+  expect([0, 1, 2, 3].map((n) => staff(n))).toEqual(['C4 D4 E4 F4', 'G4 A4 B4', 'C4', 'G3 F3 B3']);
+  expect(await say('próximo instrumento')).toBe(true);
+  expect(await say('instrumento cinco')).toBe(false);
+});
+
+test('a measure gone to is where every staff goes on, unless it is past it', async () => {
+  const { say, staff } = staves('duo');
+  await say('dó ré');
+  await say('vai para o compasso dois, mi');
+  await say('oboé, sol');
+  await say('vai para o compasso um, lá si');
+  await say('flauta, fá');
+  expect([staff(0), staff(1)]).toEqual(['C4 D4 . . E4 F4', 'A4 B4 . . G4']);
+  // (in one breath it is the measure of that staff, even one it is past)
+  await say('vai para o oboé compasso um sol');
+  await say('vai para o compasso três flauta lá');
+  await say('vai para o compasso três no oboé si');
+  expect([staff(0), staff(1)]).toEqual(['C4 D4 . . E4 F4 . . A4', 'G4 B4 . . G4 . . . B4']);
+  // (the next measure is from where they were)
+  await say('próximo compasso flauta sol');
+  expect(staff(0)).toBe('C4 D4 . . E4 F4 . . A4 . . . G4');
+  expect([await say('violino compasso um dó'), await say('oboé compasso 99 dó')]).toEqual([false, false]);
+  // (nothing moved)
+  await say('ré');
+  expect([staff(0), staff(1)]).toEqual(['C4 D4 . . E4 F4 . . A4 . . . G4 D4', 'G4 B4 . . G4 . . . B4']);
+});
+
+test('what is taken back or put right after a change of staff is where it was written, and the notes go on where they were going', async () => {
+  const { say, staff, writer } = staves('piano');
+  await say('dó ré mi');
+  await say('mão esquerda');
+  await say('não, era fá');
+  expect(staff(0)).toBe('C4 D4 F4');
+  await say('dó sol');
+  expect([staff(0), staff(1), writer.octave]).toEqual(['C4 D4 F4', 'C3 G3', 3]);
+  await say('mão direita');
+  await say('apaga a última nota');
+  await say('lá');
+  expect([staff(0), staff(1)]).toEqual(['C4 D4 F4 A4', 'C3']);
+  // (one thing said after another)
+  await say('apaga isso');
+  await say('mi');
+  expect([staff(0), staff(1)]).toEqual(['C4 D4 F4 E4', 'C3']);
+  await say('mão esquerda');
+  await say('apaga isso');
+  await say('si');
+  expect(staff(0)).toBe('C4 D4 F4 E4 B4');
+  await say('mão esquerda ré');
+  expect(staff(1)).toBe('C3 D3');
+});
+
+test('a phrase taken back that went to another staff leaves both as they were', async () => {
+  const { say, staff, writer } = staves('piano');
+  await say('oitava quatro dó ré');
+  await say('mão esquerda dó ré');
+  await say('apaga isso');
+  expect(writer.octave).toBe(5);
+  await say('mi');
+  await say('mão esquerda sol');
+  expect([staff(0), staff(1)]).toEqual(['C5 D5 E5', 'G3']);
+});
+
+test('the place changed by hand is where the notes go, and the note input begun again goes on after them', async () => {
+  const { say, staff, writer, escape, undo } = staves('duo');
+  await say('dó ré');
+  await writer.point(0, 8, 1);
+  await say('sol lá');
+  // (the passage begins there for the others)
+  await say('flauta, mi');
+  expect([staff(0), staff(1)]).toEqual(['C4 D4 . . . . . . E4', '. . . . . . . . G4 A4']);
+  escape();
+  await say('fá');
+  expect(staff(0)).toBe('C4 D4 . . . . . . E4 F4');
+  // Undone by hand, a whole staff: it begins where it did
+  undo();
+  undo();
+  undo();
+  undo();
+  await say('flauta, si');
+  await say('oboé, dó');
+  expect([staff(0), staff(1)]).toEqual(['C4 D4 . . . . . . B4', '. . . . . . . . C4']);
+});
+
+test('at the end of the score a measure more is made, and no note is written over', async () => {
+  const { say, staff } = staves('duo', 2);
+  await say('dó ré mi fá sol lá si dó ré');
+  expect(staff(0)).toBe('C4 D4 E4 F4 G4 A4 B4 C4 D4');
+  // (another staff goes on in it)
+  await say('oboé compasso dois dó ré mi fá sol');
+  expect(staff(1)).toBe('. . . . C4 D4 E4 F4 G4');
+  await say('flauta mi fá sol');
+  await say('oboé lá');
+  await say('flauta lá');
+  expect([staff(0), staff(1)]).toEqual(['C4 D4 E4 F4 G4 A4 B4 C4 D4 E4 F4 G4 A4', '. . . . C4 D4 E4 F4 G4 A4']);
+  // Taken back, and put right
+  await say('apaga isso');
+  await say('oboé si dó ré');
+  await say('não era si');
+  await say('flauta si');
+  await say('não era dó');
+  expect([staff(0), staff(1)]).toEqual(['C4 D4 E4 F4 G4 A4 B4 C4 D4 E4 F4 G4 C4', '. . . . C4 D4 E4 F4 G4 A4 B4 C4 B4']);
 });

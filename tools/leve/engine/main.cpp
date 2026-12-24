@@ -3261,14 +3261,16 @@ static std::string selectionJson(leve::SelectionClick click)
     s_statusScope = true;
     const std::string info = leve::selectionInfo(score);
     s_statusScope = false;
-    //! Item L3f2: the note input cursor (NoteInputCursor::paint), [page, x, y, w, h, voice], or null out of note input
+    //! Item L3f2: the note input cursor (NoteInputCursor::paint), [page, x, y, w, h, voice, line], or null out of note input;
+    //! item L26g: and its place, track, tick, measure's number
     std::string input = "null";
     const leve::NoteInputCursor cursor = leve::noteInputCursor(score);
     if (cursor.page && !cursor.rect.isEmpty()) {
         input = "[" + std::to_string(cursor.page->pageNumber()) + ", " + std::to_string(cursor.rect.x() * scale) + ", "
                 + std::to_string(cursor.rect.y() * scale) + ", " + std::to_string(cursor.rect.width() * scale) + ", "
                 + std::to_string(cursor.rect.height() * scale) + ", " + std::to_string(cursor.voice) + ", "
-                + std::to_string(cursor.line * scale) + "]";
+                + std::to_string(cursor.line * scale) + ", " + std::to_string(cursor.track) + ", " + std::to_string(cursor.tick) + ", "
+                + std::to_string(cursor.measure) + "]";
     }
     //! Item L9k: the keys the piano keyboard marks for the selection's notes (NotationSelection::notes: Selection::
     //! noteList); null with nothing selected (the keyboard keeps the keys it marked)
@@ -3459,6 +3461,13 @@ char* leve_select_action(const char* code)
         const int modifiers = static_cast<int>(std::strtol(code + 9, &end, 10));
         const std::string what = end && *end == ' ' ? std::string(end + 1) : std::string();
         return leve::selectionTimeline(score, what, modifiers, click) ? copyText(selectionJson(click)) : nullptr;
+    }
+    //! Item L26g: "input <where>", the note input taken to another place (leve::selectionInputGo), with "found"
+    if (std::strncmp(code, "input ", 6) == 0) {
+        const bool found = leve::selectionInputGo(score, code + 6, click);
+        std::string json = selectionJson(click);
+        json.insert(json.size() - 1, std::string(", \"found\": ") + (found ? "true" : "false"));
+        return copyText(json);
     }
     //! Item L10i6: "page-end" (NotationViewInputController::endOfScore) changes no selection: the rectangle of the last
     //! measure (lastMeasureMM's canvasBoundingRect) and 5 spaces of the score's, as "end": [page, x, y, w, h, space], in

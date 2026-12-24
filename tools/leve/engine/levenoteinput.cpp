@@ -1285,5 +1285,8 @@ leve::NoteInputCursor leve::noteInputCursor(const Score* score)
     cursor.page = system->page();
     //! NoteInputCursor::paint's left line: an int there
     cursor.line = static_cast<int>(0.14 * localSpatium);
+    cursor.track = static_cast<int>(track);
+    cursor.tick = segment->tick().ticks();
+    cursor.measure = segment->measure()->no() + 1;
     return cursor;
 }

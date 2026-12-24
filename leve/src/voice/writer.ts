@@ -2,7 +2,24 @@
 // and the keys do. A phrase is one thing for whoever dictates: it is taken back whole.
 import type { Spot } from './places';
 import type { StaffNote } from './staff';
+import { isLow, ofKind } from './instruments';
 import { octaveSaid } from './understand';
+
+/** Where the next note goes: the staff and its voice, as MuseScore's track (four to a staff), the time in its ticks, which stays the same
+ *  whatever the other staves get, and the number of its measure. */
+export interface Place {
+  track: number;
+  tick: number;
+  measure: number;
+}
+
+/** A staff of the score, from the top: which instrument it is of, that one's name and MuseScore's id for it. */
+export interface ScoreStaff {
+  part: number;
+  name: string;
+  instrument: string;
+  shown: boolean;
+}
 
 /** The score, as the writer needs it (main.ts). */
 export interface ScoreHands {
@@ -17,13 +34,17 @@ export interface ScoreHands {
   /** Counts the changes to the score, whoever made them, Undo too. */
   edits(): number;
   undo(): Promise<void>;
-  /** @returns false when the score has no such measure: nothing changes then */
-  goTo(measure: number): Promise<boolean>;
+  /** Takes the note input to where someone points, a place on a page of the score.
+   *  @returns false when there is no staff there */
+  point(page: number, x: number, y: number): Promise<boolean>;
+  /** Where the next note goes; null while the note input is off. */
+  input(): Place | null;
+  /** Takes the note input to another place, by its time or by a measure's number, with no note put there.
+   *  @returns false when the score has no such place: nothing changes then */
+  go(to: { track: number } & ({ tick: number } | { measure: number })): Promise<boolean>;
+  staves(): Promise<ScoreStaff[]>;
   /** The measure of what is selected, which is the last note written; 0 with nothing selected. */
   measure(): number;
-  /** Goes to a piano's other staff: the left hand's (`low`), or the right's.
-   *  @returns false when the instrument has no such one */
-  staff(low: boolean): Promise<boolean>;
   /** Where the note just written was drawn. */
   spot(): Promise<Spot | null>;
   /** From the start of the score, or from what is selected. */
@@ -87,7 +108,7 @@ interface Said {
   dots: number;
   /** How many share the time: 3 of a triplet, 0 of none. */
   tuplet: number;
-  /** What changes from it on: "@octave:5", "@voice:2", "@staff:low". */
+  /** What changes from it on: "@octave:5", "@voice:2", "@staff:low", "@part:violin". */
   before: string[];
   /** Its articulations, "=" when it is tied to the one before, and "(" and ")" where a slur begins and ends. */
   marks: string;
@@ -100,18 +121,39 @@ interface Written {
   /** The steps Undo had before it. */
   from: number;
   notes: number;
-  /** Of each note: the steps Undo had with it written, and its octave. */
-  put: { place: number; at: number }[];
+  /** Of each note: the steps Undo had with it written, its octave, and where it was put. */
+  put: { place: number; at: number; in: Place | null }[];
   events: string[];
   /** Of "uma oitava acima": how far the last note went. */
   moved?: number;
   /** Of "oitava cinco": where the notes went before, and where they go since. */
   octaves?: [number, number];
-  /** Of "voz dois", "mão esquerda": what takes it back. */
-  back?: string;
   /** How long the notes were before it, and since. */
   lengths: [Length, Length];
+  /** Where the notes went before it, and since. */
+  before: Places;
+  to: Place | null;
 }
+
+/** Where the notes go, and where they go on in the other staves. */
+interface Places {
+  here: Place | null;
+  /** When the passage being dictated begins: a staff with nothing of it yet begins there too. */
+  base: number | null;
+  /** When each track the notes left goes on. */
+  kept: Map<number, number>;
+  /** The octave of each staff they left. */
+  octaves: Map<number, number>;
+  /** Of each track that is written to the score's end, the time of its last note: the input has nowhere to go on from it, and stays there. */
+  full: Map<number, number>;
+  octave: number;
+}
+
+/** The staff of a track. */
+const staffOf = (place: { track: number }): number => place.track >> 2;
+const same = (a: Place | null, b: Place | null): boolean => a?.track === b?.track && a?.tick === b?.tick;
+/** What changes where the notes go, and how. */
+const CHANGES = /^@(?:octave|duration|voice|staff|part):/;
 
 const lengthOf = (said: string): Length => ({ duration: parseInt(said, 10), dots: said.endsWith('.') ? 1 : 0 });
 
@@ -138,17 +180,23 @@ export class Writer {
   private dots = 0;
   /** Where the notes go: every one stays in this octave, but for those said to be of another. */
   octave = OCTAVES.usual;
-  /** The measure gone to. */
-  measure = 0;
   /** The octave of the last note written, of a chord its first. */
   at = OCTAVES.usual;
   /** The notes of the phrase being written. */
   private put: Written['put'] = [];
   /** The articulations that were turned on for the notes being written. */
   private on = new Set<string>();
-  /** The octave of the other hand, while the notes go to one. */
-  private other: number | null = null;
-  private low = false;
+  /** Where the notes go on in the other staves (`Places`). */
+  private base: number | null = null;
+  private kept = new Map<number, number>();
+  private octaves = new Map<number, number>();
+  private full = new Map<number, number>();
+  /** Where the last phrase left them. */
+  private left: Place | null = null;
+  /** What was asked for and could not be done. */
+  refused = '';
+  /** The score's changes when `begin` turned the note input on; -1: it did not. */
+  private begun = -1;
   /** The score's changes as the last phrase left them: others since, and what was written is not ours to take back. */
   private seen = -1;
   lang: 'pt' | 'en' = 'pt';
@@ -161,8 +209,11 @@ export class Writer {
   /** Another score is shown: what was written before cannot be taken back from here. */
   forget(): void {
     this.phrases = [];
-    this.other = null;
-    this.low = false;
+    this.base = null;
+    this.kept.clear();
+    this.octaves.clear();
+    this.full.clear();
+    this.left = null;
   }
 
   /** The notes go to this octave from now on. */
@@ -171,31 +222,195 @@ export class Writer {
     this.told.octave(this.octave);
   }
 
-  /** Another voice, the other hand or another octave, for the notes from now on.
-   *  @returns what takes it back; null when it was not done */
-  private async part(change: string): Promise<string | null> {
-    const { hands } = this;
+  /** Another instrument, the other hand, another voice or another octave, for the notes from now on.
+   *  @returns whether it was done: nothing moves when it was not */
+  private async part(change: string): Promise<boolean> {
     const [what, to] = change.slice(1).split(':');
-    if (what === 'octave') {
-      const was = this.octave;
-      this.work(Number(to));
-      return `@octave:${was}`;
+    if (what === 'octave') this.work(Number(to));
+    else {
+      const track = await this.trackOf(change);
+      if (track === null || !(await this.toTrack(track))) {
+        this.refused = change;
+        return false;
+      }
     }
-    if (what === 'voice') {
-      const was = hands.checked().find((code) => code.startsWith('voice-'))?.slice(6) ?? '1';
-      return (await hands.act(`voice-${to}`)) ? `@voice:${was}` : null;
+    return true;
+  }
+
+  /** The track of what was said: "@voice:2", "@staff:low", "@part:violin:2", "@part:+"; null when the score has none. */
+  private async trackOf(change: string): Promise<number | null> {
+    const here = this.hands.input();
+    if (!here) return null;
+    const [what, to, many] = change.slice(1).split(':');
+    const staff = staffOf(here);
+    if (what === 'voice') return staff * 4 + Number(to) - 1;
+    const staves = await this.hands.staves();
+    const of = (part: number): number[] => staves.flatMap((one, i) => (one.part === part && one.shown ? [i] : []));
+    const now = staves[staff]?.part;
+    if (what === 'staff') {
+      const hands = of(now);
+      return hands.length < 2 ? null : hands[to === 'low' ? 1 : 0] * 4;
     }
-    const low = to === 'low';
-    if (!(await hands.staff(low)) && low !== this.low) return null;
-    const back = `@staff:${this.low ? 'low' : 'high'}`;
-    if (low !== this.low) {
-      // (each hand keeps its own octave; the left begins under the middle C)
-      const was = this.octave;
-      this.work(this.other ?? (low ? Math.min(was, OCTAVES.usual - 1) : Math.max(was, OCTAVES.usual)));
-      this.other = was;
-      this.low = low;
+    const parts = [...new Set(staves.flatMap((one) => (one.shown ? [one.part] : [])))];
+    if (to === '+' || to === '-') {
+      const next = parts[parts.indexOf(now) + (to === '+' ? 1 : -1)];
+      return next === undefined ? null : of(next)[0] * 4;
     }
-    return back;
+    const named = to ? ofKind(to, parts.map((part) => staves[of(part)[0]])).map((one) => one.part) : parts;
+    // (said with no number, one of them is as good as another: the notes stay where they are, or go to the first)
+    const part = many ? named[Number(many) - 1] : named.includes(now) ? now : named[0];
+    if (part === undefined) return null;
+    return part === now ? here.track : of(part)[0] * 4;
+  }
+
+  /** The notes go to another staff, or to another voice of it: on from where they stopped there, or from where the passage began. */
+  private async toTrack(track: number): Promise<boolean> {
+    const { hands } = this;
+    const here = hands.input();
+    if (!here) return false;
+    if (here.track === track) return true;
+    const base = this.base ?? here.tick;
+    if (!(await hands.go({ track, tick: Math.max(this.kept.get(track) ?? base, base) }))) return false;
+    this.kept.set(here.track, here.tick);
+    await this.octaveAt(here, track);
+    // (as long as they were, whatever is there)
+    await this.setDuration(this.duration, this.dots);
+    return true;
+  }
+
+  /** Each staff keeps its own octave; the first time, a left hand's and a low instrument's are under the middle C. */
+  private async octaveAt(from: Place, track: number): Promise<void> {
+    const [was, now] = [staffOf(from), staffOf({ track })];
+    if (was === now) return;
+    this.octaves.set(was, this.octave);
+    let octave = this.octaves.get(now);
+    if (octave === undefined) {
+      const staves = await this.hands.staves();
+      const hand = staves[was]?.part === staves[now]?.part;
+      const low = hand ? now > was : isLow(staves[now]);
+      octave = low ? Math.min(hand ? this.octave : OCTAVES.usual, OCTAVES.usual - 1) : Math.max(hand ? this.octave : 0, OCTAVES.usual);
+    }
+    if (octave !== this.octave) this.work(octave);
+  }
+
+  /** The place may have been changed by hand since the last phrase: the notes go on from there, and the passage begins there. */
+  private async follow(): Promise<void> {
+    const here = this.hands.input();
+    const { left, base } = this;
+    if (!here || same(here, left)) return;
+    this.left = here;
+    // (gone back over what was dictated, as undoing it does, the passage is still the same)
+    if (left?.track === here.track && base !== null && here.tick >= base && here.tick <= left.tick) return;
+    this.base = here.tick;
+    if (!left) return;
+    this.kept.set(left.track, left.tick);
+    await this.octaveAt(left, here.track);
+  }
+
+  /** Undone by hand, phrases or notes of one: the notes go on in the other staves where they did before. */
+  private undone(): void {
+    const at = this.hands.place();
+    const i = this.phrases.findIndex((one) => (one.put.at(-1)?.place ?? one.from) > at);
+    if (i < 0) return;
+    const one = this.phrases[i];
+    const some = one.from < at;
+    const as = some ? this.phrases[i + 1]?.before : one.before;
+    if (as) ({ base: this.base, kept: this.kept, octaves: this.octaves, full: this.full } = as);
+    const left = some ? one.to : one.before.here;
+    if (as && left && this.left && staffOf(left) !== staffOf(this.left)) this.work(as.octave);
+    this.left = left;
+  }
+
+  /** The note input is on, where the notes were going. */
+  private async start(): Promise<boolean> {
+    const { hands, left } = this;
+    if (!hands.checked().includes('note-input')) {
+      if (!(await hands.act('note-input'))) return false;
+      // (it begins at the note selected, which is the last one written: what comes goes after it, not over it)
+      const last = this.phrases.findLast((one) => one.notes)?.put.at(-1)?.in;
+      if (left && last && this.seen === hands.edits() && same(hands.input(), last)) await hands.go(left);
+    }
+    await this.follow();
+    return true;
+  }
+
+  /** The staff and the voice of the next note, as MuseScore's track. */
+  get track(): number | undefined {
+    return (this.hands.input() ?? this.left)?.track;
+  }
+
+  /** The note input is on before anything is said, for the person to see where the first note goes. */
+  async begin(): Promise<void> {
+    if (this.hands.checked().includes('note-input') || !(await this.start())) return;
+    this.begun = this.hands.edits();
+  }
+
+  /** It goes off again when nothing was written since `begin`: a click on the score would write a note. */
+  async rest(): Promise<void> {
+    const { hands, begun } = this;
+    this.begun = -1;
+    if (begun === hands.edits() && hands.checked().includes('note-input')) await hands.act('note-input');
+  }
+
+  /** Where the next note goes: the instrument's name, which hand's staff of it (null where it has one), the voice and the measure; `first`: no staff is over it. */
+  async where(): Promise<{ name: string; hand: 'low' | 'high' | null; voice: number; measure: number; first: boolean } | null> {
+    const here = this.hands.input();
+    if (!here) return null;
+    const staves = await this.hands.staves();
+    const one = staves[staffOf(here)];
+    if (!one) return null;
+    const hands = staves.filter(({ part, shown }) => part === one.part && shown);
+    return { name: one.name, hand: hands.length < 2 ? null : hands[0] === one ? 'high' : 'low', voice: (here.track % 4) + 1, measure: here.measure, first: staves.find(({ shown }) => shown) === one };
+  }
+
+  /** Someone points at a place in the score: the notes go there. */
+  async point(page: number, x: number, y: number): Promise<boolean> {
+    this.refused = '';
+    if (!(await this.start())) return false;
+    this.readDuration();
+    const { left } = this;
+    if (!(await this.hands.point(page, x, y))) return false;
+    const here = this.hands.input();
+    if (left && here) {
+      this.kept.set(left.track, left.tick);
+      await this.octaveAt(left, here.track);
+    }
+    this.kept.delete(here?.track ?? -1);
+    this.full.delete(here?.track ?? -1);
+    this.base = here?.tick ?? null;
+    this.left = here;
+    await this.setDuration(this.duration, this.dots);
+    return true;
+  }
+
+  private places(): Places {
+    return { here: this.hands.input(), base: this.base, kept: new Map(this.kept), octaves: new Map(this.octaves), full: new Map(this.full), octave: this.octave };
+  }
+
+  /** Does what is asked of the notes written last, and goes back to where the next ones were going when it is somewhere else. */
+  private async there(what: () => Promise<boolean>): Promise<boolean> {
+    const { hands, octave, base } = this;
+    const here = hands.input();
+    const last = this.phrases.findLast((one) => one.notes);
+    if (!here || !last?.to || same(last.to, here)) return what();
+    const kept = new Map(this.kept);
+    const octaves = new Map(this.octaves);
+    const did = await what();
+    const from = hands.place();
+    const before = { ...this.places(), octave: octaves.get(staffOf(last.to)) ?? octave };
+    const now = before.here;
+    Object.assign(this, { base, kept, octaves });
+    if (now && now.track !== here.track) kept.set(now.track, now.tick);
+    if (this.octave !== octave) this.work(octave);
+    // (it says nothing of the octave the notes go on in)
+    if (staffOf(last.to) !== staffOf(here)) this.at = octave;
+    this.readDuration();
+    const { length } = this;
+    await hands.go(here);
+    await this.setDuration(length.duration, length.dots);
+    // (as what was said to go there, it can be taken back by itself)
+    if (now?.track !== here.track) this.phrases.push({ from, notes: 0, put: [], events: [], lengths: [length, length], before, to: here });
+    return did;
   }
 
   private octaveOf(said: string, octave = this.octave): number {
@@ -205,9 +420,16 @@ export class Writer {
   /** Does what a phrase says.
    *  @returns whether anything was done */
   async write(events: string[]): Promise<boolean> {
-    if (this.seen !== this.hands.edits()) this.phrases = [];
+    const { hands } = this;
+    this.refused = '';
+    if (this.seen !== hands.edits()) {
+      this.undone();
+      this.phrases = [];
+    }
+    await this.follow();
     const did = await this.perform(events);
-    this.seen = this.hands.edits();
+    this.seen = hands.edits();
+    this.left = hands.input() ?? this.left;
     return did;
   }
 
@@ -217,8 +439,19 @@ export class Writer {
     if (!first) return false;
     // Something asked for with more said in the same breath ("apaga isso, dó ré mi", "oitava cinco, agora apaga isso"): it is of what was
     // there before, so it goes first
-    const at = events.length > 1 ? events.findIndex((one) => one.startsWith('@') && !/^@(?:octave|duration|voice|staff):/.test(one)) : -1;
+    const at = events.length > 1 ? events.findIndex((one) => one.startsWith('@') && !CHANGES.test(one)) : -1;
     if (at >= 0) {
+      // (a measure is of the staff said with it, before it or after; "the next one" is that of the staff they are in then)
+      const notes = events.findIndex((one) => !one.startsWith('@'));
+      const until = /^@goto:[+-]$/.test(events[at]) ? at : notes < 0 ? events.length : notes;
+      const staff = events[at].startsWith('@goto') ? events.filter((one, i) => /^@(?:voice|staff|part):/.test(one) && i < until) : [];
+      if (staff.length) {
+        if (!(await this.perform(staff))) return false;
+        if (await this.perform([events[at], ...events.filter((one, i) => i !== at && !staff.includes(one))])) return true;
+        // (nothing moves when the measure is not there)
+        if (this.refused === events[at]) await this.undo();
+        return false;
+      }
       const did = await this.perform([events[at]]);
       // (notes for a measure that is not there go nowhere)
       if (!did && events[at].startsWith('@goto')) return false;
@@ -237,30 +470,25 @@ export class Writer {
     if (first.startsWith('@goto:')) {
       const to = first.slice(6);
       const measure = to === '+' ? hands.measure() + 1 : to === '-' ? hands.measure() - 1 : Number(to);
-      const writes = hands.checked().includes('note-input');
-      if (writes) this.readDuration();
-      const { length } = this;
-      const voice = writes && hands.checked().find((code) => code.startsWith('voice-'));
-      if (measure < 1 || !(await hands.goTo(measure))) return false;
-      this.measure = measure;
-      // (the input begins again there, on the first staff and as long as what it finds: the hand, the voice and the length go on)
-      if (hands.checked().includes('note-input') || (await hands.act('note-input'))) {
-        if (this.low) await hands.staff(true);
-        if (voice && !hands.checked().includes(voice)) await hands.act(voice);
-        await this.setDuration(length.duration, length.dots);
+      if (hands.checked().includes('note-input')) this.readDuration();
+      if (measure < 1 || !(await this.start()) || !(await hands.go({ track: hands.input()?.track ?? 0, measure }))) {
+        this.refused = first;
+        return false;
       }
+      this.full.delete(hands.input()?.track ?? -1);
+      // (every staff goes on from there, unless it is past it already)
+      this.base = hands.input()?.tick ?? null;
+      await this.setDuration(this.duration, this.dots);
       return true;
     }
     if (first === '@flip') return this.flip();
-    if (first === '@drop') return this.drop();
-    if (/^@marks?:/.test(first)) return this.mark(first.slice(first.indexOf(':') + 1), first.startsWith('@marks'));
+    if (first === '@drop') return this.there(() => this.drop());
+    if (/^@marks?:/.test(first)) return this.there(() => this.mark(first.slice(first.indexOf(':') + 1), first.startsWith('@marks')));
     if (first === '@up' || first === '@down') return this.move(first);
-    if (first.startsWith('@fix:')) return this.fix(first.slice(5));
-    if (first.startsWith('@fixall:')) return this.fixAll(first.slice(8));
-    if (first.startsWith('@') && !/^@(?:octave|duration|voice|staff):/.test(first)) return true;
+    if (first.startsWith('@fix:')) return this.there(() => this.fix(first.slice(5)));
+    if (first.startsWith('@fixall:')) return this.there(() => this.fixAll(first.slice(8)));
+    if (first.startsWith('@') && !CHANGES.test(first)) return true;
 
-    const from = hands.place();
-    const before = this.octave;
     // The notes, each with the changes said before it
     let changes: string[] = [];
     /** The length said for the notes to come, after these. */
@@ -277,33 +505,37 @@ export class Writer {
     }
     // (with the note input off, the toolbar's length is that of the note selected, which nobody asked to change)
     const asks = said.length || length || changes.some((one) => !one.startsWith('@octave'));
-    if (asks && !hands.checked().includes('note-input') && !(await hands.act('note-input'))) return false;
+    if (asks && !(await this.start())) return false;
     this.readDuration();
-    const was: Length = { duration: this.duration, dots: this.dots };
+    const was = this.length;
+    const from = hands.place();
+    const before = this.places();
+    /** Each of them, until one that cannot be done. */
+    const change = async (all: string[]): Promise<boolean> => {
+      for (const one of all) if (!(await this.part(one))) return false;
+      return true;
+    };
+    const octaves = (): [number, number] | undefined => (this.octave === before.octave ? undefined : [before.octave, this.octave]);
     if (!said.length) {
-      let back: string | null = null;
-      for (const change of changes) {
-        back = await this.part(change);
-        if (!back) return false;
-      }
+      if (!(await change(changes))) return false;
       if (length) await this.setDuration(length.duration, length.dots);
-      const octaves: [number, number] | undefined = this.octave === before ? undefined : [before, this.octave];
-      this.phrases.push({ from, notes: 0, put: [], events, octaves, back: back?.startsWith('@octave') ? undefined : (back ?? undefined), lengths: [was, this.length] });
+      this.phrases.push({ from, notes: 0, put: [], events, octaves: octaves(), lengths: [was, this.length], before, to: hands.input() });
       return true;
     }
     this.put = [];
     for (let i = 0; i < said.length; i += 1) {
       const one = said[i];
-      for (const change of one.before) await this.part(change);
+      // (notes for a staff that is not there go nowhere)
+      if (!(await change(one.before))) break;
       if (one.tuplet && (i === 0 || said[i - 1].tuplet !== one.tuplet || nthOfTuplet(said, i) % one.tuplet === 0)) await this.tuplet(one.tuplet, one.duration || this.duration);
       if (!(await this.note(one))) break;
     }
     await this.articulate('');
-    for (const change of changes) await this.part(change);
+    if (!this.refused) await change(changes);
     if (length) await this.setDuration(length.duration, length.dots);
     const { put } = this;
     if (!put.length) return false;
-    this.phrases.push({ from, notes: put.length, put, events, octaves: this.octave === before ? undefined : [before, this.octave], lengths: [was, this.length] });
+    this.phrases.push({ from, notes: put.length, put, events, octaves: octaves(), lengths: [was, this.length], before, to: hands.input() });
     return true;
   }
 
@@ -377,7 +609,10 @@ export class Writer {
   private async place(one: Said, octave: number): Promise<(Spot | null)[] | null> {
     const { hands } = this;
     const spots: (Spot | null)[] = [];
-    const written = (): void => void this.put.push({ place: hands.place(), at: this.at });
+    await this.room();
+    const put = hands.input();
+    const from = hands.place();
+    const written = (): void => void this.put.push({ place: hands.place(), at: this.at, in: put });
     await this.articulate(one.marks);
     if (!one.names.length) {
       if (!(await hands.act('rest'))) return null;
@@ -395,6 +630,13 @@ export class Writer {
         // (a chord goes up from its first note)
         const done = await (i ? hands.act(`chord-${letter.toLowerCase()}`) : hands.act(`note-${letter.toLowerCase()}`, String(octave)));
         if (!i && !done) return null;
+        if (!i && hands.pitch() === null) {
+          // (a drum staff takes strokes, not names: only its cursor went on)
+          await this.undoTo(from);
+          if (put) await hands.go(put);
+          this.refused = '@percussion';
+          return null;
+        }
         if (!i) {
           this.at = octave;
           written();
@@ -402,9 +644,22 @@ export class Writer {
         spots.push(await hands.spot());
       }
     }
+    if (put && same(hands.input(), put)) this.full.set(put.track, put.tick);
     // (the slur is the input's while it goes on; asked for again, it ends)
     if (/[()]/.test(one.marks)) await hands.act('add-slur');
     return spots;
+  }
+
+  /** At the end of the score the next note would be written over the last one: it goes to a measure more. */
+  private async room(): Promise<void> {
+    const { hands } = this;
+    const here = hands.input();
+    if (!here || this.full.get(here.track) !== here.tick) return;
+    this.full.delete(here.track);
+    const next = { track: here.track, measure: here.measure + 1 };
+    // (another staff may have made it longer)
+    if (!(await hands.go(next)) && (await hands.act('append-measure'))) await hands.go(next);
+    await this.setDuration(this.duration, this.dots);
   }
 
   /** How the notes of a phrase would look on the staff, with nothing written. */
@@ -413,6 +668,7 @@ export class Writer {
     let { octave, length } = this;
     for (const event of events) {
       if (event.startsWith('@octave:')) octave = Number(event.slice(8));
+      if (event.startsWith('@staff:')) octave = event.endsWith('low') ? Math.min(octave, OCTAVES.usual - 1) : Math.max(octave, OCTAVES.usual);
       const one = parseNote(event);
       if (!one) continue;
       if (one.duration) length = one;
@@ -454,11 +710,12 @@ export class Writer {
       return this.perform([`@octave:${this.octave + (way === '@up' ? 1 : -1)}`]);
     }
     const from = hands.place();
+    const before = this.places();
     if (!(await hands.act(way === '@up' ? 'pitch-up-octave' : 'pitch-down-octave'))) return false;
     const moved = way === '@up' ? 7 : -7;
     this.at += moved / 7;
     this.told.moved(moved);
-    this.phrases.push({ from, notes: 0, put: [], events: [way], moved, lengths: [this.length, this.length] });
+    this.phrases.push({ from, notes: 0, put: [], events: [way], moved, lengths: [this.length, this.length], before, to: before.here });
     return true;
   }
 
@@ -478,9 +735,14 @@ export class Writer {
     this.readDuration();
     const now = this.length;
     await this.undoTo(from);
-    // (unless it was changed by hand since)
-    if (last?.back) await this.part(last.back);
-    if (last?.octaves && this.octave === last.octaves[1]) this.work(last.octaves[0]);
+    if (last) {
+      const { before, to } = last;
+      ({ base: this.base, kept: this.kept, octaves: this.octaves, full: this.full } = before);
+      if (before.here && this.hands.input() && !same(before.here, this.hands.input())) await this.hands.go(before.here);
+      // (unless it was changed by hand since)
+      const other = !!before.here && !!to && staffOf(before.here) !== staffOf(to);
+      if (this.octave !== before.octave && (other || this.octave === last.octaves?.[1])) this.work(before.octave);
+    }
     if (last && this.hands.checked().includes('note-input')) {
       // (the input takes the length of the note it goes back to)
       this.readDuration();
@@ -545,18 +807,21 @@ export class Writer {
     // (what a phrase goes on writing is counted with its own notes)
     this.put = phrase.put;
     await this.undoTo(last.place - 1);
+    if (last.in && !same(last.in, this.hands.input())) await this.hands.go(last.in);
+    if (last.in) this.full.delete(last.in.track);
     return last;
   }
 
   /** "apaga a última nota". */
   private async drop(): Promise<boolean> {
     const last = this.phrases.findLast((one) => one.notes);
-    if (!last || last.notes < 2) return this.undo();
+    if (!last || (last.notes < 2 && last === this.phrases.at(-1))) return this.undo();
     this.phrases.length = this.phrases.indexOf(last) + 1;
     await this.withoutLast(last);
     last.notes -= 1;
     const which = lastNote(last);
     last.events = last.events.filter((_, i) => i !== which);
+    if (!last.notes) this.phrases.pop();
     this.told.tookBack(1);
     return true;
   }
@@ -564,8 +829,9 @@ export class Writer {
   /** "inverte a haste": the last note's stem goes the other way. */
   private async flip(): Promise<boolean> {
     const from = this.hands.place();
+    const before = this.places();
     if (!(await this.hands.act('flip'))) return false;
-    this.phrases.push({ from, notes: 0, put: [], events: ['@flip'], lengths: [this.length, this.length] });
+    this.phrases.push({ from, notes: 0, put: [], events: ['@flip'], lengths: [this.length, this.length], before, to: before.here });
     return true;
   }
 

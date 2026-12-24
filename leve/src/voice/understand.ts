@@ -4,6 +4,7 @@
 //
 // Also imported by the Node tools in tools/leve/voz/, which measure this very code: only erasable TypeScript here.
 import type { VoiceLang } from './grammar.ts';
+import { INSTRUMENTS } from './instruments.ts';
 
 type Table<T> = Record<VoiceLang, Record<string, T>>;
 type Words = Record<VoiceLang, Set<string>>;
@@ -37,7 +38,7 @@ interface Item {
   open?: boolean;
   /** The octave said of it: a number, or one over (">") or under ("<") the one the notes go to. */
   octave?: string;
-  /** What changes with it for the notes from then on: the octave, the voice, the hand (their events). */
+  /** What changes with it for the notes from then on: the octave, the voice, the hand, the instrument (their events). */
   change?: string[];
   /** A length for the notes from now on, not for the ones before it. */
   onward?: boolean;
@@ -217,6 +218,29 @@ const PART: Record<VoiceLang, RegExp> = {
 const partOf = ([, number, order, hand, clef]: RegExpExecArray, lang: VoiceLang): string =>
   number || order ? `@voice:${NUM[lang][number] ?? ORD[lang][order]}` : `@staff:${/^(?:esquerda|left|fá|bass)$/.test(hand ?? clef) ? 'low' : 'high'}`;
 
+/** The instrument the notes go to from now on: "vai para o oboé", "segundo violino", "violino dois", "próximo instrumento", "instrumento
+ *  dois". (A number is of the notes when they are counted: "flauta, três colcheias".) */
+const INSTRUMENT: Record<VoiceLang, RegExp> = {
+  pt: new RegExp(
+    `^(?:(?:vai|volta|muda|troca) )?(?:(?:para [oa]s?|pr[oa]s?|n[oa]s?|ao|[oa]s?) )?(?:(?:(primeir|segund|terceir|quart)[oa] )?(${Object.keys(INSTRUMENTS.pt).join('|')})(?: (um|dois|três|quatro)(?! (?:mínim|semínim|colcheia|semicolcheia|semibreve|fusa|semifusa|tempo)))?|(próximo) instrumento|(?:(primeir|segund|terceir|quart)o )?instrumento(?: (anterior|seguinte|um|dois|três|quatro|cinco|seis|sete|oito))?|de instrumento)(?= |$)`,
+  ),
+  en: new RegExp(
+    `^(?:(?:go|back|switch) )*(?:(?:to the|to|in the|in|the) )?(?:(?:(first|second|third|fourth) )?(${Object.keys(INSTRUMENTS.en).join('|')})(?: (one|two|three|four)(?! (?:halves|quarter|eighth|sixteenth|notes|beat)))?|(next|previous) instrument|(first|second|third|fourth)? ?instrument(?: (one|two|three|four|five|six|seven|eight))?)(?= |$)`,
+  ),
+};
+const FIRSTS = ['primeir', 'segund', 'terceir', 'quart'];
+function instrumentOf([all, order, name, number, beside, first, which]: RegExpExecArray, lang: VoiceLang): string | null {
+  const nth = (word: string): number => (FIRSTS.includes(word) ? FIRSTS.indexOf(word) + 1 : (ORD[lang][word] ?? NUM[lang][word]));
+  if (name) {
+    const said = order ?? number;
+    return `@part:${INSTRUMENTS[lang][name]}${said ? `:${nth(said)}` : ''}`;
+  }
+  if (beside === 'previous' || which === 'anterior') return '@part:-';
+  if (beside || which === 'seguinte' || /^(?:troca|muda) de instrumento$/.test(all)) return '@part:+';
+  const said = first ?? which;
+  return said ? `@part::${nth(said)}` : null;
+}
+
 /** The octave changed in the middle of a phrase. */
 const CHANGE: Record<VoiceLang, RegExp> = {
   pt: new RegExp(`^(?:(?:muda|troca) )?(?:(?:para a|pra|na) )?(?:oitava (?:do dó )?(\\S+)(?: do dó)?|(${Object.keys(ORD.pt).join('|')}) oitava)(?= |$)`),
@@ -261,6 +285,13 @@ function octaves(words: string[], lang: VoiceLang): { words: string[]; said: Map
     if (part) {
       changed(partOf(part, lang));
       i += part[0].split(' ').length - 1;
+      continue;
+    }
+    const played = INSTRUMENT[lang].exec(words.slice(i).join(' '));
+    const instrument = played && instrumentOf(played, lang);
+    if (instrument) {
+      changed(instrument);
+      i += played[0].split(' ').length - 1;
       continue;
     }
     if (lang === 'pt' && close) {
@@ -327,6 +358,8 @@ export function understand(text: string, lang: VoiceLang): string[] {
     if (asked) return [asked];
     const joined = inOneBreath(plain, lang);
     if (joined) return joined;
+    const there = measureOfStaff(plain, lang);
+    if (there) return there;
     for (const place of PLACE[lang]) {
       const [, word, more] = place.exec(plain) ?? [];
       const octave = word && octaveOf(word, lang);
@@ -555,11 +588,30 @@ function inOneBreath(plain: string, lang: VoiceLang): string[] | null {
     const event = asks(words.slice(0, at).join(' '), lang);
     if (!event || !/^@(?:undo|drop|goto)/.test(event)) continue;
     const rest = understand(words.slice(at).join(' '), lang);
-    if (!rest.length || rest.some((one) => /^@(?!octave|duration|voice|staff)/.test(one))) return null;
+    if (!rest.length || rest.some((one) => /^@(?!octave|duration|voice|staff|part)/.test(one))) return null;
     // ("delete that C": the note is the one to be taken out)
     return event === '@undo' && at === words.length - 1 && /^(?:esse|that)$/.test(words[at - 1]) ? [event] : [event, ...rest];
   }
   return null;
+}
+
+/** "Vai para o oboé, compasso nove, dó ré": the staff, a measure of it, and what comes after them. */
+function measureOfStaff(plain: string, lang: VoiceLang): string[] | null {
+  const places: string[] = [];
+  let rest = plain;
+  for (;;) {
+    const part = PART[lang].exec(rest);
+    const played = part ? null : INSTRUMENT[lang].exec(rest);
+    const event = part ? partOf(part, lang) : played && instrumentOf(played, lang);
+    if (!event) break;
+    places.push(event);
+    rest = rest.slice((part ?? played!)[0].length).trim();
+  }
+  if (!places.length || !rest) return null;
+  rest = rest.replace(/^(?:at|in) /, '');
+  const measure = asks(rest, lang);
+  const events = measure ? [measure] : inOneBreath(rest, lang);
+  return events?.[0].startsWith('@goto') ? [...places, ...events] : null;
 }
 
 /** Gives the notes their articulations, ties and slurs, which leave the list. */

@@ -7,6 +7,7 @@
 // tools/leve/voz/, which measure this very code: only erasable TypeScript here.
 import { alike, isNoise, isTalk } from './talk.ts';
 import { isNote, understand } from './understand.ts';
+import { INSTRUMENTS } from './instruments.ts';
 import { Grammar, type States, type VoiceLang } from './grammar.ts';
 import { BANDS, HOP, RATE, melOf } from './mel.ts';
 
@@ -85,6 +86,8 @@ export interface Options {
   hint?: boolean;
   /** The phrases of a lighter model, as pieces, the likeliest first. They are read all at once, and this one searches from them. */
   drafts?: number[][] | Promise<number[][]>;
+  /** The names of the instruments in the score (`namesIn`): where one of them sounds much like another word, it is what was meant. */
+  played?: readonly string[];
   /** Asked before each step: whether nobody waits for the answer any more. */
   stop?: () => boolean;
 }
@@ -111,6 +114,9 @@ const RARE = {
   words: /(?:^| )(?:(?:si|mi) sustenido|(?:fá|dó) bemol|[be] sharp|[cf] flat|(?:cinco|seis|sete) (?:semi)?(?:colcheia|mínima)s|semibreves? (?:(?:a|e|mi) )+colcheias?|em si mínimas?)$/,
   loses: 4,
 };
+/** The name of an instrument that is in the score gains this much, and one that is not loses this much, as nobody goes where nothing is
+ *  ("baixo" and "bass" are said of octaves and clefs too). */
+const PLAYED = { here: 2, elsewhere: 5, others: /^(?:baixo|bass)$/ };
 /** A longer run is a slip of the model's, unless what it writes by itself is as like it as this (0 to 1). */
 const ALIKE = 0.5;
 
@@ -274,7 +280,7 @@ export class Whisper {
    * @returns null when `stop` said so
    */
   async hear(audio: Float32Array, lang: VoiceLang, options: Options = {}): Promise<Heard | null> {
-    const { beams: width = 8, lead = 99, tail = 1, stride = 20, grade = 4, margin = 6, hint = true, drafts: awaited = [], stop } = options;
+    const { beams: width = 8, lead = 99, tail = 1, stride = 20, grade = 4, margin = 6, hint = true, drafts: awaited = [], played = [], stop } = options;
     const { runtime, layers, heads, pieces } = this;
     const { Tensor } = runtime;
     const began = performance.now();
@@ -429,7 +435,8 @@ export class Whisper {
           const last = word ?? beam.last;
           const words = word ? `${beam.words} ${word}` : beam.words;
           const run = !word ? beam.run : word === beam.last ? beam.run + 1 : 1;
-          const help = word && run > 1 && run <= RUN.helped && isNote(word, lang) ? AGAIN : word && RARE.words.test(words) ? -RARE.loses : 0;
+          const named = word && played.length && word in INSTRUMENTS[lang] ? (played.includes(word) ? PLAYED.here : PLAYED.others.test(word) ? 0 : -PLAYED.elsewhere) : 0;
+          const help = named || (word && run > 1 && run <= RUN.helped && isNote(word, lang) ? AGAIN : word && RARE.words.test(words) ? -RARE.loses : 0);
           const helped = beam.helped + help;
           const grow = (piece: number, node: Node | null, states: States, comma: boolean): void => {
             grown.push({ score: total + help + row[piece], ids: beam.ids, node, states, comma, words, last, run, helped, from: beam.ids, piece });
