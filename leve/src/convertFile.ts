@@ -36,6 +36,7 @@ import { HereError, canConvertHere, convertHereWithHomr, homrMissing, type HereR
 import type { PhotoAdvice } from './photoCheck';
 import { forget, look, readable, showPhoto } from './convertPhotos';
 import { clock, recordRate, recordTab, type RecordEnd, type RecordRefusal, type TabRecorder } from './tabRecorder';
+import { askSupport } from './supportAsk';
 import { tabRecording } from './tabRecording';
 import { lang, langTag, t } from './i18n';
 import { allowedName } from './workspaces';
@@ -48,6 +49,10 @@ export interface ConvertHost {
   open(file: File, from?: { files: File[]; kind: 'pdf' | 'image' }): Promise<boolean>;
   /** A short message in the app's toast. */
   tell(text: string): void;
+  /** The keyboard goes back to the score. */
+  leave(): void;
+  /** Opens the support page (item L39). */
+  support(): void;
 }
 
 /** What plays in an audio file: piano goes to the service's Transkun, a solo voice to its Basic Pitch (item L23k2),
@@ -1852,7 +1857,7 @@ interface Converted {
 /** The desktop's rating, then, after Bad, its ScoreQualityFeedbackPanel. Good and Bad go as anonymous events, only with
  *  the yes to the cookies; the words after Bad go to the conversion service only when Submit feedback is pressed, with
  *  the kind of file, the converter and the app's language (item L23g), and the file and the score only when the box under
- *  them is ticked (item L30). */
+ *  them is ticked (item L30). After Good, the ask for support, when there is one (item L39). */
 function rate(kind: string, converter: string, converted: Converted): void {
   document.getElementById('cv-rate')?.remove();
   const panel = document.createElement('section');
@@ -1864,8 +1869,12 @@ function rate(kind: string, converter: string, converted: Converted): void {
   const h = document.createElement('h2');
   h.id = 'cv-rate-title';
   h.textContent = ct('rateT');
-  const close = iconButton('i-close', ct('close'), () => panel.remove());
-  head.append(h, close);
+  const close = (): void => {
+    const held = panel.contains(document.activeElement);
+    panel.remove();
+    if (held) host.leave();
+  };
+  head.append(h, iconButton('i-close', ct('close'), close));
   const p = document.createElement('p');
   p.textContent = ct('rate');
   const row = document.createElement('div');
@@ -1877,12 +1886,22 @@ function rate(kind: string, converter: string, converted: Converted): void {
     const b = button(ct(key), 'btn');
     b.addEventListener('click', () => {
       appEvent('convert_rating', { nota: value, tipo: kind });
-      if (value === 'boa') panel.remove();
-      else askFeedback(panel, kind, converter, converted);
+      if (value === 'ruim') askFeedback(panel, kind, converter, converted);
+      else if (askSupport(panel, close, host.support)) host.leave();
+      else close();
     });
     row.append(b);
   }
   panel.append(head, p, row);
+  // (Esc is its cross, but not over words being written)
+  panel.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !panel.matches('.cv-feedback')) panel.querySelector<HTMLElement>('.cv-rate-head .b')!.click();
+  });
+  // (the app's messages show clear of it while it is at the bottom: style.css's --rate)
+  new ResizeObserver(() => {
+    const { height, bottom } = panel.getBoundingClientRect();
+    document.documentElement.style.setProperty('--rate', `${height && bottom > innerHeight / 2 ? height + 8 : 0}px`);
+  }).observe(panel);
   document.body.append(panel);
 }
 

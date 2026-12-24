@@ -13,6 +13,7 @@ import { addFont } from './fonts';
 import { ACTIONS, CELL_ACTIONS, UNDO_TITLES } from './actionData';
 import { KEPT_SUFFIX, OLD_ADDRESS } from './addresses';
 import { appEvent, formatOf, pluginName } from './appEvents';
+import { startSupport, stripClosed, supportHere, type SupportFrom } from './support';
 import { PLUGINS } from './pluginCatalog';
 import { startConsent } from './consent';
 import { altShortcut, BROWSER_KEYS, browserKeeps, shownShortcut, viaAlt } from './browserKeys';
@@ -3035,9 +3036,24 @@ function showHomePage(name: string): void {
     if (other.dataset.homePage === name) other.setAttribute('aria-current', 'page');
     else other.removeAttribute('aria-current');
   }
-  for (const page of $$('[data-home]')) page.hidden = page.dataset.home !== name;
+  for (const page of $$('[data-home]')) {
+    // (each one from its top: they share the scroll)
+    if (page.hidden && page.dataset.home === name) $('#home').scrollTop = 0;
+    page.hidden = page.dataset.home !== name;
+  }
+  if (name === 'support') void first('support', () => import('./supportPage')).then(({ fillSupportPage }) => fillSupportPage($('[data-home="support"]')));
   if (name === 'plugins') void import('./pluginsPage').then(({ showPluginsPage }) => showPluginsPage($('[data-home="plugins"]'), pluginsPageHost));
 }
+/** Item L39: the support page, from the rail, the strip or the ask after "Good". The two last go away as it opens, and the
+ *  keyboard goes to the page's name. */
+function openSupport(onde: SupportFrom): void {
+  const page = $('[data-home="support"]');
+  if (page.hidden || app.dataset.area !== 'home') appEvent('support_open', { onde });
+  if (app.dataset.area !== 'home') setArea('home');
+  showHomePage('support');
+  if (onde !== 'barra') page.querySelector('h1')!.focus();
+}
+const supportStrip = supportHere ? startSupport(openSupport, $('#new-score')) : null;
 /** Item L10q: Plugins > Manage plugins… (ExtensionsUiActions' "manage-plugins": Home > Plugins, the home page shown). */
 function managePlugins(): void {
   setArea('home');
@@ -3258,6 +3274,8 @@ const convertHost: import('./convertFile').ConvertHost = {
     return scores.some((s) => s.id === id);
   },
   tell,
+  leave: () => desk.focus({ preventScroll: true }),
+  support: () => openSupport('boa'),
 };
 function openConvert(files: File[] = []): void {
   void import('./convertFile').then(({ showConvert }) => showConvert(convertHost, files));
@@ -7792,6 +7810,10 @@ function placeGuideStrip(): void {
   strip.hidden = !!guideStore().stripHidden;
   if (recents.length) $('#recent').before(strip);
   else $('#no-recent').after(strip);
+  // (item L39: the support, only for who has worked here before; closed, it does not come back)
+  if (!supportStrip) return;
+  supportStrip.hidden = !recents.length || stripClosed();
+  $('#recent').before(supportStrip);
 }
 for (const button of $$('[data-guide-open]')) button.addEventListener('click', () => void openGuide());
 $('#guide-strip-hide').addEventListener('click', () => {

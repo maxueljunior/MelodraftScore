@@ -1088,7 +1088,6 @@ input {
   background: var(--card);
   color: var(--ink);
   border: 1px solid var(--rule);
-  border-radius: 6px;
   box-shadow: 0 6px 16px rgb(13 17 32 / 18%), 0 1px 3px rgb(13 17 32 / 12%);
   user-select: none;
   touch-action: manipulation;
@@ -1109,7 +1108,6 @@ input {
   height: 30px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -1533,6 +1531,10 @@ body.dropping .drop {
 .g-strip.learn {
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
+/* (with no picture: the support, item L39) */
+.g-strip.bare {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
 .g-strip img {
   width: 132px;
   height: auto;
@@ -1553,7 +1555,8 @@ body.dropping .drop {
 }
 @media (max-width: 600px) {
   .g-strip,
-  .g-strip.learn {
+  .g-strip.learn,
+  .g-strip.bare {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 10px 12px;
   }
@@ -1714,11 +1717,12 @@ body.mnemonics .menubar u {
 }
 
 /* Messages: over the bands under the score (--dock, their height: Drumset tools, the piano keyboard and the Timeline),
-   the slip of a conversion (--slip, convertTray.ts) and the one that stays (--notice, notice.ts) */
+   the slip of a conversion (--slip, convertTray.ts), the one that asks how it went (--rate, convertFile.ts) and the one
+   that stays (--notice, notice.ts) */
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(48px + var(--dock, 0px) + var(--slip, 0px) + var(--notice, 0px));
+  bottom: calc(48px + var(--dock, 0px) + var(--slip, 0px) + var(--rate, 0px) + var(--notice, 0px));
   z-index: 30;
   max-width: min(520px, calc(100vw - 32px));
   padding: 10px 14px;
@@ -1739,7 +1743,7 @@ body.mnemonics .menubar u {
 .slow-open {
   position: fixed;
   left: 50%;
-  bottom: calc(48px + var(--dock, 0px) + var(--slip, 0px) + var(--notice, 0px));
+  bottom: calc(48px + var(--dock, 0px) + var(--slip, 0px) + var(--rate, 0px) + var(--notice, 0px));
   z-index: 31;
   width: min(480px, calc(100vw - 32px));
   display: grid;
@@ -2837,7 +2841,7 @@ body.mnemonics .menubar u {
   }
   .toast,
   .slow-open {
-    bottom: calc(76px + var(--dock, 0px) + var(--slip, 0px) + var(--notice, 0px));
+    bottom: calc(76px + var(--dock, 0px) + var(--slip, 0px) + var(--rate, 0px) + var(--notice, 0px));
   }
 }
 
@@ -2904,7 +2908,7 @@ body.mnemonics .menubar u {
   }
   .toast,
   .slow-open {
-    bottom: calc(12px + var(--dock, 0px) + var(--slip, 0px) + var(--notice, 0px));
+    bottom: calc(12px + var(--dock, 0px) + var(--slip, 0px) + var(--rate, 0px) + var(--notice, 0px));
   }
   /* (over the keys, a message would hide them) */
   body:has(.app[data-writing]) :is(.toast, .notice) {

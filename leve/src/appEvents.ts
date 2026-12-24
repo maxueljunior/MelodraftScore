@@ -2,6 +2,7 @@
 // only while the answer to the cookie question is yes (consent.ts says so here); before it, after Decline, and anywhere
 // without the question, nothing is kept and nothing goes. A parameter is never a file's name, a title or what a score
 // holds: only a format or a built-in plugin, from the fixed lists below.
+import type { SupportFrom } from './support';
 
 /** The events and what each one carries. */
 export interface AppEvents {
@@ -23,6 +24,9 @@ export interface AppEvents {
   convert_fail: { tipo: string; onde: ConvertPlace; motivo: ConvertFailure };
   /** item L23c: the answer to "How does your score look?" ("boa", "ruim"), with the kind converted */
   convert_rating: { nota: string; tipo: string };
+  /** item L39: the support page opened, and from where; the Pix code copied. Whether anyone paid, the app does not know */
+  support_open: { onde: SupportFrom };
+  support_copy: undefined;
 }
 export type AppEvent = keyof AppEvents;
 export type ConvertPlace = 'servico' | 'navegador';

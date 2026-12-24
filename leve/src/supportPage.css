@@ -1,0 +1,160 @@
+/* Home > Apoiar (supportPage.ts, item L39), downloaded with it: why and what the money pays at the left, the slip with the
+   Pix at the right; on a phone, why, the Pix, and then what it pays. The tokens are style.css's. */
+[data-home='support'] .hd {
+  padding-bottom: 20px;
+  border-bottom: 2px solid var(--ink);
+}
+/* (the keyboard is taken to it when the page is opened from elsewhere; it takes no action) */
+[data-home='support'] .disp:focus {
+  outline: none;
+}
+.sup {
+  display: grid;
+  grid-template: 'why pix' auto 'costs pix' 1fr / minmax(0, 1fr) 320px;
+  align-items: start;
+  gap: 24px 48px;
+  margin-top: 4px;
+}
+.sup-why {
+  grid-area: why;
+}
+.sup-lead {
+  max-width: 62ch;
+  font-size: calc(20px * var(--ui-scale, 1));
+  font-weight: 700;
+  font-variation-settings: 'wdth' 88;
+  line-height: 1.5;
+  color: var(--accent-ink);
+}
+.sup-body {
+  max-width: 62ch;
+  margin-top: 12px;
+  font-size: calc(15px * var(--ui-scale, 1));
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+.sup-costs {
+  grid-area: costs;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 2px solid var(--ink);
+}
+.sup-costs li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.sup-costs b,
+.sup-pix h2 {
+  display: block;
+  font-size: calc(16px * var(--ui-scale, 1));
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+  line-height: 1.3;
+}
+.sup-costs span,
+.sup-pix p {
+  font-size: calc(14px * var(--ui-scale, 1));
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+/* The slip with the Pix */
+.sup-pix {
+  grid-area: pix;
+  padding: 20px;
+  background: var(--card);
+  border: 1px solid var(--ink);
+}
+.sup-pix h2 {
+  margin-bottom: 4px;
+}
+.sup-paste {
+  display: none;
+}
+/* Ink on white in every theme, with its own margin of white: a camera does not read it turned light on dark */
+.sup-qr {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 14px 0 24px;
+  background: #fff;
+  outline: 1px solid var(--rule);
+  fill: none;
+  stroke: #0d1120;
+  forced-color-adjust: none;
+}
+.sup-do .btn {
+  width: 100%;
+}
+.sup-pix .sup-said {
+  font-weight: 700;
+  color: var(--accent-ink);
+}
+.sup-said:not(:empty) {
+  margin-top: 10px;
+}
+.sup-pix .sup-code {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--ink);
+  background: var(--field);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  text-wrap: wrap;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.sup-pix .sup-key {
+  margin-top: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.sup-pix .sup-payee {
+  margin-top: 2px;
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+
+/* A tablet held upright: the slip under the reasons, the QR beside the button (a phone beside it can read it) */
+@media (max-width: 860px) {
+  .sup {
+    grid-template: 'why' auto 'pix' auto 'costs' auto / minmax(0, 1fr);
+    gap: 24px;
+  }
+  .sup-pix {
+    display: grid;
+    grid-template: 'head qr' auto 'how qr' auto 'do qr' 1fr / minmax(0, 1fr) 240px;
+    column-gap: 32px;
+  }
+  .sup-pix h2 {
+    grid-area: head;
+  }
+  .sup-scan {
+    grid-area: how;
+  }
+  .sup-qr {
+    grid-area: qr;
+    margin: 0;
+  }
+  .sup-do {
+    grid-area: do;
+    margin-top: 14px;
+  }
+}
+/* A phone does not read its own screen: no QR, the button is the way */
+@media (max-width: 600px), (max-height: 500px) and (pointer: coarse) {
+  .sup-pix {
+    display: block;
+  }
+  .sup-qr,
+  .sup-scan {
+    display: none;
+  }
+  .sup-paste {
+    display: block;
+  }
+  .sup-do {
+    margin-top: 14px;
+  }
+}

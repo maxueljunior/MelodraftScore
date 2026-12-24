@@ -597,6 +597,18 @@
 .cv-rate-row .btn {
   flex: 1 1 0;
 }
+/* After Good, the ask for support (supportAsk.ts, item L39): the last thing asked, never over another notice, while notes
+   or a text are written, or out of the score */
+body:has(
+    .app:is([data-writing], [data-texting], [data-area='home']),
+    .app .find:not([hidden]),
+    .slow-open:not([hidden]),
+    .cvp-slip[data-asked],
+    .g-tip
+  )
+  .cv-rate.cv-support {
+  display: none;
+}
 /* After Bad: what went wrong, in words (item L23g; the desktop's ScoreQualityFeedbackPanel) */
 .cv-feedback {
   width: min(480px, calc(100vw - 24px));
