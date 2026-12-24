@@ -17,6 +17,7 @@ import { feedbackRecord } from '../../tools/leve/conversao/servico/feedback.mjs'
 import { checkFiles, contentDisposition, fileType, parseMultipart, resultName } from '../../tools/leve/conversao/servico/files.mjs';
 import { Jobs, LANES, type Job } from '../../tools/leve/conversao/servico/queue.mjs';
 import { FILE_CODES, FORMATS, Totals, formatOf, refusal } from '../../tools/leve/conversao/servico/totals.mjs';
+import { APP_CODES } from '../../tools/leve/conversao/servico/refusals.mjs';
 import { Progress } from '../../tools/leve/conversao/servico/progress.mjs';
 import { createService, whatFailed } from '../../tools/leve/conversao/servico/server.mjs';
 
@@ -1056,7 +1057,7 @@ describe('the sums of each day (item L28b)', { timeout: 30_000 }, () => {
   const token = 'segredo-dos-testes';
   const D1 = 'aparelho-numero-0001';
   const D2 = 'aparelho-numero-0002';
-  type Day = { dia: string; aparelhos: number; sem_numero: number; partidas: number; espera: number[]; espera_maior_s: number } & Record<'foto' | 'pdf' | 'audio' | 'motivos' | 'recusados' | 'codigos' | 'formatos', Record<string, number>>;
+  type Day = { dia: string; aparelhos: number; sem_numero: number; partidas: number; espera: number[]; espera_maior_s: number } & Record<'foto' | 'pdf' | 'audio' | 'motivos' | 'recusados' | 'codigos' | 'formatos' | 'app_codigos' | 'app_formatos', Record<string, number>>;
   const totals = async (t: Awaited<ReturnType<typeof start>>) => (await (await t.call('/totals', { headers: { authorization: `Bearer ${token}` } })).json()) as Day[];
 
   it('counts devices, conversions, failures, refusals and waits, keeps only numbers, and goes on after a new start', async () => {
@@ -1135,6 +1136,35 @@ describe('the sums of each day (item L28b)', { timeout: 30_000 }, () => {
     expect((await totals(await start(env)))[0]).toMatchObject({ codigos: day.codigos, formatos: day.formatos });
   });
 
+  it('counts apart what the app refused and never sent, from its lists and up to a number for each address (item L38c)', async () => {
+    const dir = folder('totals-');
+    const env = { FEEDBACK_DIR: dir, FEEDBACK_TOKEN: token, TOTALS_SAVE_S: '0.02', REFUSALS_PER_ADDRESS: '12', ALLOWED_ORIGINS: 'https://app.melodraft.com' };
+    const t = await start(env);
+    expect((await (await t.call('/limits')).json()).refusals).toBe(true);
+    const say = (body: unknown, from?: string, origin = 'https://app.melodraft.com') =>
+      t.call('/refused', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), from, origin });
+    for (const code of APP_CODES) expect((await say({ code, format: 'DOCX' })).status).toBe(204);
+    expect((await say({ code: 'unsupported_format', format: 'Carta da Maria.segredo', name: 'Maria' })).status).toBe(204);
+    expect((await say({ code: '__proto__' })).status).toBe(204);
+    // (past the address's number: answered the same, and not counted)
+    expect((await say({ code: 'too_many_images' })).status).toBe(204);
+    expect((await say({ code: 'too_many_images' }, '198.51.100.7')).status).toBe(204);
+    expect((await say('not json')).status).toBe(400);
+    expect((await say({ format: 'docx' })).status).toBe(400);
+    expect((await say({ code: 'x'.repeat(300) })).status).toBe(413);
+    expect((await say({ code: 'too_many_pages' }, '198.51.100.8', 'https://outro.example')).status).toBe(403);
+    const [day] = await totals(t);
+    expect(day.app_codigos).toEqual({ ...Object.fromEntries(APP_CODES.map((c) => [c, 1])), outro: 1, unsupported_format: 2, too_many_images: 2 });
+    expect(day.app_formatos).toEqual({ docx: 1, outra: 1 });
+    // apart from the service's own, which stay as they were
+    expect([day.recusados.arquivo, day.codigos, day.formatos]).toEqual([0, {}, {}]);
+    await t.service.close();
+    expect(fs.readFileSync(path.join(dir, 'totais.json'), 'utf8')).not.toMatch(/Maria|segredo|proto/);
+    expect((await totals(await start(env)))[0]).toMatchObject({ app_codigos: day.app_codigos, app_formatos: day.app_formatos });
+    for (const code of APP_CODES) expect(FILE_CODES).toContain(code);
+    expect(fs.readFileSync('tools/leve/conversao/servico/totais.mjs', 'utf8')).toMatch(/most\(d\.app_codigos[\s\S]*d\.app_formatos/);
+  });
+
   it('has a name in totais.mjs for every code, and every code the files are refused with is in the list (item L38)', () => {
     const read = (name: string) => fs.readFileSync(`tools/leve/conversao/servico/${name}`, 'utf8');
     const thrown = [...`${read('files.mjs')}\n${read('server.mjs')}`.matchAll(/ServiceError\(4(?:00|13|15|22), '(\w+)'/g)].map((m) => m[1]);
@@ -1151,7 +1181,7 @@ describe('the sums of each day (item L28b)', { timeout: 30_000 }, () => {
     for (const code of [...FILE_CODES, 'um_codigo_novo']) sums.refused(code, 'exe');
     const [before, today] = sums.read();
     expect(before).toMatchObject({ aparelhos: 4, recusados: { arquivo: 66, cheio: 1 } });
-    expect([before.codigos, before.formatos]).toEqual([{}, {}]);
+    expect([before.codigos, before.formatos, before.app_codigos, before.app_formatos]).toEqual([{}, {}, {}, {}]);
     expect(today.codigos).toEqual(Object.fromEntries([...FILE_CODES, 'outro'].map((c) => [c, 1])));
     expect(today.formatos).toEqual({ outra: 1 });
     expect(today.recusados.arquivo).toBe(FILE_CODES.length + 1);
@@ -1170,7 +1200,7 @@ describe('the image GitHub builds', () => {
     const dir = 'tools/leve/conversao/servico';
     const text = fs.readFileSync(path.join(dir, 'Dockerfile'), 'utf8').replace(/\r\n/g, '\n');
     const names = ['homr.txt', 'transkun.txt', 'mt3.txt', 'basicpitch.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs',
-      'queue.mjs', 'feedback.mjs', 'feedbackFiles.mjs', 'totals.mjs', 'progress.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py', 'audio_in.py', 'confidence.py'];
+      'queue.mjs', 'feedback.mjs', 'feedbackFiles.mjs', 'totals.mjs', 'refusals.mjs', 'progress.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py', 'audio_in.py', 'confidence.py'];
     // what image.mjs sends to GitHub: these, the Dockerfile and the workflow, and nothing else
     expect(imageFiles().sort()).toEqual(['.github/workflows/converter-image.yml', ...['Dockerfile', ...names].map((n) => `${dir}/${n}`)].sort());
     // every module a program of the image takes from beside it is in the image too

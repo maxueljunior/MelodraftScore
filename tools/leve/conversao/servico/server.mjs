@@ -17,6 +17,7 @@
 //   DELETE /jobs/<id>        cancels it (stops it if running) and deletes its files
 //   GET    /health           for Coolify's health check, and each lane's line (the app chooses where to convert by it)
 //   GET    /totals           the sums of each day, for who has the token (L28b, totals.mjs)
+//   POST   /refused          { code, format }: a file the app refused before sending it, only counted (L38c)
 //   POST   /feedback         what went wrong with a converted score, in words (L23g, feedback.mjs)
 //   GET    /feedback         the feedback kept, with the token of the service (respostas.mjs)
 //   *      /feedback/files/  the file and the score of who chose to send them too (L30, feedbackFiles.mjs)
@@ -224,6 +225,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             at_once: s.atOnce,
             feedback: { max_chars: MAX_TEXT, per_day: s.feedback.perAddress, files: feedbackFiles.limits() },
             progress: true, // (L27: a running job says how far it is)
+            refusals: true, // (L38c: the app says what it refused alone, POST /refused)
             seconds: { start: s.speed.startS, homr_page: s.speed.homrPageS, audiveris_page: s.speed.audiverisPageS,
                 transkun_per_audio_second: s.speed.transkunFactor, mt3_per_audio_second: s.speed.mt3Factor,
                 basicpitch_per_audio_second: s.speed.basicpitchFactor },
@@ -533,6 +535,16 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
                 totals.refused(e instanceof ServiceError ? e.code : undefined, e.format);
                 throw e;
             });
+        }
+        // (L38c: sent as plain text, with no question before it; what it says only picks from lists, so it needs no type)
+        if (url.pathname === '/refused' && req.method === 'POST') {
+            const body = await readBody(req, 200);
+            let said;
+            try { said = JSON.parse(body.toString('utf8')); } catch { said = null; }
+            if (typeof said?.code !== 'string') throw new ServiceError(400, 'bad_request', 'Say which refusal.');
+            totals.refusedByApp(said.code, said.format, keyOf(who.address));
+            res.writeHead(204, headers(req));
+            return res.end();
         }
         if (url.pathname === '/feedback' && req.method === 'POST') {
             const key = keyOf(who.address);

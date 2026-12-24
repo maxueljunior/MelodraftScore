@@ -4,7 +4,7 @@
 // languages. The dialog itself is tested in the browser (tests/e2e/leve.spec.ts).
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_LIMITS, HERE_TIMES, SERVICE_TIMES, baseName, categoryOf, checkFiles, feedbackFilesOf, hereSeconds, limitsFrom, pdfPagesGuess, progressOf, serviceSeconds, shareOf, staffOf, stepsOf, tellsProgress, todayFrom,
+  DEFAULT_LIMITS, HERE_TIMES, SERVICE_TIMES, baseName, categoryOf, checkFiles, countsRefusals, feedbackFilesOf, refusedOf, unsupported, hereSeconds, limitsFrom, pdfPagesGuess, progressOf, serviceSeconds, shareOf, staffOf, stepsOf, tellsProgress, todayFrom,
   whereToConvert, type Going, type WhereFacts, isHeic, pagesLeftOut, pagesMisread, photoName } from '../../leve/src/convertRules';
 import { CONVERT_TEXTS } from '../../leve/src/convertTexts';
 import { pageScale } from '../../leve/src/homrTypes';
@@ -253,5 +253,30 @@ describe('photos of pages (item L23r)', () => {
     expect(pagesMisread(score(page(0, 999, 999, 615)))).toEqual([]);
     expect(pagesMisread(score(page(0, 999, 300, 615)))).toEqual([0]);
     expect(pagesMisread(score(page(0, 999, 980), page(1, 700, 800)))).toEqual([1]);
+  });
+});
+
+describe('what the app says of a file it refused alone (item L38c)', () => {
+  const said = (files: { name: string; size: number }[], limits = DEFAULT_LIMITS) => {
+    const checked = checkFiles(files, limits);
+    if (!('refused' in checked)) throw new Error('not refused');
+    return refusedOf(checked, files);
+  };
+
+  it('is one of the service’s codes, and of a format not taken only an ending of its list', () => {
+    expect(said([f('a.pdf'), f('Carta da Maria.DOCX')])).toEqual({ code: 'unsupported_format', format: 'docx' });
+    expect(said([f('nome.segredo')])).toEqual({ code: 'unsupported_format', format: 'outra' });
+    expect(unsupported('IMG_1.HEIC')).toEqual({ code: 'unsupported_format', format: 'heic' });
+    expect(said([f('a.pdf'), f('b.png')])).toEqual({ code: 'mixed_file_types' });
+    expect(said([f('a.pdf'), f('b.pdf')])).toEqual({ code: 'multiple_pdf_files' });
+    expect(said([f('a.mp3'), f('b.mp3')])).toEqual({ code: 'too_many_audio_files' });
+    expect(said(Array.from({ length: 11 }, (_, i) => f(`${i}.png`)))).toEqual({ code: 'too_many_images' });
+    expect(said([f('a.pdf', 76 * MiB)])).toEqual({ code: 'file_too_large' });
+    expect(said([f('a.wav', 51 * MiB)])).toEqual({ code: 'audio_file_too_large' });
+    expect(said([f('a.png', 76 * MiB)])).toEqual({ code: 'combined_image_too_large' });
+  });
+
+  it('is sent only to a service that counts it', () => {
+    expect([{ refusals: true }, { refusals: 'yes' }, {}, null].map(countsRefusals)).toEqual([true, false, false, false]);
   });
 });
