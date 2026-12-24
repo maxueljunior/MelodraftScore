@@ -116,6 +116,13 @@ const HOSTINGER_PRIVACY = 'https://www.hostinger.com/legal/privacy-policy';
           </div>
         </section>
 
+        <section class="entry" aria-labelledby="pv-support">
+          <h2 class="entry__heading" id="pv-support">{pv.support.heading}</h2>
+          <div class="entry__body">
+            {pv.support.body.map((p) => <p><NoBreak text={p} /></p>)}
+          </div>
+        </section>
+
         <section class="entry" aria-labelledby="pv-delivery">
           <h2 class="entry__heading" id="pv-delivery">{pv.delivery.heading}</h2>
           <div class="entry__body">

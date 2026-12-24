@@ -1,6 +1,6 @@
 // Screenshots of every language at 1440, 1366 (a laptop window), 1024 x 768 (a tablet on its side), 820 and 390 px, with checks for text that does not fit (docs/LANDING.md, tasks
 // L8 and L9). Expects `npm run preview` (port 4321) running in landing/. Run from the repository root:
-//   node landing/scripts/shots-i18n.mjs [base url] [out dir] [locale,locale,...]
+//   node landing/scripts/shots-i18n.mjs [base url] [out dir] [locale,locale,... or ""] [width,width,...]
 // Writes <locale>-<page>-<viewport>-top.png (the first screen) and -full.png (the whole page), and prints, per
 // page: horizontal overflow of the page, boxes whose text runs out of them, text on the cover that overlaps other
 // text, and sticker lines wider than the sticker. Exits 1 if anything was found.
@@ -12,7 +12,8 @@ import { inspect } from './inspect-page.mjs';
 
 const base = process.argv[2] ?? 'http://localhost:4321';
 const out = resolve(process.argv[3] ?? '.impeccable/review/l8');
-const only = process.argv[4]?.split(',');
+const only = process.argv[4] ? process.argv[4].split(',') : undefined;
+const widths = process.argv[5]?.split(',');
 mkdirSync(out, { recursive: true });
 
 const LOCALES = (only ?? ['en', 'pt-br', 'es', 'fr', 'de', 'ja', 'zh-cn']).map((l) => ({ l, prefix: l === 'en' ? '/' : `/${l}/` }));
@@ -33,7 +34,7 @@ const VIEWPORTS = [
   { name: '1024', width: 1024, height: 768, hasTouch: true },
   { name: '820', width: 820, height: 1180, hasTouch: true },
   { name: '390', width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
-];
+].filter((viewport) => !widths || widths.includes(viewport.name));
 
 // The checks run in the page (inspect-page.mjs, shared with shots-zoom.mjs).
 

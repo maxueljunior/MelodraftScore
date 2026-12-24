@@ -1,0 +1,381 @@
+---
+// The support by Pix (task L67, mockups approved on 2026-12-24): an insert of card stock with its cobalt spine, between the
+// Convert file insert and the obi, only in the languages src/support.ts has (Portuguese, Brazil). Left, why and what the
+// money pays; right, a slip with the QR and the button that copies the code (scripts/pix.ts). The button is ink: tangerine
+// is only for opening the app. The code and its QR are ready-made: no library, no request, no amount.
+import { PIX_CODE, PIX_KEY, PIX_QR, SUPPORT_ID, type SupportText } from '../support';
+
+interface Props {
+  text: SupportText;
+}
+
+const { text } = Astro.props;
+---
+
+<section class="support" id={SUPPORT_ID} aria-labelledby="support-heading">
+  <div class="support__card">
+    <p class="support__spine" aria-hidden="true">
+      <span>{text.spine}</span>
+      <span>Pix</span>
+    </p>
+
+    <div class="support__inner">
+      <div>
+        <h2 class="support__heading" id="support-heading">{text.heading}</h2>
+        <p class="support__lead">{text.lead}</p>
+        <p class="support__body">{text.body}</p>
+        <ul class="support__costs">
+          {text.costs.map((cost) => (
+            <li>
+              <span class="support__cost">{cost.title}</span>
+              <span class="support__detail">{cost.detail}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div
+        class="pix"
+        data-pix
+        data-copy={text.pix.copy}
+        data-copied={text.pix.copied}
+        data-next={text.pix.next}
+        data-failed={text.pix.failed}
+      >
+        <h3 class="pix__heading">{text.pix.heading}</h3>
+        <p class="pix__how pix__how--scan">{text.pix.scan}</p>
+        <p class="pix__how pix__how--paste">{text.pix.paste}</p>
+        <svg class="pix__qr" viewBox={`0 0 ${PIX_QR.size} ${PIX_QR.size}`} shape-rendering="crispEdges" role="img" aria-label={text.pix.qrAlt}>
+          <path d={PIX_QR.path} />
+        </svg>
+        <div class="pix__do">
+          <button class="pix__copy" type="button" data-pix-copy>
+            <svg class="pix__check" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M2.5 8.6 6.2 12.2 13.5 4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" />
+            </svg>
+            <span data-pix-label>{text.pix.copy}</span>
+          </button>
+          <p class="pix__status" role="status" data-pix-status />
+          <p class="pix__code" data-pix-code>{PIX_CODE}</p>
+          <p class="pix__key">{PIX_KEY}</p>
+          <p class="pix__payee">{text.pix.payee}</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import '../scripts/pix';
+</script>
+
+<style>
+  .support {
+    position: relative;
+    /* Over the obi's band below, whose tilt reaches up. */
+    z-index: 2;
+    padding: clamp(40px, 6vw, 88px) clamp(12px, 4vw, 56px) clamp(64px, 8vw, 120px);
+    background: var(--paper);
+  }
+
+  /* Reached by its link: the Convert file insert above is laid out for real first (it holds an estimated height until it is
+     near the screen), or its true height would then move this one off the top. */
+  :global(.convert:has(+ .support:target) .convert__inner) {
+    content-visibility: visible;
+  }
+
+  /* The construction of the Convert file insert: card stock on the paper, a cobalt spine at its left edge. */
+  .support__card {
+    display: grid;
+    grid-template-columns: clamp(44px, 4.4vw, 64px) minmax(0, 1fr);
+    max-width: 1328px;
+    margin: 0 auto;
+    background: var(--card);
+    box-shadow:
+      0 24px 48px rgb(13 17 32 / 0.18),
+      0 2px 6px rgb(13 17 32 / 0.12);
+  }
+
+  .support__spine {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 32px;
+    padding: 32px 0;
+    background: var(--jacket);
+    color: var(--on-jacket);
+    writing-mode: vertical-rl;
+    text-orientation: sideways;
+    rotate: 180deg;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .support__spine span {
+    display: block;
+    padding-inline: calc((clamp(44px, 4.4vw, 64px) - 1.2em) / 2);
+  }
+
+  .support__inner {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+    gap: clamp(32px, 5vw, 80px);
+    align-items: start;
+    min-width: 0;
+    padding: clamp(36px, 5vw, 72px) clamp(20px, 4.6vw, 72px);
+  }
+
+  .support__heading {
+    font-size: clamp(48px, 6vw, 86px);
+    line-height: 0.98;
+    font-weight: 900;
+    font-stretch: 62%;
+    letter-spacing: -0.01em;
+    text-transform: uppercase;
+    text-wrap: balance;
+  }
+
+  .support__lead {
+    margin-top: clamp(18px, 2vw, 24px);
+    max-width: 34ch;
+    font-size: clamp(20px, 1.9vw, 26px);
+    line-height: 1.2;
+    font-weight: 700;
+    font-stretch: 84%;
+    color: var(--jacket);
+  }
+
+  .support__body {
+    margin-top: 16px;
+    max-width: 62ch;
+  }
+
+  /* What the money pays, ruled like a track list. */
+  .support__costs {
+    margin-top: clamp(28px, 3vw, 36px);
+    border-top: 2px solid var(--ink);
+  }
+
+  .support__costs li {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 4px 24px;
+    align-items: baseline;
+    padding: 14px 0 15px;
+    border-bottom: 1px solid rgb(13 17 32 / 0.22);
+  }
+
+  .support__cost {
+    font-size: clamp(20px, 1.6vw, 23px);
+    line-height: 1.15;
+    font-weight: 800;
+    font-stretch: 78%;
+  }
+
+  .support__detail {
+    font-size: 16px;
+    line-height: 1.45;
+  }
+
+  /* ---------- The slip: white, as the QR needs, lying on the card ---------- */
+  .pix {
+    padding: 24px;
+    background: #fff;
+    box-shadow: 0 14px 28px rgb(13 17 32 / 0.22);
+  }
+
+  .pix__heading {
+    font-size: 28px;
+    line-height: 1;
+    font-weight: 900;
+    font-stretch: 62%;
+    text-transform: uppercase;
+  }
+
+  .pix__how {
+    margin-top: 8px;
+    font-size: 15px;
+    line-height: 1.45;
+  }
+
+  .pix__how--paste {
+    display: none;
+  }
+
+  .pix__qr {
+    width: 100%;
+    height: auto;
+    margin: 20px 0 24px;
+    fill: none;
+    stroke: var(--ink);
+  }
+
+  .pix__copy {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    padding: 8px 16px;
+    border: 0;
+    background: var(--ink);
+    color: #fff;
+    font: inherit;
+    font-size: 17px;
+    line-height: 1.2;
+    font-weight: 800;
+    font-stretch: 84%;
+    cursor: pointer;
+    transition: background-color 0.3s var(--ease-card);
+  }
+
+  @media (hover: hover) {
+    .pix__copy:hover {
+      background: var(--jacket-deep);
+    }
+  }
+
+  .pix__copy:active {
+    background: var(--jacket);
+  }
+
+  .pix__check {
+    display: none;
+    flex: none;
+  }
+
+  .pix[data-done] .pix__check {
+    display: block;
+  }
+
+  .pix__status {
+    font-size: 15px;
+    line-height: 1.45;
+    font-weight: 700;
+    color: var(--jacket);
+  }
+
+  .pix__status:not(:empty) {
+    margin-top: 12px;
+  }
+
+  /* The code itself: only where the button cannot copy it (the browser refused, or runs no script). */
+  .pix__code {
+    display: none;
+    margin-top: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--ink);
+    font-size: 14px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    text-wrap: wrap;
+    user-select: all;
+    -webkit-user-select: all;
+  }
+
+  .pix[data-refused] .pix__code {
+    display: block;
+  }
+
+  @media (scripting: none) {
+    .pix__code {
+      display: block;
+    }
+
+    .pix__copy {
+      display: none;
+    }
+  }
+
+  .pix__key {
+    margin-top: 14px;
+    font-size: 15px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  .pix__payee {
+    margin-top: 2px;
+    font-size: 15px;
+    line-height: 1.45;
+  }
+
+  /* A tablet held upright: the slip goes under the reasons, its QR beside the button. */
+  @media (max-width: 860px) {
+    .support__inner {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .pix {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) clamp(180px, 30vw, 240px);
+      grid-template-rows: auto auto 1fr;
+      column-gap: 32px;
+    }
+
+    .pix__qr {
+      grid-column: 2;
+      grid-row: 1 / -1;
+      margin: 0;
+    }
+
+    .pix__heading,
+    .pix__how,
+    .pix__do {
+      grid-column: 1;
+    }
+
+    .pix__do {
+      margin-top: 18px;
+    }
+  }
+
+  /* A phone cannot scan its own screen: no QR, the button is the way. The spine runs across the top. */
+  @media (max-width: 560px) {
+    .support__card {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .support__spine {
+      writing-mode: horizontal-tb;
+      rotate: none;
+      padding: 12px 20px;
+    }
+
+    .support__spine span {
+      padding-inline: 0;
+    }
+
+    .support__spine span:nth-child(2) {
+      display: none;
+    }
+
+    .support__costs li {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .pix {
+      display: block;
+    }
+
+    .pix__qr,
+    .pix__how--scan {
+      display: none;
+    }
+
+    .pix__how--paste {
+      display: block;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pix__copy {
+      transition: none;
+    }
+  }
+</style>

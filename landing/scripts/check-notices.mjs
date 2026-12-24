@@ -7,11 +7,14 @@
 // The home page and the open-source page must carry all five; the footer of every page too. Both also carry the
 // line on what the browser leaves out (Muse Sounds, VST, Muse Hub, the accounts: user decision of 2026-11-15).
 // The guide pages (task L40) carry them in the footer, link the app, and name MuseScore in no title, heading or address.
+// The support by Pix (task L67) is on the Portuguese (Brazil) page only: its code there is the one of src/support.ts, with a
+// right checksum, and the QR printed beside it reads back as that code; the other languages have none of it.
 // Run after `npm run build`, with the same PUBLIC_APP_URL and PUBLIC_SOURCE_URL: `npm run check:notices`.
 // With --online it also asks for the source address and the license page and expects 200.
 import { readFileSync, existsSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import jsqr from 'jsqr';
 
 // The dictionaries are TypeScript with extensionless imports: Node strips the types, this adds the extension.
 registerHooks({
@@ -31,6 +34,8 @@ const SOURCE_URL = (process.env.PUBLIC_SOURCE_URL || 'https://github.com/maxuelj
 const GPL_URL = 'https://www.gnu.org/licenses/gpl-3.0.html';
 const { CONTACT_NAME, CONTACT_EMAIL } = await import('../src/contact.ts');
 const { COOKIES_UPDATED, PRIVACY_UPDATED } = await import('../src/cookies.ts');
+
+const { PIX_CODE, PIX_KEY, PIX_QR, SUPPORT, SUPPORT_ID } = await import('../src/support.ts');
 
 // The option of the app that sends the file after "Bad", as the app writes it: the privacy page names it (task L66).
 const { CONVERT_TEXTS } = await import('../../leve/src/convertTexts.ts');
@@ -73,7 +78,36 @@ function expect(where, point, page, strings, hrefs = []) {
   for (const h of hrefs) if (!page.hrefs.includes(h)) problems.push(`${where}, point ${point}: no link to ${h}`);
 }
 
-const seen = { home: 0, openSource: 0, guides: 0, footer: 0 };
+/** The checksum a Pix code ends with: CRC-16/CCITT-FALSE of all that comes before it. */
+function pixChecksum(code) {
+  let crc = 0xffff;
+  for (const char of code.slice(0, -4)) {
+    crc ^= char.charCodeAt(0) << 8;
+    for (let i = 0; i < 8; i++) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+  }
+  return crc.toString(16).toUpperCase().padStart(4, '0');
+}
+
+/** What a phone reads in the QR: the page's path drawn 4 pixels a module on white, with the quiet zone the slip gives it. */
+function readQr(path) {
+  const [scale, quiet] = [4, 4];
+  const side = (PIX_QR.size + 2 * quiet) * scale;
+  const pixels = new Uint8ClampedArray(side * side * 4).fill(255);
+  let x = 0;
+  let y = 0;
+  for (const [, command, a, , b] of path.matchAll(/([Mmh])(-?[\d.]+)( (-?[\d.]+))?/g)) {
+    if (command === 'M') [x, y] = [Number(a), Math.floor(Number(b))];
+    else if (command === 'm') x += Number(a);
+    else {
+      for (let py = (y + quiet) * scale; py < (y + quiet + 1) * scale; py++)
+        for (let px = (x + quiet) * scale; px < (x + quiet + Number(a)) * scale; px++) pixels.fill(0, (py * side + px) * 4, (py * side + px) * 4 + 3);
+      x += Number(a);
+    }
+  }
+  return (jsqr.default ?? jsqr)(pixels, side, side)?.data;
+}
+
+const seen = { support: 0, home: 0, openSource: 0, guides: 0, footer: 0 };
 for (const locale of LOCALES) {
   const d = t(locale);
   const footer = (where, page) => {
@@ -105,6 +139,20 @@ for (const locale of LOCALES) {
     noNameInTitleOrImages(where, page);
     footer(where, page);
     seen.home++;
+
+    const support = SUPPORT[locale];
+    const link = `${where}#${SUPPORT_ID}`;
+    if (support) {
+      expect(where, 'support', page, [support.heading, support.lead, support.body, support.pix.payee, PIX_KEY, PIX_CODE], [link]);
+      for (const cost of support.costs) expect(where, 'support', page, [cost.title, cost.detail]);
+      if (pixChecksum(PIX_CODE) !== PIX_CODE.slice(-4)) problems.push(`${where}, support: the Pix code's checksum is ${pixChecksum(PIX_CODE)}`);
+      const read = readQr(page.html.match(/<svg class="pix__qr[\s\S]*?\bd="([^"]+)"/)?.[1] ?? '');
+      if (read !== PIX_CODE) problems.push(`${where}, support: the QR reads "${read}"`);
+      for (const other of ['openSource', 'privacy', 'cookies'])
+        if (!load(localePath(locale, other)).hrefs.includes(link)) problems.push(`${localePath(locale, other)}: no link to ${link}`);
+      seen.support++;
+    } else if (page.html.includes('data-pix') || page.html.includes(PIX_CODE) || page.hrefs.some((href) => href.endsWith(`#${SUPPORT_ID}`)))
+      problems.push(`${where}: the support by Pix, which this language does not have`);
   }
 
   // The open-source page: one entry per point.
@@ -132,6 +180,7 @@ for (const locale of LOCALES) {
     footer(where, page);
     expect(where + ' contact', '-', page, [d.privacy.contact.body, CONTACT_NAME, CONTACT_EMAIL], [`mailto:${CONTACT_EMAIL}`]);
     expect(where + ' convert', '-', page, [...d.privacy.convert.body, SEND_FILE_TOO[locale]]);
+    expect(where + ' support', '-', page, [d.privacy.support.heading, ...d.privacy.support.body]);
     if (!page.html.includes(`<time datetime="${PRIVACY_UPDATED}"`)) problems.push(`${where}: no date of the last update`);
   }
 
@@ -195,5 +244,5 @@ if (problems.length) {
 }
 console.log(
   `notices OK: the five points on ${seen.home} home pages and ${seen.openSource} open-source pages, ${seen.guides} guide pages, ` +
-    `and in the footer of ${seen.footer} pages (source link: ${SOURCE_URL})`,
+    `and in the footer of ${seen.footer} pages; the support by Pix on ${seen.support} home page, its QR read back (source link: ${SOURCE_URL})`,
 );

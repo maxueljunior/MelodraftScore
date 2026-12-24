@@ -9,7 +9,9 @@ import SiteNav from '../../components/SiteNav.astro';
 import NoBreak from '../../components/NoBreak.astro';
 import Supporters from '../../components/Supporters.astro';
 import Convert from '../../components/Convert.astro';
+import Support from '../../components/Support.astro';
 import { APP_URL, SOURCE_URL } from '../../config';
+import { SUPPORT } from '../../support';
 import { GUIDE_KEYS, localePath, localeStaticPaths, stickerNoteParts, t, type Locale } from '../../i18n';
 import appScore from '../../assets/proof/app-score.png';
 import playbackPoster from '../../assets/proof/app-playback-poster.png';
@@ -32,6 +34,7 @@ interface Props {
 const { locale } = Astro.props;
 const dict = t(locale);
 const home = dict.home;
+const support = SUPPORT[locale];
 
 // The app's own engraving of the first bars, printed huge on the cover in the darker cobalt.
 const engraving = engravingRaw.replace(/<\?xml[^>]*>\s*/, '').replace(/<!--[\s\S]*?-->\s*/g, '');
@@ -218,6 +221,9 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
       <span class="sticker__note">{convertNote.map((part, i) => (i % 2 ? part : <span class="nowrap">{part}</span>))}</span>
     </a>
   </Convert>
+
+  {/* The support by Pix (task L67): an insert only the Portuguese (Brazil) page has. */}
+  {support && <Support text={support} />}
 
   {/* The back of the jacket: a card of its own, with a spine, a catalogue block, the two sides, the liner
       notes, and the sticker stamped again across its bottom edge. */}
@@ -542,7 +548,20 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     .sleeve__compact:is(:lang(fr), :lang(ja)) { display: block; }
   }
 
-  @container sleeve-nav (width < 479px) {
+  /* Portuguese has a fourth link, the support by Pix (task L67): the gaps are what its paper leaves, 18px at least, and
+     under 508px its type comes down a pixel, so 1366 x 768 keeps the full menu. */
+  .sleeve__nav :global(.site-nav__list:lang(pt)) {
+    gap: clamp(18px, (100cqi - 435px) / 4, 34px);
+  }
+
+  @container sleeve-nav (width < 508px) {
+    .sleeve__nav :global(.site-nav__list:lang(pt)) {
+      gap: clamp(18px, (100cqi - 409px) / 4, 34px);
+      font-size: 15px;
+    }
+  }
+
+  @container sleeve-nav (width < 482px) {
     .sleeve__full:lang(pt) { display: none; }
     .sleeve__compact:lang(pt) { display: block; }
   }

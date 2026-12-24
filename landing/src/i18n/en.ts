@@ -616,7 +616,7 @@ const en = {
       heading: 'If you accept',
       body: [
         'This website loads Google Analytics 4, a service of Google. It records the pages you open here and when, the clicks that open the app, the site that sent you, your language, the kind of device and browser, the screen size, and an approximate location (country and city) that Google works out from your IP address. Google Analytics does not log or store IP addresses.',
-        'The app loads it too. There it records that the app was opened, when and for how long, and which of its functions are used: a new score, the format of a score opened or exported (such as PDF or MusicXML), Play, a built-in plugin by its name, the guide started and finished, and the conversion of a file into a score: that it started, finished or failed, with only the kind of file (image, PDF, audio file or tab recording; piano or not), where it was done (the conversion service or the browser), the reason for a failure, from a fixed list (such as service full or no music found), and the Good or Bad you give the result. It sends the same details about your device, language and location. Nothing about your scores or the files you convert is sent to Google: not their names, not their titles, not what is in them.',
+        'The app loads it too. There it records that the app was opened, when and for how long, and which of its functions are used: a new score, the format of a score opened or exported (such as PDF or MusicXML), Play, a built-in plugin by its name, the guide started and finished, and the conversion of a file into a score: that it started, finished or failed, with only the kind of file (image, PDF, audio file or tab recording; piano or not), where it was done (the conversion service or the browser), the reason for a failure, from a fixed list (such as service full or no music found), and the Good or Bad you give the result. In Portuguese (Brazil), it also records that the page about supporting Melodraft was opened and from where (support_open) and that the Pix code was copied (support_copy); not whether you paid, which the app does not know. It sends the same details about your device, language and location. Nothing about your scores or the files you convert is sent to Google: not their names, not their titles, not what is in them.',
         'Advertising is off: Google signals and ad personalization are switched off, and no consent for advertising is given. The numbers only show how many people visit, which pages they read, how many use the app and which of its functions.',
       ],
       google: 'How Google uses information from sites that use its services',
@@ -650,6 +650,14 @@ const en = {
     },
     // Who the pages come through (Cloudflare Pages, since the move of task L57; the app always did; the conversion
     // service too, since L23c of docs/LEVE.md).
+    // The support by Pix (task L67): offered only in pt-br (src/support.ts, and the app's L39), but every language says so.
+    support: {
+      heading: 'Supporting with a Pix',
+      body: [
+        'Only in Portuguese (Brazil), the home page and the app let you support Melodraft with a Pix, the instant payment of Brazil’s banks. The Pix happens in your bank: here there is only a ready-made code to copy or scan. This website and the app ask you nothing for it, do not see the payment and do not know who paid.',
+        'As with every Pix, the person responsible for this website receives your name and the amount, and whatever else the bank shows on the receipt, such as part of your tax number (CPF) and the message you may write. None of that passes through this website or the app.',
+      ],
+    },
     delivery: {
       heading: 'How it reaches you',
       body: [
@@ -746,7 +754,7 @@ const en = {
     },
     app: {
       heading: 'What the app keeps',
-      body: 'The app opens at app.melodraft.com. If you accept, it uses Google Analytics to count visits and which of its functions are used (a new score, the format of a score opened or exported, Play, a plugin, the guide, the conversion of a file, how it ended and the Good or Bad given to it); if you decline, it loads nothing from Google. Either way, nothing about your scores is sent to Google. Convert file sends the file you choose and the day’s number described below to Melodraft’s conversion service, which deletes the file once converted. If you answer Bad to the result, the app can also send the comment you write and, only if you choose to, the file and the score: the privacy page says more. To do its work, the app keeps these things in your browser, on your device, and, apart from that number, sends none of them anywhere:',
+      body: 'The app opens at app.melodraft.com. If you accept, it uses Google Analytics to count visits and which of its functions are used (a new score, the format of a score opened or exported, Play, a plugin, the guide, the page about supporting, the Pix code copied, the conversion of a file, how it ended and the Good or Bad given to it); if you decline, it loads nothing from Google. Either way, nothing about your scores is sent to Google. Convert file sends the file you choose and the day’s number described below to Melodraft’s conversion service, which deletes the file once converted. If you answer Bad to the result, the app can also send the comment you write and, only if you choose to, the file and the score: the privacy page says more. To do its work, the app keeps these things in your browser, on your device, and, apart from that number, sends none of them anywhere:',
       items: [
         'The last 10 scores you opened or saved, and any you brought from the app’s old address: a copy of each file and a small picture of its first page.',
         'A copy of a score with unsaved changes, every 5 minutes unless you change that in Preferences. It goes when you save or close the score.',
@@ -755,6 +763,7 @@ const en = {
         'The sounds, so that they are not downloaded again.',
         'In Chrome and Edge on a computer, the converter for photos and PDFs, if it was downloaded to convert one there, so that it is not downloaded again.',
         'A random number, replaced each day, made when you convert a file. It goes with the file to the conversion service, only to limit how many conversions each device makes in a day.',
+        'In the app in Portuguese (Brazil), that you closed the strip about supporting Melodraft, so that it does not come back, and the day you answered “Agora não” (not now) to the same request after a conversion, so that it stays away for 90 days.',
       ],
       after: 'They stay until you delete them or your browser does: Safari may clear them after 7 days of use without a visit. Keep the scores that matter as files on your device. “Clear recent files”, in the app’s File menu, deletes the recent scores. The next section says how to delete everything.',
     },

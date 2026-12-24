@@ -594,7 +594,7 @@ export default {
       heading: 'Si aceptas',
       body: [
         'Este sitio carga Google Analytics 4, un servicio de Google. Registra las páginas que abres aquí y cuándo, los clics que abren la aplicación, el sitio que te trajo, tu idioma, el tipo de dispositivo y de navegador, el tamaño de la pantalla, y una ubicación aproximada (país y ciudad) que Google deduce de tu dirección IP. Google Analytics no registra ni guarda direcciones IP.',
-        'La aplicación también lo carga. Allí registra que la aplicación se abrió, cuándo y durante cuánto tiempo, y qué funciones se usan: una partitura nueva, el formato de una partitura abierta o exportada (como PDF o MusicXML), Reproducir, un complemento incluido por su nombre, la guía empezada y terminada, y la conversión de un archivo en partitura: que empezó, terminó o falló, solo con el tipo de archivo (imagen, PDF, archivo de audio o grabación de una pestaña; piano o no), dónde se hizo (en el servicio de conversión o en el navegador), el motivo del fallo, de una lista fija (como servicio lleno o ninguna música encontrada), y el Bien o Mal que le des al resultado. Van también los mismos datos de dispositivo, idioma y ubicación. No se envía a Google nada de tus partituras ni de los archivos que conviertes: ni su nombre, ni su título, ni su contenido.',
+        'La aplicación también lo carga. Allí registra que la aplicación se abrió, cuándo y durante cuánto tiempo, y qué funciones se usan: una partitura nueva, el formato de una partitura abierta o exportada (como PDF o MusicXML), Reproducir, un complemento incluido por su nombre, la guía empezada y terminada, y la conversión de un archivo en partitura: que empezó, terminó o falló, solo con el tipo de archivo (imagen, PDF, archivo de audio o grabación de una pestaña; piano o no), dónde se hizo (en el servicio de conversión o en el navegador), el motivo del fallo, de una lista fija (como servicio lleno o ninguna música encontrada), y el Bien o Mal que le des al resultado. En portugués de Brasil, registra también que se abrió la página de apoyo y desde dónde (support_open) y que se copió el código Pix (support_copy); no si pagaste, algo que la aplicación no sabe. Van también los mismos datos de dispositivo, idioma y ubicación. No se envía a Google nada de tus partituras ni de los archivos que conviertes: ni su nombre, ni su título, ni su contenido.',
         'La publicidad está desactivada: Google signals y la personalización de anuncios están apagados, y no se da ningún consentimiento para anuncios. Las cifras solo muestran cuántas personas visitan, qué páginas leen, cuántas usan la aplicación y qué funciones de ella.',
       ],
       google: 'Cómo usa Google la información de los sitios que utilizan sus servicios',
@@ -622,6 +622,13 @@ export default {
         'El archivo y la partitura se borran en un máximo de 90 días; el texto, en su propio plazo, indicado arriba. Para que se borre todo antes, escribe a la dirección de contacto de esta página con el código que la aplicación muestra tras el envío. Sin el código no sabemos qué archivos son los tuyos, porque no registramos quién los envió. El servidor hace además copias de seguridad automáticas: después de que algo se borra de él, al acabar su plazo o porque lo pediste, esas copias pueden conservarlo hasta tres semanas más.',
       ],
       host: 'Política de privacidad de Hostinger',
+    },
+    support: {
+      heading: 'Apoyar con un Pix',
+      body: [
+        'Solo en portugués de Brasil, la página de inicio y la aplicación te permiten apoyar a Melodraft con un Pix, el pago instantáneo de los bancos de Brasil. El Pix ocurre en tu banco: aquí solo hay un código ya hecho, para copiarlo o leerlo con la cámara. Este sitio y la aplicación no te piden ningún dato para eso, no ven el pago y no saben quién pagó.',
+        'Como en todo Pix, la persona responsable de este sitio recibe tu nombre y el importe, y lo que el banco muestre además en el comprobante, como parte de tu número fiscal (CPF) y el mensaje que escribas. Nada de eso pasa por este sitio ni por la aplicación.',
+      ],
     },
     delivery: {
       heading: 'Cómo te llega el sitio',
@@ -715,7 +722,7 @@ export default {
     },
     app: {
       heading: 'Qué guarda la aplicación',
-      body: 'La aplicación se abre en app.melodraft.com. Si aceptas, usa Google Analytics para contar las visitas y qué funciones se usan (una partitura nueva, el formato de una partitura abierta o exportada, Reproducir, un complemento, la guía, la conversión de un archivo, cómo terminó y el Bien o Mal que se le da); si rechazas, no carga nada de Google. En los dos casos, no se envía a Google nada de tus partituras. Convert file envía el archivo que eliges y el número del día descrito abajo al servicio de conversión de Melodraft, que borra el archivo una vez convertido. Si respondes Mal al resultado, la aplicación también puede enviar el comentario que escribas y, solo si tú lo eliges, el archivo y la partitura: la página de privacidad dice más. Para funcionar, la aplicación guarda estas cosas en tu navegador, en tu dispositivo, y, salvo ese número, no envía ninguna a ninguna parte:',
+      body: 'La aplicación se abre en app.melodraft.com. Si aceptas, usa Google Analytics para contar las visitas y qué funciones se usan (una partitura nueva, el formato de una partitura abierta o exportada, Reproducir, un complemento, la guía, la página de apoyo, el código Pix copiado, la conversión de un archivo, cómo terminó y el Bien o Mal que se le da); si rechazas, no carga nada de Google. En los dos casos, no se envía a Google nada de tus partituras. Convert file envía el archivo que eliges y el número del día descrito abajo al servicio de conversión de Melodraft, que borra el archivo una vez convertido. Si respondes Mal al resultado, la aplicación también puede enviar el comentario que escribas y, solo si tú lo eliges, el archivo y la partitura: la página de privacidad dice más. Para funcionar, la aplicación guarda estas cosas en tu navegador, en tu dispositivo, y, salvo ese número, no envía ninguna a ninguna parte:',
       items: [
         'Las últimas 10 partituras que abriste o guardaste, y las que trajiste de la dirección antigua de la aplicación: una copia de cada archivo y una imagen pequeña de su primera página.',
         'Una copia de la partitura con cambios sin guardar, cada 5 minutos, salvo que lo cambies en Preferencias. Desaparece cuando guardas o cierras la partitura.',
@@ -724,6 +731,7 @@ export default {
         'Los sonidos, para no descargarlos otra vez.',
         'En Chrome y Edge en un ordenador, el conversor de fotos y PDF, si se descargó para convertir uno allí, para no descargarlo otra vez.',
         'Un número sorteado, que cambia cada día, creado cuando conviertes un archivo. Va con el archivo al servicio de conversión, solo para limitar cuántas conversiones hace cada dispositivo al día.',
+        'En la aplicación en portugués de Brasil, que cerraste la franja de apoyo a Melodraft, para que no vuelva, y el día en que respondiste «Agora não» (ahora no) a la misma petición después de una conversión, para que no aparezca durante 90 días.',
       ],
       after: 'Todo se queda hasta que lo borres tú o tu navegador: Safari puede limpiarlo tras 7 días de uso sin visitas. Guarda las partituras importantes como archivos en tu dispositivo. «Borrar archivos recientes», en el menú Archivo de la aplicación, borra las partituras recientes. La sección siguiente dice cómo borrarlo todo.',
     },

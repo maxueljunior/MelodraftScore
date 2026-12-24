@@ -57,7 +57,7 @@ for (const c of CASES) {
       const keyEscaped = { open: await open(), focus: await focusOnSummary() };
       // 3. Opened, then a click or a tap outside it (on the paper, or the jacket on a phone).
       await press();
-      const point = c.name === '1440' ? { x: 1300, y: 880 } : { x: 120, y: page ? 700 : 300 };
+      const point = c.name === '1440' ? { x: 1300, y: 880 } : { x: 40, y: page ? 700 : 300 };
       if (touch) await p.touchscreen.tap(point.x, point.y);
       else await p.mouse.click(point.x, point.y);
       await p.waitForTimeout(200);
