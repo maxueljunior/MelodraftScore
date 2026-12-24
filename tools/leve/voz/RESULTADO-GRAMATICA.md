@@ -246,6 +246,25 @@ O reconhecedor volta do disco em 1,8 s (leve) e 4,3 s (completo); o microfone ab
 
 **Continua assim:** "não, era fá, sol lá" de um fôlego corrige o fá e perde o resto. É preciso uma pausa depois da correção.
 
+### Cada pauta no seu lugar, e ir a um instrumento (L26g, 24/12/2026)
+
+**O defeito** (achado pelo usuário): ao trocar de mão, de voz ou de instrumento, a escrita ia para o tempo da última nota, na outra pauta, e a nota seguinte apagava uma já escrita. Agora cada pauta e cada voz lembra onde parou, e a que está vazia começa onde o trecho começou. "Vai para o compasso 9" e um clique mudam esse começo para todas. Se a pauta, o instrumento ou o compasso não existe, a faixa diz isso e nada se move.
+
+Outros dois jeitos de perder notas, achados no caminho: no último compasso da partitura a nota nova apagava a anterior (agora nasce um compasso); e numa pauta de bateria a faixa dizia "Escrito: dó, ré, mi" sem escrever nada (agora diz que percussão não se escreve pelo nome das notas).
+
+**Nomes de instrumento.** Certo quer dizer: foi para o lugar pedido e escreveu as notas ditas junto. Vozes sintéticas, som limpo.
+
+| Vozes | Português | Inglês |
+|---|---|---|
+| Nunca usadas em ajuste (2 por idioma, 34 frases cada) | **67 de 68** | **65 de 68** |
+| Usadas para ajustar as grafias (2 por idioma, 28 frases cada; as do português são difíceis) | 48 de 56 | 56 de 56 |
+| A do português que mais erra quando a frase começa pelo nome ("oboé, dó ré mi") | 96 de 108 | |
+
+- **O reconhecedor sabe quais instrumentos estão na partitura** (`namesIn`) e prefere esses nomes quando fica em dúvida; os outros ficam menos prováveis. Sem isso, as duas vozes difíceis do português acertavam 39 de 56: "flauta" saía "fusa". Pedir um instrumento que **não** está na partitura: com as quatro vozes nunca usadas em ajuste, a faixa avisa em 100 de 116 pedidos, e 3 vão parar em outro instrumento ("flautim" vira flauta, "viola" em inglês vira violino); com as vozes difíceis, 80 de 100, e 8 vão para outro. A caneta e a etiqueta mostram para onde foi, e "desfaz" volta.
+- **Palavras que o modelo cortado não tem** (saxofone, trompete, tuba, "saxophone", "vibraphone") são escritas com os pedaços que ele tem, e com as grafias que o Whisper usa sozinho ("sexaphone", "tompete"): `pedacos.py`, terceiro argumento. O modelo não mudou, então ninguém baixa nada de novo.
+- **"Vai para o oboé" é mais seguro que "oboé, dó ré mi"**: começando pelo nome, a primeira sílaba às vezes se perde, e as notas entram na pauta onde a caneta já estava.
+- **Os nomes novos quase custaram notas.** Eles ocupavam lugar na busca, e o português caía 1 ponto. Tirar força deles já no primeiro pedaço da palavra devolvia as notas, mas aí um instrumento ausente passava por outro. Ficou assim: até o fim da palavra, o nome de um instrumento que não está na partitura tem um lugar só dele, além dos 8 da busca. Das mesmas 918 gravações de antes, 907 dão a mesma resposta; das outras 11, 6 melhoram, 4 pioram (duas são da mesma melodia, que já saía errada) e uma continua errada. As 300 de conversa não escrevem nota nem mudam de pauta, e a busca não ficou mais pesada (91,6 linhas por frase; antes, 91,7).
+
 ### Falar ou tocar na tela
 
 Duas melodias de 8 compassos ("Ode à Alegria", 30 notas; "Brilha, Brilha, Estrelinha", 28), três vozes guardadas com som de sala, no app construído. Foi antes de "toca a partitura" entrar na gramática.
